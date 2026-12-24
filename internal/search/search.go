@@ -222,6 +222,7 @@ type Request struct {
 	BudgetTokens int
 	Trace        bool
 	Recipe       string
+	Reranker     string // the reranker by name, which wins over the settings and the recipe
 	Center       string
 	Models       *commonv1.Models
 	ForAsk       bool
@@ -329,7 +330,7 @@ func (b *Bound) search(ctx context.Context, req Request, t0 time.Time) (map[stri
 func (b *Bound) prepare(ctx context.Context, r recipe, req Request) (*plan, error) {
 	p := &plan{r: r, req: req, sc: b.K.Store().Scope(), ix: b.s.o.Index}
 	var err error
-	if p.order, err = b.s.reranker(ctx, r); err != nil {
+	if p.order, err = b.s.reranker(ctx, r, req.Reranker); err != nil {
 		return nil, invalid("%s", err.Error())
 	}
 	if req.When.TxAt != "" {

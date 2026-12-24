@@ -83,6 +83,7 @@ const (
 	StatementKind_STATEMENT_KIND_UNSPECIFIED StatementKind = 0
 	StatementKind_STATEMENT_KIND_STATED      StatementKind = 1 // the cited sources say it
 	StatementKind_STATEMENT_KIND_CONCLUDED   StatementKind = 2 // it was worked out from the cited sources, none of them says it
+	StatementKind_STATEMENT_KIND_MISSING     StatementKind = 3 // what the question needs and nothing on record says, so it cites nothing
 )
 
 // Enum value maps for StatementKind.
@@ -91,11 +92,13 @@ var (
 		0: "STATEMENT_KIND_UNSPECIFIED",
 		1: "STATEMENT_KIND_STATED",
 		2: "STATEMENT_KIND_CONCLUDED",
+		3: "STATEMENT_KIND_MISSING",
 	}
 	StatementKind_value = map[string]int32{
 		"STATEMENT_KIND_UNSPECIFIED": 0,
 		"STATEMENT_KIND_STATED":      1,
 		"STATEMENT_KIND_CONCLUDED":   2,
+		"STATEMENT_KIND_MISSING":     3,
 	}
 )
 
@@ -284,14 +287,15 @@ func (x *AskRequest) GetRanking() *Ranking {
 
 // Include says what an answer may rest on. What is not set keeps the standard of the mode.
 type Include struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Facts         *bool                  `protobuf:"varint,1,opt,name=facts,proto3,oneof" json:"facts,omitempty"`                                 // facts stated in a source. Standard: yes
-	Passages      *bool                  `protobuf:"varint,2,opt,name=passages,proto3,oneof" json:"passages,omitempty"`                           // passages of the sources. Standard: with reflect, else only when no fact answers
-	Summaries     *bool                  `protobuf:"varint,3,opt,name=summaries,proto3,oneof" json:"summaries,omitempty"`                         // the kept summaries of the entities. Standard: with reflect
-	Inferred      *bool                  `protobuf:"varint,4,opt,name=inferred,proto3,oneof" json:"inferred,omitempty"`                           // what follows from the facts and the ontology by logic. Standard: with reflect
-	Pending       *bool                  `protobuf:"varint,5,opt,name=pending,proto3,oneof" json:"pending,omitempty"`                             // facts held for review. Standard: yes
-	ReviewedOnly  bool                   `protobuf:"varint,6,opt,name=reviewed_only,json=reviewedOnly,proto3" json:"reviewed_only,omitempty"`     // only facts that a person has reviewed or accepted
-	MinConfidence float64                `protobuf:"fixed64,7,opt,name=min_confidence,json=minConfidence,proto3" json:"min_confidence,omitempty"` // only facts with at least this confidence, 0 to 1
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Facts    *bool                  `protobuf:"varint,1,opt,name=facts,proto3,oneof" json:"facts,omitempty"`       // facts stated in a source. Standard: yes
+	Passages *bool                  `protobuf:"varint,2,opt,name=passages,proto3,oneof" json:"passages,omitempty"` // passages of the sources. Standard: yes with reflect or when a model words the answer,
+	// else only when no fact answers
+	Summaries     *bool   `protobuf:"varint,3,opt,name=summaries,proto3,oneof" json:"summaries,omitempty"`                         // what is known about each entity, in sentences. Standard: with reflect
+	Inferred      *bool   `protobuf:"varint,4,opt,name=inferred,proto3,oneof" json:"inferred,omitempty"`                           // what follows from the facts and the ontology by logic. Standard: with reflect
+	Pending       *bool   `protobuf:"varint,5,opt,name=pending,proto3,oneof" json:"pending,omitempty"`                             // facts held for review. Standard: yes
+	ReviewedOnly  bool    `protobuf:"varint,6,opt,name=reviewed_only,json=reviewedOnly,proto3" json:"reviewed_only,omitempty"`     // only facts that a person has reviewed or accepted
+	MinConfidence float64 `protobuf:"fixed64,7,opt,name=min_confidence,json=minConfidence,proto3" json:"min_confidence,omitempty"` // only facts with at least this confidence, 0 to 1
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -375,14 +379,15 @@ func (x *Include) GetMinConfidence() float64 {
 	return 0
 }
 
-// Limits bound an answer. 0 keeps the standard, which is given for quick and for reflect.
+// Limits bound an answer. 0 keeps the standard.
 type Limits struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	Facts          int32                  `protobuf:"varint,1,opt,name=facts,proto3" json:"facts,omitempty"`                                         // the most facts cited (8), or found by one search (20). At most 200
-	Passages       int32                  `protobuf:"varint,2,opt,name=passages,proto3" json:"passages,omitempty"`                                   // the most passages, in the answer or in one search (3, 8). At most 100
-	EvidenceTokens int32                  `protobuf:"varint,3,opt,name=evidence_tokens,json=evidenceTokens,proto3" json:"evidence_tokens,omitempty"` // the most text a model is given as evidence, in tokens (no limit, 24000)
-	Rounds         int32                  `protobuf:"varint,4,opt,name=rounds,proto3" json:"rounds,omitempty"`                                       // how often a model may search before it has to answer (reflect: 6). At most 20
-	BudgetUsd      float64                `protobuf:"fixed64,5,opt,name=budget_usd,json=budgetUsd,proto3" json:"budget_usd,omitempty"`               // the most the models of this question may cost, 0 for the cap of the gateway
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Facts int32                  `protobuf:"varint,1,opt,name=facts,proto3" json:"facts,omitempty"` // the most facts the answer lists (8), a search adds for a model (15), or one search of reflect
+	// finds (20). At most 200
+	Passages       int32   `protobuf:"varint,2,opt,name=passages,proto3" json:"passages,omitempty"`                                   // the same for passages (3, 10 and 8). At most 100
+	EvidenceTokens int32   `protobuf:"varint,3,opt,name=evidence_tokens,json=evidenceTokens,proto3" json:"evidence_tokens,omitempty"` // the most text a model is given as evidence, in tokens (no limit, 24000 with reflect)
+	Rounds         int32   `protobuf:"varint,4,opt,name=rounds,proto3" json:"rounds,omitempty"`                                       // reflect: how often the model may search before it has to answer (6). At most 20
+	BudgetUsd      float64 `protobuf:"fixed64,5,opt,name=budget_usd,json=budgetUsd,proto3" json:"budget_usd,omitempty"`               // reflect: the search ends when the next call could take the question over this sum. The
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -703,6 +708,7 @@ func (x *Citation) GetText() string {
 	return ""
 }
 
+// AskEvent is one step of an answer, sent as it happens.
 type AskEvent struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Types that are valid to be assigned to E:
@@ -808,7 +814,7 @@ type AskEvent_Plan struct {
 }
 
 type AskEvent_Tool struct {
-	Tool string `protobuf:"bytes,2,opt,name=tool,proto3,oneof"`
+	Tool string `protobuf:"bytes,2,opt,name=tool,proto3,oneof"` // one read as JSON. With reflect it has the round, the tool, its arguments and the sources found
 }
 
 type AskEvent_Token struct {
@@ -839,13 +845,15 @@ type Final struct {
 	Citations     []*Citation            `protobuf:"bytes,2,rep,name=citations,proto3" json:"citations,omitempty"`
 	TimeReading   string                 `protobuf:"bytes,3,opt,name=time_reading,json=timeReading,proto3" json:"time_reading,omitempty"`
 	SpendUsd      float64                `protobuf:"fixed64,4,opt,name=spend_usd,json=spendUsd,proto3" json:"spend_usd,omitempty"`
-	Status        string                 `protobuf:"bytes,5,opt,name=status,proto3" json:"status,omitempty"`                            // answered, partial, none, ambiguous
-	Writer        string                 `protobuf:"bytes,6,opt,name=writer,proto3" json:"writer,omitempty"`                            // rules or model
-	ResultJson    string                 `protobuf:"bytes,7,opt,name=result_json,json=resultJson,proto3" json:"result_json,omitempty"`  // the whole answer in the JSON shape of the REST API (interpretation, compare, timeline, ...)
-	Statements    []*Statement           `protobuf:"bytes,8,rep,name=statements,proto3" json:"statements,omitempty"`                    // reflect only: the answer, sentence by sentence
-	Rounds        int32                  `protobuf:"varint,9,opt,name=rounds,proto3" json:"rounds,omitempty"`                           // how often a model was asked
-	Model         string                 `protobuf:"bytes,10,opt,name=model,proto3" json:"model,omitempty"`                             // the model that wrote it, empty for rules
-	WriterNote    string                 `protobuf:"bytes,11,opt,name=writer_note,json=writerNote,proto3" json:"writer_note,omitempty"` // why rules wrote it although a model was asked for
+	Status        string                 `protobuf:"bytes,5,opt,name=status,proto3" json:"status,omitempty"`                                   // answered, partial, none, ambiguous
+	Writer        string                 `protobuf:"bytes,6,opt,name=writer,proto3" json:"writer,omitempty"`                                   // rules or model
+	ResultJson    string                 `protobuf:"bytes,7,opt,name=result_json,json=resultJson,proto3" json:"result_json,omitempty"`         // the whole answer in the JSON shape of the REST API (interpretation, compare, timeline, ...)
+	Statements    []*Statement           `protobuf:"bytes,8,rep,name=statements,proto3" json:"statements,omitempty"`                           // reflect only: the answer, sentence by sentence
+	Rounds        int32                  `protobuf:"varint,9,opt,name=rounds,proto3" json:"rounds,omitempty"`                                  // how often a model was asked
+	Model         string                 `protobuf:"bytes,10,opt,name=model,proto3" json:"model,omitempty"`                                    // the model that wrote it, empty for rules
+	WriterNote    string                 `protobuf:"bytes,11,opt,name=writer_note,json=writerNote,proto3" json:"writer_note,omitempty"`        // why rules wrote it although a model was asked for
+	InputTokens   int32                  `protobuf:"varint,12,opt,name=input_tokens,json=inputTokens,proto3" json:"input_tokens,omitempty"`    // what the models read, all calls together
+	OutputTokens  int32                  `protobuf:"varint,13,opt,name=output_tokens,json=outputTokens,proto3" json:"output_tokens,omitempty"` // what the models wrote, all calls together
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -955,6 +963,20 @@ func (x *Final) GetWriterNote() string {
 		return x.WriterNote
 	}
 	return ""
+}
+
+func (x *Final) GetInputTokens() int32 {
+	if x != nil {
+		return x.InputTokens
+	}
+	return 0
+}
+
+func (x *Final) GetOutputTokens() int32 {
+	if x != nil {
+		return x.OutputTokens
+	}
+	return 0
 }
 
 type SuggestRequest struct {
@@ -1381,7 +1403,7 @@ const file_argus_ask_v1_ask_proto_rawDesc = "" +
 	"\x05token\x18\x03 \x01(\tH\x00R\x05token\x124\n" +
 	"\bcitation\x18\x04 \x01(\v2\x16.argus.ask.v1.CitationH\x00R\bcitation\x12+\n" +
 	"\x05final\x18\x05 \x01(\v2\x13.argus.ask.v1.FinalH\x00R\x05finalB\x03\n" +
-	"\x01e\"\xee\x02\n" +
+	"\x01e\"\xb6\x03\n" +
 	"\x05Final\x12\x16\n" +
 	"\x06answer\x18\x01 \x01(\tR\x06answer\x124\n" +
 	"\tcitations\x18\x02 \x03(\v2\x16.argus.ask.v1.CitationR\tcitations\x12!\n" +
@@ -1398,7 +1420,9 @@ const file_argus_ask_v1_ask_proto_rawDesc = "" +
 	"\x05model\x18\n" +
 	" \x01(\tR\x05model\x12\x1f\n" +
 	"\vwriter_note\x18\v \x01(\tR\n" +
-	"writerNote\">\n" +
+	"writerNote\x12!\n" +
+	"\finput_tokens\x18\f \x01(\x05R\vinputTokens\x12#\n" +
+	"\routput_tokens\x18\r \x01(\x05R\foutputTokens\">\n" +
 	"\x0eSuggestRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\"P\n" +
 	"\x0fSuggestResponse\x12\x1c\n" +
@@ -1425,11 +1449,12 @@ const file_argus_ask_v1_ask_proto_rawDesc = "" +
 	"AnswerMode\x12\x1b\n" +
 	"\x17ANSWER_MODE_UNSPECIFIED\x10\x00\x12\x15\n" +
 	"\x11ANSWER_MODE_QUICK\x10\x01\x12\x17\n" +
-	"\x13ANSWER_MODE_REFLECT\x10\x02*h\n" +
+	"\x13ANSWER_MODE_REFLECT\x10\x02*\x84\x01\n" +
 	"\rStatementKind\x12\x1e\n" +
 	"\x1aSTATEMENT_KIND_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15STATEMENT_KIND_STATED\x10\x01\x12\x1c\n" +
-	"\x18STATEMENT_KIND_CONCLUDED\x10\x022\xa8\x02\n" +
+	"\x18STATEMENT_KIND_CONCLUDED\x10\x02\x12\x1a\n" +
+	"\x16STATEMENT_KIND_MISSING\x10\x032\xa8\x02\n" +
 	"\n" +
 	"AskService\x129\n" +
 	"\x03Ask\x12\x18.argus.ask.v1.AskRequest\x1a\x16.argus.ask.v1.AskEvent0\x01\x12F\n" +

@@ -17,6 +17,7 @@ import (
 	askv1 "github.com/gstamatakis95/argus-core/gen/go/argus/ask/v1"
 	"github.com/gstamatakis95/argus-core/gen/go/argus/ask/v1/askv1connect"
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
+	"github.com/gstamatakis95/argus-core/internal/kit/agentloop"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/tool"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
@@ -24,10 +25,13 @@ import (
 	"github.com/gstamatakis95/argus-core/ports/llmgateway"
 )
 
-// Handler serves AskService over the search domain. Gen, when set, is the model writer.
+// Handler serves AskService over the search domain. Gen, when set, is the model writer, Loop runs Reflect and Infer
+// adds what follows by logic.
 type Handler struct {
 	S     *search.Service
 	Gen   llmgateway.Generator
+	Loop  agentloop.Runner
+	Infer Inferrer
 	Extra []tool.Set
 }
 
@@ -64,7 +68,7 @@ func (h *Handler) bind(ctx context.Context, sc *commonv1.Scope) (context.Context
 	if err != nil {
 		return ctx, nil, err
 	}
-	return ctx, &Asker{B: b, Gen: h.Gen}, nil
+	return ctx, &Asker{B: b, Gen: h.Gen, Loop: h.Loop, Infer: h.Infer}, nil
 }
 
 // requestOf reads an AskRequest.
@@ -72,7 +76,7 @@ func requestOf(m *askv1.AskRequest) (Request, error) {
 	w := search.WhenOf(m.GetAt())
 	r := Request{Question: m.GetQuestion(), ValidAt: w.ValidAt, TxAt: w.TxAt, World: m.GetWorld(),
 		KnownAt: m.GetKnownAt(), CtxEntities: m.GetCtxEntities(), CtxProperties: m.GetCtxProperties(),
-		Models: m.GetModels(), Mode: "rules"}
+		Models: m.GetModels(), Mode: "rules", Options: optionsOf(m), BudgetUSD: m.GetLimits().GetBudgetUsd()}
 	if m.GetUseModel() {
 		r.Mode = "model"
 	}
@@ -86,7 +90,20 @@ func requestOf(m *askv1.AskRequest) (Request, error) {
 	return r, nil
 }
 
-// Ask answers a question and streams how.
+// optionsOf reads the options of a request.
+func optionsOf(m *askv1.AskRequest) Options {
+	in, l, k := m.GetInclude(), m.GetLimits(), m.GetRanking()
+	if in == nil {
+		in = &askv1.Include{}
+	}
+	return Options{Reflect: m.GetMode() == askv1.AnswerMode_ANSWER_MODE_REFLECT, Facts: in.Facts, Passages: in.Passages,
+		Summaries: in.Summaries, Inferred: in.Inferred, Pending: in.Pending, ReviewedOnly: in.GetReviewedOnly(),
+		MinConfidence: in.GetMinConfidence(), MaxFacts: int(l.GetFacts()), MaxPassages: int(l.GetPassages()),
+		EvidenceTokens: int(l.GetEvidenceTokens()), Rounds: int(l.GetRounds()), Recipe: k.GetRecipe(),
+		Reranker: k.GetReranker()}
+}
+
+// Ask answers a question and streams how, each step as soon as it is done.
 func (h *Handler) Ask(ctx context.Context, r *connect.Request[askv1.AskRequest],
 	st *connect.ServerStream[askv1.AskEvent]) error {
 	ctx, a, err := h.bind(ctx, r.Msg.GetScope())
@@ -97,46 +114,70 @@ func (h *Handler) Ask(ctx context.Context, r *connect.Request[askv1.AskRequest],
 	if err != nil {
 		return codeOf(err)
 	}
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	send := func(e *askv1.AskEvent) {
+		if err := st.Send(e); err != nil {
+			stop()
+		}
+	}
+	req.Watch = Watch{
+		Plan: func(it Interpretation) { send(&askv1.AskEvent{E: &askv1.AskEvent_Plan{Plan: planOf(it)}}) },
+		Read: func(rd Read) {
+			b, _ := json.Marshal(rd)
+			send(&askv1.AskEvent{E: &askv1.AskEvent_Tool{Tool: string(b)}})
+		}}
 	out, err := a.Ask(ctx, req)
 	if err != nil {
 		return codeOf(err)
 	}
-	return stream(st, out)
+	return conclude(st, out)
 }
 
-// stream sends the plan, the reads, the citations and the final answer.
-func stream(st *connect.ServerStream[askv1.AskEvent], out *Answer) error {
-	it := out.Interpretation
-	plan := fmt.Sprintf("intent %s, world %s, knowledge %s", it.Intent, it.Valid.Label, it.Known.Label)
-	events := []*askv1.AskEvent{{E: &askv1.AskEvent_Plan{Plan: plan}}}
-	for _, rd := range out.Stats.Reads {
-		b, _ := json.Marshal(rd)
-		events = append(events, &askv1.AskEvent{E: &askv1.AskEvent_Tool{Tool: string(b)}})
-	}
+// planOf says how a question was read.
+func planOf(it Interpretation) string {
+	return fmt.Sprintf("intent %s, world %s, knowledge %s", it.Intent, it.Valid.Label, it.Known.Label)
+}
+
+// conclude sends the citations and the final answer.
+func conclude(st *connect.ServerStream[askv1.AskEvent], out *Answer) error {
 	cs := citationsOf(out)
 	for _, c := range cs {
-		events = append(events, &askv1.AskEvent{E: &askv1.AskEvent_Citation{Citation: c}})
+		if err := st.Send(&askv1.AskEvent{E: &askv1.AskEvent_Citation{Citation: c}}); err != nil {
+			return err
+		}
 	}
 	b, err := json.Marshal(out)
 	if err != nil {
 		return err
 	}
-	events = append(events, &askv1.AskEvent{E: &askv1.AskEvent_Final{Final: &askv1.Final{Answer: out.Answer,
-		Citations: cs, TimeReading: plan, SpendUsd: out.CostUSD, Status: out.Status, Writer: out.Writer,
-		ResultJson: string(b)}}})
-	for _, e := range events {
-		if err := st.Send(e); err != nil {
-			return err
+	return st.Send(&askv1.AskEvent{E: &askv1.AskEvent_Final{Final: &askv1.Final{Answer: out.Answer, Citations: cs,
+		TimeReading: planOf(out.Interpretation), SpendUsd: out.CostUSD, Status: out.Status, Writer: out.Writer,
+		ResultJson: string(b), Statements: statementsOf(out), Rounds: int32(out.Rounds), Model: out.Model,
+		WriterNote: out.WriterNote, InputTokens: int32(out.InputTokens), OutputTokens: int32(out.OutputTokens)}}})
+}
+
+// statementsOf are the statements of a reflected answer.
+func statementsOf(out *Answer) []*askv1.Statement {
+	kinds := map[string]askv1.StatementKind{kindStated: askv1.StatementKind_STATEMENT_KIND_STATED,
+		kindConcluded: askv1.StatementKind_STATEMENT_KIND_CONCLUDED,
+		kindMissing:   askv1.StatementKind_STATEMENT_KIND_MISSING}
+	var list []*askv1.Statement
+	for _, x := range out.Statements {
+		p := &askv1.Statement{Text: x.Text, Kind: kinds[x.Kind]}
+		for _, n := range x.Sources {
+			p.Citations = append(p.Citations, int32(n))
 		}
+		list = append(list, p)
 	}
-	return nil
+	return list
 }
 
 // citationsOf are the citations of an answer, each with its first quote.
 func citationsOf(out *Answer) []*askv1.Citation {
 	var cs []*askv1.Citation
 	for _, c := range out.Citations {
-		pc := &askv1.Citation{Kind: c.Kind, Id: c.ID}
+		pc := &askv1.Citation{Kind: c.Kind, Id: c.ID, N: int32(c.N), Text: c.Text}
 		if len(c.Evidence) > 0 {
 			q := c.Evidence[0]
 			pc.Quote = q.Quote

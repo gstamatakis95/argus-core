@@ -259,6 +259,19 @@ func (c *call) qint(name string, def int) (int, error) {
 	return n, nil
 }
 
+// qnum reads a number from the query, 0 when it is absent. It is never negative.
+func (c *call) qnum(name string) (float64, error) {
+	v := c.q(name, "")
+	if v == "" {
+		return 0, nil
+	}
+	x, err := strconv.ParseFloat(v, 64)
+	if err != nil || !(x >= 0) {
+		return 0, status(http.StatusUnprocessableEntity, "%s must be a number that is not negative", name)
+	}
+	return x, nil
+}
+
 // qbool reads a boolean query parameter, written in any of the usual ways.
 func (c *call) qbool(name string, def bool) bool {
 	switch strings.ToLower(c.q(name, "")) {

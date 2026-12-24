@@ -52,6 +52,9 @@ var citeRe = regexp.MustCompile(`\[(\d+)\]`)
 
 // recipe is the search recipe ask retrieves with.
 func (r *run) recipe() string {
+	if r.req.Recipe != "" {
+		return r.req.Recipe
+	}
 	if v := kset.Effective(r.ctx).GetAsk().GetRecipe(); v != "" {
 		return v
 	}
@@ -67,6 +70,11 @@ func (r *run) wantsModel() bool {
 		return false
 	}
 	return kset.Effective(r.ctx).GetAsk().GetWriter() == "model"
+}
+
+// writes tells whether a model words this answer in one go: it is asked for, and there is one.
+func (r *run) writes() bool {
+	return !r.req.Reflect && r.wantsModel() && r.a.Gen != nil && kset.LLMOn(r.ctx, "answer")
 }
 
 // answerSchema is the structured output of the model writer.
@@ -85,18 +93,17 @@ func (r *run) write(out *Answer) error {
 	if !reads && len(r.cites.list) == 0 {
 		return nil
 	}
-	if r.a.Gen == nil || !kset.LLMOn(r.ctx, "answer") {
+	if !r.writes() {
 		out.WriterNote = "No model is configured, so this answer was written by rules."
 		return nil
 	}
-	var passages map[int]source
-	if r.status == statusNone {
+	if r.status == statusNone && r.shown {
 		r.cites = &cites{}
 	}
 	ruled := len(r.cites.list)
+	e := r.newEvidence(r.req.EvidenceTokens)
 	if reads {
-		var err error
-		if passages, err = r.widen(); err != nil {
+		if err := r.widen(e); err != nil {
 			return err
 		}
 	}
@@ -104,7 +111,7 @@ func (r *run) write(out *Answer) error {
 		out.WriterNote = "Nothing on record fits the question as asked, so this answer was written by rules."
 		return nil
 	}
-	used := r.a.rewrite(r.ctx, out, r.req, writerInput(out, r.cites.list, passages), len(r.cites.list))
+	used := r.a.rewrite(r.ctx, out, r.req, writerInput(out, e), len(r.cites.list))
 	if used == nil {
 		out.Stats.TookMS = r.took()
 		return nil
@@ -120,8 +127,12 @@ func (r *run) write(out *Answer) error {
 func (a *Asker) rewrite(ctx context.Context, out *Answer, q Request, input string, sources int) map[int]bool {
 	spec := llmgateway.Resolve(ctx, "answer", q.Models)
 	sc, _ := scope.From(ctx)
+	budget := q.BudgetUSD
+	if q.RunID == "" {
+		budget = 0
+	}
 	req := &gatewayv1.GenerateRequest{Context: &gatewayv1.CallContext{Step: "answer",
-		RunId: q.RunID, BudgetUsd: q.BudgetUSD,
+		RunId: q.RunID, BudgetUsd: budget,
 		Scope: &commonv1.Scope{Tenant: sc.Tenant, Namespace: sc.Namespace}}, Model: spec, System: answerSystem,
 		Messages: []*gatewayv1.Message{{Role: "user", Content: []*gatewayv1.ContentPart{
 			{Part: &gatewayv1.ContentPart_Text{Text: input}}}}},
@@ -135,7 +146,9 @@ func (a *Asker) rewrite(ctx context.Context, out *Answer, q Request, input strin
 		out.WriterNote = fmt.Sprintf("The model could not be used (%s), so this answer was written by rules.", msg)
 		return nil
 	}
-	out.CostUSD = resp.GetUsage().GetCostUsd()
+	u := resp.GetUsage()
+	out.CostUSD, out.Rounds, out.OutputTokens = u.GetCostUsd(), 1, int(u.GetOutputTokens())
+	out.InputTokens = int(u.GetInputTokens() + u.GetCacheReadTokens() + u.GetCacheWriteTokens())
 	fields := resp.GetStructured().GetFields()
 	text := strings.TrimSpace(fields["answer"].GetStringValue())
 	used := map[int]bool{}
@@ -162,20 +175,9 @@ func (a *Asker) rewrite(ctx context.Context, out *Answer, q Request, input strin
 }
 
 // writerInput is the question, its scope and the numbered sources: facts with their quotes, and passages.
-func writerInput(out *Answer, sources []Citation, passages map[int]source) string {
-	var rows []string
-	for _, c := range sources {
-		switch p, ok := passages[c.N]; {
-		case ok:
-			rows = append(rows, passageRow(c.N, p))
-		case c.CitedFact == nil:
-			rows = append(rows, fmt.Sprintf("[%d] source passage, not a fact: “%s”", c.N, c.Evidence[0].Quote))
-		default:
-			rows = append(rows, factRow(c))
-		}
-	}
+func writerInput(out *Answer, e *evidence) string {
 	scopeLine := fmt.Sprintf("world: %s; knowledge: %s", out.Interpretation.Valid.Label, out.Interpretation.Known.Label)
-	return fmt.Sprintf("Question: %s\nScope: %s\n\nSources:\n%s", out.Question, scopeLine, strings.Join(rows, "\n"))
+	return fmt.Sprintf("Question: %s\nScope: %s\n\nSources:\n%s", out.Question, scopeLine, e.rows())
 }
 
 // factRow is one numbered fact for the model writer.

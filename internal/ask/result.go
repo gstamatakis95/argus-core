@@ -41,6 +41,25 @@ type Answer struct {
 	Context        AnswerContext  `json:"context"`
 	Stats          Stats          `json:"stats"`
 	CostUSD        float64        `json:"cost_usd"`
+	Statements     []Statement    `json:"statements,omitempty"`
+	Rounds         int            `json:"rounds,omitempty"`
+	InputTokens    int            `json:"input_tokens,omitempty"`
+	OutputTokens   int            `json:"output_tokens,omitempty"`
+}
+
+// The kinds of a statement.
+const (
+	kindStated    = "stated"
+	kindConcluded = "concluded"
+	kindMissing   = "missing"
+)
+
+// Statement is one part of a reflected answer. It is stated in its sources, or concluded from them by the model, or it
+// says what is missing on record, and then has no source.
+type Statement struct {
+	Text    string `json:"text"`
+	Kind    string `json:"kind"`
+	Sources []int  `json:"sources"` // the numbers of the citations it rests on
 }
 
 // Interpretation is how a question was read.
@@ -83,7 +102,8 @@ type Choice struct {
 	Options []factview.Entity `json:"options"`
 }
 
-// Citation is one numbered source of an answer: a fact, or a passage of a document.
+// Citation is one numbered source of an answer: a fact, a passage of a document, the summary of an entity, or something
+// that follows from facts by logic.
 type Citation struct {
 	N    int    `json:"n"`
 	Kind string `json:"kind"`
@@ -91,6 +111,7 @@ type Citation struct {
 	ID   string `json:"id"`
 	Text string `json:"text"`
 	*CitedFact
+	Reason        string  `json:"reason,omitempty"` // why it follows, for what follows by logic
 	Evidence      []Quote `json:"evidence"`
 	EvidenceCount int     `json:"evidence_count"`
 }

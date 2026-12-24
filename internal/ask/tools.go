@@ -5,6 +5,7 @@
 package ask
 
 import (
+	"cmp"
 	"context"
 	_ "embed"
 	"encoding/json"
@@ -109,8 +110,13 @@ func (a *Asker) tools() map[string]toolFn {
 
 // askGraph answers a question with numbered citations.
 func (a *Asker) askGraph(ctx context.Context, in args, models *commonv1.Models) (any, error) {
-	r, err := a.Ask(ctx, Request{Question: in.str("question"), ValidAt: in.str("valid_at"), TxAt: in.str("tx_at"),
-		Mode: "rules", Models: models})
+	q := Request{Question: in.str("question"), ValidAt: in.str("valid_at"), TxAt: in.str("tx_at"), Mode: "rules",
+		Models: models, Options: Options{ReviewedOnly: in.flag("reviewed_only"), MaxFacts: in.num("max_facts", 0),
+			MaxPassages: in.num("max_passages", 0)}}
+	if err := cmp.Or(q.Choose(in.strs("include"), true), q.Choose(in.strs("exclude"), false)); err != nil {
+		return nil, err
+	}
+	r, err := a.Ask(ctx, q)
 	if err != nil {
 		return nil, err
 	}
@@ -120,6 +126,9 @@ func (a *Asker) askGraph(ctx context.Context, in args, models *commonv1.Models) 
 		x := toolCitation{N: c.N, Fact: c.Text, ID: c.ID, Quotes: []toolQuote{}}
 		for _, q := range c.Evidence {
 			x.Quotes = append(x.Quotes, toolQuote{Quote: q.Quote, Source: string(q.DocTitle)})
+		}
+		if c.Kind == kindSummary || c.Kind == kindInferred {
+			x.Kind = c.Kind
 		}
 		if f := c.CitedFact; f != nil {
 			x.ValidFrom, x.ValidTo, x.Review, x.Confidence = f.ValidFrom, f.ValidTo, f.Review, f.Confidence
@@ -151,6 +160,7 @@ type toolScope struct {
 // toolCitation is one numbered source for an agent.
 type toolCitation struct {
 	N          int         `json:"n"`
+	Kind       string      `json:"kind,omitempty"` // what it is when it is no fact of a source
 	Fact       string      `json:"fact"`
 	ID         string      `json:"id"`
 	ValidFrom  loose.Text  `json:"valid_from"`

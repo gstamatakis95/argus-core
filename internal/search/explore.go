@@ -217,6 +217,37 @@ func (x *Explorer) Fact(ctx context.Context, id string) (*factview.Cited, error)
 	return &f, nil
 }
 
+// FactsByID reads facts with all their evidence, in the order of the ids. Ids that do not exist are left out.
+func (x *Explorer) FactsByID(ctx context.Context, ids []string) ([]factview.Cited, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	rows, err := x.K.Rows(ctx, knowledge.Assertions, store.Query{Where: expr.In("id", ids...)})
+	if err != nil || len(rows) == 0 {
+		return nil, err
+	}
+	g, err := x.Load(ctx)
+	if err != nil {
+		return nil, err
+	}
+	evidence, err := x.Evidence(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	byID := make(map[string]store.Row, len(rows))
+	for _, a := range rows {
+		byID[store.Str(a, "id")] = a
+	}
+	var out []factview.Cited
+	for _, id := range ids {
+		if a, ok := byID[id]; ok {
+			out = append(out, g.Fact(a).CiteAll(evidence[id]))
+			delete(byID, id)
+		}
+	}
+	return out, nil
+}
+
 // Entities lists the entities of a class and its subclasses (every class when empty), by name. The total counts
 // every match.
 func (x *Explorer) Entities(ctx context.Context, classID string, limit int) ([]factview.Entity, int, error) {

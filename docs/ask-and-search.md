@@ -43,7 +43,62 @@ If nothing on record answers the question, Argus says so. If a name could mean t
 
 Many questions are open ("why did she move?") and are answered by a sentence that nobody made a fact of. With the model writer on, the five steps run as before. Then a search over the whole question adds up to 15 more facts and 10 passages, each passage with its date, so that "yesterday" becomes a day. The model answers from these numbered sources and nothing else. Its text is thrown away if it cites something it was not given, and the answer written by rules is shown.
 
-Passages are searched as they are today. A question about what was believed in the past is answered from facts alone.
+Passages are searched as they are today. A question about what was believed in the past is answered from facts alone, unless you ask for passages. Then they are searched as they were known at that moment.
+
+## Reflect
+
+Some questions need more than one search: "how many cities did she visit?", "what may have led to the churn?". With **Reflect**, a model searches several times before it answers. It runs only when you ask for it, on the Ask screen or in a request. A plain question never starts it.
+
+<picture><source media="(max-width: 1199px)" srcset="diagrams/reflect-phone.svg">
+<img src="diagrams/reflect.svg" alt="Argus first looks at every kind of source. A model then searches in rounds with the tools of Argus. It ends with statements that are marked as stated, concluded or missing."></picture>
+
+1. **First look.** Before the model is asked, Argus gathers summaries, what follows by logic, passages and facts for the question.
+2. **Rounds.** The model searches facts or passages, reads all about one entity, or reads the text around a source. It gets up to 6 rounds and 24,000 tokens of sources. Then it has to answer.
+3. **Answer.** It gives short statements, each with the numbers of its sources. An answer that names a source it was not given is sent back.
+
+| A statement is | When |
+| --- | --- |
+| stated | a source says it |
+| concluded | the model worked it out from the sources it names |
+| missing | the question needs it and nothing that was found says it |
+
+The two dates hold for every search. When you ask what was known on 1 April, nothing learned later is found, whatever the model looks for. The same goes for a day you set yourself.
+
+If the model fails, the answer written by rules is shown. Without a model, Reflect is one look at every kind of source. **How this was found** lists every step, with its tokens and cost.
+
+Reflect asks a model several times, so it takes longer and costs more than a plain answer. The model reads its instructions from [reflect.txt](../internal/ask/prompts/reflect.txt).
+
+## Options of a question
+
+Every option is optional. A question without any is answered as described above.
+
+<picture><source media="(max-width: 1199px)" srcset="diagrams/ask-options-phone.svg">
+<img src="diagrams/ask-options.svg" alt="A question alone is enough. Five groups of options can be added: who answers, what the answer may rest on, how much, how searches rank, and which time."></picture>
+
+| Option | `GET /ask` | gRPC `AskRequest` | Without it |
+| --- | --- | --- | --- |
+| Who answers | `mode`: `rules`, `model`, `reflect` | `use_model`, or `mode` for Reflect | `rules` |
+| Sources to add or leave out | `include`, `exclude`: lists of `facts`, `passages`, `summaries`, `inferred`, `pending` | `include` | facts, held ones too. Passages when a model answers or no fact does. Reflect uses all |
+| Only facts a person reviewed | `reviewed_only` | `include.reviewed_only` | all |
+| Lowest confidence | `min_confidence` | `include.min_confidence` | 0 |
+| Most facts | `max_facts`, up to 200 | `limits.facts` | 8 listed, 15 more for a model, 20 a search in Reflect |
+| Most passages | `max_passages`, up to 100 | `limits.passages` | 3 listed, 10 for a model, 8 a search in Reflect |
+| Most tokens of sources | `evidence_tokens` | `limits.evidence_tokens` | 24,000 in Reflect |
+| Most rounds of Reflect | `rounds`, up to 20 | `limits.rounds` | 6 |
+| Most dollars for Reflect | `budget_usd` | `limits.budget_usd` | the limits of the [LLM Gateway](llm-gateway.md) |
+| Ranking | `recipe`, `reranker` | `ranking` | the settings |
+| Day in the world | `world` | `world` | read from the question |
+| Moment of knowledge | `known` | `known_at` | read from the question |
+| What counts as today | `today` | `today` | today |
+
+A budget can be passed by a little: the cost of a round is known only after it. Argus stops when another round like the last one would go over.
+
+```bash
+curl -G localhost:8080/ask --data-urlencode "q=What do we know about Globex?" \
+  -d mode=reflect -d exclude=pending -d known=2026-04-01
+```
+
+Over gRPC, `argus.ask.v1.AskService/Ask` streams each step while it runs. The last message has the answer, its statements, the model, the tokens and the cost. Agents get the same over MCP: `ask_graph` takes the common options, and the operation `ask_question` takes all of them.
 
 ## Changing how results are ranked
 
