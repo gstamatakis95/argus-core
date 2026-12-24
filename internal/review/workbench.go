@@ -79,11 +79,13 @@ func (r *Review) Describer(ctx context.Context) (func(kind, id string) (string, 
 }
 
 // ConflictGroups are the groups behind the conflicts screen: several current values where a property takes one,
-// a statement both asserted and denied, and up to limit pairs of entities that look like one.
+// a statement both asserted and denied, up to limit pairs of entities that look like one, and the classes and
+// properties that may be one.
 type ConflictGroups struct {
 	Values         [][]store.Row
 	Contradictions [][]store.Row
 	Duplicates     []DupPair
+	Schema         []SchemaPair
 }
 
 // ConflictList reads the conflict groups.
@@ -105,7 +107,11 @@ func (r *Review) ConflictList(ctx context.Context, limit int) (*ConflictGroups, 
 	if dups == nil {
 		dups = []DupPair{}
 	}
-	return &ConflictGroups{Values: many, Contradictions: both, Duplicates: dups}, nil
+	near, err := r.schemaPairs(ctx, v, liveRows)
+	if err != nil {
+		return nil, err
+	}
+	return &ConflictGroups{Values: many, Contradictions: both, Duplicates: dups, Schema: near}, nil
 }
 
 // Notify tells a member something, unless the member did it or is not on the team.

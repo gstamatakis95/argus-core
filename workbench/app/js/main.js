@@ -2,6 +2,7 @@
 import { html, render, useState, useEffect, useRef, useCallback, api, useData, useRoute, useOutside, bus, href, go, reviewer, setReviewer, plural, Glyph } from "./ui.js"
 import { OverviewView } from "./overview.js"
 import { OntologyView } from "./ontology.js"
+import { MergeView } from "./merge.js"
 import { EntitiesView, EntityView } from "./entities.js"
 import { FactsView, Triple } from "./facts.js"
 import { Loading } from "./ui.js"
@@ -35,7 +36,7 @@ import { Tour, SamplesDialog } from "./samples.js"
 const NAV = [
   ["", [["overview", "Overview"], ["ask", "Ask"]]],
   ["Knowledge", [["entities", "Entities"], ["facts", "Facts"], ["graph", "Graph"], ["timeline", "Timeline"], ["sources", "Sources"]]],
-  ["Schema", [["ontology", "Ontology"], ["glossary", "Glossary"], ["standards", "Standards"], ["reasoner", "Reasoner"]]],
+  ["Schema", [["ontology", "Ontology"], ["merge", "Merge"], ["glossary", "Glossary"], ["standards", "Standards"], ["reasoner", "Reasoner"]]],
   ["Work", [["inbox", "Inbox"], ["alerts", "Alerts"], ["review", "Review"], ["proposals", "Proposals"], ["discussions", "Discussions"], ["automations", "Automations"]]],
   ["Checks", [["quality", "Quality"], ["tests", "Answer tests"], ["learning", "Learning"], ["time", "Time"], ["history", "History"]]],
   ["Setup", [["team", "Team"], ["people", "People and access"], ["connect", "Connect an agent"], ["guidance", "Guidance"]]],
@@ -193,6 +194,7 @@ function App() {
   else if (outside) view = html`<${Welcome}/>`
   else if (!g) view = graph.error ? html`<div class="panel empty err"><b>Could not reach the service</b>${graph.error.message}</div>` : html`<div class="empty">Loading</div>`
   else if (route.view === "ontology") view = html`<${OntologyView} id=${route.id} query=${route.query} graph=${g}/>`
+  else if (route.view === "merge") view = html`<${MergeView} query=${route.query} graph=${g}/>`
   else if (route.view === "entities") view = route.id ? html`<${EntityView} id=${route.id} graph=${g} key=${route.id}/>` : html`<${EntitiesView} query=${route.query} graph=${g}/>`
   else if (route.view === "graph") view = html`<${GraphView} query=${route.query} graph=${g}/>`
   else if (route.view === "facts") view = html`<${FactsView} query=${route.query} graph=${g}/>`

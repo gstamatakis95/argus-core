@@ -545,9 +545,25 @@
      "tries": true
     },
     {
+     "name": "list_ontology_duplicates",
+     "at": "GET /ui/ontology/duplicates",
+     "does": "Pairs of classes or properties that may be one, with the reason, and the merges that still stand. of narrows it to one id."
+    },
+    {
+     "name": "preview_ontology_merge",
+     "at": "GET /ui/ontology/merge",
+     "does": "Two classes or two properties side by side, and what merging source into target would move, repeat or break. Changes nothing."
+    },
+    {
+     "name": "keep_ontology_elements_apart",
+     "at": "POST /ui/ontology/keep-apart",
+     "does": "Say that two classes or properties are different, so that nobody is asked to merge them again. This saves a rule.",
+     "tries": true
+    },
+    {
      "name": "revert_change_set",
      "at": "POST /changesets/{cs_id}/revert",
-     "does": "Take a whole change set back. force does it even when later changes touched the same things.",
+     "does": "Take a whole change set back. What an undone merge had moved goes back too. force does it even when later changes touched the same things.",
      "tries": true
     },
     {

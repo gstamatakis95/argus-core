@@ -1609,6 +1609,29 @@
     },
     "title": "AutomationCheck",
     "type": "object"
+   },
+   "KeepApartIn": {
+    "properties": {
+     "a": {
+      "title": "A",
+      "type": "string"
+     },
+     "b": {
+      "title": "B",
+      "type": "string"
+     },
+     "reviewer": {
+      "default": "reviewer",
+      "title": "Reviewer",
+      "type": "string"
+     }
+    },
+    "required": [
+     "a",
+     "b"
+    ],
+    "title": "KeepApartIn",
+    "type": "object"
    }
   }
  },
@@ -15079,6 +15102,213 @@
      }
     },
     "summary": "Why Automations Started"
+   }
+  },
+  "/ui/ontology/duplicates": {
+   "get": {
+    "operationId": "schema_duplicates_ui_ontology_duplicates_get",
+    "parameters": [
+     {
+      "description": "Only the pairs of this class or property.",
+      "in": "query",
+      "name": "of",
+      "required": false,
+      "schema": {
+       "title": "Of",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Schema Duplicates",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Schema Duplicates",
+    "tags": [
+     "ontology"
+    ]
+   }
+  },
+  "/ui/ontology/merge": {
+   "get": {
+    "operationId": "merge_preview_ui_ontology_merge_get",
+    "parameters": [
+     {
+      "description": "The class or property that goes away.",
+      "in": "query",
+      "name": "source",
+      "required": true,
+      "schema": {
+       "title": "Source",
+       "type": "string"
+      }
+     },
+     {
+      "description": "The one that stays.",
+      "in": "query",
+      "name": "target",
+      "required": true,
+      "schema": {
+       "title": "Target",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Merge Preview",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Merge Preview",
+    "tags": [
+     "ontology"
+    ]
+   }
+  },
+  "/ui/ontology/keep-apart": {
+   "post": {
+    "operationId": "keep_apart_ui_ontology_keep_apart_post",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/KeepApartIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Keep Apart",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object"
+        }
+       }
+      },
+      "description": "The person who signed in is not the one the request names. They reach only their own"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Keep Apart",
+    "tags": [
+     "ontology"
+    ]
    }
   }
  }

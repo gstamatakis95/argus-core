@@ -2118,7 +2118,13 @@
      "reverted": true,
      "changeset_id": "<id:23>",
      "version": "3.0.2",
-     "failed": 0
+     "failed": 0,
+     "migration": {
+      "retyped": 0,
+      "repointed": 0,
+      "retracted": 0,
+      "queued": 0
+     }
     }
    }
   },

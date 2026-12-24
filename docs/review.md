@@ -63,6 +63,34 @@ You find them under **Review**, **Suggested by agents**. Each one says who sugge
 - An agent can have the right to suggest (`facts.suggest`) without the right to edit. The [role](people-and-access.md#roles) for that is contributor.
 - An accepted fact is locked like any other you confirmed, and shows which agent suggested it.
 
+## Merging classes and properties
+
+Two teams say "subscriber" and "account" and mean the same. **Merge**, in the menu under Schema, makes one of them.
+
+<picture><source media="(max-width: 1199px)" srcset="diagrams/merging-phone.svg">
+<img src="diagrams/merging.svg" alt="You see two classes side by side. Merge them into one, or keep them apart. Undo puts it all back."></picture>
+
+The screen lists the pairs that are likely the same, with the reason. No model is asked. The signs are a similar name, the same entities in both, the same properties, a definition in nearly the same words, or the same facts. You can also choose any two yourself.
+
+![Two classes side by side, with what the merge would do on the right.](img/workbench/merge.png)
+
+| Before you merge, you see | For example |
+| --- | --- |
+| What moves | 3 entities move to "account", which then has 17 |
+| What comes along | The property "billing email" |
+| What both have | "seats" and "seat count". Tick it and the two are merged as well |
+| What needs care | Two entities of the same name, or facts that will not fit |
+
+- Pick which one stays, and take the name and the wording from either.
+- The old name still finds it, in search and when agents read.
+- **Undo** brings the class or property back with its entities and facts. Those you moved elsewhere since stay where you put them. Undoing the change under **History** does the same.
+- **They are different** saves a rule, and nobody is asked about the two again. You find it under **Guidance**.
+- **Propose** sends the merge to the others first.
+
+Agents do the same with `list_ontology_duplicates`, `preview_ontology_merge`, `edit_ontology` and `revert_change_set`, see [For agents](agents.md).
+
+One namespace has one ontology. The ontologies of two namespaces cannot be merged into one.
+
 ## Alerts
 
 Watch an entity, a class or a property, and Argus tells you when it changes.

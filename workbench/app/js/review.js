@@ -1,5 +1,6 @@
 // Review: the short list of things the agents themselves were unsure about, and the schema changes
 // they made. Nothing here blocks anything. It is a to-do list, not a gate.
+import { PairRow } from "./merge.js"
 import { named, html, useState, api, act, reviewer, useData, Loading, Pager, Status, Conf, Quote, ClassSelect, href, go, plural, when, STATUS_LABEL } from "./ui.js"
 import { FactBody, Triple } from "./facts.js"
 import { DuplicateItem, ContradictionItem } from "./knowledge.js"
@@ -185,11 +186,6 @@ function Conflicts() {
   const state = useData(() => api("/ui/team/conflicts"), [])
   const merge = (a, b) => act(() => api("/ui/entities/merge", { method: "POST", body: { target: a.id, sources: [b.id], reviewer: reviewer() } }), `Merged “${b.name}” into “${a.name}”`)
   const apart = (a, b) => act(() => api("/ui/entities/not-duplicate", { method: "POST", body: { a: a.id, b: b.id, reviewer: reviewer() } }), "Noted. The agents will keep these two apart.")
-  const mergeEl = (a, b) => confirm(`Merge “${b.label}” into “${a.label}”? Its facts and entities move over, and the name stays as an alias.`) &&
-    act(() => api("/ontology/ops", { method: "POST", body: { ops: [{ op: "merge", source: b.id, target: a.id }], reviewer: reviewer(), rationale: "duplicate" } }).then(r => {
-      if (r.failed.length) throw new Error(r.failed[0].error)
-      return r
-    }), `Merged. The ontology is now a new version.`)
   return html`<${Loading} state=${state}>${d => !d.total ? html`<div class="panel empty"><b>No conflicts</b>No value contradicts another, no two entities look like the same thing, and no two classes share a name.</div>` : html`<div class="stack" style="gap:1.375rem">
     ${d.values.length + d.contradictions.length > 0 && html`<section><h2>Facts that cannot all be true <span class="dim num">${d.values.length + d.contradictions.length}</span></h2>
       <p class="help" style="margin:2px 0 .625rem">Read the sources and keep the right one. The others are rejected and the agents learn from it.</p>
@@ -200,9 +196,8 @@ function Conflicts() {
         <td><a class="name" href=${href("entities", p.b.id)}>${p.b.name}</a> <span class="tag class">${p.b.class}</span></td><td class="num dim" title="How alike the names are">${Math.round(p.score * 100)}% alike</td>
         <td class="decide"><button class="btn sm" onClick=${() => merge(p.a, p.b)}>Merge into ${p.a.name.length > 18 ? "the first" : p.a.name}</button> <button class="btn sm quiet" onClick=${() => apart(p.a, p.b)}>Different</button></td></tr>`)}</tbody></table></div></section>`}
     ${d.schema.length > 0 && html`<section><h2>Classes and properties that overlap <span class="dim num">${d.schema.length}</span></h2>
-      <div class="panel"><table class="list"><tbody>${d.schema.map(p => html`<tr><td><a class="name" href=${href("ontology", p.a.id)}>${p.a.label}</a><div class="def" style="font-size:var(--t-base)">${p.a.definition}</div></td>
-        <td><a class="name" href=${href("ontology", p.b.id)}>${p.b.label}</a><div class="def" style="font-size:var(--t-base)">${p.b.definition}</div></td><td class="dim small">Two ${p.kind === "class" ? "classes" : "properties"} ${p.why}</td>
-        <td class="decide"><button class="btn sm" onClick=${() => mergeEl(p.a, p.b)}>Merge</button> <a class="btn sm quiet" href=${href("proposals", "new", { action: "merge", target: p.b.id })}>Propose</a></td></tr>`)}</tbody></table></div></section>`}
+      <p class="help" style="margin:2px 0 .625rem">Compare them to see what a merge would move. <a class="link" href=${href("merge")}>The merge screen</a> has the merges made so far.</p>
+      <div class="panel mg-list">${d.schema.map(p => html`<${PairRow} p=${p} key=${p.a.id + p.b.id}/>`)}</div></section>`}
     ${d.locks.length > 0 && html`<section><h2>Agent changes that clash with a person's edit <span class="dim num">${d.locks.length}</span></h2>
       <p class="help" style="margin:2px 0 .5rem">Nothing was changed. <a class="link" href=${href("review", null, { tab: "doubts", kind: "lock_conflict" })}>Decide them in the agents' doubts</a>.</p>
       ${d.locks.map(l => html`<div class="row" style="padding:.375rem 0;border-bottom:1px solid var(--line-2)">${l.text}<span class="faint small">${when(l.at)}</span></div>`)}</section>`}
