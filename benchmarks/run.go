@@ -53,7 +53,7 @@ func openAnswers(ctx context.Context, o *options) (*replay.Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	return replay.Open(o.answers, d.Gateway, o.budget)
+	return replay.Open(o.answers, o.pace.Over(d.Gateway), o.budget)
 }
 
 // backendOf makes what reads the documents of one suite: the reader the environment chooses, else the one of the flags.

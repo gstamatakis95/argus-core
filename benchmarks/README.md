@@ -86,6 +86,7 @@ make bench-model S=dates BUDGET=0.50
 
 This costs money. The run refuses calls that would pass `BUDGET`, which is 1 dollar unless you set it. Every answer is kept in `.argus/answers`, so running again pays only for prompts that changed. Delete that folder to ask everything again. `spend.json` in it holds the total so far.
 
+- **A provider may limit how fast you ask.** `ARGS="--rpm anthropic/claude-opus-5.6=18"` keeps to 18 requests a minute for that model. Without it such a run fails with error 429, and the next one continues from the kept answers.
 - **Unusable answers count.** An answer that was refused, cut off or not in the asked form reads as silence and lowers the scores. Each result lists them under `failures`, and the score `Unusable model answers` fails when there are any that the committed results do not have.
 - **Refused and cut-off answers are not kept.** The next run asks for them again, within its budget.
 - **Samples keep their answers.** Runs that ask one prompt several times, to see how much answers differ, name each sample. Two runs over the same kept answers give the same scores.
