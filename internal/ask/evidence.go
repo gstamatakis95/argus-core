@@ -12,14 +12,15 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/agentloop"
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
+	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/search"
 )
 
 const (
-	moreFacts    = 15
-	morePassages = 10
-	askedAbout   = 3 // of how many named entities the summary and what follows are read
+	moreFacts    = 15 // facts that a search for the whole question brings
+	moreSearches = 3  // searches that a model may ask for
+	askedAbout   = 3  // of how many named entities the summary and what follows are read
 	mostInferred = 10
 )
 
@@ -31,24 +32,18 @@ const (
 	kindInferred = "inferred"
 )
 
-// source is a passage in full, as a model reads it.
-type source struct {
-	title, date, text string
-}
-
 // evidence hands out sources to a model: each gets a number once, and only while there is room for its text.
 type evidence struct {
-	r        *run
-	passages map[int]source
-	byChunk  map[string]int
-	limited  bool
-	room     int
-	left     int // how many sources were found and had no room
+	r       *run
+	byChunk map[string]int
+	limited bool
+	room    int
+	left    int // how many sources were found and had no room
 }
 
 // newEvidence starts with the sources the rules cited. tokens is the room for text, 0 for no limit.
 func (r *run) newEvidence(tokens int) *evidence {
-	e := &evidence{r: r, passages: map[int]source{}, byChunk: map[string]int{}, limited: tokens > 0, room: tokens}
+	e := &evidence{r: r, byChunk: map[string]int{}, limited: tokens > 0, room: tokens}
 	for _, c := range r.cites.list {
 		e.room -= agentloop.Tokens(e.row(c))
 	}
@@ -92,13 +87,14 @@ func (e *evidence) hits(rows []map[string]any, dates map[string]string) []int {
 			out = append(out, n)
 			continue
 		}
-		p := source{title: s(x["label"]), date: dates[s(x["doc_id"])], text: s(x["text"])}
-		if !e.fits(passageRow(len(e.r.cites.list)+1, p)) {
+		c := passageOf(x)
+		c.N, c.dated = len(e.r.cites.list)+1, dates[s(x["doc_id"])]
+		if !e.fits(passageRow(c)) {
 			continue
 		}
-		n := e.r.cites.passage(x, e.r.u.Keywords)
-		e.passages[n], e.byChunk[s(x["id"])] = p, n
-		out = append(out, n)
+		e.r.cites.list = append(e.r.cites.list, c)
+		e.byChunk[c.ID] = c.N
+		out = append(out, c.N)
 	}
 	return out
 }
@@ -126,10 +122,7 @@ func (e *evidence) row(c Citation) string {
 	case kindInferred:
 		return fmt.Sprintf("[%d] follows by logic from the facts, no source says it: %s", c.N, c.Text)
 	}
-	if p, ok := e.passages[c.N]; ok {
-		return passageRow(c.N, p)
-	}
-	return fmt.Sprintf("[%d] source passage, not a fact: “%s”", c.N, c.Evidence[0].Quote)
+	return passageRow(c)
 }
 
 // rows are the sources cited so far.
@@ -167,41 +160,59 @@ func (r *run) pastPassages() bool {
 }
 
 // reads tells whether a model may read further than the rules did. A name that could mean several things is asked back,
-// changes and lists are complete as they are, and past knowledge is only searched when the question asks for it.
+// and changes and lists are complete as they are.
 func (r *run) reads() bool {
-	return r.status != statusAmbiguous && r.intent != "changes" && len(r.interp.EntityList) == 0 &&
-		(r.tx == "" || r.pastPassages())
+	return r.status != statusAmbiguous && r.intent != "changes" && len(r.interp.EntityList) == 0
 }
 
-// widen adds the facts and passages found for the whole question.
+// widen adds the facts and passages found for the whole question, at the time it is about.
 func (r *run) widen(e *evidence) error {
 	if yes(r.req.Facts, true) {
-		fs, err := r.foundFacts(r.q, atMost(r.req.MaxFacts, moreFacts), nil)
+		fs, err := r.foundFacts(r.q, atMost(r.req.MaxFacts, moreFacts), nil, r.when())
 		if err != nil {
 			return err
 		}
 		e.facts(fs, "found")
 	}
-	if yes(r.req.Passages, true) {
-		return r.widenPassages(e, atMost(r.req.MaxPassages, morePassages))
-	}
-	return nil
+	return r.find(e, r.q)
 }
 
-// widenPassages adds the passages found for the whole question.
-func (r *run) widenPassages(e *evidence, limit int) error {
-	hits, dates, err := r.foundPassages(r.q, limit)
+// find adds the best passages for a text, as many as the question or the settings allow.
+func (r *run) find(e *evidence, text string) error {
+	n := atMost(r.req.MaxPassages, int(kset.Effective(r.ctx).GetAsk().GetPassages()))
+	if n == 0 || !yes(r.req.Passages, true) {
+		return nil
+	}
+	return r.addPassages(e, text, n, r.when())
+}
+
+// searchMore runs the searches a model asked for and tells whether they brought anything new.
+func (r *run) searchMore(e *evidence, queries []string) bool {
+	had := len(r.cites.list)
+	for _, q := range queries[:min(moreSearches, len(queries))] {
+		if q = strings.TrimSpace(q); q == "" {
+			continue
+		}
+		if err := r.find(e, q); err != nil {
+			return false
+		}
+	}
+	return len(r.cites.list) > had
+}
+
+// addPassages adds the passages found for a text at a time.
+func (r *run) addPassages(e *evidence, text string, limit int, at search.When) error {
+	hits, dates, err := r.foundPassages(text, limit, at)
 	if err == nil {
 		e.hits(hits, dates)
 	}
 	return err
 }
 
-// foundFacts searches facts, narrowed by filters, and reads those an answer may use.
-func (r *run) foundFacts(q string, limit int, filters map[string]any) ([]Fact, error) {
+// foundFacts searches facts at a time, narrowed by filters, and reads those an answer may use.
+func (r *run) foundFacts(q string, limit int, filters map[string]any, at search.When) ([]Fact, error) {
 	rows, err := r.search(search.Request{Q: q, Kinds: []string{"facts"}, Limit: limit,
-		Filters: map[string]map[string]any{"facts": filters},
-		When:    search.When{ValidAt: r.wall(), TxAt: r.tx}}, "facts")
+		Filters: map[string]map[string]any{"facts": filters}, When: at}, "facts")
 	if err != nil {
 		return nil, err
 	}
@@ -216,11 +227,9 @@ func (r *run) foundFacts(q string, limit int, filters map[string]any) ([]Fact, e
 	return slices.DeleteFunc(got, func(f Fact) bool { return !usable[f.State] }), nil
 }
 
-// foundPassages searches passages, and reads the dates of their documents. A passage speaks from its own date, so only
-// the moment of knowledge narrows what is found.
-func (r *run) foundPassages(q string, limit int) ([]map[string]any, map[string]string, error) {
-	hits, err := r.search(search.Request{Q: q, Kinds: []string{"chunks"}, Limit: limit,
-		When: search.When{TxAt: r.tx}}, "chunks")
+// foundPassages searches passages at a time, and reads the dates of their documents.
+func (r *run) foundPassages(q string, limit int, at search.When) ([]map[string]any, map[string]string, error) {
+	hits, err := r.search(search.Request{Q: q, Kinds: []string{"chunks"}, Limit: limit, When: at}, "chunks")
 	if err != nil {
 		return nil, nil, err
 	}
@@ -235,14 +244,17 @@ func (r *run) foundPassages(q string, limit int) ([]map[string]any, map[string]s
 // search runs one hybrid search with the ranking of the question, and records it under a name.
 func (r *run) search(q search.Request, name string) ([]map[string]any, error) {
 	q.Mode, q.Trace, q.ForAsk, q.Models = "hybrid", true, true, r.req.Models
-	q.Recipe, q.Reranker = r.recipe(), r.req.Reranker
+	q.Recipe, q.Reranker, q.RunID = r.recipe(), r.req.Reranker, r.req.RunID
+	if q.RunID != "" {
+		q.BudgetUSD = r.req.BudgetUSD
+	}
 	res, err := r.a.B.Search(r.ctx, q)
 	if err != nil {
 		return nil, err
 	}
 	rs, _ := res["results"].([]map[string]any)
 	r.rd.note(Read{"step": "hybrid search", "kind": name, "found": len(rs),
-		"retrievers": m(res["trace"])["retrievers"]})
+		"retrievers": m(res["trace"])["retrievers"], "query": q.Q})
 	return rs, nil
 }
 
@@ -253,6 +265,11 @@ func (r *run) wall() string {
 		return r.vAt
 	}
 	return ""
+}
+
+// within is the time that every search of Reflect keeps to: the moment of knowledge, and a day set by hand.
+func (r *run) within() search.When {
+	return search.When{ValidAt: r.wall(), TxAt: r.tx}
 }
 
 // point is where summaries and logic look: the day the question is about, else the fixed day given for today.
@@ -400,7 +417,7 @@ func (r *run) extraPassages() error {
 	if !yes(r.req.Passages, r.req.Reflect) || r.shown || r.writes() && r.reads() {
 		return nil
 	}
-	hits, _, err := r.foundPassages(r.q, atMost(r.req.MaxPassages, fewPassages))
+	hits, _, err := r.foundPassages(r.q, atMost(r.req.MaxPassages, fewPassages), r.when())
 	r.fitting(hits)
 	return err
 }
@@ -419,13 +436,4 @@ func (r *run) listPassages(hits []map[string]any) {
 		r.lines = append(r.lines, fmt.Sprintf("- %s [%d]", orStr(s(x["label"]), "A source"),
 			r.cites.passage(x, r.u.Keywords)))
 	}
-}
-
-// passageRow is one numbered passage for a model.
-func passageRow(n int, p source) string {
-	head := p.title
-	if p.date != "" {
-		head = strings.TrimSpace(fmt.Sprintf("%s (dated %s)", head, dayOf(p.date).Format("Monday 2 January 2006")))
-	}
-	return fmt.Sprintf("[%d] passage from %s:\n%s", n, orStr(head, "a source"), p.text)
 }

@@ -45,6 +45,8 @@ type Answer struct {
 	Rounds         int            `json:"rounds,omitempty"`
 	InputTokens    int            `json:"input_tokens,omitempty"`
 	OutputTokens   int            `json:"output_tokens,omitempty"`
+
+	today string // the day the question was asked on, for the model that writes
 }
 
 // The kinds of a statement.
@@ -114,6 +116,8 @@ type Citation struct {
 	Reason        string  `json:"reason,omitempty"` // why it follows, for what follows by logic
 	Evidence      []Quote `json:"evidence"`
 	EvidenceCount int     `json:"evidence_count"`
+
+	from, to, dated string // when a passage held and was written, for the model that writes
 }
 
 // CitedFact is what a citation says about its fact.

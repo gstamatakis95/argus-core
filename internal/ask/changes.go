@@ -412,7 +412,8 @@ func (r *run) lanes(ctx context.Context, lab *labels, sid string) ([]*lane, erro
 	if err != nil || len(hist) == 0 {
 		return nil, err
 	}
-	vs, err := st.Range(ctx, store.Window{Kind: "assertions", Limit: 200000})
+	vs, err := st.Range(ctx, store.Window{Kind: "assertions", Limit: 200000,
+		Where: expr.Or(expr.InField("data", "subject_id", sid), expr.InField("data", "object_id", sid))})
 	if err != nil {
 		return nil, err
 	}

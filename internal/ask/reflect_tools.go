@@ -182,7 +182,7 @@ func (t *toolbox) searchFacts(in asked) ([]int, error) {
 	if from != "" || to != "" {
 		limit *= inPeriod
 	}
-	fs, err := t.r.foundFacts(in.Query, limit, filters)
+	fs, err := t.r.foundFacts(in.Query, limit, filters, t.r.within())
 	if err != nil {
 		return nil, err
 	}
@@ -201,7 +201,7 @@ func (t *toolbox) searchPassages(in asked) ([]int, error) {
 	if from != "" || to != "" {
 		limit *= inPeriod
 	}
-	hits, dates, err := t.r.foundPassages(in.Query, limit)
+	hits, dates, err := t.r.foundPassages(in.Query, limit, t.r.within())
 	if err != nil {
 		return nil, err
 	}

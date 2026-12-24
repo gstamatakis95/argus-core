@@ -41,9 +41,7 @@ If nothing on record answers the question, Argus says so. If a name could mean t
 
 ## When a model writes the answer
 
-Many questions are open ("why did she move?") and are answered by a sentence that nobody made a fact of. With the model writer on, the five steps run as before. Then a search over the whole question adds up to 15 more facts and 10 passages, each passage with its date, so that "yesterday" becomes a day. The model answers from these numbered sources and nothing else. Its text is thrown away if it cites something it was not given, and the answer written by rules is shown.
-
-Passages are searched as they are today. A question about what was believed in the past is answered from facts alone, unless you ask for passages. Then they are searched as they were known at that moment.
+Many questions are open ("why did she move?") and are answered by a sentence that nobody made a fact of. With the model writer on, the five steps run as before. Then a search over the whole question adds up to 15 more facts and 10 passages (`ask.passages`) that hold on the day in question. Each passage comes with its date, so that "yesterday" becomes a day. When something is missing the model may search once more in its own words. It answers from these numbered sources and nothing else. Its text is thrown away if it cites something it was not given, and the answer written by rules is shown.
 
 ## Reflect
 
@@ -82,7 +80,7 @@ Every option is optional. A question without any is answered as described above.
 | Only facts a person reviewed | `reviewed_only` | `include.reviewed_only` | all |
 | Lowest confidence | `min_confidence` | `include.min_confidence` | 0 |
 | Most facts | `max_facts`, up to 200 | `limits.facts` | 8 listed, 15 more for a model, 20 a search in Reflect |
-| Most passages | `max_passages`, up to 100 | `limits.passages` | 3 listed, 10 for a model, 8 a search in Reflect |
+| Most passages | `max_passages`, up to 100 | `limits.passages` | 3 listed, `ask.passages` for a model (10), 8 a search in Reflect |
 | Token budget of the question | `max_tokens` | `limits.tokens` | no limit |
 | Most tokens of sources | `evidence_tokens` | `limits.evidence_tokens` | 24,000 in Reflect |
 | Most rounds of Reflect | `rounds`, up to 20 | `limits.rounds` | 6 |
@@ -96,7 +94,7 @@ Every option is optional. A question without any is answered as described above.
 
 `max_tokens` limits what the model that answers may use for one question: all it reads and writes, in every round. It works for a model and for Reflect. Rules use no tokens.
 
-- Fewer sources are shown to the model, so that the prompt and the answer fit too. In Reflect a third of the budget goes to sources, because each round reads them again.
+- Fewer sources are shown to the model and it searches less, so that the prompt and the answer fit too. In Reflect a third of the budget goes to sources, because each round reads them again.
 - Reflect stops searching while there is still room for an answer.
 - When the budget is too small for any answer, the one written by rules is shown, with a note.
 

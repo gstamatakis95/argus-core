@@ -39,6 +39,7 @@ type FactIn struct {
 	Features        map[string]any
 	RunID           string
 	Evidence        []Span
+	Source          *Document // the document it was read from, when that has a period of its own
 }
 
 // WriteStats counts what writing did.
@@ -118,7 +119,13 @@ func (k *Knowledge) WriteFact(ctx context.Context, f FactIn, stats WriteStats) (
 		return "", err
 	}
 	var id string
+	w.follows = f.Source != nil && f.Source.Period.Set()
+	holds := !w.follows || w.cut()
 	err = k.st.InTx(ctx, func(ctx context.Context) error {
+		if !holds {
+			id, err = w.never(ctx)
+			return err
+		}
 		same, err := w.same(ctx)
 		if err != nil || same != nil {
 			id = store.Str(same, "id")
@@ -141,6 +148,7 @@ type writer struct {
 	okey       string
 	endSource  string
 	keptEnd    string
+	follows    bool
 }
 
 // check normalises the value, follows entities that were merged and lists schema violations.
@@ -281,7 +289,7 @@ func (w *writer) against(ctx context.Context, a store.Row, date, self string, va
 // same finds the fact this one restates and adds support to it, nil when there is none.
 func (w *writer) same(ctx context.Context) (store.Row, error) {
 	rows, err := w.k.rows(ctx, Assertions, expr.And(expr.Eq("subject_id", w.f.SubjectID),
-		expr.Eq("property_id", w.p.ID)))
+		expr.Eq("property_id", w.p.ID), expr.Or(expr.Eq("object_id", w.okey), expr.Eq("value_norm", w.okey))))
 	if err != nil {
 		return nil, err
 	}
@@ -331,7 +339,7 @@ func (w *writer) restates(ctx context.Context, a store.Row, rows []store.Row) (b
 		st == "merged" {
 		return false, nil
 	}
-	if st != "rejected" && w.reversedSince(a, rows) {
+	if st != "rejected" && (w.apart(a) || w.reversedSince(a, rows)) {
 		return false, nil
 	}
 	vf, at := w.f.ValidFrom, store.Str(a, "valid_to")
@@ -403,8 +411,10 @@ func (w *writer) support(ctx context.Context, a store.Row) error {
 		feats["support"] = supportOf(store.Row{"features": feats}) + 1
 	}
 	upd := store.Row{"features": feats, "confidence": max(store.Float(a, "confidence"), w.f.Confidence)}
-	if err := w.moreTime(ctx, a, upd); err != nil {
-		return err
+	if !w.follows && !follows(a) {
+		if err := w.moreTime(ctx, a, upd); err != nil {
+			return err
+		}
 	}
 	if store.Str(a, "status") == "pending" && !store.Bool(a, "locked") && w.f.Status != "pending" &&
 		len(store.List(feats, "violations")) == 0 && len(w.violations) == 0 {
@@ -412,8 +422,10 @@ func (w *writer) support(ctx context.Context, a store.Row) error {
 			return err
 		}
 	}
-	_, err = w.k.update(ctx, Assertions, expr.Eq("id", id), upd)
-	return err
+	if _, err = w.k.update(ctx, Assertions, expr.Eq("id", id), upd); err != nil {
+		return err
+	}
+	return w.refit(ctx, a)
 }
 
 // hasSpan tells whether a fact already has evidence at the same place.
@@ -549,13 +561,14 @@ func (w *writer) sourceOfEnd(vt string) {
 // matching statements.
 func (w *writer) denials(ctx context.Context, vt string) (string, string, error) {
 	status := "committed"
-	if w.f.AssertionStatus == "asserted" && !w.functional() && w.f.ValidFrom != "" && vt == "" {
-		var err error
-		if vt, err = w.deniedLater(ctx); err != nil {
+	if w.f.AssertionStatus == "asserted" && !w.functional() && w.f.ValidFrom != "" && (vt == "" || w.follows) {
+		denied, err := w.deniedLater(ctx)
+		if err != nil {
 			return "", "", err
 		}
-		if vt != "" {
-			status, w.endSource = statusAt(vt), endDenied
+		if denied != "" && (vt == "" || denied < vt) {
+			w.endSource, w.keptEnd, vt = endDenied, vt, denied
+			status = statusAt(vt)
 		}
 	}
 	if w.f.AssertionStatus == "negated" && w.f.ValidFrom != "" {
@@ -566,16 +579,22 @@ func (w *writer) denials(ctx context.Context, vt string) (string, string, error)
 	return status, vt, nil
 }
 
+// counts tells whether an existing statement takes part in a denial: one that is current, or one that is over because
+// the period of its document is.
+func (w *writer) counts(a store.Row) bool {
+	return store.Str(a, "status") == "committed" || w.follows || follows(a)
+}
+
 // deniedLater is the day a denial read before this statement ends it, empty when there is none.
 func (w *writer) deniedLater(ctx context.Context) (string, error) {
 	rows, err := w.k.rows(ctx, Assertions, expr.And(expr.Eq("subject_id", w.f.SubjectID),
-		expr.Eq("property_id", w.p.ID), expr.Eq("status", "committed")))
+		expr.Eq("property_id", w.p.ID), expr.In("status", "committed", "superseded")))
 	if err != nil {
 		return "", err
 	}
 	out := ""
 	for _, a := range rows {
-		if factValue(a) == w.okey && store.Str(a, "assertion_status") == "negated" &&
+		if w.counts(a) && factValue(a) == w.okey && store.Str(a, "assertion_status") == "negated" &&
 			store.Str(a, "valid_from") > w.f.ValidFrom && (out == "" || store.Str(a, "valid_from") < out) {
 			out = store.Str(a, "valid_from")
 		}
@@ -587,15 +606,15 @@ func (w *writer) deniedLater(ctx context.Context) (string, error) {
 // asserted again after it (never one a person locked).
 func (w *writer) endDenied(ctx context.Context) error {
 	rows, err := w.k.rows(ctx, Assertions, expr.And(expr.Eq("subject_id", w.f.SubjectID),
-		expr.Eq("property_id", w.p.ID), expr.Eq("status", "committed")))
+		expr.Eq("property_id", w.p.ID), expr.In("status", "committed", "superseded")))
 	if err != nil {
 		return err
 	}
 	vf := w.f.ValidFrom
 	for _, a := range rows {
 		at := store.Str(a, "valid_to")
-		if factValue(a) == w.okey && store.Str(a, "assertion_status") == "asserted" && !store.Bool(a, "locked") &&
-			store.Str(a, "valid_from") < vf && (at == "" || at > vf) {
+		if w.counts(a) && factValue(a) == w.okey && store.Str(a, "assertion_status") == "asserted" &&
+			!store.Bool(a, "locked") && store.Str(a, "valid_from") < vf && (at == "" || at > vf) {
 			if _, err := w.k.closeAt(ctx, store.Str(a, "id"), vf, "later denied", "", endDenied); err != nil {
 				return err
 			}
@@ -614,11 +633,11 @@ func (w *writer) endOldDenials(ctx context.Context) error {
 	}
 	for _, d := range rows {
 		if saysOf(d) != w.okey || store.Str(d, "assertion_status") != "negated" || store.Bool(d, "locked") ||
-			store.Str(d, "valid_to") != "" {
+			(store.Str(d, "valid_to") != "" && !follows(d)) {
 			continue
 		}
 		again := w.firstBetween(rows, "asserted", store.Str(d, "valid_from"))
-		if again == "" {
+		if at := store.Str(d, "valid_to"); again == "" || (at != "" && at <= again) {
 			continue
 		}
 		if _, err := w.k.closeAt(ctx, store.Str(d, "id"), again, "asserted again after a denial", "",

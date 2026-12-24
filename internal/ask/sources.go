@@ -1,0 +1,99 @@
+// How a passage is cited in full, and how the numbers of a model's text are checked and put in order. Each passage says
+// when it held, so that one that ended or was cancelled is not taken for the present.
+
+package ask
+
+import (
+	"fmt"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
+	"github.com/gstamatakis95/argus-core/internal/search"
+)
+
+// numbersRe finds the source numbers of a text, also several in one pair of brackets.
+var numbersRe = regexp.MustCompile(`\[\d+(?:\s*,\s*\d+)*\]`)
+
+// when is the time the question is about, on both axes. Without one, passages of any time are looked at.
+func (r *run) when() search.When {
+	return search.When{ValidAt: r.vAt, ValidFrom: r.vFrom, ValidTo: r.vTo, TxAt: r.tx}
+}
+
+// passageOf cites a whole passage.
+func passageOf(x map[string]any) Citation {
+	title, text := s(x["label"]), s(x["text"])
+	c := Citation{Kind: kindPassage, Role: "source", ID: s(x["id"]), Text: orStr(title, "source"), EvidenceCount: 1,
+		Evidence: []Quote{{Quote: strings.TrimSpace(text), DocID: s(x["doc_id"]), DocTitle: loose.Text(title),
+			Start: intOf(x["start"]), End: intOf(x["end"])}}}
+	c.from, c.to = s(x["valid_from"]), s(x["valid_to"])
+	return c
+}
+
+// passageRow is one numbered passage for the model writer.
+func passageRow(c Citation) string {
+	held := "no date"
+	if c.from != "" {
+		held = "from " + nice(c.from) + " on"
+	}
+	if c.to != "" {
+		held = fmt.Sprintf("held from %s until %s, not after", orStr(nice(c.from), "an unknown start"), nice(c.to))
+	}
+	name := c.Text
+	if c.dated != "" {
+		name += " (dated " + dayOf(c.dated).Format("Monday 2 January 2006") + ")"
+	}
+	return fmt.Sprintf("[%d] passage | %s | %s\n<<<\n%s\n>>>", c.N, name, held, c.Evidence[0].Quote)
+}
+
+// quoted is the most characters of a passage that an answer shows as its quote.
+const quoted = 600
+
+// cited checks that a text cites sources and only ones that are there. It returns the text and the sources that go
+// with it, numbered from 1 without a gap: those that the text cites, and every fact the rules answered from, which are
+// the first ruled ones.
+func (e *evidence) cited(text string, ruled int) (string, []Citation, bool) {
+	from := e.r.cites.list
+	used, ok := map[int]bool{}, true
+	each := func(change func(n int) int) string {
+		return numbersRe.ReplaceAllStringFunc(text, func(m string) string {
+			var out strings.Builder
+			for x := range strings.SplitSeq(m[1:len(m)-1], ",") {
+				n, _ := strconv.Atoi(strings.TrimSpace(x))
+				fmt.Fprintf(&out, "[%d]", change(n))
+			}
+			return out.String()
+		})
+	}
+	each(func(n int) int {
+		used[n], ok = true, ok && n > 0 && n <= len(from)
+		return n
+	})
+	if !ok || len(used) == 0 || text == "" {
+		return "", nil, false
+	}
+	var kept []Citation
+	now := map[int]int{}
+	for _, c := range from {
+		if !used[c.N] && (c.N > ruled || e.r.status == statusNone) {
+			continue
+		}
+		now[c.N] = len(kept) + 1
+		c.N, c.Evidence = now[c.N], slices.Clone(c.Evidence)
+		if c.Kind == kindPassage {
+			c.Evidence[0] = shorter(c.Evidence[0])
+		}
+		kept = append(kept, c)
+	}
+	return each(func(n int) int { return now[n] }), kept, true
+}
+
+// shorter cuts a quote to what an answer shows of it.
+func shorter(q Quote) Quote {
+	if rs := []rune(q.Quote); len(rs) > quoted {
+		q.Quote, q.End = string(rs[:quoted])+"…", q.Start+quoted
+	}
+	return q
+}

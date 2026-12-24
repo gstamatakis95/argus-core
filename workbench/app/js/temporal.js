@@ -1,6 +1,6 @@
 // Both time axes in the workbench: the time bar that moves every screen to a point in time, an entity's
 // timeline, the valid-by-known chart of one property, the history of one fact, and the compare screen.
-import { html, useState, useEffect, useRef, useCallback, useMemo, api, useData, useOutside, bus, href, timeView, Modal, Loading, toast, act, reviewer, plural } from "./ui.js"
+import { named, html, useState, useEffect, useRef, useCallback, useMemo, api, useData, useOutside, bus, href, timeView, Modal, Loading, toast, act, reviewer, plural } from "./ui.js"
 
 const DAY = 86400000
 const ms = v => (v ? new Date(v.length === 10 ? v + "T00:00:00Z" : v).getTime() : null)
@@ -256,7 +256,7 @@ export function TimeView({ query }) {
         <section class="panel"><header><h2>Appeared</h2><span class="count">${d.added.length}</span></header><ul>${d.added.slice(0, 200).map(line)}${!d.added.length && html`<li class="faint">Nothing</li>`}</ul></section>
         <section class="panel"><header><h2>Went away</h2><span class="count">${d.removed.length}</span></header><ul>${d.removed.slice(0, 200).map(line)}${!d.removed.length && html`<li class="faint">Nothing</li>`}</ul></section>
         <section class="panel"><header><h2>Changed</h2><span class="count">${d.changed.length}</span></header><ul>${d.changed.slice(0, 200).map(c => html`<li><span>${c.label}</span>
-          <span class="faint small">${Object.entries(c.fields).filter(([k]) => FIELD[k] !== null && k !== "created_at").slice(0, 4).map(([k, f]) => k === "valid" ? `true ${span(...f.from)} became ${span(...f.to)}` : `${FIELD[k] || k}: ${JSON.stringify(f.from)} became ${JSON.stringify(f.to)}`).join(", ")}${c.author ? ` (by ${c.author})` : ""}</span></li>`)}${!d.changed.length && html`<li class="faint">Nothing</li>`}</ul></section>
+          <span class="faint small">${Object.entries(c.fields).filter(([k]) => FIELD[k] !== null && k !== "created_at").slice(0, 4).map(([k, f]) => k === "valid" ? `true ${span(...f.from)} became ${span(...f.to)}` : `${FIELD[k] || k}: ${JSON.stringify(f.from)} became ${JSON.stringify(f.to)}`).join(", ")}${c.author ? ` (by ${named(c.author)})` : ""}</span></li>`)}${!d.changed.length && html`<li class="faint">Nothing</li>`}</ul></section>
       </div></div>`}<//>`}
     <p class="small faint" style="margin-top:1.125rem">${axes ? `${axes.versions.toLocaleString()} versions on record. Nothing is ever overwritten: a change closes the old version and adds a new one.` : ""}
       ${check.data ? (check.data.ok ? " The record is consistent: no moment has two answers." : " Warning: the consistency check found problems. See /temporal/check.") : ""}</p>

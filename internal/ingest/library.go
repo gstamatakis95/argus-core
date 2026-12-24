@@ -92,7 +92,8 @@ func documentOf(r store.Row) documents.Document {
 	return documents.Document{ID: store.Str(r, "id"), SourceRef: store.Str(r, "source_ref"),
 		SourceType: store.Str(r, "source_type"), Title: store.Str(r, "title"), Revision: rev,
 		Superseded: store.Str(r, "status") == superseded, Date: store.Str(meta, "date"),
-		CreatedAt: store.Str(r, "created_at"), Stamp: "r" + strconv.Itoa(rev), Meta: meta, Body: store.Str(r, "body")}
+		CreatedAt: store.Str(r, "created_at"), Stamp: "r" + strconv.Itoa(rev), Meta: meta, Body: store.Str(r, "body"),
+		Period: periodOf(r, meta)}
 }
 
 // segments reads the segments of documents, in order.
@@ -152,7 +153,8 @@ func pageOf(q documents.Query, text string) (store.Query, bool) {
 		sq.Order = []expr.Order{expr.Desc("created_at"), expr.Desc("id")}
 	}
 	if !q.Body && text == "" {
-		sq.Cols = []string{"id", "source_type", "source_ref", "title", "revision", "meta", "status", "created_at"}
+		sq.Cols = []string{"id", "source_type", "source_ref", "title", "revision", "meta", "status", "created_at",
+			"ended_at", "voided"}
 	}
 	return sq, paged
 }

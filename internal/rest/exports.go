@@ -65,7 +65,7 @@ func export[T any](c *call, what, format string, rows []T) (any, error) {
 
 // download is a file answer.
 func download(c *call, body, media, name string) *Raw {
-	c.w.Header().Set("content-disposition", `attachment; filename="`+name+`"`)
+	attach(c, name, "")
 	return &Raw{Media: media, Body: body}
 }
 

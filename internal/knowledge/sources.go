@@ -22,6 +22,22 @@ func (k *Knowledge) Yield(ctx context.Context, docID string) (facts, entities in
 	return len(f), len(e), err
 }
 
+// Told tells which of some documents gave a fact or an entity.
+func (k *Knowledge) Told(ctx context.Context, docIDs []string) (map[string]bool, error) {
+	out := map[string]bool{}
+	for _, table := range []*store.Table{Evidence, Mentions} {
+		got, err := k.st.Distinct(ctx, table, expr.In("doc_id", docIDs...), "doc_id")
+		if err != nil {
+			return nil, err
+		}
+		for v := range got {
+			id, _ := v.(string)
+			out[id] = true
+		}
+	}
+	return out, nil
+}
+
 // SourceRevised moves the evidence of an older text to the new one where the quote survives. A fact that lost its
 // quote goes to review and is never deleted.
 func (k *Knowledge) SourceRevised(ctx context.Context, oldDoc string, d *Document) error {

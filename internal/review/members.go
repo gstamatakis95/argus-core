@@ -14,10 +14,11 @@ import (
 )
 
 // Member is somebody on the team. Role is the name of the role that lets them do most here, and Actions is all they may
-// do.
+// do. Sample says that they are made up with the sample data: a name on what it says they did, and in no list.
 type Member struct {
 	ID, Name, Kind, Role string
 	Actions              []string
+	Sample               bool
 }
 
 // Can tells whether a member may take an action.

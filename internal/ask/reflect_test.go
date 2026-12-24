@@ -138,7 +138,7 @@ func TestReflectSteps(t *testing.T) {
 	if want := "0 first_look, 1 search_facts, 2 read_around, 3 answer, 4 answer"; steps != want {
 		t.Errorf("steps: %v", steps)
 	}
-	if !strings.Contains(g.last[0], "] passage from ") ||
+	if !strings.Contains(g.last[0], "] passage | ") ||
 		!strings.Contains(g.last[0], "summary of what is on record") ||
 		!strings.Contains(g.last[1], "Found again: [11]") || !strings.Contains(g.last[3], "source 999") {
 		t.Errorf("the model read: %s / %s / %s", g.last[0], g.last[1], g.last[3])

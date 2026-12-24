@@ -78,7 +78,7 @@ func (r *reader) facts(ctx context.Context, validAt, txAt, state string, limit i
 
 // byIDs reads fact views by id as believed at txAt, leaving out those that do not exist or are ruled out.
 func (r *reader) byIDs(ctx context.Context, ids []string, txAt string) ([]Fact, error) {
-	got, err := r.x.FactsByID(store.WithView(ctx, bitemporal.Point{TxAt: txAt}), ids)
+	got, err := r.x.FactsNamed(store.WithView(ctx, bitemporal.Point{TxAt: txAt}), ids)
 	return r.kept(got), err
 }
 
@@ -209,4 +209,23 @@ func intOf(v any) int {
 		return int(x)
 	}
 	return 0
+}
+
+// withoutPassages is a copy without the passages the rules show, numbered anew. A model looks for passages again and
+// gets them in full.
+func (c *cites) withoutPassages() *cites {
+	out := &cites{byID: map[string]int{}}
+	for _, x := range c.list {
+		if x.Kind == kindPassage {
+			continue
+		}
+		x.N = len(out.list) + 1
+		id := x.ID
+		if x.Kind != kindFact {
+			id = x.key()
+		}
+		out.byID[id] = x.N
+		out.list = append(out.list, x)
+	}
+	return out
 }

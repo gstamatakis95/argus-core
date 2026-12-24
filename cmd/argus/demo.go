@@ -14,7 +14,7 @@ import (
 // demo seeds the demo data and serves the result unless --serve=false.
 func demo(ctx context.Context, args []string, out io.Writer) error {
 	var domain, gold string
-	var serveAfter, backdate, withAlerts bool
+	var serveAfter, backdate, withAlerts, team bool
 	s, err := parse("demo", args, func(fs *flag.FlagSet, s *setup) {
 		serving(fs, s)
 		fs.StringVar(&domain, "domain", "saas_support", "saas_support | insurance_claims | knowledge | temporal")
@@ -22,6 +22,8 @@ func demo(ctx context.Context, args []string, out io.Writer) error {
 		fs.BoolVar(&backdate, "backdate", false,
 			"temporal only: learn each call the day after it took place, so questions about past belief have an answer")
 		fs.BoolVar(&withAlerts, "alerts", true, "add watches and a few calls that raise alerts")
+		fs.BoolVar(&team, "team", false,
+			"make the invented people of the demo members, to try how several people work together")
 		fs.BoolVar(&serveAfter, "serve", true, "serve the workbench after seeding")
 	})
 	if err != nil {
@@ -34,7 +36,7 @@ func demo(ctx context.Context, args []string, out io.Writer) error {
 	defer d.Close()
 	logf := func(format string, a ...any) { _, _ = fmt.Fprintf(out, format+"\n", a...) }
 	if err := demos.Seed(ctx, d, demos.Options{GoldDir: gold, Domain: domain, Alerts: withAlerts,
-		Backdate: backdate, Log: logf}); err != nil {
+		Backdate: backdate, Team: team, Log: logf}); err != nil {
 		return err
 	}
 	if !serveAfter {

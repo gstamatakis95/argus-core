@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/db"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 )
@@ -24,13 +25,21 @@ func (s *Store) Rows(ctx context.Context, t *Table, q Query) ([]Row, error) {
 		return s.liveRows(ctx, t, q)
 	}
 	if p != nil {
-		all, err := s.snapshot(ctx, *p, t)
+		all, err := s.past(ctx, *p, t, q.Where)
 		if err != nil {
 			return nil, err
 		}
 		return applyQuery(all, q), nil
 	}
 	return s.liveRows(ctx, t, q)
+}
+
+// past returns the rows of a versioned table at a point, or fewer when the filter leads to those that can match.
+func (s *Store) past(ctx context.Context, p bitemporal.Point, t *Table, where expr.Expr) ([]Row, error) {
+	if only, keyed, ok := t.narrow(where); ok {
+		return s.narrowed(ctx, p, t, only, keyed)
+	}
+	return s.snapshot(ctx, p, t)
 }
 
 // RawRows returns rows of the live table whatever point the context looks at.

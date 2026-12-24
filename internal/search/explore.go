@@ -201,24 +201,16 @@ func (x *Explorer) Cite(ctx context.Context, facts []factview.Fact) ([]factview.
 
 // Fact reads one fact with all its evidence, nil when there is no such fact.
 func (x *Explorer) Fact(ctx context.Context, id string) (*factview.Cited, error) {
-	a, err := x.K.Get(ctx, knowledge.Assertions, id)
-	if err != nil || a == nil {
+	got, err := x.FactsNamed(ctx, []string{id})
+	if err != nil || len(got) == 0 {
 		return nil, err
 	}
-	g, err := x.Load(ctx)
-	if err != nil {
-		return nil, err
-	}
-	evidence, err := x.Evidence(ctx, []string{id})
-	if err != nil {
-		return nil, err
-	}
-	f := g.Fact(a).CiteAll(evidence[id])
-	return &f, nil
+	return &got[0], nil
 }
 
-// FactsByID reads facts with all their evidence, in the order of the ids. Ids that do not exist are left out.
-func (x *Explorer) FactsByID(ctx context.Context, ids []string) ([]factview.Cited, error) {
+// FactsNamed reads the facts with the given ids, in that order and with all their evidence, without those that do not
+// exist.
+func (x *Explorer) FactsNamed(ctx context.Context, ids []string) ([]factview.Cited, error) {
 	if len(ids) == 0 {
 		return nil, nil
 	}
@@ -234,15 +226,14 @@ func (x *Explorer) FactsByID(ctx context.Context, ids []string) ([]factview.Cite
 	if err != nil {
 		return nil, err
 	}
-	byID := make(map[string]store.Row, len(rows))
+	at := map[string]store.Row{}
 	for _, a := range rows {
-		byID[store.Str(a, "id")] = a
+		at[store.Str(a, "id")] = a
 	}
-	var out []factview.Cited
+	out := make([]factview.Cited, 0, len(rows))
 	for _, id := range ids {
-		if a, ok := byID[id]; ok {
+		if a := at[id]; a != nil {
 			out = append(out, g.Fact(a).CiteAll(evidence[id]))
-			delete(byID, id)
 		}
 	}
 	return out, nil

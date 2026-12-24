@@ -124,28 +124,29 @@ func superset(a, b map[string]bool) bool {
 	return true
 }
 
+// mostRead is how many facts are looked through for words when nothing is named. Beyond it the search picks them.
+const mostRead = 1500
+
 // unanchored reads facts when nothing the graph knows is named: hybrid search now, or every fact at the point.
 func (r *run) unanchored(point bool) error {
 	var pool []Fact
+	var err error
 	switch {
 	case r.tx == "" && r.vAt == "" && !r.period:
-		got, err := r.foundFacts(r.q, atMost(r.req.MaxFacts, maxCited), nil)
-		if err != nil {
-			return err
-		}
-		pool = got
+		pool, err = r.foundFacts(r.q, atMost(r.req.MaxFacts, maxCited), nil, r.when())
 	case point:
-		got, err := r.rd.facts(r.ctx, r.vAt, r.tx, "live", 1500, search.FactQuery{})
-		if err != nil {
-			return err
-		}
-		pool = got
+		pool, err = r.rd.facts(r.ctx, r.vAt, r.tx, "live", mostRead, search.FactQuery{})
 	default:
-		got, err := r.rd.facts(r.ctx, "", r.tx, "all", 1500, search.FactQuery{})
-		if err != nil {
-			return err
-		}
-		pool = r.inScope(got)
+		pool, err = r.rd.facts(r.ctx, "", r.tx, "all", mostRead, search.FactQuery{})
+	}
+	if err == nil && len(pool) == mostRead {
+		pool, err = r.foundFacts(r.q, 50, nil, r.when())
+	}
+	if err != nil {
+		return err
+	}
+	if r.period || (!point && r.tx != "") {
+		pool = r.inScope(pool)
 	}
 	for _, f := range pool {
 		if overlaps(r.kw, factWords(f)) {
@@ -581,7 +582,7 @@ func (r *run) withoutFacts() (*Answer, error) {
 	r.status, r.shown = statusNone, true
 	r.lines = append(r.lines, "Facts were left out of this answer, as asked.")
 	if yes(r.req.Passages, true) {
-		hits, _, err := r.foundPassages(r.q, atMost(r.req.MaxPassages, fewPassages))
+		hits, _, err := r.foundPassages(r.q, atMost(r.req.MaxPassages, fewPassages), r.when())
 		if err != nil {
 			return nil, err
 		}
@@ -603,7 +604,7 @@ func (r *run) passages(why string) error {
 		return nil
 	}
 	rs, err := r.search(search.Request{Q: r.q, Kinds: []string{"chunks"},
-		Limit: atMost(r.req.MaxPassages, fewPassages), When: search.When{TxAt: r.tx}}, "passages")
+		Limit: atMost(r.req.MaxPassages, fewPassages), When: r.when()}, "passages")
 	if err != nil {
 		return err
 	}

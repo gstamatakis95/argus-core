@@ -279,9 +279,9 @@ func (k *kindIndex) bm25(cand []string, query string, size int) ([]string, map[s
 	if avg == 0 {
 		avg = 1
 	}
-	scores := map[string]float64{}
+	scores, longer := map[string]float64{}, k.longer(qt)
 	for _, id := range cand {
-		s := k.bm25One(id, qt, float64(n), avg)
+		s := k.bm25One(id, qt, longer, float64(n), avg)
 		if s > 0 {
 			d := k.docs[id]
 			head := textutil.Words(Head(d))
@@ -297,13 +297,26 @@ func (k *kindIndex) bm25(cand []string, query string, size int) ([]string, map[s
 	return topN(scores, size, 0, false), scores
 }
 
-// bm25One is the BM25 sum of one document.
-func (k *kindIndex) bm25One(id string, qt []string, n, avg float64) float64 {
+// longer gives, for each term, the words of the index that start with it and are longer.
+func (k *kindIndex) longer(qt []string) [][]string {
+	out := make([][]string, len(qt))
+	for w := range k.df {
+		for i, t := range qt {
+			if len(w) > len(t) && strings.HasPrefix(w, t) {
+				out[i] = append(out[i], w)
+			}
+		}
+	}
+	return out
+}
+
+// bm25One is the BM25 sum of one document. A term that is only the start of a word counts half.
+func (k *kindIndex) bm25One(id string, qt []string, longer [][]string, n, avg float64) float64 {
 	tf, dl := k.tf[id], float64(len(k.toks[id]))
 	s := 0.0
-	for _, t := range qt {
+	for i, t := range qt {
 		f := float64(tf[t])
-		if f == 0 && anyPrefixKey(tf, t) {
+		if f == 0 && hasAny(tf, longer[i], t) {
 			f = 0.5
 		}
 		if f > 0 {
@@ -335,10 +348,18 @@ func anyPrefix(words []string, p string) bool {
 	return false
 }
 
-// anyPrefixKey tells whether any term of a frequency table starts with p.
-func anyPrefixKey(tf map[string]int, p string) bool {
-	for w := range tf {
-		if strings.HasPrefix(w, p) {
+// hasAny tells whether a frequency table has one of the words that start with p. It goes through the shorter of both.
+func hasAny(tf map[string]int, words []string, p string) bool {
+	if len(words) > len(tf) {
+		for w := range tf {
+			if strings.HasPrefix(w, p) {
+				return true
+			}
+		}
+		return false
+	}
+	for _, w := range words {
+		if tf[w] > 0 {
 			return true
 		}
 	}

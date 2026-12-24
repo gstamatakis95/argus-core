@@ -24,6 +24,8 @@ Press **Explore this sample** on the empty Overview, or **Explore a sample** und
 
 Each source is recorded as known from the morning after its day. That is why you can ask what was believed in spring, although you loaded all of it just now.
 
+Dana Whitlock, Owen Achterberg and Mira Solberg, who review things in it, are invented too. Their names carry the mark **sample**, and they are on no list of people: they cannot sign in, and you cannot assign anything to them.
+
 ## The tour
 
 The bar at the top has nine stops. The first five ask a question, and the others open the right screen or add a file.

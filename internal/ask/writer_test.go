@@ -17,13 +17,16 @@ import (
 	"testing"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/structpb"
 
 	askv1 "github.com/gstamatakis95/argus-core/gen/go/argus/ask/v1"
 	"github.com/gstamatakis95/argus-core/gen/go/argus/ask/v1/askv1connect"
 	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
+	settingsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1"
 	"github.com/gstamatakis95/argus-core/internal/ask"
 	"github.com/gstamatakis95/argus-core/internal/kit/agentloop"
+	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/internal/search"
 	"github.com/gstamatakis95/argus-core/internal/search/searchtest"
 )
@@ -97,15 +100,36 @@ func TestModelWordingIsThrownAwayOtherwise(t *testing.T) {
 			t.Errorf("bad wording kept: %v %v", b.Answer, b.WriterNote)
 		}
 	}
-	part := &fakeGen{reply: map[string]any{"answer": "x [1]", "enough": true}}
-	p := askWith(part, "What did we believe on 1 April 2026 about what Juniper Retail uses?")
-	if p.Status != "partial" || p.Writer != "rules" || len(part.seen) > 0 {
-		t.Errorf("nothing fits, yet the model was asked: %v %v %d", p.Status, p.Writer, len(part.seen))
-	}
 	a.Gen = nil
 	n, err := a.Ask(env.Ctx, ask.Request{Question: "Which plan is Juniper Retail on?", Today: today, Mode: "model"})
 	if err != nil || n.Writer != "rules" || !strings.Contains(n.WriterNote, "No model is configured") {
 		t.Errorf("no model: %v %v", n.Writer, n.WriterNote)
+	}
+}
+
+// TestModelAnswersFromPassages has no fact to go by: the model gets passages, may ask for more once, and the answer
+// keeps the ones it cites, numbered from 1.
+func TestModelAnswersFromPassages(t *testing.T) {
+	env, a := open(t)
+	g := &fakeGen{reply: map[string]any{"answer": "They asked for it [20, 25].", "enough": false,
+		"look_for": []any{"seats", " "}}}
+	out := askModel(t, env, a, g, "who is the ceo of acme")
+	if out.Writer != "model" || out.Status != "partial" || out.Answer != "They asked for it [1][2]." {
+		t.Fatalf("%s %s %q (%s)", out.Writer, out.Status, out.Answer, out.WriterNote)
+	}
+	if len(out.Citations) != 2 || out.Citations[1].Kind != "passage" || out.Citations[1].N != 2 {
+		t.Errorf("citations %+v", out.Citations)
+	}
+	user := g.seen[0].GetMessages()[0].GetContent()[0].GetText()
+	if len(g.seen) > 2 || !strings.Contains(user, "] passage | ") || !strings.Contains(user, "Today: ") {
+		t.Errorf("%d calls, input: %s", len(g.seen), user)
+	}
+	ctx := kset.WithOverrides(env.Ctx, &settingsv1.Settings{Ask: &settingsv1.Ask{Passages: proto.Int32(0)}})
+	alone := &fakeGen{reply: g.reply}
+	a.Gen = alone
+	none, err := a.Ask(ctx, ask.Request{Question: "who is the ceo of acme", Today: today, Mode: "model"})
+	if err != nil || strings.Contains(alone.seen[0].String(), "] passage | ") {
+		t.Errorf("passages are off, yet the model got some: %v %v", none, err)
 	}
 }
 
@@ -116,7 +140,7 @@ func TestModelReadsPassages(t *testing.T) {
 	g := &fakeGen{reply: map[string]any{"answer": "x", "enough": true}}
 	rules := askModel(t, env, a, g, q)
 	input := g.seen[0].GetMessages()[0].GetContent()[0].GetText()
-	n := strings.Count(input, "] passage from ")
+	n := strings.Count(input, "] passage | ")
 	if n == 0 || !strings.Contains(input, "(dated ") {
 		t.Fatalf("no dated passages: %s", input)
 	}
@@ -124,9 +148,11 @@ func TestModelReadsPassages(t *testing.T) {
 		t.Errorf("what the model read is cited though its answer was not kept: %d", len(rules.Citations))
 	}
 	last := citeOf(input)
-	got := askModel(t, env, a, &fakeGen{reply: map[string]any{"answer": "It is slow " + last + ".", "enough": true}}, q)
+	g = &fakeGen{reply: map[string]any{"answer": "It is slow " + last + ".", "enough": true}}
+	got := askModel(t, env, a, g, q)
 	c := got.Citations[len(got.Citations)-1]
-	if got.Writer != "model" || got.Status != "answered" || c.Kind != "passage" || last != fmt.Sprintf("[%d]", c.N) {
+	if got.Writer != "model" || got.Status != "answered" || c.Kind != "passage" ||
+		!strings.Contains(got.Answer, fmt.Sprintf("[%d]", c.N)) {
 		t.Errorf("answer %q (%s), last citation %d %s", got.Answer, got.Status, c.N, c.Kind)
 	}
 }
@@ -141,7 +167,7 @@ func citeOf(input string) string {
 func TestRefusals(t *testing.T) {
 	env, a := open(t)
 	for q, want := range map[string]string{"  ": "ask a question",
-		strings.Repeat("x", 601): "the question is too long (600 characters at most)"} {
+		strings.Repeat("x", 2001): "the question is too long (2000 characters at most)"} {
 		_, err := a.Ask(env.Ctx, ask.Request{Question: q})
 		if !errors.Is(err, ask.ErrInvalid) || ask.Message(err) != want {
 			t.Errorf("%.10q: %v", q, err)

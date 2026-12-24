@@ -144,3 +144,30 @@ func TestIntroduce(t *testing.T) {
 		}
 	})
 }
+
+// TestInventedPeopleAreOnNoList has people of a sample and one of a demo team, and lists who belongs to the workspace.
+func TestInventedPeopleAreOnNoList(t *testing.T) {
+	onEach(t, func(t *testing.T, h *harness) {
+		ctx := h.local()
+		if err := h.svc.Invent(ctx, "default", "", people); err != nil {
+			t.Fatal(err)
+		}
+		if err := h.svc.Enlist(ctx, "default", []Invented{{Name: "Maria", Role: "curator"}}); err != nil {
+			t.Fatal(err)
+		}
+		got := must(h.client.ListMembers(ctx, connect.NewRequest(&accessv1.ListMembersRequest{Tenant: "default"})))
+		ms := got.Msg.GetMembers()
+		if len(ms) != 2 || ms[0].GetUser().GetName() != "Maria" || ms[1].GetUser().GetName() != "Owner" {
+			t.Errorf("the members are %v", ms)
+		}
+		ws := must(h.client.Me(ctx, connect.NewRequest(&accessv1.MeRequest{})))
+		if all := ws.Msg.GetWorkspaces(); len(all) != 1 || all[0].GetMemberCount() != 2 {
+			t.Errorf("the workspaces are %v", all)
+		}
+		for _, m := range must(h.svc.Team(ctx, "default", "any")) {
+			if m.Sample != slices.Contains([]string{"Ann", "Vera"}, m.Name) {
+				t.Errorf("%s is marked %v", m.Name, m.Sample)
+			}
+		}
+	})
+}

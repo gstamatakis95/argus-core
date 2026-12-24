@@ -91,12 +91,12 @@ func (r *run) firstLook(e *evidence) error {
 		e.others(cs)
 	}
 	if yes(r.req.Passages, true) {
-		if err := r.widenPassages(e, atMost(r.req.MaxPassages, reflectPassages)); err != nil {
+		if err := r.addPassages(e, r.q, atMost(r.req.MaxPassages, reflectPassages), r.within()); err != nil {
 			return err
 		}
 	}
 	if yes(r.req.Facts, true) {
-		fs, err := r.foundFacts(r.q, atMost(r.req.MaxFacts, reflectFacts), nil)
+		fs, err := r.foundFacts(r.q, atMost(r.req.MaxFacts, reflectFacts), nil, r.within())
 		if err != nil {
 			return err
 		}
@@ -157,7 +157,7 @@ func (r *run) sawCall(c agentloop.Call) {
 }
 
 // spacedCiteRe finds the citation numbers of a text with the space before them.
-var spacedCiteRe = regexp.MustCompile(`\s*\[\d+\]`)
+var spacedCiteRe = regexp.MustCompile(`\s*\[\d+(?:\s*,\s*\d+)*\]`)
 
 // shownSource is a source in the record of a step.
 type shownSource struct {
@@ -175,7 +175,7 @@ func (e *evidence) shown(ns []int) []shownSource {
 		c := e.r.cites.list[n-1]
 		out[i] = shownSource{N: n, Kind: c.Kind, ID: c.ID}
 		if len(c.Evidence) > 0 {
-			out[i].DocID, out[i].Quote = c.Evidence[0].DocID, c.Evidence[0].Quote
+			out[i].DocID, out[i].Quote = c.Evidence[0].DocID, shorter(c.Evidence[0]).Quote
 		}
 	}
 	return out
@@ -257,6 +257,9 @@ func (r *run) settle(out *Answer, v verdict) error {
 			if to[n] == 0 {
 				c := r.cites.list[n-1]
 				c.N, c.Role = len(kept)+1, "answer"
+				if c.Kind == kindPassage {
+					c.Evidence = []Quote{shorter(c.Evidence[0])}
+				}
 				kept, to[n] = append(kept, c), c.N
 			}
 			x.Sources[j] = to[n]
