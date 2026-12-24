@@ -1,4 +1,4 @@
-// Parity with the first version (docs/archive/23): testdata/parity.json.gz holds what its heuristic pipeline did on
+// Parity with the first version: testdata/parity.json.gz holds what its heuristic pipeline did on
 // the saas_support gold corpus. These tests replay the same documents through the Go code
 // and compare what each step produced.
 
