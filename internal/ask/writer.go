@@ -125,6 +125,15 @@ func (r *run) keepToSources(out *Answer, src *sources, d draft) (draft, string, 
 	return again, text, used, ok
 }
 
+// StepPrompt is the prompt of a model step of this package, with what people say about it.
+func StepPrompt(ctx context.Context, step string) guidance.Prompt {
+	if step != "answer" {
+		return guidance.Prompt{}
+	}
+	return guidance.Prompt{System: guidance.Add(ctx, prompts.Fill("ask/answer", "answers",
+		guidance.Standard(ctx, guidance.Answers)), guidance.Answers), Message: prompts.Form("ask/answer_message")}
+}
+
 // draft asks the model for an answer once, with what writerInput wrote.
 func (a *Asker) draft(ctx context.Context, out *Answer, q Request, input string) (draft, error) {
 	spec := llmgateway.Resolve(ctx, "answer", q.Models)
@@ -132,8 +141,7 @@ func (a *Asker) draft(ctx context.Context, out *Answer, q Request, input string)
 	req := &gatewayv1.GenerateRequest{Context: &gatewayv1.CallContext{Step: "answer",
 		RunId: q.RunID, BudgetUsd: q.BudgetUSD,
 		Scope: &commonv1.Scope{Tenant: sc.Tenant, Namespace: sc.Namespace}}, Model: spec,
-		System: guidance.Add(ctx, prompts.Fill("ask/answer", "answers", guidance.Standard(ctx, guidance.Answers)),
-			guidance.Answers),
+		System: StepPrompt(ctx, "answer").System,
 		Messages: []*gatewayv1.Message{{Role: "user", Content: []*gatewayv1.ContentPart{
 			{Part: &gatewayv1.ContentPart_Text{Text: input}}}}},
 		OutputSchema: answerSchema(), MaxTokens: longestAnswer}

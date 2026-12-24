@@ -4,6 +4,7 @@
 import { html, useState, useEffect, useRef, useCallback, api, useData, useOutside, bus, href, timeView, Status, Conf, Quote, toast } from "./ui.js"
 import { FactHistory } from "./temporal.js"
 import { SaveAsTest } from "./tests.js"
+import { GuideButton } from "./guidance.js"
 
 if (!document.querySelector("link[data-ask]")) {
   // this screen's own stylesheet, so it stays out of app.css
@@ -364,7 +365,7 @@ export function AskView({ query }) {
   return html`<div class="ask ${turns.length ? "" : "start"}">
     ${turns.length === 0 ? html`<${Welcome}/>` : html`<div class="page-head"><div><h1>Ask</h1>
         <p class="lede">Answers are made only of facts on record. Select a number to see the fact and the words it came from.</p></div>
-      <span class="grow"></span><button class="btn" onClick=${() => {
+      <span class="grow"></span><${GuideButton} parts=${["answers", "about"]}/><button class="btn" onClick=${() => {
         setTurns([])
         input.current.focus()
       }}>New conversation</button></div>`}
@@ -382,6 +383,7 @@ export function AskView({ query }) {
             title=${llm && llm.available ? `${llm.model} answers from the facts and passages on record.` : (llm && llm.why) || "A model answers from the facts and passages on record."}>Claude</button></div>
         <span class="faint small ak-hint">${timeView.active() ? "Following the time bar unless your question names a time. " : ""}Enter to ask, Shift+Enter for a new line</span>
         <span class="grow"></span>
+        ${turns.length === 0 && html`<${GuideButton} parts=${["answers", "about"]}/>`}
         <button class="btn primary" disabled=${!text.trim()}>Ask</button>
       </div>
     </form>
