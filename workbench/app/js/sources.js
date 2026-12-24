@@ -28,13 +28,13 @@ export function SourcesView({ query }) {
       <form onSubmit=${e => {
         e.preventDefault()
         set({ q: text })
-      }}><input class="field" style="width:280px" placeholder="Search the text of every source" value=${text} onInput=${e => setText(e.target.value)}/></form>
+      }}><input class="field" style="width:17.5rem" placeholder="Search the text of every source" value=${text} onInput=${e => setText(e.target.value)}/></form>
       <div class="seg">${[["", "All"], ["transcript", "Calls"], ["page", "Pages"]].map(([k, l]) => html`<button aria-pressed=${q.source_type === k} onClick=${() => set({ source_type: k })}>${l}</button>`)}</div>
     </div>
     <div class="panel"><${Loading} state=${state}>${d => d.items.length ? html`<table class="list">
       <thead><tr><th>Title</th><th>Type</th><th>Date</th><th class="r">Facts</th><th class="r">Entities</th></tr></thead>
       <tbody>${d.items.map(x => html`<tr key=${x.id}><td><a class="name" href=${href("sources", x.id, q.q ? { find: q.q } : null)}>${x.title}</a>
-          ${x.snippet && html`<div class="dim" style="font:15px/1.4 var(--read)">…${x.snippet}…</div>`}</td>
+          ${x.snippet && html`<div class="dim" style="font:var(--t-md)/1.4 var(--read)">…${x.snippet}…</div>`}</td>
         <td class="dim">${typeOf(x)}</td><td class="dim num">${x.date || ""}</td><td class="r num">${x.facts}</td><td class="r num">${x.entities}</td></tr>`)}</tbody></table>`
       : html`<div class="empty"><b>${q.q ? `No source contains “${q.q}”` : "No sources yet"}</b>${q.q ? "Try a shorter phrase." : "Drop files on this window, or choose them with Add files. They are read and extracted right away."}</div>`}<//></div>
     ${state.data && html`<${Pager} total=${state.data.total} offset=${+q.offset} limit=${limit} noun="source" onChange=${o => go("sources", null, { ...q, offset: o })}/>`}
@@ -112,7 +112,7 @@ export function Reader({ doc, classHue, opts, active, onFacts }) {
     const h = line.match(/^(#+)\s+/)
     out.push(h ? { heading: [a + h[0].length, b] } : { para: [a, b] })
   }
-  return html`<div class="reader">${out.map(x => x.heading ? html`<h2>${P(...x.heading)}</h2>` : x.para ? html`<p style="margin:0 0 8px">${P(...x.para)}</p>`
+  return html`<div class="reader">${out.map(x => x.heading ? html`<h2>${P(...x.heading)}</h2>` : x.para ? html`<p style="margin:0 0 .5rem">${P(...x.para)}</p>`
     : html`<table><tbody>${x.table.map((row, i) => html`<tr>${row.map(c => i === 0 ? html`<th>${P(...c)}</th>` : html`<td>${P(...c)}</td>`)}</tr>`)}</tbody></table>`)}</div>`
 }
 
@@ -158,25 +158,25 @@ export function DocumentView({ id, query, graph }) {
     const used = new Set(doc.mentions.map(m => m.class_id))
     const shown = active.size ? order.filter(f => active.has(f)) : order
     return html`<div>
-      <div class="crumbs" style="margin-bottom:6px"><a href=${href("sources")}>Sources</a><i>›</i><span>${typeOf(doc)}</span></div>
+      <div class="crumbs" style="margin-bottom:.375rem"><a href=${href("sources")}>Sources</a><i>›</i><span>${typeOf(doc)}</span></div>
       <div class="page-head"><div class="grow"><h1>${doc.title}</h1>
         <p class="lede">${doc.meta.date || ""}${doc.meta.participants ? " with " + doc.meta.participants.map(p => p.name).join(" and ") : ""}. ${plural(order.length, "fact")} and ${plural(new Set(doc.mentions.map(m => m.entity_id)).size, "entity", "entities")} came from this source.</p>
-        ${doc.meta.upload && html`<p class="small dim" style="margin-top:4px">Added by ${doc.meta.upload.by} as ${doc.meta.upload.name}${doc.meta.pages ? `, ${plural(doc.meta.pages, "page")}` : ""}${doc.revision > 1 ? `, revision ${doc.revision}` : ""}.${" "}${doc.meta.date_source === "document" ? "Dated by the file itself." : doc.meta.date_source === "file" ? "Dated by when the file was last changed." : "Dated by the day it was added."}</p>`}</div>
+        ${doc.meta.upload && html`<p class="small dim" style="margin-top:.25rem">Added by ${doc.meta.upload.by} as ${doc.meta.upload.name}${doc.meta.pages ? `, ${plural(doc.meta.pages, "page")}` : ""}${doc.revision > 1 ? `, revision ${doc.revision}` : ""}.${" "}${doc.meta.date_source === "document" ? "Dated by the file itself." : doc.meta.date_source === "file" ? "Dated by when the file was last changed." : "Dated by the day it was added."}</p>`}</div>
         <button class="btn danger" onClick=${() => setRemoving(true)}>Remove this source</button></div>
       ${removing && html`<${Modal} title="Remove this source?" onClose=${() => setRemoving(false)}>
         <p>“${doc.title}” leaves the knowledge base. Facts that rest only on it are retracted, and facts that other sources also support stay. The history keeps what was known before, so earlier points in time still read the same.</p>
         <div class="row"><button class="btn danger" onClick=${remove}>Remove the source</button><button class="btn quiet" onClick=${() => setRemoving(false)}>Keep it</button></div><//>`}
       <div class="toolbar">
-        <label class="btn sm"><input type="checkbox" checked=${opts.facts} onChange=${e => setOpts({ ...opts, facts: e.target.checked })}/><mark style="background:var(--mark);padding:0 4px;border-radius:2px">Evidence for facts</mark></label>
+        <label class="btn sm"><input type="checkbox" checked=${opts.facts} onChange=${e => setOpts({ ...opts, facts: e.target.checked })}/><mark style="background:var(--mark);padding:0 .25rem;border-radius:2px">Evidence for facts</mark></label>
         <label class="btn sm"><input type="checkbox" checked=${opts.entities} onChange=${e => setOpts({ ...opts, entities: e.target.checked })}/>Entities</label>
         ${opts.entities && roots.filter(r => [...used].some(c => hue[c] === r.color)).map(r => html`<span class="small" style="border-bottom:2px solid ${r.color}">${r.label}</span>`)}
       </div>
       <div class="doc">
         <div ref=${ref}><${Reader} doc=${doc} classHue=${hue} opts=${opts} active=${active} onFacts=${f => setActive(new Set(f))}/>
-          ${doc.unmapped.length > 0 && html`<div style="margin-top:28px;max-width:68ch"><h3>Heard here but not placed</h3><p class="help">The agents noticed these but the ontology has no place for them. If they matter, add a class or property and run the agents again.</p>
+          ${doc.unmapped.length > 0 && html`<div style="margin-top:1.75rem;max-width:68ch"><h3>Heard here but not placed</h3><p class="help">The agents noticed these but the ontology has no place for them. If they matter, add a class or property and run the agents again.</p>
             ${doc.unmapped.map(u => html`<div class="quote" style="cursor:default">“${u.context}”<cite>possible ${u.kind}: ${u.label}</cite></div>`)}</div>`}</div>
         <div class="margin">
-          <div class="row" style="margin-bottom:8px"><h3 class="grow">${active.size ? `${plural(shown.length, "fact")} from the selected passage` : "Facts from this source"}</h3>
+          <div class="row" style="margin-bottom:.5rem"><h3 class="grow">${active.size ? `${plural(shown.length, "fact")} from the selected passage` : "Facts from this source"}</h3>
             ${active.size > 0 && html`<button class="btn sm quiet" onClick=${() => setActive(new Set())}>Show all</button>`}</div>
           ${shown.length === 0 && html`<p class="help">No facts were extracted from this source.</p>`}
           ${shown.map(f => doc.facts[f] && html`<div class="mfact ${active.has(f) ? "on" : ""}" key=${f} onMouseEnter=${() => {
@@ -235,7 +235,7 @@ export function SourceDrawer({ graph }) {
         ${doc && html`<a class="btn sm" href=${href("sources", doc.id, req.factId ? { fact: req.factId } : null)}>Open the full page</a>`}
         <button class="btn sm quiet" aria-label="Close" onClick=${() => setReq(null)}>Close</button></header>
       <div class="body" ref=${ref}>
-        ${facts.length > 0 && html`<div style="margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--line-2)">${facts.slice(0, 3).map(f => html`<div class="row" style="margin-bottom:4px"><span class="grow"><${Triple} f=${f}/></span><${StatusPicker} kind="fact" id=${f.id} status=${f.review} onChanged=${s => {
+        ${facts.length > 0 && html`<div style="margin-bottom:.875rem;padding-bottom:.75rem;border-bottom:1px solid var(--line-2)">${facts.slice(0, 3).map(f => html`<div class="row" style="margin-bottom:.25rem"><span class="grow"><${Triple} f=${f}/></span><${StatusPicker} kind="fact" id=${f.id} status=${f.review} onChanged=${s => {
           f.review = s
           setDoc({ ...doc })
         }}/></div>`)}</div>`}

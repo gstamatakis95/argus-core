@@ -33,7 +33,7 @@ function ListView({ query }) {
 
 function Rules({ items, catalog }) {
   if (!items.length) return html`<div class="panel empty"><b>No rules yet</b>Start from an example, such as a message when something gets a new owner. A rule does nothing until you publish it, and you can try it on past changes first.
-    <p style="margin-top:10px"><a class="btn" href=${href("automations", "new")}>Choose an example</a></p></div>`
+    <p style="margin-top:.625rem"><a class="btn" href=${href("automations", "new")}>Choose an example</a></p></div>`
   return html`<ul class="panel au-list">${items.map(r => html`<li key=${r.id} data-id=${r.id}><div class="row"><a class="name" href=${href("automations", r.id)}>${r.title || r.id}</a><${Chip} of=${STATES} s=${r.state}/>
       ${r.changed && r.state !== "draft" && html`<span class="tag">changes not published</span>`}<span class="grow"></span>
       ${r.asks > 0 && html`<a class="tag flag" href=${href("automations", r.id, { tab: "runs", state: "asks" })}>${plural(r.asks, "run")} ${r.asks === 1 ? "needs" : "need"} you</a>`}
@@ -71,7 +71,7 @@ function RuleView({ id, query }) {
 function RuleHead({ rule, tab, children }) {
   const remove = async () => { if (confirm(`Delete “${rule.title || rule.id}”? Its runs stay for the record.`) && await act(() => api(`${AT}/rules/${rule.id}`, { method: "DELETE" }), "Rule deleted")) go("automations") }
   return html`<div class="crumbs"><a href=${href("automations")}>Automations</a><i>›</i></div>
-    <div class="page-head"><div><h1>${rule.title || rule.id}</h1><div class="row" style="margin-top:6px"><${Chip} of=${STATES} s=${rule.state}/><span class="small dim">${rule.version ? `Version ${rule.version}. ` : ""}Changed ${when(rule.updated_at)} by ${rule.updated_by}.</span></div></div>
+    <div class="page-head"><div><h1>${rule.title || rule.id}</h1><div class="row" style="margin-top:.375rem"><${Chip} of=${STATES} s=${rule.state}/><span class="small dim">${rule.version ? `Version ${rule.version}. ` : ""}Changed ${when(rule.updated_at)} by ${rule.updated_by}.</span></div></div>
       <span class="grow"></span>${children}
       ${rule.state === "live" && html`<button class="btn" onClick=${() => act(() => api(`${AT}/rules/${rule.id}/pause`, { method: "POST", body: {} }), "Paused. Runs on their way are held until you publish it again.")}>Pause</button>`}
       <button class="btn danger" onClick=${remove}>Delete</button></div>
@@ -239,7 +239,7 @@ function WaitField({ value, set }) {
   const [own, setOwn] = useState(!known)
   if (own || !known) return html`<div class="cols"><label>Wait, as a duration or an expression<input class="field mono" name="wait" value=${value} onInput=${e => set(e.target.value)}/></label>${known && html`<button class="link" onClick=${() => setOwn(false)}>Use numbers</button>`}</div>`
   const put = (n, u) => set(u[2] + Math.max(0, Math.round(+n) || 0) + u[0])
-  return html`<div class="row"><input class="field" style="width:90px" type="number" min="0" name="wait" aria-label="How long" value=${m[2]} onInput=${e => put(e.target.value, known)}/>
+  return html`<div class="row"><input class="field" style="width:5.625rem" type="number" min="0" name="wait" aria-label="How long" value=${m[2]} onInput=${e => put(e.target.value, known)}/>
     <select class="field" name="unit" aria-label="Unit" value=${known[1]} onChange=${e => put(m[2], UNITS.find(u => u[1] === e.target.value))}>${UNITS.map(u => html`<option value=${u[1]}>${u[1]}</option>`)}</select>
     <button class="link small" onClick=${() => setOwn(true)}>Work it out from the change</button></div>`
 }
@@ -289,7 +289,7 @@ function StepField({ x, value, values, catalog, put }) {
     })
   }
   const field = long ? html`<textarea class="field" rows="2" ref=${box} name=${x.name} value=${text} onInput=${e => type(e.target.value)}></textarea>` : html`<input class="field" ref=${box} name=${x.name} value=${text} onInput=${e => type(e.target.value)}/>`
-  return html`<div class="stack" style="gap:4px"><label>${label}${x.required ? "" : ", if you like"}${field}</label>
+  return html`<div class="stack" style="gap:.25rem"><label>${label}${x.required ? "" : ", if you like"}${field}</label>
     ${values.length > 0 && x.name !== "channel" && html`<div class="au-insert"><span class="small faint">Put in</span>${values.map(([v, name]) => html`<button class="chip" title=${v} onClick=${() => insert(v)}>${name}</button>`)}</div>`}</div>`
 }
 
@@ -384,7 +384,7 @@ function History({ rule }) {
 function Why({ entity }) {
   const thing = useData(() => entity ? api(`/ui/entities/${entity}`) : Promise.resolve({}), [entity])
   const state = useData(() => entity ? api(AT + "/why", { params: { entity } }) : Promise.resolve({ items: null }), [entity])
-  return html`<div class="stack"><div style="max-width:420px"><${EntityPicker} value=${thing.data?.id ? { id: thing.data.id, name: thing.data.name } : null} onPick=${e => go("automations", null, { tab: "why", entity: e.id })} placeholder="Find a thing to see its last changes"/></div>
+  return html`<div class="stack"><div style="max-width:26.25rem"><${EntityPicker} value=${thing.data?.id ? { id: thing.data.id, name: thing.data.name } : null} onPick=${e => go("automations", null, { tab: "why", entity: e.id })} placeholder="Find a thing to see its last changes"/></div>
     <${Loading} state=${state}>${d => !d.items ? html`<p class="dim">Choose a thing. For each of its last changes you see which live rules started, and why the others did not.</p>` : !d.items.length ? html`<p class="dim">Nothing changed here yet.</p>`
       : html`<ul class="panel au-runs">${d.items.map(x => html`<li><div class="au-run"><span class="grow">${changeText(x.event)}</span><span class="small dim">${when(x.at)}</span></div>
           <ul class="au-why">${x.rules.length ? x.rules.map(r => html`<li><span class="au-chip ${r.starts ? "good" : ""}">${r.starts ? "Fits" : "Does not fit"}</span><a class="name" href=${href("automations", r.rule)}>${r.title || r.rule}</a><span class="small dim">${r.starts ? "" : plainly(r.why)}</span></li>`) : html`<li class="small dim">No rule is live.</li>`}</ul></li>`)}</ul>`}<//></div>`

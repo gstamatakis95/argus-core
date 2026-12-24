@@ -482,8 +482,8 @@ function NodePanel({ id, node, q, set, pick }) {
   }
   return html`<div class="gpanel">
     <div class="gp-head"><div><h2><a href=${href("entities", id)} title="Open this entity's page">${node.name}</a></h2>
-      <div class="row" style="gap:8px;margin-top:3px"><span class="tag class">${node.class || "no class"}</span><${Status} status=${node.review}/></div></div></div>
-    <div class="row" style="gap:6px;flex-wrap:wrap;margin:10px 0">
+      <div class="row" style="gap:.5rem;margin-top:3px"><span class="tag class">${node.class || "no class"}</span><${Status} status=${node.review}/></div></div></div>
+    <div class="row" style="gap:.375rem;flex-wrap:wrap;margin:.625rem 0">
       ${!(focus.length === 1 && focus[0] === id) && html`<button class="btn sm" onClick=${() => set({ focus: id, hide: "" })} title="Show only this entity and what it links to">Focus here</button>`}
       ${!focus.includes(id) && html`<button class="btn sm" onClick=${() => set({ focus: [...focus, id].join(",") })}>${node.more ? `Show ${plural(node.more, "more neighbour")}` : "Add to focus"}</button>`}
       ${!node.focus && html`<button class="btn sm quiet" onClick=${() => {
@@ -506,10 +506,10 @@ function NodePanel({ id, node, q, set, pick }) {
 function EdgePanel({ edge, name, graph, pick }) {
   const state = useData(() => api("/ui/instances/facts", { params: { ids: edge.facts.join(",") } }), [edge.facts.join(",")])
   return html`<div class="gpanel">
-    <div class="gp-head"><h2 style="font-size:16px"><button class="plain" onClick=${() => pick({ type: "node", id: edge.source })}>${name(edge.source)}</button>
+    <div class="gp-head"><h2 style="font-size:var(--t-md)"><button class="plain" onClick=${() => pick({ type: "node", id: edge.source })}>${name(edge.source)}</button>
       <span class="faint" style="font-weight:400"> ${edge.label} </span><button class="plain" onClick=${() => pick({ type: "node", id: edge.target })}>${name(edge.target)}</button>
       ${edge.stance !== "asserted" && html` <span class="tag ${edge.stance}" style="font-weight:400;vertical-align:middle">${edge.stance}</span>`}</h2></div>
-    <p class="help" style="margin:6px 0 10px">${plural(edge.count, "fact")} behind this link. Each quote opens the source at the words it came from.</p>
+    <p class="help" style="margin:.375rem 0 .625rem">${plural(edge.count, "fact")} behind this link. Each quote opens the source at the words it came from.</p>
     ${!state.data ? html`<div class="help">Loading</div>` : state.data.map(f => html`<div class="gfact" key=${f.id}><${FactBody} f=${f} properties=${graph.properties} quotes=${2} showTriple=${false}/></div>`)}
     ${edge.count > edge.facts.length && html`<a class="help" href=${href("facts", null, { entity_id: edge.source, property_id: edge.property_id })}>See all ${edge.count} in the facts list</a>`}
   </div>`
@@ -569,12 +569,12 @@ export function GraphView({ query, graph }) {
     <div class="page-head"><div><h1>Graph</h1><p class="lede">The entities the agents found and the facts that link them. Click a node or a link to read what is behind it, double-click a node to bring in its neighbours.</p></div>
       <span class="grow"></span><${SavedViews} view="graph" query=${q}/></div>
     <div class="toolbar">
-      <span style="width:220px"><${EntityPicker} value=${null} placeholder="Find an entity to focus on" onPick=${e => e && set({ focus: e.id, hide: "" })}/></span>
+      <span style="width:13.75rem"><${EntityPicker} value=${null} placeholder="Find an entity to focus on" onPick=${e => e && set({ focus: e.id, hide: "" })}/></span>
       <select class="field" value=${q.property_id} onChange=${e => set({ property_id: e.target.value })} aria-label="Relation"><option value="">Any relation</option>
         ${(d ? d.facets.property : []).map(p => html`<option value=${p.id}>${p.label} (${p.n})</option>`)}</select>
       <select class="field" value=${q.review} onChange=${e => set({ review: e.target.value })} aria-label="Review status"><option value="">Any status</option><option value="UNREVIEWED">Unreviewed facts</option><option value="REVIEWED,ACCEPTED">Checked by a person</option><option value="ACCEPTED">Accepted facts</option></select>
       <select class="field" value=${q.conf} onChange=${e => set({ conf: e.target.value })} aria-label="Confidence"><option value="">Any confidence</option><option value="0.6">Confidence 0.6 or more</option><option value="0.8">Confidence 0.8 or more</option><option value="0.9">Confidence 0.9 or more</option></select>
-      <label class="row" style="gap:5px"><input type="checkbox" checked=${q.flagged === "true"} onChange=${e => set({ flagged: e.target.checked ? "true" : "" })}/>Needs a look</label>
+      <label class="row" style="gap:.375rem"><input type="checkbox" checked=${q.flagged === "true"} onChange=${e => set({ flagged: e.target.checked ? "true" : "" })}/>Needs a look</label>
       <span class="grow"></span>
       <select class="field" value=${q.limit} onChange=${e => set({ limit: e.target.value })} aria-label="How many entities to draw">${["50", "150", "300", "600"].map(n => html`<option value=${n}>Up to ${n} entities</option>`)}</select>
     </div>

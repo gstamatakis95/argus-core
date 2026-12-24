@@ -121,7 +121,7 @@ export function ConflictDialog() {
   }
   return html`<${Modal} title="Someone else changed this" onClose=${() => close(c.cancel)}>
     <p><${Person} name=${c.conflict.by}/> changed it ${when(c.conflict.at)}, after you opened it:</p>
-    <p class="panel" style="padding:8px 12px"><b>${c.conflict.text}</b></p>
+    <p class="panel" style="padding:.5rem .75rem"><b>${c.conflict.text}</b></p>
     <p class="help">Your change has not been saved. Look at theirs first, or save yours on top of it. Both stay in the history either way.</p>
     <div class="row"><button class="btn primary" onClick=${() => close(c.cancel)}>Show me the latest</button>
       <button class="btn" onClick=${() => close(c.retry)}>Save mine anyway</button></div><//>`
@@ -181,18 +181,18 @@ export function Discussion({ kind, id }) {
   if (!threads) return html`<p class="help">Loading</p>`
   const open = threads.filter(t => !t.resolved), done = threads.filter(t => t.resolved)
   return html`<div class="talk">
-    ${!threads.length && html`<p class="help" style="margin-bottom:8px">No one has said anything about this yet. Ask a question, or say why it looks wrong.</p>`}
+    ${!threads.length && html`<p class="help" style="margin-bottom:.5rem">No one has said anything about this yet. Ask a question, or say why it looks wrong.</p>`}
     ${[...open, ...(showDone ? done : [])].map(t => html`<div class="thread ${t.resolved ? "done" : ""}" key=${t.id}>
       ${t.comments.map(c => html`<div class="say"><${Avatar} name=${c.author} size=${22}/><div><b>${c.author}</b> <time>${when(c.created_at)}</time><p>${body(c.body)}</p></div></div>`)}
-      <div class="row" style="margin-left:30px">${t.resolved ? html`<span class="faint small">Resolved by ${t.resolved_by}</span><button class="btn sm quiet" onClick=${() => act(() => api(`/ui/team/comments/${t.id}/resolve`, { method: "POST", body: { resolved: false } }), "Reopened")}>Reopen</button>`
+      <div class="row" style="margin-left:1.875rem">${t.resolved ? html`<span class="faint small">Resolved by ${t.resolved_by}</span><button class="btn sm quiet" onClick=${() => act(() => api(`/ui/team/comments/${t.id}/resolve`, { method: "POST", body: { resolved: false } }), "Reopened")}>Reopen</button>`
         : html`<button class="btn sm quiet" onClick=${() => setReplyTo(replyTo === t.id ? null : t.id)}>Reply</button>
           <button class="btn sm quiet" onClick=${() => act(() => api(`/ui/team/comments/${t.id}/resolve`, { method: "POST", body: { resolved: true } }), "Resolved")}>Resolve</button>`}</div>
-      ${replyTo === t.id && html`<div style="margin:6px 0 0 30px"><${Compose} small placeholder="Reply" onSend=${async v => {
+      ${replyTo === t.id && html`<div style="margin:.375rem 0 0 1.875rem"><${Compose} small placeholder="Reply" onSend=${async v => {
         const r = await post(v, t.id)
         if (r) setReplyTo(null)
         return r
       }}/></div>`}</div>`)}
-    ${done.length > 0 && html`<p style="margin:6px 0"><button class="link small" onClick=${() => setShowDone(!showDone)}>${showDone ? "Hide" : "Show"} ${plural(done.length, "resolved discussion")}</button></p>`}
+    ${done.length > 0 && html`<p style="margin:.375rem 0"><button class="link small" onClick=${() => setShowDone(!showDone)}>${showDone ? "Hide" : "Show"} ${plural(done.length, "resolved discussion")}</button></p>`}
     <${Compose} placeholder="Start a discussion" onSend=${v => post(v)}/></div>`
 }
 
@@ -200,14 +200,14 @@ export function AssignControl({ kind, id }) {
   const t = useTeam()
   const cur = (t.marks[id] || {}).assignee || ""
   const set = who => act(() => api("/ui/team/assign", { method: "POST", body: { items: [{ kind, id }], assignee: who } }), who ? `Assigned to ${who}` : "No longer assigned")
-  return html`<span class="row" style="gap:6px;flex-wrap:nowrap"><${Avatar} name=${cur} size=${20}/><${MemberSelect} value=${cur} onChange=${set} none="Not assigned"/>
+  return html`<span class="row" style="gap:.375rem;flex-wrap:nowrap"><${Avatar} name=${cur} size=${20}/><${MemberSelect} value=${cur} onChange=${set} none="Not assigned"/>
     ${t.me && t.me.member && cur !== t.me.name && html`<button class="btn sm" onClick=${() => set(t.me.name)}>Take it</button>`}</span>`
 }
 
 export function OwnerControl({ id }) {
   const t = useTeam()
   const cur = (t.marks[id] || {}).owner || ""
-  return html`<span class="row" style="gap:6px;flex-wrap:nowrap"><${Avatar} name=${cur} size=${20}/><${MemberSelect} value=${cur} none="No owner"
+  return html`<span class="row" style="gap:.375rem;flex-wrap:nowrap"><${Avatar} name=${cur} size=${20}/><${MemberSelect} value=${cur} none="No owner"
     onChange=${who => act(() => api("/ui/team/owners", { method: "POST", body: { target_id: id, owner: who } }), who ? `${who} now owns this` : "Owner removed")}/></span>`
 }
 
@@ -245,7 +245,7 @@ export function TalkDrawer() {
       <header><div class="grow" style="min-width:0"><span class="faint small">${it.kind}</span><h2 style="overflow-wrap:anywhere">${it.label || "This item"}</h2></div>
         <button class="btn quiet" onClick=${() => setIt(null)}>Close</button></header>
       <div class="body">
-        <dl class="kv" style="margin-bottom:16px">${it.kind !== "proposal" && html`<dt>Assigned to</dt><dd><${AssignControl} kind=${it.kind} id=${it.id}/></dd>`}
+        <dl class="kv" style="margin-bottom:1rem">${it.kind !== "proposal" && html`<dt>Assigned to</dt><dd><${AssignControl} kind=${it.kind} id=${it.id}/></dd>`}
           ${isSchema && html`<dt>Owner</dt><dd><${OwnerControl} id=${it.id}/></dd>`}</dl>
         <${Discussion} kind=${it.kind} id=${it.id} key=${it.id}/>
       </div></aside></div>`
@@ -277,18 +277,18 @@ export function SavedViews({ view, query }) {
       load()
     }
   }
-  return html`<span class="row" style="gap:6px">
+  return html`<span class="row" style="gap:.375rem">
     <${Menu} left button=${(open, toggle) => html`<button class="btn" aria-expanded=${open} onClick=${toggle}>Views${mine.length ? html`<span class="n num">${mine.length}</span>` : null}</button>`}>
       ${mine.length ? mine.map(v => html`<div class="viewrow"><button class="plain" role="menuitem" onClick=${() => { location.hash = href(view, null, v.query) }}><b>${v.name}</b><small>${v.shared ? `Shared by ${v.owner}` : "Only you"}</small></button>
         <button class="x" aria-label="Delete ${v.name}" onClick=${e => {
           e.stopPropagation()
           confirm(`Delete the view “${v.name}”?`) && act(() => api(`/ui/team/views/${v.id}`, { method: "DELETE" }), "Deleted the view").then(load)
         }}>×</button></div>`)
-        : html`<p class="help" style="padding:6px 8px">No saved views for this screen. Set the filters you want, then save them.</p>`}<//>
+        : html`<p class="help" style="padding:.375rem .5rem">No saved views for this screen. Set the filters you want, then save them.</p>`}<//>
     <button class="btn" disabled=${!Object.keys(clean).length} title=${Object.keys(clean).length ? "Keep these filters under a name" : "Set a filter first"} onClick=${() => setSaving(true)}>Save view</button>
     ${saving && html`<${Modal} title="Save these filters as a view" onClose=${() => setSaving(false)}>
       <div class="editor" style="margin:0"><label>Name<input class="field" ref=${af} value=${name} placeholder="Low confidence renewals" onInput=${e => setName(e.target.value)} onKeyDown=${e => e.key === "Enter" && name.trim() && save()}/></label>
-        <label class="row" style="gap:6px"><input type="checkbox" checked=${shared} onChange=${e => setShared(e.target.checked)}/>Share with the team</label>
+        <label class="row" style="gap:.375rem"><input type="checkbox" checked=${shared} onChange=${e => setShared(e.target.checked)}/>Share with the team</label>
         <p class="help">Filters: ${Object.entries(clean).map(([k, v]) => `${k.replace(/_/g, " ")} = ${v}`).join(", ")}</p></div>
       <div class="row"><button class="btn primary" disabled=${!name.trim()} onClick=${save}>Save view</button><button class="btn quiet" onClick=${() => setSaving(false)}>Cancel</button></div><//>`}
   </span>`
@@ -298,5 +298,5 @@ export function ExportMenu({ what, params, formats = ["csv", "jsonl"], label = "
   const NAME = { csv: ["CSV", "Opens in a spreadsheet"], jsonl: ["JSON Lines", "One record per line, for scripts"], md: ["Markdown", "A readable document"] }
   return html`<${Menu} button=${(open, toggle) => html`<button class="btn" aria-expanded=${open} onClick=${toggle}>${label}</button>`}>
     ${formats.map(f => html`<button class="plain" role="menuitem" onClick=${() => download(`/ui/team/export/${what}`, { ...params, format: f })}><b>${NAME[f][0]}</b><small>${NAME[f][1]}</small></button>`)}
-    <p class="help" style="padding:4px 8px">Exports what the current filters show, with review status.</p><//>`
+    <p class="help" style="padding:.25rem .5rem">Exports what the current filters show, with review status.</p><//>`
 }

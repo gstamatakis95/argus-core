@@ -30,10 +30,10 @@ const github = "https://github.com/gstamatakis95/"
 const root = "/docs/"
 
 //go:embed page.html
-var page string
+var pageHTML string
 
 // layout is the page around a guide.
-var layout = template.Must(template.New("page").Parse(page))
+var layout = template.Must(template.New("page").Parse(pageHTML))
 
 // Set is the docs/ folder of one repository.
 type Set struct {
@@ -77,6 +77,7 @@ type item struct {
 // view is what the page shows.
 type view struct {
 	Title, Here, Live, Query string
+	Markdown                 string
 	Body                     template.HTML
 	Groups                   []group
 	Hits                     []hit
@@ -133,13 +134,18 @@ func title(src []byte) string {
 	return strings.TrimPrefix(line, "# ")
 }
 
-// ServeHTTP answers with a guide, a picture, or what a search finds.
+// ServeHTTP answers with a guide, a picture, what a search finds, or the lists for agents. A guide is a page, and
+// Markdown for who asks for that.
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if q := strings.TrimSpace(r.URL.Query().Get("q")); q != "" {
 		h.write(w, http.StatusOK, view{Title: "Search", Query: q, Hits: h.search(q)})
 		return
 	}
 	s, file := h.find(r.URL.Path)
+	if s == h.sets[0] && (file == overviewFile || file == everythingFile) {
+		h.list(w, file)
+		return
+	}
 	if file != "" && !strings.HasSuffix(file, ".md") {
 		s.files.ServeHTTP(w, r)
 		return
@@ -149,12 +155,17 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.write(w, http.StatusNotFound, view{Title: "There is no guide here"})
 		return
 	}
+	w.Header().Set("Vary", "Accept")
+	if wantsMarkdown(r) {
+		sendText(w, "text/markdown", h.plain(s, src, here))
+		return
+	}
 	body, err := h.render(s, src)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	v := view{Title: title(src), Here: r.URL.Path, Body: body}
+	v := view{Title: title(src), Here: r.URL.Path, Body: body, Markdown: here(s, cmp.Or(file, "README.md"))}
 	for _, g := range h.groups {
 		for _, p := range g.Pages {
 			if p.Href == v.Here {
@@ -194,7 +205,7 @@ func (h *Handler) render(s *set, src []byte) (template.HTML, error) {
 	doc := h.md.Parser().Parse(text.NewReader(src))
 	err := ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		if l, ok := n.(*ast.Link); ok && entering {
-			l.Destination = []byte(h.link(s, string(l.Destination)))
+			l.Destination = []byte(h.link(s, string(l.Destination), page))
 		}
 		return ast.WalkContinue, nil
 	})
@@ -209,8 +220,13 @@ func (h *Handler) render(s *set, src []byte) (template.HTML, error) {
 	return template.HTML(b.String()), nil
 }
 
-// link is where a link of a guide leads from here.
-func (h *Handler) link(s *set, to string) string {
+// page is the address of a file as a page.
+func page(s *set, file string) string {
+	return s.base + file
+}
+
+// link is where a link of a guide leads. at gives the address of a file that is among the guides.
+func (h *Handler) link(s *set, to string, at func(s *set, file string) string) string {
 	file, anchor, _ := strings.Cut(to, "#")
 	if anchor != "" {
 		anchor = "#" + anchor
@@ -218,14 +234,14 @@ func (h *Handler) link(s *set, to string) string {
 	for _, other := range h.sets {
 		name, ok := strings.CutPrefix(file, github+other.Repository+"/blob/main/docs/")
 		if ok && other.has(name) {
-			return other.base + name + anchor
+			return at(other, name) + anchor
 		}
 	}
 	if file == "" || strings.Contains(file, ":") {
 		return to
 	}
 	if s.has(file) {
-		return s.base + file + anchor
+		return at(s, file) + anchor
 	}
 	return github + s.Repository + "/blob/main/" + path.Join("docs", file) + anchor
 }

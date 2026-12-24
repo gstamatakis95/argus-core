@@ -1,0 +1,31 @@
+{
+  "name": "argus",
+  "displayName": "Argus",
+  "description": "Ask your Argus knowledge graph, with sources and dates, and suggest corrections",
+  "author": { "name": "Argus" },
+  "homepage": "https://github.com/gstamatakis95/argus-core/blob/main/docs/agents.md",
+  "repository": "https://github.com/gstamatakis95/argus-core",
+  "license": "Apache-2.0",
+  "keywords": ["knowledge-graph", "ontology", "mcp"],
+  "userConfig": {
+    "url": {
+      "type": "string",
+      "title": "Address of your Argus",
+      "description": "Where argus serve runs, without a slash at the end",
+      "default": "http://127.0.0.1:8080"
+    },
+    "namespace": {
+      "type": "string",
+      "title": "Namespace",
+      "description": "The namespace to work in, as the workbench shows it",
+      "default": "default"
+    },
+    "token": {
+      "type": "string",
+      "title": "Token",
+      "description": "Leave it empty for an Argus on your own machine that asks for none",
+      "sensitive": true,
+      "default": ""
+    }
+  }
+}

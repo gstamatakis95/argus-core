@@ -316,7 +316,7 @@ export function EntityPicker({ value, onPick, classId, placeholder = "Find an en
       onPick(e)
     }}>
       <b>${e.name}</b><span class="hint">${e.class}${e.aliases.length ? ", also " + e.aliases.slice(0, 2).join(", ") : ""}</span></a>`)
-      : html`<div class="empty" style="padding:8px">No entity matches “${q}”.</div>`}</div>`}
+      : html`<div class="empty" style="padding:.5rem">No entity matches “${q}”.</div>`}</div>`}
   </span>`
 }
 
@@ -379,9 +379,9 @@ export function Aliases({ list, onAdd, onRemove }) {
       setV("")
     }
   }
-  return html`<div class="row" style="gap:5px">
+  return html`<div class="row" style="gap:.375rem">
     ${list.map(a => html`<span class="chip">${a}<button aria-label="Remove ${a}" onClick=${() => onRemove(a)}>×</button></span>`)}
-    <input class="field" style="width:150px;padding:2px 8px" placeholder="Add another name" value=${v} onInput=${e => setV(e.target.value)}
+    <input class="field" style="width:9.375rem;padding:2px .5rem" placeholder="Add another name" value=${v} onInput=${e => setV(e.target.value)}
       onKeyDown=${e => e.key === "Enter" && add()} onBlur=${add}/></div>`
 }
 

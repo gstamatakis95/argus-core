@@ -40,7 +40,7 @@ function SpaceSelect({ d, value, onChange }) {
 function Grants({ d, kind, id, name, edit }) {
   const list = d.grants.filter(g => g.subject.kind === kind && g.subject.id === id)
   const drop = g => act(() => call("Revoke", { tenant: d.tenant, id: g.id }), `${name} is no longer ${roleOf(d, g.role)} on ${g.namespace}`)
-  return html`<span class="row" style="gap:4px;flex-wrap:wrap">${list.map(g => html`<span class="chip" key=${g.id}>${g.namespace}: ${roleOf(d, g.role)}
+  return html`<span class="row" style="gap:.25rem;flex-wrap:wrap">${list.map(g => html`<span class="chip" key=${g.id}>${g.namespace}: ${roleOf(d, g.role)}
     ${edit && html`<button aria-label=${`Take away ${roleOf(d, g.role)} on ${g.namespace} from ${name}`} onClick=${() => drop(g)}>×</button>`}</span>`)}
     ${!list.length && html`<span class="faint">none</span>`}</span>`
 }
@@ -55,7 +55,7 @@ function GiveRole({ d, kind, who, onClose }) {
     <div class="editor" style="margin:0"><div class="cols"><label>Namespace<${SpaceSelect} d=${d} value=${space} onChange=${setSpace}/></label>
       <label>Role<${RoleSelect} d=${d} value=${role} onChange=${setRole} label="Role" agent=${who.agent}/></label></div>
       <p class="help">One role for each namespace: this replaces the one they had there. It comes on top of what they may do everywhere.</p></div>
-    <div class="row" style="margin-top:12px"><button class="btn primary">Give the role</button><button type="button" class="btn quiet" onClick=${onClose}>Cancel</button></div></form><//>`
+    <div class="row" style="margin-top:.75rem"><button class="btn primary">Give the role</button><button type="button" class="btn quiet" onClick=${onClose}>Cancel</button></div></form><//>`
 }
 
 function AddPerson({ d, agent, onClose, onToken }) {
@@ -80,7 +80,7 @@ function AddPerson({ d, agent, onClose, onToken }) {
       ${role === "member" && html`<div class="cols"><label>Role on one namespace<${RoleSelect} d=${d} value=${here} onChange=${setHere} label="Role on one namespace" agent=${agent} none="None yet"/></label>
         <label>Namespace<${SpaceSelect} d=${d} value=${space} onChange=${setSpace}/></label></div>`}
       <label>Their access token works<${Days} value=${days} onChange=${setDays}/></label></div>
-    <div class="row" style="margin-top:12px"><button class="btn primary" disabled=${!name.trim()}>Add ${agent ? "agent" : "person"}</button><button type="button" class="btn quiet" onClick=${onClose}>Cancel</button></div></form><//>`
+    <div class="row" style="margin-top:.75rem"><button class="btn primary" disabled=${!name.trim()}>Add ${agent ? "agent" : "person"}</button><button type="button" class="btn quiet" onClick=${onClose}>Cancel</button></div></form><//>`
 }
 
 const Days = ({ value, onChange }) => html`<select class="field" value=${value} onChange=${e => onChange(e.target.value)}>
@@ -124,11 +124,11 @@ function Rights({ d, who, onClose }) {
   return html`<${Modal} title=${`What ${who.name} may do`} onClose=${onClose}>
     <${Loading} state=${state}>${({ cells = [] }) => {
       const yes = cells.filter(c => c.allowed), spaces = [...new Set(yes.map(c => c.namespace || ""))]
-      return yes.length ? html`<div style="max-height:56vh;overflow:auto">${spaces.map(ns => html`<h3 style="margin:10px 0 4px">${ns || "The whole workspace"}</h3>
-        <span class="row" style="gap:4px;flex-wrap:wrap">${yes.filter(c => (c.namespace || "") === ns).map(c => html`<span class="tag" title=${source(c)}>${(d.actions.find(a => a.id === c.action) || {}).label || c.action}</span>`)}</span>`)}</div>`
+      return yes.length ? html`<div style="max-height:56vh;overflow:auto">${spaces.map(ns => html`<h3 style="margin:.625rem 0 .25rem">${ns || "The whole workspace"}</h3>
+        <span class="row" style="gap:.25rem;flex-wrap:wrap">${yes.filter(c => (c.namespace || "") === ns).map(c => html`<span class="tag" title=${source(c)}>${(d.actions.find(a => a.id === c.action) || {}).label || c.action}</span>`)}</span>`)}</div>`
         : html`<p class="faint">Nothing yet. Give them a role.</p>`
     }}<//>
-    <div class="row" style="margin-top:12px"><button class="btn" onClick=${onClose}>Close</button></div><//>`
+    <div class="row" style="margin-top:.75rem"><button class="btn" onClick=${onClose}>Close</button></div><//>`
 }
 
 function People({ d, open }) {
@@ -139,11 +139,11 @@ function People({ d, open }) {
     act(() => call("RemoveMember", { tenant: d.tenant, userId: m.id }), `${m.name} is out`)
   return html`<div class="panel"><table class="list" data-testid="people"><thead><tr><th>Name</th><th>Role in the workspace</th><th>On single namespaces</th><th>Teams</th><th></th></tr></thead><tbody>
     ${d.people.map(m => html`<tr key=${m.id}><td><span class="person"><${Avatar} name=${m.name} size=${24}/><b>${m.name}</b>${m.agent && html`<span class="tag">agent</span>`}</span>
-        ${m.email && html`<div class="faint small" style="margin-left:30px">${m.email}</div>`}</td>
+        ${m.email && html`<div class="faint small" style="margin-left:1.875rem">${m.email}</div>`}</td>
       <td>${edit && (m.role !== "owner" || d.here.myRole === "owner") ? html`<${RoleSelect} key=${m.role + refused} d=${d} value=${m.role} label=${`Role of ${m.name}`} agent=${m.agent} onChange=${role =>
           act(() => call("SetMemberRole", { tenant: d.tenant, userId: m.id, role }), `${m.name} is now ${roleOf(d, role)}`).then(r => r || setRefused(refused + 1))}/>` : roleOf(d, m.role)}</td>
       <td><${Grants} d=${d} kind="user" id=${m.id} name=${m.name} edit=${edit}/></td>
-      <td>${teamsOf(m).map(t => html`<span class="tag class" style="margin-right:4px">${t.name}</span>`)}${!teamsOf(m).length && html`<span class="faint">none</span>`}</td>
+      <td>${teamsOf(m).map(t => html`<span class="tag class" style="margin-right:.25rem">${t.name}</span>`)}${!teamsOf(m).length && html`<span class="faint">none</span>`}</td>
       <td class="r"><${Menu} button=${(on, toggle) => html`<button class="btn sm quiet" aria-haspopup="menu" aria-expanded=${on} aria-label=${`More about ${m.name}`} onClick=${toggle}>More</button>`}>
         <button class="plain" role="menuitem" onClick=${() => open("rights", m)}>What they may do</button>
         ${edit && html`<button class="plain" role="menuitem" onClick=${() => open("give", m)}>Give a role on a namespace</button>
@@ -170,9 +170,9 @@ function TeamDialog({ d, team, onClose }) {
     <div class="editor" style="margin:0"><label>Name<input class="field" ref=${af} required value=${name} onInput=${e => setName(e.target.value)}/></label>
       <label>What they do (optional)<input class="field" value=${text} onInput=${e => setText(e.target.value)}/></label>
       ${(d.me.invites || group) && html`<label>Follows this group of the sign-in provider (optional)<input class="field" value=${group} placeholder="provider:group" onInput=${e => setGroup(e.target.value)}/></label>`}
-      <div class="help">Members</div><div style="max-height:34vh;overflow:auto;display:grid;gap:4px">${d.people.map(m => html`<label style="display:flex;gap:8px;align-items:center;color:var(--ink);font-size:14px">
+      <div class="help">Members</div><div style="max-height:34vh;overflow:auto;display:grid;gap:.25rem">${d.people.map(m => html`<label style="display:flex;gap:.5rem;align-items:center;color:var(--ink);font-size:var(--t-md)">
         <input type="checkbox" checked=${ids.includes(m.id)} onChange=${() => flip(m.id)}/>${m.name}${m.agent && html`<span class="tag">agent</span>`}</label>`)}</div></div>
-    <div class="row" style="margin-top:12px"><button class="btn primary" disabled=${!name.trim()}>Save</button><button type="button" class="btn quiet" onClick=${onClose}>Cancel</button></div></form><//>`
+    <div class="row" style="margin-top:.75rem"><button class="btn primary" disabled=${!name.trim()}>Save</button><button type="button" class="btn quiet" onClick=${onClose}>Cancel</button></div></form><//>`
 }
 
 function Teams({ d, open }) {
@@ -197,9 +197,9 @@ function RoleDialog({ d, role, onClose }) {
   return html`<${Modal} title=${role.id ? role.name : "New role"} onClose=${onClose}><form onSubmit=${save}>
     <div class="editor" style="margin:0"><label>Name<input class="field" ref=${af} required value=${name} onInput=${e => setName(e.target.value)}/></label>
       <label>What it is for (optional)<input class="field" value=${text} onInput=${e => setText(e.target.value)}/></label>
-      <div style="max-height:44vh;overflow:auto;display:grid;gap:6px">${d.actions.map(a => html`<label style="display:grid;grid-template-columns:18px 1fr;gap:0 8px;color:var(--ink);font-size:14px">
+      <div style="max-height:44vh;overflow:auto;display:grid;gap:.375rem">${d.actions.map(a => html`<label style="display:grid;grid-template-columns:1.125rem 1fr;gap:0 .5rem;color:var(--ink);font-size:var(--t-md)">
         <input type="checkbox" checked=${on.includes(a.id)} disabled=${!d.mine.has(a.id)} onChange=${() => flip(a.id)}/><span>${a.label}<span class="help" style="display:block">${a.description}</span></span></label>`)}</div></div>
-    <div class="row" style="margin-top:12px"><button class="btn primary" disabled=${!name.trim() || !on.length}>Save</button><button type="button" class="btn quiet" onClick=${onClose}>Cancel</button></div></form><//>`
+    <div class="row" style="margin-top:.75rem"><button class="btn primary" disabled=${!name.trim() || !on.length}>Save</button><button type="button" class="btn quiet" onClick=${onClose}>Cancel</button></div></form><//>`
 }
 
 function Roles({ d, open }) {
@@ -222,11 +222,11 @@ function InviteDialog({ d, onClose }) {
   return html`<${Modal} title="Invite somebody" onClose=${onClose}><form onSubmit=${save}>
     <div class="editor" style="margin:0"><label>The e-mail they sign in with<input class="field" type="email" required ref=${af} value=${email} onInput=${e => setEmail(e.target.value)}/></label>
       <label>Role in the whole workspace<${RoleSelect} d=${d} value=${role} onChange=${setRole} label="Role"/></label>
-      ${d.teams.length > 0 && html`<div class="help">Teams</div>${d.teams.map(t => html`<label style="display:flex;gap:8px;color:var(--ink);font-size:14px"><input type="checkbox" checked=${ids.includes(t.id)}
+      ${d.teams.length > 0 && html`<div class="help">Teams</div>${d.teams.map(t => html`<label style="display:flex;gap:.5rem;color:var(--ink);font-size:var(--t-md)"><input type="checkbox" checked=${ids.includes(t.id)}
         onChange=${() => setIds(ids.includes(t.id) ? ids.filter(x => x !== t.id) : [...ids, t.id])}/>${t.name}</label>`)}`}
       <label>A word to them (optional)<input class="field" value=${message} onInput=${e => setMessage(e.target.value)}/></label>
       <p class="help">No e-mail is sent. They find the invite here once they have signed in.</p></div>
-    <div class="row" style="margin-top:12px"><button class="btn primary">Invite</button><button type="button" class="btn quiet" onClick=${onClose}>Cancel</button></div></form><//>`
+    <div class="row" style="margin-top:.75rem"><button class="btn primary">Invite</button><button type="button" class="btn quiet" onClick=${onClose}>Cancel</button></div></form><//>`
 }
 
 const STATE = { INVITE_STATE_PENDING: "Waiting", INVITE_STATE_ACCEPTED: "Accepted", INVITE_STATE_REJECTED: "Declined", INVITE_STATE_REVOKED: "Withdrawn", INVITE_STATE_EXPIRED: "Expired" }
@@ -238,7 +238,7 @@ function Invites({ d }) {
   const sent = useData(() => edit ? call("ListSentInvites", { tenant: d.tenant }) : Promise.resolve({}), [d.tenant, edit])
   const waiting = (mine.data && mine.data.invites) || [], list = (sent.data && sent.data.invites) || []
   const answer = (i, name, done) => act(() => call(name, { tenant: i.tenant, id: i.id }), done)
-  return html`<div>${waiting.length > 0 && html`<h3 style="margin:0 0 8px">For you</h3><div class="panel" style="margin-bottom:16px"><table class="list"><tbody>${waiting.map(i => html`<tr key=${i.id}><td><b>${i.workspaceName}</b>
+  return html`<div>${waiting.length > 0 && html`<h3 style="margin:0 0 .5rem">For you</h3><div class="panel" style="margin-bottom:1rem"><table class="list"><tbody>${waiting.map(i => html`<tr key=${i.id}><td><b>${i.workspaceName}</b>
         <div class="faint small">${gives(i, d)}${i.message ? `. “${i.message}”` : ""}</div></td><td class="r"><button class="btn sm primary" onClick=${() => answer(i, "AcceptInvite", `You are in ${i.workspaceName}`)}>Accept</button>
         <button class="btn sm quiet" onClick=${() => answer(i, "RejectInvite", "Declined")}>Decline</button></td></tr>`)}</tbody></table></div>`}
     ${list.length ? html`<div class="panel"><table class="list" data-testid="invites"><thead><tr><th>E-mail</th><th>Gives</th><th>State</th><th>Sent</th><th></th></tr></thead><tbody>
@@ -255,7 +255,7 @@ function Log({ d }) {
   return html`<${Loading} state=${state}>${({ events = [], nextBeforeId }) => html`<div>${events.length ? html`<div class="panel"><table class="list" data-testid="log"><thead><tr><th>When</th><th>Who</th><th>What</th></tr></thead><tbody>
       ${events.map(e => html`<tr key=${e.id}><td class="dim small" style="white-space:nowrap">${when(e.at)}</td><td>${(d.people.find(m => m.id === (e.actor || {}).id) || {}).name || (e.actor || {}).name || "Argus"}</td><td>${e.summary}</td></tr>`)}</tbody></table></div>`
       : html`<div class="panel empty"><b>Nothing yet</b>Changes to people, teams, roles and invites show up here.</div>`}
-    <div class="row" style="margin-top:10px">${at && html`<button class="btn sm" onClick=${() => setBefore(before.slice(0, -1))}>Newer</button>`}
+    <div class="row" style="margin-top:.625rem">${at && html`<button class="btn sm" onClick=${() => setBefore(before.slice(0, -1))}>Newer</button>`}
       ${nextBeforeId && nextBeforeId !== "0" && html`<button class="btn sm" onClick=${() => setBefore([...before, nextBeforeId])}>Older</button>`}</div></div>`}<//>`
 }
 
@@ -268,7 +268,7 @@ function NewWorkspace({ onClose }) {
   }
   return html`<${Modal} title="New workspace" onClose=${onClose}><form onSubmit=${save}><div class="editor" style="margin:0"><label>Name<input class="field" ref=${af} required value=${name} onInput=${e => setName(e.target.value)}/></label>
     <p class="help">A workspace is separate in everything: people, namespaces, sources and settings.</p></div>
-    <div class="row" style="margin-top:12px"><button class="btn primary" disabled=${!name.trim()}>Create</button><button type="button" class="btn quiet" onClick=${onClose}>Cancel</button></div></form><//>`
+    <div class="row" style="margin-top:.75rem"><button class="btn primary" disabled=${!name.trim()}>Create</button><button type="button" class="btn quiet" onClick=${onClose}>Cancel</button></div></form><//>`
 }
 
 function Workspaces({ d }) {
@@ -320,7 +320,7 @@ export function PeopleView() {
       <span class="grow"></span>${d && html`<span class="faint small">Workspace ${d.here.name || d.tenant}</span>`}</div>
     <${Loading} state=${state}>${() => html`<div>${tab === "teams" ? html`<${Teams} d=${d} open=${open}/>` : tab === "roles" ? html`<${Roles} d=${d} open=${open}/>` : tab === "invites" ? html`<${Invites} d=${d}/>`
       : tab === "log" ? html`<${Log} d=${d}/>` : tab === "workspaces" ? html`<${Workspaces} d=${d}/>` : html`<${People} d=${d} open=${open}/>`}
-      ${tab === "people" && d.me.open && html`<p class="help" style="margin-top:10px;max-width:86ch">Nobody signs in here: people choose who they are at the bottom left, and whoever has chosen nobody may do everything. Start Argus with an <code>ARGUS_API_TOKEN</code>, or with <code>ARGUS_ACCESS=members</code>, and each needs the token they were given.</p>`}</div>`}<//>
+      ${tab === "people" && d.me.open && html`<p class="help" style="margin-top:.625rem;max-width:86ch">Nobody signs in here: people choose who they are at the bottom left, and whoever has chosen nobody may do everything. Start Argus with an <code>ARGUS_API_TOKEN</code>, or with <code>ARGUS_ACCESS=members</code>, and each needs the token they were given.</p>`}</div>`}<//>
     ${dialog && d && (dialog.kind === "person" || dialog.kind === "agent" ? html`<${AddPerson} d=${d} agent=${dialog.kind === "agent"} onClose=${close} onToken=${setToken}/>`
       : dialog.kind === "give" ? html`<${GiveRole} d=${d} kind="user" who=${x} onClose=${close}/>` : dialog.kind === "giveTeam" ? html`<${GiveRole} d=${d} kind="team" who=${x} onClose=${close}/>`
       : dialog.kind === "tokens" ? html`<${Tokens} d=${d} who=${x} onClose=${close} onToken=${setToken}/>` : dialog.kind === "rights" ? html`<${Rights} d=${d} who=${x} onClose=${close}/>`

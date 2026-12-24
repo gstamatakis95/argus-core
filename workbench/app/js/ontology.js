@@ -273,8 +273,8 @@ function Inspector({ g, id, readonly }) {
   const [dialog, setDialog] = useState(null)
   if (readonly) {
     const el = [...g.classes, ...g.properties].find(x => x.id === id)
-    return el ? html`<div><div class="insp-title"><h2>${el.label}</h2></div><p class="def" style="margin-top:8px">${el.definition}</p>
-      <p class="help" style="margin-top:12px">This is how it looked in version ${g.version}. Switch to the latest version to edit.</p></div>` : html`<div class="empty">This did not exist in version ${g.version}.</div>`
+    return el ? html`<div><div class="insp-title"><h2>${el.label}</h2></div><p class="def" style="margin-top:.5rem">${el.definition}</p>
+      <p class="help" style="margin-top:.75rem">This is how it looked in version ${g.version}. Switch to the latest version to edit.</p></div>` : html`<div class="empty">This did not exist in version ${g.version}.</div>`
   }
   return html`<${Loading} state=${state}>${d => {
     const el = d.element, isClass = d.kind === "class", kind = d.kind, retired = el.status !== "accepted"
@@ -282,16 +282,16 @@ function Inspector({ g, id, readonly }) {
       ${isClass ? html`<div class="crumbs">${d.ancestors.map(a => html`<a href=${href("ontology", a.id)}>${a.label}</a><i>›</i>`)}<span>class</span></div>`
         : html`<div class="crumbs"><a href=${href("ontology", el.domain)}>${d.domain_label}</a><i>›</i><span>property</span></div>`}
       <div class="insp-title"><h2 style="flex:1">${retired ? html`<s>${el.label}</s>` : html`<${Editable} value=${el.label} onSave=${v => ops([{ op: "rename", target: id, label: v }], `Renamed to “${v}”. The old name still works as an alias.`)}/>`}</h2><${Lock} on=${el.locked}/></div>
-      <div class="row" style="margin-top:6px"><${StatusPicker} kind=${kind} id=${id} status=${el.review}/>
+      <div class="row" style="margin-top:.375rem"><${StatusPicker} kind=${kind} id=${id} status=${el.review}/>
         ${d.element.proposal && el.origin === "agent" && html`<${Conf} value=${d.element.proposal.confidence}/>`}
         <span class="faint small">${el.origin === "agent" ? "Proposed by the agents" : "Added by a person"}</span></div>
-      ${!retired && html`<section style="margin-top:12px"><dl class="kv"><dt>Owner</dt><dd><${OwnerControl} id=${id}/></dd></dl></section>`}
-      ${retired && html`<p class="help" style="margin-top:8px">Retired${el.merged_into ? html`, merged into <a class="link" href=${href("ontology", el.merged_into)}>${(([...g.classes, ...g.properties].find(x => x.id === el.merged_into)) || {}).label}</a>` : ""}. It is kept for the record and will not be proposed again.</p>`}
+      ${!retired && html`<section style="margin-top:.75rem"><dl class="kv"><dt>Owner</dt><dd><${OwnerControl} id=${id}/></dd></dl></section>`}
+      ${retired && html`<p class="help" style="margin-top:.5rem">Retired${el.merged_into ? html`, merged into <a class="link" href=${href("ontology", el.merged_into)}>${(([...g.classes, ...g.properties].find(x => x.id === el.merged_into)) || {}).label}</a>` : ""}. It is kept for the record and will not be proposed again.</p>`}
       <section><h3>Meaning</h3><div class="def">${retired ? el.definition : html`<${Editable} value=${el.definition} multiline placeholder="Say what this means in one sentence" onSave=${v => ops([{ op: "set_definition", target: id, definition: v }], "Saved the definition")}/>`}</div></section>
       ${!retired && html`<section><h3>Also called</h3><${Aliases} list=${el.aliases} onAdd=${a => ops([{ op: "add_alias", target: id, alias: a }], `Added “${a}”`)} onRemove=${a => ops([{ op: "remove_alias", target: id, alias: a }], `Removed “${a}”`)}/></section>`}
       ${isClass && !retired && html`<section><dl class="kv"><dt>Kind of</dt><dd><${ClassSelect} classes=${g.classes.filter(c => c.id !== id)} value=${el.parent || ""} any="Nothing (top level)"
           onChange=${v => ops([{ op: "set_parent", target: id, parent: v || null }], "Moved")}/></dd>
-        ${d.children.length > 0 && html`<dt>Kinds</dt><dd class="row" style="gap:5px">${d.children.map(c => html`<a class="tag class" href=${href("ontology", c.id)}>${c.label}</a>`)}</dd>`}</dl></section>`}
+        ${d.children.length > 0 && html`<dt>Kinds</dt><dd class="row" style="gap:.375rem">${d.children.map(c => html`<a class="tag class" href=${href("ontology", c.id)}>${c.label}</a>`)}</dd>`}</dl></section>`}
       ${!isClass && !retired && html`<section><dl class="kv">
         <dt>Belongs to</dt><dd><${ClassSelect} classes=${g.classes} value=${el.domain} any=${null} onChange=${v => ops([{ op: "set_domain_range", target: id, domain: v }], "Changed what it belongs to")}/></dd>
         <dt>${el.kind === "object" ? "Points to" : "Holds"}</dt><dd>${el.kind === "object" ? html`<${ClassSelect} classes=${g.classes} value=${el.range} any=${null} onChange=${v => ops([{ op: "set_domain_range", target: id, range: v }], "Changed what it points to")}/>`
@@ -304,9 +304,9 @@ function Inspector({ g, id, readonly }) {
           <small>${p.incoming ? `from ${p.domain_label}` : `to ${p.range_label}`}${p.inherited ? `, inherited from ${p.domain_label}` : ""}</small></button>`)}</div>`
           : html`<p class="help">No properties yet. Add one, or run discovery again after ingesting more sources.</p>`}</section>
       <section><div class="row"><h3 class="grow" style="margin:0">${plural(d.instance_count, "entity", "entities")}</h3>${d.instance_count > 0 && html`<a class="link small" href=${href("entities", null, { class_id: id })}>See all</a>`}</div>
-        <div class="row" style="gap:5px;margin-top:6px">${d.instances.map(e => html`<a class="tag class" href=${href("entities", e.id)}>${e.name}</a>`)}</div></section>`}
+        <div class="row" style="gap:.375rem;margin-top:.375rem">${d.instances.map(e => html`<a class="tag class" href=${href("entities", e.id)}>${e.name}</a>`)}</div></section>`}
       ${!isClass && html`<section><div class="row"><h3 class="grow" style="margin:0">${plural(d.fact_count, "fact")}</h3>${d.fact_count > 0 && html`<a class="link small" href=${href("facts", null, { property_id: id })}>See all</a>`}</div>
-        <div class="stack" style="margin-top:6px;gap:6px">${d.facts.slice(0, 5).map(f => html`<div><${Triple} f=${f}/></div>`)}</div></section>`}
+        <div class="stack" style="margin-top:.375rem;gap:.375rem">${d.facts.slice(0, 5).map(f => html`<div><${Triple} f=${f}/></div>`)}</div></section>`}
       ${d.evidence.length > 0 && html`<section><h3>Why the agents proposed it</h3>${d.element.proposal && html`<p class="help">Seen ${plural(d.element.proposal.support || 0, "time")} in the sources. For example:</p>`}
         ${d.evidence.slice(0, 3).map(ev => html`<${Quote} ev=${ev}/>`)}</section>`}
       ${!retired && html`<section class="row">
@@ -348,10 +348,10 @@ export function OntologyView({ id, query, graph }) {
         ${[["owl", "OWL (Turtle)"], ["shacl", "SHACL shapes"], ["linkml", "LinkML"], ["jsonschema", "JSON Schema"], ["json", "JSON"]].map(([f, l]) => html`<button class="plain" onClick=${() => window.open(`/ontology/export?format=${f}${version ? "&version=" + version : ""}`)}>${l}</button>`)}<//>
       ${!version && html`<button class="btn primary" onClick=${() => setAdding(true)}>Add class</button>`}
     </div>
-    ${version && html`<p class="panel" style="padding:8px 12px;margin-bottom:10px">You are looking at version ${version}. Editing is off here. <a class="link" href=${href("ontology", id)}>Go to the latest version</a></p>`}
+    ${version && html`<p class="panel" style="padding:.5rem .75rem;margin-bottom:.625rem">You are looking at version ${version}. Editing is off here. <a class="link" href=${href("ontology", id)}>Go to the latest version</a></p>`}
     ${live.length === 0 ? html`<div class="panel empty"><b>The ontology is empty</b>Ingest some transcripts or pages, then run discovery from the overview. Or add the first class yourself.</div>` : html`<div class="onto">
       <div class="outline"><${Outline} g=${g} selected=${id} onSelect=${select} showRetired=${retired}/>
-        ${nRetired > 0 && html`<label class="row small dim" style="padding:10px 6px"><input type="checkbox" checked=${retired} onChange=${e => setRetired(e.target.checked)}/>Show ${nRetired} retired</label>`}</div>
+        ${nRetired > 0 && html`<label class="row small dim" style="padding:.625rem .375rem"><input type="checkbox" checked=${retired} onChange=${e => setRetired(e.target.checked)}/>Show ${nRetired} retired</label>`}</div>
       <div class="map"><${OntologyMap} g=${g} selected=${id} onSelect=${select} showNames=${showNames}/>
         <div class="tools"><label class="btn sm"><input type="checkbox" checked=${showNames} onChange=${e => setNames(e.target.checked)}/>Relation names</label>
           <span class="help" style="align-self:center">Drag to move, scroll to zoom, double-click to reset</span></div>
@@ -359,7 +359,7 @@ export function OntologyView({ id, query, graph }) {
           <span><svg width="30" height="10"><path d="M1 5H24" stroke="var(--ink-2)"/><path d="M23 2L29 5L23 8z" fill="var(--ink-2)"/></svg>relation</span>
           <span class="st UNREVIEWED"><${Glyph} status="UNREVIEWED"/>unreviewed</span><span class="st REVIEWED"><${Glyph} status="REVIEWED"/>reviewed</span><span class="st ACCEPTED"><${Glyph} status="ACCEPTED"/>accepted</span></div></div>
       <div class="inspector">${id ? html`<${Inspector} g=${g} id=${id} readonly=${!!version} key=${id + version}/>`
-        : html`<div class="empty" style="padding:8px 0"><b>Nothing selected</b>Pick a class in the outline or on the map. Arrows with a hollow head mean “is a kind of”. The others are relations between classes.</div>`}</div>
+        : html`<div class="empty" style="padding:.5rem 0"><b>Nothing selected</b>Pick a class in the outline or on the map. Arrows with a hollow head mean “is a kind of”. The others are relations between classes.</div>`}</div>
     </div>`}
     ${adding && html`<${AddClass} g=${g} onClose=${() => setAdding(false)}/>`}
   </div>`

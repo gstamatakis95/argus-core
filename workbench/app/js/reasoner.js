@@ -241,7 +241,7 @@ function Preview({ statement, retract, onClose, onDone }) {
       <${Contradictions} list=${state.contradictions}/>
       <${Conclusions} title="Follows from now on" list=${state.gained}/><${Conclusions} title="No longer follows" list=${state.lost} cls="lost"/>
       ${!(state.gained || []).length && !(state.lost || []).length && !bad && html`<p class="help">Nothing else changes.</p>`}</div>`}
-    <div class="row" style="margin-top:14px"><button class="btn primary" disabled=${!state || busy} onClick=${write}>${retract ? "Take it back" : bad ? "Add it anyway" : "Add"}</button>
+    <div class="row" style="margin-top:.875rem"><button class="btn primary" disabled=${!state || busy} onClick=${write}>${retract ? "Take it back" : bad ? "Add it anyway" : "Add"}</button>
       <button class="btn" onClick=${onClose}>Cancel</button></div><//>`
 }
 

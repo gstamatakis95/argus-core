@@ -9,7 +9,7 @@ A clone keeps its history up to its moment, with the same ids and authors. You c
 
 ## Make one
 
-In the workbench, open the namespace menu and choose **Clone this namespace**. Pick now or an earlier moment. **Add another moment** makes more clones in one go, up to 20.
+In the workbench, press **Clone** under the namespace menu. Pick now or an earlier moment. **Add another moment** makes more clones in one go, up to 20.
 
 Over the API, the namespace you call from is the one that is cloned:
 

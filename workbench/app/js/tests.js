@@ -231,7 +231,7 @@ function Questions({ dataset, data, onEdit, onImport }) {
   const { questions = [], hidden } = data
   const drop = q => confirm(`Delete “${q.text}”? Earlier runs keep their results.`) && act(() => call("DeleteQuestions", { datasetId: dataset.id, ids: [q.id], author: author() }), "Question deleted")
   if (!questions.length && !hidden) return html`<div class="panel empty"><b>No questions yet</b>Write one, import a file, or choose “Save as test” under an answer on the Ask screen.
-    <div class="row" style="margin-top:10px"><button class="btn primary" onClick=${() => onEdit(null)}>Add a question</button><button class="btn" onClick=${onImport}>Import a file</button></div></div>`
+    <div class="row" style="margin-top:.625rem"><button class="btn primary" onClick=${() => onEdit(null)}>Add a question</button><button class="btn" onClick=${onImport}>Import a file</button></div></div>`
   return html`<div><div class="panel tscroll"><table class="list"><thead><tr><th>Question</th><th>What is right</th><th></th></tr></thead><tbody>${questions.map(q => html`<tr data-id=${q.id}>
       <td>${q.text}<div class="row small">${q.about && html`<span class="tag" title="Only people who may ask there see it">only ${q.about}</span>`}${q.asOf && html`<span class="tag">as of ${q.asOf}</span>`}${(q.tags || []).map(t => html`<span class="tag why">${t}</span>`)}</div></td>
       <td class="dim">${expectation(q)}</td><td class="decide r"><button class="btn sm" onClick=${() => onEdit(q)}>Change</button> <button class="btn sm quiet" onClick=${() => drop(q)}>Delete</button></td></tr>`)}</tbody></table></div>
