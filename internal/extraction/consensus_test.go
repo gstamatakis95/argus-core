@@ -199,3 +199,37 @@ func TestLinkNamedColumn(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 }
+
+// TestSignatureClass keeps the common kind beside a vaguer word for it, and takes the shared parent beside other kinds.
+func TestSignatureClass(t *testing.T) {
+	m := &merger{parent: map[string]string{"home policy": "policy", "auto policy": "policy"}}
+	for _, c := range []struct {
+		other string
+		want  string
+	}{{"policy", "home policy"}, {"auto policy", "policy"}} {
+		counts := newCounter[string]()
+		counts.add("home policy", 65)
+		counts.add(c.other, 35)
+		if got := m.lca(counts); got != c.want {
+			t.Errorf("beside %s: %q, want %q", c.other, got, c.want)
+		}
+	}
+}
+
+// TestRatherName does not make another name of a class out of the name of a thing.
+func TestRatherName(t *testing.T) {
+	word := func(n float64) *typeObs {
+		o := &typeObs{labels: newCounter[string]()}
+		o.labels.add("w", n)
+		return o
+	}
+	d := &Discovery{types: map[string]*typeObs{"integration": word(9), "slackline": word(1), "connector": word(4)},
+		surface: map[string]*counter[string]{}}
+	d.surf("slackline").add("Slackline", 17)
+	d.surf("connector").add("Connector", 2)
+	c := &cluster{head: "integration"}
+	d.nameCluster(c, []string{"connector", "integration", "slackline"})
+	if len(c.aliases) != 1 || c.aliases[0] != "w" || d.ratherName("connector") || !d.ratherName("slackline") {
+		t.Errorf("aliases %v", c.aliases)
+	}
+}

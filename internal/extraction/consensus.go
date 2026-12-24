@@ -26,8 +26,10 @@ import (
 )
 
 const (
-	clearShare = 0.8
+	clearShare = 0.6
 	coverShare = 0.7
+	// rivalShare is the part of what was observed that other kinds may have before one kind no longer speaks for all.
+	rivalShare = 0.2
 	noiseShare = 0.1
 )
 
@@ -659,7 +661,8 @@ func (m *merger) related(a, b string) bool {
 	return a != "" && b != "" && (slices.Contains(m.chain(b), a) || slices.Contains(m.chain(a), b))
 }
 
-// lca is the class that covers the types observed on one side of a property (types under a tenth are noise).
+// lca is the class that covers the types observed on one side of a property (types under a tenth are noise). A class
+// with a clear share stands for all, unless other kinds have a fair part: a vaguer word for the same class is no rival.
 func (m *merger) lca(counts *counter[string]) string {
 	total := counts.total()
 	if total == 0 {
@@ -677,7 +680,11 @@ func (m *merger) lca(counts *counter[string]) string {
 	sort.Slice(keep, func(i, j int) bool {
 		return cmp.Or(cmp.Compare(counts.get(keep[j]), counts.get(keep[i])), cmp.Compare(keep[i], keep[j])) < 0
 	})
-	if counts.get(keep[0])/total >= clearShare {
+	rivals := total
+	for _, c := range m.chain(keep[0]) {
+		rivals -= counts.get(c)
+	}
+	if counts.get(keep[0])/total >= clearShare && rivals/total <= rivalShare {
 		return keep[0]
 	}
 	return covering(keep, counts, m.chain)

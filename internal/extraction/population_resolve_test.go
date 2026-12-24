@@ -24,6 +24,7 @@ func TestNamesAndTypeWords(t *testing.T) {
 		{"motor policy AP-1001", "auto", "AP-1001", false},
 		{"Dell policy AP-1001", "auto", "Dell policy AP-1001", false},
 		{"policy HP-3422", "org", "policy HP-3422", false},
+		{"policy Winter Cover", "auto", "Winter Cover", false},
 		{"AP-450", "auto", "AP-450", false},
 		{"policy", "auto", "policy", true},
 		{"Organizations", "org", "Organizations", true},

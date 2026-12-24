@@ -40,7 +40,16 @@ func (pp *population) bareName(name, cls string) string {
 	if len(words) == 0 {
 		return name
 	}
-	return strings.Join(pp.bareCode(words, cls), " ")
+	return strings.Join(pp.bareCode(pp.bareRole(words, cls), cls), " ")
+}
+
+// bareRole drops the type words in front of a name: "claims handler Stefan Bianchi" names "Stefan Bianchi".
+func (pp *population) bareRole(words []string, cls string) []string {
+	n := slices.IndexFunc(words, func(w string) bool { return strings.ToLower(w) != w })
+	if n > 0 && pp.typeWord(strings.Join(words[:n], " "), cls) {
+		return words[n:]
+	}
+	return words
 }
 
 // bareCode drops the type words in front of a code: "auto policy AP-6377" names "AP-6377". Words that may belong to
