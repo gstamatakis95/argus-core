@@ -49,7 +49,7 @@ This is for what you notice while you do something else. Suggest it. A suggestio
 
 Do this when the user wants the graph built or filled. Work through it without asking about each fact.
 
-1. **Know the ontology.** `get_ontology` lists the classes and properties. When one is missing that many facts need, add it with the operation `edit_ontology`. Do not add one for a single fact.
+1. **Know what matters here.** `read_operation` with `get_guidance` holds what the people of this namespace want noted, left out and how to name things. Follow it. Then `get_ontology` lists the classes and properties. When one is missing that many facts need, add it with the operation `edit_ontology`. Do not add one for a single fact.
 2. **Have the document.** `find_operations` with `names: ["add_document", "get_document"]` shows both. Add a page that is not there with `format: "text"`, and read it back with `get_document`, because quotes are looked up in that text.
 3. **Look things up first.** `search_entities` finds what the graph already calls a thing. Use that name.
 4. **Hand in what you read with `add_facts`,** many at once. Each fact needs the words that say it, copied exactly, and the `doc_id`. Give the class of the subject and the object when they may be new, and `valid_from` or `valid_to` when the text says when.

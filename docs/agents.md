@@ -135,6 +135,8 @@ An agent that reads documents hands in what it found, up to 100 facts in one cal
   "agent": "Hermes"}}
 ```
 
+What you wrote under [Guidance](guidance.md) holds for your agents too: `get_guidance` tells them what to look for and what to leave out.
+
 Argus looks up every quote in its document, and each fact comes back with what became of it:
 
 | Status | What it means |
