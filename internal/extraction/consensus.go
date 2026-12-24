@@ -29,6 +29,8 @@ const (
 	clearShare = 0.6
 	coverShare = 0.7
 	noiseShare = 0.1
+	// fewInstances is how many instances a class needs before what they are also called says something about it.
+	fewInstances = 3
 )
 
 // vitem is one class of one reading.
@@ -209,6 +211,7 @@ func mergeViews(views []*Discovery, need int) merged {
 	m.ownAliases()
 	m.parents()
 	m.foldGeneric()
+	m.nestContained()
 	props := m.absorb(m.properties())
 	surface := map[string]*counter[string]{}
 	for _, d := range views {
@@ -631,6 +634,47 @@ func (m *merger) fold(w, par string, kids []string) bool {
 	return true
 }
 
+// nestContained puts a class under the wider one that nearly all its instances also go by, such as "adjuster" under
+// "person". When the two are unrelated, whoever is called both gets one of them by chance, and facts that need the
+// other one are held back. A class that is in the ontology already keeps its place.
+func (m *merger) nestContained() {
+	for _, a := range basic.SortedKeys(m.cl) {
+		b := m.container(a)
+		if b == "" {
+			continue
+		}
+		p := m.parent[a]
+		if p != "" && m.parent[b] == "" {
+			m.parent[b], m.cl[b].parent = p, p
+		}
+		m.parent[a], m.cl[a].parent = b, b
+		m.add("classes_nested", map[string]any{"label": m.cl[a].label, "into": m.cl[b].label})
+	}
+}
+
+// container is the smallest wider class that has nearly all instances of a class and fits between it and its parent,
+// empty for none.
+func (m *merger) container(a string) string {
+	ia, best := m.cl[a].inst, ""
+	if len(ia) < fewInstances || m.cl[a].bound != "" {
+		return ""
+	}
+	for _, b := range basic.SortedKeys(m.cl) {
+		ib := m.cl[b].inst
+		if len(ib) <= len(ia) || float64(ia.inter(ib)) < coverShare*float64(len(ia)) || m.related(a, b) {
+			continue
+		}
+		p := m.parent[a]
+		if fits := p == "" || m.parent[b] == "" && !m.cycle(b, p) || m.parent[b] == p; !fits {
+			continue
+		}
+		if best == "" || len(ib) < len(m.cl[best].inst) {
+			best = b
+		}
+	}
+	return best
+}
+
 // toGroup is the consensus class of a class of one reading, else of its nearest kept ancestor.
 func (m *merger) toGroup(v int, c string) string {
 	if c == "" {
@@ -680,20 +724,26 @@ func (m *merger) lca(counts *counter[string]) string {
 	if counts.get(keep[0])/total >= clearShare {
 		return keep[0]
 	}
-	chains := make([][]string, len(keep))
-	for i, c := range keep {
-		chains[i] = m.chain(c)
-	}
-	for _, c := range chains[0] {
-		all := true
-		for _, ch := range chains[1:] {
-			all = all && slices.Contains(ch, c)
+	return covering(keep, counts, m.chain)
+}
+
+// covering is the class that covers the most of what was observed, the closest one when several cover as much. Often
+// that is a common parent of all. When a stray observation has none in common with the rest, it is outvoted.
+func covering(seen []string, counts *counter[string], chain func(string) []string) string {
+	sums := newCounter[string]()
+	for _, c := range seen {
+		for _, a := range chain(c) {
+			sums.add(a, counts.get(c))
 		}
-		if all {
-			return c
+	}
+	best := ""
+	for _, c := range sums.keys {
+		closer := sums.get(c) == sums.get(best) && slices.Contains(chain(c), best)
+		if best == "" || sums.get(c) > sums.get(best) || closer {
+			best = c
 		}
 	}
-	return keep[0]
+	return best
 }
 
 // wording is, among the wordings used at least half as often as the most used one, the shortest.

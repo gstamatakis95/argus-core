@@ -144,3 +144,50 @@ func TestSubclassBeatsSynonymAndStatedClassNeedsOneReading(t *testing.T) {
 		t.Fatal("no account open ticket property")
 	}
 }
+
+// TestNestContained puts a role under the wider class its instances also go by, and that one under the role's parent.
+func TestNestContained(t *testing.T) {
+	people := []string{"ann", "bob", "cid", "dee", "eve"}
+	view := func() *Discovery {
+		return &Discovery{surface: map[string]*counter[string]{}, parent: map[string]string{"adjuster": "party"},
+			cl: map[string]*cluster{"party": tcls("party", []string{"p1", "p2"}, nil, false),
+				"person":   tcls("person", people, nil, false),
+				"adjuster": tcls("adjuster", people[:3], nil, false),
+				"vendor":   tcls("vendor", []string{"v1", "v2", "v3", "ann"}, nil, false)}}
+	}
+	got := mergeViews([]*Discovery{view(), view(), view()}, 0)
+	want := map[string]string{"adjuster": "person", "person": "party", "vendor": "", "party": ""}
+	for c, p := range want {
+		if got.parent[c] != p {
+			t.Errorf("%s is under %q, want %q", c, got.parent[c], p)
+		}
+	}
+}
+
+// TestCovering takes the common parent of most observations, however a stray one is typed.
+func TestCovering(t *testing.T) {
+	parent := map[string]string{"outage": "issue", "bug": "issue", "request": "issue"}
+	chain := func(c string) []string {
+		if parent[c] == "" {
+			return []string{c}
+		}
+		return []string{c, parent[c]}
+	}
+	for _, c := range []struct {
+		seen []string
+		n    []float64
+		want string
+	}{
+		{[]string{"outage", "bug", "request", "integration"}, []float64{10, 5, 4, 4}, "issue"},
+		{[]string{"outage", "issue"}, []float64{4, 0}, "outage"},
+		{[]string{"plan", "account"}, []float64{3, 2}, "plan"},
+	} {
+		counts := newCounter[string]()
+		for i, x := range c.seen {
+			counts.add(x, c.n[i])
+		}
+		if got := covering(c.seen, counts, chain); got != c.want {
+			t.Errorf("%v: %q, want %q", c.seen, got, c.want)
+		}
+	}
+}

@@ -512,21 +512,7 @@ func (d *Discovery) lca(counts *counter[string]) string {
 	if len(keep) == 0 {
 		return ""
 	}
-	chains := make([][]string, len(keep))
-	for i, c := range keep {
-		chains[i] = append([]string{c}, d.anc(c)...)
-	}
-	for _, c := range chains[0] {
-		all := true
-		for _, ch := range chains[1:] {
-			all = all && slices.Contains(ch, c)
-		}
-		if all {
-			return c
-		}
-	}
-	k, _, _ := counts.top()
-	return k
+	return covering(keep, counts, func(c string) []string { return append([]string{c}, d.anc(c)...) })
 }
 
 // under tells whether two clusters sit on one branch.
