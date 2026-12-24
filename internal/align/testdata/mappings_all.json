@@ -349,7 +349,7 @@
   "origin": "agent",
   "why": [
    "same name",
-   "its domain fits the match of contact; its range fits a string value"
+   "its domain fits the match of contact, its range fits a string value"
   ],
   "signals": {
    "name": 1.0,
@@ -378,7 +378,7 @@
   "origin": "agent",
   "why": [
    "same name as the alias “work for”",
-   "its domain fits the match of contact; its range fits the match of account"
+   "its domain fits the match of contact, its range fits the match of account"
   ],
   "signals": {
    "name": 0.92,
@@ -436,7 +436,7 @@
   "origin": "agent",
   "why": [
    "same name",
-   "its domain fits the match of contact; its range fits a enum value"
+   "its domain fits the match of contact, its range fits a enum value"
   ],
   "signals": {
    "name": 1.0,
@@ -465,7 +465,7 @@
   "origin": "agent",
   "why": [
    "same name",
-   "its domain fits the match of ticket; its range fits the match of support agent"
+   "its domain fits the match of ticket, its range fits the match of support agent"
   ],
   "signals": {
    "name": 1.0,

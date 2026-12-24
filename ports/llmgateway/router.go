@@ -1,6 +1,6 @@
 // Routing: which providers serve a capability, for a step and a scope. A route is an ordered list of provider
 // names. The first is used and the rest are fallbacks. Routes are plain settings: ARGUS_LLM_ROUTES holds entries
-// such as `generate=anthropic,bedrock;embed=bedrock;decide=internal;judge=anthropic`, where a step name overrides
+// such as `generate=anthropic,bedrock embed=bedrock decide=internal judge=anthropic`, where a step name overrides
 // its capability. The platform installs a per-tenant RouteFunc.
 
 package llmgateway
@@ -27,7 +27,7 @@ func RoutesFromEnv() Routes {
 // ParseRoutes reads routes from their setting form.
 func ParseRoutes(s string) Routes {
 	out := Routes{}
-	for entry := range strings.SplitSeq(s, ";") {
+	for _, entry := range config.Entries(s) {
 		k, v, ok := strings.Cut(strings.TrimSpace(entry), "=")
 		if !ok || k == "" {
 			continue

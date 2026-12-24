@@ -23,8 +23,8 @@ service NamespacesService {
 enum State {
   STATE_UNSPECIFIED = 0;
   STATE_READY = 1;
-  STATE_CLONING = 2;  // the copy is under way; the namespace is not to be used yet
-  STATE_FAILED = 3;   // the copy was given up; cloning into the name again starts over
+  STATE_CLONING = 2;  // the copy is under way, the namespace is not to be used yet
+  STATE_FAILED = 3;   // the copy was given up, cloning into the name again starts over
 }
 
 // Origin says what a clone was made from.
@@ -56,7 +56,7 @@ message CreateRequest {
 message Target {
   string name = 1;
   string title = 2;
-  google.protobuf.Timestamp known_at = 3;  // a moment in the past; unset means now
+  google.protobuf.Timestamp known_at = 3;  // a moment in the past, unset means now
 }
 
 message CloneRequest {

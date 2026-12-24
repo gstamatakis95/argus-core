@@ -1,4 +1,4 @@
-// Tests that every setting the Go code reads is listed in docs/configuration.md.
+// Tests that every setting the Go code reads is listed in docs/configuration.md, and how a list of entries is read.
 
 package config
 
@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -43,6 +44,15 @@ func TestEverySettingIsDocumented(t *testing.T) {
 		}
 		if !strings.Contains(string(doc), want) {
 			t.Errorf("ARGUS_%s is read but not listed in docs/configuration.md", n)
+		}
+	}
+}
+
+// TestEntries reads the form with spaces and the one of earlier versions.
+func TestEntries(t *testing.T) {
+	for _, s := range []string{"a=1,2 b=3", " a=1,2\n b=3 ", "a=1,2;b=3"} {
+		if got := Entries(s); !slices.Equal(got, []string{"a=1,2", "b=3"}) {
+			t.Errorf("%q reads as %q", s, got)
 		}
 	}
 }

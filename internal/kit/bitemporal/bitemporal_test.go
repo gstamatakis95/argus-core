@@ -13,7 +13,7 @@ func TestNormTime(t *testing.T) {
 	for in, want := range cases {
 		got, err := NormTime(in)
 		if err != nil || got != want {
-			t.Errorf("NormTime(%q) = %q, %v; want %q", in, got, err, want)
+			t.Errorf("NormTime(%q) = %q, %v, want %q", in, got, err, want)
 		}
 	}
 	if _, err := NormTime("2026-13-40"); err == nil {

@@ -90,7 +90,7 @@ type Block struct {
 	Heading       string                 `protobuf:"bytes,7,opt,name=heading,proto3" json:"heading,omitempty"`                                                                      // pages: the heading path, "Top > Sub"
 	Role          string                 `protobuf:"bytes,8,opt,name=role,proto3" json:"role,omitempty"`                                                                            // transcripts: the speaker's role
 	TStart        string                 `protobuf:"bytes,9,opt,name=t_start,json=tStart,proto3" json:"t_start,omitempty"`                                                          // transcripts: the offset into the recording as written ("00:00:09")
-	Meta          map[string]string      `protobuf:"bytes,10,rep,name=meta,proto3" json:"meta,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"` // tables: header, n_rows; PDF pages: page (values JSON-encoded unless strings)
+	Meta          map[string]string      `protobuf:"bytes,10,rep,name=meta,proto3" json:"meta,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"` // tables: header, n_rows, PDF pages: page (values JSON-encoded unless strings)
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -207,7 +207,7 @@ type Document struct {
 	AuthoredAt    *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=authored_at,json=authoredAt,proto3" json:"authored_at,omitempty"`                                                      // valid-time anchor for what it says
 	RecordedAt    *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=recorded_at,json=recordedAt,proto3" json:"recorded_at,omitempty"`                                                      // transaction time
 	Metadata      map[string]string      `protobuf:"bytes,10,rep,name=metadata,proto3" json:"metadata,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"` // values JSON-encoded unless strings (date, format, pages, upload, ...)
-	Revision      int32                  `protobuf:"varint,11,opt,name=revision,proto3" json:"revision,omitempty"`                                                                          // 1, 2, ... per source_ref; a changed body is a new revision
+	Revision      int32                  `protobuf:"varint,11,opt,name=revision,proto3" json:"revision,omitempty"`                                                                          // 1, 2, ... per source_ref, a changed body is a new revision
 	Status        string                 `protobuf:"bytes,12,opt,name=status,proto3" json:"status,omitempty"`                                                                               // chunked, superseded
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -416,7 +416,7 @@ type UploadHeader struct {
 	ContentType   string                 `protobuf:"bytes,3,opt,name=content_type,json=contentType,proto3" json:"content_type,omitempty"`
 	Size          int64                  `protobuf:"varint,4,opt,name=size,proto3" json:"size,omitempty"`
 	Author        *v1.Author             `protobuf:"bytes,5,opt,name=author,proto3" json:"author,omitempty"`
-	Modified      string                 `protobuf:"bytes,6,opt,name=modified,proto3" json:"modified,omitempty"` // last-modified day of the file (YYYY-MM-DD); dates the source when the file has no date
+	Modified      string                 `protobuf:"bytes,6,opt,name=modified,proto3" json:"modified,omitempty"` // last-modified day of the file (YYYY-MM-DD), dates the source when the file has no date
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -497,7 +497,7 @@ type UploadResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	UploadId      string                 `protobuf:"bytes,1,opt,name=upload_id,json=uploadId,proto3" json:"upload_id,omitempty"`
 	Document      *Document              `protobuf:"bytes,2,opt,name=document,proto3" json:"document,omitempty"`
-	Duplicate     bool                   `protobuf:"varint,3,opt,name=duplicate,proto3" json:"duplicate,omitempty"` // same bytes were uploaded before; document is the earlier one
+	Duplicate     bool                   `protobuf:"varint,3,opt,name=duplicate,proto3" json:"duplicate,omitempty"` // same bytes were uploaded before, document is the earlier one
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }

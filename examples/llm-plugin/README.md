@@ -22,7 +22,7 @@ offering that capability.
 
 ```sh
 go run ./examples/llm-plugin --addr 127.0.0.1:9090
-ARGUS_LLM_PLUGINS=http://127.0.0.1:9090 ARGUS_LLM_ROUTES='generate=echo;decide=echo' argus serve
+ARGUS_LLM_PLUGINS=http://127.0.0.1:9090 ARGUS_LLM_ROUTES='generate=echo decide=echo' argus serve
 ```
 
 `ARGUS_LLM_PLUGINS` lists plug-in URLs, separated by commas. Argus asks each one what it offers when it

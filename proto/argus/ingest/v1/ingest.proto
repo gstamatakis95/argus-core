@@ -39,7 +39,7 @@ message Block {
   string heading = 7;   // pages: the heading path, "Top > Sub"
   string role = 8;      // transcripts: the speaker's role
   string t_start = 9;   // transcripts: the offset into the recording as written ("00:00:09")
-  map<string, string> meta = 10;  // tables: header, n_rows; PDF pages: page (values JSON-encoded unless strings)
+  map<string, string> meta = 10;  // tables: header, n_rows, PDF pages: page (values JSON-encoded unless strings)
 }
 
 message Document {
@@ -53,7 +53,7 @@ message Document {
   google.protobuf.Timestamp authored_at = 8;   // valid-time anchor for what it says
   google.protobuf.Timestamp recorded_at = 9;   // transaction time
   map<string, string> metadata = 10;  // values JSON-encoded unless strings (date, format, pages, upload, ...)
-  int32 revision = 11;  // 1, 2, ... per source_ref; a changed body is a new revision
+  int32 revision = 11;  // 1, 2, ... per source_ref, a changed body is a new revision
   string status = 12;   // chunked, superseded
 }
 
@@ -70,13 +70,13 @@ message UploadHeader {
   string content_type = 3;
   int64 size = 4;
   argus.common.v1.Author author = 5;
-  string modified = 6;  // last-modified day of the file (YYYY-MM-DD); dates the source when the file has no date
+  string modified = 6;  // last-modified day of the file (YYYY-MM-DD), dates the source when the file has no date
 }
 
 message UploadResponse {
   string upload_id = 1;
   Document document = 2;
-  bool duplicate = 3;  // same bytes were uploaded before; document is the earlier one
+  bool duplicate = 3;  // same bytes were uploaded before, document is the earlier one
 }
 
 message ParseRequest {

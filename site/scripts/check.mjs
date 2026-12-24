@@ -19,7 +19,10 @@ for (const [file, html] of text) {
   for (const [, raw] of html.replace(/<script[\s\S]*?<\/script>/g, "").matchAll(/(?:href|src)="([^"]+)"/g)) {
     if (/^[a-z]+:/.test(raw)) continue
     const [address, anchor] = raw.replace(/\?[^#]*/, "").split("#")
-    if (address && !address.startsWith(BASE)) { bad.push(`${file}: ${raw} is outside ${BASE}`); continue }
+    if (address && !address.startsWith(BASE)) {
+      bad.push(`${file}: ${raw} is outside ${BASE}`)
+      continue
+    }
     const to = address ? target(address) : file
     if (!fs.existsSync(path.join(DIST, to))) bad.push(`${file}: ${raw} is not there`)
     else if (anchor && text.has(to) && !text.get(to).includes(`id="${decodeURIComponent(anchor)}"`)) bad.push(`${file}: ${raw} has no such heading`)

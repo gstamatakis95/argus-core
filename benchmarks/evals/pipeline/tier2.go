@@ -472,7 +472,7 @@ func (t *tier2) grounding() M {
 	return M{"provenance_precision": ratio(t.provOK, t.provAll), "n_cited_spans": t.provAll,
 		"hallucination_rate": ratio(wrong, n), "n_facts": n, "hallucination_split": split,
 		"unjudged_facts_unaligned_property": len(t.unjudged),
-		"note": "exact on synthetic gold (span entailment is known) for facts whose property aligns to gold; " +
+		"note": "exact on synthetic gold (span entailment is known) for facts whose property aligns to gold, " +
 			"facts of " +
 			"unaligned properties are counted in T1 and T2 precision, not here, production uses an NLI or LLM judge"}
 }

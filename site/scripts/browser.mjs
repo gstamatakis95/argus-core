@@ -15,7 +15,10 @@ const server = http.createServer((req, res) => {
   const wanted = decodeURIComponent(new URL(req.url, "http://site").pathname)
   let file = path.join(DIST, wanted.slice(BASE.length))
   if (wanted.endsWith("/")) file = path.join(file, "index.html")
-  if (!wanted.startsWith(BASE) || !file.startsWith(DIST) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404).end(); return }
+  if (!wanted.startsWith(BASE) || !file.startsWith(DIST) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+    res.writeHead(404).end()
+    return
+  }
   res.writeHead(200, { "content-type": TYPES[path.extname(file)] || "application/octet-stream" })
   fs.createReadStream(file).pipe(res)
 })

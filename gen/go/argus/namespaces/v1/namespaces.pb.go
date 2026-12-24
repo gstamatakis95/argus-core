@@ -32,8 +32,8 @@ type State int32
 const (
 	State_STATE_UNSPECIFIED State = 0
 	State_STATE_READY       State = 1
-	State_STATE_CLONING     State = 2 // the copy is under way; the namespace is not to be used yet
-	State_STATE_FAILED      State = 3 // the copy was given up; cloning into the name again starts over
+	State_STATE_CLONING     State = 2 // the copy is under way, the namespace is not to be used yet
+	State_STATE_FAILED      State = 3 // the copy was given up, cloning into the name again starts over
 )
 
 // Enum value maps for State.
@@ -377,7 +377,7 @@ type Target struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	Title         string                 `protobuf:"bytes,2,opt,name=title,proto3" json:"title,omitempty"`
-	KnownAt       *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=known_at,json=knownAt,proto3" json:"known_at,omitempty"` // a moment in the past; unset means now
+	KnownAt       *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=known_at,json=knownAt,proto3" json:"known_at,omitempty"` // a moment in the past, unset means now
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
