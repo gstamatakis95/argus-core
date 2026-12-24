@@ -33,6 +33,9 @@ type Request struct {
 	Candidates []Candidate
 	// Models are the models the request chose, for a reranker that calls one.
 	Models *commonv1.Models
+	// RunID is what the cost of a model is booked on and BudgetUSD the most that run may spend, both empty for none.
+	RunID     string
+	BudgetUSD float64
 }
 
 // Score says how well a candidate answers the question. More is better, and only scores of one answer compare.

@@ -1,0 +1,30 @@
+# Settings for reading and answering from a large body of entries with models behind OpenRouter. Copy it to argus.yaml or
+# pass it with --config. The key is read from the variable that key_env names, and is never written here.
+models:
+  budget_usd: 5               # the most that one run may cost
+  providers:
+    - name: openrouter
+      kind: openai
+      url: https://openrouter.ai/api/v1
+      key_env: OPENROUTER_API_KEY
+
+settings:
+  llm:
+    models:                   # one model for each step
+      steps:
+        extract: {provider: openrouter, model: mistralai/mistral-5-flash} # reads every entry, so it should be cheap
+        verify: {provider: openrouter, model: anthropic/claude-haiku-5.5}
+        rerank: {provider: openrouter, model: anthropic/claude-haiku-5.5} # orders the passages for a question
+        answer: {provider: openrouter, model: anthropic/claude-haiku-5.5}
+        grade: {provider: openrouter, model: anthropic/claude-haiku-5.5}  # the judge
+  extraction:
+    backend: model
+    gleanings: 0              # read each entry once, a second pass costs as much again
+  search:
+    reranker: model           # the reranker that asks a model, through the LLM Gateway
+  ask:
+    writer: model
+    passages: 10              # how many passages of the entries the model gets beside the facts
+  algorithms:
+    reader: {name: model, params: {workers: 16}} # entries read at once, as many as the provider allows
+    reranker: {name: model, params: {top: 30, chars: 1500}}

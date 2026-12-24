@@ -54,6 +54,7 @@ type Document struct {
 	Revision   int            // 1 for the first, 0 when the store counts none
 	Superseded bool           // a newer revision of the same source exists
 	Date       string         // the day the source is about, empty when it has none
+	Period     Period         // when it holds, as far as its source or another one says
 	CreatedAt  string         // when the store took it in
 	Stamp      string         // changes whenever the text of this id changes
 	Meta       map[string]any // what else the source says about itself
@@ -129,6 +130,7 @@ const (
 	Put     = "put"     // a document was stored, or the text behind its id changed
 	Deleted = "deleted" // a document is gone, and with Purged its words must go as well
 	Readers = "readers" // who may read it changed
+	Timed   = "timed"   // its period changed and its text did not
 )
 
 // Change is one thing that happened to a document. Cursor orders the changes of a scope and is passed back to

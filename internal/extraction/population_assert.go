@@ -206,7 +206,7 @@ func (pp *population) score(ctx context.Context, dx *DocExtraction, pl planned, 
 	}
 	in := knowledge.FactIn{SubjectID: sid, PropertyID: pl.pid, ObjectID: oid, AssertionStatus: f.Status,
 		ValidFrom: vf, ValidTo: vt, Confidence: conf, Status: status, Speaker: f.Speaker, Origin: "agent",
-		Features: feats, RunID: pp.runID, Evidence: []knowledge.Span{evidenceOf(dx, f)}}
+		Features: feats, RunID: pp.runID, Evidence: []knowledge.Span{datedEvidence(dx, f, vf, vt)}}
 	if p.Kind == "data" {
 		in.Value = pl.literalOf()
 	}
@@ -217,6 +217,10 @@ func (pp *population) score(ctx context.Context, dx *DocExtraction, pl planned, 
 // write sends the fact to the knowledge domain and books what happened to it.
 func (pp *population) write(ctx context.Context, dx *DocExtraction, f *RawFact, in knowledge.FactIn) error {
 	ws := knowledge.WriteStats{}
+	if dx.Period.Set() {
+		src := dx.about()
+		in.Source = &src
+	}
 	id, err := pp.k.WriteFact(ctx, in, ws)
 	if err != nil {
 		return err
@@ -342,28 +346,30 @@ func (pp *population) validTime(dx *DocExtraction, f *RawFact, p *registry.Prope
 func (pp *population) readTime(dx *DocExtraction, f *RawFact, p *registry.PropertyDef) (string, string,
 	map[string]any) {
 	day := dx.Date
+	start := dx.about().Start()
 	if !pp.p.Temporal || p.Range == "date" {
-		return day, "", nil
+		return start, "", nil
 	}
 	src, read := pp.p.TimeSource, ""
 	if src != "rules" {
 		read = f.TimeRead
 	}
 	if read == "read" || (read == "" && src != "rules" && (f.ValidFrom != "" || f.ValidTo != "")) {
-		return pp.backendTime(f, day)
+		return pp.backendTime(f, start)
 	}
 	if read == "none" && src != "both" {
 		pp.inc("time_none_by_backend", 1)
-		return day, "", nil
+		return start, "", nil
 	}
-	return pp.rulesTime(f, day)
+	return pp.rulesTime(f, day, start)
 }
 
-// rulesTime is the valid interval the rules read in the quote. A denial starts on the stated day.
-func (pp *population) rulesTime(f *RawFact, day string) (string, string, map[string]any) {
+// rulesTime is the valid interval the rules read in the quote. Words such as
+// "last week" count from day, and a statement without a start holds from from. A denial starts on the stated day.
+func (pp *population) rulesTime(f *RawFact, day, from string) (string, string, map[string]any) {
 	h := knowledge.ResolveFact(f.Quote, day, f.Statement())
 	if !h.Found() {
-		return day, "", nil
+		return from, "", nil
 	}
 	pp.inc("time_from_rules", 1)
 	info := map[string]any{"rule": h.Rule, "phrase": h.Phrase}
@@ -372,11 +378,11 @@ func (pp *population) rulesTime(f *RawFact, day string) (string, string, map[str
 		if h.Ended {
 			start, end = h.ValidTo, ""
 		}
-		return cmp.Or(start, h.ValidFrom, day), end, info
+		return cmp.Or(start, h.ValidFrom, from), end, info
 	}
 	vf := h.ValidFrom
 	if vf == "" && !h.Ended {
-		vf = day
+		vf = from
 	}
 	if vf != "" && h.ValidTo != "" && vf >= h.ValidTo {
 		vf = ""
@@ -385,7 +391,7 @@ func (pp *population) rulesTime(f *RawFact, day string) (string, string, map[str
 }
 
 // backendTime is the valid interval the backend read. A denial starts on the stated day and has no end of its own.
-func (pp *population) backendTime(f *RawFact, day string) (string, string, map[string]any) {
+func (pp *population) backendTime(f *RawFact, from string) (string, string, map[string]any) {
 	pp.inc("time_from_backend", 1)
 	rule := "backend"
 	if f.ValidTo != "" && f.Status == "asserted" {
@@ -396,11 +402,11 @@ func (pp *population) backendTime(f *RawFact, day string) (string, string, map[s
 		info["phrase"] = f.TimePhrase
 	}
 	if f.Status != "asserted" {
-		return cmp.Or(f.ValidFrom, f.ValidTo, day), "", info
+		return cmp.Or(f.ValidFrom, f.ValidTo, from), "", info
 	}
 	vf := f.ValidFrom
 	if vf == "" && f.ValidTo == "" {
-		vf = day
+		vf = from
 	}
 	return vf, f.ValidTo, info
 }

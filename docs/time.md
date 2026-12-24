@@ -41,6 +41,10 @@ For something that has one value at a time, such as a plan, a new value ends the
 
 A thing can end and start again. "They use it", "they no longer use it" and a later "they use it" are three periods, each with its own sources.
 
+## A source that ends
+
+A document can say from when to when it holds, and which earlier documents it cancels. Its facts then hold no longer than it does. [Loading many entries](entries.md#windows-and-cancellations) shows how.
+
 ## Deleting a source
 
 Deleting a document also withdraws the facts that have no other source. A look at an earlier day still shows them. Adding `purge=true` destroys the text for good. It is the only operation in Argus that destroys information.

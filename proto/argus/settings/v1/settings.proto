@@ -61,10 +61,12 @@ message Search {
   optional bool opensearch_fallback = 8;
 }
 
-// Ask: writer is rules (cited facts, no model) or model.
+// Ask: writer is rules (cited facts, no model) or model. passages is how many passages of the sources a model that
+// writes is given beside the facts, best first, 0 for the facts alone.
 message Ask {
   optional string writer = 1;
   optional string recipe = 2;
+  optional int32 passages = 3;
 }
 
 // Review: mode is incremental (agents' output applies at once) or gated.

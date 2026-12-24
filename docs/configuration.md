@@ -62,6 +62,9 @@ settings:
     recipe: default
     embedder: hash          # hash needs no model
     reranker: words         # words, none, diverse, near, model or service
+  ask:
+    writer: rules           # rules or model
+    passages: 10            # passages of the documents that the model reads beside the facts, 0 for none
   review:
     mode: incremental       # incremental (nothing waits for a person) or gated
     commit_threshold: 0.75  # from here on a change is applied without a flag
