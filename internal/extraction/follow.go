@@ -247,9 +247,12 @@ func (f *follower) apply(ctx context.Context, changes []documents.Change) error 
 			n++
 		}
 		var err error
-		if c.Kind == documents.Deleted {
+		switch c.Kind {
+		case documents.Deleted:
 			err = f.gone(ctx, changes[i:i+n])
-		} else {
+		case documents.Timed:
+			err = f.timed(ctx, c)
+		default:
 			err = f.arrived(ctx, c)
 		}
 		if err != nil {
@@ -305,7 +308,7 @@ func (f *follower) remember(ctx context.Context, d *documents.Document, news boo
 			return f.m.put(ctx, d.ID, vals)
 		}
 	}
-	if wants(ctx, *d) && !d.Superseded {
+	if wants(ctx, *d) && !d.Superseded && !d.Period.Void {
 		vals["state"] = stateWaiting
 	}
 	return f.m.put(ctx, d.ID, vals)
@@ -353,8 +356,43 @@ func (f *follower) arrived(ctx context.Context, c documents.Change) error {
 	if err := f.b.k.SourceRevised(ctx, c.Previous, d); err != nil || c.Previous == d.ID {
 		return err
 	}
+	if d.Period.Set() {
+		if _, err := f.b.k.SourceTimed(ctx, []string{d.ID}, d.SourceRef, c.ByKind, c.By); err != nil {
+			return err
+		}
+	}
 	_, err = f.b.st.Update(ctx, docReads, expr.And(expr.Eq("id", c.Previous),
 		expr.In("state", stateWaiting, stateHeld)), "", store.Row{"state": stateSeen, "note": nil})
+	return err
+}
+
+// timed settles the facts of a document that now holds for another time. One that was taken back no longer waits to be
+// read, and one that holds again does when nobody read it.
+func (f *follower) timed(ctx context.Context, c documents.Change) error {
+	d, err := f.s.Read.Get(ctx, c.DocID)
+	if errors.Is(err, documents.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	row, err := f.b.st.Get(ctx, docReads, c.DocID)
+	if err != nil || row == nil {
+		return err
+	}
+	state, next := store.Str(row, "state"), ""
+	switch {
+	case d.Period.Void && (state == stateWaiting || state == stateHeld):
+		next = stateSeen
+	case !d.Period.Void && state == stateSeen && store.Str(row, "extracted") == "" && !d.Superseded && wants(ctx, *d):
+		next = stateWaiting
+	}
+	if next != "" {
+		if err := f.m.put(ctx, d.ID, store.Row{"state": next, "note": nil}); err != nil {
+			return err
+		}
+	}
+	_, err = f.b.k.SourceTimed(ctx, []string{d.ID}, d.SourceRef, c.ByKind, c.By)
 	return err
 }
 

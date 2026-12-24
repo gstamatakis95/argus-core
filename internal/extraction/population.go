@@ -180,6 +180,9 @@ func (pp *population) settle(ctx context.Context, dx *DocExtraction) error {
 		return err
 	}
 	there, err := pp.docs.Hold(ctx, dx.DocID, dx.Stamp, func(ctx context.Context) error {
+		if err := pp.retimed(ctx, dx); err != nil {
+			return err
+		}
 		for _, write := range pp.writes {
 			if err := write(ctx); err != nil {
 				return err
@@ -202,6 +205,20 @@ func (pp *population) settle(ctx context.Context, dx *DocExtraction) error {
 		pp.failed = append(pp.failed, dx.DocID)
 	}
 	return nil
+}
+
+// retimed takes over the period that the document has now that it is held, which may be another one than when it was
+// read. A change that comes later finds the facts written.
+func (pp *population) retimed(ctx context.Context, dx *DocExtraction) error {
+	d, ok := pp.docs.(StoredDocs)
+	if !ok {
+		return nil
+	}
+	about, err := d.R.Documents(ctx, []string{dx.DocID})
+	if err == nil {
+		dx.Period = about[dx.DocID].Period
+	}
+	return err
 }
 
 // later keeps a write for when the document is held. What was planned is known to the run at once.

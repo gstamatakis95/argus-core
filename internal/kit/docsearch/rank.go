@@ -45,10 +45,11 @@ func (f *Finder) Search(ctx context.Context, s documents.Scope, q documents.Sear
 	return documents.Cut(hits(got, q), 0, q.Limit), nil
 }
 
-// indexFor is the index for the time asked about, up to date.
+// indexFor is the index for the time asked about, up to date. The index of now also answers for a valid time, since its
+// rows say when they hold.
 func (f *Finder) indexFor(ctx context.Context, s scope.Scope, emb index.Embedder, at documents.At) (search.Index,
 	error) {
-	if !at.Now() {
+	if at.Recorded != "" {
 		return f.pastOf(ctx, s, emb, at)
 	}
 	_, err := f.refresh(ctx, s, emb)
@@ -59,6 +60,12 @@ func (f *Finder) indexFor(ctx context.Context, s scope.Scope, emb index.Embedder
 func request(ctx context.Context, emb index.Embedder, text string, q documents.SearchQuery) (search.Query, error) {
 	iq := search.Query{Kind: "chunks", Text: text, Size: cmp.Or(q.Pool, 50), Filters: map[string]any{},
 		Vectors: q.Vectors}
+	if q.At.Valid != "" && q.At.Recorded == "" {
+		var err error
+		if iq.When, err = (search.When{ValidAt: q.At.Valid}).Norm(); err != nil {
+			return iq, err
+		}
+	}
 	idField := "doc_id"
 	if q.Whole {
 		iq.Kind, idField = "documents", "id"
@@ -111,6 +118,7 @@ func hits(got search.Ranked, q documents.SearchQuery) []documents.Hit {
 func hitOf(d search.Doc, q documents.SearchQuery) documents.Hit {
 	doc := documents.Document{ID: d.Str("id"), Title: d.Str("title"), SourceRef: d.Str("source_ref"),
 		SourceType: d.Str("source_type"), Revision: number(d, "revision"), Date: d.Str("date"),
+		Period:    documents.Period{From: d.Str("valid_from"), To: d.Str("valid_to")},
 		CreatedAt: d.Str("created_at"), Readers: d.Strings("readers"), Body: d.Str("body")}
 	h := documents.Hit{Document: doc}
 	if q.Vectors {
