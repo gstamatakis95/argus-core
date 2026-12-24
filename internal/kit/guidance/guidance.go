@@ -65,7 +65,7 @@ var (
 	Answers = &Part{Name: "answers", Title: "Answers",
 		Does:     "How questions are answered. Whoever asks can also set it for one question.",
 		Example:  "Answer in Greek. Always name the customer's plan.",
-		Steps:    []string{"answer"},
+		Steps:    []string{"answer", "reflect"},
 		standard: func() string { return prompts.Text("guidance/answers") },
 		in:       func(g *settingsv1.Guidance) **settingsv1.Guide { return &g.Answers }}
 	Documents = &Part{Name: "documents", Title: "Live Documents",

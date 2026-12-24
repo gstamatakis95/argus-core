@@ -34,7 +34,7 @@
    "hard": false,
    "passed": true,
    "threshold": "\u003c= 8000",
-   "value": 5218
+   "value": 5306
   }
  ],
  "jobs": [
@@ -129,7 +129,7 @@
    "tokens_read": 34
   },
   {
-   "answer": "{\"by\":\"Ana Reviewer\",\"how\":\"ended\",\"id\":\"ass_a66ad43816a66d06\",\"label\":\"Artemis II · duration · approximately 10-day\",\"when\":\"2026-12-24T16:44:38.370361+00:00\"}\n{\"by\":\"Ana Reviewer\",\"how\":\"new\",\"id\":\"ass_080a1afaef67e7b1\",\"label\":\"Artemis II · duration · 10 days\",\"when\":\"2026-12-24T16:44:38.370361+00:00\"}\n{\"by\":\"population\",\"how\":\"changed\",\"id\":\"ass_deabd99accec2485\",\"label\":\"Artemis IV · launch date · 2028\",\"when\":\"2026-12-23T09:00:00.000000+00:00\"}\n{\"by\":\"population\",\"how\":\"changed\",\"id\":\"ass_1da0783ff5d62df5\",\"label\":\"Jeremy Parsons · position · Artemis program manager\",\"when\":\"2026-12-23T09:00:00.000000+00:00\"}\n{\"by\":\"population\",\"how\":\"changed\",\"id\":\"ass_e63ed07822886dbe\",\"label\":\"Artemis III · destination · low Earth orbit\",\"when\":\"2026-12-23T09:00:00.000000+00:00\"}\n{\"by\":\"population\",\"how\":\"new\",\"id\":\"ass_1ff08bedd28fa7dc\",\"label\":\"Lori Glaze · position · associate administrator\",\"when\":\"2026-12-04T09:00:00.000000+00:00\"}\n{\"by\":\"pipeline\",\"how\":\"ended\",\"id\":\"ass_529c4d968c2bb775\",\"label\":\"Lori Glaze · position · acting associate administrator\",\"when\":\"2026-12-04T09:00:00.000000+00:00\"}\n{\"by\":\"population\",\"how\":\"new\",\"id\":\"ass_8b664f0e00ec8f5c\",\"label\":\"Joel Montalbano · position · deputy associate administrator\",\"when\":\"2026-12-04T09:00:00.000000+00:00\"}\n{\"by\":\"population\",\"how\":\"new\",\"id\":\"ass_fa805d26393ad42e\",\"label\":\"Joel Montalbano · position · acting associate administrator\",\"when\":\"2026-12-04T09:00:00.000000+00:00\"}",
+   "answer": "{\"by\":\"Ana Reviewer\",\"how\":\"new\",\"id\":\"ass_105ac183529c883a\",\"label\":\"Artemis II · duration · 10 days\",\"when\":\"2026-12-24T18:01:13.433742+00:00\"}\n{\"by\":\"Ana Reviewer\",\"how\":\"ended\",\"id\":\"ass_a66ad43816a66d06\",\"label\":\"Artemis II · duration · approximately 10-day\",\"when\":\"2026-12-24T18:01:13.433742+00:00\"}\n{\"by\":\"population\",\"how\":\"changed\",\"id\":\"ass_deabd99accec2485\",\"label\":\"Artemis IV · launch date · 2028\",\"when\":\"2026-12-23T09:00:00.000000+00:00\"}\n{\"by\":\"population\",\"how\":\"changed\",\"id\":\"ass_1da0783ff5d62df5\",\"label\":\"Jeremy Parsons · position · Artemis program manager\",\"when\":\"2026-12-23T09:00:00.000000+00:00\"}\n{\"by\":\"population\",\"how\":\"changed\",\"id\":\"ass_e63ed07822886dbe\",\"label\":\"Artemis III · destination · low Earth orbit\",\"when\":\"2026-12-23T09:00:00.000000+00:00\"}\n{\"by\":\"population\",\"how\":\"new\",\"id\":\"ass_1ff08bedd28fa7dc\",\"label\":\"Lori Glaze · position · associate administrator\",\"when\":\"2026-12-04T09:00:00.000000+00:00\"}\n{\"by\":\"pipeline\",\"how\":\"ended\",\"id\":\"ass_529c4d968c2bb775\",\"label\":\"Lori Glaze · position · acting associate administrator\",\"when\":\"2026-12-04T09:00:00.000000+00:00\"}\n{\"by\":\"population\",\"how\":\"new\",\"id\":\"ass_8b664f0e00ec8f5c\",\"label\":\"Joel Montalbano · position · deputy associate administrator\",\"when\":\"2026-12-04T09:00:00.000000+00:00\"}\n{\"by\":\"population\",\"how\":\"new\",\"id\":\"ass_fa805d26393ad42e\",\"label\":\"Joel Montalbano · position · acting associate administrator\",\"when\":\"2026-12-04T09:00:00.000000+00:00\"}",
    "calls": 1,
    "errors": 0,
    "job": "what is new",

@@ -35,13 +35,13 @@ You can change your own words here. The fixed rules around them are the same for
 | Ontology (`ontology`) | How fine classes and properties are, and how they are named | "Keep it small. Use the words of our price list." |
 | Changes (`changes`) | When a newer fact ends an older one | "An offer never ends the price in a contract." |
 | Summaries (`summaries`) | How the summary of an entity reads | "Start with the contract and its end date." |
-| Answers (`answers`) | How a question is answered | "Always name the customer's plan." |
+| Answers (`answers`) | How a question is answered, with Reflect too | "Always name the customer's plan." |
 
 Each part except the first has a standard text, so you need to write nothing. You see it next to your own. Your text **adds to** it, or takes its place when you choose **Use only mine**. The standard texts are files in [prompts/guidance](../prompts/README.md#guidance).
 
 ## For one question
 
-Whoever may ask can say how this one answer should read. The settings of the namespace stay as they are.
+Whoever may ask can say how this one answer should read: on the Ask screen under **Options**, or in the request. The settings of the namespace stay as they are.
 
 ```sh
 curl -G localhost:8080/ask --data-urlencode "q=Which plan is Juniper Retail on?" \

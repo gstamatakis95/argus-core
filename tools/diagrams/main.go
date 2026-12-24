@@ -30,6 +30,8 @@ var book = draw.Book{
 	"suggestions":        {Wide: suggestions, Phone: suggestionsPhone},
 	"alerts":             {Wide: alerts, Phone: alertsPhone},
 	"ask":                {Wide: ask, Phone: askPhone},
+	"ask-options":        {Wide: askOptions, Phone: askOptionsPhone},
+	"reflect":            {Wide: reflects, Phone: reflectsPhone},
 	"answer-tests":       {Wide: answerTests, Phone: answerTestsPhone},
 	"answer-tests-sight": {Wide: answerTestsSight, Phone: answerTestsSightPhone},
 	"proof":              {Wide: proof, Phone: proofPhone},
