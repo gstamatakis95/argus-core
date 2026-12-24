@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"regexp"
 
 	"github.com/jackc/pgx/v5"
@@ -38,6 +39,9 @@ func init() {
 		d, err := Open(ctx, url, store.Schema)
 		if err != nil {
 			return nil, err
+		}
+		if skips, err := d.SkipsRowSecurity(ctx); err == nil && skips {
+			slog.Info("the database role skips row-level security, a plain role adds a second wall between workspaces")
 		}
 		return d, nil
 	}

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math/rand/v2"
+	"net/url"
 	"os"
 	"slices"
 	"testing"
@@ -27,16 +28,54 @@ func Each(t *testing.T, fn func(t *testing.T, db store.Store)) {
 	t.Run("postgres", func(t *testing.T) { fn(t, postgres(t)) })
 }
 
+// plain is a role that row-level security holds for, which it does not for the superuser tests often run as.
+const plain = "argus_access_test"
+
+// asPlain is the URL of the test server for the plain role, which is made when a superuser runs the tests. Anybody else
+// tests as who they are.
+func asPlain(ctx context.Context, t *testing.T, server string) string {
+	t.Helper()
+	c, err := pgx.Connect(ctx, server)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = c.Close(ctx) }()
+	var super bool
+	if err := c.QueryRow(ctx, "SELECT rolsuper FROM pg_roles WHERE rolname = current_user").Scan(&super); err != nil {
+		t.Fatal(err)
+	}
+	if !super {
+		return server
+	}
+	if _, err := c.Exec(ctx, `SELECT pg_advisory_lock(7261001)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Exec(ctx, `DO $$ BEGIN
+		IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '`+plain+`') THEN
+			CREATE ROLE `+plain+` LOGIN PASSWORD '`+plain+`';
+		END IF;
+		EXECUTE format('GRANT CREATE ON DATABASE %I TO `+plain+`', current_database());
+	END $$`); err != nil {
+		t.Fatal(err)
+	}
+	u, err := url.Parse(server)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.User = url.UserPassword(plain, plain)
+	return u.String()
+}
+
 // postgres opens a migrated schema of its own, skipping without a test server.
 func postgres(t *testing.T) store.Store {
 	t.Helper()
-	url := os.Getenv("ARGUS_TEST_DATABASE_URL")
-	if url == "" {
+	server := os.Getenv("ARGUS_TEST_DATABASE_URL")
+	if server == "" {
 		t.Skip("ARGUS_TEST_DATABASE_URL is not set")
 	}
 	ctx := context.Background()
 	schema := fmt.Sprintf("t_%x", rand.Uint64())
-	db, err := pg.Open(ctx, url, schema)
+	db, err := pg.Open(ctx, asPlain(ctx, t, server), schema)
 	if err != nil {
 		t.Fatal(err)
 	}

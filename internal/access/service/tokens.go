@@ -246,7 +246,7 @@ func (s *Service) RevokeToken(ctx context.Context, req *connect.Request[accessv1
 	tenant, id := req.Msg.GetTenant(), req.Msg.GetId()
 	err = s.inTenant(ctx, c, tenant, access.WorkspaceRead, func(tx store.Tx) error {
 		k, err := tx.TokenByID(ctx, id)
-		if err != nil || (k.Tenant != tenant && (k.Tenant != "" || c.Tenant != "")) {
+		if err != nil || (k.Tenant != tenant && (k.Tenant != "" || c.Tenant != "" || k.User != c.ID)) {
 			return orNotFound(err)
 		}
 		if k.User != c.ID {
