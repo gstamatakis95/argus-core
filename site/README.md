@@ -24,7 +24,7 @@ Guides stay Markdown in `docs/`, where GitHub shows them too. Nothing is written
 
 | Step | What it does |
 | --- | --- |
-| `scripts/sync.mjs` | Turns the guides of both repositories into pages |
+| `scripts/sync.mjs` | Turns the guides of both repositories into pages, and into Markdown and `llms.txt` for agents (`tools/llmstxt`) |
 | `scripts/live.mjs` | Compiles core to WebAssembly, puts the workbench beside it, loads the sample and records the answers that the interactive parts show |
 | `astro build` | Makes the pages with [Starlight](https://starlight.astro.build), and the search index |
 | `scripts/check.mjs` | Follows every link and reads the words |

@@ -13,8 +13,8 @@ Agents read your sources, work out the ontology (the kinds of things, their prop
 - **Two kinds of time.** Every fact records when it was true in the world and when we learned it. You can ask "what was true in March?" and "what did we believe on 1 April?".
 - **A workbench for people.** Browse, search, edit, merge and review. The review queue learns from every verdict.
 - **Answers in plain words.** The Ask screen answers questions using only facts on record, and quotes the source sentence for each one.
-- **Standards and exports.** Align the ontology to schema.org and FIBO, then export OWL, SHACL, LinkML, JSON Schema or JSON-LD. Agents can use it as MCP tools.
-- **Open to your agents.** Whatever a person can do, an agent can do over MCP, [as far as its role allows](docs/agents.md).
+- **Standards and exports.** Align the ontology to schema.org and FIBO, then export OWL, SHACL, LinkML, JSON Schema or JSON-LD.
+- **Open to your agents.** Whatever a person can do, an agent can do over MCP, [as far as its role allows](docs/agents.md). In Claude Code one line connects it: `/plugin install argus --marketplace gstamatakis95/argus-core`.
 
 <table>
 <tr>

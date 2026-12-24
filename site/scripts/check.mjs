@@ -31,6 +31,10 @@ for (const [file, html] of text) {
   const words = html.replace(/<(script|style|pre)[\s\S]*?<\/\1>/g, "").replace(/<[^>]+>/g, " ").replace(/&#?\w+;/g, "")
   for (const [near] of words.matchAll(/.{0,40}[;—].{0,20}/g)) bad.push(`${file}: reword "${near.trim()}"`)
 }
+const origin = /\((https?:\/\/[^)]*?)llms-full\.txt\)/.exec(fs.readFileSync(path.join(DIST, "llms.txt"), "utf8"))[1]
+for (const file of fs.readdirSync(DIST, { recursive: true }).filter(f => /^llms.*\.txt$/.test(f) || /^docs.*\.md$/.test(f)))
+  for (const [, to] of fs.readFileSync(path.join(DIST, file), "utf8").matchAll(/\]\((http[^)\s]+)\)/g))
+    if (to.startsWith(origin) && !fs.existsSync(path.join(DIST, to.slice(origin.length).split("#")[0]))) bad.push(`${file}: ${to} is not there`)
 if (bad.length) {
   console.error([...new Set(bad)].join("\n"))
   process.exit(1)
