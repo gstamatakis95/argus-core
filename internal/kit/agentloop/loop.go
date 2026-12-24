@@ -7,7 +7,6 @@ package agentloop
 
 import (
 	"context"
-	"embed"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -21,22 +20,12 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/tool"
 	"github.com/gstamatakis95/argus-core/ports/llmgateway"
 	"github.com/gstamatakis95/argus-core/ports/telemetry"
+	"github.com/gstamatakis95/argus-core/prompts"
 )
 
 // closingRounds is how often the model is asked to finish once it may not use tools any more. A second and a third time
 // come when its answer was cut off or did not fit the form.
 const closingRounds = 3
-
-// prompts are what the loop itself says to a model.
-//
-//go:embed prompts/*.txt
-var prompts embed.FS
-
-// tell is a prompt of the loop, with the name of the finishing tool put in.
-func (s *session) tell(name string) *gatewayv1.ContentPart {
-	b, _ := prompts.ReadFile("prompts/" + name + ".txt")
-	return textPart(strings.ReplaceAll(strings.TrimSpace(string(b)), "{finish}", s.t.Finish.Name))
-}
 
 // Loop runs loops on the models of a gateway.
 type Loop struct {
@@ -84,7 +73,7 @@ func (s *session) round(ctx context.Context) error {
 	}
 	if res.GetStopReason() == "max_tokens" {
 		s.mustEnd = true
-		s.say(message("user", s.tell("cut-off")))
+		s.say(message("user", textPart(prompts.Fill("agentloop/cut_off", "finish", s.t.Finish.Name))))
 		return nil
 	}
 	var answers []*gatewayv1.ContentPart
@@ -101,7 +90,7 @@ func (s *session) round(ctx context.Context) error {
 	}
 	if len(answers) == 0 {
 		s.mustEnd = true
-		answers = append(answers, s.tell("use-finish"))
+		answers = append(answers, textPart(prompts.Fill("agentloop/use_finish", "finish", s.t.Finish.Name)))
 	}
 	if parts := spoken(res.GetContent()); len(parts) > 0 {
 		s.say(message("assistant", parts...))
@@ -123,7 +112,7 @@ func (s *session) offer() ([]Tool, error) {
 	if b := s.t.Limits.BudgetUSD; b > 0 && s.out.CostUSD() >= b {
 		return nil, ErrBudget
 	}
-	s.say(message("user", s.tell("finish-now")))
+	s.say(message("user", textPart(prompts.Fill("agentloop/finish_now", "finish", s.t.Finish.Name))))
 	return []Tool{s.t.Finish}, nil
 }
 

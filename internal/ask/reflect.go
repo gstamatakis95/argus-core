@@ -17,6 +17,7 @@ import (
 
 	"github.com/gstamatakis95/argus-core/internal/kit/agentloop"
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
+	"github.com/gstamatakis95/argus-core/prompts"
 )
 
 const (
@@ -53,7 +54,8 @@ func (r *run) reflect(out *Answer) error {
 	t := toolbox{r: r, e: e}
 	limits := agentloop.Limits{Rounds: atMost(r.req.Rounds, reflectRounds), ContextTokens: max(e.room, 1),
 		Tokens: r.req.Tokens, BudgetUSD: r.req.BudgetUSD}
-	got, err := r.a.Loop.Run(r.ctx, agentloop.Task{Step: reflectStep, RunID: r.req.RunID, System: prompt("reflect"),
+	got, err := r.a.Loop.Run(r.ctx, agentloop.Task{Step: reflectStep, RunID: r.req.RunID,
+		System: prompts.Text("ask/reflect"),
 		Prompt: r.reflectInput(out, e), Tools: t.tools(), Finish: t.finish(), Limits: limits, Models: r.req.Models,
 		OnRound: r.sawRound, OnCall: r.sawCall})
 	if got != nil {
@@ -118,24 +120,18 @@ func numbers(n int) []int {
 
 // reflectInput is what the model starts from.
 func (r *run) reflectInput(out *Answer, e *evidence) string {
-	it := out.Interpretation
-	parts := []string{"Question: " + r.q, "Today is " + r.tday + ".",
-		fmt.Sprintf("The question was read as being about this day in the world: %s, and this moment of knowledge: %s.",
-			it.Valid.Label, it.Known.Label)}
+	it, more := out.Interpretation, ""
 	if w := r.wall(); w != "" {
-		parts = append(parts, "Only what held on "+w+" can be found, because the reader looks at that day.")
+		more += "\n" + prompts.Fill("ask/reflect_day", "day", w)
 	}
 	if r.tx != "" {
-		parts = append(parts, "Only what was known at "+moment(r.tx)+" can be found.")
+		more += "\n" + prompts.Fill("ask/reflect_known", "moment", moment(r.tx))
 	}
 	if r.intent == "changes" || len(r.interp.EntityList) > 0 {
-		parts = append(parts, "A first answer by simple rules, to be checked:\n"+out.Answer)
+		more += "\n" + prompts.Fill("ask/reflect_draft", "answer", out.Answer)
 	}
-	sources := "none yet"
-	if len(r.cites.list) > 0 {
-		sources = e.rows()
-	}
-	return strings.Join(parts, "\n") + "\n\nSources so far:\n" + sources
+	return prompts.Fill("ask/reflect_message", "question", r.q, "today", r.tday, "valid", it.Valid.Label, "known",
+		it.Known.Label, "more", more, "sources", orStr(e.rows(), "none yet"))
 }
 
 // sawRound records that the model was asked.

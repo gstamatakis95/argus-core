@@ -64,7 +64,7 @@ The two dates hold for every search. When you ask what was known on 1 April, not
 
 If the model fails, the answer written by rules is shown. Without a model, Reflect is one look at every kind of source. **How this was found** lists every step, with its tokens and cost.
 
-Reflect asks a model several times, so it takes longer and costs more than a plain answer. The model reads its instructions from [reflect.txt](../internal/ask/prompts/reflect.txt).
+Reflect asks a model several times, so it takes longer and costs more than a plain answer. The model reads its instructions from [reflect.txt](../prompts/ask/reflect.txt).
 
 ## Options of a question
 

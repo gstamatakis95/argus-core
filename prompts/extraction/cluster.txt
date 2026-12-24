@@ -1,0 +1,1 @@
+Group records that refer to the same real-world entity (spelling and transcription variants of one name). Different people or companies with similar names stay apart. Every index appears in exactly one group.

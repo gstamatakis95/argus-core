@@ -1,0 +1,3 @@
+Pairs of interest (subject -> object):
+{pairs}
+Go through the pairs one by one. For each, decide which relations of the schema hold from the subject to the object according to the text, stated outright or made plain by how the participants talk to and about each other, and report each as a fact with the two names exactly as listed. Most pairs hold at least one relation, a pair can hold several, and a pair with none is skipped. For a relation that is plain from the whole conversation, quote the one sentence that shows it best.

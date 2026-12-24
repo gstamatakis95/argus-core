@@ -15,6 +15,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
+	"github.com/gstamatakis95/argus-core/prompts"
 )
 
 var (
@@ -136,59 +137,45 @@ func schemaText(s *SchemaView) string {
 		lines = append(lines, "Type words seen so far: "+strings.Join(lex, ", "))
 	}
 	if len(s.Forbidden) > 0 {
-		lines = append(lines, "Reviewers rejected these as types or properties, never use them: "+
-			strings.Join(s.Forbidden, ", "))
+		lines = append(lines, prompts.Fill("extraction/rejected", "names", strings.Join(s.Forbidden, ", ")))
 	}
 	if len(s.Examples) > 0 {
-		lines = append(lines, "Reviewer corrections to learn from:")
+		var es []string
 		for _, e := range s.Examples[max(0, len(s.Examples)-12):] {
-			lines = append(lines, "- "+promptJSON(e))
+			es = append(es, "- "+promptJSON(e))
 		}
+		lines = append(lines, prompts.Fill("extraction/corrections", "corrections", strings.Join(es, "\n")))
 	}
 	return strings.Join(lines, "\n")
 }
 
 // extractPrompts are the system and user prompts of one chunk's extraction.
 func (b *Model) extractPrompts(ch Chunk, s *SchemaView, docCtx map[string]any) (string, string) {
-	mode, tr := openMode, ""
+	mode, tr := prompts.Text("extraction/open"), ""
 	if s.Closed {
-		mode = closedMode
+		mode = prompts.Text("extraction/closed")
 	}
 	if b.cfg.ValidTime {
-		tr = timeRule
+		tr = prompts.Text("extraction/time") + "\n"
 	}
-	system := strings.NewReplacer("{time}", tr, "{mode}", mode, "{schema}", schemaText(s)).Replace(extractSystem)
+	system := prompts.Fill("extraction/extract", "time", tr, "mode", mode, "schema", schemaText(s))
 	date := gstr(docCtx, "date")
 	if date == "" {
 		date = "unknown"
 	}
-	user := "Document: " + gstr(docCtx, "title") + " (" + ch.SourceType + ", dated " + date + ")\nText:\n<<<\n" +
-		ch.Text + "\n>>>"
+	focus := ""
 	if pairs := anyPairs(docCtx["focus_pairs"]); len(pairs) > 0 {
 		var ls []string
 		for _, p := range pairs {
 			ls = append(ls, "- "+promptJSON(p[0])+" -> "+promptJSON(p[1]))
 		}
-		user += "\nPairs of interest (subject -> object):\n" + strings.Join(ls, "\n") + focusPairsNote
+		focus = "\n" + prompts.Fill("extraction/pairs", "pairs", strings.Join(ls, "\n"))
 	} else if es, _ := docCtx["focus_entities"].([]any); len(es) > 0 {
-		user += "\nEntities of interest: " + promptJSON(es) + focusEntitiesNote
+		focus = "\n" + prompts.Fill("extraction/entities", "entities", promptJSON(es))
 	}
-	return system, user
+	return system, prompts.Fill("extraction/extract_message", "title", gstr(docCtx, "title"), "source", ch.SourceType,
+		"date", date, "text", ch.Text, "focus", focus)
 }
-
-const focusPairsNote = "\nGo through the pairs one by one. For each, decide which relations of the schema hold from " +
-	"the subject to the object according to the text, stated outright or made plain by how the participants talk " +
-	"to and about each other, and report each as a fact with the two names exactly as listed. Most pairs hold at " +
-	"least one relation, a pair can hold several, and a pair with none is skipped. For a relation that is plain " +
-	"from the whole conversation, quote the one sentence that shows it best."
-
-const focusEntitiesNote = "\nGo through these entities pair by pair and report every relation from the schema that " +
-	"the text states or makes plain between two of them, in both directions where both hold. Name them exactly as " +
-	"listed. A fact about an entity that is not listed is not needed."
-
-const gleanNote = "\nRead the text again and report only what is missing from that list: facts and relations the " +
-	"text states or makes plain that are not in it. Do not repeat or reword a fact from the list. Return empty " +
-	"lists when nothing is missing."
 
 // anyPairs reads a list of name pairs.
 func anyPairs(v any) [][2]any {
@@ -281,8 +268,8 @@ func (b *Model) glean(ctx context.Context, system, user string, schema, data map
 	if listing == "" {
 		listing = "(none)"
 	}
-	more, err := b.call(ctx, "extract", system, user+"\n\nA first pass over this text already reported these facts:\n"+
-		listing+gleanNote, 0, schema)
+	more, err := b.call(ctx, "extract", system, user+"\n\n"+prompts.Fill("extraction/again", "found", listing), 0,
+		schema)
 	if err != nil {
 		return nil, err
 	}
@@ -414,7 +401,8 @@ func (b *Model) CanonTypes(ctx context.Context, types []TypeWord, sample int) (m
 		lines[i] = fmt.Sprintf("T%d | %s | %d entities | e.g. %s", i, t.Label, t.N,
 			strings.Join(t.Examples[:min(4, len(t.Examples))], ", "))
 	}
-	data, err := b.call(ctx, "canon_types", canonTypesSystem, "Type words\n"+strings.Join(lines, "\n"), sample,
+	data, err := b.call(ctx, "canon_types", prompts.Text("extraction/canon_types"),
+		prompts.Fill("extraction/canon_types_message", "words", strings.Join(lines, "\n")), sample,
 		objSchema(map[string]any{"types": tArray(objSchema(map[string]any{"id": tInteger,
 			"kind": tEnum("class", "value", "drop"), "canonical": tString, "parent": tString}))}))
 	if err != nil {
@@ -452,7 +440,8 @@ func (b *Model) CanonPredicates(ctx context.Context, preds []PredWording, sample
 		lines[i] = fmt.Sprintf("P%d | %s | %s -> %s | %d facts | e.g. %s", i, p.Label, st, ot, p.N,
 			sl(p.Example, 0, 160))
 	}
-	data, err := b.call(ctx, "canon_preds", canonPredsSystem, "Predicates\n"+strings.Join(lines, "\n"), sample,
+	data, err := b.call(ctx, "canon_preds", prompts.Text("extraction/canon_preds"),
+		prompts.Fill("extraction/canon_preds_message", "predicates", strings.Join(lines, "\n")), sample,
 		objSchema(map[string]any{"predicates": tArray(objSchema(map[string]any{"id": tInteger, "canonical": tString,
 			"inverse": tBool, "single_valued": tBool}))}))
 	if err != nil {
@@ -481,7 +470,8 @@ func (b *Model) ProposeParents(ctx context.Context, types []string, sample int) 
 	for i, t := range types {
 		lines[i] = fmt.Sprintf("T%d | %s", i, t)
 	}
-	data, err := b.call(ctx, "taxonomy", taxonomySystem, "Types\n"+strings.Join(lines, "\n"), sample,
+	data, err := b.call(ctx, "taxonomy", prompts.Text("extraction/taxonomy"),
+		prompts.Fill("extraction/taxonomy_message", "types", strings.Join(lines, "\n")), sample,
 		objSchema(map[string]any{"types": tArray(objSchema(map[string]any{"id": tInteger,
 			"parents": tArray(tInteger)}))}))
 	if err != nil {
@@ -514,9 +504,9 @@ func (b *Model) Curate(ctx context.Context, message string, classes, props []map
 		return nil, nil
 	}
 	cl, pr := curateLists(classes, props)
-	data, err := b.call(ctx, "curate", curateSystem,
-		"Classes: "+loose.QuoteList(cl)+"\nProperties: "+loose.QuoteList(pr)+
-			"\nRequest: "+message, 0, curateSchema())
+	data, err := b.call(ctx, "curate", prompts.Text("extraction/curate"),
+		prompts.Fill("extraction/curate_message", "classes", loose.QuoteList(cl), "properties", loose.QuoteList(pr),
+			"request", message), 0, curateSchema())
 	if err != nil {
 		return nil, err
 	}
@@ -575,12 +565,6 @@ func curateOp(o map[string]any) map[string]any {
 	}
 	return op
 }
-
-const curateSystem = "Turn an ontology edit request into a list of operations. Refer to elements by their " +
-	"label. Fields that an operation does not use are empty strings; 'into' lists the new class labels " +
-	"of a split. Ops: rename(target,label), merge(source,target), split(source,into), " +
-	"set_parent(target,parent), deprecate(target), add_class(label,parent), lock(target), " +
-	"set_definition(target,definition), add_alias(target,alias)."
 
 // curateSchema is the answer schema of the curate step.
 func curateSchema() map[string]any {
