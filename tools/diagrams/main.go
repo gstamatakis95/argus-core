@@ -37,6 +37,7 @@ var book = draw.Book{
 	"proof":              {Wide: proof, Phone: proofPhone},
 	"files":              {Wide: files, Phone: filesPhone},
 	"standards":          {Wide: standards, Phone: standardsPhone},
+	"take-over":          {Wide: takeOver, Phone: takeOverPhone},
 	"domains":            {Wide: domains, Phone: domainsPhone},
 	"settings":           {Wide: settings, Phone: settingsPhone},
 	"jobs":               {Wide: jobs, Phone: jobsPhone},

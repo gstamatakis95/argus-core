@@ -47,7 +47,8 @@ var alignments = &store.Table{Name: "alignments", Columns: store.Cols(
 	"id", store.Text, "element_id", store.Text, "element_kind", store.Text, "vocab", store.Text, "term", store.Text,
 	"relation", store.Text, "confidence", store.Real, "signals", store.JSON, "status", store.Text,
 	"origin", store.Text, "decided_by", store.Text, "decided_at", store.Stamp, "note", store.Text,
-	"created_at", store.Stamp), Unique: [][]string{{"element_id", "vocab", "term"}}}
+	"created_at", store.Stamp), Unique: [][]string{{"element_id", "vocab", "term"}},
+	Past: []string{"element_id"}}
 
 // Tables lists the tables to open a kit store with.
 func Tables() []*store.Table {
@@ -291,10 +292,11 @@ type SlotTerm struct {
 	Note       *string        `json:"note"`
 }
 
-// NoMatch is who said a vocabulary has nothing for an element, and when.
+// NoMatch is who said a vocabulary has nothing for an element, when, and their note.
 type NoMatch struct {
-	By *string `json:"by"`
-	At *string `json:"at"`
+	By   *string `json:"by"`
+	At   *string `json:"at"`
+	Note *string `json:"note"`
 }
 
 // Slot is one element and vocabulary: the accepted term, the no-equivalent decision or the ranked suggestions.
@@ -420,7 +422,8 @@ func buildSlot(reg *Registry, rows []store.Row) *Slot {
 		s.Accepted = slotTerm(reg, acc)
 	}
 	if none != nil {
-		s.NoMatch = &NoMatch{By: optStr(none, "decided_by"), At: optStr(none, "decided_at")}
+		s.NoMatch = &NoMatch{By: optStr(none, "decided_by"), At: optStr(none, "decided_at"),
+			Note: optStr(none, "note")}
 	}
 	if s.State == "suggested" || s.State == "weak" {
 		s.Suggestion = &cands[0]

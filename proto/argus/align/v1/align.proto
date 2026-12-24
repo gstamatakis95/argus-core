@@ -63,6 +63,7 @@ message SlotTerm {
 message NoMatch {
   optional string by = 1;
   optional string at = 2;
+  optional string note = 3;
 }
 
 // Slot is one element and one vocabulary.
@@ -136,7 +137,7 @@ message DecideRequest {
   argus.common.v1.Scope scope = 1;
   string id = 2;  // the class or property
   string vocab = 3;
-  string action = 4;  // accept | reject | no_match | reset
+  string action = 4;  // accept | reject | no_match | reset | note
   string term = 5;
   string relation = 6;
   string note = 7;
