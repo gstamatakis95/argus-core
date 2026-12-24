@@ -155,6 +155,8 @@ function Sections({ view, open, unread }) {
     ${links.filter(([id]) => id === view || !shut.includes(name)).map(([id, label]) => html`<a href=${href(id)} aria-current=${id === view ? "page" : null}>${label}${count(id)}</a>`)}`)}</nav>`
 }
 
+const Brand = () => html`<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 2a8 8 0 0 1 0 16z" fill="currentColor"/></svg><span>Ontology workbench</span>`
+
 function App() {
   const route = useRoute()
   const team = useTeam()
@@ -179,6 +181,7 @@ function App() {
   const open = s ? Object.values(s.open_items).reduce((a, b) => a + b, 0) + s.changesets_to_review.length + (s.suggestions || 0) : 0
   const titles = Object.fromEntries(NAV.flatMap(([, links]) => links))
   useEffect(() => { document.title = `${titles[route.view] || "Overview"} · Ontology workbench` }, [route.view])
+  const outside = needToken || !g && graph.error && /^you are not in the workspace/i.test(graph.error.message)   // nobody is in yet
   let view
   if (needToken) view = html`<${SignIn} onToken=${() => {
     setNeedToken(false)
@@ -186,7 +189,7 @@ function App() {
     summary.reload()
     bus.emit("changed")
   }}/>`
-  else if (!g && graph.error && /^you are not in the workspace/i.test(graph.error.message)) view = html`<${Welcome}/>`
+  else if (outside) view = html`<${Welcome}/>`
   else if (!g) view = graph.error ? html`<div class="panel empty err"><b>Could not reach the service</b>${graph.error.message}</div>` : html`<div class="empty">Loading</div>`
   else if (route.view === "ontology") view = html`<${OntologyView} id=${route.id} query=${route.query} graph=${g}/>`
   else if (route.view === "entities") view = route.id ? html`<${EntityView} id=${route.id} graph=${g} key=${route.id}/>` : html`<${EntitiesView} query=${route.query} graph=${g}/>`
@@ -214,9 +217,10 @@ function App() {
   else if (route.view === "glossary") view = html`<${GlossaryView} query=${route.query}/>`
   else if (route.view === "item" && route.id) view = html`<${ItemView} id=${location.hash.split("/")[3].split("?")[0]} graph=${g}/>`
   else view = html`<${OverviewView}/>`
+  if (outside) return html`<div class="gate"><div class="brand"><${Brand}/></div><main>${view}</main><${Toasts}/></div>`
   return html`<div class="shell ${menu ? "nav-open" : ""}">
     <aside class="rail">
-      <a class="brand" href="#/overview"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="none" stroke="#fff" stroke-width="2"/><path d="M10 2a8 8 0 0 1 0 16z" fill="#fff"/></svg><span>Ontology workbench</span></a>
+      <a class="brand" href="#/overview"><${Brand}/></a>
       <${NamespacePicker}/>
       <${Sections} view=${route.view} open=${open} unread=${team.unread}/>
       <div class="foot" title="Your name goes on record with every change you make"><${Identity}/>
