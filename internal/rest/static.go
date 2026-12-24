@@ -10,6 +10,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/ports/access"
+	"github.com/gstamatakis95/argus-core/workbench"
 )
 
 // guidesOnline is where the workbench's link to the guides leads in a program that was built without them.
@@ -40,7 +41,7 @@ func (g *API) index(w http.ResponseWriter, _ *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_, _ = w.Write(withRUM(b, g.Version))
+	_, _ = w.Write(workbench.Monitored(b, g.Version))
 }
 
 // healthPath is the route a load balancer asks. Anybody may.

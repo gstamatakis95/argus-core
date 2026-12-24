@@ -20,6 +20,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/ports/access"
+	"github.com/gstamatakis95/argus-core/ports/telemetry"
 )
 
 // flaky is a team whose notifications fail while fail is set.
@@ -357,6 +358,9 @@ func TestWhoMayScanFromAnotherMoment(t *testing.T) {
 
 // TestAFactThatEndsTwice: a fact that ends, holds again and ends again is told about both times.
 func TestAFactThatEndsTwice(t *testing.T) {
+	mem := &telemetry.Memory{}
+	telemetry.Use(mem)
+	defer telemetry.Use(telemetry.Null{})
 	w := baseWorld(t)
 	w.watch("George", "Globex", "")
 	w.scan(ScanOptions{})
@@ -366,6 +370,7 @@ func TestAFactThatEndsTwice(t *testing.T) {
 		w.scan(ScanOptions{})
 	}
 	eq(t, "George", w.eventNames("George"), []string{"ended", "restored", "ended"})
+	eq(t, "counted", mem.Total("argus.alerts.raised", map[string]string{"kind": "change"}), 3.0)
 }
 
 // TestNamesAreTheTeams: a person is known by the name the team has, however the caller writes it.

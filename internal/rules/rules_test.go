@@ -26,6 +26,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/rules/action"
 	"github.com/gstamatakis95/argus-core/internal/rules/rulestest"
 	"github.com/gstamatakis95/argus-core/ports/secrets"
+	"github.com/gstamatakis95/argus-core/ports/telemetry"
 )
 
 // owner is a rule that tells about a new owner after a wait.
@@ -179,6 +180,9 @@ func (b *bench) run(state string) rules.Run {
 
 // TestRun takes a rule from its text to a message.
 func TestRun(t *testing.T) {
+	mem := &telemetry.Memory{}
+	telemetry.Use(mem)
+	defer telemetry.Use(telemetry.Null{})
 	b, at := newBench(t)
 	rule := b.publish(owner)
 	if rule.State != rules.Live || rule.Version != 1 || rule.Title != "New owner" ||
@@ -203,6 +207,18 @@ func TestRun(t *testing.T) {
 	}
 	if n, err := b.r.Follow(b.ctx); n != 0 || err != nil {
 		t.Errorf("a match was left: %d %v", n, err)
+	}
+	checkCounted(t, mem)
+}
+
+// checkCounted expects one run that finished, no other outcome, and one call among what was sent.
+func checkCounted(t *testing.T, mem *telemetry.Memory) {
+	t.Helper()
+	ran := mem.Total("argus.rules.runs", map[string]string{"outcome": "finished"})
+	all := mem.Total("argus.rules.runs", nil)
+	called := mem.Total("argus.rules.actions", map[string]string{"action": "connected-tool", "outcome": "ok"})
+	if ran != 1 || all != 1 || called != 1 {
+		t.Errorf("counted %v runs finished of %v and %v calls, want 1 of each", ran, all, called)
 	}
 }
 
@@ -521,6 +537,9 @@ func TestFastWorker(t *testing.T) {
 
 // TestDrop pauses a rule, and ends what was held when it is published again.
 func TestDrop(t *testing.T) {
+	mem := &telemetry.Memory{}
+	telemetry.Use(mem)
+	defer telemetry.Use(telemetry.Null{})
 	b, _ := newBench(t)
 	b.publish(quick)
 	b.g.Matched = nil
@@ -535,6 +554,11 @@ func TestDrop(t *testing.T) {
 	b.work()
 	if b.run(rules.RunStopped); b.calls != 0 {
 		t.Errorf("%d calls", b.calls)
+	}
+	for _, state := range []string{rules.RunHeld, rules.RunStopped} {
+		if n := mem.Total("argus.rules.runs", map[string]string{"outcome": state}); n != 1 {
+			t.Errorf("counted %v runs %s, want 1", n, state)
+		}
 	}
 }
 
