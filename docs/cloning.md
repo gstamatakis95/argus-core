@@ -14,9 +14,9 @@ In the workbench, press **Clone** under the namespace menu. Pick now or an earli
 Over the API, the namespace you call from is the one that is cloned:
 
 ```bash
-curl -X POST localhost:8080/ui/namespaces/clone -H 'content-type: application/json' \
+curl -u admin:admin -X POST localhost:8080/ui/namespaces/clone -H 'content-type: application/json' \
   -d '{"targets": [{"name": "today"}, {"name": "november", "as_of": "2026-11-30T00:00:00Z"}]}'
-curl localhost:8080/ui/namespaces      # the state of each: cloning, ready or failed
+curl -u admin:admin localhost:8080/ui/namespaces      # the state of each: cloning, ready or failed
 ```
 
 A namespace that was made today, such as the demo, has no November to go back to, so there only the clone of today works.

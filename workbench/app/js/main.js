@@ -12,7 +12,7 @@ import { GuidanceView } from "./guidance.js"
 import { InboxView, DiscussionsView, TeamView } from "./work.js"
 import { PeopleView } from "./people.js"
 import { ConnectView } from "./connect.js"
-import { SignIn, Welcome } from "./signin.js"
+import { SignIn, Welcome, PasswordBanner, PasswordDialog } from "./signin.js"
 import { ProposalsView } from "./proposals.js"
 import { QualityView, GlossaryView } from "./quality.js"
 import { LearningView } from "./learn.js"
@@ -184,7 +184,7 @@ function App() {
   useEffect(() => { document.title = `${titles[route.view] || "Overview"} · Ontology workbench` }, [route.view])
   const outside = needToken || !g && graph.error && /^you are not in the workspace/i.test(graph.error.message)   // nobody is in yet
   let view
-  if (needToken) view = html`<${SignIn} onToken=${() => {
+  if (needToken) view = html`<${SignIn} onIn=${() => {
     setNeedToken(false)
     graph.reload()
     summary.reload()
@@ -231,11 +231,11 @@ function App() {
     ${menu && html`<button class="nav-back" aria-label="Close the menu" onClick=${() => setMenu(false)}></button>`}
     <div class="main">
       <div class="topbar"><button class="btn nav-toggle" aria-label="Menu" aria-expanded=${menu} onClick=${() => setMenu(true)}><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4h12M2 8h12M2 12h12" stroke="currentColor" stroke-width="1.6"/></svg></button><${Search}/><span class="grow"></span><${TimeBar}/><${Presence}/><${Bell}/>${g && html`<a class="version" href=${href("history")} title="Ontology version">version ${g.version}</a>`}</div>
-      <div class="bars"><${TimeBanner}/><${Tour}/></div>
+      <div class="bars"><${PasswordBanner} account=${team.account}/><${TimeBanner}/><${Tour}/></div>
       <main class="page">${view}</main>
     </div>
     ${g && html`<${SourceDrawer} graph=${g}/>`}
-    <${TalkDrawer}/><${ConflictDialog}/><${SamplesDialog}/>
+    <${TalkDrawer}/><${ConflictDialog}/><${SamplesDialog}/><${PasswordDialog} tenant=${team.me && team.me.tenant} account=${team.account}/>
     <${UploadTray}/><${DropLayer}/>
     <${Toasts}/>
   </div>`

@@ -1,7 +1,7 @@
 // Browser test for adding sources by hand: files dragged onto the window, the tray that reports progress,
 // what lands on the Sources page, a file that cannot be read, a file dropped twice, removing a source.
 //
-//   ARGUS_DATABASE_URL=postgres://localhost/drop argus demo --addr 127.0.0.1:8767 &
+//   ARGUS_DATABASE_URL=postgres://localhost/drop argus demo --set sign_in.open=true --addr 127.0.0.1:8767 &
 //   node tests/ui/uploads.js http://127.0.0.1:8767 [screenshot-dir]
 //
 // Uses the sample files in data/samples/drop. Needs Node 18+ and Playwright. Not part of the pytest run.
