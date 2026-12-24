@@ -137,7 +137,11 @@ func schemaText(s *SchemaView) string {
 		lines = append(lines, "Type words seen so far: "+strings.Join(lex, ", "))
 	}
 	if len(s.Forbidden) > 0 {
-		lines = append(lines, prompts.Fill("extraction/rejected", "names", strings.Join(s.Forbidden, ", ")))
+		lines = append(lines, prompts.Fill("extraction/rejected_types", "names", strings.Join(s.Forbidden, ", ")))
+	}
+	if len(s.ForbiddenProperties) > 0 {
+		lines = append(lines, prompts.Fill("extraction/rejected_predicates", "names",
+			strings.Join(s.ForbiddenProperties, ", ")))
 	}
 	if len(s.Examples) > 0 {
 		var es []string
