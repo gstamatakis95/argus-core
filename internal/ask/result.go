@@ -134,6 +134,8 @@ type CitedFact struct {
 	ValidFrom  loose.Text   `json:"valid_from"`
 	ValidTo    loose.Text   `json:"valid_to"`
 	LearnedAt  loose.Text   `json:"learned_at"`
+
+	sourceDay bool // the start is only the day of the source, for the model that writes
 }
 
 // EntityName names an end of a cited fact.

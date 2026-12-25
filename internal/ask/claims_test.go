@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
+	"github.com/gstamatakis95/argus-core/internal/knowledge/factview"
 )
 
 // said is a cited fact about what Globex uses.
@@ -33,7 +34,7 @@ func TestPairs(t *testing.T) {
 
 // TestWhatNoSourceStates marks denials, possibilities and wishes, so that they are not told as facts.
 func TestWhatNoSourceStates(t *testing.T) {
-	for stance, want := range map[string]string{"negated": "| denied", "hypothetical": "| only considered",
+	for stance, want := range map[string]string{"negated": "| denied", "hypothetical": "| a plan or a possibility",
 		"requested": "| asked for"} {
 		if got := factRow(said(1, "Slack", stance, "")); !strings.Contains(got, want) {
 			t.Errorf("%s: %q", stance, got)
@@ -41,5 +42,19 @@ func TestWhatNoSourceStates(t *testing.T) {
 	}
 	if got := factRow(said(1, "Slack", "asserted", "")); strings.Count(got, "|") != 3 {
 		t.Errorf("a plain fact has a mark: %q", got)
+	}
+}
+
+// TestDayOfTheSource tells a start that a source states from the day on which something was only said.
+func TestDayOfTheSource(t *testing.T) {
+	f := factview.Cited{Fact: factview.Fact{ID: "a1", Value: "Slack", AssertionStatus: "asserted",
+		ValidFrom: "2026-06-10"}}
+	if got := factRow(cite(f, 1, "")); !strings.Contains(got, "held from 10 Jun 2026 and still holds") {
+		t.Errorf("a start that the source states: %q", got)
+	}
+	f.SourceDay = true
+	if got := factRow(cite(f, 1, "")); strings.Contains(got, "held from") ||
+		!strings.Contains(got, "said on 10 Jun 2026, no source says since when, and still holds") {
+		t.Errorf("the day of the source: %q", got)
 	}
 }

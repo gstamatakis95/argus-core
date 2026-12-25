@@ -287,6 +287,9 @@ func factRow(c Citation) string {
 		end = "until " + nice(string(c.ValidTo))
 	}
 	span := fmt.Sprintf("held from %s %s", orStr(nice(string(c.ValidFrom)), "an unknown start"), end)
+	if c.sourceDay {
+		span = fmt.Sprintf("said on %s, no source says since when, %s", nice(string(c.ValidFrom)), end)
+	}
 	var quotes []string
 	for _, q := range c.Evidence[:min(2, len(c.Evidence))] {
 		quotes = append(quotes, fmt.Sprintf("“%s” (%s)", q.Quote, string(q.DocTitle)))
@@ -306,7 +309,7 @@ func factRow(c Citation) string {
 // stanceTags tell a model that a source does not state the fact.
 var stanceTags = map[string]string{
 	"negated":      "denied, the source says that this is not so",
-	"hypothetical": "only considered or possible, no source says that it is so",
+	"hypothetical": "a plan or a possibility when it was said, its quote tells how firm",
 	"requested":    "asked for, no source says that it was done",
 }
 
