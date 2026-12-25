@@ -87,7 +87,10 @@ func (pp *population) document(ctx context.Context, dx *DocExtraction) error {
 	tidyRefs([]*DocExtraction{dx}, func(word string) bool { return pp.mapClass(word) != "" })
 	s := &docState{pp: pp, types: map[string]map[string]int{}, surface: map[string]string{}}
 	pp.typesOf(dx, s)
-	plans, inferred := pp.plan(dx, s)
+	plans, inferred := pp.plan(ctx, dx, s)
+	if pp.failure != nil {
+		return pp.failure
+	}
 	entOf, err := pp.resolveAll(ctx, s, plans, inferred)
 	if err != nil {
 		return err
@@ -146,7 +149,7 @@ func (pp *population) typesOf(dx *DocExtraction, s *docState) {
 }
 
 // plan maps every fact to the schema and notes the classes property signatures imply for untyped names.
-func (pp *population) plan(dx *DocExtraction, s *docState) ([]planned, map[string]string) {
+func (pp *population) plan(ctx context.Context, dx *DocExtraction, s *docState) ([]planned, map[string]string) {
 	var out []planned
 	inferred := map[string]string{}
 	infer := func(k, need string) {
@@ -168,13 +171,13 @@ func (pp *population) plan(dx *DocExtraction, s *docState) ([]planned, map[strin
 			s.setSurface(ok, f.Value)
 		}
 		if isRel {
-			if pl := pp.planRelation(dx, s, f, sk, ok, sCls, infer); pl != nil {
+			if pl := pp.planRelation(ctx, dx, s, f, sk, ok, sCls, infer); pl != nil {
 				out = append(out, *pl)
 			}
 			continue
 		}
 		dtype, _ := knowledge.Normalize(valueOf(f), f.Datatype)
-		pid, how, found := pp.mapDataProp(f.Predicate, sCls, dtype)
+		pid, how, found := pp.mapDataProp(ctx, f, sCls, dtype)
 		if !found {
 			pp.inc("unmapped_facts", 1)
 			pp.unmap(dx.DocID, "property", f.Predicate, f.Quote)
@@ -198,15 +201,15 @@ func valueOf(f *RawFact) any {
 
 // planRelation maps a relation to an object property (or, for an untyped object, to a data property that reads
 // it as a literal), nil when it maps to nothing.
-func (pp *population) planRelation(dx *DocExtraction, s *docState, f *RawFact, sk, ok, sCls string,
-	infer func(k, need string)) *planned {
+func (pp *population) planRelation(ctx context.Context, dx *DocExtraction, s *docState, f *RawFact,
+	sk, ok, sCls string, infer func(k, need string)) *planned {
 	oCls := ""
 	if ok != "" {
 		oCls = s.docType(ok)
 	}
-	ref, how, found := pp.mapObjectProp(f.Predicate, sCls, oCls)
+	ref, how, found := pp.mapObjectProp(ctx, f, sCls, oCls)
 	if !found && oCls == "" {
-		if pid, dh, dok := pp.mapDataProp(f.Predicate, sCls, "string"); dok {
+		if pid, dh, dok := pp.mapDataProp(ctx, f, sCls, "string"); dok {
 			return &planned{f: f, sk: sk, pid: pid, how: dh, literal: f.Object, hasLit: f.HasObject}
 		}
 	}

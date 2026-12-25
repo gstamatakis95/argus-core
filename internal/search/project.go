@@ -116,6 +116,9 @@ func factDoc(g *Lookups, a store.Row, evidence []factview.Evidence) Doc {
 		"proof_count": len(evidence), "has_source": len(evidence) > 0}
 	factEnds(d, a, f)
 	quotes, docIDs := []string{}, map[string]bool{}
+	if f.Sentence != "" {
+		quotes = append(quotes, f.Sentence)
+	}
 	for _, e := range evidence {
 		if e.Quote != "" && len(quotes) < maxQuotes {
 			quotes = append(quotes, e.Quote)

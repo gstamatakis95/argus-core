@@ -33,6 +33,7 @@ type RawFact struct {
 	Datatype     string  `json:"datatype,omitempty"`
 	Status       string  `json:"status"`
 	Quote        string  `json:"quote"`
+	Sentence     string  `json:"sentence,omitempty"` // the fact as told to a reader who does not have the text
 	Start        int     `json:"start"`
 	End          int     `json:"end"`
 	Speaker      string  `json:"speaker,omitempty"`

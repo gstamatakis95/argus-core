@@ -135,8 +135,16 @@ func cite(f Fact, n int, role string) Citation {
 		CitedFact: &CitedFact{Subject: endOf(f.Subject), Property: nameOf(f.Property), Object: endOf(f.Object),
 			Value: value(f), Stance: f.AssertionStatus, State: f.State, Review: f.Review, Confidence: f.Confidence,
 			Locked: f.Locked, ValidFrom: f.ValidFrom, ValidTo: f.ValidTo, LearnedAt: f.CreatedAt,
-			sourceDay: f.SourceDay && f.EvidenceCount < 2},
+			sentence: f.Sentence, unusual: onlyKinds(f.Violations), sourceDay: f.SourceDay && f.EvidenceCount < 2},
 		Evidence: quotes, EvidenceCount: f.EvidenceCount}
+}
+
+// onlyKinds tells whether all that speaks against a fact is that its ends are of other kinds than its property was made
+// for. That is a doubt about the ontology and not about what was said.
+func onlyKinds(violations []any) bool {
+	return len(violations) > 0 && !slices.ContainsFunc(violations, func(v any) bool {
+		return !strings.HasPrefix(s(v), "domain: ") && !strings.HasPrefix(s(v), "range: ")
+	})
 }
 
 // cites numbers citations in order of first use.

@@ -49,7 +49,7 @@ func extractSchema(timed bool) map[string]any {
 	fact := map[string]any{"subject": tString, "subject_type": tString, "predicate": tString, "object": tString,
 		"object_type": tString, "value": tString,
 		"datatype": tEnum("", "string", "integer", "number", "money", "date", "boolean"),
-		"status":   tEnum(statuses...), "quote": tString, "speaker": tString,
+		"status":   tEnum(statuses...), "quote": tString, "sentence": tString, "speaker": tString,
 		"confidence": tNumber}
 	if timed {
 		fact["valid_from"], fact["valid_to"], fact["time_phrase"] = tString, tString, tString
@@ -333,6 +333,7 @@ func (b *Model) rawFact(ch Chunk, f map[string]any) *RawFact {
 		Predicate:   strings.ToLower(strings.TrimSpace(gstr(f, "predicate"))),
 		ObjectType:  strings.ToLower(gstr(f, "object_type")),
 		Status:      status, Quote: quote, Start: pos, End: pos + rlen(quote), Speaker: gstr(f, "speaker"),
+		Sentence:   strings.TrimSpace(gstr(f, "sentence")),
 		Confidence: max(0, min(1, gnum(f, "confidence", 0.8)))}
 	if obj != "" {
 		rf.Object, rf.HasObject = obj, true

@@ -302,8 +302,12 @@ func factRow(c Citation) string {
 	if tags := factTags(c); len(tags) > 0 {
 		tag = " | " + strings.Join(tags, ", ")
 	}
-	return fmt.Sprintf("[%d] %s | %s | %s | %s%s\n    quotes: %s", c.N, subject, c.Property.Label, c.Value, span, tag,
-		orStr(strings.Join(quotes, " / "), "none"))
+	told := ""
+	if c.sentence != "" {
+		told = "\n    " + c.sentence
+	}
+	return fmt.Sprintf("[%d] %s | %s | %s | %s%s%s\n    quotes: %s", c.N, subject, c.Property.Label, c.Value, span, tag,
+		told, orStr(strings.Join(quotes, " / "), "none"))
 }
 
 // noteRow is a fact as a note under the passage it was read from: the sentence first, then how it was read. The day is
@@ -319,6 +323,9 @@ func noteRow(c Citation) string {
 	tag := ""
 	if tags := factTags(c); len(tags) > 0 {
 		tag = " | " + strings.Join(tags, ", ")
+	}
+	if c.sentence != "" {
+		return fmt.Sprintf("    [%d] read from it: %s “%s”%s%s", c.N, c.sentence, c.Evidence[0].Quote, when, tag)
 	}
 	return fmt.Sprintf("    [%d] read from it: “%s” as %s | %s | %s%s%s", c.N, c.Evidence[0].Quote, subject,
 		c.Property.Label, c.Value, when, tag)
@@ -343,7 +350,7 @@ func factTags(c Citation) []string {
 	if t := stanceTags[c.Stance]; t != "" {
 		tags = append(tags, t)
 	}
-	if c.State == "pending" {
+	if c.State == "pending" && !c.unusual {
 		tags = append(tags, "held for review")
 	}
 	if reviewed(c.Review) {

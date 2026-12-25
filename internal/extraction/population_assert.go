@@ -189,6 +189,9 @@ func (pp *population) features(ctx context.Context, f *RawFact, how string, viol
 	if len(tinfo) > 0 {
 		feats["temporal"] = tinfo
 	}
+	if f.Sentence != "" {
+		feats["sentence"] = f.Sentence
+	}
 	return feats, nil
 }
 

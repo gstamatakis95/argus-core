@@ -87,3 +87,21 @@ func TestNotesUnderPassages(t *testing.T) {
 		last = at
 	}
 }
+
+// TestSentenceOfAFact gives the model the sentence of a fact, and does not call a fact uncertain whose ends are only of
+// other kinds than its property was made for.
+func TestSentenceOfAFact(t *testing.T) {
+	f := factview.Cited{Fact: factview.Fact{ID: "a1", Value: "Slack", AssertionStatus: "asserted", State: "pending",
+		Sentence:   "Globex moved to Slack in May 2026 because calls failed.",
+		Violations: []any{"range: chat tool is not a phone system"}},
+		Evidence: []factview.Evidence{{Quote: "we moved, calls failed"}}, EvidenceCount: 1}
+	for _, row := range []string{factRow(cite(f, 1, "")), noteRow(cite(f, 1, ""))} {
+		if !strings.Contains(row, f.Sentence) || strings.Contains(row, "held for review") {
+			t.Errorf("%q", row)
+		}
+	}
+	f.Violations = append(f.Violations, "datatype: expected date, got string")
+	if row := factRow(cite(f, 1, "")); !strings.Contains(row, "held for review") {
+		t.Errorf("a wrong value: %q", row)
+	}
+}

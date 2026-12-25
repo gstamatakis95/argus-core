@@ -8,6 +8,11 @@ Rules
   A fact without a verbatim quote is discarded downstream.
 - A fact says no more than its quote. Being interested in something is not having started it, and asking about
   something is not using it. When the schema only has a property for the deed itself, the status tells the difference.
+- "sentence" tells the fact to a reader who does not have the text, in one or two full sentences: who, by name, what
+  exactly, where, on which day or in which period (worked out from the date of the document, never "yesterday" or
+  "last week"), and the reason, the feeling or the outcome that goes with it. Give each of these only when the text
+  does. Keep the names, numbers and details that belong to the fact, also from the sentences around the quote, and add
+  nothing the text does not say.
 - Resolve pronouns and "we", "they", "it" to the entity name they refer to, using the speaker labels.
 - In a transcript, a speaker label ("Speaker 2", "Agent") is that participant's name until the text gives another
   one. "I", "me" and "my" are the speaker of the turn; "you" is the participant being addressed. A relation that a
@@ -21,7 +26,7 @@ Rules
   only the positive one (for example "excludes" against a property "includes").
 - "datatype" is set for attribute values (date, money, integer, number, boolean, string), empty for relations.
 - "confidence" is your probability, 0 to 1, that a careful reviewer would accept the fact as extracted.
-- Do not infer facts the text does not state. Small talk carries no facts.
+- Do not infer facts the text does not state. Greetings, thanks and filler carry no facts.
 {entities}- Copy a value exactly as the text writes it. Do not reformat dates, numbers or amounts, and treat a redaction
   placeholder such as [EMAIL_1a2b3c4d] as the value it stands for.
 - A table states one fact per cell: for every row, every column after the first is a fact about the entity in the
