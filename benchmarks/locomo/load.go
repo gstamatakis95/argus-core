@@ -7,7 +7,9 @@ package locomo
 
 import (
 	"context"
+	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	extractionv1 "github.com/gstamatakis95/argus-core/gen/go/argus/extraction/v1"
@@ -37,11 +39,23 @@ type loader struct {
 	elements map[string]string // the classes and properties, id to label
 }
 
-// store stores a session.
+// store stores a session, and stops the run when argus did not keep every text of it as it was published.
 func (l *loader) store(ctx context.Context, s session) error {
 	id, err := l.p.put(ctx, s)
+	if err != nil {
+		return err
+	}
 	l.docs = append(l.docs, id)
-	return err
+	body, err := l.p.body(ctx, id)
+	if err != nil {
+		return err
+	}
+	for _, text := range s.texts {
+		if !strings.Contains(body, text) {
+			return fmt.Errorf("%s was changed on its way in: %q is not in the document", s.ref, text)
+		}
+	}
+	return nil
 }
 
 // inTurn loads the sessions one after the other and learns from each before the next.

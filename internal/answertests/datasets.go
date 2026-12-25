@@ -336,11 +336,11 @@ func (s *Service) DeleteQuestions(ctx context.Context, tenant, id string, ids []
 	return st.Delete(acting(ctx, st, by), questions, expr.In("id", ids...))
 }
 
-// tidy trims a question and says what is wrong with it.
+// tidy says what is wrong with a question. Its text stays as it was written.
 func tidy(q *pb.Question) error {
-	q.Text, q.AsOf = strings.TrimSpace(q.Text), strings.TrimSpace(q.AsOf)
+	q.AsOf = strings.TrimSpace(q.AsOf)
 	q.Tags = trimmed(q.Tags)
-	if q.Text == "" || utf8.RuneCountInString(q.Text) > maxText {
+	if strings.TrimSpace(q.Text) == "" || utf8.RuneCountInString(q.Text) > maxText {
 		return refuse(ErrInvalid, "the text has 1 to %d characters", maxText)
 	}
 	if _, err := time.Parse(time.DateOnly, q.AsOf); q.AsOf != "" && err != nil {
@@ -384,9 +384,10 @@ func tidyQuery(q *pb.Sparql) error {
 	return nil
 }
 
-// tidyChecks trims the checks of a question and says what is wrong with them.
+// tidyChecks tidies the checks of a question and says what is wrong with them. The expected answer stays as it was
+// written.
 func tidyChecks(c *pb.Checks) error {
-	c.Answer, c.Statements = strings.TrimSpace(c.Answer), trimmed(c.Statements)
+	c.Statements = trimmed(c.Statements)
 	if c.Sparql != nil {
 		c.Sparql.Query, c.Sparql.Rows = strings.TrimSpace(c.Sparql.Query), trimmed(c.Sparql.Rows)
 		if c.Sparql.Query == "" {
@@ -395,6 +396,9 @@ func tidyChecks(c *pb.Checks) error {
 	}
 	if err := tidyFacts(c.Facts); err != nil {
 		return err
+	}
+	if strings.TrimSpace(c.Answer) == "" {
+		c.Answer = ""
 	}
 	expects := c.Answer != "" || len(c.Statements) > 0 || len(c.Facts) > 0
 	if c.Unknown && expects {

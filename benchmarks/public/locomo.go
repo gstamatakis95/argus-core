@@ -115,13 +115,13 @@ func (t *LoCoMoTalk) open() error {
 	}
 }
 
-// words is what a message says, with a description of the picture sent along.
+// words is what a message says, exactly as it was published, with a description of the picture sent along.
 func (t LoCoMoTurn) words() string {
-	text := strings.Join(strings.Fields(t.Text), " ")
+	text := t.Text
 	if t.Caption != "" {
-		text += " [shares a picture: " + strings.Join(strings.Fields(t.Caption), " ") + "]"
+		text += " [shares a picture: " + t.Caption + "]"
 	}
-	return strings.TrimSpace(text)
+	return text
 }
 
 // document is a session as a transcript that says when it took place.

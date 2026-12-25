@@ -66,7 +66,17 @@ func (t *turnList) all() []turn {
 	return t.turns
 }
 
-// buildTranscript lays turns out as "Speaker: words" lines, one turn segment per line over the words.
+// inLine returns the turns with the words of each on one line, for a source that breaks lines only to fit them.
+func (t *turnList) inLine() []turn {
+	out := t.all()
+	for i := range out {
+		out[i].Text = squash(loose.Show(out[i].Text))
+	}
+	return out
+}
+
+// buildTranscript lays turns out as "Speaker: words", one below the other, with a segment over the words of each. The
+// words stay exactly as they are given, line breaks included.
 func buildTranscript(l *limits, ref, title string, turns []turn, meta map[string]any) RawDoc {
 	roles := map[string]any{}
 	if ps, ok := meta["participants"].([]any); ok {
@@ -81,9 +91,9 @@ func buildTranscript(l *limits, ref, title string, turns []turn, meta map[string
 	for _, t := range turns {
 		text := ""
 		if t.Text != nil {
-			text = squash(loose.Show(t.Text))
+			text = loose.Show(t.Text)
 		}
-		if text == "" {
+		if strip(text) == "" {
 			continue
 		}
 		speaker := strip(loose.Show(or(t.Speaker, "Unknown")))
@@ -207,7 +217,7 @@ func vttsrt(l *limits, text, ref, title string, meta map[string]any) RawDoc {
 		}
 		t.add(turn{Speaker: speaker, T: t0, Text: said})
 	}
-	return buildTranscript(l, ref, cmp.Or(title, ref), t.all(), meta)
+	return buildTranscript(l, ref, cmp.Or(title, ref), t.inLine(), meta)
 }
 
 // cue reads the start time and the words of one subtitle, ok is false for a block that is none.
@@ -248,7 +258,7 @@ func transcriptText(l *limits, text, ref, title string, meta map[string]any) Raw
 			t.add(turn{Speaker: "Unknown", Text: s})
 		}
 	}
-	return buildTranscript(l, ref, cmp.Or(title, ref), t.all(), meta)
+	return buildTranscript(l, ref, cmp.Or(title, ref), t.inLine(), meta)
 }
 
 // looksLikeTranscript tells speaker-labelled lines ("Dana: hello") apart from prose: at least two people who
@@ -305,5 +315,5 @@ func transcriptFromLines(l *limits, lines []string, ref, title string, meta map[
 			t.add(turn{Speaker: "Unknown", Text: rest})
 		}
 	}
-	return buildTranscript(l, ref, cmp.Or(title, ref), t.all(), meta)
+	return buildTranscript(l, ref, cmp.Or(title, ref), t.inLine(), meta)
 }

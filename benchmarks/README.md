@@ -113,6 +113,7 @@ That is the first conversation, 19 chats and 152 questions. `--n 3` takes three.
 - **Asking and judging are [answer tests](../docs/answer-tests.md)**, the same ones that users of argus have. The model of the step `grade` judges.
 - **[`locomo/argus.yaml`](locomo/argus.yaml) fixes the models**, cheap ones, so that a score that moved was moved by argus. It needs an [OpenRouter](../docs/llm-gateway.md#openrouter) key.
 - **A file with [prompts](../docs/llm-gateway.md#reading-and-changing-the-prompts) or [guidance](../docs/guidance.md) of its own is another setup.** Pass it with `--config`. The report, its folder and the committed result carry the name of the folder that the file is in, so that its scores stay apart from the standard ones.
+- **The data goes in as it was published**, down to every space and line break. Only the labels around the texts of a picture are ours. A run stops when argus did not keep a text exactly.
 - **Questions are asked on the day of the last chat**, so "how long ago" counts from there.
 - **A few points are noise.** The report says how many answers changed sides since the last run, and whether that is more than chance.
 - **OpenRouter picks a host for each call**, so a fresh run can move the score a little. Kept answers give the same score again. To pin the host, temperature and seed, put `go run ./benchmarks/replay/proxy` in between and set its address as the `url` of the provider. With `--times`, start it with `-vary`, or it gives the same answer each time.

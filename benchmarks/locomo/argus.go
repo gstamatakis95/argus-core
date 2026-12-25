@@ -145,6 +145,15 @@ func (p *place) put(ctx context.Context, s session) (string, error) {
 	return r.Msg.GetId(), nil
 }
 
+// body is the text of a document as argus keeps it.
+func (p *place) body(ctx context.Context, id string) (string, error) {
+	r, err := p.ingest.GetDocument(ctx, connect.NewRequest(&ingestv1.GetDocumentRequest{Id: id}))
+	if err != nil {
+		return "", err
+	}
+	return r.Msg.GetBody(), nil
+}
+
 // learn has argus learn from a document, as it does from a dropped file, and returns the runs that this took.
 func (p *place) learn(ctx context.Context, id string) ([]*extractionv1.Run, error) {
 	p.model.renew()

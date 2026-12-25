@@ -204,6 +204,41 @@ func TestConversation(t *testing.T) {
 	}
 }
 
+// TestExact stores texts with untidy spaces and line breaks. Each has to be in the document as it was published, and
+// so have the question and its answer. A session that argus kept with other words stops the run.
+func TestExact(t *testing.T) {
+	p, err := open(t.Context(), Options{Model: func() port.Generator { return &script{} }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.close()
+	said := public.LoCoMoTurn{Speaker: "Ann", ID: "D1:1", Text: "  Two  spaces,\n\na\ttab\u200b and an end. \n",
+		Caption: "a dog  \n", Query: "dog  park "}
+	c, err := conversationOf(&public.LoCoMoTalk{ID: "x", Sessions: []public.LoCoMoSession{{N: 1,
+		Turns: []public.LoCoMoTurn{said, {Speaker: "Bob", ID: "D1:2", Text: "Fine."}}}},
+		QA: []public.LoCoMoQuestion{{Question: "Which  dog? ", Answer: " Tom\n", Category: 1}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := &loader{p: p}
+	if err := l.store(t.Context(), c.sessions[0]); err != nil {
+		t.Error(err)
+	}
+	body, err := p.body(t.Context(), l.docs[0])
+	want := "Ann: " + said.Text + " [shares a picture: " + said.Caption + "] [picture found with: " + said.Query +
+		"]\nBob: Fine.\n"
+	if err != nil || body != want {
+		t.Errorf("%q (%v)", body, err)
+	}
+	if _, _, err := p.dataset(t.Context(), "x", c.questions); err != nil || c.questions[0].text != "Which  dog? " {
+		t.Errorf("%q (%v)", c.questions[0].text, err)
+	}
+	c.sessions[0].texts = append(c.sessions[0].texts, "words nobody said")
+	if l.store(t.Context(), c.sessions[0]) == nil {
+		t.Error("a changed session was taken")
+	}
+}
+
 // TestCause checks at which step of the pipeline an answer is said to have failed.
 func TestCause(t *testing.T) {
 	l := &loader{docs: []string{"doc"}}

@@ -316,3 +316,19 @@ func TestOffsetsCountCodePoints(t *testing.T) {
 		t.Fatalf("segment %+v of %q", s, raw.Body)
 	}
 }
+
+// TestJSONTranscriptKeepsWords checks that the words of an exported transcript stay as they are, and that the segments
+// still point at them.
+func TestJSONTranscriptKeepsWords(t *testing.T) {
+	said := []string{" Two  spaces,\n\nand a break. ", "é\tFine.\n"}
+	raw := parse.TranscriptJSON(map[string]any{"turns": []any{map[string]any{"speaker": "Ann", "text": said[0]},
+		map[string]any{"speaker": "Bob", "text": " \n"}, map[string]any{"speaker": "Bob", "text": said[1]}}}, "chat")
+	if len(raw.Segments) != 2 {
+		t.Fatalf("segments %+v", raw.Segments)
+	}
+	for i, s := range raw.Segments {
+		if got := string([]rune(raw.Body)[s.Start:s.End]); got != said[i] {
+			t.Errorf("%q, not %q", got, said[i])
+		}
+	}
+}

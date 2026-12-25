@@ -77,6 +77,9 @@ func (p *place) dataset(ctx context.Context, name string, qs []question) (string
 			return "", nil, err
 		}
 		for i, q := range r.Msg.GetQuestions() {
+			if q.GetText() != part[i].text || q.GetChecks().GetAnswer() != part[i].expected {
+				return "", nil, fmt.Errorf("a question was changed on its way in: %q", part[i].text)
+			}
 			by[q.GetId()] = part[i]
 		}
 	}
@@ -197,6 +200,9 @@ func (l *loader) cause(q question, a answer, quotes map[string][]string) string 
 	}
 	return out
 }
+
+// squash writes a text on one line, to compare it.
+func squash(s string) string { return strings.Join(strings.Fields(s), " ") }
 
 // overlap tells whether one text holds the other.
 func overlap(a, b string) bool {

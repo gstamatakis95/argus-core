@@ -1,5 +1,6 @@
-// LoCoMo as argus gets it: every session of a conversation is a dated transcript with all that was said and shared. The
-// summaries, observations and event lists that come with the data stay out, since they give answers away.
+// LoCoMo as argus gets it: every session of a conversation is a dated transcript with all that was said and shared, in
+// the very words, spaces and line breaks that were published. The summaries, observations and event lists that come
+// with the data stay out, since they give answers away.
 
 package locomo
 
@@ -7,7 +8,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/gstamatakis95/argus-core/benchmarks/public"
@@ -20,6 +20,7 @@ type session struct {
 	day   string
 	body  string            // the transcript as JSON
 	turns map[string]string // what was said, by the id of the turn
+	texts []string          // every text of the session as it was published
 }
 
 // question is one question, with the sessions and the words that hold its answer.
@@ -44,19 +45,17 @@ type conversation struct {
 	questions []question
 }
 
-// squash writes a text on one line.
-func squash(s string) string { return strings.Join(strings.Fields(s), " ") }
-
-// says is a turn with what its picture shows and the words that the picture was found with.
+// says is a turn with what its picture shows and the words that the picture was found with. Every text of the data is
+// in it exactly as it was published. Only the labels in brackets are ours.
 func says(t public.LoCoMoTurn) string {
-	text := squash(t.Text)
+	text := t.Text
 	if t.Caption != "" {
-		text += " [shares a picture: " + squash(t.Caption) + "]"
+		text += " [shares a picture: " + t.Caption + "]"
 	}
 	if t.Query != "" {
-		text += " [picture found with: " + squash(t.Query) + "]"
+		text += " [picture found with: " + t.Query + "]"
 	}
-	return strings.TrimSpace(text)
+	return text
 }
 
 // sessionOf writes a session down.
@@ -66,6 +65,7 @@ func sessionOf(id string, s public.LoCoMoSession) (session, error) {
 	turns := make([]map[string]string, len(s.Turns))
 	for i, t := range s.Turns {
 		out.turns[t.ID] = says(t)
+		out.texts = append(out.texts, t.Speaker, t.Text, t.Caption, t.Query)
 		turns[i] = map[string]string{"speaker": t.Speaker, "text": out.turns[t.ID]}
 	}
 	b, err := json.Marshal(M{"title": out.title, "date": out.day, "turns": turns})
@@ -89,7 +89,7 @@ func conversationOf(t *public.LoCoMoTalk) (*conversation, error) {
 		if q.Kind() == "" {
 			continue
 		}
-		x := question{kind: q.Kind(), text: squash(q.Question), expected: squash(fmt.Sprint(q.Answer))}
+		x := question{kind: q.Kind(), text: q.Question, expected: fmt.Sprint(q.Answer)}
 		for _, id := range q.Turns() {
 			x.rests(out.sessions, id)
 		}
