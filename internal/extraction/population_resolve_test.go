@@ -65,6 +65,9 @@ func TestTypeWordsTellNamesApart(t *testing.T) {
 		{"Basic", "plan", "Basic", true},
 		{"Basic plan", "plan", "Basic", false},
 		{"T-20417 plan", "plan", "T-20417", true},
+		{"tasty and easy plan", "plan", "tasty and easy plan", true},
+		{"This plan", "plan", "This plan", true},
+		{"Ann's family plan", "plan", "Ann's family plan", true},
 	} {
 		id, created, err := pp.resolve(context.Background(), c.name, c.cls)
 		if err != nil || created != c.created || id == "" {
@@ -74,6 +77,12 @@ func TestTypeWordsTellNamesApart(t *testing.T) {
 			t.Errorf("%s is called %q, want %q", c.name, got, c.shown)
 		}
 		ids[c.name] = id
+	}
+	for name, others := range map[string]int{"the Apex plan": 1, "tasty and easy plan": 0, "This plan": 0,
+		"Ann's family plan": 0, "LGBTQ support group": 0} {
+		if e := pp.ents[ids[name]]; len(e.aliases) != others {
+			t.Errorf("%s is also called %q", name, e.aliases)
+		}
 	}
 	if ids["LGBTQ rights"] == ids["LGBTQ support group"] || ids["Apex"] != ids["the Apex plan"] {
 		t.Errorf("wrong things are one: %v", ids)
