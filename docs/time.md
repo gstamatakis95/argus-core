@@ -18,6 +18,19 @@ In the API these are `valid_at` (the world) and `tx_at` (our knowledge). Every r
 
 Nothing is ever overwritten. An update closes the old version and adds a new one, so you can always go back.
 
+## The changelog of a fact
+
+**Changelog** next to any fact lists what changed about it, newest first: the old and the new value, when, who did it, why, and the quote that caused it. The page of a fact shows it too.
+
+<picture><source media="(max-width: 1199px)" srcset="diagrams/changelog-phone.svg">
+<img src="diagrams/changelog.svg" alt="Four entries about the plan of Globex, read from the versions of three facts."></picture>
+
+A new value is a new fact, so the list follows the property and not one fact alone. For a plan or a number of seats you see every value it ever had. Something that can have many values at once, such as the features in use, starts with the one you opened, and one click shows them all.
+
+![The changelog of a seat count, from the first value to a correction](img/timeline/changelog.png)
+
+In the API it is `GET /temporal/plane/{entity_id}/{property_id}`, and agents call it `get_property_history`. The history of one fact alone is `GET /temporal/history/fact/{id}`.
+
 ## Where dates come from
 
 The text, when it says so. "On Scale since March", "until the end of Q2" and "three weeks ago" are read relative to the date of the call. If the text says nothing, the date of the source counts.

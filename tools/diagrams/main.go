@@ -22,6 +22,7 @@ var book = draw.Book{
 	"three-readings":     {Wide: threeReadings, Phone: threeReadingsPhone},
 	"same-thing":         {Wide: sameThing, Phone: sameThingPhone},
 	"two-times":          {Wide: twoTimes, Phone: twoTimesPhone},
+	"changelog":          {Wide: changelog, Phone: changelogPhone},
 	"change-correction":  {Wide: changeOrCorrection, Phone: changeOrCorrectionPhone},
 	"review":             {Wide: review, Phone: reviewPhone},
 	"merging":            {Wide: merging, Phone: mergingPhone},

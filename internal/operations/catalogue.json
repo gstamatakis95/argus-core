@@ -473,7 +473,7 @@
     {
      "name": "get_property_history",
      "at": "GET /temporal/plane/{entity_id}/{property_id}",
-     "does": "The values of one property of one entity on both time axes."
+     "does": "The changelog of one property of one entity: every version of every value it ever had, when each was true and known, who changed it and why, and the quotes behind it."
     },
     {
      "name": "get_timeline",

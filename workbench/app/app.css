@@ -533,9 +533,14 @@ svg .grid { stroke: var(--line-2); } svg .rule { stroke: var(--line-2); } svg .t
 .legend .k.neg { box-shadow: inset 0 0 0 1px var(--ink-3); } .legend .k.out { background: var(--rose-wash); box-shadow: inset 0 0 0 1px var(--rose); }
 .legend .dot { width: .375rem; height: .375rem; border-radius: 50%; background: var(--ink); margin-left: .625rem; }
 .scrub { display: grid; gap: 3px; margin-top: .75rem; padding-top: .625rem; border-top: 1px solid var(--line-2); } .scrub input { width: min(32.5rem, 100%); accent-color: var(--blue); }
-.modal:has(.fhist) { width: min(40rem, 94vw); } .modal:has(.plane) { width: min(44.375rem, 96vw); } .fhist ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; max-height: 52vh; overflow: auto; }
-.fhist ol > li { padding: .625rem 0 .625rem .875rem; border-left: 2px solid var(--line); display: grid; gap: 3px; } .fhist ol > li.cur { border-left-color: var(--blue); }
-.fhist ul { margin: 2px 0 0; padding-left: 1.125rem; color: var(--ink-2); } .fhist i { color: var(--ink-3); }
+.modal:has(.fhist) { width: min(40rem, 94vw); } .modal:has(.plane) { width: min(44.375rem, 96vw); }
+.fhist .clog ol { max-height: 56vh; overflow: auto; }
+.clog { display: grid; gap: .75rem; justify-items: start; } .clog ol { list-style: none; margin: 0; padding: 0 .25rem 0 .375rem; width: 100%; }
+.clog li { position: relative; padding: 0 0 1.125rem 1.25rem; border-left: 1px solid var(--line); display: grid; gap: 2px; } .clog li:last-child { border-left-color: transparent; padding-bottom: .25rem; }
+.clog li::before { content: ""; position: absolute; left: -.34rem; top: .4rem; width: .625rem; height: .625rem; border-radius: 50%; background: var(--blue); box-shadow: 0 0 0 3px var(--sheet); }
+.clog li.add::before { background: var(--green); } .clog li.end::before { background: var(--rose); } .clog li.hold::before { background: var(--amber); }
+.clog .seg { flex-wrap: wrap; } .clog .seg button { white-space: normal; text-align: left; }
+.clog .kind { font-weight: 600; } .clog time { white-space: nowrap; } .clog .what { overflow-wrap: anywhere; } .clog .what s, .clog .what .to { color: var(--ink-3); }
 .plane svg { display: block; }
 .points { align-items: stretch; flex-wrap: wrap; gap: .75rem; } .points .arrow { align-self: center; font-size: var(--t-xl); color: var(--ink-3); } .points .seg { align-self: flex-end; }
 .point { border: 1px solid var(--line); border-radius: var(--r); padding: .5rem .75rem .625rem; display: grid; gap: .375rem; background: var(--sheet); min-width: 15.625rem; margin: 0; }

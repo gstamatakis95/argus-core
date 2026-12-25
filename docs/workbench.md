@@ -104,4 +104,6 @@ The ontology exports as OWL, SHACL, LinkML, JSON Schema, SSSOM and JSON-LD, with
 
 Two sliders, one for the world and one for our knowledge. Move either and the graph follows. See [Time](time.md).
 
+To see how one fact came to be, press **Changelog** next to it. It lists [every change, who made it and why](time.md#the-changelog-of-a-fact).
+
 ![The timeline of the graph](img/timeline/timeline-world.png)

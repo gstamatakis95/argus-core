@@ -2,7 +2,7 @@
 // the other moves what we knew. The page loads the film of the slice once (/temporal/film: every version of
 // every fact in it) and works out each frame here, so dragging never waits for the network.
 import { html, useState, useEffect, useRef, useMemo, api, useData, EntityPicker, href, go, plural, timeView, toast, bus } from "./ui.js"
-import { FactHistory } from "./temporal.js"
+import { FactHistory } from "./changelog.js"
 
 if (!document.querySelector("link[data-timeline]")) {
   // this screen brings its own stylesheet
