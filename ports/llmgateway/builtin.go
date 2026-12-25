@@ -65,7 +65,8 @@ type Backoff struct {
 // Name names the hook.
 func (Backoff) Name() string { return "retry" }
 
-// OnError retries a transient error, waiting what the provider asked for or base * 2^(attempt-1).
+// OnError retries a transient error after base * 2^(attempt-1), or later when the provider asked for a longer wait. One
+// that asks for a second each time would otherwise use up every attempt within a few seconds.
 func (r Backoff) OnError(_ context.Context, call *Call) (Decision, time.Duration) {
 	var t *Transient
 	if !errors.As(call.Err, &t) {
@@ -74,8 +75,5 @@ func (r Backoff) OnError(_ context.Context, call *Call) (Decision, time.Duration
 	if call.Attempt >= max(1, r.Max) {
 		return Fallback, 0
 	}
-	if t.RetryAfter > 0 {
-		return Retry, t.RetryAfter
-	}
-	return Retry, r.Base << (call.Attempt - 1)
+	return Retry, max(t.RetryAfter, r.Base<<(call.Attempt-1))
 }
