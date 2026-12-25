@@ -279,24 +279,40 @@ func (lx *lexicon) names1(words []*word, u *understood) {
 			for _, id := range ids[:min(6, len(ids))] {
 				opts = append(opts, lx.ents[id])
 			}
-			u.Ambiguous = append(u.Ambiguous, Choice{Text: strings.Join(raws, " "), Options: opts})
+			u.several(strings.Join(raws, " "), opts)
 		}
 	}
 }
 
-// called picks, of several entities that a name may mean, the ones with exactly this name when there are any: "Ann" is
-// the person called so, not "Ann's" or somebody with that alias.
+// several reads a name that could mean several things. The person asking picks one, unless all have the same name: a
+// choice between them would say nothing, so the answer is about all of them.
+func (u *understood) several(text string, opts []factview.Entity) {
+	name := textutil.NormName(opts[0].Name)
+	if slices.ContainsFunc(opts, func(e factview.Entity) bool { return textutil.NormName(e.Name) != name }) {
+		u.Ambiguous = append(u.Ambiguous, Choice{Text: text, Options: opts})
+		return
+	}
+	u.Entities = append(u.Entities, opts...)
+	u.Notes = append(u.Notes, "Several things on record are called "+opts[0].Name+". This may mix them.")
+}
+
+// called picks, of several entities that a name may mean, the ones with exactly this name when there are any, and else
+// those whose own name it is: "Ann" is the person called so, not "Ann's", and "Ann's family" is the family, not a trip
+// that also goes by that name.
 func (lx *lexicon) called(ids []string, name string) []string {
-	var exact []string
-	for _, id := range ids {
-		if strings.Join(strings.Fields(textutil.Fold(lx.ents[id].Name)), " ") == name {
-			exact = append(exact, id)
+	exact := func(id string) bool {
+		return strings.Join(strings.Fields(textutil.Fold(lx.ents[id].Name)), " ") == name
+	}
+	own := func(id string) bool {
+		n := lx.ents[id].Name
+		return !strings.HasSuffix(n, "'s") && !strings.HasSuffix(n, "’s") && strings.Join(key(n), " ") == name
+	}
+	for _, fits := range []func(string) bool{exact, own} {
+		if got := slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return !fits(id) }); len(got) > 0 {
+			return got
 		}
 	}
-	if len(exact) == 0 {
-		return ids
-	}
-	return exact
+	return ids
 }
 
 // anyUsed tells whether any word of a window is already read.
@@ -453,7 +469,7 @@ func (lx *lexicon) readPartial(u *understood, ids map[string]bool, text string, 
 		for _, id := range list {
 			opts = append(opts, lx.ents[id])
 		}
-		u.Ambiguous = append(u.Ambiguous, Choice{Text: text, Options: opts})
+		u.several(text, opts)
 	}
 }
 
