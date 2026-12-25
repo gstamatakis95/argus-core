@@ -1,23 +1,23 @@
 {
  "backend": "heuristic-v1",
  "benchmark": "locomo",
- "code": "3592addab52b",
+ "code": "0668aed5ad00",
  "failures": [],
  "headline": {
   "first_10": {
-   "all_found": 0.8874,
-   "tokens": 8187,
-   "turns_found": 0.9253
+   "all_found": 0.8788,
+   "tokens": 8497,
+   "turns_found": 0.9152
   },
   "first_20": {
    "all_found": 0.9913,
-   "tokens": 15382,
+   "tokens": 16044,
    "turns_found": 0.9971
   },
   "first_5": {
-   "all_found": 0.7879,
-   "tokens": 4173,
-   "turns_found": 0.8367
+   "all_found": 0.7965,
+   "tokens": 4337,
+   "turns_found": 0.8429
   },
   "questions": 231
  },
@@ -26,77 +26,77 @@
   "one_session": {
    "first_10": {
     "all_found": 0.9474,
-    "tokens": 8193,
+    "tokens": 8525,
     "turns_found": 0.9474
    },
    "first_20": {
     "all_found": 1,
-    "tokens": 15316,
+    "tokens": 16000,
     "turns_found": 1
    },
    "first_5": {
-    "all_found": 0.9123,
-    "tokens": 4184,
-    "turns_found": 0.9123
+    "all_found": 0.9035,
+    "tokens": 4363,
+    "turns_found": 0.9035
    },
    "questions": 114
   },
   "outside_knowledge": {
    "first_10": {
     "all_found": 0.7273,
-    "tokens": 8543,
+    "tokens": 8985,
     "turns_found": 0.803
    },
    "first_20": {
     "all_found": 1,
-    "tokens": 16961,
+    "tokens": 17596,
     "turns_found": 1
    },
    "first_5": {
     "all_found": 0.5455,
-    "tokens": 4121,
+    "tokens": 4507,
     "turns_found": 0.6667
    },
    "questions": 11
   },
   "several_sessions": {
    "first_10": {
-    "all_found": 0.6047,
-    "tokens": 8443,
-    "turns_found": 0.7888
+    "all_found": 0.5814,
+    "tokens": 8737,
+    "turns_found": 0.7578
    },
    "first_20": {
     "all_found": 0.9535,
-    "tokens": 15737,
+    "tokens": 16475,
     "turns_found": 0.9845
    },
    "first_5": {
-    "all_found": 0.3023,
-    "tokens": 4337,
-    "turns_found": 0.5333
+    "all_found": 0.3256,
+    "tokens": 4475,
+    "turns_found": 0.5438
    },
    "questions": 43
   },
   "time": {
    "first_10": {
-    "all_found": 1,
-    "tokens": 7939,
-    "turns_found": 1
+    "all_found": 0.9841,
+    "tokens": 8198,
+    "turns_found": 0.9841
    },
    "first_20": {
     "all_found": 1,
-    "tokens": 14983,
+    "tokens": 15560,
     "turns_found": 1
    },
    "first_5": {
-    "all_found": 0.9365,
-    "tokens": 4051,
-    "turns_found": 0.9365
+    "all_found": 0.9683,
+    "tokens": 4164,
+    "turns_found": 0.9683
    },
    "questions": 63
   }
  },
- "seconds": 0.7,
+ "seconds": 0.8,
  "seed": 13,
  "setting": "passages",
  "split": "dev",
