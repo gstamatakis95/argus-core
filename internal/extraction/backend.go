@@ -44,6 +44,7 @@ type RawFact struct {
 	TimePhrase   string  `json:"time_phrase,omitempty"`
 	TimeRead     string  `json:"time_read,omitempty"`
 	CitedContext string  `json:"cited_context"`
+	Reworded     bool    `json:"-"` // whether the object is named in words that its quote does not have
 }
 
 // target is the object, else the value: what the fact says about its subject.

@@ -4,6 +4,7 @@
 package extraction
 
 import (
+	"context"
 	"slices"
 	"strings"
 	"testing"
@@ -63,5 +64,38 @@ func TestObjectReferredToWithoutItsNameIsGrounded(t *testing.T) {
 	}
 	if !slices.Equal(got, []string{"Speaker 2|Hi, Mom.", "Ross|This is my friend."}) || dropped != 2 {
 		t.Fatalf("%v %d", got, dropped)
+	}
+}
+
+// TestRewordedObject keeps a fact whose object is named in other words than its quote only when it comes with a sentence
+// and is not a number.
+func TestRewordedObject(t *testing.T) {
+	text := "Evan: I messed up my knee playing basketball."
+	mk := func(object, datatype, sentence string) *RawFact {
+		f := &RawFact{Subject: "Evan", Predicate: "has", Sentence: sentence, Quote: "I messed up my knee"}
+		if datatype != "" {
+			f.Value, f.HasValue, f.Datatype = object, true, datatype
+			return f
+		}
+		f.Object, f.HasObject = object, true
+		return f
+	}
+	kept, dropped := ground(text, &Extraction{Facts: []*RawFact{mk("knee injury", "", "Evan hurt his knee."),
+		mk("knee injury", "", ""), mk("2", "integer", "Evan has 2 knees."), mk("knee", "", "Evan hurt his knee.")}})
+	if dropped != 2 || len(kept.Facts) != 2 || !kept.Facts[0].Reworded || kept.Facts[1].Reworded {
+		t.Fatalf("dropped %d, kept %+v", dropped, kept.Facts)
+	}
+}
+
+// TestRewordedNeedsSupport takes such a fact in only when the backend says that the quote supports it.
+func TestRewordedNeedsSupport(t *testing.T) {
+	dx := &DocExtraction{Reworded: []*RawFact{{Subject: "Evan", Object: "knee", HasObject: true, Quote: "Evan's knee"},
+		{Subject: "Evan", Object: "elbow", HasObject: true, Quote: "Evan's knee"}}}
+	pp := newPopulation(nil, nil, nil, NewHeuristic(), DefaultPopParams())
+	if err := pp.supportedToo(context.Background(), dx); err != nil {
+		t.Fatal(err)
+	}
+	if len(dx.Facts) != 1 || dx.Facts[0].Object != "knee" || pp.stats["dropped_ungrounded"] != 1 {
+		t.Fatalf("%+v %v", dx.Facts, pp.stats)
 	}
 }
