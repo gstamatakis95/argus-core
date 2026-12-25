@@ -115,8 +115,8 @@ func (t *LoCoMoTalk) open() error {
 	}
 }
 
-// Words is what a message says, with the description of its picture and the words that the picture was found with. Every
-// text is in it exactly as it was published. Only the labels in brackets are ours.
+// Words is what a message says, with the description of its picture and the words that the picture was found with.
+// Every text is in it exactly as it was published. Only the labels in brackets are ours.
 func (t LoCoMoTurn) Words() string {
 	text := t.Text
 	if t.Caption != "" {
