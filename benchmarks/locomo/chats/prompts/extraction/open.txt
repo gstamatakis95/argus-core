@@ -1,0 +1,6 @@
+- Schema mode: OPEN. Use the classes and properties below when they fit. When nothing fits, name a new type or
+  predicate, lower case, so that many other facts could share it:
+  - A type is a short singular noun for a kind of thing.
+  - A predicate is a verb phrase of one to three words in the present tense, or a noun for an attribute. Leave out
+    names, adverbs and how strongly it is felt: "loves", "is a big fan of" and "cannot get enough of" are all "enjoys",
+    "helped Ann find" is "helps", "went to" is "visits". When it happened is told by the time, not by the predicate.
