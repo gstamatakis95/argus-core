@@ -6,11 +6,13 @@ package locomo
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"math"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -21,14 +23,19 @@ import (
 	_ "github.com/gstamatakis95/argus-core/internal/adapters" // the databases a URL can name
 	"github.com/gstamatakis95/argus-core/internal/kit/config"
 	port "github.com/gstamatakis95/argus-core/ports/llmgateway"
+	"github.com/gstamatakis95/argus-core/prompts"
 )
 
 // script judges an answer as right when it has the expected words, and says nothing of use otherwise.
-type script struct{ calls, grades atomic.Int64 }
+type script struct {
+	calls, grades atomic.Int64
+	told          sync.Map // the instructions of every step
+}
 
 // Generate answers one request.
 func (s *script) Generate(_ context.Context, r *gatewayv1.GenerateRequest) (*gatewayv1.GenerateResponse, error) {
 	s.calls.Add(1)
+	s.told.Store(r.GetContext().GetStep(), r.GetSystem())
 	text := "nothing"
 	if r.GetContext().GetStep() == "grade" {
 		s.grades.Add(1)
@@ -269,6 +276,44 @@ func TestAskedOn(t *testing.T) {
 	how := &testsv1.AskOptions{Today: "2024-01-01"}
 	if a, b := askedOn(nil, "2023-10-22"), askedOn(how, "2023-10-22"); a.Today != "2023-10-22" || b.Today != how.Today {
 		t.Errorf("asked on %s and %s", a.Today, b.Today)
+	}
+}
+
+// TestSetup runs with a prompt and guidance of its own, which the model has to be told, and names the setup.
+func TestSetup(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "chats")
+	t.Cleanup(func() {
+		if _, err := prompts.UseFolder(""); err != nil {
+			t.Error(err)
+		}
+	})
+	if err := os.MkdirAll(filepath.Join(dir, "prompts", "ask"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	own := prompts.Text("ask/answer") + "\nThis prompt is our own."
+	file := filepath.Join(dir, "argus.yaml")
+	if err := errors.Join(os.WriteFile(filepath.Join(dir, "prompts", "ask", "answer.txt"), []byte(own), 0o600),
+		os.WriteFile(file, []byte("prompts: "+filepath.Join(dir, "prompts")+
+			"\nsettings: {guidance: {about: {text: These are chats.}}}\n"), 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	c, _, err := config.Load(file, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	live := &script{}
+	o := Options{Config: c, Setup: SetupOf(c, file), Model: func() port.Generator { return live }, Dir: t.TempDir(),
+		Way: Way{AtOnce: true}, Log: func(string) {}}
+	got, err := score(t.Context(), o, []*conversation{calls(t)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	told, _ := live.told.Load("answer")
+	if s, _ := told.(string); !strings.Contains(s, "our own") || !strings.Contains(s, "These are chats.") {
+		t.Errorf("the model was told %q", s)
+	}
+	if got["setup"] != "chats" || SetupOf(config.Config{}, file) != Standard {
+		t.Errorf("setup %v", got["setup"])
 	}
 }
 

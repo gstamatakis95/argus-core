@@ -250,4 +250,8 @@ func TestAskOptions(t *testing.T) {
 	if locomoFile(a) == locomoFile(b) {
 		t.Error("two ways to ask share one committed result")
 	}
+	c := &options{set: []string{"settings.guidance.about.text=chats"}}
+	if locomoFile(c) == locomoFile(b) {
+		t.Error("two setups share one committed result")
+	}
 }

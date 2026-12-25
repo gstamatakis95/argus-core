@@ -36,6 +36,7 @@ type part struct {
 
 // report is a run over some conversations.
 type report struct {
+	setup string
 	after int
 	parts []*part
 }
@@ -167,7 +168,7 @@ func (r *report) scores() M {
 	}
 	loading, asking := r.cost()
 	s := r.spread()
-	return M{"headline": M{"right": s.mean}, "right_each_time": s.right, "unsteady": s.unsteady,
+	return M{"setup": r.setup, "headline": M{"right": s.mean}, "right_each_time": s.right, "unsteady": s.unsteady,
 		"questions": all.asked, "right": all.right, "partly": all.partly,
 		"worded_by_model": worded(r.answers()), "kinds": kinds,
 		"margin_95": []float64{metrics.Round(low, 4), metrics.Round(high, 4)}, "after_sessions": r.after,
@@ -212,6 +213,11 @@ func (r *report) markdown(before []answer) string {
 	fmt.Fprintf(&b, "# LoCoMo, answered by argus\n\n%d of %d answers are right, %.1f%% (between %.1f%% and %.1f%% "+
 		"with 95%% confidence). %d more are partly right.\n", all.right, all.asked, 100*all.share(), 100*low, 100*high,
 		all.partly)
+	if r.setup == Standard {
+		b.WriteString("\nSetup: standard, the prompts that argus is shipped with and no guidance.\n")
+	} else {
+		fmt.Fprintf(&b, "\nSetup: %s, with prompts or guidance of its own.\n", r.setup)
+	}
 	b.WriteString(r.spread().text())
 	since := movedSince(before, as)
 	if n := since.news(); n != "" {

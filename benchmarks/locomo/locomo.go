@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -27,7 +28,8 @@ type M = map[string]any
 
 // Options are the choices of one run.
 type Options struct {
-	Config config.Config // the settings that argus runs with
+	Config config.Config // the settings that argus runs with, its prompts and guidance included
+	Setup  string        // the name of these settings, see SetupOf
 	// Model gives a new view of the kept answers. In one view a request that comes again wants another answer, and in a
 	// new one it gets the first again.
 	Model func() port.Generator
@@ -37,6 +39,22 @@ type Options struct {
 	Ask   *testsv1.AskOptions // how every question is asked, as the Ask screen does when nil
 	Dir   string              // where the report goes, which quotes the data and so is never committed
 	Log   func(string)
+}
+
+// Standard is the setup in which argus has the prompts it is shipped with and nobody told it anything about the data.
+const Standard = "standard"
+
+// SetupOf names the settings of a file, so that scores of different setups are not taken for each other: Standard, or
+// the folder of the file when it brings prompts or guidance of its own.
+func SetupOf(c config.Config, file string) string {
+	if c.Prompts == "" && proto.Size(c.Settings.GetGuidance()) == 0 {
+		return Standard
+	}
+	dir, err := filepath.Abs(filepath.Dir(file))
+	if err != nil {
+		return "own"
+	}
+	return filepath.Base(dir)
 }
 
 // Way is how a run loads and asks. The zero value loads session by session and asks for all that argus knows.
@@ -93,7 +111,7 @@ func score(ctx context.Context, o Options, cs []*conversation) (M, error) {
 	if err := pipeline.Parallel(runs...); err != nil {
 		return nil, err
 	}
-	r := &report{after: o.Way.After, parts: parts}
+	r := &report{setup: cmp.Or(o.Setup, Standard), after: o.Way.After, parts: parts}
 	news, err := r.write(o.Dir)
 	if err != nil {
 		return nil, err

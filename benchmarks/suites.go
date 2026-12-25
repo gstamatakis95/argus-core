@@ -186,9 +186,21 @@ func runReview(ctx context.Context, j *job) (M, error) {
 // locomoTalks is how many conversations a run reads: what the flags say, else one, since each costs money.
 func locomoTalks(o *options) int { return cmp.Or(o.n, 1) }
 
+// locomoSetup names the settings of a run. A file that cannot be read is an error once the suite runs.
+func locomoSetup(o *options) string {
+	c, _, err := config.Load(o.config, o.set)
+	if err != nil {
+		return locomo.Standard
+	}
+	return locomo.SetupOf(c, o.config)
+}
+
 // locomoFile names the committed result for a number of conversations and a way to load and ask.
 func locomoFile(o *options) string {
 	name := cmp.Or(o.setting, "in_turn")
+	if s := locomoSetup(o); s != locomo.Standard {
+		name = s + "-" + name
+	}
 	if o.ask != "" {
 		sum := sha256.Sum256([]byte(o.ask))
 		name += "-" + hex.EncodeToString(sum[:4])
@@ -225,9 +237,13 @@ func runLoCoMoAnswers(ctx context.Context, j *job) (M, error) {
 	if err != nil {
 		return nil, err
 	}
-	return locomo.Run(ctx, locomo.Options{Config: c, Model: j.view, N: locomoTalks(j.opt), Way: way, Ask: how,
+	setup, dir := locomoSetup(j.opt), "locomo-answers"
+	if setup != locomo.Standard {
+		dir += "-" + setup
+	}
+	return locomo.Run(ctx, locomo.Options{Config: c, Setup: setup, Model: j.view, N: locomoTalks(j.opt), Way: way, Ask: how,
 		Again: max(0, j.opt.times-1),
-		Dir:   filepath.Join(j.opt.out, "locomo-answers"), Log: j.log})
+		Dir:   filepath.Join(j.opt.out, dir), Log: j.log})
 }
 
 // publicSuites are the public benchmarks, one suite each.
