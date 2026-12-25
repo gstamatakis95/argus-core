@@ -112,7 +112,7 @@ func ExtractDocument(ctx context.Context, docs Docs, be Backend, docID string, s
 			}
 			if !seenF[k] {
 				seenF[k] = true
-				out.add(f)
+				out.file(f)
 			}
 		}
 		for _, h := range ex.Hints {
@@ -123,8 +123,8 @@ func ExtractDocument(ctx context.Context, docs Docs, be Backend, docID string, s
 	return out, nil
 }
 
-// add files a fact by whether its quote names its object.
-func (dx *DocExtraction) add(f *RawFact) {
+// file takes in a fact by whether its quote names its object.
+func (dx *DocExtraction) file(f *RawFact) {
 	if f.Reworded {
 		dx.Reworded = append(dx.Reworded, f)
 		return

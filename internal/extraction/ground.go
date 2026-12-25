@@ -185,7 +185,8 @@ func (f *RawFact) canReword() bool {
 }
 
 // ground keeps the facts whose quote occurs in the chunk and names their arguments, repairing spans whose offsets
-// are off, and the mentions found where they say. Facts whose object a model named in other words are marked. It returns what it kept and how many facts it dropped.
+// are off, and the mentions found where they say. Facts whose object a model named in other words are
+// marked. It returns what it kept and how many facts it dropped.
 func ground(text string, ex *Extraction) (*Extraction, int) {
 	out := &Extraction{Hints: ex.Hints}
 	dropped := 0

@@ -67,8 +67,8 @@ func TestObjectReferredToWithoutItsNameIsGrounded(t *testing.T) {
 	}
 }
 
-// TestRewordedObject keeps a fact whose object is named in other words than its quote only when it comes with a sentence
-// and is not a number.
+// TestRewordedObject keeps a fact whose object is named in other words than its quote only when it comes with a
+// sentence and is not a number.
 func TestRewordedObject(t *testing.T) {
 	text := "Evan: I messed up my knee playing basketball."
 	mk := func(object, datatype, sentence string) *RawFact {
