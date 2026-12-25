@@ -18,16 +18,22 @@ import (
 // pronouns are the words a reader may give as a name though they name nobody.
 var pronouns = []string{"we", "us", "our", "i", "my", "they", "them", "their", "it", "its"}
 
+// articles are the words in front of a name that are no part of it.
+var articles = []string{"the", "a", "an", "our", "their"}
+
+// fullName drops a leading article: "the Apex plan" is called "Apex plan".
+func fullName(name string) string {
+	words := strings.Fields(name)
+	if len(words) > 1 && slices.Contains(articles, strings.ToLower(words[0])) {
+		words = words[1:]
+	}
+	return strings.Join(words, " ")
+}
+
 // bareName drops a leading article and a trailing type word of the entity's own class branch: "the Apex plan"
 // and "Nordics territory" name "Apex" and "Nordics".
 func (pp *population) bareName(name, cls string) string {
-	words := strings.Fields(name)
-	if len(words) > 1 {
-		switch strings.ToLower(words[0]) {
-		case "the", "a", "an", "our", "their":
-			words = words[1:]
-		}
-	}
+	words := strings.Fields(fullName(name))
 	for _, n := range []int{2, 1} {
 		if len(words) <= n {
 			continue
@@ -91,26 +97,40 @@ func (pp *population) nameless(name, cls string) bool {
 	return slices.Contains(pronouns, strings.ToLower(name)) || cls != "" && pp.typeWord(name, cls)
 }
 
+// shownName is what a new entity is called. A type word at the end stays, because without it "LGBTQ rights" and "LGBTQ
+// support group" would both be "LGBTQ". One in front goes, and so does one behind a number: "claims handler Stefan
+// Bianchi" is "Stefan Bianchi", "T-204 ticket" is "T-204".
+func shownName(name, bare string) string {
+	if full := fullName(name); refKey(bare) == "" && strings.HasPrefix(full, bare+" ") {
+		return full
+	}
+	return bare
+}
+
 // resolve returns the entity a name of a class refers to and whether it was created. "" when the name names
 // no entity (a forbidden name, a pronoun, a type word, or an untyped name nobody knows).
 func (pp *population) resolve(ctx context.Context, name, cls string) (string, bool, error) {
 	bare := pp.bareName(name, cls)
-	k := NameKey(bare)
-	if pp.noEntity[k] || pp.nameless(name, cls) {
+	shown := shownName(name, bare)
+	keys := slices.Compact([]string{NameKey(shown), NameKey(bare)})
+	if pp.nameless(name, cls) || slices.ContainsFunc(keys, func(k string) bool { return pp.noEntity[k] }) {
 		return "", false, nil
 	}
-	name = bare
-	if id, err := pp.forced(ctx, k); id != "" || err != nil {
-		return id, false, err
+	for _, k := range keys {
+		if id, err := pp.forced(ctx, k); id != "" || err != nil {
+			return id, false, err
+		}
 	}
-	cands, err := pp.candidates(ctx, name, k, cls)
+	cands, err := pp.candidates(ctx, bare, keys, cls)
 	if err != nil {
 		return "", false, err
 	}
-	cands = slices.DeleteFunc(cands, func(e *pent) bool { return pp.cannotLink[pair2(k, e.id)] })
+	cands = slices.DeleteFunc(cands, func(e *pent) bool {
+		return slices.ContainsFunc(keys, func(k string) bool { return pp.cannotLink[pair2(k, e.id)] })
+	})
 	for _, e := range cands {
 		if cls == "" || pp.o.IsA(cls, e.class) || pp.o.IsA(e.class, cls) {
-			pp.join(e, name, k, cls)
+			pp.join(e, shown, keys[0], cls)
 			return e.id, false, nil
 		}
 	}
@@ -118,14 +138,14 @@ func (pp *population) resolve(ctx context.Context, name, cls string) (string, bo
 		return "", false, nil
 	}
 	for _, e := range cands {
-		if NameKey(e.name) != k || pp.disjoint(cls, e.class) {
+		if NameKey(e.name) != keys[0] || pp.disjoint(cls, e.class) {
 			continue
 		}
 		current := e.class
-		pp.later(func(ctx context.Context) error { return pp.typeConflict(ctx, e.id, name, current, cls) })
+		pp.later(func(ctx context.Context) error { return pp.typeConflict(ctx, e.id, shown, current, cls) })
 		return e.id, false, nil
 	}
-	return pp.add(ctx, name, cls), true, nil
+	return pp.add(ctx, shown, bare, cls), true, nil
 }
 
 // forced is the entity a reviewer's must-link rule ties a name to, "" when there is none.
@@ -138,25 +158,32 @@ func (pp *population) forced(ctx context.Context, k string) (string, error) {
 	return store.Str(e, "id"), err
 }
 
-// add adds a new entity and indexes it.
-func (pp *population) add(ctx context.Context, name, cls string) string {
+// add adds a new entity and indexes it. Its name without the type word is another name of it.
+func (pp *population) add(ctx context.Context, name, bare, cls string) string {
 	id := textutil.NewIDIn(ctx, knowledge.Entities.IDPrefix)
+	aliases := []string{}
+	if bare != name {
+		aliases = append(aliases, bare)
+	}
 	pp.later(func(ctx context.Context) error {
-		_, err := pp.k.AddEntity(ctx, knowledge.NewEntity{ID: id, ClassID: cls, Name: name, Origin: "agent"})
+		_, err := pp.k.AddEntity(ctx, knowledge.NewEntity{ID: id, ClassID: cls, Name: name, Aliases: aliases,
+			Origin: "agent"})
 		return err
 	})
-	pp.indexEntity(&pent{id: id, name: name, class: cls, status: "active", aliases: []string{}})
+	pp.indexEntity(&pent{id: id, name: name, class: cls, status: "active", aliases: slices.Clone(aliases)})
 	pp.inc("entities_created", 1)
 	return id
 }
 
-// candidates are the active entities with the name. A reference nobody has gets the thing of its class with the same
-// number, and another long name the near misses the backend clusters with it.
-func (pp *population) candidates(ctx context.Context, name, k, cls string) ([]*pent, error) {
+// candidates are the active entities with one of the keys, those with the first one first. A reference nobody has gets
+// the thing of its class with the same number, and another long name the near misses the backend clusters with it.
+func (pp *population) candidates(ctx context.Context, name string, keys []string, cls string) ([]*pent, error) {
 	var cands []*pent
-	for _, e := range pp.entIx[k] {
-		if e.status == "active" {
-			cands = append(cands, e)
+	for _, k := range keys {
+		for _, e := range pp.entIx[k] {
+			if e.status == "active" && !containsEnt(cands, e) {
+				cands = append(cands, e)
+			}
 		}
 	}
 	if len(cands) > 0 || !pp.p.FuzzyNames {
@@ -165,6 +192,7 @@ func (pp *population) candidates(ctx context.Context, name, k, cls string) ([]*p
 	if e := pp.sameRef(name, cls); e != nil {
 		return []*pent{e}, nil
 	}
+	k := NameKey(name)
 	if rlen(k) < 8 {
 		return nil, nil
 	}
