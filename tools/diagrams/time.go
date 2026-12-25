@@ -94,3 +94,50 @@ func changeOrCorrectionPhone(p *phone) {
 		p.Say(draw.Body, "Only one is true. The old belief stays readable for questions about the past.")
 	})
 }
+
+// changelogEntries are the four entries of the example, oldest first: what happened, the day, the value and the reason.
+var changelogEntries = []struct {
+	tone              draw.Tone
+	title, day, value string
+	reason            string
+}{
+	{draw.Source, "First recorded", "1 February", "Starter", "a call says so"},
+	{draw.Source, "Confirmed", "14 February", "Starter", "a second call says the same"},
+	{draw.Source, "Changed", "10 March", "Starter to Scale", "a call: “we moved to Scale”"},
+	{draw.People, "Corrected", "12 March", "Scale to Summit", "Dana read the contract"},
+}
+
+// changelog draws how the versions of three facts read as one list of changes.
+func changelog() *canvas {
+	c := draw.New(960, 330, "The plan of Globex, as a changelog")
+	c.Rule(pt{X: 30, Y: 70}, pt{X: 930, Y: 70})
+	for i, e := range changelogEntries {
+		x := 30 + float64(i)*230
+		c.Dot(pt{X: x + 105, Y: 70}, e.tone)
+		c.Center(x+105, 48, draw.Small, e.day)
+		c.Box(x, 92, 210, 100, e.tone, e.title, e.value, e.reason)
+	}
+	c.Box(30, 236, 440, 64, draw.Store, "Starter", "one fact, two sources")
+	c.Box(490, 236, 210, 64, draw.Quiet, "Scale", "rejected, still readable")
+	c.Box(720, 236, 210, 64, draw.Store, "Summit", "what holds now")
+	for i := range changelogEntries {
+		x := 135 + float64(i)*230
+		c.Arrow("", pt{X: x, Y: 236}, pt{X: x, Y: 192})
+	}
+	return c
+}
+
+// changelogPhone is changelog for a phone.
+func changelogPhone(p *phone) {
+	for i, e := range changelogEntries {
+		if i > 0 {
+			p.Down("")
+		}
+		p.Box(e.tone, e.title, e.day, e.value, e.reason)
+	}
+	p.Skip()
+	p.Say(draw.Strong, "Read from the versions of three facts")
+	p.Box(draw.Store, "Starter", "one fact, two sources")
+	p.Box(draw.Quiet, "Scale", "rejected, still readable")
+	p.Box(draw.Store, "Summit", "what holds now")
+}

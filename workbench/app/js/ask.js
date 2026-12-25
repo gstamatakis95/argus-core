@@ -2,7 +2,7 @@
 // it those facts with the words of their sources. The answer also says how the question was read (which
 // entities, which property, which day in the world, which moment of our knowledge) and lets a person change it.
 import { html, useState, useEffect, useRef, useCallback, api, useData, useOutside, bus, href, timeView, Status, Conf, Quote, toast } from "./ui.js"
-import { FactHistory } from "./temporal.js"
+import { FactHistory } from "./changelog.js"
 import { SaveAsTest } from "./tests.js"
 import { GuideButton } from "./guidance.js"
 
@@ -213,7 +213,7 @@ function Evidence({ c, turn, hot, setHot }) {
       ${c.evidence.length ? c.evidence.map(e => html`<${Quote} ev=${{ ...e, context: null }} factId=${c.id}/>`) : html`<p class="faint small" style="margin-top:.25rem">A person entered this fact. It has no source quote.</p>`}
       <div class="acts small">
         ${c.evidence_count > c.evidence.length && html`<span class="faint">${c.evidence_count - c.evidence.length} more ${c.evidence_count - c.evidence.length === 1 ? "quote" : "quotes"}</span>`}
-        <button class="link" onClick=${() => setHist(true)}>Every belief we held about this</button>
+        <button class="link" onClick=${() => setHist(true)}>Changelog</button>
         <a class="link" href=${href("item", "fact/" + c.id).replace("%2F", "/")}>Open the fact</a></div>
     </div>
     ${hist && html`<${FactHistory} id=${c.id} onClose=${() => setHist(false)}/>`}

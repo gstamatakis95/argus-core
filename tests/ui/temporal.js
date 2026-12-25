@@ -16,6 +16,23 @@ const check = (name, ok, detail = "") => {
   if (!ok) failed++
 }
 
+// Runs in the page: what the changelog says about versions made up here, which the demo data does not have.
+async function told() {
+  const { changes, about } = await import(new URL("changelog.js", document.querySelector("script[type=module][src]").src))
+  const at = n => `2026-01-${String(n).padStart(2, "0")}T09:00:00.000000+00:00`
+  const r = (id, n, value, more) => ({ id, vid: `${id}-${n}`, value, tx_from: at(n), tx_to: null, valid_from: null, valid_to: null, state: "committed", assertion_status: "asserted",
+    author_kind: "agent", author: "population", reason: null, confidence: 0.8, locked: false, object_id: null, property: "plan", here: true, ...more })
+  const ann = { author_kind: "human", author: "Ann" }
+  const plane = { cardinality: "one", rects: [
+    r("a", 1, "Starter", { valid_from: "2026-01-01" }), r("a", 2, "Starter", { valid_from: "2026-01-01", confidence: 0.9 }), r("a", 3, "Starter", { valid_from: "2026-01-01", valid_to: "2026-01-03", state: "superseded" }),
+    r("b", 3, "Scale", { valid_from: "2026-01-03" }), r("b", 4, "Scale", { valid_from: "2026-01-03", state: "rejected", ...ann }), r("c", 4, "Summit", { valid_from: "2026-01-03", ...ann }),
+    r("c", 5, "Summit", { valid_from: "2026-01-02", ...ann }), r("d", 6, "Apex", { state: "pending" }), r("d", 7, "Apex", { state: "retracted" })],
+    sources: [{ id: "q1", fact_id: "a", tx_from: at(1), quote: "one" }, { id: "q2", fact_id: "a", tx_from: at(2), quote: "two" }] }
+  const list = changes(plane), got = list.map(e => e.kind).join(), mine = about(list, plane, "c").map(e => e.kind).join()
+  const want = "withdrawn,held,dates,corrected,replaced,confirmed,first"
+  return [got === want && mine === "dates,corrected,replaced", `${got} | ${mine}`]
+}
+
 async function main() {
   const browser = await chromium.launch()
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: shots ? 2 : 1 })
@@ -65,6 +82,38 @@ async function main() {
   check("fact history lists versions", (await page.$$eval(".fhist ol li", e => e.length)) >= 1)
   await snap("temporal-fact-history", ".modal")
   await page.keyboard.press("Escape")
+
+  // the changelog of a value that changed several times, from the list of facts and on its own page
+  const facts = (await get("/ui/facts?limit=200")).items.filter(f => f.property.cardinality === "one")
+  let changed = null, most = 0
+  for (const f of facts) {
+    const n = new Set((await get(`/temporal/plane/${f.subject.id}/${f.property.id}`)).rects.map(r => r.id)).size
+    if (n > most) {
+      most = n
+      changed = f
+    }
+  }
+  check("a property had several values", most >= 3, `most=${most}`)
+  await page.goto(`${base}/#/item/fact/${changed.id}`)
+  await page.waitForSelector(".clog li")
+  const kinds = () => page.$$eval(".clog li", els => els.map(e => e.dataset.kind))
+  const every = await kinds()
+  check("changelog goes back to the first value", every.at(-1) === "first" && every.filter(k => k === "replaced").length >= 2, every.join())
+  check("changelog shows old and new", (await page.$$eval(".clog li[data-kind=replaced] .what", els => els.every(e => e.querySelector("s") && e.querySelector("b")))))
+  check("changelog quotes its sources", (await page.$$(".clog .quote")).length >= 2)
+  await snap("temporal-changelog")
+  await page.click(".clog .seg button")
+  check("changelog of one value is shorter", (await kinds()).length < every.length)
+  await page.goto(`${base}/#/facts`)
+  await page.click("table.list button:text('Changelog')")
+  await page.waitForSelector(".modal .clog li")
+  await page.keyboard.press("j")
+  check("changelog opens over the list of facts", (await page.$$(".modal .clog li")).length >= 1)
+  await page.keyboard.press("Escape")
+  check("changelog closes", !(await page.$(".modal")))
+  check("changes are named for what they are", ...await page.evaluate(told))
+  await page.goto(`${base}/#/entities/${best.id}`)
+  await page.waitForSelector(".scrub input")
 
   // scrub what we knew
   const n = await page.$eval(".scrub input", el => +el.max)

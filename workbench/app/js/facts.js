@@ -3,6 +3,7 @@ import { html, useState, useEffect, useRef, api, act, reviewer, useData, Loading
   EntityPicker, ClassSelect, Modal, href, go, plural, toast, factValue, STATUS_LABEL, af, openSource } from "./ui.js"
 
 import { Marks, AssignMenu, SavedViews, ExportMenu } from "./team.js"
+import { ChangelogButton } from "./changelog.js"
 import { GuideButton } from "./guidance.js"
 
 const STANCE = { asserted: "Stated as true", negated: "Stated as not true", hypothetical: "Being considered", requested: "Asked for" }
@@ -60,7 +61,7 @@ export function FactEditor({ f, properties, onDone }) {
 }
 
 // Everything about one fact: the statement, its status, why the agents believed it, and the fixes.
-export function FactBody({ f, properties, quotes = 2, showTriple = true, editing, setEditing }) {
+export function FactBody({ f, properties, quotes = 2, showTriple = true, log = true, editing, setEditing }) {
   const [own, setOwn] = useState(false)
   const isEditing = editing ?? own, setEd = setEditing || setOwn
   const gone = f.state !== "committed" && f.state !== "pending"
@@ -81,6 +82,7 @@ export function FactBody({ f, properties, quotes = 2, showTriple = true, editing
         e.stopPropagation()
         setEd(true)
       }}>Edit</button>`}
+      ${log && html`<${ChangelogButton} id=${f.id}/>`}
       <${Marks} kind="fact" id=${f.id} label=${`${f.subject ? f.subject.name : "?"}, ${f.property.label}, ${factValue(f)}`}/>
     </div>
     ${(f.evidence || []).slice(0, quotes).map(ev => html`<${Quote} ev=${ev} factId=${f.id}/>`)}
@@ -163,7 +165,7 @@ export function FactsView({ query, graph }) {
   })
   useEffect(() => {
     const k = e => {
-      if (e.target.closest("input, textarea, select") || e.metaKey || e.ctrlKey || e.altKey || !rows.length) return
+      if (e.target.closest("input, textarea, select") || e.metaKey || e.ctrlKey || e.altKey || !rows.length || document.querySelector(".modal")) return
       const f = rows[cur]
       const tag = s => f && act(() => api("/review/tags", { method: "POST", body: { kind: "fact", id: f.id, review: s, reviewer: reviewer() } }), `Marked ${STATUS_LABEL[s].toLowerCase()}`)
       const move = d => {
@@ -240,6 +242,7 @@ export function FactsView({ query, graph }) {
               <${Lock} on=${f.locked}/>
               <${Marks} kind="fact" id=${f.id} label=${`${f.subject ? f.subject.name : "?"}, ${f.property.label}, ${factValue(f)}`}/>
               ${!gone && editing !== f.id && html`<button class="btn sm quiet" onClick=${() => setEditing(f.id)}>Edit</button>`}
+              <${ChangelogButton} id=${f.id}/>
             </div>
             ${editing === f.id && html`<${FactEditor} f=${f} properties=${props} onDone=${() => setEditing(null)}/>`}</td>
           <td>${f.evidence.slice(0, 1).map(ev => html`<${Quote} ev=${ev} factId=${f.id}/>`)}
