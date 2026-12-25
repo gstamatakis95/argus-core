@@ -58,3 +58,26 @@ func TestDayOfTheSource(t *testing.T) {
 		t.Errorf("the day of the source: %q", got)
 	}
 }
+
+// TestSaidOnce leaves out a fact whose only source is a passage that the model reads anyway.
+func TestSaidOnce(t *testing.T) {
+	quote := func(doc, text string) Quote { return Quote{DocID: doc, Quote: text} }
+	from := func(n int, value, review, until string, quotes ...Quote) Citation {
+		c := said(n, value, "asserted", until)
+		c.Review, c.Evidence, c.EvidenceCount = review, quotes, len(quotes)
+		return c
+	}
+	here, there := quote("d1", "we use Slack"), quote("d2", "Slack it is")
+	passage := Citation{N: 6, Kind: kindPassage, Text: "Call",
+		Evidence: []Quote{quote("d1", "Globex: we use Slack and like it")}}
+	e := &evidence{r: &run{cites: &cites{list: []Citation{from(1, "read here", "UNREVIEWED", "", here),
+		from(2, "read there too", "UNREVIEWED", "", here, there), from(3, "accepted", "ACCEPTED", "", here),
+		from(4, "ended", "UNREVIEWED", "2026-06-01", here), from(5, "without a quote", "UNREVIEWED", ""), passage}}}}
+	got := e.told()
+	for value, want := range map[string]bool{"read here": false, "read there too": true, "accepted": true,
+		"ended": true, "without a quote": true, "we use Slack and like it": true} {
+		if strings.Contains(got, value) != want {
+			t.Errorf("%s: want %v in\n%s", value, want, got)
+		}
+	}
+}

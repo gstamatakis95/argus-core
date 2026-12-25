@@ -143,17 +143,37 @@ func (e *evidence) rows() string {
 	return strings.Join(out, "\n")
 }
 
-// told are the sources with the passages first, since the facts were read from them and can be loose or incomplete.
+// told are the sources with the passages first, since the facts were read from them and can be loose or incomplete. A
+// fact that was read from a passage above and adds nothing to it is left out: the model reads the passage itself, and
+// the same source said twice, the second time in the words of another model, only weighs more than it should.
 func (e *evidence) told() string {
 	var passages, others []string
+	shown := map[string][]string{}
 	for _, c := range e.r.cites.list {
 		if c.Kind == kindPassage {
 			passages = append(passages, e.row(c))
-		} else {
+			q := c.Evidence[0]
+			shown[q.DocID] = append(shown[q.DocID], q.Quote)
+		}
+	}
+	for _, c := range e.r.cites.list {
+		if c.Kind != kindPassage && !c.repeats(shown) {
 			others = append(others, e.row(c))
 		}
 	}
 	return strings.Join(append(passages, others...), "\n")
+}
+
+// repeats tells whether a fact says no more than the passages shown, by document. One given for comparison with today,
+// that a person looked at, that ended, or that has a source elsewhere does.
+func (c Citation) repeats(shown map[string][]string) bool {
+	if c.Kind != kindFact || c.CitedFact == nil || c.Role == "today" || reviewed(c.Review) || c.Locked ||
+		c.ValidTo != "" || c.EvidenceCount > len(c.Evidence) {
+		return false
+	}
+	return len(c.Evidence) > 0 && !slices.ContainsFunc(c.Evidence, func(q Quote) bool {
+		return !slices.ContainsFunc(shown[q.DocID], func(text string) bool { return strings.Contains(text, q.Quote) })
+	})
 }
 
 // key names a summary or an inference among the citations, whose ids are those of other things.
