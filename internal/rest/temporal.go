@@ -350,32 +350,6 @@ func alive(vs []store.Row) []store.Row {
 	return out
 }
 
-// planeRoute answers GET /temporal/plane/{eid}/{pid}: every version of every fact of one subject and property.
-func (g *API) planeRoute(c *call) (any, error) {
-	l, lab, err := g.temporalReads(c)
-	if err != nil {
-		return nil, err
-	}
-	eid, pid := c.path("eid"), c.path("pid")
-	vs, err := l.stores[0].Range(c.ctx, store.Window{Kind: "assertions", Limit: 200000})
-	if err != nil {
-		return nil, err
-	}
-	rects := []map[string]any{}
-	for _, v := range vs {
-		d := store.Map(v, "data")
-		if d["subject_id"] != eid || d["property_id"] != pid {
-			continue
-		}
-		f := lab.fact(d)
-		rects = append(rects, map[string]any{"id": v["id"], "vid": v["vid"], "value": f["value"],
-			"state": f["state"], "assertion_status": f["assertion_status"], "valid_from": v["valid_from"],
-			"valid_to": v["valid_to"], "tx_from": v["tx_from"], "tx_to": v["tx_to"], "author_kind": v["author_kind"],
-			"author": v["author"], "reason": v["reason"]})
-	}
-	return map[string]any{"entity": lab.ent(eid), "property": lab.prop(pid), "rects": rects}, nil
-}
-
 // checkRoute answers GET /temporal/check: the structural invariants of every version log.
 func (g *API) checkRoute(c *call) (any, error) {
 	l, err := g.vlogOf(c.ctx)

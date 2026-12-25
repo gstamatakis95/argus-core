@@ -8,6 +8,7 @@ import { FactsView, Triple } from "./facts.js"
 import { Loading } from "./ui.js"
 import { SourcesView, DocumentView, SourceDrawer } from "./sources.js"
 import { ReviewView } from "./review.js"
+import { Changelog } from "./changelog.js"
 import { HistoryView } from "./history.js"
 import { GuidanceView, GuideDialog } from "./guidance.js"
 import { InboxView, DiscussionsView, TeamView } from "./work.js"
@@ -126,7 +127,8 @@ function ItemView({ id, graph }) {
   const state = useData(() => api(`/ui/facts/${id}`), [id])
   return html`<${Loading} state=${state}>${f => html`<div>
     <div class="crumbs" style="margin-bottom:.5rem"><a href=${href("facts")}>Facts</a><i>›</i>${f.subject && html`<a href=${href("entities", f.subject.id)}>${f.subject.name}</a>`}<span class="grow"></span><${WatchButton} kind="fact" id=${id} label="this fact" sm=${true}/></div>
-    <div class="panel" style="padding:.875rem 1rem"><${FactBody} f=${f} properties=${graph.properties} quotes=${4}/></div>
+    <div class="panel" style="padding:.875rem 1rem"><${FactBody} f=${f} properties=${graph.properties} quotes=${4} log=${false}/></div>
+    <h3 style="margin:1.125rem 0 .375rem">Changelog</h3><div class="panel" style="padding:.75rem 1rem"><${Changelog} id=${id} key=${id}/></div>
     <h3 style="margin:1.125rem 0 .375rem">Assigned to</h3><${AssignControl} kind="fact" id=${id}/>
     <h3 style="margin:1.125rem 0 .5rem">Discussion</h3><${Discussion} kind="fact" id=${id} key=${id}/></div>`}<//>`
 }
