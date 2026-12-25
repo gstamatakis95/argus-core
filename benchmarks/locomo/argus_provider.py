@@ -43,7 +43,7 @@ def namespace_of(user_id):
 
 
 def turns_of(content):
-    """The turns of a session, which the benchmark hands over as JSON."""
+    """The turns of a session, which the benchmark hands over as JSON. Their texts stay exactly as they are."""
     found = json.loads(content)
     if isinstance(found, dict):
         found = next(v for v in found.values() if isinstance(v, list))
@@ -52,6 +52,8 @@ def turns_of(content):
         text = turn.get("text") or ""
         if turn.get("blip_caption"):
             text += f" [shares a picture: {turn['blip_caption']}]"
+        if turn.get("query"):
+            text += f" [picture found with: {turn['query']}]"
         out.append({"speaker": turn.get("speaker"), "text": text})
     return out
 

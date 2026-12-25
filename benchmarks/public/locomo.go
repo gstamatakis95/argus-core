@@ -115,11 +115,15 @@ func (t *LoCoMoTalk) open() error {
 	}
 }
 
-// words is what a message says, exactly as it was published, with a description of the picture sent along.
-func (t LoCoMoTurn) words() string {
+// Words is what a message says, with the description of its picture and the words that the picture was found with. Every
+// text is in it exactly as it was published. Only the labels in brackets are ours.
+func (t LoCoMoTurn) Words() string {
 	text := t.Text
 	if t.Caption != "" {
 		text += " [shares a picture: " + t.Caption + "]"
+	}
+	if t.Query != "" {
+		text += " [picture found with: " + t.Query + "]"
 	}
 	return text
 }
@@ -128,7 +132,7 @@ func (t LoCoMoTurn) words() string {
 func (t *LoCoMoTalk) document(s LoCoMoSession) (string, error) {
 	turns := make([]M, len(s.Turns))
 	for i, x := range s.Turns {
-		turns[i] = M{"speaker": x.Speaker, "text": x.words()}
+		turns[i] = M{"speaker": x.Speaker, "text": x.Words()}
 	}
 	return jsonText(M{"title": "Chat of " + s.At.Format("2 January 2006"), "date": s.At.Format(time.DateOnly),
 		"turns": turns})
@@ -158,7 +162,7 @@ func (t *LoCoMoTalk) index(ctx context.Context, env *pipeline.Env) (*locomoIndex
 			return nil, err
 		}
 		for _, u := range s.Turns {
-			x.turns[u.ID] = [2]string{id, u.Speaker + ": " + u.words()}
+			x.turns[u.ID] = [2]string{id, u.Speaker + ": " + u.Words()}
 		}
 	}
 	gw := llmgateway.New(nil)

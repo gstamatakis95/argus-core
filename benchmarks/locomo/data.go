@@ -45,26 +45,13 @@ type conversation struct {
 	questions []question
 }
 
-// says is a turn with what its picture shows and the words that the picture was found with. Every text of the data is
-// in it exactly as it was published. Only the labels in brackets are ours.
-func says(t public.LoCoMoTurn) string {
-	text := t.Text
-	if t.Caption != "" {
-		text += " [shares a picture: " + t.Caption + "]"
-	}
-	if t.Query != "" {
-		text += " [picture found with: " + t.Query + "]"
-	}
-	return text
-}
-
 // sessionOf writes a session down.
 func sessionOf(id string, s public.LoCoMoSession) (session, error) {
 	out := session{ref: fmt.Sprintf("%s-%d", id, s.N), title: "Chat of " + s.At.Format("Monday, 2 January 2006, 15:04"),
 		day: s.At.Format(time.DateOnly), turns: map[string]string{}}
 	turns := make([]map[string]string, len(s.Turns))
 	for i, t := range s.Turns {
-		out.turns[t.ID] = says(t)
+		out.turns[t.ID] = t.Words()
 		out.texts = append(out.texts, t.Speaker, t.Text, t.Caption, t.Query)
 		turns[i] = map[string]string{"speaker": t.Speaker, "text": out.turns[t.ID]}
 	}
