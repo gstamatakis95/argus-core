@@ -48,6 +48,17 @@ func TestFolder(t *testing.T) {
 	}
 }
 
+// TestChats reads the prompts that LoCoMo brings for private chats, which must still fit the shipped ones.
+func TestChats(t *testing.T) {
+	names, err := UseFolder(filepath.Join("..", "benchmarks", "locomo", "chats", "prompts"))
+	if err != nil || !slices.Equal(names, []string{"ask/answer", "extraction/open"}) {
+		t.Errorf("%v %v", names, err)
+	}
+	if _, err := UseFolder(""); err != nil {
+		t.Error(err)
+	}
+}
+
 // TestRefused names what is wrong with a folder.
 func TestRefused(t *testing.T) {
 	for _, c := range [][3]string{

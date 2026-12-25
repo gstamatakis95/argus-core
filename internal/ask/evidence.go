@@ -143,6 +143,19 @@ func (e *evidence) rows() string {
 	return strings.Join(out, "\n")
 }
 
+// told are the sources with the passages first, since the facts were read from them and can be loose or incomplete.
+func (e *evidence) told() string {
+	var passages, others []string
+	for _, c := range e.r.cites.list {
+		if c.Kind == kindPassage {
+			passages = append(passages, e.row(c))
+		} else {
+			others = append(others, e.row(c))
+		}
+	}
+	return strings.Join(append(passages, others...), "\n")
+}
+
 // key names a summary or an inference among the citations, whose ids are those of other things.
 func (c Citation) key() string {
 	return c.Kind + ":" + c.ID
@@ -186,13 +199,14 @@ func (r *run) widen(e *evidence) error {
 	return r.find(e, r.q)
 }
 
-// find adds the best passages for a text, as many as the question or the settings allow.
+// find adds the best passages for a text, as many as the question or the settings allow. A day in the question does not
+// bound them: what happened on the 4th may be told on the 5th, and every passage says from when it is.
 func (r *run) find(e *evidence, text string) error {
 	n := atMost(r.req.MaxPassages, int(kset.Effective(r.ctx).GetAsk().GetPassages()))
 	if n == 0 || !yes(r.req.Passages, true) {
 		return nil
 	}
-	return r.addPassages(e, text, n, r.when())
+	return r.addPassages(e, text, n, r.within())
 }
 
 // searchMore runs the searches a model asked for and tells whether they brought anything new.
