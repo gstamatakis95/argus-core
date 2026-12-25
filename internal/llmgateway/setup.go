@@ -68,7 +68,7 @@ func Build(ctx context.Context, o Options) (*Domain, error) {
 		limiter.DB = mem.Open("memory://llm-"+rand.Text(), Schema)
 	}
 	budget := cmp.Or(o.Models.BudgetUSD, defaultCap)
-	s.Use(kset.Guard{}, port.Telemetry{}, port.Limits{Limiter: limiter}, port.Backoff{Base: time.Second, Max: 4},
+	s.Use(kset.Guard{}, port.Telemetry{}, port.Limits{Limiter: limiter}, port.Backoff{Base: time.Second, Max: 5},
 		port.Budget{Ledger: &softLedger{Ledger: ledger}, DefaultCap: budget})
 	prices := adapter.ClaudePrices.With(o.Models.Prices)
 	s.PriceWith(func(model string, u *gatewayv1.Usage) {

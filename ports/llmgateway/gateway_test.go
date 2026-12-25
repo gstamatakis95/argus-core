@@ -161,3 +161,26 @@ func TestServes(t *testing.T) {
 		t.Error("a model that cannot embed counts as one that can")
 	}
 }
+
+// TestWaitsGrowPastAShortRequest waits longer each time although the provider asks for a second every time, and as long
+// as it asks for when that is more.
+func TestWaitsGrowPastAShortRequest(t *testing.T) {
+	b := Backoff{Base: time.Second, Max: 5}
+	for _, c := range []struct {
+		attempt  int
+		asked    time.Duration
+		decision Decision
+		wait     time.Duration
+	}{
+		{1, 0, Retry, time.Second},
+		{3, time.Second, Retry, 4 * time.Second},
+		{4, time.Second, Retry, 8 * time.Second},
+		{1, 30 * time.Second, Retry, 30 * time.Second},
+		{5, time.Second, Fallback, 0},
+	} {
+		call := &Call{Attempt: c.attempt, Err: &Transient{Err: errors.New("busy"), RetryAfter: c.asked}}
+		if d, wait := b.OnError(context.Background(), call); d != c.decision || wait != c.wait {
+			t.Errorf("attempt %d, asked for %v: %v after %v, want %v", c.attempt, c.asked, d, wait, c.wait)
+		}
+	}
+}

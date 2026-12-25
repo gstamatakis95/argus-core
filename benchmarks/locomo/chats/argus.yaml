@@ -1,0 +1,45 @@
+# LoCoMo with argus set up for private chats: the models of the suite, a few prompts of its own, and guidance as anybody
+# can write it for a namespace. The texts say what kind of data this is. They say nothing about the questions, the right
+# answers or the judge. Scores with this file are kept apart from those with the standard prompts.
+prompts: benchmarks/locomo/chats/prompts
+settings:
+  extraction: {backend: model}
+  guidance:
+    about:
+      text: >-
+        These are private chats between two friends, one transcript for each time they talk. They tell each other about
+        their lives, and most of it is worth knowing later: what they did and when, their plans, family, friends, pets,
+        work, studies, health, hobbies, belongings, likes, feelings and reasons. "Shares a picture" is followed by a
+        description of the picture. "Picture found with" is followed by words that a search was made with, which nobody
+        said.
+    facts:
+      text: |-
+        - What people tell about themselves and those close to them is knowledge, not small talk. Greetings, thanks,
+          praise and wishes are small talk.
+        - Prefer facts about a person, with that person as the subject. Read one message for all it tells: what
+          happened, with whom, where, when, why, and what came of it.
+        - A picture says something about the person who shares it only together with what they write about it. Report no
+          fact that rests on the description of a picture alone, and none that rests on the search words.
+    entities:
+      replace: true
+      text: |-
+        - Everybody in these chats is a "person", and an animal is a "pet" when it lives with somebody. What they do,
+          make and are to each other are facts about them, not types.
+        - Name a thing by its full name, or in the words that tell it apart from others of its kind: "book club for
+          nurses", "trip to Lisbon", "Ann's puzzle". A feeling, a remark or a whole sentence is no entity.
+  llm:
+    models:
+      all: {model: anthropic/claude-haiku-5.5}
+      steps:
+        # With less room these answers are cut off, and asked and paid twice.
+        extract: {model: mistralai/mistral-5-flash, max_tokens: 64000}
+        canon_types: {model: anthropic/claude-haiku-5.5, max_tokens: 64000}
+        canon_preds: {model: anthropic/claude-haiku-5.5, max_tokens: 64000}
+        answer: {model: openai/gpt-oss-120b, effort: medium}
+        grade: {model: google/gemini-2.5-flash-lite}
+models:
+  providers:
+    - {name: openrouter, kind: openai, url: https://openrouter.ai/api/v1, key_env: OPENROUTER_API_KEY}
+  routes:
+    generate: [openrouter]
+    decide: [openrouter]

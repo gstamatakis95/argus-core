@@ -3,6 +3,7 @@
 package extraction
 
 import (
+	"context"
 	"testing"
 
 	"github.com/gstamatakis95/argus-core/internal/registry"
@@ -39,5 +40,42 @@ func TestNamesAndTypeWords(t *testing.T) {
 		if got := pp.nameless(c.name, c.cls); got != c.nameless {
 			t.Errorf("%s names nothing: %v", c.name, got)
 		}
+	}
+}
+
+// TestTypeWordsTellNamesApart keeps things apart that share a name only once their type words are gone, and still finds
+// a thing by its name without the type word.
+func TestTypeWordsTellNamesApart(t *testing.T) {
+	o := &registry.Ontology{Classes: map[string]*registry.ClassDef{
+		"rights": {ID: "rights", Label: "rights", Status: "active"},
+		"group":  {ID: "group", Label: "support group", Status: "active"},
+		"plan":   {ID: "plan", Label: "plan", Status: "active"}}}
+	pp := &population{o: o, clsIx: map[string]string{"right": "rights", "support group": "group", "plan": "plan"},
+		stats: map[string]int{}, ents: map[string]*pent{}, entIx: map[string][]*pent{}, refIx: map[string][]*pent{}}
+	ids := map[string]string{}
+	for _, c := range []struct {
+		name, cls, shown string
+		created          bool
+	}{
+		{"LGBTQ rights", "rights", "LGBTQ rights", true},
+		{"LGBTQ support group", "group", "LGBTQ support group", true},
+		{"the Apex plan", "plan", "Apex plan", true},
+		{"Apex", "plan", "Apex plan", false},
+		{"our Apex plan", "plan", "Apex plan", false},
+		{"Basic", "plan", "Basic", true},
+		{"Basic plan", "plan", "Basic", false},
+		{"T-20417 plan", "plan", "T-20417", true},
+	} {
+		id, created, err := pp.resolve(context.Background(), c.name, c.cls)
+		if err != nil || created != c.created || id == "" {
+			t.Fatalf("%s: %q created %v, %v", c.name, id, created, err)
+		}
+		if got := pp.ents[id].name; got != c.shown {
+			t.Errorf("%s is called %q, want %q", c.name, got, c.shown)
+		}
+		ids[c.name] = id
+	}
+	if ids["LGBTQ rights"] == ids["LGBTQ support group"] || ids["Apex"] != ids["the Apex plan"] {
+		t.Errorf("wrong things are one: %v", ids)
 	}
 }

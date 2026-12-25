@@ -1,12 +1,9 @@
 // Both time axes in the workbench: the time bar that moves every screen to a point in time, an entity's
-// timeline, the valid-by-known chart of one property, the history of one fact, and the compare screen.
-import { named, doer, html, useState, useEffect, useRef, useCallback, useMemo, api, useData, useOutside, bus, href, timeView, Modal, Loading, toast, act, reviewer, plural } from "./ui.js"
+// timeline, the valid-by-known chart of one property, and the compare screen.
+import { named, html, useState, useEffect, useRef, useCallback, useMemo, api, useData, useOutside, bus, href, timeView, Modal, Loading, plural } from "./ui.js"
+import { ms, day, moment, span, FactHistory } from "./changelog.js"
 
 const DAY = 86400000
-const ms = v => (v ? new Date(v.length === 10 ? v + "T00:00:00Z" : v).getTime() : null)
-const day = v => (v ? new Date(ms(v)).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "")
-const moment = v => (v ? new Date(v).toLocaleString([], { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "")
-const span = (f, t) => (f || t ? `${f ? day(f) : "unknown start"} to ${t ? day(t) : "now"}` : "no dates known")
 const localInput = iso => {
   if (!iso) return ""
   const d = new Date(iso)
@@ -152,38 +149,9 @@ export function EntityTimeline({ entityId }) {
   </section>`
 }
 
-// ---- the history of one fact: every belief we held about it ---------------------------------------------
+// The fields of a version that the compare screen names, null for the ones it leaves out.
 const FIELD = { valid: "when it was true", valid_from: null, valid_to: null, status: "state", confidence: "confidence", locked: "locked", features: null,
   object_id: "points to", value: "value", value_norm: null, property_id: "property", subject_id: "subject", assertion_status: "reading", merged_into: "merged into", ontology_version: null }
-const STATE = { committed: "available", superseded: "ended", pending: "held back", rejected: "rejected", retracted: "withdrawn", merged: "merged into another fact" }
-
-export function FactHistory({ id, onClose }) {
-  const state = useData(() => api(`/temporal/history/fact/${id}`), [id])
-  const [edit, setEdit] = useState(null)
-  const off = timeView.active()
-  return html`<${Modal} title="History of this fact" onClose=${onClose}><div class="fhist">
-    <${Loading} state=${state}>${d => {
-      const last = d.versions[d.versions.length - 1]
-      return html`<p class="dim" style="margin:2px 0 .75rem">${last.label}</p>
-      <ol>${d.versions.map((v, i) => html`<li class=${v.tx_to ? "" : "cur"}>
-        <div class="row"><b>${i === 0 ? "First recorded" : v.tx_to ? "Changed" : "Current belief"}</b><span class="faint small">${moment(v.tx_from)}${v.tx_to ? " until " + moment(v.tx_to) : ""}</span>
-          <span class="grow"></span><span class="tag">${v.author_kind === "agent" ? doer(v.author, v.author_kind) : `${WHO[v.author_kind] || v.author_kind}${v.author && v.author_kind === "human" ? ": " + v.author : ""}`}</span></div>
-        <div class="small">True ${span(v.valid_from, v.valid_to)}. ${STATE[v.fact.state] ? "State: " + STATE[v.fact.state] + "." : ""}</div>
-        ${i > 0 && html`<ul class="small">${Object.entries(v.changed).filter(([k]) => FIELD[k]).map(([k, c]) => html`<li>${FIELD[k]}: ${k === "valid" ? html`${span(...c.from)} <i>became</i> ${span(...c.to)}`
-          : k === "status" ? html`${STATE[c.from] || c.from} <i>became</i> ${STATE[c.to] || c.to}` : html`${String(c.from)} <i>became</i> ${String(c.to)}`}</li>`)}</ul>`}
-        ${v.reason && html`<div class="faint small">Why: ${v.reason}</div>`}</li>`)}</ol>
-      ${edit ? html`<form class="row" style="margin-top:.75rem;flex-wrap:wrap" onSubmit=${e => {
-        e.preventDefault()
-        act(() => api(`/temporal/facts/${id}/validity`, { method: "POST", body: { valid_from: edit.f || null, valid_to: edit.t || null, reviewer: reviewer(), reason: "set in the workbench" } }), "Saved when this fact was true. It is locked now.").then(r => r && (setEdit(null), state.reload()))
-      }}>
-          <label class="small">True from <input class="field" type="date" value=${edit.f} onInput=${e => setEdit({ ...edit, f: e.target.value })}/></label>
-          <label class="small">until <input class="field" type="date" value=${edit.t} onInput=${e => setEdit({ ...edit, t: e.target.value })}/></label>
-          <button class="btn primary">Save</button><button type="button" class="btn quiet" onClick=${() => setEdit(null)}>Cancel</button></form>`
-        : html`<div class="row" style="margin-top:.875rem"><button class="btn" disabled=${off} title=${off ? "Go back to now to edit" : ""} onClick=${() => setEdit({ f: (last.valid_from || "").slice(0, 10), t: (last.valid_to || "").slice(0, 10) })}>Set when it was true</button>
-          <a class="btn quiet" href=${href("item", "fact/" + id)} onClick=${onClose}>Open the fact</a><span class="grow"></span><button class="btn quiet" onClick=${onClose}>Close</button></div>`}`
-    }}<//>
-  </div><//>`
-}
 
 // ---- both axes at once: what we believed (up) about when it was true (across) ---------------------------
 const COLORS = ["var(--c0)", "var(--c1)", "var(--c2)", "var(--c3)", "var(--c4)", "var(--c5)", "var(--c6)", "var(--c7)"]
@@ -192,7 +160,7 @@ function PlaneDialog({ entityId, lane, onClose }) {
   const [hover, setHover] = useState(null)
   return html`<${Modal} title=${`${lane.property}: what we believed, and when`} onClose=${onClose}><div class="plane">
     <${Loading} state=${state}>${d => {
-      const rects = d.rects.filter(r => !["merged", "rejected", "retracted", "pending"].includes(r.state) && r.assertion_status === "asserted")
+      const rects = d.rects.filter(r => r.here && !["merged", "rejected", "retracted", "pending"].includes(r.state) && r.assertion_status === "asserted")
       if (!rects.length) return html`<div class="empty"><b>Nothing to draw</b>No available value has been recorded for this property.</div>`
       const now = Date.now(), W = 640, H = 300, L = 118, B = 30
       let vlo = Math.min(...rects.map(r => ms(r.valid_from) ?? now)), vhi = Math.max(now, ...rects.map(r => ms(r.valid_to) ?? ms(r.valid_from) ?? now))
