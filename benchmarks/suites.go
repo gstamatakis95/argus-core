@@ -241,7 +241,8 @@ func runLoCoMoAnswers(ctx context.Context, j *job) (M, error) {
 	if setup != locomo.Standard {
 		dir += "-" + setup
 	}
-	return locomo.Run(ctx, locomo.Options{Config: c, Setup: setup, Model: j.view, N: locomoTalks(j.opt), Way: way, Ask: how,
+	return locomo.Run(ctx, locomo.Options{Config: c, Setup: setup, Model: j.view, N: locomoTalks(j.opt), Way: way,
+		Ask:   how,
 		Again: max(0, j.opt.times-1),
 		Dir:   filepath.Join(j.opt.out, dir), Log: j.log})
 }
