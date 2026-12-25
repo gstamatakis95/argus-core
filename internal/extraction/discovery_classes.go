@@ -182,6 +182,13 @@ func (d *Discovery) containment(ctx context.Context, cand strset, g *groups[stri
 	}
 }
 
+// keepsApart tells whether a verdict outweighs that two type words name mostly the same things. One kind inside another
+// has to be more likely than not, since then most instances are shared too. To be told that the words mean different
+// things takes more, because the shared instances speak against it.
+func keepsApart(verdict string, sure float64) bool {
+	return (verdict == "narrower" || verdict == "broader") && sure >= 0.5 || verdict == "different" && sure >= 0.8
+}
+
 // container is the type word among others whose instances contain most of a's, when the backend does not
 // call them different or nested.
 func (d *Discovery) container(ctx context.Context, a string, others []string, g *groups[string],
@@ -200,7 +207,7 @@ func (d *Discovery) container(ctx context.Context, a string, others []string, g 
 			continue
 		}
 		v, c := d.same(ctx, d.card(a), d.card(b))
-		if v == "narrower" || v == "broader" || (v == "different" && c >= 0.8) {
+		if keepsApart(v, c) {
 			continue
 		}
 		if best == "" || inter > bestN {
