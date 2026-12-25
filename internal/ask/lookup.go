@@ -811,6 +811,11 @@ func (r *run) settles(f Fact) bool {
 	return len(r.u.Ambiguous) == 0
 }
 
+// met tells whether an entity of the question, or another one with its name, is among the ends of facts.
+func (r *run) met(e factview.Entity, ends map[string]bool) bool {
+	return slices.ContainsFunc(r.u.Entities, func(x factview.Entity) bool { return x.Name == e.Name && ends[x.ID] })
+}
+
 // single answers with one fact, and how long it held.
 func (r *run) single(f Fact) {
 	lead := strings.TrimLeft(r.scope, ", ")
@@ -872,7 +877,7 @@ func (r *run) coverageNotes(shown []Fact) {
 		}
 	}
 	for _, e := range r.u.Entities {
-		if !ends[e.ID] {
+		if !r.met(e, ends) {
 			r.notes = append(r.notes, e.Name+" was recognised in the question but is not part of these facts. "+
 				"Questions that combine two conditions are not supported yet.")
 		}

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
@@ -20,6 +21,9 @@ var pronouns = []string{"we", "us", "our", "i", "my", "they", "them", "their", "
 
 // articles are the words in front of a name that are no part of it.
 var articles = []string{"the", "a", "an", "our", "their"}
+
+// determiners are words that point at a thing and are no name of it, whatever their case.
+var determiners = append([]string{"this", "that", "these", "those", "my", "your", "his", "her"}, articles...)
 
 // fullName drops a leading article: "the Apex plan" is called "Apex plan".
 func fullName(name string) string {
@@ -158,11 +162,22 @@ func (pp *population) forced(ctx context.Context, k string) (string, error) {
 	return store.Str(e, "id"), err
 }
 
-// add adds a new entity and indexes it. Its name without the type word is another name of it.
+// shortName tells whether a name without its type word is a name of its own that nothing else has: "Apex" of "Apex
+// plan" is, "tasty and easy" of a recipe and "Ann's family" of a trip are not.
+func (pp *population) shortName(bare string) bool {
+	for w := range strings.FieldsSeq(bare) {
+		if r, _ := utf8.DecodeRuneInString(w); unicode.IsLower(r) || possessive(w) {
+			return false
+		}
+	}
+	return !slices.Contains(determiners, strings.ToLower(bare)) && len(pp.entIx[NameKey(bare)]) == 0
+}
+
+// add adds a new entity and indexes it. Its name without the type word is another name of it when it can stand alone.
 func (pp *population) add(ctx context.Context, name, bare, cls string) string {
 	id := textutil.NewIDIn(ctx, knowledge.Entities.IDPrefix)
 	aliases := []string{}
-	if bare != name {
+	if bare != name && pp.shortName(bare) {
 		aliases = append(aliases, bare)
 	}
 	pp.later(func(ctx context.Context) error {
