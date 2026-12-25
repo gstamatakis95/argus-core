@@ -144,28 +144,48 @@ func (e *evidence) rows() string {
 }
 
 // told are the sources with the passages first, since the facts were read from them and can be loose or incomplete. A
-// fact that was read from a passage above and adds nothing to it is left out: the model reads the passage itself, and
-// the same source said twice, the second time in the words of another model, only weighs more than it should.
+// fact that was read from a passage shown and has no other source stands right under it: there it points to the
+// sentence that matters and gives the day that "last week" stands for, and does not weigh as a second source.
 func (e *evidence) told() string {
-	var passages, others []string
-	shown := map[string][]string{}
+	shown, under := map[string][]string{}, map[int][]string{}
 	for _, c := range e.r.cites.list {
 		if c.Kind == kindPassage {
-			passages = append(passages, e.row(c))
 			q := c.Evidence[0]
 			shown[q.DocID] = append(shown[q.DocID], q.Quote)
 		}
 	}
+	var others []string
 	for _, c := range e.r.cites.list {
-		if c.Kind != kindPassage && !c.repeats(shown) {
+		switch {
+		case c.Kind == kindPassage:
+		case c.repeats(shown):
+			n := e.passageWith(c.Evidence[0])
+			under[n] = append(under[n], noteRow(c))
+		default:
 			others = append(others, e.row(c))
 		}
 	}
-	return strings.Join(append(passages, others...), "\n")
+	var out []string
+	for _, c := range e.r.cites.list {
+		if c.Kind == kindPassage {
+			out = append(append(out, e.row(c)), under[c.N]...)
+		}
+	}
+	return strings.Join(append(out, others...), "\n")
 }
 
-// repeats tells whether a fact says no more than the passages shown, by document. One given for comparison with today,
-// that a person looked at, that ended, or that has a source elsewhere does.
+// passageWith is the number of the first passage shown that a quote stands in, 0 for none.
+func (e *evidence) passageWith(q Quote) int {
+	for _, c := range e.r.cites.list {
+		if c.Kind == kindPassage && c.Evidence[0].DocID == q.DocID && strings.Contains(c.Evidence[0].Quote, q.Quote) {
+			return c.N
+		}
+	}
+	return 0
+}
+
+// repeats tells whether a fact has no other source than the passages shown, by document. One that a person looked at,
+// that ended, or that is given for comparison with today says more than they do.
 func (c Citation) repeats(shown map[string][]string) bool {
 	if c.Kind != kindFact || c.CitedFact == nil || c.Role == "today" || reviewed(c.Review) || c.Locked ||
 		c.ValidTo != "" || c.EvidenceCount > len(c.Evidence) {

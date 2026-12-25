@@ -59,25 +59,31 @@ func TestDayOfTheSource(t *testing.T) {
 	}
 }
 
-// TestSaidOnce leaves out a fact whose only source is a passage that the model reads anyway.
-func TestSaidOnce(t *testing.T) {
+// TestNotesUnderPassages puts a fact whose only source is a passage shown under that passage, and lists the others.
+func TestNotesUnderPassages(t *testing.T) {
 	quote := func(doc, text string) Quote { return Quote{DocID: doc, Quote: text} }
 	from := func(n int, value, review, until string, quotes ...Quote) Citation {
 		c := said(n, value, "asserted", until)
-		c.Review, c.Evidence, c.EvidenceCount = review, quotes, len(quotes)
+		c.Review, c.Evidence, c.EvidenceCount, c.ValidFrom = review, quotes, len(quotes), "2026-05-01"
 		return c
 	}
 	here, there := quote("d1", "we use Slack"), quote("d2", "Slack it is")
-	passage := Citation{N: 6, Kind: kindPassage, Text: "Call",
-		Evidence: []Quote{quote("d1", "Globex: we use Slack and like it")}}
+	passage := func(n int, doc, text string) Citation {
+		return Citation{N: n, Kind: kindPassage, Text: "Call", Evidence: []Quote{quote(doc, text)}}
+	}
 	e := &evidence{r: &run{cites: &cites{list: []Citation{from(1, "read here", "UNREVIEWED", "", here),
 		from(2, "read there too", "UNREVIEWED", "", here, there), from(3, "accepted", "ACCEPTED", "", here),
-		from(4, "ended", "UNREVIEWED", "2026-06-01", here), from(5, "without a quote", "UNREVIEWED", ""), passage}}}}
+		from(4, "ended", "UNREVIEWED", "2026-06-01", here), from(5, "without a quote", "UNREVIEWED", ""),
+		passage(6, "d1", "Globex: we use Slack and like it"), passage(7, "d3", "Globex: we use Slack")}}}}
 	got := e.told()
-	for value, want := range map[string]bool{"read here": false, "read there too": true, "accepted": true,
-		"ended": true, "without a quote": true, "we use Slack and like it": true} {
-		if strings.Contains(got, value) != want {
-			t.Errorf("%s: want %v in\n%s", value, want, got)
+	note := "[1] read from it: “we use Slack” as Globex | relies on | read here | from 1 May 2026"
+	last := -1
+	for _, want := range []string{"[6] passage", note, "[7] passage", "[2] Globex", "[3] Globex", "[4] Globex",
+		"[5] Globex"} {
+		at := strings.Index(got, want)
+		if at <= last {
+			t.Errorf("%q is at %d, after %d in\n%s", want, at, last, got)
 		}
+		last = at
 	}
 }

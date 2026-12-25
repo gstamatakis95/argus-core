@@ -306,6 +306,24 @@ func factRow(c Citation) string {
 		orStr(strings.Join(quotes, " / "), "none"))
 }
 
+// noteRow is a fact as a note under the passage it was read from: the sentence first, then how it was read. The day is
+// only given when the source states one, since the day of the passage stands above.
+func noteRow(c Citation) string {
+	subject, when := "?", ""
+	if c.Subject != nil {
+		subject = c.Subject.Name
+	}
+	if !c.sourceDay && c.ValidFrom != "" {
+		when = " | from " + nice(string(c.ValidFrom))
+	}
+	tag := ""
+	if tags := factTags(c); len(tags) > 0 {
+		tag = " | " + strings.Join(tags, ", ")
+	}
+	return fmt.Sprintf("    [%d] read from it: “%s” as %s | %s | %s%s%s", c.N, c.Evidence[0].Quote, subject,
+		c.Property.Label, c.Value, when, tag)
+}
+
 // stanceTags tell a model that a source does not state the fact.
 var stanceTags = map[string]string{
 	"negated":      "denied, the source says that this is not so",
