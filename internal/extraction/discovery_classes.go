@@ -186,6 +186,13 @@ func (d *Discovery) containment(ctx context.Context, cand strset, g *groups[stri
 // call them different or nested.
 func (d *Discovery) container(ctx context.Context, a string, others []string, g *groups[string],
 	hinted map[[2]string]bool) string {
+	var pairs [][2]ConceptCard
+	for _, b := range others {
+		if _, ok := d.contains(a, b, g, hinted); ok {
+			pairs = append(pairs, [2]ConceptCard{d.card(a), d.card(b)})
+		}
+	}
+	d.sameAhead(ctx, pairs)
 	bestN, best := 0, ""
 	for _, b := range others {
 		inter, ok := d.contains(a, b, g, hinted)
@@ -226,15 +233,24 @@ func (d *Discovery) neighbours(ctx context.Context, cand strset, g *groups[strin
 	for i, k := range keys {
 		vecs[i] = d.embedder.Embed(d.card(k).Label + ". " + d.types[k].definition)
 	}
+	var near [][2]string
+	var cards [][2]ConceptCard
 	for i, a := range keys {
 		for j := i + 1; j < len(keys); j++ {
 			b := keys[j]
 			if g.same(a, b) || !d.mayMerge(a, b) || textutil.Cosine(vecs[i], vecs[j]) < d.p.EmbedNeighbours {
 				continue
 			}
-			if v, c := d.same(ctx, d.card(a), d.card(b)); v == "same" && c >= 0.8 {
-				g.union(a, b, false)
-			}
+			near, cards = append(near, [2]string{a, b}), append(cards, [2]ConceptCard{d.card(a), d.card(b)})
+		}
+	}
+	d.sameAhead(ctx, cards)
+	for i, p := range near {
+		if g.same(p[0], p[1]) {
+			continue
+		}
+		if v, c := d.same(ctx, cards[i][0], cards[i][1]); v == "same" && c >= 0.8 {
+			g.union(p[0], p[1], false)
 		}
 	}
 }
@@ -259,12 +275,14 @@ func (d *Discovery) summarizeClasses(ctx context.Context, g *groups[string], exi
 			d.t2c[m] = root
 		}
 	}
+	var open []undefined
 	for _, k := range d.clOrder {
-		c := d.cl[k]
-		if c.definition == "" {
-			c.definition = d.define(ctx, ConceptCard{Label: c.label, Examples: d.examplesOf(c.inst)}, quotes(c.ev))
+		if c := d.cl[k]; c.definition == "" {
+			open = append(open, undefined{ConceptCard{Label: c.label, Examples: d.examplesOf(c.inst)}, quotes(c.ev),
+				&c.definition})
 		}
 	}
+	d.defineAll(ctx, open)
 }
 
 // clusterOf builds the cluster of one group of type words, or nil when it lacks support.
@@ -436,6 +454,29 @@ func (d *Discovery) coverRule(get func(string) *counter[string]) {
 	}
 }
 
+// chooseParent asks the backend which of the ranked clusters is the parent of one.
+func (d *Discovery) chooseParent(ctx context.Context, child string, ranked []string) (int, float64, error) {
+	cards := make([]ConceptCard, len(ranked))
+	for i, k := range ranked {
+		cards[i] = ConceptCard{Label: d.cl[k].label, Definition: d.cl[k].definition}
+	}
+	c := d.cl[child]
+	return d.backend.ChooseParent(ctx, ConceptCard{Label: c.label, Definition: c.definition}, cards)
+}
+
+// parentsAhead asks ahead for the parents of clusters among all their candidates. Only a cluster that loses a candidate
+// later, because that one would close a cycle, is asked about again.
+func (d *Discovery) parentsAhead(ctx context.Context, order []string, get func(string) *counter[string]) {
+	var open []string
+	var ranks [][]string
+	for _, k := range order {
+		if ranked := byCount(get(k)); len(ranked) > 0 && d.forceParent[textutil.NormLabel(d.cl[k].label)] == "" {
+			open, ranks = append(open, k), append(ranks, ranked)
+		}
+	}
+	d.ahead(len(open), func(i int) { _, _, _ = d.chooseParent(ctx, open[i], ranks[i]) })
+}
+
 // pickParents asks the backend to choose each cluster's parent, largest clusters first, never making a cycle.
 func (d *Discovery) pickParents(ctx context.Context, get func(string) *counter[string]) {
 	parent := map[string]string{}
@@ -449,6 +490,7 @@ func (d *Discovery) pickParents(ctx context.Context, get func(string) *counter[s
 	}
 	order := basic.SortedKeys(d.cl)
 	sort.SliceStable(order, func(i, j int) bool { return len(d.cl[order[i]].inst) > len(d.cl[order[j]].inst) })
+	d.parentsAhead(ctx, order, get)
 	for _, child := range order {
 		c := d.cl[child]
 		if forced := d.forceParent[textutil.NormLabel(c.label)]; forced != "" && d.t2c[forced] != "" {
@@ -466,11 +508,7 @@ func (d *Discovery) pickParents(ctx context.Context, get func(string) *counter[s
 		if len(ranked) == 0 {
 			continue
 		}
-		cards := make([]ConceptCard, len(ranked))
-		for i, k := range ranked {
-			cards[i] = ConceptCard{Label: d.cl[k].label, Definition: d.cl[k].definition}
-		}
-		idx, conf, err := d.backend.ChooseParent(ctx, ConceptCard{Label: c.label, Definition: c.definition}, cards)
+		idx, conf, err := d.chooseParent(ctx, child, ranked)
 		d.fail(err)
 		if err == nil && idx >= 0 && idx < len(ranked) {
 			parent[child] = ranked[idx]
