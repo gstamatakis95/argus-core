@@ -166,6 +166,34 @@ func (d *Discovery) same(ctx context.Context, a, b ConceptCard) (string, float64
 	return v, c
 }
 
+// ahead asks questions side by side whose answers are needed one after the other later. A backend that asks a model
+// keeps its answers, so what is decided is the same and only the waiting is shorter. A backend that works by rules has
+// nothing to wait for.
+func (d *Discovery) ahead(n int, ask func(i int)) {
+	if w := workers(d.backend); w > 1 && n > 1 {
+		parallel(w, n, ask)
+	}
+}
+
+// sameAhead asks ahead whether pairs of cards are one concept.
+func (d *Discovery) sameAhead(ctx context.Context, pairs [][2]ConceptCard) {
+	d.ahead(len(pairs), func(i int) { _, _, _ = d.backend.SameConcept(ctx, pairs[i][0], pairs[i][1]) })
+}
+
+// undefined is a class or property that needs a definition.
+type undefined struct {
+	card   ConceptCard
+	usages []string
+	into   *string
+}
+
+// defineAll writes the definitions of several concepts, which do not depend on each other.
+func (d *Discovery) defineAll(ctx context.Context, all []undefined) {
+	parallel(max(1, workers(d.backend)), len(all), func(i int) {
+		*all[i].into = d.define(ctx, all[i].card, all[i].usages)
+	})
+}
+
 // define asks the backend for a definition.
 func (d *Discovery) define(ctx context.Context, card ConceptCard, usages []string) string {
 	s, err := d.backend.Define(ctx, card, usages)

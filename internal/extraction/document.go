@@ -166,32 +166,50 @@ func prefetch(ctx context.Context, docs Docs, be Backend, docIDs []string, schem
 			jobs = append(jobs, job{ch, dc})
 		}
 	}
-	facts := make([][]*RawFact, len(jobs))
+	check := newVerifier(ctx, be, n)
+	defer check.wait()
 	parallel(n, len(jobs), func(i int) {
 		if cancelled(ctx) != nil {
 			return
 		}
 		raw, err := be.Extract(ctx, jobs[i].ch, schema, jobs[i].dc)
-		if err != nil {
+		if err != nil || !verify {
 			return
 		}
 		ex, _ := ground(jobs[i].ch.Text, raw)
-		facts[i] = ex.Facts
-	})
-	if !verify {
-		return
-	}
-	var all []*RawFact
-	for _, fs := range facts {
-		all = append(all, fs...)
-	}
-	parallel(n, len(all), func(i int) {
-		if cancelled(ctx) != nil {
-			return
-		}
-		_, _, _ = be.Verify(ctx, all[i], all[i].Quote)
+		check.add(ex.Facts)
 	})
 }
+
+// verifier has a backend verify facts on a few goroutines of its own, so that the facts of one chunk are checked while
+// others are still being read. How long a model thinks about a chunk differs widely.
+type verifier struct {
+	ctx  context.Context
+	be   Backend
+	free chan struct{}
+	wg   sync.WaitGroup
+}
+
+// newVerifier makes a verifier that asks n times at once.
+func newVerifier(ctx context.Context, be Backend, n int) *verifier {
+	return &verifier{ctx: ctx, be: be, free: make(chan struct{}, n)}
+}
+
+// add lines up facts and returns at once.
+func (v *verifier) add(facts []*RawFact) {
+	for _, f := range facts {
+		v.wg.Go(func() {
+			v.free <- struct{}{}
+			defer func() { <-v.free }()
+			if cancelled(v.ctx) == nil {
+				_, _, _ = v.be.Verify(v.ctx, f, f.Quote)
+			}
+		})
+	}
+}
+
+// wait returns once every fact was checked.
+func (v *verifier) wait() { v.wg.Wait() }
 
 // parallel runs fn over [0, n) on at most w goroutines.
 func parallel(w, n int, fn func(i int)) {

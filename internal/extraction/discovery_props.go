@@ -115,14 +115,24 @@ func (d *Discovery) clusterPreds(ctx context.Context, obs map[string]*predObs, i
 	}
 	d.unionCanon(g, keys, inverse)
 	sort.SliceStable(scored, func(i, j int) bool { return scored[i].less(scored[j]) })
+	cards := func(s scoredPair) [2]ConceptCard {
+		la, _, _ := obs[s.a].labels.top()
+		lb, _, _ := obs[s.b].labels.top()
+		return [2]ConceptCard{{Label: la, Kind: "property"}, {Label: lb, Kind: "property"}}
+	}
+	var pairs [][2]ConceptCard
+	for _, s := range scored {
+		if !g.same(s.a, s.b) {
+			pairs = append(pairs, cards(s))
+		}
+	}
+	d.sameAhead(ctx, pairs)
 	for _, s := range scored {
 		if g.same(s.a, s.b) {
 			continue
 		}
-		la, _, _ := obs[s.a].labels.top()
-		lb, _, _ := obs[s.b].labels.top()
-		if v, c := d.same(ctx, ConceptCard{Label: la, Kind: "property"},
-			ConceptCard{Label: lb, Kind: "property"}); v == "different" && c >= 0.8 {
+		p := cards(s)
+		if v, c := d.same(ctx, p[0], p[1]); v == "different" && c >= 0.8 {
 			continue
 		}
 		g.union(s.a, s.b, s.flip)
@@ -389,10 +399,13 @@ func (d *Discovery) properties(ctx context.Context, o *registry.Ontology) {
 	strong, weak = d.newLinks(ctx, strong, weak)
 	d.fallback(strong, weak)
 	d.props = nil
+	var open []undefined
 	for _, c := range strong {
-		d.finish(ctx, c)
+		d.finish(c)
 		d.props = append(d.props, c)
+		open = append(open, undefined{ConceptCard{Label: c.label, Kind: "property"}, quotes(c.ev), &c.definition})
 	}
+	d.defineAll(ctx, open)
 }
 
 // supported tells whether a candidate has enough pairs, documents and a signature.
@@ -431,10 +444,17 @@ func (d *Discovery) newLinks(ctx context.Context, strong, weak []*prop) ([]*prop
 			rest = append(rest, w)
 			continue
 		}
-		var others []*prop
-		pairs := maps.Clone(w.pairs)
+		var others, like []*prop
+		var cards [][2]ConceptCard
 		for _, o := range left {
-			if d.alignable(w, o) && !d.different(ctx, w, o) {
+			if d.alignable(w, o) {
+				like, cards = append(like, o), append(cards, [2]ConceptCard{d.propCard(w), d.propCard(o)})
+			}
+		}
+		d.sameAhead(ctx, cards)
+		pairs := maps.Clone(w.pairs)
+		for _, o := range like {
+			if !d.different(ctx, w, o) {
 				others = append(others, o)
 				maps.Copy(pairs, o.pairs)
 			}
@@ -474,6 +494,15 @@ func (d *Discovery) linked(w *prop, strong []*prop) bool {
 
 // mergeSame merges candidates with the same signature that the backend (or their pairs) say are the same.
 func (d *Discovery) mergeSame(ctx context.Context, strong []*prop) []*prop {
+	var pairs [][2]ConceptCard
+	for i, a := range strong {
+		for _, b := range strong[i+1:] {
+			if d.alignable(a, b) {
+				pairs = append(pairs, [2]ConceptCard{d.propCard(a), d.propCard(b)})
+			}
+		}
+	}
+	d.sameAhead(ctx, pairs)
 	merged := map[int]bool{}
 	for i, a := range strong {
 		for j := i + 1; j < len(strong); j++ {
@@ -642,8 +671,8 @@ func (d *Discovery) dataHits(w *prop, ds string, strong []*prop) []fallbackHit {
 	return hits
 }
 
-// finish sets cardinality, aliases, datatype, key and definition.
-func (d *Discovery) finish(ctx context.Context, c *prop) {
+// finish sets cardinality, aliases, datatype and key.
+func (d *Discovery) finish(c *prop) {
 	subjects := c.subjects()
 	c.cardinality = d.cardinality(c, len(subjects))
 	al := strset{}
@@ -664,7 +693,6 @@ func (d *Discovery) finish(ctx context.Context, c *prop) {
 	if c.kind == "data" {
 		d.finishData(c, subjects)
 	}
-	c.definition = d.define(ctx, ConceptCard{Label: c.label, Kind: "property"}, quotes(c.ev))
 }
 
 // cardinality decides whether a property is functional ("one") or not ("many") from its pairs and, when the
