@@ -164,7 +164,7 @@ func (r *run) unanswered(out *Answer, model string) {
 func (r *run) drafts(out *Answer, e *evidence) (draft, string) {
 	var last draft
 	for i := 1; ; i++ {
-		d, err := r.a.draft(r.ctx, out, r.req, writerInput(out, e.rows()))
+		d, err := r.a.draft(r.ctx, out, r.req, writerInput(out, e.told()))
 		switch {
 		case errors.Is(err, errSmallBudget) && i > 1:
 			return last, unfit
@@ -207,7 +207,7 @@ func (r *run) keepToSources(out *Answer, e *evidence, d draft, ruled int) (draft
 	if ok || d.text == "" {
 		return d, text, used, ok
 	}
-	again, err := r.a.draft(r.ctx, out, r.req, writerInput(out, e.rows())+"\n\n"+prompts.Fill("ask/cite_again",
+	again, err := r.a.draft(r.ctx, out, r.req, writerInput(out, e.told())+"\n\n"+prompts.Fill("ask/cite_again",
 		"answer", d.text))
 	if err != nil {
 		return d, "", nil, false

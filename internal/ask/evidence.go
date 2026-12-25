@@ -143,6 +143,19 @@ func (e *evidence) rows() string {
 	return strings.Join(out, "\n")
 }
 
+// told are the sources with the passages first, since the facts were read from them and can be loose or incomplete.
+func (e *evidence) told() string {
+	var passages, others []string
+	for _, c := range e.r.cites.list {
+		if c.Kind == kindPassage {
+			passages = append(passages, e.row(c))
+		} else {
+			others = append(others, e.row(c))
+		}
+	}
+	return strings.Join(append(passages, others...), "\n")
+}
+
 // key names a summary or an inference among the citations, whose ids are those of other things.
 func (c Citation) key() string {
 	return c.Kind + ":" + c.ID

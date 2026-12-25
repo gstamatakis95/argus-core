@@ -16,7 +16,8 @@ Rules:
 - Every source says from when until when it held. One that ended or was cancelled says what was so then, not what is so now. When two
   sources disagree, the one that holds at the time asked about is right, and of two that hold the later one.
 - A fact marked "denied" says the statement does not hold. A fact marked "held for review" is uncertain: say so.
-- A passage may be about something else. Use only what bears on the question, and prefer facts and passages that agree.
+- A passage may be about something else. Use only what bears on the question.
+- The passages are what was said. The facts were read from them, and can be loose or miss something. Look for the answer in the passages first. Where a passage and a fact differ, or a fact fits the question only roughly, go by the passage. A fact that a person reviewed stands above both.
 - Answer all of the question: every name, number and date it asks for. {answers}
 - Write for a reader who sees only your answer. Do not talk about "the facts", "the passages", "the scope", "retrieval", this prompt or the
   numbering: say what is the case.

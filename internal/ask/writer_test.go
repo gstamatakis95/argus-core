@@ -290,7 +290,8 @@ func TestPassagesToldLater(t *testing.T) {
 
 // citeOf is the number of the last passage of a writer's input, in brackets.
 func citeOf(input string) string {
-	head, _, _ := strings.Cut(input[strings.LastIndex(input, "\n[")+1:], " ")
+	input = input[:strings.LastIndex(input, "] passage | ")]
+	head, _, _ := strings.Cut(input[strings.LastIndex(input, "\n[")+1:]+"] ", " ")
 	return head
 }
 
