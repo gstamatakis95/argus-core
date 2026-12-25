@@ -186,13 +186,14 @@ func (r *run) widen(e *evidence) error {
 	return r.find(e, r.q)
 }
 
-// find adds the best passages for a text, as many as the question or the settings allow.
+// find adds the best passages for a text, as many as the question or the settings allow. A day in the question does not
+// bound them: what happened on the 4th may be told on the 5th, and every passage says from when it is.
 func (r *run) find(e *evidence, text string) error {
 	n := atMost(r.req.MaxPassages, int(kset.Effective(r.ctx).GetAsk().GetPassages()))
 	if n == 0 || !yes(r.req.Passages, true) {
 		return nil
 	}
-	return r.addPassages(e, text, n, r.when())
+	return r.addPassages(e, text, n, r.within())
 }
 
 // searchMore runs the searches a model asked for and tells whether they brought anything new.

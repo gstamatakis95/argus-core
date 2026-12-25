@@ -72,3 +72,14 @@ func TestIntentsAndExplicitNow(t *testing.T) {
 		t.Error("today is an explicit now")
 	}
 }
+
+// TestWhatNew tells a question about what our knowledge gained from one about something new in the world.
+func TestWhatNew(t *testing.T) {
+	for q, want := range map[string]string{"What is new since June 2026?": "changes", "What's new?": "changes",
+		"What new facts came in last week?": "changes", "What new plan did Acme choose in June 2026?": "lookup",
+		"What new hobby did Ann take up?": "lookup"} {
+		if got := ask.ReadTime(q, today).Intent; got != want {
+			t.Errorf("%q is read as %s, not %s", q, got, want)
+		}
+	}
+}

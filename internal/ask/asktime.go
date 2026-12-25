@@ -57,9 +57,10 @@ var (
 		`record(?:ed)?|say|said|show(?:ed)?|assumed?)\b|\b(?:believed|on record|recorded|as (?:we )?` +
 		`(?:knew|known|understood|recorded)|as known)\b|\b(?:our|the system'?s?) (?:knowledge|records?|` +
 		`understanding|beliefs?|view)\b`)
-	changesRe = regexp.MustCompile(`(?i)\bwhat(?:'s| is| was| has| have)?\s+(?:been\s+)?(?:changed|new|corrected|` +
-		`updated|learned|learnt|added)\b|\bwhat (?:did|have) we (?:learn(?:ed|t)?|correct(?:ed)?|add(?:ed)?|` +
-		`chang(?:e|ed))\b|\bwhat changed\b`)
+	changesRe = regexp.MustCompile(`(?i)\bwhat(?:'s| is| was| has| have)?\s+(?:been\s+)?(?:changed|corrected|` +
+		`updated|learned|learnt|added)\b|\bwhat(?:'s| is| was| has been| have been)\s+new\b|` +
+		`\bwhat\s+new\s+(?:facts?|knowledge|entit(?:y|ies))\b|` +
+		`\bwhat (?:did|have) we (?:learn(?:ed|t)?|correct(?:ed)?|add(?:ed)?|chang(?:e|ed))\b|\bwhat changed\b`)
 	historyRe = regexp.MustCompile(`(?i)\b(?:history|over time|timeline|evolv\w+|chang(?:e|ed|es|ing) over|` +
 		`how (?:did|has|have) .{1,60} chang(?:e|ed)|every (?:value|plan|change)|all the (?:values|changes)|` +
 		`ever (?:been|had|on|use[ds]?))\b`)

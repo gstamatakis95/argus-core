@@ -265,6 +265,29 @@ func TestModelReadsPassages(t *testing.T) {
 	}
 }
 
+// TestPassagesToldLater gives the model what was told after the day a question names, with the date of each passage. A
+// day that a person set holds back what came later.
+func TestPassagesToldLater(t *testing.T) {
+	env, a := open(t)
+	read := func(q, at string) int {
+		g := &fakeGen{reply: wrote("x")}
+		a.Gen = g
+		if _, err := a.Ask(env.Ctx, ask.Request{Question: q, Today: today, Mode: "model", ValidAt: at}); err != nil {
+			t.Fatal(err)
+		}
+		n := 0
+		for _, seen := range g.seen[:min(1, len(g.seen))] {
+			n = strings.Count(seen.String(), "] passage | ")
+		}
+		return n
+	}
+	const q = "Why was Juniper Retail unhappy with the onboarding"
+	all, named, set := read(q+"?", ""), read(q+" on 2 January 2024?", ""), read(q+"?", "2024-01-02")
+	if all == 0 || named < all || set >= all {
+		t.Errorf("%d passages without a day, %d with one in the question, %d with one set", all, named, set)
+	}
+}
+
 // citeOf is the number of the last passage of a writer's input, in brackets.
 func citeOf(input string) string {
 	head, _, _ := strings.Cut(input[strings.LastIndex(input, "\n[")+1:], " ")
