@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	pb "github.com/gstamatakis95/argus-core/gen/go/argus/answertests/v1"
+	askv1 "github.com/gstamatakis95/argus-core/gen/go/argus/ask/v1"
 	"github.com/gstamatakis95/argus-core/internal/answertests"
 	"github.com/gstamatakis95/argus-core/internal/ask"
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
@@ -57,7 +58,12 @@ func (t testAnswerer) Answer(ctx context.Context, q answertests.Asked) (*answert
 	if err != nil {
 		return nil, err
 	}
-	req := ask.Request{Question: q.Text, World: q.AsOf, KnownAt: q.KnownAt, Mode: "rules", Models: q.Models,
+	today, err := ask.DayOf(q.Options.GetToday())
+	if err != nil {
+		return nil, unaskable(ask.Message(err))
+	}
+	req := ask.Request{Options: optionsOf(q.Options), Today: today,
+		Question: q.Text, World: q.AsOf, KnownAt: q.KnownAt, Mode: "rules", Models: q.Models,
 		RunID: q.Run, BudgetUSD: q.Budget}
 	if q.UseModel {
 		req.Mode = "model"
@@ -70,6 +76,24 @@ func (t testAnswerer) Answer(ctx context.Context, q answertests.Asked) (*answert
 		return nil, err
 	}
 	return replyOf(out), nil
+}
+
+// Check refuses options that no question can be asked with.
+func (testAnswerer) Check(o *pb.AskOptions) error {
+	if o.GetLimits().GetBudgetUsd() != 0 {
+		return unaskable("a run has one budget for all its questions, budget_usd beside the options")
+	}
+	_, err := ask.DayOf(o.GetToday())
+	if err := errors.Join(err, optionsOf(o).Check()); err != nil {
+		return unaskable(ask.Message(err))
+	}
+	return nil
+}
+
+// optionsOf reads the options of a run as Ask reads those of a question.
+func optionsOf(o *pb.AskOptions) ask.Options {
+	return ask.OptionsOf(&askv1.AskRequest{Mode: o.GetMode(), Include: o.GetInclude(), Limits: o.GetLimits(),
+		Ranking: o.GetRanking()})
 }
 
 // unaskable is a refusal of the answer tests.
@@ -88,7 +112,8 @@ func (e *invalidQuestion) Unwrap() error { return answertests.ErrInvalid }
 
 // replyOf is the part of an answer a test keeps, with every document its citations rest on.
 func replyOf(a *ask.Answer) *answertests.Reply {
-	r := &answertests.Reply{Answer: &pb.Answer{Text: a.Answer, Status: a.Status, Writer: a.Writer}, SpendUSD: a.CostUSD}
+	r := &answertests.Reply{Answer: &pb.Answer{Text: a.Answer, Status: a.Status, Writer: a.Writer,
+		WriterNote: a.WriterNote}, SpendUSD: a.CostUSD}
 	for _, c := range a.Citations {
 		x := &pb.Citation{Kind: c.Kind, Id: c.ID, Text: c.Text}
 		if f := c.CitedFact; f != nil {

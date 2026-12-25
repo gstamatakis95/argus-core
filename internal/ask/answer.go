@@ -166,7 +166,7 @@ func (a *Asker) start(ctx context.Context, req Request) (*run, error) {
 	if utf8.RuneCountInString(r.q) > maxQuestion {
 		return nil, invalid("the question is too long (%d characters at most)", maxQuestion)
 	}
-	if err := req.check(); err != nil {
+	if err := req.Check(); err != nil {
 		return nil, err
 	}
 	r.today = startOf(req.Today)

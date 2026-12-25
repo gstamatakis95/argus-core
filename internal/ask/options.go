@@ -36,8 +36,8 @@ type Options struct {
 	Reranker       string
 }
 
-// check refuses options that make no sense.
-func (o Options) check() error {
+// Check refuses options that make no sense.
+func (o Options) Check() error {
 	for _, x := range []struct {
 		name    string
 		n, most int

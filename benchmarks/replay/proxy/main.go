@@ -1,7 +1,8 @@
 // Command proxy makes the model calls of a program that is not ours repeatable, such as another project's benchmark. It
 // speaks the chat completions protocol of OpenAI on this machine: it sets the temperature to 0 and a seed, pins what
 // -with says for a model, and keeps every answer on disk. The second run of the same benchmark gets the kept answers
-// and costs nothing. Only the proxy needs the key, which it reads from OPENROUTER_API_KEY.
+// and costs nothing. With -vary a request that comes again in one run gets another seed. Only the proxy needs the key,
+// which it reads from OPENROUTER_API_KEY.
 package main
 
 import (
@@ -60,6 +61,8 @@ type proxy struct {
 	upstream, key, dir string
 	with               fields
 	seed               int
+	vary               bool
+	came               map[string]int // how often each request came, for vary
 	budget             float64
 	wait               time.Duration
 	once               singleflight.Group
@@ -88,11 +91,12 @@ type reply struct {
 
 // main serves until it is stopped.
 func main() {
-	p := &proxy{with: fields{}, wait: 5 * time.Second, key: os.Getenv("OPENROUTER_API_KEY")}
+	p := &proxy{with: fields{}, came: map[string]int{}, wait: 5 * time.Second, key: os.Getenv("OPENROUTER_API_KEY")}
 	addr := flag.String("addr", "127.0.0.1:8099", "where to listen")
 	flag.StringVar(&p.upstream, "upstream", "https://openrouter.ai/api/v1", "the API to ask")
 	flag.StringVar(&p.dir, "answers", ".argus/proxy", "folder of the kept answers")
 	flag.IntVar(&p.seed, "seed", 7, "the seed of every request")
+	flag.BoolVar(&p.vary, "vary", false, "give a request that comes again the next seed, and so a new answer")
 	flag.Float64Var(&p.budget, "budget", 1, "dollars this run may spend, kept answers are free")
 	flag.Var(p.with, "with", `parameters for a model, model={"provider": {"only": ["..."]}} (repeatable)`)
 	flag.Parse()
@@ -133,6 +137,17 @@ func (p *proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(a.body)
 }
 
+// nth is how often a request came before, when that matters.
+func (p *proxy) nth(body []byte) int {
+	if !p.vary {
+		return 0
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.came[string(body)]++
+	return p.came[string(body)] - 1
+}
+
 // fixed is the request with everything set that makes it repeatable. Keys come out sorted, so that equal requests have
 // equal text.
 func (p *proxy) fixed(r io.Reader) ([]byte, error) {
@@ -150,7 +165,12 @@ func (p *proxy) fixed(r io.Reader) ([]byte, error) {
 	for k, v := range p.with[model] {
 		req[k] = v
 	}
-	return json.Marshal(req)
+	b, err := json.Marshal(req)
+	if n := p.nth(b); err == nil && n > 0 {
+		req["seed"] = p.seed + n
+		return json.Marshal(req)
+	}
+	return b, err
 }
 
 // answer is the kept answer, or a new one. Only a whole answer is kept.

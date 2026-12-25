@@ -1,4 +1,5 @@
-// The drawings of benchmarks/README.md: the loop of one change, and several loops at once.
+// The drawings of benchmarks/README.md: the loop of one change, several loops at once, and
+// questions about long conversations.
 
 package main
 
@@ -79,4 +80,37 @@ func benchSideBySidePhone(p *phone) {
 	p.Down("all three")
 	p.Box(draw.People, "You", "keep the idea that scored best")
 	p.Say(draw.Small, "Each run keeps its data in its own memory, so the loops never wait for or disturb each other.")
+}
+
+// benchLoCoMo shows a conversation going in chat by chat, and the questions about it.
+func benchLoCoMo() *canvas {
+	c := draw.New(960, 330, "Argus reads a long conversation, then answers questions about it")
+	chats := c.Box(30, 40, 190, 96, draw.Plain, "Chats", "one after the other, in the order of their dates")
+	learn := c.Box(290, 40, 280, 96, draw.Agent, "Argus learns",
+		"classes and properties first, then facts, after every chat")
+	known := c.Box(640, 40, 290, 96, draw.Store, "Ontology and facts", "their number is written down after each chat")
+	c.Across("", chats.Right(0), learn.X)
+	c.Across("", learn.Right(0), known.X)
+	ask := c.Box(640, 200, 290, 96, draw.Agent, "Argus answers", "every question once, as on the Ask screen")
+	judge := c.Box(290, 200, 280, 96, draw.Agent, "Answer tests", "a model holds each answer against the expected one")
+	report := c.Box(30, 200, 190, 96, draw.People, "Report", "the score, why answers failed, how the ontology grew")
+	c.Down("", known.Bottom(0), ask.Y)
+	c.Arrow("", ask.Left(0), judge.Right(0))
+	c.Arrow("", judge.Left(0), report.Right(0))
+	return c
+}
+
+// benchLoCoMoPhone is benchLoCoMo for a phone.
+func benchLoCoMoPhone(p *phone) {
+	p.Box(draw.Plain, "Chats", "one after the other, in the order of their dates")
+	p.Down("")
+	p.Box(draw.Agent, "Argus learns", "classes and properties first, then facts, after every chat")
+	p.Down("")
+	p.Box(draw.Store, "Ontology and facts", "their number is written down after each chat")
+	p.Down("")
+	p.Box(draw.Agent, "Argus answers", "every question once, as on the Ask screen")
+	p.Down("")
+	p.Box(draw.Agent, "Answer tests", "a model holds each answer against the expected one")
+	p.Down("")
+	p.Box(draw.People, "Report", "the score, why answers failed, how the ontology grew")
 }

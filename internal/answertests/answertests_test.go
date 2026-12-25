@@ -40,6 +40,14 @@ type fakes struct {
 	graded int
 }
 
+// Check refuses rounds below zero.
+func (f *fakes) Check(o *pb.AskOptions) error {
+	if o.GetLimits().GetRounds() < 0 {
+		return ErrInvalid
+	}
+	return nil
+}
+
 // Answer records the question and the namespace it came in.
 func (f *fakes) Answer(ctx context.Context, q Asked) (*Reply, error) {
 	sc, _ := scope.From(ctx)
@@ -176,7 +184,7 @@ func expects(text string) *pb.Question {
 	return &pb.Question{Text: text, Checks: &pb.Checks{Answer: "Summit"}}
 }
 
-// TestDatasets covers renaming, replacing, deleting and what is refused.
+// TestDatasets covers renaming, replacing, deleting and what is refused. A question keeps the text it was written with.
 func TestDatasets(t *testing.T) {
 	l := newLab(t)
 	id := l.dataset(expects("one"), expects("two"))
@@ -185,7 +193,7 @@ func TestDatasets(t *testing.T) {
 	qs[0].Text = " first "
 	ok[[]*pb.Question](l)(l.s.PutQuestions(l.ctx, "default", id, []*pb.Question{qs[0], expects("three")}, nil))
 	qs, _, _ = l.s.Questions(l.ctx, "default", id)
-	if len(qs) != 3 || qs[0].Text != "first" || qs[2].Text != "three" || qs[0].CreatedAt == nil {
+	if len(qs) != 3 || qs[0].Text != " first " || qs[2].Text != "three" || qs[0].CreatedAt == nil {
 		t.Fatalf("questions %v", qs)
 	}
 	ok[*pb.Dataset](l)(l.s.PutDataset(l.ctx, "default", &pb.Dataset{Id: id, Name: "Renamed"}))

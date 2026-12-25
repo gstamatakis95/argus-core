@@ -79,22 +79,29 @@ func requestOf(m *askv1.AskRequest) (Request, error) {
 	w := search.WhenOf(m.GetAt())
 	r := Request{Question: m.GetQuestion(), ValidAt: w.ValidAt, TxAt: w.TxAt, World: m.GetWorld(),
 		KnownAt: m.GetKnownAt(), CtxEntities: m.GetCtxEntities(), CtxProperties: m.GetCtxProperties(),
-		Models: m.GetModels(), Mode: "rules", Options: optionsOf(m), BudgetUSD: m.GetLimits().GetBudgetUsd()}
+		Models: m.GetModels(), Mode: "rules", Options: OptionsOf(m), BudgetUSD: m.GetLimits().GetBudgetUsd()}
 	if m.GetUseModel() {
 		r.Mode = "model"
 	}
-	if t := m.GetToday(); t != "" {
-		d, err := time.Parse("2006-01-02", t)
-		if err != nil {
-			return r, invalid("today is not a day: '%s'", t)
-		}
-		r.Today = d
-	}
-	return r, nil
+	var err error
+	r.Today, err = DayOf(m.GetToday())
+	return r, err
 }
 
-// optionsOf reads the options of a request.
-func optionsOf(m *askv1.AskRequest) Options {
+// DayOf reads the day that counts as today, the zero time when none is given.
+func DayOf(today string) (time.Time, error) {
+	if today == "" {
+		return time.Time{}, nil
+	}
+	d, err := time.Parse(time.DateOnly, today)
+	if err != nil {
+		return d, invalid("today is not a day: '%s'", today)
+	}
+	return d, nil
+}
+
+// OptionsOf reads the options of a request.
+func OptionsOf(m *askv1.AskRequest) Options {
 	l, k := m.GetLimits(), m.GetRanking()
 	o := Included(m.GetInclude())
 	o.Reflect = m.GetMode() == askv1.AnswerMode_ANSWER_MODE_REFLECT

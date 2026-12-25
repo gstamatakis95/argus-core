@@ -234,3 +234,24 @@ func TestBaselinesExist(t *testing.T) {
 		}
 	}
 }
+
+// TestAskOptions reads the ways to ask that --ask takes, and refuses a name that no option has.
+func TestAskOptions(t *testing.T) {
+	for in, want := range map[string]string{"": "ANSWER_MODE_UNSPECIFIED", "reflect": "ANSWER_MODE_REFLECT",
+		`{"mode": "ANSWER_MODE_REFLECT", "limits": {"tokens": 9}}`: "ANSWER_MODE_REFLECT"} {
+		if o, err := askOptions(in); err != nil || o.GetMode().String() != want {
+			t.Errorf("%q gave %v (%v)", in, o, err)
+		}
+	}
+	if _, err := askOptions(`{"depth": 3}`); err == nil {
+		t.Error("an option that does not exist was taken")
+	}
+	a, b := &options{ask: "reflect"}, &options{}
+	if locomoFile(a) == locomoFile(b) {
+		t.Error("two ways to ask share one committed result")
+	}
+	c := &options{set: []string{"settings.guidance.about.text=chats"}}
+	if locomoFile(c) == locomoFile(b) {
+		t.Error("two setups share one committed result")
+	}
+}

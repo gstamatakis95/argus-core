@@ -70,6 +70,7 @@ The first column is what the others are compared with, and only scores that diff
 | `dates` | Does a model read from talk when a fact held? | Only with a model |
 | `dialogre`, `redocred`, `text2kg`, `sgd`, `llms4ol`, `scope` | How does Argus score on public data? | No, use `make bench-public` |
 | `locomo` | Does search find what was said in long conversations? 1,536 questions that name the messages with their answer, no model involved | No, use `make bench-public S=locomo` |
+| `locomo-answers` | Does argus answer questions about long conversations when it does all the work itself? | Only with a model, see [below](#questions-about-long-conversations) |
 
 Public data is downloaded on first use and never committed. DialogRE, LoCoMo and the WebNLG sentences of Text2KG are licensed for non-commercial research only. The sources of SCOPE state no licence, so treat them the same way.
 
@@ -94,6 +95,40 @@ This costs money. The run refuses calls that would pass `BUDGET`, which is 1 dol
 - **Refused and cut-off answers are not kept.** The next run asks for them again, within its budget.
 - **Samples keep their answers.** Runs that ask one prompt several times, to see how much answers differ, name each sample. Two runs over the same kept answers give the same scores.
 - **`dates` has a coverage score** next to its accuracy, the share of statements for which a fact was read at all. Reading few statements well does not pass.
+
+## Questions about long conversations
+
+`locomo-answers` tests the whole of argus on [LoCoMo](https://github.com/snap-research/locomo), chats between two friends over many months.
+
+<picture><source media="(max-width: 1199px)" srcset="../docs/diagrams/bench-locomo-phone.svg">
+<img src="../docs/diagrams/bench-locomo.svg" alt="Chats go in one by one in the order of their dates, argus builds its ontology and facts, answers every question once, a model judges, and a report is written"></picture>
+
+```bash
+make bench-model S=locomo-answers BUDGET=3 ARGS="--config benchmarks/locomo/argus.yaml"
+```
+
+That is the first conversation, 19 chats and 152 questions. `--n 3` takes three. The chats go in one after the other, which takes a few hours.
+
+- **Argus does the work.** It learns from each chat as it does from a file that you drop on the workbench, and writes the answers, with the settings that anybody gets.
+- **Asking and judging are [answer tests](../docs/answer-tests.md)**, the same ones that users of argus have. The model of the step `grade` judges.
+- **[`locomo/argus.yaml`](locomo/argus.yaml) fixes the models**, cheap ones, so that a score that moved was moved by argus. It needs an [OpenRouter](../docs/llm-gateway.md#openrouter) key.
+- **A file with [prompts](../docs/llm-gateway.md#reading-and-changing-the-prompts) or [guidance](../docs/guidance.md) of its own is another setup.** Pass it with `--config`. The report, its folder and the committed result carry the name of the folder that the file is in, so that its scores stay apart from the standard ones.
+- **The data goes in as it was published**, down to every space and line break. Only the labels around the texts of a picture are ours. A run stops when argus did not keep a text exactly.
+- **Questions are asked on the day of the last chat**, so "how long ago" counts from there.
+- **A few points are noise.** The report says how many answers changed sides since the last run, and whether that is more than chance.
+- **OpenRouter picks a host for each call**, so a fresh run can move the score a little. Kept answers give the same score again. To pin the host, temperature and seed, put `go run ./benchmarks/replay/proxy` in between and set its address as the `url` of the provider. With `--times`, start it with `-vary`, or it gives the same answer each time.
+- **The report** is `runs/bench/locomo-answers/report.md`: the share of right answers with its margin, why the others are not right, how often a model could not word the answer and why, what changed since the last run, and how the ontology grew with each chat. `answers.json` beside it has every answer with what it cites. Both quote the data, so they are never committed.
+
+Nothing else is needed. When you want to try something, each of these changes one run:
+
+| To | Add to `ARGS` |
+| --- | --- |
+| Load all chats first and learn from them together, which is faster and shows no growth | `--setting at_once` |
+| Ask as argus knew it after 10 chats, only what was said by then | `--setting after_10` |
+| Ask with [Reflect](../docs/ask-and-search.md#reflect) | `--ask reflect` |
+| Ask with any other options of a question | `--ask` and the `AskOptions` of the [contract](../proto/argus/answertests/v1/answertests.proto) as JSON |
+| Ask every question three times, and see the mean and the spread | `--times 3` |
+| Change any setting of argus | `--set settings.ask.recipe=ask` |
 
 ## Long conversations next to other memory systems
 
@@ -134,6 +169,7 @@ Runs share nothing but files under `runs/` and `.argus/`, so give each agent its
 | `evals/` | The suites on our own gold sets |
 | `agents/` | The jobs for agents, and who does them |
 | `public/` | The public benchmarks |
+| `locomo/` | Questions about long conversations, answered by argus, and the piece that connects argus to another harness |
 | `entries/` | An invented company of any size, to try [loading many entries](../docs/entries.md) |
 | `gold/` | The gold sets: documents with the schema and facts they state |
 | `results/` | Committed results |

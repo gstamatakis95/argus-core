@@ -25,7 +25,7 @@ How to change argus-core without breaking it. [README.md](README.md) says what i
 | `workbench/app/` | The workbench UI: plain ES modules, Preact with htm, vendored, no build step, built into the binary |
 | `tests/ui/` | The 24 browser suites (`tools/ui-suites.sh`) |
 | `contracts/` | The UI's OpenAPI, the agent tools, the source event schema, and `conformance/`, golden HTTP cases |
-| `benchmarks/` | Everything that scores Argus: `evals/` (the gold-set, knowledge, temporal, review-order and alignment suites), `agents/` (an agent doing everyday jobs over MCP), `public/` (public benchmarks), `replay/` (kept model answers), `gold/` (gold sets), `results/` (committed results) |
+| `benchmarks/` | Everything that scores Argus: `evals/` (the gold-set, knowledge, temporal, review-order and alignment suites), `agents/` (an agent doing everyday jobs over MCP), `public/` (public benchmarks), `locomo/` (argus reads long conversations and answers questions about them), `replay/` (kept model answers), `gold/` (gold sets), `results/` (committed results) |
 | `plugins/`, `.claude-plugin/` | The plugin for Claude Code with the skill that teaches an agent to use Argus, and the list it is installed from |
 | `data/samples/` | Sample files for the upload screens |
 | `docs/` | Short guides with their diagrams. `docs/site.json` is their menu |

@@ -37,8 +37,8 @@ var errUsage = errors.New("see go run ./benchmarks -h")
 // options are the flags.
 type options struct {
 	db, out, results, answers string
-	split, setting, note      string
-	n                         int
+	split, setting, note, ask string
+	n, times                  int
 	budget                    float64
 	quick, model, save, all   bool
 	ablations, verbose        bool
@@ -100,6 +100,9 @@ func (o *options) flags(w io.Writer) *flag.FlagSet {
 	fs.StringVar(&o.split, "split", "test",
 		"test or holdout for the gold sets, public-test for the reported public split")
 	fs.StringVar(&o.setting, "setting", "", "setting of a public benchmark, by default its first")
+	fs.StringVar(&o.ask, "ask", "", "for locomo-answers: how questions are asked, reflect or any options as JSON,\n"+
+		`such as {"mode": "ANSWER_MODE_REFLECT", "limits": {"tokens": 20000}}`)
+	fs.IntVar(&o.times, "times", 1, "for locomo-answers: how often every question is asked, to see what is chance")
 	fs.IntVar(&o.n, "n", 0, "documents of a public benchmark, by default its own number")
 	fs.BoolVar(&o.ablations, "ablations", false, "also score saas and insurance with one thing changed at a time")
 	fs.BoolVar(&o.verbose, "v", false, "print progress")

@@ -126,7 +126,7 @@ func (l client) findsAndAnswers() {
 	}
 	w := l.obj("GET", "/ask/suggest", nil, nil)["writer"].(map[string]any)
 	l.want(w["available"] == false && w["why"] != "", "writer %v", w)
-	rs := l.tested(&pb.Question{Text: "Which plan does Acme Corp subscribe to?", Checks: &pb.Checks{
+	rs := l.tested(nil, &pb.Question{Text: "Which plan does Acme Corp subscribe to?", Checks: &pb.Checks{
 		Facts: []*pb.Fact{{Subject: "Acme Corp", Property: "subscribes to", Value: "Summit"}}}})
 	l.want(rs[0].Done && rs[0].Verdict == pb.Verdict_VERDICT_RIGHT, "answer test %v", rs[0])
 }

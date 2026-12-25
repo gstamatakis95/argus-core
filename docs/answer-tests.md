@@ -33,6 +33,8 @@ Who founded Acme Corp?,,,yes
 
 Choose a namespace and start. Each question is a job of its own, so a long run survives a restart. A run has a budget, 1 dollar unless you say otherwise. When it is spent, argus words its answers by rules, the free checks go on and the rest is marked "not graded". A call to a model that is already under way is still paid, so a run can end slightly above its budget.
 
+Questions are asked in the plain way. A run over the API can also carry `ask`, the [options of a question](ask-and-search.md#reflect), such as Reflect or passages only. Start one run with them and one without, and compare the two. For old documents, set `today` in it to a day of their time, so that "how long ago" is counted from there.
+
 A model that grades can be wrong. Give a result your own verdict and that one counts. The run also shows how many of the model's verdicts people changed.
 
 ## Compare two runs

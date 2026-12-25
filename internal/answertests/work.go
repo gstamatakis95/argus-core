@@ -175,7 +175,7 @@ func (s *Service) once(ctx context.Context, run *pb.Run, q *pb.Question, spent f
 	out, broke := &outcome{}, spent >= run.BudgetUsd
 	if asks(q.Checks) {
 		in := Asked{Text: q.Text, AsOf: q.AsOf, UseModel: run.UseModel && !broke, Models: run.Models,
-			KnownAt: knownAt(run), Run: run.Id, Budget: run.BudgetUsd}
+			KnownAt: knownAt(run), Run: run.Id, Budget: run.BudgetUsd, Options: run.Ask}
 		r, err := s.Answerer.Answer(ctx, in)
 		if errors.Is(err, ErrInvalid) {
 			return failed(err.Error()), nil

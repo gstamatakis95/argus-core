@@ -3,16 +3,25 @@
 package main
 
 import (
+	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"path/filepath"
+
+	"google.golang.org/protobuf/encoding/protojson"
 
 	"github.com/gstamatakis95/argus-core/benchmarks/agents"
 	"github.com/gstamatakis95/argus-core/benchmarks/evals"
 	"github.com/gstamatakis95/argus-core/benchmarks/evals/pipeline"
+	"github.com/gstamatakis95/argus-core/benchmarks/locomo"
 	"github.com/gstamatakis95/argus-core/benchmarks/public"
 	"github.com/gstamatakis95/argus-core/benchmarks/retrieval"
+	testsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/answertests/v1"
+	askv1 "github.com/gstamatakis95/argus-core/gen/go/argus/ask/v1"
 	"github.com/gstamatakis95/argus-core/internal/extraction"
+	"github.com/gstamatakis95/argus-core/internal/kit/config"
 	"github.com/gstamatakis95/argus-core/ports/llmgateway"
 )
 
@@ -26,7 +35,9 @@ type job struct {
 	backend pipeline.BackendFactory
 	// gen is the model of a --model run, nil without one.
 	gen llmgateway.Generator
-	log func(string)
+	// view opens the kept answers from the start again, nil without a model.
+	view func() llmgateway.Generator
+	log  func(string)
 }
 
 // harness is the evaluation harness of a job.
@@ -75,6 +86,9 @@ var suites = append([]*suite{
 		baseline: func(o *options) string { return "agents-" + o.reader() + ".json" }},
 	{name: "review", about: "how fast the review queue finds wrong facts", run: runReview,
 		baseline: fixed("active-test.json")},
+	{name: "locomo-answers", about: "questions about long conversations, which argus reads in and answers itself " +
+		"(licence: " + public.LoCoMoLicense + ", --model only)", model: true, only: true, public: true,
+		run: runLoCoMoAnswers, baseline: locomoFile},
 }, publicSuites()...)
 
 // fixed is a baseline that does not depend on the options.
@@ -167,6 +181,70 @@ func runReview(ctx context.Context, j *job) (M, error) {
 		res["split"] = "test"
 	}
 	return res, err
+}
+
+// locomoTalks is how many conversations a run reads: what the flags say, else one, since each costs money.
+func locomoTalks(o *options) int { return cmp.Or(o.n, 1) }
+
+// locomoSetup names the settings of a run. A file that cannot be read is an error once the suite runs.
+func locomoSetup(o *options) string {
+	c, _, err := config.Load(o.config, o.set)
+	if err != nil {
+		return locomo.Standard
+	}
+	return locomo.SetupOf(c, o.config)
+}
+
+// locomoFile names the committed result for a number of conversations and a way to load and ask.
+func locomoFile(o *options) string {
+	name := cmp.Or(o.setting, "in_turn")
+	if s := locomoSetup(o); s != locomo.Standard {
+		name = s + "-" + name
+	}
+	if o.ask != "" {
+		sum := sha256.Sum256([]byte(o.ask))
+		name += "-" + hex.EncodeToString(sum[:4])
+	}
+	return filepath.Join("bench", fmt.Sprintf("locomo-answers-%s-%d-%s.json", name, locomoTalks(o), o.reader()))
+}
+
+// askOptions reads how questions are asked: nothing, reflect, or any options as JSON.
+func askOptions(s string) (*testsv1.AskOptions, error) {
+	switch s {
+	case "":
+		return nil, nil
+	case "reflect":
+		return &testsv1.AskOptions{Mode: askv1.AnswerMode_ANSWER_MODE_REFLECT}, nil
+	}
+	o := &testsv1.AskOptions{}
+	if err := protojson.Unmarshal([]byte(s), o); err != nil {
+		return nil, fmt.Errorf("--ask is reflect or the options of a question as JSON: %w", err)
+	}
+	return o, nil
+}
+
+// runLoCoMoAnswers has argus read conversations and answer the questions about them, with the settings of argus.yaml.
+func runLoCoMoAnswers(ctx context.Context, j *job) (M, error) {
+	way, err := locomo.ReadWay(j.opt.setting)
+	if err != nil {
+		return nil, err
+	}
+	how, err := askOptions(j.opt.ask)
+	if err != nil {
+		return nil, err
+	}
+	c, _, err := config.Load(j.opt.config, j.opt.set)
+	if err != nil {
+		return nil, err
+	}
+	setup, dir := locomoSetup(j.opt), "locomo-answers"
+	if setup != locomo.Standard {
+		dir += "-" + setup
+	}
+	return locomo.Run(ctx, locomo.Options{Config: c, Setup: setup, Model: j.view, N: locomoTalks(j.opt), Way: way,
+		Ask:   how,
+		Again: max(0, j.opt.times-1),
+		Dir:   filepath.Join(j.opt.out, dir), Log: j.log})
 }
 
 // publicSuites are the public benchmarks, one suite each.

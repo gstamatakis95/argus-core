@@ -70,6 +70,7 @@ var book = draw.Book{
 	"entries-answer":     {Wide: entriesAnswer, Phone: entriesAnswerPhone},
 	"new-document":       {Wide: newDocument, Phone: newDocumentPhone},
 	"bench-loop":         {Wide: benchLoop, Phone: benchLoopPhone},
+	"bench-locomo":       {Wide: benchLoCoMo, Phone: benchLoCoMoPhone},
 	"bench-side-by-side": {Wide: benchSideBySide, Phone: benchSideBySidePhone},
 	"livedoc-parts":      {Wide: livedocParts, Phone: livedocPartsPhone},
 	"livedoc-refresh":    {Wide: livedocRefresh, Phone: livedocRefreshPhone},
