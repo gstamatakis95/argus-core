@@ -121,7 +121,7 @@ func (d *Discovery) groupWords(ctx context.Context, o *registry.Ontology) *wordG
 // of the things its group names, so two groups for the same people can miss each other word by word. Groups that share
 // half of the smaller one are asked about directly, with their definitions and the names they share, and only a clear
 // yes joins them, the surest first. A label that only the reader used proves less, so nearly all instances have to be
-// shared then.
+// shared then, and with fewer the answer can only keep groups apart.
 func (g *wordGroups) joinSharing(ctx context.Context) {
 	near := g.sharing(ctx)
 	cards := make([][2]ConceptCard, len(near))
@@ -136,7 +136,9 @@ func (g *wordGroups) joinSharing(ctx context.Context) {
 		switch {
 		case p.sure < 0.6:
 		case verdict == "same":
-			one = append(one, p)
+			if !p.weak {
+				one = append(one, p)
+			}
 		default:
 			apart = append(apart, p)
 		}
@@ -150,11 +152,12 @@ func (g *wordGroups) joinSharing(ctx context.Context) {
 }
 
 // groupPair is two groups that share instances, the smaller one first, as a question shows them and how sure its
-// answer is.
+// answer is. A weak pair shares too little for a yes to count.
 type groupPair struct {
 	a, b  string
 	cards [2]ConceptCard
 	sure  float64
+	weak  bool
 }
 
 // sharing lists the pairs of groups that share enough instances to ask whether they are one.
@@ -182,9 +185,8 @@ func (g *wordGroups) sharing(ctx context.Context) []groupPair {
 			}
 			cards := [2]ConceptCard{g.card(ctx, a, shared), g.card(ctx, b, shared)}
 			few := float64(len(shared)) < g.d.p.SynContainment*float64(len(inst[a]))
-			if !few || (!cards[0].madeUp() && !cards[1].madeUp()) {
-				out = append(out, groupPair{a: a, b: b, cards: cards})
-			}
+			out = append(out, groupPair{a: a, b: b, cards: cards,
+				weak: few && (cards[0].madeUp() || cards[1].madeUp())})
 		}
 	}
 	return out

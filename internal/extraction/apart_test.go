@@ -138,18 +138,20 @@ func TestOneWordDoesNotJoinTwoKinds(t *testing.T) {
 		person.inst[p] = true
 	}
 	g.add("person")
+	g.d.types["claims handler"].inst["nobody else"] = true
+	person.docs["call"] = true
 	if g.joinSharing(context.Background()); !g.same("agent", "adjuster") || g.same("person", "adjuster") {
 		t.Errorf("groups %v", g.roots())
 	}
 }
 
-// TestMadeUpLabelNeedsMore asks nothing about a label no document uses when it covers others as well.
+// TestMadeUpLabelNeedsMore joins no label that no document uses when it covers others as well, whatever the answer.
 func TestMadeUpLabelNeedsMore(t *testing.T) {
 	be := &verdicts{Heuristic: NewHeuristic(), verdict: "same", sure: 0.9}
 	g := handlers(be)
 	g.d.types["agent"].inst["policyholder"] = true
-	if g.joinSharing(context.Background()); len(be.shown) != 0 {
-		t.Errorf("asked %+v", be.shown)
+	if g.joinSharing(context.Background()); len(be.shown) != 1 || g.same("agent", "adjuster") {
+		t.Errorf("groups %v after %d questions", g.roots(), len(be.shown))
 	}
 }
 
