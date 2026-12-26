@@ -328,12 +328,16 @@ func (m *merger) sides(ms []pitem, fl map[pitem]bool) (*counter[string], *counte
 	return sd, so
 }
 
-// oriented are the pairs of things that members state, each once, when they read in direction fl.
-func (m *merger) oriented(ms []pitem, fl map[pitem]bool) map[pair]bool {
-	out := map[pair]bool{}
+// oriented are the pairs of things that members state when they read in direction fl, each with the readings it is in.
+func (m *merger) oriented(ms []pitem, fl map[pitem]bool) map[pair]map[int]bool {
+	out := map[pair]map[int]bool{}
 	for _, it := range ms {
 		for p := range m.pr(it).pairs {
-			out[orient(p, fl[it])] = true
+			q := orient(p, fl[it])
+			if out[q] == nil {
+				out[q] = map[int]bool{}
+			}
+			out[q][it.v] = true
 		}
 	}
 	return out
@@ -342,24 +346,27 @@ func (m *merger) oriented(ms []pitem, fl map[pitem]bool) map[pair]bool {
 // wider is a class above the one chosen for a side of a property, when a fair part of the pairs has a thing there that
 // is of the class above and in no reading of the chosen one: "impacts" ends at a feature when incidents hit
 // integrations and also a feature that is none. A thing that some reading puts into the chosen class only has a vaguer
-// word in the others, and does not count.
-func (m *merger) wider(class string, said map[pair]bool, side int) string {
+// word in the others, and does not count. A pair weighs as many times as readings state it, and one that a single
+// reading states is often misread and is left out.
+func (m *merger) wider(class string, said map[pair]map[int]bool, side int) string {
 	if class == "" {
 		return ""
 	}
 	inside := m.under(class)
 	for _, above := range m.chain(class)[1:] {
-		plain, all := 0, 0
-		for p := range said {
+		pairs, plain, all := 0, 0, 0
+		for p, by := range said {
 			in, up := inside[p[side]], m.cl[above].inst[p[side]]
-			if in || up {
-				all++
+			if len(by) < 2 || (!in && !up) {
+				continue
 			}
-			if up && !in {
-				plain++
+			all += len(by)
+			if !in {
+				pairs++
+				plain += len(by)
 			}
 		}
-		if plain >= 2 && float64(plain) >= rivalShare*float64(all) {
+		if pairs >= 2 && float64(plain) >= rivalShare*float64(all) {
 			return above
 		}
 	}

@@ -243,20 +243,23 @@ func TestSignatureOfAFamily(t *testing.T) {
 	}
 }
 
-// TestWiderEnd takes the class above when several pairs end at things that only it has, and not for one slip or for
-// things that another reading puts into the narrower class.
+// TestWiderEnd takes the class above when several pairs end at things that only it has, and not for one slip, for
+// pairs of a single reading or for things that another reading puts into the narrower class.
 func TestWiderEnd(t *testing.T) {
 	m := &merger{parent: map[string]string{"integration": "feature"}, cl: map[string]*cluster{
 		"integration": {inst: strset{"jira": true, "slack": true}},
 		"feature":     {inst: strset{"routing": true, "jira": true}}}}
 	for _, c := range []struct {
 		ends []string
+		by   map[int]bool
 		want string
-	}{{[]string{"jira", "slack", "routing", "routing"}, "feature"},
-		{[]string{"jira", "slack", "routing"}, "integration"}, {[]string{"jira", "jira", "slack"}, "integration"}} {
-		said := map[pair]bool{}
+	}{{[]string{"jira", "slack", "routing", "routing"}, map[int]bool{0: true, 1: true}, "feature"},
+		{[]string{"jira", "slack", "routing", "routing"}, map[int]bool{0: true}, "integration"},
+		{[]string{"jira", "slack", "routing"}, map[int]bool{0: true, 1: true}, "integration"},
+		{[]string{"jira", "jira", "slack"}, map[int]bool{0: true, 1: true}, "integration"}} {
+		said := map[pair]map[int]bool{}
 		for i, x := range c.ends {
-			said[pair{fmt.Sprint("incident ", i), x}] = true
+			said[pair{fmt.Sprint("incident ", i), x}] = c.by
 		}
 		if got := m.wider("integration", said, 1); got != c.want {
 			t.Errorf("%v: %q, want %q", c.ends, got, c.want)
