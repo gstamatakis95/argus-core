@@ -138,7 +138,7 @@ func TestOneWordDoesNotJoinTwoKinds(t *testing.T) {
 		person.inst[p] = true
 	}
 	g.add("person")
-	g.d.types["claims handler"].inst["nobody else"] = true
+	g.d.types["adjuster"].inst["zoe"], g.d.types["adjuster"].inst["max"] = true, true
 	person.docs["call"] = true
 	if g.joinSharing(context.Background()); !g.same("agent", "adjuster") || g.same("person", "adjuster") {
 		t.Errorf("groups %v", g.roots())
