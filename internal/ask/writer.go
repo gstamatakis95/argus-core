@@ -126,7 +126,7 @@ func (r *run) rewrite(out *Answer) {
 	ruled := len(r.cites.list)
 	e := r.newEvidence(r.writerEvidence())
 	if reads {
-		if err := r.widen(e); err != nil {
+		if err := r.widen(e, r.q); err != nil {
 			slog.WarnContext(r.ctx, "the search for an answer failed, it is written from what there is", "error", err)
 		}
 	}

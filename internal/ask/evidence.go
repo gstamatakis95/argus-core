@@ -227,16 +227,17 @@ func (r *run) reads() bool {
 	return r.status != statusAmbiguous && r.intent != "changes" && len(r.interp.EntityList) == 0
 }
 
-// widen adds the facts and passages found for the whole question, at the time it is about.
-func (r *run) widen(e *evidence) error {
+// widen adds the facts and passages found for a text, the whole question or a search a model asked for, at the time the
+// question is about.
+func (r *run) widen(e *evidence, text string) error {
 	if yes(r.req.Facts, true) {
-		fs, err := r.foundFacts(r.q, atMost(r.req.MaxFacts, moreFacts), nil, r.when())
+		fs, err := r.foundFacts(text, atMost(r.req.MaxFacts, moreFacts), nil, r.when())
 		if err != nil {
 			return err
 		}
 		e.facts(fs, "found")
 	}
-	return r.find(e, r.q)
+	return r.find(e, text)
 }
 
 // find adds the best passages for a text, as many as the question or the settings allow. A day in the question does not
@@ -256,7 +257,7 @@ func (r *run) searchMore(e *evidence, queries []string) bool {
 		if q = strings.TrimSpace(q); q == "" {
 			continue
 		}
-		if err := r.find(e, q); err != nil {
+		if err := r.widen(e, q); err != nil {
 			return false
 		}
 	}

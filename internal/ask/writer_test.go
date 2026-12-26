@@ -241,6 +241,24 @@ func TestModelAnswersFromPassages(t *testing.T) {
 	}
 }
 
+// TestASecondSearchBringsFacts has a model that misses something: what it asks to look for is searched among the facts
+// too, not only among the passages.
+func TestASecondSearchBringsFacts(t *testing.T) {
+	env, a := open(t)
+	g := &fakeGen{reply: wrote("x")}
+	g.reply["enough"], g.reply["look_for"] = false, []any{"Brightwater Energy seat count"}
+	a.Gen = g
+	if _, err := a.Ask(env.Ctx, ask.Request{Question: "Which plan is Juniper Retail on?", Today: today, Mode: "model",
+		Options: ask.Options{MaxFacts: 2}}); err != nil || len(g.seen) < 2 {
+		t.Fatalf("%d calls, %v", len(g.seen), err)
+	}
+	fact := "Brightwater Energy | seat count | 849"
+	first, second := g.seen[0].GetMessages()[0].String(), g.seen[1].GetMessages()[0].String()
+	if strings.Contains(first, fact) || !strings.Contains(second, fact) {
+		t.Errorf("first %s\nsecond %s", first, second)
+	}
+}
+
 // TestModelReadsPassages gives the model the passages found for a question no fact answers, and keeps those it cites.
 func TestModelReadsPassages(t *testing.T) {
 	env, a := open(t)
