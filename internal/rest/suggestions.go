@@ -11,7 +11,7 @@ import (
 // suggestionRoutes registers the routes.
 func (g *API) suggestionRoutes() {
 	g.handle("GET /review/suggestions", access.OntologyRead, g.suggestions)
-	g.handle("POST /review/suggestions/{id}/decision", access.ReviewDecide, g.decideSuggestion)
+	g.handle("POST /review/suggestions/{id}/decision", access.ReviewDecide, g.undoable(g.decideSuggestion))
 }
 
 // suggestions answers GET /review/suggestions.

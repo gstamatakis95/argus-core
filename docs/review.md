@@ -69,7 +69,7 @@ You find them under **Review**, **Suggested by agents**. Each one says who sugge
 
 ## Merging classes and properties
 
-Two teams say "subscriber" and "account" and mean the same. **Merge**, in the menu under Schema, makes one of them.
+Two teams say "subscriber" and "account" and mean the same. **Merge**, a tab of **Ontology**, makes one of them.
 
 <picture><source media="(max-width: 1199px)" srcset="diagrams/merging-phone.svg">
 <img src="diagrams/merging.svg" alt="You see two classes side by side. Merge them into one, or keep them apart. Undo puts it all back."></picture>

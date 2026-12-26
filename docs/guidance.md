@@ -15,7 +15,7 @@ Press **Prompts** on the screen you are on, write, and save. It counts from the 
 | Facts | Facts and changes |
 | Entities, and the summary of one | Entities and summaries |
 
-**Prompts and guidance**, under Setup, has all of them.
+**Prompts and guidance**, in the menu, has all of them.
 
 ## See the whole prompt
 

@@ -1,12 +1,9 @@
 // Reasoner: ask what follows from the ontology, the added statements and the graph, and read the proof. Four tabs:
 // a question, the statements people added, the SHACL check, and the import of an OWL document. Every change is shown
 // with its consequences before it is written.
-import { html, useState, useEffect, useRef, useCallback, api, act, reviewer, useData, useOutside, Loading, Modal, toast, href, go, plural, when, timeView } from "./ui.js"
+import { html, useState, useEffect, useRef, api, act, reviewer, useData, useOutside, Loading, Modal, toast, href, go, plural, when, timeView, Empty, Skeleton, factHref } from "./ui.js"
+import { PageHead } from "./parts.js"
 import { service } from "./service.js"
-
-if (!document.querySelector("link[data-reasoner]")) {
-  document.head.appendChild(Object.assign(document.createElement("link"), { rel: "stylesheet", href: "/app/reasoner.css" })).dataset.reasoner = "1"
-}
 
 const instant = v => v && (v.length === 10 ? `${v}T00:00:00Z` : v)
 
@@ -38,7 +35,7 @@ function statementOf(q, kind) {
 function NameInput({ label, value, shown, graph, entities = true, onPick, onEnter }) {
   const [text, setText] = useState(shown || value || ""), [rows, setRows] = useState(null), [cur, setCur] = useState(-1)
   const ref = useRef(), seq = useRef(0)
-  useOutside(ref, useCallback(() => setRows(null), []))
+  useOutside(ref, !!rows, () => setRows(null))
   useEffect(() => setText(shown || value || ""), [value, shown])
   const type = async v => {
     setText(v)
@@ -107,7 +104,7 @@ function Origin({ id }) {
   const [kind, rest] = id.includes(":") ? [id.slice(0, id.indexOf(":")), id.slice(id.indexOf(":") + 1)] : ["", id]
   if (kind === "registry") return html`<a class="tag class" href=${href("ontology", rest.split("/")[0])}>ontology</a>`
   if (kind === "entity") return html`<a class="tag class" href=${href("entities", rest)}>graph</a>`
-  if (kind === "fact") return html`<a class="tag class" href="#/item/fact/${rest}">fact</a>`
+  if (kind === "fact") return html`<a class="tag class" href=${factHref(rest)}>fact</a>`
   if (kind === "builtin") return html`<span class="tag" title="Part-whole relations work this way in every namespace">always so</span>`
   return html`<a class="tag open" href=${href("reasoner", "statements")}>added</a>`
 }
@@ -205,9 +202,9 @@ function Question({ query, graph }) {
   return html`<div>
     <div class="panel rs-ask"><${Builder} q=${q} setQ=${setQ} graph=${graph} submit="Ask" busy=${state.loading && ready} onSubmit=${show}/>
       ${!ready && html`<p class="help">Is every account an organization? Is this plan part of that product? The answer comes from rules, with its proof. No model is asked.</p>`}</div>
-    ${ready && (state.error ? html`<div class="panel empty err"><b>That cannot be answered as asked</b>${state.error.message}</div>`
+    ${ready && (state.error ? html`<${Empty} title="That cannot be answered as asked" bad>${state.error.message}<//>`
       : state.data ? html`<div class="rs-two ${state.loading ? "busy" : ""}"><${Answer} data=${state.data} onAdd=${setAdding}/><${About} about=${state.data.about} onAsk=${ask}/></div>`
-      : html`<div class="empty">Working it out</div>`)}
+      : html`<${Skeleton}>Working it out<//>`)}
     ${adding && html`<${Preview} statement=${adding} onClose=${() => setAdding(null)}/>`}
   </div>`
 }
@@ -241,7 +238,7 @@ function Preview({ statement, retract, onClose, onDone }) {
       <${Contradictions} list=${state.contradictions}/>
       <${Conclusions} title="Follows from now on" list=${state.gained}/><${Conclusions} title="No longer follows" list=${state.lost} cls="lost"/>
       ${!(state.gained || []).length && !(state.lost || []).length && !bad && html`<p class="help">Nothing else changes.</p>`}</div>`}
-    <div class="row" style="margin-top:.875rem"><button class="btn primary" disabled=${!state || busy} onClick=${write}>${retract ? "Take it back" : bad ? "Add it anyway" : "Add"}</button>
+    <div class="row mt3"><button class="btn primary" disabled=${!state || busy} onClick=${write}>${retract ? "Take it back" : bad ? "Add it anyway" : "Add"}</button>
       <button class="btn" onClick=${onClose}>Cancel</button></div><//>`
 }
 
@@ -257,7 +254,7 @@ function Statements({ graph }) {
       <p class="help">Names do not have to be in the ontology. A statement can be taken back, and what was known before stays readable.</p></div>
     <${Loading} state=${state}>${([l, c]) => html`<div>
       ${(c.contradictions || []).length > 0 && html`<div class="panel rs-pad"><${Contradictions} list=${c.contradictions}/></div>`}
-      ${(l.statements || []).length === 0 ? html`<div class="panel empty"><b>No statements yet</b>Add what the ontology has no place for: what is part of what, a second parent, two names for one thing.</div>`
+      ${(l.statements || []).length === 0 ? html`<${Empty} title="No statements yet">Add what the ontology has no place for: what is part of what, a second parent, two names for one thing.<//>`
       : html`<div class="panel"><table class="list"><thead><tr><th>Statement</th><th>Added by</th><th>When</th><th></th></tr></thead><tbody>
         ${l.statements.map(s => {
           const by = s.provenance?.author?.id
@@ -285,7 +282,7 @@ function Check({ graph }) {
       <div class="row"><button class="btn primary" disabled=${state.loading} onClick=${() => setRun({ n: run.n + 1, shapes, stated })}>${state.loading ? "Checking" : "Check"}</button>
         ${example && !shapes && html`<button class="btn" onClick=${() => setShapes(example)}>Use an example</button>`}
         <label class="row"><input type="checkbox" checked=${stated} onChange=${e => setStated(e.target.checked)}/> Only what was stated, without reasoning</label></div></div>
-    ${state.error ? html`<div class="panel empty err"><b>The check could not run</b>${state.error.message}</div>` : d && html`<div class=${state.loading ? "busy" : ""}>
+    ${state.error ? html`<${Empty} title="The check could not run" bad>${state.error.message}<//>` : d && html`<div class=${state.loading ? "busy" : ""}>
       <div class="rs-verdict small is-${d.conforms ? "yes" : "no"}"><b>${d.conforms ? "All good" : plural(d.total, "problem")}</b>
         <p>${plural(d.shapes || 0, "shape")}, checked ${plural(d.checked || 0, "time")}${d.inferred ? `, with ${plural(d.inferred, "inferred fact")}` : ""}.</p></div>
       ${!d.conforms && html`<div class="panel"><table class="list"><thead><tr><th>Entity</th><th>What is wrong</th><th></th></tr></thead><tbody>
@@ -332,8 +329,8 @@ function Import() {
       <div class="row"><label class="btn primary rs-file">Choose a file<input type="file" aria-label="Choose a file" accept=".ttl,.owl,.rdf,.xml,.n3,.nt" onChange=${file}/></label><span class="dim">or paste it</span></div>
       <textarea class="field rs-code" aria-label="An OWL document" spellcheck="false" rows=${paste ? 8 : 2} value=${paste} onInput=${e => setPaste(e.target.value)}></textarea>
       ${paste.trim() && html`<div><button class="btn" disabled=${busy} onClick=${() => look({ name: "pasted text", text: paste })}>Look at it</button></div>`}</div>
-    ${err && html`<div class="panel empty err"><b>${doc ? doc.name : "The document"} cannot be imported</b>${err}</div>`}
-    ${busy && !plan && html`<div class="empty">Reading ${doc.name}</div>`}
+    ${err && html`<${Empty} title=${`${doc ? doc.name : "The document"} cannot be imported`} bad>${err}<//>`}
+    ${busy && !plan && html`<${Skeleton}>Reading ${doc.name}<//>`}
     ${plan && html`<div class="rs-plan">
       <div class="rs-verdict small is-${bad && !p.committed ? "no" : "yes"}"><b>${p.committed ? "Imported" : bad ? "It contradicts itself, or what is here" : nothing ? "Everything in it is already here" : "Ready to import"}</b>
         <p>${doc.name}: ${plural(p.termCount || 0, "term")}, ${p.addedCount || 0} ${p.committed ? "added" : "to add"} to the ontology, ${plural(p.statementCount || 0, "statement")}, ${p.skippedCount || 0} left out${p.annotations ? `, ${plural(p.annotations, "annotation")} not read` : ""}.</p>
@@ -349,8 +346,8 @@ const TABS = [["", "Question"], ["statements", "Statements"], ["check", "Check"]
 export function ReasonerView({ id, query, graph }) {
   const tab = TABS.some(t => t[0] === id) ? id : ""
   return html`<div class="rs">
-    <div class="page-head"><div class="grow"><h1>Reasoner</h1><p class="lede">What follows from your ontology, the statements you add and the graph, and why.</p></div>
-      <nav class="seg" aria-label="Reasoner">${TABS.map(([v, l]) => html`<button aria-pressed=${tab === v} onClick=${() => go("reasoner", v)}>${l}</button>`)}</nav></div>
+    <${PageHead} title="Reasoner" lede="What follows from your ontology, the statements you add and the graph, and why.">
+      <nav class="seg" aria-label="Reasoner">${TABS.map(([v, l]) => html`<button aria-pressed=${tab === v} onClick=${() => go("reasoner", v)}>${l}</button>`)}</nav><//>
     ${tab === "statements" ? html`<${Statements} graph=${graph}/>` : tab === "check" ? html`<${Check} graph=${graph}/>` : tab === "import" ? html`<${Import}/>`
       : html`<${Question} query=${query} graph=${graph}/>`}</div>`
 }

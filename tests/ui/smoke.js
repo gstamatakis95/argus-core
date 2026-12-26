@@ -6,6 +6,7 @@
 //
 // Needs Node 18+ and Playwright (npm i playwright). It is not part of the pytest run.
 const { chromium } = require("playwright")
+const sayYes = require("./lib/yes.js")
 const fs = require("fs")
 
 const base = process.argv[2] || "http://127.0.0.1:8765"
@@ -25,7 +26,7 @@ async function main() {
   const errors = []
   page.on("pageerror", e => errors.push(e.message))
   page.on("console", m => m.type() === "error" && errors.push(m.text()))
-  page.on("dialog", d => d.accept())
+  await sayYes(page)
   const open = async hash => {
     await page.goto(`${base}/#/${hash}`)
     await page.waitForTimeout(700)
@@ -41,9 +42,9 @@ async function main() {
   const settle = () => page.waitForTimeout(+process.env.SETTLE_MS || 600)
 
   await page.goto(base + "/")
-  await page.waitForSelector(".statement")
+  await page.waitForSelector(".page-title h1")
   await page.selectOption(".rail .foot select", "George")   // the demo seeds a team, and George is its admin
-  check("overview loads", (await page.textContent(".statement")).includes("facts"))
+  check("overview loads", (await page.textContent(".page-title h1")).includes("facts"))
   await snap("01-overview")
 
   // ---- ontology: map, rename, definition, add class ----

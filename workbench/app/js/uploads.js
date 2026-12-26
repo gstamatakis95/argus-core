@@ -17,7 +17,7 @@ const changed = () => {
   bus.emit("uploads")
 }
 const busy = i => i.phase === "sending" || i.phase === "waiting" || (i.u && (i.u.status === "queued" || i.u.status === "running"))
-export function useUploads() {
+function useUploads() {
   const [, bump] = useState(0)
   useEffect(() => bus.on("uploads", () => bump(n => n + 1)), [])
   return S
@@ -130,7 +130,7 @@ async function pump() {
   }
 }
 
-export function addFiles(files, { quietSkips = 0 } = {}) {
+function addFiles(files, { quietSkips = 0 } = {}) {
   files = [...files]
   if (!files.length && !quietSkips) return
   if (timeView.active()) return toast("You are looking at another point in time. Go back to now (the clock in the top bar) to add sources.", true)
@@ -158,7 +158,7 @@ export function addFiles(files, { quietSkips = 0 } = {}) {
   pump()
 }
 
-export function clearFinished() {
+function clearFinished() {
   S.items = S.items.filter(busy)
   changed()
 }
@@ -277,7 +277,7 @@ function line(it) {
 }
 const toneOf = it => it.phase === "refused" || (it.u && it.u.status === "failed") ? "bad" : it.u && it.u.status === "done" ? (it.u.pending ? "wait" : "ok") : "run"
 
-export function UploadRow({ it }) {
+function UploadRow({ it }) {
   const step = stepOf(it), tone = toneOf(it), u = it.u
   return html`<li class="up ${tone}" data-upload=${it.id || ""} data-state=${tone}>
     <span class="kind">${fileKind(it.name)}</span>
@@ -336,13 +336,13 @@ export function RecentUploads() {
     }
   }, [])
   if (!res || !res.items.length) return null
-  return html`<div class="panel recent-uploads" style="margin-bottom:.875rem"><header><h3 class="grow">Added by hand lately</h3><span class="small dim">newest first</span></header>
+  return html`<div class="panel recent-uploads mb3"><header><h3 class="grow">Added by hand lately</h3><span class="small dim">newest first</span></header>
     <table class="list"><tbody>${res.items.map(u => {
       const it = { name: u.name, size: u.size, phase: "server", id: u.id, u }
       const tone = toneOf(it)
       return html`<tr key=${u.id}><td style="width:1%"><span class="tag">${fileKind(u.name)}</span></td>
         <td>${u.doc_id && u.status === "done" ? html`<a class="name" href=${href("sources", u.doc_id)}>${u.title || u.name}</a>` : html`<span class="name">${u.name}</span>`}
-          ${u.title && u.title !== u.name && html`<span class="dim small" style="margin-left:.5rem">${u.name}</span>`}</td>
-        <td class="upstate ${tone}">${line(it)}</td><td class="dim small" style="white-space:nowrap">${named(u.by)}, ${when(u.at)}</td></tr>`
+          ${u.title && u.title !== u.name && html`<span class="dim small">${u.name}</span>`}</td>
+        <td class="upstate ${tone}">${line(it)}</td><td class="dim small nowrap">${named(u.by)}, ${when(u.at)}</td></tr>`
     })}</tbody></table></div>`
 }

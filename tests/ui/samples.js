@@ -49,8 +49,8 @@ async function main() {
   await id("tour").waitFor({ timeout: 60000 })
   const ns = await here()
   check("it opens by itself, in a namespace of its own", /^artemis-/.test(ns), ns)
-  await page.locator(".statement a").first().waitFor()
-  check("it is full of facts", /\d{2} facts? about/.test(await page.locator(".statement").innerText()))
+  await page.locator(".page-title h1 a").first().waitFor()
+  check("it is full of facts", /\d{2} facts? about/.test(await page.locator(".page-title h1").innerText()))
   await snap("03-overview")
 
   // ---- the tour ----
@@ -114,7 +114,7 @@ async function main() {
   await id("sample-delete-yes").waitFor()
   await snap("11-delete")
   await id("sample-delete-yes").click()
-  await page.waitForFunction(() => /argus_ns=default/.test(document.cookie) && !document.querySelector('[data-testid="tour"]') && document.querySelector(".statement"))
+  await page.waitForFunction(() => /argus_ns=default/.test(document.cookie) && !document.querySelector('[data-testid="tour"]') && document.querySelector(".page-title h1"))
   const left = await get("/ui/namespaces")
   check("the sample is gone from the list", !left.namespaces.some(n => n.name === ns))
   check("nothing of it is left", (await get("/ui/summary", ns)).counts.documents === 0)

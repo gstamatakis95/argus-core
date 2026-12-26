@@ -1,6 +1,7 @@
 // Prompts and guidance: what people tell the models in their own words, with the whole prompt it goes into, what the
 // service has learned from people, and plain-language edits. GuideButton opens the prompts on any other screen.
-import { named, html, useState, useEffect, useRef, api, act, reviewer, useData, Loading, Modal, bus, when, plural, href, toast } from "./ui.js"
+import { named, html, useState, useEffect, useRef, api, act, reviewer, useData, Loading, Modal, bus, when, plural, href, Empty } from "./ui.js"
+import { PageHead, askFirst } from "./parts.js"
 import { can, useTeam } from "./team.js"
 
 const GROUP = { forbid_type: "Schema", forbid_property: "Schema", force_parent: "Schema", rejected_op: "Schema", must_link: "Names", cannot_link: "Names", type_example: "Names", forbid_entity: "Names",
@@ -25,13 +26,13 @@ function Curator() {
   return html`<section class="panel"><header><h2>Ask for a change in plain words</h2></header><div class="body stack">
     <textarea class="field" placeholder="For example: rename client to customer, and make integration a kind of feature" value=${msg} onInput=${e => setMsg(e.target.value)}></textarea>
     <div class="row"><button class="btn primary" disabled=${!msg.trim() || busy} onClick=${ask}>Draft the change</button><span class="help">You see the exact edits before anything is applied.</span></div>
-    ${draft && html`<div class="editor" style="margin:0">
+    ${draft && html`<div class="editor m0">
       ${draft.problems && draft.problems.length > 0 && html`<p class="err">${draft.problems.join(", ")}</p>`}
-      ${draft.ops.length > 0 ? html`<div><p style="margin-bottom:.375rem"><b>This would make ${plural(draft.ops.length, "change")}:</b></p>
+      ${draft.ops.length > 0 ? html`<div><p class="mb1"><b>This would make ${plural(draft.ops.length, "change")}:</b></p>
         <div class="diff">${d.added.map(x => html`<div class="add"><b>+</b><span>${x.label}</span></div>`)}
           ${d.changed.map(x => html`<div class="chg"><b>~</b><span>${x.label}: ${Object.keys(x.fields).filter(f => f !== "locked").join(", ")} changed</span></div>`)}
           ${d.removed.map(x => html`<div class="del"><b>−</b><span>${x.label}</span></div>`)}</div>
-        <div class="row" style="margin-top:.625rem"><button class="btn primary" onClick=${apply}>Apply ${plural(draft.ops.length, "change")}</button><button class="btn quiet" onClick=${() => setDraft(null)}>Discard</button></div></div>`
+        <div class="row mt2"><button class="btn primary" onClick=${apply}>Apply ${plural(draft.ops.length, "change")}</button><button class="btn quiet" onClick=${() => setDraft(null)}>Discard</button></div></div>`
         : html`<p>No edit was recognised in that request. Name the classes or properties as they appear in the ontology.</p>`}</div>`}
   </div></section>`
 }
@@ -41,14 +42,14 @@ function Rules() {
   const [open, setOpen] = useState("")
   return html`<section class="panel"><header><h2 class="grow">What the agents have learned from you</h2></header>
     <${Loading} state=${state}>${rules => {
-      if (!rules.length) return html`<div class="empty"><b>Nothing yet</b>Each correction you make becomes a rule here: a rejected class is not proposed again, a merged name keeps resolving to the same entity, a corrected reading is applied to later documents.</div>`
+      if (!rules.length) return html`<${Empty} title="Nothing yet" inside>Each correction you make becomes a rule here: a rejected class is not proposed again, a merged name keeps resolving to the same entity, a corrected reading is applied to later documents.<//>`
       const groups = {}
       rules.forEach(r => (groups[GROUP[r.kind] || "Other"] ||= []).push(r))
       return html`<div class="body stack">${Object.entries(groups).map(([g, list]) => html`<div><div class="row"><h3 class="grow">${g}: ${plural(list.length, "rule")}</h3>
           ${list.length > 6 && html`<button class="link small" onClick=${() => setOpen(open === g ? "" : g)}>${open === g ? "Show fewer" : "Show all"}</button>`}</div>
-        ${(open === g ? list : list.slice(0, 6)).map(r => html`<div class="row" style="padding:.375rem 0;border-bottom:1px solid var(--line-2);flex-wrap:nowrap;align-items:flex-start">
+        ${(open === g ? list : list.slice(0, 6)).map(r => html`<div class="row line oneline top-row">
           <span class="grow">${r.text}<span class="faint small"> from ${named(r.by)}, ${when(r.at)}</span></span>
-          <button class="btn sm quiet" onClick=${() => confirm("Forget this rule? The agents may repeat the mistake it prevents.") && act(() => api(`/rules/${r.id}`, { method: "DELETE" }), "Forgot the rule")}>Forget</button></div>`)}</div>`)}</div>`
+          <button class="btn sm quiet" onClick=${async () => await askFirst("Forget this rule?", "The agents may repeat the mistake it prevents.", "Forget the rule") && act(() => api(`/rules/${r.id}`, { method: "DELETE" }), "Forgot the rule")}>Forget</button></div>`)}</div>`)}</div>`
     }}<//></section>`
 }
 
@@ -159,8 +160,8 @@ export function GuideDialog() {
 
 export function GuidanceView() {
   return html`<div>
-    <div class="page-head"><div><h1>Prompts and guidance</h1><p class="lede">How you steer the agents beyond fixing single items: tell the models what matters to you and see the whole prompt, ask for edits in plain words, and prune what the agents learned from your corrections.</p></div></div>
-    <div class="stack" style="gap:1.125rem"><section class="panel"><header><h2>Your prompts</h2></header>
+    <${PageHead} title="Prompts and guidance" lede="Tell the models what matters to you, read the whole prompt, and prune what the agents learned from your corrections."/>
+    <div class="stack g4"><section class="panel"><header><h2>Your prompts</h2></header>
       <p class="help guide-lede">Your text goes into every call to a model for that part, in this namespace only. The rules about sources and quotes always hold. Facts that were read before stay as they are until a document is read again.</p>
       <${Parts}/></section><${Rules}/><${Curator}/></div></div>`
 }

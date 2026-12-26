@@ -1,9 +1,9 @@
 // Entities: the list with filters and bulk fixes, and the page for one entity.
-import { named, doer, html, useState, useEffect, api, act, reviewer, useData, Loading, Pager, StatusFilter, StatusPicker, Lock, Quote, EntityPicker, ClassSelect, Modal,
-  Editable, Aliases, href, go, plural, when, toast, af } from "./ui.js"
+import { named, doer, html, useState, useEffect, api, act, reviewer, useData, Loading, Pager, StatusFilter, StatusPicker, Lock, EntityPicker, ClassSelect, Modal, Editable, Aliases, href, go, plural, when, af, Empty } from "./ui.js"
+import { PageHead } from "./parts.js"
 import { FactBody, BulkBar, AddFact } from "./facts.js"
 import { EntityTimeline } from "./temporal.js"
-import { Marks, SavedViews, ExportMenu, Discussion, AssignControl, useTeam } from "./team.js"
+import { Marks, SavedViews, ExportMenu, Discussion, AssignControl } from "./team.js"
 import { SummaryPanel, AgentActions } from "./knowledge.js"
 import { WatchButton, EntityAlerts } from "./alerts.js"
 import { GuideButton } from "./guidance.js"
@@ -18,7 +18,7 @@ function MergeDialog({ rows, onClose, onDone }) {
   }
   return html`<${Modal} title="Merge these into one entity" onClose=${onClose}>
     <p>They are the same real-world thing. Choose the name to keep. The others become its aliases, and their facts and mentions move over.</p>
-    <div class="stack" style="gap:.25rem">${rows.map(r => html`<label class="row"><input type="radio" name="keep" checked=${keep === r.id} onChange=${() => setKeep(r.id)}/><b>${r.name}</b>
+    <div class="stack g1">${rows.map(r => html`<label class="row"><input type="radio" name="keep" checked=${keep === r.id} onChange=${() => setKeep(r.id)}/><b>${r.name}</b>
       <span class="dim small">${r.class}${r.facts != null ? ", " + plural(r.facts, "fact") : ""}</span></label>`)}</div>
     <p class="help">From now on the agents file every one of these names under the entity you keep.</p>
     <div class="row"><button class="btn primary" onClick=${save}>Merge</button><button class="btn quiet" onClick=${onClose}>Cancel</button></div><//>`
@@ -46,7 +46,7 @@ function AddEntity({ graph, classId, onClose }) {
     }
   }
   return html`<${Modal} title="Add an entity" onClose=${onClose}>
-    <div class="editor" style="margin:0"><label>Name<input class="field" ref=${af} value=${name} onInput=${e => setName(e.target.value)}/></label>
+    <div class="editor m0"><label>Name<input class="field" ref=${af} value=${name} onInput=${e => setName(e.target.value)}/></label>
       <label>Class<${ClassSelect} classes=${graph.classes} value=${cls} onChange=${setCls} any="Choose a class"/></label></div>
     <div class="row"><button class="btn primary" disabled=${!name.trim() || !cls} onClick=${save}>Add entity</button><button class="btn quiet" onClick=${onClose}>Cancel</button></div><//>`
 }
@@ -78,8 +78,8 @@ export function EntitiesView({ query, graph }) {
   const folded = (state.data && !+q.offset && state.data.folded) || [], common = (state.data && state.data.common) || []
   const th = (key, label, cls = "") => html`<th class=${cls}><button aria-sort=${q.sort === key ? "ascending" : null} onClick=${() => set({ sort: key })}>${label}</button></th>`
   return html`<div>
-    <div class="page-head"><div><h1>Entities</h1><p class="lede">The people, accounts, products and other things the agents found. Merge duplicates, fix a class or a name, and mark what you have checked.</p></div>
-      <span class="grow"></span><${GuideButton} parts=${["entities", "summaries"]}/><${SavedViews} view="entities" query=${q}/><${ExportMenu} what="entities" params=${{ ...q, offset: null }}/><button class="btn" onClick=${() => setDialog("add")}>Add entity</button></div>
+    <${PageHead} title="Entities" lede="The people, accounts, products and other things the agents found. Merge duplicates, fix a class or a name, and mark what you have checked.">
+      <${GuideButton} parts=${["entities", "summaries"]}/><${SavedViews} view="entities" query=${q}/><${ExportMenu} what="entities" params=${{ ...q, offset: null }}/><button class="btn" onClick=${() => setDialog("add")}>Add entity</button><//>
     <div class="toolbar">
       <form onSubmit=${e => {
         e.preventDefault()
@@ -102,8 +102,8 @@ export function EntitiesView({ query, graph }) {
         <td class="dim">${e.aliases.slice(0, 3).join(", ")}${e.aliases.length > 3 ? ` and ${e.aliases.length - 3} more` : ""}</td>
         <td class="r num">${e.facts}</td><td class="r num">${e.documents}</td>
         <td><${StatusPicker} kind="entity" id=${e.id} status=${e.review}/></td></tr>`)}</tbody></table>`
-      : folded.length ? html`<div class="empty"><b>Every entity here has a number or a code for a name</b>Open a class above to see them.</div>`
-      : html`<div class="empty"><b>No entities match these filters</b>Clear a filter, or add the entity yourself.</div>`}<//></div>
+      : folded.length ? html`<${Empty} title="Every entity here has a number or a code for a name" inside>Open a class above to see them.<//>`
+      : html`<${Empty} title="No entities match these filters" inside>Clear a filter, or add the entity yourself.<//>`}<//></div>
     ${state.data && html`<${Pager} total=${state.data.total} offset=${+q.offset} limit=${limit} noun="entity" onChange=${o => go("entities", null, { ...q, offset: o })}/>`}
     <${BulkBar} kind="entity" ids=${[...sel.keys()]} clear=${() => setSel(new Map())}>
       <button class="btn" onClick=${() => setDialog("retype")}>Change class</button>
@@ -169,43 +169,38 @@ export function EntityView({ id, graph }) {
     const line = new Set(e.class_path.map(c => c.id))
     const props = graph.properties.filter(p => line.has(p.domain))
     return html`<div>
-      <div class="crumbs" style="margin-bottom:.375rem"><a href=${href("entities")}>Entities</a><i>›</i>${e.class_path.map(c => html`<a href=${href("ontology", c.id)}>${c.label}</a><i>›</i>`)}</div>
-      <div class="page-head" style="align-items:flex-start">
-        <div style="min-width:0"><h1><${Editable} value=${e.name} onSave=${v => patch({ name: v }, `Renamed to “${v}”. The old name still resolves here.`)}/> <${Lock} on=${e.locked}/></h1>
-          <div class="row" style="margin-top:.5rem"><${StatusPicker} kind="entity" id=${e.id} status=${e.review}/>
+      <${PageHead} back=${[["Entities", href("entities")], ...e.class_path.map(c => [c.label, href("ontology", c.id)])]} title=${html`<${Editable} value=${e.name} onSave=${v => patch({ name: v }, `Renamed to “${v}”. The old name still resolves here.`)}/> <${Lock} on=${e.locked}/>`} meta=${html`<div class="row mt2"><${StatusPicker} kind="entity" id=${e.id} status=${e.review}/>
             <${ClassSelect} classes=${graph.classes} value=${e.class_id} any=${null} cls="field" onChange=${v => act(() => api("/ui/entities/retype", { method: "POST", body: { ids: [e.id], class_id: v, reviewer: reviewer() } }), "Changed the class")}/>
             <span class="faint small">${e.origin === "agent" ? "Found by the agents" : "Added by a person"}${e.reviewed_by ? `, last reviewed by ${named(e.reviewed_by)} ${when(e.reviewed_at)}` : ""}</span></div>
-          <div style="margin-top:.625rem"><${Aliases} list=${e.aliases} onAdd=${a => patch({ aliases: [...e.aliases, a] }, `“${a}” now resolves to this entity`)} onRemove=${a => patch({ aliases: e.aliases.filter(x => x !== a) }, `Removed “${a}”`)}/></div></div>
-        <span class="grow"></span>
-        <${WatchButton} kind="entity" id=${e.id} label=${e.name}/>
+          <div class="mt2"><${Aliases} list=${e.aliases} onAdd=${a => patch({ aliases: [...e.aliases, a] }, `“${a}” now resolves to this entity`)} onRemove=${a => patch({ aliases: e.aliases.filter(x => x !== a) }, `Removed “${a}”`)}/></div>`}>
+      <${WatchButton} kind="entity" id=${e.id} label=${e.name}/>
         <a class="btn" href=${href("graph", null, { focus: e.id })}>Show in graph</a>
         <button class="btn" onClick=${() => setDialog("fact")}>Add fact</button>
-        <button class="btn" onClick=${() => setDialog("merge")}>Merge with another</button>
-      </div>
-      ${e.status === "rejected" && html`<p class="panel" style="padding:.5rem .75rem;margin-bottom:.75rem">This entity was rejected. It is kept for the record and left out of exports. Change its status to bring it back.</p>`}
+        <button class="btn" onClick=${() => setDialog("merge")}>Merge with another</button><//>
+      ${e.status === "rejected" && html`<p class="panel notice">This entity was rejected. It is kept for the record and left out of exports. Change its status to bring it back.</p>`}
       <${EntityAlerts} entityId=${e.id}/>
       <${SummaryPanel} entityId=${e.id}/>
       <${EntityTimeline} entityId=${e.id}/>
       <div class="two">
         <div>
-          ${groups.size === 0 && html`<div class="empty" style="padding-left:0"><b>No facts yet</b>Nothing has been extracted about this entity. Add a fact, or wait for the next run.</div>`}
+          ${groups.size === 0 && html`<${Empty} title="No facts yet" inside>Nothing has been extracted about this entity. Add a fact, or wait for the next run.<//>`}
           ${[...groups.values()].sort((a, b) => b.out - a.out || a.label.localeCompare(b.label)).map(g => html`<div class="group">
             <h3><a href=${href("ontology", g.id)}>${g.label}</a><small>${g.out ? "" : "pointing here"}</small></h3>
             <div>${g.facts.map(f => html`<${FactBody} key=${f.id} f=${f} properties=${graph.properties}/>`)}</div></div>`)}
-          ${gone > 0 && html`<p style="margin-top:.75rem"><button class="link" onClick=${() => setShowGone(!showGone)}>${showGone ? "Hide" : "Show"} ${plural(gone, "replaced or rejected fact")}</button></p>`}
+          ${gone > 0 && html`<p class="mt3"><button class="link" onClick=${() => setShowGone(!showGone)}>${showGone ? "Hide" : "Show"} ${plural(gone, "replaced or rejected fact")}</button></p>`}
         </div>
         <div class="side">
           <section><h3>Assigned to</h3><${AssignControl} kind="entity" id=${e.id}/></section>
           <section><h3>Discussion</h3><${Discussion} kind="entity" id=${e.id} key=${e.id}/></section>
           <section><${Ego} e=${e}/></section>
           ${e.possible_duplicates.length > 0 && html`<section><h3>Could be the same as</h3>
-            ${e.possible_duplicates.map(d => html`<div class="row" style="padding:.375rem 0;border-bottom:1px solid var(--line-2)"><a class="name grow" href=${href("entities", d.id)}>${d.name}</a><span class="dim small">${d.class}</span>
+            ${e.possible_duplicates.map(d => html`<div class="row line"><a class="name grow" href=${href("entities", d.id)}>${d.name}</a><span class="dim small">${d.class}</span>
               <button class="btn sm" onClick=${() => setMergeWith(d)}>Merge</button>
               <button class="btn sm quiet" onClick=${() => act(() => api("/ui/entities/not-duplicate", { method: "POST", body: { a: e.id, b: d.id, reviewer: reviewer() } }), "Noted. The agents will keep these two apart.")}>Different</button></div>`)}</section>`}
           <section><h3>Mentioned in ${plural(e.documents.length, "source")}</h3>
-            ${e.documents.slice(0, 12).map(d => html`<a class="row" style="padding:.375rem 0;border-bottom:1px solid var(--line-2)" href=${href("sources", d.id, { entity: e.id })}>
-              <span class="grow name" style="font-weight:500">${d.title}</span><span class="dim small num">${d.mentions}×</span></a>`)}
-            ${e.documents.length > 12 && html`<p class="help" style="margin-top:.375rem">and ${e.documents.length - 12} more</p>`}</section>
+            ${e.documents.slice(0, 12).map(d => html`<a class="row line" href=${href("sources", d.id, { entity: e.id })}>
+              <span class="grow name">${d.title}</span><span class="dim small num">${d.mentions}×</span></a>`)}
+            ${e.documents.length > 12 && html`<p class="help mt1">and ${e.documents.length - 12} more</p>`}</section>
           <section><h3>Automations</h3><a class="link" href=${href("automations", null, { tab: "why", entity: e.id })}>Which rules started for this, and why not the others</a></section>
           <${AgentActions} entityId=${e.id}/>
           ${e.merged_from.length > 0 && html`<section><h3>Merged in</h3><p class="dim">${e.merged_from.map(m => m.name).join(", ")}</p></section>`}

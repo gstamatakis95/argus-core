@@ -28,7 +28,7 @@ import (
 func (g *API) mergingRoutes() {
 	g.handle("GET /ui/ontology/duplicates", access.OntologyRead, g.schemaDuplicates)
 	g.handle("GET /ui/ontology/merge", access.OntologyRead, g.mergePreview)
-	g.handle("POST /ui/ontology/keep-apart", access.OntologyEdit, g.keepApart)
+	g.handle("POST /ui/ontology/keep-apart", access.OntologyEdit, g.undoable(g.keepApart))
 }
 
 // named is a class or property by id and label.

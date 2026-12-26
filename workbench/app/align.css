@@ -1,9 +1,6 @@
 /* Standards: how the learned ontology lines up with standard vocabularies. Loaded by js/align.js.
    One idea carries the screen: ours on the left, theirs on the right, and the relation between them drawn as a
    bridge. Ink-solid means a person decided it. A dashed outline means the matcher only proposes it. */
-.al-head { display: flex; align-items: flex-end; gap: 1rem .5rem; flex-wrap: wrap; margin-bottom: 1.5rem; }
-.al-head > div:first-child { flex: 1 1 22rem; max-width: 46rem; }
-.al-head .lede { color: var(--ink-2); margin-top: .5rem; font-size: var(--t-md); }
 .al-cov { display: grid; grid-template-columns: repeat(auto-fit, minmax(18.75rem, 1fr)); gap: .75rem; margin-bottom: .875rem; }
 .al-cov .card { background: var(--sheet); border: 1px solid var(--line); border-radius: var(--r); padding: .75rem .875rem .75rem; display: grid; gap: .5rem; }
 .al-cov .card header { display: flex; align-items: baseline; gap: .5rem; }
@@ -51,8 +48,8 @@
 .al-quick { margin-left: auto; display: none; gap: 2px; flex: none; }
 .al-row:hover .al-quick, .al-row.on .al-quick, .al-row:focus-within .al-quick { display: inline-flex; }
 .al-quick button { width: 1.375rem; height: 1.375rem; border-radius: 50%; border: 1px solid var(--line); background: var(--sheet); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; padding: 0; }
-.al-quick button.y:hover { background: var(--green); border-color: var(--green); color: #fff; }
-.al-quick button.n:hover { background: var(--rose); border-color: var(--rose); color: #fff; }
+.al-quick button.y:hover { background: var(--green); border-color: var(--green); color: var(--on-blue); }
+.al-quick button.n:hover { background: var(--rose); border-color: var(--rose); color: var(--on-rose); }
 .al-foot { margin-top: auto; padding: .5rem .625rem; border-top: 1px solid var(--line-2); font-size: var(--t-sm); color: var(--ink-2); display: flex; gap: .25rem .875rem; flex-wrap: wrap; position: sticky; bottom: 0; background: var(--sheet); border-radius: 0 0 0 var(--r); }
 
 .al-detail { min-width: 0; padding: .875rem 1.125rem 1.625rem; position: sticky; top: calc(var(--bar) + var(--tour, 0px)); align-self: start; max-height: calc(100vh - var(--bar) - var(--tour, 0px)); overflow: auto; }

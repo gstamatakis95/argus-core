@@ -6,6 +6,7 @@
 //
 // Needs Node 18+ and Playwright, and a fresh demo database (the test changes the ontology).
 const { chromium } = require("playwright")
+const sayYes = require("./lib/yes.js")
 const fs = require("fs")
 
 const base = process.argv[2] || "http://127.0.0.1:8767"
@@ -50,7 +51,7 @@ async function main() {
   const errors = []
   page.on("pageerror", e => errors.push(e.message))
   page.on("console", m => m.type() === "error" && errors.push(m.text()))
-  page.on("dialog", d => d.accept())
+  await sayYes(page)
   const settle = (ms = 500) => page.waitForTimeout(ms)
   const snap = async name => {
     if (shots) {
@@ -79,7 +80,7 @@ async function main() {
   // ---- the list ----
   await open("merge")
   const pair = page.locator(".mg-pair", { hasText: "subscriber" })
-  check("the menu has a Merge entry", await text('.rail nav a[aria-current="page"]') === "Merge")
+  check("Merge is a tab of Ontology", await text('.tabs a[aria-current="page"]') === "Merge")
   check("two classes that hold the same things are listed with the reason", /both hold .*Labs/.test(await pair.locator(".mg-why").innerText()))
   await snap("01-list")
 

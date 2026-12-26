@@ -26,7 +26,7 @@
 details.grp > summary { cursor: pointer; padding: .375rem 0; }
 .modal:has(.tform) { width: min(40rem, 94vw); max-height: 84vh; overflow: auto; top: 7vh; }
 .tform { background: none; padding: 0; }
-.tform .tick { display: flex; align-items: center; gap: .5rem; font-size: 14px; color: var(--ink); }
+.tform .tick { display: flex; align-items: center; gap: .5rem; font-size: var(--t-sm); color: var(--ink); }
 .tform .mono { font-family: ui-monospace, monospace; font-size: var(--t-sm); }
 .tform summary { cursor: pointer; color: var(--ink-2); font-size: var(--t-sm); }
 .tform details .stack { margin-top: .5rem; }

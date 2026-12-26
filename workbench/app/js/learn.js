@@ -1,7 +1,8 @@
 // Learning: what the service has taken from people's verdicts, and whether its confidence is getting better at
 // predicting the next one. Also the pieces the review queue borrows: the score with its three parts and the
 // strip that says what the last verdict changed.
-import { html, useState, useRef, api, act, reviewer, useData, Loading, href, plural, when } from "./ui.js"
+import { html, useState, useRef, api, act, reviewer, useData, Loading, href, plural, when, Empty, factHref } from "./ui.js"
+import { PageHead, askFirst } from "./parts.js"
 
 const pct = v => Math.round(v * 100) + "%"
 const two = v => (v == null ? "n/a" : v.toFixed(2))
@@ -62,8 +63,8 @@ function Trend({ trend, window: win }) {
       ${xt.map(n => html`<text x=${x(n)} y=${H - 10} text-anchor="middle" class="tick">${n}</text>`)}
       <path d=${path("box")} class="ref"/><path d=${path("learned")} class="main"/>
       <circle cx=${x(end.n)} cy=${y(end.learned)} r="4.5" class="dot main"/><circle cx=${x(end.n)} cy=${y(end.box)} r="4" class="dot ref"/>
-      <text x=${x(end.n) + 10} y=${ly + 4} class="lab"><tspan class="strong">${two(end.learned)}</tspan> after learning</text>
-      <text x=${x(end.n) + 10} y=${by + 4} class="lab"><tspan class="strong">${two(end.box)}</tspan> out of the box</text>
+      <text x=${x(end.n) + 10} y=${ly + 4} class="lab"><tspan>${two(end.learned)}</tspan> after learning</text>
+      <text x=${x(end.n) + 10} y=${by + 4} class="lab"><tspan>${two(end.box)}</tspan> out of the box</text>
       ${h && html`<g><line x1=${x(h.n)} x2=${x(h.n)} y1=${T} y2=${H - B} class="cross"/><circle cx=${x(h.n)} cy=${y(h.box)} r="4" class="dot ref"/><circle cx=${x(h.n)} cy=${y(h.learned)} r="4.5" class="dot main"/></g>`}
     </svg>
     ${h && html`<div class="tip" style="left:${Math.min(72, 100 * x(h.n) / W)}%"><b>After ${plural(h.n, "verdict")}</b>
@@ -90,7 +91,7 @@ function Reliability({ bins, title, tone }) {
 
 function Pattern({ p }) {
   const bad = p.after != null && p.before != null && p.after < p.before, n = p.kept + p.wrong
-  const reject = () => confirm(`Reject the ${plural(p.unchecked, "unchecked fact")} of “${p.property}”${p.wording ? ` worded “${p.wording}”` : ""}? They leave the live data and the agents will not extract them again.`) &&
+  const reject = async () => await askFirst(`Reject ${plural(p.unchecked, "unchecked fact")} of “${p.property}”${p.wording ? ` worded “${p.wording}”` : ""}?`, "They leave the live data and the agents will not extract them again.", "Reject them") &&
     act(() => api("/review/tags/bulk", { method: "POST", body: { items: p.ids.map(id => ({ kind: "fact", id, review: "REJECTED", reviewer: reviewer() })) } }), `Rejected ${plural(p.ids.length, "fact")}`)
   return html`<tr><td><a class="name" href=${href("ontology", p.property_id)}>${p.property}</a>${p.domain && html` <span class="tag class">${p.domain}</span>`}
       ${p.wording && html`<div class="dim small">worded “${p.wording}…”</div>`}</td>
@@ -105,16 +106,16 @@ function Pattern({ p }) {
 export function LearningView() {
   const state = useData(() => api("/ui/learn"), [])
   return html`<div class="learn">
-    <div class="page-head"><div><h1>Learning</h1><p class="lede">Every accept, reject and edit teaches the service how far to trust its own extractions. Nothing waits for it: facts are live at once, and each verdict re-scores the ones nobody has checked yet and reorders the review queue.</p></div>
-      <span class="grow"></span><a class="btn primary" href=${href("review")}>Review the next facts</a></div>
+    <${PageHead} title="Learning" lede="Every accept, reject and edit teaches the service how far to trust its own extractions, and reorders the review queue.">
+      <a class="btn primary" href=${href("review")}>Review the next facts</a><//>
     <${Loading} state=${state}>${d => {
       const s = d.skill.all, last = d.last
-      if (!d.labels) return html`<div class="panel empty"><b>No verdicts yet</b>Accept or reject a few facts in the <a class="link" href=${href("review")}>review queue</a>. From the first answer on, this page shows what the service took from it: which wordings it stopped trusting, how its confidence compares with what people decide, and how many wrong facts it thinks are still unchecked.</div>`
-      return html`<div class="stack" style="gap:1.125rem">
+      if (!d.labels) return html`<${Empty} title="No verdicts yet">Accept or reject a few facts in the <a class="link" href=${href("review")}>review queue</a>. From the first answer on, this page shows what the service took from it: which wordings it stopped trusting, how its confidence compares with what people decide, and how many wrong facts it thinks are still unchecked.<//>`
+      return html`<div class="stack g4">
         ${last && html`<section class="panel lastv"><div class="body">
-          <div class="row" style="gap:.375rem"><span class="tag flag">Latest</span><b>${last.because ? html`${last.because.review === "REJECTED" ? "Rejected" : "Accepted"}: ${factText(last.because)}` : "A verdict came in"}</b><span class="faint small">${when(last.at)}</span></div>
-          <p style="margin-top:.25rem">${last.moved ? html`The service re-scored <b>${plural(last.moved, "unchecked fact")}</b>: ${last.down} it now trusts less, ${last.up} more.` : "No other fact changed its score: this answer was what the service expected."}</p>
-          ${last.top.length > 0 && html`<div class="moves">${last.top.slice(0, 5).map(m => html`<a href=${href("item", "fact/" + m.id)} class=${m.to < m.from ? "down" : "up"}><span class="grow">${factText(m.fact)}</span>
+          <div class="row g1"><span class="tag flag">Latest</span><b>${last.because ? html`${last.because.review === "REJECTED" ? "Rejected" : "Accepted"}: ${factText(last.because)}` : "A verdict came in"}</b><span class="faint small">${when(last.at)}</span></div>
+          <p class="mt1">${last.moved ? html`The service re-scored <b>${plural(last.moved, "unchecked fact")}</b>: ${last.down} it now trusts less, ${last.up} more.` : "No other fact changed its score: this answer was what the service expected."}</p>
+          ${last.top.length > 0 && html`<div class="moves">${last.top.slice(0, 5).map(m => html`<a href=${factHref(m.id)} class=${m.to < m.from ? "down" : "up"}><span class="grow">${factText(m.fact)}</span>
             <span class="num dim">${two(m.from)}</span><svg width="22" height="10" viewBox="0 0 26 10" aria-hidden="true"><path d="M1 5h21M18 1l5 4-5 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><b class="num">${two(m.to)}</b></a>`)}</div>`}
         </div></section>`}
         <div class="tiles">
@@ -125,26 +126,26 @@ export function LearningView() {
         </div>
         <div class="grid2">
           <section class="panel"><header><h2>Is the confidence getting better at predicting people?</h2></header><div class="body">
-            <p class="help" style="margin-bottom:.5rem">How far the stated confidence was from each verdict, averaged over the last ${d.window} (Brier score: 0 is perfect, 0.25 is a coin toss). Each fact is scored with what the service believed <em>before</em> its verdict, so the line cannot flatter itself. The dashed line is the same facts with the untrained, out-of-the-box confidence.</p>
+            <p class="help mb2">How far the stated confidence was from each verdict, averaged over the last ${d.window} (Brier score: 0 is perfect, 0.25 is a coin toss). Each fact is scored with what the service believed <em>before</em> its verdict, so the line cannot flatter itself. The dashed line is the same facts with the untrained, out-of-the-box confidence.</p>
             <${Trend} trend=${d.trend} window=${d.window}/>
-            <p class="help" style="margin-top:.5rem">These are the facts people chose to look at, mostly because the queue suspected them, so they are harder than the average fact.</p></div></section>
+            <p class="help mt2">These are the facts people chose to look at, mostly because the queue suspected them, so they are harder than the average fact.</p></div></section>
           <section class="panel"><header><h2>When it says 0.9, do people keep 90%?</h2></header><div class="body">
-            <p class="help" style="margin-bottom:.625rem">Reviewed facts grouped by the confidence they carried before review. The tick is what the service said, the dot is the share people kept. The shorter the bar between them, the more honest the number.</p>
+            <p class="help mb2">Reviewed facts grouped by the confidence they carried before review. The tick is what the service said, the dot is the share people kept. The shorter the bar between them, the more honest the number.</p>
             <div class="rels"><${Reliability} bins=${d.reliability.learned} title="After learning" tone="main"/><${Reliability} bins=${d.reliability.box} title="Out of the box" tone="ref"/></div>
-            <div class="legend" style="margin-top:.625rem"><span><i class="k said"></i>confidence stated</span><span><i class="k main dot"></i>share people kept</span></div></div></section>
+            <div class="legend mt2"><span><i class="k said"></i>confidence stated</span><span><i class="k main dot"></i>share people kept</span></div></div></section>
         </div>
         <section class="panel"><header><h2 class="grow">What the reviews taught it</h2><span class="dim small">Largest effect on unchecked facts first</span></header>
           ${d.patterns.length ? html`<table class="list"><thead><tr><th>Facts of this kind</th><th style="width:22%">What people decided</th><th style="width:22%">Confidence of the rest</th><th></th></tr></thead><tbody>
             ${d.patterns.map(p => html`<${Pattern} key=${p.key} p=${p}/>`)}</tbody></table>`
-            : html`<div class="empty"><b>No pattern yet</b>So far every verdict agreed with what the service expected. A pattern shows up here when people keep rejecting, or keep accepting, one kind of fact.</div>`}</section>
+            : html`<${Empty} title="No pattern yet" inside>So far every verdict agreed with what the service expected. A pattern shows up here when people keep rejecting, or keep accepting, one kind of fact.<//>`}</section>
         <div class="grid2">
           <section class="panel"><header><h2>Passed on to the agents</h2></header><div class="body">
-            <p class="help" style="margin-bottom:.5rem">Besides the confidence, each correction leaves a rule the agents follow the next time they read a source.</p>
+            <p class="help mb2">Besides the confidence, each correction leaves a rule the agents follow the next time they read a source.</p>
             <div class="taught"><div><b class="num">${d.taught.blocked_facts}</b><span>rejected facts they will not extract again</span></div>
               <div><b class="num">${d.taught.examples}</b><span>corrections shown to the extractor as examples, spread over the properties people corrected</span></div>
               <div><b class="num">${d.taught.wordings}</b><span>wordings with a corrected reading (stated, denied, hypothetical)</span></div>
               <div><b class="num">${d.taught.names}</b><span>names to keep apart, join or ignore</span></div></div>
-            <p style="margin-top:.5rem"><a class="link small" href=${href("guidance")}>See and prune these rules</a></p></div></section>
+            <p class="mt2"><a class="link small" href=${href("guidance")}>See and prune these rules</a></p></div></section>
           <section class="panel"><header><h2>How the queue picks the next fact</h2></header><div class="body how">
             <div><i class="sw s-u"></i><div><b>Fix</b> ${pct(d.weights.fix)} of the score. The chance the fact is wrong, as learned so far, times how much depends on it.</div></div>
             <div><i class="sw s-l"></i><div><b>Learn</b> ${pct(d.weights.learn)}. How much one answer here would tell the service about other unchecked facts of the same property, wording or class.</div></div>

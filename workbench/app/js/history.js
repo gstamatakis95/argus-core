@@ -1,5 +1,6 @@
 // History: every version of the ontology with what changed, and the running log of who did what.
-import { doer, html, useState, api, act, reviewer, useData, Loading, href, go, plural, when } from "./ui.js"
+import { doer, html, useState, api, act, reviewer, useData, Loading, href, go, plural, when, Empty } from "./ui.js"
+import { PageHead, askFirst } from "./parts.js"
 import { DiffLines } from "./proposals.js"
 import { Person } from "./team.js"
 
@@ -33,21 +34,21 @@ function Diff({ v, graph }) {
 
 function Versions({ id, graph }) {
   const state = useData(() => api("/ui/versions"), [])
-  const revert = (v, force) => act(() => api(`/changesets/${v.changeset_id}/revert`, { method: "POST", params: { reviewer: reviewer(), force: force || null } }).then(r => {
+  const revert = (v, force) => act(() => api(`/changesets/${v.changeset_id}/revert`, { method: "POST", params: { reviewer: reviewer(), force: force || null } }).then(async r => {
     if (!r.reverted) {
-      if (confirm(`${plural(r.conflicts.length, "later change")} built on this one. Undo it anyway? The later changes to the same classes and properties are undone with it.`)) return revert(v, true)
+      if (await askFirst("Undo it with what came after?", `${plural(r.conflicts.length, "later change")} built on this one. The later changes to the same classes and properties are undone with it.`, "Undo them all")) return revert(v, true)
       throw new Error("Nothing was undone.")
     }
     return r }), r => r && r.version ? `Undone. The ontology is now version ${r.version}.` : null)
   return html`<${Loading} state=${state}>${list => {
-    if (!list.length) return html`<div class="panel empty"><b>No versions yet</b>The first discovery run, or your first edit, creates version 0.1.0.</div>`
+    if (!list.length) return html`<${Empty} title="No versions yet">The first discovery run, or your first edit, creates version 0.1.0.<//>`
     const cur = list.find(v => v.version === id) || list[0]
     return html`<div class="hist"><div class="versions">${list.map(v => html`<button aria-pressed=${v.version === cur.version} onClick=${() => go("history", v.version)}>
         <b>${v.version}</b><small>${v.kind === "discovery" ? `Agents: discovery${v.method ? `, ${v.method}` : ""}` : v.kind === "revert" ? `Undo by ${doer(v.author)}` : v.kind === "curator" ? `${doer(v.author)}, by request` : doer(v.author) || "edit"}</small>
         <small>${plural(v.ops, "change")}, ${when(v.created_at)}</small></button>`)}</div>
-      <div><div class="row" style="margin-bottom:.75rem"><div class="grow"><h2>Version ${cur.version}</h2><span class="dim small">${(cur.rationale || "").replace(/ ?\bcha_\w+/, "")}${cur.method ? ` with ${cur.method}` : ""}${cur.rationale ? ". " : ""}Compared with ${cur.previous}.</span></div>
+      <div><div class="row mb3"><div class="grow"><h2>Version ${cur.version}</h2><span class="dim small">${(cur.rationale || "").replace(/ ?\bcha_\w+/, "")}${cur.method ? ` with ${cur.method}` : ""}${cur.rationale ? ". " : ""}Compared with ${cur.previous}.</span></div>
           <a class="btn sm" href=${href("ontology", null, cur.version === graph.version ? null : { version: cur.version })}>Open this version</a>
-          ${cur.changeset_id && cur.status !== "reverted" && cur.kind !== "revert" && html`<button class="btn sm danger" onClick=${() => confirm(`Undo everything version ${cur.version} changed? This adds a new version and erases nothing.`) && revert(cur)}>Undo this version</button>`}
+          ${cur.changeset_id && cur.status !== "reverted" && cur.kind !== "revert" && html`<button class="btn sm danger" onClick=${async () => await askFirst(`Undo version ${cur.version}?`, "Everything it changed is taken back. This adds a new version and erases nothing.", "Undo this version") && revert(cur)}>Undo this version</button>`}
           ${cur.status === "reverted" && html`<span class="tag">undone later</span>`}</div>
         <${Diff} v=${cur} graph=${graph} key=${cur.version}/></div></div>`
   }}<//>`
@@ -67,15 +68,15 @@ function Log({ query }) {
   const set = patch => go("history", null, { tab: "log", layer, people: people ? "1" : "", ...patch })
   return html`<div>
     <div class="toolbar"><div class="seg">${[["", "Everything"], ["tbox", "Ontology"], ["abox", "Entities and facts"]].map(([k, l]) => html`<button aria-pressed=${layer === k} onClick=${() => set({ layer: k })}>${l}</button>`)}</div>
-      <label class="row" style="gap:.375rem"><input type="checkbox" checked=${people} onChange=${e => set({ people: e.target.checked ? "1" : "" })}/>Only changes made by people</label></div>
+      <label class="row g1"><input type="checkbox" checked=${people} onChange=${e => set({ people: e.target.checked ? "1" : "" })}/>Only changes made by people</label></div>
     <${Loading} state=${state}>${first => {
       const all = [first, ...pages], items = all.flatMap(p => p.items), next = all[all.length - 1].next_before
-      if (!items.length) return html`<div class="panel empty"><b>${people ? "No one has changed anything yet" : "Nothing has happened yet"}</b>${people ? "Edits, merges, accepts and rejects made by people will be listed here." : "Ingest sources and run the agents to get started."}</div>`
+      if (!items.length) return html`<${Empty} title=${people ? "No one has changed anything yet" : "Nothing has happened yet"}>${people ? "Edits, merges, accepts and rejects made by people will be listed here." : "Ingest sources and run the agents to get started."}<//>`
       return html`<div class="log">${items.map(g => html`<div class="g" key=${g.seq}><div><div class="who"><span class=${g.author_kind === "human" ? "human-dot" : "agent-dot"}></span>${capital(doer(g.author, g.author_kind))}</div>
           <div class="when">${when(g.at)}${g.version ? `, v${g.version}` : ""}</div></div>
         <div>${g.count > 4 ? html`<details><summary>${summary(g)}</summary><ul>${g.entries.map(e => html`<li>${e.text}</li>`)}${g.count > g.entries.length && html`<li>and ${g.count - g.entries.length} more</li>`}</ul></details>`
-          : html`<ul style="margin:0;color:var(--ink)">${g.entries.map(e => html`<li>${e.entity ? html`<a href=${href("entities", e.entity)}>${e.text}</a>` : e.text}</li>`)}</ul>`}</div></div>`)}
-        ${next && html`<p style="padding:.75rem 0"><button class="btn" onClick=${() => more(next)}>Show earlier changes</button></p>`}</div>`
+          : html`<ul class="m0">${g.entries.map(e => html`<li>${e.entity ? html`<a href=${href("entities", e.entity)}>${e.text}</a>` : e.text}</li>`)}</ul>`}</div></div>`)}
+        ${next && html`<p class="mt3 mb3"><button class="btn" onClick=${() => more(next)}>Show earlier changes</button></p>`}</div>`
     }}<//>
   </div>`
 }
@@ -87,7 +88,7 @@ const summary = g => Object.entries(g.kinds).map(([k, n]) => NOUN[k] ? `${n} ${N
 function Compare({ query, graph }) {
   const versions = useData(() => api("/ui/versions"), [])
   return html`<${Loading} state=${versions}>${list => {
-    if (!list.length) return html`<div class="panel empty"><b>Nothing to compare yet</b>There is only the empty starting point.</div>`
+    if (!list.length) return html`<${Empty} title="Nothing to compare yet">There is only the empty starting point.<//>`
     const all = [...list.map(v => v.version), "0.0.0"], to = query.to || all[0], from = query.from || all[Math.min(all.length - 1, 1)]
     const set = patch => go("history", null, { tab: "compare", from, to, ...patch })
     return html`<div><div class="toolbar"><span class="dim">From</span><select class="field" value=${from} onChange=${e => set({ from: e.target.value })} aria-label="From version">${all.map(v => html`<option value=${v}>${v === "0.0.0" ? "the start (empty)" : "version " + v}</option>`)}</select>
@@ -101,20 +102,20 @@ function CompareBody({ from, to }) {
   const state = useData(() => api("/ui/team/compare", { params: { frm: from, to } }), [from, to])
   return html`<${Loading} state=${state}>${d => {
     const s = d.summary
-    return html`<div><div class="tiles" style="margin-bottom:.875rem">
+    return html`<div><div class="tiles mb3">
         <div class="tile"><b class="num">${s.added}</b><span>added</span></div><div class="tile"><b class="num">${s.changed}</b><span>changed</span></div><div class="tile"><b class="num">${s.removed}</b><span>retired</span></div>
         <div class="tile"><b class="num">${s.classes[0]} → ${s.classes[1]}</b><span>classes</span></div><div class="tile"><b class="num">${s.properties[0]} → ${s.properties[1]}</b><span>properties</span></div>
         <div class="tile"><b class="num">${s.entities_touched}</b><span>entities under changed classes</span><small>${plural(s.facts_touched, "fact")} under changed properties</small></div></div>
-      ${Object.keys(d.people).length > 0 && html`<p class="row dim" style="margin-bottom:.75rem">Changed by ${Object.entries(d.people).map(([p, n]) => html`<span class="row" style="gap:.25rem">${p === "Agents" ? html`<span><span class="agent-dot"></span>Agents</span>` : html`<${Person} name=${p}/>`}<span class="num faint">${n}</span></span>`)}</p>`}
+      ${Object.keys(d.people).length > 0 && html`<p class="row dim mb3">Changed by ${Object.entries(d.people).map(([p, n]) => html`<span class="row g1">${p === "Agents" ? html`<span><span class="agent-dot"></span>Agents</span>` : html`<${Person} name=${p}/>`}<span class="num faint">${n}</span></span>`)}</p>`}
       <${DiffLines} d=${d} names=${d.names}/>
-      <p class="help" style="margin-top:.625rem">Counts next to a line are the entities and facts that use that class or property today.</p></div>`
+      <p class="help mt2">Counts next to a line are the entities and facts that use that class or property today.</p></div>`
   }}<//>`
 }
 
 export function HistoryView({ id, query, graph }) {
   const tab = query.tab || "versions"
   return html`<div>
-    <div class="page-head"><div><h1>History</h1><p class="lede">Nothing is ever erased. Every version of the ontology can be opened, compared and undone, and every change to an entity or fact is on record with who made it.</p></div></div>
+    <${PageHead} title="History" lede="Nothing is ever erased. Every version of the ontology can be opened, compared and undone, and every change to an entity or fact is on record with who made it."/>
     <div class="toolbar"><div class="seg"><button aria-pressed=${tab === "versions"} onClick=${() => go("history")}>Ontology versions</button>
       <button aria-pressed=${tab === "compare"} onClick=${() => go("history", null, { tab: "compare" })}>Compare two versions</button>
       <button aria-pressed=${tab === "log"} onClick=${() => go("history", null, { tab: "log" })}>Activity log</button></div></div>
