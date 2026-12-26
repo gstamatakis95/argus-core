@@ -682,14 +682,28 @@ func (m *merger) lca(counts *counter[string]) string {
 	sort.Slice(keep, func(i, j int) bool {
 		return cmp.Or(cmp.Compare(counts.get(keep[j]), counts.get(keep[i])), cmp.Compare(keep[i], keep[j])) < 0
 	})
-	rivals := total
-	for _, c := range m.chain(keep[0]) {
-		rivals -= counts.get(c)
-	}
-	if counts.get(keep[0])/total >= clearShare && rivals/total <= rivalShare {
+	rivals, kin := m.rivals(counts, keep[0])
+	if counts.get(keep[0])/total >= clearShare && rivals/total <= rivalShare && kin/total < noiseShare {
 		return keep[0]
 	}
 	return covering(keep, counts, m.chain)
+}
+
+// rivals counts what was observed of other kinds than a class and those above and below it, and how much of that is
+// kin: kinds that share a parent with the class. A stranger is often a slip, but kin says that the property is one of
+// the family, as when outages, bugs and requests all affect a feature.
+func (m *merger) rivals(counts *counter[string], class string) (all, kin float64) {
+	above := m.chain(class)
+	for _, c := range slices.Clone(counts.keys) {
+		if m.related(class, c) {
+			continue
+		}
+		all += counts.get(c)
+		if slices.ContainsFunc(m.chain(c), func(a string) bool { return slices.Contains(above, a) }) {
+			kin += counts.get(c)
+		}
+	}
+	return all, kin
 }
 
 // covering is the class that covers the most of what was observed, the closest one when several cover as much. Often

@@ -4,6 +4,7 @@
 package extraction
 
 import (
+	"maps"
 	"slices"
 	"testing"
 
@@ -212,6 +213,28 @@ func TestSignatureClass(t *testing.T) {
 		counts.add(c.other, 35)
 		if got := m.lca(counts); got != c.want {
 			t.Errorf("beside %s: %q, want %q", c.other, got, c.want)
+		}
+	}
+}
+
+// TestSignatureOfAFamily takes the shared parent when a fair part is kin of the common kind, and keeps the common kind
+// beside as many strangers, a single slip, or kinds of its own.
+func TestSignatureOfAFamily(t *testing.T) {
+	m := &merger{parent: map[string]string{"outage": "issue", "bug": "issue", "request": "issue",
+		"data loss": "outage"}}
+	for want, cases := range map[string][]map[string]float64{
+		"issue": {{"outage": 12, "issue": 3, "request": 2, "bug": 1}},
+		"outage": {{"outage": 12, "issue": 3, "team": 3}, {"outage": 12, "issue": 3, "bug": 1},
+			{"outage": 12, "issue": 1, "data loss": 5}},
+	} {
+		for _, c := range cases {
+			counts := newCounter[string]()
+			for _, k := range slices.Sorted(maps.Keys(c)) {
+				counts.add(k, c[k])
+			}
+			if got := m.lca(counts); got != want {
+				t.Errorf("%v: %q, want %q", c, got, want)
+			}
 		}
 	}
 }
