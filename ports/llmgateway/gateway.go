@@ -297,6 +297,27 @@ func (s *Gateway) route(cc *gatewayv1.CallContext, c gatewayv1.Capability) []Pro
 // Serves tells whether a model is set up for a step in the scope of the context: a provider on the route of the step
 // that is more than the built-in hash of words. It calls nobody.
 func (s *Gateway) Serves(ctx context.Context, step string) bool {
+	return slices.ContainsFunc(s.serving(ctx, step, Resolve(ctx, step, nil)), func(p Provider) bool {
+		return p.Info().GetName() != HashProvider
+	})
+}
+
+// EmbedsWith names the provider that makes vectors for a scope first, and its own name for the model, as far as they
+// are known without a call.
+func (s *Gateway) EmbedsWith(ctx context.Context, spec *commonv1.ModelSpec) (provider, model string) {
+	ps := s.serving(ctx, EmbedStep, spec)
+	if len(ps) == 0 {
+		return spec.GetProvider(), spec.GetModel()
+	}
+	model = spec.GetModel()
+	if own := namerOf(ps[0]); own != nil {
+		model = own(gatewayv1.Capability_CAPABILITY_EMBED, model)
+	}
+	return ps[0].Info().GetName(), model
+}
+
+// serving are the providers on the route of a step in the scope of the context, with the model settled for it.
+func (s *Gateway) serving(ctx context.Context, step string, spec *commonv1.ModelSpec) []Provider {
 	c := gatewayv1.Capability_CAPABILITY_GENERATE
 	if step == EmbedStep {
 		c = gatewayv1.Capability_CAPABILITY_EMBED
@@ -306,8 +327,8 @@ func (s *Gateway) Serves(ctx context.Context, step string) bool {
 		sc = scope.Default
 	}
 	cc := withProvider(&gatewayv1.CallContext{Step: step, Scope: &commonv1.Scope{Tenant: sc.Tenant,
-		Namespace: sc.Namespace}}, Resolve(ctx, step, nil))
-	return slices.ContainsFunc(s.route(cc, c), func(p Provider) bool { return p.Info().GetName() != HashProvider })
+		Namespace: sc.Namespace}}, spec)
+	return s.route(cc, c)
 }
 
 // sortedNames lists the registered providers by name.

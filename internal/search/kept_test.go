@@ -78,6 +78,22 @@ func TestAnEmbedderIsNamedByItsModel(t *testing.T) {
 	}
 }
 
+// named is an embedder whose provider picks the model.
+type named struct{ vectors }
+
+// EmbedsWith names the provider and its model.
+func (named) EmbedsWith(context.Context, *commonv1.ModelSpec) (string, string) {
+	return "local", "bge-m3"
+}
+
+// TestAnEmbedderIsNamedByTheModelOfItsProvider checks the name when the settings name no model, so that an index is
+// built again when the provider gets another one.
+func TestAnEmbedderIsNamedByTheModelOfItsProvider(t *testing.T) {
+	if got := newLLMEmbedder(context.Background(), named{-1}, nil).Name(); got != "llm:local:bge-m3" {
+		t.Error(got)
+	}
+}
+
 // TestAnEmbedderGivesAVectorForEachText checks the count, and that calls may run at once.
 func TestAnEmbedderGivesAVectorForEachText(t *testing.T) {
 	ctx := context.Background()

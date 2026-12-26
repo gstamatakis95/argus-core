@@ -22,27 +22,35 @@ import (
 type llmEmbedder struct {
 	e     llmgateway.Embedder
 	model *commonv1.ModelSpec
+	name  string
 	dims  atomic.Int64
 }
 
 // newLLMEmbedder settles which model embeds: the one that the request, else the scope and the settings of the process,
 // give the embed step.
 func newLLMEmbedder(ctx context.Context, e llmgateway.Embedder, models *commonv1.Models) *llmEmbedder {
-	return &llmEmbedder{e: e, model: llmgateway.Resolve(ctx, "embed", models)}
+	l := &llmEmbedder{e: e, model: llmgateway.Resolve(ctx, llmgateway.EmbedStep, models)}
+	provider, model := l.model.GetProvider(), l.model.GetModel()
+	if n, ok := e.(namer); ok {
+		provider, model = n.EmbedsWith(ctx, l.model)
+	}
+	l.name = "llm"
+	for _, part := range []string{provider, model} {
+		if part != "" {
+			l.name += ":" + part
+		}
+	}
+	return l
+}
+
+// namer knows which provider and model of its make the vectors when the settings leave that to it. The gateway does.
+type namer interface {
+	EmbedsWith(ctx context.Context, spec *commonv1.ModelSpec) (provider, model string)
 }
 
 // Name is llm with the provider and the model, as far as they are settled. Vectors of two models cannot be compared,
 // so an index of vectors under another name is built again.
-func (l *llmEmbedder) Name() string {
-	var name strings.Builder
-	name.WriteString("llm")
-	for _, part := range []string{l.model.GetProvider(), l.model.GetModel()} {
-		if part != "" {
-			name.WriteString(":" + part)
-		}
-	}
-	return name.String()
-}
+func (l *llmEmbedder) Name() string { return l.name }
 
 // Dims is the size of the last vectors returned (0 before the first call).
 func (l *llmEmbedder) Dims() int {
