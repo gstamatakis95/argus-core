@@ -116,6 +116,8 @@ Over gRPC, `argus.ask.v1.AskService/Ask` streams each step while it runs. The la
 
 A **recipe** says how to search: which methods (words, meaning, distance in the graph), what to search, how to combine the lists, and how far to follow links. Recipes are plain Go values with a name. A namespace picks one in its settings, and a request can pick another. Each result says why it ranked where it did.
 
+When a question names something, the search walks the graph from it. The recipe `ask` ranks every fact and gives those near the name an advantage, because a fact such as the date of "Ann's hike" may have no link to Ann. The recipes `default` and `diverse` show only facts near the name.
+
 ## The reranker
 
 The search methods each look at one result at a time. The reranker comes last and sees them all together: entities, facts and passages in one list. Its order is the order people see.
