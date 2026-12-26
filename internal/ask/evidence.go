@@ -6,6 +6,7 @@ package ask
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -21,6 +22,7 @@ import (
 const (
 	moreFacts    = 15 // facts that a search for the whole question brings
 	moreSearches = 3  // searches that a model may ask for
+	factPlaces   = 5  // of how many facts found the passage they were read from is shown
 	askedAbout   = 3  // of how many named entities the summary and what follows are read
 	mostInferred = 10
 )
@@ -230,24 +232,69 @@ func (r *run) reads() bool {
 // widen adds the facts and passages found for a text, the whole question or a search a model asked for, at the time the
 // question is about.
 func (r *run) widen(e *evidence, text string) error {
+	var fs []Fact
 	if yes(r.req.Facts, true) {
-		fs, err := r.foundFacts(text, atMost(r.req.MaxFacts, moreFacts), nil, r.when())
-		if err != nil {
+		var err error
+		if fs, err = r.foundFacts(text, atMost(r.req.MaxFacts, moreFacts), nil, r.when()); err != nil {
 			return err
 		}
 		e.facts(fs, "found")
 	}
-	return r.find(e, text)
+	return r.find(e, text, fs)
 }
 
 // find adds the best passages for a text, as many as the question or the settings allow. A day in the question does not
-// bound them: what happened on the 4th may be told on the 5th, and every passage says from when it is.
-func (r *run) find(e *evidence, text string) error {
+// bound them: what happened on the 4th may be told on the 5th, and every passage says from when it is. The passages
+// that the best facts were read from come with them, since a fact can point to a passage that its words do not, unless
+// the question limits the passages.
+func (r *run) find(e *evidence, text string, facts []Fact) error {
 	n := atMost(r.req.MaxPassages, int(kset.Effective(r.ctx).GetAsk().GetPassages()))
 	if n == 0 || !yes(r.req.Passages, true) {
 		return nil
 	}
-	return r.addPassages(e, text, n, r.within())
+	hits, dates, err := r.foundPassages(text, n, r.within())
+	if err != nil {
+		return err
+	}
+	if r.req.MaxPassages > 0 {
+		facts = nil
+	}
+	more, days, err := r.readFrom(facts[:min(factPlaces, len(facts))], hits)
+	if err != nil {
+		return err
+	}
+	maps.Copy(dates, days)
+	e.hits(append(hits, more...), dates)
+	return nil
+}
+
+// readFrom are the passages that facts were read from, without those that are there already, and the dates of their
+// documents.
+func (r *run) readFrom(facts []Fact, there []map[string]any) ([]map[string]any, map[string]string, error) {
+	var places []search.Place
+	for _, f := range facts {
+		if len(f.Evidence) > 0 {
+			places = append(places, search.Place{DocID: f.Evidence[0].DocID, Start: f.Evidence[0].Start})
+		}
+	}
+	ctx := store.WithView(r.ctx, bitemporal.Point{ValidAt: r.wall(), TxAt: r.tx})
+	got, err := r.rd.x.PassagesAt(ctx, places)
+	if err != nil {
+		return nil, nil, err
+	}
+	got = slices.DeleteFunc(got, func(x map[string]any) bool {
+		return slices.ContainsFunc(there, func(y map[string]any) bool { return y["id"] == x["id"] })
+	})
+	r.rd.note(Read{"step": "passages of facts", "found": len(got)})
+	if len(got) == 0 {
+		return nil, nil, nil
+	}
+	var ids []string
+	for _, x := range got {
+		ids = append(ids, s(x["doc_id"]))
+	}
+	dates, err := r.rd.x.Dates(store.WithView(r.ctx, bitemporal.Point{TxAt: r.tx}), ids)
+	return got, dates, err
 }
 
 // searchMore runs the searches a model asked for and tells whether they brought anything new.

@@ -1,4 +1,4 @@
-// Tests of facts about things that nothing links to what a question names.
+// Tests of facts about things that nothing links to what a question names, and of the passages that places are in.
 
 package search_test
 
@@ -27,5 +27,17 @@ func TestAskFindsFactsNothingLinksToTheName(t *testing.T) {
 		if n := len(got["results"].([]map[string]any)); (n > 0) != found {
 			t.Errorf("%s: %d facts", recipe, n)
 		}
+	}
+}
+
+// TestPassagesAtPlaces finds the passage around a place once, in the order asked, and leaves out what is not there.
+func TestPassagesAtPlaces(t *testing.T) {
+	env, b := open(t)
+	c := env.World.Chunks
+	doc, other := c[1]["doc_id"].(string), c[0]["doc_id"].(string)
+	got, err := b.P.X.PassagesAt(env.Ctx, []search.Place{{DocID: doc}, {DocID: "doc_none"}, {DocID: other},
+		{DocID: doc}, {DocID: other, Start: 1 << 20}})
+	if err != nil || len(got) != 2 || got[0]["doc_id"] != doc || got[1]["doc_id"] != other || got[0]["text"] == "" {
+		t.Fatal(got, err)
 	}
 }

@@ -170,3 +170,47 @@ func (x *Explorer) Dates(ctx context.Context, ids []string) (map[string]string, 
 	}
 	return out, nil
 }
+
+// Place is a spot in a document.
+type Place struct {
+	DocID string
+	Start int
+}
+
+// PassagesAt are the passages that hold some places, each once and in the shape of a result, in the order of the
+// places. Documents that the caller may not read, or that did not hold at the time of the context, are left out, and a
+// store without a history has none for the past.
+func (x *Explorer) PassagesAt(ctx context.Context, places []Place) ([]map[string]any, error) {
+	if x.Docs.Store == nil || len(places) == 0 {
+		return nil, nil
+	}
+	var ids []string
+	for _, p := range places {
+		ids = append(ids, p.DocID)
+	}
+	open, err := x.Docs.List(ctx, documents.Query{IDs: ids})
+	if errors.Is(err, documents.ErrUnsupported) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	all, err := x.Docs.Passages(ctx, ids, false)
+	if err != nil {
+		return nil, err
+	}
+	var out []map[string]any
+	seen := map[string]bool{}
+	for _, at := range places {
+		d := slices.IndexFunc(open, func(d documents.Document) bool { return d.ID == at.DocID })
+		p := slices.IndexFunc(all, func(p documents.Passage) bool {
+			return p.DocID == at.DocID && p.Start <= at.Start && at.Start < p.End
+		})
+		if d < 0 || p < 0 || seen[all[p].ID] {
+			continue
+		}
+		seen[all[p].ID] = true
+		out = append(out, present("chunks", docsearch.PassageRow(open[d], all[p])))
+	}
+	return out, nil
+}

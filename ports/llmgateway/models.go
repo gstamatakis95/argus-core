@@ -47,6 +47,7 @@ var Defaults = map[string]*commonv1.ModelSpec{
 	"rerank":        spec(fast, "low", 2000),
 	"ask_model":     spec(fast, "low", 2000),
 	"investigate":   spec(strong, "medium", 6000),
+	EmbedStep:       {}, // the embedding model of whichever provider serves it
 }
 
 // ScopeModels returns the settings a scope adds for a step (the tenant's, the namespace's and the request's
@@ -67,10 +68,13 @@ func SetScopeModels(fn ScopeModels) {
 
 // Resolve gives the settings for one step: built-in defaults, then the scope's settings (deployment, tenant, namespace,
 // request overrides), then the request's
-// settings for every step, then the request's settings for this step. Later layers win field by field.
+// settings for every step, then the request's settings for this step. Later layers win field by field. What is set for
+// every step names a model that writes, so the step that makes vectors takes only what is set for itself.
 func Resolve(ctx context.Context, step string, req *commonv1.Models) *commonv1.ModelSpec {
 	out := &commonv1.ModelSpec{}
-	merge(out, Defaults["default"])
+	if step != EmbedStep {
+		merge(out, Defaults["default"])
+	}
 	merge(out, Defaults[step])
 	scopeMu.RLock()
 	fn := scopeFn
@@ -82,14 +86,16 @@ func Resolve(ctx context.Context, step string, req *commonv1.Models) *commonv1.M
 		}
 		merge(out, fn(ctx, s, step))
 	}
-	merge(out, req.GetAll())
+	if step != EmbedStep {
+		merge(out, req.GetAll())
+	}
 	merge(out, req.GetSteps()[step])
 	return out
 }
 
 // ResolveSpec is Resolve for a call that carries a single spec instead of per-step settings.
 func ResolveSpec(ctx context.Context, step string, req *commonv1.ModelSpec) *commonv1.ModelSpec {
-	return Resolve(ctx, step, &commonv1.Models{All: req})
+	return Resolve(ctx, step, &commonv1.Models{Steps: map[string]*commonv1.ModelSpec{step: req}})
 }
 
 // merge copies the fields src sets onto dst.

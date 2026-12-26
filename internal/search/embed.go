@@ -6,6 +6,7 @@ package search
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -48,8 +49,24 @@ func (l *llmEmbedder) Dims() int {
 	return int(l.dims.Load())
 }
 
-// Embed asks the LLM domain. It gives one vector for each text or an error.
+// mostTexts is how many texts one call embeds. Providers refuse more than 96 to 2,048 at once.
+const mostTexts = 96
+
+// Embed asks the LLM domain, in several calls for many texts. It gives one vector for each text or an error.
 func (l *llmEmbedder) Embed(ctx context.Context, texts []string) ([][]float32, error) {
+	out := make([][]float32, 0, len(texts))
+	for some := range slices.Chunk(texts, mostTexts) {
+		vs, err := l.embed(ctx, some)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, vs...)
+	}
+	return out, nil
+}
+
+// embed makes the vectors of the texts of one call.
+func (l *llmEmbedder) embed(ctx context.Context, texts []string) ([][]float32, error) {
 	resp, err := l.e.Embed(ctx, &gatewayv1.EmbedRequest{Context: &gatewayv1.CallContext{Step: "embed"},
 		Model: l.model, Texts: texts})
 	if err != nil {

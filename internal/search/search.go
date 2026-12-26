@@ -506,7 +506,7 @@ func budget(rows []map[string]any, tokens int) ([]map[string]any, int) {
 
 // find lists the candidates of one kind, best first: the methods, their fusion and the boosts of the recipe.
 func (b *Bound) find(ctx context.Context, p *plan, kind string) ([]candidate, []map[string]any, error) {
-	q := query{Kind: kind, Text: p.req.Q, Vec: p.qvec, Size: max(p.r.Pool, 1), Filters: p.req.Filters[kind],
+	q := query{Kind: kind, Text: p.req.Q, Vec: p.qvec, Size: p.r.pool(kind), Filters: p.req.Filters[kind],
 		When: p.req.When.Valid(), Methods: p.r.Methods, Vectors: p.order.Info().Vectors}
 	if p.near != nil && p.r.Subgraph[kind] {
 		q.Near = p.near
