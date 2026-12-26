@@ -32,7 +32,7 @@ func (p *peaks) open(step string) func() {
 	p.now[step]++
 	p.most[step] = max(p.most[step], p.now[step])
 	p.mu.Unlock()
-	time.Sleep(5 * time.Millisecond)
+	time.Sleep(2 * time.Millisecond)
 	return func() {
 		p.mu.Lock()
 		p.now[step]--
@@ -62,9 +62,10 @@ func (s slow) Define(ctx context.Context, c ConceptCard, usages []string) (strin
 	return "In these texts: " + text, err
 }
 
-// ChooseParent picks a parent.
+// ChooseParent picks a parent. There are few to ask about, so each takes long enough to meet the next one.
 func (s slow) ChooseParent(ctx context.Context, c ConceptCard, among []ConceptCard) (int, float64, error) {
 	defer s.seen.open("parent")()
+	time.Sleep(100 * time.Millisecond)
 	return s.Heuristic.ChooseParent(ctx, c, among)
 }
 

@@ -4,6 +4,7 @@
 package extraction
 
 import (
+	"fmt"
 	"maps"
 	"slices"
 	"testing"
@@ -238,6 +239,48 @@ func TestSignatureOfAFamily(t *testing.T) {
 			if got := m.lca(counts, false); got != "outage" {
 				t.Errorf("an attribute of %v went to %q", c, got)
 			}
+		}
+	}
+}
+
+// TestWiderEnd takes the class above when several pairs end at things that only it has, and not for one slip or for
+// things that another reading puts into the narrower class.
+func TestWiderEnd(t *testing.T) {
+	m := &merger{parent: map[string]string{"integration": "feature"}, cl: map[string]*cluster{
+		"integration": {inst: strset{"jira": true, "slack": true}},
+		"feature":     {inst: strset{"routing": true, "jira": true}}}}
+	for _, c := range []struct {
+		ends []string
+		want string
+	}{{[]string{"jira", "slack", "routing", "routing"}, "feature"},
+		{[]string{"jira", "slack", "routing"}, "integration"}, {[]string{"jira", "jira", "slack"}, "integration"}} {
+		said := map[pair]bool{}
+		for i, x := range c.ends {
+			said[pair{fmt.Sprint("incident ", i), x}] = true
+		}
+		if got := m.wider("integration", said, 1); got != c.want {
+			t.Errorf("%v: %q, want %q", c.ends, got, c.want)
+		}
+	}
+	if got := m.wider("", nil, 0); got != "" {
+		t.Errorf("without a class: %q", got)
+	}
+}
+
+// TestFoldKeepsAKind folds a vague class into the parent of the roles that cover it, unless its definition says that it
+// is a kind of that parent.
+func TestFoldKeepsAKind(t *testing.T) {
+	for definition, kept := range map[string]bool{"Somebody we talk to.": false, "A person that we talk to.": true} {
+		all := strset{"ann": true, "bob": true, "eve": true, "joe": true}
+		m := &merger{report: map[string]any{}, parent: map[string]string{"agent": "person", "customer": "person"},
+			cl: map[string]*cluster{
+				"person":   {label: "person", inst: strset{}, docs: strset{}},
+				"agent":    {label: "agent", inst: strset{"ann": true, "bob": true}, docs: strset{}},
+				"customer": {label: "customer", inst: strset{"eve": true, "joe": true}, docs: strset{}},
+				"contact":  {label: "contact", inst: all, docs: strset{}, definition: definition}}}
+		m.foldGeneric()
+		if (m.cl["contact"] != nil) != kept {
+			t.Errorf("%q: kept %v, want %v", definition, !kept, kept)
 		}
 	}
 }

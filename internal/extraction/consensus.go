@@ -572,7 +572,8 @@ func (m *merger) cycle(child, par string) bool {
 }
 
 // foldGeneric folds a generic class into the parent of the role classes that account for nearly all its
-// instances in other readings ("person" beside "policyholder" and "agent"): it is another name for that parent.
+// instances in other readings ("person" beside "policyholder" and "agent"): it is another name for that parent. A class
+// whose definition names that parent is a kind of it and stays.
 func (m *merger) foldGeneric() {
 	for _, w := range basic.SortedKeys(m.cl) {
 		c, ok := m.cl[w]
@@ -601,6 +602,9 @@ func (m *merger) fold(w, par string, kids []string) bool {
 		covered.union(m.cl[h].inst.and(c.inst))
 	}
 	tgt, ok := m.cl[par]
+	if ok && genus(c.definition, []ConceptCard{{Label: tgt.label}}) == 0 {
+		return false
+	}
 	if !ok || len(kids) < 2 || float64(len(covered)) < coverShare*float64(len(c.inst)) || m.cycle(w, par) || par == w {
 		return false
 	}
