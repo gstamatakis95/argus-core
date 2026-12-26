@@ -71,6 +71,10 @@ async function main() {
   }
   await Promise.all([walk(page, "laptop"), walk(phone, "phone")])
 
+  // ---- an address without a screen ----
+  await page.goto(`${base}/#/nowhere`)
+  check("an unknown address says so", await page.locator(".empty", { hasText: "There is no such screen" }).waitFor({ timeout: 5000 }).then(() => true, () => false))
+
   // ---- the menu ----
   await open(page, "overview")
   check("the whole menu fits on a laptop", await page.locator(".rail nav").evaluate(n => n.scrollHeight <= n.clientHeight))

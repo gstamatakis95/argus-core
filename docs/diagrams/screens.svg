@@ -80,13 +80,12 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 <rect class="area" x="764" y="30" width="176" height="392" rx="14"/>
 <text class="strong" x="780" y="55">Set up the team</text>
 <rect class="box plain" x="772" y="74" width="160" height="78" rx="8"/>
-<text class="strong" x="786" y="96.5">Team</text>
+<text class="strong" x="786" y="96.5">People</text>
 <text class="body" x="786" y="118.5">who looks after</text>
 <text class="body" x="786" y="138.5">what</text>
 <rect class="box plain" x="772" y="160" width="160" height="78" rx="8"/>
-<text class="strong" x="786" y="182.5">People and</text>
-<text class="strong" x="786" y="202.5">access</text>
-<text class="body" x="786" y="224.5">what each may do</text>
+<text class="strong" x="786" y="192.5">Teams and roles</text>
+<text class="body" x="786" y="214.5">what each may do</text>
 <rect class="box plain" x="772" y="246" width="160" height="78" rx="8"/>
 <text class="strong" x="786" y="268.5">Guidance</text>
 <text class="body" x="786" y="290.5">what models are</text>

@@ -1,6 +1,6 @@
-// People and access: who is in the workspace, in which teams, with which roles on what, who was invited, and who changed
-// any of it. Every button here is one call of argus.access.v1.AccessService, which an agent makes the same way.
-import { html, useState, api, act, useData, useRoute, href, go, when, Menu, Modal, Loading, af, Empty } from "./ui.js"
+// People: who is in the workspace, in which teams, with which roles on what, what they look after, who was invited, and
+// who changed any of it. Every button here is one call of argus.access.v1.AccessService, which an agent makes the same way.
+import { html, useState, api, act, useData, useRoute, href, go, when, plural, Menu, Modal, Loading, af, Empty } from "./ui.js"
 import { PageHead, askFirst, askText } from "./parts.js"
 import { useTeam, Avatar } from "./team.js"
 import { enter, askPassword } from "./signin.js"
@@ -13,11 +13,12 @@ const byName = (a, b) => a.name.localeCompare(b.name)
 
 // Everything the tabs show about one workspace, with the rights of whoever looks.
 export async function load(tenant) {
-  const [me, members, teams, roles, grants, spaces] = await Promise.all([call("Me"),
+  const [me, work, members, teams, roles, grants, spaces] = await Promise.all([call("Me"), api("/ui/team/members").catch(() => []),
     ...["ListMembers", "ListTeams", "ListRoles", "ListGrants", "ListNamespaces"].map(n => call(n, { tenant }))])
   const here = (me.workspaces || []).find(w => w.id === tenant) || {}
+  const busy = Object.fromEntries(work.map(w => [w.id, w]))
   const people = (members.members || []).map(m => ({ id: m.user.id, name: m.handle || m.user.name || m.user.email || "Owner", email: m.user.email,
-    agent: m.user.kind === "agent", username: m.username, role: m.role, by: m.invitedBy })).sort(byName)
+    agent: m.user.kind === "agent", username: m.username, role: m.role, by: m.invitedBy, work: busy[m.user.id] || { owns: [] } })).sort(byName)
   return { tenant, me, people, here, mine: new Set(here.myActions || []), teams: (teams.teams || []).map(t => ({ ...t, memberIds: t.memberIds || [] })).sort(byName),
     roles: roles.roles || [], actions: roles.actions || [], grants: (grants.grants || []).filter(g => g.namespace), spaces: (spaces.namespaces || []).map(n => n.name) }
 }
@@ -146,7 +147,7 @@ function People({ d, open }) {
   const teamsOf = m => d.teams.filter(t => t.memberIds.includes(m.id))
   const remove = async m => await askFirst(`Take ${m.name} out of ${d.here.name || d.tenant}?`, "Their roles and tokens end now. What they did keeps their name.", `Take ${m.name} out`) &&
     act(() => call("RemoveMember", { tenant: d.tenant, userId: m.id }), `${m.name} is out`)
-  return html`<div class="panel"><table class="list" data-testid="people"><thead><tr><th>Name</th><th>Role in the workspace</th><th>On single namespaces</th><th>Teams</th><th></th></tr></thead><tbody>
+  return html`<div class="panel"><table class="list" data-testid="people"><thead><tr><th>Name</th><th>Role in the workspace</th><th>On single namespaces</th><th>Teams</th><th>Looks after</th><th>Last here</th><th></th></tr></thead><tbody>
     ${d.people.map(m => html`<tr key=${m.id}><td><span class="person"><${Avatar} name=${m.name} size=${24}/><b>${m.name}</b>${m.agent && html`<span class="tag">agent</span>`}</span>
         ${m.agent && worksFor(m) && html`<div class="faint small inset">for ${worksFor(m)}</div>`}
         ${(m.username || m.email) && html`<div class="faint small inset">${[m.username, m.email].filter(Boolean).join(", ")}</div>`}</td>
@@ -154,6 +155,10 @@ function People({ d, open }) {
           act(() => call("SetMemberRole", { tenant: d.tenant, userId: m.id, role }), `${m.name} is now ${roleOf(d, role)}`).then(r => r || setRefused(refused + 1))}/>` : roleOf(d, m.role)}</td>
       <td><${Grants} d=${d} kind="user" id=${m.id} name=${m.name} edit=${edit}/></td>
       <td>${teamsOf(m).map(t => html`<span class="tag class">${t.name}</span>`)}${!teamsOf(m).length && html`<span class="faint">none</span>`}</td>
+      <td><span class="row g1">${m.work.owns.map(c => html`<a class="tag class" href=${href("ontology", c.id)}>${c.label}</a>`)}${!m.work.owns.length && !m.work.assigned && html`<span class="faint">nothing</span>`}</span>
+        ${m.work.assigned > 0 && html`<div class="faint small">${plural(m.work.assigned, "item")} to do</div>`}</td>
+      <td class="small"><span class="dim">${m.work.online ? "now" : m.work.last_seen ? when(m.work.last_seen) : "never"}</span>
+        ${m.work.changes_7d > 0 && html`<div><a class="link" href=${href("history", null, { tab: "people", member: m.name })}>${plural(m.work.changes_7d, "change")} this week</a></div>`}</td>
       <td class="r"><${Menu} button=${(on, toggle) => html`<button class="btn sm quiet" aria-haspopup="menu" aria-expanded=${on} aria-label=${`More about ${m.name}`} onClick=${toggle}>More</button>`}>
         <button class="plain" role="menuitem" onClick=${() => open("rights", m)}>What they may do</button>
         ${edit && html`<button class="plain" role="menuitem" onClick=${() => open("give", m)}>Give a role on a namespace</button>
@@ -303,7 +308,7 @@ function Workspaces({ d, open }) {
 }
 
 const LEDE = {
-  people: "Everybody in this workspace, people and agents, and what each may do.", teams: "A team gives several people and agents the same roles.",
+  people: "Everybody in this workspace, people and agents: what each may do, and what they look after.", teams: "A team gives several people and agents the same roles.",
   roles: "A role is a set of rights. Make your own when none fits.", invites: "People who may join once they sign in.",
   log: "Who changed people, teams, roles and invites, and when.", workspaces: "The workspaces you are in. Nobody sees anything of one they are not in.",
 }
@@ -322,7 +327,7 @@ export function PeopleView() {
     : tab === "invites" && manage && d.me.invites ? html`<button class="btn primary" onClick=${() => open("invite")}>Invite</button>`
     : tab === "workspaces" && d.me.canCreateWorkspace ? html`<button class="btn primary" onClick=${() => open("workspace")}>New workspace</button>` : null
   return html`<div>
-    <${PageHead} title="People and access" lede=${LEDE[tab]}>${button}<//>
+    <${PageHead} title="People" lede=${LEDE[tab]}>${button}<//>
     <div class="toolbar"><div class="seg" role="group" aria-label="What to show">${TABS.map(([k, label]) => html`<button aria-pressed=${tab === k} onClick=${() => go("people", k === "people" ? null : k)}>${label}
       ${d && { people: d.people.length, teams: d.teams.length }[k] > 0 && html`<span class="n">${{ people: d.people.length, teams: d.teams.length }[k]}</span>`}</button>`)}</div>
       <span class="grow"></span>${d && html`<span class="faint small">Workspace ${d.here.name || d.tenant}</span>`}</div>

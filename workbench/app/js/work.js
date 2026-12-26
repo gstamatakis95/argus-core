@@ -1,8 +1,8 @@
-// Inbox (what is waiting for me), Discussions (what the team is talking about) and Team (who does what).
+// Inbox: what is waiting for me. And Discussions: what the team is talking about.
 import { named, html, api, act, bus, useData, Loading, Status, href, go, plural, when, Empty } from "./ui.js"
 import { PageHead } from "./parts.js"
 const plain = s => s.replace(/@\[([^\]]+)\]/g, "@$1")
-import { useTeam, Avatar, MemberSelect } from "./team.js"
+import { useTeam, Avatar } from "./team.js"
 
 const NOTE = { mention: "mentioned you", assign: "assigned", reply: "reply", comment: "comment", proposal: "proposal", vote: "vote", owner: "owner", change: "change", resolve: "resolved", role: "role" }
 
@@ -26,7 +26,7 @@ export function InboxView() {
             <td class="r num"><a href=${href("entities", null, { class_id: c.id, review: "UNREVIEWED", sort: "facts" })}>${c.entities}</a></td>
             <td class="r num"><a href=${href("facts", null, { class_id: c.id, review: "UNREVIEWED", sort: "confidence" })}>${c.facts}</a></td>
             <td><a class="link small" href=${href("review", null, { scope: "mine" })}>Work through them</a></td></tr>`)}</tbody></table></div>`
-          : html`<p class="help mt2">You do not own a class. A steward can make you the owner of one from the ontology or the team screen.</p>`}
+          : html`<p class="help mt2">You do not own a class. A steward can make you the owner of one from the ontology.</p>`}
         ${d.proposals.length > 0 && html`<h2 class="mt6 mb1">Proposals waiting for a decision</h2>
           <div class="todo">${d.proposals.map(p => html`<a href=${href("proposals", p.id)}><span class="grow"><b class="t-base">${p.title}</b>
             <span class="dim small block">by ${named(p.author)}, ${plural(p.changes, "change")}, ${p.approvals} in favour${p.objections ? `, ${p.objections} asking for changes` : ""}</span></span></a>`)}</div>`}
@@ -60,38 +60,5 @@ export function DiscussionsView({ query }) {
           <td><span class="row g1 oneline">${x.people.slice(0, 4).map(p => html`<${Avatar} name=${p} size=${20}/>`)}</span></td>
           <td class="dim small nowrap">${x.last_by}<br/>${when(x.last_at)}</td></tr>`)}</tbody></table></div>`
         : html`<${Empty} title=${stateQ === "open" ? "No open discussions" : "Nothing here"}>Start one from any class, entity or fact with the speech-bubble mark next to it.<//>`}</div>`}<//>
-  </div>`
-}
-
-const EVENT = { edit: "Corrections", comment: "Comments", assign: "Assignments", proposal: "Proposals", vote: "Votes", owner: "Ownership", resolve: "Resolved", member: "Team" }
-
-function Activity({ query }) {
-  const who = query.member || "", kind = query.kind || ""
-  const state = useData(() => api("/ui/team/activity", { params: { member: who, kind } }), [who, kind])
-  const set = patch => go("team", null, { tab: "activity", member: who, kind, ...patch })
-  return html`<div>
-    <div class="toolbar"><${MemberSelect} value=${who} none="Everyone" onChange=${v => set({ member: v || "" })}/>
-      <select class="field" value=${kind} onChange=${e => set({ kind: e.target.value })} aria-label="Kind of activity"><option value="">Everything</option><option value="edits">Corrections</option><option value="comment">Comments</option>
-        <option value="assign">Assignments</option><option value="proposal">Proposals</option><option value="owner">Ownership</option></select>
-      <span class="grow"></span><a class="link small" href=${href("history", null, { tab: "log" })}>Full change log, with agents</a></div>
-    <${Loading} state=${state}>${d => d.items.length ? html`<div class="notes wide">${d.items.map(e => html`<a href=${e.link || "#/team"}><${Avatar} name=${e.actor} size=${22}/>
-        <span><span><b>${e.actor}</b> ${e.text}</span><time>${when(e.at)} · ${EVENT[e.kind] || e.kind}</time></span></a>`)}</div>`
-      : html`<${Empty} title="Nothing yet">Corrections, comments, assignments and proposals made by people show up here as they happen.<//>`}<//></div>`
-}
-
-export function TeamView({ query }) {
-  const tab = query.tab || "people"
-  const state = useData(() => api("/ui/team/members"), [])
-  return html`<div>
-    <${PageHead} title="Team" lede="Who works on this namespace, what they look after, and what they have been doing."/>
-    <div class="toolbar"><div class="seg"><button aria-pressed=${tab === "people"} onClick=${() => go("team")}>Team</button>
-      <button aria-pressed=${tab === "activity"} onClick=${() => go("team", null, { tab: "activity" })}>Activity</button></div></div>
-    ${tab === "activity" ? html`<${Activity} query=${query}/>` : html`<${Loading} state=${state}>${list => list.length ? html`<div class="panel"><table class="list"><thead><tr><th>Name</th><th>Role here</th><th>Owns</th><th class="r">Assigned</th><th class="r">Changes, 7 days</th><th class="r">Comments, 7 days</th><th>Last here</th></tr></thead><tbody>
-        ${list.map(m => html`<tr key=${m.id}><td><span class="person"><${Avatar} name=${m.name} size=${24}/><b>${m.name}</b>${m.kind === "agent" && html`<span class="tag">agent</span>`}${m.online && html`<i class="online" title="Here now"></i>`}</span></td>
-          <td>${m.role}</td>
-          <td><span class="row g1">${m.owns.map(c => html`<a class="tag class" href=${href("ontology", c.id)}>${c.label}</a>`)}${!m.owns.length && html`<span class="faint">nothing</span>`}</span></td>
-          <td class="r num">${m.assigned}</td><td class="r num"><a href=${href("team", null, { tab: "activity", member: m.name })}>${m.changes_7d}</a></td><td class="r num">${m.comments_7d}</td>
-          <td class="dim small">${m.online ? "now" : m.last_seen ? when(m.last_seen) : "never"}</td></tr>`)}</tbody></table></div>`
-      : html`<${Empty} title="No team yet">Until you add people, anyone who can reach this workbench can change anything, under whatever name they type. Add them under <a class="link" href=${href("people")}>People and access</a>.<//>`}<//>`}
   </div>`
 }

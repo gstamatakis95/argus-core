@@ -15,8 +15,7 @@ The workbench is the web UI. Everything on it is live data, and every fix goes t
 | **Ask** | Questions in plain words |
 | **Entities**, **Facts** | Browse, filter, correct, accept or reject, one by one or in bulk. Things with a number for a name are [one row per class](references.md) |
 | **Graph** | The facts as a picture you can expand |
-| **Timeline** | The graph on another day |
-| Compare two days | What differs between them |
+| **Timeline** | The graph on another day, played back, and [what changed since a day you pin](time.md) |
 | **Sources** | Read a call or a file with its facts marked in the text |
 | **Live documents** | Pages you describe once, [written from the graph and kept current](live-documents.md) |
 | **Ontology** | The map of kinds and links: rename, move, lock, add |
@@ -28,15 +27,14 @@ The workbench is the web UI. Everything on it is live data, and every fix goes t
 | Alerts | What changed among the things you watch |
 | Discussions | Every conversation about a kind, a thing or a fact |
 | **Review** | What to check next, and why |
-| Suggested by agents, Doubts, Conflicts, Schema changes | What [agents suggest](review.md#facts-your-agents-suggest), what looks wrong, what does not fit together, and what is new in the ontology |
+| Suggested by agents, Conflicts, Schema changes | What [agents suggest](review.md#facts-your-agents-suggest), what does not fit together or the agents could not settle, and what is new in the ontology |
 | Proposals | Changes to the ontology that people discuss before they apply them |
 | **Automations** | [Rules](automations.md) that act when the graph changes, and what they did |
-| **Quality** | How far the review has got, and how far to trust the rest |
+| **Quality** | How far the review has got, and where the gaps are |
+| Trust | How far to trust what nobody has checked, and whether reviewing helps |
 | Answer tests | [Your own questions](answer-tests.md) with what is right, run after every change |
-| Learning | Whether reviewing helps |
-| **History** | Every version, who changed what, undo |
-| **People** | Who works on this graph, what they look after and what they did |
-| People and access | People, agents and teams, [what each may do](people-and-access.md), and who changed that |
+| **History** | Every version, who changed what, what people did, undo |
+| **People** | People, agents and teams, [what each may do](people-and-access.md), what they look after, and who changed that |
 | **Connect an agent** | A name, a role and a token for [your agent](agents.md#connect-an-agent), and the lines to paste into Claude, Cursor or Codex |
 | **Prompts and guidance** | What you [tell the models in your own words](guidance.md), the whole prompt a model gets, rules learned from corrections, and changes asked for in plain words |
 

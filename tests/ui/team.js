@@ -246,11 +246,12 @@ async function main() {
   check("discussions in one place", (await page.locator("table.list tbody tr").count()) === (await get("/ui/team/discussions?state=all")).items.length)
   await snap("16-discussions")
   await iam("George")
-  await open("team")
+  await open("people")
   await page.waitForSelector("table.list tbody tr")
-  await snap("17-team")
-  check("the team shows everybody and their role here", (await page.textContent("table.list")).includes("Steward") && (await page.locator("table.list tbody tr").count()) === 5)
-  await open("team?tab=activity")
+  await snap("17-people")
+  const owner = (await get("/ui/team/members")).find(m => m.owns.length), row = page.locator("table.list tbody tr", { hasText: owner.name }).first()
+  check("people shows what each one looks after", (await row.textContent()).includes(owner.owns[0].label), owner.name)
+  await open("history?tab=people")
   await page.waitForSelector(".notes a")
   const feed = (await page.textContent(".notes")).toLowerCase()
   check("activity feed mixes corrections and talk", ["proposed", "assigned", "commented", "a fact"].every(w => feed.includes(w)))
@@ -278,7 +279,7 @@ async function main() {
   await snap("20-review-dark")
   await page.emulateMedia({ colorScheme: "light" })
   await page.setViewportSize({ width: 420, height: 860 })
-  for (const h of ["inbox", "review", "quality", "proposals", "glossary", "team"]) {
+  for (const h of ["inbox", "review", "quality", "proposals", "glossary", "people"]) {
     await open(h)
     check(`narrow ${h} does not scroll sideways`, await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1))
   }

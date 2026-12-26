@@ -40,7 +40,7 @@ What puts a fact near the front:
 
 The first page is picked so that it does not ask the same thing fifteen times. You can change the weights, see [Swapping an algorithm](algorithms.md).
 
-The **Learning** screen shows how often the service saw a verdict coming, and how many wrong facts it thinks are left.
+The **Trust** tab of Quality shows how often the service saw a verdict coming, and how many wrong facts it thinks are left.
 
 ## Facts your agents suggest
 
@@ -129,4 +129,4 @@ The workbench has roles, a shared queue and discussions. Every kind, link, entit
 - **Hand over.** Assign an item to someone, and it closes by itself when it is reviewed. An owner looks after a whole kind.
 - **Two people at once.** If someone else changed the same item after you opened it, your edit is stopped with who, when and what. You can take theirs or save yours on top. Both stay in the history.
 - **Proposals.** A change to the ontology can be proposed first. The page shows what it would do and how many facts it touches. Votes are advice, and somebody who may edit the ontology decides.
-- **Conflicts.** Values that cannot all be true, a statement that is both made and denied, and entities or kinds that look like the same thing are listed in one place, each with the ways to settle it.
+- **Conflicts.** Values that cannot all be true, a statement that is both made and denied, and entities or kinds that look like the same thing are listed in one place, each with the ways to settle it. What the agents could not settle themselves is at the top.

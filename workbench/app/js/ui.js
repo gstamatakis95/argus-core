@@ -29,7 +29,7 @@ export const learnIdentity = me => {
 // What the server clock said when this tab last loaded data. Sent with every write so the service can refuse
 // to save over something another person changed in the meantime.
 let seenAt = ""
-// The workspace this browser chose under People and access, empty for the one the service takes by itself.
+// The workspace this browser chose under People, empty for the one the service takes by itself.
 export const setTenant = v => localStorage.setItem("argus.tenant", v)
 export const baseHeaders = () => {
   const h = identity() === "name" ? { "x-argus-actor": encodeURIComponent(reviewer()) } : {}
@@ -173,6 +173,7 @@ export function useRoute() {
   useEffect(() => {
     const f = () => set(parseHash())
     addEventListener("hashchange", f)
+    f()   // the address may have changed since the first drawing
     return () => removeEventListener("hashchange", f)
   }, [])
   return r

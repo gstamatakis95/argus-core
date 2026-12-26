@@ -153,12 +153,6 @@ async function main() {
   await page.waitForTimeout(500)
   check("back to now removes the banner", !(await page.$(".timebanner")))
 
-  await page.goto(`${base}/#/time?from_valid=2026-03-01&to_valid=2026-07-01`)
-  await page.waitForSelector(".diff3")
-  await page.waitForTimeout(600)
-  check("compare page shows three columns", (await page.$$eval(".diff3 > *", e => e.length)) === 3)
-  await snap("temporal-compare")
-
   check("no console errors", !errors.length, errors.join(" | "))
   check("no server errors", !bad.length, bad.join(" | "))
   await browser.close()

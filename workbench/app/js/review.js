@@ -1,5 +1,5 @@
-// Review: the short list of things the agents themselves were unsure about, and the schema changes
-// they made. Nothing here blocks anything. It is a to-do list, not a gate.
+// Review: what is worth a look, the best first, what does not fit together, and the schema changes the agents made.
+// Nothing here blocks anything. It is a to-do list, not a gate.
 import { PairRow } from "./merge.js"
 import { named, html, useState, api, act, reviewer, useData, Loading, Pager, Status, Conf, Quote, ClassSelect, href, go, plural, when, Empty, setStatus, factHref } from "./ui.js"
 import { PageHead, KeysButton, useCursor, useKeys } from "./parts.js"
@@ -9,12 +9,10 @@ import { useTeam, Marks } from "./team.js"
 import { ActiveScore, LearnChip, LearnStrip } from "./learn.js"
 import { Suggestions } from "./suggestions.js"
 
-const KIND = { assertion: "Low confidence", audit: "Spot checks", conflict: "Conflicting values", violation: "Breaks a rule", retype: "Class in doubt", lock_conflict: "Clashes with your edits", planned_conflict: "Clashes with a planned change",
+// What the agents ask, and why. They acted on none of it.
+const KIND = { violation: "Breaks a rule", retype: "Class in doubt", lock_conflict: "Clashes with your edits", planned_conflict: "Clashes with a planned change",
   duplicate: "Possible duplicates", contradiction: "Possibly out of date" }
 const KIND_HELP = {
-  assertion: "The agents extracted this but were not sure. It is live, confirm or fix it.",
-  audit: "A random sample of confident facts. Your answers teach the service how far to trust its own confidence.",
-  conflict: "Two sources disagree about a value that can only have one.",
   violation: "This fact does not fit the ontology as it now stands. When the only trouble is that a relation joins other kinds of things, one fact stands here for all like it. Widen the relation in the ontology and they all fit.",
   retype: "The same name was seen under two classes.",
   lock_conflict: "The agents wanted to change something you locked. Nothing was changed.",
@@ -28,17 +26,14 @@ const decide = (id, action, extra, done) => act(() => api(`/review/items/${id}/d
 const CLS = on => `btn sm ${on ? "primary" : ""}`
 const SAID = { accept: "Accepted", reject: "Rejected. The agents will not extract it again.", defer: "Set aside" }
 const settle = (it, action) => decide(it.id, action, action === "reject" ? { reason: "not_stated" } : {}, SAID[action])
-// A doubt about one fact is a plain yes or no. The others need their own buttons.
-const plain = it => it && it.fact && it.kind !== "contradiction"
-
-function Item({ it, graph, on, pick, rowRef }) {
+function AskItem({ it, graph, help, on, pick, rowRef }) {
   const [cls, setCls] = useState(it.suggested ? it.suggested.id : "")
   return html`<div class="panel body doubt ${on ? "cur" : ""}" aria-current=${on ? "true" : null} ref=${rowRef} onClick=${pick}>
-    <div class="row mb1"><span class="tag flag">${KIND[it.kind] || it.kind}</span><span class="grow"></span>
+    <div class="row mb1"><span class="tag flag">${KIND[it.kind]}</span>${help && html`<span class="help">${KIND_HELP[it.kind]}</span>`}<span class="grow"></span>
       <button class="btn sm quiet" title="Take it off this list without deciding" onClick=${() => settle(it, "defer")}>Set aside</button></div>
     ${it.kind === "duplicate" && html`<${DuplicateItem} it=${it} decide=${decide} on=${on}/>`}
     ${it.kind === "contradiction" && html`<${ContradictionItem} it=${it} decide=${decide} on=${on}/>`}
-    ${it.fact && it.kind !== "contradiction" && html`<div><${FactBody} f=${it.fact} properties=${graph.properties}/>
+    ${it.kind === "violation" && it.fact && html`<div><${FactBody} f=${it.fact} properties=${graph.properties}/>
       <div class="row mt2"><button class=${CLS(on)} onClick=${() => settle(it, "accept")}>Accept</button>
         <button class="btn sm danger" onClick=${() => settle(it, "reject")}>Reject</button>
         <span class="help">or use Edit to correct it</span></div></div>`}
@@ -53,28 +48,6 @@ function Item({ it, graph, on, pick, rowRef }) {
       <div class="row mt2"><button class=${CLS(on)} onClick=${() => decide(it.id, "accept", {}, "Applied")}>Apply it anyway</button>
         <button class="btn sm" onClick=${() => decide(it.id, "reject", {}, "Kept your version. It will not be proposed again.")}>Keep my version</button></div></div>`}
   </div>`
-}
-
-function Queue({ query, graph }) {
-  const kind = query.kind || "", offset = +(query.offset || 0), limit = 20
-  const state = useData(() => api("/ui/queue", { params: { kind, offset, limit } }), [kind, offset])
-  const items = state.data ? state.data.items : [], list = useCursor(items.length, "doubt"), it = items[list.cur]
-  useKeys([
-    ...list.keys,
-    [["a"], "Accept", () => plain(it) && settle(it, "accept")],
-    [["x"], "Reject", () => plain(it) && settle(it, "reject")],
-    [["s"], "Set aside", () => it && settle(it, "defer")],
-  ])
-  return html`<${Loading} state=${state}>${d => {
-    const kinds = d.facets.kind, total = Object.values(kinds).reduce((a, b) => a + b, 0)
-    return html`<div>
-      <div class="toolbar"><div class="seg"><button aria-pressed=${!kind} onClick=${() => go("review", null, { tab: "doubts" })}>All<span class="n">${total}</span></button>
-        ${Object.keys(KIND).filter(k => kinds[k]).map(k => html`<button aria-pressed=${kind === k} onClick=${() => go("review", null, { tab: "doubts", kind: k })}>${KIND[k]}<span class="n">${kinds[k]}</span></button>`)}</div><span class="grow"></span><${KeysButton}/></div>
-      ${kind && html`<p class="help mb2">${KIND_HELP[kind]}</p>`}
-      ${d.items.length ? html`<div class="stack">${items.map((x, i) => html`<${Item} key=${x.id} it=${x} graph=${graph} on=${i === list.cur} pick=${() => list.set(i)} rowRef=${list.ref(i)}/>`)}</div>`
-        : html`<${Empty} title="Nothing needs a look">The agents have no open doubts. You can still browse the facts and correct anything you spot.<//>`}
-      <${Pager} total=${d.total} offset=${offset} limit=${limit} noun="item" onChange=${o => go("review", null, { tab: "doubts", kind, offset: o })}/></div>`
-  }}<//>`
 }
 
 const SET_STATUS = { applied: "Live, not reviewed", partially_reviewed: "Live, partly reviewed", reviewed: "Reviewed", accepted: "Applied", rejected: "Rejected", reverted: "Undone", proposed: "Waiting for a decision", partially_decided: "Partly decided" }
@@ -205,11 +178,26 @@ function ValueGroup({ g }) {
       <button class="btn sm" onClick=${() => keep(f)}>Keep this one</button></div>`)}</div>`
 }
 
-function Conflicts() {
+// What the agents could not settle, one after the other.
+function Asks({ asks, total, graph }) {
+  const list = useCursor(asks.length, "question"), it = asks[list.cur], fact = it && it.kind === "violation"
+  useKeys([
+    ...list.keys,
+    [["a"], "Accept", () => fact && settle(it, "accept")],
+    [["x"], "Reject", () => fact && settle(it, "reject")],
+    [["s"], "Set aside", () => it && settle(it, "defer")],
+  ])
+  return html`<section><div class="row"><h2>The agents ask <span class="dim num">${total}</span></h2><span class="grow"></span><${KeysButton}/></div>
+    <p class="help mt1 mb2">They held back here, and your answer settles it.</p>
+    <div class="stack">${asks.map((x, i) => html`<${AskItem} key=${x.id} it=${x} graph=${graph} help=${asks.findIndex(y => y.kind === x.kind) === i} on=${i === list.cur} pick=${() => list.set(i)} rowRef=${list.ref(i)}/>`)}</div></section>`
+}
+
+function Conflicts({ graph }) {
   const state = useData(() => api("/ui/team/conflicts"), [])
   const merge = (a, b) => act(() => api("/ui/entities/merge", { method: "POST", body: { target: a.id, sources: [b.id], reviewer: reviewer() } }), `Merged “${b.name}” into “${a.name}”`)
   const apart = (a, b) => act(() => api("/ui/entities/not-duplicate", { method: "POST", body: { a: a.id, b: b.id, reviewer: reviewer() } }), "Noted. The agents will keep these two apart.")
-  return html`<${Loading} state=${state}>${d => !d.total ? html`<${Empty} title="No conflicts">No value contradicts another, no two entities look like the same thing, and no two classes share a name.<//>` : html`<div class="stack loose">
+  return html`<${Loading} state=${state}>${d => !d.total ? html`<${Empty} title="No conflicts">No value contradicts another, no two entities look like the same thing, and the agents have no questions.<//>` : html`<div class="stack loose">
+    ${d.asks.length > 0 && html`<${Asks} asks=${d.asks} total=${d.counts.asks} graph=${graph}/>`}
     ${d.values.length + d.contradictions.length > 0 && html`<section><h2>Facts that cannot all be true <span class="dim num">${d.values.length + d.contradictions.length}</span></h2>
       <p class="help mt1 mb2">Read the sources and keep the right one. The others are rejected and the agents learn from it.</p>
       <div class="stack">${[...d.values, ...d.contradictions].map(g => html`<${ValueGroup} g=${g}/>`)}</div></section>`}
@@ -221,9 +209,6 @@ function Conflicts() {
     ${d.schema.length > 0 && html`<section><h2>Classes and properties that overlap <span class="dim num">${d.schema.length}</span></h2>
       <p class="help mt1 mb2">Compare them to see what a merge would move. <a class="link" href=${href("merge")}>The merge screen</a> has the merges made so far.</p>
       <div class="panel mg-list">${d.schema.map(p => html`<${PairRow} p=${p} key=${p.a.id + p.b.id}/>`)}</div></section>`}
-    ${d.locks.length > 0 && html`<section><h2>Agent changes that clash with a person's edit <span class="dim num">${d.locks.length}</span></h2>
-      <p class="help mt1 mb2">Nothing was changed. <a class="link" href=${href("review", null, { tab: "doubts", kind: "lock_conflict" })}>Decide them in the agents' doubts</a>.</p>
-      ${d.locks.map(l => html`<div class="row line">${l.text}<span class="faint small">${when(l.at)}</span></div>`)}</section>`}
   </div>`}<//>`
 }
 
@@ -231,8 +216,7 @@ function Conflicts() {
 const TABS = {
   next: ["A to-do list, not a gate. Everything here is live already, and the first item is the one most worth a look.", Next],
   suggestions: ["Facts that agents ask for. They are not in the graph, and only your Accept puts them there.", Suggestions],
-  doubts: ["What the agents were unsure about while they read. It is live, and your answer settles it.", Queue],
-  conflicts: ["Where the data disagrees with itself. Pick what is right.", Conflicts],
+  conflicts: ["What does not fit together, and what the agents could not settle. Pick what is right.", Conflicts],
   schema: ["The classes and properties that agents added. They are live, and here you confirm or undo them.", ChangeSets],
 }
 export function ReviewView({ id, query, graph }) {

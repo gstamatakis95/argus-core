@@ -121,6 +121,26 @@ func (w *wb) queue(kind string, offset, limit int) (*queuePage, error) {
 	return out, nil
 }
 
+// asks lists the first open items that need more than a yes or no about one fact, the most useful first.
+func (w *wb) asks(limit int) ([]*queueItem, error) {
+	rows, err := w.r.Store().Rows(w.ctx, review.Items, store.Query{Where: review.Asks(),
+		Order: []expr.Order{expr.Desc("priority"), expr.Asc("created_at"), expr.Asc("id")}, Limit: limit})
+	if err != nil {
+		return nil, err
+	}
+	facts, err := w.queueFacts(rows)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*queueItem, len(rows))
+	for i, row := range rows {
+		if out[i], err = w.queueItem(row, facts); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
 // queueFacts reads the facts that items are about.
 func (w *wb) queueFacts(items []store.Row) (map[string]*factview.Cited, error) {
 	ids := make([]string, len(items))

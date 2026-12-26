@@ -1,5 +1,5 @@
 // Connect an agent: choose the program and what the agent may do, get its token once, paste one thing, and see that it
-// has arrived. The token is made by argus.access.v1.AccessService, so an agent added here is under People and access too.
+// has arrived. The token is made by argus.access.v1.AccessService, so an agent added here is under People too.
 import { html, useState, useEffect, act, useData, href, toast, Loading } from "./ui.js"
 import { PageHead } from "./parts.js"
 import { useTeam } from "./team.js"
@@ -93,7 +93,7 @@ function Arrived({ tenant, agent }) {
   }, [agent.id])
   return html`<div role="status" data-testid="arrived">${seen ? html`<p><b class="yes">${agent.name} is connected.</b> Ask it something, such as “What do you know about our customers?”</p>`
     : html`<p class="dim">Waiting for ${agent.name} to call for the first time. Start your program again after you paste.</p>`}
-    <p class="help">Its role and its tokens are under <a class="link" href=${href("people")}>People and access</a>. What it changed is in <a class="link" href="/docs/agents.md#try-a-change-and-undo-it" target="_blank" rel="noopener">a list you can undo from</a>.</p></div>`
+    <p class="help">Its role and its tokens are under <a class="link" href=${href("people")}>People</a>. What it changed is in <a class="link" href="/docs/agents.md#try-a-change-and-undo-it" target="_blank" rel="noopener">a list you can undo from</a>.</p></div>`
 }
 
 export function ConnectView() {

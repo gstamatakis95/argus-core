@@ -1,4 +1,4 @@
-// Learning: what the service has taken from people's verdicts, and whether its confidence is getting better at
+// Trust: what the service has taken from people's verdicts, and whether its confidence is getting better at
 // predicting the next one. Also the pieces the review queue borrows: the score with its three parts and the
 // strip that says what the last verdict changed.
 import { html, useState, useRef, api, act, reviewer, useData, Loading, href, plural, when, Empty, factHref } from "./ui.js"
@@ -30,7 +30,7 @@ export function LearnStrip({ learned, order, onOrder }) {
     <span class="grow">${order === "classic" ? html`<b>Fixed order.</b> The queue ignores what reviewers have decided so far.`
       : !learned || !learned.labels ? html`<b>This queue learns as you go.</b> Accept or reject a few facts and it re-scores the rest from your answers.`
       : html`<b>Learning from ${plural(learned.labels, "verdict")}.</b> ${last && last.moved ? html`The last ${last.verdicts === 1 ? "one" : last.verdicts} re-scored ${plural(last.moved, "unchecked fact")}${last.down || last.up ? html` <span class="dim">(${last.down} less sure, ${last.up} more sure)</span>` : null}.` : "The last one changed no other score."}`}
-      ${" "}<a class="link" href=${href("learning")}>See what it has learned</a></span>
+      ${" "}<a class="link" href=${href("trust")}>See what it has learned</a></span>
     <div class="seg" role="group" aria-label="Queue order"><button aria-pressed=${order !== "classic"} onClick=${() => onOrder("")} title="Re-scored from every verdict">Learning</button>
       <button aria-pressed=${order === "classic"} onClick=${() => onOrder("classic")} title="The fixed formula: one minus confidence, impact, known trouble">Fixed</button></div></div>`
 }
@@ -103,10 +103,22 @@ function Pattern({ p }) {
       ${p.unchecked > 0 && p.wrong >= 3 && p.kept === 0 && p.after < 0.35 ? html` <button class="btn sm danger" onClick=${reject}>Reject the remaining ${p.unchecked}</button>` : null}</td></tr>`
 }
 
-export function LearningView() {
+// The properties whose facts people rejected or corrected most often.
+function Weakest() {
+  const state = useData(() => api("/ui/team/quality"), [])
+  return html`<section class="panel"><header><h2>Properties the agents get wrong most</h2></header><${Loading} state=${state}>${q => {
+    const rows = q.properties.filter(p => p.precision != null)
+    return rows.length ? html`<table class="list"><thead><tr><th>Property</th><th class="r">Confirmed</th><th class="r">Wrong</th><th class="r">Right when checked</th><th class="r">Unchecked</th></tr></thead><tbody>
+      ${rows.map(p => html`<tr><td><a class="name" href=${href("facts", null, { property_id: p.id })}>${p.label}</a></td><td class="r num">${p.kept}</td><td class="r num">${p.wrong}</td>
+        <td class="r num"><b>${Math.round(p.precision * 100)}%</b></td><td class="r num dim">${p.unreviewed}</td></tr>`)}</tbody></table>`
+      : html`<${Empty} title="Not enough reviews yet" inside>Once people check a few facts of one property, it shows up here.<//>`
+  }}<//></section>`
+}
+
+export function TrustView() {
   const state = useData(() => api("/ui/learn"), [])
   return html`<div class="learn">
-    <${PageHead} title="Learning" lede="Every accept, reject and edit teaches the service how far to trust its own extractions, and reorders the review queue.">
+    <${PageHead} title="Trust" lede="Every accept, reject and edit teaches the service how far to trust its own extractions, and reorders the review queue.">
       <a class="btn primary" href=${href("review")}>Review the next facts</a><//>
     <${Loading} state=${state}>${d => {
       const s = d.skill.all, last = d.last
@@ -146,12 +158,7 @@ export function LearningView() {
               <div><b class="num">${d.taught.wordings}</b><span>wordings with a corrected reading (stated, denied, hypothetical)</span></div>
               <div><b class="num">${d.taught.names}</b><span>names to keep apart, join or ignore</span></div></div>
             <p class="mt2"><a class="link small" href=${href("guidance")}>See and prune these rules</a></p></div></section>
-          <section class="panel"><header><h2>How the queue picks the next fact</h2></header><div class="body how">
-            <div><i class="sw s-u"></i><div><b>Fix</b> ${pct(d.weights.fix)} of the score. The chance the fact is wrong, as learned so far, times how much depends on it.</div></div>
-            <div><i class="sw s-l"></i><div><b>Learn</b> ${pct(d.weights.learn)}. How much one answer here would tell the service about other unchecked facts of the same property, wording or class.</div></div>
-            <div><i class="sw s-r"></i><div><b>Known trouble</b> ${pct(d.weights.risk)}. A conflict with another fact, a broken ontology rule, a single source.</div></div>
-            <div><i class="sw s-s"></i><div><b>Spot checks.</b> Every ${d.weights.spot_every}th place goes to a fact drawn at random. Without them the service would only ever see its suspects and would end up doubting everything.</div></div>
-          </div></section>
+          <${Weakest}/>
         </div>
       </div>`
     }}<//>

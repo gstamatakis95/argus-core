@@ -91,8 +91,8 @@ async function main() {
   check("undoing a merge brings the entity back", (await get("/entities")).length === n0 + 1)
   check("and the pair is not suggested again", !(await get("/resolution/candidates")).some(c => c.names.includes("Acme Corp") && c.names.includes("Acme Corporation")))
 
-  // ---- review queue: possible duplicates ----
-  await open("review?tab=doubts&kind=duplicate")
+  // ---- what the agents ask: possible duplicates ----
+  await open("review?tab=conflicts")
   await page.waitForSelector(".panel")
   const body = await page.textContent("body")
   check("duplicate items show both names and the evidence", body.includes("Dana Rahimi") && body.includes("D. Rahimi") && body.includes("Names: initial") && body.includes("works for Globex"))
@@ -106,8 +106,8 @@ async function main() {
   await settle()
   check("rejecting keeps them apart for good", !!(await ent("Northwind Ltd")) && !!(await ent("Northwind Limited")) && (await get("/resolution/candidates")).filter(c => c.names.includes("Northwind Ltd")).length === 0)
 
-  // ---- review queue: possibly out of date ----
-  await open("review?tab=doubts&kind=contradiction")
+  // ---- what the agents ask: possibly out of date ----
+  await open("review?tab=conflicts")
   await page.waitForSelector(".panel")
   const b2 = await page.textContent("body")
   check("contradiction items show both facts and why the agents held back", b2.includes("switched from Jira to Zendesk") && b2.includes("confirmed by a person") && b2.includes("cannot be ordered in time"))

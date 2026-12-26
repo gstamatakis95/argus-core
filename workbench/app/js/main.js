@@ -13,16 +13,16 @@ import { ReviewView } from "./review.js"
 import { Changelog } from "./changelog.js"
 import { HistoryView } from "./history.js"
 import { GuidanceView, GuideDialog } from "./guidance.js"
-import { InboxView, DiscussionsView, TeamView } from "./work.js"
+import { InboxView, DiscussionsView } from "./work.js"
 import { PeopleView } from "./people.js"
 import { ConnectView } from "./connect.js"
 import { SignIn, Welcome, PasswordBanner, PasswordDialog } from "./signin.js"
 import { ProposalsView } from "./proposals.js"
 import { QualityView, GlossaryView } from "./quality.js"
-import { LearningView } from "./learn.js"
+import { TrustView } from "./learn.js"
 import { loadTeam, useTeam, usePulse, Identity, Presence, Bell, ConflictDialog, TalkDrawer, Discussion, AssignControl } from "./team.js"
 import { GraphView } from "./graph.js"
-import { TimeBar, TimeBanner, TimeView } from "./temporal.js"
+import { TimeBar, TimeBanner } from "./temporal.js"
 import { AlertsView, useAlerts, WatchButton } from "./alerts.js"
 import { AskView } from "./ask.js"
 import { DropLayer, UploadTray, restoreUploads } from "./uploads.js"
@@ -159,6 +159,9 @@ function Sections({ view, counts }) {
 
 const Brand = () => html`<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 2a8 8 0 0 1 0 16z" fill="currentColor"/></svg><span>Ontology workbench</span>`
 
+// An address that no screen answers to.
+const nowhere = () => html`<${Empty} title="There is no such screen">Pick one from the menu, or press <kbd>/</kbd> to search.<//>`
+
 // Every screen by its id. `g` is the ontology as a graph, which most of them need.
 const VIEWS = {
   overview: () => html`<${OverviewView}/>`,
@@ -168,7 +171,6 @@ const VIEWS = {
   item: ({ id }, g) => html`<${ItemView} id=${location.hash.split(/[/?]/)[3]} graph=${g}/>`,
   graph: ({ query }, g) => html`<${GraphView} query=${query} graph=${g}/>`,
   timeline: ({ id, query }, g) => html`<${TimelineView} id=${id} query=${query} graph=${g} key=${id || "all"}/>`,
-  time: ({ query }) => html`<${TimeView} query=${query}/>`,
   sources: ({ id, query }, g) => id ? html`<${DocumentView} id=${id} query=${query} graph=${g} key=${id}/>` : html`<${SourcesView} query=${query}/>`,
   live: ({ id, query }) => html`<${LiveDocsView} id=${id} query=${query}/>`,
   ontology: ({ id, query }, g) => html`<${OntologyView} id=${id} query=${query} graph=${g}/>`,
@@ -184,9 +186,8 @@ const VIEWS = {
   automations: ({ id, query }) => html`<${AutomationsView} id=${id} query=${query}/>`,
   quality: () => html`<${QualityView}/>`,
   tests: ({ id, query }) => html`<${TestsView} id=${id} query=${query}/>`,
-  learning: () => html`<${LearningView}/>`,
+  trust: () => html`<${TrustView}/>`,
   history: ({ id, query }, g) => html`<${HistoryView} id=${id} query=${query} graph=${g}/>`,
-  team: ({ query }) => html`<${TeamView} query=${query}/>`,
   people: () => html`<${PeopleView}/>`,
   connect: () => html`<${ConnectView}/>`,
   guidance: () => html`<${GuidanceView}/>`,
@@ -223,7 +224,7 @@ function App() {
   }}/>`
   else if (outside) view = html`<${Welcome}/>`
   else if (!g) view = graph.error ? html`<${Empty} title="Could not reach the service" bad>${graph.error.message}<//>` : html`<${Skeleton}/>`
-  else view = html`<${ScreenTabs} ...${route} counts=${{ inbox: team.unread, alerts: alerts.unread }}/>${(VIEWS[route.view] || VIEWS.overview)(route, g)}`
+  else view = html`<${ScreenTabs} ...${route} counts=${{ inbox: team.unread, alerts: alerts.unread }}/>${(VIEWS[route.view] || nowhere)(route, g)}`
   if (outside) return html`<div class="gate"><div class="brand"><${Brand}/></div><main>${view}</main><${Toasts}/></div>`
   return html`<div class="shell ${menu ? "nav-open" : ""}">
     <aside class="rail">

@@ -23,7 +23,7 @@ Open the workbench and sign in as `admin` with the password `admin`. Every new A
 ![The first page asks for a username and a password](img/workbench/sign-in.png)
 
 - **Change your password** with "Password" under your name. Argus keeps only a slow hash of it.
-- **Add a colleague** under People and access, with a username and a first password that you tell them.
+- **Add a colleague** under People, with a username and a first password that you tell them.
 - **Connect an agent** with [a token of its own](agents.md#connect-an-agent). It never needs your password.
 - **Call the API** with `curl -u admin:admin`, or with a token.
 - **Lost the password?** `argus access password` makes it `admin` again, and `argus access password maria secret` sets that of somebody else. Whoever can open the database can do this.
@@ -34,7 +34,7 @@ A new Argus that is given an `ARGUS_API_TOKEN` never opens with `admin`: the tok
 
 To let everybody in without a question, set `sign_in.open: true` in [`argus.yaml`](configuration.md#the-file). To use the sign-in your company has, [plug it in](identity-providers.md), and passwords are off.
 
-You manage all of it in the workbench under **People and access**, or with [calls](#everything-is-a-call). There you add people and agents, put them in teams, give them roles and read who changed what.
+You manage all of it in the workbench under **People**, or with [calls](#everything-is-a-call). There you add people and agents, put them in teams, give them roles and read who changed what.
 
 ## Roles
 

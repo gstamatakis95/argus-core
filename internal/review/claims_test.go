@@ -138,10 +138,10 @@ func TestARunningDecisionStaysOnTheOpenPages(t *testing.T) {
 		for _, it := range must(e.r.WorkQueue(e.ctx, QueueQuery{Limit: 200})).Items {
 			why += fmt.Sprintln(it.Kind, it.ID, it.Score, it.Reasons)
 		}
-		return fmt.Sprint(why, must(e.r.Conflicts(e.ctx))["locks"])
+		return fmt.Sprint(why, must(e.r.Conflicts(e.ctx))["asks"])
 	}
 	before := look()
-	failIf(t, !strings.Contains(before, "seen under two classes") || !strings.HasSuffix(before, "1"), "%s", before)
+	failIf(t, !strings.Contains(before, "seen under two classes") || !strings.HasSuffix(before, "2"), "%s", before)
 	e.leftBehind(Suggestions, sug, time.Second)
 	e.leftBehind(Items, retype, time.Second)
 	e.leftBehind(Items, lock, time.Second)

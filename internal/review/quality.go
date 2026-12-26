@@ -324,7 +324,7 @@ func (b *qualityBuild) gapRows(noDef, pNoDef, noOwner, empty, unused []any) []an
 	return []any{
 		g("class_no_definition", "Classes without a definition", noDef, "#/glossary?missing=1"),
 		g("property_no_definition", "Properties without a definition", pNoDef, "#/glossary?missing=1&kind=property"),
-		g("class_no_owner", "Classes nobody owns", noOwner, "#/team"),
+		g("class_no_owner", "Classes nobody owns", noOwner, "#/people"),
 		g("class_empty", "Classes with no entities", empty, "#/ontology"),
 		g("property_unused", "Properties with no facts", unused, "#/ontology"),
 		ents,
