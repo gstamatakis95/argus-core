@@ -21,8 +21,8 @@ type HTTP struct {
 	Headers func(ctx context.Context) (map[string]string, error)
 }
 
-// PostJSON sends in as JSON to path and decodes the answer into out. 429 and 5xx answers are Transient errors that
-// carry the upstream's Retry-After.
+// PostJSON sends in as JSON to path and decodes the answer into out. 429 and 5xx answers, and 402 with a time to try
+// again, are Transient errors that carry the upstream's Retry-After.
 func (h HTTP) PostJSON(ctx context.Context, path string, in, out any) error {
 	body, err := h.post(ctx, path, in)
 	if err != nil {
@@ -69,12 +69,19 @@ func (h HTTP) post(ctx context.Context, path string, in any) (io.ReadCloser, err
 	}
 	defer func() { _ = resp.Body.Close() }()
 	data, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
-	if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500 {
+	limited := isLimit(resp)
+	if limited || resp.StatusCode >= 500 {
 		return nil, &Transient{Err: fmt.Errorf("upstream answered %d: %.300s", resp.StatusCode, data),
-			RetryAfter: retryAfter(resp.Header, time.Now()),
-			Limited:    resp.StatusCode == http.StatusTooManyRequests}
+			RetryAfter: retryAfter(resp.Header, time.Now()), Limited: limited}
 	}
 	return nil, fmt.Errorf("upstream answered %d: %.300s", resp.StatusCode, data)
+}
+
+// isLimit tells whether an upstream refused a request only for now: with 429, or with 402 and a time to try again.
+// OpenRouter sends the latter when the requests that are still open hold the rest of the credit.
+func isLimit(resp *http.Response) bool {
+	return resp.StatusCode == http.StatusTooManyRequests ||
+		(resp.StatusCode == http.StatusPaymentRequired && resp.Header.Get("Retry-After") != "")
 }
 
 // setHeaders adds the adapter's headers (auth, versions) to a request.
