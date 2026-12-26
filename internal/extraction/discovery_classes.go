@@ -1,7 +1,7 @@
 // Classes: which type words are candidates, which name the same concept (stated synonyms, instance containment,
-// embedding neighbours the backend confirms, the backend's own consolidation, reviewers' must-merge rules), and
-// the is-a hierarchy between the clusters (stated subclasses and genus words, the backend's parents, the cover
-// rule and head nouns), each parent confirmed by the backend.
+// embedding neighbours the backend confirms, the backend's own consolidation, groups that share most instances,
+// reviewers' must-merge rules), and the is-a hierarchy between the clusters (stated subclasses and genus words, the
+// backend's parents, the cover rule and head nouns), each parent confirmed by the backend.
 
 package extraction
 
@@ -110,7 +110,90 @@ func (d *Discovery) groupWords(ctx context.Context, o *registry.Ontology) *wordG
 	d.containment(ctx, cand, g, hinted)
 	d.neighbours(ctx, cand, g)
 	d.canonUnions(cand, g, hinted)
-	return &wordGroups{groups: g, d: d, cand: cand, existing: existing, hinted: hinted}
+	w := &wordGroups{groups: g, d: d, cand: cand, existing: existing, hinted: hinted}
+	w.joinSharing(ctx)
+	return w
+}
+
+// joinSharing compares the finished groups by the instances of all their words. One word alone may be read on too few
+// of the things its group names, so two groups for the same people can miss each other word by word. Groups that share
+// half of the smaller one are asked about directly, with their definitions and the names they share, and only a clear
+// yes joins them.
+func (g *wordGroups) joinSharing(ctx context.Context) {
+	roots := g.roots()
+	inst := map[string]strset{}
+	for _, r := range roots {
+		inst[r] = strset{}
+		for _, m := range g.membersOf(r) {
+			inst[r].union(g.d.types[m].inst)
+		}
+	}
+	sort.SliceStable(roots, func(i, j int) bool {
+		if a, b := len(inst[roots[i]]), len(inst[roots[j]]); a != b {
+			return a < b
+		}
+		return roots[i] < roots[j]
+	})
+	var near [][2]string
+	var cards [][2]ConceptCard
+	for i, a := range roots {
+		for _, b := range roots[i+1:] {
+			shared := inst[a].and(inst[b])
+			if len(shared) < 2 || 2*len(shared) < len(inst[a]) || g.settled(a, b) {
+				continue
+			}
+			near = append(near, [2]string{a, b})
+			cards = append(cards, [2]ConceptCard{g.card(a, shared), g.card(b, shared)})
+		}
+	}
+	g.d.sameAhead(ctx, cards)
+	for i, p := range near {
+		if g.settled(p[0], p[1]) {
+			continue
+		}
+		if v, sure := g.d.same(ctx, cards[i][0], cards[i][1]); v == "same" && sure >= 0.6 {
+			g.union(p[1], p[0], false)
+		}
+	}
+}
+
+// settled tells whether nothing is left to ask about two groups: they are one already, a rule or a source keeps some of
+// their words apart, or the sources define both.
+func (g *wordGroups) settled(a, b string) bool {
+	if g.same(a, b) {
+		return true
+	}
+	for _, x := range g.membersOf(a) {
+		for _, y := range g.membersOf(b) {
+			if !g.d.mayMerge(x, y) || g.hinted[[2]string{x, y}] {
+				return true
+			}
+		}
+	}
+	return g.definition(a) != "" && g.definition(b) != ""
+}
+
+// definition is what the sources say a group is, empty when they do not.
+func (g *wordGroups) definition(k string) string {
+	for _, m := range g.membersOf(k) {
+		if def := g.d.types[m].definition; def != "" {
+			return def
+		}
+	}
+	return ""
+}
+
+// card is the concept card of a group: its most used word, what the sources say it is, and instances both sides have.
+func (g *wordGroups) card(k string, shared strset) ConceptCard {
+	head := k
+	for _, m := range g.membersOf(k) {
+		if n, most := len(g.d.types[m].inst), len(g.d.types[head].inst); n > most || (n == most && m < head) {
+			head = m
+		}
+	}
+	c := g.d.card(head)
+	c.Definition, c.Examples = g.definition(k), g.d.examplesOf(shared)
+	return c
 }
 
 // membersOf lists the words grouped with one.
