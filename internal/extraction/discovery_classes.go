@@ -665,13 +665,16 @@ func (d *Discovery) coverRule(get func(string) *counter[string]) {
 	}
 }
 
-// chooseParent asks the backend which of the ranked clusters is the parent of one.
+// chooseParent asks the backend which of the ranked clusters is the parent of one, unless its definition says so.
 func (d *Discovery) chooseParent(ctx context.Context, child string, ranked []string) (int, float64, error) {
 	cards := make([]ConceptCard, len(ranked))
 	for i, k := range ranked {
 		cards[i] = ConceptCard{Label: d.cl[k].label, Definition: d.cl[k].definition}
 	}
 	c := d.cl[child]
+	if i := genus(c.definition, cards); i >= 0 {
+		return i, genusSure, nil
+	}
 	return d.backend.ChooseParent(ctx, ConceptCard{Label: c.label, Definition: c.definition}, cards)
 }
 
