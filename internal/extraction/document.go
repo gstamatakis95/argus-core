@@ -93,6 +93,7 @@ func ExtractDocument(ctx context.Context, docs Docs, be Backend, docID string, s
 			m.Start, m.End = m.Start+ch.Start, m.End+ch.Start
 			if k := [2]int{m.Start, m.End}; !seenM[k] {
 				seenM[k] = true
+				m.Speaker = inLabel(doc, m.Start, m.End)
 				out.Mentions = append(out.Mentions, m)
 			}
 		}

@@ -51,6 +51,7 @@ type pent struct {
 	id, name, class, status string
 	aliases                 []string
 	locked                  bool
+	said                    map[string]int // in how many documents of this run the text itself gives it a class
 }
 
 // classVec is a class's label embedding.
@@ -146,6 +147,11 @@ func (pp *population) Run(ctx context.Context, docIDs []string, runID string) (m
 	ctx = pp.k.Store().Acting(ctx, "agent", "population", reason, false)
 	if err := pp.read(ctx, docIDs, view); err != nil {
 		return nil, err
+	}
+	if pp.stats["reclassed"] > 0 {
+		if _, err := pp.k.Revalidate(ctx); err != nil {
+			return nil, err
+		}
 	}
 	n, _, err := pp.k.MergeDuplicates(ctx, nil, "near-duplicate facts")
 	if err != nil {
@@ -465,7 +471,8 @@ func (pp *population) loadEntities(ctx context.Context) error {
 	}
 	for _, r := range rows {
 		pp.indexEntity(&pent{id: store.Str(r, "id"), name: store.Str(r, "name"), class: store.Str(r, "class_id"),
-			status: store.Str(r, "status"), aliases: store.Strings(r, "aliases"), locked: store.Bool(r, "locked")})
+			status: store.Str(r, "status"), aliases: store.Strings(r, "aliases"), locked: store.Bool(r, "locked"),
+			said: map[string]int{store.Str(r, "class_id"): 1}})
 	}
 	pp.cannotLink, pp.mustLink, pp.noEntity = map[[2]string]bool{}, map[string]string{}, map[string]bool{}
 	pp.blocked, pp.polarity = map[[3]string]bool{}, map[[2]string]string{}

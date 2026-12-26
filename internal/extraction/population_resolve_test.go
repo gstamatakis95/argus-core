@@ -69,7 +69,7 @@ func TestTypeWordsTellNamesApart(t *testing.T) {
 		{"This plan", "plan", "This plan", true},
 		{"Ann's family plan", "plan", "Ann's family plan", true},
 	} {
-		id, created, err := pp.resolve(context.Background(), c.name, c.cls)
+		id, created, err := pp.resolve(context.Background(), c.name, c.cls, true)
 		if err != nil || created != c.created || id == "" {
 			t.Fatalf("%s: %q created %v, %v", c.name, id, created, err)
 		}

@@ -17,6 +17,7 @@ type Mention struct {
 	TypeLabel string `json:"type_label,omitempty"`
 	Pronoun   bool   `json:"pronoun"`
 	RefersTo  string `json:"refers_to,omitempty"`
+	Speaker   bool   `json:"-"` // it is the label in front of a turn, which says who speaks and not what was said
 }
 
 // RawFact is one fact as a backend read it, before mapping to the ontology. Object is set for a relation and Value for

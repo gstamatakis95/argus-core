@@ -112,8 +112,9 @@ func shownName(name, bare string) string {
 }
 
 // resolve returns the entity a name of a class refers to and whether it was created. "" when the name names
-// no entity (a forbidden name, a pronoun, a type word, or an untyped name nobody knows).
-func (pp *population) resolve(ctx context.Context, name, cls string) (string, bool, error) {
+// no entity (a forbidden name, a pronoun, a type word, or an untyped name nobody knows). said tells that the text
+// itself gives the name its class. When documents give a name unrelated classes, the one that more of them state wins.
+func (pp *population) resolve(ctx context.Context, name, cls string, said bool) (string, bool, error) {
 	bare := pp.bareName(name, cls)
 	shown := shownName(name, bare)
 	keys := slices.Compact([]string{NameKey(shown), NameKey(bare)})
@@ -135,6 +136,7 @@ func (pp *population) resolve(ctx context.Context, name, cls string) (string, bo
 	for _, e := range cands {
 		if cls == "" || pp.o.IsA(cls, e.class) || pp.o.IsA(e.class, cls) {
 			pp.join(e, shown, keys[0], cls)
+			e.heard(cls, said)
 			return e.id, false, nil
 		}
 	}
@@ -145,11 +147,47 @@ func (pp *population) resolve(ctx context.Context, name, cls string) (string, bo
 		if NameKey(e.name) != keys[0] || pp.disjoint(cls, e.class) {
 			continue
 		}
-		current := e.class
-		pp.later(func(ctx context.Context) error { return pp.typeConflict(ctx, e.id, shown, current, cls) })
+		pp.disagree(e, shown, cls, said)
 		return e.id, false, nil
 	}
-	return pp.add(ctx, shown, bare, cls), true, nil
+	id := pp.add(ctx, shown, bare, cls)
+	pp.ents[id].heard(cls, said)
+	return id, true, nil
+}
+
+// disagree settles that a name is given a class unrelated to the one its entity has: the one that more documents state
+// wins, and otherwise a person is asked.
+func (pp *population) disagree(e *pent, shown, cls string, said bool) {
+	e.heard(cls, said)
+	current := e.class
+	if said && !e.locked && pp.support(e, cls) > pp.support(e, current) {
+		pp.retype(e, cls, "more sources say so")
+		pp.inc("reclassed", 1)
+		return
+	}
+	pp.later(func(ctx context.Context) error { return pp.typeConflict(ctx, e.id, shown, current, cls) })
+}
+
+// heard notes that the text of one more document gives an entity a class.
+func (e *pent) heard(cls string, said bool) {
+	if !said || cls == "" {
+		return
+	}
+	if e.said == nil {
+		e.said = map[string]int{}
+	}
+	e.said[cls]++
+}
+
+// support is how many documents give an entity a class or one on the same branch.
+func (pp *population) support(e *pent, cls string) int {
+	n := 0
+	for c, docs := range e.said {
+		if pp.o.IsA(c, cls) || pp.o.IsA(cls, c) {
+			n += docs
+		}
+	}
+	return n
 }
 
 // forced is the entity a reviewer's must-link rule ties a name to, "" when there is none.
