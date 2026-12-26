@@ -51,12 +51,26 @@ func (m bodyDocs) Document(_ context.Context, id string) (*Document, error) {
 	return &Document{ID: id, Body: body}, nil
 }
 
+// byWord answers each question by the labels it shows.
+type byWord struct {
+	*Heuristic
+	answers map[string]string
+	sure    map[string]float64
+}
+
+// SameConcept gives the answer for the two labels, whichever comes first.
+func (w byWord) SameConcept(_ context.Context, a, b ConceptCard) (string, float64, error) {
+	k := min(a.Label, b.Label) + "/" + max(a.Label, b.Label)
+	return w.answers[k], w.sure[k], nil
+}
+
 // handlers is a grouping where "adjuster" and "claims handler" are one already and "agent" names people that only the
 // two together cover.
 func handlers(be Backend) *wordGroups {
-	d := &Discovery{backend: be, types: map[string]*typeObs{}, surface: map[string]*counter[string]{}}
+	d := &Discovery{backend: be, types: map[string]*typeObs{}, surface: map[string]*counter[string]{},
+		p: DefaultParams()}
 	for word, people := range map[string][]string{"adjuster": {"bruno", "farah", "stefan"},
-		"claims handler": {"dana", "hannah"}, "agent": {"bruno", "dana", "hannah", "priya"},
+		"claims handler": {"dana", "hannah"}, "agent": {"bruno", "dana", "hannah"},
 		"claim": {"c1", "c2", "c3"}} {
 		t := d.typesGet(word)
 		t.labels.add(word, 1)
@@ -108,5 +122,43 @@ func TestGroupsThatShareInstances(t *testing.T) {
 	g.hinted[[2]string{"agent", "adjuster"}] = true
 	if g.joinSharing(context.Background()); len(be.shown) != 0 || g.same("agent", "adjuster") {
 		t.Errorf("a source says one is a kind of the other, and they were joined: %v", g.roots())
+	}
+}
+
+// TestOneWordDoesNotJoinTwoKinds has a label that fits adjusters and people alike. It joins the surer one, and the two
+// that differ stay apart.
+func TestOneWordDoesNotJoinTwoKinds(t *testing.T) {
+	be := byWord{NewHeuristic(), map[string]string{"adjuster/agent": "same", "agent/person": "same",
+		"adjuster/person": "narrower"}, map[string]float64{"adjuster/agent": 0.7, "agent/person": 0.6,
+		"adjuster/person": 0.85}}
+	g := handlers(be)
+	person := g.d.typesGet("person")
+	person.labels.add("person", 1)
+	for _, p := range []string{"bruno", "farah", "stefan", "dana", "hannah", "ana", "leo"} {
+		person.inst[p] = true
+	}
+	g.add("person")
+	if g.joinSharing(context.Background()); !g.same("agent", "adjuster") || g.same("person", "adjuster") {
+		t.Errorf("groups %v", g.roots())
+	}
+}
+
+// TestMadeUpLabelNeedsMore asks nothing about a label no document uses when it covers others as well.
+func TestMadeUpLabelNeedsMore(t *testing.T) {
+	be := &verdicts{Heuristic: NewHeuristic(), verdict: "same", sure: 0.9}
+	g := handlers(be)
+	g.d.types["agent"].inst["policyholder"] = true
+	if g.joinSharing(context.Background()); len(be.shown) != 0 {
+		t.Errorf("asked %+v", be.shown)
+	}
+}
+
+// TestWordAt finds whole words and their plurals.
+func TestWordAt(t *testing.T) {
+	for text, want := range map[string]int{"my agent called": 3, "two agents": 4, "reagent": -1, "agent": 0,
+		"agentless, an agent": 14, "": -1} {
+		if got := wordAt(text, "agent"); got != want {
+			t.Errorf("%q: %d, want %d", text, got, want)
+		}
 	}
 }

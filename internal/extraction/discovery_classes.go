@@ -10,6 +10,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
@@ -118,8 +120,45 @@ func (d *Discovery) groupWords(ctx context.Context, o *registry.Ontology) *wordG
 // joinSharing compares the finished groups by the instances of all their words. One word alone may be read on too few
 // of the things its group names, so two groups for the same people can miss each other word by word. Groups that share
 // half of the smaller one are asked about directly, with their definitions and the names they share, and only a clear
-// yes joins them.
+// yes joins them, the surest first. A label that only the reader used proves less, so nearly all instances have to be
+// shared then.
 func (g *wordGroups) joinSharing(ctx context.Context) {
+	near := g.sharing(ctx)
+	cards := make([][2]ConceptCard, len(near))
+	for i, p := range near {
+		cards[i] = p.cards
+	}
+	g.d.sameAhead(ctx, cards)
+	var one, apart []groupPair
+	for _, p := range near {
+		var verdict string
+		verdict, p.sure = g.d.same(ctx, p.cards[0], p.cards[1])
+		switch {
+		case p.sure < 0.6:
+		case verdict == "same":
+			one = append(one, p)
+		default:
+			apart = append(apart, p)
+		}
+	}
+	sort.SliceStable(one, func(i, j int) bool { return one[i].sure > one[j].sure })
+	for _, p := range one {
+		if !g.settled(p.a, p.b) && !g.against(p, apart) {
+			g.union(p.b, p.a, false)
+		}
+	}
+}
+
+// groupPair is two groups that share instances, the smaller one first, as a question shows them and how sure its
+// answer is.
+type groupPair struct {
+	a, b  string
+	cards [2]ConceptCard
+	sure  float64
+}
+
+// sharing lists the pairs of groups that share enough instances to ask whether they are one.
+func (g *wordGroups) sharing(ctx context.Context) []groupPair {
 	roots := g.roots()
 	inst := map[string]strset{}
 	for _, r := range roots {
@@ -134,27 +173,34 @@ func (g *wordGroups) joinSharing(ctx context.Context) {
 		}
 		return roots[i] < roots[j]
 	})
-	var near [][2]string
-	var cards [][2]ConceptCard
+	var out []groupPair
 	for i, a := range roots {
 		for _, b := range roots[i+1:] {
 			shared := inst[a].and(inst[b])
 			if len(shared) < 2 || 2*len(shared) < len(inst[a]) || g.settled(a, b) {
 				continue
 			}
-			near = append(near, [2]string{a, b})
-			cards = append(cards, [2]ConceptCard{g.card(ctx, a, shared), g.card(ctx, b, shared)})
+			cards := [2]ConceptCard{g.card(ctx, a, shared), g.card(ctx, b, shared)}
+			few := float64(len(shared)) < g.d.p.SynContainment*float64(len(inst[a]))
+			if !few || (!cards[0].madeUp() && !cards[1].madeUp()) {
+				out = append(out, groupPair{a: a, b: b, cards: cards})
+			}
 		}
 	}
-	g.d.sameAhead(ctx, cards)
-	for i, p := range near {
-		if g.settled(p[0], p[1]) {
-			continue
-		}
-		if v, sure := g.d.same(ctx, cards[i][0], cards[i][1]); v == "same" && sure >= 0.6 {
-			g.union(p[1], p[0], false)
-		}
-	}
+	return out
+}
+
+// against tells whether joining two groups would put together a pair that was answered to be two concepts. One word
+// that fits two groups must not join them when they differ from each other.
+func (g *wordGroups) against(p groupPair, apart []groupPair) bool {
+	return slices.ContainsFunc(apart, func(q groupPair) bool {
+		return g.same(p.a, q.a) && g.same(p.b, q.b) || g.same(p.a, q.b) && g.same(p.b, q.a)
+	})
+}
+
+// madeUp tells whether a card is about a word that no document uses.
+func (c ConceptCard) madeUp() bool {
+	return len(c.Quotes) == 1 && c.Quotes[0] == madeUp
 }
 
 // settled tells whether nothing is left to ask about two groups: they are one already, a rule or a source keeps some of
@@ -236,10 +282,29 @@ func (d *Discovery) linesOf(ctx context.Context, word string) []string {
 	return out
 }
 
+// wordAt is where a text holds a word that does not start inside another, -1 when it does not. Up to two more letters
+// may follow, so a plural counts.
+func wordAt(text, word string) int {
+	for from := 0; word != "" && from < len(text); {
+		at := strings.Index(text[from:], word)
+		if at < 0 {
+			return -1
+		}
+		at += from
+		from = at + len(word)
+		rest := text[from:]
+		more := len(rest) - len(strings.TrimLeftFunc(rest, unicode.IsLetter))
+		if before, _ := utf8.DecodeLastRuneInString(text[:at]); !unicode.IsLetter(before) && more <= 2 {
+			return at
+		}
+	}
+	return -1
+}
+
 // lineWith is the first line of a text that holds a word, cut to 200 characters around it.
 func lineWith(body, word string) string {
 	for line := range strings.Lines(body) {
-		at := strings.Index(strings.ToLower(line), word)
+		at := wordAt(strings.ToLower(line), word)
 		if at < 0 {
 			continue
 		}
