@@ -92,3 +92,22 @@ func TestInLabel(t *testing.T) {
 		}
 	}
 }
+
+// TestEntityTypeFromText takes the ends of a relation from what the text says of a person, not from the label in front
+// of the turns, however often it stands there.
+func TestEntityTypeFromText(t *testing.T) {
+	d := &Discovery{t2c: map[string]string{"call participant": "caller", "adjuster": "adjuster"},
+		cl: map[string]*cluster{"caller": {}, "adjuster": {}}}
+	dx := &DocExtraction{DocID: "call"}
+	for range 9 {
+		dx.Mentions = append(dx.Mentions, Mention{Text: "Ann", TypeLabel: "call participant", Speaker: true},
+			Mention{Text: "Leo", TypeLabel: "call participant", Speaker: true})
+	}
+	dx.Facts = []*RawFact{{Subject: "Claim 1", Predicate: "handled by", Object: "Ann", HasObject: true,
+		ObjectType: "adjuster"}}
+	dx.Mentions = append(dx.Mentions, Mention{Text: "Ann", TypeLabel: "adjuster"})
+	d.observe([]*DocExtraction{dx})
+	if ann, leo := d.etype(NameKey("Ann")), d.etype(NameKey("Leo")); ann != "adjuster" || leo != "caller" {
+		t.Errorf("Ann is a %s and Leo a %s", ann, leo)
+	}
+}

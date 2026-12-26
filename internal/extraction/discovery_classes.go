@@ -741,7 +741,8 @@ func (d *Discovery) anc(c string) []string {
 	return out
 }
 
-// etype is the most specific supported type cluster of an entity.
+// etype is the most specific supported type cluster of an entity. Among several, those that the text itself gives count
+// before those that only stand on the label of a speaker.
 func (d *Discovery) etype(ek string) string {
 	counts := newCounter[string]()
 	if et := d.entType[ek]; et != nil {
@@ -769,7 +770,25 @@ func (d *Discovery) etype(ek string) string {
 	if leaf.size() == 0 {
 		leaf = counts
 	}
+	if text := d.fromText(ek, leaf); text.size() > 0 {
+		leaf = text
+	}
 	return byCount(leaf)[0]
+}
+
+// fromText counts how often the text itself gives an entity each of some clusters.
+func (d *Discovery) fromText(ek string, among *counter[string]) *counter[string] {
+	out := newCounter[string]()
+	said := d.entSaid[ek]
+	if said == nil {
+		return out
+	}
+	for _, tk := range said.keys {
+		if c := d.t2c[tk]; among.n[c] > 0 {
+			out.add(c, said.n[tk])
+		}
+	}
+	return out
 }
 
 // lca is the class that covers the types observed on one side of a property.

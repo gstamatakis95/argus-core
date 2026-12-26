@@ -53,6 +53,7 @@ func (d *Discovery) pkey(f *RawFact) string {
 // observe collects what the readings say about types, entities, predicates and hints.
 func (d *Discovery) observe(dxs []*DocExtraction) {
 	d.types, d.surface, d.entType = map[string]*typeObs{}, map[string]*counter[string]{}, map[string]*counter[string]{}
+	d.entSaid = map[string]*counter[string]{}
 	d.rels, d.atts, d.hints = map[string]*predObs{}, map[string]*predObs{}, nil
 	subjects := strset{}
 	for _, dx := range dxs {
@@ -88,6 +89,9 @@ func (d *Discovery) observeTypes(dx *DocExtraction, subjects strset) {
 		d.surf(ek).add(m.Text, 1)
 		if m.TypeLabel != "" {
 			d.typeEv(m.TypeLabel, ek, dx, m.Start, m.End, m.Text)
+			if !m.Speaker {
+				d.saidOf(ek, m.TypeLabel)
+			}
 		}
 	}
 	for _, f := range dx.Facts {
@@ -98,6 +102,7 @@ func (d *Discovery) observeTypes(dx *DocExtraction, subjects strset) {
 			sides = append(sides, [2]string{f.Object, f.ObjectType})
 		}
 		for _, s := range sides {
+			d.saidOf(NameKey(s[0]), s[1])
 			if _, seen := d.entType[NameKey(s[0])]; s[0] != "" && s[1] != "" && !seen {
 				d.typeEv(s[1], NameKey(s[0]), dx, f.Start, f.End, f.Quote)
 			}
@@ -217,6 +222,17 @@ func topEvidence(ev []evRow) []evRow {
 		return ev[:3]
 	}
 	return ev
+}
+
+// saidOf counts a type word that the text itself gives an entity.
+func (d *Discovery) saidOf(ek, label string) {
+	if ek == "" || label == "" {
+		return
+	}
+	if d.entSaid[ek] == nil {
+		d.entSaid[ek] = newCounter[string]()
+	}
+	d.entSaid[ek].add(textutil.NormLabel(label), 1)
 }
 
 // typeEv records that an entity carries a type word.
