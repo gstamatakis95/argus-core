@@ -184,7 +184,7 @@ func (g *wordGroups) definition(k string) string {
 }
 
 // card is the concept card of a group: its most used word and its other names, what the sources say it is, instances
-// both sides have, and sentences it was read in.
+// both sides have, and lines of the documents that use the word.
 func (g *wordGroups) card(ctx context.Context, k string, shared strset) ConceptCard {
 	head := k
 	for _, m := range g.membersOf(k) {
@@ -200,39 +200,54 @@ func (g *wordGroups) card(ctx context.Context, k string, shared strset) ConceptC
 		}
 	}
 	slices.Sort(c.Others)
-	for _, e := range g.d.types[head].ev {
-		if q := g.d.lineOf(ctx, e); q != "" && !slices.Contains(c.Quotes, q) {
-			c.Quotes = append(c.Quotes, q)
-		}
-	}
+	c.Quotes = g.d.linesOf(ctx, head)
 	return c
 }
 
-// lineOf is the line of a document that a piece of evidence stands in, at most 100 characters to each side of it. It is
-// empty when the document cannot be read, since a question can be asked without it.
-func (d *Discovery) lineOf(ctx context.Context, e evRow) string {
-	id, _ := e["doc_id"].(string)
-	start, _ := e["start"].(int)
-	end, _ := e["end"].(int)
-	if d.docs == nil || id == "" {
-		return ""
+// madeUp is what a question says in place of quotes about a type word that its documents never use.
+const madeUp = "no document uses this word, it is a label that was given while reading"
+
+// linesOf lists up to three lines that use a type word, each cut to 200 characters, from the first 20 documents it was
+// read in. It says so when none of them uses it, since a label the reader chose says less than a word of the sources.
+// It is empty when no document can be read.
+func (d *Discovery) linesOf(ctx context.Context, word string) []string {
+	if d.docs == nil {
+		return nil
 	}
-	doc, err := d.docs.Document(ctx, id)
-	if err != nil || doc == nil {
-		return ""
+	var out []string
+	read := false
+	label := strings.ToLower(d.card(word).Label)
+	for i, id := range d.types[word].docs.sorted() {
+		if i == 20 || len(out) == 3 {
+			break
+		}
+		doc, err := d.docs.Document(ctx, id)
+		if err != nil || doc == nil {
+			continue
+		}
+		read = true
+		if line := lineWith(doc.Body, label); line != "" && !slices.Contains(out, line) {
+			out = append(out, line)
+		}
 	}
-	body := []rune(doc.Body)
-	if start < 0 || end > len(body) || start >= end {
-		return ""
+	if read && len(out) == 0 {
+		return []string{madeUp}
 	}
-	from, to := start, end
-	for from > 0 && start-from < 100 && body[from-1] != '\n' {
-		from--
+	return out
+}
+
+// lineWith is the first line of a text that holds a word, cut to 200 characters around it.
+func lineWith(body, word string) string {
+	for line := range strings.Lines(body) {
+		at := strings.Index(strings.ToLower(line), word)
+		if at < 0 {
+			continue
+		}
+		rs := []rune(strings.TrimSpace(line))
+		from := max(0, min(len([]rune(line[:min(at, len(line))]))-100, len(rs)-200))
+		return string(rs[from:min(len(rs), from+200)])
 	}
-	for to < len(body) && to-end < 100 && body[to] != '\n' {
-		to++
-	}
-	return strings.TrimSpace(string(body[from:to]))
+	return ""
 }
 
 // membersOf lists the words grouped with one.

@@ -67,10 +67,9 @@ func handlers(be Backend) *wordGroups {
 	}
 	d.types["adjuster"].definition = "A person who assesses claims."
 	d.docs = bodyDocs{body: map[string]string{
-		"call": "Good morning.\nBruno is the adjuster on your file.\nHannah, your agent, will call."}}
-	d.types["adjuster"].ev = []evRow{{"doc_id": "call", "start": 14, "end": 19},
-		{"doc_id": "gone", "start": 0, "end": 1}}
-	d.types["agent"].ev = []evRow{{"doc_id": "call", "start": 50, "end": 56}}
+		"call": "Good morning.\nBruno is the adjuster on your file.\nHannah will call."}}
+	d.types["adjuster"].docs["call"], d.types["adjuster"].docs["gone"] = true, true
+	d.types["agent"].docs["call"] = true
 	g := &wordGroups{groups: newGroups[string](), d: d, hinted: map[[2]string]bool{}}
 	for _, k := range []string{"adjuster", "agent", "claim", "claims handler"} {
 		g.add(k)
@@ -98,7 +97,7 @@ func TestGroupsThatShareInstances(t *testing.T) {
 		}
 		if q := be.shown[0]; q[1].Definition == "" || len(q[0].Examples) != 3 || q[0].Examples[0] != "bruno" {
 			t.Errorf("the question shows %+v", q)
-		} else if a, b := cardText(q[0]), cardText(q[1]); !strings.Contains(a, "Hannah, your agent, will call.") ||
+		} else if a, b := cardText(q[0]), cardText(q[1]); !strings.Contains(a, "documents: "+madeUp) ||
 			!strings.Contains(b, "also called: claims handler") ||
 			!strings.Contains(b, "documents: Bruno is the adjuster on your file.") {
 			t.Errorf("the model reads\n%s\n%s", a, b)
