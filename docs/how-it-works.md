@@ -41,7 +41,7 @@ First the agent reads openly and notes every kind of thing and every link it see
 
 Why three? With one reading, two runs over the same calls agree on 65 to 75% of the links. With three it is 87 to 93%. A fourth adds almost nothing. All three together make learning the ontology about 28% dearer, not three times as dear, because the most expensive step costs the same either way.
 
-Readings are matched by what they connect, not by their wording. "Works at" and "works for" are the same link when they join the same people to the same companies. Then synonyms are grouped, kinds are put in a hierarchy, and rules are worked out, for example that an account has one plan at a time.
+Readings are matched by what they connect, not by their wording. "Works at" and "works for" are the same link when they join the same people to the same companies. Then synonyms are grouped. Two groups of words that name mostly the same things are compared directly, also when no single word gives it away. Kinds are put in a hierarchy, and rules are worked out, for example that an account has one plan at a time.
 
 ### 3. Write the facts
 
@@ -52,7 +52,11 @@ Now the agent reads again, with the ontology in hand, and writes down only what 
 3. **The rules.** The fact must fit the ontology.
 4. **A confidence score.** Low scores are still shown, and go to the front of the review queue.
 
-Only a fact that would break the ontology's rules is held back until someone decides.
+Each fact also gets one sentence that can be read on its own, without the source around it.
+
+Sources can disagree about what somebody is. What a text says counts before the label in front of a turn in a call, and the kind that more documents state wins.
+
+Only a fact that would break the ontology's rules is held back until someone decides. When a relation turns out to join other kinds of things than it was made for, the review list asks about it once, not for every fact.
 
 ### 4. Keep it tidy
 
