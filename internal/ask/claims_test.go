@@ -77,6 +77,10 @@ func TestDayOfTheSource(t *testing.T) {
 	if got := factRow(cite(f, 1, "")); !strings.Contains(got, "held from 10 Jun 2026 and still holds") {
 		t.Errorf("a start that the source states: %q", got)
 	}
+	f.TimeSaid = "last week"
+	if got := factRow(cite(f, 1, "")); !strings.Contains(got, "held from 10 Jun 2026 (told as “last week”)") {
+		t.Errorf("a start counted from the source: %q", got)
+	}
 	f.SourceDay = true
 	if got := factRow(cite(f, 1, "")); strings.Contains(got, "held from") ||
 		!strings.Contains(got, "said on 10 Jun 2026, no source says since when, and still holds") {

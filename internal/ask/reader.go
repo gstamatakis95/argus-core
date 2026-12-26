@@ -137,6 +137,7 @@ func cite(f Fact, n int, role string) Citation {
 			Value: value(f), Stance: f.AssertionStatus, State: f.State, Review: f.Review, Confidence: f.Confidence,
 			Locked: f.Locked, ValidFrom: f.ValidFrom, ValidTo: f.ValidTo, LearnedAt: f.CreatedAt,
 			sentence: f.Sentence, unusual: knowledge.OnlyKinds(f.Violations),
+			timeSaid:  f.TimeSaid,
 			sourceDay: f.SourceDay && f.EvidenceCount < 2},
 		Evidence: quotes, EvidenceCount: f.EvidenceCount}
 }

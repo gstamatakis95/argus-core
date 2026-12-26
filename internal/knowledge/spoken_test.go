@@ -30,3 +30,20 @@ func TestSpokenDays(t *testing.T) {
 		t.Errorf("without a day: %v", got)
 	}
 }
+
+// TestSpokenStart gives the first day of a phrase that is only a time, and nothing for the others.
+func TestSpokenStart(t *testing.T) {
+	for phrase, want := range map[string]string{
+		"last week": "2023-04-24", "Last weekend": "2023-04-29", "since last month": "2023-04-01",
+		"last year": "2022-01-01", "yesterday": "2023-05-02", "two weeks ago": "2023-04-19",
+		"last Friday": "2023-04-28", "the week before last": "2023-04-17", "until last week": "", "March": "",
+		"last week's call": "", "a few weeks ago": "", "": "",
+	} {
+		if got := SpokenStart(phrase, "2023-05-03"); got != want {
+			t.Errorf("%q: %q, want %q", phrase, got, want)
+		}
+	}
+	if got := SpokenStart("yesterday", ""); got != "" {
+		t.Errorf("without a day: %q", got)
+	}
+}

@@ -25,6 +25,9 @@ var spokenRe = regexp.MustCompile(`(?i)\b(?:(?:last|past) (?:monday|tuesday|wedn
 // agoRe is a time ago with its unit.
 var agoRe = regexp.MustCompile(`^(.+) (day|week|month|year)s? ago$`)
 
+// cueRe is a word before a time that does not move its first day.
+var cueRe = regexp.MustCompile(`^(?:since|on|in|during|over|at) `)
+
 // SpokenDays lists the times said in a text that are counted from its day (YYYY-MM-DD), each once, in their order.
 // People who say "two weeks ago" mean about that week, so it stands for the week, and months and years likewise.
 func SpokenDays(text, refDate string) []Spoken {
@@ -57,4 +60,22 @@ func around(d day, unit string) string {
 		return d.Format("2006-01")
 	}
 	return d.Format("2006")
+}
+
+// SpokenStart is the first day of a phrase that is nothing but a time counted from the day of its text, such as "last
+// week" or "since last Friday". It is empty for any other phrase. Two weeks ago is that very day, as Resolve has it.
+func SpokenStart(phrase, refDate string) string {
+	low := strings.ToLower(strings.Join(strings.Fields(strings.Trim(phrase, " .,!?")), " "))
+	low = cueRe.ReplaceAllString(low, "")
+	if spokenRe.FindString(low) != low || low == "" {
+		return ""
+	}
+	first, _, _ := strings.Cut(DateValue(low, refDate), " to ")
+	for len(first) < len("2006-01-02") {
+		first += "-01"
+	}
+	if _, err := time.Parse("2006-01-02", first); err != nil {
+		return ""
+	}
+	return first
 }

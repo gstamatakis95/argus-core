@@ -300,6 +300,22 @@ func TestAnEndTaughtAsAssertedStillEnds(t *testing.T) {
 	}
 }
 
+// TestCountedFrom dates "last week" by rules, whatever day the model gave, and leaves other wordings to the model.
+func TestCountedFrom(t *testing.T) {
+	for _, c := range []struct{ from, to, phrase, wantFrom, wantTo string }{
+		{"2023-05-01", "", "last week", "2023-04-24", ""},
+		{"", "2023-05-01", "last week", "", "2023-04-24"},
+		{"2023-04-01", "2023-05-01", "last week", "2023-04-01", "2023-05-01"},
+		{"2023-04-12", "", "around Easter", "2023-04-12", ""},
+		{"", "", "last week", "", ""},
+	} {
+		got := countedFrom(&RawFact{ValidFrom: c.from, ValidTo: c.to, TimePhrase: c.phrase}, "2023-05-03")
+		if got.ValidFrom != c.wantFrom || got.ValidTo != c.wantTo {
+			t.Errorf("%+v: %s to %s", c, got.ValidFrom, got.ValidTo)
+		}
+	}
+}
+
 // TestAWaiterAsksAgainWhenTheFirstRequestFailed asks one prompt twice at once, and fails the first request.
 func TestAWaiterAsksAgainWhenTheFirstRequestFailed(t *testing.T) {
 	var mu sync.Mutex

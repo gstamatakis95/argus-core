@@ -20,6 +20,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/guidance"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
+	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/ports/llmgateway"
 	"github.com/gstamatakis95/argus-core/prompts"
 )
@@ -287,7 +288,7 @@ func factRow(c Citation) string {
 	if c.ValidTo != "" {
 		end = "until " + nice(string(c.ValidTo))
 	}
-	span := fmt.Sprintf("held from %s %s", orStr(nice(string(c.ValidFrom)), "an unknown start"), end)
+	span := fmt.Sprintf("held from %s %s", orStr(begun(c), "an unknown start"), end)
 	if c.sourceDay {
 		span = fmt.Sprintf("said on %s, no source says since when, %s", nice(string(c.ValidFrom)), end)
 	}
@@ -315,6 +316,16 @@ func factRow(c Citation) string {
 		told, orStr(strings.Join(quotes, " / "), "none"))
 }
 
+// begun is the day a fact began, with the words of its source when they were counted from the day it speaks from. A
+// week or a month stands for its first day, and the words tell that it was not that very day.
+func begun(c Citation) string {
+	from := nice(string(c.ValidFrom))
+	if from != "" && knowledge.SpokenStart(c.timeSaid, string(c.ValidFrom)) != "" {
+		from += fmt.Sprintf(" (told as “%s”)", c.timeSaid)
+	}
+	return from
+}
+
 // noteRow is a fact as a note under the passage it was read from: the sentence first, then how it was read. The day is
 // only given when the source states one, since the day of the passage stands above.
 func noteRow(c Citation) string {
@@ -323,7 +334,7 @@ func noteRow(c Citation) string {
 		subject = c.Subject.Name
 	}
 	if !c.sourceDay && c.ValidFrom != "" {
-		when = " | from " + nice(string(c.ValidFrom))
+		when = " | from " + begun(c)
 	}
 	tag := ""
 	if tags := factTags(c); len(tags) > 0 {
