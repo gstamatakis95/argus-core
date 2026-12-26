@@ -49,7 +49,7 @@ async function main() {
   await page.waitForSelector(".al-row")
   await settle(700)
   const v0 = await view()
-  check("the nav has a Standards entry", await page.locator('.rail nav a[aria-current="page"]').innerText() === "Standards")
+  check("Standards is a tab of Ontology", await page.locator('.tabs a[aria-current="page"]').innerText() === "Standards")
   check("one coverage card per vocabulary", await page.locator(".al-cov .card").count() === v0.vocabularies.length)
   check("one row per class and property", await page.locator(".al-row").count() === v0.elements.length)
   check("classes come as a tree", (await row("competitor").locator(".el").getAttribute("style") || "").includes("padding-left"))

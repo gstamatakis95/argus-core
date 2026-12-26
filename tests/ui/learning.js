@@ -6,6 +6,7 @@
 //
 // Needs Node 18+ and Playwright. It is not part of the pytest run.
 const { chromium } = require("playwright")
+const sayYes = require("./lib/yes.js")
 const fs = require("fs")
 
 const base = process.argv[2] || "http://127.0.0.1:8767"
@@ -24,7 +25,7 @@ async function main() {
   const errors = []
   page.on("pageerror", e => errors.push(e.message))
   page.on("console", m => m.type() === "error" && !/403|409/.test(m.text()) && errors.push(m.text()))
-  page.on("dialog", d => d.accept())
+  await sayYes(page)
   const settle = (ms = 800) => page.waitForTimeout(ms)
   const open = async hash => {
     await page.goto(`${base}/#/${hash}`)
@@ -45,7 +46,7 @@ async function main() {
   const d0 = await get("/ui/learn")
   check("the demo has a review history", d0.labels >= 10 && d0.trend.length === d0.labels, JSON.stringify([d0.labels, d0.trend.length]))
   await open("learning")
-  check("Learning is in the navigation", await page.locator(".rail nav a", { hasText: "Learning" }).count() === 1)
+  check("Learning is a tab of Quality", await page.locator(".tabs a", { hasText: "Learning" }).count() === 1)
   const tiles = await page.locator(".learn .tile b").allTextContents()
   check("tiles: verdicts taken in", tiles[0] === String(d0.labels), tiles[0])
   check("tiles: verdicts foreseen, against out of the box", tiles[1] === `${d0.skill.all.foreseen} of ${d0.skill.all.n}` &&
@@ -104,6 +105,7 @@ async function main() {
   check("what the service believed before the verdict is on record", after.trend.length === after.labels && after.last.because.id === target.id)
 
   // ---- fixed order for comparison ----
+  await page.locator(".more summary", { hasText: "How this order works" }).click()
   await page.locator(".lstrip .seg button", { hasText: "Fixed" }).click()
   await settle()
   const classic = await get("/ui/team/queue?kind=fact&limit=200&order=classic")

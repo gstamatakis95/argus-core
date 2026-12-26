@@ -33,11 +33,16 @@ async function main() {
       await el.screenshot({ path: `${shots}/${name}.png` })
     }
   }
+  // the choice is folded away under "How the agents work"
+  const unfold = async () => {
+    await page.locator(".more summary", { hasText: "How the agents work" }).click()
+    await box.waitFor()
+  }
   const open = async who => {
     await page.goto(`${base}/#/overview`)
     await page.evaluate(n => localStorage.setItem("argus.reviewer", n), who)
     await page.reload()
-    await box.waitFor()
+    await unfold()
   }
   const last = text => page.waitForFunction(t => (document.querySelector('[data-testid="method-last"]') || {}).textContent?.includes(t), text, { timeout: 60000 })
 
@@ -57,7 +62,7 @@ async function main() {
   check("the choice is saved", (await get("/ui/summary")).discovery.chosen === "profile")
   check("choosing alone runs nothing", (await get("/ui/summary")).discovery.last.method === "Standard")
   await page.reload()
-  await box.waitFor()
+  await unfold()
   check("the choice is there after a reload", await box.locator('input[value="profile"]').isChecked())
   await page.getByRole("button", { name: "Look for new classes and properties" }).click()
   await last("Profile")
@@ -77,7 +82,7 @@ async function main() {
   // ---- a phone, the keyboard, and back again ----
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(`${base}/#/overview`)
-  await box.waitFor()
+  await unfold()
   const b = await box.boundingBox()
   check("the picker fits a phone", b.x >= 0 && b.x + b.width <= 390, JSON.stringify(b))
   await box.scrollIntoViewIfNeeded()

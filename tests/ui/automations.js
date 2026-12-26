@@ -7,6 +7,7 @@
 //
 // Needs Node 18+ and Playwright, and a fresh demo database (the test changes a fact).
 const { chromium } = require("playwright")
+const sayYes = require("./lib/yes.js")
 const fs = require("fs")
 const http = require("http")
 
@@ -39,7 +40,7 @@ async function main() {
   const errors = []
   page.on("pageerror", e => errors.push(e.message))
   page.on("console", m => m.type() === "error" && !/status of 4\d\d/.test(m.text()) && errors.push(m.text()))
-  page.on("dialog", d => d.accept())
+  await sayYes(page)
   page.setDefaultTimeout(8000)
   const settle = (ms = 500) => page.waitForTimeout(ms)
   const snap = async name => {

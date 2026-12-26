@@ -1,5 +1,6 @@
 // The changes agents make over MCP. Each can be tried first: it runs, what it would change is shown, and it is taken
-// back at once. Each is kept with the versions it replaced, so that the agent or a person can undo it later.
+// back at once. Each is kept with the versions it replaced, so that the agent or a person can undo it later. What a
+// person changes in the workbench is kept the same way, for the Undo it offers.
 
 package core
 
@@ -24,6 +25,8 @@ const (
 	maxShown = 20
 	// changeSets is the kind of the ontology's change sets, which know how to undo themselves.
 	changeSets = "change_sets"
+	// ByPerson is the operation of a change that a person made in the workbench, kept so that they can undo it.
+	ByPerson = "workbench"
 )
 
 // ErrNoChange is a change that is not on record.
@@ -221,9 +224,9 @@ func (d *Domains) AgentChanges(ctx context.Context, by string, limit int) ([]*Ag
 	if err != nil {
 		return nil, err
 	}
-	var where expr.Expr
+	where := expr.Ne("operation", ByPerson)
 	if by != "" {
-		where = expr.Eq("actor", by)
+		where = expr.And(where, expr.Eq("actor", by))
 	}
 	rows, err := r.Store().Rows(ctx, review.AgentChanges, store.Query{Where: where,
 		Order: []expr.Order{expr.Desc("created_at"), expr.Desc("id")}, Limit: limit})

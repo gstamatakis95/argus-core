@@ -1,6 +1,7 @@
 // Working as a team: who you are, who else is here, talk, assignment, ownership, saved views, exports.
 // Everything in this file is shared by the screens. The screens themselves are in their own files.
-import { isSample, named, setSamples, setAgents, html, useState, useEffect, useRef, useCallback, api, act, bus, reviewer, setReviewer, learnIdentity, useOutside, Menu, Modal, download, href, when, plural, toast, af } from "./ui.js"
+import { isSample, named, setSamples, setAgents, html, useState, useEffect, useRef, useCallback, api, act, bus, reviewer, setReviewer, learnIdentity, Menu, Modal, download, href, when, plural, af, useEscape } from "./ui.js"
+import { askFirst } from "./parts.js"
 import { signOut, askPassword } from "./signin.js"
 
 // ---- one small store: me, and the marks (talk, assignee, owner) on every item ----------------------
@@ -94,9 +95,9 @@ export function Identity() {
     setWho(e.target.value)
     setReviewer(e.target.value)
   }}/>
-    <a href=${href("people")} style="text-decoration:underline">Add your colleagues</a></label>`
+    <a class="link" href=${href("people")}>Add your colleagues</a></label>`
   return html`<div class="ident"><${Avatar} name=${me.member ? me.name : "?"} size=${26}/>
-    <div style="min-width:0"><select aria-label="Who you are" value=${me.member ? me.name : ""} onChange=${e => {
+    <div class="slim"><select aria-label="Who you are" value=${me.member ? me.name : ""} onChange=${e => {
       setReviewer(e.target.value)
       setWho(e.target.value)
       bus.emit("changed")
@@ -111,11 +112,10 @@ export function Presence() {
   return html`<span class="presence" aria-label="Also here now">${t.here.slice(0, 5).map(p => html`<a href=${p.route || "#/overview"} title="${p.name} is here now. Click to see what they are looking at."><${Avatar} name=${p.name} size=${24} title="${p.name} is here now"/></a>`)}</span>`
 }
 
-export function Bell() {
-  const t = useTeam()
-  return html`<a class="bell" href=${href("inbox")} title=${t.unread ? `${t.unread} unread` : "Inbox"} aria-label="Inbox, ${t.unread} unread">
+export function Bell({ unread }) {
+  return html`<a class="bell" href=${href("inbox")} title=${unread ? `${unread} unread` : "Inbox"} aria-label="Inbox, ${unread} unread">
     <svg width="17" height="17" viewBox="0 0 17 17" aria-hidden="true"><path d="M8.5 2a4.3 4.3 0 0 0-4.3 4.3v2.6L2.8 12h11.4l-1.4-3.1V6.3A4.3 4.3 0 0 0 8.5 2z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M6.8 14a1.8 1.8 0 0 0 3.4 0" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
-    ${t.unread > 0 && html`<b>${t.unread}</b>`}</a>`
+    ${unread > 0 && html`<b>${unread}</b>`}</a>`
 }
 
 // ---- stale edits ------------------------------------------------------------------------------------
@@ -129,7 +129,7 @@ export function ConflictDialog() {
   }
   return html`<${Modal} title="Someone else changed this" onClose=${() => close(c.cancel)}>
     <p><${Person} name=${c.conflict.by}/> changed it ${when(c.conflict.at)}, after you opened it:</p>
-    <p class="panel" style="padding:.5rem .75rem"><b>${c.conflict.text}</b></p>
+    <p class="panel notice"><b>${c.conflict.text}</b></p>
     <p class="help">Your change has not been saved. Look at theirs first, or save yours on top of it. Both stay in the history either way.</p>
     <div class="row"><button class="btn primary" onClick=${() => close(c.cancel)}>Show me the latest</button>
       <button class="btn" onClick=${() => close(c.retry)}>Save mine anyway</button></div><//>`
@@ -170,7 +170,7 @@ function Compose({ onSend, placeholder, small }) {
           insert(names[0].name)
         }
       }}></textarea>
-    ${names.length > 0 && html`<div class="results" style="position:static;margin-top:2px">${names.map(m => html`<a href="#" onClick=${e => {
+    ${names.length > 0 && html`<div class="results mt1">${names.map(m => html`<a href="#" onClick=${e => {
       e.preventDefault()
       insert(m.name)
     }}><${Avatar} name=${m.name} size=${18}/><b>${m.name}</b><span class="hint">${m.role}</span></a>`)}</div>`}
@@ -189,18 +189,18 @@ export function Discussion({ kind, id }) {
   if (!threads) return html`<p class="help">Loading</p>`
   const open = threads.filter(t => !t.resolved), done = threads.filter(t => t.resolved)
   return html`<div class="talk">
-    ${!threads.length && html`<p class="help" style="margin-bottom:.5rem">No one has said anything about this yet. Ask a question, or say why it looks wrong.</p>`}
+    ${!threads.length && html`<p class="help mb2">No one has said anything about this yet. Ask a question, or say why it looks wrong.</p>`}
     ${[...open, ...(showDone ? done : [])].map(t => html`<div class="thread ${t.resolved ? "done" : ""}" key=${t.id}>
       ${t.comments.map(c => html`<div class="say"><${Avatar} name=${c.author} size=${22}/><div><b>${c.author}</b> <time>${when(c.created_at)}</time><p>${body(c.body)}</p></div></div>`)}
-      <div class="row" style="margin-left:1.875rem">${t.resolved ? html`<span class="faint small">Resolved by ${named(t.resolved_by)}</span><button class="btn sm quiet" onClick=${() => act(() => api(`/ui/team/comments/${t.id}/resolve`, { method: "POST", body: { resolved: false } }), "Reopened")}>Reopen</button>`
+      <div class="row inset">${t.resolved ? html`<span class="faint small">Resolved by ${named(t.resolved_by)}</span><button class="btn sm quiet" onClick=${() => act(() => api(`/ui/team/comments/${t.id}/resolve`, { method: "POST", body: { resolved: false } }), "Reopened")}>Reopen</button>`
         : html`<button class="btn sm quiet" onClick=${() => setReplyTo(replyTo === t.id ? null : t.id)}>Reply</button>
           <button class="btn sm quiet" onClick=${() => act(() => api(`/ui/team/comments/${t.id}/resolve`, { method: "POST", body: { resolved: true } }), "Resolved")}>Resolve</button>`}</div>
-      ${replyTo === t.id && html`<div style="margin:.375rem 0 0 1.875rem"><${Compose} small placeholder="Reply" onSend=${async v => {
+      ${replyTo === t.id && html`<div class="inset"><${Compose} small placeholder="Reply" onSend=${async v => {
         const r = await post(v, t.id)
         if (r) setReplyTo(null)
         return r
       }}/></div>`}</div>`)}
-    ${done.length > 0 && html`<p style="margin:.375rem 0"><button class="link small" onClick=${() => setShowDone(!showDone)}>${showDone ? "Hide" : "Show"} ${plural(done.length, "resolved discussion")}</button></p>`}
+    ${done.length > 0 && html`<p class="mt1 mb1"><button class="link small" onClick=${() => setShowDone(!showDone)}>${showDone ? "Hide" : "Show"} ${plural(done.length, "resolved discussion")}</button></p>`}
     <${Compose} placeholder="Start a discussion" onSend=${v => post(v)}/></div>`
 }
 
@@ -208,14 +208,14 @@ export function AssignControl({ kind, id }) {
   const t = useTeam()
   const cur = (t.marks[id] || {}).assignee || ""
   const set = who => act(() => api("/ui/team/assign", { method: "POST", body: { items: [{ kind, id }], assignee: who } }), who ? `Assigned to ${who}` : "No longer assigned")
-  return html`<span class="row" style="gap:.375rem;flex-wrap:nowrap"><${Avatar} name=${cur} size=${20}/><${MemberSelect} value=${cur} onChange=${set} none="Not assigned"/>
+  return html`<span class="row g1 oneline"><${Avatar} name=${cur} size=${20}/><${MemberSelect} value=${cur} onChange=${set} none="Not assigned"/>
     ${t.me && t.me.member && cur !== t.me.name && html`<button class="btn sm" onClick=${() => set(t.me.name)}>Take it</button>`}</span>`
 }
 
 export function OwnerControl({ id }) {
   const t = useTeam()
   const cur = (t.marks[id] || {}).owner || ""
-  return html`<span class="row" style="gap:.375rem;flex-wrap:nowrap"><${Avatar} name=${cur} size=${20}/><${MemberSelect} value=${cur} none="No owner"
+  return html`<span class="row g1 oneline"><${Avatar} name=${cur} size=${20}/><${MemberSelect} value=${cur} none="No owner"
     onChange=${who => act(() => api("/ui/team/owners", { method: "POST", body: { target_id: id, owner: who } }), who ? `${who} now owns this` : "Owner removed")}/></span>`
 }
 
@@ -240,20 +240,15 @@ export function Marks({ kind, id, label, always }) {
 export function TalkDrawer() {
   const [it, setIt] = useState(null)
   useEffect(() => bus.on("talk", setIt), [])
-  useEffect(() => {
-    if (!it) return
-    const k = e => e.key === "Escape" && !e.target.closest("textarea") && setIt(null)
-    document.addEventListener("keydown", k)
-    return () => document.removeEventListener("keydown", k)
-  }, [it])
+  useEscape(!!it, e => !e.target.closest("textarea") && setIt(null))
   if (!it) return null
   const isSchema = it.kind === "class" || it.kind === "property"
   return html`<div><div class="drawer-back" onClick=${() => setIt(null)}></div>
     <aside class="drawer talk-drawer" role="dialog" aria-label="Discussion">
-      <header><div class="grow" style="min-width:0"><span class="faint small">${it.kind}</span><h2 style="overflow-wrap:anywhere">${it.label || "This item"}</h2></div>
+      <header><div class="grow slim"><span class="faint small">${it.kind}</span><h2>${it.label || "This item"}</h2></div>
         <button class="btn quiet" onClick=${() => setIt(null)}>Close</button></header>
       <div class="body">
-        <dl class="kv" style="margin-bottom:1rem">${it.kind !== "proposal" && html`<dt>Assigned to</dt><dd><${AssignControl} kind=${it.kind} id=${it.id}/></dd>`}
+        <dl class="kv mb4">${it.kind !== "proposal" && html`<dt>Assigned to</dt><dd><${AssignControl} kind=${it.kind} id=${it.id}/></dd>`}
           ${isSchema && html`<dt>Owner</dt><dd><${OwnerControl} id=${it.id}/></dd>`}</dl>
         <${Discussion} kind=${it.kind} id=${it.id} key=${it.id}/>
       </div></aside></div>`
@@ -285,18 +280,18 @@ export function SavedViews({ view, query }) {
       load()
     }
   }
-  return html`<span class="row" style="gap:.375rem">
+  return html`<span class="row g1">
     <${Menu} left button=${(open, toggle) => html`<button class="btn" aria-expanded=${open} onClick=${toggle}>Views${mine.length ? html`<span class="n num">${mine.length}</span>` : null}</button>`}>
       ${mine.length ? mine.map(v => html`<div class="viewrow"><button class="plain" role="menuitem" onClick=${() => { location.hash = href(view, null, v.query) }}><b>${v.name}</b><small>${v.shared ? `Shared by ${v.owner}` : "Only you"}</small></button>
-        <button class="x" aria-label="Delete ${v.name}" onClick=${e => {
+        <button class="x" aria-label="Delete ${v.name}" onClick=${async e => {
           e.stopPropagation()
-          confirm(`Delete the view “${v.name}”?`) && act(() => api(`/ui/team/views/${v.id}`, { method: "DELETE" }), "Deleted the view").then(load)
+          await askFirst(`Delete the view “${v.name}”?`, "The rows it shows stay as they are.", "Delete the view") && act(() => api(`/ui/team/views/${v.id}`, { method: "DELETE" }), "Deleted the view").then(load)
         }}>×</button></div>`)
-        : html`<p class="help" style="padding:.375rem .5rem">No saved views for this screen. Set the filters you want, then save them.</p>`}<//>
+        : html`<p class="help tight">No saved views for this screen. Set the filters you want, then save them.</p>`}<//>
     <button class="btn" disabled=${!Object.keys(clean).length} title=${Object.keys(clean).length ? "Keep these filters under a name" : "Set a filter first"} onClick=${() => setSaving(true)}>Save view</button>
     ${saving && html`<${Modal} title="Save these filters as a view" onClose=${() => setSaving(false)}>
-      <div class="editor" style="margin:0"><label>Name<input class="field" ref=${af} value=${name} placeholder="Low confidence renewals" onInput=${e => setName(e.target.value)} onKeyDown=${e => e.key === "Enter" && name.trim() && save()}/></label>
-        <label class="row" style="gap:.375rem"><input type="checkbox" checked=${shared} onChange=${e => setShared(e.target.checked)}/>Share with the team</label>
+      <div class="editor m0"><label>Name<input class="field" ref=${af} value=${name} placeholder="Low confidence renewals" onInput=${e => setName(e.target.value)} onKeyDown=${e => e.key === "Enter" && name.trim() && save()}/></label>
+        <label class="row g1"><input type="checkbox" checked=${shared} onChange=${e => setShared(e.target.checked)}/>Share with the team</label>
         <p class="help">Filters: ${Object.entries(clean).map(([k, v]) => `${k.replace(/_/g, " ")} = ${v}`).join(", ")}</p></div>
       <div class="row"><button class="btn primary" disabled=${!name.trim()} onClick=${save}>Save view</button><button class="btn quiet" onClick=${() => setSaving(false)}>Cancel</button></div><//>`}
   </span>`
@@ -306,5 +301,5 @@ export function ExportMenu({ what, params, formats = ["csv", "jsonl"], label = "
   const NAME = { csv: ["CSV", "Opens in a spreadsheet"], jsonl: ["JSON Lines", "One record per line, for scripts"], md: ["Markdown", "A readable document"] }
   return html`<${Menu} button=${(open, toggle) => html`<button class="btn" aria-expanded=${open} onClick=${toggle}>${label}</button>`}>
     ${formats.map(f => html`<button class="plain" role="menuitem" onClick=${() => download(`/ui/team/export/${what}`, { ...params, format: f })}><b>${NAME[f][0]}</b><small>${NAME[f][1]}</small></button>`)}
-    <p class="help" style="padding:.25rem .5rem">Exports what the current filters show, with review status.</p><//>`
+    <p class="help tight">Exports what the current filters show, with review status.</p><//>`
 }

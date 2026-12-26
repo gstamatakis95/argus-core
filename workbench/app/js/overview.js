@@ -1,7 +1,8 @@
 // Overview: what exists, how much of it a person has looked at, and what to do next.
 import { SampleCard } from "./samples.js"
 import { can, useTeam } from "./team.js"
-import { named, html, useState, api, act, useData, Loading, Status, Glyph, STATUSES, STATUS_LABEL, href, plural, when, toast, bus } from "./ui.js"
+import { PageHead } from "./parts.js"
+import { named, html, useState, api, act, useData, Loading, Status, STATUSES, STATUS_LABEL, href, plural, when, toast } from "./ui.js"
 
 function Progress({ label, counts, to }) {
   const total = STATUSES.reduce((a, s) => a + (counts[s] || 0), 0) || 1
@@ -51,49 +52,59 @@ function Runs({ summary }) {
       <button class="btn" disabled=${!!busy} onClick=${() => run("population", { only_new: true }, r => `Read the new sources: ${plural(r.stats.committed || 0, "fact")} recorded, ${r.stats.flagged || 0} flagged for a look`)}>${busy === "population" ? "Reading sources" : "Extract facts from new sources"}</button>
       <button class="btn" disabled=${!!busy} onClick=${() => run("discovery", {}, r => r.stats.changeset_id ? `Discovery made ${plural(r.stats.applied ?? r.stats.ops, "schema change")}. They are live, see Review.` : "Discovery found nothing new to add")}>${busy === "discovery" ? "Looking for new classes" : "Look for new classes and properties"}</button>
       <button class="btn" disabled=${!!busy} onClick=${validate}>${busy === "validate" ? "Checking" : "Check consistency"}</button></div>
-    <${Method} discovery=${summary.discovery} busy=${!!busy}/>
-    <p class="help">Runs use the “${summary.backend}” backend. Results are live as soon as a run finishes${summary.review_mode === "gated" ? " (this deployment holds low-confidence items for review first)" : ""}, and whatever you have reviewed or locked is left alone.</p>
+    <p class="help">Results are live as soon as a run finishes${summary.review_mode === "gated" ? " (this deployment holds low-confidence items for review first)" : ""}. Whatever you have reviewed or locked is left alone.</p>
+    <details class="more"><summary>How the agents work</summary><${Method} discovery=${summary.discovery} busy=${!!busy}/><p class="help">Runs use the “${summary.backend}” backend.</p></details>
     ${summary.runs.length > 0 && html`<div class="small dim">Last run: ${({ discovery: "discovery", upload: "a file was added" }[summary.runs[0].kind] || "extraction")}, ${summary.runs[0].status}, ${when(summary.runs[0].finished_at || summary.runs[0].started_at)}</div>`}</div>`
 }
+
+const KIND = { assertion: "low confidence", audit: "spot checks", conflict: "conflicts", retype: "class in doubt", violation: "rule breaks", lock_conflict: "clashes with your edits" }
+
+// What waits for a person, the most useful first.
+function Waiting({ s }) {
+  const open = Object.values(s.open_items).reduce((a, b) => a + b, 0), entities = s.review.entities.UNREVIEWED || 0
+  if (!open && !s.changesets_to_review.length && !entities && !s.suggestions) return html`<p class="help">Nothing is waiting. New sources will add to this list.</p>`
+  return html`<div class="todo">
+    ${s.suggestions > 0 && html`<a href=${href("review", null, { tab: "suggestions" })}><b>${s.suggestions}</b><span>facts that agents ask for<small>they are not in the graph until you accept them</small></span></a>`}
+    ${open > 0 && html`<a href=${href("review", null, { tab: "doubts" })}><b>${open}</b><span>items the agents were unsure about<small>${Object.entries(s.open_items).map(([k, n]) => `${n} ${KIND[k] || k}`).join(", ")}</small></span></a>`}
+    ${s.changesets_to_review.map(cs => html`<a href=${href("review", cs.id, { tab: "schema" })}><b>v${cs.version_after || "?"}</b><span>schema changes that nobody has confirmed<small>${cs.rationale}${cs.method ? ` with ${cs.method}` : ""}, ${when(cs.created_at)}</small></span></a>`)}
+    ${entities > 0 && html`<a href=${href("entities", null, { review: "UNREVIEWED", sort: "facts" })}><b>${entities}</b><span>entities not yet reviewed<small>start with the ones that carry the most facts</small></span></a>`}
+  </div>`
+}
+
+function Changes({ recent }) {
+  if (!recent.length) return html`<p class="help">No one has corrected anything yet. Accepts, edits, merges and rejects show up here.</p>`
+  return html`<div class="feed">${recent.map(g => html`<div><time>${when(g.at)}</time><span><b>${named(g.author)}</b> ${g.entries[0].text.charAt(0).toLowerCase() + g.entries[0].text.slice(1)}${g.count > 1 ? ` and ${g.count - 1} more` : ""}</span></div>`)}</div>
+    <a class="link small" href=${href("history", null, { tab: "log", people: "1" })}>See the full log</a>`
+}
+
+// Before the first source: how to begin.
+const Begin = () => html`<div><${PageHead} title="Nothing has been read yet" lede="Drop files on this window to begin. PDF, Word, slides, Markdown, text, web pages and call transcripts are read as soon as they land."/>
+  <${SampleCard}/></div>`
 
 export function OverviewView() {
   const state = useData(() => api("/ui/summary"), [])
   return html`<${Loading} state=${state}>${s => {
-    const c = s.counts, facts = (c.assertions.committed || 0) + (c.assertions.pending || 0)
-    const r = s.review, open = Object.values(s.open_items).reduce((a, b) => a + b, 0)
-    const empty = !c.documents
-    const unrev = (r.facts.UNREVIEWED || 0)
+    const c = s.counts, r = s.review, facts = (c.assertions.committed || 0) + (c.assertions.pending || 0), unread = r.facts.UNREVIEWED || 0
+    if (!c.documents) return html`<div class="stack loose"><${Begin}/><section><h2>Run the agents</h2><${Runs} summary=${s}/></section></div>`
     return html`<div>
+      <${PageHead} title=${html`<a href=${href("facts")}>${plural(facts, "fact")}</a> about <a href=${href("entities")}>${plural(c.entities, "entity", "entities")}</a>, read from <a href=${href("sources")}>${plural(c.documents, "source")}</a>`}
+        lede=${`All of it is available now, in the API and the exports. ${unread ? `${plural(unread, "fact")} ${unread === 1 ? "has" : "have"} not been looked at by a person yet.` : "A person has looked at every fact."}`}>
+        <a class="btn primary" href=${href("review")}>Start reviewing</a><//>
       <div class="ov">
-        <div>
-          ${empty ? html`<p class="statement">Nothing has been read yet. Drop files on this window to begin.</p>
-            <p class="lede dim" style="margin-top:.75rem;max-width:60ch">PDF, Word, slides, Markdown, text, web pages and call transcripts are read and extracted as soon as they land. Scripts can send them to <code>POST /ui/uploads</code>.</p>
-            <${SampleCard}/>`
-          : html`<p class="statement"><a href=${href("facts")}>${plural(facts, "fact")}</a> about <a href=${href("entities")}>${plural(c.entities, "entity", "entities")}</a>, read from <a href=${href("sources")}>${plural(c.documents, "source")}</a>.</p>
-            <p class="lede dim" style="margin-top:.75rem;max-width:62ch">All of it is available now, in the API and the exports. Ontology version ${s.ontology_version}. ${unrev ? `${plural(unrev, "fact")} ${unrev === 1 ? "has" : "have"} not been looked at by a person yet.` : "A person has looked at every fact."}</p>`}
-          <h2 style="margin:1.875rem 0 .75rem">How much has been reviewed</h2>
-          <div class="progress">
-            <${Progress} label="Facts" counts=${r.facts} to=${s => href("facts", null, s ? { review: s } : null)}/>
-            <${Progress} label="Entities" counts=${r.entities} to=${s => href("entities", null, s ? { review: s } : null)}/>
-            <${Progress} label="Classes" counts=${r.classes} to=${() => href("ontology")}/>
-            <${Progress} label="Properties" counts=${r.properties} to=${() => href("ontology")}/>
-          </div>
-          <div class="legend">${STATUSES.map(st => html`<${Status} status=${st}/>`)}</div>
-          <h2 style="margin:2rem 0 .625rem">Run the agents</h2>
-          <${Runs} summary=${s}/>
+        <div class="stack loose">
+          <section><h2>Worth a look</h2><${Waiting} s=${s}/></section>
+          <section><h2>How much has been reviewed</h2>
+            <div class="progress">
+              <${Progress} label="Facts" counts=${r.facts} to=${s => href("facts", null, s ? { review: s } : null)}/>
+              <${Progress} label="Entities" counts=${r.entities} to=${s => href("entities", null, s ? { review: s } : null)}/>
+              <${Progress} label="Classes" counts=${r.classes} to=${() => href("ontology")}/>
+              <${Progress} label="Properties" counts=${r.properties} to=${() => href("ontology")}/>
+            </div>
+            <div class="legend">${STATUSES.map(st => html`<${Status} status=${st}/>`)}</div></section>
         </div>
-        <div>
-          <h2 style="margin-bottom:.25rem">Worth a look</h2>
-          <div class="todo">
-            ${open > 0 && html`<a href=${href("review")}><b>${open}</b><span>items the agents were unsure about<span class="dim small" style="display:block">${Object.entries(s.open_items).map(([k, n]) => `${n} ${({ assertion: "low confidence", audit: "spot checks", conflict: "conflicts", retype: "class in doubt", violation: "rule breaks", lock_conflict: "clashes with your edits" })[k] || k}`).join(", ")}</span></span></a>`}
-            ${s.changesets_to_review.map(cs => html`<a href=${href("review", cs.id, { tab: "schema" })}><b>v${cs.version_after || "?"}</b><span>schema changes that nobody has confirmed<span class="dim small" style="display:block">${cs.rationale}${cs.method ? ` with ${cs.method}` : ""}, ${when(cs.created_at)}</span></span></a>`)}
-            ${(r.entities.UNREVIEWED || 0) > 0 && html`<a href=${href("entities", null, { review: "UNREVIEWED", sort: "facts" })}><b>${r.entities.UNREVIEWED}</b><span>entities not yet reviewed<span class="dim small" style="display:block">start with the ones that carry the most facts</span></span></a>`}
-            ${!open && !s.changesets_to_review.length && !(r.entities.UNREVIEWED) && html`<p class="help" style="padding:.625rem 0">Nothing is waiting. New sources will add to this list.</p>`}
-          </div>
-          <h2 style="margin:1.875rem 0 .25rem">Recent changes by people</h2>
-          ${s.recent.length ? html`<div class="feed">${s.recent.map(g => html`<div><time>${when(g.at)}</time><span><b>${named(g.author)}</b> ${g.entries[0].text.charAt(0).toLowerCase() + g.entries[0].text.slice(1)}${g.count > 1 ? ` and ${g.count - 1} more` : ""}</span></div>`)}</div>
-            <p style="margin-top:.5rem"><a class="link small" href=${href("history", null, { tab: "log", people: "1" })}>See the full log</a></p>`
-            : html`<p class="help" style="padding:.625rem 0">No one has corrected anything yet. Accepts, edits, merges and rejects show up here.</p>`}
+        <div class="stack loose">
+          <section><h2>Run the agents</h2><${Runs} summary=${s}/></section>
+          <section><h2>Recent changes by people</h2><${Changes} recent=${s.recent}/></section>
         </div>
       </div></div>`
   }}<//>`

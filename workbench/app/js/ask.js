@@ -1,17 +1,11 @@
 // Ask the graph: a question in plain words, an answer whose every sentence points at numbered facts, and beside
 // it those facts with the words of their sources. The answer also says how the question was read (which
 // entities, which property, which day in the world, which moment of our knowledge) and lets a person change it.
-import { html, useState, useEffect, useRef, useCallback, api, useData, useOutside, bus, href, timeView, Status, Conf, Quote, toast } from "./ui.js"
+import { html, useState, useEffect, useRef, useCallback, api, useData, useOutside, href, timeView, Status, Conf, Quote, toast, Empty, factHref } from "./ui.js"
+import { PageHead } from "./parts.js"
 import { FactHistory } from "./changelog.js"
 import { SaveAsTest } from "./tests.js"
 import { GuideButton } from "./guidance.js"
-
-if (!document.querySelector("link[data-ask]")) {
-  // this screen's own stylesheet, so it stays out of app.css
-  const l = Object.assign(document.createElement("link"), { rel: "stylesheet", href: "/app/ask.css" })
-  l.dataset.ask = "1"
-  document.head.appendChild(l)
-}
 
 const DAY = 86400000
 const ms = v => (v ? new Date(v.length === 10 ? v + "T00:00:00Z" : v).getTime() : null)
@@ -74,7 +68,7 @@ const SOURCE = { question: "read from your question", "time bar": "from the time
 function ScopeChip({ axis, value, onAsk }) {
   const [open, setOpen] = useState(false), [v, setV] = useState("")
   const ref = useRef()
-  useOutside(ref, useCallback(() => setOpen(false), []))
+  useOutside(ref, open, () => setOpen(false))
   const world = axis === "valid"
   const moved = !!(value.at || value.from || value.to)
   const label = world ? (value.at ? day(value.at) : value.label) : value.at ? day(value.at) : value.from ? value.label : "now"
@@ -210,11 +204,11 @@ function Evidence({ c, turn, hot, setHot }) {
         <${Status} status=${c.review}/><${Conf} value=${c.confidence}/>
         ${c.state === "pending" && html`<span class="tag">held for review</span>`}
       </div>
-      ${c.evidence.length ? c.evidence.map(e => html`<${Quote} ev=${{ ...e, context: null }} factId=${c.id}/>`) : html`<p class="faint small" style="margin-top:.25rem">A person entered this fact. It has no source quote.</p>`}
+      ${c.evidence.length ? c.evidence.map(e => html`<${Quote} ev=${{ ...e, context: null }} factId=${c.id}/>`) : html`<p class="faint small mt1">A person entered this fact. It has no source quote.</p>`}
       <div class="acts small">
         ${c.evidence_count > c.evidence.length && html`<span class="faint">${c.evidence_count - c.evidence.length} more ${c.evidence_count - c.evidence.length === 1 ? "quote" : "quotes"}</span>`}
         <button class="link" onClick=${() => setHist(true)}>Changelog</button>
-        <a class="link" href=${href("item", "fact/" + c.id).replace("%2F", "/")}>Open the fact</a></div>
+        <a class="link" href=${factHref(c.id)}>Open the fact</a></div>
     </div>
     ${hist && html`<${FactHistory} id=${c.id} onClose=${() => setHist(false)}/>`}
   </li>`
@@ -263,7 +257,7 @@ function Turn({ t, onAsk, last }) {
   }
   return html`<article class="ak-turn" ref=${ref}>
     <h2 class="q">${t.q}</h2>
-    ${t.error && html`<div class="panel empty err"><b>That did not work</b>${t.error}</div>`}
+    ${t.error && html`<${Empty} title="That did not work" bad>${t.error}<//>`}
     ${!a && !t.error && html`<div class="panel ans loading" aria-busy="true"><div class="sk w60"></div><div class="sk w90"></div><div class="sk w40"></div><span class="faint small">Reading the graph</span></div>`}
     ${a && html`<div class="ak-cols ${a.citations.length ? "" : "solo"}">
       <section class="panel ans ${a.status}">
@@ -304,18 +298,13 @@ function Turn({ t, onAsk, last }) {
 }
 
 // ---- the screen ----------------------------------------------------------------------------------------------------
-function Welcome() {
-  return html`<div class="welcome">
-    <h1>Ask the graph</h1>
-    <p class="lede">Ask in your own words. The answer is made only of facts on record, each with the sentence it came from, and it can look back: at a day in the world, or at what we believed on a day.</p>
-  </div>`
-}
+const Welcome = () => html`<div class="welcome"><${PageHead} title="Ask the graph" lede="Ask in your own words. Every sentence of the answer cites a fact on record, and it can look back at a day in the world or at what we believed on a day."/></div>`
 
 // Below the box: questions this graph can answer, and how an answer is made.
 function Starters({ onAsk, s }) {
   return html`<div>
     ${s.data && s.data.questions.length > 0 && html`<section class="starters"><h2>Questions this graph can answer</h2>${s.data.questions.map(x => html`<button onClick=${() => onAsk(x.q)}><span class="txt">${x.q}</span><span class="grp">${x.group}</span></button>`)}</section>`}
-    ${s.data && !s.data.questions.length && html`<div class="panel empty" style="margin-top:1.5rem"><b>The graph is empty</b>Load sources first, then questions about them can be answered here.</div>`}
+    ${s.data && !s.data.questions.length && html`<${Empty} title="The graph is empty">Load sources first, then questions about them can be answered here.<//>`}
     <ol class="how" aria-label="How an answer is made">
       <li><b>Reads the question</b><span>Finds the entities and properties you name, and the time you mean on each axis.</span></li>
       <li><b>Reads the graph at that point</b><span>The same facts every screen shows, as they held then and as we knew them then.</span></li>
@@ -438,12 +427,11 @@ export function AskView({ query }) {
   }
   useEffect(() => grow(input.current), [text])
   return html`<div class="ask ${turns.length ? "" : "start"}">
-    ${turns.length === 0 ? html`<${Welcome}/>` : html`<div class="page-head"><div><h1>Ask</h1>
-        <p class="lede">Answers are made only of facts on record. Select a number to see the fact and the words it came from.</p></div>
-      <span class="grow"></span><${GuideButton} parts=${["answers", "about"]}/><button class="btn" onClick=${() => {
+    ${turns.length === 0 ? html`<${Welcome}/>` : html`<${PageHead} title="Ask" lede="Answers are made only of facts on record. Select a number to see the fact and the words it came from.">
+      <${GuideButton} parts=${["answers", "about"]}/><button class="btn" onClick=${() => {
         setTurns([])
         input.current.focus()
-      }}>New conversation</button></div>`}
+      }}>New conversation</button><//>`}
     <div class="ak-thread">${turns.map((t, k) => html`<${Turn} t=${t} key=${t.id} onAsk=${ask} last=${k === turns.length - 1}/>`)}</div>
     <form class="composer panel" onSubmit=${e => {
       e.preventDefault()

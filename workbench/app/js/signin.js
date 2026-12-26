@@ -1,6 +1,7 @@
 // Getting in: a username and password, the other ways to sign in, changing a password, and what somebody sees who is in no
 // workspace yet.
-import { html, useState, useEffect, api, act, bus, useData, setToken, setTenant, Loading, Modal, af } from "./ui.js"
+import { html, useState, useEffect, api, act, bus, useData, setToken, setTenant, Loading, Modal, af, Skeleton } from "./ui.js"
+import { PageHead } from "./parts.js"
 
 // Ends a session and forgets the token of this tab.
 export const signOut = () => fetch("/sign-out", { method: "POST" }).catch(() => {}).then(() => {
@@ -55,7 +56,7 @@ function ByToken({ onIn }) {
 export function SignIn({ onIn }) {
   const ways = useData(() => fetch("/sign-in").then(r => r.json()).catch(() => ({})), [])
   const { passwords, standard, providers = [] } = ways.data || {}, back = encodeURIComponent("/" + location.hash)
-  if (!ways.data) return html`<div class="empty">Loading</div>`
+  if (!ways.data) return html`<${Skeleton}/>`
   return html`<div class="panel door" data-testid="sign-in"><h1>Sign in</h1>
     ${passwords ? html`<${ByPassword} standard=${standard} onIn=${onIn}/>`
       : providers.length ? html`<div class="enter">${providers.map(p => html`<a class="btn primary" href=${`/sign-in/${p.name}?to=${back}`}>Sign in with ${p.title}</a>`)}
@@ -91,12 +92,12 @@ export function PasswordDialog({ tenant, account }) {
     bus.emit("account")
   }
   return html`<${Modal} title=${mine ? "Change your password" : `A password for ${who.name}`} onClose=${() => setWho(null)}><form onSubmit=${save}>
-    <div class="editor" style="margin:0">
+    <div class="editor m0">
       ${mine ? html`<input type="hidden" name="user" autocomplete="username" value=${named}/><label>The password you have now<input class="field" name="old" type="password" required ref=${af} autocomplete="current-password"/></label>`
         : named ? html`<p>Username <b>${named}</b></p>` : html`<label>Username<input class="field" name="username" required ref=${af} autocomplete="off" autocapitalize="none" spellcheck=${false}/></label>`}
       <label>New password<input class="field" name="password" type="password" required maxlength="200" autocomplete="new-password"/></label>
       <p class="help">${mine ? "Your other browsers are signed out." : "Tell it to them yourself, Argus sends nothing. They can change it, and they are signed out where they are signed in now."}</p></div>
-    <div class="row" style="margin-top:.75rem"><button class="btn primary">Save</button><button type="button" class="btn quiet" onClick=${() => setWho(null)}>Cancel</button></div></form><//>`
+    <div class="row mt3"><button class="btn primary">Save</button><button type="button" class="btn quiet" onClick=${() => setWho(null)}>Cancel</button></div></form><//>`
 }
 
 // What somebody sees who has signed in and cannot open the workspace: those they can, their invites, and how to become
@@ -109,9 +110,8 @@ export function Welcome() {
   const [token, setOld] = useState("")
   return html`<${Loading} state=${state}>${({ me, invites }) => {
     const spaces = me.workspaces || [], who = me.user || {}
-    return html`<div data-testid="welcome"><div class="page-head"><div><h1>Welcome${who.name ? `, ${who.name}` : ""}</h1>
-        <p class="lede">${spaces.length ? "Choose a workspace." : invites.length ? "Somebody invited you." : `You are signed in${who.email ? ` as ${who.email}` : ""}, and in no workspace yet. Ask a colleague who manages people to invite you.`}</p></div>
-        <span class="grow"></span><button class="btn" onClick=${signOut}>Sign out</button></div>
+    return html`<div data-testid="welcome"><${PageHead} title=${`Welcome${who.name ? `, ${who.name}` : ""}`} lede=${spaces.length ? "Choose a workspace." : invites.length ? "Somebody invited you." : `You are signed in${who.email ? ` as ${who.email}` : ""}, and in no workspace yet. Ask a colleague who manages people to invite you.`}>
+      <button class="btn" onClick=${signOut}>Sign out</button><//>
       ${spaces.length + invites.length > 0 && html`<div class="panel"><table class="list"><tbody>
         ${spaces.map(w => html`<tr key=${w.id}><td><b>${w.name}</b></td><td class="r"><button class="btn sm primary" onClick=${() => enter(w.id)}>Open</button></td></tr>`)}
         ${invites.map(i => html`<tr key=${i.id}><td><b>${i.workspaceName}</b><div class="faint small">You would be ${i.roleName || i.role}${i.message ? `. “${i.message}”` : ""}</div></td>

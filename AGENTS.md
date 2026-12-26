@@ -23,7 +23,7 @@ How to change argus-core without breaking it. [README.md](README.md) says what i
 | `internal/algo/` | The registry of swappable algorithms and their parameters |
 | `internal/kit/` | What every domain builds on: the database and queue interfaces with their Postgres and in-memory adapters, the bitemporal store, scope, migrations, settings, RPC, the job queue |
 | `workbench/app/` | The workbench UI: plain ES modules, Preact with htm, vendored, no build step, built into the binary |
-| `tests/ui/` | The 24 browser suites (`tools/ui-suites.sh`) |
+| `tests/ui/` | The 25 browser suites (`tools/ui-suites.sh`) |
 | `contracts/` | The UI's OpenAPI, the agent tools, the source event schema, and `conformance/`, golden HTTP cases |
 | `benchmarks/` | Everything that scores Argus: `evals/` (the gold-set, knowledge, temporal, review-order and alignment suites), `agents/` (an agent doing everyday jobs over MCP), `public/` (public benchmarks), `locomo/` (argus reads long conversations and answers questions about them), `replay/` (kept model answers), `gold/` (gold sets), `results/` (committed results) |
 | `plugins/`, `.claude-plugin/` | The plugin for Claude Code with the skill that teaches an agent to use Argus, and the list it is installed from |
@@ -31,7 +31,7 @@ How to change argus-core without breaking it. [README.md](README.md) says what i
 | `docs/` | Short guides with their diagrams. `docs/site.json` is their menu |
 | `internal/guides` | Shows the guides of `docs/` at `/docs` of the running program, offline |
 | `site/` | The public site: the guides as pages, a landing page, and core in the browser as a live demo ([site/README.md](site/README.md)) |
-| `tools/` | The checks (`gostyle`, `prose`), the guides for agents on the public site (`llmstxt`) and the diagrams (`diagrams`, drawn with `draw`) |
+| `tools/` | The checks (`gostyle`, `uistyle`, `prose`), the guides for agents on the public site (`llmstxt`) and the diagrams (`diagrams`, drawn with `draw`) |
 
 ## Rules
 
@@ -46,6 +46,7 @@ How to change argus-core without breaking it. [README.md](README.md) says what i
 - **Every table carries `tenant` and `namespace`**, part of every primary key and unique constraint, with row-level security. The one exception is `internal/access`, whose rows belong to people and tenants: they carry the tenant, with row-level security too. Tables change only through a new goose migration in the domain's `migrations/`.
 - **No LISTEN/NOTIFY and no Postgres triggers**, ever (`tools/gostyle` refuses both). Code that must react to a write is called by the code that writes. Another process finds the work with a cheap indexed read, as `jobs.Store.Due` does.
 - **Go style** (`tools/gostyle` and golangci-lint check it): cyclomatic complexity of 15 at most, a comment at the top of every file and on every function, no comments inside function bodies, lines of 120 characters at most.
+- **UI style** (`tools/uistyle` and the browser suite `screens` check it): a screen serves one of the five jobs in [docs/design.md](docs/design.md), stands in `workbench/app/js/screens.js`, and is built from `parts.js` and `ui.js`. What can be undone happens at once and offers Undo, the rest asks with `askFirst`. A route whose change can be undone is wrapped in `undoable`.
 - **No new environment variables.** Only `internal/kit/config` reads the environment, and only for secrets and the address of the database. Before you add a setting, try a good constant. When people do need to choose, add a field to `config.Config`, hand it down through the options, and show it in the file of [docs/configuration.md](docs/configuration.md). A setting that a namespace may want to change goes into `proto/argus/settings/v1` instead. Tests in `internal/kit/config` check all three.
 - **Agents reach everything.** A new route or call gets its entry in `internal/operations/catalogue.json`, else a test in `internal/rest` fails. The entry is an operation with a name and a sentence, the operation that does the `same`, or the reason why it is `left_out`. One that changes something has `tries` when all of its writes go to the stores of core, so that it can be tried and undone, else `undo` says in a sentence how to take it back. An operation runs as a normal request with the caller's own credentials, so it needs no check of its own. A host adds its own with `server.Options.Operations`.
 - **Contracts change on purpose.** Tests in `internal/rest` hold the service to `contracts/`. `ARGUS_UPDATE_CONTRACTS=1 go test ./internal/rest -run TestConformance` records the golden cases again, and the diff is the review.

@@ -1,6 +1,7 @@
 // Both time axes in the workbench: the time bar that moves every screen to a point in time, an entity's
 // timeline, the valid-by-known chart of one property, and the compare screen.
-import { named, html, useState, useEffect, useRef, useCallback, useMemo, api, useData, useOutside, bus, href, timeView, Modal, Loading, plural } from "./ui.js"
+import { named, html, useState, useEffect, useRef, useMemo, api, useData, useOutside, bus, href, timeView, Modal, Loading, plural, Empty } from "./ui.js"
+import { PageHead } from "./parts.js"
 import { ms, day, moment, span, FactHistory } from "./changelog.js"
 
 const DAY = 86400000
@@ -11,7 +12,7 @@ const localInput = iso => {
 }
 const WHO = { human: "a person", agent: "the agents", seed: "the seed schema", system: "the system" }
 
-export function useTime() {
+function useTime() {
   const [t, set] = useState(timeView.get())
   useEffect(() => bus.on("time", () => set(timeView.get())), [])
   return t
@@ -23,7 +24,7 @@ export function TimeBar() {
   const [open, setOpen] = useState(false)
   const [axes, setAxes] = useState(null)
   const ref = useRef()
-  useOutside(ref, useCallback(() => setOpen(false), []))
+  useOutside(ref, open, () => setOpen(false))
   useEffect(() => { if (open) api("/temporal/axes").then(setAxes, () => {}) }, [open])
   const active = t.valid_at || t.tx_at
   const marks = useMemo(() => (axes ? [...new Set(axes.tx_marks.map(m => m.at))] : []), [axes])
@@ -92,7 +93,7 @@ export function EntityTimeline({ entityId }) {
     <header><h2>Timeline</h2><span class="faint small">When each fact was true. Bars are drawn along the days of the world, not the days we read about them.</span><span class="grow"></span><a class="btn sm" href=${href("timeline", entityId)}>Play it back on both time axes</a></header>
     <${Loading} state=${state}>${d => {
       const lanes = d.lanes.filter(l => l.bars.some(b => b.valid_from || b.valid_to))
-      if (!lanes.length) return html`<div class="empty"><b>Nothing dated yet</b>No fact about this entity has a known start or end.</div>`
+      if (!lanes.length) return html`<${Empty} title="Nothing dated yet" inside>No fact about this entity has a known start or end.<//>`
       const all = lanes.flatMap(l => l.bars)
       const now = Date.now(), view = ms(t.valid_at)
       let lo = Math.min(...all.map(b => ms(b.valid_from) ?? ms(b.valid_to) ?? now)), hi = Math.max(now, ...all.map(b => ms(b.valid_to) ?? ms(b.valid_from) ?? now))
@@ -161,7 +162,7 @@ function PlaneDialog({ entityId, lane, onClose }) {
   return html`<${Modal} title=${`${lane.property}: what we believed, and when`} onClose=${onClose}><div class="plane">
     <${Loading} state=${state}>${d => {
       const rects = d.rects.filter(r => r.here && !["merged", "rejected", "retracted", "pending"].includes(r.state) && r.assertion_status === "asserted")
-      if (!rects.length) return html`<div class="empty"><b>Nothing to draw</b>No available value has been recorded for this property.</div>`
+      if (!rects.length) return html`<${Empty} title="Nothing to draw" inside>No available value has been recorded for this property.<//>`
       const now = Date.now(), W = 640, H = 300, L = 118, B = 30
       let vlo = Math.min(...rects.map(r => ms(r.valid_from) ?? now)), vhi = Math.max(now, ...rects.map(r => ms(r.valid_to) ?? ms(r.valid_from) ?? now))
       vlo -= (vhi - vlo) * 0.06 + 5 * DAY
@@ -184,7 +185,7 @@ function PlaneDialog({ entityId, lane, onClose }) {
         <text x="12" y=${H / 2} class="axis" text-anchor="middle" transform=${`rotate(-90 12 ${H / 2})`}>what we knew, later upward →</text>
       </svg>
       <div class="legend small">${values.map((v, i) => html`<span class="k" style=${`background:${COLORS[i % 8]}`}></span>${v}`)}</div>
-      <p class="small dim" style="margin-top:.5rem;min-height:2.9em">${hover ? html`<b>${hover.value}</b>: true ${span(hover.valid_from, hover.valid_to)}. We believed this from ${moment(hover.tx_from)}${hover.tx_to ? " until " + moment(hover.tx_to) : " and still do"}${hover.reason ? ` (${hover.reason})` : ""}.`
+      <p class="small dim mt2">${hover ? html`<b>${hover.value}</b>: true ${span(hover.valid_from, hover.valid_to)}. We believed this from ${moment(hover.tx_from)}${hover.tx_to ? " until " + moment(hover.tx_to) : " and still do"}${hover.reason ? ` (${hover.reason})` : ""}.`
         : "Read a row across to see the timeline as we understood it at that moment. Read a column upward to see how our belief about one day changed. The top row is what we believe now."}</p></div>`
     }}<//>
     <div class="row"><span class="grow"></span><button class="btn quiet" onClick=${onClose}>Close</button></div></div><//>`
@@ -215,18 +216,18 @@ export function TimeView({ query }) {
   const axis = a.tx !== b.tx && a.valid === b.valid ? "Only our knowledge differs between the two points, so this is what we learned or corrected."
     : a.tx === b.tx && a.valid !== b.valid ? "Only the day differs, so this is how the world changed between the two days, as far as we know." : "Both the day and our knowledge differ."
   return html`<div>
-    <div class="page-head"><div><h1>Time</h1><p class="lede">Everything here has two dates: when it was true in the world, and when we found out. Pick two points to see what differs between them. Use the clock in the top bar to move every other screen to a point in time.</p></div></div>
+    <${PageHead} title="Compare two days" lede="Pick two points in time to see what differs between them. The clock in the top bar moves every other screen to a point in time."/>
     <div class="row points"><${PointInput} label="From" value=${a} onChange=${setA}/><span class="arrow" aria-hidden="true">→</span><${PointInput} label="To" value=${b} onChange=${setB}/>
       <div class="seg" role="group" aria-label="What to compare">${KINDS.map(([k, l]) => html`<button aria-pressed=${kind === k} onClick=${() => setKind(k)}>${l}</button>`)}</div></div>
-    ${same ? html`<div class="empty"><b>The two points are the same</b>Change a date on either side.</div>` : html`<${Loading} state=${state}>${d => d && html`<div>
-      <p class="dim" style="margin:.875rem 0 .625rem">${axis} ${plural(d.added.length, "thing")} appeared, ${d.removed.length} went away, ${d.changed.length} changed.</p>
+    ${same ? html`<${Empty} title="The two points are the same" inside>Change a date on either side.<//>` : html`<${Loading} state=${state}>${d => d && html`<div>
+      <p class="dim mt3 mb2">${axis} ${plural(d.added.length, "thing")} appeared, ${d.removed.length} went away, ${d.changed.length} changed.</p>
       <div class="diff3">
         <section class="panel"><header><h2>Appeared</h2><span class="count">${d.added.length}</span></header><ul>${d.added.slice(0, 200).map(line)}${!d.added.length && html`<li class="faint">Nothing</li>`}</ul></section>
         <section class="panel"><header><h2>Went away</h2><span class="count">${d.removed.length}</span></header><ul>${d.removed.slice(0, 200).map(line)}${!d.removed.length && html`<li class="faint">Nothing</li>`}</ul></section>
         <section class="panel"><header><h2>Changed</h2><span class="count">${d.changed.length}</span></header><ul>${d.changed.slice(0, 200).map(c => html`<li><span>${c.label}</span>
           <span class="faint small">${Object.entries(c.fields).filter(([k]) => FIELD[k] !== null && k !== "created_at").slice(0, 4).map(([k, f]) => k === "valid" ? `true ${span(...f.from)} became ${span(...f.to)}` : `${FIELD[k] || k}: ${JSON.stringify(f.from)} became ${JSON.stringify(f.to)}`).join(", ")}${c.author ? ` (by ${named(c.author)})` : ""}</span></li>`)}${!d.changed.length && html`<li class="faint">Nothing</li>`}</ul></section>
       </div></div>`}<//>`}
-    <p class="small faint" style="margin-top:1.125rem">${axes ? `${axes.versions.toLocaleString()} versions on record. Nothing is ever overwritten: a change closes the old version and adds a new one.` : ""}
+    <p class="small faint mt4">${axes ? `${axes.versions.toLocaleString()} versions on record. Nothing is ever overwritten: a change closes the old version and adds a new one.` : ""}
       ${check.data ? (check.data.ok ? " The record is consistent: no moment has two answers." : " Warning: the consistency check found problems. See /temporal/check.") : ""}</p>
   </div>`
 }

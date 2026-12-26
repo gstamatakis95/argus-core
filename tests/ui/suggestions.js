@@ -79,7 +79,7 @@ async function main() {
   // ---- the list ----
   await page.goto(base + "/#/review")
   await page.reload()
-  const tab = page.locator(".toolbar .seg button", { hasText: "Suggested by agents" })
+  const tab = page.locator(".tabs a", { hasText: "Suggested by agents" })
   await tab.waitFor()
   await settle(800)
   check("the tab shows how many wait", /6$/.test(await text(tab)))

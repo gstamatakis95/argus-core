@@ -2,12 +2,9 @@
 // The matcher proposes, a person decides, edits our side in place and takes over what the standard has and we lack.
 // The export drawer shows exactly what leaves the building.
 // Keyboard: J/K walk the list, left/right switch vocabulary, A accept, X reject, N no equivalent, U undo.
-import { named, html, useState, useEffect, useRef, useMemo, api, act, reviewer, useData, Loading, Menu, download, toast, href, go, plural, when, timeView, Editable, Aliases, ClassSelect, StatusPicker, Lock } from "./ui.js"
+import { named, html, useState, useEffect, useRef, useMemo, api, act, reviewer, useData, Loading, Menu, download, toast, href, go, plural, when, timeView, Editable, Aliases, ClassSelect, StatusPicker, Lock, Empty, Skeleton, useEscape } from "./ui.js"
+import { KeysButton, PageHead, useKeys } from "./parts.js"
 import { ops, DATATYPES } from "./ontology.js"
-
-if (!document.querySelector("link[data-align]")) {
-  document.head.appendChild(Object.assign(document.createElement("link"), { rel: "stylesheet", href: "/app/align.css" })).dataset.align = "1"
-}
 
 const REL = {
   exactMatch: { sym: "=", verb: "is the same as", short: "Same", help: "Exported as an equivalence a reasoner can use." },
@@ -25,7 +22,6 @@ const STATE = {
 }
 const ORDER = ["accepted", "suggested", "weak", "no_match", "none"]
 const pct = v => `${Math.round(v * 100)}%`
-const typing = e => e.target.closest("input, textarea, select, [contenteditable]")
 const termCache = new Map()
 const loadTerm = id => {
   if (!termCache.has(id)) termCache.set(id, api("/ui/align/term", { params: { id } }).catch(e => {
@@ -64,7 +60,7 @@ function Coverage({ data, onFilter }) {
       <header><b>${v.name}</b><span class="dim small num">${(v.classes + v.properties).toLocaleString()} terms · ${v.license}</span><a href=${v.homepage} target="_blank" rel="noopener">${v.homepage.replace(/^https?:\/\//, "").replace(/\/$/, "")} ↗</a></header>
       <div class="al-bar" role="img" aria-label=${ORDER.map(s => `${c[s] || 0} ${STATE[s][0].toLowerCase()}`).join(", ")}>
         ${ORDER.map(s => c[s] ? html`<button class=${s} style="flex:${c[s]}" title="${c[s]} ${STATE[s][0].toLowerCase()}: show them" onClick=${() => onFilter(s, v.id)}></button>` : null)}</div>
-      <div class="al-key">${ORDER.filter(s => c[s]).map(s => html`<span><i class="al-bar ${s}" style="display:inline-block"><i class=${s} style="display:block;width:.625rem;height:.625rem"></i></i><b>${c[s]}</b>${STATE[s][0].toLowerCase()}</span>`)}
+      <div class="al-key">${ORDER.filter(s => c[s]).map(s => html`<span><i class="al-bar ${s} inline"><i class=${s}></i></i><b>${c[s]}</b>${STATE[s][0].toLowerCase()}</span>`)}
         <span class="grow"></span><span><b>${pct((c.accepted || 0) / Math.max(1, total))}</b>mapped</span></div>
     </section>`
   })}</div>`
@@ -118,7 +114,7 @@ function Borrow({ el, info }) {
 function TermSide({ info, term, el }) {
   if (!info) return html`<div><h3>${term.label}</h3><p class="def none">Loading the definition</p></div>`
   return html`<div><h3><a class="link" href=${info.iri} target="_blank" rel="noopener" title="Open the definition at ${info.vocab_name}">${term.term} ↗</a></h3>
-    <p class="def ${info.comment ? "" : "none"}">${info.comment || "The vocabulary gives no definition."}</p>
+    <p class="def ${info.comment ?"" : "none"}">${info.comment || "The vocabulary gives no definition."}</p>
     <div class="al-meta">${info.kind === "class"
       ? html`${info.properties.slice(0, 6).map(p => html`<span class="tag" title=${p.id}>${p.label}</span>`)}
           ${info.properties.length ? html`<span>${info.more_properties + Math.max(0, info.properties.length - 6) + info.inherited_properties > 0 ? `and ${(info.more_properties + Math.max(0, info.properties.length - 6) + info.inherited_properties).toLocaleString()} more properties` : ""}</span>`
@@ -149,7 +145,7 @@ function OurSide({ el, count, graph }) {
 // Our side at another point in time, which nobody can edit.
 function OurSideThen({ el, facts }) {
   return html`<div><h3><a class="link" href=${href("ontology", el.id)} title="Open in the ontology">${el.label}</a></h3>
-    <p class="def ${el.definition ? "" : "none"}">${el.definition || "No definition yet. Writing one sharpens the matching."}</p>
+    <p class="def ${el.definition ?"" : "none"}">${el.definition || "No definition yet. Writing one sharpens the matching."}</p>
     <div class="al-meta">${el.aliases.slice(0, 5).map(a => html`<span class="tag">${a}</span>`)}
       ${el.kind === "property" && html`<span>on</span><span class="tag class">${el.domain ? el.domain.label : "?"}</span><span>→</span><span class="tag class">${el.range.label}</span>`}
       ${facts}</div></div>`
@@ -242,7 +238,7 @@ function Finder({ el, vocab, vocabName, onPick }) {
     timer.current = setTimeout(() => api("/ui/align/terms", { params: { q: v, kind: el.kind, vocab } }).then(setRows, () => {}), 160)
   }
   return html`<div class="al-find"><input class="field" value=${q} placeholder="Search ${vocabName} for another ${el.kind}" aria-label="Search ${vocabName}" onInput=${e => type(e.target.value)}/>
-    ${rows && html`<div class="al-cands" style="margin-top:.375rem">${rows.length ? rows.map(t => html`<button class="al-cand" key=${t.id} onClick=${() => {
+    ${rows && html`<div class="al-cands mt1">${rows.length ? rows.map(t => html`<button class="al-cand" key=${t.id} onClick=${() => {
       onPick(t)
       setQ("")
       setRows(null)
@@ -273,9 +269,9 @@ function Detail({ data, graph, el, vocab, setVocab, count, byId, decide, pick, s
       <div class="al-state">
         ${stateOfShown === "accepted" && html`<span class="al-chip accepted"><${Check}/><span>Accepted${shown.decided_by ? ` by ${named(shown.decided_by)}` : ""}</span></span>${shown.decided_at && html`<span>${when(shown.decided_at)}</span>`}`}
         ${stateOfShown === "rejected" && html`<span class="al-chip weak"><${Cross}/><span>Rejected${shown.decided_by ? ` by ${named(shown.decided_by)}` : ""}</span></span>`}
-        ${stateOfShown === "picked" && html`<span class="al-chip weak"><span>${pick.status ? "Another candidate" : "Your pick"}, not saved yet</span></span>${pick.confidence != null && html`<span><b class="num" style="color:var(--ink)">${pct(pick.confidence)}</b> confidence</span>`}`}
+        ${stateOfShown === "picked" && html`<span class="al-chip weak"><span>${pick.status ? "Another candidate" : "Your pick"}, not saved yet</span></span>${pick.confidence != null && html`<span><b class="num">${pct(pick.confidence)}</b> confidence</span>`}`}
         ${(stateOfShown === "suggested" || stateOfShown === "weak") && html`<span class="al-chip ${stateOfShown}"><span>${STATE[stateOfShown][0]} by the matcher</span></span>`}
-        ${!isAccepted && shown.confidence != null && shown.origin !== "human" && !pick && html`<span title="The estimated chance that a reviewer accepts this, fitted on a labelled set"><b class="num" style="color:var(--ink)">${pct(shown.confidence)}</b> confidence</span>`}
+        ${!isAccepted && shown.confidence != null && shown.origin !== "human" && !pick && html`<span title="The estimated chance that a reviewer accepts this, fitted on a labelled set"><b class="num">${pct(shown.confidence)}</b> confidence</span>`}
         ${slot.state === "no_match" && html`<span>Marked as having no equivalent${slot.no_match.by ? ` by ${slot.no_match.by}` : ""}.</span>`}
       </div>
       ${(isAccepted || isRejected) && html`<${Note} key=${`${el.id} ${shown.term}`} value=${shown.note} onSave=${v => note(shown.term, v)}/>`}
@@ -292,16 +288,16 @@ function Detail({ data, graph, el, vocab, setVocab, count, byId, decide, pick, s
           : html`<button class="btn quiet" onClick=${() => decide(el, vocab, "reset")}>Undo “no equivalent”<kbd>U</kbd></button>`}
       </div>
       ${(!pick || pick.status) && html`<section class="al-sec"><h3>${shown.origin === "human" ? "Where this comes from" : "Why the matcher proposed this"}</h3><${Why} term=${shown}/></section>`}`
-    : html`<div class="empty" style="padding:.5rem 0 .25rem"><b>${slot.state === "no_match" ? `No equivalent in ${voc.name}` : `The matcher found nothing in ${voc.name}`}</b>
+    : html`<${Empty} title=${slot.state === "no_match" ? `No equivalent in ${voc.name}` : `The matcher found nothing in ${voc.name}`} inside>
         ${slot.state === "no_match" ? `${slot.no_match.by || "Someone"} said this vocabulary has nothing for “${el.label}”. It will not be suggested again.` : `Not every concept has a standard counterpart: “${el.label}” may simply be yours. Search below if you know of a term, or say there is none.`}
         <div class="al-actions">${slot.state === "no_match" ? html`<button class="btn" onClick=${() => decide(el, vocab, "reset")}>Undo<kbd>U</kbd></button>`
-          : html`<button class="btn" onClick=${() => decide(el, vocab, "no_match")}>No equivalent in ${voc.name}<kbd>N</kbd></button>`}</div></div>
+          : html`<button class="btn" onClick=${() => decide(el, vocab, "no_match")}>No equivalent in ${voc.name}<kbd>N</kbd></button>`}</div><//>
       ${slot.state === "no_match" && html`<${Note} key=${el.id} value=${slot.no_match.note} onSave=${v => note("", v)}/>`}
       <${OurSide} key=${el.id} el=${el} count=${count} graph=${graph}/>`}
     ${el.kind === "class" && isAccepted && !timeView.active() && html`<${Offers} key=${`${el.id} ${vocab} ${shown.term}`} el=${el} vocab=${vocab} vocName=${voc.name} graph=${graph}/>`}
     ${el.kind === "class" && shown && !slot.accepted && slot.state !== "no_match" && html`<p class="help">Accept a match to take properties and kinds over from ${voc.name}.</p>`}
     ${others.length > 0 && html`<section class="al-sec"><h3>Other candidates</h3><div class="al-cands">${others.map(c => html`<button class="al-cand" key=${c.term} onClick=${() => setPick(c.term === (slot.accepted || slot.suggestion || {}).term ? null : c)}>
-      <b><span style="font-weight:400;color:var(--ink-3)">${REL[c.relation].sym} </span>${c.label}${c.status === "accepted" ? " (accepted)" : ""}</b><span class="al-pct">${c.origin === "human" ? "by hand" : pct(c.confidence)}</span><small>${c.comment}</small></button>`)}</div></section>`}
+      <b><span class="faint">${REL[c.relation].sym} </span>${c.label}${c.status === "accepted" ? " (accepted)" : ""}</b><span class="al-pct">${c.origin === "human" ? "by hand" : pct(c.confidence)}</span><small>${c.comment}</small></button>`)}</div></section>`}
     ${slot.rejected.length > 0 && html`<section class="al-sec"><h3>Rejected</h3><div class="al-cands">${slot.rejected.map(c => html`<button class="al-cand gone" key=${c.term} title="Look at it again" onClick=${() => setPick(c)}>
       <b>${c.label}</b><span class="al-pct">${c.decided_by || ""}</span></button>`)}</div></section>`}
     <section class="al-sec"><h3>Pick a term yourself</h3><${Finder} el=${el} vocab=${vocab} vocabName=${voc.name} onPick=${t => setPick({ ...t, term: t.id, relation: "closeMatch", confidence: null, origin: "human", signals: {}, why: [] })}/></section>
@@ -340,11 +336,7 @@ function ExportDrawer({ onClose, accepted }) {
       .then(r => r.ok ? r.text() : Promise.reject(new Error(`The preview failed (${r.status})`))).then(t => live && setText(t), e => live && setErr(e.message))
     return () => { live = false }
   }, [fmt, all])
-  useEffect(() => {
-    const k = e => e.key === "Escape" && onClose()
-    document.addEventListener("keydown", k)
-    return () => document.removeEventListener("keydown", k)
-  }, [])
+  useEscape(true, onClose)
   const lines = text ? text.split("\n").length : 0, big = text && text.length > 220000
   const body = useMemo(() => text == null ? null : mark(big ? text.slice(0, 220000) : text, fmt), [text, fmt])
   const usesMappings = fmt !== "shacl"
@@ -355,13 +347,13 @@ function ExportDrawer({ onClose, accepted }) {
         <button class="btn quiet" onClick=${onClose} aria-label="Close">Close</button></header>
       <div class="body"><div class="cols">
         <div><div class="fmts" role="tablist" aria-label="Format">${FORMATS.map(([id, name, sub]) => html`<button role="tab" aria-selected=${id === fmt} onClick=${() => setFmt(id)}><b>${name}</b><small>${sub}</small></button>`)}</div>
-          ${usesMappings && html`<label class="row small" style="margin:.875rem .625rem 0;align-items:flex-start;flex-wrap:nowrap"><input type="checkbox" checked=${all} onChange=${e => setAll(e.target.checked)} style="margin-top:3px"/>
+          ${usesMappings && html`<label class="row small al-in top-row oneline"><input type="checkbox" checked=${all} onChange=${e => setAll(e.target.checked)}/>
             <span>Include suggestions nobody decided yet<br/><span class="dim">Written as annotated axioms with their confidence, never as plain statements.</span></span></label>`}
-          <p class="help" style="margin:.875rem .625rem 0">${accepted ? `${plural(accepted, "accepted mapping")} ${accepted === 1 ? "is" : "are"} in this export.` : "No mapping is accepted yet, so the export has none. Accept a few first."}</p>
-          ${(fmt === "owl" || fmt === "instances") && html`<div class="al-key" style="margin:.75rem .625rem 0"><span><i style="background:var(--green-wash)"></i>mapping</span><span><i style="background:var(--blue-wash)"></i>review status</span></div>`}
+          <p class="help al-in">${accepted ? `${plural(accepted, "accepted mapping")} ${accepted === 1 ? "is" : "are"} in this export.` : "No mapping is accepted yet, so the export has none. Accept a few first."}</p>
+          ${(fmt === "owl" || fmt === "instances") && html`<div class="al-key al-in"><span><i class="mapping"></i>mapping</span><span><i class="review"></i>review status</span></div>`}
         </div>
-        <div style="min-width:0">${err ? html`<div class="empty err"><b>Could not build this export</b>${err}</div>` : text == null ? html`<div class="empty">Building the export</div>`
-          : html`<pre tabindex="0" aria-label="Preview">${body}</pre><p class="help" style="margin-top:.375rem">${lines.toLocaleString()} lines${big ? ". The preview shows the beginning. The download has all of it." : ""}</p>`}</div>
+        <div class="slim">${err ? html`<${Empty} title="Could not build this export" inside bad>${err}<//>` : text == null ? html`<${Skeleton}>Building the export<//>`
+          : html`<pre tabindex="0" aria-label="Preview">${body}</pre><p class="help mt1">${lines.toLocaleString()} lines${big ? ". The preview shows the beginning. The download has all of it." : ""}</p>`}</div>
       </div></div>
     </aside></div>`
 }
@@ -439,62 +431,39 @@ export function StandardsView({ id, query, graph }) {
   }
   const bulk = t => act(() => api("/ui/align/bulk", { method: "POST", body: { min_confidence: t, reviewer: reviewer() } }), r => `Accepted ${plural(r.accepted, "mapping")}`)
 
-  const live = useRef({})
-  live.current = { el, vocab, visible, cols, pick, rel }
-  useEffect(() => {
-    const k = e => {
-      if (typing(e) || e.metaKey || e.ctrlKey || e.altKey || document.querySelector(".drawer, .modal")) return
-      const { el, vocab, visible, cols, pick, rel } = live.current
-      if (!el) return
-      const i = visible.findIndex(x => x.id === el.id), slot = el.slots[vocab], key = e.key.toLowerCase()
-      const move = d => {
-        const n = visible[Math.max(0, Math.min(visible.length - 1, i + d))]
-        if (n) {
-          nav(n.id, { vocab })
-          requestAnimationFrame(() => {
-            const r = document.querySelector(".al-row.on .el")
-            r && r.scrollIntoView({ block: "nearest" })
-          })
-        }
-      }
-      if (key === "j" || e.key === "ArrowDown") {
-        e.preventDefault()
-        move(1)
-      }
-      else if (key === "k" || e.key === "ArrowUp") {
-        e.preventDefault()
-        move(-1)
-      }
-      else if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
-        e.preventDefault()
-        const n = cols[(cols.indexOf(vocab) + (e.key === "ArrowRight" ? 1 : cols.length - 1)) % cols.length]
-        nav(el.id, { vocab: n })
-      }
-      else if (key === "a") {
-        const t = pick || (!slot.accepted && slot.suggestion)
-        if (t) decide(el, vocab, "accept", t.term, rel || (pick ? pick.relation : ""))
-      }
-      else if (key === "x") {
-        const t = slot.accepted || slot.suggestion
-        if (t && !pick) decide(el, vocab, "reject", t.term)
-      }
-      else if (key === "n") { if (slot.state !== "no_match") decide(el, vocab, "no_match") }
-      else if (key === "u") { if (slot.accepted || slot.state === "no_match") decide(el, vocab, "reset") }
-    }
-    document.addEventListener("keydown", k)
-    return () => document.removeEventListener("keydown", k)
-  }, [])
+  const slot = el && el.slots[vocab]
+  const move = d => {
+    const n = el && visible[Math.max(0, Math.min(visible.length - 1, visible.findIndex(x => x.id === el.id) + d))]
+    if (!n) return
+    nav(n.id, { vocab })
+    requestAnimationFrame(() => document.querySelector(".al-row.on .el")?.scrollIntoView({ block: "nearest" }))
+  }
+  const across = d => el && nav(el.id, { vocab: cols[(cols.indexOf(vocab) + d + cols.length) % cols.length] })
+  useKeys([
+    [["j", "ArrowDown"], "Next row", () => move(1)],
+    [["k", "ArrowUp"], "Row before", () => move(-1)],
+    [["ArrowRight", "ArrowLeft"], "Other vocabulary", e => across(e.key === "ArrowRight" ? 1 : -1)],
+    [["a"], "Accept the match", () => {
+      const t = slot && (pick || (!slot.accepted && slot.suggestion))
+      if (t) decide(el, vocab, "accept", t.term, rel || (pick ? pick.relation : ""))
+    }],
+    [["x"], "Reject the match", () => {
+      const t = slot && (slot.accepted || slot.suggestion)
+      if (t && !pick) decide(el, vocab, "reject", t.term)
+    }],
+    [["n"], "Nothing there is the same", () => slot && slot.state !== "no_match" && decide(el, vocab, "no_match")],
+    [["u"], "Take the decision back", () => slot && (slot.accepted || slot.state === "no_match") && decide(el, vocab, "reset")],
+  ])
 
   return html`<${Loading} state=${state}>${d => html`<div>
-    <div class="al-head"><div class="grow"><h1>Standards</h1>
-        <p class="lede">How your ontology lines up with ${d.vocabularies.map(v => v.name).join(" and ")}. The matcher proposes and you decide: only what a person accepted leaves in an export.</p></div>
+    <${PageHead} title="Standards" lede=${`How your ontology lines up with ${d.vocabularies.map(v => v.name).join(" and ")}. The matcher proposes, and only what a person accepted leaves in an export.`}>
       ${open > 0 && html`<${Menu} button=${(o, toggle) => html`<button class="btn" aria-haspopup="menu" aria-expanded=${o} onClick=${toggle}>Accept the confident ones</button>`}>
         ${[0.9, 0.8, 0.7].map(t => html`<button class="plain" role="menuitem" disabled=${!sure(t)} onClick=${() => sure(t) && bulk(t)}><b>${sure(t) ? `Accept ${plural(sure(t), "suggestion")}` : "Nothing"} at ${pct(t)} or more</b>
           <small>${t === 0.9 ? "The safest pass. Each one can be undone." : t === 0.8 ? "Expect about one in six to need a second look." : "Faster, and worth a skim afterwards."}</small></button>`)}<//>`}
       <button class="btn" disabled=${busy} onClick=${refresh} title="Run the matcher again on the current ontology. Decisions stay.">${busy ? "Matching" : "Match again"}</button>
-      <button class="btn primary" onClick=${() => setExporting(true)}>Export</button></div>
-    ${!d.state ? html`<div class="panel empty"><b>Nothing has been matched yet</b>Matching compares every class and property with ${d.vocabularies.map(v => `${(v.classes + v.properties).toLocaleString()} terms of ${v.name}`).join(" and ")}. It runs on this machine and takes a second or two.
-        <div style="margin-top:.625rem"><button class="btn primary" disabled=${busy} onClick=${refresh}>${busy ? "Matching" : "Find matches"}</button></div></div>`
+      <button class="btn primary" onClick=${() => setExporting(true)}>Export</button><//>
+    ${!d.state ? html`<${Empty} title="Nothing has been matched yet">Matching compares every class and property with ${d.vocabularies.map(v => `${(v.classes + v.properties).toLocaleString()} terms of ${v.name}`).join(" and ")}. It runs on this machine and takes a second or two.
+        <div class="mt2"><button class="btn primary" disabled=${busy} onClick=${refresh}>${busy ? "Matching" : "Find matches"}</button></div><//>`
     : html`
       ${d.stale > 0 && html`<div class="al-banner"><span class="grow">${plural(d.stale, "class or property", "classes or properties")} appeared since the last match and ${d.stale === 1 ? "has" : "have"} no suggestions yet.</span><button class="btn sm" disabled=${busy} onClick=${refresh}>Match now</button></div>`}
       <${Coverage} data=${d} onFilter=${(s, v) => nav(null, { show: s, only: v, vocab: v })}/>
@@ -508,7 +477,7 @@ export function StandardsView({ id, query, graph }) {
           </div>
           <div class="al-rows" style="--al-n:${cols.length}" role="table" aria-label="Mappings">
             <span class="h">Yours</span>${cols.map(v => html`<span class="h">${d.vocabularies.find(x => x.id === v).name}</span>`)}
-            ${visible.length === 0 && html`<div class="empty" style="grid-column:1/-1"><b>Nothing to show here</b>${show === "open" || show === "suggested" ? "Every suggestion has been decided." : "No class or property fits these filters."}</div>`}
+            ${visible.length === 0 && html`<${Empty} title="Nothing to show here" inside>${show === "open" || show === "suggested" ? "Every suggestion has been decided." : "No class or property fits these filters."}<//>`}
             ${visible.map((e, i) => html`${(i === 0 || visible[i - 1].kind !== e.kind) && html`<span class="sec">${e.kind === "class" ? "Classes" : "Properties"}</span>`}
               <div class="al-row ${el && e.id === el.id ? "on" : ""}" role="row" key=${e.id}>
                 <button class="el" style=${e.kind === "class" && e.depth ? `padding-left:${10 + e.depth * 14}px` : null} onClick=${() => nav(e.id, { vocab: cols.includes(query.vocab) ? query.vocab : "" })}>
@@ -528,10 +497,10 @@ export function StandardsView({ id, query, graph }) {
                 })}
               </div>`)}
           </div>
-          <div class="al-foot"><span><kbd>J</kbd> <kbd>K</kbd> move</span><span><kbd>←</kbd> <kbd>→</kbd> vocabulary</span><span><kbd>A</kbd> accept</span><span><kbd>X</kbd> reject</span><span><kbd>N</kbd> no equivalent</span><span><kbd>U</kbd> undo</span>
+          <div class="al-foot"><${KeysButton}/>
             <span class="grow"></span><span title="Embedding model: ${d.state.embedder === "none" ? "none, names, definitions and structure only" : d.state.embedder}">Matched ${when(d.state.at)} on version ${d.state.ontology_version}</span></div>
         </div>
-        ${el ? html`<${Detail} data=${d} graph=${graph} el=${el} vocab=${vocab} setVocab=${v => nav(el.id, { vocab: v })} count=${counts[el.id]} byId=${byId} decide=${decide} pick=${pick} setPick=${setPick} rel=${rel} setRel=${setRel}/>` : html`<div class="empty">Pick a class or property.</div>`}
+        ${el ? html`<${Detail} data=${d} graph=${graph} el=${el} vocab=${vocab} setVocab=${v => nav(el.id, { vocab: v })} count=${counts[el.id]} byId=${byId} decide=${decide} pick=${pick} setPick=${setPick} rel=${rel} setRel=${setRel}/>` : html`<${Empty} inside>Pick a class or property.<//>`}
       </div>`}
     ${exporting && html`<${ExportDrawer} onClose=${() => setExporting(false)} accepted=${accepted}/>`}
   </div>`}<//>`

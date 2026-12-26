@@ -240,47 +240,6 @@ func waysInPhone(p *phone) {
 	p.Box(draw.Store, "The same facts with the same history, whichever way you come in")
 }
 
-// screenGroups sorts the screens of the workbench by what a person wants to do.
-var screenGroups = []struct {
-	want    string
-	tone    draw.Tone
-	screens [][2]string
-}{
-	{"Look around", draw.Store, [][2]string{
-		{"Overview", "counts, what is open"}, {"Ontology, Glossary", "the kinds and links"},
-		{"Entities, Facts", "every single thing"}, {"Graph", "the facts as a picture"},
-		{"Sources", "the texts, marked"}}},
-	{"Ask", draw.Agent, [][2]string{
-		{"Ask", "in plain words"}, {"Reasoner", "with a proof"}, {"Timeline", "the graph on a day"},
-		{"Time", "between two days"}, {"Answer tests", "your own questions"}}},
-	{"Correct", draw.People, [][2]string{
-		{"Review", "what to check next"}, {"Proposals", "changes to talk over"}, {"Prompts", "what models are told"},
-		{"Merge, Standards", "same thing, other words"}, {"History", "every version, undo"}}},
-	{"Work together", draw.Plain, [][2]string{
-		{"Inbox, Discussions", "what waits for you"}, {"Alerts", "what changed"}, {"Automations", "rules that act"},
-		{"Team", "who may do what"}, {"Quality, Learning", "how far you are"}}},
-}
-
-// screens is the map of the workbench.
-func screens() *canvas {
-	c := draw.New(960, 526, "The screens of the workbench, by what you want to do")
-	for i, g := range screenGroups {
-		x := 30 + float64(i)*228
-		c.Area(x, 30, 216, 466, g.want)
-		for j, s := range g.screens {
-			c.Box(x+10, 70+float64(j)*84, 196, 76, g.tone, s[0], s[1])
-		}
-	}
-	return c
-}
-
-// screensPhone is screens for a phone.
-func screensPhone(p *phone) {
-	for _, g := range screenGroups {
-		p.Area(g.want, func() { p.Card(g.tone, "", g.screens...) })
-	}
-}
-
 // replies are the three answers of the reasoner to a yes or no question.
 var replies = []struct {
 	tone              draw.Tone

@@ -1,10 +1,7 @@
 // Change alerts: the alerts screen, the watch control, the count in the navigation and the strip on an entity page.
-// This file brings its own stylesheet (alerts.css) so that nothing else has to know about it.
-import { html, useState, useEffect, useRef, useCallback, api, act, bus, useData, useOutside, Loading, href, go, plural, when, toast, openSource, reviewer, EntityPicker } from "./ui.js"
+import { html, useState, useEffect, useRef, api, act, bus, useData, useOutside, Loading, href, go, plural, when, toast, openSource, reviewer, EntityPicker, factHref, Empty } from "./ui.js"
+import { PageHead, askFirst, KeysButton, useKeys } from "./parts.js"
 import { useTeam, Avatar } from "./team.js"
-
-if (!document.getElementById("alerts-css"))
-  document.head.appendChild(Object.assign(document.createElement("link"), { id: "alerts-css", rel: "stylesheet", href: new URL("../alerts.css", import.meta.url).href }))
 
 const BASE = "/ui/team/alerts"
 
@@ -18,7 +15,7 @@ const EVENT = { retired: "No longer true", conflict: "Sources disagree", expired
   removed: "Withdrawn", corrected: "Corrected", restored: "Current again", dated: "End date set", renamed: "Renamed", retyped: "Moved", merged: "Merged" }
 const REASON = { denial: "A later source denies it.", replacement: "A later source says it was replaced.", single_valued: "A newer value took its place." }
 
-export function KindIcon({ kind, size = 16 }) {
+function KindIcon({ kind, size = 16 }) {
   const p = { width: size, height: size, viewBox: "0 0 16 16", "aria-hidden": "true", fill: "none", stroke: "currentColor", "stroke-width": 1.6, "stroke-linecap": "round", "stroke-linejoin": "round" }
   if (kind === "contradiction") return html`<svg ...${p}><path d="M2.5 5.5h8M8 3l2.5 2.5L8 8"/><path d="M13.5 10.5h-8M8 8l-2.5 2.5L8 13"/></svg>`
   if (kind === "expiry") return html`<svg ...${p}><circle cx="8" cy="8.6" r="5.2"/><path d="M8 5.8v3l1.9 1.2M6.3 1.6h3.4"/></svg>`
@@ -78,12 +75,6 @@ export function useAlerts() {
   }, [])
   return store
 }
-// The count next to "Alerts" in the navigation.
-export function AlertCount() {
-  const s = useAlerts()
-  return s.unread > 0 ? html`<span class="count pill" title="${s.unread} unread">${s.unread}</span>` : s.open > 0 ? html`<span class="count">${s.open}</span>` : null
-}
-
 // ---- the watch control --------------------------------------------------------------------------------------
 const SCOPE = { all: "Every change", key: "Key details", custom: "Chosen details" }
 
@@ -107,7 +98,7 @@ export function WatchButton({ kind, id, label, sm }) {
   const state = useData(() => api(`${BASE}/watching`, { params: { kind, id } }), [kind, id])
   const [open, setOpen] = useState(false)
   const ref = useRef()
-  useOutside(ref, useCallback(() => setOpen(false), []))
+  useOutside(ref, open, () => setOpen(false))
   const d = state.data
   if (!d) return null
   const w = d.watch, rich = kind === "entity" || kind === "class"
@@ -228,7 +219,7 @@ function AlertCard({ a, current, onSelect, canEdit }) {
         ${a.event === "retired" && p.link_id && canEdit && !done && html`<button class="btn sm" onClick=${undo}>It is still true</button>`}
         ${ending && canEdit && !done && html`<button class="btn sm" onClick=${() => setExtending(true)}>It still holds</button>`}
         ${ent && html`<a class="btn sm" href=${href("entities", ent.id)}>Open ${ent.name}</a>`}
-        ${a.fact_id && html`<a class="btn sm quiet" href="#/item/fact/${a.fact_id}">Discuss</a>`}
+        ${a.fact_id && html`<a class="btn sm quiet" href=${factHref(a.fact_id)}>Discuss</a>`}
         <span class="grow"></span>
         ${a.snoozed ? html`<button class="btn sm quiet" onClick=${() => snooze(0)}>Wake up</button>`
           : !done && html`<button class="btn sm quiet" title="Hide until tomorrow (s)" onClick=${() => snooze(1)}>Snooze</button>`}
@@ -294,32 +285,21 @@ export function AlertsView({ id, query }) {
   const set = patch => go("alerts", null, { kind, state: stateQ === "open" || id ? "" : stateQ, ...patch })
   const d = state.data, items = d ? d.items : []
   const canEdit = !t.me || !t.me.member || t.me.can.curate
-  const live = useRef({})
-  live.current = { items, cur }
-  useEffect(() => {
-    const key = e => {
-      if (e.target.closest("input, textarea, select, .modal") || e.metaKey || e.ctrlKey || e.altKey) return
-      const { items, cur } = live.current, i = items.findIndex(a => a.id === cur), a = items[i]
-      if (e.key === "j" || e.key === "k") {
-        e.preventDefault()
-        const n = items[Math.max(0, Math.min(items.length - 1, i < 0 ? 0 : i + (e.key === "j" ? 1 : -1)))]
-        if (n) setCur(n.id)
-      }
-      else if (a && e.key === "e" && a.state !== "done") {
-        const next = items[i + 1] || items[i - 1]
-        act(() => api(`${BASE}/${a.id}/state`, { method: "POST", body: { state: "done" } }), "Done")
-        setCur(next ? next.id : null)
-      }
-      else if (a && e.key === "s" && a.state !== "done") {
-        const next = items[i + 1] || items[i - 1]
-        act(() => api(`${BASE}/${a.id}/snooze`, { method: "POST", body: { days: 1 } }), "Hidden until tomorrow")
-        setCur(next ? next.id : null)
-      }
-      else if (a && e.key === "o" && a.payload.entity) go("entities", a.payload.entity.id)
-    }
-    document.addEventListener("keydown", key)
-    return () => document.removeEventListener("keydown", key)
-  }, [])
+  const at = items.findIndex(a => a.id === cur), picked = items[at]
+  const move = d => items.length && setCur(items[Math.max(0, Math.min(items.length - 1, at < 0 ? 0 : at + d))].id)
+  const settle = (path, body, done) => {
+    if (!picked || picked.state === "done") return
+    const next = items[at + 1] || items[at - 1]
+    act(() => api(`${BASE}/${picked.id}/${path}`, { method: "POST", body }), done)
+    setCur(next ? next.id : null)
+  }
+  useKeys([
+    [["j", "ArrowDown"], "Next alert", () => move(1)],
+    [["k", "ArrowUp"], "Alert before", () => move(-1)],
+    [["e"], "Mark as done", () => settle("state", { state: "done" }, "Done")],
+    [["s"], "Hide until tomorrow", () => settle("snooze", { days: 1 }, "Hidden until tomorrow")],
+    [["o"], "Open the entity", () => picked?.payload.entity && go("entities", picked.payload.entity.id)],
+  ])
   const check = async () => {
     setBusy(true)
     const r = await act(() => api(`${BASE}/scan`, { method: "POST" }), r => r.alerts ? `${plural(r.alerts, "new alert")}` : "Nothing new since the last check")
@@ -334,12 +314,11 @@ export function AlertsView({ id, query }) {
   }
   const c = d ? d.counts : null
   return html`<div class="alerts-page">
-    <div class="page-head"><div><h1>Alerts</h1><p class="lede">What changed in the things you rely on: facts a newer source contradicts, facts whose end date has come, and changes to anything you watch. Each one shows the words that caused it.</p></div>
-      <span class="grow"></span>
+    <${PageHead} title="Alerts" lede="What changed in the things you rely on: facts that a newer source contradicts, facts that ended, and changes to anything you watch.">
       ${c && c.unread > 0 && html`<button class="btn" onClick=${() => act(() => api(`${BASE}/read`, { method: "POST", body: {} }))}>Mark all read</button>`}
-      ${c && c.open.all > 0 && stateQ === "open" && html`<button class="btn" onClick=${() => confirm(`Mark ${plural(items.length, "alert")} as done?`) && act(() => api(`${BASE}/done`, { method: "POST", body: { ids: items.map(a => a.id) } }), "All done")}>Mark these done</button>`}
-      <button class="btn" disabled=${busy} onClick=${check}>${busy ? "Checking" : "Check now"}</button></div>
-    ${d && !d.member && html`<p class="panel" style="padding:.625rem .875rem;margin-bottom:.875rem">${t.me && t.me.setup ? html`Alerts are sent to people on the team. <a class="link" href=${href("people")}>Add the people who curate this ontology</a> first.`
+      ${c && c.open.all > 0 && stateQ === "open" && html`<button class="btn" onClick=${async () => await askFirst(`Mark ${plural(items.length, "alert")} as done?`, "They move to Done, for you only.", "Mark as done", false) && act(() => api(`${BASE}/done`, { method: "POST", body: { ids: items.map(a => a.id) } }), "All done")}>Mark these done</button>`}
+      <button class="btn" disabled=${busy} onClick=${check}>${busy ? "Checking" : "Check now"}</button><//>
+    ${d && !d.member && html`<p class="panel notice">${t.me && t.me.setup ? html`Alerts are sent to people on the team. <a class="link" href=${href("people")}>Add the people who curate this ontology</a> first.`
       : "Choose who you are at the bottom left. Alerts are sent to a person on the team."}</p>`}
     <div class="ov alerts-grid">
       <div>
@@ -347,12 +326,12 @@ export function AlertsView({ id, query }) {
             ${[["", "All", "all"], ["contradiction", "Contradictions", "contradiction"], ["expiry", "Ending", "expiry"], ["change", "Changes", "change"]].map(([k, l, n]) => html`<button aria-pressed=${kind === k} onClick=${() => set({ kind: k })}>
               ${k && html`<span class="kdot k-${k}"><${KindIcon} kind=${k} size=${13}/></span>`}${l}<span class="n">${c ? c.open[n] : ""}</span></button>`)}</div>
           <span class="grow"></span>
-          <div class="seg" role="group" aria-label="State">${[["open", "Open"], ["snoozed", "Snoozed"], ["done", "Done"]].map(([k, l]) => html`<button aria-pressed=${stateQ === k || (k === "open" && stateQ === "all")} onClick=${() => set({ state: k === "open" ? "" : k })}>${l}${k !== "open" && c && c[k] ? html`<span class="n">${c[k]}</span>` : null}</button>`)}</div></div>
+          <div class="seg" role="group" aria-label="State">${[["open", "Open"], ["snoozed", "Snoozed"], ["done", "Done"]].map(([k, l]) => html`<button aria-pressed=${stateQ === k || (k === "open" && stateQ === "all")} onClick=${() => set({ state: k === "open" ? "" : k })}>${l}${k !== "open" && c && c[k] ? html`<span class="n">${c[k]}</span>` : null}</button>`)}</div><${KeysButton}/></div>
         <${Loading} state=${state}>${() => items.length ? html`<div class="alert-stream">
             ${groups.map(([label, list]) => html`<h3 class="daysep"><span>${label}</span></h3>${list.map(a => html`<${AlertCard} key=${a.id} a=${a} current=${cur === a.id} canEdit=${canEdit} onSelect=${() => setCur(a.id)}/>`)}`)}
-            <p class="keys"><span><kbd>j</kbd> <kbd>k</kbd> move</span><span><kbd>e</kbd> done</span><span><kbd>s</kbd> snooze</span><span><kbd>o</kbd> open the entity</span></p></div>`
-          : html`<div class="panel empty alerts-empty"><${KindIcon} kind="change" size=${22}/><b>${stateQ === "done" ? "Nothing marked done yet" : stateQ === "snoozed" ? "Nothing is snoozed" : kind ? `No open ${KIND[kind].many.toLowerCase()}` : "You are all caught up"}</b>
-              ${stateQ === "open" || stateQ === "all" ? (d.watches ? "Nothing you watch, confirmed or own has changed since you last cleared this list." : "Watch an entity on the right, or open any entity and press Watch. You are also told when a fact you confirmed stops being true.") : ""}</div>`}<//>
+</div>`
+          : html`<${Empty} title=${stateQ === "done" ? "Nothing marked done yet" : stateQ === "snoozed" ? "Nothing is snoozed" : kind ? `No open ${KIND[kind].many.toLowerCase()}` : "You are all caught up"}>
+              ${stateQ === "open" || stateQ === "all" ? (d.watches ? "Nothing you watch, confirmed or own has changed since you last cleared this list." : "Watch an entity on the right, or open any entity and press Watch. You are also told when a fact you confirmed stops being true.") : ""}<//>`}<//>
       </div>
       <aside class="alerts-side"><${Watching}/><${Prefs}/></aside>
     </div>

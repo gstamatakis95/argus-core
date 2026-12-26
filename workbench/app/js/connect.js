@@ -1,6 +1,7 @@
 // Connect an agent: choose the program and what the agent may do, get its token once, paste one thing, and see that it
 // has arrived. The token is made by argus.access.v1.AccessService, so an agent added here is under People and access too.
 import { html, useState, useEffect, act, useData, href, toast, Loading } from "./ui.js"
+import { PageHead } from "./parts.js"
 import { useTeam } from "./team.js"
 import { currentNamespace } from "./namespace.js"
 import { call, load, roleOf, givable, Days, RoleSelect } from "./people.js"
@@ -71,7 +72,7 @@ function Make({ d, onMade }) {
       <label>Where<select class="field" value=${space} onChange=${e => setSpace(e.target.value)}>${spaces.map(n => html`<option value=${n}>Only in ${n}</option>`)}<option value="">In every namespace</option></select></label>
       <label>Its token works<${Days} value=${days} onChange=${setDays}/></label></div>
       <p class="help">What it does is recorded under its name, with yours as whom it works for.</p></div>
-    <div class="row" style="margin-top:.75rem"><button class="btn primary" disabled=${!name.trim()}>Add the agent</button></div></form>`
+    <div class="row mt3"><button class="btn primary" disabled=${!name.trim()}>Add the agent</button></div></form>`
 }
 
 // Says when the agent has used its token. It asks every few seconds while the page is looked at, for ten minutes.
@@ -100,13 +101,13 @@ export function ConnectView() {
   const state = useData(() => tenant ? load(tenant) : new Promise(() => {}), [tenant, t.me && t.me.name])
   const [kind, setKind] = useState("claude"), [agent, setAgent] = useState(null)
   const program = PROGRAMS[kind], local = kind === "local"
-  return html`<div><div class="page-head"><div><h1>Connect an agent</h1><p class="lede">Your agent gets a name, a role and a token of its own, and you paste one thing into the program it runs in.</p></div></div>
-    ${inTab && html`<div class="panel" style="margin-bottom:1rem"><div class="body">This demo runs in your browser, where no agent can reach it. The lines below are for an Argus on your own machine.</div></div>`}
+  return html`<div><${PageHead} title="Connect an agent" lede="Your agent gets a name, a role and a token of its own, and you paste one thing into the program it runs in."/>
+    ${inTab && html`<div class="panel mb4"><div class="body">This demo runs in your browser, where no agent can reach it. The lines below are for an Argus on your own machine.</div></div>`}
     <${Loading} state=${state}>${d => {
       const manage = d.mine.has("members.manage"), space = (agent && agent.space) || currentNamespace(), ready = local || agent || !manage
       const lines = program.lines(local ? "" : agent ? agent.token : manage ? "" : "YOUR_TOKEN", space)
       return html`<div class="panel walk">
-        <${Step} n="1" title="Where does it run?"><div class="seg" style="flex-wrap:wrap" role="group" aria-label="Program">${Object.entries(PROGRAMS).map(([id, p]) => html`<button type="button" aria-pressed=${kind === id} onClick=${() => setKind(id)}>${p.label}</button>`)}</div><//>
+        <${Step} n="1" title="Where does it run?"><div class="seg" role="group" aria-label="Program">${Object.entries(PROGRAMS).map(([id, p]) => html`<button type="button" aria-pressed=${kind === id} onClick=${() => setKind(id)}>${p.label}</button>`)}</div><//>
         <${Step} n="2" title=${agent && !local ? `${agent.name} is added` : "Who is it?"}>${local ? html`<p>It needs no token. Whoever can open the database can read all of it, so an agent that starts Argus itself may do everything.</p>`
           : agent ? html`<p>${agent.role} ${agent.space ? `in ${agent.space}` : "in every namespace"}. <button class="link" onClick=${() => setAgent(null)}>Add another agent</button></p>`
           : manage ? html`<${Make} d=${d} onMade=${setAgent}/>` : html`<p>Ask somebody who manages people for the token of an agent. You cannot make one with your role.</p>`}<//>
@@ -114,6 +115,6 @@ export function ConnectView() {
             <div class="row"><button class="btn primary" onClick=${() => copy(lines)}>Copy</button>${agent && !local && html`<span class="help">The token in it is shown this one time. Argus keeps only a hash of it.</span>`}</div>`
           : html`<p class="faint">Your lines appear here once the agent is added.</p>`}<//>
         ${agent && !local && html`<${Step} n="4" title="Is it there?"><${Arrived} tenant=${d.tenant} agent=${agent} key=${agent.id}/><//>`}</div>
-        ${d.me.open && !local && html`<p class="help" style="margin-top:.625rem;max-width:86ch">Nobody signs in to this Argus, and an agent that comes without a token may do everything. With its token it keeps to its role. Take <code>sign_in.open</code> out of <code>argus.yaml</code> to let nobody in without one.</p>`}`
+        ${d.me.open && !local && html`<p class="help mt2 lede">Nobody signs in to this Argus, and an agent that comes without a token may do everything. With its token it keeps to its role. Take <code>sign_in.open</code> out of <code>argus.yaml</code> to let nobody in without one.</p>`}`
     }}<//></div>`
 }

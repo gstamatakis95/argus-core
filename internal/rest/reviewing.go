@@ -20,9 +20,9 @@ import (
 
 // knowledgeRoutes registers the review routes.
 func (g *API) knowledgeRoutes() {
-	g.handle("POST "+tagsPath, access.ReviewDecide, g.tag)
-	g.handle("POST "+tagsPath+"/bulk", access.ReviewDecide, g.tagBulk)
-	g.handle("POST /review/items/{id}/decision", access.ReviewDecide, g.decideItem)
+	g.handle("POST "+tagsPath, access.ReviewDecide, g.undoable(g.tag))
+	g.handle("POST "+tagsPath+"/bulk", access.ReviewDecide, g.undoable(g.tagBulk))
+	g.handle("POST /review/items/{id}/decision", access.ReviewDecide, g.undoable(g.decideItem))
 	g.handle("GET /rules", access.OntologyRead, g.ruleRows)
 	g.handle("DELETE /rules/{id}", access.OntologyEdit, g.deleteRule)
 	g.handle("POST /curator", access.OntologyEdit, g.curatorRoute)

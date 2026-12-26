@@ -1,6 +1,7 @@
 // Proposals: a schema change put up for discussion before anyone applies it. Direct edits stay possible for
 // stewards. A proposal is for the change that deserves a second opinion, and for people who may not edit.
-import { named, html, useState, useEffect, api, act, useData, Loading, ClassSelect, href, go, plural, when, toast } from "./ui.js"
+import { named, html, useState, api, act, useData, Loading, ClassSelect, href, go, plural, when, toast, Empty } from "./ui.js"
+import { PageHead, askFirst } from "./parts.js"
 import { useTeam, Avatar, Person, Discussion } from "./team.js"
 
 const STATUS = { open: "Open", applied: "Applied", declined: "Declined", withdrawn: "Withdrawn" }
@@ -16,7 +17,7 @@ export function DiffLines({ d, names = {} }) {
   const imp = x => x.impact && (x.impact.entities || x.impact.facts) ? html` <span class="faint small">${[x.impact.entities && plural(x.impact.entities, "entity", "entities"), x.impact.facts && plural(x.impact.facts, "fact")].filter(Boolean).join(", ")}</span>` : null
   return html`<div class="diff">
     ${d.added.map(x => html`<div class="add"><b>+</b><span><span class="name">${x.label}</span> <span class="dim">new ${"domain" in x ? "property" : "class"}${x.parent ? `, a kind of ${names[x.parent] || x.parent}` : ""}${"domain" in x ? `, from ${names[x.domain] || x.domain} to ${names[x.range] || x.range}` : ""}</span>${imp(x)}
-      ${x.definition && html`<div class="small read">${x.definition}</div>`}</span></div>`)}
+      ${x.definition && html`<div class="small">${x.definition}</div>`}</span></div>`)}
     ${d.changed.map(x => html`<div class="chg"><b>~</b><span><a class="name" href=${href("ontology", x.id)}>${x.label}</a>${imp(x)}
       ${Object.entries(x.fields).filter(([f]) => quiet(f)).map(([f, c]) => html`<div class="small">${FIELD[f] || f}: <s>${show(c.from)}</s> to <ins>${show(c.to)}</ins></div>`)}</span></div>`)}
     ${d.removed.map(x => html`<div class="del"><b>−</b><span><a class="name" href=${href("ontology", x.id)}>${x.label}</a> <span class="dim">retired${x.fields.merged_into && x.fields.merged_into.to ? `, merged into ${names[x.fields.merged_into.to] || ""}` : ""}</span>${imp(x)}</span></div>`)}
@@ -84,9 +85,9 @@ function Composer({ graph, query }) {
   }
   const needsTarget = !["add_class", "add_property"].includes(action)
   const only = action === "set_parent" ? "class" : null
-  return html`<div class="stack" style="gap:1rem">
+  return html`<div class="stack g4">
     <section class="panel"><header><h2>What should change</h2></header><div class="body stack">
-      <div class="editor" style="margin:0"><div class="cols">
+      <div class="editor m0"><div class="cols">
         <label>Change<select class="field" value=${action} onChange=${e => {
           setAction(e.target.value)
           setF({ target: f.target })
@@ -104,15 +105,15 @@ function Composer({ graph, query }) {
       </div>
       ${["set_definition", "add_class", "add_property"].includes(action) && html`<label>${action === "set_definition" ? "New definition" : "Definition"}<textarea class="field" value=${f.definition || ""} onInput=${e => set({ definition: e.target.value })}></textarea></label>`}
       <div class="row"><button class="btn" onClick=${add}>Add this change</button></div></div>
-      <div class="row" style="flex-wrap:nowrap"><input class="field grow" placeholder="Or say it in plain words: merge client into account, then rename region to territory" value=${words} onInput=${e => setWords(e.target.value)} onKeyDown=${e => e.key === "Enter" && words.trim() && fromWords()}/>
+      <div class="row oneline"><input class="field grow" placeholder="Or say it in plain words: merge client into account, then rename region to territory" value=${words} onInput=${e => setWords(e.target.value)} onKeyDown=${e => e.key === "Enter" && words.trim() && fromWords()}/>
         <button class="btn" disabled=${!words.trim() || busy} onClick=${fromWords}>Draft</button></div>
-      ${ops.length > 0 && preview && html`<div><h3 style="margin-bottom:.375rem">${plural(ops.length, "change")} in this proposal</h3>
-        ${preview.lines.map((l, i) => html`<div class="row" style="padding:.25rem 0;border-bottom:1px solid var(--line-2)"><span class="grow">${l.text}</span><button class="btn sm quiet" onClick=${() => drop(i)}>Remove</button></div>`)}
-        <h3 style="margin:.875rem 0 .375rem">What it would do to the ontology</h3><${DiffLines} d=${preview.diff} names=${preview.names}/>
-        <p class="help" style="margin-top:.5rem">${preview.impact.entities || preview.impact.facts ? `Touches classes and properties used by ${plural(preview.impact.entities, "entity", "entities")} and ${plural(preview.impact.facts, "fact")}. Their data is migrated, not lost.` : "No existing entity or fact is affected."}
+      ${ops.length > 0 && preview && html`<div><h3 class="mb1">${plural(ops.length, "change")} in this proposal</h3>
+        ${preview.lines.map((l, i) => html`<div class="row line"><span class="grow">${l.text}</span><button class="btn sm quiet" onClick=${() => drop(i)}>Remove</button></div>`)}
+        <h3 class="mt3 mb1">What it would do to the ontology</h3><${DiffLines} d=${preview.diff} names=${preview.names}/>
+        <p class="help mt2">${preview.impact.entities || preview.impact.facts ? `Touches classes and properties used by ${plural(preview.impact.entities, "entity", "entities")} and ${plural(preview.impact.facts, "fact")}. Their data is migrated, not lost.` : "No existing entity or fact is affected."}
           ${preview.locked.length ? ` ${preview.locked.join(", ")} ${preview.locked.length === 1 ? "is" : "are"} locked by a person, and applying this changes ${preview.locked.length === 1 ? "it" : "them"} anyway.` : ""}</p></div>`}
     </div></section>
-    <section class="panel"><header><h2>Why</h2></header><div class="body editor" style="margin:0;background:none">
+    <section class="panel"><header><h2>Why</h2></header><div class="body editor plain-editor">
       <label>Title<input class="field" value=${title} placeholder="Merge client into account" onInput=${e => setTitle(e.target.value)}/></label>
       <label>Reason, for the people who will decide<textarea class="field" value=${why} placeholder="What goes wrong today, and who is affected" onInput=${e => setWhy(e.target.value)}></textarea></label>
       <div class="row"><button class="btn primary" disabled=${!title.trim() || !ops.length} onClick=${submit}>Propose</button><a class="btn quiet" href=${href("proposals")}>Cancel</a>
@@ -129,27 +130,27 @@ function Detail({ id }) {
     const open = p.status === "open", me = t.me ? t.me.name : "", mine = (p.votes.find(v => v.member === me) || {}).vote
     const broken = open && p.preview.lines.filter(l => !l.applies).length
     return html`<div>
-      <div class="row" style="align-items:flex-start;margin-bottom:.625rem"><div class="grow"><h2 style="font-size:var(--t-xl)">${p.title}</h2>
-        <div class="row dim small" style="margin-top:.25rem"><span class="tag ${p.status}">${STATUS[p.status]}</span><${Person} name=${p.author}/><span>proposed ${when(p.created_at)} against version ${p.base_version}</span></div></div></div>
-      ${p.rationale && html`<p class="read" style="margin-bottom:.875rem;font-size:var(--t-lg)">${p.rationale}</p>`}
-      ${!open && html`<p class="panel" style="padding:.5rem .75rem;margin-bottom:.875rem">${STATUS[p.status]} by ${named(p.decided_by)} ${when(p.decided_at)}${p.version_after ? html`. It made <a class="link" href=${href("history", p.version_after)}>version ${p.version_after}</a>` : ""}${p.decision_note ? `. “${p.decision_note}”` : "."}</p>`}
-      <h3 style="margin-bottom:.375rem">${plural(p.preview.lines.length, "change")}</h3>
-      ${p.preview.lines.map(l => html`<div class="row" style="padding:.25rem 0;border-bottom:1px solid var(--line-2)"><span class="grow">${l.text}</span>${!l.applies && html`<span class="tag flag">no longer applies</span>`}</div>`)}
-      ${open && html`<div style="margin-top:.875rem"><h3 style="margin-bottom:.375rem">What it would do now</h3><${DiffLines} d=${p.preview.diff} names=${p.preview.names}/>
-        <p class="help" style="margin-top:.5rem">${p.preview.impact.entities || p.preview.impact.facts ? `Touches what ${plural(p.preview.impact.entities, "entity", "entities")} and ${plural(p.preview.impact.facts, "fact")} use. ` : "No existing entity or fact is affected. "}
+      <div class="row top-row mb2"><div class="grow"><h2>${p.title}</h2>
+        <div class="row dim small mt1"><span class="tag ${p.status}">${STATUS[p.status]}</span><${Person} name=${p.author}/><span>proposed ${when(p.created_at)} against version ${p.base_version}</span></div></div></div>
+      ${p.rationale && html`<p class="lede mb3">${p.rationale}</p>`}
+      ${!open && html`<p class="panel notice">${STATUS[p.status]} by ${named(p.decided_by)} ${when(p.decided_at)}${p.version_after ? html`. It made <a class="link" href=${href("history", p.version_after)}>version ${p.version_after}</a>` : ""}${p.decision_note ? `. “${p.decision_note}”` : "."}</p>`}
+      <h3 class="mb1">${plural(p.preview.lines.length, "change")}</h3>
+      ${p.preview.lines.map(l => html`<div class="row line"><span class="grow">${l.text}</span>${!l.applies && html`<span class="tag flag">no longer applies</span>`}</div>`)}
+      ${open && html`<div class="mt3"><h3 class="mb1">What it would do now</h3><${DiffLines} d=${p.preview.diff} names=${p.preview.names}/>
+        <p class="help mt2">${p.preview.impact.entities || p.preview.impact.facts ? `Touches what ${plural(p.preview.impact.entities, "entity", "entities")} and ${plural(p.preview.impact.facts, "fact")} use. ` : "No existing entity or fact is affected. "}
           ${p.moved_on ? "The ontology has changed since this was written. The preview is against the current version. " : ""}${broken ? `${plural(broken, "change")} can no longer be applied and would be skipped. ` : ""}
           ${p.preview.locked.length ? `Locked by a person: ${p.preview.locked.join(", ")}.` : ""}</p></div>`}
-      <div class="row" style="margin:1rem 0 .375rem"><h3 class="grow">Where people stand</h3></div>
+      <div class="row m0 mt4 mb1"><h3 class="grow">Where people stand</h3></div>
       <div class="row">${p.votes.map(v => html`<span class="vote ${v.vote}"><${Avatar} name=${v.member} size=${20}/>${v.member} ${v.vote === "approve" ? "is in favour" : "asks for changes"}</span>`)}
         ${!p.votes.length && html`<span class="help">Nobody has weighed in yet.</span>`}</div>
-      ${open && html`<div class="row" style="margin-top:.625rem"><div class="seg"><button aria-pressed=${mine === "approve"} onClick=${() => post("vote", { vote: mine === "approve" ? "none" : "approve" }, "Noted")}>In favour</button>
+      ${open && html`<div class="row mt2"><div class="seg"><button aria-pressed=${mine === "approve"} onClick=${() => post("vote", { vote: mine === "approve" ? "none" : "approve" }, "Noted")}>In favour</button>
           <button aria-pressed=${mine === "changes"} onClick=${() => post("vote", { vote: mine === "changes" ? "none" : "changes" }, "Noted. Say what should change in the discussion.")}>Needs changes</button></div>
         <span class="grow"></span>
-        ${p.author === me && html`<button class="btn" onClick=${() => confirm("Withdraw this proposal?") && post("withdraw", {}, "Withdrawn")}>Withdraw</button>`}</div>
-        ${t.me && t.me.can.steward && html`<div class="editor" style="margin-top:.875rem"><label>Decision note (optional)<input class="field" value=${note} onInput=${e => setNote(e.target.value)}/></label>
+        ${p.author === me && html`<button class="btn" onClick=${async () => await askFirst("Withdraw this proposal?", "It stays on record as withdrawn. You can propose it again.", "Withdraw it") && post("withdraw", {}, "Withdrawn")}>Withdraw</button>`}</div>
+        ${t.me && t.me.can.steward && html`<div class="editor mt3"><label>Decision note (optional)<input class="field" value=${note} onInput=${e => setNote(e.target.value)}/></label>
           <div class="row"><button class="btn primary" onClick=${() => post("apply", { note }, r => `Applied. The ontology is now version ${r.version}.`)}>Apply to the ontology</button>
             <button class="btn danger" onClick=${() => post("decline", { note }, "Declined")}>Decline</button><span class="help">Applying makes a new version that can be undone from History.</span></div></div>`}`}
-      <h3 style="margin:1.375rem 0 .5rem">Discussion</h3><${Discussion} kind="proposal" id=${id} key=${id}/>
+      <h3 class="mt6 mb2">Discussion</h3><${Discussion} kind="proposal" id=${id} key=${id}/>
     </div>`
   }}<//>`
 }
@@ -157,16 +158,16 @@ function Detail({ id }) {
 export function ProposalsView({ id, query, graph }) {
   const status = query.status || ""
   const state = useData(() => api("/ui/team/proposals"), [])
-  if (id === "new") return html`<div><div class="page-head"><div><h1>Propose a change</h1><p class="lede">Put a change to the ontology in front of the team before it happens. You see exactly what it would do. A steward applies it once people agree.</p></div></div>
+  if (id === "new") return html`<div><${PageHead} title="Propose a change" back=${[["Proposals", href("proposals")]]} lede="Put a change to the ontology in front of the team before it happens. You see exactly what it would do. A steward applies it once people agree."/>
     <${Composer} graph=${graph} query=${query}/></div>`
   return html`<div>
-    <div class="page-head"><div><h1>Proposals</h1><p class="lede">Schema changes put up for discussion. The ontology keeps working as it is while people talk. An applied proposal becomes a new version.</p></div>
-      <span class="grow"></span><a class="btn primary" href=${href("proposals", "new")}>Propose a change</a></div>
+    <${PageHead} title="Proposals" lede="Schema changes put up for discussion. The ontology keeps working as it is while people talk. An applied proposal becomes a new version.">
+      <a class="btn primary" href=${href("proposals", "new")}>Propose a change</a><//>
     <${Loading} state=${state}>${all => {
       const list = all.filter(p => !status || p.status === status), cur = id || (list[0] && list[0].id), n = s => all.filter(p => p.status === s).length
       return html`<div><div class="toolbar"><div class="seg"><button aria-pressed=${!status} onClick=${() => go("proposals")}>All<span class="n">${all.length}</span></button>
         ${Object.entries(STATUS).map(([k, l]) => html`<button aria-pressed=${status === k} onClick=${() => go("proposals", null, { status: k })}>${l}<span class="n">${n(k)}</span></button>`)}</div></div>
-      ${!list.length ? html`<div class="panel empty"><b>No proposals${status ? " with this status" : " yet"}</b>Use a proposal when a change deserves a second opinion: merging two classes, renaming something many people use, retiring a property. Small fixes can be made directly.</div>`
+      ${!list.length ? html`<${Empty} title=${`No proposals${status ? " with this status" : " yet"}`}>Use a proposal when a change deserves a second opinion: merging two classes, renaming something many people use, retiring a property. Small fixes can be made directly.<//>`
         : html`<div class="hist"><div class="plist2">${list.map(p => html`<a href=${href("proposals", p.id, status ? { status } : null)} aria-current=${p.id === cur ? "true" : null}><b>${p.title}</b>
             <small><span class="tag ${p.status}">${STATUS[p.status]}</span> ${p.author}, ${when(p.created_at)}</small>
             <small>${plural(p.changes, "change")} · ${p.approvals} in favour${p.objections ? ` · ${p.objections} need changes` : ""} · ${plural(p.comments, "comment")}</small></a>`)}</div>

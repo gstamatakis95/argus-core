@@ -1,6 +1,6 @@
 // Facts: one row component shared by every screen that shows a fact, its inline editor, and the fact explorer.
-import { html, useState, useEffect, useRef, api, act, reviewer, useData, Loading, Pager, StatusFilter, StatusPicker, Status, Lock, Conf, Quote,
-  EntityPicker, ClassSelect, Modal, href, go, plural, toast, factValue, STATUS_LABEL, af, openSource } from "./ui.js"
+import { html, useState, useEffect, api, act, reviewer, useData, Loading, Pager, StatusFilter, StatusPicker, Status, Lock, Conf, Quote, EntityPicker, ClassSelect, Modal, href, go, plural, toast, factValue, STATUS_LABEL, af, openSource, Empty, setStatus } from "./ui.js"
+import { PageHead, KeysButton, useKeys, useCursor } from "./parts.js"
 
 import { Marks, AssignMenu, SavedViews, ExportMenu } from "./team.js"
 import { ChangelogButton } from "./changelog.js"
@@ -17,9 +17,9 @@ export const Triple = ({ f, link = true }) => html`<span class="triple">
 </span>`
 
 // Marks a fact that an agent suggested and a person accepted.
-export const SuggestedBy = ({ f }) => f.suggested_by ? html`<span class="tag why" title="An agent suggested this and a person accepted it">suggested by ${f.suggested_by}</span>` : null
+const SuggestedBy = ({ f }) => f.suggested_by ? html`<span class="tag why" title="An agent suggested this and a person accepted it">suggested by ${f.suggested_by}</span>` : null
 
-export function FactEditor({ f, properties, onDone }) {
+function FactEditor({ f, properties, onDone }) {
   const [pid, setPid] = useState(f.property.id)
   const prop = properties.find(p => p.id === pid) || f.property
   const [obj, setObj] = useState(f.object)
@@ -86,13 +86,13 @@ export function FactBody({ f, properties, quotes = 2, showTriple = true, log = t
       <${Marks} kind="fact" id=${f.id} label=${`${f.subject ? f.subject.name : "?"}, ${f.property.label}, ${factValue(f)}`}/>
     </div>
     ${(f.evidence || []).slice(0, quotes).map(ev => html`<${Quote} ev=${ev} factId=${f.id}/>`)}
-    ${f.evidence_count > quotes && html`<div class="faint small" style="margin-top:3px">and ${plural(f.evidence_count - quotes, "more source")} saying the same</div>`}
-    ${!f.evidence_count && f.origin === "human" && html`<div class="faint small" style="margin-top:3px">Entered by a person, no source quote.</div>`}
+    ${f.evidence_count > quotes && html`<div class="faint small mt1">and ${plural(f.evidence_count - quotes, "more source")} saying the same</div>`}
+    ${!f.evidence_count && f.origin === "human" && html`<div class="faint small mt1">Entered by a person, no source quote.</div>`}
     ${isEditing && html`<${FactEditor} f=${f} properties=${properties} onDone=${() => setEd(false)}/>`}
   </div>`
 }
 
-export async function bulkTag(kind, ids, review) {
+async function bulkTag(kind, ids, review) {
   const r = await act(() => api("/review/tags/bulk", { method: "POST", body: { items: ids.map(id => ({ kind, id, review, reviewer: reviewer() })) } }),
     r => r.failed.length ? `${r.tagged} marked ${STATUS_LABEL[review].toLowerCase()}, ${r.failed.length} could not be changed: ${r.failed[0].error}` : `Marked ${plural(r.tagged, kind, kind === "entity" ? "entities" : null)} ${STATUS_LABEL[review].toLowerCase()}`)
   return r
@@ -109,7 +109,7 @@ export function BulkBar({ kind, ids, clear, children }) {
     <button class="btn" onClick=${() => tag("UNREVIEWED")}>Mark unreviewed</button>
     <${AssignMenu} kind=${kind} ids=${ids} onDone=${clear}/>
     ${children}
-    <button class="btn quiet" style="color:inherit" onClick=${clear}>Clear</button>
+    <button class="btn quiet" onClick=${clear}>Clear</button>
   </div>`
 }
 
@@ -126,7 +126,7 @@ export function AddFact({ subject, properties, onClose }) {
   }
   if (!prop) return html`<${Modal} title="Add a fact" onClose=${onClose}><p>The class of “${subject.name}” has no properties yet. Add one in the ontology first.</p><div class="row"><button class="btn" onClick=${onClose}>Close</button></div><//>`
   return html`<${Modal} title=${`Add a fact about ${subject.name}`} onClose=${onClose}>
-    <div class="editor" style="margin:0"><div class="cols">
+    <div class="editor m0"><div class="cols">
       <label>Property<select class="field" value=${pid} onChange=${e => {
         setPid(e.target.value)
         setObj(null)
@@ -147,63 +147,38 @@ export function FactsView({ query, graph }) {
   const limit = 40
   const [lo, hi] = CONF_RANGE[q.conf] || [null, null]
   const state = useData(() => api("/ui/facts", { params: { ...q, conf: null, flagged: q.flagged || null, min_conf: lo, max_conf: hi, limit } }), [JSON.stringify(q)])
+  const rows = state.data ? state.data.items : [], list = useCursor(rows.length, "fact")
   const [sel, setSel] = useState(new Set())
-  const [cur, setCur] = useState(0)
   const [editing, setEditing] = useState(null)
   const [text, setText] = useState(q.q)
   useEffect(() => setText(q.q), [q.q])
   useEffect(() => {
     setSel(new Set())
-    setCur(0)
+    list.set(0)
   }, [JSON.stringify(q)])
-  const rows = state.data ? state.data.items : []
-  const refs = useRef({})
   const toggle = id => setSel(s => {
     const n = new Set(s)
     n.has(id) ? n.delete(id) : n.add(id)
     return n
   })
-  useEffect(() => {
-    const k = e => {
-      if (e.target.closest("input, textarea, select") || e.metaKey || e.ctrlKey || e.altKey || !rows.length || document.querySelector(".modal")) return
-      const f = rows[cur]
-      const tag = s => f && act(() => api("/review/tags", { method: "POST", body: { kind: "fact", id: f.id, review: s, reviewer: reviewer() } }), `Marked ${STATUS_LABEL[s].toLowerCase()}`)
-      const move = d => {
-        const n = Math.max(0, Math.min(rows.length - 1, cur + d))
-        setCur(n)
-        refs.current[n] && refs.current[n].scrollIntoView({ block: "nearest" })
-      }
-      if (e.key === "j" || e.key === "ArrowDown") {
-        e.preventDefault()
-        move(1)
-      }
-      else if (e.key === "k" || e.key === "ArrowUp") {
-        e.preventDefault()
-        move(-1)
-      }
-      else if (e.key === "a") tag("ACCEPTED")
-      else if (e.key === "x") tag("REJECTED")
-      else if (e.key === "u") tag("UNREVIEWED")
-      else if (e.key === "e" && f) {
-        e.preventDefault()
-        setEditing(f.id)
-      }
-      else if (e.key === " " && f) {
-        e.preventDefault()
-        toggle(f.id)
-      }
-      else if (e.key === "Enter" && f && f.evidence[0]) {
-        const ev = f.evidence[0]
-        openSource(ev.doc_id, [ev.start, ev.end], f.id)
-      }
-    }
-    document.addEventListener("keydown", k)
-    return () => document.removeEventListener("keydown", k)
-  }, [rows, cur])
+  const f = rows[list.cur]
+  const mark = s => f && setStatus("fact", f.id, s)
+  useKeys([
+    ...list.keys,
+    [["a"], "Accept", () => mark("ACCEPTED")],
+    [["x"], "Reject", () => mark("REJECTED")],
+    [["u"], "Mark as unreviewed", () => mark("UNREVIEWED")],
+    [["e"], "Edit", () => f && setEditing(f.id)],
+    [[" "], "Select", () => f && toggle(f.id)],
+    [["Enter"], "Read the source", () => {
+      const ev = f && f.evidence[0]
+      if (ev) openSource(ev.doc_id, [ev.start, ev.end], f.id)
+    }],
+  ])
   const props = graph.properties
   return html`<div>
-    <div class="page-head"><div><h1>Facts</h1><p class="lede">Every statement the agents extracted, with the words it came from. All of it is usable now. Correct what is wrong when you see it.</p></div>
-      <span class="grow"></span><${GuideButton} parts=${["facts", "changes"]}/><${SavedViews} view="facts" query=${q}/><${ExportMenu} what="facts" params=${{ ...q, conf: null, offset: null, min_conf: lo, max_conf: hi }}/></div>
+    <${PageHead} title="Facts" lede="Every statement the agents extracted, with the words it came from. All of it is usable now. Correct what is wrong when you see it.">
+      <${GuideButton} parts=${["facts", "changes"]}/><${SavedViews} view="facts" query=${q}/><${ExportMenu} what="facts" params=${{ ...q, conf: null, offset: null, min_conf: lo, max_conf: hi }}/><//>
     <div class="toolbar">
       <form onSubmit=${e => {
         e.preventDefault()
@@ -214,12 +189,12 @@ export function FactsView({ query, graph }) {
       <${ClassSelect} classes=${graph.classes} value=${q.class_id} onChange=${v => set({ class_id: v })}/>
       <select class="field" value=${q.conf} onChange=${e => set({ conf: e.target.value })} aria-label="Confidence">${Object.entries(CONF).map(([k, v]) => html`<option value=${k}>${v}</option>`)}</select>
       <select class="field" value=${q.state} onChange=${e => set({ state: e.target.value })} aria-label="Which facts"><option value="live">Current facts</option><option value="all">Include replaced and rejected</option><option value="superseded">Replaced only</option></select>
-      <label class="row" style="gap:.375rem"><input type="checkbox" checked=${q.flagged === "true"} onChange=${e => set({ flagged: e.target.checked ? "true" : "" })}/>Needs a look</label>
+      <label class="row g1"><input type="checkbox" checked=${q.flagged === "true"} onChange=${e => set({ flagged: e.target.checked ? "true" : "" })}/>Needs a look</label>
     </div>
     <div class="toolbar">
       <${StatusFilter} value=${q.review} counts=${state.data ? state.data.facets.review : {}} onChange=${v => set({ review: v })}/>
       <span class="grow"></span>
-      <span class="help"><kbd>j</kbd> <kbd>k</kbd> move, <kbd>a</kbd> accept, <kbd>x</kbd> reject, <kbd>e</kbd> edit, <kbd>space</kbd> select, <kbd>enter</kbd> read source</span>
+      <${KeysButton}/>
     </div>
     <div class="panel"><${Loading} state=${state}>${d => d.items.length ? html`<table class="list">
       <thead><tr><th class="check"><input type="checkbox" aria-label="Select all on this page" checked=${rows.length && rows.every(f => sel.has(f.id))}
@@ -230,8 +205,8 @@ export function FactsView({ query, graph }) {
         <th>Status</th></tr></thead>
       <tbody>${d.items.map((f, i) => {
         const gone = f.state !== "committed" && f.state !== "pending"
-        return html`<tr key=${f.id} ref=${el => refs.current[i] = el}
-            class="${sel.has(f.id) ? "sel" : ""} ${i === cur ? "cur" : ""} ${gone ? "gone" : ""}" onClick=${() => setCur(i)}>
+        return html`<tr key=${f.id} ref=${list.ref(i)}
+            class="${sel.has(f.id) ? "sel" : ""} ${i === list.cur ? "cur" : ""} ${gone ? "gone" : ""}" onClick=${() => list.set(i)}>
           <td class="check"><input type="checkbox" aria-label="Select this fact" checked=${sel.has(f.id)} onChange=${() => toggle(f.id)}/></td>
           <td><${Triple} f=${f}/>
             <div class="fact-meta">
@@ -251,7 +226,7 @@ export function FactsView({ query, graph }) {
           <td>${f.origin === "agent" ? html`<${Conf} value=${f.confidence}/>` : html`<span class="faint small">${f.origin === "suggested" ? "accepted" : "by hand"}</span>`}</td>
           <td><${StatusPicker} kind="fact" id=${f.id} status=${f.review}/></td></tr>`
       })}</tbody></table>`
-      : html`<div class="empty"><b>No facts match these filters</b>Clear a filter, or run the agents from the overview to extract more.</div>`}<//></div>
+      : html`<${Empty} title="No facts match these filters" inside>Clear a filter, or run the agents from the overview to extract more.<//>`}<//></div>
     ${state.data && html`<${Pager} total=${state.data.total} offset=${+q.offset} limit=${limit} noun="fact" onChange=${o => go("facts", null, { ...q, offset: o })}/>`}
     <${BulkBar} kind="fact" ids=${[...sel]} clear=${() => setSel(new Set())}/>
   </div>`
