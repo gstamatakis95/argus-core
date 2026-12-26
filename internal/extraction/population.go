@@ -214,9 +214,6 @@ func (pp *population) settle(ctx context.Context, dx *DocExtraction) error {
 	}
 	stats, keys, unmapped := maps.Clone(pp.stats), slices.Clone(pp.keys), len(pp.unmapped)
 	pp.writes = nil
-	if err := pp.supportedToo(ctx, dx); err != nil {
-		return err
-	}
 	if err := pp.document(ctx, dx); err != nil {
 		return err
 	}
@@ -244,24 +241,6 @@ func (pp *population) settle(ctx context.Context, dx *DocExtraction) error {
 	case dx.Failed > 0:
 		pp.inc("chunks_failed", dx.Failed)
 		pp.failed = append(pp.failed, dx.DocID)
-	}
-	return nil
-}
-
-// supportedToo adds the facts that name their object in other words than their quote, once the backend agrees that the
-// quote supports them.
-func (pp *population) supportedToo(ctx context.Context, dx *DocExtraction) error {
-	for _, f := range dx.Reworded {
-		ok, _, err := pp.be.Verify(ctx, f, f.Quote)
-		if err != nil {
-			return err
-		}
-		if !ok {
-			pp.inc("dropped_ungrounded", 1)
-			continue
-		}
-		pp.inc("reworded", 1)
-		dx.Facts = append(dx.Facts, f)
 	}
 	return nil
 }

@@ -37,8 +37,7 @@ type Docs interface {
 }
 
 // DocExtraction is what was read from one document, with document-level offsets. Failed counts the chunks that could
-// not be read, and Stamp is the one of the text that was. Reworded are facts whose quote does not name their object,
-// which count only once the quote was checked to support them.
+// not be read, and Stamp is the one of the text that was.
 type DocExtraction struct {
 	DocID      string
 	SourceType string
@@ -47,7 +46,6 @@ type DocExtraction struct {
 	Revision   int
 	Mentions   []Mention
 	Facts      []*RawFact
-	Reworded   []*RawFact
 	Hints      []TypeHint
 	Dropped    int
 	Failed     int
@@ -112,7 +110,7 @@ func ExtractDocument(ctx context.Context, docs Docs, be Backend, docID string, s
 			}
 			if !seenF[k] {
 				seenF[k] = true
-				out.file(f)
+				out.Facts = append(out.Facts, f)
 			}
 		}
 		for _, h := range ex.Hints {
@@ -121,15 +119,6 @@ func ExtractDocument(ctx context.Context, docs Docs, be Backend, docID string, s
 		}
 	}
 	return out, nil
-}
-
-// file takes in a fact by whether its quote names its object.
-func (dx *DocExtraction) file(f *RawFact) {
-	if f.Reworded {
-		dx.Reworded = append(dx.Reworded, f)
-		return
-	}
-	dx.Facts = append(dx.Facts, f)
 }
 
 // about is the document as far as the time of its facts depends on it.

@@ -167,26 +167,8 @@ func EvidenceText(quote, context string) string {
 	return quote
 }
 
-// named tells whether the quote of a fact names its object, or refers to one that the text names.
-func (f *RawFact) named(ntext string, speakers map[string]bool) bool {
-	nq, target := textutil.NormText(f.Quote), f.target()
-	if target == "" || strings.Contains(nq, textutil.NormText(target)) ||
-		strings.Contains(strings.ReplaceAll(nq, " ", ""), NameKey(target)) {
-		return true
-	}
-	return f.HasObject && strings.Contains(ntext, textutil.NormText(target)) &&
-		(pronounRx.search(f.Quote) != nil || speakers[target])
-}
-
-// canReword tells whether a fact may name its object in other words than its quote, "knee injury" for "messed up my
-// knee". Only a model that reads words does that, and a number or a date is what the text writes.
-func (f *RawFact) canReword() bool {
-	return f.Sentence != "" && (f.HasObject || f.Datatype == "" || f.Datatype == "string")
-}
-
 // ground keeps the facts whose quote occurs in the chunk and names their arguments, repairing spans whose offsets
-// are off, and the mentions found where they say. Facts whose object a model named in other words are
-// marked. It returns what it kept and how many facts it dropped.
+// are off, and the mentions found where they say. It returns what it kept and how many facts it dropped.
 func ground(text string, ex *Extraction) (*Extraction, int) {
 	out := &Extraction{Hints: ex.Hints}
 	dropped := 0
@@ -201,9 +183,16 @@ func ground(text string, ex *Extraction) (*Extraction, int) {
 			dropped++
 			continue
 		}
-		if f.Reworded = !f.named(ntext, speakers); f.Reworded && !f.canReword() {
-			dropped++
-			continue
+		nq := textutil.NormText(f.Quote)
+		target := f.target()
+		if target != "" && !strings.Contains(nq, textutil.NormText(target)) &&
+			!strings.Contains(strings.ReplaceAll(nq, " ", ""), NameKey(target)) {
+			referred := f.HasObject && strings.Contains(ntext, textutil.NormText(target)) &&
+				(pronounRx.search(f.Quote) != nil || speakers[target])
+			if !referred {
+				dropped++
+				continue
+			}
 		}
 		f.Context = contextOf(text, f.Start)
 		out.Facts = append(out.Facts, f)

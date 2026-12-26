@@ -10,10 +10,9 @@ Rules
   something is not using it. When the schema only has a property for the deed itself, the status tells the difference.
 - "sentence" restates the fact so that it can stand alone in a list, long after the text is gone. Call people and things
   by the names the text has for them. Put what they point to in the place of words that only work inside the text
-  ("there", "the other one"). Whenever the text says when something happened or is to happen, outright or by a word such
-  as "yesterday" or "next month", write the day, or else the month or the year, counted from the date of the document,
-  and with the year. When the text tells what led to it or how it turned out, include that. Take over numbers and
-  particulars unchanged, and leave open what the text leaves open.
+  ("there", "the other one", "next month"), and count days from the date of the document. When the text tells what led
+  to it or how it turned out, include that. Take over numbers and particulars unchanged, and leave open what the text
+  leaves open.
 - Resolve pronouns and "we", "they", "it" to the entity name they refer to, using the speaker labels.
 - In a transcript, a speaker label ("Speaker 2", "Agent") is that participant's name until the text gives another
   one. "I", "me" and "my" are the speaker of the turn; "you" is the participant being addressed. A relation that a
