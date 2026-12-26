@@ -14,7 +14,7 @@ const KIND_HELP = {
   assertion: "The agents extracted this but were not sure. It is live, confirm or fix it.",
   audit: "A random sample of confident facts. Your answers teach the service how far to trust its own confidence.",
   conflict: "Two sources disagree about a value that can only have one.",
-  violation: "This fact does not fit the ontology as it now stands.",
+  violation: "This fact does not fit the ontology as it now stands. When the only trouble is that a relation joins other kinds of things, one fact stands here for all like it. Widen the relation in the ontology and they all fit.",
   retype: "The same name was seen under two classes.",
   lock_conflict: "The agents wanted to change something you locked. Nothing was changed.",
   planned_conflict: "This works today, but not once a change you planned takes effect. The planned change won, and nothing else was changed.",

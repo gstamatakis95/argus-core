@@ -11,7 +11,9 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"slices"
 	"sort"
+	"strings"
 
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
 	"github.com/gstamatakis95/argus-core/internal/kit/basic"
@@ -702,11 +704,39 @@ func (w *writer) queue(ctx context.Context, id, status, reason string) error {
 	if len(w.violations) > 0 {
 		w.stats["violations_queued"]++
 	}
+	if shown, err := w.shown(ctx); err != nil || shown {
+		return err
+	}
 	conf := w.f.Confidence
 	_, err := w.k.review.AddItem(ctx, Item{Kind: kind, TargetID: id, Status: "open", Confidence: conf,
 		Priority: basic.Round(1-math.Abs(conf-0.5), 3), Payload: map[string]any{"violations": anyList(w.violations),
-			"quote": quote, "doc_id": doc}})
+			"property": w.p.ID, "quote": quote, "doc_id": doc}})
 	return err
+}
+
+// shown tells whether an open item already asks what this fact would ask: whether its property may join things of
+// these kinds. That is one question about the ontology, however many facts raise it. What a person wrote always gets
+// an item of its own.
+func (w *writer) shown(ctx context.Context) (bool, error) {
+	if w.f.Origin != "agent" || !OnlyKinds(anyList(w.violations)) {
+		return false, nil
+	}
+	items, err := w.k.review.Items(ctx, "violation")
+	if err != nil {
+		return false, err
+	}
+	return slices.ContainsFunc(items, func(it Item) bool {
+		return it.Status == "open" && loose.String(it.Payload["property"]) == w.p.ID &&
+			slices.Equal(store.List(it.Payload, "violations"), anyList(w.violations))
+	}), nil
+}
+
+// OnlyKinds tells whether all that speaks against a fact is that its ends are of other kinds than its property was made
+// for. That is a doubt about the ontology and not about what was said.
+func OnlyKinds(violations []any) bool {
+	return len(violations) > 0 && !slices.ContainsFunc(violations, func(v any) bool {
+		return !strings.HasPrefix(loose.String(v), "domain: ") && !strings.HasPrefix(loose.String(v), "range: ")
+	})
 }
 
 // AfterPopulation runs the passes in order (resolution, contradiction, summaries), each in its mode, and returns
