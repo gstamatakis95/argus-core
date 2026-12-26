@@ -1,4 +1,4 @@
-// Browser test for active learning: the review queue that re-scores itself from verdicts, and the Learning screen.
+// Browser test for active learning: the review queue that re-scores itself from verdicts, and the Trust screen.
 // Drives the real UI and checks every claim on screen against the API.
 //
 //   ARGUS_DATABASE_URL=postgres://localhost/learn argus demo --team --set sign_in.open=true --domain insurance_claims --addr 127.0.0.1:8767 &     (a throwaway database: this test edits it)
@@ -42,11 +42,11 @@ async function main() {
   await page.goto(base + "/")
   await page.evaluate(() => localStorage.setItem("reviewer", "George"))
 
-  // ---- the Learning screen opens with the history the demo team left ----
+  // ---- the Trust screen opens with the history the demo team left ----
   const d0 = await get("/ui/learn")
   check("the demo has a review history", d0.labels >= 10 && d0.trend.length === d0.labels, JSON.stringify([d0.labels, d0.trend.length]))
-  await open("learning")
-  check("Learning is a tab of Quality", await page.locator(".tabs a", { hasText: "Learning" }).count() === 1)
+  await open("trust")
+  check("Trust is a tab of Quality", await page.locator(".tabs a", { hasText: "Trust" }).count() === 1)
   const tiles = await page.locator(".learn .tile b").allTextContents()
   check("tiles: verdicts taken in", tiles[0] === String(d0.labels), tiles[0])
   check("tiles: verdicts foreseen, against out of the box", tiles[1] === `${d0.skill.all.foreseen} of ${d0.skill.all.n}` &&
@@ -116,8 +116,8 @@ async function main() {
   await settle()
   check("and back", await page.locator(".lchip").count() > 0)
 
-  // ---- act on a pattern from the Learning screen ----
-  await open("learning")
+  // ---- act on a pattern from the Trust screen ----
+  await open("trust")
   check("the latest verdict is shown with what it moved", (await page.locator(".lastv").textContent()).includes("Rejected"))
   await snap("05-latest-verdict")
   const d1 = await get("/ui/learn")

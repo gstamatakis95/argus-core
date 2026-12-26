@@ -7,19 +7,17 @@ export const MENU = [
   ["Knowledge", [["entities", "Entities"], ["facts", "Facts"], ["graph", "Graph"], ["timeline", "Timeline"], ["sources", "Sources"], ["live", "Live documents"], ["ontology", "Ontology"]]],
   ["Work", [["inbox", "Inbox"], ["review", "Review"], ["automations", "Automations"]]],
   ["Checks", [["quality", "Quality"], ["history", "History"]]],
-  ["Setup", [["team", "People"], ["connect", "Connect an agent"], ["guidance", "Prompts and guidance"]]],
+  ["Setup", [["people", "People"], ["connect", "Connect an agent"], ["guidance", "Prompts and guidance"]]],
 ]
 
 // A place with several screens shows them as tabs. The key is its link in the menu. A tab is a screen, a label, and
 // the query when several tabs are one screen.
 export const TABS = {
-  timeline: [["timeline", "Play back"], ["time", "Compare two days"]],
   ontology: [["ontology", "Map"], ["glossary", "Glossary"], ["merge", "Merge"], ["standards", "Standards"], ["reasoner", "Reasoner"]],
   inbox: [["inbox", "For you"], ["alerts", "Alerts"], ["discussions", "Discussions"]],
-  review: [["review", "Next"], ["review", "Suggested by agents", { tab: "suggestions" }], ["review", "Doubts", { tab: "doubts" }], ["review", "Conflicts", { tab: "conflicts" }],
+  review: [["review", "Next"], ["review", "Suggested by agents", { tab: "suggestions" }], ["review", "Conflicts", { tab: "conflicts" }],
     ["review", "Schema changes", { tab: "schema" }], ["proposals", "Proposals"]],
-  quality: [["quality", "Progress"], ["tests", "Answer tests"], ["learning", "Learning"]],
-  team: [["team", "Team"], ["people", "People and access"]],
+  quality: [["quality", "Progress"], ["trust", "Trust"], ["tests", "Answer tests"]],
 }
 
 const LINKS = MENU.flatMap(([, links]) => links)

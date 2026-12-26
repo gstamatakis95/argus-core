@@ -1,4 +1,4 @@
-// Browser test for People and access: people and agents with their tokens, a role on one namespace, teams, roles of
+// Browser test for People: people and agents with their tokens, a role on one namespace, teams, roles of
 // one's own, the access log and a second workspace. Drives the real UI and checks every write through the API.
 //
 //   ARGUS_DATABASE_URL=memory:// argus demo --team --set sign_in.open=true --addr 127.0.0.1:8766 &     (a throwaway database: this test edits it)

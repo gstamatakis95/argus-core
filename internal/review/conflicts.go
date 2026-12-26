@@ -1,6 +1,6 @@
 // Trouble in the data (team.conflicts, team._dup_pairs, team._value_conflicts and active.clashing): several current
 // values where a property takes one, a statement both asserted and denied, entities that look like one and
-// agent ops refused on locked elements.
+// what the agents ask.
 
 package review
 
@@ -152,12 +152,38 @@ func (r *Review) dupPairs(ctx context.Context, v *view, limit int) ([]DupPair, e
 			}
 		}
 	}
-	p := pairer{v: v, names: names, noDup: noDup, seen: map[[2]string]bool{}}
+	asked, err := r.askedPairs(ctx)
+	if err != nil {
+		return nil, err
+	}
+	p := pairer{v: v, names: names, noDup: noDup, seen: asked}
 	for _, t := range tokens {
 		p.block(block[t])
 	}
 	sort.SliceStable(p.out, func(i, j int) bool { return p.out[i].Score > p.out[j].Score })
 	return p.out[:min(limit, len(p.out))], nil
+}
+
+// askedPairs are the pairs of entities that the agents ask about already, with what they found out about them.
+func (r *Review) askedPairs(ctx context.Context) (map[[2]string]bool, error) {
+	rows, err := r.st.Rows(ctx, Items, store.Query{Where: expr.And(InState(StateOpen), expr.Eq("kind", "duplicate"))})
+	if err != nil {
+		return nil, err
+	}
+	out := map[[2]string]bool{}
+	for _, row := range rows {
+		if p := store.Strings(store.Map(row, "payload"), "pair"); len(p) == 2 {
+			out[[2]string{min(p[0], p[1]), max(p[0], p[1])}] = true
+		}
+	}
+	return out, nil
+}
+
+// Asks finds the open items that need more than a yes or no about one fact. The other items are about a fact that waits
+// in the work queue anyway.
+func Asks() expr.Expr {
+	return expr.And(InState(StateOpen), expr.In("kind", "duplicate", "contradiction", "retype", "violation",
+		"lock_conflict", "planned_conflict"))
 }
 
 // pairer scores the pairs of one name block at a time.
@@ -234,7 +260,7 @@ func (r *Review) liveFacts(ctx context.Context) ([]store.Row, []store.Row, error
 }
 
 // Conflicts counts what the conflicts screen lists: values, contradictions, duplicates, the classes and properties
-// that may be one, and lock conflicts.
+// that may be one, and what the agents ask.
 func (r *Review) Conflicts(ctx context.Context) (map[string]int, error) {
 	v, err := r.look(ctx)
 	if err != nil {
@@ -253,14 +279,13 @@ func (r *Review) Conflicts(ctx context.Context) (map[string]int, error) {
 	if err != nil {
 		return nil, err
 	}
-	locks, err := r.st.Count(ctx, Items, expr.And(InState(StateOpen),
-		expr.Eq("kind", "lock_conflict")))
+	asks, err := r.st.Count(ctx, Items, Asks())
 	if err != nil {
 		return nil, err
 	}
 	out := map[string]int{"values": len(many), "contradictions": len(both), "duplicates": len(dups),
-		"schema": len(near), "locks": locks}
-	out["total"] = out["values"] + out["contradictions"] + out["duplicates"] + out["schema"] + out["locks"]
+		"schema": len(near), "asks": asks}
+	out["total"] = out["values"] + out["contradictions"] + out["duplicates"] + out["schema"] + out["asks"]
 	return out, nil
 }
 

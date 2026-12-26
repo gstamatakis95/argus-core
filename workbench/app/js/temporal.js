@@ -1,7 +1,6 @@
 // Both time axes in the workbench: the time bar that moves every screen to a point in time, an entity's
-// timeline, the valid-by-known chart of one property, and the compare screen.
-import { named, html, useState, useEffect, useRef, useMemo, api, useData, useOutside, bus, href, timeView, Modal, Loading, plural, Empty } from "./ui.js"
-import { PageHead } from "./parts.js"
+// timeline, and the valid-by-known chart of one property.
+import { html, useState, useEffect, useRef, useMemo, api, useData, useOutside, bus, href, timeView, Modal, Loading, Empty } from "./ui.js"
 import { ms, day, moment, span, FactHistory } from "./changelog.js"
 
 const DAY = 86400000
@@ -10,7 +9,6 @@ const localInput = iso => {
   const d = new Date(iso)
   return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
 }
-const WHO = { human: "a person", agent: "the agents", seed: "the seed schema", system: "the system" }
 
 function useTime() {
   const [t, set] = useState(timeView.get())
@@ -43,7 +41,7 @@ export function TimeBar() {
         <input type="range" min="0" max=${marks.length} value=${idx} onInput=${e => setTx(+e.target.value)} aria-label="Moment of knowledge"/>
         <span class="row small"><span class="faint">${moment(marks[0] + "Z")}</span><span class="grow"></span><span class="faint">now</span></span></label>`}
       <div class="row"><button class="btn sm" disabled=${!active} onClick=${() => timeView.set({})}>Back to now</button>
-        <a class="btn sm quiet" href=${href("time")} onClick=${() => setOpen(false)}>Compare two points</a></div>
+        <a class="btn sm quiet" href=${href("timeline")} onClick=${() => setOpen(false)}>Play back and compare</a></div>
     </div>`}
   </div>`
 }
@@ -150,10 +148,6 @@ export function EntityTimeline({ entityId }) {
   </section>`
 }
 
-// The fields of a version that the compare screen names, null for the ones it leaves out.
-const FIELD = { valid: "when it was true", valid_from: null, valid_to: null, status: "state", confidence: "confidence", locked: "locked", features: null,
-  object_id: "points to", value: "value", value_norm: null, property_id: "property", subject_id: "subject", assertion_status: "reading", merged_into: "merged into", ontology_version: null }
-
 // ---- both axes at once: what we believed (up) about when it was true (across) ---------------------------
 const COLORS = ["var(--c0)", "var(--c1)", "var(--c2)", "var(--c3)", "var(--c4)", "var(--c5)", "var(--c6)", "var(--c7)"]
 function PlaneDialog({ entityId, lane, onClose }) {
@@ -189,45 +183,4 @@ function PlaneDialog({ entityId, lane, onClose }) {
         : "Read a row across to see the timeline as we understood it at that moment. Read a column upward to see how our belief about one day changed. The top row is what we believe now."}</p></div>`
     }}<//>
     <div class="row"><span class="grow"></span><button class="btn quiet" onClick=${onClose}>Close</button></div></div><//>`
-}
-
-// ---- compare two points -----------------------------------------------------------------------------
-const KINDS = [["assertions", "Facts"], ["entities", "Entities"], ["class", "Classes"], ["property", "Properties"], ["evidence", "Evidence"], ["review_tags", "Review status"]]
-function PointInput({ label, value, onChange }) {
-  return html`<fieldset class="point"><legend>${label}</legend>
-    <label class="small">The world on <input class="field" type="date" value=${value.valid || ""} onInput=${e => onChange({ ...value, valid: e.target.value })}/></label>
-    <label class="small">As we knew it on <input class="field" type="datetime-local" value=${localInput(value.tx)} onInput=${e => onChange({ ...value, tx: e.target.value ? new Date(e.target.value).toISOString() : "" })}/></label>
-    <span class="faint small">${value.valid || value.tx ? "" : "Empty means today, with everything we know."}</span></fieldset>`
-}
-
-export function TimeView({ query }) {
-  const [a, setA] = useState({ valid: query.from_valid || "", tx: query.from_tx || "" }), [b, setB] = useState({ valid: query.to_valid || "", tx: query.to_tx || "" })
-  const [kind, setKind] = useState(query.kind || "assertions")
-  const [axes, setAxes] = useState(null)
-  useEffect(() => { api("/temporal/axes").then(x => {
-    setAxes(x)
-    if (!query.from_tx && !query.from_valid && x.tx_marks.length > 1) setA(v => (v.tx || v.valid ? v : { ...v, tx: new Date(new Date(x.tx_marks[Math.floor(x.tx_marks.length / 2)].at + "Z").getTime() + 999).toISOString() }))
-  }, () => {}) }, [])
-  const same = a.valid === b.valid && a.tx === b.tx
-  const state = useData(() => same ? Promise.resolve(null) : api("/temporal/diff", { params: { kind, from_valid: a.valid, from_tx: a.tx, to_valid: b.valid, to_tx: b.tx } }), [kind, a.valid, a.tx, b.valid, b.tx])
-  const check = useData(() => api("/temporal/check"), [])
-  const line = v => html`<li><span>${v.label || v.id}</span><span class="faint small">${v.kind === "assertions" ? "true " + span(v.valid_from, v.valid_to) : ""}</span>
-    ${v.kind === "assertions" && html`<a class="link small" href=${href("entities", v.fact.subject_id)}>open</a>`}</li>`
-  const axis = a.tx !== b.tx && a.valid === b.valid ? "Only our knowledge differs between the two points, so this is what we learned or corrected."
-    : a.tx === b.tx && a.valid !== b.valid ? "Only the day differs, so this is how the world changed between the two days, as far as we know." : "Both the day and our knowledge differ."
-  return html`<div>
-    <${PageHead} title="Compare two days" lede="Pick two points in time to see what differs between them. The clock in the top bar moves every other screen to a point in time."/>
-    <div class="row points"><${PointInput} label="From" value=${a} onChange=${setA}/><span class="arrow" aria-hidden="true">→</span><${PointInput} label="To" value=${b} onChange=${setB}/>
-      <div class="seg" role="group" aria-label="What to compare">${KINDS.map(([k, l]) => html`<button aria-pressed=${kind === k} onClick=${() => setKind(k)}>${l}</button>`)}</div></div>
-    ${same ? html`<${Empty} title="The two points are the same" inside>Change a date on either side.<//>` : html`<${Loading} state=${state}>${d => d && html`<div>
-      <p class="dim mt3 mb2">${axis} ${plural(d.added.length, "thing")} appeared, ${d.removed.length} went away, ${d.changed.length} changed.</p>
-      <div class="diff3">
-        <section class="panel"><header><h2>Appeared</h2><span class="count">${d.added.length}</span></header><ul>${d.added.slice(0, 200).map(line)}${!d.added.length && html`<li class="faint">Nothing</li>`}</ul></section>
-        <section class="panel"><header><h2>Went away</h2><span class="count">${d.removed.length}</span></header><ul>${d.removed.slice(0, 200).map(line)}${!d.removed.length && html`<li class="faint">Nothing</li>`}</ul></section>
-        <section class="panel"><header><h2>Changed</h2><span class="count">${d.changed.length}</span></header><ul>${d.changed.slice(0, 200).map(c => html`<li><span>${c.label}</span>
-          <span class="faint small">${Object.entries(c.fields).filter(([k]) => FIELD[k] !== null && k !== "created_at").slice(0, 4).map(([k, f]) => k === "valid" ? `true ${span(...f.from)} became ${span(...f.to)}` : `${FIELD[k] || k}: ${JSON.stringify(f.from)} became ${JSON.stringify(f.to)}`).join(", ")}${c.author ? ` (by ${named(c.author)})` : ""}</span></li>`)}${!d.changed.length && html`<li class="faint">Nothing</li>`}</ul></section>
-      </div></div>`}<//>`}
-    <p class="small faint mt4">${axes ? `${axes.versions.toLocaleString()} versions on record. Nothing is ever overwritten: a change closes the old version and adds a new one.` : ""}
-      ${check.data ? (check.data.ok ? " The record is consistent: no moment has two answers." : " Warning: the consistency check found problems. See /temporal/check.") : ""}</p>
-  </div>`
 }

@@ -82,7 +82,7 @@ A limit says how many requests, tokens or both may go to models in a minute. A c
 | --- | --- | --- |
 | Everybody's | the operator | `models.limits` in [argus.yaml](configuration.md#the-file) |
 | Those of each workspace | the operator | the same, with `each_workspace: true` |
-| Those of one workspace | whoever manages the settings of the whole workspace | People and access, under Workspaces, or `SetLimits` |
+| Those of one workspace | whoever manages the settings of the whole workspace | People, under Workspaces, or `SetLimits` |
 | Those of one namespace | whoever manages its settings | `SetLimits` with `REACH_NAMESPACE` |
 
 All of them hold at the same time, so a workspace can lower what it may use and never raise it. Limits are kept in the database: every process that uses the same one shares them. With `memory://` each process has limits of its own.

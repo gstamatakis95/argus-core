@@ -2,7 +2,7 @@
 import { doer, html, useState, api, act, reviewer, useData, Loading, href, go, plural, when, Empty } from "./ui.js"
 import { PageHead, askFirst } from "./parts.js"
 import { DiffLines } from "./proposals.js"
-import { Person } from "./team.js"
+import { Person, Avatar, MemberSelect } from "./team.js"
 
 const FIELD = { label: "name", definition: "definition", parent: "parent class", aliases: "other names", domain: "belongs to", range: "points to", cardinality: "how many values",
   status: "status", locked: "lock", disjoint_with: "mutually exclusive with", key: "identifying property", merged_into: "merged into", enum_values: "allowed values", examples: "examples", origin: "author" }
@@ -85,6 +85,22 @@ const NOUN = { assert: ["fact recorded", "facts recorded"], add_entity: ["entity
   supersede: ["value replaced", "values replaced"], approve: ["fact accepted", "facts accepted"], retract: ["fact rejected", "facts rejected"], merge_entities: ["entity merged", "entities merged"] }
 const summary = g => Object.entries(g.kinds).map(([k, n]) => NOUN[k] ? `${n} ${NOUN[k][n === 1 ? 0 : 1]}` : `${n} × ${k.replace(/_/g, " ")}`).join(", ")
 
+const EVENT = { edit: "Corrections", comment: "Comments", assign: "Assignments", proposal: "Proposals", vote: "Votes", owner: "Ownership", resolve: "Resolved", member: "Team" }
+
+// What people did: corrections, comments, assignments and proposals, for everybody or one person.
+function Activity({ query }) {
+  const who = query.member || "", kind = query.kind || ""
+  const state = useData(() => api("/ui/team/activity", { params: { member: who, kind } }), [who, kind])
+  const set = patch => go("history", null, { tab: "people", member: who, kind, ...patch })
+  return html`<div>
+    <div class="toolbar"><${MemberSelect} value=${who} none="Everyone" onChange=${v => set({ member: v || "" })}/>
+      <select class="field" value=${kind} onChange=${e => set({ kind: e.target.value })} aria-label="Kind of activity"><option value="">Everything</option><option value="edits">Corrections</option><option value="comment">Comments</option>
+        <option value="assign">Assignments</option><option value="proposal">Proposals</option><option value="owner">Ownership</option></select></div>
+    <${Loading} state=${state}>${d => d.items.length ? html`<div class="notes wide">${d.items.map(e => html`<a href=${e.link || null}><${Avatar} name=${e.actor} size=${22}/>
+        <span><span><b>${e.actor}</b> ${e.text}</span><time>${when(e.at)} · ${EVENT[e.kind] || e.kind}</time></span></a>`)}</div>`
+      : html`<${Empty} title="Nothing yet">Corrections, comments, assignments and proposals made by people show up here as they happen.<//>`}<//></div>`
+}
+
 function Compare({ query, graph }) {
   const versions = useData(() => api("/ui/versions"), [])
   return html`<${Loading} state=${versions}>${list => {
@@ -112,13 +128,13 @@ function CompareBody({ from, to }) {
   }}<//>`
 }
 
+const TABS = { versions: ["Ontology versions", Versions], compare: ["Compare two versions", Compare], log: ["All changes", Log], people: ["What people did", Activity] }
+
 export function HistoryView({ id, query, graph }) {
-  const tab = query.tab || "versions"
+  const tab = TABS[query.tab] ? query.tab : "versions", Tab = TABS[tab][1]
   return html`<div>
-    <${PageHead} title="History" lede="Nothing is ever erased. Every version of the ontology can be opened, compared and undone, and every change to an entity or fact is on record with who made it."/>
-    <div class="toolbar"><div class="seg"><button aria-pressed=${tab === "versions"} onClick=${() => go("history")}>Ontology versions</button>
-      <button aria-pressed=${tab === "compare"} onClick=${() => go("history", null, { tab: "compare" })}>Compare two versions</button>
-      <button aria-pressed=${tab === "log"} onClick=${() => go("history", null, { tab: "log" })}>Activity log</button></div></div>
-    ${tab === "versions" ? html`<${Versions} id=${id} graph=${graph}/>` : tab === "compare" ? html`<${Compare} query=${query} graph=${graph}/>` : html`<${Log} query=${query}/>`}
+    <${PageHead} title="History" lede="Nothing is ever erased. Every version of the ontology can be opened, compared and undone, and every change is on record with who made it."/>
+    <div class="toolbar"><div class="seg" role="group" aria-label="What to show">${Object.entries(TABS).map(([k, [label]]) => html`<button aria-pressed=${tab === k} onClick=${() => go("history", null, k === "versions" ? null : { tab: k })}>${label}</button>`)}</div></div>
+    <${Tab} id=${id} query=${query} graph=${graph}/>
   </div>`
 }

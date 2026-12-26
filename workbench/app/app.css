@@ -472,7 +472,6 @@ a.tile:hover { border-color: var(--ink-3); }
 table.cov .bar.none, .bar.none { background: var(--line-2); height: 3px; } .bar i { display: block; min-width: 2px; }
 .bar i.UNREVIEWED { background: var(--line); } .bar i.ACCEPTED { background: var(--green); } .bar i.REJECTED { background: var(--rose); }
 table.cov td { vertical-align: middle; } table.cov .bar { height: .5rem; }
-.bands { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: .5rem .75rem; align-items: center; } .bands .bar { background: none; height: .875rem; }
 .cols14 { display: grid; grid-template-columns: repeat(14, 1fr); gap: .375rem; align-items: end; height: 9.375rem; border-bottom: 1px solid var(--line); padding-bottom: 1.25rem; position: relative; }
 .cols14 > div { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; position: relative; }
 .cols14 i { display: block; width: min(1.375rem, 70%); background: var(--blue); border-radius: var(--r) var(--r) 0 0; }
@@ -554,12 +553,6 @@ svg .grid { stroke: var(--line-2); } svg .rule { stroke: var(--line-2); } svg .t
 .clog .seg { flex-wrap: wrap; } .clog .seg button { white-space: normal; text-align: left; }
 .clog .kind { font-weight: 600; } .clog time { white-space: nowrap; } .clog .what { overflow-wrap: anywhere; } .clog .what s, .clog .what .to { color: var(--ink-3); }
 .plane svg { display: block; }
-.points { align-items: stretch; flex-wrap: wrap; gap: .75rem; } .points .arrow { align-self: center; font-size: var(--t-xl); color: var(--ink-3); } .points .seg { align-self: flex-end; }
-.point { border: 1px solid var(--line); border-radius: var(--r); padding: .5rem .75rem .625rem; display: grid; gap: .375rem; background: var(--sheet); min-width: 15.625rem; margin: 0; }
-.point legend { font-weight: 600; padding: 0 .25rem; } .point label { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
-.diff3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .875rem; align-items: start; } @media (max-width: 1100px) { .diff3 { grid-template-columns: 1fr; } }
-.diff3 ul { list-style: none; margin: 0; padding: .25rem .875rem .625rem; max-height: 60vh; overflow: auto; } .diff3 li { padding: .375rem 0; border-bottom: 1px solid var(--line-2); display: grid; gap: 1px; } .diff3 li:last-child { border: 0; }
-.diff3 header .count { margin-left: auto; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 
 /* ---- adding files: the drop layer, the tray, the strip on Sources ---- */
 .droplayer { position: fixed; inset: 0; z-index: 90; background: color-mix(in srgb, var(--paper) 86%, transparent); backdrop-filter: blur(2px); display: grid; padding: 1.125rem; pointer-events: none; }
@@ -586,7 +579,7 @@ svg .grid { stroke: var(--line-2); } svg .rule { stroke: var(--line-2); } svg .t
 .recent-uploads td { vertical-align: baseline; } .upstate.ok { color: var(--ink-2); } .upstate.bad { color: var(--rose); } .upstate.wait { color: var(--amber); } .upstate.run { color: var(--blue); }
 @media (max-width: 760px) { .tray { right: .75rem; bottom: .75rem; } }
 /* ---- learning: what reviews taught the service (learn.js) ---- */
-.s-l { background: var(--blue); } .s-s { background: repeating-linear-gradient(135deg, var(--ink-3) 0 2px, transparent 2px 5px); }
+.s-l { background: var(--blue); }
 .lchip { display: inline-flex; align-items: baseline; gap: .375rem; font-size: var(--t-xs); padding: 0 .5rem; border-radius: 99px; background: var(--blue-wash); color: var(--ink); line-height: 1.6; white-space: nowrap; }
 .lchip b { font-weight: 600; } .lchip .was { color: var(--ink-2); padding-left: .375rem; border-left: 1px solid color-mix(in srgb, var(--blue) 35%, transparent); }
 .tag.spot { border-style: dashed; border-color: var(--ink-3); color: var(--ink-2); }
@@ -622,7 +615,6 @@ i.k.said { width: 2px; height: .75rem; background: var(--ink); } i.k.main.dot { 
 .learn .legend span { display: inline-flex; align-items: center; gap: .375rem; }
 .taught { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .625rem 1.125rem; } .taught div { display: grid; grid-template-columns: 2.125rem 1fr; gap: .5rem; align-items: baseline; }
 .taught b { font-size: var(--t-xl); font-weight: 600; text-align: right; } .taught span { color: var(--ink-2); font-size: var(--t-sm); }
-.how { display: grid; gap: .625rem; } .how > div { display: grid; grid-template-columns: .875rem 1fr; gap: .625rem; align-items: baseline; } .how i.sw { margin-top: 2px; }
 
 /* Namespace picker in the rail (namespace.js) */
 .ns-picker { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .375rem .5rem; padding: 0 .625rem; font-size: var(--t-sm); color: var(--rail-dim); }

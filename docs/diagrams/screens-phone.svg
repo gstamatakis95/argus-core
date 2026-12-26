@@ -71,10 +71,10 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 <rect class="area" x="12" y="712" width="312" height="168" rx="14"/>
 <text class="strong" x="24" y="736">Set up the team</text>
 <rect class="box plain" x="22" y="748" width="292" height="122" rx="8"/>
-<text class="strong" x="36" y="773">Team</text>
+<text class="strong" x="36" y="773">People</text>
 <text class="body" x="156" y="773">who looks after what</text>
-<text class="strong" x="36" y="793">People and</text>
-<text class="strong" x="36" y="813">access</text>
+<text class="strong" x="36" y="793">Teams and</text>
+<text class="strong" x="36" y="813">roles</text>
 <text class="body" x="156" y="793">what each may do</text>
 <text class="strong" x="36" y="833">Guidance</text>
 <text class="body" x="156" y="833">what models are told</text>

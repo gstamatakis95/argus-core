@@ -24,7 +24,7 @@ var screenJobs = []struct {
 		{"Map, Glossary", "the kinds and links"}, {"Merge", "two that are one"},
 		{"Standards", "words of others"}, {"Proposals", "talked over first"}}},
 	{"Set up the team", draw.Plain, [][2]string{
-		{"Team", "who looks after what"}, {"People and access", "what each may do"},
+		{"People", "who looks after what"}, {"Teams and roles", "what each may do"},
 		{"Guidance", "what models are told"}, {"Discussions", "what was said"}}},
 }
 

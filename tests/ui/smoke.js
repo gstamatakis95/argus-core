@@ -148,13 +148,15 @@ async function main() {
   await snap("09-source")
 
   // ---- review: queue and schema changes ----
-  await open("review?tab=doubts")
-  await page.waitForSelector(".panel .fact")
-  const q0 = (await get("/ui/queue")).total
+  await open("review")
+  await page.waitForSelector(".next")
   await snap("10-review-queue")
-  await page.locator(".panel >> text=Accept").first().click()
+  const q0 = await get("/ui/queue"), doubt = q0.items.find(i => i.kind === "assertion" && i.fact)
+  await open(`item/fact/${doubt.fact.id}`)
+  await page.locator(".st-btn").first().click()
+  await page.click(".menu >> text=Accepted")
   await settle()
-  check("accept from the queue", (await get("/ui/queue")).total === q0 - 1)
+  check("a verdict on a fact settles the doubt about it", (await get("/ui/queue")).total === q0.total - 1)
   await open("review?tab=schema")
   await page.waitForSelector("td.decide")
   await snap("11-schema-changes")

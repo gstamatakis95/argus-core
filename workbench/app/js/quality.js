@@ -1,5 +1,4 @@
-// Quality: how much has been checked, how right the agents turn out to be when someone does check, where the
-// gaps are, and who is doing the work. And the glossary: every term with its meaning, editable in place.
+// Quality: how much has been checked, where the gaps are, and who is doing the work. And the glossary: every term with its meaning, editable in place.
 import { html, useState, api, act, reviewer, useData, Loading, Status, Lock, Editable, Aliases, STATUSES, STATUS_LABEL, href, go, plural, Empty } from "./ui.js"
 import { PageHead } from "./parts.js"
 import { useTeam, Avatar, Person, Marks, ExportMenu } from "./team.js"
@@ -30,24 +29,6 @@ function Coverage({ classes }) {
     ${classes.length > 10 && html`<div class="body"><button class="link small" onClick=${() => setAll(!all)}>${all ? "Show the ten largest" : `Show all ${classes.length} classes`}</button></div>`}</section>`
 }
 
-function Bands({ bands, headline }) {
-  const max = Math.max(1, ...bands.map(b => b.total))
-  return html`<section class="panel"><header><h2>How right the agents are, by how sure they were</h2></header><div class="body">
-    <p class="help mb2">Each row is a band of agent confidence. The bar shows how many facts fall in it. The last column is what people found when they checked: the share they confirmed rather than rejected or corrected.
-      A well-calibrated system keeps about 90% of what it scored 0.9.</p>
-    <div class="bands">${bands.filter(b => b.total).map(b => {
-      const checked = b.kept + b.wrong
-      return html`<span class="num dim">${b.lo.toFixed(1)} to ${b.hi.toFixed(1)}</span>
-        <div class="bar" style="width:${Math.max(2, 100 * b.total / max)}%" role="img" aria-label="${b.total} facts: ${b.kept} confirmed, ${b.wrong} wrong, ${b.unreviewed} unchecked">
-          ${b.kept ? html`<i class="ACCEPTED" style="flex:${b.kept}" title="${b.kept} confirmed"></i>` : null}${b.wrong ? html`<i class="REJECTED" style="flex:${b.wrong}" title="${b.wrong} rejected or corrected"></i>` : null}
-          ${b.unreviewed ? html`<i class="UNREVIEWED" style="flex:${b.unreviewed}" title="${b.unreviewed} not checked"></i>` : null}</div>
-        <span class="num">${b.total}</span><span class="num ${checked ? "" : "faint"}">${checked ? `${pct(b.kept, checked)}% of ${checked} kept` : "none checked"}</span>`
-    })}</div>
-    <div class="legend"><span class="st ACCEPTED"><i class="sw ACCEPTED"></i>Confirmed by a person</span><span class="st REJECTED"><i class="sw REJECTED"></i>Rejected or corrected</span><span class="st UNREVIEWED"><i class="sw UNREVIEWED"></i>Not checked yet</span></div>
-    ${!headline.checked && html`<p class="help mt2">Nobody has checked a fact yet, so there is no measured precision. Accept or reject a few dozen from the review queue and this fills in.</p>`}
-  </div></section>`
-}
-
 function Throughput({ t }) {
   const totals = t.days.map(d => Object.values(t.counts[d] || {}).reduce((a, b) => a + b, 0)), max = Math.max(1, ...totals), sum = totals.reduce((a, b) => a + b, 0)
   const per = t.people.map(p => [p, t.days.reduce((a, d) => a + ((t.counts[d] || {})[p] || 0), 0)])
@@ -55,7 +36,7 @@ function Throughput({ t }) {
   return html`<section class="panel"><header><h2 class="grow">Corrections by people, last 14 days</h2><span class="dim num">${sum.toLocaleString()} in total</span></header><div class="body">
     <div class="cols14" role="img" aria-label="Corrections per day: ${t.days.map((d, i) => `${day(d)} ${totals[i]}`).join(", ")}">${t.days.map((d, i) => html`<div title="${day(d)}: ${totals[i]} ${totals[i] === 1 ? "change" : "changes"}${Object.entries(t.counts[d] || {}).map(([p, n]) => `\n${p}: ${n}`).join("")}">
       <span class="num">${totals[i] || ""}</span><i style="height:${totals[i] ? Math.max(3, 96 * totals[i] / max) : 0}px"></i><small>${i % 2 === 1 || i === 13 ? day(d) : ""}</small></div>`)}</div>
-    ${per.length ? html`<div class="row mt3">${per.map(([p, n]) => html`<a class="person" href=${href("team", null, { tab: "activity", member: p })}><${Person} name=${p}/> <b class="num">${n}</b></a>`)}</div>`
+    ${per.length ? html`<div class="row mt3">${per.map(([p, n]) => html`<a class="person" href=${href("history", null, { tab: "people", member: p })}><${Person} name=${p}/> <b class="num">${n}</b></a>`)}</div>`
       : html`<p class="help">No one has corrected anything in the last two weeks.</p>`}
   </div></section>`
 }
@@ -74,7 +55,7 @@ function Gaps({ gaps }) {
 export function QualityView() {
   const state = useData(() => api("/ui/team/quality"), [])
   return html`<div>
-    <${PageHead} title="Quality" lede="How far the team has got and how much to trust what has not been checked yet. Every number links to the rows behind it."/>
+    <${PageHead} title="Quality" lede="How much has been checked, and where the gaps are. Every number links to the rows behind it."/>
     <${Loading} state=${state}>${q => {
       const h = q.headline
       return html`<div class="stack g4">
@@ -83,19 +64,13 @@ export function QualityView() {
           <${Tile} value=${h.precision == null ? "n/a" : Math.round(h.precision * 100) + "%"} label="of checked agent facts were right" sub=${h.checked ? `measured on ${plural(h.checked, "checked fact")}` : "nothing checked yet"} to=${href("facts", null, { review: "REJECTED" })}/>
           <${Tile} value=${pct(h.entities_looked_at, h.entities) + "%"} label="of entities checked" sub=${`${h.entities_looked_at} of ${h.entities}`} to=${href("entities", null, { review: "UNREVIEWED", sort: "facts" })}/>
           <${Tile} value=${`${h.definitions[0]}/${h.definitions[1]}`} label="terms have a definition" to=${href("glossary", null, { missing: "1" })}/>
-          <${Tile} value=${`${h.owned[0]}/${h.owned[1]}`} label="classes have an owner" to=${href("team")}/>
+          <${Tile} value=${`${h.owned[0]}/${h.owned[1]}`} label="classes have an owner" to=${href("ontology")}/>
           <${Tile} value=${h.conflicts} label="conflicts to settle" tone=${h.conflicts ? "warn" : ""} to=${href("review", null, { tab: "conflicts" })}/>
           <${Tile} value=${h.open_discussions} label="open discussions" to=${href("discussions")}/>
           <${Tile} value=${h.open_proposals} label="open proposals" to=${href("proposals", null, { status: "open" })}/>
         </div>
         <${Coverage} classes=${q.classes}/>
-        <div class="grid2"><${Bands} bands=${q.bands} headline=${h}/><${Throughput} t=${q.throughput}/></div>
-        <div class="grid2"><section class="panel"><header><h2>Properties the agents get wrong most</h2></header>
-          ${q.properties.some(p => p.precision != null) ? html`<table class="list"><thead><tr><th>Property</th><th class="r">Confirmed</th><th class="r">Wrong</th><th class="r">Right when checked</th><th class="r">Unchecked</th></tr></thead><tbody>
-            ${q.properties.filter(p => p.precision != null).map(p => html`<tr><td><a class="name" href=${href("facts", null, { property_id: p.id })}>${p.label}</a></td><td class="r num">${p.kept}</td><td class="r num">${p.wrong}</td>
-              <td class="r num"><b>${Math.round(p.precision * 100)}%</b></td><td class="r num dim">${p.unreviewed}</td></tr>`)}</tbody></table>`
-            : html`<${Empty} title="Not enough reviews yet" inside>Once people accept and reject facts, this lists the properties where the agents are least reliable, so you know where to look first and which definitions to sharpen.<//>`}</section>
-          <${Gaps} gaps=${q.gaps}/></div>
+        <div class="grid2"><${Throughput} t=${q.throughput}/><${Gaps} gaps=${q.gaps}/></div>
       </div>`
     }}<//>
   </div>`

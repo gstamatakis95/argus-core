@@ -741,7 +741,7 @@
     {
      "name": "list_conflicts",
      "at": "GET /ui/team/conflicts",
-     "does": "Things that people or sources disagree on."
+     "does": "Things that people or sources disagree on, and what the agents ask."
     },
     {
      "name": "list_activity",

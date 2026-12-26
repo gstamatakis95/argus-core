@@ -215,7 +215,7 @@ function AlertCard({ a, current, onSelect, canEdit }) {
       <${Detail} a=${a}/>
       <${Proof} a=${a}/>
       ${extending ? html`<${Extend} a=${a} onClose=${() => setExtending(false)}/>` : html`<footer onClick=${e => e.stopPropagation()}>
-        ${a.event === "conflict" && html`<a class="btn sm primary" href=${href("review", null, { tab: "doubts", kind: "contradiction" })}>Decide which is right</a>`}
+        ${a.event === "conflict" && html`<a class="btn sm primary" href=${href("review", null, { tab: "conflicts" })}>Decide which is right</a>`}
         ${a.event === "retired" && p.link_id && canEdit && !done && html`<button class="btn sm" onClick=${undo}>It is still true</button>`}
         ${ending && canEdit && !done && html`<button class="btn sm" onClick=${() => setExtending(true)}>It still holds</button>`}
         ${ent && html`<a class="btn sm" href=${href("entities", ent.id)}>Open ${ent.name}</a>`}

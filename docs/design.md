@@ -12,12 +12,12 @@ People come to the workbench with a job. Each screen serves one of five. If a ne
 | Job | How it goes | Screens |
 | --- | --- | --- |
 | Get data in | Drop files on any screen or connect an agent, watch them being read, look at what was found | `#/overview`, `#/sources`, `#/connect`, `#/automations` |
-| Check it | See what waits for you, take the most useful fact first, decide, go on to the next one | `#/review`, `#/inbox`, `#/alerts`, `#/quality`, `#/tests`, `#/learning`, `#/history` |
-| Find an answer | Ask, or search with `/`. Open the quote behind the answer. Go back to another day | `#/ask`, `#/entities`, `#/facts`, `#/graph`, `#/timeline`, `#/time`, `#/live`, `#/reasoner` |
+| Check it | See what waits for you, take the most useful fact first, decide, go on to the next one | `#/review`, `#/inbox`, `#/alerts`, `#/quality`, `#/tests`, `#/trust`, `#/history` |
+| Find an answer | Ask, or search with `/`. Open the quote behind the answer. Go back to another day | `#/ask`, `#/entities`, `#/facts`, `#/graph`, `#/timeline`, `#/live`, `#/reasoner` |
 | Shape the ontology | Look at the map, rename or join what is the same, match it with a standard, talk big changes over | `#/ontology`, `#/glossary`, `#/merge`, `#/standards`, `#/proposals` |
-| Set up the team | Add people and agents, say who looks after what, tell the models how you speak | `#/team`, `#/people`, `#/guidance`, `#/discussions` |
+| Set up the team | Add people and agents, say who looks after what, tell the models how you speak | `#/people`, `#/guidance`, `#/discussions` |
 
-The menu follows the order of the work and has 17 places. Screens that people go back and forth between share one place and are tabs there. Both are lists in `workbench/app/js/screens.js`, and so is the name of each screen. The search box reads the same list. An address never stops working: a screen that becomes a tab keeps its own.
+The menu follows the order of the work and has 17 places. Screens that people go back and forth between share one place and are tabs there. Both are lists in `workbench/app/js/screens.js`, and so is the name of each screen. The search box reads the same list. One screen does one thing, and no other screen does it too. An address that no screen answers to says so.
 
 ## What a screen is made of
 

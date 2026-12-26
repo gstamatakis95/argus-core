@@ -29,7 +29,7 @@ func (d seeder) goldSet(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	d.o.Log("%d facts reviewed by the demo team, so the Learning screen has a history", n)
+	d.o.Log("%d facts reviewed by the demo team, so the Trust screen has a history", n)
 	return nil
 }
 
@@ -132,7 +132,7 @@ func (d seeder) oracle(ctx context.Context, dg *located) (map[string]bool, error
 }
 
 // learning lets two of the demo team work through the first fifteen facts of the queue, three at a time,
-// then takes their verdicts in, so the Learning screen opens with a history.
+// then takes their verdicts in, so the Trust screen opens with a history.
 func (d seeder) learning(ctx context.Context, dg *located) (int, error) {
 	verdicts, err := d.oracle(ctx, dg)
 	if err != nil {

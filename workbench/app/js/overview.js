@@ -57,15 +57,19 @@ function Runs({ summary }) {
     ${summary.runs.length > 0 && html`<div class="small dim">Last run: ${({ discovery: "discovery", upload: "a file was added" }[summary.runs[0].kind] || "extraction")}, ${summary.runs[0].status}, ${when(summary.runs[0].finished_at || summary.runs[0].started_at)}</div>`}</div>`
 }
 
-const KIND = { assertion: "low confidence", audit: "spot checks", conflict: "conflicts", retype: "class in doubt", violation: "rule breaks", lock_conflict: "clashes with your edits" }
+// The kinds of open items: doubts about one fact, which the queue puts first, and questions that need a choice.
+const DOUBT = { assertion: "low confidence", audit: "spot checks", conflict: "conflicting values" }
+const ASK = { duplicate: "possible duplicates", contradiction: "possibly out of date", retype: "class in doubt", violation: "rule breaks", lock_conflict: "clashes with your edits", planned_conflict: "clashes with a planned change" }
 
 // What waits for a person, the most useful first.
 function Waiting({ s }) {
-  const open = Object.values(s.open_items).reduce((a, b) => a + b, 0), entities = s.review.entities.UNREVIEWED || 0
-  if (!open && !s.changesets_to_review.length && !entities && !s.suggestions) return html`<p class="help">Nothing is waiting. New sources will add to this list.</p>`
+  const open = names => Object.keys(names).filter(k => s.open_items[k]), sum = kinds => kinds.reduce((n, k) => n + s.open_items[k], 0)
+  const doubts = open(DOUBT), asks = open(ASK), entities = s.review.entities.UNREVIEWED || 0
+  if (!doubts.length && !asks.length && !s.changesets_to_review.length && !entities && !s.suggestions) return html`<p class="help">Nothing is waiting. New sources will add to this list.</p>`
   return html`<div class="todo">
     ${s.suggestions > 0 && html`<a href=${href("review", null, { tab: "suggestions" })}><b>${s.suggestions}</b><span>facts that agents ask for<small>they are not in the graph until you accept them</small></span></a>`}
-    ${open > 0 && html`<a href=${href("review", null, { tab: "doubts" })}><b>${open}</b><span>items the agents were unsure about<small>${Object.entries(s.open_items).map(([k, n]) => `${n} ${KIND[k] || k}`).join(", ")}</small></span></a>`}
+    ${asks.length > 0 && html`<a href=${href("review", null, { tab: "conflicts" })}><b>${sum(asks)}</b><span>waiting for your answer<small>${asks.map(k => `${s.open_items[k]} ${ASK[k]}`).join(", ")}</small></span></a>`}
+    ${doubts.length > 0 && html`<a href=${href("review", null, { kind: "fact" })}><b>${sum(doubts)}</b><span>facts the agents were unsure about<small>${doubts.map(k => `${s.open_items[k]} ${DOUBT[k]}`).join(", ")}</small></span></a>`}
     ${s.changesets_to_review.map(cs => html`<a href=${href("review", cs.id, { tab: "schema" })}><b>v${cs.version_after || "?"}</b><span>schema changes that nobody has confirmed<small>${cs.rationale}${cs.method ? ` with ${cs.method}` : ""}, ${when(cs.created_at)}</small></span></a>`)}
     ${entities > 0 && html`<a href=${href("entities", null, { review: "UNREVIEWED", sort: "facts" })}><b>${entities}</b><span>entities not yet reviewed<small>start with the ones that carry the most facts</small></span></a>`}
   </div>`

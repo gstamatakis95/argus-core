@@ -433,14 +433,18 @@ func (g *API) conflicts(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	locks, err := w.lockConflicts()
+	asks, err := w.asks(50)
+	if err != nil {
+		return nil, err
+	}
+	open, err := w.r.Store().Count(w.ctx, review.Items, review.Asks())
 	if err != nil {
 		return nil, err
 	}
 	n := conflictCounts{Values: len(values), Contradictions: len(contradictions), Duplicates: len(cg.Duplicates),
-		Schema: len(cg.Schema), Locks: len(locks)}
+		Schema: len(cg.Schema), Asks: open}
 	return conflictPage{Values: values, Contradictions: contradictions, Duplicates: cg.Duplicates, Schema: cg.Schema,
-		Locks: locks, Counts: n, Total: n.Values + n.Contradictions + n.Duplicates + n.Schema + n.Locks}, nil
+		Asks: asks, Counts: n, Total: n.Values + n.Contradictions + n.Duplicates + n.Schema + n.Asks}, nil
 }
 
 // conflictPage is everything in the graph that disagrees with something else.
@@ -449,7 +453,7 @@ type conflictPage struct {
 	Contradictions []conflictGroup     `json:"contradictions"`
 	Duplicates     []review.DupPair    `json:"duplicates"`
 	Schema         []review.SchemaPair `json:"schema"`
-	Locks          []any               `json:"locks"`
+	Asks           []*queueItem        `json:"asks"`
 	Counts         conflictCounts      `json:"counts"`
 	Total          int                 `json:"total"`
 }
@@ -460,7 +464,7 @@ type conflictCounts struct {
 	Contradictions int `json:"contradictions"`
 	Duplicates     int `json:"duplicates"`
 	Schema         int `json:"schema"`
-	Locks          int `json:"locks"`
+	Asks           int `json:"asks"`
 }
 
 // conflictGroup is facts that cannot all be true, and why.
@@ -481,25 +485,6 @@ func (w *wb) conflictGroups(groups [][]store.Row, why string) ([]conflictGroup, 
 		}
 		slices.SortStableFunc(facts, func(a, b factview.Cited) int { return cmp.Compare(b.Confidence, a.Confidence) })
 		out = append(out, conflictGroup{Why: why, Subject: facts[0].Subject, Property: facts[0].Property, Facts: facts})
-	}
-	return out, nil
-}
-
-// lockConflicts are the open review items of agent ops refused on locked elements.
-func (w *wb) lockConflicts() ([]any, error) {
-	rows, err := w.reviewRows(review.Items, expr.And(review.InState(review.StateOpen),
-		expr.Eq("kind", "lock_conflict")),
-		expr.Asc("created_at"), expr.Asc("id"))
-	if err != nil {
-		return nil, err
-	}
-	out := []any{}
-	for _, i := range rows {
-		op, _ := store.Map(i, "payload")["op"].(map[string]any)
-		if op == nil {
-			op = map[string]any{}
-		}
-		out = append(out, map[string]any{"id": i["id"], "text": describeOp(op, w.label), "at": i["created_at"]})
 	}
 	return out, nil
 }
