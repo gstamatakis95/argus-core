@@ -211,14 +211,14 @@ func TestSignatureClass(t *testing.T) {
 		counts := newCounter[string]()
 		counts.add("home policy", 65)
 		counts.add(c.other, 35)
-		if got := m.lca(counts); got != c.want {
+		if got := m.lca(counts, true); got != c.want {
 			t.Errorf("beside %s: %q, want %q", c.other, got, c.want)
 		}
 	}
 }
 
 // TestSignatureOfAFamily takes the shared parent when a fair part is kin of the common kind, and keeps the common kind
-// beside as many strangers, a single slip, or kinds of its own.
+// beside as many strangers, a single slip, or kinds of its own. An attribute stays with the common kind.
 func TestSignatureOfAFamily(t *testing.T) {
 	m := &merger{parent: map[string]string{"outage": "issue", "bug": "issue", "request": "issue",
 		"data loss": "outage"}}
@@ -232,8 +232,11 @@ func TestSignatureOfAFamily(t *testing.T) {
 			for _, k := range slices.Sorted(maps.Keys(c)) {
 				counts.add(k, c[k])
 			}
-			if got := m.lca(counts); got != want {
+			if got := m.lca(counts, true); got != want {
 				t.Errorf("%v: %q, want %q", c, got, want)
+			}
+			if got := m.lca(counts, false); got != "outage" {
+				t.Errorf("an attribute of %v went to %q", c, got)
 			}
 		}
 	}

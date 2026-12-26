@@ -665,7 +665,8 @@ func (m *merger) related(a, b string) bool {
 
 // lca is the class that covers the types observed on one side of a property (types under a tenth are noise). A class
 // with a clear share stands for all, unless other kinds have a fair part: a vaguer word for the same class is no rival.
-func (m *merger) lca(counts *counter[string]) string {
+// With family, less of it is enough when those kinds are kin of the common one.
+func (m *merger) lca(counts *counter[string], family bool) string {
 	total := counts.total()
 	if total == 0 {
 		return ""
@@ -683,7 +684,7 @@ func (m *merger) lca(counts *counter[string]) string {
 		return cmp.Or(cmp.Compare(counts.get(keep[j]), counts.get(keep[i])), cmp.Compare(keep[i], keep[j])) < 0
 	})
 	rivals, kin := m.rivals(counts, keep[0])
-	if counts.get(keep[0])/total >= clearShare && rivals/total <= rivalShare && kin/total < noiseShare {
+	if counts.get(keep[0])/total >= clearShare && rivals/total <= rivalShare && (!family || kin/total < noiseShare) {
 		return keep[0]
 	}
 	return covering(keep, counts, m.chain)

@@ -337,9 +337,9 @@ func (m *merger) choose(pg pgroup, pl *pooled, order []pkey, used map[[3]string]
 			fl[it] = pg.flip[it] != kf.inv
 		}
 		sd, so := m.sides(pg.ms, fl)
-		d, r := m.lca(sd), ""
+		d, r := m.lca(sd, kind == "object"), ""
 		if kind == "object" {
-			r = m.lca(so)
+			r = m.lca(so, true)
 		}
 		if d == "" || (kind == "object" && r == "") {
 			continue
