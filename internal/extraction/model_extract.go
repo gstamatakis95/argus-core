@@ -15,6 +15,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
+	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/prompts"
 )
 
@@ -169,9 +170,21 @@ func (b *Model) extractPrompts(ctx context.Context, ch Chunk, s *SchemaView, doc
 	} else if es, _ := docCtx["focus_entities"].([]any); len(es) > 0 {
 		focus = "\n" + prompts.Fill("extraction/entities", "entities", promptJSON(es))
 	}
+	if days := spokenDays(ch.Text, date); days != "" {
+		focus = "\n" + prompts.Fill("extraction/days", "days", days) + focus
+	}
 	user := prompts.Fill("extraction/extract_message", "title", gstr(docCtx, "title"), "source", ch.SourceType,
 		"date", date, "text", ch.Text, "focus", focus)
 	return extractSystem(ctx, s, b.cfg.ValidTime), user
+}
+
+// spokenDays are the times that a text counts from its date, each with its days, empty without any.
+func spokenDays(text, date string) string {
+	var out []string
+	for _, x := range knowledge.SpokenDays(text, date) {
+		out = append(out, fmt.Sprintf("%q is %s", x.Phrase, x.Days))
+	}
+	return strings.Join(out, ", ")
 }
 
 // anyPairs reads a list of name pairs.

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 
@@ -361,5 +362,21 @@ func TestSamplesMayFailSideBySide(t *testing.T) {
 	})
 	if d.err == nil {
 		t.Error("the error was lost")
+	}
+}
+
+// TestDaysInTheExtractionPrompt tells the model the days of "last week", and nothing when no time is counted.
+func TestDaysInTheExtractionPrompt(t *testing.T) {
+	b := newModel(nil, defaultModelConfig())
+	ask := func(text string) string {
+		_, user := b.extractPrompts(context.Background(), Chunk{Text: text}, &SchemaView{},
+			map[string]any{"date": "2023-06-09"})
+		return user
+	}
+	if got := ask("I spoke last week."); !strings.Contains(got, `"last week" is 2023-05-29 to 2023-06-04`) {
+		t.Errorf("%q", got)
+	}
+	if got := ask("I spoke."); !strings.HasSuffix(got, ">>>") {
+		t.Errorf("%q", got)
 	}
 }

@@ -1,0 +1,1 @@
+Times that the text counts from the date of the document, worked out by the calendar. Use these days wherever a fact speaks of one, in "sentence" too: {days}
