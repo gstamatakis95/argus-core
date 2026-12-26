@@ -4,6 +4,7 @@ package extraction
 
 import (
 	"context"
+	"strings"
 	"testing"
 )
 
@@ -35,6 +36,21 @@ func (v *verdicts) SameConcept(_ context.Context, a, b ConceptCard) (string, flo
 	return v.verdict, v.sure, nil
 }
 
+// bodyDocs reads documents from memory by their id. Nothing else of the port is used here.
+type bodyDocs struct {
+	Docs
+	body map[string]string
+}
+
+// Document is the document of an id, nil when there is none.
+func (m bodyDocs) Document(_ context.Context, id string) (*Document, error) {
+	body, ok := m.body[id]
+	if !ok {
+		return nil, nil
+	}
+	return &Document{ID: id, Body: body}, nil
+}
+
 // handlers is a grouping where "adjuster" and "claims handler" are one already and "agent" names people that only the
 // two together cover.
 func handlers(be Backend) *wordGroups {
@@ -50,6 +66,11 @@ func handlers(be Backend) *wordGroups {
 		}
 	}
 	d.types["adjuster"].definition = "A person who assesses claims."
+	d.docs = bodyDocs{body: map[string]string{
+		"call": "Good morning.\nBruno is the adjuster on your file.\nHannah, your agent, will call."}}
+	d.types["adjuster"].ev = []evRow{{"doc_id": "call", "start": 14, "end": 19},
+		{"doc_id": "gone", "start": 0, "end": 1}}
+	d.types["agent"].ev = []evRow{{"doc_id": "call", "start": 50, "end": 56}}
 	g := &wordGroups{groups: newGroups[string](), d: d, hinted: map[[2]string]bool{}}
 	for _, k := range []string{"adjuster", "agent", "claim", "claims handler"} {
 		g.add(k)
@@ -77,6 +98,10 @@ func TestGroupsThatShareInstances(t *testing.T) {
 		}
 		if q := be.shown[0]; q[1].Definition == "" || len(q[0].Examples) != 3 || q[0].Examples[0] != "bruno" {
 			t.Errorf("the question shows %+v", q)
+		} else if a, b := cardText(q[0]), cardText(q[1]); !strings.Contains(a, "Hannah, your agent, will call.") ||
+			!strings.Contains(b, "also called: claims handler") ||
+			!strings.Contains(b, "documents: Bruno is the adjuster on your file.") {
+			t.Errorf("the model reads\n%s\n%s", a, b)
 		}
 	}
 	be := &verdicts{Heuristic: NewHeuristic(), verdict: "same", sure: 0.9}

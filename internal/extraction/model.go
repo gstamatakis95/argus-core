@@ -9,6 +9,7 @@ package extraction
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -425,13 +426,12 @@ func (b *Model) Define(ctx context.Context, card ConceptCard, usages []string) (
 
 // cardText renders a concept card for a prompt.
 func cardText(c ConceptCard) string {
-	def := c.Definition
-	if def == "" {
-		def = "n/a"
-	}
-	ex := strings.Join(c.Examples[:min(6, len(c.Examples))], ", ")
-	if ex == "" {
-		ex = "n/a"
+	def := cmp.Or(c.Definition, "n/a")
+	ex := cmp.Or(strings.Join(c.Examples[:min(6, len(c.Examples))], ", "), "n/a")
+	if len(c.Quotes) > 0 {
+		return prompts.Fill("extraction/concept_group", "label", c.Label, "others",
+			cmp.Or(strings.Join(c.Others, ", "), "n/a"), "definition", def, "examples", ex, "quotes",
+			strings.Join(c.Quotes, " / "))
 	}
 	return prompts.Fill("extraction/concept", "label", c.Label, "definition", def, "examples", ex)
 }

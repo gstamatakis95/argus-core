@@ -143,7 +143,7 @@ func (g *wordGroups) joinSharing(ctx context.Context) {
 				continue
 			}
 			near = append(near, [2]string{a, b})
-			cards = append(cards, [2]ConceptCard{g.card(a, shared), g.card(b, shared)})
+			cards = append(cards, [2]ConceptCard{g.card(ctx, a, shared), g.card(ctx, b, shared)})
 		}
 	}
 	g.d.sameAhead(ctx, cards)
@@ -183,8 +183,9 @@ func (g *wordGroups) definition(k string) string {
 	return ""
 }
 
-// card is the concept card of a group: its most used word, what the sources say it is, and instances both sides have.
-func (g *wordGroups) card(k string, shared strset) ConceptCard {
+// card is the concept card of a group: its most used word and its other names, what the sources say it is, instances
+// both sides have, and sentences it was read in.
+func (g *wordGroups) card(ctx context.Context, k string, shared strset) ConceptCard {
 	head := k
 	for _, m := range g.membersOf(k) {
 		if n, most := len(g.d.types[m].inst), len(g.d.types[head].inst); n > most || (n == most && m < head) {
@@ -193,7 +194,45 @@ func (g *wordGroups) card(k string, shared strset) ConceptCard {
 	}
 	c := g.d.card(head)
 	c.Definition, c.Examples = g.definition(k), g.d.examplesOf(shared)
+	for _, m := range g.membersOf(k) {
+		if m != head {
+			c.Others = append(c.Others, g.d.card(m).Label)
+		}
+	}
+	slices.Sort(c.Others)
+	for _, e := range g.d.types[head].ev {
+		if q := g.d.lineOf(ctx, e); q != "" && !slices.Contains(c.Quotes, q) {
+			c.Quotes = append(c.Quotes, q)
+		}
+	}
 	return c
+}
+
+// lineOf is the line of a document that a piece of evidence stands in, at most 100 characters to each side of it. It is
+// empty when the document cannot be read, since a question can be asked without it.
+func (d *Discovery) lineOf(ctx context.Context, e evRow) string {
+	id, _ := e["doc_id"].(string)
+	start, _ := e["start"].(int)
+	end, _ := e["end"].(int)
+	if d.docs == nil || id == "" {
+		return ""
+	}
+	doc, err := d.docs.Document(ctx, id)
+	if err != nil || doc == nil {
+		return ""
+	}
+	body := []rune(doc.Body)
+	if start < 0 || end > len(body) || start >= end {
+		return ""
+	}
+	from, to := start, end
+	for from > 0 && start-from < 100 && body[from-1] != '\n' {
+		from--
+	}
+	for to < len(body) && to-end < 100 && body[to] != '\n' {
+		to++
+	}
+	return strings.TrimSpace(string(body[from:to]))
 }
 
 // membersOf lists the words grouped with one.

@@ -112,6 +112,8 @@ type ConceptCard struct {
 	Definition string
 	Examples   []string
 	Kind       string
+	Others     []string // other names it goes by, set only when two groups of names are compared
+	Quotes     []string // sentences it was read in, set with Others
 }
 
 // kind is the card's kind, class when unset.
