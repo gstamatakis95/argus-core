@@ -28,8 +28,10 @@ type recipe struct {
 	MaxHops      int
 	FanOut       int
 	Limit        int
-	Pool         int
+	Pool         int // how many candidates each method brings
+	FactPool     int // the same for facts, which are short and many, Pool when 0
 	VectorWeight float64
+	GraphWeight  float64 // what being close to an anchor counts beside words and vectors
 	TimeAware    bool
 	ReviewAware  bool
 }
@@ -40,6 +42,10 @@ var defaultScopes = []string{"entities", "facts", "chunks", "schema"}
 // aroundAnchor are the kinds that a search from an anchor keeps to its neighbourhood.
 var aroundAnchor = map[string]bool{"entities": true, "facts": true}
 
+// entitiesAround keeps only entities to the neighbourhood of an anchor. Many facts are about a thing that nothing links
+// to its owner, such as the date of "Ann's hike", and a question that names Ann has to find them too.
+var entitiesAround = map[string]bool{"entities": true}
+
 // recipes are the ways of searching by name.
 var recipes = map[string]recipe{
 	"flat": {Name: "flat", Methods: []string{"bm25", "vector"}, Scopes: defaultScopes, Reranker: "none", Limit: 10,
@@ -47,12 +53,20 @@ var recipes = map[string]recipe{
 	"default": {Name: "default", Methods: []string{"bm25", "vector"}, Scopes: defaultScopes, Subgraph: aroundAnchor,
 		Anchor: true, MaxHops: 2, FanOut: 50, Limit: 10, Pool: 50, VectorWeight: 0.5, TimeAware: true,
 		ReviewAware: true},
-	"ask": {Name: "ask", Methods: []string{"bm25", "vector", "graph"}, Scopes: defaultScopes, Subgraph: aroundAnchor,
-		Anchor: true, MaxHops: 3, FanOut: 50, Limit: 10, Pool: 50, VectorWeight: 0.5, TimeAware: true,
-		ReviewAware: true},
+	"ask": {Name: "ask", Methods: []string{"bm25", "vector", "graph"}, Scopes: defaultScopes, Subgraph: entitiesAround,
+		Anchor: true, MaxHops: 3, FanOut: 50, Limit: 10, Pool: 50, FactPool: 150, VectorWeight: 0.5,
+		GraphWeight: 0.25, TimeAware: true, ReviewAware: true},
 	"diverse": {Name: "diverse", Methods: []string{"bm25", "vector"}, Scopes: defaultScopes, Subgraph: aroundAnchor,
 		Anchor: true, Reranker: "diverse", MaxHops: 2, FanOut: 50, Limit: 10, Pool: 50, VectorWeight: 0.5,
 		ReviewAware: true},
+}
+
+// pool is how many candidates each method brings for a kind.
+func (r recipe) pool(kind string) int {
+	if kind == "facts" && r.FactPool > 0 {
+		return r.FactPool
+	}
+	return max(r.Pool, 1)
 }
 
 // lookup returns a recipe by name.

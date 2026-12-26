@@ -6,6 +6,7 @@
 package extraction
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"maps"
@@ -50,6 +51,7 @@ type pent struct {
 	id, name, class, status string
 	aliases                 []string
 	locked                  bool
+	said                    map[string]int // in how many documents of this run the text itself gives it a class
 }
 
 // classVec is a class's label embedding.
@@ -86,6 +88,8 @@ type population struct {
 	cal        Calibrator
 	inferred   map[string]bool
 	unmapped   []store.Row
+	means      map[[2]string]bool // which predicates can mean which property, by predicate and property
+	failure    error              // the first question that a backend could not answer while facts were mapped
 	failed     []string
 	runID      string
 	writes     []func(ctx context.Context) error
@@ -94,7 +98,7 @@ type population struct {
 // newPopulation prepares a population run over the documents, the registry's ontology and the knowledge domain.
 func newPopulation(docs Docs, reg *registry.Store, k *knowledge.Knowledge, be Backend, p PopParams) *population {
 	return &population{docs: docs, reg: reg, k: k, be: be, p: p, emb: textutil.NewLabelEmbedder(1024),
-		stats: map[string]int{}}
+		stats: map[string]int{}, means: map[[2]string]bool{}}
 }
 
 // inc adds to a counter of the run's stats, remembering the order keys first appeared.
@@ -143,6 +147,11 @@ func (pp *population) Run(ctx context.Context, docIDs []string, runID string) (m
 	ctx = pp.k.Store().Acting(ctx, "agent", "population", reason, false)
 	if err := pp.read(ctx, docIDs, view); err != nil {
 		return nil, err
+	}
+	if pp.stats["reclassed"] > 0 {
+		if _, err := pp.k.Revalidate(ctx); err != nil {
+			return nil, err
+		}
 	}
 	n, _, err := pp.k.MergeDuplicates(ctx, nil, "near-duplicate facts")
 	if err != nil {
@@ -318,16 +327,13 @@ func (pp *population) compatible(cid, required string) bool {
 }
 
 // mapObjectProp maps a predicate between two classes to an object property: by label (fitting the signature
-// when the classes are known), else the only property between the two classes.
-func (pp *population) mapObjectProp(pred, s, o string) (propRef, string, bool) {
-	cands := pp.objIx[PredKey(pred)]
+// when the classes are known), else the only property between the two classes. A property that is called like the
+// predicate but was set up for other classes still takes the fact. What it breaks is noted when it is written, so that
+// a person sees that the property is too narrow, and what was said is not lost.
+func (pp *population) mapObjectProp(ctx context.Context, f *RawFact, s, o string) (propRef, string, bool) {
+	cands := pp.objIx[PredKey(f.Predicate)]
 	for _, c := range cands {
-		p := pp.o.Properties[c.id]
-		a, b := s, o
-		if c.inv {
-			a, b = o, s
-		}
-		if pp.compatible(a, p.Domain) && pp.compatible(b, p.Range) {
+		if a, b := pp.sides(c, s, o); a && b {
 			return c, "label", true
 		}
 	}
@@ -337,11 +343,40 @@ func (pp *population) mapObjectProp(pred, s, o string) (propRef, string, bool) {
 	if s == "" || o == "" {
 		return propRef{}, "", false
 	}
-	return pp.bySignature(s, o)
+	if c, ok := pp.namesake(f.Predicate, cands, s, o); ok {
+		return c, "label", true
+	}
+	return pp.bySignature(ctx, f, s, o)
 }
 
-// bySignature is the only object property between two classes, in either direction.
-func (pp *population) bySignature(s, o string) (propRef, string, bool) {
+// sides tells whether the classes of a subject and an object fit the ends of a property.
+func (pp *population) sides(c propRef, s, o string) (bool, bool) {
+	p := pp.o.Properties[c.id]
+	if c.inv {
+		s, o = o, s
+	}
+	return pp.compatible(s, p.Domain), pp.compatible(o, p.Range)
+}
+
+// namesake is the property whose own label, not another name of it, is the predicate, one with a fitting end first.
+func (pp *population) namesake(pred string, cands []propRef, s, o string) (propRef, bool) {
+	var found propRef
+	for _, c := range cands {
+		if c.inv || PredKey(pp.o.Properties[c.id].Label) != PredKey(pred) {
+			continue
+		}
+		if a, b := pp.sides(c, s, o); a || b {
+			return c, true
+		}
+		if found.id == "" {
+			found = c
+		}
+	}
+	return found, found.id != ""
+}
+
+// bySignature is the only object property between two classes, in either direction, when it can mean the predicate.
+func (pp *population) bySignature(ctx context.Context, f *RawFact, s, o string) (propRef, string, bool) {
 	var sig []propRef
 	for _, p := range pp.o.ActiveProperties("object") {
 		if pp.o.IsA(s, p.Domain) && pp.o.IsA(o, p.Range) {
@@ -350,29 +385,44 @@ func (pp *population) bySignature(s, o string) (propRef, string, bool) {
 			sig = append(sig, propRef{id: p.ID, inv: true})
 		}
 	}
-	if len(sig) == 1 {
+	if len(sig) == 1 && pp.canMean(ctx, f, sig[0].id) {
 		return sig[0], "signature", true
 	}
 	return propRef{}, "", false
 }
 
+// canMean asks a backend that knows words whether a predicate can be another wording of a property. "Attend" is none
+// of "upset", although both join a person and an event. Each pair is asked once. A backend that works by rules cannot
+// tell, and the signature decides.
+func (pp *population) canMean(ctx context.Context, f *RawFact, id string) bool {
+	if _, ok := pp.be.(Consolidator); !ok {
+		return true
+	}
+	key := [2]string{PredKey(f.Predicate), id}
+	if can, ok := pp.means[key]; ok {
+		return can
+	}
+	p := pp.o.Properties[id]
+	ends := "attribute of " + pp.label(p.Domain)
+	if p.Kind == "object" {
+		ends = "relates " + pp.label(p.Domain) + " to " + pp.label(p.Range)
+	}
+	verdict, _, err := pp.be.SameConcept(ctx,
+		ConceptCard{Label: f.Predicate, Kind: "property", Definition: ends, Examples: []string{upto(f.Quote, 140)}},
+		ConceptCard{Label: p.Label, Kind: "property", Definition: cmp.Or(p.Definition, ends)})
+	if err != nil {
+		pp.failure = cmp.Or(pp.failure, err)
+		return false
+	}
+	pp.means[key] = verdict != "different"
+	return pp.means[key]
+}
+
 // mapDataProp maps a predicate of a class to a data property: by label (preferring a fitting datatype), else
 // the only property of the class with a datatype that fits a typed value.
-func (pp *population) mapDataProp(pred, s, dtype string) (string, string, bool) {
-	var fits, typed []string
-	for _, id := range pp.dataIx[PredKey(pred)] {
-		if pp.compatible(s, pp.o.Properties[id].Domain) {
-			fits = append(fits, id)
-			if knowledge.Compatible(pp.o.Properties[id].Range, dtype) {
-				typed = append(typed, id)
-			}
-		}
-	}
-	if len(typed) > 0 {
-		return typed[0], "label", true
-	}
-	if len(fits) > 0 {
-		return fits[0], "label", true
+func (pp *population) mapDataProp(ctx context.Context, f *RawFact, s, dtype string) (string, string, bool) {
+	if id := pp.attributeCalled(f.Predicate, s, dtype); id != "" {
+		return id, "label", true
 	}
 	if s == "" || (dtype != "date" && dtype != "money" && dtype != "integer" && dtype != "number") {
 		return "", "", false
@@ -383,10 +433,31 @@ func (pp *population) mapDataProp(pred, s, dtype string) (string, string, bool) 
 			sig = append(sig, p.ID)
 		}
 	}
-	if len(sig) == 1 {
+	if len(sig) == 1 && pp.canMean(ctx, f, sig[0]) {
 		return sig[0], "signature", true
 	}
 	return "", "", false
+}
+
+// attributeCalled is the data property with a name, empty when there is none: one of the class whose datatype fits,
+// else one of the class. One that was set up for another class takes the value only from a backend that knows words.
+// When rules read such a value, they mostly took the wrong thing for "its".
+func (pp *population) attributeCalled(pred, s, dtype string) string {
+	_, knows := pp.be.(Consolidator)
+	fits, named := "", ""
+	for _, id := range pp.dataIx[PredKey(pred)] {
+		p := pp.o.Properties[id]
+		typed := knowledge.Compatible(p.Range, dtype)
+		switch ofClass := pp.compatible(s, p.Domain); {
+		case ofClass && typed:
+			return id
+		case ofClass:
+			fits = cmp.Or(fits, id)
+		case knows && typed && PredKey(p.Label) == PredKey(pred):
+			named = cmp.Or(named, id)
+		}
+	}
+	return cmp.Or(fits, named)
 }
 
 // loadEntities indexes the active entities by name and alias and reads the human rules.
@@ -400,7 +471,8 @@ func (pp *population) loadEntities(ctx context.Context) error {
 	}
 	for _, r := range rows {
 		pp.indexEntity(&pent{id: store.Str(r, "id"), name: store.Str(r, "name"), class: store.Str(r, "class_id"),
-			status: store.Str(r, "status"), aliases: store.Strings(r, "aliases"), locked: store.Bool(r, "locked")})
+			status: store.Str(r, "status"), aliases: store.Strings(r, "aliases"), locked: store.Bool(r, "locked"),
+			said: map[string]int{store.Str(r, "class_id"): 1}})
 	}
 	pp.cannotLink, pp.mustLink, pp.noEntity = map[[2]string]bool{}, map[string]string{}, map[string]bool{}
 	pp.blocked, pp.polarity = map[[3]string]bool{}, map[[2]string]string{}

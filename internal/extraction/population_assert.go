@@ -189,6 +189,9 @@ func (pp *population) features(ctx context.Context, f *RawFact, how string, viol
 	if len(tinfo) > 0 {
 		feats["temporal"] = tinfo
 	}
+	if f.Sentence != "" {
+		feats["sentence"] = f.Sentence
+	}
 	return feats, nil
 }
 
@@ -358,7 +361,7 @@ func (pp *population) readTime(dx *DocExtraction, f *RawFact, p *registry.Proper
 		read = f.TimeRead
 	}
 	if read == "read" || (read == "" && src != "rules" && (f.ValidFrom != "" || f.ValidTo != "")) {
-		return pp.backendTime(f, start)
+		return pp.backendTime(countedFrom(f, day), start)
 	}
 	if read == "none" && src != "both" {
 		pp.inc("time_none_by_backend", 1)
@@ -391,6 +394,23 @@ func (pp *population) rulesTime(f *RawFact, day, from string) (string, string, m
 		vf = ""
 	}
 	return vf, h.ValidTo, info
+}
+
+// countedFrom is a fact with its time counted again by rules, where the words that give it are only a time such as
+// "last week": every reading then has the same days for them, and Ask writes the same days beside the passage. A fact
+// with both a start and an end keeps what was read.
+func countedFrom(f *RawFact, day string) *RawFact {
+	first := knowledge.SpokenStart(f.TimePhrase, day)
+	if first == "" || (f.ValidFrom == "") == (f.ValidTo == "") {
+		return f
+	}
+	g := *f
+	if g.ValidFrom != "" {
+		g.ValidFrom = first
+	} else {
+		g.ValidTo = first
+	}
+	return &g
 }
 
 // backendTime is the valid interval the backend read. A denial starts on the stated day and has no end of its own.

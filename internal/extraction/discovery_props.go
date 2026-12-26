@@ -397,7 +397,7 @@ func (d *Discovery) properties(ctx context.Context, o *registry.Ontology) {
 	}
 	strong = d.mergeSame(ctx, strong)
 	strong, weak = d.newLinks(ctx, strong, weak)
-	d.fallback(strong, weak)
+	d.fallback(ctx, strong, weak)
 	d.props = nil
 	var open []undefined
 	for _, c := range strong {
@@ -611,27 +611,50 @@ type fallbackHit struct {
 	inv bool
 }
 
-// fallback: a rare predicate between the same types joins the only strong match as an alias.
-func (d *Discovery) fallback(strong, weak []*prop) {
+// fallbackFor is the only kept relation or attribute whose types fit a rare one, false when there is none or several.
+func (d *Discovery) fallbackFor(w *prop, strong []*prop) (fallbackHit, bool) {
+	ds, _, ok := w.sigS.top()
+	if !ok {
+		return fallbackHit{}, false
+	}
+	hits := d.dataHits
+	if w.kind == "object" {
+		hits = d.objectHits
+	}
+	found := hits(w, ds, strong)
+	if len(found) != 1 {
+		return fallbackHit{}, false
+	}
+	return found[0], true
+}
+
+// fallback: a rare predicate between the same types joins the only strong match as an alias, unless a model says that
+// it means something else. "Seeks" is no other word for "wears", although both lead from a person to a dress.
+func (d *Discovery) fallback(ctx context.Context, strong, weak []*prop) {
+	var rare []*prop
+	var hits []fallbackHit
+	var cards [][2]ConceptCard
 	for _, w := range weak {
-		ds, _, ok := w.sigS.top()
-		if !ok {
-			continue
+		if hit, ok := d.fallbackFor(w, strong); ok {
+			rare, hits = append(rare, w), append(hits, hit)
+			cards = append(cards, [2]ConceptCard{d.propCard(w), d.propCard(hit.s)})
 		}
-		var hits []fallbackHit
-		if w.kind == "object" {
-			hits = d.objectHits(w, ds, strong)
-		} else {
-			hits = d.dataHits(w, ds, strong)
-		}
-		if len(hits) == 1 {
-			for _, m := range w.members {
-				pre := ""
-				if hits[0].inv != w.flip[m] {
-					pre = "~"
-				}
-				hits[0].s.extraAliases = append(hits[0].s.extraAliases, pre+w.labels[m])
+	}
+	if d.sigKeys {
+		d.sameAhead(ctx, cards)
+	}
+	for i, w := range rare {
+		if d.sigKeys {
+			if v, _ := d.same(ctx, cards[i][0], cards[i][1]); v == "different" {
+				continue
 			}
+		}
+		for _, m := range w.members {
+			pre := ""
+			if hits[i].inv != w.flip[m] {
+				pre = "~"
+			}
+			hits[i].s.extraAliases = append(hits[i].s.extraAliases, pre+w.labels[m])
 		}
 	}
 }

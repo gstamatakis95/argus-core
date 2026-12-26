@@ -104,6 +104,18 @@ func speakerAt(body string, pos int) string {
 	return ""
 }
 
+// inLabel tells whether a span lies in the label in front of a transcript turn.
+func inLabel(doc *Document, start, end int) bool {
+	if doc.SourceType != "transcript" {
+		return false
+	}
+	body := doc.Body
+	a, b := lineAt(body, start)
+	line := sl(body, a, b)
+	m := turnRx.match(line)
+	return m != nil && !strings.HasPrefix(line, "|") && end <= a+rlen(m.group(1))
+}
+
 // citeContext lists the source lines that make a quote readable on its own, each copied verbatim: the header of
 // the table a row belongs to, the speaker of the turn, and for each argument the quote does not name the nearest
 // sentence that names it.

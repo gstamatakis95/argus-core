@@ -6,6 +6,7 @@ package ask
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -21,6 +22,7 @@ import (
 const (
 	moreFacts    = 15 // facts that a search for the whole question brings
 	moreSearches = 3  // searches that a model may ask for
+	factPlaces   = 5  // of how many facts found the passage they were read from is shown
 	askedAbout   = 3  // of how many named entities the summary and what follows are read
 	mostInferred = 10
 )
@@ -143,17 +145,57 @@ func (e *evidence) rows() string {
 	return strings.Join(out, "\n")
 }
 
-// told are the sources with the passages first, since the facts were read from them and can be loose or incomplete.
+// told are the sources with the passages first, since the facts were read from them and can be loose or incomplete. A
+// fact that was read from a passage shown and has no other source stands right under it: there it points to the
+// sentence that matters and gives the day that "last week" stands for, and does not weigh as a second source.
 func (e *evidence) told() string {
-	var passages, others []string
+	shown, under := map[string][]string{}, map[int][]string{}
 	for _, c := range e.r.cites.list {
 		if c.Kind == kindPassage {
-			passages = append(passages, e.row(c))
-		} else {
+			q := c.Evidence[0]
+			shown[q.DocID] = append(shown[q.DocID], q.Quote)
+		}
+	}
+	var others []string
+	for _, c := range e.r.cites.list {
+		switch {
+		case c.Kind == kindPassage:
+		case c.repeats(shown):
+			n := e.passageWith(c.Evidence[0])
+			under[n] = append(under[n], noteRow(c))
+		default:
 			others = append(others, e.row(c))
 		}
 	}
-	return strings.Join(append(passages, others...), "\n")
+	var out []string
+	for _, c := range e.r.cites.list {
+		if c.Kind == kindPassage {
+			out = append(append(out, e.row(c)), under[c.N]...)
+		}
+	}
+	return strings.Join(append(out, others...), "\n")
+}
+
+// passageWith is the number of the first passage shown that a quote stands in, 0 for none.
+func (e *evidence) passageWith(q Quote) int {
+	for _, c := range e.r.cites.list {
+		if c.Kind == kindPassage && c.Evidence[0].DocID == q.DocID && strings.Contains(c.Evidence[0].Quote, q.Quote) {
+			return c.N
+		}
+	}
+	return 0
+}
+
+// repeats tells whether a fact has no other source than the passages shown, by document. One that a person looked at,
+// that ended, or that is given for comparison with today says more than they do.
+func (c Citation) repeats(shown map[string][]string) bool {
+	if c.Kind != kindFact || c.CitedFact == nil || c.Role == "today" || reviewed(c.Review) || c.Locked ||
+		c.ValidTo != "" || c.EvidenceCount > len(c.Evidence) {
+		return false
+	}
+	return len(c.Evidence) > 0 && !slices.ContainsFunc(c.Evidence, func(q Quote) bool {
+		return !slices.ContainsFunc(shown[q.DocID], func(text string) bool { return strings.Contains(text, q.Quote) })
+	})
 }
 
 // key names a summary or an inference among the citations, whose ids are those of other things.
@@ -187,26 +229,72 @@ func (r *run) reads() bool {
 	return r.status != statusAmbiguous && r.intent != "changes" && len(r.interp.EntityList) == 0
 }
 
-// widen adds the facts and passages found for the whole question, at the time it is about.
-func (r *run) widen(e *evidence) error {
+// widen adds the facts and passages found for a text, the whole question or a search a model asked for, at the time the
+// question is about.
+func (r *run) widen(e *evidence, text string) error {
+	var fs []Fact
 	if yes(r.req.Facts, true) {
-		fs, err := r.foundFacts(r.q, atMost(r.req.MaxFacts, moreFacts), nil, r.when())
-		if err != nil {
+		var err error
+		if fs, err = r.foundFacts(text, atMost(r.req.MaxFacts, moreFacts), nil, r.when()); err != nil {
 			return err
 		}
 		e.facts(fs, "found")
 	}
-	return r.find(e, r.q)
+	return r.find(e, text, fs)
 }
 
 // find adds the best passages for a text, as many as the question or the settings allow. A day in the question does not
-// bound them: what happened on the 4th may be told on the 5th, and every passage says from when it is.
-func (r *run) find(e *evidence, text string) error {
+// bound them: what happened on the 4th may be told on the 5th, and every passage says from when it is. The passages
+// that the best facts were read from come with them, since a fact can point to a passage that its words do not, unless
+// the question limits the passages.
+func (r *run) find(e *evidence, text string, facts []Fact) error {
 	n := atMost(r.req.MaxPassages, int(kset.Effective(r.ctx).GetAsk().GetPassages()))
 	if n == 0 || !yes(r.req.Passages, true) {
 		return nil
 	}
-	return r.addPassages(e, text, n, r.within())
+	hits, dates, err := r.foundPassages(text, n, r.within())
+	if err != nil {
+		return err
+	}
+	if r.req.MaxPassages > 0 {
+		facts = nil
+	}
+	more, days, err := r.readFrom(facts[:min(factPlaces, len(facts))], hits)
+	if err != nil {
+		return err
+	}
+	maps.Copy(dates, days)
+	e.hits(append(hits, more...), dates)
+	return nil
+}
+
+// readFrom are the passages that facts were read from, without those that are there already, and the dates of their
+// documents.
+func (r *run) readFrom(facts []Fact, there []map[string]any) ([]map[string]any, map[string]string, error) {
+	var places []search.Place
+	for _, f := range facts {
+		if len(f.Evidence) > 0 {
+			places = append(places, search.Place{DocID: f.Evidence[0].DocID, Start: f.Evidence[0].Start})
+		}
+	}
+	ctx := store.WithView(r.ctx, bitemporal.Point{ValidAt: r.wall(), TxAt: r.tx})
+	got, err := r.rd.x.PassagesAt(ctx, places)
+	if err != nil {
+		return nil, nil, err
+	}
+	got = slices.DeleteFunc(got, func(x map[string]any) bool {
+		return slices.ContainsFunc(there, func(y map[string]any) bool { return y["id"] == x["id"] })
+	})
+	r.rd.note(Read{"step": "passages of facts", "found": len(got)})
+	if len(got) == 0 {
+		return nil, nil, nil
+	}
+	var ids []string
+	for _, x := range got {
+		ids = append(ids, s(x["doc_id"]))
+	}
+	dates, err := r.rd.x.Dates(store.WithView(r.ctx, bitemporal.Point{TxAt: r.tx}), ids)
+	return got, dates, err
 }
 
 // searchMore runs the searches a model asked for and tells whether they brought anything new.
@@ -216,7 +304,7 @@ func (r *run) searchMore(e *evidence, queries []string) bool {
 		if q = strings.TrimSpace(q); q == "" {
 			continue
 		}
-		if err := r.find(e, q); err != nil {
+		if err := r.widen(e, q); err != nil {
 			return false
 		}
 	}

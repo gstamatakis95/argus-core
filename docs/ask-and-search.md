@@ -41,7 +41,7 @@ If nothing on record answers the question, Argus says so. If a name could mean t
 
 ## When a model writes the answer
 
-Many questions are open ("why did she move?") and are answered by a sentence that nobody made a fact of. With the model writer on, the five steps run as before. Then a search over the whole question adds up to 15 more facts and 10 passages (`ask.passages`) that hold on the day in question. Each passage comes with its date, so that "yesterday" becomes a day. When something is missing the model may search once more in its own words. It answers from these numbered sources and nothing else. If its text has no source numbers, or some it was not given, the model is asked once more. If that does not help, its text is thrown away and the answer written by rules is shown.
+Many questions are open ("why did she move?") and are answered by a sentence that nobody made a fact of. With the model writer on, the five steps run as before. Then a search over the whole question adds up to 15 more facts and 10 passages (`ask.passages`) that hold on the day in question, and the passages that the five best facts were read from. Each passage comes with its date, so that "yesterday" becomes a day. Under a passage that says "last week" or "two days ago", Argus writes the days that these words stand for, counted from the day of the source. Stored facts are dated by the same rules, so a fact and its passage agree. A fact that something is not so is told by its own sentence, once. A fact whose source does not say when it began is given as "said on" that day, not as "held from" it. A fact whose only source is a passage that the model reads anyway stands as a note under that passage, with its sentence and its day. The others follow after the passages. When something is missing the model may search facts and passages once more in its own words. It answers from these numbered sources and nothing else. If its text has no source numbers, or some it was not given, the model is asked once more. If that does not help, its text is thrown away and the answer written by rules is shown.
 
 How the answer reads, such as its length or language, is up to you: for the namespace or [for one question](guidance.md#for-one-question).
 
@@ -115,6 +115,10 @@ Over gRPC, `argus.ask.v1.AskService/Ask` streams each step while it runs. The la
 ## Changing how results are ranked
 
 A **recipe** says how to search: which methods (words, meaning, distance in the graph), what to search, how to combine the lists, and how far to follow links. Recipes are plain Go values with a name. A namespace picks one in its settings, and a request can pick another. Each result says why it ranked where it did.
+
+The recipe `ask` hands up to 150 facts from each method to the reranker, and the others 50 results of each kind.
+
+When a question names something, the search walks the graph from it. The recipe `ask` ranks every fact and gives those near the name an advantage, because a fact such as the date of "Ann's hike" may have no link to Ann. The recipes `default` and `diverse` show only facts near the name.
 
 ## The reranker
 

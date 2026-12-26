@@ -4,6 +4,8 @@
 package extraction
 
 import (
+	"fmt"
+	"maps"
 	"slices"
 	"testing"
 
@@ -210,8 +212,78 @@ func TestSignatureClass(t *testing.T) {
 		counts := newCounter[string]()
 		counts.add("home policy", 65)
 		counts.add(c.other, 35)
-		if got := m.lca(counts); got != c.want {
+		if got := m.lca(counts, true); got != c.want {
 			t.Errorf("beside %s: %q, want %q", c.other, got, c.want)
+		}
+	}
+}
+
+// TestSignatureOfAFamily takes the shared parent when a fair part is kin of the common kind, and keeps the common kind
+// beside as many strangers, a single slip, or kinds of its own. An attribute stays with the common kind.
+func TestSignatureOfAFamily(t *testing.T) {
+	m := &merger{parent: map[string]string{"outage": "issue", "bug": "issue", "request": "issue",
+		"data loss": "outage"}}
+	for want, cases := range map[string][]map[string]float64{
+		"issue": {{"outage": 12, "issue": 3, "request": 2, "bug": 1}},
+		"outage": {{"outage": 12, "issue": 3, "team": 3}, {"outage": 12, "issue": 3, "bug": 1},
+			{"outage": 12, "issue": 1, "data loss": 5}},
+	} {
+		for _, c := range cases {
+			counts := newCounter[string]()
+			for _, k := range slices.Sorted(maps.Keys(c)) {
+				counts.add(k, c[k])
+			}
+			if got := m.lca(counts, true); got != want {
+				t.Errorf("%v: %q, want %q", c, got, want)
+			}
+			if got := m.lca(counts, false); got != "outage" {
+				t.Errorf("an attribute of %v went to %q", c, got)
+			}
+		}
+	}
+}
+
+// TestWiderEnd takes the class above when several pairs end at things that only it has, and not for one slip, for
+// pairs of a single reading or for things that another reading puts into the narrower class.
+func TestWiderEnd(t *testing.T) {
+	m := &merger{parent: map[string]string{"integration": "feature"}, cl: map[string]*cluster{
+		"integration": {inst: strset{"jira": true, "slack": true}},
+		"feature":     {inst: strset{"routing": true, "jira": true}}}}
+	for _, c := range []struct {
+		ends []string
+		by   map[int]bool
+		want string
+	}{{[]string{"jira", "slack", "routing", "routing"}, map[int]bool{0: true, 1: true}, "feature"},
+		{[]string{"jira", "slack", "routing", "routing"}, map[int]bool{0: true}, "integration"},
+		{[]string{"jira", "slack", "routing"}, map[int]bool{0: true, 1: true}, "integration"},
+		{[]string{"jira", "jira", "slack"}, map[int]bool{0: true, 1: true}, "integration"}} {
+		said := map[pair]map[int]bool{}
+		for i, x := range c.ends {
+			said[pair{fmt.Sprint("incident ", i), x}] = c.by
+		}
+		if got := m.wider("integration", said, 1); got != c.want {
+			t.Errorf("%v: %q, want %q", c.ends, got, c.want)
+		}
+	}
+	if got := m.wider("", nil, 0); got != "" {
+		t.Errorf("without a class: %q", got)
+	}
+}
+
+// TestFoldKeepsAKind folds a vague class into the parent of the roles that cover it, unless its definition says that it
+// is a kind of that parent.
+func TestFoldKeepsAKind(t *testing.T) {
+	for definition, kept := range map[string]bool{"Somebody we talk to.": false, "A person that we talk to.": true} {
+		all := strset{"ann": true, "bob": true, "eve": true, "joe": true}
+		m := &merger{report: map[string]any{}, parent: map[string]string{"agent": "person", "customer": "person"},
+			cl: map[string]*cluster{
+				"person":   {label: "person", inst: strset{}, docs: strset{}},
+				"agent":    {label: "agent", inst: strset{"ann": true, "bob": true}, docs: strset{}},
+				"customer": {label: "customer", inst: strset{"eve": true, "joe": true}, docs: strset{}},
+				"contact":  {label: "contact", inst: all, docs: strset{}, definition: definition}}}
+		m.foldGeneric()
+		if (m.cl["contact"] != nil) != kept {
+			t.Errorf("%q: kept %v, want %v", definition, !kept, kept)
 		}
 	}
 }

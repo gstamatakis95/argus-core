@@ -91,3 +91,21 @@ func TestValueKeepsTheWordsOfTheSource(t *testing.T) {
 		}
 	}
 }
+
+// TestSourceDay tells a start that is only the day of the source from one that the source or a person gave.
+func TestSourceDay(t *testing.T) {
+	for name, c := range map[string]struct {
+		row  store.Row
+		want bool
+	}{
+		"said on a day": {store.Row{"valid_from": "2026-06-10"}, true},
+		"no day":        {store.Row{}, false},
+		"stated": {store.Row{"valid_from": "2026-06-10",
+			"features": map[string]any{"temporal": map[string]any{"rule": "backend"}}}, false},
+		"set by a person": {store.Row{"valid_from": "2026-06-10", "locked": true}, false},
+	} {
+		if got := graph().Fact(c.row).SourceDay; got != c.want {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+}

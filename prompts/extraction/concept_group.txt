@@ -1,0 +1,5 @@
+label: {label}
+also called: {others}
+definition: {definition}
+things that both A and B name: {examples}
+said in the documents: {quotes}

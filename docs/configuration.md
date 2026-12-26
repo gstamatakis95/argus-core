@@ -62,7 +62,7 @@ settings:
     summaries: template     # template, model or off
   search:
     recipe: default
-    embedder: hash          # hash needs no model
+    embedder: hash          # hash needs no model and compares words, llm asks an embedding model and finds by meaning
     reranker: words         # words, none, diverse, near, model or service
   ask:
     writer: rules           # rules or model
@@ -105,7 +105,7 @@ models:
       name: local                  # openai and http can have a name of their own, and be there more than once
       url: http://localhost:8000/v1
       models: {fast: my-model, "*": my-model} # what to send instead, "*" is any other model
-      embed_model: my-embedder
+      embed_model: my-embedder     # settings.llm.models.steps.embed can name another
       max_tokens_field: max_tokens
       no_effort: true              # for servers that refuse reasoning_effort
     - kind: bedrock

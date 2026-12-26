@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
+	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/knowledge/factview"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
@@ -134,7 +135,10 @@ func cite(f Fact, n int, role string) Citation {
 	return Citation{N: n, Kind: "fact", Role: role, ID: f.ID, Text: boldRe.ReplaceAllString(sentence(f, false), ""),
 		CitedFact: &CitedFact{Subject: endOf(f.Subject), Property: nameOf(f.Property), Object: endOf(f.Object),
 			Value: value(f), Stance: f.AssertionStatus, State: f.State, Review: f.Review, Confidence: f.Confidence,
-			Locked: f.Locked, ValidFrom: f.ValidFrom, ValidTo: f.ValidTo, LearnedAt: f.CreatedAt},
+			Locked: f.Locked, ValidFrom: f.ValidFrom, ValidTo: f.ValidTo, LearnedAt: f.CreatedAt,
+			sentence: f.Sentence, unusual: knowledge.OnlyKinds(f.Violations),
+			timeSaid:  f.TimeSaid,
+			sourceDay: f.SourceDay && f.EvidenceCount < 2},
 		Evidence: quotes, EvidenceCount: f.EvidenceCount}
 }
 

@@ -38,7 +38,7 @@ func init() {
 			p.gen = in.Gen
 			return p, nil
 		})
-	algo.Register(Stage, "service", "Asks a reranking service, such as a cross-encoder you host.", Service{Top: 50},
+	algo.Register(Stage, "service", "Asks a reranking service, such as a cross-encoder you host.", Service{Top: 150},
 		func(in Input, p Service) (port.Reranker, error) {
 			if in.Service == nil {
 				return defaultWords(), nil

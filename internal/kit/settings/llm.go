@@ -38,7 +38,9 @@ func InstallLLM(can func(ctx context.Context, step string) bool) {
 			return nil
 		}
 		out := &commonv1.ModelSpec{}
-		Merge(out, m.GetAll(), "", nil)
+		if step != llmgateway.EmbedStep {
+			Merge(out, m.GetAll(), "", nil)
+		}
 		Merge(out, m.GetSteps()[step], "", nil)
 		return out
 	})

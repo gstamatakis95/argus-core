@@ -572,7 +572,8 @@ func (m *merger) cycle(child, par string) bool {
 }
 
 // foldGeneric folds a generic class into the parent of the role classes that account for nearly all its
-// instances in other readings ("person" beside "policyholder" and "agent"): it is another name for that parent.
+// instances in other readings ("person" beside "policyholder" and "agent"): it is another name for that parent. A class
+// whose definition names that parent is a kind of it and stays.
 func (m *merger) foldGeneric() {
 	for _, w := range basic.SortedKeys(m.cl) {
 		c, ok := m.cl[w]
@@ -601,6 +602,9 @@ func (m *merger) fold(w, par string, kids []string) bool {
 		covered.union(m.cl[h].inst.and(c.inst))
 	}
 	tgt, ok := m.cl[par]
+	if ok && genus(c.definition, []ConceptCard{{Label: tgt.label}}) == 0 {
+		return false
+	}
 	if !ok || len(kids) < 2 || float64(len(covered)) < coverShare*float64(len(c.inst)) || m.cycle(w, par) || par == w {
 		return false
 	}
@@ -665,7 +669,8 @@ func (m *merger) related(a, b string) bool {
 
 // lca is the class that covers the types observed on one side of a property (types under a tenth are noise). A class
 // with a clear share stands for all, unless other kinds have a fair part: a vaguer word for the same class is no rival.
-func (m *merger) lca(counts *counter[string]) string {
+// With family, less of it is enough when those kinds are kin of the common one.
+func (m *merger) lca(counts *counter[string], family bool) string {
 	total := counts.total()
 	if total == 0 {
 		return ""
@@ -682,14 +687,28 @@ func (m *merger) lca(counts *counter[string]) string {
 	sort.Slice(keep, func(i, j int) bool {
 		return cmp.Or(cmp.Compare(counts.get(keep[j]), counts.get(keep[i])), cmp.Compare(keep[i], keep[j])) < 0
 	})
-	rivals := total
-	for _, c := range m.chain(keep[0]) {
-		rivals -= counts.get(c)
-	}
-	if counts.get(keep[0])/total >= clearShare && rivals/total <= rivalShare {
+	rivals, kin := m.rivals(counts, keep[0])
+	if counts.get(keep[0])/total >= clearShare && rivals/total <= rivalShare && (!family || kin/total < noiseShare) {
 		return keep[0]
 	}
 	return covering(keep, counts, m.chain)
+}
+
+// rivals counts what was observed of other kinds than a class and those above and below it, and how much of that is
+// kin: kinds that share a parent with the class. A stranger is often a slip, but kin says that the property is one of
+// the family, as when outages, bugs and requests all affect a feature.
+func (m *merger) rivals(counts *counter[string], class string) (all, kin float64) {
+	above := m.chain(class)
+	for _, c := range slices.Clone(counts.keys) {
+		if m.related(class, c) {
+			continue
+		}
+		all += counts.get(c)
+		if slices.ContainsFunc(m.chain(c), func(a string) bool { return slices.Contains(above, a) }) {
+			kin += counts.get(c)
+		}
+	}
+	return all, kin
 }
 
 // covering is the class that covers the most of what was observed, the closest one when several cover as much. Often

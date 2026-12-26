@@ -20,6 +20,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/guidance"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
+	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/ports/llmgateway"
 	"github.com/gstamatakis95/argus-core/prompts"
 )
@@ -126,7 +127,7 @@ func (r *run) rewrite(out *Answer) {
 	ruled := len(r.cites.list)
 	e := r.newEvidence(r.writerEvidence())
 	if reads {
-		if err := r.widen(e); err != nil {
+		if err := r.widen(e, r.q); err != nil {
 			slog.WarnContext(r.ctx, "the search for an answer failed, it is written from what there is", "error", err)
 		}
 	}
@@ -280,13 +281,17 @@ func writerInput(out *Answer, rows string) string {
 		"status", out.Status, "sources", rows)
 }
 
-// factRow is one numbered fact for the model writer.
+// factRow is one numbered fact for the model writer. A denied fact that has a sentence is told by it alone: it
+// holds the "not" already, and a mark beside it would read as a denial of the denial.
 func factRow(c Citation) string {
 	end := "and still holds"
 	if c.ValidTo != "" {
 		end = "until " + nice(string(c.ValidTo))
 	}
-	span := fmt.Sprintf("held from %s %s", orStr(nice(string(c.ValidFrom)), "an unknown start"), end)
+	span := fmt.Sprintf("held from %s %s", orStr(begun(c), "an unknown start"), end)
+	if c.sourceDay {
+		span = fmt.Sprintf("said on %s, no source says since when, %s", nice(string(c.ValidFrom)), end)
+	}
 	var quotes []string
 	for _, q := range c.Evidence[:min(2, len(c.Evidence))] {
 		quotes = append(quotes, fmt.Sprintf("“%s” (%s)", q.Quote, string(q.DocTitle)))
@@ -299,14 +304,53 @@ func factRow(c Citation) string {
 	if tags := factTags(c); len(tags) > 0 {
 		tag = " | " + strings.Join(tags, ", ")
 	}
-	return fmt.Sprintf("[%d] %s | %s | %s | %s%s\n    quotes: %s", c.N, subject, c.Property.Label, c.Value, span, tag,
-		orStr(strings.Join(quotes, " / "), "none"))
+	told := ""
+	if c.sentence != "" {
+		told = "\n    " + c.sentence
+	}
+	if c.sentence != "" && c.Stance == "negated" {
+		return fmt.Sprintf("[%d] %s | %s%s%s\n    quotes: %s", c.N, subject, span, tag, told,
+			orStr(strings.Join(quotes, " / "), "none"))
+	}
+	return fmt.Sprintf("[%d] %s | %s | %s | %s%s%s\n    quotes: %s", c.N, subject, c.Property.Label, c.Value, span, tag,
+		told, orStr(strings.Join(quotes, " / "), "none"))
+}
+
+// begun is the day a fact began, with the words of its source when they were counted from the day it speaks from. A
+// week or a month stands for its first day, and the words tell that it was not that very day.
+func begun(c Citation) string {
+	from := nice(string(c.ValidFrom))
+	if from != "" && knowledge.SpokenStart(c.timeSaid, string(c.ValidFrom)) != "" {
+		from += fmt.Sprintf(" (told as “%s”)", c.timeSaid)
+	}
+	return from
+}
+
+// noteRow is a fact as a note under the passage it was read from: the sentence first, then how it was read. The day is
+// only given when the source states one, since the day of the passage stands above.
+func noteRow(c Citation) string {
+	subject, when := "?", ""
+	if c.Subject != nil {
+		subject = c.Subject.Name
+	}
+	if !c.sourceDay && c.ValidFrom != "" {
+		when = " | from " + begun(c)
+	}
+	tag := ""
+	if tags := factTags(c); len(tags) > 0 {
+		tag = " | " + strings.Join(tags, ", ")
+	}
+	if c.sentence != "" {
+		return fmt.Sprintf("    [%d] read from it: %s “%s”%s%s", c.N, c.sentence, c.Evidence[0].Quote, when, tag)
+	}
+	return fmt.Sprintf("    [%d] read from it: “%s” as %s | %s | %s%s%s", c.N, c.Evidence[0].Quote, subject,
+		c.Property.Label, c.Value, when, tag)
 }
 
 // stanceTags tell a model that a source does not state the fact.
 var stanceTags = map[string]string{
 	"negated":      "denied, the source says that this is not so",
-	"hypothetical": "only considered or possible, no source says that it is so",
+	"hypothetical": "a plan or a possibility when it was said, its quote tells how firm",
 	"requested":    "asked for, no source says that it was done",
 }
 
@@ -319,10 +363,10 @@ func factTags(c Citation) []string {
 	if c.Role == "context" {
 		tags = append(tags, "nearest on record, outside the scope asked")
 	}
-	if t := stanceTags[c.Stance]; t != "" {
+	if t := stanceTags[c.Stance]; t != "" && (c.Stance != "negated" || c.sentence == "") {
 		tags = append(tags, t)
 	}
-	if c.State == "pending" {
+	if c.State == "pending" && !c.unusual {
 		tags = append(tags, "held for review")
 	}
 	if reviewed(c.Review) {

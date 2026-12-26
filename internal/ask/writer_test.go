@@ -241,6 +241,44 @@ func TestModelAnswersFromPassages(t *testing.T) {
 	}
 }
 
+// TestFactsBringTheirPassages has room for one passage in the settings. The passages that the facts were read from come
+// with it, unless the question itself limits the passages.
+func TestFactsBringTheirPassages(t *testing.T) {
+	env, a := open(t)
+	ctx := kset.WithOverrides(env.Ctx, &settingsv1.Settings{Ask: &settingsv1.Ask{Passages: proto.Int32(1)}})
+	for most, few := range map[int]bool{0: false, 1: true} {
+		g := &fakeGen{reply: wrote("x")}
+		a.Gen = g
+		if _, err := a.Ask(ctx, ask.Request{Question: "Which features do our customers use?", Today: today,
+			Mode: "model", Options: ask.Options{MaxPassages: most}}); err != nil || len(g.seen) == 0 {
+			t.Fatal(err, len(g.seen))
+		}
+		input := g.seen[0].GetMessages()[0].GetContent()[0].GetText()
+		undated := strings.Contains(input, "January 0001")
+		if n := strings.Count(input, "] passage | "); few != (n == 1) || undated {
+			t.Errorf("at most %d: %d passages in %s", most, n, input)
+		}
+	}
+}
+
+// TestASecondSearchBringsFacts has a model that misses something: what it asks to look for is searched among the facts
+// too, not only among the passages.
+func TestASecondSearchBringsFacts(t *testing.T) {
+	env, a := open(t)
+	g := &fakeGen{reply: wrote("x")}
+	g.reply["enough"], g.reply["look_for"] = false, []any{"Brightwater Energy seat count"}
+	a.Gen = g
+	if _, err := a.Ask(env.Ctx, ask.Request{Question: "Which plan is Juniper Retail on?", Today: today, Mode: "model",
+		Options: ask.Options{MaxFacts: 2}}); err != nil || len(g.seen) < 2 {
+		t.Fatalf("%d calls, %v", len(g.seen), err)
+	}
+	fact := "Brightwater Energy | seat count | 849"
+	first, second := g.seen[0].GetMessages()[0].String(), g.seen[1].GetMessages()[0].String()
+	if strings.Contains(first, fact) || !strings.Contains(second, fact) {
+		t.Errorf("first %s\nsecond %s", first, second)
+	}
+}
+
 // TestModelReadsPassages gives the model the passages found for a question no fact answers, and keeps those it cites.
 func TestModelReadsPassages(t *testing.T) {
 	env, a := open(t)
@@ -272,7 +310,8 @@ func TestPassagesToldLater(t *testing.T) {
 	read := func(q, at string) int {
 		g := &fakeGen{reply: wrote("x")}
 		a.Gen = g
-		if _, err := a.Ask(env.Ctx, ask.Request{Question: q, Today: today, Mode: "model", ValidAt: at}); err != nil {
+		if _, err := a.Ask(env.Ctx, ask.Request{Question: q, Today: today, Mode: "model", ValidAt: at,
+			Options: ask.Options{Facts: proto.Bool(false), Passages: proto.Bool(true)}}); err != nil {
 			t.Fatal(err)
 		}
 		n := 0

@@ -17,6 +17,7 @@ type Mention struct {
 	TypeLabel string `json:"type_label,omitempty"`
 	Pronoun   bool   `json:"pronoun"`
 	RefersTo  string `json:"refers_to,omitempty"`
+	Speaker   bool   `json:"-"` // it is the label in front of a turn, which says who speaks and not what was said
 }
 
 // RawFact is one fact as a backend read it, before mapping to the ontology. Object is set for a relation and Value for
@@ -33,6 +34,7 @@ type RawFact struct {
 	Datatype     string  `json:"datatype,omitempty"`
 	Status       string  `json:"status"`
 	Quote        string  `json:"quote"`
+	Sentence     string  `json:"sentence,omitempty"` // the fact as told to a reader who does not have the text
 	Start        int     `json:"start"`
 	End          int     `json:"end"`
 	Speaker      string  `json:"speaker,omitempty"`
@@ -110,6 +112,8 @@ type ConceptCard struct {
 	Definition string
 	Examples   []string
 	Kind       string
+	Others     []string // other names it goes by, set only when two groups of names are compared
+	Quotes     []string // lines that use the label, set with Others
 }
 
 // kind is the card's kind, class when unset.

@@ -6,6 +6,7 @@ package search
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -21,35 +22,59 @@ import (
 type llmEmbedder struct {
 	e     llmgateway.Embedder
 	model *commonv1.ModelSpec
+	name  string
 	dims  atomic.Int64
 }
 
 // newLLMEmbedder settles which model embeds: the one that the request, else the scope and the settings of the process,
 // give the embed step.
 func newLLMEmbedder(ctx context.Context, e llmgateway.Embedder, models *commonv1.Models) *llmEmbedder {
-	return &llmEmbedder{e: e, model: llmgateway.Resolve(ctx, "embed", models)}
+	l := &llmEmbedder{e: e, model: llmgateway.Resolve(ctx, llmgateway.EmbedStep, models)}
+	provider, model := l.model.GetProvider(), l.model.GetModel()
+	if n, ok := e.(namer); ok {
+		provider, model = n.EmbedsWith(ctx, l.model)
+	}
+	l.name = "llm"
+	for _, part := range []string{provider, model} {
+		if part != "" {
+			l.name += ":" + part
+		}
+	}
+	return l
+}
+
+// namer knows which provider and model of its make the vectors when the settings leave that to it. The gateway does.
+type namer interface {
+	EmbedsWith(ctx context.Context, spec *commonv1.ModelSpec) (provider, model string)
 }
 
 // Name is llm with the provider and the model, as far as they are settled. Vectors of two models cannot be compared,
 // so an index of vectors under another name is built again.
-func (l *llmEmbedder) Name() string {
-	var name strings.Builder
-	name.WriteString("llm")
-	for _, part := range []string{l.model.GetProvider(), l.model.GetModel()} {
-		if part != "" {
-			name.WriteString(":" + part)
-		}
-	}
-	return name.String()
-}
+func (l *llmEmbedder) Name() string { return l.name }
 
 // Dims is the size of the last vectors returned (0 before the first call).
 func (l *llmEmbedder) Dims() int {
 	return int(l.dims.Load())
 }
 
-// Embed asks the LLM domain. It gives one vector for each text or an error.
+// mostTexts is how many texts one call embeds. Providers refuse more than 96 to 2,048 at once.
+const mostTexts = 96
+
+// Embed asks the LLM domain, in several calls for many texts. It gives one vector for each text or an error.
 func (l *llmEmbedder) Embed(ctx context.Context, texts []string) ([][]float32, error) {
+	out := make([][]float32, 0, len(texts))
+	for some := range slices.Chunk(texts, mostTexts) {
+		vs, err := l.embed(ctx, some)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, vs...)
+	}
+	return out, nil
+}
+
+// embed makes the vectors of the texts of one call.
+func (l *llmEmbedder) embed(ctx context.Context, texts []string) ([][]float32, error) {
 	resp, err := l.e.Embed(ctx, &gatewayv1.EmbedRequest{Context: &gatewayv1.CallContext{Step: "embed"},
 		Model: l.model, Texts: texts})
 	if err != nil {

@@ -1,2 +1,3 @@
-- Schema mode: CLOSED. Use only the classes and properties below, with their exact labels. A statement that fits
-  none of them is left out.
+- Schema mode: CLOSED. Use only the classes and properties below, with their exact labels. A property is made for
+  the kinds of things it names, but takes others too when its meaning fits: report such a fact with the types its ends
+  really have. A statement that fits no property is left out.

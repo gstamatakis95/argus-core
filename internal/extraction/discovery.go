@@ -122,6 +122,7 @@ type Discovery struct {
 	types   map[string]*typeObs
 	surface map[string]*counter[string]
 	entType map[string]*counter[string]
+	entSaid map[string]*counter[string] // the part of entType that the text gives, and not the label of a speaker
 	rels    map[string]*predObs
 	atts    map[string]*predObs
 	hints   []hint

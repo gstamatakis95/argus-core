@@ -65,7 +65,9 @@ func TestAnEmbedderIsNamedByItsModel(t *testing.T) {
 	ctx := context.Background()
 	names := map[string]bool{}
 	for _, m := range []string{"small", "large"} {
-		e := newLLMEmbedder(ctx, vectors(-1), &commonv1.Models{All: &commonv1.ModelSpec{Provider: "p", Model: m}})
+		e := newLLMEmbedder(ctx, vectors(-1), &commonv1.Models{
+			All:   &commonv1.ModelSpec{Provider: "chat", Model: "writes"},
+			Steps: map[string]*commonv1.ModelSpec{"embed": {Provider: "p", Model: m}}})
 		names[e.Name()] = true
 		if e.Name() != "llm:p:"+m {
 			t.Errorf("named %s", e.Name())
@@ -73,6 +75,22 @@ func TestAnEmbedderIsNamedByItsModel(t *testing.T) {
 	}
 	if len(names) != 2 {
 		t.Errorf("names %v", names)
+	}
+}
+
+// named is an embedder whose provider picks the model.
+type named struct{ vectors }
+
+// EmbedsWith names the provider and its model.
+func (named) EmbedsWith(context.Context, *commonv1.ModelSpec) (string, string) {
+	return "local", "bge-m3"
+}
+
+// TestAnEmbedderIsNamedByTheModelOfItsProvider checks the name when the settings name no model, so that an index is
+// built again when the provider gets another one.
+func TestAnEmbedderIsNamedByTheModelOfItsProvider(t *testing.T) {
+	if got := newLLMEmbedder(context.Background(), named{-1}, nil).Name(); got != "llm:local:bge-m3" {
+		t.Error(got)
 	}
 }
 

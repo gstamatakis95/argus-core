@@ -62,6 +62,9 @@ type Fact struct {
 	ValidFrom       loose.Text `json:"valid_from"`
 	ValidTo         loose.Text `json:"valid_to"`
 	CreatedAt       loose.Text `json:"created_at"`
+	Sentence        string     `json:"sentence,omitempty"` // the fact as told to a reader who does not have the source
+	TimeSaid        string     `json:"-"`                  // the words that give the start, such as "last week"
+	SourceDay       bool       `json:"-"`                  // whether ValidFrom is only the day of the source
 }
 
 // Evidence is one passage that says a fact.
@@ -146,6 +149,9 @@ func (g *Graph) Fact(a store.Row) Fact {
 		Support: features["support"], Locked: store.Bool(a, "locked"), Origin: text(a, "origin"),
 		Speaker: text(a, "speaker"), SuggestedBy: text(features, "suggested_by"), ValidFrom: text(a, "valid_from"),
 		ValidTo: text(a, "valid_to"), CreatedAt: text(a, "created_at")}
+	f.Sentence = store.Str(features, "sentence")
+	f.TimeSaid = store.Str(store.Map(features, "temporal"), "phrase")
+	f.SourceDay = f.ValidFrom != "" && !f.Locked && !loose.Present(features["temporal"])
 	if f.Value == nil {
 		f.Value = loose.OrNil(string(f.ValueNorm))
 	}

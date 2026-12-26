@@ -55,15 +55,17 @@ func (s slow) Extract(ctx context.Context, ch Chunk, v *SchemaView, dc map[strin
 	return s.Heuristic.Extract(ctx, ch, v, dc)
 }
 
-// Define writes a definition.
+// Define writes a definition that does not begin with what the class is, so that its parent has to be asked for.
 func (s slow) Define(ctx context.Context, c ConceptCard, usages []string) (string, error) {
 	defer s.seen.open("define")()
-	return s.Heuristic.Define(ctx, c, usages)
+	text, err := s.Heuristic.Define(ctx, c, usages)
+	return "In these texts: " + text, err
 }
 
-// ChooseParent picks a parent.
+// ChooseParent picks a parent. There are few to ask about, so each takes long enough to meet the next one.
 func (s slow) ChooseParent(ctx context.Context, c ConceptCard, among []ConceptCard) (int, float64, error) {
 	defer s.seen.open("parent")()
+	time.Sleep(100 * time.Millisecond)
 	return s.Heuristic.ChooseParent(ctx, c, among)
 }
 
@@ -100,7 +102,7 @@ func TestQuestionsDoNotWaitForEachOther(t *testing.T) {
 		t.Fatalf("only %d ops", len(one))
 	}
 	diff(t, "ops", one, six)
-	for step, least := range map[string]int{"extract": 7, "define": 4, "parent": 4} {
+	for step, least := range map[string]int{"extract": 7, "define": 4, "parent": 2} {
 		if seen.most[step] < least {
 			t.Errorf("%s: at most %d at once, want at least %d", step, seen.most[step], least)
 		}

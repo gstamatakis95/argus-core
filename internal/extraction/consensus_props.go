@@ -328,6 +328,62 @@ func (m *merger) sides(ms []pitem, fl map[pitem]bool) (*counter[string], *counte
 	return sd, so
 }
 
+// oriented are the pairs of things that members state when they read in direction fl, each with the readings it is in.
+func (m *merger) oriented(ms []pitem, fl map[pitem]bool) map[pair]map[int]bool {
+	out := map[pair]map[int]bool{}
+	for _, it := range ms {
+		for p := range m.pr(it).pairs {
+			q := orient(p, fl[it])
+			if out[q] == nil {
+				out[q] = map[int]bool{}
+			}
+			out[q][it.v] = true
+		}
+	}
+	return out
+}
+
+// wider is a class above the one chosen for a side of a property, when a fair part of the pairs has a thing there that
+// is of the class above and in no reading of the chosen one: "impacts" ends at a feature when incidents hit
+// integrations and also a feature that is none. A thing that some reading puts into the chosen class only has a vaguer
+// word in the others, and does not count. A pair weighs as many times as readings state it, and one that a single
+// reading states is often misread and is left out.
+func (m *merger) wider(class string, said map[pair]map[int]bool, side int) string {
+	if class == "" {
+		return ""
+	}
+	inside := m.under(class)
+	for _, above := range m.chain(class)[1:] {
+		pairs, plain, all := 0, 0, 0
+		for p, by := range said {
+			in, up := inside[p[side]], m.cl[above].inst[p[side]]
+			if len(by) < 2 || (!in && !up) {
+				continue
+			}
+			all += len(by)
+			if !in {
+				pairs++
+				plain += len(by)
+			}
+		}
+		if pairs >= 2 && float64(plain) >= rivalShare*float64(all) {
+			return above
+		}
+	}
+	return class
+}
+
+// under are the things of a class and of the classes below it.
+func (m *merger) under(class string) strset {
+	out := strset{}
+	for w, c := range m.cl {
+		if slices.Contains(m.chain(w), class) {
+			out.union(c.inst)
+		}
+	}
+	return out
+}
+
 // choose picks the first wording whose direction gives a typed signature no other property has taken.
 func (m *merger) choose(pg pgroup, pl *pooled, order []pkey, used map[[3]string]bool) *chosen {
 	kind := m.pr(pg.ms[0]).kind
@@ -337,9 +393,10 @@ func (m *merger) choose(pg pgroup, pl *pooled, order []pkey, used map[[3]string]
 			fl[it] = pg.flip[it] != kf.inv
 		}
 		sd, so := m.sides(pg.ms, fl)
-		d, r := m.lca(sd), ""
+		d, r := m.lca(sd, kind == "object"), ""
 		if kind == "object" {
-			r = m.lca(so)
+			said := m.oriented(pg.ms, fl)
+			d, r = m.wider(d, said, 0), m.wider(m.lca(so, true), said, 1)
 		}
 		if d == "" || (kind == "object" && r == "") {
 			continue

@@ -29,6 +29,7 @@ type docState struct {
 	pp      *population
 	types   map[string]map[string]int
 	surface map[string]string
+	said    map[string]bool // names whose class the text itself gives, not only the label of a speaker
 }
 
 // docType is the class a name has in the document: its most counted leaf class, else the class of a known
@@ -61,12 +62,22 @@ func (s *docState) docType(k string) string {
 	return sortedTypes(leaf)[0]
 }
 
-// count adds one sighting of a class for a name.
-func (s *docState) count(k, cid string) {
-	if s.types[k] == nil {
-		s.types[k] = map[string]int{}
+// tally counts a class for a name.
+func tally(m map[string]map[string]int, k, cid string) {
+	if m[k] == nil {
+		m[k] = map[string]int{}
 	}
-	s.types[k][cid]++
+	m[k][cid]++
+}
+
+// onBranch tells whether a class is above or below one that the text gives a name.
+func (s *docState) onBranch(k, cid string) bool {
+	for c := range s.types[k] {
+		if s.pp.o.IsA(c, cid) || s.pp.o.IsA(cid, c) {
+			return true
+		}
+	}
+	return false
 }
 
 // setSurface remembers the first wording of a name.
@@ -85,9 +96,12 @@ func (pp *population) unmap(docID, kind, label, context string) {
 // lines up the writes, and writes nothing itself.
 func (pp *population) document(ctx context.Context, dx *DocExtraction) error {
 	tidyRefs([]*DocExtraction{dx}, func(word string) bool { return pp.mapClass(word) != "" })
-	s := &docState{pp: pp, types: map[string]map[string]int{}, surface: map[string]string{}}
+	s := &docState{pp: pp, types: map[string]map[string]int{}, surface: map[string]string{}, said: map[string]bool{}}
 	pp.typesOf(dx, s)
-	plans, inferred := pp.plan(dx, s)
+	plans, inferred := pp.plan(ctx, dx, s)
+	if pp.failure != nil {
+		return pp.failure
+	}
 	entOf, err := pp.resolveAll(ctx, s, plans, inferred)
 	if err != nil {
 		return err
@@ -119,15 +133,20 @@ func (pp *population) document(ctx context.Context, dx *DocExtraction) error {
 	return nil
 }
 
-// typesOf counts the classes each name is given in the document.
+// typesOf counts the classes each name is given in the document. What the text says of a name counts before the label
+// of a speaker, which often gets a type that only says that somebody spoke. A class from a label still counts when it
+// is on one branch with what the text says, since it may be the more specific one.
 func (pp *population) typesOf(dx *DocExtraction, s *docState) {
+	labels := map[string]map[string]int{}
 	for _, m := range dx.Mentions {
 		if m.Pronoun {
 			continue
 		}
 		s.setSurface(NameKey(m.Text), m.Text)
-		if cid := pp.mapClass(m.TypeLabel); cid != "" {
-			s.count(NameKey(m.Text), cid)
+		if cid := pp.mapClass(m.TypeLabel); cid != "" && m.Speaker {
+			tally(labels, NameKey(m.Text), cid)
+		} else if cid != "" {
+			tally(s.types, NameKey(m.Text), cid)
 		} else if m.TypeLabel != "" {
 			pp.unmap(dx.DocID, "class", m.TypeLabel, m.Text)
 		}
@@ -139,14 +158,36 @@ func (pp *population) typesOf(dx *DocExtraction, s *docState) {
 			}
 			s.setSurface(NameKey(nt[0]), nt[0])
 			if cid := pp.mapClass(nt[1]); cid != "" && len(s.types[NameKey(nt[0])]) == 0 {
-				s.count(NameKey(nt[0]), cid)
+				tally(s.types, NameKey(nt[0]), cid)
 			}
+		}
+	}
+	s.addLabels(labels)
+}
+
+// addLabels adds the classes that speakers' labels give, without those that are on another branch than what the text
+// says of the same name.
+func (s *docState) addLabels(labels map[string]map[string]int) {
+	for k := range s.types {
+		s.said[k] = true
+	}
+	for k, read := range labels {
+		for cid := range read {
+			if s.said[k] && !s.onBranch(k, cid) {
+				delete(read, cid)
+			}
+		}
+		if s.types[k] == nil {
+			s.types[k] = map[string]int{}
+		}
+		for cid, n := range read {
+			s.types[k][cid] += n
 		}
 	}
 }
 
 // plan maps every fact to the schema and notes the classes property signatures imply for untyped names.
-func (pp *population) plan(dx *DocExtraction, s *docState) ([]planned, map[string]string) {
+func (pp *population) plan(ctx context.Context, dx *DocExtraction, s *docState) ([]planned, map[string]string) {
 	var out []planned
 	inferred := map[string]string{}
 	infer := func(k, need string) {
@@ -168,13 +209,13 @@ func (pp *population) plan(dx *DocExtraction, s *docState) ([]planned, map[strin
 			s.setSurface(ok, f.Value)
 		}
 		if isRel {
-			if pl := pp.planRelation(dx, s, f, sk, ok, sCls, infer); pl != nil {
+			if pl := pp.planRelation(ctx, dx, s, f, sk, ok, sCls, infer); pl != nil {
 				out = append(out, *pl)
 			}
 			continue
 		}
 		dtype, _ := knowledge.Normalize(valueOf(f), f.Datatype)
-		pid, how, found := pp.mapDataProp(f.Predicate, sCls, dtype)
+		pid, how, found := pp.mapDataProp(ctx, f, sCls, dtype)
 		if !found {
 			pp.inc("unmapped_facts", 1)
 			pp.unmap(dx.DocID, "property", f.Predicate, f.Quote)
@@ -198,15 +239,15 @@ func valueOf(f *RawFact) any {
 
 // planRelation maps a relation to an object property (or, for an untyped object, to a data property that reads
 // it as a literal), nil when it maps to nothing.
-func (pp *population) planRelation(dx *DocExtraction, s *docState, f *RawFact, sk, ok, sCls string,
-	infer func(k, need string)) *planned {
+func (pp *population) planRelation(ctx context.Context, dx *DocExtraction, s *docState, f *RawFact,
+	sk, ok, sCls string, infer func(k, need string)) *planned {
 	oCls := ""
 	if ok != "" {
 		oCls = s.docType(ok)
 	}
-	ref, how, found := pp.mapObjectProp(f.Predicate, sCls, oCls)
+	ref, how, found := pp.mapObjectProp(ctx, f, sCls, oCls)
 	if !found && oCls == "" {
-		if pid, dh, dok := pp.mapDataProp(f.Predicate, sCls, "string"); dok {
+		if pid, dh, dok := pp.mapDataProp(ctx, f, sCls, "string"); dok {
 			return &planned{f: f, sk: sk, pid: pid, how: dh, literal: f.Object, hasLit: f.HasObject}
 		}
 	}
@@ -259,7 +300,7 @@ func (pp *population) resolveAll(ctx context.Context, s *docState, plans []plann
 		if !ok {
 			surf = k
 		}
-		id, created, err := pp.resolve(ctx, surf, cls)
+		id, created, err := pp.resolve(ctx, surf, cls, s.said[k])
 		if err != nil {
 			return nil, err
 		}

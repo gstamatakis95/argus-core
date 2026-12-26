@@ -15,6 +15,8 @@ You can see what was learned under **Prompts and guidance**, and take it back. T
 
 Only people confirm and teach. A change that [an agent](agents.md#whose-work-it-is) makes is live as well, but it stays unreviewed, locks nothing and teaches nothing.
 
+A relation can turn out to join other kinds of things than it was made for. Such facts are kept and used in answers, but they wait for review. The list of doubts shows only one of them for each relation and pair of kinds, because they all ask the same question. If you widen the relation in the ontology, all of them fit at once.
+
 <!-- site:dispute -->
 
 ## What to look at next

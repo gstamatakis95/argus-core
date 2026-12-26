@@ -1,7 +1,7 @@
 // Classes: which type words are candidates, which name the same concept (stated synonyms, instance containment,
-// embedding neighbours the backend confirms, the backend's own consolidation, reviewers' must-merge rules), and
-// the is-a hierarchy between the clusters (stated subclasses and genus words, the backend's parents, the cover
-// rule and head nouns), each parent confirmed by the backend.
+// embedding neighbours the backend confirms, the backend's own consolidation, groups that share most instances,
+// reviewers' must-merge rules), and the is-a hierarchy between the clusters (stated subclasses and genus words, the
+// backend's parents, the cover rule and head nouns), each parent confirmed by the backend.
 
 package extraction
 
@@ -10,6 +10,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
@@ -110,7 +112,209 @@ func (d *Discovery) groupWords(ctx context.Context, o *registry.Ontology) *wordG
 	d.containment(ctx, cand, g, hinted)
 	d.neighbours(ctx, cand, g)
 	d.canonUnions(cand, g, hinted)
-	return &wordGroups{groups: g, d: d, cand: cand, existing: existing, hinted: hinted}
+	w := &wordGroups{groups: g, d: d, cand: cand, existing: existing, hinted: hinted}
+	w.joinSharing(ctx)
+	return w
+}
+
+// joinSharing compares the finished groups by the instances of all their words. One word alone may be read on too few
+// of the things its group names, so two groups for the same people can miss each other word by word. Groups that share
+// half of the smaller one are asked about directly, with their definitions and the names they share, and only a clear
+// yes joins them, the surest first. A label that only the reader used proves less, so nearly all instances have to be
+// shared then, and with fewer the answer can only keep groups apart.
+func (g *wordGroups) joinSharing(ctx context.Context) {
+	near := g.sharing(ctx)
+	cards := make([][2]ConceptCard, len(near))
+	for i, p := range near {
+		cards[i] = p.cards
+	}
+	g.d.sameAhead(ctx, cards)
+	var one, apart []groupPair
+	for _, p := range near {
+		var verdict string
+		verdict, p.sure = g.d.same(ctx, p.cards[0], p.cards[1])
+		switch {
+		case p.sure < 0.6:
+		case verdict == "same":
+			if !p.weak {
+				one = append(one, p)
+			}
+		default:
+			apart = append(apart, p)
+		}
+	}
+	sort.SliceStable(one, func(i, j int) bool { return one[i].sure > one[j].sure })
+	for _, p := range one {
+		if !g.settled(p.a, p.b) && !g.against(p, apart) {
+			g.union(p.b, p.a, false)
+		}
+	}
+}
+
+// groupPair is two groups that share instances, the smaller one first, as a question shows them and how sure its
+// answer is. A weak pair shares too little for a yes to count.
+type groupPair struct {
+	a, b  string
+	cards [2]ConceptCard
+	sure  float64
+	weak  bool
+}
+
+// sharing lists the pairs of groups that share enough instances to ask whether they are one.
+func (g *wordGroups) sharing(ctx context.Context) []groupPair {
+	roots := g.roots()
+	inst := map[string]strset{}
+	for _, r := range roots {
+		inst[r] = strset{}
+		for _, m := range g.membersOf(r) {
+			inst[r].union(g.d.types[m].inst)
+		}
+	}
+	sort.SliceStable(roots, func(i, j int) bool {
+		if a, b := len(inst[roots[i]]), len(inst[roots[j]]); a != b {
+			return a < b
+		}
+		return roots[i] < roots[j]
+	})
+	var out []groupPair
+	for i, a := range roots {
+		for _, b := range roots[i+1:] {
+			shared := inst[a].and(inst[b])
+			if len(shared) < 2 || 2*len(shared) < len(inst[a]) || g.settled(a, b) {
+				continue
+			}
+			cards := [2]ConceptCard{g.card(ctx, a, shared), g.card(ctx, b, shared)}
+			few := float64(len(shared)) < g.d.p.SynContainment*float64(len(inst[a]))
+			out = append(out, groupPair{a: a, b: b, cards: cards,
+				weak: few && (cards[0].madeUp() || cards[1].madeUp())})
+		}
+	}
+	return out
+}
+
+// against tells whether joining two groups would put together a pair that was answered to be two concepts. One word
+// that fits two groups must not join them when they differ from each other.
+func (g *wordGroups) against(p groupPair, apart []groupPair) bool {
+	return slices.ContainsFunc(apart, func(q groupPair) bool {
+		return g.same(p.a, q.a) && g.same(p.b, q.b) || g.same(p.a, q.b) && g.same(p.b, q.a)
+	})
+}
+
+// madeUp tells whether a card is about a word that no document uses.
+func (c ConceptCard) madeUp() bool {
+	return len(c.Quotes) == 1 && c.Quotes[0] == madeUp
+}
+
+// settled tells whether nothing is left to ask about two groups: they are one already, a rule or a source keeps some of
+// their words apart, or the sources define both.
+func (g *wordGroups) settled(a, b string) bool {
+	if g.same(a, b) {
+		return true
+	}
+	for _, x := range g.membersOf(a) {
+		for _, y := range g.membersOf(b) {
+			if !g.d.mayMerge(x, y) || g.hinted[[2]string{x, y}] {
+				return true
+			}
+		}
+	}
+	return g.definition(a) != "" && g.definition(b) != ""
+}
+
+// definition is what the sources say a group is, empty when they do not.
+func (g *wordGroups) definition(k string) string {
+	for _, m := range g.membersOf(k) {
+		if def := g.d.types[m].definition; def != "" {
+			return def
+		}
+	}
+	return ""
+}
+
+// card is the concept card of a group: its most used word and its other names, what the sources say it is, instances
+// both sides have, and lines of the documents that use the word.
+func (g *wordGroups) card(ctx context.Context, k string, shared strset) ConceptCard {
+	head := k
+	for _, m := range g.membersOf(k) {
+		if n, most := len(g.d.types[m].inst), len(g.d.types[head].inst); n > most || (n == most && m < head) {
+			head = m
+		}
+	}
+	c := g.d.card(head)
+	c.Definition, c.Examples = g.definition(k), g.d.examplesOf(shared)
+	for _, m := range g.membersOf(k) {
+		if m != head {
+			c.Others = append(c.Others, g.d.card(m).Label)
+		}
+	}
+	slices.Sort(c.Others)
+	c.Quotes = g.d.linesOf(ctx, head)
+	return c
+}
+
+// madeUp is what a question says in place of quotes about a type word that its documents never use.
+const madeUp = "no document uses this word, it is a label that was given while reading"
+
+// linesOf lists up to three lines that use a type word, each cut to 200 characters, from the first 20 documents it was
+// read in. It says so when none of them uses it, since a label the reader chose says less than a word of the sources.
+// It is empty when no document can be read.
+func (d *Discovery) linesOf(ctx context.Context, word string) []string {
+	if d.docs == nil {
+		return nil
+	}
+	var out []string
+	read := false
+	label := strings.ToLower(d.card(word).Label)
+	for i, id := range d.types[word].docs.sorted() {
+		if i == 20 || len(out) == 3 {
+			break
+		}
+		doc, err := d.docs.Document(ctx, id)
+		if err != nil || doc == nil {
+			continue
+		}
+		read = true
+		if line := lineWith(doc.Body, label); line != "" && !slices.Contains(out, line) {
+			out = append(out, line)
+		}
+	}
+	if read && len(out) == 0 {
+		return []string{madeUp}
+	}
+	return out
+}
+
+// wordAt is where a text holds a word that does not start inside another, -1 when it does not. Up to two more letters
+// may follow, so a plural counts.
+func wordAt(text, word string) int {
+	for from := 0; word != "" && from < len(text); {
+		at := strings.Index(text[from:], word)
+		if at < 0 {
+			return -1
+		}
+		at += from
+		from = at + len(word)
+		rest := text[from:]
+		more := len(rest) - len(strings.TrimLeftFunc(rest, unicode.IsLetter))
+		if before, _ := utf8.DecodeLastRuneInString(text[:at]); !unicode.IsLetter(before) && more <= 2 {
+			return at
+		}
+	}
+	return -1
+}
+
+// lineWith is the first line of a text that holds a word, cut to 200 characters around it.
+func lineWith(body, word string) string {
+	for line := range strings.Lines(body) {
+		at := wordAt(strings.ToLower(line), word)
+		if at < 0 {
+			continue
+		}
+		rs := []rune(strings.TrimSpace(line))
+		from := max(0, min(len([]rune(line[:min(at, len(line))]))-100, len(rs)-200))
+		return string(rs[from:min(len(rs), from+200)])
+	}
+	return ""
 }
 
 // membersOf lists the words grouped with one.
@@ -182,6 +386,13 @@ func (d *Discovery) containment(ctx context.Context, cand strset, g *groups[stri
 	}
 }
 
+// keepsApart tells whether a verdict outweighs that two type words name mostly the same things. One kind inside another
+// has to be more likely than not, since then most instances are shared too. To be told that the words mean different
+// things takes more, because the shared instances speak against it.
+func keepsApart(verdict string, sure float64) bool {
+	return (verdict == "narrower" || verdict == "broader") && sure >= 0.5 || verdict == "different" && sure >= 0.8
+}
+
 // container is the type word among others whose instances contain most of a's, when the backend does not
 // call them different or nested.
 func (d *Discovery) container(ctx context.Context, a string, others []string, g *groups[string],
@@ -200,7 +411,7 @@ func (d *Discovery) container(ctx context.Context, a string, others []string, g 
 			continue
 		}
 		v, c := d.same(ctx, d.card(a), d.card(b))
-		if v == "narrower" || v == "broader" || (v == "different" && c >= 0.8) {
+		if keepsApart(v, c) {
 			continue
 		}
 		if best == "" || inter > bestN {
@@ -454,13 +665,16 @@ func (d *Discovery) coverRule(get func(string) *counter[string]) {
 	}
 }
 
-// chooseParent asks the backend which of the ranked clusters is the parent of one.
+// chooseParent asks the backend which of the ranked clusters is the parent of one, unless its definition says so.
 func (d *Discovery) chooseParent(ctx context.Context, child string, ranked []string) (int, float64, error) {
 	cards := make([]ConceptCard, len(ranked))
 	for i, k := range ranked {
 		cards[i] = ConceptCard{Label: d.cl[k].label, Definition: d.cl[k].definition}
 	}
 	c := d.cl[child]
+	if i := genus(c.definition, cards); i >= 0 {
+		return i, genusSure, nil
+	}
 	return d.backend.ChooseParent(ctx, ConceptCard{Label: c.label, Definition: c.definition}, cards)
 }
 
@@ -530,7 +744,8 @@ func (d *Discovery) anc(c string) []string {
 	return out
 }
 
-// etype is the most specific supported type cluster of an entity.
+// etype is the most specific supported type cluster of an entity. Among several, those that the text itself gives count
+// before those that only stand on the label of a speaker.
 func (d *Discovery) etype(ek string) string {
 	counts := newCounter[string]()
 	if et := d.entType[ek]; et != nil {
@@ -558,7 +773,25 @@ func (d *Discovery) etype(ek string) string {
 	if leaf.size() == 0 {
 		leaf = counts
 	}
+	if text := d.fromText(ek, leaf); text.size() > 0 {
+		leaf = text
+	}
 	return byCount(leaf)[0]
+}
+
+// fromText counts how often the text itself gives an entity each of some clusters.
+func (d *Discovery) fromText(ek string, among *counter[string]) *counter[string] {
+	out := newCounter[string]()
+	said := d.entSaid[ek]
+	if said == nil {
+		return out
+	}
+	for _, tk := range said.keys {
+		if c := d.t2c[tk]; among.n[c] > 0 {
+			out.add(c, said.n[tk])
+		}
+	}
+	return out
 }
 
 // lca is the class that covers the types observed on one side of a property.

@@ -9,8 +9,10 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
+	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/search"
 )
 
@@ -61,7 +63,33 @@ func passageRow(c Citation) string {
 	if c.dated != "" {
 		name += " (dated " + dayOf(c.dated).Format("Monday 2 January 2006") + ")"
 	}
-	return fmt.Sprintf("[%d] passage | %s | %s\n<<<\n%s\n>>>", c.N, name, held, c.Evidence[0].Quote)
+	return fmt.Sprintf("[%d] passage | %s | %s\n<<<\n%s\n>>>%s", c.N, name, held, c.Evidence[0].Quote, spoken(c))
+}
+
+// spoken is a line with the days that words such as "last week" in a passage stand for, empty without any.
+func spoken(c Citation) string {
+	from := orStr(c.dated, c.from)
+	var said []string
+	for _, x := range knowledge.SpokenDays(c.Evidence[0].Quote, from) {
+		a, b, long := strings.Cut(x.Days, " to ")
+		days := niceDays(a)
+		if long {
+			days += " to " + niceDays(b)
+		}
+		said = append(said, fmt.Sprintf("“%s” is %s", x.Phrase, days))
+	}
+	if len(said) == 0 {
+		return ""
+	}
+	return "\n    counted from " + nice(from) + ": " + strings.Join(said, ", ")
+}
+
+// niceDays writes a day or a month as people do, and leaves a year as it is.
+func niceDays(d string) string {
+	if month, err := time.Parse("2006-01", d); err == nil {
+		return month.Format("January 2006")
+	}
+	return nice(d)
 }
 
 // quoted is the most characters of a passage that an answer shows as its quote.

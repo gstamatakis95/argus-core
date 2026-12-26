@@ -17,6 +17,7 @@ What the data itself looks like, such as one line per fact, is made in the code.
 | [open](extraction/open.txt), [closed](extraction/closed.txt) | Part: may it name new classes, or only use those there are |
 | [rejected_types](extraction/rejected_types.txt), [rejected_predicates](extraction/rejected_predicates.txt), [corrections](extraction/corrections.txt) | Part: what people rejected and corrected before |
 | [pairs](extraction/pairs.txt), [entities](extraction/entities.txt) | Part: look only at these names |
+| [days](extraction/days.txt) | Part: the days that "last week" and the like stand for in the text, worked out by rules |
 | [again](extraction/again.txt) | Reads the same text once more, for what it missed |
 | [verify](extraction/verify.txt), [message](extraction/verify_message.txt), [context](extraction/verify_context.txt) | Checks a fact against the words it came from |
 | [cluster](extraction/cluster.txt), [message](extraction/cluster_message.txt) | Groups names of the same thing |
@@ -30,6 +31,7 @@ What the data itself looks like, such as one line per fact, is made in the code.
 | [define](extraction/define.txt), [message](extraction/define_message.txt) | Writes a definition |
 | [same_concept](extraction/same_concept.txt), [message](extraction/same_concept_message.txt) | Decides whether two classes or properties are the same |
 | [choose_parent](extraction/choose_parent.txt), [message](extraction/choose_parent_message.txt) | Picks the class above a class |
+| [concept_group](extraction/concept_group.txt) | Part: how a class with several names is shown when it shares its instances with another |
 | [concept](extraction/concept.txt) | Part: how one class or property is shown in the messages above |
 | [taxonomy](extraction/taxonomy.txt), [message](extraction/taxonomy_message.txt) | Arranges a list of classes under each other |
 | [curate](extraction/curate.txt), [message](extraction/curate_message.txt) | Turns a request in plain words into changes of the ontology |

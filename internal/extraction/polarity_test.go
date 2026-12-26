@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 
@@ -300,6 +301,22 @@ func TestAnEndTaughtAsAssertedStillEnds(t *testing.T) {
 	}
 }
 
+// TestCountedFrom dates "last week" by rules, whatever day the model gave, and leaves other wordings to the model.
+func TestCountedFrom(t *testing.T) {
+	for _, c := range []struct{ from, to, phrase, wantFrom, wantTo string }{
+		{"2023-05-01", "", "last week", "2023-04-24", ""},
+		{"", "2023-05-01", "last week", "", "2023-04-24"},
+		{"2023-04-01", "2023-05-01", "last week", "2023-04-01", "2023-05-01"},
+		{"2023-04-12", "", "around Easter", "2023-04-12", ""},
+		{"", "", "last week", "", ""},
+	} {
+		got := countedFrom(&RawFact{ValidFrom: c.from, ValidTo: c.to, TimePhrase: c.phrase}, "2023-05-03")
+		if got.ValidFrom != c.wantFrom || got.ValidTo != c.wantTo {
+			t.Errorf("%+v: %s to %s", c, got.ValidFrom, got.ValidTo)
+		}
+	}
+}
+
 // TestAWaiterAsksAgainWhenTheFirstRequestFailed asks one prompt twice at once, and fails the first request.
 func TestAWaiterAsksAgainWhenTheFirstRequestFailed(t *testing.T) {
 	var mu sync.Mutex
@@ -345,5 +362,21 @@ func TestSamplesMayFailSideBySide(t *testing.T) {
 	})
 	if d.err == nil {
 		t.Error("the error was lost")
+	}
+}
+
+// TestDaysInTheExtractionPrompt tells the model the days of "last week", and nothing when no time is counted.
+func TestDaysInTheExtractionPrompt(t *testing.T) {
+	b := newModel(nil, defaultModelConfig())
+	ask := func(text string) string {
+		_, user := b.extractPrompts(context.Background(), Chunk{Text: text}, &SchemaView{},
+			map[string]any{"date": "2023-06-09"})
+		return user
+	}
+	if got := ask("I spoke last week."); !strings.Contains(got, `"last week" is 2023-05-29 to 2023-06-04`) {
+		t.Errorf("%q", got)
+	}
+	if got := ask("I spoke."); !strings.HasSuffix(got, ">>>") {
+		t.Errorf("%q", got)
 	}
 }
