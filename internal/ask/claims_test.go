@@ -45,6 +45,31 @@ func TestWhatNoSourceStates(t *testing.T) {
 	}
 }
 
+// TestDeniedOnce gives a denied fact that has a sentence no second "not".
+func TestDeniedOnce(t *testing.T) {
+	c := said(1, "Slack", "negated", "")
+	c.sentence, c.Evidence = "Globex does not use Slack.", []Quote{{Quote: "no Slack here"}}
+	for _, row := range []string{factRow(c), noteRow(c)} {
+		if !strings.Contains(row, c.sentence) || strings.Contains(row, "denied") || strings.Contains(row, "relies on") {
+			t.Errorf("%q", row)
+		}
+	}
+}
+
+// TestSpokenDaysOfAPassage writes the days of "last week" under a passage, counted from the day of its source.
+func TestSpokenDaysOfAPassage(t *testing.T) {
+	c := Citation{N: 1, Kind: kindPassage, Text: "Call", from: "2023-05-03",
+		Evidence: []Quote{{Quote: "We moved last week, and a month ago we planned it."}}}
+	want := "counted from 3 May 2023: “last week” is 24 Apr 2023 to 30 Apr 2023, “a month ago” is April 2023"
+	if got := passageRow(c); !strings.HasSuffix(got, want) {
+		t.Errorf("%q", got)
+	}
+	c.from = ""
+	if got := passageRow(c); !strings.HasSuffix(got, ">>>") {
+		t.Errorf("without a day: %q", got)
+	}
+}
+
 // TestDayOfTheSource tells a start that a source states from the day on which something was only said.
 func TestDayOfTheSource(t *testing.T) {
 	f := factview.Cited{Fact: factview.Fact{ID: "a1", Value: "Slack", AssertionStatus: "asserted",

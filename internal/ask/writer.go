@@ -280,7 +280,8 @@ func writerInput(out *Answer, rows string) string {
 		"status", out.Status, "sources", rows)
 }
 
-// factRow is one numbered fact for the model writer.
+// factRow is one numbered fact for the model writer. A denied fact that has a sentence is told by it alone: it
+// holds the "not" already, and a mark beside it would read as a denial of the denial.
 func factRow(c Citation) string {
 	end := "and still holds"
 	if c.ValidTo != "" {
@@ -305,6 +306,10 @@ func factRow(c Citation) string {
 	told := ""
 	if c.sentence != "" {
 		told = "\n    " + c.sentence
+	}
+	if c.sentence != "" && c.Stance == "negated" {
+		return fmt.Sprintf("[%d] %s | %s%s%s\n    quotes: %s", c.N, subject, span, tag, told,
+			orStr(strings.Join(quotes, " / "), "none"))
 	}
 	return fmt.Sprintf("[%d] %s | %s | %s | %s%s%s\n    quotes: %s", c.N, subject, c.Property.Label, c.Value, span, tag,
 		told, orStr(strings.Join(quotes, " / "), "none"))
@@ -347,7 +352,7 @@ func factTags(c Citation) []string {
 	if c.Role == "context" {
 		tags = append(tags, "nearest on record, outside the scope asked")
 	}
-	if t := stanceTags[c.Stance]; t != "" {
+	if t := stanceTags[c.Stance]; t != "" && (c.Stance != "negated" || c.sentence == "") {
 		tags = append(tags, t)
 	}
 	if c.State == "pending" && !c.unusual {
