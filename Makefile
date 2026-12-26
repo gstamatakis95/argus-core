@@ -102,6 +102,7 @@ lint: $(TOOLS) ## Vet, golangci-lint and the house rules
 	go vet ./...
 	golangci-lint run --allow-parallel-runners ./...
 	go run ./tools/gostyle .
+	go run ./tools/uistyle
 
 generated: $(TOOLS) ## The code made from proto/ and go.mod are current
 	buf lint

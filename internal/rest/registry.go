@@ -25,7 +25,7 @@ func (g *API) registryRoutes() {
 	g.handle("GET /ontology/versions", access.OntologyRead, g.versions)
 	g.handle("GET /ontology/diff", access.OntologyRead, g.diff)
 	g.handle("GET /ontology/export", access.ExportRun, g.export)
-	g.handle("POST /ontology/ops", access.OntologyEdit, g.ops)
+	g.handle("POST /ontology/ops", access.OntologyEdit, g.undoable(g.ops))
 	g.handle("POST /ontology/pin/{target}", access.OntologyEdit, g.pin)
 	g.handle("GET /validate", access.OntologyRead, g.validate)
 	g.handle("GET /changesets", access.OntologyRead, g.changesets)

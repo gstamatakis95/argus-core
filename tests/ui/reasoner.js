@@ -76,7 +76,7 @@ async function main() {
   await page.goto(base + "/#/reasoner/statements")
   await page.reload()
   await page.waitForSelector(".rs-builder")
-  check("the nav has a Reasoner entry", await page.locator('.rail nav a[aria-current="page"]').innerText() === "Reasoner")
+  check("Reasoner is a tab of Ontology", await page.locator('.tabs a[aria-current="page"]').innerText() === "Reasoner")
   await page.waitForSelector(".rs .empty")
   check("a new namespace has no statements", /No statements yet/.test(await text(".rs .empty")))
   check("new names are pointed out", /New names: Piston, Engine/.test(await add("Piston", "part_of", "Engine")))

@@ -6,6 +6,7 @@
 //
 // Needs Node 18+ and Playwright.
 const { chromium } = require("playwright")
+const sayYes = require("./lib/yes.js")
 const fs = require("fs")
 
 const base = process.argv[2] || "http://127.0.0.1:8766"
@@ -31,7 +32,7 @@ async function main() {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: shots ? 2 : 1 })
   const errors = []
   page.on("pageerror", e => errors.push(e.message))
-  page.on("dialog", d => d.accept(d.type() === "prompt" ? "Renamed" : undefined))
+  await sayYes(page)
   const settle = (ms = 700) => page.waitForTimeout(ms)
   const open = async hash => {
     await page.goto(`${base}/#/${hash}`)

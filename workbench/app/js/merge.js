@@ -1,27 +1,24 @@
 // Merging classes and properties: the pairs that may be one, two of them side by side with what the merge would do, and
 // the merges made so far, each with an undo. Everything is previewed first, and nothing is saved until Merge is pressed.
-import { named, html, useState, useEffect, useRef, useCallback, useOutside, api, act, reviewer, useData, Loading, Status, Lock, href, go, plural, when, toast, timeView } from "./ui.js"
+import { named, html, useState, useEffect, useRef, useOutside, api, act, reviewer, useData, Loading, Status, Lock, href, go, plural, when, toast, timeView, Empty, Skeleton } from "./ui.js"
+import { PageHead, askFirst } from "./parts.js"
 import { can } from "./team.js"
-
-if (!document.querySelector("link[data-merge]")) {
-  document.head.appendChild(Object.assign(document.createElement("link"), { rel: "stylesheet", href: "/app/merge.css" })).dataset.merge = "1"
-}
 
 export const mergeLink = (source, target) => href("merge", null, { source, target })
 
 // Says that two classes or properties are different, so that nobody is asked about them again.
-export const keepApart = (a, b) => act(() => api("/ui/ontology/keep-apart", { method: "POST", body: { a: a.id, b: b.id, reviewer: reviewer() } }),
+const keepApart = (a, b) => act(() => api("/ui/ontology/keep-apart", { method: "POST", body: { a: a.id, b: b.id, reviewer: reviewer() } }),
   `Noted. “${a.label}” and “${b.label}” stay apart. Prompts and guidance has the rule if you change your mind.`)
 
 const undo = (m, force) => act(async () => {
   const r = await api(`/changesets/${m.changeset_id}/revert`, { method: "POST", params: { reviewer: reviewer(), force: force || null } })
   if (r.reverted) return r
-  if (confirm(`${plural(r.conflicts.length, "later change")} built on this merge. Undo it anyway? The later changes to the same classes and properties are undone with it.`)) return undo(m, true)
+  if (await askFirst("Undo it with what came after?", `${plural(r.conflicts.length, "later change")} built on this merge. The later changes to the same classes and properties are undone with it.`, "Undo them all")) return undo(m, true)
   throw new Error("Nothing was undone.")
 }, r => r && r.version ? `Undone. “${m.label}” is back${moved(r.migration)}.` : null)
 const amounts = x => x ? [x.retyped && plural(x.retyped, "entity", "entities"), x.repointed && plural(x.repointed, "fact")].filter(Boolean).join(" and ") : ""
 const moved = x => amounts(x) && ` with ${amounts(x)}`
-const askUndo = m => (m.changes < 2 || confirm(`This merge was saved together with ${plural(m.changes - 1, "other change")}, such as a new name or merged properties. Undo all of it?`)) && undo(m)
+const askUndo = async m => (m.changes < 2 || await askFirst("Undo all of it?", `This merge was saved together with ${plural(m.changes - 1, "other change")}, such as a new name or merged properties.`, "Undo it all")) && undo(m)
 
 // A problem the service found, without its class name and without ids.
 const plainly = text => text.replace(/^\w+: /, "").replace(/label '(.+)' already used by \S+/, "“$1” is already the name of something else")
@@ -35,8 +32,8 @@ function ElementPicker({ graph, value, like, onPick, label }) {
   const cur = all.find(x => x.id === value), mate = all.find(x => x.id === like)
   const [q, setQ] = useState(cur ? cur.label : ""), [open, setOpen] = useState(false), [at, setAt] = useState(0)
   const ref = useRef()
-  const close = useCallback(() => setOpen(false), [])
-  useOutside(ref, close)
+  const close = () => setOpen(false)
+  useOutside(ref, open, close)
   useEffect(() => { setQ(cur ? cur.label : "") }, [value])
   const words = cur && q === cur.label ? "" : q.trim().toLowerCase()
   const own = x => words !== "" && x.label.toLowerCase().includes(words)
@@ -69,7 +66,7 @@ function ElementPicker({ graph, value, like, onPick, label }) {
       e.preventDefault()
       pick(x)
     }}><b>${x.label}</b><span class="hint">${x.what === "class" ? "class" : `property ${x.hint}`}${x.aliases.length ? `, also ${x.aliases.slice(0, 2).join(", ")}` : ""}</span></a>`)
-      : html`<span class="empty" style="padding:.5rem">Nothing here can be merged with it under that name.</span>`}</span>`}</span></label>`
+      : html`<${Empty} inside cls="tight">Nothing here can be merged with it under that name.<//>`}</span>`}</span></label>`
 }
 
 export function PairRow({ p }) {
@@ -86,14 +83,14 @@ function Start({ query, graph, last }) {
   const [all, setAll] = useState(false)
   const chosen = query.source && [...graph.classes, ...graph.properties].find(x => x.id === query.source)
   return html`<div>
-    <div class="page-head"><div><h1>Merge</h1><p class="lede">Two classes or two properties that mean the same thing become one. You see both side by side and what will move before anything changes, and every merge can be undone.</p></div></div>
+    <${PageHead} title="Merge" lede="Two classes or two properties that mean the same thing become one. You see what will move before anything changes."/>
     <section class="panel mg-choose" aria-label="Choose two">
       <${ElementPicker} graph=${graph} label="Merge this" value=${query.source} like=${query.target} onPick=${source => set({ source })}/><${Arrow}/>
       <${ElementPicker} graph=${graph} label="Into this" value=${query.target} like=${query.source} onPick=${target => set({ target })} key=${query.source || ""}/></section>
     <${Loading} state=${state}>${d => {
       const mine = chosen ? d.pairs.filter(p => p.a.id === chosen.id || p.b.id === chosen.id) : d.pairs
       const made = all ? d.merged : d.merged.slice(0, 6)
-      return html`<div class="stack" style="gap:2rem">
+      return html`<div class="stack loose">
         ${last && d.merged.some(m => m.changeset_id === last.changeset_id) && html`<div class="mg-done" role="status"><span class="grow"><b>“${last.label}” is now part of <a class="link" href=${href("ontology", last.into)}>${last.name}</a>.</b> ${last.text}</span>
           <button class="btn sm" onClick=${() => undo(last)}>Undo</button></div>`}
         <section><h2>${chosen ? `What “${chosen.label}” may be the same as` : "Likely the same"} <span class="dim num">${mine.length || ""}</span></h2>
@@ -223,10 +220,10 @@ export function MergeView({ query, graph }) {
   const state = useData(() => both ? api("/ui/ontology/merge", { params: { source: query.source, target: query.target } }) : Promise.resolve(null), [query.source, query.target])
   const fresh = state.data && state.data.source.id === query.source && state.data.target.id === query.target
   if (!both) return html`<${Start} query=${query} graph=${graph} last=${last}/>`
-  if (state.error && !fresh) return html`<div class="panel empty err"><b>Could not compare these two</b>${state.error.message}<a class="btn" href=${href("merge")}>Choose two others</a></div>`
-  if (!fresh) return html`<div class="empty">Loading</div>`
+  if (state.error && !fresh) return html`<${Empty} title="Could not compare these two" bad>${state.error.message}<a class="btn" href=${href("merge")}>Choose two others</a><//>`
+  if (!fresh) return html`<${Skeleton}/>`
   const v = state.data
-  return html`<div><div class="crumbs" style="margin-bottom:.5rem"><a href=${href("merge")}>Merge</a><i>›</i><span>${v.kind === "class" ? "classes" : "properties"}</span></div>
-    <div class="page-head"><div><h1>Merge “${v.source.label}” into “${v.target.label}”</h1></div></div>
+  return html`<div><div class="crumbs mb2"><a href=${href("merge")}>Merge</a><i>›</i><span>${v.kind === "class" ? "classes" : "properties"}</span></div>
+    <${PageHead} title=${`Merge “${v.source.label}” into “${v.target.label}”`}/>
     <${Compare} v=${v} onDone=${setLast} key=${v.source.id + v.target.id}/></div>`
 }

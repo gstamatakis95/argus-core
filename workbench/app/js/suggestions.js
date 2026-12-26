@@ -1,6 +1,7 @@
 // Suggested by agents: the facts agents ask for and the wrong answers they report, over MCP or the Ask API. Nothing here
 // is in the graph. A person's Accept puts it there, and Reject keeps it out for good unless a person changes their mind.
-import { named, html, useState, af, api, act, reviewer, useData, Loading, Pager, Quote, href, go, plural, when } from "./ui.js"
+import { named, html, useState, af, api, act, reviewer, useData, Loading, Pager, Quote, href, go, plural, when, Empty } from "./ui.js"
+import { KeysButton, useCursor, useKeys } from "./parts.js"
 import { Triple } from "./facts.js"
 import { SaveAsTest } from "./tests.js"
 
@@ -58,11 +59,13 @@ function Proof({ s }) {
     ${!ev && !s.source && html`<div class="faint small sg-source">The agent gave no quote or source.</div>`}`
 }
 
-function Suggestion({ s }) {
+const send = (s, action, note = "") => act(() => api(`/review/suggestions/${s.id}/decision`, { method: "POST", body: { action, note, reviewer: reviewer() } }),
+  action === "accept" ? DONE[s.kind] : s.kind === "answer" ? "Report dismissed" : "Rejected. No fact was changed.")
+
+function Suggestion({ s, on, pick, rowRef }) {
   const [note, setNote] = useState(null), [keep, setKeep] = useState(false)
-  const decide = (action, done) => act(() => api(`/review/suggestions/${s.id}/decision`, { method: "POST", body: { action, note: note || "", reviewer: reviewer() } }), done)
   const report = s.kind === "answer", open = s.status === "open", result = s.result_id && s.status === "accepted" && s.kind !== "remove"
-  return html`<article class="panel sg" data-id=${s.id} aria-label=${`${KIND[s.kind]} from ${s.agent}`}>
+  return html`<article class="panel sg ${on ? "cur" : ""}" ref=${rowRef} onClick=${pick} data-id=${s.id} aria-label=${`${KIND[s.kind]} from ${s.agent}`}>
     <div class="row sg-head"><span class="tag flag">${KIND[s.kind]}</span><span class="small">from <b>${s.agent}</b></span>
       ${s.times > 1 && html`<span class="tag why">sent ${s.times} times</span>`}<span class="grow"></span><span class="faint small">${when(s.created_at)}</span></div>
     <${Statement} s=${s}/>
@@ -70,8 +73,8 @@ function Suggestion({ s }) {
     <${Proof} s=${s}/>
     ${!open && html`<p class="small dim sg-decided">${STATE[s.status]} by ${named(s.decided_by)} ${when(s.decided_at)}${s.note ? html`: “${s.note}”` : ""}</p>`}
     ${s.status !== "accepted" && html`<div class="row sg-decide">
-      <button class="btn sm ${open ? "primary" : ""}" title=${`Accepting ${ACCEPT_HELP[s.kind]}`} onClick=${() => decide("accept", DONE[s.kind])}>${report ? "Handled" : open ? "Accept" : "Accept after all"}</button>
-      ${open && html`<button class="btn sm danger" onClick=${() => decide("reject", report ? "Report dismissed" : "Rejected. No fact was changed.")}>${report ? "Dismiss" : "Reject"}</button>`}
+      <button class="btn sm ${open && on ? "primary" : ""}" title=${`Accepting ${ACCEPT_HELP[s.kind]}`} onClick=${() => send(s, "accept", note || "")}>${report ? "Handled" : open ? "Accept" : "Accept after all"}</button>
+      ${open && html`<button class="btn sm danger" onClick=${() => send(s, "reject", note || "")}>${report ? "Dismiss" : "Reject"}</button>`}
       ${note === null ? html`<button class="btn sm quiet" onClick=${() => setNote("")}>Add a note</button>`
         : html`<input class="field grow" ref=${af} value=${note} placeholder="A note the agent can read" aria-label="Note" onInput=${e => setNote(e.target.value)}/>`}
       ${note === null && html`<span class="help">${report ? "Closing it" : "Accepting"} ${ACCEPT_HELP[s.kind]}.</span>`}</div>`}
@@ -84,11 +87,13 @@ function Suggestion({ s }) {
 export function Suggestions({ query }) {
   const state = STATE[query.state] ? query.state : "open", offset = +(query.offset || 0), limit = 20
   const page = useData(() => api("/review/suggestions", { params: { state, offset, limit } }), [state, offset])
+  const items = page.data ? page.data.items : [], list = useCursor(items.length, "suggestion"), s = items[list.cur]
+  useKeys([...list.keys, [["a"], "Accept", () => s && s.status !== "accepted" && send(s, "accept")], [["x"], "Reject", () => s && s.status === "open" && send(s, "reject")]])
   const show = patch => go("review", null, { tab: "suggestions", state, ...patch })
   return html`<${Loading} state=${page}>${d => html`<div>
     <div class="toolbar"><div class="seg">${Object.entries(STATE).map(([k, l]) => html`<button aria-pressed=${state === k} onClick=${() => show({ state: k })}>${l}<span class="n">${d.counts[k] || 0}</span></button>`)}</div>
-      <span class="help">${state === "open" && d.total ? `${plural(d.total, "suggestion")} not in the graph yet. You decide.` : ""}</span></div>
-    ${d.items.length ? html`<div class="stack">${d.items.map(s => html`<${Suggestion} key=${s.id} s=${s}/>`)}</div>`
-      : html`<div class="panel empty"><b>${EMPTY[state][0]}</b>${EMPTY[state][1]}</div>`}
+      <span class="help">${state === "open" && d.total ? `${plural(d.total, "suggestion")} not in the graph yet. You decide.` : ""}</span><span class="grow"></span><${KeysButton}/></div>
+    ${d.items.length ? html`<div class="stack">${d.items.map((s, i) => html`<${Suggestion} key=${s.id} s=${s} on=${i === list.cur} pick=${() => list.set(i)} rowRef=${list.ref(i)}/>`)}</div>`
+      : html`<${Empty} title=${EMPTY[state][0]}>${EMPTY[state][1]}<//>`}
     <${Pager} total=${d.total} offset=${offset} limit=${limit} noun="suggestion" onChange=${o => show({ offset: o })}/></div>`}<//>`
 }

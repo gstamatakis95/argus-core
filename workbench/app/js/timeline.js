@@ -1,15 +1,9 @@
 // Timeline: the graph, or one entity, at any point of both time axes. One slider moves the day in the world,
 // the other moves what we knew. The page loads the film of the slice once (/temporal/film: every version of
 // every fact in it) and works out each frame here, so dragging never waits for the network.
-import { html, useState, useEffect, useRef, useMemo, api, useData, EntityPicker, href, go, plural, timeView, toast, bus } from "./ui.js"
+import { html, useState, useEffect, useRef, useMemo, api, useData, EntityPicker, href, go, plural, timeView, toast, Empty, Skeleton } from "./ui.js"
+import { PageHead, KeysButton, useKeys } from "./parts.js"
 import { FactHistory } from "./changelog.js"
-
-if (!document.querySelector("link[data-timeline]")) {
-  // this screen brings its own stylesheet
-  const l = Object.assign(document.createElement("link"), { rel: "stylesheet", href: "/app/timeline.css" })
-  l.dataset.timeline = "1"
-  document.head.appendChild(l)
-}
 
 // ---- the model: pure functions over the film ------------------------------------------------------------
 const DAY = 86400000
@@ -23,7 +17,7 @@ const fmtDay = v => DF.format(v), fmtShort = v => SF.format(v)   // one formatte
 const fmtClock = s => new Date(s).toLocaleString([], { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" })
 const fmtSpan = (a, b) => (a === -Infinity && b === Infinity ? "no dates known" : a === -Infinity ? `until ${fmtDay(b)}` : b === Infinity ? `from ${fmtDay(a)}` : `${fmtDay(a)} to ${fmtDay(b)}`)
 
-export function prepare(film) {
+function prepare(film) {
   const facts = film.facts.map(f => ({ ...f, versions: f.versions.map(v => ({ ...v, a: v.vf ? dms(v.vf) : -Infinity, b: v.vt ? dms(v.vt) : Infinity })) }))
   const nodes = new Map(film.nodes.map(n => [n.id, n]))
   const of = new Map(film.nodes.map(n => [n.id, []]))
@@ -38,7 +32,7 @@ export function prepare(film) {
     name: id => (nodes.get(id) || {}).name || id }
 }
 // The moment of knowledge after step k. k = 0 is before the first step, and k = n is everything known now.
-export const txOf = (m, k) => (k >= m.steps.length ? null : k <= 0 ? BEFORE : m.steps[k - 1].at)
+const txOf = (m, k) => (k >= m.steps.length ? null : k <= 0 ? BEFORE : m.steps[k - 1].at)
 const believed = (f, t) => f.versions.filter(v => (t == null ? v.tt == null : v.tf <= t && (v.tt == null || v.tt > t)))
 // One fact at one point of the plane: do we know of it, and does it hold in the world on that day?
 export function at(f, v, t) {
@@ -87,13 +81,13 @@ export function conflicts(m, v, t) {
   return bad
 }
 // The days on which something in view began or ended, as believed at t.
-export function worldDays(m, t) {
+function worldDays(m, t) {
   const n = new Map()
   for (const f of m.facts) for (const x of believed(f, t)) if (IN_WORLD.has(x.state)) for (const d of [x.a, x.b]) if (isFinite(d)) n.set(floorDay(d), (n.get(floorDay(d)) || 0) + 1)
   return [...n.entries()].sort((p, q) => p[0] - q[0]).map(([day, count]) => ({ day, count }))
 }
 // The links drawn at a point: asserted facts between two entities that hold there. Used by the canvas and by the browser test.
-export function edgesAt(m, v, t) {
+function edgesAt(m, v, t) {
   return [...new Set(m.facts.filter(f => f.o && f.stance === "asserted" && at(f, v, t).holds).map(f => `${f.s}|${f.p}|${f.o}`))].sort()
 }
 
@@ -130,7 +124,7 @@ function shapePath(c, kind, x, y, r) {
 }
 const ShapeIcon = ({ slot, size = 11 }) => {
   const col = slot == null ? "var(--ink-3)" : (isDark() ? DARK : LIGHT)[slot], k = slot == null ? "circle" : SHAPES[slot], h = size / 2
-  return html`<svg width=${size} height=${size} viewBox="0 0 ${size} ${size}" aria-hidden="true" style="flex:none">${
+  return html`<svg class="fixed" width=${size} height=${size} viewBox="0 0 ${size} ${size}" aria-hidden="true">${
     k === "square" ? html`<rect x="1" y="1" width=${size - 2} height=${size - 2} fill=${col}/>` : k === "diamond" ? html`<path d="M${h} 0L${size} ${h}L${h} ${size}L0 ${h}Z" fill=${col}/>`
     : k === "triangle" ? html`<path d="M${h} 0.5L${size} ${size - 1}L0 ${size - 1}Z" fill=${col}/>` : html`<circle cx=${h} cy=${h} r=${h - 0.5} fill=${col}/>`}</svg>`
 }
@@ -686,7 +680,7 @@ function ChangeItem({ c, tx, onPick, onDay }) {
     <span class="tl-badge ${c.kind}" aria-hidden="true">${KIND[c.kind][0]}</span>
     <div><button class="plain" onClick=${() => onPick(c.f)} title="Show its story">${c.text}</button>
       <div class="small dim">${detail}${by && c.kind !== "elsewhere" ? html` · by ${by}` : ""}${v && v.who === "human" && tx && v.why && v.why.length > 8 ? html` · “${v.why}”` : ""}</div>
-      ${c.kind === "elsewhere" && isFinite(v.a) && html`<button class="btn sm quiet" style="margin:2px 0 0 -.5rem" onClick=${() => onDay(v.a)}>Go to ${fmtDay(v.a)}</button>`}</div></li>`
+      ${c.kind === "elsewhere" && isFinite(v.a) && html`<button class="btn sm quiet" onClick=${() => onDay(v.a)}>Go to ${fmtDay(v.a)}</button>`}</div></li>`
 }
 function Changes({ m, list, bad, cmp, k, v, onPick, onDay }) {
   const tx = cmp.axis !== "valid", step = cmp.axis === "tx" && k > 0 ? m.steps[k - 1] : null
@@ -765,7 +759,7 @@ function Story({ m, id, v, t, cmp, bad, onDay, onFocus, focused }) {
     <header><h2>${node.name}</h2><span class="tag class">${node.class || "no class"}</span>
       <span class="small dim">${known === total ? plural(total, "fact") : `${known} of ${plural(total, "fact")} known at this moment`} · bars show when each was true</span><span class="grow"></span>
       ${!focused && html`<button class="btn sm" onClick=${() => onFocus(id)}>Focus the timeline on it</button>`}<a class="btn sm quiet" href=${href("entities", id)}>Open its page</a></header>
-    ${!lanes.length ? html`<div class="empty"><b>Nothing known yet</b>At this moment of knowledge no fact about ${node.name} had been read. Drag “What we knew” to the right.</div>` : html`<div class="tl-lanes">
+    ${!lanes.length ? html`<${Empty} title="Nothing known yet" inside>At this moment of knowledge no fact about ${node.name} had been read. Drag “What we knew” to the right.<//>` : html`<div class="tl-lanes">
       <svg width=${w} height=${y + 8} role="img" aria-label="Facts along the days of the world" onPointerDown=${e => {
         if (e.target.closest(".bar")) return
         drag.current = true
@@ -802,12 +796,11 @@ export function TimelineView({ id, query, graph }) {
   const state = useData(() => api("/temporal/film", { params: { focus: id || "", limit: query.limit || 150 } }), [id, query.limit])
   const m = useMemo(() => (state.data ? prepare(state.data) : null), [state.data])
   return html`<div class="tl-page">
-    <div class="page-head"><div><h1>Timeline</h1><p class="lede">Every fact has two dates: when it was true in the world, and when we found out. Move either one and watch the graph change. Corrections, denials and contradictions are marked as they happen.</p></div>
-      <span class="grow"></span>
+    <${PageHead} title="Timeline" lede="Every fact has two dates: when it was true in the world, and when we found out. Move either one and watch the graph change.">
       ${m && m.film.focus ? html`<span class="chip">${m.film.focus.name}<button aria-label="Back to the whole graph" title="Back to the whole graph" onClick=${() => go("timeline")}>×</button></span>` : null}
-      <span style="width:14.375rem"><${EntityPicker} value=${null} placeholder="Follow one entity" onPick=${e => e && go("timeline", e.id)}/></span></div>
-    ${state.error && !m ? html`<div class="panel empty err"><b>Could not load the timeline</b>${state.error.message}</div>` : !m ? html`<div class="empty">Loading every version of the facts in view</div>`
-      : !m.facts.length ? html`<div class="panel empty"><b>Nothing to play back yet</b>No fact has been extracted${m.film.focus ? " about this entity" : ""}. Add a source on the Sources page, or run the agents from the overview.</div>`
+      <span style="width:14.375rem"><${EntityPicker} value=${null} placeholder="Follow one entity" onPick=${e => e && go("timeline", e.id)}/></span><//>
+    ${state.error && !m ? html`<${Empty} title="Could not load the timeline" bad>${state.error.message}<//>` : !m ? html`<${Skeleton}>Loading every version of the facts in view<//>`
+      : !m.facts.length ? html`<${Empty} title="Nothing to play back yet">No fact has been extracted${m.film.focus ? " about this entity" : ""}. Add a source on the Sources page, or run the agents from the overview.<//>`
       : html`<${Player} m=${m} query=${query} graph=${graph} key=${(m.film.focus ? m.film.focus.id : "all") + m.film.now}/>`}
   </div>`
 }
@@ -934,27 +927,17 @@ function Player({ m, query, graph }) {
     const h = setTimeout(() => history.replaceState(null, "", href("timeline", focus ? focus.id : null, { on: v === m.today ? "" : iso(v), known: k >= n ? "" : k === 0 ? "1970-01-01T00:00:00Z" : m.steps[k - 1].at })), 250)
     return () => clearTimeout(h)
   }, [v, k])
-  useEffect(() => {
-    const f = e => {
-      if (e.target.closest("input, textarea, select, [role=dialog]")) return
-      if (document.querySelector(".modal")) return   // a dialog is open: the keys are its own
-      if (e.key === "Escape") setSel(focus ? focus.id : null)
-      else if (e.key === " " && !e.target.closest("button, a")) {
-        e.preventDefault()
-        play(axis === "valid" ? "valid" : "tx")
-      }
-      else if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
-        if (e.target.closest("[role=slider]")) return
-        const d = e.key === "ArrowRight" ? 1 : -1
-        e.preventDefault()
-        setPlaying(null)
-        if (e.shiftKey) moveV(live.current.dayStep(d))
-        else moveK(Math.max(0, Math.min(n, live.current.k + d)))
-      }
-    }
-    document.addEventListener("keydown", f)
-    return () => document.removeEventListener("keydown", f)
-  }, [axis, playing, days, v, k])
+  const step1 = e => {
+    const d = e.key === "ArrowRight" ? 1 : -1
+    setPlaying(null)
+    if (e.shiftKey) moveV(live.current.dayStep(d))
+    else moveK(Math.max(0, Math.min(n, live.current.k + d)))
+  }
+  useKeys([
+    [[" "], "Play or pause", () => play(axis === "valid" ? "valid" : "tx")],
+    [["ArrowLeft", "ArrowRight"], "One change back or on, with shift one day", step1],
+    [["Escape"], "", () => setSel(focus ? focus.id : null)],
+  ])
 
   const step = k > 0 && k <= n ? m.steps[k - 1] : null
   const maxDay = Math.max(1, ...days.map(d => d.count)), W = Math.floor(innerWidth / 110)
@@ -1016,7 +999,7 @@ function Player({ m, query, graph }) {
         ${pin ? html`<span class="tl-pinned">Comparing with ${fmtDay(pin.v)}, ${stepName(m, pin.k)}</span><button class="btn sm" onClick=${() => setPin(null)}>Unpin</button>`
           : html`<button class="btn sm quiet" onClick=${() => setPin({ v, k })} title="Keep this point as the one to compare with, then move either slider">Pin this point to compare</button>`}
         <button class="btn sm quiet" onClick=${openHere} title="Put every screen of the workbench at this point in time">Open the workbench at this point</button>
-        <span class="faint tl-keys"><kbd>←</kbd><kbd>→</kbd> knowledge · <kbd>Shift</kbd> + arrows world · <kbd>Space</kbd> play</span>
+        <${KeysButton}/>
       </div>
     </section>
     ${focus && sel === focus.id && html`<${Story} m=${m} id=${sel} v=${v} t=${t} cmp=${cmp} bad=${bad} onDay=${x => {
@@ -1042,7 +1025,7 @@ function Player({ m, query, graph }) {
       setPlaying(null)
       moveV(x)
     }} onFocus=${fid => go("timeline", fid)} focused=${false} key=${sel}/>`}
-    ${m.film.log_cut && html`<p class="small faint" style="margin-top:.625rem">The record is larger than one timeline can hold, so the oldest versions are left out here.</p>`}
+    ${m.film.log_cut && html`<p class="small faint mt2">The record is larger than one timeline can hold, so the oldest versions are left out here.</p>`}
   </div>`
 }
 

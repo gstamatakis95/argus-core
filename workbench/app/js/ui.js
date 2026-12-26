@@ -54,6 +54,8 @@ export const timeView = {
     bus.emit("changed")
   },
 }
+// The change behind an answer, when the service kept what it takes to undo it.
+const undoOf = new WeakMap()
 const PRESENT_ONLY = /^\/(argus\.(access|llmgateway)[^/]*|ui\/team|ui\/uploads|ui\/namespaces|ui\/automations|temporal\/(diff|axes|check|history|plane|film)|app\/)/
 
 export async function api(path, { method = "GET", body, params, force } = {}) {
@@ -71,6 +73,7 @@ export async function api(path, { method = "GET", body, params, force } = {}) {
   }
   const headers = { "content-type": "application/json", ...baseHeaders() }
   if (method !== "GET" && seenAt) headers["x-argus-seen"] = seenAt
+  if (method !== "GET") headers["x-argus-undo"] = "1"
   if (force) headers["x-argus-force"] = "1"
   let res
   try {
@@ -94,6 +97,8 @@ export async function api(path, { method = "GET", body, params, force } = {}) {
     const d = data && (data.detail || data.message)
     throw new Error(typeof d === "string" ? d : Array.isArray(d) ? d.map(x => x.msg).join(", ") : `Request failed (${res.status})`)
   }
+  const change = res.headers.get("x-argus-undo")
+  if (change && data && typeof data === "object") undoOf.set(data, change)
   return data
 }
 
@@ -124,11 +129,12 @@ let agents = {}
 export const setAgents = byName => { agents = byName || {} }
 export const doer = (name, kind) => kind === "human" ? named(name) : agents[name] || (kind === "agent" ? "the agents" : named(name))
 
-// Run a write, say what happened, and tell every open view to reload.
+// Run a write, say what happened, offer to undo it when that can be done, and tell every open view to reload.
 export async function act(fn, done) {
   try {
     const r = await fn()
-    if (done) toast(typeof done === "function" ? done(r) : done)
+    const change = r && undoOf.get(r)
+    if (done) toast(typeof done === "function" ? done(r) : done, false, change && (() => act(() => api(`/agent-changes/${change}/undo`, { method: "POST", body: { reviewer: reviewer() } }), "Undone")))
     bus.emit("changed")
     return r
   } catch (e) {
@@ -146,10 +152,10 @@ export const bus = {
   },
   emit(ev, arg) { (this.subs[ev] || []).forEach(fn => fn(arg)) },
 }
-export const toast = (text, bad = false) => bus.emit("toast", { text, bad, id: Math.random() })
+export const toast = (text, bad = false, undo) => bus.emit("toast", { text, bad, undo, id: Math.random() })
 export const openSource = (docId, span, factId) => bus.emit("source", { docId, span, factId })
 
-export function parseHash() {
+function parseHash() {
   const raw = location.hash.replace(/^#\/?/, "")
   const [path, qs] = raw.split("?")
   const parts = path.split("/").filter(Boolean).map(decodeURIComponent)
@@ -160,6 +166,8 @@ export function href(view, id, query) {
   return `#/${view}${id ? "/" + encodeURIComponent(id) : ""}${q ? "?" + q : ""}`
 }
 export const go = (view, id, query) => { location.hash = href(view, id, query) }
+// The page of one fact.
+export const factHref = id => `#/item/fact/${id}`
 export function useRoute() {
   const [r, set] = useState(parseHash())
   useEffect(() => {
@@ -185,25 +193,40 @@ export function useData(fn, deps) {
   return { ...state, reload: load }
 }
 
-export function useOutside(ref, close) {
+// Closes the thing that was opened last when Escape is pressed.
+const opened = []
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && opened.length) opened[opened.length - 1].current(e)
+})
+export function useEscape(open, close) {
+  const now = useRef()
+  now.current = close
   useEffect(() => {
-    const f = e => { if (ref.current && !ref.current.contains(e.target)) close() }
-    const k = e => { if (e.key === "Escape") close() }
-    document.addEventListener("mousedown", f)
-    document.addEventListener("keydown", k)
-    return () => {
-      document.removeEventListener("mousedown", f)
-      document.removeEventListener("keydown", k)
-    }
-  }, [close])
+    if (!open) return
+    opened.push(now)
+    return () => { opened.splice(opened.indexOf(now), 1) }
+  }, [open])
 }
 
+// Closes a menu or a list of results that is open, on a click beside it and on Escape.
+export function useOutside(ref, open, close) {
+  useEscape(open, close)
+  useEffect(() => {
+    if (!open) return
+    const f = e => { if (ref.current && !ref.current.contains(e.target)) close() }
+    document.addEventListener("mousedown", f)
+    return () => document.removeEventListener("mousedown", f)
+  }, [open])
+}
+
+// For `ref`: the field that has the focus when it appears. It is called before a dialog is in the page, hence the wait.
 export const af = el => {
-  if (el && !el.dataset.af) {
-    el.dataset.af = 1
+  if (!el || el.dataset.af) return
+  el.dataset.af = 1
+  queueMicrotask(() => {
     el.focus()
     if (el.select) el.select()
-  }
+  })
 }
 
 // ---- formatting ---------------------------------------------------------------------------
@@ -242,24 +265,26 @@ export const Status = ({ status, label = true }) => html`<span class="st ${statu
 export function Menu({ button, children, left, cls = "" }) {
   const [open, setOpen] = useState(false)
   const ref = useRef()
-  useOutside(ref, useCallback(() => setOpen(false), []))
+  useOutside(ref, open, () => setOpen(false))
   return html`<span class="menu-wrap" ref=${ref}>
     ${button(open, () => setOpen(o => !o))}
     ${open && html`<div class="menu ${left ? "left" : ""} ${cls}" role="menu" onClick=${() => setOpen(false)}>${children}</div>`}
   </span>`
 }
 
+// Gives one fact, entity, class or property a review status.
+export const setStatus = (kind, id, review, done) => act(() => api("/review/tags", { method: "POST", body: { kind, id, review, reviewer: reviewer() } }), done || `Marked ${STATUS_LABEL[review].toLowerCase()}`)
+
 // The status of one thing, and the control that changes it.
-export function StatusPicker({ kind, id, status, onChanged, compact }) {
-  const set = s => act(() => api("/review/tags", { method: "POST", body: { kind, id, review: s, reviewer: reviewer() } }),
-                       `Marked ${STATUS_LABEL[s].toLowerCase()}`).then(r => r && onChanged && onChanged(s))
+export function StatusPicker({ kind, id, status, onChanged }) {
+  const set = s => setStatus(kind, id, s).then(r => r && onChanged && onChanged(s))
   return html`<${Menu} button=${(open, toggle) => html`<button class="st st-btn ${status}" aria-haspopup="menu" aria-expanded=${open} onClick=${e => {
     e.stopPropagation()
     toggle()
   }}
-      title="Change review status"><${Glyph} status=${status}/>${!compact && STATUS_LABEL[status]}</button>`}>
+      title="Change review status"><${Glyph} status=${status}/>${STATUS_LABEL[status]}</button>`}>
     ${STATUSES.map(s => html`<button role="menuitem" class="st ${s}" onClick=${() => s !== status && set(s)}>
-      <${Glyph} status=${s}/><b style="font-weight:600">${STATUS_LABEL[s]}${s === status ? " (now)" : ""}</b><small>${STATUS_HELP[s]}</small></button>`)}
+      <${Glyph} status=${s}/><b>${STATUS_LABEL[s]}${s === status ? " (now)" : ""}</b><small>${STATUS_HELP[s]}</small></button>`)}
   <//>`
 }
 
@@ -270,9 +295,16 @@ export function Conf({ value }) {
   return html`<span class="conf ${value < 0.75 ? "low" : ""}" title="How sure the agents were"><i><b style="width:${Math.round(value * 100)}%"></b></i>${value.toFixed(2)}</span>`
 }
 
-export function Loading({ state, children, empty }) {
-  if (state.error && !state.data) return html`<div class="empty err"><b>Could not load this</b>${state.error.message}</div>`
-  if (!state.data) return html`<div class="empty">Loading</div>`
+// What a screen or a part of one says when it has nothing to show: what is missing, and how it gets here. `inside` is
+// for one that sits in a panel already, `bad` for something that went wrong.
+export const Empty = ({ title, inside, bad, cls = "", children }) => html`<div class="${inside ? "" : "panel"} empty ${bad ? "err" : ""} ${cls}">${title && html`<b>${title}</b>`}${children}</div>`
+
+// Grey lines where the content will be. They wait a moment, so that a quick answer does not flash.
+export const Skeleton = ({ children = "Loading" }) => html`<div class="skeleton" role="status"><span class="sr">${children}</span><i></i><i></i><i></i></div>`
+
+export function Loading({ state, children }) {
+  if (state.error && !state.data) return html`<${Empty} title="Could not load this" bad>${state.error.message}<button class="btn sm" onClick=${state.reload}>Try again</button><//>`
+  if (!state.data) return html`<${Skeleton}/>`
   return children(state.data)
 }
 
@@ -295,13 +327,24 @@ export function StatusFilter({ value, counts = {}, onChange }) {
   </div>`
 }
 
+// A dialog. It takes the focus, keeps it while it is open, and gives it back.
+const FOCUSABLE = "a[href], button:not([disabled]), input:not([disabled]), select, textarea, summary, [tabindex='0']"
 export function Modal({ title, onClose, children }) {
+  const box = useRef(), [before] = useState(document.activeElement)
+  useEscape(true, onClose)
   useEffect(() => {
-    const k = e => e.key === "Escape" && onClose()
-    document.addEventListener("keydown", k)
-    return () => document.removeEventListener("keydown", k)
+    if (!box.current.contains(document.activeElement)) box.current.focus()
+    return () => before && before.isConnected && before.focus()
   }, [])
-  return html`<div><div class="modal-back" onClick=${onClose}></div><div class="modal" role="dialog" aria-modal="true" aria-label=${title}>
+  const stay = e => {
+    if (e.key !== "Tab") return
+    const all = [...box.current.querySelectorAll(FOCUSABLE)].filter(el => el.offsetParent), first = all[0], last = all[all.length - 1]
+    if (!first || document.activeElement !== (e.shiftKey ? first : last)) return
+    e.preventDefault()
+    const to = e.shiftKey ? last : first
+    to.focus()
+  }
+  return html`<div><div class="modal-back" onClick=${onClose}></div><div class="modal" role="dialog" aria-modal="true" aria-label=${title} tabindex="-1" ref=${box} onKeyDown=${stay}>
     <h2>${title}</h2>${children}</div></div>`
 }
 
@@ -310,7 +353,7 @@ export function EntityPicker({ value, onPick, classId, placeholder = "Find an en
   const [q, setQ] = useState(value ? value.name : "")
   const [rows, setRows] = useState(null)
   const ref = useRef()
-  useOutside(ref, useCallback(() => setRows(null), []))
+  useOutside(ref, !!rows, () => setRows(null))
   useEffect(() => { setQ(value ? value.name : "") }, [value && value.id])
   const search = async text => {
     setQ(text)
@@ -318,8 +361,8 @@ export function EntityPicker({ value, onPick, classId, placeholder = "Find an en
     const r = await api("/ui/entities", { params: { q: text, class_id: classId, limit: 8 } }).catch(() => ({ items: [] }))
     setRows(r.items.filter(e => e.status === "active"))
   }
-  return html`<span class="picker" ref=${ref} style="display:block">
-    <input class="field" style="width:100%" value=${q} placeholder=${placeholder} ref=${autofocus ? af : null} onInput=${e => search(e.target.value)} onFocus=${e => e.target.select()}/>
+  return html`<span class="picker block" ref=${ref}>
+    <input class="field wide" value=${q} placeholder=${placeholder} ref=${autofocus ? af : null} onInput=${e => search(e.target.value)} onFocus=${e => e.target.select()}/>
     ${rows && html`<div class="results">${rows.length ? rows.map(e => html`<a href="#" onClick=${ev => {
       ev.preventDefault()
       setRows(null)
@@ -327,7 +370,7 @@ export function EntityPicker({ value, onPick, classId, placeholder = "Find an en
       onPick(e)
     }}>
       <b>${e.name}</b><span class="hint">${e.class}${e.aliases.length ? ", also " + e.aliases.slice(0, 2).join(", ") : ""}</span></a>`)
-      : html`<div class="empty" style="padding:.5rem">No entity matches “${q}”.</div>`}</div>`}
+      : html`<${Empty} inside cls="tight">No entity matches “${q}”.<//>`}</div>`}
   </span>`
 }
 
@@ -379,7 +422,7 @@ export function Editable({ value, onSave, multiline, placeholder, cls = "" }) {
   return multiline
     ? html`<span class="stack"><textarea class="field ${cls}" ref=${af} value=${v} onInput=${e => setV(e.target.value)} onKeyDown=${keys}></textarea>
         <span class="row"><button class="btn sm primary" onClick=${() => done(true)}>Save</button><button class="btn sm quiet" onClick=${() => done(false)}>Cancel</button></span></span>`
-    : html`<input class="field ${cls}" style="width:100%" ref=${af} value=${v} onInput=${e => setV(e.target.value)} onKeyDown=${keys} onBlur=${() => done(true)}/>`
+    : html`<input class="field ${cls} wide" ref=${af} value=${v} onInput=${e => setV(e.target.value)} onKeyDown=${keys} onBlur=${() => done(true)}/>`
 }
 
 export function Aliases({ list, onAdd, onRemove }) {
@@ -390,9 +433,9 @@ export function Aliases({ list, onAdd, onRemove }) {
       setV("")
     }
   }
-  return html`<div class="row" style="gap:.375rem">
+  return html`<div class="row g1">
     ${list.map(a => html`<span class="chip">${a}<button aria-label="Remove ${a}" onClick=${() => onRemove(a)}>×</button></span>`)}
-    <input class="field" style="width:9.375rem;padding:2px .5rem" placeholder="Add another name" value=${v} onInput=${e => setV(e.target.value)}
+    <input class="field tight" style="width:9.375rem" placeholder="Add another name" value=${v} onInput=${e => setV(e.target.value)}
       onKeyDown=${e => e.key === "Enter" && add()} onBlur=${add}/></div>`
 }
 
@@ -400,4 +443,4 @@ export const Quote = ({ ev, factId }) => html`<button class="quote" onClick=${e 
   e.stopPropagation()
   openSource(ev.doc_id, [ev.start, ev.end], factId)
 }} title="Read this in its source">
-  ${ev.context && html`<span class="faint small" style="display:block;white-space:pre-wrap;margin-bottom:3px">${ev.context}</span>`}“${ev.quote}”<cite>${ev.speaker ? ev.speaker + ", " : ""}${ev.doc_title || "source"}</cite></button>`
+  ${ev.context && html`<span class="faint small block prewrap mb1">${ev.context}</span>`}“${ev.quote}”<cite>${ev.speaker ? ev.speaker + ", " : ""}${ev.doc_title || "source"}</cite></button>`

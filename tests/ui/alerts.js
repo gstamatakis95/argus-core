@@ -7,6 +7,7 @@
 //
 // Needs Node 18+ and Playwright. It is not part of the pytest run.
 const { chromium } = require("playwright")
+const sayYes = require("./lib/yes.js")
 const fs = require("fs")
 
 const base = process.argv[2] || "http://127.0.0.1:8767"
@@ -28,7 +29,7 @@ async function main() {
   const errors = []
   page.on("pageerror", e => errors.push(e.message))
   page.on("console", m => m.type() === "error" && !/403|404|409/.test(m.text()) && errors.push(m.text()))
-  page.on("dialog", d => d.accept())
+  await sayYes(page)
   const settle = (ms = 700) => page.waitForTimeout(ms)
   const open = async hash => {
     await page.goto(`${base}/#/${hash}`)
@@ -51,7 +52,8 @@ async function main() {
   // ---- the screen -------------------------------------------------------------------------------------
   const first = await get(A)
   check("the demo opens with alerts of all three kinds", first.items.length >= 5 && first.counts.open.contradiction >= 1 && first.counts.open.expiry >= 1 && first.counts.open.change >= 1, JSON.stringify(first.counts))
-  check("the navigation shows the unread count", (await page.locator('nav a[href="#/alerts"] .count').innerText()) === String(first.counts.unread))
+  await page.goto(base + "/#/alerts")
+  check("the tab shows the unread count", (await page.locator('.tabs a[href="#/alerts"] .n').innerText()) === String(first.counts.unread))
   await open("alerts")
   check("every open alert is a card", (await count(".alert")) === first.items.length)
   check("each card says why you got it", (await count(".alert .why")) >= first.items.length)

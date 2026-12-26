@@ -1,7 +1,7 @@
 // The changelog of a fact: what changed about it, when, who did it and why, newest first. It is read from the plane of
 // its property, which has every version of every value. A new value is a new fact, so a list of the versions of one fact
 // alone would miss what came before it.
-import { doer, html, useState, api, useData, href, timeView, Modal, Loading, Quote, act, reviewer, plural } from "./ui.js"
+import { doer, html, useState, api, useData, href, timeView, Modal, Loading, Quote, act, reviewer, plural, factHref } from "./ui.js"
 
 export const ms = v => (v ? new Date(v.length === 10 ? v + "T00:00:00Z" : v).getTime() : null)
 export const day = v => (v ? new Date(ms(v)).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "")
@@ -168,14 +168,14 @@ export function FactHistory({ id, onClose }) {
         e.preventDefault()
         act(() => api(`/temporal/facts/${id}/validity`, { method: "POST", body: { valid_from: edit.f || null, valid_to: edit.t || null, reviewer: reviewer(), reason: "set in the workbench" } }), "Saved when this fact was true. It is locked now.").then(r => r && setEdit(null))
       }
-      return html`<p class="dim" style="margin:2px 0 .75rem">${last.label}</p>
+      return html`<p class="dim mt1 mb3">${last.label}</p>
       <${Log} id=${id} d=${d}/>
-      ${edit ? html`<form class="row" style="margin-top:.75rem;flex-wrap:wrap" onSubmit=${save}>
+      ${edit ? html`<form class="row mt3" onSubmit=${save}>
           <label class="small">True from <input class="field" type="date" value=${edit.f} onInput=${e => setEdit({ ...edit, f: e.target.value })}/></label>
           <label class="small">until <input class="field" type="date" value=${edit.t} onInput=${e => setEdit({ ...edit, t: e.target.value })}/></label>
           <button class="btn primary">Save</button><button type="button" class="btn quiet" onClick=${() => setEdit(null)}>Cancel</button></form>`
-        : html`<div class="row" style="margin-top:.875rem"><button class="btn" disabled=${off} title=${off ? "Go back to now to edit" : ""} onClick=${() => setEdit({ f: (last.valid_from || "").slice(0, 10), t: (last.valid_to || "").slice(0, 10) })}>Set when it was true</button>
-          <a class="btn quiet" href=${href("item", "fact/" + id).replace("%2F", "/")} onClick=${onClose}>Open the fact</a><span class="grow"></span><button class="btn quiet" onClick=${onClose}>Close</button></div>`}`
+        : html`<div class="row mt3"><button class="btn" disabled=${off} title=${off ? "Go back to now to edit" : ""} onClick=${() => setEdit({ f: (last.valid_from || "").slice(0, 10), t: (last.valid_to || "").slice(0, 10) })}>Set when it was true</button>
+          <a class="btn quiet" href=${factHref(id)} onClick=${onClose}>Open the fact</a><span class="grow"></span><button class="btn quiet" onClick=${onClose}>Close</button></div>`}`
     }}<//>
   </div><//>`
 }

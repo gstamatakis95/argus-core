@@ -8,6 +8,7 @@
 //
 // Needs Node 18+ and Playwright. It is not part of the pytest run.
 const { chromium } = require("playwright")
+const sayYes = require("./lib/yes.js")
 const fs = require("fs")
 
 const base = process.argv[2] || "http://127.0.0.1:8766"
@@ -28,7 +29,7 @@ async function main() {
   const errors = []
   page.on("pageerror", e => errors.push(e.message))
   page.on("console", m => m.type() === "error" && !/403|409/.test(m.text()) && errors.push(m.text()))
-  page.on("dialog", d => d.accept())
+  await sayYes(page)
   const settle = (ms = 700) => page.waitForTimeout(ms)
   const open = async hash => {
     await page.goto(`${base}/#/${hash}`)
@@ -47,7 +48,7 @@ async function main() {
   }
 
   await page.goto(base + "/")
-  await page.waitForSelector(".statement")
+  await page.waitForSelector(".page-title h1")
   await iam("Maria Keller")
   check("identity is chosen from the team", (await page.textContent(".rail .foot")).includes("Steward"))
 
@@ -89,12 +90,12 @@ async function main() {
   await settle()
   check("reassign from the drawer", (await get("/ui/team/marks"))[fact0].assignee === "Priya Nair")
   await page.click(".talk-drawer >> text=Close")
-  await page.click(".toolbar >> text=Mine")
+  await page.selectOption(".toolbar select[aria-label=Whose]", "mine")
   await settle(900)
   const mine = await get("/ui/team/queue?scope=mine&limit=15", "Maria Keller")
   check("my queue is what I own or am assigned", mine.total > 0 && mine.total < q0.total && mine.items.every(i => i.owner === "Maria Keller" || i.assignee === "Maria Keller"))
   const firstMine = mine.items.find(i => i.kind !== "fact")
-  await page.locator(".next", { hasText: firstMine.entity ? firstMine.entity.name : firstMine.element.label }).first().locator("text=Accept as it is").click()
+  await page.locator(".next", { hasText: firstMine.entity ? firstMine.entity.name : firstMine.element.label }).first().getByRole("button", { name: "Accept" }).click()
   await settle()
   check("accept from the queue", (await get("/ui/team/queue?scope=mine", "Maria Keller")).total === mine.total - 1)
 
@@ -258,7 +259,7 @@ async function main() {
   // ---- two people at once: presence and live refresh ----
   const other = await browser.newPage({ viewport: { width: 1200, height: 800 } })
   await other.goto(base + "/")
-  await other.waitForSelector(".statement")
+  await other.waitForSelector(".page-title h1")
   await other.selectOption(".rail .foot select", "Priya Nair")
   await other.goto(`${base}/#/entities/${ent.id}`)
   await open(`entities/${ent.id}`)

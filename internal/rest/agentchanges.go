@@ -1,20 +1,27 @@
-// The routes of the changes agents made over MCP: the list, and taking one back.
+// The routes of the changes agents made over MCP: the list, and taking one back. Also how a change that a person makes
+// in the workbench is kept, so that the screen can offer to undo it.
 
 package rest
 
 import (
 	"cmp"
+	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"slices"
 
 	"github.com/gstamatakis95/argus-core/internal/core"
+	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/ports/access"
 )
 
 // changesPath is where the changes of agents are.
 const changesPath = "/agent-changes"
+
+// undoHeader asks a route to keep what it changes, with any value. The answer names the change under the same header.
+const undoHeader = "x-argus-undo"
 
 // agentChangeRoutes registers the routes.
 func (g *API) agentChangeRoutes() {
@@ -93,4 +100,29 @@ func (g *API) undoChange(c *call) (any, error) {
 		return nil, err
 	}
 	return map[string]any{"undone": ch.ID, "summary": ch.Summary}, nil
+}
+
+// undoable is a route that keeps what a person changed when the request asks for it, so that they can undo it. A change
+// that could not be kept was still made, so that is only noted.
+func (g *API) undoable(fn route) route {
+	return func(c *call) (any, error) {
+		if c.r.Header.Get(undoHeader) == "" || access.ByAgent(c.ctx) {
+			return fn(c)
+		}
+		var out any
+		var failed error
+		ctx := c.ctx
+		id, err := g.d.KeepChange(ctx, scope.Of(ctx), core.ByPerson, c.actor(), func(kept context.Context) {
+			c.ctx = kept
+			out, failed = fn(c)
+			c.ctx = ctx
+		})
+		if err != nil {
+			slog.ErrorContext(ctx, "rest: a change was made and not kept for undoing", "route", c.r.Pattern, "err", err)
+		}
+		if id != "" {
+			c.w.Header().Set(undoHeader, id)
+		}
+		return out, failed
+	}
 }

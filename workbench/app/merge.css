@@ -37,7 +37,7 @@
 .mg-props { list-style: none; margin: 0; padding: 0; display: grid; gap: .25rem; }
 .mg-props b { font-weight: 500; } .mg-props .both b { background: var(--mark); border-radius: 3px; padding: 0 .25rem; margin-left: -.25rem; }
 
-.mg-side { display: grid; gap: .875rem; padding: 1.25rem; position: sticky; top: calc(var(--bar) + var(--tour, 0px) + 1rem); max-height: calc(100vh - var(--bar) - var(--tour, 0px) - 2rem); overflow: auto; }
+.mg-side { display: grid; gap: .875rem; padding: 1.25rem; position: sticky; top: calc(var(--bar) + var(--tour, 0px) + 1rem); max-height: calc(100vh - var(--bar) - var(--tour, 0px) - 12rem); overflow: auto; }
 .mg-side > * { min-width: 0; margin: 0; } .mg-side > .mg-act { margin: 0 -1.25rem -1.25rem; }
 .mg-side > label { display: grid; gap: .25rem; font-size: var(--t-sm); color: var(--ink-2); }
 .mg-side > label .field { font-size: var(--t-base); color: var(--ink); }

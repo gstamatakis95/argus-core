@@ -34,7 +34,7 @@ func (g *API) temporalRoutes() {
 	g.handle("GET /temporal/diff", access.OntologyRead, g.diffRoute)
 	g.handle("GET /temporal/plane/{eid}/{pid}", access.OntologyRead, g.planeRoute)
 	g.handle("GET /temporal/check", access.OntologyRead, g.checkRoute)
-	g.handle("POST /temporal/facts/{id}/validity", access.ReviewDecide, g.factValidity)
+	g.handle("POST /temporal/facts/{id}/validity", access.ReviewDecide, g.undoable(g.factValidity))
 	g.handle("POST /temporal/entities/{id}/validity", access.ReviewDecide, g.entityValidity)
 	g.handle("GET /temporal/duplicates", access.OntologyRead, g.duplicatesRoute)
 	g.handle("POST /temporal/duplicates/merge", access.ReviewDecide, g.mergeDuplicatesRoute)

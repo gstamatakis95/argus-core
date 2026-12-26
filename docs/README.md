@@ -35,6 +35,7 @@ Short guides to how Argus works. Read them in order, or open the one you need. A
 | [Your own sign-in](identity-providers.md) | An identity provider in one Go type, or next to Argus in any language |
 | [Swapping a part](swapping-parts.md) | Another database, file store or model, and running with no server at all |
 | [Swapping an algorithm](algorithms.md) | Another way to read, merge or check, or other numbers for the one there is |
+| [Designing the workbench](design.md) | The jobs people do, the parts of a screen, when to ask first, and how to add a screen |
 | [The LLM Gateway](llm-gateway.md) | How models are called, chosen and paid for |
 | [Telemetry](telemetry.md) | Traces, metrics and model calls in the monitoring you already have |
 | [Benchmarks](../benchmarks/README.md) | Score a change in seconds with `make bench` |

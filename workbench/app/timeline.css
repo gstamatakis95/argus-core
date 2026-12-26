@@ -25,8 +25,6 @@
 .tl-foot { display: flex; align-items: center; gap: .375rem .625rem; flex-wrap: wrap; padding: .375rem .875rem .5rem; border-top: 1px solid var(--line-2); color: var(--ink-2); }
 .tl-legend { display: inline-flex; align-items: center; gap: .375rem; flex-wrap: wrap; } .tl-legend .m { width: 2px; height: .75rem; border-radius: 1px; background: var(--ink-3); margin-left: .625rem; } .tl-legend .m:first-child { margin-left: 0; }
 .tl-legend .m.fix { background: var(--amber); } .tl-legend .m.person { background: var(--blue); box-shadow: 0 -4px 0 1px var(--blue); margin-top: .25rem; }
-.tl-pinned { font-weight: 600; color: var(--ink); } .tl-keys kbd { margin: 0 1px; }
-@media (max-width: 1250px) { .tl-keys { display: none; } }
 @media (max-width: 1000px) { .tl-axis { grid-template-columns: 1fr 1fr; } .tl-track { grid-column: 1 / -1; grid-row: 2; } .tl-scrub { position: static; } }
 
 /* ---- the graph and the list beside it ---- */

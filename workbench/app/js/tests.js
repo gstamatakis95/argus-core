@@ -1,13 +1,10 @@
 // Answer tests: datasets of questions with what a right answer looks like. Run one against a namespace, see which
 // answers are right, and compare two runs before and after a change. Datasets belong to the workspace, not to one
 // namespace.
-import { html, useState, useEffect, api, act, reviewer, useData, af, Loading, Modal, toast, href, go, plural, when } from "./ui.js"
+import { html, useState, useEffect, api, act, reviewer, useData, af, Loading, Modal, toast, href, go, plural, when, Empty } from "./ui.js"
+import { PageHead, askFirst, askText } from "./parts.js"
 import { currentNamespace } from "./namespace.js"
 import { service } from "./service.js"
-
-if (!document.querySelector("link[data-tests]")) {
-  document.head.appendChild(Object.assign(document.createElement("link"), { rel: "stylesheet", href: "/app/tests.css" })).dataset.tests = "1"
-}
 
 const call = service("argus.answertests.v1.AnswerTestsService")
 const author = () => ({ kind: "AUTHOR_KIND_HUMAN", id: reviewer() })
@@ -180,7 +177,7 @@ function RunView({ dataset, runs, id, only }) {
         ${run.baselineRunId && !live && html`<p><a class="link" href=${href("tests", dataset.id, { before: run.baselineRunId, after: id })}>See what changed since the run it is compared with</a></p>`}</div></section>
       <div class="toolbar"><div class="seg" role="group" aria-label="Which results"><button aria-pressed=${!only} onClick=${() => go("tests", dataset.id, { run: id })}>All<span class="n">${results.length}</span></button>
         ${COUNTS.map(([v]) => html`<button aria-pressed=${only === v} onClick=${() => go("tests", dataset.id, { run: id, only: v })}>${VERDICT[v][1]}<span class="n">${results.filter(r => r.done && r.verdict === v).length}</span></button>`)}</div></div>
-      ${shown.length ? html`<ul class="panel results-list">${shown.map(r => html`<${Row} key=${r.id} r=${r}/>`)}</ul>` : html`<div class="panel empty"><b>None here</b>No question of this run has this verdict.</div>`}
+      ${shown.length ? html`<ul class="panel results-list">${shown.map(r => html`<${Row} key=${r.id} r=${r}/>`)}</ul>` : html`<${Empty} title="None here">No question of this run has this verdict.<//>`}
       <${Hidden} n=${hidden}/></div>` }}<//>`
 }
 
@@ -194,7 +191,7 @@ function CompareView({ dataset, before, after }) {
     return html`<div class="stack"><a class="link small" href=${href("tests", dataset.id, { tab: "runs" })}>All runs of ${dataset.name}</a>
       <section class="panel"><div class="body stack"><h2>${(c.worse || []).length ? `${plural(c.worse.length, "answer")} got worse` : "No answer got worse"}</h2>
         <div class="pair">${[["Before", c.before], ["After", c.after]].map(([l, r]) => html`<div><h4>${l}: <a class="link" href=${href("tests", dataset.id, { run: r.id })}>${r.namespace}, ${when(r.startedAt)}</a></h4><${Score} run=${r}/></div>`)}</div>
-        <button class="btn sm" style="justify-self:start" onClick=${() => go("tests", dataset.id, { before: after, after: before })}>Swap the two</button></div></section>
+        <button class="btn sm start" onClick=${() => go("tests", dataset.id, { before: after, after: before })}>Swap the two</button></div></section>
       ${GROUPS.filter(([k]) => (c[k] || []).length).map(([k, label, open]) => html`<details class="grp" open=${open} data-group=${k}><summary><b>${label}</b> <span class="dim">${c[k].length}</span></summary>
         <ul class="panel results-list">${c[k].map(p => html`<${Row} key=${p.after.id} r=${p.after} before=${p.before}/>`)}</ul></details>`)}
       ${gone + added > 0 && html`<p class="small dim">${[gone && `${plural(gone, "question")} only in the first run`, added && `${plural(added, "question")} only in the second`].filter(Boolean).join(", ")}.</p>`}
@@ -230,9 +227,9 @@ Who founded Acme Corp?,,,yes</pre>
 
 function Questions({ dataset, data, onEdit, onImport }) {
   const { questions = [], hidden } = data
-  const drop = q => confirm(`Delete “${q.text}”? Earlier runs keep their results.`) && act(() => call("DeleteQuestions", { datasetId: dataset.id, ids: [q.id], author: author() }), "Question deleted")
-  if (!questions.length && !hidden) return html`<div class="panel empty"><b>No questions yet</b>Write one, import a file, or choose “Save as test” under an answer on the Ask screen.
-    <div class="row" style="margin-top:.625rem"><button class="btn primary" onClick=${() => onEdit(null)}>Add a question</button><button class="btn" onClick=${onImport}>Import a file</button></div></div>`
+  const drop = async q => await askFirst("Delete this question?", `“${q.text}” Earlier runs keep their results.`, "Delete the question") && act(() => call("DeleteQuestions", { datasetId: dataset.id, ids: [q.id], author: author() }), "Question deleted")
+  if (!questions.length && !hidden) return html`<${Empty} title="No questions yet">Write one, import a file, or choose “Save as test” under an answer on the Ask screen.
+    <div class="row mt2"><button class="btn primary" onClick=${() => onEdit(null)}>Add a question</button><button class="btn" onClick=${onImport}>Import a file</button></div><//>`
   return html`<div><div class="panel tscroll"><table class="list"><thead><tr><th>Question</th><th>What is right</th><th></th></tr></thead><tbody>${questions.map(q => html`<tr data-id=${q.id}>
       <td>${q.text}<div class="row small">${q.about && html`<span class="tag" title="Only people who may ask there see it">only ${q.about}</span>`}${q.asOf && html`<span class="tag">as of ${q.asOf}</span>`}${(q.tags || []).map(t => html`<span class="tag why">${t}</span>`)}</div></td>
       <td class="dim">${expectation(q)}</td><td class="decide r"><button class="btn sm" onClick=${() => onEdit(q)}>Change</button> <button class="btn sm quiet" onClick=${() => drop(q)}>Delete</button></td></tr>`)}</tbody></table></div>
@@ -241,7 +238,7 @@ function Questions({ dataset, data, onEdit, onImport }) {
 
 const RunList = ({ dataset, runs }) => runs.length ? html`<div class="panel tscroll"><table class="list"><thead><tr><th>Namespace</th><th>When</th><th>Result</th><th class="r">Cost</th></tr></thead><tbody>${runs.map(r => html`<tr>
     <td><a class="link" href=${href("tests", dataset.id, { run: r.id })}>${r.namespace}</a></td><td>${when(r.startedAt)}${r.by?.id ? ` by ${r.by.id}` : ""}</td><td><${Score} run=${r}/></td><td class="r num">${money(r.spendUsd)}</td></tr>`)}</tbody></table></div>`
-  : html`<div class="panel empty"><b>Not run yet</b>A run asks every question and says which answers are right. Runs on namespaces you may not ask in are not listed.</div>`
+  : html`<${Empty} title="Not run yet">A run asks every question and says which answers are right. Runs on namespaces you may not ask in are not listed.<//>`
 
 function DatasetView({ id, query }) {
   const state = useData(async () => {
@@ -251,11 +248,11 @@ function DatasetView({ id, query }) {
   const [dialog, setDialog] = useState(null), close = () => setDialog(null)
   return html`<${Loading} state=${state}>${({ dataset, qs, runs }) => {
     const rename = async () => {
-      const name = prompt("Name of the dataset", dataset.name)
+      const name = await askText("Rename the dataset", { label: "Name", value: dataset.name })
       if (name) act(() => call("PutDataset", { id, name, description: dataset.description || "" }), "Renamed")
     }
     const drop = async () => {
-      if (!confirm(`Delete ${dataset.name} with ${plural(dataset.questions || 0, "question")} and ${plural(runs.length, "run")}?`)) return
+      if (!await askFirst(`Delete ${dataset.name}?`, `Its ${plural(dataset.questions || 0, "question")} and ${plural(runs.length, "run")} go with it.`, "Delete the dataset")) return
       try {
         await call("DeleteDataset", { id, author: author() })
         toast("Dataset deleted")
@@ -269,9 +266,9 @@ function DatasetView({ id, query }) {
             <button aria-pressed=${tab === "runs"} onClick=${() => go("tests", id, { tab: "runs" })}>Runs<span class="n">${runs.length}</span></button></div><span class="grow"></span>
           ${tab === "questions" && html`<button class="btn" onClick=${() => setDialog({ edit: null })}>Add question</button><button class="btn" onClick=${() => setDialog("import")}>Import</button>`}</div>
         ${tab === "runs" ? html`<${RunList} dataset=${dataset} runs=${runs}/>` : html`<${Questions} dataset=${dataset} data=${qs} onEdit=${q => setDialog({ edit: q })} onImport=${() => setDialog("import")}/>`}`
-    return html`<div class="tests"><div class="page-head"><div><div class="crumbs"><a href=${href("tests")}>Answer tests</a><i>›</i></div><h1>${dataset.name}</h1></div><span class="grow"></span>
+    return html`<div class="tests"><${PageHead} title=${dataset.name} back=${[["Answer tests", href("tests")]]}>
         <button class="btn quiet" onClick=${rename}>Rename</button><button class="btn quiet" onClick=${drop}>Delete</button>
-        <button class="btn primary" disabled=${!(qs.questions || []).length} onClick=${() => setDialog("run")}>Run</button></div>${inner}
+        <button class="btn primary" disabled=${!(qs.questions || []).length} onClick=${() => setDialog("run")}>Run</button><//>${inner}
       ${dialog === "run" ? html`<${RunDialog} dataset=${dataset} runs=${runs} onClose=${close}/>` : dialog === "import" ? html`<${Importer} dataset=${dataset} onClose=${close}/>`
         : dialog && html`<${QuestionDialog} dataset=${dataset} q=${dialog.edit} onClose=${close}/>`}</div>` }}<//>`
 }
@@ -284,12 +281,12 @@ function Datasets() {
     const d = await act(() => call("PutDataset", { name, author: author() }))
     if (d) go("tests", d.id)
   }
-  return html`<div class="tests"><div class="page-head"><div><h1>Answer tests</h1><p class="lede">Write down questions with what a right answer looks like. Run them after a change, such as a new ontology or a different model, and see which answers got worse. A dataset belongs to the whole workspace, so you can run it against every namespace.</p></div></div>
+  return html`<div class="tests"><${PageHead} title="Answer tests" lede="Write down questions with what a right answer looks like. Run them after a change and see which answers got worse."/>
     <form class="toolbar" onSubmit=${add}><input class="field" name="new" value=${name} placeholder="Name of a new dataset" aria-label="Name of a new dataset" onInput=${e => setName(e.target.value)}/><button class="btn primary" disabled=${!name.trim()}>Add dataset</button></form>
     <${Loading} state=${state}>${({ datasets = [] }) => datasets.length ? html`<div class="panel tscroll"><table class="list"><thead><tr><th>Dataset</th><th class="r">Questions</th><th>Last run</th></tr></thead><tbody>${datasets.map(d => html`<tr data-id=${d.id}>
         <td><a class="link" href=${href("tests", d.id)}><b>${d.name}</b></a></td><td class="r num">${d.questions || 0}</td>
         <td>${d.lastRun ? html`<a href=${href("tests", d.id, { run: d.lastRun.id })}><${Score} run=${d.lastRun}/><span class="faint small">on ${d.lastRun.namespace}, ${when(d.lastRun.startedAt)}</span></a>` : html`<span class="faint">Not run yet</span>`}</td></tr>`)}</tbody></table></div>`
-      : html`<div class="panel empty"><b>No datasets yet</b>Name one above, then add questions by hand, from a file, or from an answer on the Ask screen.</div>`}<//></div>`
+      : html`<${Empty} title="No datasets yet">Name one above, then add questions by hand, from a file, or from an answer on the Ask screen.<//>`}<//></div>`
 }
 
 export const TestsView = ({ id, query }) => id ? html`<${DatasetView} id=${id} query=${query} key=${id}/>` : html`<${Datasets}/>`

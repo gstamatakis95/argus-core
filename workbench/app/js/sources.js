@@ -1,6 +1,7 @@
 // Sources: the documents the agents read. Evidence is highlighted in place, so a fact can always be
 // checked against the words around it.
-import { named, html, useState, useEffect, useRef, useMemo, useCallback, api, act, useData, Loading, Pager, Modal, bus, href, go, plural, reviewer, StatusPicker } from "./ui.js"
+import { named, html, useState, useEffect, useRef, useMemo, api, act, useData, Loading, Pager, Modal, bus, href, go, plural, reviewer, StatusPicker, Empty, Skeleton, useEscape } from "./ui.js"
+import { PageHead } from "./parts.js"
 import { AddFiles, RecentUploads, fileKind } from "./uploads.js"
 import { Triple, FactBody } from "./facts.js"
 import { GuideButton } from "./guidance.js"
@@ -20,8 +21,8 @@ export function SourcesView({ query }) {
   const [text, setText] = useState(q.q)
   useEffect(() => setText(q.q), [q.q])
   return html`<div>
-    <div class="page-head"><div class="grow"><h1>Sources</h1><p class="lede">The transcripts, pages and files the agents read. Open one to see exactly which words each fact came from.</p></div>
-      <${GuideButton} parts=${["facts", "entities", "about"]}/><${AddFiles}/></div>
+    <${PageHead} title="Sources" lede="The transcripts, pages and files the agents read. Open one to see exactly which words each fact came from.">
+      <${GuideButton} parts=${["facts", "entities", "about"]}/><${AddFiles}/><//>
     <div class="dropzone"><svg width="22" height="22" viewBox="0 0 44 44" aria-hidden="true"><path d="M12 5h14l8 8v26H12z" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"/><path d="M23 34V20m-6 6 6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
       <span><b>Drop files anywhere on this window to add them.</b> PDF, Word, slides, Markdown, text, web pages and call transcripts are read and extracted right away, you correct the result afterwards.</span></div>
     <${RecentUploads}/>
@@ -35,9 +36,9 @@ export function SourcesView({ query }) {
     <div class="panel"><${Loading} state=${state}>${d => d.items.length ? html`<table class="list">
       <thead><tr><th>Title</th><th>Type</th><th>Date</th><th class="r">Facts</th><th class="r">Entities</th></tr></thead>
       <tbody>${d.items.map(x => html`<tr key=${x.id}><td><a class="name" href=${href("sources", x.id, q.q ? { find: q.q } : null)}>${x.title}</a>
-          ${x.snippet && html`<div class="dim" style="font:var(--t-md)/1.4 var(--ui)">…${x.snippet}…</div>`}</td>
+          ${x.snippet && html`<div class="dim">…${x.snippet}…</div>`}</td>
         <td class="dim">${typeOf(x)}</td><td class="dim num">${x.date || ""}</td><td class="r num">${x.facts}</td><td class="r num">${x.entities}</td></tr>`)}</tbody></table>`
-      : html`<div class="empty"><b>${q.q ? `No source contains “${q.q}”` : "No sources yet"}</b>${q.q ? "Try a shorter phrase." : "Drop files on this window, or choose them with Add files. They are read and extracted right away."}</div>`}<//></div>
+      : html`<${Empty} title=${q.q ? `No source contains “${q.q}”` : "No sources yet"} inside>${q.q ? "Try a shorter phrase." : "Drop files on this window, or choose them with Add files. They are read and extracted right away."}<//>`}<//></div>
     ${state.data && html`<${Pager} total=${state.data.total} offset=${+q.offset} limit=${limit} noun="source" onChange=${o => go("sources", null, { ...q, offset: o })}/>`}
   </div>`
 }
@@ -113,11 +114,11 @@ export function Reader({ doc, classHue, opts, active, onFacts }) {
     const h = line.match(/^(#+)\s+/)
     out.push(h ? { heading: [a + h[0].length, b] } : { para: [a, b] })
   }
-  return html`<div class="reader">${out.map(x => x.heading ? html`<h2>${P(...x.heading)}</h2>` : x.para ? html`<p style="margin:0 0 .5rem">${P(...x.para)}</p>`
+  return html`<div class="reader">${out.map(x => x.heading ? html`<h2>${P(...x.heading)}</h2>` : x.para ? html`<p class="mb2">${P(...x.para)}</p>`
     : html`<table><tbody>${x.table.map((row, i) => html`<tr>${row.map(c => i === 0 ? html`<th>${P(...c)}</th>` : html`<td>${P(...c)}</td>`)}</tr>`)}</tbody></table>`)}</div>`
 }
 
-export function useClassHue(graph) {
+function useClassHue(graph) {
   return useMemo(() => {
     const byId = Object.fromEntries(graph.classes.map(c => [c.id, c]))
     const root = c => {
@@ -159,25 +160,22 @@ export function DocumentView({ id, query, graph }) {
     const used = new Set(doc.mentions.map(m => m.class_id))
     const shown = active.size ? order.filter(f => active.has(f)) : order
     return html`<div>
-      <div class="crumbs" style="margin-bottom:.375rem"><a href=${href("sources")}>Sources</a><i>›</i><span>${typeOf(doc)}</span></div>
-      <div class="page-head"><div class="grow"><h1>${doc.title}</h1>
-        <p class="lede">${doc.meta.date || ""}${doc.meta.participants ? " with " + doc.meta.participants.map(p => p.name).join(" and ") : ""}. ${plural(order.length, "fact")} and ${plural(new Set(doc.mentions.map(m => m.entity_id)).size, "entity", "entities")} came from this source.</p>
-        ${doc.meta.upload && html`<p class="small dim" style="margin-top:.25rem">Added by ${named(doc.meta.upload.by)} as ${doc.meta.upload.name}${doc.meta.pages ? `, ${plural(doc.meta.pages, "page")}` : ""}${doc.revision > 1 ? `, revision ${doc.revision}` : ""}.${" "}${doc.meta.date_source === "document" ? "Dated by the file itself." : doc.meta.date_source === "file" ? "Dated by when the file was last changed." : "Dated by the day it was added."}</p>`}</div>
-        <${GuideButton} parts=${["facts", "entities"]}/><button class="btn danger" onClick=${() => setRemoving(true)}>Remove this source</button></div>
+      <${PageHead} title=${doc.title} back=${[["Sources", href("sources")], [typeOf(doc)]]} lede=${`${doc.meta.date || ""}${doc.meta.participants ? " with " + doc.meta.participants.map(p => p.name).join(" and ") : ""}. ${plural(order.length, "fact")} and ${plural(new Set(doc.mentions.map(m => m.entity_id)).size, "entity", "entities")} came from this source.`} meta=${html`${doc.meta.upload && html`<p class="small dim mt1">Added by ${named(doc.meta.upload.by)} as ${doc.meta.upload.name}${doc.meta.pages ? `, ${plural(doc.meta.pages, "page")}` : ""}${doc.revision > 1 ? `, revision ${doc.revision}` : ""}.${" "}${doc.meta.date_source === "document" ? "Dated by the file itself." : doc.meta.date_source === "file" ? "Dated by when the file was last changed." : "Dated by the day it was added."}</p>`}`}>
+        <${GuideButton} parts=${["facts", "entities"]}/><button class="btn danger" onClick=${() => setRemoving(true)}>Remove this source</button><//>
       ${removing && html`<${Modal} title="Remove this source?" onClose=${() => setRemoving(false)}>
         <p>“${doc.title}” leaves the knowledge base. Facts that rest only on it are retracted, and facts that other sources also support stay. The history keeps what was known before, so earlier points in time still read the same.</p>
         <div class="row"><button class="btn danger" onClick=${remove}>Remove the source</button><button class="btn quiet" onClick=${() => setRemoving(false)}>Keep it</button></div><//>`}
       <div class="toolbar">
-        <label class="btn sm"><input type="checkbox" checked=${opts.facts} onChange=${e => setOpts({ ...opts, facts: e.target.checked })}/><mark style="background:var(--mark);padding:0 .25rem;border-radius:2px">Evidence for facts</mark></label>
+        <label class="btn sm"><input type="checkbox" checked=${opts.facts} onChange=${e => setOpts({ ...opts, facts: e.target.checked })}/><mark>Evidence for facts</mark></label>
         <label class="btn sm"><input type="checkbox" checked=${opts.entities} onChange=${e => setOpts({ ...opts, entities: e.target.checked })}/>Entities</label>
         ${opts.entities && roots.filter(r => [...used].some(c => hue[c] === r.color)).map(r => html`<span class="small" style="border-bottom:2px solid ${r.color}">${r.label}</span>`)}
       </div>
       <div class="doc">
         <div ref=${ref}><${Reader} doc=${doc} classHue=${hue} opts=${opts} active=${active} onFacts=${f => setActive(new Set(f))}/>
-          ${doc.unmapped.length > 0 && html`<div style="margin-top:1.75rem;max-width:68ch"><h3>Heard here but not placed</h3><p class="help">The agents noticed these but the ontology has no place for them. If they matter, add a class or property and run the agents again.</p>
-            ${doc.unmapped.map(u => html`<div class="quote" style="cursor:default">“${u.context}”<cite>possible ${u.kind}: ${u.label}</cite></div>`)}</div>`}</div>
+          ${doc.unmapped.length > 0 && html`<div class="mt6 lede"><h3>Heard here but not placed</h3><p class="help">The agents noticed these but the ontology has no place for them. If they matter, add a class or property and run the agents again.</p>
+            ${doc.unmapped.map(u => html`<div class="quote sg-plain">“${u.context}”<cite>possible ${u.kind}: ${u.label}</cite></div>`)}</div>`}</div>
         <div class="margin">
-          <div class="row" style="margin-bottom:.5rem"><h3 class="grow">${active.size ? `${plural(shown.length, "fact")} from the selected passage` : "Facts from this source"}</h3>
+          <div class="row mb2"><h3 class="grow">${active.size ? `${plural(shown.length, "fact")} from the selected passage` : "Facts from this source"}</h3>
             ${active.size > 0 && html`<button class="btn sm quiet" onClick=${() => setActive(new Set())}>Show all</button>`}</div>
           ${shown.length === 0 && html`<p class="help">No facts were extracted from this source.</p>`}
           ${shown.map(f => doc.facts[f] && html`<div class="mfact ${active.has(f) ? "on" : ""}" key=${f} onMouseEnter=${() => {
@@ -206,15 +204,11 @@ export function SourceDrawer({ graph }) {
     api(`/ui/documents/${r.docId}`).then(setDoc, () => setReq(null))
   }), [])
   useEffect(() => {
-    const k = e => e.key === "Escape" && setReq(null)
-    document.addEventListener("keydown", k)
     const h = () => setReq(null)
     addEventListener("hashchange", h)
-    return () => {
-      document.removeEventListener("keydown", k)
-      removeEventListener("hashchange", h)
-    }
+    return () => removeEventListener("hashchange", h)
   }, [])
+  useEscape(!!req, () => setReq(null))
   const active = useMemo(() => {
     if (!req || !doc) return new Set()
     if (req.factId) return new Set([req.factId])
@@ -231,15 +225,15 @@ export function SourceDrawer({ graph }) {
   const facts = doc ? [...active].map(f => doc.facts[f]).filter(Boolean) : []
   return html`<div><div class="drawer-back" onClick=${() => setReq(null)}></div>
     <aside class="drawer" role="dialog" aria-label="Source">
-      <header><div class="grow" style="min-width:0"><h2 style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${doc ? doc.title : "Opening the source"}</h2>
+      <header><div class="grow slim"><h2 class="nowrap">${doc ? doc.title : "Opening the source"}</h2>
           ${doc && html`<span class="dim small">${TYPE[doc.source_type] || doc.source_type}${doc.meta.date ? ", " + doc.meta.date : ""}</span>`}</div>
         ${doc && html`<a class="btn sm" href=${href("sources", doc.id, req.factId ? { fact: req.factId } : null)}>Open the full page</a>`}
         <button class="btn sm quiet" aria-label="Close" onClick=${() => setReq(null)}>Close</button></header>
       <div class="body" ref=${ref}>
-        ${facts.length > 0 && html`<div style="margin-bottom:.875rem;padding-bottom:.75rem;border-bottom:1px solid var(--line-2)">${facts.slice(0, 3).map(f => html`<div class="row" style="margin-bottom:.25rem"><span class="grow"><${Triple} f=${f}/></span><${StatusPicker} kind="fact" id=${f.id} status=${f.review} onChanged=${s => {
+        ${facts.length > 0 && html`<div class="mb3 line-in">${facts.slice(0, 3).map(f => html`<div class="row mb1"><span class="grow"><${Triple} f=${f}/></span><${StatusPicker} kind="fact" id=${f.id} status=${f.review} onChanged=${s => {
           f.review = s
           setDoc({ ...doc })
         }}/></div>`)}</div>`}
-        ${doc ? html`<${Reader} doc=${doc} classHue=${hue} opts=${{ facts: true, entities: false }} active=${active} onFacts=${() => {}}/>` : html`<div class="empty">Loading</div>`}
+        ${doc ? html`<${Reader} doc=${doc} classHue=${hue} opts=${{ facts: true, entities: false }} active=${active} onFacts=${() => {}}/>` : html`<${Skeleton}/>`}
       </div></aside></div>`
 }

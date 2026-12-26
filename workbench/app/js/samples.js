@@ -4,15 +4,6 @@
 import { html, useState, useEffect, useRef, api, bus, go, plural, when, Modal } from "./ui.js"
 import { choose, currentNamespace } from "./namespace.js"
 
-if (!document.querySelector("link[data-samples]")) {
-  // this feature's own stylesheet, so it stays out of app.css
-  const l = document.createElement("link")
-  l.rel = "stylesheet"
-  l.href = "/app/samples.css"
-  l.dataset.samples = "1"
-  document.head.appendChild(l)
-}
-
 const POLL = 1000
 
 // What there is to load, asked again while something is loading. opening is the sample to open once it is ready.

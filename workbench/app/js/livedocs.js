@@ -1,14 +1,11 @@
 // Live documents: a person says in plain words what a document is about, argus writes it from the facts and passages
 // with its sources, and writes it again when they change. The clock in the top bar holds here too: a document reads as
 // it was known at that moment, and can be written for another day in the world.
-import { html, useState, useEffect, useRef, act, reviewer, useData, af, Loading, Menu, Modal, Quote, href, go, plural, when, timeView } from "./ui.js"
+import { html, useState, useEffect, useRef, act, reviewer, useData, af, Loading, Menu, Modal, Quote, href, go, plural, when, timeView, Empty, factHref } from "./ui.js"
+import { PageHead, askFirst } from "./parts.js"
 import { GuideButton } from "./guidance.js"
 import { service } from "./service.js"
 import { Person } from "./team.js"
-
-if (!document.querySelector("link[data-livedocs]")) {
-  document.head.appendChild(Object.assign(document.createElement("link"), { rel: "stylesheet", href: "/app/livedocs.css" })).dataset.livedocs = "1"
-}
 
 const call = service("argus.livedocs.v1.LiveDocsService")
 const author = () => ({ kind: "AUTHOR_KIND_HUMAN", id: reviewer() })
@@ -96,7 +93,7 @@ function Describe({ id, start }) {
       <div class="row"><button type="button" class="btn" disabled=${!!working || !f.name || !f.prompt} onClick=${preview}>${working === "preview" ? "Writing" : "Preview"}</button><${GuideButton} parts=${["documents", "about"]}/><span class="grow"></span>
         <a class="btn" href=${href("live", id)}>Cancel</a><button class="btn primary" disabled=${!!working}>Save</button></div></div></form>
     <section aria-live="polite">${shown ? html`<p class="small dim">A preview. Nothing of it is kept${shown.spendUsd ? `, and it cost $${shown.spendUsd.toFixed(3)}` : ""}.</p><${Body} text=${shown}/>`
-      : html`<div class="empty"><b>${working === "preview" ? "Writing a preview" : "Preview it before you save"}</b>${working === "preview" ? "With a model this takes up to a minute." : "It is written from what is on record now, and nothing is kept."}</div>`}</section></div>`
+      : html`<${Empty} title=${working === "preview" ? "Writing a preview" : "Preview it before you save"} inside>${working === "preview" ? "With a model this takes up to a minute." : "It is written from what is on record now, and nothing is kept."}<//>`}</section></div>`
 }
 
 // ---- reading --------------------------------------------------------------------------------------------------------
@@ -105,7 +102,7 @@ function Sources({ list, hot, setHot }) {
   const [all, setAll] = useState(false)
   const shown = all || hot > FIRST_SOURCES ? list : list.slice(0, FIRST_SOURCES)
   return html`<ol class="ld-sources" aria-label="Sources">${shown.map(s => {
-    const q = (s.quotes || [])[0], to = s.kind === "fact" ? href("item", "fact/" + s.id).replace("%2F", "/") : s.kind === "summary" ? href("entities", s.id) : null
+    const q = (s.quotes || [])[0], to = s.kind === "fact" ? factHref(s.id) : s.kind === "summary" ? href("entities", s.id) : null
     return html`<li class=${hot === s.n ? "hot" : ""} data-n=${s.n} onMouseEnter=${() => setHot(s.n)} onMouseLeave=${() => setHot(null)}><span class="n">${s.n}</span><div>
       ${to ? html`<a class="name" href=${to}>${s.text}</a>` : html`<span>${s.text}</span>`}
       <span class="small faint">${[KIND[s.kind], s.validFrom && `since ${day(s.validFrom)}`, s.validTo && `until ${day(s.validTo)}`].filter(Boolean).join(", ")}</span>
@@ -185,8 +182,8 @@ function OtherDay({ d, view }) {
     if (x) setText(x)
   }
   if (text) return html`<div class="stack"><p class="small dim">Written for ${day(view.valid_at)} and not kept.</p><${Body} text=${text}/></div>`
-  return html`<div class="panel empty"><b>This document is about ${d.definition.asOf ? day(d.definition.asOf) : "today"}</b>argus can write it as it would read about ${day(view.valid_at)}. Nothing of that is kept.
-    <div style="margin-top:.75rem"><button class="btn primary" disabled=${working} onClick=${write}>${working ? "Writing" : `Write it for ${day(view.valid_at)}`}</button></div></div>`
+  return html`<${Empty} title=${`This document is about ${d.definition.asOf ? day(d.definition.asOf) : "today"}`}>argus can write it as it would read about ${day(view.valid_at)}. Nothing of that is kept.
+    <div class="mt3"><button class="btn primary" disabled=${working} onClick=${write}>${working ? "Writing" : `Write it for ${day(view.valid_at)}`}</button></div><//>`
 }
 
 function Reader({ id, at }) {
@@ -206,7 +203,7 @@ function Reader({ id, at }) {
   }, [d, state.loading])
   const refresh = sectionId => act(() => call("RefreshDocument", { id, sectionId, author: author() }), "argus writes it again now")
   const remove = async () => {
-    if (!confirm("Delete this document? Its text goes with it.")) return
+    if (!await askFirst("Delete this document?", "Its text goes with it, and all its versions.", "Delete the document")) return
     gone.current = true
     if (await act(() => call("DeleteDocument", { id, author: author() }), "Deleted")) go("live")
     else gone.current = false
@@ -216,16 +213,17 @@ function Reader({ id, at }) {
       ${x.ownWords ? html`<button role="menuitem" onClick=${() => act(() => call("EditSection", { id, sectionId: x.id, ownWords: "", author: author() }), "argus writes this section again")}><b>Give it back to argus</b><small>Your words go, and argus writes the section.</small></button>`
         : html`<button role="menuitem" onClick=${() => refresh(x.id)}><b>Write it again</b><small>From what is on record now.</small></button>`}<//>`
   return html`<${Loading} state=${state}>${d => html`<div class="stack ld-reader">
-    <div class="page-head"><div><a class="link small" href=${href("live")}>All live documents</a><h1>${d.definition.name}</h1><p class="lede">${d.definition.prompt}</p></div>
-      <div class="row"><${Versions} d=${d} at=${at}/>${then ? html`<a class="btn primary" href=${href("live", id)} onClick=${() => view.tx_at && timeView.set({ ...view, tx_at: "" })}>Back to now</a>`
-        : html`<a class="btn" href=${href("live", id, { edit: 1 })}>Describe it differently</a><button class="btn" onClick=${remove}>Delete</button><button class="btn primary" disabled=${d.state?.status === "STATUS_WRITING"} onClick=${() => refresh("")}>Refresh now</button>`}</div></div>
+    <${PageHead} title=${d.definition.name} back=${BACK} lede=${d.definition.prompt}><${Versions} d=${d} at=${at}/>${then ? html`<a class="btn primary" href=${href("live", id)} onClick=${() => view.tx_at && timeView.set({ ...view, tx_at: "" })}>Back to now</a>`
+        : html`<a class="btn" href=${href("live", id, { edit: 1 })}>Describe it differently</a><button class="btn" onClick=${remove}>Delete</button><button class="btn primary" disabled=${d.state?.status === "STATUS_WRITING"} onClick=${() => refresh("")}>Refresh now</button>`}<//>
     <div class="ld-strip">${then ? html`<span>As it was known ${when(d.knownAt || then)}</span>` : html`<${State} d=${d}/>${d.state?.writtenAt && html`<span class="dim">Written ${when(d.state.writtenAt)} ${WRITER[d.state.writer] || ""}${d.state.spendUsd ? `. The last refresh cost $${d.state.spendUsd.toFixed(3)}` : ""}</span>`}
         ${busy(d) && d.text && html`<span class="dim">It is written again soon</span>`}<${Reasons} d=${d}/>`}
       ${d.state?.note && html`<p class="small dim">${d.state.note}</p>`}</div>
     ${view.valid_at ? html`<${OtherDay} key=${view.valid_at + then} d=${d} view=${view}/>` : d.text ? html`<${Body} text=${d.text} reasons=${d.state?.reasons || []} tools=${tools}/>`
-      : html`<div class="panel empty"><b>${then ? "It was not written yet" : "argus writes it now"}</b>${then ? "Choose a later moment." : "The text shows up here as soon as it is there."}</div>`}
+      : html`<${Empty} title=${then ? "It was not written yet" : "argus writes it now"}>${then ? "Choose a later moment." : "The text shows up here as soon as it is there."}<//>`}
     ${own && html`<${OwnWords} d=${d} x=${own} onClose=${() => setOwn(null)}/>`}</div>`}<//>`
 }
+
+const BACK = [["Live documents", href("live")]]
 
 // ---- the list -------------------------------------------------------------------------------------------------------
 function Templates() {
@@ -242,8 +240,8 @@ function List() {
     const t = setTimeout(state.reload, 3000)
     return () => clearTimeout(t)
   }, [going, state.loading])
-  return html`<div class="page-head"><div><h1>Live documents</h1><p class="lede">Say what a document is about. argus writes it from what is on record, with its sources, and keeps it current.</p></div>
-      <div class="row"><${GuideButton} parts=${["documents", "about"]}/>${(state.data?.documents || []).length > 0 && html`<a class="btn primary" href=${href("live", "new")}>New document</a>`}</div></div>
+  return html`<${PageHead} title="Live documents" lede="Say what a document is about. argus writes it from what is on record, with its sources, and keeps it current.">
+      <div class="row"><${GuideButton} parts=${["documents", "about"]}/>${(state.data?.documents || []).length > 0 && html`<a class="btn primary" href=${href("live", "new")}>New document</a>`}</div><//>
     <${Loading} state=${state}>${({ documents = [] }) => documents.length ? html`<ul class="panel ld-list">${documents.map(d => html`<li key=${d.id}><a href=${href("live", d.id)}><div><b>${d.definition.name}</b><span class="small dim">${d.definition.prompt}</span></div>
           <${State} d=${d}/><span class="small faint">${d.state?.writtenAt ? `Written ${when(d.state.writtenAt)}` : ""}</span></a></li>`)}</ul>`
       : html`<div class="stack"><h2>Start with one of these</h2><${Templates}/></div>`}<//>`
@@ -251,7 +249,7 @@ function List() {
 
 function New({ template }) {
   const state = useData(() => call("ListTemplates"), [])
-  return html`<div class="page-head"><div><a class="link small" href=${href("live")}>All live documents</a><h1>New live document</h1></div></div>
+  return html`<${PageHead} title="New live document" back=${BACK}/>
     <${Loading} state=${state}>${({ templates = [] }) => html`<div class="stack">
       <div class="row small"><span class="dim">Start from</span>${templates.map(t => html`<a class="link" aria-current=${t.id === template ? "true" : null} href=${href("live", "new", { template: t.id })}>${t.definition.name}</a>`)}</div>
       <${Describe} key=${template || "own"} start=${templates.find(t => t.id === template)?.definition}/></div>`}<//>`
@@ -259,7 +257,7 @@ function New({ template }) {
 
 function Change({ id }) {
   const state = useData(() => call("GetDocument", { id }), [id])
-  return html`<${Loading} state=${state}>${d => html`<div class="page-head"><div><a class="link small" href=${href("live", id)}>${d.definition.name}</a><h1>Describe it differently</h1></div></div>
+  return html`<${Loading} state=${state}>${d => html`<${PageHead} title="Describe it differently" back=${[...BACK, [d.definition.name, href("live", id)]]}/>
     <${Describe} id=${id} start=${d.definition}/>`}<//>`
 }
 

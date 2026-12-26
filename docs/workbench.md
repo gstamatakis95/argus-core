@@ -7,41 +7,46 @@ The workbench is the web UI. Everything on it is live data, and every fix goes t
 ## The screens
 
 <picture><source media="(max-width: 1199px)" srcset="diagrams/screens-phone.svg">
-<img src="diagrams/screens.svg" alt="The screens in four groups: look around, ask, correct, work together"></picture>
+<img src="diagrams/screens.svg" alt="The screens in five groups: get data in, check it, find an answer, shape the ontology, set up the team"></picture>
 
 | Screen | What it is for |
 | --- | --- |
-| Overview | Counts, what needs a look, running the agents, [how they find the ontology](algorithms.md#two-ways-to-find-the-ontology) |
-| Ontology | The map of kinds and links: rename, move, lock, add |
-| Merge | Classes and properties that may be the same, [compared before they are merged](review.md#merging-classes-and-properties), and undone |
+| **Overview** | What needs a look, what to do next, counts, and running the agents, [how they find the ontology](algorithms.md#two-ways-to-find-the-ontology) |
+| **Ask** | Questions in plain words |
+| **Entities**, **Facts** | Browse, filter, correct, accept or reject, one by one or in bulk. Things with a number for a name are [one row per class](references.md) |
+| **Graph** | The facts as a picture you can expand |
+| **Timeline** | The graph on another day |
+| Compare two days | What differs between them |
+| **Sources** | Read a call or a file with its facts marked in the text |
+| **Live documents** | Pages you describe once, [written from the graph and kept current](live-documents.md) |
+| **Ontology** | The map of kinds and links: rename, move, lock, add |
 | Glossary | Every kind and link with its meaning in plain words |
-| Entities and Facts | Browse, filter, correct, accept or reject, one by one or in bulk. Things with a number for a name are [one row per class](references.md) |
-| Graph | The facts as a picture you can expand |
-| Live documents | Pages you describe once, [written from the graph and kept current](live-documents.md) |
-| Sources | Read a call or a file with its facts marked in the text |
-| Review | What to check next, and why. What [agents suggest](review.md#facts-your-agents-suggest) |
-| Ask | Questions in plain words |
-| Inbox | What waits for you: handed to you, yours to look after, or a talk you are in |
-| Proposals | Changes to the ontology that people discuss before they apply them |
-| Discussions | Every conversation about a kind, a thing or a fact |
-| Automations | [Rules](automations.md) that act when the graph changes, and what they did |
-| Timeline | The graph on another day |
-| Time | What differs between two days |
-| Alerts | What changed among the things you watch |
-| Reasoner | Questions that need a proof |
-| Answer tests | [Your own questions](answer-tests.md) with what is right, run after every change |
-| Quality | How far the review has got, and how far to trust the rest |
-| Learning | Whether reviewing helps |
-| Team | Who works on this graph, what they look after and what they did |
-| Connect an agent | A name, a role and a token for [your agent](agents.md#connect-an-agent), and the lines to paste into Claude, Cursor or Codex |
-| People and access | People, agents and teams, [what each may do](people-and-access.md), and who changed that |
+| Merge | Classes and properties that may be the same, [compared before they are merged](review.md#merging-classes-and-properties), and undone |
 | Standards | Links to schema.org and FIBO, exports |
-| History | Every version, who changed what, undo |
-| Prompts and guidance | What you [tell the models in your own words](guidance.md), the whole prompt a model gets, rules learned from corrections, and changes asked for in plain words |
+| Reasoner | Questions that need a proof |
+| **Inbox** | What waits for you: handed to you, yours to look after, or a talk you are in |
+| Alerts | What changed among the things you watch |
+| Discussions | Every conversation about a kind, a thing or a fact |
+| **Review** | What to check next, and why |
+| Suggested by agents, Doubts, Conflicts, Schema changes | What [agents suggest](review.md#facts-your-agents-suggest), what looks wrong, what does not fit together, and what is new in the ontology |
+| Proposals | Changes to the ontology that people discuss before they apply them |
+| **Automations** | [Rules](automations.md) that act when the graph changes, and what they did |
+| **Quality** | How far the review has got, and how far to trust the rest |
+| Answer tests | [Your own questions](answer-tests.md) with what is right, run after every change |
+| Learning | Whether reviewing helps |
+| **History** | Every version, who changed what, undo |
+| **People** | Who works on this graph, what they look after and what they did |
+| People and access | People, agents and teams, [what each may do](people-and-access.md), and who changed that |
+| **Connect an agent** | A name, a role and a token for [your agent](agents.md#connect-an-agent), and the lines to paste into Claude, Cursor or Codex |
+| **Prompts and guidance** | What you [tell the models in your own words](guidance.md), the whole prompt a model gets, rules learned from corrections, and changes asked for in plain words |
 
-The menu on the left puts these screens under Knowledge, Schema, Work, Checks and Setup. Press a heading to fold its group. On a phone the button at the top left opens the menu.
+The bold ones are in the menu on the left, in groups that fold. The others are tabs of the bold one above them. On a phone the button at the top left opens the menu.
 
-Quotes are always set in a serif face, so you can tell a person's words from the system's. Click a quote to open the source at that sentence.
+Press `/` to search or to go to any screen by name. `?` shows the keys of the screen you are on. In Review, for example, `a` accepts, `x` rejects, and the next fact is there already.
+
+Most changes happen at once, and the message about them offers **Undo** for ten seconds. **History** undoes older ones. Only what cannot be undone asks first. [Designing the workbench](design.md) says why screens look and behave the way they do.
+
+Click a quote to open the source at that sentence.
 
 ![A quote opened in its source](img/workbench/source-drawer.png)
 
