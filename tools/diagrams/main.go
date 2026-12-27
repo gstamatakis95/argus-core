@@ -44,6 +44,7 @@ var book = draw.Book{
 	"domains":            {Wide: domains, Phone: domainsPhone},
 	"settings":           {Wide: settings, Phone: settingsPhone},
 	"jobs":               {Wide: jobs, Phone: jobsPhone},
+	"extending":          {Wide: extending, Phone: extendingPhone},
 	"embedding":          {Wide: embedding, Phone: embeddingPhone},
 	"llm-gateway":        {Wide: gatewayPath, Phone: gatewayPathPhone},
 	"on-one-machine":     {Wide: oneMachine, Phone: oneMachinePhone},

@@ -70,12 +70,70 @@ On our own test sets every hard quality gate passes. On public benchmarks Argus 
 
 ## Use it as a library
 
-Core is a Go module. The package `server` puts everything behind one `http.Handler`, and you plug in your own search index, file storage, models, telemetry and sign-in:
+Core is a Go module. The package `server` puts everything behind one `http.Handler`:
 
 ```go
 srv, err := server.Open(ctx, server.Options{DatabaseURL: url})
 err = srv.Serve(ctx, ":8080")
 ```
+
+It works like this with nothing else set, and lets in whoever can reach it until you add a `Token` or a sign-in. From there you can replace the parts around it, and tune the steps inside it, without a fork.
+
+<picture><source media="(max-width: 1199px)" srcset="docs/diagrams/extending-phone.svg">
+<img src="docs/diagrams/extending.svg" alt="Three ways to make Argus your own: write a part in Go, run a service beside it, or choose in the settings. All of them lead into the same core."></picture>
+
+### Plug in your own
+
+Each of these is a small Go interface in [`ports/`](ports), handed over when Argus opens. Leave one out and core uses its own.
+
+| What | Core comes with | Yours goes in |
+| --- | --- | --- |
+| [Model providers](docs/pages/llm-gateway.html#a-provider-of-your-own-in-go) | Anthropic, and any server that speaks the OpenAI API | `Options.Models` |
+| Search index | in memory, or OpenSearch with `Config.SearchURL` | `Options.Index` |
+| [Reranker](docs/pages/ask-and-search.html) | several, most without a model | `Options.Reranker`, with `search.reranker: service` |
+| [Document store](docs/pages/layers.html) | Postgres | `Options.Documents` |
+| Files that were dropped | a folder | `Options.Blobs` |
+| [Sign-in](docs/pages/identity-providers.html) | username and password in `argus serve`, plug-ins | `Options.Providers` |
+| Who may do what | roles and teams | `Options.Engine` |
+| Secrets of connected apps | encrypted in the database | `Options.Secrets` |
+| Your own routes, and what agents can do with them | the REST API and MCP | `Options.Wrap`, `Options.Operations` |
+| The workbench page and the guides | both built in | `Options.Static`, `Options.Head`, `Options.Guides` |
+| [Telemetry](docs/pages/telemetry.html#your-own-sink) | the log, or OpenTelemetry | `telemetry.Use` |
+
+Model providers and sign-in can also be plug-ins [in any language](examples/llm-plugin/README.md), which run as a process of their own.
+
+### Choose and tune
+
+These need no code. They stand in [`argus.yaml`](docs/pages/configuration.html#the-file) or in `Options.Config`.
+
+| What | For example | Can differ per namespace and request |
+| --- | --- | --- |
+| [Model of each step](docs/pages/llm-gateway.html#choosing-a-model) | a small one reads, a strong one decides on merges | yes |
+| Which provider serves it | first your own server, then Anthropic when it fails | the provider, yes. The order to try them in, no |
+| [Cost](docs/pages/llm-gateway.html#keeping-the-cost-down) | a budget per run, requests and tokens per minute, prices | the budget, yes. Limits per namespace |
+| [Algorithms](docs/pages/algorithms.html) | how entities are joined, from which score, or how results are ranked | yes |
+| [Guidance](docs/pages/guidance.html) | "Always note prices and deadlines." | yes. For one request, on how answers read |
+| [Prompts](docs/pages/llm-gateway.html#reading-and-changing-the-prompts) | your own version of any prompt file | no |
+| [Review](docs/pages/review.html) | whether changes wait for a person, and from which confidence they do not | yes |
+| Models at all | [off for one step, or for everything](docs/pages/without-a-model.html) | yes |
+
+### Put together
+
+```go
+var cfg server.Config
+err := server.ReadFile("argus.yaml", nil, &cfg) // models, limits, algorithms, prompts
+_, err = cfg.Complete()                         // keys from the environment
+
+srv, err := server.Open(ctx, server.Options{
+	DatabaseURL: url,
+	Config:      cfg,
+	Models:      []llmgateway.Provider{myModels},  // its name can stand in models.routes
+	Index:       myIndex,
+	Providers:   []identity.Provider{mySignIn},
+})
+```
+
+A few things still need a change in core itself: another database or work queue, a new algorithm for a step, and a new file format. [Swapping a part](docs/pages/swapping-parts.html) has the interface of each part and the ready-made tests that tell you whether yours works.
 
 See [architecture](docs/pages/architecture.html). The hosted service for many teams, with Google sign-in, Cloudflare and AWS, is [argus-platform](https://github.com/gstamatakis95/argus-platform). It is built from this module.
 

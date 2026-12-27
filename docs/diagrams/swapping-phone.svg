@@ -92,7 +92,7 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 <text class="small" x="26" y="1059">Without a server</text>
 <text class="body" x="146" y="1059">everyone</text>
 <text class="small" x="26" y="1079">Your own</text>
-<text class="body" x="146" y="1079">access.Authorizer</text>
+<text class="body" x="146" y="1079">access.Engine</text>
 <rect class="box plain" x="12" y="1108" width="312" height="125" rx="8"/>
 <text class="strong" x="26" y="1134">Telemetry</text>
 <text class="small" x="26" y="1156">On</text>

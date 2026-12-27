@@ -1,7 +1,7 @@
 <h1>Swapping a part</h1>
 <p>Argus reaches everything outside itself through an interface. You can change the database, the file store or the model without touching the code that finds facts.</p>
 <picture><source media="(max-width: 1199px)" srcset="../diagrams/swapping-phone.svg">
-<img src="../diagrams/swapping.svg" alt="Eight parts, each with the version argus-platform uses, one that needs no server, and a place for your own"></picture>
+<img src="../diagrams/swapping.svg" alt="Nine parts, each with the version argus-platform uses, one that needs no server, and a place for your own"></picture>
 <p>This page is about the parts around Argus. For the steps that find and maintain facts, see <a href="algorithms.html">swapping an algorithm</a>.</p>
 <p>Core itself comes with Postgres, OpenSearch, the models and the whole middle column. S3, the access service and everything about Datadog are adapters in argus-platform.</p>
 <p>The middle column is also what the tests use. They need no server, and nothing has to be mocked by hand.</p>
@@ -16,8 +16,8 @@ go test ./...                                            # in memory too, unless
 <table>
 <thead><tr><th>To replace</th><th>Write a Go type for</th><th>Check it with</th><th>Plug it in</th></tr></thead>
 <tbody>
-<tr><td>Database</td><td><code>db.DB</code> and <code>db.Tx</code>, about ten operations on rows</td><td><code>internal/kit/db/dbtest</code></td><td>Register its address scheme, as <code>internal/kit/db/pg</code> does</td></tr>
-<tr><td>Work queue</td><td><code>jobs.Store</code></td><td><code>internal/kit/jobs/jobstest</code></td><td>Register its address scheme, as <code>internal/kit/jobs/pg</code> does</td></tr>
+<tr><td>Database (inside core only)</td><td><code>db.DB</code> and <code>db.Tx</code>, about ten operations on rows</td><td><code>internal/kit/db/dbtest</code></td><td>Register its address scheme, as <code>internal/kit/db/pg</code> does</td></tr>
+<tr><td>Work queue (inside core only)</td><td><code>jobs.Store</code></td><td><code>internal/kit/jobs/jobstest</code></td><td>Register its address scheme, as <code>internal/kit/jobs/pg</code> does</td></tr>
 <tr><td>Search index</td><td><code>search.Index</code></td><td><code>ports/search/searchtest</code></td><td><code>server.Options.Index</code></td></tr>
 <tr><td>Reranker</td><td><code>rerank.Reranker</code> in <code>ports/rerank</code></td><td><code>ports/rerank/reranktest</code></td><td><code>server.Options.Reranker</code>, with <code>search.reranker</code> as <code>service</code></td></tr>
 <tr><td>Document store</td><td><code>documents.Store</code> in <code>ports/documents</code></td><td><code>ports/documents/documentstest</code></td><td><code>server.Options.Documents</code></td></tr>
@@ -31,6 +31,7 @@ go test ./...                                            # in memory too, unless
 <tr><td>The head of the workbench page, for a script of your own</td><td>HTML</td><td></td><td><code>server.Options.Head</code></td></tr>
 </tbody>
 </table>
+<p>The interfaces of the database and the queue are in <code>internal</code>, so a new one of these is a change to core. Everything else can come from a program that uses core <a href="../../README.md#use-it-as-a-library">as a library</a>.</p>
 <picture><source media="(max-width: 1199px)" srcset="../diagrams/same-tests-phone.svg">
 <img src="../diagrams/same-tests.svg" alt="The version in memory, the one on a server and yours all have to pass the same tests"></picture>
 <p>The database, search and queue checks are ready-made test suites. Run one against your version: when it passes, the rest of Argus works on it.</p>
