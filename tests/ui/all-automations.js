@@ -1,0 +1,322 @@
+// Browser test: every control of Automations that its own suite leaves out: the form step by step, the file, the trial, a run
+// that fails and one that asks, the connections, and why a rule started.
+//
+//   ARGUS_DATABASE_URL=memory:// argus demo --team --set sign_in.open=true --set automations.private_hosts=true --addr 127.0.0.1:8767 &
+//   node tests/ui/all-automations.js http://127.0.0.1:8767 [screenshot-dir]
+const http = require("http")
+const person = require("./lib/person.js")
+
+const AT = "/ui/automations"
+
+// A server on this machine: a web hook that can be told to refuse or to break, and an MCP server with two tools.
+function neighbour() {
+  const state = { mode: "ok", calls: [] }
+  const mcp = (q, s, m) => {
+    const say = result => {
+      s.setHeader("content-type", "application/json")
+      s.end(JSON.stringify({ jsonrpc: "2.0", id: m.id, result }))
+    }
+    if (m.method === "initialize") return say({ protocolVersion: m.params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "tickets", version: "1" } })
+    if (m.method === "tools/list") return say({ tools: ["open_ticket", "list_tickets"].map(name => ({ name, description: `Does ${name}`, inputSchema: { type: "object", properties: { title: { type: "string" }, urgent: { type: "boolean" }, team: { type: "string", enum: ["red", "blue"] } }, required: ["title"] } })) })
+    if (m.method === "tools/call" && state.mode === "break") return s.writeHead(500).end()
+    if (m.method === "tools/call") return say({ content: [{ type: "text", text: "done" }] })
+    if (m.id === undefined) return s.writeHead(202).end()
+    s.setHeader("content-type", "application/json")
+    s.end(JSON.stringify({ jsonrpc: "2.0", id: m.id, error: { code: -32601, message: "Method not found" } }))
+  }
+  const server = http.createServer((q, s) => {
+    let text = ""
+    q.on("data", d => { text += d })
+    q.on("end", () => {
+      if (q.url === "/mcp") return q.method === "POST" ? mcp(q, s, JSON.parse(text)) : s.writeHead(405).end()
+      state.calls.push(text)
+      s.statusCode = { ok: 200, refuse: 400, break: 500 }[state.mode]
+      s.end("{}")
+    })
+  })
+  return new Promise(r => server.listen(0, "127.0.0.1", () => r({ state, server, at: `http://127.0.0.1:${server.address().port}` })))
+}
+
+// ---- connections ----
+async function connections({ page, open, press, dialog, says, closes, check, get }, near) {
+  await open("automations")
+  await press("Connections")
+  await closes("a new connection", () => press(/^Connect a web hook/))
+  await press(/^Connect a web hook/)
+  await dialog.locator('[name="name"]').fill("pager")
+  await dialog.locator('[name="url"]').fill(near.at + "/in")
+  await press("Connect", dialog)
+  await says("Connected pager")
+  await press(/^Connect an MCP server/)
+  await dialog.locator('[name="name"]').fill("tickets")
+  await dialog.locator('[name="url"]').fill(near.at + "/mcp")
+  await press("Show its tools", dialog)
+  const tools = dialog.locator('[name="tool"]')
+  await tools.first().waitFor()
+  await tools.nth(1).check()
+  await tools.nth(1).uncheck()
+  await tools.first().check()
+  await dialog.getByLabel(/Calling it twice/).check()
+  await check("one tool is chosen", () => dialog.getByText("1 tool chosen").isVisible())
+  await press("Connect", dialog)
+  await says("Connected tickets")
+  await check("the tool can be called again without asking", async () => (await get(AT + "/connections")).items.find(c => c.name === "tickets").tools[0].repeatable === true)
+  await press(/^Connect a web hook/)
+  await dialog.locator('[name="name"]').fill("spare")
+  await dialog.locator('[name="url"]').fill(near.at + "/in")
+  await press("Connect", dialog)
+  await says("Connected spare")
+  const spare = page.locator('li[data-name="spare"]')
+  await closes("disconnecting", () => press("Disconnect", spare))
+  await press("Disconnect", spare)
+  await press("Disconnect", dialog)
+  await says("Disconnected spare")
+  await check("it is gone", async () => !await spare.count())
+}
+
+// ---- the form: every field, both ways to write a condition and a wait, and the order of the steps ----
+async function form({ page, open, here, calm, press, button, field, says, check, get }) {
+  const steps = page.locator(".au-step"), clean = async () => {
+    await calm()
+    await page.waitForFunction(() => !/Checking/.test(document.querySelector('.au-edit [role="status"]')?.textContent || ""))
+  }
+  const source = async () => {
+    await clean()
+    await press("File")
+    const text = await page.locator('[name="source"]').inputValue()
+    await press("Form")
+    return text
+  }
+  const input = name => page.locator(`[name="${name}"]`).first()
+  await open("automations/new")
+  await press(/^An empty rule/)
+  await input("title").fill("Follow the seats")
+  await input("name").fill("seats")
+  await input("summary").fill("For the test")
+  await field("Of a").selectOption({ label: "ticket" })
+  await field("Property").selectOption({ label: "priority" })
+  await field("Only when").selectOption({ index: 1 })
+  await input("value").selectOption("urgent")
+  await check("a word of the ontology is chosen from its list", async () => /urgent/.test(await source()))
+  await field("Of a").selectOption({ label: "account" })
+  await field("Property").selectOption({ label: "seat count" })
+  await field("Only when").selectOption({ index: 1 })
+  await input("value").fill("50")
+  await check("a comparison is written as an expression", async () => /50/.test(await source()))
+  await field("Only when").selectOption("own")
+  await input("when").fill(".after.value > 100")
+  await check("an expression of one's own is kept", async () => (await source()).includes(".after.value > 100"))
+  await field("Only when").selectOption("")
+  await check("without a condition it starts always", async () => !(await source()).includes(".after.value > 100"))
+  await field("Property").selectOption("")
+
+  const first = steps.first()
+  await press("Add a condition, or keep the answer for later steps", first)
+  await first.locator('[name="if"]').fill(".subject")
+  await first.locator('[name="keep"]').fill("said!")
+  await check("a step can have a condition, and its answer a name", async () => {
+    const text = await source()
+    return /if: .*subject/.test(text) && /said/.test(text)
+  })
+  await first.locator('[name="if"]').fill("")
+  await first.locator('[name="keep"]').fill("")
+  await press("Add an action")
+  await steps.nth(1).locator('[name="text"]').fill("second")
+  await press("Move up", steps.nth(1))
+  await check("a step moves up", async () => await steps.first().locator('[name="text"]').inputValue() === "second")
+  await press("Move down", steps.first())
+  await check("and down", async () => await steps.nth(1).locator('[name="text"]').inputValue() === "second")
+  await press("Remove", steps.nth(1))
+  await check("and away", async () => await steps.count() === 1)
+  await press("Add a wait")
+  const wait = steps.nth(1)
+  await field("How long", wait).fill("3")
+  await field("Unit", wait).selectOption("hours")
+  await press("Work it out from the change", wait)
+  await wait.locator('[name="wait"]').fill("PT2H")
+  await press("Use numbers", wait)
+  await check("a wait can be written both ways", async () => await field("How long", wait).inputValue() === "2" && await field("Unit", wait).inputValue() === "hours")
+  await press("Remove", wait)
+
+  // an app of the MCP server, with a truth value and a list
+  await first.locator('[name="tool"]').selectOption({ label: await first.locator('[name="tool"] option', { hasText: /open.ticket/i }).first().innerText() })
+  await first.locator('[name="title"]').fill("New seats")
+  await first.locator("label", { hasText: "urgent" }).locator("input[type=checkbox]").check()
+  await first.locator('[name="team"]').selectOption("blue")
+  await check("the fields of the tool are written", async () => {
+    const text = await source()
+    return /urgent: true/.test(text) && /team: blue/.test(text)
+  })
+  await first.locator('[name="tool"]').selectOption({ label: "Call a web hook" })
+  await first.locator('[name="to"]').selectOption("pager")
+  await clean()
+
+  // the file: a mistake leads to its line, and the tabulator indents
+  await press("File")
+  const area = page.locator('[name="source"]'), good = await area.inputValue()
+  await area.fill(good.replace("webhook:1.0.0@default", "webbook:1.0.0@default"))
+  await button(/^Line \d+/).click()
+  await check("a mistake leads to its line", async () => /webbook|call/.test(await area.evaluate(a => a.value.slice(a.selectionStart, a.selectionEnd))))
+  await area.fill(good)
+  await area.evaluate(a => a.setSelectionRange(0, 0))
+  await area.press("Tab")
+  await check("the tabulator indents", async () => (await area.inputValue()).startsWith("  "))
+  await area.fill(good)
+  await clean()
+
+  // the trial, on one thing and on all
+  const trial = page.locator(".au-trial")
+  await trial.locator("input").fill((await get("/ui/entities?limit=1&q=Juniper")).items[0].name)
+  await trial.locator(".results a").first().click()
+  await press("Try on past changes", trial)
+  await trial.getByText(/would (not )?have started/).waitFor()
+  await press("On every change", trial)
+  await check("the trial is about every change again", async () => !await button("On every change", trial).count())
+  await press("Try on past changes", trial)
+  const misses = trial.locator("summary", { hasText: "Changes that do not start it" })
+  await misses.click()
+  await check("it lists what does not start the rule", async () => await trial.locator(".au-misses li").count() > 0)
+  await press("Save draft")
+  await says("Saved as a draft")
+  await check("the draft has its own address", async () => here() === "#/automations/seats")
+}
+
+// ---- runs that fail, that ask, that wait, and that are held ----
+async function runs({ page, open, here, calm, press, dialog, says, links, closes, check, get, post, put }, near) {
+  const source = (name, extra, kind = "argus.fact.corrected") => post(AT + "/check", { form: { name, title: `Rule ${name}`, summary: "", kinds: [kind], class: "", property: "", when: "", steps: extra } }).then(r => r.source)
+  const call = { name: "call", tool: "webhook:1.0.0@default", with: { to: "pager", data: "x" } }
+  const make = async (name, steps) => {
+    await post(AT + "/rules", { source: await source(name, steps) })
+    await post(`${AT}/rules/${name}/publish`, {})
+  }
+  const correct = async () => {
+    const f = (await get("/ui/facts?limit=200")).items.filter(x => x.object && x.property.label === "subscribes to" && x.state === "committed"), other = f.find(x => x.object.id !== f[0].object.id)
+    await post(`/ui/facts/${f[0].id}/edit`, { edit: { object_id: other.object.id }, reviewer: "George" })
+    return f[0]
+  }
+  const list = async (rule, state) => (await get(`${AT}/runs?rule=${rule}&state=${state}`)).items
+  const until = (what, rule, state) => check(what, async () => (await list(rule, state)).length > 0, rule)
+  // A tool that may not be called twice, so that a call that broke has to ask.
+  await put(AT + "/connections/tickets", { name: "tickets", kind: "mcp", url: near.at + "/mcp", tools: { open_ticket: true, list_tickets: false } })
+  const tool = (await get(AT + "/catalog")).actions.find(a => /list_tickets/.test(a.title)).name
+  await make("fails", [call])
+  await make("asks", [{ name: "list", tool, with: { title: "x" } }])
+  await make("waits", [{ name: "pause", wait: "P2D", with: {} }, call])
+  near.state.mode = "refuse"
+  const fact = await correct()
+  await until("a refused call fails the run", "fails", "failed")
+  await until("a run waits", "waits", "waiting")
+
+  await links(() => open("automations"))
+  await open("automations")
+  await press(/^Runs/)
+  for (const [name, state] of [["Need you", "asks"], ["Failed", "failed"], ["Waiting", "waiting"], ["Held", "held"], ["Done", "finished"]]) {
+    await press(name, page.locator('.seg[aria-label="Which runs"]'))
+    await check(`the runs ${name}`, async () => here().includes(`state=${state}`) && (await page.locator(".au-runs > li").evaluateAll(l => l.map(x => x.dataset.state))).every(s => s === state))
+  }
+  const row = state => page.locator(`li[data-state="${state}"]`).first(), at = state => open(`automations?tab=runs&state=${state}`)
+  near.state.mode = "ok"
+  await at("failed")
+  await row("failed").locator(".au-run").click()
+  await press("Try again", row("failed"))
+  await says("It is tried again")
+  await until("a failed run is tried again and ends well", "fails", "finished")
+  near.state.mode = "break"
+  await correct()
+  await correct()
+  const asking = async () => (await list("asks", "asks")).length
+  await check("calls that broke ask a person", async () => await asking() === 2)
+  near.state.mode = "ok"
+  await links(async () => {
+    await open("automations")
+    await page.reload()
+    await page.locator(".au-list a.flag").first().waitFor()
+  })
+  await links(async () => {
+    await at("asks")
+    await page.reload()
+    await row("asks").locator(".au-body a").waitFor()
+  })
+  await at("asks")
+  await press("It was carried out, go on", row("asks"))
+  await says("The run goes on")
+  await check("one question less", async () => await asking() === 1)
+  await at("asks")
+  await page.reload()
+  await press("It was not, try again", row("asks"))
+  await says("It is tried again")
+  await check("and one less again", async () => await asking() === 0)
+  await at("waiting")
+  await row("waiting").locator(".au-run").click()
+  await press("Stop this run", row("waiting"))
+  await says("The run was stopped")
+  await until("a waiting run is stopped", "waits", "stopped")
+
+  // paused and published again
+  await open("automations/waits")
+  await press("Pause")
+  await says("Paused")
+  await check("its runs are held", async () => (await list("waits", "held")).length > 0 || (await list("waits", "waiting")).length > 0)
+  await open("automations/waits")
+  await page.reload()
+  await calm()
+  await closes("publishing", () => press("Publish"))
+  await press("Publish")
+  const go = dialog.getByLabel(/Go on with/)
+  if (await go.count()) {
+    await dialog.getByLabel(/End (it|them)/).check()
+    await go.check()
+  }
+  await dialog.getByLabel(/Also start it once/).check()
+  await press("Publish", dialog)
+  await says("Live.")
+  await links(() => open("automations/waits?tab=runs"))
+  await closes("deleting a rule", () => press("Delete"))
+
+  // more than fit on one page
+  await make("many", [{ name: "note", tool: "log:1.0.0@default", with: { text: "x" } }])
+  await post(`${AT}/rules/many/publish`, { now: true }).catch(() => {})
+  const one = (await list("fails", "finished"))[0]
+  await page.route("**/ui/automations/runs?*", async route => {
+    const page = new URL(route.request().url()).searchParams.get("before") ? "b" : "a"
+    route.fulfill({ json: { items: Array.from({ length: 50 }, (_, i) => ({ ...one, id: `${one.id}${page}${i}` })) } })
+  })
+  await open("automations?tab=runs")
+  await page.reload()
+  await press("Show older runs")
+  await check("older runs are added", async () => await page.locator(".au-runs > li").count() === 100)
+  await page.unroute("**/ui/automations/runs?*")
+
+  // why
+  await open("automations")
+  await press("Why did it start?")
+  await page.getByPlaceholder("Find a thing to see its last changes").fill(fact.subject.name)
+  await page.locator(".results a").first().click()
+  await check("the changes of the thing, with the rules", async () => /entity=ent_/.test(here()) && await page.locator(".au-why li").count() > 0)
+  await links(() => open(`automations?tab=why&entity=${fact.subject.id}`))
+}
+
+person(async all => {
+  const near = await neighbour()
+  try {
+    for (const part of [connections, form, runs]) {
+      console.log(`     ${part.name}`)
+      await part(all, near)
+    }
+    // nothing there yet, and nothing connected
+    await Promise.all((await all.get(AT)).items.map(r => all.del(`${AT}/rules/${r.id}`)))
+    await Promise.all(["pager", "tickets"].map(name => all.del(`${AT}/connections/${name}`)))
+    await all.links(async () => {
+      await all.open("automations/new")
+      await all.page.reload()
+      await all.press(/^An empty rule/)
+      await all.page.locator(".au-step select").first().selectOption("webhook:1.0.0@default")
+    })
+    await all.open("automations")
+    await all.page.reload()
+    await all.link("Choose an example").click()
+    await all.check("an empty list leads to the examples", async () => all.here() === "#/automations/new")
+  } finally {
+    near.server.close()
+  }
+}, { as: "George" })

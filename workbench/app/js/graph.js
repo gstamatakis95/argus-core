@@ -210,8 +210,8 @@ function engine(canvas, tip, on) {
     c.clearRect(0, 0, W, H)
     c.translate(view.x, view.y)
     c.scale(k, k)
-    const active = hover && hover.type === "node" ? hover.id : sel && sel.type === "node" ? sel.id : null
-    const lit = active ? nbrs.get(active) : null
+    const chosen = hover && hover.type === "node" ? hover.id : sel && sel.type === "node" ? sel.id : null
+    const lit = nbrs.get(chosen), active = lit ? chosen : null   // what is chosen beside the picture can be missing in it
     const hot = e => (sel && sel.type === "edge" && sel.id === e.id) || (hover && hover.type === "edge" && hover.id === e.id)
     const labelAll = edges.length <= 36 || (k > 1.25 && edges.length < 500)
     const labels = []

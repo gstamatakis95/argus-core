@@ -101,7 +101,7 @@ function Composer({ graph, query }) {
         ${action === "add_property" && html`<label>Belongs to<${ClassSelect} classes=${graph.classes} value=${f.domain} onChange=${v => set({ domain: v })} any="Choose a class"/></label>
           <label>Points to or holds<select class="field" value=${f.range || ""} onChange=${e => set({ range: e.target.value })}><option value="">Choose</option>
             <optgroup label="Another class">${graph.classes.filter(c => c.status === "accepted").map(c => html`<option value=${c.id}>${c.label}</option>`)}</optgroup>
-            <optgroup label="A value">${DATATYPES.map(d => html`<option>${d}</option>`)}</optgroup></select></label>`}
+            <optgroup label="A value">${DATATYPES.map(d => html`<option value=${d}>${d}</option>`)}</optgroup></select></label>`}
       </div>
       ${["set_definition", "add_class", "add_property"].includes(action) && html`<label>${action === "set_definition" ? "New definition" : "Definition"}<textarea class="field" value=${f.definition || ""} onInput=${e => set({ definition: e.target.value })}></textarea></label>`}
       <div class="row"><button class="btn" onClick=${add}>Add this change</button></div></div>

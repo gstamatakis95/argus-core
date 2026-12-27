@@ -104,12 +104,8 @@ func (r *Rules) Handle(ctx context.Context, j jobs.Job) (json.RawMessage, error)
 	if err != nil {
 		return nil, err
 	}
-	row, err := b.st.Get(ctx, runsTable, t.Run)
-	if err != nil || row == nil {
-		return nil, err
-	}
-	run, err := runOf(row)
-	if err != nil {
+	run, err := b.arrived(ctx, t)
+	if err != nil || run.ID == "" {
 		return nil, err
 	}
 	err = b.take(ctx, run, t.Turn)
@@ -136,6 +132,32 @@ func (r *Rules) take(ctx context.Context, run Run, turn int64) error {
 		return err
 	}
 	return r.turn(ctx, run)
+}
+
+// A job is made just before its run moves to the turn of the job, so a quick worker looks again this often, this far
+// apart. A person who asked to try again then does not wait for the queue to bring the job back.
+const (
+	looks = 10
+	apart = 100 * time.Millisecond
+)
+
+// arrived reads the run of a job, and gives it a moment to come to the turn of the job. A run that is gone has no id.
+func (r *Rules) arrived(ctx context.Context, t ticket) (Run, error) {
+	for look := 1; ; look++ {
+		row, err := r.st.Get(ctx, runsTable, t.Run)
+		if err != nil || row == nil {
+			return Run{}, err
+		}
+		run, err := runOf(row)
+		if err != nil || t.Turn <= run.turn || look == looks {
+			return run, err
+		}
+		select {
+		case <-ctx.Done():
+			return Run{}, ctx.Err()
+		case <-time.After(apart):
+		}
+	}
 }
 
 // turn takes a run on, unless its rule is paused or its change is not true any more.

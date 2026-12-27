@@ -1,5 +1,5 @@
 // The drawings of docs/design.md: which screens serve which job, what a screen is made of, when the workbench asks, and
-// how a person works through a list. The first is in docs/workbench.md too.
+// how a person works through a list, and how a control without a test is found. The first is in docs/workbench.md too.
 
 package main
 
@@ -133,6 +133,41 @@ func reviewFlow() *canvas {
 // reviewFlowPhone is reviewFlow for a phone.
 func reviewFlowPhone(p *phone) {
 	for i, s := range reviewSteps {
+		if i > 0 {
+			p.Down("")
+		}
+		p.Box(s.tone, s.name, s.more)
+	}
+}
+
+// coverSteps are how a control without a test is found.
+var coverSteps = []struct {
+	tone       draw.Tone
+	name, more string
+}{
+	{draw.Source, "Every control", "Each button, field, link and key in the source"},
+	{draw.Store, "A copy that tells", "Each control reports when it is used"},
+	{draw.People, "The suites use it", "They click, type and drag as a person does"},
+	{draw.Agent, "What is left", "A control nobody used fails the run"},
+}
+
+// uiCover is how the browser suites are held to using every control.
+func uiCover() *canvas {
+	c := draw.New(960, 170, "A new control without a test fails the run")
+	var last draw.Rect
+	for i, s := range coverSteps {
+		b := c.Box(30+float64(i)*234, 30, 198, 110, s.tone, s.name, s.more)
+		if i > 0 {
+			c.Across("", last.Right(0), b.X)
+		}
+		last = b
+	}
+	return c
+}
+
+// uiCoverPhone is uiCover for a phone.
+func uiCoverPhone(p *phone) {
+	for i, s := range coverSteps {
 		if i > 0 {
 			p.Down("")
 		}
