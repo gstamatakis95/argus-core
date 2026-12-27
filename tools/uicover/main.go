@@ -19,6 +19,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 )
 
 // app is where the workbench is, seen from the root of the repository.
@@ -60,13 +61,16 @@ func listen(dir, hits, addr string) error {
 		return err
 	}
 	var mu sync.Mutex
-	return http.Serve(at, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	note := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id, _ := io.ReadAll(io.LimitReader(r.Body, 200))
 		mu.Lock()
 		defer mu.Unlock()
-		fmt.Fprintln(out, string(id))
+		if _, err := fmt.Fprintln(out, string(id)); err != nil {
+			log.Print(err)
+		}
 		w.WriteHeader(http.StatusNoContent)
-	}))
+	})
+	return (&http.Server{Handler: note, ReadHeaderTimeout: time.Minute}).Serve(at)
 }
 
 // controls lists every control of the workbench.
@@ -95,8 +99,8 @@ func unused(all []control, hits string) []control {
 // report writes the unused controls with their place. It says whether there are any.
 func report(w io.Writer, all, left []control) bool {
 	for _, c := range left {
-		fmt.Fprintf(w, "%s/js/%s:%d: no browser suite uses this %s: %s\n", app, c.file, c.line, c.what, c.code)
+		_, _ = fmt.Fprintf(w, "%s/js/%s:%d: no browser suite uses this %s: %s\n", app, c.file, c.line, c.what, c.code)
 	}
-	fmt.Fprintf(w, "controls: the browser suites use %d of %d\n", len(all)-len(left), len(all))
+	_, _ = fmt.Fprintf(w, "controls: the browser suites use %d of %d\n", len(all)-len(left), len(all))
 	return len(left) > 0
 }
