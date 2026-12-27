@@ -2,7 +2,7 @@
 // The matcher proposes, a person decides, edits our side in place and takes over what the standard has and we lack.
 // The export drawer shows exactly what leaves the building.
 // Keyboard: J/K walk the list, left/right switch vocabulary, A accept, X reject, N no equivalent, U undo.
-import { named, html, useState, useEffect, useRef, useMemo, api, act, reviewer, useData, Loading, Menu, download, toast, href, go, plural, when, timeView, Editable, Aliases, ClassSelect, StatusPicker, Lock, Empty, Skeleton, useLast, baseHeaders, Drawer } from "./ui.js"
+import { named, html, useState, useEffect, useRef, useMemo, api, act, reviewer, useData, Loading, Menu, download, toast, href, go, plural, when, timeView, Editable, Aliases, ClassSelect, StatusPicker, Lock, Empty, Skeleton, useLast, baseHeaders, Drawer, can } from "./ui.js"
 import { KeysButton, PageHead, useKeys } from "./parts.js"
 import { ops, DATATYPES } from "./ontology.js"
 
@@ -30,6 +30,10 @@ const loadTerm = id => {
   }))
   return termCache.get(id)
 }
+
+// Matching and what it leads to are changes of the ontology. Nobody makes them at another point in time.
+const mayDecide = () => can("steward")
+const mayEdit = () => mayDecide() && !timeView.active()
 
 function useTerm(id) {
   const [t, set] = useState(null)
@@ -104,7 +108,7 @@ function Why({ term }) {
 // The definition and the name of the standard, each one click away from being ours.
 function Borrow({ el, info }) {
   const known = [el.label, ...el.aliases].some(a => a.toLowerCase() === info.label.toLowerCase())
-  if (timeView.active() || (known && (!info.comment || info.comment === el.definition))) return null
+  if (!mayEdit() || (known && (!info.comment || info.comment === el.definition))) return null
   return html`<div class="al-borrow">
     ${info.comment && info.comment !== el.definition && html`<button class="btn sm" onClick=${() => ops([{ op: "set_definition", target: el.id, definition: info.comment }], "Took the definition over", `definition of ${info.id}`)}>Use this definition</button>`}
     ${!known && html`<button class="btn sm" onClick=${() => ops([{ op: "add_alias", target: el.id, alias: info.label }], `“${info.label}” is another name now`, `name of ${info.id}`)}>Add “${info.label}” as another name</button>
@@ -127,7 +131,7 @@ function TermSide({ info, term, el }) {
 // Our side, edited in place. Every edit is a version of the ontology, which History can undo.
 function OurSide({ el, count, graph }) {
   const facts = count != null && html`<span class="num">${plural(count, el.kind === "class" ? "entity" : "fact", el.kind === "class" ? "entities" : "facts")}</span>`
-  if (timeView.active()) return html`<${OurSideThen} el=${el} facts=${facts}/>`
+  if (!mayEdit()) return html`<${OurSideThen} el=${el} facts=${facts}/>`
   const edit = (op, done) => ops([{ target: el.id, ...op }], done), prop = graph.properties.find(p => p.id === el.id)
   return html`<div class="al-ours"><h3><${Editable} value=${el.label} onSave=${v => edit({ op: "rename", label: v }, `Renamed to “${v}”. The old name still works as an alias.`)}/><${Lock} on=${el.locked}/></h3>
     <div class="def ${el.definition ? "" : "none"}"><${Editable} value=${el.definition} multiline placeholder="Say what this means in one sentence. It sharpens the matching." onSave=${v => edit({ op: "set_definition", definition: v }, "Saved the definition")}/></div>
@@ -142,10 +146,10 @@ function OurSide({ el, count, graph }) {
     <div class="al-meta">${facts}<a class="link" href=${href("ontology", el.id)}>Open in the ontology</a></div></div>`
 }
 
-// Our side at another point in time, which nobody can edit.
+// Our side as text, at another point in time and for those who may not edit it.
 function OurSideThen({ el, facts }) {
   return html`<div><h3><a class="link" href=${href("ontology", el.id)} title="Open in the ontology">${el.label}</a></h3>
-    <p class="def ${el.definition ?"" : "none"}">${el.definition || "No definition yet. Writing one sharpens the matching."}</p>
+    <p class="def ${el.definition ?"" : "none"}">${el.definition || `No definition yet.${mayDecide() ? " Writing one sharpens the matching." : ""}`}</p>
     <div class="al-meta">${el.aliases.slice(0, 5).map(a => html`<span class="tag">${a}</span>`)}
       ${el.kind === "property" && html`<span>on</span><span class="tag class">${el.domain ? el.domain.label : "?"}</span><span>→</span><span class="tag class">${el.range.label}</span>`}
       ${facts}</div></div>`
@@ -153,7 +157,7 @@ function OurSideThen({ el, facts }) {
 
 // Why somebody decided as they did. The mapping table of the export carries it.
 function Note({ value, onSave }) {
-  if (timeView.active()) return value ? html`<p class="al-note">${value}</p>` : null
+  if (!mayEdit()) return value ? html`<p class="al-note">${value}</p>` : null
   return html`<div class="al-note"><${Editable} value=${value || ""} multiline placeholder="Add a note on this decision" onSave=${onSave}/>
     ${value && html`<button class="btn sm quiet" onClick=${() => onSave("")}>Remove the note</button>`}</div>`
 }
@@ -221,7 +225,7 @@ function Past({ el, vocab, now, decide }) {
   if (!state.data || !state.data.length) return null
   return html`<section class="al-sec"><h3>History of this match</h3><div class="feed">${state.data.slice(0, 20).map(e => html`<div><time>${when(e.at)}</time><span>${SAID[e.action](e)}${e.by && html` <span class="faint">by ${named(e.by)}</span>`}
     ${e.note && e.action !== "taken_back" && html`<small class="al-said">${e.note}</small>`}
-    ${e.action === "accepted" && e.term !== now && !timeView.active() && html` <button class="btn sm quiet" onClick=${() => decide(el, vocab, "accept", e.term, e.relation, e.note)}>Use it again</button>`}</span></div>`)}</div></section>`
+    ${e.action === "accepted" && e.term !== now && mayEdit() && html` <button class="btn sm quiet" onClick=${() => decide(el, vocab, "accept", e.term, e.relation, e.note)}>Use it again</button>`}</span></div>`)}</div></section>`
 }
 
 function Finder({ el, vocab, vocabName, onPick }) {
@@ -258,15 +262,15 @@ function Detail({ data, graph, el, vocab, setVocab, count, byId, decide, pick, s
   const others = [...(slot.accepted && (!shown || shown.term !== slot.accepted.term) ? [slot.accepted] : []), ...(slot.suggestion ? [slot.suggestion] : []), ...slot.alternatives]
     .filter(c => !shown || c.term !== shown.term)
   const note = (term, text) => act(() => api("/ui/align/decide", { method: "POST", body: { id: el.id, vocab, action: "note", term, note: text, reviewer: reviewer() } }), text ? "Saved the note" : "Removed the note")
-  const stateOfShown = isAccepted ? "accepted" : isRejected ? "rejected" : pick ? "picked" : slot.state
+  const may = mayDecide(), stateOfShown = isAccepted ? "accepted" : isRejected ? "rejected" : pick ? "picked" : slot.state
   return html`<aside class="al-detail" aria-label="Mapping of ${el.label}">
     <div class="al-tabs" role="tablist">${data.vocabularies.map(v => html`<button role="tab" aria-selected=${v.id === vocab} onClick=${() => setVocab(v.id)}>
       <i class="al-dot ${el.slots[v.id].state}"></i>${v.name}</button>`)}</div>
     ${shown ? html`
       <div class="al-sentence"><span class="ours">${el.label}</span>
-        <${Menu} left button=${(open, toggle) => html`<button class="relbtn" aria-haspopup="menu" aria-expanded=${open} onClick=${toggle} title="Change how the two relate">${REL[relation].verb}</button>`}>
+        ${!may ? html`<span>${REL[relation].verb}</span>` : html`<${Menu} left button=${(open, toggle) => html`<button class="relbtn" aria-haspopup="menu" aria-expanded=${open} onClick=${toggle} title="Change how the two relate">${REL[relation].verb}</button>`}>
           ${data.relations.map(r => html`<button class="plain" role="menuitem" onClick=${() => isAccepted ? decide(el, vocab, "accept", shown.term, r.id) : setRel(r.id)}>
-            <b>${REL[r.id].sym}  ${REL[r.id].verb}${r.id === relation ? " (now)" : ""}</b><small>${REL[r.id].help}</small></button>`)}<//>
+            <b>${REL[r.id].sym}  ${REL[r.id].verb}${r.id === relation ? " (now)" : ""}</b><small>${REL[r.id].help}</small></button>`)}<//>`}
         <a class="theirs" href=${shown.iri} target="_blank" rel="noopener">${shown.label}</a></div>
       <div class="al-state">
         ${stateOfShown === "accepted" && html`<span class="al-chip accepted"><${Check}/><span>Accepted${shown.decided_by ? ` by ${named(shown.decided_by)}` : ""}</span></span>${shown.decided_at && html`<span>${when(shown.decided_at)}</span>`}`}
@@ -280,29 +284,29 @@ function Detail({ data, graph, el, vocab, setVocab, count, byId, decide, pick, s
       <${Bridge} el=${el} term=${{ ...shown, relation }} info=${info} decided=${isAccepted} byId=${byId}/>
       <div class="al-two"><${OurSide} key=${el.id} el=${el} count=${count} graph=${graph}/><${TermSide} info=${info} term=${shown} el=${el}/></div>
       <div class="al-actions">
-        ${isAccepted ? html`<button class="btn" onClick=${() => decide(el, vocab, "reset")}>Undo<kbd>U</kbd></button>`
-          : html`<button class="btn primary" onClick=${() => decide(el, vocab, "accept", shown.term, relation)}>Accept<kbd>A</kbd></button>`}
-        ${!isRejected && (!pick || pick.status) && html`<button class="btn" onClick=${() => decide(el, vocab, "reject", shown.term)}>${isAccepted ? "Reject instead" : "Reject"}<kbd>X</kbd></button>`}
-        ${isRejected && html`<button class="btn" onClick=${() => decide(el, vocab, "reset", shown.term)}>Put back among the candidates</button>`}
+        ${may && (isAccepted ? html`<button class="btn" onClick=${() => decide(el, vocab, "reset")}>Undo<kbd>U</kbd></button>`
+          : html`<button class="btn primary" onClick=${() => decide(el, vocab, "accept", shown.term, relation)}>Accept<kbd>A</kbd></button>`)}
+        ${may && !isRejected && (!pick || pick.status) && html`<button class="btn" onClick=${() => decide(el, vocab, "reject", shown.term)}>${isAccepted ? "Reject instead" : "Reject"}<kbd>X</kbd></button>`}
+        ${may && isRejected && html`<button class="btn" onClick=${() => decide(el, vocab, "reset", shown.term)}>Put back among the candidates</button>`}
         ${pick && html`<button class="btn" onClick=${() => setPick(null)}>Cancel</button>`}
         <span class="grow"></span>
-        ${slot.state !== "no_match" ? html`<button class="btn quiet" onClick=${() => decide(el, vocab, "no_match")} title="Say that ${voc.name} has nothing for this, so it stops asking">No equivalent in ${voc.name}<kbd>N</kbd></button>`
-          : html`<button class="btn quiet" onClick=${() => decide(el, vocab, "reset")}>Undo “no equivalent”<kbd>U</kbd></button>`}
+        ${may && (slot.state !== "no_match" ? html`<button class="btn quiet" onClick=${() => decide(el, vocab, "no_match")} title="Say that ${voc.name} has nothing for this, so it stops asking">No equivalent in ${voc.name}<kbd>N</kbd></button>`
+          : html`<button class="btn quiet" onClick=${() => decide(el, vocab, "reset")}>Undo “no equivalent”<kbd>U</kbd></button>`)}
       </div>
       ${(!pick || pick.status) && html`<section class="al-sec"><h3>${shown.origin === "human" ? "Where this comes from" : "Why the matcher proposed this"}</h3><${Why} term=${shown}/></section>`}`
     : html`<${Empty} title=${slot.state === "no_match" ? `No equivalent in ${voc.name}` : `The matcher found nothing in ${voc.name}`} inside>
-        ${slot.state === "no_match" ? `${slot.no_match.by || "Someone"} said this vocabulary has nothing for “${el.label}”. It will not be suggested again.` : `Not every concept has a standard counterpart: “${el.label}” may simply be yours. Search below if you know of a term, or say there is none.`}
-        <div class="al-actions">${slot.state === "no_match" ? html`<button class="btn" onClick=${() => decide(el, vocab, "reset")}>Undo<kbd>U</kbd></button>`
-          : html`<button class="btn" onClick=${() => decide(el, vocab, "no_match")}>No equivalent in ${voc.name}<kbd>N</kbd></button>`}</div><//>
+        ${slot.state === "no_match" ? `${slot.no_match.by || "Someone"} said this vocabulary has nothing for “${el.label}”. It will not be suggested again.` : `Not every concept has a standard counterpart: “${el.label}” may simply be yours.${may ? " Search below if you know of a term, or say there is none." : ""}`}
+        ${may && html`<div class="al-actions">${slot.state === "no_match" ? html`<button class="btn" onClick=${() => decide(el, vocab, "reset")}>Undo<kbd>U</kbd></button>`
+          : html`<button class="btn" onClick=${() => decide(el, vocab, "no_match")}>No equivalent in ${voc.name}<kbd>N</kbd></button>`}</div>`}<//>
       ${slot.state === "no_match" && html`<${Note} key=${el.id} value=${slot.no_match.note} onSave=${v => note("", v)}/>`}
       <${OurSide} key=${el.id} el=${el} count=${count} graph=${graph}/>`}
-    ${el.kind === "class" && isAccepted && !timeView.active() && html`<${Offers} key=${`${el.id} ${vocab} ${shown.term}`} el=${el} vocab=${vocab} vocName=${voc.name} graph=${graph}/>`}
-    ${el.kind === "class" && shown && !slot.accepted && slot.state !== "no_match" && html`<p class="help">Accept a match to take properties and kinds over from ${voc.name}.</p>`}
+    ${el.kind === "class" && isAccepted && mayEdit() && html`<${Offers} key=${`${el.id} ${vocab} ${shown.term}`} el=${el} vocab=${vocab} vocName=${voc.name} graph=${graph}/>`}
+    ${may && el.kind === "class" && shown && !slot.accepted && slot.state !== "no_match" && html`<p class="help">Accept a match to take properties and kinds over from ${voc.name}.</p>`}
     ${others.length > 0 && html`<section class="al-sec"><h3>Other candidates</h3><div class="al-cands">${others.map(c => html`<button class="al-cand" key=${c.term} onClick=${() => setPick(c.term === (slot.accepted || slot.suggestion || {}).term ? null : c)}>
       <b><span class="faint">${REL[c.relation].sym} </span>${c.label}${c.status === "accepted" ? " (accepted)" : ""}</b><span class="al-pct">${c.origin === "human" ? "by hand" : pct(c.confidence)}</span><small>${c.comment}</small></button>`)}</div></section>`}
     ${slot.rejected.length > 0 && html`<section class="al-sec"><h3>Rejected</h3><div class="al-cands">${slot.rejected.map(c => html`<button class="al-cand gone" key=${c.term} title="Look at it again" onClick=${() => setPick(c)}>
       <b>${c.label}</b><span class="al-pct">${c.decided_by || ""}</span></button>`)}</div></section>`}
-    <section class="al-sec"><h3>Pick a term yourself</h3><${Finder} el=${el} vocab=${vocab} vocabName=${voc.name} onPick=${t => setPick({ ...t, term: t.id, relation: "closeMatch", confidence: null, origin: "human", signals: {}, why: [] })}/></section>
+    ${may && html`<section class="al-sec"><h3>Pick a term yourself</h3><${Finder} el=${el} vocab=${vocab} vocabName=${voc.name} onPick=${t => setPick({ ...t, term: t.id, relation: "closeMatch", confidence: null, origin: "human", signals: {}, why: [] })}/></section>`}
     <${Past} key=${`${el.id} ${vocab}`} el=${el} vocab=${vocab} now=${slot.accepted && slot.accepted.term} decide=${decide}/>
   </aside>`
 }
@@ -361,7 +365,7 @@ export function StandardsView({ id, query, graph }) {
   const state = useData(() => api("/ui/align"), [])
   const [text, setText] = useState(""), [pick, setPick] = useState(null), [rel, setRel] = useState(null), [exporting, setExporting] = useState(false), [busy, setBusy] = useState(false)
   const show = query.show || "all", kind = query.kind || "", only = query.only || ""
-  const data = state.data
+  const data = state.data, may = mayDecide()
   const nav = (elId, q) => go("standards", elId === undefined ? id : elId, { show: query.show, kind: query.kind, vocab: query.vocab, only: query.only, ...q })
 
   const rows = useMemo(() => {
@@ -442,7 +446,7 @@ export function StandardsView({ id, query, graph }) {
     [["j", "ArrowDown"], "Next row", () => move(1)],
     [["k", "ArrowUp"], "Row before", () => move(-1)],
     [["ArrowRight", "ArrowLeft"], "Other vocabulary", e => across(e.key === "ArrowRight" ? 1 : -1)],
-    [["a"], "Accept the match", () => {
+    ...may ? [[["a"], "Accept the match", () => {
       const t = slot && (pick || (!slot.accepted && slot.suggestion))
       if (t) decide(el, vocab, "accept", t.term, rel || (pick ? pick.relation : ""))
     }],
@@ -451,20 +455,20 @@ export function StandardsView({ id, query, graph }) {
       if (t && !pick) decide(el, vocab, "reject", t.term)
     }],
     [["n"], "Nothing there is the same", () => slot && slot.state !== "no_match" && decide(el, vocab, "no_match")],
-    [["u"], "Take the decision back", () => slot && (slot.accepted || slot.state === "no_match") && decide(el, vocab, "reset")],
+    [["u"], "Take the decision back", () => slot && (slot.accepted || slot.state === "no_match") && decide(el, vocab, "reset")]] : [],
   ])
 
   return html`<${Loading} state=${state}>${d => html`<div>
     <${PageHead} title="Standards" lede=${`How your ontology lines up with ${d.vocabularies.map(v => v.name).join(" and ")}. The matcher proposes, and only what a person accepted leaves in an export.`}>
-      ${open > 0 && html`<${Menu} button=${(o, toggle) => html`<button class="btn" aria-haspopup="menu" aria-expanded=${o} onClick=${toggle}>Accept the confident ones</button>`}>
+      ${may && open > 0 && html`<${Menu} button=${(o, toggle) => html`<button class="btn" aria-haspopup="menu" aria-expanded=${o} onClick=${toggle}>Accept the confident ones</button>`}>
         ${[0.9, 0.8, 0.7].map(t => html`<button class="plain" role="menuitem" disabled=${!sure(t)} onClick=${() => sure(t) && bulk(t)}><b>${sure(t) ? `Accept ${plural(sure(t), "suggestion")}` : "Nothing"} at ${pct(t)} or more</b>
           <small>${t === 0.9 ? "The safest pass. Each one can be undone." : t === 0.8 ? "Expect about one in six to need a second look." : "Faster, and worth a skim afterwards."}</small></button>`)}<//>`}
-      <button class="btn" disabled=${busy} onClick=${refresh} title="Run the matcher again on the current ontology. Decisions stay.">${busy ? "Matching" : "Match again"}</button>
+      ${may && html`<button class="btn" disabled=${busy} onClick=${refresh} title="Run the matcher again on the current ontology. Decisions stay.">${busy ? "Matching" : "Match again"}</button>`}
       <button class="btn primary" onClick=${() => setExporting(true)}>Export</button><//>
     ${!d.state ? html`<${Empty} title="Nothing has been matched yet">Matching compares every class and property with ${d.vocabularies.map(v => `${(v.classes + v.properties).toLocaleString()} terms of ${v.name}`).join(" and ")}. It runs on this machine and takes a second or two.
-        <div class="mt2"><button class="btn primary" disabled=${busy} onClick=${refresh}>${busy ? "Matching" : "Find matches"}</button></div><//>`
+        ${may && html`<div class="mt2"><button class="btn primary" disabled=${busy} onClick=${refresh}>${busy ? "Matching" : "Find matches"}</button></div>`}<//>`
     : html`
-      ${d.stale > 0 && html`<div class="al-banner"><span class="grow">${plural(d.stale, "class or property", "classes or properties")} appeared since the last match and ${d.stale === 1 ? "has" : "have"} no suggestions yet.</span><button class="btn sm" disabled=${busy} onClick=${refresh}>Match now</button></div>`}
+      ${d.stale > 0 && html`<div class="al-banner"><span class="grow">${plural(d.stale, "class or property", "classes or properties")} appeared since the last match and ${d.stale === 1 ? "has" : "have"} no suggestions yet.</span>${may && html`<button class="btn sm" disabled=${busy} onClick=${refresh}>Match now</button>`}</div>`}
       <${Coverage} data=${d} onFilter=${(s, v) => nav(null, { show: s, only: v, vocab: v })}/>
       <div class="al-main">
         <div class="al-list">
@@ -485,7 +489,7 @@ export function StandardsView({ id, query, graph }) {
                   const s = e.slots[v], t = s.suggestion
                   return html`<div class="cell ${el && e.id === el.id && v === vocab ? "cur" : ""}" role="cell" onClick=${() => nav(e.id, { vocab: v })}>
                     <${Chip} slot=${s}/>${s.state === "suggested" && html`<span class="al-pct">${pct(t.confidence)}</span>`}
-                    ${s.state === "suggested" && html`<span class="al-quick"><button class="y" aria-label="Accept ${t.label} for ${e.label}" title="Accept" onClick=${ev => {
+                    ${may && s.state === "suggested" && html`<span class="al-quick"><button class="y" aria-label="Accept ${t.label} for ${e.label}" title="Accept" onClick=${ev => {
                       ev.stopPropagation()
                       decide(e, v, "accept", t.term)
                     }}><${Check}/></button>

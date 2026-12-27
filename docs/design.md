@@ -87,8 +87,9 @@ A list that people work through has a current row and keys, from `useCursor` and
 2. Put it in `screens.js`: a tab of a place that exists, or, rarely, a new place.
 3. Write the view with `PageHead` and the parts of `#/parts`, and name it in `VIEWS` of `main.js`.
 4. Wrap its changes in `undoable`, or ask first.
-5. Use every control of it in a suite, see [below](#test-what-a-person-does).
-6. Run `make check` and `make ui`.
+5. Offer a change only to those who may make it, with `can()` of `ui.js`. Everyone else reads the same thing as text.
+6. Use every control of it in a suite, see [below](#test-what-a-person-does).
+7. Run `make check` and `make ui`.
 
 ## Test what a person does
 
