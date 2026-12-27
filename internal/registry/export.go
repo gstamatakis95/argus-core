@@ -22,6 +22,9 @@ import (
 // ALIGN is the alignment vocabulary's namespace, whose annotation properties every OWL export declares.
 const ALIGN = "https://argus.example/align#"
 
+// DATATYPE is the namespace of the datatypes of our own in an OWL export: money, and an enum without values.
+const DATATYPE = "https://argus.example/datatype#"
+
 // reviewHelp says what each review state means.
 var reviewHelp = [][2]string{{"UNREVIEWED", "made by an agent, nobody has looked at it"},
 	{"REVIEWED", "created or changed by a person"}, {"ACCEPTED", "confirmed unchanged by a person"},
@@ -161,7 +164,7 @@ func owlProperty(g *rdf.Graph, p *PropertyDef) {
 		g.Add(u, rdf.I(rdf.RDFS+"range"), IRI(p.Range))
 	} else {
 		g.Add(u, rdfType, rdf.I(rdf.OWL+"DatatypeProperty"))
-		g.Add(u, rdf.I(rdf.RDFS+"range"), xsd(xsdOf[p.Range]))
+		g.Add(u, rdf.I(rdf.RDFS+"range"), owlDatatype(g, p))
 	}
 	g.Add(u, label, rdf.L(p.Label))
 	g.Add(u, rdf.I(rdf.RDFS+"domain"), IRI(p.Domain))
@@ -178,6 +181,30 @@ func owlProperty(g *rdf.Graph, p *PropertyDef) {
 		g.Add(u, rdf.I(rdf.OWL+"inverseOf"), IRI(*p.Inverse))
 	}
 	validity(g, u, p.ValidFrom, p.ValidTo)
+}
+
+// owlDatatype is the datatype of a data property. One that XSD does not have gets a declaration, so that an import
+// finds it again: an enum is the list of its values, money has a name of its own.
+func owlDatatype(g *rdf.Graph, p *PropertyDef) rdf.Term {
+	d := rdf.I(DATATYPE + p.Range)
+	switch {
+	case p.Range == "enum" && len(p.EnumValues) > 0:
+		d = g.NewBNode()
+		g.Add(d, rdf.I(rdf.OWL+"oneOf"), enumList(g, p))
+	case p.Range != "enum" && p.Range != "money":
+		return Datatype(p.Range)
+	}
+	g.Add(d, rdfType, rdf.I(rdf.RDFS+"Datatype"))
+	return d
+}
+
+// enumList writes the values of an enum as a list.
+func enumList(g *rdf.Graph, p *PropertyDef) rdf.Term {
+	items := make([]rdf.Term, len(p.EnumValues))
+	for i, v := range p.EnumValues {
+		items[i] = rdf.L(v)
+	}
+	return g.List(items)
 }
 
 // sh is a SHACL term.
@@ -228,11 +255,7 @@ func propertyShape(g *rdf.Graph, shape rdf.Term, p *PropertyDef) {
 	} else {
 		g.Add(ps, sh("datatype"), xsd(xsdOf[p.Range]))
 		if p.Range == "enum" && len(p.EnumValues) > 0 {
-			items := make([]rdf.Term, len(p.EnumValues))
-			for i, v := range p.EnumValues {
-				items[i] = rdf.L(v)
-			}
-			g.Add(ps, sh("in"), g.List(items))
+			g.Add(ps, sh("in"), enumList(g, p))
 		}
 	}
 	if p.Cardinality == "one" {
@@ -443,9 +466,34 @@ type linkmlClass struct {
 // linkmlSlot is a property of a LinkML schema.
 type linkmlSlot struct {
 	Description string `yaml:"description,omitempty"`
+	Alias       string `yaml:"alias,omitempty"`
 	Domain      string `yaml:"domain"`
 	Range       string `yaml:"range"`
 	Multivalued bool   `yaml:"multivalued"`
+}
+
+// linkmlSlots names the slot of each property by its label. A label that several properties have gets the class in
+// front, and the id behind when that is not enough, since slots share one list.
+func linkmlSlots(o *Ontology, classes map[string]string) map[string]string {
+	named := map[string]int{}
+	for _, p := range o.ActiveProperties("") {
+		named[slug(p.Label)]++
+		named[classes[p.Domain]+"_"+slug(p.Label)]++
+	}
+	out := map[string]string{}
+	for _, p := range o.ActiveProperties("") {
+		short := slug(p.Label)
+		long := classes[p.Domain] + "_" + short
+		switch {
+		case named[short] == 1:
+			out[p.ID] = short
+		case named[long] == 1:
+			out[p.ID] = long
+		default:
+			out[p.ID] = long + "_" + slug(p.ID)
+		}
+	}
+	return out
 }
 
 // toLinkML writes the ontology as a LinkML schema in YAML.
@@ -457,15 +505,18 @@ func toLinkML(o *Ontology) (string, error) {
 	schema := linkmlSchema{ID: rdf.ONT, Name: "argus", Version: o.VersionString(), DefaultRange: "string",
 		Prefixes: map[string]string{"ont": rdf.ONT, "linkml": "https://w3id.org/linkml/"},
 		Imports:  []string{"linkml:types"}, Classes: map[string]linkmlClass{}, Slots: map[string]linkmlSlot{}}
-	slotsOf := map[string][]string{}
+	slotsOf, slots := map[string][]string{}, linkmlSlots(o, names)
 	for _, p := range o.ActiveProperties("") {
 		slot := linkmlSlot{Description: p.Definition, Domain: names[p.Domain], Range: linkmlRange[p.Range],
 			Multivalued: p.Cardinality == "many"}
 		if p.Kind == "object" {
 			slot.Range = names[p.Range]
 		}
-		schema.Slots[slug(p.Label)] = slot
-		slotsOf[p.Domain] = append(slotsOf[p.Domain], slug(p.Label))
+		if slots[p.ID] != slug(p.Label) {
+			slot.Alias = slug(p.Label)
+		}
+		schema.Slots[slots[p.ID]] = slot
+		slotsOf[p.Domain] = append(slotsOf[p.Domain], slots[p.ID])
 	}
 	for _, c := range o.ActiveClasses() {
 		schema.Classes[names[c.ID]] = linkmlClass{Description: c.Definition, IsA: names[basic.Deref(c.Parent)],

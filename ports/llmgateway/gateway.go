@@ -148,8 +148,8 @@ func (s *Gateway) do(ctx context.Context, c gatewayv1.Capability, m *commonv1.Mo
 	}
 	var last error
 	for i, p := range route {
-		call := &Call{Capability: c, Context: cc, Model: model, Provider: p.Info().GetName(), Request: req,
-			More: i < len(route)-1, price: s.priceOf(p, c), named: namerOf(p)}
+		call := s.callOf(p, c, cc, model, req)
+		call.More = i < len(route)-1
 		resp, decision, err := s.tryProvider(ctx, call, p, fn)
 		if err == nil {
 			return resp, nil
@@ -160,6 +160,13 @@ func (s *Gateway) do(ctx context.Context, c gatewayv1.Capability, m *commonv1.Mo
 		}
 	}
 	return nil, last
+}
+
+// callOf is a call to one provider of a route.
+func (s *Gateway) callOf(p Provider, c gatewayv1.Capability, cc *gatewayv1.CallContext, model string,
+	req proto.Message) *Call {
+	return &Call{Capability: c, Context: cc, Model: model, Provider: p.Info().GetName(), Request: req,
+		price: s.priceOf(p, c), named: namerOf(p)}
 }
 
 // tryProvider calls one provider, retrying while the error hooks ask for it. Once it was tried as often as the gateway
@@ -203,7 +210,7 @@ func (s *Gateway) attempt(ctx context.Context, call *Call, p Provider, fn invoke
 	if call.Response == nil {
 		call.Started = time.Now()
 		if resp, err := fn(ctx, p, call.Request); err != nil {
-			call.Err, call.Usage = err, paidFor(err)
+			call.Err, call.Usage = err, usedBy(call, &produced{}, err)
 		} else {
 			call.Response = resp
 		}

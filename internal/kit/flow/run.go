@@ -550,9 +550,12 @@ func (r *run) pause(ctx context.Context, s *Step, in any, attempt int) error {
 	case "exponential":
 		times = 1 << (attempt - 1)
 	}
-	until := r.clock
+	until, last := r.clock, r.clock.AddDate(0, 0, maxDays)
 	for range min(times, 1000) {
-		until = length.after(until)
+		if until = length.after(until); until.After(last) {
+			until = last
+			break
+		}
 	}
 	return r.sleep(ctx, r.visit(path), until)
 }

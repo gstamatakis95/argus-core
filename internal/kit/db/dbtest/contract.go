@@ -57,7 +57,7 @@ func Run(t *testing.T, open func(t *testing.T) db.DB) {
 	for name, fn := range map[string]func(*testing.T, db.DB){"values": values, "filters": filters,
 		"aggregates": aggregates, "changes": changes, "unique": unique, "scopes": scopes, "rollback": rollback,
 		"nested": nested, "locks": locks, "times": times, "carried": carried, "broken": broken, "exact": exact,
-		"locks within": locksWithin, "global": global} {
+		"locks within": locksWithin, "global": global, "unclean": unclean} {
 		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
 	}
 }
@@ -401,6 +401,26 @@ func exact(t *testing.T, d db.DB) {
 	if got := ids(t, d, db.Query{Where: expr.Eq("at", when)}); len(got) != 2 {
 		t.Errorf("the microsecond finds %v", got)
 	}
+}
+
+// unclean checks that a text that no database can hold is stored without what is wrong with it, in columns and in JSON.
+func unclean(t *testing.T, d db.DB) {
+	in(t, d, func(ctx context.Context, tx db.Tx) error {
+		rows, err := tx.Insert(ctx, things, []string{"id", "name", "meta"}, []db.Row{{"id": "1", "name": "a\x00b\xff",
+			"meta": map[string]any{"k\x00": []any{"c\x00d", `\u0000`}}}})
+		if err != nil {
+			return err
+		}
+		want := map[string]any{"k": []any{"cd", `\u0000`}}
+		if rows[0]["name"] != "ab\uFFFD" || !reflect.DeepEqual(rows[0]["meta"], want) {
+			t.Errorf("stored %q and %q", rows[0]["name"], rows[0]["meta"])
+		}
+		got, err := tx.Update(ctx, things, expr.Eq("name", "a\x00b\xff"), db.Row{"name": "\x00c"})
+		if err == nil && (len(got) != 1 || got[0]["name"] != "c") {
+			t.Errorf("updated %v", got)
+		}
+		return err
+	})
 }
 
 // locks checks that an exclusive lock keeps read-then-write steps apart.

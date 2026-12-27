@@ -21,12 +21,11 @@ argus demo --domain temporal --backdate   # calls that change over time, for the
 argus load entries.jsonl          # many dated entries at once, see entries.md
 argus mcp                         # the agent tools over MCP on standard input and output (also served at /mcp)
 argus migrate                     # apply pending migrations and exit (serve does it too)
-argus reap                        # put back jobs whose worker died, end stale uploads, drop old finished jobs
 argus access password             # a lost password: admin signs in with admin again
 argus version                     # print the version
 ```
 
-Sign in as `admin` with the password `admin`, and [change it](people-and-access.md#sign-in) before others can reach your Argus. A script sends the same with `curl -u admin:admin`. An agent gets a token of its own and sends it as `Authorization: Bearer` to `/mcp`. It can do [whatever a person can](agents.md), as far as its role allows, and that guide has the lines to paste into Claude, Cursor and Codex. A role holds in the whole workspace or in [one namespace](people-and-access.md), and a call works in the namespace of its `Argus-Namespace` header. When `argus serve` is told to stop, it lets open requests and then running jobs finish, for up to [23 seconds together](configuration.md#stopping). Every row carries a tenant and a namespace, and the workbench switches namespaces from its header.
+Sign in as `admin` with the password `admin`, and [change it](people-and-access.md#sign-in) before others can reach your Argus. A script sends the same with `curl -u admin:admin`. An agent gets a token of its own and sends it as `Authorization: Bearer` to `/mcp`. It can do [whatever a person can](agents.md), as far as its role allows, and that guide has the lines to paste into Claude, Cursor and Codex. A role holds in the whole workspace or in [one namespace](people-and-access.md), and a call works in the namespace of its `Argus-Namespace` header. When `argus serve` is told to stop, it lets open requests and then running jobs finish, for up to [23 seconds together](configuration.md#stopping). While it runs it clears its queue once an hour: finished jobs go after a week, and an upload that never came is given up after a day. Every row carries a tenant and a namespace, and the workbench switches namespaces from its header.
 
 ## Ways in
 
@@ -61,6 +60,10 @@ Review is a set of corrections on live data, not a gate:
 | Accept or reject a suggestion | `POST /review/suggestions/{id}/decision` |
 | Tag any fact, entity, class or property | `POST /review/tags`, or `POST /review/tags/bulk` for many |
 | Read only what people have confirmed | `GET /assertions?review=ACCEPTED` |
+
+`GET /assertions` and `GET /entities` answer with 200 rows, or as many as `limit` asks for, up to 500. `offset` leads to the next ones.
+
+A person can write names of up to 300 characters and values of up to 10,000. A class or property that was retired takes nothing new. An error on the server is answered with 500 and the id of the request (`X-Request-Id`), and the log says under that id what went wrong. 503 means that the same request may work in a moment.
 
 Facts under the confidence threshold are available and get a review item. Only facts that would break validity are held. To hold everything for review instead, set `review.mode` to `gated`.
 

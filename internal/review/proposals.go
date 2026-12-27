@@ -94,6 +94,10 @@ func (r *Review) ResolveOps(ctx context.Context, ops []registry.Op) ([]registry.
 			problems = append(problems, p)
 			continue
 		}
+		if err := movesLater(op); err != nil {
+			problems = append(problems, strings.TrimPrefix(err.Error(), "invalid: "))
+			continue
+		}
 		fixIDs(op)
 		ready = append(ready, op)
 	}
@@ -283,37 +287,38 @@ func (r *Review) Vote(ctx context.Context, pid, vote, actor string) (store.Row, 
 }
 
 // DecideProposal applies, declines or withdraws an open proposal. Only its author may withdraw it. Applying it
-// fails when none of its ops apply any more.
-func (r *Review) DecideProposal(ctx context.Context, pid, action, note, actor string) (store.Row, error) {
+// fails when none of its ops apply any more. It returns the proposal and, when it was applied, what that did.
+func (r *Review) DecideProposal(ctx context.Context, pid, action, note, actor string) (store.Row, *Edited, error) {
 	if err := r.reopen(ctx, Proposals); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	p, err := r.st.Get(ctx, Proposals, pid)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if p == nil {
-		return nil, notFound(pid)
+		return nil, nil, notFound(pid)
 	}
 	if s := store.Str(p, "status"); s != "open" {
-		return nil, takenError("this proposal", s)
+		return nil, nil, takenError("this proposal", s)
 	}
 	if actor, err = r.teamName(ctx, actor); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if action != "withdraw" {
 		if err := onlyPerson(ctx); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 	ctx = r.acting(ctx, actor, "decide proposal")
 	switch action {
 	case "withdraw", "decline":
-		return r.closeProposal(ctx, p, action, note, actor)
+		p, err = r.closeProposal(ctx, p, action, note, actor)
+		return p, nil, err
 	case "apply":
 		return r.applyProposal(ctx, p, note, actor)
 	}
-	return nil, invalid("unknown action %s", action)
+	return nil, nil, invalid("unknown action %s", action)
 }
 
 // claimProposal gives an open proposal its next status, unless someone else decided it first. It returns what it set.
@@ -330,58 +335,61 @@ func (r *Review) claimProposal(ctx context.Context, p store.Row, status, note, a
 	return nil, takenError("this proposal", store.Str(now, "status"))
 }
 
-// applyProposal applies a proposal's ops as a person's edit. When none applies the proposal stays open.
-func (r *Review) applyProposal(ctx context.Context, p store.Row, note, actor string) (store.Row, error) {
+// applyProposal applies a proposal's ops as a person's edit, and tells its author what was refused. When none applies
+// the proposal stays open.
+func (r *Review) applyProposal(ctx context.Context, p store.Row, note, actor string) (store.Row, *Edited, error) {
 	pid, title, author := store.Str(p, "id"), store.Str(p, "title"), store.Str(p, "author")
 	link := "#/proposals/" + pid
 	claimed, err := r.claimProposal(ctx, p, deciding, note, actor)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	res, err := r.proposedOps(ctx, p, actor)
 	if err != nil {
-		return nil, r.release(ctx, Proposals, p, claimed, err)
+		return nil, nil, r.release(ctx, Proposals, p, claimed, err)
 	}
-	version := res.Version
 	if err := r.finish(ctx, Proposals, p, claimed, store.Row{"status": "applied",
-		"changeset_id": res.ChangesetID, "version_after": version}); err != nil {
-		return nil, err
+		"changeset_id": res.ChangesetID, "version_after": res.Version}); err != nil {
+		return nil, nil, err
 	}
-	if err := r.event(ctx, "proposal", actor, "applied “"+title+"” as version "+version, link, pid); err != nil {
-		return nil, err
+	left := ""
+	if n := len(res.Failed); n > 0 {
+		left = fmt.Sprintf(". %d of %d changes were refused: %s", n, n+res.Applied, reasons(res.Failed))
+	}
+	if err := r.event(ctx, "proposal", actor, "applied “"+title+"” as version "+res.Version+left, link,
+		pid); err != nil {
+		return nil, nil, err
 	}
 	if err := r.notify(ctx, author, "proposal", actor+" applied your proposal “"+title+
-		"”. The ontology is now version "+version, link, actor); err != nil {
-		return nil, err
+		"”. The ontology is now version "+res.Version+left, link, actor); err != nil {
+		return nil, nil, err
 	}
-	return r.st.Get(ctx, Proposals, pid)
+	p, err = r.st.Get(ctx, Proposals, pid)
+	return p, res, err
 }
 
-// proposedOps carries out the ops of a proposal, moves the entities and facts they concern, and returns what they
-// did. It fails when none applies.
-func (r *Review) proposedOps(ctx context.Context, p store.Row, actor string) (*registry.Result, error) {
-	if err := r.needSchema(); err != nil {
-		return nil, err
+// reasons says why ops were refused.
+func reasons(failed []Refused) string {
+	out := make([]string, len(failed))
+	for i, f := range failed {
+		out[i] = f.Error
 	}
+	return strings.Join(out, ", ")
+}
+
+// proposedOps carries out the ops of a proposal and returns what they did. It fails when none applies.
+func (r *Review) proposedOps(ctx context.Context, p store.Row, actor string) (*Edited, error) {
 	var ops []registry.Op
 	for _, op := range store.List(p, "ops") {
 		if m, ok := op.(map[string]any); ok {
 			ops = append(ops, m)
 		}
 	}
-	res, err := r.humanOps(ctx, deepCopy(ops), actor, "Proposal “"+store.Str(p, "title")+"” by "+
+	res, err := r.HumanOps(ctx, deepCopy(ops), actor, "Proposal “"+store.Str(p, "title")+"” by "+
 		store.Str(p, "author"))
-	if err != nil {
-		return nil, err
+	if err == nil && res.Applied == 0 {
+		err = invalid("none of the changes apply any more: %s", reasons(res.Failed))
 	}
-	if len(res.Applied) == 0 {
-		var errs []string
-		for _, f := range res.Failed {
-			errs = append(errs, f.Err)
-		}
-		return nil, invalid("none of the changes apply any more: %s", strings.Join(errs, ", "))
-	}
-	_, err = r.migrate(r.acting(ctx, actor, "schema migration"), res.Applied)
 	return res, err
 }
 

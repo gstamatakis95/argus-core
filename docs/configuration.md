@@ -38,6 +38,7 @@ addr: 127.0.0.1:8080        # where serve and demo listen, --addr wins
 files: /var/lib/argus/files # where dropped files wait until they are read (a folder under the temp dir)
 prompts: /etc/argus/prompts # a folder with your own version of any prompt, see llm-gateway.md (none)
 vocabularies: /etc/argus/vocab # a folder with more standard vocabularies, in the format of the shipped ones (none)
+sync_folders: [/srv/documents] # folders of this machine that sync_source may read, see below (none)
 read_memory_mb: 3000        # about how much memory reading one file may take, 64 to 3000
 search_url: opensearch+http://localhost:9200 # OpenSearch, or memory:// to search inside the process
 telemetry: none             # none, log, otlp (OpenTelemetry), or a sink of the host, see telemetry.md
@@ -123,7 +124,7 @@ rerank:                     # what the reranker service asks. /rerank is added, 
 
 automations:
   budget_usd: 0.5           # the most the model calls of one run may cost
-  private_hosts: false      # true lets web hooks and MCP servers be on a private network
+  private_hosts: false      # true lets web hooks, MCP servers and Confluence sites be on a private network
 
 otlp:                       # where telemetry goes when it is otlp
   url: http://localhost:4318 # OTLP over HTTP, such as a Collector or your monitoring service
@@ -134,6 +135,14 @@ otlp:                       # where telemetry goes when it is otlp
 Every setting of a namespace can stand under `settings`, with the names of [proto/argus/settings/v1](../proto/argus/settings/v1).
 
 A provider with a `url` gets the key that `key_env` names and no other. So the key of your Anthropic or OpenAI account never goes to another server by accident.
+
+### Folders and sites that can be read
+
+People who may add sources can also ask Argus to read a whole folder or a Confluence space (`sync_source`). They can only name a folder that is in `sync_folders`, or one inside it. Without that setting no folder can be read. Links that lead out of the folder are not followed.
+
+Each file becomes a source of its own, named by its path below the folder. A file that cannot be read does not stop the others: the answer lists it under `failed`.
+
+A Confluence site has to be on the public internet with `https://`, unless `automations.private_hosts` is true.
 
 ### Where search lives
 

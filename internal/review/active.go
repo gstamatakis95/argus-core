@@ -392,6 +392,23 @@ func (a *Active) write(ctx context.Context, r *Review, moved []move) ([]move, er
 	return slices.DeleteFunc(moved, func(m move) bool { return !written[m.id] }), nil
 }
 
+// furthest lists the eight confidences that a refit moved the most.
+func furthest(moved []move) []any {
+	top := slices.Clone(moved)
+	shift := func(m move) float64 {
+		if !m.fromSet || m.fromRead == 0 {
+			return 0
+		}
+		return math.Abs(m.to - m.fromRead)
+	}
+	sort.SliceStable(top, func(i, j int) bool { return shift(top[i]) > shift(top[j]) })
+	out := []any{}
+	for _, m := range top[:min(8, len(top))] {
+		out = append(out, map[string]any{"id": m.id, "from": m.from, "to": m.to})
+	}
+	return out
+}
+
 // keepDelta stores the snapshot of the refit and, after fresh verdicts, what the last one changed.
 func (a *Active) keepDelta(ctx context.Context, r *Review, fresh []string, moved []move, p []float64) (
 	map[string]any, error) {
@@ -404,25 +421,13 @@ func (a *Active) keepDelta(ctx context.Context, r *Review, fresh []string, moved
 			up++
 		}
 	}
-	top := append([]move(nil), moved...)
-	shift := func(m move) float64 {
-		if !m.fromSet || m.fromRead == 0 {
-			return 0
-		}
-		return math.Abs(m.to - m.fromRead)
-	}
-	sort.SliceStable(top, func(i, j int) bool { return shift(top[i]) > shift(top[j]) })
-	tops := []any{}
-	for _, m := range top[:min(8, len(top))] {
-		tops = append(tops, map[string]any{"id": m.id, "from": m.from, "to": m.to})
-	}
 	var because any
 	if len(fresh) > 0 {
 		because = fresh[len(fresh)-1]
 	}
 	now := store.NowOf(ctx)
 	delta := map[string]any{"at": now, "verdicts": len(fresh), "labels": len(a.labels), "moved": len(moved),
-		"down": down, "up": up, "because": because, "top": tops}
+		"down": down, "up": up, "because": because, "top": furthest(moved)}
 	wrong := 0.0
 	for _, x := range p {
 		wrong += 1 - x

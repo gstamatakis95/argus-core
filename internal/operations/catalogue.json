@@ -63,7 +63,7 @@
     {
      "name": "sync_source",
      "at": "POST /sources/sync",
-     "does": "Read every document of a source. kind directory needs path, a folder on the server. kind confluence needs base_url, email, api_token and space_id.",
+     "does": "Read every document of a source. kind directory needs path, a folder on the server that the operator opened with sync_folders. Files that could not be read are in failed. kind confluence needs base_url, email, api_token and space_id.",
      "undo": "Undo it with delete_document for each document it added."
     }
    ]
@@ -157,7 +157,7 @@
     {
      "name": "edit_ontology",
      "at": "POST /ontology/ops",
-     "does": "Change the ontology at once. What it touches is locked against extraction. An op is an object with \"op\" and its fields, and elements are named by id. add_class {id, label, parent, definition, aliases}. add_property {id, kind: object or data, label, domain, range, cardinality: one or many, definition, enum_values, unit}. rename {target, label}. set_definition {target, definition}. add_alias and remove_alias {target, alias}. set_parent {target, parent}. merge {source, target}. split {source, into: [{id, label}], keep_source}. deprecate {target}. set_validity {target, valid_from, valid_to}. set_domain_range {target, domain, range, enum_values}. set_cardinality {target, cardinality}. set_disjoint {a, b, value}. set_key {target, property}. lock and unlock {target}. Any op may have \"effective\", the day the change happens in the world.",
+     "does": "Change the ontology at once. What it touches is locked against extraction. An op is an object with \"op\" and its fields, and elements are named by id. add_class {id, label, parent, definition, aliases}. add_property {id, kind: object or data, label, domain, range, cardinality: one or many, definition, enum_values, unit}. rename {target, label}. set_definition {target, definition}. add_alias and remove_alias {target, alias}. set_parent {target, parent}. merge {source, target}. split {source, into: [{id, label}], keep_source}. deprecate {target}. set_validity {target, valid_from, valid_to}. set_domain_range {target, domain, range, enum_values}. set_cardinality {target, cardinality}. set_disjoint {a, b, value}. set_key {target, property}. lock and unlock {target}. Any op but merge, split and deprecate may have \"effective\", the day the change happens in the world.",
      "tries": true
     },
     {
@@ -569,7 +569,7 @@
     {
      "name": "revert_change_set",
      "at": "POST /changesets/{cs_id}/revert",
-     "does": "Take a whole change set back. What an undone merge had moved goes back too. force does it even when later changes touched the same things.",
+     "does": "Take a whole change set back. The entities and facts it had moved or withdrawn go back too. force does it even when later changes touched the same things, but never when the ontology would break.",
      "tries": true
     },
     {

@@ -8,9 +8,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
+
+	"github.com/gstamatakis95/argus-core/benchmarks/replay"
 )
 
 // post sends a request to the proxy and returns the status and the answer.
@@ -46,8 +50,8 @@ func TestProxy(t *testing.T) {
 		_, _ = w.Write([]byte(`{"choices":[{"finish_reason":"` + finish + `"}],"usage":{"cost":0.4}}`))
 	}))
 	defer up.Close()
-	p := &proxy{upstream: up.URL, key: "k", dir: t.TempDir(), seed: 7, budget: 1, wait: time.Millisecond,
-		with: fields{}}
+	p := &proxy{upstream: up.URL, key: "k", dir: t.TempDir(), seed: 7, budget: replay.NewBudget(1.3),
+		wait: time.Millisecond, with: fields{}}
 	if p.with.Set("x") == nil || p.with.Set(`m={"reasoning":{"effort":"low"}}`) != nil {
 		t.Fatal("reading -with")
 	}
@@ -91,7 +95,7 @@ func TestVary(t *testing.T) {
 	defer up.Close()
 	dir := t.TempDir()
 	for range 2 {
-		srv := httptest.NewServer(&proxy{upstream: up.URL, dir: dir, seed: 7, budget: 1, vary: true,
+		srv := httptest.NewServer(&proxy{upstream: up.URL, dir: dir, seed: 7, budget: replay.NewBudget(1), vary: true,
 			came: map[string]int{}})
 		for range 3 {
 			post(t, srv.URL, `{"model":"m"}`)
@@ -100,5 +104,25 @@ func TestVary(t *testing.T) {
 	}
 	if !slices.Equal(seeds, []any{7.0, 8.0, 9.0}) {
 		t.Errorf("seeds %v", seeds)
+	}
+}
+
+// TestCallsAtOnceStayInTheBudget sends 40 different requests at once with a budget of $1. Each costs $0.50.
+func TestCallsAtOnceStayInTheBudget(t *testing.T) {
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		time.Sleep(20 * time.Millisecond)
+		_, _ = w.Write([]byte(`{"choices":[{"finish_reason":"stop"}],"usage":{"cost":0.5}}`))
+	}))
+	defer up.Close()
+	p := &proxy{upstream: up.URL, dir: t.TempDir(), budget: replay.NewBudget(1)}
+	srv := httptest.NewServer(p)
+	defer srv.Close()
+	var wg sync.WaitGroup
+	for i := range 40 {
+		wg.Go(func() { post(t, srv.URL, `{"model":"m","n":`+strconv.Itoa(i)+`}`) })
+	}
+	wg.Wait()
+	if p.asked != 2 || p.budget.Spent() != 1 {
+		t.Errorf("spent $%.2f on %d calls", p.budget.Spent(), p.asked)
 	}
 }

@@ -310,15 +310,12 @@ func (o *Ontology) Apply(op Op, author string) (Op, error) {
 	}
 	kind := Kind(op)
 	if author == "agent" {
-		if f, ok := guarded[kind]; ok {
-			if el := o.Get(str(op, f)); el != nil && *el.common().Locked {
-				c := el.common()
-				return nil, opErr("locked", "%s (%s) is locked by a human", *c.ID, *c.Label)
-			}
+		if err := o.yields(op); err != nil {
+			return nil, err
 		}
 	}
 	if kind == "_restore" {
-		return Op{"op": "_noop"}, o.restore(op)
+		return o.unrestore(op), o.restore(op)
 	}
 	if kind == "_noop" {
 		return Op{"op": "_noop"}, nil
@@ -336,15 +333,42 @@ func (o *Ontology) Apply(op Op, author string) (Op, error) {
 	if c.human && kind != "lock" && kind != "unlock" {
 		o.lockTouched(c)
 	}
+	return restoring(before, c.added), nil
+}
+
+// yields refuses an agent's op on an element that a person locked.
+func (o *Ontology) yields(op Op) error {
+	el := o.Get(str(op, guarded[Kind(op)]))
+	if el == nil || !*el.common().Locked {
+		return nil
+	}
+	c := el.common()
+	return opErr("locked", "%s (%s) is locked by a human", *c.ID, *c.Label)
+}
+
+// restoring is the op that puts copies of elements back and takes away those that were added.
+func restoring(before []any, added []string) Op {
 	elems := make([]any, len(before))
 	for i, el := range before {
 		elems[i] = asMap(el)
 	}
-	remove := make([]any, len(c.added))
-	for i, id := range c.added {
+	remove := make([]any, len(added))
+	for i, id := range added {
 		remove[i] = id
 	}
-	return Op{"op": "_restore", "elements": elems, "remove": remove}, nil
+	return Op{"op": "_restore", "elements": elems, "remove": remove}
+}
+
+// unrestore is the inverse of a _restore op that is about to be applied: what it will change as it is now, so that the
+// undo of an undo brings the change back.
+func (o *Ontology) unrestore(op Op) Op {
+	var added []string
+	for _, id := range reached(op) {
+		if o.Get(id) == nil {
+			added = append(added, id)
+		}
+	}
+	return restoring(o.copies(reached(op)), added)
 }
 
 // rollback takes back what a refused op had already done: the elements it added go, and those it may have changed are
@@ -370,12 +394,7 @@ func (o *Ontology) put(el any) {
 
 // snapshot copies, before an op, every element it may change.
 func (o *Ontology) snapshot(op Op) []any {
-	var ids []string
-	for _, i := range Touched(op) {
-		if o.Get(i) != nil {
-			ids = append(ids, i)
-		}
-	}
+	ids := Touched(op)
 	switch Kind(op) {
 	case "merge", "split", "deprecate":
 		src := str(op, "source")
@@ -385,8 +404,15 @@ func (o *Ontology) snapshot(op Op) []any {
 		ids = append(ids, o.usersOf(src)...)
 	}
 	if Kind(op) == "merge" {
-		ids = append(ids, o.mergeAlsoChanges(str(op, "source"), str(op, "target"))...)
+		for _, p := range o.disjointAcross(str(op, "source"), str(op, "target")) {
+			ids = append(ids, p[0], p[1])
+		}
 	}
+	return o.copies(ids)
+}
+
+// copies copies the elements of some ids, each once. An id that nothing has is passed over.
+func (o *Ontology) copies(ids []string) []any {
 	seen := map[string]bool{}
 	var out []any
 	for _, i := range ids {
@@ -404,11 +430,12 @@ func (o *Ontology) snapshot(op Op) []any {
 	return out
 }
 
-// usersOf lists the classes and properties that refer to src (children, disjointness, domain, range, inverse).
+// usersOf lists the classes and properties that refer to src (children, disjointness, key, domain, range, inverse).
 func (o *Ontology) usersOf(src string) []string {
 	var ids []string
 	for _, c := range o.ClassList() {
-		if basic.Deref(c.Parent) == src && c.Parent != nil || slices.Contains(c.DisjointWith, src) {
+		if c.Parent != nil && *c.Parent == src || c.Key != nil && *c.Key == src ||
+			slices.Contains(c.DisjointWith, src) {
 			ids = append(ids, c.ID)
 		}
 	}
@@ -416,21 +443,6 @@ func (o *Ontology) usersOf(src string) []string {
 		if p.Domain == src || p.Range == src || (p.Inverse != nil && *p.Inverse == src) {
 			ids = append(ids, p.ID)
 		}
-	}
-	return ids
-}
-
-// mergeAlsoChanges lists what a merge of src into dst may change beside the users of src: the classes src is the key
-// of, and the pairs of disjoint classes that end up one above the other.
-func (o *Ontology) mergeAlsoChanges(src, dst string) []string {
-	var ids []string
-	for _, c := range o.ClassList() {
-		if c.Key != nil && *c.Key == src {
-			ids = append(ids, c.ID)
-		}
-	}
-	for _, p := range o.disjointAcross(src, dst) {
-		ids = append(ids, p[0], p[1])
 	}
 	return ids
 }
@@ -689,6 +701,17 @@ func opSetParent(o *Ontology, c *opCtx) error {
 	return nil
 }
 
+// MergeProblem says why two properties cannot be one, empty when they can.
+func MergeProblem(src, dst *PropertyDef) string {
+	switch {
+	case src.Kind != dst.Kind:
+		return "One is a link to another entity and the other holds a plain value. They cannot be one."
+	case basic.Deref(src.Inverse) == dst.ID || basic.Deref(dst.Inverse) == src.ID:
+		return "Each says the opposite of the other. They cannot be one."
+	}
+	return ""
+}
+
 // opMerge folds source into target: labels become aliases and every reference moves to the target.
 func opMerge(o *Ontology, c *opCtx) error {
 	src, err := o.needEl(c.op["source"], "any", true)
@@ -724,13 +747,18 @@ func (o *Ontology) mergeProperty(src, dst *PropertyDef) {
 			p.Inverse = new(dst.ID)
 		}
 	}
+	var key *string
+	if dst.Kind == "data" {
+		key = &dst.ID
+	}
+	o.rekey(src.ID, key)
+}
+
+// rekey gives the classes that have a property as their key another one, or none.
+func (o *Ontology) rekey(from string, to *string) {
 	for _, c := range o.ClassList() {
-		if c.Key == nil || *c.Key != src.ID {
-			continue
-		}
-		c.Key = nil
-		if dst.Kind == "data" {
-			c.Key = new(dst.ID)
+		if c.Key != nil && *c.Key == from {
+			c.Key = clonePtr(to)
 		}
 	}
 }
@@ -858,7 +886,8 @@ func (o *Ontology) repointToParent(src *ClassDef) error {
 	return nil
 }
 
-// opDeprecate retires an element. With an effective date it stops applying in the world from then.
+// opDeprecate retires an element, and a property is the key of no class any more. With an effective date it stops
+// applying in the world from then.
 func opDeprecate(o *Ontology, c *opCtx) error {
 	el, err := o.needEl(c.op["target"], "any", true)
 	if err != nil {
@@ -881,6 +910,9 @@ func opDeprecate(o *Ontology, c *opCtx) error {
 		}
 	}
 	f := el.common()
+	if !el.isClass() {
+		o.rekey(*f.ID, nil)
+	}
 	*f.Status = "deprecated"
 	if truthy(c.op, "effective") {
 		*f.ValidTo = new(str(c.op, "effective"))

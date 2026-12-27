@@ -1,10 +1,12 @@
 // The worker side of the queue: claim a fair batch, run each job under a lease that a heartbeat keeps alive, and
 // record the outcome. A worker looks again at once after it took or finished a job and when its own process queues
-// one. Otherwise it is idle and asks the store once per interval whether anything is due, which is one cheap read.
+// one. Otherwise it is idle and asks the store once per interval whether anything is due, which is one cheap read. Once
+// an hour it clears away what is over.
 
 package jobs
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -16,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/db"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-core/ports/telemetry"
@@ -28,6 +31,14 @@ type Handler func(ctx context.Context, j Job) (json.RawMessage, error)
 
 // ErrFatal wraps an error that retrying cannot fix.
 var ErrFatal = errors.New("fatal")
+
+// How long the queue keeps what is over, an upload that never came and a finished job, and how often a worker clears it
+// away.
+const (
+	keepWaiting = 24 * time.Hour
+	keepDone    = 7 * 24 * time.Hour
+	clearEvery  = time.Hour
+)
 
 // Fatal marks err as permanent: the job goes dead instead of being retried.
 func Fatal(err error) error {
@@ -97,6 +108,7 @@ func (w *Worker) Run(ctx context.Context) error {
 	slots := make(chan struct{}, w.Concurrency)
 	var wg sync.WaitGroup
 	defer wg.Wait()
+	wg.Go(func() { w.clear(ctx) })
 	for ctx.Err() == nil {
 		if free := w.Concurrency - len(slots); free > 0 {
 			if n, err := w.claimAndStart(ctx, free, slots, &wg, wake); err == nil && n > 0 {
@@ -106,6 +118,22 @@ func (w *Worker) Run(ctx context.Context) error {
 		w.wait(ctx, bell, slots)
 	}
 	return nil
+}
+
+// clear drops what is over at the start and then once an hour, until ctx ends. Several workers may do it at once.
+func (w *Worker) clear(ctx context.Context) {
+	t := time.NewTicker(clearEvery)
+	defer t.Stop()
+	for {
+		if _, err := w.Store.Reap(ctx, keepWaiting, keepDone); err != nil && ctx.Err() == nil {
+			slog.WarnContext(ctx, "old jobs were not cleared away", "err", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
 }
 
 // RunOnce claims and runs at most one batch synchronously and reports how many jobs ran. Tests and CLIs use it.
@@ -143,6 +171,7 @@ func (w *Worker) wait(ctx context.Context, bell <-chan struct{}, slots chan stru
 // job, once its slot is free.
 func (w *Worker) claimAndStart(ctx context.Context, n int, slots chan struct{}, wg *sync.WaitGroup,
 	ended func()) (int, error) {
+	asked := time.Now()
 	got, err := w.Store.Claim(ctx, Claim{Kinds: w.Kinds, Worker: w.Name, N: n, Cap: w.RunningCap, Lease: w.Lease})
 	if err != nil {
 		return 0, err
@@ -155,24 +184,28 @@ func (w *Worker) claimAndStart(ctx context.Context, n int, slots chan struct{}, 
 			defer wg.Done()
 			defer ended()
 			defer func() { <-slots }()
-			w.run(context.WithoutCancel(ctx), j)
+			w.run(context.WithoutCancel(ctx), j, asked.Add(w.Lease))
 		}(j)
 	}
 	return len(got), nil
 }
 
-// run executes one job under a heartbeat and records its outcome.
-func (w *Worker) run(ctx context.Context, j Job) {
-	jctx, cancel := context.WithCancel(scope.With(ctx, j.Scope))
-	defer cancel()
+// run executes one job under a heartbeat, which goes on until the outcome is recorded. The lease ends at until.
+func (w *Worker) run(ctx context.Context, j Job, until time.Time) {
+	held, lost := context.WithCancel(ctx)
+	defer lost()
 	beat := make(chan struct{})
-	go w.heartbeat(jctx, j, cancel, beat)
+	go func() {
+		defer close(beat)
+		defer lost()
+		w.heartbeat(held, j, until)
+	}()
 	start := time.Now()
-	res, err := w.call(jctx, j)
+	res, err := w.call(scope.With(held, j.Scope), j)
 	took := time.Since(start)
-	cancel()
-	<-beat
 	outcome := w.finish(ctx, j, res, err)
+	lost()
+	<-beat
 	if w.OnFinish != nil {
 		w.OnFinish(j, outcome, took)
 	}
@@ -188,39 +221,41 @@ func (w *Worker) call(ctx context.Context, j Job) (res json.RawMessage, err erro
 	return w.Handler(ctx, j)
 }
 
-// heartbeat extends the lease every third of its length and cancels the job when the lease is lost.
-func (w *Worker) heartbeat(ctx context.Context, j Job, lost context.CancelFunc, done chan<- struct{}) {
-	defer close(done)
-	t := time.NewTicker(w.Lease / 3)
-	defer t.Stop()
-	for {
+// heartbeat extends the lease every third of its length. It returns when ctx ends or the lease is lost: another worker
+// has the job, or the store could not be reached for so long that another one may take it soon.
+func (w *Worker) heartbeat(ctx context.Context, j Job, until time.Time) {
+	spare := w.Lease / 10
+	until = until.Add(-spare)
+	for time.Now().Before(until) {
 		select {
 		case <-ctx.Done():
 			return
-		case <-t.C:
-			if ok, err := w.Store.Extend(ctx, j.ID, w.Name, w.Lease); err == nil && !ok {
-				lost()
-				return
-			}
+		case <-time.After(min(w.Lease/3, time.Until(until))):
+		}
+		asked := time.Now()
+		try, stop := context.WithDeadline(ctx, until)
+		ok, err := w.Store.Extend(try, j.ID, w.Name, w.Lease)
+		stop()
+		if err == nil && !ok {
+			return
+		}
+		if err == nil {
+			until = asked.Add(w.Lease - spare)
 		}
 	}
 }
 
 // finish records a job's outcome and names it. A worker whose lease was taken over changes nothing.
 func (w *Worker) finish(ctx context.Context, j Job, res json.RawMessage, err error) string {
-	outcome, msg := "done", ""
-	switch {
-	case err == nil:
-	case errors.Is(err, ErrFatal):
-		outcome, msg = "dead", err.Error()
-	default:
-		outcome, msg = "retry", err.Error()
+	o := Outcome{End: "done", Result: storable(res), RetryIn: w.Backoff(j.Attempts)}
+	if err != nil {
+		o.End, o.Error = "retry", errorText(err)
+		if errors.Is(err, ErrFatal) {
+			o.End = "dead"
+		}
+		slog.Warn("job failed", "id", j.ID, "kind", j.Kind, "attempt", j.Attempts, "outcome", o.End, "err", o.Error)
 	}
-	if outcome != "done" {
-		slog.Warn("job failed", "id", j.ID, "kind", j.Kind, "attempt", j.Attempts, "outcome", outcome, "err", msg)
-	}
-	next, err := w.Store.Finish(ctx, j.ID, w.Name, Outcome{End: outcome, Error: msg, Result: res,
-		RetryIn: w.Backoff(j.Attempts)})
+	next, err := w.record(ctx, j, o)
 	if err != nil || next == "" {
 		slog.Warn("job lost before it finished", "id", j.ID, "kind", j.Kind, "err", err)
 		return "lost"
@@ -228,5 +263,44 @@ func (w *Worker) finish(ctx context.Context, j Job, res json.RawMessage, err err
 	if next == Dead {
 		return "dead"
 	}
-	return outcome
+	return o.End
+}
+
+// record writes an outcome. While the store cannot be reached it tries again for the length of a lease, since a job
+// whose outcome is not recorded runs again.
+func (w *Worker) record(ctx context.Context, j Job, o Outcome) (State, error) {
+	ctx, stop := context.WithTimeout(ctx, w.Lease)
+	defer stop()
+	for {
+		next, err := w.Store.Finish(ctx, j.ID, w.Name, o)
+		if err == nil {
+			return next, nil
+		}
+		select {
+		case <-ctx.Done():
+			return "", err
+		case <-time.After(w.Lease / 20):
+		}
+	}
+}
+
+// maxError is how many letters of an error are kept with a job.
+const maxError = 2000
+
+// errorText is an error as the store can keep it.
+func errorText(err error) string {
+	msg := []rune(db.CleanText(err.Error()))
+	return string(msg[:min(len(msg), maxError)])
+}
+
+// storable is a result without the one character that Postgres refuses in JSON.
+func storable(res json.RawMessage) json.RawMessage {
+	if !bytes.Contains(res, []byte(`\u0000`)) {
+		return res
+	}
+	b, err := json.Marshal(db.Normalize(res))
+	if err != nil {
+		return res
+	}
+	return b
 }

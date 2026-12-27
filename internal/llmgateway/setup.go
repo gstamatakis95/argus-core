@@ -63,7 +63,7 @@ func Build(ctx context.Context, o Options) (*Domain, error) {
 		if err := o.DB.Migrate(ctx, store.Migrations(), Migrations()); err != nil {
 			return nil, err
 		}
-		ledger = dbLedger{DB: o.DB, Lease: max(lease, adapter.Timeout+lease/3)}
+		ledger = dbLedger{DB: o.DB, Lease: max(lease, port.Timeout+lease/3)}
 	} else {
 		limiter.DB = mem.Open("memory://llm-"+rand.Text(), Schema)
 	}

@@ -153,10 +153,10 @@ func TestOneDecisionOnAProposalWins(t *testing.T) {
 	real := e.r.schema
 	var second error
 	e.r.schema = &hookedSchema{Schema: real, once: func() error {
-		_, second = e.r.DecideProposal(e.ctx, pid, "decline", "", "George")
+		_, _, second = e.r.DecideProposal(e.ctx, pid, "decline", "", "George")
 		return nil
 	}}
-	done := must(e.r.DecideProposal(e.ctx, pid, "apply", "", "Maria"))
+	done, _ := must2(e.r.DecideProposal(e.ctx, pid, "apply", "", "Maria"))
 	failIf(t, store.Str(done, "status") != "applied" || store.Str(done, "decided_by") != "Maria", "%v", done)
 	failIf(t, second == nil || !strings.Contains(second.Error(), "is deciding this proposal"), "second %v", second)
 
@@ -165,7 +165,7 @@ func TestOneDecisionOnAProposalWins(t *testing.T) {
 	pid = store.Str(p, "id")
 	boom := errors.New("boom")
 	e.r.schema = &hookedSchema{Schema: real, once: func() error { return boom }}
-	_, err := e.r.DecideProposal(e.ctx, pid, "apply", "", "Maria")
+	_, _, err := e.r.DecideProposal(e.ctx, pid, "apply", "", "Maria")
 	now := must(e.r.Store().Get(e.ctx, Proposals, pid))
 	failIf(t, !errors.Is(err, boom) || store.Str(now, "status") != "open" || now["decided_by"] != nil, "%v %v",
 		err, now)
@@ -217,7 +217,7 @@ func TestEveryVoteCounts(t *testing.T) {
 	wg.Wait()
 	votes := store.Map(must(e.r.Store().Get(e.ctx, Proposals, pid)), "votes")
 	failIf(t, len(votes) != len(names), "votes %v", votes)
-	must(e.r.DecideProposal(e.ctx, pid, "decline", "", "A"))
+	must2(e.r.DecideProposal(e.ctx, pid, "decline", "", "A"))
 	_, err := e.r.Vote(e.ctx, pid, "approve", "A")
 	failIf(t, !errors.Is(err, ErrInvalid), "a vote on a closed proposal: %v", err)
 }

@@ -89,6 +89,20 @@ func popParams(cfg Config) extraction.PopParams {
 	return p
 }
 
+// discovered discovers on documents, accepts the result unreviewed and returns the ontology that is there then.
+func discovered(w *World, be extraction.Backend, p extraction.Params, ids []string) (*extraction.Result,
+	*registry.Ontology, error) {
+	res, err := w.Discover(be, p, ids)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := accept(w, res, "eval:auto-accept"); err != nil {
+		return nil, nil, err
+	}
+	o, err := w.Ontology()
+	return res, o, err
+}
+
 // EndToEnd runs the end-to-end setting with discovery parameters (nil for the defaults).
 func (h *Harness) EndToEnd(g *Gold, dp *extraction.Params, cfg Config) (M, error) {
 	w, err := h.Env.NewWorld(h.Ctx)
@@ -105,14 +119,7 @@ func (h *Harness) EndToEnd(g *Gold, dp *extraction.Params, cfg Config) (M, error
 	if dp != nil {
 		p = *dp
 	}
-	disc, err := w.Discover(be, p, docIDs(loc, train))
-	if err != nil {
-		return nil, err
-	}
-	if err := accept(w, disc, "eval:auto-accept"); err != nil {
-		return nil, err
-	}
-	o, err := w.Ontology()
+	disc, o, err := discovered(w, be, p, docIDs(loc, train))
 	if err != nil {
 		return nil, err
 	}

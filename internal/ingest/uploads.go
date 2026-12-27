@@ -337,6 +337,9 @@ func (g *Ingest) bytesOf(ctx context.Context, rid string) ([]byte, error) {
 	return io.ReadAll(rc)
 }
 
+// metaUpload is the key of a document's metadata that says which file it came from and who dropped it.
+const metaUpload = "upload"
+
 // dated gives a parsed file its date (the document's own, else the file's, else the day it was dropped, the first of
 // them that is a day of the calendar) and the upload's details.
 func dated(raw parse.RawDoc, run store.Row) map[string]any {
@@ -348,7 +351,7 @@ func dated(raw parse.RawDoc, run store.Row) map[string]any {
 	if date == "" {
 		date, source = dayOf(store.Now()), "upload"
 	}
-	meta := merged(raw.Meta, map[string]any{"date": date, "date_source": source, "upload": map[string]any{
+	meta := merged(raw.Meta, map[string]any{"date": date, "date_source": source, metaUpload: map[string]any{
 		"name": p["name"], "size": p["size"], "sha256": p["sha256"], "by": p["by"], "at": run["started_at"],
 		"kind": nullable(parse.KindOf(store.Str(p, "name")))}})
 	return meta

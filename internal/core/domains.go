@@ -282,7 +282,8 @@ func (d *Domains) openIngest(ctx context.Context, o Options) error {
 		own = nil
 	}
 	d.Ingest, err = ingest.Open(ctx, idb, scope.Default, ingest.Options{Blobs: bs, Jobs: d.Jobs,
-		Changed: d.DocumentsChanged, Index: own, Embedder: d.embedder})
+		Changed: d.DocumentsChanged, Index: own, Embedder: d.embedder, Folders: o.Config.SyncFolders,
+		PrivateHosts: o.Config.Automations.PrivateHosts})
 	if err != nil {
 		return err
 	}
@@ -320,6 +321,7 @@ func (d *Domains) openKnowledge(ctx context.Context, o Options) error {
 	}
 	d.Review.SetPorts(review.KnowledgeGraph{K: d.Knowledge}, review.RegistrySchema{St: d.RegStore})
 	d.Review.SetSources(sourceText{d: d})
+	d.Review.SetTogether(d.Together)
 	return nil
 }
 
@@ -373,7 +375,7 @@ func (d *Domains) openAlerts(ctx context.Context, o Options) error {
 	d.Aligner = &align.Aligner{St: lst, Onto: align.RegistryOntologies{St: d.RegStore}, Tags: tags}
 	extras := review.RegistryExtras{Review: d.Review, Extras: &align.Extras{Al: d.Aligner,
 		Next: &instances{d: d}}}
-	d.Registry = &registry.Service{St: d.RegStore, ABox: &abox{d: d}, Extras: extras}
+	d.Registry = &registry.Service{St: d.RegStore, ABox: &abox{d: d}, Extras: extras, Edits: schemaEdits{d: d}}
 	return nil
 }
 

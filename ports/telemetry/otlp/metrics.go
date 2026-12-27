@@ -1,14 +1,17 @@
 // Metrics: every one of the catalogue under its own name, and the two of OpenTelemetry for model calls, which
-// dashboards made for generative AI look for.
+// dashboards made for generative AI look for. All of them are summed up here from the start of the program, so a
+// receiver that was away for a while misses nothing but the steps in between.
 
 package otlp
 
 import (
-	"context"
-
-	"go.opentelemetry.io/otel/attribute"
-	"go.opentelemetry.io/otel/metric"
-	semconv "go.opentelemetry.io/otel/semconv/v1.41.0"
+	"cmp"
+	"math"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
 
 	"github.com/gstamatakis95/argus-core/ports/telemetry"
 )
@@ -25,75 +28,164 @@ var tokens = []float64{1, 4, 16, 64, 256, 1024, 4096, 16384, 65536, 262144, 1048
 // units are the units of the catalogue that UCUM, the standard for them, has a name for.
 var units = map[string]string{"second": "s", "byte": "By"}
 
-// record takes one value of a metric.
-type record func(ctx context.Context, value float64, tags metric.MeasurementOption)
+// mostSeries is how many combinations of tags one metric keeps apart. Everything after them is counted together, under
+// the name that OpenTelemetry has for that.
+const mostSeries = 2000
 
-// instruments are the open metrics.
+// series are the numbers of one metric for one combination of tags. A histogram has all of them, a count and a gauge
+// only the sum.
+type series struct {
+	tags     []attribute
+	since    time.Time
+	sum      float64
+	n        uint64
+	min, max float64
+	buckets  []uint64
+}
+
+// metric is one metric with all its series.
+type metric struct {
+	about metricJSON // its name, unit and description
+	kind  string     // count, gauge or histogram
+	steps []float64  // the upper bounds of the buckets of a histogram
+
+	mu     sync.Mutex
+	series map[string]*series
+}
+
+// record takes one value. What is no number, and a count that would go down, is left out.
+func (m *metric) record(v float64, tags []attribute) {
+	if math.IsNaN(v) || math.IsInf(v, 0) || m.kind == "count" && v < 0 {
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s := m.seriesOf(tags)
+	switch m.kind {
+	case "count":
+		s.sum += v
+	case "gauge":
+		s.sum = v
+	default:
+		if s.n == 0 {
+			s.min, s.max, s.buckets = v, v, make([]uint64, len(m.steps)+1)
+		}
+		at, _ := slices.BinarySearch(m.steps, v)
+		s.buckets[at]++
+		s.n++
+		s.sum, s.min, s.max = s.sum+v, min(s.min, v), max(s.max, v)
+	}
+}
+
+// seriesOf finds the series of some tags or starts it. The caller holds the lock.
+func (m *metric) seriesOf(tags []attribute) *series {
+	var key strings.Builder
+	for _, t := range tags {
+		key.WriteString(t.Key + "\x00" + *t.Value.String + "\x00")
+	}
+	if s := m.series[key.String()]; s != nil {
+		return s
+	}
+	k := key.String()
+	if len(m.series) >= mostSeries-1 {
+		k, tags = "\x00", []attribute{{"otel.metric.overflow", value{Bool: new(true)}}}
+		if s := m.series[k]; s != nil {
+			return s
+		}
+	}
+	s := &series{tags: tags, since: time.Now()}
+	m.series[k] = s
+	return s
+}
+
+// json is the metric as it stands now, and false when nobody reported it yet.
+func (m *metric) json(now time.Time) (metricJSON, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := m.about
+	var points []pointJSON
+	var hist []bucketsJSON
+	for _, s := range m.series {
+		if m.kind != "histogram" {
+			points = append(points, pointJSON{Attributes: s.tags, Start: nanos(s.since), Time: nanos(now),
+				Value: s.sum})
+			continue
+		}
+		counts := make([]string, len(s.buckets))
+		for i, n := range s.buckets {
+			counts[i] = strconv.FormatUint(n, 10)
+		}
+		hist = append(hist, bucketsJSON{Attributes: s.tags, Start: nanos(s.since), Time: nanos(now), Count: s.n,
+			Sum: s.sum, Min: s.min, Max: s.max, Counts: counts, Bounds: m.steps})
+	}
+	switch m.kind {
+	case "count":
+		out.Sum = &sumJSON{Points: points, Temporality: cumulative, Monotonic: true}
+	case "gauge":
+		out.Gauge = &gaugeJSON{Points: points}
+	default:
+		out.Histogram = &histogramJSON{Points: hist, Temporality: cumulative}
+	}
+	return out, len(m.series) > 0
+}
+
+// instruments are the metrics of the sink.
 type instruments struct {
-	byName    map[string]record
-	usage     metric.Int64Histogram
-	durations metric.Float64Histogram
+	byName           map[string]*metric
+	usage, durations *metric
 }
 
 // newInstruments opens every metric of the catalogue, a host's own among them when it added those before.
-func newInstruments(m metric.Meter) (*instruments, error) {
-	in := &instruments{byName: map[string]record{}}
+func newInstruments() *instruments {
+	in := &instruments{byName: map[string]*metric{},
+		usage: newMetric("gen_ai.client.token.usage", "{token}", "Tokens of a model call", "histogram", tokens),
+		durations: newMetric("gen_ai.client.operation.duration", "s", "Duration of a model call", "histogram",
+			seconds)}
 	for name, d := range telemetry.Metrics {
-		r, err := instrument(m, name, d)
-		if err != nil {
-			return nil, err
+		unit, steps := cmp.Or(units[d.Unit], "{"+d.Unit+"}"), items
+		if unit == "s" {
+			steps = seconds
 		}
-		in.byName[name] = r
+		in.byName[name] = newMetric(name, unit, d.Description, d.Kind, steps)
 	}
-	var err error
-	if in.usage, err = m.Int64Histogram("gen_ai.client.token.usage", metric.WithUnit("{token}"),
-		metric.WithDescription("Tokens of a model call"), metric.WithExplicitBucketBoundaries(tokens...)); err != nil {
-		return nil, err
-	}
-	in.durations, err = m.Float64Histogram("gen_ai.client.operation.duration", metric.WithUnit("s"),
-		metric.WithDescription("Duration of a model call"), metric.WithExplicitBucketBoundaries(seconds...))
-	return in, err
+	return in
 }
 
-// instrument opens one metric.
-func instrument(m metric.Meter, name string, d telemetry.Metric) (record, error) {
-	unit, ok := units[d.Unit]
-	if !ok {
-		unit = "{" + d.Unit + "}"
-	}
-	switch d.Kind {
-	case "count":
-		c, err := m.Float64Counter(name, metric.WithUnit(unit), metric.WithDescription(d.Description))
-		return func(ctx context.Context, v float64, o metric.MeasurementOption) { c.Add(ctx, v, o) }, err
-	case "gauge":
-		g, err := m.Float64Gauge(name, metric.WithUnit(unit), metric.WithDescription(d.Description))
-		return func(ctx context.Context, v float64, o metric.MeasurementOption) { g.Record(ctx, v, o) }, err
-	}
-	steps := items
-	if unit == "s" {
-		steps = seconds
-	}
-	h, err := m.Float64Histogram(name, metric.WithUnit(unit), metric.WithDescription(d.Description),
-		metric.WithExplicitBucketBoundaries(steps...))
-	return func(ctx context.Context, v float64, o metric.MeasurementOption) { h.Record(ctx, v, o) }, err
+// newMetric opens one metric.
+func newMetric(name, unit, description, kind string, steps []float64) *metric {
+	return &metric{about: metricJSON{Name: name, Unit: unit, Description: description}, kind: kind, steps: steps,
+		series: map[string]*series{}}
 }
 
 // Metric records one value. A metric that came into the catalogue after the start is left out.
-func (in *instruments) Metric(name, _ string, value float64, tags map[string]string) {
-	if r, ok := in.byName[name]; ok {
-		r(context.Background(), value, metric.WithAttributes(attributes("", tags)...))
+func (in *instruments) Metric(name, _ string, v float64, tags map[string]string) {
+	if m, ok := in.byName[name]; ok {
+		m.record(v, attributes("", tags))
 	}
 }
 
 // called records the two metrics of a model call.
-func (in *instruments) called(ctx context.Context, c telemetry.LLMCall, call []attribute.KeyValue) {
-	in.durations.Record(ctx, c.LatencyS, metric.WithAttributes(call...))
-	if n := allInput(c); n > 0 {
-		in.usage.Record(ctx, int64(n), metric.WithAttributes(call...),
-			metric.WithAttributes(semconv.GenAITokenTypeInput))
+func (in *instruments) called(c telemetry.LLMCall, call []attribute) {
+	in.durations.record(c.LatencyS, call)
+	for kind, n := range map[string]int{"input": allInput(c), "output": c.OutputTokens} {
+		if n > 0 {
+			in.usage.record(float64(n), append(slices.Clone(call), text("gen_ai.token.type", kind)))
+		}
 	}
-	if c.OutputTokens > 0 {
-		in.usage.Record(ctx, int64(c.OutputTokens), metric.WithAttributes(call...),
-			metric.WithAttributes(semconv.GenAITokenTypeOutput))
+}
+
+// collect are the metrics that somebody reported, as they stand now.
+func (in *instruments) collect(now time.Time) []metricJSON {
+	var out []metricJSON
+	for _, m := range in.byName {
+		if j, ok := m.json(now); ok {
+			out = append(out, j)
+		}
 	}
+	for _, m := range []*metric{in.usage, in.durations} {
+		if j, ok := m.json(now); ok {
+			out = append(out, j)
+		}
+	}
+	return out
 }

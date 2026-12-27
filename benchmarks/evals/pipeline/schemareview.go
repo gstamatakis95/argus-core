@@ -175,7 +175,7 @@ func reviewSchema(w *World, g *Gold, csID string, omap map[omapKey]omapVal) (M, 
 	if err != nil {
 		return nil, err
 	}
-	return s.result(w, len(rows), len(res["failed"].([]any))+addFailed)
+	return s.result(w, len(rows), len(res.Failed)+addFailed)
 }
 
 // prepare indexes the preview and the gold labels.
@@ -242,18 +242,22 @@ func (s *schemaReview) decide(r store.Row) (review.OpDecision, []string) {
 		return s.addProperty(id, op)
 	case "add_alias":
 		return s.addAlias(id, op)
-	case "set_key":
-		gid, gp := s.goldID(op["target"]), s.goldID(op["property"])
-		if a := s.g.Attributes[gp]; gp == "" || a == nil || !a.Key || gid == "" || !s.g.IsA(gid, a.Domain) {
-			return reject(id, "other"), []string{"delete"}
-		}
-	case "set_disjoint":
-		ga, gb := s.goldID(op["a"]), s.goldID(op["b"])
-		if !s.gdis[pairOf(ga, gb)] || ga == "" || gb == "" {
+	case "set_key", "set_disjoint":
+		if !s.holds(op) {
 			return reject(id, "other"), []string{"delete"}
 		}
 	}
 	return review.OpDecision{OpID: id, Action: "accept"}, nil
+}
+
+// holds tells whether the gold ontology has the key or the disjoint pair that an op states.
+func (s *schemaReview) holds(op registry.Op) bool {
+	if registry.Kind(op) == "set_disjoint" {
+		a, b := s.goldID(op["a"]), s.goldID(op["b"])
+		return a != "" && b != "" && s.gdis[pairOf(a, b)]
+	}
+	class, a := s.goldID(op["target"]), s.g.Attributes[s.goldID(op["property"])]
+	return class != "" && a != nil && a.Key && s.g.IsA(class, a.Domain)
 }
 
 // reject is a rejection with a reason.
@@ -466,7 +470,7 @@ func (s *schemaReview) addMissing(w *World) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	return len(res["failed"].([]any)), nil
+	return len(res.Failed), nil
 }
 
 // missingOps are the ops that add or re-parent what is missing.
@@ -533,7 +537,7 @@ func (s *schemaReview) result(w *World, n, failed int) (M, error) {
 	for _, k := range keys {
 		ok := 0
 		for _, x := range s.buckets[k] {
-			ok += b2i(x)
+			ok += metrics.Int(x)
 		}
 		unchanged += ok
 		byConf[k] = M{"n": len(s.buckets[k]), "accepted": ratio(ok, len(s.buckets[k]))}

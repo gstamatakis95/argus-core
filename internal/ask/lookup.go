@@ -778,18 +778,12 @@ func (r *run) lookup() (*Answer, error) {
 			}
 			return string(a.ValidFrom) < string(b.ValidFrom)
 		})
-		for _, f := range sorted {
-			r.lines = append(r.lines, fmt.Sprintf("- %s [%d]%s.", sentence(f, r.past), r.cites.n(f, "answer"),
-				periodTail(f)))
-		}
+		r.bullets(sorted)
 	case len(shown) == 1:
 		r.single(shown[0])
 	default:
 		r.lines = append(r.lines, fmt.Sprintf("**%d** facts on record match%s:", len(r.cand), r.scope))
-		for _, f := range shown {
-			r.lines = append(r.lines, fmt.Sprintf("- %s [%d]%s.", sentence(f, r.past), r.cites.n(f, "answer"),
-				periodTail(f)))
-		}
+		r.bullets(shown)
 	}
 	if len(r.cand) > len(shown) {
 		r.more = r.moreOf(len(r.cand) - len(shown))
@@ -808,6 +802,14 @@ func (r *run) lookup() (*Answer, error) {
 		r.timeline = tl
 	}
 	return r.finish()
+}
+
+// bullets lists facts, each with its number among the citations and its period.
+func (r *run) bullets(facts []Fact) {
+	for _, f := range facts {
+		r.lines = append(r.lines, fmt.Sprintf("- %s [%d]%s.", sentence(f, r.past), r.cites.n(f, "answer"),
+			periodTail(f)))
+	}
 }
 
 // settles tells whether a fact is about everything the question asks: each name, property, class and other word of the

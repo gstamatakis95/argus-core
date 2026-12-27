@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/gstamatakis95/argus-core/internal/knowledge/factview"
+	"github.com/gstamatakis95/argus-core/internal/knowledge/ontoview"
 	"github.com/gstamatakis95/argus-core/internal/search"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
@@ -56,7 +57,7 @@ func factQueryOf(c *call) (factQuery, error) {
 	if q.limit, err = c.qint("limit", 50); err != nil {
 		return q, err
 	}
-	q.limit = min(q.limit, 500)
+	q.limit = min(q.limit, mostRows)
 	if v := c.q("flagged", ""); v != "" {
 		b := c.qbool("flagged", false)
 		q.flagged = &b
@@ -415,13 +416,17 @@ func (g *API) addFacts(c *call) (any, error) {
 
 // newFact checks a new fact and builds its row (without its final valid_to and status).
 func (w *wb) newFact(body factNew) (store.Row, error) {
-	p, ok := w.o.Properties[body.PropertyID]
+	if err := cmp.Or(knowledge.CheckProperty(ontoview.View{O: w.o}, body.PropertyID),
+		knowledge.CheckStance(body.AssertionStatus)); err != nil {
+		return nil, err
+	}
+	p := w.o.Properties[body.PropertyID]
 	s, err := w.k.Entity(w.ctx, body.SubjectID)
 	if err != nil {
 		return nil, err
 	}
-	if !ok || s == nil {
-		return nil, notFoundErr(map[bool]string{true: body.PropertyID, false: body.SubjectID}[!ok])
+	if s == nil {
+		return nil, notFoundErr(body.SubjectID)
 	}
 	row := store.Row{"subject_id": s["id"], "property_id": p.ID, "object_id": nil, "value": nil, "value_norm": nil,
 		"assertion_status": body.AssertionStatus, "confidence": knowledge.SureOf(w.ctx), "speaker": nil,
@@ -440,8 +445,8 @@ func (w *wb) newFact(body factNew) (store.Row, error) {
 		}
 		row["object_id"] = ob["id"]
 	} else {
-		if body.Value == nil || body.Value == "" {
-			return nil, status(400, "a value is required")
+		if err := knowledge.CheckValue(body.Value); err != nil {
+			return nil, err
 		}
 		dt := p.Range
 		if dt == "string" {

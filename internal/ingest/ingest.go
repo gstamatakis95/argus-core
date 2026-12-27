@@ -7,11 +7,10 @@ package ingest
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
-	"sort"
 	"strings"
 
 	"github.com/gstamatakis95/argus-core/internal/ingest/parse"
@@ -68,6 +67,10 @@ type Options struct {
 	MaxMB    int                                      // fixed limit, zero means the effective settings' uploads.max_mb
 	Changed  func(ctx context.Context, s scope.Scope) // called after the feed grew, so that a reader need not poll
 	Index    search.Index                             // holds the passages for searching, in memory when nil
+	// Folders are the folders of this machine that SyncDirectory may read, with everything below them.
+	Folders []string
+	// PrivateHosts lets SyncConfluence reach a site inside the private network.
+	PrivateHosts bool
 	// Embedder makes the vectors of the scope in the context, from a hash of words when nil.
 	Embedder func(ctx context.Context) (index.Embedder, error)
 }
@@ -145,16 +148,13 @@ func (g *Ingest) latest(ctx context.Context, ref string) (store.Row, error) {
 
 // Ingest stores a document revision and returns its id. It is idempotent on identical content. A changed body
 // makes revision n+1 and supersedes the previous one. What no store can hold is taken out first (clean.go). The same
-// body with another period, or that cancels something else, stays the same revision (period.go).
+// body with another period, or that cancels something else, stays the same revision (period.go). A source without a
+// reference gets one from its text, so that two of them are two sources.
 func (g *Ingest) Ingest(ctx context.Context, raw parse.RawDoc) (string, error) {
-	raw = cleaned(raw)
-	body, edits, mapping := g.o.Redactor.Redact(raw.Body)
-	segs := make([]parse.Segment, len(raw.Segments))
-	for i, s := range raw.Segments {
-		s.Start, s.End = remap(s.Start, edits), remap(s.End, edits)
-		segs[i] = s
+	raw, mapping := redacted(g.o.Redactor, cleaned(raw))
+	if raw.SourceRef == "" {
+		raw.SourceRef = refOf(raw.Body)
 	}
-	raw.Body, raw.Segments = body, segs
 	var id string
 	err := g.alone(ctx, raw.SourceRef, len(cancelsOf(raw.SourceRef, raw.Meta)) > 0, func(ctx context.Context) error {
 		var err error
@@ -165,6 +165,12 @@ func (g *Ingest) Ingest(ctx context.Context, raw parse.RawDoc) (string, error) {
 		g.changed(ctx)
 	}
 	return id, err
+}
+
+// refOf is the reference of a source that came without one, the same for the same text.
+func refOf(body string) string {
+	sum := sha256.Sum256([]byte(body))
+	return "text:" + hex.EncodeToString(sum[:8])
 }
 
 // sourceLock names the lock that keeps two changes of one source apart: two new revisions, or one and a deletion.
@@ -280,47 +286,6 @@ func (g *Ingest) Content(ctx context.Context, content, format, ref, title string
 	}
 	telemetry.Count("argus.ingest.documents", 1, map[string]string{"format": format})
 	return id, nil
-}
-
-// SyncDirectory stores every readable file under a folder, in path order, and returns the document ids.
-func (g *Ingest) SyncDirectory(ctx context.Context, root string) ([]string, error) {
-	var paths []string
-	err := filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
-		if err == nil && !d.IsDir() && parse.KindOf(d.Name()) != "" {
-			paths = append(paths, p)
-		}
-		return err
-	})
-	if err != nil {
-		return nil, invalid("cannot read the folder: %v", err)
-	}
-	sort.Strings(paths)
-	dir, err := os.OpenRoot(root)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = dir.Close() }()
-	ids := make([]string, 0, len(paths))
-	for _, p := range paths {
-		rel, err := filepath.Rel(root, p)
-		if err != nil {
-			return nil, err
-		}
-		data, err := dir.ReadFile(rel)
-		if err != nil {
-			return nil, err
-		}
-		raw, err := parse.Bytes(ctx, filepath.Base(p), data, "")
-		if err != nil {
-			return nil, err
-		}
-		id, err := g.Ingest(ctx, raw)
-		if err != nil {
-			return nil, err
-		}
-		ids = append(ids, id)
-	}
-	return ids, nil
 }
 
 // firstLine is the first line of a message.

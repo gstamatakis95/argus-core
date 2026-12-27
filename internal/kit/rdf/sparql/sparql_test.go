@@ -215,3 +215,42 @@ func TestBlankNodesOfTwoGraphsStayApart(t *testing.T) {
 		}
 	}
 }
+
+// doubling is a question that joins a value with itself n times over, with an operation of two operands.
+func doubling(n int, operation string) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "SELECT ?v%d { BIND(12345 AS ?n) BIND(STR(?n) AS ?s) BIND(%s AS ?v0) ", n,
+		map[bool]string{true: "?n", false: "?s"}[strings.Contains(operation, "*")])
+	for i := range n {
+		v := fmt.Sprintf("?v%d", i)
+		fmt.Fprintf(&b, "BIND(%s AS ?v%d) ", strings.ReplaceAll(operation, "?v", v), i+1)
+	}
+	return b.String() + "}"
+}
+
+// TestLongValues: a question whose texts double at each step is refused before it takes much memory, and a short
+// chain of the same is answered.
+func TestLongValues(t *testing.T) {
+	d := load(t)
+	for _, operation := range []string{"CONCAT(?v, ?v)", `REPLACE(?v, "(.)", "$1$1")`,
+		"COALESCE(CONCAT(?v, ?v), ?v)"} {
+		a, err := d.Query(t.Context(), doubling(4, operation))
+		if err != nil || len(a.Rows) != 1 || a.Rows[0][0] == nil || len(*a.Rows[0][0]) < 60 {
+			t.Errorf("%s, 4 times: %+v, %v", operation, a, err)
+		}
+		_, err = d.Query(t.Context(), doubling(40, operation))
+		if !errors.Is(err, sparql.ErrInvalid) || !strings.Contains(err.Error(), "MB of text") {
+			t.Errorf("%s, 40 times: %v", operation, err)
+		}
+	}
+	joined := `SELECT (GROUP_CONCAT(?a; SEPARATOR="` + strings.Repeat("x", 60000) + `") AS ?all) {
+		VALUES ?a { 1 2 3 4 5 6 7 8 9 10 11 12 } VALUES ?b { 1 2 3 4 5 6 7 8 9 10 11 12 }
+		VALUES ?c { 1 2 3 4 5 6 7 8 9 10 11 12 } }`
+	if _, err := d.Query(t.Context(), joined); !errors.Is(err, sparql.ErrInvalid) {
+		t.Errorf("a long separator: %v", err)
+	}
+	if _, err := d.Query(t.Context(), `SELECT ?x { BIND(REPLACE("a", "a", CONCAT("b", "c")) AS ?x) }`); !errors.Is(err,
+		sparql.ErrInvalid) {
+		t.Errorf("a replacement that is worked out: %v", err)
+	}
+}

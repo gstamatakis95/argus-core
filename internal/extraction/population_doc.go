@@ -115,14 +115,8 @@ func (pp *population) document(ctx context.Context, dx *DocExtraction) error {
 	}
 	pp.mentions(dx, entOf)
 	for _, pl := range plans {
-		sid, oid := entOf[pl.sk], ""
-		if pl.ok != "" {
-			oid = entOf[pl.ok]
-		}
-		if pl.inv {
-			sid, oid = oid, sid
-		}
-		if sid == "" || (pl.ok != "" && oid == "") {
+		sid, oid, ok := pl.ends(entOf)
+		if !ok {
 			pp.inc("unresolved_facts", 1)
 			continue
 		}
@@ -132,6 +126,18 @@ func (pp *population) document(ctx context.Context, dx *DocExtraction) error {
 		}
 	}
 	return nil
+}
+
+// ends are the entities a planned fact goes from and to, false when one of them was not found.
+func (pl planned) ends(entOf map[string]string) (string, string, bool) {
+	sid, oid := entOf[pl.sk], ""
+	if pl.ok != "" {
+		oid = entOf[pl.ok]
+	}
+	if pl.inv {
+		sid, oid = oid, sid
+	}
+	return sid, oid, sid != "" && (pl.ok == "" || oid != "")
 }
 
 // typesOf counts the classes each name is given in the document. What the text says of a name counts before the label

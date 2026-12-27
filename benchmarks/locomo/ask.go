@@ -14,11 +14,13 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/gstamatakis95/argus-core/benchmarks/public"
 	testsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/answertests/v1"
 )
 
 // The reasons why an answer was not right, in the order of the pipeline.
 const (
+	madeUp    = "argus answered what nobody said"
 	askedBack = "argus asked back which one was meant"
 	neverRead = "no fact was read from the message"
 	notFound  = "a fact was read and not found"
@@ -176,9 +178,12 @@ func answerOf(name string, q question, r *testsv1.Result) answer {
 	return a
 }
 
-// cause finds the first step of the pipeline that lost a message with a part of the answer, unless argus did not answer
-// and asked which thing of that name was meant.
+// cause finds the first step of the pipeline that lost a message with a part of the answer, unless there was nothing to
+// answer, or argus did not answer and asked which thing of that name was meant.
 func (l *loader) cause(q question, a answer, quotes map[string][]string) string {
+	if q.kind == public.Unsaid {
+		return madeUp
+	}
 	if a.Status == "ambiguous" {
 		return askedBack
 	}

@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/gstamatakis95/argus-core/internal/alerts"
@@ -324,17 +325,9 @@ func (g *API) stale(ctx context.Context, rv *review.Review, targets map[string]b
 	if len(last) == 0 {
 		return nil, nil
 	}
-	best := last[0]
-	for _, h := range last[1:] {
-		if h.at > best.at {
-			best = h
-		}
-	}
+	best := newest(last)
 	if best.by == actor {
 		return nil, nil
-	}
-	if best.kind == "tag" && last[0].kind == "op" && last[0].by == best.by {
-		best = last[0]
 	}
 	text := "Marked it " + strings.ToLower(store.Str(best.row, "tag"))
 	if best.kind == "op" {
@@ -345,6 +338,15 @@ func (g *API) stale(ctx context.Context, rv *review.Review, targets map[string]b
 		text = describeOp(store.Map(best.row, "op"), w.label)
 	}
 	return map[string]any{"by": best.by, "at": best.at, "text": text}, nil
+}
+
+// newest is the last of the changes. When the op that leads them is by the same person, it says more than a tag.
+func newest(hits []staleHit) staleHit {
+	best := slices.MaxFunc(hits, func(a, b staleHit) int { return strings.Compare(a.at, b.at) })
+	if best.kind == "tag" && hits[0].kind == "op" && hits[0].by == best.by {
+		return hits[0]
+	}
+	return best
 }
 
 // lastOp is the newest person's op since seen, in either log, that touches one of the targets.

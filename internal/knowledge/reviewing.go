@@ -278,14 +278,8 @@ func schemaViolations(o Ontology, cls map[string]string, p Property, a store.Row
 		}
 		return v, upd
 	}
-	dt := p.Range
-	if dt == "string" {
-		dt = ""
-	}
-	dtype, vn := Normalize(a["value"], dt)
-	if p.Range == "string" && dtype != "string" {
-		_, vn = Normalize(a["value"], "")
-	} else if !Compatible(p.Range, dtype) {
+	dtype, vn := normalized(p, a["value"])
+	if p.Range != "string" && !Compatible(p.Range, dtype) {
 		v = append(v, fmt.Sprintf("datatype: expected %s, got %s", p.Range, dtype))
 	}
 	if p.Range == "enum" && len(p.EnumValues) > 0 && !slices.Contains(p.EnumValues, vn) {

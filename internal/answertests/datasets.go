@@ -400,6 +400,11 @@ func tidyChecks(c *pb.Checks) error {
 	if strings.TrimSpace(c.Answer) == "" {
 		c.Answer = ""
 	}
+	return checkExpected(c)
+}
+
+// checkExpected says what is wrong with what the tidied checks of a question expect.
+func checkExpected(c *pb.Checks) error {
 	expects := c.Answer != "" || len(c.Statements) > 0 || len(c.Facts) > 0
 	if c.Unknown && expects {
 		return refuse(ErrInvalid, "a question argus should not be able to answer cannot expect an answer too")

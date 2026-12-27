@@ -13,8 +13,6 @@ import (
 	"sync"
 	"time"
 
-	"golang.org/x/time/rate"
-
 	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
 	port "github.com/gstamatakis95/argus-core/ports/llmgateway"
 )
@@ -39,11 +37,11 @@ const rests = 5
 // paced is a model whose requests are spread evenly over time.
 type paced struct {
 	live port.Generator
-	by   map[string]*rate.Limiter
+	pace Pace
 	rest time.Duration
 
-	mu    sync.Mutex
-	until map[string]time.Time
+	mu   sync.Mutex
+	free map[string]time.Time // when the next request to a model may be sent
 }
 
 // Over puts the pace in front of a model.
@@ -53,11 +51,7 @@ func (p Pace) Over(live port.Generator) port.Generator {
 
 // over is Over with the length of a rest.
 func (p Pace) over(live port.Generator, rest time.Duration) *paced {
-	g := &paced{live: live, by: map[string]*rate.Limiter{}, rest: rest, until: map[string]time.Time{}}
-	for model, rpm := range p {
-		g.by[model] = rate.NewLimiter(rate.Every(time.Minute/time.Duration(rpm)), 1)
-	}
-	return g
+	return &paced{live: live, pace: p, rest: rest, free: map[string]time.Time{}}
 }
 
 // Generate waits for the model's turn, then asks it, again after a rest while the provider is busy.
@@ -72,29 +66,33 @@ func (g *paced) Generate(ctx context.Context, req *gatewayv1.GenerateRequest) (*
 		if !errors.As(err, &busy) || i == rests {
 			return resp, err
 		}
-		g.mu.Lock()
-		g.until[model] = time.Now().Add(g.rest)
-		g.mu.Unlock()
+		g.book(model, g.rest, 0)
 	}
 }
 
 // turn waits until the model has rested and it is the request's turn.
 func (g *paced) turn(ctx context.Context, model string) error {
-	for {
-		g.mu.Lock()
-		left := time.Until(g.until[model])
-		g.mu.Unlock()
-		if left <= 0 {
-			break
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(left):
-		}
+	var every time.Duration
+	if rpm := g.pace[model]; rpm > 0 {
+		every = time.Minute / time.Duration(rpm)
 	}
-	if l := g.by[model]; l != nil {
-		return l.Wait(ctx)
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(time.Until(g.book(model, 0, every))):
+		return nil
 	}
-	return nil
+}
+
+// book gives out the next moment that a model is free, at least so far from now, and keeps it busy for a while from
+// then on.
+func (g *paced) book(model string, from, busy time.Duration) time.Time {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	at := time.Now().Add(from)
+	if free := g.free[model]; free.After(at) {
+		at = free
+	}
+	g.free[model] = at.Add(busy)
+	return at
 }

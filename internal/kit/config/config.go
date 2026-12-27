@@ -34,6 +34,7 @@ type Config struct {
 	Files        string      `yaml:"files"`
 	Vocabularies string      `yaml:"vocabularies"`
 	Prompts      string      `yaml:"prompts"`
+	SyncFolders  []string    `yaml:"sync_folders"` // the only folders of this machine that a sync may read
 	ReadMemoryMB int         `yaml:"read_memory_mb"`
 	Settings     Settings    `yaml:"settings"`
 	SignIn       SignIn      `yaml:"sign_in"`
@@ -120,7 +121,8 @@ type Rerank struct {
 	Key string `yaml:"-"`
 }
 
-// Automations holds the limits of the rules on graph changes.
+// Automations holds the limits of the rules on graph changes. PrivateHosts lets every address that somebody types in be
+// inside the private network: web hooks, MCP servers and Confluence sites.
 type Automations struct {
 	BudgetUSD    float64 `yaml:"budget_usd"`
 	PrivateHosts bool    `yaml:"private_hosts"`
@@ -235,19 +237,27 @@ func (c *Config) check() error {
 	for i := range c.Models.Providers {
 		p := &c.Models.Providers[i]
 		p.Name = cmp.Or(p.Name, p.Kind)
-		switch {
-		case !slices.Contains([]string{Anthropic, OpenAI, Bedrock, HTTP, Plugin}, p.Kind):
-			return fmt.Errorf("models.providers: %q is no kind: use anthropic, openai, bedrock, http or plugin", p.Kind)
-		case p.Name != p.Kind && p.Kind != OpenAI && p.Kind != HTTP:
-			return fmt.Errorf("models.providers: %s cannot have a name of its own", p.Kind)
-		case seen[p.Name] && p.Kind != Plugin:
-			return fmt.Errorf("models.providers: two are called %q, give one another name", p.Name)
-		case p.Kind == Bedrock && p.Region == "":
-			return fmt.Errorf("models.providers: %s needs a region", p.Name)
-		case (p.Kind == HTTP || p.Kind == Plugin) && p.URL == "":
-			return fmt.Errorf("models.providers: %s needs a url", p.Name)
+		if err := p.check(seen[p.Name]); err != nil {
+			return fmt.Errorf("models.providers: %w", err)
 		}
 		seen[p.Name] = true
+	}
+	return nil
+}
+
+// check refuses a provider that cannot work. Taken says that another one has its name.
+func (p *Provider) check(taken bool) error {
+	switch {
+	case !slices.Contains([]string{Anthropic, OpenAI, Bedrock, HTTP, Plugin}, p.Kind):
+		return fmt.Errorf("%q is no kind: use anthropic, openai, bedrock, http or plugin", p.Kind)
+	case p.Name != p.Kind && p.Kind != OpenAI && p.Kind != HTTP:
+		return fmt.Errorf("%s cannot have a name of its own", p.Kind)
+	case taken && p.Kind != Plugin:
+		return fmt.Errorf("two are called %q, give one another name", p.Name)
+	case p.Kind == Bedrock && p.Region == "":
+		return fmt.Errorf("%s needs a region", p.Name)
+	case (p.Kind == HTTP || p.Kind == Plugin) && p.URL == "":
+		return fmt.Errorf("%s needs a url", p.Name)
 	}
 	return nil
 }

@@ -339,7 +339,7 @@ func scoreTriples(s *Schema, preds Preds, gold []DocTriples, minConf float64,
 				relOrder = append(relOrder, t.R)
 			}
 			c[1]++
-			c[0] += b2f(hit[t])
+			c[0] += metrics.Float(hit[t])
 		}
 	}
 	out := PRFCounts(counts, 1000, 13)

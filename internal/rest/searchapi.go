@@ -19,30 +19,13 @@ func (g *API) searchRoutes() {
 	g.handle("GET /search/similar/{id}", access.OntologyRead, g.searchSimilar)
 }
 
-// kindList reads the comma-separated kinds parameter.
-func (c *call) kindList() []string {
-	var out []string
-	for k := range strings.SplitSeq(c.q("kinds", ""), ",") {
-		if k != "" {
-			out = append(out, k)
-		}
-	}
-	return out
-}
-
 // searchFilters are the exact-match filters that make sense for each kind.
 func searchFilters(c *call) map[string]map[string]any {
 	ents, facts, chunks, schema := map[string]any{}, map[string]any{}, map[string]any{}, map[string]any{}
 	if v := c.q("class_id", ""); v != "" {
 		ents["class_path"], facts["classes"] = v, v
 	}
-	var rv []string
-	for r := range strings.SplitSeq(strings.ToUpper(c.q("review", "")), ",") {
-		if r != "" {
-			rv = append(rv, r)
-		}
-	}
-	if len(rv) > 0 {
+	if rv := commas(strings.ToUpper(c.q("review", ""))); len(rv) > 0 {
 		ents["review"], facts["review"], schema["review"] = rv, rv, rv
 	}
 	if v := c.q("property_id", ""); v != "" {
@@ -74,7 +57,7 @@ func (g *API) searchRoute(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return b.Search(c.ctx, search.Request{Q: c.q("q", ""), Kinds: c.kindList(), Mode: c.q("mode", "hybrid"),
+	return b.Search(c.ctx, search.Request{Q: c.q("q", ""), Kinds: commas(c.q("kinds", "")), Mode: c.q("mode", "hybrid"),
 		Limit: max(1, min(limit, 200)), Filters: searchFilters(c), BudgetTokens: tokens,
 		Trace: c.qbool("trace", false), Recipe: c.q("recipe", ""), Reranker: c.q("reranker", ""),
 		Center: c.q("center", ""), When: search.When{ValidAt: c.q("valid_at", ""), TxAt: c.q("tx_at", ""),
@@ -97,7 +80,7 @@ func (g *API) searchReindex(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return b.Reindex(c.ctx, c.kindList())
+	return b.Reindex(c.ctx, commas(c.q("kinds", "")))
 }
 
 // searchSimilar answers GET /search/similar/{id}.

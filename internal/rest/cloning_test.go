@@ -159,22 +159,7 @@ func TestCloning(t *testing.T) {
 func cloneNowAndThen(t *testing.T, l *cloneLab) {
 	ctx := context.Background()
 	before, had := tick(), l.facts("default")
-	docs, err := l.d.Docs.List(ctx, documents.Query{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, d := range docs {
-		code, v := l.call("DELETE", "/documents/"+d.ID, "default", nil)
-		if code != http.StatusOK {
-			t.Fatal(code, v)
-		}
-		if l.facts("default") < had {
-			break
-		}
-	}
-	if l.facts("default") >= had {
-		t.Fatal("removing sources changed nothing, so the test proves nothing")
-	}
+	l.loseFacts(ctx)
 	code, v := l.clones(map[string]any{"name": "now", "title": "As it is"},
 		map[string]any{"name": "then", "as_of": before})
 	if code != http.StatusAccepted || l.entry("now").State != namespaces.Cloning {
@@ -198,6 +183,25 @@ func cloneNowAndThen(t *testing.T, l *cloneLab) {
 		t.Errorf("the clone cannot be searched: %s", hits)
 	}
 	l.apart(ctx)
+}
+
+// loseFacts removes sources until facts go with one.
+func (l *cloneLab) loseFacts(ctx context.Context) {
+	l.t.Helper()
+	docs, err := l.d.Docs.List(ctx, documents.Query{})
+	if err != nil {
+		l.t.Fatal(err)
+	}
+	had := l.facts("default")
+	for _, d := range docs {
+		if code, v := l.call("DELETE", "/documents/"+d.ID, "default", nil); code != http.StatusOK {
+			l.t.Fatal(code, v)
+		}
+		if l.facts("default") < had {
+			return
+		}
+	}
+	l.t.Fatal("removing sources changed nothing, so the test proves nothing")
 }
 
 // apart checks that a clone answers for the past as its source does and does not feel the source's changes.

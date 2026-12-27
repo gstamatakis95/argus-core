@@ -56,43 +56,28 @@ func HMean(a, b float64) float64 {
 	return 2 * a * b / (a + b)
 }
 
-// Mean is numpy's mean: pairwise summation over blocks, divided by the count.
+// Mean is the average, not a number when there is nothing to average.
 func Mean(xs []float64) float64 {
 	if len(xs) == 0 {
 		return math.NaN()
 	}
-	return pairwise(xs) / float64(len(xs))
+	sum := 0.0
+	for _, x := range xs {
+		sum += x
+	}
+	return sum / float64(len(xs))
 }
 
-// pairwise is numpy's pairwise sum.
-func pairwise(a []float64) float64 {
-	n := len(a)
-	switch {
-	case n < 8:
-		s := 0.0
-		for _, x := range a {
-			s += x
-		}
-		return s
-	case n <= 128:
-		var r [8]float64
-		copy(r[:], a[:8])
-		i := 8
-		for ; i < n-(n%8); i += 8 {
-			for k := range 8 {
-				r[k] += a[i+k]
-			}
-		}
-		s := ((r[0] + r[1]) + (r[2] + r[3])) + ((r[4] + r[5]) + (r[6] + r[7]))
-		for ; i < n; i++ {
-			s += a[i]
-		}
-		return s
+// Int is 1 for true.
+func Int(b bool) int {
+	if b {
+		return 1
 	}
-	h := n / 2
-	h -= h % 8
-	return pairwise(a[:h]) + pairwise(a[h:])
+	return 0
 }
+
+// Float is 1 for true.
+func Float(b bool) float64 { return float64(Int(b)) }
 
 // Parents maps each class to its parent ("" for none).
 type Parents = map[string]string
@@ -291,7 +276,7 @@ func ECE(conf []float64, correct []bool) M {
 			}
 			if in {
 				cs = append(cs, c)
-				ok = append(ok, b2f(correct[i]))
+				ok = append(ok, Float(correct[i]))
 			}
 		}
 		if len(cs) == 0 {
@@ -302,14 +287,6 @@ func ECE(conf []float64, correct []bool) M {
 		out = append(out, M{"lo": lo, "hi": hi, "n": len(cs), "confidence": Round(avg, 4), "accuracy": Round(acc, 4)})
 	}
 	return M{"ece": Round(total, 4), "bins": out}
-}
-
-// b2f is 1 for true.
-func b2f(b bool) float64 {
-	if b {
-		return 1
-	}
-	return 0
 }
 
 // Counts are one document's true positives, predictions and gold items.

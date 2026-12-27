@@ -1,6 +1,7 @@
-// Streaming calls. The hooks run before the first event and after the last. A stream that has sent an event is
-// never retried or moved to another provider, since the caller has already seen part of an answer. One that breaks off
-// ends with its error and no done event. What it had used by then is still recorded as spend.
+// Streaming calls. The hooks run before the first event and after the last. A stream that failed before its first event
+// moves on to the next provider of the route when an error hook would try the call again. Once it has sent an event it
+// is never moved or tried again, since the caller has already seen part of an answer. One that breaks off ends with its
+// error and no done event. What it had used by then is still recorded as spend.
 
 package llmgateway
 
@@ -18,20 +19,36 @@ import (
 func (s *Gateway) Stream(ctx context.Context, req *gatewayv1.GenerateRequest, emit func(
 	*gatewayv1.StreamEvent) error) error {
 	m := s.prepareGenerate(ctx, req)
-	route := s.route(withProvider(req.GetContext(), m), gatewayv1.Capability_CAPABILITY_GENERATE)
+	cc := withProvider(req.GetContext(), m)
+	route := s.route(cc, gatewayv1.Capability_CAPABILITY_GENERATE)
 	if len(route) == 0 {
 		return ErrNoProvider
 	}
-	p := route[0]
-	call := &Call{Capability: gatewayv1.Capability_CAPABILITY_GENERATE, Context: req.GetContext(), Model: m.GetModel(),
-		Provider: p.Info().GetName(), Request: req, Started: time.Now(), Attempt: 1,
-		price: s.priceOf(p, gatewayv1.Capability_CAPABILITY_GENERATE), named: namerOf(p)}
+	var err error
+	for i, p := range route {
+		call, got := s.callOf(p, gatewayv1.Capability_CAPABILITY_GENERATE, cc, m.GetModel(), req), &produced{}
+		call.Attempt, call.More = 1, i < len(route)-1
+		var next Decision
+		if next, err = s.streamOnce(ctx, p, call, got, emit); next == Fail || got.some || ctx.Err() != nil {
+			return err
+		}
+	}
+	return err
+}
+
+// streamOnce streams from one provider. When it fails, the decision is what the error hooks want done.
+func (s *Gateway) streamOnce(ctx context.Context, p Provider, call *Call, got *produced,
+	emit func(*gatewayv1.StreamEvent) error) (Decision, error) {
+	call.Started = time.Now()
 	if err := s.before(ctx, call); err != nil {
 		call.Err, call.Response = err, nil
-		return errors.Join(err, s.finished(ctx, call))
+		next := Fail
+		if errors.Is(err, ErrLimited) {
+			next = Fallback
+		}
+		return next, errors.Join(err, s.finished(ctx, call))
 	}
 	call.Started = time.Now()
-	got := &produced{}
 	err := s.streamFrom(ctx, p, call, func(ev *gatewayv1.StreamEvent) error {
 		got.note(ev)
 		return emit(ev)
@@ -41,24 +58,24 @@ func (s *Gateway) Stream(ctx context.Context, req *gatewayv1.GenerateRequest, em
 	}
 	call.Response = got.done
 	call.Err = s.after(ctx, call)
-	return errors.Join(call.Err, s.finished(ctx, call))
+	return Fail, errors.Join(call.Err, s.finished(ctx, call))
 }
 
 // brokeOff ends a call whose stream failed, or whose caller went away. What the provider had used by then is recorded
 // also when the caller's context has ended.
-func (s *Gateway) brokeOff(ctx context.Context, call *Call, got *produced, err error) error {
+func (s *Gateway) brokeOff(ctx context.Context, call *Call, got *produced, err error) (Decision, error) {
 	ctx = context.WithoutCancel(ctx)
 	call.Err, call.Response, call.Usage = err, nil, usedBy(call, got, err)
+	var failed error
 	if call.Usage != nil {
-		if failed := s.afterBroken(ctx, call); failed != nil {
-			err = errors.Join(err, failed)
-		}
+		failed = s.afterBroken(ctx, call)
 	}
-	if failed := s.finished(ctx, call); failed != nil {
-		err = errors.Join(err, failed)
+	failed = errors.Join(failed, s.finished(ctx, call))
+	next, _ := s.onError(ctx, call)
+	if failed != nil {
+		return Fail, errors.Join(err, failed)
 	}
-	s.onError(ctx, call)
-	return err
+	return next, err
 }
 
 // afterBroken runs the AfterBrokenStream hooks.
@@ -73,8 +90,8 @@ func (s *Gateway) afterBroken(ctx context.Context, call *Call) error {
 	return nil
 }
 
-// usedBy is what a broken stream has used: what the provider said, in its answer or on the error, else an estimate at
-// the price of the model. It is nil when nothing came out.
+// usedBy is what a failed call has used: what the provider said, in its answer or on the error, else an estimate at the
+// price of the model. It is nil when nothing came out, unless the provider had the request and its answer got lost.
 func usedBy(call *Call, got *produced, err error) *gatewayv1.Usage {
 	paid := paidFor(err)
 	switch {
@@ -82,11 +99,10 @@ func usedBy(call *Call, got *produced, err error) *gatewayv1.Usage {
 		return got.done.GetUsage()
 	case paid != nil:
 		return paid
-	case !got.some:
+	case !got.some && !lost(err):
 		return nil
 	}
-	u := &gatewayv1.Usage{InputTokens: EstimatePrompt(call.Request.(*gatewayv1.GenerateRequest)),
-		OutputTokens: tokensIn(got.chars)}
+	u := &gatewayv1.Usage{InputTokens: tokens32(promptTokens(call.Request)), OutputTokens: tokensIn(got.chars)}
 	call.priced(u)
 	return u
 }

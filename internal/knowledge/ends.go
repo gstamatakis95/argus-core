@@ -94,6 +94,14 @@ func (k *Knowledge) endAt(ctx context.Context, o store.Row, end string) error {
 	return err
 }
 
+// sooner is the first of two ends, of which the first may be open.
+func sooner(end, other string) string {
+	if end == "" {
+		return other
+	}
+	return min(end, other)
+}
+
 // place finds where an asserted value of a single-valued property that a person decided on fits: it ends the values
 // that held when it starts and returns the fact's own end, at the start of the next value, with its features. A value
 // that starts later is left alone. An undated fact holds from today, as far as the others are concerned, and one that
@@ -114,8 +122,8 @@ func (k *Knowledge) place(ctx context.Context, a store.Row) (string, map[string]
 		of, ot := store.Str(o, "valid_from"), store.Str(o, "valid_to")
 		switch {
 		case of > end:
-			if from != "" && (vt == "" || of < vt) {
-				vt = of
+			if from != "" {
+				vt = sooner(vt, of)
 			}
 		case ot == "" || (from != "" && ot > end && !store.Bool(o, "locked")):
 			if err := k.endAt(ctx, o, end); err != nil {

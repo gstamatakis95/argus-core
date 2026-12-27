@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode"
@@ -103,21 +104,36 @@ func factText(f *pb.Fact) string {
 // cites says whether a citation is an expected fact.
 func cites(c *pb.Citation, f *pb.Fact) bool {
 	property := f.Property == "" || plain(f.Property) == plain(c.Property) || plain(f.Property) == plain(c.PropertyId)
-	return c.Kind == checkFact && !c.Denied && property && plain(f.Value) == plain(c.Value) &&
+	return c.Kind == checkFact && !c.Denied && property && sameValue(f.Value, c.Value) &&
 		(f.Subject == "" || plain(f.Subject) == plain(c.Subject))
 }
 
-// plain reduces a name or value to its letters and digits in lower case, so that writing it a little differently does
-// not matter. Signs that change a number stay.
+// thousands finds a comma that only groups the digits of a number.
+var thousands = regexp.MustCompile(`(\d),(\d{3})\b`)
+
+// sameValue compares two values. In one with a digit every sign counts, since it may tell a range, a date or a currency
+// from another, so only case, spacing and the commas of thousands may differ.
+func sameValue(a, b string) bool {
+	if !strings.ContainsFunc(a+b, unicode.IsDigit) {
+		return plain(a) == plain(b)
+	}
+	tidy := func(s string) string {
+		return thousands.ReplaceAllString(strings.ToLower(strings.Join(strings.Fields(s), " ")), "$1$2")
+	}
+	return tidy(a) == tidy(b)
+}
+
+// plain reduces a name to its letters and digits in lower case, so that writing it a little differently does not
+// matter. A plus or a hash after a letter stays, as in C++ and C#.
 func plain(s string) string {
 	var b strings.Builder
-	rs := []rune(strings.ToLower(s))
-	for i, r := range rs {
-		digit := i+1 < len(rs) && unicode.IsDigit(rs[i+1])
-		sign := digit && (r == '.' || r == '-' && (i == 0 || unicode.IsSpace(rs[i-1])))
-		if unicode.IsLetter(r) || unicode.IsDigit(r) || sign || r == '%' {
+	last := ' '
+	for _, r := range strings.ToLower(s) {
+		sign := (r == '+' || r == '#') && (unicode.IsLetter(last) || last == r)
+		if unicode.IsLetter(r) || unicode.IsDigit(r) || sign {
 			b.WriteRune(r)
 		}
+		last = r
 	}
 	return b.String()
 }

@@ -4,6 +4,7 @@
 package rules
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -70,11 +71,8 @@ func (r *Rules) save(ctx context.Context, by, id, src string, head *flow.Rule, s
 		}
 	}
 	now := store.Now()
-	title := head.Title
-	if title == "" {
-		title = head.Name
-	}
-	vals := store.Row{"title": title, "summary": head.Summary, "draft": src, "updated_at": now, "updated_by": by}
+	vals := store.Row{"title": cmp.Or(head.Title, head.Name), "summary": head.Summary, "draft": src, "updated_at": now,
+		"updated_by": by}
 	if there && store.Str(row, "source") == src {
 		vals["draft"] = nil
 	}
@@ -340,14 +338,17 @@ func (r *Rules) uses(ctx context.Context, w flow.World, tool func(name string) b
 	return out, nil
 }
 
-// Resume publishes the live rules again and takes the matches that were left, when the scope has rules at all. A
-// process calls it when it starts to work.
+// Resume publishes the live rules again, takes the matches that were left and ends the waiting of runs whose job is
+// dead, when the scope has rules at all. A process calls it when it starts to work.
 func (r *Rules) Resume(ctx context.Context) error {
 	n, err := r.st.Count(ctx, rulesTable, expr.Ne("state", Draft))
 	if err != nil || n == 0 {
 		return err
 	}
 	if err := r.Sync(ctx); err != nil {
+		return err
+	}
+	if err := r.revive(ctx); err != nil {
 		return err
 	}
 	_, err = r.Follow(ctx)

@@ -26,9 +26,6 @@ var (
 	tInteger = map[string]any{"type": "integer"}
 )
 
-// statuses are the ways a text can put a fact.
-var statuses = []string{"asserted", "negated", "hypothetical", "requested"}
-
 // tEnum is a string schema with fixed values.
 func tEnum(vals ...string) map[string]any {
 	return map[string]any{"type": "string", "enum": strsAny(vals)}
@@ -50,7 +47,7 @@ func extractSchema(timed bool) map[string]any {
 	fact := map[string]any{"subject": tString, "subject_type": tString, "predicate": tString, "object": tString,
 		"object_type": tString, "value": tString,
 		"datatype": tEnum("", "string", "integer", "number", "money", "date", "boolean"),
-		"status":   tEnum(statuses...), "quote": tString, "sentence": tString, "speaker": tString,
+		"status":   tEnum(knowledge.Stances...), "quote": tString, "sentence": tString, "speaker": tString,
 		"confidence": tNumber}
 	if timed {
 		fact["valid_from"], fact["valid_to"], fact["time_phrase"] = tString, tString, tString
@@ -337,7 +334,7 @@ func (b *Model) rawFact(ch Chunk, f map[string]any) *RawFact {
 		return nil
 	}
 	status := cmp.Or(strings.ToLower(strings.TrimSpace(gstr(f, "status"))), "asserted")
-	if !slices.Contains(statuses, status) {
+	if !slices.Contains(knowledge.Stances, status) {
 		b.failed("extract", "unknown_status")
 		return nil
 	}
@@ -370,21 +367,10 @@ func (b *Model) validTime(rf *RawFact, f map[string]any, text, value string) {
 		return
 	}
 	why := ""
-	days := [2]string{}
-	for i, v := range []string{vf, vt} {
-		if v == "" {
-			continue
-		}
-		d, err := time.Parse("2006-01-02", v)
-		if err != nil {
-			why = "bad_date"
-			break
-		}
-		days[i] = d.Format("2006-01-02")
-	}
 	switch {
-	case why != "":
-	case days[0] != "" && days[1] != "" && days[0] >= days[1]:
+	case !isDay(vf) || !isDay(vt):
+		why = "bad_date"
+	case vf != "" && vt != "" && vf >= vt:
 		why = "empty_interval"
 	case phrase == "" || !strings.Contains(textutil.NormText(text), textutil.NormText(phrase)):
 		why = "no_phrase"
@@ -399,7 +385,13 @@ func (b *Model) validTime(rf *RawFact, f map[string]any, text, value string) {
 		return
 	}
 	b.st.timeStats["kept"]++
-	rf.ValidFrom, rf.ValidTo, rf.TimePhrase, rf.TimeRead = days[0], days[1], phrase, "read"
+	rf.ValidFrom, rf.ValidTo, rf.TimePhrase, rf.TimeRead = vf, vt, phrase, "read"
+}
+
+// isDay tells whether a model gave a day of the calendar, or none.
+func isDay(s string) bool {
+	_, err := time.Parse(time.DateOnly, s)
+	return s == "" || err == nil
 }
 
 // CanonTypes is one global pass over every type word: label to canonical label, kind and parent.

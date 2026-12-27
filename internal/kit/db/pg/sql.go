@@ -333,11 +333,14 @@ func decode(kind db.ColType, v any) any {
 }
 
 // encode prepares a value for a column. A string bound for a JSON column is sent as a JSON string, since the
-// driver would take its text for JSON. Times travel as text too, and Postgres reads them in UTC.
+// driver would take its text for JSON. Times travel as text too, and Postgres reads them in UTC. A text is cleaned.
 func encode(t *db.Table, col string, v any) any {
 	kind := t.TypeOf(col)
 	if v == "" && db.Timed(kind) {
 		return nil
+	}
+	if s, ok := v.(string); ok && kind == db.Text {
+		return db.CleanText(s)
 	}
 	if v == nil || kind != db.JSON {
 		return v

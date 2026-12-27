@@ -144,6 +144,11 @@ func (c *cascade) refit(ctx context.Context, id string) error {
 	if was != "" {
 		a["status"] = was
 	}
+	return c.fitAll(ctx, a, parts)
+}
+
+// fitAll gives a fact the first period that its evidence covers, and each further one to a fact of its own.
+func (c *cascade) fitAll(ctx context.Context, a store.Row, parts []stretch) error {
 	periods := covered(parts)
 	if err := c.fit(ctx, a, periods[0]); err != nil {
 		return err

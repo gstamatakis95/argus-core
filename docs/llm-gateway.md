@@ -45,7 +45,7 @@ The answer of a step has a fixed form, which the code reads. A prompt can change
 | `openai` | `OPENAI_API_KEY`, or an entry with a `url` under `models.providers` for any server that speaks the same API |
 | Your own | About 100 lines of Go, or a [plug-in in any language](../examples/llm-plugin/README.md) |
 
-`models.routes` lists them in order of preference. If the first fails, the next one is tried.
+`models.routes` lists them in order of preference. If the first fails, the next one is tried. A stream moves on only while nothing of its answer has arrived.
 
 ### OpenRouter
 
@@ -129,11 +129,11 @@ Three things to know:
 
 - **Prices.** The cap can only count what has a price. A model that is neither a Claude model nor in `models.prices` counts for nothing before its call. If its provider reports a cost, that cost counts afterwards, so calls at the same time can then pass the cap. OpenRouter does report one, so its real charges are what the ledger shows.
 - **Crashes.** What a process had set aside when it died counts for a while longer: 15 minutes. Then it is free again. What the provider charged for that call is not known and not counted.
-- **Failed calls.** A call that fails without an answer gives back what was set aside. An answer that was paid and then refused, such as one with a tool use a hook does not allow, is counted.
+- **Failed calls.** A call that the provider refused, or that never reached it, gives back what was set aside. When the provider got the call and its answer was lost, by a timeout or a broken connection, it may charge for it all the same. Such a call counts with the estimated price of its prompt, and is tried once more at most. What the provider charged beyond that is not known, so a run with many lost answers can cost more than its cap. An answer that was paid and then refused, such as one with a tool use a hook does not allow, is counted.
 
 ## When a stream breaks off
 
-The caller gets the text that had arrived, then the error. There is no final answer, so nothing half finished can be taken for one. A broken stream is not tried again.
+The caller gets the text that had arrived, then the error. There is no final answer, so nothing half finished can be taken for one. A stream that has begun is not tried again.
 
 If you write Go, these are the places that see it:
 

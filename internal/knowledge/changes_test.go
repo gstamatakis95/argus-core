@@ -307,19 +307,26 @@ func TestPast(t *testing.T) {
 	s.want("the owner of today", "replaced George>Eve true")
 }
 
-// TestNames gives readable names to ids that are not, keeps them when a label changes, and matches by them.
-func TestNames(t *testing.T) {
+// unnamed is an ontology whose ids are no names, and a knowledge base over it.
+func unnamed(t *testing.T) (*Knowledge, *MemOntology) {
+	t.Helper()
 	o := NewMemOntology()
 	o.AddClass(Class{ID: "cls_1", Label: "customer account"}).AddClass(Class{ID: "cls_2", Label: "Customer Account"})
 	o.AddProperty(Property{ID: "prp_1", Kind: "data", Domain: "cls_1", Range: "integer", Label: "number of seats",
 		Cardinality: "one"})
-	ctx := context.Background()
-	k, err := Open(ctx, dbtest.Schema(t, store.Migrations(), Migrations()), scope.Default, Options{Registry: o,
+	k, err := Open(t.Context(), dbtest.Schema(t, store.Migrations(), Migrations()), scope.Default, Options{Registry: o,
 		Modes:   &Modes{Resolution: "off", Contradiction: "rules", Summaries: "off"},
 		Matched: func(context.Context, scope.Scope) {}})
 	if err != nil {
 		t.Fatal(err)
 	}
+	return k, o
+}
+
+// TestNames gives readable names to ids that are not, keeps them when a label changes, and matches by them.
+func TestNames(t *testing.T) {
+	k, o := unnamed(t)
+	ctx := t.Context()
 	for _, label := range []string{"number of seats", "seats"} {
 		o.AddProperty(Property{ID: "prp_1", Kind: "data", Domain: "cls_1", Range: "integer", Label: label,
 			Cardinality: "one"})

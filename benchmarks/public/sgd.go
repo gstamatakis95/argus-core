@@ -487,7 +487,7 @@ func valueScores(in *Induced, gold SlotGold, correct map[string]string) (float64
 	for _, g := range gold.Slots {
 		for d, vals := range gold.By[g] {
 			nGold++
-			found += b2f(anyMapped(in, correct, g, d, vals))
+			found += metrics.Float(anyMapped(in, correct, g, d, vals))
 		}
 	}
 	for _, s := range in.Slots {
@@ -499,7 +499,7 @@ func valueScores(in *Induced, gold SlotGold, correct map[string]string) (float64
 			for _, ns := range vs {
 				nPred++
 				vals, ok := gold.By[g][d]
-				tpPred += b2f(ok && valueHit(ns, vals, false))
+				tpPred += metrics.Float(ok && valueHit(ns, vals, false))
 			}
 		}
 	}

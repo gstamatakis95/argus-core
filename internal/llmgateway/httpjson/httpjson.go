@@ -20,7 +20,7 @@ type Provider struct {
 
 // New makes the provider under a name, for a base URL and an optional bearer token.
 func New(name, baseURL, token string) *Provider {
-	h := llmgateway.HTTP{BaseURL: strings.TrimRight(baseURL, "/"), Client: adapter.HTTPClient(),
+	h := llmgateway.HTTP{BaseURL: strings.TrimRight(baseURL, "/"),
 		Headers: func(context.Context) (map[string]string, error) {
 			if token == "" {
 				return nil, nil

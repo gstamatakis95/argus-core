@@ -72,9 +72,42 @@ func (g *Ingest) deleteSource(ctx context.Context, docID string, out *Deletion, 
 	if err := g.uncancel(ctx, out.SourceRef); err != nil || !purge {
 		return err
 	}
+	if err := g.purgeUploads(ctx, out.Documents); err != nil {
+		return err
+	}
 	n, err := g.PurgeText(ctx, out.Documents)
 	out.PurgedVersions = &n
 	return err
+}
+
+// purgeUploads erases the title of the documents from the uploads that they came from, now and in earlier versions. The
+// name of the file stays: it is the reference of the source.
+func (g *Ingest) purgeUploads(ctx context.Context, docIDs []string) error {
+	rows, err := g.st.Rows(ctx, runTable, store.Query{Where: expr.InField("stats", "doc_id", docIDs...)})
+	if err != nil || len(rows) == 0 {
+		return err
+	}
+	ids := make([]string, len(rows))
+	for i, r := range rows {
+		ids[i] = store.Str(r, "id")
+		if _, err := g.st.Update(ctx, runTable, expr.Eq("id", ids[i]), "",
+			store.Row{"stats": withoutTitle(store.Map(r, "stats"))}); err != nil {
+			return err
+		}
+	}
+	_, err = g.st.Redact(ctx, expr.And(expr.Eq("kind", runTable.Name), expr.In("id", ids...)),
+		func(_ string, data map[string]any) (map[string]any, []string) {
+			return merged(data, map[string]any{"stats": withoutTitle(store.Map(data, "stats"))}), nil
+		})
+	return err
+}
+
+// withoutTitle is what a purge leaves of what an upload became.
+func withoutTitle(stats map[string]any) map[string]any {
+	if !loose.Present(stats["title"]) {
+		return stats
+	}
+	return merged(stats, map[string]any{"title": purged})
 }
 
 // remove deletes the documents and what is cut from them, and tells the feed.
@@ -94,6 +127,9 @@ func (g *Ingest) remove(ctx context.Context, d *Deletion, purge bool) error {
 	}
 	return g.st.InsertMany(ctx, eventTable, ev)
 }
+
+// purged stands where a purge erased words.
+const purged = "[purged]"
 
 var purgedKeys = map[string]bool{"quote": true, "context": true, "text": true, "title": true, "token": true,
 	"label": true, "speaker": true, "heading": true}
@@ -115,14 +151,17 @@ func purgeOne(kind string, data map[string]any) (map[string]any, []string) {
 	for k, val := range data {
 		red[k] = val
 		if purgedKeys[k] && loose.Present(val) {
-			red[k] = "[purged]"
+			red[k] = purged
 		}
 		if sha, ok := val.(string); ok && sha != "" && strings.HasSuffix(k, "_sha") {
 			shas = append(shas, sha)
 		}
 	}
-	if kind == "documents" {
+	switch kind {
+	case "documents":
 		red["meta"] = keptMeta(store.Map(data, "meta"))
+	case "segments":
+		red["meta"] = map[string]any{}
 	}
 	return red, shas
 }

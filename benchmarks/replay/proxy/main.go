@@ -24,7 +24,7 @@ import (
 	"sync"
 	"time"
 
-	"golang.org/x/sync/singleflight"
+	"github.com/gstamatakis95/argus-core/benchmarks/replay"
 )
 
 // tries is how often a request is sent when the provider is busy.
@@ -63,12 +63,11 @@ type proxy struct {
 	seed               int
 	vary               bool
 	came               map[string]int // how often each request came, for vary
-	budget             float64
+	budget             *replay.Budget
 	wait               time.Duration
-	once               singleflight.Group
+	once               replay.Once[*answer]
 
 	mu    sync.Mutex
-	spent float64
 	asked int
 	kept  int
 }
@@ -97,9 +96,10 @@ func main() {
 	flag.StringVar(&p.dir, "answers", ".argus/proxy", "folder of the kept answers")
 	flag.IntVar(&p.seed, "seed", 7, "the seed of every request")
 	flag.BoolVar(&p.vary, "vary", false, "give a request that comes again the next seed, and so a new answer")
-	flag.Float64Var(&p.budget, "budget", 1, "dollars this run may spend, kept answers are free")
+	budget := flag.Float64("budget", 1, "dollars this run may spend, kept answers are free")
 	flag.Var(p.with, "with", `parameters for a model, model={"provider": {"only": ["..."]}} (repeatable)`)
 	flag.Parse()
+	p.budget = replay.NewBudget(*budget)
 	srv := &http.Server{Addr: *addr, Handler: p, ReadHeaderTimeout: 10 * time.Second}
 	log.Printf("listening on http://%s/v1", *addr)
 	log.Fatal(srv.ListenAndServe())
@@ -110,7 +110,7 @@ func (p *proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path == "/spend" {
 		p.mu.Lock()
 		defer p.mu.Unlock()
-		_ = json.NewEncoder(w).Encode(map[string]any{"cost_usd": p.spent, "asked": p.asked, "kept": p.kept})
+		_ = json.NewEncoder(w).Encode(map[string]any{"cost_usd": p.budget.Spent(), "asked": p.asked, "kept": p.kept})
 		return
 	}
 	if r.Method != http.MethodPost || !strings.HasSuffix(r.URL.Path, "/chat/completions") {
@@ -124,14 +124,13 @@ func (p *proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	sum := sha256.Sum256(body)
 	name := hex.EncodeToString(sum[:])
-	got, err, _ := p.once.Do(name, func() (any, error) {
+	a, err := p.once.Do(name, func() (*answer, error) {
 		return p.answer(context.WithoutCancel(r.Context()), name, body)
 	})
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	a := got.(*answer)
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(a.status)
 	_, _ = w.Write(a.body)
@@ -177,22 +176,18 @@ func (p *proxy) fixed(r io.Reader) ([]byte, error) {
 func (p *proxy) answer(ctx context.Context, name string, body []byte) (*answer, error) {
 	path := filepath.Join(p.dir, name[:2], name+".json")
 	if b, err := os.ReadFile(filepath.Clean(path)); err == nil {
-		p.count(0, true)
+		p.count(true)
 		return &answer{http.StatusOK, b}, nil
 	}
-	if !p.affords() {
+	if p.budget.Reserve() != nil {
 		return &answer{http.StatusPaymentRequired, []byte(`{"error":{"message":"the budget of this run is spent"}}`)},
 			nil
 	}
-	a, err := p.ask(ctx, body)
+	a, got, err := p.paid(ctx, body)
 	if err != nil || a.status != http.StatusOK {
 		return a, err
 	}
-	var got reply
-	if err := json.Unmarshal(a.body, &got); err != nil {
-		return nil, err
-	}
-	p.count(got.Usage.Cost, false)
+	p.count(false)
 	if len(got.Choices) == 0 {
 		return &answer{http.StatusBadGateway, a.body}, nil
 	}
@@ -205,25 +200,26 @@ func (p *proxy) answer(ctx context.Context, name string, body []byte) (*answer, 
 	return a, os.WriteFile(path, a.body, 0o600)
 }
 
-// affords tells whether the run has money left.
-func (p *proxy) affords() bool {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return p.spent < p.budget
+// paid sends a request that the budget has room for, and settles what it cost.
+func (p *proxy) paid(ctx context.Context, body []byte) (a *answer, got reply, err error) {
+	defer func() { p.budget.Settle(got.Usage.Cost, err == nil && a.status == http.StatusOK) }()
+	if a, err = p.ask(ctx, body); err == nil && a.status == http.StatusOK {
+		err = json.Unmarshal(a.body, &got)
+	}
+	return a, got, err
 }
 
-// count notes one answer and what it cost.
-func (p *proxy) count(cost float64, kept bool) {
+// count notes one answer.
+func (p *proxy) count(kept bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.spent += cost
 	if kept {
 		p.kept++
 	} else {
 		p.asked++
 	}
 	if n := p.kept + p.asked; n%100 == 0 {
-		log.Printf("%d answers, %d of them kept ones, $%.4f", n, p.kept, p.spent)
+		log.Printf("%d answers, %d of them kept ones, $%.4f", n, p.kept, p.budget.Spent())
 	}
 }
 

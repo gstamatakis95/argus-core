@@ -94,18 +94,17 @@ func (a *agenda) admit(op Op, applied []Op, author string) error {
 			continue
 		}
 		_, err := v.o.Apply(op, author)
-		var oe *OpError
-		if err != nil && !errors.As(err, &oe) {
+		_, refused := errors.AsType[*OpError](err)
+		switch {
+		case err == nil:
+			works, clash = true, nil
+		case !refused:
 			return err
-		}
-		if err != nil && (works || clash == nil) {
+		case works || clash == nil:
 			clash = opErr("planned", "clashes with a change planned for %s: %s", bitemporal.Day(v.day), err)
 		}
 		if err != nil && works {
 			break
-		}
-		if err == nil {
-			works, clash = true, nil
 		}
 	}
 	if clash == nil {

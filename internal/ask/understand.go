@@ -96,10 +96,7 @@ func (lx *lexicon) schemaForms() {
 			if n == "" {
 				continue
 			}
-			var st []string
-			for _, t := range key(n) {
-				st = append(st, stem(t))
-			}
+			st := stems(n, nil)
 			f.forms = append(f.forms, st)
 			cwords[keyStr(st)] = true
 		}
@@ -108,16 +105,7 @@ func (lx *lexicon) schemaForms() {
 	for _, p := range lx.O.ActiveProperties("") {
 		f := form{p: p}
 		for _, n := range append([]string{p.Label}, p.Aliases...) {
-			if n == "" {
-				continue
-			}
-			st := []string{}
-			for _, t := range key(n) {
-				if !propStop[t] {
-					st = append(st, stem(t))
-				}
-			}
-			if !cwords[keyStr(st)] {
+			if st := stems(n, propStop); n != "" && !cwords[keyStr(st)] {
 				f.forms = append(f.forms, st)
 			}
 		}
@@ -132,6 +120,17 @@ func (lx *lexicon) schemaForms() {
 			}
 		}
 	}
+}
+
+// stems are the stems of the words of a name, without the words to skip.
+func stems(name string, skip map[string]bool) []string {
+	var out []string
+	for _, t := range key(name) {
+		if !skip[t] {
+			out = append(out, stem(t))
+		}
+	}
+	return out
 }
 
 // word is one word of a question.
@@ -181,13 +180,8 @@ func (lx *lexicon) understand(question string, spans [][2]int, ctxEnts, ctxProps
 	if len(u.Entities) == 0 && len(u.Ambiguous) == 0 {
 		lx.partial(free, u)
 	}
-	if len(u.Entities) == 0 && len(u.Ambiguous) == 0 && len(ctxEnts) > 0 && followRe.MatchString(question) {
-		for _, id := range ctxEnts {
-			if e, ok := lx.ents[id]; ok && len(u.Entities) < 2 {
-				u.Entities = append(u.Entities, e)
-			}
-		}
-		u.Carried = len(u.Entities) > 0
+	if len(u.Entities) == 0 && len(u.Ambiguous) == 0 && followRe.MatchString(question) {
+		lx.carry(u, ctxEnts)
 	}
 	u.Entities = dedupe(u.Entities)
 	props = lx.impliedProps(props, u, ctxProps)
@@ -203,6 +197,16 @@ func (lx *lexicon) understand(question string, spans [][2]int, ctxEnts, ctxProps
 	u.unread = lx.unreadIn(question, free)
 	u.Entities, u.Classes = u.Entities[:min(3, len(u.Entities))], u.Classes[:min(3, len(u.Classes))]
 	return u
+}
+
+// carry takes over the first two entities of the answer before, for a question that goes on from there.
+func (lx *lexicon) carry(u *understood, before []string) {
+	for _, id := range before {
+		if e, ok := lx.ents[id]; ok && len(u.Entities) < 2 {
+			u.Entities = append(u.Entities, e)
+		}
+	}
+	u.Carried = len(u.Entities) > 0
 }
 
 // unreadIn are the stems of the words of a question that name nothing the graph knows and are no small words: not a

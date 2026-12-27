@@ -5,7 +5,7 @@
 #
 # A new push cancels the check of the push before it. Nothing runs again after a merge: a pull request is tested as it
 # would look on main. With the secret DD_API_KEY, Datadog gets the test report and the coverage of the same run
-# (docs/datadog-on-pull-requests.md). Actions are pinned to SHAs.
+# (docs/datadog-on-pull-requests.md). Only the step that sends them sees the key. Actions are pinned to SHAs.
 name: ci
 on:
   pull_request:
@@ -22,7 +22,7 @@ jobs:
     timeout-minutes: 20
     env:
       GOTOOLCHAIN: auto
-      DD_API_KEY: ${{ secrets.DD_API_KEY }}
+      HAS_DD_API_KEY: ${{ secrets.DD_API_KEY != '' }}
       DD_SITE: datadoghq.eu
       DD_ENV: ci
       DD_SERVICE: argus-core
@@ -32,8 +32,10 @@ jobs:
         with: {go-version-file: go.mod}
       - run: make check REPORT=1
       - name: Test report and coverage to Datadog
-        if: always() && env.DD_API_KEY != '' && hashFiles('junit.xml') != ''
+        if: always() && env.HAS_DD_API_KEY == 'true' && hashFiles('junit.xml') != ''
         continue-on-error: true
+        env:
+          DD_API_KEY: ${{ secrets.DD_API_KEY }}
         run: |
           npx --yes @datadog/datadog-ci@6.0.0 junit upload --service "$DD_SERVICE" junit.xml
           npx --yes @datadog/datadog-ci@6.0.0 coverage upload --format go-coverprofile --upload-git-diff cover.out

@@ -126,15 +126,7 @@ func parseXML(l *limits, data []byte) (*xnode, error) {
 		return nil, unreadable(tooOdd)
 	}
 	d := xml.NewDecoder(bytes.NewReader(data))
-	var stack []*xnode
-	var root *xnode
-	var text strings.Builder
-	settle := func() {
-		if k := len(stack); k > 0 && len(stack[k-1].children) == 0 {
-			stack[k-1].text = text.String()
-		}
-		text.Reset()
-	}
+	b := &xmlTree{l: l}
 	for {
 		tok, err := d.Token()
 		if errors.Is(err, io.EOF) {
@@ -145,33 +137,61 @@ func parseXML(l *limits, data []byte) (*xnode, error) {
 		}
 		switch t := tok.(type) {
 		case xml.StartElement:
-			l.made(itemPart)
-			l.tick(len(t.Attr))
-			if len(stack) >= maxNesting {
+			if len(b.stack) >= maxNesting {
 				return nil, unreadable(tooOdd)
 			}
-			settle()
-			n := &xnode{space: t.Name.Space, local: t.Name.Local, attrs: asked(t.Attr)}
-			if len(stack) > 0 {
-				p := stack[len(stack)-1]
-				p.children = append(p.children, n)
-			} else {
-				root = n
-			}
-			stack = append(stack, n)
+			b.start(t)
 		case xml.EndElement:
-			settle()
-			stack = stack[:len(stack)-1]
+			b.settle()
+			b.stack = b.stack[:len(b.stack)-1]
 		case xml.CharData:
-			if k := len(stack); k > 0 && len(stack[k-1].children) == 0 {
-				text.Write(t)
+			if b.leaf() != nil {
+				b.text.Write(t)
 			}
 		}
 	}
-	if root == nil {
+	if b.root == nil {
 		return nil, io.ErrUnexpectedEOF
 	}
-	return root, nil
+	return b.root, nil
+}
+
+// xmlTree makes the element tree while a document is read. The stack are the elements that are open.
+type xmlTree struct {
+	l     *limits
+	root  *xnode
+	stack []*xnode
+	text  strings.Builder
+}
+
+// leaf is the innermost open element while it has no children, nil otherwise.
+func (b *xmlTree) leaf() *xnode {
+	if k := len(b.stack); k > 0 && len(b.stack[k-1].children) == 0 {
+		return b.stack[k-1]
+	}
+	return nil
+}
+
+// settle gives a leaf the text that was read since the last tag.
+func (b *xmlTree) settle() {
+	if n := b.leaf(); n != nil {
+		n.text = b.text.String()
+	}
+	b.text.Reset()
+}
+
+// start opens an element.
+func (b *xmlTree) start(t xml.StartElement) {
+	b.l.made(itemPart)
+	b.l.tick(len(t.Attr))
+	b.settle()
+	n := &xnode{space: t.Name.Space, local: t.Name.Local, attrs: asked(t.Attr)}
+	if k := len(b.stack); k > 0 {
+		b.stack[k-1].children = append(b.stack[k-1].children, n)
+	} else {
+		b.root = n
+	}
+	b.stack = append(b.stack, n)
 }
 
 // crowded tells whether one tag of a document has more attributes than maxAttrs. The decoder reads a whole tag before

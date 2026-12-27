@@ -328,9 +328,9 @@ func tally(perRel map[string]*relCount, got, want map[string]bool) (float64, flo
 			c = &relCount{}
 			perRel[r] = c
 		}
-		c[0] += b2f(got[r] && want[r])
-		c[1] += b2f(got[r])
-		c[2] += b2f(want[r])
+		c[0] += metrics.Float(got[r] && want[r])
+		c[1] += metrics.Float(got[r])
+		c[2] += metrics.Float(want[r])
 	}
 	return tp, float64(len(got)), float64(len(want))
 }
@@ -345,14 +345,6 @@ func unionSet(a, b map[string]bool) map[string]bool {
 		out[k] = true
 	}
 	return out
-}
-
-// b2f is 1 for true.
-func b2f(b bool) float64 {
-	if b {
-		return 1
-	}
-	return 0
 }
 
 // sameSet says whether two sets are equal.

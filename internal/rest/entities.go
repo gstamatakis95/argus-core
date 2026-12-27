@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
@@ -18,6 +19,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/knowledge/factview"
+	"github.com/gstamatakis95/argus-core/internal/knowledge/ontoview"
 	"github.com/gstamatakis95/argus-core/internal/review"
 	"github.com/gstamatakis95/argus-core/internal/search"
 	"github.com/gstamatakis95/argus-core/ports/access"
@@ -47,7 +49,7 @@ func (g *API) entitiesRoute(c *call) (any, error) {
 		return nil, err
 	}
 	return w.entities(entityQuery{q: c.q("q", ""), classID: c.q("class_id", ""), review: c.q("review", ""),
-		sort: c.q("sort", "name"), offset: offset, limit: min(limit, 500), fold: c.qbool("fold", false)})
+		sort: c.q("sort", "name"), offset: offset, limit: min(limit, mostRows), fold: c.qbool("fold", false)})
 }
 
 // entityCounts are the live facts, and how many of them and which documents name every entity.
@@ -394,6 +396,11 @@ type entityPatch struct {
 	Reviewer  string    `json:"reviewer"`
 }
 
+// check refuses names that are too long.
+func (p entityPatch) check() error {
+	return knowledge.CheckNames(append([]string{basic.Deref(p.Name)}, basic.Deref(p.Aliases)...)...)
+}
+
 // patchEntity answers PATCH /ui/entities/{id}: a rename keeps the old name as an alias, and both are rules.
 func (g *API) patchEntity(c *call) (any, error) {
 	body := entityPatch{Reviewer: "reviewer"}
@@ -413,6 +420,9 @@ func (g *API) patchEntity(c *call) (any, error) {
 	}
 	effective, err := pastDay(body.Effective)
 	if err != nil {
+		return nil, err
+	}
+	if err := body.check(); err != nil {
 		return nil, err
 	}
 	vals, op, names := entityEdit(e, body)
@@ -437,16 +447,21 @@ func (g *API) patchEntity(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, n := range names {
-		if _, err := w.r.AddRule(c.ctx, "must_link", map[string]any{"name": n, "entity_id": e["id"]}, body.Reviewer,
-			"review"); err != nil {
-			return nil, err
-		}
-	}
-	if err := w.r.SetTag(c.ctx, "entity", store.Str(e, "id"), "REVIEWED", body.Reviewer); err != nil {
+	if err := w.keepNames(c.ctx, store.Str(e, "id"), names, body.Reviewer); err != nil {
 		return nil, err
 	}
 	return map[string]any{"id": e["id"], "changed": true}, nil
+}
+
+// keepNames makes rules of the names a person gave an entity, and marks it as reviewed.
+func (w *wb) keepNames(ctx context.Context, id string, names []string, by string) error {
+	for _, n := range names {
+		if _, err := w.r.AddRule(ctx, "must_link", map[string]any{"name": n, "entity_id": id}, by,
+			"review"); err != nil {
+			return err
+		}
+	}
+	return w.r.SetTag(ctx, "entity", id, "REVIEWED", by)
 }
 
 // pastDay normalises the day a change took effect in the world, which has to have come.
@@ -551,11 +566,9 @@ func (g *API) addEntity(c *call) (any, error) {
 	if _, ok := w.o.Classes[body.ClassID]; !ok || name == "" {
 		return nil, status(400, "a name and an existing class are required")
 	}
-	for _, e := range w.ents {
-		if store.Str(e, "status") == "active" && textutil.EntityKey(store.Str(e, "name")) == textutil.EntityKey(name) &&
-			store.Str(e, "class_id") == body.ClassID {
-			return nil, status(400, "“%s” already exists in this class", store.Str(e, "name"))
-		}
+	if err := cmp.Or(knowledge.CheckClass(ontoview.View{O: w.o}, body.ClassID),
+		knowledge.CheckNames(append([]string{name}, body.Aliases...)...)); err != nil {
+		return nil, err
 	}
 	vf, err := bitemporal.NormTime(body.ValidFrom)
 	if err != nil {
@@ -568,7 +581,7 @@ func (g *API) addEntity(c *call) (any, error) {
 	if err := checkSpan(vf, vt); err != nil {
 		return nil, err
 	}
-	id, err := w.k.AddEntity(c.ctx, knowledge.NewEntity{ClassID: body.ClassID, Name: name, Origin: access.Hand(c.ctx),
+	id, err := w.addNew(knowledge.NewEntity{ClassID: body.ClassID, Name: name, Origin: access.Hand(c.ctx),
 		Aliases: body.Aliases, Author: body.Reviewer, ValidFrom: vf, ValidTo: vt})
 	if err != nil {
 		return nil, err
@@ -578,6 +591,28 @@ func (g *API) addEntity(c *call) (any, error) {
 		return nil, err
 	}
 	return &Raw{Status: 201, JSON: map[string]any{"id": id}}, nil
+}
+
+// addNew adds an entity unless its class has one of that name. Whoever adds the same name at the same time waits, and
+// is told that it is there.
+func (w *wb) addNew(e knowledge.NewEntity) (string, error) {
+	var id string
+	key, st := textutil.EntityKey(e.Name), w.k.Store()
+	err := st.Exclusive(w.ctx, "add entity:"+e.ClassID+":"+key, func(ctx context.Context) error {
+		there, err := st.Rows(ctx, knowledge.Entities, store.Query{Where: expr.And(expr.Eq("class_id", e.ClassID),
+			expr.Eq("status", "active"))})
+		if err != nil {
+			return err
+		}
+		for _, x := range there {
+			if textutil.EntityKey(store.Str(x, "name")) == key {
+				return status(400, "“%s” already exists in this class", store.Str(x, "name"))
+			}
+		}
+		id, err = w.k.AddEntity(ctx, e)
+		return err
+	})
+	return id, err
 }
 
 // mergeMany answers POST /ui/entities/merge. Each merge is recorded, so that it can be undone.
@@ -607,7 +642,7 @@ func (g *API) mergeMany(c *call) (any, error) {
 	return map[string]any{"merged": done, "into": body.Target}, nil
 }
 
-// retypeMany answers POST /ui/entities/retype.
+// retypeMany answers POST /ui/entities/retype. All of them move, or none when one cannot.
 func (g *API) retypeMany(c *call) (any, error) {
 	var body struct {
 		IDs      []string `json:"ids"`
@@ -622,13 +657,17 @@ func (g *API) retypeMany(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, id := range body.IDs {
-		if _, err := k.Retype(c.ctx, id, body.ClassID, body.Reviewer); err != nil {
-			return nil, err
+	err = g.d.Together(c.ctx, func(ctx context.Context) error {
+		for _, id := range body.IDs {
+			if _, err := k.Retype(ctx, id, body.ClassID, body.Reviewer); err != nil {
+				return err
+			}
 		}
-		if _, err := k.Revalidate(c.ctx); err != nil {
-			return nil, err
-		}
+		_, err := k.Revalidate(ctx)
+		return err
+	})
+	if err != nil {
+		return nil, err
 	}
 	return map[string]any{"retyped": len(body.IDs), "class_id": body.ClassID}, nil
 }

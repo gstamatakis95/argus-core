@@ -267,10 +267,17 @@ func TestStream(t *testing.T) {
 		uses[0].GetInput().GetFields()["query"].GetStringValue() != "Acme" {
 		t.Fatalf("deltas %v uses %v", deltas, uses)
 	}
-	if adapter.Text(done.GetContent()) != "Hello world" || done.GetStopReason() != "tool_use" ||
-		done.GetUsage().GetOutputTokens() != 42 || done.GetUsage().GetInputTokens() != 25 ||
-		done.GetUsage().GetCacheReadTokens() != 10 || done.GetUsage().GetCostUsd() <= 0 {
+	if adapter.Text(done.GetContent()) != "Hello world" || done.GetStopReason() != "tool_use" {
 		t.Fatalf("done %v", done)
+	}
+	paidInFull(t, done.GetUsage())
+}
+
+// paidInFull wants the usage that sse reports, with its price.
+func paidInFull(t *testing.T, u *gatewayv1.Usage) {
+	t.Helper()
+	if u.GetOutputTokens() != 42 || u.GetInputTokens() != 25 || u.GetCacheReadTokens() != 10 || u.GetCostUsd() <= 0 {
+		t.Fatalf("usage %v", u)
 	}
 }
 

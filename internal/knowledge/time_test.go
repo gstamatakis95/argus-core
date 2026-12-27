@@ -288,14 +288,8 @@ func TestSourceDeletionCascadesAndHistoryStays(t *testing.T) {
 	}
 }
 
-// TestNearDuplicateFactsMergeWithAllSources merges two entities and checks their facts merged with every source.
-func TestNearDuplicateFactsMergeWithAllSources(t *testing.T) {
-	e := timeEnv(t)
-	e.read("c1", "2026-03-03", line{s: acc, p: "uses", o: "Audit Log"}, line{s: other, p: "uses", o: "Audit Log"},
-		line{s: acc, p: "seatCount", o: "40"})
-	e.read("c2", "2026-04-03", line{s: other, p: "uses", o: "Audit Log"}, line{s: other, p: "seatCount", o: "40"})
-	ev := len(e.all(Evidence))
-	must(e.k.MergeByPerson(e.ctx, e.ids[other], []string{e.ids[acc]}, "dana"))
+// liveAndMerged are the facts that hold or held, by their ids, and those that were merged into another.
+func (e *env) liveAndMerged() (map[string]store.Row, []store.Row) {
 	live, merged := map[string]store.Row{}, []store.Row{}
 	for _, a := range e.all(Assertions) {
 		switch store.Str(a, "status") {
@@ -305,6 +299,18 @@ func TestNearDuplicateFactsMergeWithAllSources(t *testing.T) {
 			merged = append(merged, a)
 		}
 	}
+	return live, merged
+}
+
+// TestNearDuplicateFactsMergeWithAllSources merges two entities and checks their facts merged with every source.
+func TestNearDuplicateFactsMergeWithAllSources(t *testing.T) {
+	e := timeEnv(t)
+	e.read("c1", "2026-03-03", line{s: acc, p: "uses", o: "Audit Log"}, line{s: other, p: "uses", o: "Audit Log"},
+		line{s: acc, p: "seatCount", o: "40"})
+	e.read("c2", "2026-04-03", line{s: other, p: "uses", o: "Audit Log"}, line{s: other, p: "seatCount", o: "40"})
+	ev := len(e.all(Evidence))
+	must(e.k.MergeByPerson(e.ctx, e.ids[other], []string{e.ids[acc]}, "dana"))
+	live, merged := e.liveAndMerged()
 	if len(merged) != 2 {
 		t.Fatalf("%d merged facts, want 2", len(merged))
 	}

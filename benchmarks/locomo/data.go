@@ -10,6 +10,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/gstamatakis95/argus-core/benchmarks/evals/metrics"
 	"github.com/gstamatakis95/argus-core/benchmarks/public"
 )
 
@@ -60,8 +61,11 @@ func sessionOf(id string, s public.LoCoMoSession) (session, error) {
 	return out, err
 }
 
-// conversationOf turns a conversation of the data into sessions, oldest first, and questions. Questions of category 5
-// have no answer in the talk and are left out, as in the published results.
+// notMentioned is what the published evaluation wants to hear when a question is about something that nobody said.
+const notMentioned = "No information available. The chats do not mention this."
+
+// conversationOf turns a conversation of the data into sessions, oldest first, and questions. Those about something
+// that nobody said come last.
 func conversationOf(t *public.LoCoMoTalk) (*conversation, error) {
 	out, chats := &conversation{id: t.ID}, slices.Clone(t.Sessions)
 	slices.SortStableFunc(chats, func(a, b public.LoCoMoSession) int { return a.At.Compare(b.At) })
@@ -77,11 +81,17 @@ func conversationOf(t *public.LoCoMoTalk) (*conversation, error) {
 			continue
 		}
 		x := question{kind: q.Kind(), text: q.Question, expected: fmt.Sprint(q.Answer)}
+		if x.kind == public.Unsaid {
+			x.expected = notMentioned
+		}
 		for _, id := range q.Turns() {
 			x.rests(out.sessions, id)
 		}
 		out.questions = append(out.questions, x)
 	}
+	slices.SortStableFunc(out.questions, func(a, b question) int {
+		return metrics.Int(a.kind == public.Unsaid) - metrics.Int(b.kind == public.Unsaid)
+	})
 	return out, nil
 }
 

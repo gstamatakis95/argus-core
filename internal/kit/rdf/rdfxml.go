@@ -30,7 +30,7 @@ func ReadRDFXML(text, base string) (*Graph, error) {
 		return nil, err
 	}
 	x := &xmlReader{g: NewGraph(), nodes: map[string]Term{}, ids: map[string]bool{}}
-	for p, ns := range root.scope {
+	for p, ns := range root.scope.names {
 		if p != "xml" {
 			x.g.Bind(p, ns)
 		}
@@ -222,14 +222,8 @@ func (x *xmlReader) property(p *element, s, pred Term) error {
 
 // value reads what a property element says: a node, a literal, or what rdf:parseType asks for.
 func (x *xmlReader) value(p *element, known map[string]string, said []attr) (Term, error) {
-	if kind, ok := known["parseType"]; ok {
-		if err := only(p, known, "ID", "parseType"); err != nil {
-			return Term{}, err
-		}
-		if len(said) > 0 {
-			return Term{}, fmt.Errorf("%s has rdf:parseType and other attributes", p.raw)
-		}
-		return x.parsed(p, kind)
+	if _, ok := known["parseType"]; ok {
+		return x.parsed(p, known, said)
 	}
 	if err := only(p, known, "ID", "resource", "nodeID", "datatype"); err != nil {
 		return Term{}, err
@@ -285,8 +279,14 @@ func (x *xmlReader) reference(p *element, known map[string]string, said []attr) 
 }
 
 // parsed reads the content of a property element the way its rdf:parseType asks for.
-func (x *xmlReader) parsed(p *element, kind string) (Term, error) {
-	switch kind {
+func (x *xmlReader) parsed(p *element, known map[string]string, said []attr) (Term, error) {
+	if err := only(p, known, "ID", "parseType"); err != nil {
+		return Term{}, err
+	}
+	if len(said) > 0 {
+		return Term{}, fmt.Errorf("%s has rdf:parseType and other attributes", p.raw)
+	}
+	switch known["parseType"] {
 	case "Resource":
 		n := x.g.NewBNode()
 		return n, x.properties(p, n)
@@ -305,6 +305,6 @@ func (x *xmlReader) parsed(p *element, kind string) (Term, error) {
 		return x.g.List(items), nil
 	}
 	var b strings.Builder
-	p.inner(&b, map[string]string{})
+	p.inner(&b, nil)
 	return Typed(b.String(), RDF+"XMLLiteral"), nil
 }

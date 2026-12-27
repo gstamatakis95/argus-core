@@ -60,7 +60,7 @@ A document can say from when to when it holds, and which earlier documents it ca
 
 ## Deleting a source
 
-Deleting a document also withdraws the facts that have no other source. A look at an earlier day still shows them. Adding `purge=true` destroys the text for good, together with its quotes, the values that only this document gave and every summary that quotes it, in all earlier versions too. The names of entities stay, and so does what a person wrote or confirmed. It is the only operation in Argus that destroys information.
+Deleting a document also withdraws the facts that have no other source. A look at an earlier day still shows them. Adding `purge=true` destroys the text for good, together with its quotes, the values that only this document gave and every summary that quotes it, in all earlier versions too. The names of entities stay, and so does what a person wrote or confirmed. The name of the file stays too, because it is the reference of the source, so do not put a secret in it. It is the only operation in Argus that destroys information.
 
 ## Read more
 

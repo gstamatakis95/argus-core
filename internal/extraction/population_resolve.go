@@ -121,10 +121,8 @@ func (pp *population) resolve(ctx context.Context, name, cls string, said bool) 
 	if pp.nameless(name, cls) || slices.ContainsFunc(keys, func(k string) bool { return pp.noEntity[k] }) {
 		return "", false, nil
 	}
-	for _, k := range keys {
-		if id, err := pp.forced(ctx, k); id != "" || err != nil {
-			return id, false, err
-		}
+	if id, err := pp.forced(ctx, keys); id != "" || err != nil {
+		return id, false, err
 	}
 	cands, err := pp.candidates(ctx, bare, keys, cls)
 	if err != nil {
@@ -190,14 +188,18 @@ func (pp *population) support(e *pent, cls string) int {
 	return n
 }
 
-// forced is the entity a reviewer's must-link rule ties a name to, "" when there is none.
-func (pp *population) forced(ctx context.Context, k string) (string, error) {
-	id := pp.mustLink[k]
-	if id == "" {
-		return "", nil
+// forced is the entity a reviewer's must-link rule ties one of the names to, "" when there is none.
+func (pp *population) forced(ctx context.Context, keys []string) (string, error) {
+	for _, k := range keys {
+		if pp.mustLink[k] == "" {
+			continue
+		}
+		e, err := pp.k.Entity(ctx, pp.mustLink[k])
+		if id := store.Str(e, "id"); id != "" || err != nil {
+			return id, err
+		}
 	}
-	e, err := pp.k.Entity(ctx, id)
-	return store.Str(e, "id"), err
+	return "", nil
 }
 
 // shortName tells whether a name without its type word is a name of its own that nothing else has: "Apex" of "Apex

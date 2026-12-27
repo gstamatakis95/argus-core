@@ -217,7 +217,11 @@ func (g *API) deleteRule(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	n, err := r.Store().Update(c.ctx, review.Rules, expr.Eq("id", c.path("id")), "", store.Row{"active": false})
+	ctx := r.Store().Acting(c.ctx, "human", c.reviewer(), "forget a rule", false)
+	n, err := r.Store().Update(ctx, review.Rules, expr.Eq("id", c.path("id")), "", store.Row{"active": false})
+	if err == nil && n == 0 {
+		err = notFoundErr(c.path("id"))
+	}
 	return map[string]any{"deactivated": n}, err
 }
 

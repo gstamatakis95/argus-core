@@ -142,5 +142,5 @@ Pick another with `search.reranker`, in the settings of a namespace or for the w
 ## Other ways in
 
 - **At an earlier moment.** A search with `tx_at` knows only the names, facts and passages of that moment. The headers `x-valid-at` and `x-tx-at` count for searches and questions too, where the request names no time of its own.
-- **SPARQL** for exact questions over the graph, at any day.
+- **SPARQL** for exact questions over the graph, at any day. A question may make 64 MB of text at most.
 - **MCP** so that your own agents can ask. They can also [suggest a fact or report a wrong answer](review.md#facts-your-agents-suggest), and do [everything else a person can](agents.md).

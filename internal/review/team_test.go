@@ -150,16 +150,16 @@ func TestAProposalIsVotedOnAndApplied(t *testing.T) {
 	failIf(t, err == nil, "an unknown target is refused")
 	must(e.r.Vote(e.ctx, pid, "approve", "Tom"))
 	must(e.r.Vote(e.ctx, pid, "changes", "George"))
-	_, err = e.r.DecideProposal(e.ctx, pid, "withdraw", "", "Tom")
+	_, _, err = e.r.DecideProposal(e.ctx, pid, "withdraw", "", "Tom")
 	failIf(t, !errors.Is(err, ErrForbidden), "only its author can withdraw: %v", err)
-	done := must(e.r.DecideProposal(e.ctx, pid, "apply", "agreed in standup", "Maria"))
+	done, _ := must2(e.r.DecideProposal(e.ctx, pid, "apply", "agreed in standup", "Maria"))
 	failIf(t, store.Str(done, "status") != "applied" || store.Str(done, "decided_by") != "Maria", "%v", done)
 	o := must(e.reg.Ontology(e.ctx, ""))
 	failIf(t, o.VersionString() == before || store.Str(done, "version_after") != o.VersionString(), "version")
 	plan := o.Classes["c_plan"]
 	failIf(t, plan.Label != "subscription plan" || !slices.Contains(plan.Aliases, "plan") || !plan.Locked,
 		"renamed %v", plan)
-	_, err = e.r.DecideProposal(e.ctx, pid, "apply", "", "Maria")
+	_, _, err = e.r.DecideProposal(e.ctx, pid, "apply", "", "Maria")
 	failIf(t, err == nil || !strings.HasSuffix(err.Error(), "this proposal is already applied"), "%v", err)
 	told := false
 	for _, x := range must(e.r.Notifications(e.ctx, "Lena")) {
@@ -168,7 +168,7 @@ func TestAProposalIsVotedOnAndApplied(t *testing.T) {
 	failIf(t, !told, "the author hears it was applied")
 	d, _ := must2(e.r.Propose(e.ctx, "Call accounts clients", "", []registry.Op{{"op": "rename", "target": "c_acc",
 		"label": "client org"}}, "Lena"))
-	dec := must(e.r.DecideProposal(e.ctx, store.Str(d, "id"), "decline", "still needed", "Maria"))
+	dec, _ := must2(e.r.DecideProposal(e.ctx, store.Str(d, "id"), "decline", "still needed", "Maria"))
 	failIf(t, store.Str(dec, "status") != "declined", "%v", dec)
 }
 

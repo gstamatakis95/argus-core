@@ -135,13 +135,10 @@ func transcriptJSON(l *limits, d map[string]any, ref string) RawDoc {
 	}
 	if ref == "" {
 		ref = optStr(d["id"])
-		if _, ok := d["id"]; !ok {
-			ref = "transcript"
-		}
 	}
 	title, ok := d["title"]
 	if !ok {
-		title = ref
+		title = cmp.Or(ref, "transcript")
 	}
 	return buildTranscript(l, ref, optStr(title), turns, meta)
 }

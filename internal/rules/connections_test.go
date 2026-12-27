@@ -104,8 +104,15 @@ func TestMCP(t *testing.T) {
 		t.Fatalf("saving again without the token: %v", err)
 	}
 	b.createsTicket(srv.URL)
-	if b.run(rules.RunFinished); len(made) != 1 || made[0] != "Billing" {
-		t.Errorf("%v", made)
+	b.usedThenGone(&made)
+}
+
+// usedThenGone checks that the rule of createsTicket made one ticket, and that its connection goes only after it.
+func (b *bench) usedThenGone(made *[]string) {
+	t, r := b.t, b.r
+	t.Helper()
+	if b.run(rules.RunFinished); len(*made) != 1 || (*made)[0] != "Billing" {
+		t.Errorf("%v", *made)
 	}
 	if err := r.Disconnect(b.ctx, "Mia", "tickets"); !errors.Is(err, rules.ErrConflict) {
 		t.Errorf("a connection in use: %v", err)

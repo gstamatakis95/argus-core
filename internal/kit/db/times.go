@@ -24,10 +24,13 @@ func TimeText(kind ColType, t time.Time) string {
 	return s
 }
 
-// Canon writes a value of a timed column in the one form it reads back in. Empty text is no time. Values of other
-// columns pass through.
+// Canon writes a value of a timed column in the one form it reads back in. Empty text is no time. A text
+// is cleaned, and values of other columns pass through.
 func Canon(kind ColType, v any) (any, error) {
 	s, ok := v.(string)
+	if ok && kind == Text {
+		return CleanText(s), nil
+	}
 	if !ok || !Timed(kind) {
 		return v, nil
 	}

@@ -25,7 +25,11 @@ const (
 	Nothing = "owl:Nothing"
 )
 
-// Term is one class, property or individual. Datatypes are the ranges of a data property.
+// Enum is the datatype of a data property whose values are listed.
+const Enum = "enum"
+
+// Term is one class, property or individual. Datatypes are the ranges of a data property, and Values the texts it may
+// have when one of them is Enum.
 type Term struct {
 	IRI        string
 	Kind       reasonerv1.TermKind
@@ -33,6 +37,7 @@ type Term struct {
 	Definition string
 	Aliases    []string
 	Datatypes  []string
+	Values     []string
 }
 
 // Skipped is an axiom that was not read, and why.
@@ -141,14 +146,17 @@ func (r *reader) declare() {
 		if r.terms[s.Value] != nil || r.notes[s] || s.Kind != rdf.IRI || r.gone[s] {
 			continue
 		}
-		k := object
-		for _, o := range r.g.Objects(s, ranges) {
-			if isDatatype(o) {
-				k = data
-			}
-		}
-		r.term(s, k)
+		r.term(s, r.propertyKind(s))
 	}
+}
+
+// propertyKind is the kind of a property that is declared without one: a range that is a datatype makes it a data
+// property.
+func (r *reader) propertyKind(s rdf.Term) reasonerv1.TermKind {
+	if slices.ContainsFunc(r.g.Objects(s, ranges), r.datatype) {
+		return data
+	}
+	return object
 }
 
 // builtin tells whether an IRI belongs to a vocabulary rather than to the ontology.
@@ -254,7 +262,12 @@ func says(t rdf.Triple) string {
 	return short(t.S) + " " + short(t.P) + " " + short(t.O)
 }
 
-// isDatatype tells whether a term is a datatype.
+// datatype tells whether a term is a datatype: a known one, or one that the document declares.
+func (r *reader) datatype(t rdf.Term) bool {
+	return isDatatype(t) || r.g.Has(t, rdfType, rdf.I(rdf.RDFS+"Datatype"))
+}
+
+// isDatatype tells whether a term is a datatype everybody knows.
 func isDatatype(t rdf.Term) bool {
 	return strings.HasPrefix(t.Value, rdf.XSD) || t.Value == rdf.RDFS+"Literal" ||
 		t.Value == rdf.RDF+"PlainLiteral" || t.Value == rdf.RDF+"langString" || t.Value == rdf.RDF+"XMLLiteral" ||

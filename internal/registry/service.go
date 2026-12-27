@@ -20,12 +20,21 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 )
 
-// Service implements RegistryService. ABox and Extras are the ports of the knowledge, review and alignment
-// domains. Either may be nil, and then the checks and formats that need them are left out.
+// Edits makes changes to the ontology and takes them back, with the entities and facts that hang on it. Every call
+// works in the scope the context carries.
+type Edits interface {
+	Change(ctx context.Context, ops []Op, authorKind, author, rationale string) (*Result, error)
+	Revert(ctx context.Context, csID, reviewer string, force bool) (*Result, error)
+}
+
+// Service implements RegistryService. ABox, Extras and Edits are the ports of the knowledge, review and alignment
+// domains. Each may be nil. Without the first two the checks and formats that need them are left out, and without
+// Edits only the ontology changes.
 type Service struct {
 	St     *store.Store
 	ABox   ABox
 	Extras Extras
+	Edits  Edits
 }
 
 var _ registryv1connect.RegistryServiceHandler = (*Service)(nil)
@@ -66,10 +75,19 @@ func (s *Service) storeFor(ctx context.Context, sc *commonv1.Scope) (*Store, err
 	return NewStore(st), nil
 }
 
+// edits is what makes the changes in a scope: the port when it is set, else the store alone.
+func (s *Service) edits(ctx context.Context, st *Store) (context.Context, Edits) {
+	if s.Edits == nil {
+		return ctx, st
+	}
+	return scope.With(ctx, st.St.Scope()), s.Edits
+}
+
 // rpcErr maps an error to its RPC code: unknown ids and versions are not found, refused ops fail a precondition.
 func rpcErr(err error) error {
 	var ke *KeyError
 	var oe *OpError
+	var used *store.MovedOn
 	var ce *connect.Error
 	switch {
 	case err == nil:
@@ -78,7 +96,7 @@ func rpcErr(err error) error {
 		return err
 	case errors.As(err, &ke):
 		return connect.NewError(connect.CodeNotFound, err)
-	case errors.As(err, &oe), errors.Is(err, store.ErrReadOnlyView):
+	case errors.As(err, &oe), errors.As(err, &used), errors.Is(err, store.ErrReadOnlyView):
 		return connect.NewError(connect.CodeFailedPrecondition, err)
 	}
 	return connect.NewError(connect.CodeInvalidArgument, err)
@@ -298,7 +316,8 @@ func (s *Service) Apply(ctx context.Context, req *connect.Request[registryv1.App
 		return connect.NewResponse(&registryv1.ApplyResponse{Version: versionMsg(res.Version),
 			Failures: failures(res.Failed)}), nil
 	}
-	res, err := st.Change(ctx, ops, kind, authorID(m.GetAuthor(), kind), m.GetReason())
+	in, edits := s.edits(ctx, st)
+	res, err := edits.Change(in, ops, kind, authorID(m.GetAuthor(), kind), m.GetReason())
 	if err != nil {
 		return nil, rpcErr(err)
 	}
@@ -356,7 +375,8 @@ func (s *Service) Undo(ctx context.Context, req *connect.Request[registryv1.Undo
 	if err != nil {
 		return nil, err
 	}
-	res, err := st.Revert(ctx, m.GetChangeSetId(), authorID(m.GetAuthor(), "reviewer"), m.GetForce())
+	in, edits := s.edits(ctx, st)
+	res, err := edits.Revert(in, m.GetChangeSetId(), authorID(m.GetAuthor(), "reviewer"), m.GetForce())
 	if err != nil {
 		return nil, rpcErr(err)
 	}

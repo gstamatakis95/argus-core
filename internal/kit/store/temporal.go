@@ -305,10 +305,12 @@ func changedFields(a, b map[string]any) map[string]any {
 
 // Invariants are the structural rules of the model, each with the violations found (empty means it holds):
 // well_formed (from before to on both axes), tx_chain (two versions of one thing believed at the same time
-// never overlap in valid time) and projection (the live tables equal the open versions).
+// never overlap in valid time) and projection (the live tables equal the open versions). The first two need the times
+// of the versions only, so the states of the closed ones, most of the log, are not read.
 func (s *Store) Invariants(ctx context.Context, tables ...*Table) (map[string][]string, error) {
 	bad := map[string][]string{"well_formed": {}, "tx_chain": {}, "projection": {}}
-	rows, err := s.versions(ctx, nil, []expr.Order{expr.Asc("kind"), expr.Asc("id"), expr.Asc("tx_from")}, 0)
+	rows, err := s.liveRows(ctx, Versions, Query{Cols: []string{"vid", "kind", "id", "tx_from", "tx_to", "valid_from",
+		"valid_to"}, Order: []expr.Order{expr.Asc("kind"), expr.Asc("id"), expr.Asc("tx_from")}})
 	if err != nil {
 		return nil, err
 	}

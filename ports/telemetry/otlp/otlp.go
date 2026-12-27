@@ -1,6 +1,7 @@
 // Package otlp is the sink of the telemetry port that speaks OTLP, the protocol of OpenTelemetry: whatever takes OTLP
 // over HTTP can show what Argus does, which is a Collector or most monitoring services. It sends a trace of every
-// request, run, answer, search and tool call with the SQL and the model calls in it, and the argus.* metrics.
+// request, run, answer, search and tool call with the SQL and the model calls in it, and the argus.* metrics, all of it
+// as JSON.
 //
 // It is one adapter among others. Nothing else in core knows OpenTelemetry, and a program that does not register this
 // package does not link it.
@@ -10,23 +11,12 @@ import (
 	"cmp"
 	"context"
 	"errors"
-	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
-
-	"go.opentelemetry.io/otel"
-	"go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp"
-	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
-	"go.opentelemetry.io/otel/metric"
-	"go.opentelemetry.io/otel/propagation"
-	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
-	"go.opentelemetry.io/otel/sdk/resource"
-	sdktrace "go.opentelemetry.io/otel/sdk/trace"
-	semconv "go.opentelemetry.io/otel/semconv/v1.41.0"
-	"go.opentelemetry.io/otel/trace"
 
 	"github.com/gstamatakis95/argus-core/ports/telemetry"
 )
@@ -39,6 +29,9 @@ const Local = "http://localhost:4318"
 
 // scopeName says in the data that core reported it.
 const scopeName = "github.com/gstamatakis95/argus-core"
+
+// schemaURL names the version of OpenTelemetry's names that the attributes follow.
+const schemaURL = "https://opentelemetry.io/schemas/1.41.0"
 
 const (
 	// every is how often metrics are sent and gauges are asked for.
@@ -60,64 +53,36 @@ func Register(o Options) {
 	telemetry.Register(Name, func() (telemetry.Sink, error) { return Open(context.Background(), o) })
 }
 
-// Open starts a sink. Nobody has to listen yet: what cannot be sent is dropped, and the log says so.
+// Open starts a sink, which works until it is closed. Nobody has to listen yet: what cannot be sent is dropped, and the
+// log says so.
 func Open(ctx context.Context, o Options) (telemetry.Sink, error) {
 	base := strings.TrimRight(cmp.Or(o.URL, Local), "/")
 	if u, err := url.Parse(base); err != nil || u.Host == "" || u.Scheme != "http" && u.Scheme != "https" {
 		return nil, errors.New("otlp: the url must start with http:// or https:// and name a host")
 	}
-	spans, err := otlptracehttp.New(ctx, otlptracehttp.WithEndpointURL(base+"/v1/traces"),
-		otlptracehttp.WithHeaders(o.Headers))
-	if err != nil {
-		return nil, err
-	}
-	points, err := otlpmetrichttp.New(ctx, otlpmetrichttp.WithEndpointURL(base+"/v1/metrics"),
-		otlpmetrichttp.WithHeaders(o.Headers))
-	if err != nil {
-		return nil, err
-	}
-	otel.SetErrorHandler(&complaints{})
-	who := resource.NewWithAttributes(semconv.SchemaURL, semconv.ServiceName(cmp.Or(o.Service, "argus")),
-		semconv.ServiceVersion(cmp.Or(o.Version, "dev")))
-	return newSink(sdktrace.NewTracerProvider(sdktrace.WithBatcher(spans), sdktrace.WithResource(who)),
-		sdkmetric.NewMeterProvider(sdkmetric.WithResource(who),
-			sdkmetric.WithReader(sdkmetric.NewPeriodicReader(points, sdkmetric.WithInterval(every)))))
-}
-
-// complaints logs what OpenTelemetry could not do, at most once a minute: while nobody listens, every batch fails.
-type complaints struct{ next atomic.Int64 }
-
-// Handle logs an error, or leaves it out when there was one just now.
-func (c *complaints) Handle(err error) {
-	now, next := time.Now(), c.next.Load()
-	if now.UnixNano() < next || !c.next.CompareAndSwap(next, now.Add(time.Minute).UnixNano()) {
-		return
-	}
-	slog.Warn("telemetry was not sent", "err", err)
-}
-
-// sink sends to whoever takes OTLP.
-type sink struct {
-	traces *sdktrace.TracerProvider
-	points *sdkmetric.MeterProvider
-	tracer trace.Tracer
-	*instruments
-	stop chan struct{}
-}
-
-// headers carries a trace in the headers of a request, in the format of W3C Trace Context.
-var headers = propagation.TraceContext{}
-
-// newSink reports to two open providers and asks for the gauges from time to time.
-func newSink(traces *sdktrace.TracerProvider, points *sdkmetric.MeterProvider) (*sink, error) {
-	in, err := newInstruments(points.Meter(scopeName, metric.WithSchemaURL(semconv.SchemaURL)))
-	if err != nil {
-		return nil, err
-	}
-	s := &sink{traces: traces, points: points, instruments: in, stop: make(chan struct{}),
-		tracer: traces.Tracer(scopeName, trace.WithSchemaURL(semconv.SchemaURL))}
+	ctx, cut := context.WithCancel(context.WithoutCancel(ctx))
+	s := &sink{instruments: newInstruments(), out: newSender(base, o.Headers), ended: make(chan spanJSON, waiting),
+		cut: cut, grace: last, stop: make(chan struct{}), who: resource{Attributes: []attribute{
+			text("service.name", cmp.Or(o.Service, "argus")), text("service.version", cmp.Or(o.Version, "dev"))}}}
+	s.work.Go(func() { s.shipSpans(ctx) })
+	s.work.Go(func() { s.shipMetrics(ctx) })
 	go s.poll()
 	return s, nil
+}
+
+// sink sends to whoever takes OTLP. Whoever reports leaves a span in the channel or adds to a number in memory, and two
+// workers do the sending.
+type sink struct {
+	*instruments
+	out   *sender
+	who   resource
+	ended chan spanJSON      // the spans that wait to be sent
+	lost  atomic.Int64       // how many found no room there
+	work  sync.WaitGroup     // the two workers
+	cut   context.CancelFunc // ends whatever they still do
+	grace time.Duration      // how long Close waits for them
+	stop  chan struct{}
+	once  sync.Once
 }
 
 // poll asks core for its gauges until the sink closes.
@@ -134,17 +99,35 @@ func (s *sink) poll() {
 	}
 }
 
+// shipMetrics sends the metrics from time to time, and once more when the sink closes.
+func (s *sink) shipMetrics(ctx context.Context) {
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for open := true; open; {
+		select {
+		case <-t.C:
+		case <-s.stop:
+			open = false
+		}
+		if ms := s.collect(time.Now()); len(ms) > 0 {
+			s.out.send(ctx, "/v1/metrics", metricsJSON{[]resourceMetrics{{Resource: s.who, SchemaURL: schemaURL,
+				ScopeMetrics: []scopeMetrics{{Scope: scope{scopeName}, SchemaURL: schemaURL, Metrics: ms}}}}})
+		}
+	}
+}
+
 // Inject writes the span of a context into the headers of a request, which goes on with its trace.
 func (s *sink) Inject(ctx context.Context, h http.Header) {
-	headers.Inject(ctx, propagation.HeaderCarrier(h))
+	inject(ctx, h)
 }
 
 // Close sends what is left, for a few seconds at most.
 func (s *sink) Close() {
-	close(s.stop)
-	ctx, cancel := context.WithTimeout(context.Background(), last)
-	defer cancel()
-	if err := errors.Join(s.traces.Shutdown(ctx), s.points.Shutdown(ctx)); err != nil {
-		slog.Warn("the last telemetry was not sent", "err", err)
-	}
+	s.once.Do(func() {
+		close(s.stop)
+		late := time.AfterFunc(s.grace, s.cut)
+		s.work.Wait()
+		late.Stop()
+		s.cut()
+	})
 }

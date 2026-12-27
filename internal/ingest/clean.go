@@ -26,28 +26,28 @@ func cleanText(s string) string {
 	return strings.ReplaceAll(s, nul, "")
 }
 
-// cleanValue cleans every text inside a JSON value. It changes a copy.
-func cleanValue(v any) any {
+// changedValue changes every text inside a JSON value. It works on a copy.
+func changedValue(v any, change func(string) string) any {
 	switch x := v.(type) {
 	case string:
-		return cleanText(x)
+		return change(x)
 	case []any:
 		out := make([]any, len(x))
 		for i, item := range x {
-			out[i] = cleanValue(item)
+			out[i] = changedValue(item, change)
 		}
 		return out
 	case map[string]any:
-		return cleanMeta(x)
+		return changedTexts(x, change)
 	}
 	return v
 }
 
-// cleanMeta cleans the names and the values of metadata. It changes a copy.
-func cleanMeta(m map[string]any) map[string]any {
+// changedTexts changes the names and the values of metadata. It works on a copy.
+func changedTexts(m map[string]any, change func(string) string) map[string]any {
 	out := make(map[string]any, len(m))
 	for k, v := range m {
-		out[cleanText(k)] = cleanValue(v)
+		out[change(k)] = changedValue(v, change)
 	}
 	return out
 }
@@ -58,7 +58,7 @@ func cleaned(raw parse.RawDoc) parse.RawDoc {
 	gone := nulsOf(raw.Body)
 	raw.Body, raw.Title, raw.SourceRef = cleanText(raw.Body), cleanText(raw.Title), cleanText(raw.SourceRef)
 	raw.SourceType = cleanText(raw.SourceType)
-	raw.Meta = cleanMeta(raw.Meta)
+	raw.Meta = changedTexts(raw.Meta, cleanText)
 	cleanDate(raw.Meta)
 	cleanPeriod(raw.SourceRef, raw.Meta)
 	segs := make([]parse.Segment, len(raw.Segments))
@@ -66,7 +66,7 @@ func cleaned(raw parse.RawDoc) parse.RawDoc {
 		s.Start, s.End = s.Start-countBefore(gone, s.Start), s.End-countBefore(gone, s.End)
 		s.Kind, s.Speaker, s.Role = cleanText(s.Kind), cleanText(s.Speaker), cleanText(s.Role)
 		s.Heading, s.TStart = cleanText(s.Heading), cleanText(s.TStart)
-		s.Meta = cleanMeta(s.Meta)
+		s.Meta = changedTexts(s.Meta, cleanText)
 		segs[i] = s
 	}
 	raw.Segments = segs

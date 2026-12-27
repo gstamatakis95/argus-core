@@ -8,12 +8,14 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/gstamatakis95/argus-core/ports/access"
 
 	"github.com/gstamatakis95/argus-core/internal/extraction"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 )
@@ -35,9 +37,21 @@ func (g *API) knowledgeAPIRoutes() {
 	g.handle("POST /runs/{kind}", access.OntologyEdit, g.startRun)
 }
 
+// mostRows is the most rows that a list answers with, whatever limit is asked for.
+const mostRows = 500
+
+// window reads offset and limit, which is 200 when nobody says.
+func (c *call) window() (offset, limit int, err error) {
+	if offset, err = c.qint("offset", 0); err != nil {
+		return 0, 0, err
+	}
+	limit, err = c.qint("limit", 200)
+	return offset, min(limit, mostRows), err
+}
+
 // entityRows answers GET /entities: active entities by name, with their review tags.
 func (g *API) entityRows(c *call) (any, error) {
-	limit, err := c.qint("limit", 200)
+	offset, limit, err := c.window()
 	if err != nil {
 		return nil, err
 	}
@@ -49,7 +63,7 @@ func (g *API) entityRows(c *call) (any, error) {
 	if cls := c.q("class_id", ""); cls != "" {
 		where = append(where, expr.In("class_id", append([]string{cls}, w.o.Descendants(cls)...)...))
 	}
-	rows, err := w.rows(knowledge.Entities, expr.And(where...), expr.Asc("name"))
+	rows, err := w.rows(knowledge.Entities, expr.And(where...), expr.Asc("name"), expr.Asc("id"))
 	if err != nil {
 		return nil, err
 	}
@@ -65,7 +79,7 @@ func (g *API) entityRows(c *call) (any, error) {
 		}
 		out = append(out, withScope(c.ctx, e))
 	}
-	return page(out, 0, limit), nil
+	return page(out, offset, limit), nil
 }
 
 // entityView answers GET /entities/{id}: the entity with its facts, their evidence and its summary.
@@ -86,14 +100,16 @@ func (g *API) entityView(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := make([]store.Row, 0, len(facts))
-	for _, a := range facts {
-		v, err := w.factRow(a)
-		if err != nil {
-			return nil, err
+	out, err := w.factsWithEvidence(facts)
+	if err != nil {
+		return nil, err
+	}
+	for _, v := range out {
+		pid := store.Str(v, "property_id")
+		v["property"], v["subject"], v["object"] = pid, w.entName(v["subject_id"]), w.entName(v["object_id"])
+		if p, ok := w.o.Properties[pid]; ok {
+			v["property"] = p.Label
 		}
-		v["subject"], v["object"] = w.entName(a["subject_id"]), w.entName(a["object_id"])
-		out = append(out, v)
 	}
 	sum, err := w.k.NewSummaries(c.ctx, nil).Get(c.ctx, id)
 	if err != nil {
@@ -108,32 +124,35 @@ func (g *API) entityView(c *call) (any, error) {
 	return v, nil
 }
 
-// factRow is a fact row with its review tag, property label and evidence.
-func (w *wb) factRow(a store.Row) (store.Row, error) {
-	ev, err := w.k.EvidenceFor(w.ctx, store.Str(a, "id"))
+// factsWithEvidence are fact rows with their review tags and their evidence in text order, read at once for all.
+func (w *wb) factsWithEvidence(facts []store.Row) ([]store.Row, error) {
+	out := make([]store.Row, len(facts))
+	if len(facts) == 0 {
+		return out, nil
+	}
+	ids := make([]string, len(facts))
+	for i, a := range facts {
+		ids[i] = store.Str(a, "id")
+	}
+	all, err := w.rows(knowledge.Evidence, expr.In("target_id", ids...), expr.Asc("start"), expr.Asc("id"))
 	if err != nil {
 		return nil, err
 	}
-	evs := make([]store.Row, 0, len(ev))
-	for _, x := range ev {
-		evs = append(evs, withScope(w.ctx, x))
+	of := map[string][]store.Row{}
+	for _, e := range all {
+		id := store.Str(e, "target_id")
+		of[id] = append(of[id], withScope(w.ctx, e))
 	}
-	v := withScope(w.ctx, a)
-	pid := store.Str(a, "property_id")
-	v["review"], v["property"], v["evidence"] = w.tagOf(a), pid, evs
-	if p, ok := w.o.Properties[pid]; ok {
-		v["property"] = p.Label
+	for i, a := range facts {
+		out[i] = withScope(w.ctx, a)
+		out[i]["review"], out[i]["evidence"] = w.tagOf(a), list(of[ids[i]])
 	}
-	return v, nil
+	return out, nil
 }
 
 // entName is the name of an entity, nil when there is none.
 func (w *wb) entName(id any) any {
-	s, _ := id.(string)
-	if s == "" {
-		return nil
-	}
-	if e, err := w.k.Entity(w.ctx, s); err == nil && e != nil {
+	if e := w.c.Resolve(loose.String(id)); e != nil {
 		return e["name"]
 	}
 	return nil
@@ -141,7 +160,7 @@ func (w *wb) entName(id any) any {
 
 // assertionRows answers GET /assertions: facts with their review tags and evidence.
 func (g *API) assertionRows(c *call) (any, error) {
-	limit, err := c.qint("limit", 200)
+	offset, limit, err := c.window()
 	if err != nil {
 		return nil, err
 	}
@@ -155,28 +174,14 @@ func (g *API) assertionRows(c *call) (any, error) {
 			where = append(where, expr.Eq(k, v))
 		}
 	}
-	rows, err := w.rows(knowledge.Assertions, expr.And(where...))
+	rows, err := w.rows(knowledge.Assertions, expr.And(where...), expr.Asc("created_at"), expr.Asc("id"))
 	if err != nil {
 		return nil, err
 	}
-	review := strings.ToUpper(c.q("review", ""))
-	out := []store.Row{}
-	for _, a := range rows {
-		if len(out) >= max(limit, 0) {
-			break
-		}
-		if review != "" && w.tagOf(a) != review {
-			continue
-		}
-		ev, err := w.k.EvidenceFor(c.ctx, store.Str(a, "id"))
-		if err != nil {
-			return nil, err
-		}
-		v := withScope(c.ctx, a)
-		v["review"], v["evidence"] = w.tagOf(a), scopedRows(c.ctx, ev)
-		out = append(out, v)
+	if review := strings.ToUpper(c.q("review", "")); review != "" {
+		rows = slices.DeleteFunc(rows, func(a store.Row) bool { return w.tagOf(a) != review })
 	}
-	return out, nil
+	return w.factsWithEvidence(page(rows, offset, limit))
 }
 
 // scopedRows adds the scope to every row.

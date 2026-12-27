@@ -1,5 +1,6 @@
 // The report: the share of right answers with its margin, by kind of question, why the others went wrong, what changed
-// since the last run, and how the ontology grew.
+// since the last run, and how the ontology grew. Questions about something that nobody said are counted on a line of
+// their own and are in no other number, so that the scores measure what they always did.
 
 package locomo
 
@@ -16,6 +17,7 @@ import (
 	"strings"
 
 	"github.com/gstamatakis95/argus-core/benchmarks/evals/metrics"
+	"github.com/gstamatakis95/argus-core/benchmarks/public"
 )
 
 // answersFile keeps every answer of the last run, reportFile is what people read.
@@ -41,13 +43,27 @@ type report struct {
 	parts []*part
 }
 
-// round are the answers of all conversations when the questions were asked for the n-th time, from 0.
-func (r *report) round(n int) []answer {
+// every are the answers of all conversations when the questions were asked for the n-th time, from 0.
+func (r *report) every(n int) []answer {
 	var out []answer
 	for _, p := range r.parts {
 		out = append(out, p.rounds[n]...)
 	}
 	return out
+}
+
+// round is every without the questions about something that nobody said.
+func (r *report) round(n int) []answer {
+	return slices.DeleteFunc(r.every(n), func(a answer) bool { return a.Kind == public.Unsaid })
+}
+
+// refused counts the questions about something that nobody said, and as right those that argus did not answer.
+func (r *report) refused() tally {
+	_, by := counted(r.every(0))
+	if t := by[public.Unsaid]; t != nil {
+		return *t
+	}
+	return tally{}
 }
 
 // answers are those of the first time, which the tables are about.
@@ -167,11 +183,12 @@ func (r *report) scores() M {
 		growth[p.id] = p.steps
 	}
 	loading, asking := r.cost()
-	s := r.spread()
+	s, no := r.spread(), r.refused()
 	return M{"setup": r.setup, "headline": M{"right": s.mean}, "right_each_time": s.right, "unsteady": s.unsteady,
 		"questions": all.asked, "right": all.right, "partly": all.partly,
 		"worded_by_model": worded(r.answers()), "kinds": kinds,
-		"margin_95": []float64{metrics.Round(low, 4), metrics.Round(high, 4)}, "after_sessions": r.after,
+		"refused_rightly": M{"questions": no.asked, "right": no.right},
+		"margin_95":       []float64{metrics.Round(low, 4), metrics.Round(high, 4)}, "after_sessions": r.after,
 		"growth": growth, "cost_usd": M{"loading": metrics.Round(loading, 4), "asking": metrics.Round(asking, 4)}}
 }
 
@@ -191,7 +208,7 @@ func (r *report) write(dir string) (string, error) {
 	}
 	var every []answer
 	for i := range r.rounds() {
-		every = append(every, r.round(i)...)
+		every = append(every, r.every(i)...)
 	}
 	b, err := json.MarshalIndent(every, "", " ")
 	if err != nil {
@@ -213,6 +230,10 @@ func (r *report) markdown(before []answer) string {
 	fmt.Fprintf(&b, "# LoCoMo, answered by argus\n\n%d of %d answers are right, %.1f%% (between %.1f%% and %.1f%% "+
 		"with 95%% confidence). %d more are partly right.\n", all.right, all.asked, 100*all.share(), 100*low, 100*high,
 		all.partly)
+	if no := r.refused(); no.asked > 0 {
+		fmt.Fprintf(&b, "\nRefused rightly: %d of %d questions about something that nobody said (%.1f%%). They are in "+
+			"no other number here.\n", no.right, no.asked, 100*no.share())
+	}
 	if r.setup == Standard {
 		b.WriteString("\nSetup: standard, the prompts that argus is shipped with and no guidance.\n")
 	} else {

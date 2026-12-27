@@ -33,7 +33,9 @@ docker run --rm -p 3000:3000 -p 4318:4318 grafana/otel-lgtm
 argus demo --set telemetry=otlp
 ```
 
-When nobody takes the data, Argus works on and says so in its log, at most once a minute.
+Argus sends OTLP over HTTP as JSON. A service that takes only gRPC or Protobuf needs a Collector in between.
+
+When nobody takes the data, Argus works on and says so in its log, at most once a minute. It asks a busy receiver again for up to 30 seconds. Spans that find no room meanwhile are dropped, and no request ever waits for them. When Argus stops, it takes at most 5 seconds to send the rest.
 
 ## What is in a trace
 

@@ -139,3 +139,47 @@ func TestABrokenStreamIsRecorded(t *testing.T) {
 		})
 	}
 }
+
+// failing is a provider whose streams fail, some after their first word.
+type failing struct {
+	fake
+	says string
+	err  error
+}
+
+// Stream says its word and fails.
+func (f *failing) Stream(_ context.Context, _ *gatewayv1.GenerateRequest,
+	emit func(*gatewayv1.StreamEvent) error) error {
+	if f.says == "" {
+		return f.err
+	}
+	return errors.Join(emit(&gatewayv1.StreamEvent{Event: &gatewayv1.StreamEvent_TextDelta{TextDelta: f.says}}), f.err)
+}
+
+// TestAStreamMovesOnBeforeItsFirstEvent goes to the next provider when the first is overloaded, and not when the
+// request is wrong or a part of an answer has arrived.
+func TestAStreamMovesOnBeforeItsFirstEvent(t *testing.T) {
+	busy := &Transient{Err: errors.New("overloaded")}
+	for name, c := range map[string]struct {
+		first  Provider
+		events int
+		ok     bool
+	}{
+		"overloaded":   {&failing{fake{name: "a"}, "", busy}, 1, true},
+		"wrong":        {&failing{fake{name: "a"}, "", errors.New("wrong")}, 0, false},
+		"broken after": {&failing{fake{name: "a"}, "He", busy}, 1, false},
+	} {
+		s := New(Routes{"generate": {"a", "b"}})
+		s.Register(c.first)
+		s.Register(&fake{name: "b"})
+		s.Use(Backoff{Max: 2})
+		events := 0
+		err := s.Stream(t.Context(), &gatewayv1.GenerateRequest{}, func(*gatewayv1.StreamEvent) error {
+			events++
+			return nil
+		})
+		if (err == nil) != c.ok || events != c.events {
+			t.Errorf("%s: %d events, error %v", name, events, err)
+		}
+	}
+}

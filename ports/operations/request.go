@@ -37,22 +37,9 @@ func (o *Operation) Request(ctx context.Context, args []byte, by string) (*http.
 	if err := o.fits(in); err != nil {
 		return nil, err
 	}
-	path, query, body := o.path, url.Values{}, map[string]any{}
-	for name, v := range in {
-		switch o.places[name] {
-		case inPath:
-			s := text(v)
-			if s == "" || s == "." || s == ".." {
-				return nil, unfit("%s must be an id or a name", name)
-			}
-			path = strings.Replace(path, "{"+name+"}", url.PathEscape(s), 1)
-		case inQuery:
-			if v != nil {
-				query.Set(name, text(v))
-			}
-		default:
-			body[name] = v
-		}
+	path, query, body, err := o.spread(in)
+	if err != nil {
+		return nil, err
 	}
 	o.sign(query, body, by)
 	content, kind, err := o.body(body)
@@ -70,6 +57,28 @@ func (o *Operation) Request(ctx context.Context, args []byte, by string) (*http.
 		r.Header.Set("Content-Type", kind)
 	}
 	return r, nil
+}
+
+// spread puts each argument where the route takes it: into the path, the query or the body.
+func (o *Operation) spread(in map[string]any) (string, url.Values, map[string]any, error) {
+	path, query, body := o.path, url.Values{}, map[string]any{}
+	for name, v := range in {
+		switch o.places[name] {
+		case inPath:
+			s := text(v)
+			if s == "" || s == "." || s == ".." {
+				return "", nil, nil, unfit("%s must be an id or a name", name)
+			}
+			path = strings.Replace(path, "{"+name+"}", url.PathEscape(s), 1)
+		case inQuery:
+			if v != nil {
+				query.Set(name, text(v))
+			}
+		default:
+			body[name] = v
+		}
+	}
+	return path, query, body, nil
 }
 
 // object reads the arguments, numbers as they are written.

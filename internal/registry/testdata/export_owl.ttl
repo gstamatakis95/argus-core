@@ -40,7 +40,8 @@ ont:p_since a owl:DatatypeProperty ;
 ont:p_tier a owl:DatatypeProperty ;
     rdfs:label "tier" ;
     rdfs:domain ont:c_plan ;
-    rdfs:range xsd:string .
+    rdfs:range [ a rdfs:Datatype ;
+            owl:oneOf ( "gold" "silver" "1.0" "null" ) ] .
 
 ont:p_name a owl:DatatypeProperty ;
     rdfs:label "name" ;

@@ -133,8 +133,10 @@ func transientIf(err error) error {
 	switch connect.CodeOf(err) {
 	case connect.CodeResourceExhausted:
 		return &Transient{Err: err, Limited: true}
-	case connect.CodeUnavailable, connect.CodeDeadlineExceeded:
+	case connect.CodeUnavailable:
 		return &Transient{Err: err}
+	case connect.CodeDeadlineExceeded:
+		return &Transient{Err: err, Lost: true}
 	}
 	return err
 }

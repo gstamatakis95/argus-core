@@ -35,17 +35,6 @@ func (g *API) graphRoutes() {
 	g.handle("GET /ui/instances/paths", access.OntologyRead, g.instancePaths)
 }
 
-// csvList splits a comma-separated parameter, dropping empty parts.
-func csvList(v string) []string {
-	out := []string{}
-	for x := range strings.SplitSeq(v, ",") {
-		if x != "" {
-			out = append(out, x)
-		}
-	}
-	return out
-}
-
 // round2 rounds to cents.
 func round2(x float64) float64 {
 	v, _ := strconv.ParseFloat(strconv.FormatFloat(x, 'f', 2, 64), 64)
@@ -78,29 +67,29 @@ func (w *wb) graphQueryOf(c *call) (*graphQuery, error) {
 	if err != nil {
 		return nil, err
 	}
-	q := &graphQuery{fold: c.qbool("fold", false), unfold: basic.SetOf(csvList(c.q("unfold", ""))),
+	q := &graphQuery{fold: c.qbool("fold", false), unfold: basic.SetOf(commas(c.q("unfold", ""))),
 		depth: 1, limit: max(2, min(maxGraphNodes, limit)),
-		props: basic.SetOf(csvList(c.q("property_id", ""))),
-		want:  map[string]bool{}, hidden: basic.SetOf(csvList(c.q("hide", ""))), flagged: c.qbool("flagged", false)}
+		props: basic.SetOf(commas(c.q("property_id", ""))),
+		want:  map[string]bool{}, hidden: basic.SetOf(commas(c.q("hide", ""))), flagged: c.qbool("flagged", false)}
 	if depth >= 2 {
 		q.depth = 2
 	}
 	if f := qfloat(c, "min_conf"); f != nil {
 		q.minConf = *f
 	}
-	for _, r := range csvList(c.q("review", "")) {
+	for _, r := range commas(c.q("review", "")) {
 		q.want[strings.ToUpper(r)] = true
 	}
 	if cid := c.q("class_id", ""); cid != "" {
 		q.classes = map[string]bool{}
-		for _, x := range csvList(cid) {
+		for _, x := range commas(cid) {
 			q.classes[x] = true
 			for _, d := range w.o.Descendants(x) {
 				q.classes[d] = true
 			}
 		}
 	}
-	for _, f := range csvList(c.q("focus", "")) {
+	for _, f := range commas(c.q("focus", "")) {
 		if e := w.c.Resolve(f); e != nil && !slices.Contains(q.focus, store.Str(e, "id")) {
 			q.focus = append(q.focus, store.Str(e, "id"))
 		}
@@ -172,7 +161,11 @@ func (b *graphBuild) add(a store.Row) {
 	if sid, oid = b.home(sid), b.home(oid); sid == oid || b.q.hidden[sid] || b.q.hidden[oid] {
 		return
 	}
-	e := b.edge(sid, pid, oid, a["assertion_status"])
+	b.edge(sid, pid, oid, a["assertion_status"]).fold(a, tag, conf, flagged)
+}
+
+// fold adds a fact to the edge, which shows the best confidence and the review that is most needed.
+func (e *graphEdge) fold(a store.Row, tag string, conf float64, flagged bool) {
 	e.facts = append(e.facts, store.Str(a, "id"))
 	e.m["confidence"] = max(e.m["confidence"].(float64), round2(conf))
 	e.m["flagged"] = e.m["flagged"].(bool) || flagged
@@ -378,7 +371,7 @@ func (b *graphBuild) propertyFacet() []map[string]any {
 
 // instanceFacts answers GET /ui/instances/facts: the facts behind an edge, at most 25.
 func (g *API) instanceFacts(c *call) (any, error) {
-	want := csvList(c.q("ids", ""))
+	want := commas(c.q("ids", ""))
 	want = want[:min(25, len(want))]
 	w, err := g.load(c.ctx)
 	if err != nil {

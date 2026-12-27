@@ -6,11 +6,13 @@ package ingest
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gstamatakis95/argus-core/internal/ingest/parse"
 	"github.com/gstamatakis95/argus-core/internal/ingest/parse/parsetest"
@@ -194,23 +196,129 @@ func TestContentFormats(t *testing.T) {
 	}
 }
 
-// TestTheCommandLineReadsTheSameFormats reads a folder: three readable files, one skipped.
-func TestTheCommandLineReadsTheSameFormats(t *testing.T) {
+// TestAFolderIsRead reads a folder: three readable files, one skipped.
+func TestAFolderIsRead(t *testing.T) {
 	e := open(t)
-	dir := t.TempDir()
-	files := map[string][]byte{"a.pdf": parsetest.NotePDF(true), "b.docx": parsetest.DOCX(),
-		"c.txt": []byte(parsetest.Call), "skip.png": []byte("\x89PNG")}
-	for n, b := range files {
-		if err := os.WriteFile(filepath.Join(dir, n), b, 0o600); err != nil {
-			t.Fatal(err)
-		}
+	dir := folder(t, map[string][]byte{"a.pdf": parsetest.NotePDF(true), "b.docx": parsetest.DOCX(),
+		"c.txt": []byte(parsetest.Call), "skip.png": []byte("\x89PNG")})
+	e.g.o.Folders = []string{dir}
+	ids, failed, err := e.g.SyncDirectory(e.ctx, dir)
+	if err != nil || len(failed) != 0 {
+		t.Fatalf("failed %v, error %v", failed, err)
 	}
-	ids := must(e.g.SyncDirectory(e.ctx, dir))
 	var types []string
 	for _, id := range ids {
 		types = append(types, store.Str(must(e.g.st.Get(e.ctx, docTable, id)), "source_type"))
 	}
 	if !reflect.DeepEqual(types, []string{"page", "page", "transcript"}) {
 		t.Fatalf("types %v", types)
+	}
+}
+
+// TestNoAddressIsLeftBesideTheBody redacts the title, the headings, the speakers and the metadata of a source as well,
+// with the token that the body has.
+func TestNoAddressIsLeftBesideTheBody(t *testing.T) {
+	e := open(t)
+	const address = "jane.doe@example.com"
+	page := must(e.g.Content(e.ctx, "# Call with "+address+"\n\nShe is well.\n", "text", "page", "", nil))
+	call := must(e.g.Content(e.ctx, `{"title": "Call", "date": "2026-05-01", "attendees": [{"mail": "`+address+`"}],
+		"turns": [{"speaker": "`+address+`", "text": "Hello there."}]}`, "transcript_json", "call", "", nil))
+	token := piiToken(t, address)
+	for _, id := range []string{page, call} {
+		doc := must(e.g.st.Get(e.ctx, docTable, id))
+		segs := must(e.g.st.Rows(e.ctx, segmentTable, store.Query{Where: expr.Eq("doc_id", id)}))
+		said := fmt.Sprint(doc["title"], doc["body"], doc["meta"], segs)
+		if strings.Contains(said, address) || strings.Count(said, token) < 2 {
+			t.Errorf("stored %s", said)
+		}
+		if n := len(must(e.g.st.Rows(e.ctx, piiTable, store.Query{Where: expr.Eq("doc_id", id)}))); n == 0 {
+			t.Error("the address is not in the map")
+		}
+	}
+	if d := must(e.g.st.Get(e.ctx, docTable, call)); store.Map(d, "meta")["date"] != "2026-05-01" {
+		t.Errorf("metadata %v", d["meta"])
+	}
+}
+
+// piiToken is what stands for a value.
+func piiToken(t *testing.T, val string) string {
+	t.Helper()
+	token, _, _ := RegexRedactor{}.Redact(val)
+	return token
+}
+
+// TestALongTextIsRedactedAtOnce reads a megabyte that has almost an address at every letter.
+func TestALongTextIsRedactedAtOnce(t *testing.T) {
+	start := time.Now()
+	RegexRedactor{}.Redact(strings.Repeat("a.", 1<<19))
+	if took := time.Since(start); took > 10*time.Second {
+		t.Errorf("took %s", took)
+	}
+}
+
+// TestSourcesWithoutAReferenceStayApart stores two texts that nobody named, and the first one again.
+func TestSourcesWithoutAReferenceStayApart(t *testing.T) {
+	e := open(t)
+	put := func(body string) string {
+		return must(e.g.Ingest(e.ctx, parse.RawDoc{SourceType: "page", Body: body}))
+	}
+	first, second := put("first text"), put("second text")
+	if put("first text") != first {
+		t.Error("the same text is another source")
+	}
+	for _, id := range []string{first, second} {
+		if d := must(e.g.st.Get(e.ctx, docTable, id)); store.Str(d, "status") == superseded {
+			t.Errorf("%q was replaced", d["body"])
+		}
+	}
+	for _, words := range []string{"One.", "Two."} {
+		must(e.g.Content(e.ctx, `{"turns": [{"speaker": "Dana", "text": "`+words+`"}]}`, "transcript_json", "", "",
+			nil))
+	}
+	if docs := must(e.g.Library().List(e.ctx, scope.Default, documents.Query{Current: true})); len(docs) != 4 {
+		t.Errorf("%d sources are current, want 4", len(docs))
+	}
+}
+
+// TestNoChunkIsLongerThanTheLimit cuts a talk without speakers, which is one turn on one line, and a body without
+// blocks. The chunks hold the whole text and no word is cut.
+func TestNoChunkIsLongerThanTheLimit(t *testing.T) {
+	var cues strings.Builder
+	cues.WriteString("WEBVTT\n\n")
+	for i := range 1500 {
+		fmt.Fprintf(&cues, "00:%02d:%02d.000 --> 00:%02d:%02d.900\nwe went over plan %d again\n\n", i/60, i%60, i/60,
+			i%60, i)
+	}
+	talk := must(parse.Bytes(t.Context(), "talk.vtt", []byte(cues.String()), ""))
+	plain := parse.RawDoc{SourceType: "page", Body: strings.Repeat("some words here\n", 2000)}
+	for name, raw := range map[string]parse.RawDoc{"talk": talk, "plain": plain} {
+		body, at := []rune(raw.Body), 0
+		for _, sp := range makeChunks(raw, maxChunkChars) {
+			if sp.Start != at || sp.End-sp.Start > maxChunkChars+1 || !isSpace(body[sp.End-1]) {
+				t.Errorf("%s: chunk %v after %d", name, sp, at)
+			}
+			at = sp.End
+		}
+		if at != len(body) {
+			t.Errorf("%s: the chunks end at %d of %d", name, at, len(body))
+		}
+	}
+}
+
+// TestAPurgeLeavesNoWords purges an upload with a heading and a table. Only the name of its file is left.
+func TestAPurgeLeavesNoWords(t *testing.T) {
+	e := open(t)
+	v := e.drop(t, Drop{Name: "letter.md", Data: []byte("# Dismissal of Jane Doe\n\n| Jane Doe | Reason |\n|---|---|" +
+		"\n| a | b |\n\nWords here.\n")})
+	must(e.g.DeleteDocument(e.ctx, *v.DocID, "", "", true))
+	for _, kind := range []string{"documents", "segments", "chunks", "pii_map", "runs"} {
+		for _, r := range must(e.g.st.Range(e.ctx, store.Window{Kind: kind})) {
+			if strings.Contains(fmt.Sprint(r), "Jane") {
+				t.Errorf("left in %s: %v", kind, r["data"])
+			}
+		}
+	}
+	if u := must(e.g.Upload(e.ctx, v.ID)); *u.Title != purged || *u.Name != "letter.md" {
+		t.Errorf("the upload shows %q of %q", *u.Title, *u.Name)
 	}
 }

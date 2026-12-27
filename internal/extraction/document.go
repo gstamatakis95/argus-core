@@ -79,7 +79,6 @@ func ExtractDocument(ctx context.Context, docs Docs, be Backend, docID string, s
 		Revision: doc.Revision, Stamp: doc.Stamp}
 	seenF := map[factKey]bool{}
 	seenM := map[[2]int]bool{}
-	transcript := doc.SourceType == "transcript"
 	for _, ch := range chunks {
 		raw, err := be.Extract(ctx, ch, schema, dc)
 		if err != nil {
@@ -99,18 +98,7 @@ func ExtractDocument(ctx context.Context, docs Docs, be Backend, docID string, s
 			}
 		}
 		for _, f := range ex.Facts {
-			f.Start, f.End = f.Start+ch.Start, f.End+ch.Start
-			if transcript {
-				if sp := speakerAt(doc.Body, f.Start); sp != "" {
-					f.Speaker = sp
-				}
-			}
-			f.CitedContext = citeContext(doc.Body, f, transcript)
-			k := factKey{f.Start, textutil.EntityKey(f.Subject), f.Predicate, f.Object}
-			if f.Object == "" {
-				k.target = f.Value
-			}
-			if !seenF[k] {
+			if k := placeFact(doc, ch, f); !seenF[k] {
 				seenF[k] = true
 				out.Facts = append(out.Facts, f)
 			}
@@ -121,6 +109,24 @@ func ExtractDocument(ctx context.Context, docs Docs, be Backend, docID string, s
 		}
 	}
 	return out, nil
+}
+
+// placeFact moves a fact of a chunk to its place in the document, with who says it and the words around it, and returns
+// what identifies it there.
+func placeFact(doc *Document, ch Chunk, f *RawFact) factKey {
+	f.Start, f.End = f.Start+ch.Start, f.End+ch.Start
+	transcript := doc.SourceType == "transcript"
+	if transcript {
+		if sp := speakerAt(doc.Body, f.Start); sp != "" {
+			f.Speaker = sp
+		}
+	}
+	f.CitedContext = citeContext(doc.Body, f, transcript)
+	k := factKey{f.Start, textutil.EntityKey(f.Subject), f.Predicate, f.Object}
+	if f.Object == "" {
+		k.target = f.Value
+	}
+	return k
 }
 
 // about is the document as far as the time of its facts depends on it.

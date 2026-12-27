@@ -261,7 +261,7 @@ func (g *API) ownedWork(c *call, r *review.Review, actor string) ([]map[string]a
 	out := []map[string]any{}
 	for _, cid := range mine {
 		out = append(out, map[string]any{"id": cid, "label": w.o.Classes[cid].Label, "entities": ents[cid],
-			"facts": facts[cid], "review": w.elementReview(cid, w.o.Classes[cid].Origin)})
+			"facts": facts[cid], "review": w.tag(cid, w.o.Classes[cid].Origin)})
 	}
 	return out, nil
 }
@@ -285,17 +285,6 @@ func (w *wb) unreviewedIn(classes map[string]bool) (map[string]int, map[string]i
 		}
 	}
 	return ents, facts, nil
-}
-
-// elementReview is the review tag of a class or property: its tag, else REVIEWED when a person or the seed made it.
-func (w *wb) elementReview(id, origin string) string {
-	if t, ok := w.c.Tags[id]; ok && t != "" {
-		return t
-	}
-	if origin == "human" || origin == "seed" {
-		return "REVIEWED"
-	}
-	return "UNREVIEWED"
 }
 
 // inboxProposals are the open proposals a steward may decide, or the actor wrote.
@@ -472,7 +461,7 @@ func (g *API) glossaryTerms(c *call) ([]*term, error) {
 	}
 	out := []*term{}
 	add := func(t *term, origin string) {
-		t.Owner, t.Review = loose.Text(own[t.ID]), w.elementReview(t.ID, origin)
+		t.Owner, t.Review = loose.Text(own[t.ID]), w.tag(t.ID, origin)
 		if m := marks[t.ID]; m != nil {
 			t.Open = m.Open
 		}

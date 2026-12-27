@@ -59,9 +59,6 @@ func New(cfg Config) *Provider {
 	if cfg.Prices == nil {
 		cfg.Prices = adapter.ClaudePrices
 	}
-	if cfg.Client == nil {
-		cfg.Client = adapter.HTTPClient()
-	}
 	cfg.Models = adapter.ClaudeAliases.With(cfg.Models)
 	p := &Provider{cfg: cfg}
 	p.http = llmgateway.HTTP{BaseURL: strings.TrimRight(cfg.BaseURL, "/"), Client: cfg.Client, Headers: p.headers}

@@ -19,6 +19,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
+	"github.com/gstamatakis95/argus-core/internal/registry"
 )
 
 // temporalCalls are the calls of the temporal world by date, the five oldest moved to the end (found late).
@@ -231,16 +232,8 @@ func firstRedate(rows []store.Row) store.Row {
 	return nil
 }
 
-// rejectDoubt rejects the least certain committed link of a many-valued property.
-func (d seeder) rejectDoubt(ctx context.Context, k *knowledge.Knowledge, rows []store.Row, redated string) error {
-	reg, err := d.RegistryIn(ctx)
-	if err != nil {
-		return err
-	}
-	o, err := reg.Ontology(ctx, "")
-	if err != nil {
-		return err
-	}
+// leastCertain is the committed link of a many-valued property with the least confidence, other than the redated one.
+func leastCertain(o *registry.Ontology, rows []store.Row, redated string) store.Row {
 	var doubt store.Row
 	best := 0.0
 	for _, a := range rows {
@@ -258,6 +251,20 @@ func (d seeder) rejectDoubt(ctx context.Context, k *knowledge.Knowledge, rows []
 			doubt, best = a, c
 		}
 	}
+	return doubt
+}
+
+// rejectDoubt rejects the least certain committed link of a many-valued property.
+func (d seeder) rejectDoubt(ctx context.Context, k *knowledge.Knowledge, rows []store.Row, redated string) error {
+	reg, err := d.RegistryIn(ctx)
+	if err != nil {
+		return err
+	}
+	o, err := reg.Ontology(ctx, "")
+	if err != nil {
+		return err
+	}
+	doubt := leastCertain(o, rows, redated)
 	if doubt == nil {
 		return nil
 	}

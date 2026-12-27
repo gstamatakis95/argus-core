@@ -227,18 +227,22 @@ func (h *Heuristic) Extract(_ context.Context, ch Chunk, schema *SchemaView, doc
 		case seg.Kind == "table":
 			readTable(sl(ch.Text, a, b), a, r.out)
 		case ch.SourceType == "page" && seg.Kind == "section":
-			pos := a
-			for line := range strings.SplitSeq(sl(ch.Text, a, b), "\n") {
-				if strings.TrimSpace(line) != "" && !isHeading(line) && !strings.HasPrefix(line, "|") {
-					r.line(line, pos, "", "")
-				}
-				pos += rlen(line) + 1
-			}
+			r.section(sl(ch.Text, a, b), a)
 		case seg.Kind == "turn":
 			r.line(sl(ch.Text, a, b), a, seg.Speaker, seg.Role)
 		}
 	}
 	return r.out, nil
+}
+
+// section reads the lines of a section of a page that starts at pos, without headings and tables.
+func (r *reader) section(text string, pos int) {
+	for line := range strings.SplitSeq(text, "\n") {
+		if strings.TrimSpace(line) != "" && !isHeading(line) && !strings.HasPrefix(line, "|") {
+			r.line(line, pos, "", "")
+		}
+		pos += rlen(line) + 1
+	}
 }
 
 // isHeading tells whether a line is a Markdown heading. "#incident-123 is over" is none.

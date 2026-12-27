@@ -12,6 +12,8 @@ import (
 	"testing"
 
 	"github.com/gstamatakis95/argus-core/internal/core"
+	"github.com/gstamatakis95/argus-core/internal/kit/config"
+	"github.com/gstamatakis95/argus-core/internal/kit/db/dbtest"
 )
 
 // calls are the transcripts of the first version's tests.
@@ -178,19 +180,11 @@ func TestCorrectionRoutes(t *testing.T) {
 	l.want(cal["fitted"] == false && cal["weights"] == nil, "too few verdicts to fit: %v", cal)
 }
 
-// TestServiceRoutes covers documents, syncing a folder, the queue rows, the metrics and the log.
+// TestServiceRoutes covers documents, the queue rows, the metrics and the log.
 func TestServiceRoutes(t *testing.T) {
 	l := loaded(t)
 	docs := l.list("/documents", nil)
 	l.want(len(docs) == 4 && docs[0]["source_ref"] == "call-4" && len(docs[0]) == 7, "documents %v", docs)
-	dir := t.TempDir()
-	page := []byte("# Plans\n\nSummit is a plan.\n")
-	if err := os.WriteFile(filepath.Join(dir, "plans.md"), page, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	l.want(len(l.obj("POST", "/sources/sync", nil, map[string]any{"path": dir})["documents"].([]any)) == 1, "sync")
-	l.do(400, "POST", "/sources/sync", nil, map[string]any{"kind": "confluence"})
-	l.do(400, "POST", "/sources/sync", nil, map[string]any{"path": filepath.Join(dir, "missing")})
 	for _, it := range l.list("/review/items", nil) {
 		l.want(it["status"] == "open" && it["kind"] != nil, "item %v", it)
 	}
@@ -206,4 +200,32 @@ func TestServiceRoutes(t *testing.T) {
 	l.want(layers["tbox"] && layers["abox"], "both layers are in the log: %v", layers)
 	next := l.list("/log", map[string]string{"after": "3", "limit": "2"})
 	l.want(len(next) == 2 && next[0]["seq"] == 4.0, "after 3: %v", next)
+}
+
+// TestSyncSource reads a folder that the operator opened, says which file failed, and refuses everything else.
+func TestSyncSource(t *testing.T) {
+	dir := t.TempDir()
+	for name, text := range map[string]string{"plans.md": "# Plans\n\nSummit is a plan.\n", "broken.pdf": "nope"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d, err := core.Open(t.Context(), core.Options{URL: dbtest.Database(t),
+		Config: config.Config{SyncFolders: []string{dir}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	_, h := guarded(d)
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+	l := client{t: t, d: d, srv: srv}
+	got := l.obj("POST", "/sources/sync", nil, map[string]any{"path": dir})
+	l.want(len(got["documents"].([]any)) == 1 && len(got["failed"].([]any)) == 1, "sync %v", got)
+	inside := map[string]any{"kind": "confluence", "base_url": srv.URL, "email": "dana@example.com", "api_token": "x",
+		"space_id": "1"}
+	for _, bad := range []map[string]any{{"path": t.TempDir()}, {"path": "/"}, {"path": filepath.Join(dir, "missing")},
+		{"kind": "confluence"}, inside} {
+		l.do(400, "POST", "/sources/sync", nil, bad)
+	}
 }

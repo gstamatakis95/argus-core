@@ -365,16 +365,12 @@ func (w *wb) classPage(cl *registry.ClassDef, out map[string]any) {
 	for _, e := range page(members, 0, 24) {
 		inst = append(inst, map[string]any{"id": e["id"], "name": e["name"], "review": w.tagOf(e)})
 	}
-	anc := w.o.Ancestors(eid)
-	ancestors := []map[string]any{}
-	for _, a := range slices.Backward(anc) {
-		ancestors = append(ancestors, map[string]any{"id": a, "label": w.label(a)})
-	}
+	path := w.classPath(eid)
 	children := []map[string]any{}
 	for _, ch := range w.o.Children(eid) {
 		children = append(children, map[string]any{"id": ch, "label": w.label(ch)})
 	}
-	out["kind"], out["ancestors"], out["children"] = "class", ancestors, children
+	out["kind"], out["ancestors"], out["children"] = "class", path[:len(path)-1], children
 	out["properties"], out["instance_count"], out["instances"] = list(props), len(members), list(inst)
 }
 
@@ -384,16 +380,10 @@ func (w *wb) classProperty(p *registry.PropertyDef, eid string, inLine, rangeIn 
 	if p.Kind == "object" {
 		rl = w.label(p.Range)
 	}
-	tag := w.c.Tags[p.ID]
-	if tag == "" {
-		tag = "UNREVIEWED"
-		if p.Origin == "human" || p.Origin == "seed" {
-			tag = "REVIEWED"
-		}
-	}
 	return map[string]any{"id": p.ID, "label": p.Label, "kind": p.Kind, "domain": p.Domain,
 		"domain_label": w.label(p.Domain), "range": p.Range, "range_label": rl, "cardinality": p.Cardinality,
-		"inherited": p.Domain != eid && inLine, "incoming": rangeIn && !inLine, "review": tag, "locked": p.Locked}
+		"inherited": p.Domain != eid && inLine, "incoming": rangeIn && !inLine, "review": w.tag(p.ID, p.Origin),
+		"locked": p.Locked}
 }
 
 // propertyPage adds a property's labels and its first live facts.

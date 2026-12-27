@@ -106,7 +106,14 @@ func (d *Data) Query(ctx context.Context, text string) (*Answer, error) {
 	}
 	bounded, cancel := context.WithTimeout(engine.WithMaxSolutions(ctx, maxSolutions), maxTime)
 	defer cancel()
+	made, err := bound(q, cancel)
+	if err != nil {
+		return nil, err
+	}
 	res, err := engine.EvalQueryContext(bounded, d.g, q, nil)
+	if made.spent() {
+		return nil, errGrown
+	}
 	if err != nil {
 		return nil, refusal(ctx, err)
 	}

@@ -53,7 +53,7 @@ func TestMappingExportsMatchTheRecording(t *testing.T) {
 		g := rdf.NewGraph()
 		g.Bind("ont", rdf.ONT)
 		addMappings(g, o, reg, rows)
-		want, err := rdf.ParseNTriples(read(t, "mappings_"+mode+".nt"))
+		want, err := rdf.ReadTurtle(read(t, "mappings_"+mode+".nt"), "")
 		if err != nil {
 			t.Fatal(err)
 		}

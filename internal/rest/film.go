@@ -707,32 +707,15 @@ func foldGroup(g []map[string]any) map[string]any {
 // pairs are statements that answer each other: a denial of something asserted, and what the contradiction pass
 // linked.
 func (f *film) pairs(ctx context.Context, kept []*filmFact) ([]map[string]any, error) {
-	byTriple := map[string][]*filmFact{}
-	var order []string
 	ids := map[string]bool{}
 	for _, x := range kept {
 		ids[x.id] = true
-		end := any(x.o)
-		if x.o == "" {
-			end = x.value
-		}
-		key := fmt.Sprintf("%s\x00%s\x00%v", x.s, x.p, end)
-		if _, ok := byTriple[key]; !ok {
-			order = append(order, key)
-		}
-		byTriple[key] = append(byTriple[key], x)
 	}
 	out := []map[string]any{}
 	have := map[[2]string]bool{}
-	for _, key := range order {
-		for _, neg := range byTriple[key] {
-			for _, pos := range byTriple[key] {
-				if neg.stance == "negated" && pos.stance == "asserted" {
-					out = append(out, map[string]any{"a": neg.id, "b": pos.id, "reason": "denial"})
-					have[[2]string{neg.id, pos.id}] = true
-				}
-			}
-		}
+	for _, d := range denials(kept) {
+		out = append(out, map[string]any{"a": d[0], "b": d[1], "reason": "denial"})
+		have[d] = true
 	}
 	links, err := f.k.Store().RawRows(ctx, knowledge.FactLinks, store.Query{})
 	if err != nil {
@@ -746,6 +729,34 @@ func (f *film) pairs(ctx context.Context, kept []*filmFact) ([]map[string]any, e
 		}
 	}
 	return out, nil
+}
+
+// denials are the facts that deny another one, each with the fact it denies.
+func denials(kept []*filmFact) [][2]string {
+	byTriple := map[string][]*filmFact{}
+	var order []string
+	for _, x := range kept {
+		end := any(x.o)
+		if x.o == "" {
+			end = x.value
+		}
+		key := fmt.Sprintf("%s\x00%s\x00%v", x.s, x.p, end)
+		if _, ok := byTriple[key]; !ok {
+			order = append(order, key)
+		}
+		byTriple[key] = append(byTriple[key], x)
+	}
+	var out [][2]string
+	for _, key := range order {
+		for _, neg := range byTriple[key] {
+			for _, pos := range byTriple[key] {
+				if neg.stance == "negated" && pos.stance == "asserted" {
+					out = append(out, [2]string{neg.id, pos.id})
+				}
+			}
+		}
+	}
+	return out
 }
 
 // json writes a fact with its versions for the API.

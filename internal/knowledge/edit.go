@@ -45,13 +45,9 @@ func (k *Knowledge) EditFact(ctx context.Context, id string, e FactEdit, reviewe
 	if err != nil {
 		return "", err
 	}
-	pid := cmp.Or(e.PropertyID, store.Str(a, "property_id"))
-	p, ok := o.Property(pid)
-	if !ok {
-		return "", notFound(pid)
-	}
-	if p.Kind == "object" && e.ObjectID == "" && store.Str(a, "object_id") == "" {
-		return "", invalid("choose the entity this fact points to")
+	p, err := checkEdit(o, a, e)
+	if err != nil {
+		return "", err
 	}
 	if e.ObjectID != "" {
 		got, err := k.Entity(ctx, e.ObjectID)
@@ -73,6 +69,30 @@ func (k *Knowledge) EditFact(ctx context.Context, id string, e FactEdit, reviewe
 	return out, err
 }
 
+// checkEdit refuses a correction that would leave a fact without its object or value, or that names something that does
+// not exist or was retired. It returns the property the corrected fact has.
+func checkEdit(o Ontology, a store.Row, e FactEdit) (Property, error) {
+	pid := cmp.Or(e.PropertyID, store.Str(a, "property_id"))
+	if err := CheckProperty(o, pid); err != nil {
+		return Property{}, err
+	}
+	p, _ := o.Property(pid)
+	if e.AssertionStatus != "" {
+		if err := CheckStance(e.AssertionStatus); err != nil {
+			return p, err
+		}
+	}
+	switch {
+	case p.Kind == "object" && e.ObjectID == "" && store.Str(a, "object_id") == "":
+		return p, invalid("choose the entity this fact points to")
+	case p.Kind == "data" && e.HasValue:
+		return p, CheckValue(e.Value)
+	case p.Kind == "data" && e.PropertyID != "":
+		return p, CheckValue(a["value"])
+	}
+	return p, nil
+}
+
 // edit writes a correction once the checks passed.
 func (k *Knowledge) edit(ctx context.Context, a store.Row, p Property, e FactEdit, reviewer, reason string) (string,
 	error) {
@@ -86,22 +106,13 @@ func (k *Knowledge) edit(ctx context.Context, a store.Row, p Property, e FactEdi
 	if e.HasValue {
 		value = e.Value
 	}
-	var vnorm any
-	if p.Kind == "data" {
-		dt := p.Range
-		if dt == "string" {
-			dt = ""
-		}
-		_, n := Normalize(value, dt)
-		vnorm = n
-	}
 	if err := k.reject(ctx, a, reviewer, cmp.Or(reason, "wrong_value")); err != nil {
 		return "", err
 	}
 	if err := k.statusRule(ctx, a, p.ID, e.AssertionStatus, reviewer); err != nil {
 		return "", err
 	}
-	nf, err := k.insertCorrection(ctx, a, p, e, value, vnorm)
+	nf, err := k.insertCorrection(ctx, a, p, e, value)
 	if err != nil {
 		return "", err
 	}
@@ -134,14 +145,14 @@ func (k *Knowledge) statusRule(ctx context.Context, a store.Row, pid, status, re
 
 // insertCorrection writes the person's fact that replaces a wrong one. It keeps the end the wrong one had of its own,
 // so that correcting a value that is over does not make it hold today.
-func (k *Knowledge) insertCorrection(ctx context.Context, a store.Row, p Property, e FactEdit, value, vnorm any) (
-	string, error) {
+func (k *Knowledge) insertCorrection(ctx context.Context, a store.Row, p Property, e FactEdit, value any) (string,
+	error) {
 	o, err := k.onto(ctx)
 	if err != nil {
 		return "", err
 	}
 	r := store.Row{"subject_id": a["subject_id"], "property_id": p.ID, "object_id": nil, "value": nil,
-		"value_norm": vnorm, "assertion_status": cmp.Or(e.AssertionStatus, store.Str(a, "assertion_status")),
+		"value_norm": nil, "assertion_status": cmp.Or(e.AssertionStatus, store.Str(a, "assertion_status")),
 		"confidence": SureOf(ctx), "speaker": a["speaker"], "valid_from": a["valid_from"],
 		"valid_to": nil, "ontology_version": o.Version(), "origin": access.Hand(ctx),
 		"locked":   !access.ByAgent(ctx),
@@ -150,6 +161,9 @@ func (k *Knowledge) insertCorrection(ctx context.Context, a store.Row, p Propert
 		r["object_id"] = cmp.Or(e.ObjectID, store.Str(a, "object_id"))
 	} else {
 		r["value"] = value
+	}
+	if p.Kind == "data" {
+		_, r["value_norm"] = normalized(p, value)
 	}
 	if end := ownEnd(a); end != "" {
 		r["valid_to"] = end
@@ -317,8 +331,8 @@ func (k *Knowledge) Retype(ctx context.Context, id, classID, reviewer string) (s
 	if e == nil {
 		return nil, notFound(id)
 	}
-	if _, ok := o.Class(classID); !ok {
-		return nil, notFound(classID)
+	if err := CheckClass(o, classID); err != nil {
+		return nil, err
 	}
 	if err := Yields(ctx, e); err != nil {
 		return nil, err

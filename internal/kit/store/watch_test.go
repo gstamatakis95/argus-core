@@ -32,15 +32,13 @@ func TestWatch(t *testing.T) {
 			return err
 		})
 	}
-	if err := s.InTx(ctx, change); err != nil {
-		t.Fatal(err)
+	if err := s.InTx(ctx, change); err != nil || len(seen) != 1 || len(seen[0]) != 1 {
+		t.Fatalf("%v, seen %+v", err, seen)
 	}
-	if len(seen) != 1 || len(seen[0]) != 1 || seen[0][0].Old != nil || seen[0][0].New["name"] != "b" || after != 1 {
+	if first := seen[0][0]; first.Old != nil || first.New["name"] != "b" || after != 1 {
 		t.Fatalf("%+v, %d calls after", seen, after)
 	}
-	if _, err := s.Update(ctx, things, expr.Eq("id", id), "", store.Row{"name": "c"}); err != nil {
-		t.Fatal(err)
-	}
+	must(s.Update(ctx, things, expr.Eq("id", id), "", store.Row{"name": "c"}))
 	if last := seen[1][0]; last.Old["name"] != "b" || last.New["name"] != "c" || after != 2 {
 		t.Fatalf("%+v, %d calls after", last, after)
 	}

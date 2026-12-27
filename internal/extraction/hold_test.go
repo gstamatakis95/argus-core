@@ -71,20 +71,26 @@ func (b *watchedBackend) ClusterEntities(_ context.Context, names []string) ([][
 	return [][]int{all}, nil
 }
 
+// pages puts pages of one sentence, and returns their ids: d0, d1 and so on.
+func (d *heldDocs) pages(texts ...string) []string {
+	ids := make([]string, len(texts))
+	for i, text := range texts {
+		ids[i] = fmt.Sprint("d", i)
+		d.Put(&Document{ID: ids[i], SourceType: "page", Body: text, Date: "2026-05-01", Revision: 1}, []Chunk{{
+			ID: ids[i] + "-0", DocID: ids[i], End: rlen(text), Text: text, SourceType: "page",
+			DocMeta:  map[string]any{"date": "2026-05-01"},
+			Segments: []Segment{{End: rlen(text), Kind: "section"}}}})
+	}
+	return ids
+}
+
 // TestNoModelIsAskedWhileADocumentIsHeld reads documents of which one needs near names told apart and one changes
 // before it is written. That one leaves nothing behind, not in the run either.
 func TestNoModelIsAskedWhileADocumentIsHeld(t *testing.T) {
 	w := newJobWorld(t)
 	docs := &heldDocs{memDocs: newMemDocs(), refuses: map[string]bool{"d0": true}}
 	be := &watchedBackend{Heuristic: NewHeuristic(), docs: docs}
-	ids := []string{"d0", "d1", "d2"}
-	for i, text := range []string{"Alice works for Northwind.", "Alice works for Northwind.",
-		"Bob works for Nortwind."} {
-		docs.Put(&Document{ID: ids[i], SourceType: "page", Body: text, Date: "2026-05-01", Revision: 1}, []Chunk{{
-			ID: ids[i] + "-0", DocID: ids[i], End: rlen(text), Text: text, SourceType: "page",
-			DocMeta:  map[string]any{"date": "2026-05-01"},
-			Segments: []Segment{{End: rlen(text), Kind: "section"}}}})
-	}
+	ids := docs.pages("Alice works for Northwind.", "Alice works for Northwind.", "Bob works for Nortwind.")
 	stats, err := newPopulation(docs, w.reg, w.k, be, DefaultPopParams()).Run(w.ctx, ids, "")
 	if err != nil {
 		t.Fatal(err)

@@ -54,9 +54,6 @@ func New(cfg Config) *Provider {
 	if cfg.EmbedModel == "" {
 		cfg.EmbedModel = "text-embedding-3-small"
 	}
-	if cfg.Client == nil {
-		cfg.Client = adapter.HTTPClient()
-	}
 	p := &Provider{cfg: cfg}
 	p.http = llmgateway.HTTP{BaseURL: strings.TrimRight(cfg.BaseURL, "/"), Client: cfg.Client, Headers: p.headers}
 	return p
