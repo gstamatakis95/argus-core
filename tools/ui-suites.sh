@@ -9,7 +9,8 @@
 # UI_PG_URL (else ARGUS_TEST_DATABASE_URL) names a database the script can connect to with psql and create others
 # from. UI_OS_URL (opensearch+http://localhost:59201) is the OpenSearch they search in, without it the program decides.
 # Each suite's database has the same URL with another name. ARGUS_BIN uses a built binary instead of
-# building ./cmd/argus. Needs Go, psql, Node 18+ and Playwright (NODE_PATH pointing at a node_modules with
+# building ./cmd/argus. UI_JOBS suites run side by side (4). After a run of all suites, tools/uicover lists the
+# controls that none of them used, and the run fails when there are any. Needs Go, psql, Node 18+ and Playwright (NODE_PATH pointing at a node_modules with
 # `playwright`). Screenshots go to ${UI_SHOTS:-/tmp/ui-shots}/<suite>. Exit code: the number of failed suites.
 set -u
 cd "$(dirname "$0")/.."
@@ -38,7 +39,6 @@ then
   echo "cannot build ./cmd/argus" >&2
   exit 1
 fi
-failed=0
 # The URL of another database on the same server.
 db_url() {
   echo "$base" | sed -E "s#^([a-z]+://[^/?]*)(/[^?]*)?#\1/$1#"
@@ -67,7 +67,7 @@ run_one() {
   }
   # the suites expect no model: credentials of the environment are not passed to the demo
   env -u ANTHROPIC_API_KEY -u OPENAI_API_KEY "${env_extra[@]}" \
-    ARGUS_DATABASE_URL="$(db_url "$db")" "$argus" demo --addr "127.0.0.1:$port" "${flags[@]}" ${ARGS[$s]} >"$work/$s.log" 2>&1 &
+    ARGUS_DATABASE_URL="$(db_url "$db")" "$argus" demo -static "$work/app" --addr "127.0.0.1:$port" "${flags[@]}" ${ARGS[$s]} >"$work/$s.log" 2>&1 &
   pid=$!
   for _ in $(seq 1 240)
   do
@@ -85,25 +85,54 @@ run_one() {
   return $rc
 }
 
-for s in "${suites[@]}"
-do
+# One suite with its second try. The first line of its report says how it went.
+try() {
+  local s=$1 port=$2
   if run_one "$s" "$port"
   then
     echo "PASS $s"
-  else
-    echo "first try of $s failed:"
-    tail -n 15 "$work/$s.out"
-    port=$((port + 1))
-    if [ "${UI_RETRIES:-1}" -gt 0 ] && run_one "$s" "$port"
-    then
-      echo "PASS $s (on a second try with a fresh demo: flaky, see the first try above)"
-    else
-      echo "FAIL $s (log: $work/$s.out, server: $work/$s.log)"
-      tail -n 15 "$work/$s.out"
-      failed=$((failed + 1))
-    fi
+    return
   fi
-  port=$((port + 1))
+  cp "$work/$s.out" "$work/$s.first"
+  if [ "${UI_RETRIES:-1}" -gt 0 ] && run_one "$s" $((port + 1))
+  then
+    echo "PASS $s (on a second try with a fresh demo: flaky, the first try is below)"
+    tail -n 15 "$work/$s.first"
+  else
+    echo "FAIL $s (log: $work/$s.out, server: $work/$s.log)"
+    tail -n 25 "$work/$s.out"
+  fi
+}
+
+# The workbench of the suites is a copy that tells tools/uicover which controls are used.
+go build -o "$work/uicover" ./tools/uicover || exit 1
+hits=${UI_HITS:-$work/hits}
+"$work/uicover" -copy "$work/app" -hits "$hits" -addr "127.0.0.1:$((port - 1))" &
+cover=$!
+trap 'kill $cover 2>/dev/null' EXIT
+until curl -s "http://127.0.0.1:$((port - 1))" >/dev/null
+do
+  kill -0 "$cover" 2>/dev/null || exit 1
+  sleep 0.2
 done
-echo "browser suites: $(( ${#suites[@]} - failed )) of ${#suites[@]} passed"
+
+jobs=${UI_JOBS:-4}
+for s in "${suites[@]}"
+do
+  while [ "$(jobs -rp | wc -l)" -gt "$jobs" ]
+  do
+    sleep 0.2
+  done
+  { try "$s" "$port" >"$work/$s.report"; cat "$work/$s.report"; } &
+  port=$((port + 2))
+done
+wait $(jobs -p | grep -vx "$cover")
+passed=$(cat "$work"/*.report | grep -c ^PASS)
+failed=$(( ${#suites[@]} - passed ))
+echo "browser suites: $passed of ${#suites[@]} passed"
+# only all suites together can use every control
+if [ $# -eq 0 ]
+then
+  "$work/uicover" -hits "$hits" || failed=$((failed + 1))
+fi
 exit "$failed"

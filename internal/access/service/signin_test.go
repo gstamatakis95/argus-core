@@ -6,11 +6,13 @@ import (
 	"context"
 	"slices"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 
 	accessv1 "github.com/gstamatakis95/argus-core/gen/go/argus/access/v1"
 	"github.com/gstamatakis95/argus-core/internal/access/store"
+	"github.com/gstamatakis95/argus-core/ports/identity"
 )
 
 // addWithAddress adds a person by hand under an address and returns their id and token.
@@ -62,6 +64,29 @@ func TestLinkALogin(t *testing.T) {
 		ls := must(h.client.ListLogins(ctx, as(h, boss, &accessv1.ListLoginsRequest{Tenant: "acme", UserId: ann}))).Msg
 		if len(ls.GetLogins()) != 1 || ls.GetLogins()[0].GetProvider() != "stub" {
 			t.Errorf("logins %v", ls)
+		}
+	})
+}
+
+// TestASessionFollowsItsLogin checks somebody who links their login stays signed in, as the person they are now.
+func TestASessionFollowsItsLogin(t *testing.T) {
+	onEach(t, func(t *testing.T, h *harness) {
+		ctx := context.Background()
+		h.workspace()
+		ann, token := h.addWithAddress("Ann", "")
+		raw, err := h.svc.OpenSession(ctx, "stub", identity.Login{Subject: "ann", Email: "ann@example.org",
+			EmailVerified: true}, time.Hour)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cookie := SessionCookie + "=" + raw
+		link := connect.NewRequest(&accessv1.LinkLoginRequest{Token: token})
+		link.Header().Set("Cookie", cookie)
+		must(h.client.LinkLogin(ctx, link))
+		me := connect.NewRequest(&accessv1.MeRequest{})
+		me.Header().Set("Cookie", cookie)
+		if got := must(h.client.Me(ctx, me)).Msg.GetUser().GetId(); got != ann {
+			t.Errorf("the session belongs to %s, not to %s", got, ann)
 		}
 	})
 }

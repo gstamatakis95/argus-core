@@ -92,6 +92,25 @@ func (s *Service) CloseSession(ctx context.Context, h http.Header) error {
 	}))
 }
 
+// moveSession gives the session of a request, if it has one, to another person: the one its login now belongs to.
+func (s *Service) moveSession(ctx context.Context, h http.Header, to string) error {
+	raw := sessionOf(h)
+	if raw == "" {
+		return nil
+	}
+	k, _, err := s.readToken(ctx, raw)
+	if err != nil {
+		return err
+	}
+	return s.DB.Tx(ctx, store.Bind{User: to, Token: k.ID}, func(tx store.Tx) error {
+		if err := tx.DeleteToken(ctx, k.ID); err != nil {
+			return err
+		}
+		k.User = to
+		return tx.InsertToken(ctx, k)
+	})
+}
+
 // bySession is whoever signed in with a session. What they make lasts longer than it does.
 func (s *Service) bySession(ctx context.Context, raw string) (caller, error) {
 	k, u, err := s.readToken(ctx, raw)

@@ -62,6 +62,7 @@ async function main() {
   await admin.click(".page-head >> text=Add person")
   await admin.fill(".modal label:has-text('Name') >> nth=0 >> input", "Ann Lee")
   check("a username is proposed", await admin.inputValue(".modal label:has-text('Username') input") === "ann")
+  await admin.fill(".modal label:has-text('Username') input", "ann")
   await admin.fill(".modal input[type=password]", "first")
   await admin.snap("03-add-person")
   await admin.click(".modal .btn.primary")
@@ -74,6 +75,12 @@ async function main() {
   await ann.waitForSelector(".rail .ident")
   check("Ann is in", (await ann.textContent(".rail .ident")).includes("Ann Lee"))
   await ann.click(".rail .ident >> text=Password")
+  for (const leave of [() => ann.keyboard.press("Escape"), () => ann.click(".modal >> text=Cancel")]) {
+    await ann.waitForTimeout(100)
+    await leave()
+    await ann.waitForSelector(".modal", { state: "detached" })
+    await ann.click(".rail .ident >> text=Password")
+  }
   await ann.fill(".modal input[name=old]", "first")
   await ann.fill(".modal input[name=password]", "second")
   await ann.snap("05-change")

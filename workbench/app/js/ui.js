@@ -390,13 +390,14 @@ export function ClassSelect({ classes, value, onChange, any = "Any class", cls =
     ${out.map(([c, d]) => html`<option value=${c.id}>${" ".repeat(d)}${c.label}</option>`)}</select>`
 }
 
-// Text that turns into an input when clicked.
+// Text that turns into an input when clicked. The two have keys, so that a click on Cancel does not go on to the text that
+// takes its place and open it again.
 export function Editable({ value, onSave, multiline, placeholder, cls = "" }) {
   const [editing, setEditing] = useState(false)
   const [v, setV] = useState(value)
   useEffect(() => setV(value), [value])
   const closed = useRef(false)
-  if (!editing) return html`<span class="editable ${cls}" tabindex="0" role="button" title="Click to edit"
+  if (!editing) return html`<span key="text" class="editable ${cls}" tabindex="0" role="button" title="Click to edit"
     onClick=${() => {
       closed.current = false
       setEditing(true)
@@ -421,7 +422,7 @@ export function Editable({ value, onSave, multiline, placeholder, cls = "" }) {
     }
   }
   return multiline
-    ? html`<span class="stack"><textarea class="field ${cls}" ref=${af} value=${v} onInput=${e => setV(e.target.value)} onKeyDown=${keys}></textarea>
+    ? html`<span key="input" class="stack"><textarea class="field ${cls}" ref=${af} value=${v} onInput=${e => setV(e.target.value)} onKeyDown=${keys}></textarea>
         <span class="row"><button class="btn sm primary" onClick=${() => done(true)}>Save</button><button class="btn sm quiet" onClick=${() => done(false)}>Cancel</button></span></span>`
     : html`<input class="field ${cls} wide" ref=${af} value=${v} onInput=${e => setV(e.target.value)} onKeyDown=${keys} onBlur=${() => done(true)}/>`
 }
