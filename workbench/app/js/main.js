@@ -1,5 +1,5 @@
 // Shell: the menu, the search box, which screen is open, and the messages at the bottom.
-import { html, render, useState, useEffect, useRef, api, useData, useLast, useRoute, useOutside, useEscape, bus, href, Empty, Skeleton, Loading } from "./ui.js"
+import { html, render, useState, useEffect, useRef, api, useData, useLast, useRoute, useOutside, useEscape, bus, href, forget, Empty, Skeleton, Loading } from "./ui.js"
 import { MENU, SCREENS, placeOf, titleOf } from "./screens.js"
 import { PageHead, ScreenTabs, Questions, KeysDialog, useKeys } from "./parts.js"
 import { PartsView } from "./gallery.js"
@@ -200,6 +200,12 @@ const VIEWS = {
   parts: () => html`<${PartsView}/>`,
 }
 
+// Somebody signs in where a sign-in has ended. They may be another person, so nothing of the earlier one stays.
+const startAgain = () => {
+  forget()
+  location.reload()
+}
+
 function App() {
   const route = useRoute()
   const team = useTeam(), alerts = useAlerts()
@@ -223,6 +229,7 @@ function App() {
   const outside = needToken || !g && graph.error && /^you are not in the workspace/i.test(graph.error.message)   // nobody is in yet
   let view
   if (needToken) view = html`<${SignIn} onIn=${() => {
+    if (g) return startAgain()
     setNeedToken(false)
     graph.reload()
     summary.reload()

@@ -716,3 +716,24 @@ func TestARunWaitsForReadableSettings(t *testing.T) {
 	b.work()
 	b.run(rules.RunFinished)
 }
+
+// TestAJobThatComesBeforeItsRun runs the job of a turn a moment before the run moves there: it waits for it instead of
+// failing, which would bring the job back only much later.
+func TestAJobThatComesBeforeItsRun(t *testing.T) {
+	b, _ := newBench(t)
+	b.publish(quick)
+	b.own("Bob")
+	run := b.run(rules.RunWaiting)
+	early := make(chan error)
+	go func() {
+		job, _ := json.Marshal(map[string]any{"run": run.ID, "turn": 2})
+		_, err := b.r.Handle(b.ctx, jobs.Job{Scope: scope.Default, Payload: job})
+		early <- err
+	}()
+	time.Sleep(50 * time.Millisecond)
+	b.work()
+	if err := <-early; err != nil {
+		t.Errorf("a job that came early: %v", err)
+	}
+	b.run(rules.RunFinished)
+}

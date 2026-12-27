@@ -378,6 +378,9 @@ func (s *Service) LinkLogin(ctx context.Context, req *connect.Request[accessv1.L
 		})
 	}
 	if err == nil {
+		err = s.moveSession(ctx, req.Header(), u.ID)
+	}
+	if err == nil {
 		err = s.followAll(ctx, u.ID)
 	}
 	return connect.NewResponse(&accessv1.LinkLoginResponse{User: userOut(u)}), s.internal(err)

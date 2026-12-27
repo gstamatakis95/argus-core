@@ -273,6 +273,7 @@ table.list td.r, table.list th.r { text-align: right; }
 .inspector { border-left: 1px solid var(--line-2); overflow: auto; padding: .875rem 1rem 1.875rem; }
 .inspector section { margin-top: 1.125rem; }
 .inspector h3 { margin-bottom: .375rem; }
+.inspector .menu { right: auto; left: 0; }
 .insp-title { display: flex; gap: .5rem; align-items: flex-start; }
 .insp-title h2 { font-size: var(--t-xl); letter-spacing: -0.015em; }
 .editable { cursor: text; border-radius: 3px; box-shadow: 0 1px 0 var(--line); }

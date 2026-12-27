@@ -91,6 +91,7 @@ var book = draw.Book{
 	"screens":            {Wide: screens, Phone: screensPhone},
 	"screen-parts":       {Wide: screenParts, Phone: screenPartsPhone},
 	"act-or-ask":         {Wide: actOrAsk, Phone: actOrAskPhone},
+	"ui-cover":           {Wide: uiCover, Phone: uiCoverPhone},
 	"review-flow":        {Wide: reviewFlow, Phone: reviewFlowPhone},
 	"three-replies":      {Wide: threeReplies, Phone: threeRepliesPhone},
 	"records":            {Wide: records, Phone: recordsPhone},

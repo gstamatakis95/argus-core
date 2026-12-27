@@ -246,7 +246,7 @@ function AddProperty({ g, domain, onClose }) {
         setRange("")
       }}><option value="object">A link to another entity</option><option value="data">A plain value</option></select></label>
       ${kind === "object" ? html`<label>Points to<${ClassSelect} classes=${g.classes} value=${range} onChange=${setRange} any="Choose a class"/></label>`
-        : html`<label>Type of value<select class="field" value=${range} onChange=${e => setRange(e.target.value)}><option value="">Choose a type</option>${DATATYPES.map(d => html`<option>${d}</option>`)}</select></label>`}
+        : html`<label>Type of value<select class="field" value=${range} onChange=${e => setRange(e.target.value)}><option value="">Choose a type</option>${DATATYPES.map(d => html`<option value=${d}>${d}</option>`)}</select></label>`}
       <label>How many<select class="field" value=${card} onChange=${e => setCard(e.target.value)}><option value="many">Many values at once</option><option value="one">One value at a time</option></select></label></div>
       <label>What it means<textarea class="field" value=${definition} onInput=${e => setDef(e.target.value)}></textarea></label></div>
     <div class="row"><button class="btn primary" onClick=${save}>Add property</button><button class="btn quiet" onClick=${onClose}>Cancel</button></div><//>`
@@ -279,7 +279,7 @@ function Inspector({ g, id, readonly }) {
       ${!isClass && !retired && html`<section><dl class="kv">
         <dt>Belongs to</dt><dd><${ClassSelect} classes=${g.classes} value=${el.domain} any=${null} may=${may} onChange=${v => ops([{ op: "set_domain_range", target: id, domain: v }], "Changed what it belongs to")}/></dd>
         <dt>${el.kind === "object" ? "Points to" : "Holds"}</dt><dd>${el.kind === "object" ? html`<${ClassSelect} classes=${g.classes} value=${el.range} any=${null} may=${may} onChange=${v => ops([{ op: "set_domain_range", target: id, range: v }], "Changed what it points to")}/>`
-          : html`<select class="field" value=${el.range} disabled=${!may} onChange=${e => ops([{ op: "set_domain_range", target: id, range: e.target.value }], "Changed the type of value")}>${DATATYPES.map(t => html`<option>${t}</option>`)}</select>`}</dd>
+          : html`<select class="field" value=${el.range} disabled=${!may} onChange=${e => ops([{ op: "set_domain_range", target: id, range: e.target.value }], "Changed the type of value")}>${DATATYPES.map(t => html`<option value=${t}>${t}</option>`)}</select>`}</dd>
         <dt>How many</dt><dd><div class="seg"><button aria-pressed=${el.cardinality === "one"} disabled=${!may} onClick=${() => el.cardinality !== "one" && ops([{ op: "set_cardinality", target: id, cardinality: "one" }], "Now holds one value at a time")}>One at a time</button>
           <button aria-pressed=${el.cardinality === "many"} disabled=${!may} onClick=${() => el.cardinality !== "many" && ops([{ op: "set_cardinality", target: id, cardinality: "many" }], "Now holds many values")}>Many</button></div></dd></dl></section>`}
       ${isClass && html`<section><div class="row"><h3 class="grow">Properties</h3>${!retired && may && html`<button class="btn sm" onClick=${() => setDialog("prop")}>Add property</button>`}</div>

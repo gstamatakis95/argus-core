@@ -1006,7 +1006,7 @@ function Player({ m, query, graph }) {
     ${focus && sel === focus.id && html`<${Story} m=${m} id=${sel} v=${v} t=${t} cmp=${cmp} bad=${bad} onDay=${x => {
       setPlaying(null)
       moveV(x)
-    }} onFocus=${fid => go("timeline", fid)} focused=${true}/>`}
+    }} focused=${true}/>`}
     <div class="tl-split">
       <div class="panel tl-stage ${focus ? "focused" : ""}">
         <canvas ref=${canvas} tabindex="0" role="img" aria-label=${`The graph on ${fmtDay(v)}, ${stepName(m, k)}: ${visibleNodes} entities and ${visibleEdges} links. The changes are listed beside it.`}></canvas>

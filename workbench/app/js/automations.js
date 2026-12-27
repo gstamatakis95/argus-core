@@ -249,7 +249,7 @@ function StepCard({ s, i, f, last, property, catalog, set, move, remove, problem
   const choose = name => {
     const a = catalog.actions.find(x => x.name === name), w = {}
     for (const x of a.input) if (s.with?.[x.name] !== undefined) w[x.name] = s.with[x.name]
-    else if (x.required) w[x.name] = x.name === "entity" ? "${ .subject.id }" : x.kind === "a truth value" ? false : ""
+    else if (x.required) w[x.name] = x.name === "entity" ? "${ .subject.id }" : x.kind === "true or false" ? false : ""
     else if (x.name === "data" && /ask-model|investigate/.test(name)) w.data = "${ . }"
     set({ ...s, tool: name, with: w, keep: READS[name] || "" })
   }
@@ -272,10 +272,10 @@ function StepCard({ s, i, f, last, property, catalog, set, move, remove, problem
 function StepField({ x, value, values, catalog, put }) {
   const label = LABEL[x.name] || words(x.name), list = x.words || [], none = list.length === 1 && list[0].startsWith("("), box = useRef()
   if (none) return html`<p class="small">${label}: nothing is connected yet. <a class="link" href=${href("automations", null, { tab: "connections" })}>Connect one</a></p>`
-  if (x.kind === "a truth value") return html`<label class="row"><input type="checkbox" checked=${value === true} onChange=${e => put(e.target.checked)}/> ${label}</label>`
+  if (x.kind === "true or false") return html`<label class="row"><input type="checkbox" checked=${value === true} onChange=${e => put(e.target.checked)}/> ${label}</label>`
   if (list.length && !String(value ?? "").startsWith("${")) return html`<label>${label}<select class="field" name=${x.name} value=${value || ""} onChange=${e => put(e.target.value)}><option value="">${x.required ? "Choose one" : "Any"}</option>${withOwn(list, value).map(w => html`<option value=${w}>${x.name === "property" ? words(w) : w}</option>`)}</select></label>`
   const text = toText(value), long = ["text", "question"].includes(x.name)
-  const type = v => put(x.kind === "a number" && v.trim() !== "" && !isNaN(v) ? +v : toValue(v))
+  const type = v => put(["a number", "a whole number"].includes(x.kind) && v.trim() !== "" && !isNaN(v) ? +v : toValue(v))
   const insert = v => {
     const el = box.current, at = el.selectionStart ?? text.length, add = `{${v}}`
     type(text.slice(0, at) + add + text.slice(el.selectionEnd ?? at))
@@ -320,28 +320,32 @@ function Steps({ steps, catalog, trial }) {
     ${s.fault && html`<p class="err small">${s.fault.title}. ${s.fault.detail || ""}</p>`}</li>`)}</ol>`
 }
 
+const PAGE = 50
+
+// The first pages of the runs, one after the other. A list that loads again keeps the older runs somebody asked for.
+async function loadRuns(params, pages) {
+  const items = []
+  for (let i = 0; i < pages && items.length === i * PAGE; i++) {
+    items.push(...(await api(AT + "/runs", { params: { ...params, limit: PAGE, before: items.at(-1)?.id } })).items)
+  }
+  return items
+}
+
 function Runs({ query, rules, catalog, one }) {
-  const state = query.state || "", [older, setOlder] = useState([])
-  const params = { rule: query.rule, state, limit: 50 }
-  const runs = useData(() => {
-    setOlder([])
-    return api(AT + "/runs", { params })
-  }, [query.rule, state])
-  const items = [...(runs.data?.items || []), ...older], moving = items.some(r => r.state === "waiting" && new Date(r.due) <= new Date())
+  const state = query.state || "", [pages, setPages] = useState(1)
+  useEffect(() => setPages(1), [query.rule, state])
+  const runs = useData(() => loadRuns({ rule: query.rule, state }, pages), [query.rule, state, pages])
+  const items = runs.data || [], moving = items.some(r => r.state === "waiting" && new Date(r.due) <= new Date())
   useEffect(() => {
     if (!moving || runs.loading) return
     const t = setTimeout(runs.reload, 2000)
     return () => clearTimeout(t)
   }, [moving, runs.loading])
   const set = s => go("automations", one || null, { tab: "runs", state: s, rule: one ? "" : query.rule })
-  const more = async () => {
-    const r = await api(AT + "/runs", { params: { ...params, before: items[items.length - 1].id } })
-    setOlder([...older, ...r.items])
-  }
   const name = id => (rules || []).find(r => r.id === id)?.title || id
   return html`<div class="toolbar"><div class="seg" role="group" aria-label="Which runs">${[["", "All"], ["asks", "Need you"], ["failed", "Failed"], ["waiting", "Waiting"], ["held", "Held"], ["finished", "Done"]].map(([k, l]) => html`<button aria-pressed=${state === k} onClick=${() => set(k)}>${l}</button>`)}</div></div>
     <${Loading} state=${runs}>${() => html`<${Loading} state=${catalog}>${c => !items.length ? html`<${Empty} title=${`No runs${state ? " like this" : " yet"}`}>${state ? "" : "A run appears here each time a change starts a rule."}<//>`
-      : html`<ul class="panel au-runs">${items.map(r => html`<${RunRow} key=${r.id} r=${r} title=${one ? null : name(r.rule)} catalog=${c}/>`)}</ul>${(runs.data.items.length === 50 && items.length % 50 === 0) && html`<p><button class="btn" onClick=${more}>Show older runs</button></p>`}`}<//>`}<//>`
+      : html`<ul class="panel au-runs">${items.map(r => html`<${RunRow} key=${r.id} r=${r} title=${one ? null : name(r.rule)} catalog=${c}/>`)}</ul>${items.length === pages * PAGE && html`<p><button class="btn" onClick=${() => setPages(pages + 1)}>Show older runs</button></p>`}`}<//>`}<//>`
 }
 
 function RunRow({ r, title, catalog }) {
