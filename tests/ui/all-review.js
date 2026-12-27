@@ -64,7 +64,7 @@ async function queue({ page, open, unfold, settled, here, press, field, says, li
   await says("Rejected")
   await check("x rejects it", async () => (await get(`/ui/facts/${first.id}`)).review === "REJECTED")
   await open("review?kind=entity")
-  await cards.first().waitFor()
+  await cards.first().locator(".tag.class", { hasText: "entity" }).first().waitFor()
   await settled()
   await page.keyboard.press("o")
   await check("o opens it", async () => /entities\/ent_/.test(here()))

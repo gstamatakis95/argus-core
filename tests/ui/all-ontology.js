@@ -66,6 +66,7 @@ person(async ({ page, open, here, button, link, field, dialog, press, says, lead
   await field("Name", dialog).fill("reseller")
   await press("Add class", dialog)
   await says("Added class “reseller”")
+  await check("and opens too", async () => await title() === "reseller")
   await open(`ontology/${partner}`)
 
   // ---- every field of a class ----
@@ -167,6 +168,7 @@ person(async ({ page, open, here, button, link, field, dialog, press, says, lead
   await says("Changed what it belongs to")
   await press("One at a time", inspector)
   await says("Now holds one value at a time")
+  await inspector.locator("button[aria-pressed=true]", { hasText: "One at a time" }).waitFor()
   await press("Many", inspector)
   await says("Now holds many values")
   await check("the property is what was chosen last", async () => {
