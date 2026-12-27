@@ -192,7 +192,7 @@ Without it the change is made, and its answer holds the call that undoes it:
 ```
 
 - `list_agent_changes` lists what agents changed, when and under which name. You can undo any of them, not only the last.
-- If somebody changed the same thing since, undoing stops and names it. `force` goes over the later change, and only a person may use it.
+- If somebody changed the same thing since, undoing stops and names it. The same happens when a fact or an entity has come to need something that would go. `force` undoes it all the same, and only a person may use it.
 - A few operations cannot be taken back this way, such as removing a document or starting an extraction. `find_operations` says for each one how to undo it, and `preview` says that it cannot be tried.
 - Undoing needs the same rights as the change did.
 

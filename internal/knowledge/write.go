@@ -63,7 +63,7 @@ func (k *Knowledge) ResolveEntity(ctx context.Context, e NewEntity) (string, boo
 	if err != nil {
 		return "", false, err
 	}
-	if len(rows) > 0 {
+	if rows = named(rows, e.Name); len(rows) > 0 {
 		return store.Str(rows[0], "id"), false, nil
 	}
 	into, err := k.mergedInto(ctx, e)
@@ -72,6 +72,14 @@ func (k *Knowledge) ResolveEntity(ctx context.Context, e NewEntity) (string, boo
 	}
 	id, err := k.AddEntity(ctx, e)
 	return id, true, err
+}
+
+// named are the entities among those of one normalised name that are called exactly this. C, C++ and C# share the
+// first.
+func named(rows []store.Row, name string) []store.Row {
+	return slices.DeleteFunc(rows, func(r store.Row) bool {
+		return textutil.EntityKey(store.Str(r, "name")) != textutil.EntityKey(name)
+	})
 }
 
 // mergedInto is the active entity that the merged entities of a name and class ended in, empty when there is none or
@@ -83,7 +91,7 @@ func (k *Knowledge) mergedInto(ctx context.Context, e NewEntity) (string, error)
 		return "", err
 	}
 	into := ""
-	for _, r := range rows {
+	for _, r := range named(rows, e.Name) {
 		got, err := k.Entity(ctx, store.Str(r, "id"))
 		if err != nil {
 			return "", err

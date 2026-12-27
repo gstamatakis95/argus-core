@@ -193,6 +193,7 @@ func (d *Domains) openNamespaces(context.Context, Options) error {
 	d.Namespaces = &namespaces.Service{Home: d.RegStore, Jobs: d.Jobs, Done: d.filled,
 		Layers: []namespaces.Layer{documents, knowledge}, Uncloned: []namespaces.Part{rulesPart{d}, limitsPart{d}},
 		Leaving: d.leaving, Left: d.left}
+	d.Namespaces.Served = func(ctx context.Context) ([]scope.Scope, error) { return d.Search.Scopes(ctx) }
 	d.Namespaces.Fill = (&samples.Loader{Settings: d.Settings, Registry: d.RegStore, Ingest: d.Ingest,
 		Knowledge: d.Knowledge, Extraction: d.Extraction, Alerts: d.Alerts, Aligner: d.Aligner}).Load
 	return nil
@@ -230,6 +231,31 @@ func ofKnownDocs(at func(context.Context, scope.Scope, string) (map[string]bool,
 			return kind != extraction.Unmapped.Name || r["doc_id"] == nil || have[store.Str(r, "doc_id")]
 		}, err
 	}
+}
+
+// Enter notes that the context's scope is served, before a request does anything in it. One that only reads in a
+// namespace that nobody made or filled is not noted, since there is nothing in it to follow or to erase.
+func (d *Domains) Enter(ctx context.Context, reads bool) error {
+	sc := scope.Of(ctx)
+	if d.Search.Touched(sc) {
+		return nil
+	}
+	if reads {
+		if used, err := d.used(ctx, sc); err != nil || !used {
+			return err
+		}
+	}
+	return d.Search.Touch(ctx, sc)
+}
+
+// used tells whether a scope is on its tenant's list or has documents, which another document store may hold for a
+// namespace that is not listed.
+func (d *Domains) used(ctx context.Context, sc scope.Scope) (bool, error) {
+	if listed, err := d.Namespaces.Listed(ctx, sc); listed || err != nil {
+		return listed, err
+	}
+	docs, err := d.Docs.List(scope.With(ctx, sc), documents.Query{Limit: 1})
+	return len(docs) > 0, err
 }
 
 // leaving takes the words of a namespace that is about to be erased out of the answers that quote them.

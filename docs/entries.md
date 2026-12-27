@@ -85,7 +85,7 @@ func (s events) Entries(ctx context.Context, after string) iter.Seq2[entries.Ent
 | Flag | What it does |
 | --- | --- |
 | `--sample 50` | Reads 50 entries, spread over all of them, and tells what the rest would cost in dollars and hours |
-| `--budget 20` | Stops reading at 20 dollars. The entries stay, and a later load reads on |
+| `--budget 20` | Stops reading at 20 dollars, the discovery of the ontology included. The entries stay, and a later load reads on |
 | `--store-only` | Stores and cancels, and reads no facts. Search and questions work on the passages already |
 | `--discover 40` | When there is no ontology yet, proposes one from 40 entries first |
 | `--tenant`, `--namespace` | Where to load. A namespace for each try keeps them apart |

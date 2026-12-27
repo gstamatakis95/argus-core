@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -206,6 +207,9 @@ func (s *Server) Handler() http.Handler {
 func (s *Server) routes(ops *operations.Set) http.Handler {
 	srv := rpc.NewServer(s.who)
 	srv.Authorize(s.who)
+	srv.Interceptor.Entered = func(ctx context.Context, procedure string) error {
+		return s.d.Enter(ctx, operations.OnlyReads(strings.TrimPrefix(procedure, "/")))
+	}
 	srv.Mount(s.d.Mounts()...)
 	srv.Mux.Handle("/", s.api)
 	tools := http.MaxBytesHandler(operations.Checked(argusmcp.Handler(s.mcp(ops))), maxTool)
@@ -283,6 +287,9 @@ func (s *Server) RelayOnce(ctx context.Context) (int, float64, error) {
 
 // Reindex rebuilds every search document of a scope from the rows and says how many there are per kind.
 func (s *Server) Reindex(ctx context.Context, sc search.Scope) (map[string]int, error) {
+	if err := s.d.Search.Touch(ctx, sc); err != nil {
+		return nil, err
+	}
 	b, err := s.d.Search.For(scope.With(ctx, sc))
 	if err != nil {
 		return nil, err

@@ -152,6 +152,7 @@ func staffRole(ctx context.Context, tx store.Tx, tenant, name string) (string, [
 }
 
 // CopyNamespace gives everybody with a role on one namespace the same role on another, and returns how many there are.
+// Whoever has a role on the other one already keeps it.
 func (s *Service) CopyNamespace(ctx context.Context, tenant, from, to string) (int, error) {
 	n := 0
 	err := s.DB.Tx(ctx, store.Bind{Tenant: tenant}, func(tx store.Tx) error {
@@ -159,8 +160,14 @@ func (s *Service) CopyNamespace(ctx context.Context, tenant, from, to string) (i
 		if err != nil {
 			return err
 		}
+		has := map[string]bool{}
 		for _, g := range grants {
-			if g.Namespace != from {
+			if g.Namespace == to {
+				has[g.SubjectKind+":"+g.SubjectID] = true
+			}
+		}
+		for _, g := range grants {
+			if g.Namespace != from || has[g.SubjectKind+":"+g.SubjectID] {
 				continue
 			}
 			copied := g.Grant

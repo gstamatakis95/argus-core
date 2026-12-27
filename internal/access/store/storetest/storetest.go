@@ -319,6 +319,16 @@ func grants(t *testing.T, db store.Store) {
 		if err := errors.Join(err, err2, err3, err4, tx.DeleteNamespaceGrant(ctx, "acme", first.ID)); err != nil {
 			return err
 		}
+		_, err = tx.PutGrant(ctx, "acme", store.Grant{Grant: access.Grant{SubjectKind: "team", SubjectID: "x",
+			Role: "viewer", Namespace: "calls"}})
+		mine, err2 := tx.GrantsOf(ctx, "acme", []string{"ann", "nobody"})
+		both, err3 := tx.GrantsOf(ctx, "acme", []string{"ann", "x"})
+		if len(mine) != 1 || mine[0].SubjectID != "ann" || len(both) != 2 {
+			t.Errorf("of ann %v, with the team %v", mine, both)
+		}
+		if err := errors.Join(err, err2, err3, tx.DeleteGrantsOf(ctx, "acme", "team", "x")); err != nil {
+			return err
+		}
 		if ok, _ := tx.Synced(ctx, "acme"); ok {
 			t.Error("synced with changes waiting")
 		}
@@ -543,6 +553,15 @@ func passwords(t *testing.T, db store.Store) {
 		}
 		return errors.Join(err, err2, err3)
 	})
+	In(t, db, store.Bind{}, func(ctx context.Context, tx store.Tx) error {
+		err := errors.Join(tx.DeletePassword(ctx, "ann"), tx.DeletePassword(ctx, "nobody"),
+			tx.PutPassword(ctx, store.Password{User: "bob", Username: "anna", Hash: "h2"}))
+		if ps, _ := tx.Passwords(ctx, []string{"ann"}); len(ps) != 0 {
+			t.Errorf("a deleted password: %v", ps)
+		}
+		return errors.Join(err, tx.PutPassword(ctx, store.Password{User: "bob", Username: "bob", Hash: "h2"}),
+			tx.PutPassword(ctx, store.Password{User: "ann", Username: "anna", Hash: "h3"}))
+	})
 	for want, p := range map[error]store.Password{store.ErrExists: {User: "bob", Username: "anna"},
 		store.ErrNotAllowed: {User: "nobody", Username: "carl"}} {
 		fails(t, db, store.Bind{}, want, func(ctx context.Context, tx store.Tx) error { return tx.PutPassword(ctx, p) })
@@ -578,6 +597,24 @@ func tokens(t *testing.T, db store.Store) {
 			return nil
 		})
 	}
+	In(t, db, store.Bind{Tenant: "acme"}, func(ctx context.Context, tx store.Tx) error {
+		err := errors.Join(tx.UpsertUser(ctx, store.User{ID: "bob"}),
+			tx.InsertToken(ctx, store.Token{ID: "k5", Tenant: "acme", User: "bob", Hash: "h5", CreatedBy: "ann"}),
+			tx.InsertToken(ctx, store.Token{ID: "k6", Tenant: "acme", User: "ann", Hash: "h6", CreatedBy: "ann"}))
+		ks, err2 := tx.TokensMadeFor(ctx, "acme", "ann")
+		if len(ks) != 1 || ks[0].ID != "k5" {
+			t.Errorf("ann made for others %v", ks)
+		}
+		return errors.Join(err, err2)
+	})
+	In(t, db, store.Bind{}, func(ctx context.Context, tx store.Tx) error {
+		err := tx.Act(ctx, "ann")
+		ks, err2 := tx.Tokens(ctx, "globex", "ann")
+		if len(ks) != 1 || ks[0].ID != "k2" {
+			t.Errorf("acting for ann reads %v", ks)
+		}
+		return errors.Join(err, err2)
+	})
 	reads(store.Bind{})
 	reads(store.Bind{Tenant: "acme"}, "k1")
 	reads(store.Bind{Token: "k3"}, "k3")

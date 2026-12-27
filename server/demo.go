@@ -6,6 +6,7 @@ import (
 	"context"
 
 	"github.com/gstamatakis95/argus-core/internal/demo"
+	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 )
 
 // Demo says what to seed.
@@ -28,6 +29,9 @@ type Demo struct {
 // Seed fills the context's scope, the default one when it has none, with the demo. A scope that has documents is
 // left as it is.
 func (s *Server) Seed(ctx context.Context, d Demo) error {
+	if err := s.d.Search.Touch(ctx, scope.Of(ctx)); err != nil {
+		return err
+	}
 	return demo.Seed(ctx, s.d, demo.Options{GoldDir: d.GoldDir, Domain: d.Domain, Backdate: d.Backdate,
 		Alerts: !d.NoAlerts, Team: d.Team, Log: d.Log})
 }

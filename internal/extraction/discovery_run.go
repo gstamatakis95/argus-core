@@ -192,7 +192,7 @@ func lexiconOf(dxs []*DocExtraction) []string {
 	for _, dx := range dxs {
 		for _, m := range dx.Mentions {
 			if m.TypeLabel != "" && !m.Pronoun {
-				add(textutil.NormLabel(m.TypeLabel), NameKey(m.Text))
+				add(textutil.NormLabel(m.TypeLabel), textutil.EntityKey(m.Text))
 			}
 		}
 		for _, h := range dx.Hints {

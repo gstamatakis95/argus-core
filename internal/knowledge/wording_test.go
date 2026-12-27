@@ -111,3 +111,15 @@ func TestSinceWhenAFactIsGone(t *testing.T) {
 		errIf(t, h.ValidFrom+".."+h.ValidTo != want, "%q: %+v, want %s", text, h, want)
 	}
 }
+
+// TestPredicatesInOtherAlphabets checks that predicates have a key in every alphabet, and one key for their forms.
+func TestPredicatesInOtherAlphabets(t *testing.T) {
+	seen := map[string]string{}
+	for _, w := range []string{"εργάζεται σε", "αγόρασε", "работает в", "купил", "所属", "works for"} {
+		k := PredKey(w)
+		errIf(t, k == "" || seen[k] != "", "%q has the key %q, like %q", w, k, seen[k])
+		seen[k] = w
+	}
+	errIf(t, PredKey("créé par") != PredKey("CREE PAR"), "créé par is %q", PredKey("créé par"))
+	errIf(t, PredKey("Moved to") != PredKey("moves to"), "moved to is %q", PredKey("Moved to"))
+}

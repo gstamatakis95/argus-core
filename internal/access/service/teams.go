@@ -5,7 +5,6 @@ package service
 import (
 	"context"
 	"errors"
-	"slices"
 	"strings"
 
 	"connectrpc.com/connect"
@@ -183,12 +182,12 @@ func (s *Service) mayJoin(ctx context.Context, tx store.Tx, c caller, tenant str
 	if len(teams) == 0 {
 		return nil
 	}
-	grants, err := tx.Grants(ctx, tenant)
+	grants, err := tx.GrantsOf(ctx, tenant, teams)
 	if err != nil {
 		return err
 	}
 	for _, g := range grants {
-		if g.SubjectKind != access.SubjectTeam || !slices.Contains(teams, g.SubjectID) {
+		if g.SubjectKind != access.SubjectTeam {
 			continue
 		}
 		if _, err := s.mayGive(ctx, tx, c, tenant, g.Namespace, g.Role); err != nil {
@@ -196,6 +195,22 @@ func (s *Service) mayJoin(ctx context.Context, tx store.Tx, c caller, tenant str
 		}
 	}
 	return nil
+}
+
+// teamOutgrown ends the tokens of new members of a team whose makers could not give what the team has.
+func (s *Service) teamOutgrown(ctx context.Context, tx store.Tx, c caller, tenant, team string, add []string) error {
+	grants, err := tx.GrantsOf(ctx, tenant, []string{team})
+	if err != nil {
+		return err
+	}
+	var got []access.Grant
+	for _, g := range grants {
+		for _, user := range add {
+			got = append(got, access.Grant{SubjectKind: access.SubjectUser, SubjectID: user, Role: g.Role,
+				Namespace: g.Namespace})
+		}
+	}
+	return s.outgrown(ctx, tx, c, tenant, got)
 }
 
 // SetTeamMembers adds and removes members of a team.
@@ -221,6 +236,9 @@ func (s *Service) SetTeamMembers(ctx context.Context, req *connect.Request[acces
 			}
 		}
 		if err := tx.AddToTeam(ctx, tenant, id, req.Msg.GetAdd()); err != nil {
+			return err
+		}
+		if err := s.teamOutgrown(ctx, tx, c, tenant, id, req.Msg.GetAdd()); err != nil {
 			return err
 		}
 		if err := tx.RemoveFromTeam(ctx, tenant, id, req.Msg.GetRemove()); err != nil {

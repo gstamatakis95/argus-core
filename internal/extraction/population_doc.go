@@ -10,6 +10,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 )
 
@@ -142,11 +143,11 @@ func (pp *population) typesOf(dx *DocExtraction, s *docState) {
 		if m.Pronoun {
 			continue
 		}
-		s.setSurface(NameKey(m.Text), m.Text)
+		s.setSurface(textutil.EntityKey(m.Text), m.Text)
 		if cid := pp.mapClass(m.TypeLabel); cid != "" && m.Speaker {
-			tally(labels, NameKey(m.Text), cid)
+			tally(labels, textutil.EntityKey(m.Text), cid)
 		} else if cid != "" {
-			tally(s.types, NameKey(m.Text), cid)
+			tally(s.types, textutil.EntityKey(m.Text), cid)
 		} else if m.TypeLabel != "" {
 			pp.unmap(dx.DocID, "class", m.TypeLabel, m.Text)
 		}
@@ -156,9 +157,9 @@ func (pp *population) typesOf(dx *DocExtraction, s *docState) {
 			if nt[0] == "" {
 				continue
 			}
-			s.setSurface(NameKey(nt[0]), nt[0])
-			if cid := pp.mapClass(nt[1]); cid != "" && len(s.types[NameKey(nt[0])]) == 0 {
-				tally(s.types, NameKey(nt[0]), cid)
+			s.setSurface(textutil.EntityKey(nt[0]), nt[0])
+			if cid := pp.mapClass(nt[1]); cid != "" && len(s.types[textutil.EntityKey(nt[0])]) == 0 {
+				tally(s.types, textutil.EntityKey(nt[0]), cid)
 			}
 		}
 	}
@@ -197,13 +198,13 @@ func (pp *population) plan(ctx context.Context, dx *DocExtraction, s *docState) 
 	}
 	for _, read := range dx.Facts {
 		f := pp.polarised(read)
-		sk := NameKey(f.Subject)
+		sk := textutil.EntityKey(f.Subject)
 		sCls := s.docType(sk)
 		isRel, ok := f.HasObject, ""
 		if isRel {
-			ok = NameKey(f.Object)
+			ok = textutil.EntityKey(f.Object)
 		}
-		vk := NameKey(f.Value)
+		vk := textutil.EntityKey(f.Value)
 		if !isRel && f.Datatype == "" && (len(s.types[vk]) > 0 || len(pp.entIx[vk]) > 0) {
 			isRel, ok = true, vk
 			s.setSurface(ok, f.Value)
@@ -320,7 +321,7 @@ func (pp *population) mentions(dx *DocExtraction, entOf map[string]string) {
 		if m.Pronoun {
 			continue
 		}
-		if eid := entOf[NameKey(m.Text)]; eid != "" {
+		if eid := entOf[textutil.EntityKey(m.Text)]; eid != "" {
 			cls := ""
 			if e := pp.ents[eid]; e != nil {
 				cls = e.class

@@ -4,11 +4,17 @@ package extraction
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/registry"
 )
@@ -149,5 +155,198 @@ func TestFactsAreCheckedWhileOthersAreRead(t *testing.T) {
 	prefetch(ctx, docs, be, fx.Train, &SchemaView{}, true)
 	if took := time.Since(start); took > 9*time.Second {
 		t.Errorf("facts wait until everything is read: %v", took)
+	}
+}
+
+// paid counts the chunks that were read.
+type paid struct {
+	slow
+	n *atomic.Int64
+}
+
+// Extract reads a chunk, slowly enough to be stopped.
+func (p paid) Extract(ctx context.Context, ch Chunk, v *SchemaView, dc map[string]any) (*Extraction, error) {
+	p.n.Add(1)
+	time.Sleep(time.Millisecond)
+	return p.Heuristic.Extract(ctx, ch, v, dc)
+}
+
+// away are documents whose store cannot be written to.
+type away struct{ Docs }
+
+// Hold fails.
+func (away) Hold(context.Context, string, string, func(context.Context) error) (bool, error) {
+	return false, errors.New("the database is away")
+}
+
+// TestAFailedRunStopsAsking fails at the first write and expects next to nothing to be read of the batch after it.
+func TestAFailedRunStopsAsking(t *testing.T) {
+	onStores(t, func(l *layers) {
+		l.seed()
+		var ids []string
+		for i := range 2 * together {
+			in := l.input(l.fx.Train[0])
+			in.SourceRef = fmt.Sprint("copy-", i)
+			ids = append(ids, l.mem.Put(scope.Default, in))
+		}
+		b, err := l.s.bind(l.ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		be := paid{slow{NewHeuristic(), &peaks{now: map[string]int{}, most: map[string]int{}}, 4}, &atomic.Int64{}}
+		ctx := withCancel(l.ctx, func(context.Context) error { return nil })
+		if _, err = newPopulation(away{b.docs}, b.reg, b.k, be, DefaultPopParams()).Run(ctx, ids, ""); err == nil {
+			t.Fatal("the run did not fail")
+		}
+		chunks, err := b.docs.Chunks(l.ctx, ids[0])
+		if most := int64((together + together/4) * len(chunks)); err != nil || be.n.Load() > most {
+			t.Errorf("%d chunks were read, want at most %d (%v)", be.n.Load(), most, err)
+		}
+	})
+}
+
+// alike gives the verdicts of a test and counts the questions.
+type alike struct {
+	slow
+	same  func(a, b string) bool
+	asked *sync.Map
+	n     *atomic.Int64
+}
+
+// SameConcept answers and notes a question. Like a model backend it answers the same question for free.
+func (s alike) SameConcept(_ context.Context, a, b ConceptCard) (string, float64, error) {
+	if _, again := s.asked.LoadOrStore([2]string{a.Label, b.Label}, true); !again {
+		s.n.Add(1)
+	}
+	if s.same(a.Label, b.Label) {
+		return "same", 1, nil
+	}
+	return "different", 1, nil
+}
+
+// TestAskingAheadCostsNothing checks that questions asked side by side are no more than one after the other, and that
+// the groups are the same.
+func TestAskingAheadCostsNothing(t *testing.T) {
+	words := []string{"a1", "b1", "a2", "c1", "b2", "a3", "c2", "d1", "a4", "b3", "a5", "e1"}
+	for name, same := range map[string]func(a, b string) bool{
+		"one thing":    func(string, string) bool { return true },
+		"some things":  func(a, b string) bool { return a[0] == b[0] },
+		"many things":  func(string, string) bool { return false },
+		"contrary":     func(a, b string) bool { return (a[0]+b[1])%3 == 0 },
+		"one and rest": func(a, b string) bool { return a[0] == 'a' && b[0] == 'a' },
+	} {
+		run := func(at int, step func(d *Discovery) string) (string, int64) {
+			be := alike{slow{NewHeuristic(), nil, at}, same, &sync.Map{}, &atomic.Int64{}}
+			d := newDiscovery(nil, nil, nil, be, DefaultParams())
+			d.p.EmbedNeighbours = -1
+			d.types, d.surface = map[string]*typeObs{}, map[string]*counter[string]{}
+			return step(d), be.n.Load()
+		}
+		for what, step := range map[string]func(d *Discovery) string{
+			"words": func(d *Discovery) string {
+				cand, g := strset{}, newGroups[string]()
+				for _, w := range words {
+					d.typesGet(w)
+					cand[w] = true
+					g.add(w)
+				}
+				d.neighbours(context.Background(), cand, g)
+				return fmt.Sprint(g.root)
+			},
+			"properties": func(d *Discovery) string {
+				var all []*prop
+				for i, w := range words {
+					p := &prop{kind: "data", label: w, members: []string{w}, flip: map[string]bool{},
+						labels: map[string]string{}, forms: map[string]*counter[string]{}, pairs: map[pair]strset{},
+						bySD: map[pair]strset{}, docs: strset{}, dtypes: newCounter[string]()}
+					if i%5 == 1 {
+						p.bound = w
+					}
+					all = append(all, p)
+				}
+				var left []string
+				for _, p := range d.mergeSame(context.Background(), all) {
+					left = append(left, fmt.Sprint(p.members))
+				}
+				return fmt.Sprint(left)
+			},
+		} {
+			one, before := run(1, step)
+			six, ahead := run(6, step)
+			if one != six || before != ahead {
+				t.Errorf("%s, %s: %d questions give %s, and %d side by side %s", what, name, before, one, ahead, six)
+			}
+		}
+	}
+}
+
+// slowGen counts the requests that are under way.
+type slowGen struct {
+	fakeGen
+	seen *peaks
+}
+
+// Generate takes a moment to answer.
+func (g *slowGen) Generate(ctx context.Context, r *gatewayv1.GenerateRequest) (*gatewayv1.GenerateResponse, error) {
+	defer g.seen.open("request")()
+	return g.fakeGen.Generate(ctx, r)
+}
+
+// TestWorkersIsTheMostRequestsAtOnce reads facts and discovers with a model that takes four requests at once.
+func TestWorkersIsTheMostRequestsAtOnce(t *testing.T) {
+	fx, docs := loadFixture(t)
+	cfg := defaultModelConfig()
+	cfg.Workers = 4
+	for name, work := range map[string]func(be Backend) error{
+		"reading": func(be Backend) error {
+			prefetch(context.Background(), docs, be, fx.Train, &SchemaView{}, true)
+			return nil
+		},
+		"discovery": func(be Backend) error {
+			_, err := newDiscovery(docs, openRegistry(t), nil, be, DefaultParams()).Run(context.Background(), fx.Train,
+				"", "")
+			return err
+		},
+	} {
+		g := &slowGen{fakeGen{answers: modelAnswers()}, &peaks{now: map[string]int{}, most: map[string]int{}}}
+		if err := work(newModel(g, cfg)); err != nil {
+			t.Fatal(err)
+		}
+		if most := g.seen.most["request"]; most != 4 {
+			t.Errorf("%s: %d requests at once, want 4", name, most)
+		}
+	}
+}
+
+// oneFails is a backend whose second reading fails while the others wait to be ended.
+type oneFails struct {
+	slow
+	view int
+}
+
+// ForView is one reading.
+func (s oneFails) ForView(i int) Backend { return oneFails{s.slow, i} }
+
+// Extract fails in the second reading and waits in the others.
+func (s oneFails) Extract(ctx context.Context, _ Chunk, _ *SchemaView, _ map[string]any) (*Extraction, error) {
+	if s.view == 1 {
+		return nil, errors.New("the model is away")
+	}
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-time.After(10 * time.Second):
+		return &Extraction{}, nil
+	}
+}
+
+// TestTheFirstFailedReadingEndsTheOthers checks that discovery does not wait for readings that nobody will use.
+func TestTheFirstFailedReadingEndsTheOthers(t *testing.T) {
+	fx, docs := loadFixture(t)
+	be := oneFails{slow: slow{NewHeuristic(), &peaks{now: map[string]int{}, most: map[string]int{}}, 4}}
+	start := time.Now()
+	_, err := newDiscovery(docs, openRegistry(t), nil, be, DefaultParams()).Run(context.Background(), fx.Train, "", "")
+	if err == nil || !strings.Contains(err.Error(), "the model is away") || time.Since(start) > 9*time.Second {
+		t.Errorf("%v after %v", err, time.Since(start))
 	}
 }

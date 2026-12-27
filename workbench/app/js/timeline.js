@@ -801,7 +801,7 @@ export function TimelineView({ id, query, graph }) {
       <span style="width:14.375rem"><${EntityPicker} value=${null} placeholder="Follow one entity" onPick=${e => e && go("timeline", e.id)}/></span><//>
     ${state.error && !m ? html`<${Empty} title="Could not load the timeline" bad>${state.error.message}<//>` : !m ? html`<${Skeleton}>Loading every version of the facts in view<//>`
       : !m.facts.length ? html`<${Empty} title="Nothing to play back yet">No fact has been extracted${m.film.focus ? " about this entity" : ""}. Add a source on the Sources page, or run the agents from the overview.<//>`
-      : html`<${Player} m=${m} query=${query} graph=${graph} key=${(m.film.focus ? m.film.focus.id : "all") + m.film.now}/>`}
+      : html`<${Player} m=${m} query=${query} graph=${graph} key=${m.film.focus ? m.film.focus.id : "all"}/>`}
   </div>`
 }
 
@@ -817,14 +817,15 @@ function Player({ m, query, graph }) {
     const tv = timeView.get(), on = query.on || tv.valid_at, known = query.known || tv.tx_at
     return { v: on && dms(on) ? Math.max(m.lo, Math.min(m.hi, floorDay(dms(on)))) : m.today, k: known ? kOf(known.endsWith("Z") ? known.slice(0, -1) + "999+00:00" : known) : n }
   }, [])
-  const [v, setV] = useState(init.v), [k, setK] = useState(init.k), [axis, setAxis] = useState("tx"), [pin, setPin] = useState(null), [playing, setPlaying] = useState(null), [sel, setSel] = useState(focus ? focus.id : null)
+  const [v, setV] = useState(init.v), [kept, setK] = useState(init.k < n ? init.k : null), [axis, setAxis] = useState("tx"), [pin, setPin] = useState(null), [playing, setPlaying] = useState(null), [sel, setSel] = useState(focus ? focus.id : null)
+  const k = Math.min(kept ?? n, n)   // null is the latest step, also when steps are added while somebody looks
   const t = txOf(m, k)
   const days = useMemo(() => worldDays(m, t), [m, t])
   const moveV = x => {
     setV(x)
     setAxis("valid")
   }, moveK = x => {
-    setK(x)
+    setK(x < n ? x : null)
     setAxis("tx")
   }
   const dayStep = dir => {
@@ -894,18 +895,18 @@ function Player({ m, query, graph }) {
     eng.current.setFrame(frame, first.current)
     first.current = false
   }, [frame])
-  useEffect(() => { eng.current.select(sel) }, [sel])
+  useEffect(() => { eng.current.select(sel) }, [sel, m])
 
   // playing: one stop every 0.8 s along the chosen axis
   const live = useRef({})
-  live.current = { v, k, days, dayStep }
+  live.current = { v, k, n, dayStep, moveK }
   useEffect(() => {
     if (!playing) return
     const id_ = setInterval(() => {
       const s = live.current
       if (playing === "tx") {
-        if (s.k >= n) setPlaying(null)
-          else moveK(s.k + 1)
+        if (s.k >= s.n) setPlaying(null)
+        else s.moveK(s.k + 1)
       }
       else {
         const nx = s.dayStep(1)

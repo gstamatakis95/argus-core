@@ -105,7 +105,13 @@ message EditFactRequest { argus.common.v1.Scope scope = 1; string fact_id = 2; V
 message SetValidityRequest { argus.common.v1.Scope scope = 1; string fact_id = 2; argus.common.v1.Validity validity = 3; argus.common.v1.Author author = 4; }
 message RetypeRequest { argus.common.v1.Scope scope = 1; string entity_id = 2; string class_iri = 3; argus.common.v1.Author author = 4; }
 message NeighboursRequest { argus.common.v1.Scope scope = 1; string entity_id = 2; int32 depth = 3; argus.common.v1.TimePoint at = 4; int32 limit = 5; }
-message Edge { string from = 1; string to = 2; string property_iri = 3; string fact_id = 4; }
+message Edge {
+  string from = 1;
+  string to = 2;
+  string property_iri = 3;
+  string fact_id = 4;
+  string assertion_status = 5;  // asserted, negated, hypothetical, requested
+}
 message NeighboursResponse { repeated Entity entities = 1; repeated Edge edges = 2; }
 message PathsRequest { argus.common.v1.Scope scope = 1; string from = 2; string to = 3; int32 max_length = 4; argus.common.v1.TimePoint at = 5; }
 message PathsResponse { message P { repeated Edge edges = 1; } repeated P paths = 1; }

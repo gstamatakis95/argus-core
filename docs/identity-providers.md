@@ -34,7 +34,7 @@ To get a "Sign in" button in the workbench, add three methods, and the type is a
 | `Start` | Gives the address of your sign-in page |
 | `Finish` | Reads what the person comes back with, and says who it is |
 
-Argus sends the person there, checks that the same browser comes back, and keeps them signed in for 12 hours. The session lies in a cookie that no script can read, and a change that another site sends along with it is refused.
+Argus sends the person there, checks that the same browser comes back, and keeps them signed in for 12 hours. The session lies in a cookie that no script can read, and a change that another site sends is refused. Only a request with a bearer token of its own is not checked for that, so a proxy in front should not add one to what a browser sends.
 
 ## Plug it in
 
@@ -66,4 +66,8 @@ func TestMine(t *testing.T) {
 2. They invite others by e-mail address under [People and access](people-and-access.md). Argus sends no mail. The invite waits until the person signs in with that address, and your provider has to say that it checked it.
 3. A team can follow a group of your provider, written as `mine:support`. Whoever is in the group and in the workspace is in the team, as of their next sign-in.
 
-Somebody who had an access token before can give it once after signing in, and stays the same person. If you trust a provider with addresses, name it in `sign_in.trust_email`. Then a checked address is enough. Leave out any provider where people can pick an address that is not theirs.
+Somebody who had an access token before can give it once after signing in, and stays the same person. It has to be a token without an end. If you trust a provider with addresses, name it in `sign_in.trust_email`. Then a checked address is enough. Leave out any provider where people can pick an address that is not theirs.
+
+The first sign-in with a provider ends the password and the tokens that were made for that person before, since somebody else may know them. They make new ones under their name.
+
+`sign_in.owners`, `sign_in.creators` and invites go by address too, and take a checked address of any provider.

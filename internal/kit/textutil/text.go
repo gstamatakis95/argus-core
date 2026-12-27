@@ -10,6 +10,8 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"unicode"
+	"unicode/utf8"
 )
 
 var (
@@ -108,6 +110,38 @@ func NormName(s string) string {
 		return strings.TrimSpace(s)
 	}
 	return strings.Join(ts, " ")
+}
+
+// EntityKey is what every spelling of an entity's name has in common: case, accents, spaces and punctuation do not
+// count, so "Data Dog" and "DataDog" are one. The signs that tell names apart do: "C", "C++" and "C#" are three, and so
+// are "1.5" and "15". Whatever asks whether two names are the same name asks here.
+func EntityKey(name string) string {
+	ws := NameWords(name)
+	if len(ws) == 0 {
+		ws = strings.Fields(name)
+	}
+	return strings.Join(ws, "")
+}
+
+// NameWords are the folded words of an entity's name, with the signs that tell names apart.
+func NameWords(name string) []string {
+	return split(Fold(name), nameSign)
+}
+
+// nameSign tells whether a sign inside or at the end of a word is part of a name: a point between digits, a plus that
+// no letter follows, and a # at the end of a word.
+func nameSign(s string, at int, r rune) bool {
+	before, _ := utf8.DecodeLastRuneInString(s[:at])
+	after, _ := utf8.DecodeRuneInString(s[at+utf8.RuneLen(r):])
+	switch r {
+	case '.':
+		return unicode.IsDigit(before) && unicode.IsDigit(after)
+	case '+':
+		return !unicode.IsLetter(after)
+	case '#':
+		return !isWord(after)
+	}
+	return false
 }
 
 // NormText lowercases, turns punctuation into spaces and collapses whitespace.

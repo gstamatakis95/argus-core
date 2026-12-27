@@ -1,7 +1,7 @@
 // Adding sources by hand: drop files anywhere on the window (or choose them), watch them being read.
 // Nothing here waits for a person: a file is sent, read and extracted in the background, and what comes out
 // is live as soon as it exists. The tray only reports what stage each file is at.
-import { named, html, useState, useEffect, useRef, api, bus, href, plural, toast, timeView, baseHeaders, when } from "./ui.js"
+import { named, html, useState, useEffect, useRef, api, bus, href, plural, toast, timeView, baseHeaders, when, can } from "./ui.js"
 
 const FALLBACK = ["pdf", "docx", "pptx", "md", "markdown", "txt", "text", "html", "htm", "xhtml", "vtt", "srt", "json"]
 const KIND = { pdf: "PDF", docx: "Word", pptx: "Slides", md: "Markdown", markdown: "Markdown", txt: "Text", text: "Text", html: "Web page", htm: "Web page", xhtml: "Web page", vtt: "Subtitles", srt: "Subtitles", json: "JSON" }
@@ -311,6 +311,7 @@ export function UploadTray() {
 export function AddFiles({ label = "Add files", cls = "btn primary" }) {
   const input = useRef()
   const s = useUploads()
+  if (!can("sources.upload")) return null
   return html`<span><input ref=${input} type="file" multiple hidden accept=${s.accepts.map(a => "." + a).join(",")} data-testid="file-input"
       onChange=${e => {
         addFiles(e.target.files)

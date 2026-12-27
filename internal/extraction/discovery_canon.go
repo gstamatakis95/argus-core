@@ -26,7 +26,7 @@ func typeVocabulary(dxs []*DocExtraction) (map[string]strset, []TypeWord) {
 		if tinst[k] == nil {
 			tinst[k], tlab[k], tex[k] = strset{}, newCounter[string](), newCounter[string]()
 		}
-		tinst[k][NameKey(name)] = true
+		tinst[k][textutil.EntityKey(name)] = true
 		tlab[k].add(strings.ToLower(label), 1)
 		tex[k].add(name, 1)
 	}

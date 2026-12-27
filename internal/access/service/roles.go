@@ -131,13 +131,20 @@ func (s *Service) UpdateRole(ctx context.Context, req *connect.Request[accessv1.
 		if err := s.holdsAll(ctx, tx, c, tenant, actions); err != nil {
 			return err
 		}
+		old, _, _ := roleActions(ctx, tx, tenant, id)
 		err := tx.UpdateRole(ctx, tenant, store.Role{ID: id, Name: name, Description: out.Description,
 			Actions: actions})
 		if err != nil {
 			return err
 		}
-		if err := regrant(ctx, tx, tenant, id); err != nil {
+		held, err := regrant(ctx, tx, tenant, id)
+		if err != nil {
 			return err
+		}
+		if adds(old, actions) {
+			if err := s.outgrown(ctx, tx, c, tenant, held); err != nil {
+				return err
+			}
 		}
 		return tx.Audit(ctx, tenant, store.AuditEvent{ActorID: c.ID, Action: "role.updated",
 			TargetKind: "role", TargetID: id, Summary: "changed the role " + name,
@@ -146,21 +153,23 @@ func (s *Service) UpdateRole(ctx context.Context, req *connect.Request[accessv1.
 	return connect.NewResponse(out), err
 }
 
-// regrant stores every grant of a role again, for whoever follows the grants.
-func regrant(ctx context.Context, tx store.Tx, tenant, role string) error {
+// regrant stores every grant of a role again, for whoever follows the grants, and returns them.
+func regrant(ctx context.Context, tx store.Tx, tenant, role string) ([]access.Grant, error) {
 	grants, err := grantsOf(ctx, tx, tenant)
 	if err != nil {
-		return err
+		return nil, err
 	}
+	var out []access.Grant
 	for _, g := range grants {
 		if g.Role != role {
 			continue
 		}
 		if _, err := tx.PutGrant(ctx, tenant, g); err != nil {
-			return err
+			return nil, err
 		}
+		out = append(out, g.Grant)
 	}
-	return nil
+	return out, nil
 }
 
 // DeleteRole deletes a custom role nobody uses.

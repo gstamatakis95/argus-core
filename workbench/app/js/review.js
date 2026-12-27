@@ -1,7 +1,7 @@
 // Review: what is worth a look, the best first, what does not fit together, and the schema changes the agents made.
 // Nothing here blocks anything. It is a to-do list, not a gate.
 import { PairRow } from "./merge.js"
-import { named, html, useState, api, act, reviewer, useData, Loading, Pager, Status, Conf, Quote, ClassSelect, href, go, plural, when, Empty, setStatus, factHref } from "./ui.js"
+import { named, html, useState, api, act, reviewer, useData, Loading, Pager, Status, Conf, Quote, ClassSelect, href, go, plural, when, Empty, setStatus, factHref, can, mayReview, once } from "./ui.js"
 import { PageHead, KeysButton, useCursor, useKeys } from "./parts.js"
 import { FactBody, Triple } from "./facts.js"
 import { DuplicateItem, ContradictionItem } from "./knowledge.js"
@@ -25,28 +25,28 @@ const decide = (id, action, extra, done) => act(() => api(`/review/items/${id}/d
 // The main button of the current card stands out, those of the others do not.
 const CLS = on => `btn sm ${on ? "primary" : ""}`
 const SAID = { accept: "Accepted", reject: "Rejected. The agents will not extract it again.", defer: "Set aside" }
-const settle = (it, action) => decide(it.id, action, action === "reject" ? { reason: "not_stated" } : {}, SAID[action])
+const settle = (it, action) => once(it, action) && decide(it.id, action, action === "reject" ? { reason: "not_stated" } : {}, SAID[action])
 function AskItem({ it, graph, help, on, pick, rowRef }) {
-  const [cls, setCls] = useState(it.suggested ? it.suggested.id : "")
+  const [cls, setCls] = useState(it.suggested ? it.suggested.id : ""), may = can("curate")
   return html`<div class="panel body doubt ${on ? "cur" : ""}" aria-current=${on ? "true" : null} ref=${rowRef} onClick=${pick}>
     <div class="row mb1"><span class="tag flag">${KIND[it.kind]}</span>${help && html`<span class="help">${KIND_HELP[it.kind]}</span>`}<span class="grow"></span>
-      <button class="btn sm quiet" title="Take it off this list without deciding" onClick=${() => settle(it, "defer")}>Set aside</button></div>
+      ${may && html`<button class="btn sm quiet" title="Take it off this list without deciding" onClick=${() => settle(it, "defer")}>Set aside</button>`}</div>
     ${it.kind === "duplicate" && html`<${DuplicateItem} it=${it} decide=${decide} on=${on}/>`}
     ${it.kind === "contradiction" && html`<${ContradictionItem} it=${it} decide=${decide} on=${on}/>`}
     ${it.kind === "violation" && it.fact && html`<div><${FactBody} f=${it.fact} properties=${graph.properties}/>
-      <div class="row mt2"><button class=${CLS(on)} onClick=${() => settle(it, "accept")}>Accept</button>
+      ${may && html`<div class="row mt2"><button class=${CLS(on)} onClick=${() => settle(it, "accept")}>Accept</button>
         <button class="btn sm danger" onClick=${() => settle(it, "reject")}>Reject</button>
-        <span class="help">or use Edit to correct it</span></div></div>`}
+        <span class="help">or use Edit to correct it</span></div>`}</div>`}
     ${it.kind === "retype" && it.entity && html`<div><p><a class="name" href=${href("entities", it.entity.id)}>${it.entity.name}</a> is filed as <b>${it.entity.class}</b>${it.suggested ? html`, but it was also described as <b>${it.suggested.label}</b>` : ""}.</p>
-      <div class="row mt2"><${ClassSelect} classes=${graph.classes} value=${cls} onChange=${setCls} any="Choose a class"/>
+      ${may && html`<div class="row mt2"><${ClassSelect} classes=${graph.classes} value=${cls} onChange=${setCls} any="Choose a class"/>
         <button class=${CLS(on)} disabled=${!cls} onClick=${() => decide(it.id, "edit", { edit: { class_id: cls } }, "Changed the class")}>Use this class</button>
-        <button class="btn sm" onClick=${() => decide(it.id, "reject", {}, `Kept as ${it.entity.class}`)}>Keep ${it.entity.class}</button></div></div>`}
+        <button class="btn sm" onClick=${() => decide(it.id, "reject", {}, `Kept as ${it.entity.class}`)}>Keep ${it.entity.class}</button></div>`}</div>`}
     ${it.kind === "planned_conflict" && html`<div><p>The agents proposed: <b>${it.text}</b></p><p class="help">${it.payload.error}</p>
-      <div class="row mt2"><button class=${CLS(on)} onClick=${() => decide(it.id, "reject", {}, "Kept the planned change. This will not be proposed again.")}>Keep the planned change</button>
-        <button class="btn sm" title="Works once the planned change no longer stands in the way" onClick=${() => decide(it.id, "accept", {}, "Applied")}>Try it again</button></div></div>`}
+      ${may && html`<div class="row mt2"><button class=${CLS(on)} onClick=${() => decide(it.id, "reject", {}, "Kept the planned change. This will not be proposed again.")}>Keep the planned change</button>
+        <button class="btn sm" title="Works once the planned change no longer stands in the way" onClick=${() => decide(it.id, "accept", {}, "Applied")}>Try it again</button></div>`}</div>`}
     ${it.kind === "lock_conflict" && html`<div><p>The agents proposed: <b>${it.text}</b></p>
-      <div class="row mt2"><button class=${CLS(on)} onClick=${() => decide(it.id, "accept", {}, "Applied")}>Apply it anyway</button>
-        <button class="btn sm" onClick=${() => decide(it.id, "reject", {}, "Kept your version. It will not be proposed again.")}>Keep my version</button></div></div>`}
+      ${may && html`<div class="row mt2"><button class=${CLS(on)} onClick=${() => decide(it.id, "accept", {}, "Applied")}>Apply it anyway</button>
+        <button class="btn sm" onClick=${() => decide(it.id, "reject", {}, "Kept your version. It will not be proposed again.")}>Keep my version</button></div>`}</div>`}
   </div>`
 }
 
@@ -63,7 +63,7 @@ function ChangeSet({ id, graph }) {
     }), done)
   const [rename, setRename] = useState(null)
   return html`<${Loading} state=${state}>${cs => {
-    const open = ["applied", "partially_reviewed", "proposed", "partially_decided"].includes(cs.status)
+    const open = can("steward") && ["applied", "partially_reviewed", "proposed", "partially_decided"].includes(cs.status)
     const todo = cs.ops.filter(o => o.status === "applied" || o.status === "proposed")
     return html`<div>
       <div class="row mb2"><div class="grow"><h2>${cs.rationale || cs.kind}${cs.method ? ` with ${cs.method}` : ""}</h2>
@@ -71,7 +71,7 @@ function ChangeSet({ id, graph }) {
         ${open && todo.length > 0 && html`<button class="btn primary" onClick=${() => post({ accept_rest: true }, `Accepted the remaining ${plural(todo.length, "change")}`)}>Accept the remaining ${todo.length}</button>`}</div>
       <div class="panel"><table class="list"><thead><tr><th>Change</th><th style="width:38%">Seen in</th><th>Confidence</th><th>Decision</th></tr></thead><tbody>
         ${cs.ops.map(o => {
-          const can = open && (o.status === "applied" || o.status === "proposed"), adds = o.op.op === "add_class" || o.op.op === "add_property"
+          const undecided = open && (o.status === "applied" || o.status === "proposed"), adds = o.op.op === "add_class" || o.op.op === "add_property"
           return html`<tr key=${o.id} class=${o.status === "rejected" || o.status === "skipped" ? "gone" : ""}>
           <td>${o.target_kind ? html`<a class="name" href=${href("ontology", o.target)}>${o.text}</a>` : html`<span class="name">${o.text}</span>`}
             ${o.op.definition && html`<div class="def">${o.op.definition}</div>`}
@@ -84,7 +84,7 @@ function ChangeSet({ id, graph }) {
               <input class="field" name="label" value=${o.op.label} aria-label="New name"/><button class="btn sm primary">Save name</button><button type="button" class="btn sm quiet" onClick=${() => setRename(null)}>Cancel</button></form>`}</td>
           <td>${o.evidence.slice(0, 1).map(ev => html`<${Quote} ev=${ev}/>`)}${o.support > 1 && html`<span class="faint small">seen ${o.support} times</span>`}</td>
           <td><${Conf} value=${o.confidence}/></td>
-          <td class="decide">${can ? html`<div class="row g1 oneline"><button class="btn sm" onClick=${() => post({ decisions: [{ op_id: o.id, action: "accept" }] }, "Accepted")}>Accept</button>
+          <td class="decide">${undecided ? html`<div class="row g1 oneline"><button class="btn sm" onClick=${() => post({ decisions: [{ op_id: o.id, action: "accept" }] }, "Accepted")}>Accept</button>
               ${adds && html`<button class="btn sm" onClick=${() => setRename(o.id)}>Rename</button>`}
               <select class="field small" style="width:6.5rem" value="" aria-label="Reject" onChange=${e => e.target.value && post({ decisions: [{ op_id: o.id, action: "reject", reason: e.target.value }] }, "Rejected and undone. It will not be proposed again.")}>
                 <option value="">Reject</option>${Object.entries(REJECT).map(([k, v]) => html`<option value=${k}>${v}</option>`)}</select></div>`
@@ -122,18 +122,18 @@ function NextItem({ it, graph, me, on, pick, rowRef }) {
     <div class="slim">
       <div class="row tight-row"><span class="tag class">${it.kind}</span><${LearnChip} it=${it}/>${it.spot && html`<span class="tag spot" title="Drawn at random. Spot checks tell the service how right the facts it does not suspect are.">spot check</span>`}${it.reasons.map(r => html`<span class="tag why">${r}</span>`)}<span class="grow"></span>
         ${it.owner && html`<span class="faint small">owner ${named(it.owner)}</span>`}${thing && html`<${Marks} kind=${it.kind} id=${it.id} label=${thing.name || thing.label}/>`}
-        ${me && it.assignee !== me && html`<button class="btn sm quiet" onClick=${take}>Take it</button>`}</div>
+        ${me && can("curate") && it.assignee !== me && html`<button class="btn sm quiet" onClick=${take}>Take it</button>`}</div>
       ${it.fact && html`<${FactBody} f=${it.fact} properties=${graph.properties}/>`}
       ${it.entity && html`<div><a class="name" href=${href("entities", it.entity.id)}>${it.entity.name}</a> <a class="tag class" href=${href("ontology", it.entity.class_id)}>${it.entity.class}</a>
         <span class="dim small"> ${plural(it.entity.facts, "fact")}${it.entity.aliases.length ? `, also called ${it.entity.aliases.slice(0, 3).join(", ")}` : ""}</span></div>`}
       ${it.element && html`<div><a class="name" href=${href("ontology", it.element.id)}>${it.element.label}</a> <span class="dim small">${it.element.hint}</span>
         <div class="def">${it.element.definition || html`<span class="faint">No definition yet.</span>`}</div></div>`}
-      <div class="row decide-row"><button class=${CLS(on)} onClick=${() => verdict(it, "ACCEPTED")}>Accept</button>
-        <button class="btn sm danger" onClick=${() => verdict(it, "REJECTED")}>Reject</button>
+      <div class="row decide-row">${mayReview(it.kind) && html`<button class=${CLS(on)} onClick=${() => verdict(it, "ACCEPTED")}>Accept</button>
+        <button class="btn sm danger" onClick=${() => verdict(it, "REJECTED")}>Reject</button>`}
         ${thing && html`<a class="btn sm quiet" href=${href(it.entity ? "entities" : "ontology", it.id)}>Open to check or fix</a>`}</div>
     </div></div>`
 }
-const verdict = (it, review) => setStatus(it.kind, it.id, review, review === "REJECTED" ? "Rejected. The agents will not propose it again." : "Accepted")
+const verdict = (it, review) => mayReview(it.kind) && once(it, review) && setStatus(it.kind, it.id, review, review === "REJECTED" ? "Rejected. The agents will not propose it again." : "Accepted")
 
 const WHY = {
   active: html`Ordered so that a minute of your time removes the most doubt. For a fact the score adds the chance it is wrong, weighed by what depends on it <i class="sw s-u"></i>, what your answer would teach about similar facts <i class="sw s-l"></i>, and known trouble such as a conflict or a single source <i class="sw s-r"></i>.`,
@@ -149,8 +149,10 @@ function Next({ query, graph }) {
   const items = state.data ? state.data.items : [], list = useCursor(items.length, "item"), it = items[list.cur]
   useKeys([
     ...list.keys,
-    [["a"], "Accept", () => it && verdict(it, "ACCEPTED")],
-    [["x"], "Reject", () => it && verdict(it, "REJECTED")],
+    ...can("curate") ? [
+      [["a"], "Accept", () => it && verdict(it, "ACCEPTED")],
+      [["x"], "Reject", () => it && verdict(it, "REJECTED")],
+    ] : [],
     [["o"], "Open to check or fix", () => { if (it) location.hash = it.fact ? factHref(it.id) : href(it.entity ? "entities" : "ontology", it.id) }],
   ])
   return html`<${Loading} state=${state}>${d => {
@@ -175,7 +177,7 @@ function ValueGroup({ g }) {
   return html`<div class="panel body"><div class="row mb1"><a class="name" href=${href("entities", g.subject.id)}>${g.subject.name}</a><span class="dim">${g.property.label}</span><span class="grow"></span><span class="faint small">${g.why}</span></div>
     ${g.facts.map(f => html`<div class="versus"><div class="slim"><${Triple} f=${f}/><div class="row mt1"><${Conf} value=${f.confidence}/><${Marks} kind="fact" id=${f.id} label=${`${g.subject.name}, ${g.property.label}`}/></div>
         ${(f.evidence || []).slice(0, 1).map(ev => html`<${Quote} ev=${ev} factId=${f.id}/>`)}</div>
-      <button class="btn sm" onClick=${() => keep(f)}>Keep this one</button></div>`)}</div>`
+      ${can("curate") && html`<button class="btn sm" onClick=${() => keep(f)}>Keep this one</button>`}</div>`)}</div>`
 }
 
 // What the agents could not settle, one after the other.
@@ -183,9 +185,11 @@ function Asks({ asks, total, graph }) {
   const list = useCursor(asks.length, "question"), it = asks[list.cur], fact = it && it.kind === "violation"
   useKeys([
     ...list.keys,
-    [["a"], "Accept", () => fact && settle(it, "accept")],
-    [["x"], "Reject", () => fact && settle(it, "reject")],
-    [["s"], "Set aside", () => it && settle(it, "defer")],
+    ...can("curate") ? [
+      [["a"], "Accept", () => fact && settle(it, "accept")],
+      [["x"], "Reject", () => fact && settle(it, "reject")],
+      [["s"], "Set aside", () => it && settle(it, "defer")],
+    ] : [],
   ])
   return html`<section><div class="row"><h2>The agents ask <span class="dim num">${total}</span></h2><span class="grow"></span><${KeysButton}/></div>
     <p class="help mt1 mb2">They held back here, and your answer settles it.</p>
@@ -205,7 +209,7 @@ function Conflicts({ graph }) {
       <p class="help mt1 mb2">Merging moves the facts and mentions over and keeps the other name as an alias. Saying they are different stops the agents from merging them later.</p>
       <div class="panel"><table class="list"><tbody>${d.duplicates.map(p => html`<tr><td><a class="name" href=${href("entities", p.a.id)}>${p.a.name}</a> <span class="tag class">${p.a.class}</span></td>
         <td><a class="name" href=${href("entities", p.b.id)}>${p.b.name}</a> <span class="tag class">${p.b.class}</span></td><td class="num dim" title="How alike the names are">${Math.round(p.score * 100)}% alike</td>
-        <td class="decide"><button class="btn sm" onClick=${() => merge(p.a, p.b)}>Merge into ${p.a.name.length > 18 ? "the first" : p.a.name}</button> <button class="btn sm quiet" onClick=${() => apart(p.a, p.b)}>Different</button></td></tr>`)}</tbody></table></div></section>`}
+        <td class="decide">${can("curate") && html`<button class="btn sm" onClick=${() => merge(p.a, p.b)}>Merge into ${p.a.name.length > 18 ? "the first" : p.a.name}</button> <button class="btn sm quiet" onClick=${() => apart(p.a, p.b)}>Different</button>`}</td></tr>`)}</tbody></table></div></section>`}
     ${d.schema.length > 0 && html`<section><h2>Classes and properties that overlap <span class="dim num">${d.schema.length}</span></h2>
       <p class="help mt1 mb2">Compare them to see what a merge would move. <a class="link" href=${href("merge")}>The merge screen</a> has the merges made so far.</p>
       <div class="panel mg-list">${d.schema.map(p => html`<${PairRow} p=${p} key=${p.a.id + p.b.id}/>`)}</div></section>`}

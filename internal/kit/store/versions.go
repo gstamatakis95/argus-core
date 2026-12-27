@@ -14,6 +14,7 @@ import (
 	"reflect"
 	"slices"
 	"sort"
+	"strings"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
@@ -286,7 +287,7 @@ func (e *emitter) newVersion(ctx context.Context, id string, data map[string]any
 		kind, author, reason = cmp.Or(e.actor.Kind, kind), cmp.Or(e.actor.Author, author), e.actor.Reason
 	}
 	if len(reason) > 200 {
-		reason = reason[:200]
+		reason = strings.ToValidUTF8(reason[:200], "")
 	}
 	r := Row{"vid": textutil.NewIDIn(ctx, "v"), "kind": e.kind, "id": id, "valid_from": nullable(from),
 		"valid_to": nullable(to), "tx_from": e.tx, "tx_to": nil, "data": data, "author_kind": kind, "author": author,

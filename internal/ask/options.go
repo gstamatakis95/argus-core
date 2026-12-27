@@ -73,6 +73,11 @@ func (o Options) keeps(f Fact) bool {
 		f.Confidence >= o.MinConfidence
 }
 
+// narrows tells whether the options rule out any fact.
+func (o Options) narrows() bool {
+	return o.ReviewedOnly || o.MinConfidence > 0 || !yes(o.Pending, true)
+}
+
 // atMost is a limit of a question, or the standard when it sets none.
 func atMost(limit, standard int) int {
 	if limit > 0 {

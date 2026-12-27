@@ -231,7 +231,7 @@ func (s *Service) Run(ctx context.Context, sc *commonv1.Scope, kind string, docI
 	report(ctx, kind, start, stats, runErr)
 	vals := store.Row{"status": "done", "stats": stats, "finished_at": store.NowOf(ctx)}
 	if runErr != nil {
-		vals = store.Row{"status": "failed", "error": runErr.Error(), "finished_at": store.NowOf(ctx)}
+		vals["status"], vals["error"] = "failed", runErr.Error()
 	}
 	ctx = context.WithoutCancel(ctx)
 	if _, err := b.st.Update(ctx, Runs, expr.And(expr.Eq("id", id), expr.Eq("status", "running")), "",
@@ -269,12 +269,12 @@ func stillWanted(b *bound, id string) func(ctx context.Context) error {
 	}
 }
 
-// execute runs one run's work.
+// execute runs one run's work. What it used comes back with an error too.
 func (s *Service) execute(ctx context.Context, b *bound, kind string, docIDs []string, runID string,
 	p *RunParams) (map[string]any, error) {
 	be, err := s.Backend(ctx, p, runID)
 	if err != nil {
-		return nil, err
+		return map[string]any{}, err
 	}
 	gated := kset.Effective(ctx).GetReview().GetMode() == "gated"
 	var stats map[string]any
@@ -284,7 +284,7 @@ func (s *Service) execute(ctx context.Context, b *bound, kind string, docIDs []s
 		stats, err = s.populate(ctx, b, be, docIDs, runID, p, gated)
 	}
 	if err != nil {
-		return nil, err
+		stats = map[string]any{}
 	}
 	u := be.Usage()
 	stats["usage"] = map[string]any{"calls": u.Calls, "input_tokens": u.InputTokens, "output_tokens": u.OutputTokens,
@@ -292,7 +292,7 @@ func (s *Service) execute(ctx context.Context, b *bound, kind string, docIDs []s
 	if m, ok := be.(*Model); ok {
 		m.tell(stats)
 	}
-	return stats, nil
+	return stats, err
 }
 
 // discover runs discovery. With the review mode gated the change set waits for a person.

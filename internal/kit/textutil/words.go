@@ -34,12 +34,17 @@ func Fold(s string) string {
 // Words are the folded words of a text: runs of letters and digits of any script. Chinese characters and Japanese
 // hiragana are a word each, since those languages put no spaces between words.
 func Words(s string) []string {
-	s = Fold(s)
+	return split(Fold(s), func(string, int, rune) bool { return false })
+}
+
+// split cuts a folded text into words. sign tells which other characters belong to the word they stand right behind,
+// from the text, their place in it and themselves.
+func split(s string, sign func(s string, at int, r rune) bool) []string {
 	var out []string
 	start := -1
 	for i, r := range s {
 		alone := r >= utf8.RuneSelf && unicode.In(r, unicode.Han, unicode.Hiragana)
-		inside := !alone && (isWord(r) || (start >= 0 && r >= utf8.RuneSelf && unicode.IsMark(r)))
+		inside := !alone && (isWord(r) || (start >= 0 && (r >= utf8.RuneSelf && unicode.IsMark(r) || sign(s, i, r))))
 		if start >= 0 && !inside {
 			out = append(out, s[start:i])
 			start = -1

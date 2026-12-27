@@ -4,6 +4,7 @@ package entries
 
 import (
 	"context"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -88,5 +89,24 @@ func TestDocument(t *testing.T) {
 	}
 	if c := m[documents.MetaCancels].([]any)[0].(map[string]any); c[documents.CancelRef] != "s/a" {
 		t.Errorf("%v", c)
+	}
+}
+
+// TestLongNumbersKeepTheirDigits maps ids that differ only behind the digits that a float holds, and refuses a line
+// with two values.
+func TestLongNumbersKeepTheirDigits(t *testing.T) {
+	in := `{"n":1234567890123456789,"t":"one"}` + "\n" + `{"n":1234567890123456780,"t":"two"}` + "\n" +
+		`{"n":1.5,"t":"three"}` + "\n" + `{"n":4,"t":"four"} {}` + "\n"
+	l, err := NewLines("x", strings.NewReader(in), `{id: (.n|tostring), text: .t}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for e, err := range l.Entries(t.Context(), "") {
+		got = append(got, fmt.Sprint(e.ID, " ", e.Text, " ", err != nil))
+	}
+	want := "1234567890123456789 one false, 1234567890123456780 two false, 1.5 three false, line 4  true"
+	if s := strings.Join(got, ", "); s != want {
+		t.Errorf("got %s, want %s", s, want)
 	}
 }

@@ -70,12 +70,15 @@ func askError(err error) error {
 	return err
 }
 
-// askRequest reads the point and the options of a question from the query.
+// askRequest reads the options of a question from the query, and its point from the time that the request views.
 func askRequest(c *call) (ask.Request, error) {
-	req := ask.Request{ValidAt: c.q("valid_at", ""), TxAt: c.q("tx_at", ""), World: c.q("world", ""),
+	req := ask.Request{World: c.q("world", ""),
 		KnownAt: c.q("known", ""), CtxEntities: splitIDs(c.q("entities", "")),
 		CtxProperties: splitIDs(c.q("properties", "")), Options: ask.Options{
 			ReviewedOnly: c.qbool("reviewed_only", false), Recipe: c.q("recipe", ""), Reranker: c.q("reranker", "")}}
+	if p := store.ViewOf(c.ctx); p != nil {
+		req.ValidAt, req.TxAt = p.ValidAt, p.TxAt
+	}
 	err := cmp.Or(req.ReadMode(c.q("mode", "rules")), req.Choose(splitIDs(c.q("include", "")), true),
 		req.Choose(splitIDs(c.q("exclude", "")), false))
 	if err != nil {

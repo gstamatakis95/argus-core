@@ -20,8 +20,6 @@ import (
 	"sort"
 	"strings"
 
-	"golang.org/x/sync/errgroup"
-
 	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-core/internal/registry"
@@ -776,24 +774,25 @@ func nilIfBlank(s string) any {
 
 // consensus makes K independent readings of the same documents and merges them by majority vote. Each reading
 // has its own extraction sample and its own sample of the consolidation passes, so the vote covers both sources
-// of run-to-run variance. The readings do not wait for each other.
+// of run-to-run variance. The readings do not wait for each other, and the first one that fails ends the others.
 func (d *Discovery) consensus(ctx context.Context, docIDs []string, o *registry.Ontology, vw Viewer, k int) error {
 	subs := make([]*Discovery, k)
-	g, ctx := errgroup.WithContext(ctx)
-	for i := range k {
+	ctx, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
+	parallel(k, k, func(i int) {
 		s := newDiscovery(d.docs, d.reg, d.review, vw.ForView(i), d.p)
 		s.embedder, s.rules = d.embedder, d.rules
 		subs[i] = s
-		g.Go(func() error {
-			dxs, err := d.Gather(ctx, s.backend, docIDs, o)
-			if err != nil {
-				return err
-			}
+		dxs, err := d.Gather(ctx, s.backend, docIDs, o)
+		if err == nil {
 			s.read(ctx, dxs, o, []int{i})
-			return s.err
-		})
-	}
-	if err := g.Wait(); err != nil {
+			err = s.err
+		}
+		if err != nil {
+			stop(err)
+		}
+	})
+	if err := context.Cause(ctx); err != nil {
 		return err
 	}
 	mg := mergeViews(subs, 0)

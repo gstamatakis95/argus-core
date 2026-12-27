@@ -1,5 +1,5 @@
 // Shell: the menu, the search box, which screen is open, and the messages at the bottom.
-import { html, render, useState, useEffect, useRef, api, useData, useRoute, useOutside, useEscape, bus, href, Empty, Skeleton, Loading } from "./ui.js"
+import { html, render, useState, useEffect, useRef, api, useData, useLast, useRoute, useOutside, useEscape, bus, href, Empty, Skeleton, Loading } from "./ui.js"
 import { MENU, SCREENS, placeOf, titleOf } from "./screens.js"
 import { PageHead, ScreenTabs, Questions, KeysDialog, useKeys } from "./parts.js"
 import { PartsView } from "./gallery.js"
@@ -49,8 +49,13 @@ const screensFor = q => SCREENS.filter(([, name]) => (" " + name.toLowerCase()).
 
 function Search() {
   const [q, setQ] = useState(""), [res, setRes] = useState(null), [cur, setCur] = useState(0)
-  const ref = useRef(), input = useRef(), timer = useRef()
-  useOutside(ref, !!res, () => setRes(null))
+  const ref = useRef(), input = useRef(), timer = useRef(), last = useLast()
+  const close = () => {
+    clearTimeout(timer.current)
+    last()
+    setRes(null)
+  }
+  useOutside(ref, !!res, close)
   useKeys([[["/"], "", () => input.current.focus()]])
   useEffect(() => {
     const k = e => {
@@ -64,15 +69,16 @@ function Search() {
   const type = v => {
     setQ(v)
     clearTimeout(timer.current)
+    last()
     if (!v.trim()) return setRes(null)
-    timer.current = setTimeout(() => api("/ui/search", { params: { q: v } }).then(r => {
+    timer.current = setTimeout(() => last(api("/ui/search", { params: { q: v } }), r => {
       setRes({ ...r, screens: screensFor(v) })
       setCur(0)
-    }, () => {}), 140)
+    }), 140)
   }
   const flat = res ? Object.keys(SECTION).flatMap(k => res[k].map(x => ({ k, x, to: SECTION[k][1](x, q) }))) : []
   const pick = to => {
-    setRes(null)
+    close()
     setQ("")
     input.current.blur()
     location.hash = to
@@ -87,7 +93,7 @@ function Search() {
       setCur(c => Math.max(0, c - 1))
     } else if (e.key === "Enter" && flat[cur]) pick(flat[cur].to)
     else if (e.key === "Escape") {
-      setRes(null)
+      close()
       input.current.blur()
     }
   }
@@ -213,7 +219,7 @@ function App() {
   const g = graph.data, s = summary.data
   const open = s ? Object.values(s.open_items).reduce((a, b) => a + b, 0) + s.changesets_to_review.length + (s.suggestions || 0) : 0
   const unread = team.unread + alerts.unread
-  useEffect(() => { document.title = `${titleOf(route.view)} · Ontology workbench` }, [route.view])
+  useEffect(() => { document.title = [titleOf(route.view), "Ontology workbench"].filter(Boolean).join(" · ") }, [route.view])
   const outside = needToken || !g && graph.error && /^you are not in the workspace/i.test(graph.error.message)   // nobody is in yet
   let view
   if (needToken) view = html`<${SignIn} onIn=${() => {

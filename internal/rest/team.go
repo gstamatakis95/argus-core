@@ -5,7 +5,9 @@ package rest
 
 import (
 	"cmp"
+	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/gstamatakis95/argus-core/ports/access"
@@ -112,13 +114,17 @@ type memberName struct {
 	Kind string `json:"kind"`
 }
 
-// pulse answers POST /ui/team/pulse: the actor is here, who else is, and how much is unread.
+// pulse answers POST /ui/team/pulse: the actor is here, who else is, and how much is unread. The route becomes a link
+// on the screens of the others, so only an address inside the workbench is taken.
 func (g *API) pulse(c *call) (any, error) {
 	var body struct {
 		Route string `json:"route"`
 	}
 	if err := c.decode(&body); err != nil {
 		return nil, err
+	}
+	if body.Route != "" && !strings.HasPrefix(body.Route, "#/") {
+		return nil, status(http.StatusUnprocessableEntity, "route must be a screen of the workbench, such as #/facts")
 	}
 	r, err := g.d.ReviewIn(c.ctx)
 	if err != nil {

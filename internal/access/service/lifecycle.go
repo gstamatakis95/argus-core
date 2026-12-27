@@ -117,7 +117,19 @@ func (s *Service) Forget(ctx context.Context, tenant string) error {
 		if w.State != store.Deleting {
 			return precondition("the workspace is %s", w.State)
 		}
-		return tx.DeleteWorkspace(ctx, tenant)
+		members, err := tx.Members(ctx, tenant)
+		if err != nil {
+			return err
+		}
+		if err := tx.DeleteWorkspace(ctx, tenant); err != nil {
+			return err
+		}
+		for _, m := range members {
+			if err := freeName(ctx, tx, m.User.ID); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 	if errors.Is(err, store.ErrNotFound) {
 		return nil

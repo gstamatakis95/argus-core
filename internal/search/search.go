@@ -79,8 +79,9 @@ func New(o Options) *Service {
 		o.Graph = func(st *store.Store) Graph { return RowGraph{St: st} }
 	}
 	return &Service{o: o, follow: newFollower(o.Index, o.DB), embeds: map[scope.Scope]Embedder{},
-		graphs: map[scope.Scope]Graph{},
-		scopes: seenScopes{seen: map[scope.Scope]bool{}}, failing: failingScopes{since: map[scope.Scope]time.Time{}}}
+		graphs:  map[scope.Scope]Graph{},
+		scopes:  seenScopes{seen: map[scope.Scope]time.Time{}},
+		failing: failingScopes{since: map[scope.Scope]time.Time{}}}
 }
 
 // Bound is the search domain bound to one scope.
@@ -94,10 +95,7 @@ type Bound struct {
 func (s *Service) For(ctx context.Context) (*Bound, error) {
 	k := s.o.Knowledge
 	if sc, ok := scope.From(ctx); ok {
-		err := s.Touch(ctx, sc)
-		if err != nil {
-			return nil, err
-		}
+		var err error
 		if k, err = k.For(ctx, sc); err != nil {
 			return nil, err
 		}
@@ -233,8 +231,8 @@ type Request struct {
 
 // check validates a request the way the Python service does, and writes its times the way stored ones are written. What
 // will be believed later cannot be told, so a transaction time that is not over yet is the latest belief, which the
-// live index answers.
-func (r *Request) check() error {
+// live index answers. A request without a time on an axis looks at the time that the context views.
+func (r *Request) check(ctx context.Context) error {
 	if r.Mode == "" {
 		r.Mode = "hybrid"
 	}
@@ -251,6 +249,7 @@ func (r *Request) check() error {
 		}
 	}
 	r.Kinds = kinds
+	r.When = viewed(ctx, r.When)
 	var err error
 	if r.When, err = r.When.Norm(); err != nil {
 		return invalid("%s", err.Error())
@@ -264,12 +263,28 @@ func (r *Request) check() error {
 	return nil
 }
 
+// viewed is the time of a request, with the time that the context views on an axis for which the request names none.
+func viewed(ctx context.Context, w When) When {
+	p := store.ViewOf(ctx)
+	if p == nil {
+		return w
+	}
+	if w.ValidAt == "" && w.ValidFrom == "" && w.ValidTo == "" {
+		w.ValidAt = p.ValidAt
+	}
+	if w.TxAt == "" && w.TxFrom == "" && w.TxTo == "" {
+		w.TxAt = p.TxAt
+	}
+	return w
+}
+
 // plan is what one search works with once anchored and expanded.
 type plan struct {
 	r       recipe
 	order   rerank.Reranker
 	req     Request
 	ix      Index
+	past    *pastIndex // what a search of an earlier transaction time reads, nil for the present
 	sc      scope.Scope
 	qvec    []float32
 	anchors []Anchor
@@ -281,7 +296,7 @@ type plan struct {
 // Search runs one search: one ranked list per kind, merged into one list.
 func (b *Bound) Search(ctx context.Context, req Request) (map[string]any, error) {
 	t0 := time.Now()
-	if err := req.check(); err != nil {
+	if err := req.check(ctx); err != nil {
 		return nil, err
 	}
 	ctx, end := telemetry.Span(ctx, "argus.search", req.Mode, map[string]string{"mode": req.Mode})
@@ -336,11 +351,10 @@ func (b *Bound) prepare(ctx context.Context, r recipe, req Request) (*plan, erro
 		return nil, invalid("%s", err.Error())
 	}
 	if req.When.TxAt != "" {
-		ix, err := b.pastIndex(ctx, req.When)
-		if err != nil {
+		if p.past, err = b.pastIndex(ctx, req.When); err != nil {
 			return nil, err
 		}
-		p.ix = ix
+		p.ix = p.past.ix
 	} else if _, err := b.Refresh(ctx, false); err != nil {
 		return nil, err
 	}
@@ -372,7 +386,7 @@ func (b *Bound) anchor(ctx context.Context, p *plan) error {
 	}
 	var err error
 	if p.r.Anchor {
-		if p.anchors, err = b.graph().Anchor(ctx, p.req.Q, 5); err != nil {
+		if p.anchors, err = b.named(ctx, p); err != nil {
 			return err
 		}
 		if len(p.anchors) == 0 {
@@ -402,6 +416,18 @@ func (b *Bound) anchor(ctx context.Context, p *plan) error {
 		}
 	}
 	return nil
+}
+
+// maxAnchors is how many entities that a query names a search starts from.
+const maxAnchors = 5
+
+// named are the entities a query names: those of today, or for an earlier transaction time those known then, under the
+// names they had.
+func (b *Bound) named(ctx context.Context, p *plan) ([]Anchor, error) {
+	if p.past != nil {
+		return anchorsAmong(p.past.ents, p.req.Q, maxAnchors), nil
+	}
+	return b.graph().Anchor(ctx, p.req.Q, maxAnchors)
 }
 
 // fallbackAnchors asks the index for entities that match the query strongly: a lexical hit, or a vector at least

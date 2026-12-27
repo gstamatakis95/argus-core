@@ -11,8 +11,11 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/dlclark/regexp2"
+
+	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 )
 
 // Statement is a fact as a sentence may state it: the words for its subject and predicate, and its object or value,
@@ -37,7 +40,6 @@ const (
 
 var (
 	straightener = strings.NewReplacer("’", "'", "‘", "'", "ʼ", "'", "＇", "'")
-	keyWordRx    = regexp.MustCompile(`[a-z0-9]+`)
 	tokenRx      = regexp.MustCompile(`[\p{L}\p{N}](?:[\p{L}\p{N}'_./-]*[\p{L}\p{N}])?|\S`)
 	negatedRx    = regexp.MustCompile(`(?i)(?:\b(?:not|never|cannot)|n't)(?:\s+[a-z]+){0,2}\s*$`)
 	usedToRx     = regexp.MustCompile(`(?i)(?:\b(?:is|are|was|were|am|be|been|being|get|gets|getting|got)|'s|'re|'m)` +
@@ -86,8 +88,11 @@ func Straight(s string) string {
 	return straightener.Replace(s)
 }
 
-// stem is the heuristic stemmer of predicate words.
+// stem is the heuristic stemmer of English predicate words. A word in another alphabet stays as it is.
 func stem(w string) string {
+	if w[0] >= utf8.RuneSelf {
+		return w
+	}
 	if len(w) > 4 && strings.HasSuffix(w, "ies") {
 		return w[:len(w)-3] + "y"
 	}
@@ -103,10 +108,11 @@ func stem(w string) string {
 	return w
 }
 
-// PredKey is the normalisation key of predicate surface forms ("moved to", "moves to" and "move to" agree).
+// PredKey is the normalisation key of predicate surface forms in any alphabet ("moved to", "moves to" and "move to"
+// agree). It is empty when only helping words are left, and such a key names nothing.
 func PredKey(label string) string {
 	var out []string
-	for _, t := range keyWordRx.FindAllString(strings.ToLower(label), -1) {
+	for _, t := range textutil.Words(label) {
 		if !AuxWords[t] {
 			out = append(out, stem(t))
 		}

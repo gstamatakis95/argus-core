@@ -39,6 +39,8 @@ var (
 	errPassword = unauthenticated("the username or the password is wrong")
 	errTries    = connect.NewError(connect.CodeResourceExhausted,
 		errors.New("too many wrong passwords for this username, wait a minute"))
+	errBusy = connect.NewError(connect.CodeResourceExhausted,
+		errors.New("too many people are signing in right now, try again in a moment"))
 	errNoPasswords = precondition("nobody signs in with a password here")
 )
 
@@ -87,10 +89,10 @@ func (s *Service) checkPassword(ctx context.Context, username, password string) 
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
 		return u, s.internal(err)
 	}
-	right, asked := s.desk.compare(username, cmp.Or(p.Hash, nobodysHash()), password)
+	right, err := s.desk.compare(ctx, username, cmp.Or(p.Hash, nobodysHash()), password)
 	switch {
-	case !asked:
-		return store.User{}, errTries
+	case err != nil:
+		return store.User{}, err
 	case !right || p.Hash == "":
 		return store.User{}, errPassword
 	}
@@ -162,7 +164,8 @@ func (s *Service) FirstAdmin(ctx context.Context, first string) (bool, error) {
 		return p.Standard, nil
 	}
 	p = store.Password{User: operatorID, Username: cmp.Or(p.Username, StandardName)}
-	if err := s.put(ctx, p, cmp.Or(first, StandardPassword)); err != nil {
+	err = errors.Join(s.put(ctx, p, cmp.Or(first, StandardPassword)), s.endSessions(ctx, operatorID, ""))
+	if err != nil {
 		return false, err
 	}
 	return first == "" || first == StandardPassword, s.Introduce(ctx, StandardName)
@@ -237,6 +240,13 @@ func (s *Service) SetPassword(ctx context.Context, req *connect.Request[accessv1
 	}
 	p.Standard = m.GetPassword() == StandardPassword
 	err = s.about(ctx, c, m.GetTenant(), user, func(tx store.Tx, user string) error {
+		users, err := tx.Users(ctx, []string{user})
+		if err != nil {
+			return err
+		}
+		if users[user].Kind == store.Agent {
+			return invalid("an agent gets an access token and no password")
+		}
 		if user != c.ID || c.operator {
 			if err := s.mayIssue(ctx, tx, c, m.GetTenant(), user); err != nil {
 				return err
@@ -299,18 +309,38 @@ func (s *Service) maySet(ctx context.Context, c caller, m *accessv1.SetPasswordR
 
 // endSessions signs somebody out everywhere, except in the session with the id keep.
 func (s *Service) endSessions(ctx context.Context, user, keep string) error {
-	return s.DB.Tx(ctx, store.Bind{User: user}, func(tx store.Tx) error {
-		ks, err := tx.Tokens(ctx, "", user)
-		if err != nil {
-			return err
-		}
-		for _, k := range ks {
-			if isSession(k) && k.ID != keep {
-				if err := tx.DeleteToken(ctx, k.ID); err != nil {
-					return err
-				}
+	return s.DB.Tx(ctx, store.Bind{User: user}, func(tx store.Tx) error { return dropSessions(ctx, tx, user, keep) })
+}
+
+// dropSessions is endSessions in a transaction that acts for the person.
+func dropSessions(ctx context.Context, tx store.Tx, user, keep string) error {
+	ks, err := tx.Tokens(ctx, "", user)
+	if err != nil {
+		return err
+	}
+	for _, k := range ks {
+		if isSession(k) && k.ID != keep {
+			if err := tx.DeleteToken(ctx, k.ID); err != nil {
+				return err
 			}
 		}
-		return nil
-	})
+	}
+	return nil
+}
+
+// freeName takes the password of somebody who is in no workspace any more, so that the next person can have their
+// username, and ends their sessions. Whoever runs the program keeps theirs. The transaction acts for the person after.
+func freeName(ctx context.Context, tx store.Tx, user string) error {
+	p, err := passwordIn(ctx, tx, user)
+	if err != nil || p.User == "" || user == operatorID {
+		return err
+	}
+	if err := tx.Act(ctx, user); err != nil {
+		return err
+	}
+	ws, err := tx.MyWorkspaces(ctx, user)
+	if err != nil || len(ws) > 0 {
+		return err
+	}
+	return errors.Join(tx.DeletePassword(ctx, user), dropSessions(ctx, tx, user, ""))
 }

@@ -212,6 +212,93 @@ func TestTokensRunOut(t *testing.T) {
 	})
 }
 
+// TestATokenDoesNotOutgrowItsMaker checks nobody gets more through a token they made for somebody who is given more
+// later, whichever way that happens.
+func TestATokenDoesNotOutgrowItsMaker(t *testing.T) {
+	grant := func(kind, id string) *accessv1.GrantRequest {
+		return &accessv1.GrantRequest{Tenant: "acme", Namespace: "calls", Role: "admin",
+			Subject: &accessv1.Subject{Kind: kind, Id: id}}
+	}
+	join := func(h *harness, id string) {
+		must(h.client.SetTeamMembers(context.Background(), as(h, boss, &accessv1.SetTeamMembersRequest{Tenant: "acme",
+			Id: "sales", Add: []string{id}})))
+	}
+	for name, more := range map[string]func(h *harness, id, role string){
+		"a role": func(h *harness, id, _ string) {
+			must(h.client.SetMemberRole(context.Background(), as(h, boss, &accessv1.SetMemberRoleRequest{
+				Tenant: "acme", UserId: id, Role: "owner"})))
+		},
+		"a role on a namespace": func(h *harness, id, _ string) {
+			must(h.client.Grant(context.Background(), as(h, boss, grant("user", id))))
+		},
+		"a team": func(h *harness, id, _ string) {
+			must(h.client.Grant(context.Background(), as(h, boss, grant("team", "sales"))))
+			join(h, id)
+		},
+		"a role of their team": func(h *harness, id, _ string) {
+			join(h, id)
+			must(h.client.Grant(context.Background(), as(h, boss, grant("team", "sales"))))
+		},
+		"more in their own role": func(h *harness, _, role string) {
+			must(h.client.UpdateRole(context.Background(), as(h, boss, &accessv1.UpdateRoleRequest{Tenant: "acme",
+				Id: role, Name: "Guest", Actions: []string{"ontology.read", "settings.manage"}})))
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			onEach(t, func(t *testing.T, h *harness) { outgrows(t, h, more) })
+		})
+	}
+}
+
+// outgrows has somebody who manages people make a token for a guest, gives the guest more, and checks who still gets
+// in.
+func outgrows(t *testing.T, h *harness, more func(h *harness, id, role string)) {
+	ctx := context.Background()
+	h.workspace()
+	role := func(name string, actions ...string) string {
+		return must(h.client.CreateRole(ctx, as(h, boss, &accessv1.CreateRoleRequest{Tenant: "acme", Name: name,
+			Actions: actions}))).Msg.GetId()
+	}
+	guest := role("Guest", "ontology.read")
+	h.join("hr@example.org", role("HR", "ontology.read", "members.manage"))
+	bob, first := h.add("person", "Bob", guest)
+	made := must(h.client.CreateToken(ctx, as(h, "hr@example.org", &accessv1.CreateTokenRequest{Tenant: "acme",
+		UserId: bob}))).Msg.GetSecret()
+	next := must(h.client.CreateToken(ctx, with(made, &accessv1.CreateTokenRequest{Tenant: "acme"}))).Msg.GetSecret()
+	more(h, bob, guest)
+	for _, token := range []string{made, next} {
+		_, err := h.client.Me(ctx, with(token, &accessv1.MeRequest{}))
+		code(t, err, connect.CodeUnauthenticated)
+	}
+	if !h.can(first, "calls", "settings.manage") {
+		t.Error("the token that an owner made does not have the new right")
+	}
+}
+
+// TestLessEndsNoToken checks somebody whose role becomes smaller keeps the tokens others made, also when the maker is
+// gone, and that the audit log names those.
+func TestLessEndsNoToken(t *testing.T) {
+	onEach(t, func(t *testing.T, h *harness) {
+		ctx := context.Background()
+		h.workspace()
+		adm := h.join("adm@example.org", "admin")
+		bot, _ := h.add("agent", "Bot", "editor")
+		k := must(h.client.CreateToken(ctx, as(h, "adm@example.org", &accessv1.CreateTokenRequest{Tenant: "acme",
+			UserId: bot}))).Msg
+		must(h.client.RemoveMember(ctx, as(h, boss, &accessv1.RemoveMemberRequest{Tenant: "acme", UserId: adm})))
+		must(h.client.SetMemberRole(ctx, as(h, boss, &accessv1.SetMemberRoleRequest{Tenant: "acme", UserId: bot,
+			Role: "viewer"})))
+		if !h.can(k.GetSecret(), "calls", "ontology.read") {
+			t.Error("the agent lost its token")
+		}
+		log := must(h.client.ListAudit(ctx, as(h, boss, &accessv1.ListAuditRequest{Tenant: "acme",
+			ActionPrefix: "member.removed"}))).Msg.GetEvents()
+		if len(log) != 1 || !strings.Contains(log[0].String(), k.GetToken().GetId()) {
+			t.Errorf("the removal does not name the token: %v", log)
+		}
+	})
+}
+
 // TestNamesStay checks what somebody did is never recorded under the name of another.
 func TestNamesStay(t *testing.T) {
 	onEach(t, func(t *testing.T, h *harness) {

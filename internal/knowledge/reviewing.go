@@ -57,7 +57,13 @@ func (k *Knowledge) RejectFact(ctx context.Context, id, reviewer, why, reason st
 		why = "other"
 	}
 	ctx = k.acting(ctx, "human", reviewer, reason, true)
-	return k.st.InTx(ctx, func(ctx context.Context) error { return k.reject(ctx, a, reviewer, why) })
+	return k.st.InTx(ctx, func(ctx context.Context) error {
+		if err := k.reject(ctx, a, reviewer, why); err != nil {
+			return err
+		}
+		_, err := k.OnFactsRemoved(ctx, []string{id}, reviewer)
+		return err
+	})
 }
 
 // ReviewEntity sets an entity's review tag. ACCEPTED locks it. REJECTED sets it aside and locked, forbids its
@@ -127,8 +133,9 @@ func (k *Knowledge) DecideDuplicate(ctx context.Context, it Item, accept bool, r
 	}
 	if !accept {
 		for _, p := range [][2]store.Row{{a, b}, {b, a}} {
-			if _, err := k.review.AddRule(ctx, "cannot_link", map[string]any{"a": nameKey(store.Str(p[0], "name")),
-				"b": store.Str(p[1], "id")}, reviewer, "review"); err != nil {
+			if _, err := k.review.AddRule(ctx, "cannot_link", map[string]any{
+				"a": textutil.EntityKey(store.Str(p[0], "name")), "b": store.Str(p[1], "id")},
+				reviewer, "review"); err != nil {
 				return nil, err
 			}
 		}

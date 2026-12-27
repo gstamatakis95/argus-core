@@ -56,6 +56,12 @@ func (t *tx) Tokens(ctx context.Context, tenant, user string) ([]store.Token, er
 		ORDER BY created_at DESC, id`, tenant, user)
 }
 
+// TokensMadeFor are the tokens of one tenant that a person made for others.
+func (t *tx) TokensMadeFor(ctx context.Context, tenant, by string) ([]store.Token, error) {
+	return list(ctx, t.tx, tokenFields, `SELECT `+tokenCols+` FROM tokens WHERE tenant = $1 AND created_by = $2
+		AND user_id <> $2 ORDER BY created_at DESC, id`, tenant, by)
+}
+
 // InsertToken stores a new token.
 func (t *tx) InsertToken(ctx context.Context, k store.Token) error {
 	_, err := t.tx.Exec(ctx, `INSERT INTO tokens (id, tenant, user_id, name, hash, created_by, expires_at)

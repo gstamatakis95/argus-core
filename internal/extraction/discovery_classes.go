@@ -444,26 +444,17 @@ func (d *Discovery) neighbours(ctx context.Context, cand strset, g *groups[strin
 	for i, k := range keys {
 		vecs[i] = d.embedder.Embed(d.card(k).Label + ". " + d.types[k].definition)
 	}
-	var near [][2]string
-	var cards [][2]ConceptCard
+	var near []question
 	for i, a := range keys {
 		for j := i + 1; j < len(keys); j++ {
 			b := keys[j]
 			if g.same(a, b) || !d.mayMerge(a, b) || textutil.Cosine(vecs[i], vecs[j]) < d.p.EmbedNeighbours {
 				continue
 			}
-			near, cards = append(near, [2]string{a, b}), append(cards, [2]ConceptCard{d.card(a), d.card(b)})
+			near = append(near, question{a: a, b: b, cards: [2]ConceptCard{d.card(a), d.card(b)}})
 		}
 	}
-	d.sameAhead(ctx, cards)
-	for i, p := range near {
-		if g.same(p[0], p[1]) {
-			continue
-		}
-		if v, c := d.same(ctx, cards[i][0], cards[i][1]); v == "same" && c >= 0.8 {
-			g.union(p[0], p[1], false)
-		}
-	}
+	d.join(ctx, g, near, func(v string, sure float64) bool { return v == "same" && sure >= 0.8 })
 }
 
 // summarizeClasses turns each group into a cluster, unless it lacks support.
@@ -553,7 +544,7 @@ func (d *Discovery) nameCluster(c *cluster, ms []string) {
 // ratherName tells whether a type word is read more often as the name of a thing than as a type, such as a product a
 // reader once gave as the type of itself.
 func (d *Discovery) ratherName(word string) bool {
-	named := d.surface[NameKey(word)]
+	named := d.surface[textutil.EntityKey(word)]
 	return named != nil && named.total() > d.types[word].labels.total()
 }
 

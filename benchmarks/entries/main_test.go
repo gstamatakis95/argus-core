@@ -7,16 +7,26 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"iter"
 	"os"
 	"path/filepath"
+	"strings"
+	"sync"
 	"testing"
 
 	"github.com/gstamatakis95/argus-core/benchmarks/entries/world"
+	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
 	"github.com/gstamatakis95/argus-core/internal/core"
 	"github.com/gstamatakis95/argus-core/internal/kit/db/dbtest"
+	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/scope"
+	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/load"
+	"github.com/gstamatakis95/argus-core/internal/registry"
 	"github.com/gstamatakis95/argus-core/ports/entries"
+	"github.com/gstamatakis95/argus-core/ports/llmgateway"
 )
 
 // place opens an empty argus.
@@ -100,6 +110,83 @@ func TestLoadGoesOn(t *testing.T) {
 	again, err := load.Run(t.Context(), d, invented(w.Entries), load.Options{Again: true})
 	if err != nil || again.Entries != len(w.Entries) || again.Reading.Read != 0 {
 		t.Fatalf("%+v %v", again, err)
+	}
+}
+
+// till charges a dollar for each call and refuses a run that has spent its cap, as the budget of the gateway does.
+type till struct {
+	llmgateway.Generator
+	mu    sync.Mutex
+	runs  map[string]float64
+	total float64
+}
+
+// Generate answers while there is money left.
+func (s *till) Generate(ctx context.Context, r *gatewayv1.GenerateRequest) (*gatewayv1.GenerateResponse, error) {
+	s.mu.Lock()
+	id, limit := r.GetContext().GetRunId(), r.GetContext().GetBudgetUsd()
+	if s.runs[id]+1 > limit {
+		s.mu.Unlock()
+		return nil, fmt.Errorf("%w: spent %v of %v", llmgateway.ErrBudget, s.runs[id], limit)
+	}
+	s.runs[id]++
+	s.total++
+	s.mu.Unlock()
+	out, err := s.Generator.Generate(ctx, r)
+	if err == nil {
+		out.Usage = &gatewayv1.Usage{InputTokens: 1000, CostUsd: 1}
+	}
+	return out, err
+}
+
+// TestTheBudgetIsForTheWholeLoad loads more than its budget pays for, with and without an ontology to begin with. It
+// stops there and reports what every run used, also the one that failed.
+func TestTheBudgetIsForTheWholeLoad(t *testing.T) {
+	for _, ready := range []bool{true, false} {
+		d, w := place(t), world.New(1500, 3)
+		if ready {
+			_, err := registry.NewStore(d.RegStore).Change(t.Context(), world.Schema(), "human", "x", "")
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		s := &till{Generator: d.Extraction.Gen, runs: map[string]float64{}}
+		d.Extraction.Gen = s
+		got, err := load.Run(t.Context(), d, invented(w.Entries), load.Options{BudgetUSD: 400, Log: t.Logf})
+		if err == nil || !strings.Contains(err.Error(), llmgateway.ErrBudget.Error()) {
+			t.Errorf("the load ended with %v", err)
+		}
+		if s.total > 400 || s.total < 390 {
+			t.Errorf("a load with a budget of $400 spent $%.0f", s.total)
+		}
+		if r := got.Reading; ready && (r.CostUSD != s.total || r.Calls != int(s.total)) {
+			t.Errorf("%d calls for $%.0f were reported, %.0f were made", r.Calls, r.CostUSD, s.total)
+		}
+	}
+}
+
+// TestServicesThatDifferInASign checks that C++ and C# are two services with an owner each.
+func TestServicesThatDifferInASign(t *testing.T) {
+	d := place(t)
+	if _, err := registry.NewStore(d.RegStore).Change(t.Context(), world.Schema(), "human", "x", ""); err != nil {
+		t.Fatal(err)
+	}
+	src := invented{{ID: "1", Text: "C++ is owned by Ann Lee from 1 May 2025 on.", HappenedAt: "2025-05-01"},
+		{ID: "2", Text: "C# is owned by Bob Ray from 1 June 2025 on.", HappenedAt: "2025-06-01"}}
+	if _, err := load.Run(t.Context(), d, src, load.Options{}); err != nil {
+		t.Fatal(err)
+	}
+	k, err := d.Knowledge.For(t.Context(), scope.Default)
+	if err != nil {
+		t.Fatal(err)
+	}
+	services, err := k.Store().Rows(t.Context(), knowledge.Entities, store.Query{Where: expr.Eq("class_id", "service")})
+	if err != nil || len(services) != 2 {
+		t.Errorf("services %v %v", services, err)
+	}
+	facts, err := k.Store().Rows(t.Context(), knowledge.Assertions, store.Query{Where: expr.Eq("status", "committed")})
+	if err != nil || len(facts) != 2 {
+		t.Errorf("facts %v %v", facts, err)
 	}
 }
 

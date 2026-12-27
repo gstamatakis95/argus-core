@@ -81,6 +81,12 @@ func (t *tx) Grants(_ context.Context, tenant string) ([]store.Grant, error) {
 	return out, nil
 }
 
+// GrantsOf are those of some people and teams.
+func (t *tx) GrantsOf(ctx context.Context, tenant string, subjects []string) ([]store.Grant, error) {
+	all, err := t.Grants(ctx, tenant)
+	return slices.DeleteFunc(all, func(g store.Grant) bool { return !slices.Contains(subjects, g.SubjectID) }), err
+}
+
 // PutGrant creates or replaces the grant of a subject on a scope and queues the change.
 func (t *tx) PutGrant(_ context.Context, tenant string, g store.Grant) (store.Grant, error) {
 	if err := t.writable(tenant); err != nil {

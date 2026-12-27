@@ -70,10 +70,11 @@ func stamp(v string) *timestamppb.Timestamp {
 	return timestamppb.New(t)
 }
 
-// states names the states on the wire, where a sample that is being loaded is a namespace being filled like a clone.
+// states names the states on the wire, where a sample that is being loaded is a namespace being filled like a clone,
+// and one that is being deleted is no more to be used than a clone that failed.
 var states = map[State]namespacesv1.State{Ready: namespacesv1.State_STATE_READY,
 	Cloning: namespacesv1.State_STATE_CLONING, Loading: namespacesv1.State_STATE_CLONING,
-	Failed: namespacesv1.State_STATE_FAILED}
+	Failed: namespacesv1.State_STATE_FAILED, Leaving: namespacesv1.State_STATE_FAILED}
 
 // message is an entry on the wire.
 func message(n Namespace) *namespacesv1.Namespace {

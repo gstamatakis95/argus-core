@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -207,6 +208,57 @@ func TestATimeToComeIsNotKept(t *testing.T) {
 	}
 	if !named(t, b, "quetzalcoatl", id, w) {
 		t.Error("a write is hidden by an index that was kept")
+	}
+}
+
+// TestASearchOfThePastStartsFromTheNamesOfThen gives an entity another name. The new one anchors a search of today
+// only, the old one a search of the past, whether the request or the context says so.
+func TestASearchOfThePastStartsFromTheNamesOfThen(t *testing.T) {
+	env, b := open(t)
+	id, other := twoOf(t, env)
+	if err := rename(env.Ctx, env, id, "Quetzalcoatl"); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(5 * time.Millisecond)
+	then := bitemporal.Point{TxAt: bitemporal.Today()}
+	time.Sleep(5 * time.Millisecond)
+	for id, name := range map[string]string{id: "Xylophone", other: "Xylophones"} {
+		if err := rename(env.Ctx, env, id, name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []struct {
+		q    string
+		ctx  context.Context
+		w    search.When
+		want bool
+	}{{"xylophone", env.Ctx, search.When{}, true}, {"quetzalcoatl", env.Ctx, search.When{}, false},
+		{"xylophone", env.Ctx, search.When{TxAt: then.TxAt}, false},
+		{"quetzalcoatl", env.Ctx, search.When{TxAt: then.TxAt}, true},
+		{"xylophone", store.WithView(env.Ctx, then), search.When{}, false},
+		{"quetzalcoatl", store.WithView(env.Ctx, then), search.When{}, true}} {
+		out, err := b.Search(c.ctx, search.Request{Q: c.q, When: c.w})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := len(out["anchors"].([]map[string]any)) > 0; got != c.want {
+			t.Errorf("%s at %+v starts from %v", c.q, c.w, out["anchors"])
+		}
+	}
+}
+
+// TestAnEntityIsIndexedTheSameAlone builds the document of each entity by itself and with all others.
+func TestAnEntityIsIndexedTheSameAlone(t *testing.T) {
+	env, b := open(t)
+	all, err := b.P.Build(env.Ctx, "entities", nil)
+	if err != nil || len(all) == 0 {
+		t.Fatal(all, err)
+	}
+	for _, d := range all {
+		one, err := b.P.Build(env.Ctx, "entities", []string{d.Str("id")})
+		if err != nil || len(one) != 1 || !reflect.DeepEqual(one[0], d) {
+			t.Errorf("alone %v, with the others %v: %v", one, d, err)
+		}
 	}
 }
 

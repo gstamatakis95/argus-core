@@ -4,6 +4,7 @@ package namespaces
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -101,5 +102,64 @@ func TestACloneReplacesNothingOfPeople(t *testing.T) {
 	run()
 	if e := entry("again"); e.State != Ready || part.held["again"] != "source" {
 		t.Errorf("the second clone is %+v and holds %q", e, part.held["again"])
+	}
+}
+
+// TestASampleThatIsBeingDeletedIsNotCloned: a delete that fails half way leaves the sample marked, so that no clone of
+// it starts and the next delete ends it. A clone whose source is empty by the time it runs fails.
+func TestASampleThatIsBeingDeletedIsNotCloned(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(ctx, dbtest.Schema(t, store.Migrations()), scope.Default)
+	if err != nil {
+		t.Fatal(err)
+	}
+	part, broken := &notes{held: map[string]string{"default": "source"}}, errors.New("disk on fire")
+	s := &Service{Home: st, Jobs: mem.New(), Layers: []Layer{{Name: "all", Parts: []Part{part}}}}
+	s.Fill = func(_ context.Context, sc scope.Scope, _, _ string) error {
+		part.held[sc.Namespace] = "sample"
+		return nil
+	}
+	w := &jobs.Worker{Store: s.Jobs, Kinds: []string{JobKind, SampleKind}, Handler: func(ctx context.Context,
+		j jobs.Job) (json.RawMessage, error) {
+		if j.Kind == SampleKind {
+			return s.Load(ctx, j)
+		}
+		return s.Copy(ctx, j)
+	}}
+	run := func() {
+		if _, err := w.RunOnce(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	made, err := s.LoadSample(ctx, scope.DefaultTenant, "moon", "Moon", "Ana")
+	if err != nil {
+		t.Fatal(err)
+	}
+	run()
+	sc := scope.Scope{Tenant: scope.DefaultTenant, Namespace: made.Name}
+	s.Leaving = func(context.Context, scope.Scope) error { return broken }
+	if err := s.RemoveSample(ctx, sc, "Ana"); !errors.Is(err, broken) {
+		t.Fatal(err)
+	}
+	if _, err := s.Clone(ctx, sc, []Target{{Name: "copy"}}, "Ana"); !errors.Is(err, ErrInvalid) {
+		t.Errorf("cloning a sample that is being deleted gave %v", err)
+	}
+	if next, err := s.LoadSample(ctx, scope.DefaultTenant, "moon", "Moon", "Ana"); err != nil ||
+		next.Name == made.Name {
+		t.Errorf("the sample asked for again is %+v, %v", next, err)
+	}
+	s.Leaving = nil
+	if err := s.RemoveSample(ctx, sc, "Ana"); err != nil || part.held[made.Name] != "" {
+		t.Errorf("the second delete gave %v and left %q", err, part.held[made.Name])
+	}
+	run()
+	if _, err := s.Clone(ctx, scope.Default, []Target{{Name: "late"}}, "Ana"); err != nil {
+		t.Fatal(err)
+	}
+	delete(part.held, "default")
+	run()
+	if n, err := s.Current(ctx, scope.Scope{Tenant: scope.DefaultTenant, Namespace: "late"}); err != nil ||
+		n.State != Failed {
+		t.Errorf("a clone of nothing is %+v, %v", n, err)
 	}
 }

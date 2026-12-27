@@ -279,15 +279,14 @@ func (p *Pages) fail(w http.ResponseWriter, code int, why string) {
 	_ = page.Execute(w, why)
 }
 
-// Protect refuses a change that another site makes a browser send. Only what a browser sends by itself needs that: a
-// session, and a username and password it was given in an address. So does signing in, or another site could sign
-// somebody in as another person.
+// Protect refuses a change that another site makes a browser send. A browser brings a session, a password and the
+// cookie of a proxy in front by itself, and where nobody signs in it needs none of them. An access token is never
+// brought that way, so whoever sends one means it.
 func Protect(next http.Handler) http.Handler {
 	var own http.CrossOriginProtection
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, err := r.Cookie(service.SessionCookie)
-		_, _, basic := r.BasicAuth()
-		if (err == nil || basic || r.URL.Path == Path) && own.Check(r) != nil {
+		scheme, _, _ := strings.Cut(r.Header.Get("Authorization"), " ")
+		if !strings.EqualFold(scheme, "bearer") && own.Check(r) != nil {
 			http.Error(w, "this request came from another site", http.StatusForbidden)
 			return
 		}

@@ -20,6 +20,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -70,6 +71,26 @@ const (
 // Core is the catalogue of core's own operations. It is read when a server starts.
 func Core() *operations.Catalogue {
 	return operations.MustLoad(catalogueJSON, contracts.UI)
+}
+
+// readings are the calls and the routes besides GET that change nothing, by where they are.
+var readings = sync.OnceValue(func() map[string]bool {
+	c, out, by := Core(), map[string]bool{}, map[string]bool{}
+	for _, a := range c.Areas {
+		for _, o := range a.Operations {
+			out[o.At], by[o.Name] = o.Reads, o.Reads
+		}
+	}
+	for at, name := range c.Same {
+		out[at] = by[name]
+	}
+	return out
+})
+
+// OnlyReads tells whether a route ("GET /ontology") or a call ("argus.search.v1.SearchService/Search") of core changes
+// nothing. One that the catalogue does not say so of counts as a change.
+func OnlyReads(at string) bool {
+	return strings.HasPrefix(at, http.MethodGet+" ") || readings()[at]
 }
 
 // Set offers operations as tools.

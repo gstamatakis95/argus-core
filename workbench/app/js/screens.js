@@ -28,4 +28,5 @@ export const placeOf = view => Object.keys(TABS).find(k => TABS[k].some(([v]) =>
 export const SCREENS = LINKS.flatMap(([id, name]) => TABS[id]
   ? TABS[id].filter(([v], i, all) => all.findIndex(([w]) => w === v) === i).map(([v, tab]) => v === id ? [id, name, ""] : [v, tab, name])
   : [[id, name, ""]])
-export const titleOf = view => (SCREENS.find(([id]) => id === view) || SCREENS[0])[1]
+// A page that is in no menu has no name of its own here.
+export const titleOf = view => (SCREENS.find(([id]) => id === view) || [])[1]

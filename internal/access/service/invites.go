@@ -321,7 +321,7 @@ func (s *Service) enroll(ctx context.Context, tx store.Tx, in store.Invite, u st
 // stillGood fails unless whoever sent an invite may still give all that it gives. Somebody who was removed or given a
 // lesser role would otherwise come back through an invite to another address of theirs.
 func (s *Service) stillGood(ctx context.Context, tx store.Tx, in store.Invite) error {
-	by := caller{User: store.User{ID: in.InvitedBy}, operator: s.Operator != nil && in.InvitedBy == operatorID}
+	by := s.maker(in.InvitedBy)
 	err := s.require(ctx, tx, by, in.Tenant, "", access.MembersManage)
 	if err == nil {
 		_, err = s.mayGive(ctx, tx, by, in.Tenant, "", in.Role)

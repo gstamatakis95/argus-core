@@ -1,16 +1,15 @@
 // Namespace picker: one tenant can keep several knowledge graphs apart (each with its own ontology, sources, review
-// and history). The choice is a cookie, so every request of this browser, downloads and exports included, goes to the
-// chosen namespace. On the hosted service the tenant comes from sign-in. Here it is always the default one. A namespace
+// and history). The choice is a cookie, which a page reads once when it opens (ui.js) and then names in every request. A
+// tab that is open already therefore stays in its namespace when another tab chooses one. On the hosted service the tenant comes from sign-in. Here it is always the default one. A namespace
 // can be cloned from here, and a sample opened (samples.js), as it is now or as it was known at earlier moments, one clone per moment.
-import { html, useState, useEffect, useRef, api, toast, timeView, plural, bus, Modal } from "./ui.js"
+import { html, useState, useEffect, useRef, api, toast, timeView, plural, bus, Modal, namespace, forget } from "./ui.js"
 
 const COOKIE = "argus_ns"
-export const currentNamespace = () => decodeURIComponent((document.cookie.match(/(?:^|; )argus_ns=([^;]*)/) || [])[1] || "default")
+export const currentNamespace = () => namespace
 
 export function choose(name) {
   document.cookie = `${COOKIE}=${encodeURIComponent(name)}; path=/; SameSite=Lax; max-age=31536000`
-  sessionStorage.removeItem("argus.time")  // a moment of another graph's history means nothing here
-  sessionStorage.removeItem("argus.ask")   // nor does a conversation about it
+  forget()
   location.hash = "#/overview"
   location.reload()
 }

@@ -104,6 +104,8 @@ const (
 	Loading State = "loading"
 	// Failed namespaces are clones or samples that were given up.
 	Failed State = "failed"
+	// Leaving namespaces are samples that are being deleted.
+	Leaving State = "leaving"
 )
 
 // filling tells whether a job is still filling the namespace.
@@ -139,14 +141,15 @@ type payload struct {
 
 // Service is the domain. Home is any store of the registry's schema, which holds the list. Uncloned are the domains
 // whose part a clone leaves out, and that are erased with a namespace all the same. Fill puts a sample into an empty
-// scope. Done, when set, is called once a clone or a sample is filled and before it is ready, Leaving before a
-// namespace is erased and Left after it.
+// scope. Served lists the scopes that something was written into, of any tenant. Done, when set, is called once a clone
+// or a sample is filled and before it is ready, Leaving before a namespace is erased and Left after it.
 type Service struct {
 	Home     *store.Store
 	Jobs     jobs.Store
 	Layers   []Layer
 	Uncloned []Part
 	Fill     Filler
+	Served   func(ctx context.Context) ([]scope.Scope, error)
 	Done     func(ctx context.Context, s scope.Scope) error
 	Leaving  func(ctx context.Context, s scope.Scope) error
 	Left     func(ctx context.Context, s scope.Scope) error
@@ -203,6 +206,20 @@ func (s *Service) change(ctx context.Context, tenant, by string, fn func(ctx con
 		}
 		return st.KVSet(ctx, ListKey, store.Normalize(all))
 	})
+}
+
+// Listed tells whether a scope is one of its tenant's namespaces, as the default one always is.
+func (s *Service) Listed(ctx context.Context, sc scope.Scope) (bool, error) {
+	if sc.Namespace == scope.DefaultNamespace {
+		return true, nil
+	}
+	st, err := s.home(ctx, sc.Tenant)
+	if err != nil {
+		return false, err
+	}
+	all, err := read(store.Live(ctx), st)
+	_, ok := all[sc.Namespace]
+	return ok, err
 }
 
 // List lists a tenant's namespaces, the default one always among them, oldest first.
@@ -395,13 +412,17 @@ func (s *Service) unused(ctx context.Context, sc scope.Scope) error {
 	return err
 }
 
-// reserve writes the targets into the list and files their jobs.
+// reserve writes the targets into the list and files their jobs. A namespace that is on the list is never a target, not
+// even an empty one, since people may have roles on it already. Only what a failed clone left is replaced.
 func (s *Service) reserve(ctx context.Context, from scope.Scope, targets []Target, by string) ([]Namespace, error) {
 	var out []Namespace
 	err := s.change(ctx, from.Tenant, by, func(ctx context.Context, all map[string]Namespace) error {
 		out = make([]Namespace, len(targets))
-		if src, ok := all[from.Namespace]; ok && src.State.filling() {
+		switch src := all[from.Namespace].State; {
+		case src.filling():
 			return refuse(ErrInvalid, "%s is still being filled itself", from.Namespace)
+		case src == Leaving:
+			return refuse(ErrInvalid, "%s is being deleted", from.Namespace)
 		}
 		for i, t := range targets {
 			old, err := s.settle(ctx, from.Tenant, all[t.Name])
@@ -411,8 +432,8 @@ func (s *Service) reserve(ctx context.Context, from scope.Scope, targets []Targe
 			if old.State.filling() {
 				return refuse(ErrTaken, "%s is being filled already", t.Name)
 			}
-			if old.Sample != "" || old.State == Ready && old.ClonedFrom != "" {
-				return refuse(ErrTaken, "%s already has content: choose a new name", t.Name)
+			if old.Name != "" && (old.State != Failed || old.Sample != "") {
+				return refuse(ErrTaken, "there is a namespace %s already: choose a new name", t.Name)
 			}
 			out[i] = Namespace{Name: t.Name, Title: t.Title, CreatedAt: store.Now(), State: Cloning,
 				ClonedFrom: from.Namespace, AsOf: t.AsOf, ClonedBy: by}
@@ -478,6 +499,11 @@ func (s *Service) Copy(ctx context.Context, j jobs.Job) (json.RawMessage, error)
 	}
 	if err := s.untouched(ctx, j); err != nil {
 		return nil, err
+	}
+	if first, err := s.first(ctx, from); err != nil {
+		return nil, err
+	} else if first == "" {
+		return nil, jobs.Fatal(fmt.Errorf("%s has nothing in it any more", from.Namespace))
 	}
 	return s.fill(ctx, j, func(ctx context.Context) (any, error) {
 		copied := map[string]map[string]int{}

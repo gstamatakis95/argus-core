@@ -13,6 +13,7 @@ import (
 
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-core/ports/access"
 )
 
@@ -376,8 +377,8 @@ func (k *Knowledge) keepApart(ctx context.Context, s store.Row, dst, reviewer st
 	}
 	src := store.Str(s, "id")
 	for _, p := range [][2]string{{store.Str(s, "name"), dst}, {store.Str(d, "name"), src}} {
-		if _, err := k.review.AddRule(ctx, "cannot_link", map[string]any{"a": nameKey(p[0]), "b": p[1]}, reviewer,
-			"review"); err != nil {
+		if _, err := k.review.AddRule(ctx, "cannot_link", map[string]any{"a": textutil.EntityKey(p[0]), "b": p[1]},
+			reviewer, "review"); err != nil {
 			return err
 		}
 	}
@@ -387,10 +388,10 @@ func (k *Knowledge) keepApart(ctx context.Context, s store.Row, dst, reviewer st
 	}
 	keys := map[string]bool{}
 	for _, n := range namesOf(s) {
-		keys[nameKey(n)] = true
+		keys[textutil.EntityKey(n)] = true
 	}
 	for _, r := range rules {
-		if store.Str(r.Payload, "entity_id") == dst && keys[nameKey(store.Str(r.Payload, "name"))] {
+		if store.Str(r.Payload, "entity_id") == dst && keys[textutil.EntityKey(store.Str(r.Payload, "name"))] {
 			if err := k.review.DeactivateRule(ctx, r.ID); err != nil {
 				return err
 			}

@@ -205,3 +205,19 @@ func TestNoToolReachesAlerts(t *testing.T) {
 		}
 	}
 }
+
+// TestOnlyAScreenIsAPlaceToBe refuses a pulse from anywhere but a screen of the workbench: the others see it as a link.
+func TestOnlyAScreenIsAPlaceToBe(t *testing.T) {
+	l, _ := seats(t)
+	l.team()
+	for route, want := range map[string]int{"#/facts": 200, "": 200, "javascript:alert(1)": 422,
+		" javascript:alert(1)//#/facts": 422, "https://example.org/#/facts": 422, "//example.org": 422} {
+		code, out := l.as("Vera", "POST", "/ui/team/pulse", fmt.Sprintf(`{"route": %q}`, route))
+		l.want(code == want, "a pulse from %q: %d %v", route, code, out)
+	}
+	_, out := l.as("Ann", "POST", "/ui/team/pulse", `{"route": "#/facts"}`)
+	for _, p := range out["here"].([]any) {
+		route := loose.String(p.(map[string]any)["route"])
+		l.want(route == "" || strings.HasPrefix(route, "#/"), "Vera is shown at %q", route)
+	}
+}

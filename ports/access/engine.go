@@ -25,8 +25,8 @@ type Grant struct {
 }
 
 // Question asks whether a member of a workspace may take an action, on a namespace or on the workspace itself when
-// Namespace is empty. Grants are all those of the workspace. Synced says that whoever follows the changes of grants has
-// taken every one.
+// Namespace is empty. Grants are all those of the member and of their teams. Synced says that whoever follows the
+// changes of grants has taken every one.
 type Question struct {
 	Tenant, Namespace, Subject, Email, Action string
 	Teams                                     []string

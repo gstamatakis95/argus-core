@@ -1,7 +1,7 @@
 // Ask the graph: a question in plain words, an answer whose every sentence points at numbered facts, and beside
 // it those facts with the words of their sources. The answer also says how the question was read (which
 // entities, which property, which day in the world, which moment of our knowledge) and lets a person change it.
-import { html, useState, useEffect, useRef, useCallback, api, useData, useOutside, href, timeView, Status, Conf, Quote, toast, Empty, factHref } from "./ui.js"
+import { html, useState, useEffect, useRef, useCallback, api, bus, useData, useOutside, href, timeView, Status, Conf, Quote, toast, Empty, factHref } from "./ui.js"
 import { PageHead } from "./parts.js"
 import { FactHistory } from "./changelog.js"
 import { SaveAsTest } from "./tests.js"
@@ -19,6 +19,15 @@ const span = c => (c.valid_from && c.valid_to ? `${day(c.valid_from)} to ${day(c
 const KEY = "argus.ask"
 const load = () => { try { return JSON.parse(sessionStorage.getItem(KEY) || "[]") } catch { return [] } }
 const save = turns => { try { sessionStorage.setItem(KEY, JSON.stringify(turns.filter(t => t.a).slice(-20))) } catch { /* full or blocked: the conversation just does not survive a reload */ } }
+// The conversation, kept here and not in the screen: an answer that a model is still working on also arrives while
+// somebody looks at another screen. After a reload nobody waits for it any more, and the answer by rules stays.
+let turns = load().map(t => ({ ...t, rewriting: false }))
+const setTurns = fn => {
+  turns = fn(turns)
+  save(turns)
+  bus.emit("ask")
+}
+const patch = (id, p) => setTurns(ts => ts.map(t => (t.id === id ? { ...t, ...p } : t)))
 const writerPref = { get: () => localStorage.getItem("argus.ask.writer") || "rules", set: v => localStorage.setItem("argus.ask.writer", v) }
 
 // ---- answer text: **bold**, [n] citations, "- " lists ------------------------------------------------------
@@ -288,7 +297,7 @@ function Turn({ t, onAsk, last }) {
           <li><b>Understood</b> ${a.interpretation.entities.length} ${a.interpretation.entities.length === 1 ? "entity" : "entities"}, ${a.interpretation.properties.length} ${a.interpretation.properties.length === 1 ? "property" : "properties"},
             world: ${a.interpretation.valid.label} (${SOURCE[a.interpretation.valid.source] || a.interpretation.valid.source}), knowledge: ${a.interpretation.known.label} (${SOURCE[a.interpretation.known.source] || a.interpretation.known.source})</li>
           ${a.stats.reads.map(r => html`<${Step} r=${r}/>`)}
-          <li><b>Answered from</b> ${a.stats.engine === "neo4j" ? "the Neo4j graph" : "the embedded store"}, ${a.citations.length} cited</li></ol>`}
+          <li><b>Answered from</b> the graph, ${a.citations.length} cited</li></ol>`}
       </section>
       ${a.citations.length > 0 && html`<aside class="evs" aria-label="The facts this answer rests on"><h3>Rests on</h3>
         <ol>${a.citations.map(c => html`<${Evidence} c=${c} turn=${t.id} hot=${hot} setHot=${setHot} key=${c.n}/>`)}</ol></aside>`}
@@ -358,7 +367,8 @@ function Options({ o, set, lists }) {
 }
 
 export function AskView({ query }) {
-  const [turns, setTurns] = useState(load)
+  const [, tick] = useState(0)
+  useEffect(() => bus.on("ask", () => tick(n => n + 1)), [])
   const [text, setText] = useState("")
   const [picked, setPicked] = useState(writerPref.get())
   const info = useData(() => api("/ask/suggest"), [])
@@ -368,17 +378,14 @@ export function AskView({ query }) {
   const [opts, setOpts] = useState({}), [openOpts, setOpenOpts] = useState(false)
   const how = useRef({})
   how.current = { writer, noModel, opts }
-  const input = useRef(), seq = useRef(turns.length), live = useRef(turns)
-  live.current = turns
-  useEffect(() => save(turns), [turns])
+  const input = useRef()
   useEffect(() => { input.current && input.current.focus() }, [])
-  const patch = (id, p) => setTurns(ts => ts.map(t => (t.id === id ? { ...t, ...p } : t)))
 
   const ask = useCallback(async (q, scope) => {
     q = (q || "").trim()
     if (!q) return
-    const id = `${Date.now().toString(36)}${++seq.current}`
-    const prev = [...live.current].reverse().find(t => t.a && t.a.context.entity_ids.length), ctx = prev ? prev.a.context : null
+    const id = `${Date.now().toString(36)}${turns.length}`
+    const prev = [...turns].reverse().find(t => t.a && t.a.context.entity_ids.length), ctx = prev ? prev.a.context : null
     setTurns(ts => [...ts, { id, q }])
     setText("")
     setOpenOpts(false)   // the options stay as they are, only their panel makes room for the answer
@@ -429,7 +436,7 @@ export function AskView({ query }) {
   return html`<div class="ask ${turns.length ? "" : "start"}">
     ${turns.length === 0 ? html`<${Welcome}/>` : html`<${PageHead} title="Ask" lede="Answers are made only of facts on record. Select a number to see the fact and the words it came from.">
       <${GuideButton} parts=${["answers", "about"]}/><button class="btn" onClick=${() => {
-        setTurns([])
+        setTurns(() => [])
         input.current.focus()
       }}>New conversation</button><//>`}
     <div class="ak-thread">${turns.map((t, k) => html`<${Turn} t=${t} key=${t.id} onAsk=${ask} last=${k === turns.length - 1}/>`)}</div>

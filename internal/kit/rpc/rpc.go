@@ -58,6 +58,8 @@ func PrincipalOf(ctx context.Context) (Principal, bool) {
 type Interceptor struct {
 	Auth  Authenticator
 	Authz access.Authorizer
+	// Entered, when set, is told of every message that is let into the context's scope, before its handler gets it.
+	Entered func(ctx context.Context, procedure string) error
 }
 
 // newInterceptor builds the interceptor. A nil authenticator means Local, and every call is allowed until Authz

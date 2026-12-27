@@ -42,7 +42,7 @@ The bold ones are in the menu on the left, in groups that fold. The others are t
 
 Press `/` to search or to go to any screen by name. `?` shows the keys of the screen you are on. In Review, for example, `a` accepts, `x` rejects, and the next fact is there already.
 
-Most changes happen at once, and the message about them offers **Undo** for ten seconds. **History** undoes older ones. Only what cannot be undone asks first. [Designing the workbench](design.md) says why screens look and behave the way they do.
+Most changes happen at once, and the message about them offers **Undo** for ten seconds. **History** undoes older ones. Only what cannot be undone asks first. Controls that change something are missing or switched off on most screens when your role does not allow the change. [Designing the workbench](design.md) says why screens look and behave the way they do.
 
 Click a quote to open the source at that sentence.
 
@@ -50,7 +50,7 @@ Click a quote to open the source at that sentence.
 
 ## Namespaces
 
-The menu at the top left says which namespace you are in and switches to another. Each one is a graph of its own, with its own documents, facts and settings. **Clone** makes a copy to try things in, as it is now or as it was on an earlier day. See [Cloning a namespace](cloning.md). **Explore a sample** opens one that is filled already, see [Exploring a sample](samples.md).
+The menu at the top left says which namespace you are in and switches to another. Each one is a graph of its own, with its own documents, facts and settings. A tab stays in its namespace until you switch it there, whatever other tabs show. **Clone** makes a copy to try things in, as it is now or as it was on an earlier day. See [Cloning a namespace](cloning.md). **Explore a sample** opens one that is filled already, see [Exploring a sample](samples.md).
 
 ## Adding files
 

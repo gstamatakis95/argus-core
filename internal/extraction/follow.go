@@ -341,6 +341,9 @@ func (f *follower) gone(ctx context.Context, changes []documents.Change) error {
 	if err != nil {
 		return err
 	}
+	if _, err := f.b.st.Delete(ctx, Unmapped, expr.In("doc_id", ids...)); err != nil {
+		return err
+	}
 	if f.s.Gone != nil {
 		if err := f.s.Gone(ctx, ids, c.Purged); err != nil {
 			return err

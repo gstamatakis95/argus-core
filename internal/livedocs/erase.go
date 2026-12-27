@@ -1,5 +1,6 @@
 // What happens to the words of documents when a source is deleted. What rested only on it leaves the current text at
-// once. When the source is purged, the sections that quoted it lose their words in every version too.
+// once. When the source is purged, the sections that quoted it lose their words in every version too, and its words
+// leave the marks and reasons that are kept to compare the sections with their sources.
 
 package livedocs
 
@@ -73,6 +74,11 @@ func (s *Service) Gone(ctx context.Context, sc scope.Scope, docs []string, purge
 		if err := st.InsertMany(ctx, removed, rows); err != nil {
 			return err
 		}
+		if purged {
+			if err := eraseStates(ctx, st, gone); err != nil {
+				return err
+			}
+		}
 		return stripAll(ctx, st, gone)
 	}); err != nil || !purged {
 		return err
@@ -100,6 +106,55 @@ func stripAll(ctx context.Context, st *store.Store, gone map[string]bool) error 
 		}
 		t.RefreshId = ""
 		if err := keepText(ctx, st, store.Str(r, "id"), t); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// purgedText stands for the words of a source that were erased.
+const purgedText = "a source that was deleted"
+
+// rests tells whether words may come from deleted documents only. Those whose documents are not known may.
+func rests(docs []string, gone map[string]bool) bool {
+	return !slices.ContainsFunc(docs, func(d string) bool { return !gone[d] })
+}
+
+// forget takes the words out of a mark that rests on deleted documents. What was made from facts names only some of the
+// documents behind it, so it always loses its words.
+func (m *Mark) forget(gone map[string]bool) {
+	if m.made() || rests(m.Docs, gone) {
+		m.Text = purgedText
+	}
+}
+
+// eraseStates takes the words of purged sources out of what is kept about the sections: the sources they cite and the
+// reasons why they are out of date. That a source is gone still shows.
+func eraseStates(ctx context.Context, st *store.Store, gone map[string]bool) error {
+	rows, err := st.Rows(ctx, states, store.Query{})
+	if err != nil {
+		return err
+	}
+	for _, r := range rows {
+		bases, err := basesOf(r)
+		if err != nil {
+			return err
+		}
+		for _, b := range bases {
+			for i := range b.Cited {
+				b.Cited[i].forget(gone)
+			}
+		}
+		reasons := store.List(r, "reasons")
+		for _, v := range reasons {
+			x, _ := v.(map[string]any)
+			m := Mark{Kind: store.Str(x, "kind"), Docs: store.Strings(x, "docs")}
+			if m.forget(gone); m.Text != "" {
+				x["text"] = m.Text
+			}
+		}
+		if _, err := st.Update(ctx, states, expr.Eq("id", store.Str(r, "id")), "", store.Row{
+			"sections": store.Normalize(bases), "reasons": reasons}); err != nil {
 			return err
 		}
 	}

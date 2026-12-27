@@ -34,12 +34,13 @@ const (
 )
 
 // basis is what a section rests on: the mark of what was asked, of what people say about the style, of every source
-// that was read, and those it cites.
+// that was read, and those it cites. Turn is the refresh that wrote the section.
 type basis struct {
 	Asked string            `json:"asked"`
 	Style string            `json:"style,omitempty"`
 	Read  map[string]string `json:"read"`
 	Cited []Mark            `json:"cited"`
+	Turn  string            `json:"turn,omitempty"`
 }
 
 // basesOf reads the bases of a state row by section.

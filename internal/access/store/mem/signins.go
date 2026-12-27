@@ -61,14 +61,24 @@ func (t *tx) TokenByID(_ context.Context, id string) (store.Token, error) {
 
 // Tokens are those of a person that work in one tenant, or everywhere when tenant is empty.
 func (t *tx) Tokens(_ context.Context, tenant, user string) ([]store.Token, error) {
+	return t.pick(func(k store.Token) bool { return k.Tenant == tenant && k.User == user }), nil
+}
+
+// TokensMadeFor are the tokens of one tenant that a person made for others.
+func (t *tx) TokensMadeFor(_ context.Context, tenant, by string) ([]store.Token, error) {
+	return t.pick(func(k store.Token) bool { return k.Tenant == tenant && k.CreatedBy == by && k.User != by }), nil
+}
+
+// pick returns the tokens which picks among those the transaction may read, the newest first.
+func (t *tx) pick(which func(store.Token) bool) []store.Token {
 	var out []store.Token
 	for _, k := range t.tokens {
-		if k.Tenant == tenant && k.User == user && t.reads(k) {
+		if which(k) && t.reads(k) {
 			out = append(out, k)
 		}
 	}
 	slices.SortFunc(out, func(a, b store.Token) int { return b.CreatedAt.Compare(a.CreatedAt) })
-	return out, nil
+	return out
 }
 
 // InsertToken stores a new token.

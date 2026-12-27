@@ -23,7 +23,7 @@ Open the workbench and sign in as `admin` with the password `admin`. Every new A
 ![The first page asks for a username and a password](img/workbench/sign-in.png)
 
 - **Change your password** with "Password" under your name. Argus keeps only a slow hash of it.
-- **Add a colleague** under People, with a username and a first password that you tell them.
+- **Add a colleague** under People, with a username and a first password that you tell them. Ask them to change it, since you know it too. Once somebody left every workspace, their username is free again.
 - **Connect an agent** with [a token of its own](agents.md#connect-an-agent). It never needs your password.
 - **Call the API** with `curl -u admin:admin`, or with a token.
 - **Lost the password?** `argus access password` makes it `admin` again, and `argus access password maria secret` sets that of somebody else. Whoever can open the database can do this.
@@ -103,7 +103,7 @@ The full contract is [access.proto](../proto/argus/access/v1/access.proto).
 | The `ARGUS_API_TOKEN` | Whoever runs Argus. They may do everything, or act for the member they name in the `X-Argus-Actor` header |
 | None of these | Nobody, and it is refused. With `sign_in.open` it is from whoever runs Argus |
 
-After 20 wrong passwords in a minute a username has to wait for the rest of that minute. Whoever is signed in already does not notice.
+After 20 wrong passwords in a minute a username has to wait for the rest of that minute. Whoever is signed in already does not notice. When very many people sign in with a password at once, Argus answers 429, and a moment later it works.
 
 ## Tokens
 
@@ -111,11 +111,13 @@ After 20 wrong passwords in a minute a username has to wait for the rest of that
 - It opens one workspace, and does what its owner may do there. When their role changes, so does the token.
 - It lasts as long as you say, and a token never makes one that outlives it.
 - An agent cannot make tokens for itself. Somebody who manages people does.
+- A token that you made for somebody else ends when they get a right that you could not give them.
+- When you leave, the tokens you made for others go on working. The history names them, so that an owner can end them.
 
 `argus access init "Maria"` prints a token for the owner of the workspace `default`. Use it where people sign in with a provider: for the first way in, or when an owner lost theirs. It works on the machine that has the database, and nowhere else.
 
 ## Leaving
 
-A paused workspace keeps everything and lets nobody work in it. A deleted one closes at once, and a background job erases its namespaces, files, people and queued work. What was spent on models stays on the bill. The workspace `default` cannot be deleted.
+A paused workspace keeps everything and lets nobody work in it. A deleted one closes at once, and a background job erases its namespaces, files, people and queued work. Its key is free for a new workspace only after that. What was spent on models stays on the bill. The workspace `default` cannot be deleted.
 
 Whoever may manage a workspace's settings can also say how much it may ask of models in a minute, under Workspaces, Model limits. See [Limits](llm-gateway.md#limits).

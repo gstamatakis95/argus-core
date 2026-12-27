@@ -7,6 +7,7 @@ import (
 	"context"
 	"sync"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/ports/documents"
 )
@@ -105,7 +106,7 @@ func ExtractDocument(ctx context.Context, docs Docs, be Backend, docID string, s
 				}
 			}
 			f.CitedContext = citeContext(doc.Body, f, transcript)
-			k := factKey{f.Start, NameKey(f.Subject), f.Predicate, f.Object}
+			k := factKey{f.Start, textutil.EntityKey(f.Subject), f.Predicate, f.Object}
 			if f.Object == "" {
 				k.target = f.Value
 			}

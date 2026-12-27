@@ -342,6 +342,25 @@ func TestADeletedDocumentTakesItsFactsWithIt(t *testing.T) {
 	})
 }
 
+// TestWhatCouldNotBeMappedGoesWithItsDocument deletes a document of which a quote was kept.
+func TestWhatCouldNotBeMappedGoesWithItsDocument(t *testing.T) {
+	onStores(t, func(l *layers) {
+		id := l.ready()
+		if _, err := l.s.St.Insert(l.ctx, Unmapped, store.Row{"doc_id": id, "kind": "property", "label": "owes",
+			"context": "Acme owes us"}); err != nil {
+			t.Fatal(err)
+		}
+		if err := l.mem.Delete(scope.Default, id, true); err != nil {
+			t.Fatal(err)
+		}
+		l.follow()
+		if rows, err := l.s.St.Rows(l.ctx, Unmapped, store.Query{Where: expr.Eq("doc_id", id)}); err != nil ||
+			len(rows) > 0 {
+			t.Fatalf("still there: %v %v", rows, err)
+		}
+	})
+}
+
 // TestADocumentThatIsNotOpenToEveryoneIsNotRead closes a document that was read, and never reads one that is closed.
 func TestADocumentThatIsNotOpenToEveryoneIsNotRead(t *testing.T) {
 	onStores(t, func(l *layers) {

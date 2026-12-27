@@ -33,6 +33,7 @@ async function main() {
   const errors = []
   page.on("pageerror", e => errors.push(e.message))
   await sayYes(page)
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"])
   const settle = (ms = 700) => page.waitForTimeout(ms)
   const open = async hash => {
     await page.goto(`${base}/#/${hash}`)
@@ -66,6 +67,7 @@ async function main() {
   const sam = await member("Sam Okafor")
   check("an admin adds a person, who reads one namespace", sam.role === "member" && (await list("ListGrants", "grants")).some(g => g.subject.id === sam.user.id && g.role === "viewer" && g.namespace === "default"))
   await page.click("text=Copy and close")
+  check("the token is on the clipboard", (await page.evaluate(() => navigator.clipboard.readText())) === secret)
   const asSam = await fetch(base + "/ui/team/me", { headers: { authorization: `Bearer ${secret}` } }).then(r => r.json())
   check("the token says who they are", asSam.name === "Sam Okafor" && asSam.role === "Viewer" && !asSam.can.steward, JSON.stringify(asSam).slice(0, 200))
   check("a viewer cannot give roles", (await call("SetMemberRole", { tenant: "default", userId: sam.user.id, role: "admin" }, "", secret)).status === 403)

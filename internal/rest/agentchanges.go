@@ -44,16 +44,28 @@ func (g *API) agentChanges(c *call) (any, error) {
 
 // undoRights is the right that undoing a change to a kind of thing needs. Any other kind needs review.decide.
 var undoRights = map[string]string{"class": access.OntologyEdit, "property": access.OntologyEdit,
-	"change_sets": access.OntologyEdit, "team_owners": access.OntologyEdit, "alignments": access.OntologyEdit,
-	"rules": access.OntologyEdit, "team_comments": access.OntologyRead, "team_views": access.OntologyRead,
+	"change_sets": access.OntologyEdit, "change_ops": access.OntologyEdit, "team_owners": access.OntologyEdit,
+	"alignments": access.OntologyEdit, ruleKind: access.OntologyEdit,
+	"team_comments": access.OntologyRead, "team_views": access.OntologyRead,
 	"team_proposals": access.OntologyRead, "watches": access.OntologyRead}
+
+// ruleKind is the kind of the rules that the agents follow.
+const ruleKind = "rules"
+
+// teaching are the kinds of thing that a reviewer decides about. Such a decision also writes the rule that the agents
+// learn from it, which goes back with it and needs no right of its own.
+var teaching = []string{"assertions", "entities", "review_items"}
 
 // undoNeeds is every right that undoing a change takes: those of making it. What whoever may read may change, such as a
 // comment, they may only take back when the change is their own. Anybody else needs review.decide.
 func undoNeeds(ch *core.AgentChange, caller string) []string {
+	learned := slices.ContainsFunc(ch.Kinds, func(k string) bool { return slices.Contains(teaching, k) })
 	var out []string
 	for _, k := range ch.Kinds {
 		need := cmp.Or(undoRights[k], access.ReviewDecide)
+		if k == ruleKind && learned {
+			need = access.ReviewDecide
+		}
 		if need == access.OntologyRead && ch.By != caller {
 			need = access.ReviewDecide
 		}

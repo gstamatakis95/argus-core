@@ -39,11 +39,11 @@ The team is the exception. A clone always gets today's team, also when it is a c
 
 If one clone in a request is refused, none of them is made.
 
-- The new name already holds data, or it is the default namespace.
+- There is a namespace with the new name already, also when it is empty. A clone that failed can be made again under its name.
 - The moment is in the future, or before the first record.
-- The namespace is itself still being cloned.
+- The namespace is itself still being cloned, or it is a sample that is being deleted.
 
-A clone also fails when somebody puts something in the new namespace before the copy begins. What they put there stays.
+A clone also fails when somebody puts something in the new namespace before the copy begins. What they put there stays. It fails too when the original is empty by then.
 
 ## Deleting data
 

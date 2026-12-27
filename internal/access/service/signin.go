@@ -32,11 +32,12 @@ const operatorName = "Owner"
 const freshFor = time.Minute
 
 // caller is who makes a call. Tenant is the one workspace their token opens, empty for all of theirs. Login is how they
-// signed in, if they did with an identity provider. An operator can act for the person whose name is in acts, and
-// declared marks a member whom an operator acts for.
+// signed in, if they did with an identity provider. Maker is who made the token they call with. An operator can act for
+// the person whose name is in acts, and declared marks a member whom an operator acts for.
 type caller struct {
 	store.User
 	Tenant   string
+	Maker    string
 	Login    *store.Login
 	Expires  *time.Time
 	operator bool
@@ -175,7 +176,8 @@ func toldOf(u store.User, l identity.Login) store.User {
 
 // personOf is the person of a login, with the login as it was last seen. A login nobody has yet belongs to the one
 // person with its address when the provider checked the address and is trusted to say who has it, else to a new person,
-// whose id follows from the login, so that two first requests at the same time make one person.
+// whose id follows from the login, so that two first requests at the same time make one person. Whoever added the
+// person by hand may know a way in as them, so the first login ends those.
 func (s *Service) personOf(ctx context.Context, tx store.Tx, provider string, l identity.Login) (
 	store.Login, store.User, error) {
 	had, err := tx.LoginOf(ctx, provider, l.Subject)
@@ -187,8 +189,11 @@ func (s *Service) personOf(ctx context.Context, tx store.Tx, provider string, l 
 		return had, store.User{}, err
 	}
 	if l.EmailVerified && slices.Contains(s.Cfg.TrustEmail, provider) {
-		u, ok, err := known(ctx, tx, l.Email)
-		if err != nil || ok {
+		u, first, err := s.known(ctx, tx, l.Email)
+		if first {
+			err = errors.Join(err, endOldWays(ctx, tx, u.ID))
+		}
+		if err != nil || u.ID != "" {
 			return store.Login{}, u, err
 		}
 	}
@@ -196,27 +201,53 @@ func (s *Service) personOf(ctx context.Context, tx store.Tx, provider string, l 
 	return store.Login{}, store.User{ID: "p" + hex.EncodeToString(sum[:8]), Kind: store.Person}, nil
 }
 
-// known finds the one person with an address: somebody whose address was verified, or somebody added by hand who has
-// never signed in with a provider. Two of them say nothing.
-func known(ctx context.Context, tx store.Tx, email string) (store.User, bool, error) {
+// known finds the one person with an address, and tells whether they never signed in with a provider: somebody added by
+// hand, or somebody a trusted provider knows under the address. One that only another provider vouches for may have
+// made it up. Two people with it say nothing.
+func (s *Service) known(ctx context.Context, tx store.Tx, email string) (store.User, bool, error) {
 	people, err := tx.PeopleByEmail(ctx, email)
 	if err != nil {
 		return store.User{}, false, err
 	}
 	var fit []store.User
+	first := false
 	for _, u := range people {
 		logins, err := tx.Logins(ctx, []string{u.ID})
 		if err != nil {
 			return store.User{}, false, err
 		}
-		if u.Verified || len(logins) == 0 {
-			fit = append(fit, u)
+		trusted := u.Verified && slices.ContainsFunc(logins, func(l store.Login) bool {
+			return l.Email == email && slices.Contains(s.Cfg.TrustEmail, l.Provider)
+		})
+		if trusted || len(logins) == 0 {
+			fit, first = append(fit, u), len(logins) == 0
 		}
 	}
 	if len(fit) != 1 {
 		return store.User{}, false, nil
 	}
-	return fit[0], true, nil
+	return fit[0], first, nil
+}
+
+// endOldWays takes away the password and every token of somebody who signs in with a provider from now on. Whoever runs
+// the program keeps theirs: nobody else gave them those.
+func endOldWays(ctx context.Context, tx store.Tx, user string) error {
+	if user == operatorID {
+		return nil
+	}
+	if err := tx.Act(ctx, user); err != nil {
+		return err
+	}
+	ws, err := tx.MyWorkspaces(ctx, user)
+	if err != nil {
+		return err
+	}
+	for _, w := range append(ws, store.Workspace{}) {
+		if err := tx.DeleteTokensOf(ctx, w.Tenant, user); err != nil {
+			return err
+		}
+	}
+	return tx.DeletePassword(ctx, user)
 }
 
 // followAll puts somebody in the teams that follow their groups, in every workspace they are in.

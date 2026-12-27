@@ -65,8 +65,10 @@ func (g *API) samplesAnswer(ctx context.Context) (*samplesOut, error) {
 			if n.Sample != s.ID {
 				continue
 			}
-			x.Namespace, x.State, x.Error = n.Name, n.State, n.Error
-			if n.Name == sc.Namespace && n.State == namespaces.Ready {
+			if n.State != namespaces.Leaving {
+				x.Namespace, x.State, x.Error = n.Name, n.State, n.Error
+			}
+			if n.Name == sc.Namespace && (n.State == namespaces.Ready || n.State == namespaces.Leaving) {
 				out.Current = &currentSample{ID: s.ID, Title: s.Title, LoadedAt: n.CreatedAt, Tour: s.Tour}
 			}
 		}

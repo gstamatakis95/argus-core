@@ -217,12 +217,8 @@ func (s *Service) reasons(ctx context.Context, d *pb.Definition, k *kept) (all [
 		}
 		write = write || len(found) > 0 && x.OwnWords == ""
 		for _, f := range found[:min(len(found), maxReasons)] {
-			f.SectionId = p.Id
-			v, err := toJSON(f)
-			if err != nil {
-				return nil, false, err
-			}
-			all = append(all, v)
+			all = append(all, store.Normalize(map[string]any{"sectionId": p.Id, "change": f.change, "kind": f.Kind,
+				"id": f.ID, "text": f.Text, "docs": f.Docs}))
 		}
 	}
 	return all, write, nil
@@ -242,12 +238,18 @@ func notBefore(d *pb.Definition, t *pb.Text, last time.Time) time.Time {
 	return last.Add(wait)
 }
 
+// difference is a source that is not as it was read, and how it differs.
+type difference struct {
+	change string
+	Mark
+}
+
 // comparison sets the sources of a section now against those it was written from.
 type comparison struct {
 	b     basis
 	cited map[string]bool
 	seen  map[string]bool
-	out   []*pb.Reason
+	out   []difference
 }
 
 // see compares one source. A summary or an inference counts only when the section cites it: it is made of facts, and
@@ -269,12 +271,12 @@ func (c *comparison) see(m Mark) {
 
 // add notes a difference.
 func (c *comparison) add(change string, m Mark) {
-	c.out = append(c.out, &pb.Reason{Change: change, Kind: m.Kind, Id: m.ID, Text: m.Text})
+	c.out = append(c.out, difference{change, m})
 }
 
 // differences are the sources of a section that are new, changed or gone since it was written. Cited sources that the
 // look did not find again are asked for by their id.
-func (s *Service) differences(ctx context.Context, t Task, b basis) ([]*pb.Reason, error) {
+func (s *Service) differences(ctx context.Context, t Task, b basis) ([]difference, error) {
 	now, err := s.Writer.Look(ctx, t)
 	if err != nil {
 		return nil, err
@@ -351,7 +353,11 @@ func (s *Service) Handle(ctx context.Context, j jobs.Job) (json.RawMessage, erro
 		return nil, err
 	}
 	mine := expr.And(expr.Eq("id", o.Doc), expr.Eq("turn", o.Turn))
-	n, err := st.Update(ctx, states, mine, "", store.Row{"status": writing, "since": store.Now()})
+	begun := store.Row{"status": writing, "since": store.Now()}
+	if j.Attempts <= 1 {
+		begun["spend_usd"] = 0.0
+	}
+	n, err := st.Update(ctx, states, mine, "", begun)
 	if err != nil || n == 0 {
 		return nil, err
 	}
@@ -370,7 +376,7 @@ type work struct {
 	style string // the mark of what people say about how documents read
 	last  bool   // no further try follows
 	mine  expr.Expr
-	spent float64
+	spent float64 // what this refresh has cost, the tries before this one included
 	wrote int
 	notes []string // why sections keep their old text
 	err   error
@@ -386,6 +392,11 @@ func (w *work) all(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	state, err := w.st.Get(ctx, states, w.order.Doc)
+	if err != nil {
+		return err
+	}
+	w.spent = store.Float(state, "spend_usd")
 	w.style = styleOf(ctx, d)
 	for _, p := range partsOf(d) {
 		if w.order.Section != "" && w.order.Section != p.Id {
@@ -428,27 +439,38 @@ func (w *work) one(ctx context.Context, d *pb.Definition, p *pb.SectionDefinitio
 	return w.write(ctx, t, p, want, why, was.GetWriter() == byModel && b.Asked == want)
 }
 
-// write has a section written and saves it. When the model fails, the old text stands if it still fits what is asked.
+// write has a section written and saves it. When the model fails or the budget is used up, the old text stands if it
+// still fits what is asked. A failure that passes is tried again as long as there is budget for it.
 func (w *work) write(ctx context.Context, t Task, p *pb.SectionDefinition, want, why string, stands bool) error {
 	t.Budget -= w.spent
+	if stands && t.UseModel && t.Budget <= 0 {
+		w.keep("the budget of this refresh is used up")
+		return nil
+	}
 	t.UseModel = t.UseModel && t.Budget > 0
 	got, err := w.s.Writer.Write(ctx, t)
 	if err != nil {
 		return err
 	}
 	w.spent += got.SpendUSD
-	if got.Failed != "" && got.Passing && !w.last {
+	if got.Failed != "" && got.Passing && !w.last && got.SpendUSD < t.Budget {
 		return errors.New(got.Failed)
 	}
 	if got.Failed != "" && stands {
-		telemetry.Count("argus.livedocs.sections", 1, map[string]string{"writer": byModel, "outcome": "kept"})
-		w.notes = append(w.notes, got.Failed)
+		w.keep(got.Failed)
 		return nil
 	}
 	return w.save(ctx, p, got, want, why)
 }
 
-// why says why a section is to be written, and is empty when it is not.
+// keep leaves a section as it is, and notes why.
+func (w *work) keep(why string) {
+	telemetry.Count("argus.livedocs.sections", 1, map[string]string{"writer": byModel, "outcome": "kept"})
+	w.notes = append(w.notes, why)
+}
+
+// why says why a section is to be written, and is empty when it is not. One that an earlier try of this refresh wrote
+// is not written again only because it was asked for.
 func (w *work) why(ctx context.Context, t Task, was *pb.Section, b basis, want string) (string, error) {
 	switch {
 	case was == nil || b.Asked == "":
@@ -457,7 +479,7 @@ func (w *work) why(ctx context.Context, t Task, was *pb.Section, b basis, want s
 		return "described differently", nil
 	case was.Writer == byModel && b.Style != w.style:
 		return "the guidance changed", nil
-	case w.order.Force:
+	case w.order.Force && b.Turn != w.order.Turn:
 		return "refreshed by hand", nil
 	}
 	found, err := w.s.differences(ctx, t, b)
@@ -468,10 +490,10 @@ func (w *work) why(ctx context.Context, t Task, was *pb.Section, b basis, want s
 }
 
 // becauseOf words what started a refresh.
-func becauseOf(rs []*pb.Reason) string {
+func becauseOf(ds []difference) string {
 	n := map[string]int{}
-	for _, r := range rs {
-		n[r.Change]++
+	for _, d := range ds {
+		n[d.change]++
 	}
 	var out []string
 	for _, k := range []string{isNew, isChanged, isGone} {
@@ -495,7 +517,8 @@ func wordsOf(x *pb.Section) string {
 // document is looked at again.
 func (w *work) save(ctx context.Context, p *pb.SectionDefinition, got *Draft, want, why string) error {
 	x := finished(got, p)
-	b := basis{Asked: want, Style: w.style, Read: map[string]string{}, Cited: citedIn(x, got.Read)}
+	b := basis{Asked: want, Style: w.style, Read: map[string]string{}, Cited: citedIn(x, got.Read),
+		Turn: w.order.Turn}
 	for _, m := range got.Read {
 		b.Read[m.key()] = m.Sum
 	}
@@ -518,8 +541,14 @@ func (w *work) save(ctx context.Context, p *pb.SectionDefinition, got *Draft, wa
 				ids[store.Str(g, "id")] = true
 			}
 			strip(x, ids)
+			for i := range b.Cited {
+				b.Cited[i].forget(ids)
+			}
 		}
 		saved = true
+		if _, err := w.st.Update(ctx, states, w.mine, "", store.Row{"spend_usd": w.spent}); err != nil {
+			return err
+		}
 		return replace(ctx, w.st, w.order.Doc, x, b, spent{w.order.Turn, w.spent})
 	})
 	if err != nil {

@@ -2,7 +2,7 @@
 // The matcher proposes, a person decides, edits our side in place and takes over what the standard has and we lack.
 // The export drawer shows exactly what leaves the building.
 // Keyboard: J/K walk the list, left/right switch vocabulary, A accept, X reject, N no equivalent, U undo.
-import { named, html, useState, useEffect, useRef, useMemo, api, act, reviewer, useData, Loading, Menu, download, toast, href, go, plural, when, timeView, Editable, Aliases, ClassSelect, StatusPicker, Lock, Empty, Skeleton, useEscape } from "./ui.js"
+import { named, html, useState, useEffect, useRef, useMemo, api, act, reviewer, useData, Loading, Menu, download, toast, href, go, plural, when, timeView, Editable, Aliases, ClassSelect, StatusPicker, Lock, Empty, Skeleton, useLast, baseHeaders, Drawer } from "./ui.js"
 import { KeysButton, PageHead, useKeys } from "./parts.js"
 import { ops, DATATYPES } from "./ontology.js"
 
@@ -226,16 +226,18 @@ function Past({ el, vocab, now, decide }) {
 
 function Finder({ el, vocab, vocabName, onPick }) {
   const [q, setQ] = useState(""), [rows, setRows] = useState(null)
-  const timer = useRef()
+  const timer = useRef(), last = useLast()
   useEffect(() => {
+    last()
     setQ("")
     setRows(null)
   }, [el.id, vocab])
   const type = v => {
     setQ(v)
     clearTimeout(timer.current)
+    last()
     if (!v.trim()) return setRows(null)
-    timer.current = setTimeout(() => api("/ui/align/terms", { params: { q: v, kind: el.kind, vocab } }).then(setRows, () => {}), 160)
+    timer.current = setTimeout(() => last(api("/ui/align/terms", { params: { q: v, kind: el.kind, vocab } }), setRows), 160)
   }
   return html`<div class="al-find"><input class="field" value=${q} placeholder="Search ${vocabName} for another ${el.kind}" aria-label="Search ${vocabName}" onInput=${e => type(e.target.value)}/>
     ${rows && html`<div class="al-cands mt1">${rows.length ? rows.map(t => html`<button class="al-cand" key=${t.id} onClick=${() => {
@@ -332,16 +334,14 @@ function ExportDrawer({ onClose, accepted }) {
     let live = true
     setText(null)
     setErr("")
-    fetch("/ui/align/export?" + new URLSearchParams({ ...params, preview: "1" }), { headers: { "x-argus-actor": encodeURIComponent(reviewer()) } })
+    fetch("/ui/align/export?" + new URLSearchParams({ ...params, preview: "1" }), { headers: baseHeaders() })
       .then(r => r.ok ? r.text() : Promise.reject(new Error(`The preview failed (${r.status})`))).then(t => live && setText(t), e => live && setErr(e.message))
     return () => { live = false }
   }, [fmt, all])
-  useEscape(true, onClose)
   const lines = text ? text.split("\n").length : 0, big = text && text.length > 220000
   const body = useMemo(() => text == null ? null : mark(big ? text.slice(0, 220000) : text, fmt), [text, fmt])
   const usesMappings = fmt !== "shacl"
-  return html`<div class="al-export"><div class="drawer-back" onClick=${onClose}></div>
-    <aside class="drawer" role="dialog" aria-label="Export">
+  return html`<div class="al-export"><${Drawer} label="Export" onClose=${onClose}>
       <header><h2 class="grow">Export</h2><button class="btn primary" onClick=${() => download("/ui/align/export", params)}>Download</button>
         <button class="btn" onClick=${() => text && navigator.clipboard.writeText(text).then(() => toast("Copied"), () => toast("The browser refused to copy", true))}>Copy</button>
         <button class="btn quiet" onClick=${onClose} aria-label="Close">Close</button></header>
@@ -354,8 +354,7 @@ function ExportDrawer({ onClose, accepted }) {
         </div>
         <div class="slim">${err ? html`<${Empty} title="Could not build this export" inside bad>${err}<//>` : text == null ? html`<${Skeleton}>Building the export<//>`
           : html`<pre tabindex="0" aria-label="Preview">${body}</pre><p class="help mt1">${lines.toLocaleString()} lines${big ? ". The preview shows the beginning. The download has all of it." : ""}</p>`}</div>
-      </div></div>
-    </aside></div>`
+      </div></div><//></div>`
 }
 
 export function StandardsView({ id, query, graph }) {

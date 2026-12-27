@@ -1,5 +1,5 @@
 // Facts: one row component shared by every screen that shows a fact, its inline editor, and the fact explorer.
-import { html, useState, useEffect, api, act, reviewer, useData, Loading, Pager, StatusFilter, StatusPicker, Status, Lock, Conf, Quote, EntityPicker, ClassSelect, Modal, href, go, plural, toast, factValue, STATUS_LABEL, af, openSource, Empty, setStatus } from "./ui.js"
+import { html, useState, useEffect, api, act, reviewer, useData, Loading, Pager, StatusFilter, StatusPicker, Status, Lock, Conf, Quote, EntityPicker, ClassSelect, Modal, href, go, plural, toast, factValue, STATUS_LABEL, af, openSource, Empty, setStatus, can, once } from "./ui.js"
 import { PageHead, KeysButton, useKeys, useCursor } from "./parts.js"
 
 import { Marks, AssignMenu, SavedViews, ExportMenu } from "./team.js"
@@ -78,7 +78,7 @@ export function FactBody({ f, properties, quotes = 2, showTriple = true, log = t
       ${(f.valid_from || f.valid_to) && !gone && html`<span class="faint small" title="When this was true in the world">${f.valid_from ? "since " + f.valid_from.slice(0, 10) : ""}${f.valid_to ? " until " + f.valid_to.slice(0, 10) : ""}</span>`}
       ${f.state === "merged" && html`<span class="tag" title="The same fact was stated more than once. Its sources were moved to the fact that was kept">merged into another fact</span>`}
       ${f.state === "retracted" && html`<span class="tag" title="Its only source was deleted, or its property was retired">withdrawn</span>`}
-      ${!gone && !isEditing && html`<button class="btn sm quiet" onClick=${e => {
+      ${!gone && !isEditing && can("curate") && html`<button class="btn sm quiet" onClick=${e => {
         e.stopPropagation()
         setEd(true)
       }}>Edit</button>`}
@@ -99,7 +99,7 @@ async function bulkTag(kind, ids, review) {
 }
 
 export function BulkBar({ kind, ids, clear, children }) {
-  if (!ids.length) return null
+  if (!ids.length || !can("curate")) return null
   const tag = s => bulkTag(kind, ids, s).then(r => r && clear())
   return html`<div class="bulk" role="region" aria-label="Actions for the selection">
     <b class="num">${ids.length} selected</b>
@@ -162,14 +162,16 @@ export function FactsView({ query, graph }) {
     return n
   })
   const f = rows[list.cur]
-  const mark = s => f && setStatus("fact", f.id, s)
+  const mark = s => f && once(f, s) && setStatus("fact", f.id, s)
   useKeys([
     ...list.keys,
-    [["a"], "Accept", () => mark("ACCEPTED")],
-    [["x"], "Reject", () => mark("REJECTED")],
-    [["u"], "Mark as unreviewed", () => mark("UNREVIEWED")],
-    [["e"], "Edit", () => f && setEditing(f.id)],
-    [[" "], "Select", () => f && toggle(f.id)],
+    ...can("curate") ? [
+      [["a"], "Accept", () => mark("ACCEPTED")],
+      [["x"], "Reject", () => mark("REJECTED")],
+      [["u"], "Mark as unreviewed", () => mark("UNREVIEWED")],
+      [["e"], "Edit", () => f && setEditing(f.id)],
+      [[" "], "Select", () => f && toggle(f.id)],
+    ] : [],
     [["Enter"], "Read the source", () => {
       const ev = f && f.evidence[0]
       if (ev) openSource(ev.doc_id, [ev.start, ev.end], f.id)
@@ -216,7 +218,7 @@ export function FactsView({ query, graph }) {
               ${f.state === "superseded" && html`<span class="tag">replaced</span>`}
               <${Lock} on=${f.locked}/>
               <${Marks} kind="fact" id=${f.id} label=${`${f.subject ? f.subject.name : "?"}, ${f.property.label}, ${factValue(f)}`}/>
-              ${!gone && editing !== f.id && html`<button class="btn sm quiet" onClick=${() => setEditing(f.id)}>Edit</button>`}
+              ${!gone && editing !== f.id && can("curate") && html`<button class="btn sm quiet" onClick=${() => setEditing(f.id)}>Edit</button>`}
               <${ChangelogButton} id=${f.id}/>
             </div>
             ${editing === f.id && html`<${FactEditor} f=${f} properties=${props} onDone=${() => setEditing(null)}/>`}</td>

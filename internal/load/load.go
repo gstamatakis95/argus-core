@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -19,9 +20,11 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/ingest"
 	"github.com/gstamatakis95/argus-core/internal/ingest/parse"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
+	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/ports/documents"
 	"github.com/gstamatakis95/argus-core/ports/entries"
+	"github.com/gstamatakis95/argus-core/ports/llmgateway"
 )
 
 const (
@@ -41,7 +44,7 @@ type Options struct {
 	StoreOnly bool    // store the entries and read no facts
 	Sample    int     // read this many entries only, spread evenly, and tell what all of them would cost
 	Discover  int     // entries that classes and properties are proposed from when there are none yet (40)
-	BudgetUSD float64 // the most that reading may cost, the settings' budget when zero
+	BudgetUSD float64 // the most that the load may cost, the budget of a run when zero
 	Log       func(format string, args ...any)
 }
 
@@ -82,6 +85,8 @@ type loader struct {
 	g   *ingest.Ingest
 	o   Options
 	out Report
+
+	budget, spent float64 // in dollars, of all runs of the load together
 }
 
 // Run loads a source into the scope of the context.
@@ -94,7 +99,8 @@ func Run(ctx context.Context, d *core.Domains, src entries.Source, o Options) (*
 	if err != nil {
 		return nil, err
 	}
-	l := &loader{d: d, g: g, o: o}
+	l := &loader{d: d, g: g, o: o,
+		budget: cmp.Or(o.BudgetUSD, kset.Effective(ctx).GetLlm().GetBudgetUsd(), d.LLM.Handler.Cap)}
 	start := time.Now()
 	if err := l.store(core.FollowLater(ctx), src); err != nil {
 		return &l.out, err
@@ -218,8 +224,7 @@ func (l *loader) read(ctx context.Context) (*Reading, error) {
 	out, start := &Reading{}, time.Now()
 	for failed := 0; len(some) > 0; {
 		l.o.Log("reading %d entries", len(some))
-		r, runErr := l.d.Extraction.Run(ctx, nil, "population", ids(some), &extraction.RunParams{Author: "load",
-			BudgetUSD: l.o.BudgetUSD, NoPasses: true})
+		r, runErr := l.run(ctx, "population", some)
 		if runErr != nil {
 			return out, runErr
 		}
@@ -238,7 +243,7 @@ func (l *loader) read(ctx context.Context) (*Reading, error) {
 		}
 		some = left
 		why := errors.New(store.Str(r, "error"))
-		if failed == tries || store.Str(r, "status") == "cancelled" {
+		if failed == tries || l.over(r) || store.Str(r, "status") == "cancelled" {
 			return out, fmt.Errorf("%d entries are still unread: %w", len(still), why)
 		}
 		l.o.Log("the run stopped, going on with %d entries: %v", len(some), why)
@@ -248,6 +253,23 @@ func (l *loader) read(ctx context.Context) (*Reading, error) {
 	}
 	out.Seconds = time.Since(start).Seconds()
 	return out, l.reckon(ctx, out, todo)
+}
+
+// run starts one run over some entries with what is left of the budget, and books what it cost.
+func (l *loader) run(ctx context.Context, kind string, docs []documents.Document) (store.Row, error) {
+	left := max(0, l.budget-l.spent)
+	if l.budget > 0 && left == 0 {
+		return nil, fmt.Errorf("%w: spent $%.4g of $%.4g", llmgateway.ErrBudget, l.spent, l.budget)
+	}
+	r, err := l.d.Extraction.Run(ctx, nil, kind, ids(docs), &extraction.RunParams{Author: "load",
+		BudgetUSD: left, NoPasses: true})
+	l.spent += store.Float(store.Map(store.Map(r, "stats"), "usage"), "cost_usd")
+	return r, err
+}
+
+// over tells whether a run ended because the budget did not allow another call. Another run would not get further.
+func (l *loader) over(run store.Row) bool {
+	return strings.Contains(store.Str(run, "error"), llmgateway.ErrBudget.Error())
 }
 
 // add books one run.
@@ -310,8 +332,7 @@ func (l *loader) schema(ctx context.Context, todo []documents.Document) error {
 		some = spread(todo, l.o.Discover)
 	}
 	l.o.Log("there is no ontology yet, proposing one from %d entries", len(some))
-	r, err := l.d.Extraction.Run(ctx, nil, "discovery", ids(some), &extraction.RunParams{Author: "load",
-		BudgetUSD: l.o.BudgetUSD})
+	r, err := l.run(ctx, "discovery", some)
 	if err == nil && store.Str(r, "status") != "done" {
 		err = fmt.Errorf("no ontology was found: %s", store.Str(r, "error"))
 	}

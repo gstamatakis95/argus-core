@@ -86,6 +86,8 @@ type Review interface {
 	AddRule(ctx context.Context, kind string, payload map[string]any, by, source string) (string, error)
 	ActiveRules(ctx context.Context, kind string) ([]Rule, error)
 	DeactivateRule(ctx context.Context, id string) error
+	// PurgeQuotes erases what items, suggestions and examples quote from documents that were purged.
+	PurgeQuotes(ctx context.Context, docIDs, quotes []string) error
 }
 
 // Document is what knowledge needs of a source document.

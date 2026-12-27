@@ -88,6 +88,23 @@ func TestNamesInOtherAlphabets(t *testing.T) {
 	}
 }
 
+// TestEntityKey checks which spellings are one name, and that a sign or a point can make two of them.
+func TestEntityKey(t *testing.T) {
+	for _, p := range [][2]string{{"Data Dog", "DATADOG"}, {"Acme, Inc.", "acme inc"}, {"Ticket #4711", "ticket 4711"},
+		{"Ticket#4711", "Ticket 4711"}, {"C ++", "c"}, {"Αθήνα", "ΑΘΗΝΑ"}, {"Release 1.5.", "release 1.5"},
+		{"Ben+Jerry", "Ben & Jerry"}, {"Node.js", "NodeJS"}, {"★ ★", "★★"}} {
+		if a, b := EntityKey(p[0]), EntityKey(p[1]); a != b {
+			t.Errorf("%s and %s are %q and %q", p[0], p[1], a, b)
+		}
+	}
+	for _, p := range [][2]string{{"C", "C++"}, {"C#", "C++"}, {"C", "C#"}, {"1.5", "15"}, {"C++17", "C17"},
+		{"Galaxy S8", "Galaxy S8+"}, {"★", "☆"}} {
+		if a, b := EntityKey(p[0]), EntityKey(p[1]); a == b {
+			t.Errorf("%s and %s are both %q", p[0], p[1], a)
+		}
+	}
+}
+
 // TestSimilarity checks how alike spellings are, and which of several is the closest.
 func TestSimilarity(t *testing.T) {
 	if got := Similarity("abcd", "bcde"); got != 0.75 {

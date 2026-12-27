@@ -79,8 +79,8 @@ func (l Lines) line(ctx context.Context, n int, line []byte, yield func(Entry, e
 		}
 		return yield(e, nil)
 	}
-	var in any
-	if err := json.Unmarshal(line, &in); err != nil {
+	in, err := decode(line)
+	if err != nil {
 		return bad(Entry{}, err)
 	}
 	for it := l.jq.RunWithContext(ctx, in); ; {
@@ -106,4 +106,18 @@ func (l Lines) line(ctx context.Context, n int, line []byte, yield func(Entry, e
 			return false
 		}
 	}
+}
+
+// decode reads the one value of a line. Its numbers keep all of their digits, since a long id is no float.
+func decode(line []byte) (any, error) {
+	d := json.NewDecoder(bytes.NewReader(line))
+	d.UseNumber()
+	var v any
+	if err := d.Decode(&v); err != nil {
+		return nil, err
+	}
+	if _, err := d.Token(); !errors.Is(err, io.EOF) {
+		return nil, errors.New("there is something behind the value")
+	}
+	return v, nil
 }
