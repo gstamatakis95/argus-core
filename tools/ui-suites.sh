@@ -9,7 +9,7 @@
 # UI_PG_URL (else ARGUS_TEST_DATABASE_URL) names a database the script can connect to with psql and create others
 # from. UI_OS_URL (opensearch+http://localhost:59201) is the OpenSearch they search in, without it the program decides.
 # Each suite's database has the same URL with another name. ARGUS_BIN uses a built binary instead of
-# building ./cmd/argus. UI_JOBS suites run side by side (4). After a run of every suite, tools/uicover lists the
+# building ./cmd/argus. UI_JOBS suites run side by side (4). After every suite has passed, tools/uicover lists the
 # controls that none of them used, and the run fails when there are any. Needs Go, psql, Node 18+ and Playwright
 # (NODE_PATH pointing at a node_modules with `playwright`). Screenshots go to ${UI_SHOTS:-/tmp/ui-shots}/<suite>. Exit
 # code: the number of failed suites.
@@ -47,7 +47,7 @@ db_url() {
 }
 # One suite against a fresh demo database on its own port. Returns the suite's exit code.
 run_one() {
-  local s=$1 port=$2 db="ui_$1_$2_$$" env_extra=() flags=() pid rc plugin=
+  local s=$1 port=$2 db="ui_${1//-/_}_$2_$$" env_extra=() flags=() pid rc plugin=
   [ "$s" = team ] && flags=(--alerts=false)
   # nobody signs in and the tests act as people of the demo's team, but for the suites about signing in
   case $s in signin | all-signin | password) ;; *) flags+=(--team --set sign_in.open=true) ;; esac
@@ -138,9 +138,9 @@ wait $(jobs -p | grep -vx "$cover")
 passed=$(cat "$work"/*.report | grep -c ^PASS)
 failed=$(( ${#suites[@]} - passed ))
 echo "browser suites: $passed of ${#suites[@]} passed"
-# only every suite together can use every control
-if [ $# -eq 0 ]
+# only every suite together can use every control, and only when each comes to its end
+if [ $# -eq 0 ] && [ "$failed" -eq 0 ]
 then
-  "$work/uicover" -hits "$hits" || failed=$((failed + 1))
+  "$work/uicover" -hits "$hits" || failed=1
 fi
 exit "$failed"
