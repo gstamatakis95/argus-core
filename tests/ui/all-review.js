@@ -224,7 +224,10 @@ async function suggestions({ page, base, open, calm, press, says, links, check, 
   await turnTo(value)
   await press("Accept", value)
   await says("Accepted. The fact is in the graph now.")
-  await links(() => open("review?tab=suggestions&state=accepted"))
+  await links(async () => {
+    await open("review?tab=suggestions&state=accepted")
+    await value.getByRole("link", { name: /^Open / }).waitFor()
+  })
   await agent(base, "report_wrong_answer", { question: "Who is the largest?", answer: "Nobody.", agent: "Test agent", why: "It is known." })
   const report = cards.filter({ hasText: "Who is the largest?" })
   await turnTo(report)
