@@ -16,11 +16,10 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/db/dbtest"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
-	"github.com/gstamatakis95/argus-core/internal/llmgateway/adapter"
 	"github.com/gstamatakis95/argus-core/internal/llmgateway/anthropic"
-	"github.com/gstamatakis95/argus-core/internal/llmgateway/bedrock"
 	"github.com/gstamatakis95/argus-core/internal/llmgateway/openai"
 	port "github.com/gstamatakis95/argus-core/ports/llmgateway"
+	"github.com/gstamatakis95/argus-core/ports/llmgateway/adapter"
 )
 
 // slow is a provider whose calls take a while. Each costs $0.30 and could cost $0.40.
@@ -152,7 +151,6 @@ func TestProvidersKnowTheirPrices(t *testing.T) {
 	}{
 		"claude":         {anthropic.New(anthropic.Config{}), chat, "strong", 24},
 		"unknown claude": {anthropic.New(anthropic.Config{}), chat, "claude-new", 48},
-		"bedrock":        {bedrock.WithClient(bedrock.Config{}, nil), chat, "claude-haiku-5-5", 0.6},
 		"mapped":         {open, chat, "claude-haiku-5-5", 10},
 		"embedding":      {open, embed, "claude-haiku-5-5", 1},
 	} {

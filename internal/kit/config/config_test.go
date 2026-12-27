@@ -87,7 +87,6 @@ func TestRefused(t *testing.T) {
 		"serch: {}":                                                     "serch",
 		"settings: {search: {rerank: none}}":                            "rerank",
 		"models: {providers: [{kind: gpt}]}":                            "is no kind",
-		"models: {providers: [{kind: bedrock}]}":                        "needs a region",
 		"models: {providers: [{kind: http}]}":                           "needs a url",
 		"models: {providers: [{kind: anthropic, name: x}]}":             "name of its own",
 		"models: {providers: [{kind: openai}, {kind: openai}]}":         "two are called",

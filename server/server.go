@@ -1,8 +1,8 @@
 // Package server is Argus core as a library: it opens every domain over one Postgres database and serves them as one
 // HTTP handler (gRPC, gRPC-Web, Connect JSON, the REST API, the workbench and MCP), with the work that goes on
 // beside it. cmd/argus is this package with core's defaults. A platform embeds it and plugs in where search
-// documents and files live (ports/search, ports/blob) and what it sends to its telemetry (ports/telemetry).
-// Everything else is core's.
+// documents and files live (ports/search, ports/blob), model providers (ports/llmgateway) and what it sends to its
+// telemetry (ports/telemetry). Everything else is core's.
 package server
 
 import (
@@ -35,6 +35,7 @@ import (
 	"github.com/gstamatakis95/argus-core/ports/documents"
 	"github.com/gstamatakis95/argus-core/ports/identity"
 	"github.com/gstamatakis95/argus-core/ports/jobs"
+	"github.com/gstamatakis95/argus-core/ports/llmgateway"
 	ports "github.com/gstamatakis95/argus-core/ports/operations"
 	"github.com/gstamatakis95/argus-core/ports/rerank"
 	"github.com/gstamatakis95/argus-core/ports/search"
@@ -60,6 +61,8 @@ type Options struct {
 	Secrets secrets.Store
 	// Reranker is what the reranker "service" asks to put search results in order (the one of Config).
 	Reranker rerank.Reranker
+	// Models are model providers of the host's own, next to those of Config. Their names can stand in its routes.
+	Models []llmgateway.Provider
 	// Blobs holds dropped files until they are read (the folder of Config).
 	Blobs blob.Store
 	// Static is the workbench (the copy built into the binary).
@@ -105,7 +108,8 @@ type Server struct {
 // Open opens every domain, applying pending migrations.
 func Open(ctx context.Context, o Options) (*Server, error) {
 	d, err := core.Open(ctx, core.Options{URL: o.DatabaseURL, Config: o.Config, SettingsTTL: o.SettingsTTL,
-		Blobs: o.Blobs, Documents: o.Documents, Index: o.Index, Secrets: o.Secrets, Reranker: o.Reranker})
+		Blobs: o.Blobs, Documents: o.Documents, Index: o.Index, Secrets: o.Secrets, Reranker: o.Reranker,
+		Models: o.Models})
 	if err != nil {
 		return nil, err
 	}

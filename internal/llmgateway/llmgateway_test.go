@@ -27,12 +27,12 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
-	"github.com/gstamatakis95/argus-core/internal/llmgateway/adapter"
 	"github.com/gstamatakis95/argus-core/internal/llmgateway/anthropic"
 	"github.com/gstamatakis95/argus-core/internal/llmgateway/hash"
 	"github.com/gstamatakis95/argus-core/internal/llmgateway/httpjson"
 	"github.com/gstamatakis95/argus-core/internal/llmgateway/openai"
 	port "github.com/gstamatakis95/argus-core/ports/llmgateway"
+	"github.com/gstamatakis95/argus-core/ports/llmgateway/adapter"
 	"github.com/gstamatakis95/argus-core/ports/telemetry"
 )
 
@@ -254,6 +254,25 @@ func TestDecideOverHTTPProvider(t *testing.T) {
 	if _, err := c.Decide(ctx, connect.NewRequest(&gatewayv1.DecideRequest{})); connect.CodeOf(err) !=
 		connect.CodeInvalidArgument {
 		t.Fatalf("no options: %v", err)
+	}
+}
+
+// TestOwnProviders routes calls to a provider that the host brings, and refuses a second one of the same name.
+func TestOwnProviders(t *testing.T) {
+	d, err := Build(t.Context(), Options{Models: toEcho, Own: []port.Provider{echo{}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := d.Gateway.Generate(t.Context(), &gatewayv1.GenerateRequest{})
+	if err != nil || out.GetProvider() != "echo" {
+		t.Errorf("answered by %q: %v", out.GetProvider(), err)
+	}
+	for _, taken := range []Options{{Own: []port.Provider{echo{}, echo{}}},
+		{Own: []port.Provider{echo{}}, Models: config.Models{Providers: []config.Provider{
+			{Name: "echo", Kind: config.HTTP, URL: "http://127.0.0.1:1"}}}}} {
+		if _, err := Build(t.Context(), taken); err == nil || !strings.Contains(err.Error(), "two model providers") {
+			t.Errorf("two providers of one name: %v", err)
+		}
 	}
 }
 

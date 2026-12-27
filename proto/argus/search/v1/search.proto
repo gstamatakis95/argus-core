@@ -1,6 +1,6 @@
 // Search: hybrid lexical + vector search over entities, facts, terms and documents. It follows the other
 // domains' change feeds into its index (in-process locally, OpenSearch on the platform). Embeddings go through
-// the embedder port: static vectors in core, Bedrock on the platform.
+// the embedder port: static vectors in core, a model provider on the platform.
 syntax = "proto3";
 
 package argus.search.v1;

@@ -98,7 +98,7 @@ make up</pre></dd></div>
       <h2>Before you try it on real calls</h2>
       <dl class="asked">
         <div><dt>Does my data go to a model provider?</dt><dd>Only if you turn a model on. Argus works <a href={doc("without-a-model")}>from a file to an answer without one</a>, and one setting makes sure none is ever called.</dd></div>
-        <div><dt>Which models can it use?</dt><dd>Claude, models on Amazon Bedrock, any server that speaks the OpenAI API, or your own plug-in. Spending <a href={doc("llm-gateway")}>stops at a limit you set</a>.</dd></div>
+        <div><dt>Which models can it use?</dt><dd>Claude, any server that speaks the OpenAI API, or your own plug-in. Spending <a href={doc("llm-gateway")}>stops at a limit you set</a>.</dd></div>
         <div><dt>What can it read?</dt><dd>Call transcripts, PDF, Word, slides, Markdown and HTML. A scan without text is refused, because there is no text recognition.</dd></div>
         <div><dt>What if it gets something wrong?</dt><dd>Open the fact, read the sentence, and correct it. Low confidence comes first in <a href={doc("review")}>the review queue</a>, which learns from your decisions.</dd></div>
         <div><dt>Can I take my data out?</dt><dd>Yes, as OWL, SHACL, JSON Schema or JSON-LD, over REST, gRPC and SPARQL, and to your agents over MCP. <a href={`${doc("usage")}#ways-in`}>All the ways in</a></dd></div>

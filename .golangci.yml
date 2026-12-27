@@ -31,12 +31,14 @@ linters:
           deny:
             - pkg: github.com/jackc/pgx
               desc: only the Postgres adapters use the driver, everything else uses internal/kit/db
-        no-vendor-telemetry:
+        no-vendors:
           list-mode: lax
           deny:
             - pkg: go.opentelemetry.io
               desc: core reports to ports/telemetry, whose OTLP sink needs no library
             - pkg: github.com/DataDog
+              desc: features of one vendor belong in the host, such as argus-platform
+            - pkg: github.com/aws
               desc: features of one vendor belong in the host, such as argus-platform
         document-layer:
           list-mode: lax

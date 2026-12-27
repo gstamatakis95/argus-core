@@ -54,11 +54,11 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 <rect class="box plain" x="750" y="30" width="180" height="52" rx="8"/>
 <text class="strong" x="764" y="61">Anthropic</text>
 <rect class="box plain" x="750" y="96" width="180" height="52" rx="8"/>
-<text class="strong" x="764" y="127">Amazon Bedrock</text>
+<text class="strong" x="764" y="127">OpenAI and alikes</text>
 <rect class="box plain" x="750" y="162" width="180" height="52" rx="8"/>
-<text class="strong" x="764" y="193">OpenAI and alikes</text>
+<text class="strong" x="764" y="193">A plug-in</text>
 <rect class="box plain" x="750" y="228" width="180" height="52" rx="8"/>
-<text class="strong" x="764" y="259">Your own</text>
+<text class="strong" x="764" y="259">Your own, in Go</text>
 <path class="flow" d="M690 112L743 112"/>
 <path class="head" d="M0 0L-10 -5.5L-10 5.5Z" transform="translate(750 112) rotate(0)"/>
 <path class="flow" d="M750 254L697 254"/>

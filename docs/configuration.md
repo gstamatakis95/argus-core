@@ -27,7 +27,7 @@ Argus reads all of it once, when it starts. A name that does not exist stops the
 | `ANTHROPIC_API_KEY` | Turns on the provider `anthropic`. |
 | `OPENAI_API_KEY` | Turns on the provider `openai`. |
 
-Amazon Bedrock takes its credentials from the AWS default chain, such as an IAM role. Any other key has the name you give it in the file, with `key_env`.
+Any other key has the name you give it in the file, with `key_env`.
 
 ## The file
 
@@ -109,11 +109,6 @@ models:
       embed_model: my-embedder     # settings.llm.models.steps.embed can name another
       max_tokens_field: max_tokens
       no_effort: true              # for servers that refuse reasoning_effort
-    - kind: bedrock
-      region: eu-central-1
-      model_prefix: global.anthropic.
-      embed_model: amazon.titan-embed-text-v2:0
-      embed_dim: 1024
     - kind: plugin                 # examples/llm-plugin
       url: http://127.0.0.1:9090
 
@@ -158,7 +153,7 @@ OpenSearch holds copies only. Postgres keeps everything, and Argus builds the co
 
 ```bash
 argus demo --set settings.extraction.backend=model --set models.budget_usd=2
-argus serve --set 'models.routes={generate: [anthropic, bedrock]}'
+argus serve --set 'models.routes={generate: [anthropic, openai]}'
 ```
 
 ## Stopping

@@ -17,7 +17,7 @@ import (
 	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-core/internal/llmgateway"
-	"github.com/gstamatakis95/argus-core/internal/llmgateway/adapter"
+	"github.com/gstamatakis95/argus-core/ports/llmgateway/adapter"
 )
 
 // echo is the example provider.

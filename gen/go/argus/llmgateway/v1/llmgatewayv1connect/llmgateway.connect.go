@@ -2,7 +2,7 @@
 // output), stream, embed and decide (pick one of a closed set of options, for decision-style endpoints). Each
 // capability is routed to a provider on its own, per tenant.
 //
-// Providers are typed Go adapters registered in code (Anthropic, Bedrock, any OpenAI-compatible server), or an
+// Providers are typed Go adapters registered in code (Anthropic, any OpenAI-compatible server), or an
 // out-of-process plug-in that serves ProviderService below, written in any language. Every call passes a hook
 // chain (before_request, after_response, on_tool_call, on_error) that carries the spend ledger, budget caps,
 // observability, redaction, caching, retries and fallback.
