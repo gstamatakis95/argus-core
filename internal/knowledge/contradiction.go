@@ -434,7 +434,8 @@ func (c *contradictions) replacement(ctx context.Context, newF, oldF store.Row, 
 		return nil
 	}
 	nv, ov := store.Str(newF, "valid_from"), store.Str(oldF, "valid_from")
-	if nv != "" && ov != "" && nv < ov {
+	dated := nv != "" && ov != ""
+	if dated && nv < ov {
 		return nil
 	}
 	v, err := c.judge.Judge(ctx, cards[nid], cards[oid])
@@ -444,7 +445,7 @@ func (c *contradictions) replacement(ctx context.Context, newF, oldF store.Row, 
 	if err != nil || !v.Ended {
 		return err
 	}
-	if nv != "" && ov != "" && nv > ov {
+	if dated && nv > ov {
 		return c.apply(ctx, newF, oldF, "replacement", v.Wording, v.Confidence)
 	}
 	return c.ask(ctx, newF, oldF, "replacement", v.Wording, v.Confidence, "")

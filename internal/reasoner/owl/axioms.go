@@ -5,6 +5,7 @@ package owl
 import (
 	"errors"
 	"fmt"
+	"slices"
 
 	reasonerv1 "github.com/gstamatakis95/argus-core/gen/go/argus/reasoner/v1"
 	"github.com/gstamatakis95/argus-core/internal/kit/rdf"
@@ -395,6 +396,26 @@ func (r *reader) domain(t rdf.Triple) error {
 	return err
 }
 
+// datatypeOf gives a data property one of its datatypes: a named one, or a list of texts to choose from.
+func (r *reader) datatypeOf(property, datatype rdf.Term) error {
+	name := datatype.Value
+	var values []string
+	if datatype.Kind == rdf.BNode {
+		items, err := r.listOf(datatype, owl("oneOf"))
+		if err != nil || slices.ContainsFunc(items, func(t rdf.Term) bool { return t != rdf.L(t.Value) }) {
+			return errDatatype
+		}
+		name = Enum
+		for _, t := range items {
+			values = append(values, t.Value)
+		}
+	}
+	p := r.terms[r.term(property, data)]
+	p.Kind = data
+	p.Datatypes, p.Values = append(p.Datatypes, name), append(p.Values, values...)
+	return nil
+}
+
 // rangeOf reads rdfs:range: the datatype of a data property, or the class an object property leads to.
 func (r *reader) rangeOf(t rdf.Triple) error {
 	switch {
@@ -404,11 +425,8 @@ func (r *reader) rangeOf(t rdf.Triple) error {
 		return errInverse
 	case t.O == owl("Thing"):
 		return nil
-	case isDatatype(t.O):
-		p := r.terms[r.term(t.S, data)]
-		p.Kind = data
-		p.Datatypes = append(p.Datatypes, t.O.Value)
-		return nil
+	case r.datatype(t.O):
+		return r.datatypeOf(t.S, t.O)
 	}
 	if p := r.terms[t.S.Value]; p != nil && p.Kind == data {
 		return errDatatype

@@ -15,6 +15,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/kit/tool"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
+	"github.com/gstamatakis95/argus-core/internal/registry"
 )
 
 // memSources serves source texts from memory. A document with an empty text cannot be read.
@@ -99,6 +100,17 @@ func TestSuggestedFactWaitsForAPerson(t *testing.T) {
 		t.Errorf("evidence: %v", ev)
 	}
 	f := e.accept(id)
+	if st := store.Str(e.row(old), "status"); st != "superseded" {
+		t.Errorf("the old plan is %s", st)
+	}
+	e.movedToPro(f)
+	e.settled(id, args, f)
+}
+
+// movedToPro checks the fact that the accepted suggestion made.
+func (e *env) movedToPro(f store.Row) {
+	t := e.t
+	t.Helper()
 	if store.Str(f, "status") != "committed" || store.Str(f, "origin") != "suggested" || !store.Bool(f, "locked") ||
 		store.Str(f, "object_id") != e.ids["Pro"] || store.Str(f, "valid_from") != "2026-03-01" {
 		t.Errorf("fact: %v", f)
@@ -106,10 +118,6 @@ func TestSuggestedFactWaitsForAPerson(t *testing.T) {
 	if store.Str(store.Map(f, "features"), "suggested_by") != "Scout" {
 		t.Errorf("the fact does not name the agent: %v", f["features"])
 	}
-	if st := store.Str(e.row(old), "status"); st != "superseded" {
-		t.Errorf("the old plan is %s", st)
-	}
-	e.settled(id, args, f)
 }
 
 // settled checks what an accepted suggestion leaves behind: its quote, its status, and that it cannot come again.
@@ -132,6 +140,46 @@ func (e *env) settled(id, args string, f store.Row) {
 	}
 	if _, _, err := e.r.DecideSuggestion(e.ctx, id, "reject", "", "Dana"); !errors.Is(err, ErrInvalid) {
 		t.Errorf("a decided suggestion was decided again: %v", err)
+	}
+}
+
+// TestASuggestionFollowsTheOntology accepts a suggestion made before its property was merged, and one made before it
+// was retired.
+func TestASuggestionFollowsTheOntology(t *testing.T) {
+	e := suggestEnv(t)
+	claim := func(object string) string {
+		return e.waiting("suggest_fact", `{"subject": "Acme", "property": "uses", "object": "`+object+`", "why": "w"}`)
+	}
+	e.entity("Chat", "c_feat")
+	first, second := claim("Alerts"), claim("Chat")
+	must(e.r.HumanOps(e.ctx, []registry.Op{{"op": "add_property", "id": "p_runs", "kind": "object", "label": "runs",
+		"domain": "c_acc", "range": "c_feat"}, {"op": "merge", "source": "p_uses", "target": "p_runs"}}, "Ada", ""))
+	if f := e.accept(first); store.Str(f, "property_id") != "p_runs" {
+		t.Errorf("the fact is on %v", f["property_id"])
+	}
+	must(e.r.HumanOps(e.ctx, []registry.Op{{"op": "deprecate", "target": "p_runs"}}, "Ada", ""))
+	_, _, err := e.r.DecideSuggestion(e.ctx, second, "accept", "", "Dana")
+	if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "runs") {
+		t.Errorf("onto a retired property: %v", err)
+	}
+}
+
+// TestASplitAsksWithAGuess splits a class: the part that a quote names is suggested, and the undo closes the questions.
+func TestASplitAsksWithAGuess(t *testing.T) {
+	e := suggestEnv(t)
+	e.fact("Ann", "p_works", "Acme", 0.9)
+	res := must(e.r.HumanOps(e.ctx, []registry.Op{{"op": "deprecate", "target": "p_works"}, {"op": "split",
+		"source": "c_contact", "into": []any{map[string]any{"id": "c_ann", "label": "ann"},
+			map[string]any{"id": "c_other", "label": "somebody"}}}}, "Ada", ""))
+	open := must(e.r.rows(e.ctx, Items, expr.Eq("kind", "retype")))
+	if res.Migration.Queued != 1 || len(open) != 1 || store.Map(open[0], "payload")["suggested"] != "c_ann" {
+		t.Fatalf("migration %v, items %v", res, open)
+	}
+	was := must(e.reg.Ontology(e.ctx, ""))
+	must(e.reg.Revert(e.ctx, res.ChangesetID, "Ada", false))
+	must(e.r.FollowUndo(e.ctx, was, res.ChangesetID, "Ada"))
+	if it := must(e.r.Item(e.ctx, store.Str(open[0], "id"))); store.Str(it, "status") != "superseded" {
+		t.Errorf("the question is %v", it["status"])
 	}
 }
 

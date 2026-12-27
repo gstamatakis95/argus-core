@@ -65,3 +65,19 @@ func TestObjectReferredToWithoutItsNameIsGrounded(t *testing.T) {
 		t.Fatalf("%v %d", got, dropped)
 	}
 }
+
+// TestANumberIsGroundedHoweverItsThousandsAreWritten keeps a value whose quote groups the digits with points or commas,
+// and drops one that the quote does not give.
+func TestANumberIsGroundedHoweverItsThousandsAreWritten(t *testing.T) {
+	for _, c := range []struct {
+		quote, value string
+		dropped      int
+	}{{"Acme zahlt 1.500.000 Euro.", "1500000", 0}, {"Acme pays 1,500,000 euros.", "1500000", 0},
+		{"Acme pays 1500000 euros.", "1.500.000", 0}, {"Acme pays 1.5 euros.", "15", 1}} {
+		_, dropped := ground(c.quote, &Extraction{Facts: []*RawFact{{Subject: "Acme", Predicate: "pays", Value: c.value,
+			Quote: c.quote, End: rlen(c.quote)}}})
+		if dropped != c.dropped {
+			t.Errorf("%s from %q: %d dropped", c.value, c.quote, dropped)
+		}
+	}
+}

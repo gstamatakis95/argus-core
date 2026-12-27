@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
@@ -125,7 +126,11 @@ func (r *Review) tagElement(ctx context.Context, kind, id, tag, reviewer string)
 	}
 	switch tag {
 	case "REJECTED":
-		return r.HumanOps(ctx, []registry.Op{{"op": "deprecate", "target": id}}, reviewer, "rejected in review")
+		res, err := r.HumanOps(ctx, []registry.Op{{"op": "deprecate", "target": id}}, reviewer, "rejected in review")
+		if err != nil {
+			return nil, err
+		}
+		return res.object(), nil
 	case "ACCEPTED":
 		if err := r.schema.Lock(ctx, id, reviewer); err != nil {
 			return nil, err
@@ -163,45 +168,100 @@ func (r *Review) TagMany(ctx context.Context, targets []TagTarget, tag, reviewer
 	return done, failed, nil
 }
 
+// Refused is an op that the ontology refused, and why.
+type Refused struct {
+	Op    registry.Op `json:"op"`
+	Error string      `json:"error"`
+}
+
+// Refusals lists the refused ops of a change, never nil.
+func Refusals(failed []registry.Failed) []Refused {
+	out := make([]Refused, len(failed))
+	for i, f := range failed {
+		out[i] = Refused{Op: f.Op, Error: f.Err}
+	}
+	return out
+}
+
+// Edited is what an edit of the ontology did, there and to the entities and facts that hang on it. Result has the ops
+// as they were applied.
+type Edited struct {
+	ChangesetID string           `json:"changeset_id"`
+	Applied     int              `json:"applied"`
+	Version     string           `json:"version"`
+	Failed      []Refused        `json:"failed"`
+	Migration   Migration        `json:"migration"`
+	Result      *registry.Result `json:"-"`
+}
+
+// object is an edit as the plain object that a decision answers with.
+func (e *Edited) object() map[string]any {
+	m, _ := store.Normalize(e).(map[string]any)
+	return m
+}
+
 // HumanOps applies a person's schema edits at once as an accepted change set. What they touch is locked, and
 // structure edits also steer later discovery runs (force_parent, forbid_type and forbid_property rules). An agent's
 // edits do neither, and an agent cannot lock.
-func (r *Review) HumanOps(ctx context.Context, ops []registry.Op, reviewer, rationale string) (map[string]any,
-	error) {
+func (r *Review) HumanOps(ctx context.Context, ops []registry.Op, reviewer, rationale string) (*Edited, error) {
+	return r.Edit(ctx, ops, "human", reviewer, rationale)
+}
+
+// Edit applies schema edits as one change set and brings the entities and facts in line with them, all of it or
+// nothing. Only a person's edits tag what they touched and teach the agents.
+func (r *Review) Edit(ctx context.Context, ops []registry.Op, kind, author, rationale string) (*Edited, error) {
 	if err := r.needSchema(); err != nil {
 		return nil, err
 	}
-	res, err := r.humanOps(ctx, ops, reviewer, rationale)
-	if err != nil {
-		return nil, err
-	}
-	return editResult(res), nil
-}
-
-// editResult is what an edit answers.
-func editResult(res *registry.Result) map[string]any {
-	failed := []any{}
-	for _, f := range res.Failed {
-		failed = append(failed, map[string]any{"op": f.Op, "error": f.Err})
-	}
-	return map[string]any{"changeset_id": res.ChangesetID, "applied": len(res.Applied), "version": res.Version,
-		"failed": failed, "migration": map[string]any{}}
-}
-
-// humanOps applies direct edits, tags what they touched and records the rules they teach.
-func (r *Review) humanOps(ctx context.Context, ops []registry.Op, reviewer, rationale string) (*registry.Result,
-	error) {
-	ctx = r.acting(ctx, reviewer, "human ops")
-	res, err := r.schema.Change(ctx, ops, "human", reviewer, rationale)
-	if err != nil {
-		return nil, err
-	}
-	for _, op := range res.Applied {
-		if err := r.afterHumanOp(ctx, op, reviewer); err != nil {
+	for _, op := range ops {
+		if err := MovesLater(op); err != nil {
 			return nil, err
 		}
 	}
-	return res, nil
+	var out *Edited
+	err := r.whole(ctx, func(ctx context.Context) error {
+		ctx = r.acting(ctx, author, "human ops")
+		if kind != "human" {
+			ctx = r.st.Acting(ctx, kind, author, "schema change", false)
+		}
+		res, err := r.schema.Change(ctx, ops, kind, author, rationale)
+		if err != nil {
+			return err
+		}
+		if kind == "human" {
+			if err := r.afterHumanOps(ctx, res.Applied, author); err != nil {
+				return err
+			}
+		}
+		moved, err := r.migrate(ctx, res.Applied)
+		out = &Edited{ChangesetID: res.ChangesetID, Applied: len(res.Applied), Version: res.Version,
+			Failed: Refusals(res.Failed), Migration: moved, Result: res}
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// MovesLater refuses an op that would have to move entities or facts on a later day, which nothing does.
+func MovesLater(op registry.Op) error {
+	day, err := bitemporal.NormTime(store.Str(op, "effective"))
+	if err != nil || !movesData(op) || day <= bitemporal.Today() {
+		return nil
+	}
+	return invalid("a %s cannot be planned for %s, because its entities and facts move at once. Make it on the day, "+
+		"or give the element an end with set_validity", registry.Kind(op), day)
+}
+
+// afterHumanOps tags what applied edits touched and records the rules they teach.
+func (r *Review) afterHumanOps(ctx context.Context, ops []registry.Op, reviewer string) error {
+	for _, op := range ops {
+		if err := r.afterHumanOp(ctx, op, reviewer); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // afterHumanOp tags what one applied edit touched and records the rule it teaches.

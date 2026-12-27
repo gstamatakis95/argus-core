@@ -65,6 +65,7 @@ You find them under **Review**, **Suggested by agents**. Each one says who sugge
 - The same suggestion is kept once, however often it is sent.
 - A rejected one stays rejected. The agent reads your note, and you can still accept it later.
 - An agent can have the right to suggest (`facts.suggest`) without the right to edit. The [role](people-and-access.md#roles) for that is contributor.
+- If the property was merged since, an accepted suggestion goes to the one that stayed. If it was retired, accepting is refused with the reason.
 - An accepted fact is locked like any other you confirmed, and shows which agent suggested it.
 
 ## Merging classes and properties
@@ -89,7 +90,8 @@ The screen lists the pairs that are likely the same, with the reason. No model i
 - The old name still finds it, in search and when agents read.
 - **Undo** brings the class or property back with its entities and facts. Those you moved elsewhere since stay where you put them. Undoing the change under **History** does the same.
 - **They are different** saves a rule, and nobody is asked about the two again. You find it under **Prompts and guidance**.
-- **Propose** sends the merge to the others first.
+- **Propose** sends the merge to the others first. If some of its changes can no longer be made when it is applied, the rest is, and the answer and the message to the author say what was refused and why.
+- A link and a plain value cannot be merged, and neither can a property and its opposite.
 
 Agents do the same with `list_ontology_duplicates`, `preview_ontology_merge`, `edit_ontology` and `revert_change_set`, see [For agents](agents.md). Saying that two are different, and undoing what a person did, is left to people.
 

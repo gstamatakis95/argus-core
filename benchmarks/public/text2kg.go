@@ -215,12 +215,12 @@ func sentenceScore(ps []Pred, g SentTriples, relaxed bool, tot *t2kTotals) (floa
 		}
 		got[k] = true
 		tot.pred++
-		tot.sHall += b2f(!anyIn(p.S, sent))
-		tot.oHall += b2f(!anyIn(p.O, sent))
+		tot.sHall += metrics.Float(!anyIn(p.S, sent))
+		tot.oHall += metrics.Float(!anyIn(p.O, sent))
 	}
 	var tp float64
 	for k := range got {
-		tp += b2f(want[k])
+		tp += metrics.Float(want[k])
 	}
 	return metrics.Div(tp, float64(len(got))), metrics.Div(tp, float64(len(want))), got, want
 }

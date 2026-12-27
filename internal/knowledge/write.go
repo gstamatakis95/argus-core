@@ -411,11 +411,9 @@ func (w *writer) support(ctx context.Context, a store.Row) error {
 	if err != nil {
 		return err
 	}
+	fresh := slices.DeleteFunc(slices.Clone(w.f.Evidence), func(sp Span) bool { return hasSpan(have, sp) })
 	feats := store.MapCopy(a, "features")
-	for _, sp := range w.f.Evidence {
-		if hasSpan(have, sp) {
-			continue
-		}
+	for _, sp := range fresh {
 		if _, err := w.k.AddEvidence(ctx, "assertion", id, sp); err != nil {
 			return err
 		}

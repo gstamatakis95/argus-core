@@ -231,7 +231,7 @@ var results = map[string][3]int{
 	"RL InconsistencyTest":          {11, 0, 0},
 	"RL PositiveEntailmentTest":     {17, 0, 11},
 	"RL NegativeEntailmentTest":     {3, 0, 1},
-	"beyond ConsistencyTest":        {111, 0, 28},
+	"beyond ConsistencyTest":        {112, 0, 27},
 	"beyond InconsistencyTest":      {19, 2, 3},
 	"beyond PositiveEntailmentTest": {53, 10, 53},
 	"beyond NegativeEntailmentTest": {3, 0, 3},

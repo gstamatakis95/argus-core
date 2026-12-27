@@ -24,6 +24,9 @@ var (
 	FloatForm   = regexp.MustCompile(`^([+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?|[+-]?INF|NaN)$`)
 )
 
+// Language is the pattern of a language tag.
+var Language = regexp.MustCompile(`^[a-zA-Z]{1,8}(-[a-zA-Z0-9]{1,8})*$`)
+
 // Zone is the pattern of the optional time zone at the end of a date.
 const Zone = `(Z|[+-](?:(?:0\d|1[0-3]):[0-5]\d|14:00))?$`
 

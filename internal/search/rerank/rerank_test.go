@@ -201,3 +201,17 @@ func TestParametersAreChecked(t *testing.T) {
 		t.Error("no reranker stage")
 	}
 }
+
+// TestNoRedirectIsFollowed answers with a redirect to another host, which does not get the question and the passages.
+func TestNoRedirectIsFollowed(t *testing.T) {
+	called := false
+	other := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { called = true }))
+	defer other.Close()
+	up := httptest.NewServer(http.RedirectHandler(other.URL, http.StatusTemporaryRedirect))
+	defer up.Close()
+	_, err := NewHTTP(up.URL, "cross", "secret").Rerank(t.Context(),
+		port.Request{Query: "words", Candidates: []port.Candidate{{Text: "one"}, {Text: "two"}}})
+	if err == nil || called {
+		t.Errorf("error %v, the other host was called: %v", err, called)
+	}
+}

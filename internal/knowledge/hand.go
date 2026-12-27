@@ -61,20 +61,15 @@ func (k *Knowledge) mayMerge(ctx context.Context, s, d store.Row) error {
 	if err := Yields(ctx, s); err != nil {
 		return err
 	}
-	rules, err := k.review.ActiveRules(ctx, "cannot_link")
+	apart, err := k.KeptApart(ctx)
 	if err != nil {
 		return err
 	}
-	for _, r := range rules {
-		for _, p := range [][2]store.Row{{s, d}, {d, s}} {
-			if store.Str(r.Payload, "b") != store.Str(p[1], "id") {
-				continue
-			}
-			for _, n := range namesOf(p[0]) {
-				if textutil.EntityKey(n) == store.Str(r.Payload, "a") {
-					return invalid("%s and %s were kept apart before. %s", store.Str(s, "name"), store.Str(d, "name"),
-						access.Yields)
-				}
+	for _, p := range [][2]store.Row{{s, d}, {d, s}} {
+		for _, n := range namesOf(p[0]) {
+			if apart[[2]string{textutil.EntityKey(n), store.Str(p[1], "id")}] {
+				return invalid("%s and %s were kept apart before. %s", store.Str(s, "name"), store.Str(d, "name"),
+					access.Yields)
 			}
 		}
 	}

@@ -3,13 +3,27 @@
 
 package pipeline
 
-import "golang.org/x/sync/errgroup"
+import (
+	"errors"
+	"sync"
+)
 
-// Parallel runs functions that do not depend on each other and returns the first error.
+// Parallel runs functions that do not depend on each other and returns their errors.
 func Parallel(fns ...func() error) error {
-	var g errgroup.Group
-	for _, f := range fns {
-		g.Go(f)
+	return ParallelUpTo(len(fns), fns...)
+}
+
+// ParallelUpTo is Parallel with at most n functions at the same time.
+func ParallelUpTo(n int, fns ...func() error) error {
+	errs, room := make([]error, len(fns)), make(chan struct{}, n)
+	var wg sync.WaitGroup
+	for i, f := range fns {
+		room <- struct{}{}
+		wg.Go(func() {
+			errs[i] = f()
+			<-room
+		})
 	}
-	return g.Wait()
+	wg.Wait()
+	return errors.Join(errs...)
 }

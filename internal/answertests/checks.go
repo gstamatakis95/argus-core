@@ -11,6 +11,7 @@ import (
 	"unicode"
 
 	pb "github.com/gstamatakis95/argus-core/gen/go/argus/answertests/v1"
+	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 )
 
 // The names of the checks, and the status of an answer that says it has none.
@@ -103,21 +104,21 @@ func factText(f *pb.Fact) string {
 // cites says whether a citation is an expected fact.
 func cites(c *pb.Citation, f *pb.Fact) bool {
 	property := f.Property == "" || plain(f.Property) == plain(c.Property) || plain(f.Property) == plain(c.PropertyId)
-	return c.Kind == checkFact && !c.Denied && property && plain(f.Value) == plain(c.Value) &&
+	return c.Kind == checkFact && !c.Denied && property && textutil.ValueKey(f.Value) == textutil.ValueKey(c.Value) &&
 		(f.Subject == "" || plain(f.Subject) == plain(c.Subject))
 }
 
-// plain reduces a name or value to its letters and digits in lower case, so that writing it a little differently does
-// not matter. Signs that change a number stay.
+// plain reduces a name to its letters and digits in lower case, so that writing it a little differently does not
+// matter. A plus or a hash after a letter stays, as in C++ and C#.
 func plain(s string) string {
 	var b strings.Builder
-	rs := []rune(strings.ToLower(s))
-	for i, r := range rs {
-		digit := i+1 < len(rs) && unicode.IsDigit(rs[i+1])
-		sign := digit && (r == '.' || r == '-' && (i == 0 || unicode.IsSpace(rs[i-1])))
-		if unicode.IsLetter(r) || unicode.IsDigit(r) || sign || r == '%' {
+	last := ' '
+	for _, r := range strings.ToLower(s) {
+		sign := (r == '+' || r == '#') && (unicode.IsLetter(last) || last == r)
+		if unicode.IsLetter(r) || unicode.IsDigit(r) || sign {
 			b.WriteRune(r)
 		}
+		last = r
 	}
 	return b.String()
 }

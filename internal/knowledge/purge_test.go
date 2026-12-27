@@ -38,6 +38,9 @@ func TestPurgeErasesTheWordsOfADocument(t *testing.T) {
 	must(e.k.NewSummaries(e.ctx, nil).Refresh(e.ctx, nil, false))
 	must(e.k.st.Insert(e.ctx, FactLinks, store.Row{"kind": "contradicts", "a_id": both, "b_id": wrong,
 		"reason": "replacement", "detail": "instead of SECRET", "status": "applied"}))
+	c := &contradictions{k: e.k, stats: map[string]int{}}
+	errIf(t, c.ask(e.ctx, e.row(Assertions, wrong), e.row(Assertions, both), "replacement", "instead of SECRET", 0.5,
+		"") != nil, "ask")
 
 	out := must(e.k.SourcesRemoved(e.ctx, []string{gone}, "x", "human", "ann", true))
 	errIf(t, out.PurgedVersions == 0, "no version was erased")

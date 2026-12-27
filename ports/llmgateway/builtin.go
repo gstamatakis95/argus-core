@@ -43,11 +43,13 @@ func record(call *Call, outcome string) telemetry.LLMCall {
 }
 
 // Transient marks an error worth retrying (rate limits, overload, timeouts). Limited says that the provider refused the
-// call because it gets too many, so others would be refused as well.
+// call because it gets too many, so others would be refused as well. Lost says that the provider got the request and no
+// answer came back. It may have done the work, so the call is recorded at the price of its prompt.
 type Transient struct {
 	Err        error
 	RetryAfter time.Duration
 	Limited    bool
+	Lost       bool
 }
 
 // Error describes the error.
@@ -55,6 +57,15 @@ func (t *Transient) Error() string { return "transient: " + t.Err.Error() }
 
 // Unwrap returns the cause.
 func (t *Transient) Unwrap() error { return t.Err }
+
+// lost tells whether an error is a call that the provider got and did not answer.
+func lost(err error) bool {
+	var t *Transient
+	return errors.As(err, &t) && t.Lost
+}
+
+// lostTries is how often a call is made when its answer gets lost, since each time may be paid.
+const lostTries = 2
 
 // Backoff retries transient errors with exponential backoff, then falls back to the next provider.
 type Backoff struct {
@@ -66,13 +77,18 @@ type Backoff struct {
 func (Backoff) Name() string { return "retry" }
 
 // OnError retries a transient error after base * 2^(attempt-1), or later when the provider asked for a longer wait. One
-// that asks for a second each time would otherwise use up every attempt within a few seconds.
+// that asks for a second each time would otherwise use up every attempt within a few seconds. A call whose answer got
+// lost is tried once more at most.
 func (r Backoff) OnError(_ context.Context, call *Call) (Decision, time.Duration) {
 	var t *Transient
 	if !errors.As(call.Err, &t) {
 		return Fail, 0
 	}
-	if call.Attempt >= max(1, r.Max) {
+	most := max(1, r.Max)
+	if t.Lost {
+		most = min(most, lostTries)
+	}
+	if call.Attempt >= most {
 		return Fallback, 0
 	}
 	return Retry, max(t.RetryAfter, r.Base<<(call.Attempt-1))

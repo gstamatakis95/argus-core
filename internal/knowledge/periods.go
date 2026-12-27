@@ -144,6 +144,11 @@ func (c *cascade) refit(ctx context.Context, id string) error {
 	if was != "" {
 		a["status"] = was
 	}
+	return c.fitAll(ctx, a, parts)
+}
+
+// fitAll gives a fact the first period that its evidence covers, and each further one to a fact of its own.
+func (c *cascade) fitAll(ctx context.Context, a store.Row, parts []stretch) error {
 	periods := covered(parts)
 	if err := c.fit(ctx, a, periods[0]); err != nil {
 		return err
@@ -284,33 +289,6 @@ func (c *cascade) split(ctx context.Context, a store.Row, p stretch, evs []store
 	}
 	r["id"] = id
 	return c.fit(ctx, r, p)
-}
-
-// undeny opens again what a denial that is no longer believed had ended.
-func (k *Knowledge) undeny(ctx context.Context, d store.Row) error {
-	if store.Str(d, "assertion_status") != "negated" || store.Str(d, "valid_from") == "" {
-		return nil
-	}
-	rows, err := k.rows(ctx, Assertions, expr.And(expr.Eq("subject_id", d["subject_id"]),
-		expr.Eq("property_id", d["property_id"]), expr.Eq("assertion_status", "asserted"),
-		expr.Eq("valid_to", d["valid_from"]), expr.In("status", "committed", "superseded")))
-	if err != nil {
-		return err
-	}
-	for _, a := range rows {
-		if endSource(a) != endDenied || store.Bool(a, "locked") || saysOf(a) != saysOf(d) {
-			continue
-		}
-		end, src := store.Str(store.Map(a, "features"), "kept_end"), ""
-		if end != "" {
-			src = endStated
-		}
-		if _, err := k.update(ctx, Assertions, expr.Eq("id", store.Str(a, "id")), store.Row{"valid_to": nullable(end),
-			"status": statusAt(end), "features": stampEnd(store.Map(a, "features"), src, "")}); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 // cut gives the fact being written the period its document leaves it. It returns false when the document does not hold

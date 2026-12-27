@@ -154,9 +154,8 @@ func synonymHits(pcs, gcs []*Element, cm map[string]string) (int, int) {
 	return hit, all
 }
 
-// structure is the orphan rate, redundant pairs, synonym recall and undefined properties.
-func structure(o *registry.Ontology, ls *linkState, cm map[string]string, emb *embedCache) M {
-	pcs := ls.el["pred_class"]
+// orphansOf counts the classes without a parent, a child or an instance.
+func orphansOf(o *registry.Ontology, pcs []*Element) int {
 	kids := map[string]bool{}
 	for _, c := range o.ActiveClasses() {
 		if c.Parent != nil && *c.Parent != "" {
@@ -169,6 +168,13 @@ func structure(o *registry.Ontology, ls *linkState, cm map[string]string, emb *e
 			orphans++
 		}
 	}
+	return orphans
+}
+
+// structure is the orphan rate, redundant pairs, synonym recall and undefined properties.
+func structure(o *registry.Ontology, ls *linkState, cm map[string]string, emb *embedCache) M {
+	pcs := ls.el["pred_class"]
+	orphans := orphansOf(o, pcs)
 	red := 0
 	for i, a := range pcs {
 		for _, b := range pcs[i+1:] {

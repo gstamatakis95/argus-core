@@ -15,6 +15,7 @@ import (
 	reasonerv1 "github.com/gstamatakis95/argus-core/gen/go/argus/reasoner/v1"
 	registryv1 "github.com/gstamatakis95/argus-core/gen/go/argus/registry/v1"
 	"github.com/gstamatakis95/argus-core/internal/kit/db/dbtest"
+	"github.com/gstamatakis95/argus-core/internal/kit/rdf"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/reasoner/engine"
@@ -293,3 +294,67 @@ func TestOddIDsComeBack(t *testing.T) {
 		t.Errorf("a new class: %v", got)
 	}
 }
+
+// TestOurOwnExportComesBackWhole imports an OWL export into an empty registry and exports that one.
+func TestOurOwnExportComesBackWhole(t *testing.T) {
+	o := registry.New()
+	for _, op := range []registry.Op{{"op": "add_class", "id": "c", "label": "Company"},
+		{"op": "add_property", "id": "p_code", "kind": "data", "label": "code", "domain": "c", "range": "string"},
+		{"op": "add_property", "id": "p_tier", "kind": "data", "label": "tier", "domain": "c", "range": "enum",
+			"enum_values": []any{"silver", "gold"}},
+		{"op": "add_property", "id": "p_mood", "kind": "data", "label": "mood", "domain": "c", "range": "enum"},
+		{"op": "add_property", "id": "p_fee", "kind": "data", "label": "fee", "domain": "c", "range": "money"},
+		{"op": "set_key", "target": "c", "property": "p_code"}} {
+		if _, err := o.Apply(op, "human"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	doc := registry.ToOWL(o, nil).NTriples()
+	s := withRegistry(t)
+	got := importing(t, s, &reasonerv1.ImportRequest{Document: doc})
+	if got.GetSkippedCount() != 0 || got.GetStatementCount() != 0 {
+		t.Errorf("skipped %v, statements %v", got.GetSkipped(), got.GetStatements())
+	}
+	ex, err := s.Registry.Export(context.Background(),
+		connect.NewRequest(&registryv1.ExportRequest{Scope: acme, Format: "owl"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if back := graphOf(t, string(ex.Msg.GetBody())); !slices.Equal(back, graphOf(t, doc)) {
+		t.Errorf("came back as\n%s", strings.Join(back, "\n"))
+	}
+	again := importing(t, s, &reasonerv1.ImportRequest{Document: doc})
+	if again.GetAddedCount() != 0 || again.GetSkippedCount() != 0 || again.GetStatementCount() != 0 {
+		t.Errorf("the second import did something: %v", again)
+	}
+}
+
+// graphOf is what a document says about the elements of the ontology, as comparable lines.
+func graphOf(t *testing.T, doc string) []string {
+	t.Helper()
+	g, err := rdf.ReadTurtle(doc, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return slices.DeleteFunc(g.Canonical(), func(l string) bool {
+		return !strings.HasPrefix(l, "<"+rdf.ONT) || strings.Contains(l, "versionInfo") || strings.Contains(l, rdf.REV)
+	})
+}
+
+// TestAKeyOfAClassThatWasThereIsListed imports another key for a class the registry has.
+func TestAKeyOfAClassThatWasThereIsListed(t *testing.T) {
+	s := withRegistry(t)
+	importing(t, s, &reasonerv1.ImportRequest{Document: keyed + `:Firm owl:hasKey ( :code ) .`})
+	got := importing(t, s, &reasonerv1.ImportRequest{Document: keyed + `:Firm owl:hasKey ( :name ) .`})
+	if got.GetSkippedCount() != 1 || got.GetStatementCount() != 0 || got.GetSkipped()[0].GetText() !=
+		"Firm has the key name" {
+		t.Errorf("skipped %v, statements %v", got.GetSkipped(), got.GetStatements())
+	}
+}
+
+// keyed is a class with two properties that can be its key.
+const keyed = `@prefix : <http://firms.example/#> . @prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> . @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+:Firm a owl:Class . :code a owl:DatatypeProperty ; rdfs:domain :Firm ; rdfs:range xsd:string .
+:name a owl:DatatypeProperty ; rdfs:domain :Firm ; rdfs:range xsd:string .
+`

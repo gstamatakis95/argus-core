@@ -243,6 +243,11 @@ func (c *call) q(name, def string) string {
 	return def
 }
 
+// commas splits a comma-separated parameter, without its empty parts.
+func commas(s string) []string {
+	return strings.FieldsFunc(s, func(r rune) bool { return r == ',' })
+}
+
 // qint reads an integer query parameter, which counts something and so is never negative.
 func (c *call) qint(name string, def int) (int, error) {
 	v := c.q(name, "")
@@ -392,11 +397,20 @@ func writeAnswer(w http.ResponseWriter, v any) {
 	_, _ = io.WriteString(w, raw.Body)
 }
 
+// requestID is the header of the answer with the id of the request, set by the server around this handler.
+const requestID = "X-Request-Id"
+
 // writeError maps a domain error to its status and detail. A failure because the caller left is no error in the log.
 func writeError(w http.ResponseWriter, r *http.Request, err error) {
 	code, msg := classify(err)
-	if code >= 500 && !errors.Is(r.Context().Err(), context.Canceled) {
-		slog.Error("rest", "err", err)
+	if code >= 500 {
+		id := w.Header().Get(requestID)
+		if !errors.Is(r.Context().Err(), context.Canceled) {
+			slog.Error("rest", "err", err, "request_id", id)
+		}
+		if id != "" {
+			msg += " (request " + id + ")"
+		}
 	}
 	writeJSON(w, code, detail(msg))
 }

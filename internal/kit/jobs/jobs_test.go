@@ -326,6 +326,37 @@ func TestClaimOfNothing(t *testing.T) {
 	}
 }
 
+// TestClaimOrder: each tenant gives its most urgent job that is due and of the kinds, the oldest of several, and the
+// most urgent of those come first.
+func TestClaimOrder(t *testing.T) {
+	ctx, q := context.Background(), jobstest.Store(t)
+	past := time.Now().Add(-time.Hour)
+	want := map[string]int64{}
+	for _, tenant := range []string{"a", "b", "c"} {
+		for i, j := range []jobs.Job{{Kind: "other", Priority: 9}, {Kind: "k", RunAfter: past}, {Kind: "k",
+			Priority: 5, RunAfter: time.Now().Add(time.Hour)},
+			{Kind: "k", Priority: int(tenant[0] - 'a'), RunAfter: past},
+			{Kind: "k", Priority: int(tenant[0] - 'a'), RunAfter: past.Add(-time.Minute)}} {
+			id, err := q.Enqueue(ctx, scope.Scope{Tenant: tenant, Namespace: "n"}, j)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if i == 4 {
+				want[tenant] = id
+			}
+		}
+	}
+	got, err := q.Claim(ctx, jobs.Claim{Kinds: []string{"k"}, Worker: "w", N: 2, Cap: 1, Lease: time.Minute})
+	if err != nil || len(got) != 2 {
+		t.Fatalf("claimed %v, %v", got, err)
+	}
+	for _, j := range got {
+		if j.Scope.Tenant == "a" || j.ID != want[j.Scope.Tenant] {
+			t.Errorf("claimed %+v, want one of %v but not that of a", j, want)
+		}
+	}
+}
+
 // TestDrop: the jobs of a tenant go, but for one and those that run, and other tenants keep theirs.
 func TestDrop(t *testing.T) {
 	ctx, q := context.Background(), jobstest.Store(t)

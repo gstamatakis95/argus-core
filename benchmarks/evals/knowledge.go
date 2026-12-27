@@ -321,21 +321,13 @@ func gated(m M, checks []kgate) M {
 			ok = v <= thr
 		}
 		ok = ok && has
-		passed += b2i(ok)
+		passed += metrics.Int(ok)
 		hard = hard && (ok || !g.hard)
 		gates = append(gates, M{"gate": g.name, "key": g.key, "value": m[g.key], "threshold": g.cmp + " " + g.thr,
 			"hard": g.hard, "passed": ok})
 	}
 	return M{"metrics": m, "gates": gates,
 		"summary": M{"passed": passed, "total": len(gates), "hard_gates_passed": hard}}
-}
-
-// b2i is 1 for true.
-func b2i(b bool) int {
-	if b {
-		return 1
-	}
-	return 0
 }
 
 // precision is round(a / b, 4), or nothing when b is zero: a pass that did nothing was not right about anything.
@@ -411,7 +403,7 @@ func scorePairs(m M, merged, suggested map[[2]string]bool, same func([2]string) 
 	count := func(ps map[[2]string]bool, f func([2]string) bool) int {
 		n := 0
 		for p := range ps {
-			n += b2i(f(p))
+			n += metrics.Int(f(p))
 		}
 		return n
 	}
@@ -423,7 +415,7 @@ func scorePairs(m M, merged, suggested map[[2]string]bool, same func([2]string) 
 		case "merge":
 			trueDup[k] = true
 			strong++
-			strongHit += b2i(merged[k])
+			strongHit += metrics.Int(merged[k])
 		case "find":
 			trueDup[k] = true
 		default:
@@ -508,8 +500,8 @@ func (w *kworld) contradictions(m M) (map[string]int, error) {
 	return con, nil
 }
 
-// scoreRetired compares the retired and asked-about facts with the planted fates.
-func scoreRetired(m M, rows map[string]store.Row, asks map[string]bool, ids []string) {
+// plantedFates are the facts that have to be retired, each with its day, and those that have to be asked about.
+func plantedFates(ids []string) (map[string]string, map[string]bool) {
 	should, wantAsk := map[string]string{}, map[string]bool{}
 	for i, f := range scenarioFacts {
 		switch f.Fate {
@@ -520,6 +512,12 @@ func scoreRetired(m M, rows map[string]store.Row, asks map[string]bool, ids []st
 			should[ids[i]] = f.Fate
 		}
 	}
+	return should, wantAsk
+}
+
+// scoreRetired compares the retired and asked-about facts with the planted fates.
+func scoreRetired(m M, rows map[string]store.Row, asks map[string]bool, ids []string) {
+	should, wantAsk := plantedFates(ids)
 	retired, hit, dateOK, locked := 0, 0, 0, 0
 	wrong, missed := []any{}, []any{}
 	for i, f := range scenarioFacts {
@@ -527,10 +525,10 @@ func scoreRetired(m M, rows map[string]store.Row, asks map[string]bool, ids []st
 		isRet := store.Str(a, "status") == "superseded"
 		want, sh := should[ids[i]]
 		label := fmt.Sprintf("%s / %s (%s)", f.S, f.O, f.Status)
-		retired += b2i(isRet)
-		hit += b2i(isRet && sh)
-		dateOK += b2i(isRet && sh && store.Str(a, "valid_to") == want)
-		locked += b2i(isRet && store.Bool(a, "locked"))
+		retired += metrics.Int(isRet)
+		hit += metrics.Int(isRet && sh)
+		dateOK += metrics.Int(isRet && sh && store.Str(a, "valid_to") == want)
+		locked += metrics.Int(isRet && store.Bool(a, "locked"))
 		if isRet && !sh {
 			wrong = append(wrong, label)
 		}
@@ -540,7 +538,7 @@ func scoreRetired(m M, rows map[string]store.Row, asks map[string]bool, ids []st
 	}
 	askHit := 0
 	for id := range asks {
-		askHit += b2i(wantAsk[id])
+		askHit += metrics.Int(wantAsk[id])
 	}
 	m["retired"], m["asked"] = retired, len(asks)
 	m["retire_precision"] = precision(hit, retired)
@@ -596,7 +594,7 @@ func (w *kworld) summaries(m M) error {
 		for _, s := range store.List(r, "sentences") {
 			sm, _ := s.(map[string]any)
 			n++
-			backed += b2i(len(store.List(sm, "quotes")) > 0 && len(store.List(sm, "fact_ids")) > 0)
+			backed += metrics.Int(len(store.List(sm, "quotes")) > 0 && len(store.List(sm, "fact_ids")) > 0)
 			for _, id := range store.Strings(sm, "fact_ids") {
 				cited[store.Str(r, "entity_id")][id] = true
 			}
@@ -633,7 +631,7 @@ func (w *kworld) coverage(cited map[string]map[string]bool) (int, int, error) {
 		if err != nil {
 			return 0, 0, err
 		}
-		covered += b2i(cited[store.Str(subj, "id")][store.Str(a, "id")])
+		covered += metrics.Int(cited[store.Str(subj, "id")][store.Str(a, "id")])
 	}
 	return covered, live, nil
 }
@@ -671,7 +669,7 @@ func (w *kworld) inventing(cur []store.Row) (any, int, error) {
 	admitted := 0
 	for _, s := range b.Sentences {
 		txt, _ := s["text"].(string)
-		admitted += b2i(strings.Contains(txt, "churn") || strings.Contains(txt, "1999"))
+		admitted += metrics.Int(strings.Contains(txt, "churn") || strings.Contains(txt, "1999"))
 	}
 	return admitted, b.Dropped, nil
 }

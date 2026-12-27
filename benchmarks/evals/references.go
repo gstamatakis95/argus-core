@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/gstamatakis95/argus-core/benchmarks/evals/metrics"
 	"github.com/gstamatakis95/argus-core/benchmarks/evals/pipeline"
 	"github.com/gstamatakis95/argus-core/internal/extraction"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
@@ -78,11 +79,11 @@ func (c *refChat) score(w *pipeline.World) (M, error) {
 	for _, cl := range o.ActiveClasses() {
 		labels[cl.ID] = cl.Label
 		found[cl.Label] = true
-		coded += b2i(strings.ContainsAny(cl.Label, "0123456789"))
+		coded += metrics.Int(strings.ContainsAny(cl.Label, "0123456789"))
 	}
 	kinds := 0
 	for _, k := range refKinds {
-		kinds += b2i(found[k])
+		kinds += metrics.Int(found[k])
 	}
 	m := M{"id_classes": float64(coded), "kinds_found": float64(kinds) / float64(len(refKinds)),
 		"classes": len(labels)}
@@ -107,18 +108,18 @@ func (c *refChat) entities(ents []store.Row, labels map[string]string, m M) {
 				of[t] = true
 			}
 		}
-		idle += b2i(c.idle[store.Str(e, "name")])
-		single += b2i(len(of) == 1)
+		idle += metrics.Int(c.idle[store.Str(e, "name")])
+		single += metrics.Int(len(of) == 1)
 		for t := range of {
 			homes[t]++
-			right += b2i(len(of) == 1 && labels[store.Str(e, "class_id")] == t.kind)
+			right += metrics.Int(len(of) == 1 && labels[store.Str(e, "class_id")] == t.kind)
 		}
 	}
 	whole, things := 0, map[*refThing]bool{}
 	for _, t := range c.means {
 		if !things[t] {
 			things[t] = true
-			whole += b2i(homes[t] == 1)
+			whole += metrics.Int(homes[t] == 1)
 		}
 	}
 	n := float64(max(1, len(ents)-idle))

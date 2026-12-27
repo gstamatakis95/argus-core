@@ -5,7 +5,6 @@
 package rest
 
 import (
-	"cmp"
 	"fmt"
 	"net/http"
 	"reflect"
@@ -242,7 +241,7 @@ func (g *API) mergePreview(c *call) (any, error) {
 
 // tag is the review tag of an element that has none of its own when nobody looked at it.
 func (w *wb) tag(id, origin string) string {
-	return reviewOf(map[string]any{"id": id, "origin": origin}, w.c.Tags)
+	return reviewOf(id, origin, w.c.Tags)
 }
 
 // compareClasses fills the view of two classes.
@@ -379,8 +378,7 @@ func (w *wb) compareProperties(v *mergeView, src, dst *registry.PropertyDef) err
 		return err
 	}
 	v.Source, v.Target = w.propertySide(src, facts), w.propertySide(dst, facts)
-	if src.Kind != dst.Kind {
-		v.Problem = "One is a link to another entity and the other holds a plain value. They cannot be one."
+	if v.Problem = registry.MergeProblem(src, dst); v.Problem != "" {
 		return nil
 	}
 	v.Repeats, v.Clashes = meeting(facts, src.ID, dst)
@@ -456,69 +454,4 @@ func (w *wb) misfits(src, dst *registry.PropertyDef) []string {
 			"They stay as they were written.", src.Label, src.Range, dst.Label, dst.Range))
 	}
 	return out
-}
-
-// putBack moves the entities and facts of undone merges back to the class or property they came from. was is the
-// ontology before the undo. Those that somebody moved elsewhere since stay there.
-func (g *API) putBack(c *call, was *registry.Ontology, reviewer string) (*migration, error) {
-	w, err := g.load(c.ctx)
-	if err != nil {
-		return nil, err
-	}
-	rows, err := w.regRows(registry.OpLog, expr.Eq("layer", "tbox"), expr.Desc("seq"))
-	if err != nil {
-		return nil, err
-	}
-	made := map[string]store.Row{}
-	for _, r := range rows {
-		op := store.Map(r, "op")
-		src := loose.String(op["source"])
-		if registry.Kind(op) != "merge" || made[src] != nil {
-			continue
-		}
-		if mergedInto(was, src) != "" && mergedInto(w.o, src) == "" {
-			made[src] = r
-		}
-	}
-	undone := make([]string, 0, len(made))
-	for id := range made {
-		undone = append(undone, id)
-	}
-	slices.SortFunc(undone, func(a, b string) int {
-		return cmp.Compare(store.Int(made[a], "seq"), store.Int(made[b], "seq"))
-	})
-	out := &migration{}
-	for _, id := range undone {
-		if err := w.putBackOne(id, was.Resolve(id), store.Str(made[id], "created_at"), reviewer, out); err != nil {
-			return nil, err
-		}
-	}
-	return out, nil
-}
-
-// putBackOne moves back what was filed under one element when it was merged at a time.
-func (w *wb) putBackOne(id, into, at, reviewer string, out *migration) error {
-	t, col, n := knowledge.Assertions, "property_id", &out.Repointed
-	if _, ok := w.o.Classes[id]; ok {
-		t, col, n = knowledge.Entities, "class_id", &out.Retyped
-	}
-	st := w.k.Store()
-	then, err := st.Snapshot(w.ctx, t.Name, "", at, false)
-	if err != nil {
-		return err
-	}
-	seen, ids := map[string]bool{}, []any{}
-	for _, v := range then {
-		if k := store.Str(v, "id"); store.Str(store.Map(v, "data"), col) == id && !seen[k] {
-			seen[k] = true
-			ids = append(ids, k)
-		}
-	}
-	if len(ids) == 0 {
-		return nil
-	}
-	ctx := st.Acting(w.ctx, "human", reviewer, "undo merge", false)
-	moved, err := st.Update(ctx, t, expr.And(expr.In("id", ids...), expr.Eq(col, into)), "", store.Row{col: id})
-	*n += moved
-	return err
 }

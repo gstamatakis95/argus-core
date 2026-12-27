@@ -230,19 +230,21 @@ func sourcesOf(a *ask.Answer) []string {
 	return out
 }
 
+// aboutJuniper asks what is known about one customer.
+func aboutJuniper(t *testing.T, env *searchtest.Env, a *ask.Asker, o ask.Options) *ask.Answer {
+	t.Helper()
+	out, err := a.Ask(env.Ctx, ask.Request{Question: "What do we know about Juniper Retail?", Today: today, Options: o})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
 // TestOptions changes what a quick answer rests on, one option at a time.
 func TestOptions(t *testing.T) {
 	env, a := open(t)
 	on, off := true, false
-	get := func(o ask.Options) *ask.Answer {
-		t.Helper()
-		out, err := a.Ask(env.Ctx, ask.Request{Question: "What do we know about Juniper Retail?", Today: today,
-			Options: o})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return out
-	}
+	get := func(o ask.Options) *ask.Answer { return aboutJuniper(t, env, a, o) }
 	plain := get(ask.Options{})
 	a.Infer = logic{facts: []string{plain.Citations[0].ID}}
 	if again := get(ask.Options{}); again.Answer != plain.Answer || len(plain.Citations) != 4 {

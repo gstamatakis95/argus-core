@@ -40,7 +40,7 @@ func ReadSSE(r io.Reader, fn func(Event) (stop bool, err error)) error {
 		ev, data = Event{}, nil
 	}
 	if err := sc.Err(); err != nil {
-		return &llmgateway.Transient{Err: err}
+		return &llmgateway.Transient{Err: err, Lost: true}
 	}
 	if len(data) > 0 {
 		ev.Data = strings.Join(data, "\n")

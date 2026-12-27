@@ -16,13 +16,10 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/basic"
-
-	"golang.org/x/sync/errgroup"
-
 	"github.com/gstamatakis95/argus-core/benchmarks/evals/metrics"
 	"github.com/gstamatakis95/argus-core/benchmarks/evals/pipeline"
 	"github.com/gstamatakis95/argus-core/internal/extraction"
+	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 )
@@ -118,14 +115,14 @@ type timeTally struct{ right, timedRight, timed, untimedRight, untimed int }
 
 // add counts one statement.
 func (t *timeTally) add(ok, timed bool) {
-	t.right += b2i(ok)
+	t.right += metrics.Int(ok)
 	if timed {
 		t.timed++
-		t.timedRight += b2i(ok)
+		t.timedRight += metrics.Int(ok)
 		return
 	}
 	t.untimed++
-	t.untimedRight += b2i(ok)
+	t.untimedRight += metrics.Int(ok)
 }
 
 // json is the tally with its shares.
@@ -258,15 +255,14 @@ const snippetReaders = 16
 func readSnippets(ctx context.Context, w *pipeline.World, be extraction.Backend, schema *extraction.SchemaView,
 	cases []timeCase) ([][]*extraction.RawFact, error) {
 	out := make([][]*extraction.RawFact, len(cases))
-	var g errgroup.Group
-	g.SetLimit(snippetReaders)
+	reads := make([]func() error, len(cases))
 	for i, c := range cases {
-		g.Go(func() (err error) {
+		reads[i] = func() (err error) {
 			out[i], err = readSnippet(ctx, w, be, schema, c)
 			return err
-		})
+		}
 	}
-	return out, g.Wait()
+	return out, pipeline.ParallelUpTo(snippetReaders, reads...)
 }
 
 // readSnippet stores one snippet as a call and reads its facts.

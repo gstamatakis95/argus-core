@@ -94,10 +94,12 @@ Every run shows its change, its steps, what was sent and what came back.
 - **Why did it start, or not?** Open a thing and follow **Which rules started for this**. For each change you see the live rules that fit, and the reason for those that did not.
   ![Changes of one account. Next to each stands which rules fit, and why the others did not.](img/automations/why.png)
 - **Pause** a rule and its runs are held, also those that begin while it is paused. When you publish it again you choose: they go on where the change is still true, or they end.
+- **Argus itself was in trouble**, for example without its database for many hours. A run is tried 25 times and then fails with the reason, so it never waits for ever. Press **Try again** and it goes on from where it was.
 - **Two people at once.** When somebody else changed the rule after you opened it, your save is refused and nothing is lost.
 - **History** keeps every version and who published it. You can bring an old one back.
 - A rule that starts more than 500 times in an hour pauses itself, and its runs are held. So does a rule that no longer fits, for example because a class is gone.
 - A step can hand on about 1 MB. An expression that would go through more than it can handle fails the run with that message.
+- A wait can last 100 years at most.
 - Runs are kept for 90 days. Until then they also show what a source said that was deleted since.
 
 ## Is anything missed?

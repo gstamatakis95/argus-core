@@ -16,7 +16,7 @@ type span struct {
 }
 
 // makeChunks cuts a document into spans: whole speaker turns up to maxChars with one turn of overlap, or one page
-// section per chunk, long sections split on line breaks. A body with no structure is one chunk.
+// section per chunk. A turn or a section over maxChars, and a body with no structure, is cut into several.
 func makeChunks(raw parse.RawDoc, maxChars int) []span {
 	body := []rune(raw.Body)
 	var spans []span
@@ -25,8 +25,29 @@ func makeChunks(raw parse.RawDoc, maxChars int) []span {
 	} else {
 		spans = sectionChunks(raw.Segments, body, maxChars)
 	}
-	if len(spans) == 0 && !blank(body) {
-		return []span{{0, len(body)}}
+	if len(spans) == 0 {
+		return cutUp(nil, body, 0, len(body), maxChars)
+	}
+	return spans
+}
+
+// cutUp adds [a, end) to the spans, in parts of at most maxChars that end at the last line break that fits, else at
+// the last space, else where the room is used up.
+func cutUp(spans []span, body []rune, a, end, maxChars int) []span {
+	for end-a > maxChars {
+		room := slice(body, a, a+maxChars)
+		cut := lastIn(room, isBreak)
+		if cut <= 0 {
+			cut = lastIn(room, isSpace)
+		}
+		if cut <= 0 {
+			cut = maxChars - 1
+		}
+		spans = append(spans, span{a, a + cut + 1})
+		a += cut + 1
+	}
+	if !blank(slice(body, a, end)) {
+		spans = append(spans, span{a, end})
 	}
 	return spans
 }
@@ -42,11 +63,11 @@ func turnChunks(segs []parse.Segment, body []rune, maxChars, overlap int) []span
 	var spans []span
 	for i := 0; i < len(turns); {
 		j := i
-		lineStart := rfind(body, 0, turns[i].Start) + 1
+		lineStart := lastIn(slice(body, 0, turns[i].Start), isBreak) + 1
 		for j+1 < len(turns) && turns[j+1].End-lineStart <= maxChars {
 			j++
 		}
-		spans = append(spans, span{lineStart, min(len(body), turns[j].End+1)})
+		spans = cutUp(spans, body, lineStart, min(len(body), turns[j].End+1), maxChars+1)
 		if j+1 >= len(turns) {
 			break
 		}
@@ -55,41 +76,29 @@ func turnChunks(segs []parse.Segment, body []rune, maxChars, overlap int) []span
 	return spans
 }
 
-// sectionChunks gives each section a chunk, cutting long ones at the last line break that fits.
+// sectionChunks gives each section a chunk, or several when it is long.
 func sectionChunks(segs []parse.Segment, body []rune, maxChars int) []span {
 	var spans []span
 	for _, s := range segs {
-		if s.Kind != "section" {
-			continue
-		}
-		a := s.Start
-		for s.End-a > maxChars {
-			cut := rfind(body, a, min(a+maxChars, len(body)))
-			if cut > a {
-				cut++
-			} else {
-				cut = a + maxChars
-			}
-			spans = append(spans, span{a, cut})
-			a = cut
-		}
-		if !blank(slice(body, a, s.End)) {
-			spans = append(spans, span{a, s.End})
+		if s.Kind == "section" {
+			spans = cutUp(spans, body, s.Start, s.End, maxChars)
 		}
 	}
 	return spans
 }
 
-// rfind is the place of the last newline within [lo, hi), -1 when there is none.
-func rfind(body []rune, lo, hi int) int {
-	hi = min(hi, len(body))
-	for i := hi - 1; i >= max(lo, 0); i-- {
-		if body[i] == '\n' {
+// lastIn is the place of the last code point of a kind, -1 when there is none.
+func lastIn(text []rune, kind func(rune) bool) int {
+	for i := len(text) - 1; i >= 0; i-- {
+		if kind(text[i]) {
 			return i
 		}
 	}
 	return -1
 }
+
+// isBreak tells whether a code point ends a line.
+func isBreak(r rune) bool { return r == '\n' }
 
 // slice is a part of a text by code points, with its bounds clamped.
 func slice(body []rune, a, b int) []rune {

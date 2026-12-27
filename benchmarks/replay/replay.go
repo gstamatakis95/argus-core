@@ -16,16 +16,12 @@ import (
 	"sync"
 	"time"
 
-	"golang.org/x/sync/singleflight"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
 	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
 	port "github.com/gstamatakis95/argus-core/ports/llmgateway"
 )
-
-// firstGuess is what a call is assumed to cost, in dollars, until one was answered.
-const firstGuess = 0.02
 
 // spendFile holds the spend of every run that used a folder.
 const spendFile = "spend.json"
@@ -40,16 +36,14 @@ type Spend struct {
 
 // Store answers requests from a folder, and asks the model for the rest within a budget.
 type Store struct {
-	dir     string
-	live    port.Generator
-	budget  float64
-	mu      sync.Mutex
-	settled *sync.Cond
-	run     Spend
-	hits    int
-	pending int
-	dearest float64
-	once    singleflight.Group
+	dir    string
+	live   port.Generator
+	budget *Budget
+	once   Once[answered]
+
+	mu   sync.Mutex
+	run  Spend
+	hits int
 }
 
 // Open makes a store over a folder. The budget is in dollars and covers the calls of this store only.
@@ -57,8 +51,7 @@ func Open(dir string, live port.Generator, budget float64) (*Store, error) {
 	if budget <= 0 {
 		return nil, errors.New("a run with a model needs a budget above zero")
 	}
-	s := &Store{dir: dir, live: live, budget: budget, run: Spend{ByModel: map[string]float64{}}}
-	s.settled = sync.NewCond(&s.mu)
+	s := &Store{dir: dir, live: live, budget: NewBudget(budget), run: Spend{ByModel: map[string]float64{}}}
 	return s, os.MkdirAll(dir, 0o750)
 }
 
@@ -132,8 +125,7 @@ func (v *Session) Generate(ctx context.Context, req *gatewayv1.GenerateRequest) 
 	}
 	n := v.take(k)
 	file := filepath.Join(v.s.dir, k[:2], fmt.Sprintf("%s-%d.json", k, n))
-	out, err, _ := v.s.once.Do(file, func() (any, error) { return v.s.answer(ctx, file, req) })
-	a, _ := out.(answered)
+	a, err := v.s.once.Do(file, func() (answered, error) { return v.s.answer(ctx, file, req) })
 	if err != nil || !a.kept {
 		v.giveBack(k, n)
 	}
@@ -174,12 +166,16 @@ func (s *Store) answer(ctx context.Context, file string, req *gatewayv1.Generate
 			return answered{out: &out, kept: true}, nil
 		}
 	}
-	if err := s.reserve(); err != nil {
+	if err := s.budget.Reserve(); err != nil {
 		return none, err
 	}
 	out, err := s.live.Generate(ctx, req)
-	err = errors.Join(err, s.settle(req.GetModel().GetModel(), out.GetUsage().GetCostUsd(), err == nil))
+	cost := out.GetUsage().GetCostUsd()
+	s.budget.Settle(cost, err == nil)
 	if err != nil {
+		return none, err
+	}
+	if err := s.settle(req.GetModel().GetModel(), cost); err != nil {
 		return none, err
 	}
 	if !usable(out) {
@@ -192,41 +188,13 @@ func (s *Store) answer(ctx context.Context, file string, req *gatewayv1.Generate
 	return answered{out: out, kept: true}, write(file, b)
 }
 
-// reserve refuses a call that could go over the budget, counting every call under way as the dearest seen. While calls
-// are under way it waits for them, since they may turn out cheaper.
-func (s *Store) reserve() error {
+// settle records what an answered call cost, also in the total of the folder.
+func (s *Store) settle(model string, cost float64) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for {
-		each := s.dearest
-		if s.run.Calls == 0 {
-			each = firstGuess
-		}
-		if s.run.CostUSD+float64(s.pending+1)*each <= s.budget {
-			s.pending++
-			return nil
-		}
-		if s.pending == 0 {
-			return fmt.Errorf("%w: this run spent $%.2f of $%.2f and the answers are kept, so a run with a new "+
-				"budget continues from here", port.ErrBudget, s.run.CostUSD, s.budget)
-		}
-		s.settled.Wait()
-	}
-}
-
-// settle records what a call cost, also in the total of the folder.
-func (s *Store) settle(model string, cost float64, answered bool) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.pending--
-	s.settled.Broadcast()
-	if !answered {
-		return nil
-	}
 	s.run.Calls++
 	s.run.CostUSD += cost
 	s.run.ByModel[model] += cost
-	s.dearest = max(s.dearest, cost)
 	return s.keep(model, cost)
 }
 

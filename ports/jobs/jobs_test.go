@@ -93,9 +93,8 @@ func TestParkedUploadKeepsItsReason(t *testing.T) {
 	}
 }
 
-// TestDedupeUnhandledAndRequeue returns the first job for a repeated key, parks a kind nobody handles, counts the
-// table and sends the dead back.
-func TestDedupeUnhandledAndRequeue(t *testing.T) {
+// TestDedupe returns the first job for a repeated key.
+func TestDedupe(t *testing.T) {
 	ctx, q := context.Background(), open(t)
 	first, _, err := q.Enqueue(ctx, scope.Default, Job{Kind: "wiki", DedupeKey: "e1"})
 	if err != nil {
@@ -105,25 +104,35 @@ func TestDedupeUnhandledAndRequeue(t *testing.T) {
 	if err != nil || created || again.ID != first.ID {
 		t.Fatalf("repeated key gave %+v %v %v", again, created, err)
 	}
-	if n := must(q.ParkUnhandled(ctx, []string{"wiki"}))(t); n != 0 {
-		t.Fatalf("parked %d handled jobs", n)
+}
+
+// TestUnhandledAndRequeue parks a kind nobody handles, counts the table and sends the dead back.
+func TestUnhandledAndRequeue(t *testing.T) {
+	ctx, q := context.Background(), open(t)
+	first, _, err := q.Enqueue(ctx, scope.Default, Job{Kind: "wiki"})
+	if err != nil {
+		t.Fatal(err)
 	}
-	if n := must(q.ParkUnhandled(ctx, []string{"upload"}))(t); n != 1 {
-		t.Fatalf("parked %d", n)
+	counts := func(what string, n int64, err error, want int64) {
+		t.Helper()
+		if err != nil || n != want {
+			t.Fatalf("%s: %d (%v), want %d", what, n, err, want)
+		}
 	}
+	n, err := q.ParkUnhandled(ctx, []string{"wiki"})
+	counts("parked of a kind that is handled", n, err, 0)
+	n, err = q.ParkUnhandled(ctx, []string{"upload"})
+	counts("parked", n, err, 1)
 	st := must(q.Stats(ctx))(t)
 	if st[Dead].Depth != 1 || st[Ready].Depth != 0 || len(st) != len(States) {
 		t.Fatalf("stats %v", st)
 	}
-	if n := must(q.Requeue(ctx, nil, "upload"))(t); n != 0 {
-		t.Fatalf("requeued %d of another kind", n)
-	}
-	if n := must(q.Requeue(ctx, []int64{first.ID}, ""))(t); n != 1 {
-		t.Fatalf("requeued %d", n)
-	}
-	if n := must(q.Requeue(ctx, nil, ""))(t); n != 0 {
-		t.Fatalf("nothing is dead, requeued %d", n)
-	}
+	n, err = q.Requeue(ctx, nil, "upload")
+	counts("requeued of another kind", n, err, 0)
+	n, err = q.Requeue(ctx, []int64{first.ID}, "")
+	counts("requeued", n, err, 1)
+	n, err = q.Requeue(ctx, nil, "")
+	counts("requeued when nothing is dead", n, err, 0)
 	if got := must(q.Get(ctx, "default", first.ID))(t); got.State != Ready || got.Attempts != 0 {
 		t.Fatalf("requeued job %+v", got)
 	}

@@ -45,12 +45,8 @@ func (d seeder) team(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	for i, who := range []string{"Maria Keller", "Tomás Ortiz", "Priya Nair", "Maria Keller"} {
-		if i < len(busy) {
-			if err := r.SetOwner(ctx, busy[i].ID, who, "George"); err != nil {
-				return err
-			}
-		}
+	if err := owners(ctx, r, busy); err != nil {
+		return err
 	}
 	if err := assignWork(ctx, r); err != nil {
 		return err
@@ -67,6 +63,17 @@ func (d seeder) team(ctx context.Context) error {
 		return err
 	}
 	return views(ctx, r)
+}
+
+// owners gives the busiest classes to people.
+func owners(ctx context.Context, r *review.Review, busy []*registry.ClassDef) error {
+	who := []string{"Maria Keller", "Tomás Ortiz", "Priya Nair", "Maria Keller"}
+	for i, c := range busy[:min(len(who), len(busy))] {
+		if err := r.SetOwner(ctx, c.ID, who[i], "George"); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // busyClasses lists the active classes by how many entities they have, most first.

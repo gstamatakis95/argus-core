@@ -108,3 +108,22 @@ func TestAnEditThatClashesWithAPlanWaits(t *testing.T) {
 	o := must(e.reg.Ontology(e.ctx, ""))
 	failIf(t, o.Classes["c_harbour"] == nil || o.Classes["c_patron"] != nil, "classes %v", o.Classes)
 }
+
+// TestAPurgeTakesTheWordingOutOfQuestions checks a question that a fact read from a purged document raised, now and in
+// its versions, and one that such a fact is only the older side of.
+func TestAPurgeTakesTheWordingOutOfQuestions(t *testing.T) {
+	e := newEnv(t)
+	ask := func(newer, older string) string {
+		return must(e.r.AddItem(e.ctx, knowledge.Item{Kind: "contradiction", TargetID: older, Payload: map[string]any{
+			"pair": []any{newer, older}, "reason": "replacement", "detail": "instead of SECRET"}}))
+	}
+	raised, other := ask("fact_gone", "fact_left"), ask("fact_left", "fact_gone")
+	e.ok(e.r.PurgeQuotes(e.ctx, []string{"doc_gone"}, []string{"fact_gone"}, nil))
+	for id, want := range map[string]bool{raised: false, other: true} {
+		row := must(e.r.st.Get(e.ctx, Items, id))
+		past := must(e.r.st.VersionsOf(e.ctx, Items.Name, id))
+		if got := strings.Contains(fmt.Sprint(row, past), "SECRET"); got != want {
+			t.Errorf("the wording is there: %v, want %v: %v", got, want, row)
+		}
+	}
+}

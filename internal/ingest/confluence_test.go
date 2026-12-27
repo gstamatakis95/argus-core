@@ -44,6 +44,7 @@ func site(t *testing.T, next string) *httptest.Server {
 // TestConfluence reads a space, then only what changed since.
 func TestConfluence(t *testing.T) {
 	e := open(t)
+	e.g.o.PrivateHosts = true
 	srv := site(t, "/wiki/api/v2/spaces/S1/pages?cursor=2")
 	c := Confluence{BaseURL: srv.URL + "/", Email: "dana@example.com", APIToken: "tok", SpaceID: "S1"}
 	ids := must(e.g.SyncConfluence(e.ctx, c, ""))
@@ -64,6 +65,7 @@ func TestConfluence(t *testing.T) {
 // TestConfluenceStaysOnItsSite refuses a next link to another host before sending anything there.
 func TestConfluenceStaysOnItsSite(t *testing.T) {
 	e := open(t)
+	e.g.o.PrivateHosts = true
 	called := false
 	other := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { called = true }))
 	defer other.Close()
@@ -71,5 +73,19 @@ func TestConfluenceStaysOnItsSite(t *testing.T) {
 	c := Confluence{BaseURL: srv.URL, Email: "dana@example.com", APIToken: "tok", SpaceID: "S1"}
 	if _, err := e.g.SyncConfluence(e.ctx, c, ""); !errors.Is(err, ErrInvalid) || called {
 		t.Fatalf("followed a link to another site: %v %v", err, called)
+	}
+}
+
+// TestConfluenceIsOutside refuses a site inside the private network before asking it anything, however it is written.
+func TestConfluenceIsOutside(t *testing.T) {
+	e := open(t)
+	called := false
+	inside := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { called = true }))
+	defer inside.Close()
+	for _, base := range []string{inside.URL, "http://example.com", "example.com"} {
+		c := Confluence{BaseURL: base, Email: "dana@example.com", APIToken: "tok", SpaceID: "S1"}
+		if _, err := e.g.SyncConfluence(e.ctx, c, ""); !errors.Is(err, ErrInvalid) || called {
+			t.Errorf("%s: called %v, error %v", base, called, err)
+		}
 	}
 }

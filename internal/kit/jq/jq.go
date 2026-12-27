@@ -75,7 +75,11 @@ func Compile(src string, in *Type, vars Vars) (*Expr, error) {
 	for name := range vars {
 		e.vars = append(e.vars, name)
 	}
-	e.code, err = gojq.Compile(q, gojq.WithVariables(e.vars), gojq.WithEnvironLoader(func() []string { return nil }))
+	for _, put := range c.guards {
+		put()
+	}
+	e.code, err = gojq.Compile(q, gojq.WithVariables(e.vars), gojq.WithEnvironLoader(func() []string { return nil }),
+		gojq.WithFunction(meet, 1, 1, meeting), gojq.WithFunction(few, 0, 0, fewer))
 	return e, err
 }
 

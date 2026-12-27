@@ -48,7 +48,7 @@ var forms = map[string]*regexp.Regexp{
 		`^-?P((\d+Y)?(\d+M)?(\d+D)?)(T(\d+H)?(\d+M)?(\d+(\.\d+)?S)?)?$`),
 	"hexBinary":     regexp.MustCompile(`^([0-9a-fA-F]{2})*$`),
 	"dateTimeStamp": regexp.MustCompile(`(Z|[+-]\d\d:\d\d)$`),
-	"language":      regexp.MustCompile(`^[a-zA-Z]{1,8}(-[a-zA-Z0-9]{1,8})*$`),
+	"language":      xsd.Language,
 }
 
 // init adds the whole-number datatypes to the kinds.

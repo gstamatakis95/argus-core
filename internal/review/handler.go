@@ -373,9 +373,15 @@ func (h *Handler) DecideProposal(ctx context.Context, req *connect.Request[revie
 	if err != nil {
 		return nil, err
 	}
-	p, err := r.DecideProposal(ctx, m.GetProposalId(), m.GetAction(), m.GetNote(), who(m.GetAuthor()))
+	p, res, err := r.DecideProposal(ctx, m.GetProposalId(), m.GetAction(), m.GetNote(), who(m.GetAuthor()))
 	if err != nil {
 		return nil, codeOf(err)
 	}
-	return connect.NewResponse(proposalMsg(p, nil)), nil
+	var refused []string
+	if res != nil {
+		for _, f := range res.Failed {
+			refused = append(refused, f.Error)
+		}
+	}
+	return connect.NewResponse(proposalMsg(p, refused)), nil
 }

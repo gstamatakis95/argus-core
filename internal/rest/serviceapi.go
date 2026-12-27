@@ -6,6 +6,7 @@ package rest
 
 import (
 	"net/http"
+	"slices"
 	"sort"
 
 	"github.com/gstamatakis95/argus-core/ports/access"
@@ -69,7 +70,8 @@ type syncIn struct {
 	Since    string `json:"since"`
 }
 
-// syncSource answers POST /sources/sync: a folder of the server, or a Confluence space, read now.
+// syncSource answers POST /sources/sync: a folder of the server that the operator opened, or a Confluence space, read
+// now. It names the documents, and the files that could not be read.
 func (g *API) syncSource(c *call) (any, error) {
 	in := syncIn{Kind: "directory"}
 	if err := c.decode(&in); err != nil {
@@ -80,9 +82,10 @@ func (g *API) syncSource(c *call) (any, error) {
 		return nil, err
 	}
 	var ids []string
+	failed := []string{}
 	switch {
 	case in.Kind == "directory" && in.Path != "":
-		ids, err = src.SyncDirectory(c.ctx, in.Path)
+		ids, failed, err = src.SyncDirectory(c.ctx, in.Path)
 	case in.Kind == "confluence" && in.BaseURL != "" && in.Email != "" && in.APIToken != "" && in.SpaceID != "":
 		ids, err = src.SyncConfluence(c.ctx, ingest.Confluence{BaseURL: in.BaseURL, Email: in.Email,
 			APIToken: in.APIToken, SpaceID: in.SpaceID}, in.Since)
@@ -93,7 +96,7 @@ func (g *API) syncSource(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"documents": ids}, nil
+	return map[string]any{"documents": ids, "failed": failed}, nil
 }
 
 // reviewItems answers GET /review/items: the queue as rows, the most pressing first, each with what it is about.
@@ -118,18 +121,40 @@ func (g *API) reviewItems(c *call) (any, error) {
 		return nil, err
 	}
 	rows = page(rows, 0, max(limit, 0))
+	about, err := w.factsAbout(rows)
+	if err != nil {
+		return nil, err
+	}
 	for i, row := range rows {
 		it := review.Shown(row)
 		rows[i] = it
-		if err := w.describeRow(it); err != nil {
+		if err := w.describeRow(it, about[store.Str(it, "target_id")]); err != nil {
 			return nil, err
 		}
 	}
 	return scopedRows(c.ctx, rows), nil
 }
 
+// factsAbout are the facts that some review items are about, with their evidence, by id. They are read at once for all.
+func (w *wb) factsAbout(items []store.Row) (map[string]store.Row, error) {
+	ids := make([]string, len(items))
+	for i, it := range items {
+		ids[i] = store.Str(it, "target_id")
+	}
+	facts, err := w.factRows(slices.Compact(slices.Sorted(slices.Values(ids))))
+	if err != nil {
+		return nil, err
+	}
+	facts, err = w.factsWithEvidence(facts)
+	out := make(map[string]store.Row, len(facts))
+	for _, a := range facts {
+		out[store.Str(a, "id")] = a
+	}
+	return out, err
+}
+
 // describeRow adds to a review item row the fact, the entity or the pair it is about.
-func (w *wb) describeRow(it store.Row) error {
+func (w *wb) describeRow(it, fact store.Row) error {
 	kind, target := store.Str(it, "kind"), store.Str(it, "target_id")
 	payload := store.Map(it, "payload")
 	switch kind {
@@ -147,22 +172,17 @@ func (w *wb) describeRow(it store.Row) error {
 			return err
 		}
 		it["detail"] = pair
-		return w.describeFact(it, target)
+		w.describeFact(it, fact)
 	default:
-		return w.describeFact(it, target)
+		w.describeFact(it, fact)
 	}
 	return nil
 }
 
 // describeFact adds the fact of a review item with its first three pieces of evidence, when there is one.
-func (w *wb) describeFact(it store.Row, id string) error {
-	a, err := w.k.Store().Get(w.ctx, knowledge.Assertions, id)
-	if err != nil || a == nil {
-		return err
-	}
-	v, err := w.factRow(a)
-	if err != nil {
-		return err
+func (w *wb) describeFact(it, a store.Row) {
+	if a == nil {
+		return
 	}
 	var prop any
 	if p, ok := w.o.Properties[store.Str(a, "property_id")]; ok {
@@ -174,8 +194,7 @@ func (w *wb) describeFact(it store.Row, id string) error {
 	}
 	it["fact"] = map[string]any{"subject": w.entName(a["subject_id"]), "property": prop, "object": obj,
 		"assertion_status": a["assertion_status"], "state": a["status"],
-		"evidence": page(v["evidence"].([]store.Row), 0, 3)}
-	return nil
+		"evidence": page(a["evidence"].([]store.Row), 0, 3)}
 }
 
 // calibrate answers POST /review/calibrate: the confidence calibrator refitted on the verdicts so far.

@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -212,6 +213,158 @@ func TestBlankNodesOfTwoGraphsStayApart(t *testing.T) {
 		a, err := d.Query(t.Context(), query)
 		if err != nil || a.Yes != want {
 			t.Errorf("%s: %+v %v, want %v", query, a, err, want)
+		}
+	}
+}
+
+// doubling is a question that joins a value with itself n times over, with an operation of two operands.
+func doubling(n int, operation string) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "SELECT ?v%d { BIND(12345 AS ?n) BIND(STR(?n) AS ?s) BIND(%s AS ?v0) ", n,
+		map[bool]string{true: "?n", false: "?s"}[strings.Contains(operation, "*")])
+	for i := range n {
+		v := fmt.Sprintf("?v%d", i)
+		fmt.Fprintf(&b, "BIND(%s AS ?v%d) ", strings.ReplaceAll(operation, "?v", v), i+1)
+	}
+	return b.String() + "}"
+}
+
+// TestLongValues: a question whose texts double at each step is refused before it takes much memory, and a short
+// chain of the same is answered.
+func TestLongValues(t *testing.T) {
+	d := load(t)
+	for _, operation := range []string{"CONCAT(?v, ?v)", `REPLACE(?v, "(.)", "$1$1")`,
+		"COALESCE(CONCAT(?v, ?v), ?v)"} {
+		a, err := d.Query(t.Context(), doubling(4, operation))
+		if err != nil || len(a.Rows) != 1 || a.Rows[0][0] == nil || len(*a.Rows[0][0]) < 60 {
+			t.Errorf("%s, 4 times: %+v, %v", operation, a, err)
+		}
+		_, err = d.Query(t.Context(), doubling(40, operation))
+		if !errors.Is(err, sparql.ErrInvalid) || !strings.Contains(err.Error(), "MB of text") {
+			t.Errorf("%s, 40 times: %v", operation, err)
+		}
+	}
+	joined := `SELECT (GROUP_CONCAT(?a; SEPARATOR="` + strings.Repeat("x", 60000) + `") AS ?all) {
+		VALUES ?a { 1 2 3 4 5 6 7 8 9 10 11 12 } VALUES ?b { 1 2 3 4 5 6 7 8 9 10 11 12 }
+		VALUES ?c { 1 2 3 4 5 6 7 8 9 10 11 12 } }`
+	if _, err := d.Query(t.Context(), joined); !errors.Is(err, sparql.ErrInvalid) {
+		t.Errorf("a long separator: %v", err)
+	}
+	if _, err := d.Query(t.Context(), `SELECT ?x { BIND(REPLACE("a", "a", CONCAT("b", "c")) AS ?x) }`); !errors.Is(err,
+		sparql.ErrInvalid) {
+		t.Errorf("a replacement that is worked out: %v", err)
+	}
+}
+
+// facts is a graph of n facts with short values.
+func facts(t *testing.T, n int) *sparql.Data {
+	t.Helper()
+	g := rdf.NewGraph()
+	for i := range n {
+		g.Add(rdf.I(fmt.Sprintf("http://x/%d", i)), rdf.I("http://x/p"), rdf.L("v"))
+	}
+	d, err := sparql.Load(t.Context(), g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
+
+// TestLongTextInManyRows: one long text that is made once must not be copied, kept or handed back for each solution.
+// The questions put ?big, which has half a megabyte, next to 300 facts.
+func TestLongTextInManyRows(t *testing.T) {
+	d := facts(t, 300)
+	big := `BIND("` + strings.Repeat("x", 32<<10) + `" AS ?a) BIND(CONCAT(?a, ?a, ?a, ?a) AS ?b)
+		BIND(CONCAT(?b, ?b, ?b, ?b) AS ?big) `
+	type question struct{ name, text string }
+	questions := []question{
+		{"handed back", "SELECT ?s ?big { " + big + "?s ?p ?o }"},
+		{"distinct", "SELECT (COUNT(*) AS ?n) { SELECT DISTINCT ?s ?big { " + big + "?s ?p ?o } }"},
+		{"distinct, one alone", "SELECT (COUNT(*) AS ?n) { SELECT DISTINCT * { " + big + "?s ?p ?o } }"},
+		{"group", "SELECT (COUNT(*) AS ?n) { " + big + "?s ?p ?o } GROUP BY ?s ?big"},
+		{"whole solutions", "SELECT (COUNT(DISTINCT *) AS ?n) { " + big + "?s ?p ?o }"},
+		{"type", "SELECT (COUNT(?u) AS ?n) { " + big + `BIND(IRI(?big) AS ?i) ?s ?p ?o BIND(STRDT("a", ?i) AS ?u) }`},
+	}
+	for _, f := range []string{"UCASE(?big)", "LCASE(?big)", "ENCODE_FOR_URI(?big)", "SUBSTR(?big, 2)", "STR(?big)",
+		`STRBEFORE(CONCAT(?big, "y"), "y")`, `STRAFTER(?big, "x")`, `STRLANG(?big, "en")`, "IRI(?big)",
+		"TRIPLE(?s, ?p, ?big)", `IF(true, UCASE(?big), "")`, `REPLACE(?big, "y", "")`} {
+		questions = append(questions,
+			question{f + " in a row", "SELECT (COUNT(?s) AS ?n) { " + big + "?s ?p ?o BIND(" + f + " AS ?u) }"})
+	}
+	for _, f := range []string{"UCASE(?big)", "SUBSTR(?big, 2)"} {
+		questions = append(questions,
+			question{f + " in SELECT", "SELECT (COUNT(*) AS ?n) { SELECT (" + f + " AS ?u) { " + big + "?s ?p ?o } }"},
+			question{f + " in an aggregate", "SELECT (MAX(" + f + ") AS ?n) { " + big + "?s ?p ?o }"})
+	}
+	for _, q := range questions {
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		_, err := d.Query(t.Context(), q.text)
+		runtime.ReadMemStats(&after)
+		if !errors.Is(err, sparql.ErrInvalid) || !strings.Contains(err.Error(), "narrow it down") {
+			t.Errorf("%s: %v", q.name, err)
+		}
+		if mb := (after.TotalAlloc - before.TotalAlloc) >> 20; mb > 700 {
+			t.Errorf("%s: %d MB allocated", q.name, mb)
+		}
+	}
+}
+
+// TestPieceOfALongText: a short piece of a long text does not keep the long one in memory.
+func TestPieceOfALongText(t *testing.T) {
+	d := facts(t, 1000)
+	query := `SELECT (STRBEFORE(UCASE(?b), "Y") AS ?u) { BIND("axy` + strings.Repeat("x", 32<<10) + `" AS ?a)
+		BIND(CONCAT(?a, ?a, ?a, ?a) AS ?b) ?s ?p ?o }`
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	a, err := d.Query(t.Context(), query)
+	runtime.GC()
+	runtime.ReadMemStats(&after)
+	if err != nil || len(a.Rows) != 1000 || *a.Rows[0][0] != "AX" {
+		t.Fatalf("%v, %v", a, err)
+	}
+	if mb := (int64(after.HeapAlloc) - int64(before.HeapAlloc)) >> 20; mb > 20 {
+		t.Errorf("%d MB are kept for 1000 rows of two letters", mb)
+	}
+	runtime.KeepAlive(a)
+}
+
+// TestLongTextInAFilter: a long text that is gone after its use may be worked on for every solution, a longer one than
+// a megabyte may not, and neither may a long pattern.
+func TestLongTextInAFilter(t *testing.T) {
+	d := facts(t, 500)
+	long := `BIND("` + strings.Repeat("x", 32<<10) + `" AS ?a) BIND(CONCAT(?a, ?a, ?a, ?a, ?a, ?a, ?a, ?a) AS ?b) `
+	a, err := d.Query(t.Context(), "SELECT (COUNT(*) AS ?n) { "+long+"?s ?p ?o FILTER(STRLEN(UCASE(?b)) > 5) }")
+	if err != nil || *a.Rows[0][0] != "500" {
+		t.Errorf("a filter over a long text: %+v, %v", a, err)
+	}
+	for _, f := range []string{"STRLEN(CONCAT(?b, ?b, ?b, ?b, ?b)) > 5", `REGEX("a", ?a)`,
+		`REPLACE("a", ?a, "") = "a"`} {
+		if _, err := d.Query(t.Context(), "ASK { "+long+"FILTER("+f+") }"); !errors.Is(err, sparql.ErrInvalid) {
+			t.Errorf("%s: %v", f, err)
+		}
+	}
+}
+
+// TestManyRows: questions with many short values are answered as before.
+func TestManyRows(t *testing.T) {
+	d := facts(t, 20_000)
+	for query, want := range map[string]int{
+		`SELECT DISTINCT * { ?s ?p ?o }`:                                                           20_000,
+		`SELECT DISTINCT ?s ?o (UCASE(STR(?s)) AS ?u) (STRLEN(?u) AS ?n) { ?s ?p ?o }`:             20_000,
+		`SELECT ?s (COUNT(*) AS ?n) (MAX(LCASE(?o)) AS ?m) { ?s ?p ?o } GROUP BY ?s`:               20_000,
+		`SELECT (COUNT(DISTINCT *) AS ?n) (COUNT(DISTINCT ?o) AS ?m) { ?s ?p ?o }`:                 1,
+		`SELECT * { { SELECT DISTINCT ?s (STR(?o) AS ?v) (1 AS ?w) { ?s ?p ?o } } }`:               20_000,
+		`SELECT ?s { ?s ?p ?o FILTER(BOUND(?s) && !BOUND(?q) && REGEX(LCASE(STR(?s)), "^http")) }`: 20_000,
+	} {
+		a, err := d.Query(t.Context(), query)
+		if err != nil {
+			t.Errorf("%s: %v", query, err)
+			continue
+		}
+		if len(a.Rows) != want || slices.Contains(a.Vars, ".row") {
+			t.Errorf("%s: %d rows of %v, want %d", query, len(a.Rows), a.Vars, want)
 		}
 	}
 }

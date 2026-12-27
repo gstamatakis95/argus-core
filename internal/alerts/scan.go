@@ -15,6 +15,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/db"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-core/ports/telemetry"
@@ -384,11 +385,22 @@ func (a *Alerts) stamp(ctx context.Context) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), err
 }
 
+// unscanned says why nothing is looked for in a context, empty when it is.
+func unscanned(ctx context.Context) string {
+	switch {
+	case store.ViewOf(ctx) != nil:
+		return "looking at the past"
+	case scope.Visiting(ctx):
+		return "nobody made this namespace"
+	}
+	return ""
+}
+
 // Scan finds what changed since the last scan and tells the people concerned. It remembers the state from before
 // the scan, so a write that lands while it runs is looked at by the next one.
 func (a *Alerts) Scan(ctx context.Context, o ScanOptions) (ScanResult, error) {
-	if store.ViewOf(ctx) != nil {
-		return ScanResult{Skipped: "looking at the past"}, nil
+	if why := unscanned(ctx); why != "" {
+		return ScanResult{Skipped: why}, nil
 	}
 	for _, at := range []*string{&o.Today, &o.Since} {
 		t, err := bitemporal.NormTime(*at)

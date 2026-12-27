@@ -571,6 +571,23 @@ func passwords(t *testing.T, db store.Store) {
 	})
 }
 
+// readsTokens checks which of the tokens k1, k2 and k3 somebody reads.
+func readsTokens(t *testing.T, db store.Store, b store.Bind, want []string) {
+	t.Helper()
+	In(t, db, b, func(ctx context.Context, tx store.Tx) error {
+		var got []string
+		for _, id := range []string{"k1", "k2", "k3"} {
+			if k, err := tx.TokenByID(ctx, id); err == nil {
+				got = append(got, k.ID)
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%v reads %v, want %v", b, got, want)
+		}
+		return nil
+	})
+}
+
 // tokens checks who reads which token.
 func tokens(t *testing.T, db store.Store) {
 	Workspace(t, db, "acme")
@@ -584,18 +601,7 @@ func tokens(t *testing.T, db store.Store) {
 	}
 	reads := func(b store.Bind, want ...string) {
 		t.Helper()
-		In(t, db, b, func(ctx context.Context, tx store.Tx) error {
-			var got []string
-			for _, id := range []string{"k1", "k2", "k3"} {
-				if k, err := tx.TokenByID(ctx, id); err == nil {
-					got = append(got, k.ID)
-				}
-			}
-			if !slices.Equal(got, want) {
-				t.Errorf("%v reads %v, want %v", b, got, want)
-			}
-			return nil
-		})
+		readsTokens(t, db, b, want)
 	}
 	In(t, db, store.Bind{Tenant: "acme"}, func(ctx context.Context, tx store.Tx) error {
 		err := errors.Join(tx.UpsertUser(ctx, store.User{ID: "bob"}),

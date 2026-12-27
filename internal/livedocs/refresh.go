@@ -603,10 +603,14 @@ func citedIn(x *pb.Section, read []Mark) []Mark {
 	return out
 }
 
-// end gives the turn back and says how it went. A document that changed meanwhile is filed again.
+// end gives the turn back and says how it went. A document that changed meanwhile is filed again. A try that failed
+// before it knew what the ones before it had spent leaves that as it is.
 func (w *work) end(ctx context.Context) error {
 	ctx = context.WithoutCancel(ctx)
-	to := store.Row{"status": ready, "note": nil, "since": store.Now(), "spend_usd": w.spent}
+	to := store.Row{"status": ready, "note": nil, "since": store.Now()}
+	if w.spent > 0 {
+		to["spend_usd"] = w.spent
+	}
 	if w.wrote > 0 {
 		to["written_at"] = store.Now()
 	}

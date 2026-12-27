@@ -207,6 +207,19 @@ func TestDatasets(t *testing.T) {
 	if n := ok[int](l)(l.s.DeleteQuestions(l.ctx, "default", id, []string{qs[1].Id}, nil)); n != 1 {
 		t.Fatalf("deleted %d", n)
 	}
+	l.refusesBad(id)
+	l.run(&pb.StartRunRequest{DatasetId: id})
+	n, runs, err := l.s.DeleteDataset(l.ctx, "default", id, nil)
+	if err != nil || n != 2 || runs != 1 {
+		t.Fatalf("deleted %d questions, %d runs, %v", n, runs, err)
+	}
+	_, _, err = l.s.Questions(l.ctx, "default", id)
+	l.is(err, errNotFound)
+}
+
+// refusesBad puts questions into a dataset that it must not take.
+func (l *lab) refusesBad(id string) {
+	l.Helper()
 	for _, bad := range []*pb.Question{{Text: "no check"}, {Text: "", Checks: &pb.Checks{Unknown: true}},
 		{Text: "both", Checks: &pb.Checks{Unknown: true, Answer: "x"}}, {Text: "when", AsOf: "May", Checks: &pb.Checks{
 			Answer: "x"}}, {Text: "fact", Checks: &pb.Checks{Facts: []*pb.Fact{{Subject: "x"}}}},
@@ -214,15 +227,8 @@ func TestDatasets(t *testing.T) {
 		_, err := l.s.PutQuestions(l.ctx, "default", id, []*pb.Question{expects("good"), bad}, nil)
 		l.is(err, ErrInvalid)
 	}
-	_, err = l.s.PutQuestions(l.ctx, "default", id, []*pb.Question{{Id: "aqu_nope", Text: "x",
+	_, err := l.s.PutQuestions(l.ctx, "default", id, []*pb.Question{{Id: "aqu_nope", Text: "x",
 		Checks: &pb.Checks{Answer: "x"}}}, nil)
-	l.is(err, errNotFound)
-	l.run(&pb.StartRunRequest{DatasetId: id})
-	n, runs, err := l.s.DeleteDataset(l.ctx, "default", id, nil)
-	if err != nil || n != 2 || runs != 1 {
-		t.Fatalf("deleted %d questions, %d runs, %v", n, runs, err)
-	}
-	_, _, err = l.s.Questions(l.ctx, "default", id)
 	l.is(err, errNotFound)
 }
 
@@ -255,6 +261,24 @@ func TestParse(t *testing.T) {
 		"g.json": `[{"txt": 1}]`} {
 		_, err := parse(name, []byte(data))
 		l.is(err, ErrInvalid)
+	}
+}
+
+// TestValuesWithDigitsAreComparedAsWritten cites values that differ in a sign, and some that only look different.
+func TestValuesWithDigitsAreComparedAsWritten(t *testing.T) {
+	for _, x := range []struct {
+		cited, expected string
+		same            bool
+	}{{"1/2", "12", false}, {"10-20", "1020", false}, {"2026-1-12", "2026-11-2", false}, {"1,5", "15", false},
+		{"$100", "€100", false}, {"C++", "C#", false}, {">5", "<5", false}, {"12:30", "1230", false},
+		{"-5", "5", false}, {"1.5", "15", false}, {"5%", "5", false},
+		{"1,000 Seats", "1000  seats", true}, {"Acme, Inc.", "acme inc", true}, {"Acme-Corp", "acme corp", true},
+		{"C++", "c++", true}, {"1,500,000", "1500000", true}, {"5 %", "5%", true}, {"$ 100", "$100", true},
+		{"10 km", "10km", true}} {
+		c := &pb.Citation{Kind: checkFact, Subject: "Acme", Property: "seats", Value: x.cited}
+		if cites(c, &pb.Fact{Subject: "Acme", Property: "seats", Value: x.expected}) != x.same {
+			t.Errorf("cited %q, expected %q: want the same %v", x.cited, x.expected, x.same)
+		}
 	}
 }
 
@@ -302,18 +326,6 @@ func TestChecks(t *testing.T) {
 		Checks: &pb.Checks{Unknown: true}}), Grade: true})
 	if rs[0].Verdict != pb.Verdict_VERDICT_WRONG || rs[1].Verdict != pb.Verdict_VERDICT_RIGHT || l.f.graded != 0 {
 		t.Fatalf("no answer %v", rs)
-	}
-}
-
-// TestPlain covers what a different way of writing may not hide.
-func TestPlain(t *testing.T) {
-	for a, b := range map[string]string{"-5": "5", "1.5": "15", "5%": "5"} {
-		if plain(a) == plain(b) {
-			t.Errorf("%s and %s are the same", a, b)
-		}
-	}
-	if plain("Acme-Corp, Inc.") != plain("acme corp inc") {
-		t.Error("the same name written differently")
 	}
 }
 

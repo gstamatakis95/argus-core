@@ -7,6 +7,7 @@ package review
 import (
 	"fmt"
 	"math"
+	"runtime"
 	"slices"
 	"testing"
 
@@ -154,6 +155,51 @@ func TestSpotChecksTakeEveryFifthPlace(t *testing.T) {
 	got := SpotSample(ids, map[string]bool{lot[0]: true, lot[1]: true, lot[2]: true, lot[7]: true})
 	if len(got) != 3 || !got[lot[0]] || !got[lot[1]] || !got[lot[2]] {
 		t.Fatalf("spot sample %v", got)
+	}
+}
+
+// TestWhatAVerdictTeachesIsTheSumOverTheOthers compares what the queue computes over the weights of the model with the
+// plain definition over every pair of facts, before and after an answer.
+func TestWhatAVerdictTeachesIsTheSumOverTheOthers(t *testing.T) {
+	var rows []FactRow
+	for i := range 40 {
+		rows = append(rows, fact(i, fmt.Sprint("p", i%3), fmt.Sprint("w", i%7), 0.5+float64(i)/100))
+	}
+	model := Fit(nil, rows, nil)
+	x := model.design(rows)
+	noise := slices.Repeat([]float64{4}, len(x))
+	teach := newLessons(x, model.Cov, noise, 3)
+	left, cov := x, teach.cov
+	for range 3 {
+		for i := range left {
+			v, sum := left[i].quad(cov, left[i]), 0.0
+			for j := range left {
+				if c := left[j].quad(cov, left[i]); j != i {
+					sum += c * c
+				}
+			}
+			if want := 1 - math.Exp(-sum/(v+4)/3); math.Abs(teach.learn(i)-want) > 1e-9 {
+				t.Fatalf("fact %d of %d teaches %v, want %v", i, len(left), teach.learn(i), want)
+			}
+		}
+		teach.answered(len(left) - 1)
+		left = left[:len(left)-1]
+	}
+}
+
+// TestTheOrderOfManyFactsNeedsLittleMemory orders 4,000 facts, for which one number per pair would take 128 MB.
+func TestTheOrderOfManyFactsNeedsLittleMemory(t *testing.T) {
+	rows := make([]FactRow, 4000)
+	for i := range rows {
+		rows[i] = fact(i, fmt.Sprint("p", i%5), "has", 0.7)
+	}
+	model := Fit(nil, rows, nil)
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	acquisition(model, rows, DefaultWeights(), 40)
+	runtime.ReadMemStats(&after)
+	if used := (after.TotalAlloc - before.TotalAlloc) >> 20; used > 64 {
+		t.Errorf("ordering took %d MB", used)
 	}
 }
 

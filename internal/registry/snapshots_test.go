@@ -101,6 +101,12 @@ func randomOps(r *rand.Rand, next *int) []Op {
 	return ops
 }
 
+// refused says whether an undo was refused because it would break the ontology.
+func refused(err error) bool {
+	oe, ok := errors.AsType[*OpError](err)
+	return ok && oe.Code == "conflict"
+}
+
 // TestReadsEqualTheReplay makes random histories and compares reads from memory, from stored copies and from
 // nothing with the replay, at random versions, beliefs and days.
 func TestReadsEqualTheReplay(t *testing.T) {
@@ -121,7 +127,9 @@ func TestReadsEqualTheReplay(t *testing.T) {
 				versions, times = append(versions, res.Version), append(times, bitemporal.Today())
 				if i%9 == 8 {
 					at := r.IntN(len(sets))
-					_ = must(s.Revert(ctx, sets[at], "r", true))
+					if _, err := s.Revert(ctx, sets[at], "r", true); err != nil && !refused(err) {
+						t.Fatal(err)
+					}
 					sets = slices.Delete(sets, at, at+1)
 				}
 				cold := reopened(t, s)

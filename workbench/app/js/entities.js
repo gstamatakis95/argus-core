@@ -157,7 +157,10 @@ export function EntityView({ id, graph }) {
       go("entities", e.id)
       return null
     }   // followed a merge redirect
-    const patch = (body, done) => act(() => api(`/ui/entities/${e.id}`, { method: "PATCH", body: { ...body, reviewer: reviewer() } }), done)
+    const send = body => api(`/ui/entities/${e.id}`, { method: "PATCH", body: { ...body, reviewer: reviewer() } })
+    const patch = (body, done) => act(() => send(body), done)
+    // The names on screen can be older than the last change, so each change starts from those the service has.
+    const names = (change, done) => act(async () => send({ aliases: change((await api(`/ui/entities/${e.id}`)).aliases) }), done)
     const live = e.facts.filter(f => f.state === "committed" || f.state === "pending"), gone = e.facts.length - live.length
     const groups = new Map()
     for (const f of showGone ? e.facts : live) {
@@ -172,7 +175,7 @@ export function EntityView({ id, graph }) {
       <${PageHead} back=${[["Entities", href("entities")], ...e.class_path.map(c => [c.label, href("ontology", c.id)])]} title=${html`<${Editable} value=${e.name} may=${can("curate")} onSave=${v => patch({ name: v }, `Renamed to “${v}”. The old name still resolves here.`)}/> <${Lock} on=${e.locked}/>`} meta=${html`<div class="row mt2"><${StatusPicker} kind="entity" id=${e.id} status=${e.review}/>
             <${ClassSelect} classes=${graph.classes} value=${e.class_id} any=${null} may=${can("curate")} onChange=${v => act(() => api("/ui/entities/retype", { method: "POST", body: { ids: [e.id], class_id: v, reviewer: reviewer() } }), "Changed the class")}/>
             <span class="faint small">${e.origin === "agent" ? "Found by the agents" : "Added by a person"}${e.reviewed_by ? `, last reviewed by ${named(e.reviewed_by)} ${when(e.reviewed_at)}` : ""}</span></div>
-          <div class="mt2"><${Aliases} list=${e.aliases} may=${can("curate")} onAdd=${a => patch({ aliases: [...e.aliases, a] }, `“${a}” now resolves to this entity`)} onRemove=${a => patch({ aliases: e.aliases.filter(x => x !== a) }, `Removed “${a}”`)}/></div>`}>
+          <div class="mt2"><${Aliases} list=${e.aliases} may=${can("curate")} onAdd=${a => names(all => [...all, a], `“${a}” now resolves to this entity`)} onRemove=${a => names(all => all.filter(x => x !== a), `Removed “${a}”`)}/></div>`}>
       <${WatchButton} kind="entity" id=${e.id} label=${e.name}/>
         <a class="btn" href=${href("graph", null, { focus: e.id })}>Show in graph</a>
         ${can("sources.upload") && html`<button class="btn" onClick=${() => setDialog("fact")}>Add fact</button>`}

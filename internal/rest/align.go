@@ -12,7 +12,9 @@ import (
 
 	"github.com/gstamatakis95/argus-core/internal/align"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
+	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/registry"
+	"github.com/gstamatakis95/argus-core/internal/review"
 )
 
 // alignRoutes registers /ui/align*.
@@ -150,7 +152,7 @@ type taken struct {
 	ChangesetID string           `json:"changeset_id"`
 	Added       []align.BulkItem `json:"added"`
 	Matched     []align.BulkItem `json:"matched"`
-	Failed      []any            `json:"failed"`
+	Failed      []review.Refused `json:"failed"`
 }
 
 // alignTake answers POST /ui/align/take: the ontology gets the properties and kinds as one change, each matched to the
@@ -169,7 +171,7 @@ func (g *API) alignTake(c *call) (any, error) {
 	}
 	out := &taken{}
 	err = g.d.Together(c.ctx, func(ctx context.Context) error {
-		out = &taken{Added: []align.BulkItem{}, Matched: []align.BulkItem{}, Failed: []any{}}
+		out = &taken{Added: []align.BulkItem{}, Matched: []align.BulkItem{}, Failed: []review.Refused{}}
 		return g.take(ctx, a, in, out)
 	})
 	if err != nil {
@@ -184,29 +186,29 @@ func (g *API) take(ctx context.Context, a *align.Aligner, in takeIn, out *taken)
 	if err != nil {
 		return err
 	}
-	added := map[string]bool{}
+	planned, added := map[string]bool{}, map[string]bool{}
+	for _, op := range plan.Ops {
+		planned[store.Str(op, "id")] = true
+	}
 	if len(plan.Ops) > 0 {
-		res, err := g.HumanOps(ctx, plan.Ops, in.Reviewer, "taken over from "+in.Vocab)
+		res, err := g.humanOps(ctx, plan.Ops, in.Reviewer, "taken over from "+in.Vocab)
 		if err != nil {
 			return err
 		}
-		out.ChangesetID, _ = res["changeset_id"].(string)
-		out.Failed, _ = res["failed"].([]any)
-		for _, op := range plan.Ops {
-			id, _ := op["id"].(string)
-			added[id] = !failedOp(out.Failed, op)
+		out.ChangesetID, out.Failed = res.ChangesetID, res.Failed
+		for _, op := range res.Result.Applied {
+			added[store.Str(op, "id")] = true
 		}
 	}
 	for _, m := range plan.Matches {
-		isNew, planned := added[m.ElementID]
-		if planned && !isNew {
+		if planned[m.ElementID] && !added[m.ElementID] {
 			continue
 		}
 		if _, err := a.Decide(ctx, m); err != nil {
 			return err
 		}
 		item := align.BulkItem{Element: m.ElementID, Term: m.Term}
-		if planned {
+		if added[m.ElementID] {
 			out.Added = append(out.Added, item)
 		} else {
 			out.Matched = append(out.Matched, item)

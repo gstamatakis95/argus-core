@@ -196,10 +196,11 @@ func TestConversation(t *testing.T) {
 	if len(c.sessions) != 2 || c.sessions[0].ref != "conv-1-2" || !strings.Contains(c.sessions[1].body, want) {
 		t.Errorf("sessions %+v", c.sessions)
 	}
-	if len(c.questions) != 2 || c.questions[0].expected != "2022" || len(c.questions[1].evidence) != 2 {
+	if len(c.questions) != 3 || c.questions[0].expected != "2022" || len(c.questions[1].evidence) != 2 ||
+		c.questions[2].kind != public.Unsaid || c.questions[2].expected != notMentioned {
 		t.Errorf("questions %+v", c.questions)
 	}
-	if len(c.answerable(1)) != 0 || len(c.answerable(2)) != 2 {
+	if len(c.answerable(1)) != 1 || len(c.answerable(2)) != 3 {
 		t.Error("the questions need the later session")
 	}
 }
@@ -289,6 +290,25 @@ func TestReport(t *testing.T) {
 	}
 	if low, high := margin(0.9, 100); math.Abs(low-0.8256) > 0.001 || math.Abs(high-0.9448) > 0.001 {
 		t.Errorf("margin %.4f to %.4f", low, high)
+	}
+}
+
+// TestRefusals counts the questions about something that nobody said on a line of their own, and in no other number.
+func TestRefusals(t *testing.T) {
+	as := []answer{{Kind: "time", Question: "a", Verdict: right}}
+	unsaid := []answer{{Kind: public.Unsaid, Question: "b", Verdict: right},
+		{Kind: public.Unsaid, Question: "c", Verdict: wrong, Cause: madeUp}}
+	r := &report{parts: []*part{{id: "x", rounds: [][]answer{append(as, unsaid...)}}}}
+	s := r.scores()
+	if s["questions"] != 1 || s["headline"].(M)["right"] != 1.0 || len(s["kinds"].(M)) != 1 {
+		t.Errorf("scores %v", s)
+	}
+	if no := s["refused_rightly"].(M); no["questions"] != 2 || no["right"] != 1 {
+		t.Errorf("refused %v", no)
+	}
+	if text := r.markdown(nil); !strings.Contains(text, "Refused rightly: 1 of 2") ||
+		!strings.Contains(text, "1 of 1 answers are right") {
+		t.Error(text)
 	}
 }
 

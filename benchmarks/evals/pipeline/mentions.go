@@ -141,18 +141,18 @@ func linking(gm []*Mention, evPairs []MentionPair, knownBefore map[string]bool, 
 	for _, m := range gm {
 		pe, ok := matched[spanKey(m)]
 		in := goldKnown[m.Entity]
-		ig += b2i(in)
-		nng += b2i(!in)
+		ig += metrics.Int(in)
+		nng += metrics.Int(!in)
 		if !ok {
 			continue
 		}
 		if knownBefore[pe] {
 			ip++
 			lb, has := linkBefore[pe]
-			itp += b2i(in && has && lb == m.Entity)
+			itp += metrics.Int(in && has && lb == m.Entity)
 		} else {
 			nnp++
-			ntp += b2i(!in)
+			ntp += metrics.Int(!in)
 		}
 	}
 	return M{"inkb": metrics.PRF(float64(itp), float64(ip), float64(ig)),

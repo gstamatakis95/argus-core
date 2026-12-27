@@ -109,6 +109,14 @@ func Normalize(raw any, datatype string) (string, string) {
 	return "string", strings.Join(strings.Fields(low), " ")
 }
 
+// normalized is Normalize for a value of a property. One whose range is a string is read as what it looks like.
+func normalized(p Property, raw any) (string, string) {
+	if p.Range == "string" {
+		return Normalize(raw, "")
+	}
+	return Normalize(raw, p.Range)
+}
+
 // normTyped reads a date, an amount of money or a number, as the datatype allows (any when empty).
 func normTyped(s, datatype string) (string, string, bool) {
 	if datatype == "" || datatype == "date" {

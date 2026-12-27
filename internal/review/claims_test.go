@@ -78,7 +78,7 @@ func TestAnUnfinishedDecisionIsOpenedAgain(t *testing.T) {
 	e.leftBehind(Suggestions, sug, time.Hour)
 	failIf(t, e.accept(sug) == nil, "no fact came of the suggestion")
 	e.leftBehind(Proposals, prop, time.Hour)
-	done := must(e.r.DecideProposal(e.ctx, prop, "apply", "", "Maria"))
+	done, _ := must2(e.r.DecideProposal(e.ctx, prop, "apply", "", "Maria"))
 	failIf(t, store.Str(done, "status") != "applied" || store.Str(done, "changeset_id") == "", "%v", done)
 }
 
@@ -103,7 +103,7 @@ func TestARunningDecisionIsShownAsOpen(t *testing.T) {
 	failIf(t, e.waiting("suggest_fact", args) != sug, "the same suggestion was stored twice")
 	_, _, err := e.r.DecideSuggestion(e.ctx, sug, "reject", "", "Maria")
 	failIf(t, !errors.Is(err, ErrInvalid), "a second decision on the suggestion: %v", err)
-	_, err = e.r.DecideProposal(e.ctx, prop, "decline", "", "George")
+	_, _, err = e.r.DecideProposal(e.ctx, prop, "decline", "", "George")
 	failIf(t, !errors.Is(err, ErrInvalid), "a second decision on the proposal: %v", err)
 }
 

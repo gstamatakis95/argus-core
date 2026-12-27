@@ -58,8 +58,10 @@ type Job struct {
 	FinishedAt  time.Time
 }
 
-// Fill sets what a new job leaves open: an empty payload, five attempts, ready to run now.
+// Fill sets what a new job leaves open: an empty payload, five attempts, ready to run now. It takes out of the payload
+// what Postgres cannot hold.
 func (j *Job) Fill() {
+	j.Payload = storable(j.Payload)
 	if len(j.Payload) == 0 {
 		j.Payload = json.RawMessage("{}")
 	}
@@ -81,7 +83,8 @@ type Stat struct {
 }
 
 // Claim asks for work: up to N ready jobs of some kinds, at most one per tenant and never more than Cap running per
-// tenant, held by Worker for Lease.
+// tenant, held by Worker for Lease. Extend and Finish know the holder by that name only, so every claim needs a name
+// of its own, also when one process makes them all.
 type Claim struct {
 	Kinds  []string
 	Worker string
@@ -137,9 +140,10 @@ type Store interface {
 	Due(ctx context.Context, kinds []string) (bool, error)
 	// Claim takes work, after returning the expired leases of those kinds to the queue.
 	Claim(ctx context.Context, c Claim) ([]Job, error)
-	// Extend renews a lease and reports false when the worker no longer holds the job.
+	// Extend renews a lease and reports false when the claim of that name no longer holds the job.
 	Extend(ctx context.Context, id int64, worker string, lease time.Duration) (bool, error)
-	// Finish records an outcome and returns the job's new state, empty when the worker no longer holds the job.
+	// Finish records an outcome and returns the job's new state, empty when the claim of that name no longer
+	// holds the job. The check and the change are one step.
 	Finish(ctx context.Context, id int64, worker string, o Outcome) (State, error)
 	// OnReady calls wake whenever this process makes jobs ready through this store, until stop is called. It saves the
 	// wait for Due and is no promise: work that another process queued shows up in Due only. Embed a Bell to get it.

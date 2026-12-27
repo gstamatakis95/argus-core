@@ -19,7 +19,7 @@ import (
 
 const (
 	// snapshotFormat is raised when folding or the body changes, so that copies made before are ignored.
-	snapshotFormat int64 = 2
+	snapshotFormat int64 = 3
 	// anchorEvery is the least number of ops between two copies that are kept.
 	anchorEvery = 500
 	// lockOps is the lock that writers of a scope's log hold.

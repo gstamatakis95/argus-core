@@ -121,7 +121,7 @@ type timeRef struct {
 	Span       [2]int
 	Now        bool
 	Lead       string // how the question looks at it, such as since or before
-	Edge       string // which end of it is meant, such as end of
+	Edge       string // which part of it is meant, such as end of or early
 	First      string // the labels of both ends, for a range of two expressions
 	Last       string
 	in         naming // the same expression in another year, nil when its words give the year
@@ -136,15 +136,31 @@ func (r timeRef) inYear(y int) timeRef {
 	return r
 }
 
-// cut narrows the expression to its first or last day when only that end is meant.
+// cut narrows the expression to its first or last day when only that end is meant, and to its first or last third when
+// the question says early or late.
 func (r timeRef) cut() timeRef {
 	switch r.Edge {
-	case "end of", "late":
+	case "end of":
 		r.Start, r.Label = r.End.AddDate(0, 0, -1), "the end of "+r.Label
-	case "start of", "beginning of", "early":
+	case "start of", "beginning of":
 		r.End, r.Label = r.Start.AddDate(0, 0, 1), "the start of "+r.Label
+	case "early":
+		r.End, r.Label = r.third(r.Start, 1), "early "+r.Label
+	case "late":
+		r.Start, r.Label = r.third(r.End, -1), "late "+r.Label
 	}
 	return r
+}
+
+// third moves a day by a third of the expression, ahead or back: four months for a year, one month for a quarter, ten
+// days for a month.
+func (r timeRef) third(d day, sign int) day {
+	months := (r.End.Year()-r.Start.Year())*12 + int(r.End.Month()) - int(r.Start.Month())
+	if months >= 3 {
+		return shiftMonths(d, sign*months/3)
+	}
+	days := int(r.End.Sub(r.Start).Hours()) / 24
+	return d.AddDate(0, 0, sign*max(1, days/3))
 }
 
 // point tells whether the range is one day.
@@ -664,7 +680,7 @@ func knownOf(r timeRef, changes bool, intent string, tomorrow day) *TimeScope {
 	}
 	label := "at the end of " + cmp.Or(r.Last, r.Label)
 	switch {
-	case r.Edge != "":
+	case r.point() && r.Edge != "":
 		label = "at " + r.Label
 	case r.point():
 		label = "on " + r.Label
@@ -674,7 +690,7 @@ func knownOf(r timeRef, changes bool, intent string, tomorrow day) *TimeScope {
 
 // changeWindow is the window of knowledge a question about changes names.
 func changeWindow(r timeRef, since bool, tomorrow day) *TimeScope {
-	if r.Lead != "" {
+	if r.Lead != "" || r.Edge == "early" || r.Edge == "late" {
 		r = r.cut()
 	}
 	switch r.Lead {

@@ -6,6 +6,7 @@ package knowledge
 
 import (
 	"context"
+	"maps"
 	"slices"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
@@ -25,7 +26,7 @@ func (k *Knowledge) PurgeText(ctx context.Context, docIDs []string) (int, error)
 	if err != nil {
 		return 0, err
 	}
-	if err := k.review.PurgeQuotes(ctx, docIDs, sortedStrings(quotes)); err != nil {
+	if err := k.review.PurgeQuotes(ctx, docIDs, sortedStrings(facts), sortedStrings(quotes)); err != nil {
 		return 0, err
 	}
 	bare, err := k.onlyFrom(ctx, facts, docIDs)
@@ -209,6 +210,25 @@ func eraseLink(data map[string]any) store.Row {
 		return nil
 	}
 	return store.Row{"detail": erased}
+}
+
+// Unquoted is the payload of a review item without the words it repeats: its quote, and the wording that says a value
+// was replaced.
+func Unquoted(payload map[string]any) map[string]any {
+	out := maps.Clone(payload)
+	if store.Str(out, "quote") != "" {
+		out["quote"] = erased
+	}
+	if store.Str(out, "reason") == "replacement" {
+		out["detail"] = erased
+	}
+	return out
+}
+
+// RaisedBy tells whether the question of a review item is about two facts and one of some facts raised it.
+func RaisedBy(payload map[string]any, facts []string) bool {
+	pair := store.Strings(payload, "pair")
+	return len(pair) == 2 && slices.Contains(facts, pair[0])
 }
 
 // eraseSummary takes the text out of a summary that quotes one of the documents, unless a person wrote it. It has no

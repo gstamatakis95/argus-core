@@ -323,13 +323,13 @@ func (g *API) decideProposal(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	p, err := r.DecideProposal(c.ctx, c.path("id"), action, body.Note, c.actor())
+	p, done, err := r.DecideProposal(c.ctx, c.path("id"), action, body.Note, c.actor())
 	if err != nil {
 		return nil, err
 	}
 	out := map[string]any{"id": c.path("id"), "status": p["status"]}
-	if action == "apply" {
-		out["version"], out["applied"], out["failed"] = p["version_after"], len(store.List(p, "ops")), []any{}
+	if done != nil {
+		out["version"], out["applied"], out["failed"] = p["version_after"], done.Applied, done.Failed
 	}
 	return out, nil
 }

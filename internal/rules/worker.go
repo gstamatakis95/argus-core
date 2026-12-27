@@ -93,7 +93,8 @@ func (h *host) Call(ctx context.Context, q flow.Request) (any, error) {
 
 // Handle is the handler of the jobs of runs. While the settings of the scope cannot be read a run does not go on, since
 // its steps would do without the models the namespace wants. The job is tried again. So is a job that release queued
-// when it comes before release moved the held run. Dropped, it could not be made again, since its key is used.
+// when it comes before release moved the held run. Dropped, it could not be made again, since its key is used. When the
+// last try fails, so does the run.
 func (r *Rules) Handle(ctx context.Context, j jobs.Job) (json.RawMessage, error) {
 	var t ticket
 	if err := json.Unmarshal(j.Payload, &t); err != nil {
@@ -107,21 +108,30 @@ func (r *Rules) Handle(ctx context.Context, j jobs.Job) (json.RawMessage, error)
 	if err != nil || run.ID == "" {
 		return nil, err
 	}
+	err = b.take(ctx, run, t.Turn)
+	if err != nil && j.Attempts >= max(1, j.MaxAttempts) && t.Turn == run.turn {
+		err = errors.Join(err, b.giveUp(ctx, run, err.Error()))
+	}
+	return nil, err
+}
+
+// take does one turn of a run, when it is still to be done.
+func (r *Rules) take(ctx context.Context, run Run, turn int64) error {
 	switch {
-	case t.Turn < run.turn || slices.Contains([]string{RunStopped, RunFinished, RunStale}, run.State):
-		return nil, nil
-	case run.State == RunHeld && t.Turn < run.turn+released:
-		return nil, nil
-	case t.Turn > run.turn:
-		return nil, errors.New("the run has not come to this turn yet")
+	case turn < run.turn || slices.Contains([]string{RunStopped, RunFinished, RunStale}, run.State):
+		return nil
+	case run.State == RunHeld && turn < run.turn+released:
+		return nil
+	case turn > run.turn:
+		return errors.New("the run has not come to this turn yet")
 	case run.State != RunWaiting:
-		return nil, nil
+		return nil
 	}
-	ctx = b.in(ctx)
+	ctx = r.in(ctx)
 	if err := kset.Known(ctx); err != nil {
-		return nil, err
+		return err
 	}
-	return nil, b.turn(ctx, run)
+	return r.turn(ctx, run)
 }
 
 // A job is made just before its run moves to the turn of the job, so a quick worker looks again this often, this far

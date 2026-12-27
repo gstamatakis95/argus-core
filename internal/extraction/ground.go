@@ -186,20 +186,9 @@ func ground(text string, ex *Extraction) (*Extraction, int) {
 	}
 	n := rlen(text)
 	for _, f := range ex.Facts {
-		if !locate(text, ntext, n, f) {
+		if !locate(text, ntext, n, f) || !namesTarget(f, ntext, speakers) {
 			dropped++
 			continue
-		}
-		nq := textutil.NormText(f.Quote)
-		target := f.target()
-		if target != "" && !strings.Contains(nq, textutil.NormText(target)) &&
-			!strings.Contains(textutil.EntityKey(f.Quote), textutil.EntityKey(target)) {
-			referred := f.HasObject && strings.Contains(ntext, textutil.NormText(target)) &&
-				(pronounRx.search(f.Quote) != nil || speakers[target])
-			if !referred {
-				dropped++
-				continue
-			}
 		}
 		f.Context = contextOf(text, f.Start)
 		out.Facts = append(out.Facts, f)
@@ -211,6 +200,23 @@ func ground(text string, ex *Extraction) (*Extraction, int) {
 		}
 	}
 	return out, dropped
+}
+
+// namesTarget tells whether the quote of a fact names its object or value. An object that only the rest of the chunk
+// names counts when the quote refers to it with a pronoun or it is one of the speakers. A number counts with or without
+// the points between its thousands.
+func namesTarget(f *RawFact, ntext string, speakers map[string]bool) bool {
+	target := f.target()
+	if target == "" || strings.Contains(textutil.NormText(f.Quote), textutil.NormText(target)) ||
+		strings.Contains(textutil.EntityKey(f.Quote), textutil.EntityKey(target)) {
+		return true
+	}
+	if !f.HasObject {
+		return strings.Contains(textutil.EntityKey(textutil.Ungrouped(f.Quote)),
+			textutil.EntityKey(textutil.Ungrouped(target)))
+	}
+	return strings.Contains(ntext, textutil.NormText(target)) &&
+		(pronounRx.search(f.Quote) != nil || speakers[target])
 }
 
 // locate checks that a fact's quote is in the text and repairs its span, false when it is not there.

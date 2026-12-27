@@ -383,6 +383,9 @@ func (r *Review) factOf(ctx context.Context, pl map[string]any) (knowledge.Sugge
 		}
 		*id = store.Str(e, "id")
 	}
+	if err := r.renamed(ctx, &in); err != nil {
+		return in, err
+	}
 	doc := store.Str(pl, "doc_id")
 	if doc == "" {
 		return in, nil
@@ -395,6 +398,31 @@ func (r *Review) factOf(ctx context.Context, pl map[string]any) (knowledge.Sugge
 		in.Fact.Evidence = []knowledge.Span{*sp}
 	}
 	return in, nil
+}
+
+// renamed brings a suggested fact in line with the ontology of now, which may have changed since: a property or class
+// that was merged is the one it was merged into, and one that was retired cannot be used.
+func (r *Review) renamed(ctx context.Context, in *knowledge.SuggestedFact) error {
+	if err := r.needSchema(); err != nil {
+		return err
+	}
+	o, err := r.schema.Ontology(ctx)
+	if err != nil {
+		return err
+	}
+	ids := []*string{&in.Fact.PropertyID}
+	for _, e := range []*knowledge.NewEntity{in.Subject, in.Object} {
+		if e != nil {
+			ids = append(ids, &e.ClassID)
+		}
+	}
+	for _, id := range ids {
+		if *id = o.Resolve(*id); *id != "" && !inUse(o, *id) {
+			_, label, _ := elementOf(o, *id)
+			return invalid("“%s” is no longer part of the ontology, so this suggestion cannot be accepted", label)
+		}
+	}
+	return nil
 }
 
 // newEntity is the entity a payload asks to make, nil when it names one that exists.

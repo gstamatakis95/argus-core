@@ -46,6 +46,21 @@ func (n *notes) Erase(_ context.Context, s scope.Scope) error {
 	return nil
 }
 
+// entryOf is the entry of a namespace in the list of its tenant, empty when there is none.
+func entryOf(t *testing.T, s *Service, name string) Namespace {
+	t.Helper()
+	list, err := s.List(t.Context(), scope.DefaultTenant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range list {
+		if n.Name == name {
+			return n
+		}
+	}
+	return Namespace{}
+}
+
 // TestACloneReplacesNothingOfPeople: content that lands in the target while the clone waits makes the clone fail, also
 // when it is asked for again, while what a failed clone left is replaced.
 func TestACloneReplacesNothingOfPeople(t *testing.T) {
@@ -62,18 +77,7 @@ func TestACloneReplacesNothingOfPeople(t *testing.T) {
 		_, err := s.Clone(ctx, scope.Default, []Target{{Name: name}}, "Ana")
 		return err
 	}
-	entry := func(name string) Namespace {
-		list, err := s.List(ctx, scope.DefaultTenant)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, n := range list {
-			if n.Name == name {
-				return n
-			}
-		}
-		return Namespace{}
-	}
+	entry := func(name string) Namespace { return entryOf(t, s, name) }
 	run := func() {
 		if _, err := w.RunOnce(ctx); err != nil {
 			t.Fatal(err)

@@ -208,6 +208,25 @@ type Band struct {
 	Versions   []store.Row
 }
 
+// factVersions reads every version of some facts, by fact and oldest belief first.
+func (k *Knowledge) factVersions(ctx context.Context, facts []store.Row) (map[string][]store.Row, error) {
+	out := map[string][]store.Row{}
+	if len(facts) == 0 {
+		return out, nil
+	}
+	ids := make([]string, len(facts))
+	for i, f := range facts {
+		ids[i] = store.Str(f, "id")
+	}
+	all, err := k.st.RawRows(ctx, store.Versions, store.Query{
+		Where: expr.And(expr.Eq("kind", Assertions.Name), expr.In("id", ids...)),
+		Order: []expr.Order{expr.Asc("tx_from"), expr.Asc("valid_from"), expr.Asc("vid")}})
+	for _, v := range all {
+		out[store.Str(v, "id")] = append(out[store.Str(v, "id")], v)
+	}
+	return out, err
+}
+
 // Timeline returns the entity and, per property (in id order), the versions of every fact it is the subject or
 // object of.
 func (k *Knowledge) Timeline(ctx context.Context, id string) (store.Row, []Band, error) {
@@ -223,14 +242,14 @@ func (k *Knowledge) Timeline(ctx context.Context, id string) (store.Row, []Band,
 	if err != nil {
 		return nil, nil, err
 	}
+	versions, err := k.factVersions(ctx, facts)
+	if err != nil {
+		return nil, nil, err
+	}
 	byProp := map[string][]store.Row{}
 	for _, f := range facts {
-		vs, err := k.st.VersionsOf(ctx, Assertions.Name, store.Str(f, "id"))
-		if err != nil {
-			return nil, nil, err
-		}
 		p := store.Str(f, "property_id")
-		byProp[p] = append(byProp[p], vs...)
+		byProp[p] = append(byProp[p], versions[store.Str(f, "id")]...)
 	}
 	props := make([]string, 0, len(byProp))
 	for p := range byProp {

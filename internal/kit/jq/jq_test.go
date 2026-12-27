@@ -149,6 +149,37 @@ func TestTooBig(t *testing.T) {
 	}
 }
 
+// TestManyPairs: contains, index and minus on two long lists are refused at once, since the interpreter compares all
+// their pairs without a look at the time limit. On short lists they work.
+func TestManyPairs(t *testing.T) {
+	for _, src := range []string{`(.a - .b) == null`, `.a | contains($context.b)`, `(.a | index($context.b)) == null`,
+		`.t | split("") | contains(.)`, `[.a] | map(contains($context.b))`, `{x: (.a - .b)} | .x`} {
+		for n, fits := range map[int]bool{10: true, 50000: false} {
+			in := map[string]any{"t": strings.Repeat("ab", n), "a": make([]any, n), "b": make([]any, n)}
+			for i := range n {
+				in["a"].([]any)[i], in["b"].([]any)[i] = i, i+1
+			}
+			e, err := Compile(src, AnyType, Vars{"$context": AnyType})
+			if err != nil {
+				t.Fatalf("%s: %v", src, err)
+			}
+			start := time.Now()
+			_, err = e.Run(t.Context(), in, map[string]any{"$context": in}, start)
+			if (err == nil) != fits || time.Since(start) > time.Second {
+				t.Errorf("%s on %d items: %v after %s", src, n, err, time.Since(start))
+			}
+		}
+	}
+	e, err := Compile(`.t | contains($context.t)`, AnyType, Vars{"$context": AnyType})
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := map[string]any{"t": strings.Repeat("a", 1<<20)}
+	if v, err := e.Run(t.Context(), in, map[string]any{"$context": in}, time.Now()); v != true {
+		t.Errorf("a long text in a text: %v, %v", v, err)
+	}
+}
+
 // TestUnion joins what is known on two paths.
 func TestUnion(t *testing.T) {
 	u := Union(Record(map[string]*Type{"a": NumberType, "b": OneOf("x")}),

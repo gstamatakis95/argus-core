@@ -4,6 +4,7 @@
 package reasoner
 
 import (
+	"fmt"
 	"slices"
 
 	reasonerv1 "github.com/gstamatakis95/argus-core/gen/go/argus/reasoner/v1"
@@ -27,7 +28,7 @@ var datatypeOf = map[string]string{"string": "string", "normalizedString": "stri
 	"short": "integer", "byte": "integer", "nonNegativeInteger": "integer", "positiveInteger": "integer",
 	"unsignedInt": "integer", "unsignedLong": "integer", "decimal": "number", "double": "number", "float": "number",
 	"date": "date", "dateTime": "date", "boolean": "boolean", "Literal": "string", "PlainLiteral": "string",
-	"langString": "string"}
+	"langString": "string", "money": "money", owl.Enum: "enum"}
 
 // addRelations gives the registry the new relations it can hold.
 func (p *plan) addRelations(relations []*owl.Term) {
@@ -57,6 +58,7 @@ func (p *plan) addRelations(relations []*owl.Term) {
 	}
 	p.dropFunctional()
 	p.opposites(added, found)
+	p.keys()
 }
 
 // relation finds the relation a document means: by its id, or by its label among those of the same kind. In the
@@ -139,7 +141,7 @@ func (p *plan) addRelation(t *owl.Term, e *ends) *registryv1.AddProperty {
 		p.functional[t.IRI] = true
 	}
 	add := &registryv1.AddProperty{Id: id, Kind: registryKind(t.Kind), Label: label, Domain: e.domain, Range: e.rng,
-		Definition: t.Definition, Aliases: t.Aliases, Cardinality: many}
+		Definition: t.Definition, Aliases: t.Aliases, Cardinality: many, EnumValues: t.Values}
 	p.ops = append(p.ops, &registryv1.Op{Op: &registryv1.Op_AddProperty{AddProperty: add}})
 	p.added.Properties = append(p.added.Properties, &registryv1.PropertyDef{Id: id, Kind: add.GetKind(), Label: label,
 		Domain: e.domain, Range: e.rng})
@@ -173,6 +175,46 @@ func (p *plan) counts(t *owl.Term, id string, e *ends) {
 		}
 	}
 	p.skip(titled(t)+" has one value at most", "the ontology says how many values its relations have, change it there")
+}
+
+// keys gives the registry the keys it can hold: one data property it has. As a statement such a key would make two
+// entities one wherever a source has a wrong value. A class that was there before keeps the key it has.
+func (p *plan) keys() {
+	p.sts = slices.DeleteFunc(p.sts, func(st *reasonerv1.Statement) bool {
+		k := st.GetHasKey()
+		if len(k.GetProperties()) != 1 {
+			return false
+		}
+		id, key := p.name[classTerm][k.GetClass()], p.name[relationTerm][k.GetProperties()[0]]
+		if !p.held[id] || !p.isData(key) {
+			return false
+		}
+		p.key(id, key)
+		return true
+	})
+}
+
+// key sets the key of a new class, and lists one that differs from what a class of the registry has.
+func (p *plan) key(id, key string) {
+	i := slices.IndexFunc(p.v.onto.GetClasses(), func(c *registryv1.ClassDef) bool { return c.GetId() == id })
+	switch {
+	case i < 0:
+		p.ops = append(p.ops, &registryv1.Op{Op: &registryv1.Op_SetKey{
+			SetKey: &registryv1.SetKey{Target: id, Property: key}}})
+	case p.v.onto.GetClasses()[i].GetKey() != key:
+		p.skip(fmt.Sprintf("%s has the key %s", p.names.labels[classTerm][id], p.names.labels[relationTerm][key]),
+			"the ontology says what the key of its classes is, change it there")
+	}
+}
+
+// isData tells whether an id is of a data property the registry has or gets.
+func (p *plan) isData(id string) bool {
+	for _, q := range slices.Concat(p.v.onto.GetProperties(), p.added.GetProperties()) {
+		if q.GetId() == id {
+			return q.GetKind() == registryv1.PropertyKind_PROPERTY_KIND_DATA
+		}
+	}
+	return false
 }
 
 // dropFunctional removes the statements that a relation of the registry leads to one thing at most, which as a rule

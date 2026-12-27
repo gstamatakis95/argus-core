@@ -269,17 +269,8 @@ func (s *Service) retract(ctx context.Context, sc scope.Scope, m *reasonerv1.Ret
 	if err != nil {
 		return nil, err
 	}
-	gone := map[string]*reasonerv1.Statement{}
-	for _, st := range live {
-		gone[st.GetId()] = st
-	}
-	if len(m.GetIds()) == 0 {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("ids are needed"))
-	}
-	for _, id := range m.GetIds() {
-		if gone[id] == nil {
-			return nil, connect.NewError(connect.CodeNotFound, errors.New(missing(id)))
-		}
+	if err := allThere(live, m.GetIds()); err != nil {
+		return nil, err
 	}
 	out := &reasonerv1.ChangeResponse{}
 	views := make([]*view, len(live))
@@ -296,7 +287,7 @@ func (s *Service) retract(ctx context.Context, sc scope.Scope, m *reasonerv1.Ret
 			views[i] = v
 		}
 		after := slices.DeleteFunc(slices.Clone(v.sts), func(st *reasonerv1.Statement) bool {
-			return gone[st.GetId()] != nil
+			return slices.Contains(m.GetIds(), st.GetId())
 		})
 		if err := v.judge(out, after); err != nil {
 			return nil, err
@@ -316,6 +307,19 @@ func (s *Service) retract(ctx context.Context, sc scope.Scope, m *reasonerv1.Ret
 		out.Statements = append(out.Statements, w)
 	}
 	return out, nil
+}
+
+// allThere says what is wrong with the ids of statements to retract, given those that were found.
+func allThere(live []*reasonerv1.Statement, ids []string) error {
+	if len(ids) == 0 {
+		return connect.NewError(connect.CodeInvalidArgument, errors.New("ids are needed"))
+	}
+	for _, id := range ids {
+		if !slices.ContainsFunc(live, func(st *reasonerv1.Statement) bool { return st.GetId() == id }) {
+			return connect.NewError(connect.CodeNotFound, errors.New(missing(id)))
+		}
+	}
+	return nil
 }
 
 // missing says why there is no statement to retract with an id.

@@ -5,6 +5,7 @@ package livedocs
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -422,6 +423,34 @@ func TestARepeatedTryPaysOnce(t *testing.T) {
 	}
 	if x := l.get(id, ""); !slices.Equal(asked, []string{"plans", "people", "people"}) || x.State.SpendUsd < 0.29 {
 		t.Fatalf("wrote %v for %v dollars", asked, x.State.SpendUsd)
+	}
+}
+
+// TestATryThatFailsEarlyForgetsNoCost: a try that cannot even read the settings keeps what the tries before it spent,
+// so the next one has only the rest of the budget.
+func TestATryThatFailsEarlyForgetsNoCost(t *testing.T) {
+	l := newLab(t)
+	l.w.model, l.w.fail, l.w.passes = true, "too many requests", true
+	id := l.put("", brief()).Id
+	prev := kset.Current()
+	defer kset.Install(prev)
+	w := &jobs.Worker{Store: l.s.Jobs, Kinds: []string{WriteKind}, Backoff: func(int) time.Duration { return 0 },
+		Handler: func(ctx context.Context, j jobs.Job) (json.RawMessage, error) {
+			kset.Install(prev)
+			if j.Attempts == 2 {
+				away := func(context.Context, scope.Scope) (*settingsv1.Settings, error) {
+					return nil, errors.New("the database is away")
+				}
+				kset.Install(&kset.Resolver{Namespace: away})
+			}
+			return l.s.Handle(ctx, j)
+		}}
+	for try, want := range []float64{0.1, 0.1, 0.2} {
+		n, err := w.RunOnce(l.ctx)
+		l.ok(err)
+		if got := l.get(id, "").State.SpendUsd; n != 1 || got != want {
+			t.Errorf("after try %d the refresh has cost %v, want %v", try+1, got, want)
+		}
 	}
 }
 

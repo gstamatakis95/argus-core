@@ -110,9 +110,19 @@ func reviewBatch(w *World, g *Gold, loc *LocatedSet, batch []string, seenBefore 
 		}
 	}
 	seen := map[string]bool{}
-	have := map[t3]bool{}
 	for _, p := range facts {
 		seen[p.ID] = true
+	}
+	missing := missingFacts(facts, loc, batch)
+	b.kinds["add"] += missing
+	b.cost += weights["add"] * missing
+	return b.report(n, missing), seen, b, nil
+}
+
+// missingFacts counts what the gold asserts for a batch of documents and nobody proposed.
+func missingFacts(facts []PredFact, loc *LocatedSet, batch []string) int {
+	have := map[t3]bool{}
+	for _, p := range facts {
 		if p.Status == "asserted" {
 			have[t3{p.S, p.P, p.O}] = true
 		}
@@ -125,9 +135,7 @@ func reviewBatch(w *World, g *Gold, loc *LocatedSet, batch []string, seenBefore 
 			}
 		}
 	}
-	b.kinds["add"] += len(missing)
-	b.cost += weights["add"] * len(missing)
-	return b.report(n, len(missing)), seen, b, nil
+	return len(missing)
 }
 
 // judge checks one new fact against the gold and, when applying, corrects it through the review API.
@@ -192,7 +200,7 @@ func (b *batchState) report(n, missing int) M {
 	if n > 0 {
 		acc := 0
 		for _, ok := range b.oks {
-			acc += b2i(ok)
+			acc += metrics.Int(ok)
 		}
 		out["wec_at_100"] = metrics.Round(100*float64(b.cost)/float64(n), 2)
 		out["acceptance_rate"] = metrics.Round(float64(acc)/float64(n), 4)
@@ -378,7 +386,7 @@ func (a *arm) addBuckets(bs map[string][]bool) {
 		x := a.agg[k]
 		x[0] += len(v)
 		for _, ok := range v {
-			x[1] += b2i(ok)
+			x[1] += metrics.Int(ok)
 		}
 		a.agg[k] = x
 	}
@@ -554,7 +562,7 @@ func (a *arm) moved(before, after *registry.Ontology, entsBefore map[string]stri
 	}
 	reasserted := 0
 	for _, x := range rejected {
-		reasserted += b2i(live[factKey(x)])
+		reasserted += metrics.Int(live[factKey(x)])
 	}
 	log, err := w.Reg.St.Rows(w.Ctx, registry.OpLog, store.Query{Where: expr.Eq("layer", "tbox"),
 		Order: []expr.Order{expr.Asc("seq")}})
@@ -601,9 +609,9 @@ func compatibleIDs(before, after *registry.Ontology) any {
 	for _, id := range ids {
 		switch e := after.Get(id).(type) {
 		case *registry.ClassDef:
-			ok += b2i(e.Status != "deprecated" && basic.Deref(e.MergedInto) == "")
+			ok += metrics.Int(e.Status != "deprecated" && basic.Deref(e.MergedInto) == "")
 		case *registry.PropertyDef:
-			ok += b2i(e.Status != "deprecated" && basic.Deref(e.MergedInto) == "")
+			ok += metrics.Int(e.Status != "deprecated" && basic.Deref(e.MergedInto) == "")
 		}
 	}
 	return metrics.Round(float64(ok)/float64(len(ids)), 4)

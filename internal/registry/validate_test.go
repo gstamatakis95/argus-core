@@ -22,7 +22,7 @@ func TestExportedShapesAgreeWithPySHACL(t *testing.T) {
 		} `json:"results"`
 	}
 	golden(t, "shacl_report.json", &want)
-	data, err := rdf.ParseNTriples(want.Data)
+	data, err := rdf.ReadTurtle(want.Data, "")
 	require(t, err == nil, "the recorded data", err)
 	shapes, err := shacl.Parse(ToSHACL(exportOntology(t)))
 	require(t, err == nil, "the exported shapes", err)

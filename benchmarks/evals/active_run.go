@@ -189,11 +189,11 @@ func measure(rows []*ARow, s sessionOut, learned bool) M {
 	wrong := 0
 	for _, r := range rows {
 		byID[r.ID] = r
-		wrong += b2i(!r.OK)
+		wrong += metrics.Int(!r.OK)
 	}
 	found := 0
 	for _, id := range s.order {
-		found += b2i(!byID[id].OK)
+		found += metrics.Int(!byID[id].OK)
 	}
 	p := s.pStatic
 	if learned {
@@ -222,7 +222,7 @@ func runWorld(w *AWorld, strategies []string, wts review.Orderer, repeats int) M
 	rows, n := w.Rows, len(w.Rows)
 	wrong := 0
 	for _, r := range rows {
-		wrong += b2i(!r.OK)
+		wrong += metrics.Int(!r.OK)
 	}
 	out := M{"domain": w.Domain, "seed": w.Seed, "noisy": w.Noisy, "facts": n, "wrong": wrong}
 	perStrategy := M{}

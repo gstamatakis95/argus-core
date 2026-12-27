@@ -111,11 +111,11 @@ func (r *reading) fact(ctx context.Context, was, is store.Row) error {
 		return r.disputed(ctx, is)
 	case believed(is) && !believed(was):
 		return r.appeared(ctx, is)
-	case believed(is) && believed(was) && was["subject_id"] != is["subject_id"]:
+	case believed(is) && was["subject_id"] != is["subject_id"]:
 		return r.taken(ctx, is)
-	case believed(is) && believed(was):
+	case believed(is):
 		return r.ended(ctx, was, is)
-	case believed(was) && !believed(is):
+	case believed(was):
 		if st := store.Str(is, "status"); (st == "rejected" || st == "retracted") && r.correction(is) == nil {
 			r.add(flow.Withdrawn, is, is, nil, "")
 		}
@@ -307,7 +307,7 @@ func (k *Knowledge) Stands(ctx context.Context, c Change) (bool, error) {
 
 // stands compares a change with its two facts as they are now.
 func stands(c Change, before, after store.Row) bool {
-	differs := before == nil || after == nil || valueOfFact(before) != valueOfFact(after)
+	differs := c.Kind == flow.Corrected || unlike(before, after)
 	switch c.Kind {
 	case flow.Withdrawn:
 		return before != nil && !believed(before)
@@ -315,10 +315,13 @@ func stands(c Change, before, after store.Row) bool {
 		return believed(before) && store.Str(before, "valid_to") == c.Until
 	case flow.Disputed:
 		return believed(before) && differs && (waiting(after) || believed(after) && clash(before, after))
-	case flow.Corrected:
-		differs = true
 	}
 	return differs && believed(after) && !over(store.Str(after, "valid_to"))
+}
+
+// unlike tells whether two facts say different things, or one of them is gone.
+func unlike(a, b store.Row) bool {
+	return a == nil || b == nil || valueOfFact(a) != valueOfFact(b)
 }
 
 // factNow reads a fact, following what it was merged into.

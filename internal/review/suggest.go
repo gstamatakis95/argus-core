@@ -265,11 +265,7 @@ func (v *view) entityFor(role, name, class string, fits func(class string) bool)
 		return cls == nil || v.o.IsA(c, cls.ID)
 	})
 	if fits != nil && len(found) > 1 {
-		if some := slices.DeleteFunc(slices.Clone(found), func(e store.Row) bool {
-			return !fits(store.Str(e, "class_id"))
-		}); len(some) > 0 {
-			found = some
-		}
+		found = narrowed(found, fits)
 	}
 	switch {
 	case len(found) == 1:
@@ -285,6 +281,15 @@ func (v *view) entityFor(role, name, class string, fits func(class string) bool)
 	}
 	return nil, invalid("nothing is called %q%s To suggest it as something new, name its class in %s_class", name,
 		cmp.Or(near, "."), role)
+}
+
+// narrowed are the entities of a class that fits, or all of them when none is.
+func narrowed(found []store.Row, fits func(class string) bool) []store.Row {
+	some := slices.DeleteFunc(slices.Clone(found), func(e store.Row) bool { return !fits(store.Str(e, "class_id")) })
+	if len(some) == 0 {
+		return found
+	}
+	return some
 }
 
 // classFor finds an active class by id, label or alias.

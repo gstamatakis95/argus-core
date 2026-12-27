@@ -1,5 +1,5 @@
 // Command argus runs Argus core: every domain in one process by default, or one domain per process when deployed
-// apart. Subcommands: serve, demo, load, mcp, access, migrate, reap, and version. Settings come from
+// apart. Subcommands: serve, demo, load, mcp, access, migrate, and version. Settings come from
 // argus.yaml and secrets from the environment, see docs/configuration.md, with flags for the few that change per run.
 package main
 
@@ -12,9 +12,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
-	"time"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-core/ports/telemetry"
 	"github.com/gstamatakis95/argus-core/server"
 )
@@ -36,7 +34,6 @@ commands:
   access    set a password, by default that of admin to admin: argus access password [username password]
             or make an access token for the owner: argus access init [name]
   migrate   apply every pending Postgres migration and exit
-  reap      return expired job leases, end stale uploads and drop old finished jobs
   version   print the version
 
 The benchmarks are apart: make bench, or go run ./benchmarks -h.
@@ -74,8 +71,6 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		return accessFor(ctx, args[1:], out)
 	case "migrate":
 		return migrate(ctx, args[1:])
-	case "reap":
-		return reap(ctx, args[1:])
 	case "version":
 		_, err := fmt.Fprintln(out, version)
 		return err
@@ -98,28 +93,4 @@ func migrate(ctx context.Context, args []string) error {
 	}
 	slog.Info("migrations applied", "schemas", server.Schemas())
 	return nil
-}
-
-// How long the queue keeps what is over: an upload that never came, and a finished job.
-const (
-	keepWaiting = time.Hour
-	keepDone    = 7 * 24 * time.Hour
-)
-
-// reap runs one pass of the job reaper.
-func reap(ctx context.Context, args []string) error {
-	s, err := parse("reap", args, nil)
-	if err != nil {
-		return err
-	}
-	q, err := jobs.Open(ctx, s.DatabaseURL)
-	if err != nil {
-		return err
-	}
-	defer q.Close()
-	n, err := q.Reap(ctx, keepWaiting, keepDone)
-	if err == nil {
-		slog.Info("reaped jobs", "touched", n)
-	}
-	return err
 }

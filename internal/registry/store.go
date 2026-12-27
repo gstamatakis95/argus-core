@@ -248,11 +248,17 @@ func dated(op Op) (Op, error) {
 	return op, nil
 }
 
-// checkNewIDs refuses to add an element whose id cannot be part of an IRI as it is, and a part of a split with the id
-// of a property. Only new ops are checked: what is in the log already stays readable, and the exports escape its ids.
-func checkNewIDs(o *Ontology, op Op) error {
+// checkNew refuses to add an element whose id cannot be part of an IRI as it is, a part of a split with the id of a
+// property, and a merge of two properties that cannot be one. Only new ops are checked: what is in the log already
+// stays readable, and the exports escape its ids.
+func checkNew(o *Ontology, op Op) error {
 	var ids []string
 	switch Kind(op) {
+	case "merge":
+		src, dst := o.Properties[str(op, "source")], o.Properties[str(op, "target")]
+		if src != nil && dst != nil && src != dst && MergeProblem(src, dst) != "" {
+			return opErr("invalid", "%s and %s cannot be merged. %s", src.Label, dst.Label, MergeProblem(src, dst))
+		}
 	case "add_class", "add_property":
 		ids = append(ids, str(op, "id"))
 	case "split":
@@ -276,7 +282,7 @@ func checkNewIDs(o *Ontology, op Op) error {
 
 // apply applies one op unless it is refused today or clashes with what is planned.
 func (r *applyRun) apply(op Op, kind string) (Op, error) {
-	if err := checkNewIDs(r.o, op); err != nil {
+	if err := checkNew(r.o, op); err != nil {
 		return nil, err
 	}
 	inv, err := r.o.Apply(op, kind)
@@ -585,8 +591,9 @@ func (s *Store) DryRun(ctx context.Context, ops []Op, authorKind string) (*Resul
 }
 
 // RevertBy undoes a change set by applying the inverses of its ops, newest first, as a new change set. Without
-// force it refuses when a later op touched the same elements, and returns those ops as conflicts. A change set that is
-// already reverted is refused even with force, because undoing it again would only undo what came after.
+// force it refuses when a later op touched the same elements, and returns those ops as conflicts. Even with force it
+// refuses a change set that is already reverted, because undoing it again would only undo what came after, and an undo
+// that would break the ontology in a way no edit can.
 func (s *Store) RevertBy(ctx context.Context, csID, reviewer string, force bool) (res *Result, err error) {
 	err = s.exclusive(ctx, func(ctx context.Context) error {
 		res, err = s.revert(ctx, csID, reviewer, force)
@@ -620,12 +627,9 @@ func (r *Result) Removed() []string {
 
 // revert is RevertBy for the one writer of the scope.
 func (s *Store) revert(ctx context.Context, csID, reviewer string, force bool) (*Result, error) {
-	log, err := s.tboxLog(ctx, expr.Eq("changeset_id", csID))
+	log, err := s.undoLog(ctx, csID)
 	if err != nil {
 		return nil, err
-	}
-	if len(log) == 0 {
-		return nil, &KeyError{Key: fmt.Sprintf("change set %s has no applied ops", csID)}
 	}
 	sets, err := s.St.Rows(ctx, ChangeSets, store.Query{Where: expr.Eq("id", csID)})
 	if err != nil {
@@ -645,14 +649,14 @@ func (s *Store) revert(ctx context.Context, csID, reviewer string, force bool) (
 	if err != nil {
 		return nil, err
 	}
+	inverse := inversesOf(log)
+	if err := undoable(base, csID, inverse); err != nil {
+		return nil, err
+	}
 	cs, err := s.St.Insert(ctx, ChangeSets, store.Row{"status": "accepted", "kind": "revert", "author": reviewer,
 		"rationale": "Revert " + csID, "base_version": base.VersionString(), "decided_at": store.Now()})
 	if err != nil {
 		return nil, err
-	}
-	inverse := make([]Op, 0, len(log))
-	for _, l := range slices.Backward(log) {
-		inverse = append(inverse, store.Map(l, "inverse"))
 	}
 	applied, failed, version, err := s.ApplyOps(ctx, inverse, "seed", reviewer, cs)
 	if err != nil {
@@ -663,6 +667,68 @@ func (s *Store) revert(ctx context.Context, csID, reviewer string, force bool) (
 	}
 	_, err = s.St.Update(ctx, ChangeSets, expr.Eq("id", csID), "", store.Row{"status": "reverted"})
 	return &Result{ChangesetID: cs, Applied: applied, Failed: failed, Version: version}, err
+}
+
+// undoLog reads the log rows of a change set, each with the op that takes it back. For merges, splits and retirements
+// that op is worked out again: they change classes and properties that they do not name, and an older argus changed
+// fewer of them than the replay of the log does today. One that is refused today keeps what was noted.
+func (s *Store) undoLog(ctx context.Context, csID string) ([]store.Row, error) {
+	log, err := s.tboxLog(ctx, expr.Eq("changeset_id", csID))
+	if err != nil {
+		return nil, err
+	}
+	if len(log) == 0 {
+		return nil, &KeyError{Key: fmt.Sprintf("change set %s has no applied ops", csID)}
+	}
+	for _, l := range log {
+		op := store.Map(l, "op")
+		if !slices.Contains([]string{"merge", "split", "deprecate"}, Kind(op)) {
+			continue
+		}
+		st, err := s.stateAt(ctx, store.Int(l, "seq")-1, instant(store.Str(l, "created_at")))
+		if err != nil {
+			return nil, err
+		}
+		if inv, err := st.o.Copy().Apply(op, "seed"); err == nil {
+			l["inverse"] = inv
+		}
+	}
+	return log, nil
+}
+
+// inversesOf are the ops that take back those of some log rows, the last one first.
+func inversesOf(log []store.Row) []Op {
+	out := make([]Op, 0, len(log))
+	for _, l := range slices.Backward(log) {
+		out = append(out, store.Map(l, "inverse"))
+	}
+	return out
+}
+
+// undoable tries the inverse of a change set on a copy, and refuses one that does nothing or that breaks the ontology.
+// The undo of an undo did nothing before the log kept what an undo replaces.
+func undoable(base *Ontology, csID string, inverse []Op) error {
+	if !slices.ContainsFunc(inverse, func(op Op) bool { return Kind(op) != "_noop" }) {
+		return opErr("invalid", "the log does not say what change set %s replaced. Make the change again instead", csID)
+	}
+	trial := base.Copy()
+	for _, op := range inverse {
+		if _, err := trial.Apply(op, "seed"); err != nil {
+			return err
+		}
+	}
+	had := checkTBox(base)
+	var broken []string
+	for _, v := range checkTBox(trial) {
+		if !slices.Contains(had, v) {
+			broken = append(broken, v.Detail)
+		}
+	}
+	if len(broken) == 0 {
+		return nil
+	}
+	return opErr("conflict", "undoing this would break the ontology, because of what changed since: %s",
+		strings.Join(broken, ", "))
 }
 
 // changedBy returns the ids a log row touched: what its op names or carries, and what its inverse puts back or removes,

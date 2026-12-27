@@ -5,7 +5,6 @@ package rest
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"regexp"
 	"strings"
@@ -15,6 +14,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-core/internal/registry"
+	"github.com/gstamatakis95/argus-core/internal/review"
 	"github.com/gstamatakis95/argus-core/ports/access"
 )
 
@@ -228,26 +228,37 @@ func takeDraft(ctx context.Context, reg *registry.Store, id string) ([]store.Row
 	return rows, err
 }
 
-// curatorApply answers POST /curator/{id}/apply: the draft's ops apply as a person's edits.
+// curatorApply answers POST /curator/{id}/apply: the draft's ops apply as a person's edits, all of it or nothing.
 func (g *API) curatorApply(c *call) (any, error) {
-	reg, err := g.d.RegistryIn(c.ctx)
+	var out map[string]any
+	err := g.d.Together(c.ctx, func(ctx context.Context) error {
+		var err error
+		out, err = g.applyDraft(ctx, c.path("id"), c.reviewer())
+		return err
+	})
+	return out, err
+}
+
+// applyDraft applies the ops of a draft and brings the knowledge graph in line with them.
+func (g *API) applyDraft(ctx context.Context, id, who string) (map[string]any, error) {
+	reg, err := g.d.RegistryIn(ctx)
 	if err != nil {
 		return nil, err
 	}
-	who, id := c.reviewer(), c.path("id")
-	rows, err := takeDraft(c.ctx, reg, id)
+	rows, err := takeDraft(ctx, reg, id)
 	if err != nil {
 		return nil, err
 	}
 	ops := make([]registry.Op, 0, len(rows))
 	for _, r := range rows {
+		if err := review.MovesLater(store.Map(r, "op")); err != nil {
+			return nil, err
+		}
 		ops = append(ops, store.Map(r, "op"))
 	}
-	applied, failed, version, err := reg.ApplyOps(c.ctx, ops, "human", who, id)
+	applied, failed, version, err := reg.ApplyOps(ctx, ops, "human", who, id)
 	if err != nil {
-		_, undone := reg.St.Update(c.ctx, registry.ChangeSets, expr.Eq("id", id), "", store.Row{"status": "proposed",
-			"decided_at": nil})
-		return nil, errors.Join(err, undone)
+		return nil, err
 	}
 	bad := map[int]bool{}
 	for _, f := range failed {
@@ -256,7 +267,7 @@ func (g *API) curatorApply(c *call) (any, error) {
 	for i, r := range rows {
 		s := map[bool]string{true: "skipped", false: "accepted"}[bad[i]]
 		where := expr.Eq("id", r["id"])
-		if _, err := reg.St.Update(c.ctx, registry.ChangeOps, where, "", store.Row{"status": s}); err != nil {
+		if _, err := reg.St.Update(ctx, registry.ChangeOps, where, "", store.Row{"status": s}); err != nil {
 			return nil, err
 		}
 	}
@@ -264,13 +275,17 @@ func (g *API) curatorApply(c *call) (any, error) {
 	if len(applied) > 0 {
 		vals = store.Row{"version_after": version}
 	}
-	if _, err := reg.St.Update(c.ctx, registry.ChangeSets, expr.Eq("id", id), "", vals); err != nil {
+	if _, err := reg.St.Update(ctx, registry.ChangeSets, expr.Eq("id", id), "", vals); err != nil {
 		return nil, err
 	}
-	mig, err := g.migrate(c.ctx, applied, who)
+	r, err := g.d.ReviewIn(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"applied": len(applied), "version": version, "failed": failedList(failed),
+	mig, err := r.Migrate(ctx, applied, who)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"applied": len(applied), "version": version, "failed": review.Refusals(failed),
 		"migration": mig}, nil
 }

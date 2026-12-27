@@ -635,16 +635,7 @@ func (d *Discovery) coverRule(get func(string) *counter[string]) {
 				covered.union(x)
 			}
 		}
-		disjoint := true
-		for i, a := range over {
-			for _, b := range over[i+1:] {
-				ia, ib := d.cl[a].inst, d.cl[b].inst
-				if float64(ia.inter(ib)) > 0.2*float64(min(len(ia), len(ib))) {
-					disjoint = false
-				}
-			}
-		}
-		if len(over) < 2 || !disjoint || float64(len(covered))/float64(len(it)) < d.p.CoverShare {
+		if len(over) < 2 || !d.disjoint(over) || float64(len(covered))/float64(len(it)) < d.p.CoverShare {
 			continue
 		}
 		for _, c := range over {
@@ -654,6 +645,19 @@ func (d *Discovery) coverRule(get func(string) *counter[string]) {
 			}
 		}
 	}
+}
+
+// disjoint tells whether clusters share few of their instances, any two of them.
+func (d *Discovery) disjoint(keys []string) bool {
+	for i, a := range keys {
+		for _, b := range keys[i+1:] {
+			ia, ib := d.cl[a].inst, d.cl[b].inst
+			if float64(ia.inter(ib)) > 0.2*float64(min(len(ia), len(ib))) {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // chooseParent asks the backend which of the ranked clusters is the parent of one, unless its definition says so.

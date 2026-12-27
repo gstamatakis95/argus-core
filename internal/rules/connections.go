@@ -212,17 +212,7 @@ func (r *Rules) Connect(ctx context.Context, by string, in ConnectionIn) (Connec
 			return Connection{}, err
 		}
 	}
-	secret := had.Secret && in.URL == had.URL
-	if in.Secret != nil {
-		secret = *in.Secret != ""
-		if secret {
-			err = r.o.Secrets.Put(ctx, r.st.Scope(), in.Name, *in.Secret)
-		} else {
-			err = r.o.Secrets.Delete(ctx, r.st.Scope(), in.Name)
-		}
-	} else if had.Secret && !secret {
-		err = r.o.Secrets.Delete(ctx, r.st.Scope(), in.Name)
-	}
+	secret, err := r.keepSecret(ctx, in, had)
 	if err != nil {
 		return Connection{}, err
 	}
@@ -243,6 +233,18 @@ func (r *Rules) Connect(ctx context.Context, by string, in ConnectionIn) (Connec
 	c, _, err := r.find(ctx, in.Name)
 	c.URL = shown(c)
 	return c, err
+}
+
+// keepSecret stores or deletes the secret of a connection that is saved, and tells whether it has one. The secret there
+// is stays, unless the address changes.
+func (r *Rules) keepSecret(ctx context.Context, in ConnectionIn, had Connection) (bool, error) {
+	switch {
+	case in.Secret == nil && (!had.Secret || in.URL == had.URL):
+		return had.Secret, nil
+	case in.Secret != nil && *in.Secret != "":
+		return true, r.o.Secrets.Put(ctx, r.st.Scope(), in.Name, *in.Secret)
+	}
+	return false, r.o.Secrets.Delete(ctx, r.st.Scope(), in.Name)
 }
 
 // checkConnection refuses what cannot be a connection.

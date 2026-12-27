@@ -61,8 +61,10 @@ func TestUnknownPartsReadAsNull(t *testing.T) {
 	if err := json.Unmarshal(b, &m); err != nil {
 		t.Fatal(err)
 	}
-	if m["subject"] != nil || m["object"] != nil || m["speaker"] != nil || m["valid_to"] != nil {
-		t.Errorf("unknown parts: %s", b)
+	for _, part := range []string{"subject", "object", "speaker", "valid_to"} {
+		if v, ok := m[part]; !ok || v != nil {
+			t.Errorf("%s: %s", part, b)
+		}
 	}
 	if e, ok := m["evidence"].([]any); !ok || len(e) != 0 || m["evidence_count"] != 0.0 {
 		t.Errorf("evidence: %s", b)

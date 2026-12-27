@@ -22,10 +22,14 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/review"
 )
 
+// pulseRoute is where the workbench says every few seconds which screen is open. In a namespace that nobody made it
+// counts as a look, and leaves nothing.
+const pulseRoute = "POST /ui/team/pulse"
+
 // teamRoutes registers the team routes.
 func (g *API) teamRoutes() {
 	g.handle("GET /ui/team/me", access.WorkspaceRead, g.me)
-	g.handle("POST /ui/team/pulse", access.OntologyRead, g.pulse)
+	g.handle(pulseRoute, access.OntologyRead, g.pulse)
 	g.handle("GET /ui/team/members", access.OntologyRead, g.members)
 	g.handle("GET /ui/team/marks", access.OntologyRead, g.marks)
 	g.handle("GET /ui/team/comments", access.OntologyRead, g.threads)
@@ -135,7 +139,7 @@ func (g *API) pulse(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if m != nil && store.ViewOf(c.ctx) == nil {
+	if m != nil && store.ViewOf(c.ctx) == nil && !scope.Visiting(c.ctx) {
 		if err := r.Seen(c.ctx, m.Name, body.Route); err != nil {
 			return nil, err
 		}

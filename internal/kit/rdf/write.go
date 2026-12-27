@@ -1,10 +1,9 @@
 // Serialising graphs: Turtle (prefixed, subjects sorted, single-use blank nodes nested and lists as collections)
-// and N-Triples, both deterministic, and an N-Triples reader for comparing graphs.
+// and N-Triples, both deterministic.
 
 package rdf
 
 import (
-	"bufio"
 	"fmt"
 	"slices"
 	"sort"
@@ -49,10 +48,12 @@ func iriRef(v string) string {
 	return "<" + encode(v, notInIRI) + ">"
 }
 
-// quote writes a string literal with the escapes both formats need.
+// escapes are what both formats need inside a string literal.
+var escapes = strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", `\n`, "\r", `\r`, "\t", `\t`)
+
+// quote writes a string literal.
 func quote(s string) string {
-	r := strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", `\n`, "\r", `\r`, "\t", `\t`)
-	return `"` + r.Replace(s) + `"`
+	return `"` + escapes.Replace(s) + `"`
 }
 
 // Turtle writes the graph as Turtle.
@@ -83,18 +84,31 @@ type turtle struct {
 	used   map[string]bool
 }
 
-// inlineable finds the blank nodes used exactly once as an object, which are written nested in their user.
+// inlineable finds the blank nodes used exactly once as an object, which are written nested in their user. Those that
+// use each other in a circle are left out, since none of them has a user that is written.
 func (g *Graph) inlineable() map[Term]bool {
-	refs := map[Term]int{}
+	users, refs := map[Term]Term{}, map[Term]int{}
 	for t := range g.triples {
 		if t.O.Kind == BNode {
+			users[t.O] = t.S
 			refs[t.O]++
 		}
 	}
-	out := map[Term]bool{}
+	out, seen := map[Term]bool{}, map[Term]bool{}
 	for b, n := range refs {
-		if n == 1 {
-			out[b] = true
+		out[b] = n == 1
+	}
+	for b := range users {
+		var path []Term
+		for out[b] && !seen[b] {
+			seen[b] = true
+			path = append(path, b)
+			b = users[b]
+		}
+		if i := slices.Index(path, b); i >= 0 {
+			for _, x := range path[i:] {
+				out[x] = false
+			}
 		}
 	}
 	return out
@@ -106,7 +120,7 @@ func (w *turtle) subjects() []Term {
 	seen := map[Term]bool{}
 	refs := map[Term]int{}
 	var out []Term
-	for _, t := range w.g.Triples() {
+	for t := range w.g.triples {
 		refs[t.O]++
 		if !seen[t.S] && !w.inline[t.S] {
 			seen[t.S] = true
@@ -256,113 +270,6 @@ func isInteger(s string) bool {
 		}
 	}
 	return true
-}
-
-// ParseNTriples reads N-Triples (one triple per line, as rdflib writes them).
-func ParseNTriples(text string) (*Graph, error) {
-	g := NewGraph()
-	sc := bufio.NewScanner(strings.NewReader(text))
-	sc.Buffer(make([]byte, 1<<20), 1<<24)
-	for n := 1; sc.Scan(); n++ {
-		line := strings.TrimSpace(sc.Text())
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		p := &ntParser{s: line}
-		var ts [3]Term
-		for i := range ts {
-			t, err := p.term()
-			if err != nil {
-				return nil, fmt.Errorf("line %d: %w", n, err)
-			}
-			ts[i] = t
-		}
-		g.Add(ts[0], ts[1], ts[2])
-	}
-	return g, sc.Err()
-}
-
-type ntParser struct {
-	s string
-	i int
-}
-
-// term reads the next term of a line.
-func (p *ntParser) term() (Term, error) {
-	for p.i < len(p.s) && p.s[p.i] == ' ' {
-		p.i++
-	}
-	if p.i >= len(p.s) {
-		return Term{}, fmt.Errorf("unexpected end")
-	}
-	switch p.s[p.i] {
-	case '<':
-		end := strings.IndexByte(p.s[p.i:], '>')
-		if end < 0 {
-			return Term{}, fmt.Errorf("unclosed IRI")
-		}
-		t := I(p.s[p.i+1 : p.i+end])
-		p.i += end + 1
-		return t, nil
-	case '_':
-		end := strings.IndexByte(p.s[p.i:], ' ')
-		t := B(p.s[p.i+2 : p.i+end])
-		p.i += end
-		return t, nil
-	case '"':
-		return p.literal()
-	}
-	return Term{}, fmt.Errorf("bad term at %d", p.i)
-}
-
-// literal reads a quoted literal with its datatype or language.
-func (p *ntParser) literal() (Term, error) {
-	var b strings.Builder
-	p.i++
-	for p.i < len(p.s) && p.s[p.i] != '"' {
-		if p.s[p.i] == '\\' && p.i+1 < len(p.s) {
-			n, adv := unescape(p.s[p.i:])
-			b.WriteString(n)
-			p.i += adv
-			continue
-		}
-		b.WriteByte(p.s[p.i])
-		p.i++
-	}
-	p.i++
-	t := L(b.String())
-	switch {
-	case strings.HasPrefix(p.s[p.i:], "^^<"):
-		end := strings.IndexByte(p.s[p.i:], '>')
-		t.Datatype = p.s[p.i+3 : p.i+end]
-		p.i += end + 1
-	case strings.HasPrefix(p.s[p.i:], "@"):
-		end := strings.IndexByte(p.s[p.i:], ' ')
-		t.Lang = p.s[p.i+1 : p.i+end]
-		p.i += end
-	}
-	return t, nil
-}
-
-// unescape reads one escape sequence and returns its text and length.
-func unescape(s string) (string, int) {
-	switch s[1] {
-	case 'n':
-		return "\n", 2
-	case 'r':
-		return "\r", 2
-	case 't':
-		return "\t", 2
-	case 'u', 'U':
-		size := 4
-		if s[1] == 'U' {
-			size = 8
-		}
-		var r rune
-		_, _ = fmt.Sscanf(s[2:2+size], "%x", &r)
-		return string(r), 2 + size
-	}
-	return s[1:2], 2
 }
 
 // Canonical returns the triples with each blank node named by what it says, recursively, so two graphs that

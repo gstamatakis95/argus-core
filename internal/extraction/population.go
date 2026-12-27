@@ -490,15 +490,14 @@ func (pp *population) loadEntities(ctx context.Context) error {
 	for _, r := range rules {
 		pp.rule(r)
 	}
-	return nil
+	pp.cannotLink, err = pp.k.KeptApart(ctx)
+	return err
 }
 
 // rule reads one human rule.
 func (pp *population) rule(r knowledge.Rule) {
 	s := func(k string) string { return fmt.Sprint(r.Payload[k]) }
 	switch r.Kind {
-	case "cannot_link":
-		pp.cannotLink[pair2(s("a"), s("b"))] = true
 	case "must_link":
 		pp.mustLink[textutil.EntityKey(s("name"))] = s("entity_id")
 	case "forbid_entity":
@@ -508,14 +507,6 @@ func (pp *population) rule(r knowledge.Rule) {
 	case "predicate_status":
 		pp.polarity[[2]string{s("predicate"), s("property")}] = s("status")
 	}
-}
-
-// pair2 is an unordered pair.
-func pair2(a, b string) [2]string {
-	if b < a {
-		a, b = b, a
-	}
-	return [2]string{a, b}
 }
 
 // indexEntity adds an entity to the name index under its name and aliases.

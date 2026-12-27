@@ -227,30 +227,33 @@ func (t *tier2) doc(v *Located, preds []PredFact) {
 	}
 	counts := map[string]metrics.Counts{}
 	for _, kind := range []string{"rel", "attr", "all"} {
-		gk, pk := map[t3]bool{}, map[t3]bool{}
-		for x := range gset {
-			if _, isRel := t.g.Relations[x[1]]; kind == "all" || isRel == (kind == "rel") {
-				gk[x] = true
-			}
-		}
-		for _, p := range preds {
-			if p.Status == "asserted" && (kind == "all" || p.Kind == kind) {
-				pk[t3{p.S, p.P, p.O}] = true
-			}
-		}
-		inter := 0
-		for x := range gk {
-			if pk[x] {
-				inter++
-			}
-		}
-		counts[kind] = metrics.Counts{float64(inter), float64(len(pk)), float64(len(gk))}
+		counts[kind] = t.countsOf(kind, gset, preds)
 	}
 	t.perDoc = append(t.perDoc, docRow{Doc: v.GoldID, SourceType: v.SourceType, Counts: counts})
 	t.errorsOf(v, preds, gset, pset)
 	t.attributes(v, preds)
 	t.status(v, preds)
 	t.grounded(v, preds)
+}
+
+// countsOf compares the asserted facts of one kind, rel or attr, or of all kinds.
+func (t *tier2) countsOf(kind string, gset map[t3]bool, preds []PredFact) metrics.Counts {
+	gk, pk := map[t3]bool{}, map[t3]bool{}
+	for x := range gset {
+		if _, isRel := t.g.Relations[x[1]]; kind == "all" || isRel == (kind == "rel") {
+			gk[x] = true
+		}
+	}
+	for _, p := range preds {
+		if p.Status == "asserted" && (kind == "all" || p.Kind == kind) {
+			pk[t3{p.S, p.P, p.O}] = true
+		}
+	}
+	inter := 0
+	for x := range gk {
+		inter += metrics.Int(pk[x])
+	}
+	return metrics.Counts{float64(inter), float64(len(pk)), float64(len(gk))}
 }
 
 // errorsOf samples three false positives and negatives.
@@ -301,17 +304,9 @@ func (t *tier2) attributes(v *Located, preds []PredFact) {
 				tol = tol || knowledge.TolerantEqual(p.O, f.O, t.g.Attributes[f.P].Datatype)
 			}
 		}
-		t.attrExact += b2i(exact)
-		t.attrTol += b2i(tol)
+		t.attrExact += metrics.Int(exact)
+		t.attrTol += metrics.Int(tol)
 	}
-}
-
-// b2i is 1 for true.
-func b2i(b bool) int {
-	if b {
-		return 1
-	}
-	return 0
 }
 
 // status checks assertion statuses.
@@ -328,11 +323,11 @@ func (t *tier2) status(v *Located, preds []PredFact) {
 		st := ps[t3{f.S, f.P, f.O}]
 		if len(st) > 0 {
 			t.statusAll++
-			t.statusHit += b2i(st[f.Status])
+			t.statusHit += metrics.Int(st[f.Status])
 		}
 		if f.Status != "asserted" {
 			t.nonasserted++
-			t.falseAssert += b2i(len(st) > 0 && st["asserted"] && !st[f.Status])
+			t.falseAssert += metrics.Int(len(st) > 0 && st["asserted"] && !st[f.Status])
 		}
 	}
 }
@@ -354,7 +349,7 @@ func (t *tier2) grounded(v *Located, preds []PredFact) {
 			}
 		}
 		t.provAll++
-		t.provOK += b2i(ent)
+		t.provOK += metrics.Int(ent)
 		if seen[p.ID] {
 			continue
 		}
@@ -498,7 +493,7 @@ func (t *tier2) confidence(thr float64) M {
 	good := func(xs []confRow) int {
 		n := 0
 		for _, x := range xs {
-			n += b2i(x.ok)
+			n += metrics.Int(x.ok)
 		}
 		return n
 	}

@@ -234,22 +234,33 @@ func (r *Review) DeactivateRule(ctx context.Context, id string) error {
 	return err
 }
 
-// PurgeQuotes erases what items, suggestions and examples quote from documents that were purged. An example without its
-// quote teaches nothing, so it is turned off.
-func (r *Review) PurgeQuotes(ctx context.Context, docIDs, quotes []string) error {
+// PurgeQuotes erases what items, suggestions and examples quote from documents that were purged, and the wording in
+// questions that a fact read from them raised. An example without its quote teaches nothing, so it is turned off.
+func (r *Review) PurgeQuotes(ctx context.Context, docIDs, facts, quotes []string) error {
 	r, err := r.bind(ctx)
 	if err != nil {
 		return err
 	}
+	asked, err := r.rows(ctx, Items, expr.Eq("kind", "contradiction"))
+	if err != nil {
+		return err
+	}
+	var raised []string
+	for _, row := range asked {
+		if knowledge.RaisedBy(store.Map(row, "payload"), facts) {
+			raised = append(raised, store.Str(row, "id"))
+		}
+	}
 	of := expr.InField("payload", "doc_id", docIDs...)
-	if err := errors.Join(r.purgeQuotes(ctx, Items, of, nil), r.purgeQuotes(ctx, Suggestions, of, nil)); err != nil {
+	if err := errors.Join(r.purgeQuotes(ctx, Items, expr.Or(of, expr.In("id", raised...)), nil),
+		r.purgeQuotes(ctx, Suggestions, of, nil)); err != nil {
 		return err
 	}
 	return r.purgeQuotes(ctx, Rules, expr.And(expr.Eq("kind", "fact_example"),
 		expr.InField("payload", "quote", quotes...)), store.Row{"active": false})
 }
 
-// purgeQuotes takes the quote out of the payload of some rows and of every version of them, and sets vals.
+// purgeQuotes takes the words of a source out of the payload of some rows and of every version of them, and sets vals.
 func (r *Review) purgeQuotes(ctx context.Context, t *store.Table, where expr.Expr, vals store.Row) error {
 	rows, err := r.rows(ctx, t, where)
 	if err != nil || len(rows) == 0 {
@@ -258,7 +269,7 @@ func (r *Review) purgeQuotes(ctx context.Context, t *store.Table, where expr.Exp
 	ids := make([]string, len(rows))
 	for i, row := range rows {
 		ids[i] = store.Str(row, "id")
-		set := store.Row{"payload": unquoted(row)}
+		set := store.Row{"payload": knowledge.Unquoted(store.Map(row, "payload"))}
 		maps.Copy(set, vals)
 		if _, err := r.update(ctx, t, expr.Eq("id", ids[i]), set); err != nil {
 			return err
@@ -266,19 +277,10 @@ func (r *Review) purgeQuotes(ctx context.Context, t *store.Table, where expr.Exp
 	}
 	_, err = r.st.Redact(ctx, expr.And(expr.Eq("kind", t.Name), expr.In("id", ids...)),
 		func(_ string, data map[string]any) (map[string]any, []string) {
-			data["payload"] = unquoted(data)
+			data["payload"] = knowledge.Unquoted(store.Map(data, "payload"))
 			return data, nil
 		})
 	return err
-}
-
-// unquoted is the payload of a row without the words it quotes.
-func unquoted(row map[string]any) map[string]any {
-	pl := store.MapCopy(row, "payload")
-	if store.Str(pl, "quote") != "" {
-		pl["quote"] = "[purged]"
-	}
-	return pl
 }
 
 // SchemaTags returns the review rows of classes and properties by id, for the registry's exports.

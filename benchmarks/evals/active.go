@@ -297,25 +297,31 @@ func worldRows(w *pipeline.World, verdict map[string]bool) ([]named, error) {
 	label := labels(o)
 	var out []named
 	for _, a := range all {
-		id := store.Str(a, "id")
-		s := store.Str(a, "status")
+		id, s := store.Str(a, "id"), store.Str(a, "status")
 		it, ok := v1[id]
 		if store.Str(a, "origin") != "agent" || (s != "committed" && s != "pending") || !ok {
 			continue
 		}
-		r := &ARow{FactRow: review.FactRow{ID: id, Features: store.Map(a, "features"),
-			PropertyID: label(store.Str(a, "property_id")), AssertionStatus: store.Str(a, "assertion_status"),
-			Clash: clash[id], Impact: it.Parts["impact"], Risk: it.Parts["risk"]}, V1: float64(it.Score),
-			Conf0: store.Float(a, "confidence"), OK: verdict[id]}
-		if e, ok := ents[store.Str(a, "subject_id")]; ok {
-			r.ClassID = label(store.Str(e, "class_id"))
-		}
-		if r.Features == nil {
-			r.Features = map[string]any{}
-		}
+		r := rowOf(a, it, ents, label)
+		r.Clash, r.OK = clash[id], verdict[id]
 		out = append(out, named{row: r, name: factName(a, ents, label)})
 	}
 	return out, nil
+}
+
+// rowOf is a fact with its place in the fixed queue.
+func rowOf(a store.Row, it *review.QueueItem, ents map[string]store.Row, label func(string) string) *ARow {
+	r := &ARow{FactRow: review.FactRow{ID: store.Str(a, "id"), Features: store.Map(a, "features"),
+		PropertyID: label(store.Str(a, "property_id")), AssertionStatus: store.Str(a, "assertion_status"),
+		Impact: it.Parts["impact"], Risk: it.Parts["risk"]}, V1: float64(it.Score),
+		Conf0: store.Float(a, "confidence")}
+	if e, ok := ents[store.Str(a, "subject_id")]; ok {
+		r.ClassID = label(store.Str(e, "class_id"))
+	}
+	if r.Features == nil {
+		r.Features = map[string]any{}
+	}
+	return r
 }
 
 // labels names classes and properties by what they are called, a property with the class it belongs to, since their ids

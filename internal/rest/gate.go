@@ -12,7 +12,10 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
+
+	"connectrpc.com/connect"
 
 	"github.com/gstamatakis95/argus-core/internal/alerts"
 	"github.com/gstamatakis95/argus-core/internal/kit/basic"
@@ -40,9 +43,9 @@ var ownPaths = []string{"/ui/team/alerts", "/ui/team/inbox", "/ui/team/notificat
 func (g *API) enter(w http.ResponseWriter, r *http.Request, action string) (*call, error) {
 	ctx, who, err := g.Guard.Enter(r.Context(), namespaceOf(r), action)
 	if err != nil {
-		return nil, err
+		return nil, waits(err)
 	}
-	if err := g.d.Enter(ctx, operations.OnlyReads(r.Pattern)); err != nil {
+	if ctx, err = g.d.Enter(ctx, r.Pattern == pulseRoute || operations.OnlyReads(r.Pattern)); err != nil {
 		return nil, err
 	}
 	limitBody(ctx, w, r)
@@ -70,11 +73,21 @@ func (g *API) Guarded(action string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx, _, err := g.Guard.Enter(r.Context(), namespaceOf(r), action)
 		if err != nil {
-			writeError(w, r, err)
+			writeError(w, r, waits(err))
 			return
 		}
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
+}
+
+// waits gives somebody who tried too many passwords, or came with too many others, the status that says to try again
+// later. Elsewhere the same code means that something is too large.
+func waits(err error) error {
+	if connect.CodeOf(err) != connect.CodeResourceExhausted {
+		return err
+	}
+	_, says := classify(err)
+	return status(http.StatusTooManyRequests, "%s", says)
 }
 
 // asked gives an error in what a request asks for the status 400, unless it has one of its own.
@@ -324,17 +337,9 @@ func (g *API) stale(ctx context.Context, rv *review.Review, targets map[string]b
 	if len(last) == 0 {
 		return nil, nil
 	}
-	best := last[0]
-	for _, h := range last[1:] {
-		if h.at > best.at {
-			best = h
-		}
-	}
+	best := newest(last)
 	if best.by == actor {
 		return nil, nil
-	}
-	if best.kind == "tag" && last[0].kind == "op" && last[0].by == best.by {
-		best = last[0]
 	}
 	text := "Marked it " + strings.ToLower(store.Str(best.row, "tag"))
 	if best.kind == "op" {
@@ -345,6 +350,15 @@ func (g *API) stale(ctx context.Context, rv *review.Review, targets map[string]b
 		text = describeOp(store.Map(best.row, "op"), w.label)
 	}
 	return map[string]any{"by": best.by, "at": best.at, "text": text}, nil
+}
+
+// newest is the last of the changes. When the op that leads them is by the same person, it says more than a tag.
+func newest(hits []staleHit) staleHit {
+	best := slices.MaxFunc(hits, func(a, b staleHit) int { return strings.Compare(a.at, b.at) })
+	if best.kind == "tag" && hits[0].kind == "op" && hits[0].by == best.by {
+		return hits[0]
+	}
+	return best
 }
 
 // lastOp is the newest person's op since seen, in either log, that touches one of the targets.

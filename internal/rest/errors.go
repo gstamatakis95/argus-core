@@ -29,6 +29,10 @@ var notFoundErrs = []error{knowledge.ErrNotFound, review.ErrNotFound, ingest.Err
 var invalidErrs = []error{knowledge.ErrInvalid, review.ErrInvalid, ingest.ErrInvalid, alerts.ErrInvalid,
 	search.ErrInvalid, extraction.ErrNoOntology, ingest.ErrTooLarge, store.ErrReadOnlyView}
 
+// serverFault is all that a caller reads of an error nobody foresaw, which may quote the database. The log has the
+// error, under the id of the request.
+const serverFault = "something went wrong on the server"
+
 // classify maps an error to its status and detail.
 func classify(err error) (int, string) {
 	var he *httpError
@@ -51,7 +55,7 @@ func classify(err error) (int, string) {
 	case errors.Is(err, review.ErrForbidden):
 		return http.StatusForbidden, strings.TrimPrefix(err.Error(), "forbidden: ")
 	case errors.As(err, &ce):
-		return connectStatus(ce.Code()), ce.Message()
+		return connectAnswer(ce)
 	}
 	return sentinel(err)
 }
@@ -72,7 +76,16 @@ func sentinel(err error) (int, string) {
 			return http.StatusBadRequest, strings.TrimPrefix(err.Error(), "invalid: ")
 		}
 	}
-	return http.StatusInternalServerError, err.Error()
+	return http.StatusInternalServerError, serverFault
+}
+
+// connectAnswer maps an error of a domain that answers over Connect.
+func connectAnswer(ce *connect.Error) (int, string) {
+	code := connectStatus(ce.Code())
+	if code == http.StatusInternalServerError {
+		return code, serverFault
+	}
+	return code, ce.Message()
 }
 
 // connectStatus maps a Connect code to HTTP.
@@ -90,6 +103,8 @@ func connectStatus(c connect.Code) int {
 		return http.StatusUnauthorized
 	case connect.CodeResourceExhausted:
 		return http.StatusRequestEntityTooLarge
+	case connect.CodeUnavailable:
+		return http.StatusServiceUnavailable
 	}
 	return http.StatusInternalServerError
 }

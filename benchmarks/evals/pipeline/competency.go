@@ -268,8 +268,8 @@ func competency(w *World, o *registry.Ontology, g *Gold, ls *linkState, loc *Loc
 				continue
 			}
 			results = append(results, r)
-			correct += b2i(r["correct"].(bool))
-			rewritable += b2i(r["rewritable"].(bool))
+			correct += metrics.Int(r["correct"].(bool))
+			rewritable += metrics.Int(r["rewritable"].(bool))
 			f1sum += r["answer_f1"].(float64)
 		}
 	}
@@ -312,7 +312,7 @@ func answer(q gold.Question, b string, gg, pg graph, g *Gold, ls *linkState, rev
 	}
 	inter := 0
 	for v := range want {
-		inter += b2i(got[v])
+		inter += metrics.Int(got[v])
 	}
 	p := 0.0
 	if len(got) > 0 {

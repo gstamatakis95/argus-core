@@ -137,7 +137,7 @@ func (t *temporal) intervals() error {
 	got, ws := factSet(t.final), factSet(want)
 	exact := 0
 	for f := range got {
-		exact += b2i(ws[f])
+		exact += metrics.Int(ws[f])
 	}
 	t.res["intervals"] = M{"gold": len(ws), "predicted": len(got), "exact": exact,
 		"precision": metrics.Round(float64(exact)/float64(max(1, len(got))), 4),
@@ -156,7 +156,7 @@ func (t *temporal) intervals() error {
 	}
 	both := 0
 	for k := range closedGold {
-		both += b2i(closedPred[k])
+		both += metrics.Int(closedPred[k])
 	}
 	t.res["closure"] = M{"precision": metrics.Round(float64(both)/float64(max(1, len(closedPred))), 4),
 		"recall":      metrics.Round(float64(both)/float64(max(1, len(closedGold))), 4),
@@ -247,8 +247,8 @@ func (t *temporal) asOfValid() error {
 			return err
 		}
 		vals := valuesOf(datasOf(rows), t.ids[p[0]], p[1], nm, false)
-		ok += b2i(sameSet(vals, valueAt(t.gold[[2]string{p[0], p[1]}], p[2])))
-		multi += b2i(p[1] != "uses" && len(vals) > 1)
+		ok += metrics.Int(sameSet(vals, valueAt(t.gold[[2]string{p[0], p[1]}], p[2])))
+		multi += metrics.Int(p[1] != "uses" && len(vals) > 1)
 	}
 	t.res["as_of_valid"] = M{"probes": len(t.probes), "accuracy": metrics.Round(float64(ok)/float64(max(1,
 		len(t.probes))), 4)}
@@ -277,7 +277,7 @@ func (t *temporal) bothAxes() error {
 		if err != nil {
 			return err
 		}
-		repro += b2i(!sameFacts(fs, s.facts))
+		repro += metrics.Int(!sameFacts(fs, s.facts))
 		if s.n%4 != 0 && s.n != len(t.calls) {
 			continue
 		}
@@ -289,7 +289,7 @@ func (t *temporal) bothAxes() error {
 				return err
 			}
 			vals := valuesOf(datas(vs), t.ids[p[0]], p[1], t.nm, true)
-			ok += b2i(sameSet(vals, valueAt(gk[[2]string{p[0], p[1]}], p[2])))
+			ok += metrics.Int(sameSet(vals, valueAt(gk[[2]string{p[0], p[1]}], p[2])))
 			n++
 		}
 	}
@@ -332,8 +332,8 @@ func (t *temporal) diffs() error {
 		for _, c := range d.Changed {
 			s1[store.Str(c, "id")] = store.Str(c, "to_vid")
 		}
-		pairs += b2i(len(s2) > 0)
-		bad += b2i(!sameMap(s1, s2))
+		pairs += metrics.Int(len(s2) > 0)
+		bad += metrics.Int(!sameMap(s1, s2))
 	}
 	t.res["diff_consistent"] = M{"pairs": pairs, "mismatches": bad}
 	return nil
@@ -631,7 +631,7 @@ func afterDeletion(h *trun, did string) (int, int, error) {
 		if err != nil {
 			return 0, 0, err
 		}
-		orphans += b2i(len(ev) == 0)
+		orphans += metrics.Int(len(ev) == 0)
 	}
 	docs, err := h.w.Library.Documents(h.w.Ctx, []string{did})
 	if err != nil {
@@ -760,7 +760,7 @@ func temporalGates(r M) []M {
 		{"B9 Duplicate facts are merged with all evidence kept", "hard",
 			measured(n("duplicates", "accounts") == 2, n("duplicates", "left_after_merge")+lost), "<=", 0},
 		{"B10 An effective-dated change shows the old state before its day", "hard",
-			measured(tried, float64(b2i(!dated))), "<=", 0},
+			measured(tried, float64(metrics.Int(!dated))), "<=", 0},
 		{"B11 Valid intervals exactly right, precision", "soft", path(r, "intervals", "precision"), ">=", 0.95},
 		{"B12 Valid intervals exactly right, recall", "soft", path(r, "intervals", "recall"), ">=", 0.95},
 		{"B13 As-of accuracy along valid time", "soft", path(r, "as_of_valid", "accuracy"), ">=", 0.97},

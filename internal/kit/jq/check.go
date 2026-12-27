@@ -16,7 +16,8 @@ import (
 
 // checker checks one expression.
 type checker struct {
-	vars Vars
+	vars   Vars
+	guards []func()
 }
 
 // errNotHere is what a part of jq outside the supported language is refused with.
@@ -52,6 +53,9 @@ func (c *checker) query(q *gojq.Query, in *Type) (*Type, error) {
 	t, err := operate(q.Op, l, r)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", q, err)
+	}
+	if q.Op == gojq.OpSub && (l.Kind == Any || r.Kind == Any) {
+		c.guards = append(c.guards, func() { q.Left, q.Right = guarded(few, q.Left), guarded(few, q.Right) })
 	}
 	return t, nil
 }
@@ -492,6 +496,9 @@ func (c *checker) call(t *gojq.Term, in *Type) (*Type, error) {
 	out, err := fn(c, in, f.Args)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", f, err)
+	}
+	if (f.Name == "contains" || f.Name == "index") && in.Kind != String {
+		c.guards = append(c.guards, func() { f.Args[0] = guarded(meet, f.Args[0]) })
 	}
 	return out, nil
 }

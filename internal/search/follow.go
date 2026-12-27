@@ -418,8 +418,12 @@ func (f *follower) write(ctx context.Context, p *Projector, s scope.Scope, kind 
 	return len(docs), f.Index.Put(ctx, s, kind, docs)
 }
 
-// save keeps a scope's state: beside the documents of a shared index, and the cursor in the search schema.
+// save keeps a scope's state: beside the documents of a shared index, and the cursor in the search schema. It keeps
+// none for a visit to a scope that nobody made.
 func (f *follower) save(ctx context.Context, s scope.Scope, st *followState) error {
+	if scope.Visiting(ctx) {
+		return nil
+	}
 	if k, shared := f.Index.(port.Keeper); shared {
 		if err := k.Keep(ctx, s, port.KnowledgeLayer, st.State); err != nil {
 			return err

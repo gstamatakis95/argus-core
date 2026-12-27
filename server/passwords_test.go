@@ -206,6 +206,18 @@ func TestGuessingIsSlow(t *testing.T) {
 	if codes[401] != 20 || codes[429] != 1 {
 		t.Errorf("wrong passwords were answered with %v", codes)
 	}
+	for _, path := range []string{"/ontology", "/mcp"} {
+		req, _ := http.NewRequest(http.MethodGet, b.base+path, nil)
+		req.SetBasicAuth("admin", "wrong")
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = res.Body.Close()
+		if res.StatusCode != http.StatusTooManyRequests {
+			t.Errorf("one more wrong password at %s was answered with %d", path, res.StatusCode)
+		}
+	}
 	b.want(200, accessCalls+"Me", "{}", "Authorization", "Basic YWRtaW46YWRtaW4=")
 }
 

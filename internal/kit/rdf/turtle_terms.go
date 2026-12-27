@@ -67,7 +67,11 @@ func (r *reader) iri() (Term, error) {
 		return Term{}, fmt.Errorf("the prefix %q is not declared", name)
 	}
 	local, err := r.local()
-	return I(ns + local), err
+	if err != nil {
+		return Term{}, err
+	}
+	v, err := r.names.keep(ns + local)
+	return I(v), err
 }
 
 // iriRef reads <...>, resolved against the base.
@@ -81,7 +85,7 @@ func (r *reader) iriRef() (string, error) {
 		switch {
 		case c == '>':
 			r.i = i + 1
-			return resolveIRI(r.base, b.String()), nil
+			return r.names.resolve(r.base, b.String())
 		case c == '\\':
 			v, n, err := uescape(r.s[i:])
 			if err != nil {

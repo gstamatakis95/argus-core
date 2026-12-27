@@ -68,6 +68,11 @@ func TestLabelledSetFloors(t *testing.T) {
 	if *m.Hit1 != 0.8 || *m.Precision != 0.857 || *m.Recall != 0.686 || *m.Restraint != 0.927 {
 		t.Errorf("eval-align numbers moved: %+v", m)
 	}
+}
+
+// TestOnlyCalibrationMissesItsGate checks the gates of the labelled sets, of which the calibration is the known miss.
+func TestOnlyCalibrationMissesItsGate(t *testing.T) {
+	_, m := evalAll(t)
 	failed := []string{}
 	for _, g := range Gates(m) {
 		if !g.Pass {
@@ -75,6 +80,6 @@ func TestLabelledSetFloors(t *testing.T) {
 		}
 	}
 	if !reflect.DeepEqual(failed, []string{"ece"}) {
-		t.Errorf("gates failed: %v (ece is the known miss)", failed)
+		t.Errorf("gates failed: %v", failed)
 	}
 }

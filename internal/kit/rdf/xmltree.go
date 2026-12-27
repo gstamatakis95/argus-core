@@ -11,6 +11,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/gstamatakis95/argus-core/internal/kit/rdf/xsd"
 )
 
 // xmlNS is the namespace the xml prefix is always bound to.
@@ -26,23 +28,41 @@ type element struct {
 	space, local, raw string
 	attrs             []attr
 	kids              []any
-	scope             map[string]string
+	scope             *scope
 	base, lang        string
 }
 
-// name is the expanded name of the element.
-func (e *element) name() string {
-	return e.space + e.local
+// scope holds the namespaces an element declares, by prefix, and links to those declared around it.
+type scope struct {
+	names map[string]string
+	outer *scope
 }
 
-// entityRe finds the internal entities a document type declares.
-var entityRe = regexp.MustCompile(`<!ENTITY\s+([\w.-]+)\s+(?:"([^"]*)"|'([^']*)')\s*>`)
+// get finds the namespace of a prefix.
+func (s *scope) get(prefix string) (string, bool) {
+	for ; s != nil; s = s.outer {
+		if ns, ok := s.names[prefix]; ok {
+			return ns, true
+		}
+	}
+	return "", false
+}
+
+// maxEntities is how much text the entities of a document may add to it.
+const maxEntities = 16 << 20
+
+var (
+	// entityRe finds the internal entities a document type declares.
+	entityRe = regexp.MustCompile(`<!ENTITY\s+([\w.-]+)\s+(?:"([^"]*)"|'([^']*)')\s*>`)
+	// useRe finds the places where an entity is used.
+	useRe = regexp.MustCompile(`&([\w.-]+);`)
+)
 
 // parseXML reads a document into its root element.
 func parseXML(text, base string) (*element, error) {
 	d := xml.NewDecoder(strings.NewReader(text))
 	d.Entity = map[string]string{}
-	top := &element{scope: map[string]string{"xml": xmlNS}, base: base}
+	top := &element{scope: &scope{names: map[string]string{"xml": xmlNS}}, base: base}
 	open := []*element{top}
 	for {
 		t, err := d.RawToken()
@@ -50,7 +70,10 @@ func parseXML(text, base string) (*element, error) {
 			return rootOf(top, len(open))
 		}
 		if err == nil {
-			open, err = build(d, open, t)
+			open, err = build(open, t)
+		}
+		if doctype, ok := t.(xml.Directive); ok && err == nil {
+			err = declare(d.Entity, string(doctype), text)
 		}
 		if err != nil {
 			line, _ := d.InputPos()
@@ -69,7 +92,7 @@ func rootOf(top *element, open int) (*element, error) {
 }
 
 // build adds a token to the innermost open element and returns the elements open after it.
-func build(d *xml.Decoder, open []*element, t xml.Token) ([]*element, error) {
+func build(open []*element, t xml.Token) ([]*element, error) {
 	in := open[len(open)-1]
 	switch t := t.(type) {
 	case xml.StartElement:
@@ -89,15 +112,33 @@ func build(d *xml.Decoder, open []*element, t xml.Token) ([]*element, error) {
 		return open[:len(open)-1], nil
 	case xml.CharData:
 		in.kids = append(in.kids, string(t))
-	case xml.Directive:
-		for _, m := range entityRe.FindAllStringSubmatch("<!"+string(t)+">", -1) {
-			if strings.Contains(m[2]+m[3], "&") {
-				return nil, fmt.Errorf("the entity %s refers to another one, which is not supported", m[1])
-			}
-			d.Entity[m[1]] = m[2] + m[3]
-		}
 	}
 	return open, nil
+}
+
+// declare keeps the entities of a document type. One entity can be used any number of times, so the text they add
+// to the document is counted before any of it is made.
+func declare(entities map[string]string, doctype, text string) error {
+	found := entityRe.FindAllStringSubmatch("<!"+doctype+">", -1)
+	if len(found) == 0 {
+		return nil
+	}
+	if len(entities) > 0 {
+		return fmt.Errorf("there is more than one document type")
+	}
+	for _, m := range found {
+		if strings.Contains(m[2]+m[3], "&") {
+			return fmt.Errorf("the entity %s refers to another one, which is not supported", m[1])
+		}
+		entities[m[1]] = m[2] + m[3]
+	}
+	left := maxEntities
+	for _, m := range useRe.FindAllStringSubmatch(text, -1) {
+		if left -= len(entities[m[1]]); left < 0 {
+			return fmt.Errorf("the entities add more than %d MB to the document", maxEntities>>20)
+		}
+	}
+	return nil
 }
 
 // rawName is a name as it is written.
@@ -112,19 +153,23 @@ func rawName(n xml.Name) string {
 func newElement(in *element, t xml.StartElement) (*element, error) {
 	e := &element{scope: in.scope, base: in.base, lang: in.lang, raw: rawName(t.Name)}
 	for _, a := range t.Attr {
-		if a.Name.Space == "xmlns" || a.Name.Space == "" && a.Name.Local == "xmlns" {
-			if len(e.scope) == len(in.scope) {
-				e.scope = maps.Clone(e.scope)
-			}
-			e.scope[strings.TrimPrefix(a.Name.Local, "xmlns")] = a.Value
+		if !declares(a) {
+			continue
 		}
+		if len(a.Value) > maxName {
+			return nil, fmt.Errorf("the namespace of %s is longer than %d letters", rawName(a.Name), maxName)
+		}
+		if e.scope == in.scope {
+			e.scope = &scope{names: map[string]string{}, outer: in.scope}
+		}
+		e.scope.names[strings.TrimPrefix(a.Name.Local, "xmlns")] = a.Value
 	}
 	for _, a := range t.Attr {
 		if err := e.take(a); err != nil {
 			return nil, err
 		}
 	}
-	ns, ok := e.scope[t.Name.Space]
+	ns, ok := e.scope.get(t.Name.Space)
 	if !ok && t.Name.Space != "" {
 		return nil, fmt.Errorf("the prefix %q is not declared", t.Name.Space)
 	}
@@ -132,17 +177,27 @@ func newElement(in *element, t xml.StartElement) (*element, error) {
 	return e, nil
 }
 
+// declares tells whether an attribute declares a namespace.
+func declares(a xml.Attr) bool {
+	return a.Name.Space == "xmlns" || a.Name.Space == "" && a.Name.Local == "xmlns"
+}
+
 // take keeps one attribute, or what it says about base and language.
 func (e *element) take(a xml.Attr) error {
 	switch {
-	case a.Name.Space == "xmlns" || a.Name.Space == "" && a.Name.Local == "xmlns":
+	case declares(a):
 		return nil
 	case a.Name.Space == "xml" && a.Name.Local == "base":
-		e.base = resolveIRI(e.base, a.Value)
+		if e.base = resolveIRI(e.base, a.Value); len(e.base) > maxName {
+			return fmt.Errorf("the base of %s is longer than %d letters", e.raw, maxName)
+		}
 	case a.Name.Space == "xml" && a.Name.Local == "lang":
+		if a.Value != "" && !xsd.Language.MatchString(a.Value) {
+			return fmt.Errorf("%q is not a language, write for example en or en-GB", a.Value)
+		}
 		e.lang = strings.ToLower(a.Value)
 	}
-	ns, ok := e.scope[a.Name.Space]
+	ns, ok := e.scope.get(a.Name.Space)
 	if a.Name.Space == "" {
 		ns, ok = "", true
 	}
@@ -181,9 +236,13 @@ var (
 		"\r", "&#xD;")
 )
 
-// inner writes what is inside the element in exclusive canonical XML.
-func (e *element) inner(b *strings.Builder, shown map[string]string) {
+// inner writes what is inside the element in exclusive canonical XML. Each element may repeat a namespace, so it stops
+// once the text is longer than all names may be.
+func (e *element) inner(b *strings.Builder, shown *scope) {
 	for _, k := range e.kids {
+		if b.Len() > maxNames {
+			return
+		}
 		switch k := k.(type) {
 		case string:
 			b.WriteString(textEscapes.Replace(k))
@@ -194,21 +253,25 @@ func (e *element) inner(b *strings.Builder, shown map[string]string) {
 }
 
 // canonical writes the element in exclusive canonical XML. shown are the namespaces already declared around it.
-func (e *element) canonical(b *strings.Builder, shown map[string]string) {
+func (e *element) canonical(b *strings.Builder, shown *scope) {
 	used := map[string]bool{prefixOf(e.raw): true}
 	for _, a := range e.attrs {
 		if p := prefixOf(a.raw); p != "" && p != "xml" {
 			used[p] = true
 		}
 	}
-	shown = maps.Clone(shown)
+	here := map[string]string{}
 	b.WriteString("<" + e.raw)
 	for _, p := range slices.Sorted(maps.Keys(used)) {
-		if shown[p] == e.scope[p] {
+		ns, _ := e.scope.get(p)
+		if known, _ := shown.get(p); known == ns {
 			continue
 		}
-		shown[p] = e.scope[p]
-		b.WriteString(strings.TrimSuffix(" xmlns:"+p, ":") + `="` + attrEscapes.Replace(e.scope[p]) + `"`)
+		here[p] = ns
+		b.WriteString(strings.TrimSuffix(" xmlns:"+p, ":") + `="` + attrEscapes.Replace(ns) + `"`)
+	}
+	if len(here) > 0 {
+		shown = &scope{names: here, outer: shown}
 	}
 	attrs := slices.Clone(e.attrs)
 	slices.SortFunc(attrs, func(x, y attr) int {

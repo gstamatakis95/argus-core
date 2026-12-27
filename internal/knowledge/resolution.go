@@ -190,7 +190,7 @@ func (r *Resolver) load(ctx context.Context) error {
 	if err := r.loadCompany(ctx); err != nil {
 		return err
 	}
-	rules, err := r.k.review.ActiveRules(ctx, "cannot_link")
+	apart, err := r.k.KeptApart(ctx)
 	if err != nil {
 		return err
 	}
@@ -199,8 +199,8 @@ func (r *Resolver) load(ctx context.Context) error {
 		return err
 	}
 	r.cannot = map[[2]string]bool{}
-	for _, ru := range rules {
-		r.cannot[pairKey(now(store.Str(ru.Payload, "a")), now(store.Str(ru.Payload, "b")))] = true
+	for p := range apart {
+		r.cannot[[2]string{p[0], now(p[1])}] = true
 	}
 	return nil
 }
@@ -221,9 +221,9 @@ func (r *Resolver) loadFacts(ctx context.Context) error {
 			continue
 		}
 		val := factValue(a)
-		addNeighbour(r.neigh, s, neighbour{p.ID, ">", val})
+		addTo(r.neigh, s, neighbour{p.ID, ">", val})
 		if o := store.Str(a, "object_id"); o != "" && r.ents[o] != nil {
-			addNeighbour(r.neigh, o, neighbour{p.ID, "<", s})
+			addTo(r.neigh, o, neighbour{p.ID, "<", s})
 		}
 		if p.Cardinality == "one" {
 			addValue(r.single, s, p.ID, val)
@@ -233,10 +233,7 @@ func (r *Resolver) loadFacts(ctx context.Context) error {
 			keyOf[cls] = r.key(cls)
 		}
 		if keyOf[cls] == p.ID {
-			if r.keyval[s] == nil {
-				r.keyval[s] = map[string]bool{}
-			}
-			r.keyval[s][val] = true
+			addTo(r.keyval, s, val)
 		}
 	}
 	for _, ns := range r.neigh {
@@ -247,12 +244,12 @@ func (r *Resolver) loadFacts(ctx context.Context) error {
 	return nil
 }
 
-// addNeighbour records one neighbour of an entity.
-func addNeighbour(m map[string]map[neighbour]bool, id string, n neighbour) {
+// addTo adds one thing to the set of an entity.
+func addTo[T comparable](m map[string]map[T]bool, id string, x T) {
 	if m[id] == nil {
-		m[id] = map[neighbour]bool{}
+		m[id] = map[T]bool{}
 	}
-	m[id][n] = true
+	m[id][x] = true
 }
 
 // addValue records one value of a single-valued property.
@@ -387,7 +384,7 @@ func (r *Resolver) score(a, b store.Row) *Candidate {
 func (r *Resolver) forbidden(a, b store.Row) bool {
 	for _, pr := range [][2]store.Row{{a, b}, {b, a}} {
 		for _, n := range namesOf(pr[0]) {
-			if r.cannot[pairKey(textutil.EntityKey(n), store.Str(pr[1], "id"))] {
+			if r.cannot[[2]string{textutil.EntityKey(n), store.Str(pr[1], "id")}] {
 				return true
 			}
 		}
@@ -416,17 +413,20 @@ func (r *Resolver) vetoes(a, b store.Row, ka, kb map[string]bool, keyEqual bool)
 	if !keyEqual && !SameNumbers(store.Str(a, "name"), store.Str(b, "name")) {
 		vetoes = append(vetoes, "different numbers in the names")
 	}
-	linked := false
-	for n := range r.neigh[aid] {
-		linked = linked || n.val == bid
-	}
-	for n := range r.neigh[bid] {
-		linked = linked || n.val == aid
-	}
-	if linked {
+	if r.linked(aid, bid) || r.linked(bid, aid) {
 		vetoes = append(vetoes, "a fact links the two to each other")
 	}
 	return vetoes
+}
+
+// linked tells whether another entity is among the neighbours of one.
+func (r *Resolver) linked(id, other string) bool {
+	for n := range r.neigh[id] {
+		if n.val == other {
+			return true
+		}
+	}
+	return false
 }
 
 // shared lists the neighbours two entities share, rarest first, and their weight.

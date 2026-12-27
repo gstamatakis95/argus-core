@@ -8,6 +8,7 @@ import (
 
 	"github.com/gstamatakis95/argus-core/internal/knowledge/factview"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/rdf"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
@@ -351,6 +352,30 @@ func (s RegistrySchema) OpConfidence(ctx context.Context) (map[string]float64, e
 		}
 	}
 	return out, nil
+}
+
+// Retirements returns when a change set was made, and the newest op that retired each class or property by now.
+func (s RegistrySchema) Retirements(ctx context.Context, changeset string) (string, map[string]registry.Op, error) {
+	r, err := s.reg(ctx)
+	if err != nil {
+		return "", nil, err
+	}
+	rows, err := r.St.Rows(ctx, registry.OpLog, store.Query{Where: expr.Eq("layer", "tbox"),
+		Order: []expr.Order{expr.Asc("seq")}})
+	if err != nil {
+		return "", nil, err
+	}
+	at, out := "", map[string]registry.Op{}
+	for _, row := range rows {
+		op := store.Map(row, "op")
+		if at == "" && store.Str(row, "changeset_id") == changeset {
+			at = store.Str(row, "created_at")
+		}
+		if movesData(op) && store.Str(op, "effective") <= bitemporal.Today() {
+			out[retiree(op)] = op
+		}
+	}
+	return at, out, nil
 }
 
 // RegistryExtras adds the review tags to another set of registry extras (which may be nil).

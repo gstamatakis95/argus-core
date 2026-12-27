@@ -5,24 +5,38 @@ package llmgateway
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptrace"
 	"strconv"
+	"sync/atomic"
 	"time"
 )
 
-// HTTP posts JSON to one upstream.
+// Timeout is how long one request to a provider may take, stream included.
+const Timeout = 10 * time.Minute
+
+// upstream is the client for providers.
+var upstream = &http.Client{Timeout: Timeout}
+
+// stay is the rule of a client that follows no redirect.
+func stay(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+
+// HTTP posts JSON to one upstream. It follows no redirect, whatever the client: the key and the prompt go to the
+// address that the operator gave and to no other.
 type HTTP struct {
 	BaseURL string
-	Client  *http.Client
+	Client  *http.Client // one that waits up to Timeout when nil
 	Headers func(ctx context.Context) (map[string]string, error)
 }
 
 // PostJSON sends in as JSON to path and decodes the answer into out. 429 and 5xx answers, and 402 with a time to try
-// again, are Transient errors that carry the upstream's Retry-After.
+// again, are Transient errors that carry the upstream's Retry-After. So are failed connections, and those that failed
+// after the request was sent are Lost.
 func (h HTTP) PostJSON(ctx context.Context, path string, in, out any) error {
 	body, err := h.post(ctx, path, in)
 	if err != nil {
@@ -31,7 +45,7 @@ func (h HTTP) PostJSON(ctx context.Context, path string, in, out any) error {
 	defer func() { _ = body.Close() }()
 	data, err := io.ReadAll(io.LimitReader(body, 64<<20))
 	if err != nil {
-		return &Transient{Err: err}
+		return &Transient{Err: err, Lost: true}
 	}
 	return json.Unmarshal(data, out)
 }
@@ -48,6 +62,9 @@ func (h HTTP) post(ctx context.Context, path string, in any) (io.ReadCloser, err
 	if err != nil {
 		return nil, err
 	}
+	var sent atomic.Bool
+	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
+		WroteRequest: func(w httptrace.WroteRequestInfo) { sent.Store(w.Err == nil) }})
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, h.BaseURL+path, bytes.NewReader(body))
 	if err != nil {
 		return nil, err
@@ -56,13 +73,11 @@ func (h HTTP) post(ctx context.Context, path string, in any) (io.ReadCloser, err
 	if err := h.setHeaders(ctx, req); err != nil {
 		return nil, err
 	}
-	c := h.Client
-	if c == nil {
-		c = &http.Client{Timeout: 120 * time.Second}
-	}
-	resp, err := c.Do(req)
+	client := *cmp.Or(h.Client, upstream)
+	client.CheckRedirect = stay
+	resp, err := client.Do(req)
 	if err != nil {
-		return nil, &Transient{Err: err}
+		return nil, &Transient{Err: err, Lost: sent.Load()}
 	}
 	if resp.StatusCode < 300 {
 		return resp.Body, nil

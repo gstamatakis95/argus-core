@@ -6,9 +6,7 @@ package adapter
 import (
 	"encoding/json"
 	"maps"
-	"net/http"
 	"strings"
-	"time"
 
 	"google.golang.org/protobuf/types/known/structpb"
 
@@ -143,12 +141,4 @@ func TextPart(s string) *gatewayv1.ContentPart {
 func ToolUsePart(id, name string, input *structpb.Struct) *gatewayv1.ContentPart {
 	return &gatewayv1.ContentPart{Part: &gatewayv1.ContentPart_ToolUse{ToolUse: &gatewayv1.ToolUse{Id: id, Name: name,
 		Input: input}}}
-}
-
-// Timeout is how long one request to a provider may take, stream included.
-const Timeout = 10 * time.Minute
-
-// HTTPClient is the client adapters call upstreams with.
-func HTTPClient() *http.Client {
-	return &http.Client{Timeout: Timeout}
 }

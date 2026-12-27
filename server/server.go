@@ -207,7 +207,7 @@ func (s *Server) Handler() http.Handler {
 func (s *Server) routes(ops *operations.Set) http.Handler {
 	srv := rpc.NewServer(s.who)
 	srv.Authorize(s.who)
-	srv.Interceptor.Entered = func(ctx context.Context, procedure string) error {
+	srv.Interceptor.Entered = func(ctx context.Context, procedure string) (context.Context, error) {
 		return s.d.Enter(ctx, operations.OnlyReads(strings.TrimPrefix(procedure, "/")))
 	}
 	srv.Mount(s.d.Mounts()...)

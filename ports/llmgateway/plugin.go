@@ -21,11 +21,12 @@ type Plugin struct {
 	info   *gatewayv1.ProviderInfo
 }
 
-// DialPlugin connects to a plug-in at baseURL and asks what it offers.
+// DialPlugin connects to a plug-in at baseURL and asks what it offers. Without a client it uses one that follows no
+// redirect.
 func DialPlugin(ctx context.Context, httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) (
 	*Plugin, error) {
 	if httpClient == nil {
-		httpClient = http.DefaultClient
+		httpClient = &http.Client{CheckRedirect: stay}
 	}
 	c := llmgatewayv1connect.NewProviderServiceClient(httpClient, baseURL, opts...)
 	info, err := c.Describe(ctx, connect.NewRequest(&gatewayv1.DescribeRequest{}))
@@ -133,8 +134,10 @@ func transientIf(err error) error {
 	switch connect.CodeOf(err) {
 	case connect.CodeResourceExhausted:
 		return &Transient{Err: err, Limited: true}
-	case connect.CodeUnavailable, connect.CodeDeadlineExceeded:
+	case connect.CodeUnavailable:
 		return &Transient{Err: err}
+	case connect.CodeDeadlineExceeded:
+		return &Transient{Err: err, Lost: true}
 	}
 	return err
 }

@@ -68,7 +68,12 @@ models:
 	if c.OTLP.Headers["x-key"] != "sent along" {
 		t.Errorf("read the headers %v", c.OTLP.Headers)
 	}
-	m := c.Models
+	checkModels(t, c.Models)
+}
+
+// checkModels checks the models that TestLoad read.
+func checkModels(t *testing.T, m Models) {
+	t.Helper()
 	if m.BudgetUSD != 3 || m.Prices["some.model-1.5"] != [2]float64{1, 2} || len(m.Providers) != 1 ||
 		m.Providers[0].Key != "secret" || len(m.Limits) != 1 || m.Limits[0].RequestsPerMinute != 20 {
 		t.Errorf("read %+v", m)

@@ -222,20 +222,33 @@ func (l *loader) read(ctx context.Context) (*Reading, error) {
 		some = spread(todo, n)
 	}
 	out, start := &Reading{}, time.Now()
+	if err := l.readAll(ctx, out, some); err != nil {
+		return out, err
+	}
+	if _, err := l.d.Extraction.Passes(ctx, nil); err != nil {
+		return out, err
+	}
+	out.Seconds = time.Since(start).Seconds()
+	return out, l.reckon(ctx, out, todo)
+}
+
+// readAll runs over some entries until all of them are read. It gives up when the budget is used up or when several
+// runs in a row got no further.
+func (l *loader) readAll(ctx context.Context, out *Reading, some []documents.Document) error {
 	for failed := 0; len(some) > 0; {
 		l.o.Log("reading %d entries", len(some))
 		r, runErr := l.run(ctx, "population", some)
 		if runErr != nil {
-			return out, runErr
+			return runErr
 		}
 		out.add(r)
 		l.o.Log("read by %v", store.Map(r, "stats")["backend"])
 		still, err := l.unread(ctx)
 		if err != nil {
-			return out, err
+			return err
 		}
 		if store.Str(r, "status") == "done" {
-			break
+			return nil
 		}
 		left := kept(some, still)
 		if failed++; len(left) < len(some) {
@@ -244,15 +257,11 @@ func (l *loader) read(ctx context.Context) (*Reading, error) {
 		some = left
 		why := errors.New(store.Str(r, "error"))
 		if failed == tries || l.over(r) || store.Str(r, "status") == "cancelled" {
-			return out, fmt.Errorf("%d entries are still unread: %w", len(still), why)
+			return fmt.Errorf("%d entries are still unread: %w", len(still), why)
 		}
 		l.o.Log("the run stopped, going on with %d entries: %v", len(some), why)
 	}
-	if _, err := l.d.Extraction.Passes(ctx, nil); err != nil {
-		return out, err
-	}
-	out.Seconds = time.Since(start).Seconds()
-	return out, l.reckon(ctx, out, todo)
+	return nil
 }
 
 // run starts one run over some entries with what is left of the budget, and books what it cost.

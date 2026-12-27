@@ -78,6 +78,8 @@ type Graph interface {
 	CorrectSuggested(ctx context.Context, s knowledge.Suggested, id string, e knowledge.FactEdit,
 		evidence []knowledge.Span, reviewer string) (string, error)
 	EndSuggested(ctx context.Context, s knowledge.Suggested, id, endedOn, reviewer string) error
+	MigrateSchema(ctx context.Context, ops []registry.Op, o *registry.Ontology) (Migration, error)
+	UndoMigration(ctx context.Context, ops map[string]registry.Op, was *registry.Ontology, at string) (Migration, error)
 }
 
 // Source is the text of a source document.
@@ -100,6 +102,7 @@ type Schema interface {
 	Lock(ctx context.Context, target, reviewer string) error
 	DryRun(ctx context.Context, ops []registry.Op) ([]registry.Op, []registry.Failed, error)
 	OpConfidence(ctx context.Context) (map[string]float64, error)
+	Retirements(ctx context.Context, changeset string) (string, map[string]registry.Op, error)
 }
 
 // Options are the seams of a Review. A nil port leaves out what needs it.
@@ -110,12 +113,13 @@ type Options struct {
 
 // Review is the review domain bound to one scope.
 type Review struct {
-	st      *store.Store
-	graph   Graph
-	schema  Schema
-	sources Sources
-	team    Team
-	learn   *learners
+	st       *store.Store
+	graph    Graph
+	schema   Schema
+	sources  Sources
+	team     Team
+	learn    *learners
+	together func(ctx context.Context, fn func(context.Context) error) error
 }
 
 // learners keeps one learner per scope, shared by every binding of the domain.
@@ -143,6 +147,21 @@ func (r *Review) SetPorts(g Graph, s Schema) {
 // SetSources sets where the text of source documents is read. Without it a quote is kept but not checked.
 func (r *Review) SetSources(s Sources) {
 	r.sources = s
+}
+
+// SetTogether sets what runs a change to several domains so that all of it is kept or nothing. Without it each domain
+// keeps what it wrote.
+func (r *Review) SetTogether(fn func(ctx context.Context, fn func(context.Context) error) error) {
+	r.together = fn
+}
+
+// whole runs a change to several domains in the scope of this one.
+func (r *Review) whole(ctx context.Context, fn func(context.Context) error) error {
+	ctx = r.bound(ctx)
+	if r.together == nil {
+		return fn(ctx)
+	}
+	return r.together(ctx, fn)
 }
 
 // For returns the same domain bound to another scope.

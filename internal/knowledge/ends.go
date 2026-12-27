@@ -1,7 +1,6 @@
-// Where the end of a fact came from. An end that follows from the timeline (the next value of a single-valued
-// property starts there) moves when the timeline does. An end that was stated, denied or set by a person stays. The
-// source is kept in features.end_source, and an end set on purpose that a later value cut short in features.kept_end,
-// so it comes back when that value goes.
+// Where the end of a fact came from. An end that follows from the timeline (timeline.go) moves when the timeline does.
+// An end that was stated, denied or set by a person stays. The source is kept in features.end_source, and an end set on
+// purpose that a later value cut short in features.kept_end, so it comes back when that value goes.
 
 package knowledge
 
@@ -94,10 +93,18 @@ func (k *Knowledge) endAt(ctx context.Context, o store.Row, end string) error {
 	return err
 }
 
+// sooner is the first of two ends, of which the first may be open.
+func sooner(end, other string) string {
+	if end == "" {
+		return other
+	}
+	return min(end, other)
+}
+
 // place finds where an asserted value of a single-valued property that a person decided on fits: it ends the values
 // that held when it starts and returns the fact's own end, at the start of the next value, with its features. A value
-// that starts later is left alone. An undated fact holds from today, as far as the others are concerned, and one that
-// is over and has no known start leaves them all as they are.
+// that starts later is left alone, and so is an end that a person set. An undated fact holds from today, as far as the
+// others are concerned, and one that is over and has no known start leaves them all as they are.
 func (k *Knowledge) place(ctx context.Context, a store.Row) (string, map[string]any, error) {
 	from, vt := store.Str(a, "valid_from"), store.Str(a, "valid_to")
 	if from == "" && statusAt(vt) == "superseded" {
@@ -114,10 +121,10 @@ func (k *Knowledge) place(ctx context.Context, a store.Row) (string, map[string]
 		of, ot := store.Str(o, "valid_from"), store.Str(o, "valid_to")
 		switch {
 		case of > end:
-			if from != "" && (vt == "" || of < vt) {
-				vt = of
+			if from != "" {
+				vt = sooner(vt, of)
 			}
-		case ot == "" || (from != "" && ot > end && !store.Bool(o, "locked")):
+		case ot == "" || from != "" && ot > end && (!store.Bool(o, "locked") || endSource(o) == endNext):
 			if err := k.endAt(ctx, o, end); err != nil {
 				return "", nil, err
 			}

@@ -5,6 +5,7 @@
 package db
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -199,6 +200,34 @@ func Open(ctx context.Context, url, schema string) (DB, error) {
 	return o(ctx, url, schema)
 }
 
+// nul is the one character that Postgres refuses in a text and in JSON.
+const nul = "\x00"
+
+// CleanText leaves NUL characters out of a text and puts the replacement character for what is not UTF-8.
+// Every adapter cleans what it writes, since an answer from outside may hold both.
+func CleanText(s string) string {
+	return strings.ReplaceAll(strings.ToValidUTF8(s, "\uFFFD"), nul, "")
+}
+
+// cleanJSON is CleanText for every name and text in a decoded JSON value.
+func cleanJSON(v any) any {
+	switch x := v.(type) {
+	case string:
+		return CleanText(x)
+	case []any:
+		for i, e := range x {
+			x[i] = cleanJSON(e)
+		}
+	case map[string]any:
+		out := make(map[string]any, len(x))
+		for k, e := range x {
+			out[CleanText(k)] = cleanJSON(e)
+		}
+		return out
+	}
+	return v
+}
+
 // Normalize rounds a value through JSON, so a value written and the same value read back compare equal.
 func Normalize(v any) any {
 	b, err := json.Marshal(v)
@@ -208,6 +237,9 @@ func Normalize(v any) any {
 	var out any
 	if json.Unmarshal(b, &out) != nil {
 		return v
+	}
+	if bytes.Contains(b, []byte(`\u0000`)) {
+		return cleanJSON(out)
 	}
 	return out
 }

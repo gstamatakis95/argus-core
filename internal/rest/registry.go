@@ -5,9 +5,9 @@ package rest
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
-	"reflect"
 	"strings"
 
 	"github.com/gstamatakis95/argus-core/ports/access"
@@ -17,6 +17,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/registry"
+	"github.com/gstamatakis95/argus-core/internal/review"
 )
 
 // registryRoutes registers the ontology and change set routes.
@@ -56,18 +57,18 @@ func (g *API) OntologyView(ctx context.Context, version string) (map[string]any,
 	for _, k := range []string{"classes", "properties"} {
 		for _, el := range d[k].([]any) {
 			m := el.(map[string]any)
-			m["review"] = reviewOf(m, tags)
+			m["review"] = reviewOf(loose.String(m["id"]), loose.String(m["origin"]), tags)
 		}
 	}
 	return d, nil
 }
 
 // reviewOf is an element's tag, else REVIEWED for what people or the seed made.
-func reviewOf(m map[string]any, tags map[string]string) string {
-	if t := tags[loose.String(m["id"])]; t != "" {
+func reviewOf(id, origin string, tags map[string]string) string {
+	if t := tags[id]; t != "" {
 		return t
 	}
-	if o := loose.String(m["origin"]); o == "human" || o == "seed" {
+	if origin == "human" || origin == "seed" {
 		return "REVIEWED"
 	}
 	return "UNREVIEWED"
@@ -168,48 +169,21 @@ func (g *API) ops(c *call) (any, error) {
 	if in.Ops == nil {
 		return nil, status(http.StatusUnprocessableEntity, "ops is required")
 	}
-	return g.HumanOps(c.ctx, in.Ops, in.Reviewer, in.Rationale)
+	return g.humanOps(c.ctx, in.Ops, in.Reviewer, in.Rationale)
 }
 
-// HumanOps applies direct human edits at once and migrates the knowledge graph after them (human_ops).
-func (g *API) HumanOps(ctx context.Context, ops []registry.Op, reviewer, rationale string) (map[string]any,
-	error) {
+// humanOps applies direct human edits at once, with what they move in the knowledge graph.
+func (g *API) humanOps(ctx context.Context, ops []registry.Op, reviewer, rationale string) (*review.Edited, error) {
 	r, err := g.d.ReviewIn(ctx)
 	if err != nil {
 		return nil, err
 	}
-	res, err := r.HumanOps(ctx, ops, reviewer, rationale)
-	if err != nil {
-		return nil, err
-	}
-	failed, _ := res["failed"].([]any)
-	var applied []registry.Op
-	for _, op := range ops {
-		if !failedOp(failed, op) {
-			applied = append(applied, op)
-		}
-	}
-	mig, err := g.migrate(ctx, applied, reviewer)
-	if err != nil {
-		return nil, err
-	}
-	res["migration"] = mig
-	return res, nil
-}
-
-// failedOp tells whether an op is among the failed ones.
-func failedOp(failed []any, op registry.Op) bool {
-	for _, f := range failed {
-		if m, ok := f.(map[string]any); ok && reflect.DeepEqual(m["op"], op) {
-			return true
-		}
-	}
-	return false
+	return r.HumanOps(ctx, ops, reviewer, rationale)
 }
 
 // pin answers POST /ontology/pin/{target}.
 func (g *API) pin(c *call) (any, error) {
-	return g.HumanOps(c.ctx, []registry.Op{{"op": "lock", "target": c.path("target")}}, c.reviewer(), "pin")
+	return g.humanOps(c.ctx, []registry.Op{{"op": "lock", "target": c.path("target")}}, c.reviewer(), "pin")
 }
 
 // validate answers GET /validate.
@@ -287,33 +261,10 @@ func (g *API) changeset(c *call) (any, error) {
 	return cs, nil
 }
 
-// revert answers POST /changesets/{id}/revert. What a merge had moved goes back with it. All of it is refused when a
+// revert answers POST /changesets/{id}/revert. What the change had moved goes back with it. All of it is refused when a
 // fact or an entity still needs a class or property that would go, unless force is set.
 func (g *API) revert(c *call) (any, error) {
-	reg, err := g.d.RegistryIn(c.ctx)
-	if err != nil {
-		return nil, err
-	}
-	was, err := reg.Ontology(c.ctx, "")
-	if err != nil {
-		return nil, err
-	}
-	force := c.qbool("force", false)
-	var res *registry.Result
-	var back *migration
-	outer := c.ctx
-	defer func() { c.ctx = outer }()
-	err = g.d.Together(outer, func(ctx context.Context) error {
-		c.ctx = ctx
-		var err error
-		if res, err = reg.Revert(ctx, c.path("id"), c.reviewer(), force); err != nil || res.ChangesetID == "" {
-			return err
-		}
-		if back, err = g.putBack(c, was, c.reviewer()); err != nil {
-			return err
-		}
-		return g.d.Unused(ctx, res.Removed(), force)
-	})
+	res, back, err := g.d.RevertChangeSet(c.ctx, c.path("id"), c.reviewer(), c.qbool("force", false))
 	if later, ok := errors.AsType[*store.MovedOn](err); ok {
 		return nil, status(http.StatusConflict, "%s. Move or remove that first. With force it is left behind",
 			later.Error())
@@ -330,4 +281,12 @@ func (g *API) revert(c *call) (any, error) {
 	}
 	return map[string]any{"reverted": true, "changeset_id": res.ChangesetID, "version": res.Version,
 		"failed": len(res.Failed), "migration": back}, nil
+}
+
+// toMap round-trips a value through JSON into plain maps and lists.
+func toMap(v any) map[string]any {
+	b, _ := json.Marshal(v)
+	var m map[string]any
+	_ = json.Unmarshal(b, &m)
+	return m
 }

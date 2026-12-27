@@ -14,6 +14,7 @@ import (
 	"time"
 
 	settingsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1"
+	"github.com/gstamatakis95/argus-core/internal/kit/db"
 	"github.com/gstamatakis95/argus-core/internal/kit/db/dbtest"
 	"github.com/gstamatakis95/argus-core/internal/kit/flow"
 	"github.com/gstamatakis95/argus-core/internal/kit/jobs"
@@ -46,6 +47,7 @@ type bench struct {
 	ctx   context.Context
 	g     *rulestest.Graph
 	r     *rules.Rules
+	db    db.DB
 	q     jobs.Store
 	now   time.Time
 	told  []string
@@ -115,7 +117,8 @@ func newBench(t *testing.T, change ...func(*rules.Options)) (*bench, *[]time.Tim
 	for _, fn := range change {
 		fn(&o)
 	}
-	r, err := rules.Open(b.ctx, dbtest.Schema(t, store.Migrations(), rules.Migrations()), scope.Default, o)
+	b.db = dbtest.Schema(t, store.Migrations(), rules.Migrations())
+	r, err := rules.Open(b.ctx, b.db, scope.Default, o)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -460,6 +463,14 @@ func TestTry(t *testing.T) {
 	}
 }
 
+// follows takes the matches that are there, which have to be n.
+func (b *bench) follows(n int) {
+	b.t.Helper()
+	if got, err := b.r.Follow(b.ctx); got != n || err != nil {
+		b.t.Fatalf("took %d matches (%v), want %d", got, err, n)
+	}
+}
+
 // TestStorm pauses a rule that starts too often.
 func TestStorm(t *testing.T) {
 	b, _ := newBench(t, func(o *rules.Options) { o.PerHour = 3 })
@@ -469,9 +480,7 @@ func TestStorm(t *testing.T) {
 		b.own("Bob")
 		b.own("Ann")
 	}
-	if n, err := b.r.Follow(b.ctx); n != 6 || err != nil {
-		t.Fatal(n, err)
-	}
+	b.follows(6)
 	rule, err := b.r.Get(b.ctx, "owner")
 	if err != nil || rule.State != rules.Paused || !strings.Contains(rule.Note, "3 times") || rule.Held != 6 {
 		t.Errorf("%+v %v", rule, err)
@@ -480,9 +489,7 @@ func TestStorm(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.own("Cid")
-	if n, err := b.r.Follow(b.ctx); n != 1 || err != nil {
-		t.Fatal(n, err)
-	}
+	b.follows(1)
 	rule, err = b.r.Get(b.ctx, "owner")
 	if err != nil || rule.State != rules.Live || rule.Held != 0 || rule.Runs != 7 {
 		t.Errorf("after publishing again: %+v %v", rule, err)
@@ -715,6 +722,110 @@ func TestARunWaitsForReadableSettings(t *testing.T) {
 	down = nil
 	b.work()
 	b.run(rules.RunFinished)
+}
+
+// TestRunOfDeadJob: a run whose job was tried as often as it may, because the database was away, fails at the next
+// start instead of waiting for ever, and goes on when a person says so.
+func TestRunOfDeadJob(t *testing.T) {
+	b, _ := newBench(t)
+	b.publish(quick)
+	b.own("Bob")
+	down := &jobs.Worker{Store: b.q, Kinds: []string{rules.JobKind}, Concurrency: 1, Backoff: func(int) time.Duration {
+		return 0
+	}, Handler: func(context.Context, jobs.Job) (json.RawMessage, error) {
+		return nil, errors.New("the database is down")
+	}}
+	for range 40 {
+		_, _ = down.RunOnce(b.ctx)
+	}
+	b.now = b.now.Add(time.Hour)
+	if err := b.r.Resume(b.ctx); err != nil {
+		t.Fatal(err)
+	}
+	run := b.run(rules.RunFailed)
+	if run.Fault == nil || run.Fault.Detail != "the database is down" {
+		t.Errorf("the run says %+v", run.Fault)
+	}
+	b.goesOn(run.ID)
+}
+
+// goesOn answers that a failed run is to go on, after which it makes its one call.
+func (b *bench) goesOn(id string) {
+	b.t.Helper()
+	if _, _, err := b.r.Answer(b.ctx, "Mia", id, rules.AnswerAgain); err != nil {
+		b.t.Fatal(err)
+	}
+	b.work()
+	if b.run(rules.RunFinished); b.calls != 1 {
+		b.t.Errorf("%d calls, want 1", b.calls)
+	}
+}
+
+// TestRunFailsWithItsLastTry: the last try of a job that fails ends the wait of its run, with the reason.
+func TestRunFailsWithItsLastTry(t *testing.T) {
+	away := false
+	b, _ := newBench(t, func(o *rules.Options) {
+		graphs := o.Graphs
+		o.Graphs = func(ctx context.Context, s scope.Scope) (rules.Graph, error) {
+			if away {
+				return nil, errors.New("the graph is away")
+			}
+			return graphs(ctx, s)
+		}
+	})
+	b.publish(quick)
+	b.own("Bob")
+	away = true
+	for range 24 {
+		b.work()
+	}
+	b.run(rules.RunWaiting)
+	b.work()
+	run := b.run(rules.RunFailed)
+	if run.Fault == nil || run.Fault.Detail != "the graph is away" {
+		t.Errorf("the run says %+v", run.Fault)
+	}
+	away = false
+	b.goesOn(run.ID)
+}
+
+// TestPagesOfRuns: runs that began at the same moment are all listed, however they fall on the pages.
+func TestPagesOfRuns(t *testing.T) {
+	b, _ := newBench(t)
+	b.publish(quick)
+	b.g.Matched = nil
+	for _, who := range []string{"Bob", "Ann", "Bob", "Cid", "Bob"} {
+		b.own(who)
+	}
+	b.follows(5)
+	b.sameMoment()
+	seen, before := map[string]bool{}, ""
+	for range 5 {
+		rs, err := b.r.Runs(b.ctx, rules.RunFilter{Limit: 2, Before: before})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range rs {
+			seen[r.ID], before = true, r.ID
+		}
+	}
+	if len(seen) != 5 {
+		t.Errorf("the pages show %d of 5 runs", len(seen))
+	}
+}
+
+// sameMoment makes all runs begin at one time.
+func (b *bench) sameMoment() {
+	b.t.Helper()
+	runs := &store.Table{Name: "rule_runs", Unversioned: true, Columns: store.Cols("id", store.Text, "created_at",
+		store.Stamp)}
+	err := b.db.InTx(b.ctx, scope.Default, func(ctx context.Context, tx db.Tx) error {
+		_, err := tx.Set(ctx, runs.Spec(), nil, db.Row{"created_at": store.Now()})
+		return err
+	})
+	if err != nil {
+		b.t.Fatal(err)
+	}
 }
 
 // TestAJobThatComesBeforeItsRun runs the job of a turn a moment before the run moves there: it waits for it instead of

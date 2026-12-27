@@ -12,6 +12,7 @@ import (
 	"connectrpc.com/connect"
 
 	accessv1 "github.com/gstamatakis95/argus-core/gen/go/argus/access/v1"
+	"github.com/gstamatakis95/argus-core/internal/access/policy"
 	"github.com/gstamatakis95/argus-core/internal/access/store"
 	"github.com/gstamatakis95/argus-core/ports/access"
 )
@@ -78,12 +79,24 @@ func (s *Service) grant(ctx context.Context, tx store.Tx, c caller, tenant, kind
 	if err != nil {
 		return store.Grant{}, err
 	}
-	g, err := put(ctx, tx, tenant, c.ID, access.Grant{SubjectKind: kind, SubjectID: subject, Role: role, Namespace: ns},
-		actions)
+	want := access.Grant{SubjectKind: kind, SubjectID: subject, Role: role, Namespace: ns}
+	users := []string{subject}
+	if kind == access.SubjectTeam {
+		team, err := findTeam(ctx, tx, tenant, subject)
+		if err != nil {
+			return store.Grant{}, err
+		}
+		users = team.GetMemberIds()
+	}
+	got, err := s.gaining(ctx, tx, tenant, users, want)
+	if err != nil {
+		return store.Grant{}, err
+	}
+	g, err := put(ctx, tx, tenant, c.ID, want, actions)
 	if err != nil {
 		return g, err
 	}
-	if err := s.outgrown(ctx, tx, c, tenant, []access.Grant{g.Grant}); err != nil {
+	if err := s.outgrown(ctx, tx, c, tenant, got); err != nil {
 		return g, err
 	}
 	_, rn, _ := roleActions(ctx, tx, tenant, role)
@@ -92,6 +105,29 @@ func (s *Service) grant(ctx context.Context, tx store.Tx, c caller, tenant, kind
 		Summary: "gave " + subjectName(ctx, tx, tenant, kind, subject) + " " + rn + " on " + ns,
 		Details: details(map[string]any{"namespace": ns, "role": role, "grant": g.ID})})
 	return g, err
+}
+
+// gaining gives a grant, before it is stored, to each of some people who gets a right from it that they do not have
+// there yet. Nobody else can outgrow the maker of their token with it.
+func (s *Service) gaining(ctx context.Context, tx store.Tx, tenant string, users []string, g access.Grant) (
+	[]access.Grant, error) {
+	actions, _, err := roleActions(ctx, tx, tenant, g.Role)
+	if err != nil {
+		return nil, err
+	}
+	actions = policy.ScopedActions(actions, g.Namespace != "")
+	var out []access.Grant
+	for _, user := range users {
+		have, err := s.allowed(ctx, tx, caller{User: store.User{ID: user}}, tenant, g.Namespace, actions)
+		if err != nil {
+			return nil, err
+		}
+		if slices.ContainsFunc(actions, func(a string) bool { return !have[a] }) {
+			out = append(out, access.Grant{SubjectKind: access.SubjectUser, SubjectID: user, Role: g.Role,
+				Namespace: g.Namespace})
+		}
+	}
+	return out, nil
 }
 
 // subjectName is how the audit log calls the person, the agent or the team of a grant.

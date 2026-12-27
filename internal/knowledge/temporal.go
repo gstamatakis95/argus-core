@@ -520,7 +520,7 @@ func (r *resolver) step(i int) bool {
 // whether a between precedes it, ok is false when the expression gives no time.
 func (r *resolver) cueOf(m tmatch) (*tmatch, string, string, bool, bool, bool) {
 	before := string(r.text[:m.start()])
-	rel := m.g("ago_n") != "" || m.g("rel") != "" || m.g("word") != "" || m.g("in_n") != "" || m.g("bl_u") != ""
+	rel := cmp.Or(m.g("ago_n"), m.g("rel"), m.g("word"), m.g("in_n"), m.g("bl_u")) != ""
 	cueM := search(tCue, before)
 	cue, part := "", ""
 	if cueM != nil {

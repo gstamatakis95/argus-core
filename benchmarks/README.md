@@ -69,7 +69,7 @@ The first column is what the others are compared with, and only scores that diff
 | `review` | How fast does the review queue find the wrong facts? | No |
 | `dates` | Does a model read from talk when a fact held? | Only with a model |
 | `dialogre`, `redocred`, `text2kg`, `sgd`, `llms4ol`, `scope` | How does Argus score on public data? | No, use `make bench-public` |
-| `locomo` | Does search find what was said in long conversations? 1,536 questions that name the messages with their answer, no model involved | No, use `make bench-public S=locomo` |
+| `locomo` | Does search find what was said in long conversations? 1,536 questions that name the messages with their answer, no model involved. Questions about something that nobody said are left out | No, use `make bench-public S=locomo` |
 | `locomo-answers` | Does argus answer questions about long conversations when it does all the work itself? | Only with a model, see [below](#questions-about-long-conversations) |
 
 Public data is downloaded on first use and never committed. DialogRE, LoCoMo and the WebNLG sentences of Text2KG are licensed for non-commercial research only. The sources of SCOPE state no licence, so treat them the same way.
@@ -107,7 +107,7 @@ This costs money. The run refuses calls that would pass `BUDGET`, which is 1 dol
 make bench-model S=locomo-answers BUDGET=3 ARGS="--config benchmarks/locomo/argus.yaml"
 ```
 
-That is the first conversation, 19 chats and 152 questions. `--n 3` takes three. The chats go in one after the other, which takes a few hours.
+That is the first conversation: 19 chats, 152 questions, and 47 more about something that nobody said. `--n 3` takes three. The chats go in one after the other, which takes a few hours.
 
 - **Argus does the work.** It learns from each chat as it does from a file that you drop on the workbench, and writes the answers, with the settings that anybody gets.
 - **Asking and judging are [answer tests](../docs/answer-tests.md)**, the same ones that users of argus have. The model of the step `grade` judges.
@@ -118,6 +118,16 @@ That is the first conversation, 19 chats and 152 questions. `--n 3` takes three.
 - **A few points are noise.** The report says how many answers changed sides since the last run, and whether that is more than chance.
 - **OpenRouter picks a host for each call**, so a fresh run can move the score a little. Kept answers give the same score again. To pin the host, temperature and seed, put `go run ./benchmarks/replay/proxy` in between and set its address as the `url` of the provider. With `--times`, start it with `-vary`, or it gives the same answer each time.
 - **The report** is `runs/bench/locomo-answers/report.md`: the share of right answers with its margin, why the others are not right, how often a model could not word the answer and why, what changed since the last run, and how the ontology grew with each chat. `answers.json` beside it has every answer with what it cites. Both quote the data, so they are never committed.
+
+Do not put these scores next to the numbers in the LoCoMo paper. Three things differ:
+
+| | Here | In the published evaluation |
+| --- | --- | --- |
+| Who judges | A model, which says right, partly right or wrong | A count of the words that an answer shares with the expected one (F1) |
+| Questions about something that nobody said (category 5, 446 of 1,986) | On a line of their own, "Refused rightly", and in no other number. `locomo` leaves them out, because there is nothing to find | Part of the score |
+| Shared pictures | Their description, and the words that the authors searched the picture with. For 34 of the other 1,540 questions a word of the answer stands only in those words | The description alone |
+
+Results from before the line "Refused rightly" was there did not ask those questions at all.
 
 Nothing else is needed. When you want to try something, each of these changes one run:
 

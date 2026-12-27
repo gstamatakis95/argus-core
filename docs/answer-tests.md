@@ -17,6 +17,8 @@ A dataset is a list of questions. Each question says what a right answer looks l
 | The expected answer in your words | Acme Corp is on Summit. | yes |
 | What must hold for the answer | It names the day of the change. | yes |
 
+A cited value with a digit has to be written as you wrote it, apart from upper case, spaces and the commas of thousands: `1,200` is `1200`, but `1/2` is not `12` and `$100` is not `€100`. Values without a digit may differ in their signs as well.
+
 The worst check decides. A question is only right when every check was graded and is right.
 
 There are four ways to add questions: by hand on the **Answer tests** screen, from a CSV or JSON file, with **Save as test** under an answer on the Ask screen, or from a wrong answer that an agent reported and you accepted.

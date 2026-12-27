@@ -197,20 +197,22 @@ func (s *Service) mayJoin(ctx context.Context, tx store.Tx, c caller, tenant str
 	return nil
 }
 
-// teamOutgrown ends the tokens of new members of a team whose makers could not give what the team has.
-func (s *Service) teamOutgrown(ctx context.Context, tx store.Tx, c caller, tenant, team string, add []string) error {
+// joining is what some people gain when they are put in a team, before they are.
+func (s *Service) joining(ctx context.Context, tx store.Tx, tenant, team string, add []string) ([]access.Grant,
+	error) {
 	grants, err := tx.GrantsOf(ctx, tenant, []string{team})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	var got []access.Grant
 	for _, g := range grants {
-		for _, user := range add {
-			got = append(got, access.Grant{SubjectKind: access.SubjectUser, SubjectID: user, Role: g.Role,
-				Namespace: g.Namespace})
+		more, err := s.gaining(ctx, tx, tenant, add, g.Grant)
+		if err != nil {
+			return nil, err
 		}
+		got = append(got, more...)
 	}
-	return s.outgrown(ctx, tx, c, tenant, got)
+	return got, nil
 }
 
 // SetTeamMembers adds and removes members of a team.
@@ -235,10 +237,14 @@ func (s *Service) SetTeamMembers(ctx context.Context, req *connect.Request[acces
 				return err
 			}
 		}
+		got, err := s.joining(ctx, tx, tenant, id, req.Msg.GetAdd())
+		if err != nil {
+			return err
+		}
 		if err := tx.AddToTeam(ctx, tenant, id, req.Msg.GetAdd()); err != nil {
 			return err
 		}
-		if err := s.teamOutgrown(ctx, tx, c, tenant, id, req.Msg.GetAdd()); err != nil {
+		if err := s.outgrown(ctx, tx, c, tenant, got); err != nil {
 			return err
 		}
 		if err := tx.RemoveFromTeam(ctx, tenant, id, req.Msg.GetRemove()); err != nil {

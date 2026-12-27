@@ -255,7 +255,7 @@ func groupScore(class, types map[string]string) map[string]any {
 	for i, a := range words {
 		for _, b := range words[i+1:] {
 			g, w := class[a] != "" && class[a] == class[b], types[a] == types[b]
-			got, want, both = got+b2f(g), want+b2f(w), both+b2f(g && w)
+			got, want, both = got+metrics.Float(g), want+metrics.Float(w), both+metrics.Float(g && w)
 		}
 	}
 	return metrics.PRF(both, got, want)
@@ -284,7 +284,7 @@ func factsFit(o *registry.Ontology, docs []scopeDoc, mixed bool) float64 {
 	for _, d := range docs {
 		for _, r := range d.Relations {
 			all++
-			fit += b2f(slices.ContainsFunc(byKey[scopePred(r.Predicate)], func(p *registry.PropertyDef) bool {
+			fit += metrics.Float(slices.ContainsFunc(byKey[scopePred(r.Predicate)], func(p *registry.PropertyDef) bool {
 				return p.Kind == "object" && under(r.Head, p.Domain) && under(r.Tail, p.Range)
 			}))
 		}

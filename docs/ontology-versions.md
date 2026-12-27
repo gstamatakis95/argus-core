@@ -27,10 +27,14 @@ Every change to an ontology goes into a log and makes a new version. A read does
 
 ### After an upgrade that changes how changes are applied
 
-The log itself is never rewritten, and every version is worked out from it with the current rules. Two traces of the old rules can stay:
+The log itself is never rewritten, and every version is worked out from it with the current rules. That holds for the undo of a merge, a split or a retirement too. One trace of the old rules can stay: a class or property that was merged under the old rules keeps the old disjoint classes and key in its history until it changes the next time. The ontology itself is right.
 
-- **History rows.** A class or property that was merged under the old rules keeps the old disjoint classes and key in its history until it changes the next time. The ontology itself is right.
-- **Taking back an old merge.** The undo of a change is stored with the change. Undoing a merge from before the upgrade therefore restores what the old rules had changed. A key that was moved, or a disjoint pair that was dropped, only under the new rules stays as it is.
+## Taking a change back
+
+- The ontology goes back, and so do the entities and facts that a merge, a split or a retirement had moved or withdrawn. What somebody changed since then stays as it is, and what lost its only source since does not come back.
+- Undoing an undo brings the change back.
+- An undo that would break the ontology is refused, also with `force`. An example is a class that would be its own ancestor.
+- The ontology and its data change in one transaction. If one part fails, nothing has changed.
 
 ## Past dates and planned changes
 
@@ -40,6 +44,8 @@ A change can be planned for a later day. An edit that works today but would clas
 
 <picture><source media="(max-width: 1199px)" srcset="diagrams/planned-change-phone.svg">
 <img src="diagrams/planned-change.svg" alt="The planned rename wins. The later edit with the same label is refused and goes to review."></picture>
+
+Merging, splitting and retiring cannot be planned, because they move entities and facts, and those move at once. Do them on the day itself.
 
 A copy of the ontology remembers for which days it is right, and a read on another day uses an earlier copy.
 

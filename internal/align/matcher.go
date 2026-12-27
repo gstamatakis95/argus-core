@@ -814,18 +814,19 @@ func (m *matcher) pool(p *profile) []int {
 		}
 	}
 	if len(pool) == 0 {
-		lab := p.names[0].name
-		for i, ns := range ix.names {
-			if len(ns) > 0 && trigramDice(lab, ns[0]) > 0.6 {
-				pool[i] = true
-			}
+		return m.spelledLike(p.names[0].name)
+	}
+	return basic.SortedKeys(pool)
+}
+
+// spelledLike are the terms whose name is spelled much like a label.
+func (m *matcher) spelledLike(label string) []int {
+	var out []int
+	for i, ns := range m.ix.names {
+		if len(ns) > 0 && trigramDice(label, ns[0]) > 0.6 {
+			out = append(out, i)
 		}
 	}
-	out := make([]int, 0, len(pool))
-	for i := range pool {
-		out = append(out, i)
-	}
-	sort.Ints(out)
 	return out
 }
 

@@ -39,21 +39,30 @@ func (r *Review) Item(ctx context.Context, id string) (store.Row, error) {
 	return r.st.Get(ctx, Items, id)
 }
 
-// DecideItem decides an open review item and returns its new status and what the decision did.
-func (r *Review) DecideItem(ctx context.Context, id, action, reviewer, reason string, edit EditIn) (string,
-	map[string]any, error) {
+// openItem reads an item that still waits for a decision.
+func (r *Review) openItem(ctx context.Context, id string) (store.Row, error) {
 	if err := r.reopen(ctx, Items); err != nil {
-		return "", nil, err
+		return nil, err
 	}
 	it, err := r.st.Get(ctx, Items, id)
 	if err != nil {
-		return "", nil, err
+		return nil, err
 	}
 	if it == nil {
-		return "", nil, notFound(id)
+		return nil, notFound(id)
 	}
 	if s := store.Str(it, "status"); s != "open" {
-		return "", nil, takenError("this item", s)
+		return nil, takenError("this item", s)
+	}
+	return it, nil
+}
+
+// DecideItem decides an open review item and returns its new status and what the decision did.
+func (r *Review) DecideItem(ctx context.Context, id, action, reviewer, reason string, edit EditIn) (string,
+	map[string]any, error) {
+	it, err := r.openItem(ctx, id)
+	if err != nil {
+		return "", nil, err
 	}
 	status, ok := statusOf[action]
 	if !ok {
@@ -148,7 +157,11 @@ func (r *Review) decideRefused(ctx context.Context, it knowledge.Item, action, r
 		if err := r.fitsPlans(ctx, it.Kind, op); err != nil {
 			return nil, err
 		}
-		return r.HumanOps(ctx, []registry.Op{op}, reviewer, "accepted lock override proposal")
+		res, err := r.HumanOps(ctx, []registry.Op{op}, reviewer, "accepted lock override proposal")
+		if err != nil {
+			return nil, err
+		}
+		return res.object(), nil
 	}
 	if err := r.needSchema(); err != nil {
 		return nil, err

@@ -129,12 +129,16 @@ func (s *Service) theOperator(ctx context.Context) (caller, error) {
 	return c, s.internal(err)
 }
 
-// signIn finds or makes the person of a login. What the provider says of them is written down when it changed, and
-// otherwise at most once a minute.
+// signIn finds or makes the person of a login. The login keeps only an address that the provider checked, since that
+// address may decide later whose login another one is. What the provider says of them is written down when it changed,
+// and otherwise at most once a minute.
 func (s *Service) signIn(ctx context.Context, provider string, l identity.Login) (caller, error) {
 	l.Email = strings.ToLower(strings.TrimSpace(l.Email))
 	l.EmailVerified = l.EmailVerified && l.Email != ""
-	now := store.Login{Provider: provider, Subject: l.Subject, Email: l.Email, Groups: l.Groups}
+	now := store.Login{Provider: provider, Subject: l.Subject, Groups: l.Groups}
+	if l.EmailVerified {
+		now.Email = l.Email
+	}
 	var c caller
 	fresh := false
 	err := s.DB.Tx(ctx, store.Bind{}, func(tx store.Tx) error {

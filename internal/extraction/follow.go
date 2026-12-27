@@ -270,17 +270,7 @@ func (f *follower) apply(ctx context.Context, changes []documents.Change) error 
 // fresh takes notice, all at once, of the documents of a batch that nothing here knows of yet and that nothing else in
 // the batch is about, which is every document while many are loaded. It returns the other changes.
 func (f *follower) fresh(ctx context.Context, changes []documents.Change) ([]documents.Change, error) {
-	about := map[string]int{}
-	for _, c := range changes {
-		about[c.DocID]++
-		about[c.Previous]++
-	}
-	var ids []string
-	for _, c := range changes {
-		if c.Kind == documents.Put && c.Previous == "" && about[c.DocID] == 1 {
-			ids = append(ids, c.DocID)
-		}
-	}
+	ids := unrelated(changes)
 	if len(ids) < 2 {
 		return changes, nil
 	}
@@ -314,6 +304,22 @@ func (f *follower) fresh(ctx context.Context, changes []documents.Change) ([]doc
 		return nil, err
 	}
 	return slices.DeleteFunc(slices.Clone(changes), func(c documents.Change) bool { return done[c.DocID] }), nil
+}
+
+// unrelated are the documents of a batch that are written once in it and replace nothing.
+func unrelated(changes []documents.Change) []string {
+	about := map[string]int{}
+	for _, c := range changes {
+		about[c.DocID]++
+		about[c.Previous]++
+	}
+	var ids []string
+	for _, c := range changes {
+		if c.Kind == documents.Put && c.Previous == "" && about[c.DocID] == 1 {
+			ids = append(ids, c.DocID)
+		}
+	}
+	return ids
 }
 
 // first is the row of a text that nobody read, which waits when facts are to be read from it.
@@ -442,20 +448,25 @@ func (f *follower) timed(ctx context.Context, c documents.Change) error {
 	if err != nil || row == nil {
 		return err
 	}
-	state, next := store.Str(row, "state"), ""
-	switch {
-	case d.Period.Void && (state == stateWaiting || state == stateHeld):
-		next = stateSeen
-	case !d.Period.Void && state == stateSeen && store.Str(row, "extracted") == "" && !d.Superseded && wants(ctx, *d):
-		next = stateWaiting
-	}
-	if next != "" {
+	if next := timedState(ctx, d, row); next != "" {
 		if err := f.m.put(ctx, d.ID, store.Row{"state": next, "note": nil}); err != nil {
 			return err
 		}
 	}
 	_, err = f.b.k.SourceTimed(ctx, []string{d.ID}, d.SourceRef, c.ByKind, c.By)
 	return err
+}
+
+// timedState is the state that a document gets with its new time, "" when it keeps the one it has.
+func timedState(ctx context.Context, d *documents.Document, row store.Row) string {
+	state := store.Str(row, "state")
+	switch {
+	case d.Period.Void && (state == stateWaiting || state == stateHeld):
+		return stateSeen
+	case !d.Period.Void && state == stateSeen && store.Str(row, "extracted") == "" && !d.Superseded && wants(ctx, *d):
+		return stateWaiting
+	}
+	return ""
 }
 
 // Extracted maps the documents that population read to the stamp of the text it read.

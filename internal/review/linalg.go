@@ -77,11 +77,44 @@ func (s sparse) times(m [][]float64) []float64 {
 	return out
 }
 
+// dotAll is the product of two dense vectors.
+func dotAll(a, b []float64) float64 {
+	out := 0.0
+	for i, v := range a {
+		out += v * b[i]
+	}
+	return out
+}
+
+// zeros is a square matrix of zeros.
+func zeros(n int) [][]float64 {
+	m := make([][]float64, n)
+	for i := range m {
+		m[i] = make([]float64, n)
+	}
+	return m
+}
+
+// times is the product of two square matrices. It skips the zeros of the second, which most of its entries are.
+func times(a, b [][]float64) [][]float64 {
+	out := zeros(len(a))
+	for k, row := range b {
+		for j, v := range row {
+			if v == 0 {
+				continue
+			}
+			for i := range out {
+				out[i][j] += a[i][k] * v
+			}
+		}
+	}
+	return out
+}
+
 // diag is the diagonal matrix of a vector.
 func diag(v []float64) [][]float64 {
-	m := make([][]float64, len(v))
+	m := zeros(len(v))
 	for i := range v {
-		m[i] = make([]float64, len(v))
 		m[i][i] = v[i]
 	}
 	return m
@@ -91,10 +124,7 @@ func diag(v []float64) [][]float64 {
 // that is only just positive definite still factors.
 func cholesky(a [][]float64) [][]float64 {
 	n := len(a)
-	l := make([][]float64, n)
-	for i := range l {
-		l[i] = make([]float64, n)
-	}
+	l := zeros(n)
 	for j := range n {
 		s := a[j][j]
 		for k := range j {
@@ -143,10 +173,7 @@ func solve(a [][]float64, b []float64) []float64 {
 func inverse(a [][]float64) [][]float64 {
 	n := len(a)
 	l := cholesky(a)
-	out := make([][]float64, n)
-	for i := range out {
-		out[i] = make([]float64, n)
-	}
+	out := zeros(n)
 	e := make([]float64, n)
 	for j := range n {
 		e[j] = 1

@@ -3,7 +3,8 @@
 // for each question and counts how many of those turns are in what the search returns. Whatever answers the questions
 // afterwards cannot do better than that. Licence CC BY-NC 4.0, so the data is downloaded and never committed.
 //
-// Questions of category 5 have no answer in the talk and are left out, as in the published results.
+// Questions of category 5 ask about something that nobody said, so there is nothing to find and this suite leaves them
+// out. The suite locomo-answers asks them too, and counts how many were rightly refused.
 
 package public
 
@@ -36,6 +37,12 @@ var locomoDepths = []int{5, 10, 20}
 
 // locomoKinds are the names of the question categories.
 var locomoKinds = map[int]string{1: "several_sessions", 2: "time", 3: "outside_knowledge", 4: "one_session"}
+
+// Unsaid is the kind of the questions about something that nobody said. The right answer is that nothing is known.
+const Unsaid = "not_said"
+
+// unsaidCategory is the number that the data gives them.
+const unsaidCategory = 5
 
 // locomoTurnRE finds the turns that the evidence of a question names, also where the data is untidy, such as "D:11:26".
 var locomoTurnRE = regexp.MustCompile(`D:?(\d+):(\d+)`)
@@ -116,7 +123,8 @@ func (t *LoCoMoTalk) open() error {
 }
 
 // Words is what a message says, with the description of its picture and the words that the picture was found with.
-// Every text is in it exactly as it was published. Only the labels in brackets are ours.
+// Every text is in it exactly as it was published. Only the labels in brackets are ours. The published evaluation gives
+// a system the description and not the words, see benchmarks/README.md.
 func (t LoCoMoTurn) Words() string {
 	text := t.Text
 	if t.Caption != "" {
@@ -171,8 +179,13 @@ func (t *LoCoMoTalk) index(ctx context.Context, env *pipeline.Env) (*locomoIndex
 	return x, err
 }
 
-// Kind is the name of the question's category.
-func (q LoCoMoQuestion) Kind() string { return locomoKinds[q.Category] }
+// Kind is the name of the question's category, empty for one that the data does not explain.
+func (q LoCoMoQuestion) Kind() string {
+	if q.Category == unsaidCategory {
+		return Unsaid
+	}
+	return locomoKinds[q.Category]
+}
 
 // Turns are the ids of the turns that hold the answer, written one way however the data writes them.
 func (q LoCoMoQuestion) Turns() []string {

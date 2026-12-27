@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"slices"
 	"time"
 
@@ -96,7 +97,9 @@ func (r *Rules) Runs(ctx context.Context, f RunFilter) ([]Run, error) {
 		if err != nil || row == nil {
 			return []Run{}, err
 		}
-		parts = append(parts, expr.Lt("created_at", store.Str(row, "created_at")))
+		at := store.Str(row, "created_at")
+		parts = append(parts, expr.Or(expr.Lt("created_at", at),
+			expr.And(expr.Eq("created_at", at), expr.Lt("id", f.Before))))
 	}
 	if f.Limit <= 0 || f.Limit > 200 {
 		f.Limit = 50
@@ -320,6 +323,11 @@ type ticket struct {
 	Turn int64  `json:"turn"`
 }
 
+// jobKey is the key of the one job that takes a run on at a turn.
+func jobKey(run string, turn int64) string {
+	return fmt.Sprintf("%s:%d", run, turn)
+}
+
 // enqueue makes the job that takes a run on at a time.
 func (r *Rules) enqueue(ctx context.Context, run string, turn int64, at time.Time) error {
 	b, err := json.Marshal(ticket{Run: run, Turn: turn})
@@ -327,11 +335,52 @@ func (r *Rules) enqueue(ctx context.Context, run string, turn int64, at time.Tim
 		return err
 	}
 	_, err = r.o.Jobs.Enqueue(ctx, r.st.Scope(), jobs.Job{Kind: JobKind, Payload: b, RunAfter: at,
-		DedupeKey: fmt.Sprintf("%s:%d", run, turn), MaxAttempts: jobTries})
+		DedupeKey: jobKey(run, turn), MaxAttempts: jobTries})
 	if errors.Is(err, jobs.ErrDuplicate) {
 		return nil
 	}
 	return err
+}
+
+// giveUp marks a run failed whose job will not be tried again, so that a person can let it go on. The step stays empty,
+// since nothing that the run did is to be done again.
+func (r *Rules) giveUp(ctx context.Context, run Run, why string) error {
+	return r.end(ctx, run, store.Row{"state": RunFailed, "step": "", "fault": flow.Fault("runtime",
+		http.StatusInternalServerError, "The run could not go on, however often it was tried", why)})
+}
+
+// revive looks after the runs that should have gone on by now and whose job is dead, as when the database was away for
+// as long as a job is tried.
+func (r *Rules) revive(ctx context.Context) error {
+	rows, err := r.st.Rows(ctx, runsTable, store.Query{Where: expr.And(expr.Eq("state", RunWaiting),
+		expr.Lt("due", stamp(r.o.Now())))})
+	if err != nil {
+		return err
+	}
+	for _, row := range rows {
+		run, err := runOf(row)
+		if err != nil {
+			return err
+		}
+		id, err := r.o.Jobs.Find(ctx, r.st.Scope(), JobKind, jobKey(run.ID, run.turn))
+		if errors.Is(err, jobs.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		j, err := r.o.Jobs.Get(ctx, r.st.Scope().Tenant, id)
+		if err != nil {
+			return err
+		}
+		if j.State != jobs.Dead {
+			continue
+		}
+		if err := r.giveUp(ctx, run, j.LastError); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // next makes the job of the next turn and then moves the run on. When the second step is missed, the job of this turn
@@ -429,20 +478,15 @@ func (r *Rules) answer(ctx context.Context, run Run, es []flow.Entry, answer str
 	at := slices.IndexFunc(es, func(e flow.Entry) bool { return e.Key == run.Step })
 	var ok bool
 	var err error
-	again := store.Row{"step": "", "fault": nil, "tries": 0}
 	switch {
 	case answer == AnswerStop && slices.Contains(open, run.State):
 		ok, err = r.moved(ctx, run, store.Row{"state": RunStopped})
 	case answer == AnswerSent && run.State == RunAsks && at >= 0:
 		e := es[at]
 		e.Status, e.Fault = flow.Done, nil
-		if err = j.Put(ctx, e); err == nil {
-			ok, err = r.next(ctx, run, r.o.Now(), again)
-		}
+		ok, err = r.after(ctx, run, j.Put(ctx, e))
 	case answer == AnswerAgain && run.repeatable():
-		if err = j.Drop(ctx, run.Step); err == nil {
-			ok, err = r.next(ctx, run, r.o.Now(), again)
-		}
+		ok, err = r.after(ctx, run, j.Drop(ctx, run.Step))
 	case answer == AnswerAgain && run.State == RunFailed:
 		return refuse(ErrConflict, "the condition of this run could not be worked out, there is nothing to run again")
 	default:
@@ -452,6 +496,14 @@ func (r *Rules) answer(ctx context.Context, run Run, es []flow.Entry, answer str
 		return refuse(ErrConflict, "the run went on in the meantime, look at it again")
 	}
 	return err
+}
+
+// after moves a run on once its journal says what a person answered, unless that could not be written.
+func (r *Rules) after(ctx context.Context, run Run, wrote error) (bool, error) {
+	if wrote != nil {
+		return false, wrote
+	}
+	return r.next(ctx, run, r.o.Now(), store.Row{"step": "", "fault": nil, "tries": 0})
 }
 
 // trim deletes the runs of a rule that ended long ago.

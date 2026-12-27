@@ -123,9 +123,9 @@ func (f *Finder) load(ctx context.Context, s scope.Scope, st *standing) error {
 	return nil
 }
 
-// save keeps the state beside the documents of a shared index.
+// save keeps the state beside the documents of a shared index, except for a visit to a scope that nobody made.
 func (f *Finder) save(ctx context.Context, s scope.Scope, st *standing, next search.State) error {
-	if k, shared := f.o.Index.(search.Keeper); shared {
+	if k, shared := f.o.Index.(search.Keeper); shared && !scope.Visiting(ctx) {
 		if err := k.Keep(ctx, s, search.DocumentLayer, next); err != nil {
 			return err
 		}

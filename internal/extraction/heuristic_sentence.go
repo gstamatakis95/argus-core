@@ -187,7 +187,7 @@ func (st *sent) postfixType(x *ent, am *match) {
 	s, e := st.s, x.end
 	g1, g2 := am.group(1), am.group(2)
 	two := ""
-	if am.has(2) && g2 != "" {
+	if g2 != "" {
 		two = g1 + " " + g2
 	}
 	afterTwo := sl(s, e+am.end(), e+am.end()+1)

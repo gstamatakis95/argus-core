@@ -43,14 +43,14 @@ func readFile(t *testing.T, name string) string {
 // sameGraph compares a graph with rdflib's N-Triples, blank nodes aside.
 func sameGraph(t *testing.T, name string, g *rdf.Graph) {
 	t.Helper()
-	want, err := rdf.ParseNTriples(readFile(t, name))
+	want, err := rdf.ReadTurtle(readFile(t, name), "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got, exp := g.Canonical(), want.Canonical(); !reflect.DeepEqual(got, exp) {
 		t.Errorf("%s differs\n got:\n%s\nwant:\n%s", name, strings.Join(got, "\n"), strings.Join(exp, "\n"))
 	}
-	back, err := rdf.ParseNTriples(g.NTriples())
+	back, err := rdf.ReadTurtle(g.NTriples(), "")
 	if err != nil || !reflect.DeepEqual(back.Canonical(), g.Canonical()) {
 		t.Errorf("%s: N-Triples output does not read back (%v)", name, err)
 	}

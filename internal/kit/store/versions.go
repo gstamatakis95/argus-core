@@ -226,24 +226,26 @@ func (e *emitter) item(ctx context.Context, tx db.Tx, it Item, mine []Row) error
 	}
 	o := pickOpen(mine, e.at)
 	it = it.over(o)
-	if o != nil && reflect.DeepEqual(Map(o, "data"), it.Data) &&
+	if o == nil {
+		e.newVersion(ctx, it.ID, it.Data, it.ValidFrom, it.ValidTo, nil)
+		return nil
+	}
+	if reflect.DeepEqual(Map(o, "data"), it.Data) &&
 		(e.effective != "" || (Str(o, "valid_from") == it.ValidFrom && Str(o, "valid_to") == it.ValidTo)) {
 		return nil
 	}
-	if e.effective != "" && o != nil && bitemporal.Lo(Str(o, "valid_from")) < e.effective &&
+	if e.effective != "" && bitemporal.Lo(Str(o, "valid_from")) < e.effective &&
 		e.effective < bitemporal.Hi(Str(o, "valid_to")) {
 		e.split(ctx, it, o)
 		return nil
 	}
-	if o != nil && Str(o, "tx_from") == e.tx {
+	if Str(o, "tx_from") == e.tx {
 		_, err := tx.Set(ctx, Versions.Spec(), expr.Eq("vid", Str(o, "vid")), Row{"data": it.Data,
 			"valid_from": nullable(it.ValidFrom), "valid_to": nullable(it.ValidTo)})
 		o["data"], o["valid_from"], o["valid_to"] = it.Data, nullable(it.ValidFrom), nullable(it.ValidTo)
 		return err
 	}
-	if o != nil {
-		e.close = append(e.close, Str(o, "vid"))
-	}
+	e.close = append(e.close, Str(o, "vid"))
 	e.newVersion(ctx, it.ID, it.Data, it.ValidFrom, it.ValidTo, o)
 	return nil
 }
