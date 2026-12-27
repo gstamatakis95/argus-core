@@ -14,14 +14,33 @@ import (
 // LiveFactStates are the statuses of facts in the live view.
 var LiveFactStates = []any{"committed", "pending"}
 
-// Edge is one live fact between two entities.
+// Edge is one live fact between two entities. Status is how the source states it, such as asserted or negated.
 type Edge struct {
-	From, To, PropertyID, FactID string
+	From, To, PropertyID, FactID, Status string
 }
 
 // hop is one step from an entity along a fact.
 type hop struct {
 	fact, other string
+}
+
+// Uses names a live fact or entity that is about an entity, a class or a property, empty when there is none.
+func (k *Knowledge) Uses(ctx context.Context, id string) (string, error) {
+	facts, err := k.st.Rows(ctx, Assertions, store.Query{Limit: 1, Where: expr.And(
+		expr.In("status", LiveFactStates...), expr.Or(expr.Eq("subject_id", id), expr.Eq("object_id", id),
+			expr.Eq("property_id", id)))})
+	if err != nil {
+		return "", err
+	}
+	if len(facts) > 0 {
+		return "the fact " + store.Str(facts[0], "id"), nil
+	}
+	ents, err := k.st.Rows(ctx, Entities, store.Query{Limit: 1, Where: expr.And(expr.Eq("status", "active"),
+		expr.Eq("class_id", id))})
+	if err != nil || len(ents) == 0 {
+		return "", err
+	}
+	return "the entity " + store.Str(ents[0], "id"), nil
 }
 
 // adjacency loads the live facts between entities, indexed both ways.
@@ -43,7 +62,8 @@ func (k *Knowledge) adjacency(ctx context.Context) (map[string][]hop, map[string
 // edgeOf is the edge a fact row makes.
 func edgeOf(f store.Row) Edge {
 	return Edge{From: store.Str(f, "subject_id"), To: store.Str(f, "object_id"),
-		PropertyID: store.Str(f, "property_id"), FactID: store.Str(f, "id")}
+		PropertyID: store.Str(f, "property_id"), FactID: store.Str(f, "id"),
+		Status: store.Str(f, "assertion_status")}
 }
 
 // Neighbours returns the entities within depth hops of an entity (itself first) and the facts between them, at

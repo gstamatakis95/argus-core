@@ -1,8 +1,9 @@
 // Working as a team: who you are, who else is here, talk, assignment, ownership, saved views, exports.
 // Everything in this file is shared by the screens. The screens themselves are in their own files.
-import { isSample, named, setSamples, setAgents, html, useState, useEffect, useRef, useCallback, api, act, bus, reviewer, setReviewer, learnIdentity, Menu, Modal, download, href, when, plural, af, useEscape } from "./ui.js"
+import { isSample, named, setSamples, setAgents, setRights, can, html, useState, useEffect, useRef, useCallback, api, act, bus, reviewer, setReviewer, learnIdentity, Menu, Modal, Drawer, download, href, when, plural, af } from "./ui.js"
 import { askFirst } from "./parts.js"
 import { signOut, askPassword } from "./signin.js"
+export { can }
 
 // ---- one small store: me, and the marks (talk, assignee, owner) on every item ----------------------
 const store = { me: null, marks: {}, here: [], unread: 0 }
@@ -13,6 +14,7 @@ export function loadTeam() {
     store.me = me
     setSamples(me.samples)
     setAgents(me.agents)
+    setRights(me)
     store.marks = marks
     if (!store.account) loadAccount()
     bus.emit("team")
@@ -38,13 +40,14 @@ export function useTeam() {
   useEffect(() => bus.on("team", () => tick(n => n + 1)), [])
   return store
 }
-export const can = what => !store.me || store.me.can[what]
 
 // ---- heartbeat: presence, unread count, and reloading when someone else changed something -------------
+// A screen of the workbench as a link. Somebody else says where they are, so nothing but such an address is a link here.
+const screenLink = route => /^#\//.test(route || "") ? route : "#/overview"
 export function usePulse(route) {
   const last = useRef("")
   useEffect(() => {
-    const beat = quiet => api("/ui/team/pulse", { method: "POST", body: { route } }).then(p => {
+    const beat = quiet => api("/ui/team/pulse", { method: "POST", body: { route: screenLink(route) } }).then(p => {
       store.here = p.here
       store.unread = p.unread
       bus.emit("team")
@@ -75,10 +78,10 @@ export function Avatar({ name, size = 20, title }) {
 }
 export const Person = ({ name }) => name ? html`<span class="person"><${Avatar} name=${name} size=${18}/>${name}${isSample(name) && html`<span class="tag" title="Invented, comes with the sample data">sample</span>`}</span>` : null
 
-export function MemberSelect({ value, onChange, none = "Nobody", cls = "field" }) {
+export function MemberSelect({ value, onChange, none = "Nobody", cls = "field", may = true }) {
   const t = useTeam()
   const list = t.me ? t.me.members : []
-  return html`<select class=${cls} value=${value || ""} onChange=${e => onChange(e.target.value || null)} aria-label="Person">
+  return html`<select class=${cls} value=${value || ""} disabled=${!may} onChange=${e => onChange(e.target.value || null)} aria-label="Person">
     <option value="">${none}</option>${list.map(m => html`<option value=${m.name}>${m.name}${m.name === (t.me && t.me.name) ? " (me)" : ""}</option>`)}</select>`
 }
 
@@ -109,7 +112,7 @@ export function Identity() {
 export function Presence() {
   const t = useTeam()
   if (!t.here.length) return null
-  return html`<span class="presence" aria-label="Also here now">${t.here.slice(0, 5).map(p => html`<a href=${p.route || "#/overview"} title="${p.name} is here now. Click to see what they are looking at."><${Avatar} name=${p.name} size=${24} title="${p.name} is here now"/></a>`)}</span>`
+  return html`<span class="presence" aria-label="Also here now">${t.here.slice(0, 5).map(p => html`<a href=${screenLink(p.route)} title="${p.name} is here now. Click to see what they are looking at."><${Avatar} name=${p.name} size=${24} title="${p.name} is here now"/></a>`)}</span>`
 }
 
 export function Bell({ unread }) {
@@ -208,14 +211,14 @@ export function AssignControl({ kind, id }) {
   const t = useTeam()
   const cur = (t.marks[id] || {}).assignee || ""
   const set = who => act(() => api("/ui/team/assign", { method: "POST", body: { items: [{ kind, id }], assignee: who } }), who ? `Assigned to ${who}` : "No longer assigned")
-  return html`<span class="row g1 oneline"><${Avatar} name=${cur} size=${20}/><${MemberSelect} value=${cur} onChange=${set} none="Not assigned"/>
-    ${t.me && t.me.member && cur !== t.me.name && html`<button class="btn sm" onClick=${() => set(t.me.name)}>Take it</button>`}</span>`
+  return html`<span class="row g1 oneline"><${Avatar} name=${cur} size=${20}/><${MemberSelect} value=${cur} onChange=${set} may=${can("curate")} none="Not assigned"/>
+    ${can("curate") && t.me && t.me.member && cur !== t.me.name && html`<button class="btn sm" onClick=${() => set(t.me.name)}>Take it</button>`}</span>`
 }
 
 export function OwnerControl({ id }) {
   const t = useTeam()
   const cur = (t.marks[id] || {}).owner || ""
-  return html`<span class="row g1 oneline"><${Avatar} name=${cur} size=${20}/><${MemberSelect} value=${cur} none="No owner"
+  return html`<span class="row g1 oneline"><${Avatar} name=${cur} size=${20}/><${MemberSelect} value=${cur} may=${can("steward")} none="No owner"
     onChange=${who => act(() => api("/ui/team/owners", { method: "POST", body: { target_id: id, owner: who } }), who ? `${who} now owns this` : "Owner removed")}/></span>`
 }
 
@@ -240,18 +243,16 @@ export function Marks({ kind, id, label, always }) {
 export function TalkDrawer() {
   const [it, setIt] = useState(null)
   useEffect(() => bus.on("talk", setIt), [])
-  useEscape(!!it, e => !e.target.closest("textarea") && setIt(null))
   if (!it) return null
   const isSchema = it.kind === "class" || it.kind === "property"
-  return html`<div><div class="drawer-back" onClick=${() => setIt(null)}></div>
-    <aside class="drawer talk-drawer" role="dialog" aria-label="Discussion">
+  return html`<${Drawer} label="Discussion" cls="talk-drawer" onClose=${e => !(e.key && e.target.closest("textarea")) && setIt(null)}>
       <header><div class="grow slim"><span class="faint small">${it.kind}</span><h2>${it.label || "This item"}</h2></div>
         <button class="btn quiet" onClick=${() => setIt(null)}>Close</button></header>
       <div class="body">
         <dl class="kv mb4">${it.kind !== "proposal" && html`<dt>Assigned to</dt><dd><${AssignControl} kind=${it.kind} id=${it.id}/></dd>`}
           ${isSchema && html`<dt>Owner</dt><dd><${OwnerControl} id=${it.id}/></dd>`}</dl>
         <${Discussion} kind=${it.kind} id=${it.id} key=${it.id}/>
-      </div></aside></div>`
+      </div><//>`
 }
 
 // Hand a selection to someone.

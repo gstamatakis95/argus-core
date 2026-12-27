@@ -379,6 +379,52 @@ func TestAModelThatFails(t *testing.T) {
 	}
 }
 
+// TestABudgetThatIsUsedUp keeps the text of a model for the sections that nothing is left for, and says so.
+func TestABudgetThatIsUsedUp(t *testing.T) {
+	l := newLab(t)
+	l.w.model = true
+	id := l.put("", brief()).Id
+	l.work()
+	d := l.get(id, "").Definition
+	d.BudgetUsd = 0.1
+	l.put(id, d)
+	l.w.topics["plans"]["p1"] = "Acme is on Everest"
+	l.w.topics["people"]["q1"] = "Kim leads the account"
+	_, err := l.s.Refresh(l.ctx, scope.Default, id, "")
+	l.ok(err)
+	l.work()
+	x := l.want(id, "Plan: Acme is on Everest. | People: Dana leads the account.")
+	if x.Text.Sections[1].Writer != byModel || !strings.Contains(x.State.Note, "budget") {
+		t.Fatalf("by %s, note %q", x.Text.Sections[1].Writer, x.State.Note)
+	}
+}
+
+// TestARepeatedTryPaysOnce does not write again what an earlier try of the same refresh wrote, and counts what every
+// try cost.
+func TestARepeatedTryPaysOnce(t *testing.T) {
+	l := newLab(t)
+	l.w.model = true
+	id := l.put("", brief()).Id
+	l.work()
+	l.w.tasks = nil
+	l.w.during = func() {
+		l.w.fail, l.w.passes = "", false
+		if len(l.w.tasks) == 1 {
+			l.w.fail, l.w.passes = "too many requests", true
+		}
+	}
+	_, err := l.s.Refresh(l.ctx, scope.Default, id, "")
+	l.ok(err)
+	l.work()
+	var asked []string
+	for _, x := range l.w.tasks {
+		asked = append(asked, x.Asks)
+	}
+	if x := l.get(id, ""); !slices.Equal(asked, []string{"plans", "people", "people"}) || x.State.SpendUsd < 0.29 {
+		t.Fatalf("wrote %v for %v dollars", asked, x.State.SpendUsd)
+	}
+}
+
 // TestNewGuidance writes the text of a model anew at the next refresh, without the old words to go by.
 func TestNewGuidance(t *testing.T) {
 	l := newLab(t)
@@ -458,6 +504,31 @@ func TestDeletedSources(t *testing.T) {
 	l.ok(err)
 	l.work()
 	l.want(id, firstText)
+}
+
+// TestAPurgeErasesReasonsAndMarks leaves no words of a purged source in what is kept to compare a section with its
+// sources, be it one that the section cites or one that is only a reason to write it again.
+func TestAPurgeErasesReasonsAndMarks(t *testing.T) {
+	l := newLab(t)
+	id := l.written()
+	_, err := l.s.Edit(l.ctx, scope.Default, id, "a", "Our own words.", dana)
+	l.ok(err)
+	l.w.topics["plans"]["p2"] = "Acme owes us money"
+	l.check()
+	if rs := l.get(id, "").State.Reasons; len(rs) != 1 || rs[0].Text != "Acme owes us money" {
+		t.Fatalf("reasons %v", rs)
+	}
+	l.ok(l.s.Gone(l.ctx, scope.Default, []string{"doc_p1", "doc_p2"}, true))
+	ctx, st, err := l.s.in(l.ctx, scope.Default)
+	l.ok(err)
+	r, err := st.Get(ctx, states, id)
+	l.ok(err)
+	bases, err := basesOf(r)
+	l.ok(err)
+	if rs := l.get(id, "").State.Reasons; rs[0].Text != purgedText || bases["a"].Cited[0].Text != purgedText ||
+		bases["b"].Cited[0].Text != "Dana leads the account" {
+		t.Errorf("reasons %v, marks %v", rs, bases)
+	}
 }
 
 // TestPreview writes for another day and keeps nothing.

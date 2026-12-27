@@ -6,12 +6,14 @@
 package ask
 
 import (
+	"cmp"
 	"fmt"
 	"regexp"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 )
@@ -53,10 +55,13 @@ var ordWords = map[string]int{"first": 1, "1st": 1, "second": 2, "2nd": 2, "thir
 
 var (
 	beliefRe = regexp.MustCompile(`(?i)\b(?:we|you|the (?:system|graph|knowledge base|record|records|agents?))\s+` +
-		`(?:\w+\s+)?(?:believe[ds]?|know|knew|think|thought|ha[ds]|have|held|hold|understand|understood|` +
-		`record(?:ed)?|say|said|show(?:ed)?|assumed?)\b|\b(?:believed|on record|recorded|as (?:we )?` +
-		`(?:knew|known|understood|recorded)|as known)\b|\b(?:our|the system'?s?) (?:knowledge|records?|` +
-		`understanding|beliefs?|view)\b`)
+		`(?:\w+\s+)?(?:believe[ds]?|know|knew|known|think|thought|understand|understood|record(?:ed)?|` +
+		`say|said|show(?:ed)?|assumed?)\b|` +
+		`\bthe (?:system|graph|knowledge base|record|records|agents?)\s+(?:\w+\s+)?(?:ha[ds]|have|held|hold)\b|` +
+		`\b(?:we|you)\s+(?:\w+\s+)?(?:ha[ds]|have|held|hold)\b[^.?!]*?\b(?:down as|` +
+		`in (?:the|our) (?:graph|system|knowledge base|records?))\b|` +
+		`\b(?:believed|on record|recorded|as (?:we )?(?:knew|known|understood|recorded)|as known)\b|` +
+		`\b(?:our|the system'?s?) (?:knowledge|records?|understanding|beliefs?|view)\b`)
 	changesRe = regexp.MustCompile(`(?i)\bwhat(?:'s| is| was| has| have)?\s+(?:been\s+)?(?:changed|corrected|` +
 		`updated|learned|learnt|added)\b|\bwhat(?:'s| is| was| has been| have been)\s+new\b|` +
 		`\bwhat\s+new\s+(?:facts?|knowledge|entit(?:y|ies))\b|` +
@@ -64,28 +69,36 @@ var (
 	historyRe = regexp.MustCompile(`(?i)\b(?:history|over time|timeline|evolv\w+|chang(?:e|ed|es|ing) over|` +
 		`how (?:did|has|have) .{1,60} chang(?:e|ed)|every (?:value|plan|change)|all the (?:values|changes)|` +
 		`ever (?:been|had|on|use[ds]?))\b`)
-	leadRe = regexp.MustCompile(`(?i)(end of|start of|beginning of|early|late|since|after|before|until|till|up to|` +
-		`by|as of|from)\s+(?:the\s+)?$`)
-	isoDayRe = regexp.MustCompile(`\b(\d{4})-(\d{2})-(\d{2})\b`)
-	dayMonRe = regexp.MustCompile(`(?i)\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?(` + monthAlt +
+	// leadRe takes the words before a time apart: how the question looks at it, and which end of it is meant.
+	leadRe = regexp.MustCompile(`(?i)(?:\b(since|after|before|until|till|up to|by|as of|from)\s+)?(?:the\s+)?` +
+		`(?:\b(end of|start of|beginning of|early|late)\s+)?(?:the\s+)?$`)
+	isoDayRe   = regexp.MustCompile(`\b(\d{4})-(\d{2})-(\d{2})\b`)
+	isoMonthRe = regexp.MustCompile(`\b((?:19|20)\d{2})-(0[1-9]|1[0-2])\b`)
+	dayMonRe   = regexp.MustCompile(`(?i)\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?(` + monthAlt +
 		`)\b\.?(?:\s*,?\s*(\d{4}))?`)
 	monDayRe  = regexp.MustCompile(`(?i)\b(` + monthAlt + `)\b\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:\s*,?\s*(\d{4}))?`)
 	monthRe   = regexp.MustCompile(`(?i)\b(?:(last|this|next)\s+)?(` + monthAlt + `)\b\.?(?:\s+(?:of\s+)?(\d{4}))?`)
 	quarterRe = regexp.MustCompile(`(?i)\b(?:Q([1-4])|(first|second|third|fourth|1st|2nd|3rd|4th)\s+quarter)` +
 		`(?:\s+(?:of\s+)?(\d{4}))?\b`)
-	relUnitRe = regexp.MustCompile(`(?i)\b(last|this|previous|past)\s+(week|month|quarter|year)\b`)
-	agoRe     = regexp.MustCompile(`(?i)\b(\d+|a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)` +
-		`\s+(day|week|month|year)s?\s+ago\b`)
-	yesterRe = regexp.MustCompile(`(?i)\byesterday\b`)
-	yearRe   = regexp.MustCompile(`(?i)\b(?:in|during|of|for|since|before|after|by|until|from)\s+((?:19|20)\d{2})\b`)
+	relUnitRe = regexp.MustCompile(`(?i)\b(last|this|previous|past|next)\s+(week|month|quarter|year)\b`)
+	relManyRe = regexp.MustCompile(`(?i)\b(last|previous|past|next)\s+(` + countAlt +
+		`)\s+(day|week|month|quarter|year)s?\b`)
+	agoRe     = regexp.MustCompile(`(?i)\b(` + countAlt + `)\s+(day|week|month|quarter|year)s?\s+ago\b`)
+	nextDayRe = regexp.MustCompile(`(?i)\b(yesterday|tomorrow)\b`)
+	yearRe    = regexp.MustCompile(`(?i)\b(?:in|during|of|for|since|before|after|by|until|from|between|early|late)\s+` +
+		`((?:19|20)\d{2})\b`)
+	toYearRe = regexp.MustCompile(`(?i)(?:\b(?:and|to|through|until|till)\s+|[-–]\s*)((?:19|20)\d{2})\b`)
+	tailRe   = regexp.MustCompile(`^-\d`)
 	nowRe    = regexp.MustCompile(`(?i)\b(?:today|right now|now|currently|at present|presently|` +
 		`at the moment|these days)\b`)
-	mayCtxRe   = regexp.MustCompile(`(?i)\b(?:in|of|since|during|until|by|before|after|from|to|for)\s+$`)
-	abbrCtxRe  = regexp.MustCompile(`(?i)\b(?:in|of|since|during|until|by|before|after|from|to)\s+$`)
-	betweenRe  = regexp.MustCompile(`(?i)\b(?:between|from)\b`)
+	abbrCtxRe  = regexp.MustCompile(`(?i)\b(?:in|of|since|during|until|by|before|after|from|to|between)\s+$`)
+	mayDayRe   = regexp.MustCompile(`(?i)\b(?:on|since|until|till|by|before|after|from|to|between|and)\s+(?:the\s+)?$`)
 	abbrevWord = map[string]bool{"mar": true, "jan": true, "dec": true, "sep": true, "oct": true, "nov": true,
 		"aug": true, "jul": true, "jun": true, "apr": true, "feb": true, "sept": true}
 )
+
+// countAlt is the alternation of the numbers that a stretch of time is given in.
+const countAlt = `\d{1,3}|a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve`
 
 // day is a calendar day.
 type day = time.Time
@@ -107,7 +120,31 @@ type timeRef struct {
 	Label      string
 	Span       [2]int
 	Now        bool
-	Lead       string
+	Lead       string // how the question looks at it, such as since or before
+	Edge       string // which end of it is meant, such as end of
+	First      string // the labels of both ends, for a range of two expressions
+	Last       string
+	in         naming // the same expression in another year, nil when its words give the year
+}
+
+// naming is what an expression without a year names in a year: the range of days and its label.
+type naming func(year int) (day, day, string)
+
+// inYear is the expression in another year.
+func (r timeRef) inYear(y int) timeRef {
+	r.Start, r.End, r.Label = r.in(y)
+	return r
+}
+
+// cut narrows the expression to its first or last day when only that end is meant.
+func (r timeRef) cut() timeRef {
+	switch r.Edge {
+	case "end of", "late":
+		r.Start, r.Label = r.End.AddDate(0, 0, -1), "the end of "+r.Label
+	case "start of", "beginning of", "early":
+		r.End, r.Label = r.Start.AddDate(0, 0, 1), "the start of "+r.Label
+	}
+	return r
 }
 
 // point tells whether the range is one day.
@@ -160,14 +197,30 @@ func (f *finder) free(a, b int) bool {
 	return true
 }
 
-// add records an expression with the lead word in front of it.
-func (f *finder) add(a, b int, start, end day, label string, now bool) {
-	lead := ""
-	if m := leadRe.FindStringSubmatch(f.text[max(0, a-22):a]); m != nil {
-		lead = strings.ToLower(m[1])
+// add records an expression with the lead words in front of it.
+func (f *finder) add(a, b int, r timeRef) {
+	m := leadRe.FindStringSubmatch(f.text[max(0, a-40):a])
+	r.Span, r.Edge = [2]int{a, b}, strings.ToLower(m[2])
+	r.Lead = cmp.Or(strings.ToLower(m[1]), r.Lead)
+	f.taken = append(f.taken, r.Span)
+	f.out = append(f.out, r)
+}
+
+// addNamed records an expression that can have a year in its text. Without one it is of the year y.
+func (f *finder) addNamed(a, b int, year string, y int, in naming) {
+	r := timeRef{in: in}
+	if year != "" {
+		y, _ = strconv.Atoi(year)
 	}
-	f.taken = append(f.taken, [2]int{a, b})
-	f.out = append(f.out, timeRef{Start: start, End: end, Label: label, Span: [2]int{a, b}, Now: now, Lead: lead})
+	if r = r.inYear(y); year != "" {
+		r.in = nil
+	}
+	f.add(a, b, r)
+}
+
+// addDay records a day.
+func (f *finder) addDay(a, b int, d day) {
+	f.add(a, b, timeRef{Start: d, End: d.AddDate(0, 0, 1), Label: fmtDay(d)})
 }
 
 // yearFor is the year meant by a month without one: the latest that is not in the future ("last": strictly
@@ -203,32 +256,26 @@ func group(text string, m []int, i int) string {
 	return text[m[2*i]:m[2*i+1]]
 }
 
-// findTimes finds every time expression in the text, left to right, without overlaps.
+// findTimes finds every time expression in the text, left to right, without overlaps. Two that are the ends of one
+// range are one expression.
 func findTimes(text string, today day) []timeRef {
 	f := &finder{text: text, today: today}
 	f.isoDays()
+	f.isoMonths()
 	f.dayMonths()
-	f.monthsOf()
 	f.quarters()
+	f.monthsOf()
+	f.relMany()
 	f.relUnits()
 	f.agos()
-	for _, m := range yesterRe.FindAllStringIndex(text, -1) {
-		if f.free(m[0], m[1]) {
-			d := today.AddDate(0, 0, -1)
-			f.add(m[0], m[1], d, d.AddDate(0, 0, 1), fmtDay(d), false)
-		}
-	}
+	f.nextDays()
 	f.years()
 	for _, m := range nowRe.FindAllStringIndex(text, -1) {
 		if f.free(m[0], m[1]) {
-			f.add(m[0], m[1], today, today.AddDate(0, 0, 1), "now", true)
+			f.add(m[0], m[1], timeRef{Start: today, End: today.AddDate(0, 0, 1), Label: "now", Now: true})
 		}
 	}
-	sort.SliceStable(f.out, func(i, j int) bool {
-		a, b := f.out[i].Span, f.out[j].Span
-		return a[0] < b[0] || (a[0] == b[0] && a[1] < b[1])
-	})
-	return f.out
+	return f.ranges()
 }
 
 // isoDays finds 2026-03-01.
@@ -238,8 +285,26 @@ func (f *finder) isoDays() {
 		mo, _ := strconv.Atoi(group(f.text, m, 2))
 		dd, _ := strconv.Atoi(group(f.text, m, 3))
 		if d, ok := validDate(y, mo, dd); ok {
-			f.add(m[0], m[1], d, d.AddDate(0, 0, 1), fmtDay(d), false)
+			f.addDay(m[0], m[1], d)
 		}
+	}
+}
+
+// isoMonths finds 2026-03.
+func (f *finder) isoMonths() {
+	for _, m := range isoMonthRe.FindAllStringSubmatchIndex(f.text, -1) {
+		if f.free(m[0], m[1]) && !tailRe.MatchString(f.text[m[1]:]) && !strings.HasSuffix(f.text[:m[0]], "-") {
+			mo, _ := strconv.Atoi(group(f.text, m, 2))
+			f.addNamed(m[0], m[1], group(f.text, m, 1), 0, monthIn(mo))
+		}
+	}
+}
+
+// monthIn names a month in a year.
+func monthIn(month int) naming {
+	return func(y int) (day, day, string) {
+		a, b := monthRange(y, month)
+		return a, b, fmt.Sprintf("%s %d", time.Month(month), y)
 	}
 }
 
@@ -258,20 +323,32 @@ func (f *finder) dayMonths() {
 			if p.guard && dayEnd < len(f.text) && isDigit(f.text[dayEnd]) {
 				continue
 			}
-			if !f.free(m[0], m[1]) {
+			if !f.free(m[0], m[1]) || f.isVerb(m, p.dayG, p.monG, p.yrG) {
 				continue
 			}
-			mon := months[strings.ToLower(group(f.text, m, p.monG))]
+			mon, yr := months[strings.ToLower(group(f.text, m, p.monG))], group(f.text, m, p.yrG)
 			dd, _ := strconv.Atoi(group(f.text, m, p.dayG))
 			y := f.yearFor(mon, dd, "")
-			if yr := group(f.text, m, p.yrG); yr != "" {
+			if yr != "" {
 				y, _ = strconv.Atoi(yr)
 			}
-			if d, ok := validDate(y, mon, dd); ok {
-				f.add(m[0], m[1], d, d.AddDate(0, 0, 1), fmtDay(d), false)
+			if _, ok := validDate(y, mon, dd); ok {
+				f.addNamed(m[0], m[1], yr, y, func(y int) (day, day, string) {
+					d := date(y, mon, dd)
+					return d, d.AddDate(0, 0, 1), fmtDay(d)
+				})
 			}
 		}
 	}
+}
+
+// isVerb tells whether the month of a day is the verb: "which of the 2 may have changed" names no day. A small "may"
+// is the month after a word such as "on", in an ordinal such as "2nd may", or with a year.
+func (f *finder) isVerb(m []int, dayG, monG, yrG int) bool {
+	after := f.text[m[2*dayG+1]:m[1]]
+	ordinal := after != "" && unicode.IsLetter(rune(after[0]))
+	return group(f.text, m, monG) == "may" && group(f.text, m, yrG) == "" && !ordinal &&
+		!mayDayRe.MatchString(f.text[:m[0]])
 }
 
 // isDigit tells whether a byte is an ASCII digit.
@@ -282,26 +359,28 @@ func isDigit(c byte) bool {
 // monthsOf finds March, last March and March 2026, "may" the verb and lone lower-case abbreviations are skipped.
 func (f *finder) monthsOf() {
 	for _, m := range monthRe.FindAllStringSubmatchIndex(f.text, -1) {
-		if !f.free(m[0], m[1]) {
+		raw, mod, yr := group(f.text, m, 2), group(f.text, m, 1), group(f.text, m, 3)
+		word := strings.ToLower(raw)
+		if !f.free(m[0], m[1]) || (mod == "" && yr == "" && f.doubtful(raw, m[0])) {
 			continue
 		}
-		word, mod, yr := strings.ToLower(group(f.text, m, 2)), group(f.text, m, 1), group(f.text, m, 3)
-		before := f.text[:m[0]]
-		if word == "may" && mod == "" && yr == "" && !mayCtxRe.MatchString(before) {
-			continue
+		y := f.yearFor(months[word], 1, mod)
+		if mod != "" && yr == "" {
+			yr = strconv.Itoa(y)
 		}
-		raw := group(f.text, m, 2)
-		if abbrevWord[word] && raw == strings.ToLower(raw) && mod == "" && yr == "" && !abbrCtxRe.MatchString(before) {
-			continue
-		}
-		mon := months[word]
-		y := f.yearFor(mon, 1, mod)
-		if yr != "" {
-			y, _ = strconv.Atoi(yr)
-		}
-		a, b := monthRange(y, mon)
-		f.add(m[0], m[1], a, b, fmt.Sprintf("%s %d", time.Month(mon).String(), y), false)
+		f.addNamed(m[0], m[1], yr, y, monthIn(months[word]))
 	}
+}
+
+// doubtful tells whether a word is more likely no month: "may", and small abbreviations such as "mar", unless the words
+// before it lead to a time.
+func (f *finder) doubtful(raw string, at int) bool {
+	word := strings.ToLower(raw)
+	if word != "may" && (!abbrevWord[word] || raw != word) {
+		return false
+	}
+	return !abbrCtxRe.MatchString(f.text[:at]) && (word != "may" || !strings.HasSuffix(f.text[:at], "for ")) &&
+		!f.closesRange(at)
 }
 
 // quarters finds Q2, the second quarter and Q2 2026.
@@ -318,100 +397,129 @@ func (f *finder) quarters() {
 		if a, _ := quarterRange(y, q); a.After(f.today) {
 			y--
 		}
-		if g := group(f.text, m, 3); g != "" {
-			y, _ = strconv.Atoi(g)
-		}
-		a, b := quarterRange(y, q)
-		f.add(m[0], m[1], a, b, fmt.Sprintf("Q%d %d", q, y), false)
+		f.addNamed(m[0], m[1], group(f.text, m, 3), y, func(y int) (day, day, string) {
+			a, b := quarterRange(y, q)
+			return a, b, fmt.Sprintf("Q%d %d", q, y)
+		})
 	}
 }
 
-// relUnits finds last week, this month, last quarter and last year.
+// relUnits finds last week, this month, next quarter and last year.
 func (f *finder) relUnits() {
 	t := f.today
 	for _, m := range relUnitRe.FindAllStringSubmatchIndex(f.text, -1) {
 		if !f.free(m[0], m[1]) {
 			continue
 		}
-		back, unit := strings.ToLower(group(f.text, m, 1)) != "this", strings.ToLower(group(f.text, m, 2))
-		switch unit {
-		case "week":
-			wd := (int(t.Weekday()) + 6) % 7
-			if back {
-				wd += 7
-			}
-			a := t.AddDate(0, 0, -wd)
-			label := "this week"
-			if back {
-				label = "last week"
-			}
-			f.add(m[0], m[1], a, a.AddDate(0, 0, 7), label+" (from "+fmtDay(a)+")", false)
-		case "month":
-			a := date(t.Year(), int(t.Month()), 1)
-			if back {
-				a = shiftMonths(a, -1)
-			}
-			s, e := monthRange(a.Year(), int(a.Month()))
-			f.add(m[0], m[1], s, e, fmt.Sprintf("%s %d", a.Month().String(), a.Year()), false)
-		case "quarter":
-			y, q := t.Year(), (int(t.Month())-1)/3+1
-			if back && q > 1 {
-				q--
-			} else if back {
-				y, q = y-1, 4
-			}
-			s, e := quarterRange(y, q)
-			f.add(m[0], m[1], s, e, fmt.Sprintf("Q%d %d", q, y), false)
+		word, n := strings.ToLower(group(f.text, m, 1)), -1
+		switch word {
+		case "this":
+			n = 0
+		case "next":
+			n = 1
 		default:
-			y := t.Year()
-			if back {
-				y--
-			}
-			f.add(m[0], m[1], date(y, 1, 1), date(y+1, 1, 1), strconv.Itoa(y), false)
+			word = "last"
 		}
+		r := timeRef{}
+		switch strings.ToLower(group(f.text, m, 2)) {
+		case "week":
+			r.Start = t.AddDate(0, 0, 7*n-(int(t.Weekday())+6)%7)
+			r.End, r.Label = r.Start.AddDate(0, 0, 7), word+" week (from "+fmtDay(r.Start)+")"
+		case "month":
+			a := shiftMonths(date(t.Year(), int(t.Month()), 1), n)
+			r.Start, r.End, r.Label = monthIn(int(a.Month()))(a.Year())
+		case "quarter":
+			a := shiftMonths(date(t.Year(), int(t.Month()), 1), 3*n)
+			q := (int(a.Month())-1)/3 + 1
+			r.Start, r.End = quarterRange(a.Year(), q)
+			r.Label = fmt.Sprintf("Q%d %d", q, a.Year())
+		default:
+			r = yearRef(t.Year() + n)
+		}
+		f.add(m[0], m[1], r)
+	}
+}
+
+// yearRef is a whole year.
+func yearRef(y int) timeRef {
+	return timeRef{Start: date(y, 1, 1), End: date(y+1, 1, 1), Label: strconv.Itoa(y)}
+}
+
+// count reads a number in digits or as a word.
+func count(w string) int {
+	if n, err := strconv.Atoi(w); err == nil {
+		return n
+	}
+	return numWords[strings.ToLower(w)]
+}
+
+// shift moves a day by n units.
+func shift(d day, n int, unit string) day {
+	switch strings.ToLower(unit) {
+	case "day":
+		return d.AddDate(0, 0, n)
+	case "week":
+		return d.AddDate(0, 0, 7*n)
+	case "quarter":
+		return shiftMonths(d, 3*n)
+	case "year":
+		return shiftMonths(d, 12*n)
+	}
+	return shiftMonths(d, n)
+}
+
+// relMany finds the last 3 months, which reach until now, and the next two weeks. "The last 3 months of 2025" are not
+// read.
+func (f *finder) relMany() {
+	for _, m := range relManyRe.FindAllStringSubmatchIndex(f.text, -1) {
+		if !f.free(m[0], m[1]) || strings.HasPrefix(f.text[m[1]:], " of ") {
+			continue
+		}
+		n, unit := count(group(f.text, m, 2)), group(f.text, m, 3)
+		r := timeRef{Start: f.today, End: shift(f.today, n, unit).AddDate(0, 0, 1),
+			Label: "the " + strings.ToLower(f.text[m[0]:m[1]])}
+		if !strings.EqualFold(group(f.text, m, 1), "next") {
+			r.Start, r.End, r.Lead = shift(f.today, -n, unit), f.today.AddDate(0, 0, 1), "since"
+			r.Label = fmtDay(r.Start)
+		}
+		f.add(m[0], m[1], r)
 	}
 }
 
 // agos finds two weeks ago and three months ago.
 func (f *finder) agos() {
 	for _, m := range agoRe.FindAllStringSubmatchIndex(f.text, -1) {
-		if !f.free(m[0], m[1]) {
-			continue
+		if f.free(m[0], m[1]) {
+			f.addDay(m[0], m[1], shift(f.today, -count(group(f.text, m, 1)), group(f.text, m, 2)))
 		}
-		w := strings.ToLower(group(f.text, m, 1))
-		n, err := strconv.Atoi(w)
-		if err != nil {
-			n = numWords[w]
-		}
-		var d day
-		switch strings.ToLower(group(f.text, m, 2)) {
-		case "day":
-			d = f.today.AddDate(0, 0, -n)
-		case "week":
-			d = f.today.AddDate(0, 0, -7*n)
-		case "year":
-			d = shiftMonths(f.today, -n*12)
-		default:
-			d = shiftMonths(f.today, -n)
-		}
-		f.add(m[0], m[1], d, d.AddDate(0, 0, 1), fmtDay(d), false)
 	}
 }
 
-// years finds "in 2025" and the like. The year alone is the expression.
+// nextDays finds yesterday and tomorrow.
+func (f *finder) nextDays() {
+	for _, m := range nextDayRe.FindAllStringIndex(f.text, -1) {
+		if f.free(m[0], m[1]) {
+			n := 1
+			if strings.EqualFold(f.text[m[0]:m[1]], "yesterday") {
+				n = -1
+			}
+			f.addDay(m[0], m[1], f.today.AddDate(0, 0, n))
+		}
+	}
+}
+
+// years finds "in 2025" and the like, and the year that ends a range. The year alone is the expression.
 func (f *finder) years() {
-	for _, m := range yearRe.FindAllStringSubmatchIndex(f.text, -1) {
-		if m[1] < len(f.text) && f.text[m[1]] == '-' {
-			continue
+	for _, re := range []*regexp.Regexp{yearRe, toYearRe} {
+		for _, m := range re.FindAllStringSubmatchIndex(f.text, -1) {
+			rest := f.text[m[1]:min(len(f.text), m[1]+5)]
+			part := tailRe.MatchString(rest) && !toYearRe.MatchString(rest)
+			if part || !f.free(m[2], m[3]) || (re == toYearRe && !f.closesRange(m[2])) {
+				continue
+			}
+			y, _ := strconv.Atoi(group(f.text, m, 1))
+			f.add(m[2], m[3], yearRef(y))
 		}
-		if !f.free(m[0], m[1]) {
-			continue
-		}
-		y, _ := strconv.Atoi(group(f.text, m, 1))
-		lead := strings.ToLower(strings.Fields(f.text[m[0]:m[1]])[0])
-		f.taken = append(f.taken, [2]int{m[2], m[3]})
-		f.out = append(f.out, timeRef{Start: date(y, 1, 1), End: date(y+1, 1, 1), Label: strconv.Itoa(y),
-			Span: [2]int{m[2], m[3]}, Lead: lead})
 	}
 }
 
@@ -439,13 +547,15 @@ type TimeScope struct {
 	Source string     `json:"source"`
 }
 
-// QuestionTime is what a question says about time: when in the world, as known when, what kind of answer it wants and
-// the parts of the text that say so. Valid and Known are nil when the question does not say.
+// QuestionTime is what a question says about time: when in the world, as known when, what kind of answer it wants, the
+// parts of the text that say so and the words that look like a time and could not be read. Valid and Known are nil when
+// the question does not say.
 type QuestionTime struct {
 	Valid  *TimeScope
 	Known  *TimeScope
 	Intent string
 	Spans  [][2]int
+	Unread []string
 }
 
 // Where a time scope comes from: the words of the question, the person's own choice, the time bar of the screen, the
@@ -470,7 +580,7 @@ func ReadTime(question string, today day) QuestionTime {
 		intent = "history"
 	}
 	txIdx := txRef(refs, belief, changes)
-	out := QuestionTime{Intent: intent}
+	out := QuestionTime{Intent: intent, Unread: unreadTimes(question, refs)}
 	for _, r := range refs {
 		out.Spans = append(out.Spans, r.Span)
 	}
@@ -491,11 +601,6 @@ func ReadTime(question string, today day) QuestionTime {
 		valid = append(valid, r)
 	}
 	switch {
-	case len(valid) >= 2 && betweenRe.MatchString(question[:valid[0].Span[0]]):
-		a, b := valid[0], valid[1]
-		out.Valid = &TimeScope{From: loose.Text(isoDay(a.Start)), To: loose.Text(isoDay(b.End)), Label: a.Label +
-			" to " + b.Label,
-			Source: sourceQuestion}
 	case len(valid) > 0:
 		v, hist := validOf(valid[0])
 		out.Valid = v
@@ -541,9 +646,11 @@ func abs(x int) int {
 // knownOf is the moment of knowledge an expression names.
 func knownOf(r timeRef, changes bool, intent string, tomorrow day) *TimeScope {
 	since := r.Lead == "since" || r.Lead == "after" || r.Lead == "from"
-	switch {
-	case (changes || since) && intent == "changes":
+	if (changes || since) && intent == "changes" {
 		return changeWindow(r, since, tomorrow)
+	}
+	r = r.cut()
+	switch {
 	case changes || since:
 		var at string
 		if r.End.Before(tomorrow) {
@@ -552,14 +659,14 @@ func knownOf(r timeRef, changes bool, intent string, tomorrow day) *TimeScope {
 		return &TimeScope{At: loose.Text(at), Label: "after " + r.Label, Source: sourceQuestion}
 	case r.Lead == "before":
 		return &TimeScope{At: loose.Text(endInstant(r.Start)), Label: "just before " + r.Label, Source: sourceQuestion}
-	case r.Lead == "start of" || r.Lead == "beginning of" || r.Lead == "early":
-		return &TimeScope{At: loose.Text(endInstant(r.Start.AddDate(0, 0, 1))), Label: "at the start of " + r.Label,
-			Source: sourceQuestion}
 	case !r.End.Before(tomorrow):
 		return &TimeScope{Label: "now", Source: sourceQuestion}
 	}
-	label := "at the end of " + r.Label
-	if r.point() {
+	label := "at the end of " + cmp.Or(r.Last, r.Label)
+	switch {
+	case r.Edge != "":
+		label = "at " + r.Label
+	case r.point():
 		label = "on " + r.Label
 	}
 	return &TimeScope{At: loose.Text(endInstant(r.End)), Label: label, Source: sourceQuestion}
@@ -567,6 +674,9 @@ func knownOf(r timeRef, changes bool, intent string, tomorrow day) *TimeScope {
 
 // changeWindow is the window of knowledge a question about changes names.
 func changeWindow(r timeRef, since bool, tomorrow day) *TimeScope {
+	if r.Lead != "" {
+		r = r.cut()
+	}
 	switch r.Lead {
 	case "after":
 		return &TimeScope{From: loose.Text(startInstant(r.End)), Label: "after " + r.Label, Source: sourceQuestion}
@@ -577,7 +687,7 @@ func changeWindow(r timeRef, since bool, tomorrow day) *TimeScope {
 	var at string
 	label := "during " + r.Label
 	if !r.End.Before(tomorrow) || since {
-		label = "since " + r.Label
+		label = "since " + cmp.Or(r.First, r.Label)
 	}
 	if r.End.Before(tomorrow) && !since {
 		at = endInstant(r.End)
@@ -587,6 +697,7 @@ func changeWindow(r timeRef, since bool, tomorrow day) *TimeScope {
 
 // validOf is the day or period in the world an expression names, and whether it opens a history ("since").
 func validOf(r timeRef) (*TimeScope, bool) {
+	r = r.cut()
 	switch r.Lead {
 	case "since", "after", "from":
 		from := r.Start
@@ -607,12 +718,6 @@ func validOf(r timeRef) (*TimeScope, bool) {
 			}
 		}
 		return &TimeScope{At: loose.Text(isoDay(d)), Label: label, Source: sourceQuestion}, false
-	case "end of", "late":
-		return &TimeScope{At: loose.Text(isoDay(r.End.AddDate(0, 0, -1))), Label: "the end of " + r.Label,
-			Source: sourceQuestion}, false
-	case "start of", "beginning of", "early":
-		return &TimeScope{At: loose.Text(isoDay(r.Start)), Label: "the start of " + r.Label, Source: sourceQuestion},
-			false
 	}
 	if r.point() {
 		return &TimeScope{At: loose.Text(isoDay(r.Start)), Label: r.Label, Source: sourceQuestion}, false

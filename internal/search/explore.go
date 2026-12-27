@@ -9,11 +9,13 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-core/internal/knowledge/factview"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/basic"
+	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/docs"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
@@ -26,10 +28,47 @@ type Explorer struct {
 	Review   knowledge.Review
 	Docs     docs.Reader
 	Registry Registry
+	once     *onceRead
 }
 
-// Load reads the vocabulary, the entities and the review tags at the context's point.
+// onceRead keeps what Load has read, by the point it was read at.
+type onceRead struct {
+	mu sync.Mutex
+	at map[bitemporal.Point]*Lookups
+}
+
+// Once is an explorer that reads the names of things once for each point in time. It is made for one question, and does
+// not see entities that come later.
+func (x *Explorer) Once() *Explorer {
+	out := *x
+	out.once = &onceRead{at: map[bitemporal.Point]*Lookups{}}
+	return &out
+}
+
+// Load reads the vocabulary, the entities and the review tags at the context's point. Nobody may change what it
+// returns.
 func (x *Explorer) Load(ctx context.Context) (*Lookups, error) {
+	if x.once == nil {
+		return x.load(ctx)
+	}
+	x.once.mu.Lock()
+	defer x.once.mu.Unlock()
+	at := bitemporal.Point{}
+	if p := store.ViewOf(ctx); p != nil {
+		at = *p
+	}
+	if g := x.once.at[at]; g != nil {
+		return g, nil
+	}
+	g, err := x.load(ctx)
+	if err == nil {
+		x.once.at[at] = g
+	}
+	return g, err
+}
+
+// load is Load without the memory.
+func (x *Explorer) load(ctx context.Context) (*Lookups, error) {
 	o, err := x.Registry.Schema(ctx)
 	if err != nil {
 		return nil, err
@@ -55,6 +94,21 @@ func (x *Explorer) Load(ctx context.Context) (*Lookups, error) {
 type Lookups struct {
 	factview.Graph
 	Schema *Schema
+}
+
+// Active are the entities that are not merged away, oldest first.
+func (g *Lookups) Active() []store.Row {
+	var out []store.Row
+	for _, e := range g.Entities {
+		if store.Str(e, "status") == "active" {
+			out = append(out, e)
+		}
+	}
+	slices.SortFunc(out, func(a, b store.Row) int {
+		return cmp.Or(cmp.Compare(store.Str(a, "created_at"), store.Str(b, "created_at")),
+			cmp.Compare(store.Str(a, "id"), store.Str(b, "id")))
+	})
+	return out
 }
 
 // Evidence reads the evidence of facts in text order, each with its document's title.
@@ -239,33 +293,34 @@ func (x *Explorer) FactsNamed(ctx context.Context, ids []string) ([]factview.Cit
 	return out, nil
 }
 
-// Entities lists the entities of a class and its subclasses (every class when empty), by name. The total counts
-// every match.
-func (x *Explorer) Entities(ctx context.Context, classID string, limit int) ([]factview.Entity, int, error) {
-	g, err := x.Load(ctx)
+// Entities lists the entities of a class and its subclasses (every class when empty) at a point or within a period of
+// the world, by name. The total counts every match, and undated those of them without a date.
+func (x *Explorer) Entities(ctx context.Context, classID string, at When, limit int) (out []factview.Entity, total,
+	undated int, err error) {
+	g, err := x.Load(store.WithView(ctx, bitemporal.Point{ValidAt: at.ValidAt, TxAt: at.TxAt}))
 	if err != nil {
-		return nil, 0, err
-	}
-	rows, err := x.K.Rows(ctx, knowledge.Entities, store.Query{Order: []expr.Order{expr.Asc("created_at"),
-		expr.Asc("id")}})
-	if err != nil {
-		return nil, 0, err
+		return nil, 0, 0, err
 	}
 	classes := g.Schema.Family(classID)
-	var out []factview.Entity
-	for _, e := range rows {
-		if store.Str(e, "status") == "active" && (classes == nil || classes[store.Str(e, "class_id")]) {
-			out = append(out, *g.Entity(e))
+	for _, e := range g.Active() {
+		from, to := store.Str(e, "valid_from"), store.Str(e, "valid_to")
+		if classes != nil && !classes[store.Str(e, "class_id")] ||
+			!bitemporal.Overlaps(from, to, at.ValidFrom, at.ValidTo) {
+			continue
+		}
+		out = append(out, *g.Entity(e))
+		if from == "" && to == "" {
+			undated++
 		}
 	}
 	slices.SortStableFunc(out, func(a, b factview.Entity) int {
 		return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
 	})
-	total := len(out)
+	total = len(out)
 	if limit > 0 && len(out) > limit {
 		out = out[:limit]
 	}
-	return out, total, nil
+	return out, total, undated, nil
 }
 
 // str reads a value as a string, nil is empty.

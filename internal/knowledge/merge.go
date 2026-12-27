@@ -76,7 +76,9 @@ func (k *Knowledge) repoint(ctx context.Context, s, d store.Row, kind, author st
 	ctx = k.acting(ctx, kind, author, fmt.Sprintf("merge entity %s into %s", src, dst), true)
 	var aliases []string
 	for _, a := range append(aliasesOf(d), namesOf(s)...) {
-		if !slices.Contains(aliases, a) && textutil.NormName(a) != store.Str(d, "norm") {
+		same := textutil.NormName(a) == store.Str(d, "norm") &&
+			textutil.EntityKey(a) == textutil.EntityKey(store.Str(d, "name"))
+		if !slices.Contains(aliases, a) && !same {
 			aliases = append(aliases, a)
 		}
 	}

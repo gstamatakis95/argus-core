@@ -194,6 +194,50 @@ func TestAnAnswerAboutWhatIsMissing(t *testing.T) {
 	}
 }
 
+// TestAStatementWithoutASourceIsLeftOut keeps what a model names a source for, or says is missing, and nothing else.
+func TestAStatementWithoutASourceIsLeftOut(t *testing.T) {
+	env, a := open(t)
+	bare := map[string]any{"text": "Its owner is Elvis Presley.", "sources": []any{}}
+	for text, first := range map[string]map[string]any{
+		"It is on Summit":                    {"text": "It is on Summit.", "sources": []any{1}},
+		"Nothing on record says who runs it": {"text": "Nothing on record says who runs it.", "absent": true},
+	} {
+		reply := map[string]any{"enough": true, "statements": []any{first, bare}}
+		out := askModel(t, env, a, &fakeGen{reply: reply}, "What do we know about Juniper Retail?")
+		if out.Writer != "model" || out.Status != "partial" || !strings.HasPrefix(out.Answer, text) ||
+			strings.Contains(out.Answer, "Elvis") {
+			t.Errorf("%s %s %q", out.Writer, out.Status, out.Answer)
+		}
+	}
+}
+
+// TestAWrongFirstDraft leaves the answer of the rules when the second draft is as wrong, or never comes.
+func TestAWrongFirstDraft(t *testing.T) {
+	env, a := open(t)
+	bad := wrote("It is on Summit.", 99)
+	bad["enough"], bad["look_for"] = false, []any{}
+	for name, err := range map[string]error{"as wrong": nil, "never comes": errors.New("the provider is down")} {
+		a.Gen = &failsLater{fakeGen: fakeGen{reply: bad}, then: err}
+		out, err := a.Ask(env.Ctx, ask.Request{Question: "What do we know about Juniper Retail?", Today: today,
+			Mode: "model"})
+		if err != nil || out.Writer != "rules" || len(out.Citations) == 0 {
+			t.Errorf("%s: %v %v", name, out, err)
+		}
+	}
+}
+
+// failsLater answers the first request, and fails those after it when it has an error for them.
+type failsLater struct {
+	fakeGen
+	then error
+}
+
+// Generate answers with the reply and then sets the error.
+func (g *failsLater) Generate(ctx context.Context, r *gatewayv1.GenerateRequest) (*gatewayv1.GenerateResponse, error) {
+	defer func() { g.err = g.then }()
+	return g.fakeGen.Generate(ctx, r)
+}
+
 // TestModelWordingIsThrownAwayOtherwise mirrors the second half of
 // test_model_wording_is_kept_only_when_it_cites_the_given_facts.
 func TestModelWordingIsThrownAwayOtherwise(t *testing.T) {

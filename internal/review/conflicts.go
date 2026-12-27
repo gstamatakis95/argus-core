@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"slices"
 	"sort"
-	"strings"
 	"unicode/utf8"
 
 	"github.com/gstamatakis95/argus-core/internal/knowledge/factview"
@@ -112,11 +111,6 @@ type DupPair struct {
 	B     *factview.Entity `json:"b"`
 }
 
-// nameKey is the name of an entity as cannot_link rules key it.
-func nameKey(name string) string {
-	return strings.ReplaceAll(textutil.NormName(name), " ", "")
-}
-
 // dupPairs lists likely duplicate entities, most alike first.
 func (r *Review) dupPairs(ctx context.Context, v *view, limit int) ([]DupPair, error) {
 	rules, err := r.ActiveRules(ctx, "cannot_link")
@@ -217,7 +211,8 @@ func (p *pairer) block(ids []string) {
 // pair scores two entities, ok false when they are not alike enough or kept apart.
 func (p *pairer) pair(a, b string) (DupPair, bool) {
 	ea, eb := p.v.Entities[a], p.v.Entities[b]
-	if p.noDup[[2]string{nameKey(store.Str(ea, "name")), b}] || p.noDup[[2]string{nameKey(store.Str(eb, "name")), a}] {
+	ka, kb := textutil.EntityKey(store.Str(ea, "name")), textutil.EntityKey(store.Str(eb, "name"))
+	if p.noDup[[2]string{ka, b}] || p.noDup[[2]string{kb, a}] {
 		return DupPair{}, false
 	}
 	if !knowledge.SameNumbers(store.Str(ea, "name"), store.Str(eb, "name")) {

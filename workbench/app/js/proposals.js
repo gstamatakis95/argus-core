@@ -3,11 +3,11 @@
 import { named, html, useState, api, act, useData, Loading, ClassSelect, href, go, plural, when, toast, Empty } from "./ui.js"
 import { PageHead, askFirst } from "./parts.js"
 import { useTeam, Avatar, Person, Discussion } from "./team.js"
+import { DATATYPES } from "./ontology.js"
 
 const STATUS = { open: "Open", applied: "Applied", declined: "Declined", withdrawn: "Withdrawn" }
 const ACTIONS = { rename: "Rename", set_definition: "Rewrite the definition of", set_parent: "Move a class under another", merge: "Merge one into another", deprecate: "Retire",
   add_class: "Add a class", add_property: "Add a property" }
-const DATATYPES = ["string", "number", "integer", "date", "money", "boolean"]
 const FIELD = { label: "name", definition: "definition", parent: "parent class", aliases: "other names", domain: "belongs to", range: "points to", cardinality: "how many values", status: "status", merged_into: "merged into" }
 
 export function DiffLines({ d, names = {} }) {

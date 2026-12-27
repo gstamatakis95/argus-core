@@ -1,6 +1,6 @@
 // People: who is in the workspace, in which teams, with which roles on what, what they look after, who was invited, and
 // who changed any of it. Every button here is one call of argus.access.v1.AccessService, which an agent makes the same way.
-import { html, useState, api, act, useData, useRoute, href, go, when, plural, Menu, Modal, Loading, af, Empty } from "./ui.js"
+import { html, useState, useRef, api, act, toast, useData, useRoute, href, go, when, plural, Menu, Modal, Loading, af, Empty } from "./ui.js"
 import { PageHead, askFirst, askText } from "./parts.js"
 import { useTeam, Avatar } from "./team.js"
 import { enter, askPassword } from "./signin.js"
@@ -95,15 +95,18 @@ function AddPerson({ d, onClose, onToken }) {
 export const Days = ({ value, onChange }) => html`<select class="field" value=${value} onChange=${e => onChange(e.target.value)}>
   <option value="0">until it is revoked</option><option value="7">for a week</option><option value="30">for 30 days</option><option value="365">for a year</option></select>`
 
-// A new token, the one time it can be read.
+// A new token, the one time it can be read. The dialog closes by itself only once the token was copied.
 function Secret({ token, onClose }) {
+  const code = useRef()
+  const byHand = () => {
+    getSelection().selectAllChildren(code.current)
+    toast("The browser did not copy it. The token is selected, copy it yourself.", true)
+  }
+  const copy = () => navigator.clipboard ? navigator.clipboard.writeText(token.secret).then(onClose, byHand) : byHand()
   return html`<${Modal} title=${`Access token for ${token.name}`} onClose=${onClose}>
-    <p>Copy it now. It is shown this one time, and Argus keeps only a hash of it.</p><p><code class="token">${token.secret}</code></p>
+    <p>Copy it now. It is shown this one time, and Argus keeps only a hash of it.</p><p><code class="token" ref=${code}>${token.secret}</code></p>
     <p class="help">Send it as <code>Authorization: Bearer</code> with every call and to <code>/mcp</code>.</p>
-    <div class="row"><button class="btn primary" onClick=${() => {
-      navigator.clipboard && navigator.clipboard.writeText(token.secret).catch(() => {})
-      onClose()
-    }}>Copy and close</button></div><//>`
+    <div class="row"><button class="btn primary" onClick=${copy}>Copy and close</button></div><//>`
 }
 
 function Tokens({ d, who, onClose, onToken }) {
@@ -117,10 +120,12 @@ function Tokens({ d, who, onClose, onToken }) {
       onToken({ name: who.name, secret: r.secret })
     }
   }
+  const revoke = async k => await askFirst(`Revoke ${k.name ? `the token “${k.name}”` : "this token"}?`, "What uses it stops working at once. It cannot be brought back, only replaced by a new one.", "Revoke the token") &&
+    act(() => call("RevokeToken", { tenant: d.tenant, id: k.id }), "The token no longer works")
   return html`<${Modal} title=${`Access tokens of ${who.name}`} onClose=${onClose}>
     <${Loading} state=${state}>${({ tokens = [] }) => tokens.length ? html`<table class="list"><tbody>${tokens.map(k => html`<tr key=${k.id}><td><b>${k.name || "Unnamed"}</b>
         <div class="faint small">Made ${when(k.createdAt)}${k.expiresAt ? `, ends ${when(k.expiresAt)}` : ""}. ${k.lastUsedAt ? `Last used ${when(k.lastUsedAt)}` : "Never used"}</div></td>
-        <td class="r"><button class="btn sm quiet" onClick=${() => act(() => call("RevokeToken", { tenant: d.tenant, id: k.id }), "The token no longer works")}>Revoke</button></td></tr>`)}</tbody></table>`
+        <td class="r"><button class="btn sm quiet" onClick=${() => revoke(k)}>Revoke</button></td></tr>`)}</tbody></table>`
       : html`<p class="faint">No tokens.</p>`}<//>
     <form class="editor" onSubmit=${make}><div class="cols"><label>What it is for<input class="field" value=${name} placeholder="Laptop" onInput=${e => setName(e.target.value)}/></label>
       <label>It works<${Days} value=${days} onChange=${setDays}/></label></div><div><button class="btn">Make a token</button></div></form><//>`
@@ -221,11 +226,13 @@ function RoleDialog({ d, role, onClose }) {
 function Roles({ d, open }) {
   const edit = d.mine.has("roles.manage")
   const has = (r, a) => (r.actions || []).includes(a) || (a === "facts.suggest" && (r.actions || []).includes("ontology.edit"))
+  const remove = async r => await askFirst(`Delete the role ${r.name}?`, "It cannot be brought back. A role that somebody still has is not deleted.", "Delete the role") &&
+    act(() => call("DeleteRole", { tenant: d.tenant, id: r.id }), `Deleted ${r.name}`)
   const yes = html`<span class="yes" aria-label="yes">●</span>`, no = html`<span class="faint" aria-label="no">–</span>`
   return html`<div class="panel"><table class="list" data-testid="roles"><thead><tr><th>Somebody with the role can</th>${d.roles.map(r => html`<th class="center" title=${r.description}>${r.builtin ? r.name
       : edit ? html`<${Menu} button=${(is, toggle) => html`<button aria-haspopup="menu" aria-expanded=${is} onClick=${toggle}><u>${r.name}</u></button>`}>
           <button class="plain" role="menuitem" onClick=${() => open("role", r)}>Edit</button>
-          <button class="plain" role="menuitem" onClick=${() => act(() => call("DeleteRole", { tenant: d.tenant, id: r.id }), `Deleted ${r.name}`)}>Delete</button><//>` : r.name}</th>`)}</tr></thead>
+          <button class="plain" role="menuitem" onClick=${() => remove(r)}>Delete</button><//>` : r.name}</th>`)}</tr></thead>
     <tbody>${d.actions.map(a => html`<tr key=${a.id}><td>${a.label}<div class="faint small">${a.description}</div></td>${d.roles.map(r => html`<td class="center">${has(r, a.id) ? yes : no}</td>`)}</tr>`)}</tbody></table></div>`
 }
 

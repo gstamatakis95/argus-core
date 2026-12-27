@@ -55,14 +55,14 @@ func (r *run) candidates() error {
 		}
 		for _, k := range keys {
 			if point {
-				got, err := r.rd.facts(r.ctx, r.vAt, r.tx, "live", 600, k)
+				got, err := r.rd.facts(r.ctx, r.vAt, r.tx, "live", r.upTo(600), k)
 				if err != nil {
 					return err
 				}
 				r.cand = append(r.cand, got...)
 				continue
 			}
-			got, err := r.rd.facts(r.ctx, "", r.tx, "all", 600, k)
+			got, err := r.rd.facts(r.ctx, "", r.tx, "all", r.upTo(600), k)
 			if err != nil {
 				return err
 			}
@@ -75,18 +75,26 @@ func (r *run) candidates() error {
 	return nil
 }
 
+// upTo is how many facts are read for an answer: all of them when it counts.
+func (r *run) upTo(most int) int {
+	if r.u.Count {
+		return 0
+	}
+	return most
+}
+
 // entityFacts reads the facts of the named entities.
 func (r *run) entityFacts(point bool) error {
 	ents := r.u.Entities
 	for _, e := range ents {
 		q := search.FactQuery{EntityID: e.ID}
-		got, err := r.rd.facts(r.ctx, "", r.tx, "all", 400, q)
+		got, err := r.rd.facts(r.ctx, "", r.tx, "all", r.upTo(400), q)
 		if err != nil {
 			return err
 		}
 		r.raw = append(r.raw, got...)
 		if point {
-			got, err := r.rd.facts(r.ctx, r.vAt, r.tx, "live", 400, q)
+			got, err := r.rd.facts(r.ctx, r.vAt, r.tx, "live", r.upTo(400), q)
 			if err != nil {
 				return err
 			}
@@ -648,34 +656,50 @@ func (r *run) asserted() []Fact {
 	return out
 }
 
-// count answers how many things match.
-func (r *run) count() (*Answer, error) {
-	eids := map[string]bool{}
+// counted are the things that the question asks the number of, in the order of the facts, each with its first fact: the
+// ends of the class that is named, or without a class the first end of each fact that the question does not name.
+func (r *run) counted() ([]string, map[string]Fact) {
+	named, family := map[string]bool{}, map[string]bool(nil)
 	for _, e := range r.u.Entities {
-		eids[e.ID] = true
+		named[e.ID] = true
+	}
+	if len(r.u.Classes) > 0 {
+		family = r.o.Family(r.u.Classes[0].ID)
 	}
 	var order []string
 	first := map[string]Fact{}
 	for _, f := range r.asserted() {
 		for _, end := range []*factview.Entity{f.Subject, f.Object} {
-			if end != nil && !eids[end.ID] {
-				if _, ok := first[end.ID]; !ok {
-					first[end.ID] = f
-					order = append(order, end.ID)
-				}
+			if end == nil || named[end.ID] || (family != nil && !family[end.ClassID]) {
+				continue
+			}
+			if _, ok := first[end.ID]; !ok {
+				first[end.ID] = f
+				order = append(order, end.ID)
+			}
+			if family == nil {
 				break
 			}
 		}
 	}
+	return order, first
+}
+
+// count answers how many things match.
+func (r *run) count() (*Answer, error) {
+	order, first := r.counted()
 	what := "thing"
 	if len(r.u.Classes) > 0 {
 		what = r.u.Classes[0].Label
 	}
-	pl, es := "s", ""
+	pl, es, end := "s", "", ":"
 	if len(order) == 1 {
 		pl, es = "", "es"
 	}
-	r.lines = append(r.lines, fmt.Sprintf("**%d** %s%s match%s%s:", len(order), what, pl, es, r.scope))
+	if len(order) == 0 {
+		end = "."
+	}
+	r.lines = append(r.lines, fmt.Sprintf("**%d** %s%s match%s%s%s", len(order), what, pl, es, r.scope, end))
 	most := atMost(r.req.MaxFacts, maxCited)
 	for _, id := range order[:min(most, len(order))] {
 		f := first[id]

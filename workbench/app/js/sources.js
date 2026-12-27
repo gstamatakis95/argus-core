@@ -1,6 +1,6 @@
 // Sources: the documents the agents read. Evidence is highlighted in place, so a fact can always be
 // checked against the words around it.
-import { named, html, useState, useEffect, useRef, useMemo, api, act, useData, Loading, Pager, Modal, bus, href, go, plural, reviewer, StatusPicker, Empty, Skeleton, useEscape } from "./ui.js"
+import { named, html, useState, useEffect, useRef, useMemo, api, act, useData, Loading, Pager, Modal, bus, href, go, plural, reviewer, StatusPicker, Empty, Drawer, can } from "./ui.js"
 import { PageHead } from "./parts.js"
 import { AddFiles, RecentUploads, fileKind } from "./uploads.js"
 import { Triple, FactBody } from "./facts.js"
@@ -23,8 +23,8 @@ export function SourcesView({ query }) {
   return html`<div>
     <${PageHead} title="Sources" lede="The transcripts, pages and files the agents read. Open one to see exactly which words each fact came from.">
       <${GuideButton} parts=${["facts", "entities", "about"]}/><${AddFiles}/><//>
-    <div class="dropzone"><svg width="22" height="22" viewBox="0 0 44 44" aria-hidden="true"><path d="M12 5h14l8 8v26H12z" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"/><path d="M23 34V20m-6 6 6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      <span><b>Drop files anywhere on this window to add them.</b> PDF, Word, slides, Markdown, text, web pages and call transcripts are read and extracted right away, you correct the result afterwards.</span></div>
+    ${can("sources.upload") && html`<div class="dropzone"><svg width="22" height="22" viewBox="0 0 44 44" aria-hidden="true"><path d="M12 5h14l8 8v26H12z" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"/><path d="M23 34V20m-6 6 6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span><b>Drop files anywhere on this window to add them.</b> PDF, Word, slides, Markdown, text, web pages and call transcripts are read and extracted right away, you correct the result afterwards.</span></div>`}
     <${RecentUploads}/>
     <div class="toolbar">
       <form onSubmit=${e => {
@@ -161,7 +161,7 @@ export function DocumentView({ id, query, graph }) {
     const shown = active.size ? order.filter(f => active.has(f)) : order
     return html`<div>
       <${PageHead} title=${doc.title} back=${[["Sources", href("sources")], [typeOf(doc)]]} lede=${`${doc.meta.date || ""}${doc.meta.participants ? " with " + doc.meta.participants.map(p => p.name).join(" and ") : ""}. ${plural(order.length, "fact")} and ${plural(new Set(doc.mentions.map(m => m.entity_id)).size, "entity", "entities")} came from this source.`} meta=${html`${doc.meta.upload && html`<p class="small dim mt1">Added by ${named(doc.meta.upload.by)} as ${doc.meta.upload.name}${doc.meta.pages ? `, ${plural(doc.meta.pages, "page")}` : ""}${doc.revision > 1 ? `, revision ${doc.revision}` : ""}.${" "}${doc.meta.date_source === "document" ? "Dated by the file itself." : doc.meta.date_source === "file" ? "Dated by when the file was last changed." : "Dated by the day it was added."}</p>`}`}>
-        <${GuideButton} parts=${["facts", "entities"]}/><button class="btn danger" onClick=${() => setRemoving(true)}>Remove this source</button><//>
+        <${GuideButton} parts=${["facts", "entities"]}/>${can("sources.delete") && html`<button class="btn danger" onClick=${() => setRemoving(true)}>Remove this source</button>`}<//>
       ${removing && html`<${Modal} title="Remove this source?" onClose=${() => setRemoving(false)}>
         <p>“${doc.title}” leaves the knowledge base. Facts that rest only on it are retracted, and facts that other sources also support stay. The history keeps what was known before, so earlier points in time still read the same.</p>
         <div class="row"><button class="btn danger" onClick=${remove}>Remove the source</button><button class="btn quiet" onClick=${() => setRemoving(false)}>Keep it</button></div><//>`}
@@ -195,45 +195,39 @@ export function DocumentView({ id, query, graph }) {
 // Slide-over used everywhere a quote is clicked: the source, scrolled to the quoted words.
 export function SourceDrawer({ graph }) {
   const [req, setReq] = useState(null)
-  const [doc, setDoc] = useState(null)
-  const { hue } = useClassHue(graph)
-  const ref = useRef()
-  useEffect(() => bus.on("source", r => {
-    setDoc(null)
-    setReq(r)
-    api(`/ui/documents/${r.docId}`).then(setDoc, () => setReq(null))
-  }), [])
+  useEffect(() => bus.on("source", setReq), [])
   useEffect(() => {
     const h = () => setReq(null)
     addEventListener("hashchange", h)
     return () => removeEventListener("hashchange", h)
   }, [])
-  useEscape(!!req, () => setReq(null))
+  return req && html`<${OpenSource} req=${req} graph=${graph} onClose=${() => setReq(null)} key=${req.docId}/>`
+}
+
+function OpenSource({ req, graph, onClose }) {
+  const state = useData(() => api(`/ui/documents/${req.docId}`), []), doc = state.data
+  const { hue } = useClassHue(graph)
+  const ref = useRef()
   const active = useMemo(() => {
-    if (!req || !doc) return new Set()
+    if (!doc) return new Set()
     if (req.factId) return new Set([req.factId])
     return new Set(doc.evidence.filter(e => req.span && e.start < req.span[1] && e.end > req.span[0]).flatMap(e => e.facts))
   }, [req, doc])
   useEffect(() => {
-    if (doc && ref.current) setTimeout(() => {
+    if (doc) setTimeout(() => {
       if (!ref.current) return
       const m = ref.current.querySelector("mark.on") || ref.current.querySelector("mark")
       m && m.scrollIntoView({ block: "center" })
     }, 40)
-  }, [doc])
-  if (!req) return null
+  }, [req, !doc])
   const facts = doc ? [...active].map(f => doc.facts[f]).filter(Boolean) : []
-  return html`<div><div class="drawer-back" onClick=${() => setReq(null)}></div>
-    <aside class="drawer" role="dialog" aria-label="Source">
+  return html`<${Drawer} label="Source" onClose=${onClose}>
       <header><div class="grow slim"><h2 class="nowrap">${doc ? doc.title : "Opening the source"}</h2>
           ${doc && html`<span class="dim small">${TYPE[doc.source_type] || doc.source_type}${doc.meta.date ? ", " + doc.meta.date : ""}</span>`}</div>
         ${doc && html`<a class="btn sm" href=${href("sources", doc.id, req.factId ? { fact: req.factId } : null)}>Open the full page</a>`}
-        <button class="btn sm quiet" aria-label="Close" onClick=${() => setReq(null)}>Close</button></header>
+        <button class="btn sm quiet" aria-label="Close" onClick=${onClose}>Close</button></header>
       <div class="body" ref=${ref}>
-        ${facts.length > 0 && html`<div class="mb3 line-in">${facts.slice(0, 3).map(f => html`<div class="row mb1"><span class="grow"><${Triple} f=${f}/></span><${StatusPicker} kind="fact" id=${f.id} status=${f.review} onChanged=${s => {
-          f.review = s
-          setDoc({ ...doc })
-        }}/></div>`)}</div>`}
-        ${doc ? html`<${Reader} doc=${doc} classHue=${hue} opts=${{ facts: true, entities: false }} active=${active} onFacts=${() => {}}/>` : html`<${Skeleton}/>`}
-      </div></aside></div>`
+        ${facts.length > 0 && html`<div class="mb3 line-in">${facts.slice(0, 3).map(f => html`<div class="row mb1" key=${f.id}><span class="grow"><${Triple} f=${f}/></span><${StatusPicker} kind="fact" id=${f.id} status=${f.review}/></div>`)}</div>`}
+        <${Loading} state=${state}>${doc => html`<${Reader} doc=${doc} classHue=${hue} opts=${{ facts: true, entities: false }} active=${active} onFacts=${() => {}}/>`}<//>
+      </div><//>`
 }

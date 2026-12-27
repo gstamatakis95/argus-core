@@ -4,6 +4,7 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -73,7 +74,7 @@ func (s *Service) byToken(ctx context.Context, raw string) (caller, error) {
 		return caller{}, err
 	}
 	u.Verified = u.Verified && k.Tenant == ""
-	return caller{User: u, Tenant: k.Tenant, Expires: k.ExpiresAt}, nil
+	return caller{User: u, Tenant: k.Tenant, Maker: k.CreatedBy, Expires: k.ExpiresAt}, nil
 }
 
 // expiry is when a token made now for some days ends, nil for never. A token never outlives the one it is made with.
@@ -178,6 +179,9 @@ func (s *Service) CreateToken(ctx context.Context, req *connect.Request[accessv1
 			return err
 		}
 		k := store.Token{Tenant: m.GetTenant(), User: user, Name: name, CreatedBy: c.ID, ExpiresAt: until}
+		if user == c.ID {
+			k.CreatedBy = cmp.Or(c.Maker, c.ID)
+		}
 		if m.GetEverywhere() {
 			if user != c.ID || c.Tenant != "" || c.operator {
 				return denied("a token for every workspace is only for oneself, and needs a sign-in for all of them")
@@ -221,19 +225,76 @@ func (s *Service) mayIssue(ctx context.Context, tx store.Tx, c caller, tenant, u
 	if _, err := s.mayGive(ctx, tx, c, tenant, "", role); err != nil {
 		return err
 	}
-	grants, err := tx.Grants(ctx, tenant)
+	grants, err := tx.GrantsOf(ctx, tenant, []string{user})
 	if err != nil {
 		return err
 	}
 	for _, g := range grants {
-		if g.SubjectKind != access.SubjectUser || g.SubjectID != user {
-			continue
-		}
 		if _, err := s.mayGive(ctx, tx, c, tenant, g.Namespace, g.Role); err != nil {
 			return err
 		}
 	}
 	return s.mayJoin(ctx, tx, c, tenant, teams)
+}
+
+// maker is somebody who gave rights away before, as a caller, to find out what they may give now.
+func (s *Service) maker(id string) caller {
+	return caller{User: store.User{ID: id}, operator: s.Operator != nil && id == operatorID}
+}
+
+// outgrown ends the tokens of whoever just got some roles that were made by people who could not give those roles.
+// Whoever made a token may have kept a copy, and must not get more with it than they had.
+func (s *Service) outgrown(ctx context.Context, tx store.Tx, c caller, tenant string, got []access.Grant) error {
+	if len(got) == 0 {
+		return nil
+	}
+	teams, err := tx.Teams(ctx, tenant)
+	if err != nil {
+		return err
+	}
+	for _, g := range got {
+		users := []string{g.SubjectID}
+		if g.SubjectKind == access.SubjectTeam {
+			users = nil
+			if i := slices.IndexFunc(teams, func(t store.Team) bool { return t.ID == g.SubjectID }); i >= 0 {
+				users = teams[i].Members
+			}
+		}
+		for _, user := range users {
+			if err := s.outgrownBy(ctx, tx, c, tenant, user, g); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// outgrownBy ends the tokens of one person whose makers could not give them a role.
+func (s *Service) outgrownBy(ctx context.Context, tx store.Tx, c caller, tenant, user string, g access.Grant) error {
+	ks, err := tx.Tokens(ctx, tenant, user)
+	if err != nil {
+		return err
+	}
+	for _, k := range ks {
+		if k.CreatedBy == user {
+			continue
+		}
+		_, err := s.mayGive(ctx, tx, s.maker(k.CreatedBy), tenant, g.Namespace, g.Role)
+		if err == nil {
+			continue
+		}
+		if connect.CodeOf(err) != connect.CodePermissionDenied {
+			return err
+		}
+		err = errors.Join(tx.DeleteToken(ctx, k.ID), tx.Audit(ctx, tenant, store.AuditEvent{ActorID: c.ID,
+			Action: "token.revoked", TargetKind: "user", TargetID: user, Summary: "ended an access token of " +
+				nameOf(ctx, tx, user) + ", whose maker may not give their new role",
+			Details: details(map[string]any{"token": k.ID, "name": k.Name})}))
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // RevokeToken ends a token: one's own, or one that works in a workspace whose people the caller manages.
@@ -301,6 +362,9 @@ func (s *Service) LinkLogin(ctx context.Context, req *connect.Request[accessv1.L
 	if u.Kind == store.Agent || u.ID == c.ID {
 		return nil, invalid("this is not the access token of another person")
 	}
+	if k.ExpiresAt != nil {
+		return nil, denied("this access token ends and a sign-in does not: ask for one without an end")
+	}
 	err = s.DB.Tx(ctx, store.Bind{User: c.ID}, func(tx store.Tx) error {
 		ws, err := tx.MyWorkspaces(ctx, c.ID)
 		if err == nil && len(ws) > 0 {
@@ -323,13 +387,14 @@ func (s *Service) LinkLogin(ctx context.Context, req *connect.Request[accessv1.L
 }
 
 // link moves the caller's login to the holder of a token. A token for one workspace may have been made by somebody who
-// manages people there, so it proves nothing about a person who signs in already or who is in other workspaces.
+// manages people there, so it proves nothing about a person who signs in already or who is in other workspaces. The
+// first login of a person ends the ways in that they had before.
 func link(ctx context.Context, tx store.Tx, c caller, k store.Token, u store.User) error {
+	logins, err := tx.Logins(ctx, []string{u.ID})
+	if err != nil {
+		return err
+	}
 	if k.Tenant != "" {
-		logins, err := tx.Logins(ctx, []string{u.ID})
-		if err != nil {
-			return err
-		}
 		ws, err := tx.MyWorkspaces(ctx, u.ID)
 		if err != nil {
 			return err
@@ -341,6 +406,11 @@ func link(ctx context.Context, tx store.Tx, c caller, k store.Token, u store.Use
 		err = tx.Audit(ctx, k.Tenant, store.AuditEvent{ActorID: u.ID, Action: "login.linked", TargetKind: "user",
 			TargetID: u.ID, Summary: "signs in with " + c.Login.Provider + " from now on"})
 		if err != nil {
+			return err
+		}
+	}
+	if len(logins) == 0 {
+		if err := endOldWays(ctx, tx, u.ID); err != nil {
 			return err
 		}
 	}

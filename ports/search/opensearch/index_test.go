@@ -1,11 +1,12 @@
 // The adapter against a real OpenSearch (ARGUS_TEST_OS_URL): core's index contract, and what the contract does not
-// say: two vector sizes side by side and an index deleted under a running process.
+// say: long questions, two vector sizes side by side and an index deleted under a running process.
 
 package opensearch
 
 import (
 	"context"
 	"crypto/rand"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -64,6 +65,42 @@ func TestLanguages(t *testing.T) {
 			t.Errorf("%s finds %v %v, want %s", text, got.Lists["lexical"], err, name)
 		}
 	}
+}
+
+// TestLongQuestions asks with more and more words over texts where every word has many similar ones. One word is only
+// in one text, which has to be found.
+func TestLongQuestions(t *testing.T) {
+	x, ctx, s := open(t), context.Background(), search.Scope{Tenant: "a", Namespace: "n"}
+	var docs []search.Doc
+	var known []string
+	for i := range 40 {
+		var body []string
+		for j := range 60 {
+			body = append(body, fmt.Sprintf("word%c%c%c", 'a'+i%26, 'a'+j%26, 'a'+(i+j)%26))
+		}
+		docs = append(docs, search.Doc{"id": fmt.Sprint(i), "text": strings.Join(body, " "), "status": "current"})
+		known = append(known, body...)
+	}
+	docs = append(docs, search.Doc{"id": "rare", "text": "quetzalcoatl", "status": "current"})
+	if err := x.Put(ctx, s, "chunks", docs); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{"quetzalcoatl " + strings.Join(known[:29], " "), "quetzalcoatl " +
+		strings.Join(known, " "), "quetzalcoatl " + strings.Repeat("and so on ", 600), "quetzalcoatl " + han(3000)} {
+		got, err := x.Rank(ctx, s, search.Query{Kind: "chunks", Text: q, Size: 50})
+		if err != nil || !slices.Contains(got.Lists["lexical"], "rare") {
+			t.Errorf("%d letters: %v %v", len(q), got.Lists, err)
+		}
+	}
+}
+
+// han is a text of different Chinese signs, each of which is a word.
+func han(n int) string {
+	out := make([]rune, n)
+	for i := range out {
+		out[i] = rune(0x4e00 + i)
+	}
+	return string(out)
 }
 
 // TestTwoVectorSizes checks that tenants with different embedders share the indexes.

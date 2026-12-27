@@ -287,7 +287,8 @@ func (g *API) changeset(c *call) (any, error) {
 	return cs, nil
 }
 
-// revert answers POST /changesets/{id}/revert. What a merge had moved goes back with it.
+// revert answers POST /changesets/{id}/revert. What a merge had moved goes back with it. All of it is refused when a
+// fact or an entity still needs a class or property that would go, unless force is set.
 func (g *API) revert(c *call) (any, error) {
 	reg, err := g.d.RegistryIn(c.ctx)
 	if err != nil {
@@ -297,7 +298,26 @@ func (g *API) revert(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	res, err := reg.Revert(c.ctx, c.path("id"), c.reviewer(), c.qbool("force", false))
+	force := c.qbool("force", false)
+	var res *registry.Result
+	var back *migration
+	outer := c.ctx
+	defer func() { c.ctx = outer }()
+	err = g.d.Together(outer, func(ctx context.Context) error {
+		c.ctx = ctx
+		var err error
+		if res, err = reg.Revert(ctx, c.path("id"), c.reviewer(), force); err != nil || res.ChangesetID == "" {
+			return err
+		}
+		if back, err = g.putBack(c, was, c.reviewer()); err != nil {
+			return err
+		}
+		return g.d.Unused(ctx, res.Removed(), force)
+	})
+	if later, ok := errors.AsType[*store.MovedOn](err); ok {
+		return nil, status(http.StatusConflict, "%s. Move or remove that first. With force it is left behind",
+			later.Error())
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -307,10 +327,6 @@ func (g *API) revert(c *call) (any, error) {
 			conflicts = append(conflicts, map[string]any{"seq": r["seq"], "op": r["op"]})
 		}
 		return map[string]any{"reverted": false, "conflicts": conflicts}, nil
-	}
-	back, err := g.putBack(c, was, c.reviewer())
-	if err != nil {
-		return nil, err
 	}
 	return map[string]any{"reverted": true, "changeset_id": res.ChangesetID, "version": res.Version,
 		"failed": len(res.Failed), "migration": back}, nil

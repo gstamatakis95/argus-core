@@ -27,11 +27,6 @@ func isSpaceRune(r rune) bool {
 	return unicode.IsSpace(r)
 }
 
-// NameKey is the blocking key of entity names: case, punctuation and spacing insensitive.
-func NameKey(name string) string {
-	return strings.ReplaceAll(textutil.NormName(name), " ", "")
-}
-
 // tableStart is where the table a line belongs to starts, the line itself when it is the first row.
 func tableStart(text string, lineStart int) int {
 	pos := lineStart
@@ -198,7 +193,7 @@ func ground(text string, ex *Extraction) (*Extraction, int) {
 		nq := textutil.NormText(f.Quote)
 		target := f.target()
 		if target != "" && !strings.Contains(nq, textutil.NormText(target)) &&
-			!strings.Contains(strings.ReplaceAll(nq, " ", ""), NameKey(target)) {
+			!strings.Contains(textutil.EntityKey(f.Quote), textutil.EntityKey(target)) {
 			referred := f.HasObject && strings.Contains(ntext, textutil.NormText(target)) &&
 				(pronounRx.search(f.Quote) != nil || speakers[target])
 			if !referred {

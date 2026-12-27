@@ -7,10 +7,12 @@ package knowledge
 
 import (
 	"context"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
@@ -23,8 +25,10 @@ import (
 
 var dedupeLive = []string{"committed", "pending", "superseded"}
 
-// valueKey is what two duplicate facts share: the object entity, the number, or the letters and digits of a value
-// (the value itself when it has none).
+// thousandsRx is a comma that groups the digits of a number.
+var thousandsRx = regexp.MustCompile(`(\d),(\d{3})\b`)
+
+// valueKey is what two duplicate facts share: the object entity, the number, or the text of a value (textKey).
 func valueKey(a store.Row) string {
 	if o := store.Str(a, "object_id"); o != "" {
 		return "e:" + o
@@ -38,10 +42,39 @@ func valueKey(a store.Row) string {
 	if f, ok := parseNumber(strings.ReplaceAll(v, ",", "")); ok {
 		return "n:" + strconv.FormatFloat(f, 'g', -1, 64)
 	}
-	if ws := textutil.Words(v); len(ws) > 0 {
-		return "s:" + strings.Join(ws, "")
+	return "s:" + textKey(v)
+}
+
+// textKey is what the spellings of one value have in common. Case, accents, spaces and punctuation do not count in
+// words, apart from the sign that ends a grade such as A- or a name such as C++. In a value with digits only case,
+// accents and spaces do not count, so 1.5% is not 15%, $5M is not €5M and 1.11.2 is not 11.1.2.
+func textKey(v string) string {
+	v = strings.Trim(v, " \t\r\n\"'")
+	if !strings.ContainsFunc(v, unicode.IsDigit) {
+		if strings.HasSuffix(v, "-") {
+			return textutil.EntityKey(v) + "-"
+		}
+		return textutil.EntityKey(v)
 	}
-	return "s:" + strings.TrimSpace(v)
+	v = strings.TrimRight(textutil.Fold(v), ".,;:!?")
+	for thousandsRx.MatchString(v) {
+		v = thousandsRx.ReplaceAllString(v, "$1$2")
+	}
+	return joinWords(strings.Fields(v))
+}
+
+// joinWords writes words without the spaces between them, except where two numbers would become one.
+func joinWords(ws []string) string {
+	var b strings.Builder
+	last := rune(0)
+	for _, w := range ws {
+		if first, _ := utf8.DecodeRuneInString(w); unicode.IsDigit(last) && unicode.IsDigit(first) {
+			b.WriteByte(' ')
+		}
+		b.WriteString(w)
+		last, _ = utf8.DecodeLastRuneInString(w)
+	}
+	return b.String()
 }
 
 // parseNumber reads a number in the shapes values take.
@@ -73,7 +106,7 @@ func edit1(s, t string) bool {
 	return i == len(a) || slices.Equal(a[i+1:], b[i+1:])
 }
 
-// near tells whether two value keys name the same value.
+// near tells whether two value keys name the same value. A digit or a sign is never a typo.
 func (p nearParams) near(k1, k2 string) bool {
 	if k1 == k2 {
 		return true
@@ -82,7 +115,7 @@ func (p nearParams) near(k1, k2 string) bool {
 		min(utf8.RuneCountInString(k1), utf8.RuneCountInString(k2)) < p.MinLength+len("s:") {
 		return false
 	}
-	return !strings.ContainsAny(k1+k2, "0123456789") && edit1(k1, k2)
+	return !strings.ContainsAny(k1+k2, "0123456789+#-") && edit1(k1, k2)
 }
 
 // FindDuplicates returns the groups of near-duplicate facts, survivor first, with entity ids, only facts that

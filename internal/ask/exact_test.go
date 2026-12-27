@@ -61,6 +61,53 @@ func TestYesOnlyToWhatWasAsked(t *testing.T) {
 	}
 }
 
+// TestARangeHoldsAllOfIt: a fact that began in the last month of a range is part of the answer.
+func TestARangeHoldsAllOfIt(t *testing.T) {
+	_, _, ask := asking(t)
+	if got := ask("Which plan is Juniper Retail on between March and May?").Answer; !strings.Contains(got, "Summit") {
+		t.Errorf("Summit holds since 2 May: %s", got)
+	}
+}
+
+// TestOnlyTheNamedClassIsCounted: the number of plans is not the number of accounts that have one.
+func TestOnlyTheNamedClassIsCounted(t *testing.T) {
+	_, _, ask := asking(t)
+	if got := ask("How many plans are there?").Answer; !strings.Contains(got, "**4**") {
+		t.Errorf("there are 4 plans: %s", got)
+	}
+}
+
+// TestAListOfAPeriod: a list leaves out what has a date outside the period, and says what it has no date for.
+func TestAListOfAPeriod(t *testing.T) {
+	env, _, ask := asking(t)
+	const q = "List the accounts in March 2020"
+	all := ask(q)
+	if strings.Contains(all.Answer, "March 2020") ||
+		!strings.Contains(fmt.Sprint(all.Notes), "nothing on record dates") {
+		t.Errorf("claims a time for accounts without a date: %s %v", all.Answer, all.Notes)
+	}
+	list := all.Interpretation.EntityList
+	if _, err := env.K.Store().Update(env.Ctx, knowledge.Entities, expr.Eq("id", list[0].ID), "",
+		store.Row{"valid_from": "2026-06-01"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := ask(q).Interpretation.EntityList; len(got) != len(list)-1 {
+		t.Errorf("%d of %d accounts, one of them began later", len(got), len(list))
+	}
+}
+
+// TestChangesOfReviewedFacts: a fact that the options leave out is not shown as one that left the record.
+func TestChangesOfReviewedFacts(t *testing.T) {
+	env, a, _ := asking(t)
+	req := Request{Question: "What changed about Juniper Retail since June 2026?", Mode: "rules",
+		Today: time.Date(2026, 12, 17, 0, 0, 0, 0, time.UTC)}
+	req.ReviewedOnly = true
+	out, err := a.Ask(env.Ctx, req)
+	if err != nil || strings.Contains(out.Answer, "no longer on record") {
+		t.Errorf("%v %v", out, err)
+	}
+}
+
 // TestChangesBeforeAndAfter: changes after a day leave that day out, and changes before it end with the day before.
 func TestChangesBeforeAndAfter(t *testing.T) {
 	today := time.Date(2026, 12, 17, 0, 0, 0, 0, time.UTC)

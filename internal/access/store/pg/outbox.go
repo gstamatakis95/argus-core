@@ -29,13 +29,20 @@ func (d *DB) Waiting(ctx context.Context) (n int, age float64, err error) {
 	return n, age, err
 }
 
-// Due locks the changes that are due, skipping those another process has locked.
+// Due returns the changes that are due, none while another process sends some. The lock is taken in a statement of its
+// own, so that the second one sees all that its last holder did.
 func (o *outbox) Due(ctx context.Context, limit int) ([]store.Change, error) {
+	var mine bool
+	err := o.tx.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock(hashtext('argus.grant_changes'),
+		hashtext(current_schema()))`).Scan(&mine)
+	if err != nil || !mine {
+		return nil, err
+	}
 	return list(ctx, o.tx, func(c *store.Change) []any {
 		return []any{&c.ID, &c.Tenant, &c.Op, &c.Grant, &c.Attempts}
 	}, `SELECT id, tenant, op, record, attempts FROM grant_changes o WHERE next_at <= now()
 		AND NOT EXISTS (SELECT 1 FROM grant_changes n WHERE n.tenant = o.tenant AND n.grant_id = o.grant_id
-		AND n.id > o.id) ORDER BY id LIMIT $1 FOR UPDATE SKIP LOCKED`, limit)
+		AND n.id > o.id) ORDER BY id LIMIT $1`, limit)
 }
 
 // FollowedAs is the id the other side gave a grant, or "".

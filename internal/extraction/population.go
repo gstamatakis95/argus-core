@@ -174,8 +174,11 @@ func (pp *population) Run(ctx context.Context, docIDs []string, runID string) (m
 // written, so a run may be of any length and one that is cut short loses at most two batches of answers.
 const together = 256
 
-// read reads the documents batch by batch and writes what they say, in the order given.
+// read reads the documents batch by batch and writes what they say, in the order given. When it fails, nothing more is
+// asked for the batch that is being read ahead.
 func (pp *population) read(ctx context.Context, docIDs []string, view *SchemaView) error {
+	ahead, stop := context.WithCancel(ctx)
+	defer stop()
 	batches := slices.Collect(slices.Chunk(docIDs, max(together, 8*workers(pp.be))))
 	fetch := func(i int) chan struct{} {
 		done := make(chan struct{})
@@ -185,7 +188,7 @@ func (pp *population) read(ctx context.Context, docIDs []string, view *SchemaVie
 		}
 		go func() {
 			defer close(done)
-			prefetch(ctx, pp.docs, pp.be, batches[i], view, true)
+			prefetch(ahead, pp.docs, pp.be, batches[i], view, true)
 		}()
 		return done
 	}
@@ -203,6 +206,7 @@ func (pp *population) read(ctx context.Context, docIDs []string, view *SchemaVie
 				err = pp.settle(ctx, dx)
 			}
 			if err != nil {
+				stop()
 				<-ready
 				return err
 			}
@@ -279,12 +283,12 @@ func (pp *population) index(o *registry.Ontology) {
 	}
 	for _, p := range o.ActiveProperties("") {
 		for _, lab := range append([]string{p.Label}, p.Aliases...) {
-			if p.Kind == "object" {
-				inv := len(lab) > 0 && lab[0] == '~'
-				k := PredKey(trimTilde(lab))
-				pp.objIx[k] = append(pp.objIx[k], propRef{id: p.ID, inv: inv})
-			} else {
-				pp.dataIx[PredKey(lab)] = append(pp.dataIx[PredKey(lab)], p.ID)
+			switch k := PredKey(lab); {
+			case k == "":
+			case p.Kind == "object":
+				pp.objIx[k] = append(pp.objIx[k], propRef{id: p.ID, inv: lab[0] == '~'})
+			default:
+				pp.dataIx[k] = append(pp.dataIx[k], p.ID)
 			}
 		}
 	}
@@ -496,9 +500,9 @@ func (pp *population) rule(r knowledge.Rule) {
 	case "cannot_link":
 		pp.cannotLink[pair2(s("a"), s("b"))] = true
 	case "must_link":
-		pp.mustLink[NameKey(s("name"))] = s("entity_id")
+		pp.mustLink[textutil.EntityKey(s("name"))] = s("entity_id")
 	case "forbid_entity":
-		pp.noEntity[NameKey(s("name"))] = true
+		pp.noEntity[textutil.EntityKey(s("name"))] = true
 	case "block_fact":
 		pp.blocked[[3]string{s("subject"), s("property"), s("object")}] = true
 	case "predicate_status":
@@ -518,7 +522,7 @@ func pair2(a, b string) [2]string {
 func (pp *population) indexEntity(e *pent) {
 	pp.ents[e.id] = e
 	for _, n := range append([]string{e.name}, e.aliases...) {
-		k := NameKey(n)
+		k := textutil.EntityKey(n)
 		if _, ok := pp.entIx[k]; !ok {
 			pp.entKeys = append(pp.entKeys, k)
 		}

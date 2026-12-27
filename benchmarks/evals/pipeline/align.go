@@ -10,7 +10,6 @@ import (
 	"strings"
 
 	"github.com/gstamatakis95/argus-core/benchmarks/evals/metrics"
-	"github.com/gstamatakis95/argus-core/internal/extraction"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 )
 
@@ -239,11 +238,11 @@ func linkEntities(pred, gold []*Mention, predNames map[string]string, goldNames 
 	}
 	byName := map[string]string{}
 	for _, g := range goldNames {
-		byName[extraction.NameKey(g[1])] = g[0]
+		byName[textutil.EntityKey(g[1])] = g[0]
 	}
 	for _, pe := range predOrder {
 		if _, ok := link[pe]; !ok {
-			if g, ok := byName[extraction.NameKey(predNames[pe])]; ok {
+			if g, ok := byName[textutil.EntityKey(predNames[pe])]; ok {
 				link[pe] = g
 			}
 		}

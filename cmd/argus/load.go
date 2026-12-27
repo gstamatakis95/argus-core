@@ -71,6 +71,9 @@ func loadEntries(ctx context.Context, args []string, in io.Reader, out io.Writer
 		return err
 	}
 	defer d.Close()
+	if err := d.Search.Touch(ctx, sc); err != nil {
+		return err
+	}
 	l.Log = func(format string, a ...any) { _, _ = fmt.Fprintf(os.Stderr, format+"\n", a...) }
 	got, err := load.Run(scope.With(ctx, sc), d, src, l.Options)
 	if got != nil {

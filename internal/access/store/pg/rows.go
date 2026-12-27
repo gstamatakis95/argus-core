@@ -155,12 +155,22 @@ func (t *tx) RoleUsage(ctx context.Context, tenant string) (map[string]int, erro
 	return out, err
 }
 
+// grantFields are a grant's fields in the order of the columns read below.
+func grantFields(g *store.Grant) []any {
+	return []any{&g.ID, &g.SubjectKind, &g.SubjectID, &g.Role, &g.Namespace, &g.CreatedBy, &g.CreatedAt}
+}
+
 // Grants lists the bound workspace's grants.
 func (t *tx) Grants(ctx context.Context, tenant string) ([]store.Grant, error) {
-	return list(ctx, t.tx, func(g *store.Grant) []any {
-		return []any{&g.ID, &g.SubjectKind, &g.SubjectID, &g.Role, &g.Namespace, &g.CreatedBy, &g.CreatedAt}
-	}, `SELECT id, subject_kind, subject_id, role, namespace, created_by, created_at
+	return list(ctx, t.tx, grantFields, `SELECT id, subject_kind, subject_id, role, namespace, created_by, created_at
 		FROM grants WHERE tenant = $1 ORDER BY namespace, subject_kind, subject_id`, tenant)
+}
+
+// GrantsOf are those of some people and teams. Naming both kinds lets the unique key find them.
+func (t *tx) GrantsOf(ctx context.Context, tenant string, subjects []string) ([]store.Grant, error) {
+	return list(ctx, t.tx, grantFields, `SELECT id, subject_kind, subject_id, role, namespace, created_by, created_at
+		FROM grants WHERE tenant = $1 AND subject_kind IN ('user', 'team') AND subject_id = ANY($2)
+		ORDER BY namespace, subject_kind, subject_id`, tenant, subjects)
 }
 
 // Synced tells whether every grant of the tenant has been followed, and every change of one.

@@ -71,7 +71,10 @@ func (i *Interceptor) settle(ctx context.Context, procedure string, msg any, cur
 		}
 		out = want
 	}
-	return out, nil
+	if i.Entered == nil {
+		return out, nil
+	}
+	return out, i.Entered(scope.With(ctx, out), procedure)
 }
 
 // checkedConn checks the scope of every message a streaming handler receives.

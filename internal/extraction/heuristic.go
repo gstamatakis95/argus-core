@@ -361,7 +361,7 @@ func (h *Heuristic) ClusterEntities(_ context.Context, names []string) ([][]int,
 	for i, n := range names {
 		placed := false
 		for gi, g := range groups {
-			if NameKey(names[g[0]]) == NameKey(n) {
+			if textutil.EntityKey(names[g[0]]) == textutil.EntityKey(n) {
 				groups[gi] = append(groups[gi], i)
 				placed = true
 				break

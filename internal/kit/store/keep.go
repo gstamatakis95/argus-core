@@ -151,13 +151,17 @@ func (s *Store) Try(ctx context.Context, fn func(ctx context.Context) error) err
 	return err
 }
 
-// MovedOn is a thing that somebody changed after the change that is to be taken back.
+// MovedOn is a thing that somebody changed after the change that is to be taken back. When UsedBy is set nobody changed
+// it, and it is what came to need the thing since.
 type MovedOn struct {
-	Kind, ID, By string
+	Kind, ID, By, UsedBy string
 }
 
-// Error says who changed it.
+// Error says who changed it, or what needs it.
 func (m *MovedOn) Error() string {
+	if m.UsedBy != "" {
+		return fmt.Sprintf("%s is in use by %s", m.ID, m.UsedBy)
+	}
 	return fmt.Sprintf("%s %s was changed again later, by %s", m.Kind, m.ID, m.By)
 }
 

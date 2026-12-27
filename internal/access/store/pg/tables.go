@@ -18,6 +18,12 @@ func (t *tx) Enter(ctx context.Context, tenant string) error {
 	return err
 }
 
+// Act binds the rest of the transaction to another person.
+func (t *tx) Act(ctx context.Context, user string) error {
+	_, err := t.tx.Exec(ctx, `SELECT set_config('argus.user', $1, true)`, user)
+	return err
+}
+
 // CreateWorkspace stores a new workspace.
 func (t *tx) CreateWorkspace(ctx context.Context, tenant, name, by string) error {
 	_, err := t.tx.Exec(ctx, `INSERT INTO workspaces (tenant, name, created_by) VALUES ($1, $2, $3)`, tenant, name, by)

@@ -238,17 +238,17 @@ func cloneRefusals(t *testing.T, l *cloneLab) {
 		says    string
 		targets []map[string]any
 	}{
-		"nothing":     {400, "1 to 20", nil},
-		"too many":    {400, "1 to 20", many},
-		"no name":     {400, "needs a name", []map[string]any{{}}},
-		"bad name":    {400, "1-63", []map[string]any{{"name": "no/slash"}}},
-		"itself":      {400, "new name", []map[string]any{{"name": "default"}}},
-		"twice":       {400, "twice", []map[string]any{{"name": "x"}, {"name": "X "}}},
-		"no time":     {400, "ISO-8601", []map[string]any{{"name": "x", "as_of": "last week"}}},
-		"future":      {400, "future", []map[string]any{{"name": "x", "as_of": "2999-01-01"}}},
-		"before":      {400, "first record", []map[string]any{{"name": "x", "as_of": "2001-01-01"}}},
-		"taken":       {409, "already has content", []map[string]any{{"name": "x"}, {"name": "taken"}}},
-		"empty is ok": {202, "", []map[string]any{{"name": "empty"}}},
+		"nothing":  {400, "1 to 20", nil},
+		"too many": {400, "1 to 20", many},
+		"no name":  {400, "needs a name", []map[string]any{{}}},
+		"bad name": {400, "1-63", []map[string]any{{"name": "no/slash"}}},
+		"itself":   {400, "new name", []map[string]any{{"name": "default"}}},
+		"twice":    {400, "twice", []map[string]any{{"name": "x"}, {"name": "X "}}},
+		"no time":  {400, "ISO-8601", []map[string]any{{"name": "x", "as_of": "last week"}}},
+		"future":   {400, "future", []map[string]any{{"name": "x", "as_of": "2999-01-01"}}},
+		"before":   {400, "first record", []map[string]any{{"name": "x", "as_of": "2001-01-01"}}},
+		"taken":    {409, "already has content", []map[string]any{{"name": "x"}, {"name": "taken"}}},
+		"empty":    {409, "already", []map[string]any{{"name": "empty"}}},
 	} {
 		code, v := l.clones(c.targets...)
 		if raw, _ := json.Marshal(v); code != c.code || !strings.Contains(string(raw), c.says) {

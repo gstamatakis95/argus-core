@@ -262,7 +262,7 @@ func (d *Domains) AgentChange(ctx context.Context, id string) (*AgentChange, err
 }
 
 // Undo takes a change back, all of it or nothing. It returns a store.MovedOn when somebody changed one of the things
-// since, unless force is set.
+// since or built on one that would go, unless force is set.
 func (d *Domains) Undo(ctx context.Context, c *AgentChange, by string, force bool) error {
 	if c.UndoneBy != "" {
 		return fmt.Errorf("%s was undone already, by %s", c.ID, c.UndoneBy)
@@ -272,10 +272,14 @@ func (d *Domains) Undo(ctx context.Context, c *AgentChange, by string, force boo
 		return err
 	}
 	return within(ctx, sts, (*store.Store).InTx, func(ctx context.Context) error {
-		if err := d.undoOntology(ctx, c, by, force); err != nil {
+		gone, err := d.undoOntology(ctx, c, by, force)
+		if err != nil {
 			return err
 		}
 		if err := restore(ctx, sts, c, by, force); err != nil {
+			return err
+		}
+		if err := d.Unused(ctx, append(gone, c.addedEntities()...), force); err != nil {
 			return err
 		}
 		if err := d.logUndo(ctx, c.ID, by); err != nil {
@@ -292,6 +296,40 @@ func (d *Domains) Undo(ctx context.Context, c *AgentChange, by string, force boo
 		}
 		return err
 	})
+}
+
+// addedEntities are the ids of the entities that a change added.
+func (c *AgentChange) addedEntities() []string {
+	var out []string
+	for _, k := range c.kept() {
+		if len(k.Was) == 0 && k.Kind == knowledge.Entities.Name {
+			out = append(out, k.ID)
+		}
+	}
+	return out
+}
+
+// Unused returns a store.MovedOn when a live fact or entity still needs one of the entities, classes or properties that
+// were just taken away, unless force is set. It is called in the transaction that took them away, after everything else
+// went back, so what it finds was built on them since.
+func (d *Domains) Unused(ctx context.Context, gone []string, force bool) error {
+	if len(gone) == 0 || force {
+		return nil
+	}
+	k, err := d.KnowledgeIn(ctx)
+	if err != nil {
+		return err
+	}
+	for _, id := range gone {
+		by, err := k.Uses(ctx, id)
+		if err != nil {
+			return err
+		}
+		if by != "" {
+			return &store.MovedOn{ID: id, UsedBy: by}
+		}
+	}
+	return nil
 }
 
 // restore puts back what a change replaced, the last thing it touched first.
@@ -334,19 +372,21 @@ func ownSets(k store.Kept) bool {
 	return len(k.Was) > 0 && (k.Kind == changeSets || k.Kind == registry.ChangeOps.Name)
 }
 
-// undoOntology reverts the change sets a change made, newest first.
-func (d *Domains) undoOntology(ctx context.Context, c *AgentChange, by string, force bool) error {
+// undoOntology reverts the change sets a change made, newest first, and returns the classes and properties that
+// are gone with them.
+func (d *Domains) undoOntology(ctx context.Context, c *AgentChange, by string, force bool) ([]string, error) {
 	reg, err := d.RegistryIn(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
+	var gone []string
 	for _, k := range slices.Backward(c.kept()) {
 		if k.Schema != registry.Schema || k.Kind != changeSets || len(k.Was) > 0 {
 			continue
 		}
 		ops, err := reg.OpsOf(ctx, k.ID)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if len(ops) == 0 {
 			continue
@@ -356,12 +396,13 @@ func (d *Domains) undoOntology(ctx context.Context, c *AgentChange, by string, f
 			continue
 		}
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if len(res.Conflicts) > 0 {
-			return &store.MovedOn{Kind: "ontology change", ID: k.ID,
+			return nil, &store.MovedOn{Kind: "ontology change", ID: k.ID,
 				By: "a later change to the same classes or properties"}
 		}
+		gone = append(gone, res.Removed()...)
 	}
-	return nil
+	return gone, nil
 }

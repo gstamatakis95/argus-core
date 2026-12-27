@@ -15,6 +15,7 @@ import (
 
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 )
 
 // raw is a fact written straight to the store.
@@ -139,7 +140,8 @@ func TestVetoedPairNeverMeetsInAThirdEntity(t *testing.T) {
 // TestKeptApartHoldsThroughMerges keeps two entities apart and then merges each into another one.
 func TestKeptApartHoldsThroughMerges(t *testing.T) {
 	e := accounts(t, "Orion", "Orion Ltd", "Vega", "Orion Group")
-	must(e.review.AddRule(e.ctx, "cannot_link", map[string]any{"a": nameKey("Vega"), "b": e.ids["Orion"]}, "rev", ""))
+	must(e.review.AddRule(e.ctx, "cannot_link", map[string]any{"a": textutil.EntityKey("Vega"),
+		"b": e.ids["Orion"]}, "rev", ""))
 	must(e.k.merge(e.ctx, e.ids["Orion"], e.ids["Orion Ltd"], "agent", "x", nil))
 	must(e.k.merge(e.ctx, e.ids["Vega"], e.ids["Orion Group"], "agent", "x", nil))
 	for _, c := range must(e.k.NewResolver(defaultResParams()).Candidates(e.ctx)) {
@@ -668,4 +670,62 @@ func TestUndoMergeIsOneMoment(t *testing.T) {
 		times[store.Str(v, "tx_from")] = true
 	}
 	failIf(t, len(times) != 1, "the undo is spread over %d moments", len(times))
+}
+
+// TestRejectingAFactBringsBackWhatItEnded checks that what held before a wrong fact holds again when a person rejects
+// that fact or says it was a denial, also when a person had confirmed the earlier value.
+func TestRejectingAFactBringsBackWhatItEnded(t *testing.T) {
+	reject := func(e *env, id string) { errIf(t, e.k.RejectFact(e.ctx, id, "ann", "", "") != nil, "reject") }
+	deny := func(e *env, id string) {
+		must(e.k.EditFact(e.ctx, id, FactEdit{AssertionStatus: "negated"}, "ann", ""))
+	}
+	for name, c := range map[string]struct {
+		property, before, after string
+		denial, locked          bool
+		settle                  func(*env, string)
+	}{
+		"a newer value": {property: "p_sub", before: "Basic", after: "Pro", settle: reject},
+		"a newer value after a confirmed": {property: "p_sub", before: "Basic", after: "Pro", locked: true,
+			settle: reject},
+		"a denial": {property: "p_uses", before: "SSO", after: "SSO", denial: true,
+			settle: reject},
+		"a value that was a denial": {property: "p_sub", before: "Basic", after: "Pro", settle: deny},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := accounts(t, "Acme")
+			e.entity("Basic", "c_plan")
+			e.entity("Pro", "c_plan")
+			old := e.write("Acme", c.property, c.before, "2024-01-01", "", false)
+			wrong := e.write("Acme", c.property, c.after, "2025-01-01", "", c.denial)
+			if c.locked {
+				errIf(t, e.k.AcceptFact(e.ctx, old, "ann", "") != nil, "accept")
+			}
+			failIf(t, e.span(old) != "2024-01-01..2025-01-01 superseded", "before: %s", e.span(old))
+			c.settle(e, wrong)
+			errIf(t, e.span(old) != "2024-01-01.. committed", "after: %s", e.span(old))
+		})
+	}
+}
+
+// TestRejectingAReplacementReopensWhatItEnded checks the values that the pass over contradictions had ended, which a
+// corrected value still ends.
+func TestRejectingAReplacementReopensWhatItEnded(t *testing.T) {
+	for name, want := range map[string]string{"reject": "2024-01-01.. committed",
+		"correct": "2024-01-01..2025-01-01 superseded"} {
+		e := accounts(t, "Acme")
+		e.entity("Audit", "c_feature")
+		old := e.write("Acme", "p_uses", "SSO", "2024-01-01", "", false)
+		wrong := e.write("Acme", "p_uses", "Audit", "2025-01-01", "", false)
+		if err := e.k.closeFact(e.ctx, e.row(Assertions, old), e.row(Assertions, wrong), "replacement",
+			"instead of SSO", 0.9, "agent", "contradiction", ""); err != nil {
+			t.Fatal(err)
+		}
+		if name == "reject" {
+			errIf(t, e.k.RejectFact(e.ctx, wrong, "ann", "", "") != nil, "reject")
+		} else {
+			id := must(e.k.EditFact(e.ctx, wrong, FactEdit{ObjectID: e.entity("Export", "c_feature")}, "ann", ""))
+			errIf(t, len(must(e.k.Links(e.ctx, id, "applied"))) != 1, "the correction ends nothing")
+		}
+		errIf(t, e.span(old) != want, "%s: %s", name, e.span(old))
+	}
 }

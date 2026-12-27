@@ -27,7 +27,7 @@ func (g *API) knowledgeAPIRoutes() {
 	g.handle("GET /entities/{id}/summary/history", access.OntologyRead, g.summaryHistory)
 	g.handle("POST /entities/{id}/summary/refresh", access.ReviewDecide, g.summaryRefresh)
 	g.handle("PUT /entities/{id}/summary", access.ReviewDecide, g.summaryWrite)
-	g.handle("POST /entities/{id}/summary/release", access.ReviewDecide, g.summaryRelease)
+	g.handle("POST /entities/{id}/summary/release", access.ReviewDecide, g.undoable(g.summaryRelease))
 	g.handle("GET /resolution/candidates", access.OntologyRead, g.candidates)
 	g.handle("POST /resolution/merges/{id}/undo", access.ReviewDecide, g.mergeUndo)
 	g.handle("POST /contradictions/{id}/undo", access.ReviewDecide, g.contradictionUndo)

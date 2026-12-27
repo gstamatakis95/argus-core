@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"slices"
 	"strings"
 
 	"google.golang.org/protobuf/types/known/structpb"
@@ -69,9 +68,11 @@ func answerSchema() *structpb.Struct {
 	return st
 }
 
-// joined is the text of the statements a model gave, each with the numbers of its sources behind it.
-func joined(statements []*structpb.Value) string {
-	var out strings.Builder
+// told puts the statements a model gave into the draft, each with the numbers of its sources behind it. One that names
+// no source and does not say that something is absent is left out. When no statement is left, the draft keeps all of
+// them, so that the model can be shown what it wrote.
+func (d *draft) told(statements []*structpb.Value) {
+	var kept, all []Statement
 	for _, v := range statements {
 		f := v.GetStructValue().GetFields()
 		text, nums := takeMarks(f["text"].GetStringValue())
@@ -81,25 +82,30 @@ func joined(statements []*structpb.Value) string {
 		for _, n := range f["sources"].GetListValue().GetValues() {
 			nums = append(nums, int(n.GetNumberValue()))
 		}
-		out.WriteString(Statement{Text: text, Sources: unique(nums)}.inText(out.Len() > 0))
+		x, absent := Statement{Text: text, Sources: unique(nums)}, f["absent"].GetBoolValue()
+		all = append(all, x)
+		if absent || len(nums) > 0 {
+			kept = append(kept, x)
+			d.absent = d.absent || absent
+		}
 	}
-	return out.String()
-}
-
-// saysAbsent tells whether one of the statements says that nothing in the sources speaks for something. No source can
-// be named for that.
-func saysAbsent(statements []*structpb.Value) bool {
-	return slices.ContainsFunc(statements, func(v *structpb.Value) bool {
-		f := v.GetStructValue().GetFields()
-		return f["absent"].GetBoolValue() && strings.TrimSpace(f["text"].GetStringValue()) != ""
-	})
+	d.partly = len(kept) < len(all)
+	if len(kept) == 0 {
+		kept = all
+	}
+	var out strings.Builder
+	for i, x := range kept {
+		out.WriteString(x.inText(i > 0))
+	}
+	d.text = out.String()
 }
 
 // draft is what the model wrote.
 type draft struct {
 	text    string
 	enough  bool
-	absent  bool
+	absent  bool // a statement says that nothing in the sources speaks for something, which needs no source
+	partly  bool // a statement without a source was left out
 	lookFor []string
 	model   string
 }
@@ -138,14 +144,14 @@ func (r *run) rewrite(out *Answer) {
 	d, text, used, ok := r.keepToSources(out, e, d, ruled)
 	if !ok {
 		out.WriterNote, r.cites = note, before
-		if d.model != "" && !d.enough && len(r.u.Properties) == 0 {
+		if d.model != "" && d.text == "" && !d.enough && len(r.u.Properties) == 0 {
 			r.unanswered(out, d.model)
 		}
 		return
 	}
 	out.Answer, out.Citations, out.Writer, out.Model = text, used, writerModel, d.model
-	r.cites.list, out.Status, out.Notes = used, statusAnswered, []string{}
-	if !d.enough || len(used) == 0 {
+	r.cites.list, out.Status, out.Notes = used, statusAnswered, list(r.unread)
+	if !d.enough || d.partly || len(used) == 0 {
 		out.Status = statusPartial
 	}
 }
@@ -155,7 +161,7 @@ func (r *run) rewrite(out *Answer) {
 func (r *run) unanswered(out *Answer, model string) {
 	out.Answer, out.Status, out.Writer, out.Model = "Nothing on record answers this question.", statusNone,
 		writerModel, model
-	out.WriterNote, out.Citations, out.Notes = "", []Citation{}, []string{}
+	out.WriterNote, out.Citations, out.Notes = "", []Citation{}, list(r.unread)
 	out.Compare, out.More = nil, nil
 	r.cites.list = nil
 }
@@ -262,8 +268,8 @@ func (a *Asker) draft(ctx context.Context, out *Answer, q Request, input string)
 	out.OutputTokens += int(u.GetOutputTokens())
 	fields := resp.GetStructured().GetFields()
 	statements := fields["statements"].GetListValue().GetValues()
-	d := draft{text: joined(statements), enough: true, absent: saysAbsent(statements),
-		model: orStr(resp.GetModel(), spec.GetModel())}
+	d := draft{enough: true, model: orStr(resp.GetModel(), spec.GetModel())}
+	d.told(statements)
 	if e, set := fields["enough"]; set {
 		d.enough = e.GetBoolValue()
 	}

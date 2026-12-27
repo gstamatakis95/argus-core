@@ -67,7 +67,7 @@ func (r *Review) AddFacts(ctx context.Context, facts []FoundFact, by string) (*A
 		return nil, err
 	}
 	for _, x := range rules {
-		f.forbidden[textutil.NormName(store.Str(x.Payload, "name"))] = true
+		f.forbidden[textutil.EntityKey(store.Str(x.Payload, "name"))] = true
 	}
 	out := &AddedFacts{Facts: make([]*Added, len(facts)), Counts: map[string]int{}}
 	for i, x := range facts {
@@ -176,7 +176,7 @@ func (f *finder) statement(x FoundFact) (map[string]any, error) {
 		return nil, err
 	}
 	for _, e := range []map[string]any{s, store.Map(pl, "object")} {
-		if n := store.Str(e, "name"); store.Bool(e, "new") && f.forbidden[textutil.NormName(n)] {
+		if n := store.Str(e, "name"); store.Bool(e, "new") && f.forbidden[textutil.EntityKey(n)] {
 			return nil, invalid("a person said that %q is not something to keep", n)
 		}
 	}

@@ -89,7 +89,10 @@ func (s *Service) rightsOf(ctx context.Context, tx store.Tx, subject, email, ten
 	if err != nil {
 		return r, false, err
 	}
-	grants, err := grantsOf(ctx, tx, tenant)
+	grants, err := tx.GrantsOf(ctx, tenant, append([]string{subject}, teams...))
+	if err == nil {
+		grants, err = allowing(ctx, tx, tenant, grants)
+	}
 	if err != nil {
 		return r, false, err
 	}
@@ -107,6 +110,11 @@ func grantsOf(ctx context.Context, tx store.Tx, tenant string) ([]store.Grant, e
 	if err != nil {
 		return nil, err
 	}
+	return allowing(ctx, tx, tenant, grants)
+}
+
+// allowing fills in what the roles of some grants allow today.
+func allowing(ctx context.Context, tx store.Tx, tenant string, grants []store.Grant) ([]store.Grant, error) {
 	custom, err := tx.Roles(ctx, tenant)
 	if err != nil {
 		return nil, err

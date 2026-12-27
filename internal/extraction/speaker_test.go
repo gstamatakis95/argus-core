@@ -7,6 +7,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-core/internal/registry"
 )
 
@@ -43,7 +44,7 @@ func TestSaidBeforeLabel(t *testing.T) {
 		s := &docState{pp: pp, types: map[string]map[string]int{}, surface: map[string]string{},
 			said: map[string]bool{}}
 		pp.typesOf(&c.in, s)
-		if k := NameKey("Ann"); s.docType(k) != c.class || s.said[k] != c.said {
+		if k := textutil.EntityKey("Ann"); s.docType(k) != c.class || s.said[k] != c.said {
 			t.Errorf("%s: %s, said %v", c.why, s.docType(k), s.said[k])
 		}
 	}
@@ -107,7 +108,8 @@ func TestEntityTypeFromText(t *testing.T) {
 		ObjectType: "adjuster"}}
 	dx.Mentions = append(dx.Mentions, Mention{Text: "Ann", TypeLabel: "adjuster"})
 	d.observe([]*DocExtraction{dx})
-	if ann, leo := d.etype(NameKey("Ann")), d.etype(NameKey("Leo")); ann != "adjuster" || leo != "caller" {
+	ann, leo := d.etype(textutil.EntityKey("Ann")), d.etype(textutil.EntityKey("Leo"))
+	if ann != "adjuster" || leo != "caller" {
 		t.Errorf("Ann is a %s and Leo a %s", ann, leo)
 	}
 }

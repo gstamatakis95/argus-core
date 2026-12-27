@@ -1,5 +1,5 @@
 // History: every version of the ontology with what changed, and the running log of who did what.
-import { doer, html, useState, api, act, reviewer, useData, Loading, href, go, plural, when, Empty } from "./ui.js"
+import { doer, html, useState, api, act, reviewer, useData, useLast, Loading, href, go, plural, when, Empty } from "./ui.js"
 import { PageHead, askFirst } from "./parts.js"
 import { DiffLines } from "./proposals.js"
 import { Person, Avatar, MemberSelect } from "./team.js"
@@ -56,15 +56,13 @@ function Versions({ id, graph }) {
 
 function Log({ query }) {
   const layer = query.layer || "", people = query.people === "1"
-  const [pages, setPages] = useState([])
+  const [pages, setPages] = useState([]), last = useLast()
   const state = useData(() => {
+    last()
     setPages([])
     return api("/ui/history", { params: { layer, humans_only: people || null, limit: 40 } })
   }, [layer, people])
-  const more = async before => {
-    const r = await api("/ui/history", { params: { layer, humans_only: people || null, limit: 40, before } })
-    setPages(p => [...p, r])
-  }
+  const more = before => last(api("/ui/history", { params: { layer, humans_only: people || null, limit: 40, before } }), r => setPages(p => [...p, r]))
   const set = patch => go("history", null, { tab: "log", layer, people: people ? "1" : "", ...patch })
   return html`<div>
     <div class="toolbar"><div class="seg">${[["", "Everything"], ["tbox", "Ontology"], ["abox", "Entities and facts"]].map(([k, l]) => html`<button aria-pressed=${layer === k} onClick=${() => set({ layer: k })}>${l}</button>`)}</div>

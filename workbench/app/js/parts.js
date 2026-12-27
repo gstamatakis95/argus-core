@@ -70,7 +70,7 @@ export function useKeys(keys) {
   useEffect(() => {
     inUse.add(now)
     const press = e => {
-      if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest("input, textarea, select, [role=dialog]") || document.querySelector(".modal")) return
+      if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest("input, textarea, select, [role=dialog]") || document.querySelector("[role=dialog]")) return
       if (NAMES[e.key] && e.target.closest("button, a, [role=button], [role=slider]")) return
       const key = now.current.find(([names]) => names.includes(e.key) || names.includes(e.key.toLowerCase()))
       if (!key) return

@@ -4,6 +4,7 @@
 package service
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/pbkdf2"
 	"crypto/rand"
@@ -32,6 +33,8 @@ const (
 	maxKept = 10_000
 	// maxHashing is how many passwords are hashed at the same time.
 	maxHashing = 4
+	// maxWaiting is how many wait for that. Whoever comes after them is sent away.
+	maxWaiting = 50
 )
 
 // hashPassword is what is kept of a password: "pbkdf2-sha256$<rounds>$<salt>$<hash>".
@@ -79,6 +82,7 @@ type desk struct {
 	once  sync.Once
 	key   []byte
 	seats chan struct{}
+	queue chan struct{}
 
 	mu    sync.Mutex
 	tried map[string]tries
@@ -90,7 +94,7 @@ func (d *desk) open() {
 	d.once.Do(func() {
 		d.key = make([]byte, sha256.Size)
 		_, _ = rand.Read(d.key)
-		d.seats = make(chan struct{}, maxHashing)
+		d.seats, d.queue = make(chan struct{}, maxHashing), make(chan struct{}, maxHashing+maxWaiting)
 		d.tried, d.right = map[string]tries{}, map[[sha256.Size]byte]bool{}
 	})
 }
@@ -136,21 +140,41 @@ func (d *desk) was(username string, mark [sha256.Size]byte) {
 	delete(d.tried, username)
 }
 
-// compare tells whether a password is the one of a hash. The second answer is false when there were too many tries.
-func (d *desk) compare(username, hash, password string) (right, asked bool) {
+// seat waits for a turn to hash, until the caller leaves. It gives back what ends the turn.
+func (d *desk) seat(ctx context.Context) (func(), error) {
+	select {
+	case d.queue <- struct{}{}:
+	default:
+		return nil, errBusy
+	}
+	select {
+	case d.seats <- struct{}{}:
+		return func() { <-d.seats; <-d.queue }, nil
+	case <-ctx.Done():
+		<-d.queue
+		return nil, errBusy
+	}
+}
+
+// compare tells whether a password is the one of a hash. It fails when the username had too many tries, or when too
+// many wait.
+func (d *desk) compare(ctx context.Context, username, hash, password string) (bool, error) {
 	d.open()
 	mark := d.mark(hash, password)
 	if d.known(mark) {
-		return true, true
+		return true, nil
 	}
 	if !d.try(username) {
-		return false, false
+		return false, errTries
 	}
-	d.seats <- struct{}{}
-	defer func() { <-d.seats }()
+	leave, err := d.seat(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer leave()
 	if !fits(hash, password) {
-		return false, true
+		return false, nil
 	}
 	d.was(username, mark)
-	return true, true
+	return true, nil
 }

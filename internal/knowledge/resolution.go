@@ -27,11 +27,12 @@ var suffixes = map[string]bool{"inc": true, "incorporated": true, "corp": true, 
 	"bv": true, "group": true, "holdings": true, "the": true}
 
 // numberRe finds the numbers in a name: digits anywhere, and Roman numerals at its end, as in Artemis II. The numerals
-// go up to 39, since a single C, D, L or M is an initial more often than a number.
-var numberRe = regexp.MustCompile(`\d+|\s(?:X{1,3}(?:IX|IV|V?I{0,3})|IX|IV|VI{0,3}|I{1,3})$`)
+// go up to 39, since a single C, D, L or M is an initial more often than a number. It also finds the plus or # that a
+// word ends with, as in Disney+.
+var numberRe = regexp.MustCompile(`\d+|\b[+#]+\B|\s(?:X{1,3}(?:IX|IV|V?I{0,3})|IX|IV|VI{0,3}|I{1,3})$`)
 
-// SameNumbers tells whether two names have the same numbers in them. Artemis II and Artemis III are alike and are still
-// two missions.
+// SameNumbers tells whether two names have the same numbers and signs in them. Artemis II and Artemis III are alike and
+// are still two missions.
 func SameNumbers(a, b string) bool {
 	return slices.Equal(numberRe.FindAllString(a, -1), numberRe.FindAllString(b, -1))
 }
@@ -50,26 +51,16 @@ func defaultResParams() ResParams {
 	return ResParams{MergeName: 0.85, MergeContext: 0.5, Suggest: 0.55, MaxBlock: 40, AutoMerge: true}
 }
 
-// nameKey is the blocking key of a name: case, punctuation and spacing insensitive.
-func nameKey(name string) string {
-	return strings.ReplaceAll(textutil.NormName(name), " ", "")
-}
-
-// nameTokens are the folded words of a name.
-func nameTokens(name string) []string {
-	return textutil.Words(name)
-}
-
 // core is a name without company suffixes (the name itself when nothing else is left).
 func core(name string) []string {
 	var out []string
-	for _, t := range nameTokens(name) {
+	for _, t := range textutil.NameWords(name) {
 		if !suffixes[t] {
 			out = append(out, t)
 		}
 	}
 	if len(out) == 0 {
-		return nameTokens(name)
+		return textutil.NameWords(name)
 	}
 	return out
 }
@@ -396,7 +387,7 @@ func (r *Resolver) score(a, b store.Row) *Candidate {
 func (r *Resolver) forbidden(a, b store.Row) bool {
 	for _, pr := range [][2]store.Row{{a, b}, {b, a}} {
 		for _, n := range namesOf(pr[0]) {
-			if r.cannot[pairKey(nameKey(n), store.Str(pr[1], "id"))] {
+			if r.cannot[pairKey(textutil.EntityKey(n), store.Str(pr[1], "id"))] {
 				return true
 			}
 		}

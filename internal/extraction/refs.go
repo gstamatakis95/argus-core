@@ -103,7 +103,7 @@ func (t *refTidier) of(word string) *refSeries {
 func (t *refTidier) see(doc, name, label string) {
 	if r, ok := textutil.ParseRef(name); ok && !r.Random && r.Word != "" {
 		s := t.of(r.Word)
-		s.members[NameKey(name)], s.docs[doc] = true, true
+		s.members[textutil.EntityKey(name)], s.docs[doc] = true, true
 		s.plain = s.plain || !r.Capitals
 	}
 	if label == "" {
@@ -113,8 +113,8 @@ func (t *refTidier) see(doc, name, label string) {
 	switch {
 	case !ok:
 		t.words[textutil.NormLabel(label)] = true
-	case NameKey(label) != NameKey(name) && r.Word != "":
-		t.of(r.Word).labels[NameKey(label)] = true
+	case textutil.EntityKey(label) != textutil.EntityKey(name) && r.Word != "":
+		t.of(r.Word).labels[textutil.EntityKey(label)] = true
 	}
 }
 
@@ -123,7 +123,8 @@ func (t *refTidier) see(doc, name, label string) {
 func (t *refTidier) kind(name, label string) string {
 	if label != "" {
 		r, ok := textutil.ParseRef(label)
-		if !ok || t.known(label) || NameKey(label) != NameKey(name) && len(t.of(r.Word).labels) < refMembers {
+		same := textutil.EntityKey(label) == textutil.EntityKey(name)
+		if !ok || t.known(label) || !same && len(t.of(r.Word).labels) < refMembers {
 			return label
 		}
 		if w := t.word(r); w != "" {
@@ -260,7 +261,7 @@ func (pp *population) nearKeys(name, k string) []*pent {
 	}
 	if ref := refKey(name); ref != "" {
 		for _, e := range pp.refIx[ref] {
-			add(NameKey(e.name), []*pent{e})
+			add(textutil.EntityKey(e.name), []*pent{e})
 		}
 		return near
 	}

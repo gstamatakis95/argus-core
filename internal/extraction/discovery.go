@@ -176,7 +176,64 @@ func (d *Discovery) ahead(n int, ask func(i int)) {
 	}
 }
 
-// sameAhead asks ahead whether pairs of cards are one concept.
+// question asks whether two keys belong in one group, flip when they read in opposite directions.
+type question struct {
+	a, b  string
+	flip  bool
+	cards [2]ConceptCard
+}
+
+// join asks about pairs of keys, the most telling first, and joins the groups of those that yes accepts. A pair whose
+// keys are in one group by then is not asked about. Each round asks side by side only what no answer to an earlier
+// question can make needless, so there are no more questions than one after the other would take.
+func (d *Discovery) join(ctx context.Context, g *groups[string], qs []question, yes func(v string, sure float64) bool) {
+	answers := map[int]bool{}
+	for {
+		round := pending(g, qs, answers)
+		if len(round) == 0 {
+			break
+		}
+		said := make([]bool, len(round))
+		parallel(max(1, workers(d.backend)), len(round), func(i int) {
+			q := qs[round[i]]
+			said[i] = yes(d.same(ctx, q.cards[0], q.cards[1]))
+		})
+		for i, at := range round {
+			answers[at] = said[i]
+		}
+	}
+	for i, q := range qs {
+		if answers[i] && !g.same(q.a, q.b) {
+			g.union(q.a, q.b, q.flip)
+		}
+	}
+}
+
+// pending lists the questions without an answer that have to be asked whatever the open ones before them bring.
+func pending(g *groups[string], qs []question, answers map[int]bool) []int {
+	maybe := newGroups[string]()
+	for k, root := range g.root {
+		maybe.add(root)
+		maybe.add(k)
+		maybe.union(root, k, false)
+	}
+	var out []int
+	for i, q := range qs {
+		if maybe.same(q.a, q.b) {
+			continue
+		}
+		yes, known := answers[i]
+		if !known {
+			out = append(out, i)
+		}
+		if yes || !known {
+			maybe.union(q.a, q.b, false)
+		}
+	}
+	return out
+}
+
+// sameAhead asks ahead whether pairs of cards are one concept. Every one of them has to be needed later.
 func (d *Discovery) sameAhead(ctx context.Context, pairs [][2]ConceptCard) {
 	d.ahead(len(pairs), func(i int) { _, _, _ = d.backend.SameConcept(ctx, pairs[i][0], pairs[i][1]) })
 }

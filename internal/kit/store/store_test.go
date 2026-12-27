@@ -5,9 +5,11 @@ package store_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"testing/fstest"
 	"time"
+	"unicode/utf8"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/db/dbtest"
@@ -167,5 +169,21 @@ func TestSettledWaits(t *testing.T) {
 	}
 	if err := <-wrote; err != nil || n != 1 {
 		t.Fatalf("Settled saw %d rows, want 1 (%v)", n, err)
+	}
+}
+
+// TestAReasonIsCutBetweenCharacters checks that a long reason in another alphabet stays text.
+func TestAReasonIsCutBetweenCharacters(t *testing.T) {
+	s, ctx := open(t)
+	ctx = s.Acting(ctx, "human", "ann", "a"+strings.Repeat("ώ", 150), true)
+	if _, err := s.Insert(ctx, things, store.Row{"id": "a", "name": "first"}); err != nil {
+		t.Fatal(err)
+	}
+	vs, err := s.VersionsOf(ctx, "things", "a")
+	if err != nil || len(vs) != 1 {
+		t.Fatalf("%v %v", vs, err)
+	}
+	if r := store.Str(vs[0], "reason"); !utf8.ValidString(r) || len(r) < 198 || len(r) > 200 {
+		t.Errorf("the reason has %d bytes and ends in %q", len(r), r[len(r)-3:])
 	}
 }

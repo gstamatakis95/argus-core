@@ -28,16 +28,12 @@ type labels struct {
 }
 
 // newLabels reads the entities and the ontology as currently believed.
-func newLabels(ctx context.Context, st *store.Store, o *search.Schema) (*labels, error) {
-	rows, err := st.RawRows(ctx, knowledge.Entities, store.Query{})
+func newLabels(ctx context.Context, x *search.Explorer) (*labels, error) {
+	g, err := x.Load(store.Live(ctx))
 	if err != nil {
 		return nil, err
 	}
-	l := &labels{ents: map[string]store.Row{}, o: o}
-	for _, e := range rows {
-		l.ents[store.Str(e, "id")] = e
-	}
-	return l, nil
+	return &labels{ents: g.Entities, o: g.Schema}, nil
 }
 
 // Labeller makes a function that names a thing of a kind by its state, on one line. extra are entities that are on
@@ -114,7 +110,7 @@ func (r *run) changes() (*Answer, error) {
 	if frm == "" {
 		most = recentChanges
 	}
-	vs, all, err := r.learned(ctx, st, nf, nt, most)
+	vs, all, err := r.wanted(ctx, st, nf, nt, most)
 	if err != nil {
 		return nil, err
 	}
@@ -139,7 +135,7 @@ func (r *run) changes() (*Answer, error) {
 		}
 		return out, err
 	}
-	lab, err := newLabels(ctx, st, r.o)
+	lab, err := newLabels(ctx, r.rd.x)
 	if err != nil {
 		return nil, err
 	}
@@ -189,6 +185,34 @@ func (r *run) learned(ctx context.Context, st *store.Store, from, to string, mos
 	}
 	slices.Reverse(out)
 	return out, all, nil
+}
+
+// wanted is learned without the changes of facts that are on record and that the options rule out. Those are taken out
+// before the newest are picked.
+func (r *run) wanted(ctx context.Context, st *store.Store, from, to string, most int) ([]store.Row, bool, error) {
+	if !r.req.narrows() {
+		return r.learned(ctx, st, from, to, most)
+	}
+	vs, all, err := r.learned(ctx, st, from, to, 0)
+	if err != nil {
+		return nil, false, err
+	}
+	ids := map[string]bool{}
+	for _, v := range vs {
+		ids[store.Str(v, "id")] = true
+	}
+	facts, err := r.rd.x.FactsNamed(ctx, slices.Sorted(maps.Keys(ids)))
+	if err != nil {
+		return nil, false, err
+	}
+	for _, f := range facts {
+		ids[f.ID] = r.req.keeps(f)
+	}
+	vs = slices.DeleteFunc(vs, func(v store.Row) bool { return !ids[store.Str(v, "id")] })
+	if most > 0 && len(vs) >= most {
+		vs, all = vs[len(vs)-most:], true
+	}
+	return vs, all, nil
 }
 
 // named selects the versions about the entities and properties the question names, nil when it names none. The database
@@ -331,7 +355,7 @@ func (r *run) timelineOf(facts []Fact) (*Timeline, error) {
 	}
 	sid := pairs[0].s
 	ctx := store.Live(r.ctx)
-	lab, err := newLabels(ctx, r.a.B.K.Store(), r.o)
+	lab, err := newLabels(ctx, r.rd.x)
 	if err != nil {
 		return nil, err
 	}

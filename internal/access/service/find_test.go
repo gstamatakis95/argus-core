@@ -116,6 +116,13 @@ func TestTheTeamOfANamespace(t *testing.T) {
 		if n := must(h.svc.CopyNamespace(ctx, "default", "lab", "copy")); n != 2 || team("copy") != team("lab") {
 			t.Errorf("%d roles copied, the copy has %s", n, team("copy"))
 		}
+		if err := h.svc.Invent(ctx, "default", "board", []Invented{{Name: "Vera", Role: "admin"}}); err != nil {
+			t.Fatal(err)
+		}
+		if n := must(h.svc.CopyNamespace(ctx, "default", "lab", "board")); n != 1 || !strings.Contains(team("board"),
+			"Vera Admin") {
+			t.Errorf("%d roles copied over the ones there, which are now %s", n, team("board"))
+		}
 		if err := h.svc.LeaveNamespace(ctx, "default", "lab"); err != nil || team("lab") != "" || team("copy") == "" {
 			t.Errorf("after leaving: %s|%s %v", team("lab"), team("copy"), err)
 		}

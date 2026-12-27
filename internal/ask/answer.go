@@ -115,6 +115,7 @@ type run struct {
 	relaxed  bool
 	shown    bool // passages are listed already
 	lx       *lexicon
+	unread   []string // notes on words that look like a time and could not be read
 }
 
 // Ask answers one question, with its outcome and latency reported to telemetry.
@@ -156,7 +157,7 @@ func (a *Asker) ask(ctx context.Context, req Request) (*Answer, error) {
 
 // start checks a question and reads what it is about and at which time.
 func (a *Asker) start(ctx context.Context, req Request) (*run, error) {
-	r := &run{a: a, ctx: ctx, req: req, t0: time.Now(), rd: &reader{x: a.B.Explorer(), keeps: req.keeps,
+	r := &run{a: a, ctx: ctx, req: req, t0: time.Now(), rd: &reader{x: a.B.Explorer().Once(), keeps: req.keeps,
 		watch: req.Watch.Read}, cites: &cites{},
 		status: statusAnswered}
 	r.q = strings.TrimSpace(req.Question)
@@ -271,19 +272,18 @@ func (r *run) knownOf() error {
 // understand reads the question against the names in the graph and lays out the interpretation.
 func (r *run) understand(tm QuestionTime) error {
 	ctx := store.Live(r.ctx)
-	o, err := r.a.B.Explorer().Registry.Schema(ctx)
+	lx, err := newLexicon(ctx, r.rd.x)
 	if err != nil {
 		return err
 	}
-	r.o = o
-	lx, err := newLexicon(ctx, r.a.B.K.Store(), o)
-	if err != nil {
-		return err
-	}
-	r.lx, r.u = lx, lx.understand(r.q, tm.Spans, r.req.CtxEntities, r.req.CtxProperties)
+	r.o, r.lx, r.u = lx.O, lx, lx.understand(r.q, tm.Spans, r.req.CtxEntities, r.req.CtxProperties)
 	if r.first, err = firstTx(ctx, r.a.B.K.Store()); err != nil {
 		return err
 	}
+	for _, t := range tm.Unread {
+		r.unread = append(r.unread, fmt.Sprintf("The words “%s” were not read as a time.", t))
+	}
+	r.u.Notes = append(r.u.Notes, r.unread...)
 	r.notes = append([]string{}, r.u.Notes...)
 	r.pids = map[string]bool{}
 	r.interp = Interpretation{Intent: r.intent, Entities: list(r.u.Entities), Properties: []PropertyName{},
@@ -390,7 +390,7 @@ func (r *run) special() (*Answer, bool, error) {
 		out, err := r.changes()
 		return out, true, err
 	case len(u.Entities) == 0 && len(u.Classes) > 0 && u.Filter == nil &&
-		(len(u.Properties) == 0 || u.Listing) && !u.Count:
+		(len(u.Properties) == 0 || u.Listing && !u.Count):
 		out, err := r.entityList()
 		return out, true, err
 	default:
@@ -408,11 +408,10 @@ func (r *run) tooEarly() bool {
 // maxListed is the most entities an answer lists.
 const maxListed = 40
 
-// entityList answers with the entities of a class when nothing else is asked.
+// entityList answers with the entities of a class, or how many there are, when nothing else is asked.
 func (r *run) entityList() (*Answer, error) {
 	c := r.u.Classes[0]
-	items, total, err := r.rd.x.Entities(store.WithView(r.ctx, bitemporal.Point{ValidAt: r.vAt, TxAt: r.tx}),
-		c.ID, maxListed)
+	items, total, undated, err := r.rd.x.Entities(r.ctx, c.ID, r.when(), maxListed)
 	if err != nil {
 		return nil, err
 	}
@@ -427,6 +426,9 @@ func (r *run) entityList() (*Answer, error) {
 		r.lines = append(r.lines, fmt.Sprintf("There is no %s on record%s.", label, r.scope))
 		return r.finish()
 	}
+	if undated == total {
+		r.scope = scopeWords(nil, r.known)
+	}
 	is, pl := "are", "s"
 	if total == 1 {
 		is, pl = "is", ""
@@ -437,6 +439,10 @@ func (r *run) entityList() (*Answer, error) {
 	}
 	r.lines = append(r.lines, fmt.Sprintf("There %s **%d** %s%s on record%s: %s%s.", is, total, label, pl, r.scope,
 		strings.Join(names, ", "), more))
+	if undated > 0 && (r.vAt != "" || r.period) {
+		r.notes = append(r.notes, fmt.Sprintf("Listed for any time, because nothing on record dates them: %d.",
+			undated))
+	}
 	r.notes = append(r.notes, "A list of entities is read straight from the graph, open one to see its facts and "+
 		"their sources.")
 	return r.finish()

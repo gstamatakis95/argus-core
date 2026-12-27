@@ -93,6 +93,8 @@ type passwords interface {
 	// PutPassword stores the username and password of a person, in place of those they had. The username is in lower
 	// case, and nobody else has it.
 	PutPassword(ctx context.Context, p Password) error
+	// DeletePassword takes the username and password of a person away, if they have any, which frees the username.
+	DeletePassword(ctx context.Context, user string) error
 }
 
 // tokens are access tokens. A transaction reads those of the bound tenant, of the bound person and the bound one.
@@ -106,12 +108,16 @@ type tokens interface {
 	DeleteToken(ctx context.Context, id string) error
 	// DeleteTokensOf deletes those of a person that work in one tenant.
 	DeleteTokensOf(ctx context.Context, tenant, user string) error
+	// TokensMadeFor are the tokens of one tenant that a person made for others, the newest first.
+	TokensMadeFor(ctx context.Context, tenant, by string) ([]Token, error)
 }
 
 // workspaces are tenants with their members.
 type workspaces interface {
 	// Enter binds the rest of the transaction to another tenant.
 	Enter(ctx context.Context, tenant string) error
+	// Act binds the rest of the transaction to another person.
+	Act(ctx context.Context, user string) error
 	MyWorkspaces(ctx context.Context, user string) ([]Workspace, error)
 	WorkspaceByID(ctx context.Context, tenant string) (Workspace, error)
 	WorkspaceExists(ctx context.Context, tenant string) (bool, error)
@@ -165,6 +171,8 @@ type roles interface {
 	RoleUsage(ctx context.Context, tenant string) (map[string]int, error)
 
 	Grants(ctx context.Context, tenant string) ([]Grant, error)
+	// GrantsOf are those of some people and teams, given by their ids.
+	GrantsOf(ctx context.Context, tenant string, subjects []string) ([]Grant, error)
 	// PutGrant creates or replaces the grant of a subject on a scope. Its actions only go to the outbox.
 	PutGrant(ctx context.Context, tenant string, g Grant) (Grant, error)
 	// DeleteNamespaceGrant deletes one grant on a namespace. The grant of a workspace role is not found.
@@ -201,7 +209,8 @@ type audits interface {
 
 // Outbox is one transaction over the grant changes that wait to be applied elsewhere.
 type Outbox interface {
-	// Due takes the changes that are due, only the newest of each grant and none that another process has taken.
+	// Due takes the changes that are due, only the newest of each grant. There are none while another transaction sends
+	// changes, or two could send those of one grant at once and leave the older one standing.
 	Due(ctx context.Context, limit int) ([]Change, error)
 	// FollowedAs is the id the other side gave a grant, or "".
 	FollowedAs(ctx context.Context, tenant, grant string) (string, error)

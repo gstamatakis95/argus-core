@@ -3,7 +3,7 @@
 // current belief, facts that lose their last evidence are retracted, facts that keep other evidence lose only that
 // support, timelines a retracted fact had cut are joined again, and entities left with nothing are set aside as
 // orphaned. What a person locked is never retracted: it gets a review item saying its source is gone. Purge also erases
-// the words from the version log.
+// the words, see purge.go.
 
 package knowledge
 
@@ -24,8 +24,8 @@ import (
 var explicitEnd = []string{"until", "from_to", "ended"}
 
 // Retime re-derives where each value of a single-valued property ends after its timeline lost or gained a member:
-// an agent's value ends where the next one starts. An end that was stated, denied or set by hand stays as it is. It
-// returns how many moved.
+// an agent's value ends where the next one starts, and so does one that a person locked once a later value ended it.
+// An end that was stated, denied or set by hand stays as it is. It returns how many moved.
 func (k *Knowledge) Retime(ctx context.Context, subjectID, propertyID string) (int, error) {
 	return k.retime(ctx, subjectID, propertyID, nil)
 }
@@ -54,7 +54,7 @@ func (k *Knowledge) retime(ctx context.Context, subjectID, propertyID string, fo
 	})
 	n := 0
 	for i, a := range facts {
-		if store.Bool(a, "locked") || !derivedEnd(a, starts) {
+		if store.Bool(a, "locked") && endSource(a) != endNext || !derivedEnd(a, starts) {
 			continue
 		}
 		end, feats := timelineEnd(a, facts[i+1:])
@@ -115,7 +115,7 @@ type Removal struct {
 
 // SourcesRemoved settles the deletion of documents (every revision of one source): it
 // removes their mentions and evidence and settles the facts and entities that depended on them, in one transaction
-// time. With purge, the words of those rows are also erased from the version log.
+// time. With purge, the words of the documents are also erased from everything that was made of them (PurgeText).
 func (k *Knowledge) SourcesRemoved(ctx context.Context, docIDs []string, sourceRef, kind, author string,
 	purge bool) (*Removal, error) {
 	out := &Removal{}
@@ -367,23 +367,6 @@ func (c *cascade) orphan(ctx context.Context, eid string) error {
 	return err
 }
 
-var purged = map[string]bool{"quote": true, "context": true, "text": true, "title": true, "token": true,
-	"label": true, "speaker": true, "heading": true}
-
-// PurgeText erases the stored words of deleted sources from the version log of mentions and evidence: the
-// versions stay, with their text replaced by a marker. It cannot be undone.
-func (k *Knowledge) PurgeText(ctx context.Context, docIDs []string) (int, error) {
-	where := expr.And(expr.In("kind", "evidence", "mentions"), expr.InField("data", "doc_id", docIDs...))
-	return k.st.Redact(ctx, where, func(_ string, data map[string]any) (map[string]any, []string) {
-		for key, val := range data {
-			if purged[key] && val != nil && val != "" {
-				data[key] = "[purged]"
-			}
-		}
-		return data, nil
-	})
-}
-
 // SetValidity is a person stating when a fact held. The fact is locked, so no later run moves the interval, and
 // the timeline of a single-valued property is re-derived around it.
 func (k *Knowledge) SetValidity(ctx context.Context, id, validFrom, validTo, reviewer, reason string) (store.Row,
@@ -445,6 +428,11 @@ func (k *Knowledge) setValidity(ctx context.Context, a store.Row, vf, vt, review
 	if err := k.logABox(ctx, op, "human", reviewer); err != nil {
 		return err
 	}
+	return k.rejoin(ctx, a)
+}
+
+// rejoin derives the timeline again that a value of a single-valued property left or moved on.
+func (k *Knowledge) rejoin(ctx context.Context, a store.Row) error {
 	o, err := k.onto(ctx)
 	if err != nil {
 		return err

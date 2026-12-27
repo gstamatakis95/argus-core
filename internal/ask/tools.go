@@ -285,11 +285,7 @@ func (a *Asker) searchEntities(ctx context.Context, in args, _ *commonv1.Models)
 // labelsNow are the labels of current belief.
 func (a *Asker) labelsNow(ctx context.Context) (context.Context, *labels, error) {
 	ctx = store.Live(ctx)
-	o, err := a.B.Explorer().Registry.Schema(ctx)
-	if err != nil {
-		return nil, nil, err
-	}
-	l, err := newLabels(ctx, a.B.K.Store(), o)
+	l, err := newLabels(ctx, a.B.Explorer())
 	return ctx, l, err
 }
 

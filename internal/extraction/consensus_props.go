@@ -596,7 +596,7 @@ func (m *merger) absorb(props []*prop) []*prop {
 func (m *merger) relationOf(dp *prop, props []*prop) *prop {
 	named := map[pair]bool{}
 	for k := range dp.pairs {
-		named[pair{k[0], NameKey(k[1])}] = true
+		named[pair{k[0], textutil.EntityKey(k[1])}] = true
 	}
 	var best *prop
 	bestN := 0
@@ -651,7 +651,7 @@ func (m *merger) link(props []*prop) []*prop {
 		pairs, keys, votes := p.pairs, p.pairKeys, p.pairVotes
 		p.pairs, p.pairKeys, p.pairVotes = map[pair]strset{}, nil, newCounter[pair]()
 		for _, k := range keys {
-			named := pair{k[0], NameKey(k[1])}
+			named := pair{k[0], textutil.EntityKey(k[1])}
 			p.addPair(named, pairs[k])
 			p.pairVotes.add(named, votes.get(k))
 		}
@@ -665,7 +665,7 @@ func (m *merger) link(props []*prop) []*prop {
 func (m *merger) namedClass(p *prop) string {
 	values := strset{}
 	for k := range p.pairs {
-		values[NameKey(k[1])] = true
+		values[textutil.EntityKey(k[1])] = true
 	}
 	best := ""
 	for _, w := range basic.SortedKeys(m.cl) {

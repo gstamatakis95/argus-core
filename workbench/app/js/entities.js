@@ -1,5 +1,5 @@
 // Entities: the list with filters and bulk fixes, and the page for one entity.
-import { named, doer, html, useState, useEffect, api, act, reviewer, useData, Loading, Pager, StatusFilter, StatusPicker, Lock, EntityPicker, ClassSelect, Modal, Editable, Aliases, href, go, plural, when, af, Empty } from "./ui.js"
+import { named, doer, html, useState, useEffect, api, act, reviewer, useData, Loading, Pager, StatusFilter, StatusPicker, Lock, EntityPicker, ClassSelect, Modal, Editable, Aliases, href, go, plural, when, af, Empty, can } from "./ui.js"
 import { PageHead } from "./parts.js"
 import { FactBody, BulkBar, AddFact } from "./facts.js"
 import { EntityTimeline } from "./temporal.js"
@@ -79,7 +79,7 @@ export function EntitiesView({ query, graph }) {
   const th = (key, label, cls = "") => html`<th class=${cls}><button aria-sort=${q.sort === key ? "ascending" : null} onClick=${() => set({ sort: key })}>${label}</button></th>`
   return html`<div>
     <${PageHead} title="Entities" lede="The people, accounts, products and other things the agents found. Merge duplicates, fix a class or a name, and mark what you have checked.">
-      <${GuideButton} parts=${["entities", "summaries"]}/><${SavedViews} view="entities" query=${q}/><${ExportMenu} what="entities" params=${{ ...q, offset: null }}/><button class="btn" onClick=${() => setDialog("add")}>Add entity</button><//>
+      <${GuideButton} parts=${["entities", "summaries"]}/><${SavedViews} view="entities" query=${q}/><${ExportMenu} what="entities" params=${{ ...q, offset: null }}/>${can("sources.upload") && html`<button class="btn" onClick=${() => setDialog("add")}>Add entity</button>`}<//>
     <div class="toolbar">
       <form onSubmit=${e => {
         e.preventDefault()
@@ -169,14 +169,14 @@ export function EntityView({ id, graph }) {
     const line = new Set(e.class_path.map(c => c.id))
     const props = graph.properties.filter(p => line.has(p.domain))
     return html`<div>
-      <${PageHead} back=${[["Entities", href("entities")], ...e.class_path.map(c => [c.label, href("ontology", c.id)])]} title=${html`<${Editable} value=${e.name} onSave=${v => patch({ name: v }, `Renamed to “${v}”. The old name still resolves here.`)}/> <${Lock} on=${e.locked}/>`} meta=${html`<div class="row mt2"><${StatusPicker} kind="entity" id=${e.id} status=${e.review}/>
-            <${ClassSelect} classes=${graph.classes} value=${e.class_id} any=${null} cls="field" onChange=${v => act(() => api("/ui/entities/retype", { method: "POST", body: { ids: [e.id], class_id: v, reviewer: reviewer() } }), "Changed the class")}/>
+      <${PageHead} back=${[["Entities", href("entities")], ...e.class_path.map(c => [c.label, href("ontology", c.id)])]} title=${html`<${Editable} value=${e.name} may=${can("curate")} onSave=${v => patch({ name: v }, `Renamed to “${v}”. The old name still resolves here.`)}/> <${Lock} on=${e.locked}/>`} meta=${html`<div class="row mt2"><${StatusPicker} kind="entity" id=${e.id} status=${e.review}/>
+            <${ClassSelect} classes=${graph.classes} value=${e.class_id} any=${null} may=${can("curate")} onChange=${v => act(() => api("/ui/entities/retype", { method: "POST", body: { ids: [e.id], class_id: v, reviewer: reviewer() } }), "Changed the class")}/>
             <span class="faint small">${e.origin === "agent" ? "Found by the agents" : "Added by a person"}${e.reviewed_by ? `, last reviewed by ${named(e.reviewed_by)} ${when(e.reviewed_at)}` : ""}</span></div>
-          <div class="mt2"><${Aliases} list=${e.aliases} onAdd=${a => patch({ aliases: [...e.aliases, a] }, `“${a}” now resolves to this entity`)} onRemove=${a => patch({ aliases: e.aliases.filter(x => x !== a) }, `Removed “${a}”`)}/></div>`}>
+          <div class="mt2"><${Aliases} list=${e.aliases} may=${can("curate")} onAdd=${a => patch({ aliases: [...e.aliases, a] }, `“${a}” now resolves to this entity`)} onRemove=${a => patch({ aliases: e.aliases.filter(x => x !== a) }, `Removed “${a}”`)}/></div>`}>
       <${WatchButton} kind="entity" id=${e.id} label=${e.name}/>
         <a class="btn" href=${href("graph", null, { focus: e.id })}>Show in graph</a>
-        <button class="btn" onClick=${() => setDialog("fact")}>Add fact</button>
-        <button class="btn" onClick=${() => setDialog("merge")}>Merge with another</button><//>
+        ${can("sources.upload") && html`<button class="btn" onClick=${() => setDialog("fact")}>Add fact</button>`}
+        ${can("curate") && html`<button class="btn" onClick=${() => setDialog("merge")}>Merge with another</button>`}<//>
       ${e.status === "rejected" && html`<p class="panel notice">This entity was rejected. It is kept for the record and left out of exports. Change its status to bring it back.</p>`}
       <${EntityAlerts} entityId=${e.id}/>
       <${SummaryPanel} entityId=${e.id}/>
@@ -195,8 +195,8 @@ export function EntityView({ id, graph }) {
           <section><${Ego} e=${e}/></section>
           ${e.possible_duplicates.length > 0 && html`<section><h3>Could be the same as</h3>
             ${e.possible_duplicates.map(d => html`<div class="row line"><a class="name grow" href=${href("entities", d.id)}>${d.name}</a><span class="dim small">${d.class}</span>
-              <button class="btn sm" onClick=${() => setMergeWith(d)}>Merge</button>
-              <button class="btn sm quiet" onClick=${() => act(() => api("/ui/entities/not-duplicate", { method: "POST", body: { a: e.id, b: d.id, reviewer: reviewer() } }), "Noted. The agents will keep these two apart.")}>Different</button></div>`)}</section>`}
+              ${can("curate") && html`<button class="btn sm" onClick=${() => setMergeWith(d)}>Merge</button>
+              <button class="btn sm quiet" onClick=${() => act(() => api("/ui/entities/not-duplicate", { method: "POST", body: { a: e.id, b: d.id, reviewer: reviewer() } }), "Noted. The agents will keep these two apart.")}>Different</button>`}</div>`)}</section>`}
           <section><h3>Mentioned in ${plural(e.documents.length, "source")}</h3>
             ${e.documents.slice(0, 12).map(d => html`<a class="row line" href=${href("sources", d.id, { entity: e.id })}>
               <span class="grow name">${d.title}</span><span class="dim small num">${d.mentions}×</span></a>`)}

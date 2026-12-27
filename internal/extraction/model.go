@@ -88,12 +88,14 @@ type Model struct {
 	ans  *answerCache
 	view int
 	h    *Heuristic
+	free chan struct{} // a place for each request that may be under way, whichever step or reading asks
 }
 
 // newModel makes a model backend over the LLM port.
 func newModel(gen llmgateway.Generator, cfg modelConfig) *Model {
 	return &Model{gen: gen, cfg: cfg, h: NewHeuristic(), st: &modelState{timeStats: map[string]int{}},
-		ans: &answerCache{done: map[string]map[string]any{}, inflight: map[string]*flight{}}}
+		ans:  &answerCache{done: map[string]map[string]any{}, inflight: map[string]*flight{}},
+		free: make(chan struct{}, max(1, cfg.Workers))}
 }
 
 // Again is the same backend with counters of its own. It shares the answers, so a prompt asked before costs nothing,
@@ -305,8 +307,14 @@ func (b *Model) request(ctx context.Context, step string, spec *commonv1.ModelSp
 	return b.structured(step, resp), nil
 }
 
-// send asks the model once and counts what it used.
+// send asks the model once and counts what it used. It waits until fewer requests than workers are under way.
 func (b *Model) send(ctx context.Context, req *gatewayv1.GenerateRequest) (*gatewayv1.GenerateResponse, error) {
+	select {
+	case b.free <- struct{}{}:
+		defer func() { <-b.free }()
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 	resp, err := b.gen.Generate(ctx, req)
 	if err != nil {
 		return nil, err

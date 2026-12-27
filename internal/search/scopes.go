@@ -21,10 +21,14 @@ import (
 // served is the table of the scopes the database has served. It holds names only, so every scope may read it.
 var served = &db.Table{Name: "scopes", Global: true, Columns: []db.Column{{Name: "seen_at", Type: db.Time}}}
 
-// seenScopes remembers the scopes this process has recorded.
+// remembered is how long this process trusts that a scope it recorded is still on the table. Another process may erase
+// the scope.
+const remembered = time.Minute
+
+// seenScopes remembers when this process recorded a scope.
 type seenScopes struct {
 	mu   sync.Mutex
-	seen map[scope.Scope]bool
+	seen map[scope.Scope]time.Time
 }
 
 // failingScopes remembers since when each scope's refresh fails.
@@ -49,14 +53,18 @@ func (f *failingScopes) note(sc scope.Scope, err error) float64 {
 	return time.Since(at).Seconds()
 }
 
-// Touch records that a scope is served. It writes once per process and scope.
-func (s *Service) Touch(ctx context.Context, sc scope.Scope) error {
-	if s.o.DB == nil {
-		return nil
-	}
+// Touched tells whether this process recorded a scope a short while ago.
+func (s *Service) Touched(sc scope.Scope) bool {
 	s.scopes.mu.Lock()
 	defer s.scopes.mu.Unlock()
-	if s.scopes.seen[sc] {
+	at, ok := s.scopes.seen[sc]
+	return ok && time.Since(at) < remembered
+}
+
+// Touch records that a scope is served, before anything is written into it. The relay follows every such scope, and all
+// of them are erased with their tenant.
+func (s *Service) Touch(ctx context.Context, sc scope.Scope) error {
+	if s.o.DB == nil || s.Touched(sc) {
 		return nil
 	}
 	err := s.o.DB.InTx(ctx, sc, func(ctx context.Context, tx db.Tx) error {
@@ -66,7 +74,9 @@ func (s *Service) Touch(ctx context.Context, sc scope.Scope) error {
 	if err != nil {
 		return err
 	}
-	s.scopes.seen[sc] = true
+	s.scopes.mu.Lock()
+	defer s.scopes.mu.Unlock()
+	s.scopes.seen[sc] = time.Now()
 	return nil
 }
 
@@ -75,13 +85,14 @@ func (s *Service) Leave(ctx context.Context, sc scope.Scope) error {
 	if s.o.DB == nil {
 		return nil
 	}
-	s.scopes.mu.Lock()
-	defer s.scopes.mu.Unlock()
-	delete(s.scopes.seen, sc)
-	return s.o.DB.InTx(ctx, sc, func(ctx context.Context, tx db.Tx) error {
+	err := s.o.DB.InTx(ctx, sc, func(ctx context.Context, tx db.Tx) error {
 		_, err := tx.Delete(ctx, served, expr.And(expr.Eq("tenant", sc.Tenant), expr.Eq("namespace", sc.Namespace)))
 		return err
 	})
+	s.scopes.mu.Lock()
+	defer s.scopes.mu.Unlock()
+	delete(s.scopes.seen, sc)
+	return err
 }
 
 // Scopes lists the scopes the database has served, the default one always among them.
