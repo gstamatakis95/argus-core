@@ -6,7 +6,7 @@
 const person = require("./lib/person.js")
 
 // ---- the menu and the search ----
-async function menu({ page, here, open, press, button, link, field, calm, arrives, check, get }) {
+async function menu({ page, here, open, press, link, field, arrives, check }) {
   const nav = page.locator('nav[aria-label="Sections"]'), search = field("Search everything"), hits = page.locator(".search .results a")
   await open("overview")
   await press("Knowledge", nav)
@@ -55,7 +55,7 @@ async function menu({ page, here, open, press, button, link, field, calm, arrive
 }
 
 // ---- connect an agent ----
-async function connect({ page, open, press, field, says, links, check, get }) {
+async function connect({ page, open, press, field, says, links, check }) {
   const paste = page.getByTestId("paste")
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"])
   await links(() => open("connect"))
@@ -89,7 +89,7 @@ async function connect({ page, open, press, field, says, links, check, get }) {
 }
 
 // ---- prompts and guidance ----
-async function guidance({ page, open, press, button, field, dialog, says, closes, links, check, get, post }) {
+async function guidance({ page, open, press, button, field, dialog, says, closes, check, get, post }) {
   const parts = () => get("/ui/guidance").then(d => d.parts)
   await open("guidance")
   const one = (await parts()).find(p => p.standard && p.steps.length > 1) || (await parts()).find(p => p.standard)
@@ -196,7 +196,7 @@ async function discussions({ page, here, open, press, field, links, check, get, 
 }
 
 // ---- two people at the same time ----
-async function together({ page, open, press, says, arrives, dialog, check, get, service }) {
+async function together({ page, open, press, escape, arrives, dialog, check, get, service }) {
   const lena = await arrives("Priya Nair"), e = (await get("/ui/entities?limit=1&q=Juniper")).items[0]
   await lena.open("facts")
   await open("overview")
@@ -218,7 +218,7 @@ async function together({ page, open, press, says, arrives, dialog, check, get, 
     await service("Priya Nair").patch(`/ui/entities/${e.id}`, { name: `Theirs ${n}`, reviewer: "Priya Nair" })
     await rename({ page }, `Mine ${n}`)
     await dialog.getByText("Someone else changed this").waitFor()
-    if (answer === "Escape") await page.keyboard.press("Escape")
+    if (answer === "Escape") await escape()
     else await press(answer, dialog)
     await check(`${answer}: ${wins} counts`, async () => (await get(`/ui/entities/${e.id}`)).name === `${wins === "mine" ? "Mine" : "Theirs"} ${n}`)
     await check("the screen says the same", async () => (await page.locator("h1").innerText()).includes(`${wins === "mine" ? "Mine" : "Theirs"} ${n}`))

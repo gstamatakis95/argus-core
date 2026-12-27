@@ -2,25 +2,27 @@
 # Run the workbench browser suites (tests/ui/*.js), each against a fresh `argus demo` (the Go service) on a
 # Postgres database of its own, created for the run and dropped after it.
 #
-#   UI_PG_URL=postgres://argus:argus@localhost:5432/postgres?sslmode=disable tools/ui-suites.sh   # all 25 suites
+#   UI_PG_URL=postgres://argus:argus@localhost:5432/postgres?sslmode=disable tools/ui-suites.sh   # every suite
 #   UI_PG_URL=... tools/ui-suites.sh smoke ask                                                     # some of them
 #   UI_PG_URL=memory:// tools/ui-suites.sh                                                         # no server
 #
 # UI_PG_URL (else ARGUS_TEST_DATABASE_URL) names a database the script can connect to with psql and create others
 # from. UI_OS_URL (opensearch+http://localhost:59201) is the OpenSearch they search in, without it the program decides.
 # Each suite's database has the same URL with another name. ARGUS_BIN uses a built binary instead of
-# building ./cmd/argus. UI_JOBS suites run side by side (4). After a run of all suites, tools/uicover lists the
-# controls that none of them used, and the run fails when there are any. Needs Go, psql, Node 18+ and Playwright (NODE_PATH pointing at a node_modules with
-# `playwright`). Screenshots go to ${UI_SHOTS:-/tmp/ui-shots}/<suite>. Exit code: the number of failed suites.
+# building ./cmd/argus. UI_JOBS suites run side by side (4). After a run of every suite, tools/uicover lists the
+# controls that none of them used, and the run fails when there are any. Needs Go, psql, Node 18+ and Playwright
+# (NODE_PATH pointing at a node_modules with `playwright`). Screenshots go to ${UI_SHOTS:-/tmp/ui-shots}/<suite>. Exit
+# code: the number of failed suites.
 set -u
 cd "$(dirname "$0")/.."
+# What a suite needs beside the plain demo.
 declare -A ARGS=(
-  [alerts]="--domain temporal" [ask]="--domain temporal --backdate" [graph]="" [knowledge]="--domain knowledge"
-  [learning]="--domain insurance_claims" [merge]="" [smoke]="" [standards]="" [team]="" [temporal]="--domain temporal"
-  [timeline]="--domain temporal" [uploads]="" [reasoner]="" [namespaces]="" [suggestions]="" [tests]="" [automations]="" [samples]="" [methods]="" [people]="" [connect]="" [signin]="" [password]="" [livedocs]="" [screens]=""
+  [alerts]="--domain temporal" [all-alerts]="--domain temporal" [all-links]="--domain temporal --backdate"
+  [all-time]="--domain temporal --backdate" [ask]="--domain temporal --backdate" [knowledge]="--domain knowledge"
+  [learning]="--domain insurance_claims" [temporal]="--domain temporal" [timeline]="--domain temporal"
 )
 suites=("$@")
-[ ${#suites[@]} -eq 0 ] && suites=(alerts ask automations connect graph knowledge learning livedocs merge methods namespaces password people reasoner samples screens signin smoke standards suggestions team temporal tests timeline uploads)
+[ ${#suites[@]} -eq 0 ] && mapfile -t suites < <(basename -s .js tests/ui/*.js)
 base=${UI_PG_URL:-${ARGUS_TEST_DATABASE_URL:-}}
 if [ -z "$base" ]
 then
@@ -47,12 +49,12 @@ db_url() {
 run_one() {
   local s=$1 port=$2 db="ui_$1_$2_$$" env_extra=() flags=() pid rc plugin=
   [ "$s" = team ] && flags=(--alerts=false)
-  # nobody signs in and the tests act as people of the demo's team, but for the two suites about signing in
-  case $s in signin | password) ;; *) flags+=(--team --set sign_in.open=true) ;; esac
+  # nobody signs in and the tests act as people of the demo's team, but for the suites about signing in
+  case $s in signin | all-signin | password) ;; *) flags+=(--team --set sign_in.open=true) ;; esac
   # a rule calls a web hook on this machine, and the key of the web hook is stored
-  [ "$s" = automations ] && env_extra=("ARGUS_SECRETS_KEY=$(head -c 32 /dev/urandom | base64)") flags+=(--set automations.private_hosts=true)
+  [[ $s == *automations ]] && env_extra=("ARGUS_SECRETS_KEY=$(head -c 32 /dev/urandom | base64)") flags+=(--set automations.private_hosts=true)
   # people sign in with a provider in another process
-  if [ "$s" = signin ]
+  if [[ $s == *signin ]]
   then
     node tests/ui/plugins/identity.js $((port + 500)) >"$work/$s.plugin.log" 2>&1 &
     plugin=$!
@@ -67,7 +69,7 @@ run_one() {
   }
   # the suites expect no model: credentials of the environment are not passed to the demo
   env -u ANTHROPIC_API_KEY -u OPENAI_API_KEY "${env_extra[@]}" \
-    ARGUS_DATABASE_URL="$(db_url "$db")" "$argus" demo -static "$work/app" --addr "127.0.0.1:$port" "${flags[@]}" ${ARGS[$s]} >"$work/$s.log" 2>&1 &
+    ARGUS_DATABASE_URL="$(db_url "$db")" "$argus" demo -static "$work/app" --addr "127.0.0.1:$port" "${flags[@]}" ${ARGS[$s]:-} >"$work/$s.log" 2>&1 &
   pid=$!
   for _ in $(seq 1 240)
   do
@@ -104,13 +106,19 @@ try() {
   fi
 }
 
+# Tries a suite and shows its report in one piece, for others run beside it.
+told() {
+  try "$1" "$2" >"$work/$1.report"
+  cat "$work/$1.report"
+}
+
 # The workbench of the suites is a copy that tells tools/uicover which controls are used.
 go build -o "$work/uicover" ./tools/uicover || exit 1
 hits=${UI_HITS:-$work/hits}
 "$work/uicover" -copy "$work/app" -hits "$hits" -addr "127.0.0.1:$((port - 1))" &
 cover=$!
 trap 'kill $cover 2>/dev/null' EXIT
-until curl -s "http://127.0.0.1:$((port - 1))" >/dev/null
+until [ -e "$work/app/index.html" ] && curl -s "http://127.0.0.1:$((port - 1))" >/dev/null
 do
   kill -0 "$cover" 2>/dev/null || exit 1
   sleep 0.2
@@ -123,14 +131,14 @@ do
   do
     sleep 0.2
   done
-  { try "$s" "$port" >"$work/$s.report"; cat "$work/$s.report"; } &
+  told "$s" "$port" &
   port=$((port + 2))
 done
 wait $(jobs -p | grep -vx "$cover")
 passed=$(cat "$work"/*.report | grep -c ^PASS)
 failed=$(( ${#suites[@]} - passed ))
 echo "browser suites: $passed of ${#suites[@]} passed"
-# only all suites together can use every control
+# only every suite together can use every control
 if [ $# -eq 0 ]
 then
   "$work/uicover" -hits "$hits" || failed=$((failed + 1))

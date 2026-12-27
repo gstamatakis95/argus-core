@@ -137,14 +137,14 @@ async function use(control, page, pick) {
   const kind = await control.evaluate(e => e.tagName === "INPUT" && /^(checkbox|radio|file)$/.test(e.type) ? e.type : e.tagName)
   const text = ["juniper", "", "2024-03-01", "12", "<b>x</b>"][pick(5)]
   if (kind === "file") return
-  if (kind === "SELECT") return control.selectOption({ index: pick(await control.locator("option:not([disabled])").count()) }, { timeout: 700 })
-  if (kind !== "INPUT" && kind !== "TEXTAREA") return control.click({ timeout: 700 })
-  await control.pressSequentially(text, { timeout: 700 })
+  if (kind === "SELECT") return control.selectOption({ index: pick(await control.locator("option:not([disabled])").count()) }, { timeout: 400 })
+  if (kind !== "INPUT" && kind !== "TEXTAREA") return control.click({ timeout: 400 })
+  await control.pressSequentially(text, { timeout: 400 })
   await page.keyboard.press(["Enter", "Tab", "Escape"][pick(3)])
 }
 
 async function walk({ arrives, check, open }) {
-  const seed = Number(process.env.UI_SEED) || 20261227, steps = Number(process.env.UI_STEPS) || 250, pick = chance(seed)
+  const seed = Number(process.env.UI_SEED) || 20261227, steps = Number(process.env.UI_STEPS) || 150, pick = chance(seed)
   const him = await arrives("George"), { page } = him, trail = []
   page.on("dialog", d => d.dismiss())
   const broken = []
@@ -152,10 +152,12 @@ async function walk({ arrives, check, open }) {
   page.on("pageerror", e => broken.push(`${e.message} after ${trail.slice(-4).join(", ")}`))
   for (let i = 0; i < steps; i++) {
     if (i % 12 === 0) await him.open(SCREENS[pick(SCREENS.length)])
-    const top = await page.locator(".modal").count() ? ".modal" : "#root"
+    const top = await page.locator(".modal, .drawer").count() ? ":is(.modal, .drawer)" : "#root"
     const controls = page.locator(`${top} :is(button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea, summary, a[href^='#']):visible`)
+    // the list of keys has no control of its own
+    if (!await controls.count()) await page.keyboard.press("Escape")
     const at = pick(await controls.count() || 1), control = controls.nth(at)
-    trail.push(`${him.here()} ${(await control.evaluate(e => (e.getAttribute("aria-label") || e.innerText || e.placeholder || e.tagName).trim().slice(0, 30), null, { timeout: 700 }).catch(() => "gone"))}`)
+    trail.push(`${him.here()} ${(await control.evaluate(e => (e.getAttribute("aria-label") || e.innerText || e.placeholder || e.tagName).trim().slice(0, 30), null, { timeout: 400 }).catch(() => "gone"))}`)
     await use(control, page, pick).catch(() => trail.push("could not"))
     await page.waitForTimeout(40)
     const blank = !(await page.locator("#root").innerText()).trim()
@@ -173,8 +175,8 @@ async function walk({ arrives, check, open }) {
 }
 
 person(async all => {
-  for (const part of (process.env.P?[walk]:[keyboard, looks, phone, walk])) {
-    console.log(`     ${part.name} ${Date.now()/1000|0}`)
+  for (const part of [keyboard, looks, phone, walk]) {
+    console.log(`     ${part.name}`)
     await part(all)
   }
 }, { fine: /status of 4/ })

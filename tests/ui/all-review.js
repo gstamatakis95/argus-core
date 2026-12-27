@@ -13,7 +13,7 @@ const agent = async (base, name, args) => {
 }
 
 // ---- the queue ----
-async function queue({ page, open, unfold, settled, here, press, field, says, button, links, check, get }) {
+async function queue({ page, open, unfold, settled, here, press, field, says, links, check, get }) {
   const cards = page.locator(".next"), kinds = page.locator('.seg[aria-label="Kind"] button')
   const listed = async q => (await get(`/ui/team/queue?limit=15&order=active&${q}`)).items
   await open("review")
@@ -52,13 +52,13 @@ async function queue({ page, open, unfold, settled, here, press, field, says, bu
   await page.keyboard.press("j")
   await check("j goes to the next card", async () => /cur/.test(await cards.nth(1).getAttribute("class")))
   await page.keyboard.press("k")
-  let [first] = await listed("kind=fact")
+  let first = (await listed("kind=fact"))[0]
   await page.keyboard.press("a")
   await says("Accepted")
   await check("a accepts the current card", async () => (await get(`/ui/facts/${first.id}`)).review === "ACCEPTED")
   await page.reload()
   await cards.first().waitFor()
-  ;[first] = await listed("kind=fact")
+  first = (await listed("kind=fact"))[0]
   await settled()
   await page.keyboard.press("x")
   await says("Rejected")
@@ -346,7 +346,7 @@ async function proposals({ page, open, here, press, field, link, says, links, ch
 }
 
 // ---- inbox and discussions ----
-async function inbox({ page, open, press, field, says, links, check, get, service }) {
+async function inbox({ page, open, press, field, links, check, get, service }) {
   const george = service("George"), account = (await get("/ui/graph")).classes.find(c => c.status === "accepted" && c.instances)
   const talk = body => george.post("/ui/team/comments", { target_kind: "class", target_id: account.id, body, thread_id: null })
   await talk("What do you think, @[Maria Keller]?")
@@ -372,7 +372,6 @@ async function inbox({ page, open, press, field, says, links, check, get, servic
   await check("only mine", async () => await rows.count() === (await get("/ui/team/discussions?state=all&who_=me")).items.length)
   await rows.locator("a.name").first().click()
   await check("a discussion opens beside what it is about", () => page.locator(".talk-drawer").isVisible())
-  void says
 }
 
 person(async all => {

@@ -109,6 +109,7 @@ async function timeline({ page, escape, calm, open, here, press, button, dialog,
   await page.locator(".results a").first().click()
   await check("an entity is followed by its name", async () => here().startsWith("#/timeline/ent_"))
   await press("Back to the whole graph")
+  await calm()
   await page.locator(".tl-stage canvas").dispatchEvent("pointercancel", { pointerId: 1 })
   await world.locator(".tl-track svg").first().dispatchEvent("pointercancel", { pointerId: 1 })
 

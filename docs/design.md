@@ -87,9 +87,30 @@ A list that people work through has a current row and keys, from `useCursor` and
 2. Put it in `screens.js`: a tab of a place that exists, or, rarely, a new place.
 3. Write the view with `PageHead` and the parts of `#/parts`, and name it in `VIEWS` of `main.js`.
 4. Wrap its changes in `undoable`, or ask first.
-5. Run `make check` and `make ui S=screens`.
+5. Use every control of it in a suite, see [below](#test-what-a-person-does).
+6. Run `make check` and `make ui`.
+
+## Test what a person does
+
+The browser suites in `tests/ui` click, type, drag and press keys in a real browser, and then look at the screen or ask the service what came of it. A run of all of them also finds every button, field, link and key in the source, and fails with its file and line when no suite used it.
+
+<picture><source media="(max-width: 1199px)" srcset="diagrams/ui-cover-phone.svg">
+<img src="diagrams/ui-cover.svg" alt="Every control in the source is found, a copy of the workbench reports each one that is used, the suites use it as a person does, and a control that nobody used fails the run."></picture>
+
+| Suites | What they do |
+| --- | --- |
+| `all-*` of one screen, such as `all-facts` and `all-review` | Use every control of it, close every dialog in every way, and follow every kind of link |
+| `all-combined` | Work with the keyboard alone, as somebody who may only look, on a phone, and in an order of chance |
+| `all-trouble` | Two tabs, a colleague at the same thing, late answers, a key pressed twice, a refused save, a broken address |
+| `all-rare` | What a demo seldom has: empty lists, failures, somebody without a team |
+| The others | One story each, such as a clone or a live document |
+
+- `make ui` runs all of them, four at a time. `make ui S="all-facts smoke"` runs two, and says nothing about unused controls.
+- A new suite is a file in `tests/ui`. Start from `person` of `tests/ui/lib/person.js`, which has the hands: `press`, `field`, `says`, `closes`, `undo`, `links`.
+- A walk of chance says its seed. `UI_SEED=7 UI_STEPS=900 make ui S=all-combined` repeats one or makes it longer.
 
 ## What checks this
 
 - `go run ./tools/uistyle`, a part of `make check`, refuses questions of the browser itself, headers and dialogs made by hand, static inline styles, colours and type sizes that are no tokens, and a screen that this page does not name.
 - The browser suite `screens` opens every screen on a laptop and on a phone. It looks for one title, one main button, nothing that scrolls sideways, tabs and menu that point to the right place, and dialogs that keep the focus.
+- `tools/uicover`, at the end of `make ui`, refuses a control that no suite uses.

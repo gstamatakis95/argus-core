@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -47,6 +48,10 @@ func main() {
 
 // listen writes the copy and then adds a line to the file of hits for each control that is used.
 func listen(dir, hits, addr string) error {
+	at, err := net.Listen("tcp", addr)
+	if err != nil {
+		return err
+	}
 	if err := write(app, dir, "http://"+addr); err != nil {
 		return err
 	}
@@ -55,7 +60,7 @@ func listen(dir, hits, addr string) error {
 		return err
 	}
 	var mu sync.Mutex
-	return http.ListenAndServe(addr, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return http.Serve(at, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id, _ := io.ReadAll(io.LimitReader(r.Body, 200))
 		mu.Lock()
 		defer mu.Unlock()

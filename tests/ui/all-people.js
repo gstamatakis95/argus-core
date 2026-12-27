@@ -15,6 +15,7 @@ person(async ({ page, open, here, button, link, field, dialog, press, says, lead
   const members = async () => Object.fromEntries((await call("ListMembers", { tenant: "default" })).members.map(m => [m.handle || m.user.name, m]))
 
   // ---- adding a person: every field, and every way out ----
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"])
   await open("people")
   await closes("adding a person", () => press("Add person"))
   await press("Add person")
@@ -60,6 +61,7 @@ person(async ({ page, open, here, button, link, field, dialog, press, says, lead
   await more("Ben Okafor", "Access tokens")
   await check("the token has its name and its end", async () => /Laptop[\s\S]*ends/.test(await dialog.innerText()))
   await press("Revoke", dialog)
+  await press("Revoke the token")
   await says("The token no longer works")
   await page.locator(".modal-back").click({ position: { x: 5, y: 5 } })
   await more("Ben Okafor", "Remove")
@@ -127,7 +129,7 @@ person(async ({ page, open, here, button, link, field, dialog, press, says, lead
   await says("Saved Onlooker")
   await press("Onlooker")
   await page.locator(".menu button", { hasText: "Delete" }).click()
-  if (await dialog.count()) await dialog.locator("[data-yes]").click()
+  await press("Delete the role", dialog)
   await says("Deleted Onlooker")
   await check("the role is gone", async () => !await button("Onlooker").count())
 
@@ -178,7 +180,7 @@ person(async ({ page, open, here, button, link, field, dialog, press, says, lead
   await choice.fill("claims")
   await check("the complaint goes when somebody types on", async () => !await picker.locator("[role=alert]").count())
   await page.keyboard.press("Enter")
-  await check("the new namespace opens, and is empty", async () => await choice.inputValue() === "claims" && /overview/.test(here()))
+  await check("the new namespace opens, and is empty", async () => await picker.locator("select").count() === 1 && await choice.inputValue() === "claims" && /overview/.test(here()))
   await choice.selectOption("default")
   await check("and the old one again", async () => await choice.inputValue() === "default" && await page.locator(".version").isVisible())
   await closes("cloning", () => press("Clone", picker))
@@ -190,7 +192,7 @@ person(async ({ page, open, here, button, link, field, dialog, press, says, lead
   await clones.nth(2).getByRole("button", { name: /^Leave out/ }).click()
   await clones.nth(1).getByRole("button", { name: "As it is now" }).click()
   await clones.nth(1).getByRole("button", { name: "As it was" }).click()
-  await clones.nth(1).locator("[data-testid=clone-at]").fill(await clones.nth(1).locator("[data-testid=clone-at]").getAttribute("max"))
+  await clones.nth(1).locator("[data-testid=clone-at]").fill(await clones.nth(1).locator("[data-testid=clone-at]").getAttribute("min"))
   await clones.nth(1).locator("[data-testid=clone-name]").fill("just now")
   await press("Make 2 clones", dialog)
   await check("a moment before there was anything is refused", () => dialog.locator("[role=alert]", { hasText: "nothing in it" }).isVisible())

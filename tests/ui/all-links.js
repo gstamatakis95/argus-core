@@ -7,7 +7,7 @@
 const person = require("./lib/person.js")
 
 // What makes the links of the lists: something was said, handed over, proposed, decided and changed.
-async function busyTeam({ post, get, service }) {
+async function busyTeam({ get, service }) {
   const g = await get("/ui/graph"), as = service("Maria Keller")
   const cls = g.classes.filter(c => c.status === "accepted" && c.instances).sort((a, b) => b.instances - a.instances)[0]
   const prop = g.properties.find(p => p.status === "accepted" && p.kind === "object" && p.facts)
@@ -29,8 +29,8 @@ async function busyTeam({ post, get, service }) {
   return { cls, prop, entity, facts, proposal: id, applied: done.id, child }
 }
 
-person(async ({ page, base, check, get, post, service, open, links }) => {
-  const { cls, prop, entity, facts, proposal, applied, child } = await busyTeam({ get, post, service })
+person(async ({ page, base, check, get, service, open, links }) => {
+  const { cls, prop, entity, facts, proposal, applied, child } = await busyTeam({ get, service })
   const docs = (await get("/ui/documents?limit=5")).items, relation = facts.find(f => f.object)
   const screens = ["overview", "entities", `entities/${entity.id}`, "facts?state=all", `item/fact/${facts[0].id}`, "sources", `sources/${docs[0].id}`, "live", "live/new",
     "ontology", `ontology/${cls.id}`, `ontology/${child.id}`, `ontology/${prop.id}`, "ontology?version=0.1.0", "glossary", "merge", `merge?source=${cls.id}`, `merge?source=${cls.id}&target=${child.id}`, "standards", "reasoner", "inbox", "alerts",

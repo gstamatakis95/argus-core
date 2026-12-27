@@ -135,7 +135,7 @@ async function tests({ page, open, here, calm, press, button, field, dialog, say
 }
 
 // ---- live documents ----
-async function live({ page, open, here, calm, press, button, field, link, dialog, says, unfold, closes, links, check, get }) {
+async function live({ page, open, here, calm, press, link, dialog, says, unfold, closes, links, check, get }) {
   const f = await plan(get), parts = page.locator(".ld-part"), titles = () => parts.locator("[name=title]").evaluateAll(l => l.map(i => i.value))
   const input = name => page.locator(`.ld-describe [name="${name}"]`)
   await links(() => open("live"))
@@ -219,7 +219,6 @@ async function live({ page, open, here, calm, press, button, field, link, dialog
   await links(() => open("live"))
   await reader()
   await closes("deleting a document", () => press("Delete"))
-  void field
 }
 
 // ---- ask ----

@@ -22,6 +22,8 @@ person(async ({ page, open, here, press, button, field, says, saved, settled, ca
     await check(`the filter ${name}`, async () => here().includes(`show=${show}`))
   }
   await press(/^All/, page.locator(".al-tools"))
+  await check("the filter All", () => !here().includes("show="))
+  await settled()
   await field("Kind").selectOption("property")
   await check("only properties", async () => await rows.count() === (await elements()).filter(e => e.kind === "property").length)
   await field("Kind").selectOption("")

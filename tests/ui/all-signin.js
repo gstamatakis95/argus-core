@@ -32,7 +32,19 @@ async function door({ page, base, open, press, field, link, unfold, check }) {
   await page.evaluate(() => sessionStorage.clear())
   await page.reload()
   await signIn({ page, base, link }, "Ann")
-  await check("Ann is in", async () => /ann/i.test(await page.locator(".rail .ident").innerText()))
+  const ident = page.locator(".rail .ident"), thread = page.locator(".ak-thread")
+  await check("Ann is in", async () => /ann/i.test(await ident.innerText()))
+
+  // her session ends while she asks, and she signs in again in the same tab
+  await open("ask")
+  await page.locator(".composer textarea").fill("A question of Ann")
+  await page.keyboard.press("Enter")
+  await thread.getByText("A question of Ann").first().waitFor()
+  await page.context().clearCookies()
+  await page.evaluate(() => { location.hash = "#/facts" })
+  await signIn({ page, base, link }, "Ann")
+  await open("ask")
+  await check("whoever signs in after a session has ended finds no conversation", async () => !await thread.getByText("A question of Ann").count())
 }
 
 // ---- workspaces, of an owner ----

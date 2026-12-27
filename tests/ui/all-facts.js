@@ -5,7 +5,7 @@
 //   node tests/ui/all-facts.js http://127.0.0.1:8767 [screenshot-dir]
 const person = require("./lib/person.js")
 
-person(async ({ page, open, here, button, link, field, dialog, press, says, leads, closes, saved, undo, settled, links, check, get, post, snap }) => {
+person(async ({ page, open, here, button, link, field, dialog, press, says, leads, closes, saved, undo, settled, links, check, get, snap }) => {
   const rows = page.locator("table.list tbody tr"), current = page.locator("tr.cur"), pager = page.locator(".pager .num")
   const query = () => Object.fromEntries(new URLSearchParams(here().split("?")[1]))
   const total = async q => (await get(`/ui/facts?limit=1&${q}`)).total

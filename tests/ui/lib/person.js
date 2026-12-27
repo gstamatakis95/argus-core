@@ -169,7 +169,7 @@ function hands(page) {
   const pretend = async (address, change) => {
     await page.route(address, async route => {
       const r = await route.fetch(), d = await r.json()
-      await route.fulfill({ response: r, json: change(d) || d })
+      await route.fulfill({ response: r, json: change(d) || d }).catch(() => {})   // the page has gone on
     })
     return () => page.unroute(address)
   }
