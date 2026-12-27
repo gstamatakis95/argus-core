@@ -78,7 +78,7 @@ function Suggestion({ s, on, pick, rowRef }) {
       ${note === null ? html`<button class="btn sm quiet" onClick=${() => setNote("")}>Add a note</button>`
         : html`<input class="field grow" ref=${af} value=${note} placeholder="A note the agent can read" aria-label="Note" onInput=${e => setNote(e.target.value)}/>`}
       ${note === null && html`<span class="help">${report ? "Closing it" : "Accepting"} ${ACCEPT_HELP[s.kind]}.</span>`}</div>`}
-    ${report && s.status === "accepted" && s.question && html`<p class="small"><button class="link" onClick=${() => setKeep(true)}>Save as test</button> <span class="dim">so you see whether argus gets it right from now on</span></p>`}
+    ${report && s.status === "accepted" && s.question && can("curate") && html`<p class="small"><button class="link" onClick=${() => setKeep(true)}>Save as test</button> <span class="dim">so you see whether argus gets it right from now on</span></p>`}
     ${keep && html`<${SaveAsTest} question=${s.question} answer=${s.answer || ""} onClose=${() => setKeep(false)}/>`}
     ${result && s.proposed && !s.proposed.subject.new && html`<p class="small"><a class="link" href=${href("entities", s.proposed.subject.id)}>Open ${s.proposed.subject.name}</a></p>`}
   </article>`

@@ -92,6 +92,78 @@ async function looks({ arrives, service, check, get }) {
   await page.context().close()
 }
 
+// ---- the screens where a viewer reads what others decide ----
+const TESTS = "/argus.answertests.v1.AnswerTestsService/"
+
+// What a person can press or fill in on the page, by its name.
+const offered = page => page.locator(".page").evaluate(el => [...el.querySelectorAll("button, a.btn, input, select, textarea, .editable")]
+  .filter(x => x.getClientRects().length && !x.disabled)
+  .map(x => (x.getAttribute("aria-label") || x.innerText || x.placeholder || x.title || "").trim()))
+
+// Makes what the three screens show: a match that is decided, a rule with a failed run, a connection, a run of tests.
+async function material({ get, post, put }) {
+  const element = (await get("/ui/align")).elements.find(e => e.kind === "class" && Object.values(e.slots).some(s => s.state === "suggested"))
+  const vocab = Object.keys(element.slots).find(v => element.slots[v].state === "suggested"), { term } = element.slots[vocab].suggestion
+  await post("/ui/align/decide", { id: element.id, vocab, action: "accept", term, relation: "", note: "Agreed on the phone", reviewer: "George" })
+  await put("/ui/automations/connections/pager", { name: "pager", kind: "webhook", url: "https://example.com/hook" })
+  const steps = [{ name: "note", tool: "log:1.0.0@default", with: { text: "It changed" } }, { name: "pause", wait: "P30D", with: {} }]
+  const { source } = await post("/ui/automations/check", { form: { name: "looked-at", title: "Looked at", summary: "", kinds: ["argus.fact.added"], class: "", property: "", when: "", steps } })
+  await post("/ui/automations/rules", { source })
+  await post("/ui/automations/rules/looked-at/publish", { now: true })
+  const author = { kind: "AUTHOR_KIND_HUMAN", id: "George" }, set = await post(TESTS + "PutDataset", { name: "Looked at", author })
+  await post(TESTS + "PutQuestions", { datasetId: set.id, author, questions: [{ text: "Who founded nobody?", checks: { unknown: true } }] })
+  const run = await post(TESTS + "StartRun", { datasetId: set.id, namespace: "default", author })
+  return { element, vocab, set, run }
+}
+
+// Each place, how a person who may change it knows it, and what a viewer must not find there. The first list has to be
+// there for George, or the test would pass on an empty page.
+const places = ({ element, vocab, set, run }) => [
+  ["Standards", `standards/${element.id}?vocab=${vocab}`, element.label, ["Match again", /^Reject instead/, /^No equivalent in/, /^Accept .* for /, /^Search (?!argus)/, /^Add a note|^Agreed/]],
+  ["Automations", "automations", "Looked at", ["New rule"]],
+  ["one rule", "automations/looked-at", "Looked at", ["Pause", "Delete", "Try on past changes", "Add an action"]],
+  ["the runs of a rule", "automations/looked-at?tab=runs", "Waiting", ["Pause", "Delete", "Stop this run"], ".au-run"],
+  ["Connections", "automations?tab=connections", "pager", ["Change", "Disconnect", /^Connect /]],
+  ["Answer tests", "tests", "Looked at", ["Name of a new dataset"]],
+  ["one dataset", `tests/${set.id}`, "Who founded nobody?", ["Rename", "Delete", "Run", "Add question", "Import", "Change"]],
+  ["one run", `tests/${set.id}?run=${run.id}`, "Who founded nobody?", [/^It is /, "Why"], ".res-head"],
+]
+
+async function onlyReads({ arrives, get, post, put, check }) {
+  const made = await material({ get, post, put }), george = await arrives("George"), lena = await arrives("Lena Fischer"), refused = []
+  lena.page.on("response", r => r.status() === 403 && refused.push(r.url()))
+  const see = async (who, [, address, text, , fold]) => {
+    await who.open(address)
+    await who.page.locator(".page").getByText(text).first().waitFor()
+    if (fold) await who.page.locator(fold).first().click()
+    await who.calm()
+    return offered(who.page)
+  }
+  const has = (names, one) => names.some(n => typeof one === "string" ? n === one : one.test(n))
+  for (const place of places(made)) {
+    const [name, , , changes] = place, his = await see(george, place), hers = await see(lena, place)
+    const absent = changes.filter(c => !has(his, c)), left = changes.filter(c => has(hers, c))
+    await check(`${name}: George can change it`, !absent.length, `he does not find ${absent.join(", ")}`)
+    await check(`${name}: a viewer reads it and is offered no change`, !left.length, `she finds ${left.join(", ")}`)
+  }
+  await lena.open(`standards/${made.element.id}?vocab=${made.vocab}`)
+  await lena.page.locator(".al-state").waitFor()
+  for (const key of ["x", "n", "u", "a"]) await lena.page.keyboard.press(key)
+  await lena.calm()
+  const now = (await get("/ui/align")).elements.find(e => e.id === made.element.id).slots[made.vocab]
+  await check("the keys of Standards decide nothing for a viewer", now.state === "accepted" && !await lena.page.locator(".toast").count())
+  await lena.open("automations/looked-at")
+  await check("a viewer reads the file of a rule", async () => /It changed/.test(await lena.page.locator(".au-src").innerText()))
+  const picker = p => p.getByTestId("namespace-picker").innerText()
+  await check("a viewer is not offered a new namespace or a clone", async () => !/Clone|New namespace/.test(await picker(lena.page)))
+  await check("George is", async () => /New namespace[^]*Clone/.test(await picker(george.page)))
+  await lena.open("automations/new")
+  await check("a viewer who opens the address of a new rule is told why not", () => lena.page.getByText("You may read rules, not write them").count())
+  await check("nothing a viewer opened was refused", !refused.length, refused.join(", "))
+  await george.page.context().close()
+  await lena.page.context().close()
+}
+
 // ---- a phone ----
 async function phone({ arrives, check, get }) {
   const her = await arrives("Maria Keller", { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }), { page } = her
@@ -175,7 +247,7 @@ async function walk({ arrives, check, open }) {
 }
 
 person(async all => {
-  for (const part of [keyboard, looks, phone, walk]) {
+  for (const part of [keyboard, looks, onlyReads, phone, walk]) {
     console.log(`     ${part.name}`)
     await part(all)
   }

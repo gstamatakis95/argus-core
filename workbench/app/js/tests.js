@@ -1,12 +1,13 @@
 // Answer tests: datasets of questions with what a right answer looks like. Run one against a namespace, see which
 // answers are right, and compare two runs before and after a change. Datasets belong to the workspace, not to one
 // namespace.
-import { html, useState, useEffect, api, act, reviewer, useData, af, Loading, Modal, toast, href, go, plural, when, Empty } from "./ui.js"
+import { html, useState, useEffect, api, act, reviewer, useData, af, Loading, Modal, toast, href, go, plural, when, Empty, can } from "./ui.js"
 import { PageHead, askFirst, askText } from "./parts.js"
 import { currentNamespace } from "./namespace.js"
 import { service } from "./service.js"
 
 const call = service("argus.answertests.v1.AnswerTestsService")
+const mayWrite = () => can("curate")
 const author = () => ({ kind: "AUTHOR_KIND_HUMAN", id: reviewer() })
 const VERDICT = { VERDICT_RIGHT: ["right", "Right"], VERDICT_PARTLY: ["partly", "Partly right"], VERDICT_WRONG: ["wrong", "Wrong"], VERDICT_NOT_GRADED: ["open", "Not graded"] }
 const COUNTS = [["VERDICT_RIGHT", "right"], ["VERDICT_PARTLY", "partly"], ["VERDICT_WRONG", "wrong"], ["VERDICT_NOT_GRADED", "notGraded"]]
@@ -137,7 +138,8 @@ function Correct({ r }) {
   const [note, setNote] = useState("")
   const put = (verdict, done) => act(() => call("CorrectVerdict", { resultId: r.id, verdict, note, author: author() }), done)
   if (r.correction) return html`<div class="row small dim"><span>${r.correction.by?.id || "Someone"} said ${VERDICT[r.correction.verdict][1].toLowerCase()} ${when(r.correction.at)}${r.correction.note ? `: “${r.correction.note}”` : ""}. It was graded ${VERDICT[r.graded][1].toLowerCase()}.</span>
-    <button class="btn sm" onClick=${() => put("VERDICT_UNSPECIFIED", "The graded verdict counts again")}>Take back</button></div>`
+    ${mayWrite() && html`<button class="btn sm" onClick=${() => put("VERDICT_UNSPECIFIED", "The graded verdict counts again")}>Take back</button>`}</div>`
+  if (!mayWrite()) return null
   return html`<div class="row"><span class="small dim">Not what you think?</span>${COUNTS.slice(0, 3).filter(([v]) => v !== r.graded).map(([v]) => html`<button class="btn sm" onClick=${() => put(v, "Your verdict counts now")}>It is ${VERDICT[v][1].toLowerCase()}</button>`)}
     <input class="field grow" value=${note} placeholder="Why, if you like" aria-label="Why" onInput=${e => setNote(e.target.value)}/></div>`
 }
@@ -171,7 +173,7 @@ function RunView({ dataset, runs, id, only }) {
     const t = run.totals || {}, shown = results.filter(r => !only || (r.done && r.verdict === only)), others = runs.filter(r => r.id !== id && !running(r))
     return html`<div class="stack"><a class="link small" href=${href("tests", dataset.id, { tab: "runs" })}>All runs of ${dataset.name}</a>
       <section class="panel"><div class="body stack"><div class="row"><h2 class="grow">Run on ${run.namespace}</h2>
-          ${live ? html`<button class="btn" onClick=${cancel}>Stop</button>` : others.length > 0 && html`<select class="field" aria-label="Compare with" value="" onChange=${e => go("tests", dataset.id, { before: e.target.value, after: id })}><option value="">Compare with</option>${others.map(r => html`<option value=${r.id}>${r.namespace}, ${when(r.startedAt)}</option>`)}</select>`}</div>
+          ${live ? mayWrite() && html`<button class="btn" onClick=${cancel}>Stop</button>` : others.length > 0 && html`<select class="field" aria-label="Compare with" value="" onChange=${e => go("tests", dataset.id, { before: e.target.value, after: id })}><option value="">Compare with</option>${others.map(r => html`<option value=${r.id}>${r.namespace}, ${when(r.startedAt)}</option>`)}</select>`}</div>
         <${Score} run=${run}/>
         <p class="small dim">Started ${when(run.startedAt)} by ${run.by?.id || "someone"}. ${run.state === "RUN_STATE_CANCELLED" ? "Stopped early. " : ""}${run.graderModel ? `Graded by ${run.graderModel}.` : "No model graded it."} It cost ${money(run.spendUsd)} of ${money(run.budgetUsd)}.${t.byModel ? ` People changed ${t.corrected || 0} of the ${plural(t.byModel, "verdict")} a model gave.` : ""}</p>
         ${run.baselineRunId && !live && html`<p><a class="link" href=${href("tests", dataset.id, { before: run.baselineRunId, after: id })}>See what changed since the run it is compared with</a></p>`}</div></section>
@@ -228,11 +230,13 @@ Who founded Acme Corp?,,,yes</pre>
 function Questions({ dataset, data, onEdit, onImport }) {
   const { questions = [], hidden } = data
   const drop = async q => await askFirst("Delete this question?", `“${q.text}” Earlier runs keep their results.`, "Delete the question") && act(() => call("DeleteQuestions", { datasetId: dataset.id, ids: [q.id], author: author() }), "Question deleted")
+  const may = mayWrite()
+  if (!questions.length && !hidden && !may) return html`<${Empty} title="No questions yet">Somebody who may review can write one.<//>`
   if (!questions.length && !hidden) return html`<${Empty} title="No questions yet">Write one, import a file, or choose “Save as test” under an answer on the Ask screen.
     <div class="row mt2"><button class="btn primary" onClick=${() => onEdit(null)}>Add a question</button><button class="btn" onClick=${onImport}>Import a file</button></div><//>`
   return html`<div><div class="panel tscroll"><table class="list"><thead><tr><th>Question</th><th>What is right</th><th></th></tr></thead><tbody>${questions.map(q => html`<tr data-id=${q.id}>
       <td>${q.text}<div class="row small">${q.about && html`<span class="tag" title="Only people who may ask there see it">only ${q.about}</span>`}${q.asOf && html`<span class="tag">as of ${q.asOf}</span>`}${(q.tags || []).map(t => html`<span class="tag why">${t}</span>`)}</div></td>
-      <td class="dim">${expectation(q)}</td><td class="decide r"><button class="btn sm" onClick=${() => onEdit(q)}>Change</button> <button class="btn sm quiet" onClick=${() => drop(q)}>Delete</button></td></tr>`)}</tbody></table></div>
+      <td class="dim">${expectation(q)}</td><td class="decide r">${may && html`<button class="btn sm" onClick=${() => onEdit(q)}>Change</button> <button class="btn sm quiet" onClick=${() => drop(q)}>Delete</button>`}</td></tr>`)}</tbody></table></div>
     <${Hidden} n=${hidden}/></div>`
 }
 
@@ -264,11 +268,11 @@ function DatasetView({ id, query }) {
       : query.before ? html`<${CompareView} dataset=${dataset} before=${query.before} after=${query.after}/>`
       : html`<div class="toolbar"><div class="seg"><button aria-pressed=${tab === "questions"} onClick=${() => go("tests", id)}>Questions<span class="n">${(qs.questions || []).length}</span></button>
             <button aria-pressed=${tab === "runs"} onClick=${() => go("tests", id, { tab: "runs" })}>Runs<span class="n">${runs.length}</span></button></div><span class="grow"></span>
-          ${tab === "questions" && html`<button class="btn" onClick=${() => setDialog({ edit: null })}>Add question</button><button class="btn" onClick=${() => setDialog("import")}>Import</button>`}</div>
+          ${mayWrite() && tab === "questions" && html`<button class="btn" onClick=${() => setDialog({ edit: null })}>Add question</button><button class="btn" onClick=${() => setDialog("import")}>Import</button>`}</div>
         ${tab === "runs" ? html`<${RunList} dataset=${dataset} runs=${runs}/>` : html`<${Questions} dataset=${dataset} data=${qs} onEdit=${q => setDialog({ edit: q })} onImport=${() => setDialog("import")}/>`}`
     return html`<div class="tests"><${PageHead} title=${dataset.name} back=${[["Answer tests", href("tests")]]}>
-        <button class="btn quiet" onClick=${rename}>Rename</button><button class="btn quiet" onClick=${drop}>Delete</button>
-        <button class="btn primary" disabled=${!(qs.questions || []).length} onClick=${() => setDialog("run")}>Run</button><//>${inner}
+        ${mayWrite() && html`<button class="btn quiet" onClick=${rename}>Rename</button><button class="btn quiet" onClick=${drop}>Delete</button>
+        <button class="btn primary" disabled=${!(qs.questions || []).length} onClick=${() => setDialog("run")}>Run</button>`}<//>${inner}
       ${dialog === "run" ? html`<${RunDialog} dataset=${dataset} runs=${runs} onClose=${close}/>` : dialog === "import" ? html`<${Importer} dataset=${dataset} onClose=${close}/>`
         : dialog && html`<${QuestionDialog} dataset=${dataset} q=${dialog.edit} onClose=${close}/>`}</div>` }}<//>`
 }
@@ -282,11 +286,11 @@ function Datasets() {
     if (d) go("tests", d.id)
   }
   return html`<div class="tests"><${PageHead} title="Answer tests" lede="Write down questions with what a right answer looks like. Run them after a change and see which answers got worse."/>
-    <form class="toolbar" onSubmit=${add}><input class="field" name="new" value=${name} placeholder="Name of a new dataset" aria-label="Name of a new dataset" onInput=${e => setName(e.target.value)}/><button class="btn primary" disabled=${!name.trim()}>Add dataset</button></form>
+    ${mayWrite() && html`<form class="toolbar" onSubmit=${add}><input class="field" name="new" value=${name} placeholder="Name of a new dataset" aria-label="Name of a new dataset" onInput=${e => setName(e.target.value)}/><button class="btn primary" disabled=${!name.trim()}>Add dataset</button></form>`}
     <${Loading} state=${state}>${({ datasets = [] }) => datasets.length ? html`<div class="panel tscroll"><table class="list"><thead><tr><th>Dataset</th><th class="r">Questions</th><th>Last run</th></tr></thead><tbody>${datasets.map(d => html`<tr data-id=${d.id}>
         <td><a class="link" href=${href("tests", d.id)}><b>${d.name}</b></a></td><td class="r num">${d.questions || 0}</td>
         <td>${d.lastRun ? html`<a href=${href("tests", d.id, { run: d.lastRun.id })}><${Score} run=${d.lastRun}/><span class="faint small">on ${d.lastRun.namespace}, ${when(d.lastRun.startedAt)}</span></a>` : html`<span class="faint">Not run yet</span>`}</td></tr>`)}</tbody></table></div>`
-      : html`<${Empty} title="No datasets yet">Name one above, then add questions by hand, from a file, or from an answer on the Ask screen.<//>`}<//></div>`
+      : html`<${Empty} title="No datasets yet">${mayWrite() ? "Name one above, then add questions by hand, from a file, or from an answer on the Ask screen." : "Somebody who may review can add one."}<//>`}<//></div>`
 }
 
 export const TestsView = ({ id, query }) => id ? html`<${DatasetView} id=${id} query=${query} key=${id}/>` : html`<${Datasets}/>`
