@@ -1,7 +1,7 @@
 // Ask the graph: a question in plain words, an answer whose every sentence points at numbered facts, and beside
 // it those facts with the words of their sources. The answer also says how the question was read (which
 // entities, which property, which day in the world, which moment of our knowledge) and lets a person change it.
-import { html, useState, useEffect, useRef, useCallback, api, bus, useData, useOutside, href, timeView, Status, Conf, Quote, toast, Empty, factHref } from "./ui.js"
+import { html, useState, useEffect, useRef, useCallback, api, bus, useData, useOutside, href, timeView, Status, Conf, Quote, toast, Empty, factHref, can } from "./ui.js"
 import { PageHead } from "./parts.js"
 import { FactHistory } from "./changelog.js"
 import { SaveAsTest } from "./tests.js"
@@ -289,7 +289,7 @@ function Turn({ t, onAsk, last }) {
           ${(a.interpretation.valid.at || a.interpretation.known.at) && html`<button class="link" onClick=${moveAll} title="Move every screen of the workbench to this point in time">Open the workbench at this point</button>`}
           <button class="link" aria-expanded=${trace} onClick=${() => setTrace(!trace)}>How this was found</button>
           <button class="link" onClick=${copy}>Copy</button>
-          <button class="link" onClick=${() => setKeep(true)} title="Ask this again after changes and see if the answer is still right">Save as test</button>
+          ${can("curate") && html`<button class="link" onClick=${() => setKeep(true)} title="Ask this again after changes and see if the answer is still right">Save as test</button>`}
         </footer>
         ${keep && html`<${SaveAsTest} question=${t.q} answer=${a.answer} right unknown=${a.status === "none"} asOf=${(a.interpretation.valid.at || "").slice(0, 10)} onClose=${() => setKeep(false)}
           facts=${a.citations.filter(c => c.kind === "fact" && !ROLE[c.role] && c.stance === "asserted").slice(0, 20).map(c => ({ subject: c.subject?.name, property: c.property.label, value: c.object ? c.object.name : String(c.value ?? "") }))}/>`}

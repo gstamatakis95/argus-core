@@ -2,7 +2,7 @@
 // and history). The choice is a cookie, which a page reads once when it opens (ui.js) and then names in every request. A
 // tab that is open already therefore stays in its namespace when another tab chooses one. On the hosted service the tenant comes from sign-in. Here it is always the default one. A namespace
 // can be cloned from here, and a sample opened (samples.js), as it is now or as it was known at earlier moments, one clone per moment.
-import { html, useState, useEffect, useRef, api, toast, timeView, plural, bus, Modal, namespace, forget } from "./ui.js"
+import { html, useState, useEffect, useRef, api, toast, timeView, plural, bus, Modal, namespace, forget, can } from "./ui.js"
 
 const COOKIE = "argus_ns"
 export const currentNamespace = () => namespace
@@ -156,9 +156,9 @@ export function NamespacePicker() {
       : html`<select id="ns-select" data-testid="namespace-select" value=${data.current}
           onChange=${e => e.target.value === "+" ? setAdding(true) : choose(e.target.value)}>
           ${shown.map(n => html`<option value=${n.name} disabled=${!!FILLING[n.state]}>${n.title}${FILLING[n.state] ? ` (${FILLING[n.state]})` : ""}</option>`)}
-          <option value="+">New namespace…</option>
+          ${can("steward") && html`<option value="+">New namespace…</option>`}
         </select>
-        <button class="plain ns-clone" type="button" data-testid="namespace-clone" onClick=${() => setCloning(true)} title="Copy this namespace, as it is now or as it was">Clone</button>
+        ${can("steward") && html`<button class="plain ns-clone" type="button" data-testid="namespace-clone" onClick=${() => setCloning(true)} title="Copy this namespace, as it is now or as it was">Clone</button>`}
         <button class="plain ns-clone" type="button" data-testid="samples-open" onClick=${() => bus.emit("samples")} title="A ready made namespace to look around in">Explore a sample</button>`}
     ${here?.cloned_from && html`<span class="ns-origin" data-testid="namespace-origin">Cloned from ${here.cloned_from} as known ${moment(here.as_of)}</span>`}
   </div>
