@@ -56,14 +56,17 @@ func Open(ctx context.Context, url, schema string) (*DB, error) {
 }
 
 // ensureSchema creates the schema when it is missing, so a role without CREATE rights can open one that exists.
+// Two of these statements at once can fail in Postgres, so it runs under the lock of the migrations.
 func ensureSchema(ctx context.Context, pool *pgxpool.Pool, schema string) error {
 	var exists bool
 	err := pool.QueryRow(ctx, "SELECT EXISTS (SELECT FROM pg_namespace WHERE nspname = $1)", schema).Scan(&exists)
 	if err != nil || exists {
 		return err
 	}
-	_, err = pool.Exec(ctx, "CREATE SCHEMA IF NOT EXISTS "+quote(schema))
-	return err
+	return alone(ctx, pool, func(conn *pgx.Conn) error {
+		_, err := conn.Exec(ctx, "CREATE SCHEMA IF NOT EXISTS "+quote(schema))
+		return err
+	})
 }
 
 // Engine is postgresql.

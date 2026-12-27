@@ -61,8 +61,10 @@ func (k *Knowledge) RejectFact(ctx context.Context, id, reviewer, why, reason st
 		if err := k.reject(ctx, a, reviewer, why); err != nil {
 			return err
 		}
-		_, err := k.OnFactsRemoved(ctx, []string{id}, reviewer)
-		return err
+		if _, err := k.OnFactsRemoved(ctx, []string{id}, reviewer); err != nil {
+			return err
+		}
+		return k.settleEnds(ctx, a)
 	})
 }
 

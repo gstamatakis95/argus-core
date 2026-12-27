@@ -50,7 +50,7 @@ A model can also find a time in another sentence, or in the answer of the other 
 
 A source without a date, or with one that is not on the calendar, gets the date of its file, or else the day it was added.
 
-For something that has one value at a time, such as a plan, a new value ends the old one on the day the new one starts. The order in which files arrive does not matter. An end that a source states, that a denial gives or that a person sets stays where it is when a neighbouring value moves. Accepting an older value puts it before the current one and does not end it. Rejecting a value brings back what it had ended.
+For something that has one value at a time, such as a plan, a new value ends the old one on the day the new one starts. The order in which files arrive does not matter. An end that a source states, that a denial gives or that a person sets stays where it is when a neighbouring value moves. Accepting an older value puts it before the current one and does not end it. Rejecting a value brings back what it had ended. A value without a date that you accept holds from that day, so it ends the one before it.
 
 A thing can end and start again. "They use it", "they no longer use it" and a later "they use it" are three periods, each with its own sources.
 
@@ -60,7 +60,7 @@ A document can say from when to when it holds, and which earlier documents it ca
 
 ## Deleting a source
 
-Deleting a document also withdraws the facts that have no other source. A look at an earlier day still shows them. Adding `purge=true` destroys the text for good, together with its quotes, the values that only this document gave and every summary that quotes it, in all earlier versions too. The names of entities stay, and so does what a person wrote or confirmed. The name of the file stays too, because it is the reference of the source, so do not put a secret in it. It is the only operation in Argus that destroys information.
+Deleting a document also withdraws the facts that have no other source. A look at an earlier day still shows them. Adding `purge=true` destroys the text for good, together with its quotes (also those in the [review](review.md) and behind the classes and properties that discovery proposed), the values that only this document gave and every summary that quotes it, in all earlier versions too. The names of entities stay, and so does what a person wrote or confirmed. The name of the file stays too, because it is the reference of the source, so do not put a secret in it. It is the only operation in Argus that destroys information.
 
 ## Read more
 

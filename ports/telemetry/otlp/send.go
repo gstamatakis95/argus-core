@@ -1,5 +1,5 @@
-// Sending: one request at a time for traces and one for metrics, again after a pause when the receiver says that it is
-// busy, and given up after half a minute.
+// Sending: one request at a time for traces and one for metrics, again after a pause when the receiver is busy or the
+// connection broke, and given up after half a minute.
 
 package otlp
 
@@ -8,10 +8,12 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"math/rand/v2"
+	"net"
 	"net/http"
 	"slices"
 	"strconv"
@@ -97,7 +99,7 @@ func (s *sender) post(ctx context.Context, path string, raw []byte) (again bool,
 	req.Header.Set("Content-Type", "application/json")
 	res, err := s.client.Do(req)
 	if err != nil {
-		return false, 0, err
+		return broken(err), 0, err
 	}
 	defer func() { _ = res.Body.Close() }()
 	said, _ := io.ReadAll(io.LimitReader(res.Body, mostRead))
@@ -106,6 +108,19 @@ func (s *sender) post(ctx context.Context, path string, raw []byte) (again bool,
 	}
 	return slices.Contains(busy, res.StatusCode), retryAfter(res.Header.Get("Retry-After")),
 		fmt.Errorf("%s answered %s: %s", path, res.Status, said[:min(len(said), 300)])
+}
+
+// broken tells whether a request failed for want of a connection, as it does while a receiver starts again. A
+// certificate that is not trusted stays so, and is no such error.
+func broken(err error) bool {
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		return true
+	}
+	if late, ok := errors.AsType[net.Error](err); ok && late.Timeout() {
+		return true
+	}
+	op, ok := errors.AsType[*net.OpError](err)
+	return ok && slices.Contains([]string{"dial", "read", "write"}, op.Op)
 }
 
 // retryAfter reads how long a receiver asks to wait, in seconds or until a moment.

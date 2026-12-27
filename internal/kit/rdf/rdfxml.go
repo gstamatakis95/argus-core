@@ -21,6 +21,26 @@ type xmlReader struct {
 	g     *Graph
 	nodes map[string]Term
 	ids   map[string]bool
+	names names
+	err   error // what is wrong with the names, said when the document is read
+}
+
+// name is a term for a name put together from its namespace.
+func (x *xmlReader) name(space, local string) Term {
+	return x.checked(x.names.keep(space + local))
+}
+
+// resolve is a term for a reference.
+func (x *xmlReader) resolve(base, ref string) Term {
+	return x.checked(x.names.resolve(base, ref))
+}
+
+// checked is a term for a name, and keeps the first error.
+func (x *xmlReader) checked(name string, err error) Term {
+	if x.err == nil {
+		x.err = err
+	}
+	return I(name)
 }
 
 // ReadRDFXML reads an RDF/XML document. Relative IRIs resolve against base.
@@ -35,19 +55,31 @@ func ReadRDFXML(text, base string) (*Graph, error) {
 			x.g.Bind(p, ns)
 		}
 	}
-	if root.name() != RDF+"RDF" {
+	err = x.document(root)
+	if x.err != nil {
+		return nil, x.err
+	}
+	if err != nil {
+		return nil, err
+	}
+	return x.g, nil
+}
+
+// document reads the nodes of a document, which may be a single one.
+func (x *xmlReader) document(root *element) error {
+	if x.name(root.space, root.local) != I(RDF+"RDF") {
 		_, err := x.node(root)
-		return x.g, err
+		return err
 	}
 	if strings.TrimSpace(root.text()) != "" {
-		return nil, fmt.Errorf("there is text directly inside %s", root.raw)
+		return fmt.Errorf("there is text directly inside %s", root.raw)
 	}
 	for _, e := range root.elements() {
 		if _, err := x.node(e); err != nil {
-			return nil, err
+			return err
 		}
 	}
-	return x.g, nil
+	return nil
 }
 
 // syntax splits the attributes of an element into those of the syntax, by local name, and those that say something.
@@ -102,12 +134,15 @@ func ncName(s string) bool {
 
 // id is the IRI an rdf:ID stands for. The same ID cannot be used twice.
 func (x *xmlReader) id(e *element, v string) (Term, error) {
-	iri := resolveIRI(e.base, "#"+v)
-	if !ncName(v) || x.ids[iri] {
+	iri := x.resolve(e.base, "#"+v)
+	if x.err != nil {
+		return iri, x.err
+	}
+	if !ncName(v) || x.ids[iri.Value] {
 		return Term{}, fmt.Errorf("rdf:ID %q is not a name, or is used twice", v)
 	}
-	x.ids[iri] = true
-	return I(iri), nil
+	x.ids[iri.Value] = true
+	return iri, nil
 }
 
 // nodeID is the blank node an rdf:nodeID stands for.
@@ -137,8 +172,8 @@ func (x *xmlReader) node(e *element) (Term, error) {
 	if err != nil {
 		return s, err
 	}
-	if e.name() != RDF+"Description" {
-		x.g.Add(s, I(RDF+"type"), I(e.name()))
+	if t := x.name(e.space, e.local); t != I(RDF+"Description") {
+		x.g.Add(s, I(RDF+"type"), t)
 	}
 	x.say(e, s, said)
 	return s, x.properties(e, s)
@@ -156,7 +191,7 @@ func (x *xmlReader) naming(e *element, known map[string]string) (Term, error) {
 		return x.nodeID(v)
 	}
 	if v, ok := known["about"]; ok {
-		return I(resolveIRI(e.base, v)), nil
+		return x.resolve(e.base, v), nil
 	}
 	return x.g.NewBNode(), nil
 }
@@ -164,11 +199,12 @@ func (x *xmlReader) naming(e *element, known map[string]string) (Term, error) {
 // say adds what the attributes of an element say about a subject.
 func (x *xmlReader) say(e *element, s Term, said []attr) {
 	for _, a := range said {
-		if a.space+a.local == RDF+"type" {
-			x.g.Add(s, I(RDF+"type"), I(resolveIRI(e.base, a.value)))
+		p := x.name(a.space, a.local)
+		if p == I(RDF+"type") {
+			x.g.Add(s, p, x.resolve(e.base, a.value))
 			continue
 		}
-		x.g.Add(s, I(a.space+a.local), Term{Kind: Literal, Value: a.value, Lang: e.lang})
+		x.g.Add(s, p, Term{Kind: Literal, Value: a.value, Lang: e.lang})
 	}
 }
 
@@ -182,8 +218,8 @@ func (x *xmlReader) properties(e *element, s Term) error {
 		if reserved(p, "Description") {
 			return fmt.Errorf("%s cannot be a property", p.raw)
 		}
-		pred := I(p.name())
-		if p.name() == RDF+"li" {
+		pred := x.name(p.space, p.local)
+		if pred == I(RDF+"li") {
 			li++
 			pred = I(RDF + "_" + strconv.Itoa(li))
 		}
@@ -239,7 +275,7 @@ func (x *xmlReader) value(p *element, known map[string]string, said []attr) (Ter
 		return x.reference(p, known, said)
 	}
 	if len(kids) == 0 {
-		return textValue(p, dt), nil
+		return x.textValue(p, dt), nil
 	}
 	if len(kids) > 1 || typed || strings.TrimSpace(p.text()) != "" {
 		return Term{}, fmt.Errorf("%s must hold one node or text", p.raw)
@@ -248,12 +284,12 @@ func (x *xmlReader) value(p *element, known map[string]string, said []attr) (Ter
 }
 
 // textValue is the literal a property element with text holds.
-func textValue(p *element, datatype string) Term {
+func (x *xmlReader) textValue(p *element, datatype string) Term {
 	if datatype == "" {
 		return Term{Kind: Literal, Value: p.text(), Lang: p.lang}
 	}
-	if t := resolveIRI(p.base, datatype); t != XSD+"string" {
-		return Typed(p.text(), t)
+	if t := x.resolve(p.base, datatype); t != I(XSD+"string") {
+		return Typed(p.text(), t.Value)
 	}
 	return L(p.text())
 }
@@ -267,7 +303,7 @@ func (x *xmlReader) reference(p *element, known map[string]string, said []attr) 
 	case resource && node:
 		return o, fmt.Errorf("%s has rdf:resource and rdf:nodeID", p.raw)
 	case resource:
-		o = I(resolveIRI(p.base, v))
+		o = x.resolve(p.base, v)
 	case node:
 		var err error
 		if o, err = x.nodeID(id); err != nil {
@@ -306,5 +342,5 @@ func (x *xmlReader) parsed(p *element, known map[string]string, said []attr) (Te
 	}
 	var b strings.Builder
 	p.inner(&b, nil)
-	return Typed(b.String(), RDF+"XMLLiteral"), nil
+	return Typed(b.String(), RDF+"XMLLiteral"), x.names.count(b.Len())
 }

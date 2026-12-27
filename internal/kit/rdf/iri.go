@@ -4,6 +4,7 @@
 package rdf
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -68,6 +69,55 @@ func dotless(path string) string {
 		}
 	}
 	return strings.Join(out, "/")
+}
+
+const (
+	// maxName is the longest namespace or base, which is repeated in every name under it.
+	maxName = 2000
+	// maxNames is how much text the names of a document may take that are longer than what is written there.
+	maxNames = 64 << 20
+)
+
+// errNames is the answer to a document with more.
+var errNames = errors.New("the names of the document take more than " + strconv.Itoa(maxNames>>20) + " MB")
+
+// names keeps each name that a reader puts together from a namespace or a base once, and counts them. A short document
+// can name a long namespace any number of times.
+type names struct {
+	made map[string]string
+	size int
+}
+
+// keep returns the one copy of a name.
+func (n *names) keep(name string) (string, error) {
+	if known, ok := n.made[name]; ok {
+		return known, nil
+	}
+	if err := n.count(len(name)); err != nil {
+		return "", err
+	}
+	if n.made == nil {
+		n.made = map[string]string{}
+	}
+	n.made[name] = name
+	return name, nil
+}
+
+// count adds text to the names.
+func (n *names) count(letters int) error {
+	if n.size += letters; n.size > maxNames {
+		return errNames
+	}
+	return nil
+}
+
+// resolve is resolveIRI for the reference of a document. One that is absolute is in the document already.
+func (n *names) resolve(base, ref string) (string, error) {
+	iri := resolveIRI(base, ref)
+	if iri == ref {
+		return ref, nil
+	}
+	return n.keep(iri)
 }
 
 // NotInID tells whether a character may not stand in the id of a new element: those an IRI cannot have, and the

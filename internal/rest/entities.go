@@ -318,14 +318,9 @@ func (w *wb) entityDocs(id string) ([]map[string]any, error) {
 
 // duplicates are the active entities whose names are close to one's, unless people kept them apart.
 func (w *wb) duplicates(e store.Row) ([]map[string]any, error) {
-	rules, err := w.r.ActiveRules(w.ctx, "cannot_link")
+	apart, err := w.k.KeptApart(w.ctx)
 	if err != nil {
 		return nil, err
-	}
-	apart := map[[2]string]bool{}
-	for _, r := range rules {
-		a, b := loose.Show(r.Payload["a"]), loose.Show(r.Payload["b"])
-		apart[[2]string{a, b}], apart[[2]string{b, a}] = true, true
 	}
 	id, cid := store.Str(e, "id"), store.Str(e, "class_id")
 	namesA := append([]string{store.Str(e, "name")}, strList(e["aliases"])...)

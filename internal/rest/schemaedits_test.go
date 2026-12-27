@@ -20,6 +20,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/registry"
 )
 
@@ -44,12 +45,24 @@ func TestOnlyAppliedOpsMoveData(t *testing.T) {
 		l.held())
 }
 
-// TestAChangeThatMovesDataIsNotPlanned asks for a merge on a later day, at once and as a proposal.
+// TestAChangeThatMovesDataIsNotPlanned asks for a merge on a later day, at once, as a proposal, as a
+// correction of what discovery did and in a draft.
 func TestAChangeThatMovesDataIsNotPlanned(t *testing.T) {
 	l := twins(t)
 	op := map[string]any{"op": "merge", "source": "cls_client", "target": "cls_account", "effective": "2099-01-01"}
 	l.do(400, "POST", "/ontology/ops", nil, map[string]any{"ops": []any{op}})
 	l.do(400, "POST", "/ui/team/proposals", nil, map[string]any{"title": "Later", "ops": []any{op}})
+	cs, row := l.discovered(registry.Op{"op": "add_alias", "target": "cls_client", "alias": "buyer"})
+	l.do(400, "POST", "/changesets/"+cs+"/decisions", nil, map[string]any{"decisions": []any{
+		map[string]any{"op_id": row, "action": "edit", "op": op}}})
+	w := l.wb()
+	draft, err := w.reg.St.Insert(w.ctx, registry.ChangeSets, store.Row{"status": "proposed", "kind": "curator",
+		"author": "curator", "base_version": w.o.VersionString()})
+	l.want(err == nil, "draft: %v", err)
+	_, err = w.reg.St.Insert(w.ctx, registry.ChangeOps, store.Row{"changeset_id": draft, "idx": 0, "op": op,
+		"status": "proposed", "confidence": 1.0, "support": 0, "evidence": []any{}})
+	l.want(err == nil, "op of the draft: %v", err)
+	l.do(400, "POST", "/curator/"+draft+"/apply", nil, nil)
 	l.want(l.held() == apart, "held: %s", l.held())
 }
 
@@ -78,7 +91,7 @@ func TestAnUndoneRetirementTakesEntitiesFromTheParent(t *testing.T) {
 	l.want(l.held() == apart, "undone: %s", l.held())
 }
 
-// failing is a memory database that refuses to change entities while it is told to.
+// failing is a database that refuses to change entities while it is told to.
 type failing struct {
 	db.DB
 	now *atomic.Bool
@@ -106,7 +119,7 @@ func (x failingTx) Update(ctx context.Context, t *db.Table, w expr.Expr, vals db
 // TestAnEditThatFailsHalfWayLeavesNothing breaks a merge after the ontology changed and before the entities moved.
 func TestAnEditThatFailsHalfWayLeavesNothing(t *testing.T) {
 	broken := &atomic.Bool{}
-	overMemory(t, func(d db.DB) db.DB { return failing{d, broken} })
+	layered(t, func(d db.DB) db.DB { return failing{d, broken} })
 	l := twins(t)
 	op := map[string]any{"op": "merge", "source": "cls_client", "target": "cls_account"}
 	broken.Store(true)
@@ -179,6 +192,53 @@ func (l client) discovered(op registry.Op) (string, string) {
 	return cs, row
 }
 
+// TestAnUndoneRetirementLeavesOutWhatLostItsSource deletes the only source of a fact while its property and class are
+// retired, and undoes the retirement.
+func TestAnUndoneRetirementLeavesOutWhatLostItsSource(t *testing.T) {
+	for _, purge := range []bool{false, true} {
+		l := twins(t)
+		w := l.wb()
+		made := func(id string, err error) string {
+			l.want(err == nil, "%v", err)
+			return id
+		}
+		eid := made(w.k.AddEntity(w.ctx, knowledge.NewEntity{ClassID: "cls_client", Name: "Initech"}))
+		fid := made(w.k.WriteFact(w.ctx, knowledge.FactIn{SubjectID: eid, PropertyID: "prp_places", Value: "77",
+			Confidence: 0.9, Evidence: []knowledge.Span{{DocID: "doc_x", End: 2, Quote: "77"}}},
+			knowledge.WriteStats{}))
+		cs := l.ops(map[string]any{"op": "deprecate", "target": "prp_places"},
+			map[string]any{"op": "deprecate", "target": "cls_client"})["changeset_id"]
+		_, err := w.k.SourcesRemoved(w.ctx, []string{"doc_x"}, "x", "human", "ann", purge)
+		l.want(err == nil, "%v", err)
+		l.revert(cs)
+		for id, want := range map[string]string{fid: "retracted", eid: "orphaned"} {
+			table := map[string]*store.Table{fid: knowledge.Assertions, eid: knowledge.Entities}[id]
+			row, err := l.wb().k.Store().Get(w.ctx, table, id)
+			l.want(err == nil && row["status"] == want, "purge %v: %s is %v, want %s", purge, table.Name, row["status"],
+				want)
+		}
+	}
+}
+
+// TestAPurgeTakesTheQuotesOfDiscovery reads documents, runs discovery and purges them all.
+func TestAPurgeTakesTheQuotesOfDiscovery(t *testing.T) {
+	l := loaded(t)
+	for _, d := range l.list("/documents", nil) {
+		l.do(200, "DELETE", fmt.Sprintf("/documents/%v", d["id"]), map[string]string{"purge": "true"}, nil)
+	}
+	w := l.wb()
+	rows, err := w.reg.St.RawRows(w.ctx, registry.ChangeOps, store.Query{})
+	l.want(err == nil && len(rows) > 0, "%d ops, %v", len(rows), err)
+	past, err := w.reg.St.RawRows(w.ctx, store.Versions, store.Query{Where: expr.Eq("kind", registry.ChangeOps.Name)})
+	l.want(err == nil && len(past) > 0, "%d versions, %v", len(past), err)
+	for _, r := range past {
+		rows = append(rows, store.Map(r, "data"))
+	}
+	for _, r := range rows {
+		l.want(len(store.List(r, "evidence")) == 0, "still quoted: %v", r["evidence"])
+	}
+}
+
 // TestRejectingAnAgentsChangeKeepsAPersonsLaterOne rejects a parent that discovery set, once as it was left and once
 // after a person chose another one.
 func TestRejectingAnAgentsChangeKeepsAPersonsLaterOne(t *testing.T) {
@@ -201,7 +261,7 @@ func TestRejectingAnAgentsChangeKeepsAPersonsLaterOne(t *testing.T) {
 
 // TestOneChangeSetIsDecidedOnce lets two people decide the same op at the same time.
 func TestOneChangeSetIsDecidedOnce(t *testing.T) {
-	overMemory(t, func(d db.DB) db.DB { return lagging{d} })
+	layered(t, func(d db.DB) db.DB { return lagging{d} })
 	l, _ := seats(t)
 	cs, row := l.discovered(registry.Op{"op": "add_class", "id": "cls_new", "label": "gadget"})
 	var done atomic.Int32

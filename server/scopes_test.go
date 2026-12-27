@@ -4,14 +4,18 @@
 package server_test
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/db"
 	"github.com/gstamatakis95/argus-core/internal/kit/db/dbtest"
+	"github.com/gstamatakis95/argus-core/ports/scope"
 	"github.com/gstamatakis95/argus-core/server"
 )
 
@@ -114,6 +118,84 @@ func TestReadersLeaveNoScopes(t *testing.T) {
 	after, err := s.Scopes(t.Context())
 	if err != nil || len(after) > len(before)+1 {
 		t.Errorf("a viewer left %d scopes, before there were %d (%v)", len(after), len(before), err)
+	}
+}
+
+// TestAViewerMakesNoNamespace says which screen is open, comments and watches in a namespace that nobody made. An
+// editor makes it by writing there, and then the viewer may comment in it.
+func TestAViewerMakesNoNamespace(t *testing.T) {
+	s := open(t, dbtest.Database(t), server.Options{Token: "root"})
+	ts := httptest.NewServer(s.Handler())
+	defer ts.Close()
+	who := crew(t, ts.URL, "root", "default", newcomer{"Vic", "viewer", ""}, newcomer{"Eve", "editor", ""})
+	in := func(name string) map[string]string {
+		return map[string]string{"Authorization": "Bearer " + who[name], "x-argus-namespace": "junk"}
+	}
+	const comment = `{"target_kind": "class", "target_id": "cls_thing", "body": "What is it?"}`
+	want := func(name, path, body string, code int) {
+		t.Helper()
+		if got, b := send(t, ts.URL+path, body, in(name)); got != code {
+			t.Fatalf("%s at %s: %d %s", name, path, got, b)
+		}
+	}
+	made := func() bool {
+		all, err := s.Scopes(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return slices.ContainsFunc(all, func(sc scope.Scope) bool { return sc.Namespace == "junk" })
+	}
+	want("Vic", "/ui/team/pulse", `{"route": "#/overview"}`, http.StatusOK)
+	want("Eve", "/ui/team/pulse", `{"route": "#/overview"}`, http.StatusOK)
+	want("Vic", "/ui/team/comments", comment, http.StatusNotFound)
+	want("Vic", "/ui/team/alerts/watches", `{}`, http.StatusNotFound)
+	if made() {
+		t.Error("a viewer made a namespace")
+	}
+	want("Eve", "/ontology/ops", `{"ops": [{"op": "add_class", "id": "cls_thing", "label": "Thing"}]}`, http.StatusOK)
+	want("Vic", "/ui/team/comments", comment, http.StatusCreated)
+	if !made() {
+		t.Error("the namespace of an editor is not known")
+	}
+}
+
+// TestReadingLeavesNoRows looks at the alerts and searches in a namespace that nobody made, and then finds nothing of
+// it in the tables that keep how far a read came.
+func TestReadingLeavesNoRows(t *testing.T) {
+	url := dbtest.Database(t)
+	ts := httptest.NewServer(open(t, url, server.Options{Token: "root"}).Handler())
+	defer ts.Close()
+	eve := crew(t, ts.URL, "root", "default", newcomer{"Eve", "editor", ""})["Eve"]
+	for _, path := range []string{"/ui/team/alerts", "/ui/team/alerts/count", "/search?q=Acme"} {
+		if code, b := look(t, ts.URL+path, eve, "hidden"); code != http.StatusOK {
+			t.Fatal(path, code, b)
+		}
+	}
+	for _, call := range []string{"argus.search.v1.SearchService/Search", "argus.alerts.v1.AlertsService/ListAlerts"} {
+		if code, b := send(t, ts.URL+"/"+call, `{"query": "Acme"}`, map[string]string{
+			"Authorization": "Bearer " + eve, "Argus-Namespace": "hidden"}); code != http.StatusOK {
+			t.Fatal(call, code, b)
+		}
+	}
+	hidden := scope.Scope{Tenant: "default", Namespace: "hidden"}
+	for schema, tables := range map[string][]string{"alerts": {"kv", "versions"}, "search": {"index_state"}} {
+		d, err := db.Open(t.Context(), url, schema)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer d.Close()
+		for _, name := range tables {
+			err := d.InTx(t.Context(), hidden, func(ctx context.Context, tx db.Tx) error {
+				rows, err := tx.Select(ctx, &db.Table{Name: name}, db.Query{Cols: []string{"namespace"}})
+				if len(rows) > 0 {
+					t.Errorf("%d rows in %s of %s", len(rows), name, schema)
+				}
+				return err
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
 }
 

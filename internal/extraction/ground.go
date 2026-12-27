@@ -203,14 +203,19 @@ func ground(text string, ex *Extraction) (*Extraction, int) {
 }
 
 // namesTarget tells whether the quote of a fact names its object or value. An object that only the rest of the chunk
-// names counts when the quote refers to it with a pronoun or it is one of the speakers.
+// names counts when the quote refers to it with a pronoun or it is one of the speakers. A number counts with or without
+// the points between its thousands.
 func namesTarget(f *RawFact, ntext string, speakers map[string]bool) bool {
 	target := f.target()
 	if target == "" || strings.Contains(textutil.NormText(f.Quote), textutil.NormText(target)) ||
 		strings.Contains(textutil.EntityKey(f.Quote), textutil.EntityKey(target)) {
 		return true
 	}
-	return f.HasObject && strings.Contains(ntext, textutil.NormText(target)) &&
+	if !f.HasObject {
+		return strings.Contains(textutil.EntityKey(textutil.Ungrouped(f.Quote)),
+			textutil.EntityKey(textutil.Ungrouped(target)))
+	}
+	return strings.Contains(ntext, textutil.NormText(target)) &&
 		(pronounRx.search(f.Quote) != nil || speakers[target])
 }
 

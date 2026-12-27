@@ -117,11 +117,7 @@ func (r *Review) dupPairs(ctx context.Context, v *view, limit int) ([]DupPair, e
 	if err != nil {
 		return nil, err
 	}
-	noDup := map[[2]string]bool{}
-	for _, ru := range rules {
-		a, b := store.Str(ru.Payload, "a"), store.Str(ru.Payload, "b")
-		noDup[[2]string{a, b}], noDup[[2]string{b, a}] = true, true
-	}
+	noDup := knowledge.ApartIn(rules, func(id string) string { return store.Str(v.Entities[id], "name") })
 	names := map[string][]string{}
 	block := map[string][]string{}
 	var tokens []string

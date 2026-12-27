@@ -30,7 +30,7 @@ func (d *Domains) Tool(ctx context.Context, name string, args []byte) (any, erro
 		if why := all[i].Check(args); why != "" {
 			return map[string]any{"error": why}, nil
 		}
-		if err := d.Enter(ctx, !all[i].Writes && !all[i].Edits); err != nil {
+		if ctx, err = d.Enter(ctx, !all[i].Writes && !all[i].Edits); err != nil {
 			return nil, err
 		}
 		if in, ok := asksForNews(args); ok && name == newsTool {

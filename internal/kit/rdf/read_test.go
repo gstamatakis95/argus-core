@@ -12,6 +12,7 @@ import (
 	"path"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -119,6 +120,55 @@ func TestEntities(t *testing.T) {
 // rdfxml is an RDF/XML document around some elements.
 func rdfxml(attrs, in string) string {
 	return `<rdf:RDF xmlns:rdf="` + RDF + `" xmlns:e="http://e/"` + attrs + ">" + in + "</rdf:RDF>"
+}
+
+// TestLongNamespace: a namespace may be used any number of times, in names, references and XML literals, without taking
+// its length in memory for each.
+func TestLongNamespace(t *testing.T) {
+	ns := "http://x/" + strings.Repeat("a", 1900) + "/"
+	times := func(n int, text string) string {
+		var b strings.Builder
+		for i := range n {
+			b.WriteString(strings.ReplaceAll(text, "#", strconv.Itoa(i)))
+		}
+		return b.String()
+	}
+	declared := ` xmlns:p="` + ns + `" xml:base="` + ns + `"`
+	in := func(tag, text string) string { return rdfxml(declared, "<"+tag+">"+text+"</"+tag+">") }
+	literal := `<e:p rdf:parseType="Literal">` + times(40000, "<p:a/>") + "</e:p>"
+	turtle := "@prefix p: <" + ns + "> .\n@base <" + ns + "> .\n"
+	for name, c := range map[string]struct {
+		read func(text, base string) (*Graph, error)
+		doc  string
+		fits bool
+	}{
+		"elements":          {ReadRDFXML, in("rdf:Description", times(40000, "<p:a#/>")), false},
+		"references":        {ReadRDFXML, rdfxml(declared, times(40000, `<e:T rdf:about="a#"/>`)), false},
+		"XML literal":       {ReadRDFXML, in("e:T", literal), false},
+		"one name":          {ReadRDFXML, rdfxml(declared, times(40000, `<p:T rdf:about="http://y/#"/>`)), true},
+		"turtle names":      {ReadTurtle, turtle + times(40000, "p:a# p:b 1 .\n"), false},
+		"turtle references": {ReadTurtle, turtle + times(40000, "<a#> p:b 1 .\n"), false},
+		"turtle, one name":  {ReadTurtle, turtle + times(40000, "<http://y/#> p:b p:c .\n"), true},
+	} {
+		var before, after runtime.MemStats
+		runtime.GC()
+		runtime.ReadMemStats(&before)
+		g, err := c.read(c.doc, "")
+		runtime.GC()
+		runtime.ReadMemStats(&after)
+		if (err == nil) != c.fits || err != nil && !strings.Contains(err.Error(), "names of the document") {
+			t.Errorf("%s: %v", name, err)
+		}
+		if held := (int64(after.HeapAlloc) - int64(before.HeapAlloc)) >> 20; held > 60 {
+			t.Errorf("%s: %d MB held for %d KB", name, held, len(c.doc)>>10)
+		}
+		runtime.KeepAlive(g)
+	}
+	for _, line := range []string{"@prefix p: <http://" + ns + ns + "> .", "@base <http://" + ns + ns + "> ."} {
+		if _, err := ReadTurtle(line, ""); err == nil || !strings.Contains(err.Error(), "longer than") {
+			t.Errorf("a namespace of 3800 letters: %v", err)
+		}
+	}
 }
 
 // TestGrowingDocuments: a small document that would take hundreds of times its size in memory is refused or read

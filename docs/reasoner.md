@@ -46,7 +46,7 @@ One request can be judged at up to 20 such times. Statements that hold together 
 ## Checking and importing
 
 - **Check data against rules.** `Validate` takes SHACL shapes, such as "every customer uses at least one tool", and lists the entities that break them. When a class and a relation share a label, `sh:class` means the class and `sh:path` the relation. Where both could be meant, use the id.
-- **Import an ontology.** `Import` reads OWL in Turtle or RDF/XML. It reports what it added, and what it had to skip and why. An ontology that Argus exported as OWL comes back with its enums, amounts of money and keys. Units, periods, locks and reviews do not come back. A key of one property goes to the ontology and is no rule for the reasoner.
+- **Import an ontology.** `Import` reads OWL in Turtle or RDF/XML. A namespace may have 2,000 letters, and the names it makes may take 64 MB in all, so a long namespace that is used very often is refused. It reports what it added, and what it had to skip and why. An ontology that Argus exported as OWL comes back with its enums, amounts of money and keys. Units, periods, locks and reviews do not come back. A key of one property goes to the ontology and is no rule for the reasoner.
 
 ## What the rules cover
 

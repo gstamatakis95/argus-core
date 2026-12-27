@@ -5,10 +5,12 @@ package pg_test
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/db/dbtest"
 	"github.com/gstamatakis95/argus-core/internal/kit/db/pg"
@@ -112,6 +114,42 @@ func TestMigrateTogether(t *testing.T) {
 	has(t, d, []int64{0, 1, 2, 3}, "ants", "bees", "slow")
 }
 
+// TestOpenTogether opens a schema that is not there from several processes at once.
+func TestOpenTogether(t *testing.T) {
+	dbtest.Server(t)
+	url, ended := dbtest.Database(t), make(chan error)
+	for round := range 15 {
+		for range 4 {
+			go func() {
+				d, err := pg.Open(context.Background(), url, fmt.Sprintf("round%d", round))
+				if err == nil {
+					d.Close()
+				}
+				ended <- err
+			}()
+		}
+		for range 4 {
+			if err := <-ended; err != nil {
+				t.Errorf("round %d: %v", round, err)
+			}
+		}
+	}
+}
+
+// TestMigrateGivesTheLockBack checks that nobody waits for a migrator that is done, also after one that was stopped.
+func TestMigrateGivesTheLockBack(t *testing.T) {
+	d := dbtest.Postgres(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	if err := d.Migrate(ctx, files("00001_slow.sql", "-- +goose Up\nSELECT pg_sleep(20);\n")); err == nil {
+		t.Error("a migrator that was stopped says that it is done")
+	}
+	soon, cancelSoon := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancelSoon()
+	must(t, d.Migrate(soon, ants))
+	has(t, d, []int64{0, 1}, "ants")
+}
+
 // TestMigrateBroken leaves nothing of a file that fails, names it, keeps the files before it, and goes on once the
 // file is right.
 func TestMigrateBroken(t *testing.T) {
@@ -126,24 +164,12 @@ func TestMigrateBroken(t *testing.T) {
 	has(t, d, []int64{0, 1, 2, 100}, "ants", "bees", "cats")
 }
 
-// TestMigrateWithoutTransaction runs what Postgres refuses in a transaction, and refuses files that can stop halfway.
-func TestMigrateWithoutTransaction(t *testing.T) {
-	ctx, d := context.Background(), dbtest.Postgres(t, ants)
-	const mark = "-- +goose NO TRANSACTION\n-- +goose Up\n"
-	const index = "CREATE INDEX CONCURRENTLY ants_id ON ants (id);\n"
-	if err := d.Migrate(ctx, files("00002_index.sql", mark+"CREATE TABLE bees (id text);\n"+index)); err == nil {
-		t.Error("two statements ran without a transaction")
-	}
-	has(t, d, []int64{0, 1}, "ants")
-	must(t, d.Migrate(ctx, files("00002_index.sql", mark+index)))
-	has(t, d, []int64{0, 1, 2}, "ants")
-}
-
 // TestMigrateRefusesFiles checks that no file runs when one of them cannot be read.
 func TestMigrateRefusesFiles(t *testing.T) {
 	ctx, d := context.Background(), empty(t)
 	for name, text := range map[string]string{"bees.sql": "-- +goose Up\n", "00002_bees.sql": "SELECT 1;\n",
-		"00001_bees.sql": "-- +goose Up\n", "00003_bees.sql": "-- +goose Up\n-- +goose ENVSUB ON\n"} {
+		"00001_bees.sql": "-- +goose Up\n", "00003_bees.sql": "-- +goose Up\n-- +goose ENVSUB ON\n",
+		"00004_bees.sql": "-- +goose NO TRANSACTION\n-- +goose Up\nCREATE INDEX CONCURRENTLY i ON ants (id);\n"} {
 		if err := d.Migrate(ctx, ants, files(name, text)); err == nil || !strings.Contains(err.Error(), name) {
 			t.Errorf("%s gave %v", name, err)
 		}

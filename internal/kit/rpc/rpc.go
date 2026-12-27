@@ -58,8 +58,9 @@ func PrincipalOf(ctx context.Context) (Principal, bool) {
 type Interceptor struct {
 	Auth  Authenticator
 	Authz access.Authorizer
-	// Entered, when set, is told of every message that is let into the context's scope, before its handler gets it.
-	Entered func(ctx context.Context, procedure string) error
+	// Entered, when set, is told of every message that is let into the context's scope, before its handler gets it. A
+	// call with one message goes on with the context it returns.
+	Entered func(ctx context.Context, procedure string) (context.Context, error)
 }
 
 // newInterceptor builds the interceptor. A nil authenticator means Local, and every call is allowed until Authz
@@ -204,8 +205,7 @@ func (i *Interceptor) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {
 
 // enter settles the scope a unary request names and binds it to the context.
 func (i *Interceptor) enter(ctx context.Context, req connect.AnyRequest) (context.Context, error) {
-	s, err := i.settle(ctx, req.Spec().Procedure, req.Any(), scope.Of(ctx))
-	return scope.With(ctx, s), err
+	return i.settle(ctx, req.Spec().Procedure, req.Any(), scope.Of(ctx))
 }
 
 // WrapStreamingClient stamps the scope on outgoing streams.

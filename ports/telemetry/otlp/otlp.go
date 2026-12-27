@@ -10,6 +10,7 @@ package otlp
 import (
 	"cmp"
 	"context"
+	"crypto/rand"
 	"errors"
 	"net/http"
 	"net/url"
@@ -54,7 +55,8 @@ func Register(o Options) {
 }
 
 // Open starts a sink, which works until it is closed. Nobody has to listen yet: what cannot be sent is dropped, and the
-// log says so.
+// log says so. Each sink has an id of its own in what it sends: it counts from zero, so a receiver must not take its
+// numbers for those of another process.
 func Open(ctx context.Context, o Options) (telemetry.Sink, error) {
 	base := strings.TrimRight(cmp.Or(o.URL, Local), "/")
 	if u, err := url.Parse(base); err != nil || u.Host == "" || u.Scheme != "http" && u.Scheme != "https" {
@@ -63,7 +65,8 @@ func Open(ctx context.Context, o Options) (telemetry.Sink, error) {
 	ctx, cut := context.WithCancel(context.WithoutCancel(ctx))
 	s := &sink{instruments: newInstruments(), out: newSender(base, o.Headers), ended: make(chan spanJSON, waiting),
 		cut: cut, grace: last, stop: make(chan struct{}), who: resource{Attributes: []attribute{
-			text("service.name", cmp.Or(o.Service, "argus")), text("service.version", cmp.Or(o.Version, "dev"))}}}
+			text("service.name", cmp.Or(o.Service, "argus")), text("service.version", cmp.Or(o.Version, "dev")),
+			text("service.instance.id", rand.Text())}}}
 	s.work.Go(func() { s.shipSpans(ctx) })
 	s.work.Go(func() { s.shipMetrics(ctx) })
 	go s.poll()

@@ -20,15 +20,17 @@ import (
 // Timeout is how long one request to a provider may take, stream included.
 const Timeout = 10 * time.Minute
 
-// upstream is the client for providers. It follows no redirect: the key and the prompt go to the address that the
-// operator gave and to no other.
-var upstream = &http.Client{Timeout: Timeout,
-	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+// upstream is the client for providers.
+var upstream = &http.Client{Timeout: Timeout}
 
-// HTTP posts JSON to one upstream.
+// stay is the rule of a client that follows no redirect.
+func stay(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+
+// HTTP posts JSON to one upstream. It follows no redirect, whatever the client: the key and the prompt go to the
+// address that the operator gave and to no other.
 type HTTP struct {
 	BaseURL string
-	Client  *http.Client // one that waits up to Timeout and follows no redirect when nil
+	Client  *http.Client // one that waits up to Timeout when nil
 	Headers func(ctx context.Context) (map[string]string, error)
 }
 
@@ -71,7 +73,9 @@ func (h HTTP) post(ctx context.Context, path string, in any) (io.ReadCloser, err
 	if err := h.setHeaders(ctx, req); err != nil {
 		return nil, err
 	}
-	resp, err := cmp.Or(h.Client, upstream).Do(req)
+	client := *cmp.Or(h.Client, upstream)
+	client.CheckRedirect = stay
+	resp, err := client.Do(req)
 	if err != nil {
 		return nil, &Transient{Err: err, Lost: sent.Load()}
 	}

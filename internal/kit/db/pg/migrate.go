@@ -17,16 +17,16 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // lockID is the advisory lock that goose takes, so that a process with an older argus waits for this one too.
 const lockID int64 = 4097083626
 
-// How long a migrator waits for another one, and how often it asks. It asks instead of queueing for the lock, because
-// CREATE INDEX CONCURRENTLY waits for every statement that is under way, also one that waits for the lock.
+// How long a migrator waits for another one, and how long it tries to give the lock back.
 const (
-	lockWait = 5 * time.Minute
-	lockPoll = 50 * time.Millisecond
+	lockWait   = 5 * time.Minute
+	unlockWait = 5 * time.Second
 )
 
 // migration is the Up part of one file.
@@ -34,58 +34,55 @@ type migration struct {
 	version int64
 	name    string
 	sql     string
-	noTx    bool
 }
 
 // Migrate applies every pending migration of the given file systems, merged in version order, one starter at a time.
 // The store's base and a domain number their files apart, so a new base file may come before ones that are applied
-// already. It works on a connection of its own, whose end gives the lock back whatever happened.
+// already.
 func (d *DB) Migrate(ctx context.Context, fsys ...fs.FS) error {
 	all, err := readMigrations(fsys...)
 	if err != nil {
 		return err
 	}
-	pooled, err := d.Pool.Acquire(ctx)
+	return alone(ctx, d.Pool, func(conn *pgx.Conn) error {
+		table := quote(d.schema) + ".goose_db_version"
+		done, err := applied(ctx, conn, table)
+		if err != nil {
+			return err
+		}
+		for _, m := range all {
+			if slices.Contains(done, m.version) {
+				continue
+			}
+			if err := m.apply(ctx, conn, table); err != nil {
+				return fmt.Errorf("migration %s: %w", m.name, err)
+			}
+		}
+		return nil
+	})
+}
+
+// alone runs fn while no other process makes or migrates a schema of this database. It works on a connection of its
+// own, whose end gives the lock back whatever happened. It also gives the lock back by itself, since a pooler between
+// argus and Postgres may keep its own connection open.
+func alone(ctx context.Context, pool *pgxpool.Pool, fn func(conn *pgx.Conn) error) error {
+	pooled, err := pool.Acquire(ctx)
 	if err != nil {
 		return err
 	}
 	conn := pooled.Hijack()
-	defer func() { _ = conn.Close(context.WithoutCancel(ctx)) }()
-	if err := lockMigrations(ctx, conn); err != nil {
-		return err
-	}
-	table := quote(d.schema) + ".goose_db_version"
-	done, err := applied(ctx, conn, table)
-	if err != nil {
-		return err
-	}
-	for _, m := range all {
-		if slices.Contains(done, m.version) {
-			continue
-		}
-		if err := m.apply(ctx, conn, table); err != nil {
-			return fmt.Errorf("migration %s: %w", m.name, err)
-		}
-	}
-	return nil
-}
-
-// lockMigrations takes the lock of this database's migrations for as long as the connection is open.
-func lockMigrations(ctx context.Context, conn *pgx.Conn) error {
-	ctx, cancel := context.WithTimeout(ctx, lockWait)
+	defer func() {
+		last, cancel := context.WithTimeout(context.WithoutCancel(ctx), unlockWait)
+		defer cancel()
+		_, _ = conn.Exec(last, "SELECT pg_advisory_unlock($1)", lockID)
+		_ = conn.Close(last)
+	}()
+	wait, cancel := context.WithTimeout(ctx, lockWait)
 	defer cancel()
-	for {
-		var ok bool
-		err := conn.QueryRow(ctx, "SELECT pg_try_advisory_lock($1)", lockID).Scan(&ok)
-		if err != nil || ok {
-			return err
-		}
-		select {
-		case <-ctx.Done():
-			return fmt.Errorf("another process is migrating this database: %w", ctx.Err())
-		case <-time.After(lockPoll):
-		}
+	if _, err := conn.Exec(wait, "SELECT pg_advisory_lock($1)", lockID); err != nil {
+		return fmt.Errorf("wait for another process that is migrating this database: %w", err)
 	}
+	return fn(conn)
 }
 
 // applied reads the versions a schema has, and makes the table for them the first time. The row for version 0 is what
@@ -112,23 +109,13 @@ func applied(ctx context.Context, conn *pgx.Conn, table string) ([]int64, error)
 	return pgx.CollectRows(rows, pgx.RowTo[int64])
 }
 
-// apply runs a migration and notes its version in one transaction. One that says NO TRANSACTION is sent by itself and
-// noted after it. Postgres runs it whole or not at all as well, and refuses it when it holds a second statement next to
-// one that allows no transaction.
+// apply runs a migration and notes its version in one transaction, so a file that fails leaves nothing.
 func (m migration) apply(ctx context.Context, conn *pgx.Conn, table string) error {
-	note := "INSERT INTO " + table + " (version_id, is_applied) VALUES ($1, true)"
-	if m.noTx {
-		if _, err := conn.Exec(ctx, m.sql); err != nil {
-			return err
-		}
-		_, err := conn.Exec(ctx, note, m.version)
-		return err
-	}
 	return pgx.BeginFunc(ctx, conn, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, m.sql); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, note, m.version)
+		_, err := tx.Exec(ctx, "INSERT INTO "+table+" (version_id, is_applied) VALUES ($1, true)", m.version)
 		return err
 	})
 }
@@ -171,13 +158,14 @@ func readMigration(f fs.FS, name string) (migration, error) {
 		return migration{}, err
 	}
 	m := migration{version: version, name: name}
-	m.sql, m.noTx, err = upPart(string(text))
+	m.sql, err = upPart(string(text))
 	return m, err
 }
 
-// upPart cuts the statements between the marks Up and Down out of a file, and tells whether the file wants no
-// transaction. StatementBegin and StatementEnd mean nothing here, since Postgres gets the whole part at once.
-func upPart(text string) (sql string, noTx bool, err error) {
+// upPart cuts the statements between the marks Up and Down out of a file. StatementBegin and StatementEnd mean nothing
+// here, since Postgres gets the whole part at once. NO TRANSACTION is refused like any mark that is not known: a file
+// that stops halfway could not be run again.
+func upPart(text string) (string, error) {
 	var up strings.Builder
 	in, found := false, false
 	for line := range strings.Lines(text) {
@@ -190,16 +178,14 @@ func upPart(text string) (sql string, noTx bool, err error) {
 			in, found = true, true
 		case "Down":
 			in = false
-		case "NO TRANSACTION":
-			noTx = true
 		default:
-			return "", false, fmt.Errorf("unknown mark %q", mark)
+			return "", fmt.Errorf("unknown mark %q", mark)
 		}
 	}
 	if !found {
-		return "", false, errors.New("there is no line -- +goose Up")
+		return "", errors.New("there is no line -- +goose Up")
 	}
-	return up.String(), noTx, nil
+	return up.String(), nil
 }
 
 // markOf is what a line like "-- +goose Up" says, or empty for any other line.

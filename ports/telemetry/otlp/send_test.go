@@ -5,7 +5,10 @@ package otlp
 import (
 	"context"
 	"fmt"
+	"io"
+	"log"
 	"math"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -41,6 +44,49 @@ func TestOnlyABusyReceiverIsAskedAgain(t *testing.T) {
 		if err := s.try(t.Context(), "/v1/traces", nil); (err == nil) != c.works || n.Load() != c.tries {
 			t.Errorf("%v: %d tries, %v", c.codes, n.Load(), err)
 		}
+	}
+}
+
+// TestABrokenConnectionLosesNoBatch sends to a receiver that closes the connection of the first requests, and to one
+// that listens only a moment later.
+func TestABrokenConnectionLosesNoBatch(t *testing.T) {
+	var n atomic.Int64
+	h := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if n.Add(1) <= 2 {
+			c, _, _ := w.(http.Hijacker).Hijack()
+			_ = c.Close()
+		}
+	})
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+	s := newSender(srv.URL, nil)
+	s.wait = time.Millisecond
+	if err := s.try(t.Context(), "/v1/traces", []byte("{}")); err != nil || n.Load() != 3 {
+		t.Errorf("closed: %d requests, %v", n.Load(), err)
+	}
+	at := srv.Listener.Addr().String()
+	srv.Close()
+	s.wait = 200 * time.Millisecond
+	again := &http.Server{Handler: h, ReadHeaderTimeout: time.Second}
+	defer func() { _ = again.Close() }()
+	time.AfterFunc(50*time.Millisecond, func() {
+		if l, err := net.Listen("tcp", at); err == nil {
+			_ = again.Serve(l)
+		}
+	})
+	if err := s.try(t.Context(), "/v1/traces", []byte("{}")); err != nil {
+		t.Errorf("refused: %v", err)
+	}
+}
+
+// TestAnUntrustedCertificateIsFinal sends once to a receiver whose certificate nobody signed.
+func TestAnUntrustedCertificateIsFinal(t *testing.T) {
+	srv := httptest.NewTLSServer(http.NotFoundHandler())
+	defer srv.Close()
+	srv.Config.ErrorLog = log.New(io.Discard, "", 0)
+	again, _, err := newSender(srv.URL, nil).post(t.Context(), "", nil)
+	if err == nil || again {
+		t.Errorf("tried again: %v, %v", again, err)
 	}
 }
 

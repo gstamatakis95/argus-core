@@ -23,72 +23,6 @@ import (
 
 var explicitEnd = []string{"until", "from_to", "ended"}
 
-// Retime re-derives where each value of a single-valued property ends after its timeline lost or gained a member:
-// an agent's value ends where the next one starts, and so does one that a person locked once a later value ended it.
-// An end that was stated, denied or set by hand stays as it is. It returns how many moved.
-func (k *Knowledge) Retime(ctx context.Context, subjectID, propertyID string) (int, error) {
-	return k.retime(ctx, subjectID, propertyID, nil)
-}
-
-// retime does the work of Retime. former holds the starts that values had before they moved or were removed, which an
-// end written before sources were recorded may still follow.
-func (k *Knowledge) retime(ctx context.Context, subjectID, propertyID string, former map[string]bool) (int, error) {
-	rows, err := k.rows(ctx, Assertions, expr.And(expr.Eq("subject_id", subjectID), expr.Eq("property_id", propertyID),
-		expr.In("status", "committed", "superseded")))
-	if err != nil {
-		return 0, err
-	}
-	var facts []store.Row
-	starts := map[string]bool{}
-	for s := range former {
-		starts[s] = true
-	}
-	for _, a := range rows {
-		if store.Str(a, "assertion_status") == "asserted" && store.Str(a, "valid_from") != "" {
-			facts = append(facts, a)
-			starts[store.Str(a, "valid_from")] = true
-		}
-	}
-	sort.SliceStable(facts, func(i, j int) bool {
-		return store.Str(facts[i], "valid_from") < store.Str(facts[j], "valid_from")
-	})
-	n := 0
-	for i, a := range facts {
-		if store.Bool(a, "locked") && endSource(a) != endNext || !derivedEnd(a, starts) {
-			continue
-		}
-		end, feats := timelineEnd(a, facts[i+1:])
-		if end == store.Str(a, "valid_to") {
-			continue
-		}
-		if _, err := k.update(ctx, Assertions, expr.Eq("id", store.Str(a, "id")), store.Row{"valid_to": nullable(end),
-			"status": statusAt(end), "features": feats}); err != nil {
-			return 0, err
-		}
-		n++
-	}
-	return n, nil
-}
-
-// timelineEnd is where a value ends given the values after it, with its features: at the start of the next one, or at
-// the end it has on purpose when that comes first.
-func timelineEnd(a store.Row, after []store.Row) (string, map[string]any) {
-	nxt, kept := "", keptEnd(a)
-	for _, b := range after {
-		if store.Str(b, "valid_from") > store.Str(a, "valid_from") {
-			nxt = store.Str(b, "valid_from")
-			break
-		}
-	}
-	switch {
-	case kept != "" && (nxt == "" || kept <= nxt):
-		return kept, stampEnd(store.Map(a, "features"), endStated, "")
-	case nxt == "":
-		return "", stampEnd(store.Map(a, "features"), "", "")
-	}
-	return nxt, stampEnd(store.Map(a, "features"), endNext, kept)
-}
-
 // hasExplicitEnd tells whether a fact's own wording gave its end.
 func hasExplicitEnd(a store.Row) bool {
 	rule := store.Str(store.Map(store.Map(a, "features"), "temporal"), "rule")
@@ -183,7 +117,7 @@ type cascade struct {
 	author    string
 	out       *Removal
 	ents      map[string]bool
-	timelines map[[2]string]map[string]bool
+	timelines map[[2]string][]store.Row
 	dates     map[string]string
 	removed   []string
 }
@@ -191,7 +125,7 @@ type cascade struct {
 // newCascade starts one for a source, on behalf of whoever changed it.
 func newCascade(k *Knowledge, o Ontology, sourceRef, kind, author string, out *Removal) *cascade {
 	return &cascade{k: k, o: o, sourceRef: sourceRef, why: "source deleted", kind: kind, author: author, out: out,
-		ents: map[string]bool{}, timelines: map[[2]string]map[string]bool{}, dates: map[string]string{}}
+		ents: map[string]bool{}, timelines: map[[2]string][]store.Row{}, dates: map[string]string{}}
 }
 
 // functional tells whether a fact is an asserted value of a single-valued property.
@@ -200,16 +134,13 @@ func (c *cascade) functional(a store.Row) bool {
 	return ok && p.Cardinality == "one" && store.Str(a, "assertion_status") == "asserted"
 }
 
-// moved remembers that a value of a single-valued property left its place on the timeline.
+// moved remembers a value of a single-valued property as it was before it left its place on the timeline.
 func (c *cascade) moved(a store.Row) {
 	if !c.functional(a) {
 		return
 	}
 	key := [2]string{store.Str(a, "subject_id"), store.Str(a, "property_id")}
-	if c.timelines[key] == nil {
-		c.timelines[key] = map[string]bool{}
-	}
-	c.timelines[key][store.Str(a, "valid_from")] = true
+	c.timelines[key] = append(c.timelines[key], store.Copy(a))
 }
 
 // fact settles one fact that lost evidence.
@@ -313,7 +244,7 @@ func (c *cascade) retract(ctx context.Context, a store.Row) error {
 	}
 	c.removed = append(c.removed, aid)
 	c.moved(a)
-	return c.k.undeny(ctx, a)
+	return c.k.settleDenied(ctx, a)
 }
 
 // finish rejoins timelines, reopens what a removed fact had closed and sets orphaned entities aside.
@@ -327,7 +258,7 @@ func (c *cascade) finish(ctx context.Context) error {
 		return keys[i][0] < keys[j][0] || (keys[i][0] == keys[j][0] && keys[i][1] < keys[j][1])
 	})
 	for _, t := range keys {
-		n, err := c.k.retime(ctx, t[0], t[1], c.timelines[t])
+		n, err := c.k.retime(ctx, t[0], t[1], c.timelines[t]...)
 		if err != nil {
 			return err
 		}
@@ -428,19 +359,5 @@ func (k *Knowledge) setValidity(ctx context.Context, a store.Row, vf, vt, review
 	if err := k.logABox(ctx, op, "human", reviewer); err != nil {
 		return err
 	}
-	return k.rejoin(ctx, a)
-}
-
-// rejoin derives the timeline again that a value of a single-valued property left or moved on.
-func (k *Knowledge) rejoin(ctx context.Context, a store.Row) error {
-	o, err := k.onto(ctx)
-	if err != nil {
-		return err
-	}
-	if p, ok := o.Property(store.Str(a, "property_id")); ok && p.Cardinality == "one" &&
-		store.Str(a, "assertion_status") == "asserted" {
-		_, err = k.retime(ctx, store.Str(a, "subject_id"), store.Str(a, "property_id"),
-			map[string]bool{store.Str(a, "valid_from"): true})
-	}
-	return err
+	return k.settleEnds(ctx, a)
 }

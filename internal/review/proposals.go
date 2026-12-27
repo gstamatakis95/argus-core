@@ -94,7 +94,7 @@ func (r *Review) ResolveOps(ctx context.Context, ops []registry.Op) ([]registry.
 			problems = append(problems, p)
 			continue
 		}
-		if err := movesLater(op); err != nil {
+		if err := MovesLater(op); err != nil {
 			problems = append(problems, strings.TrimPrefix(err.Error(), "invalid: "))
 			continue
 		}

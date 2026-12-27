@@ -47,6 +47,8 @@ A member can open the workspace and nothing in it. Pick it for somebody who shou
 
 Make your own role when none of these fits. It is a list of rights, such as `review.decide` or `sources.upload`. `ListRoles` names them all.
 
+Whoever may edit the ontology of a namespace can also make it, by adding it or by writing into it. For everybody else a namespace that nobody made is empty, and a comment or a file there is refused with 404.
+
 You can only give away rights that you have yourself. A workspace always keeps at least one owner.
 
 ## How a right is decided
@@ -103,7 +105,7 @@ The full contract is [access.proto](../proto/argus/access/v1/access.proto).
 | The `ARGUS_API_TOKEN` | Whoever runs Argus. They may do everything, or act for the member they name in the `X-Argus-Actor` header |
 | None of these | Nobody, and it is refused. With `sign_in.open` it is from whoever runs Argus |
 
-After 20 wrong passwords in a minute a username has to wait for the rest of that minute. Whoever is signed in already does not notice. When very many people sign in with a password at once, Argus answers 429, and a moment later it works.
+After 20 wrong passwords in a minute a username has to wait for the rest of that minute. Whoever is signed in already does not notice. When very many people sign in with a password at once, some have to try again a moment later. Argus answers 429 to both.
 
 ## Tokens
 
@@ -111,7 +113,7 @@ After 20 wrong passwords in a minute a username has to wait for the rest of that
 - It opens one workspace, and does what its owner may do there. When their role changes, so does the token.
 - It lasts as long as you say, and a token never makes one that outlives it.
 - An agent cannot make tokens for itself. Somebody who manages people does.
-- A token that you made for somebody else ends when they get a right that you could not give them.
+- A token that you made for somebody else ends when they get a right that you could not give them. Once you left you can give none, so it ends with the first right they gain. A role that adds no right ends no token. The history says which tokens ended.
 - When you leave, the tokens you made for others go on working. The history names them, so that an owner can end them.
 
 `argus access init "Maria"` prints a token for the owner of the workspace `default`. Use it where people sign in with a provider: for the first way in, or when an owner lost theirs. It works on the machine that has the database, and nowhere else.

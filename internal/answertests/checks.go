@@ -6,12 +6,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"regexp"
 	"slices"
 	"strings"
 	"unicode"
 
 	pb "github.com/gstamatakis95/argus-core/gen/go/argus/answertests/v1"
+	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 )
 
 // The names of the checks, and the status of an answer that says it has none.
@@ -104,23 +104,8 @@ func factText(f *pb.Fact) string {
 // cites says whether a citation is an expected fact.
 func cites(c *pb.Citation, f *pb.Fact) bool {
 	property := f.Property == "" || plain(f.Property) == plain(c.Property) || plain(f.Property) == plain(c.PropertyId)
-	return c.Kind == checkFact && !c.Denied && property && sameValue(f.Value, c.Value) &&
+	return c.Kind == checkFact && !c.Denied && property && textutil.ValueKey(f.Value) == textutil.ValueKey(c.Value) &&
 		(f.Subject == "" || plain(f.Subject) == plain(c.Subject))
-}
-
-// thousands finds a comma that only groups the digits of a number.
-var thousands = regexp.MustCompile(`(\d),(\d{3})\b`)
-
-// sameValue compares two values. In one with a digit every sign counts, since it may tell a range, a date or a currency
-// from another, so only case, spacing and the commas of thousands may differ.
-func sameValue(a, b string) bool {
-	if !strings.ContainsFunc(a+b, unicode.IsDigit) {
-		return plain(a) == plain(b)
-	}
-	tidy := func(s string) string {
-		return thousands.ReplaceAllString(strings.ToLower(strings.Join(strings.Fields(s), " ")), "$1$2")
-	}
-	return tidy(a) == tidy(b)
 }
 
 // plain reduces a name to its letters and digits in lower case, so that writing it a little differently does not

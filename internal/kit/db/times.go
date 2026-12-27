@@ -79,15 +79,19 @@ func CanonExpr(t *Table, e expr.Expr) (expr.Expr, error) {
 	return e, nil
 }
 
-// canonOneOf is a membership test with its times in the form the rows have. No row is at no time, so empty text drops
-// out.
+// canonOneOf is a membership test with its times and texts in the form the rows have. No row is at no time, so empty
+// text drops out there. A field of a JSON column is compared as text.
 func canonOneOf(t *Table, x expr.OneOf) (expr.Expr, error) {
-	if x.Field != "" || !Timed(t.TypeOf(x.Col)) {
+	kind := t.TypeOf(x.Col)
+	if x.Field != "" {
+		kind = Text
+	}
+	if kind != Text && !Timed(kind) {
 		return x, nil
 	}
 	vals := make([]any, 0, len(x.Vals))
 	for _, v := range x.Vals {
-		c, err := Canon(t.TypeOf(x.Col), v)
+		c, err := Canon(kind, v)
 		if err != nil {
 			return nil, err
 		}

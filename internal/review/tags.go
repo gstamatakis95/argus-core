@@ -214,7 +214,7 @@ func (r *Review) Edit(ctx context.Context, ops []registry.Op, kind, author, rati
 		return nil, err
 	}
 	for _, op := range ops {
-		if err := movesLater(op); err != nil {
+		if err := MovesLater(op); err != nil {
 			return nil, err
 		}
 	}
@@ -244,8 +244,8 @@ func (r *Review) Edit(ctx context.Context, ops []registry.Op, kind, author, rati
 	return out, nil
 }
 
-// movesLater refuses an op that would have to move entities or facts on a later day, which nothing does.
-func movesLater(op registry.Op) error {
+// MovesLater refuses an op that would have to move entities or facts on a later day, which nothing does.
+func MovesLater(op registry.Op) error {
 	day, err := bitemporal.NormTime(store.Str(op, "effective"))
 	if err != nil || !movesData(op) || day <= bitemporal.Today() {
 		return nil

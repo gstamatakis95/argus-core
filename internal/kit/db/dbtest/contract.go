@@ -421,6 +421,21 @@ func unclean(t *testing.T, d db.DB) {
 		}
 		return err
 	})
+	in(t, d, func(ctx context.Context, tx db.Tx) error {
+		row := db.Row{"id": "2", "meta": map[string]any{"k": "v"}}
+		_, err := tx.Insert(ctx, things, []string{"id", "meta"}, []db.Row{row})
+		return err
+	})
+	for want, where := range map[string]expr.Expr{"1": expr.In("name", "x", "\x00c"),
+		"2": expr.InField("meta", "k", "v\x00")} {
+		if got := ids(t, d, db.Query{Where: where}); !slices.Equal(got, []string{want}) {
+			t.Errorf("a list with a NUL found %v, want %s", got, want)
+		}
+	}
+	in(t, d, func(ctx context.Context, tx db.Tx) error {
+		_, err := tx.Select(ctx, things, db.Query{Where: expr.In("name", "c\xff")})
+		return err
+	})
 }
 
 // locks checks that an exclusive lock keeps read-then-write steps apart.

@@ -27,14 +27,11 @@ Every change to an ontology goes into a log and makes a new version. A read does
 
 ### After an upgrade that changes how changes are applied
 
-The log itself is never rewritten, and every version is worked out from it with the current rules. Two traces of the old rules can stay:
-
-- **History rows.** A class or property that was merged under the old rules keeps the old disjoint classes and key in its history until it changes the next time. The ontology itself is right.
-- **Taking back an old merge.** The undo of a change is stored with the change. Undoing a merge from before the upgrade therefore restores what the old rules had changed. A key that was moved, or a disjoint pair that was dropped, only under the new rules stays as it is.
+The log itself is never rewritten, and every version is worked out from it with the current rules. That holds for the undo of a merge, a split or a retirement too. One trace of the old rules can stay: a class or property that was merged under the old rules keeps the old disjoint classes and key in its history until it changes the next time. The ontology itself is right.
 
 ## Taking a change back
 
-- The ontology goes back, and so do the entities and facts that a merge, a split or a retirement had moved or withdrawn. What somebody changed since then stays as it is.
+- The ontology goes back, and so do the entities and facts that a merge, a split or a retirement had moved or withdrawn. What somebody changed since then stays as it is, and what lost its only source since does not come back.
 - Undoing an undo brings the change back.
 - An undo that would break the ontology is refused, also with `force`. An example is a class that would be its own ancestor.
 - The ontology and its data change in one transaction. If one part fails, nothing has changed.

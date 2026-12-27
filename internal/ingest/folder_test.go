@@ -10,7 +10,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gstamatakis95/argus-core/internal/ingest/parse"
+	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-core/ports/documents"
 )
 
 // folder makes a folder with files, by their path below it.
@@ -54,6 +57,39 @@ func TestFilesOfOneNameStayApart(t *testing.T) {
 	again, _, err := e.g.SyncDirectory(e.ctx, filepath.Join(dir, "globex"))
 	if err != nil || !slices.Equal(again, ids[1:]) {
 		t.Errorf("a part of the folder gave %v, error %v", again, err)
+	}
+}
+
+// TestSourceOfAnOlderVersionIsTakenOver: a file that was stored under its name only keeps its document and gets its
+// path as the reference, unless several files have that name.
+func TestSourceOfAnOlderVersionIsTakenOver(t *testing.T) {
+	e := open(t)
+	const before, plan = "# Plan\n\nAcme is on Scale.\n", "# Plan\n\nAcme is on Summit.\n"
+	const notes = "# Notes\n\nBy Dana.\n"
+	stored := func(name, text string) string {
+		return must(e.g.Ingest(e.ctx, must(parse.Bytes(e.ctx, name, []byte(text), ""))))
+	}
+	first, second, shared := stored("plan.md", before), stored("plan.md", plan), stored("readme.md", notes)
+	dir := folder(t, map[string][]byte{"acme/plan.md": []byte(plan), "acme/readme.md": []byte(notes),
+		"globex/readme.md": []byte(notes)})
+	e.g.o.Folders = []string{dir}
+	ids, failed, err := e.g.SyncDirectory(e.ctx, filepath.Join(dir, "acme"))
+	if err != nil || len(failed) != 0 || len(ids) != 2 || ids[0] != second || ids[1] == shared {
+		t.Fatalf("documents %v, failed %v, error %v, want %s first and not %s", ids, failed, err, second, shared)
+	}
+	for id, want := range map[string]string{first: "acme/plan.md", second: "acme/plan.md", shared: "readme.md",
+		ids[1]: "acme/readme.md"} {
+		if got := store.Str(must(e.g.st.Get(e.ctx, docTable, id)), "source_ref"); got != want {
+			t.Errorf("the reference of a document is %s, want %s", got, want)
+		}
+	}
+	events := must(e.g.st.Rows(e.ctx, eventTable, store.Query{Where: expr.Eq("source_ref", "acme/plan.md")}))
+	if len(events) != 1 || store.Str(events[0], "doc_id") != second || store.Str(events[0], "kind") != documents.Timed {
+		t.Errorf("the feed says %v", events)
+	}
+	again, _, err := e.g.SyncDirectory(e.ctx, filepath.Join(dir, "acme"))
+	if err != nil || !slices.Equal(again, ids) {
+		t.Errorf("the next reading gave %v, error %v", again, err)
 	}
 }
 

@@ -17,6 +17,7 @@ import (
 
 	"github.com/gstamatakis95/argus-core/internal/kit/db"
 	"github.com/gstamatakis95/argus-core/internal/kit/db/mem"
+	"github.com/gstamatakis95/argus-core/internal/kit/db/pg"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 )
 
@@ -59,7 +60,7 @@ func TestWhatPeopleWriteIsChecked(t *testing.T) {
 	l.want(l.line(id) == "10 [2026-01-01,) committed", "the fact is now %s", l.line(id))
 }
 
-// lagging is a memory database that takes a moment to begin.
+// lagging is a database that takes a moment to begin.
 type lagging struct{ db.DB }
 
 // InTx waits, then runs the transaction.
@@ -68,19 +69,28 @@ func (d lagging) InTx(ctx context.Context, s scope.Scope, fn func(context.Contex
 	return d.DB.InTx(ctx, s, fn)
 }
 
-// overMemory puts a layer around every database in memory that the test opens.
-func overMemory(t *testing.T, wrap func(db.DB) db.DB) {
+// layered puts a layer around every database that the test opens, in memory and on Postgres.
+func layered(t *testing.T, wrap func(db.DB) db.DB) {
 	t.Helper()
-	open := func(wrap func(db.DB) db.DB) db.Opener {
-		return func(_ context.Context, u, schema string) (db.DB, error) { return wrap(mem.Open(u, schema)), nil }
+	register := func(wrap func(db.DB) db.DB) {
+		db.Register("memory", func(_ context.Context, u, schema string) (db.DB, error) {
+			return wrap(mem.Open(u, schema)), nil
+		})
+		db.Register("postgres", func(ctx context.Context, u, schema string) (db.DB, error) {
+			d, err := pg.Open(ctx, u, schema)
+			if err != nil {
+				return nil, err
+			}
+			return wrap(d), nil
+		})
 	}
-	db.Register("memory", open(wrap))
-	t.Cleanup(func() { db.Register("memory", open(func(d db.DB) db.DB { return d })) })
+	register(wrap)
+	t.Cleanup(func() { register(func(d db.DB) db.DB { return d }) })
 }
 
 // TestTheSameEntityAtOnce lets four people add one entity at the same time.
 func TestTheSameEntityAtOnce(t *testing.T) {
-	overMemory(t, func(d db.DB) db.DB { return lagging{d} })
+	layered(t, func(d db.DB) db.DB { return lagging{d} })
 	l, _ := seats(t)
 	var all sync.WaitGroup
 	for range 4 {

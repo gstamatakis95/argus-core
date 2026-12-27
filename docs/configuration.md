@@ -21,7 +21,7 @@ Argus reads all of it once, when it starts. A name that does not exist stops the
 
 | Variable | What it holds |
 | --- | --- |
-| `ARGUS_DATABASE_URL` | Postgres, for example `postgres://user@host:5432/argus`. Each domain works in its own schema, and `argus migrate` applies every pending migration. `memory://` runs without a server and forgets everything when the process ends. |
+| `ARGUS_DATABASE_URL` | Postgres, for example `postgres://user@host:5432/argus`. Each domain works in its own schema, and `argus migrate` applies every pending migration. Connect directly or through a pooler in session mode: Argus holds locks for the length of a connection, and a pooler in transaction mode breaks them. `memory://` runs without a server and forgets everything when the process ends. |
 | `ARGUS_API_TOKEN` | A token for programs you trust with everything. Every request needs it, a [password](people-and-access.md#sign-in) or a [personal token](people-and-access.md#tokens). While `admin` still has the password `admin`, a start with this token makes it the password. Only the health checks, the pages of the workbench and the API docs stay open. |
 | `ARGUS_SECRETS_KEY` | 32 bytes in base64 (`openssl rand -base64 32`). The secrets of connected apps, such as a Slack token, are encrypted with it before they are stored. Without it a connection that needs a secret is refused. |
 | `ANTHROPIC_API_KEY` | Turns on the provider `anthropic`. |
@@ -140,7 +140,7 @@ A provider with a `url` gets the key that `key_env` names and no other. So the k
 
 People who may add sources can also ask Argus to read a whole folder or a Confluence space (`sync_source`). They can only name a folder that is in `sync_folders`, or one inside it. Without that setting no folder can be read. Links that lead out of the folder are not followed.
 
-Each file becomes a source of its own, named by its path below the folder. A file that cannot be read does not stop the others: the answer lists it under `failed`.
+Each file becomes a source of its own, named by its path below the folder. Before December 2026 the name was only that of the file. When a file is read again, Argus gives its old source the new name, as long as no other file in the folder has the same file name. If several have it, the old source stays beside the new ones, and you can delete it under **Sources**. A file that cannot be read does not stop the others: the answer lists it under `failed`.
 
 A Confluence site has to be on the public internet with `https://`, unless `automations.private_hosts` is true.
 

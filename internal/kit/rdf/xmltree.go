@@ -48,17 +48,8 @@ func (s *scope) get(prefix string) (string, bool) {
 	return "", false
 }
 
-const (
-	// maxEntities is how much text the entities of a document may add to it.
-	maxEntities = 16 << 20
-	// maxName is the longest namespace or base, which is repeated in every name under it.
-	maxName = 2000
-)
-
-// name is the expanded name of the element.
-func (e *element) name() string {
-	return e.space + e.local
-}
+// maxEntities is how much text the entities of a document may add to it.
+const maxEntities = 16 << 20
 
 var (
 	// entityRe finds the internal entities a document type declares.
@@ -245,9 +236,13 @@ var (
 		"\r", "&#xD;")
 )
 
-// inner writes what is inside the element in exclusive canonical XML.
+// inner writes what is inside the element in exclusive canonical XML. Each element may repeat a namespace, so it stops
+// once the text is longer than all names may be.
 func (e *element) inner(b *strings.Builder, shown *scope) {
 	for _, k := range e.kids {
+		if b.Len() > maxNames {
+			return
+		}
 		switch k := k.(type) {
 		case string:
 			b.WriteString(textEscapes.Replace(k))

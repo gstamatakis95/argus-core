@@ -251,6 +251,9 @@ func (g *API) applyDraft(ctx context.Context, id, who string) (map[string]any, e
 	}
 	ops := make([]registry.Op, 0, len(rows))
 	for _, r := range rows {
+		if err := review.MovesLater(store.Map(r, "op")); err != nil {
+			return nil, err
+		}
 		ops = append(ops, store.Map(r, "op"))
 	}
 	applied, failed, version, err := reg.ApplyOps(ctx, ops, "human", who, id)

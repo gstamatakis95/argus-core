@@ -39,8 +39,18 @@ func (d *Domains) openAnswerTests(ctx context.Context, o Options) error {
 	return nil
 }
 
-// sourcesGone has the answers of tests and the live documents let go of the words of deleted sources.
+// sourcesGone has the answers of tests, the live documents and, after a purge, the proposals of discovery let go of the
+// words of deleted sources.
 func (d *Domains) sourcesGone(ctx context.Context, ids []string, purged bool) error {
+	if purged {
+		reg, err := d.RegistryIn(ctx)
+		if err != nil {
+			return err
+		}
+		if err := reg.PurgeQuotes(ctx, ids); err != nil {
+			return err
+		}
+	}
 	return errors.Join(d.Tests.Erase(ctx, scope.Of(ctx), ids), d.LiveDocs.Gone(ctx, scope.Of(ctx), ids, purged))
 }
 

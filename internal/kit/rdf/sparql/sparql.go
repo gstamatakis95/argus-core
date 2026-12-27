@@ -25,6 +25,8 @@ const (
 	maxSolutions = 1_000_000
 	// maxTime is how long a question may run.
 	maxTime = 20 * time.Second
+	// maxAnswer is how many bytes an answer may have. One text can stand in many rows.
+	maxAnswer = 64 << 20
 )
 
 // ErrInvalid marks a question that cannot be answered as asked: it does not parse, is not SELECT or ASK, or costs too
@@ -33,6 +35,9 @@ var ErrInvalid = errors.New("invalid query")
 
 // errNotRead is the answer to anything but SELECT and ASK.
 var errNotRead = fmt.Errorf("%w: only SELECT and ASK queries are allowed", ErrInvalid)
+
+// errAnswer is the answer to a question whose answer is too long.
+var errAnswer = fmt.Errorf("%w: the answer is larger than %d MB, narrow it down", ErrInvalid, maxAnswer>>20)
 
 // Message is what a person is told about an error: without the marker, cut to n characters.
 func Message(err error, n int) string {
@@ -120,7 +125,7 @@ func (d *Data) Query(ctx context.Context, text string) (*Answer, error) {
 	if res.Type == "ASK" {
 		return &Answer{Ask: true, Yes: res.AskResult}, nil
 	}
-	return rows(res), nil
+	return rows(res)
 }
 
 // parse reads a question and refuses what is not a read of this graph.
@@ -158,20 +163,28 @@ func refusal(ctx context.Context, err error) error {
 }
 
 // rows writes the solutions as rows, in the order of the variables.
-func rows(res *engine.Result) *Answer {
+func rows(res *engine.Result) (*Answer, error) {
+	left := maxAnswer
 	a := &Answer{Vars: res.Vars, Rows: make([][]*string, 0, len(res.Bindings))}
 	if a.Vars == nil {
 		a.Vars = []string{}
 	}
 	for _, b := range res.Bindings {
+		if left -= 8 * len(a.Vars); left < 0 {
+			return nil, errAnswer
+		}
 		row := make([]*string, len(a.Vars))
 		for i, v := range a.Vars {
 			if t := b[v]; t != nil {
 				s := t.String()
 				row[i] = &s
+				left -= len(s)
 			}
 		}
 		a.Rows = append(a.Rows, row)
 	}
-	return a
+	if left < 0 {
+		return nil, errAnswer
+	}
+	return a, nil
 }

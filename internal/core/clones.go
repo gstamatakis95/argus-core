@@ -4,9 +4,12 @@ package core
 
 import (
 	"context"
+	"fmt"
 	"maps"
 	"slices"
 	"time"
+
+	"connectrpc.com/connect"
 
 	"github.com/gstamatakis95/argus-core/internal/extraction"
 	"github.com/gstamatakis95/argus-core/internal/ingest"
@@ -16,6 +19,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/livedocs"
 	"github.com/gstamatakis95/argus-core/internal/namespaces"
 	"github.com/gstamatakis95/argus-core/internal/samples"
+	"github.com/gstamatakis95/argus-core/ports/access"
 	"github.com/gstamatakis95/argus-core/ports/documents"
 )
 
@@ -233,28 +237,50 @@ func ofKnownDocs(at func(context.Context, scope.Scope, string) (map[string]bool,
 	}
 }
 
-// Enter notes that the context's scope is served, before a request does anything in it. One that only reads in a
-// namespace that nobody made or filled is not noted, since there is nothing in it to follow or to erase.
-func (d *Domains) Enter(ctx context.Context, reads bool) error {
+// Enter notes that the context's scope is served, before a request does anything in it, and returns the context to go
+// on with. In a namespace that nobody made or filled, one that only reads is a visit, which leaves nothing there. One
+// that writes makes the namespace, which takes the same right as making it by name.
+func (d *Domains) Enter(ctx context.Context, reads bool) (context.Context, error) {
 	sc := scope.Of(ctx)
 	if d.Search.Touched(sc) {
-		return nil
+		return ctx, nil
 	}
-	if reads {
-		if used, err := d.used(ctx, sc); err != nil || !used {
-			return err
+	used, err := d.used(ctx, sc)
+	if err != nil {
+		return ctx, err
+	}
+	if !used && reads {
+		return scope.Visit(ctx), nil
+	}
+	if !used {
+		if err := mayMake(ctx, sc); err != nil {
+			return ctx, err
 		}
 	}
-	return d.Search.Touch(ctx, sc)
+	return ctx, d.Search.Touch(ctx, sc)
 }
 
-// used tells whether a scope is on its tenant's list or has documents, which another document store may hold for a
-// namespace that is not listed.
+// mayMake refuses whoever may not make a namespace.
+func mayMake(ctx context.Context, sc scope.Scope) error {
+	ok, _, err := access.May(ctx, access.OntologyEdit, access.Resource{Tenant: sc.Tenant, Namespace: sc.Namespace})
+	if err != nil || ok {
+		return err
+	}
+	return connect.NewError(connect.CodeNotFound, fmt.Errorf("there is no namespace %q, and making one needs the "+
+		"right to edit the ontology", sc.Namespace))
+}
+
+// used tells whether a scope is on its tenant's list, was written into before, or has documents, which another document
+// store may hold for a namespace that nobody listed.
 func (d *Domains) used(ctx context.Context, sc scope.Scope) (bool, error) {
 	if listed, err := d.Namespaces.Listed(ctx, sc); listed || err != nil {
 		return listed, err
 	}
-	docs, err := d.Docs.List(scope.With(ctx, sc), documents.Query{Limit: 1})
+	served, err := d.Search.Scopes(ctx)
+	if err != nil || slices.Contains(served, sc) {
+		return err == nil, err
+	}
+	docs, err := d.Docs.List(ctx, documents.Query{Limit: 1})
 	return len(docs) > 0, err
 }
 

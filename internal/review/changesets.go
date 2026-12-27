@@ -176,6 +176,9 @@ func (c *csReview) decide(ctx context.Context, row store.Row, d OpDecision, reje
 		return nil
 	case "edit":
 		edited := with(op, d.Op)
+		if err := MovesLater(edited); err != nil {
+			return err
+		}
 		if err := c.rulesFromEdit(ctx, op, edited); err != nil {
 			return err
 		}

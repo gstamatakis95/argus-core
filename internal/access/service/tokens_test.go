@@ -299,6 +299,40 @@ func TestLessEndsNoToken(t *testing.T) {
 	})
 }
 
+// TestATokenOutlivesItsMaker has an owner make an agent, an editor, and leave. A role and a team that add nothing leave
+// the token of the agent alone, and the first right that it gains ends it, since its maker can give none any more.
+func TestATokenOutlivesItsMaker(t *testing.T) {
+	onEach(t, func(t *testing.T, h *harness) {
+		ctx, owner := context.Background(), "owner@example.org"
+		h.workspace()
+		ada := h.join("ada@example.org", "owner")
+		made := must(h.client.AddMember(ctx, as(h, "ada@example.org", &accessv1.AddMemberRequest{Tenant: "acme",
+			Kind: "agent", Name: "Nightly", Role: "editor"}))).Msg
+		id := made.GetMember().GetUser().GetId()
+		must(h.client.RemoveMember(ctx, as(h, owner, &accessv1.RemoveMemberRequest{Tenant: "acme", UserId: ada})))
+		give := func(kind, id, role string) {
+			must(h.client.Grant(ctx, as(h, owner, &accessv1.GrantRequest{Tenant: "acme", Namespace: "calls",
+				Role: role, Subject: &accessv1.Subject{Kind: kind, Id: id}})))
+		}
+		works := func() bool {
+			_, err := h.client.Me(ctx, with(made.GetToken(), &accessv1.MeRequest{}))
+			return err == nil
+		}
+		give("user", id, "viewer")
+		give("team", "sales", "viewer")
+		must(h.client.SetTeamMembers(ctx, as(h, owner, &accessv1.SetTeamMembersRequest{Tenant: "acme", Id: "sales",
+			Add: []string{id}})))
+		give("team", "sales", "editor")
+		if !works() {
+			t.Fatal("roles that add nothing ended the token")
+		}
+		give("team", "sales", "admin")
+		if works() {
+			t.Error("the agent gained rights, and the token of somebody who left still works")
+		}
+	})
+}
+
 // TestNamesStay checks what somebody did is never recorded under the name of another.
 func TestNamesStay(t *testing.T) {
 	onEach(t, func(t *testing.T, h *harness) {

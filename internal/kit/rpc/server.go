@@ -94,11 +94,13 @@ func serveOn(ctx context.Context, ln net.Listener, h http.Handler) error {
 	return err
 }
 
-// HTTPClient returns a client that speaks cleartext HTTP/2 to other argus processes, as gRPC needs.
+// HTTPClient returns a client that speaks cleartext HTTP/2 to other argus processes, as gRPC needs. It follows no
+// redirect, so that what is asked goes to the address that was given and to no other.
 func HTTPClient() *http.Client {
 	p := new(http.Protocols)
 	p.SetUnencryptedHTTP2(true)
-	return &http.Client{Transport: &http.Transport{Protocols: p}}
+	return &http.Client{Transport: &http.Transport{Protocols: p},
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 }
 
 // ClientOptions are the options every domain client is built with: the scope travels as headers and gRPC is used

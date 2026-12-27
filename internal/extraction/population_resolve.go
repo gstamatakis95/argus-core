@@ -129,7 +129,7 @@ func (pp *population) resolve(ctx context.Context, name, cls string, said bool) 
 		return "", false, err
 	}
 	cands = slices.DeleteFunc(cands, func(e *pent) bool {
-		return slices.ContainsFunc(keys, func(k string) bool { return pp.cannotLink[pair2(k, e.id)] })
+		return slices.ContainsFunc(keys, func(k string) bool { return pp.cannotLink[[2]string{k, e.id}] })
 	})
 	for _, e := range cands {
 		if cls == "" || pp.o.IsA(cls, e.class) || pp.o.IsA(e.class, cls) {

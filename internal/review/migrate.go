@@ -68,6 +68,8 @@ type migrator struct {
 	k   *knowledge.Knowledge
 	o   *registry.Ontology
 	out Migration
+	// back are the entities that got their class back.
+	back []string
 }
 
 // MigrateSchema brings entities and facts in line with applied ops. What an op did not retire yet, because it is
@@ -185,7 +187,8 @@ func named(c *registry.ClassDef, text string) bool {
 }
 
 // UndoMigration puts back what retiring some elements at a time moved, now that they are in use again. ops has the op
-// that retired each, and was is the ontology before the undo. What somebody moved elsewhere since stays there.
+// that retired each, and was is the ontology before the undo. What somebody moved elsewhere since stays there, and what
+// lost its only source since stays away.
 func (g KnowledgeGraph) UndoMigration(ctx context.Context, ops map[string]registry.Op, was *registry.Ontology,
 	at string) (Migration, error) {
 	k, err := g.k(ctx)
@@ -203,7 +206,7 @@ func (g KnowledgeGraph) UndoMigration(ctx context.Context, ops map[string]regist
 			return m.out, err
 		}
 	}
-	return m.out, nil
+	return m.out, k.SetAside(ctx, m.back)
 }
 
 // returnEntities gives a class the entities back that it had at a time: those that the change filed under another
@@ -228,6 +231,7 @@ func (m *migrator) returnEntities(ctx context.Context, id string, op registry.Op
 		if status != "active" {
 			continue
 		}
+		m.back = append(m.back, ids...)
 		if err := m.set(ctx, knowledge.Entities, expr.And(mine, expr.Eq("class_id", id), expr.Eq("status", "untyped")),
 			store.Row{"status": status}, &m.out.Restored); err != nil {
 			return err
@@ -237,7 +241,7 @@ func (m *migrator) returnEntities(ctx context.Context, id string, op registry.Op
 }
 
 // returnFacts gives a property the facts back that it had at a time: those that the change moved to another property,
-// and those that it retracted.
+// and those that it retracted and that did not lose their source since.
 func (m *migrator) returnFacts(ctx context.Context, id, at string) error {
 	had, err := m.filed(ctx, knowledge.Assertions, "property_id", id, at)
 	if err != nil {
@@ -249,14 +253,23 @@ func (m *migrator) returnFacts(ctx context.Context, id, at string) error {
 		if into != id {
 			err = m.set(ctx, knowledge.Assertions, mine, store.Row{"property_id": id}, &m.out.Repointed)
 		} else if status == "committed" || status == "pending" {
-			err = m.set(ctx, knowledge.Assertions, expr.And(mine, expr.Eq("status", "retracted")),
-				store.Row{"status": status}, &m.out.Restored)
+			err = m.revive(ctx, ids, expr.And(mine, expr.Eq("status", "retracted")), status)
 		}
 		if err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// revive gives retracted facts their status back, apart from those that lost every source since.
+func (m *migrator) revive(ctx context.Context, ids []string, where expr.Expr, status string) error {
+	gone, err := m.k.Sourceless(ctx, ids)
+	if err != nil {
+		return err
+	}
+	return m.set(ctx, knowledge.Assertions, expr.And(where, expr.Not(expr.In("id", basic.SortedKeys(gone)...))),
+		store.Row{"status": status}, &m.out.Restored)
 }
 
 // filed are the ids of the rows that had a value in a column at a time, by the status they had then.

@@ -172,6 +172,19 @@ func TestATrace(t *testing.T) {
 	outcomes(t, c)
 }
 
+// TestProcessesAreToldApart reports from two sinks of the same name and version, as two replicas do.
+func TestProcessesAreToldApart(t *testing.T) {
+	var ids []string
+	for range 2 {
+		c, url := newCollector(t)
+		report(t, url)
+		ids = append(ids, c.who["service.instance.id"])
+	}
+	if ids[0] == "" || ids[0] == ids[1] {
+		t.Errorf("the processes are called %q", ids)
+	}
+}
+
 // tree checks how the spans of the question hang together.
 func tree(t *testing.T, c *collector) {
 	t.Helper()

@@ -37,12 +37,13 @@ func scopesIn(m protoreflect.Message, depth int) []*commonv1.Scope {
 	return out
 }
 
-// settle checks every scope a message names, puts the caller's name on what they write, and returns the one the call
-// works in: the message's, else cur. Parts the message leaves empty are cur's.
-func (i *Interceptor) settle(ctx context.Context, procedure string, msg any, cur scope.Scope) (scope.Scope, error) {
+// settle checks every scope a message names, puts the caller's name on what they write, and binds the one the call
+// works in to the context: the message's, else cur. Parts the message leaves empty are cur's.
+func (i *Interceptor) settle(ctx context.Context, procedure string, msg any, cur scope.Scope) (context.Context,
+	error) {
 	m, ok := msg.(proto.Message)
 	if !ok {
-		return cur, nil
+		return scope.With(ctx, cur), nil
 	}
 	p, _ := PrincipalOf(ctx)
 	signed(p, msg)
@@ -56,25 +57,25 @@ func (i *Interceptor) settle(ctx context.Context, procedure string, msg any, cur
 		}
 		want, err := scope.New(s.GetTenant(), s.GetNamespace())
 		if err != nil {
-			return cur, connect.NewError(connect.CodeInvalidArgument, err)
+			return ctx, connect.NewError(connect.CodeInvalidArgument, err)
 		}
 		if p.Tenant != "" && want.Tenant != p.Tenant {
-			return cur, connect.NewError(connect.CodePermissionDenied, errTenant)
+			return ctx, connect.NewError(connect.CodePermissionDenied, errTenant)
 		}
 		if want != cur {
 			if err := i.authorize(ctx, p, procedure, want); err != nil {
-				return cur, err
+				return ctx, err
 			}
 			if err := mayOverride(scope.With(ctx, want), settings.OverridesOf(ctx)); err != nil {
-				return cur, connect.NewError(overrideCode(err), err)
+				return ctx, connect.NewError(overrideCode(err), err)
 			}
 		}
 		out = want
 	}
-	if i.Entered == nil {
-		return out, nil
+	if ctx = scope.With(ctx, out); i.Entered == nil {
+		return ctx, nil
 	}
-	return out, i.Entered(scope.With(ctx, out), procedure)
+	return i.Entered(ctx, procedure)
 }
 
 // checkedConn checks the scope of every message a streaming handler receives.

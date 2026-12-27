@@ -35,7 +35,9 @@ argus demo --set telemetry=otlp
 
 Argus sends OTLP over HTTP as JSON. A service that takes only gRPC or Protobuf needs a Collector in between.
 
-When nobody takes the data, Argus works on and says so in its log, at most once a minute. It asks a busy receiver again for up to 30 seconds. Spans that find no room meanwhile are dropped, and no request ever waits for them. When Argus stops, it takes at most 5 seconds to send the rest.
+When nobody takes the data, Argus works on and says so in its log, at most once a minute. It tries again for up to 30 seconds when the receiver is busy or cannot be reached, for example while a Collector restarts. Spans that find no room meanwhile are dropped, and no request ever waits for them. When Argus stops, it takes at most 5 seconds to send the rest.
+
+Every process sends its name, its version and a random `service.instance.id`, so several of them can report to one place and their numbers stay apart. Argus does not read the variables of OpenTelemetry, such as `OTEL_RESOURCE_ATTRIBUTES` or `OTEL_TRACES_SAMPLER`. To add the environment or the name of a pod, let a Collector do it.
 
 ## What is in a trace
 

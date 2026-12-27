@@ -28,6 +28,7 @@ Vectors of two models cannot be compared, so the index of a scope is built again
 | "in March", "last March" | the world in March, with what we know today |
 | "on 1 March 2026", "yesterday", "two weeks ago" | that day |
 | "before June 2026", "at the end of Q2" | 31 May 2026, 30 June 2026 |
+| "in early 2025", "in late March" | the first or the last third: January to April 2025, 22 to 31 March |
 | "since May", "over time" | every value in that period |
 | "between March and May", "from 2023 to 2025", "in the last 3 months" | every value in that period, its last month or year included |
 | "what did we believe on 1 April" | our knowledge at the end of 1 April, about that day |
@@ -142,5 +143,5 @@ Pick another with `search.reranker`, in the settings of a namespace or for the w
 ## Other ways in
 
 - **At an earlier moment.** A search with `tx_at` knows only the names, facts and passages of that moment. The headers `x-valid-at` and `x-tx-at` count for searches and questions too, where the request names no time of its own.
-- **SPARQL** for exact questions over the graph, at any day. A question may make 64 MB of text at most.
+- **SPARQL** for exact questions over the graph, at any day. A question may make 64 MB of text at most, no single text may be longer than 1 MB, and an answer may have 64 MB. A pattern for `REGEX` or `REPLACE` may have 1,000 letters, and what `REPLACE` puts in is a plain text or a variable.
 - **MCP** so that your own agents can ask. They can also [suggest a fact or report a wrong answer](review.md#facts-your-agents-suggest), and do [everything else a person can](agents.md).

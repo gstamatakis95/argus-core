@@ -83,6 +83,20 @@ func From(ctx context.Context) (Scope, bool) {
 	return s, ok
 }
 
+type visitKey struct{}
+
+// Visit returns the context of a request that only reads in its scope, which nobody has made or filled. Nothing is
+// written there on the side, such as how far a search read: nobody would ever erase it.
+func Visit(ctx context.Context) context.Context {
+	return context.WithValue(ctx, visitKey{}, Of(ctx))
+}
+
+// Visiting tells whether a context is one of Visit, still in the same scope.
+func Visiting(ctx context.Context) bool {
+	s, ok := ctx.Value(visitKey{}).(Scope)
+	return ok && s == Of(ctx)
+}
+
 // Of is the caller's scope, or the default one when the context carries none.
 func Of(ctx context.Context) Scope {
 	if s, ok := From(ctx); ok {

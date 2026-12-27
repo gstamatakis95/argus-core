@@ -83,6 +83,53 @@ func TestFinishBlip(t *testing.T) {
 	}
 }
 
+// slow is a store that one worker cannot reach until open is closed. Its outcome arrives after that.
+type slow struct {
+	jobs.Store
+	open <-chan struct{}
+}
+
+// Extend fails as long as the store is away.
+func (slow) Extend(context.Context, int64, string, time.Duration) (bool, error) {
+	return false, errors.New("connection refused")
+}
+
+// Finish waits for the store.
+func (s slow) Finish(ctx context.Context, id int64, w string, o jobs.Outcome) (jobs.State, error) {
+	<-s.open
+	return s.Store.Finish(context.WithoutCancel(ctx), id, w, o)
+}
+
+// TestLateOutcomeOfAnEarlierRun: a run that lost its job must not end the next run of it, also when a worker of the
+// same name has both.
+func TestLateOutcomeOfAnEarlierRun(t *testing.T) {
+	ctx, q := context.Background(), jobstest.Store(t)
+	id, _ := q.Enqueue(ctx, scope.Default, jobs.Job{Kind: "k"})
+	const lease = 200 * time.Millisecond
+	back, ended := make(chan struct{}), make(chan bool)
+	fails := func(context.Context, jobs.Job) (json.RawMessage, error) {
+		return nil, errors.New("the first run failed")
+	}
+	first := &jobs.Worker{Store: slow{q, back}, Kinds: []string{"k"}, Name: "w", Lease: lease, Handler: fails}
+	go func() { _, _ = first.RunOnce(ctx); close(ended) }()
+	time.Sleep(lease + lease/2)
+	second := &jobs.Worker{Store: q, Kinds: []string{"k"}, Name: "w", Lease: time.Minute,
+		Handler: func(context.Context, jobs.Job) (json.RawMessage, error) {
+			close(back)
+			<-ended
+			if j, _ := q.Get(ctx, "default", id); j.State != jobs.Running {
+				t.Errorf("the job is %s while its second run goes on", j.State)
+			}
+			return nil, nil
+		}}
+	if n, err := second.RunOnce(ctx); n != 1 || err != nil {
+		t.Fatalf("the second run did not start: %d, %v", n, err)
+	}
+	if j, _ := q.Get(ctx, "default", id); j.State != jobs.Done || j.Attempts != 2 || j.LastError != "" {
+		t.Errorf("the job is %s after %d attempts: %s", j.State, j.Attempts, j.LastError)
+	}
+}
+
 // TestUncleanOutcome: a NUL or broken UTF-8 in an error or a result does not keep it from being recorded, and a long
 // error is cut.
 func TestUncleanOutcome(t *testing.T) {
@@ -106,6 +153,19 @@ func TestUncleanOutcome(t *testing.T) {
 	j, _ = q.Get(ctx, "default", good)
 	if j.State != jobs.Done || strings.ReplaceAll(string(j.Result), " ", "") != `{"text":"ab"}` {
 		t.Errorf("the job that went well is %s with %s", j.State, j.Result)
+	}
+}
+
+// TestUncleanPayload: a payload with a NUL is queued without it.
+func TestUncleanPayload(t *testing.T) {
+	ctx, q := context.Background(), jobstest.Store(t)
+	id, err := q.Enqueue(ctx, scope.Default, jobs.Job{Kind: "k", Payload: json.RawMessage(`{"text":"a\u0000b"}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	j, err := q.Get(ctx, "default", id)
+	if err != nil || strings.ReplaceAll(string(j.Payload), " ", "") != `{"text":"ab"}` {
+		t.Errorf("the payload is %s, %v", j.Payload, err)
 	}
 }
 

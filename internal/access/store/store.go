@@ -242,7 +242,8 @@ type User struct {
 	LastSeen                       time.Time
 }
 
-// Login is one way a person signs in: a provider and its own id of the person.
+// Login is one way a person signs in: a provider and its own id of the person. Email is empty unless the provider
+// checked that it is theirs.
 type Login struct {
 	Provider, Subject, User, Email string
 	Groups                         []string

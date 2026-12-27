@@ -190,7 +190,7 @@ func (r *Resolver) load(ctx context.Context) error {
 	if err := r.loadCompany(ctx); err != nil {
 		return err
 	}
-	rules, err := r.k.review.ActiveRules(ctx, "cannot_link")
+	apart, err := r.k.KeptApart(ctx)
 	if err != nil {
 		return err
 	}
@@ -199,8 +199,8 @@ func (r *Resolver) load(ctx context.Context) error {
 		return err
 	}
 	r.cannot = map[[2]string]bool{}
-	for _, ru := range rules {
-		r.cannot[pairKey(now(store.Str(ru.Payload, "a")), now(store.Str(ru.Payload, "b")))] = true
+	for p := range apart {
+		r.cannot[[2]string{p[0], now(p[1])}] = true
 	}
 	return nil
 }
@@ -384,7 +384,7 @@ func (r *Resolver) score(a, b store.Row) *Candidate {
 func (r *Resolver) forbidden(a, b store.Row) bool {
 	for _, pr := range [][2]store.Row{{a, b}, {b, a}} {
 		for _, n := range namesOf(pr[0]) {
-			if r.cannot[pairKey(textutil.EntityKey(n), store.Str(pr[1], "id"))] {
+			if r.cannot[[2]string{textutil.EntityKey(n), store.Str(pr[1], "id")}] {
 				return true
 			}
 		}

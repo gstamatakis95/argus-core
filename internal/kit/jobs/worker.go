@@ -168,11 +168,12 @@ func (w *Worker) wait(ctx context.Context, bell <-chan struct{}, slots chan stru
 }
 
 // claimAndStart claims up to n jobs and starts each in its own goroutine holding a slot. It calls ended after each
-// job, once its slot is free.
+// job, once its slot is free. Every claim holds its jobs under a name of its own, so a run that lost its job cannot
+// end the next run of it, also when the same worker has both.
 func (w *Worker) claimAndStart(ctx context.Context, n int, slots chan struct{}, wg *sync.WaitGroup,
 	ended func()) (int, error) {
-	asked := time.Now()
-	got, err := w.Store.Claim(ctx, Claim{Kinds: w.Kinds, Worker: w.Name, N: n, Cap: w.RunningCap, Lease: w.Lease})
+	asked, holder := time.Now(), w.Name+"/"+textutil.NewID("c")
+	got, err := w.Store.Claim(ctx, Claim{Kinds: w.Kinds, Worker: holder, N: n, Cap: w.RunningCap, Lease: w.Lease})
 	if err != nil {
 		return 0, err
 	}
@@ -184,26 +185,27 @@ func (w *Worker) claimAndStart(ctx context.Context, n int, slots chan struct{}, 
 			defer wg.Done()
 			defer ended()
 			defer func() { <-slots }()
-			w.run(context.WithoutCancel(ctx), j, asked.Add(w.Lease))
+			w.run(context.WithoutCancel(ctx), j, holder, asked.Add(w.Lease))
 		}(j)
 	}
 	return len(got), nil
 }
 
-// run executes one job under a heartbeat, which goes on until the outcome is recorded. The lease ends at until.
-func (w *Worker) run(ctx context.Context, j Job, until time.Time) {
+// run executes one job under a heartbeat, which goes on until the outcome is recorded. The lease of holder ends at
+// until.
+func (w *Worker) run(ctx context.Context, j Job, holder string, until time.Time) {
 	held, lost := context.WithCancel(ctx)
 	defer lost()
 	beat := make(chan struct{})
 	go func() {
 		defer close(beat)
 		defer lost()
-		w.heartbeat(held, j, until)
+		w.heartbeat(held, j, holder, until)
 	}()
 	start := time.Now()
 	res, err := w.call(scope.With(held, j.Scope), j)
 	took := time.Since(start)
-	outcome := w.finish(ctx, j, res, err)
+	outcome := w.finish(ctx, j, holder, res, err)
 	lost()
 	<-beat
 	if w.OnFinish != nil {
@@ -223,7 +225,7 @@ func (w *Worker) call(ctx context.Context, j Job) (res json.RawMessage, err erro
 
 // heartbeat extends the lease every third of its length. It returns when ctx ends or the lease is lost: another worker
 // has the job, or the store could not be reached for so long that another one may take it soon.
-func (w *Worker) heartbeat(ctx context.Context, j Job, until time.Time) {
+func (w *Worker) heartbeat(ctx context.Context, j Job, holder string, until time.Time) {
 	spare := w.Lease / 10
 	until = until.Add(-spare)
 	for time.Now().Before(until) {
@@ -234,7 +236,7 @@ func (w *Worker) heartbeat(ctx context.Context, j Job, until time.Time) {
 		}
 		asked := time.Now()
 		try, stop := context.WithDeadline(ctx, until)
-		ok, err := w.Store.Extend(try, j.ID, w.Name, w.Lease)
+		ok, err := w.Store.Extend(try, j.ID, holder, w.Lease)
 		stop()
 		if err == nil && !ok {
 			return
@@ -246,7 +248,7 @@ func (w *Worker) heartbeat(ctx context.Context, j Job, until time.Time) {
 }
 
 // finish records a job's outcome and names it. A worker whose lease was taken over changes nothing.
-func (w *Worker) finish(ctx context.Context, j Job, res json.RawMessage, err error) string {
+func (w *Worker) finish(ctx context.Context, j Job, holder string, res json.RawMessage, err error) string {
 	o := Outcome{End: "done", Result: storable(res), RetryIn: w.Backoff(j.Attempts)}
 	if err != nil {
 		o.End, o.Error = "retry", errorText(err)
@@ -255,7 +257,7 @@ func (w *Worker) finish(ctx context.Context, j Job, res json.RawMessage, err err
 		}
 		slog.Warn("job failed", "id", j.ID, "kind", j.Kind, "attempt", j.Attempts, "outcome", o.End, "err", o.Error)
 	}
-	next, err := w.record(ctx, j, o)
+	next, err := w.record(ctx, j, holder, o)
 	if err != nil || next == "" {
 		slog.Warn("job lost before it finished", "id", j.ID, "kind", j.Kind, "err", err)
 		return "lost"
@@ -268,11 +270,11 @@ func (w *Worker) finish(ctx context.Context, j Job, res json.RawMessage, err err
 
 // record writes an outcome. While the store cannot be reached it tries again for the length of a lease, since a job
 // whose outcome is not recorded runs again.
-func (w *Worker) record(ctx context.Context, j Job, o Outcome) (State, error) {
+func (w *Worker) record(ctx context.Context, j Job, holder string, o Outcome) (State, error) {
 	ctx, stop := context.WithTimeout(ctx, w.Lease)
 	defer stop()
 	for {
-		next, err := w.Store.Finish(ctx, j.ID, w.Name, o)
+		next, err := w.Store.Finish(ctx, j.ID, holder, o)
 		if err == nil {
 			return next, nil
 		}
@@ -293,7 +295,7 @@ func errorText(err error) string {
 	return string(msg[:min(len(msg), maxError)])
 }
 
-// storable is a result without the one character that Postgres refuses in JSON.
+// storable is a payload or a result without the one character that Postgres refuses in JSON.
 func storable(res json.RawMessage) json.RawMessage {
 	if !bytes.Contains(res, []byte(`\u0000`)) {
 		return res

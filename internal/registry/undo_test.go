@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/basic"
+	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-core/internal/kit/store"
 )
 
 // prop is an op that adds a property of class d.
@@ -64,6 +66,25 @@ func TestDeprecatedPropertyIsNoKey(t *testing.T) {
 	require(t, err == nil && basic.Deref(o.Classes["d"].Key) == "", "key", err)
 	_, err = o.Apply(inv, "seed")
 	check(t, err == nil && sameOntology(before, o), "undone", o.ToDict())
+}
+
+// TestUndoOfAnOldRetirementBringsTheKeyBack undoes the retirement of a key whose log row does not name the class, as an
+// older argus wrote it.
+func TestUndoOfAnOldRetirementBringsTheKeyBack(t *testing.T) {
+	s, ctx := openStore(t)
+	must(s.Change(ctx, []Op{class("d", ""), prop("p", "data", "string"),
+		{"op": "set_key", "target": "d", "property": "p"}}, "seed", "t", ""))
+	cs := must(s.Change(ctx, []Op{{"op": "deprecate", "target": "p"}}, "human", "t", "")).ChangesetID
+	rows := must(s.St.Rows(ctx, OpLog, store.Query{Where: expr.Eq("changeset_id", cs)}))
+	old := slices.DeleteFunc(store.List(store.Map(rows[0], "inverse"), "elements"), func(e any) bool {
+		m, _ := e.(map[string]any)
+		return store.Str(m, "id") == "d"
+	})
+	must(s.St.Update(ctx, OpLog, expr.Eq("seq", rows[0]["seq"]), "",
+		store.Row{"inverse": Op{"op": "_restore", "elements": old, "remove": []any{}}}))
+	must(s.Revert(ctx, cs, "t", false))
+	o := must(s.Ontology(ctx, ""))
+	check(t, o.Properties["p"].Status == "accepted" && basic.Deref(o.Classes["d"].Key) == "p", "key", o.ToDict())
 }
 
 // TestPropertiesThatCannotBeOneAreNotMerged merges a relation into a value, and a relation into its opposite.

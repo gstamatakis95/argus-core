@@ -273,7 +273,8 @@ func TestValuesWithDigitsAreComparedAsWritten(t *testing.T) {
 		{"$100", "€100", false}, {"C++", "C#", false}, {">5", "<5", false}, {"12:30", "1230", false},
 		{"-5", "5", false}, {"1.5", "15", false}, {"5%", "5", false},
 		{"1,000 Seats", "1000  seats", true}, {"Acme, Inc.", "acme inc", true}, {"Acme-Corp", "acme corp", true},
-		{"C++", "c++", true}} {
+		{"C++", "c++", true}, {"1,500,000", "1500000", true}, {"5 %", "5%", true}, {"$ 100", "$100", true},
+		{"10 km", "10km", true}} {
 		c := &pb.Citation{Kind: checkFact, Subject: "Acme", Property: "seats", Value: x.cited}
 		if cites(c, &pb.Fact{Subject: "Acme", Property: "seats", Value: x.expected}) != x.same {
 			t.Errorf("cited %q, expected %q: want the same %v", x.cited, x.expected, x.same)

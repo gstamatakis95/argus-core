@@ -627,12 +627,9 @@ func (r *Result) Removed() []string {
 
 // revert is RevertBy for the one writer of the scope.
 func (s *Store) revert(ctx context.Context, csID, reviewer string, force bool) (*Result, error) {
-	log, err := s.tboxLog(ctx, expr.Eq("changeset_id", csID))
+	log, err := s.undoLog(ctx, csID)
 	if err != nil {
 		return nil, err
-	}
-	if len(log) == 0 {
-		return nil, &KeyError{Key: fmt.Sprintf("change set %s has no applied ops", csID)}
 	}
 	sets, err := s.St.Rows(ctx, ChangeSets, store.Query{Where: expr.Eq("id", csID)})
 	if err != nil {
@@ -670,6 +667,33 @@ func (s *Store) revert(ctx context.Context, csID, reviewer string, force bool) (
 	}
 	_, err = s.St.Update(ctx, ChangeSets, expr.Eq("id", csID), "", store.Row{"status": "reverted"})
 	return &Result{ChangesetID: cs, Applied: applied, Failed: failed, Version: version}, err
+}
+
+// undoLog reads the log rows of a change set, each with the op that takes it back. For merges, splits and retirements
+// that op is worked out again: they change classes and properties that they do not name, and an older argus changed
+// fewer of them than the replay of the log does today. One that is refused today keeps what was noted.
+func (s *Store) undoLog(ctx context.Context, csID string) ([]store.Row, error) {
+	log, err := s.tboxLog(ctx, expr.Eq("changeset_id", csID))
+	if err != nil {
+		return nil, err
+	}
+	if len(log) == 0 {
+		return nil, &KeyError{Key: fmt.Sprintf("change set %s has no applied ops", csID)}
+	}
+	for _, l := range log {
+		op := store.Map(l, "op")
+		if !slices.Contains([]string{"merge", "split", "deprecate"}, Kind(op)) {
+			continue
+		}
+		st, err := s.stateAt(ctx, store.Int(l, "seq")-1, instant(store.Str(l, "created_at")))
+		if err != nil {
+			return nil, err
+		}
+		if inv, err := st.o.Copy().Apply(op, "seed"); err == nil {
+			l["inverse"] = inv
+		}
+	}
+	return log, nil
 }
 
 // inversesOf are the ops that take back those of some log rows, the last one first.

@@ -15,6 +15,8 @@ import (
 	"slices"
 	"strings"
 
+	"connectrpc.com/connect"
+
 	"github.com/gstamatakis95/argus-core/internal/alerts"
 	"github.com/gstamatakis95/argus-core/internal/kit/basic"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
@@ -41,9 +43,9 @@ var ownPaths = []string{"/ui/team/alerts", "/ui/team/inbox", "/ui/team/notificat
 func (g *API) enter(w http.ResponseWriter, r *http.Request, action string) (*call, error) {
 	ctx, who, err := g.Guard.Enter(r.Context(), namespaceOf(r), action)
 	if err != nil {
-		return nil, err
+		return nil, waits(err)
 	}
-	if err := g.d.Enter(ctx, operations.OnlyReads(r.Pattern)); err != nil {
+	if ctx, err = g.d.Enter(ctx, r.Pattern == pulseRoute || operations.OnlyReads(r.Pattern)); err != nil {
 		return nil, err
 	}
 	limitBody(ctx, w, r)
@@ -71,11 +73,21 @@ func (g *API) Guarded(action string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx, _, err := g.Guard.Enter(r.Context(), namespaceOf(r), action)
 		if err != nil {
-			writeError(w, r, err)
+			writeError(w, r, waits(err))
 			return
 		}
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
+}
+
+// waits gives somebody who tried too many passwords, or came with too many others, the status that says to try again
+// later. Elsewhere the same code means that something is too large.
+func waits(err error) error {
+	if connect.CodeOf(err) != connect.CodeResourceExhausted {
+		return err
+	}
+	_, says := classify(err)
+	return status(http.StatusTooManyRequests, "%s", says)
 }
 
 // asked gives an error in what a request asks for the status 400, unless it has one of its own.

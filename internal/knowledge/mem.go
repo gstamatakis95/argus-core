@@ -268,17 +268,16 @@ func (m *MemReview) DeactivateRule(_ context.Context, id string) error {
 	return nil
 }
 
-// PurgeQuotes drops the examples with a quote of purged documents and takes it out of the items.
-func (m *MemReview) PurgeQuotes(_ context.Context, docIDs, quotes []string) error {
+// PurgeQuotes drops the examples with a quote of purged documents and takes their words out of the items.
+func (m *MemReview) PurgeQuotes(_ context.Context, docIDs, facts, quotes []string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.rules = slices.DeleteFunc(m.rules, func(r memRule) bool {
 		return r.Kind == "fact_example" && slices.Contains(quotes, store.Str(r.Payload, "quote"))
 	})
 	for i, it := range m.items {
-		if slices.Contains(docIDs, store.Str(it.Payload, "doc_id")) {
-			m.items[i].Payload = maps.Clone(it.Payload)
-			m.items[i].Payload["quote"] = erased
+		if slices.Contains(docIDs, store.Str(it.Payload, "doc_id")) || RaisedBy(it.Payload, facts) {
+			m.items[i].Payload = Unquoted(it.Payload)
 		}
 	}
 	return nil

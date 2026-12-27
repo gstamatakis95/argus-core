@@ -19,6 +19,7 @@ type reader struct {
 	g      *Graph
 	prefix map[string]string
 	labels map[string]Term
+	names  names
 	depth  int
 	said   bool
 }
@@ -139,6 +140,9 @@ func (r *reader) prefixDecl(dot bool) error {
 	if err != nil {
 		return err
 	}
+	if len(iri) > maxName {
+		return fmt.Errorf("the namespace of %s: is longer than %d letters", name, maxName)
+	}
 	r.prefix[name] = iri
 	if dot {
 		return r.expect('.')
@@ -152,6 +156,9 @@ func (r *reader) baseDecl(dot bool) error {
 	iri, err := r.iriRef()
 	if err != nil {
 		return err
+	}
+	if len(iri) > maxName {
+		return fmt.Errorf("the base is longer than %d letters", maxName)
 	}
 	r.base = iri
 	if dot {

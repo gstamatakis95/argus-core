@@ -39,7 +39,7 @@ func (c countingTx) Select(ctx context.Context, t *db.Table, q db.Query) ([]db.R
 // TestSelectsDoNotGrowWithTheFacts reads an entity with 5 facts and one with 40, in every way there is.
 func TestSelectsDoNotGrowWithTheFacts(t *testing.T) {
 	var selects atomic.Int64
-	overMemory(t, func(d db.DB) db.DB { return counting{d, &selects} })
+	layered(t, func(d db.DB) db.DB { return counting{d, &selects} })
 	took := map[string][]int64{}
 	for _, n := range []int{5, 40} {
 		l, id := seats(t)
