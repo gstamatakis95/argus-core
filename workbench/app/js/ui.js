@@ -13,8 +13,11 @@ const token = () => sessionStorage.getItem("argus.token") || ""
 export const setToken = v => {
   sessionStorage.removeItem("argus.identity")
   sessionStorage.setItem("argus.token", v)
-  localStorage.removeItem("argus.tenant")
+  setTenant("")
 }
+// Forgets what this tab kept about the graph it showed: the conversation, the point in time and the uploads. For the
+// next person, and for another graph.
+export const forget = () => ["argus.ask", "argus.time", "argus.uploads"].forEach(k => sessionStorage.removeItem(k))
 // Who the service takes this tab for: "token" when the token says who signed in, "name" when the reader says it.
 // Until the service has told, a tab with a token sends no name, so it never sends the one of who sat here before.
 const identity = () => sessionStorage.getItem("argus.identity") || (token() ? "" : "name")
@@ -26,15 +29,30 @@ export const learnIdentity = me => {
   return !signedIn
 }
 
-// What the server clock said when this tab last loaded data. Sent with every write so the service can refuse
-// to save over something another person changed in the meantime.
-let seenAt = ""
-// The workspace this browser chose under People, empty for the one the service takes by itself.
-export const setTenant = v => localStorage.setItem("argus.tenant", v)
+// What the screens show, each with what the clock of the service said when it was loaded. The time goes with every
+// write, so that the service can refuse to save over what another person changed in the meantime. When two parts of a
+// screen show the thing that is written, the older one counts. What only a search or a poll loaded does not.
+const shown = new Set(), loadedAt = new WeakMap()
+let clock = ""
+const seenOf = write => {
+  const ids = write.match(/\b(?!add_|set_)[a-z]{3}_\w+/g) || []
+  return shown.size && [...shown].filter(s => s.data && ids.some(id => JSON.stringify(s.data).includes(id))).map(s => s.at).sort()[0] || clock
+}
+// What an address or a cookie says. One that is not encoded well is taken as it is.
+const decoded = text => { try { return decodeURIComponent(text) } catch { return text } }
+// The namespace this page was opened in. The cookie belongs to all tabs, so another tab may have changed it since.
+export const namespace = decoded((document.cookie.match(/(?:^|; )argus_ns=([^;]*)/) || [])[1] || "default")
+// The workspace that was chosen under People, empty for the one the service takes by itself. Kept like the namespace.
+let tenant = localStorage.getItem("argus.tenant") || ""
+export const setTenant = v => {
+  tenant = v
+  localStorage.setItem("argus.tenant", v)
+}
 export const baseHeaders = () => {
-  const h = identity() === "name" ? { "x-argus-actor": encodeURIComponent(reviewer()) } : {}
+  const h = { "x-argus-namespace": namespace }
+  if (identity() === "name") h["x-argus-actor"] = encodeURIComponent(reviewer())
   if (token()) h.authorization = "Bearer " + token()
-  if (localStorage.getItem("argus.tenant")) h["x-argus-tenant"] = localStorage.getItem("argus.tenant")
+  if (tenant) h["x-argus-tenant"] = tenant
   return h
 }
 
@@ -56,32 +74,33 @@ export const timeView = {
 }
 // The change behind an answer, when the service kept what it takes to undo it.
 const undoOf = new WeakMap()
-const PRESENT_ONLY = /^\/(argus\.(access|llmgateway)[^/]*|ui\/team|ui\/uploads|ui\/namespaces|ui\/automations|temporal\/(diff|axes|check|history|plane|film)|app\/)/
+const PRESENT_ONLY = /^\/(argus\.(access|llmgateway)[^/]*|ui\/team(?!\/export)|ui\/uploads|ui\/namespaces|ui\/automations|temporal\/(diff|axes|check|history|plane|film)|app\/)/
+
+const past = path => timeView.active() && !PRESENT_ONLY.test(path)
+// The address of a request, with the point in time that the screens look at.
+function address(path, params) {
+  const { valid_at, tx_at } = past(path) ? timeView.get() : {}
+  const q = new URLSearchParams(Object.entries({ valid_at, tx_at, ...params }).filter(([, v]) => v !== "" && v != null)).toString()
+  return path + (q ? (path.includes("?") ? "&" : "?") + q : "")
+}
 
 export async function api(path, { method = "GET", body, params, force } = {}) {
-  let url = path
-  if (timeView.active() && !PRESENT_ONLY.test(path)) {
-    if (method !== "GET") throw new Error("You are looking at another point in time. Go back to now (the clock in the top bar) to make changes.")
-    const t = timeView.get()
-    params = { valid_at: t.valid_at, tx_at: t.tx_at, ...(params || {}) }
-  }
-  if (params) {
-    const q = new URLSearchParams()
-    for (const [k, v] of Object.entries(params)) if (v !== "" && v != null) q.set(k, v)
-    const s = q.toString()
-    if (s) url += (url.includes("?") ? "&" : "?") + s
-  }
+  if (method !== "GET" && past(path)) throw new Error("You are looking at another point in time. Go back to now (the clock in the top bar) to make changes.")
+  const url = address(path, params), sent = body === undefined ? undefined : JSON.stringify(body)
   const headers = { "content-type": "application/json", ...baseHeaders() }
-  if (method !== "GET" && seenAt) headers["x-argus-seen"] = seenAt
-  if (method !== "GET") headers["x-argus-undo"] = "1"
+  if (method !== "GET") {
+    headers["x-argus-seen"] = seenOf(url + (sent || ""))
+    headers["x-argus-undo"] = "1"
+  }
   if (force) headers["x-argus-force"] = "1"
   let res
   try {
-    res = await fetch(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) })
+    res = await fetch(url, { method, headers, body: sent })
   } catch {
     throw new Error("The service did not answer. Check that it is still running.")
   }
-  if (method === "GET" && res.ok && res.headers.get("x-argus-now")) seenAt = res.headers.get("x-argus-now")
+  const now = method === "GET" && res.ok && res.headers.get("x-argus-now")
+  if (now) clock = now
   const text = await res.text()
   let data
   try { data = JSON.parse(text) } catch { data = text }
@@ -99,14 +118,14 @@ export async function api(path, { method = "GET", body, params, force } = {}) {
   }
   const change = res.headers.get("x-argus-undo")
   if (change && data && typeof data === "object") undoOf.set(data, change)
+  if (now && data && typeof data === "object") loadedAt.set(data, now)
   return data
 }
 
 // Fetch a file with the same credentials as every other call and hand it to the browser as a download.
 export async function download(path, params) {
-  const q = new URLSearchParams(Object.entries(params || {}).filter(([, v]) => v !== "" && v != null)).toString()
   try {
-    const res = await fetch(path + (q ? "?" + q : ""), { headers: baseHeaders() })
+    const res = await fetch(address(path, params), { headers: baseHeaders() })
     if (!res.ok) throw new Error(`The export failed (${res.status})`)
     const name = (/filename="([^"]+)"/.exec(res.headers.get("content-disposition") || "") || [])[1] || "export"
     const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(await res.blob()), download: name })
@@ -129,7 +148,20 @@ let agents = {}
 export const setAgents = byName => { agents = byName || {} }
 export const doer = (name, kind) => kind === "human" ? named(name) : agents[name] || (kind === "agent" ? "the agents" : named(name))
 
+// What the person who is here may do, by the short names of /ui/team/me (curate, steward, admin) or by the action.
+// Until the service has told, everything is offered.
+let rights = null
+export const setRights = me => { rights = new Set([...Object.keys(me.can).filter(k => me.can[k]), ...me.rights]) }
+export const can = what => !rights || rights.has(what)
+// Changing the status of a class or a property changes the ontology.
+export const mayReview = kind => can(kind === "class" || kind === "property" ? "steward" : "curate")
+
+// What was last asked for on a row. A row is a new one after each reload, so a key that is pressed twice asks once.
+const askedOf = new WeakMap()
+export const once = (row, what) => (askedOf.get(row) || row.review) !== what && !!askedOf.set(row, what)
+
 // Run a write, say what happened, offer to undo it when that can be done, and tell every open view to reload.
+// They reload after a refusal too, so that a select goes back to what is so.
 export async function act(fn, done) {
   try {
     const r = await fn()
@@ -138,7 +170,10 @@ export async function act(fn, done) {
     bus.emit("changed")
     return r
   } catch (e) {
-    if (e.message) toast(e.message, true)
+    if (e.message) {
+      toast(e.message, true)
+      bus.emit("changed")
+    }
     return undefined
   }
 }
@@ -158,7 +193,7 @@ export const openSource = (docId, span, factId) => bus.emit("source", { docId, s
 function parseHash() {
   const raw = location.hash.replace(/^#\/?/, "")
   const [path, qs] = raw.split("?")
-  const parts = path.split("/").filter(Boolean).map(decodeURIComponent)
+  const parts = path.split("/").filter(Boolean).map(decoded)
   return { view: parts[0] || "overview", id: parts[1] || null, query: Object.fromEntries(new URLSearchParams(qs || "")) }
 }
 export function href(view, id, query) {
@@ -179,19 +214,37 @@ export function useRoute() {
   return r
 }
 
-// Load data for a view, reloads when deps change or after any write.
+// Load data for a view, reloads when deps change or after any write. When that fails, what was there stays only if it
+// is still what was asked for.
 export function useData(fn, deps) {
   const [state, set] = useState({ data: null, error: null, loading: true })
-  const seq = useRef(0)
+  const seq = useRef(0), held = useRef({})
   const load = useCallback(() => {
     const n = ++seq.current
     set(s => ({ ...s, loading: true }))
-    fn().then(data => n === seq.current && set({ data, error: null, loading: false }),
-              error => n === seq.current && set(s => ({ data: s.data, error, loading: false })))
+    fn().then(data => {
+      if (n !== seq.current) return
+      Object.assign(held.current, { data, at: loadedAt.get(data) || clock })
+      set({ data, of: load, error: null, loading: false })
+    }, error => n === seq.current && set(s => ({ data: s.of === load ? s.data : null, of: load, error, loading: false })))
   }, deps)
   useEffect(load, [load])
   useEffect(() => bus.on("changed", load), [load])
+  useEffect(() => {
+    shown.add(held.current)
+    return () => shown.delete(held.current)
+  }, [])
   return { ...state, reload: load }
+}
+
+// For what is asked again and again, such as a search while somebody types: `last(request, done)` hands on the answer
+// only while no other request came after it, and `last()` drops the one that is on its way.
+export function useLast() {
+  const n = useRef(0)
+  return useCallback((request, done) => {
+    const mine = ++n.current
+    if (request) request.then(x => mine === n.current && done(x), () => {})
+  }, [])
 }
 
 // Closes the thing that was opened last when Escape is pressed.
@@ -277,14 +330,14 @@ export function Menu({ button, children, left, cls = "" }) {
 export const setStatus = (kind, id, review, done) => act(() => api("/review/tags", { method: "POST", body: { kind, id, review, reviewer: reviewer() } }), done || `Marked ${STATUS_LABEL[review].toLowerCase()}`)
 
 // The status of one thing, and the control that changes it.
-export function StatusPicker({ kind, id, status, onChanged }) {
-  const set = s => setStatus(kind, id, s).then(r => r && onChanged && onChanged(s))
+export function StatusPicker({ kind, id, status }) {
+  if (!mayReview(kind)) return html`<${Status} status=${status}/>`
   return html`<${Menu} button=${(open, toggle) => html`<button class="st st-btn ${status}" aria-haspopup="menu" aria-expanded=${open} onClick=${e => {
     e.stopPropagation()
     toggle()
   }}
       title="Change review status"><${Glyph} status=${status}/>${STATUS_LABEL[status]}</button>`}>
-    ${STATUSES.map(s => html`<button role="menuitem" class="st ${s}" onClick=${() => s !== status && set(s)}>
+    ${STATUSES.map(s => html`<button role="menuitem" class="st ${s}" onClick=${() => s !== status && setStatus(kind, id, s)}>
       <${Glyph} status=${s}/><b>${STATUS_LABEL[s]}${s === status ? " (now)" : ""}</b><small>${STATUS_HELP[s]}</small></button>`)}
   <//>`
 }
@@ -306,7 +359,7 @@ export const Skeleton = ({ children = "Loading" }) => html`<div class="skeleton"
 export function Loading({ state, children }) {
   if (state.error && !state.data) return html`<${Empty} title="Could not load this" bad>${state.error.message}<button class="btn sm" onClick=${state.reload}>Try again</button><//>`
   if (!state.data) return html`<${Skeleton}/>`
-  return children(state.data)
+  return html`${state.error && html`<p class="notice err" role="alert">This may be out of date, it could not be loaded again. ${state.error.message} <button class="btn sm" onClick=${state.reload}>Try again</button></p>`}${children(state.data)}`
 }
 
 export function Pager({ total, offset, limit, onChange, noun = "row" }) {
@@ -328,9 +381,9 @@ export function StatusFilter({ value, counts = {}, onChange }) {
   </div>`
 }
 
-// A dialog. It takes the focus, keeps it while it is open, and gives it back.
+// A dialog takes the focus, keeps it while it is open, and gives it back. What this returns goes on its box.
 const FOCUSABLE = "a[href], button:not([disabled]), input:not([disabled]), select, textarea, summary, [tabindex='0']"
-export function Modal({ title, onClose, children }) {
+function useDialog(onClose) {
   const box = useRef(), [before] = useState(document.activeElement)
   useEscape(true, onClose)
   useEffect(() => {
@@ -345,28 +398,41 @@ export function Modal({ title, onClose, children }) {
     const to = e.shiftKey ? last : first
     to.focus()
   }
-  return html`<div><div class="modal-back" onClick=${onClose}></div><div class="modal" role="dialog" aria-modal="true" aria-label=${title} tabindex="-1" ref=${box} onKeyDown=${stay}>
+  return { ref: box, role: "dialog", "aria-modal": "true", tabindex: "-1", onKeyDown: stay }
+}
+
+export function Modal({ title, onClose, children }) {
+  return html`<div><div class="modal-back" onClick=${onClose}></div><div class="modal" aria-label=${title} ...${useDialog(onClose)}>
     <h2>${title}</h2>${children}</div></div>`
+}
+
+// A dialog at the side, over the screen it belongs to.
+export function Drawer({ label, onClose, cls = "", children }) {
+  return html`<div><div class="drawer-back" onClick=${onClose}></div>
+    <aside class="drawer ${cls}" aria-label=${label} ...${useDialog(onClose)}>${children}</aside></div>`
 }
 
 // Type to find an entity. `classId` narrows the list to that class and its subclasses.
 export function EntityPicker({ value, onPick, classId, placeholder = "Find an entity", autofocus }) {
   const [q, setQ] = useState(value ? value.name : "")
   const [rows, setRows] = useState(null)
-  const ref = useRef()
-  useOutside(ref, !!rows, () => setRows(null))
+  const ref = useRef(), last = useLast()
+  const close = () => {
+    last()
+    setRows(null)
+  }
+  useOutside(ref, !!rows, close)
   useEffect(() => { setQ(value ? value.name : "") }, [value && value.id])
-  const search = async text => {
+  const search = text => {
     setQ(text)
-    if (!text.trim()) return setRows(null)
-    const r = await api("/ui/entities", { params: { q: text, class_id: classId, limit: 8 } }).catch(() => ({ items: [] }))
-    setRows(r.items.filter(e => e.status === "active"))
+    if (!text.trim()) return close()
+    last(api("/ui/entities", { params: { q: text, class_id: classId, limit: 8 } }).catch(() => ({ items: [] })), r => setRows(r.items.filter(e => e.status === "active")))
   }
   return html`<span class="picker block" ref=${ref}>
     <input class="field wide" value=${q} placeholder=${placeholder} ref=${autofocus ? af : null} onInput=${e => search(e.target.value)} onFocus=${e => e.target.select()}/>
     ${rows && html`<div class="results">${rows.length ? rows.map(e => html`<a href="#" onClick=${ev => {
       ev.preventDefault()
-      setRows(null)
+      close()
       setQ(e.name)
       onPick(e)
     }}>
@@ -375,7 +441,7 @@ export function EntityPicker({ value, onPick, classId, placeholder = "Find an en
   </span>`
 }
 
-export function ClassSelect({ classes, value, onChange, any = "Any class", cls = "field" }) {
+export function ClassSelect({ classes, value, onChange, any = "Any class", cls = "field", may = true }) {
   // indent by depth so the hierarchy reads in a flat select
   const kids = {}
   classes.filter(c => c.status === "accepted").forEach(c => (kids[c.parent || ""] ||= []).push(c))
@@ -385,17 +451,18 @@ export function ClassSelect({ classes, value, onChange, any = "Any class", cls =
     walk(c.id, d + 1)
   })
   walk("", 0)
-  return html`<select class=${cls} value=${value || ""} onChange=${e => onChange(e.target.value)} aria-label="Class">
+  return html`<select class=${cls} value=${value || ""} disabled=${!may} onChange=${e => onChange(e.target.value)} aria-label="Class">
     ${any !== null && html`<option value="">${any}</option>`}
     ${out.map(([c, d]) => html`<option value=${c.id}>${" ".repeat(d)}${c.label}</option>`)}</select>`
 }
 
-// Text that turns into an input when clicked.
-export function Editable({ value, onSave, multiline, placeholder, cls = "" }) {
+// Text that turns into an input when clicked, for those who may change it.
+export function Editable({ value, onSave, multiline, placeholder, cls = "", may = true }) {
   const [editing, setEditing] = useState(false)
   const [v, setV] = useState(value)
   useEffect(() => setV(value), [value])
   const closed = useRef(false)
+  if (!may) return html`<span class=${cls}>${value || html`<span class="faint">${placeholder}</span>`}</span>`
   if (!editing) return html`<span class="editable ${cls}" tabindex="0" role="button" title="Click to edit"
     onClick=${() => {
       closed.current = false
@@ -426,7 +493,7 @@ export function Editable({ value, onSave, multiline, placeholder, cls = "" }) {
     : html`<input class="field ${cls} wide" ref=${af} value=${v} onInput=${e => setV(e.target.value)} onKeyDown=${keys} onBlur=${() => done(true)}/>`
 }
 
-export function Aliases({ list, onAdd, onRemove }) {
+export function Aliases({ list, onAdd, onRemove, may = true }) {
   const [v, setV] = useState("")
   const add = () => {
     if (v.trim()) {
@@ -435,9 +502,9 @@ export function Aliases({ list, onAdd, onRemove }) {
     }
   }
   return html`<div class="row g1">
-    ${list.map(a => html`<span class="chip">${a}<button aria-label="Remove ${a}" onClick=${() => onRemove(a)}>×</button></span>`)}
-    <input class="field tight" style="width:9.375rem" placeholder="Add another name" value=${v} onInput=${e => setV(e.target.value)}
-      onKeyDown=${e => e.key === "Enter" && add()} onBlur=${add}/></div>`
+    ${list.map(a => html`<span class="chip">${a}${may && html`<button aria-label="Remove ${a}" onClick=${() => onRemove(a)}>×</button>`}</span>`)}
+    ${may && html`<input class="field tight" style="width:9.375rem" placeholder="Add another name" value=${v} onInput=${e => setV(e.target.value)}
+      onKeyDown=${e => e.key === "Enter" && add()} onBlur=${add}/>`}</div>`
 }
 
 export const Quote = ({ ev, factId }) => html`<button class="quote" onClick=${e => {

@@ -105,6 +105,9 @@ func (k *Knowledge) edit(ctx context.Context, a store.Row, p Property, e FactEdi
 	if err != nil {
 		return "", err
 	}
+	if err := k.relink(ctx, a, nf, reviewer); err != nil {
+		return "", err
+	}
 	if err := k.copyEvidence(ctx, a, nf, reviewer); err != nil {
 		return "", err
 	}
@@ -217,11 +220,33 @@ func spanOf(ev store.Row) Span {
 		From: store.Str(ev, "says_from"), To: store.Str(ev, "says_to")}
 }
 
-// reject takes a fact out of the live view on a person's word, with a block_fact rule and an example.
+// relink settles what a corrected fact had ended by its wording: the correction ends it instead when it says the same
+// of another value, else it holds again.
+func (k *Knowledge) relink(ctx context.Context, a store.Row, nf, reviewer string) error {
+	id := store.Str(a, "id")
+	right, err := k.get(ctx, Assertions, nf)
+	if err != nil {
+		return err
+	}
+	if store.Str(right, "assertion_status") == "asserted" && store.Str(a, "assertion_status") == "asserted" &&
+		store.Str(right, "property_id") == store.Str(a, "property_id") {
+		_, err = k.update(ctx, FactLinks, expr.And(expr.Eq("a_id", id), expr.Eq("status", "applied")),
+			store.Row{"a_id": nf})
+		return err
+	}
+	_, err = k.OnFactsRemoved(ctx, []string{id}, reviewer)
+	return err
+}
+
+// reject takes a fact out of the live view on a person's word, with a block_fact rule and an example. What held until
+// the fact began, or until it denied it, holds again.
 func (k *Knowledge) reject(ctx context.Context, a store.Row, reviewer, reason string) error {
 	id := store.Str(a, "id")
 	if _, err := k.update(ctx, Assertions, expr.Eq("id", id), store.Row{"status": "rejected",
 		"locked": !access.ByAgent(ctx)}); err != nil {
+		return err
+	}
+	if err := firstErr(k.undeny(ctx, a), k.rejoin(ctx, a)); err != nil {
 		return err
 	}
 	if err := k.review.SetTag(ctx, "fact", id, "REJECTED", reviewer); err != nil {

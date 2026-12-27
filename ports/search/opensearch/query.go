@@ -4,8 +4,11 @@ package opensearch
 
 import (
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
+	"strings"
+	"unicode"
 
 	"github.com/gstamatakis95/argus-core/ports/search"
 )
@@ -137,19 +140,68 @@ func filters(s search.Scope, q search.Query) ([]obj, error) {
 	return append(out, axis("tx", w.TxAt, w.TxFrom, w.TxTo)...), nil
 }
 
+// OpenSearch refuses a query of more than 1024 clauses. A word is one in every field it is searched in, and with slack
+// one for every similar word of the index too.
+const (
+	looseWords = 30  // the longest question whose words may be misspelt or not typed to the end
+	similar    = 10  // how many similar words one word stands for
+	mostWords  = 400 // the most different words of a question that are searched
+)
+
 // words matches the typed words: each with one edit of slack from four letters on, the whole phrase boosted, and
 // the last word as a prefix, since the person may still be typing. Names count three times as much as running text.
+// Of a long question every word is searched once and as it is.
 func words(q string) obj {
-	match := func(kind string, more obj, fields ...string) obj {
+	match := func(q, kind string, more obj, fields ...string) obj {
 		m := obj{"query": q, "type": kind, "fields": fields}
-		for k, v := range more {
-			m[k] = v
-		}
+		maps.Copy(m, more)
 		return obj{"multi_match": m}
 	}
-	return anyOf(match("best_fields", obj{"fuzziness": "AUTO:4,8", "prefix_length": 1}, "head^3", "body"),
-		match("phrase", nil, "head^4", "body^2"),
-		match("bool_prefix", nil, "head.prefix^2", "head.prefix._2gram", "head.prefix._3gram"))
+	phrase := match(q, "phrase", nil, "head^4", "body^2")
+	typed := split(q)
+	if len(typed) > looseWords {
+		return anyOf(match(strings.Join(distinct(typed), " "), "best_fields", nil, "head^3", "body"), phrase)
+	}
+	return anyOf(match(q, "best_fields", obj{"fuzziness": "AUTO:4,8", "prefix_length": 1, "max_expansions": similar},
+		"head^3", "body"), phrase,
+		match(q, "bool_prefix", nil, "head.prefix^2", "head.prefix._2gram", "head.prefix._3gram"))
+}
+
+// split cuts a text into words much as the index does, where every sign of Chinese and Japanese is a word.
+func split(q string) []string {
+	var out []string
+	word := ""
+	end := func() {
+		if word != "" {
+			out, word = append(out, word), ""
+		}
+	}
+	for _, r := range strings.ToLower(q) {
+		switch {
+		case unicode.In(r, unicode.Han, unicode.Hiragana):
+			end()
+			out = append(out, string(r))
+		case unicode.In(r, unicode.L, unicode.M, unicode.N):
+			word += string(r)
+		default:
+			end()
+		}
+	}
+	end()
+	return out
+}
+
+// distinct are the first different words, mostWords at most.
+func distinct(all []string) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, w := range all {
+		if !seen[w] && len(out) < mostWords {
+			seen[w] = true
+			out = append(out, w)
+		}
+	}
+	return out
 }
 
 // lexical ranks by the typed words.

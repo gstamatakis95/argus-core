@@ -11,6 +11,7 @@ import (
 
 	accessv1 "github.com/gstamatakis95/argus-core/gen/go/argus/access/v1"
 	"github.com/gstamatakis95/argus-core/internal/access/store"
+	"github.com/gstamatakis95/argus-core/ports/identity"
 )
 
 // addWithAddress adds a person by hand under an address and returns their id and token.
@@ -58,10 +59,84 @@ func TestLinkALogin(t *testing.T) {
 			t.Error("Ann signs in as somebody else")
 		}
 		_, err = h.client.LinkLogin(ctx, as(h, "eve@example.org", &accessv1.LinkLoginRequest{Token: token}))
-		code(t, err, connect.CodePermissionDenied)
+		code(t, err, connect.CodeUnauthenticated)
 		ls := must(h.client.ListLogins(ctx, as(h, boss, &accessv1.ListLoginsRequest{Tenant: "acme", UserId: ann}))).Msg
 		if len(ls.GetLogins()) != 1 || ls.GetLogins()[0].GetProvider() != "stub" {
 			t.Errorf("logins %v", ls)
+		}
+	})
+}
+
+// TestAnEndingTokenLinksNoLogin checks a token that ends cannot give somebody a sign-in that does not.
+func TestAnEndingTokenLinksNoLogin(t *testing.T) {
+	onEach(t, func(t *testing.T, h *harness) {
+		ctx := context.Background()
+		h.workspace()
+		bob, _ := h.add("person", "Bob", "editor")
+		k := must(h.client.CreateToken(ctx, as(h, boss, &accessv1.CreateTokenRequest{Tenant: "acme", UserId: bob,
+			ExpiresInDays: 1}))).Msg.GetSecret()
+		_, err := h.client.LinkLogin(ctx, as(h, "eve@example.org", &accessv1.LinkLoginRequest{Token: k}))
+		code(t, err, connect.CodePermissionDenied)
+		if h.may("eve@example.org", "calls", "ontology.edit") {
+			t.Error("the holder of a token for one day signs in as Bob for ever")
+		}
+	})
+}
+
+// TestTheFirstLoginEndsPreparedWaysIn checks whoever added somebody by hand has no way in as them once they sign in.
+func TestTheFirstLoginEndsPreparedWaysIn(t *testing.T) {
+	onEach(t, func(t *testing.T, h *harness) {
+		ctx := context.Background()
+		h.workspace()
+		h.svc.Passwords, h.svc.Cfg.TrustEmail = true, []string{"stub"}
+		added := must(h.client.AddMember(ctx, as(h, boss, &accessv1.AddMemberRequest{Tenant: "acme", Name: "Ceo",
+			Email: "ceo@example.org", Role: "viewer", Username: "trap", Password: "x"})))
+		id := added.Msg.GetMember().GetUser().GetId()
+		k := must(h.client.CreateToken(ctx, as(h, boss, &accessv1.CreateTokenRequest{Tenant: "acme",
+			UserId: id}))).Msg.GetSecret()
+		all := connect.NewRequest(&accessv1.CreateTokenRequest{Tenant: "acme", Everywhere: true})
+		all.Header().Set("Authorization", trapped)
+		everywhere := must(h.client.CreateToken(ctx, all)).Msg.GetSecret()
+		if h.userID("ceo@example.org") != id {
+			t.Fatal("the login did not find the person")
+		}
+		for _, token := range []string{k, everywhere} {
+			_, err := h.client.Me(ctx, with(token, &accessv1.MeRequest{}))
+			code(t, err, connect.CodeUnauthenticated)
+		}
+		r := connect.NewRequest(&accessv1.MeRequest{})
+		r.Header().Set("Authorization", trapped)
+		_, err := h.client.Me(ctx, r)
+		code(t, err, connect.CodeUnauthenticated)
+		mine := must(h.client.CreateToken(ctx, as(h, "ceo@example.org", &accessv1.CreateTokenRequest{
+			Tenant: "acme"}))).Msg.GetSecret()
+		h.userID("ceo@example.org")
+		if !h.can(mine, "", "ontology.read") {
+			t.Error("a later sign-in ended a token they made themselves")
+		}
+	})
+}
+
+// trapped is how curl sends the username trap with the password x.
+const trapped = "Basic dHJhcDp4"
+
+// TestAnUntrustedProviderDecidesNobody checks an address that only a provider nobody trusts vouches for does not decide
+// whom the login of a trusted one becomes.
+func TestAnUntrustedProviderDecidesNobody(t *testing.T) {
+	onEach(t, func(t *testing.T, h *harness) {
+		ctx := context.Background()
+		h.svc.Cfg.TrustEmail = []string{"stub", "third"}
+		as := func(provider, subject string) string {
+			return must(h.svc.signIn(ctx, provider, identity.Login{Subject: subject, Email: "ann@example.org",
+				EmailVerified: true})).ID
+		}
+		eve := as("second", "eve")
+		ann := as("stub", "ann")
+		if ann == eve {
+			t.Error("Ann's first sign-in made her the person whom Eve signs in as")
+		}
+		if as("third", "ann") != ann {
+			t.Error("two trusted providers made two people of one address")
 		}
 	})
 }

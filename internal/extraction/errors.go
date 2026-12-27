@@ -25,8 +25,9 @@ func withCancel(ctx context.Context, check func(ctx context.Context) error) cont
 
 // cancelled returns why the work of a context must end, nil when it may go on.
 func cancelled(ctx context.Context) error {
-	if check, ok := ctx.Value(cancelKey{}).(func(context.Context) error); ok {
-		return check(ctx)
+	check, ok := ctx.Value(cancelKey{}).(func(context.Context) error)
+	if err := ctx.Err(); err != nil || !ok {
+		return err
 	}
-	return ctx.Err()
+	return check(ctx)
 }

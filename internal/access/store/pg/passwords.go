@@ -34,3 +34,9 @@ func (t *tx) PutPassword(ctx context.Context, p store.Password) error {
 		standard = EXCLUDED.standard, changed_at = now()`, p.User, p.Username, p.Hash, p.Standard)
 	return err
 }
+
+// DeletePassword takes the username and password of a person away.
+func (t *tx) DeletePassword(ctx context.Context, user string) error {
+	_, err := t.tx.Exec(ctx, `DELETE FROM passwords WHERE user_id = $1`, user)
+	return err
+}

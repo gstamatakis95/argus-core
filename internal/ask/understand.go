@@ -15,7 +15,6 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
@@ -49,16 +48,14 @@ var propStop = map[string]bool{"to": true, "of": true, "by": true, "in": true, "
 	"is": true, "has": true}
 
 // newLexicon reads the active entities as currently believed.
-func newLexicon(ctx context.Context, k *store.Store, o *search.Schema) (*lexicon, error) {
-	q := store.Query{Where: expr.Eq("status", "active"),
-		Order: []expr.Order{expr.Asc("created_at"), expr.Asc("id")}}
-	rows, err := k.Rows(store.Live(ctx), knowledge.Entities, q)
+func newLexicon(ctx context.Context, x *search.Explorer) (*lexicon, error) {
+	g, err := x.Load(store.Live(ctx))
 	if err != nil {
 		return nil, err
 	}
-	lx := &lexicon{O: o, ents: map[string]factview.Entity{}, names: map[string][]string{},
+	lx := &lexicon{O: g.Schema, ents: map[string]factview.Entity{}, names: map[string][]string{},
 		byToken: map[string]map[string]bool{}, longest: 1, vocab: map[string]bool{}}
-	for _, e := range rows {
+	for _, e := range g.Active() {
 		lx.addEntity(e)
 	}
 	lx.schemaForms()
@@ -325,31 +322,32 @@ func anyUsed(ws []*word) bool {
 	return false
 }
 
-// classesOf finds the classes the free words name.
+// classesOf finds the classes the free words name, in the order of the question.
 func (lx *lexicon) classesOf(free []*word, u *understood) {
 	stems := make([]string, len(free))
 	for i, w := range free {
 		stems[i] = w.s
 	}
+	at := map[string]int{}
 	for _, c := range lx.classes {
-		for _, f := range c.forms {
-			n := len(f)
-			if n == 0 {
-				continue
-			}
-			hit := -1
-			for k := 0; k+n <= len(stems); k++ {
-				if keyStr(stems[k:k+n]) == keyStr(f) {
-					hit = k
-					break
-				}
-			}
-			if hit >= 0 {
-				u.Classes = append(u.Classes, c.c)
-				break
+		if k := firstOf(c.forms, stems); k >= 0 {
+			at[c.c.ID] = k
+			u.Classes = append(u.Classes, c.c)
+		}
+	}
+	slices.SortStableFunc(u.Classes, func(a, b knowledge.Class) int { return at[a.ID] - at[b.ID] })
+}
+
+// firstOf is where the first of the forms begins among the words, -1 when none is there.
+func firstOf(forms [][]string, stems []string) int {
+	for k := range stems {
+		for _, f := range forms {
+			if len(f) > 0 && k+len(f) <= len(stems) && slices.Equal(stems[k:k+len(f)], f) {
+				return k
 			}
 		}
 	}
+	return -1
 }
 
 // scored is a property and how well the question names it.

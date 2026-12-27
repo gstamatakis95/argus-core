@@ -45,3 +45,9 @@ func (t *tx) PutPassword(ctx context.Context, p store.Password) error {
 	t.passwords[p.User] = p
 	return nil
 }
+
+// DeletePassword takes the username and password of a person away.
+func (t *tx) DeletePassword(_ context.Context, user string) error {
+	delete(t.passwords, user)
+	return nil
+}

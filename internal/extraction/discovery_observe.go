@@ -85,7 +85,7 @@ func (d *Discovery) observeTypes(dx *DocExtraction, subjects strset) {
 		if m.Pronoun {
 			continue
 		}
-		ek := NameKey(m.Text)
+		ek := textutil.EntityKey(m.Text)
 		d.surf(ek).add(m.Text, 1)
 		if m.TypeLabel != "" {
 			d.typeEv(m.TypeLabel, ek, dx, m.Start, m.End, m.Text)
@@ -95,16 +95,16 @@ func (d *Discovery) observeTypes(dx *DocExtraction, subjects strset) {
 		}
 	}
 	for _, f := range dx.Facts {
-		subjects[NameKey(f.Subject)] = true
-		d.surf(NameKey(f.Subject)).add(f.Subject, 0)
+		subjects[textutil.EntityKey(f.Subject)] = true
+		d.surf(textutil.EntityKey(f.Subject)).add(f.Subject, 0)
 		sides := [][2]string{{f.Subject, f.SubjectType}}
 		if f.HasObject {
 			sides = append(sides, [2]string{f.Object, f.ObjectType})
 		}
 		for _, s := range sides {
-			d.saidOf(NameKey(s[0]), s[1])
-			if _, seen := d.entType[NameKey(s[0])]; s[0] != "" && s[1] != "" && !seen {
-				d.typeEv(s[1], NameKey(s[0]), dx, f.Start, f.End, f.Quote)
+			d.saidOf(textutil.EntityKey(s[0]), s[1])
+			if _, seen := d.entType[textutil.EntityKey(s[0])]; s[0] != "" && s[1] != "" && !seen {
+				d.typeEv(s[1], textutil.EntityKey(s[0]), dx, f.Start, f.End, f.Quote)
 			}
 		}
 	}
@@ -129,10 +129,10 @@ func (d *Discovery) observeTypes(dx *DocExtraction, subjects strset) {
 // says anything about is a value, and a value that has a type elsewhere is a thing.
 func objectOf(f *RawFact, typed, subjects strset) (string, bool) {
 	if f.HasObject {
-		k := NameKey(f.Object)
+		k := textutil.EntityKey(f.Object)
 		return k, typed[k] || subjects[k]
 	}
-	if k := NameKey(f.Value); f.Datatype == "" && typed[k] {
+	if k := textutil.EntityKey(f.Value); f.Datatype == "" && typed[k] {
 		return k, true
 	}
 	return "", false
@@ -140,7 +140,7 @@ func objectOf(f *RawFact, typed, subjects strset) (string, bool) {
 
 // observeFact records one fact under its predicate key, as a relation or an attribute.
 func (d *Discovery) observeFact(dx *DocExtraction, f *RawFact, typed, subjects strset) {
-	sk := NameKey(f.Subject)
+	sk := textutil.EntityKey(f.Subject)
 	ok, isRel := objectOf(f, typed, subjects)
 	key := d.pkey(f)
 	if key == "" {

@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/jobs"
@@ -35,7 +37,7 @@ func (s *Service) LoadSample(ctx context.Context, tenant, id, title, by string) 
 	err := s.change(ctx, tenant, by, func(ctx context.Context, all map[string]Namespace) error {
 		name := id + "-" + strings.TrimPrefix(textutil.NewID("x"), "x_")[:6]
 		for _, n := range all {
-			if n.Sample != id {
+			if n.Sample != id || n.State == Leaving {
 				continue
 			}
 			had, err := s.settle(ctx, tenant, n)
@@ -99,17 +101,29 @@ func (s *Service) Current(ctx context.Context, sc scope.Scope) (Namespace, error
 }
 
 // RemoveSample erases a namespace that was made from a sample, with whatever people added to it, and takes it off the
-// list. Any other namespace is refused. It can be asked for again when it fails half way.
+// list. Any other namespace is refused, and so is one that is being cloned. It is marked first, so that no clone of it
+// starts any more. It can be asked for again when it fails half way.
 func (s *Service) RemoveSample(ctx context.Context, sc scope.Scope, by string) error {
 	ctx = store.Live(ctx)
-	n, err := s.Current(ctx, sc)
-	switch {
-	case err != nil:
+	err := s.change(ctx, sc.Tenant, by, func(ctx context.Context, all map[string]Namespace) error {
+		n, err := s.settle(ctx, sc.Tenant, all[sc.Namespace])
+		switch {
+		case err != nil:
+			return err
+		case n.Sample == "" || sc.Namespace == scope.DefaultNamespace:
+			return refuse(ErrInvalid, "%s is not a sample: only a sample can be deleted", sc.Namespace)
+		case n.State == Loading:
+			return refuse(ErrTaken, "%s is still being loaded", sc.Namespace)
+		}
+		if err := s.uncloned(ctx, sc, all); err != nil {
+			return err
+		}
+		n.State = Leaving
+		all[sc.Namespace] = n
+		return nil
+	})
+	if err != nil {
 		return err
-	case n.Sample == "" || sc.Namespace == scope.DefaultNamespace:
-		return refuse(ErrInvalid, "%s is not a sample: only a sample can be deleted", sc.Namespace)
-	case n.State == Loading:
-		return refuse(ErrTaken, "%s is still being loaded", sc.Namespace)
 	}
 	if err := s.wipe(ctx, sc); err != nil {
 		return err
@@ -120,16 +134,49 @@ func (s *Service) RemoveSample(ctx context.Context, sc scope.Scope, by string) e
 	})
 }
 
-// EraseAll erases every namespace of a tenant that is leaving, the default one last, since it holds the list. It can be
-// asked for again when it fails half way.
+// uncloned refuses a namespace that a clone is still being made of.
+func (s *Service) uncloned(ctx context.Context, sc scope.Scope, all map[string]Namespace) error {
+	for _, n := range all {
+		if n.ClonedFrom != sc.Namespace {
+			continue
+		}
+		clone, err := s.settle(ctx, sc.Tenant, n)
+		if err != nil {
+			return err
+		}
+		if clone.State == Cloning {
+			return refuse(ErrTaken, "%s is still being cloned into %s", sc.Namespace, n.Name)
+		}
+	}
+	return nil
+}
+
+// EraseAll erases every namespace of a tenant that is leaving, those included that somebody wrote into without making
+// them first. The default one goes last, since it holds the list. It can be asked for again when it fails half way.
 func (s *Service) EraseAll(ctx context.Context, tenant string) error {
 	ctx = store.Live(ctx)
 	list, err := s.List(ctx, tenant)
 	if err != nil {
 		return err
 	}
-	for i := len(list) - 1; i >= 0; i-- {
-		if err := s.wipe(ctx, scope.Scope{Tenant: tenant, Namespace: list[i].Name}); err != nil {
+	names := map[string]bool{}
+	for _, n := range list {
+		names[n.Name] = true
+	}
+	if s.Served != nil {
+		served, err := s.Served(ctx)
+		if err != nil {
+			return err
+		}
+		for _, sc := range served {
+			if sc.Tenant == tenant {
+				names[sc.Namespace] = true
+			}
+		}
+	}
+	delete(names, scope.DefaultNamespace)
+	for _, name := range append(slices.Sorted(maps.Keys(names)), scope.DefaultNamespace) {
+		if err := s.wipe(ctx, scope.Scope{Tenant: tenant, Namespace: name}); err != nil {
 			return err
 		}
 	}

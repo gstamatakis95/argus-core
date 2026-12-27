@@ -1,6 +1,6 @@
 // Entity summaries with their proof, and the two review items that come from the knowledge passes:
 // possible duplicate entities and facts that a newer fact may have ended.
-import { html, useState, api, act, reviewer, useData, Quote, href, plural, when } from "./ui.js"
+import { html, useState, api, act, reviewer, useData, Quote, href, plural, when, can } from "./ui.js"
 import { GuideButton } from "./guidance.js"
 
 const who = () => ({ reviewer: reviewer() })
@@ -18,9 +18,9 @@ export function SummaryPanel({ entityId }) {
       ${s.stale && html`<span class="tag flag" title="The facts changed after this summary was written">Out of date</span>`}
       <span class="grow"></span>
       ${edit === null && html`<${GuideButton} parts=${["summaries"]} small/>`}
-      ${edit === null && html`<button class="btn sm quiet" onClick=${() => setEdit(s.text)}>Edit</button>`}
-      ${edit === null && !s.locked && s.stale && html`<button class="btn sm quiet" onClick=${() => act(() => api(`/entities/${entityId}/summary/refresh`, { method: "POST" }), "Summary brought up to date")}>Refresh</button>`}
-      ${edit === null && s.locked && html`<button class="btn sm quiet" title="Go back to a summary generated from the facts" onClick=${() => act(() => api(`/entities/${entityId}/summary/release`, { method: "POST", body: who() }), "Summary is generated from the facts again")}>Use generated</button>`}</div>
+      ${edit === null && can("curate") && html`<button class="btn sm quiet" onClick=${() => setEdit(s.text)}>Edit</button>`}
+      ${edit === null && !s.locked && s.stale && can("curate") && html`<button class="btn sm quiet" onClick=${() => act(() => api(`/entities/${entityId}/summary/refresh`, { method: "POST" }), "Summary brought up to date")}>Refresh</button>`}
+      ${edit === null && s.locked && can("curate") && html`<button class="btn sm quiet" title="Go back to a summary generated from the facts" onClick=${() => act(() => api(`/entities/${entityId}/summary/release`, { method: "POST", body: who() }), "Summary is generated from the facts again")}>Use generated</button>`}</div>
     ${edit !== null ? html`<div><textarea class="field wide" value=${edit} onInput=${e => setEdit(e.target.value)}></textarea>
         <div class="row mt2"><button class="btn primary sm" disabled=${!edit.trim()} onClick=${save}>Save</button><button class="btn sm" onClick=${() => setEdit(null)}>Cancel</button>
           <span class="help">Your wording is kept as written and marked out of date when the facts change.</span></div></div>`
@@ -46,8 +46,8 @@ export function DuplicateItem({ it, decide, on }) {
   if (!a || !b) return html`<p class="dim">These two have already been merged.</p>`
   return html`<div><p>Are <a class="name" href=${href("entities", a.id)}>${a.name}</a> and <a class="name" href=${href("entities", b.id)}>${b.name}</a> the same ${a.class}?</p>
     <${Why} ev=${d.evidence || {}}/>
-    <div class="row mt2"><button class="btn sm ${on ? "primary" : ""}" onClick=${() => decide(it.id, "accept", {}, "Merged the two entities")}>Same, merge them</button>
-      <button class="btn sm" onClick=${() => decide(it.id, "reject", {}, "Kept apart. The agents will not suggest this pair again.")}>Different, keep apart</button></div></div>`
+    ${can("curate") && html`<div class="row mt2"><button class="btn sm ${on ? "primary" : ""}" onClick=${() => decide(it.id, "accept", {}, "Merged the two entities")}>Same, merge them</button>
+      <button class="btn sm" onClick=${() => decide(it.id, "reject", {}, "Kept apart. The agents will not suggest this pair again.")}>Different, keep apart</button></div>`}</div>`
 }
 
 const Line = ({ f, label }) => f ? html`<div class="row g1"><span class="faint small" style="width:3.5rem">${label}</span>
@@ -61,9 +61,9 @@ export function ContradictionItem({ it, decide, on }) {
   return html`<div><p class="mb1">The newer fact looks like it ends the older one${d.reason === "denial" ? " (the same statement, asserted and denied)" : ""}.
       ${d.note ? html` <span class="dim">Not done automatically: ${d.note}.</span>` : !d.valid_to ? html` <span class="dim">Not done automatically: the two cannot be ordered in time.</span>` : null}</p>
     <${Line} f=${d.newer} label="Newer"/><${Line} f=${d.older} label="Older"/>
-    <div class="row mt2"><label class="small dim">Older fact held until <input class="field" type="date" value=${date} onInput=${e => setDate(e.target.value)}/></label>
+    ${can("curate") && html`<div class="row mt2"><label class="small dim">Older fact held until <input class="field" type="date" value=${date} onInput=${e => setDate(e.target.value)}/></label>
       <button class="btn sm ${on ? "primary" : ""}" onClick=${() => decide(it.id, "accept", { edit: date ? { valid_to: date } : {} }, "The older fact is kept as history and no longer shown as current.")}>End the older fact</button>
-      <button class="btn sm" onClick=${() => decide(it.id, "reject", {}, "Both stay current. The agents will not raise this pair again.")}>Both still hold</button></div></div>`
+      <button class="btn sm" onClick=${() => decide(it.id, "reject", {}, "Both stay current. The agents will not raise this pair again.")}>Both still hold</button></div>`}</div>`
 }
 
 // What the knowledge passes did to this entity on their own, each with an undo.
@@ -75,9 +75,9 @@ export function AgentActions({ entityId }) {
   return html`<section><h3>Done by the agents</h3>
     ${merges.map(x => html`<div class="row line"><span class="grow">Merged <b>${x.source_name}</b> into <b>${x.target_name}</b>
         <span class="faint small"> ${x.evidence && x.evidence.key_equal ? "same identifying value" : (x.evidence && x.evidence.name_reason) || ""}</span></span>
-      <button class="btn sm quiet" onClick=${() => act(() => api(`/resolution/merges/${x.id}/undo`, { method: "POST", body: who() }), "Separated again. The two will be kept apart.")}>Undo</button></div>`)}
+      ${can("curate") && html`<button class="btn sm quiet" onClick=${() => act(() => api(`/resolution/merges/${x.id}/undo`, { method: "POST", body: who() }), "Separated again. The two will be kept apart.")}>Undo</button>`}</div>`)}
     ${ended.map(x => html`<div class="row line"><span class="grow">Ended <b>${x.older ? `${x.older.property} ${x.older.object}` : "a fact"}</b> on ${x.ended_at}
         <span class="faint small"> ${x.reason === "denial" ? "denied later" : `replaced by ${x.newer ? x.newer.object : "a newer fact"}`}${x.detail && x.reason !== "denial" ? `: “${x.detail}”` : ""}</span></span>
-      <button class="btn sm quiet" onClick=${() => act(() => api(`/contradictions/${x.id}/undo`, { method: "POST", body: who() }), "The fact is current again and will not be ended by the agents.")}>Undo</button></div>`)}
+      ${can("curate") && html`<button class="btn sm quiet" onClick=${() => act(() => api(`/contradictions/${x.id}/undo`, { method: "POST", body: who() }), "The fact is current again and will not be ended by the agents.")}>Undo</button>`}</div>`)}
   </section>`
 }

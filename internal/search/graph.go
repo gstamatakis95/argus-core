@@ -1,4 +1,5 @@
-// The graph half of retrieval. Anchor finds the entities a query names by id, name or alias, as currently believed.
+// The graph half of retrieval. Anchor finds the entities a query names by id, name or alias, as currently believed (a
+// search of the past takes them from its own index).
 // Expand walks the live facts between entities from the anchors at the query's point on both axes, capped by hops
 // and fan-out. RowGraph does both over the rows of any database. Package graphpg does them in Postgres.
 
@@ -82,14 +83,19 @@ type RowGraph struct {
 
 // Anchor finds the entities a query names, and when it names none the ones spelled alike.
 func (g RowGraph) Anchor(ctx context.Context, text string, limit int) ([]Anchor, error) {
-	ph, norm, likes := Phrases(text)
-	if len(ph) == 0 {
-		return nil, nil
-	}
 	ents, err := g.St.RawRows(ctx, knowledge.Entities, store.Query{Where: expr.Eq("status", "active"),
 		Order: []expr.Order{expr.Asc("id")}})
 	if err != nil {
 		return nil, err
+	}
+	return anchorsAmong(ents, text, limit), nil
+}
+
+// anchorsAmong finds the entities that a query names among rows in the order of their ids.
+func anchorsAmong(ents []store.Row, text string, limit int) []Anchor {
+	ph, norm, likes := Phrases(text)
+	if len(ph) == 0 {
+		return nil
 	}
 	var out []Anchor
 	for _, e := range ents {
@@ -106,7 +112,7 @@ func (g RowGraph) Anchor(ctx context.Context, text string, limit int) ([]Anchor,
 		}
 		return out[i].Via != "trigram" && utf8.RuneCountInString(out[i].Name) > utf8.RuneCountInString(out[j].Name)
 	})
-	return out[:min(len(out), limit)], nil
+	return out[:min(len(out), limit)]
 }
 
 // anchorOf says whether and how a query names an entity.

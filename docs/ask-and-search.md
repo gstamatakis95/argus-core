@@ -15,7 +15,7 @@ Ask a question in plain words. The answer uses only facts on record, and every s
 4. **Rank.** Order what was found by how well it fits the question. When a search was needed, a [reranker](#the-reranker) does this.
 5. **Read.** Fetch the exact rows and their quotes from Postgres.
 
-Words are matched in any language, and with or without their accents: "cafe" finds "café", and Greek names are found like English ones.
+Words are matched in any language, and with or without their accents: "cafe" finds "café", and Greek names are found like English ones. OpenSearch also finds a misspelt word when the question has up to 30 words. In a longer question it looks for the words as they are written, 400 different ones at most.
 
 The index helps to find and order. It never supplies the facts, so an answer is exact even when the index is a second behind.
 
@@ -29,19 +29,20 @@ Vectors of two models cannot be compared, so the index of a scope is built again
 | "on 1 March 2026", "yesterday", "two weeks ago" | that day |
 | "before June 2026", "at the end of Q2" | 31 May 2026, 30 June 2026 |
 | "since May", "over time" | every value in that period |
+| "between March and May", "from 2023 to 2025", "in the last 3 months" | every value in that period, its last month or year included |
 | "what did we believe on 1 April" | our knowledge at the end of 1 April, about that day |
 | "in April, what did we believe the plan was in February" | February, as we knew it at the end of April |
 | "what did we learn since June" | what was added or corrected in that time |
 
-A month without a year is the most recent one. The answer says which day it used, and one click changes it. A day you set on the answer counts first, then the words of the question, then the clock in the top bar.
+A month without a year is the most recent one. When the question has words about time that Argus cannot read, such as "in the winter of 2025", the answer names them. The answer says which day it used, and one click changes it. A day you set on the answer counts first, then the words of the question, then the clock in the top bar.
 
 ## When there is no answer
 
-If nothing on record answers the question, Argus says so. If a name could mean two things, it asks which one. No model is needed for any of this.
+If nothing on record answers the question, Argus says so. If a name could mean two things, it asks which one. A list of things for a day or a period leaves out those with dates outside it, and says how many have no date at all. No model is needed for any of this.
 
 ## When a model writes the answer
 
-Many questions are open ("why did she move?") and are answered by a sentence that nobody made a fact of. With the model writer on, the five steps run as before. Then a search over the whole question adds up to 15 more facts and 10 passages (`ask.passages`) that hold on the day in question, and the passages that the five best facts were read from. Each passage comes with its date, so that "yesterday" becomes a day. Under a passage that says "last week" or "two days ago", Argus writes the days that these words stand for, counted from the day of the source. Stored facts are dated by the same rules, so a fact and its passage agree. A fact that something is not so is told by its own sentence, once. A fact whose source does not say when it began is given as "said on" that day, not as "held from" it. A fact whose only source is a passage that the model reads anyway stands as a note under that passage, with its sentence and its day. The others follow after the passages. When something is missing the model may search facts and passages once more in its own words. It answers from these numbered sources and nothing else. If its text has no source numbers, or some it was not given, the model is asked once more. If that does not help, its text is thrown away and the answer written by rules is shown.
+Many questions are open ("why did she move?") and are answered by a sentence that nobody made a fact of. With the model writer on, the five steps run as before. Then a search over the whole question adds up to 15 more facts and 10 passages (`ask.passages`) that hold on the day in question, and the passages that the five best facts were read from. Each passage comes with its date, so that "yesterday" becomes a day. Under a passage that says "last week" or "two days ago", Argus writes the days that these words stand for, counted from the day of the source. Stored facts are dated by the same rules, so a fact and its passage agree. A fact that something is not so is told by its own sentence, once. A fact whose source does not say when it began is given as "said on" that day, not as "held from" it. A fact whose only source is a passage that the model reads anyway stands as a note under that passage, with its sentence and its day. The others follow after the passages. When something is missing the model may search facts and passages once more in its own words. It answers from these numbered sources and nothing else. A statement without a source is left out, unless it says that something is missing, and the answer is then marked as partial. If no statement has a source number, or one has a number it was not given, the model is asked once more. If that does not help, its text is thrown away and the answer written by rules is shown.
 
 How the answer reads, such as its length or language, is up to you: for the namespace or [for one question](guidance.md#for-one-question).
 
@@ -140,5 +141,6 @@ Pick another with `search.reranker`, in the settings of a namespace or for the w
 
 ## Other ways in
 
+- **At an earlier moment.** A search with `tx_at` knows only the names, facts and passages of that moment. The headers `x-valid-at` and `x-tx-at` count for searches and questions too, where the request names no time of its own.
 - **SPARQL** for exact questions over the graph, at any day.
 - **MCP** so that your own agents can ask. They can also [suggest a fact or report a wrong answer](review.md#facts-your-agents-suggest), and do [everything else a person can](agents.md).

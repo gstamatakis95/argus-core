@@ -66,3 +66,30 @@ func TestTheOnlyLinkMustMeanIt(t *testing.T) {
 		t.Errorf("rules: %s %v", how, ok)
 	}
 }
+
+// TestPredicatesInAnotherAlphabet maps two Greek predicates between the same kinds of things to their own properties,
+// and has discovery observe them.
+func TestPredicatesInAnotherAlphabet(t *testing.T) {
+	o := registry.New()
+	for _, op := range []registry.Op{{"op": "add_class", "id": "p", "label": "πρόσωπο"},
+		{"op": "add_class", "id": "c", "label": "εταιρεία"},
+		{"op": "add_property", "id": "works", "kind": "object", "label": "εργάζεται σε", "domain": "p", "range": "c"},
+		{"op": "add_property", "id": "sued", "kind": "object", "label": "μήνυσε", "domain": "p", "range": "c"},
+		{"op": "add_property", "id": "is", "kind": "object", "label": "is", "domain": "p", "range": "c"}} {
+		if _, err := o.Apply(op, "human"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pp := newPopulation(nil, nil, nil, NewHeuristic(), DefaultPopParams())
+	pp.index(o)
+	d := newDiscovery(nil, nil, nil, NewHeuristic(), DefaultParams())
+	for pred, want := range map[string]string{"εργάζεται σε": "works", "ΜΗΝΥΣΕ": "sued", "has": ""} {
+		f := &RawFact{Predicate: pred}
+		if ref, _, _ := pp.mapObjectProp(context.Background(), f, "p", "c"); ref.id != want {
+			t.Errorf("%s was taken for %q", pred, ref.id)
+		}
+		if want != "" && d.pkey(f) == "" {
+			t.Errorf("discovery does not see %s", pred)
+		}
+	}
+}

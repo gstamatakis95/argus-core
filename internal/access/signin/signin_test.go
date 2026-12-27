@@ -54,8 +54,13 @@ type visitor struct {
 
 // visit opens an Argus that Ann owns.
 func visit(t *testing.T) *visitor {
-	s, err := server.Open(t.Context(), server.Options{DatabaseURL: "memory://", Providers: []identity.Provider{inn{}},
+	return arrive(t, server.Options{DatabaseURL: "memory://", Providers: []identity.Provider{inn{}},
 		Config: server.Config{SignIn: server.SignIn{Owners: []string{"ann@example.org"}}}})
+}
+
+// arrive opens an Argus.
+func arrive(t *testing.T, o server.Options) *visitor {
+	s, err := server.Open(t.Context(), o)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,6 +157,45 @@ func TestToolsInASession(t *testing.T) {
 	b, _ := io.ReadAll(res.Body)
 	if !strings.Contains(string(b), "ann@example.org") {
 		t.Errorf("%d %s", res.StatusCode, b)
+	}
+}
+
+// badge says who somebody is from a header that a proxy in front sets.
+type badge struct{ inn }
+
+// Name names it.
+func (badge) Name() string { return "badge" }
+
+// Identify believes the header.
+func (badge) Identify(_ context.Context, h http.Header) (identity.Login, error) {
+	who := h.Get("X-Forwarded-User")
+	if who == "" {
+		return identity.Login{}, identity.ErrNotMine
+	}
+	return identity.Login{Subject: who, Email: who + "@example.org", EmailVerified: true}, nil
+}
+
+// TestAnotherSiteChangesNothing sends what a page of another site can without asking first, to an Argus that is open to
+// all and to one behind a proxy that signs people in. The same change from a script or from Argus itself goes through.
+func TestAnotherSiteChangesNothing(t *testing.T) {
+	proxied := server.Options{Providers: []identity.Provider{badge{}},
+		Config: server.Config{SignIn: server.SignIn{Owners: []string{"ann@example.org"}}}}
+	for name, o := range map[string]server.Options{"open": {}, "behind a proxy": proxied} {
+		t.Run(name, func(t *testing.T) {
+			o.DatabaseURL = "memory://" + t.Name()
+			v := arrive(t, o)
+			_, _ = v.open(http.MethodPost, me, "{}", "X-Forwarded-User", "ann")
+			for site, want := range map[string]int{"cross-site": http.StatusForbidden, "same-origin": http.StatusOK,
+				"": http.StatusOK} {
+				head := []string{"X-Forwarded-User", "ann", "Content-Type", "text/plain"}
+				if site != "" {
+					head = append(head, "Origin", "https://evil.example.org", "Sec-Fetch-Site", site)
+				}
+				if code, _ := v.open(http.MethodPost, "/ui/namespaces", `{"name": "planted"}`, head...); code != want {
+					t.Errorf("a change from %q: %d", site, code)
+				}
+			}
+		})
 	}
 }
 

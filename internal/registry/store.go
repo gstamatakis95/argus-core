@@ -609,6 +609,15 @@ func (s *Store) Revert(ctx context.Context, csID, reviewer string, force bool) (
 	return s.RevertBy(ctx, csID, reviewer, force)
 }
 
+// Removed are the ids of the classes and properties that a revert took away.
+func (r *Result) Removed() []string {
+	var out []string
+	for _, op := range r.Applied {
+		out = append(out, strList(op, "remove")...)
+	}
+	return out
+}
+
 // revert is RevertBy for the one writer of the scope.
 func (s *Store) revert(ctx context.Context, csID, reviewer string, force bool) (*Result, error) {
 	log, err := s.tboxLog(ctx, expr.Eq("changeset_id", csID))

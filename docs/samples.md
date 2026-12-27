@@ -58,7 +58,7 @@ You can hide the bar, and it remembers where you were.
 
 ## Delete it
 
-**Delete the sample** in the same bar removes the namespace with its history, the files you added and the changes you made. Only a sample can be deleted this way. If you want to keep your changes, [clone it](cloning.md) first.
+**Delete the sample** in the same bar removes the namespace with its history, the files you added and the changes you made. Only a sample can be deleted this way. If you want to keep your changes, [clone it](cloning.md) first. A sample cannot be deleted before its clones are ready.
 
 ## Over the API
 

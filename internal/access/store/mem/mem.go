@@ -159,6 +159,12 @@ func (t *tx) Enter(_ context.Context, tenant string) error {
 	return nil
 }
 
+// Act binds the rest of the transaction to another person.
+func (t *tx) Act(_ context.Context, user string) error {
+	t.bind.User = user
+	return nil
+}
+
 // mine tells whether the transaction is bound to a tenant.
 func (t *tx) mine(tenant string) bool {
 	return tenant != "" && tenant == t.bind.Tenant

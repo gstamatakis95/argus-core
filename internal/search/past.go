@@ -31,11 +31,12 @@ type pastIndex struct {
 	scope  scope.Scope
 	purged string
 	ix     *index.Local
+	ents   []store.Row // the active entities in the order of their ids, which a search of that time anchors on
 	until  time.Time
 }
 
 // pastIndex is an in-process index of the documents as they were at a point of transaction time.
-func (b *Bound) pastIndex(ctx context.Context, w When) (*index.Local, error) {
+func (b *Bound) pastIndex(ctx context.Context, w When) (*pastIndex, error) {
 	sc := b.K.Store().Scope()
 	purged, err := b.K.Store().Redacted(ctx)
 	if err != nil {
@@ -43,8 +44,8 @@ func (b *Bound) pastIndex(ctx context.Context, w When) (*index.Local, error) {
 	}
 	p := pastIndex{key: strings.Join([]string{sc.Key(), w.ValidAt, w.TxAt, embedderName(b.P)}, "|"), scope: sc,
 		purged: purged}
-	if ix := b.s.pastOf(p.key, sc, purged); ix != nil {
-		return ix, nil
+	if kept := b.s.pastOf(p.key, sc, purged); kept != nil {
+		return kept, nil
 	}
 	if !store.LongAgo(w.TxAt) {
 		p.until = time.Now().Add(recentFor)
@@ -59,15 +60,29 @@ func (b *Bound) pastIndex(ctx context.Context, w When) (*index.Local, error) {
 		if err := ix.Put(ctx, sc, kind, docs); err != nil {
 			return nil, err
 		}
+		if kind == "entities" {
+			p.ents = activeRows(docs)
+		}
 	}
 	p.ix = ix
 	b.s.keepPast(p)
-	return ix, nil
+	return &p, nil
+}
+
+// activeRows are the entity documents that a query can name.
+func activeRows(docs []Doc) []store.Row {
+	var out []store.Row
+	for _, d := range docs {
+		if d.Str("status") == "active" {
+			out = append(out, store.Row(d))
+		}
+	}
+	return out
 }
 
 // pastOf returns the past index of a key, nil when there is none. It drops those whose time is over, and those of the
 // scope that were made before its last purge.
-func (s *Service) pastOf(key string, sc scope.Scope, purged string) *index.Local {
+func (s *Service) pastOf(key string, sc scope.Scope, purged string) *pastIndex {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.past = slices.DeleteFunc(s.past, func(p pastIndex) bool {
@@ -75,7 +90,7 @@ func (s *Service) pastOf(key string, sc scope.Scope, purged string) *index.Local
 	})
 	for _, p := range s.past {
 		if p.key == key {
-			return p.ix
+			return &p
 		}
 	}
 	return nil

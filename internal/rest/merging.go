@@ -251,10 +251,10 @@ func (w *wb) compareClasses(v *mergeView, src, dst *registry.ClassDef, facts map
 	v.Shared = append(v.Shared, w.sharedProps(src, dst, facts)...)
 	names := map[string]bool{}
 	for _, e := range w.membersOf(dst.ID) {
-		names[textutil.NameKey(store.Str(e, "name"))] = true
+		names[textutil.EntityKey(store.Str(e, "name"))] = true
 	}
 	for _, e := range w.membersOf(src.ID) {
-		if n := store.Str(e, "name"); names[textutil.NameKey(n)] {
+		if n := store.Str(e, "name"); names[textutil.EntityKey(n)] {
 			v.SameNames = append(v.SameNames, n)
 		}
 	}

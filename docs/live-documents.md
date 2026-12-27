@@ -52,7 +52,7 @@ A day that passes can also end a fact. A document that was last checked before t
 
 The page also says what the last refresh spent on models, even when the text stayed the same.
 
-If a model fails or the budget is used up, the text from before stays and the page says why.
+If a model fails or the budget is used up, the text from before stays and the page says why. A refresh that fails halfway is tried again. The sections it has written stay, and what every try cost counts toward the same budget.
 
 ## How it reads
 
@@ -90,7 +90,7 @@ Whoever may ask questions may read and preview documents. Changing, refreshing a
 
 ## When a source is deleted
 
-Statements that rest on a deleted source leave the current text at once, and the section is written again. When a source is purged, its words are erased from every earlier version as well.
+Statements that rest on a deleted source leave the current text at once, and the section is written again. When a source is purged, its words are erased from every earlier version as well, and from the list of what changed.
 
 ## Without a model
 

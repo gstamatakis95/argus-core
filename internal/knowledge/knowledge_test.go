@@ -28,6 +28,7 @@ func TestNameEvidence(t *testing.T) {
 		{"International Business Machines", "IBM", 0.85, 0.85}, {"J. Smith", "John Smith", 0.85, 0.85},
 		{"Juniper", "Juniper Labs", 0.8, 0.8}, {"Juniper Labs", "Juniper Retail", 0, 0},
 		{"John Smith", "Jane Smith", 0, 0.84}, {"Summit", "Apex", 0, 0},
+		{"C++", "C#", 0, 0}, {"C", "C++", 0, 0}, {"Paramount", "Paramount+", 0, 0}, {"C++", "c++", 0.95, 1.0},
 		{"Αθήνα", "ΑΘΗΝΑ", 0.95, 1.0}, {"Αθήνα", "Πάτρα", 0, 0}, {"Café Zürich", "cafe zurich", 0.95, 1.0},
 		{"Δημόσια Επιχείρηση Ηλεκτρισμού", "ΔΕΗ", 0.85, 0.85}, {"Γ. Παπαδόπουλος", "Γιώργος Παπαδόπουλος", 0.85, 0.85},
 		{"東京", "大阪", 0, 0},
@@ -53,6 +54,37 @@ func TestValuesInOtherAlphabets(t *testing.T) {
 	for _, c := range cases {
 		got := defaultNearParams().near(valueKey(store.Row{"value": c.a}), valueKey(store.Row{"value": c.b}))
 		errIf(t, got != c.same, "%q and %q are the same value: %v, want %v", c.a, c.b, got, c.same)
+	}
+}
+
+// TestValuesWithNumbersAndSigns checks that a point, a sign or a currency tells two values apart, and that spacing,
+// case and a comma between thousands do not.
+func TestValuesWithNumbersAndSigns(t *testing.T) {
+	cases := []struct {
+		a, b string
+		same bool
+	}{
+		{"$1.5M", "$15M", false}, {"1.5%", "15%", false}, {"1.11.2", "11.1.2", false}, {"C", "C++", false},
+		{"C#", "C++", false}, {"2-10 people", "210 people", false}, {"2 10 people", "210 people", false},
+		{"A+", "A-", false}, {"A", "A-", false}, {"-5 °C", "5 °C", false}, {"$5M", "€5M", false},
+		{"enterprise+", "enterprise", false}, {"1,500 seats", "1500 Seats", true}, {"5 GB", "5GB.", true},
+		{"e-mail", "Email", true}, {"1.50", "1.5", true}, {"“Gold”", "gold", true},
+	}
+	for _, c := range cases {
+		got := defaultNearParams().near(valueKey(store.Row{"value": c.a}), valueKey(store.Row{"value": c.b}))
+		errIf(t, got != c.same, "%q and %q are the same value: %v, want %v", c.a, c.b, got, c.same)
+	}
+}
+
+// TestNamesThatDifferInASignStayApart checks that a name finds the entity called exactly that.
+func TestNamesThatDifferInASignStayApart(t *testing.T) {
+	e := newEnv(t, nil)
+	seen := map[string]bool{}
+	for _, n := range []string{"C++", "C#", "C", "Release 1.5", "Release 15"} {
+		id, _, err := e.k.ResolveEntity(e.ctx, NewEntity{ClassID: "c_acc", Name: n})
+		again, _, _ := e.k.ResolveEntity(e.ctx, NewEntity{ClassID: "c_acc", Name: strings.ToLower(n)})
+		errIf(t, err != nil || seen[id] || again != id, "%s is %s, then %s (%v)", n, id, again, err)
+		seen[id] = true
 	}
 }
 

@@ -220,7 +220,7 @@ func (k *Knowledge) get(ctx context.Context, t *store.Table, id string) (store.R
 // rows reads rows matching a filter in the order they were made.
 func (k *Knowledge) rows(ctx context.Context, t *store.Table, where expr.Expr) ([]store.Row, error) {
 	q := store.Query{Where: where}
-	if t.Has("created_at") {
+	if t.Has("created_at") && t.Has("id") {
 		q.Order = []expr.Order{expr.Asc("created_at"), expr.Asc("id")}
 	} else if t.Has("id") {
 		q.Order = []expr.Order{expr.Asc("id")}

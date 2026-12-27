@@ -117,7 +117,7 @@ func shownName(name, bare string) string {
 func (pp *population) resolve(ctx context.Context, name, cls string, said bool) (string, bool, error) {
 	bare := pp.bareName(name, cls)
 	shown := shownName(name, bare)
-	keys := slices.Compact([]string{NameKey(shown), NameKey(bare)})
+	keys := slices.Compact([]string{textutil.EntityKey(shown), textutil.EntityKey(bare)})
 	if pp.nameless(name, cls) || slices.ContainsFunc(keys, func(k string) bool { return pp.noEntity[k] }) {
 		return "", false, nil
 	}
@@ -144,7 +144,7 @@ func (pp *population) resolve(ctx context.Context, name, cls string, said bool) 
 		return "", false, nil
 	}
 	for _, e := range cands {
-		if NameKey(e.name) != keys[0] || pp.disjoint(cls, e.class) {
+		if textutil.EntityKey(e.name) != keys[0] || pp.disjoint(cls, e.class) {
 			continue
 		}
 		pp.disagree(e, shown, cls, said)
@@ -208,7 +208,7 @@ func (pp *population) shortName(bare string) bool {
 			return false
 		}
 	}
-	return !slices.Contains(determiners, strings.ToLower(bare)) && len(pp.entIx[NameKey(bare)]) == 0
+	return !slices.Contains(determiners, strings.ToLower(bare)) && len(pp.entIx[textutil.EntityKey(bare)]) == 0
 }
 
 // add adds a new entity and indexes it. Its name without the type word is another name of it when it can stand alone.
@@ -245,7 +245,7 @@ func (pp *population) candidates(ctx context.Context, name string, keys []string
 	if e := pp.sameRef(name, cls); e != nil {
 		return []*pent{e}, nil
 	}
-	k := NameKey(name)
+	k := textutil.EntityKey(name)
 	if rlen(k) < 8 {
 		return nil, nil
 	}
@@ -291,7 +291,7 @@ func (pp *population) join(e *pent, name, k, cls string) {
 	if cls != "" && cls != e.class && pp.o.IsA(cls, e.class) && !e.locked {
 		pp.retype(e, cls, "")
 	}
-	if NameKey(e.name) == k || slices.Contains(e.aliases, name) {
+	if textutil.EntityKey(e.name) == k || slices.Contains(e.aliases, name) {
 		return
 	}
 	e.aliases = append(e.aliases, name)

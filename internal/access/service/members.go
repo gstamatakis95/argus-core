@@ -109,6 +109,17 @@ func (s *Service) SetMemberRole(ctx context.Context, req *connect.Request[access
 		if err := setWorkspaceRole(ctx, tx, tenant, user, role, c.ID, actions); err != nil {
 			return err
 		}
+		old, _, err := roleActions(ctx, tx, tenant, current)
+		if err != nil {
+			return err
+		}
+		if adds(old, actions) {
+			err = s.outgrown(ctx, tx, c, tenant, []access.Grant{{SubjectKind: access.SubjectUser, SubjectID: user,
+				Role: role}})
+			if err != nil {
+				return err
+			}
+		}
 		_, rn, _ := roleActions(ctx, tx, tenant, role)
 		err = tx.Audit(ctx, tenant, store.AuditEvent{ActorID: c.ID, Action: "member.role_changed",
 			TargetKind: "user", TargetID: user, Summary: "made " + nameOf(ctx, tx, user) + " " + rn,
@@ -120,6 +131,11 @@ func (s *Service) SetMemberRole(ctx context.Context, req *connect.Request[access
 		return err
 	})
 	return connect.NewResponse(out), err
+}
+
+// adds tells whether some actions hold one that others do not.
+func adds(old, actions []string) bool {
+	return slices.ContainsFunc(actions, func(a string) bool { return !slices.Contains(old, a) })
 }
 
 // members reads the members of a workspace, or the one of an id.
@@ -175,7 +191,8 @@ func agentsOwnNothing(ctx context.Context, tx store.Tx, user, role string) error
 	return err
 }
 
-// RemoveMember removes somebody (or lets them leave) with their grants, team memberships and tokens.
+// RemoveMember removes somebody (or lets them leave) with their grants, team memberships and tokens. The tokens they
+// made for others go on, since agents work with those, and the audit log names them.
 func (s *Service) RemoveMember(ctx context.Context, req *connect.Request[accessv1.RemoveMemberRequest]) (
 	*connect.Response[accessv1.RemoveMemberResponse], error) {
 	c, err := s.authenticate(ctx, req.Header())
@@ -199,6 +216,10 @@ func (s *Service) RemoveMember(ctx context.Context, req *connect.Request[accessv
 			return err
 		}
 		who := nameOf(ctx, tx, user)
+		made, err := tx.TokensMadeFor(ctx, tenant, user)
+		if err != nil {
+			return err
+		}
 		if err := tx.DeleteGrantsOf(ctx, tenant, access.SubjectUser, user); err != nil {
 			return err
 		}
@@ -209,8 +230,24 @@ func (s *Service) RemoveMember(ctx context.Context, req *connect.Request[accessv
 		if verb == "member.left" {
 			summary = "left the workspace"
 		}
-		return tx.Audit(ctx, tenant, store.AuditEvent{ActorID: c.ID, Action: verb, TargetKind: "user",
-			TargetID: user, Summary: summary, Details: details(map[string]any{"role": current})})
+		if len(made) > 0 {
+			summary += ", who made access tokens for others that still work"
+		}
+		err = tx.Audit(ctx, tenant, store.AuditEvent{ActorID: c.ID, Action: verb, TargetKind: "user", TargetID: user,
+			Summary: summary, Details: details(map[string]any{"role": current, "tokens_for_others": tokenIDs(made)})})
+		if err != nil {
+			return err
+		}
+		return freeName(ctx, tx, user)
 	})
 	return connect.NewResponse(&accessv1.RemoveMemberResponse{}), err
+}
+
+// tokenIDs are the ids of tokens and whose they are, for the audit log.
+func tokenIDs(ks []store.Token) []map[string]string {
+	out := make([]map[string]string, len(ks))
+	for i, k := range ks {
+		out[i] = map[string]string{"token": k.ID, "user": k.User}
+	}
+	return out
 }

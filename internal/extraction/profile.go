@@ -190,7 +190,7 @@ type readKey struct{ subject, pred, target, status string }
 
 // readKeyOf is a fact's key.
 func readKeyOf(f *RawFact) readKey {
-	return readKey{NameKey(f.Subject), PredKey(f.Predicate), NameKey(f.target()), f.Status}
+	return readKey{textutil.EntityKey(f.Subject), PredKey(f.Predicate), textutil.EntityKey(f.target()), f.Status}
 }
 
 // add takes over the facts and mentions of another reading of the same document that this one lacks, and the types it

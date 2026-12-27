@@ -83,6 +83,9 @@ func (s *Service) grant(ctx context.Context, tx store.Tx, c caller, tenant, kind
 	if err != nil {
 		return g, err
 	}
+	if err := s.outgrown(ctx, tx, c, tenant, []access.Grant{g.Grant}); err != nil {
+		return g, err
+	}
 	_, rn, _ := roleActions(ctx, tx, tenant, role)
 	err = tx.Audit(ctx, tenant, store.AuditEvent{ActorID: c.ID, Action: "grant.created",
 		TargetKind: kind, TargetID: subject,

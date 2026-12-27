@@ -231,10 +231,10 @@ func (h *Handler) Similar(ctx context.Context, r *connect.Request[searchv1.Simil
 	return connect.NewResponse(responseOf(map[string]any{"results": out, "recipe": "flat"})), nil
 }
 
-// Similar lists the entities that may be the same thing as one.
+// Similar lists the entities that may be the same thing as one, at the time that the context views.
 func (b *Bound) Similar(ctx context.Context, id string, limit int, models *commonv1.Models) ([]map[string]any,
 	error) {
-	e, err := b.K.Entity(store.Live(ctx), id)
+	e, err := b.K.Entity(ctx, id)
 	if err != nil {
 		return nil, err
 	}

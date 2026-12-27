@@ -440,7 +440,8 @@ func (h *Handler) Neighbours(ctx context.Context, r *connect.Request[knowledgev1
 func edgesOf(es []Edge) []*knowledgev1.Edge {
 	out := make([]*knowledgev1.Edge, 0, len(es))
 	for _, e := range es {
-		out = append(out, &knowledgev1.Edge{From: e.From, To: e.To, PropertyIri: e.PropertyID, FactId: e.FactID})
+		out = append(out, &knowledgev1.Edge{From: e.From, To: e.To, PropertyIri: e.PropertyID, FactId: e.FactID,
+			AssertionStatus: e.Status})
 	}
 	return out
 }

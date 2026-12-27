@@ -215,3 +215,28 @@ func TestASampleThatFailsIsLoadedAgain(t *testing.T) {
 		t.Error("a sample that does not exist is loaded:", code)
 	}
 }
+
+// TestASampleIsNotDeletedUnderItsClone deletes a sample while a clone of it waits, and again once the clone is ready.
+func TestASampleIsNotDeletedUnderItsClone(t *testing.T) {
+	l, _ := sampleLab(t)
+	ns := l.load()
+	l.work()
+	had := l.facts(ns)
+	keep := map[string]any{"targets": []any{map[string]any{"name": "keep"}}}
+	if code, v := l.call("POST", "/ui/namespaces/clone", ns, keep); code != http.StatusAccepted {
+		t.Fatal(code, v)
+	}
+	if code, v := l.call("DELETE", "/ui/samples", ns, nil); code != http.StatusConflict {
+		t.Errorf("deleting it under its clone gave %d %v", code, v)
+	}
+	l.work()
+	if e := l.entry("keep"); e.State != namespaces.Ready || l.facts("keep") != had {
+		t.Errorf("the clone is %+v with %v facts, the sample had %v", e, l.facts("keep"), had)
+	}
+	if code, v := l.call("DELETE", "/ui/samples", ns, nil); code != http.StatusOK {
+		t.Errorf("deleting it after its clone gave %d %v", code, v)
+	}
+	if l.facts("keep") != had {
+		t.Errorf("the clone lost facts with its sample: %v of %v", l.facts("keep"), had)
+	}
+}

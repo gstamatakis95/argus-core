@@ -7,6 +7,7 @@ import (
 	"context"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-core/ports/access"
 )
 
@@ -70,7 +71,7 @@ func (k *Knowledge) mayMerge(ctx context.Context, s, d store.Row) error {
 				continue
 			}
 			for _, n := range namesOf(p[0]) {
-				if nameKey(n) == store.Str(r.Payload, "a") {
+				if textutil.EntityKey(n) == store.Str(r.Payload, "a") {
 					return invalid("%s and %s were kept apart before. %s", store.Str(s, "name"), store.Str(d, "name"),
 						access.Yields)
 				}

@@ -166,7 +166,7 @@ func (p *Projector) entities(ctx context.Context, ids []string) ([]Doc, error) {
 	if err != nil {
 		return nil, err
 	}
-	st, err := p.entityStats(ctx)
+	st, err := p.entityStats(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -185,11 +185,16 @@ type entityStats struct {
 	summaries map[string]store.Row
 }
 
-// entityStats counts live facts, distinct linked neighbours and documents per entity, and reads current summaries.
-func (p *Projector) entityStats(ctx context.Context) (*entityStats, error) {
+// entityStats counts live facts, distinct linked neighbours and documents of the entities with the ids (every one when
+// nil), and reads their current summaries.
+func (p *Projector) entityStats(ctx context.Context, ids []string) (*entityStats, error) {
 	st := &entityStats{facts: map[string]int{}, nbrs: map[string]map[string]bool{}, docs: map[string]map[string]bool{},
 		summaries: map[string]store.Row{}}
-	facts, err := p.X.K.Rows(ctx, knowledge.Assertions, store.Query{Where: expr.In("status", "committed", "pending")})
+	live := expr.In("status", "committed", "pending")
+	if ids != nil {
+		live = expr.And(live, expr.Or(idFilter("subject_id", ids), idFilter("object_id", ids)))
+	}
+	facts, err := p.X.K.Rows(ctx, knowledge.Assertions, store.Query{Where: live})
 	if err != nil {
 		return nil, err
 	}
@@ -210,7 +215,7 @@ func (p *Projector) entityStats(ctx context.Context) (*entityStats, error) {
 			}
 		}
 	}
-	ms, err := p.X.K.Rows(ctx, knowledge.Mentions, store.Query{})
+	ms, err := p.X.K.Rows(ctx, knowledge.Mentions, store.Query{Where: idFilter("entity_id", ids)})
 	if err != nil {
 		return nil, err
 	}
@@ -221,7 +226,7 @@ func (p *Projector) entityStats(ctx context.Context) (*entityStats, error) {
 		}
 		st.docs[e][store.Str(m, "doc_id")] = true
 	}
-	sums, err := p.X.K.Rows(ctx, knowledge.EntitySummaries, store.Query{})
+	sums, err := p.X.K.Rows(ctx, knowledge.EntitySummaries, store.Query{Where: idFilter("entity_id", ids)})
 	if err != nil {
 		return nil, err
 	}

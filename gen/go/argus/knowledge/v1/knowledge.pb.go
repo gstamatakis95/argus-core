@@ -1358,13 +1358,14 @@ func (x *NeighboursRequest) GetLimit() int32 {
 }
 
 type Edge struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	From          string                 `protobuf:"bytes,1,opt,name=from,proto3" json:"from,omitempty"`
-	To            string                 `protobuf:"bytes,2,opt,name=to,proto3" json:"to,omitempty"`
-	PropertyIri   string                 `protobuf:"bytes,3,opt,name=property_iri,json=propertyIri,proto3" json:"property_iri,omitempty"`
-	FactId        string                 `protobuf:"bytes,4,opt,name=fact_id,json=factId,proto3" json:"fact_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	From            string                 `protobuf:"bytes,1,opt,name=from,proto3" json:"from,omitempty"`
+	To              string                 `protobuf:"bytes,2,opt,name=to,proto3" json:"to,omitempty"`
+	PropertyIri     string                 `protobuf:"bytes,3,opt,name=property_iri,json=propertyIri,proto3" json:"property_iri,omitempty"`
+	FactId          string                 `protobuf:"bytes,4,opt,name=fact_id,json=factId,proto3" json:"fact_id,omitempty"`
+	AssertionStatus string                 `protobuf:"bytes,5,opt,name=assertion_status,json=assertionStatus,proto3" json:"assertion_status,omitempty"` // asserted, negated, hypothetical, requested
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *Edge) Reset() {
@@ -1421,6 +1422,13 @@ func (x *Edge) GetPropertyIri() string {
 func (x *Edge) GetFactId() string {
 	if x != nil {
 		return x.FactId
+	}
+	return ""
+}
+
+func (x *Edge) GetAssertionStatus() string {
+	if x != nil {
+		return x.AssertionStatus
 	}
 	return ""
 }
@@ -3047,12 +3055,13 @@ const file_argus_knowledge_v1_knowledge_proto_rawDesc = "" +
 	"\tentity_id\x18\x02 \x01(\tR\bentityId\x12\x14\n" +
 	"\x05depth\x18\x03 \x01(\x05R\x05depth\x12*\n" +
 	"\x02at\x18\x04 \x01(\v2\x1a.argus.common.v1.TimePointR\x02at\x12\x14\n" +
-	"\x05limit\x18\x05 \x01(\x05R\x05limit\"f\n" +
+	"\x05limit\x18\x05 \x01(\x05R\x05limit\"\x91\x01\n" +
 	"\x04Edge\x12\x12\n" +
 	"\x04from\x18\x01 \x01(\tR\x04from\x12\x0e\n" +
 	"\x02to\x18\x02 \x01(\tR\x02to\x12!\n" +
 	"\fproperty_iri\x18\x03 \x01(\tR\vpropertyIri\x12\x17\n" +
-	"\afact_id\x18\x04 \x01(\tR\x06factId\"|\n" +
+	"\afact_id\x18\x04 \x01(\tR\x06factId\x12)\n" +
+	"\x10assertion_status\x18\x05 \x01(\tR\x0fassertionStatus\"|\n" +
 	"\x12NeighboursResponse\x126\n" +
 	"\bentities\x18\x01 \x03(\v2\x1a.argus.knowledge.v1.EntityR\bentities\x12.\n" +
 	"\x05edges\x18\x02 \x03(\v2\x18.argus.knowledge.v1.EdgeR\x05edges\"\xab\x01\n" +

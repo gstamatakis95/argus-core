@@ -115,28 +115,14 @@ func (d *Discovery) clusterPreds(ctx context.Context, obs map[string]*predObs, i
 	}
 	d.unionCanon(g, keys, inverse)
 	sort.SliceStable(scored, func(i, j int) bool { return scored[i].less(scored[j]) })
-	cards := func(s scoredPair) [2]ConceptCard {
+	qs := make([]question, len(scored))
+	for i, s := range scored {
 		la, _, _ := obs[s.a].labels.top()
 		lb, _, _ := obs[s.b].labels.top()
-		return [2]ConceptCard{{Label: la, Kind: "property"}, {Label: lb, Kind: "property"}}
+		qs[i] = question{a: s.a, b: s.b, flip: s.flip,
+			cards: [2]ConceptCard{{Label: la, Kind: "property"}, {Label: lb, Kind: "property"}}}
 	}
-	var pairs [][2]ConceptCard
-	for _, s := range scored {
-		if !g.same(s.a, s.b) {
-			pairs = append(pairs, cards(s))
-		}
-	}
-	d.sameAhead(ctx, pairs)
-	for _, s := range scored {
-		if g.same(s.a, s.b) {
-			continue
-		}
-		p := cards(s)
-		if v, c := d.same(ctx, p[0], p[1]); v == "different" && c >= 0.8 {
-			continue
-		}
-		g.union(s.a, s.b, s.flip)
-	}
+	d.join(ctx, g, qs, func(v string, sure float64) bool { return v != "different" || sure < 0.8 })
 	return g
 }
 
@@ -494,25 +480,22 @@ func (d *Discovery) linked(w *prop, strong []*prop) bool {
 
 // mergeSame merges candidates with the same signature that the backend (or their pairs) say are the same.
 func (d *Discovery) mergeSame(ctx context.Context, strong []*prop) []*prop {
-	var pairs [][2]ConceptCard
+	merged, apart := map[int]bool{}, map[[2]int]bool{}
 	for i, a := range strong {
-		for _, b := range strong[i+1:] {
-			if d.alignable(a, b) {
-				pairs = append(pairs, [2]ConceptCard{d.propCard(a), d.propCard(b)})
-			}
+		if merged[i] {
+			continue
 		}
-	}
-	d.sameAhead(ctx, pairs)
-	merged := map[int]bool{}
-	for i, a := range strong {
+		d.sameAhead(ctx, d.surePairs(strong, merged, apart))
 		for j := i + 1; j < len(strong); j++ {
 			b := strong[j]
-			if merged[j] || merged[i] || !d.alignable(a, b) {
+			if merged[j] || !d.alignable(a, b) {
 				continue
 			}
 			if d.sameProp(ctx, a, b) {
 				absorb(a, b)
 				merged[j] = true
+			} else {
+				apart[[2]int{i, j}] = true
 			}
 		}
 	}
@@ -520,6 +503,25 @@ func (d *Discovery) mergeSame(ctx context.Context, strong []*prop) []*prop {
 	for i, c := range strong {
 		if !merged[i] {
 			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// surePairs are the pairs that mergeSame will ask about whatever the answers to the open ones before them are. A
+// candidate that may be merged by then is left out, and so is a second bound one for a candidate that is not bound.
+func (d *Discovery) surePairs(strong []*prop, merged map[int]bool, apart map[[2]int]bool) [][2]ConceptCard {
+	var out [][2]ConceptCard
+	gone := maps.Clone(merged)
+	for i, a := range strong {
+		for j := i + 1; j < len(strong); j++ {
+			b := strong[j]
+			if gone[i] || gone[j] || apart[[2]int{i, j}] || !d.alignable(a, b) {
+				continue
+			}
+			if gone[j] = true; a.bound != "" || b.bound == "" {
+				out = append(out, [2]ConceptCard{d.propCard(a), d.propCard(b)})
+			}
 		}
 	}
 	return out

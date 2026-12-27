@@ -6,7 +6,9 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/gstamatakis95/argus-core/internal/access/store"
 	"github.com/gstamatakis95/argus-core/internal/access/store/storetest"
@@ -86,5 +88,73 @@ func TestRelay(t *testing.T) {
 			}
 		}
 		left(t, r, 1)
+	})
+}
+
+// held keeps the copies there are, and lets something else happen while the first one is made.
+type held struct {
+	mu        sync.Mutex
+	copies    map[string]bool
+	meanwhile func()
+}
+
+// Put makes a copy under the id of the grant, which takes a while the first time.
+func (f *held) Put(_ context.Context, _ string, g access.Grant, _ string) (string, error) {
+	f.mu.Lock()
+	first := f.meanwhile
+	f.meanwhile = nil
+	f.mu.Unlock()
+	if first != nil {
+		first()
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.copies[g.ID] = true
+	return g.ID, nil
+}
+
+// Delete deletes a copy.
+func (f *held) Delete(_ context.Context, id string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.copies, id)
+	return nil
+}
+
+// TestTwoProcessesLeaveNoCopy takes a role back while one process still sends it, and has a second one send that.
+func TestTwoProcessesLeaveNoCopy(t *testing.T) {
+	storetest.Each(t, func(t *testing.T, db store.Store) {
+		db.Follow()
+		storetest.Workspace(t, db, "acme")
+		put(t, db, "one", "read")
+		second := make(chan struct{})
+		f := &held{copies: map[string]bool{}}
+		r := Relay{DB: db, To: f}
+		f.meanwhile = func() {
+			go func() {
+				defer close(second)
+				storetest.In(t, db, store.Bind{Tenant: "acme"}, func(ctx context.Context, tx store.Tx) error {
+					return tx.DeleteNamespaceGrant(ctx, "acme", "g-one")
+				})
+				if _, err := r.Once(t.Context()); err != nil {
+					t.Error(err)
+				}
+			}()
+			select {
+			case <-second:
+			case <-time.After(300 * time.Millisecond):
+			}
+		}
+		if _, err := r.Once(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		<-second
+		if _, err := r.Once(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		left(t, r, 0)
+		if len(f.copies) != 0 {
+			t.Errorf("a role that was taken back is still copied: %v", f.copies)
+		}
 	})
 }

@@ -21,6 +21,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
+	"github.com/gstamatakis95/argus-core/internal/operations"
 	"github.com/gstamatakis95/argus-core/internal/registry"
 	"github.com/gstamatakis95/argus-core/internal/review"
 	"github.com/gstamatakis95/argus-core/ports/access"
@@ -35,13 +36,13 @@ var idSeg = regexp.MustCompile(`^[a-z]{3}_[0-9a-f]{16}$`)
 var ownPaths = []string{"/ui/team/alerts", "/ui/team/inbox", "/ui/team/notifications", "/ui/team/pulse"}
 
 // enter lets a request in: who makes it, whether they have the right the route names in the namespace they chose, the
-// point in time and the settings it names. The namespace is noted as served once somebody was let into it.
+// point in time and the settings it names. The namespace is noted as served before anything is written into it.
 func (g *API) enter(w http.ResponseWriter, r *http.Request, action string) (*call, error) {
 	ctx, who, err := g.Guard.Enter(r.Context(), namespaceOf(r), action)
 	if err != nil {
 		return nil, err
 	}
-	if err := g.d.Search.Touch(ctx, scope.Of(ctx)); err != nil {
+	if err := g.d.Enter(ctx, operations.OnlyReads(r.Pattern)); err != nil {
 		return nil, err
 	}
 	limitBody(ctx, w, r)

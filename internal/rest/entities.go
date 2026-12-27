@@ -11,7 +11,6 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/gstamatakis95/argus-core/internal/extraction"
 	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-core/internal/kit/expr"
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
@@ -335,8 +334,8 @@ func (w *wb) duplicates(e store.Row) ([]map[string]any, error) {
 			!knowledge.SameNumbers(store.Str(e, "name"), store.Str(other, "name")) {
 			continue
 		}
-		if apart[[2]string{extraction.NameKey(store.Str(e, "name")), oid}] ||
-			apart[[2]string{extraction.NameKey(store.Str(other, "name")), id}] {
+		if apart[[2]string{textutil.EntityKey(store.Str(e, "name")), oid}] ||
+			apart[[2]string{textutil.EntityKey(store.Str(other, "name")), id}] {
 			continue
 		}
 		score := bestRatio(namesA, append([]string{store.Str(other, "name")}, strList(other["aliases"])...))
@@ -553,7 +552,7 @@ func (g *API) addEntity(c *call) (any, error) {
 		return nil, status(400, "a name and an existing class are required")
 	}
 	for _, e := range w.ents {
-		if store.Str(e, "status") == "active" && store.Str(e, "norm") == textutil.NormName(body.Name) &&
+		if store.Str(e, "status") == "active" && textutil.EntityKey(store.Str(e, "name")) == textutil.EntityKey(name) &&
 			store.Str(e, "class_id") == body.ClassID {
 			return nil, status(400, "“%s” already exists in this class", store.Str(e, "name"))
 		}
@@ -661,7 +660,7 @@ func (g *API) notDuplicate(c *call) (any, error) {
 		return nil, notFoundErr(map[bool]string{true: body.A, false: body.B}[a == nil])
 	}
 	for _, p := range [][2]store.Row{{a, b}, {b, a}} {
-		if _, err := w.r.AddRule(c.ctx, "cannot_link", map[string]any{"a": extraction.NameKey(store.Str(p[0], "name")),
+		if _, err := w.r.AddRule(c.ctx, "cannot_link", map[string]any{"a": textutil.EntityKey(store.Str(p[0], "name")),
 			"b": p[1]["id"]}, body.Reviewer, "review"); err != nil {
 			return nil, err
 		}

@@ -1,6 +1,6 @@
 // Suggested by agents: the facts agents ask for and the wrong answers they report, over MCP or the Ask API. Nothing here
 // is in the graph. A person's Accept puts it there, and Reject keeps it out for good unless a person changes their mind.
-import { named, html, useState, af, api, act, reviewer, useData, Loading, Pager, Quote, href, go, plural, when, Empty } from "./ui.js"
+import { named, html, useState, af, api, act, reviewer, useData, Loading, Pager, Quote, href, go, plural, when, Empty, can, once } from "./ui.js"
 import { KeysButton, useCursor, useKeys } from "./parts.js"
 import { Triple } from "./facts.js"
 import { SaveAsTest } from "./tests.js"
@@ -72,7 +72,7 @@ function Suggestion({ s, on, pick, rowRef }) {
     <${Line} label="Why">${s.why}<//>
     <${Proof} s=${s}/>
     ${!open && html`<p class="small dim sg-decided">${STATE[s.status]} by ${named(s.decided_by)} ${when(s.decided_at)}${s.note ? html`: “${s.note}”` : ""}</p>`}
-    ${s.status !== "accepted" && html`<div class="row sg-decide">
+    ${s.status !== "accepted" && can("curate") && html`<div class="row sg-decide">
       <button class="btn sm ${open && on ? "primary" : ""}" title=${`Accepting ${ACCEPT_HELP[s.kind]}`} onClick=${() => send(s, "accept", note || "")}>${report ? "Handled" : open ? "Accept" : "Accept after all"}</button>
       ${open && html`<button class="btn sm danger" onClick=${() => send(s, "reject", note || "")}>${report ? "Dismiss" : "Reject"}</button>`}
       ${note === null ? html`<button class="btn sm quiet" onClick=${() => setNote("")}>Add a note</button>`
@@ -88,7 +88,8 @@ export function Suggestions({ query }) {
   const state = STATE[query.state] ? query.state : "open", offset = +(query.offset || 0), limit = 20
   const page = useData(() => api("/review/suggestions", { params: { state, offset, limit } }), [state, offset])
   const items = page.data ? page.data.items : [], list = useCursor(items.length, "suggestion"), s = items[list.cur]
-  useKeys([...list.keys, [["a"], "Accept", () => s && s.status !== "accepted" && send(s, "accept")], [["x"], "Reject", () => s && s.status === "open" && send(s, "reject")]])
+  useKeys([...list.keys, ...can("curate") ? [[["a"], "Accept", () => s && s.status !== "accepted" && once(s, "accept") && send(s, "accept")],
+    [["x"], "Reject", () => s && s.status === "open" && once(s, "reject") && send(s, "reject")]] : []])
   const show = patch => go("review", null, { tab: "suggestions", state, ...patch })
   return html`<${Loading} state=${page}>${d => html`<div>
     <div class="toolbar"><div class="seg">${Object.entries(STATE).map(([k, l]) => html`<button aria-pressed=${state === k} onClick=${() => show({ state: k })}>${l}<span class="n">${d.counts[k] || 0}</span></button>`)}</div>

@@ -123,7 +123,7 @@ func scopeWord(typ, name string, mixed bool) string {
 		return typ
 	}
 	h := fnv.New32a()
-	_, _ = h.Write([]byte(extraction.NameKey(name)))
+	_, _ = h.Write([]byte(textutil.EntityKey(name)))
 	return ws[h.Sum32()%2]
 }
 
@@ -178,7 +178,7 @@ func scopeGold(docs []scopeDoc) map[scopeEdge]bool {
 			if pairs[e] == nil {
 				pairs[e], texts[e] = map[[2]string]bool{}, map[string]bool{}
 			}
-			pairs[e][[2]string{extraction.NameKey(r.Head.Text), extraction.NameKey(r.Tail.Text)}] = true
+			pairs[e][[2]string{textutil.EntityKey(r.Head.Text), textutil.EntityKey(r.Tail.Text)}] = true
 			texts[e][d.ID] = true
 		}
 	}

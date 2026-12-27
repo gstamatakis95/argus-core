@@ -156,7 +156,7 @@ func (v *view) term(ctx context.Context, k reasonerv1.TermKind, name string) (re
 }
 
 // around adds an entity and the facts around it to the view, once, and returns its id. Empty when the graph has no
-// such entity.
+// such entity. What a source denies, plans or asks for is no link, so only stated facts count.
 func (v *view) around(ctx context.Context, name string) (string, error) {
 	if v.s.Knowledge == nil {
 		return "", nil
@@ -178,6 +178,9 @@ func (v *view) around(ctx context.Context, name string) (string, error) {
 		}
 	}
 	for _, e := range r.Msg.GetEdges() {
+		if cmp.Or(e.GetAssertionStatus(), "asserted") != "asserted" {
+			continue
+		}
 		v.extra("fact:"+e.GetFactId(), engine.Linked(e.GetFrom(), e.GetPropertyIri(), e.GetTo()))
 	}
 	return id, nil

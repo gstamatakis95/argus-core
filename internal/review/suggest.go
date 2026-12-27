@@ -297,13 +297,13 @@ func (v *view) classFor(name string) *registry.ClassDef {
 
 // namesakes are the active entities with a name or alias, of the classes that fit.
 func (v *view) namesakes(name string, fits func(class string) bool) []store.Row {
-	n := textutil.NormName(name)
+	n := textutil.EntityKey(name)
 	return v.active(func(e store.Row) bool {
 		if !fits(store.Str(e, "class_id")) {
 			return false
 		}
 		return slices.ContainsFunc(append([]string{store.Str(e, "name")}, store.Strings(e, "aliases")...),
-			func(x string) bool { return textutil.NormName(x) == n })
+			func(x string) bool { return textutil.EntityKey(x) == n })
 	})
 }
 
@@ -463,7 +463,7 @@ func objectKey(pl map[string]any) string {
 		if id := store.Str(ob, "id"); id != "" {
 			return id
 		}
-		return "new:" + store.Str(ob, "class_id") + ":" + textutil.NormName(store.Str(ob, "name"))
+		return "new:" + store.Str(ob, "class_id") + ":" + textutil.EntityKey(store.Str(ob, "name"))
 	}
 	return store.Str(pl, "value_norm")
 }
@@ -526,7 +526,7 @@ func claimSignature(kind, factID string, pl map[string]any) string {
 	s := store.Map(pl, "subject")
 	subject := store.Str(s, "id")
 	if subject == "" && len(s) > 0 {
-		subject = "new:" + store.Str(s, "class_id") + ":" + textutil.NormName(store.Str(s, "name"))
+		subject = "new:" + store.Str(s, "class_id") + ":" + textutil.EntityKey(store.Str(s, "name"))
 	}
 	parts := []string{kind, factID, subject, store.Str(pl, "property_id"), objectKey(pl),
 		fmt.Sprint(store.Bool(pl, "negated")), store.Str(pl, "valid_from"), store.Str(pl, "valid_to"),
