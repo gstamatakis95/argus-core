@@ -1,0 +1,58 @@
+<h1>Architecture</h1>
+<p>Argus core is one Go binary and one database, normally Postgres. Inside, it is a set of parts with clear borders.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/domains-phone.svg">
+<img src="../diagrams/domains.svg" alt="The workbench, programs and agents reach one address. Behind it are the parts of core, on top of Postgres."></picture>
+<ul>
+<li>Each part owns its tables and one contract under <code>proto/</code>. No part reads another's tables.</li>
+<li>All parts run in one process by default. They can also run apart, because they already talk through their contracts.</li>
+<li>Every row belongs to a tenant and a namespace. Postgres itself enforces this with row-level security, so a mistake in the code cannot leak one customer's data to another.</li>
+</ul>
+<p>The lowest part keeps the documents and knows nothing of facts. <a href="layers.html">Two layers</a> shows why, and how to put another document store there.</p>
+
+<h2 id="what-is-stored">What is stored</h2>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/records-phone.svg">
+<img src="../diagrams/records.svg" alt="A fact joins two entities, fits a property of the ontology, and points at a quote in a passage of a document"></picture>
+<p>Every one of these records keeps all its earlier versions, each with the time it was true in the world and the time Argus knew it. See <a href="time.html">Time</a>.</p>
+
+<h2 id="the-packages">The packages</h2>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/packages-phone.svg">
+<img src="../diagrams/packages.svg" alt="Four layers of packages. The binary and the library are on top, then HTTP, sample data and wiring, then the parts, then the tools"></picture>
+<p>A layer imports only what is below it, and the linter refuses the rest. A part reaches another part through its service, never through its tables. A host such as argus-platform uses <code>server</code>, <code>ports</code> and <code>workbench</code> and nothing else.</p>
+
+<h2 id="core-as-a-library">Core as a library</h2>
+<p><code>argus serve</code> is a thin wrapper. The package <code>server</code> is the real thing, and your own service can use it the same way.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/embedding-phone.svg">
+<img src="../diagrams/embedding.svg" alt="Your sign-in is in front of core. Search, files, models and telemetry are adapters under it."></picture>
+<pre><code class="language-go">srv, err := server.Open(ctx, server.Options{
+    DatabaseURL: url,
+    Index:       openSearch, // where search documents live
+    Blobs:       bucket,     // where files live
+    Models:      models,     // model providers of your own
+    Providers:   signIns,    // who makes a request
+})
+err = srv.Serve(ctx, ":8000")
+</code></pre>
+<p>Leave an option out and core uses its own default, which needs nothing but a database. To search in OpenSearch without an adapter of your own, set <code>Config.SearchURL</code>. <a href="swapping-parts.html">Swapping a part</a> lists what can be replaced and how to test a replacement. The hosted service, <a href="https://github.com/gstamatakis95/argus-platform">argus-platform</a>, is built this way.</p>
+
+<h2 id="settings">Settings</h2>
+<p>Everything can be switched off or tuned: whether models run, which model does which step, how entities are joined, how search ranks.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/settings-phone.svg">
+<img src="../diagrams/settings.svg" alt="Request, namespace, tenant, deployment, built in. The highest layer that sets a value wins."></picture>
+<ul>
+<li><strong>For one request</strong>, send the <code>Argus-Settings</code> header or the <code>settings</code> field. Whoever may make the request may choose how a search runs, a smaller file size, or to do without models. Anything else, such as models, budgets and the review mode, needs the right to manage settings (<code>settings.manage</code>, or a steward of the team).</li>
+<li><strong>For a namespace</strong>, use <code>SettingsService</code>. Each save is a new version with its author.</li>
+<li><strong>For the deployment</strong>, use <code>settings</code> in <a href="configuration.html#the-file">argus.yaml</a>.</li>
+</ul>
+<p><code>llm.off</code> turns every model step off, and each part then uses its rules. The contract is <a href="../../proto/argus/settings/v1">proto/argus/settings/v1</a>.</p>
+
+<h2 id="background-work">Background work</h2>
+<p>There is no queue service. Jobs are rows in a database table, and files are in the file store.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/jobs-phone.svg">
+<img src="../diagrams/jobs.svg" alt="Waiting, ready, running, done. A failed job goes back to ready, and after too many tries it is parked."></picture>
+<p>A worker holds a job for a limited time and renews its claim while it works. If it dies, the claim runs out and another worker takes over.</p>
+
+<h2 id="read-more">Read more</h2>
+<ul>
+<li><a href="swapping-parts.html">Swapping a part</a>: another database, file store or model</li>
+<li><a href="llm-gateway.html">The LLM Gateway</a>: how models are called</li>
+</ul>

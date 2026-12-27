@@ -1,0 +1,73 @@
+<h1>Usage</h1>
+<p>The binary is <code>argus</code>. It needs a Postgres database (<code>ARGUS_DATABASE_URL</code>) and OpenSearch, and <code>docker compose</code> starts both. For a quick try, <code>memory://</code> in place of the database keeps everything in the process, search too.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/on-one-machine-phone.svg">
+<img src="../diagrams/on-one-machine.svg" alt="Argus writes to Postgres, which keeps everything, and copies what is searched to OpenSearch, which can be built again."></picture>
+<p>Every setting is in <a href="configuration.html">the configuration guide</a>. The hosted, multi-tenant service built on this module is <a href="https://github.com/gstamatakis95/argus-platform">argus-platform</a>.</p>
+
+<h2 id="commands">Commands</h2>
+<pre><code class="language-bash">docker compose up -d postgres opensearch
+export ARGUS_DATABASE_URL="postgres://argus:argus@localhost:5432/argus?sslmode=disable"
+
+go build -o argus ./cmd/argus     # or a binary from the releases page
+argus serve                       # every domain, the API and the workbench on http://127.0.0.1:8080
+argus demo                        # the same, with sample data loaded into a fresh database first
+argus demo --team                 # its five invented people become members, to try working as several
+argus demo --domain temporal --backdate   # calls that change over time, for the Ask and Timeline screens
+argus load entries.jsonl          # many dated entries at once, see entries.html
+argus mcp                         # the agent tools over MCP on standard input and output (also served at /mcp)
+argus migrate                     # apply pending migrations and exit (serve does it too)
+argus access password             # a lost password: admin signs in with admin again
+argus version                     # print the version
+</code></pre>
+<p>Sign in as <code>admin</code> with the password <code>admin</code>, and <a href="people-and-access.html#sign-in">change it</a> before others can reach your Argus. A script sends the same with <code>curl -u admin:admin</code>. An agent gets a token of its own and sends it as <code>Authorization: Bearer</code> to <code>/mcp</code>. It can do <a href="agents.html">whatever a person can</a>, as far as its role allows, and that guide has the lines to paste into Claude, Cursor and Codex. A role holds in the whole workspace or in <a href="people-and-access.html">one namespace</a>, and a call works in the namespace of its <code>Argus-Namespace</code> header. When <code>argus serve</code> is told to stop, it lets open requests and then running jobs finish, for up to <a href="configuration.html#stopping">23 seconds together</a>. While it runs it clears its queue once an hour: finished jobs go after a week, and an upload that never came is given up after a day. Every row carries a tenant and a namespace, and the workbench switches namespaces from its header.</p>
+
+<h2 id="ways-in">Ways in</h2>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/ways-in-phone.svg">
+<img src="../diagrams/ways-in.svg" alt="A person uses the workbench, an agent MCP, a program REST and gRPC, an exact question SPARQL, another system the exports. All see the same live data."></picture>
+
+<h2 id="the-api-by-task">The API by task</h2>
+<table>
+<thead><tr><th>You want to</th><th>Call</th></tr></thead>
+<tbody>
+<tr><td>Add a file (PDF, Word, slides, Markdown, HTML, calls)</td><td><code>curl -u admin:admin --data-binary @call.txt "$ARGUS/ui/uploads?name=call.txt"</code>: it is read and extracted in the background</td></tr>
+<tr><td>Find schema changes, then extract facts, over every document</td><td><code>POST /runs/discovery</code>, then <code>POST /runs/population</code></td></tr>
+<tr><td>Ask a question</td><td><code>GET /ask?q=Which plan is Acme on?</code></td></tr>
+<tr><td>Search</td><td><code>GET /search?q=acme renewal</code></td></tr>
+<tr><td>Export the ontology or the facts</td><td><code>GET /ontology/export?format=owl</code> (also <code>shacl</code>, <code>linkml</code>, <code>jsonschema</code>, <code>json</code>, <code>sssom</code>, <code>jsonld-context</code>, <code>instances</code>)</td></tr>
+<tr><td>Check validity</td><td><code>GET /validate</code></td></tr>
+<tr><td>Match the ontology to schema.org and FIBO</td><td><code>POST /ui/align/refresh</code>, then review at <code>#/standards</code></td></tr>
+<tr><td>Query with SPARQL</td><td><code>POST /temporal/sparql</code> with <code>{"query": "SELECT ..."}</code></td></tr>
+<tr><td>Load a <a href="samples.html">sample</a> to look around in</td><td><code>POST /ui/samples</code> with <code>{"id": "artemis"}</code>, then follow <code>GET /ui/samples</code></td></tr>
+<tr><td>Clone the namespace you are in, now or as it was known at earlier moments</td><td><code>POST /ui/namespaces/clone</code> with <code>{"targets": [{"name": "today"}, {"name": "november", "as_of": "2026-11-30T00:00:00Z"}]}</code>, then follow <code>GET /ui/namespaces</code></td></tr>
+</tbody>
+</table>
+<p><code>contracts/ui-api.openapi.json</code> lists every route. The same address serves each domain over gRPC and Connect JSON (<code>proto/</code>).</p>
+<p>Review is a set of corrections on live data, not a gate:</p>
+<table>
+<thead><tr><th>You want to</th><th>Call</th></tr></thead>
+<tbody>
+<tr><td>Confirm, edit or remove a schema change that is already live</td><td><code>POST /changesets/{id}/decisions</code></td></tr>
+<tr><td>Edit the schema directly</td><td><code>POST /ontology/ops</code></td></tr>
+<tr><td>Confirm, edit or reject a fact from the review items</td><td><code>POST /review/items/{id}/decision</code></td></tr>
+<tr><td>Read what agents suggest</td><td><code>GET /review/suggestions</code></td></tr>
+<tr><td>Accept or reject a suggestion</td><td><code>POST /review/suggestions/{id}/decision</code></td></tr>
+<tr><td>Tag any fact, entity, class or property</td><td><code>POST /review/tags</code>, or <code>POST /review/tags/bulk</code> for many</td></tr>
+<tr><td>Read only what people have confirmed</td><td><code>GET /assertions?review=ACCEPTED</code></td></tr>
+</tbody>
+</table>
+<p><code>GET /assertions</code> and <code>GET /entities</code> answer with 200 rows, or as many as <code>limit</code> asks for, up to 500. <code>offset</code> leads to the next ones.</p>
+<p>A person can write names of up to 300 characters and values of up to 10,000. A class or property that was retired takes nothing new. An error on the server is answered with 500 and the id of the request (<code>X-Request-Id</code>), and the log says under that id what went wrong. 503 means that the same request may work in a moment.</p>
+<p>Facts under the confidence threshold are available and get a review item. Only facts that would break validity are held. To hold everything for review instead, set <code>review.mode</code> to <code>gated</code>.</p>
+<p>What a clone holds, and what deleting means for it, is in <a href="cloning.html">Cloning a namespace</a>.</p>
+
+<h2 id="benchmarks">Benchmarks</h2>
+<pre><code class="language-bash">make bench          # the quick suites against the committed results, about 5 seconds
+make bench-full     # every offline suite and gate, about a minute
+make bench-model    # the same scores with a real model reading, at most BUDGET=1 dollars
+</code></pre>
+<p>They need Go and nothing else, and call no model unless you ask. <a href="../../benchmarks/README.md">benchmarks/README.md</a> explains the suites, the output and the public benchmarks. The results so far are in <a href="quality.html">quality</a>.</p>
+
+<h2 id="running-with-a-model">Running with a model</h2>
+<p>Nothing here is needed to use Argus. <a href="without-a-model.html">Without a model</a> shows what runs instead.</p>
+<p>Set <code>extraction.backend</code> to <code>model</code>, in the settings of a namespace or for the whole process with <code>--set settings.extraction.backend=model</code>, and give one provider its credentials, for example <code>ANTHROPIC_API_KEY</code>. <a href="llm-gateway.html">The LLM Gateway</a> lists the providers and shows how to pick a model.</p>
+<p>A call is refused once spend has reached <code>models.budget_usd</code>, which is 10 dollars unless you change it.</p>

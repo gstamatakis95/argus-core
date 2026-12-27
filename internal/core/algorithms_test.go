@@ -13,18 +13,18 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/algo"
 )
 
-// TestAlgorithmsAreDocumented compares docs/algorithms.md with the registry.
+// TestAlgorithmsAreDocumented compares docs/pages/algorithms.html with the registry.
 func TestAlgorithmsAreDocumented(t *testing.T) {
-	b, err := os.ReadFile("../../docs/algorithms.md")
+	b, err := os.ReadFile("../../docs/pages/algorithms.html")
 	if err != nil {
 		t.Fatal(err)
 	}
 	doc := string(b)
 	for _, a := range algo.List() {
-		row := fmt.Sprintf("| `%s` | `%s` |", a.Stage, a.Name)
+		row := fmt.Sprintf("<tr><td><code>%s</code></td><td><code>%s</code></td>", a.Stage, a.Name)
 		i := strings.Index(doc, row)
 		if i < 0 {
-			t.Errorf("docs/algorithms.md has no row %s", row)
+			t.Errorf("docs/pages/algorithms.html has no row %s", row)
 			continue
 		}
 		line, _, _ := strings.Cut(doc[i:], "\n")
@@ -33,7 +33,7 @@ func TestAlgorithmsAreDocumented(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			want := fmt.Sprintf("`%s=%s`", name, strings.Trim(string(val), `"`))
+			want := fmt.Sprintf("<code>%s=%s</code>", name, strings.Trim(string(val), `"`))
 			if !strings.Contains(line, want) {
 				t.Errorf("the row of %s=%s lacks %s", a.Stage, a.Name, want)
 			}

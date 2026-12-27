@@ -14,7 +14,7 @@ Agents read your sources, work out the ontology (the kinds of things, their prop
 - **A workbench for people.** Browse, search, edit, merge and review. The review queue learns from every verdict.
 - **Answers in plain words.** The Ask screen answers questions using only facts on record, and quotes the source sentence for each one.
 - **Standards and exports.** Align the ontology to schema.org and FIBO, then export OWL, SHACL, LinkML, JSON Schema or JSON-LD.
-- **Open to your agents.** Whatever a person can do, an agent can do over MCP, [as far as its role allows](docs/agents.md). It can read your documents and build the graph on its own, and it never overrides [what a person confirmed](docs/agents.md#whose-work-it-is). The screen **Connect an agent** gives you the one thing to paste into Claude Code, Cursor or Codex.
+- **Open to your agents.** Whatever a person can do, an agent can do over MCP, [as far as its role allows](docs/pages/agents.html). It can read your documents and build the graph on its own, and it never overrides [what a person confirmed](docs/pages/agents.html#whose-work-it-is). The screen **Connect an agent** gives you the one thing to paste into Claude Code, Cursor or Codex.
 
 <table>
 <tr>
@@ -32,18 +32,18 @@ Agents read your sources, work out the ontology (the kinds of things, their prop
 <picture><source media="(max-width: 1199px)" srcset="docs/diagrams/overview-phone.svg">
 <img src="docs/diagrams/overview.svg" alt="One sentence of a call becomes three facts. People correct them, and everyone can use them right away."></picture>
 
-Read [how it works](docs/how-it-works.md) for the four stages behind this picture.
+Read [how it works](docs/pages/how-it-works.html) for the four stages behind this picture.
 
 ## Try it in two minutes
 
-You need Docker. No API key is required: the demo reads its sample calls and pages with rules, offline. [Everything else works without a model too](docs/without-a-model.md).
+You need Docker. No API key is required: the demo reads its sample calls and pages with rules, offline. [Everything else works without a model too](docs/pages/without-a-model.html).
 
 ```bash
 git clone https://github.com/gstamatakis95/argus-core && cd argus-core
 docker compose up -d            # Postgres, OpenSearch, then the sample data: http://localhost:8080 after a minute
 ```
 
-Sign in as `admin` with the password `admin`. It is fine while only your machine can reach Argus. [Change it](docs/people-and-access.md#sign-in) before anybody else can.
+Sign in as `admin` with the password `admin`. It is fine while only your machine can reach Argus. [Change it](docs/pages/people-and-access.html#sign-in) before anybody else can.
 
 With Go 1.26.12 or newer you need nothing else. This keeps everything in memory, until you stop it:
 
@@ -51,19 +51,19 @@ With Go 1.26.12 or newer you need nothing else. This keeps everything in memory,
 ARGUS_DATABASE_URL=memory:// go run ./cmd/argus demo     # http://localhost:8080
 ```
 
-To keep what you do, use Postgres and OpenSearch instead, as in [usage](docs/usage.md).
+To keep what you do, use Postgres and OpenSearch instead, as in [usage](docs/pages/usage.html).
 
-The guides are in the program as well: open [http://localhost:8080/docs/](http://localhost:8080/docs/), or "Guides" in the menu of the workbench. It works offline. `make site site-serve` builds the public site, with a demo that runs in your browser.
+The guides are in the program as well: open [http://localhost:8080/docs/](http://localhost:8080/docs/), or "Guides" in the menu of the workbench. They are web pages in `docs/pages`, which GitHub shows only as source, so this is the place to read them. It works offline. `make site site-serve` builds the public site, with a demo that runs in your browser.
 
-For a guided tour, press **Explore a sample** under the namespace menu. It opens [28 real press releases of NASA](docs/samples.md) about the flights to the Moon, beside your own data.
+For a guided tour, press **Explore a sample** under the namespace menu. It opens [28 real press releases of NASA](docs/pages/samples.html) about the flights to the Moon, beside your own data.
 
 Then drag your own files onto the window: calls, PDF, Word, slides, Markdown, HTML.
 
-To extract with Claude, set `ANTHROPIC_API_KEY` and add `--set settings.extraction.backend=model`. Any server that speaks the OpenAI API and your own provider also work. Spend is capped by `models.budget_usd`. See [the LLM Gateway](docs/llm-gateway.md).
+To extract with Claude, set `ANTHROPIC_API_KEY` and add `--set settings.extraction.backend=model`. Any server that speaks the OpenAI API and your own provider also work. Spend is capped by `models.budget_usd`. See [the LLM Gateway](docs/pages/llm-gateway.html).
 
 ## How good is it
 
-On our own test sets every hard quality gate passes. On public benchmarks Argus is ahead of the best comparable published result on two of six comparisons and behind on four. No real customer data has been measured yet. See [quality](docs/quality.md).
+On our own test sets every hard quality gate passes. On public benchmarks Argus is ahead of the best comparable published result on two of six comparisons and behind on four. No real customer data has been measured yet. See [quality](docs/pages/quality.html).
 
 <picture><source media="(max-width: 1199px)" srcset="docs/diagrams/published-phone.svg">
 <img src="docs/diagrams/published.svg" alt="Argus is ahead on two of six comparisons and behind on four."></picture>
@@ -77,15 +77,15 @@ srv, err := server.Open(ctx, server.Options{DatabaseURL: url})
 err = srv.Serve(ctx, ":8080")
 ```
 
-See [architecture](docs/architecture.md). The hosted service for many teams, with Google sign-in, Cloudflare and AWS, is [argus-platform](https://github.com/gstamatakis95/argus-platform). It is built from this module.
+See [architecture](docs/pages/architecture.html). The hosted service for many teams, with Google sign-in, Cloudflare and AWS, is [argus-platform](https://github.com/gstamatakis95/argus-platform). It is built from this module.
 
 ## Learn more
 
 | | |
 | --- | --- |
-| [How it works](docs/how-it-works.md) | From a sentence to a fact, in pictures |
-| [Usage](docs/usage.md) | Commands, the API, running with a model |
-| [All docs](docs/README.md) | Time, review, search, the reasoner, architecture and more |
+| [How it works](docs/pages/how-it-works.html) | From a sentence to a fact, in pictures |
+| [Usage](docs/pages/usage.html) | Commands, the API, running with a model |
+| [All docs](docs/pages/index.html) | Time, review, search, the reasoner, architecture and more |
 | [AGENTS.md](AGENTS.md) | How to change the code |
 
 ## License

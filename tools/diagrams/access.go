@@ -1,4 +1,4 @@
-// The drawings of docs/people-and-access.md: who comes in how, what a workspace
+// The drawings of docs/pages/people-and-access.html: who comes in how, what a workspace
 // holds and how a right is decided.
 
 package main

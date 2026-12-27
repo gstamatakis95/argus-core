@@ -1,4 +1,4 @@
-// The diagrams of docs/telemetry.md: where telemetry goes, and what one trace holds.
+// The diagrams of docs/pages/telemetry.html: where telemetry goes, and what one trace holds.
 
 package main
 

@@ -1,0 +1,120 @@
+<h1>Designing the workbench</h1>
+<p>What every screen of <a href="workbench.html">the workbench</a> has in common, and why. Read it before you change a screen or add one. A running workbench shows all the parts on one page, at <code>#/parts</code>.</p>
+
+<h2 id="five-jobs">Five jobs</h2>
+<p>People come to the workbench with a job. Each screen serves one of five. If a new screen serves none of them, it is probably a part of a screen that exists.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/screens-phone.svg">
+<img src="../diagrams/screens.svg" alt="The screens in five groups: get data in, check it, find an answer, shape the ontology, set up the team"></picture>
+<table>
+<thead><tr><th>Job</th><th>How it goes</th><th>Screens</th></tr></thead>
+<tbody>
+<tr><td>Get data in</td><td>Drop files on any screen or connect an agent, watch them being read, look at what was found</td><td><code>#/overview</code>, <code>#/sources</code>, <code>#/connect</code>, <code>#/automations</code></td></tr>
+<tr><td>Check it</td><td>See what waits for you, take the most useful fact first, decide, go on to the next one</td><td><code>#/review</code>, <code>#/inbox</code>, <code>#/alerts</code>, <code>#/quality</code>, <code>#/tests</code>, <code>#/trust</code>, <code>#/history</code></td></tr>
+<tr><td>Find an answer</td><td>Ask, or search with <code>/</code>. Open the quote behind the answer. Go back to another day</td><td><code>#/ask</code>, <code>#/entities</code>, <code>#/facts</code>, <code>#/graph</code>, <code>#/timeline</code>, <code>#/live</code>, <code>#/reasoner</code></td></tr>
+<tr><td>Shape the ontology</td><td>Look at the map, rename or join what is the same, match it with a standard, talk big changes over</td><td><code>#/ontology</code>, <code>#/glossary</code>, <code>#/merge</code>, <code>#/standards</code>, <code>#/proposals</code></td></tr>
+<tr><td>Set up the team</td><td>Add people and agents, say who looks after what, tell the models how you speak</td><td><code>#/people</code>, <code>#/guidance</code>, <code>#/discussions</code></td></tr>
+</tbody>
+</table>
+<p>The menu follows the order of the work and has 17 places. Screens that people go back and forth between share one place and are tabs there. Both are lists in <code>workbench/app/js/screens.js</code>, and so is the name of each screen. The search box reads the same list. One screen does one thing, and no other screen does it too. An address that no screen answers to says so.</p>
+
+<h2 id="what-a-screen-is-made-of">What a screen is made of</h2>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/screen-parts-phone.svg">
+<img src="../diagrams/screen-parts.svg" alt="The menu at the left. Tabs, header, filters and content below each other. A drawer for one thing, and a message about what just happened."></picture>
+<table>
+<thead><tr><th>Part</th><th>Rule</th><th>In the code</th></tr></thead>
+<tbody>
+<tr><td>Header</td><td>One title, at most one sentence, the main action last</td><td><code>PageHead</code></td></tr>
+<tr><td>Main button</td><td>One in a view. In a list only the current row has it</td><td><code>btn primary</code></td></tr>
+<tr><td>Filters</td><td>One row above the list, kept in the address</td><td><code>StatusFilter</code>, <code>seg</code></td></tr>
+<tr><td>Status</td><td>The same four marks everywhere, with a word beside them</td><td><code>Status</code>, <code>StatusPicker</code></td></tr>
+<tr><td>Nothing here</td><td>Says what is missing, how it gets here, and has the button that does it</td><td><code>Empty</code></td></tr>
+<tr><td>Loading</td><td>Grey lines where the text will be. Nothing jumps when it arrives</td><td><code>Loading</code>, <code>Skeleton</code></td></tr>
+<tr><td>Notice</td><td>A line above the content about something special right now</td><td><code>panel notice</code></td></tr>
+<tr><td>Dialog</td><td>For one question or one short form. Escape closes it, and the focus goes back to where it was</td><td><code>Modal</code>, <code>askFirst</code>, <code>askText</code></td></tr>
+<tr><td>Menu</td><td>For what is needed now and then</td><td><code>Menu</code></td></tr>
+<tr><td>How it works</td><td>Folded, below the work. Nobody has to read it to begin</td><td><code>details class="more"</code></td></tr>
+</tbody>
+</table>
+
+<h2 id="act-at-once-or-ask-first">Act at once, or ask first</h2>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/act-or-ask-phone.svg">
+<img src="../diagrams/act-or-ask.svg" alt="If it can be undone it happens at once and the message offers Undo. If not, a dialog asks first."></picture>
+<p>A question before every step teaches people to press yes. So the workbench asks only before what cannot be undone. Everything else happens at once, and its message offers <strong>Undo</strong>.</p>
+<ul>
+<li>A route offers Undo when it is wrapped in <code>undoable</code> (<code>internal/rest</code>). The answer carries the header <code>x-argus-undo</code>, and the message shows the button by itself.</li>
+<li>The button of a dialog names what happens: "Delete the rule", never "OK".</li>
+<li>What deletes a whole namespace asks for its name.</li>
+</ul>
+
+<h2 id="working-through-a-list">Working through a list</h2>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/review-flow-phone.svg">
+<img src="../diagrams/review-flow.svg" alt="Read the fact, decide with one key, it is saved, and the next one is the current one already."></picture>
+<p>A list that people work through has a current row and keys, from <code>useCursor</code> and <code>useKeys</code>. A key means the same on every screen, and <code>?</code> shows the keys of the one you are on.</p>
+<table>
+<thead><tr><th>Key</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>j</code> <code>k</code> or the arrows</td><td>Next one, one before</td></tr>
+<tr><td><code>a</code> <code>x</code></td><td>Accept, reject</td></tr>
+<tr><td><code>u</code></td><td>Take the decision back</td></tr>
+<tr><td><code>e</code></td><td>Edit a fact, or mark an alert as done</td></tr>
+<tr><td><code>o</code> or enter</td><td>Open it, or its source</td></tr>
+<tr><td><code>s</code></td><td>Not now</td></tr>
+<tr><td><code>/</code> or Ctrl K</td><td>Search, or go to a screen</td></tr>
+<tr><td><code>?</code></td><td>Show the keys</td></tr>
+</tbody>
+</table>
+
+<h2 id="words">Words</h2>
+<ul>
+<li>Short, plain sentences. The label of a button is a verb with what it acts on: "Add a person".</li>
+<li>One name for one thing. It is a fact, never also a claim or a triple.</li>
+<li>A message says what happened: "Accepted". An error says what to do next.</li>
+<li>Headings and labels start with one capital and go on without.</li>
+</ul>
+
+<h2 id="look">Look</h2>
+<ul>
+<li>Colours, type sizes, corners and shadows are tokens at the top of <code>workbench/app/app.css</code>, each with its dark value. Colour means something: green is accepted, rose is rejected or wrong, amber needs a look, blue can be pressed.</li>
+<li>One typeface, Inter.</li>
+<li>Text is in rem, so it grows with the settings of the browser. Text inside a picture is 12 px or more.</li>
+<li>Every screen fits a phone of 390 px without scrolling sideways, and works with the keyboard alone.</li>
+<li>An inline <code>style</code> holds a width or a value that the code computes. All else is a class.</li>
+</ul>
+
+<h2 id="add-a-screen">Add a screen</h2>
+<ol>
+<li>Say which of the five jobs it serves, and add it to the table above.</li>
+<li>Put it in <code>screens.js</code>: a tab of a place that exists, or, rarely, a new place.</li>
+<li>Write the view with <code>PageHead</code> and the parts of <code>#/parts</code>, and name it in <code>VIEWS</code> of <code>main.js</code>.</li>
+<li>Wrap its changes in <code>undoable</code>, or ask first.</li>
+<li>Offer a change only to those who may make it, with <code>can()</code> of <code>ui.js</code>. Everyone else reads the same thing as text.</li>
+<li>Use every control of it in a suite, see <a href="#test-what-a-person-does">below</a>.</li>
+<li>Run <code>make check</code> and <code>make ui</code>.</li>
+</ol>
+
+<h2 id="test-what-a-person-does">Test what a person does</h2>
+<p>The browser suites in <code>tests/ui</code> click, type, drag and press keys in a real browser, and then look at the screen or ask the service what came of it. A run of all of them also finds every button, field, link and key in the source, and fails with its file and line when no suite used it.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/ui-cover-phone.svg">
+<img src="../diagrams/ui-cover.svg" alt="Every control in the source is found, a copy of the workbench reports each one that is used, the suites use it as a person does, and a control that nobody used fails the run."></picture>
+<table>
+<thead><tr><th>Suites</th><th>What they do</th></tr></thead>
+<tbody>
+<tr><td><code>all-*</code> of one screen, such as <code>all-facts</code> and <code>all-review</code></td><td>Use every control of it, close every dialog in every way, and follow every kind of link</td></tr>
+<tr><td><code>all-combined</code></td><td>Work with the keyboard alone, as somebody who may only look, on a phone, and in an order of chance</td></tr>
+<tr><td><code>all-trouble</code></td><td>Two tabs, a colleague at the same thing, late answers, a key pressed twice, a refused save, a broken address</td></tr>
+<tr><td><code>all-rare</code></td><td>What a demo seldom has: empty lists, failures, somebody without a team</td></tr>
+<tr><td>The others</td><td>One story each, such as a clone or a live document</td></tr>
+</tbody>
+</table>
+<ul>
+<li><code>make ui</code> runs all of them, four at a time. <code>make ui S="all-facts smoke"</code> runs two, and says nothing about unused controls.</li>
+<li>A new suite is a file in <code>tests/ui</code>. Start from <code>person</code> of <code>tests/ui/lib/person.js</code>, which has the hands: <code>press</code>, <code>field</code>, <code>says</code>, <code>closes</code>, <code>undo</code>, <code>links</code>.</li>
+<li>A walk of chance says its seed. <code>UI_SEED=7 UI_STEPS=900 make ui S=all-combined</code> repeats one or makes it longer.</li>
+</ul>
+
+<h2 id="what-checks-this">What checks this</h2>
+<ul>
+<li><code>go run ./tools/uistyle</code>, a part of <code>make check</code>, refuses questions of the browser itself, headers and dialogs made by hand, static inline styles, colours and type sizes that are no tokens, and a screen that this page does not name.</li>
+<li>The browser suite <code>screens</code> opens every screen on a laptop and on a phone. It looks for one title, one main button, nothing that scrolls sideways, tabs and menu that point to the right place, and dialogs that keep the focus.</li>
+<li><code>tools/uicover</code>, at the end of <code>make ui</code>, refuses a control that no suite uses.</li>
+</ul>

@@ -1,0 +1,44 @@
+<h1>Swapping a part</h1>
+<p>Argus reaches everything outside itself through an interface. You can change the database, the file store or the model without touching the code that finds facts.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/swapping-phone.svg">
+<img src="../diagrams/swapping.svg" alt="Eight parts, each with the version argus-platform uses, one that needs no server, and a place for your own"></picture>
+<p>This page is about the parts around Argus. For the steps that find and maintain facts, see <a href="algorithms.html">swapping an algorithm</a>.</p>
+<p>Core itself comes with Postgres, OpenSearch, the models and the whole middle column. S3, the access service and everything about Datadog are adapters in argus-platform.</p>
+<p>The middle column is also what the tests use. They need no server, and nothing has to be mocked by hand.</p>
+
+<h2 id="run-without-a-database">Run without a database</h2>
+<pre><code class="language-bash">ARGUS_DATABASE_URL=memory:// go run ./cmd/argus demo     # http://127.0.0.1:8080, admin and admin
+go test ./...                                            # in memory too, unless ARGUS_TEST_DATABASE_URL is set
+</code></pre>
+<p>Everything is gone when the process ends.</p>
+
+<h2 id="add-your-own">Add your own</h2>
+<table>
+<thead><tr><th>To replace</th><th>Write a Go type for</th><th>Check it with</th><th>Plug it in</th></tr></thead>
+<tbody>
+<tr><td>Database</td><td><code>db.DB</code> and <code>db.Tx</code>, about ten operations on rows</td><td><code>internal/kit/db/dbtest</code></td><td>Register its address scheme, as <code>internal/kit/db/pg</code> does</td></tr>
+<tr><td>Work queue</td><td><code>jobs.Store</code></td><td><code>internal/kit/jobs/jobstest</code></td><td>Register its address scheme, as <code>internal/kit/jobs/pg</code> does</td></tr>
+<tr><td>Search index</td><td><code>search.Index</code></td><td><code>ports/search/searchtest</code></td><td><code>server.Options.Index</code></td></tr>
+<tr><td>Reranker</td><td><code>rerank.Reranker</code> in <code>ports/rerank</code></td><td><code>ports/rerank/reranktest</code></td><td><code>server.Options.Reranker</code>, with <code>search.reranker</code> as <code>service</code></td></tr>
+<tr><td>Document store</td><td><code>documents.Store</code> in <code>ports/documents</code></td><td><code>ports/documents/documentstest</code></td><td><code>server.Options.Documents</code></td></tr>
+<tr><td>Guides at <code>/docs</code></td><td>a folder with Markdown and a <code>site.json</code> menu</td><td>it logs what is wrong and leaves the guides out</td><td><code>server.Options.Guides</code></td></tr>
+<tr><td>Files</td><td><code>blob.Store</code></td><td>the tests in <code>ports/blob</code> show what to expect</td><td><code>server.Options.Blobs</code></td></tr>
+<tr><td>Model provider</td><td><code>llmgateway.Provider</code>, or a <a href="../../examples/llm-plugin/README.md">plug-in in any language</a></td><td></td><td><code>server.Options.Models</code> or <code>models.providers</code>, then <code>models.routes</code> (<a href="llm-gateway.html#choosing-a-provider">the LLM Gateway</a>)</td></tr>
+<tr><td>Who somebody is</td><td><code>identity.Provider</code>, or a <a href="identity-providers.html">plug-in in any language</a></td><td><code>ports/identity/identitytest</code></td><td><code>server.Options.Providers</code>, <code>sign_in.plugins</code></td></tr>
+<tr><td>Who decides about <a href="people-and-access.html">rights</a></td><td><code>access.Engine</code> in <code>ports/access</code></td><td><code>ports/access/accesstest</code></td><td><code>server.Options.Engine</code></td></tr>
+<tr><td>A copy of the rights somewhere else, such as a policy service</td><td><code>access.Follower</code> in <code>ports/access</code></td><td></td><td><code>server.Options.Follower</code></td></tr>
+<tr><td><a href="telemetry.html">Telemetry</a></td><td><code>telemetry.Sink</code></td><td></td><td><code>telemetry.Register</code>, then <code>telemetry</code></td></tr>
+<tr><td>The head of the workbench page, for a script of your own</td><td>HTML</td><td></td><td><code>server.Options.Head</code></td></tr>
+</tbody>
+</table>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/same-tests-phone.svg">
+<img src="../diagrams/same-tests.svg" alt="The version in memory, the one on a server and yours all have to pass the same tests"></picture>
+<p>The database, search and queue checks are ready-made test suites. Run one against your version: when it passes, the rest of Argus works on it.</p>
+
+<h2 id="good-to-know">Good to know</h2>
+<ul>
+<li>The document store is the bigger of these swaps. <a href="layers.html">Two layers</a> says what a store must give and what happens when it cannot do everything.</li>
+<li>There is no SQL outside the Postgres adapters and the migrations, and the linter keeps it that way. The parts of Argus describe what they want, for example "rows of this table where the status is open", and the adapter turns that into a query.</li>
+<li>That is also why there is no query builder such as Squirrel. It would still produce SQL, so another kind of database could not take its place.</li>
+<li>Walking the graph has a fast version for Postgres and a plain one that works on any database. A test checks that both give the same answer.</li>
+</ul>

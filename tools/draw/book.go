@@ -25,7 +25,7 @@ type Diagram struct {
 // Book is a set of diagrams by file name, without the .svg.
 type Book map[string]Diagram
 
-// Main writes the book into dir and checks that the Markdown files under docs show each diagram in both shapes. With
+// Main writes the book into dir and checks that the pages under docs show each diagram in both shapes. With
 // -check it writes nothing and fails when a committed file is out of date or belongs to no diagram.
 func (b Book) Main(dir, docs string) {
 	check := flag.Bool("check", false, "fail when a committed diagram is out of date, and write nothing")

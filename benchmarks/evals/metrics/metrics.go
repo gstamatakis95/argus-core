@@ -1,4 +1,4 @@
-// Package metrics holds the metric definitions of evals/metrics.py (docs/evaluation.md has the formulas): precision
+// Package metrics holds the metric definitions of evals/metrics.py: precision
 // and recall, the hierarchy metrics, the clustering metrics of entity resolution, calibration, Wilson bounds,
 // bootstrap intervals, the paired bootstrap and Holm's step-down. Pure functions over plain values.
 package metrics

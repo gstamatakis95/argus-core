@@ -1,6 +1,6 @@
 // Turns the guides in docs/ of argus-core, and of argus-platform when ARGUS_PLATFORM names a checkout, into pages of
-// the site. The Markdown stays the one source: this only finds the title and the summary, points links at the pages of
-// the site or at GitHub, makes the pictures small and draws every diagram for light and for dark.
+// the site. The files in docs/pages stay the one source: this only finds the title and the summary, points links at the
+// pages of the site or at GitHub, makes the pictures small and draws every diagram for light and for dark.
 //
 // docs/site.json of each repository says which guides there are and in what order. A guide that is not in it, or an
 // entry without a file, stops the build.
@@ -11,6 +11,7 @@ import sharp from "sharp"
 import { BASE, CORE, MADE, PLATFORM, SITE, readJSON, write } from "./paths.mjs"
 
 const GITHUB = "https://github.com/gstamatakis95"
+const PAGES = "docs/pages"
 const PICTURES = path.join(SITE, "public/guides")
 const repos = [
   { name: "argus-core", root: CORE, prefix: "docs/" },
@@ -22,14 +23,14 @@ const jobs = []
 function plan(repo) {
   const { groups } = readJSON(path.join(repo.root, "docs/site.json"))
   const listed = groups.flatMap(g => g.pages.map(p => p.file))
-  const there = fs.readdirSync(path.join(repo.root, "docs")).filter(f => f.endsWith(".md") && f !== "README.md")
+  const there = fs.readdirSync(path.join(repo.root, PAGES)).filter(f => f !== "index.html")
   const missing = there.filter(f => !listed.includes(f))
   const gone = listed.filter(f => !there.includes(f))
   if (missing.length || gone.length)
     throw new Error(`${repo.name}/docs/site.json: add ${missing.join(", ") || "nothing"}, remove ${gone.join(", ") || "nothing"}`)
   repo.groups = groups
-  repo.pages = new Map(listed.map(f => [`docs/${f}`, `${repo.prefix}${f.replace(/\.md$/, "")}/`]))
-  repo.pages.set("docs/README.md", repo.name === "argus-core" ? "docs/" : `${repo.prefix}overview/`)
+  repo.pages = new Map(listed.map(f => [`${PAGES}/${f}`, `${repo.prefix}${f.replace(/\.html$/, "")}/`]))
+  repo.pages.set(`${PAGES}/index.html`, "docs/")
 }
 
 // The address of a file of a repository: its page on the site, or the file on GitHub.
@@ -85,34 +86,39 @@ async function replace(text, pattern, make) {
   return text.replace(pattern, () => parts.shift())
 }
 
-// The body of a guide with its pictures and links as the site needs them. Code blocks stay as they are.
+// The words of some HTML, with its entities as characters. The & comes last.
+const plain = s => s.replace(/<[^>]+>/g, "").replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&quot;", '"').replaceAll("&amp;", "&")
+
+// The body of a guide with its pictures and links as the site needs them. Code blocks become Markdown, for the colours
+// and the copy button that Starlight gives them, and so do headings, for the list of them beside the page.
 async function body(repo, file, text) {
   const here = p => path.posix.normalize(path.posix.join(path.posix.dirname(file), p))
-  const blocks = text.split(/^(```[\s\S]*?^```)$/m)
-  for (let i = 0; i < blocks.length; i += 2) {
-    let b = blocks[i]
-    b = b.replace(/<picture>[\s\S]*?<img src="([^"]+)" alt="([^"]*)"><\/picture>/g, (_, src, alt) => diagram(repo, here(src), alt))
-    b = await replace(b, /!\[([^\]]*)\]\(([^)\s]+)\)/g, (_, alt, src) => screenshot(repo, here(src), alt))
-    b = b.replace(/<!-- site:([a-z-]+) -->/g, (_, name) => `<div class="play"><argus-${name}></argus-${name}></div>`)
-    b = b.replace(/\]\(([^)\s]+)\)/g, (_, to) => `](${link(repo, file, to)})`)
-    blocks[i] = b
+  const blocks = text.split(/^(<pre>[\s\S]*?<\/pre>)$/m)
+  for (let i = 0; i < blocks.length; i++) {
+    const code = /^<pre><code(?: class="language-(\w+)")?>([\s\S]*?)\n?<\/code><\/pre>$/.exec(blocks[i])
+    if (code) {
+      blocks[i] = `\n\`\`\`${code[1] || ""}\n${plain(code[2])}\n\`\`\`\n`
+      continue
+    }
+    let b = blocks[i].replace(/<picture>[\s\S]*?<img src="([^"]+)" alt="([^"]*)"><\/picture>/g, (_, src, alt) => diagram(repo, here(src), alt))
+    b = await replace(b, /<img src="([^"]+)" alt="([^"]*)">/g, (_, src, alt) => screenshot(repo, here(src), alt))
+    b = b.replace(/<(argus-(?!guides)[a-z]+)><\/\1>/g, '<div class="play">$&</div>')
+    b = b.replace(/ href="([^"]+)"/g, (_, to) => ` href="${link(repo, file, to)}"`)
+    blocks[i] = b.replace(/^<h([23]) id="[^"]*">(.*)<\/h\1>$/gm, (_, level, words) => `\n${"#".repeat(level)} ${words}\n`)
   }
   return blocks.join("")
 }
 
-// Plain words of a line of Markdown.
-const plain = s => s.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/[*`_]{1,2}(\S[^*`]*?)[*`]{1,2}/g, "$1")
-
-// The title and the first sentences of a guide.
+// The title and the first sentence of a guide.
 function head(text) {
-  const [, title, rest] = /^# (.+)\n+([\s\S]*)$/.exec(text)
-  const first = plain(rest.split("\n\n").find(p => /^[A-Z]/.test(p)).replace(/\n/g, " "))
-  return { title, rest, summary: (/^.{40,}?[.?!](?= |$)/.exec(first) || [first])[0] }
+  const [, title, rest] = /^<h1>(.+)<\/h1>\n([\s\S]*)$/.exec(text)
+  const first = plain(/<p>(.*?)<\/p>/s.exec(rest)[1])
+  return { title: plain(title), rest, summary: (/^.{40,}?[.?!](?= |$)/.exec(first) || [first])[0] }
 }
 
 // Writes one guide as a page.
 async function page(repo, entry) {
-  const file = `docs/${entry.file}`
+  const file = `${PAGES}/${entry.file}`
   const { title, rest, summary } = head(fs.readFileSync(path.join(repo.root, file), "utf8"))
   entry.title = title
   entry.summary = summary
@@ -128,10 +134,11 @@ async function index() {
     for (const g of repo.groups)
       parts.push(`## ${g.label}\n\n<dl class="guides">\n${g.pages.map(p =>
         `<dt><a href="${BASE}${p.slug}/">${p.label || p.title}</a></dt><dd>${escape(p.summary)}</dd>`).join("\n")}\n</dl>`)
-  const readme = fs.readFileSync(path.join(CORE, "docs/README.md"), "utf8")
-  const legend = await body(repos[0], "docs/README.md", readme.slice(readme.indexOf("## How to read the diagrams")))
-  const front = { title: "Guides", description: "Short guides in plain words, by what you want to do.", editUrl: false }
-  write(path.join(MADE, "pages/docs/index.md"), `---\n${JSON.stringify(front)}\n---\n\n${parts.join("\n\n")}\n\n${legend}`)
+  const file = `${PAGES}/index.html`
+  const { title, rest, summary } = head(fs.readFileSync(path.join(CORE, file), "utf8"))
+  const front = { title, description: summary, editUrl: `${GITHUB}/argus-core/edit/main/${file}` }
+  const text = (await body(repos[0], file, rest)).replace("<argus-guides></argus-guides>", () => `\n${parts.join("\n\n")}\n`)
+  write(path.join(MADE, "pages/docs/index.md"), `---\n${JSON.stringify(front)}\n---\n\n${text}`)
 }
 
 fs.rmSync(path.join(MADE, "pages"), { recursive: true, force: true })

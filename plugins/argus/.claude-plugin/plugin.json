@@ -3,7 +3,7 @@
   "displayName": "Argus",
   "description": "Ask your Argus knowledge graph, with sources and dates, and suggest corrections",
   "author": { "name": "Argus" },
-  "homepage": "https://github.com/gstamatakis95/argus-core/blob/main/docs/agents.md",
+  "homepage": "https://github.com/gstamatakis95/argus-core/blob/main/docs/pages/agents.html",
   "repository": "https://github.com/gstamatakis95/argus-core",
   "license": "Apache-2.0",
   "keywords": ["knowledge-graph", "ontology", "mcp"],

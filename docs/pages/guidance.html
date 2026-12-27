@@ -1,0 +1,80 @@
+<h1>Guidance in your own words</h1>
+<p>Tell Argus what matters to you: what to look for in your documents, how to name things, how an answer should read. You write it as you would tell a new colleague, and a model reads it with every call for that part of the work.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/guidance-layers-phone.svg">
+<img src="../diagrams/guidance-layers.svg" alt="The standard text, the words for all namespaces, those of your namespace and those of one question go into one call to a model, in this order. Quotes, sources and the form of the answer cannot be changed."></picture>
+<p>Press <strong>Prompts</strong> on the screen you are on, write, and save. It counts from the next call on.</p>
+<table>
+<thead><tr><th>On</th><th>You can guide</th></tr></thead>
+<tbody>
+<tr><td>Ask</td><td>Answers</td></tr>
+<tr><td>Sources, and an open source</td><td>Facts and entities</td></tr>
+<tr><td>Ontology</td><td>The ontology and entities</td></tr>
+<tr><td>Facts</td><td>Facts and changes</td></tr>
+<tr><td>Entities, and the summary of one</td><td>Entities and summaries</td></tr>
+</tbody>
+</table>
+<p><strong>Prompts and guidance</strong>, in the menu, has all of them.</p>
+
+<h2 id="see-the-whole-prompt">See the whole prompt</h2>
+<p><strong>See the whole prompt</strong> shows exactly what a model is sent for each step: the fixed rules, the standard text, your ontology as it is now, and your words, marked. It follows what you type, so you can look before you save.</p>
+<img src="../img/workbench/whole-prompt.png" alt="The prompt for reading a text, with the words of a person marked in it">
+<p>You can change your own words here. The fixed rules around them are the same for everybody, see <a href="llm-gateway.html#reading-and-changing-the-prompts">Reading and changing the prompts</a>.</p>
+
+<h2 id="the-parts">The parts</h2>
+<table>
+<thead><tr><th>Part</th><th>What you can say</th><th>For example</th></tr></thead>
+<tbody>
+<tr><td>About (<code>about</code>)</td><td>What the namespace is for, and words that only you use. Every part below is told</td><td>"We sell booking software to hotels. A property is always a hotel."</td></tr>
+<tr><td>Facts (<code>facts</code>)</td><td>What to look for, and what to leave out</td><td>"Always note prices and deadlines. Leave out travel plans."</td></tr>
+<tr><td>Entities (<code>entities</code>)</td><td>What counts as a thing of its own, how to name it, which names mean the same</td><td>"HQ and the main office are the same place."</td></tr>
+<tr><td>Ontology (<code>ontology</code>)</td><td>How fine classes and properties are, and how they are named</td><td>"Keep it small. Use the words of our price list."</td></tr>
+<tr><td>Changes (<code>changes</code>)</td><td>When a newer fact ends an older one</td><td>"An offer never ends the price in a contract."</td></tr>
+<tr><td>Summaries (<code>summaries</code>)</td><td>How the summary of an entity reads</td><td>"Start with the contract and its end date."</td></tr>
+<tr><td>Answers (<code>answers</code>)</td><td>How a question is answered, with Reflect too</td><td>"Always name the customer's plan."</td></tr>
+<tr><td>Live Documents (<code>documents</code>)</td><td>How <a href="live-documents.html">live documents</a> read</td><td>"Write for the sales team. Open points come first."</td></tr>
+</tbody>
+</table>
+<p>Each part except the first has a standard text, so you need to write nothing. You see it next to your own. Your text <strong>adds to</strong> it, or takes its place when you choose <strong>Use only mine</strong>. The standard texts are files in <a href="../../prompts/README.md#guidance">prompts/guidance</a>.</p>
+
+<h2 id="for-one-question">For one question</h2>
+<p>Whoever may ask can say how this one answer should read: on the Ask screen under <strong>Options</strong>, or in the request. The settings of the namespace stay as they are.</p>
+<pre><code class="language-sh">curl -G localhost:8080/ask --data-urlencode "q=Which plan is Juniper Retail on?" \
+  -d mode=claude --data-urlencode "guidance=Answer in Greek, in one sentence."
+</code></pre>
+<p><code>guidance_replace=true</code> leaves out everything said about answers before. Over gRPC it is the field <code>guidance</code> of <code>AskRequest</code>.</p>
+<p>Any other part can be set for one request too, such as a run over some documents, by somebody who manages the settings:</p>
+<pre><code class="language-sh">curl localhost:8080/runs/population -H 'Content-Type: application/json' \
+  -H 'Argus-Settings: {"guidance": {"facts": {"text": "Note every price."}}}' -d '{}'
+</code></pre>
+
+<h2 id="for-all-namespaces">For all namespaces</h2>
+<p>An operator writes it into <a href="configuration.html#the-file">argus.yaml</a>. A namespace adds to it, or replaces it for itself.</p>
+<pre><code class="language-yaml">settings:
+  guidance:
+    about: {text: "We sell booking software to hotels."}
+    answers: {text: "Answer in British English."}
+</code></pre>
+
+<h2 id="over-the-api-and-with-agents">Over the API and with agents</h2>
+<table>
+<thead><tr><th></th><th>Read</th><th>Change</th></tr></thead>
+<tbody>
+<tr><td>REST</td><td><code>GET /ui/guidance</code></td><td><code>PUT /ui/guidance/facts</code> with <code>{"text": "...", "replace": false}</code></td></tr>
+<tr><td>gRPC</td><td><code>SettingsService.GetGuidance</code></td><td><code>SettingsService.SetGuidance</code></td></tr>
+<tr><td>Agents, over MCP</td><td><code>get_guidance</code></td><td><code>set_guidance</code></td></tr>
+</tbody>
+</table>
+<p>The whole prompt is <code>POST /ui/guidance/facts/preview</code>, <code>SettingsService.PreviewGuidance</code> and <code>preview_guidance</code>. With a <code>text</code> it shows the prompt as if that was saved, and saves nothing.</p>
+<p>Reading it needs the right to see the workspace, and changing it the right to manage settings. Every change is a version of the settings, with who made it.</p>
+
+<h2 id="good-to-know">Good to know</h2>
+<ul>
+<li><strong>It needs a model.</strong> Steps that work by rules do not read it, and the screen says for which parts that is so. Your text is kept for when a model does the step. See <a href="without-a-model.html">Without a model</a>.</li>
+<li><strong>Facts that were read before stay.</strong> To apply new guidance to a document, read it again with a population run that names it. Nothing that was found before is removed by that.</li>
+<li><strong>It cannot loosen the rules.</strong> A fact still needs its exact quote and an answer its sources. The code checks both, whatever the text says.</li>
+<li><strong>It is not a source.</strong> What you write here never becomes a fact by itself. Add a document for that.</li>
+<li><strong>Corrections are for single cases.</strong> Reject or fix a fact in the <a href="review.html">review</a>, and the agents learn from it. Both lists stand on the same screen.</li>
+<li><strong>Adding works better than replacing.</strong> In a small trial, adding to the standard text dropped exactly what the guidance asked to leave out. Replacing it also lost facts about who works where.</li>
+<li><strong>Keep it short.</strong> Each text goes into every call for its part, so it costs a little each time. One layer can say up to 4,000 characters about a part.</li>
+</ul>
+<p>To change the prompts themselves, see <a href="llm-gateway.html#reading-and-changing-the-prompts">Reading and changing the prompts</a>.</p>

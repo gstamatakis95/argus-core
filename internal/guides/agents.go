@@ -4,13 +4,15 @@
 package guides
 
 import (
+	"cmp"
 	"fmt"
-	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"golang.org/x/net/html"
 )
 
 const (
@@ -24,30 +26,17 @@ const (
 		"MCP, and people review.\n\n"
 )
 
-var (
-	// diagram matches a drawing with its two shapes, screenshot a picture and part an interactive part of the site.
-	diagram    = regexp.MustCompile(`(?s)<picture>.*?alt="([^"]*)".*?</picture>`)
-	screenshot = regexp.MustCompile(`!\[([^\]]*)\]\([^)]*\)`)
-	part       = regexp.MustCompile(`<!-- site:[a-z-]+ -->\n*`)
-	// target matches where a link leads.
-	target = regexp.MustCompile(`\]\(([^)\s]+)\)`)
-	// words matches a link, for the words it is on.
-	words = regexp.MustCompile(`\[([^\]]*)\]\([^)]*\)`)
-	// sentence matches the first sentence of a paragraph, unless it is very short.
-	sentence = regexp.MustCompile(`^.{40,}?[.?!](?: |$)`)
-)
+// sentence matches the first sentence of a paragraph, unless it is very short.
+var sentence = regexp.MustCompile(`^.{40,}?[.?!](?: |$)`)
 
-// here is the address of a file for an agent that reads the running program.
+// here is the address of a guide for an agent that reads the running program.
 func here(s *set, file string) string {
-	if strings.HasSuffix(file, ".md") {
-		return s.base + file + "?format=md"
-	}
-	return s.base + file
+	return s.base + strings.Replace(file, ".html", ".md", 1)
 }
 
-// wantsMarkdown tells whether a request asks for Markdown, in its address or in its Accept header. No browser does.
+// wantsMarkdown tells whether a request asks for Markdown in its Accept header. No browser does.
 func wantsMarkdown(r *http.Request) bool {
-	return r.URL.Query().Get("format") == "md" || strings.Contains(r.Header.Get("Accept"), "text/markdown")
+	return strings.Contains(r.Header.Get("Accept"), "text/markdown")
 }
 
 // sendText sends a text.
@@ -58,11 +47,11 @@ func sendText(w http.ResponseWriter, kind, text string) {
 
 // list sends one of the two lists.
 func (h *Handler) list(w http.ResponseWriter, file string) {
-	write := h.overview
-	if file == everythingFile {
-		write = h.everything
+	if file == overviewFile {
+		sendText(w, "text/plain", h.overview(here))
+		return
 	}
-	text, err := write(here)
+	text, err := h.everything(here)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -70,36 +59,22 @@ func (h *Handler) list(w http.ResponseWriter, file string) {
 	sendText(w, "text/plain", text)
 }
 
-// plain is a guide as an agent reads it: words in place of pictures, and links that lead to Markdown. Code stays as it
-// is.
-func (h *Handler) plain(s *set, src []byte, at func(*set, string) string) string {
-	blocks := strings.Split(string(src), "```")
-	for i := 0; i < len(blocks); i += 2 {
-		b := part.ReplaceAllString(blocks[i], "")
-		b = screenshot.ReplaceAllString(diagram.ReplaceAllString(b, "Diagram: $1"), "Picture: $1")
-		blocks[i] = target.ReplaceAllStringFunc(b, func(m string) string {
-			return "](" + h.link(s, target.FindStringSubmatch(m)[1], at) + ")"
-		})
-	}
-	return strings.Join(blocks, "```")
+// overview is llms.txt.
+func (h *Handler) overview(at func(*set, string) string) string {
+	return fmt.Sprintf("%sEvery guide in one text: [%s](%s)\n%s", about, everythingFile,
+		at(h.sets[0], everythingFile), h.listed(at))
 }
 
-// overview is llms.txt.
-func (h *Handler) overview(at func(*set, string) string) (string, error) {
+// listed is the menu as Markdown, with a sentence on each guide.
+func (h *Handler) listed(at func(*set, string) string) string {
 	var b strings.Builder
-	b.WriteString(about)
-	_, _ = fmt.Fprintf(&b, "Every guide in one text: [%s](%s)\n", everythingFile, at(h.sets[0], everythingFile))
 	for _, g := range h.groups {
 		_, _ = fmt.Fprintf(&b, "\n## %s\n\n", g.Label)
 		for _, p := range g.Pages {
-			src, err := fs.ReadFile(p.set.Files, p.File)
-			if err != nil {
-				return "", err
-			}
-			_, _ = fmt.Fprintf(&b, "- [%s](%s): %s\n", p.Label, at(p.set, p.File), summary(src))
+			_, _ = fmt.Fprintf(&b, "- [%s](%s): %s\n", p.Label, at(p.set, p.File), p.Summary)
 		}
 	}
-	return b.String(), nil
+	return b.String()
 }
 
 // everything is llms-full.txt.
@@ -108,27 +83,24 @@ func (h *Handler) everything(at func(*set, string) string) (string, error) {
 	b.WriteString(about)
 	for _, g := range h.groups {
 		for _, p := range g.Pages {
-			src, err := fs.ReadFile(p.set.Files, p.File)
+			nodes, err := p.set.read(p.File)
 			if err != nil {
 				return "", err
 			}
-			_, _ = fmt.Fprintf(&b, "---\n\n%s\n\n", strings.TrimSpace(h.plain(p.set, src, at)))
+			_, _ = fmt.Fprintf(&b, "---\n\n%s\n", h.markdown(p.set, nodes, at))
 		}
 	}
 	return b.String(), nil
 }
 
 // summary is the first sentence of a guide.
-func summary(src []byte) string {
-	for p := range strings.SplitSeq(string(src), "\n\n") {
-		if p == "" || p[0] < 'A' || p[0] > 'Z' {
+func summary(nodes []*html.Node) string {
+	for _, n := range nodes {
+		if n.Data != "p" {
 			continue
 		}
-		p = strings.Join(strings.Fields(words.ReplaceAllString(p, "$1")), " ")
-		if first := sentence.FindString(p); first != "" {
-			return strings.TrimSpace(first)
-		}
-		return p
+		p := line(n)
+		return strings.TrimSpace(cmp.Or(sentence.FindString(p), p))
 	}
 	return ""
 }
@@ -143,28 +115,26 @@ func Write(dir, origin string, sets []Set) error {
 		if file == everythingFile {
 			return origin + file
 		}
-		return strings.TrimSuffix(origin, "/") + s.base + file
+		return strings.TrimSuffix(origin, "/") + here(s, file)
 	}
-	files := map[string]string{}
-	if files[overviewFile], err = h.overview(at); err != nil {
-		return err
-	}
+	files := map[string]string{overviewFile: h.overview(at)}
 	if files[everythingFile], err = h.everything(at); err != nil {
 		return err
 	}
-	for _, s := range h.sets {
-		names, err := fs.Glob(s.Files, "*.md")
-		if err != nil {
-			return err
-		}
-		for _, name := range names {
-			src, err := fs.ReadFile(s.Files, name)
+	for _, g := range h.groups {
+		for _, p := range g.Pages {
+			nodes, err := p.set.read(p.File)
 			if err != nil {
 				return err
 			}
-			files[strings.TrimPrefix(s.base, "/")+name] = h.plain(s, src, at)
+			files[strings.TrimPrefix(here(p.set, p.File), "/")] = h.markdown(p.set, nodes, at)
 		}
 	}
+	nodes, err := h.sets[0].read(indexFile)
+	if err != nil {
+		return err
+	}
+	files[strings.TrimPrefix(here(h.sets[0], indexFile), "/")] = h.markdown(h.sets[0], nodes, at)
 	for name, text := range files {
 		file := filepath.Join(dir, filepath.FromSlash(name))
 		if err := os.MkdirAll(filepath.Dir(file), 0o750); err != nil {

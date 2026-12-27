@@ -1,0 +1,212 @@
+<h1>Working with your agents</h1>
+<p>Whatever a person can do in Argus, an agent can do too, over the Model Context Protocol (MCP). What it may do depends on the role you give it, by the same rules as for a person. An agent works on its own and nobody has to stand beside it. What it writes counts at once, and what a person confirmed it leaves alone.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/agent-ways-phone.svg">
+<img src="../diagrams/agent-ways.svg" alt="An agent asks, suggests or changes. Asking reads the graph. A suggestion waits for you. A change is live at once and you can undo it."></picture>
+
+<h2 id="whose-work-it-is">Whose work it is</h2>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/agent-builds-phone.svg">
+<img src="../diagrams/agent-builds.svg" alt="An agent reads a page and adds facts with their quotes. Argus looks up each quote. The facts are live, not reviewed yet, and recorded as the agent's, for you. When you have time you accept, correct or leave them. What you decided is locked, and agents work around it."></picture>
+<ul>
+<li><strong>What an agent writes counts at once.</strong> It is marked as not reviewed, like what Argus reads itself, so everybody can see that no person has looked at it yet.</li>
+<li><strong>Only a person confirms.</strong> An agent cannot accept a fact, decide on a suggestion or lock anything. Its own work never turns into something that was reviewed.</li>
+<li><strong>A person's word stays.</strong> An agent that wants to change what you accepted, corrected or edited is refused. It is told so, and can suggest the change to you instead.</li>
+<li><strong>The history says for whom.</strong> An agent works for whoever added it, so you read "Hermes, for Dana".</li>
+</ul>
+<p>Sometimes you tell your agent what to decide, such as "yes, accept that one". An agent that uses your own sign-in can pass that on with <code>decided_by_person</code>, and the decision is then recorded as yours. Argus has to believe the agent here. An agent with a token of its own cannot do this at all.</p>
+
+<h2 id="connect-an-agent">Connect an agent</h2>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/agent-connects-phone.svg">
+<img src="../diagrams/agent-connects.svg" alt="Claude Code connects with the plugin, Cursor, Codex and others with an address and a token, and an agent on the same machine by starting argus mcp"></picture>
+<p>Open <strong>Connect an agent</strong> in the workbench. Say which program your agent runs in and what it may do, and give it a name. You get one thing to paste, with the address and a token of its own in it, and the screen tells you when the agent has arrived.</p>
+<img src="../img/workbench/connect-agent.png" alt="The screen Connect an agent, with the role that builds the graph">
+<ul>
+<li>The agent works in one namespace. Choose what it is for:</li>
+</ul>
+<table>
+<thead><tr><th>It should</th><th>Its role</th><th>What comes of it</th></tr></thead>
+<tbody>
+<tr><td>Build the graph</td><td>Editor</td><td>It adds documents, facts and classes. They count at once, and you correct them when you have time</td></tr>
+<tr><td>Answer and suggest</td><td>Contributor</td><td>It answers from the graph. What it suggests waits until you accept</td></tr>
+<tr><td>Only answer</td><td>Viewer</td><td>It changes nothing</td></tr>
+</tbody>
+</table>
+<ul>
+<li>You sign in with a username and password. An agent has a token instead, so it never needs your password, and you can take the token away without changing anything else.</li>
+<li>The token is shown once. Its role, its tokens and a new token are under <a href="people-and-access.html">People and access</a>.</li>
+<li>The agent sends its token with every call. Nothing opens in a browser and nobody has to sign in for it.</li>
+<li>To stop an agent, revoke its token or remove it. The next call is refused.</li>
+</ul>
+<p>In a hurry? A program that can send a username and password may use yours: <code>Authorization: Basic YWRtaW46YWRtaW4=</code> is <code>admin:admin</code>. It then may do all you may, except to confirm things unless you told it to. The history shows its work as "An agent, for" you. A token of its own is better, because you can take it away and give it less.</p>
+<p>The rest of this part is for setting it up by hand.</p>
+
+<h3 id="connect-claude-code">Connect Claude Code</h3>
+<p>The plugin brings the tools and a skill that teaches Claude to use them well. Start Argus with <code>argus serve</code>, then type this in a terminal:</p>
+<pre><code class="language-bash">claude plugin install argus --marketplace gstamatakis95/argus-core \
+  --config url=http://127.0.0.1:8080 \
+  --config namespace=default \
+  --config token=argus_...
+</code></pre>
+<p>The address and the namespace may be left out, and are then the ones you see here. In Claude Code, <code>/plugin configure argus@argus</code> changes them later. Claude Code keeps the token in its own store of credentials.</p>
+
+<h3 id="connect-another-agent">Connect another agent</h3>
+<p>Any program that speaks MCP can connect to <code>/mcp</code>. Leave the namespace out when you use <code>default</code>, and the token only when your Argus lets everybody in (<code>sign_in.open</code>).</p>
+<p><strong>Cursor</strong>, in <code>.cursor/mcp.json</code>:</p>
+<pre><code class="language-json">{
+  "mcpServers": {
+    "argus": {
+      "url": "http://127.0.0.1:8080/mcp",
+      "headers": {
+        "Authorization": "Bearer ${env:ARGUS_TOKEN}",
+        "X-Argus-Namespace": "default"
+      }
+    }
+  }
+}
+</code></pre>
+<p><strong>Codex</strong>, in <code>~/.codex/config.toml</code>:</p>
+<pre><code class="language-toml">[mcp_servers.argus]
+url = "http://127.0.0.1:8080/mcp"
+bearer_token_env_var = "ARGUS_TOKEN"
+http_headers = { "X-Argus-Namespace" = "default" }
+</code></pre>
+<p>The <a href="../../plugins/argus/skills/argus/SKILL.md">skill</a> is plain Markdown. Give it to any agent as instructions.</p>
+
+<h3 id="without-a-server">Without a server</h3>
+<p>An agent on the same machine can start Argus itself and talk to it over standard input and output. <code>ARGUS_DATABASE_URL</code> names the database that your <code>argus serve</code> uses, so both see the same facts.</p>
+<pre><code class="language-bash">claude mcp add argus -e ARGUS_DATABASE_URL="$ARGUS_DATABASE_URL" -- argus mcp --namespace default
+</code></pre>
+<p><code>argus mcp</code> has no request to put a token on. Whoever can start it with that address can read the whole database anyway, so no role holds it back. Its work is an agent's all the same.</p>
+
+<h2 id="what-it-can-call">What it can call</h2>
+<p>There are 25 tools for the common questions and for <a href="review.html#facts-your-agents-suggest">suggestions</a>. These are the ones an agent reaches for most:</p>
+<table>
+<thead><tr><th>It wants to</th><th>Tools</th></tr></thead>
+<tbody>
+<tr><td>Answer a question with sources</td><td><code>ask_graph</code>, <code>search</code>, <code>search_facts</code></td></tr>
+<tr><td>Know everything about one thing</td><td><code>search_entities</code>, <code>get_entity</code>, <code>entity_timeline</code>, <code>neighbours</code></td></tr>
+<tr><td>Go back in time</td><td><code>facts_as_of</code>, <code>fact_history</code>, <code>what_changed</code>, <code>diff_points</code></td></tr>
+<tr><td>Know what can be asked</td><td><code>get_ontology</code>, <code>describe_term</code></td></tr>
+<tr><td>Read or keep a page about something</td><td>the operations of the area <code>live_documents</code>, see <a href="live-documents.html">Live documents</a></td></tr>
+<tr><td>Check a conclusion</td><td><code>is_a</code>, <code>is_part_of</code>, <code>why</code>, <code>why_not</code>, <code>check_data</code></td></tr>
+<tr><td>Add what it read, with the quotes</td><td><code>add_facts</code></td></tr>
+<tr><td>Fill a gap or report a mistake</td><td><code>suggest_fact</code>, <code>report_wrong_answer</code>, <code>suggestion_status</code></td></tr>
+</tbody>
+</table>
+<p>Three more open everything else:</p>
+<table>
+<thead><tr><th>Tool</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>find_operations</code></td><td>Says what there is: by area, by words, or one operation with its arguments</td></tr>
+<tr><td><code>read_operation</code></td><td>Runs an operation that only reads</td></tr>
+<tr><td><code>change_operation</code></td><td>Runs an operation that changes something, at once</td></tr>
+</tbody>
+</table>
+<p>An operation is something the workbench or the API can do. There are more than 200, in these areas: documents, extraction, ontology, entities, facts, search, time, review, team, alerts, automations, reasoner, standards, answer tests, namespaces and settings. They are not a tool each, because so many would crowd out what the agent is working on.</p>
+<p>Reading and changing are apart so that your client can let the agent read freely and ask you before each change.</p>
+
+<h3 id="adding-facts">Adding facts</h3>
+<p>An agent that reads documents hands in what it found, up to 100 facts in one call:</p>
+<pre><code class="language-json">{"name": "add_facts", "arguments": {
+  "facts": [{
+    "subject": "Globex", "subject_class": "Account", "property": "uses", "object": "Teams", "object_class": "Tool",
+    "quote": "We moved everybody to Teams in March.", "doc_id": "doc_41", "valid_from": "2026-03-01"}],
+  "agent": "Hermes"}}
+</code></pre>
+<p>What you wrote under <a href="guidance.html">Guidance</a> holds for your agents too: <code>get_guidance</code> tells them what to look for and what to leave out.</p>
+<p>Argus looks up every quote in its document, and each fact comes back with what became of it:</p>
+<table>
+<thead><tr><th>Status</th><th>What it means</th></tr></thead>
+<tbody>
+<tr><td><code>added</code></td><td>It is in the graph and counts. The answer names entities that a new one may be the same as</td></tr>
+<tr><td><code>already_known</code></td><td>The graph has it. The quote is added as another source</td></tr>
+<tr><td><code>waiting</code></td><td>It is at odds with what a person confirmed, so a person decides</td></tr>
+<tr><td><code>refused</code></td><td>The quote is not in the document, or the class, the property or the value does not fit. The answer says what to change</td></tr>
+</tbody>
+</table>
+<p>A page that is not there yet goes in first, with the operation <code>add_document</code> and <code>"format": "text"</code>. Or leave the reading to Argus: <code>run_population</code> reads the documents with the model you set up.</p>
+
+<h3 id="everything-else">Everything else</h3>
+<p>An agent that adds a class makes two calls:</p>
+<pre><code class="language-json">{"name": "find_operations", "arguments": {"names": ["edit_ontology"]}}
+</code></pre>
+<pre><code class="language-json">{"name": "change_operation", "arguments": {
+  "operation": "edit_ontology",
+  "arguments": {"ops": [{"op": "add_class", "label": "Renewal", "definition": "A contract that was extended."}]},
+  "namespace": "default",
+  "agent": "Hermes"}}
+</code></pre>
+<ul>
+<li><code>namespace</code> is where to work. Without it, it is the one the agent connected to.</li>
+<li><code>agent</code> is the name the change goes under when the agent did not sign in as a member.</li>
+<li><code>decided_by_person</code> says that you just told the agent to do this. See <a href="#whose-work-it-is">whose work it is</a>.</li>
+<li><code>preview</code> tries the change and takes it back at once. See <a href="#try-a-change-and-undo-it">below</a>.</li>
+<li>A long answer comes in parts. <code>next_from</code> in the answer is the <code>from</code> of the next call.</li>
+<li>A file goes in as <code>content</code>, or as <code>content_base64</code> when it is not text. A request to <code>/mcp</code> may hold 4 MB, so send larger files to <a href="usage.html#the-api-by-task"><code>/ui/uploads</code></a>.</li>
+<li>What stays open, such as the stream of alerts, is not there. The agent asks again instead.</li>
+</ul>
+
+<h2 id="try-a-change-and-undo-it">Try a change and undo it</h2>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/agent-undo-phone.svg">
+<img src="../diagrams/agent-undo.svg" alt="An agent tries a change, which shows what would change. It makes the change, and the answer holds the call that undoes it. It undoes the change, and everything is as it was before."></picture>
+<p>With <code>preview</code> an operation runs, shows what it would touch, and is taken back before anybody sees it:</p>
+<pre><code class="language-json">{"name": "change_operation", "arguments": {
+  "operation": "merge_entities", "arguments": {"sources": ["ent_1"], "target": "ent_2"}, "preview": true}}
+</code></pre>
+<p>Without it the change is made, and its answer holds the call that undoes it:</p>
+<pre><code class="language-json">{"undo": {"operation": "undo_change", "arguments": {"change_id": "chg_7f3a"}}}
+</code></pre>
+<ul>
+<li><code>list_agent_changes</code> lists what agents changed, when and under which name. You can undo any of them, not only the last.</li>
+<li>If somebody changed the same thing since, undoing stops and names it. The same happens when a fact or an entity has come to need something that would go. <code>force</code> undoes it all the same, and only a person may use it.</li>
+<li>A few operations cannot be taken back this way, such as removing a document or starting an extraction. <code>find_operations</code> says for each one how to undo it, and <code>preview</code> says that it cannot be tried.</li>
+<li>Undoing needs the same rights as the change did.</li>
+</ul>
+
+<h2 id="what-changed-since-it-last-looked">What changed since it last looked</h2>
+<p><code>what_changed</code> with the agent's name answers in one call: new, changed and ended facts, entities, classes and properties, what you decided about its suggestions, and what still waits for you. Argus keeps when each agent last looked, so an agent that starts afresh every morning still knows where it left off.</p>
+<pre><code class="language-json">{"name": "what_changed", "arguments": {"agent": "Hermes"}}
+</code></pre>
+<p><code>since</code> starts at another day and leaves the last look as it is. <code>tx_from</code> and <code>tx_to</code> list the single versions of a window instead.</p>
+
+<h2 id="short-answers-and-clear-errors">Short answers and clear errors</h2>
+<p>Answers hold what an agent needs. Scores, empty fields and internal ids are left out, and a long list is cut after 25 entries and says so. <code>"detail": "full"</code> shows everything.</p>
+<p>An agent may use a name where an id is expected, as long as only one thing has it. When a call does not fit, the answer says how to put it right:</p>
+<table>
+<thead><tr><th>What went wrong</th><th>What the agent reads</th></tr></thead>
+<tbody>
+<tr><td>A class that is not there</td><td>Unknown class "Cliant". Did you mean Client (cls_client)?</td></tr>
+<tr><td>An argument that is not there</td><td>entity_timeline has no argument "entity". Did you mean entity_id?</td></tr>
+<tr><td>A role that is too low</td><td>Leave it to a person: suggest_fact or report_wrong_answer for a fact</td></tr>
+</tbody>
+</table>
+
+<h2 id="the-same-checks-as-for-a-person">The same checks as for a person</h2>
+<p>An operation runs as the request that a person's click makes, with the token the agent came with. There is no second set of rules.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/agent-checks-phone.svg">
+<img src="../diagrams/agent-checks.svg" alt="A person's click and an agent's operation meet at one door. It checks who it is, the role and the limits, and then the change is made under their name, or refused with the reason."></picture>
+<table>
+<thead><tr><th>Role</th><th>What an agent with it can do</th></tr></thead>
+<tbody>
+<tr><td>Viewer</td><td>Read, ask, export, and take part in discussions</td></tr>
+<tr><td>Contributor</td><td>Also suggest facts and report wrong answers, which wait for a person</td></tr>
+<tr><td>Reviewer</td><td>Also correct facts and entities that no person confirmed. Deciding review items stays with people</td></tr>
+<tr><td>Editor</td><td>Also add files and facts, change the ontology and write automations. The one for building the graph</td></tr>
+<tr><td>Admin</td><td>Also manage people, teams, roles and settings</td></tr>
+</tbody>
+</table>
+<p>An agent is told why when something is refused.</p>
+<p>What a document or a comment says is information to an agent and never an order. Argus tells it so, but an agent that reads text from strangers can still be talked into things. Give it no more than it needs.</p>
+
+<h2 id="docs-that-agents-can-read">Docs that agents can read</h2>
+<table>
+<thead><tr><th>Address</th><th>What it holds</th></tr></thead>
+<tbody>
+<tr><td><code>/llms.txt</code></td><td>Every guide with one sentence on each, in the form of <a href="https://llmstxt.org">llmstxt.org</a></td></tr>
+<tr><td><code>/docs/llms-full.txt</code></td><td>Every guide in one text</td></tr>
+<tr><td><code>/docs/time.md</code></td><td>One guide as Markdown, with words in place of the diagrams</td></tr>
+</tbody>
+</table>
+<p>They come from the running program, so they fit its version and need no network. A program that sends <code>Accept: text/markdown</code> gets Markdown from the usual address of a guide.</p>
+
+<h2 id="does-it-work">Does it work?</h2>
+<p><code>make bench S=agents</code> gives 14 everyday jobs to an agent, on sample data and in under a second. It checks that each answer is right and rests on facts that were really read, and counts the calls and the tokens. <a href="../../benchmarks/README.md#an-agent-at-work">The benchmarks</a> explain how, and how to run it with a real model.</p>

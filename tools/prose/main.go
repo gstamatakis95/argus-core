@@ -1,7 +1,7 @@
-// Command prose keeps the writing plain. It fails when a Markdown text, a code comment, a text in Terraform or the
-// words of an html template hold an em dash or a semicolon, when a link in a Markdown file leads nowhere, and when a
-// JavaScript, TypeScript or shell script holds a semicolon it can do without. Other code is not read, and neither is
-// anything between backticks or in a fenced block.
+// Command prose keeps the writing plain. It fails when a guide, a Markdown text, a code comment, a text in Terraform or
+// the words of an html template hold an em dash or a semicolon, when a link in a text leads nowhere, when a guide is
+// not well formed, and when a JavaScript, TypeScript or shell script holds a semicolon it can do without. Other code is
+// not read, and neither is anything between backticks or in a fenced block.
 //
 //	go run ./tools/prose .
 package main
@@ -31,6 +31,9 @@ var scripts = map[string]bool{".js": true, ".mjs": true, ".ts": true}
 
 // quiet matches what is not prose: code between backticks, link targets, tags, addresses and entities.
 var quiet = regexp.MustCompile("``[^`]+``|`[^`]*`|\\]\\([^)]*\\)|<[^>]+>|https?://\\S+|&#?\\w+;")
+
+// unread matches the parts of an HTML file that hold code.
+var unread = regexp.MustCompile(`(?s)<(?:pre|script|style|code)\b.*?</(?:pre|script|style|code)>`)
 
 // main checks the trees named on the command line, or the current directory.
 func main() {
@@ -88,12 +91,19 @@ func report(path string) int {
 	for _, l := range code {
 		fmt.Printf("%s:%d: no semicolon needed: %s\n", path, l.number, strings.TrimSpace(l.text))
 	}
+	if isGuide(path) {
+		raw, _ := os.ReadFile(path)
+		for _, why := range faults(string(raw)) {
+			fmt.Printf("%s: %s\n", path, why)
+			bad++
+		}
+	}
 	for _, l := range lines {
 		if Bad(l.text) {
 			fmt.Printf("%s:%d: %s\n", path, l.number, strings.TrimSpace(l.text))
 			bad++
 		}
-		if filepath.Ext(path) != ".md" {
+		if filepath.Ext(path) != ".md" && !isGuide(path) {
 			continue
 		}
 		for _, to := range dead(path, l.text) {
@@ -122,7 +132,7 @@ func prose(path string) (words, code []line) {
 		ext = ".mk"
 	}
 	marker := markers[ext]
-	if ext != ".md" && ext != ".go" && !scripts[ext] && marker == "" {
+	if ext != ".md" && !isGuide(path) && ext != ".go" && !scripts[ext] && marker == "" {
 		return nil, nil
 	}
 	raw, err := os.ReadFile(path)
@@ -132,6 +142,8 @@ func prose(path string) (words, code []line) {
 	switch ext {
 	case ".md":
 		return markdown(string(raw)), nil
+	case ".html":
+		return page(string(raw)), nil
 	case ".go":
 		return goComments(raw), nil
 	case ".tf":
@@ -158,6 +170,18 @@ func markdown(text string) []line {
 		if !fenced {
 			out = append(out, line{i + 1, l})
 		}
+	}
+	return out
+}
+
+// page is every line of an HTML file, without its code, scripts and styles.
+func page(text string) []line {
+	text = unread.ReplaceAllStringFunc(text, func(s string) string {
+		return strings.Repeat("\n", strings.Count(s, "\n"))
+	})
+	var out []line
+	for i, l := range strings.Split(text, "\n") {
+		out = append(out, line{i + 1, l})
 	}
 	return out
 }

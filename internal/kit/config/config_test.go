@@ -3,6 +3,7 @@
 package config
 
 import (
+	"html"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -141,10 +142,10 @@ func TestSearch(t *testing.T) {
 	}
 }
 
-// guide reads docs/configuration.md.
+// guide reads docs/pages/configuration.html.
 func guide(t *testing.T) string {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join("..", "..", "..", "docs", "configuration.md"))
+	b, err := os.ReadFile(filepath.Join("..", "..", "..", "docs", "pages", "configuration.html"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,13 +155,13 @@ func guide(t *testing.T) string {
 // TestTheGuideShowsTheWholeFile reads the example of the guide, which has to name every value there is.
 func TestTheGuideShowsTheWholeFile(t *testing.T) {
 	doc := guide(t)
-	_, rest, _ := strings.Cut(doc, "```yaml\n")
-	example, _, ok := strings.Cut(rest, "```")
+	_, rest, _ := strings.Cut(doc, `<code class="language-yaml">`)
+	example, _, ok := strings.Cut(rest, "</code>")
 	if !ok {
 		t.Fatal("the guide shows no file")
 	}
 	var c Config
-	if err := Decode(write(t, example), nil, &c); err != nil {
+	if err := Decode(write(t, html.UnescapeString(example)), nil, &c); err != nil {
 		t.Fatal(err)
 	}
 	if err := c.check(); err != nil {
@@ -172,7 +173,7 @@ func TestTheGuideShowsTheWholeFile(t *testing.T) {
 		}
 	}
 	for _, v := range []string{databaseURL, apiToken, secretsKey, anthropicKey, openaiKey} {
-		if !strings.Contains(doc, "| `"+v+"` |") {
+		if !strings.Contains(doc, "<td><code>"+v+"</code></td>") {
 			t.Errorf("the guide does not list %s", v)
 		}
 	}

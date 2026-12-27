@@ -1,4 +1,4 @@
-// The diagrams of docs/review.md: corrections, the order of the queue, what agents suggest, and alerts.
+// The diagrams of docs/pages/review.html: corrections, the order of the queue, what agents suggest, and alerts.
 package main
 
 import "github.com/gstamatakis95/argus-core/tools/draw"

@@ -1,4 +1,4 @@
-// The frame every screen is built in: its header, the tabs of a place, questions and keys. docs/design.md says
+// The frame every screen is built in: its header, the tabs of a place, questions and keys. docs/pages/design.html says
 // when to use which, and #/parts shows them all.
 import { html, useState, useEffect, useRef, api, bus, href, useData, af, Modal } from "./ui.js"
 import { TABS, placeOf } from "./screens.js"
@@ -63,7 +63,7 @@ const NAMES = { " ": "space", Enter: "enter", ArrowLeft: "←", ArrowRight: "→
 const EVERYWHERE = [[["/", "Ctrl K"], "Search, or go to a screen"], [["?"], "Show the keys of this screen"], [["Escape"], "Close what is open"]]
 
 // The keys of a screen: a list of [keys, what they do, what to run]. They rest while somebody types or a dialog is open,
-// and space and enter stay with a focused button. The same key means the same thing on every screen, see docs/design.md.
+// and space and enter stay with a focused button. The same key means the same thing on every screen, see docs/pages/design.html.
 export function useKeys(keys) {
   const now = useRef()
   now.current = keys

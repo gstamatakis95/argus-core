@@ -28,7 +28,7 @@
   .doc-page h3 { font-size: 1.12rem; color: var(--ink); margin: 1.8rem 0 .5rem; }
   .doc-page p, .doc-page ul, .doc-page ol, .doc-page pre { margin: 0 0 1rem; }
   .doc-page a { color: var(--blue); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; }
-  .doc-page p:has(img), .doc-page > picture, .doc-page > table { max-width: 100%; }
+  .doc-page > picture, .doc-page > img, .doc-page > table { max-width: 100%; }
   .doc-page img { max-width: 100%; height: auto; display: block; margin: 1.4rem 0; }
   .doc-page code { font-size: .88em; background: var(--sunk); padding: .1em .3em; border-radius: 3px; overflow-wrap: break-word; }
   .doc-page td:not(:first-child) code { overflow-wrap: anywhere; }
@@ -37,6 +37,8 @@
   .doc-page table { display: block; width: fit-content; overflow-x: auto; border-collapse: collapse; margin: 0 0 1.4rem; font-size: 16px; }
   .doc-page th, .doc-page td { text-align: left; vertical-align: top; padding: .5rem 1rem .5rem 0; border-bottom: 1px solid var(--line); }
   .doc-page .doc-screen { color: var(--ink-2); }
+  .doc-page dt { margin-top: .9rem; font-weight: 600; }
+  .doc-page dd { margin: .1rem 0 0; color: var(--ink-2); }
   .doc-hit { margin-bottom: 1.3rem; }
   @media (max-width: 56rem) {
     .doc-shell { grid-template-columns: minmax(0, 1fr); align-content: start; }
@@ -69,3 +71,6 @@
 </div>
 </body>
 </html>
+{{define "list"}}{{range .}}<h2>{{.Label}}</h2>
+<dl>{{range .Pages}}<dt><a href="{{.Href}}">{{.Label}}</a></dt><dd>{{.Summary}}</dd>{{end}}</dl>
+{{end}}{{end}}

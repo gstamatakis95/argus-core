@@ -13,11 +13,11 @@ It needs Go, Node 22.12 or newer and pnpm. The tests need Playwright (`NODE_PATH
 
 ## Change a guide
 
-Guides stay Markdown in `docs/`, where GitHub shows them too. Nothing is written twice.
+A guide is one HTML file in `docs/pages/`: a title in `<h1>`, then paragraphs, lists, tables, code and pictures, with nothing around them. The site and the running program put the page, the menu and the search around it, and turn it into Markdown for agents. Nothing is written twice. To look at your change, run `make demo` and open [http://localhost:8080/docs/](http://localhost:8080/docs/).
 
-- **A new guide** gets a line in [docs/site.json](../docs/site.json), which holds the menu. `make check` fails without it. `live` names the screen of the live demo that shows the same thing.
-- **An interactive part** goes where a guide says `<!-- site:clocks -->`. GitHub shows nothing there. The parts are `year`, `ask`, `dispute` and `clocks`, in `src/parts/`.
-- **Links** point at files, as always. The build turns them into links between pages, or to GitHub for a file that is not a guide.
+- **A new guide** gets a line in [docs/site.json](../docs/site.json), which holds the menu. `make check` fails without it, and on a tag that is not closed, a heading without an `id` or an element that no reader knows. `live` names the screen of the live demo that shows the same thing.
+- **An interactive part** goes where a guide has `<argus-clocks></argus-clocks>`. The running program shows nothing there. The parts are `year`, `ask`, `dispute` and `clocks`, in `src/parts/`.
+- **Links** point at files, such as `time.html#where-dates-come-from` or `../../AGENTS.md`. The build turns them into links between pages, or to GitHub for a file that is not a guide.
 - **Diagrams** are the ones of `make diagrams`. The page picks the one that fits its width and its light or dark mode.
 
 ## How it is made

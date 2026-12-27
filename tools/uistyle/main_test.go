@@ -44,7 +44,7 @@ func TestFaults(t *testing.T) {
 // TestMissing finds a screen that the guide leaves out.
 func TestMissing(t *testing.T) {
 	list := `["", [["overview", "Overview"], ["ask", "Ask"]]]`
-	if got := missing(list, "Start at `#/overview`."); len(got) != 1 || got[0] != "ask" {
+	if got := missing(list, "Start at <code>#/overview</code>."); len(got) != 1 || got[0] != "ask" {
 		t.Errorf("only ask is missing, not %v", got)
 	}
 }

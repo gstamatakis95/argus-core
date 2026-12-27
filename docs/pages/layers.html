@@ -1,0 +1,35 @@
+<h1>Two layers</h1>
+<p>Argus is two things, one on top of the other. Below is a <strong>document store</strong>, which keeps files and their text and finds passages in them. Above is the <strong>knowledge base</strong>, which reads those documents and keeps the ontology, the entities and the facts.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/layers-phone.svg">
+<img src="../diagrams/layers.svg" alt="The knowledge base asks through one door, ports/documents. Behind it is the store Argus comes with, one in memory, or your own"></picture>
+<p>The split lets you keep your documents where they already are. The knowledge base only needs something that answers the questions of <code>ports/documents</code>.</p>
+
+<h2 id="from-a-new-document-to-facts">From a new document to facts</h2>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/new-document-phone.svg">
+<img src="../diagrams/new-document.svg" alt="A new document appears in the list of changes, a job reads it and writes facts. When a document is deleted, what was read from it goes too"></picture>
+<p>The setting <code>extraction.read_new</code> says which new documents are read without anyone asking:</p>
+<table>
+<thead><tr><th>Value</th><th>What is read</th></tr></thead>
+<tbody>
+<tr><td><code>uploads</code></td><td>Files that people drop in. This is the default</td></tr>
+<tr><td><code>all</code></td><td>Every new document</td></tr>
+<tr><td><code>none</code></td><td>Nothing, until someone starts a run</td></tr>
+</tbody>
+</table>
+
+<h2 id="bring-your-own-document-store">Bring your own document store</h2>
+<p>Write a Go type for <code>documents.Store</code> and pass it as <code>server.Options.Documents</code>. The least it must have is a stable id, the text and the namespace of each document. For everything else it says what it can do, and Argus works around the rest:</p>
+<table>
+<thead><tr><th>If your store cannot</th><th>Argus</th></tr></thead>
+<tbody>
+<tr><td>Rank passages for a question</td><td>Puts its own search index in front</td></tr>
+<tr><td>List what changed</td><td>Compares what is there now with what it saw before</td></tr>
+<tr><td>Say where a passage lies in the text</td><td>Looks the passage up in the text</td></tr>
+<tr><td>Show older days</td><td>Still answers about facts on an older day, but refuses to show a document as it was then</td></tr>
+</tbody>
+</table>
+<p>Then run the ready-made tests in <code>ports/documents/documentstest</code> against it. <code>documents.Memory</code> is a small example to start from.</p>
+<p>A document that only some people may read is left out of the knowledge base, because a fact read from it would be visible to everyone.</p>
+
+<h2 id="keeping-them-apart">Keeping them apart</h2>
+<p>The linter refuses an import across the line, in either direction. The document layer cannot know a fact or a model, and the knowledge layer cannot reach a table of documents.</p>

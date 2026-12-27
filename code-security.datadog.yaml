@@ -1,4 +1,4 @@
-# What Datadog's static analysis looks for in this repository (docs/datadog-on-pull-requests.md). Datadog's own scans and
+# What Datadog's static analysis looks for in this repository (docs/pages/datadog-on-pull-requests.html). Datadog's own scans and
 # .github/workflows/datadog.yml both read it. A rule is switched off only with its reason next to it.
 # Rulesets: https://docs.datadoghq.com/security/code_security/static_analysis/static_analysis_rules/
 schema-version: v1.7

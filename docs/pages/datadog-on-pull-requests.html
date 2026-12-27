@@ -1,0 +1,22 @@
+<h1>Datadog on pull requests</h1>
+<p>Datadog adds two things to a pull request: comments on the lines that have a problem, and one summary of tests and coverage. It scans the code on its own machines. The tests come from the one check GitHub runs (<code>ci</code>), which sends its report when the <code>DD_API_KEY</code> secret is set, so a fork works without Datadog.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/pull-request-phone.svg">
+<img src="../diagrams/pull-request.svg" alt="What Datadog adds to a pull request"></picture>
+<table>
+<thead><tr><th>What</th><th>Settings</th></tr></thead>
+<tbody>
+<tr><td>Problems and secrets in the code</td><td><code>code-security.datadog.yaml</code></td></tr>
+<tr><td>Dependencies with known holes or bad licences</td><td>none needed</td></tr>
+<tr><td>Failed, flaky and new tests</td><td>service <code>argus-core</code>, the Go tests of <code>make check</code></td></tr>
+<tr><td>Coverage</td><td><code>code-coverage.datadog.yml</code></td></tr>
+</tbody>
+</table>
+
+<h2 id="setting-it-up-once">Setting it up, once</h2>
+<ol>
+<li>Add the GitHub secrets <code>DD_API_KEY</code> and <code>DD_APP_KEY</code>. The second key needs only the scope <code>code_analysis_read</code>.</li>
+<li>Install the Datadog GitHub App on the repository. Datadog writes its comments through this app.</li>
+<li>In Datadog, open Security, Code Security, Setup, and turn on Datadog-hosted scanning of this repository for code, secrets and dependencies.</li>
+<li>In Datadog, turn on pull request comments for Code Security, Test Optimization and Code Coverage.</li>
+</ol>
+<p>Until step 3 is done, no pull request is scanned by itself. <code>gh workflow run datadog.yml --ref &lt;branch&gt;</code> scans a branch on GitHub.</p>

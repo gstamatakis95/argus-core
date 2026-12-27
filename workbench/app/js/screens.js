@@ -1,5 +1,5 @@
 // The map of the workbench: every screen once, with the place it has in the menu. The menu, the tabs, the search box
-// and the browser suite "screens" all read this list, and docs/design.md says which job each screen serves.
+// and the browser suite "screens" all read this list, and docs/pages/design.html says which job each screen serves.
 
 // The menu: groups with a name, in the order of the work. The first group needs none.
 export const MENU = [

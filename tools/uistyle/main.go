@@ -1,7 +1,7 @@
 // Command uistyle keeps the workbench in one style. It refuses what goes around the shared parts of the UI, namely
 // questions of the browser itself, page headers and dialogs made by hand, static inline styles, and colours and type
-// sizes that are no tokens. It also checks that docs/design.md names every screen. It prints one line per problem and
-// exits 1 when there are any.
+// sizes that are no tokens. It also checks that docs/pages/design.html names every screen. It prints one line per
+// problem and exits 1 when there are any.
 package main
 
 import (
@@ -25,7 +25,7 @@ type rule struct {
 	why string
 }
 
-// rules are the parts of docs/design.md that a program can check.
+// rules are the parts of docs/pages/design.html that a program can check.
 var rules = []rule{
 	{regexp.MustCompile(`(^|[^\w.])(confirm|prompt|alert)\(`), ".js", nil,
 		"ask with askFirst or askText of parts.js, or act at once and offer Undo"},
@@ -49,7 +49,7 @@ var (
 
 // main checks the workbench of the repository in the current directory.
 func main() {
-	problems, err := check(filepath.Join("workbench", "app"), filepath.Join("docs", "design.md"))
+	problems, err := check(filepath.Join("workbench", "app"), filepath.Join("docs", "pages", "design.html"))
 	if err != nil {
 		problems = append(problems, err.Error())
 	}
@@ -115,7 +115,7 @@ func faults(file, line string) []string {
 func missing(list, guide string) []string {
 	var out []string
 	for _, m := range screen.FindAllStringSubmatch(list, -1) {
-		if !strings.Contains(guide, "`#/"+m[1]+"`") && !slices.Contains(out, m[1]) {
+		if !strings.Contains(guide, "<code>#/"+m[1]+"</code>") && !slices.Contains(out, m[1]) {
 			out = append(out, m[1])
 		}
 	}

@@ -1,7 +1,7 @@
 // Package config is what an operator decides about a process, in one typed value that is read once, at the start. Most
 // of it comes from an optional file, argus.yaml, and everything in it has a default. Secrets and the address of the
 // database come from the environment (env.go). Nothing else in Argus reads either: the value is handed down.
-// docs/configuration.md shows the whole file, which a test checks.
+// docs/pages/configuration.html shows the whole file, which a test checks.
 package config
 
 import (

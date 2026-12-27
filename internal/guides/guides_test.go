@@ -4,10 +4,12 @@
 package guides
 
 import (
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -22,12 +24,11 @@ var address = regexp.MustCompile(`(?:href|src|srcset)="([^"]+)"`)
 func open(t *testing.T) *Handler {
 	t.Helper()
 	other := fstest.MapFS{
-		"site.json": {Data: []byte(`{"groups":[{"label":"Hosted","pages":[{"file":"jobs.md"}]}]}`)},
-		"README.md": {Data: []byte("# Other\n\n[Jobs](jobs.md)\n")},
-		"jobs.md": {Data: []byte("# Jobs\n\nSee " +
-			"[time](https://github.com/gstamatakis95/argus-core/blob/main/docs/time.md)," +
-			" [code](../cmd) and [old](archive/x.md#a)." +
-			"\n\n## The zebra queue\n\nHow a job waits.\n")},
+		"site.json": {Data: []byte(`{"groups":[{"label":"Hosted","pages":[{"file":"jobs.html"}]}]}`)},
+		"pages/jobs.html": {Data: []byte("<h1>Jobs</h1>\n<p>See " +
+			`<a href="https://github.com/gstamatakis95/argus-core/blob/main/docs/pages/time.html">time</a>,` +
+			` <a href="../../cmd">code</a> and <a href="../archive/x.md#a">old</a>.</p>` +
+			`<h2 id="the-zebra-queue">The zebra queue</h2><p>How a job waits.</p>`)},
 	}
 	h, err := New([]Set{{Repository: "argus-core", Files: docs.Files},
 		{Folder: "platform", Repository: "argus-platform", Files: other}})
@@ -82,17 +83,37 @@ func TestEveryLinkLeadsSomewhere(t *testing.T) {
 	}
 }
 
+// TestEveryGuideIsInTheMenu compares pages/ with site.json. A name in the menu without a file stops New.
+func TestEveryGuideIsInTheMenu(t *testing.T) {
+	listed := []string{folder + "/" + indexFile}
+	for _, g := range open(t).groups {
+		for _, p := range g.Pages {
+			if p.set.Folder == "" {
+				listed = append(listed, folder+"/"+p.File)
+			}
+		}
+	}
+	there, err := fs.Glob(docs.Files, folder+"/*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(listed)
+	if !slices.Equal(listed, there) {
+		t.Errorf("docs/site.json has %v, docs/pages has %v", listed, there)
+	}
+}
+
 // TestLinks checks where the links of a second folder lead: to core's guides here, and to GitHub for the rest.
 func TestLinks(t *testing.T) {
-	body := get(open(t), "/docs/platform/jobs.md").Body.String()
-	for _, want := range []string{`href="/docs/time.md"`, `aria-current="page"`,
+	body := get(open(t), "/docs/platform/jobs.html").Body.String()
+	for _, want := range []string{`href="/docs/time.html"`, `aria-current="page"`,
 		`href="https://github.com/gstamatakis95/argus-platform/blob/main/cmd"`,
 		`href="https://github.com/gstamatakis95/argus-platform/blob/main/docs/archive/x.md#a"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the page has no %s", want)
 		}
 	}
-	if w := get(open(t), "/docs/nothing.md"); w.Code != http.StatusNotFound {
+	if w := get(open(t), "/docs/nothing.html"); w.Code != http.StatusNotFound {
 		t.Errorf("a wrong address answers %d", w.Code)
 	}
 }
@@ -101,7 +122,7 @@ func TestLinks(t *testing.T) {
 func TestSearch(t *testing.T) {
 	h := open(t)
 	found := get(h, "/docs/?q=ZEBRA+waits").Body.String()
-	if !strings.Contains(found, "/docs/platform/jobs.md#the-zebra-queue") {
+	if !strings.Contains(found, "/docs/platform/jobs.html#the-zebra-queue") {
 		t.Error("the section was not found")
 	}
 	if body := get(h, "/docs/?q=%3Cscript%3Ealert").Body.String(); strings.Contains(body, "<script>alert") {

@@ -1,4 +1,4 @@
-// The diagrams of docs/architecture.md: how the code is divided and how the parts work together.
+// The diagrams of docs/pages/architecture.html: how the code is divided and how the parts work together.
 package main
 
 import "github.com/gstamatakis95/argus-core/tools/draw"

@@ -14,7 +14,7 @@ import (
 )
 
 // guidesOnline is where the workbench's link to the guides leads in a program that was built without them.
-const guidesOnline = "https://github.com/gstamatakis95/argus-core/blob/main/docs/README.md"
+const guidesOnline = "https://github.com/gstamatakis95/argus-core/tree/main/docs/pages"
 
 // staticRoutes registers the page, its files, the guides and /health.
 func (g *API) staticRoutes() {

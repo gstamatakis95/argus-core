@@ -1,4 +1,4 @@
-// The drawings of docs/samples.md: the story in the sample and how a sample comes and goes.
+// The drawings of docs/pages/samples.html: the story in the sample and how a sample comes and goes.
 
 package main
 

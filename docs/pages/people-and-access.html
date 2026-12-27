@@ -1,0 +1,103 @@
+<h1>People and access</h1>
+<p>A workspace is one organization's part of Argus. It has people, agents, teams and namespaces, and roles say who may do what where.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/access-model-phone.svg">
+<img src="../diagrams/access-model.svg" alt="A workspace holds people, agents, teams and namespaces. Roles join a person, an agent or a team to all namespaces or to one"></picture>
+<table>
+<thead><tr><th>Word</th><th>What it is</th></tr></thead>
+<tbody>
+<tr><td>Workspace</td><td>One tenant. Nobody sees anything of a workspace they are not in</td></tr>
+<tr><td>Namespace</td><td>A part of a workspace with its own ontology, facts and settings</td></tr>
+<tr><td>Person, agent</td><td>Somebody with a role in the workspace. The same rules hold for both, except that an agent never owns a workspace</td></tr>
+<tr><td>Team</td><td>People and agents who get the same roles</td></tr>
+<tr><td>Role</td><td>A set of rights, given on the whole workspace or on one namespace</td></tr>
+</tbody>
+</table>
+
+<h2 id="sign-in">Sign in</h2>
+<p>Open the workbench and sign in as <code>admin</code> with the password <code>admin</code>. Every new Argus starts like that, and <code>admin</code> owns the workspace <code>default</code>.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/getting-in-phone.svg">
+<img src="../diagrams/getting-in.svg" alt="You sign in with a username and password and own everything. An agent has a token of its own and does what its role allows. A script sends your username and password and may do what you may"></picture>
+<img src="../img/workbench/sign-in.png" alt="The first page asks for a username and a password">
+<ul>
+<li><strong>Change your password</strong> with "Password" under your name. Argus keeps only a slow hash of it.</li>
+<li><strong>Add a colleague</strong> under People, with a username and a first password that you tell them. Ask them to change it, since you know it too. Once somebody left every workspace, their username is free again.</li>
+<li><strong>Connect an agent</strong> with <a href="agents.html#connect-an-agent">a token of its own</a>. It never needs your password.</li>
+<li><strong>Call the API</strong> with <code>curl -u admin:admin</code>, or with a token.</li>
+<li><strong>Lost the password?</strong> <code>argus access password</code> makes it <code>admin</code> again, and <code>argus access password maria secret</code> sets that of somebody else. Whoever can open the database can do this.</li>
+</ul>
+<p><strong>Before others can reach it, change the password.</strong> With <code>admin</code> as the password, whoever can reach the address of your Argus owns it: they read, change and delete everything. <code>argus serve</code> listens to your own machine only, so nobody else can. Before you change <code>addr</code>, publish the port or put a proxy in front, change the password. Argus warns you in its log and in the workbench until you do.</p>
+<p>A new Argus that is given an <code>ARGUS_API_TOKEN</code> never opens with <code>admin</code>: the token is the first password of <code>admin</code>.</p>
+<p>To let everybody in without a question, set <code>sign_in.open: true</code> in <a href="configuration.html#the-file"><code>argus.yaml</code></a>. To use the sign-in your company has, <a href="identity-providers.html">plug it in</a>, and passwords are off.</p>
+<p>You manage all of it in the workbench under <strong>People</strong>, or with <a href="#everything-is-a-call">calls</a>. There you add people and agents, put them in teams, give them roles and read who changed what.</p>
+
+<h2 id="roles">Roles</h2>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/access-roles-phone.svg">
+<img src="../diagrams/access-roles.svg" alt="Member, viewer, contributor, reviewer, editor, admin and owner. Each can do what the one before can, and more"></picture>
+<p>An agent that builds the graph is an editor, and one that answers and suggests is a contributor. <a href="agents.html#connect-an-agent">Connect an agent</a> asks what it is for. Whatever its role, an agent does not confirm anything and does not override <a href="agents.html#whose-work-it-is">what a person confirmed</a>. It works for whoever added it, and the list of people and the history say so.</p>
+<p>A member can open the workspace and nothing in it. Pick it for somebody who should see one namespace only, and give them a role there.</p>
+<p>Make your own role when none of these fits. It is a list of rights, such as <code>review.decide</code> or <code>sources.upload</code>. <code>ListRoles</code> names them all.</p>
+<p>Whoever may edit the ontology of a namespace can also make it, by adding it or by writing into it. For everybody else a namespace that nobody made is empty, and a comment or a file there is refused with 404.</p>
+<p>You can only give away rights that you have yourself. A workspace always keeps at least one owner.</p>
+
+<h2 id="how-a-right-is-decided">How a right is decided</h2>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/access-check-phone.svg">
+<img src="../diagrams/access-check.svg" alt="A call says who it is from. Their roles and those of their teams decide. No role with the right means that the call is refused"></picture>
+<p>Every way in asks the same question: the workbench, REST, the contracts and the agent tools at <code>/mcp</code>. A request that stays open is asked about again every 30 seconds, so somebody who loses a right is out within that time.</p>
+<p>A request works in the workspace of its token. It may name one in the <code>Argus-Tenant</code> header, and a token for another workspace is refused.</p>
+<p>Roles add up. Nothing takes a right away again, so somebody who may read everywhere and edit in one namespace does exactly that. <code>Effective</code> lists what somebody may do and which role gives it to them.</p>
+
+<h2 id="everything-is-a-call">Everything is a call</h2>
+<p>Each thing you can do for people and rights is a call of <code>argus.access.v1.AccessService</code>, over JSON or gRPC. An agent with the right role makes the same calls as a person, with the same refusals.</p>
+<pre><code class="language-bash">api() { curl -s -u admin:admin localhost:8080/argus.access.v1.AccessService/$1 -H 'content-type: application/json' "${@:3}" -d "$2"; }
+
+api CreateTeam '{"tenant": "default", "name": "Claims"}'
+api AddMember '{"tenant": "default", "name": "Support bot", "kind": "agent", "role": "contributor"}'
+</code></pre>
+<p>The second one answers with a token, once. The agent sends it with every call:</p>
+<pre><code class="language-bash">curl -s localhost:8080/argus.access.v1.AccessService/WhoAmI -H 'content-type: application/json' \
+  -H 'Authorization: Bearer argus_...' -d '{"tenant": "default"}'
+</code></pre>
+<table>
+<thead><tr><th>To</th><th>Call</th></tr></thead>
+<tbody>
+<tr><td>See who you are and where you are in</td><td><code>Me</code>, <code>WhoAmI</code></td></tr>
+<tr><td>Manage people and agents</td><td><code>ListMembers</code>, <code>AddMember</code>, <code>SetMemberRole</code>, <code>RemoveMember</code></td></tr>
+<tr><td>Invite somebody who signs in themselves</td><td><code>CreateInvite</code>, <code>ListSentInvites</code>, <code>RevokeInvite</code>, and for them <code>ListMyInvites</code>, <code>AcceptInvite</code>, <code>RejectInvite</code></td></tr>
+<tr><td>Manage teams</td><td><code>ListTeams</code>, <code>CreateTeam</code>, <code>UpdateTeam</code>, <code>SetTeamMembers</code>, <code>DeleteTeam</code></td></tr>
+<tr><td>Give and take roles, on everything or one namespace</td><td><code>ListGrants</code>, <code>Grant</code>, <code>Revoke</code></td></tr>
+<tr><td>Make your own roles</td><td><code>ListRoles</code>, <code>CreateRole</code>, <code>UpdateRole</code>, <code>DeleteRole</code></td></tr>
+<tr><td>See what somebody may do, and why</td><td><code>Effective</code>, <code>Check</code></td></tr>
+<tr><td>Read who changed what</td><td><code>ListAudit</code></td></tr>
+<tr><td>Set a password</td><td><code>SetPassword</code></td></tr>
+<tr><td>Manage tokens</td><td><code>ListTokens</code>, <code>CreateToken</code>, <code>RevokeToken</code></td></tr>
+<tr><td>Manage workspaces</td><td><code>CreateWorkspace</code>, <code>RenameWorkspace</code>, <code>PauseWorkspace</code>, <code>ResumeWorkspace</code>, <code>DeleteWorkspace</code></td></tr>
+</tbody>
+</table>
+<p>The full contract is <a href="../../proto/argus/access/v1/access.proto">access.proto</a>.</p>
+
+<h2 id="who-has-to-say-who-they-are">Who has to say who they are</h2>
+<table>
+<thead><tr><th>A request with</th><th>Is from</th></tr></thead>
+<tbody>
+<tr><td>A username and password, or the session of a browser</td><td>That person</td></tr>
+<tr><td>An <a href="#tokens">access token</a></td><td>The agent or person it was made for</td></tr>
+<tr><td>The <code>ARGUS_API_TOKEN</code></td><td>Whoever runs Argus. They may do everything, or act for the member they name in the <code>X-Argus-Actor</code> header</td></tr>
+<tr><td>None of these</td><td>Nobody, and it is refused. With <code>sign_in.open</code> it is from whoever runs Argus</td></tr>
+</tbody>
+</table>
+<p>After 20 wrong passwords in a minute a username has to wait for the rest of that minute. Whoever is signed in already does not notice. When very many people sign in with a password at once, some have to try again a moment later. Argus answers 429 to both.</p>
+
+<h2 id="tokens">Tokens</h2>
+<ul>
+<li>A token is shown once. Argus keeps only a hash of it.</li>
+<li>It opens one workspace, and does what its owner may do there. When their role changes, so does the token.</li>
+<li>It lasts as long as you say, and a token never makes one that outlives it.</li>
+<li>An agent cannot make tokens for itself. Somebody who manages people does.</li>
+<li>A token that you made for somebody else ends when they get a right that you could not give them. Once you left you can give none, so it ends with the first right they gain. A role that adds no right ends no token. The history says which tokens ended.</li>
+<li>When you leave, the tokens you made for others go on working. The history names them, so that an owner can end them.</li>
+</ul>
+<p><code>argus access init "Maria"</code> prints a token for the owner of the workspace <code>default</code>. Use it where people sign in with a provider: for the first way in, or when an owner lost theirs. It works on the machine that has the database, and nowhere else.</p>
+
+<h2 id="leaving">Leaving</h2>
+<p>A paused workspace keeps everything and lets nobody work in it. A deleted one closes at once, and a background job erases its namespaces, files, people and queued work. Its key is free for a new workspace only after that. What was spent on models stays on the bill. The workspace <code>default</code> cannot be deleted.</p>
+<p>Whoever may manage a workspace's settings can also say how much it may ask of models in a minute, under Workspaces, Model limits. See <a href="llm-gateway.html#limits">Limits</a>.</p>

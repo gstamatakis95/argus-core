@@ -1,6 +1,7 @@
 // Command argus runs Argus core: every domain in one process by default, or one domain per process when deployed
 // apart. Subcommands: serve, demo, load, mcp, access, migrate, and version. Settings come from
-// argus.yaml and secrets from the environment, see docs/configuration.md, with flags for the few that change per run.
+// argus.yaml and secrets from the environment, see docs/pages/configuration.html, with flags for the few that change
+// per run.
 package main
 
 import (

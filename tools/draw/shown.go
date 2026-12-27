@@ -13,20 +13,22 @@ import (
 	"strings"
 )
 
-// Embed is how a Markdown file shows a diagram. A page column narrower than about 750 pixels gets the phone version.
+// Embed is how a page shows a diagram. A page column narrower than about 750 pixels gets the phone version.
 // The fields are the folder of the pictures, the name of the diagram, and the text for people who do not see it.
 // The two tags at the start share a line because GitHub then sets the picture as a paragraph, with space around it.
 const Embed = `<picture><source media="(max-width: 1199px)" srcset="%[1]s/%[2]s-phone.svg">
 <img src="%[1]s/%[2]s.svg" alt="%[3]s"></picture>`
 
-// plainImage matches a Markdown image that shows an SVG, and htmlImage one inside a picture element.
+// plainImage matches a Markdown image that shows an SVG, htmlImage one inside a picture element, and loneImage one in
+// HTML with nothing around it.
 var (
 	plainImage = regexp.MustCompile(`!\[([^\]]*)\]\(([^)\s]*)/([\w-]+)\.svg\)`)
 	htmlImage  = regexp.MustCompile(`(?s)<picture>.*?<img src="([^"]*)/([\w-]+)\.svg" alt="([^"]*)">\s*</picture>`)
+	loneImage  = regexp.MustCompile(`(?m)^<img src="[^"]*/([\w-]+)\.svg"[^>]*>$`)
 )
 
-// shown reads every Markdown file under root and says which diagrams are missing or shown in one shape only. Archives
-// are left alone.
+// shown reads every guide and Markdown file under root and says which diagrams are missing or shown in one shape only.
+// Archives are left alone.
 func (b Book) shown(root string) []string {
 	var problems []string
 	seen := map[string]bool{}
@@ -38,7 +40,7 @@ func (b Book) shown(root string) []string {
 		if d.IsDir() && slices.Contains([]string{"archive", "node_modules", ".git"}, d.Name()) {
 			return filepath.SkipDir
 		}
-		if filepath.Ext(path) != ".md" {
+		if ext := filepath.Ext(path); ext != ".md" && ext != ".html" {
 			return nil
 		}
 		text, err := fs.ReadFile(files, path)
@@ -65,6 +67,12 @@ func (b Book) page(path, text string, seen map[string]bool) []string {
 		if _, ok := b[m[3]]; ok {
 			seen[m[3]] = true
 			problems = append(problems, fmt.Sprintf("%s: show %s like this:\n"+Embed, path, m[3], m[2], m[3], m[1]))
+		}
+	}
+	for _, m := range loneImage.FindAllStringSubmatch(text, -1) {
+		if _, ok := b[m[1]]; ok {
+			seen[m[1]] = true
+			problems = append(problems, fmt.Sprintf("%s: show %s in a picture element, in both shapes", path, m[1]))
 		}
 	}
 	for _, m := range htmlImage.FindAllStringSubmatch(text, -1) {

@@ -1,4 +1,4 @@
-# A Datadog Code Security scan of a branch, started by a person (docs/datadog-on-pull-requests.md): static analysis,
+# A Datadog Code Security scan of a branch, started by a person (docs/pages/datadog-on-pull-requests.html): static analysis,
 # secrets, and dependencies with known holes. Datadog can run the same scans on its own machines on every commit, and
 # that is the better place for them: this one is for when that is off. ci.yml sends the test report and the coverage.
 #

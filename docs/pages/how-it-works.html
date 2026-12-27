@@ -1,0 +1,64 @@
+<h1>How it works</h1>
+<p>Argus reads what customers say and write, and turns it into a graph of facts that a team can use and correct. This page follows one call from start to finish.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/overview-phone.svg">
+<img src="../diagrams/overview.svg" alt="One sentence of a call becomes three facts. People correct them, and everyone can use them right away."></picture>
+<p>Three ideas hold everywhere:</p>
+<ul>
+<li><strong>Every fact has a receipt.</strong> It keeps the exact words it came from, who said them and where. Without a quote there is no fact.</li>
+<li><strong>Nothing waits for a person.</strong> Results are live as soon as they exist. People correct them when they have time.</li>
+<li><strong>A person's word is final.</strong> Agents never overwrite a correction, and they learn from it.</li>
+</ul>
+<argus-year></argus-year>
+
+<h2 id="two-things-are-built">Two things are built</h2>
+<p>The <strong>ontology</strong> says which kinds of things exist and how they connect. The <strong>facts</strong> are the actual things. Agents work out both from the text. You can also start from an ontology of your own.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/ontology-and-facts-phone.svg">
+<img src="../diagrams/ontology-and-facts.svg" alt="The ontology has kinds such as Account, Tool and Plan. The facts have Globex, Teams and Scale."></picture>
+
+<h2 id="the-four-stages">The four stages</h2>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/pipeline-phone.svg">
+<img src="../diagrams/pipeline.svg" alt="Read, learn the ontology, write the facts, keep it tidy. Each stage saves its result to Postgres."></picture>
+
+<h3 id="1-read">1. Read</h3>
+<p>Files become plain passages that remember their place in the source, so a fact can point back to the exact words. Email addresses, card numbers, social security numbers and phone numbers are replaced with stand-ins before a model sees the text.</p>
+
+<h3 id="2-learn-the-ontology">2. Learn the ontology</h3>
+<p>First the agent reads openly and notes every kind of thing and every link it sees. Asked twice, a model words the same thing in two ways, so with a model the whole reading is done three times and the majority wins.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/three-readings-phone.svg">
+<img src="../diagrams/three-readings.svg" alt="Three readings. What two of them found is kept, what only one found is dropped."></picture>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/readings-agree-phone.svg">
+<img src="../diagrams/readings-agree.svg" alt="How much two runs agree on the links they find. One reading 0.75 and 0.65, two 0.86 and 0.84, three 0.93 and 0.87, four 0.93 and 0.89"></picture>
+<p>Why three? With one reading, two runs over the same calls agree on 65 to 75% of the links. With three it is 87 to 93%. A fourth adds almost nothing. All three together make learning the ontology about 28% dearer, not three times as dear, because the most expensive step costs the same either way.</p>
+<p>Readings are matched by what they connect, not by their wording. "Works at" and "works for" are the same link when they join the same people to the same companies. Then synonyms are grouped. Two groups of words that name mostly the same things are compared directly, also when no single word gives it away. Kinds are put in a hierarchy, and rules are worked out, for example that an account has one plan at a time.</p>
+
+<h3 id="3-write-the-facts">3. Write the facts</h3>
+<p>Now the agent reads again, with the ontology in hand, and writes down only what fits it. Each fact then has to pass:</p>
+<ol>
+<li><strong>The quote check.</strong> The words must really be in the source.</li>
+<li><strong>Matching.</strong> "Globex", "Globex Ltd" and "they" should lead to one entity.</li>
+<li><strong>The rules.</strong> The fact must fit the ontology.</li>
+<li><strong>A confidence score.</strong> Low scores are still shown, and go to the front of the review queue.</li>
+</ol>
+<p>Each fact also gets one sentence that can be read on its own, without the source around it.</p>
+<p>Sources can disagree about what somebody is. What a text says counts before the label in front of a turn in a call, and the kind that more documents state wins.</p>
+<p>Only a fact that would break the ontology's rules is held back until someone decides. When a relation turns out to join other kinds of things than it was made for, the review list asks about it once, not for every fact.</p>
+
+<h3 id="4-keep-it-tidy">4. Keep it tidy</h3>
+<p>Sources overlap and disagree, so three passes run after every batch.</p>
+<p><strong>Duplicates are joined.</strong> Two entities are compared on more than their names.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/same-thing-phone.svg">
+<img src="../diagrams/same-thing.svg" alt="Key, name, shared facts and counter-evidence decide whether to join, ask a person or leave apart."></picture>
+<p>After each join the rest is compared again, so two entities that must stay apart cannot meet in a third one. A join can be undone: both entities get their own facts and evidence back, and what people changed since then stays.</p>
+<p><strong>Old facts are ended.</strong> When a newer source says "we moved from Slack to Teams", the Slack fact gets an end date. It is not deleted. If the dates are unclear, or a person confirmed the older fact, a person is asked instead.</p>
+<p><strong>Entities are summarised.</strong> Each sentence of a summary cites its facts. A sentence that cites nothing is dropped.</p>
+
+<h2 id="with-or-without-a-model">With or without a model</h2>
+<p>Every step has a version made of rules that runs offline and costs nothing. A model does the reading better, and the rules are always there to fall back on. You choose for the whole service, for one namespace or for a single request. <a href="without-a-model.html">Without a model</a> shows what stands in for it at each step.</p>
+
+<h2 id="read-more">Read more</h2>
+<ul>
+<li><a href="time.html">Time</a>: what happens when the world changes, and when we were wrong</li>
+<li><a href="review.html">Review</a>: how corrections work</li>
+<li><a href="algorithms.html">Swapping an algorithm</a>: the choices at each step, with their numbers</li>
+</ul>
+<p>Papers this builds on: <a href="https://arxiv.org/pdf/2404.03868">EDC</a> (extract openly, define, then group), <a href="https://arxiv.org/html/2502.09956v2">KGGen</a> and <a href="https://arxiv.org/pdf/2505.23628">AutoSchemaKG</a> (a schema out of the text itself), <a href="https://arxiv.org/pdf/2410.23584">OLLM</a> (building the hierarchy), <a href="https://arxiv.org/html/2310.03668v5">GoLLIE</a> and <a href="https://arxiv.org/html/2304.02711v2">SPIRES</a> (reading with the ontology in hand), and <a href="https://github.com/getzep/graphiti">Graphiti</a> (facts with two times).</p>

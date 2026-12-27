@@ -1,0 +1,73 @@
+<h1>Live documents</h1>
+<p>A live document is a page you describe once. Argus writes it from the facts and passages of your namespace, gives every statement its sources, and writes it again when they change.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/livedoc-parts-phone.svg">
+<img src="../diagrams/livedoc-parts.svg" alt="A person describes a document about Globex. Argus writes three sections, each with the facts and passages it rests on"></picture>
+<p>Good uses are a brief about one customer, a list of open problems, or answers to the questions colleagues keep asking.</p>
+
+<h2 id="make-one">Make one</h2>
+<p>Open <strong>Live documents</strong> in the workbench. Start from a template or from your own words, press <strong>Preview</strong> to see a first text, then save.</p>
+<p>Over the API, one call does it:</p>
+<pre><code class="language-bash">curl -u admin:admin localhost:8080/argus.livedocs.v1.LiveDocsService/PutDocument \
+  -H 'content-type: application/json' -d '{"definition": {
+    "name": "About Globex",
+    "prompt": "What to know about Globex before a call.",
+    "sections": [
+      {"title": "In short", "prompt": "Who they are and how things stand today."},
+      {"title": "Open points", "prompt": "Problems and requests that are not settled."}]}}'
+</code></pre>
+<p>The answer has an id, and the text follows in the background. Read it with <code>GetDocument</code>. Without sections, the document is one text.</p>
+<img src="../img/livedocs/01-a-document.png" alt="A live document with its sections on the left and the quotes they rest on at the right">
+<p>What you can set for each document:</p>
+<table>
+<thead><tr><th>Setting</th><th>Field</th><th>Without it</th></tr></thead>
+<tbody>
+<tr><td>Sections, up to 12</td><td><code>sections</code></td><td>one text</td></tr>
+<tr><td>Write again on a change, or only when asked</td><td><code>refresh</code></td><td>on a change</td></tr>
+<tr><td>Time between two refreshes that a change starts</td><td><code>min_minutes</code></td><td>30 minutes with a model, none without</td></tr>
+<tr><td>The most one refresh may spend</td><td><code>budget_usd</code></td><td>0.25 dollars</td></tr>
+<tr><td>What it may rest on</td><td><code>include</code>, as in a <a href="ask-and-search.html">question</a></td><td>everything on record</td></tr>
+<tr><td>The day it is about</td><td><code>as_of</code></td><td>today</td></tr>
+<tr><td>Never ask a model</td><td><code>rules_only</code></td><td>a model writes, if one is set up</td></tr>
+</tbody>
+</table>
+<p>A namespace holds up to 200 documents.</p>
+
+<h2 id="how-it-stays-current">How it stays current</h2>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/livedoc-refresh-phone.svg">
+<img src="../diagrams/livedoc-refresh.svg" alt="A change waits half a minute, then the sources of each section are compared. Sections that differ are marked and written again, your own words stay"></picture>
+<p>Argus remembers the sources that each section was written from. After a change it looks them up again and compares. Only sections that differ are written again, and the page says what was new, changed or gone.</p>
+<p>A day that passes can also end a fact. A document that was last checked before today is checked again when somebody opens it.</p>
+<p>The page also says what the last refresh spent on models, even when the text stayed the same.</p>
+<p>If a model fails or the budget is used up, the text from before stays and the page says why. A refresh that fails halfway is tried again. The sections it has written stay, and what every try cost counts toward the same budget.</p>
+
+<h2 id="how-it-reads">How it reads</h2>
+<p>The prompt of a document says what goes in. How all documents of a namespace read, such as the language or the length, is part of <a href="guidance.html">Guidance</a> under <strong>Live Documents</strong>. The button <strong>Prompts</strong> on this screen opens it, with the whole prompt a model gets. New guidance counts from the next refresh of a document, which then writes its sections anew. Press <strong>Refresh now</strong> to have it at once.</p>
+
+<h2 id="your-own-words">Your own words</h2>
+<p>Press <strong>Change</strong> beside a section to word it yourself. Argus never overwrites your words. When their sources change, the section is marked as out of date, and you decide. Empty your text to give the section back.</p>
+<img src="../img/livedocs/02-out-of-date.png" alt="The page lists which sources changed since a section was worded by hand">
+
+<h2 id="look-back">Look back</h2>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/livedoc-versions-phone.svg">
+<img src="../diagrams/livedoc-versions.svg" alt="Three versions on a line of time. One question reads a kept version, the other has the text written about an earlier day"></picture>
+<ul>
+<li><strong>What it said then.</strong> Every refresh keeps the text from before. Pick one under <strong>versions</strong>, or read it with <code>GetDocument</code> and <code>known_at</code>.</li>
+<li><strong>How it would read about another day.</strong> Set the day in the clock of the workbench, or call <code>PreviewDocument</code> with <code>as_of</code>.</li>
+</ul>
+<p>See <a href="time.html">Time</a> for the difference between the two.</p>
+
+<h2 id="when-sources-contradict-each-other">When sources contradict each other</h2>
+<p>Two sources can both be on record although one denies what the other says. Argus finds such pairs before it writes, puts both into the section and tells the model to report both with their dates.</p>
+<p>A model can still misread a source. Every statement names what it rests on, so check the ones that matter before you pass them on.</p>
+
+<h2 id="in-answers">In answers</h2>
+<p><a href="ask-and-search.html#reflect">Reflect</a> reads live documents too, and cites the section it used. Add <code>documents</code> to <code>include</code> to have a plain question read them, or to <code>exclude</code> to leave them out. Sections that are out of date are not used, and a live document never rests on another one.</p>
+
+<h2 id="who-may-do-what">Who may do what</h2>
+<p>Whoever may ask questions may read and preview documents. Changing, refreshing and deleting them needs the right to review. Agents have the same operations and the same limits, see <a href="agents.html">Working with your agents</a>.</p>
+
+<h2 id="when-a-source-is-deleted">When a source is deleted</h2>
+<p>Statements that rest on a deleted source leave the current text at once, and the section is written again. When a source is purged, its words are erased from every earlier version as well, and from the list of what changed.</p>
+
+<h2 id="without-a-model">Without a model</h2>
+<p>Rules list the facts that fit each section, with what holds today first. The sources, the comparison and the versions are the same. The text is a list instead of prose.</p>

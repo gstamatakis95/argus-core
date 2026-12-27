@@ -1,4 +1,4 @@
-// The drawings of docs/layers.md: the two layers, and what a new document sets off.
+// The drawings of docs/pages/layers.html: the two layers, and what a new document sets off.
 
 package main
 

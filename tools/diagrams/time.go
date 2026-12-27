@@ -1,4 +1,4 @@
-// The diagrams of docs/time.md: when something was true, and when we knew it.
+// The diagrams of docs/pages/time.html: when something was true, and when we knew it.
 package main
 
 import "github.com/gstamatakis95/argus-core/tools/draw"

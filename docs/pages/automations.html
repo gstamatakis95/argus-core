@@ -1,0 +1,136 @@
+<h1>Automations</h1>
+<p>A rule says what argus should do when something changes in the graph. When a service gets a new owner, tell the team. When a source disagrees with a fact, let an agent find out who is right.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/rules-path-phone.svg">
+<img src="../diagrams/rules-path.svg" alt="A change is saved, the rules that fit are found while it is saved, the rule runs and checks that the change is still true, and then it acts."></picture>
+
+<h2 id="make-a-rule">Make a rule</h2>
+<ol>
+<li>Open <strong>Automations</strong> and choose <strong>New rule</strong>. Start from an example or from an empty rule.</li>
+<li>Say <strong>when</strong>: the kind of change, the class and the property.</li>
+<li>Say <strong>what follows</strong>: actions and waits, in order.</li>
+<li>Press <strong>Try on past changes</strong>. You see which changes would have started the rule and what each step would have sent. Nothing is sent.</li>
+<li>Save, then <strong>Publish</strong>. The rule starts with the next change that fits. If you like, it also starts once for what the graph holds already.</li>
+</ol>
+<img src="../img/automations/form.png" alt="A rule in the form. When an account gets a plan, or a person corrects it, call the web hook. On the right, the trial on past changes.">
+
+<h2 id="what-can-start-a-rule">What can start a rule</h2>
+<table>
+<thead><tr><th>Kind of change</th><th>It means</th><th>Example</th></tr></thead>
+<tbody>
+<tr><td><code>argus.fact.added</code></td><td>There was no value before</td><td>Billing gets its first owner</td></tr>
+<tr><td><code>argus.fact.replaced</code></td><td>A newer value takes over</td><td>George, then Maria</td></tr>
+<tr><td><code>argus.fact.ended</code></td><td>True until now, and nothing follows</td><td>George left the team</td></tr>
+<tr><td><code>argus.fact.disputed</code></td><td>A source says something else than a value that people confirmed, or than another source on the same day</td><td>The wiki says George, a call says Maria</td></tr>
+<tr><td><code>argus.fact.corrected</code></td><td>A person repairs a mistake</td><td>It was Maria all along</td></tr>
+<tr><td><code>argus.fact.withdrawn</code></td><td>It was never true, or its source is gone</td><td>The page was deleted</td></tr>
+<tr><td><code>argus.entity.added</code></td><td>A new thing in the graph</td><td>A new service</td></tr>
+</tbody>
+</table>
+<p>A change that lies in the future starts the rule on that day. Plans, wishes and denials in a source are not facts, so they start nothing.</p>
+
+<h2 id="the-file-behind-the-form">The file behind the form</h2>
+<p>What is kept is a file in a public format, the <a href="https://open-workflow-specification.org">Open Workflow specification</a> (version 1.1.0). You can edit it on the same screen, keep it in Git, or send it over the API.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/rules-file-phone.svg">
+<img src="../diagrams/rules-file.svg" alt="The parts of a rule file: when, wait, act and choose, with what each one means."></picture>
+<pre><code class="language-yaml">document:
+  dsl: '1.1.0'
+  namespace: default
+  name: ownership-change
+  version: '1.0.0'
+  title: Tell the team when a service gets a new owner
+schedule:
+  on:
+    one:
+      with:
+        type: argus.fact.replaced
+        class: Service
+        property: ownedBy
+input: { from: '${ .[0] }' }
+do:
+  - pause:
+      wait: PT5M
+  - tell:
+      call: slack-post:1.0.0@default
+      with:
+        channel: '#ops'
+        text: ${ "\(.subject.name) moved from \(.before.value.name) to \(.after.value.name)" }
+</code></pre>
+<ul>
+<li><code>input</code> is always this line. The specification gives a rule a list of changes, and this takes the first.</li>
+<li>Expressions stand in <code>${ }</code> and are written in <a href="https://jqlang.org">jq</a>. They see <code>subject</code>, <code>property</code>, <code>before</code>, <code>after</code> and <code>at</code>.</li>
+<li>Classes and properties go by a name made from their label: "owned by" becomes <code>ownedBy</code>. The name stays when somebody changes the label.</li>
+<li><code>type</code>, <code>class</code> and <code>property</code> can be patterns, such as <code>argus.fact.(added|replaced)</code>.</li>
+</ul>
+<p>Argus runs a part of the specification itself: <code>call</code>, <code>wait</code>, <code>set</code>, <code>switch</code>, <code>do</code> and <code>try</code>. It refuses the rest when you save, with the line and what to do instead. So a rule never does less than it says. Names, arguments and expressions are checked too, against your ontology and your connections. The four examples are in <a href="../../internal/rules/examples">internal/rules/examples</a>.</p>
+
+<h2 id="what-a-rule-can-do">What a rule can do</h2>
+<table>
+<thead><tr><th>Action</th><th>What it does</th><th>Sent again after a lost connection</th></tr></thead>
+<tbody>
+<tr><td><code>log</code></td><td>Writes a line to the log of the server</td><td>yes</td></tr>
+<tr><td><code>webhook</code></td><td>Sends a <a href="https://cloudevents.io">CloudEvent</a> to a connected address</td><td>yes, with the same id</td></tr>
+<tr><td><code>slack-post</code></td><td>Posts plain text to a Slack channel as your app. Nothing in the text can call people</td><td>no, it asks you</td></tr>
+<tr><td><code>ask-model</code></td><td>One question to a model, with the data you give it</td><td>yes</td></tr>
+<tr><td><code>investigate</code></td><td>An agent searches the graph and the documents, and reports. It may leave suggestions for a person</td><td>yes</td></tr>
+<tr><td><code>graph-facts</code>, <code>graph-incoming</code></td><td>Read more from the graph for the next step</td><td>yes</td></tr>
+<tr><td>Tools of an MCP server</td><td>Whatever you connected and ticked</td><td>only if you said so</td></tr>
+</tbody>
+</table>
+<p><code>ask-model</code> and <code>investigate</code> give back <code>summary</code>, <code>answer</code> and <code>unsure</code>. They need a <a href="llm-gateway.html">model</a> and cost money, at most <code>automations.budget_usd</code> per run, half a dollar unless you <a href="configuration.html#the-file">change it</a>.</p>
+<p>An administrator connects Slack, web hooks and MCP servers under <strong>Connections</strong>. Keys are stored encrypted with <code>ARGUS_SECRETS_KEY</code> and are never shown again. Of a web hook people see the host only, since the rest of the address can be a key. Addresses inside your own network are refused unless <code>ARGUS_RULES_PRIVATE_HOSTS</code> allows them.</p>
+
+<h2 id="follow-what-happened">Follow what happened</h2>
+<p>Every run shows its change, its steps, what was sent and what came back.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/rules-states-phone.svg">
+<img src="../diagrams/rules-states.svg" alt="A run waits, and then it is done, not needed, failed, or needs you."></picture>
+<ul>
+<li><strong>Why did it start, or not?</strong> Open a thing and follow <strong>Which rules started for this</strong>. For each change you see the live rules that fit, and the reason for those that did not.
+<img src="../img/automations/why.png" alt="Changes of one account. Next to each stands which rules fit, and why the others did not."></li>
+<li><strong>Pause</strong> a rule and its runs are held, also those that begin while it is paused. When you publish it again you choose: they go on where the change is still true, or they end.</li>
+<li><strong>Argus itself was in trouble</strong>, for example without its database for many hours. A run is tried 25 times and then fails with the reason, so it never waits for ever. Press <strong>Try again</strong> and it goes on from where it was.</li>
+<li><strong>Two people at once.</strong> When somebody else changed the rule after you opened it, your save is refused and nothing is lost.</li>
+<li><strong>History</strong> keeps every version and who published it. You can bring an old one back.</li>
+<li>A rule that starts more than 500 times in an hour pauses itself, and its runs are held. So does a rule that no longer fits, for example because a class is gone.</li>
+<li>A step can hand on about 1 MB. An expression that would go through more than it can handle fails the run with that message.</li>
+<li>A wait can last 100 years at most.</li>
+<li>Runs are kept for 90 days. Until then they also show what a source said that was deleted since.</li>
+</ul>
+
+<h2 id="is-anything-missed">Is anything missed?</h2>
+<p>No. The match is written in the same transaction as the change, so there is never one without the other.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/rules-safe-phone.svg">
+<img src="../diagrams/rules-safe.svg" alt="The fact and the match are saved together. Then a run and its job are made, then each step is written down. Whatever dies in between, the next start goes on from there."></picture>
+<p>Nothing polls the graph, and the database sends no signals. The code that saves a change looks the rules up in memory, which takes less than a tenth of a millisecond with 1,000 rules. Right after the save the matches go to the job queue, and nobody waits for that. When the queue does not answer, it tries again until it does.</p>
+<p>One thing cannot be known: whether a message arrived when the connection broke. If a repeat does no harm, argus repeats it. If it could, the run asks you.</p>
+
+<h2 id="over-the-api">Over the API</h2>
+<table>
+<thead><tr><th>To</th><th>Call</th></tr></thead>
+<tbody>
+<tr><td>List the rules</td><td><code>GET /ui/automations</code></td></tr>
+<tr><td>Check a text</td><td><code>POST /ui/automations/check</code></td></tr>
+<tr><td>Try it on past changes</td><td><code>POST /ui/automations/try</code></td></tr>
+<tr><td>Create, change, delete</td><td><code>POST /ui/automations/rules</code>, <code>PUT</code> and <code>DELETE /ui/automations/rules/{id}</code></td></tr>
+<tr><td>Publish, pause</td><td><code>POST /ui/automations/rules/{id}/publish</code>, <code>.../pause</code></td></tr>
+<tr><td>See runs, answer one</td><td><code>GET /ui/automations/runs</code>, <code>POST /ui/automations/runs/{id}/answer</code></td></tr>
+</tbody>
+</table>
+<p>The same is there over gRPC and Connect in <code>argus.rules.v1</code>. Looking needs the right <code>ontology.read</code>, changing a rule needs <code>rules.manage</code>, and connecting a place needs <code>settings.manage</code>.</p>
+
+<h2 id="change-it">Change it</h2>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/rules-borders-phone.svg">
+<img src="../diagrams/rules-borders.svg" alt="The rules service reads the graph through the interface Graph and acts through the interface Action."></picture>
+<table>
+<thead><tr><th>Package</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>internal/kit/flow</code>, <code>internal/kit/jq</code></td><td>Read, check, match and run a rule. They know no database and no network</td></tr>
+<tr><td><code>internal/rules</code></td><td>Keeps rules, runs and connections. <code>Graph</code> in <code>ports.go</code> is all it sees of the graph</td></tr>
+<tr><td><code>internal/rules/action</code>, <code>internal/rules/builtin</code></td><td>The interface of an action, and the built-in ones</td></tr>
+<tr><td><code>internal/knowledge/matching.go</code></td><td>Finds the rules for a change inside the save</td></tr>
+<tr><td><code>ports/secrets</code></td><td>Where keys are kept. A host can bring its own store</td></tr>
+</tbody>
+</table>
+<p><code>internal/rules/rulestest</code> has a graph in memory and the contract that every <code>Graph</code> has to pass.</p>
+
+<h3 id="add-an-action">Add an action</h3>
+<p>An action is one <code>action.Action</code>: a name with a version, the types of its input and output, whether it may be repeated, and a function. Write it in <code>internal/rules/builtin</code> and add it to <code>ruleActions</code> in <code>internal/core/rules.go</code>. The check, the form and the trial pick it up from there.</p>

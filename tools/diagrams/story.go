@@ -1,4 +1,4 @@
-// The diagrams of the README and docs/how-it-works.md. They follow one call from Globex, a made-up customer.
+// The diagrams of the README and docs/pages/how-it-works.html. They follow one call from Globex, a made-up customer.
 package main
 
 import "github.com/gstamatakis95/argus-core/tools/draw"
