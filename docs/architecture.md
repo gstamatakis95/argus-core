@@ -35,10 +35,10 @@ A layer imports only what is below it, and the linter refuses the rest. A part r
 ```go
 srv, err := server.Open(ctx, server.Options{
     DatabaseURL: url,
-    Index:       openSearch,     // where search documents live
-    Blobs:       bucket,         // where files live
-    Scope:       scopeOfRequest, // which tenant and namespace a request is for
-    Wrap:        checkAccess,    // your sign-in, around every route
+    Index:       openSearch, // where search documents live
+    Blobs:       bucket,     // where files live
+    Models:      models,     // model providers of your own
+    Providers:   signIns,    // who makes a request
 })
 err = srv.Serve(ctx, ":8000")
 ```

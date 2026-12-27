@@ -8,8 +8,8 @@ import (
 	"strings"
 
 	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
-	"github.com/gstamatakis95/argus-core/internal/llmgateway/adapter"
 	"github.com/gstamatakis95/argus-core/ports/llmgateway"
+	"github.com/gstamatakis95/argus-core/ports/llmgateway/adapter"
 )
 
 // Provider calls a JSON-over-HTTP upstream.

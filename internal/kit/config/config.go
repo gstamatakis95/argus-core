@@ -99,11 +99,8 @@ type Provider struct {
 	URL            string            `yaml:"url"`
 	KeyEnv         string            `yaml:"key_env"`
 	Bearer         bool              `yaml:"bearer"`
-	Region         string            `yaml:"region"`
 	Models         map[string]string `yaml:"models"`
 	EmbedModel     string            `yaml:"embed_model"`
-	EmbedDim       int               `yaml:"embed_dim"`
-	ModelPrefix    string            `yaml:"model_prefix"`
 	MaxTokensField string            `yaml:"max_tokens_field"`
 	NoEffort       bool              `yaml:"no_effort"`
 
@@ -141,7 +138,6 @@ type OTLP struct {
 const (
 	Anthropic = "anthropic"
 	OpenAI    = "openai"
-	Bedrock   = "bedrock"
 	HTTP      = "http"
 	Plugin    = "plugin"
 )
@@ -248,14 +244,12 @@ func (c *Config) check() error {
 // check refuses a provider that cannot work. Taken says that another one has its name.
 func (p *Provider) check(taken bool) error {
 	switch {
-	case !slices.Contains([]string{Anthropic, OpenAI, Bedrock, HTTP, Plugin}, p.Kind):
-		return fmt.Errorf("%q is no kind: use anthropic, openai, bedrock, http or plugin", p.Kind)
+	case !slices.Contains([]string{Anthropic, OpenAI, HTTP, Plugin}, p.Kind):
+		return fmt.Errorf("%q is no kind: use anthropic, openai, http or plugin", p.Kind)
 	case p.Name != p.Kind && p.Kind != OpenAI && p.Kind != HTTP:
 		return fmt.Errorf("%s cannot have a name of its own", p.Kind)
 	case taken && p.Kind != Plugin:
 		return fmt.Errorf("two are called %q, give one another name", p.Name)
-	case p.Kind == Bedrock && p.Region == "":
-		return fmt.Errorf("%s needs a region", p.Name)
 	case (p.Kind == HTTP || p.Kind == Plugin) && p.URL == "":
 		return fmt.Errorf("%s needs a url", p.Name)
 	}

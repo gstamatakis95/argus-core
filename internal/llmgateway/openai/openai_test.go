@@ -19,9 +19,9 @@ import (
 
 	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
 	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
-	"github.com/gstamatakis95/argus-core/internal/llmgateway/adapter"
-	"github.com/gstamatakis95/argus-core/internal/llmgateway/adapter/adaptertest"
 	"github.com/gstamatakis95/argus-core/ports/llmgateway"
+	"github.com/gstamatakis95/argus-core/ports/llmgateway/adapter"
+	"github.com/gstamatakis95/argus-core/ports/llmgateway/adapter/adaptertest"
 )
 
 // fakeServer answers each path with a fixed status and body, and records requests.

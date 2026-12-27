@@ -41,11 +41,25 @@ The answer of a step has a fixed form, which the code reads. A prompt can change
 | Provider | What it needs |
 | --- | --- |
 | `anthropic` | `ANTHROPIC_API_KEY` |
-| `bedrock` | An AWS role, and an entry with its `region` under `models.providers` |
 | `openai` | `OPENAI_API_KEY`, or an entry with a `url` under `models.providers` for any server that speaks the same API |
-| Your own | About 100 lines of Go, or a [plug-in in any language](../examples/llm-plugin/README.md) |
+| Your own | A [plug-in in any language](../examples/llm-plugin/README.md), or [a Go type](#a-provider-of-your-own-in-go) when you use Argus as a library |
 
 `models.routes` lists them in order of preference. If the first fails, the next one is tried. A stream moves on only while nothing of its answer has arrived.
+
+Argus has no library of a cloud provider in it. Amazon Bedrock is part of [argus-platform](https://github.com/gstamatakis95/argus-platform/blob/main/docs/configuration.md#amazon-bedrock), which adds it the way the next part shows.
+
+### A provider of your own in Go
+
+A host that uses Argus [as a library](swapping-parts.md#add-your-own) hands over its providers when it starts. Each implements `llmgateway.Provider` and one interface for each thing it can do: `Generator`, `Streamer`, `Embedder`, `Decider`.
+
+```go
+srv, err := server.Open(ctx, server.Options{
+	DatabaseURL: url,
+	Models:      []llmgateway.Provider{mine},
+})
+```
+
+The name that its `Info` gives can stand in `models.routes`, like that of any other provider. No two may have the same name. The package `ports/llmgateway/adapter` has what most providers need: model names and their aliases, prices, decisions by way of `Generate`, and streams that break off. A provider that knows its prices should have a `Price` method, so that the [budget](#how-the-cap-holds) can set money aside before a call.
 
 ### OpenRouter
 

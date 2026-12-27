@@ -1,6 +1,6 @@
 // Package llmgateway is the LLM Gateway: the argus.llmgateway.v1.LLMGatewayService handler that every other domain
 // calls, on top of the port's service (ports/llm) with its routes, hooks, retries and fallback. It registers the
-// typed provider adapters the settings configure (anthropic, openai-compatible, bedrock, the offline hash embedder,
+// typed provider adapters the settings configure (anthropic, openai-compatible, the offline hash embedder,
 // the generic JSON-over- HTTP example) and any out-of-process plug-ins, keeps the spend ledger, and helps write
 // plug-ins in Go (providerServer). Every call's model settings are resolved with llmgateway.Resolve: built-in
 // defaults per step, then the deployment's, the tenant's and the request's.

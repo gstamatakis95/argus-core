@@ -1,6 +1,6 @@
 # An LLM provider plug-in in Go
 
-Argus calls every model through the LLM domain. Typed adapters for Anthropic, Bedrock and OpenAI-compatible
+Argus calls every model through the LLM domain. Typed adapters for Anthropic and OpenAI-compatible
 servers are built in. A provider that is not built in can run as its own process: a plug-in. A plug-in serves
 `argus.llmgateway.v1.ProviderService` (see `proto/argus/llmgateway/v1/llmgateway.proto`) over gRPC, gRPC-Web or Connect, in any
 language.

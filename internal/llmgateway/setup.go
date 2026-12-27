@@ -21,18 +21,18 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
-	"github.com/gstamatakis95/argus-core/internal/llmgateway/adapter"
 	"github.com/gstamatakis95/argus-core/internal/llmgateway/anthropic"
-	"github.com/gstamatakis95/argus-core/internal/llmgateway/bedrock"
 	"github.com/gstamatakis95/argus-core/internal/llmgateway/hash"
 	"github.com/gstamatakis95/argus-core/internal/llmgateway/httpjson"
 	"github.com/gstamatakis95/argus-core/internal/llmgateway/openai"
 	port "github.com/gstamatakis95/argus-core/ports/llmgateway"
+	"github.com/gstamatakis95/argus-core/ports/llmgateway/adapter"
 )
 
 // Options are what the domain is built with.
 type Options struct {
 	Models     config.Models
+	Own        []port.Provider // those of the host, next to the ones that Models names
 	DB         db.DB
 	HTTPClient connect.HTTPClient
 }
@@ -81,13 +81,19 @@ func Build(ctx context.Context, o Options) (*Domain, error) {
 // defaultCap is what a run may spend in dollars when nothing else is said.
 const defaultCap = 10
 
-// register adds the offline embedder, which is always there, and every provider of the config.
+// register adds the offline embedder, which is always there, every provider of the config and those of the host.
 func register(ctx context.Context, s *port.Gateway, o Options) error {
 	s.Register(hash.New(0))
 	for _, c := range o.Models.Providers {
 		p, err := provider(ctx, c, o)
 		if err != nil {
 			return fmt.Errorf("model provider %s: %w", cmp.Or(c.Name, c.Kind), err)
+		}
+		s.Register(p)
+	}
+	for _, p := range o.Own {
+		if name := p.Info().GetName(); s.Has(name) {
+			return fmt.Errorf("two model providers are called %q, give one another name", name)
 		}
 		s.Register(p)
 	}
@@ -108,9 +114,6 @@ func provider(ctx context.Context, c config.Provider, o Options) (port.Provider,
 		return openai.New(openai.Config{Name: c.Name, BaseURL: c.URL, APIKey: c.Key, Models: c.Models,
 			EmbedModel: c.EmbedModel, MaxTokensField: c.MaxTokensField, SendEffort: !c.NoEffort,
 			Prices: adapter.Prices{}.With(o.Models.Prices)}), nil
-	case config.Bedrock:
-		return bedrock.New(ctx, bedrock.Config{Region: c.Region, Endpoint: c.URL, Models: c.Models,
-			ModelPrefix: c.ModelPrefix, EmbedModel: c.EmbedModel, EmbedDim: c.EmbedDim, Prices: claude})
 	case config.HTTP:
 		return httpjson.New(cmp.Or(c.Name, config.HTTP), c.URL, c.Key), nil
 	case config.Plugin:

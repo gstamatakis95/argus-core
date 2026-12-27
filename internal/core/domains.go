@@ -60,7 +60,8 @@ type Options struct {
 	Config      config.Config      // what the operator decided, the standard setup without a model when zero
 	SettingsTTL time.Duration      // how long a namespace's settings are cached
 	Blobs       blob.Store         // where dropped files wait, the folder of Config or one under the temp dir when nil
-	LLM         *llmgateway.Domain // the LLM Gateway, built from Config when nil
+	LLM         *llmgateway.Domain // the LLM Gateway, built from Config and Models when nil
+	Models      []port.Provider    // model providers of the host, next to those of Config
 	Documents   documents.Store    // the documents facts are read from, core's own when nil
 	Secrets     secrets.Store      // where the secrets of connections are, sealed in the database when nil
 	Index       search.Index       // where search documents live, what Config says when nil
@@ -210,7 +211,8 @@ func (d *Domains) openLLM(ctx context.Context, o Options) error {
 		if err != nil {
 			return err
 		}
-		if d.LLM, err = llmgateway.Build(ctx, llmgateway.Options{DB: x, Models: o.Config.Models}); err != nil {
+		d.LLM, err = llmgateway.Build(ctx, llmgateway.Options{DB: x, Models: o.Config.Models, Own: o.Models})
+		if err != nil {
 			return err
 		}
 	}

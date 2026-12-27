@@ -152,7 +152,7 @@ func gatewayPath() *canvas {
 	c.Arrow("", after.Left(0), pt{X: 225, Y: 220}, pt{X: 225, Y: 186}, pt{X: 200, Y: 186})
 	c.Across("", before.Right(0), route.X)
 	c.Down("", retry.Top(0), route.Y+route.H)
-	for i, p := range []string{"Anthropic", "Amazon Bedrock", "OpenAI and alikes", "Your own"} {
+	for i, p := range []string{"Anthropic", "OpenAI and alikes", "A plug-in", "Your own, in Go"} {
 		c.Box(750, 30+float64(i)*66, 180, 52, draw.Plain, p)
 	}
 	c.Across("", pt{X: area.X + area.W, Y: 112}, 750)
@@ -325,8 +325,8 @@ func gatewayPathPhone(p *phone) {
 		p.Down("")
 		p.Box(draw.Plain, "Route", "Which model, from which provider?")
 		p.Down("")
-		p.Pair(draw.Plain, []string{"Anthropic"}, []string{"Amazon Bedrock"})
-		p.Pair(draw.Plain, []string{"OpenAI and alikes"}, []string{"Your own"})
+		p.Pair(draw.Plain, []string{"Anthropic"}, []string{"OpenAI and alikes"})
+		p.Pair(draw.Plain, []string{"A plug-in"}, []string{"Your own, in Go"})
 		p.Maybe("")
 		p.Box(draw.Plain, "On an error", "Try again, then the next provider")
 		p.Down("")
