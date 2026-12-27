@@ -461,8 +461,12 @@ export function ClassSelect({ classes, value, onChange, any = "Any class", cls =
 export function Editable({ value, onSave, multiline, placeholder, cls = "", may = true }) {
   const [editing, setEditing] = useState(false)
   const [v, setV] = useState(value)
-  useEffect(() => setV(value), [value])
-  const closed = useRef(false)
+  const closed = useRef(false), saved = useRef()
+  // What somebody is typing stays when the text changes meanwhile. They hear of it, unless the change is their own.
+  useEffect(() => {
+    if (!editing) setV(value)
+    else if (value !== saved.current) toast(`Somebody changed this to “${value}” while you were typing. Yours replaces it when you save.`, true)
+  }, [value])
   if (!may) return html`<span class=${cls}>${value || html`<span class="faint">${placeholder}</span>`}</span>`
   if (!editing) return html`<span key="text" class="editable ${cls}" tabindex="0" role="button" title="Click to edit"
     onClick=${() => {
@@ -478,8 +482,10 @@ export function Editable({ value, onSave, multiline, placeholder, cls = "", may 
     if (closed.current) return
     closed.current = true
     setEditing(false)
-    if (save && v.trim() && v.trim() !== (value || "")) onSave(v.trim())
-    else setV(value)
+    if (save && v.trim() && v.trim() !== (value || "")) {
+      saved.current = v.trim()
+      onSave(saved.current)
+    } else setV(value)
   }
   const keys = e => {
     if (e.key === "Escape") done(false)

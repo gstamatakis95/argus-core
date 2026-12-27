@@ -18,7 +18,7 @@ async function held(page, address, which = () => true) {
 }
 
 // ---- two tabs, and two people ----
-async function together({ page, open, press, field, dialog, calm, check, get, post, service, base }) {
+async function together({ page, open, press, says, field, dialog, calm, check, get, post, service, base }) {
   await post("/ui/namespaces", { name: "second" })
   await open("ontology")
   await page.context().addCookies([{ name: "argus_ns", value: "second", url: base }])
@@ -42,6 +42,14 @@ async function together({ page, open, press, field, dialog, calm, check, get, po
   await press("Show me the latest", dialog)
   await check("theirs is kept", async () => (await get(`/ui/entities/${e.id}`)).name === "Name of Priya")
   await search.fill("")
+  await name.click()
+  await box.fill("Name of George")
+  await service("Priya Nair").patch(`/ui/entities/${e.id}`, { name: "Another name of Priya", reviewer: "Priya Nair" })
+  await page.evaluate(async () => (await import("/app/js/ui.js")).bus.emit("changed"))
+  await says("Somebody changed this to “Another name of Priya”")
+  await check("what is being typed stays when the list loads again", async () => await box.inputValue() === "Name of George")
+  await box.press("Escape")
+  await check("and Escape shows theirs", async () => /Another name of Priya/.test(await name.innerText()))
 
   await open("timeline")
   await calm()
