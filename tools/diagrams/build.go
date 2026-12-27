@@ -116,7 +116,7 @@ var seams = [][4]string{
 	{"Documents", "Postgres", "in memory", "documents.Store"},
 	{"Files", "S3", "a folder", "blob.Store"},
 	{"LLM Gateway", "Claude, Bedrock, OpenAI", "rules, no model", "llmgateway.Provider"},
-	{"Who may call", "the access service", "everyone", "access.Authorizer"},
+	{"Who may call", "the access service", "everyone", "access.Engine"},
 	{"Telemetry", "Datadog", "none, or OpenTelemetry", "telemetry.Sink"},
 }
 

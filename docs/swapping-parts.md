@@ -3,7 +3,7 @@
 Argus reaches everything outside itself through an interface. You can change the database, the file store or the model without touching the code that finds facts.
 
 <picture><source media="(max-width: 1199px)" srcset="diagrams/swapping-phone.svg">
-<img src="diagrams/swapping.svg" alt="Eight parts, each with the version argus-platform uses, one that needs no server, and a place for your own"></picture>
+<img src="diagrams/swapping.svg" alt="Nine parts, each with the version argus-platform uses, one that needs no server, and a place for your own"></picture>
 
 This page is about the parts around Argus. For the steps that find and maintain facts, see [swapping an algorithm](algorithms.md).
 
@@ -24,8 +24,8 @@ Everything is gone when the process ends.
 
 | To replace | Write a Go type for | Check it with | Plug it in |
 | --- | --- | --- | --- |
-| Database | `db.DB` and `db.Tx`, about ten operations on rows | `internal/kit/db/dbtest` | Register its address scheme, as `internal/kit/db/pg` does |
-| Work queue | `jobs.Store` | `internal/kit/jobs/jobstest` | Register its address scheme, as `internal/kit/jobs/pg` does |
+| Database (inside core only) | `db.DB` and `db.Tx`, about ten operations on rows | `internal/kit/db/dbtest` | Register its address scheme, as `internal/kit/db/pg` does |
+| Work queue (inside core only) | `jobs.Store` | `internal/kit/jobs/jobstest` | Register its address scheme, as `internal/kit/jobs/pg` does |
 | Search index | `search.Index` | `ports/search/searchtest` | `server.Options.Index` |
 | Reranker | `rerank.Reranker` in `ports/rerank` | `ports/rerank/reranktest` | `server.Options.Reranker`, with `search.reranker` as `service` |
 | Document store | `documents.Store` in `ports/documents` | `ports/documents/documentstest` | `server.Options.Documents` |
@@ -37,6 +37,8 @@ Everything is gone when the process ends.
 | A copy of the rights somewhere else, such as a policy service | `access.Follower` in `ports/access` | | `server.Options.Follower` |
 | [Telemetry](telemetry.md) | `telemetry.Sink` | | `telemetry.Register`, then `telemetry` |
 | The head of the workbench page, for a script of your own | HTML | | `server.Options.Head` |
+
+The interfaces of the database and the queue are in `internal`, so a new one of these is a change to core. Everything else can come from a program that uses core [as a library](../README.md#use-it-as-a-library).
 
 <picture><source media="(max-width: 1199px)" srcset="diagrams/same-tests-phone.svg">
 <img src="diagrams/same-tests.svg" alt="The version in memory, the one on a server and yours all have to pass the same tests"></picture>
