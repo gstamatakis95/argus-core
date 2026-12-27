@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-// The variables of Argus. docs/configuration.md lists them, which a test checks.
+// The variables of Argus. docs/pages/configuration.html lists them, which a test checks.
 const (
 	databaseURL  = "ARGUS_DATABASE_URL"
 	apiToken     = "ARGUS_API_TOKEN"

@@ -3,20 +3,14 @@
 package guides
 
 import (
-	"io/fs"
-	"regexp"
 	"slices"
 	"strings"
 
-	"github.com/yuin/goldmark/ast"
-	"github.com/yuin/goldmark/text"
+	"golang.org/x/net/html"
 )
 
 // most is how many sections a search shows.
 const most = 30
-
-// markup matches what is Markdown or HTML and no word.
-var markup = regexp.MustCompile("<[^>]*>|\\]\\([^)]*\\)|[*`|\\[\\]]|(?m:^ *[#>-]+ )")
 
 // hit is one section a search found.
 type hit struct {
@@ -30,11 +24,11 @@ func (h *Handler) search(q string) []hit {
 	var hits []hit
 	for _, g := range h.groups {
 		for _, p := range g.Pages {
-			src, err := fs.ReadFile(p.set.Files, p.File)
+			nodes, err := p.set.read(p.File)
 			if err != nil {
 				continue
 			}
-			hits = append(hits, h.sections(p, src, words)...)
+			hits = append(hits, sections(p, nodes, words)...)
 		}
 	}
 	slices.SortStableFunc(hits, func(a, b hit) int { return b.rank - a.rank })
@@ -42,34 +36,28 @@ func (h *Handler) search(q string) []hit {
 }
 
 // sections are those of one guide that hold every word.
-func (h *Handler) sections(p item, src []byte, words []string) []hit {
+func sections(p item, nodes []*html.Node, words []string) []hit {
 	var hits []hit
-	add := func(s hit, body string) {
-		body = markup.ReplaceAllString(body, " ")
-		if found, ok := excerpt(body, words); ok {
-			s.Text = found
-			for _, w := range words {
-				s.rank += strings.Count(strings.ToLower(s.Guide+" "+s.Section), w)
-			}
-			hits = append(hits, s)
+	open, body := hit{Guide: p.Label, Href: p.Href}, ""
+	add := func() {
+		found, ok := excerpt(body, words)
+		if !ok {
+			return
 		}
-	}
-	doc := h.md.Parser().Parse(text.NewReader(src))
-	open, start := hit{Guide: p.Label, Href: p.Href}, 0
-	for n := doc.FirstChild(); n != nil; n = n.NextSibling() {
-		head, ok := n.(*ast.Heading)
-		if !ok || head.Level == 1 || head.Lines().Len() == 0 {
-			continue
+		open.Text = found
+		for _, w := range words {
+			open.rank += strings.Count(strings.ToLower(open.Guide+" "+open.Section), w)
 		}
-		line := head.Lines().At(0)
-		add(open, string(src[start:line.Start]))
-		id, _ := head.AttributeString("id")
-		name, _ := id.([]byte)
-		open = hit{Guide: p.Label, Section: markup.ReplaceAllString(string(line.Value(src)), ""),
-			Href: p.Href + "#" + string(name)}
-		start = line.Start
+		hits = append(hits, open)
 	}
-	add(open, string(src[start:]))
+	for _, n := range nodes {
+		if n.Data == "h2" || n.Data == "h3" {
+			add()
+			open, body = hit{Guide: p.Label, Section: line(n), Href: p.Href + "#" + attr(n, "id")}, ""
+		}
+		body += lines(n)
+	}
+	add()
 	return hits
 }
 

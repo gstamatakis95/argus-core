@@ -105,7 +105,7 @@ function workbench() {
   const scripts = fs.readdirSync(path.join(OUT, "app/js")).map(f => `js/${f}`)
   for (const f of ["index.html", ...scripts]) {
     const file = path.join(OUT, "app", f)
-    fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace(/(["'`])\/app\//g, "$1./").replace('"/docs/"', `"${BASE}docs/"`))
+    fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace(/(["'`])\/app\//g, "$1./").replace(/"\/docs\/(?:([a-z-]+)\.html)?/g, (_, guide) => `"${BASE}docs/${guide ? `${guide}/` : ""}`))
   }
   const file = path.join(OUT, "app/index.html")
   const html = fs.readFileSync(file, "utf8")

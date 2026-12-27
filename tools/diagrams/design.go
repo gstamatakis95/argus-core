@@ -1,5 +1,6 @@
-// The drawings of docs/design.md: which screens serve which job, what a screen is made of, when the workbench asks, and
-// how a person works through a list, and how a control without a test is found. The first is in docs/workbench.md too.
+// The drawings of docs/pages/design.html: which screens serve which job, what a screen is made of, when the workbench
+// asks, and how a person works through a list, and how a control without a test is found. The first is in
+// docs/pages/workbench.html too.
 
 package main
 

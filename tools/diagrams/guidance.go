@@ -1,4 +1,4 @@
-// The drawing of docs/guidance.md: whose words a model gets, from the widest to the narrowest, and what stays.
+// The drawing of docs/pages/guidance.html: whose words a model gets, from the widest to the narrowest, and what stays.
 package main
 
 import "github.com/gstamatakis95/argus-core/tools/draw"

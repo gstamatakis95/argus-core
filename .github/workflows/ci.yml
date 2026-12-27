@@ -5,7 +5,7 @@
 #
 # A new push cancels the check of the push before it. Nothing runs again after a merge: a pull request is tested as it
 # would look on main. With the secret DD_API_KEY, Datadog gets the test report and the coverage of the same run
-# (docs/datadog-on-pull-requests.md). Only the step that sends them sees the key. Actions are pinned to SHAs.
+# (docs/pages/datadog-on-pull-requests.html). Only the step that sends them sees the key. Actions are pinned to SHAs.
 name: ci
 on:
   pull_request:

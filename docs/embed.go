@@ -6,7 +6,7 @@ import "embed"
 
 // Files holds the guides, their menu (site.json), the diagrams and the screenshots that the guides show.
 //
-//go:embed *.md site.json diagrams/*.svg
+//go:embed pages/*.html site.json diagrams/*.svg
 //go:embed img/active/03-queue.png img/active/04-suggestions.png img/automations/form.png img/automations/why.png
 //go:embed img/drop/02-progress.png img/timeline/timeline-world.png img/workbench/discovery-method.png
 //go:embed img/timeline/changelog.png

@@ -1,0 +1,77 @@
+<h1>The reasoner</h1>
+<p>The reasoner answers questions whose answer is not written down but follows from what is.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/proof-phone.svg">
+<img src="../diagrams/proof.svg" alt="A piston is part of an engine, an engine is part of a car, a car is a vehicle. So a piston is part of a vehicle."></picture>
+<p>It works with rules only. No model is called, every yes comes with its proof, and "not known" is an answer of its own. Something that is missing never counts as a no.</p>
+
+<h2 id="what-you-can-ask">What you can ask</h2>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/three-replies-phone.svg">
+<img src="../diagrams/three-replies.svg" alt="Yes comes with a proof, no with the reason why it cannot be, and not known with what would make it a yes"></picture>
+<table>
+<thead><tr><th>Question</th><th>Call</th></tr></thead>
+<tbody>
+<tr><td>Is A a kind of B?</td><td><code>IsA</code></td></tr>
+<tr><td>Is A part of B?</td><td><code>IsPartOf</code></td></tr>
+<tr><td>Why?</td><td><code>Explain</code> gives every independent reason</td></tr>
+<tr><td>Why not?</td><td><code>WhyNot</code> gives statements that would make it true</td></tr>
+<tr><td>What else follows about A?</td><td><code>Describe</code></td></tr>
+<tr><td>Does anything contradict itself?</td><td><code>Consistency</code></td></tr>
+</tbody>
+</table>
+<pre><code class="language-bash">curl -u admin:admin -H 'content-type: application/json' localhost:8080/argus.reasoner.v1.ReasonerService/IsPartOf \
+  -d '{"part": "Piston", "whole": "Vehicle"}'
+</code></pre>
+<p>Agents have the same questions as MCP tools: <code>is_a</code>, <code>is_part_of</code>, <code>why</code>, <code>why_not</code>, <code>describe_term</code> and <code>check_data</code>.</p>
+
+<h2 id="adding-statements">Adding statements</h2>
+<p>You can state single things, even about words the ontology does not have yet. "Piston is part of engine" is enough.</p>
+<pre><code class="language-bash">curl -u admin:admin -H 'content-type: application/json' localhost:8080/argus.reasoner.v1.ReasonerService/Assert \
+  -d '{"statements": [{"partOf": {"part": "Piston", "whole": "Engine"}}]}'
+</code></pre>
+<p>Before anything is saved you see what would follow from it. A statement that causes a contradiction is refused unless you insist. With <code>dryRun</code> nothing is saved at all.</p>
+<p>Statements can hold for a period. Each is judged at a time when it holds, together with the others that hold then. "Rex is a car" until 2005 and "Rex is a person" from 2005 do not contradict each other, even when nothing can be both at once.</p>
+<p>One request can be judged at up to 20 such times. Statements that hold together share one, so a thousand statements that all hold today are fine. Thirty events that never overlap need two requests. The same limit holds when you retract statements.</p>
+
+<h2 id="checking-and-importing">Checking and importing</h2>
+<ul>
+<li><strong>Check data against rules.</strong> <code>Validate</code> takes SHACL shapes, such as "every customer uses at least one tool", and lists the entities that break them. When a class and a relation share a label, <code>sh:class</code> means the class and <code>sh:path</code> the relation. Where both could be meant, use the id.</li>
+<li><strong>Import an ontology.</strong> <code>Import</code> reads OWL in Turtle or RDF/XML. A namespace may have 2,000 letters, and the names it makes may take 64 MB in all, so a long namespace that is used very often is refused. It reports what it added, and what it had to skip and why. An ontology that Argus exported as OWL comes back with its enums, amounts of money and keys. Units, periods, locks and reviews do not come back. A key of one property goes to the ontology and is no rule for the reasoner.</li>
+</ul>
+
+<h2 id="what-the-rules-cover">What the rules cover</h2>
+<p>Kinds follow the OWL 2 EL rules, single things the OWL 2 RL rules. A statement that the rules cannot use is refused with the reason, never ignored.</p>
+<table>
+<thead><tr><th>Supported</th><th>Not supported</th></tr></thead>
+<tbody>
+<tr><td>kind of, the same as and never both, "and", "some", "has value"</td><td>"or" on the right-hand side of a statement</td></tr>
+<tr><td>"or" on the left-hand side. "only", "not" and "at most 0 or 1" on the right</td><td>"at least 2", "at most 2" and above, "exactly"</td></tr>
+<tr><td>kinds, chains and opposites of relations, transitive, symmetric, asymmetric, irreflexive, functional, domains, ranges, keys</td><td>arithmetic on values, rules written in SPARQL</td></tr>
+</tbody>
+</table>
+<ul>
+<li><strong>It never says yes without a proof, but it can miss a yes.</strong> What it misses mixes "only" or "at most" with existence.</li>
+<li><strong>"One plan per account" in the ontology is checked, not reasoned with.</strong> As a rule it would turn two plans into one plan wherever a source named a second one. <code>Validate</code> reports it instead.</li>
+<li><strong>Values are compared by what they mean</strong>, so <code>1</code> and <code>01</code> are the same whole number.</li>
+<li><strong>One model holds up to 2,000,000 derived facts.</strong> A larger ontology is refused with that reason.</li>
+</ul>
+
+<h2 id="how-it-is-checked">How it is checked</h2>
+<table>
+<thead><tr><th>Checked against</th><th>Result</th></tr></thead>
+<tbody>
+<tr><td>1,500 small random worlds where the truth is known, in every test run</td><td>Nothing false was ever concluded, and every proof stands on its own</td></tr>
+<tr><td>The <a href="http://www.hermit-reasoner.com/">HermiT</a> reasoner, 960 random worlds</td><td>All 815 conclusions confirmed. HermiT found 8 more</td></tr>
+<tr><td>The <a href="https://github.com/liveontologies/elk-reasoner">ELK</a> reasoner on the Gene Ontology, 38,101 terms</td><td>The same 356,956 conclusions</td></tr>
+<tr><td>The W3C test suites for SHACL Core, Turtle and RDF/XML, in every test run</td><td>All 98, 291 and 166 pass</td></tr>
+</tbody>
+</table>
+<p>The W3C cases for OWL 2 cover far more than these rules are made for. A case the rules cannot handle is refused, which is not the same as a wrong answer.</p>
+<table>
+<thead><tr><th>W3C cases for OWL 2</th><th>Right</th><th>Missed</th><th>Refused</th><th>Wrong</th></tr></thead>
+<tbody>
+<tr><td>In the EL profile</td><td>87</td><td>0</td><td>23</td><td>0</td></tr>
+<tr><td>In the RL profile</td><td>98</td><td>0</td><td>17</td><td>0</td></tr>
+<tr><td>All of OWL 2 DL</td><td>171</td><td>3</td><td>211</td><td>0</td></tr>
+</tbody>
+</table>
+<p>A case can be in both profiles, and both are part of the last row.</p>

@@ -1,4 +1,4 @@
-// The diagrams of docs/quality.md: what is measured, and the scores next to published ones.
+// The diagrams of docs/pages/quality.html: what is measured, and the scores next to published ones.
 package main
 
 import (

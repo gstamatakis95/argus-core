@@ -1,5 +1,5 @@
-// The drawings of docs/automations.md: from a change to an action, what a rule says, why no change is missed, where the
-// borders are, and how a run can stand.
+// The drawings of docs/pages/automations.html: from a change to an action, what a rule says, why no change is missed,
+// where the borders are, and how a run can stand.
 
 package main
 

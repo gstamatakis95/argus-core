@@ -37,7 +37,7 @@ When a change makes scores better on purpose, run `make bench-save` and commit t
 
 ## Comparing algorithms
 
-Each step that finds or maintains facts has named algorithms with parameters, listed in [docs/algorithms.md](../docs/algorithms.md). `ALGO` runs the same suites with other ones and puts the scores side by side.
+Each step that finds or maintains facts has named algorithms with parameters, listed in [docs/pages/algorithms.html](../docs/pages/algorithms.html). `ALGO` runs the same suites with other ones and puts the scores side by side.
 
 ```bash
 make bench ALGO="resolution=weighted:merge_name=0.97"             # against the standard algorithms
@@ -110,9 +110,9 @@ make bench-model S=locomo-answers BUDGET=3 ARGS="--config benchmarks/locomo/argu
 That is the first conversation: 19 chats, 152 questions, and 47 more about something that nobody said. `--n 3` takes three. The chats go in one after the other, which takes a few hours.
 
 - **Argus does the work.** It learns from each chat as it does from a file that you drop on the workbench, and writes the answers, with the settings that anybody gets.
-- **Asking and judging are [answer tests](../docs/answer-tests.md)**, the same ones that users of argus have. The model of the step `grade` judges.
-- **[`locomo/argus.yaml`](locomo/argus.yaml) fixes the models**, cheap ones, so that a score that moved was moved by argus. It needs an [OpenRouter](../docs/llm-gateway.md#openrouter) key.
-- **A file with [prompts](../docs/llm-gateway.md#reading-and-changing-the-prompts) or [guidance](../docs/guidance.md) of its own is another setup.** Pass it with `--config`. The report, its folder and the committed result carry the name of the folder that the file is in, so that its scores stay apart from the standard ones.
+- **Asking and judging are [answer tests](../docs/pages/answer-tests.html)**, the same ones that users of argus have. The model of the step `grade` judges.
+- **[`locomo/argus.yaml`](locomo/argus.yaml) fixes the models**, cheap ones, so that a score that moved was moved by argus. It needs an [OpenRouter](../docs/pages/llm-gateway.html#openrouter) key.
+- **A file with [prompts](../docs/pages/llm-gateway.html#reading-and-changing-the-prompts) or [guidance](../docs/pages/guidance.html) of its own is another setup.** Pass it with `--config`. The report, its folder and the committed result carry the name of the folder that the file is in, so that its scores stay apart from the standard ones.
 - **The data goes in as it was published**, down to every space and line break. Only the labels around the texts of a picture are ours. A run stops when argus did not keep a text exactly.
 - **Questions are asked on the day of the last chat**, so "how long ago" counts from there.
 - **A few points are noise.** The report says how many answers changed sides since the last run, and whether that is more than chance.
@@ -135,7 +135,7 @@ Nothing else is needed. When you want to try something, each of these changes on
 | --- | --- |
 | Load all chats first and learn from them together, which is faster and shows no growth | `--setting at_once` |
 | Ask as argus knew it after 10 chats, only what was said by then | `--setting after_10` |
-| Ask with [Reflect](../docs/ask-and-search.md#reflect) | `--ask reflect` |
+| Ask with [Reflect](../docs/pages/ask-and-search.html#reflect) | `--ask reflect` |
 | Ask with any other options of a question | `--ask` and the `AskOptions` of the [contract](../proto/argus/answertests/v1/answertests.proto) as JSON |
 | Ask every question three times, and see the mean and the spread | `--times 3` |
 | Change any setting of argus | `--set settings.ask.recipe=ask` |
@@ -153,7 +153,7 @@ Point the harness at the proxy with `OPENAI_BASE_URL=http://127.0.0.1:8099/v1`. 
 
 ## An agent at work
 
-`agents` loads [the sample](../docs/samples.md) into core, connects over MCP and gives out 14 jobs, such as "Who corrected it?", "One of the days is wrong. Do what is right." and "Read this note into the graph." It needs no server and no platform.
+`agents` loads [the sample](../docs/pages/samples.html) into core, connects over MCP and gives out 14 jobs, such as "Who corrected it?", "One of the days is wrong. Do what is right." and "Read this note into the graph." It needs no server and no platform.
 
 <picture><source media="(max-width: 1199px)" srcset="../docs/diagrams/agent-test-phone.svg">
 <img src="../docs/diagrams/agent-test.svg" alt="Jobs go to a script or to a model. Both use the same tools of an argus with sample data, and what they hand in is scored on four counts"></picture>
@@ -180,7 +180,7 @@ Runs share nothing but files under `runs/` and `.argus/`, so give each agent its
 | `agents/` | The jobs for agents, and who does them |
 | `public/` | The public benchmarks |
 | `locomo/` | Questions about long conversations, answered by argus, and the piece that connects argus to another harness |
-| `entries/` | An invented company of any size, to try [loading many entries](../docs/entries.md) |
+| `entries/` | An invented company of any size, to try [loading many entries](../docs/pages/entries.html) |
 | `gold/` | The gold sets: documents with the schema and facts they state |
 | `results/` | Committed results |
 | `replay/` | Model answers kept on disk, and the budget |

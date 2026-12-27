@@ -1,5 +1,5 @@
-// The diagrams of docs/references.md: how a name with a number or a code becomes one of many things of a class, and how
-// many of them are shown.
+// The diagrams of docs/pages/references.html: how a name with a number or a code becomes one of many things of a class,
+// and how many of them are shown.
 
 package main
 

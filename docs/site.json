@@ -3,46 +3,46 @@
     {
       "label": "Start here",
       "pages": [
-        {"file": "how-it-works.md", "live": "graph"},
-        {"file": "samples.md", "live": "ask"},
-        {"file": "usage.md", "label": "Install and use"},
-        {"file": "quality.md", "label": "How good it is", "live": "quality"}
+        {"file": "how-it-works.html", "live": "graph"},
+        {"file": "samples.html", "live": "ask"},
+        {"file": "usage.html", "label": "Install and use"},
+        {"file": "quality.html", "label": "How good it is", "live": "quality"}
       ]
     },
     {
       "label": "What you can do",
       "pages": [
-        {"file": "ask-and-search.md", "live": "ask"},
-        {"file": "live-documents.md", "live": "live"},
-        {"file": "time.md", "label": "Look back in time", "live": "timeline"},
-        {"file": "entries.md", "label": "Load many entries"},
-        {"file": "references.md", "live": "graph"},
-        {"file": "agents.md", "live": "ask"},
-        {"file": "review.md", "label": "Review and correct", "live": "review"},
-        {"file": "guidance.md", "label": "Guidance in your words"},
-        {"file": "workbench.md", "live": "overview"},
-        {"file": "automations.md", "live": "automations"},
-        {"file": "answer-tests.md", "live": "tests"},
-        {"file": "reasoner.md", "live": "reasoner"},
-        {"file": "people-and-access.md", "label": "People and access"},
-        {"file": "cloning.md", "live": "overview"},
-        {"file": "without-a-model.md"}
+        {"file": "ask-and-search.html", "live": "ask"},
+        {"file": "live-documents.html", "live": "live"},
+        {"file": "time.html", "label": "Look back in time", "live": "timeline"},
+        {"file": "entries.html", "label": "Load many entries"},
+        {"file": "references.html", "live": "graph"},
+        {"file": "agents.html", "live": "ask"},
+        {"file": "review.html", "label": "Review and correct", "live": "review"},
+        {"file": "guidance.html", "label": "Guidance in your words"},
+        {"file": "workbench.html", "live": "overview"},
+        {"file": "automations.html", "live": "automations"},
+        {"file": "answer-tests.html", "live": "tests"},
+        {"file": "reasoner.html", "live": "reasoner"},
+        {"file": "people-and-access.html", "label": "People and access"},
+        {"file": "cloning.html", "live": "overview"},
+        {"file": "without-a-model.html"}
       ]
     },
     {
       "label": "Build on it",
       "pages": [
-        {"file": "architecture.md"},
-        {"file": "configuration.md"},
-        {"file": "identity-providers.md", "label": "Your own sign-in"},
-        {"file": "llm-gateway.md"},
-        {"file": "design.md", "label": "Designing the workbench"},
-        {"file": "telemetry.md"},
-        {"file": "swapping-parts.md"},
-        {"file": "algorithms.md"},
-        {"file": "layers.md"},
-        {"file": "ontology-versions.md"},
-        {"file": "datadog-on-pull-requests.md"}
+        {"file": "architecture.html"},
+        {"file": "configuration.html"},
+        {"file": "identity-providers.html", "label": "Your own sign-in"},
+        {"file": "llm-gateway.html"},
+        {"file": "design.html", "label": "Designing the workbench"},
+        {"file": "telemetry.html"},
+        {"file": "swapping-parts.html"},
+        {"file": "algorithms.html"},
+        {"file": "layers.html"},
+        {"file": "ontology-versions.html"},
+        {"file": "datadog-on-pull-requests.html"}
       ]
     }
   ]

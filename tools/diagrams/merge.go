@@ -1,5 +1,5 @@
-// The drawing of merging two classes in docs/review.md: both before, what a person sees first, the one that is left,
-// and the way back.
+// The drawing of merging two classes in docs/pages/review.html: both before, what a person sees first, the one that is
+// left, and the way back.
 
 package main
 

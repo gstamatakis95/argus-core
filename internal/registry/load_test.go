@@ -1,5 +1,5 @@
 // Benchmarks of ontology reads and writes over logs of different lengths, on Postgres: one caller at a time, and
-// many callers at a fixed rate over HTTP. docs/ontology-versions.md has the numbers and the commands.
+// many callers at a fixed rate over HTTP. docs/pages/ontology-versions.html has the numbers and the commands.
 
 package registry
 

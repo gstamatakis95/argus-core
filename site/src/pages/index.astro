@@ -12,7 +12,7 @@ import sidebar from "../../.argus/sidebar.json"
 const base = import.meta.env.BASE_URL
 const doc = (name: string) => `${base}docs/${name}/`
 const platform = sidebar.some(g => g.items.some(p => p.slug.startsWith("docs/platform/")))
-const hosted = (name: string) => platform ? doc(`platform/${name}`) : `https://github.com/gstamatakis95/argus-platform/blob/main/docs/${name}.md`
+const hosted = (name: string) => platform ? doc(`platform/${name}`) : `https://github.com/gstamatakis95/argus-platform/blob/main/docs/pages/${name}.html`
 const size = Math.round(live.bytes / 1e6)
 const measured = ["wide light", "wide dark", "phone light", "phone dark"].map(kind => {
   const [shape, mode] = kind.split(" ")

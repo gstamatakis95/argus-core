@@ -1,0 +1,64 @@
+<h1>Quality</h1>
+<p>How good are the results, and how do we know? Argus is tested on texts whose correct answers are known.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/tiers-phone.svg">
+<img src="../diagrams/tiers.svg" alt="Ontology, facts, logic, receipts and effort are measured. 21 gates decide whether a change may be merged."></picture>
+
+<h2 id="on-our-own-test-sets">On our own test sets</h2>
+<p>Two made-up companies, a software vendor and an insurer, with calls and wiki pages that have known answers. With Claude, every hard gate passes and 0.99 to 1.00 of the facts are right (strict triple F1). One softer gate still fails, on the software vendor: 77% of the test questions can be answered fully, and the goal is 80%.</p>
+<p>These texts are more regular than real calls, so expect lower scores on yours. No real customer data has been measured yet.</p>
+
+<h3 id="the-21-gates">The 21 gates</h3>
+<p>A <strong>hard</strong> gate must hold in every run. The others are floors and goals. The numbers were first guesses, set before the results were known.</p>
+<table>
+<thead><tr><th>What</th><th>Must be</th><th>Kind</th></tr></thead>
+<tbody>
+<tr><td>Facts that break the ontology's rules, on both test runs</td><td>0</td><td>hard</td></tr>
+<tr><td>Facts whose quote supports them</td><td>at least 95%</td><td>hard</td></tr>
+<tr><td>Facts made up</td><td>at most 2%</td><td>hard</td></tr>
+<tr><td>A person's word overwritten without being asked</td><td>0</td><td>hard</td></tr>
+<tr><td>Kinds found, F1</td><td>at least 0.70</td><td>floor</td></tr>
+<tr><td>Hierarchy of kinds, F1</td><td>at least 0.60</td><td>floor</td></tr>
+<tr><td>Links between kinds, F1</td><td>at least 0.55</td><td>floor</td></tr>
+<tr><td>Test questions the ontology can answer</td><td>at least 80%</td><td>floor</td></tr>
+<tr><td>Two runs find the same kinds, and the same links</td><td>at least 0.85 each</td><td>floor</td></tr>
+<tr><td>Facts exactly right with a given ontology, F1</td><td>at least 0.65</td><td>floor</td></tr>
+<tr><td>New things recognised as new</td><td>at least 90%</td><td>floor</td></tr>
+<tr><td>Mentions grouped to the right thing, F1</td><td>at least 0.90</td><td>floor</td></tr>
+<tr><td>Wrong joins of important things</td><td>under 1%</td><td>floor</td></tr>
+<tr><td>Shown confidence against the truth after review, average gap</td><td>at most 0.05</td><td>floor</td></tr>
+<tr><td>Facts without a warning that are right, lower bound</td><td>at least 95%</td><td>floor</td></tr>
+<tr><td>Facts usable without waiting for a person</td><td>at least 95%</td><td>floor</td></tr>
+<tr><td>Facts right before any review</td><td>at least 90%</td><td>floor</td></tr>
+<tr><td>Human effort per 100 facts, weighted</td><td>at most 15</td><td>goal</td></tr>
+<tr><td>Ontology that changes between runs</td><td>at most 2%</td><td>goal</td></tr>
+</tbody>
+</table>
+
+<h2 id="on-public-benchmarks">On public benchmarks</h2>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/published-phone.svg">
+<img src="../diagrams/published.svg" alt="Argus is ahead on two of six comparisons and behind on four."></picture>
+<ul>
+<li><strong>Few mistakes, some gaps.</strong> Argus writes down only what it can quote, so it is right more often than it is complete.</li>
+<li><strong>Best on conversations</strong>, which is what it was made for.</li>
+<li><strong>Weaker on what is only implied.</strong> A village in a district is also in the country. Argus does not write that down unless the text says so.</li>
+<li>A seventh result is left out of the chart. On the schema.org hierarchy it scores 0.95, but the models have surely read schema.org.</li>
+</ul>
+<table>
+<thead><tr><th>Benchmark</th><th>Task</th><th>Argus, F1</th><th>Best comparable</th></tr></thead>
+<tbody>
+<tr><td>DialogRE</td><td>Links between people in dialogues, pairs given</td><td>0.66</td><td>0.75</td></tr>
+<tr><td>DialogRE</td><td>The same with nothing given</td><td>0.53</td><td>none found</td></tr>
+<tr><td>Re-DocRED</td><td>Links across a document, entities given</td><td>0.27</td><td>0.19</td></tr>
+<tr><td>Re-DocRED</td><td>The same with nothing given</td><td>0.22</td><td>none found</td></tr>
+<tr><td>Text2KGBench</td><td>Facts for a given ontology</td><td>0.42</td><td>0.63</td></tr>
+<tr><td>MatOnto (LLMs4OL 2025)</td><td>A hierarchy of materials science terms</td><td>0.59</td><td>0.66</td></tr>
+<tr><td>Schema-Guided Dialogue</td><td>Which fields a service needs</td><td>0.68</td><td>0.85</td></tr>
+<tr><td>Schema-Guided Dialogue</td><td>The values of those fields</td><td>0.81</td><td>0.49</td></tr>
+</tbody>
+</table>
+<p>"Best comparable" is the best published system that, like Argus, was not trained on that benchmark. On Text2KGBench that is <a href="https://arxiv.org/abs/2612.04731">NEF</a> with GPT-4o. It puts six solved examples from the benchmark's training part in every prompt, and Argus was given none.</p>
+<p>Read them with care. Each ran once, on 16 December 2026, some on a fixed random sample of the test set. The settings were tuned on separate data and frozen first. The models may have seen public data in their training. A test can also be too strict: of 20 Re-DocRED facts that counted as wrong, 19 are in the text and were only missing from the benchmark's own answers.</p>
+<p>To score a change of your own, run <code>make bench</code>. <a href="../../benchmarks/README.md">Benchmarks</a> shows the loop.</p>
+
+<h2 id="on-your-own-questions">On your own questions</h2>
+<p>These numbers say little about your data. Write down questions you know the answers to and let argus be <a href="answer-tests.html">tested on them</a> after every change.</p>

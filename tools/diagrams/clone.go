@@ -1,4 +1,4 @@
-// The drawings of docs/cloning.md: what a clone holds and how it is made.
+// The drawings of docs/pages/cloning.html: what a clone holds and how it is made.
 
 package main
 

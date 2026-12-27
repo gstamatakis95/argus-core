@@ -1,0 +1,26 @@
+<h1>Guides</h1>
+<p>Short guides to how Argus works, by what you want to do. New here? Read <a href="how-it-works.html">how it works</a> first: from a sentence in a call to a fact, step by step.</p>
+<argus-guides></argus-guides>
+
+<h2 id="closer-to-the-code">Closer to the code</h2>
+<ul>
+<li><a href="../../benchmarks/README.md">Benchmarks</a>: score a change in seconds with <code>make bench</code>.</li>
+<li><a href="../../prompts/README.md">Prompts</a>: every text that Argus sends to a model.</li>
+<li><a href="../../AGENTS.md">How to change Argus</a> without breaking it.</li>
+<li><a href="https://github.com/gstamatakis95/argus-platform">argus-platform</a>: the hosted service, with its own guides.</li>
+</ul>
+
+<h2 id="how-to-read-the-diagrams">How to read the diagrams</h2>
+<p>Colour means the same thing in every one.</p>
+<table>
+<thead><tr><th>Colour</th><th>Stands for</th></tr></thead>
+<tbody>
+<tr><td>Yellow</td><td>What people said or wrote: calls, files, pages</td></tr>
+<tr><td>Blue</td><td>Work that an agent or an algorithm does</td></tr>
+<tr><td>Green</td><td>What is stored</td></tr>
+<tr><td>Rose</td><td>A person</td></tr>
+<tr><td>White or dashed</td><td>Everything else, and things that are left out</td></tr>
+</tbody>
+</table>
+<p>Every diagram comes in two shapes: a wide one, and one for a phone or a narrow window in which everything stands in one column. The page picks the right one by itself, so the text is about as large as the text around it on any screen. Both follow the light or dark mode of your system.</p>
+<p>A diagram is two short Go functions in <a href="../../tools/diagrams">tools/diagrams</a>, one for each shape. To change one, edit both and run <code>make diagrams</code>. It refuses to draw text that spills out of its box, arrows that cross words, and a phone version that leaves something out. It also says how to put a new diagram on a page.</p>

@@ -1,4 +1,4 @@
-// The drawings of docs/live-documents.md: what a document is made of, how it stays current, and its versions.
+// The drawings of docs/pages/live-documents.html: what a document is made of, how it stays current, and its versions.
 
 package main
 

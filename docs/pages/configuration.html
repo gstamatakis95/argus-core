@@ -1,0 +1,166 @@
+<h1>Configuration</h1>
+<p>Argus runs with one setting: the address of its database. Everything else has a default. It searches in OpenSearch on the same machine unless <code>search_url</code> says otherwise.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/settings-phone.svg">
+<img src="../diagrams/settings.svg" alt="Request, namespace, tenant, deployment, built in. The highest layer that sets a value wins."></picture>
+<p>This page is about the layer called deployment. <a href="architecture.html#settings">Settings</a> explains the others. The platform's own settings are in <a href="https://github.com/gstamatakis95/argus-platform/blob/main/docs/pages/configuration.html">argus-platform</a>.</p>
+
+<h2 id="where-a-value-goes">Where a value goes</h2>
+<table>
+<thead><tr><th>What</th><th>Where</th></tr></thead>
+<tbody>
+<tr><td>Secrets, and the address of the database</td><td>the environment</td></tr>
+<tr><td>Everything else</td><td>an optional file, <code>argus.yaml</code></td></tr>
+<tr><td>What changes from run to run, such as <code>--addr</code></td><td>a flag, see <code>argus &lt;command&gt; -h</code></td></tr>
+</tbody>
+</table>
+<p>Argus reads all of it once, when it starts. A name that does not exist stops the start, so a typo cannot go unnoticed.</p>
+
+<h2 id="the-environment">The environment</h2>
+<table>
+<thead><tr><th>Variable</th><th>What it holds</th></tr></thead>
+<tbody>
+<tr><td><code>ARGUS_DATABASE_URL</code></td><td>Postgres, for example <code>postgres://user@host:5432/argus</code>. Each domain works in its own schema, and <code>argus migrate</code> applies every pending migration. Connect directly or through a pooler in session mode: Argus holds locks for the length of a connection, and a pooler in transaction mode breaks them. <code>memory://</code> runs without a server and forgets everything when the process ends.</td></tr>
+<tr><td><code>ARGUS_API_TOKEN</code></td><td>A token for programs you trust with everything. Every request needs it, a <a href="people-and-access.html#sign-in">password</a> or a <a href="people-and-access.html#tokens">personal token</a>. While <code>admin</code> still has the password <code>admin</code>, a start with this token makes it the password. Only the health checks, the pages of the workbench and the API docs stay open.</td></tr>
+<tr><td><code>ARGUS_SECRETS_KEY</code></td><td>32 bytes in base64 (<code>openssl rand -base64 32</code>). The secrets of connected apps, such as a Slack token, are encrypted with it before they are stored. Without it a connection that needs a secret is refused.</td></tr>
+<tr><td><code>ANTHROPIC_API_KEY</code></td><td>Turns on the provider <code>anthropic</code>.</td></tr>
+<tr><td><code>OPENAI_API_KEY</code></td><td>Turns on the provider <code>openai</code>.</td></tr>
+</tbody>
+</table>
+<p>Any other key has the name you give it in the file, with <code>key_env</code>.</p>
+
+<h2 id="the-file">The file</h2>
+<p><code>argus.yaml</code> is read from the folder that Argus starts in. <code>--config &lt;file&gt;</code> names another one. This is all of it, so copy only the lines you want to change:</p>
+<pre><code class="language-yaml">addr: 127.0.0.1:8080        # where serve and demo listen, --addr wins
+files: /var/lib/argus/files # where dropped files wait until they are read (a folder under the temp dir)
+prompts: /etc/argus/prompts # a folder with your own version of any prompt, see llm-gateway.html (none)
+vocabularies: /etc/argus/vocab # a folder with more standard vocabularies, in the format of the shipped ones (none)
+sync_folders: [/srv/documents] # folders of this machine that sync_source may read, see below (none)
+read_memory_mb: 3000        # about how much memory reading one file may take, 64 to 3000
+search_url: opensearch+http://localhost:9200 # OpenSearch, or memory:// to search inside the process
+telemetry: none             # none, log, otlp (OpenTelemetry), or a sink of the host, see telemetry.html
+
+# What every namespace starts with. A tenant, a namespace and a request can override each value.
+settings:
+  llm:
+    off: false              # true: no step ever asks a model
+    models:                 # one model for all steps, or one for a single step
+      steps:
+        extract: {model: claude-haiku-5-5, effort: medium}
+  extraction:
+    backend: heuristic      # heuristic (rules) or model
+    read_valid_time: true   # read from the text when a fact was true
+    time_source: backend    # who is believed about that: backend or rules
+    gleanings: 1            # extra passes over the same text
+    read_new: uploads       # new documents that are read without being asked: uploads, all or none
+    discovery_on_upload: true # look for new classes in dropped files first, every fifth time in the last ten
+  knowledge:
+    resolution: auto        # auto merges strong pairs and suggests the rest, suggest, or off
+    contradiction: rules    # rules, model or off
+    summaries: template     # template, model or off
+  search:
+    recipe: default
+    embedder: hash          # hash needs no model and compares words, llm asks an embedding model and finds by meaning
+    reranker: words         # words, none, diverse, near, model or service
+  ask:
+    writer: rules           # rules or model
+    passages: 10            # passages of the documents that the model reads beside the facts, 0 for none
+  review:
+    mode: incremental       # incremental (nothing waits for a person) or gated
+    commit_threshold: 0.75  # from here on a change is applied without a flag
+  uploads:
+    max_mb: 50              # the largest file
+  align:
+    embedder: none
+  algorithms:               # see algorithms.html
+    resolution: {name: weighted, params: {merge_name: 0.85}}
+
+sign_in:                    # how people come in: with a username and password, see people-and-access.html
+  open: false               # true: nobody signs in, and whoever reaches Argus may do everything. Not with plugins
+  plugins: [http://127.0.0.1:9100] # providers in other processes. With one, passwords are off (none)
+  owners: [ann@example.org] # who owns the first workspace once they sign in, "@example.org" or "*" for more people
+  creators: ["@example.org"] # who else may make workspaces
+  trust_email: [company]    # providers whose checked addresses say who somebody is that Argus knows already
+  public_url: https://argus.example.org # where people open Argus, behind a proxy that changes the host
+
+models:
+  budget_usd: 10            # the most one run may spend
+  routes:                   # who serves a capability or a step, first choice first
+    generate: [anthropic, local]
+    embed: [local]
+  prices:                   # dollars per million tokens, input and output, over the list prices of Claude
+    my-model: [0.5, 1.5]
+  limits:                   # how much may be asked in a minute, by all processes on one database together
+    - {provider: openrouter, model: openai/gpt-6-luna, requests_per_minute: 20}
+    - {provider: anthropic, tokens_per_minute: 400000} # all its models together
+    - {requests_per_minute: 100, each_workspace: true} # each workspace for itself, over all models
+  providers:                # a key in the environment adds its provider without an entry here
+    - kind: anthropic
+      url: https://gateway.example # instead of the official address
+      key_env: GATEWAY_TOKEN       # the variable with the key, needed when url is set
+      bearer: true                 # send the key as a bearer token
+    - kind: openai                 # any server that speaks the OpenAI API
+      name: local                  # openai and http can have a name of their own, and be there more than once
+      url: http://localhost:8000/v1
+      models: {fast: my-model, "*": my-model} # what to send instead, "*" is any other model
+      embed_model: my-embedder     # settings.llm.models.steps.embed can name another
+      max_tokens_field: max_tokens
+      no_effort: true              # for servers that refuse reasoning_effort
+    - kind: plugin                 # examples/llm-plugin
+      url: http://127.0.0.1:9090
+
+rerank:                     # what the reranker service asks. /rerank is added, in the format of Cohere and vLLM
+  url: http://localhost:8001
+  model: my-reranker
+  key_env: RERANK_TOKEN
+
+automations:
+  budget_usd: 0.5           # the most the model calls of one run may cost
+  private_hosts: false      # true lets web hooks, MCP servers and Confluence sites be on a private network
+
+otlp:                       # where telemetry goes when it is otlp
+  url: http://localhost:4318 # OTLP over HTTP, such as a Collector or your monitoring service
+  headers_env:              # headers to send along, each with the variable that holds its value
+    authorization: OTLP_AUTHORIZATION
+</code></pre>
+<p>Every setting of a namespace can stand under <code>settings</code>, with the names of <a href="../../proto/argus/settings/v1">proto/argus/settings/v1</a>.</p>
+<p>A provider with a <code>url</code> gets the key that <code>key_env</code> names and no other. So the key of your Anthropic or OpenAI account never goes to another server by accident.</p>
+
+<h3 id="folders-and-sites-that-can-be-read">Folders and sites that can be read</h3>
+<p>People who may add sources can also ask Argus to read a whole folder or a Confluence space (<code>sync_source</code>). They can only name a folder that is in <code>sync_folders</code>, or one inside it. Without that setting no folder can be read. Links that lead out of the folder are not followed.</p>
+<p>Each file becomes a source of its own, named by its path below the folder. Before December 2026 the name was only that of the file. When a file is read again, Argus gives its old source the new name, as long as no other file in the folder has the same file name. If several have it, the old source stays beside the new ones, and you can delete it under <strong>Sources</strong>. A file that cannot be read does not stop the others: the answer lists it under <code>failed</code>.</p>
+<p>A Confluence site has to be on the public internet with <code>https://</code>, unless <code>automations.private_hosts</code> is true.</p>
+
+<h3 id="where-search-lives">Where search lives</h3>
+<p><code>search_url</code> is <code>opensearch+http://host:9200</code> or <code>opensearch+https://user:password@host</code>. Without it Argus looks for OpenSearch on this machine, where <code>docker compose up -d opensearch</code> starts it. With <code>ARGUS_DATABASE_URL=memory://</code> search is in memory too.</p>
+<p>OpenSearch holds copies only. Postgres keeps everything, and Argus builds the copies again when they are gone. Each database has indexes of its own, so several can use one OpenSearch. <code>?prefix=</code> at the end of the address names them by hand. Do that when you copy a database and use both.</p>
+<p><code>memory://</code> needs no OpenSearch, also beside Postgres. Then every start builds the search index again, and all of it has to fit in memory.</p>
+
+<h3 id="one-value-for-one-run">One value for one run</h3>
+<p><code>--set path=value</code> puts one value on top of the file. The value can be a list or a map too:</p>
+<pre><code class="language-bash">argus demo --set settings.extraction.backend=model --set models.budget_usd=2
+argus serve --set 'models.routes={generate: [anthropic, openai]}'
+</code></pre>
+
+<h2 id="stopping">Stopping</h2>
+<p>When <code>argus serve</code> is told to stop, it takes no new requests and gives open ones up to 8 seconds to end. Then it gives running jobs up to 15 seconds. A job that is still running is tried again later. Together that is at most 23 seconds, which fits the 30 seconds that Kubernetes waits by default (<code>terminationGracePeriodSeconds</code>).</p>
+
+<h2 id="size-of-a-request">Size of a request</h2>
+<table>
+<thead><tr><th>Request</th><th>Largest body</th></tr></thead>
+<tbody>
+<tr><td>A file for <code>/ui/uploads</code></td><td><code>uploads.max_mb</code> of the namespace</td></tr>
+<tr><td><code>POST /documents</code></td><td>4 MB and twice <code>uploads.max_mb</code></td></tr>
+<tr><td>Any other REST route, <code>/mcp</code></td><td>4 MB</td></tr>
+<tr><td>A call over a contract</td><td>32 MB a message. For <code>IngestService</code> it is 4 MB and twice <code>uploads.max_mb</code> of the file when that is more. Larger files go through <code>Upload</code>, in chunks.</td></tr>
+</tbody>
+</table>
+
+<h2 id="for-tests">For tests</h2>
+<table>
+<thead><tr><th>Variable</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>ARGUS_TEST_DATABASE_URL</code></td><td>A Postgres server where each test makes and drops its own schema. Without it the tests run in memory, and the few that check Postgres itself are skipped.</td></tr>
+<tr><td><code>ARGUS_TEST_OS_URL</code></td><td>An OpenSearch for the tests of search, such as <code>opensearch+http://localhost:59201</code> (<code>make search</code>). Without it they are skipped.</td></tr>
+<tr><td><code>ARGUS_UPDATE_CONTRACTS</code></td><td><code>1</code> records the golden HTTP cases of <code>contracts/conformance</code> again after an intended change.</td></tr>
+</tbody>
+</table>

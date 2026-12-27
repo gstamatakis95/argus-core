@@ -1,4 +1,4 @@
-// The diagrams of docs/ontology-versions.md: how an ontology is read and written without replaying its history.
+// The diagrams of docs/pages/ontology-versions.html: how an ontology is read and written without replaying its history.
 package main
 
 import "github.com/gstamatakis95/argus-core/tools/draw"

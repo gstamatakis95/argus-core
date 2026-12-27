@@ -102,9 +102,10 @@ func TestPage(t *testing.T) {
 	b, seen := Book{"known": {}}, map[string]bool{}
 	good := fmt.Sprintf(Embed, "diagrams", "known", "words")
 	for text, problems := range map[string]int{
-		"![words](diagrams/known.svg)": 1,
-		"![words](img/other.svg)":      0,
-		good:                           0,
+		"![words](diagrams/known.svg)":                  1,
+		"![words](img/other.svg)":                       0,
+		`<img src="../diagrams/known.svg" alt="words">`: 1,
+		good: 0,
 		strings.Replace(good, "1199px", "600px", 1):              1,
 		strings.Replace(good, "known-phone.svg", "known.svg", 1): 1,
 	} {

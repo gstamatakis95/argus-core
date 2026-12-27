@@ -24,7 +24,7 @@ type M = map[string]any
 // PipelineVersion is the pinned version of the pipeline under evaluation.
 const PipelineVersion = "ccl-0.1.0"
 
-// releaseGate is one release gate. docs/quality.md lists them in plain words.
+// releaseGate is one release gate. docs/pages/quality.html lists them in plain words.
 type releaseGate struct {
 	Name, Tier, Kind, Key, Op string
 	Threshold                 any

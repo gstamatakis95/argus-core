@@ -1,4 +1,4 @@
-// The diagrams of docs/answer-tests.md: one run of a dataset, and who sees what of it.
+// The diagrams of docs/pages/answer-tests.html: one run of a dataset, and who sees what of it.
 package main
 
 import "github.com/gstamatakis95/argus-core/tools/draw"

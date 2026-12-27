@@ -1,0 +1,37 @@
+<h1>Numbers, codes and ids</h1>
+<p>Chats and tickets are full of names such as <code>#incident-123</code>, <code>ORD-5512</code> or <code>payments-7f9c4-x2k</code>. Loaded by the thousand, they would bury the few things people care about. Argus treats such a name as a <strong>reference</strong>: one of many things of a class. <em>Incident</em> is the class, and <code>#incident-123</code> is one incident.</p>
+<p>There is nothing to set up. A reference is told by its shape and by how many like it there are, so incidents, orders, devices and pods all work the same way.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/ref-kinds-phone.svg">
+<img src="../diagrams/ref-kinds.svg" alt="Two ways to write incident 123 become one Incident, incident 124 is another, a device with a code is a Device, and a trace id that nobody talks about stays text."></picture>
+
+<h2 id="what-happens-to-a-reference">What happens to a reference</h2>
+<table>
+<thead><tr><th>Step</th><th>What Argus does</th></tr></thead>
+<tbody>
+<tr><td>Which class</td><td>The word before the number names the class when it is a class or type already, or when at least three references in two documents share it. A reference never becomes a class itself</td></tr>
+<tr><td>Which thing</td><td><code>INC-123</code>, <code>#incident-123</code> and <code>incident 123</code> are one incident. A different number or code is always a different thing</td></tr>
+<tr><td>Is it a thing at all</td><td>A random code without a class and without facts, such as a trace id or a commit hash, stays a value in the text. Search still finds it</td></tr>
+</tbody>
+</table>
+<p>Threads about the same incident meet at that incident, so its facts come together from all of them.</p>
+
+<h2 id="many-of-them-on-the-screen">Many of them on the screen</h2>
+<p>From twelve references of one kind in a class, the workbench shows them as one row in <strong>Entities</strong> and one node in <strong>Graph</strong>.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/ref-fold-phone.svg">
+<img src="../diagrams/ref-fold.svg" alt="340 stored incidents that affect Checkout are drawn as one node called Incident (340), linked to Checkout."></picture>
+<img src="../img/workbench/graph-folded.png" alt="The node of forty incidents, with what they are linked to">
+<ul>
+<li><strong>Click the node</strong> to see what its things are linked to most. <strong>Double-click it</strong> to draw them one by one.</li>
+<li><strong>Open the class</strong> in Entities to see what its things share, and a few words on what each one is about.</li>
+<li><strong>Focus on an entity</strong> with a handful of incidents, and they are drawn one by one.</li>
+<li><strong>Type a number</strong> in the filter, and that one is found.</li>
+</ul>
+<p>Over the API nothing is folded unless you ask for it with <code>fold=true</code> on <code>/ui/entities</code> and <code>/ui/instances/graph</code>.</p>
+
+<h2 id="what-it-does-not-do">What it does not do</h2>
+<ul>
+<li>A code without a word before it, such as <code>48213</code> alone, joins no incident. Nothing says what it is.</li>
+<li>Two classes that both use bare numbers stay apart, even when the numbers are equal.</li>
+<li>The rules hold for what is read from now on. A graph that was filled before keeps its entities until its documents are read again.</li>
+</ul>
+<p>The suite <code>references</code> measures all of this on an invented chat, see <a href="../../benchmarks/README.md">the benchmarks</a>.</p>

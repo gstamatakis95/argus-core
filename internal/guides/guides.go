@@ -1,6 +1,7 @@
-// Package guides shows the Markdown guides of docs/ as pages of the running program, at /docs, with a menu and a
-// search. A guide keeps its file name in its address (/docs/time.md), so the links and the pictures in it work as they
-// are written. The public site in site/ shows the same guides with more around them.
+// Package guides shows the guides of docs/pages as pages of the running program, at /docs, with a menu and a search.
+// A guide is an HTML file without the page around it, and keeps its name in its address (/docs/time.html). At
+// /docs/time.md an agent reads the same guide as Markdown. The public site in site/ shows the guides with more around
+// them.
 package guides
 
 import (
@@ -15,12 +16,7 @@ import (
 	"path"
 	"strings"
 
-	"github.com/yuin/goldmark"
-	"github.com/yuin/goldmark/ast"
-	"github.com/yuin/goldmark/extension"
-	"github.com/yuin/goldmark/parser"
-	"github.com/yuin/goldmark/renderer/html"
-	"github.com/yuin/goldmark/text"
+	"golang.org/x/net/html"
 )
 
 // github is where the files are that a guide links to and that are no guide.
@@ -29,10 +25,19 @@ const github = "https://github.com/gstamatakis95/"
 // root is the address of the guides.
 const root = "/docs/"
 
+const (
+	// folder is where the guides are in docs/.
+	folder = "pages"
+	// indexFile is the guide that lists all others.
+	indexFile = "index.html"
+	// listMark is the element of the index that the list of the guides takes the place of.
+	listMark = "<argus-guides></argus-guides>"
+)
+
 //go:embed page.html
 var pageHTML string
 
-// layout is the page around a guide.
+// layout is the page around a guide, and holds the list of all guides as the template "list".
 var layout = template.Must(template.New("page").Parse(pageHTML))
 
 // Set is the docs/ folder of one repository.
@@ -41,14 +46,13 @@ type Set struct {
 	Folder string
 	// Repository is its name on GitHub.
 	Repository string
-	// Files holds the Markdown files, the pictures they show, and site.json, the menu.
+	// Files holds the guides in pages/, the pictures they show, and site.json, the menu.
 	Files fs.FS
 }
 
 // Handler serves the guides.
 type Handler struct {
 	sets   []*set
-	md     goldmark.Markdown
 	groups []group
 }
 
@@ -71,7 +75,9 @@ type item struct {
 	Label string `json:"label"`
 	Live  string `json:"live"`
 	Href  string `json:"-"`
-	set   *set
+	// Summary is the first sentence of the guide.
+	Summary string `json:"-"`
+	set     *set
 }
 
 // view is what the page shows.
@@ -85,8 +91,7 @@ type view struct {
 
 // New reads the menus. It fails when one names a guide that is not there.
 func New(sets []Set) (*Handler, error) {
-	h := &Handler{md: goldmark.New(goldmark.WithExtensions(extension.GFM),
-		goldmark.WithParserOptions(parser.WithAutoHeadingID()), goldmark.WithRendererOptions(html.WithUnsafe()))}
+	h := &Handler{}
 	for _, one := range sets {
 		s := &set{Set: one, base: path.Join(root, one.Folder) + "/"}
 		s.files = http.StripPrefix(s.base, http.FileServerFS(one.Files))
@@ -115,23 +120,20 @@ func (s *set) menu() ([]group, error) {
 	for _, g := range m.Groups {
 		for i := range g.Pages {
 			p := &g.Pages[i]
-			src, err := fs.ReadFile(s.Files, p.File)
+			nodes, err := s.read(p.File)
 			if err != nil {
 				return nil, err
 			}
-			p.set, p.Href = s, s.base+p.File
-			if p.Label == "" {
-				p.Label = title(src)
-			}
+			p.set, p.Href, p.Summary = s, s.base+p.File, summary(nodes)
+			p.Label = cmp.Or(p.Label, title(nodes))
 		}
 	}
 	return m.Groups, nil
 }
 
-// title is the first heading of a guide.
-func title(src []byte) string {
-	line, _, _ := strings.Cut(string(src), "\n")
-	return strings.TrimPrefix(line, "# ")
+// source is the text of a guide.
+func (s *set) source(file string) ([]byte, error) {
+	return fs.ReadFile(s.Files, path.Join(folder, file))
 }
 
 // ServeHTTP answers with a guide, a picture, what a search finds, or the lists for agents. A guide is a page, and
@@ -142,22 +144,38 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s, file := h.find(r.URL.Path)
-	if s == h.sets[0] && (file == overviewFile || file == everythingFile) {
+	file = cmp.Or(file, indexFile)
+	name, plain := strings.CutSuffix(file, ".md")
+	switch {
+	case s == h.sets[0] && (file == overviewFile || file == everythingFile):
 		h.list(w, file)
-		return
-	}
-	if file != "" && !strings.HasSuffix(file, ".md") {
+	case plain:
+		h.guide(w, s, name+".html", true)
+	case strings.HasSuffix(file, ".html"):
+		w.Header().Set("Vary", "Accept")
+		h.guide(w, s, file, wantsMarkdown(r))
+	default:
 		s.files.ServeHTTP(w, r)
-		return
 	}
-	src, err := fs.ReadFile(s.Files, cmp.Or(file, "README.md"))
+}
+
+// guide sends one guide, as a page or as Markdown. Every folder has the same index, the one of the first.
+func (h *Handler) guide(w http.ResponseWriter, s *set, file string, plain bool) {
+	if file == indexFile {
+		s = h.sets[0]
+	}
+	src, err := s.source(file)
 	if err != nil {
 		h.write(w, http.StatusNotFound, view{Title: "There is no guide here"})
 		return
 	}
-	w.Header().Set("Vary", "Accept")
-	if wantsMarkdown(r) {
-		sendText(w, "text/markdown", h.plain(s, src, here))
+	nodes, err := parse(src)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if plain {
+		sendText(w, "text/markdown", h.markdown(s, nodes, here))
 		return
 	}
 	body, err := h.render(s, src)
@@ -165,7 +183,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	v := view{Title: title(src), Here: r.URL.Path, Body: body, Markdown: here(s, cmp.Or(file, "README.md"))}
+	v := view{Title: title(nodes), Here: s.base + file, Body: body, Markdown: here(s, file)}
 	for _, g := range h.groups {
 		for _, p := range g.Pages {
 			if p.Href == v.Here {
@@ -200,50 +218,67 @@ func (h *Handler) write(w http.ResponseWriter, code int, v view) {
 	_, _ = w.Write(b.Bytes())
 }
 
-// render makes HTML of a guide. Its links lead to a guide here, or else to GitHub.
+// render is the HTML of a guide with links that lead to a guide here, or else to GitHub, and with the list of all
+// guides where it belongs.
 func (h *Handler) render(s *set, src []byte) (template.HTML, error) {
-	doc := h.md.Parser().Parse(text.NewReader(src))
-	err := ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
-		if l, ok := n.(*ast.Link); ok && entering {
-			l.Destination = []byte(h.link(s, string(l.Destination), page))
+	var b, list strings.Builder
+	z := html.NewTokenizer(bytes.NewReader(src))
+	for kind := z.Next(); kind != html.ErrorToken; kind = z.Next() {
+		raw := string(z.Raw())
+		if kind == html.StartTagToken || kind == html.SelfClosingTagToken {
+			raw = h.tag(s, raw, z.Token())
 		}
-		return ast.WalkContinue, nil
-	})
-	if err != nil {
-		return "", err
+		b.WriteString(raw)
 	}
-	var b bytes.Buffer
-	if err := h.md.Renderer().Render(&b, src, doc); err != nil {
+	if err := layout.ExecuteTemplate(&list, "list", h.groups); err != nil {
 		return "", err
 	}
 	//nolint:gosec // The guides are part of the program, nobody else writes them.
-	return template.HTML(b.String()), nil
+	return template.HTML(strings.Replace(b.String(), listMark, list.String(), 1)), nil
 }
 
-// page is the address of a file as a page.
+// tag is an opening tag with its addresses as the page needs them. raw is how the guide writes it.
+func (h *Handler) tag(s *set, raw string, t html.Token) string {
+	changed := false
+	for i, a := range t.Attr {
+		if a.Key == "href" || a.Key == "src" || a.Key == "srcset" {
+			t.Attr[i].Val, changed = h.link(s, a.Val, page), true
+		}
+	}
+	if !changed {
+		return raw
+	}
+	return t.String()
+}
+
+// page is the address of a guide as a page.
 func page(s *set, file string) string {
 	return s.base + file
 }
 
-// link is where a link of a guide leads. at gives the address of a file that is among the guides.
+// link is where a link of a guide leads. at gives the address of another guide.
 func (h *Handler) link(s *set, to string, at func(s *set, file string) string) string {
 	file, anchor, _ := strings.Cut(to, "#")
 	if anchor != "" {
 		anchor = "#" + anchor
 	}
 	for _, other := range h.sets {
-		name, ok := strings.CutPrefix(file, github+other.Repository+"/blob/main/docs/")
-		if ok && other.has(name) {
+		name, ok := strings.CutPrefix(file, github+other.Repository+"/blob/main/docs/"+folder+"/")
+		if ok && other.has(path.Join(folder, name)) {
 			return at(other, name) + anchor
 		}
 	}
 	if file == "" || strings.Contains(file, ":") {
 		return to
 	}
-	if s.has(file) {
-		return at(s, file) + anchor
+	file = path.Join(folder, file)
+	if !s.has(file) {
+		return github + s.Repository + "/blob/main/" + path.Join("docs", file) + anchor
 	}
-	return github + s.Repository + "/blob/main/" + path.Join("docs", file) + anchor
+	if name, ok := strings.CutPrefix(file, folder+"/"); ok {
+		return at(s, name) + anchor
+	}
+	return s.base + file
 }
 
 // has says whether a file is among the guides and pictures.

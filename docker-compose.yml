@@ -66,7 +66,7 @@ services:
   argus:
     build: .
     # To read with Claude add: --set, settings.extraction.backend=model, and set ANTHROPIC_API_KEY.
-    # docs/configuration.md has every setting and the other providers.
+    # docs/pages/configuration.html has every setting and the other providers.
     command: [demo, --set, "search_url=opensearch+http://opensearch:9200"]
     depends_on:
       postgres: {condition: service_healthy}

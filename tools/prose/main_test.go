@@ -25,11 +25,34 @@ func TestMarkdown(t *testing.T) {
 	}
 }
 
+// TestPage checks that the code of a guide is skipped, and that its lines keep their numbers.
+func TestPage(t *testing.T) {
+	got := page("<p>a</p>\n<pre><code>x; y\nz;</code></pre>\n<p>b; c</p>")
+	if len(got) != 4 || Bad(got[1].text) || Bad(got[2].text) || !Bad(got[3].text) || got[3].number != 4 {
+		t.Errorf("got %v", got)
+	}
+}
+
+// TestFaults checks what is found wrong in the HTML of a guide.
+func TestFaults(t *testing.T) {
+	if got := faults("<h1>A</h1>\n<h2 id=\"b\">B</h2>\n<p><strong>C</strong></p>\n"); len(got) != 0 {
+		t.Errorf("a good guide has %q", got)
+	}
+	bad := `<h1>A</h1><h2>no id</h2><div>x</div><h3 id="a">A</h3><h3 id="a">A</h3><p><strong>open</p>`
+	if got := faults(bad); len(got) != 4 {
+		t.Errorf("four faults read as %q", got)
+	}
+	if !isGuide("docs/pages/time.html") || isGuide("workbench/app/index.html") {
+		t.Error("only docs/pages holds guides")
+	}
+}
+
 // TestDead checks that a missing file is reported and that addresses and anchors are left alone.
 func TestDead(t *testing.T) {
-	got := dead("main.go", "[a](main_test.go) [b](gone.md#x) [c](https://x.org) [d](#top)")
-	if len(got) != 1 || got[0] != "gone.md" {
-		t.Errorf("got %v, want gone.md", got)
+	got := dead("main.go", "[a](main_test.go) [b](gone.md#x) [c](https://x.org) [d](#top) "+
+		`<a href="lost.html#x"><img src="main.go"></a>`)
+	if len(got) != 2 || got[0] != "gone.md" || got[1] != "lost.html" {
+		t.Errorf("got %v, want gone.md and lost.html", got)
 	}
 }
 

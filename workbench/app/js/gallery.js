@@ -1,4 +1,4 @@
-// Every shared part on one page, with the rule for it. Open #/parts. docs/design.md explains the rules at length.
+// Every shared part on one page, with the rule for it. Open #/parts. docs/pages/design.html explains the rules at length.
 import { html, act, toast, Empty, Skeleton, Status, StatusFilter, Menu, STATUSES, Conf, Pager } from "./ui.js"
 import { PageHead, KeysButton, askFirst, askText, useKeys } from "./parts.js"
 

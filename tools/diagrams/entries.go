@@ -1,4 +1,4 @@
-// The diagrams of docs/entries.md: how a large body of dated entries comes in, holds and is asked.
+// The diagrams of docs/pages/entries.html: how a large body of dated entries comes in, holds and is asked.
 package main
 
 import "github.com/gstamatakis95/argus-core/tools/draw"

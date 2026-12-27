@@ -1,4 +1,4 @@
-// Browser test for what every screen has in common, see docs/design.md: one title, the shared header, at most one main
+// Browser test for what every screen has in common, see docs/pages/design.html: one title, the shared header, at most one main
 // action in it, named buttons, no sideways scrolling, a menu that fits a laptop. Then the parts themselves: tabs, the
 // search box as a way to a screen, keys, questions, and Undo.
 //
