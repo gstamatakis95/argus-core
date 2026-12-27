@@ -79,7 +79,7 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 <rect class="box agent" x="430" y="538" width="236" height="54" rx="8"/>
 <text class="strong" x="444" y="570">everyone</text>
 <rect class="box quiet" x="680" y="538" width="250" height="54" rx="8"/>
-<text class="strong" x="694" y="570">access.Authorizer</text>
+<text class="strong" x="694" y="570">access.Engine</text>
 <text class="strong" x="30" y="637">Telemetry</text>
 <rect class="box store" x="180" y="604" width="236" height="54" rx="8"/>
 <text class="strong" x="194" y="636">Datadog</text>
