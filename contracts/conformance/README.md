@@ -29,7 +29,7 @@ order does.
 ## Run
 
 ```bash
-go test ./internal/rest -run TestConformance                            # needs ARGUS_TEST_DATABASE_URL
+go test ./internal/rest -run TestConformance                            # in memory, or on ARGUS_TEST_DATABASE_URL
 ARGUS_UPDATE_CONTRACTS=1 go test ./internal/rest -run TestConformance   # record again, the diff is the review
 ```
 
