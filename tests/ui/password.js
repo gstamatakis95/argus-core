@@ -11,7 +11,9 @@ const fs = require("fs")
 const base = process.argv[2] || "http://127.0.0.1:8766"
 const shots = process.argv[3]
 // The same Argus under a name that is not this machine's.
-const away = base.replace(/\/\/[^:/]+/, "//argus.test")
+const away = base.replace(/\/\/[^:/]+/, "//argus.internal")
+// A name that anybody can own, and lead to this machine.
+const foreign = base.replace(/\/\/[^:/]+/, "//argus.test")
 let failed = 0
 const check = (name, ok, detail = "") => {
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : " " + detail}`)
@@ -40,7 +42,7 @@ async function person(browser, at) {
 }
 
 async function main() {
-  const browser = await chromium.launch({ args: ["--host-resolver-rules=MAP argus.test 127.0.0.1"] })
+  const browser = await chromium.launch({ args: ["--host-resolver-rules=MAP argus.internal 127.0.0.1, MAP argus.test 127.0.0.1"] })
 
   // ---- the first page ----
   const admin = await person(browser, base)
@@ -100,6 +102,11 @@ async function main() {
   await admin.click(".modal .btn.primary")
   await admin.waitForSelector(".modal", { state: "detached" })
   check("a new password signs her out", await ann.evaluate(() => fetch("/ui/graph").then(r => r.status)) === 401)
+
+  // ---- a name that another site may own ----
+  const other = await person(browser, foreign)
+  await other.signIn("admin", "admin")
+  check("the first password is refused there, and says why", /works only at localhost/.test(await other.textContent("[role=alert]")), await other.textContent("[role=alert]"))
 
   // ---- where others can reach it ----
   const far = await person(browser, away)
