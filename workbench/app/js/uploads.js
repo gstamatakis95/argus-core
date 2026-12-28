@@ -3,8 +3,8 @@
 // is live as soon as it exists. The tray only reports what stage each file is at.
 import { named, html, useState, useEffect, useRef, api, bus, href, plural, toast, timeView, baseHeaders, when, can } from "./ui.js"
 
-const FALLBACK = ["pdf", "docx", "pptx", "xlsx", "xlsm", "csv", "tsv", "md", "markdown", "txt", "text", "html", "htm", "xhtml", "vtt", "srt", "json"]
-const KIND = { pdf: "PDF", docx: "Word", pptx: "Slides", xlsx: "Excel", xlsm: "Excel", csv: "CSV", tsv: "TSV", md: "Markdown", markdown: "Markdown", txt: "Text", text: "Text", html: "Web page", htm: "Web page", xhtml: "Web page", vtt: "Subtitles", srt: "Subtitles", json: "JSON" }
+const FALLBACK = ["pdf", "docx", "pptx", "xlsx", "xlsm", "csv", "tsv", "md", "markdown", "txt", "text", "html", "htm", "xhtml", "vtt", "srt", "json", "jsonl", "ndjson"]
+const KIND = { pdf: "PDF", docx: "Word", pptx: "Slides", xlsx: "Excel", xlsm: "Excel", csv: "CSV", tsv: "TSV", md: "Markdown", markdown: "Markdown", txt: "Text", text: "Text", html: "Web page", htm: "Web page", xhtml: "Web page", vtt: "Subtitles", srt: "Subtitles", json: "JSON", jsonl: "JSON", ndjson: "JSON" }
 const ext = name => (/\.([^.\\/]+)$/.exec(name || "") || [, ""])[1].toLowerCase()
 export const fileKind = name => KIND[ext(name)] || ext(name).toUpperCase()
 const sizeOf = n => n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : n >= 1024 ? Math.round(n / 1024) + " KB" : n + " B"
@@ -64,9 +64,9 @@ function finished() {
   const done = mine.filter(i => i.u && i.u.status === "done")
   const fresh = done.filter(i => !i.u.duplicate && !i.u.pending), dup = done.filter(i => i.u.duplicate).length, held = done.filter(i => i.u.pending).length
   const bad = mine.length - done.length
-  const facts = fresh.reduce((a, i) => a + (i.u.facts || 0), 0)
+  const sum = key => fresh.reduce((a, i) => a + (i.u[key] || 0), 0), facts = sum("facts"), records = sum("records")
   const parts = []
-  if (fresh.length) parts.push(`${plural(fresh.length, "file")} read: ${plural(facts, "fact")} added`)
+  if (fresh.length) parts.push(`${plural(fresh.length, "file")} read: ${records ? `${plural(records, "record")}${facts ? ` and ${plural(facts, "fact")}` : ""}` : plural(facts, "fact")} added`)
   if (dup) parts.push(`${dup} already here`)
   if (held) parts.push(`${held} stored until there is an ontology`)
   if (bad) parts.push(`${bad} could not be read`)
@@ -138,7 +138,7 @@ function addFiles(files, { quietSkips = 0 } = {}) {
     const it = { key: Math.random().toString(36).slice(2), name: f.name, size: f.size, phase: "waiting", pct: 0, id: null, u: null, error: null }
     if (!S.accepts.includes(ext(f.name))) {
       it.phase = "refused"
-      it.error = `${ext(f.name) ? "." + ext(f.name) + " files are" : "Files without an extension are"} not read. PDF, Word, slides, spreadsheets, Markdown, text, web pages and transcripts are.`
+      it.error = `${ext(f.name) ? "." + ext(f.name) + " files are" : "Files without an extension are"} not read. PDF, Word, slides, spreadsheets, Markdown, text, web pages, JSON and transcripts are.`
     }
     else if (!f.size) {
       it.phase = "refused"
@@ -271,6 +271,7 @@ function line(it) {
   if (it.phase === "sending") return `Sending, ${it.pct}%`
   const u = it.u
   if (u.status === "failed") return u.error || "Could not be read"
+  if (u.status === "done" && u.records) return `${plural(u.records, "record")}. Every field can be searched and filtered.`
   if (u.status === "done") return u.pending ? "Stored. Waiting for an ontology to read it against." : u.duplicate ? `Already here, nothing new to read. ${plural(u.facts || 0, "fact")} came from it.`
     : `${plural(u.facts || 0, "fact")} about ${plural(u.entities || 0, "entity", "entities")}${u.revision > 1 ? `, revision ${u.revision}` : ""}`
   return { queued: "Waiting for its turn", reading: "Reading the file", schema: "Looking for new classes and properties", facts: "Extracting facts", linking: "Facts are in. Finishing the batch" }[u.stage] || "Working"
@@ -286,7 +287,7 @@ function UploadRow({ it }) {
       ${tone === "run" && html`<div class="steps" role="progressbar" aria-valuemin="0" aria-valuemax="4" aria-valuenow=${step} aria-label="Progress of ${it.name}">
         ${STEPS.map((s, k) => html`<i class=${k < step ? "done" : k === step ? "now" : ""} title=${s}>${k === 0 && step === 0 && it.phase === "sending" ? html`<b style="width:${it.pct}%"></b>` : null}</i>`)}</div>`}
       ${u && u.note && u.status === "done" && !u.pending && html`<div class="msg dim">${u.note}</div>`}</div>
-    ${u && u.doc_id && u.status === "done" ? html`<a class="btn sm" href=${href("sources", u.doc_id)}>Open</a>` : html`<span class="size num">${sizeOf(it.size || 0)}</span>`}
+    ${u && u.doc_id && u.status === "done" ? html`<a class="btn sm" href=${href("sources", u.doc_id)}>Open</a>` : u && u.records && u.status === "done" ? html`<a class="btn sm" href=${href("records")}>Open</a>` : html`<span class="size num">${sizeOf(it.size || 0)}</span>`}
   </li>`
 }
 
@@ -343,7 +344,7 @@ export function RecentUploads() {
       const tone = toneOf(it)
       const read = u.doc_id && u.status === "done"
       return html`<tr key=${u.id}><td style="width:1%"><span class="tag">${fileKind(u.name)}</span></td>
-        <td>${read ? html`<a class="name" href=${href("sources", u.doc_id)}>${u.title || u.name}</a>` : html`<span class="name">${u.name}</span>`}
+        <td>${read ? html`<a class="name" href=${href("sources", u.doc_id)}>${u.title || u.name}</a>` : u.records && u.status === "done" ? html`<a class="name" href=${href("records")}>${u.name}</a>` : html`<span class="name">${u.name}</span>`}
           ${read && u.title && u.title !== u.name && html`${" "}<span class="dim small">${u.name}</span>`}</td>
         <td class="upstate ${tone}">${line(it)}</td><td class="dim small nowrap">${named(u.by)}, ${when(u.at)}</td></tr>`
     })}</tbody></table></div>`

@@ -287,10 +287,25 @@ func Named(fields []Field, names []string) (Field, bool) {
 	return Field{}, false
 }
 
-// When is what a record says about when it happened, empty when it does not.
+var (
+	past   = regexp.MustCompile(`(_at|At|[Tt]ime|[Dd]ate|[Tt]imestamp)$`)
+	coming = regexp.MustCompile(`(?i)due|expir|end|until|birth|deadline|next|valid|plan|schedul|renew`)
+	day    = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}`)
+)
+
+// When is what a record says about when it happened, empty when it does not. Without a field of a usual name it is the
+// first one that is named like a moment of the past and holds a date, such as detected_at.
 func When(fields []Field) string {
-	f, _ := Named(fields, happened)
-	return f.Value
+	if f, ok := Named(fields, happened); ok {
+		return f.Value
+	}
+	for _, f := range fields {
+		name := Last(f.Path)
+		if strings.Count(f.Path, ".") < 2 && past.MatchString(name) && !coming.MatchString(name) && day.MatchString(f.Value) {
+			return f.Value
+		}
+	}
+	return ""
 }
 
 // Title is what a record is called, empty when it does not say.

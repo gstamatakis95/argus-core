@@ -238,6 +238,7 @@ func (v *view) thingRules() []Rule {
 			best[c.of] = c
 		}
 	}
+	order = slices.DeleteFunc(order, func(of string) bool { return v.part(best, of) })
 	slices.SortStableFunc(order, func(a, b string) int {
 		x, y := best[a], best[b]
 		return cmp.Or(cmp.Compare(y.f.in, x.f.in), cmp.Compare(y.f.repeats(), x.f.repeats()))
@@ -248,6 +249,19 @@ func (v *view) thingRules() []Rule {
 		out = append(out, Rule{Field: c.f.path, Goes: thing, Name: c.class})
 	}
 	return out
+}
+
+// part tells whether a candidate lies in the object of another one and is always the same for it, such as the system of
+// a host. It says something about that thing then and is none of its own.
+func (v *view) part(best map[string]candidate, of string) bool {
+	path := best[of].f.path
+	for other, c := range best {
+		if other != of && record.Parent(c.f.path) == other && strings.HasPrefix(path, other+".") &&
+			v.settled(c.f.path, path) {
+			return true
+		}
+	}
+	return false
 }
 
 // names tells whether a field names a thing, and which.
@@ -306,7 +320,7 @@ func (f *seen) are(form *regexp.Regexp) bool {
 	return len(f.values) > 0
 }
 
-// aboutRules finds what the object of a thing says about it: the fields beside its name that have the same value
+// aboutRules finds what the object of a thing says about it: the fields in it that have the same value
 // whenever the thing comes again.
 func (v *view) aboutRules(t Rule, have []Rule) []Rule {
 	object := record.Parent(t.Field)
@@ -318,14 +332,23 @@ func (v *view) aboutRules(t Rule, have []Rule) []Rule {
 		if len(out) == mostAbout {
 			break
 		}
-		if record.Parent(f.path) != object || taken(have, f.path) || 2*f.in < v.fields[t.Field].in || !f.short() ||
+		if !strings.HasPrefix(f.path, object+".") || taken(have, f.path) || 2*f.in < v.fields[t.Field].in || !f.short() ||
 			f.listed || f.shape() == pb.Shape_SHAPE_DATE || !v.settled(t.Field, f.path) {
 			continue
 		}
-		out = append(out, Rule{Field: f.path, Goes: fact, Name: split(record.Last(f.path)), About: t.Field,
+		out = append(out, Rule{Field: f.path, Goes: fact, Name: aboutName(f.path[len(object)+1:]), About: t.Field,
 			Range: f.datatype()})
 	}
 	return out
+}
+
+// aboutName is what a fact about a thing is called, by its path in the object of the thing: os for os.name.
+func aboutName(path string) string {
+	name := split(path)
+	if short := strings.TrimSuffix(name, " name"); strings.Contains(path, ".") {
+		return short
+	}
+	return name
 }
 
 // settled tells whether a field has one value for each value of another one, and some of those come again, so that it

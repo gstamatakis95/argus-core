@@ -86,3 +86,16 @@ func TestRefused(t *testing.T) {
 		t.Error("a document without fields is a record")
 	}
 }
+
+// TestWhenARecordHappened looks for the date of a record under names that nobody listed.
+func TestWhenARecordHappened(t *testing.T) {
+	for want, fields := range map[string][]Field{
+		"2026-12-01": {{Path: "due_date", Value: "2027-01-01"}, {Path: "detectedAt", Value: "2026-12-01"}},
+		"2026-12-02": {{Path: "detected_at", Value: "2026-12-01"}, {Path: "timestamp", Value: "2026-12-02"}},
+		"":           {{Path: "expiry_date", Value: "2027-01-01"}, {Path: "uptime", Value: "33"}},
+	} {
+		if got := When(fields); got != want {
+			t.Errorf("%v happened %q, want %q", fields, got, want)
+		}
+	}
+}
