@@ -332,7 +332,8 @@ func (v *view) aboutRules(t Rule, have []Rule) []Rule {
 		if len(out) == mostAbout {
 			break
 		}
-		if !strings.HasPrefix(f.path, object+".") || taken(have, f.path) || 2*f.in < v.fields[t.Field].in || !f.short() ||
+		if !strings.HasPrefix(f.path, object+".") || taken(have, f.path) || 2*f.in < v.fields[t.Field].in ||
+			!f.short() ||
 			f.listed || f.shape() == pb.Shape_SHAPE_DATE || !v.settled(t.Field, f.path) {
 			continue
 		}

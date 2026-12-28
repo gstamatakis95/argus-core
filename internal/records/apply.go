@@ -214,7 +214,7 @@ func (k *kind) fill(e *Entry, repeated bool) {
 	}
 	e.Class = k.class
 	k.call(e, by[k.nameField], fields, body, repeated)
-	paths := map[string][]string{} // of the things, by rule
+	paths := map[string][]string{}
 	places := map[string][]int{}
 	for _, r := range k.rules {
 		if !r.Thing() || r.Out {

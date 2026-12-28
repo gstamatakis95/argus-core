@@ -386,7 +386,7 @@ func TestLoadedEntriesWithData(t *testing.T) {
 	src := told{{ID: "note", Text: "Nothing happened."}}
 	for n := range 5 {
 		src = append(src, entries.Entry{ID: fmt.Sprintf("S-%d", n), HappenedAt: fmt.Sprintf("2026-12-0%d", n+1),
-			Text: "The night shift looked at the sensor and found nothing that would explain the reading of the evening.",
+			Text: "The night shift looked at the sensor and found nothing that would explain the evening reading.",
 			Data: map[string]any{"device_id": fmt.Sprintf("dev-%d", n%2), "status": []string{"ok", "down"}[n%2]}})
 	}
 	ctx := scope.With(t.Context(), scope.Default)

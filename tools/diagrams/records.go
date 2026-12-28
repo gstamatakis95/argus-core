@@ -24,7 +24,8 @@ func recordPaths() *canvas {
 	c := draw.New(960, 400, "What becomes of a record with hundreds of fields")
 	r := c.Box(30, 120, 250, 118, draw.Source, recordOne, "alert ALR-1205", "295 fields")
 	for i, w := range recordWays {
-		b := c.Box(470, 30+float64(i)*102, 460, 90, []draw.Tone{draw.Agent, draw.Store, draw.Agent}[i], w[0], w[1], w[2])
+		tone := []draw.Tone{draw.Agent, draw.Store, draw.Agent}[i]
+		b := c.Box(470, 30+float64(i)*102, 460, 90, tone, w[0], w[1], w[2])
 		c.Rule(r.Right(float64(i-1)*30), b.Left(0))
 	}
 	c.Box(30, 344, 900, 40, draw.Plain, recordStay)

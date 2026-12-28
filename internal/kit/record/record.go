@@ -301,7 +301,8 @@ func When(fields []Field) string {
 	}
 	for _, f := range fields {
 		name := Last(f.Path)
-		if strings.Count(f.Path, ".") < 2 && past.MatchString(name) && !coming.MatchString(name) && day.MatchString(f.Value) {
+		if strings.Count(f.Path, ".") < 2 &&
+			past.MatchString(name) && !coming.MatchString(name) && day.MatchString(f.Value) {
 			return f.Value
 		}
 	}

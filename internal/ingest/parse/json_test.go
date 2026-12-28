@@ -43,7 +43,8 @@ func TestJSONFilesBecomeRecords(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if about, ok := record.Of(docs[0].Meta); !ok || !strings.Contains(docs[0].Body, "host.name: web-1") || about.Fields == 0 {
+	about, ok := record.Of(docs[0].Meta)
+	if !ok || !strings.Contains(docs[0].Body, "host.name: web-1") || about.Fields == 0 {
 		t.Errorf("no record: %+v", docs[0])
 	}
 }
