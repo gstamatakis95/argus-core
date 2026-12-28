@@ -39,15 +39,18 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 <path class="flow" d="M787 90L787 119"/>
 <path class="head" d="M0 0L-10 -5.5L-10 5.5Z" transform="translate(787 126) rotate(90)"/>
 <text class="strong" x="30" y="250">Build the graph</text>
-<rect class="box agent" x="190" y="212" width="237.3" height="64" rx="8"/>
+<rect class="box agent" x="190" y="212" width="174.5" height="64" rx="8"/>
 <text class="strong" x="204" y="237.5">extraction</text>
 <text class="body" x="204" y="259.5">learn, then extract</text>
-<rect class="box agent" x="441.3" y="212" width="237.3" height="64" rx="8"/>
-<text class="strong" x="455.3" y="237.5">knowledge</text>
-<text class="body" x="455.3" y="259.5">entities and facts</text>
-<rect class="box agent" x="692.7" y="212" width="237.3" height="64" rx="8"/>
-<text class="strong" x="706.7" y="237.5">clusters</text>
-<text class="body" x="706.7" y="259.5">documents that are alike</text>
+<rect class="box agent" x="378.5" y="212" width="174.5" height="64" rx="8"/>
+<text class="strong" x="392.5" y="237.5">knowledge</text>
+<text class="body" x="392.5" y="259.5">entities and facts</text>
+<rect class="box agent" x="567" y="212" width="174.5" height="64" rx="8"/>
+<text class="strong" x="581" y="237.5">clusters</text>
+<text class="body" x="581" y="259.5">alike documents</text>
+<rect class="box agent" x="755.5" y="212" width="174.5" height="64" rx="8"/>
+<text class="strong" x="769.5" y="237.5">records</text>
+<text class="body" x="769.5" y="259.5">many fields</text>
 <text class="strong" x="30" y="328">Look after it</text>
 <rect class="box people" x="190" y="290" width="237.3" height="64" rx="8"/>
 <text class="strong" x="204" y="315.5">registry</text>

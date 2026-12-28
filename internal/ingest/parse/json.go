@@ -68,7 +68,8 @@ func objectsIn(text string) ([]json.RawMessage, error) {
 			break
 		}
 		if err != nil {
-			line := 1 + strings.Count(text[:min(int(dec.InputOffset()), len(text))], "\n")
+			rest := strings.TrimLeft(text[min(int(dec.InputOffset()), len(text)):], " \t\r\n")
+			line := 1 + strings.Count(text[:len(text)-len(rest)], "\n")
 			return nil, unreadable(fmt.Sprintf("This is not valid JSON (line %d: %s).", line, err.Error()))
 		}
 		out = append(out, unwrapped(v)...)

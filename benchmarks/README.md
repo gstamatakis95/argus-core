@@ -62,6 +62,7 @@ The first column is what the others are compared with, and only scores that diff
 | `saas`, `insurance` | Are the schema and facts read from calls and pages right, grounded and stable? | Extraction scores only |
 | `knowledge` | Are duplicates merged, contradicted facts retired, summaries correct? | Yes |
 | `clusters` | Are the reports of one error grouped together, near twins kept apart, and notes on one subject found from their words? | Yes |
+| `records` | Are JSON records sorted into the right kinds by their fields, and does argus propose the right fields for the graph? | Yes |
 | `references` | Do numbers and codes such as `#incident-123` become one thing each, of the right class, and never a class? | Yes |
 | `search` | Is what answers a question at the top, and does the reranker help? The questions use the words of the ontology, so people who word things differently will see lower scores | Yes |
 | `alignment` | Is the ontology matched to the right schema.org and FIBO terms? | Yes |

@@ -4,7 +4,7 @@
 <img src="../diagrams/entries-load.svg" alt="Your fetch code prints entries. argus load stores them, applies windows and cancellations, and reads the facts with a model, oldest first."></picture>
 
 <h2 id="an-entry">An entry</h2>
-<p>One JSON object a line. Only <code>id</code> and <code>text</code> are needed.</p>
+<p>One JSON object a line. Only <code>id</code> and one of <code>text</code> and <code>data</code> are needed.</p>
 <pre><code class="language-json">{"id": "ev-812", "kind": "event", "title": "Billing changes hands",
  "text": "Jonas Weber takes over the billing service from Maria Lopez.",
  "people": ["Jonas Weber", "Maria Lopez"], "tags": ["billing", "ownership"],
@@ -19,7 +19,7 @@
 <tr><td><code>valid_from</code>, <code>valid_to</code></td><td>The window in which it holds. <code>valid_to</code> is the first moment it no longer holds. Without them it holds from <code>happened_at</code> on, with no end</td></tr>
 <tr><td><code>people</code>, <code>tags</code></td><td>Searched and read together with the text</td></tr>
 <tr><td><code>cancels</code></td><td>The entries it cancels, see below</td></tr>
-<tr><td><code>data</code></td><td>Anything else. It is kept and not read</td></tr>
+<tr><td><code>data</code></td><td>Fields of any kind, also nested. The entry is then <a href="records.html">a record</a>: each field can be filtered, and you choose which ones go to the graph</td></tr>
 </tbody>
 </table>
 <p>Every time is a day, or an instant with its zone, such as <code>2026-04-01T09:30:00Z</code>. An entry with a time that is none, or with an end before its start, is refused by name. The rest of the load goes on.</p>

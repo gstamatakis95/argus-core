@@ -1,0 +1,85 @@
+<h1>Documents with many fields</h1>
+<p>Many systems export one big JSON object for each thing: an alert, an invoice, a ticket. Argus calls such a document a <strong>record</strong> and keeps it whole. You need not say which fields there are, and they may differ from one record to the next.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/record-paths-phone.svg">
+<img src="../diagrams/record-paths.svg" alt="One record goes three ways: every field can be filtered, the chosen fields become things and facts of the graph, and long text is read like a document"></picture>
+<p>None of this needs a language model. Only long text is read by one, if you have one.</p>
+
+<h2 id="add-records">Add records</h2>
+<p>Drop a <code>.json</code>, <code>.jsonl</code> or <code>.ndjson</code> file on any screen of the workbench. Each of these is understood:</p>
+<table>
+<thead><tr><th>In the file</th><th>What it becomes</th></tr></thead>
+<tbody>
+<tr><td>One object</td><td>One record</td></tr>
+<tr><td>One object a line, or a list of objects</td><td>A record for each</td></tr>
+<tr><td>An object that holds nothing but one list, such as <code>{"alerts": [...]}</code></td><td>A record for each item of the list</td></tr>
+</tbody>
+</table>
+<p>A file has up to 10,000 records. For more, or to fetch them from a system of yours, use <code>argus load</code> and put the fields under <code>data</code>, see <a href="entries.html">Loading many entries</a>.</p>
+
+<h2 id="filter-by-any-field">Filter by any field</h2>
+<p>Open <strong>Sources</strong> and then <strong>Records</strong>. Pick a field, a test and a value. All filters have to hold, and they are part of the address, so a link shows the same records.</p>
+<img src="../img/records/01-records.png" alt="The records screen with a filter row, a choice of kind, and a table with a column for each field">
+<table>
+<thead><tr><th>Test</th><th>Holds when</th></tr></thead>
+<tbody>
+<tr><td>is, is not</td><td>The value is the same, letter for letter. "Is not" also finds records without the field</td></tr>
+<tr><td>contains</td><td>The words are somewhere in the value, in large or small letters</td></tr>
+<tr><td>is from, is up to</td><td>The number or the date lies on that side, itself included</td></tr>
+<tr><td>is there, is not there</td><td>The record has the field, or has not</td></tr>
+</tbody>
+</table>
+<ul>
+<li>A field inside an object is written with dots: <code>host.name</code>. All places of a list count as one: <code>items[].price</code>.</li>
+<li>Leave the field empty to look for a value in any field.</li>
+<li>The search box and <a href="ask-and-search.html">Ask</a> find the values too, because the fields are the text of the document.</li>
+</ul>
+
+<h2 id="kinds">Kinds of records</h2>
+<p>Records with about the same fields are of one kind. Argus finds the kinds by itself, from three records on. A field that only some records have does not keep them apart.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/record-kinds-phone.svg">
+<img src="../diagrams/record-kinds.svg" alt="Two alerts and two invoices with slightly different fields form the kinds Alert and Invoice. A record about a paint is of no kind"></picture>
+<p>To make a kind of a record that is in none, open it and press <strong>Make a kind of it</strong>. Others like it join.</p>
+
+<h2 id="what-goes-to-the-graph">What goes to the graph</h2>
+<p>Each record of a kind is an entity. For each field you choose one of three places:</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/record-mapping-phone.svg">
+<img src="../diagrams/record-mapping.svg" alt="Five fields with the rule of each. Host and user become things linked to the alert, the system is a fact about the host, the severity a fact about the alert, and the build stays on the record"></picture>
+<ul>
+<li><strong>Names a thing.</strong> A host, a customer, a person. Records that name the same one are linked to the same entity, so the graph connects them.</li>
+<li><strong>Fact.</strong> About the record, such as its severity, or about one of its things, such as the system of a host.</li>
+<li><strong>Stays on the record.</strong> It can be searched and filtered, and that is all most fields need.</li>
+</ul>
+<p>Argus proposes the rules from the names of the fields and from values that come again, and applies them at once. Open the kind to change them:</p>
+<img src="../img/records/04-mapping.png" alt="The page of the kind Alert: its name, and a table of fields with where each goes and what it is called">
+<p>Press <strong>Save the kind</strong> and all its records follow, old and new, in the background. The message offers Undo. Once somebody has changed a kind, Argus leaves its rules alone. <strong>Take it out of the graph</strong> removes what its records added. What people wrote or confirmed stays.</p>
+<p>A kind waits for you before anything goes to the graph when <code>extraction.read_new</code> is <code>none</code> or <code>review.mode</code> is <code>gated</code>, see <a href="configuration.html">the settings</a>.</p>
+
+<h2 id="when-a-record-changes">When a record changes</h2>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/record-change-phone.svg">
+<img src="../diagrams/record-change.svg" alt="The severity changes from medium to critical on 20 December. The old fact ends that day, the new one begins, and the host stays"></picture>
+<p>Drop the file again under the same name, or load the entry again with the same id. A new value holds from the date in the record, or from now when the record does not give a later one. Deleting a record takes back what only it said.</p>
+
+<h2 id="over-the-api">Over the API</h2>
+<pre><code class="language-bash">curl -u admin:admin localhost:8080/argus.records.v1.RecordsService/FindRecords \
+  -H 'content-type: application/json' -d '{"filters": [
+    {"field": "host.name", "values": ["web-02"]},
+    {"field": "risk_score", "test": "TEST_FROM", "values": ["80"]}]}'
+</code></pre>
+<table>
+<thead><tr><th>Call</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>FindRecords</code></td><td>The records that pass all filters, and how many there are</td></tr>
+<tr><td><code>GetFields</code></td><td>Which fields there are, and their most frequent values</td></tr>
+<tr><td><code>GetRecord</code></td><td>One record with all of its fields</td></tr>
+<tr><td><code>ListKinds</code>, <code>SetKind</code></td><td>The kinds and their rules. The answer of <code>SetKind</code> has the kind as it was, to set it back</td></tr>
+</tbody>
+</table>
+<p><a href="agents.html">Agents</a> have the same operations, in the area <code>records</code>. Changing a kind needs the right to edit the ontology, because it adds classes and properties.</p>
+
+<h2 id="limits">Limits</h2>
+<ul>
+<li>A record has up to 20,000 fields. The list of fields is made from the newest 1,000 records.</li>
+<li>Records of different files are different records, even with the same id. Two exports under two names that overlap count twice.</li>
+<li>Words for things that Argus does not know, such as <code>consignee</code>, are proposed as facts and not as things. Change that once on the page of the kind.</li>
+<li>Rows of a spreadsheet are read as a table, see <a href="workbench.html#spreadsheets">Spreadsheets</a>, and are not records.</li>
+</ul>

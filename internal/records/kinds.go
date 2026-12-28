@@ -179,6 +179,19 @@ func (s *Service) sortSome(ctx context.Context, st *store.Store) (seen, found in
 	if err != nil {
 		return 0, 0, err
 	}
+	ks, in := group(ks, loose, !s.Graph.Waits(ctx))
+	for _, k := range ks {
+		if err := join(ctx, st, k, in[k]); err != nil {
+			return 0, 0, err
+		}
+		found += len(in[k])
+	}
+	return len(loose), found, nil
+}
+
+// group finds the kind of each record among some kinds, and makes new ones of those that are like none of them. It
+// returns the kinds that got records, and which. A new kind needs enough of them.
+func group(ks []*kind, loose []store.Row, active bool) ([]*kind, map[*kind][]store.Row) {
 	in := map[*kind][]store.Row{}
 	for _, r := range loose {
 		fields := store.Map(r, "fields")
@@ -187,7 +200,7 @@ func (s *Service) sortSome(ctx context.Context, st *store.Store) (seen, found in
 			continue
 		}
 		if k == nil {
-			k = &kind{active: !s.Graph.Waits(ctx), author: argus}
+			k = &kind{active: active, author: argus}
 			ks = append(ks, k)
 		}
 		in[k] = append(in[k], r)
@@ -195,16 +208,32 @@ func (s *Service) sortSome(ctx context.Context, st *store.Store) (seen, found in
 			k.profile.add(fields)
 		}
 	}
-	for _, k := range ks {
-		if len(in[k]) == 0 || k.id == "" && len(in[k]) < enough {
-			continue
-		}
-		if err := join(ctx, st, k, in[k]); err != nil {
-			return 0, 0, err
-		}
-		found += len(in[k])
+	return slices.DeleteFunc(ks, func(k *kind) bool {
+		return len(in[k]) == 0 || k.id == "" && len(in[k]) < enough
+	}), in
+}
+
+// Learned is a kind that argus found by itself: the places of its records in the list, and the rules it proposes.
+type Learned struct {
+	Records []int
+	Rules   []Rule
+}
+
+// Learn finds the kinds of some records and proposes their rules, as the service does, without keeping anything.
+func Learn(all []map[string]any) []Learned {
+	loose := make([]store.Row, len(all))
+	for i, fields := range all {
+		loose[i] = store.Row{"fields": fields, "at": i}
 	}
-	return len(loose), found, nil
+	ks, in := group(nil, loose, true)
+	out := make([]Learned, len(ks))
+	for i, k := range ks {
+		out[i].Rules = look(in[k]).rules()
+		for _, r := range in[k] {
+			out[i].Records = append(out[i].Records, int(store.Int(r, "at")))
+		}
+	}
+	return out
 }
 
 // join puts records into a kind. One that is new gets a name and its rules from them.

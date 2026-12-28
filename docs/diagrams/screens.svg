@@ -27,8 +27,8 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 <text class="strong" x="42" y="106.5">Overview</text>
 <text class="body" x="42" y="128.5">what to do next</text>
 <rect class="box source" x="28" y="160" width="160" height="78" rx="8"/>
-<text class="strong" x="42" y="192.5">Sources</text>
-<text class="body" x="42" y="214.5">calls and files</text>
+<text class="strong" x="42" y="192.5">Sources, Records</text>
+<text class="body" x="42" y="214.5">files and their fields</text>
 <rect class="box source" x="28" y="246" width="160" height="78" rx="8"/>
 <text class="strong" x="42" y="278.5">Connect an agent</text>
 <text class="body" x="42" y="300.5">a name and a token</text>

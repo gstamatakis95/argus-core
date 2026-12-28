@@ -4,8 +4,10 @@
 package rest
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
+	"iter"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -23,8 +25,10 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/load"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/records"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/entries"
 )
 
 // recorded calls RecordsService, reads the answer into out and returns the status.
@@ -356,4 +360,42 @@ func TestAKindWaitsForAPerson(t *testing.T) {
 		Records[0].Id), set) == http.StatusOK, "no kind")
 	l.follow()
 	l.want(set.Kind.Records == 2 && set.Kind.NameField == "name" && l.kinds().Unsorted == 0, "kind: %v", set.Kind)
+}
+
+// told is a source of entries with fields.
+type told []entries.Entry
+
+// Name is the name of the source.
+func (told) Name() string { return "sensors" }
+
+// Entries hands them out.
+func (s told) Entries(context.Context, string) iter.Seq2[entries.Entry, error] {
+	return func(yield func(entries.Entry, error) bool) {
+		for _, e := range s {
+			if !yield(e, nil) {
+				return
+			}
+		}
+	}
+}
+
+// TestLoadedEntriesWithData loads entries whose data are fields, beside one with text alone.
+func TestLoadedEntriesWithData(t *testing.T) {
+	d, srv := serve(t)
+	l := client{t: t, d: d, srv: srv}
+	src := told{{ID: "note", Text: "Nothing happened."}}
+	for n := range 5 {
+		src = append(src, entries.Entry{ID: fmt.Sprintf("S-%d", n), HappenedAt: fmt.Sprintf("2026-12-0%d", n+1),
+			Text: "The night shift looked at the sensor and found nothing that would explain the reading of the evening.",
+			Data: map[string]any{"device_id": fmt.Sprintf("dev-%d", n%2), "status": []string{"ok", "down"}[n%2]}})
+	}
+	ctx := scope.With(t.Context(), scope.Default)
+	got, err := load.Run(ctx, d, src, load.Options{StoreOnly: true})
+	l.want(err == nil && got.Refused == 0, "loaded %+v, %v", got, err)
+	found := l.find(`{"field":"device_id","values":["dev-1"]}`)
+	l.want(found.Total == 2 && found.Records[0].Date[:10] == "2026-12-04", "found %v", found)
+	l.want(l.find("").Total == 5, "records: %v", l.find(""))
+	l.has("S-1 | device | dev-1", "S-1 | status | down")
+	todo, err := d.Extraction.Follow(ctx)
+	l.want(err == nil, "%v %v", todo, err)
 }
