@@ -22,6 +22,9 @@ func PassageRow(d documents.Document, p documents.Passage) search.Doc {
 	out := about(d)
 	out["id"], out["doc_id"], out["idx"] = p.ID, p.DocID, p.Idx
 	out["start"], out["end"], out["text"] = p.Start, p.End, p.Text
+	if p.TableHeader != "" {
+		out["table_header"] = p.TableHeader
+	}
 	return out
 }
 

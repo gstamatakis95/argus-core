@@ -291,7 +291,7 @@ func (t *toolbox) readAround(in asked) ([]int, error) {
 	var rows []map[string]any
 	for _, p := range got[max(0, at-1):min(len(got), at+2)] {
 		rows = append(rows, map[string]any{"id": p.ID, "doc_id": p.DocID, "start": p.Start, "text": p.Text,
-			"label": string(q.DocTitle)})
+			"table_header": p.TableHeader, "label": string(q.DocTitle)})
 	}
 	return t.e.hits(rows, dates), nil
 }

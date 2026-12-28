@@ -102,7 +102,8 @@ func (r Reader) listed(ctx context.Context, q documents.Query) (int, error) {
 	return len(got), err
 }
 
-// Passages reads the passages of documents, nil for every document. A document List leaves out has none.
+// Passages reads the passages of documents, nil for every document, each with the header row of a table it goes on
+// with. A document List leaves out has none.
 func (r Reader) Passages(ctx context.Context, docIDs []string, segments bool) ([]documents.Passage, error) {
 	open, err := r.List(ctx, documents.Query{IDs: docIDs})
 	if err != nil {
@@ -117,7 +118,12 @@ func (r Reader) Passages(ctx context.Context, docIDs []string, segments bool) ([
 	if err != nil {
 		return nil, err
 	}
-	return slices.DeleteFunc(got, func(p documents.Passage) bool { return !ids[p.DocID] }), nil
+	got = slices.DeleteFunc(got, func(p documents.Passage) bool { return !ids[p.DocID] })
+	ps := make([]*documents.Passage, len(got))
+	for i := range got {
+		ps[i] = &got[i]
+	}
+	return got, r.withHeaders(ctx, ps)
 }
 
 // Documents reads documents by id, without their bodies. Ids that do not exist are left out.
@@ -157,12 +163,17 @@ func (r Reader) Search(ctx context.Context, q documents.SearchQuery) ([]document
 		return nil, err
 	}
 	out := got[:0]
+	var ps []*documents.Passage
 	for _, h := range got {
-		if len(h.Document.Readers) == 0 {
-			out = append(out, h)
+		if len(h.Document.Readers) > 0 {
+			continue
+		}
+		out = append(out, h)
+		if h.Passage != nil {
+			ps = append(ps, h.Passage)
 		}
 	}
-	return out, nil
+	return out, r.withHeaders(ctx, ps)
 }
 
 // Refresh brings the store's search index up to date and says how many documents it wrote, none for a store that

@@ -70,6 +70,29 @@ func TestSpokenDaysOfAPassage(t *testing.T) {
 	}
 }
 
+// TestPassageOfALongTable names the columns above a passage that starts inside a table, for a model and in the short
+// piece that an answer by rules quotes.
+func TestPassageOfALongTable(t *testing.T) {
+	const head = "| Account | Plan |"
+	rows := strings.Repeat("| Acme | Summit |\n", 30) + "\nZulu is no customer."
+	hit := map[string]any{"id": "p", "text": rows, "start": 5000, "table_header": head}
+	if got := passageRow(passageOf(hit)); !strings.Contains(got, "<<<\n"+head+"\n…\n| Acme | Summit |\n") {
+		t.Errorf("%q", got)
+	}
+	c := &cites{}
+	c.passage(hit, []string{"acme"})
+	c.passage(hit, []string{"no customer"})
+	c.passage(map[string]any{"text": head + "\n" + rows}, []string{"nothing"})
+	for i, want := range []string{head, head, ""} {
+		if q := c.list[i].Evidence[0]; string(q.Context) != want {
+			t.Errorf("piece %d has the columns %q, want %q", i, q.Context, want)
+		}
+	}
+	if q := c.list[0].Evidence[0]; q.Start != 5000 {
+		t.Errorf("the piece starts at %d", q.Start)
+	}
+}
+
 // TestDayOfTheSource tells a start that a source states from the day on which something was only said.
 func TestDayOfTheSource(t *testing.T) {
 	f := factview.Cited{Fact: factview.Fact{ID: "a1", Value: "Slack", AssertionStatus: "asserted",

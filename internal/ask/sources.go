@@ -45,12 +45,13 @@ func passageOf(x map[string]any) Citation {
 	title, text := s(x["label"]), s(x["text"])
 	c := Citation{Kind: kindPassage, Role: "source", ID: s(x["id"]), Text: orStr(title, "source"), EvidenceCount: 1,
 		Evidence: []Quote{{Quote: strings.TrimSpace(text), DocID: s(x["doc_id"]), DocTitle: loose.Text(title),
-			Start: intOf(x["start"]), End: intOf(x["end"])}}}
+			Start: intOf(x["start"]), End: intOf(x["end"]), Context: loose.Text(s(x["table_header"]))}}}
 	c.from, c.to = s(x["valid_from"]), s(x["valid_to"])
 	return c
 }
 
-// passageRow is one numbered passage for the model writer.
+// passageRow is one numbered passage for the model writer. One that starts in the middle of a table has the header row
+// of that table above it.
 func passageRow(c Citation) string {
 	held := "no date"
 	if c.from != "" {
@@ -63,7 +64,11 @@ func passageRow(c Citation) string {
 	if c.dated != "" {
 		name += " (dated " + dayOf(c.dated).Format("Monday 2 January 2006") + ")"
 	}
-	return fmt.Sprintf("[%d] passage | %s | %s\n<<<\n%s\n>>>%s", c.N, name, held, c.Evidence[0].Quote, spoken(c))
+	text := c.Evidence[0].Quote
+	if head := string(c.Evidence[0].Context); head != "" {
+		text = head + "\n…\n" + text
+	}
+	return fmt.Sprintf("[%d] passage | %s | %s\n<<<\n%s\n>>>%s", c.N, name, held, text, spoken(c))
 }
 
 // spoken is a line with the days that words such as "last week" in a passage stand for, empty without any.

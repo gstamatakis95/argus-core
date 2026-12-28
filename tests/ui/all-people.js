@@ -192,6 +192,8 @@ person(async ({ page, open, here, button, link, field, dialog, press, says, lead
   await clones.nth(2).getByRole("button", { name: /^Leave out/ }).click()
   await clones.nth(1).getByRole("button", { name: "As it is now" }).click()
   await clones.nth(1).getByRole("button", { name: "As it was" }).click()
+  // the form learns when the history starts from the service, a moment after it opens
+  await dialog.locator('[data-testid=clone-at]:not([min=""])').waitFor()
   await clones.nth(1).locator("[data-testid=clone-at]").fill(await clones.nth(1).locator("[data-testid=clone-at]").getAttribute("min"))
   await clones.nth(1).locator("[data-testid=clone-name]").fill("just now")
   await press("Make 2 clones", dialog)
@@ -199,6 +201,7 @@ person(async ({ page, open, here, button, link, field, dialog, press, says, lead
   await clones.nth(1).getByRole("button", { name: "As it is now" }).click()
   await clones.nth(1).locator("[data-testid=clone-name]").fill("just now")
   await press("Make 2 clones", dialog)
+  await dialog.locator("[data-testid=clone-status][data-state=ready]").nth(1).waitFor({ timeout: 30000 })
   await check("both are copied", async () => await dialog.locator('[data-testid=clone-status][data-state=ready]').count() === 2)
   await press("Close", dialog)
   await press("Clone", picker)
