@@ -22,7 +22,7 @@ Agents read your sources, work out the ontology (the kinds of things, their prop
 <td width="50%"><img src="docs/img/timeline/timeline-world.png" alt="Timeline screen"><br><b>Timeline</b>: replay the graph as it was, and as we knew it</td>
 </tr>
 <tr>
-<td width="50%"><img src="docs/img/drop/02-progress.png" alt="Dropping files"><br><b>Drop files</b>: PDF, Word, slides, Markdown, HTML are read and extracted in the background</td>
+<td width="50%"><img src="docs/img/drop/02-progress.png" alt="Dropping files"><br><b>Drop files</b>: PDF, Word, slides, spreadsheets, Markdown, HTML are read and extracted in the background</td>
 <td width="50%"><img src="docs/img/workbench/entity.png" alt="Entity page"><br><b>Entity page</b>: every fact with its quote and review status</td>
 </tr>
 </table>
@@ -57,7 +57,7 @@ The guides are in the program as well: open [http://localhost:8080/docs/](http:/
 
 For a guided tour, press **Explore a sample** under the namespace menu. It opens [28 real press releases of NASA](https://argus-docs.argus-wiki.workers.dev/docs/samples/) about the flights to the Moon, beside your own data.
 
-Then drag your own files onto the window: calls, PDF, Word, slides, Markdown, HTML.
+Then drag your own files onto the window: calls, PDF, Word, slides, spreadsheets, Markdown, HTML.
 
 To extract with Claude, set `ANTHROPIC_API_KEY` and add `--set settings.extraction.backend=model`. Any server that speaks the OpenAI API and your own provider also work. Spend is capped by `models.budget_usd`. See [the LLM Gateway](https://argus-docs.argus-wiki.workers.dev/docs/llm-gateway/).
 

@@ -158,6 +158,48 @@ async function main() {
   await allDone()
   check("choosing a file with the button does the same as dropping it", (await text(".tray")).includes("q4-renewals.md") && /fact/.test(await text(".tray")))
 
+  // ---- spreadsheets ----
+  const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+  const depots = Array.from({ length: 700 }, (_, i) => `Depot ${letters[Math.floor(i / 26)]}${letters[i % 26].toLowerCase()}rn,${["Oslo", "Lyon", "Porto"][i % 3]},${i % 40 + 1}`)
+  const wide = [["Site", ...Array.from({ length: 300 }, (_, i) => `Field number ${i}`)], ["Harbor Site", ...Array.from({ length: 300 }, (_, i) => `value ${i}`)]]
+  const sheet = (name, lines) => ({ name, b64: Buffer.from(lines.join("\n")).toString("base64") })
+  await page.locator(".tray button:has-text('Clear')").click()
+  await drop(["customer-accounts.xlsx", "open-tickets.csv", sheet("depots.csv", ["Depot,City,Docks", ...depots]), sheet("wide.csv", wide.map(r => r.join(",")))])
+  await allDone()
+  await settle(1500)
+  check("spreadsheets are read and every row becomes facts", /customer-accounts\.xlsx\s+\d+ facts/.test(await text(".tray")) && /1,400 facts about 70\d entities/.test(await text(".tray")), await text(".tray"))
+  await page.locator(".tray .up a:has-text('customer-accounts.xlsx')").click()
+  await page.waitForSelector(".reader table")
+  const book = await text(".reader")
+  check("an Excel file shows its sheets, with dates and shares as people write them", book.includes("Customers") && book.includes("Contacts") && book.includes("2027-01-31") && book.includes("15%") && (await text(".crumbs")).includes("Excel"), book.slice(0, 300))
+  await page.locator(".tray button:has-text('Hide')").click()
+  await snap("07-spreadsheet")
+  const open = async (name, query = "") => {
+    const found = (await get(`/ui/documents?q=${name}`)).items.find(d => d.title === name)
+    await page.goto(`${base}/#/sources/${found.id}${query}`)
+    await page.waitForFunction(t => document.querySelector(".page-head h1")?.innerText === t && document.querySelector(".reader table"), name)
+    return found.id
+  }
+  await open("wide")
+  check("a wide sheet scrolls inside its table", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector(".reader .wide").scrollWidth > innerWidth))
+  const depotsId = await open("depots")
+  const rowCount = () => page.locator(".reader tr").count(), cardCount = () => page.locator(".margin .mfact").count()
+  const [rows0, cards0] = [await rowCount(), await cardCount()]
+  await page.locator(".reader button:has-text('Show more rows')").click()
+  await page.locator(".margin button:has-text('Show more facts')").click()
+  await settle(200)
+  check("a long sheet opens with its first rows and facts, and shows more when asked", rows0 === 201 && cards0 === 200 && await rowCount() === 401 && await cardCount() === 400, `${rows0} ${cards0} ${await rowCount()} ${await cardCount()}`)
+  const spans = (await get(`/ui/documents/${depotsId}`)).evidence
+  await open("depots", `?fact=${spans[spans.length - 5].facts[0]}`)
+  await page.waitForSelector(".reader mark.on")
+  await settle()
+  const marked = await page.locator(".reader mark.on").first().boundingBox()
+  await page.locator(".reader button:has-text('Show earlier rows')").click()
+  await settle(200)
+  check("a fact from the end of a long sheet opens at its row", marked.y > 0 && marked.y < 900 && await rowCount() > 201, JSON.stringify(marked))
+  await page.goto(`${base}/#/sources`)
+  await page.waitForSelector(".dropzone")
+
   // ---- a reload in the middle keeps the tray honest ----
   await page.route("**/ui/uploads?ids=*", async route => {
     const res = await route.fetch().catch(() => null)

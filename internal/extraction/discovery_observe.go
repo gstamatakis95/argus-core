@@ -95,8 +95,7 @@ func (d *Discovery) observeTypes(dx *DocExtraction, subjects strset) {
 		}
 	}
 	for _, f := range dx.Facts {
-		subjects[textutil.EntityKey(f.Subject)] = true
-		d.surf(textutil.EntityKey(f.Subject)).add(f.Subject, 0)
+		d.observeSubject(f, subjects)
 		sides := [][2]string{{f.Subject, f.SubjectType}}
 		if f.HasObject {
 			sides = append(sides, [2]string{f.Object, f.ObjectType})
@@ -122,6 +121,16 @@ func (d *Discovery) observeTypes(dx *DocExtraction, subjects strset) {
 		}
 		ev["b_label"] = strings.ToLower(h.B)
 		d.hints = append(d.hints, hint{h.Kind, textutil.NormLabel(h.A), textutil.NormLabel(h.B), ev})
+	}
+}
+
+// observeSubject records what a fact is about, and when it was read from a table, that a row is about it.
+func (d *Discovery) observeSubject(f *RawFact, subjects strset) {
+	k := textutil.EntityKey(f.Subject)
+	subjects[k] = true
+	d.surf(k).add(f.Subject, 0)
+	if tk := textutil.NormLabel(f.SubjectType); tk != "" && !d.literalTypes[tk] && strings.HasPrefix(f.Quote, "|") {
+		d.typesGet(tk).rows[k] = true
 	}
 }
 

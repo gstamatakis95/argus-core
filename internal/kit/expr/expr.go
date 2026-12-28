@@ -127,6 +127,52 @@ func (x OneOf) Match(r Row) bool {
 	return false
 }
 
+// textSet is a OneOf whose values are looked up and not compared one by one.
+type textSet struct {
+	OneOf
+	texts map[string]bool
+}
+
+// Match evaluates the membership test against a row.
+func (x textSet) Match(r Row) bool {
+	if s, ok := r[x.Col].(string); ok && x.Field == "" {
+		return x.texts[s]
+	}
+	return x.OneOf.Match(r)
+}
+
+// fewValues is up to how many values comparing with each of them is quick.
+const fewValues = 8
+
+// Fast is the same expression, made to be matched against many rows. It is for matching only: a store that translates
+// an expression wants the one it was made from.
+func Fast(e Expr) Expr {
+	switch x := e.(type) {
+	case OneOf:
+		if len(x.Vals) <= fewValues {
+			return x
+		}
+		texts := make(map[string]bool, len(x.Vals))
+		for _, v := range x.Vals {
+			s, ok := v.(string)
+			if !ok {
+				return x
+			}
+			texts[s] = true
+		}
+		return textSet{x, texts}
+	case Junction:
+		out := Junction{Any: x.Any, Items: make([]Expr, len(x.Items))}
+		for i, part := range x.Items {
+			out.Items[i] = Fast(part)
+		}
+		return out
+	case Negation:
+		return Negation{Of: Fast(x.Of)}
+	}
+	return e
+}
+
 // Junction joins expressions with AND, or with OR when Any is set.
 type Junction struct {
 	Any   bool
@@ -221,6 +267,7 @@ func Filter(rows []Row, e Expr) []Row {
 		return rows
 	}
 	out := rows[:0:0]
+	e = Fast(e)
 	for _, r := range rows {
 		if e.Match(r) {
 			out = append(out, r)

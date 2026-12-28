@@ -23,3 +23,24 @@ func TestMatch(t *testing.T) {
 		t.Fatal("edge cases")
 	}
 }
+
+// TestFast gives the same answers as the expression it was made from.
+func TestFast(t *testing.T) {
+	many := make([]string, 20)
+	for i := range many {
+		many[i] = string(rune('a' + i))
+	}
+	rows := []Row{{"x": "c"}, {"x": "z"}, {"x": nil}, {}, {"x": 3}, {"x": map[string]any{"f": "c"}}, {"x": "c", "y": 1}}
+	for i, e := range []Expr{In("x", many...), Not(In("x", many...)), Or(In("x", many...), Eq("x", 3)),
+		And(In("x", many...), Eq("y", 1)), InField("x", "f", many...),
+		In("x", 1, 2, 3, 4, 5, 6, 7, 8, 9), IsNull("x")} {
+		for _, r := range rows {
+			if Fast(e).Match(r) != e.Match(r) {
+				t.Errorf("expression %d and row %v", i, r)
+			}
+		}
+	}
+	if Fast(nil) != nil {
+		t.Error("no expression stays none")
+	}
+}

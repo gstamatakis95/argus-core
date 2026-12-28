@@ -50,11 +50,17 @@ func (d *Discovery) candidates(existing map[string]string) strset {
 		if d.forbidType[k] || (!known && d.droppedTypes[k]) {
 			continue
 		}
-		if known || t.definition != "" || (len(t.inst) >= d.p.MinInstances && len(t.docs) >= d.p.MinDocs) {
+		if known || t.definition != "" || d.enough(t.inst, t.docs, t.rows) {
 			cand[k] = true
 		}
 	}
 	return cand
+}
+
+// enough tells whether a kind of thing has the support to become a class: instances in several documents, or a table
+// whose rows are about it. A spreadsheet is one document, and its first column names a kind on purpose.
+func (d *Discovery) enough(inst, docs, rows strset) bool {
+	return len(inst) >= d.p.MinInstances && (len(docs) >= d.p.MinDocs || len(rows) >= d.p.MinPairs)
 }
 
 // wordGroups is the grouping of the candidate type words while it is being made. existing maps the words of the classes
@@ -489,7 +495,7 @@ func (d *Discovery) summarizeClasses(ctx context.Context, g *groups[string], exi
 
 // clusterOf builds the cluster of one group of type words, or nil when it lacks support.
 func (d *Discovery) clusterOf(root string, ms []string, existing map[string]string, heads strset) *cluster {
-	c := &cluster{key: root, members: ms, inst: strset{}, docs: strset{}}
+	c, rows := &cluster{key: root, members: ms, inst: strset{}, docs: strset{}}, strset{}
 	var defined, canonHeads []string
 	for _, m := range ms {
 		if b, ok := existing[m]; ok && c.bound == "" {
@@ -503,8 +509,9 @@ func (d *Discovery) clusterOf(root string, ms []string, existing map[string]stri
 		}
 		c.inst.union(d.types[m].inst)
 		c.docs.union(d.types[m].docs)
+		rows.union(d.types[m].rows)
 	}
-	if c.bound == "" && len(defined) == 0 && (len(c.inst) < d.p.MinInstances || len(c.docs) < d.p.MinDocs) {
+	if c.bound == "" && len(defined) == 0 && !d.enough(c.inst, c.docs, rows) {
 		return nil
 	}
 	c.head = d.headOf(ms, defined, canonHeads)

@@ -39,6 +39,7 @@ var book = draw.Book{
 	"answer-tests-sight": {Wide: answerTestsSight, Phone: answerTestsSightPhone},
 	"proof":              {Wide: proof, Phone: proofPhone},
 	"files":              {Wide: files, Phone: filesPhone},
+	"sheet":              {Wide: sheetToFacts, Phone: sheetToFactsPhone},
 	"standards":          {Wide: standards, Phone: standardsPhone},
 	"take-over":          {Wide: takeOver, Phone: takeOverPhone},
 	"domains":            {Wide: domains, Phone: domainsPhone},

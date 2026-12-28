@@ -114,7 +114,9 @@ func hashable(v any) (any, bool) {
 // match returns the positions of the rows a filter keeps, in the order they were written.
 func (t *table) match(where expr.Expr) []int {
 	var out []int
-	if at, ok := t.lookup(where); ok {
+	at, found := t.lookup(where)
+	where = expr.Fast(where)
+	if found {
 		slices.Sort(at)
 		for _, i := range slices.Compact(at) {
 			if r := t.rows[i]; r != nil && where.Match(r) {

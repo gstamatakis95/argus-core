@@ -82,7 +82,7 @@ function Changes({ recent }) {
 }
 
 // Before the first source: how to begin.
-const Begin = () => html`<div><${PageHead} title="Nothing has been read yet" lede="Drop files on this window to begin. PDF, Word, slides, Markdown, text, web pages and call transcripts are read as soon as they land."/>
+const Begin = () => html`<div><${PageHead} title="Nothing has been read yet" lede="Drop files on this window to begin. PDF, Word, slides, spreadsheets, Markdown, text, web pages and call transcripts are read as soon as they land."/>
   <${SampleCard}/></div>`
 
 export function OverviewView() {

@@ -48,7 +48,8 @@ func segMap(s parse.Segment) map[string]any {
 	return m
 }
 
-// TestMatchesTheRecording reads every file both readers have seen and compares the results field by field.
+// TestMatchesTheRecording reads every file both readers have seen and compares the results field by field. The reader
+// that was recorded knew no spreadsheets, and TestAnExcelFileAsAProgramWritesIt is the test of those.
 func TestMatchesTheRecording(t *testing.T) {
 	raw, err := os.ReadFile("testdata/recorded.json")
 	if err != nil {
@@ -62,6 +63,9 @@ func TestMatchesTheRecording(t *testing.T) {
 	samples, _ := filepath.Glob("../../../data/samples/drop/*")
 	for _, p := range append(paths, samples...) {
 		name := filepath.Base(p)
+		if parse.KindOf(name) == "Spreadsheet" {
+			continue
+		}
 		w, ok := want[name]
 		if !ok {
 			t.Fatalf("no golden output for %s", name)
