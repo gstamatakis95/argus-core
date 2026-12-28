@@ -79,7 +79,8 @@ func (d seeder) world(ctx context.Context) (*pipeline.World, error) {
 	return w, nil
 }
 
-// ingestLocated makes the gold set of a domain, so that the demo needs no file, ingests its documents as the gold harness does and locates every tagged piece.
+// ingestLocated makes the gold set of a domain, so that the demo needs no file, ingests its documents as the gold
+// harness does and locates every tagged piece.
 func (d seeder) ingestLocated(ctx context.Context, domain string) (*located, error) {
 	s, err := gold.Generate(domain, gold.Seed)
 	if err != nil {

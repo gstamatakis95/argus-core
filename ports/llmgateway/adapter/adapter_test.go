@@ -60,7 +60,8 @@ func TestACallCostsWhatItsModelCharges(t *testing.T) {
 		{"claude-haiku-5-5", 1e5, 1e5, 0, 1e5, 0.05 + 0.005 + 0.25},
 		{"local", 0, 1e6, 0, 1e6, 0.1 + 2},
 	} {
-		u := &gatewayv1.Usage{InputTokens: c.in, CacheReadTokens: c.read, CacheWriteTokens: c.write, OutputTokens: c.out}
+		u := &gatewayv1.Usage{InputTokens: c.in, CacheReadTokens: c.read, CacheWriteTokens: c.write,
+			OutputTokens: c.out}
 		if own.Cost(c.model, u, false); math.Abs(u.CostUsd-c.want) > 1e-9 {
 			t.Errorf("%s costs %v, not %v", c.model, u.CostUsd, c.want)
 		}

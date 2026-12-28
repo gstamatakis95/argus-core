@@ -454,7 +454,8 @@ func TestBrowsersAreToldWhatNoPageNeeds(t *testing.T) {
 			w := httptest.NewRecorder()
 			h.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil))
 			policy := w.Header().Get("Content-Security-Policy")
-			if !strings.Contains(policy, "frame-ancestors 'self'") || strings.Contains(policy, "script-src") != scripts ||
+			if !strings.Contains(policy, "frame-ancestors 'self'") ||
+				strings.Contains(policy, "script-src") != scripts ||
 				w.Header().Get("X-Content-Type-Options") != "nosniff" {
 				t.Errorf("%s with head %q: %v", path, head, w.Header())
 			}
