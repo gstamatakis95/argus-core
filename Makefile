@@ -48,7 +48,7 @@ TOOL_MODULES := github.com/bufbuild/buf/cmd/buf@v1.76.0 \
 REPORT ?=
 UNIT = $(if $(REPORT),gotestsum --junitfile junit.xml -- -coverprofile=cover.out,go test)
 
-.PHONY: help bench bench-full bench-model bench-public bench-save bench-list bench-history db search db-stop demo test race lint generated docs check full ui diagrams site site-serve site-test
+.PHONY: help bench bench-full bench-model bench-public bench-save bench-list bench-history db search db-stop demo test race lint generated docs check full ui diagrams site site-serve site-test release
 
 help: ## List the targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-z][a-z-]*:.*## / {printf "  \033[1m%-14s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -140,3 +140,6 @@ site-serve: ## Show the built site on http://localhost:4321
 
 site-test: ## Use the built site in a browser: the guides, a phone, the live demo with a file (needs Playwright)
 	cd site && pnpm run test
+
+release: ## The files of a release in dist/, from what is committed: make release VERSION=v0.3.0 (publishes nothing)
+	go run ./tools/release -version "$(VERSION)"

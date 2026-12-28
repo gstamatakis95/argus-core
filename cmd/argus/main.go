@@ -13,14 +13,31 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"runtime/debug"
 	"syscall"
 
 	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 	"github.com/gstamatakis95/argus-knowledge-base/server"
 )
 
-// version is set at build time with -ldflags "-X main.version=...".
+// version is set at build time with -ldflags "-X main.version=...". Else it is what Go knows of the build.
 var version = "dev"
+
+// init asks Go for the version when none was set: after `go install ...@v0.3.0` it is that one, and in a checkout one
+// made of the commit.
+func init() {
+	if info, ok := debug.ReadBuildInfo(); ok && version == "dev" {
+		version = versionOf(info.Main.Version)
+	}
+}
+
+// versionOf is the version to show for one that Go recorded. It records none, or (devel), for `go run` and tests.
+func versionOf(recorded string) string {
+	if recorded == "" || recorded == "(devel)" {
+		return "dev"
+	}
+	return recorded
+}
 
 // usage is printed for -h and unknown subcommands.
 const usage = `usage: argus <command> [flags]

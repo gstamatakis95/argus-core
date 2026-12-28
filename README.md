@@ -144,7 +144,9 @@ See [architecture](https://argus-docs.argus-wiki.workers.dev/docs/architecture/)
 | [How it works](https://argus-docs.argus-wiki.workers.dev/docs/how-it-works/) | From a sentence to a fact, in pictures |
 | [Usage](https://argus-docs.argus-wiki.workers.dev/docs/usage/) | Commands, the API, running with a model |
 | [All docs](https://argus-docs.argus-wiki.workers.dev/docs/) | Time, review, search, the reasoner, architecture and more |
-| [AGENTS.md](AGENTS.md) | How to change the code |
+| [CHANGELOG.md](CHANGELOG.md) | What each version brings |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | How to report a bug or change something, with the rules of the code in [AGENTS.md](AGENTS.md) |
+| [SECURITY.md](SECURITY.md) | How to report a security hole in private |
 
 ## License
 
