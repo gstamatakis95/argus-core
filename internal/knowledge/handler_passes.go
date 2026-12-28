@@ -64,6 +64,9 @@ func (h *Handler) Merge(ctx context.Context, r *connect.Request[knowledgev1.Merg
 	if err != nil {
 		return nil, codeOf(err)
 	}
+	if _, err := k.RevalidatePart(ctx, Part{Entities: []string{store.Str(res.Survivor, "id")}}); err != nil {
+		return nil, err
+	}
 	c, err := k.newConv(ctx)
 	if err != nil {
 		return nil, err
@@ -80,9 +83,12 @@ func (h *Handler) UndoMerge(ctx context.Context, r *connect.Request[knowledgev1.
 		return nil, err
 	}
 	_, who := originOf(r.Msg.GetAuthor(), "human")
-	src, _, err := k.UndoMerge(ctx, r.Msg.GetMergeId(), who)
+	src, dst, err := k.UndoMerge(ctx, r.Msg.GetMergeId(), who)
 	if err != nil {
 		return nil, codeOf(err)
+	}
+	if _, err := k.RevalidatePart(ctx, Part{Entities: []string{src, dst}}); err != nil {
+		return nil, err
 	}
 	m, err := k.get(ctx, EntityMerges, r.Msg.GetMergeId())
 	if err != nil {
