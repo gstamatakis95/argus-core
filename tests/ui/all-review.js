@@ -330,7 +330,11 @@ async function proposals({ page, open, here, press, field, link, says, links, ch
   const target = "cls_spare1"
   const make = title => service("Maria Keller").post("/ui/team/proposals", { title, rationale: "", ops: [{ op: "deprecate", target }] })
   const one = await make("Not this one"), two = await make("Not mine any more")
-  await links(() => open(`proposals/${one.id}`))
+  // The preview comes after the page, and what it would retire is a link.
+  await links(async () => {
+    await open(`proposals/${one.id}`)
+    await page.locator(".diff .del a").first().waitFor()
+  })
   await open(`proposals/${one.id}`)
   await press("Decline")
   await says("Declined")
