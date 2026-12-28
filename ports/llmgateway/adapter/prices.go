@@ -1,40 +1,53 @@
-// Prices and the cost of a call: USD per million tokens, cache reads at a tenth of the input price and cache writes at
+// Prices and the cost of a call: USD per million tokens, cache reads at a share of the input price and cache writes at
 // 1.25 times it.
 
 package adapter
 
 import (
+	"cmp"
 	"maps"
 	"strings"
 
 	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
 )
 
-// Price is what a model costs, in USD per million tokens.
+// longPrompt is the number of prompt tokens above which a model with a Long price charges it.
+const longPrompt = 100_000
+
+// Price is what a model costs, in USD per million tokens. CacheRead is the share of the input price that a token read
+// from the cache costs, a tenth when it is not set. Long is how many times as much a request with a long prompt costs,
+// for models that charge more for one.
 type Price struct {
-	Input  float64
-	Output float64
+	Input     float64
+	Output    float64
+	CacheRead float64
+	Long      float64
 }
 
 // Prices maps model ids, or parts of them, to prices.
 type Prices map[string]Price
 
-// ClaudePrices are the first-party list prices (2026-11).
+// ClaudePrices are the first-party list prices (2026-12).
 var ClaudePrices = Prices{
-	"claude-haiku-5-5":  {0.10, 0.50},
-	"claude-sonnet-5-5": {2.0, 10.0},
-	"claude-opus-5-5":   {4.0, 20.0},
-	"claude-fable-5-2":  {8.0, 40.0},
+	"claude-haiku-5-5":  {Input: 0.10, Output: 0.50, Long: 5},
+	"claude-sonnet-5-5": {Input: 2, Output: 10, CacheRead: 0.05},
+	"claude-sonnet-5-6": {Input: 2, Output: 10, CacheRead: 0.05},
+	"claude-opus-5-5":   {Input: 4, Output: 20, CacheRead: 0.05},
+	"claude-opus-5-6":   {Input: 4, Output: 20, CacheRead: 0.05},
+	"claude-fable-5-2":  {Input: 8, Output: 40, CacheRead: 0.025},
 }
 
-// With returns the prices with others on top, each as dollars per million tokens, input and output.
+// With returns the prices with others on top, each as dollars per million tokens, input and output. What
+// is known of a model's cache and long prompts stays.
 func (p Prices) With(over map[string][2]float64) Prices {
 	out := maps.Clone(p)
 	if out == nil {
 		out = Prices{}
 	}
 	for k, v := range over {
-		out[k] = Price{v[0], v[1]}
+		own := out[k]
+		own.Input, own.Output = v[0], v[1]
+		out[k] = own
 	}
 	return out
 }
@@ -70,9 +83,12 @@ func (p Prices) Cost(model string, u *gatewayv1.Usage, assumeMax bool) {
 	}
 	pr := p.Of(model, assumeMax)
 	in := float64(u.GetInputTokens()) * pr.Input
-	read := float64(u.GetCacheReadTokens()) * pr.Input * 0.1
+	read := float64(u.GetCacheReadTokens()) * pr.Input * cmp.Or(pr.CacheRead, 0.1)
 	write := float64(u.GetCacheWriteTokens()) * pr.Input * 1.25
 	u.CostUsd = (in + read + write + float64(u.GetOutputTokens())*pr.Output) / 1e6
+	if pr.Long > 0 && u.GetInputTokens()+u.GetCacheReadTokens()+u.GetCacheWriteTokens() > longPrompt {
+		u.CostUsd *= pr.Long
+	}
 }
 
 // Models lists the ids of a price table, for a provider's description.

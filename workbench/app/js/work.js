@@ -26,7 +26,7 @@ export function InboxView() {
             <td class="r num"><a href=${href("entities", null, { class_id: c.id, review: "UNREVIEWED", sort: "facts" })}>${c.entities}</a></td>
             <td class="r num"><a href=${href("facts", null, { class_id: c.id, review: "UNREVIEWED", sort: "confidence" })}>${c.facts}</a></td>
             <td><a class="link small" href=${href("review", null, { scope: "mine" })}>Work through them</a></td></tr>`)}</tbody></table></div>`
-          : html`<p class="help mt2">You do not own a class. A steward can make you the owner of one from the ontology.</p>`}
+          : html`<p class="help mt2">You do not own a class. An editor can make you the owner of one from the ontology.</p>`}
         ${d.proposals.length > 0 && html`<h2 class="mt6 mb1">Proposals waiting for a decision</h2>
           <div class="todo">${d.proposals.map(p => html`<a href=${href("proposals", p.id)}><span class="grow"><b class="t-base">${p.title}</b>
             <span class="dim small block">by ${named(p.author)}, ${plural(p.changes, "change")}, ${p.approvals} in favour${p.objections ? `, ${p.objections} asking for changes` : ""}</span></span></a>`)}</div>`}

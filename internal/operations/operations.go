@@ -334,7 +334,7 @@ func (c caller) sign(r *http.Request, s scope.Scope, by string) {
 	if k, err := was.Cookie(service.SessionCookie); err == nil {
 		r.AddCookie(k)
 	}
-	r.Header.Set("X-Argus-Namespace", s.Namespace)
+	r.Header.Set(rpc.WebNamespaceHeader, s.Namespace)
 	r.Header.Set(rpc.NamespaceHeader, s.Namespace)
 	r.Header.Set(rpc.TenantHeader, s.Tenant)
 	r.Header.Set(actorHeader, url.PathEscape(by))

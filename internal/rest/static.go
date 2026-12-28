@@ -16,6 +16,9 @@ import (
 // guidesOnline is where the workbench's link to the guides leads in a program that was built without them.
 const guidesOnline = "https://github.com/gstamatakis95/argus-core/tree/main/docs/pages"
 
+// PagePolicy is the Content-Security-Policy of every answer.
+const PagePolicy = "base-uri 'self'; frame-ancestors 'self'; object-src 'none'"
+
 // staticRoutes registers the page, its files, the guides and /health.
 func (g *API) staticRoutes() {
 	if g.Static != nil {
@@ -33,7 +36,7 @@ func (g *API) staticRoutes() {
 	g.mux.HandleFunc(healthPath, g.health)
 }
 
-// index serves the workbench page.
+// index serves the workbench page. It runs no script but its own, unless the host added some.
 func (g *API) index(w http.ResponseWriter, _ *http.Request) {
 	b, err := fs.ReadFile(g.Static, "index.html")
 	if err != nil {
@@ -41,6 +44,9 @@ func (g *API) index(w http.ResponseWriter, _ *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if g.Head == "" {
+		w.Header().Set("Content-Security-Policy", PagePolicy+"; script-src 'self'")
+	}
 	_, _ = w.Write(workbench.WithHead(b, g.Head))
 }
 

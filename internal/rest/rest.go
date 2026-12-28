@@ -96,9 +96,10 @@ func (g *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	rpc.SetRoute(r.Context(), r.Pattern)
 }
 
-// namespaceOf is the namespace a request names: the x-argus-namespace header, the argus_ns cookie or ?ns=.
+// namespaceOf is the namespace a request names: the Argus-Namespace or X-Argus-Namespace header, the argus_ns cookie
+// or ?ns=.
 func namespaceOf(r *http.Request) string {
-	ns := r.Header.Get("x-argus-namespace")
+	ns := rpc.NamespaceOf(r.Header)
 	if ns == "" {
 		if c, err := r.Cookie("argus_ns"); err == nil {
 			ns, _ = url.QueryUnescape(c.Value)

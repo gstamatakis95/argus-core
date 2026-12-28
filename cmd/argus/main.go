@@ -7,6 +7,7 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"log/slog"
@@ -41,11 +42,12 @@ The benchmarks are apart: make bench, or go run ./benchmarks -h.
 `
 
 // main runs a subcommand until it returns or the process is told to stop. Told twice, the process ends at once.
+// The flags of a command, asked for with -h, are no failure.
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	context.AfterFunc(ctx, stop)
-	if err := run(ctx, os.Args[1:], os.Stdout); err != nil {
+	if err := run(ctx, os.Args[1:], os.Stdout); err != nil && !errors.Is(err, flag.ErrHelp) {
 		slog.Error("argus failed", "err", err)
 		stop()
 		os.Exit(1)

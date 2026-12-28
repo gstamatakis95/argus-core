@@ -194,7 +194,7 @@ function Compare({ v, onDone }) {
     go("merge")
   })
   const propose = () => checked(async () => {
-    const r = await act(() => api("/ui/team/proposals", { method: "POST", body: { title: `Merge ${s.label} into ${t.label}`, rationale: "", ops: ops() } }), "Proposed. Stewards and the owners of what it touches have been told.")
+    const r = await act(() => api("/ui/team/proposals", { method: "POST", body: { title: `Merge ${s.label} into ${t.label}`, rationale: "", ops: ops() } }), "Proposed. Editors and the owners of what it touches have been told.")
     if (r) go("proposals", r.id)
   })
   const apart = async () => { if (await keepApart(s, t)) go("merge") }
@@ -208,7 +208,7 @@ function Compare({ v, onDone }) {
       ${v.shared.length > 0 && html`<fieldset><legend>Both have these. Merge them too?</legend>${v.shared.map(x => html`<label class="mg-along" key=${x.source.id}><input type="checkbox" checked=${along.has(x.source.id)} onChange=${() => toggle(x.source.id)}/>
         <span>${x.source.label}${x.source.label !== x.target.label ? html` <span class="dim">into</span> ${x.target.label}` : ""}<small>${x.note || `${plural(x.source.facts, "fact")} and ${plural(x.target.facts, "fact")}`}</small></span></label>`)}</fieldset>`}
       <${Concerns} v=${v}/>
-      <p class="help">${timeView.active() ? "You are looking at another point in time. Go back to now to merge." : steward ? "You can undo it at any time. What moved goes back." : "A steward applies it once people agree."}</p>
+      <p class="help">${timeView.active() ? "You are looking at another point in time. Go back to now to merge." : steward ? "You can undo it at any time. What moved goes back." : "An editor applies it once people agree."}</p>
       <div class="mg-act">${steward && html`<button class="btn primary" disabled=${!ready} onClick=${merge}>${busy ? "Merging" : `Merge into “${name.trim() || t.label}”`}</button>`}
         <button class="btn ${steward ? "" : "primary"}" disabled=${!ready} onClick=${propose}>${steward ? "Propose instead" : "Propose this merge"}</button>
         <button class="btn quiet" disabled=${busy} onClick=${apart}>They are different</button></div>`}</aside></div>`

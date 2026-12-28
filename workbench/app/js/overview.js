@@ -23,11 +23,11 @@ function Method({ discovery, busy }) {
     await act(() => api("/ui/settings", { method: "PUT", body: { merge: true, settings: { algorithms: { discovery: { name: m.name } } } } }), `The next run uses ${m.title}. Nothing has changed in the ontology yet.`)
     setSaving(false)
   }
-  const may = can("steward"), last = discovery.last
+  const may = can("settings.manage"), last = discovery.last
   return html`<fieldset class="methods" data-testid="methods" disabled=${!may || saving || busy}><legend>How to find classes and properties</legend>
     ${discovery.methods.map(m => html`<label key=${m.name}><input type="radio" name="method" value=${m.name} checked=${m.name === discovery.chosen} onChange=${() => choose(m)} aria-label=${title(m)}/>
       <span><b>${m.title}</b>${m.experimental && html` <span class="tag flag">experimental</span>`}<span class="help">${m.doc}</span></span></label>`)}
-    ${!may && html`<p class="help">A steward can change this.</p>`}
+    ${!may && html`<p class="help">People who manage the settings can change this.</p>`}
     ${last && html`<p class="help" data-testid="method-last">Last search for classes: ${last.method ? `${last.method}, ` : ""}${last.status}, ${when(last.at)}</p>`}</fieldset>`
 }
 

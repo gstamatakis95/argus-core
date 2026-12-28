@@ -80,7 +80,7 @@ function Composer({ graph, query }) {
     check(next)
   }
   const submit = async () => {
-    const r = await act(() => api("/ui/team/proposals", { method: "POST", body: { title, rationale: why, ops } }), "Proposed. Stewards and the owners of what it touches have been told.")
+    const r = await act(() => api("/ui/team/proposals", { method: "POST", body: { title, rationale: why, ops } }), "Proposed. Editors and the owners of what it touches have been told.")
     if (r) go("proposals", r.id)
   }
   const needsTarget = !["add_class", "add_property"].includes(action)
@@ -117,7 +117,7 @@ function Composer({ graph, query }) {
       <label>Title<input class="field" value=${title} placeholder="Merge client into account" onInput=${e => setTitle(e.target.value)}/></label>
       <label>Reason, for the people who will decide<textarea class="field" value=${why} placeholder="What goes wrong today, and who is affected" onInput=${e => setWhy(e.target.value)}></textarea></label>
       <div class="row"><button class="btn primary" disabled=${!title.trim() || !ops.length} onClick=${submit}>Propose</button><a class="btn quiet" href=${href("proposals")}>Cancel</a>
-        <span class="help">Nothing changes until a steward applies it.</span></div></div></section>
+        <span class="help">Nothing changes until an editor applies it.</span></div></div></section>
   </div>`
 }
 
@@ -158,7 +158,7 @@ function Detail({ id }) {
 export function ProposalsView({ id, query, graph }) {
   const status = query.status || ""
   const state = useData(() => api("/ui/team/proposals"), [])
-  if (id === "new") return html`<div><${PageHead} title="Propose a change" back=${[["Proposals", href("proposals")]]} lede="Put a change to the ontology in front of the team before it happens. You see exactly what it would do. A steward applies it once people agree."/>
+  if (id === "new") return html`<div><${PageHead} title="Propose a change" back=${[["Proposals", href("proposals")]]} lede="Put a change to the ontology in front of the team before it happens. You see exactly what it would do. An editor applies it once people agree."/>
     <${Composer} graph=${graph} query=${query}/></div>`
   return html`<div>
     <${PageHead} title="Proposals" lede="Schema changes put up for discussion. The ontology keeps working as it is while people talk. An applied proposal becomes a new version.">

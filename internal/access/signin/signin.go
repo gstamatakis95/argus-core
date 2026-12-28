@@ -13,7 +13,9 @@ import (
 	"html/template"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -101,6 +103,10 @@ func (p *Pages) enter(w http.ResponseWriter, r *http.Request) {
 	var in struct{ Username, Password string }
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxForm)).Decode(&in); err != nil {
 		refuse(w, http.StatusBadRequest, "send a username and a password")
+		return
+	}
+	if openToAll(in.Password) && rebound(r, p.Public) {
+		refuse(w, http.StatusForbidden, notByName)
 		return
 	}
 	session, err := p.Access.PasswordSession(r.Context(), in.Username, in.Password, p.Lasts)
@@ -281,8 +287,9 @@ func (p *Pages) fail(w http.ResponseWriter, code int, why string) {
 
 // Protect refuses a change that another site makes a browser send. A browser brings a session, a password and the
 // cookie of a proxy in front by itself, and where nobody signs in it needs none of them. An access token is never
-// brought that way, so whoever sends one means it.
-func Protect(next http.Handler) http.Handler {
+// brought that way, so whoever sends one means it. It also refuses the password of a new installation where the page
+// that sends it may be another site's (rebound). public is the address people open Argus at, or empty.
+func Protect(next http.Handler, public string) http.Handler {
 	var own http.CrossOriginProtection
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		scheme, _, _ := strings.Cut(r.Header.Get("Authorization"), " ")
@@ -290,7 +297,35 @@ func Protect(next http.Handler) http.Handler {
 			http.Error(w, "this request came from another site", http.StatusForbidden)
 			return
 		}
+		if _, password, ok := r.BasicAuth(); ok && openToAll(password) && rebound(r, public) {
+			http.Error(w, notByName, http.StatusForbidden)
+			return
+		}
 		next.ServeHTTP(w, r)
+	})
+}
+
+// notByName tells somebody why the password admin does not work at the address they used.
+const notByName = "the password admin works only at localhost or an IP address, set another one first: " +
+	"argus access password admin <new password>"
+
+// openToAll tells whether a password is the one that every new installation starts with, which any site knows.
+func openToAll(password string) bool { return password == service.StandardPassword }
+
+// rebound tells whether a request names a host that anybody on the internet could own. A site can have its own name
+// lead to the machine of whoever visits it (DNS rebinding). Its page then counts as a page of the Argus there, and may
+// sign in with a password it knows. Names without a dot, those of a private network and public belong to nobody else.
+func rebound(r *http.Request, public string) bool {
+	at := url.URL{Host: r.Host}
+	host := strings.TrimSuffix(strings.ToLower(at.Hostname()), ".")
+	if u, err := url.Parse(public); err == nil && strings.EqualFold(u.Hostname(), host) {
+		return false
+	}
+	if _, err := netip.ParseAddr(host); err == nil || !strings.Contains(host, ".") {
+		return false
+	}
+	return !slices.ContainsFunc([]string{".localhost", ".local", ".internal"}, func(private string) bool {
+		return strings.HasSuffix(host, private)
 	})
 }
 

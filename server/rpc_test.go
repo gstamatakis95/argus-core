@@ -253,6 +253,8 @@ func TestACallStaysWhereItsCallerWasChecked(t *testing.T) {
 		{"as Ada", prefs + "?ns=empty", `{` + ada + `}`, nil, 403},
 		{"another in the message", sets, `{"scope": {"namespace": "empty"}}`, nil, 403},
 		{"over REST", "/ontology/ops", `{}`, map[string]string{"x-argus-namespace": "empty"}, 403},
+		{"over REST, the other header", "/ontology/ops", `{}`, map[string]string{"Argus-Namespace": "empty"}, 403},
+		{"the other header", sets, `{}`, map[string]string{"X-Argus-Namespace": "empty"}, 403},
 		{"over REST with a cookie", "/ontology/ops", `{}`, map[string]string{"Cookie": "argus_ns=empty"}, 403},
 		{"over REST in the address", "/ontology/ops?ns=empty", `{}`, nil, 403},
 		{"where they may", prefs, `{"soonDays": 5, ` + here + `}`, nil, 200},

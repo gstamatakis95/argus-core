@@ -48,7 +48,7 @@ async function main() {
 
   // ---- a curator sees the choice and cannot change it ----
   await open(named("Curator"))
-  await box.getByText("A steward can change this.").waitFor()
+  await box.getByText("People who manage the settings can change this.").waitFor()
   check("a curator cannot change the method", await box.locator('input[value="profile"]').isDisabled())
 
   // ---- a steward picks Profile, and the next run uses it ----
