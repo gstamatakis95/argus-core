@@ -9,12 +9,12 @@ import (
 	"strings"
 	"testing"
 
-	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
-	settingsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1"
-	"github.com/gstamatakis95/argus-core/internal/ask"
-	"github.com/gstamatakis95/argus-core/internal/kit/agentloop"
-	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
-	"github.com/gstamatakis95/argus-core/ports/llmgateway"
+	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
+	settingsv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/settings/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/ask"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/agentloop"
+	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
 )
 
 // plans is the section these tests write.

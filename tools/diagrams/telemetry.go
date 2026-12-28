@@ -2,7 +2,7 @@
 
 package main
 
-import "github.com/gstamatakis95/argus-core/tools/draw"
+import "github.com/gstamatakis95/argus-knowledge-base/tools/draw"
 
 // reports are what core tells about itself.
 var reports = [][2]string{
@@ -28,7 +28,7 @@ const (
 // telemetryPath shows the way from core over the port to a sink.
 func telemetryPath() *canvas {
 	c := draw.New(960, 384, "Core reports to one interface, and argus.yaml says where that goes")
-	c.Area(30, 20, 260, 340, "Argus core")
+	c.Area(30, 20, 260, 340, "Argus")
 	for i, r := range reports {
 		c.Box(46, 62+float64(i)*96, 228, 82, draw.Agent, r[0], r[1])
 	}
@@ -56,7 +56,7 @@ func telemetryPath() *canvas {
 
 // telemetryPathPhone is telemetryPath for a phone.
 func telemetryPathPhone(p *phone) {
-	p.Area("Argus core", func() {
+	p.Area("Argus", func() {
 		for _, r := range reports {
 			p.Box(draw.Agent, r[0], r[1])
 		}

@@ -15,7 +15,7 @@ import (
 
 	"github.com/dlclark/regexp2"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 )
 
 // Statement is a fact as a sentence may state it: the words for its subject and predicate, and its object or value,

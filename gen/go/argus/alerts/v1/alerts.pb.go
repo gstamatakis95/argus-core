@@ -10,7 +10,7 @@
 package alertsv1
 
 import (
-	v1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
+	v1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	structpb "google.golang.org/protobuf/types/known/structpb"
@@ -2313,7 +2313,7 @@ const file_argus_alerts_v1_alerts_proto_rawDesc = "" +
 	"\aDoneAll\x12\x1f.argus.alerts.v1.DoneAllRequest\x1a .argus.alerts.v1.DoneAllResponse\x12I\n" +
 	"\x06Extend\x12\x1e.argus.alerts.v1.ExtendRequest\x1a\x1f.argus.alerts.v1.ExtendResponse\x12D\n" +
 	"\bGetPrefs\x12 .argus.alerts.v1.GetPrefsRequest\x1a\x16.argus.alerts.v1.Prefs\x12D\n" +
-	"\bPutPrefs\x12 .argus.alerts.v1.PutPrefsRequest\x1a\x16.argus.alerts.v1.PrefsBEZCgithub.com/gstamatakis95/argus-core/gen/go/argus/alerts/v1;alertsv1b\x06proto3"
+	"\bPutPrefs\x12 .argus.alerts.v1.PutPrefsRequest\x1a\x16.argus.alerts.v1.PrefsBOZMgithub.com/gstamatakis95/argus-knowledge-base/gen/go/argus/alerts/v1;alertsv1b\x06proto3"
 
 var (
 	file_argus_alerts_v1_alerts_proto_rawDescOnce sync.Once

@@ -10,7 +10,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
 
 // site is a stub Confluence with three pages on two listing pages, next is the link of the first listing.

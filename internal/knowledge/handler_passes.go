@@ -10,10 +10,10 @@ import (
 
 	"connectrpc.com/connect"
 
-	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
-	knowledgev1 "github.com/gstamatakis95/argus-core/gen/go/argus/knowledge/v1"
-	"github.com/gstamatakis95/argus-core/internal/kit/expr"
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
+	knowledgev1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/knowledge/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
 
 // watchPoll is how often Watch looks for new changes.
@@ -64,6 +64,9 @@ func (h *Handler) Merge(ctx context.Context, r *connect.Request[knowledgev1.Merg
 	if err != nil {
 		return nil, codeOf(err)
 	}
+	if _, err := k.RevalidatePart(ctx, Part{Entities: []string{store.Str(res.Survivor, "id")}}); err != nil {
+		return nil, err
+	}
 	c, err := k.newConv(ctx)
 	if err != nil {
 		return nil, err
@@ -80,9 +83,12 @@ func (h *Handler) UndoMerge(ctx context.Context, r *connect.Request[knowledgev1.
 		return nil, err
 	}
 	_, who := originOf(r.Msg.GetAuthor(), "human")
-	src, _, err := k.UndoMerge(ctx, r.Msg.GetMergeId(), who)
+	src, dst, err := k.UndoMerge(ctx, r.Msg.GetMergeId(), who)
 	if err != nil {
 		return nil, codeOf(err)
+	}
+	if _, err := k.RevalidatePart(ctx, Part{Entities: []string{src, dst}}); err != nil {
+		return nil, err
 	}
 	m, err := k.get(ctx, EntityMerges, r.Msg.GetMergeId())
 	if err != nil {

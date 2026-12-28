@@ -12,11 +12,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/basic"
-	"github.com/gstamatakis95/argus-core/internal/kit/loose"
-	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
-	"github.com/gstamatakis95/argus-core/internal/knowledge"
-	"github.com/gstamatakis95/argus-core/prompts"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
+	"github.com/gstamatakis95/argus-knowledge-base/prompts"
 )
 
 var (

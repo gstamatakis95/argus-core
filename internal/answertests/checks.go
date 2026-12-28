@@ -10,8 +10,8 @@ import (
 	"strings"
 	"unicode"
 
-	pb "github.com/gstamatakis95/argus-core/gen/go/argus/answertests/v1"
-	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
+	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/answertests/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 )
 
 // The names of the checks, and the status of an answer that says it has none.

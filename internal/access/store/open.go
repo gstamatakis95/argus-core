@@ -8,7 +8,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/db"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db"
 )
 
 // Schema is the database schema that holds the access domain.

@@ -11,11 +11,12 @@ import (
 	"reflect"
 	"slices"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/expr"
-	"github.com/gstamatakis95/argus-core/internal/kit/loose"
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
-	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
-	"github.com/gstamatakis95/argus-core/internal/registry"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
 )
 
 // OpDecision is a reviewer's decision on one op of a change set: accept, edit (with the changed fields) or
@@ -328,7 +329,7 @@ func (c *csReview) finish(ctx context.Context, res *registry.Result) (*Decided, 
 	if out.Migration, err = c.r.migrate(ctx, res.Applied); err != nil {
 		return nil, err
 	}
-	out.Revalidation, err = c.r.graph.Revalidate(ctx)
+	out.Revalidation, err = c.r.graph.Revalidate(ctx, knowledge.Part{})
 	return out, err
 }
 

@@ -14,16 +14,16 @@ import (
 	"slices"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/benchmarks/entries/world"
-	_ "github.com/gstamatakis95/argus-core/internal/adapters" // the databases a URL can name
-	"github.com/gstamatakis95/argus-core/internal/ask"
-	"github.com/gstamatakis95/argus-core/internal/core"
-	"github.com/gstamatakis95/argus-core/internal/kit/config"
-	"github.com/gstamatakis95/argus-core/internal/kit/scope"
-	"github.com/gstamatakis95/argus-core/internal/llmgateway"
-	"github.com/gstamatakis95/argus-core/internal/load"
-	"github.com/gstamatakis95/argus-core/internal/registry"
-	"github.com/gstamatakis95/argus-core/ports/entries"
+	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/entries/world"
+	_ "github.com/gstamatakis95/argus-knowledge-base/internal/adapters" // the databases a URL can name
+	"github.com/gstamatakis95/argus-knowledge-base/internal/ask"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/core"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/config"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/llmgateway"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/load"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/entries"
 )
 
 // invented is the world as a source.

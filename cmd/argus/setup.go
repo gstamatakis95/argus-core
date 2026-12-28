@@ -8,13 +8,13 @@ import (
 	"flag"
 	"os"
 
-	"github.com/gstamatakis95/argus-core/docs"
-	"github.com/gstamatakis95/argus-core/internal/core"
-	"github.com/gstamatakis95/argus-core/internal/kit/config"
-	"github.com/gstamatakis95/argus-core/internal/kit/db"
-	"github.com/gstamatakis95/argus-core/ports/telemetry"
-	"github.com/gstamatakis95/argus-core/ports/telemetry/otlp"
-	"github.com/gstamatakis95/argus-core/server"
+	"github.com/gstamatakis95/argus-knowledge-base/docs"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/core"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/config"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry/otlp"
+	"github.com/gstamatakis95/argus-knowledge-base/server"
 )
 
 // setup is what one run works with.
@@ -69,7 +69,7 @@ func (s *setup) open(ctx context.Context) (*core.Domains, error) {
 // options are the server options.
 func (s *setup) options() server.Options {
 	o := server.Options{DatabaseURL: s.DatabaseURL, Config: s.Config, Version: version, Token: s.APIToken,
-		Guides: []server.Guides{{Repository: "argus-core", Files: docs.Files}}}
+		Guides: []server.Guides{{Repository: "argus-knowledge-base", Files: docs.Files}}}
 	if s.static != "" {
 		o.Static = os.DirFS(s.static)
 	}

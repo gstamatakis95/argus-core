@@ -12,9 +12,9 @@ import (
 	"os"
 	"testing"
 
-	"github.com/gstamatakis95/argus-core/benchmarks/evals/metrics"
-	"github.com/gstamatakis95/argus-core/internal/extraction"
-	"github.com/gstamatakis95/argus-core/internal/registry"
+	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/metrics"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/extraction"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
 )
 
 // expected is the recorded output on the fixtures (testdata/expected.json).

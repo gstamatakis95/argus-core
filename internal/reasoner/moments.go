@@ -12,10 +12,10 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
-	reasonerv1 "github.com/gstamatakis95/argus-core/gen/go/argus/reasoner/v1"
-	registryv1 "github.com/gstamatakis95/argus-core/gen/go/argus/registry/v1"
-	"github.com/gstamatakis95/argus-core/internal/kit/scope"
+	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
+	reasonerv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/reasoner/v1"
+	registryv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/registry/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 )
 
 // maxMoments is at how many moments the statements of one request are judged. Each needs a model of its own, and other

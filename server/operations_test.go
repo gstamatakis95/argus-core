@@ -20,11 +20,11 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/db/dbtest"
-	"github.com/gstamatakis95/argus-core/ports/operations"
-	"github.com/gstamatakis95/argus-core/ports/scope"
-	"github.com/gstamatakis95/argus-core/ports/telemetry"
-	"github.com/gstamatakis95/argus-core/server"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/dbtest"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/operations"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/scope"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
+	"github.com/gstamatakis95/argus-knowledge-base/server"
 )
 
 // agent is a session over MCP.

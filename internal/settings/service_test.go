@@ -13,12 +13,12 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
-	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
-	settingsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1"
-	"github.com/gstamatakis95/argus-core/internal/kit/db"
-	"github.com/gstamatakis95/argus-core/internal/kit/db/dbtest"
-	"github.com/gstamatakis95/argus-core/internal/kit/scope"
-	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
+	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
+	settingsv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/settings/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/dbtest"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
+	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 )
 
 // newService opens a fresh schema with the settings migrations and a long-lived cache.

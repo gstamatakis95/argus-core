@@ -6,8 +6,8 @@ import (
 	"context"
 	"time"
 
-	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
-	"github.com/gstamatakis95/argus-core/ports/telemetry"
+	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
 // factOutcomes names the statistic of a population run behind each outcome of argus.extraction.facts.

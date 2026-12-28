@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gstamatakis95/argus-core/internal/core"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/core"
 )
 
 // TestTheContractNamesTheRefusals looks for the answers of requests that are too large, not allowed or make no sense.

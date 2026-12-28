@@ -3,8 +3,8 @@
 package owl
 
 import (
-	reasonerv1 "github.com/gstamatakis95/argus-core/gen/go/argus/reasoner/v1"
-	"github.com/gstamatakis95/argus-core/internal/kit/rdf"
+	reasonerv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/reasoner/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rdf"
 )
 
 // link reads a triple whose predicate is not of the OWL vocabulary: a link of an individual, or an annotation.

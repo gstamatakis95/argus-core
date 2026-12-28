@@ -19,13 +19,13 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/gstamatakis95/argus-core/internal/ingest/parse"
-	"github.com/gstamatakis95/argus-core/internal/kit/expr"
-	"github.com/gstamatakis95/argus-core/internal/kit/jobs"
-	"github.com/gstamatakis95/argus-core/internal/kit/loose"
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
-	"github.com/gstamatakis95/argus-core/ports/blob"
-	"github.com/gstamatakis95/argus-core/ports/telemetry"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/ingest/parse"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/blob"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
 // JobKind is the kind of the job that reads an upload.

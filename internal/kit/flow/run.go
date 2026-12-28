@@ -10,7 +10,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/jq"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jq"
 )
 
 // maxVisits is how many steps one run can take, so that a rule that goes in circles ends.

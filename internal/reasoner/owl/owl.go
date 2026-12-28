@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strings"
 
-	reasonerv1 "github.com/gstamatakis95/argus-core/gen/go/argus/reasoner/v1"
-	"github.com/gstamatakis95/argus-core/internal/kit/rdf"
+	reasonerv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/reasoner/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rdf"
 )
 
 // The kinds of terms.

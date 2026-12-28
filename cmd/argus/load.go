@@ -12,9 +12,9 @@ import (
 	"os"
 	"strings"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/scope"
-	"github.com/gstamatakis95/argus-core/internal/load"
-	"github.com/gstamatakis95/argus-core/ports/entries"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/load"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/entries"
 )
 
 // loading are the flags of argus load.

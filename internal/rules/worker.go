@@ -11,11 +11,11 @@ import (
 	"slices"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/flow"
-	"github.com/gstamatakis95/argus-core/internal/kit/jobs"
-	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
-	"github.com/gstamatakis95/argus-core/internal/rules/action"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/flow"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
+	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/rules/action"
 )
 
 const (

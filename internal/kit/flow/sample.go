@@ -2,7 +2,7 @@
 
 package flow
 
-import "github.com/gstamatakis95/argus-core/internal/kit/jq"
+import "github.com/gstamatakis95/argus-knowledge-base/internal/kit/jq"
 
 // Sample makes a value of a type.
 func Sample(t *jq.Type) any {

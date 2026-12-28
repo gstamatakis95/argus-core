@@ -14,7 +14,7 @@ import (
 	rdflib "github.com/tggo/goRDFlib"
 	engine "github.com/tggo/goRDFlib/sparql"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/rdf"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rdf"
 )
 
 // Limits of one question.

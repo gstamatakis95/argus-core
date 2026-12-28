@@ -8,9 +8,9 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/gstamatakis95/argus-core/internal/ingest/parse"
-	"github.com/gstamatakis95/argus-core/internal/kit/scope"
-	"github.com/gstamatakis95/argus-core/ports/documents"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/ingest/parse"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
 )
 
 // entry is a source of a test: when it is from, how long it holds and what it cancels.

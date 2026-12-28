@@ -6,8 +6,8 @@ package store
 import (
 	"context"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/db"
-	"github.com/gstamatakis95/argus-core/internal/kit/scope"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 )
 
 // Changed is one thing a transaction changed: its state before the first write and after the last. Old is nil for a

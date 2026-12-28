@@ -21,16 +21,16 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/gstamatakis95/argus-core/benchmarks/evals/metrics"
-	"github.com/gstamatakis95/argus-core/benchmarks/evals/pipeline"
-	"github.com/gstamatakis95/argus-core/internal/core"
-	"github.com/gstamatakis95/argus-core/internal/kit/expr"
-	"github.com/gstamatakis95/argus-core/internal/kit/scope"
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
-	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
-	"github.com/gstamatakis95/argus-core/internal/knowledge"
-	"github.com/gstamatakis95/argus-core/ports/llmgateway"
-	"github.com/gstamatakis95/argus-core/server"
+	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/metrics"
+	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/pipeline"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/core"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
+	"github.com/gstamatakis95/argus-knowledge-base/server"
 )
 
 // M is a JSON object.

@@ -14,12 +14,13 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/gstamatakis95/argus-core/internal/knowledge/factview"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/factview"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/basic"
-	"github.com/gstamatakis95/argus-core/internal/kit/loose"
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
-	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 )
 
 // QueueItem is one item of the work queue.
@@ -315,7 +316,10 @@ func factRisk(a store.Row, d *queueData, conf float64) (float64, []string) {
 		risk += 0.7
 		why = append(why, "conflicts with another fact")
 	}
-	if loose.Present(store.Map(a, "features")["violations"]) {
+	if knowledge.InDoubt(a) {
+		risk += 0.5
+		why = append(why, "its source never names the subject")
+	} else if loose.Present(store.Map(a, "features")["violations"]) {
 		risk += 0.5
 		why = append(why, "does not fit the ontology")
 	}

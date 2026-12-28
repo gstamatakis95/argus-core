@@ -12,11 +12,11 @@ import (
 
 	"connectrpc.com/connect"
 
-	alertsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/alerts/v1"
-	"github.com/gstamatakis95/argus-core/gen/go/argus/alerts/v1/alertsv1connect"
-	"github.com/gstamatakis95/argus-core/internal/kit/rpc"
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
-	"github.com/gstamatakis95/argus-core/ports/access"
+	alertsv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/alerts/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/alerts/v1/alertsv1connect"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 )
 
 // client serves the domain where nobody signs in and returns a client of it.

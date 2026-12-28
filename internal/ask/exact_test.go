@@ -10,13 +10,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/internal/knowledge/factview"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/factview"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/expr"
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
-	"github.com/gstamatakis95/argus-core/internal/knowledge"
-	"github.com/gstamatakis95/argus-core/internal/search"
-	"github.com/gstamatakis95/argus-core/internal/search/searchtest"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/search"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/search/searchtest"
 )
 
 // asking loads the dated world and returns it with a function that asks a question on its last day.

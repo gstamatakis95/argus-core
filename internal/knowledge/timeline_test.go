@@ -5,8 +5,8 @@ package knowledge
 import (
 	"testing"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/expr"
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
 
 // plans is an account with four plans and what a person does with them.

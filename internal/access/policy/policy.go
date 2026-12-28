@@ -5,7 +5,7 @@ package policy
 import (
 	"slices"
 
-	"github.com/gstamatakis95/argus-core/ports/access"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 )
 
 // Role is a named set of actions.

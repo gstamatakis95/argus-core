@@ -4,7 +4,7 @@
 package ingest
 
 import (
-	"github.com/gstamatakis95/argus-core/internal/ingest/parse"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/ingest/parse"
 )
 
 // maxChunkChars is the default longest chunk, about 1,200 tokens.

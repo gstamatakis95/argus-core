@@ -22,7 +22,7 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 </style>
 <rect class="sheet" width="960" height="310" rx="16"/>
 <rect class="box store" x="700" y="30" width="230" height="250" rx="8"/>
-<text class="strong" x="714" y="138.5">Argus core</text>
+<text class="strong" x="714" y="138.5">Argus</text>
 <text class="body" x="714" y="160.5">One binary on your machine or</text>
 <text class="body" x="714" y="180.5">server. Nothing else is needed.</text>
 <rect class="box agent" x="30" y="30" width="270" height="72" rx="8"/>

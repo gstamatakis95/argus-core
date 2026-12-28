@@ -7,8 +7,8 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/gstamatakis95/argus-core/internal/alerts"
-	"github.com/gstamatakis95/argus-core/internal/extraction"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/alerts"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/extraction"
 )
 
 // callReader reads the alerts demo's calls through ingest and population, and accepts facts through review.

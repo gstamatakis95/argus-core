@@ -14,16 +14,16 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/db/dbtest"
-	"github.com/gstamatakis95/argus-core/internal/kit/jobs/jobstest"
-	"github.com/gstamatakis95/argus-core/internal/kit/outbound"
-	"github.com/gstamatakis95/argus-core/internal/kit/scope"
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
-	"github.com/gstamatakis95/argus-core/internal/rules"
-	"github.com/gstamatakis95/argus-core/internal/rules/action"
-	"github.com/gstamatakis95/argus-core/internal/rules/builtin"
-	"github.com/gstamatakis95/argus-core/internal/rules/rulestest"
-	"github.com/gstamatakis95/argus-core/ports/secrets"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/dbtest"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs/jobstest"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/outbound"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/rules"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/rules/action"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/rules/builtin"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/rules/rulestest"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/secrets"
 )
 
 // ticketIn is the input of the tool of the test server.

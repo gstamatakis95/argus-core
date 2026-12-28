@@ -10,10 +10,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gstamatakis95/argus-core/internal/ingest/parse"
-	"github.com/gstamatakis95/argus-core/internal/kit/expr"
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
-	"github.com/gstamatakis95/argus-core/ports/documents"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/ingest/parse"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
 )
 
 // folder makes a folder with files, by their path below it.

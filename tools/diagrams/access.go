@@ -3,7 +3,7 @@
 
 package main
 
-import "github.com/gstamatakis95/argus-core/tools/draw"
+import "github.com/gstamatakis95/argus-knowledge-base/tools/draw"
 
 // accessRoles are the built-in roles, lowest first, with what each adds to the one before.
 var accessRoles = [][2]string{

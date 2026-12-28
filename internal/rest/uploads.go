@@ -7,12 +7,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/ports/access"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 
-	"github.com/gstamatakis95/argus-core/internal/alerts"
-	"github.com/gstamatakis95/argus-core/internal/ingest"
-	"github.com/gstamatakis95/argus-core/internal/kit/scope"
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/alerts"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/ingest"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
 
 // uploadRoutes registers the upload and alert badge routes.

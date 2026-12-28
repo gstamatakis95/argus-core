@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gstamatakis95/argus-core/ports/operations"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/operations"
 )
 
 // contract is an OpenAPI document with one route that takes an argument in each place.

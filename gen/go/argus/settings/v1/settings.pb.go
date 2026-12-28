@@ -14,7 +14,7 @@
 package settingsv1
 
 import (
-	v1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
+	v1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	structpb "google.golang.org/protobuf/types/known/structpb"
@@ -1933,7 +1933,7 @@ const file_argus_settings_v1_settings_proto_rawDesc = "" +
 	"\aHistory\x12!.argus.settings.v1.HistoryRequest\x1a\".argus.settings.v1.HistoryResponse\x12\\\n" +
 	"\vGetGuidance\x12%.argus.settings.v1.GetGuidanceRequest\x1a&.argus.settings.v1.GetGuidanceResponse\x12h\n" +
 	"\x0fPreviewGuidance\x12).argus.settings.v1.PreviewGuidanceRequest\x1a*.argus.settings.v1.PreviewGuidanceResponse\x12\\\n" +
-	"\vSetGuidance\x12%.argus.settings.v1.SetGuidanceRequest\x1a&.argus.settings.v1.GetGuidanceResponseBIZGgithub.com/gstamatakis95/argus-core/gen/go/argus/settings/v1;settingsv1b\x06proto3"
+	"\vSetGuidance\x12%.argus.settings.v1.SetGuidanceRequest\x1a&.argus.settings.v1.GetGuidanceResponseBSZQgithub.com/gstamatakis95/argus-knowledge-base/gen/go/argus/settings/v1;settingsv1b\x06proto3"
 
 var (
 	file_argus_settings_v1_settings_proto_rawDescOnce sync.Once

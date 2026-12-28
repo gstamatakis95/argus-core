@@ -1,7 +1,7 @@
 // The drawing of "Use it as a library" in the README: what a host can write itself, bring from outside, or only choose.
 package main
 
-import "github.com/gstamatakis95/argus-core/tools/draw"
+import "github.com/gstamatakis95/argus-knowledge-base/tools/draw"
 
 // extensions are the three ways to make Argus your own, each with what it covers.
 var extensions = []struct {
@@ -38,7 +38,7 @@ var extensions = []struct {
 // extending shows the three ways side by side, all leading into core.
 func extending() *canvas {
 	c := draw.New(960, 610, "Three ways to make Argus your own")
-	core := c.Box(30, 522, 900, 60, draw.Agent, "Argus core", "the same code, whatever you change")
+	core := c.Box(30, 522, 900, 60, draw.Agent, "Argus", "the same code, whatever you change")
 	for i, e := range extensions {
 		x := 30 + float64(i)*306
 		a := c.Area(x, 24, 288, 462, e.way)
@@ -56,5 +56,5 @@ func extendingPhone(p *phone) {
 		p.Card(e.tone, e.way, e.parts...)
 	}
 	p.Down("")
-	p.Box(draw.Agent, "Argus core", "the same code, whatever you change")
+	p.Box(draw.Agent, "Argus", "the same code, whatever you change")
 }

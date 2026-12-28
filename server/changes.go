@@ -6,9 +6,9 @@ import (
 	"context"
 	"log/slog"
 
-	"github.com/gstamatakis95/argus-core/internal/core"
-	"github.com/gstamatakis95/argus-core/internal/kit/scope"
-	"github.com/gstamatakis95/argus-core/internal/operations"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/core"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/operations"
 )
 
 // agentChanges lets the operations try and keep changes in the domains.

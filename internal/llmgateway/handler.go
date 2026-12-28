@@ -13,11 +13,11 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
-	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
-	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
-	"github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1/llmgatewayv1connect"
-	"github.com/gstamatakis95/argus-core/internal/kit/scope"
-	port "github.com/gstamatakis95/argus-core/ports/llmgateway"
+	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
+	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1/llmgatewayv1connect"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
+	port "github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
 )
 
 // Handler serves LLMGatewayService.

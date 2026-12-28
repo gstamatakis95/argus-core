@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gstamatakis95/argus-core/internal/registry"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
 )
 
 // found lists the pairs as "loser>winner: reason".

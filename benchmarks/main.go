@@ -14,7 +14,7 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/gstamatakis95/argus-core/benchmarks/replay"
+	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/replay"
 )
 
 // usage is printed for -h and for a command line that makes no sense.

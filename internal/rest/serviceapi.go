@@ -9,16 +9,16 @@ import (
 	"slices"
 	"sort"
 
-	"github.com/gstamatakis95/argus-core/ports/access"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 
-	"github.com/gstamatakis95/argus-core/internal/ingest"
-	"github.com/gstamatakis95/argus-core/internal/kit/expr"
-	"github.com/gstamatakis95/argus-core/internal/kit/loose"
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
-	"github.com/gstamatakis95/argus-core/internal/knowledge"
-	"github.com/gstamatakis95/argus-core/internal/registry"
-	"github.com/gstamatakis95/argus-core/internal/review"
-	"github.com/gstamatakis95/argus-core/ports/documents"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/ingest"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/review"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
 )
 
 // serviceRoutes registers the routes.
@@ -224,14 +224,11 @@ func (g *API) mergeOne(c *call) (any, error) {
 	if in.Source == "" || in.Target == "" {
 		return nil, status(http.StatusUnprocessableEntity, "source and target are required")
 	}
-	k, err := g.d.KnowledgeIn(c.ctx)
+	fit, err := g.mergeInto(c.ctx, in.Target, []string{in.Source}, in.Reviewer)
 	if err != nil {
 		return nil, err
 	}
-	if _, err := k.MergeByPerson(c.ctx, in.Target, []string{in.Source}, in.Reviewer); err != nil {
-		return nil, err
-	}
-	return map[string]any{"merged": in.Source, "into": in.Target}, nil
+	return map[string]any{"merged": in.Source, "into": in.Target, "revalidation": fit}, nil
 }
 
 // retypeEntity answers POST /entities/{id}/retype.

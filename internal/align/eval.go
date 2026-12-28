@@ -10,8 +10,8 @@ import (
 	"slices"
 	"sort"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/basic"
-	"github.com/gstamatakis95/argus-core/internal/registry"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
 )
 
 // goldKey is a learned element by kind and label.

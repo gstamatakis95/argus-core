@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/jq"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jq"
 )
 
 // patience is how long one condition may take while a change is being saved.

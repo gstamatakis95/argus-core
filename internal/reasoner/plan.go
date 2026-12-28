@@ -12,11 +12,11 @@ import (
 	"strings"
 	"unicode"
 
-	reasonerv1 "github.com/gstamatakis95/argus-core/gen/go/argus/reasoner/v1"
-	registryv1 "github.com/gstamatakis95/argus-core/gen/go/argus/registry/v1"
-	"github.com/gstamatakis95/argus-core/internal/kit/rdf"
-	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
-	"github.com/gstamatakis95/argus-core/internal/reasoner/owl"
+	reasonerv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/reasoner/v1"
+	registryv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/registry/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rdf"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/reasoner/owl"
 )
 
 const dataTerm = reasonerv1.TermKind_TERM_KIND_DATA_PROPERTY

@@ -5,9 +5,9 @@ package docsearch
 import (
 	"maps"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/index"
-	"github.com/gstamatakis95/argus-core/ports/documents"
-	"github.com/gstamatakis95/argus-core/ports/search"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/index"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/search"
 )
 
 // DocumentRow projects a document.

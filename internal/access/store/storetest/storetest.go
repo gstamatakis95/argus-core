@@ -15,10 +15,10 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/gstamatakis95/argus-core/internal/access/store"
-	"github.com/gstamatakis95/argus-core/internal/access/store/mem"
-	"github.com/gstamatakis95/argus-core/internal/access/store/pg"
-	"github.com/gstamatakis95/argus-core/ports/access"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/access/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/access/store/mem"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/access/store/pg"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 )
 
 // Each runs a test on an empty store of every adapter.

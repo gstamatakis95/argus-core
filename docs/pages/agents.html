@@ -41,7 +41,7 @@
 
 <h3 id="connect-claude-code">Connect Claude Code</h3>
 <p>The plugin brings the tools and a skill that teaches Claude to use them well. Start Argus with <code>argus serve</code>, then type this in a terminal:</p>
-<pre><code class="language-bash">claude plugin install argus --marketplace gstamatakis95/argus-core \
+<pre><code class="language-bash">claude plugin install argus --marketplace gstamatakis95/argus-knowledge-base \
   --config url=http://127.0.0.1:8080 \
   --config namespace=default \
   --config token=argus_...
@@ -119,10 +119,11 @@ http_headers = { "X-Argus-Namespace" = "default" }
 <tbody>
 <tr><td><code>added</code></td><td>It is in the graph and counts. The answer names entities that a new one may be the same as</td></tr>
 <tr><td><code>already_known</code></td><td>The graph has it. The quote is added as another source</td></tr>
-<tr><td><code>waiting</code></td><td>It is at odds with what a person confirmed, so a person decides</td></tr>
+<tr><td><code>waiting</code></td><td>It is at odds with what a person confirmed, or the document never names the subject, so a person decides. The note says which</td></tr>
 <tr><td><code>refused</code></td><td>The quote is not in the document, or the class, the property or the value does not fit. The answer says what to change</td></tr>
 </tbody>
 </table>
+<p>A quote may say "they" or "the company". The document or its title only has to name the subject somewhere. When it never does, the fact waits, and it counts as soon as you add it from a document that names the subject.</p>
 <p>A page that is not there yet goes in first, with the operation <code>add_document</code> and <code>"format": "text"</code>. Or leave the reading to Argus: <code>run_population</code> reads the documents with the model you set up.</p>
 
 <h3 id="everything-else">Everything else</h3>

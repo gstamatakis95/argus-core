@@ -5,8 +5,8 @@ package pipeline
 import (
 	"testing"
 
-	"github.com/gstamatakis95/argus-core/benchmarks/evals/gold"
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/gold"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
 
 // TestEvalDayIsAfterTheGoldSets checks every document and every end of a fact, and that the day itself decides.

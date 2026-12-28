@@ -15,7 +15,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/loose"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 )
 
 var monthNames = []string{"january", "february", "march", "april", "may", "june", "july", "august", "september",

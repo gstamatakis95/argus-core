@@ -5,8 +5,8 @@ package openai
 import (
 	"testing"
 
-	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
-	"github.com/gstamatakis95/argus-core/ports/llmgateway"
+	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
 )
 
 // TestEmbedsWith names the model of the server when the settings name none, and theirs when they do.

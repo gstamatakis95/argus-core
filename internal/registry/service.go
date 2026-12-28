@@ -12,12 +12,12 @@ import (
 
 	"connectrpc.com/connect"
 
-	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
-	registryv1 "github.com/gstamatakis95/argus-core/gen/go/argus/registry/v1"
-	"github.com/gstamatakis95/argus-core/gen/go/argus/registry/v1/registryv1connect"
-	"github.com/gstamatakis95/argus-core/internal/kit/rpc"
-	"github.com/gstamatakis95/argus-core/internal/kit/scope"
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
+	registryv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/registry/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/registry/v1/registryv1connect"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
 
 // Edits makes changes to the ontology and takes them back, with the entities and facts that hang on it. Every call

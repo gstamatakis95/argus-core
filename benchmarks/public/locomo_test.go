@@ -6,8 +6,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/gstamatakis95/argus-core/benchmarks/evals/pipeline"
-	"github.com/gstamatakis95/argus-core/internal/kit/db/dbtest"
+	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/pipeline"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/dbtest"
 )
 
 // TestLoCoMo leaves out questions without an answer or without turns, and finds the turns of the others.

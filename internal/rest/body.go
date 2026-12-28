@@ -9,9 +9,9 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/gstamatakis95/argus-core/internal/ingest"
-	"github.com/gstamatakis95/argus-core/internal/kit/rpc"
-	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/ingest"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
+	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 )
 
 const (

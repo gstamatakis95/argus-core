@@ -11,18 +11,18 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/basic"
-	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
-	"github.com/gstamatakis95/argus-core/internal/kit/expr"
-	"github.com/gstamatakis95/argus-core/internal/kit/loose"
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
-	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
-	"github.com/gstamatakis95/argus-core/internal/knowledge"
-	"github.com/gstamatakis95/argus-core/internal/knowledge/factview"
-	"github.com/gstamatakis95/argus-core/internal/knowledge/ontoview"
-	"github.com/gstamatakis95/argus-core/internal/review"
-	"github.com/gstamatakis95/argus-core/internal/search"
-	"github.com/gstamatakis95/argus-core/ports/access"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/factview"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/ontoview"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/review"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/search"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 )
 
 // entityQuery filters the entity list.
@@ -621,20 +621,44 @@ func (g *API) mergeMany(c *call) (any, error) {
 	if err := c.decode(&body); err != nil {
 		return nil, err
 	}
-	k, err := g.d.KnowledgeIn(c.ctx)
-	if err != nil {
-		return nil, err
-	}
 	done := []string{}
 	for _, src := range body.Sources {
 		if src != body.Target {
 			done = append(done, src)
 		}
 	}
-	if _, err := k.MergeByPerson(c.ctx, body.Target, done, body.Reviewer); err != nil {
+	fit, err := g.mergeInto(c.ctx, body.Target, done, body.Reviewer)
+	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"merged": done, "into": body.Target}, nil
+	return map[string]any{"merged": done, "into": body.Target, "revalidation": fit}, nil
+}
+
+// mergeInto merges entities into one and counts the facts that fit the ontology or each other differently now.
+func (g *API) mergeInto(ctx context.Context, target string, sources []string, reviewer string) (map[string]int,
+	error) {
+	k, err := g.d.KnowledgeIn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	r, err := g.d.ReviewIn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	dst, err := k.Entity(ctx, target)
+	if err != nil {
+		return nil, err
+	}
+	part := knowledge.Part{Entities: append([]string{target, cmp.Or(store.Str(dst, "id"), target)}, sources...)}
+	var fit map[string]int
+	err = g.d.Together(ctx, func(ctx context.Context) error {
+		fit, err = r.Refit(ctx, part, func(ctx context.Context) error {
+			_, err := k.MergeByPerson(ctx, target, sources, reviewer)
+			return err
+		})
+		return err
+	})
+	return fit, err
 }
 
 // retypeMany answers POST /ui/entities/retype. All of them move, or none when one cannot.

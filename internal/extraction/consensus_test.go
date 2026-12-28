@@ -9,7 +9,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/basic"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 )
 
 // tcls is a test class of one reading.

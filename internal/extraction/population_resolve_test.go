@@ -6,7 +6,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/gstamatakis95/argus-core/internal/registry"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
 )
 
 // TestNamesAndTypeWords keeps names, drops type words around them, and knows a word that names nothing.

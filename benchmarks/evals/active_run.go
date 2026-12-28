@@ -11,11 +11,11 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/gstamatakis95/argus-core/benchmarks/evals/gold"
-	"github.com/gstamatakis95/argus-core/benchmarks/evals/metrics"
-	"github.com/gstamatakis95/argus-core/benchmarks/evals/pipeline"
-	"github.com/gstamatakis95/argus-core/benchmarks/evals/seeded"
-	"github.com/gstamatakis95/argus-core/internal/review"
+	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/gold"
+	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/metrics"
+	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/pipeline"
+	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/seeded"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/review"
 )
 
 // goldGenerate regenerates a synthetic gold set.

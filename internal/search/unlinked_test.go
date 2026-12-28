@@ -5,9 +5,9 @@ package search_test
 import (
 	"testing"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
-	"github.com/gstamatakis95/argus-core/internal/knowledge"
-	"github.com/gstamatakis95/argus-core/internal/search"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/search"
 )
 
 // TestAskFindsFactsNothingLinksToTheName asks with the name of a thing that no fact links to anything and the words of

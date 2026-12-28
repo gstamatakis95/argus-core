@@ -16,7 +16,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/gstamatakis95/argus-core/ports/telemetry"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
 // collector keeps what it is sent, and what is wrong with it.

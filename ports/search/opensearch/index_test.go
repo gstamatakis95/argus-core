@@ -15,8 +15,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gstamatakis95/argus-core/ports/search"
-	"github.com/gstamatakis95/argus-core/ports/search/searchtest"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/search"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/search/searchtest"
 )
 
 // open makes an index with a prefix of its own and drops it when the test ends.

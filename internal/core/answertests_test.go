@@ -7,8 +7,8 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	pb "github.com/gstamatakis95/argus-core/gen/go/argus/answertests/v1"
-	askv1 "github.com/gstamatakis95/argus-core/gen/go/argus/ask/v1"
+	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/answertests/v1"
+	askv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/ask/v1"
 )
 
 // TestAskOptionsReachAsk reads Reflect, a limit and a source out of the options of a run, and nothing out of none.

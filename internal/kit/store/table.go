@@ -8,7 +8,7 @@ import (
 	"context"
 	"slices"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/db"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db"
 )
 
 // colType is the kind of value a column holds.

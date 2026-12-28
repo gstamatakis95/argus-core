@@ -9,8 +9,8 @@ import (
 	"math"
 	"strings"
 
-	"github.com/gstamatakis95/argus-core/benchmarks/evals/metrics"
-	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
+	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/metrics"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 )
 
 // Pair is an extension member: a gold entity (second empty) or a subject and an object or value.

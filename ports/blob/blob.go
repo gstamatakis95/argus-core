@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/scope"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 )
 
 // ErrNotFound is returned for a key that holds nothing.

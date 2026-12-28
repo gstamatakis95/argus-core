@@ -16,14 +16,14 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/gstamatakis95/argus-core/benchmarks/public"
-	"github.com/gstamatakis95/argus-core/benchmarks/replay"
-	testsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/answertests/v1"
-	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
-	_ "github.com/gstamatakis95/argus-core/internal/adapters" // the databases a URL can name
-	"github.com/gstamatakis95/argus-core/internal/kit/config"
-	port "github.com/gstamatakis95/argus-core/ports/llmgateway"
-	"github.com/gstamatakis95/argus-core/prompts"
+	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/public"
+	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/replay"
+	testsv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/answertests/v1"
+	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
+	_ "github.com/gstamatakis95/argus-knowledge-base/internal/adapters" // the databases a URL can name
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/config"
+	port "github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
+	"github.com/gstamatakis95/argus-knowledge-base/prompts"
 )
 
 // script judges an answer as right when it has the expected words, and says nothing of use otherwise.

@@ -5,8 +5,8 @@ package rest
 import (
 	"net/http"
 
-	"github.com/gstamatakis95/argus-core/internal/review"
-	"github.com/gstamatakis95/argus-core/ports/access"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/review"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 )
 
 // decisionsIn is the body of POST /changesets/{id}/decisions.

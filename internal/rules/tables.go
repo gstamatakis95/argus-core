@@ -9,8 +9,8 @@ import (
 	"io/fs"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
 
 // Schema is the database schema of the rules service.

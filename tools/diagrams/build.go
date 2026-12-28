@@ -1,7 +1,7 @@
 // The diagrams of docs/pages/architecture.html: how the code is divided and how the parts work together.
 package main
 
-import "github.com/gstamatakis95/argus-core/tools/draw"
+import "github.com/gstamatakis95/argus-knowledge-base/tools/draw"
 
 // domainRows groups the parts of core by what they do.
 var domainRows = []struct {
@@ -209,7 +209,7 @@ func embedding() *canvas {
 	c := draw.New(960, 360, "Core as a library: your service around it, your adapters under it")
 	c.Area(30, 30, 900, 300, "Your service")
 	c.Box(50, 72, 860, 54, draw.Plain, "Your sign-in, in front of every route")
-	core := c.Box(50, 158, 860, 60, draw.Agent, "Argus core", "every part, behind one http.Handler")
+	core := c.Box(50, 158, 860, 60, draw.Agent, "Argus", "every part, behind one http.Handler")
 	c.Down("", pt{X: 480, Y: 126}, core.Y)
 	for i, t := range adapters {
 		x := 50 + float64(i)*218
@@ -373,7 +373,7 @@ func embeddingPhone(p *phone) {
 	p.Area("Your service", func() {
 		p.Box(draw.Plain, "Your sign-in, in front of every route")
 		p.Down("")
-		p.Box(draw.Agent, "Argus core", "every part, behind one http.Handler")
+		p.Box(draw.Agent, "Argus", "every part, behind one http.Handler")
 		p.Branch(func() {
 			for _, a := range adapters {
 				p.Box(draw.Plain, a[0], a[1])

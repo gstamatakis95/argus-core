@@ -16,8 +16,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/gstamatakis95/argus-core/benchmarks/evals/metrics"
-	"github.com/gstamatakis95/argus-core/benchmarks/public"
+	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/metrics"
+	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/public"
 )
 
 // answersFile keeps every answer of the last run, reportFile is what people read.

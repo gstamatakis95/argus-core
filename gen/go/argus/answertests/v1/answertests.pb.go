@@ -15,8 +15,8 @@
 package answertestsv1
 
 import (
-	v11 "github.com/gstamatakis95/argus-core/gen/go/argus/ask/v1"
-	v1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
+	v11 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/ask/v1"
+	v1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
@@ -3032,7 +3032,7 @@ const file_argus_answertests_v1_answertests_proto_rawDesc = "" +
 	"\vListResults\x12(.argus.answertests.v1.ListResultsRequest\x1a).argus.answertests.v1.ListResultsResponse\x12N\n" +
 	"\tCancelRun\x12&.argus.answertests.v1.CancelRunRequest\x1a\x19.argus.answertests.v1.Run\x12b\n" +
 	"\vCompareRuns\x12(.argus.answertests.v1.CompareRunsRequest\x1a).argus.answertests.v1.CompareRunsResponse\x12[\n" +
-	"\x0eCorrectVerdict\x12+.argus.answertests.v1.CorrectVerdictRequest\x1a\x1c.argus.answertests.v1.ResultBOZMgithub.com/gstamatakis95/argus-core/gen/go/argus/answertests/v1;answertestsv1b\x06proto3"
+	"\x0eCorrectVerdict\x12+.argus.answertests.v1.CorrectVerdictRequest\x1a\x1c.argus.answertests.v1.ResultBYZWgithub.com/gstamatakis95/argus-knowledge-base/gen/go/argus/answertests/v1;answertestsv1b\x06proto3"
 
 var (
 	file_argus_answertests_v1_answertests_proto_rawDescOnce sync.Once

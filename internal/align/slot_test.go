@@ -15,12 +15,12 @@ import (
 
 	"connectrpc.com/connect"
 
-	alignv1 "github.com/gstamatakis95/argus-core/gen/go/argus/align/v1"
-	"github.com/gstamatakis95/argus-core/internal/kit/db"
-	"github.com/gstamatakis95/argus-core/internal/kit/db/dbtest"
-	"github.com/gstamatakis95/argus-core/internal/kit/expr"
-	"github.com/gstamatakis95/argus-core/internal/kit/scope"
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	alignv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/align/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/dbtest"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
 
 // TestAReplacedHandPickIsNoSuggestion replaces a term picked by hand, by another or by no_match, and takes that back.

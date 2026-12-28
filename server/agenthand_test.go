@@ -9,13 +9,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gstamatakis95/argus-core/internal/core"
-	"github.com/gstamatakis95/argus-core/internal/kit/expr"
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
-	"github.com/gstamatakis95/argus-core/internal/knowledge"
-	"github.com/gstamatakis95/argus-core/internal/registry"
-	"github.com/gstamatakis95/argus-core/internal/review"
-	"github.com/gstamatakis95/argus-core/server"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/core"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/review"
+	"github.com/gstamatakis95/argus-knowledge-base/server"
 )
 
 // decided runs an operation as the decision of the person whose sign-in the agent uses.
@@ -183,6 +183,45 @@ func TestAddFacts(t *testing.T) {
 	}
 	if ds := differs(before, graphState(t, u.d)); len(ds) > 0 {
 		t.Errorf("undoing left\n%s", strings.Join(ds, "\n"))
+	}
+}
+
+// TestAFactWhoseSubjectIsNeverNamedWaits adds facts from documents that do and do not say who they are about. One that
+// does not leaves the fact waiting, whatever happens to the ontology, until a document names the subject.
+func TestAFactWhoseSubjectIsNeverNamedWaits(t *testing.T) {
+	u := newUndoing(t)
+	add := func(ref, title, text, quote string) (string, string) {
+		doc := field(u.does(changes, "add_document", "default", map[string]any{"format": "text", "ref": ref,
+			"title": title, "content": text}), "id")
+		out, bad := u.call("add_facts", map[string]any{"agent": "Hermes", "facts": []any{map[string]any{
+			"subject": "Umbrella", "subject_class": "Company", "property": "seats", "object": 31, "quote": quote,
+			"doc_id": doc}}})
+		if bad {
+			t.Fatal(out)
+		}
+		one := out["result"].(map[string]any)["facts"].([]any)[0]
+		return field(one, "status"), field(one, "note")
+	}
+	st, note := add("n-1", "", "Initech grew a lot. It has 31 seats.", "It has 31 seats")
+	if st != "waiting" || !strings.Contains(note, "never names Umbrella") {
+		t.Fatalf("not named: %s, %s", st, note)
+	}
+	items := text(u.does(reads, "list_review_items", "default", map[string]any{"kind": "violation"}))
+	if !strings.Contains(items, "the document never names Umbrella") {
+		t.Errorf("no question for a person: %s", items)
+	}
+	u.does(changes, "edit_ontology", "default", map[string]any{"ops": []any{map[string]any{"op": "set_domain_range",
+		"target": "prp_seats", "domain": "cls_company", "range": "integer", "kind": "data"}}})
+	if st, _ := add("n-2", "", "The company told us. They have 31 seats.", "They have 31 seats"); st == "added" {
+		t.Error("a change of the ontology or another vague source lets the fact count")
+	}
+	if st, note := add("n-3", "Call with Umbrella", "They have 31 seats now.", "They have 31 seats"); st !=
+		"already_known" {
+		t.Errorf("named in the title: %s, %s", st, note)
+	}
+	items = text(u.does(reads, "list_review_items", "default", map[string]any{"kind": "violation"}))
+	if strings.Contains(items, `"status":"open"`) {
+		t.Errorf("still asked: %s", items)
 	}
 }
 

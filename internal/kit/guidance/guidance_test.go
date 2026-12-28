@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	settingsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1"
-	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
+	settingsv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/settings/v1"
+	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 )
 
 // told returns a context whose request carries guidance.

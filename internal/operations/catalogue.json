@@ -157,7 +157,7 @@
     {
      "name": "edit_ontology",
      "at": "POST /ontology/ops",
-     "does": "Change the ontology at once. What it touches is locked against extraction. An op is an object with \"op\" and its fields, and elements are named by id. add_class {id, label, parent, definition, aliases}. add_property {id, kind: object or data, label, domain, range, cardinality: one or many, definition, enum_values, unit}. rename {target, label}. set_definition {target, definition}. add_alias and remove_alias {target, alias}. set_parent {target, parent}. merge {source, target}. split {source, into: [{id, label}], keep_source}. deprecate {target}. set_validity {target, valid_from, valid_to}. set_domain_range {target, domain, range, enum_values}. set_cardinality {target, cardinality}. set_disjoint {a, b, value}. set_key {target, property}. lock and unlock {target}. Any op but merge, split and deprecate may have \"effective\", the day the change happens in the world.",
+     "does": "Change the ontology at once. What it touches is locked against extraction. An op is an object with \"op\" and its fields, and elements are named by id. add_class {id, label, parent, definition, aliases}. add_property {id, kind: object or data, label, domain, range, cardinality: one or many, definition, enum_values, unit}. rename {target, label}. set_definition {target, definition}. add_alias and remove_alias {target, alias}. set_parent {target, parent}. merge {source, target}. split {source, into: [{id, label}], keep_source}. deprecate {target}. set_validity {target, valid_from, valid_to}. set_domain_range {target, domain, range, enum_values}. set_cardinality {target, cardinality}. set_disjoint {a, b, value}. set_key {target, property}. lock and unlock {target}. Any op but merge, split and deprecate may have \"effective\", the day the change happens in the world. In the answer, revalidation counts the facts that no longer fit (held for a person, or confirmed and left as they are) and the groups that cannot all be true now (disagree).",
      "tries": true
     },
     {
@@ -241,7 +241,7 @@
     {
      "name": "merge_entities",
      "at": "POST /ui/entities/merge",
-     "does": "Join entities that are one thing. The target stays. undo_merge takes it back.",
+     "does": "Join entities that are one thing. The target stays. undo_merge takes it back. In the answer, revalidation counts the facts that no longer fit (held, confirmed) and the groups that cannot all be true now (disagree).",
      "tries": true
     },
     {
@@ -331,7 +331,7 @@
     {
      "name": "add_facts",
      "at": "POST /ui/facts/read",
-     "does": "Add up to 100 facts you read in documents, each with its quote. They count at once, unreviewed, and new entities are added with them. Each fact is added, already_known, waiting or refused, with the reason.",
+     "does": "Add up to 100 facts you read in documents, each with its quote. They count at once, unreviewed, and new entities are added with them. Each fact is added, already_known, waiting or refused, with the reason. A fact waits when the document never names its subject.",
      "tries": true
     },
     {
@@ -1042,7 +1042,7 @@
     {
      "name": "check_consistency",
      "at": "argus.reasoner.v1.ReasonerService/Consistency",
-     "does": "Contradictions, and classes that can have no instance.",
+     "does": "Contradictions, classes that can have no instance, and warnings about rules that do not go together.",
      "reads": true
     },
     {

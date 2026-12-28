@@ -1,7 +1,7 @@
 // The drawing of docs/pages/guidance.html: whose words a model gets, from the widest to the narrowest, and what stays.
 package main
 
-import "github.com/gstamatakis95/argus-core/tools/draw"
+import "github.com/gstamatakis95/argus-knowledge-base/tools/draw"
 
 // guides are the layers that can say something about a part of the work.
 var guides = []struct {

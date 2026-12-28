@@ -12,9 +12,9 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/gstamatakis95/argus-core/internal/algo"
-	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
-	core "github.com/gstamatakis95/argus-core/internal/search/rerank"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/algo"
+	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
+	core "github.com/gstamatakis95/argus-knowledge-base/internal/search/rerank"
 )
 
 // recipe is one way of searching.

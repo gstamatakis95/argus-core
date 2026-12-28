@@ -628,7 +628,7 @@ const file_argus_identity_v1_identity_proto_rawDesc = "" +
 	"\bDescribe\x12\".argus.identity.v1.DescribeRequest\x1a#.argus.identity.v1.DescribeResponse\x12S\n" +
 	"\bIdentify\x12\".argus.identity.v1.IdentifyRequest\x1a#.argus.identity.v1.IdentifyResponse\x12J\n" +
 	"\x05Start\x12\x1f.argus.identity.v1.StartRequest\x1a .argus.identity.v1.StartResponse\x12M\n" +
-	"\x06Finish\x12 .argus.identity.v1.FinishRequest\x1a!.argus.identity.v1.FinishResponseBIZGgithub.com/gstamatakis95/argus-core/gen/go/argus/identity/v1;identityv1b\x06proto3"
+	"\x06Finish\x12 .argus.identity.v1.FinishRequest\x1a!.argus.identity.v1.FinishResponseBSZQgithub.com/gstamatakis95/argus-knowledge-base/gen/go/argus/identity/v1;identityv1b\x06proto3"
 
 var (
 	file_argus_identity_v1_identity_proto_rawDescOnce sync.Once

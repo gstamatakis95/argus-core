@@ -7,10 +7,10 @@ import (
 	"regexp"
 	"testing"
 
-	_ "github.com/gstamatakis95/argus-core/internal/adapters"
-	"github.com/gstamatakis95/argus-core/internal/core"
-	"github.com/gstamatakis95/argus-core/internal/operations"
-	"github.com/gstamatakis95/argus-core/server"
+	_ "github.com/gstamatakis95/argus-knowledge-base/internal/adapters"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/core"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/operations"
+	"github.com/gstamatakis95/argus-knowledge-base/server"
 )
 
 // TestTheSkillNamesRealTools compares every name in the skill with the tools, their parameters and the statuses.

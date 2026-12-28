@@ -5,7 +5,7 @@ package pipeline
 import (
 	"strings"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/basic"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 )
 
 // edgeLists writes edge keys as lists, in order.

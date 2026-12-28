@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/benchmarks/evals/seeded"
+	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/seeded"
 )
 
 // Statement is what one call says: subject, property, value and the days it names.

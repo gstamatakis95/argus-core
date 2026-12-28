@@ -8,8 +8,8 @@ import (
 	"sort"
 	"strconv"
 
-	"github.com/gstamatakis95/argus-core/benchmarks/evals/seeded"
-	"github.com/gstamatakis95/argus-core/internal/kit/basic"
+	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/seeded"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 )
 
 // M is a JSON object.

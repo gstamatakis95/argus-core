@@ -19,8 +19,8 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
-	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
-	port "github.com/gstamatakis95/argus-core/ports/llmgateway"
+	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
+	port "github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
 )
 
 // spendFile holds the spend of every run that used a folder.

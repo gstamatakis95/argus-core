@@ -12,14 +12,14 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
-	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
-	reasonerv1 "github.com/gstamatakis95/argus-core/gen/go/argus/reasoner/v1"
-	registryv1 "github.com/gstamatakis95/argus-core/gen/go/argus/registry/v1"
-	"github.com/gstamatakis95/argus-core/internal/kit/rdf"
-	"github.com/gstamatakis95/argus-core/internal/kit/scope"
-	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
-	"github.com/gstamatakis95/argus-core/internal/reasoner/engine"
-	"github.com/gstamatakis95/argus-core/internal/reasoner/owl"
+	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
+	reasonerv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/reasoner/v1"
+	registryv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/registry/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rdf"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/reasoner/engine"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/reasoner/owl"
 )
 
 const (
@@ -102,7 +102,7 @@ func (s *Service) imported(ctx context.Context, sc scope.Scope, m *reasonerv1.Im
 	if err := w.judge(judged, after); err != nil {
 		return nil, err
 	}
-	out.Contradictions = judged.GetContradictions()
+	out.Contradictions, out.Warnings = judged.GetContradictions(), judged.GetWarnings()
 	for _, st := range add[:min(len(add), maxListed)] {
 		out.Statements = append(out.Statements, w.worded(st))
 	}

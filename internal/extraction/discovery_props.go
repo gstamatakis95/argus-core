@@ -13,8 +13,8 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/basic"
-	"github.com/gstamatakis95/argus-core/internal/registry"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
 )
 
 // prop is one property candidate.

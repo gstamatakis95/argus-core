@@ -10,9 +10,9 @@ import (
 	"io"
 	"strings"
 
-	"github.com/gstamatakis95/argus-core/internal/access/service"
-	"github.com/gstamatakis95/argus-core/internal/core"
-	"github.com/gstamatakis95/argus-core/internal/kit/config"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/access/service"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/core"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/config"
 )
 
 // errAccess is how the subcommand is used.

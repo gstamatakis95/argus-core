@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/gstamatakis95/argus-core/ports/search"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/search"
 )
 
 // head are the fields a person types to find a document: names, labels, titles.

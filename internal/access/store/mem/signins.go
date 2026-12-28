@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/internal/access/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/access/store"
 )
 
 // LoginOf finds a login by the provider's own id of the person.

@@ -10,7 +10,7 @@ import (
 	"errors"
 	"unicode/utf8"
 
-	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
+	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 )
 
 // ErrNoAnswer is the end of a loop whose model never gave its answer in the form asked for.

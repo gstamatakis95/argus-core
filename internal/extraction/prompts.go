@@ -6,9 +6,9 @@ package extraction
 import (
 	"context"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/guidance"
-	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
-	"github.com/gstamatakis95/argus-core/prompts"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/guidance"
+	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
+	"github.com/gstamatakis95/argus-knowledge-base/prompts"
 )
 
 // stepPrompt is the prompt of a step that people guide, but for extract, which also shows the ontology.

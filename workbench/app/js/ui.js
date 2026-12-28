@@ -160,13 +160,24 @@ export const mayReview = kind => can(kind === "class" || kind === "property" ? "
 const askedOf = new WeakMap()
 export const once = (row, what) => (askedOf.get(row) || row.review) !== what && !!askedOf.set(row, what)
 
+// What a change broke, told after what it did. The service counts it when the ontology changed or entities were merged.
+export const fitNote = r => {
+  const x = (r && (r.revalidation || (r.result && r.result.revalidation))) || {}, s = n => n === 1 ? "s" : ""
+  const out = []
+  if (x.held) out.push(`${plural(x.held, "fact")} no longer fit${s(x.held)} and wait${s(x.held)} in Review.`)
+  if (x.confirmed) out.push(`${plural(x.confirmed, "fact")} that a person confirmed no longer fit${s(x.confirmed)}. Check consistency on the Overview lists them.`)
+  if (x.disagree) out.push(`${plural(x.disagree, "group")} of facts cannot all be true, see Review, Conflicts.`)
+  return out.join(" ")
+}
+
 // Run a write, say what happened, offer to undo it when that can be done, and tell every open view to reload.
 // They reload after a refusal too, so that a select goes back to what is so.
 export async function act(fn, done) {
   try {
     const r = await fn()
     const change = r && undoOf.get(r)
-    if (done) toast(typeof done === "function" ? done(r) : done, false, change && (() => act(() => api(`/agent-changes/${change}/undo`, { method: "POST", body: { reviewer: reviewer() } }), "Undone")))
+    const note = fitNote(r), said = typeof done === "function" ? done(r) : done
+    if (said) toast(note ? `${said.replace(/([^.])$/, "$1.")} ${note}` : said, false, change && (() => act(() => api(`/agent-changes/${change}/undo`, { method: "POST", body: { reviewer: reviewer() } }), "Undone")))
     bus.emit("changed")
     return r
   } catch (e) {

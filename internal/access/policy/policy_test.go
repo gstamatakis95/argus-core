@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/gstamatakis95/argus-core/ports/access"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 )
 
 // TestEachRoleHoldsTheOneBelow checks that a higher built-in role can do all that a lower one can.

@@ -5,9 +5,9 @@ package core
 import (
 	"context"
 
-	"github.com/gstamatakis95/argus-core/internal/ask"
-	"github.com/gstamatakis95/argus-core/internal/kit/guidance"
-	"github.com/gstamatakis95/argus-core/internal/knowledge"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/ask"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/guidance"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 )
 
 // promptOf is the prompt of a step from the domain that does it.

@@ -12,9 +12,9 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/scope"
-	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
-	port "github.com/gstamatakis95/argus-core/ports/search"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
+	port "github.com/gstamatakis95/argus-knowledge-base/ports/search"
 )
 
 // Doc is one projected document (ports/search).

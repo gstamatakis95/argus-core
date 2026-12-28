@@ -5,7 +5,7 @@ package shacl
 import (
 	"strings"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/rdf"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rdf"
 )
 
 // maxNesting bounds paths inside paths and shapes inside shapes.

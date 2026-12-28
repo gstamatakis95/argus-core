@@ -12,8 +12,8 @@ import (
 	"math/big"
 	"sort"
 
-	"github.com/gstamatakis95/argus-core/benchmarks/evals/metrics"
-	"github.com/gstamatakis95/argus-core/internal/extraction"
+	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/metrics"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/extraction"
 )
 
 // llms4ol locations and licence.

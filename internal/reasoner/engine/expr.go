@@ -4,7 +4,7 @@
 package engine
 
 import (
-	reasonerv1 "github.com/gstamatakis95/argus-core/gen/go/argus/reasoner/v1"
+	reasonerv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/reasoner/v1"
 )
 
 // concept returns the concept that stands for an expression in a position of the given polarity.

@@ -1,4 +1,4 @@
-module github.com/gstamatakis95/argus-core
+module github.com/gstamatakis95/argus-knowledge-base
 
 go 1.26.12
 

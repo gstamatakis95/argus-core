@@ -8,7 +8,7 @@ import (
 	"math/rand"
 	"testing"
 
-	reasonerv1 "github.com/gstamatakis95/argus-core/gen/go/argus/reasoner/v1"
+	reasonerv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/reasoner/v1"
 )
 
 const (

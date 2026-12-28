@@ -2,7 +2,7 @@
 
 package db
 
-import "github.com/gstamatakis95/argus-core/internal/kit/expr"
+import "github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 
 // Aggregate computes one aggregate over rows of a table.
 func Aggregate(t *Table, rows []Row, a Agg) any {

@@ -153,8 +153,16 @@ async function conflicts({ page, open, calm, press, field, says, links, check, g
   await says("Merged")
   await check("the two are one", async () => (await get("/ui/entities?q=Borealis")).items.length === 1)
   await page.unroute("**/ui/team/conflicts")
+  // a fact from a document that never says who it is about
+  const vague = await post("/documents", { format: "text", ref: "vague-note", content: "They told us that they moved to the Summit plan." })
+  const added = await post("/ui/facts/read", { facts: [{ subject: "Quillfeather", subject_class: "account", property: "subscribes to", object: "Summit", quote: "they moved to the Summit plan", doc_id: vague.id }] })
+  await check("a fact about somebody the document never names waits", added.facts[0].status === "waiting", JSON.stringify(added))
   const real = page.locator(".doubt")
   await open("review?tab=conflicts")
+  const unnamed = real.filter({ hasText: "The document never names Quillfeather" })
+  await check("it is asked with the reason", async () => /subject in doubt/i.test(await unnamed.innerText()))
+  await press("Accept", unnamed)
+  await check("a person can say that it is right", async () => (await get(`/ui/facts/${added.facts[0].fact_id}`)).review === "ACCEPTED")
   if (await real.count()) await press("Set aside", real.first())
   await service("George").get("/ui/team/conflicts")
 }
@@ -322,7 +330,11 @@ async function proposals({ page, open, here, press, field, link, says, links, ch
   const target = "cls_spare1"
   const make = title => service("Maria Keller").post("/ui/team/proposals", { title, rationale: "", ops: [{ op: "deprecate", target }] })
   const one = await make("Not this one"), two = await make("Not mine any more")
-  await links(() => open(`proposals/${one.id}`))
+  // The preview comes after the page, and what it would retire is a link.
+  await links(async () => {
+    await open(`proposals/${one.id}`)
+    await page.locator(".diff .del a").first().waitFor()
+  })
   await open(`proposals/${one.id}`)
   await press("Decline")
   await says("Declined")

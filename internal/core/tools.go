@@ -8,10 +8,10 @@ import (
 	"errors"
 	"slices"
 
-	"github.com/gstamatakis95/argus-core/internal/ask"
-	"github.com/gstamatakis95/argus-core/internal/kit/tool"
-	"github.com/gstamatakis95/argus-core/internal/reasoner"
-	"github.com/gstamatakis95/argus-core/internal/review"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/ask"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/tool"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/reasoner"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/review"
 )
 
 // Tool runs one agent tool in the context's scope, when the caller has the right it needs. Arguments that do not fit

@@ -1,4 +1,4 @@
-// Package server is Argus core as a library: it opens every domain over one Postgres database and serves them as one
+// Package server is Argus as a library: it opens every domain over one Postgres database and serves them as one
 // HTTP handler (gRPC, gRPC-Web, Connect JSON, the REST API, the workbench and MCP), with the work that goes on
 // beside it. cmd/argus is this package with core's defaults. A platform embeds it and plugs in where search
 // documents and files live (ports/search, ports/blob), model providers (ports/llmgateway) and what it sends to its
@@ -17,30 +17,30 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/gstamatakis95/argus-core/internal/access/guard"
-	"github.com/gstamatakis95/argus-core/internal/access/service"
-	"github.com/gstamatakis95/argus-core/internal/access/signin"
-	"github.com/gstamatakis95/argus-core/internal/core"
-	"github.com/gstamatakis95/argus-core/internal/guides"
-	"github.com/gstamatakis95/argus-core/internal/ingest"
-	"github.com/gstamatakis95/argus-core/internal/ingest/parse"
-	"github.com/gstamatakis95/argus-core/internal/kit/rpc"
-	"github.com/gstamatakis95/argus-core/internal/kit/scope"
-	"github.com/gstamatakis95/argus-core/internal/kit/tool"
-	argusmcp "github.com/gstamatakis95/argus-core/internal/mcp"
-	"github.com/gstamatakis95/argus-core/internal/operations"
-	"github.com/gstamatakis95/argus-core/internal/rest"
-	"github.com/gstamatakis95/argus-core/ports/access"
-	"github.com/gstamatakis95/argus-core/ports/blob"
-	"github.com/gstamatakis95/argus-core/ports/documents"
-	"github.com/gstamatakis95/argus-core/ports/identity"
-	"github.com/gstamatakis95/argus-core/ports/jobs"
-	"github.com/gstamatakis95/argus-core/ports/llmgateway"
-	ports "github.com/gstamatakis95/argus-core/ports/operations"
-	"github.com/gstamatakis95/argus-core/ports/rerank"
-	"github.com/gstamatakis95/argus-core/ports/search"
-	"github.com/gstamatakis95/argus-core/ports/secrets"
-	"github.com/gstamatakis95/argus-core/workbench"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/access/guard"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/access/service"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/access/signin"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/core"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/guides"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/ingest"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/ingest/parse"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/tool"
+	argusmcp "github.com/gstamatakis95/argus-knowledge-base/internal/mcp"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/operations"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/rest"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/blob"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/identity"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/jobs"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
+	ports "github.com/gstamatakis95/argus-knowledge-base/ports/operations"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/rerank"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/search"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/secrets"
+	"github.com/gstamatakis95/argus-knowledge-base/workbench"
 )
 
 // Options are the choices of one process. The zero value of each is core's default.

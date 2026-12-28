@@ -21,17 +21,17 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/gstamatakis95/argus-core/internal/ingest/parse"
-	"github.com/gstamatakis95/argus-core/internal/kit/db"
-	"github.com/gstamatakis95/argus-core/internal/kit/db/dbtest"
-	"github.com/gstamatakis95/argus-core/internal/kit/index"
-	domain "github.com/gstamatakis95/argus-core/internal/search"
-	"github.com/gstamatakis95/argus-core/ports/documents"
-	"github.com/gstamatakis95/argus-core/ports/scope"
-	"github.com/gstamatakis95/argus-core/ports/search"
-	"github.com/gstamatakis95/argus-core/ports/search/opensearch"
-	"github.com/gstamatakis95/argus-core/ports/telemetry"
-	"github.com/gstamatakis95/argus-core/server"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/ingest/parse"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/dbtest"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/index"
+	domain "github.com/gstamatakis95/argus-knowledge-base/internal/search"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/scope"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/search"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/search/opensearch"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
+	"github.com/gstamatakis95/argus-knowledge-base/server"
 )
 
 // page is a small file the rules can read.

@@ -48,31 +48,31 @@ linters:
             - "**/ports/documents/*.go"
             - "**/ports/documents/**/*.go"
           deny:
-            - pkg: github.com/gstamatakis95/argus-core/internal/knowledge
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/knowledge
               desc: the document layer works without any knowledge or model, a change there is followed from above
-            - pkg: github.com/gstamatakis95/argus-core/internal/extraction
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/extraction
               desc: the document layer works without any knowledge or model, a change there is followed from above
-            - pkg: github.com/gstamatakis95/argus-core/internal/registry
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/registry
               desc: the document layer works without any knowledge or model, a change there is followed from above
-            - pkg: github.com/gstamatakis95/argus-core/internal/review
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/review
               desc: the document layer works without any knowledge or model, a change there is followed from above
-            - pkg: github.com/gstamatakis95/argus-core/internal/search
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/search
               desc: the document layer works without any knowledge or model, a change there is followed from above
-            - pkg: github.com/gstamatakis95/argus-core/internal/ask
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/ask
               desc: the document layer works without any knowledge or model, a change there is followed from above
-            - pkg: github.com/gstamatakis95/argus-core/internal/alerts
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/alerts
               desc: the document layer works without any knowledge or model, a change there is followed from above
-            - pkg: github.com/gstamatakis95/argus-core/internal/align
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/align
               desc: the document layer works without any knowledge or model, a change there is followed from above
-            - pkg: github.com/gstamatakis95/argus-core/internal/reasoner
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/reasoner
               desc: the document layer works without any knowledge or model, a change there is followed from above
-            - pkg: github.com/gstamatakis95/argus-core/internal/llmgateway
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/llmgateway
               desc: the document layer works without any knowledge or model, a change there is followed from above
-            - pkg: github.com/gstamatakis95/argus-core/internal/core
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/core
               desc: the document layer works without any knowledge or model, a change there is followed from above
-            - pkg: github.com/gstamatakis95/argus-core/internal/rest
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/rest
               desc: the document layer works without any knowledge or model, a change there is followed from above
-            - pkg: github.com/gstamatakis95/argus-core/ports/llmgateway
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway
               desc: the document layer works without any knowledge or model, a change there is followed from above
         knowledge-layer:
           list-mode: lax
@@ -80,22 +80,22 @@ linters:
             - "**/internal/{knowledge,extraction,registry,review,search,ask,alerts,align,reasoner,rules}/*.go"
             - "**/internal/{knowledge,extraction,registry,review,search,ask,alerts,align,reasoner,rules}/**/*.go"
           deny:
-            - pkg: github.com/gstamatakis95/argus-core/internal/ingest
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/ingest
               desc: documents are read through ports/documents, so that another store can take the place of this one
-            - pkg: github.com/gstamatakis95/argus-core/internal/core
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/core
               desc: a domain does not know the process it runs in, internal/core opens it and gives it its ports
-            - pkg: github.com/gstamatakis95/argus-core/internal/rest
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/rest
               desc: a domain does not know the process it runs in, internal/core opens it and gives it its ports
-            - pkg: github.com/gstamatakis95/argus-core/internal/samples
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/samples
               desc: samples are loaded through the domains, from internal/core
         core-layer:
           list-mode: lax
           files:
             - "**/internal/core/*.go"
           deny:
-            - pkg: github.com/gstamatakis95/argus-core/internal/rest
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/rest
               desc: internal/core knows no routes, internal/rest and server put it on the network
-            - pkg: github.com/gstamatakis95/argus-core/internal/demo
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/demo
               desc: sample data goes in from outside
         no-benchmarks:
           list-mode: lax
@@ -103,7 +103,7 @@ linters:
             - "!**/internal/demo/*.go"
             - "**/{cmd,server,ports,internal,workbench}/**/*.go"
           deny:
-            - pkg: github.com/gstamatakis95/argus-core/benchmarks
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/benchmarks
               desc: only internal/demo reads the data of the benchmarks
         rules-layer:
           list-mode: lax
@@ -112,29 +112,29 @@ linters:
             - "**/internal/rules/**/*.go"
             - "**/internal/kit/flow/*.go"
           deny:
-            - pkg: github.com/gstamatakis95/argus-core/internal/knowledge
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/knowledge
               desc: rules reach the graph through rules.Graph and act through action.Action, internal/core joins them
-            - pkg: github.com/gstamatakis95/argus-core/internal/extraction
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/extraction
               desc: rules reach the graph through rules.Graph and act through action.Action, internal/core joins them
-            - pkg: github.com/gstamatakis95/argus-core/internal/registry
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/registry
               desc: rules reach the graph through rules.Graph and act through action.Action, internal/core joins them
-            - pkg: github.com/gstamatakis95/argus-core/internal/review
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/review
               desc: rules reach the graph through rules.Graph and act through action.Action, internal/core joins them
-            - pkg: github.com/gstamatakis95/argus-core/internal/search
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/search
               desc: rules reach the graph through rules.Graph and act through action.Action, internal/core joins them
-            - pkg: github.com/gstamatakis95/argus-core/internal/ask
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/ask
               desc: rules reach the graph through rules.Graph and act through action.Action, internal/core joins them
-            - pkg: github.com/gstamatakis95/argus-core/internal/alerts
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/alerts
               desc: rules reach the graph through rules.Graph and act through action.Action, internal/core joins them
-            - pkg: github.com/gstamatakis95/argus-core/internal/align
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/align
               desc: rules reach the graph through rules.Graph and act through action.Action, internal/core joins them
-            - pkg: github.com/gstamatakis95/argus-core/internal/reasoner
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/reasoner
               desc: rules reach the graph through rules.Graph and act through action.Action, internal/core joins them
-            - pkg: github.com/gstamatakis95/argus-core/internal/llmgateway
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/llmgateway
               desc: rules reach the graph through rules.Graph and act through action.Action, internal/core joins them
-            - pkg: github.com/gstamatakis95/argus-core/internal/core
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/core
               desc: rules reach the graph through rules.Graph and act through action.Action, internal/core joins them
-            - pkg: github.com/gstamatakis95/argus-core/internal/rest
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/rest
               desc: rules reach the graph through rules.Graph and act through action.Action, internal/core joins them
     cyclop:
       max-complexity: 14
@@ -184,4 +184,4 @@ formatters:
   settings:
     goimports:
       local-prefixes:
-        - github.com/gstamatakis95/argus-core
+        - github.com/gstamatakis95/argus-knowledge-base

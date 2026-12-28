@@ -5,7 +5,7 @@
 // they share are declared once, above them. See the package tools/draw.
 package main
 
-import "github.com/gstamatakis95/argus-core/tools/draw"
+import "github.com/gstamatakis95/argus-knowledge-base/tools/draw"
 
 // Short names for what every drawing uses.
 type (

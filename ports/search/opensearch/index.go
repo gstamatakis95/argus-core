@@ -28,7 +28,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/gstamatakis95/argus-core/ports/search"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/search"
 )
 
 // batchBytes is how large a bulk request may grow before it is sent.

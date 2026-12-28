@@ -13,7 +13,7 @@ import "argus/ask/v1/ask.proto";
 import "argus/common/v1/common.proto";
 import "google/protobuf/timestamp.proto";
 
-option go_package = "github.com/gstamatakis95/argus-core/gen/go/argus/answertests/v1;answertestsv1";
+option go_package = "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/answertests/v1;answertestsv1";
 
 service AnswerTestsService {
   // PutDataset creates a dataset, or renames and describes the one with the id.

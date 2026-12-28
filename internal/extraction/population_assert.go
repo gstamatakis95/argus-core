@@ -14,13 +14,13 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/basic"
-	"github.com/gstamatakis95/argus-core/internal/kit/expr"
-	"github.com/gstamatakis95/argus-core/internal/kit/loose"
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
-	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
-	"github.com/gstamatakis95/argus-core/internal/knowledge"
-	"github.com/gstamatakis95/argus-core/internal/registry"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
 )
 
 // written are the counters of the knowledge writer that population reports as its own.
@@ -206,13 +206,17 @@ func (pp *population) score(ctx context.Context, dx *DocExtraction, pl planned, 
 	conf := pp.cal.Score(feats)
 	low := conf < pp.p.CommitThreshold
 	feats["flagged"] = low && len(violations) == 0 && !pp.p.HoldLowConfidence
-	status := ""
-	if len(violations) > 0 || (low && pp.p.HoldLowConfidence) {
+	status, doubts := "", []string(nil)
+	if f.Unnamed {
+		doubts = []string{knowledge.NeverNamed(f.Subject)}
+		pp.inc("subject_unnamed", 1)
+	}
+	if len(violations)+len(doubts) > 0 || (low && pp.p.HoldLowConfidence) {
 		status = "pending"
 	}
 	in := knowledge.FactIn{SubjectID: sid, PropertyID: pl.pid, ObjectID: oid, AssertionStatus: f.Status,
 		ValidFrom: vf, ValidTo: vt, Confidence: conf, Status: status, Speaker: f.Speaker, Origin: "agent",
-		Features: feats, RunID: pp.runID, Evidence: []knowledge.Span{datedEvidence(dx, f, vf, vt)}}
+		Features: feats, RunID: pp.runID, Doubts: doubts, Evidence: []knowledge.Span{datedEvidence(dx, f, vf, vt)}}
 	if p.Kind == "data" {
 		in.Value = pl.literalOf()
 	}

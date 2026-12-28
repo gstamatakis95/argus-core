@@ -1,7 +1,7 @@
 // The diagrams of docs/pages/answer-tests.html: one run of a dataset, and who sees what of it.
 package main
 
-import "github.com/gstamatakis95/argus-core/tools/draw"
+import "github.com/gstamatakis95/argus-knowledge-base/tools/draw"
 
 // answerTests follows a dataset through a run to its verdicts.
 func answerTests() *canvas {

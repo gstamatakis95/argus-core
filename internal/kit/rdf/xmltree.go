@@ -12,7 +12,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/rdf/xsd"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rdf/xsd"
 )
 
 // xmlNS is the namespace the xml prefix is always bound to.

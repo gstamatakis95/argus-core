@@ -9,13 +9,13 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/basic"
-	"github.com/gstamatakis95/argus-core/internal/kit/expr"
-	"github.com/gstamatakis95/argus-core/internal/kit/loose"
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
-	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
-	"github.com/gstamatakis95/argus-core/internal/knowledge"
-	"github.com/gstamatakis95/argus-core/internal/registry"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
 )
 
 // Migration counts what bringing the graph in line with the ontology changed. Restored counts the facts and entities
@@ -330,6 +330,17 @@ func (r *Review) FollowUndo(ctx context.Context, was *registry.Ontology, changes
 			again = append(again, retired[id])
 		}
 	}
+	out, err := r.moveBack(ctx, back, again, was, now, at)
+	if err != nil {
+		return out, err
+	}
+	_, err = r.graph.Revalidate(ctx, knowledge.Part{})
+	return out, err
+}
+
+// moveBack moves the entities and facts of the elements that an undo brought back or retired again.
+func (r *Review) moveBack(ctx context.Context, back map[string]registry.Op, again []registry.Op,
+	was, now *registry.Ontology, at string) (Migration, error) {
 	out, err := r.graph.MigrateSchema(ctx, again, now)
 	if err != nil || len(back) == 0 {
 		return out, err

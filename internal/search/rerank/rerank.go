@@ -6,9 +6,9 @@ package rerank
 import (
 	"context"
 
-	"github.com/gstamatakis95/argus-core/internal/algo"
-	"github.com/gstamatakis95/argus-core/ports/llmgateway"
-	port "github.com/gstamatakis95/argus-core/ports/rerank"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/algo"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
+	port "github.com/gstamatakis95/argus-knowledge-base/ports/rerank"
 )
 
 // Input is what a reranker is built from. Gen is nil when no model may be called, Service when none is plugged in.

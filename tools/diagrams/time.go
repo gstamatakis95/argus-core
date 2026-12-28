@@ -1,7 +1,7 @@
 // The diagrams of docs/pages/time.html: when something was true, and when we knew it.
 package main
 
-import "github.com/gstamatakis95/argus-core/tools/draw"
+import "github.com/gstamatakis95/argus-knowledge-base/tools/draw"
 
 // months are the columns of the time axis.
 var months = []string{"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul"}

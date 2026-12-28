@@ -2,7 +2,7 @@
 
 package main
 
-import "github.com/gstamatakis95/argus-core/tools/draw"
+import "github.com/gstamatakis95/argus-knowledge-base/tools/draw"
 
 // samplePlans is what NASA said over the years about Artemis III, by the month of each document.
 var samplePlans = [][2]string{

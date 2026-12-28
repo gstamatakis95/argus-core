@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/ports/llmgateway"
-	port "github.com/gstamatakis95/argus-core/ports/rerank"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
+	port "github.com/gstamatakis95/argus-knowledge-base/ports/rerank"
 )
 
 // Service passes the first Top candidates to the reranker that is plugged in.

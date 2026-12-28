@@ -14,15 +14,15 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
-	knowledgev1 "github.com/gstamatakis95/argus-core/gen/go/argus/knowledge/v1"
-	"github.com/gstamatakis95/argus-core/gen/go/argus/knowledge/v1/knowledgev1connect"
-	reasonerv1 "github.com/gstamatakis95/argus-core/gen/go/argus/reasoner/v1"
-	registryv1 "github.com/gstamatakis95/argus-core/gen/go/argus/registry/v1"
-	"github.com/gstamatakis95/argus-core/gen/go/argus/registry/v1/registryv1connect"
-	"github.com/gstamatakis95/argus-core/internal/kit/db/dbtest"
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
-	"github.com/gstamatakis95/argus-core/internal/reasoner/engine"
+	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
+	knowledgev1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/knowledge/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/knowledge/v1/knowledgev1connect"
+	reasonerv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/reasoner/v1"
+	registryv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/registry/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/registry/v1/registryv1connect"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/dbtest"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/reasoner/engine"
 )
 
 const (
@@ -215,6 +215,34 @@ func TestContradictionsAreRefused(t *testing.T) {
 	}
 	c, err := s.Consistency(ctx, connect.NewRequest(&reasonerv1.ConsistencyRequest{Scope: acme}))
 	if err != nil || c.Msg.GetConsistent() || len(c.Msg.GetContradictions()[0].GetBecause()) != 3 {
+		t.Fatalf("%v %v", c, err)
+	}
+}
+
+// TestRulesThatDoNotGoTogether gives a relation rules that fit badly. That is said when they are added and when the
+// ontology is checked, and it is no contradiction.
+func TestRulesThatDoNotGoTogether(t *testing.T) {
+	s := newService(t)
+	is := func(property string, c reasonerv1.Characteristic) *reasonerv1.Statement {
+		return &reasonerv1.Statement{Axiom: &reasonerv1.Statement_Characteristic{
+			Characteristic: &reasonerv1.PropertyCharacteristic{Property: property, Characteristic: c}}}
+	}
+	if r := assert(t, s, is("owned by", transitive), is("component of", symmetric)); len(r.GetWarnings()) != 0 {
+		t.Fatalf("warned too early: %v", r.GetWarnings())
+	}
+	r := assert(t, s, is("owned by", oneTarget))
+	if len(r.GetWarnings()) != 1 || r.GetWarnings()[0].GetText() != `"is owned by" can be followed step by step but `+
+		`leads to one thing at most, so whatever comes after the first step counts as the same thing` ||
+		len(r.GetWarnings()[0].GetBecause()) != 2 {
+		t.Fatalf("%v", r.GetWarnings())
+	}
+	if r := assert(t, s, is("component of", asymmetric)); len(r.GetWarnings()) != 1 {
+		t.Fatalf("only the new warning is meant: %v", r.GetWarnings())
+	}
+	assert(t, s, is("next to", symmetric), is("next to", transitive), is("next to", irreflexive),
+		is(engine.PartOf, oneSource))
+	c, err := s.Consistency(t.Context(), connect.NewRequest(&reasonerv1.ConsistencyRequest{Scope: acme}))
+	if err != nil || !c.Msg.GetConsistent() || len(c.Msg.GetWarnings()) != 4 {
 		t.Fatalf("%v %v", c, err)
 	}
 }

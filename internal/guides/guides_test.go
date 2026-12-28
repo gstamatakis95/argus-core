@@ -15,7 +15,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/gstamatakis95/argus-core/docs"
+	"github.com/gstamatakis95/argus-knowledge-base/docs"
 )
 
 // address matches what a page links to or shows.
@@ -27,11 +27,11 @@ func open(t *testing.T) *Handler {
 	other := fstest.MapFS{
 		"site.json": {Data: []byte(`{"groups":[{"label":"Hosted","pages":[{"file":"jobs.html"}]}]}`)},
 		"pages/jobs.html": {Data: []byte("<h1>Jobs</h1>\n<p>See " +
-			`<a href="https://github.com/gstamatakis95/argus-core/blob/main/docs/pages/time.html">time</a>,` +
+			`<a href="https://github.com/gstamatakis95/argus-knowledge-base/blob/main/docs/pages/time.html">time</a>,` +
 			` <a href="../../cmd">code</a> and <a href="../archive/x.md#a">old</a>.</p>` +
 			`<h2 id="the-zebra-queue">The zebra queue</h2><p>How a job waits.</p>`)},
 	}
-	h, err := New([]Set{{Repository: "argus-core", Files: docs.Files},
+	h, err := New([]Set{{Repository: "argus-knowledge-base", Files: docs.Files},
 		{Folder: "platform", Repository: "argus-platform", Files: other}})
 	if err != nil {
 		t.Fatal(err)

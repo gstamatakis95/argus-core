@@ -11,7 +11,7 @@
 package searchv1
 
 import (
-	v1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
+	v1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
@@ -949,7 +949,7 @@ const file_argus_search_v1_search_proto_rawDesc = "" +
 	"\aSimilar\x12\x1f.argus.search.v1.SimilarRequest\x1a\x1f.argus.search.v1.SearchResponse\x12I\n" +
 	"\x06Status\x12\x1e.argus.search.v1.StatusRequest\x1a\x1f.argus.search.v1.StatusResponse\x12K\n" +
 	"\aReindex\x12\x1f.argus.search.v1.ReindexRequest\x1a\x1f.argus.search.v1.StatusResponse\x12F\n" +
-	"\x05Embed\x12\x1d.argus.search.v1.EmbedRequest\x1a\x1e.argus.search.v1.EmbedResponseBEZCgithub.com/gstamatakis95/argus-core/gen/go/argus/search/v1;searchv1b\x06proto3"
+	"\x05Embed\x12\x1d.argus.search.v1.EmbedRequest\x1a\x1e.argus.search.v1.EmbedResponseBOZMgithub.com/gstamatakis95/argus-knowledge-base/gen/go/argus/search/v1;searchv1b\x06proto3"
 
 var (
 	file_argus_search_v1_search_proto_rawDescOnce sync.Once

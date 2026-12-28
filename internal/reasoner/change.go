@@ -15,12 +15,12 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
-	reasonerv1 "github.com/gstamatakis95/argus-core/gen/go/argus/reasoner/v1"
-	"github.com/gstamatakis95/argus-core/internal/kit/rpc"
-	"github.com/gstamatakis95/argus-core/internal/kit/scope"
-	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
-	"github.com/gstamatakis95/argus-core/internal/reasoner/engine"
+	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
+	reasonerv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/reasoner/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/reasoner/engine"
 )
 
 const (
@@ -194,7 +194,7 @@ func sameAs(sts []*reasonerv1.Statement, st *reasonerv1.Statement) *reasonerv1.S
 }
 
 // judge adds to the answer what follows after a change and did not before, what no longer does, and the contradictions
-// it brings. What the answer has already, from another moment, is not added again.
+// and warnings it brings. What the answer has already, from another moment, is not added again.
 func (v *view) judge(out *reasonerv1.ChangeResponse, after []*reasonerv1.Statement) error {
 	old, err := v.base()
 	if err != nil {
@@ -219,6 +219,7 @@ func (v *view) judge(out *reasonerv1.ChangeResponse, after []*reasonerv1.Stateme
 	}
 	w := *v
 	w.sts = after
+	out.Warnings = newWarnings(out.GetWarnings(), v.warnings(), w.warnings())
 	for _, c := range w.contradictions(next.Conflicts()) {
 		if !had[c.GetSubject()+c.GetText()] {
 			out.Contradictions = append(out.Contradictions, c)

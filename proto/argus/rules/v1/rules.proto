@@ -10,7 +10,7 @@ import "argus/common/v1/common.proto";
 import "google/protobuf/struct.proto";
 import "google/protobuf/timestamp.proto";
 
-option go_package = "github.com/gstamatakis95/argus-core/gen/go/argus/rules/v1;rulesv1";
+option go_package = "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/rules/v1;rulesv1";
 
 service RulesService {
   rpc ListRules(ListRulesRequest) returns (ListRulesResponse);

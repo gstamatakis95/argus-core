@@ -6,8 +6,8 @@ import (
 	"context"
 	"reflect"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/expr"
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
 
 // CloseCloned gives every document of a clone a state of its own. What a section rests on is only known for the text

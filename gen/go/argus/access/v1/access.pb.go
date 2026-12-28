@@ -5078,7 +5078,7 @@ const file_argus_access_v1_access_proto_rawDesc = "" +
 	"\fAcceptInvite\x12\x1a.argus.access.v1.InviteRef\x1a\x17.argus.access.v1.Invite\x12C\n" +
 	"\fRejectInvite\x12\x1a.argus.access.v1.InviteRef\x1a\x17.argus.access.v1.Invite\x12R\n" +
 	"\tListAudit\x12!.argus.access.v1.ListAuditRequest\x1a\".argus.access.v1.ListAuditResponse\x12F\n" +
-	"\x05Check\x12\x1d.argus.access.v1.CheckRequest\x1a\x1e.argus.access.v1.CheckResponseBEZCgithub.com/gstamatakis95/argus-core/gen/go/argus/access/v1;accessv1b\x06proto3"
+	"\x05Check\x12\x1d.argus.access.v1.CheckRequest\x1a\x1e.argus.access.v1.CheckResponseBOZMgithub.com/gstamatakis95/argus-knowledge-base/gen/go/argus/access/v1;accessv1b\x06proto3"
 
 var (
 	file_argus_access_v1_access_proto_rawDescOnce sync.Once

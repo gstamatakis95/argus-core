@@ -12,7 +12,7 @@ package argus.registry.v1;
 
 import "argus/common/v1/common.proto";
 
-option go_package = "github.com/gstamatakis95/argus-core/gen/go/argus/registry/v1;registryv1";
+option go_package = "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/registry/v1;registryv1";
 
 service RegistryService {
   rpc GetOntology(GetOntologyRequest) returns (GetOntologyResponse);

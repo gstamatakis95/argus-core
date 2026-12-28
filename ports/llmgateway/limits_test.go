@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
+	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
 )
 
 // TestNoMinuteHasMoreThanTheLimit books a random crowd and counts every minute that starts with a call.

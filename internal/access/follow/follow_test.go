@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/internal/access/store"
-	"github.com/gstamatakis95/argus-core/internal/access/store/storetest"
-	"github.com/gstamatakis95/argus-core/ports/access"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/access/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/access/store/storetest"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 )
 
 // copied records what arrives.

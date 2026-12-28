@@ -8,7 +8,7 @@ package argus.ask.v1;
 import "argus/common/v1/common.proto";
 import "argus/settings/v1/settings.proto";
 
-option go_package = "github.com/gstamatakis95/argus-core/gen/go/argus/ask/v1;askv1";
+option go_package = "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/ask/v1;askv1";
 
 service AskService {
   rpc Ask(AskRequest) returns (stream AskEvent);  // streamed as it happens: the plan, each read, then the answer

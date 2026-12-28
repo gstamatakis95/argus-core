@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gstamatakis95/argus-core/internal/ingest/parse"
-	"github.com/gstamatakis95/argus-core/internal/ingest/parse/parsetest"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/ingest/parse"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/ingest/parse/parsetest"
 )
 
 // largeFile is a large file, made when it is read, and words from its end.

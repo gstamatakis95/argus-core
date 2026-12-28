@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 )
 
 // Question is one question. Expected is the answer in a sentence, Items the names or dates that a right answer has,

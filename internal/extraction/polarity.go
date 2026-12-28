@@ -11,7 +11,7 @@ import (
 
 	"github.com/dlclark/regexp2"
 
-	"github.com/gstamatakis95/argus-core/internal/knowledge"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 )
 
 var (

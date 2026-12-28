@@ -28,12 +28,13 @@ const SAID = { accept: "Accepted", reject: "Rejected. The agents will not extrac
 const settle = (it, action) => once(it, action) && decide(it.id, action, action === "reject" ? { reason: "not_stated" } : {}, SAID[action])
 function AskItem({ it, graph, help, on, pick, rowRef }) {
   const [cls, setCls] = useState(it.suggested ? it.suggested.id : ""), may = can("curate")
+  const doubt = it.kind === "violation" && (it.payload.violations || []).find(v => v.startsWith("subject: "))
   return html`<div class="panel body doubt ${on ? "cur" : ""}" aria-current=${on ? "true" : null} ref=${rowRef} onClick=${pick}>
-    <div class="row mb1"><span class="tag flag">${KIND[it.kind]}</span>${help && html`<span class="help">${KIND_HELP[it.kind]}</span>`}<span class="grow"></span>
+    <div class="row mb1"><span class="tag flag">${doubt ? "Subject in doubt" : KIND[it.kind]}</span>${help && !doubt && html`<span class="help">${KIND_HELP[it.kind]}</span>`}<span class="grow"></span>
       ${may && html`<button class="btn sm quiet" title="Take it off this list without deciding" onClick=${() => settle(it, "defer")}>Set aside</button>`}</div>
     ${it.kind === "duplicate" && html`<${DuplicateItem} it=${it} decide=${decide} on=${on}/>`}
     ${it.kind === "contradiction" && html`<${ContradictionItem} it=${it} decide=${decide} on=${on}/>`}
-    ${it.kind === "violation" && it.fact && html`<div><${FactBody} f=${it.fact} properties=${graph.properties}/>
+    ${it.kind === "violation" && it.fact && html`<div>${doubt && html`<p>${doubt.replace("subject: the", "The")}, so the agents left it to you whether this is about it.</p>`}<${FactBody} f=${it.fact} properties=${graph.properties}/>
       ${may && html`<div class="row mt2"><button class=${CLS(on)} onClick=${() => settle(it, "accept")}>Accept</button>
         <button class="btn sm danger" onClick=${() => settle(it, "reject")}>Reject</button>
         <span class="help">or use Edit to correct it</span></div>`}</div>`}

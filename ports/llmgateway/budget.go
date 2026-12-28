@@ -12,8 +12,8 @@ import (
 	"sync"
 	"time"
 
-	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
-	"github.com/gstamatakis95/argus-core/ports/telemetry"
+	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
 // Ledger keeps what each run has spent on models, and what its calls under way may still cost.

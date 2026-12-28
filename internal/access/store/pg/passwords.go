@@ -5,7 +5,7 @@ package pg
 import (
 	"context"
 
-	"github.com/gstamatakis95/argus-core/internal/access/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/access/store"
 )
 
 // passwordFields are a password's fields in the order of the columns read below.

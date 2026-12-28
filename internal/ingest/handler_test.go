@@ -14,10 +14,10 @@ import (
 
 	"connectrpc.com/connect"
 
-	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
-	ingestv1 "github.com/gstamatakis95/argus-core/gen/go/argus/ingest/v1"
-	"github.com/gstamatakis95/argus-core/gen/go/argus/ingest/v1/ingestv1connect"
-	"github.com/gstamatakis95/argus-core/internal/ingest/parse/parsetest"
+	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
+	ingestv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/ingest/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/ingest/v1/ingestv1connect"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/ingest/parse/parsetest"
 )
 
 // client serves the handler and returns a client of it.

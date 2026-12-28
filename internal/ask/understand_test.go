@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gstamatakis95/argus-core/internal/knowledge/factview"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/factview"
 )
 
 // TestAnExactNameWins picks the entity called as the question says, before others that only share its words.

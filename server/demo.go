@@ -5,8 +5,8 @@ package server
 import (
 	"context"
 
-	"github.com/gstamatakis95/argus-core/internal/demo"
-	"github.com/gstamatakis95/argus-core/internal/kit/scope"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/demo"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 )
 
 // Demo says what to seed.

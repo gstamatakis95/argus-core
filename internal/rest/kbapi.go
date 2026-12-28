@@ -11,13 +11,13 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/gstamatakis95/argus-core/ports/access"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 
-	"github.com/gstamatakis95/argus-core/internal/extraction"
-	"github.com/gstamatakis95/argus-core/internal/kit/expr"
-	"github.com/gstamatakis95/argus-core/internal/kit/loose"
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
-	"github.com/gstamatakis95/argus-core/internal/knowledge"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/extraction"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 )
 
 // knowledgeAPIRoutes registers the routes.
@@ -361,7 +361,14 @@ func (g *API) mergeUndo(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	src, dst, err := k.UndoMerge(c.ctx, c.path("id"), in.Reviewer)
+	var src, dst string
+	err = g.d.Together(c.ctx, func(ctx context.Context) error {
+		if src, dst, err = k.UndoMerge(ctx, c.path("id"), in.Reviewer); err != nil {
+			return err
+		}
+		_, err := k.RevalidatePart(ctx, knowledge.Part{Entities: []string{src, dst}})
+		return err
+	})
 	if err != nil {
 		return nil, err
 	}

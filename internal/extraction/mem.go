@@ -8,7 +8,7 @@ import (
 	"maps"
 	"sync"
 
-	"github.com/gstamatakis95/argus-core/ports/documents"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
 )
 
 // memDocs holds documents and their chunks in memory.

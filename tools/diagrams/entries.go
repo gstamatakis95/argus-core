@@ -1,7 +1,7 @@
 // The diagrams of docs/pages/entries.html: how a large body of dated entries comes in, holds and is asked.
 package main
 
-import "github.com/gstamatakis95/argus-core/tools/draw"
+import "github.com/gstamatakis95/argus-knowledge-base/tools/draw"
 
 // entriesLoad follows the entries from the system that has them to the facts.
 func entriesLoad() *canvas {

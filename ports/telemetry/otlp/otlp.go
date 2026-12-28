@@ -19,7 +19,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/ports/telemetry"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
 // Name is what telemetry in argus.yaml says to choose this sink.
@@ -29,7 +29,7 @@ const Name = "otlp"
 const Local = "http://localhost:4318"
 
 // scopeName says in the data that core reported it.
-const scopeName = "github.com/gstamatakis95/argus-core"
+const scopeName = "github.com/gstamatakis95/argus-knowledge-base"
 
 // schemaURL names the version of OpenTelemetry's names that the attributes follow.
 const schemaURL = "https://opentelemetry.io/schemas/1.41.0"

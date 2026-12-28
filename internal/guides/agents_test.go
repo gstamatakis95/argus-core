@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gstamatakis95/argus-core/docs"
+	"github.com/gstamatakis95/argus-knowledge-base/docs"
 )
 
 // linked matches a link in Markdown.
@@ -81,7 +81,7 @@ func TestEveryGuideHasASummary(t *testing.T) {
 // TestWrite checks the files of a public site: complete addresses, each with a file behind it.
 func TestWrite(t *testing.T) {
 	dir, origin := t.TempDir(), "https://argus.example/x/"
-	if err := Write(dir, origin, []Set{{Repository: "argus-core", Files: docs.Files}}); err != nil {
+	if err := Write(dir, origin, []Set{{Repository: "argus-knowledge-base", Files: docs.Files}}); err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []string{overviewFile, everythingFile} {

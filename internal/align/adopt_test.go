@@ -9,7 +9,7 @@ import (
 
 	"connectrpc.com/connect"
 
-	alignv1 "github.com/gstamatakis95/argus-core/gen/go/argus/align/v1"
+	alignv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/align/v1"
 )
 
 // TestStandardNamesAreSpoken writes the names of terms as people say them.

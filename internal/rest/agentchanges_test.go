@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gstamatakis95/argus-core/internal/core"
-	"github.com/gstamatakis95/argus-core/ports/access"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/core"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 )
 
 // TestUndoNeedsTheRightsOfTheChange asks for the rights that making the change took.

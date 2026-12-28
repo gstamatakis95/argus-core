@@ -14,12 +14,12 @@ import (
 
 	"connectrpc.com/connect"
 
-	accessv1 "github.com/gstamatakis95/argus-core/gen/go/argus/access/v1"
-	"github.com/gstamatakis95/argus-core/gen/go/argus/access/v1/accessv1connect"
-	"github.com/gstamatakis95/argus-core/internal/access/store"
-	"github.com/gstamatakis95/argus-core/internal/access/store/storetest"
-	"github.com/gstamatakis95/argus-core/ports/access"
-	"github.com/gstamatakis95/argus-core/ports/identity"
+	accessv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/access/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/access/v1/accessv1connect"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/access/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/access/store/storetest"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/identity"
 )
 
 // harness is a service on a fresh schema with a stub issuer to sign people in.

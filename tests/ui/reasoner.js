@@ -20,6 +20,8 @@ const get = async p => (await fetch(base + p)).json()
 const OWL = `@prefix : <http://x.test/> . @prefix owl: <http://www.w3.org/2002/07/owl#> . @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 :Boat a owl:Class ; rdfs:label "Boat" . :SailBoat a owl:Class ; rdfs:label "Sail boat" ; rdfs:subClassOf :Boat .
 :Trio a owl:Class ; owl:equivalentClass [ a owl:Restriction ; owl:onProperty :mast ; owl:minCardinality 3 ] . :mast a owl:ObjectProperty .`
+const CLASH = `@prefix : <http://x.test/> . @prefix owl: <http://www.w3.org/2002/07/owl#> . @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+:inside a owl:ObjectProperty, owl:TransitiveProperty, owl:FunctionalProperty ; rdfs:label "inside of" .`
 
 async function main() {
   const browser = await chromium.launch()
@@ -166,6 +168,19 @@ async function main() {
   await page.getByText("Look at it").click()
   await settle(900)
   check("a second time adds nothing", /already here/.test(await text(".rs-plan .rs-verdict")))
+
+  // ---- rules that do not go together ----
+  await page.getByLabel("An OWL document").fill(CLASH)
+  await page.getByText("Look at it").click()
+  await page.waitForSelector(".rs-warnings")
+  check("an import warns about rules that do not go together", /"is inside of" can be followed step by step but leads to one thing/.test(await text(".rs-warnings")) && /Ready to import/.test(await text(".rs-plan .rs-verdict")), await text(".rs-plan"))
+  await page.locator(".rs-plan .btn.primary").click()
+  await settle(900)
+  await tab("Statements")
+  await page.waitForSelector(".rs-warnings summary")
+  await page.locator(".rs-warnings summary").first().click()
+  check("the statements show the warning and its reasons", await page.locator(".rs-warnings li").count() === 2)
+  await snap("06-warning")
 
   // ---- the past ----
   await page.evaluate(() => sessionStorage.setItem("argus.time", JSON.stringify({ tx_at: "2020-01-01T00:00:00Z" })))
