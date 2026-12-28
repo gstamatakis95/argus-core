@@ -12,7 +12,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/gstamatakis95/argus-core/internal/ingest/parse"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/ingest/parse"
 )
 
 // Edit is one replacement: the span [Start, End) of the input became [NewStart, NewEnd) of the output.

@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/db/dbtest"
-	"github.com/gstamatakis95/argus-core/internal/kit/flow"
-	"github.com/gstamatakis95/argus-core/internal/kit/scope"
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/dbtest"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/flow"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
 
 // dayN is the day some days from now.

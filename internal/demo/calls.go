@@ -12,14 +12,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/benchmarks/evals"
-	"github.com/gstamatakis95/argus-core/benchmarks/evals/pipeline"
-	"github.com/gstamatakis95/argus-core/internal/extraction"
-	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
-	"github.com/gstamatakis95/argus-core/internal/kit/loose"
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
-	"github.com/gstamatakis95/argus-core/internal/knowledge"
-	"github.com/gstamatakis95/argus-core/internal/registry"
+	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals"
+	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/pipeline"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/extraction"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
 )
 
 // temporalCalls are the calls of the temporal world by date, the five oldest moved to the end (found late).

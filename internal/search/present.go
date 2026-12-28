@@ -3,7 +3,7 @@
 
 package search
 
-import "github.com/gstamatakis95/argus-core/internal/kit/store"
+import "github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 
 // present is one search result.
 func present(kind string, d Doc) map[string]any {

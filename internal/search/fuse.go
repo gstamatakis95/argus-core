@@ -7,7 +7,7 @@ import (
 	"math"
 	"sort"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/index"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/index"
 )
 
 // rrfk is the constant of reciprocal rank fusion (internal/kit/index).

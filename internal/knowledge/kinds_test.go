@@ -5,7 +5,7 @@ package knowledge
 import (
 	"testing"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
 
 // TestOneQuestionPerRelation writes facts whose relation was made for other kinds. All of them wait and are kept, but

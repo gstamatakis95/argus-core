@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 )
 
 // where renders a filter, appending its values to args. A nil filter is true.

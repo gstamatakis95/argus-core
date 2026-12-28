@@ -9,8 +9,8 @@ import (
 	"slices"
 	"sort"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/basic"
-	"github.com/gstamatakis95/argus-core/internal/knowledge"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 )
 
 // Schema is one version of the ontology, in the order its elements were made.

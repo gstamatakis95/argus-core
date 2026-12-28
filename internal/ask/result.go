@@ -4,8 +4,8 @@
 package ask
 
 import (
-	"github.com/gstamatakis95/argus-core/internal/kit/loose"
-	"github.com/gstamatakis95/argus-core/internal/knowledge/factview"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/factview"
 )
 
 // The statuses of an answer.

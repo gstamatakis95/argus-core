@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/jq"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jq"
 )
 
 // The kinds of change.

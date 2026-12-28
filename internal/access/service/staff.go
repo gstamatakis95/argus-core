@@ -9,10 +9,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/gstamatakis95/argus-core/internal/access/policy"
-	"github.com/gstamatakis95/argus-core/internal/access/store"
-	"github.com/gstamatakis95/argus-core/internal/kit/scope"
-	"github.com/gstamatakis95/argus-core/ports/access"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/access/policy"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/access/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 )
 
 // inventedID starts the ids of people the program made up. Nobody can sign in as one, and no list of people has them:

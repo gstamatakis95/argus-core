@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	settingsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1"
+	settingsv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/settings/v1"
 )
 
 // facts is a layer that says something about facts.

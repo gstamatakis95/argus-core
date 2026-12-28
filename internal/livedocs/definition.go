@@ -13,10 +13,10 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	pb "github.com/gstamatakis95/argus-core/gen/go/argus/livedocs/v1"
-	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
-	"github.com/gstamatakis95/argus-core/internal/kit/guidance"
-	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
+	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/livedocs/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/guidance"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 )
 
 const (

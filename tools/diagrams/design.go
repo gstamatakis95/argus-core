@@ -4,7 +4,7 @@
 
 package main
 
-import "github.com/gstamatakis95/argus-core/tools/draw"
+import "github.com/gstamatakis95/argus-knowledge-base/tools/draw"
 
 // screenJobs sorts the screens of the workbench by the job a person came to do.
 var screenJobs = []struct {

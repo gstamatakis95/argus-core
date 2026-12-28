@@ -6,9 +6,9 @@ package rest
 import (
 	"context"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/loose"
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
-	"github.com/gstamatakis95/argus-core/ports/documents"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
 )
 
 // documentRow is a document as a JSON object.

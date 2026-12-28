@@ -8,12 +8,12 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/gstamatakis95/argus-core/internal/knowledge/factview"
-	"github.com/gstamatakis95/argus-core/internal/knowledge/ontoview"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/factview"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/ontoview"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/loose"
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
-	"github.com/gstamatakis95/argus-core/internal/registry"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
 )
 
 // live tells whether a fact is in a live state.

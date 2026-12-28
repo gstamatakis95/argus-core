@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/flow"
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/flow"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
 
 // TestWhatASaveFoundDoesNotStartAgain changes the graph between the publishing of a rule and its start for what holds.

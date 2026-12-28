@@ -16,7 +16,7 @@
 package registryv1
 
 import (
-	v1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
+	v1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
@@ -4145,7 +4145,7 @@ const file_argus_registry_v1_registry_proto_rawDesc = "" +
 	"\x0eListChangeSets\x12(.argus.registry.v1.ListChangeSetsRequest\x1a).argus.registry.v1.ListChangeSetsResponse\x12G\n" +
 	"\x04Diff\x12\x1e.argus.registry.v1.DiffRequest\x1a\x1f.argus.registry.v1.DiffResponse\x12S\n" +
 	"\bValidate\x12\".argus.registry.v1.ValidateRequest\x1a#.argus.registry.v1.ValidateResponse\x12M\n" +
-	"\x06Export\x12 .argus.registry.v1.ExportRequest\x1a!.argus.registry.v1.ExportResponseBIZGgithub.com/gstamatakis95/argus-core/gen/go/argus/registry/v1;registryv1b\x06proto3"
+	"\x06Export\x12 .argus.registry.v1.ExportRequest\x1a!.argus.registry.v1.ExportResponseBSZQgithub.com/gstamatakis95/argus-knowledge-base/gen/go/argus/registry/v1;registryv1b\x06proto3"
 
 var (
 	file_argus_registry_v1_registry_proto_rawDescOnce sync.Once

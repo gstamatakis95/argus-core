@@ -14,13 +14,13 @@ import (
 
 	"connectrpc.com/connect"
 
-	alertsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/alerts/v1"
-	"github.com/gstamatakis95/argus-core/internal/kit/expr"
-	"github.com/gstamatakis95/argus-core/internal/kit/scope"
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
-	"github.com/gstamatakis95/argus-core/internal/knowledge"
-	"github.com/gstamatakis95/argus-core/ports/access"
-	"github.com/gstamatakis95/argus-core/ports/telemetry"
+	alertsv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/alerts/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
 // flaky is a team whose notifications fail while fail is set.

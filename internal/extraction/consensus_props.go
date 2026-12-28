@@ -11,9 +11,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/basic"
-	"github.com/gstamatakis95/argus-core/internal/kit/loose"
-	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 )
 
 // prCand is a candidate alignment of two properties.

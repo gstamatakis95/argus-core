@@ -10,9 +10,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/flow"
-	"github.com/gstamatakis95/argus-core/internal/kit/scope"
-	"github.com/gstamatakis95/argus-core/internal/rules/action"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/flow"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/rules/action"
 )
 
 // Graph is the graph of one scope as the rules service sees it. Package rulestest holds the contract an

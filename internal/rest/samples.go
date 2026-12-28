@@ -6,11 +6,11 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/gstamatakis95/argus-core/ports/access"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/scope"
-	"github.com/gstamatakis95/argus-core/internal/namespaces"
-	"github.com/gstamatakis95/argus-core/internal/samples"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/namespaces"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/samples"
 )
 
 // sampleRoutes registers the routes of the samples.

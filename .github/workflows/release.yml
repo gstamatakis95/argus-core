@@ -1,5 +1,5 @@
 # A tag vX.Y.Z builds the argus binary for Linux and macOS and attaches the archives with their checksums to a GitHub
-# release. As a Go module the repository needs no build: `go get github.com/gstamatakis95/argus-core@vX.Y.Z`.
+# release. As a Go module the repository needs no build: `go get github.com/gstamatakis95/argus-knowledge-base@vX.Y.Z`.
 name: release
 on:
   push:
@@ -26,4 +26,4 @@ jobs:
           cd dist && sha256sum -- *.tar.gz > checksums.txt
       - name: GitHub release
         env: {GH_TOKEN: "${{ github.token }}"}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "argus-core $GITHUB_REF_NAME" --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "argus-knowledge-base $GITHUB_REF_NAME" --generate-notes

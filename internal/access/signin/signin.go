@@ -21,8 +21,8 @@ import (
 
 	"connectrpc.com/connect"
 
-	"github.com/gstamatakis95/argus-core/internal/access/service"
-	"github.com/gstamatakis95/argus-core/ports/identity"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/access/service"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/identity"
 )
 
 // Path is where people sign in. OutPath ends their session.

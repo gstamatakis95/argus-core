@@ -22,7 +22,7 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 </style>
 <rect class="sheet" width="960" height="610" rx="16"/>
 <rect class="box agent" x="30" y="522" width="900" height="60" rx="8"/>
-<text class="strong" x="44" y="545.5">Argus core</text>
+<text class="strong" x="44" y="545.5">Argus</text>
 <text class="body" x="44" y="567.5">the same code, whatever you change</text>
 <rect class="area" x="30" y="24" width="288" height="462" rx="14"/>
 <text class="strong" x="46" y="49">Write it in Go</text>

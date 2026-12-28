@@ -7,7 +7,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/gstamatakis95/argus-core/ports/access"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 )
 
 // grants are those of the workspace every case is about: ann reads everywhere and edits calls, the team sales reviews

@@ -12,14 +12,14 @@ import (
 	"testing"
 	"time"
 
-	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
-	"github.com/gstamatakis95/argus-core/internal/kit/db/dbtest"
-	"github.com/gstamatakis95/argus-core/internal/kit/scope"
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
-	"github.com/gstamatakis95/argus-core/internal/llmgateway/anthropic"
-	"github.com/gstamatakis95/argus-core/internal/llmgateway/openai"
-	port "github.com/gstamatakis95/argus-core/ports/llmgateway"
-	"github.com/gstamatakis95/argus-core/ports/llmgateway/adapter"
+	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/dbtest"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/llmgateway/anthropic"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/llmgateway/openai"
+	port "github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway/adapter"
 )
 
 // slow is a provider whose calls take a while. Each costs $0.30 and could cost $0.40.

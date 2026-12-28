@@ -1,7 +1,7 @@
 // The diagrams about using the graph: asking, reasoning, adding files, and standards.
 package main
 
-import "github.com/gstamatakis95/argus-core/tools/draw"
+import "github.com/gstamatakis95/argus-knowledge-base/tools/draw"
 
 // askSteps are the five steps from a question to its facts.
 var askSteps = [][2]string{

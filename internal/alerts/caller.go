@@ -7,9 +7,9 @@ import (
 	"context"
 	"strings"
 
-	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
-	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
-	"github.com/gstamatakis95/argus-core/ports/access"
+	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 )
 
 // ownOnly is the refusal of somebody else's alerts.

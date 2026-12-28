@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/ports/telemetry"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
 // ownActions are the actions that come with Argus. The tool of a connected server has a name somebody else chose, with

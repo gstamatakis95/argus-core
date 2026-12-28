@@ -9,7 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/gstamatakis95/argus-core/internal/access/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/access/store"
 )
 
 // outbox is a transaction over the grant changes.

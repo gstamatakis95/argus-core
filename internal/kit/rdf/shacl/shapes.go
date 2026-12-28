@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/rdf"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rdf"
 )
 
 // terms used all over.

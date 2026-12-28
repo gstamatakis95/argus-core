@@ -7,8 +7,8 @@ import (
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	accessv1 "github.com/gstamatakis95/argus-core/gen/go/argus/access/v1"
-	"github.com/gstamatakis95/argus-core/internal/access/store"
+	accessv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/access/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/access/store"
 )
 
 // userOut converts a person.

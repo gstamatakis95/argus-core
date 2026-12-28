@@ -8,9 +8,9 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/internal/access/store"
-	"github.com/gstamatakis95/argus-core/ports/access"
-	"github.com/gstamatakis95/argus-core/ports/telemetry"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/access/store"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
 const (

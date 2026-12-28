@@ -2,7 +2,7 @@
 // replacement for a part is checked.
 package main
 
-import "github.com/gstamatakis95/argus-core/tools/draw"
+import "github.com/gstamatakis95/argus-knowledge-base/tools/draw"
 
 // records follows one fact down to the words it came from and up to the ontology it fits.
 func records() *canvas {

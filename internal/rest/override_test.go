@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/rpc"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 )
 
 // override asks for the effective settings with some of its own, in the header.

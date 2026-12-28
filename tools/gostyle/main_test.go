@@ -39,7 +39,7 @@ func TestPrompts(t *testing.T) {
 	ask := "\"You answer one question about a graph. \" +\n\t" +
 		"\"Use only the data that you are given, and say so when it is not enough.\""
 	note := "\"The model gave no usable answer for a part of this file. What it did answer is stored, for later.\""
-	gateway := "import _ \"github.com/gstamatakis95/argus-core/ports/llmgateway\"\n\n"
+	gateway := "import _ \"github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway\"\n\n"
 	for _, c := range []struct {
 		imports, text string
 		found         bool

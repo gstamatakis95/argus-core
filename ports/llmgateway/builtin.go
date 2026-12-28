@@ -8,8 +8,8 @@ import (
 	"errors"
 	"time"
 
-	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
-	"github.com/gstamatakis95/argus-core/ports/telemetry"
+	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
 // Telemetry reports every call to the telemetry port.

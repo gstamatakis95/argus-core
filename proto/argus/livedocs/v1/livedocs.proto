@@ -13,7 +13,7 @@ import "argus/ask/v1/ask.proto";
 import "argus/common/v1/common.proto";
 import "google/protobuf/timestamp.proto";
 
-option go_package = "github.com/gstamatakis95/argus-core/gen/go/argus/livedocs/v1;livedocsv1";
+option go_package = "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/livedocs/v1;livedocsv1";
 
 service LiveDocsService {
   // PutDocument makes a document, or changes the one with the id. Sections whose description changed are written soon.

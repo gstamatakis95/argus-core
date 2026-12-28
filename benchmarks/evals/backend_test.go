@@ -10,11 +10,11 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/gstamatakis95/argus-core/benchmarks/evals/pipeline"
-	"github.com/gstamatakis95/argus-core/benchmarks/replay"
-	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
-	"github.com/gstamatakis95/argus-core/internal/extraction"
-	"github.com/gstamatakis95/argus-core/internal/kit/db/dbtest"
+	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/pipeline"
+	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/replay"
+	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/extraction"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/dbtest"
 )
 
 // silentGen is a generator that answers nothing and remembers the budgets it was given.

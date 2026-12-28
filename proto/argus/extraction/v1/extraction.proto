@@ -8,7 +8,7 @@ package argus.extraction.v1;
 import "argus/common/v1/common.proto";
 import "google/protobuf/timestamp.proto";
 
-option go_package = "github.com/gstamatakis95/argus-core/gen/go/argus/extraction/v1;extractionv1";
+option go_package = "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/extraction/v1;extractionv1";
 
 service ExtractionService {
   rpc StartDiscovery(StartDiscoveryRequest) returns (Run);

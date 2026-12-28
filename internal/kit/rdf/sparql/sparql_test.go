@@ -16,8 +16,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/rdf"
-	"github.com/gstamatakis95/argus-core/internal/kit/rdf/sparql"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rdf"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rdf/sparql"
 )
 
 // recorded is testdata/cases.json.

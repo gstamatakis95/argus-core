@@ -16,11 +16,11 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	"github.com/gstamatakis95/argus-core/benchmarks/evals/pipeline"
-	"github.com/gstamatakis95/argus-core/benchmarks/public"
-	testsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/answertests/v1"
-	"github.com/gstamatakis95/argus-core/internal/kit/config"
-	port "github.com/gstamatakis95/argus-core/ports/llmgateway"
+	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/pipeline"
+	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/public"
+	testsv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/answertests/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/config"
+	port "github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
 )
 
 // M is a JSON object.

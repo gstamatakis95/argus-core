@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/rdf"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rdf"
 )
 
 // exportOntology folds the ops the first version's exports were made from.

@@ -5,7 +5,7 @@ package textutil_test
 import (
 	"testing"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 )
 
 // TestOffer names things almost right, wrong, and among too many to list.

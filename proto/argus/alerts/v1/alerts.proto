@@ -8,7 +8,7 @@ import "argus/common/v1/common.proto";
 import "google/protobuf/struct.proto";
 import "google/protobuf/timestamp.proto";
 
-option go_package = "github.com/gstamatakis95/argus-core/gen/go/argus/alerts/v1;alertsv1";
+option go_package = "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/alerts/v1;alertsv1";
 
 service AlertsService {
   rpc Watch(PutWatchRequest) returns (WatchDef);

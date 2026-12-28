@@ -8,7 +8,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
-	settingsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1"
+	settingsv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/settings/v1"
 )
 
 // Merge copies every set field of src onto dst, descending into messages and maps, and records in sources (when

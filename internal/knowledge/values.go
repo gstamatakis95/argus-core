@@ -12,11 +12,11 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/loose"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 
 	"github.com/dlclark/regexp2"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 )
 
 var months = []string{"january", "february", "march", "april", "may", "june", "july", "august", "september",

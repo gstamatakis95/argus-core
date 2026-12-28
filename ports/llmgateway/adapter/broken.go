@@ -3,8 +3,8 @@
 package adapter
 
 import (
-	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
-	"github.com/gstamatakis95/argus-core/ports/llmgateway"
+	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
 )
 
 // BrokenStream puts the usage of a stream that broke off on its error, so that the gateway records what it cost. u is

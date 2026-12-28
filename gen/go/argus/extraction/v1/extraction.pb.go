@@ -11,7 +11,7 @@
 package extractionv1
 
 import (
-	v1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
+	v1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
@@ -1014,7 +1014,7 @@ const file_argus_extraction_v1_extraction_proto_rawDesc = "" +
 	"\bListRuns\x12$.argus.extraction.v1.ListRunsRequest\x1a%.argus.extraction.v1.ListRunsResponse\x12I\n" +
 	"\tCancelRun\x12\".argus.extraction.v1.GetRunRequest\x1a\x18.argus.extraction.v1.Run\x12O\n" +
 	"\bWatchRun\x12\".argus.extraction.v1.GetRunRequest\x1a\x1d.argus.extraction.v1.RunEvent0\x01\x12T\n" +
-	"\aPreview\x12#.argus.extraction.v1.PreviewRequest\x1a$.argus.extraction.v1.PreviewResponseBMZKgithub.com/gstamatakis95/argus-core/gen/go/argus/extraction/v1;extractionv1b\x06proto3"
+	"\aPreview\x12#.argus.extraction.v1.PreviewRequest\x1a$.argus.extraction.v1.PreviewResponseBWZUgithub.com/gstamatakis95/argus-knowledge-base/gen/go/argus/extraction/v1;extractionv1b\x06proto3"
 
 var (
 	file_argus_extraction_v1_extraction_proto_rawDescOnce sync.Once

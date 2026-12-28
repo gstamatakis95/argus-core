@@ -7,12 +7,12 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/gstamatakis95/argus-core/benchmarks/evals/gold"
-	"github.com/gstamatakis95/argus-core/benchmarks/evals/pipeline"
-	"github.com/gstamatakis95/argus-core/internal/extraction"
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
-	"github.com/gstamatakis95/argus-core/internal/knowledge"
-	"github.com/gstamatakis95/argus-core/internal/review"
+	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/gold"
+	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/pipeline"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/extraction"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/review"
 )
 
 // goldSet seeds a gold-set domain: the corpus, the team and a review history to learn from.

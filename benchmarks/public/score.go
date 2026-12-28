@@ -11,9 +11,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/gstamatakis95/argus-core/benchmarks/evals/metrics"
-	"github.com/gstamatakis95/argus-core/benchmarks/evals/seeded"
-	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
+	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/metrics"
+	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/seeded"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 )
 
 // nonAlnum is what a name key drops.

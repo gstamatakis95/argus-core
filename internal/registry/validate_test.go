@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/rdf"
-	"github.com/gstamatakis95/argus-core/internal/kit/rdf/shacl"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rdf"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rdf/shacl"
 )
 
 // TestExportedShapesAgreeWithPySHACL validates the recorded graph and compares what was found wrong. The wording of

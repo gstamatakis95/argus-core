@@ -10,7 +10,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/gstamatakis95/argus-core/internal/review"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/review"
 )
 
 // TestActiveWorldMatchesTheRecording runs every strategy on a world the first version extracted and compares with

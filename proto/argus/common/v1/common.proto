@@ -5,7 +5,7 @@ package argus.common.v1;
 
 import "google/protobuf/timestamp.proto";
 
-option go_package = "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1;commonv1";
+option go_package = "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1;commonv1";
 
 // Scope is the tenant and namespace every row, version and message carries. Servers take it from the
 // authenticated caller when one is present and refuse a request whose scope differs from it.

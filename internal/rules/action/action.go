@@ -6,7 +6,7 @@ package action
 import (
 	"context"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/flow"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/flow"
 )
 
 // Action is one thing a rule can do.

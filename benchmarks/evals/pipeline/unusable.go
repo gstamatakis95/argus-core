@@ -9,7 +9,7 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/gstamatakis95/argus-core/internal/extraction"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/extraction"
 )
 
 // failer is a backend that tells which answers it could not use.

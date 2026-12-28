@@ -8,7 +8,7 @@ import (
 	"errors"
 	"slices"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 )
 
 // dayView is the ontology as readers will see it from a day on, until the next planned change.

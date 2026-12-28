@@ -9,10 +9,10 @@ import (
 
 	"connectrpc.com/connect"
 
-	extractionv1 "github.com/gstamatakis95/argus-core/gen/go/argus/extraction/v1"
-	"github.com/gstamatakis95/argus-core/internal/algo"
-	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	extractionv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/extraction/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/algo"
+	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
 
 // stubParams are the parameters of the stub population.

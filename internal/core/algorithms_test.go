@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gstamatakis95/argus-core/internal/algo"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/algo"
 )
 
 // TestAlgorithmsAreDocumented compares docs/pages/algorithms.html with the registry.

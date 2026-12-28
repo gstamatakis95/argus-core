@@ -10,8 +10,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/flow"
-	"github.com/gstamatakis95/argus-core/internal/rules"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/flow"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/rules"
 )
 
 // Graph is a small graph in memory: things that belong to a class, and one value per property.

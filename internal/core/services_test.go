@@ -5,9 +5,9 @@ package core
 import (
 	"testing"
 
-	settingsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1"
-	"github.com/gstamatakis95/argus-core/internal/kit/rpc"
-	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
+	settingsv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/settings/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
+	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 )
 
 // TestMaxDocument compares the largest message with a small and a large limit for files.

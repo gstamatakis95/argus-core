@@ -11,7 +11,7 @@ package argus.settings.v1;
 import "argus/common/v1/common.proto";
 import "google/protobuf/struct.proto";
 
-option go_package = "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1;settingsv1";
+option go_package = "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/settings/v1;settingsv1";
 
 service SettingsService {
   rpc Get(GetRequest) returns (GetResponse);

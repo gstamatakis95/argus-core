@@ -24,7 +24,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/benchmarks/replay"
+	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/replay"
 )
 
 // tries is how often a request is sent when the provider is busy.

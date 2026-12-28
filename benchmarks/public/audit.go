@@ -14,9 +14,9 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/gstamatakis95/argus-core/benchmarks/evals/seeded"
-	"github.com/gstamatakis95/argus-core/internal/extraction"
-	"github.com/gstamatakis95/argus-core/internal/kit/basic"
+	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/seeded"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/extraction"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 )
 
 // auditWorkers is how many facts are judged at a time.

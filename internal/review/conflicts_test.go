@@ -5,7 +5,7 @@ package review
 import (
 	"testing"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
 
 // TestValuesInTurnDoNotDisagree tells a value that follows another from one that holds beside it.

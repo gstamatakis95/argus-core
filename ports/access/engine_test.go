@@ -5,8 +5,8 @@ package access_test
 import (
 	"testing"
 
-	"github.com/gstamatakis95/argus-core/ports/access"
-	"github.com/gstamatakis95/argus-core/ports/access/accesstest"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/access/accesstest"
 )
 
 // TestGrants runs the shared questions.

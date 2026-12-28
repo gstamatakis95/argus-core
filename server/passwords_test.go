@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gstamatakis95/argus-core/server"
+	"github.com/gstamatakis95/argus-knowledge-base/server"
 )
 
 // accessCalls is where the calls of the access service are.

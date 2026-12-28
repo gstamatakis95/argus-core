@@ -8,7 +8,7 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/tool"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/tool"
 )
 
 // wordy are the tools whose answers hold more than an agent needs most of the time.

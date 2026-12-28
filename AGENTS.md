@@ -1,6 +1,6 @@
 # AGENTS.md
 
-How to change argus-core without breaking it. [README.md](README.md) says what it is, and [docs/pages/how-it-works.html](docs/pages/how-it-works.html) explains it in pictures.
+How to change argus-knowledge-base without breaking it. [README.md](README.md) says what it is, and [docs/pages/how-it-works.html](docs/pages/how-it-works.html) explains it in pictures.
 
 ## Layout
 

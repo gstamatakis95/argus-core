@@ -19,8 +19,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/ports/identity"
-	"github.com/gstamatakis95/argus-core/server"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/identity"
+	"github.com/gstamatakis95/argus-knowledge-base/server"
 )
 
 // proxy knows people by the headers of a proxy in front of Argus. The proxy proves that it is the one with a secret

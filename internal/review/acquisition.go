@@ -10,7 +10,7 @@ import (
 	"math"
 	"sort"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/basic"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 )
 
 // Weights mix the three parts of the review score (they sum to one) and shape them.

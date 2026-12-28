@@ -3,11 +3,11 @@
 package rest
 
 import (
-	"github.com/gstamatakis95/argus-core/internal/kit/expr"
-	"github.com/gstamatakis95/argus-core/internal/kit/loose"
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
-	"github.com/gstamatakis95/argus-core/internal/knowledge/factview"
-	"github.com/gstamatakis95/argus-core/internal/review"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/factview"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/review"
 )
 
 // queuePage is one page of the open review items, and how many there are of each kind.

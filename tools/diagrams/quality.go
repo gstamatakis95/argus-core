@@ -4,7 +4,7 @@ package main
 import (
 	"fmt"
 
-	"github.com/gstamatakis95/argus-core/tools/draw"
+	"github.com/gstamatakis95/argus-knowledge-base/tools/draw"
 )
 
 // measured are the five things that are measured.

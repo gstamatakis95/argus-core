@@ -6,7 +6,7 @@ import (
 	"maps"
 	"strconv"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/db"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db"
 )
 
 // Versions is the version log: one row per version of every row of every versioned table.

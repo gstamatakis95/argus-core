@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/rpc"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 )
 
 // TestCommands checks version, help and an unknown command.

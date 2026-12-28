@@ -6,8 +6,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/gstamatakis95/argus-core/ports/documents"
-	"github.com/gstamatakis95/argus-core/ports/documents/documentstest"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/documents/documentstest"
 )
 
 // TestMemory runs the contract.

@@ -15,8 +15,8 @@
 package livedocsv1
 
 import (
-	v1 "github.com/gstamatakis95/argus-core/gen/go/argus/ask/v1"
-	v11 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
+	v1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/ask/v1"
+	v11 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
@@ -1961,7 +1961,7 @@ const file_argus_livedocs_v1_livedocs_proto_rawDesc = "" +
 	"\vEditSection\x12%.argus.livedocs.v1.EditSectionRequest\x1a\x1b.argus.livedocs.v1.Document\x12_\n" +
 	"\fListVersions\x12&.argus.livedocs.v1.ListVersionsRequest\x1a'.argus.livedocs.v1.ListVersionsResponse\x12U\n" +
 	"\x0fPreviewDocument\x12).argus.livedocs.v1.PreviewDocumentRequest\x1a\x17.argus.livedocs.v1.Text\x12b\n" +
-	"\rListTemplates\x12'.argus.livedocs.v1.ListTemplatesRequest\x1a(.argus.livedocs.v1.ListTemplatesResponseBIZGgithub.com/gstamatakis95/argus-core/gen/go/argus/livedocs/v1;livedocsv1b\x06proto3"
+	"\rListTemplates\x12'.argus.livedocs.v1.ListTemplatesRequest\x1a(.argus.livedocs.v1.ListTemplatesResponseBSZQgithub.com/gstamatakis95/argus-knowledge-base/gen/go/argus/livedocs/v1;livedocsv1b\x06proto3"
 
 var (
 	file_argus_livedocs_v1_livedocs_proto_rawDescOnce sync.Once

@@ -16,7 +16,7 @@ const hosted = (name: string) => platform ? doc(`platform/${name}`) : `https://g
 const size = Math.round(live.bytes / 1e6)
 const measured = ["wide light", "wide dark", "phone light", "phone dark"].map(kind => {
   const [shape, mode] = kind.split(" ")
-  return { kind, src: `${base}guides/argus-core/published${shape === "phone" ? "-phone" : ""}-${mode}.svg` }
+  return { kind, src: `${base}guides/argus-knowledge-base/published${shape === "phone" ? "-phone" : ""}-${mode}.svg` }
 })
 ---
 <Shell title="Argus: what your customers said, as facts you can check" description="Argus reads calls, documents and wiki pages and keeps what they say as facts. Every fact opens the sentence it came from. Open source, and it runs without a language model if you want.">
@@ -47,7 +47,7 @@ const measured = ["wide light", "wide dark", "phone light", "phone dark"].map(ki
         <p>The demo is the whole product, running inside a browser tab. Your files stay on your computer, there is nothing to install and no account to make. It loads about {size} MB once.</p>
         <a class="button" href={`${base}live/`}>Open the live demo</a>
       </div>
-      <a href={`${base}live/`} tabindex="-1" aria-hidden="true"><img src={`${base}guides/argus-core/img/workbench/sample-tour.webp`} width="1600" height="1000" alt="" loading="lazy" /></a>
+      <a href={`${base}live/`} tabindex="-1" aria-hidden="true"><img src={`${base}guides/argus-knowledge-base/img/workbench/sample-tour.webp`} width="1600" height="1000" alt="" loading="lazy" /></a>
     </div>
   </section>
 
@@ -66,8 +66,8 @@ const measured = ["wide light", "wide dark", "phone light", "phone dark"].map(ki
       <h2>Run it where your data is</h2>
       <dl class="places">
         <div><dt>On your laptop</dt><dd>One command starts Argus, its database and its search engine. The demo data loads by itself, and no key is needed.</dd>
-          <dd><pre>git clone https://github.com/gstamatakis95/argus-core
-cd argus-core
+          <dd><pre>git clone https://github.com/gstamatakis95/argus-knowledge-base
+cd argus-knowledge-base
 docker compose up -d</pre></dd></div>
         <div><dt>Inside your own service</dt><dd>Argus is a Go library as well. Plug in your own sign-in, search, file storage and models. <a href={doc("architecture")}>See the parts</a></dd>
           <dd><pre>srv, err := server.Open(ctx, server.Options{`{`}

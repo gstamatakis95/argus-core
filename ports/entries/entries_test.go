@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gstamatakis95/argus-core/ports/documents"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
 )
 
 // read collects the entries and the errors of a text.

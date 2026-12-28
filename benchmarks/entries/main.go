@@ -20,7 +20,7 @@ import (
 	"os/signal"
 	"path/filepath"
 
-	"github.com/gstamatakis95/argus-core/benchmarks/entries/world"
+	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/entries/world"
 )
 
 // flags are the choices of a run.

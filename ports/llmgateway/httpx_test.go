@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
+	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
 )
 
 // TestRefusedForNow waits after 429, and after 402 only when the upstream says when to try again.

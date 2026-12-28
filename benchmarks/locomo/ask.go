@@ -14,8 +14,8 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	"github.com/gstamatakis95/argus-core/benchmarks/public"
-	testsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/answertests/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/public"
+	testsv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/answertests/v1"
 )
 
 // The reasons why an answer was not right, in the order of the pipeline.

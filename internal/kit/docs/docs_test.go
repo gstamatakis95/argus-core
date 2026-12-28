@@ -6,8 +6,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/scope"
-	"github.com/gstamatakis95/argus-core/ports/documents"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
 )
 
 // TestReadersWall checks that a document with readers is left out of the list, the count and the passages alike.

@@ -13,9 +13,9 @@ import (
 	"sync"
 	"text/tabwriter"
 
-	"github.com/gstamatakis95/argus-core/benchmarks/evals/pipeline"
-	"github.com/gstamatakis95/argus-core/benchmarks/replay"
-	"github.com/gstamatakis95/argus-core/internal/algo"
+	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/pipeline"
+	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/replay"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/algo"
 )
 
 // standard is how --algo names the standard algorithms with their defaults.

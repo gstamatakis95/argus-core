@@ -11,7 +11,7 @@
 package namespacesv1
 
 import (
-	v1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
+	v1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
@@ -584,7 +584,7 @@ const file_argus_namespaces_v1_namespaces_proto_rawDesc = "" +
 	"\x11NamespacesService\x12K\n" +
 	"\x04List\x12 .argus.namespaces.v1.ListRequest\x1a!.argus.namespaces.v1.ListResponse\x12L\n" +
 	"\x06Create\x12\".argus.namespaces.v1.CreateRequest\x1a\x1e.argus.namespaces.v1.Namespace\x12N\n" +
-	"\x05Clone\x12!.argus.namespaces.v1.CloneRequest\x1a\".argus.namespaces.v1.CloneResponseBMZKgithub.com/gstamatakis95/argus-core/gen/go/argus/namespaces/v1;namespacesv1b\x06proto3"
+	"\x05Clone\x12!.argus.namespaces.v1.CloneRequest\x1a\".argus.namespaces.v1.CloneResponseBWZUgithub.com/gstamatakis95/argus-knowledge-base/gen/go/argus/namespaces/v1;namespacesv1b\x06proto3"
 
 var (
 	file_argus_namespaces_v1_namespaces_proto_rawDescOnce sync.Once

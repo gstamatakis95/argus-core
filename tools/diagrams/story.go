@@ -1,7 +1,7 @@
 // The diagrams of the README and docs/pages/how-it-works.html. They follow one call from Globex, a made-up customer.
 package main
 
-import "github.com/gstamatakis95/argus-core/tools/draw"
+import "github.com/gstamatakis95/argus-knowledge-base/tools/draw"
 
 // overview follows one sentence of a call into facts, to the people who fix them, and out again.
 func overview() *canvas {

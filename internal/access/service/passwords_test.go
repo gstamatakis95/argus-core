@@ -12,7 +12,7 @@ import (
 
 	"connectrpc.com/connect"
 
-	accessv1 "github.com/gstamatakis95/argus-core/gen/go/argus/access/v1"
+	accessv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/access/v1"
 )
 
 // maria adds somebody to a workspace with the username maria and returns their id.

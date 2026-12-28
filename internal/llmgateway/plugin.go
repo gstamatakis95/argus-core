@@ -11,10 +11,10 @@ import (
 
 	"connectrpc.com/connect"
 
-	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
-	"github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1/llmgatewayv1connect"
-	"github.com/gstamatakis95/argus-core/internal/kit/rpc"
-	port "github.com/gstamatakis95/argus-core/ports/llmgateway"
+	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1/llmgatewayv1connect"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
+	port "github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
 )
 
 // providerServer serves one provider as ProviderService.

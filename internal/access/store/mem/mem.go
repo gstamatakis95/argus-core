@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/internal/access/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/access/store"
 )
 
 // key names a row of a tenant.

@@ -13,7 +13,7 @@ import (
 
 	"google.golang.org/protobuf/encoding/protojson"
 
-	pb "github.com/gstamatakis95/argus-core/gen/go/argus/answertests/v1"
+	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/answertests/v1"
 )
 
 // maxFile is the largest file Import reads.

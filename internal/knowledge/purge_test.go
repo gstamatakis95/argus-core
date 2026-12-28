@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
 
 // TestPurgeErasesTheWordsOfADocument checks that no table and no version holds words of a purged document, while a

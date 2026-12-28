@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	port "github.com/gstamatakis95/argus-core/ports/search"
+	port "github.com/gstamatakis95/argus-knowledge-base/ports/search"
 )
 
 // msOf reads a time as the log writes it (a day, or an instant) as epoch milliseconds, false when it is not one.

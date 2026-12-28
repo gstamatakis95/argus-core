@@ -3,10 +3,10 @@
 package adapters
 
 import (
-	_ "github.com/gstamatakis95/argus-core/internal/access/store/mem" // memory:// for people, teams and rights
-	_ "github.com/gstamatakis95/argus-core/internal/access/store/pg"  // postgres:// for people, teams and rights
-	_ "github.com/gstamatakis95/argus-core/internal/kit/db/mem"       // memory:// for the domains' tables
-	_ "github.com/gstamatakis95/argus-core/internal/kit/db/pg"        // postgres:// for the domains' tables
-	_ "github.com/gstamatakis95/argus-core/internal/kit/jobs/mem"     // memory:// for the work queue
-	_ "github.com/gstamatakis95/argus-core/internal/kit/jobs/pg"      // postgres:// for the work queue
+	_ "github.com/gstamatakis95/argus-knowledge-base/internal/access/store/mem" // memory:// for people and rights
+	_ "github.com/gstamatakis95/argus-knowledge-base/internal/access/store/pg"  // postgres:// for people and rights
+	_ "github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/mem"       // memory:// for the domains' tables
+	_ "github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/pg"        // postgres:// for the domains' tables
+	_ "github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs/mem"     // memory:// for the work queue
+	_ "github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs/pg"      // postgres:// for the work queue
 )

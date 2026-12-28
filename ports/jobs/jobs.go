@@ -10,9 +10,9 @@ import (
 	"errors"
 	"time"
 
-	_ "github.com/gstamatakis95/argus-core/internal/adapters" // the queues a URL can name
-	"github.com/gstamatakis95/argus-core/internal/kit/jobs"
-	"github.com/gstamatakis95/argus-core/internal/kit/scope"
+	_ "github.com/gstamatakis95/argus-knowledge-base/internal/adapters" // the queues a URL can name
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 )
 
 // Job is one unit of work.

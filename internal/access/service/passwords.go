@@ -15,9 +15,9 @@ import (
 
 	"connectrpc.com/connect"
 
-	accessv1 "github.com/gstamatakis95/argus-core/gen/go/argus/access/v1"
-	"github.com/gstamatakis95/argus-core/internal/access/store"
-	"github.com/gstamatakis95/argus-core/internal/kit/scope"
+	accessv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/access/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/access/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 )
 
 // StandardName and StandardPassword open every new installation, until somebody changes the password.

@@ -12,7 +12,7 @@
 package alignv1
 
 import (
-	v1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
+	v1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
@@ -2242,7 +2242,7 @@ const file_argus_align_v1_align_proto_rawDesc = "" +
 	"\vSearchTerms\x12\".argus.align.v1.SearchTermsRequest\x1a#.argus.align.v1.SearchTermsResponse\x12J\n" +
 	"\aGetTerm\x12\x1e.argus.align.v1.GetTermRequest\x1a\x1f.argus.align.v1.GetTermResponse\x12e\n" +
 	"\x10ListVocabularies\x12'.argus.align.v1.ListVocabulariesRequest\x1a(.argus.align.v1.ListVocabulariesResponse\x12M\n" +
-	"\bMappings\x12\x1f.argus.align.v1.MappingsRequest\x1a .argus.align.v1.MappingsResponseBCZAgithub.com/gstamatakis95/argus-core/gen/go/argus/align/v1;alignv1b\x06proto3"
+	"\bMappings\x12\x1f.argus.align.v1.MappingsRequest\x1a .argus.align.v1.MappingsResponseBMZKgithub.com/gstamatakis95/argus-knowledge-base/gen/go/argus/align/v1;alignv1b\x06proto3"
 
 var (
 	file_argus_align_v1_align_proto_rawDescOnce sync.Once

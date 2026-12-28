@@ -6,8 +6,8 @@ package knowledge
 import (
 	"context"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/expr"
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
 
 // Sourceless are the facts among some that had sources, lost all of them, and that no person stands behind.

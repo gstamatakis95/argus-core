@@ -9,8 +9,8 @@ import (
 	"errors"
 	"math"
 
-	"github.com/gstamatakis95/argus-core/internal/algo"
-	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/algo"
+	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 )
 
 // Orderer puts unchecked facts in the order a person should see them. page is how many places are seen at once, so an

@@ -8,7 +8,7 @@ package argus.align.v1;
 
 import "argus/common/v1/common.proto";
 
-option go_package = "github.com/gstamatakis95/argus-core/gen/go/argus/align/v1;alignv1";
+option go_package = "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/align/v1;alignv1";
 
 service AlignService {
   rpc View(ViewRequest) returns (ViewResponse);

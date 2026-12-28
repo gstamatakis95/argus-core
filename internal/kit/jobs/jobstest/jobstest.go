@@ -6,10 +6,10 @@ import (
 	"os"
 	"testing"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/db/dbtest"
-	"github.com/gstamatakis95/argus-core/internal/kit/jobs"
-	"github.com/gstamatakis95/argus-core/internal/kit/jobs/mem"
-	"github.com/gstamatakis95/argus-core/internal/kit/jobs/pg"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/dbtest"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs/mem"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs/pg"
 )
 
 // Store opens an empty queue.

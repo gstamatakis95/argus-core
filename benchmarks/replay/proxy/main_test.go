@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/benchmarks/replay"
+	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/replay"
 )
 
 // post sends a request to the proxy and returns the status and the answer.

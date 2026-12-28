@@ -10,12 +10,12 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/internal/access/follow"
-	"github.com/gstamatakis95/argus-core/internal/core"
-	"github.com/gstamatakis95/argus-core/internal/ingest"
-	"github.com/gstamatakis95/argus-core/internal/kit/scope"
-	"github.com/gstamatakis95/argus-core/ports/jobs"
-	"github.com/gstamatakis95/argus-core/ports/search"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/access/follow"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/core"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/ingest"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/jobs"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/search"
 )
 
 // Work runs core's own jobs until ctx ends.

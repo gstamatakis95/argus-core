@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/jq"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jq"
 )
 
 // dsl is the version of the specification that rules are written in.

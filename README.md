@@ -39,7 +39,7 @@ Read [how it works](https://argus-docs.argus-wiki.workers.dev/docs/how-it-works/
 You need Docker. No API key is required: the demo reads its sample calls and pages with rules, offline. [Everything else works without a model too](https://argus-docs.argus-wiki.workers.dev/docs/without-a-model/).
 
 ```bash
-git clone https://github.com/gstamatakis95/argus-core && cd argus-core
+git clone https://github.com/gstamatakis95/argus-knowledge-base && cd argus-knowledge-base
 docker compose up -d            # Postgres, OpenSearch, then the sample data: http://localhost:8080 after a minute
 ```
 

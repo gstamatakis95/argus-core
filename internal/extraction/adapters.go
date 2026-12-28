@@ -10,8 +10,8 @@ import (
 	"fmt"
 	"maps"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/docs"
-	"github.com/gstamatakis95/argus-core/ports/documents"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/docs"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
 )
 
 // Marks remember which text of which document population has read.

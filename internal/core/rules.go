@@ -12,13 +12,13 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/config"
-	"github.com/gstamatakis95/argus-core/internal/kit/flow"
-	"github.com/gstamatakis95/argus-core/internal/kit/scope"
-	"github.com/gstamatakis95/argus-core/internal/knowledge"
-	"github.com/gstamatakis95/argus-core/internal/rules"
-	"github.com/gstamatakis95/argus-core/internal/rules/action"
-	"github.com/gstamatakis95/argus-core/internal/rules/builtin"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/config"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/flow"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/rules"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/rules/action"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/rules/builtin"
 )
 
 // followFor is how long one look at the matches of a scope may take. What it leaves is taken a little later.

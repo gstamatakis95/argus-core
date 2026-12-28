@@ -8,7 +8,7 @@ import (
 	"maps"
 	"strings"
 
-	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
+	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
 )
 
 // longPrompt is the number of prompt tokens above which a model with a Long price charges it.

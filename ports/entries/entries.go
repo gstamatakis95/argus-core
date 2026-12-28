@@ -17,8 +17,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
-	"github.com/gstamatakis95/argus-core/ports/documents"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
 )
 
 // Entry is one entry. Only ID and Text are needed. Every time is a day, or an instant with its zone, in ISO-8601.

@@ -6,8 +6,8 @@ package search
 import (
 	"strconv"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/index"
-	port "github.com/gstamatakis95/argus-core/ports/search"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/index"
+	port "github.com/gstamatakis95/argus-knowledge-base/ports/search"
 )
 
 // Doc is one projected document (ports/search).

@@ -12,11 +12,11 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/flow"
-	"github.com/gstamatakis95/argus-core/internal/kit/jq"
-	"github.com/gstamatakis95/argus-core/internal/kit/outbound"
-	"github.com/gstamatakis95/argus-core/internal/kit/scope"
-	"github.com/gstamatakis95/argus-core/internal/rules/action"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/flow"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jq"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/outbound"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/rules/action"
 )
 
 // named is the full name of a built-in action.

@@ -7,7 +7,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/gstamatakis95/argus-core/benchmarks/evals/seeded"
+	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/seeded"
 )
 
 // counterfactual is a statement that is not true in the KB, for negated, hypothetical and requested turns.

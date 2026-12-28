@@ -1,4 +1,4 @@
-# Argus core: one entry point. `make` lists the targets.
+# Argus: one entry point. `make` lists the targets.
 #
 # The inner loop is `make bench`: change the code, run it, read what moved. It needs Go and nothing else: benchmarks
 # and tests keep their data in memory. PG=1 runs the same thing on a scratch Postgres (Docker starts it).

@@ -8,12 +8,12 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/docsearch"
-	"github.com/gstamatakis95/argus-core/internal/kit/index"
-	"github.com/gstamatakis95/argus-core/internal/kit/scope"
-	"github.com/gstamatakis95/argus-core/ports/documents"
-	"github.com/gstamatakis95/argus-core/ports/documents/documentstest"
-	"github.com/gstamatakis95/argus-core/ports/search"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/docsearch"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/index"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/documents/documentstest"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/search"
 )
 
 // TestOver runs the contract on a store with a feed and on one that does the least.

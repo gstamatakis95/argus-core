@@ -15,8 +15,8 @@ import (
 
 	"connectrpc.com/connect"
 
-	identityv1 "github.com/gstamatakis95/argus-core/gen/go/argus/identity/v1"
-	"github.com/gstamatakis95/argus-core/gen/go/argus/identity/v1/identityv1connect"
+	identityv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/identity/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/identity/v1/identityv1connect"
 )
 
 // dialFor is how long a plug-in has to answer. Every request of the people who sign in with it waits for that.

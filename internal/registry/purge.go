@@ -7,8 +7,8 @@ import (
 	"context"
 	"slices"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/expr"
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
 
 // PurgeQuotes takes the quotes of some documents out of the evidence of proposed changes, as it is now and in every

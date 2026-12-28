@@ -5,7 +5,7 @@ package store
 import (
 	"context"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/db"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db"
 )
 
 // liveRows reads rows from the live table.

@@ -11,7 +11,7 @@
 package ingestv1
 
 import (
-	v1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
+	v1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
@@ -1926,7 +1926,7 @@ const file_argus_ingest_v1_ingest_proto_rawDesc = "" +
 	"\x06Search\x12\x1e.argus.ingest.v1.SearchRequest\x1a\x1f.argus.ingest.v1.SearchResponse\x12a\n" +
 	"\x0eDeleteDocument\x12&.argus.ingest.v1.DeleteDocumentRequest\x1a'.argus.ingest.v1.DeleteDocumentResponse\x12X\n" +
 	"\vListUploads\x12#.argus.ingest.v1.ListUploadsRequest\x1a$.argus.ingest.v1.ListUploadsResponse\x12H\n" +
-	"\x05Watch\x12\x1d.argus.ingest.v1.WatchRequest\x1a\x1e.argus.ingest.v1.DocumentEvent0\x01BEZCgithub.com/gstamatakis95/argus-core/gen/go/argus/ingest/v1;ingestv1b\x06proto3"
+	"\x05Watch\x12\x1d.argus.ingest.v1.WatchRequest\x1a\x1e.argus.ingest.v1.DocumentEvent0\x01BOZMgithub.com/gstamatakis95/argus-knowledge-base/gen/go/argus/ingest/v1;ingestv1b\x06proto3"
 
 var (
 	file_argus_ingest_v1_ingest_proto_rawDescOnce sync.Once

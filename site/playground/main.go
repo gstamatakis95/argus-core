@@ -12,8 +12,8 @@ import (
 	"net/http/httptest"
 	"syscall/js"
 
-	"github.com/gstamatakis95/argus-core/ports/blob"
-	"github.com/gstamatakis95/argus-core/server"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/blob"
+	"github.com/gstamatakis95/argus-knowledge-base/server"
 )
 
 // main opens core in memory, hands its request function to the page and never returns.

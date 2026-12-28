@@ -8,7 +8,7 @@ package argus.ingest.v1;
 import "argus/common/v1/common.proto";
 import "google/protobuf/timestamp.proto";
 
-option go_package = "github.com/gstamatakis95/argus-core/gen/go/argus/ingest/v1;ingestv1";
+option go_package = "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/ingest/v1;ingestv1";
 
 service IngestService {
   rpc Upload(stream UploadChunk) returns (UploadResponse);  // client stream: a file in chunks, then parse

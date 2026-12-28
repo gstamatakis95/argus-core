@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"io"
 
-	demos "github.com/gstamatakis95/argus-core/internal/demo"
+	demos "github.com/gstamatakis95/argus-knowledge-base/internal/demo"
 )
 
 // demo seeds the demo data and serves the result unless --serve=false.

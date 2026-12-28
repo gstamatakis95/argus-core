@@ -10,7 +10,7 @@
 package reviewv1
 
 import (
-	v1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
+	v1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	structpb "google.golang.org/protobuf/types/known/structpb"
@@ -2908,7 +2908,7 @@ const file_argus_review_v1_review_proto_rawDesc = "" +
 	"\rResolveThread\x12%.argus.review.v1.ResolveThreadRequest\x1a\x18.argus.review.v1.Comment\x12S\n" +
 	"\x0eDecideProposal\x12&.argus.review.v1.DecideProposalRequest\x1a\x19.argus.review.v1.Proposal\x12d\n" +
 	"\x0fListSuggestions\x12'.argus.review.v1.ListSuggestionsRequest\x1a(.argus.review.v1.ListSuggestionsResponse\x12g\n" +
-	"\x10DecideSuggestion\x12(.argus.review.v1.DecideSuggestionRequest\x1a).argus.review.v1.DecideSuggestionResponseBEZCgithub.com/gstamatakis95/argus-core/gen/go/argus/review/v1;reviewv1b\x06proto3"
+	"\x10DecideSuggestion\x12(.argus.review.v1.DecideSuggestionRequest\x1a).argus.review.v1.DecideSuggestionResponseBOZMgithub.com/gstamatakis95/argus-knowledge-base/gen/go/argus/review/v1;reviewv1b\x06proto3"
 
 var (
 	file_argus_review_v1_review_proto_rawDescOnce sync.Once

@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	extractionv1 "github.com/gstamatakis95/argus-core/gen/go/argus/extraction/v1"
-	registryv1 "github.com/gstamatakis95/argus-core/gen/go/argus/registry/v1"
+	extractionv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/extraction/v1"
+	registryv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/registry/v1"
 )
 
 // step is what argus knew after a session.

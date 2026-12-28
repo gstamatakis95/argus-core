@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/tool"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/tool"
 )
 
 // TestCheck gives arguments that do not fit, and some that do.

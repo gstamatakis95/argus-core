@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	reasonerv1 "github.com/gstamatakis95/argus-core/gen/go/argus/reasoner/v1"
+	reasonerv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/reasoner/v1"
 )
 
 // valued states that a property links an individual to a literal, written as text^datatype.

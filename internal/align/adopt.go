@@ -11,8 +11,8 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
-	"github.com/gstamatakis95/argus-core/internal/registry"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
 )
 
 // datatypeOf is the datatype that holds the values of a standard term. Text is the last resort, so it is not listed.

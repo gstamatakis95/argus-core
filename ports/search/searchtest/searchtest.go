@@ -8,7 +8,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/gstamatakis95/argus-core/ports/search"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/search"
 )
 
 // a and b are two scopes of two tenants, c is another namespace of a's tenant.
