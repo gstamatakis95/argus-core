@@ -18,7 +18,8 @@ import (
 
 // kinds maps a file extension to what a person would call the file, in the order the readers are listed.
 var kinds = []struct{ Suffix, Name string }{
-	{".pdf", "PDF"}, {".docx", "Word document"}, {".pptx", "Slides"}, {".md", "Markdown"},
+	{".pdf", "PDF"}, {".docx", "Word document"}, {".pptx", "Slides"}, {".xlsx", "Spreadsheet"},
+	{".xlsm", "Spreadsheet"}, {".csv", "Spreadsheet"}, {".tsv", "Spreadsheet"}, {".md", "Markdown"},
 	{".markdown", "Markdown"}, {".txt", "Text file"}, {".text", "Text file"}, {".html", "Web page"},
 	{".htm", "Web page"}, {".xhtml", "Web page"}, {".vtt", "Call transcript"}, {".srt", "Call transcript"},
 	{".json", "JSON export"},
@@ -119,6 +120,11 @@ func latin1(data []byte) string {
 
 var titleSep = regexp.MustCompile(`[_\-]+`)
 
+// titleOf makes a title of a file's name without its extension.
+func titleOf(st string) string {
+	return strip(titleSep.ReplaceAllString(st, " "))
+}
+
 // Bytes reads one file. name decides the format, ref is the stable id of the source (default: the file name). A file
 // that is damaged, or that costs more time or memory than any real one, is refused with an Unreadable error. Only when
 // ctx ends is that error returned instead.
@@ -146,7 +152,7 @@ func Bytes(ctx context.Context, name string, data []byte, ref string) (RawDoc, e
 		return RawDoc{}, unreadable("No text could be read from this file.")
 	}
 	if raw.Title == "" || raw.Title == raw.SourceRef {
-		raw.Title = cmp.Or(strip(titleSep.ReplaceAllString(st, " ")), raw.SourceRef)
+		raw.Title = cmp.Or(titleOf(st), raw.SourceRef)
 	}
 	meta := map[string]any{}
 	maps.Copy(meta, raw.Meta)
@@ -186,11 +192,15 @@ func read(l *limits, suf, st string, data []byte, ref string) (RawDoc, error) {
 		return readDOCX(l, data, ref, "")
 	case ".pptx":
 		return readPPTX(l, data, ref, "")
+	case ".xlsx", ".xlsm":
+		return readXLSX(l, data, ref, titleOf(st))
 	}
 	text := Decode(data)
 	switch suf {
 	case ".json":
 		return jsonExport(l, text, ref, st)
+	case ".csv", ".tsv":
+		return readCSV(l, text, ref, titleOf(st))
 	case ".vtt", ".srt":
 		return vttsrt(l, text, ref, st, nil), nil
 	case ".html", ".htm", ".xhtml":

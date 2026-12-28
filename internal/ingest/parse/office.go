@@ -122,9 +122,6 @@ func (n *xnode) findAll(space, local string) []*xnode {
 
 // parseXML builds the element tree of a document.
 func parseXML(l *limits, data []byte) (*xnode, error) {
-	if crowded(data) {
-		return nil, unreadable(tooOdd)
-	}
 	d := xml.NewDecoder(bytes.NewReader(data))
 	b := &xmlTree{l: l}
 	for {
@@ -218,8 +215,8 @@ type officeFile struct {
 	left  int64
 }
 
-// part reads one part of an Office file, nil when it is missing.
-func (o *officeFile) part(name string) (*xnode, error) {
+// raw reads the bytes of one part of an Office file, nil when it is missing.
+func (o *officeFile) raw(name string) ([]byte, error) {
 	f := o.parts[name]
 	if f == nil {
 		return nil, nil
@@ -240,8 +237,17 @@ func (o *officeFile) part(name string) (*xnode, error) {
 		return nil, unreadable(tooMuch)
 	}
 	head := raw[:min(len(raw), 2048)]
-	if bytes.Contains(head, []byte("<!DOCTYPE")) || bytes.Contains(head, []byte("<!ENTITY")) {
+	if bytes.Contains(head, []byte("<!DOCTYPE")) || bytes.Contains(head, []byte("<!ENTITY")) || crowded(raw) {
 		return nil, unreadable(tooOdd)
+	}
+	return raw, nil
+}
+
+// part reads one part of an Office file as a tree of elements, nil when it is missing.
+func (o *officeFile) part(name string) (*xnode, error) {
+	raw, err := o.raw(name)
+	if err != nil || raw == nil {
+		return nil, err
 	}
 	return parseXML(o.l, raw)
 }
@@ -250,8 +256,8 @@ func (o *officeFile) part(name string) (*xnode, error) {
 func office(l *limits, data []byte, what string) (*officeFile, error) {
 	z, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
-		return nil, unreadable("This is not a readable " + what + ". Old binary formats (.doc, .ppt) are not " +
-			"supported: save it as .docx, .pptx or PDF.")
+		return nil, unreadable("This is not a readable " + what + ". Old binary formats (.doc, .ppt, .xls) are " +
+			"not supported, and neither are files with a password: save it as .docx, .pptx, .xlsx or PDF.")
 	}
 	o := &officeFile{l: l, parts: make(map[string]*zip.File, len(z.File)), left: maxXML}
 	for _, f := range z.File {

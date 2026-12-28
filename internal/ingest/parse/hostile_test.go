@@ -202,6 +202,39 @@ func TestHostileOfficeFiles(t *testing.T) {
 	})
 }
 
+// TestHostileSpreadsheets reads sheets that name far more cells than they have.
+func TestHostileSpreadsheets(t *testing.T) {
+	t.Parallel()
+	good := `<row r="1"><c r="A1" t="inlineStr"><is><t>Some words</t></is></c></row>`
+	sheet := func(rows, after string) []byte {
+		return parsetest.XLSX("", nil, parsetest.Tab{Name: "A", Rows: rows, After: after})
+	}
+	readAll(t, map[string]hostile{
+		"rows far apart": {name: "a.xlsx", body: "Some words",
+			data: sheet(good+`<row r="999999999"><c><v>1</v></c></row>`, "")},
+		"a column that is none": {name: "a.xlsx", body: "Some words",
+			data: sheet(good+`<row><c r="ZZZZ2"><v>1</v></c><c r="?"><v>2</v></c><c r=""><v>3</v></c></row>`, "")},
+		"rows that are all wide": {name: "a.xlsx", err: "more parts",
+			data: sheet(strings.Repeat(`<row><c r="XFD1"><v>1</v></c></row>`, 5000), "")},
+		"one merged range over everything": {name: "a.xlsx", body: "Some words",
+			data: sheet(good, strings.Repeat(`<mergeCell ref="A1:XFD1048576"/>`, 100000))},
+		"a merged range that is none": {name: "a.xlsx", body: "Some words",
+			data: sheet(good, `<mergeCell ref="B2:A1"/><mergeCell ref=""/><mergeCell ref="A1"/>`)},
+		"a text that is not there": {name: "a.xlsx", body: "Some words",
+			data: sheet(good+`<row><c t="s" s="77"><v>12</v></c><c t="s"><v>-1</v></c><c s="-4"><v>x1</v></c></row>`,
+				"")},
+		"no sheet":      {name: "a.xlsx", err: "no cells", data: parsetest.XLSX("", nil)},
+		"no workbook":   {name: "a.xlsx", err: "not a readable Excel file", data: parsetest.DOCX()},
+		"an old file":   {name: "a.xlsx", err: "Old binary formats", data: []byte("\xd0\xcf\x11\xe0 old")},
+		"too many rows": {name: "a.csv", err: "more than 10000 rows", data: []byte(strings.Repeat("a,b\n", 10002))},
+		"quotes without end": {name: "a.csv", body: "Some words",
+			data: []byte("Some words,\"" + strings.Repeat("x\"y,", 200000))},
+		"nothing but commas": {name: "a.csv", err: "no cells", data: []byte(strings.Repeat(",", 1000000))},
+		"commas over many lines": {name: "a.csv", err: "more parts",
+			data: []byte(strings.Repeat(strings.Repeat(",", 1000)+"\n", 5000))},
+	})
+}
+
 // TestHostileText reads web pages, transcripts and JSON made to be slow or deep.
 func TestHostileText(t *testing.T) {
 	t.Parallel()
@@ -247,6 +280,10 @@ func TestTheCallerCanEndAReading(t *testing.T) {
 // TestDamagedFilesNeverPanic cuts and changes good files in many places. Any answer will do.
 func TestDamagedFilesNeverPanic(t *testing.T) {
 	good := map[string][]byte{"a.pdf": parsetest.NotePDF(true), "a.docx": parsetest.DOCX(), "a.pptx": parsetest.PPTX(),
+		"a.xlsx": parsetest.XLSX("<si><t>Plan</t></si>", []string{"yyyy"},
+			parsetest.Tab{Name: "A", Rows: `<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" s="1"><v>46000</v></c>` +
+				`</row>`, After: `<mergeCell ref="A1:A2"/>`}),
+		"a.csv": []byte("Name;Plan\nAcme;\"a \"\"b\"\"\"\n"),
 		"a.txt": []byte(parsetest.Call), "a.html": []byte("<h1>A</h1><table><tr><td>b</td></tr></table><ul><li>c"),
 		"a.json": []byte(`{"turns":[{"speaker":"A","text":"hello"}],"storage":"<p>x</p>"}`),
 		"a.vtt":  []byte("WEBVTT\n\n00:00:01.000 --> 00:00:03.000\n<v Dana>We renew.\n")}

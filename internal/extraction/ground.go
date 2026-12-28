@@ -29,33 +29,41 @@ func isSpaceRune(r rune) bool {
 
 // tableStart is where the table a line belongs to starts, the line itself when it is the first row.
 func tableStart(text string, lineStart int) int {
-	pos := lineStart
-	for pos > 0 {
-		prev := rfind(text, "\n", pos-1) + 1
-		if sl(text, prev, prev+1) != "|" {
+	head := upto(text, lineStart)
+	at := len(head)
+	for at > 0 {
+		prev := strings.LastIndexByte(head[:at-1], '\n') + 1
+		if head[prev] != '|' {
 			break
 		}
-		pos = prev
+		at = prev
 	}
-	return pos
+	return byteToRune(head, at)
+}
+
+// headerOf is the header row of the table that a position in a chunk lies in, and whether it lies in a row of one.
+func headerOf(ch Chunk, start int) (string, bool) {
+	a, _ := lineAt(ch.Text, start)
+	if sl(ch.Text, a, a+1) != "|" {
+		return "", false
+	}
+	pos := tableStart(ch.Text, a)
+	switch {
+	case pos == 0 && ch.TableHeader != "":
+		return ch.TableHeader, true
+	case pos < a:
+		return strings.TrimSpace(sl(ch.Text, pos, find(ch.Text, "\n", pos))), true
+	}
+	return "", true
 }
 
 // contextOf is what a reader needs before a quote to resolve "we", "they" and a table row: the preceding text, and
 // for a table row the header line of its table.
 func contextOf(ch Chunk, start int) string {
 	text := ch.Text
-	head := ""
-	lineStart := rfind(text, "\n", start) + 1
-	if sl(text, lineStart, lineStart+1) == "|" {
-		if pos := tableStart(text, lineStart); pos == 0 && ch.TableHeader != "" {
-			head = ch.TableHeader + "\n"
-		} else if pos < lineStart {
-			head = sl(text, pos, find(text, "\n", pos)) + "\n"
-		}
-	}
 	before := sl(text, max(0, start-300), start)
-	if h := strings.TrimSpace(head); h != "" && !strings.Contains(before, h) {
-		return head + before
+	if h, _ := headerOf(ch, start); h != "" && !strings.Contains(before, h) {
+		return h + "\n" + before
 	}
 	return before
 }
@@ -116,13 +124,12 @@ func inLabel(doc *Document, start, end int) bool {
 
 // citeContext lists the source lines that make a quote readable on its own, each copied verbatim: the header of
 // the table a row belongs to, the speaker of the turn, and for each argument the quote does not name the nearest
-// sentence that names it.
-func citeContext(body string, f *RawFact, transcript bool) string {
+// sentence that names it. The row and its header are looked for in the chunk, because a long table has many rows.
+func citeContext(body string, ch Chunk, f *RawFact, transcript bool) string {
 	var lines []string
-	a, _ := lineAt(body, f.Start)
-	if sl(body, a, a+1) == "|" {
-		if pos := tableStart(body, a); pos < a {
-			lines = append(lines, "table header: "+strings.TrimSpace(sl(body, pos, find(body, "\n", pos))))
+	if header, row := headerOf(ch, f.Start-ch.Start); row {
+		if header != "" {
+			lines = append(lines, "table header: "+header)
 		}
 	} else if transcript {
 		if sp := speakerAt(body, f.Start); sp != "" && !strings.HasPrefix(f.Quote, sp+":") {

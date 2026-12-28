@@ -1,6 +1,6 @@
-// Package parse turns sources into text: transcripts, pages, PDF, Word, PowerPoint, Markdown, plain text, HTML,
-// subtitles and JSON exports. Every file becomes a RawDoc with one canonical body and segments that carry offsets into
-// it. Offsets count Unicode code points.
+// Package parse turns sources into text: transcripts, pages, PDF, Word, PowerPoint, spreadsheets, Markdown, plain
+// text, HTML, subtitles and JSON exports. Every file becomes a RawDoc with one canonical body and segments that carry
+// offsets into it. Offsets count Unicode code points.
 package parse
 
 import (

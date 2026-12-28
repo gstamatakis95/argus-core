@@ -32,11 +32,15 @@ func makeChunks(raw parse.RawDoc, maxChars int) []span {
 }
 
 // cutUp adds [a, end) to the spans, in parts of at most maxChars that end at the last line break that fits, else at
-// the last space, else where the room is used up.
+// the last space, else where the room is used up. A row of a table that is too long is cut between two cells, and in a
+// way that the rest does not begin like a row, because its first cell is not what the row is about.
 func cutUp(spans []span, body []rune, a, end, maxChars int) []span {
 	for end-a > maxChars {
 		room := slice(body, a, a+maxChars)
 		cut := lastIn(room, isBreak)
+		if cut <= 0 {
+			cut = cellEnd(body, a, len(room))
+		}
 		if cut <= 0 {
 			cut = lastIn(room, isSpace)
 		}
@@ -50,6 +54,15 @@ func cutUp(spans []span, body []rune, a, end, maxChars int) []span {
 		spans = append(spans, span{a, end})
 	}
 	return spans
+}
+
+// cellEnd is where the last whole cell in the room ends when the room lies in a row of a table, -1 when it does not.
+func cellEnd(body []rune, a, room int) int {
+	row := lastIn(body[:a], isBreak) + 1
+	if row >= len(body) || body[row] != '|' {
+		return -1
+	}
+	return lastIn(body[a:a+room], func(r rune) bool { return r == '|' })
 }
 
 // turnChunks groups whole turns into chunks that start at the beginning of a line.
