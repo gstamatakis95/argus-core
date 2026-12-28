@@ -78,7 +78,7 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 <text class="body" x="670" y="177.5">budgets, limits, prices</text>
 <rect class="box people" x="656" y="202" width="260" height="58" rx="8"/>
 <text class="strong" x="670" y="224.5">Algorithms</text>
-<text class="body" x="670" y="246.5">nine steps and their numbers</text>
+<text class="body" x="670" y="246.5">eleven steps and their numbers</text>
 <rect class="box people" x="656" y="271" width="260" height="58" rx="8"/>
 <text class="strong" x="670" y="293.5">Prompts and guidance</text>
 <text class="body" x="670" y="315.5">your words, your files</text>

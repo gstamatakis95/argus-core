@@ -31,6 +31,7 @@ import { ReasonerView } from "./reasoner.js"
 import { TimelineView } from "./timeline.js"
 import { TestsView } from "./tests.js"
 import { LiveDocsView } from "./livedocs.js"
+import { ClustersView } from "./clusters.js"
 import { AutomationsView } from "./automations.js"
 import { NamespacePicker } from "./namespace.js"
 import { Tour, SamplesDialog } from "./samples.js"
@@ -178,6 +179,7 @@ const VIEWS = {
   graph: ({ query }, g) => html`<${GraphView} query=${query} graph=${g}/>`,
   timeline: ({ id, query }, g) => html`<${TimelineView} id=${id} query=${query} graph=${g} key=${id || "all"}/>`,
   sources: ({ id, query }, g) => id ? html`<${DocumentView} id=${id} query=${query} graph=${g} key=${id}/>` : html`<${SourcesView} query=${query}/>`,
+  clusters: ({ id, query }) => html`<${ClustersView} id=${id} query=${query}/>`,
   live: ({ id, query }) => html`<${LiveDocsView} id=${id} query=${query}/>`,
   ontology: ({ id, query }, g) => html`<${OntologyView} id=${id} query=${query} graph=${g}/>`,
   glossary: ({ query }) => html`<${GlossaryView} query=${query}/>`,

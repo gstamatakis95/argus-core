@@ -73,6 +73,8 @@ var suites = append([]*suite{
 		run: runKnowledge, baseline: fixed("knowledge-scenario.json")},
 	{name: "references", about: "ids and codes in a chat: kinds as classes, one entity for each thing, no clutter",
 		quick: true, run: runReferences, baseline: fixed("references.json")},
+	{name: "clusters", about: "reports of one error and notes on one subject end up together, without a model",
+		quick: true, run: runClusters, baseline: fixed("clusters.json")},
 	{name: "search", about: "what answers a question is at the top, with and without a reranker", quick: true,
 		run: runSearch, baseline: fixed("search.json")},
 	{name: "alignment", about: "matching the ontology to schema.org and FIBO", quick: true, run: runAlignment,
@@ -121,6 +123,11 @@ func runKnowledge(ctx context.Context, j *job) (M, error) {
 // runReferences loads the invented chat.
 func runReferences(ctx context.Context, j *job) (M, error) {
 	return evals.RunReferences(ctx, j.env)
+}
+
+// runClusters groups the invented reports and notes.
+func runClusters(ctx context.Context, j *job) (M, error) {
+	return evals.RunClusters(ctx, j.env)
 }
 
 // runSearch asks the questions of both gold sets.

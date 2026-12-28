@@ -1,0 +1,49 @@
+{
+ "gates": [
+  {
+   "gate": "Reports of one error are together",
+   "hard": true,
+   "key": "patterns_kinds",
+   "passed": true,
+   "threshold": "\u003e= 0.95",
+   "value": 1
+  },
+  {
+   "gate": "Near twins are told apart",
+   "hard": false,
+   "key": "patterns_twins",
+   "passed": true,
+   "threshold": "\u003e= 0.80",
+   "value": 0.9101666666666668
+  },
+  {
+   "gate": "Notes on one subject are together, from words alone",
+   "hard": true,
+   "key": "topics",
+   "passed": true,
+   "threshold": "\u003e= 0.80",
+   "value": 0.9638
+  },
+  {
+   "gate": "The suggested number of topics is close",
+   "hard": false,
+   "key": "topics_off",
+   "passed": true,
+   "threshold": "\u003c= 2",
+   "value": 0.3333333333333333
+  }
+ ],
+ "metrics": {
+  "patterns_kinds": 1,
+  "patterns_standard": 0.6782,
+  "patterns_twins": 0.9101666666666668,
+  "topics": 0.9638,
+  "topics_off": 0.3333333333333333,
+  "wordings": 140.66666666666669
+ },
+ "summary": {
+  "hard_gates_passed": true,
+  "passed": 4,
+  "total": 4
+ }
+}

@@ -20,7 +20,7 @@ var screenJobs = []struct {
 		{"Quality", "how far you are"}, {"History", "who changed what"}}},
 	{"Find an answer", draw.Agent, [][2]string{
 		{"Ask", "in plain words"}, {"Entities, Facts", "every single thing"},
-		{"Graph, Timeline", "in pictures"}, {"Live documents", "pages kept current"}}},
+		{"Graph, Timeline", "in pictures"}, {"Clusters, Live documents", "groups and pages"}}},
 	{"Shape the ontology", draw.Store, [][2]string{
 		{"Map, Glossary", "the kinds and links"}, {"Merge", "two that are one"},
 		{"Standards", "words of others"}, {"Proposals", "talked over first"}}},
@@ -60,7 +60,7 @@ var layersOfScreen = [][2]string{
 // screenParts is what every screen is made of.
 func screenParts() *canvas {
 	c := draw.New(960, 412, "The parts of a screen, from top to bottom")
-	c.Box(30, 30, 190, 352, draw.Plain, "Menu", "17 places in the order of the work")
+	c.Box(30, 30, 190, 352, draw.Plain, "Menu", "18 places in the order of the work")
 	for i, l := range layersOfScreen {
 		c.Box(240, 30+float64(i)*91, 440, 79, draw.Store, l[0], l[1])
 	}
@@ -71,7 +71,7 @@ func screenParts() *canvas {
 
 // screenPartsPhone is screenParts for a phone.
 func screenPartsPhone(p *phone) {
-	p.Box(draw.Plain, "Menu", "17 places in the order of the work")
+	p.Box(draw.Plain, "Menu", "18 places in the order of the work")
 	for _, l := range layersOfScreen {
 		p.Box(draw.Store, l[0], l[1])
 	}

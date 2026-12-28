@@ -54,9 +54,9 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 <text class="strong" x="36" y="453">Graph,</text>
 <text class="strong" x="36" y="473">Timeline</text>
 <text class="body" x="156" y="453">in pictures</text>
-<text class="strong" x="36" y="493">Live</text>
+<text class="strong" x="36" y="493">Clusters, Live</text>
 <text class="strong" x="36" y="513">documents</text>
-<text class="body" x="156" y="493">pages kept current</text>
+<text class="body" x="156" y="493">groups and pages</text>
 <rect class="area" x="12" y="552" width="312" height="148" rx="14"/>
 <text class="strong" x="24" y="576">Shape the ontology</text>
 <rect class="box store" x="22" y="588" width="292" height="102" rx="8"/>
