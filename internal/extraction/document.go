@@ -124,7 +124,7 @@ func placeFact(doc *Document, ch Chunk, f *RawFact) factKey {
 			f.Speaker = sp
 		}
 	}
-	f.CitedContext = citeContext(doc.Body, f, transcript)
+	f.CitedContext = citeContext(doc.Body, ch, f, transcript)
 	k := factKey{f.Start, textutil.EntityKey(f.Subject), f.Predicate, f.Object}
 	if f.Object == "" {
 		k.target = f.Value

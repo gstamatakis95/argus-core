@@ -318,6 +318,7 @@ table.list td.r, table.list th.r { text-align: right; }
 .reader .m { border-bottom: 2px solid var(--mc, var(--ink-3)); cursor: pointer; }
 .reader .m:hover { background: color-mix(in srgb, var(--mc, var(--ink-3)) 18%, transparent); }
 .reader table { border-collapse: collapse; font: var(--t-base)/1.4 var(--ui); margin: .5rem 0; }
+.reader .wide { max-width: 100%; overflow-x: auto; }
 .reader td, .reader th { border: 1px solid var(--line); padding: .25rem .5rem; text-align: left; }
 .reader pre { white-space: pre-wrap; font: inherit; margin: 0; }
 .doc { display: grid; grid-template-columns: minmax(0, 1fr) 23.75rem; gap: 1.75rem; align-items: start; }

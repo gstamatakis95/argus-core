@@ -29,7 +29,7 @@ argus version                     # print the version
 <table>
 <thead><tr><th>You want to</th><th>Call</th></tr></thead>
 <tbody>
-<tr><td>Add a file (PDF, Word, slides, Markdown, HTML, calls)</td><td><code>curl -u admin:admin --data-binary @call.txt "$ARGUS/ui/uploads?name=call.txt"</code>: it is read and extracted in the background</td></tr>
+<tr><td>Add a file (PDF, Word, slides, Excel, CSV, Markdown, HTML, calls)</td><td><code>curl -u admin:admin --data-binary @call.txt "$ARGUS/ui/uploads?name=call.txt"</code>: it is read and extracted in the background</td></tr>
 <tr><td>Find schema changes, then extract facts, over every document</td><td><code>POST /runs/discovery</code>, then <code>POST /runs/population</code></td></tr>
 <tr><td>Ask a question</td><td><code>GET /ask?q=Which plan is Acme on?</code></td></tr>
 <tr><td>Search</td><td><code>GET /search?q=acme renewal</code></td></tr>

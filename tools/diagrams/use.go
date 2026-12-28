@@ -60,7 +60,7 @@ var fileSteps = []struct {
 	name, text string
 	tone       draw.Tone
 }{
-	{"Drop", "PDF, Word, slides, HTML, Markdown, calls", draw.People},
+	{"Drop", "PDF, Word, Excel, slides, HTML, calls", draw.People},
 	{"Store", "The bytes are safe and a job is waiting", draw.Store},
 	{"Read", "Headings, tables and speakers are kept", draw.Source},
 	{"Learn", "New kinds of things join the ontology", draw.Agent},

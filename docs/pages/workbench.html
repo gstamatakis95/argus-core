@@ -56,12 +56,28 @@
 <tr><td>PDF</td><td>Headings, paragraphs and tables. There is no OCR, so a scan without text is refused, and so is a file with a password</td></tr>
 <tr><td>Word (<code>.docx</code>)</td><td>Headings, lists and tables. Save an old <code>.doc</code> as <code>.docx</code> or PDF first</td></tr>
 <tr><td>PowerPoint (<code>.pptx</code>)</td><td>One section per slide, with its tables. Speaker notes and pictures are not read</td></tr>
+<tr><td>Spreadsheets (<code>.xlsx</code>, <code>.xlsm</code>, <code>.csv</code>, <code>.tsv</code>)</td><td>Every sheet with its tables, up to 10,000 rows a file. See <a href="#spreadsheets">Spreadsheets</a></td></tr>
 <tr><td>Markdown, text, web pages</td><td>Headings, paragraphs, lists and tables. Menus and scripts of a web page are left out</td></tr>
 <tr><td>Call transcripts (<code>.vtt</code>, <code>.srt</code>, <code>.json</code>, or <code>Name: words</code> in a text file)</td><td>Who said what, and when</td></tr>
 </tbody>
 </table>
-<p>Only the text is kept, not the original file. The same file twice is recognised and read once. A changed file with the same name becomes a new revision of the source. Spreadsheets, email files, pictures and sound are not read.</p>
+<p>Only the text is kept, not the original file. The same file twice is recognised and read once. A changed file with the same name becomes a new revision of the source. Email files, pictures and sound are not read.</p>
 <img src="../img/drop/02-progress.png" alt="Three files being read">
+
+<h3 id="spreadsheets">Spreadsheets</h3>
+<p>A sheet needs no preparation when its first row names the columns.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/sheet-phone.svg">
+<img src="../diagrams/sheet.svg" alt="The first row gives the words for kinds and links, the first column says what a row is about, every other cell becomes a fact, and a long note is read as a text."></picture>
+<p>One sheet is enough to teach a new kind of thing. A list of three or more suppliers adds the class <em>supplier</em>, with the other columns as its properties, even when no other source mentions one.</p>
+<p>People lay out sheets in many ways, and these are understood:</p>
+<ul>
+<li>A title or a note above or below a table, several tables in one sheet, header rows in two levels, and merged cells.</li>
+<li>A column with the names that is not the first one. When the first column has only codes, numbers or dates, or repeats itself as the company does in a list of contacts, the column that names each row comes first.</li>
+<li>Dates, shares and amounts of money. They are written the way the cell shows them, such as <code>2027-01-31</code>, <code>15%</code> and <code>$1200</code>. A formula counts with its last saved result.</li>
+<li>Hundreds of columns. They are cut into several tables that repeat the first column.</li>
+</ul>
+<p>Hidden sheets are left out, and the page of the source says so. Hidden rows and columns are read. Charts, comments and colors are not. When no row names the columns, they are called <em>Column 1</em>, <em>Column 2</em> and so on, so it pays to add the names first. Save an old <code>.xls</code> as <code>.xlsx</code>. For more rows than fit, split the file, or <a href="entries.html">load them as entries</a>.</p>
+<img src="../img/drop/spreadsheet.png" alt="An Excel file as a source, with its two sheets as tables and the facts beside them">
 
 <h2 id="standards-and-exports">Standards and exports</h2>
 <p>Customers say "account", other systems say <code>Organization</code>. The Standards screen suggests matches in schema.org and FIBO, and a person decides.</p>

@@ -24,7 +24,7 @@ export function SourcesView({ query }) {
     <${PageHead} title="Sources" lede="The transcripts, pages and files the agents read. Open one to see exactly which words each fact came from.">
       <${GuideButton} parts=${["facts", "entities", "about"]}/><${AddFiles}/><//>
     ${can("sources.upload") && html`<div class="dropzone"><svg width="22" height="22" viewBox="0 0 44 44" aria-hidden="true"><path d="M12 5h14l8 8v26H12z" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"/><path d="M23 34V20m-6 6 6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      <span><b>Drop files anywhere on this window to add them.</b> PDF, Word, slides, Markdown, text, web pages and call transcripts are read and extracted right away, you correct the result afterwards.</span></div>`}
+      <span><b>Drop files anywhere on this window to add them.</b> PDF, Word, slides, spreadsheets, Markdown, text, web pages and call transcripts are read and extracted right away, you correct the result afterwards.</span></div>`}
     <${RecentUploads}/>
     <div class="toolbar">
       <form onSubmit=${e => {
@@ -78,13 +78,46 @@ function Passage({ doc, start, end, classHue, opts, active, onFacts }) {
   })
 }
 
+// The part of a document that lies in [start, end), so that a cell is not compared with all of a long table.
+const within = (doc, start, end) => ({ ...doc, evidence: doc.evidence.filter(e => e.end > start && e.start < end), mentions: doc.mentions.filter(m => m.end > start && m.start < end) })
+
+const ROWS = 200
+// A table of a page, with its first rows and a button for more. It opens at the row of the fact that was asked for.
+function Rows({ doc, rows, active, P }) {
+  const at = useMemo(() => {
+    const ev = active.size ? doc.evidence.find(e => e.facts.some(f => active.has(f)) && e.start < rows[rows.length - 1].at(-1)[1] && e.end > rows[0][0][0]) : null
+    return ev ? rows.findIndex(r => r[0][0] < ev.end && r.at(-1)[1] >= ev.start) : 0
+  }, [doc, rows, active])
+  const [kept, setKept] = useState([1, ROWS])
+  const [from, to] = at && (at < kept[0] || at > kept[1]) ? [Math.max(1, at - 20), at + ROWS] : kept
+  const last = Math.min(rows.length - 1, to)
+  const cells = (row, Cell) => {
+    const part = within(doc, row[0][0], row.at(-1)[1])
+    return html`<tr key=${row[0][0]}>${row.map(c => html`<${Cell} class=${Cell === "td" && c[1] - c[0] < 14 ? "nowrap" : ""}>${P(...c, part)}<//>`)}</tr>`
+  }
+  return html`<div class="wide">
+    ${from > 1 && html`<button class="btn sm" onClick=${() => setKept([Math.max(1, from - ROWS), to])}>Show earlier rows</button>`}
+    <table><tbody>${cells(rows[0], "th")}${rows.slice(from, last + 1).map(r => cells(r, "td"))}</tbody></table>
+    ${last < rows.length - 1 && html`<button class="btn sm" onClick=${() => setKept([from, to + ROWS])}>Show more rows</button> <span class="faint small">Rows ${from.toLocaleString()} to ${last.toLocaleString()} of ${(rows.length - 1).toLocaleString()}</span>`}</div>`
+}
+
 // The body of one document. Transcripts read as turns, pages as headed sections.
 export function Reader({ doc, classHue, opts, active, onFacts }) {
-  const P = (s, e) => html`<${Passage} doc=${doc} start=${s} end=${e} classHue=${classHue} opts=${opts} active=${active} onFacts=${onFacts}/>`
+  const P = (s, e, part) => html`<${Passage} doc=${part || doc} start=${s} end=${e} classHue=${classHue} opts=${opts} active=${active} onFacts=${onFacts}/>`
   if (doc.source_type === "transcript") {
     const turns = doc.segments.filter(s => s.kind === "turn")
     return html`<div class="reader">${turns.map(t => html`<div class="turn ${t.role || ""}"><div class="who"><b>${t.speaker}</b>${t.t_start || ""}</div><div>${P(t.start, t.end)}</div></div>`)}</div>`
   }
+  return html`<${Page} doc=${doc} active=${active} P=${P}/>`
+}
+
+function Page({ doc, active, P }) {
+  const parts = useMemo(() => partsOf(doc), [doc])
+  return html`<div class="reader">${parts.map(x => x.heading ? html`<h2>${P(...x.heading)}</h2>` : x.para ? html`<p class="mb2">${P(...x.para)}</p>`
+    : html`<${Rows} key=${x.table[0][0][0]} doc=${doc} rows=${x.table} active=${active} P=${P}/>`)}</div>`
+}
+
+function partsOf(doc) {
   // a page: walk the body line by line so offsets stay exact, grouping markdown table lines into tables
   const out = []
   let pos = 0, table = null
@@ -114,8 +147,7 @@ export function Reader({ doc, classHue, opts, active, onFacts }) {
     const h = line.match(/^(#+)\s+/)
     out.push(h ? { heading: [a + h[0].length, b] } : { para: [a, b] })
   }
-  return html`<div class="reader">${out.map(x => x.heading ? html`<h2>${P(...x.heading)}</h2>` : x.para ? html`<p class="mb2">${P(...x.para)}</p>`
-    : html`<table><tbody>${x.table.map((row, i) => html`<tr>${row.map(c => i === 0 ? html`<th>${P(...c)}</th>` : html`<td>${P(...c)}</td>`)}</tr>`)}</tbody></table>`)}</div>`
+  return out
 }
 
 function useClassHue(graph) {
@@ -143,24 +175,29 @@ function scrollToSpan(root, span, factId) {
   if (m && (factId || span)) m.scrollIntoView({ block: "center" })
 }
 
+const CARDS = 200
 export function DocumentView({ id, query, graph }) {
   const state = useData(() => api(`/ui/documents/${id}`), [id])
   const { hue, roots } = useClassHue(graph)
   const [opts, setOpts] = useState({ facts: true, entities: true })
   const [active, setActive] = useState(new Set(query.fact ? [query.fact] : []))
   const ref = useRef()
-  const [removing, setRemoving] = useState(false)
+  const [removing, setRemoving] = useState(false), [cards, setCards] = useState(CARDS)
   const remove = () => act(() => api(`/documents/${id}`, { method: "DELETE", params: { reviewer: reviewer() } }), "Source removed. Facts that had no other source were retracted.").then(r => {
     setRemoving(false)
     if (r) go("sources")
   })
-  useEffect(() => { if (state.data && query.fact) setTimeout(() => scrollToSpan(ref.current, null, query.fact), 30) }, [state.data && state.data.id, query.fact])
+  useEffect(() => {
+    if (!state.data || !query.fact) return
+    setActive(new Set([query.fact]))
+    setTimeout(() => scrollToSpan(ref.current, null, query.fact), 30)
+  }, [state.data && state.data.id, query.fact])
   return html`<${Loading} state=${state}>${doc => {
     const order = [...new Set(doc.evidence.flatMap(e => e.facts))]
     const used = new Set(doc.mentions.map(m => m.class_id))
     const shown = active.size ? order.filter(f => active.has(f)) : order
     return html`<div>
-      <${PageHead} title=${doc.title} back=${[["Sources", href("sources")], [typeOf(doc)]]} lede=${`${doc.meta.date || ""}${doc.meta.participants ? " with " + doc.meta.participants.map(p => p.name).join(" and ") : ""}. ${plural(order.length, "fact")} and ${plural(new Set(doc.mentions.map(m => m.entity_id)).size, "entity", "entities")} came from this source.`} meta=${html`${doc.meta.upload && html`<p class="small dim mt1">Added by ${named(doc.meta.upload.by)} as ${doc.meta.upload.name}${doc.meta.pages ? `, ${plural(doc.meta.pages, "page")}` : ""}${doc.revision > 1 ? `, revision ${doc.revision}` : ""}.${" "}${doc.meta.date_source === "document" ? "Dated by the file itself." : doc.meta.date_source === "file" ? "Dated by when the file was last changed." : "Dated by the day it was added."}</p>`}`}>
+      <${PageHead} title=${doc.title} back=${[["Sources", href("sources")], [typeOf(doc)]]} lede=${`${doc.meta.date || ""}${doc.meta.participants ? " with " + doc.meta.participants.map(p => p.name).join(" and ") : ""}. ${plural(order.length, "fact")} and ${plural(new Set(doc.mentions.map(m => m.entity_id)).size, "entity", "entities")} came from this source.`} meta=${html`${doc.meta.upload && html`<p class="small dim mt1">Added by ${named(doc.meta.upload.by)} as ${doc.meta.upload.name}${doc.meta.pages ? `, ${plural(doc.meta.pages, "page")}` : ""}${doc.meta.hidden_sheets ? `, without ${plural(doc.meta.hidden_sheets, "hidden sheet")}` : ""}${doc.revision > 1 ? `, revision ${doc.revision}` : ""}.${" "}${doc.meta.date_source === "document" ? "Dated by the file itself." : doc.meta.date_source === "file" ? "Dated by when the file was last changed." : "Dated by the day it was added."}</p>`}`}>
         <${GuideButton} parts=${["facts", "entities"]}/>${can("sources.delete") && html`<button class="btn danger" onClick=${() => setRemoving(true)}>Remove this source</button>`}<//>
       ${removing && html`<${Modal} title="Remove this source?" onClose=${() => setRemoving(false)}>
         <p>“${doc.title}” leaves the knowledge base. Facts that rest only on it are retracted, and facts that other sources also support stay. The history keeps what was known before, so earlier points in time still read the same.</p>
@@ -178,16 +215,17 @@ export function DocumentView({ id, query, graph }) {
           <div class="row mb2"><h3 class="grow">${active.size ? `${plural(shown.length, "fact")} from the selected passage` : "Facts from this source"}</h3>
             ${active.size > 0 && html`<button class="btn sm quiet" onClick=${() => setActive(new Set())}>Show all</button>`}</div>
           ${shown.length === 0 && html`<p class="help">No facts were extracted from this source.</p>`}
-          ${shown.map(f => doc.facts[f] && html`<div class="mfact ${active.has(f) ? "on" : ""}" key=${f} onMouseEnter=${() => {
+          ${shown.slice(0, cards).map(f => doc.facts[f] && html`<div class="mfact ${active.has(f) ? "on" : ""}" key=${f} onMouseEnter=${() => {
             const m = ref.current && [...ref.current.querySelectorAll("mark")].filter(x => x.dataset.facts.split(" ").includes(f))
             m && m.forEach(x => x.classList.add("on"))
           }}
               onMouseLeave=${() => { if (!active.has(f)) ref.current && ref.current.querySelectorAll("mark.on").forEach(x => { if (!x.dataset.facts.split(" ").some(i => active.has(i))) x.classList.remove("on") }) }}
               onClick=${() => {
                 setActive(new Set([f]))
-                scrollToSpan(ref.current, null, f)
+                setTimeout(() => scrollToSpan(ref.current, null, f), 30)
               }}>
             <${FactBody} f=${doc.facts[f]} properties=${graph.properties} quotes=${0}/></div>`)}
+          ${shown.length > cards && html`<button class="btn sm" onClick=${() => setCards(cards + CARDS)}>Show more facts</button>`}
         </div>
       </div></div>` }}<//>`
 }

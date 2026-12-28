@@ -14,7 +14,7 @@ func TestCitedContextCarriesTableHeaderSpeakerAndAntecedent(t *testing.T) {
 	page := "Plans\n| Account | Plan | Seats |\n| Acme Corp | Summit | 55 |\n"
 	f := &RawFact{Subject: "Acme Corp", Predicate: "seat count", Value: "55", HasValue: true,
 		Quote: "| Acme Corp | Summit | 55 |", Start: strings.Index(page, "| Acme"), End: rlen(page) - 1}
-	if got := citeContext(page, f, false); got != "table header: | Account | Plan | Seats |" {
+	if got := citeContext(page, Chunk{Text: page}, f, false); got != "table header: | Account | Plan | Seats |" {
 		t.Fatalf("table context %q", got)
 	}
 	call := "Dana: Hi, this is Dana from Juniper Logistics.\nSam: Thanks for calling.\n" +
@@ -25,7 +25,7 @@ func TestCitedContextCarriesTableHeaderSpeakerAndAntecedent(t *testing.T) {
 	if sp := speakerAt(call, g.Start); sp != "Dana" {
 		t.Fatalf("speaker %q", sp)
 	}
-	ctx := citeContext(call, g, true)
+	ctx := citeContext(call, Chunk{Text: call}, g, true)
 	if want := []string{"speaker: Dana", "earlier: Dana: Hi, this is Dana from Juniper Logistics."}; !slices.Equal(
 		strings.Split(ctx, "\n"), want) {
 		t.Fatalf("turn context %q", ctx)

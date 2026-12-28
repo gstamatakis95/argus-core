@@ -382,6 +382,9 @@ func edit1(a, b string) bool {
 	if a == b {
 		return true
 	}
+	if !oneEditApart(a, b) {
+		return false
+	}
 	ra, rb := []rune(a), []rune(b)
 	if len(ra)-len(rb) > 1 || len(rb)-len(ra) > 1 {
 		return false
@@ -397,6 +400,23 @@ func edit1(a, b string) bool {
 		return true
 	}
 	return len(ra) == len(rb) && string(ra[min(i+1, len(ra)):]) == string(rb[min(i+1, len(rb)):])
+}
+
+// oneEditApart tells whether two strings may be one edit apart: but for one character of at most four bytes, they start
+// and end the same. Each name is compared with all others, and this rules out nearly all of them at once.
+func oneEditApart(a, b string) bool {
+	n, long := min(len(a), len(b)), max(len(a), len(b))
+	if long-n > utf8.UTFMax {
+		return false
+	}
+	start, end := 0, 0
+	for start < n && a[start] == b[start] {
+		start++
+	}
+	for end < n && a[len(a)-1-end] == b[len(b)-1-end] {
+		end++
+	}
+	return start+end >= long-utf8.UTFMax
 }
 
 // anyStrings turns strings into a JSON array value.
