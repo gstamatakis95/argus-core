@@ -5,6 +5,7 @@
 package review
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"strings"
@@ -61,7 +62,8 @@ func (r *Review) AddFacts(ctx context.Context, facts []FoundFact, by string) (*A
 		return nil, err
 	}
 	ctx = r.st.Acting(ctx, "agent", by, "add facts", false)
-	f := &finder{r: r, v: v, by: by, docs: map[string]Source{}, forbidden: map[string]bool{}}
+	f := &finder{r: r, v: v, by: by, docs: map[string]Source{}, naming: map[string]*knowledge.Naming{},
+		forbidden: map[string]bool{}}
 	rules, err := r.ActiveRules(ctx, "forbid_entity")
 	if err != nil {
 		return nil, err
@@ -90,6 +92,7 @@ type finder struct {
 	v         *view
 	by        string
 	docs      map[string]Source
+	naming    map[string]*knowledge.Naming
 	forbidden map[string]bool
 }
 
@@ -118,6 +121,10 @@ func (f *finder) add(ctx context.Context, x FoundFact) (*Added, error) {
 	if gated, least := Mode(ctx); gated && in.Fact.Confidence < least {
 		in.Fact.Status = "pending"
 	}
+	unnamed := f.unnamed(sp.DocID, x.Subject, store.Map(pl, "subject"))
+	if unnamed != "" {
+		in.Fact.Doubts = []string{knowledge.NeverNamed(unnamed)}
+	}
 	got, err := f.r.graph.AddFound(ctx, in, f.by)
 	if err != nil {
 		return nil, err
@@ -125,6 +132,10 @@ func (f *finder) add(ctx context.Context, x FoundFact) (*Added, error) {
 	out := &Added{FactID: loose.Text(got.FactID), SubjectID: loose.Text(got.SubjectID),
 		ObjectID: loose.Text(got.ObjectID)}
 	out.Status, out.Note = outcome(got.Stats)
+	if unnamed != "" && out.Status == "waiting" {
+		out.Note = "it does not count yet: that document never names " + unnamed + ", so a person decides whether it " +
+			"is meant. The fact counts at once when you add it from a document that does"
+	}
 	out.Similar = f.remember(in, got)
 	return out, nil
 }
@@ -159,6 +170,22 @@ func (f *finder) span(ctx context.Context, docID, quote string) (*knowledge.Span
 	start := utf8.RuneCountInString(d.Body[:at])
 	return &knowledge.Span{DocID: docID, Revision: d.Revision, Start: start, Quote: quote,
 		End: start + utf8.RuneCountInString(quote)}, nil
+}
+
+// unnamed is the name of the subject when the document says nothing that could mean it, and empty otherwise. given is
+// what the agent called it.
+func (f *finder) unnamed(docID, given string, subject map[string]any) string {
+	n := f.naming[docID]
+	if n == nil {
+		n = knowledge.NamingOf(f.docs[docID].Body, f.docs[docID].About)
+		f.naming[docID] = n
+	}
+	e := f.v.Entities[store.Str(subject, "id")]
+	name := cmp.Or(store.Str(e, "name"), store.Str(subject, "name"), given)
+	if n.Has(append([]string{name, given}, store.Strings(e, "aliases")...)...) {
+		return ""
+	}
+	return name
 }
 
 // statement checks what a fact says against the ontology and the graph.

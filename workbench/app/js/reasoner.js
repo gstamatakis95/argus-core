@@ -215,6 +215,10 @@ const Conclusions = ({ title, list, cls = "" }) => list?.length ? html`<div clas
 const Contradictions = ({ list }) => list?.length ? html`<div class="rs-sec rs-bad"><h3>${plural(list.length, "contradiction")}</h3>
   ${list.slice(0, 20).map((c, i) => html`<details key=${i}><summary>${c.text}</summary>${c.proof && html`<${ProofTree} proof=${c.proof}/>`}</details>`)}</div>` : null
 
+// Rules that do not go together. They stop nothing.
+const Warnings = ({ list }) => list?.length ? html`<div class="rs-sec rs-warnings"><h3>${plural(list.length, "warning")}</h3>
+  ${list.slice(0, 20).map((w, i) => html`<details key=${i}><summary>${w.text}</summary><ul>${(w.because || []).map(s => html`<li>${s.text}</li>`)}</ul></details>`)}</div>` : null
+
 // What a change would do, before it is written: adding a statement, or taking some away.
 function Preview({ statement, retract, onClose, onDone }) {
   const [state, set] = useState(null), [err, setErr] = useState(""), [busy, setBusy] = useState(false)
@@ -235,7 +239,7 @@ function Preview({ statement, retract, onClose, onDone }) {
     ${err ? html`<p class="rs-warn">${err}</p>` : !state ? html`<p class="help">Working out what it changes</p>` : html`<div class="rs-preview">
       <p class="rs-said">${text}</p>
       ${(state.newTerms || []).length > 0 && html`<p class="help">New ${state.newTerms.length === 1 ? "name" : "names"}: <b>${state.newTerms.join(", ")}</b>. Check the spelling: nothing else is called that yet.</p>`}
-      <${Contradictions} list=${state.contradictions}/>
+      <${Contradictions} list=${state.contradictions}/><${Warnings} list=${state.warnings}/>
       <${Conclusions} title="Follows from now on" list=${state.gained}/><${Conclusions} title="No longer follows" list=${state.lost} cls="lost"/>
       ${!(state.gained || []).length && !(state.lost || []).length && !bad && html`<p class="help">Nothing else changes.</p>`}</div>`}
     <div class="row mt3"><button class="btn primary" disabled=${!state || busy} onClick=${write}>${retract ? "Take it back" : bad ? "Add it anyway" : "Add"}</button>
@@ -254,6 +258,7 @@ function Statements({ graph }) {
       <p class="help">Names do not have to be in the ontology. A statement can be taken back, and what was known before stays readable.</p></div>
     <${Loading} state=${state}>${([l, c]) => html`<div>
       ${(c.contradictions || []).length > 0 && html`<div class="panel rs-pad"><${Contradictions} list=${c.contradictions}/></div>`}
+      ${(c.warnings || []).length > 0 && html`<div class="panel rs-pad mb2"><${Warnings} list=${c.warnings}/></div>`}
       ${(l.statements || []).length === 0 ? html`<${Empty} title="No statements yet">Add what the ontology has no place for: what is part of what, a second parent, two names for one thing.<//>`
       : html`<div class="panel"><table class="list"><thead><tr><th>Statement</th><th>Added by</th><th>When</th><th></th></tr></thead><tbody>
         ${l.statements.map(s => {
@@ -335,7 +340,7 @@ function Import() {
       <div class="rs-verdict small is-${bad && !p.committed ? "no" : "yes"}"><b>${p.committed ? "Imported" : bad ? "It contradicts itself, or what is here" : nothing ? "Everything in it is already here" : "Ready to import"}</b>
         <p>${doc.name}: ${plural(p.termCount || 0, "term")}, ${p.addedCount || 0} ${p.committed ? "added" : "to add"} to the ontology, ${plural(p.statementCount || 0, "statement")}, ${p.skippedCount || 0} left out${p.annotations ? `, ${plural(p.annotations, "annotation")} not read` : ""}.</p>
         ${!p.committed && !nothing && html`<button class="btn ${bad ? "danger" : "primary"}" disabled=${busy} onClick=${write}>${busy ? "Importing" : bad ? "Import it anyway" : "Import"}</button>`}</div>
-      <${Contradictions} list=${p.contradictions}/>
+      <${Contradictions} list=${p.contradictions}/><${Warnings} list=${p.warnings}/>
       <${Listed} title="Left out" count=${p.skippedCount} list=${p.skipped || []} open=${true}><table class="list"><tbody>${(p.skipped || []).map((x, i) => html`<tr key=${i}><td>${x.text}</td><td class="dim">${x.reason}</td></tr>`)}</tbody></table><//>
       <${Listed} title="Terms" count=${p.termCount} list=${p.terms || []}><table class="list"><tbody>${(p.terms || []).map(x => html`<tr key=${x.iri + x.kind}><td><b>${x.label}</b></td><td class="dim">${KIND[x.kind]}</td><td class="dim">${OUTCOME[x.outcome]}</td><td class="faint small rs-iri">${x.iri}</td></tr>`)}</tbody></table><//>
       <${Listed} title="Statements" count=${p.statementCount} list=${p.statements || []}><table class="list"><tbody>${(p.statements || []).map((x, i) => html`<tr key=${i}><td>${x.text}</td></tr>`)}</tbody></table><//>

@@ -30,7 +30,7 @@ func (m memSources) Source(_ context.Context, id string) (Source, error) {
 	case body == "":
 		return Source{}, ErrNoText
 	}
-	return Source{Title: "Call with Acme", Body: body, Revision: 2}, nil
+	return Source{Title: "Call with Acme", About: "Call with Acme", Body: body, Revision: 2}, nil
 }
 
 // suggestEnv is a small graph: Acme subscribes to Basic and uses Alerts, and Ann works for Acme.

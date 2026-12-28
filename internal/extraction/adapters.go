@@ -11,6 +11,7 @@ import (
 	"maps"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/docs"
+	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/ports/documents"
 )
 
@@ -51,7 +52,7 @@ func (d StoredDocs) Document(ctx context.Context, id string) (*Document, error) 
 		return nil, notRead(id, err)
 	}
 	return &Document{ID: id, Title: r.Title, SourceType: r.SourceType, Body: r.Body, Date: r.Date,
-		Period: r.Period, Revision: r.Revision, Stamp: r.Stamp}, nil
+		Period: r.Period, Revision: r.Revision, Stamp: r.Stamp, About: knowledge.AboutDocument(r)}, nil
 }
 
 // Chunks reads a document's passages with their segments. For a store that does not say where a passage lies, it is

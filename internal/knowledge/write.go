@@ -43,6 +43,7 @@ type FactIn struct {
 	RunID           string
 	Evidence        []Span
 	Source          *Document // the document it was read from, when that has a period of its own
+	Doubts          []string  // why it waits though it fits the ontology, see NeverNamed
 }
 
 // WriteStats counts what writing did.
@@ -164,6 +165,7 @@ type writer struct {
 
 // check normalises the value, follows entities that were merged and lists schema violations.
 func (w *writer) check(ctx context.Context) error {
+	w.violations = append(w.violations, w.f.Doubts...)
 	if w.p.Kind == "data" {
 		w.checkValue()
 	}
@@ -419,6 +421,7 @@ func (w *writer) support(ctx context.Context, a store.Row) error {
 		}
 		feats["support"] = supportOf(store.Row{"features": feats}) + 1
 	}
+	w.settleDoubts(a, feats)
 	upd := store.Row{"features": feats, "confidence": max(store.Float(a, "confidence"), w.f.Confidence)}
 	if !w.follows && !follows(a) {
 		if err := w.moreTime(ctx, a, upd); err != nil {
@@ -435,6 +438,13 @@ func (w *writer) support(ctx context.Context, a store.Row) error {
 		return err
 	}
 	return w.refit(ctx, a)
+}
+
+// settleDoubts takes the doubts off a waiting fact that a source without any states too.
+func (w *writer) settleDoubts(a store.Row, feats map[string]any) {
+	if len(w.f.Doubts) == 0 && InDoubt(a) {
+		feats["violations"] = slices.DeleteFunc(slices.Clone(store.List(feats, "violations")), isDoubt)
+	}
 }
 
 // hasSpan tells whether a fact already has evidence at the same place.

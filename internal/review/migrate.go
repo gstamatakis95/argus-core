@@ -330,6 +330,17 @@ func (r *Review) FollowUndo(ctx context.Context, was *registry.Ontology, changes
 			again = append(again, retired[id])
 		}
 	}
+	out, err := r.moveBack(ctx, back, again, was, now, at)
+	if err != nil {
+		return out, err
+	}
+	_, err = r.graph.Revalidate(ctx, knowledge.Part{})
+	return out, err
+}
+
+// moveBack moves the entities and facts of the elements that an undo brought back or retired again.
+func (r *Review) moveBack(ctx context.Context, back map[string]registry.Op, again []registry.Op,
+	was, now *registry.Ontology, at string) (Migration, error) {
 	out, err := r.graph.MigrateSchema(ctx, again, now)
 	if err != nil || len(back) == 0 {
 		return out, err

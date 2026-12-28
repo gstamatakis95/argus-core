@@ -15,6 +15,7 @@ import (
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/kit/store"
 	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
+	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/registry"
 )
 
@@ -328,7 +329,7 @@ func (c *csReview) finish(ctx context.Context, res *registry.Result) (*Decided, 
 	if out.Migration, err = c.r.migrate(ctx, res.Applied); err != nil {
 		return nil, err
 	}
-	out.Revalidation, err = c.r.graph.Revalidate(ctx)
+	out.Revalidation, err = c.r.graph.Revalidate(ctx, knowledge.Part{})
 	return out, err
 }
 

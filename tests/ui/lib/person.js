@@ -60,12 +60,16 @@ const NOWHERE = /There is no such screen|Could not load this|Could not reach the
 // Gives a function that follows every link on the page of a kind that it has not followed before. `show` brings the page
 // back to the state it was in. A link has to lead to the address it promises, and to a screen that has something to say.
 function follower(page, here, ready) {
-  const seen = new Set()
+  const seen = new Set(), missed = {}
   const follow = async ({ at, kind }) => {
     seen.add(kind)
     const link = page.locator("#root a[href]:not([href='#'])").nth(at)
-    // Read at the click itself, for a list can be sorted anew a moment before it.
-    await page.evaluate(() => document.addEventListener("click", e => { window.followed = e.target.closest("a[href]")?.getAttribute("href") }, { once: true, capture: true }))
+    // Read at the click itself, for a list can be sorted anew or get another link a moment before it.
+    await page.evaluate(() => document.addEventListener("click", e => {
+      const a = e.target.closest("a[href]")
+      window.followed = a?.getAttribute("href")
+      window.used = a?.dataset.control
+    }, { once: true, capture: true }))
     let to = await link.getAttribute("href")
     if (!to.startsWith("#")) {
       await link.evaluate(a => a.addEventListener("click", e => e.preventDefault(), { once: true }))
@@ -74,6 +78,9 @@ function follower(page, here, ready) {
     }
     await link.click()
     to = await page.evaluate(() => window.followed) || to
+    // The click met a neighbour, so this one is still to be followed. Three times at most.
+    const used = await page.evaluate(() => window.used)
+    if (used && used !== kind && (missed[kind] = (missed[kind] || 0) + 1) <= 3) seen.delete(kind)
     if (!await check(`a link leads to ${to}`, () => decodeURIComponent(here()).startsWith(decodeURIComponent(to)), here())) return
     await ready()
     const text = await page.locator(".page").innerText()

@@ -53,6 +53,8 @@
 .rs-gained li::before { content: "+"; position: absolute; left: 0; color: var(--green); font-weight: 700; }
 .rs-gained.lost li::before { content: "−"; color: var(--rose); }
 .rs-bad h3 { color: var(--rose); } .rs-bad details { border-top: 1px solid var(--line-2); padding: .375rem 0; } .rs-bad summary { cursor: pointer; }
+.rs-warnings details { border-top: 1px solid var(--line-2); padding: .375rem 0; } .rs-warnings summary { cursor: pointer; }
+.rs-warnings ul { margin: .25rem 0 .375rem .875rem; }
 .rs-bad .rs-proof { margin: .25rem 0 .375rem .875rem; }
 
 .rs-file { position: relative; } .rs-file input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }

@@ -621,20 +621,44 @@ func (g *API) mergeMany(c *call) (any, error) {
 	if err := c.decode(&body); err != nil {
 		return nil, err
 	}
-	k, err := g.d.KnowledgeIn(c.ctx)
-	if err != nil {
-		return nil, err
-	}
 	done := []string{}
 	for _, src := range body.Sources {
 		if src != body.Target {
 			done = append(done, src)
 		}
 	}
-	if _, err := k.MergeByPerson(c.ctx, body.Target, done, body.Reviewer); err != nil {
+	fit, err := g.mergeInto(c.ctx, body.Target, done, body.Reviewer)
+	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"merged": done, "into": body.Target}, nil
+	return map[string]any{"merged": done, "into": body.Target, "revalidation": fit}, nil
+}
+
+// mergeInto merges entities into one and counts the facts that fit the ontology or each other differently now.
+func (g *API) mergeInto(ctx context.Context, target string, sources []string, reviewer string) (map[string]int,
+	error) {
+	k, err := g.d.KnowledgeIn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	r, err := g.d.ReviewIn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	dst, err := k.Entity(ctx, target)
+	if err != nil {
+		return nil, err
+	}
+	part := knowledge.Part{Entities: append([]string{target, cmp.Or(store.Str(dst, "id"), target)}, sources...)}
+	var fit map[string]int
+	err = g.d.Together(ctx, func(ctx context.Context) error {
+		fit, err = r.Refit(ctx, part, func(ctx context.Context) error {
+			_, err := k.MergeByPerson(ctx, target, sources, reviewer)
+			return err
+		})
+		return err
+	})
+	return fit, err
 }
 
 // retypeMany answers POST /ui/entities/retype. All of them move, or none when one cannot.
