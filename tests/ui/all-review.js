@@ -229,6 +229,7 @@ async function suggestions({ page, base, open, calm, press, says, links, check, 
   await page.keyboard.press("x")
   await says("Rejected. No fact was changed.")
   await check("x rejects it", async () => (await get("/review/suggestions?state=rejected")).items.some(s => s.id === id))
+  await check("the rejected one leaves the list", async () => await page.locator(`.sg[data-id="${id}"]`).count() === 0)
   const next = await page.locator(".sg.cur").getAttribute("data-id")
   await page.keyboard.press("a")
   await says("Accepted")
