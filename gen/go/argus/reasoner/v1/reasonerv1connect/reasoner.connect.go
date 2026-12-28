@@ -91,7 +91,7 @@ type ReasonerServiceClient interface {
 	WhyNot(context.Context, *connect.Request[v1.WhyNotRequest]) (*connect.Response[v1.WhyNotResponse], error)
 	// Describe lists what follows about one term: its kinds, wholes and parts.
 	Describe(context.Context, *connect.Request[v1.DescribeRequest]) (*connect.Response[v1.DescribeResponse], error)
-	// Consistency lists contradictions and the classes that can have no instance.
+	// Consistency lists contradictions, the classes that can have no instance and rules that do not go together.
 	Consistency(context.Context, *connect.Request[v1.ConsistencyRequest]) (*connect.Response[v1.ConsistencyResponse], error)
 	// Validate checks the instance data, with everything that follows from it, against SHACL Core shapes: those of the
 	// ontology and the caller's own.
@@ -281,7 +281,7 @@ type ReasonerServiceHandler interface {
 	WhyNot(context.Context, *connect.Request[v1.WhyNotRequest]) (*connect.Response[v1.WhyNotResponse], error)
 	// Describe lists what follows about one term: its kinds, wholes and parts.
 	Describe(context.Context, *connect.Request[v1.DescribeRequest]) (*connect.Response[v1.DescribeResponse], error)
-	// Consistency lists contradictions and the classes that can have no instance.
+	// Consistency lists contradictions, the classes that can have no instance and rules that do not go together.
 	Consistency(context.Context, *connect.Request[v1.ConsistencyRequest]) (*connect.Response[v1.ConsistencyResponse], error)
 	// Validate checks the instance data, with everything that follows from it, against SHACL Core shapes: those of the
 	// ontology and the caller's own.

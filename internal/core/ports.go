@@ -110,7 +110,8 @@ func (x sourceText) Source(ctx context.Context, id string) (review.Source, error
 	if doc.Body == "" {
 		return review.Source{}, review.ErrNoText
 	}
-	return review.Source{Title: doc.Title, Body: doc.Body, Revision: doc.Revision}, nil
+	return review.Source{Title: doc.Title, Body: doc.Body, Revision: doc.Revision,
+		About: knowledge.AboutDocument(doc)}, nil
 }
 
 // searchRegistry is search's Registry port over the registry store.

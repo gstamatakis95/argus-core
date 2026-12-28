@@ -9,7 +9,9 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
@@ -173,33 +175,116 @@ func (k *Knowledge) mergePair(ctx context.Context, a, b store.Row, reviewer stri
 	return map[string]any{"merged": sid, "into": did, "merge_id": mid}, nil
 }
 
-// Revalidate brings agent facts in line with the current schema after a correction. A fact that no longer fits is
-// held with a violation item, a held fact that now fits becomes available again, and values are re-normalised
-// when a datatype changed. Facts a person committed or edited are never touched.
-func (k *Knowledge) Revalidate(ctx context.Context) (map[string]int, error) {
+// Part narrows a look at the facts to those of some entities or some properties. An empty one means all of them.
+type Part struct {
+	Entities   []string
+	Properties []string
+}
+
+// where finds the facts of the part that count or wait.
+func (p Part) where() expr.Expr {
+	live := expr.In("status", "committed", "pending")
+	switch {
+	case len(p.Entities) > 0:
+		return expr.And(live, expr.Or(expr.In("subject_id", p.Entities...), expr.In("object_id", p.Entities...)))
+	case len(p.Properties) > 0:
+		return expr.And(live, expr.In("property_id", p.Properties...))
+	}
+	return live
+}
+
+// PartOf reads the facts of a part that count or wait.
+func (k *Knowledge) PartOf(ctx context.Context, p Part) ([]store.Row, error) {
+	return k.rows(ctx, Assertions, p.where())
+}
+
+// recheck compares facts with the schema as it is now. asked holds the facts and the questions of the open review
+// items, and is read when it is first needed.
+type recheck struct {
+	k     *Knowledge
+	o     Ontology
+	cls   map[string]string
+	asked map[string]bool
+	out   map[string]int
+}
+
+// recheckOf reads the schema and the classes that the ends of the facts have.
+func (k *Knowledge) recheckOf(ctx context.Context, facts []store.Row) (*recheck, error) {
 	o, err := k.onto(ctx)
 	if err != nil {
 		return nil, err
 	}
-	ents, err := k.rows(ctx, Entities, expr.Eq("status", "active"))
-	if err != nil {
-		return nil, err
-	}
-	cls := map[string]string{}
-	for _, e := range ents {
-		cls[store.Str(e, "id")] = store.Str(e, "class_id")
-	}
-	facts, err := k.rows(ctx, Assertions, expr.In("status", "committed", "pending"))
-	if err != nil {
-		return nil, err
-	}
-	out := map[string]int{"held": 0, "released": 0, "renormalised": 0}
+	ends := map[string]bool{}
 	for _, a := range facts {
-		if err := k.revalidateOne(ctx, o, cls, a, out); err != nil {
+		ends[store.Str(a, "subject_id")] = true
+		ends[store.Str(a, "object_id")] = true
+	}
+	where := expr.Eq("status", "active")
+	if len(ends) <= fewEnds {
+		where = expr.And(where, expr.In("id", basic.SortedKeys(ends)...))
+	}
+	ents, err := k.rows(ctx, Entities, where)
+	if err != nil {
+		return nil, err
+	}
+	r := &recheck{k: k, o: o, cls: map[string]string{}, out: map[string]int{"held": 0, "released": 0,
+		"renormalised": 0}}
+	for _, e := range ents {
+		r.cls[store.Str(e, "id")] = store.Str(e, "class_id")
+	}
+	return r, nil
+}
+
+// fewEnds is up to how many entities are looked up one by one instead of reading all.
+const fewEnds = 500
+
+// Revalidate brings agent facts in line with the current schema after a correction. A fact that no longer fits is
+// held with a violation item, a held fact that now fits becomes available again, and values are re-normalised
+// when a datatype changed. Facts a person committed or edited are never touched.
+func (k *Knowledge) Revalidate(ctx context.Context) (map[string]int, error) {
+	return k.RevalidatePart(ctx, Part{})
+}
+
+// RevalidatePart does what Revalidate does for a part of the facts.
+func (k *Knowledge) RevalidatePart(ctx context.Context, p Part) (map[string]int, error) {
+	facts, err := k.PartOf(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	r, err := k.recheckOf(ctx, facts)
+	if err != nil {
+		return nil, err
+	}
+	for _, a := range facts {
+		if err := r.one(ctx, a); err != nil {
 			return nil, err
 		}
 	}
-	return out, nil
+	return r.out, nil
+}
+
+// Misfits counts the facts of a part that do not fit the schema and still count, because a person stands behind them.
+func (k *Knowledge) Misfits(ctx context.Context, p Part) (int, error) {
+	facts, err := k.PartOf(ctx, p)
+	if err != nil {
+		return 0, err
+	}
+	r, err := k.recheckOf(ctx, facts)
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, a := range facts {
+		prop, ok := r.o.Property(store.Str(a, "property_id"))
+		if _, held := recheckable(r.o, a); held || !ok || prop.Status == "deprecated" ||
+			store.Str(a, "status") != "committed" {
+			continue
+		}
+		if v, _ := schemaViolations(r.o, r.cls, prop, a); len(v) > 0 {
+			n++
+		}
+	}
+	return n, nil
 }
 
 // recheckable gives the property of an agent fact a schema change may hold or release: not locked, of a live
@@ -222,42 +307,42 @@ func renormalised(a, upd store.Row) bool {
 	return ok && vn != a["value_norm"]
 }
 
-// revalidateOne checks one fact and holds, releases or re-normalises it.
-func (k *Knowledge) revalidateOne(ctx context.Context, o Ontology, cls map[string]string, a store.Row,
-	out map[string]int) error {
-	p, ok := recheckable(o, a)
+// one checks one fact and holds, releases or re-normalises it.
+func (r *recheck) one(ctx context.Context, a store.Row) error {
+	p, ok := recheckable(r.o, a)
 	if !ok {
 		return nil
 	}
 	feats := store.MapCopy(a, "features")
 	status := store.Str(a, "status")
-	v, upd := schemaViolations(o, cls, p, a)
+	v, upd := schemaViolations(r.o, r.cls, p, a)
 	if len(v) == 0 && renormalised(a, upd) {
-		out["renormalised"]++
+		r.out["renormalised"]++
 	} else {
 		delete(upd, "value_norm")
 	}
+	v = append(v, doubtsOf(a)...)
 	id := store.Str(a, "id")
 	switch {
 	case len(v) > 0 && status == "committed":
 		feats["violations"] = anyList(v)
 		upd["status"], upd["features"] = "pending", feats
-		if err := k.holdItem(ctx, a, v); err != nil {
+		if err := r.hold(ctx, a, v); err != nil {
 			return err
 		}
-		out["held"]++
+		r.out["held"]++
 	case len(v) == 0 && status == "pending":
 		feats["violations"] = []any{}
 		upd["status"], upd["features"] = "committed", feats
-		if err := k.supersedeViolations(ctx, id); err != nil {
+		if err := r.k.supersedeViolations(ctx, id); err != nil {
 			return err
 		}
-		out["released"]++
+		r.out["released"]++
 	}
 	if len(upd) == 0 {
 		return nil
 	}
-	_, err := k.update(ctx, Assertions, expr.Eq("id", id), upd)
+	_, err := r.k.update(ctx, Assertions, expr.Eq("id", id), upd)
 	return err
 }
 
@@ -291,22 +376,61 @@ func schemaViolations(o Ontology, cls map[string]string, p Property, a store.Row
 	return v, upd
 }
 
-// holdItem opens a violation item for a held fact unless one is open already.
-func (k *Knowledge) holdItem(ctx context.Context, a store.Row, v []string) error {
-	items, err := k.review.Items(ctx, "")
-	if err != nil {
-		return err
-	}
-	id := store.Str(a, "id")
-	for _, it := range items {
-		if it.TargetID == id && it.Status == "open" {
-			return nil
+// hold opens a violation item for a held fact, unless one is open for it or one asks the same question about the
+// property already.
+func (r *recheck) hold(ctx context.Context, a store.Row, v []string) error {
+	if r.asked == nil {
+		items, err := r.k.review.Items(ctx, "")
+		if err != nil {
+			return err
+		}
+		r.asked = map[string]bool{}
+		for _, it := range items {
+			if it.Status == "open" {
+				r.asked[it.TargetID] = true
+				r.asked[question(loose.String(it.Payload["property"]), store.List(it.Payload, "violations"))] = true
+			}
 		}
 	}
-	_, err = k.review.AddItem(ctx, Item{Kind: "violation", TargetID: id, Status: "open", Priority: 0.7,
+	id, pid := store.Str(a, "id"), store.Str(a, "property_id")
+	same := question(pid, anyList(v))
+	if r.asked[id] || r.asked[same] && OnlyKinds(anyList(v)) {
+		return nil
+	}
+	r.asked[id], r.asked[same] = true, true
+	_, err := r.k.review.AddItem(ctx, Item{Kind: "violation", TargetID: id, Status: "open", Priority: 0.7,
 		Confidence: store.Float(a, "confidence"), Payload: map[string]any{"violations": anyList(v),
-			"cause": "schema correction"}})
+			"property": pid, "cause": "schema correction"}})
 	return err
+}
+
+// doubtPrefix starts what speaks against a fact that is not about the schema, so no change of the schema settles it.
+const doubtPrefix = "subject: "
+
+// isDoubt tells whether an objection to a fact is such a doubt.
+func isDoubt(v any) bool {
+	return strings.HasPrefix(loose.String(v), doubtPrefix)
+}
+
+// InDoubt tells whether a fact waits because its source does not say enough, whether or not it fits the ontology.
+func InDoubt(a store.Row) bool {
+	return len(doubtsOf(a)) > 0
+}
+
+// doubtsOf are the doubts that a fact waits with.
+func doubtsOf(a store.Row) []string {
+	var out []string
+	for _, v := range store.List(store.Map(a, "features"), "violations") {
+		if isDoubt(v) {
+			out = append(out, loose.String(v))
+		}
+	}
+	return out
+}
+
+// question is what an item asks about a property, as one text.
+func question(property string, violations []any) string {
+	return fmt.Sprint(property, violations)
 }
 
 // supersedeViolations closes the open violation items of a released fact.

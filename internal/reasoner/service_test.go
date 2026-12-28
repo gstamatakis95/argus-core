@@ -219,6 +219,34 @@ func TestContradictionsAreRefused(t *testing.T) {
 	}
 }
 
+// TestRulesThatDoNotGoTogether gives a relation rules that fit badly. That is said when they are added and when the
+// ontology is checked, and it is no contradiction.
+func TestRulesThatDoNotGoTogether(t *testing.T) {
+	s := newService(t)
+	is := func(property string, c reasonerv1.Characteristic) *reasonerv1.Statement {
+		return &reasonerv1.Statement{Axiom: &reasonerv1.Statement_Characteristic{
+			Characteristic: &reasonerv1.PropertyCharacteristic{Property: property, Characteristic: c}}}
+	}
+	if r := assert(t, s, is("owned by", transitive), is("component of", symmetric)); len(r.GetWarnings()) != 0 {
+		t.Fatalf("warned too early: %v", r.GetWarnings())
+	}
+	r := assert(t, s, is("owned by", oneTarget))
+	if len(r.GetWarnings()) != 1 || r.GetWarnings()[0].GetText() != `"is owned by" can be followed step by step but `+
+		`leads to one thing at most, so whatever comes after the first step counts as the same thing` ||
+		len(r.GetWarnings()[0].GetBecause()) != 2 {
+		t.Fatalf("%v", r.GetWarnings())
+	}
+	if r := assert(t, s, is("component of", asymmetric)); len(r.GetWarnings()) != 1 {
+		t.Fatalf("only the new warning is meant: %v", r.GetWarnings())
+	}
+	assert(t, s, is("next to", symmetric), is("next to", transitive), is("next to", irreflexive),
+		is(engine.PartOf, oneSource))
+	c, err := s.Consistency(t.Context(), connect.NewRequest(&reasonerv1.ConsistencyRequest{Scope: acme}))
+	if err != nil || !c.Msg.GetConsistent() || len(c.Msg.GetWarnings()) != 4 {
+		t.Fatalf("%v %v", c, err)
+	}
+}
+
 // TestBothTimeAxes asks about a statement before it was known, after it was retracted and outside its validity.
 func TestBothTimeAxes(t *testing.T) {
 	s := newService(t)

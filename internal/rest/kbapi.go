@@ -361,7 +361,14 @@ func (g *API) mergeUndo(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	src, dst, err := k.UndoMerge(c.ctx, c.path("id"), in.Reviewer)
+	var src, dst string
+	err = g.d.Together(c.ctx, func(ctx context.Context) error {
+		if src, dst, err = k.UndoMerge(ctx, c.path("id"), in.Reviewer); err != nil {
+			return err
+		}
+		_, err := k.RevalidatePart(ctx, knowledge.Part{Entities: []string{src, dst}})
+		return err
+	})
 	if err != nil {
 		return nil, err
 	}

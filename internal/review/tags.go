@@ -184,14 +184,15 @@ func Refusals(failed []registry.Failed) []Refused {
 }
 
 // Edited is what an edit of the ontology did, there and to the entities and facts that hang on it. Result has the ops
-// as they were applied.
+// as they were applied. Revalidation counts the facts that fit the ontology differently now, see Refit.
 type Edited struct {
-	ChangesetID string           `json:"changeset_id"`
-	Applied     int              `json:"applied"`
-	Version     string           `json:"version"`
-	Failed      []Refused        `json:"failed"`
-	Migration   Migration        `json:"migration"`
-	Result      *registry.Result `json:"-"`
+	ChangesetID  string           `json:"changeset_id"`
+	Applied      int              `json:"applied"`
+	Version      string           `json:"version"`
+	Failed       []Refused        `json:"failed"`
+	Migration    Migration        `json:"migration"`
+	Revalidation map[string]int   `json:"revalidation"`
+	Result       *registry.Result `json:"-"`
 }
 
 // object is an edit as the plain object that a decision answers with.
@@ -218,30 +219,45 @@ func (r *Review) Edit(ctx context.Context, ops []registry.Op, kind, author, rati
 			return nil, err
 		}
 	}
-	var out *Edited
+	out := &Edited{}
 	err := r.whole(ctx, func(ctx context.Context) error {
 		ctx = r.acting(ctx, author, "human ops")
 		if kind != "human" {
 			ctx = r.st.Acting(ctx, kind, author, "schema change", false)
 		}
-		res, err := r.schema.Change(ctx, ops, kind, author, rationale)
+		change := func(ctx context.Context) error { return r.change(ctx, ops, kind, author, rationale, out) }
+		if !slices.ContainsFunc(ops, movesFit) {
+			out.Revalidation = map[string]int{}
+			return change(ctx)
+		}
+		o, err := r.schema.Ontology(ctx)
 		if err != nil {
 			return err
 		}
-		if kind == "human" {
-			if err := r.afterHumanOps(ctx, res.Applied, author); err != nil {
-				return err
-			}
-		}
-		moved, err := r.migrate(ctx, res.Applied)
-		out = &Edited{ChangesetID: res.ChangesetID, Applied: len(res.Applied), Version: res.Version,
-			Failed: Refusals(res.Failed), Migration: moved, Result: res}
+		out.Revalidation, err = r.Refit(ctx, partOfOps(ops, o), change)
 		return err
 	})
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
+}
+
+// change applies the ops of an edit and moves the entities and facts that hang on them.
+func (r *Review) change(ctx context.Context, ops []registry.Op, kind, author, rationale string, out *Edited) error {
+	res, err := r.schema.Change(ctx, ops, kind, author, rationale)
+	if err != nil {
+		return err
+	}
+	if kind == "human" {
+		if err := r.afterHumanOps(ctx, res.Applied, author); err != nil {
+			return err
+		}
+	}
+	out.ChangesetID, out.Applied, out.Version = res.ChangesetID, len(res.Applied), res.Version
+	out.Failed, out.Result = Refusals(res.Failed), res
+	out.Migration, err = r.migrate(ctx, res.Applied)
+	return err
 }
 
 // MovesLater refuses an op that would have to move entities or facts on a later day, which nothing does.

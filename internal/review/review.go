@@ -61,7 +61,9 @@ type Graph interface {
 	DecideDuplicate(ctx context.Context, it knowledge.Item, accept bool, reviewer string) (map[string]any, error)
 	DecideContradiction(ctx context.Context, it knowledge.Item, accept bool, reviewer, validTo string) (
 		map[string]any, error)
-	Revalidate(ctx context.Context) (map[string]int, error)
+	Revalidate(ctx context.Context, p knowledge.Part) (map[string]int, error)
+	Misfits(ctx context.Context, p knowledge.Part) (int, error)
+	PartOf(ctx context.Context, p knowledge.Part) ([]store.Row, error)
 	Fact(ctx context.Context, id string) (store.Row, error)
 	Entity(ctx context.Context, id string) (store.Row, error)
 	Facts(ctx context.Context) ([]store.Row, error)
@@ -87,6 +89,7 @@ type Source struct {
 	Title    string
 	Body     string
 	Revision int
+	About    string // its title, its speakers and what else is known about it
 }
 
 // Sources reads source documents, to check the quote an agent gives. An unknown id gives ErrNotFound, and

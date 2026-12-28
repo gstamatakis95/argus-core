@@ -15,7 +15,7 @@
 <tr><td>Why?</td><td><code>Explain</code> gives every independent reason</td></tr>
 <tr><td>Why not?</td><td><code>WhyNot</code> gives statements that would make it true</td></tr>
 <tr><td>What else follows about A?</td><td><code>Describe</code></td></tr>
-<tr><td>Does anything contradict itself?</td><td><code>Consistency</code></td></tr>
+<tr><td>Does anything contradict itself, or do rules not go together?</td><td><code>Consistency</code></td></tr>
 </tbody>
 </table>
 <pre><code class="language-bash">curl -u admin:admin -H 'content-type: application/json' localhost:8080/argus.reasoner.v1.ReasonerService/IsPartOf \
@@ -31,6 +31,16 @@
 <p>Before anything is saved you see what would follow from it. A statement that causes a contradiction is refused unless you insist. With <code>dryRun</code> nothing is saved at all.</p>
 <p>Statements can hold for a period. Each is judged at a time when it holds, together with the others that hold then. "Rex is a car" until 2005 and "Rex is a person" from 2005 do not contradict each other, even when nothing can be both at once.</p>
 <p>One request can be judged at up to 20 such times. Statements that hold together share one, so a thousand statements that all hold today are fine. Thirty events that never overlap need two requests. The same limit holds when you retract statements.</p>
+<p>Some rules are fine alone and make no sense together. You get a warning when you add or import them, and <code>Consistency</code> lists them. A warning stops nothing.</p>
+<table>
+<thead><tr><th>A relation that is</th><th>Why that is a mistake</th></tr></thead>
+<tbody>
+<tr><td>symmetric and asymmetric</td><td>Any use of it contradicts itself</td></tr>
+<tr><td>transitive and functional</td><td>If A is in B and B is in C, then A is in both. Only one is allowed, so B and C count as one thing</td></tr>
+<tr><td>transitive and inverse functional</td><td>The same from the other end: A and B count as one thing</td></tr>
+<tr><td>symmetric, transitive and irreflexive</td><td>There and back again links a thing to itself, which the third rule forbids</td></tr>
+</tbody>
+</table>
 
 <h2 id="checking-and-importing">Checking and importing</h2>
 <ul>

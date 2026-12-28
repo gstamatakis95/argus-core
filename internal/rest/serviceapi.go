@@ -224,14 +224,11 @@ func (g *API) mergeOne(c *call) (any, error) {
 	if in.Source == "" || in.Target == "" {
 		return nil, status(http.StatusUnprocessableEntity, "source and target are required")
 	}
-	k, err := g.d.KnowledgeIn(c.ctx)
+	fit, err := g.mergeInto(c.ctx, in.Target, []string{in.Source}, in.Reviewer)
 	if err != nil {
 		return nil, err
 	}
-	if _, err := k.MergeByPerson(c.ctx, in.Target, []string{in.Source}, in.Reviewer); err != nil {
-		return nil, err
-	}
-	return map[string]any{"merged": in.Source, "into": in.Target}, nil
+	return map[string]any{"merged": in.Source, "into": in.Target, "revalidation": fit}, nil
 }
 
 // retypeEntity answers POST /entities/{id}/retype.

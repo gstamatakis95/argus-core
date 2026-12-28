@@ -372,7 +372,7 @@ func (v *view) entailments(facts []engine.Fact) []*reasonerv1.Entailment {
 	return out
 }
 
-// Consistency lists the contradictions of the ontology and the added statements.
+// Consistency lists the contradictions of the ontology and the added statements, and the rules that do not go together.
 func (s *Service) Consistency(ctx context.Context, r *connect.Request[reasonerv1.ConsistencyRequest]) (
 	*connect.Response[reasonerv1.ConsistencyResponse], error) {
 	v, err := s.viewOf(ctx, r.Msg.GetScope(), r.Msg.GetAt())
@@ -384,7 +384,8 @@ func (s *Service) Consistency(ctx context.Context, r *connect.Request[reasonerv1
 		return nil, invalid(err)
 	}
 	cs := v.contradictions(b.Conflicts())
-	return connect.NewResponse(&reasonerv1.ConsistencyResponse{Consistent: len(cs) == 0, Contradictions: cs}), nil
+	return connect.NewResponse(&reasonerv1.ConsistencyResponse{Consistent: len(cs) == 0, Contradictions: cs,
+		Warnings: v.warnings()}), nil
 }
 
 // contradictions writes conflicts as messages.

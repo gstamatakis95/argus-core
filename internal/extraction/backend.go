@@ -45,6 +45,7 @@ type RawFact struct {
 	TimePhrase   string  `json:"time_phrase,omitempty"`
 	TimeRead     string  `json:"time_read,omitempty"`
 	CitedContext string  `json:"cited_context"`
+	Unnamed      bool    `json:"-"` // the document never names the subject
 }
 
 // target is the object, else the value: what the fact says about its subject.

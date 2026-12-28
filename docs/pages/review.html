@@ -56,6 +56,19 @@
 <li>An accepted fact is locked like any other you confirmed, and shows which agent suggested it.</li>
 </ul>
 
+<h2 id="what-a-change-breaks">What a change breaks</h2>
+<p>An edit of the ontology or a merge of two entities can leave facts that no longer fit. The answer says so at once, in the workbench, in the API and to agents. The API calls it <code>revalidation</code>:</p>
+<table>
+<thead><tr><th>Count</th><th>What happened</th><th>Where you find them</th></tr></thead>
+<tbody>
+<tr><td><code>held</code></td><td>Facts the agents read no longer fit. They do not count until someone decides</td><td><strong>Review</strong>, <strong>Conflicts</strong>, with one question for all that fail for the same reason</td></tr>
+<tr><td><code>released</code></td><td>Held facts fit again and count</td><td></td></tr>
+<tr><td><code>confirmed</code></td><td>Facts a person confirmed no longer fit. They stay as they are</td><td><strong>Check consistency</strong> on the Overview</td></tr>
+<tr><td><code>disagree</code></td><td>Groups of facts that cannot all be true now, such as two head offices after a merge</td><td><strong>Review</strong>, <strong>Conflicts</strong></td></tr>
+</tbody>
+</table>
+<p>Undoing the change releases what it held.</p>
+
 <h2 id="merging-classes-and-properties">Merging classes and properties</h2>
 <p>Two teams say "subscriber" and "account" and mean the same. <strong>Merge</strong>, a tab of <strong>Ontology</strong>, makes one of them.</p>
 <picture><source media="(max-width: 1199px)" srcset="../diagrams/merging-phone.svg">

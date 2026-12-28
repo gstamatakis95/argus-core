@@ -23,6 +23,7 @@ type Document struct {
 	Revision   int
 	Status     string
 	Stamp      string // of the text in Body, empty when the store gives none
+	About      string // its speakers and what else is known about it
 }
 
 // Docs reads documents and their chunks, and remembers which of them population has read.
@@ -77,6 +78,7 @@ func ExtractDocument(ctx context.Context, docs Docs, be Backend, docID string, s
 	dc := be.Prepare(ctx, chunks)
 	out := &DocExtraction{DocID: docID, SourceType: doc.SourceType, Date: doc.Date, Period: doc.Period,
 		Revision: doc.Revision, Stamp: doc.Stamp}
+	names := knowledge.NamingOf(doc.Title, doc.Body, doc.About)
 	seenF := map[factKey]bool{}
 	seenM := map[[2]int]bool{}
 	for _, ch := range chunks {
@@ -100,6 +102,7 @@ func ExtractDocument(ctx context.Context, docs Docs, be Backend, docID string, s
 		for _, f := range ex.Facts {
 			if k := placeFact(doc, ch, f); !seenF[k] {
 				seenF[k] = true
+				f.Unnamed = !names.Has(f.Subject)
 				out.Facts = append(out.Facts, f)
 			}
 		}

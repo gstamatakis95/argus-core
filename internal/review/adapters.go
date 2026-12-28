@@ -117,13 +117,31 @@ func (g KnowledgeGraph) DecideContradiction(ctx context.Context, it knowledge.It
 	return map[string]any{"retired": retired, "valid_to": when}, nil
 }
 
-// Revalidate brings agent facts in line with the schema.
-func (g KnowledgeGraph) Revalidate(ctx context.Context) (map[string]int, error) {
+// Revalidate brings the agent facts of a part in line with the schema.
+func (g KnowledgeGraph) Revalidate(ctx context.Context, p knowledge.Part) (map[string]int, error) {
 	k, err := g.k(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return k.Revalidate(ctx)
+	return k.RevalidatePart(ctx, p)
+}
+
+// Misfits counts the facts of a part that a person stands behind and that do not fit the schema.
+func (g KnowledgeGraph) Misfits(ctx context.Context, p knowledge.Part) (int, error) {
+	k, err := g.k(ctx)
+	if err != nil {
+		return 0, err
+	}
+	return k.Misfits(ctx, p)
+}
+
+// PartOf reads the facts of a part that count or wait.
+func (g KnowledgeGraph) PartOf(ctx context.Context, p knowledge.Part) ([]store.Row, error) {
+	k, err := g.k(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return k.PartOf(ctx, p)
 }
 
 // Fact reads one fact, nil when there is none.
