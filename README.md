@@ -14,7 +14,7 @@ Agents read your sources, work out the ontology (the kinds of things, their prop
 - **A workbench for people.** Browse, search, edit, merge and review. The review queue learns from every verdict.
 - **Answers in plain words.** The Ask screen answers questions using only facts on record, and quotes the source sentence for each one.
 - **Standards and exports.** Align the ontology to schema.org and FIBO, then export OWL, SHACL, LinkML, JSON Schema or JSON-LD.
-- **Open to your agents.** Whatever a person can do, an agent can do over MCP, [as far as its role allows](docs/pages/agents.html). It can read your documents and build the graph on its own, and it never overrides [what a person confirmed](docs/pages/agents.html#whose-work-it-is). The screen **Connect an agent** gives you the one thing to paste into Claude Code, Cursor or Codex.
+- **Open to your agents.** Whatever a person can do, an agent can do over MCP, [as far as its role allows](https://argus-docs.argus-wiki.workers.dev/docs/agents/). It can read your documents and build the graph on its own, and it never overrides [what a person confirmed](https://argus-docs.argus-wiki.workers.dev/docs/agents/#whose-work-it-is). The screen **Connect an agent** gives you the one thing to paste into Claude Code, Cursor or Codex.
 
 <table>
 <tr>
@@ -32,18 +32,18 @@ Agents read your sources, work out the ontology (the kinds of things, their prop
 <picture><source media="(max-width: 1199px)" srcset="docs/diagrams/overview-phone.svg">
 <img src="docs/diagrams/overview.svg" alt="One sentence of a call becomes three facts. People correct them, and everyone can use them right away."></picture>
 
-Read [how it works](docs/pages/how-it-works.html) for the four stages behind this picture.
+Read [how it works](https://argus-docs.argus-wiki.workers.dev/docs/how-it-works/) for the four stages behind this picture.
 
 ## Try it in two minutes
 
-You need Docker. No API key is required: the demo reads its sample calls and pages with rules, offline. [Everything else works without a model too](docs/pages/without-a-model.html).
+You need Docker. No API key is required: the demo reads its sample calls and pages with rules, offline. [Everything else works without a model too](https://argus-docs.argus-wiki.workers.dev/docs/without-a-model/).
 
 ```bash
 git clone https://github.com/gstamatakis95/argus-core && cd argus-core
 docker compose up -d            # Postgres, OpenSearch, then the sample data: http://localhost:8080 after a minute
 ```
 
-Sign in as `admin` with the password `admin`. It is fine while only your machine can reach Argus. [Change it](docs/pages/people-and-access.html#sign-in) before anybody else can.
+Sign in as `admin` with the password `admin`. It is fine while only your machine can reach Argus. [Change it](https://argus-docs.argus-wiki.workers.dev/docs/people-and-access/#sign-in) before anybody else can.
 
 With Go 1.26.12 or newer you need nothing else. This keeps everything in memory, until you stop it:
 
@@ -51,19 +51,19 @@ With Go 1.26.12 or newer you need nothing else. This keeps everything in memory,
 ARGUS_DATABASE_URL=memory:// go run ./cmd/argus demo     # http://localhost:8080
 ```
 
-To keep what you do, use Postgres and OpenSearch instead, as in [usage](docs/pages/usage.html).
+To keep what you do, use Postgres and OpenSearch instead, as in [usage](https://argus-docs.argus-wiki.workers.dev/docs/usage/).
 
-The guides are in the program as well: open [http://localhost:8080/docs/](http://localhost:8080/docs/), or "Guides" in the menu of the workbench. They are web pages in `docs/pages`, which GitHub shows only as source, so this is the place to read them. It works offline. `make site site-serve` builds the public site, with a demo that runs in your browser.
+The guides are in the program as well: open [http://localhost:8080/docs/](http://localhost:8080/docs/), or "Guides" in the menu of the workbench. They are the guides of the version you run, and work offline. The [public site](https://argus-docs.argus-wiki.workers.dev/) has them too, with a demo that runs in your browser. `make site site-serve` builds it from this folder.
 
-For a guided tour, press **Explore a sample** under the namespace menu. It opens [28 real press releases of NASA](docs/pages/samples.html) about the flights to the Moon, beside your own data.
+For a guided tour, press **Explore a sample** under the namespace menu. It opens [28 real press releases of NASA](https://argus-docs.argus-wiki.workers.dev/docs/samples/) about the flights to the Moon, beside your own data.
 
 Then drag your own files onto the window: calls, PDF, Word, slides, Markdown, HTML.
 
-To extract with Claude, set `ANTHROPIC_API_KEY` and add `--set settings.extraction.backend=model`. Any server that speaks the OpenAI API and your own provider also work. Spend is capped by `models.budget_usd`. See [the LLM Gateway](docs/pages/llm-gateway.html).
+To extract with Claude, set `ANTHROPIC_API_KEY` and add `--set settings.extraction.backend=model`. Any server that speaks the OpenAI API and your own provider also work. Spend is capped by `models.budget_usd`. See [the LLM Gateway](https://argus-docs.argus-wiki.workers.dev/docs/llm-gateway/).
 
 ## How good is it
 
-On our own test sets every hard quality gate passes. On public benchmarks Argus is ahead of the best comparable published result on two of six comparisons and behind on four. No real customer data has been measured yet. See [quality](docs/pages/quality.html).
+On our own test sets every hard quality gate passes. On public benchmarks Argus is ahead of the best comparable published result on two of six comparisons and behind on four. No real customer data has been measured yet. See [quality](https://argus-docs.argus-wiki.workers.dev/docs/quality/).
 
 <picture><source media="(max-width: 1199px)" srcset="docs/diagrams/published-phone.svg">
 <img src="docs/diagrams/published.svg" alt="Argus is ahead on two of six comparisons and behind on four."></picture>
@@ -88,34 +88,34 @@ Each of these is a small Go interface in [`ports/`](ports), handed over when Arg
 
 | What | Core comes with | Yours goes in |
 | --- | --- | --- |
-| [Model providers](docs/pages/llm-gateway.html#a-provider-of-your-own-in-go) | Anthropic, and any server that speaks the OpenAI API | `Options.Models` |
+| [Model providers](https://argus-docs.argus-wiki.workers.dev/docs/llm-gateway/#a-provider-of-your-own-in-go) | Anthropic, and any server that speaks the OpenAI API | `Options.Models` |
 | Search index | in memory, or OpenSearch with `Config.SearchURL` | `Options.Index` |
-| [Reranker](docs/pages/ask-and-search.html) | several, most without a model | `Options.Reranker`, with `search.reranker: service` |
-| [Document store](docs/pages/layers.html) | Postgres | `Options.Documents` |
+| [Reranker](https://argus-docs.argus-wiki.workers.dev/docs/ask-and-search/) | several, most without a model | `Options.Reranker`, with `search.reranker: service` |
+| [Document store](https://argus-docs.argus-wiki.workers.dev/docs/layers/) | Postgres | `Options.Documents` |
 | Files that were dropped | a folder | `Options.Blobs` |
-| [Sign-in](docs/pages/identity-providers.html) | username and password in `argus serve`, plug-ins | `Options.Providers` |
+| [Sign-in](https://argus-docs.argus-wiki.workers.dev/docs/identity-providers/) | username and password in `argus serve`, plug-ins | `Options.Providers` |
 | Who may do what | roles and teams | `Options.Engine` |
 | Secrets of connected apps | encrypted in the database | `Options.Secrets` |
 | Your own routes, and what agents can do with them | the REST API and MCP | `Options.Wrap`, `Options.Operations` |
 | The workbench page and the guides | both built in | `Options.Static`, `Options.Head`, `Options.Guides` |
-| [Telemetry](docs/pages/telemetry.html#your-own-sink) | the log, or OpenTelemetry | `telemetry.Use` |
+| [Telemetry](https://argus-docs.argus-wiki.workers.dev/docs/telemetry/#your-own-sink) | the log, or OpenTelemetry | `telemetry.Use` |
 
 Model providers and sign-in can also be plug-ins [in any language](examples/llm-plugin/README.md), which run as a process of their own.
 
 ### Choose and tune
 
-These need no code. They stand in [`argus.yaml`](docs/pages/configuration.html#the-file) or in `Options.Config`.
+These need no code. They stand in [`argus.yaml`](https://argus-docs.argus-wiki.workers.dev/docs/configuration/#the-file) or in `Options.Config`.
 
 | What | For example | Can differ per namespace and request |
 | --- | --- | --- |
-| [Model of each step](docs/pages/llm-gateway.html#choosing-a-model) | a small one reads, a strong one decides on merges | yes |
+| [Model of each step](https://argus-docs.argus-wiki.workers.dev/docs/llm-gateway/#choosing-a-model) | a small one reads, a strong one decides on merges | yes |
 | Which provider serves it | first your own server, then Anthropic when it fails | the provider, yes. The order to try them in, no |
-| [Cost](docs/pages/llm-gateway.html#keeping-the-cost-down) | a budget per run, requests and tokens per minute, prices | the budget, yes. Limits per namespace |
-| [Algorithms](docs/pages/algorithms.html) | how entities are joined, from which score, or how results are ranked | yes |
-| [Guidance](docs/pages/guidance.html) | "Always note prices and deadlines." | yes. For one request, on how answers read |
-| [Prompts](docs/pages/llm-gateway.html#reading-and-changing-the-prompts) | your own version of any prompt file | no |
-| [Review](docs/pages/review.html) | whether changes wait for a person, and from which confidence they do not | yes |
-| Models at all | [off for one step, or for everything](docs/pages/without-a-model.html) | yes |
+| [Cost](https://argus-docs.argus-wiki.workers.dev/docs/llm-gateway/#keeping-the-cost-down) | a budget per run, requests and tokens per minute, prices | the budget, yes. Limits per namespace |
+| [Algorithms](https://argus-docs.argus-wiki.workers.dev/docs/algorithms/) | how entities are joined, from which score, or how results are ranked | yes |
+| [Guidance](https://argus-docs.argus-wiki.workers.dev/docs/guidance/) | "Always note prices and deadlines." | yes. For one request, on how answers read |
+| [Prompts](https://argus-docs.argus-wiki.workers.dev/docs/llm-gateway/#reading-and-changing-the-prompts) | your own version of any prompt file | no |
+| [Review](https://argus-docs.argus-wiki.workers.dev/docs/review/) | whether changes wait for a person, and from which confidence they do not | yes |
+| Models at all | [off for one step, or for everything](https://argus-docs.argus-wiki.workers.dev/docs/without-a-model/) | yes |
 
 ### Put together
 
@@ -133,17 +133,17 @@ srv, err := server.Open(ctx, server.Options{
 })
 ```
 
-A few things still need a change in core itself: another database or work queue, a new algorithm for a step, and a new file format. [Swapping a part](docs/pages/swapping-parts.html) has the interface of each part and the ready-made tests that tell you whether yours works.
+A few things still need a change in core itself: another database or work queue, a new algorithm for a step, and a new file format. [Swapping a part](https://argus-docs.argus-wiki.workers.dev/docs/swapping-parts/) has the interface of each part and the ready-made tests that tell you whether yours works.
 
-See [architecture](docs/pages/architecture.html). The hosted service for many teams, with Google sign-in, Cloudflare and AWS, is [argus-platform](https://github.com/gstamatakis95/argus-platform). It is built from this module.
+See [architecture](https://argus-docs.argus-wiki.workers.dev/docs/architecture/). The hosted service for many teams, with Google sign-in, Cloudflare and AWS, is [argus-platform](https://github.com/gstamatakis95/argus-platform). It is built from this module.
 
 ## Learn more
 
 | | |
 | --- | --- |
-| [How it works](docs/pages/how-it-works.html) | From a sentence to a fact, in pictures |
-| [Usage](docs/pages/usage.html) | Commands, the API, running with a model |
-| [All docs](docs/pages/index.html) | Time, review, search, the reasoner, architecture and more |
+| [How it works](https://argus-docs.argus-wiki.workers.dev/docs/how-it-works/) | From a sentence to a fact, in pictures |
+| [Usage](https://argus-docs.argus-wiki.workers.dev/docs/usage/) | Commands, the API, running with a model |
+| [All docs](https://argus-docs.argus-wiki.workers.dev/docs/) | Time, review, search, the reasoner, architecture and more |
 | [AGENTS.md](AGENTS.md) | How to change the code |
 
 ## License

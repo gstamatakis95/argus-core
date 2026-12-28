@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -80,6 +81,33 @@ func TestEveryLinkLeadsSomewhere(t *testing.T) {
 	}
 	if len(seen) < 50 {
 		t.Errorf("only %d addresses were found", len(seen))
+	}
+}
+
+// published matches the README's links to the guides on the public site.
+var published = regexp.MustCompile(`https://argus-docs\.[a-z.-]+(/docs/[^)#]*)(?:#([^)]+))?\)`)
+
+// TestReadmeLinksLeadToGuides finds every guide and heading that the README names on the public site.
+func TestReadmeLinksLeadToGuides(t *testing.T) {
+	readme, err := os.ReadFile("../../README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, links := open(t), published.FindAllStringSubmatch(string(readme), -1)
+	if len(links) == 0 {
+		t.Fatal("the README links no guide")
+	}
+	for _, m := range links {
+		page := m[1]
+		if page != "/docs/" {
+			page = strings.TrimSuffix(page, "/") + ".html"
+		}
+		w := get(h, page)
+		if w.Code != http.StatusOK {
+			t.Errorf("%s: status %d", page, w.Code)
+		} else if m[2] != "" && !strings.Contains(w.Body.String(), `id="`+m[2]+`"`) {
+			t.Errorf("%s has no heading %s", page, m[2])
+		}
 	}
 }
 
