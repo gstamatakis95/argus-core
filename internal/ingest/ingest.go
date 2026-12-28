@@ -151,6 +151,15 @@ func (g *Ingest) latest(ctx context.Context, ref string) (store.Row, error) {
 // body with another period, or that cancels something else, stays the same revision (period.go). A source without a
 // reference gets one from its text, so that two of them are two sources.
 func (g *Ingest) Ingest(ctx context.Context, raw parse.RawDoc) (string, error) {
+	id, err := g.put(ctx, raw)
+	if err == nil {
+		g.changed(ctx)
+	}
+	return id, err
+}
+
+// put is Ingest for a caller that tells whoever follows the feed itself.
+func (g *Ingest) put(ctx context.Context, raw parse.RawDoc) (string, error) {
 	raw, mapping := redacted(g.o.Redactor, cleaned(raw))
 	if raw.SourceRef == "" {
 		raw.SourceRef = refOf(raw.Body)
@@ -161,9 +170,6 @@ func (g *Ingest) Ingest(ctx context.Context, raw parse.RawDoc) (string, error) {
 		id, err = g.store(ctx, raw, mapping)
 		return err
 	})
-	if err == nil {
-		g.changed(ctx)
-	}
 	return id, err
 }
 

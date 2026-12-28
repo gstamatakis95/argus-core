@@ -87,8 +87,8 @@ message ParseRequest {
 
 message ParseResponse { Document document = 1; repeated string warnings = 2; }
 
-// With document.metadata["format"] set to text (plain or Markdown), transcript_json, vtt, srt, transcript_text
-// or confluence_storage, the body is parsed in that format (title and the other metadata are kept). Without it the body
+// With document.metadata["format"] set to text (plain or Markdown), transcript_json, vtt, srt, transcript_text,
+// confluence_storage or json (one record), the body is parsed in that format (title and the other metadata are kept). Without it the body
 // and blocks are stored as given. Either way PII is redacted, and the same text under the same source_ref is the same
 // document.
 message PutDocumentRequest {
@@ -155,6 +155,7 @@ message Upload {
   optional int32 pages = 15;
   optional int32 chars = 16;
   bool duplicate = 17;  // the same text was stored before
+  optional int32 records = 18;  // how many documents a file with several records became, with no document_id then
 }
 
 message ListUploadsRequest {

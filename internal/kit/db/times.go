@@ -4,6 +4,7 @@
 package db
 
 import (
+	"slices"
 	"time"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
@@ -60,6 +61,12 @@ func CanonExpr(t *Table, e expr.Expr) (expr.Expr, error) {
 		return x, err
 	case expr.OneOf:
 		return canonOneOf(t, x)
+	case expr.Listed:
+		x.Name, x.Vals = CleanText(x.Name), slices.Clone(x.Vals)
+		for i, v := range x.Vals {
+			x.Vals[i] = CleanText(v)
+		}
+		return x, nil
 	case expr.Junction:
 		items := make([]expr.Expr, len(x.Items))
 		for i, it := range x.Items {

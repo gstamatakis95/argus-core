@@ -658,8 +658,8 @@ func (x *ParseResponse) GetWarnings() []string {
 	return nil
 }
 
-// With document.metadata["format"] set to text (plain or Markdown), transcript_json, vtt, srt, transcript_text
-// or confluence_storage, the body is parsed in that format (title and the other metadata are kept). Without it the body
+// With document.metadata["format"] set to text (plain or Markdown), transcript_json, vtt, srt, transcript_text,
+// confluence_storage or json (one record), the body is parsed in that format (title and the other metadata are kept). Without it the body
 // and blocks are stored as given. Either way PII is redacted, and the same text under the same source_ref is the same
 // document.
 type PutDocumentRequest struct {
@@ -1348,7 +1348,8 @@ type Upload struct {
 	Revision      *int32                 `protobuf:"varint,14,opt,name=revision,proto3,oneof" json:"revision,omitempty"`
 	Pages         *int32                 `protobuf:"varint,15,opt,name=pages,proto3,oneof" json:"pages,omitempty"`
 	Chars         *int32                 `protobuf:"varint,16,opt,name=chars,proto3,oneof" json:"chars,omitempty"`
-	Duplicate     bool                   `protobuf:"varint,17,opt,name=duplicate,proto3" json:"duplicate,omitempty"` // the same text was stored before
+	Duplicate     bool                   `protobuf:"varint,17,opt,name=duplicate,proto3" json:"duplicate,omitempty"`   // the same text was stored before
+	Records       *int32                 `protobuf:"varint,18,opt,name=records,proto3,oneof" json:"records,omitempty"` // how many documents a file with several records became, with no document_id then
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1500,6 +1501,13 @@ func (x *Upload) GetDuplicate() bool {
 		return x.Duplicate
 	}
 	return false
+}
+
+func (x *Upload) GetRecords() int32 {
+	if x != nil && x.Records != nil {
+		return *x.Records
+	}
+	return 0
 }
 
 type ListUploadsRequest struct {
@@ -1869,7 +1877,7 @@ const file_argus_ingest_v1_ingest_proto_rawDesc = "" +
 	"\x16DeleteDocumentResponse\x12\x1c\n" +
 	"\tdocuments\x18\x01 \x03(\tR\tdocuments\x12,\n" +
 	"\x0fpurged_versions\x18\x02 \x01(\x05H\x00R\x0epurgedVersions\x88\x01\x01B\x12\n" +
-	"\x10_purged_versions\"\x85\x04\n" +
+	"\x10_purged_versions\"\xb0\x04\n" +
 	"\x06Upload\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1a\n" +
 	"\bfilename\x18\x02 \x01(\tR\bfilename\x12\x14\n" +
@@ -1891,10 +1899,13 @@ const file_argus_ingest_v1_ingest_proto_rawDesc = "" +
 	"\brevision\x18\x0e \x01(\x05H\x00R\brevision\x88\x01\x01\x12\x19\n" +
 	"\x05pages\x18\x0f \x01(\x05H\x01R\x05pages\x88\x01\x01\x12\x19\n" +
 	"\x05chars\x18\x10 \x01(\x05H\x02R\x05chars\x88\x01\x01\x12\x1c\n" +
-	"\tduplicate\x18\x11 \x01(\bR\tduplicateB\v\n" +
+	"\tduplicate\x18\x11 \x01(\bR\tduplicate\x12\x1d\n" +
+	"\arecords\x18\x12 \x01(\x05H\x03R\arecords\x88\x01\x01B\v\n" +
 	"\t_revisionB\b\n" +
 	"\x06_pagesB\b\n" +
-	"\x06_chars\"\x86\x01\n" +
+	"\x06_charsB\n" +
+	"\n" +
+	"\b_records\"\x86\x01\n" +
 	"\x12ListUploadsRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x120\n" +
 	"\x04page\x18\x02 \x01(\v2\x1c.argus.common.v1.PageRequestR\x04page\x12\x10\n" +

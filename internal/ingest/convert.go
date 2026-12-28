@@ -140,7 +140,8 @@ func uploadMessage(v UploadView) *ingestv1.Upload {
 		By:         basic.Deref(v.By),
 		FinishedAt: stamp(basic.Deref(v.FinishedAt)), Stage: v.Stage, Title: basic.Deref(v.Title),
 		SourceType: basic.Deref(v.SourceType),
-		Revision:   i32(v.Revision), Pages: i32(v.Pages), Chars: i32(v.Chars), Duplicate: v.Duplicate}
+		Revision:   i32(v.Revision), Pages: i32(v.Pages), Chars: i32(v.Chars), Records: i32(v.Records),
+		Duplicate: v.Duplicate}
 	if v.Size != nil {
 		m.Size = *v.Size
 	}

@@ -5,6 +5,7 @@ package ingest
 
 import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/ingest/parse"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/record"
 )
 
 // maxChunkChars is the default longest chunk, about 1,200 tokens.
@@ -89,11 +90,11 @@ func turnChunks(segs []parse.Segment, body []rune, maxChars, overlap int) []span
 	return spans
 }
 
-// sectionChunks gives each section a chunk, or several when it is long.
+// sectionChunks gives each section, and the fields of a record, a chunk, or several when it is long.
 func sectionChunks(segs []parse.Segment, body []rune, maxChars int) []span {
 	var spans []span
 	for _, s := range segs {
-		if s.Kind == "section" {
+		if s.Kind == "section" || s.Kind == record.Kind {
 			spans = cutUp(spans, body, s.Start, s.End, maxChars)
 		}
 	}

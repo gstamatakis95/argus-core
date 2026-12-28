@@ -109,7 +109,7 @@ func TestWhatIsRefusedAtTheDoor(t *testing.T) {
 	e := open(t)
 	_, err := e.g.Accept(e.ctx, Drop{Name: "photo.png", Data: []byte("\x89PNG")})
 	want := "photo.png: this kind of file is not read. Drop pdf, docx, pptx, xlsx, xlsm, csv, tsv, md, markdown, " +
-		"txt, text, html, htm, xhtml, vtt, srt, json."
+		"txt, text, html, htm, xhtml, vtt, srt, json, jsonl, ndjson."
 	if !errors.Is(err, ErrInvalid) || err.Error() != want {
 		t.Fatalf("png: %v", err)
 	}

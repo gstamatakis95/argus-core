@@ -33,13 +33,14 @@ func (d *Domains) openLiveDocs(ctx context.Context, o Options) error {
 	return nil
 }
 
-// checkDocuments has the live documents and the pinned clusters of a scope checked. It runs in the background after a
-// save.
+// checkDocuments has the live documents, the pinned clusters and the records of a scope checked. It runs in the
+// background after a save.
 func (d *Domains) checkDocuments(ctx context.Context, s scope.Scope) error {
-	if d.LiveDocs == nil || d.Clusters == nil {
+	if d.LiveDocs == nil || d.Clusters == nil || d.Records == nil {
 		return nil
 	}
-	return errors.Join(d.LiveDocs.Changed(ctx, s), d.Clusters.Changed(ctx, s))
+	return errors.Join(d.LiveDocs.Changed(ctx, s), d.Clusters.Changed(ctx, s),
+		d.Records.Changed(ctx, s))
 }
 
 // onFreshSearch makes a handler of jobs that finds the search up to date with the graph.

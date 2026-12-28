@@ -19,6 +19,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/extraction"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/ingest"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/ingest/parse"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/record"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
@@ -110,6 +111,9 @@ func Run(ctx context.Context, d *core.Domains, src entries.Source, o Options) (*
 	if _, err := d.Extraction.Follow(ctx); err != nil {
 		return &l.out, err
 	}
+	if _, err := d.Records.CatchUp(ctx, scope.Of(ctx), time.Time{}); err != nil {
+		return &l.out, err
+	}
 	if o.StoreOnly {
 		return &l.out, nil
 	}
@@ -127,14 +131,14 @@ func (l *loader) store(ctx context.Context, src entries.Source) error {
 		}
 		after, _ = at.(string)
 	}
-	var some []entries.Entry
+	var some []taken
 	seen := map[string]bool{}
 	flush := func() error {
 		if len(some) == 0 {
 			return nil
 		}
-		last := some[len(some)-1].ID
-		if err := l.storeAll(ctx, src.Name(), some); err != nil {
+		last := some[len(some)-1].id
+		if err := l.storeAll(ctx, some); err != nil {
 			return err
 		}
 		some = some[:0]
@@ -149,7 +153,8 @@ func (l *loader) store(ctx context.Context, src entries.Source) error {
 		if err == nil {
 			err = e.Check()
 		}
-		if err != nil {
+		doc, unfit := documentOf(src.Name(), e)
+		if err = cmp.Or(err, unfit); err != nil {
 			l.refuse(e.ID, err)
 			continue
 		}
@@ -158,7 +163,7 @@ func (l *loader) store(ctx context.Context, src entries.Source) error {
 				return err
 			}
 		}
-		some, seen[e.ID] = append(some, e), true
+		some, seen[e.ID] = append(some, taken{e.ID, doc}), true
 		if l.out.Entries%10000 == 0 {
 			l.o.Log("%d entries", l.out.Entries)
 		}
@@ -175,10 +180,10 @@ func (l *loader) refuse(id string, why error) {
 }
 
 // storeAll stores different entries at once. The first failure of the store ends the load.
-func (l *loader) storeAll(ctx context.Context, source string, some []entries.Entry) error {
+func (l *loader) storeAll(ctx context.Context, some []taken) error {
 	ctx, stop := context.WithCancelCause(ctx)
 	defer stop(nil)
-	next := make(chan entries.Entry)
+	next := make(chan taken)
 	var wg sync.WaitGroup
 	for range l.o.Workers {
 		wg.Go(func() {
@@ -186,8 +191,8 @@ func (l *loader) storeAll(ctx context.Context, source string, some []entries.Ent
 				if ctx.Err() != nil {
 					continue
 				}
-				if _, err := l.g.Ingest(ctx, documentOf(source, e)); err != nil {
-					stop(fmt.Errorf("entry %s: %w", e.ID, err))
+				if _, err := l.g.Ingest(ctx, e.doc); err != nil {
+					stop(fmt.Errorf("entry %s: %w", e.id, err))
 				}
 			}
 		})
@@ -200,11 +205,36 @@ func (l *loader) storeAll(ctx context.Context, source string, some []entries.Ent
 	return context.Cause(ctx)
 }
 
-// documentOf is the document that an entry becomes: one section, so that a long text is cut at the ends of its lines.
-func documentOf(source string, e entries.Entry) parse.RawDoc {
+// taken is an entry as the document to store.
+type taken struct {
+	id  string
+	doc parse.RawDoc
+}
+
+// documentOf is the document that an entry becomes. One with data is a record, whose text comes after its fields. Any
+// other is one section, so that a long text is cut at the ends of its lines.
+func documentOf(source string, e entries.Entry) (parse.RawDoc, error) {
+	if len(e.Data) > 0 {
+		return recordOf(source, e)
+	}
 	body := e.Body()
 	return parse.RawDoc{SourceType: SourceType, SourceRef: entries.Ref(source, e.ID), Title: cmp.Or(e.Title, e.ID),
-		Body: body, Segments: []parse.Segment{{Kind: "section", End: len([]rune(body))}}, Meta: e.Meta(source)}
+		Body: body, Segments: []parse.Segment{{Kind: "section", End: len([]rune(body))}}, Meta: e.Meta(source)}, nil
+}
+
+// recordOf is the record that an entry with data becomes.
+func recordOf(source string, e entries.Entry) (parse.RawDoc, error) {
+	fields, err := record.FromMap(e.Data)
+	if err != nil {
+		return parse.RawDoc{}, err
+	}
+	if strings.TrimSpace(e.Text) != "" {
+		fields = append(fields, record.Field{Path: "text", Value: e.Body(), Text: true})
+	}
+	d := parse.Record(fields, entries.Ref(source, e.ID), cmp.Or(e.Title, record.Title(fields), e.ID),
+		cmp.Or(e.Kind, source), e.Meta(source))
+	d.SourceType = SourceType
+	return d, nil
 }
 
 // read reads the facts of the entries that were not read yet, the earliest first, and runs the passes over the whole
@@ -349,7 +379,7 @@ func (l *loader) schema(ctx context.Context, todo []documents.Document) error {
 }
 
 // unread lists the entries whose text was not read yet, in the order in which they start to hold. One that was taken
-// back is left out.
+// back is left out, and so is a record without prose, which has nothing to read.
 func (l *loader) unread(ctx context.Context) ([]documents.Document, error) {
 	all, err := l.d.Docs.List(ctx, documents.Query{Current: true, SourceType: SourceType})
 	if err != nil {
@@ -359,7 +389,10 @@ func (l *loader) unread(ctx context.Context) ([]documents.Document, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := slices.DeleteFunc(all, func(d documents.Document) bool { return d.Period.Void || read[d.ID] == d.Stamp })
+	out := slices.DeleteFunc(all, func(d documents.Document) bool {
+		about, ok := record.Of(d.Meta)
+		return d.Period.Void || read[d.ID] == d.Stamp || ok && len(about.Prose) == 0
+	})
 	slices.SortStableFunc(out, func(a, b documents.Document) int {
 		return cmp.Or(cmp.Compare(a.Start(), b.Start()), cmp.Compare(a.SourceRef, b.SourceRef))
 	})

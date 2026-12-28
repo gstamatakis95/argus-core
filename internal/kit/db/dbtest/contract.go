@@ -57,7 +57,7 @@ func Run(t *testing.T, open func(t *testing.T) db.DB) {
 	for name, fn := range map[string]func(*testing.T, db.DB){"values": values, "filters": filters,
 		"aggregates": aggregates, "changes": changes, "unique": unique, "scopes": scopes, "rollback": rollback,
 		"nested": nested, "locks": locks, "times": times, "carried": carried, "broken": broken, "exact": exact,
-		"locks within": locksWithin, "global": global, "unclean": unclean} {
+		"locks within": locksWithin, "listed": lists, "global": global, "unclean": unclean} {
 		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
 	}
 }
@@ -159,6 +159,50 @@ func filters(t *testing.T, d db.DB) {
 	})
 	if got := ids(t, d, db.Query{Where: expr.InField("meta", "doc", "d1", "d2")}); !slices.Equal(got, []string{"3"}) {
 		t.Errorf("field: got %v", got)
+	}
+}
+
+// lists checks the filters on a column with lists of texts by name.
+func lists(t *testing.T, d db.DB) {
+	in(t, d, func(ctx context.Context, tx db.Tx) error {
+		_, err := tx.Insert(ctx, things, things.Names(), []db.Row{
+			{"id": "1", "meta": map[string]any{"host.name": []any{"web-1"}, "size": []any{"9"}, "at": []any{
+				"2026-12-03T10:00:00Z"}}},
+			{"id": "2", "meta": map[string]any{"host.name": []any{"Web-2", "db'1"}, "size": []any{"12.50", "big"}}},
+			{"id": "3", "meta": map[string]any{"size": []any{"-1e3"}, "at": []any{"2026-12-04", "soon"}}},
+			{"id": "4", "meta": map[string]any{}}, {"id": "5"}})
+		return err
+	})
+	for name, c := range map[string]struct {
+		name string
+		test expr.Test
+		vals []string
+		want []string
+	}{
+		"has":           {"size", expr.Has, nil, []string{"1", "2", "3"}},
+		"has something": {"", expr.Has, nil, []string{"1", "2", "3"}},
+		"is":            {"host.name", expr.Is, []string{"web-1", "db'1"}, []string{"1", "2"}},
+		"is not alike":  {"host.name", expr.Is, []string{"web-2"}, nil},
+		"is anywhere":   {"", expr.Is, []string{"big"}, []string{"2"}},
+		"is nothing":    {"size", expr.Is, nil, nil},
+		"contains":      {"host.name", expr.Contains, []string{"WEB"}, []string{"1", "2"}},
+		"in any":        {"", expr.Contains, []string{"2026-12"}, []string{"1", "3"}},
+		"from number":   {"size", expr.From, []string{"9.0"}, []string{"1", "2"}},
+		"up to number":  {"size", expr.UpTo, []string{"9"}, []string{"1", "3"}},
+		"from day":      {"at", expr.From, []string{"2026-12-04"}, []string{"3"}},
+		"up to day":     {"at", expr.UpTo, []string{"2026-12-03"}, []string{"1"}},
+		"no order":      {"size", expr.From, []string{"small"}, nil},
+	} {
+		got := ids(t, d, db.Query{Where: expr.Listed{Col: "meta", Name: c.name, Test: c.test, Vals: c.vals},
+			Order: []expr.Order{expr.Asc("id")}})
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%s: got %v, want %v", name, got, c.want)
+		}
+	}
+	not := expr.Not(expr.Listed{Col: "meta", Name: "size", Test: expr.Has})
+	if got := ids(t, d, db.Query{Where: not, Order: []expr.Order{expr.Asc("id")}}); !slices.Equal(got,
+		[]string{"4", "5"}) {
+		t.Errorf("not listed: got %v", got)
 	}
 }
 

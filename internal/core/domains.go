@@ -39,6 +39,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/llmgateway"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/namespaces"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/reasoner"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/records"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/review"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/rules"
@@ -91,8 +92,9 @@ type Domains struct {
 	Access     *service.Service
 	LiveDocs   *livedocs.Service
 	Clusters   *clusters.Service
+	Records    *records.Service
 	followers  *followers // take what a save started
-	checkers   *followers // have live documents and pinned clusters checked after a save
+	checkers   *followers // have live documents, pinned clusters and records checked after a save
 	LLM        *llmgateway.Domain
 	Gen        port.Generator
 	Views      tool.Set // the agent tools that answer with what the workbench shows, none when nil
@@ -134,7 +136,7 @@ func Open(ctx context.Context, o Options) (*Domains, error) {
 	}
 	d := &Domains{}
 	d.followers = newFollowers("starting rules", d.followRules)
-	d.checkers = newFollowers("checking live documents and pinned clusters", d.checkDocuments)
+	d.checkers = newFollowers("checking live documents, pinned clusters and records", d.checkDocuments)
 	if err := d.openAll(ctx, o); err != nil {
 		d.Close()
 		return nil, err
@@ -146,7 +148,7 @@ func Open(ctx context.Context, o Options) (*Domains, error) {
 func (d *Domains) openAll(ctx context.Context, o Options) error {
 	steps := []func(context.Context, Options) error{d.openJobs, d.openSettings, d.openLLM, d.openIndexOf(&o),
 		d.openRegistry, d.openExtraction, d.openSearch, d.openAlerts, d.openReasoner, d.openLiveDocs, d.openClusters,
-		d.openNamespaces, d.openAccess, d.openAnswerTests, d.openRules}
+		d.openRecords, d.openNamespaces, d.openAccess, d.openAnswerTests, d.openRules}
 	for _, step := range steps {
 		if err := step(ctx, o); err != nil {
 			return err

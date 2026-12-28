@@ -1210,6 +1210,42 @@
    ]
   },
   {
+   "name": "records",
+   "about": "Documents with many fields, such as JSON objects: filter them by any field, and say what of each kind goes to the graph.",
+   "operations": [
+    {
+     "name": "find_records",
+     "at": "argus.records.v1.RecordsService/FindRecords",
+     "does": "Filter records by any of their fields, the latest first. Each filter has a field (from get_record_fields, empty for any field), a test (TEST_IS, TEST_IS_NOT, TEST_CONTAINS, TEST_FROM, TEST_UP_TO, TEST_HAS, TEST_HAS_NOT) and values, and all filters have to hold. columns picks the fields to return. total says how many there are, so one call also counts.",
+     "reads": true
+    },
+    {
+     "name": "get_record_fields",
+     "at": "argus.records.v1.RecordsService/GetFields",
+     "does": "Which fields the records have, how many records have each, what the values look like and which come most often. search finds a field by a part of its name.",
+     "reads": true
+    },
+    {
+     "name": "get_record",
+     "at": "argus.records.v1.RecordsService/GetRecord",
+     "does": "One record with all of its fields, by the id of its document.",
+     "reads": true
+    },
+    {
+     "name": "list_record_kinds",
+     "at": "argus.records.v1.RecordsService/ListKinds",
+     "does": "The kinds of records with their rules: which fields name things in the graph and which are facts.",
+     "reads": true
+    },
+    {
+     "name": "set_record_kind",
+     "at": "argus.records.v1.RecordsService/SetKind",
+     "does": "Change the name, name field and rules of a kind, or switch it off with active false. Send the whole kind from list_record_kinds with the change made: a rule you leave out goes, and its facts go too. A rule has a field, goes (GOES_THING or GOES_FACT), a name, and for a fact about a thing, about with the field that names the thing. Or send like with the id of a record to make a kind of it and those like it.",
+     "undo": "Undo it with set_record_kind and the kind in before. A kind made with like is switched off with active false."
+    }
+   ]
+  },
+  {
    "name": "answer_tests",
    "about": "Questions with expected answers, to see whether argus still answers them well.",
    "operations": [

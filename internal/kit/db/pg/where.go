@@ -3,6 +3,7 @@
 package pg
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 
@@ -24,6 +25,8 @@ func where(e expr.Expr, args *[]any) string {
 		return quote(x.Col) + " IS NULL"
 	case expr.OneOf:
 		return oneOf(x, args)
+	case expr.Listed:
+		return listed(x, args)
 	case expr.Junction:
 		return junction(x, args)
 	case expr.Negation:
@@ -44,6 +47,58 @@ func oneOf(x expr.OneOf, args *[]any) string {
 	}
 	*args = append(*args, x.Vals)
 	return fmt.Sprintf("%s = ANY($%d)", col, len(*args))
+}
+
+// listed renders a test of the texts under a name in a JSON column. Whether there are any, and whether one is a value
+// letter for letter, a GIN index on the column answers.
+func listed(x expr.Listed, args *[]any) string {
+	arg := func(v any) string {
+		*args = append(*args, v)
+		return fmt.Sprintf("$%d", len(*args))
+	}
+	col := quote(x.Col)
+	if x.Name != "" && x.Test == expr.Has {
+		return col + " ? " + arg(x.Name)
+	}
+	parts := make([]string, 0, len(x.Vals))
+	if x.Name != "" && x.Test == expr.Is {
+		for _, v := range x.Vals {
+			parts = append(parts, fmt.Sprintf("%s @> jsonb_build_object(%s::text, jsonb_build_array(%s::text))", col,
+				arg(x.Name), arg(v)))
+		}
+		return "(" + cmp.Or(strings.Join(parts, " OR "), "FALSE") + ")"
+	}
+	if x.Test == expr.Has {
+		parts = append(parts, "TRUE")
+	}
+	for _, v := range x.Vals {
+		parts = append(parts, passes(x.Test, v, arg))
+	}
+	texts := "jsonb_each(" + col + ") n, jsonb_array_elements_text(n.value) t"
+	if x.Name != "" {
+		texts = "jsonb_array_elements_text(" + col + " -> " + arg(x.Name) + ") t"
+	}
+	return "EXISTS (SELECT 1 FROM " + texts + " WHERE " + cmp.Or(strings.Join(parts, " OR "), "FALSE") + ")"
+}
+
+// passes renders the test of one text t against a value.
+func passes(test expr.Test, v string, arg func(v any) string) string {
+	op := ">="
+	if test == expr.UpTo {
+		op = "<="
+	}
+	switch {
+	case test == expr.Is:
+		return "t = " + arg(v)
+	case test == expr.Contains:
+		return "strpos(lower(t), lower(" + arg(v) + ")) > 0"
+	case expr.IsNumber(v):
+		return fmt.Sprintf("CASE WHEN t ~ '%s' THEN t::numeric %s %s::text::numeric ELSE FALSE END", expr.NumberShape,
+			op, arg(v))
+	case expr.IsDate(v):
+		return fmt.Sprintf(`(t ~ '%s' AND left(t, %d) COLLATE "C" %s %s)`, expr.DateShape, len(v), op, arg(v))
+	}
+	return "FALSE"
 }
 
 // junction renders AND or OR over the parts.

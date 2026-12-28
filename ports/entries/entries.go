@@ -21,7 +21,8 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
 )
 
-// Entry is one entry. Only ID and Text are needed. Every time is a day, or an instant with its zone, in ISO-8601.
+// Entry is one entry. Only ID and one of Text and Data are needed. Every time is a day, or an instant with its zone, in
+// ISO-8601.
 type Entry struct {
 	ID         string         `json:"id"`
 	Kind       string         `json:"kind,omitempty"` // event, channel summary or another word of yours
@@ -34,7 +35,7 @@ type Entry struct {
 	ValidFrom  string         `json:"valid_from,omitempty"`  // from when it holds, HappenedAt when empty
 	ValidTo    string         `json:"valid_to,omitempty"`    // the first moment it no longer holds, open when empty
 	Cancels    []Cancel       `json:"cancels,omitempty"`     // the entries it cancels
-	Data       map[string]any `json:"data,omitempty"`        // anything else, kept beside the text and not read
+	Data       map[string]any `json:"data,omitempty"`        // its fields, each of them can be searched and filtered
 }
 
 // Cancel says what an entry does to another one: end it from a day, or take it back as if it had never been said.
@@ -68,14 +69,14 @@ func Ref(source, id string) string {
 	return source + "/" + id
 }
 
-// Check refuses an entry that cannot be stored as it is meant: one without an id or a text, a time that is none, and an
-// end that is not after the start.
+// Check refuses an entry that cannot be stored as it is meant: one without an id, or without a text and data, a time
+// that is none, and an end that is not after the start.
 func (e Entry) Check() error {
 	if strings.TrimSpace(e.ID) == "" {
 		return errors.New("the entry has no id")
 	}
-	if strings.TrimSpace(e.Text) == "" {
-		return errors.New("the entry has no text")
+	if strings.TrimSpace(e.Text) == "" && len(e.Data) == 0 {
+		return errors.New("the entry has no text and no data")
 	}
 	at := map[string]string{"happened_at": e.HappenedAt, "recorded_at": e.RecordedAt, "valid_from": e.ValidFrom,
 		"valid_to": e.ValidTo}
@@ -133,9 +134,6 @@ func (e Entry) Meta(source string) map[string]any {
 	}
 	if len(e.People) > 0 {
 		out["people"] = anys(e.People)
-	}
-	if len(e.Data) > 0 {
-		out["data"] = e.Data
 	}
 	var cancels []any
 	for _, c := range e.Cancels {

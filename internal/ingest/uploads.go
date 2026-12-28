@@ -23,6 +23,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/record"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/blob"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
@@ -68,7 +69,8 @@ type payload struct {
 	Upload string `json:"upload"`
 }
 
-// Outcome is the result of the reading job: the document the file became, empty when it could not be read.
+// Outcome is the result of the reading job: the document the file became, empty when it could not be read or when it
+// became several.
 type Outcome struct {
 	DocumentID string `json:"document_id"`
 }
@@ -290,7 +292,8 @@ func (g *Ingest) handle(ctx context.Context, p payload) (json.RawMessage, error)
 	return json.Marshal(Outcome{DocumentID: docID})
 }
 
-// read parses one file and stores it as a source. It returns the document, or "" for a file that failed.
+// read parses one file and stores it as a source, or as one for each record in it. It returns the document, or "" for a
+// file that failed or became several.
 func (g *Ingest) read(ctx context.Context, run store.Row) (string, error) {
 	rid, p := store.Str(run, "id"), store.Map(run, "params")
 	known := store.Str(store.Map(run, "stats"), "doc_id")
@@ -306,7 +309,7 @@ func (g *Ingest) read(ctx context.Context, run store.Row) (string, error) {
 	case err != nil:
 		return "", err
 	}
-	raw, err := parse.Bytes(ctx, store.Str(p, "name"), data, store.Str(p, "ref"))
+	raws, err := parse.All(ctx, store.Str(p, "name"), data, store.Str(p, "ref"))
 	var bad *parse.Unreadable
 	switch {
 	case errors.As(err, &bad):
@@ -316,7 +319,12 @@ func (g *Ingest) read(ctx context.Context, run store.Row) (string, error) {
 	case err != nil:
 		return "", g.finish(ctx, rid, "failed", "This file could not be read ("+short(err)+").", nil)
 	}
-	docID, err := g.store1(ctx, run, raw)
+	docID := ""
+	if len(raws) == 1 {
+		docID, err = g.store1(ctx, run, raws[0])
+	} else {
+		err = g.storeMany(ctx, run, raws)
+	}
 	if permanent(err) {
 		return "", g.finish(ctx, rid, "failed", "This file was read but could not be stored ("+short(err)+").", nil)
 	}
@@ -345,6 +353,9 @@ const metaUpload = "upload"
 func dated(raw parse.RawDoc, run store.Row) map[string]any {
 	p := store.Map(run, "params")
 	date, source := dayOf(raw.Meta["date"]), "document"
+	if _, fields := record.Of(raw.Meta); fields {
+		date = momentOf(raw.Meta["date"])
+	}
 	if date == "" {
 		date, source = dayOf(p["modified"]), "file"
 	}
@@ -384,4 +395,33 @@ func (g *Ingest) store1(ctx context.Context, run store.Row, raw parse.RawDoc) (s
 		info["duplicate"] = true
 	}
 	return docID, g.finish(ctx, rid, "done", "", info)
+}
+
+// storeMany stores the records of an upload as a source each, and records how many there are. Whoever follows the
+// documents hears of them once, at the end. A second try finds the ones that are stored already.
+func (g *Ingest) storeMany(ctx context.Context, run store.Row, raws []parse.RawDoc) error {
+	p := store.Map(run, "params")
+	actx := g.Acting(ctx, "human", store.Str(p, "by"), "dropped "+store.Str(p, "name"), false)
+	fresh, chars := 0, 0
+	for _, raw := range raws {
+		raw.Meta = dated(raw, run)
+		prev, err := g.latest(ctx, raw.SourceRef)
+		if err != nil {
+			return err
+		}
+		id, err := g.put(actx, raw)
+		if err != nil {
+			return err
+		}
+		if store.Str(prev, "id") != id {
+			fresh++
+		}
+		chars += len([]rune(raw.Body))
+	}
+	g.changed(ctx)
+	info := map[string]any{"title": p["name"], "records": len(raws), "chars": chars}
+	if fresh == 0 {
+		info["duplicate"] = true
+	}
+	return g.finish(ctx, store.Str(run, "id"), "done", "", info)
 }

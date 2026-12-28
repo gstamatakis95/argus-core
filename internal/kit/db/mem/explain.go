@@ -43,6 +43,9 @@ func words(e expr.Expr) string {
 		return x.Col + " is not set"
 	case expr.OneOf:
 		return fmt.Sprintf("%s in %v", strings.TrimSuffix(x.Col+"."+x.Field, "."), x.Vals)
+	case expr.Listed:
+		return fmt.Sprintf("%s %s %v", strings.TrimSuffix(x.Col+"."+x.Name, "."),
+			[]string{"is set", "is", "contains", "from", "up to"}[x.Test], x.Vals)
 	case expr.Junction:
 		op := " and "
 		if x.Any {
