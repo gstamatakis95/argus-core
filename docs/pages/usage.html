@@ -41,7 +41,7 @@ argus version                     # print the version
 <tr><td>Clone the namespace you are in, now or as it was known at earlier moments</td><td><code>POST /ui/namespaces/clone</code> with <code>{"targets": [{"name": "today"}, {"name": "november", "as_of": "2026-11-30T00:00:00Z"}]}</code>, then follow <code>GET /ui/namespaces</code></td></tr>
 </tbody>
 </table>
-<p><code>contracts/ui-api.openapi.json</code> lists every route. The same address serves each domain over gRPC and Connect JSON (<code>proto/</code>).</p>
+<p><code>contracts/ui-api.openapi.json</code> lists the routes, all but those of the settings and the guidance, which <code>proto/argus/settings</code> has as calls. The same address serves each domain over gRPC and Connect JSON (<code>proto/</code>).</p>
 <p>Review is a set of corrections on live data, not a gate:</p>
 <table>
 <thead><tr><th>You want to</th><th>Call</th></tr></thead>

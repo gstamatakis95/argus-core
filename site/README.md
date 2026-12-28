@@ -9,7 +9,7 @@ make site-serve                           # shows what was built, at http://loca
 make site-test                            # uses it in a browser, as a visitor would
 ```
 
-It needs Go, Node 22.12 or newer and pnpm. The tests need Playwright (`NODE_PATH`).
+It needs Go, Node 22.23.4 or newer and pnpm. The tests need Playwright (`NODE_PATH`).
 
 ## Change a guide
 

@@ -38,7 +38,7 @@ func (p mine) Identify(ctx context.Context, h http.Header) (identity.Login, erro
 <tr><td><code>sign_in.plugins: [http://127.0.0.1:9100]</code> in <a href="configuration.html#the-file"><code>argus.yaml</code></a></td><td>Argus stays as it is, and your provider runs next to it, in any language</td></tr>
 </tbody>
 </table>
-<p>A plug-in serves <code>argus.identity.v1.ProviderService</code> (<a href="../../proto/argus/identity/v1/identity.proto">contract</a>). It is JSON over HTTP, so <a href="../../tests/ui/plugins/identity.js">60 lines of JavaScript</a> do it. Argus asks it about every request, so keep it close, and let nobody else reach it. Argus does not start while a plug-in does not answer.</p>
+<p>A plug-in serves <code>argus.identity.v1.ProviderService</code> (<a href="../../proto/argus/identity/v1/identity.proto">contract</a>). It is JSON over HTTP, so <a href="../../tests/ui/plugins/identity.js">50 lines of JavaScript</a> do it. Argus asks it about every request, so keep it close, and let nobody else reach it. Argus does not start while a plug-in does not answer.</p>
 <p>With a provider in place, nobody gets in without signing in or a token, and passwords are off.</p>
 
 <h2 id="test-it">Test it</h2>

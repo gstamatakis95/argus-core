@@ -95,7 +95,7 @@
 </ul>
 <p>Tokens are estimated before each call, so the total can end up a little over. The answer says how many were used. A model that ranks search results, or turns the question into a vector, is not counted.</p>
 <p>A budget in dollars can be passed by a little too: the cost of a round is known only after it. Argus stops when another round like the last one would go over.</p>
-<pre><code class="language-bash">curl -G localhost:8080/ask --data-urlencode "q=What do we know about Globex?" \
+<pre><code class="language-bash">curl -u admin:admin -G localhost:8080/ask --data-urlencode "q=What do we know about Globex?" \
   -d mode=reflect -d exclude=pending -d known=2026-04-01
 </code></pre>
 <p>Over gRPC, <code>argus.ask.v1.AskService/Ask</code> streams each step while it runs. The last message has the answer, its statements, the model, the tokens and the cost. Agents get the same over MCP: <code>ask_graph</code> takes the choice of sources, and the operation <code>ask_question</code> takes all of them.</p>
