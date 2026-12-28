@@ -327,7 +327,7 @@ func LoadGold(domain, file string) (*pipeline.Gold, error) {
 	if file != "" {
 		s, err = gold.Load(file)
 	} else {
-		s, err = gold.Generate(domain, 7)
+		s, err = gold.Generate(domain, gold.Seed)
 	}
 	if err != nil {
 		return nil, err

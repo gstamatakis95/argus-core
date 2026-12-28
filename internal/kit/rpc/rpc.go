@@ -6,6 +6,7 @@
 package rpc
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -28,6 +29,8 @@ const (
 	TenantHeader = "Argus-Tenant"
 	// NamespaceHeader names the namespace a call works in.
 	NamespaceHeader = "Argus-Namespace"
+	// WebNamespaceHeader is another name of it, which the workbench and the plugin for agents send.
+	WebNamespaceHeader = "X-Argus-Namespace"
 	// SettingsHeader carries a call's settings overrides as protojson argus.settings.v1.Settings.
 	SettingsHeader = "Argus-Settings"
 )
@@ -165,9 +168,14 @@ func (i *Interceptor) authorize(ctx context.Context, p Principal, procedure stri
 	return nil
 }
 
+// NamespaceOf is the namespace a request names in one of the two headers, or "".
+func NamespaceOf(h http.Header) string {
+	return cmp.Or(h.Get(WebNamespaceHeader), h.Get(NamespaceHeader))
+}
+
 // scopeOf reads the call's scope from its headers. A principal bound to a tenant may not name another.
 func scopeOf(h http.Header, p Principal) (scope.Scope, error) {
-	t, ns := h.Get(TenantHeader), h.Get(NamespaceHeader)
+	t, ns := h.Get(TenantHeader), NamespaceOf(h)
 	if t == "" {
 		t = p.Tenant
 	}

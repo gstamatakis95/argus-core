@@ -6,7 +6,6 @@ package demo
 import (
 	"context"
 	"fmt"
-	"path/filepath"
 
 	"github.com/gstamatakis95/argus-core/benchmarks/evals/gold"
 	"github.com/gstamatakis95/argus-core/benchmarks/evals/pipeline"
@@ -40,7 +39,7 @@ func (d seeder) corpus(ctx context.Context) (*located, error) {
 		return nil, fmt.Errorf("demo domain %q is unknown (saas_support, insurance_claims, knowledge, temporal)",
 			d.o.Domain)
 	}
-	dg, err := d.ingestLocated(ctx, filepath.Join(d.o.GoldDir, d.o.Domain+".json"))
+	dg, err := d.ingestLocated(ctx, d.o.Domain)
 	if err != nil {
 		return nil, err
 	}
@@ -80,9 +79,9 @@ func (d seeder) world(ctx context.Context) (*pipeline.World, error) {
 	return w, nil
 }
 
-// ingestLocated ingests a gold set's documents as the gold harness does and locates every tagged piece.
-func (d seeder) ingestLocated(ctx context.Context, path string) (*located, error) {
-	s, err := gold.Load(path)
+// ingestLocated makes the gold set of a domain, so that the demo needs no file, ingests its documents as the gold harness does and locates every tagged piece.
+func (d seeder) ingestLocated(ctx context.Context, domain string) (*located, error) {
+	s, err := gold.Generate(domain, gold.Seed)
 	if err != nil {
 		return nil, err
 	}

@@ -35,7 +35,6 @@ FROM ${RUNTIME_IMAGE}
 WORKDIR /app
 COPY --from=build /out/argus /usr/local/bin/argus
 COPY --from=build --chown=65532:65532 /out/data /data
-COPY benchmarks/gold benchmarks/gold
 COPY <<YAML argus.yaml
 addr: ":8080"
 files: /data/files

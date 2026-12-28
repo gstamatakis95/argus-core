@@ -3,8 +3,11 @@
 package adapter
 
 import (
+	"math"
 	"strings"
 	"testing"
+
+	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
 )
 
 // TestModelMap reads the setting form and looks up ids, aliases and the catch-all.
@@ -31,14 +34,36 @@ func TestEmbedModel(t *testing.T) {
 
 // TestPrices matches the longest key, assumes the top price for unknown Claude ids, and takes others on top.
 func TestPrices(t *testing.T) {
-	p := Prices{"claude-opus-5": {5, 25}, "claude-opus-5-5": {4, 20}}
+	p := Prices{"claude-opus-5": {Input: 5, Output: 25}, "claude-opus-5-5": {Input: 4, Output: 20}}
 	if p.Of("anthropic.claude-opus-5-5", false).Input != 4 || p.Of("nope", false).Input != 0 ||
 		p.Of("nope", true).Input != 5 {
 		t.Fatal("price lookup")
 	}
 	got := ClaudePrices.With(map[string][2]float64{"local-model": {1, 2}})
-	if got["local-model"].Output != 2 || got["claude-haiku-5-5"].Input != 0.10 || len(ClaudePrices) != 4 {
+	if got["local-model"].Output != 2 || got["claude-haiku-5-5"].Input != 0.10 || got["claude-opus-5-6"].Input != 4 ||
+		len(ClaudePrices) != 6 {
 		t.Fatalf("%v", got)
+	}
+}
+
+// TestACallCostsWhatItsModelCharges prices cache reads by model and long prompts at their own price.
+func TestACallCostsWhatItsModelCharges(t *testing.T) {
+	own := ClaudePrices.With(map[string][2]float64{"claude-opus-5-6": {40, 200}, "local": {1, 2}})
+	for _, c := range []struct {
+		model                string
+		in, read, write, out int32
+		want                 float64
+	}{
+		{"claude-opus-5-6", 1e5, 1e6, 1e5, 1e5, 4 + 2 + 5 + 20},
+		{"claude-fable-5-2", 0, 1e6, 0, 0, 0.2},
+		{"claude-haiku-5-5", 1e5, 0, 0, 1e5, 0.01 + 0.05},
+		{"claude-haiku-5-5", 1e5, 1e5, 0, 1e5, 0.05 + 0.005 + 0.25},
+		{"local", 0, 1e6, 0, 1e6, 0.1 + 2},
+	} {
+		u := &gatewayv1.Usage{InputTokens: c.in, CacheReadTokens: c.read, CacheWriteTokens: c.write, OutputTokens: c.out}
+		if own.Cost(c.model, u, false); math.Abs(u.CostUsd-c.want) > 1e-9 {
+			t.Errorf("%s costs %v, not %v", c.model, u.CostUsd, c.want)
+		}
 	}
 }
 

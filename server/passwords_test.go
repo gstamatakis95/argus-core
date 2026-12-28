@@ -251,3 +251,39 @@ func TestAHostWithoutPasswordsHasNone(t *testing.T) {
 		t.Errorf("the ways in: %s", w)
 	}
 }
+
+// TestTheFirstPasswordNeedsAnAddressOfItsOwn has the page of a site whose name leads to this machine try the password
+// that every new installation starts with. Another password works at any name.
+func TestTheFirstPasswordNeedsAnAddressOfItsOwn(t *testing.T) {
+	b := house(t, server.Options{Config: server.Config{SignIn: server.SignIn{PublicURL: "https://argus.example.org"}}})
+	at := func(host, password string) (int, int) {
+		ask := func(path, body string, basic bool) int {
+			r, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, b.base+path, strings.NewReader(body))
+			r.Host = host
+			r.Header.Set("Content-Type", "application/json")
+			if basic {
+				r.SetBasicAuth("admin", password)
+			}
+			resp, err := http.DefaultClient.Do(r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_ = resp.Body.Close()
+			return resp.StatusCode
+		}
+		return ask("/sign-in", signIn("admin", password), false), ask(accessCalls+"Me", "{}", true)
+	}
+	for host, open := range map[string]bool{"evil.example.com:8080": false, "evil.example.com.": false,
+		"127.0.0.1.nip.io": false, "localhost:8080": true, "127.0.0.1:8080": true, "[::1]:8080": true, "argus": true,
+		"mac.local:8080": true, "Argus.Example.org": true} {
+		page, call := at(host, "admin")
+		if want := map[bool][2]int{true: {204, 200}, false: {403, 403}}[open]; [2]int{page, call} != want {
+			t.Errorf("admin at %s: %d and %d, want %v", host, page, call, want)
+		}
+	}
+	b.want(204, "/sign-in", signIn("admin", "admin"))
+	b.want(200, accessCalls+"SetPassword", `{"tenant": "default", "password": "new", "currentPassword": "admin"}`)
+	if page, call := at("evil.example.com", "new"); page != 204 || call != 200 {
+		t.Errorf("a password of one's own at another name: %d and %d", page, call)
+	}
+}

@@ -45,8 +45,8 @@ func newLab(t *testing.T) *cloneLab {
 		t.Fatal(err)
 	}
 	t.Cleanup(d.Close)
-	if err := demo.Seed(scope.With(ctx, scope.Default), d, demo.Options{GoldDir: "../../benchmarks/gold",
-		Domain: "saas_support", Alerts: true}); err != nil {
+	if err := demo.Seed(scope.With(ctx, scope.Default), d, demo.Options{Domain: "saas_support",
+		Alerts: true}); err != nil {
 		t.Fatal(err)
 	}
 	_, h := guarded(d)

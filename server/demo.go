@@ -11,8 +11,6 @@ import (
 
 // Demo says what to seed.
 type Demo struct {
-	// GoldDir is the folder of the gold sets (benchmarks/gold in a checkout of argus-core).
-	GoldDir string
 	// Domain is saas_support, insurance_claims, knowledge or temporal.
 	Domain string
 	// Backdate learns each call the day after it took place (temporal only).
@@ -32,6 +30,6 @@ func (s *Server) Seed(ctx context.Context, d Demo) error {
 	if err := s.d.Search.Touch(ctx, scope.Of(ctx)); err != nil {
 		return err
 	}
-	return demo.Seed(ctx, s.d, demo.Options{GoldDir: d.GoldDir, Domain: d.Domain, Backdate: d.Backdate,
+	return demo.Seed(ctx, s.d, demo.Options{Domain: d.Domain, Backdate: d.Backdate,
 		Alerts: !d.NoAlerts, Team: d.Team, Log: d.Log})
 }
