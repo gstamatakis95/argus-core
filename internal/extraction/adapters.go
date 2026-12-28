@@ -9,8 +9,10 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/docs"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/record"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
 )
@@ -55,8 +57,8 @@ func (d StoredDocs) Document(ctx context.Context, id string) (*Document, error) 
 		Period: r.Period, Revision: r.Revision, Stamp: r.Stamp, About: knowledge.AboutDocument(r)}, nil
 }
 
-// Chunks reads a document's passages with their segments. For a store that does not say where a passage lies, it is
-// looked up in the text.
+// Chunks reads a document's passages with their segments, without those that have only fields of a record. For a store
+// that does not say where a passage lies, it is looked up in the text.
 func (d StoredDocs) Chunks(ctx context.Context, id string) ([]Chunk, error) {
 	doc, err := d.R.Get(ctx, id)
 	if err != nil {
@@ -66,6 +68,7 @@ func (d StoredDocs) Chunks(ctx context.Context, id string) ([]Chunk, error) {
 	if err != nil {
 		return nil, err
 	}
+	ps = slices.DeleteFunc(ps, onlyFields)
 	offsets := d.R.Store.Capabilities().Offsets
 	out := make([]Chunk, len(ps))
 	for i, p := range ps {
@@ -87,6 +90,13 @@ func (d StoredDocs) Chunks(ctx context.Context, id string) ([]Chunk, error) {
 		}
 	}
 	return out, nil
+}
+
+// onlyFields tells whether a passage has nothing but fields of a record. They are not read as text: the mapping of the
+// kind of record says which of them are facts (internal/records).
+func onlyFields(p documents.Passage) bool {
+	return len(p.Segments) > 0 && !slices.ContainsFunc(p.Segments,
+		func(s documents.Segment) bool { return s.Kind != record.Kind })
 }
 
 // Hold runs write while the document is there and still has the stamp.

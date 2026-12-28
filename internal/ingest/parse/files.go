@@ -6,14 +6,13 @@ package parse
 import (
 	"cmp"
 	"context"
-	"encoding/json"
+	"fmt"
 	"maps"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf16"
 	"unicode/utf8"
-
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 )
 
 // kinds maps a file extension to what a person would call the file, in the order the readers are listed.
@@ -22,7 +21,7 @@ var kinds = []struct{ Suffix, Name string }{
 	{".xlsm", "Spreadsheet"}, {".csv", "Spreadsheet"}, {".tsv", "Spreadsheet"}, {".md", "Markdown"},
 	{".markdown", "Markdown"}, {".txt", "Text file"}, {".text", "Text file"}, {".html", "Web page"},
 	{".htm", "Web page"}, {".xhtml", "Web page"}, {".vtt", "Call transcript"}, {".srt", "Call transcript"},
-	{".json", "JSON export"},
+	{".json", "JSON"}, {".jsonl", "JSON"}, {".ndjson", "JSON"},
 }
 
 // Supported lists the extensions the readers know, without their dots.
@@ -125,10 +124,23 @@ func titleOf(st string) string {
 	return strip(titleSep.ReplaceAllString(st, " "))
 }
 
-// Bytes reads one file. name decides the format, ref is the stable id of the source (default: the file name). A file
-// that is damaged, or that costs more time or memory than any real one, is refused with an Unreadable error. Only when
-// ctx ends is that error returned instead.
+// Bytes reads one file that holds one document. A file with several records is refused.
 func Bytes(ctx context.Context, name string, data []byte, ref string) (RawDoc, error) {
+	raws, err := All(ctx, name, data, ref)
+	if err != nil {
+		return RawDoc{}, err
+	}
+	if len(raws) > 1 {
+		return RawDoc{}, unreadable(fmt.Sprintf("This file has %d records, and one is asked for here.", len(raws)))
+	}
+	return raws[0], nil
+}
+
+// All reads one file. name decides the format, ref is the stable id of the source (default: the file name). A file
+// with many JSON records becomes a document for each, any other file one. A file that is damaged, or that costs more
+// time or memory than any real one, is refused with an Unreadable error. Only when ctx ends is that error returned
+// instead.
+func All(ctx context.Context, name string, data []byte, ref string) ([]RawDoc, error) {
 	suf, st := strings.ToLower(suffix(name)), stem(name)
 	if ref == "" {
 		ref = baseName(name)
@@ -138,31 +150,40 @@ func Bytes(ctx context.Context, name string, data []byte, ref string) (RawDoc, e
 		if what == "" {
 			what = "Files without an extension"
 		}
-		return RawDoc{}, unreadable(what + " is not a kind of file the reader knows. It reads " +
+		return nil, unreadable(what + " is not a kind of file the reader knows. It reads " +
 			strings.Join(Supported(), ", ") + ".")
 	}
 	if len(data) == 0 {
-		return RawDoc{}, unreadable("This file is empty.")
+		return nil, unreadable("This file is empty.")
 	}
-	raw, err := guarded(ctx, func(l *limits) (RawDoc, error) { return read(l, suf, st, data, ref) })
+	raws, err := guarded(ctx, func(l *limits) ([]RawDoc, error) {
+		if slices.Contains(jsonFiles, suf) {
+			return readJSON(l, Decode(data), ref, st)
+		}
+		raw, err := read(l, suf, st, data, ref)
+		return []RawDoc{raw}, err
+	})
 	if err != nil {
-		return RawDoc{}, err
+		return nil, err
 	}
-	if strip(raw.Body) == "" {
-		return RawDoc{}, unreadable("No text could be read from this file.")
+	for i := range raws {
+		raw := &raws[i]
+		if strip(raw.Body) == "" {
+			return nil, unreadable("No text could be read from this file.")
+		}
+		if raw.Title == "" || raw.Title == raw.SourceRef {
+			raw.Title = cmp.Or(titleOf(st), raw.SourceRef)
+		}
+		meta := map[string]any{}
+		maps.Copy(meta, raw.Meta)
+		meta["format"] = suf[1:]
+		raw.Meta = meta
 	}
-	if raw.Title == "" || raw.Title == raw.SourceRef {
-		raw.Title = cmp.Or(titleOf(st), raw.SourceRef)
-	}
-	meta := map[string]any{}
-	maps.Copy(meta, raw.Meta)
-	meta["format"] = suf[1:]
-	raw.Meta = meta
-	return raw, nil
+	return raws, nil
 }
 
 // formats are the formats Content reads. text is plain text or Markdown.
-var formats = []string{"text", "transcript_json", "vtt", "srt", "transcript_text", "confluence_storage"}
+var formats = []string{"text", "transcript_json", "vtt", "srt", "transcript_text", "confluence_storage", "json"}
 
 // Content reads text in one of the Formats, inside the same budgets as Bytes.
 func Content(ctx context.Context, content, format, ref, title string, meta map[string]any) (RawDoc, error) {
@@ -178,6 +199,8 @@ func Content(ctx context.Context, content, format, ref, title string, meta map[s
 			return transcriptText(l, content, ref, title, meta), nil
 		case "confluence_storage":
 			return confluenceStorage(l, content, ref, title, meta), nil
+		case "json":
+			return recordOf(l, content, ref, title, "", meta)
 		}
 		return RawDoc{}, unreadable("unknown format '" + format + "' (" + strings.Join(formats, ", ") + ")")
 	})
@@ -197,8 +220,6 @@ func read(l *limits, suf, st string, data []byte, ref string) (RawDoc, error) {
 	}
 	text := Decode(data)
 	switch suf {
-	case ".json":
-		return jsonExport(l, text, ref, st)
 	case ".csv", ".tsv":
 		return readCSV(l, text, ref, titleOf(st))
 	case ".vtt", ".srt":
@@ -207,46 +228,4 @@ func read(l *limits, suf, st string, data []byte, ref string) (RawDoc, error) {
 		return readHTML(l, text, ref, "")
 	}
 	return textDoc(l, text, ref, "", map[string]any{}), nil
-}
-
-// jsonExport reads a transcript ({"turns": [...]}) or a page ({"storage": "..."}) exported as JSON.
-func jsonExport(l *limits, text, ref, st string) (RawDoc, error) {
-	l.made(itemPart * jsonValues(text))
-	var v any
-	if err := json.Unmarshal([]byte(text), &v); err != nil {
-		return RawDoc{}, unreadable("This is not valid JSON (" + err.Error() + ").")
-	}
-	d, ok := v.(map[string]any)
-	notExport := unreadable(`This JSON is not a transcript ({"turns": [...]}) or a page ({"storage": "..."}).`)
-	if !ok {
-		return RawDoc{}, notExport
-	}
-	if id := d["id"]; loose.Present(id) {
-		ref = loose.Show(id)
-	}
-	_, hasStorage := d["storage"]
-	if d["source_type"] == "page" || hasStorage {
-		body, ok := d["storage"]
-		if !ok {
-			body = d["body"]
-			if _, has := d["body"]; !has {
-				body = ""
-			}
-		}
-		meta := map[string]any{}
-		for k, x := range d {
-			if k != "storage" && k != "body" && k != "title" {
-				meta[k] = x
-			}
-		}
-		title, has := d["title"]
-		if !has {
-			title = st
-		}
-		return confluenceStorage(l, loose.Show(body), ref, optStr(title), meta), nil
-	}
-	if _, ok := d["turns"].([]any); ok {
-		return transcriptJSON(l, d, ref), nil
-	}
-	return RawDoc{}, notExport
 }

@@ -24,7 +24,7 @@ export function SourcesView({ query }) {
     <${PageHead} title="Sources" lede="The transcripts, pages and files the agents read. Open one to see exactly which words each fact came from.">
       <${GuideButton} parts=${["facts", "entities", "about"]}/><${AddFiles}/><//>
     ${can("sources.upload") && html`<div class="dropzone"><svg width="22" height="22" viewBox="0 0 44 44" aria-hidden="true"><path d="M12 5h14l8 8v26H12z" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"/><path d="M23 34V20m-6 6 6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      <span><b>Drop files anywhere on this window to add them.</b> PDF, Word, slides, spreadsheets, Markdown, text, web pages and call transcripts are read and extracted right away, you correct the result afterwards.</span></div>`}
+      <span><b>Drop files anywhere on this window to add them.</b> PDF, Word, slides, spreadsheets, Markdown, text, web pages, JSON and call transcripts are read and extracted right away, you correct the result afterwards.</span></div>`}
     <${RecentUploads}/>
     <div class="toolbar">
       <form onSubmit=${e => {
@@ -198,6 +198,7 @@ export function DocumentView({ id, query, graph }) {
     const shown = active.size ? order.filter(f => active.has(f)) : order
     return html`<div>
       <${PageHead} title=${doc.title} back=${[["Sources", href("sources")], [typeOf(doc)]]} lede=${`${doc.meta.date || ""}${doc.meta.participants ? " with " + doc.meta.participants.map(p => p.name).join(" and ") : ""}. ${plural(order.length, "fact")} and ${plural(new Set(doc.mentions.map(m => m.entity_id)).size, "entity", "entities")} came from this source.`} meta=${html`${doc.meta.upload && html`<p class="small dim mt1">Added by ${named(doc.meta.upload.by)} as ${doc.meta.upload.name}${doc.meta.pages ? `, ${plural(doc.meta.pages, "page")}` : ""}${doc.meta.hidden_sheets ? `, without ${plural(doc.meta.hidden_sheets, "hidden sheet")}` : ""}${doc.revision > 1 ? `, revision ${doc.revision}` : ""}.${" "}${doc.meta.date_source === "document" ? "Dated by the file itself." : doc.meta.date_source === "file" ? "Dated by when the file was last changed." : "Dated by the day it was added."}</p>`}`}>
+        ${doc.meta.record && html`<a class="btn" href=${href("records", doc.id)}>See its fields</a>`}
         <${GuideButton} parts=${["facts", "entities"]}/>${can("sources.delete") && html`<button class="btn danger" onClick=${() => setRemoving(true)}>Remove this source</button>`}<//>
       ${removing && html`<${Modal} title="Remove this source?" onClose=${() => setRemoving(false)}>
         <p>“${doc.title}” leaves the knowledge base. Facts that rest only on it are retracted, and facts that other sources also support stay. The history keeps what was known before, so earlier points in time still read the same.</p>

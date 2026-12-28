@@ -62,14 +62,14 @@ func (g *Ingest) SyncDirectory(ctx context.Context, dir string) (ids, failed []s
 	ids, failed = []string{}, []string{}
 	named := sync.OnceValue(func() map[string]int { return countNames(root) })
 	for _, name := range names {
-		id, why, err := g.syncFile(ctx, root, name, named)
+		stored, why, err := g.syncFile(ctx, root, name, named)
 		switch {
 		case err != nil:
 			return ids, failed, err
 		case why != nil:
 			failed = append(failed, name+": "+short(why))
 		default:
-			ids = append(ids, id)
+			ids = append(ids, stored...)
 		}
 	}
 	return ids, failed, nil
@@ -87,29 +87,36 @@ func countNames(root *os.Root) map[string]int {
 	return out
 }
 
-// syncFile stores one file. why is the reason when the file itself is at fault, and err stops the whole folder. named
-// counts the files of each name in the folder.
-func (g *Ingest) syncFile(ctx context.Context, root *os.Root, name string, named func() map[string]int) (id string,
+// syncFile stores one file, which is several documents when it has several records. why is the reason when the file
+// itself is at fault, and err stops the whole folder. named counts the files of each name in the folder.
+func (g *Ingest) syncFile(ctx context.Context, root *os.Root, name string, named func() map[string]int) (ids []string,
 	why, err error) {
 	data, err := root.ReadFile(filepath.FromSlash(name))
 	if err != nil {
-		return "", err, nil
+		return nil, err, nil
 	}
-	raw, err := parse.Bytes(ctx, filepath.Base(name), data, name)
+	raws, err := parse.All(ctx, filepath.Base(name), data, name)
 	if ctx.Err() != nil {
-		return "", nil, ctx.Err()
+		return nil, nil, ctx.Err()
 	}
 	if err != nil {
-		return "", err, nil
+		return nil, err, nil
 	}
-	if err := g.takeOver(ctx, raw, named); err != nil {
-		return "", nil, err
+	defer g.changed(ctx)
+	for _, raw := range raws {
+		if err := g.takeOver(ctx, raw, named); err != nil {
+			return nil, nil, err
+		}
+		id, err := g.put(ctx, raw)
+		if permanent(err) {
+			return nil, err, nil
+		}
+		if err != nil {
+			return nil, nil, err
+		}
+		ids = append(ids, id)
 	}
-	id, err = g.Ingest(ctx, raw)
-	if permanent(err) {
-		return "", err, nil
-	}
-	return id, nil, err
+	return ids, nil, nil
 }
 
 // takeOver gives a source its new reference when it was stored under the name of its file only, as every file was

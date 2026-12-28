@@ -11,7 +11,7 @@ var domainRows = []struct {
 }{
 	{"Build the graph", draw.Agent, [][2]string{
 		{"extraction", "learn, then extract"}, {"knowledge", "entities and facts"},
-		{"clusters", "documents that are alike"}}},
+		{"clusters", "alike documents"}, {"records", "many fields"}}},
 	{"Look after it", draw.People, [][2]string{
 		{"registry", "the ontology"}, {"review", "verdicts and teams"}, {"answertests", "right answers"}}},
 	{"React to it", draw.People, [][2]string{

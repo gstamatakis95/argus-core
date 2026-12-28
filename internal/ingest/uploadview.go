@@ -27,6 +27,7 @@ type UploadView struct {
 	Revision   *int64  `json:"revision"`
 	Pages      *int64  `json:"pages"`
 	Chars      *int64  `json:"chars"`
+	Records    *int64  `json:"records"` // how many documents a file with several records became
 	Duplicate  bool    `json:"duplicate"`
 	Error      *string `json:"error"`
 }
@@ -68,7 +69,7 @@ func viewOf(r store.Row) UploadView {
 		By: optStr(p, "by"), At: optStr(r, "started_at"), FinishedAt: optStr(r, "finished_at"),
 		Status: store.Str(r, "status"), Stage: stage, DocID: optStr(s, "doc_id"), Title: optStr(s, "title"),
 		SourceType: optStr(s, "source_type"), Revision: optInt(s, "revision"), Pages: optInt(s, "pages"),
-		Chars: optInt(s, "chars"), Duplicate: store.Bool(s, "duplicate")}
+		Chars: optInt(s, "chars"), Records: optInt(s, "records"), Duplicate: store.Bool(s, "duplicate")}
 	if k := parse.KindOf(store.Str(p, "name")); k != "" {
 		v.Kind = &k
 	}

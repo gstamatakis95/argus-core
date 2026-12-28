@@ -24,6 +24,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/livedocs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/namespaces"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/records"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/review"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/rules"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/search"
@@ -60,6 +61,7 @@ func (d *Domains) Mounts() []rpc.Mount {
 		(&answertests.Handler{S: d.Tests}).Mount,
 		(&livedocs.Handler{S: d.LiveDocs}).Mount,
 		(&clusters.Handler{S: d.Clusters}).Mount,
+		(&records.Handler{S: d.Records}).Mount,
 		func(opts ...connect.HandlerOption) (string, http.Handler) {
 			return rulesv1connect.NewRulesServiceHandler(&rules.Handler{R: d.Rules}, opts...)
 		},

@@ -77,8 +77,8 @@ linters:
         knowledge-layer:
           list-mode: lax
           files:
-            - "**/internal/{knowledge,extraction,registry,review,search,ask,alerts,align,reasoner,rules,clusters}/*.go"
-            - "**/internal/{knowledge,extraction,registry,review,search,ask,alerts,align,reasoner,rules,clusters}/**/*.go"
+            - "**/internal/{knowledge,extraction,registry,review,search,ask,alerts,align,reasoner,rules,clusters,records}/*.go"
+            - "**/internal/{knowledge,extraction,registry,review,search,ask,alerts,align,reasoner,rules,clusters,records}/**/*.go"
           deny:
             - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/ingest
               desc: documents are read through ports/documents, so that another store can take the place of this one

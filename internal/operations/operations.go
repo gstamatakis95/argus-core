@@ -34,6 +34,7 @@ import (
 	_ "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/livedocs/v1"
 	_ "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
 	_ "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/reasoner/v1"
+	_ "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/records/v1"
 	_ "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/registry/v1"
 	_ "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/search/v1"
 	_ "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/settings/v1"

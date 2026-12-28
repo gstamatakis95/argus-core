@@ -13,7 +13,7 @@ var screenJobs = []struct {
 	screens [][2]string
 }{
 	{"Get data in", draw.Source, [][2]string{
-		{"Overview", "what to do next"}, {"Sources", "calls and files"},
+		{"Overview", "what to do next"}, {"Sources, Records", "files and their fields"},
 		{"Connect an agent", "a name and a token"}, {"Automations", "rules that act"}}},
 	{"Check it", draw.People, [][2]string{
 		{"Review", "what to check next"}, {"Inbox", "what waits for you"},

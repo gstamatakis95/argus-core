@@ -1,0 +1,56 @@
+{
+ "gates": [
+  {
+   "gate": "Records are with those of their kind",
+   "hard": true,
+   "key": "sorted",
+   "passed": true,
+   "threshold": "\u003e= 0.95",
+   "value": 1
+  },
+  {
+   "gate": "Fields that name things are found",
+   "hard": true,
+   "key": "things_recall",
+   "passed": true,
+   "threshold": "\u003e= 0.80",
+   "value": 0.8125
+  },
+  {
+   "gate": "Fields proposed as things name things",
+   "hard": false,
+   "key": "things_precision",
+   "passed": true,
+   "threshold": "\u003e= 0.80",
+   "value": 1
+  },
+  {
+   "gate": "Fields that are facts are found",
+   "hard": true,
+   "key": "facts_recall",
+   "passed": true,
+   "threshold": "\u003e= 0.80",
+   "value": 1
+  },
+  {
+   "gate": "Fields proposed as facts are worth it",
+   "hard": false,
+   "key": "facts_precision",
+   "passed": true,
+   "threshold": "\u003e= 0.80",
+   "value": 0.8571428571428571
+  }
+ ],
+ "metrics": {
+  "facts_precision": 0.8571428571428571,
+  "facts_recall": 1,
+  "sorted": 1,
+  "things_precision": 1,
+  "things_recall": 0.8125
+ },
+ "summary": {
+  "hard_gates_passed": true,
+  "passed": 5,
+  "total": 5
+ }
+}

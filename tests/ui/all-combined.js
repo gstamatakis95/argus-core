@@ -7,7 +7,7 @@
 // UI_SEED repeats a walk, and UI_STEPS makes it longer. The seed of a walk is in its output.
 const person = require("./lib/person.js")
 
-const SCREENS = ["overview", "ask", "entities", "facts", "graph", "timeline", "sources", "clusters", "live", "ontology", "glossary", "merge", "standards", "reasoner",
+const SCREENS = ["overview", "ask", "entities", "facts", "graph", "timeline", "sources", "records", "clusters", "live", "ontology", "glossary", "merge", "standards", "reasoner",
   "inbox", "alerts", "discussions", "review", "review?tab=suggestions", "review?tab=conflicts", "review?tab=schema", "proposals", "automations", "quality",
   "trust", "tests", "history", "people", "connect", "guidance"]
 

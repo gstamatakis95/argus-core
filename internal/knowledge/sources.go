@@ -53,7 +53,8 @@ func (k *Knowledge) SourceRevised(ctx context.Context, oldDoc string, d *Documen
 	return nil
 }
 
-// requote points one piece of evidence at the new text, or queues its fact for review.
+// requote points one piece of evidence at the new text, or queues its fact for review. A fact from a field of a record
+// is settled when the new text of the record is written (WriteRecord).
 func (k *Knowledge) requote(ctx context.Context, ev store.Row, d *Document) error {
 	q := store.Str(ev, "quote")
 	if start := documents.Find(d.Body, q); start >= 0 {
@@ -63,6 +64,10 @@ func (k *Knowledge) requote(ctx context.Context, ev store.Row, d *Document) erro
 	}
 	if store.Str(ev, "target_kind") != "assertion" {
 		return nil
+	}
+	a, err := k.get(ctx, Assertions, store.Str(ev, "target_id"))
+	if err != nil || store.Map(a, "features")[RecordFeature] != nil {
+		return err
 	}
 	items, err := k.review.Items(ctx, "")
 	if err != nil {

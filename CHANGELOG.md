@@ -26,6 +26,7 @@ Sign in as `admin` with the password `admin`, and change it before others can re
 - **Facts with a quote**, checked against the source, and with two kinds of time: when it was true, and when Argus learned it
 - **A workbench** in the browser: search, Ask with cited answers, the timeline, the review queue, live documents, automations and alerts
 - **Files and entries**: PDF, Word, slides, Markdown, HTML and calls, tables as CSV, TSV and Excel (.xlsx and .xlsm, up to 10,000 rows a file), and `argus load` for large bodies of dated entries
+- **Documents with many fields**: JSON files and entries of any shape, up to thousands of fields each, filtered by any field, with a mapping for each kind of record that says which fields go to the graph
 - **Clusters**: documents with the same wording or about the same thing, found with or without a model, which you can pin to the graph
 - **Agents over MCP**, which can do what a person can, as far as their role allows, and never override what a person confirmed
 - **People, teams, roles and workspaces**, with passwords, tokens or a sign-in of your own

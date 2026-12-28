@@ -13,6 +13,7 @@ import (
 	"sync"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/record"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
@@ -118,8 +119,12 @@ func (m marks) Marked(ctx context.Context) (map[string]string, error) {
 	return out, nil
 }
 
-// wants tells whether facts are read from a new document without being asked.
+// wants tells whether facts are read from a new document without being asked. A record without prose has nothing to
+// read.
 func wants(ctx context.Context, d documents.Document) bool {
+	if about, ok := record.Of(d.Meta); ok && len(about.Prose) == 0 {
+		return false
+	}
 	switch kset.Effective(ctx).GetExtraction().GetReadNew() {
 	case "all":
 		return true

@@ -1,0 +1,169 @@
+// Records: documents with many fields, such as one big JSON object each. Every field of every record can be searched
+// and filtered as soon as the record is stored, whatever its fields are and without any setup.
+//
+// Records with about the same fields are of one kind. A kind says what of its records belongs in the graph: which
+// fields name things (a host, a user, a rule) and which are facts about the record or about one of those things. Argus
+// proposes that from the fields it sees, and people correct it. It is then applied to every record of the kind, old
+// and new. All other fields stay on the record. A record that fits no kind is searched and filtered all the same.
+//
+// The service needs no language model.
+syntax = "proto3";
+
+package argus.records.v1;
+
+import "argus/common/v1/common.proto";
+
+option go_package = "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/records/v1;recordsv1";
+
+service RecordsService {
+  // FindRecords filters the current records of a namespace by any of their fields.
+  rpc FindRecords(FindRecordsRequest) returns (FindRecordsResponse);
+  // GetFields says which fields the records have, how many records have each, and what is in them.
+  rpc GetFields(GetFieldsRequest) returns (GetFieldsResponse);
+  // GetRecord reads one record with all of its fields.
+  rpc GetRecord(GetRecordRequest) returns (Record);
+  // ListKinds lists the kinds of records with their mappings.
+  rpc ListKinds(ListKindsRequest) returns (ListKindsResponse);
+  // SetKind changes what of a kind goes to the graph, or makes a kind of the records that are like a given one.
+  rpc SetKind(SetKindRequest) returns (SetKindResponse);
+}
+
+// Test is what a filter asks of a field. It holds when one of the values of the field passes.
+enum Test {
+  TEST_UNSPECIFIED = 0;  // is
+  TEST_IS = 1;           // one of the values, letter for letter
+  TEST_IS_NOT = 2;       // none of the values, or the field is not there
+  TEST_CONTAINS = 3;     // one of the values is in it, letter case ignored
+  TEST_FROM = 4;         // the value or more, as a number or a date
+  TEST_UP_TO = 5;        // the value or less, as a number or a date
+  TEST_HAS = 6;          // the field is there
+  TEST_HAS_NOT = 7;      // the field is not there
+}
+
+// Filter is one condition on a field.
+message Filter {
+  string field = 1;  // as GetFields names it, such as host.name or items[].price, empty for any field
+  Test test = 2;
+  repeated string values = 3;
+}
+
+// Value is one field of a record. The path has the places in lists, such as items[0].price.
+message Value {
+  string path = 1;
+  string value = 2;
+}
+
+message Record {
+  string id = 1;  // the id of its document
+  string title = 2;
+  string date = 3;  // when it happened, as the record says, else when it was stored
+  string kind_id = 4;
+  string entity_id = 5;  // what stands for it in the graph, empty when nothing does
+  repeated Value values = 6;
+  int32 fields = 7;  // how many it has
+}
+
+message FindRecordsRequest {
+  argus.common.v1.Scope scope = 1;
+  repeated Filter filters = 2;  // all of them have to hold
+  string kind_id = 3;           // only of this kind, "none" for the records that fit none
+  repeated string columns = 4;  // the fields to return, the first ones of each record when empty
+  argus.common.v1.PageRequest page = 5;
+}
+
+message FindRecordsResponse {
+  repeated Record records = 1;  // the latest first
+  int32 total = 2;
+  argus.common.v1.PageResponse page = 3;
+}
+
+// Shape is what the values of a field look like.
+enum Shape {
+  SHAPE_UNSPECIFIED = 0;
+  SHAPE_TEXT = 1;
+  SHAPE_NUMBER = 2;
+  SHAPE_DATE = 3;
+  SHAPE_YES_NO = 4;
+  SHAPE_PROSE = 5;  // long text, which is read like any document
+}
+
+// Often is a value with the number of records that have it.
+message Often {
+  string value = 1;
+  int32 records = 2;
+}
+
+message Field {
+  string path = 1;
+  Shape shape = 2;
+  int32 records = 3;         // how many of the records looked at have it
+  int32 values = 4;          // how many different values it has in them
+  repeated Often often = 5;  // the most frequent ones
+}
+
+message GetFieldsRequest {
+  argus.common.v1.Scope scope = 1;
+  string kind_id = 2;   // only the records of this kind, "none" for those that fit none
+  string search = 3;    // only fields with this in their name
+}
+
+message GetFieldsResponse {
+  repeated Field fields = 1;  // those that most records have first
+  int32 looked_at = 2;        // the newest records, which the answer is made from
+  int32 left_out = 3;         // fields that are not listed, search finds them
+}
+
+message GetRecordRequest {
+  argus.common.v1.Scope scope = 1;
+  string id = 2;
+}
+
+// Goes is where the value of a field goes. A field without a rule stays on the record.
+enum Goes {
+  GOES_UNSPECIFIED = 0;
+  GOES_THING = 1;  // it names a thing, which is linked to the record
+  GOES_FACT = 2;   // it is a fact
+}
+
+message Rule {
+  string field = 1;
+  Goes goes = 2;
+  string name = 3;    // the class of the thing, or what the fact is called
+  string about = 4;   // for a fact: the field that names the thing it is about, empty for the record itself
+  bool people = 5;    // somebody set this rule, else argus proposed it
+}
+
+// Kind is records with about the same fields and what of them goes to the graph.
+message Kind {
+  string id = 1;
+  string name = 2;        // the class that its records have in the graph
+  string name_field = 3;  // the field that says what a record is called, its title when empty
+  repeated Rule rules = 4;
+  bool active = 5;        // the rules are applied. An inactive kind has nothing in the graph
+  int32 records = 6;
+  int32 waiting = 7;      // records that the rules are yet to be applied to
+  argus.common.v1.Author author = 8;  // who changed it last, argus for a kind it proposed
+  string note = 9;        // why the rules could not be applied, when they could not
+}
+
+message ListKindsRequest {
+  argus.common.v1.Scope scope = 1;
+}
+
+message ListKindsResponse {
+  repeated Kind kinds = 1;  // the one with the most records first
+  int32 records = 2;        // all records
+  int32 unsorted = 3;       // records that fit no kind
+}
+
+message SetKindRequest {
+  argus.common.v1.Scope scope = 1;
+  Kind kind = 2;    // replaces the name, name_field, rules and active of the kind with its id
+  string like = 3;  // instead: make a kind of this record and those like it, with proposed rules
+  argus.common.v1.Author author = 4;
+}
+
+message SetKindResponse {
+  Kind kind = 1;
+  Kind before = 2;  // what it was, to be set again
+}

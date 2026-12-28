@@ -41,8 +41,9 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 <text class="strong" x="36" y="293">knowledge</text>
 <text class="body" x="156" y="293">entities and facts</text>
 <text class="strong" x="36" y="313">clusters</text>
-<text class="body" x="156" y="313">documents that are</text>
-<text class="body" x="156" y="333">alike</text>
+<text class="body" x="156" y="313">alike documents</text>
+<text class="strong" x="36" y="333">records</text>
+<text class="body" x="156" y="333">many fields</text>
 <path class="flow" d="M52 184L52 205"/>
 <path class="head" d="M0 0L-10 -5.5L-10 5.5Z" transform="translate(52 212) rotate(90)"/>
 <rect class="area" x="12" y="372" width="312" height="128" rx="14"/>

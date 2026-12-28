@@ -14,6 +14,7 @@ export const MENU = [
 // the query when several tabs are one screen.
 export const TABS = {
   ontology: [["ontology", "Map"], ["glossary", "Glossary"], ["merge", "Merge"], ["standards", "Standards"], ["reasoner", "Reasoner"]],
+  sources: [["sources", "Documents"], ["records", "Records"]],
   inbox: [["inbox", "For you"], ["alerts", "Alerts"], ["discussions", "Discussions"]],
   review: [["review", "Next"], ["review", "Suggested by agents", { tab: "suggestions" }], ["review", "Conflicts", { tab: "conflicts" }],
     ["review", "Schema changes", { tab: "schema" }], ["proposals", "Proposals"]],

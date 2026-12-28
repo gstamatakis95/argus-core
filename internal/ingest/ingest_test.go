@@ -186,7 +186,7 @@ func TestContentFormats(t *testing.T) {
 		}
 	}
 	_, err := e.g.Content(e.ctx, "x", "docx", "r", "", nil)
-	want := "unknown format 'docx' (text, transcript_json, vtt, srt, transcript_text, confluence_storage)"
+	want := "unknown format 'docx' (text, transcript_json, vtt, srt, transcript_text, confluence_storage, json)"
 	if !errors.Is(err, ErrInvalid) || err.Error() != want {
 		t.Fatalf("unknown format: %v", err)
 	}

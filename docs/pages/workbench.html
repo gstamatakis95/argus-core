@@ -14,6 +14,7 @@
 <tr><td><strong>Graph</strong></td><td>The facts as a picture you can expand</td></tr>
 <tr><td><strong>Timeline</strong></td><td>The graph on another day, played back, and <a href="time.html">what changed since a day you pin</a></td></tr>
 <tr><td><strong>Sources</strong></td><td>Read a call or a file with its facts marked in the text</td></tr>
+<tr><td>Records</td><td><a href="records.html">Documents with many fields</a>, filtered by any of them, and which fields go to the graph</td></tr>
 <tr><td><strong>Clusters</strong></td><td><a href="clusters.html">Documents that belong together</a>, by their wording and by what they are about</td></tr>
 <tr><td><strong>Live documents</strong></td><td>Pages you describe once, <a href="live-documents.html">written from the graph and kept current</a></td></tr>
 <tr><td><strong>Ontology</strong></td><td>The map of kinds and links: rename, move, lock, add</td></tr>
@@ -59,7 +60,8 @@
 <tr><td>PowerPoint (<code>.pptx</code>)</td><td>One section per slide, with its tables. Speaker notes and pictures are not read</td></tr>
 <tr><td>Spreadsheets (<code>.xlsx</code>, <code>.xlsm</code>, <code>.csv</code>, <code>.tsv</code>)</td><td>Every sheet with its tables, up to 10,000 rows a file. See <a href="#spreadsheets">Spreadsheets</a></td></tr>
 <tr><td>Markdown, text, web pages</td><td>Headings, paragraphs, lists and tables. Menus and scripts of a web page are left out</td></tr>
-<tr><td>Call transcripts (<code>.vtt</code>, <code>.srt</code>, <code>.json</code>, or <code>Name: words</code> in a text file)</td><td>Who said what, and when</td></tr>
+<tr><td>Call transcripts (<code>.vtt</code>, <code>.srt</code>, <code>.json</code> with <code>turns</code>, or <code>Name: words</code> in a text file)</td><td>Who said what, and when</td></tr>
+<tr><td>Data (<code>.json</code>, <code>.jsonl</code>, <code>.ndjson</code>)</td><td>Every object with all of its fields. See <a href="records.html">Documents with many fields</a></td></tr>
 </tbody>
 </table>
 <p>Only the text is kept, not the original file. The same file twice is recognised and read once. A changed file with the same name becomes a new revision of the source. Email files, pictures and sound are not read.</p>

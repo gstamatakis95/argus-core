@@ -171,12 +171,13 @@ func (l *limits) again(step func()) {
 
 // guarded runs a reader inside its budgets. A reader that fails in a way nobody foresaw refuses the file too. When the
 // caller's own context ended, its error is returned, because then the file is not to blame.
-func guarded(ctx context.Context, fn func(l *limits) (RawDoc, error)) (raw RawDoc, err error) {
+func guarded[T any](ctx context.Context, fn func(l *limits) (T, error)) (out T, err error) {
 	own, cancel := context.WithTimeout(ctx, maxTime)
 	defer cancel()
 	defer func() {
 		if r := recover(); r != nil {
-			raw, err = RawDoc{}, reasonOf(ctx, r)
+			var none T
+			out, err = none, reasonOf(ctx, r)
 		}
 	}()
 	l := newLimits(own)

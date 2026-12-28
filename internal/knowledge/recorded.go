@@ -1,0 +1,393 @@
+// What the records domain writes: a record is an entity, the things that its fields name are entities linked to it, and
+// some fields are facts. The quote of each fact is the line of its field. Writing the same record again brings the
+// graph in line with it: what the record no longer says, or what its kind no longer puts into the graph, goes, unless
+// another source or a person stands behind it.
+
+package knowledge
+
+import (
+	"context"
+	"maps"
+	"slices"
+
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
+)
+
+// RecordFeature is the feature of a fact that was written from a field of a record. It holds the kind of the record.
+const RecordFeature = "record"
+
+// Itself stands for the record where a fact names one of its things.
+const Itself = -1
+
+// RecordThing is something that a field names.
+type RecordThing struct {
+	ClassID string
+	Name    string
+	At      Span // of the name
+}
+
+// RecordFact is what a field says about the record or about one of its things.
+type RecordFact struct {
+	PropertyID string
+	Subject    int // the place of a thing, or Itself
+	Object     int // the place of the thing that a link leads to, or Itself when Value is what it says
+	Value      string
+	At         Span // of the whole line
+}
+
+// Recorded is what was written for a record, to be compared with the next time.
+type Recorded struct {
+	Entity string   `json:"entity,omitempty"`
+	Things []string `json:"things,omitempty"`
+	Facts  []string `json:"facts,omitempty"`
+}
+
+// RecordIn is a record to write. Without a class nothing of it is to be in the graph.
+type RecordIn struct {
+	DocID     string
+	Older     string // the document that the record was written from before, when that is another one
+	SourceRef string
+	Source    *Document // when the document has a period of its own
+	Kind      string
+	ClassID   string
+	Names     []string // what to call the record, the first one that no other of its class has
+	At        Span     // where its name stands
+	From      string   // since when it holds
+	Changed   string   // for a newer text of the record: since when what is new in it holds
+	Things    []RecordThing
+	Facts     []RecordFact
+	Before    Recorded
+	// Claimed tells whether an entity is another record. One that is none, such as an entity that a text named before
+	// the record came, becomes the entity of this record.
+	Claimed func(ctx context.Context, entity string) (bool, error)
+}
+
+// said is what tells a fact of a record from its others: whom it is about, the property and the line it is read from.
+type said struct{ subject, property, quote string }
+
+// recording is the writing of one record.
+type recording struct {
+	k      *Knowledge
+	in     RecordIn
+	c      *cascade
+	out    Recorded
+	had    map[said]string
+	facts  map[string]store.Row
+	shared map[string]bool // the facts that other documents say too
+	ending []string
+}
+
+// WriteRecord brings the graph in line with a record, in one transaction. A record that people rejected as an entity
+// stays out.
+func (k *Knowledge) WriteRecord(ctx context.Context, in RecordIn, author string) (Recorded, error) {
+	ctx = k.acting(ctx, access.Agent, author, "fields of a record", true)
+	w := &recording{k: k, in: in, had: map[said]string{}, facts: map[string]store.Row{},
+		shared: map[string]bool{}}
+	err := k.st.InTx(ctx, func(ctx context.Context) error {
+		o, err := k.onto(ctx)
+		if err != nil {
+			return err
+		}
+		w.c = newCascade(k, o, in.SourceRef, access.Agent, author, &Removal{})
+		w.c.why = "the record no longer says it"
+		wanted, err := w.entities(ctx, author)
+		if err != nil {
+			return err
+		}
+		if !wanted {
+			w.in.Things, w.in.Facts = nil, nil
+		}
+		return w.write(ctx)
+	})
+	return w.out, err
+}
+
+// write does what is left once the entities are there.
+func (w *recording) write(ctx context.Context) error {
+	if err := w.prior(ctx); err != nil {
+		return err
+	}
+	if err := w.leave(ctx); err != nil {
+		return err
+	}
+	for _, f := range w.in.Facts {
+		if err := w.fact(ctx, f); err != nil {
+			return err
+		}
+	}
+	for _, id := range w.ending {
+		if err := w.end(ctx, id); err != nil {
+			return err
+		}
+	}
+	if err := w.mentions(ctx); err != nil {
+		return err
+	}
+	return w.c.finish(ctx)
+}
+
+// entities finds or adds the entity of the record and those of its things. It is false when the record is not to be in
+// the graph.
+func (w *recording) entities(ctx context.Context, author string) (bool, error) {
+	if w.in.ClassID == "" {
+		return false, nil
+	}
+	id, err := w.itself(ctx, author)
+	if err != nil || id == "" {
+		return false, err
+	}
+	w.out.Entity = id
+	for _, t := range w.in.Things {
+		id, _, err := w.k.ResolveEntity(ctx, NewEntity{ClassID: t.ClassID, Name: t.Name, Origin: access.Agent,
+			Author: author})
+		if err != nil {
+			return false, err
+		}
+		w.out.Things = append(w.out.Things, id)
+	}
+	return true, nil
+}
+
+// itself is the entity of the record. One that is there gets the class and the name that the record has now, unless a
+// person settled them. It is empty when people rejected the entity.
+func (w *recording) itself(ctx context.Context, author string) (string, error) {
+	if w.in.Before.Entity != "" {
+		e, err := w.k.Entity(ctx, w.in.Before.Entity)
+		if err != nil {
+			return "", err
+		}
+		if e != nil {
+			return w.renewed(ctx, e)
+		}
+	}
+	if id, err := w.adopted(ctx); err != nil || id != "" {
+		return id, err
+	}
+	name, err := w.name(ctx, "")
+	if err != nil {
+		return "", err
+	}
+	return w.k.AddEntity(ctx, NewEntity{ClassID: w.in.ClassID, Name: name, Origin: access.Agent, Author: author})
+}
+
+// adopted is the entity with the best name of the record, when it is there and no other record is it.
+func (w *recording) adopted(ctx context.Context) (string, error) {
+	if len(w.in.Names) == 0 || w.in.Claimed == nil {
+		return "", nil
+	}
+	same, err := w.sameName(ctx, w.in.Names[0])
+	if err != nil || len(same) == 0 {
+		return "", err
+	}
+	id := store.Str(same[0], "id")
+	claimed, err := w.in.Claimed(ctx, id)
+	if err != nil || claimed {
+		return "", err
+	}
+	return id, nil
+}
+
+// sameName are the active entities of the class with a name.
+func (w *recording) sameName(ctx context.Context, name string) ([]store.Row, error) {
+	rows, err := w.k.rows(ctx, Entities, expr.And(expr.Eq("norm", textutil.NormName(name)),
+		expr.Eq("class_id", w.in.ClassID), expr.Eq("status", "active")))
+	return named(rows, name), err
+}
+
+// renewed brings the entity of a record up to date.
+func (w *recording) renewed(ctx context.Context, e store.Row) (string, error) {
+	id, status := store.Str(e, "id"), store.Str(e, "status")
+	if status != "active" && status != "orphaned" {
+		return "", nil
+	}
+	vals := store.Row{}
+	if status == "orphaned" {
+		vals["status"] = "active"
+	}
+	if !store.Bool(e, "locked") && id == w.in.Before.Entity {
+		name, err := w.name(ctx, id)
+		if err != nil {
+			return "", err
+		}
+		if name != store.Str(e, "name") {
+			vals["name"], vals["norm"] = name, textutil.NormName(name)
+		}
+		if w.in.ClassID != store.Str(e, "class_id") {
+			vals["class_id"] = w.in.ClassID
+		}
+	}
+	if len(vals) == 0 {
+		return id, nil
+	}
+	_, err := w.k.update(ctx, Entities, expr.Eq("id", id), vals)
+	return id, err
+}
+
+// name is the first name that no other active entity of the class has.
+func (w *recording) name(ctx context.Context, self string) (string, error) {
+	for _, n := range w.in.Names {
+		same, err := w.sameName(ctx, n)
+		if err != nil {
+			return "", err
+		}
+		if !slices.ContainsFunc(same, func(r store.Row) bool { return store.Str(r, "id") != self }) {
+			return n, nil
+		}
+	}
+	return w.in.DocID, nil
+}
+
+// prior reads the facts that were written for the record before, by what they say.
+func (w *recording) prior(ctx context.Context) error {
+	if len(w.in.Before.Facts) == 0 {
+		return nil
+	}
+	rows, err := w.k.rows(ctx, Assertions, expr.In("id", w.in.Before.Facts...))
+	if err != nil {
+		return err
+	}
+	evs, err := w.k.rows(ctx, Evidence, expr.In("target_id", w.in.Before.Facts...))
+	if err != nil {
+		return err
+	}
+	for _, r := range rows {
+		w.facts[store.Str(r, "id")] = r
+	}
+	for _, e := range evs {
+		id, doc := store.Str(e, "target_id"), store.Str(e, "doc_id")
+		if doc != w.in.DocID && doc != w.in.Older {
+			w.shared[id] = true
+		}
+		if a := w.facts[id]; a != nil {
+			w.had[said{store.Str(a, "subject_id"), store.Str(a, "property_id"), store.Str(e, "quote")}] = id
+		}
+	}
+	return nil
+}
+
+// entity is the entity at a place of the things, or that of the record.
+func (w *recording) entity(at int) string {
+	if at == Itself {
+		return w.out.Entity
+	}
+	return w.out.Things[at]
+}
+
+// said is what a fact to write says.
+func (w *recording) said(f RecordFact) said {
+	return said{w.entity(f.Subject), f.PropertyID, f.At.Quote}
+}
+
+// leave takes away the facts that are no longer to be there. What a newer text of the record no longer says did hold
+// until that text came, so it ends then, once the values that follow it are written. What other documents say too
+// stays.
+func (w *recording) leave(ctx context.Context) error {
+	still := map[string]bool{}
+	for _, f := range w.in.Facts {
+		still[w.had[w.said(f)]] = true
+	}
+	for _, id := range w.in.Before.Facts {
+		a := w.facts[id]
+		if a == nil || still[id] || store.Bool(a, "locked") || store.Str(a, "origin") != access.Agent {
+			continue
+		}
+		if vf := store.Str(a, "valid_from"); w.in.Changed != "" && !w.shared[id] && vf != "" && vf < w.in.Changed {
+			w.ending = append(w.ending, id)
+			continue
+		}
+		if _, err := w.k.st.Delete(w.k.ctx(ctx), Evidence, expr.And(expr.Eq("target_id", id),
+			expr.In("doc_id", w.in.DocID, w.in.Older))); err != nil {
+			return err
+		}
+		if err := w.c.fact(ctx, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// fact writes one fact. One that was written before only gets its evidence back when that is missing.
+func (w *recording) fact(ctx context.Context, f RecordFact) error {
+	if id := w.had[w.said(f)]; id != "" {
+		w.out.Facts = append(w.out.Facts, id)
+		return w.k.addMissing(ctx, id, []Span{f.At})
+	}
+	from := w.in.From
+	if w.in.Changed != "" {
+		from = w.in.Changed
+	}
+	in := FactIn{SubjectID: w.entity(f.Subject), PropertyID: f.PropertyID, ValidFrom: from, Confidence: 1,
+		Features: map[string]any{RecordFeature: w.in.Kind}, Evidence: []Span{f.At}, Source: w.in.Source}
+	if f.Object == Itself {
+		in.Value = f.Value
+	} else {
+		in.ObjectID = w.entity(f.Object)
+	}
+	id, err := w.k.WriteFact(ctx, in, WriteStats{})
+	if err == nil && id != "" {
+		w.out.Facts = append(w.out.Facts, id)
+	}
+	return err
+}
+
+// end ends a fact that the record said until its newer text, unless a later value ended it already.
+func (w *recording) end(ctx context.Context, id string) error {
+	a, err := w.k.get(ctx, Assertions, id)
+	if err != nil || store.Str(a, "status") != "committed" {
+		return err
+	}
+	_, err = w.k.closeAt(ctx, id, w.in.Changed, "the record no longer says it", "", "")
+	return err
+}
+
+// mentions brings the places where the document names entities in line.
+func (w *recording) mentions(ctx context.Context) error {
+	want := map[string]Span{}
+	for i, id := range w.out.Things {
+		if _, ok := want[id]; !ok {
+			want[id] = w.in.Things[i].At
+		}
+	}
+	if w.out.Entity != "" {
+		want[w.out.Entity] = w.in.At
+	}
+	var gone []string
+	for _, id := range append(slices.Clone(w.in.Before.Things), w.in.Before.Entity) {
+		if _, ok := want[id]; !ok && id != "" {
+			gone = append(gone, id)
+			w.c.ents[id] = true
+		}
+	}
+	if len(gone) > 0 {
+		if _, err := w.k.st.Delete(w.k.ctx(ctx), Mentions, expr.And(expr.Eq("doc_id", w.in.DocID),
+			expr.In("entity_id", gone...))); err != nil {
+			return err
+		}
+	}
+	have, err := w.k.st.Distinct(ctx, Mentions, expr.Eq("doc_id", w.in.DocID), "entity_id")
+	if err != nil {
+		return err
+	}
+	var rows []store.Row
+	for _, id := range slices.Sorted(maps.Keys(want)) {
+		if sp := want[id]; !have[id] {
+			rows = append(rows, store.Row{"doc_id": w.in.DocID, "start": sp.Start, "end": sp.End, "text": sp.Quote,
+				"entity_id": id, "class_id": w.classOf(id)})
+		}
+	}
+	if len(rows) == 0 {
+		return nil
+	}
+	return w.k.st.InsertMany(w.k.ctx(ctx), Mentions, rows)
+}
+
+// classOf is the class that an entity of the record was written with.
+func (w *recording) classOf(id string) string {
+	if i := slices.Index(w.out.Things, id); i >= 0 && id != w.out.Entity {
+		return w.in.Things[i].ClassID
+	}
+	return w.in.ClassID
+}

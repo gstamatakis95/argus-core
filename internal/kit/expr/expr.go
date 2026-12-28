@@ -8,7 +8,7 @@ import "sort"
 // Row is one row: column name to value. Values are nil, string, int64, float64, bool, or decoded JSON.
 type Row = map[string]any
 
-// Expr is a filter over rows: one of Cmp, Null, OneOf, Junction or Negation.
+// Expr is a filter over rows: one of Cmp, Null, OneOf, Listed, Junction or Negation.
 type Expr interface {
 	Match(r Row) bool
 }

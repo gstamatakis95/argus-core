@@ -22,6 +22,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/livedocs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/llmgateway"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/reasoner"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/records"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/review"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/rules"
@@ -56,6 +57,7 @@ func schemas() []schema {
 		{answertests.Schema, []fs.FS{base, answertests.Migrations()}},
 		{livedocs.Schema, []fs.FS{base, livedocs.Migrations()}},
 		{clusters.Schema, []fs.FS{base, clusters.Migrations()}},
+		{records.Schema, []fs.FS{base, records.Migrations()}},
 	}
 }
 

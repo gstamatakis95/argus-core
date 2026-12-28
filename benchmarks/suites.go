@@ -75,6 +75,8 @@ var suites = append([]*suite{
 		quick: true, run: runReferences, baseline: fixed("references.json")},
 	{name: "clusters", about: "reports of one error and notes on one subject end up together, without a model",
 		quick: true, run: runClusters, baseline: fixed("clusters.json")},
+	{name: "records", about: "JSON records of several kinds: sorted by their fields, and which fields go to the graph",
+		quick: true, run: runRecords, baseline: fixed("records.json")},
 	{name: "search", about: "what answers a question is at the top, with and without a reranker", quick: true,
 		run: runSearch, baseline: fixed("search.json")},
 	{name: "alignment", about: "matching the ontology to schema.org and FIBO", quick: true, run: runAlignment,
@@ -128,6 +130,11 @@ func runReferences(ctx context.Context, j *job) (M, error) {
 // runClusters groups the invented reports and notes.
 func runClusters(ctx context.Context, j *job) (M, error) {
 	return evals.RunClusters(ctx, j.env)
+}
+
+// runRecords sorts invented records.
+func runRecords(_ context.Context, _ *job) (M, error) {
+	return evals.RunRecords()
 }
 
 // runSearch asks the questions of both gold sets.

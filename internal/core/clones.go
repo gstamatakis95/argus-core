@@ -190,6 +190,7 @@ func (d *Domains) openNamespaces(context.Context, Options) error {
 		storePart{name: "alerts", st: d.Alerts.Store(), passive: true},
 		storePart{name: "livedocs", st: d.LiveDocs.Home, passive: true, after: livedocs.CloseCloned},
 		storePart{name: "clusters", st: d.Clusters.Home, passive: true},
+		storePart{name: "records", st: d.Records.Home, passive: true},
 		storePart{name: "align", st: d.Aligner.St, passive: true},
 		timedPart{name: "reasoner", first: d.Reasoner.Store.First, clone: d.Reasoner.Store.Clone,
 			erase: d.Reasoner.Store.Erase},
