@@ -1,0 +1,3 @@
+The text starts in the middle of a table. The header row of that table, which names the columns of the rows at the top of the text, is:
+{header}
+Quote the rows of the text, not this header.

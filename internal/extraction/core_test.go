@@ -54,8 +54,9 @@ func TestObjectReferredToWithoutItsNameIsGrounded(t *testing.T) {
 		return &RawFact{Subject: "Speaker 1", Predicate: pred, Object: obj, HasObject: true, Quote: quote, Start: a,
 			End: b}
 	}
-	kept, dropped := ground(text, &Extraction{Facts: []*RawFact{mk("parent is", "Speaker 2", "Hi, Mom.", 11, 19),
-		mk("parent is", "Speaker 9", "Hi, Mom.", 11, 19), mk("friend of", "Ross", "Hi, Mom.", 11, 19),
+	kept, dropped := ground(Chunk{Text: text}, &Extraction{Facts: []*RawFact{
+		mk("parent is", "Speaker 2", "Hi, Mom.", 11, 19), mk("parent is", "Speaker 9", "Hi, Mom.", 11, 19),
+		mk("friend of", "Ross", "Hi, Mom.", 11, 19),
 		mk("friend of", "Ross", "This is my friend.", 20, 38)}})
 	var got []string
 	for _, f := range kept.Facts {
@@ -74,8 +75,8 @@ func TestANumberIsGroundedHoweverItsThousandsAreWritten(t *testing.T) {
 		dropped      int
 	}{{"Acme zahlt 1.500.000 Euro.", "1500000", 0}, {"Acme pays 1,500,000 euros.", "1500000", 0},
 		{"Acme pays 1500000 euros.", "1.500.000", 0}, {"Acme pays 1.5 euros.", "15", 1}} {
-		_, dropped := ground(c.quote, &Extraction{Facts: []*RawFact{{Subject: "Acme", Predicate: "pays", Value: c.value,
-			Quote: c.quote, End: rlen(c.quote)}}})
+		_, dropped := ground(Chunk{Text: c.quote}, &Extraction{Facts: []*RawFact{{Subject: "Acme", Predicate: "pays",
+			Value: c.value, Quote: c.quote, End: rlen(c.quote)}}})
 		if dropped != c.dropped {
 			t.Errorf("%s from %q: %d dropped", c.value, c.quote, dropped)
 		}

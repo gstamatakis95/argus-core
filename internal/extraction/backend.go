@@ -66,9 +66,10 @@ type TypeHint struct {
 }
 
 // Extraction is what a backend read from one chunk. Failed says that it gave no usable answer, which is not the same
-// as a chunk that says nothing.
+// as a chunk that says nothing. Dropped counts the facts left out because their quote is not in the chunk.
 type Extraction struct {
 	Failed   bool
+	Dropped  int
 	Mentions []Mention
 	Facts    []*RawFact
 	Hints    []TypeHint
@@ -144,17 +145,19 @@ type Usage struct {
 	CacheHits    int     `json:"cache_hits"`
 }
 
-// Chunk is one chunk of a document as a backend reads it. Segment offsets are relative to the chunk.
+// Chunk is one chunk of a document as a backend reads it. Segment offsets are relative to the chunk. TableHeader is the
+// header row of the table that the chunk starts in the middle of, empty when it does not.
 type Chunk struct {
-	ID         string
-	DocID      string
-	Idx        int
-	Start      int
-	End        int
-	Text       string
-	SourceType string
-	Segments   []Segment
-	DocMeta    map[string]any
+	ID          string
+	DocID       string
+	Idx         int
+	Start       int
+	End         int
+	Text        string
+	TableHeader string
+	SourceType  string
+	Segments    []Segment
+	DocMeta     map[string]any
 }
 
 // Segment is a turn, section or table inside a chunk.
