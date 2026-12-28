@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"time"
 
+	"connectrpc.com/connect"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
@@ -128,7 +129,7 @@ func alone(ctx context.Context, tx db.Tx, sc scope.Scope) error {
 func (s *Store) Save(ctx context.Context, sc scope.Scope, st *settingsv1.Settings, merge bool,
 	by *commonv1.Author) (*Version, error) {
 	if st == nil {
-		return nil, errors.New("settings are required")
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("settings are required"))
 	}
 	return s.Change(ctx, sc, by, func(body *settingsv1.Settings) {
 		if !merge {

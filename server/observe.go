@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/gstamatakis95/argus-core/internal/kit/rpc"
+	"github.com/gstamatakis95/argus-core/internal/rest"
 	"github.com/gstamatakis95/argus-core/ports/telemetry"
 )
 
@@ -73,6 +74,17 @@ func observe(next http.Handler, accessLog bool) http.Handler {
 			finish(r.Method, routeName(*route), id, outcome(r.Context(), rec.code), start, accessLog)
 		}()
 		next.ServeHTTP(rec, r.WithContext(ctx))
+	})
+}
+
+// hardened tells browsers what no page of Argus needs: to guess the type of an answer, to be shown inside a page of
+// another site, to load a plug-in, or to have its links start elsewhere. A handler that is stricter says so itself.
+func hardened(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Referrer-Policy", "same-origin")
+		w.Header().Set("Content-Security-Policy", rest.PagePolicy)
+		next.ServeHTTP(w, r)
 	})
 }
 

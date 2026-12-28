@@ -163,6 +163,9 @@ func makeBrief(kb *KB, rng *seeded.Rand, pid, focus, date string) *Document {
 		{kind: "p", pieces: extra}})
 }
 
+// Seed is the one that the committed sets in benchmarks/gold are made from.
+const Seed = 7
+
 // Generate makes the gold set of a domain from a seed, with 48 calls and 14 briefs.
 func Generate(domain string, seed int) (*Set, error) {
 	s := loadSeeds()

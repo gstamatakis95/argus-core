@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -441,5 +442,23 @@ func TestCallerWhoLeavesIsNoServerError(t *testing.T) {
 	left := mem.Total("argus.http.requests", map[string]string{"status_class": "4xx"})
 	if broken := mem.Total("argus.http.requests", map[string]string{"status_class": "5xx"}); left != 1 || broken != 1 {
 		t.Errorf("%v requests given up and %v broken, want 1 of each", left, broken)
+	}
+}
+
+// TestBrowsersAreToldWhatNoPageNeeds reads the headers of the workbench, with and without scripts of the host, of a
+// guide and of an answer.
+func TestBrowsersAreToldWhatNoPageNeeds(t *testing.T) {
+	for head, own := range map[string]bool{"": true, "<script>1</script>": false} {
+		h := open(t, "memory://headers"+strconv.FormatBool(own), server.Options{Head: head}).Handler()
+		for path, scripts := range map[string]bool{"/": own, "/docs/": false, "/health": false} {
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil))
+			policy := w.Header().Get("Content-Security-Policy")
+			if !strings.Contains(policy, "frame-ancestors 'self'") ||
+				strings.Contains(policy, "script-src") != scripts ||
+				w.Header().Get("X-Content-Type-Options") != "nosniff" {
+				t.Errorf("%s with head %q: %v", path, head, w.Header())
+			}
+		}
 	}
 }

@@ -76,12 +76,14 @@ func TestCopyOfTheWorkbench(t *testing.T) {
 	if err := write(app, dir, "http://127.0.0.1:1"); err != nil {
 		t.Fatal(err)
 	}
-	page, err := os.ReadFile(filepath.Join(dir, "index.html"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(page), "http://127.0.0.1:1") {
-		t.Error("the page does not know where to report to")
+	for file, want := range map[string]string{"index.html": "/app/js/report.js", "js/report.js": "http://127.0.0.1:1"} {
+		text, err := os.ReadFile(filepath.Join(dir, file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(text), want) {
+			t.Errorf("%s does not name %s", file, want)
+		}
 	}
 	if all, err := controls(app); err != nil || len(all) < 1000 {
 		t.Errorf("%d controls in the workbench, %v", len(all), err)

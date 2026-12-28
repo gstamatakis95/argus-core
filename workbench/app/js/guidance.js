@@ -101,7 +101,7 @@ function PartEditor({ p, id, onSaved }) {
     setOnly(!!own.replace)
   }, [own.text, own.replace])
   useTeam()
-  const mayEdit = can("steward"), said = !!(own.text || own.replace), off = (p.steps_off || []).length === (p.steps || []).length
+  const mayEdit = can("settings.manage"), said = !!(own.text || own.replace), off = (p.steps_off || []).length === (p.steps || []).length
   const save = async (text, replace, done) => {
     setBusy(true)
     const r = await act(() => api(`/ui/guidance/${p.part}`, { method: "PUT", body: { text, replace } }), done)

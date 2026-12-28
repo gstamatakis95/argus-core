@@ -204,7 +204,7 @@ func (s *Server) Handler() http.Handler {
 	}
 	h = traced(h)
 	ops.Serve = h
-	return observe(operations.Arriving(h), s.o.AccessLog)
+	return observe(hardened(operations.Arriving(h)), s.o.AccessLog)
 }
 
 // routes serves everything without what a host puts around it. One guard answers for all of it.
@@ -225,7 +225,7 @@ func (s *Server) routes(ops *operations.Set) http.Handler {
 	srv.Mux.HandleFunc("GET /readyz", s.ready)
 	pages := signin.Pages{Access: s.d.Access, Public: s.o.Config.SignIn.PublicURL, Lasts: sessionFor}
 	pages.Register(srv.Mux)
-	return signin.Protect(s.who.Wrap(srv.Mux))
+	return signin.Protect(s.who.Wrap(srv.Mux), s.o.Config.SignIn.PublicURL)
 }
 
 // sessionFor is how long somebody who signed in with a browser stays so.
