@@ -50,5 +50,5 @@ argus demo --set telemetry=otlp
 telemetry.Configure(cfg.Telemetry)
 </code></pre>
 <p>Two more interfaces are optional. <code>telemetry.Requests</code> traces requests, and <code>telemetry.Tracer</code> hands a trace on to another request. A host that wants OpenTelemetry calls <code>otlp.Register</code> from <code>ports/telemetry/otlp</code>.</p>
-<p>To monitor the browser as well, pass the script of your service as <code>server.Options.Head</code>. Core puts it into the head of the workbench page. A host that serves the files itself calls <code>workbench.WithHead</code>.</p>
+<p>To monitor the browser as well, pass the script of your service as <code>server.Options.Head</code>. Core puts it into the head of the workbench page. A host that serves the files itself calls <code>workbench.WithHead</code>. Without <code>Head</code> the page tells the browser to run no script but its own. With it that rule is left out, so pass only scripts you trust.</p>
 <p><a href="https://github.com/gstamatakis95/argus-platform">argus-platform</a> does both of these for Datadog, with dashboards and alerts.</p>
