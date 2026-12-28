@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gstamatakis95/argus-core/internal/kit/docs"
 	"github.com/gstamatakis95/argus-core/internal/kit/loose"
 	"github.com/gstamatakis95/argus-core/internal/knowledge"
 	"github.com/gstamatakis95/argus-core/internal/knowledge/factview"
@@ -169,7 +170,8 @@ func sameCard(a, b Citation) bool {
 	return a.Text == b.Text && a.ValidFrom == b.ValidFrom && a.ValidTo == b.ValidTo
 }
 
-// passage cites a source passage around the first of the words it contains.
+// passage cites a source passage around the first of the words it contains, with the header row of the table that the
+// words lie in.
 func (c *cites) passage(r map[string]any, words []string) int {
 	text := s(r["text"])
 	runes := []rune(text)
@@ -196,8 +198,19 @@ func (c *cites) passage(r map[string]any, words []string) int {
 	c.list = append(c.list, Citation{N: len(c.list) + 1, Kind: "passage", Role: "context", ID: s(r["id"]),
 		Text: orStr(title, "source"), Evidence: []Quote{{Quote: snip, DocID: s(r["doc_id"]),
 			DocTitle: loose.Text(title),
-			Start:    start + a, End: start + min(len(runes), a+300)}}, EvidenceCount: 1})
+			Start:    start + a, End: start + min(len(runes), a+300), Context: loose.Text(columnsAt(r, a))}},
+		EvidenceCount: 1})
 	return len(c.list)
+}
+
+// columnsAt is the header row of the table that a place in a passage lies in, also when the table began before the
+// passage did.
+func columnsAt(r map[string]any, at int) string {
+	above := s(r["table_header"])
+	if above != "" {
+		above += "\n"
+	}
+	return docs.HeaderAbove(above+s(r["text"]), len([]rune(above))+at)
 }
 
 // intOf reads a number as an int.

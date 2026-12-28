@@ -66,18 +66,6 @@ func TestADroppedQuoteIsCounted(t *testing.T) {
 	}
 }
 
-// TestHeaderAbove finds the header of the table that a position lies in, and none where a table starts or ended.
-func TestHeaderAbove(t *testing.T) {
-	const head = "| Account | Plan |"
-	body := "Pläne\n\n" + head + "\n| --- | --- |\n| Acme | Summit |\n| Beta | Apex |\n\nThe end.\n"
-	for at, want := range map[string]string{head: "", "| ---": head, "| Beta": head, "Apex": head, "The end": "",
-		"Pläne": ""} {
-		if got := headerAbove(body, find(body, at, 0)); got != want {
-			t.Errorf("at %q: %q", at, got)
-		}
-	}
-}
-
 // TestAModelIsToldTheHeaderOfALongTable names the columns to the reader and to the check of a fact in a later part of a
 // table, and says nothing of a table otherwise.
 func TestAModelIsToldTheHeaderOfALongTable(t *testing.T) {

@@ -23,6 +23,9 @@ func present(kind string, d Doc) map[string]any {
 	case "chunks":
 		out = map[string]any{"kind": "passage", "id": d["id"], "label": d["title"], "text": d["text"],
 			"doc_id": d["doc_id"], "start": d["start"], "end": d["end"], "source_type": d["source_type"]}
+		if h := d.Str("table_header"); h != "" {
+			out["table_header"] = h
+		}
 	case "schema":
 		text := d.Str("definition")
 		if text == "" {

@@ -520,7 +520,7 @@ func budget(rows []map[string]any, tokens int) ([]map[string]any, int) {
 	used := 0
 	kept := []map[string]any{}
 	for _, r := range rows {
-		cost := max(1, len([]rune(str(r["text"])+str(r["label"])))/4)
+		cost := max(1, len([]rune(str(r["text"])+str(r["table_header"])+str(r["label"])))/4)
 		if len(kept) > 0 && used+cost > tokens {
 			break
 		}

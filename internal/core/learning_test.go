@@ -6,17 +6,20 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 	"testing"
 
 	"google.golang.org/protobuf/proto"
 
 	settingsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1"
+	"github.com/gstamatakis95/argus-core/internal/ask"
 	"github.com/gstamatakis95/argus-core/internal/extraction"
 	"github.com/gstamatakis95/argus-core/internal/kit/config"
 	"github.com/gstamatakis95/argus-core/internal/kit/db/dbtest"
 	"github.com/gstamatakis95/argus-core/internal/kit/docs"
 	"github.com/gstamatakis95/argus-core/internal/kit/scope"
+	"github.com/gstamatakis95/argus-core/internal/search"
 )
 
 // TestLearnFromTwice queues the reading of one document twice.
@@ -84,5 +87,37 @@ func TestEveryPartOfALongTableIsReadWithItsHeader(t *testing.T) {
 	}
 	if want := map[string]int{"ticket account": rows, "ticket priority": rows}; !maps.Equal(got, want) {
 		t.Errorf("read %v, want %v", got, want)
+	}
+	showsColumns(ctx, t, d, fmt.Sprintf("TCK-%d", 1000+rows-1))
+}
+
+// showsColumns finds a word of the last part of a table, with a search and with a question, and wants the names of the
+// columns beside it.
+func showsColumns(ctx context.Context, t *testing.T, d *Domains, word string) {
+	t.Helper()
+	const head = "| Ticket | Account | Priority |"
+	b, err := d.Search.For(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found, err := b.Search(ctx, search.Request{Q: word, Kinds: []string{"chunks"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rs, _ := found["results"].([]map[string]any); len(rs) == 0 || rs[0]["table_header"] != head {
+		t.Errorf("searching %s finds %v", word, rs)
+	}
+	asker, err := d.Asker(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := asker.Ask(ctx, ask.Request{Question: "What is the priority of " + word + "?", Mode: "rules"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(a.Citations, func(c ask.Citation) bool {
+		return strings.Contains(c.Evidence[0].Quote, word) && string(c.Evidence[0].Context) == head
+	}) {
+		t.Errorf("asking about %s cites %+v", word, a.Citations)
 	}
 }

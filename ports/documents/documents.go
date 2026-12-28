@@ -86,7 +86,8 @@ type Segment struct {
 	Meta    map[string]any
 }
 
-// Passage is a span of a document small enough to be read or ranked by itself.
+// Passage is a span of a document small enough to be read or ranked by itself. A store leaves TableHeader empty. The
+// reader of the knowledge layer (internal/kit/docs) fills it in, for whatever store there is.
 type Passage struct {
 	ID       string
 	DocID    string
@@ -95,6 +96,8 @@ type Passage struct {
 	End      int
 	Text     string
 	Segments []Segment // the segments it overlaps, cut to it
+
+	TableHeader string // the header row of a table that began before the passage and goes on in it
 }
 
 // The orders List knows.

@@ -40,20 +40,6 @@ func tableStart(text string, lineStart int) int {
 	return pos
 }
 
-// headerAbove is the header row of the table that a position lies in, empty outside a table and where one starts.
-func headerAbove(body string, pos int) string {
-	a, _ := lineAt(body, pos)
-	if sl(body, a, a+1) != "|" {
-		return ""
-	}
-	top := tableStart(body, a)
-	if top == pos {
-		return ""
-	}
-	_, end := lineAt(body, top)
-	return strings.TrimSpace(sl(body, top, end))
-}
-
 // contextOf is what a reader needs before a quote to resolve "we", "they" and a table row: the preceding text, and
 // for a table row the header line of its table.
 func contextOf(ch Chunk, start int) string {
