@@ -1,0 +1,42 @@
+/* Clusters. Loaded by js/clusters.js. A measure is a number with a short bar, so that a column can be read at a glance. */
+.cl-settings { display: grid; grid-template-columns: repeat(2, minmax(14rem, 1.5fr)) repeat(2, minmax(11rem, 1fr)); gap: 1rem 2.5rem; align-items: start; }
+.cl-slider label { display: grid; gap: .375rem; font-size: var(--t-sm); color: var(--ink-2); } .cl-slider b { color: var(--ink); }
+.cl-slider input { width: 100%; margin: 0; min-height: 1.5rem; accent-color: var(--blue); }
+.cl-ends { display: flex; justify-content: space-between; }
+.cl-field { display: grid; gap: .375rem; font-size: var(--t-sm); color: var(--ink-2); justify-items: start; } .cl-field input { width: 7rem; }
+.cl-only { color: var(--ink); }
+
+.cl-scroll { overflow-x: auto; }
+.cl-scroll table.list th { position: static; }
+.cl-table .cl-num { width: 9rem; white-space: nowrap; }
+.cl-table .cl-topic th { white-space: normal; font-size: var(--t-md); font-weight: 600; color: var(--ink); padding-top: 1.125rem; border-bottom: 1px solid var(--line-2); }
+.cl-table .cl-topic td { padding-top: 1.125rem; }
+.cl-table tbody a:hover { text-decoration: underline; }
+table.cl-table td.cl-pattern:first-child { padding-left: 2.5rem; overflow-wrap: anywhere; color: var(--ink-2); }
+table.cl-table .cl-rest td:first-child { padding-left: 2.5rem; } .cl-rest td > * + * { margin-left: 1rem; }
+.cl-table tfoot th { font-size: var(--t-base); color: var(--ink-2); border-bottom: 0; } .cl-table tfoot td { border-bottom: 0; }
+.cl-measure { display: grid; grid-template-columns: 2.75rem 4rem; align-items: center; }
+.cl-measure i { height: .375rem; border-radius: 99px; background: var(--ink-3); } .cl-measure i.separation { background: var(--blue); }
+
+.cl-how { display: grid; gap: .75rem; max-width: 46rem; } .cl-how dl { margin: 0; display: grid; gap: .5rem; }
+.cl-how dl > div { display: grid; grid-template-columns: 10rem minmax(0, 1fr); } .cl-how dt { font-weight: 600; } .cl-how dd { margin: 0; }
+.cl-pins, .cl-docs { list-style: none; margin: .75rem 0 0; padding: 0; }
+.cl-pins li { display: flex; gap: 1rem; align-items: center; padding: .75rem 1.25rem; border-bottom: 1px solid var(--line-2); } .cl-pins li:last-child { border-bottom: 0; }
+.cl-pins li > div { flex: 1; min-width: 0; display: grid; justify-items: start; }
+
+.cl-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; }
+.cl-stats > div { padding: 1rem 1.25rem; } .cl-stats > div + div { border-left: 1px solid var(--line-2); }
+.cl-stats dt { font-size: var(--t-sm); color: var(--ink-2); } .cl-stats dd { margin: 0; font-size: var(--t-xl); font-weight: 600; }
+.cl-stats + section, .cl-scroll { margin-top: 0; } section > .cl-scroll { margin-top: .75rem; }
+.cl-place { overflow-wrap: anywhere; } .cl-place mark { background: var(--mark); color: inherit; border-radius: 3px; padding: 0 .125rem; }
+.cl-values { display: flex; flex-wrap: wrap; gap: .375rem; } .cl-values .tag { white-space: normal; overflow-wrap: anywhere; }
+.cl-docs li { border-bottom: 1px solid var(--line-2); } .cl-docs li:last-child { border-bottom: 0; }
+.cl-docs button { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 1rem; width: 100%; padding: .75rem 1.25rem; border: 0; background: none; text-align: left; cursor: pointer; }
+.cl-docs button:hover { background: var(--sunk); } .cl-docs button > .dim { grid-column: 1 / -1; overflow-wrap: anywhere; }
+@media (max-width: 1100px) {
+  .cl-settings { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .cl-settings, .cl-stats { grid-template-columns: minmax(0, 1fr); } .cl-stats > div + div { border-left: 0; border-top: 1px solid var(--line-2); }
+  .cl-table { min-width: 44rem; } .cl-how dl > div { grid-template-columns: minmax(0, 1fr); }
+}

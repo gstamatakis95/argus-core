@@ -27,6 +27,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/contracts"
 	_ "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/access/v1" // the calls the catalogue names
 	_ "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/answertests/v1"
+	_ "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/clusters/v1"
 	_ "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/extraction/v1"
 	_ "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/ingest/v1"
 	_ "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/knowledge/v1"

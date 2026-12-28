@@ -14,6 +14,7 @@
       "pages": [
         {"file": "ask-and-search.html", "live": "ask"},
         {"file": "live-documents.html", "live": "live"},
+        {"file": "clusters.html", "live": "clusters"},
         {"file": "time.html", "label": "Look back in time", "live": "timeline"},
         {"file": "entries.html", "label": "Load many entries"},
         {"file": "references.html", "live": "graph"},

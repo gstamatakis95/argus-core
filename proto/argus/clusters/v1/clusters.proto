@@ -1,0 +1,187 @@
+// Clusters: groups of documents that belong together, on two levels. A pattern is documents with the same wording that
+// differ in a few places, such as the reports of one error. A topic is documents that mean about the same, whatever
+// their wording. Every pattern is in one topic.
+//
+// Reading clusters writes nothing to the graph, however often the settings of the view change. Pinning a cluster keeps
+// it: it becomes an entity of the graph, with the documents as its evidence, and new documents that fit are added.
+//
+// The service needs no language model. Topics are found with the embedding model when one is set up, and from the words
+// of the documents when none is.
+syntax = "proto3";
+
+package argus.clusters.v1;
+
+import "argus/common/v1/common.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/clusters/v1;clustersv1";
+
+service ClustersService {
+  // GetClusters groups the current documents of a namespace, and says how good the groups are.
+  rpc GetClusters(GetClustersRequest) returns (Clusters);
+  // GetCluster reads one cluster: its documents, and for a pattern the places where they differ.
+  rpc GetCluster(GetClusterRequest) returns (Cluster);
+  // PinCluster keeps a cluster in the graph as an entity of the class Pattern or Topic.
+  rpc PinCluster(PinClusterRequest) returns (Pin);
+  // UnpinCluster takes a pinned cluster out of the graph again, with the facts argus wrote about it.
+  rpc UnpinCluster(UnpinClusterRequest) returns (UnpinClusterResponse);
+}
+
+// Kind is the level of a cluster.
+enum Kind {
+  KIND_UNSPECIFIED = 0;
+  KIND_PATTERN = 1;  // the same wording
+  KIND_TOPIC = 2;    // the same meaning
+}
+
+// By says what topics are found by.
+enum By {
+  BY_UNSPECIFIED = 0;  // by meaning when an embedding model is set up, else by words
+  BY_MEANING = 1;      // an embedding model reads the documents
+  BY_WORDS = 2;        // the words that documents share. Needs no model
+}
+
+// View is how the documents are grouped.
+message View {
+  int32 topics = 1;     // the number of topics, 0 for the suggested one. At most 100
+  By by = 2;
+  double distance = 3;  // how different the texts of one pattern may be, above 0 and at most 1. 0 for the standard, 0.4
+  int32 min_size = 4;   // the documents a pattern needs to be listed. 0 for the standard, 2
+}
+
+// Measures say how good a cluster is. All distances go from 0, the same, to 1, nothing in common. Those of patterns are
+// about wording and those of topics about meaning, so compare a cluster with others of its kind only.
+message Measures {
+  double spread = 1;      // inside: the mean distance of its documents to its centre
+  double gap = 2;         // between: the distance of its centre to the centre of the nearest other cluster
+  double separation = 3;  // from -1 to 1 (the silhouette): 1 is clearly apart, 0 is on the border to another cluster
+}
+
+message GetClustersRequest {
+  argus.common.v1.Scope scope = 1;
+  View view = 2;
+}
+
+message Clusters {
+  View view = 1;                 // as it was used, with the standards filled in
+  int32 documents = 2;           // the documents that were grouped
+  int32 left_out = 3;            // older documents beyond the limit of 20,000
+  int32 suggested_topics = 4;
+  repeated Topic topics = 5;     // the largest first
+  int32 patterns = 6;            // patterns of the minimum size, listed or not
+  int32 loose = 7;               // documents in no such pattern
+  Measures topic_measures = 8;   // the mean over all documents
+  Measures pattern_measures = 9;  // the mean over the documents in patterns
+  bool can_read_meaning = 10;    // an embedding model is set up
+  Reading reading = 11;          // set while topics by meaning wait for documents to be read
+  repeated Pin pins = 12;
+}
+
+// Reading is how far the embedding model is. Until it is done, the topics come from words.
+message Reading {
+  int32 done = 1;
+  int32 total = 2;
+  string note = 3;  // why it does not go on, empty while it does
+}
+
+message Topic {
+  string id = 1;  // names the topic in this view. Another view has other topics
+  repeated string words = 2;  // the words that tell it from the other topics
+  int32 documents = 3;
+  Measures measures = 4;
+  string nearest_id = 5;
+  repeated Pattern patterns = 6;  // the largest first, at most 50
+  int32 more_patterns = 7;        // patterns beyond those
+  int32 loose = 8;                // its documents in no pattern of the minimum size
+  string pin_id = 9;              // set when it was pinned
+}
+
+message Pattern {
+  string id = 1;
+  string name = 2;  // its most telling line, with […] in the place of what differs
+  int32 documents = 3;
+  Measures measures = 4;
+  string nearest_id = 5;  // empty when no other pattern has much in common with it
+  string pin_id = 6;
+}
+
+message GetClusterRequest {
+  argus.common.v1.Scope scope = 1;
+  View view = 2;
+  string id = 3;
+  int32 limit = 4;   // documents to list, 0 for 50. At most 500
+  int32 offset = 5;
+}
+
+message Cluster {
+  string id = 1;
+  Kind kind = 2;
+  string name = 3;
+  repeated string words = 4;  // of a topic
+  int32 documents = 5;
+  Measures measures = 6;
+  repeated Document listed = 7;         // the newest first
+  repeated Difference differences = 8;  // of a pattern, from up to 60 of its documents
+  repeated LinkClass classes = 9;       // whose entities pinning could link
+  string pin_id = 10;
+}
+
+message Document {
+  string id = 1;
+  string title = 2;
+  string date = 3;
+  string line = 4;  // its line that the name of the pattern is made of, or its beginning
+}
+
+// Difference is a place where the documents of a pattern differ.
+message Difference {
+  string before = 1;  // the words before and after it, which they share
+  string after = 2;
+  int32 different = 3;  // how many different values there are
+  repeated Value values = 4;  // the most frequent first, at most 5
+}
+
+message Value {
+  string text = 1;  // empty when the documents have nothing there
+  int32 documents = 2;
+}
+
+// LinkClass is a class with entities in the documents of a cluster.
+message LinkClass {
+  string id = 1;
+  string label = 2;
+  int32 documents = 3;  // the documents that have an entity of it
+  bool suggested = 4;   // most documents are about exactly one of its entities
+}
+
+message PinClusterRequest {
+  argus.common.v1.Scope scope = 1;
+  View view = 2;
+  string id = 3;
+  string name = 4;           // empty for the name it has
+  string link_class_id = 5;  // the entities of this class in its documents are linked to it. Empty for none
+  argus.common.v1.Author author = 6;
+}
+
+// Pin is a cluster that somebody keeps in the graph.
+message Pin {
+  string id = 1;
+  Kind kind = 2;
+  string name = 3;
+  string entity_id = 4;
+  string link_class_id = 5;
+  int32 documents = 6;
+  int32 added = 7;  // of those, the ones that came after it was pinned
+  argus.common.v1.Author author = 8;
+  google.protobuf.Timestamp pinned_at = 9;
+}
+
+message UnpinClusterRequest {
+  argus.common.v1.Scope scope = 1;
+  string pin_id = 2;
+  argus.common.v1.Author author = 3;
+}
+
+message UnpinClusterResponse {
+  bool entity_kept = 1;  // the entity stays, because people wrote or confirmed facts about it
+}

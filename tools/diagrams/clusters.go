@@ -1,0 +1,156 @@
+// The drawings of docs/pages/clusters.html: the two levels, what the measures say, and what pinning does.
+
+package main
+
+import "github.com/gstamatakis95/argus-knowledge-base/tools/draw"
+
+const (
+	clusterDiffer = "[…] stands where the documents of a pattern differ. " +
+		"A document that is like no other stays on its own."
+	clusterWrites = "Moving the settings writes nothing to the graph. Only a pin does, and it can be taken back."
+)
+
+// clusterEvents are documents of the example, with the pattern of each.
+var clusterEvents = []struct {
+	docs    [2]string
+	pattern string
+}{
+	{[2]string{"Access denied for user amara", "Access denied for user bruno"}, "Access denied for user […]"},
+	{[2]string{"chen was locked out for 15 minutes", "emil was locked out for 30 minutes"},
+		"[…] was locked out for […] minutes"},
+	{[2]string{"edge-1 blocked a scan of 60 ports", "edge-3 blocked a scan of 220 ports"},
+		"[…] blocked a scan of […] ports"},
+}
+
+// clusterTopics are the topics of the example, and what each holds.
+var clusterTopics = [2][2]string{{"Sign-in", "2 patterns"}, {"Network", "1 pattern"}}
+
+// clusterLevels goes from documents to patterns to topics.
+func clusterLevels() *canvas {
+	c := draw.New(960, 460, "Documents with the same wording form a pattern, and those with the same meaning a topic")
+	c.Text(30, 44, draw.Heading, "Documents")
+	c.Text(390, 44, draw.Heading, "Patterns, the same wording")
+	c.Text(716, 44, draw.Heading, "Topics, the same meaning")
+	var to []draw.Rect
+	for i, e := range clusterEvents {
+		y := 62 + float64(i)*110
+		p := c.Box(390, y+16, 260, 60, draw.Agent, e.pattern)
+		for j, d := range e.docs {
+			b := c.Box(30, y+float64(j)*48, 310, 42, draw.Source, d)
+			c.Rule(b.Right(0), p.Left(-10+float64(j)*20))
+		}
+		to = append(to, p)
+	}
+	one := c.Box(720, 112, 210, 80, draw.Store, clusterTopics[0][0], clusterTopics[0][1])
+	two := c.Box(720, 288, 210, 80, draw.Store, clusterTopics[1][0], clusterTopics[1][1])
+	c.Rule(to[0].Right(0), one.Left(-14))
+	c.Rule(to[1].Right(0), one.Left(14))
+	c.Rule(to[2].Right(0), two.Left(0))
+	c.Box(30, 396, 900, 42, draw.Plain, clusterDiffer)
+	return c
+}
+
+// clusterLevelsPhone is clusterLevels for a phone.
+func clusterLevelsPhone(p *phone) {
+	p.Say(draw.Small, "Documents with the same wording form patterns, and patterns with the same meaning topics.")
+	event := func(i int) {
+		e := clusterEvents[i]
+		p.Box(draw.Source, e.docs[0])
+		p.Box(draw.Source, e.docs[1])
+		p.Down("")
+		p.Box(draw.Agent, e.pattern)
+	}
+	p.Area(clusterTopics[0][0]+", "+clusterTopics[0][1], func() {
+		event(0)
+		p.Skip()
+		event(1)
+	})
+	p.Area(clusterTopics[1][0]+", "+clusterTopics[1][1], func() { event(2) })
+	p.Box(draw.Plain, clusterDiffer)
+}
+
+// clusterMeasure is a measure: its name, what it is, and what is good.
+var clusterMeasure = [3][3]string{
+	{"Spread inside", "From the centre to the documents, on average", "Lower is tighter"},
+	{"Gap to the nearest", "From the centre to the centre of the nearest other cluster", "Higher is further apart"},
+	{"Separation", "How much closer the documents are to their own cluster than to the nearest other one",
+		"Near 1 is clear, near 0 is on the border"},
+}
+
+// clusterDots are the documents of a drawn cluster, around its centre.
+var clusterDots = []pt{{X: -46, Y: -30}, {X: 30, Y: -48}, {X: 52, Y: 16},
+	{X: -20, Y: 50}, {X: -58, Y: 20}, {X: 14, Y: -20}}
+
+// clusterMeasures draws two clusters and explains the three numbers beside them.
+func clusterMeasures() *canvas {
+	c := draw.New(960, 372, "What the three numbers of a cluster say")
+	a, b := pt{X: 130, Y: 150}, pt{X: 390, Y: 150}
+	for _, d := range clusterDots {
+		c.Rule(a, pt{X: a.X + d.X, Y: a.Y + d.Y})
+	}
+	c.Dashed("", pt{X: a.X + 66, Y: a.Y}, pt{X: b.X - 14, Y: b.Y})
+	for i, at := range []pt{a, b} {
+		for _, d := range clusterDots {
+			c.Dot(pt{X: at.X + d.X, Y: at.Y + d.Y}, []draw.Tone{draw.Source, draw.Plain}[i])
+		}
+		c.Dot(at, draw.Agent)
+	}
+	c.Center(a.X, 250, draw.Strong, "This cluster")
+	c.Center(b.X, 250, draw.Strong, "The nearest other")
+	c.Center(260, 290, draw.Small, "Dots are documents. The blue one in the middle is the centre.")
+	for i, m := range clusterMeasure {
+		c.Box(520, 30+float64(i)*108, 410, 98, draw.Agent, m[0], m[1], m[2])
+	}
+	return c
+}
+
+// clusterMeasuresPhone is clusterMeasures for a phone.
+func clusterMeasuresPhone(p *phone) {
+	p.Box(draw.Plain, "This cluster", "Dots are documents. The blue one in the middle is the centre.")
+	p.Down("compared with")
+	p.Box(draw.Plain, "The nearest other")
+	p.Skip()
+	for _, m := range clusterMeasure {
+		p.Box(draw.Agent, m[0], m[1], m[2])
+	}
+}
+
+// clusterPin shows a pinned cluster in the graph, and what happens to a new document.
+func clusterPin() *canvas {
+	c := draw.New(960, 430, "A pinned cluster is an entity of the graph, and new documents that fit are added")
+	you := c.Box(30, 60, 180, 84, draw.People, "You pin a pattern", "and give it a name")
+	c.Area(270, 30, 660, 222, "The graph")
+	entity := c.Box(290, 74, 270, 84, draw.Store, "Locked out after wrong passwords", "a Pattern")
+	c.Across("", you.Right(7), entity.X)
+	topic := c.Box(740, 74, 170, 70, draw.Store, "Sign-in", "a Topic")
+	c.Across("part of topic", pt{X: 560, Y: 109}, topic.X)
+	c.Box(740, 160, 170, 78, draw.Store, "Globex", "named in its documents")
+	c.Arrow("follows pattern", pt{X: 740, Y: 195}, pt{X: 425, Y: 195}, entity.Bottom(0))
+	fresh := c.Box(30, 280, 180, 78, draw.Source, "A new document")
+	fits := c.Box(290, 280, 270, 78, draw.Agent, "Does it fit?", "as close as the first ones were")
+	c.Across("", fresh.Right(0), fits.X)
+	in := c.Box(740, 280, 170, 78, draw.Store, "Added", "as evidence of the entity")
+	c.Across("yes", fits.Right(0), in.X)
+	c.Box(30, 376, 900, 40, draw.Plain, clusterWrites)
+	return c
+}
+
+// clusterPinPhone is clusterPin for a phone.
+func clusterPinPhone(p *phone) {
+	p.Box(draw.People, "You pin a pattern", "and give it a name")
+	p.Down("")
+	p.Area("The graph", func() {
+		p.Box(draw.Store, "Globex", "named in its documents")
+		p.Down("follows pattern")
+		p.Box(draw.Store, "Locked out after wrong passwords", "a Pattern")
+		p.Down("part of topic")
+		p.Box(draw.Store, "Sign-in", "a Topic")
+	})
+	p.Skip()
+	p.Box(draw.Source, "A new document")
+	p.Down("")
+	p.Box(draw.Agent, "Does it fit?", "as close as the first ones were")
+	p.Down("yes")
+	p.Box(draw.Store, "Added", "as evidence of the entity")
+	p.Box(draw.Plain, clusterWrites)
+}
