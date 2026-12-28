@@ -187,6 +187,18 @@ person(async ({ page, open, here, button, link, field, dialog, press, says, lead
   const saffron = await find("Saffron Labs")
   await check("the old address leads to the kept one", () => here().includes(saffron.id))
 
+  // ---- a merge that leaves two values where one is allowed ----
+  const one = graph.properties.find(p => p.kind === "data" && p.cardinality === "one" && p.domain === cls("account").id && ["integer", "number", "string"].includes(p.range))
+  for (const [name, value] of [["Quartz Bikes", "11"], ["Quartz Cycles", "12"]]) {
+    const made = await post("/ui/entities", { class_id: cls("account").id, name })
+    await post("/ui/facts", { subject_id: made.id, property_id: one.id, value })
+  }
+  await open(`entities/${(await find("Quartz Bikes")).id}`)
+  await choose("Quartz Cycles")
+  await field(/^Quartz Bikes/, dialog).check()
+  await press("Merge", dialog)
+  await says("Merged 1 entity into “Quartz Bikes”. 1 group of facts cannot all be true, see Review, Conflicts.")
+
   // ---- likely duplicates of one ----
   const twin = await post("/ui/entities", { class_id: cls("account").id, name: "Northwind Healthcare" }), north = await find("Northwind Health")
   await open(`entities/${twin.id}`)

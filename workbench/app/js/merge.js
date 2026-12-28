@@ -1,6 +1,6 @@
 // Merging classes and properties: the pairs that may be one, two of them side by side with what the merge would do, and
 // the merges made so far, each with an undo. Everything is previewed first, and nothing is saved until Merge is pressed.
-import { named, html, useState, useEffect, useRef, useOutside, api, act, reviewer, useData, Loading, Status, Lock, href, go, plural, when, toast, timeView, Empty, Skeleton } from "./ui.js"
+import { named, html, useState, useEffect, useRef, useOutside, api, act, fitNote, reviewer, useData, Loading, Status, Lock, href, go, plural, when, toast, timeView, Empty, Skeleton } from "./ui.js"
 import { PageHead, askFirst } from "./parts.js"
 import { can } from "./team.js"
 
@@ -190,7 +190,7 @@ function Compare({ v, onDone }) {
     }))
     if (!r) return
     const what = amounts(r.migration)
-    onDone({ label: s.label, into: t.id, name: name.trim(), changeset_id: r.changeset_id, text: `${what && `${what} moved. `}The ontology is now version ${r.version}.` })
+    onDone({ label: s.label, into: t.id, name: name.trim(), changeset_id: r.changeset_id, text: `${what && `${what} moved. `}The ontology is now version ${r.version}. ${fitNote(r)}` })
     go("merge")
   })
   const propose = () => checked(async () => {

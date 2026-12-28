@@ -102,7 +102,7 @@ func (s *Service) imported(ctx context.Context, sc scope.Scope, m *reasonerv1.Im
 	if err := w.judge(judged, after); err != nil {
 		return nil, err
 	}
-	out.Contradictions = judged.GetContradictions()
+	out.Contradictions, out.Warnings = judged.GetContradictions(), judged.GetWarnings()
 	for _, st := range add[:min(len(add), maxListed)] {
 		out.Statements = append(out.Statements, w.worded(st))
 	}

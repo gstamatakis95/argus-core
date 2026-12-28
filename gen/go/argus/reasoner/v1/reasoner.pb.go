@@ -2000,6 +2000,7 @@ type ChangeResponse struct {
 	Lost           []*Entailment          `protobuf:"bytes,5,rep,name=lost,proto3" json:"lost,omitempty"`                         // what no longer follows
 	Contradictions []*Contradiction       `protobuf:"bytes,6,rep,name=contradictions,proto3" json:"contradictions,omitempty"`     // the ones the change brings in
 	Truncated      bool                   `protobuf:"varint,7,opt,name=truncated,proto3" json:"truncated,omitempty"`              // gained or lost was cut at 200
+	Warnings       []*Warning             `protobuf:"bytes,8,rep,name=warnings,proto3" json:"warnings,omitempty"`                 // the ones the change brings in, which stop nothing
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -2081,6 +2082,13 @@ func (x *ChangeResponse) GetTruncated() bool {
 		return x.Truncated
 	}
 	return false
+}
+
+func (x *ChangeResponse) GetWarnings() []*Warning {
+	if x != nil {
+		return x.Warnings
+	}
+	return nil
 }
 
 type ListStatementsRequest struct {
@@ -3245,17 +3253,80 @@ func (x *Contradiction) GetBecause() []*Statement {
 	return nil
 }
 
+// Warning says that two or more rules about a property do not go together: using the property as intended would make
+// things the same or contradict itself.
+type Warning struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Subject       string                 `protobuf:"bytes,1,opt,name=subject,proto3" json:"subject,omitempty"` // the property
+	Text          string                 `protobuf:"bytes,2,opt,name=text,proto3" json:"text,omitempty"`
+	Because       []*Statement           `protobuf:"bytes,3,rep,name=because,proto3" json:"because,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Warning) Reset() {
+	*x = Warning{}
+	mi := &file_argus_reasoner_v1_reasoner_proto_msgTypes[40]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Warning) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Warning) ProtoMessage() {}
+
+func (x *Warning) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_reasoner_v1_reasoner_proto_msgTypes[40]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Warning.ProtoReflect.Descriptor instead.
+func (*Warning) Descriptor() ([]byte, []int) {
+	return file_argus_reasoner_v1_reasoner_proto_rawDescGZIP(), []int{40}
+}
+
+func (x *Warning) GetSubject() string {
+	if x != nil {
+		return x.Subject
+	}
+	return ""
+}
+
+func (x *Warning) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *Warning) GetBecause() []*Statement {
+	if x != nil {
+		return x.Because
+	}
+	return nil
+}
+
 type ConsistencyResponse struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	Consistent     bool                   `protobuf:"varint,1,opt,name=consistent,proto3" json:"consistent,omitempty"`
 	Contradictions []*Contradiction       `protobuf:"bytes,2,rep,name=contradictions,proto3" json:"contradictions,omitempty"`
+	Warnings       []*Warning             `protobuf:"bytes,3,rep,name=warnings,proto3" json:"warnings,omitempty"` // rules that do not go together, whether or not a contradiction came of it yet
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
 
 func (x *ConsistencyResponse) Reset() {
 	*x = ConsistencyResponse{}
-	mi := &file_argus_reasoner_v1_reasoner_proto_msgTypes[40]
+	mi := &file_argus_reasoner_v1_reasoner_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3267,7 +3338,7 @@ func (x *ConsistencyResponse) String() string {
 func (*ConsistencyResponse) ProtoMessage() {}
 
 func (x *ConsistencyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_reasoner_v1_reasoner_proto_msgTypes[40]
+	mi := &file_argus_reasoner_v1_reasoner_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3280,7 +3351,7 @@ func (x *ConsistencyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConsistencyResponse.ProtoReflect.Descriptor instead.
 func (*ConsistencyResponse) Descriptor() ([]byte, []int) {
-	return file_argus_reasoner_v1_reasoner_proto_rawDescGZIP(), []int{40}
+	return file_argus_reasoner_v1_reasoner_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *ConsistencyResponse) GetConsistent() bool {
@@ -3293,6 +3364,13 @@ func (x *ConsistencyResponse) GetConsistent() bool {
 func (x *ConsistencyResponse) GetContradictions() []*Contradiction {
 	if x != nil {
 		return x.Contradictions
+	}
+	return nil
+}
+
+func (x *ConsistencyResponse) GetWarnings() []*Warning {
+	if x != nil {
+		return x.Warnings
 	}
 	return nil
 }
@@ -3315,7 +3393,7 @@ type ValidateRequest struct {
 
 func (x *ValidateRequest) Reset() {
 	*x = ValidateRequest{}
-	mi := &file_argus_reasoner_v1_reasoner_proto_msgTypes[41]
+	mi := &file_argus_reasoner_v1_reasoner_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3327,7 +3405,7 @@ func (x *ValidateRequest) String() string {
 func (*ValidateRequest) ProtoMessage() {}
 
 func (x *ValidateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_reasoner_v1_reasoner_proto_msgTypes[41]
+	mi := &file_argus_reasoner_v1_reasoner_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3340,7 +3418,7 @@ func (x *ValidateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ValidateRequest.ProtoReflect.Descriptor instead.
 func (*ValidateRequest) Descriptor() ([]byte, []int) {
-	return file_argus_reasoner_v1_reasoner_proto_rawDescGZIP(), []int{41}
+	return file_argus_reasoner_v1_reasoner_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *ValidateRequest) GetScope() *v1.Scope {
@@ -3409,7 +3487,7 @@ type ValidationResult struct {
 
 func (x *ValidationResult) Reset() {
 	*x = ValidationResult{}
-	mi := &file_argus_reasoner_v1_reasoner_proto_msgTypes[42]
+	mi := &file_argus_reasoner_v1_reasoner_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3421,7 +3499,7 @@ func (x *ValidationResult) String() string {
 func (*ValidationResult) ProtoMessage() {}
 
 func (x *ValidationResult) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_reasoner_v1_reasoner_proto_msgTypes[42]
+	mi := &file_argus_reasoner_v1_reasoner_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3434,7 +3512,7 @@ func (x *ValidationResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ValidationResult.ProtoReflect.Descriptor instead.
 func (*ValidationResult) Descriptor() ([]byte, []int) {
-	return file_argus_reasoner_v1_reasoner_proto_rawDescGZIP(), []int{42}
+	return file_argus_reasoner_v1_reasoner_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *ValidationResult) GetFocus() string {
@@ -3515,7 +3593,7 @@ type ValidateResponse struct {
 
 func (x *ValidateResponse) Reset() {
 	*x = ValidateResponse{}
-	mi := &file_argus_reasoner_v1_reasoner_proto_msgTypes[43]
+	mi := &file_argus_reasoner_v1_reasoner_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3527,7 +3605,7 @@ func (x *ValidateResponse) String() string {
 func (*ValidateResponse) ProtoMessage() {}
 
 func (x *ValidateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_reasoner_v1_reasoner_proto_msgTypes[43]
+	mi := &file_argus_reasoner_v1_reasoner_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3540,7 +3618,7 @@ func (x *ValidateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ValidateResponse.ProtoReflect.Descriptor instead.
 func (*ValidateResponse) Descriptor() ([]byte, []int) {
-	return file_argus_reasoner_v1_reasoner_proto_rawDescGZIP(), []int{43}
+	return file_argus_reasoner_v1_reasoner_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *ValidateResponse) GetConforms() bool {
@@ -3607,7 +3685,7 @@ type ImportRequest struct {
 
 func (x *ImportRequest) Reset() {
 	*x = ImportRequest{}
-	mi := &file_argus_reasoner_v1_reasoner_proto_msgTypes[44]
+	mi := &file_argus_reasoner_v1_reasoner_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3619,7 +3697,7 @@ func (x *ImportRequest) String() string {
 func (*ImportRequest) ProtoMessage() {}
 
 func (x *ImportRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_reasoner_v1_reasoner_proto_msgTypes[44]
+	mi := &file_argus_reasoner_v1_reasoner_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3632,7 +3710,7 @@ func (x *ImportRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImportRequest.ProtoReflect.Descriptor instead.
 func (*ImportRequest) Descriptor() ([]byte, []int) {
-	return file_argus_reasoner_v1_reasoner_proto_rawDescGZIP(), []int{44}
+	return file_argus_reasoner_v1_reasoner_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *ImportRequest) GetScope() *v1.Scope {
@@ -3697,7 +3775,7 @@ type ImportedTerm struct {
 
 func (x *ImportedTerm) Reset() {
 	*x = ImportedTerm{}
-	mi := &file_argus_reasoner_v1_reasoner_proto_msgTypes[45]
+	mi := &file_argus_reasoner_v1_reasoner_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3709,7 +3787,7 @@ func (x *ImportedTerm) String() string {
 func (*ImportedTerm) ProtoMessage() {}
 
 func (x *ImportedTerm) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_reasoner_v1_reasoner_proto_msgTypes[45]
+	mi := &file_argus_reasoner_v1_reasoner_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3722,7 +3800,7 @@ func (x *ImportedTerm) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImportedTerm.ProtoReflect.Descriptor instead.
 func (*ImportedTerm) Descriptor() ([]byte, []int) {
-	return file_argus_reasoner_v1_reasoner_proto_rawDescGZIP(), []int{45}
+	return file_argus_reasoner_v1_reasoner_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *ImportedTerm) GetIri() string {
@@ -3770,7 +3848,7 @@ type SkippedAxiom struct {
 
 func (x *SkippedAxiom) Reset() {
 	*x = SkippedAxiom{}
-	mi := &file_argus_reasoner_v1_reasoner_proto_msgTypes[46]
+	mi := &file_argus_reasoner_v1_reasoner_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3782,7 +3860,7 @@ func (x *SkippedAxiom) String() string {
 func (*SkippedAxiom) ProtoMessage() {}
 
 func (x *SkippedAxiom) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_reasoner_v1_reasoner_proto_msgTypes[46]
+	mi := &file_argus_reasoner_v1_reasoner_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3795,7 +3873,7 @@ func (x *SkippedAxiom) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SkippedAxiom.ProtoReflect.Descriptor instead.
 func (*SkippedAxiom) Descriptor() ([]byte, []int) {
-	return file_argus_reasoner_v1_reasoner_proto_rawDescGZIP(), []int{46}
+	return file_argus_reasoner_v1_reasoner_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *SkippedAxiom) GetText() string {
@@ -3825,13 +3903,14 @@ type ImportResponse struct {
 	AddedCount     int32                  `protobuf:"varint,9,opt,name=added_count,json=addedCount,proto3" json:"added_count,omitempty"`      // new classes and relations of the registry
 	Annotations    int32                  `protobuf:"varint,10,opt,name=annotations,proto3" json:"annotations,omitempty"`                     // annotations that were left out
 	ChangeSetId    string                 `protobuf:"bytes,11,opt,name=change_set_id,json=changeSetId,proto3" json:"change_set_id,omitempty"` // the registry's change set, to undo its part with
+	Warnings       []*Warning             `protobuf:"bytes,12,rep,name=warnings,proto3" json:"warnings,omitempty"`                            // rules of the document that do not go together, which stop nothing
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
 
 func (x *ImportResponse) Reset() {
 	*x = ImportResponse{}
-	mi := &file_argus_reasoner_v1_reasoner_proto_msgTypes[47]
+	mi := &file_argus_reasoner_v1_reasoner_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3843,7 +3922,7 @@ func (x *ImportResponse) String() string {
 func (*ImportResponse) ProtoMessage() {}
 
 func (x *ImportResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_reasoner_v1_reasoner_proto_msgTypes[47]
+	mi := &file_argus_reasoner_v1_reasoner_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3856,7 +3935,7 @@ func (x *ImportResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImportResponse.ProtoReflect.Descriptor instead.
 func (*ImportResponse) Descriptor() ([]byte, []int) {
-	return file_argus_reasoner_v1_reasoner_proto_rawDescGZIP(), []int{47}
+	return file_argus_reasoner_v1_reasoner_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *ImportResponse) GetCommitted() bool {
@@ -3934,6 +4013,13 @@ func (x *ImportResponse) GetChangeSetId() string {
 		return x.ChangeSetId
 	}
 	return ""
+}
+
+func (x *ImportResponse) GetWarnings() []*Warning {
+	if x != nil {
+		return x.Warnings
+	}
+	return nil
 }
 
 var File_argus_reasoner_v1_reasoner_proto protoreflect.FileDescriptor
@@ -4058,7 +4144,7 @@ const file_argus_reasoner_v1_reasoner_proto_rawDesc = "" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x10\n" +
 	"\x03ids\x18\x02 \x03(\tR\x03ids\x12/\n" +
 	"\x06author\x18\x03 \x01(\v2\x17.argus.common.v1.AuthorR\x06author\x12\x17\n" +
-	"\adry_run\x18\x04 \x01(\bR\x06dryRun\"\xdb\x02\n" +
+	"\adry_run\x18\x04 \x01(\bR\x06dryRun\"\x93\x03\n" +
 	"\x0eChangeResponse\x12\x1c\n" +
 	"\tcommitted\x18\x01 \x01(\bR\tcommitted\x12<\n" +
 	"\n" +
@@ -4068,7 +4154,8 @@ const file_argus_reasoner_v1_reasoner_proto_rawDesc = "" +
 	"\x06gained\x18\x04 \x03(\v2\x1d.argus.reasoner.v1.EntailmentR\x06gained\x121\n" +
 	"\x04lost\x18\x05 \x03(\v2\x1d.argus.reasoner.v1.EntailmentR\x04lost\x12H\n" +
 	"\x0econtradictions\x18\x06 \x03(\v2 .argus.reasoner.v1.ContradictionR\x0econtradictions\x12\x1c\n" +
-	"\ttruncated\x18\a \x01(\bR\ttruncated\"\xe4\x01\n" +
+	"\ttruncated\x18\a \x01(\bR\ttruncated\x126\n" +
+	"\bwarnings\x18\b \x03(\v2\x1a.argus.reasoner.v1.WarningR\bwarnings\"\xe4\x01\n" +
 	"\x15ListStatementsRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12*\n" +
 	"\x02at\x18\x02 \x01(\v2\x1a.argus.common.v1.TimePointR\x02at\x12\x14\n" +
@@ -4159,12 +4246,17 @@ const file_argus_reasoner_v1_reasoner_proto_rawDesc = "" +
 	"\asubject\x18\x01 \x01(\tR\asubject\x12\x12\n" +
 	"\x04text\x18\x02 \x01(\tR\x04text\x12.\n" +
 	"\x05proof\x18\x03 \x01(\v2\x18.argus.reasoner.v1.ProofR\x05proof\x126\n" +
-	"\abecause\x18\x04 \x03(\v2\x1c.argus.reasoner.v1.StatementR\abecause\"\x7f\n" +
+	"\abecause\x18\x04 \x03(\v2\x1c.argus.reasoner.v1.StatementR\abecause\"o\n" +
+	"\aWarning\x12\x18\n" +
+	"\asubject\x18\x01 \x01(\tR\asubject\x12\x12\n" +
+	"\x04text\x18\x02 \x01(\tR\x04text\x126\n" +
+	"\abecause\x18\x03 \x03(\v2\x1c.argus.reasoner.v1.StatementR\abecause\"\xb7\x01\n" +
 	"\x13ConsistencyResponse\x12\x1e\n" +
 	"\n" +
 	"consistent\x18\x01 \x01(\bR\n" +
 	"consistent\x12H\n" +
-	"\x0econtradictions\x18\x02 \x03(\v2 .argus.reasoner.v1.ContradictionR\x0econtradictions\"\xf8\x01\n" +
+	"\x0econtradictions\x18\x02 \x03(\v2 .argus.reasoner.v1.ContradictionR\x0econtradictions\x126\n" +
+	"\bwarnings\x18\x03 \x03(\v2\x1a.argus.reasoner.v1.WarningR\bwarnings\"\xf8\x01\n" +
 	"\x0fValidateRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12*\n" +
 	"\x02at\x18\x02 \x01(\v2\x1a.argus.common.v1.TimePointR\x02at\x12\x16\n" +
@@ -4209,7 +4301,7 @@ const file_argus_reasoner_v1_reasoner_proto_rawDesc = "" +
 	"\aoutcome\x18\x05 \x01(\x0e2 .argus.reasoner.v1.ImportOutcomeR\aoutcome\":\n" +
 	"\fSkippedAxiom\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12\x16\n" +
-	"\x06reason\x18\x02 \x01(\tR\x06reason\"\xfc\x03\n" +
+	"\x06reason\x18\x02 \x01(\tR\x06reason\"\xb4\x04\n" +
 	"\x0eImportResponse\x12\x1c\n" +
 	"\tcommitted\x18\x01 \x01(\bR\tcommitted\x125\n" +
 	"\x05terms\x18\x02 \x03(\v2\x1f.argus.reasoner.v1.ImportedTermR\x05terms\x12<\n" +
@@ -4226,7 +4318,8 @@ const file_argus_reasoner_v1_reasoner_proto_rawDesc = "" +
 	"addedCount\x12 \n" +
 	"\vannotations\x18\n" +
 	" \x01(\x05R\vannotations\x12\"\n" +
-	"\rchange_set_id\x18\v \x01(\tR\vchangeSetId*\x90\x01\n" +
+	"\rchange_set_id\x18\v \x01(\tR\vchangeSetId\x126\n" +
+	"\bwarnings\x18\f \x03(\v2\x1a.argus.reasoner.v1.WarningR\bwarnings*\x90\x01\n" +
 	"\bTermKind\x12\x19\n" +
 	"\x15TERM_KIND_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fTERM_KIND_CLASS\x10\x01\x12\x1d\n" +
@@ -4286,7 +4379,7 @@ func file_argus_reasoner_v1_reasoner_proto_rawDescGZIP() []byte {
 }
 
 var file_argus_reasoner_v1_reasoner_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
-var file_argus_reasoner_v1_reasoner_proto_msgTypes = make([]protoimpl.MessageInfo, 48)
+var file_argus_reasoner_v1_reasoner_proto_msgTypes = make([]protoimpl.MessageInfo, 49)
 var file_argus_reasoner_v1_reasoner_proto_goTypes = []any{
 	(TermKind)(0),                  // 0: argus.reasoner.v1.TermKind
 	(Characteristic)(0),            // 1: argus.reasoner.v1.Characteristic
@@ -4334,22 +4427,23 @@ var file_argus_reasoner_v1_reasoner_proto_goTypes = []any{
 	(*DescribeResponse)(nil),       // 43: argus.reasoner.v1.DescribeResponse
 	(*ConsistencyRequest)(nil),     // 44: argus.reasoner.v1.ConsistencyRequest
 	(*Contradiction)(nil),          // 45: argus.reasoner.v1.Contradiction
-	(*ConsistencyResponse)(nil),    // 46: argus.reasoner.v1.ConsistencyResponse
-	(*ValidateRequest)(nil),        // 47: argus.reasoner.v1.ValidateRequest
-	(*ValidationResult)(nil),       // 48: argus.reasoner.v1.ValidationResult
-	(*ValidateResponse)(nil),       // 49: argus.reasoner.v1.ValidateResponse
-	(*ImportRequest)(nil),          // 50: argus.reasoner.v1.ImportRequest
-	(*ImportedTerm)(nil),           // 51: argus.reasoner.v1.ImportedTerm
-	(*SkippedAxiom)(nil),           // 52: argus.reasoner.v1.SkippedAxiom
-	(*ImportResponse)(nil),         // 53: argus.reasoner.v1.ImportResponse
-	(*v1.Validity)(nil),            // 54: argus.common.v1.Validity
-	(*v1.Provenance)(nil),          // 55: argus.common.v1.Provenance
-	(*timestamppb.Timestamp)(nil),  // 56: google.protobuf.Timestamp
-	(*v1.Scope)(nil),               // 57: argus.common.v1.Scope
-	(*v1.Author)(nil),              // 58: argus.common.v1.Author
-	(*v1.TimePoint)(nil),           // 59: argus.common.v1.TimePoint
-	(*v1.PageRequest)(nil),         // 60: argus.common.v1.PageRequest
-	(*v1.PageResponse)(nil),        // 61: argus.common.v1.PageResponse
+	(*Warning)(nil),                // 46: argus.reasoner.v1.Warning
+	(*ConsistencyResponse)(nil),    // 47: argus.reasoner.v1.ConsistencyResponse
+	(*ValidateRequest)(nil),        // 48: argus.reasoner.v1.ValidateRequest
+	(*ValidationResult)(nil),       // 49: argus.reasoner.v1.ValidationResult
+	(*ValidateResponse)(nil),       // 50: argus.reasoner.v1.ValidateResponse
+	(*ImportRequest)(nil),          // 51: argus.reasoner.v1.ImportRequest
+	(*ImportedTerm)(nil),           // 52: argus.reasoner.v1.ImportedTerm
+	(*SkippedAxiom)(nil),           // 53: argus.reasoner.v1.SkippedAxiom
+	(*ImportResponse)(nil),         // 54: argus.reasoner.v1.ImportResponse
+	(*v1.Validity)(nil),            // 55: argus.common.v1.Validity
+	(*v1.Provenance)(nil),          // 56: argus.common.v1.Provenance
+	(*timestamppb.Timestamp)(nil),  // 57: google.protobuf.Timestamp
+	(*v1.Scope)(nil),               // 58: argus.common.v1.Scope
+	(*v1.Author)(nil),              // 59: argus.common.v1.Author
+	(*v1.TimePoint)(nil),           // 60: argus.common.v1.TimePoint
+	(*v1.PageRequest)(nil),         // 61: argus.common.v1.PageRequest
+	(*v1.PageResponse)(nil),        // 62: argus.common.v1.PageResponse
 }
 var file_argus_reasoner_v1_reasoner_proto_depIdxs = []int32{
 	0,   // 0: argus.reasoner.v1.Term.kind:type_name -> argus.reasoner.v1.TermKind
@@ -4380,10 +4474,10 @@ var file_argus_reasoner_v1_reasoner_proto_depIdxs = []int32{
 	24,  // 25: argus.reasoner.v1.Statement.different_from:type_name -> argus.reasoner.v1.Names
 	24,  // 26: argus.reasoner.v1.Statement.disjoint_properties:type_name -> argus.reasoner.v1.Names
 	15,  // 27: argus.reasoner.v1.Statement.part_of:type_name -> argus.reasoner.v1.PartOf
-	54,  // 28: argus.reasoner.v1.Statement.validity:type_name -> argus.common.v1.Validity
-	55,  // 29: argus.reasoner.v1.Statement.provenance:type_name -> argus.common.v1.Provenance
-	56,  // 30: argus.reasoner.v1.Statement.recorded_at:type_name -> google.protobuf.Timestamp
-	56,  // 31: argus.reasoner.v1.Statement.retracted_at:type_name -> google.protobuf.Timestamp
+	55,  // 28: argus.reasoner.v1.Statement.validity:type_name -> argus.common.v1.Validity
+	56,  // 29: argus.reasoner.v1.Statement.provenance:type_name -> argus.common.v1.Provenance
+	57,  // 30: argus.reasoner.v1.Statement.recorded_at:type_name -> google.protobuf.Timestamp
+	57,  // 31: argus.reasoner.v1.Statement.retracted_at:type_name -> google.protobuf.Timestamp
 	7,   // 32: argus.reasoner.v1.SubClassOf.sub:type_name -> argus.reasoner.v1.ClassExpr
 	7,   // 33: argus.reasoner.v1.SubClassOf.sup:type_name -> argus.reasoner.v1.ClassExpr
 	1,   // 34: argus.reasoner.v1.PropertyCharacteristic.characteristic:type_name -> argus.reasoner.v1.Characteristic
@@ -4391,96 +4485,100 @@ var file_argus_reasoner_v1_reasoner_proto_depIdxs = []int32{
 	7,   // 36: argus.reasoner.v1.PropertyRange.range:type_name -> argus.reasoner.v1.ClassExpr
 	7,   // 37: argus.reasoner.v1.ClassAssertion.class:type_name -> argus.reasoner.v1.ClassExpr
 	12,  // 38: argus.reasoner.v1.PropertyAssertion.literal:type_name -> argus.reasoner.v1.Literal
-	57,  // 39: argus.reasoner.v1.AssertRequest.scope:type_name -> argus.common.v1.Scope
+	58,  // 39: argus.reasoner.v1.AssertRequest.scope:type_name -> argus.common.v1.Scope
 	13,  // 40: argus.reasoner.v1.AssertRequest.statements:type_name -> argus.reasoner.v1.Statement
-	58,  // 41: argus.reasoner.v1.AssertRequest.author:type_name -> argus.common.v1.Author
+	59,  // 41: argus.reasoner.v1.AssertRequest.author:type_name -> argus.common.v1.Author
 	2,   // 42: argus.reasoner.v1.AssertRequest.policy:type_name -> argus.reasoner.v1.Policy
-	57,  // 43: argus.reasoner.v1.RetractRequest.scope:type_name -> argus.common.v1.Scope
-	58,  // 44: argus.reasoner.v1.RetractRequest.author:type_name -> argus.common.v1.Author
+	58,  // 43: argus.reasoner.v1.RetractRequest.scope:type_name -> argus.common.v1.Scope
+	59,  // 44: argus.reasoner.v1.RetractRequest.author:type_name -> argus.common.v1.Author
 	13,  // 45: argus.reasoner.v1.ChangeResponse.statements:type_name -> argus.reasoner.v1.Statement
 	30,  // 46: argus.reasoner.v1.ChangeResponse.gained:type_name -> argus.reasoner.v1.Entailment
 	30,  // 47: argus.reasoner.v1.ChangeResponse.lost:type_name -> argus.reasoner.v1.Entailment
 	45,  // 48: argus.reasoner.v1.ChangeResponse.contradictions:type_name -> argus.reasoner.v1.Contradiction
-	57,  // 49: argus.reasoner.v1.ListStatementsRequest.scope:type_name -> argus.common.v1.Scope
-	59,  // 50: argus.reasoner.v1.ListStatementsRequest.at:type_name -> argus.common.v1.TimePoint
-	60,  // 51: argus.reasoner.v1.ListStatementsRequest.page:type_name -> argus.common.v1.PageRequest
-	13,  // 52: argus.reasoner.v1.ListStatementsResponse.statements:type_name -> argus.reasoner.v1.Statement
-	61,  // 53: argus.reasoner.v1.ListStatementsResponse.page:type_name -> argus.common.v1.PageResponse
-	31,  // 54: argus.reasoner.v1.Proof.premises:type_name -> argus.reasoner.v1.Proof
-	3,   // 55: argus.reasoner.v1.Answer.truth:type_name -> argus.reasoner.v1.Truth
-	31,  // 56: argus.reasoner.v1.Answer.proof:type_name -> argus.reasoner.v1.Proof
-	13,  // 57: argus.reasoner.v1.Answer.because:type_name -> argus.reasoner.v1.Statement
-	57,  // 58: argus.reasoner.v1.AskRequest.scope:type_name -> argus.common.v1.Scope
-	13,  // 59: argus.reasoner.v1.AskRequest.statement:type_name -> argus.reasoner.v1.Statement
-	59,  // 60: argus.reasoner.v1.AskRequest.at:type_name -> argus.common.v1.TimePoint
-	57,  // 61: argus.reasoner.v1.IsARequest.scope:type_name -> argus.common.v1.Scope
-	59,  // 62: argus.reasoner.v1.IsARequest.at:type_name -> argus.common.v1.TimePoint
-	57,  // 63: argus.reasoner.v1.IsPartOfRequest.scope:type_name -> argus.common.v1.Scope
-	59,  // 64: argus.reasoner.v1.IsPartOfRequest.at:type_name -> argus.common.v1.TimePoint
-	57,  // 65: argus.reasoner.v1.ExplainRequest.scope:type_name -> argus.common.v1.Scope
-	13,  // 66: argus.reasoner.v1.ExplainRequest.statement:type_name -> argus.reasoner.v1.Statement
-	59,  // 67: argus.reasoner.v1.ExplainRequest.at:type_name -> argus.common.v1.TimePoint
-	13,  // 68: argus.reasoner.v1.Justification.statements:type_name -> argus.reasoner.v1.Statement
-	3,   // 69: argus.reasoner.v1.ExplainResponse.truth:type_name -> argus.reasoner.v1.Truth
-	37,  // 70: argus.reasoner.v1.ExplainResponse.reasons:type_name -> argus.reasoner.v1.Justification
-	57,  // 71: argus.reasoner.v1.WhyNotRequest.scope:type_name -> argus.common.v1.Scope
-	13,  // 72: argus.reasoner.v1.WhyNotRequest.statement:type_name -> argus.reasoner.v1.Statement
-	59,  // 73: argus.reasoner.v1.WhyNotRequest.at:type_name -> argus.common.v1.TimePoint
-	13,  // 74: argus.reasoner.v1.Repair.add:type_name -> argus.reasoner.v1.Statement
-	3,   // 75: argus.reasoner.v1.WhyNotResponse.truth:type_name -> argus.reasoner.v1.Truth
-	40,  // 76: argus.reasoner.v1.WhyNotResponse.repairs:type_name -> argus.reasoner.v1.Repair
-	31,  // 77: argus.reasoner.v1.WhyNotResponse.blocker:type_name -> argus.reasoner.v1.Proof
-	57,  // 78: argus.reasoner.v1.DescribeRequest.scope:type_name -> argus.common.v1.Scope
-	59,  // 79: argus.reasoner.v1.DescribeRequest.at:type_name -> argus.common.v1.TimePoint
-	0,   // 80: argus.reasoner.v1.DescribeResponse.kind:type_name -> argus.reasoner.v1.TermKind
-	30,  // 81: argus.reasoner.v1.DescribeResponse.entailments:type_name -> argus.reasoner.v1.Entailment
-	57,  // 82: argus.reasoner.v1.ConsistencyRequest.scope:type_name -> argus.common.v1.Scope
-	59,  // 83: argus.reasoner.v1.ConsistencyRequest.at:type_name -> argus.common.v1.TimePoint
-	31,  // 84: argus.reasoner.v1.Contradiction.proof:type_name -> argus.reasoner.v1.Proof
-	13,  // 85: argus.reasoner.v1.Contradiction.because:type_name -> argus.reasoner.v1.Statement
-	45,  // 86: argus.reasoner.v1.ConsistencyResponse.contradictions:type_name -> argus.reasoner.v1.Contradiction
-	57,  // 87: argus.reasoner.v1.ValidateRequest.scope:type_name -> argus.common.v1.Scope
-	59,  // 88: argus.reasoner.v1.ValidateRequest.at:type_name -> argus.common.v1.TimePoint
-	48,  // 89: argus.reasoner.v1.ValidateResponse.results:type_name -> argus.reasoner.v1.ValidationResult
-	57,  // 90: argus.reasoner.v1.ImportRequest.scope:type_name -> argus.common.v1.Scope
-	4,   // 91: argus.reasoner.v1.ImportRequest.format:type_name -> argus.reasoner.v1.ImportFormat
-	58,  // 92: argus.reasoner.v1.ImportRequest.author:type_name -> argus.common.v1.Author
-	2,   // 93: argus.reasoner.v1.ImportRequest.policy:type_name -> argus.reasoner.v1.Policy
-	0,   // 94: argus.reasoner.v1.ImportedTerm.kind:type_name -> argus.reasoner.v1.TermKind
-	5,   // 95: argus.reasoner.v1.ImportedTerm.outcome:type_name -> argus.reasoner.v1.ImportOutcome
-	51,  // 96: argus.reasoner.v1.ImportResponse.terms:type_name -> argus.reasoner.v1.ImportedTerm
-	13,  // 97: argus.reasoner.v1.ImportResponse.statements:type_name -> argus.reasoner.v1.Statement
-	52,  // 98: argus.reasoner.v1.ImportResponse.skipped:type_name -> argus.reasoner.v1.SkippedAxiom
-	45,  // 99: argus.reasoner.v1.ImportResponse.contradictions:type_name -> argus.reasoner.v1.Contradiction
-	25,  // 100: argus.reasoner.v1.ReasonerService.Assert:input_type -> argus.reasoner.v1.AssertRequest
-	26,  // 101: argus.reasoner.v1.ReasonerService.Retract:input_type -> argus.reasoner.v1.RetractRequest
-	28,  // 102: argus.reasoner.v1.ReasonerService.ListStatements:input_type -> argus.reasoner.v1.ListStatementsRequest
-	33,  // 103: argus.reasoner.v1.ReasonerService.Ask:input_type -> argus.reasoner.v1.AskRequest
-	34,  // 104: argus.reasoner.v1.ReasonerService.IsA:input_type -> argus.reasoner.v1.IsARequest
-	35,  // 105: argus.reasoner.v1.ReasonerService.IsPartOf:input_type -> argus.reasoner.v1.IsPartOfRequest
-	36,  // 106: argus.reasoner.v1.ReasonerService.Explain:input_type -> argus.reasoner.v1.ExplainRequest
-	39,  // 107: argus.reasoner.v1.ReasonerService.WhyNot:input_type -> argus.reasoner.v1.WhyNotRequest
-	42,  // 108: argus.reasoner.v1.ReasonerService.Describe:input_type -> argus.reasoner.v1.DescribeRequest
-	44,  // 109: argus.reasoner.v1.ReasonerService.Consistency:input_type -> argus.reasoner.v1.ConsistencyRequest
-	47,  // 110: argus.reasoner.v1.ReasonerService.Validate:input_type -> argus.reasoner.v1.ValidateRequest
-	50,  // 111: argus.reasoner.v1.ReasonerService.Import:input_type -> argus.reasoner.v1.ImportRequest
-	27,  // 112: argus.reasoner.v1.ReasonerService.Assert:output_type -> argus.reasoner.v1.ChangeResponse
-	27,  // 113: argus.reasoner.v1.ReasonerService.Retract:output_type -> argus.reasoner.v1.ChangeResponse
-	29,  // 114: argus.reasoner.v1.ReasonerService.ListStatements:output_type -> argus.reasoner.v1.ListStatementsResponse
-	32,  // 115: argus.reasoner.v1.ReasonerService.Ask:output_type -> argus.reasoner.v1.Answer
-	32,  // 116: argus.reasoner.v1.ReasonerService.IsA:output_type -> argus.reasoner.v1.Answer
-	32,  // 117: argus.reasoner.v1.ReasonerService.IsPartOf:output_type -> argus.reasoner.v1.Answer
-	38,  // 118: argus.reasoner.v1.ReasonerService.Explain:output_type -> argus.reasoner.v1.ExplainResponse
-	41,  // 119: argus.reasoner.v1.ReasonerService.WhyNot:output_type -> argus.reasoner.v1.WhyNotResponse
-	43,  // 120: argus.reasoner.v1.ReasonerService.Describe:output_type -> argus.reasoner.v1.DescribeResponse
-	46,  // 121: argus.reasoner.v1.ReasonerService.Consistency:output_type -> argus.reasoner.v1.ConsistencyResponse
-	49,  // 122: argus.reasoner.v1.ReasonerService.Validate:output_type -> argus.reasoner.v1.ValidateResponse
-	53,  // 123: argus.reasoner.v1.ReasonerService.Import:output_type -> argus.reasoner.v1.ImportResponse
-	112, // [112:124] is the sub-list for method output_type
-	100, // [100:112] is the sub-list for method input_type
-	100, // [100:100] is the sub-list for extension type_name
-	100, // [100:100] is the sub-list for extension extendee
-	0,   // [0:100] is the sub-list for field type_name
+	46,  // 49: argus.reasoner.v1.ChangeResponse.warnings:type_name -> argus.reasoner.v1.Warning
+	58,  // 50: argus.reasoner.v1.ListStatementsRequest.scope:type_name -> argus.common.v1.Scope
+	60,  // 51: argus.reasoner.v1.ListStatementsRequest.at:type_name -> argus.common.v1.TimePoint
+	61,  // 52: argus.reasoner.v1.ListStatementsRequest.page:type_name -> argus.common.v1.PageRequest
+	13,  // 53: argus.reasoner.v1.ListStatementsResponse.statements:type_name -> argus.reasoner.v1.Statement
+	62,  // 54: argus.reasoner.v1.ListStatementsResponse.page:type_name -> argus.common.v1.PageResponse
+	31,  // 55: argus.reasoner.v1.Proof.premises:type_name -> argus.reasoner.v1.Proof
+	3,   // 56: argus.reasoner.v1.Answer.truth:type_name -> argus.reasoner.v1.Truth
+	31,  // 57: argus.reasoner.v1.Answer.proof:type_name -> argus.reasoner.v1.Proof
+	13,  // 58: argus.reasoner.v1.Answer.because:type_name -> argus.reasoner.v1.Statement
+	58,  // 59: argus.reasoner.v1.AskRequest.scope:type_name -> argus.common.v1.Scope
+	13,  // 60: argus.reasoner.v1.AskRequest.statement:type_name -> argus.reasoner.v1.Statement
+	60,  // 61: argus.reasoner.v1.AskRequest.at:type_name -> argus.common.v1.TimePoint
+	58,  // 62: argus.reasoner.v1.IsARequest.scope:type_name -> argus.common.v1.Scope
+	60,  // 63: argus.reasoner.v1.IsARequest.at:type_name -> argus.common.v1.TimePoint
+	58,  // 64: argus.reasoner.v1.IsPartOfRequest.scope:type_name -> argus.common.v1.Scope
+	60,  // 65: argus.reasoner.v1.IsPartOfRequest.at:type_name -> argus.common.v1.TimePoint
+	58,  // 66: argus.reasoner.v1.ExplainRequest.scope:type_name -> argus.common.v1.Scope
+	13,  // 67: argus.reasoner.v1.ExplainRequest.statement:type_name -> argus.reasoner.v1.Statement
+	60,  // 68: argus.reasoner.v1.ExplainRequest.at:type_name -> argus.common.v1.TimePoint
+	13,  // 69: argus.reasoner.v1.Justification.statements:type_name -> argus.reasoner.v1.Statement
+	3,   // 70: argus.reasoner.v1.ExplainResponse.truth:type_name -> argus.reasoner.v1.Truth
+	37,  // 71: argus.reasoner.v1.ExplainResponse.reasons:type_name -> argus.reasoner.v1.Justification
+	58,  // 72: argus.reasoner.v1.WhyNotRequest.scope:type_name -> argus.common.v1.Scope
+	13,  // 73: argus.reasoner.v1.WhyNotRequest.statement:type_name -> argus.reasoner.v1.Statement
+	60,  // 74: argus.reasoner.v1.WhyNotRequest.at:type_name -> argus.common.v1.TimePoint
+	13,  // 75: argus.reasoner.v1.Repair.add:type_name -> argus.reasoner.v1.Statement
+	3,   // 76: argus.reasoner.v1.WhyNotResponse.truth:type_name -> argus.reasoner.v1.Truth
+	40,  // 77: argus.reasoner.v1.WhyNotResponse.repairs:type_name -> argus.reasoner.v1.Repair
+	31,  // 78: argus.reasoner.v1.WhyNotResponse.blocker:type_name -> argus.reasoner.v1.Proof
+	58,  // 79: argus.reasoner.v1.DescribeRequest.scope:type_name -> argus.common.v1.Scope
+	60,  // 80: argus.reasoner.v1.DescribeRequest.at:type_name -> argus.common.v1.TimePoint
+	0,   // 81: argus.reasoner.v1.DescribeResponse.kind:type_name -> argus.reasoner.v1.TermKind
+	30,  // 82: argus.reasoner.v1.DescribeResponse.entailments:type_name -> argus.reasoner.v1.Entailment
+	58,  // 83: argus.reasoner.v1.ConsistencyRequest.scope:type_name -> argus.common.v1.Scope
+	60,  // 84: argus.reasoner.v1.ConsistencyRequest.at:type_name -> argus.common.v1.TimePoint
+	31,  // 85: argus.reasoner.v1.Contradiction.proof:type_name -> argus.reasoner.v1.Proof
+	13,  // 86: argus.reasoner.v1.Contradiction.because:type_name -> argus.reasoner.v1.Statement
+	13,  // 87: argus.reasoner.v1.Warning.because:type_name -> argus.reasoner.v1.Statement
+	45,  // 88: argus.reasoner.v1.ConsistencyResponse.contradictions:type_name -> argus.reasoner.v1.Contradiction
+	46,  // 89: argus.reasoner.v1.ConsistencyResponse.warnings:type_name -> argus.reasoner.v1.Warning
+	58,  // 90: argus.reasoner.v1.ValidateRequest.scope:type_name -> argus.common.v1.Scope
+	60,  // 91: argus.reasoner.v1.ValidateRequest.at:type_name -> argus.common.v1.TimePoint
+	49,  // 92: argus.reasoner.v1.ValidateResponse.results:type_name -> argus.reasoner.v1.ValidationResult
+	58,  // 93: argus.reasoner.v1.ImportRequest.scope:type_name -> argus.common.v1.Scope
+	4,   // 94: argus.reasoner.v1.ImportRequest.format:type_name -> argus.reasoner.v1.ImportFormat
+	59,  // 95: argus.reasoner.v1.ImportRequest.author:type_name -> argus.common.v1.Author
+	2,   // 96: argus.reasoner.v1.ImportRequest.policy:type_name -> argus.reasoner.v1.Policy
+	0,   // 97: argus.reasoner.v1.ImportedTerm.kind:type_name -> argus.reasoner.v1.TermKind
+	5,   // 98: argus.reasoner.v1.ImportedTerm.outcome:type_name -> argus.reasoner.v1.ImportOutcome
+	52,  // 99: argus.reasoner.v1.ImportResponse.terms:type_name -> argus.reasoner.v1.ImportedTerm
+	13,  // 100: argus.reasoner.v1.ImportResponse.statements:type_name -> argus.reasoner.v1.Statement
+	53,  // 101: argus.reasoner.v1.ImportResponse.skipped:type_name -> argus.reasoner.v1.SkippedAxiom
+	45,  // 102: argus.reasoner.v1.ImportResponse.contradictions:type_name -> argus.reasoner.v1.Contradiction
+	46,  // 103: argus.reasoner.v1.ImportResponse.warnings:type_name -> argus.reasoner.v1.Warning
+	25,  // 104: argus.reasoner.v1.ReasonerService.Assert:input_type -> argus.reasoner.v1.AssertRequest
+	26,  // 105: argus.reasoner.v1.ReasonerService.Retract:input_type -> argus.reasoner.v1.RetractRequest
+	28,  // 106: argus.reasoner.v1.ReasonerService.ListStatements:input_type -> argus.reasoner.v1.ListStatementsRequest
+	33,  // 107: argus.reasoner.v1.ReasonerService.Ask:input_type -> argus.reasoner.v1.AskRequest
+	34,  // 108: argus.reasoner.v1.ReasonerService.IsA:input_type -> argus.reasoner.v1.IsARequest
+	35,  // 109: argus.reasoner.v1.ReasonerService.IsPartOf:input_type -> argus.reasoner.v1.IsPartOfRequest
+	36,  // 110: argus.reasoner.v1.ReasonerService.Explain:input_type -> argus.reasoner.v1.ExplainRequest
+	39,  // 111: argus.reasoner.v1.ReasonerService.WhyNot:input_type -> argus.reasoner.v1.WhyNotRequest
+	42,  // 112: argus.reasoner.v1.ReasonerService.Describe:input_type -> argus.reasoner.v1.DescribeRequest
+	44,  // 113: argus.reasoner.v1.ReasonerService.Consistency:input_type -> argus.reasoner.v1.ConsistencyRequest
+	48,  // 114: argus.reasoner.v1.ReasonerService.Validate:input_type -> argus.reasoner.v1.ValidateRequest
+	51,  // 115: argus.reasoner.v1.ReasonerService.Import:input_type -> argus.reasoner.v1.ImportRequest
+	27,  // 116: argus.reasoner.v1.ReasonerService.Assert:output_type -> argus.reasoner.v1.ChangeResponse
+	27,  // 117: argus.reasoner.v1.ReasonerService.Retract:output_type -> argus.reasoner.v1.ChangeResponse
+	29,  // 118: argus.reasoner.v1.ReasonerService.ListStatements:output_type -> argus.reasoner.v1.ListStatementsResponse
+	32,  // 119: argus.reasoner.v1.ReasonerService.Ask:output_type -> argus.reasoner.v1.Answer
+	32,  // 120: argus.reasoner.v1.ReasonerService.IsA:output_type -> argus.reasoner.v1.Answer
+	32,  // 121: argus.reasoner.v1.ReasonerService.IsPartOf:output_type -> argus.reasoner.v1.Answer
+	38,  // 122: argus.reasoner.v1.ReasonerService.Explain:output_type -> argus.reasoner.v1.ExplainResponse
+	41,  // 123: argus.reasoner.v1.ReasonerService.WhyNot:output_type -> argus.reasoner.v1.WhyNotResponse
+	43,  // 124: argus.reasoner.v1.ReasonerService.Describe:output_type -> argus.reasoner.v1.DescribeResponse
+	47,  // 125: argus.reasoner.v1.ReasonerService.Consistency:output_type -> argus.reasoner.v1.ConsistencyResponse
+	50,  // 126: argus.reasoner.v1.ReasonerService.Validate:output_type -> argus.reasoner.v1.ValidateResponse
+	54,  // 127: argus.reasoner.v1.ReasonerService.Import:output_type -> argus.reasoner.v1.ImportResponse
+	116, // [116:128] is the sub-list for method output_type
+	104, // [104:116] is the sub-list for method input_type
+	104, // [104:104] is the sub-list for extension type_name
+	104, // [104:104] is the sub-list for extension extendee
+	0,   // [0:104] is the sub-list for field type_name
 }
 
 func init() { file_argus_reasoner_v1_reasoner_proto_init() }
@@ -4527,7 +4625,7 @@ func file_argus_reasoner_v1_reasoner_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_argus_reasoner_v1_reasoner_proto_rawDesc), len(file_argus_reasoner_v1_reasoner_proto_rawDesc)),
 			NumEnums:      6,
-			NumMessages:   48,
+			NumMessages:   49,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

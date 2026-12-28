@@ -7,14 +7,14 @@
    "method": "GET",
    "path": "/ontology",
    "expect": {
-    "status": 200,
-    "media_type": "application/json",
     "json": {
-     "version": "0.0.0",
-     "seq": 0,
      "classes": [],
-     "properties": []
-    }
+     "properties": [],
+     "seq": 0,
+     "version": "0.0.0"
+    },
+    "media_type": "application/json",
+    "status": 200
    }
   },
   {
@@ -22,9 +22,9 @@
    "method": "GET",
    "path": "/ontology/versions",
    "expect": {
-    "status": 200,
+    "json": [],
     "media_type": "application/json",
-    "json": []
+    "status": 200
    }
   },
   {
@@ -32,14 +32,14 @@
    "method": "GET",
    "path": "/validate",
    "expect": {
-    "status": 200,
-    "media_type": "application/json",
     "json": {
-     "version": "0.0.0",
-     "violations": [],
      "counts": {},
-     "total": 0
-    }
+     "total": 0,
+     "version": "0.0.0",
+     "violations": []
+    },
+    "media_type": "application/json",
+    "status": 200
    }
   },
   {
@@ -49,102 +49,103 @@
    "json": {
     "ops": [
      {
-      "op": "add_class",
+      "definition": "A person or organisation.",
       "id": "cls_party",
       "label": "party",
-      "definition": "A person or organisation."
+      "op": "add_class"
      },
      {
-      "op": "add_class",
+      "definition": "A party that buys.",
       "id": "cls_customer",
       "label": "customer",
-      "parent": "cls_party",
-      "definition": "A party that buys."
+      "op": "add_class",
+      "parent": "cls_party"
      },
      {
-      "op": "add_class",
-      "id": "cls_account",
-      "label": "account",
-      "definition": "A paying subscription account.",
       "aliases": [
        "subscription"
-      ]
+      ],
+      "definition": "A paying subscription account.",
+      "id": "cls_account",
+      "label": "account",
+      "op": "add_class"
      },
      {
-      "op": "add_class",
       "id": "cls_ticket",
-      "label": "support ticket"
+      "label": "support ticket",
+      "op": "add_class"
      },
      {
-      "op": "add_property",
+      "domain": "cls_customer",
       "id": "prop_owns",
       "kind": "object",
       "label": "owns",
-      "domain": "cls_customer",
+      "op": "add_property",
       "range": "cls_account"
      },
      {
-      "op": "add_property",
-      "id": "prop_plan",
-      "kind": "data",
-      "label": "plan",
+      "cardinality": "one",
       "domain": "cls_account",
-      "range": "enum",
       "enum_values": [
        "free",
        "pro",
        "enterprise"
       ],
-      "cardinality": "one"
+      "id": "prop_plan",
+      "kind": "data",
+      "label": "plan",
+      "op": "add_property",
+      "range": "enum"
      },
      {
-      "op": "add_property",
+      "cardinality": "one",
+      "domain": "cls_account",
       "id": "prop_mrr",
       "kind": "data",
       "label": "monthly revenue",
-      "domain": "cls_account",
+      "op": "add_property",
       "range": "money",
-      "unit": "USD",
-      "cardinality": "one"
+      "unit": "USD"
      },
      {
-      "op": "add_property",
+      "domain": "cls_ticket",
       "id": "prop_opened",
       "kind": "data",
       "label": "opened on",
-      "domain": "cls_ticket",
+      "op": "add_property",
       "range": "date"
      },
      {
-      "op": "add_property",
+      "domain": "cls_ticket",
       "id": "prop_about",
       "kind": "object",
       "label": "about",
-      "domain": "cls_ticket",
+      "op": "add_property",
       "range": "cls_account"
      }
     ],
-    "reviewer": "George",
-    "rationale": "seed"
+    "rationale": "seed",
+    "reviewer": "George"
    },
    "capture": {
     "cs1": "changeset_id"
    },
    "expect": {
-    "status": 200,
-    "media_type": "application/json",
     "json": {
-     "changeset_id": "<id:1>",
      "applied": 9,
-     "version": "0.1.0",
+     "changeset_id": "<id:1>",
      "failed": [],
      "migration": {
-      "retyped": 0,
-      "repointed": 0,
       "queued": 0,
-      "retracted": 0
-     }
-    }
+      "repointed": 0,
+      "retracted": 0,
+      "retyped": 0
+     },
+     "revalidation": {},
+     "version": "0.1.0"
+    },
+    "media_type": "application/json",
+    "status": 200
    }
   },
   {
@@ -152,190 +153,190 @@
    "method": "GET",
    "path": "/ontology",
    "expect": {
-    "status": 200,
-    "media_type": "application/json",
     "json": {
-     "version": "0.1.0",
-     "seq": 9,
      "classes": [
       {
-       "id": "cls_account",
-       "label": "account",
-       "definition": "A paying subscription account.",
        "aliases": [
         "subscription"
        ],
-       "parent": null,
-       "status": "accepted",
-       "origin": "human",
-       "locked": true,
+       "definition": "A paying subscription account.",
        "disjoint_with": [],
-       "key": null,
        "examples": [],
+       "id": "cls_account",
+       "key": null,
+       "label": "account",
+       "locked": true,
        "merged_into": null,
+       "origin": "human",
+       "parent": null,
+       "review": "REVIEWED",
+       "status": "accepted",
        "valid_from": null,
-       "valid_to": null,
-       "review": "REVIEWED"
+       "valid_to": null
       },
       {
-       "id": "cls_customer",
-       "label": "customer",
+       "aliases": [],
        "definition": "A party that buys.",
-       "aliases": [],
+       "disjoint_with": [],
+       "examples": [],
+       "id": "cls_customer",
+       "key": null,
+       "label": "customer",
+       "locked": true,
+       "merged_into": null,
+       "origin": "human",
        "parent": "cls_party",
+       "review": "REVIEWED",
        "status": "accepted",
-       "origin": "human",
-       "locked": true,
-       "disjoint_with": [],
-       "key": null,
-       "examples": [],
-       "merged_into": null,
        "valid_from": null,
-       "valid_to": null,
-       "review": "REVIEWED"
+       "valid_to": null
       },
       {
-       "id": "cls_party",
-       "label": "party",
+       "aliases": [],
        "definition": "A person or organisation.",
-       "aliases": [],
-       "parent": null,
-       "status": "accepted",
-       "origin": "human",
-       "locked": true,
        "disjoint_with": [],
-       "key": null,
        "examples": [],
+       "id": "cls_party",
+       "key": null,
+       "label": "party",
+       "locked": true,
        "merged_into": null,
+       "origin": "human",
+       "parent": null,
+       "review": "REVIEWED",
+       "status": "accepted",
        "valid_from": null,
-       "valid_to": null,
-       "review": "REVIEWED"
+       "valid_to": null
       },
       {
-       "id": "cls_ticket",
-       "label": "support ticket",
-       "definition": "",
        "aliases": [],
-       "parent": null,
-       "status": "accepted",
-       "origin": "human",
-       "locked": true,
+       "definition": "",
        "disjoint_with": [],
-       "key": null,
        "examples": [],
+       "id": "cls_ticket",
+       "key": null,
+       "label": "support ticket",
+       "locked": true,
        "merged_into": null,
+       "origin": "human",
+       "parent": null,
+       "review": "REVIEWED",
+       "status": "accepted",
        "valid_from": null,
-       "valid_to": null,
-       "review": "REVIEWED"
+       "valid_to": null
       }
      ],
      "properties": [
       {
+       "aliases": [],
+       "cardinality": "many",
+       "definition": "",
+       "domain": "cls_ticket",
+       "enum_values": [],
        "id": "prop_about",
+       "inverse": null,
        "kind": "object",
        "label": "about",
-       "domain": "cls_ticket",
-       "range": "cls_account",
-       "definition": "",
-       "aliases": [],
-       "cardinality": "many",
-       "inverse": null,
-       "enum_values": [],
-       "unit": null,
-       "status": "accepted",
-       "origin": "human",
        "locked": true,
        "merged_into": null,
+       "origin": "human",
+       "range": "cls_account",
+       "review": "REVIEWED",
+       "status": "accepted",
+       "unit": null,
        "valid_from": null,
-       "valid_to": null,
-       "review": "REVIEWED"
+       "valid_to": null
       },
       {
+       "aliases": [],
+       "cardinality": "one",
+       "definition": "",
+       "domain": "cls_account",
+       "enum_values": [],
        "id": "prop_mrr",
+       "inverse": null,
        "kind": "data",
        "label": "monthly revenue",
-       "domain": "cls_account",
-       "range": "money",
-       "definition": "",
-       "aliases": [],
-       "cardinality": "one",
-       "inverse": null,
-       "enum_values": [],
-       "unit": "USD",
-       "status": "accepted",
-       "origin": "human",
        "locked": true,
        "merged_into": null,
+       "origin": "human",
+       "range": "money",
+       "review": "REVIEWED",
+       "status": "accepted",
+       "unit": "USD",
        "valid_from": null,
-       "valid_to": null,
-       "review": "REVIEWED"
+       "valid_to": null
       },
       {
+       "aliases": [],
+       "cardinality": "many",
+       "definition": "",
+       "domain": "cls_ticket",
+       "enum_values": [],
        "id": "prop_opened",
+       "inverse": null,
        "kind": "data",
        "label": "opened on",
-       "domain": "cls_ticket",
-       "range": "date",
-       "definition": "",
-       "aliases": [],
-       "cardinality": "many",
-       "inverse": null,
-       "enum_values": [],
-       "unit": null,
-       "status": "accepted",
-       "origin": "human",
        "locked": true,
        "merged_into": null,
+       "origin": "human",
+       "range": "date",
+       "review": "REVIEWED",
+       "status": "accepted",
+       "unit": null,
        "valid_from": null,
-       "valid_to": null,
-       "review": "REVIEWED"
+       "valid_to": null
       },
       {
+       "aliases": [],
+       "cardinality": "many",
+       "definition": "",
+       "domain": "cls_customer",
+       "enum_values": [],
        "id": "prop_owns",
+       "inverse": null,
        "kind": "object",
        "label": "owns",
-       "domain": "cls_customer",
-       "range": "cls_account",
-       "definition": "",
-       "aliases": [],
-       "cardinality": "many",
-       "inverse": null,
-       "enum_values": [],
-       "unit": null,
-       "status": "accepted",
-       "origin": "human",
        "locked": true,
        "merged_into": null,
+       "origin": "human",
+       "range": "cls_account",
+       "review": "REVIEWED",
+       "status": "accepted",
+       "unit": null,
        "valid_from": null,
-       "valid_to": null,
-       "review": "REVIEWED"
+       "valid_to": null
       },
       {
-       "id": "prop_plan",
-       "kind": "data",
-       "label": "plan",
-       "domain": "cls_account",
-       "range": "enum",
-       "definition": "",
        "aliases": [],
        "cardinality": "one",
-       "inverse": null,
+       "definition": "",
+       "domain": "cls_account",
        "enum_values": [
         "free",
         "pro",
         "enterprise"
        ],
-       "unit": null,
-       "status": "accepted",
-       "origin": "human",
+       "id": "prop_plan",
+       "inverse": null,
+       "kind": "data",
+       "label": "plan",
        "locked": true,
        "merged_into": null,
+       "origin": "human",
+       "range": "enum",
+       "review": "REVIEWED",
+       "status": "accepted",
+       "unit": null,
        "valid_from": null,
-       "valid_to": null,
-       "review": "REVIEWED"
+       "valid_to": null
       }
-     ]
-    }
+     ],
+     "seq": 9,
+     "version": "0.1.0"
+    },
+    "media_type": "application/json",
+    "status": 200
    }
   },
   {
@@ -343,16 +344,16 @@
    "method": "GET",
    "path": "/ontology/versions",
    "expect": {
-    "status": 200,
-    "media_type": "application/json",
     "json": [
      {
-      "version": "0.1.0",
       "changeset_id": "<id:1>",
       "created_at": "<ts>",
-      "ops": 9
+      "ops": 9,
+      "version": "0.1.0"
      }
-    ]
+    ],
+    "media_type": "application/json",
+    "status": 200
    }
   },
   {
@@ -360,217 +361,217 @@
    "method": "GET",
    "path": "/changesets/{{cs1}}",
    "expect": {
-    "status": 200,
-    "media_type": "application/json",
     "json": {
-     "id": "<id:1>",
-     "status": "accepted",
-     "kind": "human",
      "author": "George",
      "base_version": "0.0.0",
-     "version_after": "0.1.0",
-     "rationale": "seed",
-     "run_id": null,
-     "stats": null,
      "created_at": "<ts>",
      "decided_at": "<ts>",
-     "tenant": "default",
+     "id": "<id:1>",
+     "kind": "human",
      "namespace": "default",
      "ops": [
       {
-       "id": "<id:2>",
        "changeset_id": "<id:1>",
+       "confidence": 1,
+       "evidence": [],
+       "id": "<id:2>",
        "idx": 0,
+       "namespace": "default",
+       "note": null,
        "op": {
-        "op": "add_class",
+        "definition": "A person or organisation.",
         "id": "cls_party",
         "label": "party",
-        "definition": "A person or organisation."
+        "op": "add_class"
        },
-       "status": "accepted",
-       "confidence": 1.0,
-       "support": 0,
-       "evidence": [],
        "reason": null,
-       "note": null,
-       "tenant": "default",
-       "namespace": "default"
+       "status": "accepted",
+       "support": 0,
+       "tenant": "default"
       },
       {
-       "id": "<id:3>",
        "changeset_id": "<id:1>",
+       "confidence": 1,
+       "evidence": [],
+       "id": "<id:3>",
        "idx": 1,
+       "namespace": "default",
+       "note": null,
        "op": {
-        "op": "add_class",
+        "definition": "A party that buys.",
         "id": "cls_customer",
         "label": "customer",
-        "parent": "cls_party",
-        "definition": "A party that buys."
+        "op": "add_class",
+        "parent": "cls_party"
        },
-       "status": "accepted",
-       "confidence": 1.0,
-       "support": 0,
-       "evidence": [],
        "reason": null,
-       "note": null,
-       "tenant": "default",
-       "namespace": "default"
+       "status": "accepted",
+       "support": 0,
+       "tenant": "default"
       },
       {
-       "id": "<id:4>",
        "changeset_id": "<id:1>",
+       "confidence": 1,
+       "evidence": [],
+       "id": "<id:4>",
        "idx": 2,
+       "namespace": "default",
+       "note": null,
        "op": {
-        "op": "add_class",
-        "id": "cls_account",
-        "label": "account",
-        "definition": "A paying subscription account.",
         "aliases": [
          "subscription"
-        ]
+        ],
+        "definition": "A paying subscription account.",
+        "id": "cls_account",
+        "label": "account",
+        "op": "add_class"
        },
-       "status": "accepted",
-       "confidence": 1.0,
-       "support": 0,
-       "evidence": [],
        "reason": null,
-       "note": null,
-       "tenant": "default",
-       "namespace": "default"
+       "status": "accepted",
+       "support": 0,
+       "tenant": "default"
       },
       {
+       "changeset_id": "<id:1>",
+       "confidence": 1,
+       "evidence": [],
        "id": "<id:5>",
-       "changeset_id": "<id:1>",
        "idx": 3,
-       "op": {
-        "op": "add_class",
-        "id": "cls_ticket",
-        "label": "support ticket"
-       },
-       "status": "accepted",
-       "confidence": 1.0,
-       "support": 0,
-       "evidence": [],
-       "reason": null,
+       "namespace": "default",
        "note": null,
-       "tenant": "default",
-       "namespace": "default"
+       "op": {
+        "id": "cls_ticket",
+        "label": "support ticket",
+        "op": "add_class"
+       },
+       "reason": null,
+       "status": "accepted",
+       "support": 0,
+       "tenant": "default"
       },
       {
-       "id": "<id:6>",
        "changeset_id": "<id:1>",
+       "confidence": 1,
+       "evidence": [],
+       "id": "<id:6>",
        "idx": 4,
+       "namespace": "default",
+       "note": null,
        "op": {
-        "op": "add_property",
+        "domain": "cls_customer",
         "id": "prop_owns",
         "kind": "object",
         "label": "owns",
-        "domain": "cls_customer",
+        "op": "add_property",
         "range": "cls_account"
        },
-       "status": "accepted",
-       "confidence": 1.0,
-       "support": 0,
-       "evidence": [],
        "reason": null,
-       "note": null,
-       "tenant": "default",
-       "namespace": "default"
+       "status": "accepted",
+       "support": 0,
+       "tenant": "default"
       },
       {
-       "id": "<id:7>",
        "changeset_id": "<id:1>",
+       "confidence": 1,
+       "evidence": [],
+       "id": "<id:7>",
        "idx": 5,
+       "namespace": "default",
+       "note": null,
        "op": {
-        "op": "add_property",
-        "id": "prop_plan",
-        "kind": "data",
-        "label": "plan",
+        "cardinality": "one",
         "domain": "cls_account",
-        "range": "enum",
         "enum_values": [
          "free",
          "pro",
          "enterprise"
         ],
-        "cardinality": "one"
+        "id": "prop_plan",
+        "kind": "data",
+        "label": "plan",
+        "op": "add_property",
+        "range": "enum"
        },
-       "status": "accepted",
-       "confidence": 1.0,
-       "support": 0,
-       "evidence": [],
        "reason": null,
-       "note": null,
-       "tenant": "default",
-       "namespace": "default"
+       "status": "accepted",
+       "support": 0,
+       "tenant": "default"
       },
       {
-       "id": "<id:8>",
        "changeset_id": "<id:1>",
+       "confidence": 1,
+       "evidence": [],
+       "id": "<id:8>",
        "idx": 6,
+       "namespace": "default",
+       "note": null,
        "op": {
-        "op": "add_property",
+        "cardinality": "one",
+        "domain": "cls_account",
         "id": "prop_mrr",
         "kind": "data",
         "label": "monthly revenue",
-        "domain": "cls_account",
+        "op": "add_property",
         "range": "money",
-        "unit": "USD",
-        "cardinality": "one"
+        "unit": "USD"
        },
-       "status": "accepted",
-       "confidence": 1.0,
-       "support": 0,
-       "evidence": [],
        "reason": null,
-       "note": null,
-       "tenant": "default",
-       "namespace": "default"
+       "status": "accepted",
+       "support": 0,
+       "tenant": "default"
       },
       {
-       "id": "<id:9>",
        "changeset_id": "<id:1>",
+       "confidence": 1,
+       "evidence": [],
+       "id": "<id:9>",
        "idx": 7,
+       "namespace": "default",
+       "note": null,
        "op": {
-        "op": "add_property",
+        "domain": "cls_ticket",
         "id": "prop_opened",
         "kind": "data",
         "label": "opened on",
-        "domain": "cls_ticket",
+        "op": "add_property",
         "range": "date"
        },
-       "status": "accepted",
-       "confidence": 1.0,
-       "support": 0,
-       "evidence": [],
        "reason": null,
-       "note": null,
-       "tenant": "default",
-       "namespace": "default"
+       "status": "accepted",
+       "support": 0,
+       "tenant": "default"
       },
       {
-       "id": "<id:10>",
        "changeset_id": "<id:1>",
+       "confidence": 1,
+       "evidence": [],
+       "id": "<id:10>",
        "idx": 8,
+       "namespace": "default",
+       "note": null,
        "op": {
-        "op": "add_property",
+        "domain": "cls_ticket",
         "id": "prop_about",
         "kind": "object",
         "label": "about",
-        "domain": "cls_ticket",
+        "op": "add_property",
         "range": "cls_account"
        },
-       "status": "accepted",
-       "confidence": 1.0,
-       "support": 0,
-       "evidence": [],
        "reason": null,
-       "note": null,
-       "tenant": "default",
-       "namespace": "default"
+       "status": "accepted",
+       "support": 0,
+       "tenant": "default"
       }
-     ]
-    }
+     ],
+     "rationale": "seed",
+     "run_id": null,
+     "stats": null,
+     "status": "accepted",
+     "tenant": "default",
+     "version_after": "0.1.0"
+    },
+    "media_type": "application/json",
+    "status": 200
    }
   },
   {
@@ -580,52 +581,53 @@
    "json": {
     "ops": [
      {
+      "label": "case",
       "op": "rename",
-      "target": "cls_ticket",
-      "label": "case"
+      "target": "cls_ticket"
      },
      {
+      "alias": "ticket",
       "op": "add_alias",
-      "target": "cls_ticket",
-      "alias": "ticket"
+      "target": "cls_ticket"
      },
      {
+      "definition": "A request for help.",
       "op": "set_definition",
-      "target": "cls_ticket",
-      "definition": "A request for help."
+      "target": "cls_ticket"
      },
      {
       "op": "set_key",
-      "target": "cls_account",
-      "property": "prop_plan"
+      "property": "prop_plan",
+      "target": "cls_account"
      },
      {
-      "op": "set_disjoint",
       "a": "cls_customer",
-      "b": "cls_account"
+      "b": "cls_account",
+      "op": "set_disjoint"
      }
     ],
-    "reviewer": "George",
-    "rationale": ""
+    "rationale": "",
+    "reviewer": "George"
    },
    "capture": {
     "cs2": "changeset_id"
    },
    "expect": {
-    "status": 200,
-    "media_type": "application/json",
     "json": {
-     "changeset_id": "<id:11>",
      "applied": 5,
-     "version": "0.2.0",
+     "changeset_id": "<id:11>",
      "failed": [],
      "migration": {
-      "retyped": 0,
-      "repointed": 0,
       "queued": 0,
-      "retracted": 0
-     }
-    }
+      "repointed": 0,
+      "retracted": 0,
+      "retyped": 0
+     },
+     "revalidation": {},
+     "version": "0.2.0"
+    },
+    "media_type": "application/json",
+    "status": 200
    }
   },
   {
@@ -635,32 +637,39 @@
    "json": {
     "ops": [
      {
+      "domain": "cls_party",
       "op": "set_domain_range",
-      "target": "prop_owns",
-      "domain": "cls_party"
+      "target": "prop_owns"
      }
     ],
-    "reviewer": "George",
-    "rationale": ""
+    "rationale": "",
+    "reviewer": "George"
    },
    "capture": {
     "cs3": "changeset_id"
    },
    "expect": {
-    "status": 200,
-    "media_type": "application/json",
     "json": {
-     "changeset_id": "<id:12>",
      "applied": 1,
-     "version": "1.0.0",
+     "changeset_id": "<id:12>",
      "failed": [],
      "migration": {
-      "retyped": 0,
-      "repointed": 0,
       "queued": 0,
-      "retracted": 0
-     }
-    }
+      "repointed": 0,
+      "retracted": 0,
+      "retyped": 0
+     },
+     "revalidation": {
+      "confirmed": 0,
+      "disagree": 0,
+      "held": 0,
+      "released": 0,
+      "renormalised": 0
+     },
+     "version": "1.0.0"
+    },
+    "media_type": "application/json",
+    "status": 200
    }
   },
   {
@@ -668,28 +677,28 @@
    "method": "GET",
    "path": "/ontology/versions",
    "expect": {
-    "status": 200,
-    "media_type": "application/json",
     "json": [
      {
-      "version": "0.1.0",
       "changeset_id": "<id:1>",
       "created_at": "<ts>",
-      "ops": 9
+      "ops": 9,
+      "version": "0.1.0"
      },
      {
-      "version": "0.2.0",
       "changeset_id": "<id:11>",
       "created_at": "<ts>",
-      "ops": 5
+      "ops": 5,
+      "version": "0.2.0"
      },
      {
-      "version": "1.0.0",
       "changeset_id": "<id:12>",
       "created_at": "<ts>",
-      "ops": 1
+      "ops": 1,
+      "version": "1.0.0"
      }
-    ]
+    ],
+    "media_type": "application/json",
+    "status": 200
    }
   },
   {
@@ -700,190 +709,190 @@
     "version": "0.1.0"
    },
    "expect": {
-    "status": 200,
-    "media_type": "application/json",
     "json": {
-     "version": "0.1.0",
-     "seq": 9,
      "classes": [
       {
-       "id": "cls_account",
-       "label": "account",
-       "definition": "A paying subscription account.",
        "aliases": [
         "subscription"
        ],
-       "parent": null,
-       "status": "accepted",
-       "origin": "human",
-       "locked": true,
+       "definition": "A paying subscription account.",
        "disjoint_with": [],
-       "key": null,
        "examples": [],
+       "id": "cls_account",
+       "key": null,
+       "label": "account",
+       "locked": true,
        "merged_into": null,
+       "origin": "human",
+       "parent": null,
+       "review": "REVIEWED",
+       "status": "accepted",
        "valid_from": null,
-       "valid_to": null,
-       "review": "REVIEWED"
+       "valid_to": null
       },
       {
-       "id": "cls_customer",
-       "label": "customer",
+       "aliases": [],
        "definition": "A party that buys.",
-       "aliases": [],
+       "disjoint_with": [],
+       "examples": [],
+       "id": "cls_customer",
+       "key": null,
+       "label": "customer",
+       "locked": true,
+       "merged_into": null,
+       "origin": "human",
        "parent": "cls_party",
+       "review": "REVIEWED",
        "status": "accepted",
-       "origin": "human",
-       "locked": true,
-       "disjoint_with": [],
-       "key": null,
-       "examples": [],
-       "merged_into": null,
        "valid_from": null,
-       "valid_to": null,
-       "review": "REVIEWED"
+       "valid_to": null
       },
       {
-       "id": "cls_party",
-       "label": "party",
+       "aliases": [],
        "definition": "A person or organisation.",
-       "aliases": [],
-       "parent": null,
-       "status": "accepted",
-       "origin": "human",
-       "locked": true,
        "disjoint_with": [],
-       "key": null,
        "examples": [],
+       "id": "cls_party",
+       "key": null,
+       "label": "party",
+       "locked": true,
        "merged_into": null,
+       "origin": "human",
+       "parent": null,
+       "review": "REVIEWED",
+       "status": "accepted",
        "valid_from": null,
-       "valid_to": null,
-       "review": "REVIEWED"
+       "valid_to": null
       },
       {
-       "id": "cls_ticket",
-       "label": "support ticket",
-       "definition": "",
        "aliases": [],
-       "parent": null,
-       "status": "accepted",
-       "origin": "human",
-       "locked": true,
+       "definition": "",
        "disjoint_with": [],
-       "key": null,
        "examples": [],
+       "id": "cls_ticket",
+       "key": null,
+       "label": "support ticket",
+       "locked": true,
        "merged_into": null,
+       "origin": "human",
+       "parent": null,
+       "review": "REVIEWED",
+       "status": "accepted",
        "valid_from": null,
-       "valid_to": null,
-       "review": "REVIEWED"
+       "valid_to": null
       }
      ],
      "properties": [
       {
+       "aliases": [],
+       "cardinality": "many",
+       "definition": "",
+       "domain": "cls_ticket",
+       "enum_values": [],
        "id": "prop_about",
+       "inverse": null,
        "kind": "object",
        "label": "about",
-       "domain": "cls_ticket",
-       "range": "cls_account",
-       "definition": "",
-       "aliases": [],
-       "cardinality": "many",
-       "inverse": null,
-       "enum_values": [],
-       "unit": null,
-       "status": "accepted",
-       "origin": "human",
        "locked": true,
        "merged_into": null,
+       "origin": "human",
+       "range": "cls_account",
+       "review": "REVIEWED",
+       "status": "accepted",
+       "unit": null,
        "valid_from": null,
-       "valid_to": null,
-       "review": "REVIEWED"
+       "valid_to": null
       },
       {
+       "aliases": [],
+       "cardinality": "one",
+       "definition": "",
+       "domain": "cls_account",
+       "enum_values": [],
        "id": "prop_mrr",
+       "inverse": null,
        "kind": "data",
        "label": "monthly revenue",
-       "domain": "cls_account",
-       "range": "money",
-       "definition": "",
-       "aliases": [],
-       "cardinality": "one",
-       "inverse": null,
-       "enum_values": [],
-       "unit": "USD",
-       "status": "accepted",
-       "origin": "human",
        "locked": true,
        "merged_into": null,
+       "origin": "human",
+       "range": "money",
+       "review": "REVIEWED",
+       "status": "accepted",
+       "unit": "USD",
        "valid_from": null,
-       "valid_to": null,
-       "review": "REVIEWED"
+       "valid_to": null
       },
       {
+       "aliases": [],
+       "cardinality": "many",
+       "definition": "",
+       "domain": "cls_ticket",
+       "enum_values": [],
        "id": "prop_opened",
+       "inverse": null,
        "kind": "data",
        "label": "opened on",
-       "domain": "cls_ticket",
-       "range": "date",
-       "definition": "",
-       "aliases": [],
-       "cardinality": "many",
-       "inverse": null,
-       "enum_values": [],
-       "unit": null,
-       "status": "accepted",
-       "origin": "human",
        "locked": true,
        "merged_into": null,
+       "origin": "human",
+       "range": "date",
+       "review": "REVIEWED",
+       "status": "accepted",
+       "unit": null,
        "valid_from": null,
-       "valid_to": null,
-       "review": "REVIEWED"
+       "valid_to": null
       },
       {
+       "aliases": [],
+       "cardinality": "many",
+       "definition": "",
+       "domain": "cls_customer",
+       "enum_values": [],
        "id": "prop_owns",
+       "inverse": null,
        "kind": "object",
        "label": "owns",
-       "domain": "cls_customer",
-       "range": "cls_account",
-       "definition": "",
-       "aliases": [],
-       "cardinality": "many",
-       "inverse": null,
-       "enum_values": [],
-       "unit": null,
-       "status": "accepted",
-       "origin": "human",
        "locked": true,
        "merged_into": null,
+       "origin": "human",
+       "range": "cls_account",
+       "review": "REVIEWED",
+       "status": "accepted",
+       "unit": null,
        "valid_from": null,
-       "valid_to": null,
-       "review": "REVIEWED"
+       "valid_to": null
       },
       {
-       "id": "prop_plan",
-       "kind": "data",
-       "label": "plan",
-       "domain": "cls_account",
-       "range": "enum",
-       "definition": "",
        "aliases": [],
        "cardinality": "one",
-       "inverse": null,
+       "definition": "",
+       "domain": "cls_account",
        "enum_values": [
         "free",
         "pro",
         "enterprise"
        ],
-       "unit": null,
-       "status": "accepted",
-       "origin": "human",
+       "id": "prop_plan",
+       "inverse": null,
+       "kind": "data",
+       "label": "plan",
        "locked": true,
        "merged_into": null,
+       "origin": "human",
+       "range": "enum",
+       "review": "REVIEWED",
+       "status": "accepted",
+       "unit": null,
        "valid_from": null,
-       "valid_to": null,
-       "review": "REVIEWED"
+       "valid_to": null
       }
-     ]
-    }
+     ],
+     "seq": 9,
+     "version": "0.1.0"
+    },
+    "media_type": "application/json",
+    "status": 200
    }
   },
   {
@@ -894,15 +903,10 @@
     "from": "0.1.0"
    },
    "expect": {
-    "status": 200,
-    "media_type": "application/json",
     "json": {
      "added": [],
-     "removed": [],
      "changed": [
       {
-       "id": "cls_customer",
-       "label": "customer",
        "fields": {
         "disjoint_with": {
          "from": [],
@@ -910,11 +914,11 @@
           "cls_account"
          ]
         }
-       }
+       },
+       "id": "cls_customer",
+       "label": "customer"
       },
       {
-       "id": "cls_account",
-       "label": "account",
        "fields": {
         "disjoint_with": {
          "from": [],
@@ -926,41 +930,46 @@
          "from": null,
          "to": "prop_plan"
         }
-       }
+       },
+       "id": "cls_account",
+       "label": "account"
       },
       {
-       "id": "cls_ticket",
-       "label": "case",
        "fields": {
-        "label": {
-         "from": "support ticket",
-         "to": "case"
-        },
-        "definition": {
-         "from": "",
-         "to": "A request for help."
-        },
         "aliases": {
          "from": [],
          "to": [
           "support ticket",
           "ticket"
          ]
+        },
+        "definition": {
+         "from": "",
+         "to": "A request for help."
+        },
+        "label": {
+         "from": "support ticket",
+         "to": "case"
         }
-       }
+       },
+       "id": "cls_ticket",
+       "label": "case"
       },
       {
-       "id": "prop_owns",
-       "label": "owns",
        "fields": {
         "domain": {
          "from": "cls_customer",
          "to": "cls_party"
         }
-       }
+       },
+       "id": "prop_owns",
+       "label": "owns"
       }
-     ]
-    }
+     ],
+     "removed": []
+    },
+    "media_type": "application/json",
+    "status": 200
    }
   },
   {
@@ -972,15 +981,10 @@
     "to": "0.2.0"
    },
    "expect": {
-    "status": 200,
-    "media_type": "application/json",
     "json": {
      "added": [],
-     "removed": [],
      "changed": [
       {
-       "id": "cls_customer",
-       "label": "customer",
        "fields": {
         "disjoint_with": {
          "from": [],
@@ -988,11 +992,11 @@
           "cls_account"
          ]
         }
-       }
+       },
+       "id": "cls_customer",
+       "label": "customer"
       },
       {
-       "id": "cls_account",
-       "label": "account",
        "fields": {
         "disjoint_with": {
          "from": [],
@@ -1004,31 +1008,36 @@
          "from": null,
          "to": "prop_plan"
         }
-       }
+       },
+       "id": "cls_account",
+       "label": "account"
       },
       {
-       "id": "cls_ticket",
-       "label": "case",
        "fields": {
-        "label": {
-         "from": "support ticket",
-         "to": "case"
-        },
-        "definition": {
-         "from": "",
-         "to": "A request for help."
-        },
         "aliases": {
          "from": [],
          "to": [
           "support ticket",
           "ticket"
          ]
+        },
+        "definition": {
+         "from": "",
+         "to": "A request for help."
+        },
+        "label": {
+         "from": "support ticket",
+         "to": "case"
         }
-       }
+       },
+       "id": "cls_ticket",
+       "label": "case"
       }
-     ]
-    }
+     ],
+     "removed": []
+    },
+    "media_type": "application/json",
+    "status": 200
    }
   },
   {
@@ -1038,38 +1047,39 @@
    "json": {
     "ops": [
      {
-      "op": "add_class",
       "id": "cls_party",
-      "label": "other"
+      "label": "other",
+      "op": "add_class"
      }
     ],
-    "reviewer": "George",
-    "rationale": ""
+    "rationale": "",
+    "reviewer": "George"
    },
    "expect": {
-    "status": 200,
-    "media_type": "application/json",
     "json": {
-     "changeset_id": "<id:13>",
      "applied": 0,
-     "version": "1.0.0",
+     "changeset_id": "<id:13>",
      "failed": [
       {
+       "error": "duplicate: id cls_party exists",
        "op": {
-        "op": "add_class",
         "id": "cls_party",
-        "label": "other"
-       },
-       "error": "duplicate: id cls_party exists"
+        "label": "other",
+        "op": "add_class"
+       }
       }
      ],
      "migration": {
-      "retyped": 0,
-      "repointed": 0,
       "queued": 0,
-      "retracted": 0
-     }
-    }
+      "repointed": 0,
+      "retracted": 0,
+      "retyped": 0
+     },
+     "revalidation": {},
+     "version": "1.0.0"
+    },
+    "media_type": "application/json",
+    "status": 200
    }
   },
   {
@@ -1079,38 +1089,39 @@
    "json": {
     "ops": [
      {
-      "op": "add_class",
       "id": "cls_party2",
-      "label": "Parties"
+      "label": "Parties",
+      "op": "add_class"
      }
     ],
-    "reviewer": "George",
-    "rationale": ""
+    "rationale": "",
+    "reviewer": "George"
    },
    "expect": {
-    "status": 200,
-    "media_type": "application/json",
     "json": {
-     "changeset_id": "<id:14>",
      "applied": 0,
-     "version": "1.0.0",
+     "changeset_id": "<id:14>",
      "failed": [
       {
+       "error": "duplicate: label 'Parties' already used by cls_party",
        "op": {
-        "op": "add_class",
         "id": "cls_party2",
-        "label": "Parties"
-       },
-       "error": "duplicate: label 'Parties' already used by cls_party"
+        "label": "Parties",
+        "op": "add_class"
+       }
       }
      ],
      "migration": {
-      "retyped": 0,
-      "repointed": 0,
       "queued": 0,
-      "retracted": 0
-     }
-    }
+      "repointed": 0,
+      "retracted": 0,
+      "retyped": 0
+     },
+     "revalidation": {},
+     "version": "1.0.0"
+    },
+    "media_type": "application/json",
+    "status": 200
    }
   },
   {
@@ -1121,37 +1132,44 @@
     "ops": [
      {
       "op": "set_parent",
-      "target": "cls_party",
-      "parent": "cls_customer"
+      "parent": "cls_customer",
+      "target": "cls_party"
      }
     ],
-    "reviewer": "George",
-    "rationale": ""
+    "rationale": "",
+    "reviewer": "George"
    },
    "expect": {
-    "status": 200,
-    "media_type": "application/json",
     "json": {
-     "changeset_id": "<id:15>",
      "applied": 0,
-     "version": "1.0.0",
+     "changeset_id": "<id:15>",
      "failed": [
       {
+       "error": "cycle: cls_customer is cls_party or one of its descendants",
        "op": {
         "op": "set_parent",
-        "target": "cls_party",
-        "parent": "cls_customer"
-       },
-       "error": "cycle: cls_customer is cls_party or one of its descendants"
+        "parent": "cls_customer",
+        "target": "cls_party"
+       }
       }
      ],
      "migration": {
-      "retyped": 0,
-      "repointed": 0,
       "queued": 0,
-      "retracted": 0
-     }
-    }
+      "repointed": 0,
+      "retracted": 0,
+      "retyped": 0
+     },
+     "revalidation": {
+      "confirmed": 0,
+      "disagree": 0,
+      "held": 0,
+      "released": 0,
+      "renormalised": 0
+     },
+     "version": "1.0.0"
+    },
+    "media_type": "application/json",
+    "status": 200
    }
   },
   {
@@ -1161,44 +1179,45 @@
    "json": {
     "ops": [
      {
-      "op": "add_property",
+      "domain": "cls_account",
       "id": "prop_x",
       "kind": "data",
       "label": "x",
-      "domain": "cls_account",
+      "op": "add_property",
       "range": "blob"
      }
     ],
-    "reviewer": "George",
-    "rationale": ""
+    "rationale": "",
+    "reviewer": "George"
    },
    "expect": {
-    "status": 200,
-    "media_type": "application/json",
     "json": {
-     "changeset_id": "<id:16>",
      "applied": 0,
-     "version": "1.0.0",
+     "changeset_id": "<id:16>",
      "failed": [
       {
+       "error": "datatype: unknown datatype 'blob'",
        "op": {
-        "op": "add_property",
+        "domain": "cls_account",
         "id": "prop_x",
         "kind": "data",
         "label": "x",
-        "domain": "cls_account",
+        "op": "add_property",
         "range": "blob"
-       },
-       "error": "datatype: unknown datatype 'blob'"
+       }
       }
      ],
      "migration": {
-      "retyped": 0,
-      "repointed": 0,
       "queued": 0,
-      "retracted": 0
-     }
-    }
+      "repointed": 0,
+      "retracted": 0,
+      "retyped": 0
+     },
+     "revalidation": {},
+     "version": "1.0.0"
+    },
+    "media_type": "application/json",
+    "status": 200
    }
   },
   {
@@ -1208,38 +1227,39 @@
    "json": {
     "ops": [
      {
+      "label": "nope",
       "op": "rename",
-      "target": "cls_nope",
-      "label": "nope"
+      "target": "cls_nope"
      }
     ],
-    "reviewer": "George",
-    "rationale": ""
+    "rationale": "",
+    "reviewer": "George"
    },
    "expect": {
-    "status": 200,
-    "media_type": "application/json",
     "json": {
-     "changeset_id": "<id:17>",
      "applied": 0,
-     "version": "1.0.0",
+     "changeset_id": "<id:17>",
      "failed": [
       {
+       "error": "missing: unknown class or property 'cls_nope'",
        "op": {
+        "label": "nope",
         "op": "rename",
-        "target": "cls_nope",
-        "label": "nope"
-       },
-       "error": "missing: unknown class or property 'cls_nope'"
+        "target": "cls_nope"
+       }
       }
      ],
      "migration": {
-      "retyped": 0,
-      "repointed": 0,
       "queued": 0,
-      "retracted": 0
-     }
-    }
+      "repointed": 0,
+      "retracted": 0,
+      "retyped": 0
+     },
+     "revalidation": {},
+     "version": "1.0.0"
+    },
+    "media_type": "application/json",
+    "status": 200
    }
   },
   {
@@ -1250,37 +1270,38 @@
     "ops": [
      {
       "op": "set_key",
-      "target": "cls_ticket",
-      "property": "prop_about"
+      "property": "prop_about",
+      "target": "cls_ticket"
      }
     ],
-    "reviewer": "George",
-    "rationale": ""
+    "rationale": "",
+    "reviewer": "George"
    },
    "expect": {
-    "status": 200,
-    "media_type": "application/json",
     "json": {
-     "changeset_id": "<id:18>",
      "applied": 0,
-     "version": "1.0.0",
+     "changeset_id": "<id:18>",
      "failed": [
       {
+       "error": "invalid: a key must be a data property",
        "op": {
         "op": "set_key",
-        "target": "cls_ticket",
-        "property": "prop_about"
-       },
-       "error": "invalid: a key must be a data property"
+        "property": "prop_about",
+        "target": "cls_ticket"
+       }
       }
      ],
      "migration": {
-      "retyped": 0,
-      "repointed": 0,
       "queued": 0,
-      "retracted": 0
-     }
-    }
+      "repointed": 0,
+      "retracted": 0,
+      "retyped": 0
+     },
+     "revalidation": {},
+     "version": "1.0.0"
+    },
+    "media_type": "application/json",
+    "status": 200
    }
   },
   {
@@ -1291,11 +1312,11 @@
     "version": "9.9.9"
    },
    "expect": {
-    "status": 404,
-    "media_type": "application/json",
     "json": {
      "detail": "not found: 'unknown ontology version 9.9.9'"
-    }
+    },
+    "media_type": "application/json",
+    "status": 404
    }
   },
   {
@@ -1311,24 +1332,25 @@
       "valid_to": "2026-12-31"
      }
     ],
-    "reviewer": "George",
-    "rationale": ""
+    "rationale": "",
+    "reviewer": "George"
    },
    "expect": {
-    "status": 200,
-    "media_type": "application/json",
     "json": {
-     "changeset_id": "<id:19>",
      "applied": 1,
-     "version": "1.0.1",
+     "changeset_id": "<id:19>",
      "failed": [],
      "migration": {
-      "retyped": 0,
-      "repointed": 0,
       "queued": 0,
-      "retracted": 0
-     }
-    }
+      "repointed": 0,
+      "retracted": 0,
+      "retyped": 0
+     },
+     "revalidation": {},
+     "version": "1.0.1"
+    },
+    "media_type": "application/json",
+    "status": 200
    }
   },
   {
@@ -1342,24 +1364,31 @@
       "target": "prop_opened"
      }
     ],
-    "reviewer": "George",
-    "rationale": ""
+    "rationale": "",
+    "reviewer": "George"
    },
    "expect": {
-    "status": 200,
-    "media_type": "application/json",
     "json": {
-     "changeset_id": "<id:20>",
      "applied": 1,
-     "version": "2.0.0",
+     "changeset_id": "<id:20>",
      "failed": [],
      "migration": {
-      "retyped": 0,
-      "repointed": 0,
       "queued": 0,
-      "retracted": 0
-     }
-    }
+      "repointed": 0,
+      "retracted": 0,
+      "retyped": 0
+     },
+     "revalidation": {
+      "confirmed": 0,
+      "disagree": 0,
+      "held": 0,
+      "released": 0,
+      "renormalised": 0
+     },
+     "version": "2.0.0"
+    },
+    "media_type": "application/json",
+    "status": 200
    }
   },
   {
@@ -1369,9 +1398,9 @@
    "json": {
     "ops": [
      {
-      "op": "add_class",
       "id": "cls_client",
-      "label": "client"
+      "label": "client",
+      "op": "add_class"
      },
      {
       "op": "merge",
@@ -1379,48 +1408,56 @@
       "target": "cls_customer"
      }
     ],
-    "reviewer": "George",
-    "rationale": ""
+    "rationale": "",
+    "reviewer": "George"
    },
    "expect": {
-    "status": 200,
-    "media_type": "application/json",
     "json": {
-     "changeset_id": "<id:21>",
      "applied": 2,
-     "version": "3.0.0",
+     "changeset_id": "<id:21>",
      "failed": [],
      "migration": {
-      "retyped": 0,
-      "repointed": 0,
       "queued": 0,
-      "retracted": 0
-     }
-    }
+      "repointed": 0,
+      "retracted": 0,
+      "retyped": 0
+     },
+     "revalidation": {
+      "confirmed": 0,
+      "disagree": 0,
+      "held": 0,
+      "released": 0,
+      "renormalised": 0
+     },
+     "version": "3.0.0"
+    },
+    "media_type": "application/json",
+    "status": 200
    }
   },
   {
    "name": "pin",
    "method": "POST",
    "path": "/ontology/pin/cls_account",
-   "expect": {
-    "status": 200,
-    "media_type": "application/json",
-    "json": {
-     "changeset_id": "<id:22>",
-     "applied": 1,
-     "version": "3.0.1",
-     "failed": [],
-     "migration": {
-      "retyped": 0,
-      "repointed": 0,
-      "queued": 0,
-      "retracted": 0
-     }
-    }
-   },
    "capture": {
     "cs_pin": "changeset_id"
+   },
+   "expect": {
+    "json": {
+     "applied": 1,
+     "changeset_id": "<id:22>",
+     "failed": [],
+     "migration": {
+      "queued": 0,
+      "repointed": 0,
+      "retracted": 0,
+      "retyped": 0
+     },
+     "revalidation": {},
+     "version": "3.0.1"
+    },
+    "media_type": "application/json",
+    "status": 200
    }
   },
   {
@@ -1428,216 +1465,216 @@
    "method": "GET",
    "path": "/ontology",
    "expect": {
-    "status": 200,
-    "media_type": "application/json",
     "json": {
-     "version": "3.0.1",
-     "seq": 20,
      "classes": [
       {
-       "id": "cls_account",
-       "label": "account",
-       "definition": "A paying subscription account.",
        "aliases": [
         "subscription"
        ],
-       "parent": null,
-       "status": "accepted",
-       "origin": "human",
-       "locked": true,
+       "definition": "A paying subscription account.",
        "disjoint_with": [
         "cls_customer"
        ],
-       "key": "prop_plan",
        "examples": [],
+       "id": "cls_account",
+       "key": "prop_plan",
+       "label": "account",
+       "locked": true,
        "merged_into": null,
+       "origin": "human",
+       "parent": null,
+       "review": "REVIEWED",
+       "status": "accepted",
        "valid_from": null,
-       "valid_to": null,
-       "review": "REVIEWED"
+       "valid_to": null
       },
       {
-       "id": "cls_ticket",
-       "label": "case",
-       "definition": "A request for help.",
        "aliases": [
         "support ticket",
         "ticket"
        ],
-       "parent": null,
-       "status": "accepted",
-       "origin": "human",
-       "locked": true,
+       "definition": "A request for help.",
        "disjoint_with": [],
-       "key": null,
        "examples": [],
+       "id": "cls_ticket",
+       "key": null,
+       "label": "case",
+       "locked": true,
        "merged_into": null,
-       "valid_from": "2026-01-01",
-       "valid_to": "2026-12-31",
-       "review": "REVIEWED"
-      },
-      {
-       "id": "cls_client",
-       "label": "client",
-       "definition": "",
-       "aliases": [],
-       "parent": null,
-       "status": "deprecated",
        "origin": "human",
-       "locked": true,
-       "disjoint_with": [],
-       "key": null,
-       "examples": [],
-       "merged_into": "cls_customer",
-       "valid_from": null,
-       "valid_to": null,
-       "review": "REVIEWED"
+       "parent": null,
+       "review": "REVIEWED",
+       "status": "accepted",
+       "valid_from": "2026-01-01",
+       "valid_to": "2026-12-31"
       },
       {
-       "id": "cls_customer",
-       "label": "customer",
-       "definition": "A party that buys.",
+       "aliases": [],
+       "definition": "",
+       "disjoint_with": [],
+       "examples": [],
+       "id": "cls_client",
+       "key": null,
+       "label": "client",
+       "locked": true,
+       "merged_into": "cls_customer",
+       "origin": "human",
+       "parent": null,
+       "review": "REVIEWED",
+       "status": "deprecated",
+       "valid_from": null,
+       "valid_to": null
+      },
+      {
        "aliases": [
         "client"
        ],
-       "parent": "cls_party",
-       "status": "accepted",
-       "origin": "human",
-       "locked": true,
+       "definition": "A party that buys.",
        "disjoint_with": [
         "cls_account"
        ],
-       "key": null,
        "examples": [],
+       "id": "cls_customer",
+       "key": null,
+       "label": "customer",
+       "locked": true,
        "merged_into": null,
+       "origin": "human",
+       "parent": "cls_party",
+       "review": "REVIEWED",
+       "status": "accepted",
        "valid_from": null,
-       "valid_to": null,
-       "review": "REVIEWED"
+       "valid_to": null
       },
       {
-       "id": "cls_party",
-       "label": "party",
-       "definition": "A person or organisation.",
        "aliases": [],
-       "parent": null,
-       "status": "accepted",
-       "origin": "human",
-       "locked": true,
+       "definition": "A person or organisation.",
        "disjoint_with": [],
-       "key": null,
        "examples": [],
+       "id": "cls_party",
+       "key": null,
+       "label": "party",
+       "locked": true,
        "merged_into": null,
+       "origin": "human",
+       "parent": null,
+       "review": "REVIEWED",
+       "status": "accepted",
        "valid_from": null,
-       "valid_to": null,
-       "review": "REVIEWED"
+       "valid_to": null
       }
      ],
      "properties": [
       {
+       "aliases": [],
+       "cardinality": "many",
+       "definition": "",
+       "domain": "cls_ticket",
+       "enum_values": [],
        "id": "prop_about",
+       "inverse": null,
        "kind": "object",
        "label": "about",
-       "domain": "cls_ticket",
-       "range": "cls_account",
-       "definition": "",
-       "aliases": [],
-       "cardinality": "many",
-       "inverse": null,
-       "enum_values": [],
-       "unit": null,
-       "status": "accepted",
-       "origin": "human",
        "locked": true,
        "merged_into": null,
+       "origin": "human",
+       "range": "cls_account",
+       "review": "REVIEWED",
+       "status": "accepted",
+       "unit": null,
        "valid_from": null,
-       "valid_to": null,
-       "review": "REVIEWED"
+       "valid_to": null
       },
       {
+       "aliases": [],
+       "cardinality": "one",
+       "definition": "",
+       "domain": "cls_account",
+       "enum_values": [],
        "id": "prop_mrr",
+       "inverse": null,
        "kind": "data",
        "label": "monthly revenue",
-       "domain": "cls_account",
-       "range": "money",
-       "definition": "",
-       "aliases": [],
-       "cardinality": "one",
-       "inverse": null,
-       "enum_values": [],
-       "unit": "USD",
-       "status": "accepted",
-       "origin": "human",
        "locked": true,
        "merged_into": null,
+       "origin": "human",
+       "range": "money",
+       "review": "REVIEWED",
+       "status": "accepted",
+       "unit": "USD",
        "valid_from": null,
-       "valid_to": null,
-       "review": "REVIEWED"
+       "valid_to": null
       },
       {
+       "aliases": [],
+       "cardinality": "many",
+       "definition": "",
+       "domain": "cls_ticket",
+       "enum_values": [],
        "id": "prop_opened",
+       "inverse": null,
        "kind": "data",
        "label": "opened on",
-       "domain": "cls_ticket",
-       "range": "date",
-       "definition": "",
-       "aliases": [],
-       "cardinality": "many",
-       "inverse": null,
-       "enum_values": [],
-       "unit": null,
-       "status": "deprecated",
-       "origin": "human",
        "locked": true,
        "merged_into": null,
+       "origin": "human",
+       "range": "date",
+       "review": "REJECTED",
+       "status": "deprecated",
+       "unit": null,
        "valid_from": null,
-       "valid_to": null,
-       "review": "REJECTED"
+       "valid_to": null
       },
       {
+       "aliases": [],
+       "cardinality": "many",
+       "definition": "",
+       "domain": "cls_party",
+       "enum_values": [],
        "id": "prop_owns",
+       "inverse": null,
        "kind": "object",
        "label": "owns",
-       "domain": "cls_party",
-       "range": "cls_account",
-       "definition": "",
-       "aliases": [],
-       "cardinality": "many",
-       "inverse": null,
-       "enum_values": [],
-       "unit": null,
-       "status": "accepted",
-       "origin": "human",
        "locked": true,
        "merged_into": null,
+       "origin": "human",
+       "range": "cls_account",
+       "review": "REVIEWED",
+       "status": "accepted",
+       "unit": null,
        "valid_from": null,
-       "valid_to": null,
-       "review": "REVIEWED"
+       "valid_to": null
       },
       {
-       "id": "prop_plan",
-       "kind": "data",
-       "label": "plan",
-       "domain": "cls_account",
-       "range": "enum",
-       "definition": "",
        "aliases": [],
        "cardinality": "one",
-       "inverse": null,
+       "definition": "",
+       "domain": "cls_account",
        "enum_values": [
         "free",
         "pro",
         "enterprise"
        ],
-       "unit": null,
-       "status": "accepted",
-       "origin": "human",
+       "id": "prop_plan",
+       "inverse": null,
+       "kind": "data",
+       "label": "plan",
        "locked": true,
        "merged_into": null,
+       "origin": "human",
+       "range": "enum",
+       "review": "REVIEWED",
+       "status": "accepted",
+       "unit": null,
        "valid_from": null,
-       "valid_to": null,
-       "review": "REVIEWED"
+       "valid_to": null
       }
-     ]
-    }
+     ],
+     "seq": 20,
+     "version": "3.0.1"
+    },
+    "media_type": "application/json",
+    "status": 200
    }
   },
   {
@@ -1645,205 +1682,205 @@
    "method": "GET",
    "path": "/changesets",
    "expect": {
-    "status": 200,
-    "media_type": "application/json",
     "json": [
      {
-      "id": "<id:22>",
-      "status": "accepted",
-      "kind": "human",
       "author": "reviewer",
       "base_version": "3.0.0",
-      "version_after": "3.0.1",
+      "created_at": "<ts>",
+      "decided_at": "<ts>",
+      "id": "<id:22>",
+      "kind": "human",
+      "namespace": "default",
       "rationale": "pin",
       "run_id": null,
       "stats": null,
-      "created_at": "<ts>",
-      "decided_at": "<ts>",
+      "status": "accepted",
       "tenant": "default",
-      "namespace": "default"
+      "version_after": "3.0.1"
      },
      {
-      "id": "<id:21>",
-      "status": "accepted",
-      "kind": "human",
       "author": "George",
       "base_version": "2.0.0",
-      "version_after": "3.0.0",
+      "created_at": "<ts>",
+      "decided_at": "<ts>",
+      "id": "<id:21>",
+      "kind": "human",
+      "namespace": "default",
       "rationale": "",
       "run_id": null,
       "stats": null,
-      "created_at": "<ts>",
-      "decided_at": "<ts>",
+      "status": "accepted",
       "tenant": "default",
-      "namespace": "default"
+      "version_after": "3.0.0"
      },
      {
-      "id": "<id:20>",
-      "status": "accepted",
-      "kind": "human",
       "author": "George",
       "base_version": "1.0.1",
-      "version_after": "2.0.0",
+      "created_at": "<ts>",
+      "decided_at": "<ts>",
+      "id": "<id:20>",
+      "kind": "human",
+      "namespace": "default",
       "rationale": "",
       "run_id": null,
       "stats": null,
-      "created_at": "<ts>",
-      "decided_at": "<ts>",
+      "status": "accepted",
       "tenant": "default",
-      "namespace": "default"
+      "version_after": "2.0.0"
      },
      {
+      "author": "George",
+      "base_version": "1.0.0",
+      "created_at": "<ts>",
+      "decided_at": "<ts>",
       "id": "<id:19>",
-      "status": "accepted",
       "kind": "human",
-      "author": "George",
-      "base_version": "1.0.0",
-      "version_after": "1.0.1",
+      "namespace": "default",
       "rationale": "",
       "run_id": null,
       "stats": null,
-      "created_at": "<ts>",
-      "decided_at": "<ts>",
+      "status": "accepted",
       "tenant": "default",
-      "namespace": "default"
+      "version_after": "1.0.1"
      },
      {
+      "author": "George",
+      "base_version": "1.0.0",
+      "created_at": "<ts>",
+      "decided_at": "<ts>",
       "id": "<id:18>",
-      "status": "rejected",
       "kind": "human",
-      "author": "George",
-      "base_version": "1.0.0",
-      "version_after": null,
+      "namespace": "default",
       "rationale": "",
       "run_id": null,
       "stats": null,
-      "created_at": "<ts>",
-      "decided_at": "<ts>",
+      "status": "rejected",
       "tenant": "default",
-      "namespace": "default"
+      "version_after": null
      },
      {
+      "author": "George",
+      "base_version": "1.0.0",
+      "created_at": "<ts>",
+      "decided_at": "<ts>",
       "id": "<id:17>",
-      "status": "rejected",
       "kind": "human",
-      "author": "George",
-      "base_version": "1.0.0",
-      "version_after": null,
+      "namespace": "default",
       "rationale": "",
       "run_id": null,
       "stats": null,
-      "created_at": "<ts>",
-      "decided_at": "<ts>",
+      "status": "rejected",
       "tenant": "default",
-      "namespace": "default"
+      "version_after": null
      },
      {
+      "author": "George",
+      "base_version": "1.0.0",
+      "created_at": "<ts>",
+      "decided_at": "<ts>",
       "id": "<id:16>",
-      "status": "rejected",
       "kind": "human",
-      "author": "George",
-      "base_version": "1.0.0",
-      "version_after": null,
+      "namespace": "default",
       "rationale": "",
       "run_id": null,
       "stats": null,
-      "created_at": "<ts>",
-      "decided_at": "<ts>",
+      "status": "rejected",
       "tenant": "default",
-      "namespace": "default"
+      "version_after": null
      },
      {
+      "author": "George",
+      "base_version": "1.0.0",
+      "created_at": "<ts>",
+      "decided_at": "<ts>",
       "id": "<id:15>",
-      "status": "rejected",
       "kind": "human",
-      "author": "George",
-      "base_version": "1.0.0",
-      "version_after": null,
+      "namespace": "default",
       "rationale": "",
       "run_id": null,
       "stats": null,
-      "created_at": "<ts>",
-      "decided_at": "<ts>",
+      "status": "rejected",
       "tenant": "default",
-      "namespace": "default"
+      "version_after": null
      },
      {
+      "author": "George",
+      "base_version": "1.0.0",
+      "created_at": "<ts>",
+      "decided_at": "<ts>",
       "id": "<id:14>",
-      "status": "rejected",
       "kind": "human",
-      "author": "George",
-      "base_version": "1.0.0",
-      "version_after": null,
+      "namespace": "default",
       "rationale": "",
       "run_id": null,
       "stats": null,
-      "created_at": "<ts>",
-      "decided_at": "<ts>",
+      "status": "rejected",
       "tenant": "default",
-      "namespace": "default"
+      "version_after": null
      },
      {
+      "author": "George",
+      "base_version": "1.0.0",
+      "created_at": "<ts>",
+      "decided_at": "<ts>",
       "id": "<id:13>",
-      "status": "rejected",
       "kind": "human",
-      "author": "George",
-      "base_version": "1.0.0",
-      "version_after": null,
+      "namespace": "default",
       "rationale": "",
       "run_id": null,
       "stats": null,
-      "created_at": "<ts>",
-      "decided_at": "<ts>",
+      "status": "rejected",
       "tenant": "default",
-      "namespace": "default"
+      "version_after": null
      },
      {
-      "id": "<id:12>",
-      "status": "accepted",
-      "kind": "human",
       "author": "George",
       "base_version": "0.2.0",
-      "version_after": "1.0.0",
+      "created_at": "<ts>",
+      "decided_at": "<ts>",
+      "id": "<id:12>",
+      "kind": "human",
+      "namespace": "default",
       "rationale": "",
       "run_id": null,
       "stats": null,
-      "created_at": "<ts>",
-      "decided_at": "<ts>",
+      "status": "accepted",
       "tenant": "default",
-      "namespace": "default"
+      "version_after": "1.0.0"
      },
      {
-      "id": "<id:11>",
-      "status": "accepted",
-      "kind": "human",
       "author": "George",
       "base_version": "0.1.0",
-      "version_after": "0.2.0",
+      "created_at": "<ts>",
+      "decided_at": "<ts>",
+      "id": "<id:11>",
+      "kind": "human",
+      "namespace": "default",
       "rationale": "",
       "run_id": null,
       "stats": null,
-      "created_at": "<ts>",
-      "decided_at": "<ts>",
+      "status": "accepted",
       "tenant": "default",
-      "namespace": "default"
+      "version_after": "0.2.0"
      },
      {
-      "id": "<id:1>",
-      "status": "accepted",
-      "kind": "human",
       "author": "George",
       "base_version": "0.0.0",
-      "version_after": "0.1.0",
+      "created_at": "<ts>",
+      "decided_at": "<ts>",
+      "id": "<id:1>",
+      "kind": "human",
+      "namespace": "default",
       "rationale": "seed",
       "run_id": null,
       "stats": null,
-      "created_at": "<ts>",
-      "decided_at": "<ts>",
+      "status": "accepted",
       "tenant": "default",
-      "namespace": "default"
+      "version_after": "0.1.0"
      }
-    ]
+    ],
+    "media_type": "application/json",
+    "status": 200
    }
   },
   {
@@ -1854,37 +1891,37 @@
     "reviewer": "George"
    },
    "expect": {
-    "status": 200,
-    "media_type": "application/json",
     "json": {
-     "reverted": false,
      "conflicts": [
       {
-       "seq": 16,
        "op": {
         "op": "set_validity",
         "target": "cls_ticket",
         "valid_from": "2026-01-01",
         "valid_to": "2026-12-31"
-       }
+       },
+       "seq": 16
       },
       {
-       "seq": 19,
        "op": {
         "op": "merge",
         "source": "cls_client",
         "target": "cls_customer"
-       }
+       },
+       "seq": 19
       },
       {
-       "seq": 20,
        "op": {
         "op": "lock",
         "target": "cls_account"
-       }
+       },
+       "seq": 20
       }
-     ]
-    }
+     ],
+     "reverted": false
+    },
+    "media_type": "application/json",
+    "status": 200
    }
   },
   {
@@ -1892,216 +1929,216 @@
    "method": "GET",
    "path": "/ontology",
    "expect": {
-    "status": 200,
-    "media_type": "application/json",
     "json": {
-     "version": "3.0.1",
-     "seq": 20,
      "classes": [
       {
-       "id": "cls_account",
-       "label": "account",
-       "definition": "A paying subscription account.",
        "aliases": [
         "subscription"
        ],
-       "parent": null,
-       "status": "accepted",
-       "origin": "human",
-       "locked": true,
+       "definition": "A paying subscription account.",
        "disjoint_with": [
         "cls_customer"
        ],
-       "key": "prop_plan",
        "examples": [],
+       "id": "cls_account",
+       "key": "prop_plan",
+       "label": "account",
+       "locked": true,
        "merged_into": null,
+       "origin": "human",
+       "parent": null,
+       "review": "REVIEWED",
+       "status": "accepted",
        "valid_from": null,
-       "valid_to": null,
-       "review": "REVIEWED"
+       "valid_to": null
       },
       {
-       "id": "cls_ticket",
-       "label": "case",
-       "definition": "A request for help.",
        "aliases": [
         "support ticket",
         "ticket"
        ],
-       "parent": null,
-       "status": "accepted",
-       "origin": "human",
-       "locked": true,
+       "definition": "A request for help.",
        "disjoint_with": [],
-       "key": null,
        "examples": [],
+       "id": "cls_ticket",
+       "key": null,
+       "label": "case",
+       "locked": true,
        "merged_into": null,
-       "valid_from": "2026-01-01",
-       "valid_to": "2026-12-31",
-       "review": "REVIEWED"
-      },
-      {
-       "id": "cls_client",
-       "label": "client",
-       "definition": "",
-       "aliases": [],
-       "parent": null,
-       "status": "deprecated",
        "origin": "human",
-       "locked": true,
-       "disjoint_with": [],
-       "key": null,
-       "examples": [],
-       "merged_into": "cls_customer",
-       "valid_from": null,
-       "valid_to": null,
-       "review": "REVIEWED"
+       "parent": null,
+       "review": "REVIEWED",
+       "status": "accepted",
+       "valid_from": "2026-01-01",
+       "valid_to": "2026-12-31"
       },
       {
-       "id": "cls_customer",
-       "label": "customer",
-       "definition": "A party that buys.",
+       "aliases": [],
+       "definition": "",
+       "disjoint_with": [],
+       "examples": [],
+       "id": "cls_client",
+       "key": null,
+       "label": "client",
+       "locked": true,
+       "merged_into": "cls_customer",
+       "origin": "human",
+       "parent": null,
+       "review": "REVIEWED",
+       "status": "deprecated",
+       "valid_from": null,
+       "valid_to": null
+      },
+      {
        "aliases": [
         "client"
        ],
-       "parent": "cls_party",
-       "status": "accepted",
-       "origin": "human",
-       "locked": true,
+       "definition": "A party that buys.",
        "disjoint_with": [
         "cls_account"
        ],
-       "key": null,
        "examples": [],
+       "id": "cls_customer",
+       "key": null,
+       "label": "customer",
+       "locked": true,
        "merged_into": null,
+       "origin": "human",
+       "parent": "cls_party",
+       "review": "REVIEWED",
+       "status": "accepted",
        "valid_from": null,
-       "valid_to": null,
-       "review": "REVIEWED"
+       "valid_to": null
       },
       {
-       "id": "cls_party",
-       "label": "party",
-       "definition": "A person or organisation.",
        "aliases": [],
-       "parent": null,
-       "status": "accepted",
-       "origin": "human",
-       "locked": true,
+       "definition": "A person or organisation.",
        "disjoint_with": [],
-       "key": null,
        "examples": [],
+       "id": "cls_party",
+       "key": null,
+       "label": "party",
+       "locked": true,
        "merged_into": null,
+       "origin": "human",
+       "parent": null,
+       "review": "REVIEWED",
+       "status": "accepted",
        "valid_from": null,
-       "valid_to": null,
-       "review": "REVIEWED"
+       "valid_to": null
       }
      ],
      "properties": [
       {
+       "aliases": [],
+       "cardinality": "many",
+       "definition": "",
+       "domain": "cls_ticket",
+       "enum_values": [],
        "id": "prop_about",
+       "inverse": null,
        "kind": "object",
        "label": "about",
-       "domain": "cls_ticket",
-       "range": "cls_account",
-       "definition": "",
-       "aliases": [],
-       "cardinality": "many",
-       "inverse": null,
-       "enum_values": [],
-       "unit": null,
-       "status": "accepted",
-       "origin": "human",
        "locked": true,
        "merged_into": null,
+       "origin": "human",
+       "range": "cls_account",
+       "review": "REVIEWED",
+       "status": "accepted",
+       "unit": null,
        "valid_from": null,
-       "valid_to": null,
-       "review": "REVIEWED"
+       "valid_to": null
       },
       {
+       "aliases": [],
+       "cardinality": "one",
+       "definition": "",
+       "domain": "cls_account",
+       "enum_values": [],
        "id": "prop_mrr",
+       "inverse": null,
        "kind": "data",
        "label": "monthly revenue",
-       "domain": "cls_account",
-       "range": "money",
-       "definition": "",
-       "aliases": [],
-       "cardinality": "one",
-       "inverse": null,
-       "enum_values": [],
-       "unit": "USD",
-       "status": "accepted",
-       "origin": "human",
        "locked": true,
        "merged_into": null,
+       "origin": "human",
+       "range": "money",
+       "review": "REVIEWED",
+       "status": "accepted",
+       "unit": "USD",
        "valid_from": null,
-       "valid_to": null,
-       "review": "REVIEWED"
+       "valid_to": null
       },
       {
+       "aliases": [],
+       "cardinality": "many",
+       "definition": "",
+       "domain": "cls_ticket",
+       "enum_values": [],
        "id": "prop_opened",
+       "inverse": null,
        "kind": "data",
        "label": "opened on",
-       "domain": "cls_ticket",
-       "range": "date",
-       "definition": "",
-       "aliases": [],
-       "cardinality": "many",
-       "inverse": null,
-       "enum_values": [],
-       "unit": null,
-       "status": "deprecated",
-       "origin": "human",
        "locked": true,
        "merged_into": null,
+       "origin": "human",
+       "range": "date",
+       "review": "REJECTED",
+       "status": "deprecated",
+       "unit": null,
        "valid_from": null,
-       "valid_to": null,
-       "review": "REJECTED"
+       "valid_to": null
       },
       {
+       "aliases": [],
+       "cardinality": "many",
+       "definition": "",
+       "domain": "cls_party",
+       "enum_values": [],
        "id": "prop_owns",
+       "inverse": null,
        "kind": "object",
        "label": "owns",
-       "domain": "cls_party",
-       "range": "cls_account",
-       "definition": "",
-       "aliases": [],
-       "cardinality": "many",
-       "inverse": null,
-       "enum_values": [],
-       "unit": null,
-       "status": "accepted",
-       "origin": "human",
        "locked": true,
        "merged_into": null,
+       "origin": "human",
+       "range": "cls_account",
+       "review": "REVIEWED",
+       "status": "accepted",
+       "unit": null,
        "valid_from": null,
-       "valid_to": null,
-       "review": "REVIEWED"
+       "valid_to": null
       },
       {
-       "id": "prop_plan",
-       "kind": "data",
-       "label": "plan",
-       "domain": "cls_account",
-       "range": "enum",
-       "definition": "",
        "aliases": [],
        "cardinality": "one",
-       "inverse": null,
+       "definition": "",
+       "domain": "cls_account",
        "enum_values": [
         "free",
         "pro",
         "enterprise"
        ],
-       "unit": null,
-       "status": "accepted",
-       "origin": "human",
+       "id": "prop_plan",
+       "inverse": null,
+       "kind": "data",
+       "label": "plan",
        "locked": true,
        "merged_into": null,
+       "origin": "human",
+       "range": "enum",
+       "review": "REVIEWED",
+       "status": "accepted",
+       "unit": null,
        "valid_from": null,
-       "valid_to": null,
-       "review": "REVIEWED"
+       "valid_to": null
       }
-     ]
-    }
+     ],
+     "seq": 20,
+     "version": "3.0.1"
+    },
+    "media_type": "application/json",
+    "status": 200
    }
   },
   {
@@ -2112,20 +2149,20 @@
     "reviewer": "George"
    },
    "expect": {
-    "status": 200,
-    "media_type": "application/json",
     "json": {
-     "reverted": true,
      "changeset_id": "<id:23>",
-     "version": "3.0.2",
      "failed": 0,
      "migration": {
-      "retyped": 0,
+      "queued": 0,
       "repointed": 0,
       "retracted": 0,
-      "queued": 0
-     }
-    }
+      "retyped": 0
+     },
+     "reverted": true,
+     "version": "3.0.2"
+    },
+    "media_type": "application/json",
+    "status": 200
    }
   },
   {
@@ -2133,216 +2170,216 @@
    "method": "GET",
    "path": "/ontology",
    "expect": {
-    "status": 200,
-    "media_type": "application/json",
     "json": {
-     "version": "3.0.2",
-     "seq": 21,
      "classes": [
       {
-       "id": "cls_account",
-       "label": "account",
-       "definition": "A paying subscription account.",
        "aliases": [
         "subscription"
        ],
-       "parent": null,
-       "status": "accepted",
-       "origin": "human",
-       "locked": true,
+       "definition": "A paying subscription account.",
        "disjoint_with": [
         "cls_customer"
        ],
-       "key": "prop_plan",
        "examples": [],
+       "id": "cls_account",
+       "key": "prop_plan",
+       "label": "account",
+       "locked": true,
        "merged_into": null,
+       "origin": "human",
+       "parent": null,
+       "review": "REVIEWED",
+       "status": "accepted",
        "valid_from": null,
-       "valid_to": null,
-       "review": "REVIEWED"
+       "valid_to": null
       },
       {
-       "id": "cls_ticket",
-       "label": "case",
-       "definition": "A request for help.",
        "aliases": [
         "support ticket",
         "ticket"
        ],
-       "parent": null,
-       "status": "accepted",
-       "origin": "human",
-       "locked": true,
+       "definition": "A request for help.",
        "disjoint_with": [],
-       "key": null,
        "examples": [],
+       "id": "cls_ticket",
+       "key": null,
+       "label": "case",
+       "locked": true,
        "merged_into": null,
-       "valid_from": "2026-01-01",
-       "valid_to": "2026-12-31",
-       "review": "REVIEWED"
-      },
-      {
-       "id": "cls_client",
-       "label": "client",
-       "definition": "",
-       "aliases": [],
-       "parent": null,
-       "status": "deprecated",
        "origin": "human",
-       "locked": true,
-       "disjoint_with": [],
-       "key": null,
-       "examples": [],
-       "merged_into": "cls_customer",
-       "valid_from": null,
-       "valid_to": null,
-       "review": "REVIEWED"
+       "parent": null,
+       "review": "REVIEWED",
+       "status": "accepted",
+       "valid_from": "2026-01-01",
+       "valid_to": "2026-12-31"
       },
       {
-       "id": "cls_customer",
-       "label": "customer",
-       "definition": "A party that buys.",
+       "aliases": [],
+       "definition": "",
+       "disjoint_with": [],
+       "examples": [],
+       "id": "cls_client",
+       "key": null,
+       "label": "client",
+       "locked": true,
+       "merged_into": "cls_customer",
+       "origin": "human",
+       "parent": null,
+       "review": "REVIEWED",
+       "status": "deprecated",
+       "valid_from": null,
+       "valid_to": null
+      },
+      {
        "aliases": [
         "client"
        ],
-       "parent": "cls_party",
-       "status": "accepted",
-       "origin": "human",
-       "locked": true,
+       "definition": "A party that buys.",
        "disjoint_with": [
         "cls_account"
        ],
-       "key": null,
        "examples": [],
+       "id": "cls_customer",
+       "key": null,
+       "label": "customer",
+       "locked": true,
        "merged_into": null,
+       "origin": "human",
+       "parent": "cls_party",
+       "review": "REVIEWED",
+       "status": "accepted",
        "valid_from": null,
-       "valid_to": null,
-       "review": "REVIEWED"
+       "valid_to": null
       },
       {
-       "id": "cls_party",
-       "label": "party",
-       "definition": "A person or organisation.",
        "aliases": [],
-       "parent": null,
-       "status": "accepted",
-       "origin": "human",
-       "locked": true,
+       "definition": "A person or organisation.",
        "disjoint_with": [],
-       "key": null,
        "examples": [],
+       "id": "cls_party",
+       "key": null,
+       "label": "party",
+       "locked": true,
        "merged_into": null,
+       "origin": "human",
+       "parent": null,
+       "review": "REVIEWED",
+       "status": "accepted",
        "valid_from": null,
-       "valid_to": null,
-       "review": "REVIEWED"
+       "valid_to": null
       }
      ],
      "properties": [
       {
+       "aliases": [],
+       "cardinality": "many",
+       "definition": "",
+       "domain": "cls_ticket",
+       "enum_values": [],
        "id": "prop_about",
+       "inverse": null,
        "kind": "object",
        "label": "about",
-       "domain": "cls_ticket",
-       "range": "cls_account",
-       "definition": "",
-       "aliases": [],
-       "cardinality": "many",
-       "inverse": null,
-       "enum_values": [],
-       "unit": null,
-       "status": "accepted",
-       "origin": "human",
        "locked": true,
        "merged_into": null,
+       "origin": "human",
+       "range": "cls_account",
+       "review": "REVIEWED",
+       "status": "accepted",
+       "unit": null,
        "valid_from": null,
-       "valid_to": null,
-       "review": "REVIEWED"
+       "valid_to": null
       },
       {
+       "aliases": [],
+       "cardinality": "one",
+       "definition": "",
+       "domain": "cls_account",
+       "enum_values": [],
        "id": "prop_mrr",
+       "inverse": null,
        "kind": "data",
        "label": "monthly revenue",
-       "domain": "cls_account",
-       "range": "money",
-       "definition": "",
-       "aliases": [],
-       "cardinality": "one",
-       "inverse": null,
-       "enum_values": [],
-       "unit": "USD",
-       "status": "accepted",
-       "origin": "human",
        "locked": true,
        "merged_into": null,
+       "origin": "human",
+       "range": "money",
+       "review": "REVIEWED",
+       "status": "accepted",
+       "unit": "USD",
        "valid_from": null,
-       "valid_to": null,
-       "review": "REVIEWED"
+       "valid_to": null
       },
       {
+       "aliases": [],
+       "cardinality": "many",
+       "definition": "",
+       "domain": "cls_ticket",
+       "enum_values": [],
        "id": "prop_opened",
+       "inverse": null,
        "kind": "data",
        "label": "opened on",
-       "domain": "cls_ticket",
-       "range": "date",
-       "definition": "",
-       "aliases": [],
-       "cardinality": "many",
-       "inverse": null,
-       "enum_values": [],
-       "unit": null,
-       "status": "deprecated",
-       "origin": "human",
        "locked": true,
        "merged_into": null,
+       "origin": "human",
+       "range": "date",
+       "review": "REJECTED",
+       "status": "deprecated",
+       "unit": null,
        "valid_from": null,
-       "valid_to": null,
-       "review": "REJECTED"
+       "valid_to": null
       },
       {
+       "aliases": [],
+       "cardinality": "many",
+       "definition": "",
+       "domain": "cls_party",
+       "enum_values": [],
        "id": "prop_owns",
+       "inverse": null,
        "kind": "object",
        "label": "owns",
-       "domain": "cls_party",
-       "range": "cls_account",
-       "definition": "",
-       "aliases": [],
-       "cardinality": "many",
-       "inverse": null,
-       "enum_values": [],
-       "unit": null,
-       "status": "accepted",
-       "origin": "human",
        "locked": true,
        "merged_into": null,
+       "origin": "human",
+       "range": "cls_account",
+       "review": "REVIEWED",
+       "status": "accepted",
+       "unit": null,
        "valid_from": null,
-       "valid_to": null,
-       "review": "REVIEWED"
+       "valid_to": null
       },
       {
-       "id": "prop_plan",
-       "kind": "data",
-       "label": "plan",
-       "domain": "cls_account",
-       "range": "enum",
-       "definition": "",
        "aliases": [],
        "cardinality": "one",
-       "inverse": null,
+       "definition": "",
+       "domain": "cls_account",
        "enum_values": [
         "free",
         "pro",
         "enterprise"
        ],
-       "unit": null,
-       "status": "accepted",
-       "origin": "human",
+       "id": "prop_plan",
+       "inverse": null,
+       "kind": "data",
+       "label": "plan",
        "locked": true,
        "merged_into": null,
+       "origin": "human",
+       "range": "enum",
+       "review": "REVIEWED",
+       "status": "accepted",
+       "unit": null,
        "valid_from": null,
-       "valid_to": null,
-       "review": "REVIEWED"
+       "valid_to": null
       }
-     ]
-    }
+     ],
+     "seq": 21,
+     "version": "3.0.2"
+    },
+    "media_type": "application/json",
+    "status": 200
    }
   },
   {
@@ -2350,58 +2387,58 @@
    "method": "GET",
    "path": "/ontology/versions",
    "expect": {
-    "status": 200,
-    "media_type": "application/json",
     "json": [
      {
-      "version": "0.1.0",
       "changeset_id": "<id:1>",
       "created_at": "<ts>",
-      "ops": 9
+      "ops": 9,
+      "version": "0.1.0"
      },
      {
-      "version": "0.2.0",
       "changeset_id": "<id:11>",
       "created_at": "<ts>",
-      "ops": 5
+      "ops": 5,
+      "version": "0.2.0"
      },
      {
-      "version": "1.0.0",
       "changeset_id": "<id:12>",
       "created_at": "<ts>",
-      "ops": 1
+      "ops": 1,
+      "version": "1.0.0"
      },
      {
-      "version": "1.0.1",
       "changeset_id": "<id:19>",
       "created_at": "<ts>",
-      "ops": 1
+      "ops": 1,
+      "version": "1.0.1"
      },
      {
-      "version": "2.0.0",
       "changeset_id": "<id:20>",
       "created_at": "<ts>",
-      "ops": 1
+      "ops": 1,
+      "version": "2.0.0"
      },
      {
-      "version": "3.0.0",
       "changeset_id": "<id:21>",
       "created_at": "<ts>",
-      "ops": 2
+      "ops": 2,
+      "version": "3.0.0"
      },
      {
-      "version": "3.0.1",
       "changeset_id": "<id:22>",
       "created_at": "<ts>",
-      "ops": 1
+      "ops": 1,
+      "version": "3.0.1"
      },
      {
-      "version": "3.0.2",
       "changeset_id": "<id:23>",
       "created_at": "<ts>",
-      "ops": 1
+      "ops": 1,
+      "version": "3.0.2"
      }
-    ]
+    ],
+    "media_type": "application/json",
+    "status": 200
    }
   },
   {
@@ -2409,14 +2446,14 @@
    "method": "GET",
    "path": "/validate",
    "expect": {
-    "status": 200,
-    "media_type": "application/json",
     "json": {
-     "version": "3.0.2",
-     "violations": [],
      "counts": {},
-     "total": 0
-    }
+     "total": 0,
+     "version": "3.0.2",
+     "violations": []
+    },
+    "media_type": "application/json",
+    "status": 200
    }
   },
   {
@@ -2427,14 +2464,14 @@
     "shacl": "false"
    },
    "expect": {
-    "status": 200,
-    "media_type": "application/json",
     "json": {
-     "version": "3.0.2",
-     "violations": [],
      "counts": {},
-     "total": 0
-    }
+     "total": 0,
+     "version": "3.0.2",
+     "violations": []
+    },
+    "media_type": "application/json",
+    "status": 200
    }
   },
   {
@@ -2445,8 +2482,8 @@
     "format": "owl"
    },
    "expect": {
-    "status": 200,
     "media_type": "text/turtle",
+    "status": 200,
     "text": "@prefix align: <https://argus.example/align#> .\n@prefix bt: <https://argus.example/bitemporal#> .\n@prefix ont: <https://argus.example/ont/> .\n@prefix owl: <http://www.w3.org/2002/07/owl#> .\n@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .\n@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .\n@prefix rev: <https://argus.example/review#> .\n@prefix skos: <http://www.w3.org/2004/02/skos/core#> .\n@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .\n\nalign:confidence a owl:AnnotationProperty .\n\nalign:decidedAt a owl:AnnotationProperty .\n\nalign:decidedBy a owl:AnnotationProperty .\n\nalign:evidence a owl:AnnotationProperty .\n\nalign:status a owl:AnnotationProperty .\n\nbt:validFrom a owl:AnnotationProperty .\n\nbt:validTo a owl:AnnotationProperty .\n\nont: a owl:Ontology ;\n    owl:versionInfo \"3.0.2\" .\n\nont:prop_about a owl:ObjectProperty ;\n    rdfs:label \"about\" ;\n    rdfs:domain ont:cls_ticket ;\n    rdfs:range ont:cls_account ;\n    rev:reviewedAt \"<ts>\"^^xsd:dateTime ;\n    rev:reviewedBy \"George\" ;\n    rev:status rev:REVIEWED .\n\nont:prop_mrr a owl:DatatypeProperty,\n        owl:FunctionalProperty ;\n    rdfs:label \"monthly revenue\" ;\n    rdfs:domain ont:cls_account ;\n    rdfs:range <https://argus.example/datatype#money> ;\n    rev:reviewedAt \"<ts>\"^^xsd:dateTime ;\n    rev:reviewedBy \"George\" ;\n    rev:status rev:REVIEWED .\n\nont:prop_owns a owl:ObjectProperty ;\n    rdfs:label \"owns\" ;\n    rdfs:domain ont:cls_party ;\n    rdfs:range ont:cls_account ;\n    rev:reviewedAt \"<ts>\"^^xsd:dateTime ;\n    rev:reviewedBy \"George\" ;\n    rev:status rev:REVIEWED .\n\nrev:ACCEPTED a owl:NamedIndividual,\n        rev:ReviewStatus ;\n    rdfs:label \"Accepted\" ;\n    skos:definition \"confirmed unchanged by a person\" .\n\nrev:REJECTED a owl:NamedIndividual,\n        rev:ReviewStatus ;\n    rdfs:label \"Rejected\" ;\n    skos:definition \"rejected by a person, kept for audit\" .\n\nrev:UNREVIEWED a owl:NamedIndividual,\n        rev:ReviewStatus ;\n    rdfs:label \"Unreviewed\" ;\n    skos:definition \"made by an agent, nobody has looked at it\" .\n\nrev:reviewedAt a owl:AnnotationProperty ;\n    rdfs:label \"reviewed at\" .\n\nrev:reviewedBy a owl:AnnotationProperty ;\n    rdfs:label \"reviewed by\" .\n\nrev:status a owl:AnnotationProperty ;\n    rdfs:label \"review status\" .\n\n<https://argus.example/datatype#money> a rdfs:Datatype .\n\nont:cls_customer a owl:Class ;\n    rdfs:label \"customer\" ;\n    rdfs:subClassOf ont:cls_party ;\n    owl:disjointWith ont:cls_account ;\n    skos:altLabel \"client\" ;\n    skos:definition \"A party that buys.\" ;\n    rev:reviewedAt \"<ts>\"^^xsd:dateTime ;\n    rev:reviewedBy \"George\" ;\n    rev:status rev:REVIEWED .\n\nont:cls_ticket a owl:Class ;\n    rdfs:label \"case\" ;\n    skos:altLabel \"support ticket\",\n        \"ticket\" ;\n    skos:definition \"A request for help.\" ;\n    bt:validFrom \"2026-01-01\"^^xsd:date ;\n    bt:validTo \"2026-12-31\"^^xsd:date ;\n    rev:reviewedAt \"<ts>\"^^xsd:dateTime ;\n    rev:reviewedBy \"George\" ;\n    rev:status rev:REVIEWED .\n\nont:prop_plan a owl:DatatypeProperty,\n        owl:FunctionalProperty ;\n    rdfs:label \"plan\" ;\n    rdfs:domain ont:cls_account ;\n    rdfs:range [ a rdfs:Datatype ;\n            owl:oneOf ( \"free\" \"pro\" \"enterprise\" ) ] ;\n    rev:reviewedAt \"<ts>\"^^xsd:dateTime ;\n    rev:reviewedBy \"George\" ;\n    rev:status rev:REVIEWED .\n\nont:cls_party a owl:Class ;\n    rdfs:label \"party\" ;\n    skos:definition \"A person or organisation.\" ;\n    rev:reviewedAt \"<ts>\"^^xsd:dateTime ;\n    rev:reviewedBy \"George\" ;\n    rev:status rev:REVIEWED .\n\nrev:ReviewStatus a owl:Class ;\n    rdfs:label \"review status\" .\n\nont:cls_account a owl:Class ;\n    rdfs:label \"account\" ;\n    owl:disjointWith ont:cls_customer ;\n    owl:hasKey ( ont:prop_plan ) ;\n    skos:altLabel \"subscription\" ;\n    skos:definition \"A paying subscription account.\" ;\n    rev:reviewedAt \"<ts>\"^^xsd:dateTime ;\n    rev:reviewedBy \"reviewer\" ;\n    rev:status rev:REVIEWED .\n\nrev:REVIEWED a owl:NamedIndividual,\n        rev:ReviewStatus ;\n    rdfs:label \"Reviewed\" ;\n    skos:definition \"created or changed by a person\" .\n\n"
    }
   },
@@ -2458,8 +2495,8 @@
     "format": "shacl"
    },
    "expect": {
-    "status": 200,
     "media_type": "text/turtle",
+    "status": 200,
     "text": "@prefix ont: <https://argus.example/ont/> .\n@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .\n@prefix sh: <http://www.w3.org/ns/shacl#> .\n@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .\n\nont:cls_accountShape a sh:NodeShape ;\n    sh:description \"A paying subscription account.\" ;\n    sh:name \"account\" ;\n    sh:not [ sh:class ont:cls_customer ] ;\n    sh:property [ sh:datatype xsd:string ;\n            sh:maxCount 1 ;\n            sh:name \"monthly revenue\" ;\n            sh:path ont:prop_mrr ],\n        [ sh:datatype xsd:string ;\n            sh:in ( \"free\" \"pro\" \"enterprise\" ) ;\n            sh:maxCount 1 ;\n            sh:name \"plan\" ;\n            sh:path ont:prop_plan ] ;\n    sh:targetClass ont:cls_account .\n\nont:cls_customerShape a sh:NodeShape ;\n    sh:description \"A party that buys.\" ;\n    sh:name \"customer\" ;\n    sh:not [ sh:class ont:cls_account ] ;\n    sh:targetClass ont:cls_customer .\n\nont:cls_partyShape a sh:NodeShape ;\n    sh:description \"A person or organisation.\" ;\n    sh:name \"party\" ;\n    sh:property [ sh:class ont:cls_account ;\n            sh:name \"owns\" ;\n            sh:path ont:prop_owns ] ;\n    sh:targetClass ont:cls_party .\n\nont:cls_ticketShape a sh:NodeShape ;\n    sh:description \"A request for help.\" ;\n    sh:name \"case\" ;\n    sh:property [ sh:class ont:cls_account ;\n            sh:name \"about\" ;\n            sh:path ont:prop_about ] ;\n    sh:targetClass ont:cls_ticket .\n\nont:prop_aboutDomainShape a sh:NodeShape ;\n    sh:class ont:cls_ticket ;\n    sh:targetSubjectsOf ont:prop_about .\n\nont:prop_mrrDomainShape a sh:NodeShape ;\n    sh:class ont:cls_account ;\n    sh:targetSubjectsOf ont:prop_mrr .\n\nont:prop_ownsDomainShape a sh:NodeShape ;\n    sh:class ont:cls_party ;\n    sh:targetSubjectsOf ont:prop_owns .\n\nont:prop_planDomainShape a sh:NodeShape ;\n    sh:class ont:cls_account ;\n    sh:targetSubjectsOf ont:prop_plan .\n\n"
    }
   },
@@ -2471,8 +2508,8 @@
     "format": "linkml"
    },
    "expect": {
-    "status": 200,
     "media_type": "application/yaml",
+    "status": 200,
     "text": "id: https://argus.example/ont/\nname: argus\nversion: 3.0.2\ndefault_range: string\nprefixes:\n  linkml: https://w3id.org/linkml/\n  ont: https://argus.example/ont/\nimports:\n  - linkml:types\nclasses:\n  account:\n    description: A paying subscription account.\n    aliases:\n      - subscription\n    slots:\n      - monthly_revenue\n      - plan\n  case:\n    description: A request for help.\n    aliases:\n      - support ticket\n      - ticket\n    slots:\n      - about\n  customer:\n    description: A party that buys.\n    is_a: party\n    aliases:\n      - client\n  party:\n    description: A person or organisation.\n    slots:\n      - owns\nslots:\n  about:\n    domain: case\n    range: account\n    multivalued: true\n  monthly_revenue:\n    domain: account\n    range: string\n    multivalued: false\n  owns:\n    domain: party\n    range: account\n    multivalued: true\n  plan:\n    domain: account\n    range: string\n    multivalued: false\n"
    }
   },
@@ -2484,30 +2521,18 @@
     "format": "jsonschema"
    },
    "expect": {
-    "status": 200,
-    "media_type": "application/json",
     "json": {
      "$schema": "https://json-schema.org/draft/2020-12/schema",
-     "title": "extraction-3.0.2",
-     "type": "object",
      "additionalProperties": false,
-     "required": [
-      "entities",
-      "facts"
-     ],
      "properties": {
       "entities": {
-       "type": "array",
        "items": {
-        "type": "object",
         "additionalProperties": false,
-        "required": [
-         "name",
-         "type",
-         "quote"
-        ],
         "properties": {
          "name": {
+          "type": "string"
+         },
+         "quote": {
           "type": "string"
          },
          "type": {
@@ -2517,26 +2542,22 @@
            "customer",
            "party"
           ]
-         },
-         "quote": {
-          "type": "string"
          }
-        }
-       }
-      },
-      "facts": {
-       "type": "array",
-       "items": {
-        "type": "object",
-        "additionalProperties": false,
+        },
         "required": [
-         "subject",
-         "property",
-         "status",
+         "name",
+         "type",
          "quote"
         ],
+        "type": "object"
+       },
+       "type": "array"
+      },
+      "facts": {
+       "items": {
+        "additionalProperties": false,
         "properties": {
-         "subject": {
+         "object": {
           "type": "string"
          },
          "property": {
@@ -2547,10 +2568,7 @@
            "plan"
           ]
          },
-         "object": {
-          "type": "string"
-         },
-         "value": {
+         "quote": {
           "type": "string"
          },
          "status": {
@@ -2561,20 +2579,39 @@
            "requested"
           ]
          },
-         "quote": {
+         "subject": {
+          "type": "string"
+         },
+         "value": {
           "type": "string"
          }
-        }
-       }
+        },
+        "required": [
+         "subject",
+         "property",
+         "status",
+         "quote"
+        ],
+        "type": "object"
+       },
+       "type": "array"
       },
       "unmapped": {
-       "type": "array",
        "items": {
         "type": "string"
-       }
+       },
+       "type": "array"
       }
-     }
-    }
+     },
+     "required": [
+      "entities",
+      "facts"
+     ],
+     "title": "extraction-3.0.2",
+     "type": "object"
+    },
+    "media_type": "application/json",
+    "status": 200
    }
   },
   {
@@ -2585,206 +2622,206 @@
     "format": "json"
    },
    "expect": {
-    "status": 200,
-    "media_type": "application/json",
     "json": {
-     "version": "3.0.2",
-     "seq": 21,
      "classes": [
       {
-       "id": "cls_account",
-       "label": "account",
-       "definition": "A paying subscription account.",
        "aliases": [
         "subscription"
        ],
-       "parent": null,
-       "status": "accepted",
-       "origin": "human",
-       "locked": true,
+       "definition": "A paying subscription account.",
        "disjoint_with": [
         "cls_customer"
        ],
-       "key": "prop_plan",
        "examples": [],
+       "id": "cls_account",
+       "key": "prop_plan",
+       "label": "account",
+       "locked": true,
        "merged_into": null,
+       "origin": "human",
+       "parent": null,
+       "status": "accepted",
        "valid_from": null,
        "valid_to": null
       },
       {
-       "id": "cls_ticket",
-       "label": "case",
-       "definition": "A request for help.",
        "aliases": [
         "support ticket",
         "ticket"
        ],
+       "definition": "A request for help.",
+       "disjoint_with": [],
+       "examples": [],
+       "id": "cls_ticket",
+       "key": null,
+       "label": "case",
+       "locked": true,
+       "merged_into": null,
+       "origin": "human",
        "parent": null,
        "status": "accepted",
-       "origin": "human",
-       "locked": true,
-       "disjoint_with": [],
-       "key": null,
-       "examples": [],
-       "merged_into": null,
        "valid_from": "2026-01-01",
        "valid_to": "2026-12-31"
       },
       {
-       "id": "cls_client",
-       "label": "client",
-       "definition": "",
        "aliases": [],
+       "definition": "",
+       "disjoint_with": [],
+       "examples": [],
+       "id": "cls_client",
+       "key": null,
+       "label": "client",
+       "locked": true,
+       "merged_into": "cls_customer",
+       "origin": "human",
        "parent": null,
        "status": "deprecated",
-       "origin": "human",
-       "locked": true,
-       "disjoint_with": [],
-       "key": null,
-       "examples": [],
-       "merged_into": "cls_customer",
        "valid_from": null,
        "valid_to": null
       },
       {
-       "id": "cls_customer",
-       "label": "customer",
-       "definition": "A party that buys.",
        "aliases": [
         "client"
        ],
-       "parent": "cls_party",
-       "status": "accepted",
-       "origin": "human",
-       "locked": true,
+       "definition": "A party that buys.",
        "disjoint_with": [
         "cls_account"
        ],
-       "key": null,
        "examples": [],
+       "id": "cls_customer",
+       "key": null,
+       "label": "customer",
+       "locked": true,
        "merged_into": null,
+       "origin": "human",
+       "parent": "cls_party",
+       "status": "accepted",
        "valid_from": null,
        "valid_to": null
       },
       {
-       "id": "cls_party",
-       "label": "party",
-       "definition": "A person or organisation.",
        "aliases": [],
+       "definition": "A person or organisation.",
+       "disjoint_with": [],
+       "examples": [],
+       "id": "cls_party",
+       "key": null,
+       "label": "party",
+       "locked": true,
+       "merged_into": null,
+       "origin": "human",
        "parent": null,
        "status": "accepted",
-       "origin": "human",
-       "locked": true,
-       "disjoint_with": [],
-       "key": null,
-       "examples": [],
-       "merged_into": null,
        "valid_from": null,
        "valid_to": null
       }
      ],
      "properties": [
       {
+       "aliases": [],
+       "cardinality": "many",
+       "definition": "",
+       "domain": "cls_ticket",
+       "enum_values": [],
        "id": "prop_about",
+       "inverse": null,
        "kind": "object",
        "label": "about",
-       "domain": "cls_ticket",
-       "range": "cls_account",
-       "definition": "",
-       "aliases": [],
-       "cardinality": "many",
-       "inverse": null,
-       "enum_values": [],
-       "unit": null,
-       "status": "accepted",
-       "origin": "human",
        "locked": true,
        "merged_into": null,
+       "origin": "human",
+       "range": "cls_account",
+       "status": "accepted",
+       "unit": null,
        "valid_from": null,
        "valid_to": null
       },
       {
+       "aliases": [],
+       "cardinality": "one",
+       "definition": "",
+       "domain": "cls_account",
+       "enum_values": [],
        "id": "prop_mrr",
+       "inverse": null,
        "kind": "data",
        "label": "monthly revenue",
-       "domain": "cls_account",
-       "range": "money",
-       "definition": "",
-       "aliases": [],
-       "cardinality": "one",
-       "inverse": null,
-       "enum_values": [],
-       "unit": "USD",
-       "status": "accepted",
-       "origin": "human",
        "locked": true,
        "merged_into": null,
+       "origin": "human",
+       "range": "money",
+       "status": "accepted",
+       "unit": "USD",
        "valid_from": null,
        "valid_to": null
       },
       {
+       "aliases": [],
+       "cardinality": "many",
+       "definition": "",
+       "domain": "cls_ticket",
+       "enum_values": [],
        "id": "prop_opened",
+       "inverse": null,
        "kind": "data",
        "label": "opened on",
-       "domain": "cls_ticket",
-       "range": "date",
-       "definition": "",
-       "aliases": [],
-       "cardinality": "many",
-       "inverse": null,
-       "enum_values": [],
-       "unit": null,
-       "status": "deprecated",
-       "origin": "human",
        "locked": true,
        "merged_into": null,
+       "origin": "human",
+       "range": "date",
+       "status": "deprecated",
+       "unit": null,
        "valid_from": null,
        "valid_to": null
       },
       {
+       "aliases": [],
+       "cardinality": "many",
+       "definition": "",
+       "domain": "cls_party",
+       "enum_values": [],
        "id": "prop_owns",
+       "inverse": null,
        "kind": "object",
        "label": "owns",
-       "domain": "cls_party",
-       "range": "cls_account",
-       "definition": "",
-       "aliases": [],
-       "cardinality": "many",
-       "inverse": null,
-       "enum_values": [],
-       "unit": null,
-       "status": "accepted",
-       "origin": "human",
        "locked": true,
        "merged_into": null,
+       "origin": "human",
+       "range": "cls_account",
+       "status": "accepted",
+       "unit": null,
        "valid_from": null,
        "valid_to": null
       },
       {
-       "id": "prop_plan",
-       "kind": "data",
-       "label": "plan",
-       "domain": "cls_account",
-       "range": "enum",
-       "definition": "",
        "aliases": [],
        "cardinality": "one",
-       "inverse": null,
+       "definition": "",
+       "domain": "cls_account",
        "enum_values": [
         "free",
         "pro",
         "enterprise"
        ],
-       "unit": null,
-       "status": "accepted",
-       "origin": "human",
+       "id": "prop_plan",
+       "inverse": null,
+       "kind": "data",
+       "label": "plan",
        "locked": true,
        "merged_into": null,
+       "origin": "human",
+       "range": "enum",
+       "status": "accepted",
+       "unit": null,
        "valid_from": null,
        "valid_to": null
       }
-     ]
-    }
+     ],
+     "seq": 21,
+     "version": "3.0.2"
+    },
+    "media_type": "application/json",
+    "status": 200
    }
   },
   {
@@ -2795,8 +2832,8 @@
     "format": "sssom"
    },
    "expect": {
-    "status": 200,
     "media_type": "text/tab-separated-values",
+    "status": 200,
     "text": "# curie_map:\n#   ont: \"https://argus.example/ont/\"\n#   semapv: \"https://w3id.org/semapv/vocab/\"\n#   skos: \"http://www.w3.org/2004/02/skos/core#\"\n# mapping_set_id: \"https://argus.example/ont/mappings\"\n# mapping_set_version: \"3.0.2\"\n# license: \"https://creativecommons.org/publicdomain/zero/1.0/\"\n# mapping_tool: \"argus align\"\n# mapping_date: \"<date>\"\nsubject_id\tsubject_label\tsubject_type\tpredicate_id\tobject_id\tobject_label\tmapping_justification\tconfidence\treviewer_label\tmapping_date\tcomment\n"
    }
   },
@@ -2808,11 +2845,8 @@
     "format": "jsonld-context"
    },
    "expect": {
-    "status": 200,
-    "media_type": "application/ld+json",
     "json": {
      "@context": {
-      "ont": "https://argus.example/ont/",
       "Account": "ont:cls_account",
       "Case": "ont:cls_ticket",
       "Customer": "ont:cls_customer",
@@ -2824,6 +2858,7 @@
       "monthlyRevenue": {
        "@id": "ont:prop_mrr"
       },
+      "ont": "https://argus.example/ont/",
       "owns": {
        "@id": "ont:prop_owns",
        "@type": "@id"
@@ -2832,7 +2867,9 @@
        "@id": "ont:prop_plan"
       }
      }
-    }
+    },
+    "media_type": "application/ld+json",
+    "status": 200
    }
   },
   {
@@ -2843,8 +2880,8 @@
     "format": "instances"
    },
    "expect": {
-    "status": 200,
     "media_type": "text/turtle",
+    "status": 200,
     "text": "\n"
    }
   },
@@ -2856,8 +2893,6 @@
     "format": "instances-jsonld"
    },
    "expect": {
-    "status": 200,
-    "media_type": "application/ld+json",
     "json": {
      "@context": {
       "align": "https://argus.example/align#",
@@ -2895,7 +2930,9 @@
       "xsd": "http://www.w3.org/2001/XMLSchema#"
      },
      "@graph": []
-    }
+    },
+    "media_type": "application/ld+json",
+    "status": 200
    }
   },
   {
@@ -2904,12 +2941,12 @@
    "path": "/ontology/export",
    "query": {
     "format": "owl",
-    "version": "0.1.0",
-    "review": "false"
+    "review": "false",
+    "version": "0.1.0"
    },
    "expect": {
-    "status": 200,
     "media_type": "text/turtle",
+    "status": 200,
     "text": "@prefix align: <https://argus.example/align#> .\n@prefix ont: <https://argus.example/ont/> .\n@prefix owl: <http://www.w3.org/2002/07/owl#> .\n@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .\n@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .\n@prefix skos: <http://www.w3.org/2004/02/skos/core#> .\n@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .\n\nalign:confidence a owl:AnnotationProperty .\n\nalign:decidedAt a owl:AnnotationProperty .\n\nalign:decidedBy a owl:AnnotationProperty .\n\nalign:evidence a owl:AnnotationProperty .\n\nalign:status a owl:AnnotationProperty .\n\nont: a owl:Ontology ;\n    owl:versionInfo \"0.1.0\" .\n\nont:prop_about a owl:ObjectProperty ;\n    rdfs:label \"about\" ;\n    rdfs:domain ont:cls_ticket ;\n    rdfs:range ont:cls_account .\n\nont:prop_mrr a owl:DatatypeProperty,\n        owl:FunctionalProperty ;\n    rdfs:label \"monthly revenue\" ;\n    rdfs:domain ont:cls_account ;\n    rdfs:range <https://argus.example/datatype#money> .\n\nont:prop_opened a owl:DatatypeProperty ;\n    rdfs:label \"opened on\" ;\n    rdfs:domain ont:cls_ticket ;\n    rdfs:range xsd:date .\n\nont:prop_owns a owl:ObjectProperty ;\n    rdfs:label \"owns\" ;\n    rdfs:domain ont:cls_customer ;\n    rdfs:range ont:cls_account .\n\nont:prop_plan a owl:DatatypeProperty,\n        owl:FunctionalProperty ;\n    rdfs:label \"plan\" ;\n    rdfs:domain ont:cls_account ;\n    rdfs:range [ a rdfs:Datatype ;\n            owl:oneOf ( \"free\" \"pro\" \"enterprise\" ) ] .\n\n<https://argus.example/datatype#money> a rdfs:Datatype .\n\nont:cls_customer a owl:Class ;\n    rdfs:label \"customer\" ;\n    rdfs:subClassOf ont:cls_party ;\n    skos:definition \"A party that buys.\" .\n\nont:cls_party a owl:Class ;\n    rdfs:label \"party\" ;\n    skos:definition \"A person or organisation.\" .\n\nont:cls_ticket a owl:Class ;\n    rdfs:label \"support ticket\" .\n\nont:cls_account a owl:Class ;\n    rdfs:label \"account\" ;\n    skos:altLabel \"subscription\" ;\n    skos:definition \"A paying subscription account.\" .\n\n"
    }
   },
@@ -2921,11 +2958,11 @@
     "format": "xls"
    },
    "expect": {
-    "status": 400,
-    "media_type": "application/json",
     "json": {
      "detail": "unknown format xls"
-    }
+    },
+    "media_type": "application/json",
+    "status": 400
    }
   }
  ]

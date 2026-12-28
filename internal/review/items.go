@@ -141,11 +141,29 @@ func (r *Review) decideKind(ctx context.Context, it knowledge.Item, action, revi
 		}
 		return map[string]any{}, r.graph.Retype(ctx, it.TargetID, cls, reviewer)
 	case "duplicate":
-		return r.graph.DecideDuplicate(ctx, it, yes, reviewer)
+		return r.decidePair(ctx, it, yes, reviewer)
 	case "contradiction":
 		return r.graph.DecideContradiction(ctx, it, yes, reviewer, edit.ValidTo)
 	}
 	return r.decideFact(ctx, it, action, reviewer, reason, edit)
+}
+
+// decidePair answers whether two entities are one. The answer to a merge counts the facts that fit differently now.
+func (r *Review) decidePair(ctx context.Context, it knowledge.Item, yes bool, reviewer string) (map[string]any, error) {
+	if !yes {
+		return r.graph.DecideDuplicate(ctx, it, yes, reviewer)
+	}
+	var out map[string]any
+	fit, err := r.Refit(ctx, knowledge.Part{Entities: store.Strings(it.Payload, "pair")},
+		func(ctx context.Context) (err error) {
+			out, err = r.graph.DecideDuplicate(ctx, it, yes, reviewer)
+			return err
+		})
+	if err != nil {
+		return nil, err
+	}
+	out["revalidation"] = fit
+	return out, nil
 }
 
 // decideRefused answers an agent's change that was refused, because of a lock or of a planned change. Accepting it
