@@ -25,7 +25,7 @@ const decide = (id, action, extra, done) => act(() => api(`/review/items/${id}/d
 // The main button of the current card stands out, those of the others do not.
 const CLS = on => `btn sm ${on ? "primary" : ""}`
 const SAID = { accept: "Accepted", reject: "Rejected. The agents will not extract it again.", defer: "Set aside" }
-const settle = (it, action) => once(it, action) && decide(it.id, action, action === "reject" ? { reason: "not_stated" } : {}, SAID[action])
+const settle = (it, action) => once(it, "answered") && decide(it.id, action, action === "reject" ? { reason: "not_stated" } : {}, SAID[action])
 function AskItem({ it, graph, help, on, pick, rowRef }) {
   const [cls, setCls] = useState(it.suggested ? it.suggested.id : ""), may = can("curate")
   const doubt = it.kind === "violation" && (it.payload.violations || []).find(v => v.startsWith("subject: "))
@@ -134,7 +134,7 @@ function NextItem({ it, graph, me, on, pick, rowRef }) {
         ${thing && html`<a class="btn sm quiet" href=${href(it.entity ? "entities" : "ontology", it.id)}>Open to check or fix</a>`}</div>
     </div></div>`
 }
-const verdict = (it, review) => mayReview(it.kind) && once(it, review) && setStatus(it.kind, it.id, review, review === "REJECTED" ? "Rejected. The agents will not propose it again." : "Accepted")
+const verdict = (it, review) => mayReview(it.kind) && once(it, "answered") && setStatus(it.kind, it.id, review, review === "REJECTED" ? "Rejected. The agents will not propose it again." : "Accepted")
 
 const WHY = {
   active: html`Ordered so that a minute of your time removes the most doubt. For a fact the score adds the chance it is wrong, weighed by what depends on it <i class="sw s-u"></i>, what your answer would teach about similar facts <i class="sw s-l"></i>, and known trouble such as a conflict or a single source <i class="sw s-r"></i>.`,

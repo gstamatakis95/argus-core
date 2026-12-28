@@ -157,6 +157,7 @@ export const can = what => !rights || rights.has(what)
 export const mayReview = kind => can(kind === "class" || kind === "property" ? "steward" : "curate")
 
 // What was last asked for on a row. A row is a new one after each reload, so a key that is pressed twice asks once.
+// In a queue any answer counts as "answered": the next key must not change it while the row is still on the screen.
 const askedOf = new WeakMap()
 export const once = (row, what) => (askedOf.get(row) || row.review) !== what && !!askedOf.set(row, what)
 

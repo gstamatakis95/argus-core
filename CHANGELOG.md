@@ -1,0 +1,43 @@
+# Changelog
+
+What changes from one version to the next. The newest is on top. Until 1.0 a new version may change the API, the settings and the Go packages, and its notes say so.
+
+## v0.3.0
+
+The first release of Argus as one program in Go. It turns calls, documents and wiki pages into a knowledge graph with an ontology, quotes and dates, which people and agents use and correct.
+
+### Start
+
+Download the archive for your system, check it against `checksums.txt`, and run:
+
+```bash
+ARGUS_DATABASE_URL=memory:// ./argus demo   # sample data in memory, http://localhost:8080
+```
+
+Sign in as `admin` with the password `admin`, and change it before others can reach your Argus. To keep your data, use Postgres and OpenSearch, as in the [usage guide](https://argus-docs.argus-wiki.workers.dev/docs/usage/).
+
+- With Go 1.26.12 or newer: `go install github.com/gstamatakis95/argus-knowledge-base/cmd/argus@v0.3.0`
+- As a library: `go get github.com/gstamatakis95/argus-knowledge-base@v0.3.0`, then `server.Open`
+- On a Mac, the binaries are not notarized. After a download with a browser, run `xattr -d com.apple.quarantine argus` once.
+
+### What is in it
+
+- **An ontology that builds itself** from your texts, with or without a schema to start from, and that people edit, merge and undo
+- **Facts with a quote**, checked against the source, and with two kinds of time: when it was true, and when Argus learned it
+- **A workbench** in the browser: search, Ask with cited answers, the timeline, the review queue, live documents, automations and alerts
+- **Files and entries**: PDF, Word, slides, Markdown, HTML and calls, tables as CSV, TSV and Excel (.xlsx and .xlsm, up to 10,000 rows a file), and `argus load` for large bodies of dated entries
+- **Clusters**: documents with the same wording or about the same thing, found with or without a model, which you can pin to the graph
+- **Agents over MCP**, which can do what a person can, as far as their role allows, and never override what a person confirmed
+- **People, teams, roles and workspaces**, with passwords, tokens or a sign-in of your own
+- **No model needed.** Rules read plain texts without one. Claude, any server that speaks the OpenAI API and your own provider can be switched on, under a budget.
+- **Exports** as OWL, SHACL, LinkML, JSON Schema and JSON-LD, and SPARQL queries
+
+### Coming from v0.2.0
+
+v0.2.0 was a Python program. Nothing carries over, neither its database nor its settings, so start with an empty database. The module path is new too: `github.com/gstamatakis95/argus-knowledge-base`.
+
+### Good to know
+
+- The newest changes were tested without a real language model. The [quality numbers](https://argus-docs.argus-wiki.workers.dev/docs/quality/) with Claude are from December 2026, before those changes.
+- No real customer data has been measured yet.
+- There are binaries for Linux and macOS, not for Windows.

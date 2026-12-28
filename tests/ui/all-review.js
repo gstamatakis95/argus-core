@@ -109,14 +109,19 @@ async function conflicts({ page, open, calm, press, field, says, links, check, g
   })
   const said = async (id, action, more = () => true) => {
     await check(`the answer to ${id} is ${action}`, () => answers.some(a => a.id === id && a.action === action && more(a)), JSON.stringify(answers))
+    await check(`${id} leaves the list`, async () => await cards.count() === all - answers.length)
     await calm()
   }
   await open("review?tab=conflicts")
   const cards = page.locator(".doubt")
   await links(() => open("review?tab=conflicts"))
   await open("review?tab=conflicts")
-  await page.keyboard.press("a")
+  await cards.first().waitFor()
+  const all = await cards.count()
+  // two keys before the list is new: the second one must not change the answer
+  await page.evaluate(() => ["a", "x"].forEach(key => document.body.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }))))
   await said("q1", "accept")
+  await check("a second key does not answer it again", () => answers.length === 1, JSON.stringify(answers))
   await page.keyboard.press("x")
   await said("q2", "reject", a => a.reason === "not_stated")
   await page.keyboard.press("s")
@@ -224,6 +229,7 @@ async function suggestions({ page, base, open, calm, press, says, links, check, 
   await page.keyboard.press("x")
   await says("Rejected. No fact was changed.")
   await check("x rejects it", async () => (await get("/review/suggestions?state=rejected")).items.some(s => s.id === id))
+  await check("the rejected one leaves the list", async () => await page.locator(`.sg[data-id="${id}"]`).count() === 0)
   const next = await page.locator(".sg.cur").getAttribute("data-id")
   await page.keyboard.press("a")
   await says("Accepted")

@@ -88,8 +88,8 @@ export function Suggestions({ query }) {
   const state = STATE[query.state] ? query.state : "open", offset = +(query.offset || 0), limit = 20
   const page = useData(() => api("/review/suggestions", { params: { state, offset, limit } }), [state, offset])
   const items = page.data ? page.data.items : [], list = useCursor(items.length, "suggestion"), s = items[list.cur]
-  useKeys([...list.keys, ...can("curate") ? [[["a"], "Accept", () => s && s.status !== "accepted" && once(s, "accept") && send(s, "accept")],
-    [["x"], "Reject", () => s && s.status === "open" && once(s, "reject") && send(s, "reject")]] : []])
+  useKeys([...list.keys, ...can("curate") ? [[["a"], "Accept", () => s && s.status !== "accepted" && once(s, "answered") && send(s, "accept")],
+    [["x"], "Reject", () => s && s.status === "open" && once(s, "answered") && send(s, "reject")]] : []])
   const show = patch => go("review", null, { tab: "suggestions", state, ...patch })
   return html`<${Loading} state=${page}>${d => html`<div>
     <div class="toolbar"><div class="seg">${Object.entries(STATE).map(([k, l]) => html`<button aria-pressed=${state === k} onClick=${() => show({ state: k })}>${l}<span class="n">${d.counts[k] || 0}</span></button>`)}</div>

@@ -26,6 +26,15 @@ func TestCommands(t *testing.T) {
 	}
 }
 
+// TestVersionOf shows the version of `go install`, and dev where Go recorded none.
+func TestVersionOf(t *testing.T) {
+	for recorded, want := range map[string]string{"": "dev", "(devel)": "dev", "v0.3.0": "v0.3.0"} {
+		if got := versionOf(recorded); got != want {
+			t.Errorf("%q is shown as %q", recorded, got)
+		}
+	}
+}
+
 // until waits for the end of a context, as a server does.
 func until(ctx context.Context) error {
 	<-ctx.Done()

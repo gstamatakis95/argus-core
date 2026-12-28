@@ -100,7 +100,8 @@ const offered = page => page.locator(".page").evaluate(el => [...el.querySelecto
   .filter(x => x.getClientRects().length && !x.disabled)
   .map(x => (x.getAttribute("aria-label") || x.innerText || x.placeholder || x.title || "").trim()))
 
-// Makes what the three screens show: a match that is decided, a rule with a failed run, a connection, a run of tests.
+// Makes what the three screens show: a match that is decided, a rule with a failed run, a connection, a run of tests. The run
+// has ended when this returns, since only then a verdict can be corrected.
 async function material({ get, post, put }) {
   const element = (await get("/ui/align")).elements.find(e => e.kind === "class" && Object.values(e.slots).some(s => s.state === "suggested"))
   const vocab = Object.keys(element.slots).find(v => element.slots[v].state === "suggested"), { term } = element.slots[vocab].suggestion
@@ -113,6 +114,8 @@ async function material({ get, post, put }) {
   const author = { kind: "AUTHOR_KIND_HUMAN", id: "George" }, set = await post(TESTS + "PutDataset", { name: "Looked at", author })
   await post(TESTS + "PutQuestions", { datasetId: set.id, author, questions: [{ text: "Who founded nobody?", checks: { unknown: true } }] })
   const run = await post(TESTS + "StartRun", { datasetId: set.id, namespace: "default", author })
+  const until = Date.now() + 60000
+  while ((await post(TESTS + "GetRun", { id: run.id })).state !== "RUN_STATE_DONE" && Date.now() < until) await new Promise(r => setTimeout(r, 200))
   return { element, vocab, set, run }
 }
 

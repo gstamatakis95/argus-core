@@ -31,7 +31,7 @@ How to change argus-knowledge-base without breaking it. [README.md](README.md) s
 | `docs/` | The guides, one HTML file each in `docs/pages/`, with their diagrams and screenshots. `docs/site.json` is their menu |
 | `internal/guides` | Shows the guides at `/docs` of the running program, offline, and gives them to agents as Markdown |
 | `site/` | The public site: the guides as pages, a landing page, and core in the browser as a live demo ([site/README.md](site/README.md)) |
-| `tools/` | The checks (`gostyle`, `uistyle`, `prose`), the list of controls that no browser suite uses (`uicover`), the guides for agents on the public site (`llmstxt`) and the diagrams (`diagrams`, drawn with `draw`) |
+| `tools/` | The checks (`gostyle`, `uistyle`, `prose`), the list of controls that no browser suite uses (`uicover`), the guides for agents on the public site (`llmstxt`), the files of a release (`release`) and the diagrams (`diagrams`, drawn with `draw`) |
 
 ## Rules
 
@@ -56,7 +56,7 @@ How to change argus-knowledge-base without breaking it. [README.md](README.md) s
 - **No em dashes and no semicolons** in guides, Markdown, comments and text on screen, and none in JavaScript, TypeScript or shell scripts, where a new line does the same. Go, SQL, CSS and Protocol Buffers keep the ones their grammar needs. `go run ./tools/prose .` finds the rest.
 - **No secrets, account ids or personal e-mail addresses in the repository.** Credentials come from the environment, see [docs/pages/configuration.html](docs/pages/configuration.html#the-environment).
 - **Agents are users.** A new or renamed agent tool goes into the skill in `plugins/argus` when agents should reach for it, and `make bench S=agents` shows whether they still get their work done, and at how many tokens.
-- **Releases are tags.** `vX.Y.Z` builds the binaries into a GitHub release (`.github/workflows/release.yml`). argus-platform pins a commit or a tag in its own change.
+- **Releases are tags**, see [Releases](#releases). argus-platform pins a commit or a tag in its own change.
 
 ## Checks
 
@@ -73,3 +73,15 @@ GitHub Actions is for one short check per pull request. Everything heavy runs on
 - **Nothing runs after a merge.** If `main` moved in a way that touches your change, merge it into your branch and run `make full` again.
 - **No new workflow, trigger or job that starts by itself.** Add the check to `make check` when it takes seconds, else to `make full`.
 - A person can start `full.yml` on GitHub (`gh workflow run full.yml --ref <branch>`) when no machine is at hand. `make db-stop` removes the scratch Postgres and OpenSearch.
+
+## Releases
+
+A tag is for good: the Go module proxy keeps every version it ever served. So a person decides on each one.
+
+1. Give the version its section `## vX.Y.Z` in [CHANGELOG.md](CHANGELOG.md), and merge it.
+2. On that commit of `main`, with nothing changed, run `make full` and then `make release VERSION=vX.Y.Z`. It writes the archives for Linux and macOS, `checksums.txt` and the notes to `dist/`, and publishes nothing. Each archive has the licences of everything in the binary, and a module without one stops the build.
+3. Push the tag. `.github/workflows/release.yml` makes the same files and the GitHub release. While GitHub Actions does not run, do it by hand:
+
+   ```bash
+   gh release create vX.Y.Z dist/vX.Y.Z/* --verify-tag --title "argus-knowledge-base vX.Y.Z" --notes-file dist/vX.Y.Z.md
+   ```

@@ -7,3 +7,5 @@ runs/
 # Test reports (make check REPORT=1)
 junit.xml
 cover.out
+# The files of a release (make release)
+/dist/
