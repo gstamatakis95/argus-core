@@ -808,7 +808,7 @@ const file_argus_common_v1_common_proto_rawDesc = "" +
 	"\x18REVIEW_STATUS_UNREVIEWED\x10\x01\x12\x1a\n" +
 	"\x16REVIEW_STATUS_REVIEWED\x10\x02\x12\x1a\n" +
 	"\x16REVIEW_STATUS_ACCEPTED\x10\x03\x12\x1a\n" +
-	"\x16REVIEW_STATUS_REJECTED\x10\x04BEZCgithub.com/gstamatakis95/argus-core/gen/go/argus/common/v1;commonv1b\x06proto3"
+	"\x16REVIEW_STATUS_REJECTED\x10\x04BOZMgithub.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1;commonv1b\x06proto3"
 
 var (
 	file_argus_common_v1_common_proto_rawDescOnce sync.Once

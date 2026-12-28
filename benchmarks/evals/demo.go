@@ -2,7 +2,7 @@
 
 package evals
 
-import "github.com/gstamatakis95/argus-core/internal/registry"
+import "github.com/gstamatakis95/argus-knowledge-base/internal/registry"
 
 // KnowledgeFact is one planted fact: subject, property, object or value, assertion status, date, quote, the fate
 // contradiction handling should give it, and whether a person locked it.

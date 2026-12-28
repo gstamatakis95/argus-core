@@ -13,15 +13,15 @@ import (
 
 	"google.golang.org/protobuf/types/known/structpb"
 
-	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
-	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
-	"github.com/gstamatakis95/argus-core/internal/kit/agentloop"
-	"github.com/gstamatakis95/argus-core/internal/kit/guidance"
-	"github.com/gstamatakis95/argus-core/internal/kit/scope"
-	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
-	"github.com/gstamatakis95/argus-core/internal/knowledge"
-	"github.com/gstamatakis95/argus-core/ports/llmgateway"
-	"github.com/gstamatakis95/argus-core/prompts"
+	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
+	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/agentloop"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/guidance"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
+	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
+	"github.com/gstamatakis95/argus-knowledge-base/prompts"
 )
 
 // longestAnswer is the most tokens the model may use, its thinking included.

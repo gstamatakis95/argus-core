@@ -15,16 +15,16 @@ import (
 	"sync"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/benchmarks/evals"
-	"github.com/gstamatakis95/argus-core/benchmarks/evals/pipeline"
-	"github.com/gstamatakis95/argus-core/benchmarks/public"
-	"github.com/gstamatakis95/argus-core/benchmarks/replay"
-	_ "github.com/gstamatakis95/argus-core/internal/adapters" // the databases a URL can name
-	"github.com/gstamatakis95/argus-core/internal/extraction"
-	"github.com/gstamatakis95/argus-core/internal/kit/config"
-	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
-	"github.com/gstamatakis95/argus-core/internal/llmgateway"
-	port "github.com/gstamatakis95/argus-core/ports/llmgateway"
+	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals"
+	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/pipeline"
+	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/public"
+	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/replay"
+	_ "github.com/gstamatakis95/argus-knowledge-base/internal/adapters" // the databases a URL can name
+	"github.com/gstamatakis95/argus-knowledge-base/internal/extraction"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/config"
+	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/llmgateway"
+	port "github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
 )
 
 // errWorse is a run in which a gate newly fails, a score got worse or a suite broke. The report says which.

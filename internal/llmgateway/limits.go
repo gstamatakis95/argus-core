@@ -14,12 +14,12 @@ import (
 
 	"connectrpc.com/connect"
 
-	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
-	"github.com/gstamatakis95/argus-core/internal/kit/config"
-	"github.com/gstamatakis95/argus-core/internal/kit/db"
-	"github.com/gstamatakis95/argus-core/internal/kit/expr"
-	"github.com/gstamatakis95/argus-core/internal/kit/scope"
-	"github.com/gstamatakis95/argus-core/ports/access"
+	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/config"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 )
 
 // rateLimit is the table of the limits people set.

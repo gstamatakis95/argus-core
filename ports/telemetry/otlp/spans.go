@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/ports/telemetry"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
 // sqlSpan is what core calls the span of a statement.

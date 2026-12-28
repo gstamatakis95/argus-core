@@ -3,7 +3,7 @@ syntax = "proto3";
 
 package argus.identity.v1;
 
-option go_package = "github.com/gstamatakis95/argus-core/gen/go/argus/identity/v1;identityv1";
+option go_package = "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/identity/v1;identityv1";
 
 // ProviderService is what a plug-in for signing in serves, in any language. A sign-in it refuses is answered with the
 // code unauthenticated, and a request it knows nothing about with not_found. Any other error means that it could not

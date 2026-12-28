@@ -16,13 +16,13 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
-	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
-	settingsv1 "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1"
-	"github.com/gstamatakis95/argus-core/internal/kit/db"
-	"github.com/gstamatakis95/argus-core/internal/kit/expr"
-	"github.com/gstamatakis95/argus-core/internal/kit/scope"
-	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
+	settingsv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/settings/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
+	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
 
 // Schema is the settings domain's Postgres schema.

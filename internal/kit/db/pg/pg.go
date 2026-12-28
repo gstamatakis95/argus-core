@@ -10,8 +10,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/db"
-	"github.com/gstamatakis95/argus-core/internal/kit/scope"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 )
 
 // DB is the pool of one domain's schema.

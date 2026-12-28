@@ -6,9 +6,9 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
-	"github.com/gstamatakis95/argus-core/internal/kit/expr"
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
 
 // TestNarrowReadsAgree renames and ends things, then asks for some by key and by name at many points, once with a

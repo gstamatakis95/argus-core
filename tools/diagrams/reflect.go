@@ -1,7 +1,7 @@
 // The diagrams of Reflect, and of the options a question can have.
 package main
 
-import "github.com/gstamatakis95/argus-core/tools/draw"
+import "github.com/gstamatakis95/argus-knowledge-base/tools/draw"
 
 // looks are the kinds of sources Reflect starts from.
 var looks = [][2]string{

@@ -14,9 +14,9 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
-	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
-	"github.com/gstamatakis95/argus-core/internal/kit/scope"
+	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
+	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 )
 
 // HashProvider is the name of the built-in provider that embeds with a hash of words. It is no model.

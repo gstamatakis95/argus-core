@@ -7,8 +7,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/expr"
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
 
 // atOnce runs two functions at the same moment and returns how many succeeded.

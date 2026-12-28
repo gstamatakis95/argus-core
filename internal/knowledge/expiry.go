@@ -6,9 +6,9 @@ package knowledge
 import (
 	"context"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/expr"
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
-	"github.com/gstamatakis95/argus-core/ports/access"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 )
 
 // Expire marks a committed fact whose end has passed as superseded, as an agent named author with the reason

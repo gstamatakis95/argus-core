@@ -2,7 +2,7 @@
 
 package main
 
-import "github.com/gstamatakis95/argus-core/tools/draw"
+import "github.com/gstamatakis95/argus-knowledge-base/tools/draw"
 
 // learnings are the three facts of the example, with the day each was learned.
 var learnings = [][2]string{

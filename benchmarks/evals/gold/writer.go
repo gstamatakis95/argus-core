@@ -10,7 +10,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/gstamatakis95/argus-core/benchmarks/evals/seeded"
+	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/seeded"
 )
 
 // fillers, tails and smallTalk are the noise of spoken calls.

@@ -12,11 +12,11 @@ import (
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	pb "github.com/gstamatakis95/argus-core/gen/go/argus/answertests/v1"
-	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
-	"github.com/gstamatakis95/argus-core/internal/kit/expr"
-	"github.com/gstamatakis95/argus-core/internal/kit/scope"
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/answertests/v1"
+	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
 
 // The limits of a dataset. The text limit is the one of Ask.

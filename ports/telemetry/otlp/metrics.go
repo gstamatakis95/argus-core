@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/ports/telemetry"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
 // seconds are the steps in which durations are counted, from a quick query to a run of half an hour.

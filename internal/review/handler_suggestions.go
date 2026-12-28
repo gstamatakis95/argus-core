@@ -7,7 +7,7 @@ import (
 
 	"connectrpc.com/connect"
 
-	reviewv1 "github.com/gstamatakis95/argus-core/gen/go/argus/review/v1"
+	reviewv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/review/v1"
 )
 
 // suggestionPage is how many suggestions a page holds when the caller names no limit.

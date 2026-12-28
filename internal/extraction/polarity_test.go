@@ -14,11 +14,11 @@ import (
 
 	"google.golang.org/protobuf/types/known/structpb"
 
-	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
-	"github.com/gstamatakis95/argus-core/internal/kit/expr"
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
-	"github.com/gstamatakis95/argus-core/internal/knowledge"
-	"github.com/gstamatakis95/argus-core/internal/registry"
+	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
 )
 
 // answerFunc is a generator that answers with a function.

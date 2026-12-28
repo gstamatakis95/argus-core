@@ -8,8 +8,8 @@ import (
 	"context"
 	"slices"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
-	"github.com/gstamatakis95/argus-core/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 )
 
 // narrow turns a filter of a table into one on its versions that keeps at least the same rows. ok is false when nothing

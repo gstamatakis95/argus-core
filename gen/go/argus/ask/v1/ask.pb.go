@@ -11,8 +11,8 @@
 package askv1
 
 import (
-	v1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
-	v11 "github.com/gstamatakis95/argus-core/gen/go/argus/settings/v1"
+	v1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
+	v11 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/settings/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
@@ -1491,7 +1491,7 @@ const file_argus_ask_v1_ask_proto_rawDesc = "" +
 	"\x03Ask\x12\x18.argus.ask.v1.AskRequest\x1a\x16.argus.ask.v1.AskEvent0\x01\x12F\n" +
 	"\aSuggest\x12\x1c.argus.ask.v1.SuggestRequest\x1a\x1d.argus.ask.v1.SuggestResponse\x12L\n" +
 	"\tListTools\x12\x1e.argus.ask.v1.ListToolsRequest\x1a\x1f.argus.ask.v1.ListToolsResponse\x12I\n" +
-	"\bCallTool\x12\x1d.argus.ask.v1.CallToolRequest\x1a\x1e.argus.ask.v1.CallToolResponseB?Z=github.com/gstamatakis95/argus-core/gen/go/argus/ask/v1;askv1b\x06proto3"
+	"\bCallTool\x12\x1d.argus.ask.v1.CallToolRequest\x1a\x1e.argus.ask.v1.CallToolResponseBIZGgithub.com/gstamatakis95/argus-knowledge-base/gen/go/argus/ask/v1;askv1b\x06proto3"
 
 var (
 	file_argus_ask_v1_ask_proto_rawDescOnce sync.Once

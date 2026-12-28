@@ -10,7 +10,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/gstamatakis95/argus-core/ports/search"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/search"
 )
 
 // obj is a JSON object.

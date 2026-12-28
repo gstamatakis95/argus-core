@@ -9,7 +9,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/loose"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 )
 
 var (

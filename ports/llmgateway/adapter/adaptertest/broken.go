@@ -6,8 +6,8 @@ import (
 	"errors"
 	"testing"
 
-	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
-	"github.com/gstamatakis95/argus-core/ports/llmgateway"
+	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
 )
 
 // NoAnswer takes the events of a stream that breaks off and fails the test when one is a final answer.

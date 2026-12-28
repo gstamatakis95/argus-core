@@ -5,8 +5,8 @@ package ingest
 import (
 	"context"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/expr"
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
 
 // CloseClonedRuns ends the uploads that were under way at the moment of the clone: the file is read in the source only.

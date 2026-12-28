@@ -6,9 +6,9 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/gstamatakis95/argus-core/ports/access"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/rdf/sparql"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rdf/sparql"
 )
 
 // routeRows is how many rows of an answer the route returns.

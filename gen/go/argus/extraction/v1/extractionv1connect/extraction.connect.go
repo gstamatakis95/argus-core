@@ -12,7 +12,7 @@ import (
 	connect "connectrpc.com/connect"
 	context "context"
 	errors "errors"
-	v1 "github.com/gstamatakis95/argus-core/gen/go/argus/extraction/v1"
+	v1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/extraction/v1"
 	http "net/http"
 	strings "strings"
 )

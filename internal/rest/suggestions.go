@@ -4,8 +4,8 @@
 package rest
 
 import (
-	"github.com/gstamatakis95/argus-core/internal/kit/loose"
-	"github.com/gstamatakis95/argus-core/ports/access"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 )
 
 // suggestionRoutes registers the routes.

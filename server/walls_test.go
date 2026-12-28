@@ -15,9 +15,9 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/reflect/protoregistry"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/db/dbtest"
-	"github.com/gstamatakis95/argus-core/ports/access"
-	"github.com/gstamatakis95/argus-core/server"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/dbtest"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
+	"github.com/gstamatakis95/argus-knowledge-base/server"
 )
 
 // plugIn is the name of the contracts that plug-ins serve, and core only calls.

@@ -11,10 +11,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/loose"
-	"github.com/gstamatakis95/argus-core/internal/knowledge/factview"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/factview"
 
-	"github.com/gstamatakis95/argus-core/internal/search"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/search"
 )
 
 // inScope keeps the facts that hold in the scope asked for.

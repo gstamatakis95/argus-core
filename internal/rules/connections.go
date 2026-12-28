@@ -13,14 +13,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/expr"
-	"github.com/gstamatakis95/argus-core/internal/kit/flow"
-	"github.com/gstamatakis95/argus-core/internal/kit/outbound"
-	"github.com/gstamatakis95/argus-core/internal/kit/scope"
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
-	"github.com/gstamatakis95/argus-core/internal/rules/action"
-	"github.com/gstamatakis95/argus-core/internal/rules/builtin"
-	"github.com/gstamatakis95/argus-core/ports/secrets"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/flow"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/outbound"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/rules/action"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/rules/builtin"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/secrets"
 )
 
 // Connection is a connection as people see it.

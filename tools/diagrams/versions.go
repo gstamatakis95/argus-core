@@ -1,7 +1,7 @@
 // The diagrams of docs/pages/ontology-versions.html: how an ontology is read and written without replaying its history.
 package main
 
-import "github.com/gstamatakis95/argus-core/tools/draw"
+import "github.com/gstamatakis95/argus-knowledge-base/tools/draw"
 
 // ontologyRead follows one read of the ontology, from the usual case to the rarest.
 func ontologyRead() *canvas {

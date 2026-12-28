@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/guidance"
-	"github.com/gstamatakis95/argus-core/prompts"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/guidance"
+	"github.com/gstamatakis95/argus-knowledge-base/prompts"
 )
 
 // preview asks for the prompts of a part as somebody of the team.

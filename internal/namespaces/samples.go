@@ -11,10 +11,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/jobs"
-	"github.com/gstamatakis95/argus-core/internal/kit/scope"
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
-	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 )
 
 // SampleKind is the kind of the jobs that load a sample.

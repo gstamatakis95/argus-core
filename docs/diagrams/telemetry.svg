@@ -22,7 +22,7 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 </style>
 <rect class="sheet" width="960" height="384" rx="16"/>
 <rect class="area" x="30" y="20" width="260" height="340" rx="14"/>
-<text class="strong" x="46" y="45">Argus core</text>
+<text class="strong" x="46" y="45">Argus</text>
 <rect class="box agent" x="46" y="62" width="228" height="82" rx="8"/>
 <text class="strong" x="60" y="86.5">Requests</text>
 <text class="body" x="60" y="108.5">which route, how long, what</text>

@@ -10,11 +10,11 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	askv1 "github.com/gstamatakis95/argus-core/gen/go/argus/ask/v1"
-	pb "github.com/gstamatakis95/argus-core/gen/go/argus/livedocs/v1"
-	"github.com/gstamatakis95/argus-core/internal/kit/expr"
-	"github.com/gstamatakis95/argus-core/internal/kit/scope"
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	askv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/ask/v1"
+	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/livedocs/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
 
 // docsOf are the documents that a section quotes.

@@ -15,7 +15,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/ports/access"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 )
 
 // The errors an adapter gives for what the caller can put right. Everything else is a failure of the store.

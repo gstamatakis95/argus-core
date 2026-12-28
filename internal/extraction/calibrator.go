@@ -8,8 +8,8 @@ import (
 	"context"
 	"math"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
-	"github.com/gstamatakis95/argus-core/internal/knowledge"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 )
 
 // Calibrator scores facts, W is nil until it has been fitted.

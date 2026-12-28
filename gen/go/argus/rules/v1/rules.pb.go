@@ -12,7 +12,7 @@
 package rulesv1
 
 import (
-	v1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
+	v1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	structpb "google.golang.org/protobuf/types/known/structpb"
@@ -3477,7 +3477,7 @@ const file_argus_rules_v1_rules_proto_rawDesc = "" +
 	"\n" +
 	"OfferTools\x12$.argus.rules.v1.PutConnectionRequest\x1a\".argus.rules.v1.OfferToolsResponse\x12Q\n" +
 	"\rPutConnection\x12$.argus.rules.v1.PutConnectionRequest\x1a\x1a.argus.rules.v1.Connection\x12e\n" +
-	"\x10DeleteConnection\x12'.argus.rules.v1.DeleteConnectionRequest\x1a(.argus.rules.v1.DeleteConnectionResponseBCZAgithub.com/gstamatakis95/argus-core/gen/go/argus/rules/v1;rulesv1b\x06proto3"
+	"\x10DeleteConnection\x12'.argus.rules.v1.DeleteConnectionRequest\x1a(.argus.rules.v1.DeleteConnectionResponseBMZKgithub.com/gstamatakis95/argus-knowledge-base/gen/go/argus/rules/v1;rulesv1b\x06proto3"
 
 var (
 	file_argus_rules_v1_rules_proto_rawDescOnce sync.Once

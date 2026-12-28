@@ -11,8 +11,8 @@ import (
 	"slices"
 	"unicode/utf8"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
-	port "github.com/gstamatakis95/argus-core/ports/rerank"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
+	port "github.com/gstamatakis95/argus-knowledge-base/ports/rerank"
 )
 
 // mostText is how many bytes of a text are compared.

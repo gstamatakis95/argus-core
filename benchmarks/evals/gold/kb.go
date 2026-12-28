@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/gstamatakis95/argus-core/benchmarks/evals/seeded"
+	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/seeded"
 )
 
 // KB is the sampled knowledge base.

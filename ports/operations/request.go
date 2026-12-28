@@ -16,7 +16,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 )
 
 // ErrArguments marks arguments that do not fit an operation.

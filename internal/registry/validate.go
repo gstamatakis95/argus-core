@@ -8,11 +8,11 @@ import (
 	"errors"
 	"strconv"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/basic"
-	"github.com/gstamatakis95/argus-core/internal/kit/rdf"
-	"github.com/gstamatakis95/argus-core/internal/kit/rdf/shacl"
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
-	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rdf"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rdf/shacl"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 )
 
 // Violation is one broken invariant: the check, the element or row it concerns, and what is wrong.

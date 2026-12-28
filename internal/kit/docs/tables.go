@@ -7,8 +7,8 @@ import (
 	"context"
 	"strings"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/scope"
-	"github.com/gstamatakis95/argus-core/ports/documents"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
 )
 
 // HeaderAbove is the header row of the table that a position lies in, counted in code points. It is empty outside a

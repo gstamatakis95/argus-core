@@ -26,7 +26,7 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 <rect class="box plain" x="22" y="48" width="292" height="42" rx="8"/>
 <text class="strong" x="36" y="74">Your sign-in, in front of every route</text>
 <rect class="box agent" x="22" y="118" width="292" height="65" rx="8"/>
-<text class="strong" x="36" y="144">Argus core</text>
+<text class="strong" x="36" y="144">Argus</text>
 <text class="body" x="36" y="166">every part, behind one http.Handler</text>
 <path class="flow" d="M62 90L62 111"/>
 <path class="head" d="M0 0L-10 -5.5L-10 5.5Z" transform="translate(62 118) rotate(90)"/>

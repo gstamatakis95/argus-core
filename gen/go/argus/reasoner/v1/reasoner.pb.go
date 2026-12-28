@@ -17,7 +17,7 @@
 package reasonerv1
 
 import (
-	v1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
+	v1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
@@ -4364,7 +4364,7 @@ const file_argus_reasoner_v1_reasoner_proto_rawDesc = "" +
 	"\bDescribe\x12\".argus.reasoner.v1.DescribeRequest\x1a#.argus.reasoner.v1.DescribeResponse\x12\\\n" +
 	"\vConsistency\x12%.argus.reasoner.v1.ConsistencyRequest\x1a&.argus.reasoner.v1.ConsistencyResponse\x12S\n" +
 	"\bValidate\x12\".argus.reasoner.v1.ValidateRequest\x1a#.argus.reasoner.v1.ValidateResponse\x12M\n" +
-	"\x06Import\x12 .argus.reasoner.v1.ImportRequest\x1a!.argus.reasoner.v1.ImportResponseBIZGgithub.com/gstamatakis95/argus-core/gen/go/argus/reasoner/v1;reasonerv1b\x06proto3"
+	"\x06Import\x12 .argus.reasoner.v1.ImportRequest\x1a!.argus.reasoner.v1.ImportResponseBSZQgithub.com/gstamatakis95/argus-knowledge-base/gen/go/argus/reasoner/v1;reasonerv1b\x06proto3"
 
 var (
 	file_argus_reasoner_v1_reasoner_proto_rawDescOnce sync.Once

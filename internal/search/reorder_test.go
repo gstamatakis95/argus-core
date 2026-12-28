@@ -8,8 +8,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/gstamatakis95/argus-core/ports/rerank"
-	"github.com/gstamatakis95/argus-core/ports/telemetry"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/rerank"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
 // backwards is a reranker that turns the order around, or fails.

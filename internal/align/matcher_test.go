@@ -16,8 +16,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/basic"
-	"github.com/gstamatakis95/argus-core/internal/registry"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
 )
 
 // demo reads the ontology the first version's heuristic agents learned from a demo corpus.

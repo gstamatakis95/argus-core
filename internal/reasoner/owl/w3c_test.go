@@ -12,9 +12,9 @@ import (
 	"strings"
 	"testing"
 
-	reasonerv1 "github.com/gstamatakis95/argus-core/gen/go/argus/reasoner/v1"
-	"github.com/gstamatakis95/argus-core/internal/kit/rdf"
-	"github.com/gstamatakis95/argus-core/internal/reasoner/engine"
+	reasonerv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/reasoner/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rdf"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/reasoner/engine"
 )
 
 // vocabulary is the namespace of the terms that describe the tests.

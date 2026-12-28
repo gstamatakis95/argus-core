@@ -19,12 +19,12 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	askv1 "github.com/gstamatakis95/argus-core/gen/go/argus/ask/v1"
-	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
-	pb "github.com/gstamatakis95/argus-core/gen/go/argus/livedocs/v1"
-	"github.com/gstamatakis95/argus-core/internal/kit/jobs"
-	"github.com/gstamatakis95/argus-core/internal/kit/scope"
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	askv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/ask/v1"
+	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
+	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/livedocs/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
 
 // Task is one section to write or to look up, in the scope of the call's context.

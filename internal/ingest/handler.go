@@ -12,13 +12,13 @@ import (
 
 	"connectrpc.com/connect"
 
-	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
-	ingestv1 "github.com/gstamatakis95/argus-core/gen/go/argus/ingest/v1"
-	"github.com/gstamatakis95/argus-core/gen/go/argus/ingest/v1/ingestv1connect"
-	"github.com/gstamatakis95/argus-core/internal/ingest/parse"
-	"github.com/gstamatakis95/argus-core/internal/kit/scope"
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
-	"github.com/gstamatakis95/argus-core/ports/documents"
+	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
+	ingestv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/ingest/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/ingest/v1/ingestv1connect"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/ingest/parse"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
 )
 
 // Handler serves IngestService over an Ingest.

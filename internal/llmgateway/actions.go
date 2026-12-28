@@ -5,8 +5,8 @@
 package llmgateway
 
 import (
-	"github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1/llmgatewayv1connect"
-	"github.com/gstamatakis95/argus-core/ports/access"
+	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1/llmgatewayv1connect"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 )
 
 // init registers the actions of the service's procedures.

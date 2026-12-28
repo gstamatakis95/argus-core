@@ -9,14 +9,14 @@ import (
 	"errors"
 	"slices"
 
-	askv1 "github.com/gstamatakis95/argus-core/gen/go/argus/ask/v1"
-	pb "github.com/gstamatakis95/argus-core/gen/go/argus/livedocs/v1"
-	"github.com/gstamatakis95/argus-core/internal/ask"
-	"github.com/gstamatakis95/argus-core/internal/kit/jobs"
-	"github.com/gstamatakis95/argus-core/internal/kit/scope"
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
-	"github.com/gstamatakis95/argus-core/internal/livedocs"
-	"github.com/gstamatakis95/argus-core/internal/search"
+	askv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/ask/v1"
+	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/livedocs/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/ask"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/livedocs"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/search"
 )
 
 // openLiveDocs opens the live documents over Ask.

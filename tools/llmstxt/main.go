@@ -8,8 +8,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/gstamatakis95/argus-core/docs"
-	"github.com/gstamatakis95/argus-core/internal/guides"
+	"github.com/gstamatakis95/argus-knowledge-base/docs"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/guides"
 )
 
 // main writes the files.
@@ -18,7 +18,7 @@ func main() {
 	origin := flag.String("origin", "http://localhost:4321/", "public address of the site, with a slash at the end")
 	platform := flag.String("platform", "", "a checkout of argus-platform, for its guides")
 	flag.Parse()
-	sets := []guides.Set{{Repository: "argus-core", Files: docs.Files}}
+	sets := []guides.Set{{Repository: "argus-knowledge-base", Files: docs.Files}}
 	if *platform != "" {
 		sets = append(sets, guides.Set{Folder: "platform", Repository: "argus-platform",
 			Files: os.DirFS(filepath.Join(*platform, "docs"))})

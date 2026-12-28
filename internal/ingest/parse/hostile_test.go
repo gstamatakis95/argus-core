@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/internal/ingest/parse"
-	"github.com/gstamatakis95/argus-core/internal/ingest/parse/parsetest"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/ingest/parse"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/ingest/parse/parsetest"
 )
 
 // soon is how long any of the files here may take, with room for a slow machine and the race detector.

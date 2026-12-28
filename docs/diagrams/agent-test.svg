@@ -35,7 +35,7 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 <text class="body" x="284" y="270.5">Finds its own way, with</text>
 <text class="body" x="284" y="290.5">the skill and without</text>
 <rect class="box store" x="530" y="130" width="170" height="100" rx="8"/>
-<text class="strong" x="544" y="163.5">Argus core</text>
+<text class="strong" x="544" y="163.5">Argus</text>
 <text class="body" x="544" y="185.5">In memory, with</text>
 <text class="body" x="544" y="205.5">sample data</text>
 <path class="flow" d="M210 180L230 180Q240 180 240 170L240 105Q240 95 250 95L263 95"/>

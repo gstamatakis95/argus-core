@@ -5,8 +5,8 @@ package storetest
 import (
 	"testing"
 
-	"github.com/gstamatakis95/argus-core/internal/access/store"
-	"github.com/gstamatakis95/argus-core/internal/access/store/mem"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/access/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/access/store/mem"
 )
 
 // TestMemory runs the suite on the store in memory.

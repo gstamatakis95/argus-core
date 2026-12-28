@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"testing"
 
-	reasonerv1 "github.com/gstamatakis95/argus-core/gen/go/argus/reasoner/v1"
+	reasonerv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/reasoner/v1"
 )
 
 // alias is one of three names of an individual of the world. All of them end in its number.

@@ -12,7 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
+	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
 )
 
 // Stream answers a chat request as events, providers that cannot stream answer once, as a single done event.

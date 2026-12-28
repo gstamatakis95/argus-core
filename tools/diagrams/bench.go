@@ -3,7 +3,7 @@
 
 package main
 
-import "github.com/gstamatakis95/argus-core/tools/draw"
+import "github.com/gstamatakis95/argus-knowledge-base/tools/draw"
 
 // benchLoop goes round once: change, score, compare, decide.
 func benchLoop() *canvas {

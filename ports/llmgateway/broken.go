@@ -7,7 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
+	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
 )
 
 // BrokenStream is the error of a stream that broke off after the provider had started to work, with what it used by

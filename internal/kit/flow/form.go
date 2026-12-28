@@ -13,7 +13,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/jq"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jq"
 )
 
 // Form is a rule as a screen shows it. Namespace and Version are carried along, a form does not show them.

@@ -7,7 +7,7 @@ import (
 	"io/fs"
 	"path"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/flow"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/flow"
 )
 
 //go:embed examples/*.yaml

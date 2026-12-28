@@ -12,9 +12,9 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/flow"
-	"github.com/gstamatakis95/argus-core/internal/kit/jq"
-	"github.com/gstamatakis95/argus-core/internal/rules/action"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/flow"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jq"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/rules/action"
 )
 
 // listing is how long asking a server for its tools may take.

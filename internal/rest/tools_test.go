@@ -5,8 +5,8 @@ package rest
 import (
 	"testing"
 
-	"github.com/gstamatakis95/argus-core/internal/operations"
-	"github.com/gstamatakis95/argus-core/ports/access"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/operations"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 )
 
 // TestEveryToolNeedsARight fails when a tool is added and nobody says which right it needs.

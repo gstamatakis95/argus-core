@@ -11,7 +11,7 @@
 package knowledgev1
 
 import (
-	v1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
+	v1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
@@ -3188,7 +3188,7 @@ const file_argus_knowledge_v1_knowledge_proto_rawDesc = "" +
 	"\bSnapshot\x12#.argus.knowledge.v1.SnapshotRequest\x1a%.argus.knowledge.v1.ListFactsResponse\x12I\n" +
 	"\x04Diff\x12\x1f.argus.knowledge.v1.DiffRequest\x1a .argus.knowledge.v1.DiffResponse\x12U\n" +
 	"\bTimeline\x12#.argus.knowledge.v1.TimelineRequest\x1a$.argus.knowledge.v1.TimelineResponse\x12J\n" +
-	"\x05Watch\x12 .argus.knowledge.v1.WatchRequest\x1a\x1d.argus.knowledge.v1.FactEvent0\x01BKZIgithub.com/gstamatakis95/argus-core/gen/go/argus/knowledge/v1;knowledgev1b\x06proto3"
+	"\x05Watch\x12 .argus.knowledge.v1.WatchRequest\x1a\x1d.argus.knowledge.v1.FactEvent0\x01BUZSgithub.com/gstamatakis95/argus-knowledge-base/gen/go/argus/knowledge/v1;knowledgev1b\x06proto3"
 
 var (
 	file_argus_knowledge_v1_knowledge_proto_rawDescOnce sync.Once

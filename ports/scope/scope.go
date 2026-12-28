@@ -4,7 +4,7 @@ package scope
 import (
 	"context"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/scope"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 )
 
 // Scope is a tenant and a namespace.

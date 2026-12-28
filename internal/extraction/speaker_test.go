@@ -7,8 +7,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
-	"github.com/gstamatakis95/argus-core/internal/registry"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
 )
 
 // callers is a population with the unrelated classes "call participant" and "adjuster" and one above "adjuster".

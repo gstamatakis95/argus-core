@@ -13,8 +13,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/gstamatakis95/argus-core/benchmarks/evals/metrics"
-	"github.com/gstamatakis95/argus-core/internal/kit/basic"
+	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/metrics"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 )
 
 // dialogreURL is where the dataset's splits live.

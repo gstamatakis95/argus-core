@@ -15,9 +15,9 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/rdf/sparql"
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
-	"github.com/gstamatakis95/argus-core/internal/kit/tool"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rdf/sparql"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/tool"
 )
 
 // How much an agent reads at once.

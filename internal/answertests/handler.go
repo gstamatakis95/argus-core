@@ -8,11 +8,11 @@ import (
 
 	"connectrpc.com/connect"
 
-	pb "github.com/gstamatakis95/argus-core/gen/go/argus/answertests/v1"
-	"github.com/gstamatakis95/argus-core/gen/go/argus/answertests/v1/answertestsv1connect"
-	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
-	"github.com/gstamatakis95/argus-core/internal/kit/rpc"
-	"github.com/gstamatakis95/argus-core/internal/kit/scope"
+	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/answertests/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/answertests/v1/answertestsv1connect"
+	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 )
 
 // Handler serves the domain.

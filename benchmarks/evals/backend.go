@@ -8,9 +8,9 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/gstamatakis95/argus-core/benchmarks/replay"
-	"github.com/gstamatakis95/argus-core/internal/extraction"
-	port "github.com/gstamatakis95/argus-core/ports/llmgateway"
+	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/replay"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/extraction"
+	port "github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
 )
 
 // ErrNoDatabase is returned when an evaluation needs Postgres and no URL was given.

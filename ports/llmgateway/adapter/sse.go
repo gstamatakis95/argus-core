@@ -7,7 +7,7 @@ import (
 	"io"
 	"strings"
 
-	"github.com/gstamatakis95/argus-core/ports/llmgateway"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
 )
 
 // Event is one server-sent event.

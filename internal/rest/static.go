@@ -7,14 +7,14 @@ import (
 	"io/fs"
 	"net/http"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/scope"
-	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
-	"github.com/gstamatakis95/argus-core/ports/access"
-	"github.com/gstamatakis95/argus-core/workbench"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
+	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
+	"github.com/gstamatakis95/argus-knowledge-base/workbench"
 )
 
 // guidesOnline is where the workbench's link to the guides leads in a program that was built without them.
-const guidesOnline = "https://github.com/gstamatakis95/argus-core/tree/main/docs/pages"
+const guidesOnline = "https://github.com/gstamatakis95/argus-knowledge-base/tree/main/docs/pages"
 
 // PagePolicy is the Content-Security-Policy of every answer.
 const PagePolicy = "base-uri 'self'; frame-ancestors 'self'; object-src 'none'"

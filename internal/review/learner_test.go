@@ -11,9 +11,9 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/gstamatakis95/argus-core/internal/algo"
-	"github.com/gstamatakis95/argus-core/internal/kit/basic"
-	"github.com/gstamatakis95/argus-core/internal/registry"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/algo"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
 )
 
 // fact is a fact row as the first version's tests build it.

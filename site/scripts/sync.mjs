@@ -1,6 +1,6 @@
-// Turns the guides in docs/ of argus-core, and of argus-platform when ARGUS_PLATFORM names a checkout, into pages of
-// the site. The files in docs/pages stay the one source: this only finds the title and the summary, points links at the
-// pages of the site or at GitHub, makes the pictures small and draws every diagram for light and for dark.
+// Turns the guides in docs/ of argus-knowledge-base, and of argus-platform when ARGUS_PLATFORM names a checkout, into
+// pages of the site. The files in docs/pages stay the one source: this only finds the title and the summary, points
+// links at the pages of the site or at GitHub, makes the pictures small and draws every diagram for light and for dark.
 //
 // docs/site.json of each repository says which guides there are and in what order. A guide that is not in it, or an
 // entry without a file, stops the build.
@@ -14,7 +14,7 @@ const GITHUB = "https://github.com/gstamatakis95"
 const PAGES = "docs/pages"
 const PICTURES = path.join(SITE, "public/guides")
 const repos = [
-  { name: "argus-core", root: CORE, prefix: "docs/" },
+  { name: "argus-knowledge-base", root: CORE, prefix: "docs/" },
   ...(PLATFORM ? [{ name: "argus-platform", root: PLATFORM, prefix: "docs/platform/" }] : []),
 ]
 const jobs = []
@@ -136,7 +136,7 @@ async function index() {
         `<dt><a href="${BASE}${p.slug}/">${p.label || p.title}</a></dt><dd>${escape(p.summary)}</dd>`).join("\n")}\n</dl>`)
   const file = `${PAGES}/index.html`
   const { title, rest, summary } = head(fs.readFileSync(path.join(CORE, file), "utf8"))
-  const front = { title, description: summary, editUrl: `${GITHUB}/argus-core/edit/main/${file}` }
+  const front = { title, description: summary, editUrl: `${GITHUB}/argus-knowledge-base/edit/main/${file}` }
   const text = (await body(repos[0], file, rest)).replace("<argus-guides></argus-guides>", () => `\n${parts.join("\n\n")}\n`)
   write(path.join(MADE, "pages/docs/index.md"), `---\n${JSON.stringify(front)}\n---\n\n${text}`)
 }

@@ -16,7 +16,7 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/benchmarks/evals"
+	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals"
 )
 
 // moved is the smallest move worth reporting: runs of the same code give the same scores. slack is how far a score may

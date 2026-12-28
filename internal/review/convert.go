@@ -9,9 +9,9 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
-	reviewv1 "github.com/gstamatakis95/argus-core/gen/go/argus/review/v1"
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
+	reviewv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/review/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
 
 // kindNames maps target kinds to the names the domain uses. TERM is a class and STATEMENT a property.

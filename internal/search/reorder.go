@@ -11,12 +11,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/internal/algo"
-	"github.com/gstamatakis95/argus-core/internal/kit/index"
-	kset "github.com/gstamatakis95/argus-core/internal/kit/settings"
-	core "github.com/gstamatakis95/argus-core/internal/search/rerank"
-	"github.com/gstamatakis95/argus-core/ports/rerank"
-	"github.com/gstamatakis95/argus-core/ports/telemetry"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/algo"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/index"
+	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
+	core "github.com/gstamatakis95/argus-knowledge-base/internal/search/rerank"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/rerank"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
 // candidate is something the methods found, with its projected document.

@@ -14,7 +14,7 @@ package argus.reasoner.v1;
 import "argus/common/v1/common.proto";
 import "google/protobuf/timestamp.proto";
 
-option go_package = "github.com/gstamatakis95/argus-core/gen/go/argus/reasoner/v1;reasonerv1";
+option go_package = "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/reasoner/v1;reasonerv1";
 
 service ReasonerService {
   // Assert adds statements, all or none. A dry run answers the same and writes nothing.

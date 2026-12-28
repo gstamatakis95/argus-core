@@ -15,10 +15,10 @@ import (
 
 	"connectrpc.com/connect"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/db"
-	"github.com/gstamatakis95/argus-core/internal/kit/db/mem"
-	"github.com/gstamatakis95/argus-core/internal/kit/db/pg"
-	"github.com/gstamatakis95/argus-core/internal/kit/scope"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/mem"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/pg"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 )
 
 // TestWhatPeopleWriteIsChecked writes retired classes and properties, a status nobody knows, and names and values that

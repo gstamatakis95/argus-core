@@ -20,7 +20,7 @@ const json = x => JSON.stringify(x, null, 2)
 // The programs, each with where its lines go and the lines themselves.
 const PROGRAMS = {
   claude: { label: "Claude Code", where: "Run this in a terminal. It installs the plugin, which brings the tools and a skill that teaches Claude to use them.",
-    lines: (token, space) => `claude plugin install argus --marketplace gstamatakis95/argus-core \\
+    lines: (token, space) => `claude plugin install argus --marketplace gstamatakis95/argus-knowledge-base \\
   --config url=${address} \\
   --config namespace=${space}${token && ` \\
   --config token=${token}`}` },

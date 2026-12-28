@@ -15,11 +15,11 @@ import (
 
 	"connectrpc.com/connect"
 
-	"github.com/gstamatakis95/argus-core/gen/go/argus/access/v1/accessv1connect"
-	"github.com/gstamatakis95/argus-core/internal/access/policy"
-	"github.com/gstamatakis95/argus-core/internal/access/store"
-	"github.com/gstamatakis95/argus-core/ports/access"
-	"github.com/gstamatakis95/argus-core/ports/identity"
+	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/access/v1/accessv1connect"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/access/policy"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/access/store"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/identity"
 )
 
 // Config holds what a deployment decides about the service. BootstrapOwners own the default workspace, made when the

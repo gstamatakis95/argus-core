@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
+	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
 )
 
 // TestModelMap reads the setting form and looks up ids, aliases and the catch-all.

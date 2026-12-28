@@ -7,7 +7,7 @@ package knowledge
 import (
 	"context"
 
-	"github.com/gstamatakis95/argus-core/ports/documents"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
 )
 
 // Class is one class of the ontology.

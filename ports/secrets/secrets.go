@@ -7,7 +7,7 @@ import (
 	"errors"
 	"sync"
 
-	"github.com/gstamatakis95/argus-core/ports/scope"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/scope"
 )
 
 // ErrNone is returned for a secret that does not exist.

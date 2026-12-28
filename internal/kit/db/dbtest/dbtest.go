@@ -12,9 +12,9 @@ import (
 	"os"
 	"testing"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/db"
-	"github.com/gstamatakis95/argus-core/internal/kit/db/mem"
-	"github.com/gstamatakis95/argus-core/internal/kit/db/pg"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/mem"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/pg"
 )
 
 // Server returns the Postgres test server's URL, skipping the test when none is configured. It is for tests of what

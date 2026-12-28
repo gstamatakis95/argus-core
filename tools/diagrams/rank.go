@@ -1,7 +1,7 @@
 // The diagrams of how a search is put in order, and of what stands in for a model.
 package main
 
-import "github.com/gstamatakis95/argus-core/tools/draw"
+import "github.com/gstamatakis95/argus-knowledge-base/tools/draw"
 
 // reordered are three things a search found, in its order, and the place the reranker gives each.
 var reordered = []struct {

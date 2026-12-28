@@ -8,11 +8,11 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	pb "github.com/gstamatakis95/argus-core/gen/go/argus/answertests/v1"
-	askv1 "github.com/gstamatakis95/argus-core/gen/go/argus/ask/v1"
-	"github.com/gstamatakis95/argus-core/internal/answertests"
-	"github.com/gstamatakis95/argus-core/internal/kit/jobs"
-	"github.com/gstamatakis95/argus-core/internal/kit/scope"
+	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/answertests/v1"
+	askv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/ask/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/answertests"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 )
 
 // tested runs questions against the loaded namespace and returns their results.

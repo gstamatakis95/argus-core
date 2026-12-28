@@ -17,12 +17,12 @@ import (
 
 	"google.golang.org/protobuf/types/known/structpb"
 
-	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
-	"github.com/gstamatakis95/argus-core/internal/kit/flow"
-	"github.com/gstamatakis95/argus-core/internal/kit/jq"
-	"github.com/gstamatakis95/argus-core/internal/kit/outbound"
-	"github.com/gstamatakis95/argus-core/internal/kit/tool"
-	"github.com/gstamatakis95/argus-core/internal/rules/action"
+	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/flow"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jq"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/outbound"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/tool"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/rules/action"
 )
 
 // links are the connections of a test, each with the secret "key".

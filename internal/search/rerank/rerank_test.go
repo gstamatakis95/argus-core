@@ -14,10 +14,10 @@ import (
 
 	"google.golang.org/protobuf/types/known/structpb"
 
-	gatewayv1 "github.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1"
-	"github.com/gstamatakis95/argus-core/internal/algo"
-	port "github.com/gstamatakis95/argus-core/ports/rerank"
-	"github.com/gstamatakis95/argus-core/ports/rerank/reranktest"
+	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/algo"
+	port "github.com/gstamatakis95/argus-knowledge-base/ports/rerank"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/rerank/reranktest"
 )
 
 // says is a model that always gives the same order.

@@ -11,10 +11,10 @@ import (
 
 	"connectrpc.com/connect"
 
-	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
-	reviewv1 "github.com/gstamatakis95/argus-core/gen/go/argus/review/v1"
-	"github.com/gstamatakis95/argus-core/gen/go/argus/review/v1/reviewv1connect"
-	"github.com/gstamatakis95/argus-core/internal/kit/rpc"
+	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
+	reviewv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/review/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/review/v1/reviewv1connect"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 )
 
 // client serves the domain and returns a client of it.

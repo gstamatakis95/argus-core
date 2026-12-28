@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/internal/ask"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/ask"
 )
 
 // today is the fixed day of the first version's tests.

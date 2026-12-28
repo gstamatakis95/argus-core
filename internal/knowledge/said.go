@@ -6,8 +6,8 @@ package knowledge
 import (
 	"context"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/loose"
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
 
 // Said is a summary of an entity, sentence by sentence.

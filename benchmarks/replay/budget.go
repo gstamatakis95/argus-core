@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"sync"
 
-	port "github.com/gstamatakis95/argus-core/ports/llmgateway"
+	port "github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
 )
 
 // firstGuess is what a call is assumed to cost, in dollars, until one was answered.

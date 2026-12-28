@@ -5,8 +5,8 @@ package pipeline
 import (
 	"fmt"
 
-	"github.com/gstamatakis95/argus-core/benchmarks/evals/metrics"
-	"github.com/gstamatakis95/argus-core/internal/registry"
+	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/metrics"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
 )
 
 // spanKey names a mention by document and span.

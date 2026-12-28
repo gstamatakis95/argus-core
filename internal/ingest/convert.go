@@ -10,13 +10,13 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/basic"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	ingestv1 "github.com/gstamatakis95/argus-core/gen/go/argus/ingest/v1"
-	"github.com/gstamatakis95/argus-core/internal/ingest/parse"
-	"github.com/gstamatakis95/argus-core/ports/documents"
+	ingestv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/ingest/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/ingest/parse"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
 )
 
 // kinds maps a source type to its DocKind.

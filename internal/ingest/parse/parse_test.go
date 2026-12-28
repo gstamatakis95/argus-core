@@ -17,8 +17,8 @@ import (
 	"testing"
 	"unicode/utf16"
 
-	"github.com/gstamatakis95/argus-core/internal/ingest/parse"
-	"github.com/gstamatakis95/argus-core/internal/ingest/parse/parsetest"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/ingest/parse"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/ingest/parse/parsetest"
 )
 
 // golden is one file as the first version's reader returned it.

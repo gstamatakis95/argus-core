@@ -6,7 +6,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/scope"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 )
 
 // Earliest is the oldest value of a time column in a scope, zero when there is no row.

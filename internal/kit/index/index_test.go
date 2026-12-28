@@ -6,7 +6,7 @@ import (
 	"maps"
 	"testing"
 
-	"github.com/gstamatakis95/argus-core/ports/search/searchtest"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/search/searchtest"
 )
 
 // TestLocalIndexKeepsTheContract runs the port's tests on core's index.

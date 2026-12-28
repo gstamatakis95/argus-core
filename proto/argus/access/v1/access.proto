@@ -8,7 +8,7 @@ package argus.access.v1;
 
 import "google/protobuf/timestamp.proto";
 
-option go_package = "github.com/gstamatakis95/argus-core/gen/go/argus/access/v1;accessv1";
+option go_package = "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/access/v1;accessv1";
 
 // AccessService is served over Connect, so the browser calls it with JSON and services call it with gRPC.
 // Every call but Check needs a caller somebody can name: a person, or an agent with a token. Nobody can give away a right

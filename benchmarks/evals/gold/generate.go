@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/benchmarks/evals/seeded"
+	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/seeded"
 )
 
 // plural is the English plural of a label.

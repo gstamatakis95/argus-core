@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gstamatakis95/argus-core/ports/entries"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/entries"
 )
 
 // Source is the name of the source that the entries come from.

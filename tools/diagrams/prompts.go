@@ -1,7 +1,7 @@
 // The diagram of the prompts: from a file to what a model is sent.
 package main
 
-import "github.com/gstamatakis95/argus-core/tools/draw"
+import "github.com/gstamatakis95/argus-knowledge-base/tools/draw"
 
 // prompts shows where the words of a request to a model come from.
 func prompts() *canvas {

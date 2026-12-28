@@ -7,13 +7,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/basic"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 
 	"connectrpc.com/connect"
 
-	ingestv1 "github.com/gstamatakis95/argus-core/gen/go/argus/ingest/v1"
-	"github.com/gstamatakis95/argus-core/internal/kit/bitemporal"
-	"github.com/gstamatakis95/argus-core/ports/documents"
+	ingestv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/ingest/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
 )
 
 // TestTheDocumentLayerAnswersByItself drops a file, searches it, and searches it as it was before it was deleted.

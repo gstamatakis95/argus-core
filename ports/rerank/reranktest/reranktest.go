@@ -8,7 +8,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/gstamatakis95/argus-core/ports/rerank"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/rerank"
 )
 
 // Candidates are a few of each kind, best first, as a search hands them over. All have a vector and two have no path.

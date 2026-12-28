@@ -10,7 +10,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/gstamatakis95/argus-core/ports/identity"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/identity"
 )
 
 // Callback is the address that Run has people come back to.

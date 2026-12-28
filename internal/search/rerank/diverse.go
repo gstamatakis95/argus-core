@@ -6,8 +6,8 @@ import (
 	"context"
 	"math"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/index"
-	port "github.com/gstamatakis95/argus-core/ports/rerank"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/index"
+	port "github.com/gstamatakis95/argus-knowledge-base/ports/rerank"
 )
 
 // Diverse avoids repeats. Lambda 1 looks at the score only, 0 at being different only.

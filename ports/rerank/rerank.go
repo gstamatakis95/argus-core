@@ -8,7 +8,7 @@ import (
 	"context"
 	"slices"
 
-	commonv1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
+	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 )
 
 // Candidate is one thing a search found.

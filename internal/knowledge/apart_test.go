@@ -5,8 +5,8 @@ package knowledge
 import (
 	"testing"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/store"
-	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 )
 
 // TestOldRulesStillKeepNamesApart resolves two alike entities that a person kept apart, with rules as they are written

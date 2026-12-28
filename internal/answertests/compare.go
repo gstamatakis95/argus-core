@@ -5,7 +5,7 @@ package answertests
 import (
 	"context"
 
-	pb "github.com/gstamatakis95/argus-core/gen/go/argus/answertests/v1"
+	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/answertests/v1"
 )
 
 // comparable refuses two runs whose verdicts do not mean the same, because different models graded them.

@@ -1,4 +1,4 @@
-# Argus core on one machine: Postgres, OpenSearch, and the workbench with its API on http://localhost:8080. Sign in as
+# Argus on one machine: Postgres, OpenSearch, and the workbench with its API on http://localhost:8080. Sign in as
 # admin with the password admin, and change it before you publish the port to others.
 #
 #   docker compose up -d               # with the sample calls and pages loaded, the first time

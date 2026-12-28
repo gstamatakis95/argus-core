@@ -3,7 +3,7 @@
 
 package main
 
-import "github.com/gstamatakis95/argus-core/tools/draw"
+import "github.com/gstamatakis95/argus-knowledge-base/tools/draw"
 
 // algorithmRows are the steps, the question each answers, and its algorithms.
 var algorithmRows = [][4]string{

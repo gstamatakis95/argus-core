@@ -1,10 +1,10 @@
 # syntax=docker/dockerfile:1.7
-# Argus core for one machine: the argus binary with the workbench built in. It needs Postgres and OpenSearch
+# Argus for one machine: the argus binary with the workbench built in. It needs Postgres and OpenSearch
 # (docker-compose.yml starts both). Sign in as admin with the password admin.
 #
-#   docker build -t argus-core .
+#   docker build -t argus-knowledge-base .
 # Behind a TLS-intercepting proxy, pass its CA as a build secret, no layer keeps it:
-#   docker build --secret id=ca,src=ca-bundle.crt -t argus-core .
+#   docker build --secret id=ca,src=ca-bundle.crt -t argus-knowledge-base .
 #
 # The production image is deploy/images/app.Dockerfile in argus-platform.
 ARG GO_IMAGE=mirror.gcr.io/library/golang:1.26.12-trixie

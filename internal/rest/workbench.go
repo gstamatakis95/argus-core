@@ -2,7 +2,7 @@
 
 package rest
 
-import "github.com/gstamatakis95/argus-core/ports/access"
+import "github.com/gstamatakis95/argus-knowledge-base/ports/access"
 
 // workbenchRoutes registers the /ui read models and edits.
 func (g *API) workbenchRoutes() {

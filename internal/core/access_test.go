@@ -11,11 +11,11 @@ import (
 
 	"connectrpc.com/connect"
 
-	accessv1 "github.com/gstamatakis95/argus-core/gen/go/argus/access/v1"
-	"github.com/gstamatakis95/argus-core/internal/kit/db/dbtest"
-	"github.com/gstamatakis95/argus-core/internal/kit/jobs"
-	"github.com/gstamatakis95/argus-core/internal/kit/scope"
-	"github.com/gstamatakis95/argus-core/ports/blob"
+	accessv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/access/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/dbtest"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/blob"
 )
 
 // furnish makes a workspace with two namespaces that each hold a thing people did, and a file that waits.

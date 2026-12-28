@@ -12,7 +12,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/scope"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 )
 
 // ErrNotFound marks a document that the store does not hold in the scope, or did not hold at the time asked about.

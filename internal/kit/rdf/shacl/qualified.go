@@ -5,7 +5,7 @@ package shacl
 import (
 	"fmt"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/rdf"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rdf"
 )
 
 // qualified is a qualified value shape. A limit that is not given is negative.

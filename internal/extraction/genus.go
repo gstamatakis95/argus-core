@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/gstamatakis95/argus-core/internal/kit/textutil"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 )
 
 // genusRe takes the first noun phrase of a definition, up to the word that starts what sets the class apart.

@@ -6,8 +6,8 @@ package core
 import (
 	"context"
 
-	"github.com/gstamatakis95/argus-core/internal/registry"
-	"github.com/gstamatakis95/argus-core/internal/review"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/review"
 )
 
 // schemaEdits is how the registry's service changes the ontology.

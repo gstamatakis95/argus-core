@@ -2,7 +2,7 @@
 // work is tested.
 package main
 
-import "github.com/gstamatakis95/argus-core/tools/draw"
+import "github.com/gstamatakis95/argus-knowledge-base/tools/draw"
 
 // alone is what core needs around it.
 const alone = "One binary on your machine or server. Nothing else is needed."
@@ -17,7 +17,7 @@ var connections = [][3]string{
 // agentConnects shows the three ways to connect an agent.
 func agentConnects() *canvas {
 	c := draw.New(960, 310, "Three ways to connect an agent to Argus")
-	core := c.Box(700, 30, 230, 250, draw.Store, "Argus core", alone)
+	core := c.Box(700, 30, 230, 250, draw.Store, "Argus", alone)
 	for i, x := range connections {
 		y := 30 + float64(i)*89
 		a := c.Box(30, y, 270, 72, draw.Agent, x[0])
@@ -37,7 +37,7 @@ func agentConnectsPhone(p *phone) {
 		p.Skip()
 	}
 	p.Down("")
-	p.Box(draw.Store, "Argus core", alone)
+	p.Box(draw.Store, "Argus", alone)
 }
 
 // counts are what a job of the agent test is scored on.
@@ -54,7 +54,7 @@ func agentTest() *canvas {
 	jobs := c.Box(30, 130, 180, 100, draw.People, "14 jobs", "What was true in spring? This is wrong, fix it.")
 	script := c.Box(270, 45, 200, 100, draw.Plain, "A script", "The shortest way that works. Free.")
 	model := c.Box(270, 215, 200, 100, draw.Agent, "A model", "Finds its own way, with the skill and without")
-	core := c.Box(530, 130, 170, 100, draw.Store, "Argus core", "In memory, with sample data")
+	core := c.Box(530, 130, 170, 100, draw.Store, "Argus", "In memory, with sample data")
 	c.Arrow("", jobs.Right(0), pt{X: 240, Y: 180}, pt{X: 240, Y: 95}, script.Left(0))
 	c.Arrow("", jobs.Right(0), pt{X: 240, Y: 180}, pt{X: 240, Y: 265}, model.Left(0))
 	c.Arrow("", script.Right(0), pt{X: 500, Y: 95}, pt{X: 500, Y: 180}, core.Left(0))
@@ -74,7 +74,7 @@ func agentTestPhone(p *phone) {
 		p.Box(draw.Agent, "A model", "Finds its own way, with the skill and without")
 	})
 	p.Down("")
-	p.Box(draw.Store, "Argus core", "In memory, with sample data")
+	p.Box(draw.Store, "Argus", "In memory, with sample data")
 	p.Down("")
 	p.Card(draw.Plain, "", counts...)
 }

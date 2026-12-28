@@ -9,7 +9,7 @@ import (
 	"net/url"
 	"testing"
 
-	"github.com/gstamatakis95/argus-core/ports/identity"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/identity"
 )
 
 // ann is the one person the provider knows.

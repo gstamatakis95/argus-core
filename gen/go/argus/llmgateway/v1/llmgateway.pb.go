@@ -16,7 +16,7 @@
 package llmgatewayv1
 
 import (
-	v1 "github.com/gstamatakis95/argus-core/gen/go/argus/common/v1"
+	v1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	structpb "google.golang.org/protobuf/types/known/structpb"
@@ -2159,7 +2159,7 @@ const file_argus_llmgateway_v1_llmgateway_proto_rawDesc = "" +
 	"\bGenerate\x12$.argus.llmgateway.v1.GenerateRequest\x1a%.argus.llmgateway.v1.GenerateResponse\x12R\n" +
 	"\x06Stream\x12$.argus.llmgateway.v1.GenerateRequest\x1a .argus.llmgateway.v1.StreamEvent0\x01\x12N\n" +
 	"\x05Embed\x12!.argus.llmgateway.v1.EmbedRequest\x1a\".argus.llmgateway.v1.EmbedResponse\x12Q\n" +
-	"\x06Decide\x12\".argus.llmgateway.v1.DecideRequest\x1a#.argus.llmgateway.v1.DecideResponseBMZKgithub.com/gstamatakis95/argus-core/gen/go/argus/llmgateway/v1;llmgatewayv1b\x06proto3"
+	"\x06Decide\x12\".argus.llmgateway.v1.DecideRequest\x1a#.argus.llmgateway.v1.DecideResponseBWZUgithub.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1;llmgatewayv1b\x06proto3"
 
 var (
 	file_argus_llmgateway_v1_llmgateway_proto_rawDescOnce sync.Once

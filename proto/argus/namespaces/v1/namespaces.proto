@@ -8,7 +8,7 @@ package argus.namespaces.v1;
 import "argus/common/v1/common.proto";
 import "google/protobuf/timestamp.proto";
 
-option go_package = "github.com/gstamatakis95/argus-core/gen/go/argus/namespaces/v1;namespacesv1";
+option go_package = "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/namespaces/v1;namespacesv1";
 
 service NamespacesService {
   // List lists the namespaces of the caller's tenant, oldest first.

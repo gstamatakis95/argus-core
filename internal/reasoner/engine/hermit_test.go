@@ -14,7 +14,7 @@ import (
 	"sync"
 	"testing"
 
-	reasonerv1 "github.com/gstamatakis95/argus-core/gen/go/argus/reasoner/v1"
+	reasonerv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/reasoner/v1"
 )
 
 // owl writes a class expression in OWL functional syntax.

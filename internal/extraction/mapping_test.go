@@ -7,7 +7,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/gstamatakis95/argus-core/internal/registry"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
 )
 
 // mapper is a population over people, events and two relations, with a backend that gives one verdict on wordings.

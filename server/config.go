@@ -2,7 +2,7 @@
 
 package server
 
-import "github.com/gstamatakis95/argus-core/internal/kit/config"
+import "github.com/gstamatakis95/argus-knowledge-base/internal/kit/config"
 
 // Config is core's part of argus.yaml. The zero value is the standard setup without a model. A host can have it as a
 // field of its own file, read that with ReadFile and then call Complete.
