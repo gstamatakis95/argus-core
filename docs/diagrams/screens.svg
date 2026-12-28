@@ -61,8 +61,9 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 <text class="strong" x="414" y="278.5">Graph, Timeline</text>
 <text class="body" x="414" y="300.5">in pictures</text>
 <rect class="box agent" x="400" y="332" width="160" height="78" rx="8"/>
-<text class="strong" x="414" y="364.5">Live documents</text>
-<text class="body" x="414" y="386.5">pages kept current</text>
+<text class="strong" x="414" y="354.5">Clusters, Live</text>
+<text class="strong" x="414" y="374.5">documents</text>
+<text class="body" x="414" y="396.5">groups and pages</text>
 <rect class="area" x="578" y="30" width="176" height="392" rx="14"/>
 <text class="strong" x="594" y="55">Shape the ontology</text>
 <rect class="box store" x="586" y="74" width="160" height="78" rx="8"/>

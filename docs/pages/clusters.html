@@ -1,0 +1,71 @@
+<h1>Clusters</h1>
+<p>Clusters show which of your documents belong together. They work on two levels.</p>
+<ul>
+<li><strong>A pattern</strong> holds documents with the same wording that differ in a few places, such as the reports of one error or one kind of security event.</li>
+<li><strong>A topic</strong> holds documents about the same thing, however they are worded. Each pattern is in one topic.</li>
+</ul>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/cluster-levels-phone.svg">
+<img src="../diagrams/cluster-levels.svg" alt="Six events form three patterns. Two of the patterns are in the topic Sign-in, and one is in the topic Network"></picture>
+
+<h2 id="look-at-them">Look at them</h2>
+<p>Open <strong>Clusters</strong> in the workbench. The settings at the top change what you see at once, and they are part of the address, so a link shows the same view.</p>
+<img src="../img/clusters/01-topics.png" alt="The settings at the top, and below them a table of topics with their patterns and measures">
+<table>
+<thead><tr><th>Setting</th><th>Field</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td>Topics</td><td><code>topics</code></td><td>How many topics there are, up to 100. Argus suggests the number at which they stand apart the clearest</td></tr>
+<tr><td>Texts of one pattern are</td><td><code>distance</code></td><td>How different the texts of one pattern may be, from 0 to 1. The standard is 0.4</td></tr>
+<tr><td>Fewest documents in a pattern</td><td><code>min_size</code></td><td>Smaller patterns are not listed. The standard is 2</td></tr>
+<tr><td>Topics come from</td><td><code>by</code></td><td>Meaning or shared words, see <a href="#meaning-or-words">below</a></td></tr>
+</tbody>
+</table>
+<p>Click a pattern to see the places where its documents differ, with the values that stand there most often, and the documents themselves.</p>
+<img src="../img/clusters/02-pattern.png" alt="One pattern with its three measures, the places where the documents differ, and the most frequent values">
+
+<h2 id="how-good-is-a-cluster">How good is a cluster</h2>
+<p>Three numbers stand beside every cluster. The first looks inside it, the second at the distance to the others, and the third at both.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/cluster-measures-phone.svg">
+<img src="../diagrams/cluster-measures.svg" alt="Two groups of dots. Spread is from the centre of a group to its dots, gap from centre to centre, and separation compares the two"></picture>
+<ul>
+<li>Distances go from 0, the same, to 1, nothing in common. Separation goes from -1 to 1 and is also known as the silhouette.</li>
+<li>Patterns are measured by wording and topics by what they come from. Compare patterns with patterns and topics with topics.</li>
+<li>Numbers, names with digits and other parts that vary do not count for a pattern. So a spread of 0 means the same wording, not the same document.</li>
+<li>A separation near 0.1 is common for good topics. Subjects run into each other in a way that error messages do not.</li>
+</ul>
+<p>Low separation in the whole table says that the number of topics does not fit. Try a few others and keep the one whose topics make sense to you. The number that Argus suggests is a start.</p>
+
+<h2 id="meaning-or-words">Meaning or words</h2>
+<p>With an embedding model, topics come from meaning: "cannot sign in" and "locked out of my account" can be in one topic. Name the model under <code>embed_model</code> and set <code>search.embedder</code> to <code>llm</code> in <a href="configuration.html#the-file">the settings</a>. A model on your own machine works too.</p>
+<p>The model reads one document of each wording, once. The screen says how far it is. Until it is done, topics come from words.</p>
+<p>Without an embedding model, topics come from the words that documents share. That works when a subject has words of its own and misses what is worded in another way. Patterns never need a model.</p>
+
+<h2 id="pin-a-cluster-to-the-graph">Pin a cluster to the graph</h2>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/cluster-pin-phone.svg">
+<img src="../diagrams/cluster-pin.svg" alt="A pinned pattern is an entity that Globex follows and that is part of a pinned topic. A new document that fits is added to it"></picture>
+<p>Clusters change with the settings and with every new document, so they are not in the graph. Press <strong>Pin to the graph</strong> to keep one:</p>
+<ul>
+<li>It becomes an entity of the class Pattern or Topic, with a name of your choice. Its documents are the evidence.</li>
+<li>Pick a class such as Customer to link all entities of that class that the documents name. The fact says <code>follows pattern</code> or <code>is about topic</code>.</li>
+<li>When most documents of a pinned pattern are in a pinned topic, the pattern is <code>part of topic</code>.</li>
+<li>Argus looks at new documents every half minute, and adds those that are as close as the ones you pinned.</li>
+</ul>
+<p>From then on it is like any other entity. You can ask about it, see it on the timeline, or have <a href="automations.html">a rule</a> act when somebody is linked to it.</p>
+<p><strong>Unpin</strong> takes back the entity and what Argus wrote about it. What people wrote or confirmed stays, and so does the entity in that case.</p>
+
+<h2 id="over-the-api">Over the API</h2>
+<pre><code class="language-bash">curl -u admin:admin localhost:8080/argus.clusters.v1.ClustersService/GetClusters \
+  -H 'content-type: application/json' -d '{"view": {"topics": 8, "distance": 0.3}}'
+</code></pre>
+<p>Every topic and pattern in the answer has an id. Send it with the same <code>view</code> to <code>GetCluster</code> for the documents and differences, or to <code>PinCluster</code> with a <code>name</code> and a <code>link_class_id</code>. <code>UnpinCluster</code> takes the id of the pin. <a href="agents.html">Agents</a> have the same four operations.</p>
+
+<h2 id="who-may-do-what">Who may do what</h2>
+<p>Whoever may read the workspace may look at clusters. Pinning and unpinning need the right to edit the ontology, because the first pin adds the class to it.</p>
+
+<h2 id="limits">Limits</h2>
+<ul>
+<li>The newest 20,000 documents of a namespace are grouped. The screen says how many older ones are left out.</li>
+<li>Only the current revision of a document counts, and only documents that everybody in the namespace may read.</li>
+<li>Patterns look at the first 2,000 words of a document.</li>
+<li>Two kinds of event that share nearly all their wording can end up in one pattern. Move the setting towards more patterns to part them.</li>
+</ul>
+<p>How the groups are found is two steps you can <a href="algorithms.html">tune or replace</a>, <code>patterns</code> and <code>topics</code>.</p>

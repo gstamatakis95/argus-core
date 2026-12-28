@@ -12,6 +12,7 @@ import "embed"
 //go:embed img/timeline/changelog.png
 //go:embed img/workbench/connect-agent.png img/workbench/whole-prompt.png img/workbench/merge.png
 //go:embed img/workbench/sign-in.png img/workbench/take-over.png img/workbench/graph-folded.png
+//go:embed img/clusters/01-topics.png img/clusters/02-pattern.png
 //go:embed img/livedocs/01-a-document.png img/livedocs/02-out-of-date.png
 //go:embed img/workbench/ontology-map.png img/workbench/sample-tour.png img/workbench/source-drawer.png
 var Files embed.FS

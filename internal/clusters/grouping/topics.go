@@ -1,0 +1,377 @@
+// Topics: texts that mean about the same, found from one vector per text. The vectors come from an embedding model, or
+// from the words of the texts when there is none (wordvectors.go).
+//
+// The number of topics is the caller's choice. Suggest tries several numbers and names the one whose topics stand
+// apart the clearest.
+
+package grouping
+
+import (
+	"fmt"
+	"math"
+	"math/rand/v2"
+	"slices"
+
+	"github.com/gstamatakis95/argus-knowledge-base/internal/algo"
+)
+
+// Vector is a vector of length one. At holds the places of the values, and is nil when there is one for every place.
+type Vector struct {
+	At  []int32
+	Val []float32
+}
+
+// unit scales a vector to length one. A vector of zeros stays one.
+func (v Vector) unit() Vector {
+	scale(v.Val)
+	return v
+}
+
+// scale gives values length one.
+func scale(v []float32) {
+	sum := 0.0
+	for _, x := range v {
+		sum += float64(x) * float64(x)
+	}
+	if sum == 0 {
+		return
+	}
+	by := float32(1 / math.Sqrt(sum))
+	for i := range v {
+		v[i] *= by
+	}
+}
+
+// Dense is a vector with a value for every place, scaled to length one.
+func Dense(v []float32) Vector { return Vector{Val: slices.Clone(v)}.unit() }
+
+// Dot multiplies a vector with one that has a value for every place.
+func (v Vector) Dot(c []float32) float64 {
+	sum := float32(0)
+	if v.At != nil {
+		for i, at := range v.At {
+			sum += v.Val[i] * c[at]
+		}
+		return float64(sum)
+	}
+	c = c[:len(v.Val)]
+	for i, x := range v.Val {
+		sum += x * c[i]
+	}
+	return float64(sum)
+}
+
+// addTo adds a vector to a sum, by times.
+func (v Vector) addTo(sum []float32, by float32) {
+	if v.At != nil {
+		for i, at := range v.At {
+			sum[at] += by * v.Val[i]
+		}
+		return
+	}
+	for i, x := range v.Val {
+		sum[i] += by * x
+	}
+}
+
+// Points are the texts to put into topics.
+type Points struct {
+	Vectors []Vector
+	Dims    int
+	Texts   []int // how many texts each stands for
+}
+
+// pull is how strongly a point draws the centre of its topic.
+func (p Points) pull(i int) float32 { return float32(pull(p.Texts[i])) }
+
+// some are at most n of the points, evenly taken.
+func (p Points) some(n int) Points {
+	if len(p.Vectors) <= n {
+		return p
+	}
+	out := Points{Dims: p.Dims}
+	for i := range n {
+		j := i * len(p.Vectors) / n
+		out.Vectors, out.Texts = append(out.Vectors, p.Vectors[j]), append(out.Texts, p.Texts[j])
+	}
+	return out
+}
+
+// Topicer finds the centres of a number of topics. It may find fewer.
+type Topicer interface {
+	Centres(p Points, topics int) [][]float32
+}
+
+// Topics is the stage that groups texts by meaning.
+var Topics = algo.NewStage[struct{}, Topicer]("topics", "kmeans")
+
+// init registers the algorithms of the stage.
+func init() {
+	algo.Register(Topics, "kmeans", "Moves the centre of each topic until every text is with the nearest one. Calls "+
+		"no model.", KMeans{Restarts: 4, Rounds: 25, Sample: 4000},
+		func(_ struct{}, c KMeans) (Topicer, error) { return c, nil }, algo.Label{Title: "K-means"})
+}
+
+// KMeans is spherical k-means: the angle between vectors is their distance.
+type KMeans struct {
+	Restarts int `json:"restarts"` // tries with other first centres, of which the best counts
+	Rounds   int `json:"rounds"`   // at most this many moves of the centres
+	Sample   int `json:"sample"`   // the texts that move the centres when there are more
+}
+
+// Check refuses values that cannot work.
+func (c KMeans) Check() error {
+	if c.Restarts < 1 || c.Rounds < 1 || c.Sample < 10 {
+		return fmt.Errorf("restarts and rounds must be at least 1, and sample at least 10")
+	}
+	return nil
+}
+
+// Centres finds the centres. The same points always give the same ones.
+func (c KMeans) Centres(p Points, topics int) [][]float32 {
+	p = p.some(c.Sample)
+	topics = min(topics, len(p.Vectors))
+	if topics < 1 {
+		return nil
+	}
+	tries, fit := make([][][]float32, c.Restarts), make([]float64, c.Restarts)
+	each(c.Restarts, func(i int) {
+		r := rand.New(rand.NewPCG(uint64(i), uint64(topics))) //nolint:gosec // it must repeat, not be secret
+		tries[i], fit[i] = c.try(p, topics, r)
+	})
+	best := 0
+	for i := range fit {
+		if fit[i] > fit[best] {
+			best = i
+		}
+	}
+	return tries[best]
+}
+
+// try moves the centres from one start, and tells how well they fit.
+func (c KMeans) try(p Points, topics int, r *rand.Rand) ([][]float32, float64) {
+	centres := starts(p, topics, r)
+	of, fit := make([]int, len(p.Vectors)), 0.0
+	for range c.Rounds {
+		moved := false
+		fit = 0
+		for i, v := range p.Vectors {
+			g, d := Closest(v, centres)
+			moved = moved || g != of[i]
+			of[i] = g
+			fit += float64(p.pull(i)) * (1 - d)
+		}
+		if next := centresOf(p, of, len(centres)); next != nil {
+			centres = next
+		}
+		if !moved {
+			break
+		}
+	}
+	return centres, fit
+}
+
+// starts picks the first centres: each next one is likely far from those before (k-means++).
+func starts(p Points, topics int, r *rand.Rand) [][]float32 {
+	far := make([]float64, len(p.Vectors))
+	for i := range far {
+		far[i] = 1
+	}
+	var out [][]float32
+	for len(out) < topics {
+		sum := 0.0
+		for i := range far {
+			sum += far[i] * float64(p.pull(i))
+		}
+		if sum <= 0 {
+			break
+		}
+		at, left := 0, r.Float64()*sum
+		for i := range far {
+			if far[i] > 0 {
+				at = i
+			}
+			if left -= far[i] * float64(p.pull(i)); left < 0 {
+				break
+			}
+		}
+		c := make([]float32, p.Dims)
+		p.Vectors[at].addTo(c, 1)
+		out = append(out, c)
+		for i, v := range p.Vectors {
+			d := max(0, 1-v.Dot(c))
+			far[i] = min(far[i], d*d)
+		}
+		far[at] = 0
+	}
+	return out
+}
+
+// centresOf are the middles of the groups of points, nil when a group is empty.
+func centresOf(p Points, of []int, groups int) [][]float32 {
+	out, n := make([][]float32, groups), make([]int, groups)
+	for g := range out {
+		out[g] = make([]float32, p.Dims)
+	}
+	for i, v := range p.Vectors {
+		v.addTo(out[of[i]], p.pull(i))
+		n[of[i]]++
+	}
+	if slices.Contains(n, 0) {
+		return nil
+	}
+	for g := range out {
+		scale(out[g])
+	}
+	return out
+}
+
+// Middle is the centre of some points.
+func Middle(p Points) []float32 {
+	return centresOf(p, make([]int, len(p.Vectors)), 1)[0]
+}
+
+// Closest is the nearest centre to a vector, and how far it is.
+func Closest(v Vector, centres [][]float32) (int, float64) {
+	at, best := 0, math.Inf(1)
+	for g, c := range centres {
+		if d := 1 - v.Dot(c); d < best {
+			at, best = g, d
+		}
+	}
+	return at, max(0, best)
+}
+
+// Topic is a group of points.
+type Topic struct {
+	Points  []int
+	Texts   int
+	Centre  []float32
+	Central int // the point closest to the centre
+	Nearest int // the nearest other topic, -1 when there is none
+	Measures
+}
+
+// Describe measures topics, given the topic of every point. Topics without points are left out, the largest comes
+// first.
+func Describe(p Points, of []int, topics int) []Topic {
+	in := make([]Topic, topics)
+	for i, g := range of {
+		in[g].Points = append(in[g].Points, i)
+		in[g].Texts += p.Texts[i]
+	}
+	in = slices.DeleteFunc(in, func(t Topic) bool { return len(t.Points) == 0 })
+	slices.SortStableFunc(in, func(a, b Topic) int { return b.Texts - a.Texts })
+	sorted := make([]int, len(of))
+	for g, t := range in {
+		for _, i := range t.Points {
+			sorted[i] = g
+		}
+	}
+	centres := centresOf(p, sorted, len(in))
+	for g := range in {
+		in[g].centre(p, centres, g)
+	}
+	apart := separations(p, sorted, len(in))
+	for i, g := range sorted {
+		in[g].Separation += apart[i] * float64(p.Texts[i]) / float64(in[g].Texts)
+	}
+	return in
+}
+
+// centre fills in what the centres tell of topic g.
+func (t *Topic) centre(p Points, centres [][]float32, g int) {
+	t.Centre, t.Nearest, t.Gap = centres[g], -1, 1
+	best := math.Inf(1)
+	for _, i := range t.Points {
+		d := max(0, 1-p.Vectors[i].Dot(t.Centre))
+		t.Spread += d * float64(p.Texts[i]) / float64(t.Texts)
+		if d < best {
+			t.Central, best = i, d
+		}
+	}
+	for h, c := range centres {
+		if d := max(0, 1-(Vector{Val: c}).Dot(t.Centre)); h != g && (t.Nearest < 0 || d < t.Gap) {
+			t.Nearest, t.Gap = h, d
+		}
+	}
+}
+
+// separations are the silhouettes of the points. The mean distance of a point to a topic is its distance to the mean
+// of the topic's vectors, so every pair counts although none is compared.
+func separations(p Points, of []int, topics int) []float64 {
+	sums, n := make([][]float32, topics), make([]float64, topics)
+	for g := range sums {
+		sums[g] = make([]float32, p.Dims)
+	}
+	for i, v := range p.Vectors {
+		v.addTo(sums[of[i]], float32(p.Texts[i]))
+		n[of[i]] += float64(p.Texts[i])
+	}
+	out := make([]float64, len(p.Vectors))
+	if topics < 2 {
+		return out
+	}
+	each(len(out), func(i int) {
+		v, own, other := p.Vectors[i], 0.0, math.Inf(1)
+		if n[of[i]] < 2 {
+			return
+		}
+		for g, sum := range sums {
+			if g == of[i] {
+				own = max(0, (n[g]-v.Dot(sum)-(1-v.length()))/(n[g]-1))
+			} else {
+				other = min(other, max(0, 1-v.Dot(sum)/n[g]))
+			}
+		}
+		out[i] = silhouette(own, other)
+	})
+	return out
+}
+
+// length is the squared length of a vector: one, or zero for a text without a word that counts.
+func (v Vector) length() float64 {
+	sum := 0.0
+	for _, x := range v.Val {
+		sum += float64(x) * float64(x)
+	}
+	return sum
+}
+
+// numbers are the numbers of topics that Suggest tries.
+var numbers = []int{2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 40}
+
+// tried is how many points Suggest looks at.
+const tried = 1200
+
+// Suggest is the number of topics that stand apart the clearest, 1 when there is too little to tell. It tries no more
+// than the root of twice the points, because the measure grows on while topics break up into groups too small to name.
+func Suggest(p Points, by Topicer) int {
+	most := math.Sqrt(2 * float64(len(p.Vectors)))
+	p = p.some(tried)
+	best, at := math.Inf(-1), 1
+	for _, k := range numbers {
+		if float64(k) > most {
+			break
+		}
+		centres := by.Centres(p, k)
+		of := make([]int, len(p.Vectors))
+		for i, v := range p.Vectors {
+			of[i], _ = Closest(v, centres)
+		}
+		if v := mean(separations(p, of, len(centres)), p.Texts); v > best {
+			best, at = v, k
+		}
+	}
+	return at
+}
+
+// mean is the mean over all texts.
+func mean(v []float64, texts []int) float64 {
+	sum, n := 0.0, 0.0
+	for i, x := range v {
+		sum += x * float64(texts[i])
+		n += float64(texts[i])
+	}
+	return sum / n
+}

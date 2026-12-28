@@ -1,0 +1,164 @@
+// Browser test: everything a person does on the screen Clusters. Security events come in, the settings of the view change
+// how they are grouped, a pattern is read and pinned to the graph, a new event is added to it, and it is unpinned.
+//
+//   ARGUS_DATABASE_URL=memory:// argus demo --team --set sign_in.open=true --addr 127.0.0.1:8767 &
+//   node tests/ui/all-clusters.js http://127.0.0.1:8767 [screenshot-dir]
+//
+// Needs Node 18+ and Playwright.
+const person = require("./lib/person.js")
+
+const USERS = ["amara", "bruno", "chen", "dalia", "emil", "farid", "greta", "hugo", "ines", "jonas", "kavya", "liam"]
+const user = n => `${USERS[n % USERS.length]}${n}`
+// The made-up events, by kind. Those of one kind differ in a few places only.
+const EVENTS = {
+  signin: n => `Sign-in service, event ${41000 + n * 17}\nAccess denied for user ${user(n)} from 10.4.${n}.${n * 7 % 250}, the password was wrong ${n % 5 + 3} times.\nThe account is locked for ${n % 3 * 15 + 15} minutes.\nThe user can unlock it with a second factor.`,
+  payment: n => `Exception in thread "worker-${n}" java.net.SocketTimeoutException: Read timed out after ${n * 250} ms\n  at com.example.payments.GatewayClient.charge(GatewayClient.java:118)\n  at com.example.payments.RetryPolicy.run(RetryPolicy.java:54)\n  at com.example.orders.Checkout.submit(Checkout.java:${201 + n % 2})\nOrder ${88000 + n * 31} was not charged.`,
+  refund: n => `Exception in thread "worker-${n}" java.lang.IllegalStateException: Refund ${5100 + n * 13} is larger than the charge\n  at com.example.payments.RefundService.check(RefundService.java:77)\n  at com.example.payments.RefundService.refund(RefundService.java:41)\n  at com.example.orders.Returns.accept(Returns.java:${90 + n % 2})\nThe refund was not paid out.`,
+  scan: n => `Firewall edge-${n % 3 + 1} blocked a port scan\nSource 203.0.113.${n * 9 % 250} tried ${n * 40 + 60} ports within ${n + 4} seconds.\nThe source is on the deny list for ${n % 4 + 1} hours, and the network team was told.`,
+}
+const NOTES = [
+  "Somebody guessed passwords all night. Most accounts were locked by the sign-in service, and two people asked how to get back in.",
+  "We should ask for a second factor at every sign-in, because a stolen password alone still opens an account.",
+  "Customers tell us the checkout hangs when the payment gateway is slow. The order stays open and nothing is charged.",
+  "The network team wants the firewall to keep a source that scans ports on the deny list for a week.",
+]
+const TOPIC = ".cl-topic", PATTERN = ".cl-pattern"
+
+person(async ({ page, here, open, check, snap, press, button, link, field, dialog, says, closes, leads, links, pretend, calm, arrives, post, get }) => {
+  const add = (content, ref) => post("/documents", { format: "text", content, ref })
+  for (const [kind, text] of Object.entries(EVENTS)) for (let n = 1; n <= 9; n++) await add(text(n), `${kind}-${n}`)
+  for (const [n, text] of NOTES.entries()) await add(text, `note-${n}`)
+  const count = what => page.locator(what).count()
+  const slide = async (name, value) => {
+    await page.locator(`input[name=${name}]`).fill(String(value))
+    await calm()
+  }
+
+  // ---- the settings ----
+  await open("clusters")
+  await check("it shows topics and patterns", async () => await count(TOPIC) > 1 && await count(PATTERN) >= 4)
+  await check("the patterns are the four kinds of event", async () => {
+    const names = await page.locator(`${PATTERN} a`).allInnerTexts()
+    return ["Access denied for user […]", "SocketTimeoutException", "IllegalStateException", "port"].every(w => names.some(n => n.includes(w)))
+  }, (await page.locator(PATTERN).allInnerTexts()).join(" | "))
+  await snap("01-clusters")
+  await slide("topics", 4)
+  await check("the slider sets the number of topics", async () => /topics=4/.test(here()) && await count(TOPIC) === 4, here())
+  await press(/^Use the suggested/)
+  await check("the suggested number comes back", () => !/topics=/.test(here()), here())
+  await slide("distance", 0.05)
+  await check("a strict setting breaks patterns up", async () => /distance=0.05/.test(here()) && !(await page.locator(PATTERN).allInnerTexts()).some(t => /\t9\t|\n9\n/.test(t)))
+  await slide("distance", 0.4)
+  await field("Fewest documents in a pattern").fill("10")
+  await page.keyboard.press("Tab")
+  await check("a pattern needs so many documents", async () => /min=10/.test(here()) && await count(PATTERN) === 0)
+  await field("Fewest documents in a pattern").fill("2")
+  await page.keyboard.press("Tab")
+  await check("the patterns are back", async () => await count(PATTERN) >= 4)
+  await page.getByText("How to read this").click()
+  await check("it says how to read the measures", () => page.getByText("compare a topic with topics").isVisible())
+
+  // ---- topics by meaning ----
+  let reading = { done: 20, total: 120 }
+  const real = await pretend("**/*ClustersService/GetClusters", d => {
+    d.canReadMeaning = true
+    if (reading) d.reading = reading
+  })
+  await open("clusters?topics=3")
+  await check("it says how far the model is", () => page.getByText("has read 20 of 120 documents").isVisible())
+  reading = { done: 60, total: 120, note: "The model did not answer." }
+  await check("it asks again by itself, and says why it stopped", () => page.getByText("stopped after 60 of 120 documents. The model did not answer.").isVisible())
+  reading = null
+  await page.reload()
+  await press("Shared words")
+  await check("topics can come from words", () => /by=words/.test(here()), here())
+  await press("Meaning")
+  await check("topics can come from meaning", () => /by=meaning/.test(here()), here())
+  await real()
+  const many = await pretend("**/*ClustersService/GetClusters", d => {
+    if (!d.topics) return   // the answer to by meaning, which this service refuses without a model
+    const t = d.topics[0], one = d.topics.flatMap(x => x.patterns || [])[0]
+    Object.assign(t, { patterns: Array.from({ length: 8 }, (_, i) => ({ ...one, id: `${one.id}${i}` })), morePatterns: 3 })
+    d.leftOut = 12
+  })
+  await open("clusters?topics=5")
+  await press("Show all 8 patterns")
+  await check("all patterns of a topic", () => count(PATTERN).then(n => n >= 8))
+  await press("Show fewer patterns")
+  await check("what is not listed is said", async () => await page.getByText("3 smaller patterns not listed").isVisible() && await page.getByText("The 12 oldest documents were left out.").isVisible())
+  await many()
+
+  // ---- one pattern ----
+  await open("clusters")
+  await page.reload()
+  const denied = page.locator(`${PATTERN} a`, { hasText: "Access denied" }).first()
+  await denied.click()
+  await check("a pattern has its documents", () => count(".cl-docs li").then(n => n === 9))
+  await check("and the places where they differ", async () => await count(".cl-place") > 2 && /× \d/.test(await page.locator(".cl-values").first().innerText()))
+  await snap("02-pattern")
+  await page.locator(".cl-docs button").first().click()
+  await check("a document opens beside it", () => page.locator(".drawer").getByText("Access denied for user").first().isVisible())
+  await page.keyboard.press("Escape")
+  await closes("the dialog to pin", () => press("Pin to the graph"))
+  await press("Pin to the graph")
+  await field("Name").fill("Locked out after wrong passwords")
+  const choices = await dialog.locator("[name=link] option").count()
+  if (choices > 1) await dialog.locator("[name=link]").selectOption({ index: 1 })
+  await dialog.locator("[name=link]").selectOption("")
+  await snap("03-pin")
+  await press("Pin to the graph", dialog)
+  await says("Pinned")
+  await check("it says that it is pinned", () => page.locator(".page-head .tag", { hasText: "Pinned" }).isVisible())
+  await leads("the way back", link("Clusters", page.locator(".crumbs")), /^#\/clusters/, false)
+
+  // ---- a pinned cluster ----
+  const pin = page.locator(".cl-pins li")
+  await check("the pin is in the list", () => pin.getByText("Pattern, 9 documents").isVisible())
+  await add(EVENTS.signin(30), "signin-30")
+  // argus looks at new documents every half minute, which is longer than a check waits.
+  const added = async () => (await post("/argus.clusters.v1.ClustersService/GetClusters")).pins[0].added === 1
+  for (let i = 0; i < 90 && !await added(); i++) await page.waitForTimeout(500)
+  await page.reload()
+  await check("a new event that fits is added to it", async () => (await pin.innerText()).includes("10 documents, 1 of them added since"))
+  await snap("04-pinned")
+  await leads("a pin", link("Locked out after wrong passwords", pin), /^#\/entities\//)
+  await links(() => open("clusters"))
+  await links(async () => {
+    await open("clusters")
+    await page.locator(`${TOPIC} a`).first().click()
+    await page.locator(".cl-stats").waitFor()
+  })
+  const ask = button("Unpin Locked out after wrong passwords", pin)
+  await open("clusters")
+  await closes("the question to unpin", () => ask.click())
+  await ask.click()
+  await press("Unpin the cluster", dialog)
+  await says("Unpinned")
+  await check("nothing is pinned", () => count(".cl-pins").then(n => n === 0))
+  await check("and its entity is gone", async () => !(await get("/ui/entities?q=Locked%20out")).items.some(e => e.status === "active"))
+
+  // ---- a topic, pages and what is not there ----
+  await page.locator(`${TOPIC} a`).first().click()
+  await check("a topic has its measures", () => page.getByText(/^Topic of \d+ documents/).isVisible())
+  const long = await pretend("**/*ClustersService/GetCluster", d => { d.documents = 120 })
+  await page.reload()
+  await press("Next")
+  await check("the next page", () => /offset=50/.test(here()), here())
+  await press("Previous")
+  await check("the page before", () => !/offset=/.test(here()), here())
+  await long()
+  await open("clusters/pattern%3Anothing")
+  await check("a cluster that is gone says so", () => page.getByText("This cluster is gone").isVisible())
+  const none = await pretend("**/*ClustersService/GetClusters", () => ({ view: {} }))
+  await open("clusters")
+  await check("without documents it says how they come", () => page.getByText("No documents yet").isVisible())
+  await leads("the button", link("Go to the sources"), /^#\/sources/)
+  await none()
+
+  // ---- somebody who may not pin ----
+  const reader = await arrives("Lena Fischer")
+  await reader.open("clusters")
+  await reader.page.locator(`${PATTERN} a`).first().click()
+  await reader.page.locator(".cl-stats").waitFor()
+  await check("somebody who only reads is offered no pin", async () => await reader.button("Pin to the graph").count() === 0)
+})

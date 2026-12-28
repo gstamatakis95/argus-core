@@ -23,7 +23,7 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 <rect class="sheet" width="336" height="651" rx="16"/>
 <rect class="box plain" x="12" y="12" width="312" height="65" rx="8"/>
 <text class="strong" x="26" y="38">Menu</text>
-<text class="body" x="26" y="60">17 places in the order of the work</text>
+<text class="body" x="26" y="60">18 places in the order of the work</text>
 <rect class="box store" x="12" y="89" width="312" height="85" rx="8"/>
 <text class="strong" x="26" y="115">Tabs</text>
 <text class="body" x="26" y="137">The screens that share one place in the</text>

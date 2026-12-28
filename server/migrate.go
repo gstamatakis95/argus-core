@@ -11,6 +11,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/alerts"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/align"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/answertests"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/clusters"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/extraction"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/ingest"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db"
@@ -54,6 +55,7 @@ func schemas() []schema {
 		{rules.Schema, []fs.FS{base, rules.Migrations()}},
 		{answertests.Schema, []fs.FS{base, answertests.Migrations()}},
 		{livedocs.Schema, []fs.FS{base, livedocs.Migrations()}},
+		{clusters.Schema, []fs.FS{base, clusters.Migrations()}},
 	}
 }
 

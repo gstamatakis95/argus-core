@@ -12,6 +12,7 @@ import (
 	"strconv"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/answertests"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/clusters"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/extraction"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/ingest"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
@@ -24,14 +25,15 @@ import (
 
 // JobHandlers are the handlers of core's own jobs by kind: reading a dropped file into the document store, learning
 // from a document, copying a namespace, loading a sample, asking a question of an answer test, running a rule,
-// checking and writing live documents, and erasing a tenant. Their model calls wait longer for a
-// turn than those of a person.
+// checking and writing live documents, reading documents for clusters and keeping pinned clusters current, and erasing
+// a tenant. Their model calls wait longer for a turn than those of a person.
 func (d *Domains) JobHandlers() map[string]jobs.Handler {
 	out := map[string]jobs.Handler{ingest.JobKind: d.ReadUpload,
 		extraction.JobKind: d.onFreshSearch(d.Extraction.Handle),
 		namespaces.JobKind: d.Namespaces.Copy, namespaces.SampleKind: d.Namespaces.Load,
 		answertests.JobKind: d.onFreshSearch(d.Tests.Handle), rules.JobKind: d.Rules.Handle, EraseKind: d.eraseTenant,
-		livedocs.CheckKind: d.onFreshSearch(d.LiveDocs.Check), livedocs.WriteKind: d.onFreshSearch(d.LiveDocs.Handle)}
+		livedocs.CheckKind: d.onFreshSearch(d.LiveDocs.Check), livedocs.WriteKind: d.onFreshSearch(d.LiveDocs.Handle),
+		clusters.ReadKind: d.Clusters.Read, clusters.FollowKind: d.Clusters.Follow}
 	for kind, h := range out {
 		out[kind] = func(ctx context.Context, j jobs.Job) (json.RawMessage, error) {
 			return h(port.WithPatience(ctx, port.LongPatience), j)

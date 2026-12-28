@@ -19,6 +19,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/alerts"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/align"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/answertests"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/clusters"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/extraction"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/ingest"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/ingest/parse"
@@ -89,8 +90,9 @@ type Domains struct {
 	Rules      *rules.Rules
 	Access     *service.Service
 	LiveDocs   *livedocs.Service
+	Clusters   *clusters.Service
 	followers  *followers // take what a save started
-	checkers   *followers // have live documents checked after a save
+	checkers   *followers // have live documents and pinned clusters checked after a save
 	LLM        *llmgateway.Domain
 	Gen        port.Generator
 	Views      tool.Set // the agent tools that answer with what the workbench shows, none when nil
@@ -132,7 +134,7 @@ func Open(ctx context.Context, o Options) (*Domains, error) {
 	}
 	d := &Domains{}
 	d.followers = newFollowers("starting rules", d.followRules)
-	d.checkers = newFollowers("checking live documents", d.checkDocuments)
+	d.checkers = newFollowers("checking live documents and pinned clusters", d.checkDocuments)
 	if err := d.openAll(ctx, o); err != nil {
 		d.Close()
 		return nil, err
@@ -143,7 +145,7 @@ func Open(ctx context.Context, o Options) (*Domains, error) {
 // openAll opens the domains in dependency order.
 func (d *Domains) openAll(ctx context.Context, o Options) error {
 	steps := []func(context.Context, Options) error{d.openJobs, d.openSettings, d.openLLM, d.openIndexOf(&o),
-		d.openRegistry, d.openExtraction, d.openSearch, d.openAlerts, d.openReasoner, d.openLiveDocs,
+		d.openRegistry, d.openExtraction, d.openSearch, d.openAlerts, d.openReasoner, d.openLiveDocs, d.openClusters,
 		d.openNamespaces, d.openAccess, d.openAnswerTests, d.openRules}
 	for _, step := range steps {
 		if err := step(ctx, o); err != nil {

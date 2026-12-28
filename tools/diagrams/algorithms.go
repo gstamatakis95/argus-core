@@ -1,5 +1,5 @@
-// The drawings of docs/pages/algorithms.html: the nine steps with what can fill them, what an algorithm may do, and how
-// the profile discovery works.
+// The drawings of docs/pages/algorithms.html: the eleven steps with what can fill them, what an algorithm may do, and
+// how the profile discovery works.
 
 package main
 
@@ -15,12 +15,14 @@ var algorithmRows = [][4]string{
 	{"dedupe", "Do we have this fact already?", "near", ""},
 	{"summaries", "What do we know about it?", "template", "model"},
 	{"review_order", "What should a person check first?", "learned", ""},
+	{"patterns", "Which documents say the same?", "shared_words", ""},
+	{"topics", "Which are about the same?", "kmeans", ""},
 	{"reranker", "Which result comes first?", "words", "model and 4 more"},
 }
 
 // algorithmSteps lines up the steps, each with its algorithms and a free place.
 func algorithmSteps() *canvas {
-	c := draw.New(960, 710, "Nine steps, and the algorithms that can fill each one")
+	c := draw.New(960, 848, "Eleven steps, and the algorithms that can fill each one")
 	c.Text(30, 48, draw.Heading, "Step")
 	c.Text(390, 48, draw.Heading, "Standard")
 	c.Text(590, 48, draw.Heading, "Also there")

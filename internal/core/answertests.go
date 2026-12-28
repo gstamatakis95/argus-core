@@ -39,8 +39,8 @@ func (d *Domains) openAnswerTests(ctx context.Context, o Options) error {
 	return nil
 }
 
-// sourcesGone has the answers of tests, the live documents and, after a purge, the proposals of discovery let go of the
-// words of deleted sources.
+// sourcesGone has the answers of tests, the live documents, the pinned clusters and, after a purge, the proposals of
+// discovery let go of the words of deleted sources.
 func (d *Domains) sourcesGone(ctx context.Context, ids []string, purged bool) error {
 	if purged {
 		reg, err := d.RegistryIn(ctx)
@@ -51,7 +51,8 @@ func (d *Domains) sourcesGone(ctx context.Context, ids []string, purged bool) er
 			return err
 		}
 	}
-	return errors.Join(d.Tests.Erase(ctx, scope.Of(ctx), ids), d.LiveDocs.Gone(ctx, scope.Of(ctx), ids, purged))
+	return errors.Join(d.Tests.Erase(ctx, scope.Of(ctx), ids), d.LiveDocs.Gone(ctx, scope.Of(ctx), ids, purged),
+		d.Clusters.Gone(ctx, scope.Of(ctx), ids))
 }
 
 // sourcesReturned tells them that deleted sources are there again.

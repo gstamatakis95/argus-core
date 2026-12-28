@@ -1180,6 +1180,36 @@
    ]
   },
   {
+   "name": "clusters",
+   "about": "Documents that belong together: patterns with the same wording, and topics with the same meaning.",
+   "operations": [
+    {
+     "name": "get_clusters",
+     "at": "argus.clusters.v1.ClustersService/GetClusters",
+     "does": "Group the documents into topics, each with its patterns, and say how good the groups are. view sets how: topics (their number, 0 for the suggested one), by (BY_MEANING or BY_WORDS), distance (how different the texts of a pattern may be, 0 to 1) and minSize. Nothing is written.",
+     "reads": true
+    },
+    {
+     "name": "get_cluster",
+     "at": "argus.clusters.v1.ClustersService/GetCluster",
+     "does": "One cluster by its id, with the same view it was found with: its documents, and for a pattern the places where they differ with the values there.",
+     "reads": true
+    },
+    {
+     "name": "pin_cluster",
+     "at": "argus.clusters.v1.ClustersService/PinCluster",
+     "does": "Keep a cluster in the graph, with the same view it was found with. It becomes an entity of the class Pattern or Topic with its documents as sources, new documents that fit are added, and with linkClassId the entities of that class in them are linked to it.",
+     "undo": "Undo it with unpin_cluster."
+    },
+    {
+     "name": "unpin_cluster",
+     "at": "argus.clusters.v1.ClustersService/UnpinCluster",
+     "does": "Take a pinned cluster out of the graph, with the facts argus wrote about it. The documents and what people wrote stay. pinId is in get_clusters.",
+     "undo": "Undo it with pin_cluster."
+    }
+   ]
+  },
+  {
    "name": "answer_tests",
    "about": "Questions with expected answers, to see whether argus still answers them well.",
    "operations": [
