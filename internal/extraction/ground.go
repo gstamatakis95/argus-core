@@ -40,13 +40,30 @@ func tableStart(text string, lineStart int) int {
 	return pos
 }
 
+// headerAbove is the header row of the table that a position lies in, empty outside a table and where one starts.
+func headerAbove(body string, pos int) string {
+	a, _ := lineAt(body, pos)
+	if sl(body, a, a+1) != "|" {
+		return ""
+	}
+	top := tableStart(body, a)
+	if top == pos {
+		return ""
+	}
+	_, end := lineAt(body, top)
+	return strings.TrimSpace(sl(body, top, end))
+}
+
 // contextOf is what a reader needs before a quote to resolve "we", "they" and a table row: the preceding text, and
 // for a table row the header line of its table.
-func contextOf(text string, start int) string {
+func contextOf(ch Chunk, start int) string {
+	text := ch.Text
 	head := ""
 	lineStart := rfind(text, "\n", start) + 1
 	if sl(text, lineStart, lineStart+1) == "|" {
-		if pos := tableStart(text, lineStart); pos < lineStart {
+		if pos := tableStart(text, lineStart); pos == 0 && ch.TableHeader != "" {
+			head = ch.TableHeader + "\n"
+		} else if pos < lineStart {
 			head = sl(text, pos, find(text, "\n", pos)) + "\n"
 		}
 	}
@@ -176,7 +193,8 @@ func EvidenceText(quote, context string) string {
 
 // ground keeps the facts whose quote occurs in the chunk and names their arguments, repairing spans whose offsets
 // are off, and the mentions found where they say. It returns what it kept and how many facts it dropped.
-func ground(text string, ex *Extraction) (*Extraction, int) {
+func ground(ch Chunk, ex *Extraction) (*Extraction, int) {
+	text := ch.Text
 	out := &Extraction{Hints: ex.Hints}
 	dropped := 0
 	ntext := textutil.NormText(text)
@@ -184,13 +202,12 @@ func ground(text string, ex *Extraction) (*Extraction, int) {
 	for _, m := range speakersRx.finditer(text) {
 		speakers[strings.TrimSpace(m.group(1))] = true
 	}
-	n := rlen(text)
 	for _, f := range ex.Facts {
-		if !locate(text, ntext, n, f) || !namesTarget(f, ntext, speakers) {
+		if !locate(text, f) || !namesTarget(f, ntext, speakers) {
 			dropped++
 			continue
 		}
-		f.Context = contextOf(text, f.Start)
+		f.Context = contextOf(ch, f.Start)
 		out.Facts = append(out.Facts, f)
 	}
 	for _, m := range ex.Mentions {
@@ -219,24 +236,15 @@ func namesTarget(f *RawFact, ntext string, speakers map[string]bool) bool {
 		(pronounRx.search(f.Quote) != nil || speakers[target])
 }
 
-// locate checks that a fact's quote is in the text and repairs its span, false when it is not there.
-func locate(text, ntext string, n int, f *RawFact) bool {
-	q := strings.TrimSpace(f.Quote)
-	if q == "" {
-		return false
-	}
-	if sl(text, f.Start, f.End) == f.Quote {
+// locate checks that a fact's quote is in the text and repairs its span, false when it is not there. A quote that
+// differs from the text becomes the words of the text.
+func locate(text string, f *RawFact) bool {
+	if f.Quote != "" && sl(text, f.Start, f.End) == f.Quote {
 		return true
 	}
-	pos := find(text, q, 0)
-	if pos >= 0 {
-		f.Start, f.End = pos, pos+rlen(q)
-		return true
+	start, end, ok := findQuote(text, f.Quote)
+	if ok {
+		f.Quote, f.Start, f.End = sl(text, start, end), start, end
 	}
-	if !strings.Contains(ntext, textutil.NormText(q)) {
-		return false
-	}
-	pos = max(0, min(f.Start, n-1))
-	f.Start, f.End = pos, min(n, pos+rlen(q))
-	return true
+	return ok
 }

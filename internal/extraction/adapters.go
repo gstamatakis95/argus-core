@@ -79,7 +79,7 @@ func (d StoredDocs) Chunks(ctx context.Context, id string) ([]Chunk, error) {
 			meta["date"] = doc.Date
 		}
 		out[i] = Chunk{ID: p.ID, DocID: id, Idx: p.Idx, Start: p.Start, End: p.End, Text: p.Text,
-			SourceType: doc.SourceType, DocMeta: meta}
+			TableHeader: headerAbove(doc.Body, p.Start), SourceType: doc.SourceType, DocMeta: meta}
 		for _, s := range p.Segments {
 			out[i].Segments = append(out[i].Segments, Segment{Start: s.Start, End: s.End, Kind: s.Kind,
 				Speaker: s.Speaker, Role: s.Role, Heading: s.Heading})

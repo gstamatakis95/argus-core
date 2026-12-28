@@ -170,6 +170,9 @@ func (b *Model) extractPrompts(ctx context.Context, ch Chunk, s *SchemaView, doc
 	if days := spokenDays(ch.Text, date); days != "" {
 		focus = "\n" + prompts.Fill("extraction/days", "days", days) + focus
 	}
+	if ch.TableHeader != "" {
+		focus = "\n" + prompts.Fill("extraction/table", "header", ch.TableHeader) + focus
+	}
 	user := prompts.Fill("extraction/extract_message", "title", gstr(docCtx, "title"), "source", ch.SourceType,
 		"date", date, "text", ch.Text, "focus", focus)
 	return extractSystem(ctx, s, b.cfg.ValidTime), user
@@ -243,11 +246,7 @@ func (b *Model) Extract(ctx context.Context, ch Chunk, s *SchemaView, docCtx map
 		return out, nil
 	}
 	b.mentions(ch, data, out)
-	for _, f := range glist(data, "facts") {
-		if rf := b.rawFact(ch, f); rf != nil {
-			out.Facts = append(out.Facts, rf)
-		}
-	}
+	b.facts(ch, data, out)
 	for _, h := range glist(data, "hints") {
 		q := strings.TrimSpace(gstr(h, "quote"))
 		pos := 0
@@ -318,15 +317,24 @@ func (b *Model) mentions(ch Chunk, data map[string]any, out *Extraction) {
 	}
 }
 
-// rawFact reads one fact of the answer, nil when its quote is not in the chunk, it says nothing or its status is none
-// that exists.
-func (b *Model) rawFact(ch Chunk, f map[string]any) *RawFact {
-	quote := strings.TrimSpace(gstr(f, "quote"))
-	pos := -1
-	if quote != "" {
-		pos = find(ch.Text, quote, 0)
+// facts reads the facts of the answer whose quote is in the chunk, and counts the others.
+func (b *Model) facts(ch Chunk, data map[string]any, out *Extraction) {
+	for _, f := range glist(data, "facts") {
+		start, end, ok := findQuote(ch.Text, gstr(f, "quote"))
+		if !ok {
+			out.Dropped++
+			continue
+		}
+		if rf := b.rawFact(ch, f, start, end); rf != nil {
+			out.Facts = append(out.Facts, rf)
+		}
 	}
-	if pos < 0 || gstr(f, "subject") == "" || gstr(f, "predicate") == "" {
+}
+
+// rawFact reads one fact of the answer whose quote is at [start, end) of the chunk, nil when it says nothing or its
+// status is none that exists.
+func (b *Model) rawFact(ch Chunk, f map[string]any, start, end int) *RawFact {
+	if gstr(f, "subject") == "" || gstr(f, "predicate") == "" {
 		return nil
 	}
 	obj, val := strings.TrimSpace(gstr(f, "object")), strings.TrimSpace(gstr(f, "value"))
@@ -342,7 +350,7 @@ func (b *Model) rawFact(ch Chunk, f map[string]any) *RawFact {
 		SubjectType: strings.ToLower(gstr(f, "subject_type")),
 		Predicate:   strings.ToLower(strings.TrimSpace(gstr(f, "predicate"))),
 		ObjectType:  strings.ToLower(gstr(f, "object_type")),
-		Status:      status, Quote: quote, Start: pos, End: pos + rlen(quote), Speaker: gstr(f, "speaker"),
+		Status:      status, Quote: sl(ch.Text, start, end), Start: start, End: end, Speaker: gstr(f, "speaker"),
 		Sentence:   strings.TrimSpace(gstr(f, "sentence")),
 		Confidence: max(0, min(1, gnum(f, "confidence", 0.8)))}
 	if obj != "" {

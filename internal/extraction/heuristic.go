@@ -225,7 +225,11 @@ func (h *Heuristic) Extract(_ context.Context, ch Chunk, schema *SchemaView, doc
 		a, b := seg.Start, seg.End
 		switch {
 		case seg.Kind == "table":
-			readTable(sl(ch.Text, a, b), a, r.out)
+			header := ""
+			if a == 0 {
+				header = ch.TableHeader
+			}
+			readTable(sl(ch.Text, a, b), a, header, r.out)
 		case ch.SourceType == "page" && seg.Kind == "section":
 			r.section(sl(ch.Text, a, b), a)
 		case seg.Kind == "turn":
@@ -411,9 +415,13 @@ func tableRows(text string) []tableRow {
 	return rows
 }
 
-// readTable reads a Markdown table: the first column names the entity, every other cell is a fact about it.
-func readTable(text string, off int, out *Extraction) {
+// readTable reads a Markdown table: the first column names the entity, every other cell is a fact about it. above is
+// the header row when the text is a later part of the table, else the first row is the header.
+func readTable(text string, off int, above string, out *Extraction) {
 	rows := tableRows(text)
+	if above != "" {
+		rows = append(tableRows(above), rows...)
+	}
 	if len(rows) < 2 {
 		return
 	}

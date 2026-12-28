@@ -34,7 +34,7 @@
 <h3 id="3-write-the-facts">3. Write the facts</h3>
 <p>Now the agent reads again, with the ontology in hand, and writes down only what fits it. Each fact then has to pass:</p>
 <ol>
-<li><strong>The quote check.</strong> The words must really be in the source.</li>
+<li><strong>The quote check.</strong> The words must really be in the source. Only case, spacing and punctuation may differ, and what is stored are the words of the source. Facts that fail are counted in the result of the run.</li>
 <li><strong>Matching.</strong> "Globex", "Globex Ltd" and "they" should lead to one entity.</li>
 <li><strong>The rules.</strong> The fact must fit the ontology.</li>
 <li><strong>A confidence score.</strong> Low scores are still shown, and go to the front of the review queue.</li>

@@ -87,8 +87,8 @@ func ExtractDocument(ctx context.Context, docs Docs, be Backend, docID string, s
 		if raw.Failed {
 			out.Failed++
 		}
-		ex, dropped := ground(ch.Text, raw)
-		out.Dropped += dropped
+		ex, dropped := ground(ch, raw)
+		out.Dropped += raw.Dropped + dropped
 		for _, m := range ex.Mentions {
 			m.Start, m.End = m.Start+ch.Start, m.End+ch.Start
 			if k := [2]int{m.Start, m.End}; !seenM[k] {
@@ -184,7 +184,7 @@ func prefetch(ctx context.Context, docs Docs, be Backend, docIDs []string, schem
 		if err != nil || !verify {
 			return
 		}
-		ex, _ := ground(jobs[i].ch.Text, raw)
+		ex, _ := ground(jobs[i].ch, raw)
 		check.add(ex.Facts)
 	})
 }
