@@ -13,7 +13,8 @@ import (
 //go:embed report.js
 var reporter string
 
-// write copies the workbench into dir. The scripts tell the address `to` when a control is used.
+// write copies the workbench into dir. The scripts tell the address `to` when a control is used. What tells it is a
+// file of its own, since the page runs no script that is written into it.
 func write(app, dir, to string) error {
 	if err := os.CopyFS(dir, os.DirFS(app)); err != nil {
 		return err
@@ -31,9 +32,12 @@ func write(app, dir, to string) error {
 			return err
 		}
 	}
-	script := "<script>" + strings.Replace(reporter, "ADDRESS", to, 1) + "</script></head>"
+	script := strings.Replace(reporter, "ADDRESS", to, 1)
+	if err := os.WriteFile(filepath.Join(dir, "js", "report.js"), []byte(script), 0o600); err != nil {
+		return err
+	}
 	return edit(filepath.Join(dir, "index.html"), func(s string) string {
-		return strings.Replace(s, "</head>", script, 1)
+		return strings.Replace(s, "</head>", `<script src="/app/js/report.js"></script></head>`, 1)
 	})
 }
 
