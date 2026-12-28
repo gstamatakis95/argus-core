@@ -10,7 +10,7 @@ export ARGUS_DATABASE_URL="postgres://argus:argus@localhost:5432/argus?sslmode=d
 
 go build -o argus ./cmd/argus     # or a binary from the releases page
 argus serve                       # every domain, the API and the workbench on http://127.0.0.1:8080
-argus demo                        # the same, with sample data loaded into a fresh database first
+argus demo                        # the same, with sample data loaded into a fresh database first, no checkout needed
 argus demo --team                 # its five invented people become members, to try working as several
 argus demo --domain temporal --backdate   # calls that change over time, for the Ask and Timeline screens
 argus load entries.jsonl          # many dated entries at once, see entries.html
@@ -41,7 +41,7 @@ argus version                     # print the version
 <tr><td>Clone the namespace you are in, now or as it was known at earlier moments</td><td><code>POST /ui/namespaces/clone</code> with <code>{"targets": [{"name": "today"}, {"name": "november", "as_of": "2026-11-30T00:00:00Z"}]}</code>, then follow <code>GET /ui/namespaces</code></td></tr>
 </tbody>
 </table>
-<p><code>contracts/ui-api.openapi.json</code> lists the routes, all but those of the settings and the guidance, which <code>proto/argus/settings</code> has as calls. The same address serves each domain over gRPC and Connect JSON (<code>proto/</code>).</p>
+<p><code>contracts/ui-api.openapi.json</code> lists the routes, all but those of the settings and the guidance, which <code>proto/argus/settings</code> has as calls. The header <code>Argus-Namespace</code> names the namespace a request works in, and <code>X-Argus-Namespace</code> means the same. The same address serves each domain over gRPC and Connect JSON (<code>proto/</code>).</p>
 <p>Review is a set of corrections on live data, not a gate:</p>
 <table>
 <thead><tr><th>You want to</th><th>Call</th></tr></thead>
