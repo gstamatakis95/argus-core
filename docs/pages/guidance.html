@@ -38,12 +38,12 @@
 
 <h2 id="for-one-question">For one question</h2>
 <p>Whoever may ask can say how this one answer should read: on the Ask screen under <strong>Options</strong>, or in the request. The settings of the namespace stay as they are.</p>
-<pre><code class="language-sh">curl -G localhost:8080/ask --data-urlencode "q=Which plan is Juniper Retail on?" \
-  -d mode=claude --data-urlencode "guidance=Answer in Greek, in one sentence."
+<pre><code class="language-sh">curl -u admin:admin -G localhost:8080/ask --data-urlencode "q=Which plan is Juniper Retail on?" \
+  -d mode=model --data-urlencode "guidance=Answer in Greek, in one sentence."
 </code></pre>
 <p><code>guidance_replace=true</code> leaves out everything said about answers before. Over gRPC it is the field <code>guidance</code> of <code>AskRequest</code>.</p>
 <p>Any other part can be set for one request too, such as a run over some documents, by somebody who manages the settings:</p>
-<pre><code class="language-sh">curl localhost:8080/runs/population -H 'Content-Type: application/json' \
+<pre><code class="language-sh">curl -u admin:admin localhost:8080/runs/population -H 'Content-Type: application/json' \
   -H 'Argus-Settings: {"guidance": {"facts": {"text": "Note every price."}}}' -d '{}'
 </code></pre>
 
