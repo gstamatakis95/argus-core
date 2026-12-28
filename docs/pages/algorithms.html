@@ -48,7 +48,7 @@ make bench ALGO="discovery=:min_docs=3,min_pairs=4,dedupe=:typos=false"
 
 <h2 id="two-ways-to-find-the-ontology">Two ways to find the ontology</h2>
 <p><code>evidence</code> is the standard, and the workbench calls it Standard. <code>profile</code> is an option to try next to it, most of all without a model.</p>
-<p>Pick one for a namespace on the Overview, under <strong>Run the agents</strong>. It takes the steward role. The next search for classes uses it, and what is there already stays as it is. History and Review say which one made each version.</p>
+<p>Pick one for a namespace on the Overview, under <strong>Run the agents</strong>. It takes the right to manage settings (<code>settings.manage</code>), which an admin has. The next search for classes uses it, and what is there already stays as it is. History and Review say which one made each version.</p>
 <img src="../img/workbench/discovery-method.png" alt="Standard and Profile on the Overview">
 <p>To pick it for a whole deployment:</p>
 <pre><code class="language-bash">go run ./cmd/argus demo --set settings.algorithms.discovery.name=profile

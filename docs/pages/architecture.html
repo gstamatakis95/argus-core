@@ -39,7 +39,7 @@ err = srv.Serve(ctx, ":8000")
 <picture><source media="(max-width: 1199px)" srcset="../diagrams/settings-phone.svg">
 <img src="../diagrams/settings.svg" alt="Request, namespace, tenant, deployment, built in. The highest layer that sets a value wins."></picture>
 <ul>
-<li><strong>For one request</strong>, send the <code>Argus-Settings</code> header or the <code>settings</code> field. Whoever may make the request may choose how a search runs, a smaller file size, or to do without models. Anything else, such as models, budgets and the review mode, needs the right to manage settings (<code>settings.manage</code>, or a steward of the team).</li>
+<li><strong>For one request</strong>, send the <code>Argus-Settings</code> header or the <code>settings</code> field. Whoever may make the request may choose how a search runs, a smaller file size, or to do without models. Anything else, such as models, budgets and the review mode, needs the right to manage settings (<code>settings.manage</code>).</li>
 <li><strong>For a namespace</strong>, use <code>SettingsService</code>. Each save is a new version with its author.</li>
 <li><strong>For the deployment</strong>, use <code>settings</code> in <a href="configuration.html#the-file">argus.yaml</a>.</li>
 </ul>

@@ -131,7 +131,7 @@ full: check ## Everything, before a merge: check, then Postgres, every benchmark
 ui: $(SERVES) ## The browser suites (S="smoke graph" for some, needs Node and Playwright)
 	UI_PG_URL="$(DB)" $(if $(PG),UI_OS_URL="$(OS_URL)") tools/ui-suites.sh $(S)
 
-site: ## The public site in site/dist: the guides, the landing page, the live demo (needs Node 22 and pnpm)
+site: ## The public site in site/dist: the guides, the landing page, the live demo (needs Node 22.23.4 or newer, and pnpm)
 	cd site && pnpm install --frozen-lockfile
 	cd site && ARGUS_PLATFORM="$(if $(PLATFORM),$(abspath $(PLATFORM)))" pnpm run build
 
