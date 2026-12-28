@@ -34,7 +34,7 @@
     {
      "name": "upload_file",
      "at": "POST /ui/uploads",
-     "does": "Add a file (PDF, Word, slides, Markdown, text, HTML, calls). It is read, and facts are taken from it, in the background. Follow it with get_upload.",
+     "does": "Add a file (PDF, Word, slides, Excel, CSV, Markdown, text, HTML, calls). It is read, and facts are taken from it, in the background. Follow it with get_upload.",
      "file": true,
      "undo": "Undo it with delete_document, once get_upload names the document."
     },

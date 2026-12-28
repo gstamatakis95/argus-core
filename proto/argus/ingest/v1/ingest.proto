@@ -1,6 +1,7 @@
-// Ingest: sources become documents. Files (PDF, DOCX, PPTX, HTML, Markdown, text, transcripts) are parsed into
-// text with block structure and offsets that every evidence span points into. This is the lower of two layers: it knows nothing of the facts read out of
-// documents. The knowledge base follows Watch, and settles what it derived from a document that changed or went.
+// Ingest: sources become documents. Files (PDF, DOCX, PPTX, XLSX, CSV, HTML, Markdown, text, transcripts) are parsed
+// into text with block structure and offsets that every evidence span points into. This is the lower of two layers: it
+// knows nothing of the facts read out of documents. The knowledge base follows Watch, and settles what it derived from
+// a document that changed or went.
 syntax = "proto3";
 
 package argus.ingest.v1;

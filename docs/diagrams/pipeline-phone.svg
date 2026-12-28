@@ -25,7 +25,7 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 <text class="strong" x="24" y="36">1. Read</text>
 <rect class="box source" x="22" y="48" width="292" height="65" rx="8"/>
 <text class="strong" x="36" y="74">Open the file</text>
-<text class="body" x="36" y="96">calls, PDF, Word, slides, HTML</text>
+<text class="body" x="36" y="96">PDF, Office, HTML, calls</text>
 <rect class="box source" x="22" y="125" width="292" height="65" rx="8"/>
 <text class="strong" x="36" y="151">Hide personal data</text>
 <text class="body" x="36" y="173">phones, emails, card numbers</text>

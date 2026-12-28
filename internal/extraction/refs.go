@@ -255,7 +255,7 @@ func shortFor(short, long string) bool {
 func (pp *population) nearKeys(name, k string) []*pent {
 	var near []*pent
 	add := func(kk string, es []*pent) {
-		if d := rlen(kk) - rlen(k); d >= -1 && d <= 1 && edit1(kk, k) {
+		if edit1(kk, k) {
 			near = append(near, es...)
 		}
 	}

@@ -49,6 +49,7 @@ type evRow = map[string]any
 type typeObs struct {
 	labels     *counter[string]
 	inst, docs strset
+	rows       strset // what the rows of tables are about whose first column has this name
 	ev         []evRow
 	definition string
 }
@@ -263,7 +264,7 @@ func (d *Discovery) define(ctx context.Context, card ConceptCard, usages []strin
 func (d *Discovery) typesGet(k string) *typeObs {
 	t, ok := d.types[k]
 	if !ok {
-		t = &typeObs{labels: newCounter[string](), inst: strset{}, docs: strset{}}
+		t = &typeObs{labels: newCounter[string](), inst: strset{}, docs: strset{}, rows: strset{}}
 		d.types[k] = t
 	}
 	return t

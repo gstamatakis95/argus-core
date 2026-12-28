@@ -229,7 +229,7 @@ func (h *Heuristic) Extract(_ context.Context, ch Chunk, schema *SchemaView, doc
 			if a == 0 {
 				header = ch.TableHeader
 			}
-			readTable(sl(ch.Text, a, b), a, header, r.out)
+			readTable(sl(ch.Text, a, b), a, header, seg.Heading, r.out)
 		case ch.SourceType == "page" && seg.Kind == "section":
 			r.section(sl(ch.Text, a, b), a)
 		case seg.Kind == "turn":
@@ -415,9 +415,24 @@ func tableRows(text string) []tableRow {
 	return rows
 }
 
+// rowType is the kind of thing the rows of a table are about, by the name of its first column: "Customer name" is a
+// customer. A column that is only called "Name" takes the kind from a heading in the plural, such as "Customers".
+func rowType(column, heading string) string {
+	t := strings.TrimSuffix(strings.ToLower(column), " name")
+	if t != "name" && t != "title" {
+		return t
+	}
+	last := strings.ToLower(strings.TrimSpace(heading[strings.LastIndex(heading, ">")+1:]))
+	if one := textutil.Singular(last); one != last && len(strings.Fields(last)) <= 2 {
+		return one
+	}
+	return t
+}
+
 // readTable reads a Markdown table: the first column names the entity, every other cell is a fact about it. above is
-// the header row when the text is a later part of the table, else the first row is the header.
-func readTable(text string, off int, above string, out *Extraction) {
+// the header row when the text is a later part of the table, else the first row is the header. heading names the
+// section the table is in.
+func readTable(text string, off int, above, heading string, out *Extraction) {
 	rows := tableRows(text)
 	if above != "" {
 		rows = append(tableRows(above), rows...)
@@ -429,12 +444,12 @@ func readTable(text string, off int, above string, out *Extraction) {
 	for i, c := range rows[0].cells {
 		header[i] = c.text
 	}
+	ht := rowType(header[0], heading)
 	for _, rw := range rows[1:] {
 		if len(rw.cells) == 0 || rw.cells[0].text == "" {
 			continue
 		}
 		name, npos := rw.cells[0].text, rw.cells[0].pos
-		ht := strings.ToLower(header[0])
 		out.Mentions = append(out.Mentions, Mention{Text: name, Start: off + npos, End: off + npos + rlen(name),
 			TypeLabel: ht})
 		for j := 1; j < len(rw.cells); j++ {

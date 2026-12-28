@@ -3,8 +3,8 @@
 // is live as soon as it exists. The tray only reports what stage each file is at.
 import { named, html, useState, useEffect, useRef, api, bus, href, plural, toast, timeView, baseHeaders, when, can } from "./ui.js"
 
-const FALLBACK = ["pdf", "docx", "pptx", "md", "markdown", "txt", "text", "html", "htm", "xhtml", "vtt", "srt", "json"]
-const KIND = { pdf: "PDF", docx: "Word", pptx: "Slides", md: "Markdown", markdown: "Markdown", txt: "Text", text: "Text", html: "Web page", htm: "Web page", xhtml: "Web page", vtt: "Subtitles", srt: "Subtitles", json: "JSON" }
+const FALLBACK = ["pdf", "docx", "pptx", "xlsx", "xlsm", "csv", "tsv", "md", "markdown", "txt", "text", "html", "htm", "xhtml", "vtt", "srt", "json"]
+const KIND = { pdf: "PDF", docx: "Word", pptx: "Slides", xlsx: "Excel", xlsm: "Excel", csv: "CSV", tsv: "TSV", md: "Markdown", markdown: "Markdown", txt: "Text", text: "Text", html: "Web page", htm: "Web page", xhtml: "Web page", vtt: "Subtitles", srt: "Subtitles", json: "JSON" }
 const ext = name => (/\.([^.\\/]+)$/.exec(name || "") || [, ""])[1].toLowerCase()
 export const fileKind = name => KIND[ext(name)] || ext(name).toUpperCase()
 const sizeOf = n => n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : n >= 1024 ? Math.round(n / 1024) + " KB" : n + " B"
@@ -138,7 +138,7 @@ function addFiles(files, { quietSkips = 0 } = {}) {
     const it = { key: Math.random().toString(36).slice(2), name: f.name, size: f.size, phase: "waiting", pct: 0, id: null, u: null, error: null }
     if (!S.accepts.includes(ext(f.name))) {
       it.phase = "refused"
-      it.error = `${ext(f.name) ? "." + ext(f.name) + " files are" : "Files without an extension are"} not read. PDF, Word, slides, Markdown, text, web pages and transcripts are.`
+      it.error = `${ext(f.name) ? "." + ext(f.name) + " files are" : "Files without an extension are"} not read. PDF, Word, slides, spreadsheets, Markdown, text, web pages and transcripts are.`
     }
     else if (!f.size) {
       it.phase = "refused"

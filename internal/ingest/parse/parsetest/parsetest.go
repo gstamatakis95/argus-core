@@ -1,5 +1,5 @@
 // Package parsetest makes small files by hand for tests, so the tests need no office suite: PDFs with one text
-// object per line, Word and PowerPoint files, and a call transcript. They are the files tests/test_uploads.py
+// object per line, Office files, and a call transcript. They are the files tests/test_uploads.py
 // makes, byte for byte where the format allows.
 package parsetest
 
@@ -201,4 +201,36 @@ func PPTX() []byte {
 		`Northwind Robotics relies on </a:t></a:r><a:r><a:t>Smart Routing.</a:t></a:r></a:p></p:txBody></p:sp>` +
 		`</p:spTree></p:cSld></p:sld>`
 	return Zip([2]string{"ppt/slides/slide1.xml", slide})
+}
+
+// Tab is one sheet of an Excel file: its name, its state, the XML of its rows and what follows them.
+type Tab struct {
+	Name, State, Rows, After string
+}
+
+// XLSX makes an Excel file of sheets. The shared texts are XML. The styles are the codes of number formats, and a cell
+// names one by its place in the list, counted from one.
+func XLSX(shared string, styles []string, tabs ...Tab) []byte {
+	const main = `xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"`
+	const rel = `http://schemas.openxmlformats.org/officeDocument/2006/relationships`
+	var book, rels, formats, xfs strings.Builder
+	var files [][2]string
+	for i, t := range tabs {
+		fmt.Fprintf(&book, `<sheet name="%s" sheetId="%d" state="%s" r:id="rId%d"/>`, t.Name, i+1, t.State, i+1)
+		fmt.Fprintf(&rels, `<Relationship Id="rId%d" Target="worksheets/sheet%d.xml"/>`, i+1, i+1)
+		files = append(files, [2]string{fmt.Sprintf("xl/worksheets/sheet%d.xml", i+1), `<worksheet ` + main +
+			`><sheetData>` + t.Rows + `</sheetData>` + t.After + `</worksheet>`})
+	}
+	for i, s := range styles {
+		fmt.Fprintf(&formats, `<numFmt numFmtId="%d" formatCode="%s"/>`, 164+i, strings.ReplaceAll(s, `"`, "&quot;"))
+		fmt.Fprintf(&xfs, `<xf numFmtId="%d"/>`, 164+i)
+	}
+	return Zip(append(files,
+		[2]string{"xl/workbook.xml", `<workbook ` + main + ` xmlns:r="` + rel + `"><sheets>` + book.String() +
+			`</sheets></workbook>`},
+		[2]string{"xl/_rels/workbook.xml.rels", `<Relationships>` + rels.String() + `</Relationships>`},
+		[2]string{"xl/sharedStrings.xml", `<sst ` + main + `>` + shared + `</sst>`},
+		[2]string{"xl/styles.xml", `<styleSheet ` + main + `><numFmts>` + formats.String() +
+			`</numFmts><cellStyleXfs><xf numFmtId="14"/></cellStyleXfs><cellXfs><xf numFmtId="0"/>` + xfs.String() +
+			`</cellXfs></styleSheet>`})...)
 }

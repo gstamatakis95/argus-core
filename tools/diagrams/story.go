@@ -58,7 +58,7 @@ var stages = []struct {
 	steps [][2]string
 }{
 	{"1. Read", draw.Source, [][2]string{
-		{"Open the file", "calls, PDF, Word, slides, HTML"},
+		{"Open the file", "PDF, Office, HTML, calls"},
 		{"Hide personal data", "phones, emails, card numbers"},
 		{"Cut into passages", "keeping who said what"},
 	}},
