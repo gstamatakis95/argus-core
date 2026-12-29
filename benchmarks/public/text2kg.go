@@ -147,6 +147,7 @@ func LoadText2KG(ctx context.Context, split string, nPer, seed int) ([]Text2KGPa
 
 // Text2KGExamples are the training sentences of an ontology with their triples, without the sentences that are scored.
 // The data does not say what kind of thing a name is, so the examples do not either.
+// Its names have an underscore for each space, which no text has.
 func Text2KGExamples(ctx context.Context, part Text2KGPart) ([]extraction.Solved, error) {
 	rows, err := text2kgRows(ctx, part.Ontology, "dev")
 	if err != nil {
@@ -163,8 +164,8 @@ func Text2KGExamples(ctx context.Context, part Text2KGPart) ([]extraction.Solved
 		}
 		ex := extraction.Solved{Doc: r.ID, Text: r.Sent}
 		for _, t := range r.Triples {
-			ex.Facts = append(ex.Facts, extraction.SolvedFact{Subject: t.Sub, Predicate: t.Rel, Object: t.Obj,
-				Status: "asserted"})
+			ex.Facts = append(ex.Facts, extraction.SolvedFact{Subject: strings.ReplaceAll(t.Sub, "_", " "),
+				Predicate: t.Rel, Object: strings.ReplaceAll(t.Obj, "_", " "), Status: "asserted"})
 		}
 		out = append(out, ex)
 	}
