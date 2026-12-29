@@ -7,6 +7,7 @@ package extraction
 
 import (
 	"context"
+	"errors"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/algo"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
@@ -31,6 +32,21 @@ type readerParams struct {
 	Readings  int  `json:"readings"`
 	Workers   int  `json:"workers"`
 	ValidTime bool `json:"read_valid_time"`
+	Examples  int  `json:"examples"`
+	Relations int  `json:"relations"`
+	Questions bool `json:"questions"`
+	TreeBlock int  `json:"tree_block"`
+}
+
+// Check refuses numbers that the reader cannot work with.
+func (p readerParams) Check() error {
+	if p.Examples < 0 || p.Relations < 0 || p.TreeBlock < 0 {
+		return errors.New("examples, relations and tree_block must not be negative")
+	}
+	if p.TreeBlock > 0 && p.TreeBlock < 5 {
+		return errors.New("tree_block must be 0 or at least 5")
+	}
+	return nil
 }
 
 // Discoverer proposes changes to the ontology from documents. Run records them as a change set.
@@ -58,12 +74,14 @@ type Populator interface {
 }
 
 // PopulationInput is what a population is built from. With HoldLowConfidence unsure facts wait for a person.
+// Solved are the examples for the reader in place of those that people confirmed here.
 type PopulationInput struct {
 	Docs              Docs
 	Registry          *registry.Store
 	Knowledge         *knowledge.Knowledge
 	Reader            Backend
 	HoldLowConfidence bool
+	Solved            []Solved
 }
 
 // Populations are the algorithms that map what was read to the ontology.
@@ -90,7 +108,9 @@ func init() {
 		"as committed or pending.", DefaultPopParams(),
 		func(in PopulationInput, p PopParams) (Populator, error) {
 			p.HoldLowConfidence = in.HoldLowConfidence
-			return newPopulation(in.Docs, in.Registry, in.Knowledge, in.Reader, p), nil
+			pp := newPopulation(in.Docs, in.Registry, in.Knowledge, in.Reader, p)
+			pp.solved = in.Solved
+			return pp, nil
 		})
 }
 
@@ -101,5 +121,6 @@ func newReader(in readerInput, p readerParams) (Backend, error) {
 	}
 	cfg := in.Config
 	cfg.Gleanings, cfg.Views, cfg.Workers, cfg.ValidTime = p.Gleanings, p.Readings, p.Workers, p.ValidTime
+	cfg.Examples, cfg.Relations, cfg.Questions, cfg.TreeBlock = p.Examples, p.Relations, p.Questions, p.TreeBlock
 	return newModel(in.Gen, cfg), nil
 }

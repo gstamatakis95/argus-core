@@ -37,7 +37,7 @@ func (d *Domains) JobHandlers() map[string]jobs.Handler {
 		answertests.JobKind: d.onFreshSearch(d.Tests.Handle), rules.JobKind: d.Rules.Handle, EraseKind: d.eraseTenant,
 		livedocs.CheckKind: d.onFreshSearch(d.LiveDocs.Check), livedocs.WriteKind: d.onFreshSearch(d.LiveDocs.Handle),
 		clusters.ReadKind: d.Clusters.Read, clusters.FollowKind: d.Clusters.Follow,
-		clusters.NameKind: d.Clusters.Name, clusters.LabelKind: d.Clusters.Label,
+		clusters.NameKind:  d.Clusters.Name,
 		records.FollowKind: d.Records.Follow, taxonomies.FollowKind: d.Taxonomies.Follow}
 	for kind, h := range out {
 		out[kind] = func(ctx context.Context, j jobs.Job) (json.RawMessage, error) {

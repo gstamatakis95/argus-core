@@ -1,0 +1,6 @@
+Solved examples. People checked these other texts and the facts that were read from them. They show which statements
+become facts here, which property says what, and how names and values are written. Learn from them how to read, not what
+to say: every fact you report and every quote comes from the text between the angle brackets, never from an example.
+Fields that an example leaves out are filled in as described above.
+
+{examples}

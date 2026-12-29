@@ -42,6 +42,7 @@ type Config struct {
 	Rerank       Rerank      `yaml:"rerank"`
 	Automations  Automations `yaml:"automations"`
 	OTLP         OTLP        `yaml:"otlp"`
+	Streams      []Stream    `yaml:"streams"`
 
 	// SecretsKey seals the secrets of connections. It comes from the environment.
 	SecretsKey string `yaml:"-"`
@@ -133,6 +134,28 @@ type OTLP struct {
 	// Headers are the values in the variables that HeadersEnv names.
 	Headers map[string]string `yaml:"-"`
 }
+
+// Stream is a queue whose messages come in as entries.
+type Stream struct {
+	Name        string   `yaml:"name"` // part of the reference of every document, the topic when empty
+	Kind        string   `yaml:"kind"`
+	Brokers     []string `yaml:"brokers"`
+	Topic       string   `yaml:"topic"`
+	Group       string   `yaml:"group"`
+	TLS         bool     `yaml:"tls"`
+	SASL        string   `yaml:"sasl"`
+	User        string   `yaml:"user"`
+	PasswordEnv string   `yaml:"password_env"`
+	Map         string   `yaml:"map"` // a jq expression that makes an entry of a message
+	Tenant      string   `yaml:"tenant"`
+	Namespace   string   `yaml:"namespace"`
+
+	// Password is the credential in the variable that PasswordEnv names.
+	Password string `yaml:"-"`
+}
+
+// Kafka is the one kind of streams.
+const Kafka = "kafka"
 
 // The kinds of providers.
 const (
@@ -237,6 +260,28 @@ func (c *Config) check() error {
 			return fmt.Errorf("models.providers: %w", err)
 		}
 		seen[p.Name] = true
+	}
+	return c.checkStreams()
+}
+
+// checkStreams names the streams that have no name, and refuses what cannot work. Two of one name would take each
+// other's entries for their own.
+func (c *Config) checkStreams() error {
+	seen := map[string]bool{}
+	for i := range c.Streams {
+		s := &c.Streams[i]
+		s.Name = cmp.Or(s.Name, s.Topic)
+		switch {
+		case s.Kind != Kafka:
+			return fmt.Errorf("streams: %q is no kind: use kafka", s.Kind)
+		case len(s.Brokers) == 0 || s.Topic == "" || s.Group == "":
+			return fmt.Errorf("streams: %s needs brokers, a topic and a group", cmp.Or(s.Name, s.Kind))
+		case seen[s.Name]:
+			return fmt.Errorf("streams: two are called %q, give one another name", s.Name)
+		case (s.SASL == "") != (s.User == ""):
+			return fmt.Errorf("streams: %s needs both sasl and user to sign in, or none of them", s.Name)
+		}
+		seen[s.Name] = true
 	}
 	return nil
 }

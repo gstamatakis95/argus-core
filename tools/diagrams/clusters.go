@@ -71,22 +71,21 @@ func clusterLevelsPhone(p *phone) {
 }
 
 // clusterSources are what topics can come from: the name, and what a topic is then.
-var clusterSources = [5][3]string{
+var clusterSources = [4][3]string{
 	{"Subjects", "A subject of your taxonomy", "From one level of its tree"},
 	{"Meaning", "About the same thing", "Argus finds it with an embedding model"},
 	{"Shared words", "The same telling words", "Argus finds it without a model"},
 	{"A field", "One value of the field", "Such as severity high"},
-	{"Labels", "A label from a language model", "By your own criterion, when you start it"},
 }
 
 const (
-	clusterSame = "Patterns, pictures and measures work the same for all of them"
+	clusterSame = "Patterns, pictures and measures work the same for all four"
 	clusterInto = "Look inside one subject or value, and choose again for its documents alone"
 )
 
-// clusterFrom shows the things that topics can come from, and what is the same for all.
+// clusterFrom shows the four things that topics can come from, and what is the same for all.
 func clusterFrom() *canvas {
-	c := draw.New(960, 502, "Topics come from subjects, meaning, words, a field or labels, and all else is the same")
+	c := draw.New(960, 430, "Topics come from subjects, meaning, words or a field, and all else is the same")
 	c.Text(30, 44, draw.Heading, "Topics come from")
 	c.Text(300, 44, draw.Heading, "A topic is then")
 	for i, s := range clusterSources {
@@ -94,10 +93,10 @@ func clusterFrom() *canvas {
 		b := c.Box(30, y, 200, 56, draw.Source, s[0])
 		t := c.Box(300, y, 340, 56, draw.Store, s[1], s[2])
 		c.Arrow("", b.Right(0), t.Left(0))
-		c.Rule(t.Right(0), pt{X: 700, Y: 234})
+		c.Rule(t.Right(0), pt{X: 700, Y: 198})
 	}
-	c.Box(700, 166, 230, 136, draw.Agent, clusterSame)
-	c.Box(30, 438, 900, 42, draw.Plain, clusterInto)
+	c.Box(700, 130, 230, 136, draw.Agent, clusterSame)
+	c.Box(30, 366, 900, 42, draw.Plain, clusterInto)
 	return c
 }
 
@@ -112,53 +111,6 @@ func clusterFromPhone(p *phone) {
 	}
 	p.Box(draw.Agent, clusterSame)
 	p.Box(draw.Plain, clusterInto)
-}
-
-// The words of the drawing of labels.
-var (
-	clusterAsk   = [2]string{"You say what to label by", "“root cause”, and the most calls"}
-	clusterDraft = [2]string{"Propose labels", "from a sample, one call"}
-	clusterSort  = [2]string{"Label 15 texts in a call", "with one there is, a new one or none"}
-	clusterTidy  = [2]string{"Put the same together", "at the end, one call"}
-	clusterPool  = [3]string{"The list of labels", "Expired token, full disk", "it grows as the model reads"}
-	clusterUse   = [2]string{"Topics", "with patterns and pictures"}
-)
-
-const clusterStops = "It stops at the most calls you allow and keeps what it has. New documents wait until you go on."
-
-// clusterLabels follows the documents from a criterion to labels.
-func clusterLabels() *canvas {
-	c := draw.New(960, 400, "A language model labels the documents a few at a time, from a list that grows")
-	you := c.Box(30, 147, 220, 78, draw.People, clusterAsk[0], clusterAsk[1])
-	first := c.Box(310, 40, 280, 66, draw.Agent, clusterDraft[0], clusterDraft[1])
-	each := c.Box(310, 153, 280, 66, draw.Agent, clusterSort[0], clusterSort[1])
-	last := c.Box(310, 266, 280, 66, draw.Agent, clusterTidy[0], clusterTidy[1])
-	pool := c.Box(680, 40, 250, 179, draw.Store, clusterPool[0], clusterPool[1], clusterPool[2])
-	use := c.Box(680, 266, 250, 66, draw.Store, clusterUse[0], clusterUse[1])
-	c.Arrow("", you.Right(-20), pt{X: 280, Y: you.Right(-20).Y}, pt{X: 280, Y: first.Left(0).Y}, first.Left(0))
-	c.Across("", first.Right(0), pool.X)
-	c.Across("", each.Right(-14), pool.X)
-	c.Arrow("", pt{X: pool.X, Y: each.Right(14).Y}, each.Right(14))
-	c.Down("", pt{X: 450, Y: first.Y + first.H}, each.Y)
-	c.Down("", pt{X: 450, Y: each.Y + each.H}, last.Y)
-	c.Across("", last.Right(0), use.X)
-	c.Box(30, 350, 900, 38, draw.Plain, clusterStops)
-	return c
-}
-
-// clusterLabelsPhone is clusterLabels for a phone.
-func clusterLabelsPhone(p *phone) {
-	p.Box(draw.People, clusterAsk[0], clusterAsk[1])
-	p.Down("")
-	p.Box(draw.Agent, clusterDraft[0], clusterDraft[1])
-	p.Down("")
-	p.Box(draw.Agent, clusterSort[0], clusterSort[1])
-	p.Box(draw.Store, clusterPool[0], clusterPool[1], clusterPool[2])
-	p.Down("")
-	p.Box(draw.Agent, clusterTidy[0], clusterTidy[1])
-	p.Down("")
-	p.Box(draw.Store, clusterUse[0], clusterUse[1])
-	p.Box(draw.Plain, clusterStops)
 }
 
 // clusterMeasure is a measure: its name, what it is, and what is good.

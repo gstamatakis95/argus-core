@@ -117,7 +117,7 @@ func (pp *population) timeQualifier(dx *DocExtraction, f *RawFact, p *registry.P
 func (pp *population) assert(ctx context.Context, dx *DocExtraction, pl planned, sid, oid string,
 	typeInferred bool) error {
 	f, p := pl.f, pp.o.Properties[pl.pid]
-	if learned := pp.polarity[[2]string{wordingOf(f), pl.pid}]; learned != "" && learned != f.Status {
+	if learned := pp.polarity[[2]string{wordingOf(f.asRead()), pl.pid}]; learned != "" && learned != f.Status {
 		f = relearned(f, learned)
 		pp.inc("status_rule_applied", 1)
 	}
@@ -184,10 +184,13 @@ func (pp *population) features(ctx context.Context, f *RawFact, how string, viol
 	}
 	feats := map[string]any{"backend_conf": f.Confidence, "verified": verified, "verify_conf": vc, "support": 1,
 		"mapped_by": how, "pronoun": f.Confidence < 0.75, "type_inferred": typeInferred,
-		"table": strings.HasPrefix(f.Quote, "|"), "predicate": wordsOf(f), "wording": wordingOf(f),
+		"table": strings.HasPrefix(f.Quote, "|"), "predicate": wordsOf(f.asRead()), "wording": wordingOf(f.asRead()),
 		"violations": anyStrings(violations)}
 	if len(tinfo) > 0 {
 		feats["temporal"] = tinfo
+	}
+	if f.ReadAs != "" {
+		feats["read_as"] = f.ReadAs
 	}
 	if f.Sentence != "" {
 		feats["sentence"] = f.Sentence

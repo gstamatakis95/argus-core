@@ -399,3 +399,128 @@ func TestLoadedEntriesWithData(t *testing.T) {
 	todo, err := d.Extraction.Follow(ctx)
 	l.want(err == nil, "%v %v", todo, err)
 }
+
+// kindCalled is the kind with a name.
+func (l client) kindCalled(name string) *pb.Kind {
+	l.t.Helper()
+	for _, k := range l.kinds().Kinds {
+		if k.Name == name {
+			return k
+		}
+	}
+	l.t.Fatalf("no kind %s", name)
+	return nil
+}
+
+// TestAPersonLinksKinds takes a proposed link away, sets it again without naming the field, renames the kind that it
+// leads to, deletes a record and takes a kind out of the graph.
+func TestAPersonLinksKinds(t *testing.T) {
+	d, srv := serve(t)
+	l := client{t: t, d: d, srv: srv}
+	l.drop("customers.jsonl", customers(6)...)
+	l.drop("tickets.jsonl", tickets(12)...)
+	k, to := l.kindCalled("Ticket"), l.kindCalled("Customer")
+	at := slices.IndexFunc(k.Rules, func(r *pb.Rule) bool { return r.Field == "customer_id" })
+	l.want(at >= 0 && k.Rules[at].RecordKind == to.Id && k.Rules[at].RecordField == "code", "rules %v", k.Rules)
+
+	k.Rules[at].RecordKind, k.Rules[at].RecordField = "", ""
+	was := l.setKind(k).Before
+	l.has("Problem 0 | customer | C-100")
+	l.setKind(was)
+	l.has("Problem 0 | customer | Juniper Foods")
+
+	k = l.kindCalled("Ticket")
+	k.Rules[at].RecordField = ""
+	l.want(l.setKind(k).Kind.Rules[at].RecordField == "code", "the field was not found")
+	k.Rules = append(k.Rules, &pb.Rule{Field: "opened", Goes: pb.Goes_GOES_THING, RecordKind: to.Id})
+	body, err := protojson.Marshal(&pb.SetKindRequest{Kind: k})
+	l.want(err == nil && l.recorded("SetKind", string(body), &pb.SetKindResponse{}) == http.StatusBadRequest,
+		"a link that leads nowhere was taken")
+
+	to.Name = "Account"
+	l.setKind(to)
+	l.has("Problem 0 | customer account | Juniper Foods")
+	l.want(l.kindCalled("Ticket").Note == "", "note %q", l.kindCalled("Ticket").Note)
+	l.want(l.kindCalled("Ticket").Rules[at].Name == "Account", "rules %v", l.kindCalled("Ticket").Rules)
+
+	l.do(200, "DELETE", "/documents/"+l.find(`{"field":"code","values":["C-100"]}`).Records[0].Id, nil, nil)
+	l.follow()
+	l.has("Problem 0 | customer account | C-100", "Problem 1 | customer account | Alder Bank")
+	to = l.kindCalled("Account")
+	to.Active = false
+	l.setKind(to)
+	l.has("Problem 1 | customer account | C-101")
+	l.lacks("Problem 1 | customer account | Alder Bank", "Alder Bank | tier | silver")
+}
+
+// customers are records that tickets name by their codes.
+func customers(n int) []map[string]any {
+	out := make([]map[string]any, n)
+	for i := range out {
+		out[i] = map[string]any{"id": 7000 + i, "code": fmt.Sprintf("C-%d", 100+i), "name": []string{"Juniper Foods",
+			"Alder Bank", "Globex", "Initech", "Umbra", "Vero"}[i],
+			"tier": []string{"gold", "silver"}[i%2], "since": "2025-03-01"}
+	}
+	return out
+}
+
+// tickets name six customers, and each but the first one the ticket before it.
+func tickets(n int) []map[string]any {
+	out := make([]map[string]any, n)
+	for i := range out {
+		out[i] = map[string]any{"ticket_no": fmt.Sprintf("T-%d", i), "title": fmt.Sprintf("Problem %d", i),
+			"customer_id": fmt.Sprintf("C-%d", 100+i%6), "status": []string{"open", "closed"}[i%2],
+			"opened": fmt.Sprintf("2026-12-%02d", i+1)}
+		if i > 0 {
+			out[i]["parent_ticket"] = fmt.Sprintf("T-%d", i-1)
+		}
+	}
+	return out
+}
+
+// lacks checks that no live fact is one of some.
+func (l client) lacks(facts ...string) {
+	l.t.Helper()
+	got := l.stated()
+	for _, f := range facts {
+		l.want(!slices.Contains(got, f), "there is %q among %q", f, got)
+	}
+}
+
+// TestRecordsLeadToEachOther links tickets to the customers and tickets that they name by id, in whatever order the
+// files come, and follows when a customer gets another code and its old one back.
+func TestRecordsLeadToEachOther(t *testing.T) {
+	for _, first := range []string{"customers", "tickets"} {
+		t.Run(first+" first", func(t *testing.T) {
+			d, srv := serve(t)
+			l := client{t: t, d: d, srv: srv}
+			if first == "customers" {
+				l.drop("customers.jsonl", customers(6)...)
+			}
+			l.drop("tickets.jsonl", tickets(12)...)
+			if first == "tickets" {
+				l.has("Problem 0 | customer | C-100")
+				l.drop("customers.jsonl", customers(6)...)
+			}
+			l.has("Problem 0 | customer | Juniper Foods", "Problem 7 | customer | Alder Bank",
+				"Problem 7 | parent ticket | Problem 6", "Juniper Foods | tier | gold")
+			l.lacks("Problem 0 | customer | C-100", "Problem 7 | parent ticket | T-6")
+			w := l.wb()
+			left, err := w.k.Store().Count(w.ctx, knowledge.Entities, expr.And(expr.Eq("status", "active"),
+				expr.In("name", "C-100", "T-6")))
+			l.want(err == nil && left == 0, "%d things are left that are called by an id: %v", left, err)
+
+			some := customers(6)
+			some[0]["code"] = "C-900"
+			l.drop("customers.jsonl", some...)
+			l.has("Problem 0 | customer | C-100", "Problem 1 | customer | Alder Bank")
+			l.drop("customers.jsonl", customers(6)...)
+			l.has("Problem 0 | customer | Juniper Foods")
+			l.lacks("Problem 0 | customer | C-100")
+
+			before := l.stated()
+			l.follow()
+			l.want(slices.Equal(before, l.stated()), "following again changed the graph")
+		})
+	}
+}

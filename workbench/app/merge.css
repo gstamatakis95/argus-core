@@ -29,7 +29,7 @@
 .mg-top h2 a:hover { color: var(--blue); }
 .mg-fate { font-size: var(--t-sm); font-weight: 600; }
 .mg-fate.goes { color: var(--rose); } .mg-fate.stays { color: var(--green); }
-.mg-use { border: 1px solid var(--line); background: none; border-radius: 99px; padding: 0 .625rem; font-size: var(--t-sm); cursor: pointer; color: var(--ink-2); }
+.mg-use { border: 1px solid var(--line); background: none; border-radius: var(--r); padding: 0 .625rem; font-size: var(--t-sm); cursor: pointer; color: var(--ink-2); }
 .mg-use:hover { border-color: var(--ink-3); color: var(--ink); }
 .mg-use[aria-pressed="true"] { background: var(--blue-wash); border-color: transparent; color: var(--ink); font-weight: 600; }
 .mg-row .def { margin: 0 0 .5rem; }

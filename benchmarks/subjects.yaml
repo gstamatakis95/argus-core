@@ -1,6 +1,7 @@
 # The settings of the suite subjects with a model: a cheap one, so that everybody can run it.
 #
-#   make bench-model S=subjects BUDGET=1 ALGO="taxonomy_build=topdown" ARGS="--config benchmarks/subjects.yaml"
+#   make bench-model S=subjects BUDGET=1 ALGO="taxonomy_build=topdown,taxonomy_names=model" \
+#     ARGS="--config benchmarks/subjects.yaml --all"
 settings:
   llm:
     models:

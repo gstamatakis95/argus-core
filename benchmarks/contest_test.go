@@ -22,6 +22,8 @@ func TestContenders(t *testing.T) {
 		{"--algo dedupe=near --algo standard", "dedupe=near | standard"},
 		{"--algo reader=model --model", "standard | reader=model"},
 		{"--algo reader=model", "error"},
+		{"--algo taxonomy_names=model --model", "standard | taxonomy_names=model"},
+		{"--algo taxonomy_names=model", "error"},
 		{"--algo contradiction=model --model", "error"},
 		{"--algo resolution=:nope=1", "error"},
 		{"--algo standard --save", "error"},

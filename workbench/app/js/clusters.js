@@ -6,7 +6,6 @@ import { PageHead, askFirst } from "./parts.js"
 import { call, author, viewOf, settings, PinForm, MEASURES, number, wordsOf, titleOf, wordOf, given, pinnable, into, outOf, enterable } from "./clusterparts.js"
 import { Pictures, Words, Example, OwnPictures, Scale } from "./clusterpictures.js"
 import { Spark } from "./pictures.js"
-import { NewLabels, Progress } from "./clusterlabels.js"
 import { Closer, Explained, FactsOf } from "./clusterhelp.js"
 
 const PER_PAGE = 50
@@ -47,8 +46,7 @@ function Names({ d }) {
 }
 
 // What the topics come from. A source that needs something first says what.
-const SOURCES = { BY_SUBJECT: "Subjects", BY_MEANING: "Meaning", BY_WORDS: "Shared words", BY_FIELD: "A field", BY_LABEL: "Labels" }
-const CHOICES = { BY_SUBJECT: ["Taxonomy", "subject"], BY_FIELD: ["Field", "value"], BY_LABEL: ["Labelled by", "label"] }
+const SOURCES = { BY_SUBJECT: "Subjects", BY_MEANING: "Meaning", BY_WORDS: "Shared words", BY_FIELD: "A field" }
 const LACKS = { BY_SUBJECT: { href: href("taxonomies") }, BY_MEANING: { href: "/docs/clusters.html#meaning-or-words", target: "_blank", rel: "noopener" } }
 
 function Sources({ d, set }) {
@@ -57,9 +55,8 @@ function Sources({ d, set }) {
   const missing = all.filter(s => s.missing && LACKS[s.by])
   return html`<div class="cl-from"><div class="cl-field"><span>Topics come from</span><div class="seg" role="group" aria-label="Topics come from">${all.filter(s => !s.missing || s.by === used.by).map(s =>
       html`<button type="button" aria-pressed=${used.by === s.by} onClick=${() => change({ by: wordOf(s.by), of: s.choices?.[0]?.of || "" })}>${SOURCES[s.by]}</button>`)}</div></div>
-    ${given(used) && html`<label class="cl-field">${CHOICES[used.by][0]}<select class="field" name="of" value=${used.of} onChange=${e => change({ of: e.target.value })}>
-      ${!choices.some(c => c.of === used.of) && html`<option value=${used.of}>${d.ofName}</option>`}${choices.map(c => html`<option value=${c.of} title=${c.about}>${c.name}, ${plural(c.groups || 0, CHOICES[used.by][1])}</option>`)}</select></label>`}
-    ${d.canName && !used.inside && html`<${NewLabels} onStart=${made => change({ by: "label", of: made.id })}>${used.by === "BY_LABEL" ? "Label by something else" : "Label with a language model"}<//>`}
+    ${given(used) && html`<label class="cl-field">${used.by === "BY_SUBJECT" ? "Taxonomy" : "Field"}<select class="field" name="of" value=${used.of} onChange=${e => change({ of: e.target.value })}>
+      ${!choices.some(c => c.of === used.of) && html`<option value=${used.of}>${d.ofName}</option>`}${choices.map(c => html`<option value=${c.of} title=${c.about}>${c.name}, ${plural(c.groups, used.by === "BY_SUBJECT" ? "subject" : "value")}</option>`)}</select></label>`}
     <div class="cl-hints small dim">${used.by === "BY_SUBJECT" && html`<span>Each document counts once here: where a person put it, else where it fits best. <a class="link" href=${href("taxonomies", used.of)}>See the taxonomy</a></span>`}
     ${missing.map(s => html`<span>${SOURCES[s.by]}: <a class="link" ...${LACKS[s.by]}>${s.missing.toLowerCase()}</a>.</span>`)}</div></div>`
 }
@@ -67,7 +64,7 @@ function Sources({ d, set }) {
 // How many topics there are, or how far down the tree of subjects they are taken from.
 function Amount({ d, query, set }) {
   const used = d.view, most = Math.min(100, Math.max(2, d.documents)), suggested = d.suggestedTopics || 1
-  if (given(used)) return d.levels > 1 && html`<${Slider} label=${used.by === "BY_LABEL" ? "Labels" : "Subjects"} name="level" value=${Math.min(used.level, d.levels)} min=${1} max=${d.levels} step=${1} show=${n => n === 1 ? "the broadest" : `level ${n}`} ends=${["Broad", "Narrow"]} onSet=${level => set({ level, on: "", in: "" })}/>`
+  if (given(used)) return d.levels > 1 && html`<${Slider} label="Subjects" name="level" value=${Math.min(used.level, d.levels)} min=${1} max=${d.levels} step=${1} show=${n => n === 1 ? "the broadest" : `level ${n}`} ends=${["Broad", "Narrow"]} onSet=${level => set({ level, on: "", in: "" })}/>`
   return html`<${Slider} label="Topics" name="topics" value=${used.topics || 1} min=${1} max=${most} step=${1} show=${n => n} ends=${["Few, broad", "Many, narrow"]} onSet=${topics => set({ topics })}>
       ${query.topics && +query.topics !== suggested ? html`<button class="link small" onClick=${() => set({ topics: "" })}>Use the suggested ${suggested}</button>` : html`<span class="small dim">The suggested number</span>`}<//>`
 }
@@ -180,7 +177,7 @@ function List({ query }) {
   return html`<${PageHead} title="Clusters" lede="Documents that belong together: topics about the same thing, and patterns with the same wording."/>
     <${Loading} state=${state}>${d => d.documents || d.allDocuments ? html`<div class="stack loose" aria-busy=${state.loading}>
       <${Settings} d=${d} query=${query} set=${set}/>
-      <div><${Inside} d=${d} set=${set}/><${Reading} r=${d.reading} view=${d.view}/>${d.view.by === "BY_LABEL" && html`<${Progress} id=${d.view.of} onMove=${state.reload} onGone=${() => set({ by: "", of: "", level: "", on: "", in: "" })}/>`}<${Naming} r=${d.naming}/><${Summary} d=${d}/><${HowItWorks}/></div>
+      <div><${Inside} d=${d} set=${set}/><${Reading} r=${d.reading} view=${d.view}/><${Naming} r=${d.naming}/><${Summary} d=${d}/><${HowItWorks}/></div>
       ${d.topics?.length > 0 && html`<${Pictures} d=${d} query=${query} set=${set}/>
       <${Closer} d=${d} query=${query} set=${set}/>
       <${Table} d=${d} query=${query} set=${set}/>`}

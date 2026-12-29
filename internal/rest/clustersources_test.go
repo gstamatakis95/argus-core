@@ -25,7 +25,7 @@ func TestClustersByField(t *testing.T) {
 	}
 	l.report("signin", 1)
 	list := &pb.ListClusterSourcesResponse{}
-	l.want(l.grouped("ListClusterSources", `{}`, list) == 200 && len(list.Sources) == 5, "sources %v", list)
+	l.want(l.grouped("ListClusterSources", `{}`, list) == 200 && len(list.Sources) == 4, "sources %v", list)
 	l.want(list.Sources[0].By == pb.By_BY_SUBJECT && list.Sources[0].Missing != "", "subjects %v", list.Sources[0])
 	var names []string
 	for _, c := range list.Sources[3].Choices {

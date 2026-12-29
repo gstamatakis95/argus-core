@@ -172,8 +172,6 @@ func (f labelsSource) about(ctx context.Context) (*pb.Source, error) {
 	case len(out.Choices) > 0:
 	case f.By() == pb.By_BY_SUBJECT:
 		out.Missing = "Make a taxonomy first"
-	case f.By() == pb.By_BY_LABEL:
-		out.Missing = "Have a language model label the documents first"
 	default:
 		out.Missing = "No field has a few values that many documents share"
 	}

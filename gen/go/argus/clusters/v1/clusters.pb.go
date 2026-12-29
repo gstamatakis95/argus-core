@@ -5,10 +5,6 @@
 // Reading clusters writes nothing to the graph, however often the settings of the view change. Pinning a cluster keeps
 // it: it becomes an entity of the graph, with the documents as its evidence, and new documents that fit are added.
 //
-// A language model can also label every document, by what it is about or by anything a person names (StartLabelling). The
-// labels are one more thing that topics can come from. That is one call for some documents each, so it never starts by
-// itself, and it stops at a number of calls.
-//
 // The service needs no language model. Topics are found with the embedding model when one is set up, and from the words
 // of the documents when none is. A language model is an extra: names for topics are off until somebody turns them on, and
 // the other calls ask it only when use_model is set. Without it they answer from what can be counted and measured. A
@@ -99,7 +95,6 @@ const (
 	By_BY_WORDS       By = 2 // the words that documents share. Needs no model
 	By_BY_FIELD       By = 3 // the values of a field that documents carry, such as a severity. Needs no model
 	By_BY_SUBJECT     By = 4 // the subjects of a taxonomy that documents are filed under
-	By_BY_LABEL       By = 5 // the labels that a language model gave them, see StartLabelling
 )
 
 // Enum value maps for By.
@@ -110,7 +105,6 @@ var (
 		2: "BY_WORDS",
 		3: "BY_FIELD",
 		4: "BY_SUBJECT",
-		5: "BY_LABEL",
 	}
 	By_value = map[string]int32{
 		"BY_UNSPECIFIED": 0,
@@ -118,7 +112,6 @@ var (
 		"BY_WORDS":       2,
 		"BY_FIELD":       3,
 		"BY_SUBJECT":     4,
-		"BY_LABEL":       5,
 	}
 )
 
@@ -147,58 +140,6 @@ func (x By) Number() protoreflect.EnumNumber {
 // Deprecated: Use By.Descriptor instead.
 func (By) EnumDescriptor() ([]byte, []int) {
 	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{1}
-}
-
-type LabellingState int32
-
-const (
-	LabellingState_LABELLING_STATE_UNSPECIFIED LabellingState = 0
-	LabellingState_LABELLING_STATE_RUNNING     LabellingState = 1
-	LabellingState_LABELLING_STATE_DONE        LabellingState = 2 // all documents there were have been read
-	LabellingState_LABELLING_STATE_STOPPED     LabellingState = 3 // by a person, by the most calls, or because the model did not answer
-)
-
-// Enum value maps for LabellingState.
-var (
-	LabellingState_name = map[int32]string{
-		0: "LABELLING_STATE_UNSPECIFIED",
-		1: "LABELLING_STATE_RUNNING",
-		2: "LABELLING_STATE_DONE",
-		3: "LABELLING_STATE_STOPPED",
-	}
-	LabellingState_value = map[string]int32{
-		"LABELLING_STATE_UNSPECIFIED": 0,
-		"LABELLING_STATE_RUNNING":     1,
-		"LABELLING_STATE_DONE":        2,
-		"LABELLING_STATE_STOPPED":     3,
-	}
-)
-
-func (x LabellingState) Enum() *LabellingState {
-	p := new(LabellingState)
-	*p = x
-	return p
-}
-
-func (x LabellingState) String() string {
-	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
-}
-
-func (LabellingState) Descriptor() protoreflect.EnumDescriptor {
-	return file_argus_clusters_v1_clusters_proto_enumTypes[2].Descriptor()
-}
-
-func (LabellingState) Type() protoreflect.EnumType {
-	return &file_argus_clusters_v1_clusters_proto_enumTypes[2]
-}
-
-func (x LabellingState) Number() protoreflect.EnumNumber {
-	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Use LabellingState.Descriptor instead.
-func (LabellingState) EnumDescriptor() ([]byte, []int) {
-	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{2}
 }
 
 // Rest is a topic that is no value and no subject.
@@ -235,11 +176,11 @@ func (x Rest) String() string {
 }
 
 func (Rest) Descriptor() protoreflect.EnumDescriptor {
-	return file_argus_clusters_v1_clusters_proto_enumTypes[3].Descriptor()
+	return file_argus_clusters_v1_clusters_proto_enumTypes[2].Descriptor()
 }
 
 func (Rest) Type() protoreflect.EnumType {
-	return &file_argus_clusters_v1_clusters_proto_enumTypes[3]
+	return &file_argus_clusters_v1_clusters_proto_enumTypes[2]
 }
 
 func (x Rest) Number() protoreflect.EnumNumber {
@@ -248,7 +189,7 @@ func (x Rest) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use Rest.Descriptor instead.
 func (Rest) EnumDescriptor() ([]byte, []int) {
-	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{3}
+	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{2}
 }
 
 type Advice int32
@@ -287,11 +228,11 @@ func (x Advice) String() string {
 }
 
 func (Advice) Descriptor() protoreflect.EnumDescriptor {
-	return file_argus_clusters_v1_clusters_proto_enumTypes[4].Descriptor()
+	return file_argus_clusters_v1_clusters_proto_enumTypes[3].Descriptor()
 }
 
 func (Advice) Type() protoreflect.EnumType {
-	return &file_argus_clusters_v1_clusters_proto_enumTypes[4]
+	return &file_argus_clusters_v1_clusters_proto_enumTypes[3]
 }
 
 func (x Advice) Number() protoreflect.EnumNumber {
@@ -300,7 +241,7 @@ func (x Advice) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use Advice.Descriptor instead.
 func (Advice) EnumDescriptor() ([]byte, []int) {
-	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{4}
+	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{3}
 }
 
 type Trend int32
@@ -339,11 +280,11 @@ func (x Trend) String() string {
 }
 
 func (Trend) Descriptor() protoreflect.EnumDescriptor {
-	return file_argus_clusters_v1_clusters_proto_enumTypes[5].Descriptor()
+	return file_argus_clusters_v1_clusters_proto_enumTypes[4].Descriptor()
 }
 
 func (Trend) Type() protoreflect.EnumType {
-	return &file_argus_clusters_v1_clusters_proto_enumTypes[5]
+	return &file_argus_clusters_v1_clusters_proto_enumTypes[4]
 }
 
 func (x Trend) Number() protoreflect.EnumNumber {
@@ -352,7 +293,7 @@ func (x Trend) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use Trend.Descriptor instead.
 func (Trend) EnumDescriptor() ([]byte, []int) {
-	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{5}
+	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{4}
 }
 
 type Step int32
@@ -397,11 +338,11 @@ func (x Step) String() string {
 }
 
 func (Step) Descriptor() protoreflect.EnumDescriptor {
-	return file_argus_clusters_v1_clusters_proto_enumTypes[6].Descriptor()
+	return file_argus_clusters_v1_clusters_proto_enumTypes[5].Descriptor()
 }
 
 func (Step) Type() protoreflect.EnumType {
-	return &file_argus_clusters_v1_clusters_proto_enumTypes[6]
+	return &file_argus_clusters_v1_clusters_proto_enumTypes[5]
 }
 
 func (x Step) Number() protoreflect.EnumNumber {
@@ -410,7 +351,7 @@ func (x Step) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use Step.Descriptor instead.
 func (Step) EnumDescriptor() ([]byte, []int) {
-	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{6}
+	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{5}
 }
 
 // View is how the documents are grouped.
@@ -509,7 +450,7 @@ func (x *View) GetInside() *Inside {
 // Inside is one value of a field, or one subject with all that are below it.
 type Inside struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	By            By                     `protobuf:"varint,1,opt,name=by,proto3,enum=argus.clusters.v1.By" json:"by,omitempty"` // BY_FIELD, BY_SUBJECT or BY_LABEL
+	By            By                     `protobuf:"varint,1,opt,name=by,proto3,enum=argus.clusters.v1.By" json:"by,omitempty"` // BY_FIELD or BY_SUBJECT
 	Of            string                 `protobuf:"bytes,2,opt,name=of,proto3" json:"of,omitempty"`
 	Label         string                 `protobuf:"bytes,3,opt,name=label,proto3" json:"label,omitempty"` // the label of a topic. Empty for the documents that have none
 	unknownFields protoimpl.UnknownFields
@@ -801,607 +742,6 @@ func (x *Choice) GetShare() float64 {
 	return 0
 }
 
-type PlanLabellingRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
-	EveryDocument bool                   `protobuf:"varint,2,opt,name=every_document,json=everyDocument,proto3" json:"every_document,omitempty"` // as in StartLabellingRequest
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *PlanLabellingRequest) Reset() {
-	*x = PlanLabellingRequest{}
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[6]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *PlanLabellingRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*PlanLabellingRequest) ProtoMessage() {}
-
-func (x *PlanLabellingRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[6]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use PlanLabellingRequest.ProtoReflect.Descriptor instead.
-func (*PlanLabellingRequest) Descriptor() ([]byte, []int) {
-	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{6}
-}
-
-func (x *PlanLabellingRequest) GetScope() *v1.Scope {
-	if x != nil {
-		return x.Scope
-	}
-	return nil
-}
-
-func (x *PlanLabellingRequest) GetEveryDocument() bool {
-	if x != nil {
-		return x.EveryDocument
-	}
-	return false
-}
-
-type LabellingPlan struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Documents     int32                  `protobuf:"varint,1,opt,name=documents,proto3" json:"documents,omitempty"`
-	Texts         int32                  `protobuf:"varint,2,opt,name=texts,proto3" json:"texts,omitempty"`    // the texts that would be read, one of each wording
-	Calls         int32                  `protobuf:"varint,3,opt,name=calls,proto3" json:"calls,omitempty"`    // the calls that takes, about
-	Missing       string                 `protobuf:"bytes,4,opt,name=missing,proto3" json:"missing,omitempty"` // why it cannot start here, empty when it can
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *LabellingPlan) Reset() {
-	*x = LabellingPlan{}
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[7]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *LabellingPlan) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*LabellingPlan) ProtoMessage() {}
-
-func (x *LabellingPlan) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[7]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use LabellingPlan.ProtoReflect.Descriptor instead.
-func (*LabellingPlan) Descriptor() ([]byte, []int) {
-	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{7}
-}
-
-func (x *LabellingPlan) GetDocuments() int32 {
-	if x != nil {
-		return x.Documents
-	}
-	return 0
-}
-
-func (x *LabellingPlan) GetTexts() int32 {
-	if x != nil {
-		return x.Texts
-	}
-	return 0
-}
-
-func (x *LabellingPlan) GetCalls() int32 {
-	if x != nil {
-		return x.Calls
-	}
-	return 0
-}
-
-func (x *LabellingPlan) GetMissing() string {
-	if x != nil {
-		return x.Missing
-	}
-	return ""
-}
-
-type StartLabellingRequest struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	Scope *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
-	// criterion is what to label by, in your own words, such as "root cause" or "which team has to act". Empty for what
-	// the documents are about. At most 300 characters.
-	Criterion string   `protobuf:"bytes,2,opt,name=criterion,proto3" json:"criterion,omitempty"`
-	Groups    int32    `protobuf:"varint,3,opt,name=groups,proto3" json:"groups,omitempty"` // about how many groups you want, at most 100. 0 for as many as fit
-	Labels    []string `protobuf:"bytes,4,rep,name=labels,proto3" json:"labels,omitempty"`  // labels to start with, at most 100. Others are added where none of them fits
-	// every_document labels each document by itself. Else one document is read of each wording, and the others that say
-	// the same but for names and numbers get its label. Set it when a name or a number decides, such as a country.
-	EveryDocument bool       `protobuf:"varint,5,opt,name=every_document,json=everyDocument,proto3" json:"every_document,omitempty"`
-	MaxCalls      int32      `protobuf:"varint,6,opt,name=max_calls,json=maxCalls,proto3" json:"max_calls,omitempty"` // the most calls of a language model, at most 10000. Required
-	Author        *v1.Author `protobuf:"bytes,7,opt,name=author,proto3" json:"author,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *StartLabellingRequest) Reset() {
-	*x = StartLabellingRequest{}
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[8]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *StartLabellingRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*StartLabellingRequest) ProtoMessage() {}
-
-func (x *StartLabellingRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[8]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use StartLabellingRequest.ProtoReflect.Descriptor instead.
-func (*StartLabellingRequest) Descriptor() ([]byte, []int) {
-	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{8}
-}
-
-func (x *StartLabellingRequest) GetScope() *v1.Scope {
-	if x != nil {
-		return x.Scope
-	}
-	return nil
-}
-
-func (x *StartLabellingRequest) GetCriterion() string {
-	if x != nil {
-		return x.Criterion
-	}
-	return ""
-}
-
-func (x *StartLabellingRequest) GetGroups() int32 {
-	if x != nil {
-		return x.Groups
-	}
-	return 0
-}
-
-func (x *StartLabellingRequest) GetLabels() []string {
-	if x != nil {
-		return x.Labels
-	}
-	return nil
-}
-
-func (x *StartLabellingRequest) GetEveryDocument() bool {
-	if x != nil {
-		return x.EveryDocument
-	}
-	return false
-}
-
-func (x *StartLabellingRequest) GetMaxCalls() int32 {
-	if x != nil {
-		return x.MaxCalls
-	}
-	return 0
-}
-
-func (x *StartLabellingRequest) GetAuthor() *v1.Author {
-	if x != nil {
-		return x.Author
-	}
-	return nil
-}
-
-type ChangeLabellingRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
-	Id            string                 `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
-	Stop          bool                   `protobuf:"varint,3,opt,name=stop,proto3" json:"stop,omitempty"`
-	MoreCalls     int32                  `protobuf:"varint,4,opt,name=more_calls,json=moreCalls,proto3" json:"more_calls,omitempty"` // to go on: how many calls it may make from now on
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ChangeLabellingRequest) Reset() {
-	*x = ChangeLabellingRequest{}
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[9]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ChangeLabellingRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ChangeLabellingRequest) ProtoMessage() {}
-
-func (x *ChangeLabellingRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[9]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ChangeLabellingRequest.ProtoReflect.Descriptor instead.
-func (*ChangeLabellingRequest) Descriptor() ([]byte, []int) {
-	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{9}
-}
-
-func (x *ChangeLabellingRequest) GetScope() *v1.Scope {
-	if x != nil {
-		return x.Scope
-	}
-	return nil
-}
-
-func (x *ChangeLabellingRequest) GetId() string {
-	if x != nil {
-		return x.Id
-	}
-	return ""
-}
-
-func (x *ChangeLabellingRequest) GetStop() bool {
-	if x != nil {
-		return x.Stop
-	}
-	return false
-}
-
-func (x *ChangeLabellingRequest) GetMoreCalls() int32 {
-	if x != nil {
-		return x.MoreCalls
-	}
-	return 0
-}
-
-type DeleteLabellingRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
-	Id            string                 `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *DeleteLabellingRequest) Reset() {
-	*x = DeleteLabellingRequest{}
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[10]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *DeleteLabellingRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*DeleteLabellingRequest) ProtoMessage() {}
-
-func (x *DeleteLabellingRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[10]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use DeleteLabellingRequest.ProtoReflect.Descriptor instead.
-func (*DeleteLabellingRequest) Descriptor() ([]byte, []int) {
-	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{10}
-}
-
-func (x *DeleteLabellingRequest) GetScope() *v1.Scope {
-	if x != nil {
-		return x.Scope
-	}
-	return nil
-}
-
-func (x *DeleteLabellingRequest) GetId() string {
-	if x != nil {
-		return x.Id
-	}
-	return ""
-}
-
-type DeleteLabellingResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *DeleteLabellingResponse) Reset() {
-	*x = DeleteLabellingResponse{}
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[11]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *DeleteLabellingResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*DeleteLabellingResponse) ProtoMessage() {}
-
-func (x *DeleteLabellingResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[11]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use DeleteLabellingResponse.ProtoReflect.Descriptor instead.
-func (*DeleteLabellingResponse) Descriptor() ([]byte, []int) {
-	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{11}
-}
-
-type ListLabellingsRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ListLabellingsRequest) Reset() {
-	*x = ListLabellingsRequest{}
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[12]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ListLabellingsRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ListLabellingsRequest) ProtoMessage() {}
-
-func (x *ListLabellingsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[12]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ListLabellingsRequest.ProtoReflect.Descriptor instead.
-func (*ListLabellingsRequest) Descriptor() ([]byte, []int) {
-	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{12}
-}
-
-func (x *ListLabellingsRequest) GetScope() *v1.Scope {
-	if x != nil {
-		return x.Scope
-	}
-	return nil
-}
-
-type ListLabellingsResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Labellings    []*Labelling           `protobuf:"bytes,1,rep,name=labellings,proto3" json:"labellings,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ListLabellingsResponse) Reset() {
-	*x = ListLabellingsResponse{}
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[13]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ListLabellingsResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ListLabellingsResponse) ProtoMessage() {}
-
-func (x *ListLabellingsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[13]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ListLabellingsResponse.ProtoReflect.Descriptor instead.
-func (*ListLabellingsResponse) Descriptor() ([]byte, []int) {
-	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{13}
-}
-
-func (x *ListLabellingsResponse) GetLabellings() []*Labelling {
-	if x != nil {
-		return x.Labellings
-	}
-	return nil
-}
-
-// Labelling is one way in which a language model labelled the documents. Its id goes into View.of with BY_LABEL.
-type Labelling struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Criterion     string                 `protobuf:"bytes,2,opt,name=criterion,proto3" json:"criterion,omitempty"`
-	Groups        int32                  `protobuf:"varint,3,opt,name=groups,proto3" json:"groups,omitempty"`
-	EveryDocument bool                   `protobuf:"varint,4,opt,name=every_document,json=everyDocument,proto3" json:"every_document,omitempty"`
-	MaxCalls      int32                  `protobuf:"varint,5,opt,name=max_calls,json=maxCalls,proto3" json:"max_calls,omitempty"`
-	Calls         int32                  `protobuf:"varint,6,opt,name=calls,proto3" json:"calls,omitempty"`   // made so far
-	Texts         int32                  `protobuf:"varint,7,opt,name=texts,proto3" json:"texts,omitempty"`   // that have been read
-	Left          int32                  `protobuf:"varint,8,opt,name=left,proto3" json:"left,omitempty"`     // still to be read, as of the last look at the documents
-	Labels        int32                  `protobuf:"varint,9,opt,name=labels,proto3" json:"labels,omitempty"` // the groups, with those put together counted as one
-	State         LabellingState         `protobuf:"varint,10,opt,name=state,proto3,enum=argus.clusters.v1.LabellingState" json:"state,omitempty"`
-	Note          string                 `protobuf:"bytes,11,opt,name=note,proto3" json:"note,omitempty"` // why it does not go on, when something went wrong
-	Author        *v1.Author             `protobuf:"bytes,12,opt,name=author,proto3" json:"author,omitempty"`
-	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *Labelling) Reset() {
-	*x = Labelling{}
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[14]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *Labelling) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*Labelling) ProtoMessage() {}
-
-func (x *Labelling) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[14]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use Labelling.ProtoReflect.Descriptor instead.
-func (*Labelling) Descriptor() ([]byte, []int) {
-	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{14}
-}
-
-func (x *Labelling) GetId() string {
-	if x != nil {
-		return x.Id
-	}
-	return ""
-}
-
-func (x *Labelling) GetCriterion() string {
-	if x != nil {
-		return x.Criterion
-	}
-	return ""
-}
-
-func (x *Labelling) GetGroups() int32 {
-	if x != nil {
-		return x.Groups
-	}
-	return 0
-}
-
-func (x *Labelling) GetEveryDocument() bool {
-	if x != nil {
-		return x.EveryDocument
-	}
-	return false
-}
-
-func (x *Labelling) GetMaxCalls() int32 {
-	if x != nil {
-		return x.MaxCalls
-	}
-	return 0
-}
-
-func (x *Labelling) GetCalls() int32 {
-	if x != nil {
-		return x.Calls
-	}
-	return 0
-}
-
-func (x *Labelling) GetTexts() int32 {
-	if x != nil {
-		return x.Texts
-	}
-	return 0
-}
-
-func (x *Labelling) GetLeft() int32 {
-	if x != nil {
-		return x.Left
-	}
-	return 0
-}
-
-func (x *Labelling) GetLabels() int32 {
-	if x != nil {
-		return x.Labels
-	}
-	return 0
-}
-
-func (x *Labelling) GetState() LabellingState {
-	if x != nil {
-		return x.State
-	}
-	return LabellingState_LABELLING_STATE_UNSPECIFIED
-}
-
-func (x *Labelling) GetNote() string {
-	if x != nil {
-		return x.Note
-	}
-	return ""
-}
-
-func (x *Labelling) GetAuthor() *v1.Author {
-	if x != nil {
-		return x.Author
-	}
-	return nil
-}
-
-func (x *Labelling) GetCreatedAt() *timestamppb.Timestamp {
-	if x != nil {
-		return x.CreatedAt
-	}
-	return nil
-}
-
 // Measures say how good a cluster is. All distances go from 0, the same, to 1, nothing in common. Those of patterns are
 // about wording and those of topics about meaning, so compare a cluster with others of its kind only.
 type Measures struct {
@@ -1415,7 +755,7 @@ type Measures struct {
 
 func (x *Measures) Reset() {
 	*x = Measures{}
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[15]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1427,7 +767,7 @@ func (x *Measures) String() string {
 func (*Measures) ProtoMessage() {}
 
 func (x *Measures) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[15]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1440,7 +780,7 @@ func (x *Measures) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Measures.ProtoReflect.Descriptor instead.
 func (*Measures) Descriptor() ([]byte, []int) {
-	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{15}
+	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *Measures) GetSpread() float64 {
@@ -1474,7 +814,7 @@ type GetClustersRequest struct {
 
 func (x *GetClustersRequest) Reset() {
 	*x = GetClustersRequest{}
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[16]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1486,7 +826,7 @@ func (x *GetClustersRequest) String() string {
 func (*GetClustersRequest) ProtoMessage() {}
 
 func (x *GetClustersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[16]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1499,7 +839,7 @@ func (x *GetClustersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetClustersRequest.ProtoReflect.Descriptor instead.
 func (*GetClustersRequest) Descriptor() ([]byte, []int) {
-	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{16}
+	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *GetClustersRequest) GetScope() *v1.Scope {
@@ -1543,7 +883,7 @@ type Clusters struct {
 
 func (x *Clusters) Reset() {
 	*x = Clusters{}
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[17]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1555,7 +895,7 @@ func (x *Clusters) String() string {
 func (*Clusters) ProtoMessage() {}
 
 func (x *Clusters) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[17]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1568,7 +908,7 @@ func (x *Clusters) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Clusters.ProtoReflect.Descriptor instead.
 func (*Clusters) Descriptor() ([]byte, []int) {
-	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{17}
+	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *Clusters) GetView() *View {
@@ -1718,7 +1058,7 @@ type Reading struct {
 
 func (x *Reading) Reset() {
 	*x = Reading{}
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[18]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1730,7 +1070,7 @@ func (x *Reading) String() string {
 func (*Reading) ProtoMessage() {}
 
 func (x *Reading) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[18]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1743,7 +1083,7 @@ func (x *Reading) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Reading.ProtoReflect.Descriptor instead.
 func (*Reading) Descriptor() ([]byte, []int) {
-	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{18}
+	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *Reading) GetDone() int32 {
@@ -1789,7 +1129,7 @@ type Topic struct {
 
 func (x *Topic) Reset() {
 	*x = Topic{}
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[19]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1801,7 +1141,7 @@ func (x *Topic) String() string {
 func (*Topic) ProtoMessage() {}
 
 func (x *Topic) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[19]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1814,7 +1154,7 @@ func (x *Topic) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Topic.ProtoReflect.Descriptor instead.
 func (*Topic) Descriptor() ([]byte, []int) {
-	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{19}
+	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *Topic) GetId() string {
@@ -1929,7 +1269,7 @@ type Pattern struct {
 
 func (x *Pattern) Reset() {
 	*x = Pattern{}
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[20]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1941,7 +1281,7 @@ func (x *Pattern) String() string {
 func (*Pattern) ProtoMessage() {}
 
 func (x *Pattern) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[20]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1954,7 +1294,7 @@ func (x *Pattern) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Pattern.ProtoReflect.Descriptor instead.
 func (*Pattern) Descriptor() ([]byte, []int) {
-	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{20}
+	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *Pattern) GetId() string {
@@ -2012,7 +1352,7 @@ type GetClusterRequest struct {
 
 func (x *GetClusterRequest) Reset() {
 	*x = GetClusterRequest{}
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[21]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2024,7 +1364,7 @@ func (x *GetClusterRequest) String() string {
 func (*GetClusterRequest) ProtoMessage() {}
 
 func (x *GetClusterRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[21]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2037,7 +1377,7 @@ func (x *GetClusterRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetClusterRequest.ProtoReflect.Descriptor instead.
 func (*GetClusterRequest) Descriptor() ([]byte, []int) {
-	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{21}
+	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *GetClusterRequest) GetScope() *v1.Scope {
@@ -2102,7 +1442,7 @@ type Cluster struct {
 
 func (x *Cluster) Reset() {
 	*x = Cluster{}
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[22]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2114,7 +1454,7 @@ func (x *Cluster) String() string {
 func (*Cluster) ProtoMessage() {}
 
 func (x *Cluster) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[22]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2127,7 +1467,7 @@ func (x *Cluster) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Cluster.ProtoReflect.Descriptor instead.
 func (*Cluster) Descriptor() ([]byte, []int) {
-	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{22}
+	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *Cluster) GetId() string {
@@ -2277,7 +1617,7 @@ type Document struct {
 
 func (x *Document) Reset() {
 	*x = Document{}
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[23]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2289,7 +1629,7 @@ func (x *Document) String() string {
 func (*Document) ProtoMessage() {}
 
 func (x *Document) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[23]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2302,7 +1642,7 @@ func (x *Document) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Document.ProtoReflect.Descriptor instead.
 func (*Document) Descriptor() ([]byte, []int) {
-	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{23}
+	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *Document) GetId() string {
@@ -2359,7 +1699,7 @@ type Word struct {
 
 func (x *Word) Reset() {
 	*x = Word{}
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[24]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2371,7 +1711,7 @@ func (x *Word) String() string {
 func (*Word) ProtoMessage() {}
 
 func (x *Word) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[24]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2384,7 +1724,7 @@ func (x *Word) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Word.ProtoReflect.Descriptor instead.
 func (*Word) Descriptor() ([]byte, []int) {
-	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{24}
+	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *Word) GetText() string {
@@ -2419,7 +1759,7 @@ type Piece struct {
 
 func (x *Piece) Reset() {
 	*x = Piece{}
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[25]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2431,7 +1771,7 @@ func (x *Piece) String() string {
 func (*Piece) ProtoMessage() {}
 
 func (x *Piece) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[25]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2444,7 +1784,7 @@ func (x *Piece) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Piece.ProtoReflect.Descriptor instead.
 func (*Piece) Descriptor() ([]byte, []int) {
-	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{25}
+	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *Piece) GetText() string {
@@ -2474,7 +1814,7 @@ type Difference struct {
 
 func (x *Difference) Reset() {
 	*x = Difference{}
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[26]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2486,7 +1826,7 @@ func (x *Difference) String() string {
 func (*Difference) ProtoMessage() {}
 
 func (x *Difference) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[26]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2499,7 +1839,7 @@ func (x *Difference) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Difference.ProtoReflect.Descriptor instead.
 func (*Difference) Descriptor() ([]byte, []int) {
-	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{26}
+	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *Difference) GetBefore() string {
@@ -2540,7 +1880,7 @@ type Value struct {
 
 func (x *Value) Reset() {
 	*x = Value{}
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[27]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2552,7 +1892,7 @@ func (x *Value) String() string {
 func (*Value) ProtoMessage() {}
 
 func (x *Value) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[27]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2565,7 +1905,7 @@ func (x *Value) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Value.ProtoReflect.Descriptor instead.
 func (*Value) Descriptor() ([]byte, []int) {
-	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{27}
+	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *Value) GetText() string {
@@ -2595,7 +1935,7 @@ type LinkClass struct {
 
 func (x *LinkClass) Reset() {
 	*x = LinkClass{}
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[28]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2607,7 +1947,7 @@ func (x *LinkClass) String() string {
 func (*LinkClass) ProtoMessage() {}
 
 func (x *LinkClass) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[28]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2620,7 +1960,7 @@ func (x *LinkClass) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LinkClass.ProtoReflect.Descriptor instead.
 func (*LinkClass) Descriptor() ([]byte, []int) {
-	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{28}
+	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *LinkClass) GetId() string {
@@ -2667,7 +2007,7 @@ type PinClusterRequest struct {
 
 func (x *PinClusterRequest) Reset() {
 	*x = PinClusterRequest{}
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[29]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2679,7 +2019,7 @@ func (x *PinClusterRequest) String() string {
 func (*PinClusterRequest) ProtoMessage() {}
 
 func (x *PinClusterRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[29]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2692,7 +2032,7 @@ func (x *PinClusterRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PinClusterRequest.ProtoReflect.Descriptor instead.
 func (*PinClusterRequest) Descriptor() ([]byte, []int) {
-	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{29}
+	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *PinClusterRequest) GetScope() *v1.Scope {
@@ -2771,7 +2111,7 @@ type Pin struct {
 
 func (x *Pin) Reset() {
 	*x = Pin{}
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[30]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2783,7 +2123,7 @@ func (x *Pin) String() string {
 func (*Pin) ProtoMessage() {}
 
 func (x *Pin) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[30]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2796,7 +2136,7 @@ func (x *Pin) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Pin.ProtoReflect.Descriptor instead.
 func (*Pin) Descriptor() ([]byte, []int) {
-	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{30}
+	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *Pin) GetId() string {
@@ -2887,7 +2227,7 @@ type UnpinClusterRequest struct {
 
 func (x *UnpinClusterRequest) Reset() {
 	*x = UnpinClusterRequest{}
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[31]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2899,7 +2239,7 @@ func (x *UnpinClusterRequest) String() string {
 func (*UnpinClusterRequest) ProtoMessage() {}
 
 func (x *UnpinClusterRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[31]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2912,7 +2252,7 @@ func (x *UnpinClusterRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnpinClusterRequest.ProtoReflect.Descriptor instead.
 func (*UnpinClusterRequest) Descriptor() ([]byte, []int) {
-	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{31}
+	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *UnpinClusterRequest) GetScope() *v1.Scope {
@@ -2945,7 +2285,7 @@ type UnpinClusterResponse struct {
 
 func (x *UnpinClusterResponse) Reset() {
 	*x = UnpinClusterResponse{}
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[32]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2957,7 +2297,7 @@ func (x *UnpinClusterResponse) String() string {
 func (*UnpinClusterResponse) ProtoMessage() {}
 
 func (x *UnpinClusterResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[32]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2970,7 +2310,7 @@ func (x *UnpinClusterResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnpinClusterResponse.ProtoReflect.Descriptor instead.
 func (*UnpinClusterResponse) Descriptor() ([]byte, []int) {
-	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{32}
+	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *UnpinClusterResponse) GetEntityKept() bool {
@@ -2993,7 +2333,7 @@ type ChangePinRequest struct {
 
 func (x *ChangePinRequest) Reset() {
 	*x = ChangePinRequest{}
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[33]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3005,7 +2345,7 @@ func (x *ChangePinRequest) String() string {
 func (*ChangePinRequest) ProtoMessage() {}
 
 func (x *ChangePinRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[33]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3018,7 +2358,7 @@ func (x *ChangePinRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChangePinRequest.ProtoReflect.Descriptor instead.
 func (*ChangePinRequest) Descriptor() ([]byte, []int) {
-	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{33}
+	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *ChangePinRequest) GetScope() *v1.Scope {
@@ -3069,7 +2409,7 @@ type ReadPatternRequest struct {
 
 func (x *ReadPatternRequest) Reset() {
 	*x = ReadPatternRequest{}
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[34]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3081,7 +2421,7 @@ func (x *ReadPatternRequest) String() string {
 func (*ReadPatternRequest) ProtoMessage() {}
 
 func (x *ReadPatternRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[34]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3094,7 +2434,7 @@ func (x *ReadPatternRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadPatternRequest.ProtoReflect.Descriptor instead.
 func (*ReadPatternRequest) Descriptor() ([]byte, []int) {
-	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{34}
+	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *ReadPatternRequest) GetScope() *v1.Scope {
@@ -3142,7 +2482,7 @@ type FindClustersRequest struct {
 
 func (x *FindClustersRequest) Reset() {
 	*x = FindClustersRequest{}
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[35]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3154,7 +2494,7 @@ func (x *FindClustersRequest) String() string {
 func (*FindClustersRequest) ProtoMessage() {}
 
 func (x *FindClustersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[35]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3167,7 +2507,7 @@ func (x *FindClustersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FindClustersRequest.ProtoReflect.Descriptor instead.
 func (*FindClustersRequest) Descriptor() ([]byte, []int) {
-	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{35}
+	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *FindClustersRequest) GetScope() *v1.Scope {
@@ -3195,7 +2535,7 @@ type FindClustersResponse struct {
 
 func (x *FindClustersResponse) Reset() {
 	*x = FindClustersResponse{}
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[36]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3207,7 +2547,7 @@ func (x *FindClustersResponse) String() string {
 func (*FindClustersResponse) ProtoMessage() {}
 
 func (x *FindClustersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[36]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3220,7 +2560,7 @@ func (x *FindClustersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FindClustersResponse.ProtoReflect.Descriptor instead.
 func (*FindClustersResponse) Descriptor() ([]byte, []int) {
-	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{36}
+	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *FindClustersResponse) GetPatterns() []*Follows {
@@ -3259,7 +2599,7 @@ type Follows struct {
 
 func (x *Follows) Reset() {
 	*x = Follows{}
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[37]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3271,7 +2611,7 @@ func (x *Follows) String() string {
 func (*Follows) ProtoMessage() {}
 
 func (x *Follows) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[37]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3284,7 +2624,7 @@ func (x *Follows) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Follows.ProtoReflect.Descriptor instead.
 func (*Follows) Descriptor() ([]byte, []int) {
-	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{37}
+	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *Follows) GetId() string {
@@ -3334,7 +2674,7 @@ type ExplainClusterRequest struct {
 
 func (x *ExplainClusterRequest) Reset() {
 	*x = ExplainClusterRequest{}
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[38]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3346,7 +2686,7 @@ func (x *ExplainClusterRequest) String() string {
 func (*ExplainClusterRequest) ProtoMessage() {}
 
 func (x *ExplainClusterRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[38]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3359,7 +2699,7 @@ func (x *ExplainClusterRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExplainClusterRequest.ProtoReflect.Descriptor instead.
 func (*ExplainClusterRequest) Descriptor() ([]byte, []int) {
-	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{38}
+	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *ExplainClusterRequest) GetScope() *v1.Scope {
@@ -3408,7 +2748,7 @@ type Explanation struct {
 
 func (x *Explanation) Reset() {
 	*x = Explanation{}
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[39]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3420,7 +2760,7 @@ func (x *Explanation) String() string {
 func (*Explanation) ProtoMessage() {}
 
 func (x *Explanation) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[39]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3433,7 +2773,7 @@ func (x *Explanation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Explanation.ProtoReflect.Descriptor instead.
 func (*Explanation) Descriptor() ([]byte, []int) {
-	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{39}
+	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *Explanation) GetId() string {
@@ -3510,7 +2850,7 @@ type CheckClustersRequest struct {
 
 func (x *CheckClustersRequest) Reset() {
 	*x = CheckClustersRequest{}
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[40]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3522,7 +2862,7 @@ func (x *CheckClustersRequest) String() string {
 func (*CheckClustersRequest) ProtoMessage() {}
 
 func (x *CheckClustersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[40]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3535,7 +2875,7 @@ func (x *CheckClustersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckClustersRequest.ProtoReflect.Descriptor instead.
 func (*CheckClustersRequest) Descriptor() ([]byte, []int) {
-	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{40}
+	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *CheckClustersRequest) GetScope() *v1.Scope {
@@ -3570,7 +2910,7 @@ type CheckClustersResponse struct {
 
 func (x *CheckClustersResponse) Reset() {
 	*x = CheckClustersResponse{}
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[41]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3582,7 +2922,7 @@ func (x *CheckClustersResponse) String() string {
 func (*CheckClustersResponse) ProtoMessage() {}
 
 func (x *CheckClustersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[41]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3595,7 +2935,7 @@ func (x *CheckClustersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckClustersResponse.ProtoReflect.Descriptor instead.
 func (*CheckClustersResponse) Descriptor() ([]byte, []int) {
-	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{41}
+	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *CheckClustersResponse) GetSuggestions() []*Suggestion {
@@ -3637,7 +2977,7 @@ type Suggestion struct {
 
 func (x *Suggestion) Reset() {
 	*x = Suggestion{}
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[42]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3649,7 +2989,7 @@ func (x *Suggestion) String() string {
 func (*Suggestion) ProtoMessage() {}
 
 func (x *Suggestion) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[42]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3662,7 +3002,7 @@ func (x *Suggestion) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Suggestion.ProtoReflect.Descriptor instead.
 func (*Suggestion) Descriptor() ([]byte, []int) {
-	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{42}
+	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *Suggestion) GetAdvice() Advice {
@@ -3749,7 +3089,7 @@ type RegroupClustersRequest struct {
 
 func (x *RegroupClustersRequest) Reset() {
 	*x = RegroupClustersRequest{}
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[43]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3761,7 +3101,7 @@ func (x *RegroupClustersRequest) String() string {
 func (*RegroupClustersRequest) ProtoMessage() {}
 
 func (x *RegroupClustersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[43]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3774,7 +3114,7 @@ func (x *RegroupClustersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegroupClustersRequest.ProtoReflect.Descriptor instead.
 func (*RegroupClustersRequest) Descriptor() ([]byte, []int) {
-	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{43}
+	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *RegroupClustersRequest) GetScope() *v1.Scope {
@@ -3817,7 +3157,7 @@ type RegroupClustersResponse struct {
 
 func (x *RegroupClustersResponse) Reset() {
 	*x = RegroupClustersResponse{}
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[44]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3829,7 +3169,7 @@ func (x *RegroupClustersResponse) String() string {
 func (*RegroupClustersResponse) ProtoMessage() {}
 
 func (x *RegroupClustersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[44]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3842,7 +3182,7 @@ func (x *RegroupClustersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegroupClustersResponse.ProtoReflect.Descriptor instead.
 func (*RegroupClustersResponse) Descriptor() ([]byte, []int) {
-	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{44}
+	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *RegroupClustersResponse) GetView() *View {
@@ -3886,7 +3226,7 @@ type Regrouped struct {
 
 func (x *Regrouped) Reset() {
 	*x = Regrouped{}
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[45]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3898,7 +3238,7 @@ func (x *Regrouped) String() string {
 func (*Regrouped) ProtoMessage() {}
 
 func (x *Regrouped) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[45]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3911,7 +3251,7 @@ func (x *Regrouped) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Regrouped.ProtoReflect.Descriptor instead.
 func (*Regrouped) Descriptor() ([]byte, []int) {
-	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{45}
+	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *Regrouped) GetName() string {
@@ -3953,7 +3293,7 @@ type Part struct {
 
 func (x *Part) Reset() {
 	*x = Part{}
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[46]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3965,7 +3305,7 @@ func (x *Part) String() string {
 func (*Part) ProtoMessage() {}
 
 func (x *Part) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[46]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3978,7 +3318,7 @@ func (x *Part) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Part.ProtoReflect.Descriptor instead.
 func (*Part) Descriptor() ([]byte, []int) {
-	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{46}
+	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *Part) GetId() string {
@@ -4014,7 +3354,7 @@ type GetClusterNewsRequest struct {
 
 func (x *GetClusterNewsRequest) Reset() {
 	*x = GetClusterNewsRequest{}
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[47]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4026,7 +3366,7 @@ func (x *GetClusterNewsRequest) String() string {
 func (*GetClusterNewsRequest) ProtoMessage() {}
 
 func (x *GetClusterNewsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[47]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4039,7 +3379,7 @@ func (x *GetClusterNewsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetClusterNewsRequest.ProtoReflect.Descriptor instead.
 func (*GetClusterNewsRequest) Descriptor() ([]byte, []int) {
-	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{47}
+	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *GetClusterNewsRequest) GetScope() *v1.Scope {
@@ -4085,7 +3425,7 @@ type ClusterNews struct {
 
 func (x *ClusterNews) Reset() {
 	*x = ClusterNews{}
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[48]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4097,7 +3437,7 @@ func (x *ClusterNews) String() string {
 func (*ClusterNews) ProtoMessage() {}
 
 func (x *ClusterNews) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[48]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4110,7 +3450,7 @@ func (x *ClusterNews) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClusterNews.ProtoReflect.Descriptor instead.
 func (*ClusterNews) Descriptor() ([]byte, []int) {
-	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{48}
+	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *ClusterNews) GetSince() *timestamppb.Timestamp {
@@ -4177,7 +3517,7 @@ type News struct {
 
 func (x *News) Reset() {
 	*x = News{}
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[49]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4189,7 +3529,7 @@ func (x *News) String() string {
 func (*News) ProtoMessage() {}
 
 func (x *News) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[49]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4202,7 +3542,7 @@ func (x *News) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use News.ProtoReflect.Descriptor instead.
 func (*News) Descriptor() ([]byte, []int) {
-	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{49}
+	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *News) GetTrend() Trend {
@@ -4265,7 +3605,7 @@ type GetClusterMapRequest struct {
 
 func (x *GetClusterMapRequest) Reset() {
 	*x = GetClusterMapRequest{}
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[50]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4277,7 +3617,7 @@ func (x *GetClusterMapRequest) String() string {
 func (*GetClusterMapRequest) ProtoMessage() {}
 
 func (x *GetClusterMapRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[50]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4290,7 +3630,7 @@ func (x *GetClusterMapRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetClusterMapRequest.ProtoReflect.Descriptor instead.
 func (*GetClusterMapRequest) Descriptor() ([]byte, []int) {
-	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{50}
+	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *GetClusterMapRequest) GetScope() *v1.Scope {
@@ -4327,7 +3667,7 @@ type ClusterMap struct {
 
 func (x *ClusterMap) Reset() {
 	*x = ClusterMap{}
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[51]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4339,7 +3679,7 @@ func (x *ClusterMap) String() string {
 func (*ClusterMap) ProtoMessage() {}
 
 func (x *ClusterMap) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[51]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4352,7 +3692,7 @@ func (x *ClusterMap) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClusterMap.ProtoReflect.Descriptor instead.
 func (*ClusterMap) Descriptor() ([]byte, []int) {
-	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{51}
+	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *ClusterMap) GetView() *View {
@@ -4409,7 +3749,7 @@ type Spot struct {
 
 func (x *Spot) Reset() {
 	*x = Spot{}
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[52]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4421,7 +3761,7 @@ func (x *Spot) String() string {
 func (*Spot) ProtoMessage() {}
 
 func (x *Spot) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[52]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4434,7 +3774,7 @@ func (x *Spot) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Spot.ProtoReflect.Descriptor instead.
 func (*Spot) Descriptor() ([]byte, []int) {
-	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{52}
+	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *Spot) GetId() string {
@@ -4522,7 +3862,7 @@ type Dot struct {
 
 func (x *Dot) Reset() {
 	*x = Dot{}
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[53]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4534,7 +3874,7 @@ func (x *Dot) String() string {
 func (*Dot) ProtoMessage() {}
 
 func (x *Dot) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[53]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4547,7 +3887,7 @@ func (x *Dot) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Dot.ProtoReflect.Descriptor instead.
 func (*Dot) Descriptor() ([]byte, []int) {
-	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{53}
+	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *Dot) GetId() string {
@@ -4604,7 +3944,7 @@ type GetClusterGrowthRequest struct {
 
 func (x *GetClusterGrowthRequest) Reset() {
 	*x = GetClusterGrowthRequest{}
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[54]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4616,7 +3956,7 @@ func (x *GetClusterGrowthRequest) String() string {
 func (*GetClusterGrowthRequest) ProtoMessage() {}
 
 func (x *GetClusterGrowthRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[54]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4629,7 +3969,7 @@ func (x *GetClusterGrowthRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetClusterGrowthRequest.ProtoReflect.Descriptor instead.
 func (*GetClusterGrowthRequest) Descriptor() ([]byte, []int) {
-	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{54}
+	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *GetClusterGrowthRequest) GetScope() *v1.Scope {
@@ -4673,7 +4013,7 @@ type ClusterGrowth struct {
 
 func (x *ClusterGrowth) Reset() {
 	*x = ClusterGrowth{}
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[55]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4685,7 +4025,7 @@ func (x *ClusterGrowth) String() string {
 func (*ClusterGrowth) ProtoMessage() {}
 
 func (x *ClusterGrowth) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[55]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4698,7 +4038,7 @@ func (x *ClusterGrowth) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClusterGrowth.ProtoReflect.Descriptor instead.
 func (*ClusterGrowth) Descriptor() ([]byte, []int) {
-	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{55}
+	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *ClusterGrowth) GetStep() Step {
@@ -4749,7 +4089,7 @@ type Growth struct {
 
 func (x *Growth) Reset() {
 	*x = Growth{}
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[56]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4761,7 +4101,7 @@ func (x *Growth) String() string {
 func (*Growth) ProtoMessage() {}
 
 func (x *Growth) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[56]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4774,7 +4114,7 @@ func (x *Growth) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Growth.ProtoReflect.Descriptor instead.
 func (*Growth) Descriptor() ([]byte, []int) {
-	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{56}
+	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *Growth) GetId() string {
@@ -4822,7 +4162,7 @@ type GetClusterLevelsRequest struct {
 
 func (x *GetClusterLevelsRequest) Reset() {
 	*x = GetClusterLevelsRequest{}
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[57]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4834,7 +4174,7 @@ func (x *GetClusterLevelsRequest) String() string {
 func (*GetClusterLevelsRequest) ProtoMessage() {}
 
 func (x *GetClusterLevelsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[57]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4847,7 +4187,7 @@ func (x *GetClusterLevelsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetClusterLevelsRequest.ProtoReflect.Descriptor instead.
 func (*GetClusterLevelsRequest) Descriptor() ([]byte, []int) {
-	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{57}
+	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *GetClusterLevelsRequest) GetScope() *v1.Scope {
@@ -4876,7 +4216,7 @@ type ClusterLevels struct {
 
 func (x *ClusterLevels) Reset() {
 	*x = ClusterLevels{}
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[58]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4888,7 +4228,7 @@ func (x *ClusterLevels) String() string {
 func (*ClusterLevels) ProtoMessage() {}
 
 func (x *ClusterLevels) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[58]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4901,7 +4241,7 @@ func (x *ClusterLevels) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClusterLevels.ProtoReflect.Descriptor instead.
 func (*ClusterLevels) Descriptor() ([]byte, []int) {
-	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{58}
+	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *ClusterLevels) GetTrials() []*Trial {
@@ -4943,7 +4283,7 @@ type Trial struct {
 
 func (x *Trial) Reset() {
 	*x = Trial{}
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[59]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4955,7 +4295,7 @@ func (x *Trial) String() string {
 func (*Trial) ProtoMessage() {}
 
 func (x *Trial) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[59]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4968,7 +4308,7 @@ func (x *Trial) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Trial.ProtoReflect.Descriptor instead.
 func (*Trial) Descriptor() ([]byte, []int) {
-	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{59}
+	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *Trial) GetTopics() int32 {
@@ -4996,7 +4336,7 @@ type Level struct {
 
 func (x *Level) Reset() {
 	*x = Level{}
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[60]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5008,7 +4348,7 @@ func (x *Level) String() string {
 func (*Level) ProtoMessage() {}
 
 func (x *Level) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[60]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5021,7 +4361,7 @@ func (x *Level) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Level.ProtoReflect.Descriptor instead.
 func (*Level) Descriptor() ([]byte, []int) {
-	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{60}
+	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *Level) GetTopics() int32 {
@@ -5058,7 +4398,7 @@ type Flow struct {
 
 func (x *Flow) Reset() {
 	*x = Flow{}
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[61]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5070,7 +4410,7 @@ func (x *Flow) String() string {
 func (*Flow) ProtoMessage() {}
 
 func (x *Flow) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[61]
+	mi := &file_argus_clusters_v1_clusters_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5083,7 +4423,7 @@ func (x *Flow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Flow.ProtoReflect.Descriptor instead.
 func (*Flow) Descriptor() ([]byte, []int) {
-	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{61}
+	return file_argus_clusters_v1_clusters_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *Flow) GetLevel() int32 {
@@ -5145,55 +4485,7 @@ const file_argus_clusters_v1_clusters_proto_rawDesc = "" +
 	"\x05about\x18\x03 \x01(\tR\x05about\x12\x16\n" +
 	"\x06groups\x18\x04 \x01(\x05R\x06groups\x12\x16\n" +
 	"\x06levels\x18\x05 \x01(\x05R\x06levels\x12\x14\n" +
-	"\x05share\x18\x06 \x01(\x01R\x05share\"k\n" +
-	"\x14PlanLabellingRequest\x12,\n" +
-	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12%\n" +
-	"\x0eevery_document\x18\x02 \x01(\bR\reveryDocument\"s\n" +
-	"\rLabellingPlan\x12\x1c\n" +
-	"\tdocuments\x18\x01 \x01(\x05R\tdocuments\x12\x14\n" +
-	"\x05texts\x18\x02 \x01(\x05R\x05texts\x12\x14\n" +
-	"\x05calls\x18\x03 \x01(\x05R\x05calls\x12\x18\n" +
-	"\amissing\x18\x04 \x01(\tR\amissing\"\x88\x02\n" +
-	"\x15StartLabellingRequest\x12,\n" +
-	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x1c\n" +
-	"\tcriterion\x18\x02 \x01(\tR\tcriterion\x12\x16\n" +
-	"\x06groups\x18\x03 \x01(\x05R\x06groups\x12\x16\n" +
-	"\x06labels\x18\x04 \x03(\tR\x06labels\x12%\n" +
-	"\x0eevery_document\x18\x05 \x01(\bR\reveryDocument\x12\x1b\n" +
-	"\tmax_calls\x18\x06 \x01(\x05R\bmaxCalls\x12/\n" +
-	"\x06author\x18\a \x01(\v2\x17.argus.common.v1.AuthorR\x06author\"\x89\x01\n" +
-	"\x16ChangeLabellingRequest\x12,\n" +
-	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x0e\n" +
-	"\x02id\x18\x02 \x01(\tR\x02id\x12\x12\n" +
-	"\x04stop\x18\x03 \x01(\bR\x04stop\x12\x1d\n" +
-	"\n" +
-	"more_calls\x18\x04 \x01(\x05R\tmoreCalls\"V\n" +
-	"\x16DeleteLabellingRequest\x12,\n" +
-	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x0e\n" +
-	"\x02id\x18\x02 \x01(\tR\x02id\"\x19\n" +
-	"\x17DeleteLabellingResponse\"E\n" +
-	"\x15ListLabellingsRequest\x12,\n" +
-	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\"V\n" +
-	"\x16ListLabellingsResponse\x12<\n" +
-	"\n" +
-	"labellings\x18\x01 \x03(\v2\x1c.argus.clusters.v1.LabellingR\n" +
-	"labellings\"\xa6\x03\n" +
-	"\tLabelling\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1c\n" +
-	"\tcriterion\x18\x02 \x01(\tR\tcriterion\x12\x16\n" +
-	"\x06groups\x18\x03 \x01(\x05R\x06groups\x12%\n" +
-	"\x0eevery_document\x18\x04 \x01(\bR\reveryDocument\x12\x1b\n" +
-	"\tmax_calls\x18\x05 \x01(\x05R\bmaxCalls\x12\x14\n" +
-	"\x05calls\x18\x06 \x01(\x05R\x05calls\x12\x14\n" +
-	"\x05texts\x18\a \x01(\x05R\x05texts\x12\x12\n" +
-	"\x04left\x18\b \x01(\x05R\x04left\x12\x16\n" +
-	"\x06labels\x18\t \x01(\x05R\x06labels\x127\n" +
-	"\x05state\x18\n" +
-	" \x01(\x0e2!.argus.clusters.v1.LabellingStateR\x05state\x12\x12\n" +
-	"\x04note\x18\v \x01(\tR\x04note\x12/\n" +
-	"\x06author\x18\f \x01(\v2\x17.argus.common.v1.AuthorR\x06author\x129\n" +
-	"\n" +
-	"created_at\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"T\n" +
+	"\x05share\x18\x06 \x01(\x01R\x05share\"T\n" +
 	"\bMeasures\x12\x16\n" +
 	"\x06spread\x18\x01 \x01(\x01R\x06spread\x12\x10\n" +
 	"\x03gap\x18\x02 \x01(\x01R\x03gap\x12\x1e\n" +
@@ -5523,7 +4815,7 @@ const file_argus_clusters_v1_clusters_proto_rawDesc = "" +
 	"\x10KIND_UNSPECIFIED\x10\x00\x12\x10\n" +
 	"\fKIND_PATTERN\x10\x01\x12\x0e\n" +
 	"\n" +
-	"KIND_TOPIC\x10\x02*b\n" +
+	"KIND_TOPIC\x10\x02*T\n" +
 	"\x02By\x12\x12\n" +
 	"\x0eBY_UNSPECIFIED\x10\x00\x12\x0e\n" +
 	"\n" +
@@ -5531,13 +4823,7 @@ const file_argus_clusters_v1_clusters_proto_rawDesc = "" +
 	"\bBY_WORDS\x10\x02\x12\f\n" +
 	"\bBY_FIELD\x10\x03\x12\x0e\n" +
 	"\n" +
-	"BY_SUBJECT\x10\x04\x12\f\n" +
-	"\bBY_LABEL\x10\x05*\x85\x01\n" +
-	"\x0eLabellingState\x12\x1f\n" +
-	"\x1bLABELLING_STATE_UNSPECIFIED\x10\x00\x12\x1b\n" +
-	"\x17LABELLING_STATE_RUNNING\x10\x01\x12\x18\n" +
-	"\x14LABELLING_STATE_DONE\x10\x02\x12\x1b\n" +
-	"\x17LABELLING_STATE_STOPPED\x10\x03*<\n" +
+	"BY_SUBJECT\x10\x04*<\n" +
 	"\x04Rest\x12\x14\n" +
 	"\x10REST_UNSPECIFIED\x10\x00\x12\r\n" +
 	"\tREST_NONE\x10\x01\x12\x0f\n" +
@@ -5559,7 +4845,8 @@ const file_argus_clusters_v1_clusters_proto_rawDesc = "" +
 	"\tSTEP_WEEK\x10\x03\x12\x0e\n" +
 	"\n" +
 	"STEP_MONTH\x10\x04\x12\r\n" +
-	"\tSTEP_YEAR\x10\x052\xd3\x0e\n" +
+	"\tSTEP_YEAR\x10\x052\xf0\n" +
+	"\n" +
 	"\x0fClustersService\x12Q\n" +
 	"\vGetClusters\x12%.argus.clusters.v1.GetClustersRequest\x1a\x1b.argus.clusters.v1.Clusters\x12N\n" +
 	"\n" +
@@ -5577,12 +4864,7 @@ const file_argus_clusters_v1_clusters_proto_rawDesc = "" +
 	"\rGetClusterMap\x12'.argus.clusters.v1.GetClusterMapRequest\x1a\x1d.argus.clusters.v1.ClusterMap\x12`\n" +
 	"\x10GetClusterGrowth\x12*.argus.clusters.v1.GetClusterGrowthRequest\x1a .argus.clusters.v1.ClusterGrowth\x12`\n" +
 	"\x10GetClusterLevels\x12*.argus.clusters.v1.GetClusterLevelsRequest\x1a .argus.clusters.v1.ClusterLevels\x12q\n" +
-	"\x12ListClusterSources\x12,.argus.clusters.v1.ListClusterSourcesRequest\x1a-.argus.clusters.v1.ListClusterSourcesResponse\x12Z\n" +
-	"\rPlanLabelling\x12'.argus.clusters.v1.PlanLabellingRequest\x1a .argus.clusters.v1.LabellingPlan\x12X\n" +
-	"\x0eStartLabelling\x12(.argus.clusters.v1.StartLabellingRequest\x1a\x1c.argus.clusters.v1.Labelling\x12Z\n" +
-	"\x0fChangeLabelling\x12).argus.clusters.v1.ChangeLabellingRequest\x1a\x1c.argus.clusters.v1.Labelling\x12h\n" +
-	"\x0fDeleteLabelling\x12).argus.clusters.v1.DeleteLabellingRequest\x1a*.argus.clusters.v1.DeleteLabellingResponse\x12e\n" +
-	"\x0eListLabellings\x12(.argus.clusters.v1.ListLabellingsRequest\x1a).argus.clusters.v1.ListLabellingsResponseBSZQgithub.com/gstamatakis95/argus-knowledge-base/gen/go/argus/clusters/v1;clustersv1b\x06proto3"
+	"\x12ListClusterSources\x12,.argus.clusters.v1.ListClusterSourcesRequest\x1a-.argus.clusters.v1.ListClusterSourcesResponseBSZQgithub.com/gstamatakis95/argus-knowledge-base/gen/go/argus/clusters/v1;clustersv1b\x06proto3"
 
 var (
 	file_argus_clusters_v1_clusters_proto_rawDescOnce sync.Once
@@ -5596,229 +4878,199 @@ func file_argus_clusters_v1_clusters_proto_rawDescGZIP() []byte {
 	return file_argus_clusters_v1_clusters_proto_rawDescData
 }
 
-var file_argus_clusters_v1_clusters_proto_enumTypes = make([]protoimpl.EnumInfo, 7)
-var file_argus_clusters_v1_clusters_proto_msgTypes = make([]protoimpl.MessageInfo, 62)
+var file_argus_clusters_v1_clusters_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
+var file_argus_clusters_v1_clusters_proto_msgTypes = make([]protoimpl.MessageInfo, 53)
 var file_argus_clusters_v1_clusters_proto_goTypes = []any{
 	(Kind)(0),                          // 0: argus.clusters.v1.Kind
 	(By)(0),                            // 1: argus.clusters.v1.By
-	(LabellingState)(0),                // 2: argus.clusters.v1.LabellingState
-	(Rest)(0),                          // 3: argus.clusters.v1.Rest
-	(Advice)(0),                        // 4: argus.clusters.v1.Advice
-	(Trend)(0),                         // 5: argus.clusters.v1.Trend
-	(Step)(0),                          // 6: argus.clusters.v1.Step
-	(*View)(nil),                       // 7: argus.clusters.v1.View
-	(*Inside)(nil),                     // 8: argus.clusters.v1.Inside
-	(*ListClusterSourcesRequest)(nil),  // 9: argus.clusters.v1.ListClusterSourcesRequest
-	(*ListClusterSourcesResponse)(nil), // 10: argus.clusters.v1.ListClusterSourcesResponse
-	(*Source)(nil),                     // 11: argus.clusters.v1.Source
-	(*Choice)(nil),                     // 12: argus.clusters.v1.Choice
-	(*PlanLabellingRequest)(nil),       // 13: argus.clusters.v1.PlanLabellingRequest
-	(*LabellingPlan)(nil),              // 14: argus.clusters.v1.LabellingPlan
-	(*StartLabellingRequest)(nil),      // 15: argus.clusters.v1.StartLabellingRequest
-	(*ChangeLabellingRequest)(nil),     // 16: argus.clusters.v1.ChangeLabellingRequest
-	(*DeleteLabellingRequest)(nil),     // 17: argus.clusters.v1.DeleteLabellingRequest
-	(*DeleteLabellingResponse)(nil),    // 18: argus.clusters.v1.DeleteLabellingResponse
-	(*ListLabellingsRequest)(nil),      // 19: argus.clusters.v1.ListLabellingsRequest
-	(*ListLabellingsResponse)(nil),     // 20: argus.clusters.v1.ListLabellingsResponse
-	(*Labelling)(nil),                  // 21: argus.clusters.v1.Labelling
-	(*Measures)(nil),                   // 22: argus.clusters.v1.Measures
-	(*GetClustersRequest)(nil),         // 23: argus.clusters.v1.GetClustersRequest
-	(*Clusters)(nil),                   // 24: argus.clusters.v1.Clusters
-	(*Reading)(nil),                    // 25: argus.clusters.v1.Reading
-	(*Topic)(nil),                      // 26: argus.clusters.v1.Topic
-	(*Pattern)(nil),                    // 27: argus.clusters.v1.Pattern
-	(*GetClusterRequest)(nil),          // 28: argus.clusters.v1.GetClusterRequest
-	(*Cluster)(nil),                    // 29: argus.clusters.v1.Cluster
-	(*Document)(nil),                   // 30: argus.clusters.v1.Document
-	(*Word)(nil),                       // 31: argus.clusters.v1.Word
-	(*Piece)(nil),                      // 32: argus.clusters.v1.Piece
-	(*Difference)(nil),                 // 33: argus.clusters.v1.Difference
-	(*Value)(nil),                      // 34: argus.clusters.v1.Value
-	(*LinkClass)(nil),                  // 35: argus.clusters.v1.LinkClass
-	(*PinClusterRequest)(nil),          // 36: argus.clusters.v1.PinClusterRequest
-	(*Pin)(nil),                        // 37: argus.clusters.v1.Pin
-	(*UnpinClusterRequest)(nil),        // 38: argus.clusters.v1.UnpinClusterRequest
-	(*UnpinClusterResponse)(nil),       // 39: argus.clusters.v1.UnpinClusterResponse
-	(*ChangePinRequest)(nil),           // 40: argus.clusters.v1.ChangePinRequest
-	(*ReadPatternRequest)(nil),         // 41: argus.clusters.v1.ReadPatternRequest
-	(*FindClustersRequest)(nil),        // 42: argus.clusters.v1.FindClustersRequest
-	(*FindClustersResponse)(nil),       // 43: argus.clusters.v1.FindClustersResponse
-	(*Follows)(nil),                    // 44: argus.clusters.v1.Follows
-	(*ExplainClusterRequest)(nil),      // 45: argus.clusters.v1.ExplainClusterRequest
-	(*Explanation)(nil),                // 46: argus.clusters.v1.Explanation
-	(*CheckClustersRequest)(nil),       // 47: argus.clusters.v1.CheckClustersRequest
-	(*CheckClustersResponse)(nil),      // 48: argus.clusters.v1.CheckClustersResponse
-	(*Suggestion)(nil),                 // 49: argus.clusters.v1.Suggestion
-	(*RegroupClustersRequest)(nil),     // 50: argus.clusters.v1.RegroupClustersRequest
-	(*RegroupClustersResponse)(nil),    // 51: argus.clusters.v1.RegroupClustersResponse
-	(*Regrouped)(nil),                  // 52: argus.clusters.v1.Regrouped
-	(*Part)(nil),                       // 53: argus.clusters.v1.Part
-	(*GetClusterNewsRequest)(nil),      // 54: argus.clusters.v1.GetClusterNewsRequest
-	(*ClusterNews)(nil),                // 55: argus.clusters.v1.ClusterNews
-	(*News)(nil),                       // 56: argus.clusters.v1.News
-	(*GetClusterMapRequest)(nil),       // 57: argus.clusters.v1.GetClusterMapRequest
-	(*ClusterMap)(nil),                 // 58: argus.clusters.v1.ClusterMap
-	(*Spot)(nil),                       // 59: argus.clusters.v1.Spot
-	(*Dot)(nil),                        // 60: argus.clusters.v1.Dot
-	(*GetClusterGrowthRequest)(nil),    // 61: argus.clusters.v1.GetClusterGrowthRequest
-	(*ClusterGrowth)(nil),              // 62: argus.clusters.v1.ClusterGrowth
-	(*Growth)(nil),                     // 63: argus.clusters.v1.Growth
-	(*GetClusterLevelsRequest)(nil),    // 64: argus.clusters.v1.GetClusterLevelsRequest
-	(*ClusterLevels)(nil),              // 65: argus.clusters.v1.ClusterLevels
-	(*Trial)(nil),                      // 66: argus.clusters.v1.Trial
-	(*Level)(nil),                      // 67: argus.clusters.v1.Level
-	(*Flow)(nil),                       // 68: argus.clusters.v1.Flow
-	(*v1.Scope)(nil),                   // 69: argus.common.v1.Scope
-	(*v1.Author)(nil),                  // 70: argus.common.v1.Author
-	(*timestamppb.Timestamp)(nil),      // 71: google.protobuf.Timestamp
+	(Rest)(0),                          // 2: argus.clusters.v1.Rest
+	(Advice)(0),                        // 3: argus.clusters.v1.Advice
+	(Trend)(0),                         // 4: argus.clusters.v1.Trend
+	(Step)(0),                          // 5: argus.clusters.v1.Step
+	(*View)(nil),                       // 6: argus.clusters.v1.View
+	(*Inside)(nil),                     // 7: argus.clusters.v1.Inside
+	(*ListClusterSourcesRequest)(nil),  // 8: argus.clusters.v1.ListClusterSourcesRequest
+	(*ListClusterSourcesResponse)(nil), // 9: argus.clusters.v1.ListClusterSourcesResponse
+	(*Source)(nil),                     // 10: argus.clusters.v1.Source
+	(*Choice)(nil),                     // 11: argus.clusters.v1.Choice
+	(*Measures)(nil),                   // 12: argus.clusters.v1.Measures
+	(*GetClustersRequest)(nil),         // 13: argus.clusters.v1.GetClustersRequest
+	(*Clusters)(nil),                   // 14: argus.clusters.v1.Clusters
+	(*Reading)(nil),                    // 15: argus.clusters.v1.Reading
+	(*Topic)(nil),                      // 16: argus.clusters.v1.Topic
+	(*Pattern)(nil),                    // 17: argus.clusters.v1.Pattern
+	(*GetClusterRequest)(nil),          // 18: argus.clusters.v1.GetClusterRequest
+	(*Cluster)(nil),                    // 19: argus.clusters.v1.Cluster
+	(*Document)(nil),                   // 20: argus.clusters.v1.Document
+	(*Word)(nil),                       // 21: argus.clusters.v1.Word
+	(*Piece)(nil),                      // 22: argus.clusters.v1.Piece
+	(*Difference)(nil),                 // 23: argus.clusters.v1.Difference
+	(*Value)(nil),                      // 24: argus.clusters.v1.Value
+	(*LinkClass)(nil),                  // 25: argus.clusters.v1.LinkClass
+	(*PinClusterRequest)(nil),          // 26: argus.clusters.v1.PinClusterRequest
+	(*Pin)(nil),                        // 27: argus.clusters.v1.Pin
+	(*UnpinClusterRequest)(nil),        // 28: argus.clusters.v1.UnpinClusterRequest
+	(*UnpinClusterResponse)(nil),       // 29: argus.clusters.v1.UnpinClusterResponse
+	(*ChangePinRequest)(nil),           // 30: argus.clusters.v1.ChangePinRequest
+	(*ReadPatternRequest)(nil),         // 31: argus.clusters.v1.ReadPatternRequest
+	(*FindClustersRequest)(nil),        // 32: argus.clusters.v1.FindClustersRequest
+	(*FindClustersResponse)(nil),       // 33: argus.clusters.v1.FindClustersResponse
+	(*Follows)(nil),                    // 34: argus.clusters.v1.Follows
+	(*ExplainClusterRequest)(nil),      // 35: argus.clusters.v1.ExplainClusterRequest
+	(*Explanation)(nil),                // 36: argus.clusters.v1.Explanation
+	(*CheckClustersRequest)(nil),       // 37: argus.clusters.v1.CheckClustersRequest
+	(*CheckClustersResponse)(nil),      // 38: argus.clusters.v1.CheckClustersResponse
+	(*Suggestion)(nil),                 // 39: argus.clusters.v1.Suggestion
+	(*RegroupClustersRequest)(nil),     // 40: argus.clusters.v1.RegroupClustersRequest
+	(*RegroupClustersResponse)(nil),    // 41: argus.clusters.v1.RegroupClustersResponse
+	(*Regrouped)(nil),                  // 42: argus.clusters.v1.Regrouped
+	(*Part)(nil),                       // 43: argus.clusters.v1.Part
+	(*GetClusterNewsRequest)(nil),      // 44: argus.clusters.v1.GetClusterNewsRequest
+	(*ClusterNews)(nil),                // 45: argus.clusters.v1.ClusterNews
+	(*News)(nil),                       // 46: argus.clusters.v1.News
+	(*GetClusterMapRequest)(nil),       // 47: argus.clusters.v1.GetClusterMapRequest
+	(*ClusterMap)(nil),                 // 48: argus.clusters.v1.ClusterMap
+	(*Spot)(nil),                       // 49: argus.clusters.v1.Spot
+	(*Dot)(nil),                        // 50: argus.clusters.v1.Dot
+	(*GetClusterGrowthRequest)(nil),    // 51: argus.clusters.v1.GetClusterGrowthRequest
+	(*ClusterGrowth)(nil),              // 52: argus.clusters.v1.ClusterGrowth
+	(*Growth)(nil),                     // 53: argus.clusters.v1.Growth
+	(*GetClusterLevelsRequest)(nil),    // 54: argus.clusters.v1.GetClusterLevelsRequest
+	(*ClusterLevels)(nil),              // 55: argus.clusters.v1.ClusterLevels
+	(*Trial)(nil),                      // 56: argus.clusters.v1.Trial
+	(*Level)(nil),                      // 57: argus.clusters.v1.Level
+	(*Flow)(nil),                       // 58: argus.clusters.v1.Flow
+	(*v1.Scope)(nil),                   // 59: argus.common.v1.Scope
+	(*v1.Author)(nil),                  // 60: argus.common.v1.Author
+	(*timestamppb.Timestamp)(nil),      // 61: google.protobuf.Timestamp
 }
 var file_argus_clusters_v1_clusters_proto_depIdxs = []int32{
 	1,   // 0: argus.clusters.v1.View.by:type_name -> argus.clusters.v1.By
-	8,   // 1: argus.clusters.v1.View.inside:type_name -> argus.clusters.v1.Inside
+	7,   // 1: argus.clusters.v1.View.inside:type_name -> argus.clusters.v1.Inside
 	1,   // 2: argus.clusters.v1.Inside.by:type_name -> argus.clusters.v1.By
-	69,  // 3: argus.clusters.v1.ListClusterSourcesRequest.scope:type_name -> argus.common.v1.Scope
-	11,  // 4: argus.clusters.v1.ListClusterSourcesResponse.sources:type_name -> argus.clusters.v1.Source
+	59,  // 3: argus.clusters.v1.ListClusterSourcesRequest.scope:type_name -> argus.common.v1.Scope
+	10,  // 4: argus.clusters.v1.ListClusterSourcesResponse.sources:type_name -> argus.clusters.v1.Source
 	1,   // 5: argus.clusters.v1.Source.by:type_name -> argus.clusters.v1.By
-	12,  // 6: argus.clusters.v1.Source.choices:type_name -> argus.clusters.v1.Choice
-	69,  // 7: argus.clusters.v1.PlanLabellingRequest.scope:type_name -> argus.common.v1.Scope
-	69,  // 8: argus.clusters.v1.StartLabellingRequest.scope:type_name -> argus.common.v1.Scope
-	70,  // 9: argus.clusters.v1.StartLabellingRequest.author:type_name -> argus.common.v1.Author
-	69,  // 10: argus.clusters.v1.ChangeLabellingRequest.scope:type_name -> argus.common.v1.Scope
-	69,  // 11: argus.clusters.v1.DeleteLabellingRequest.scope:type_name -> argus.common.v1.Scope
-	69,  // 12: argus.clusters.v1.ListLabellingsRequest.scope:type_name -> argus.common.v1.Scope
-	21,  // 13: argus.clusters.v1.ListLabellingsResponse.labellings:type_name -> argus.clusters.v1.Labelling
-	2,   // 14: argus.clusters.v1.Labelling.state:type_name -> argus.clusters.v1.LabellingState
-	70,  // 15: argus.clusters.v1.Labelling.author:type_name -> argus.common.v1.Author
-	71,  // 16: argus.clusters.v1.Labelling.created_at:type_name -> google.protobuf.Timestamp
-	69,  // 17: argus.clusters.v1.GetClustersRequest.scope:type_name -> argus.common.v1.Scope
-	7,   // 18: argus.clusters.v1.GetClustersRequest.view:type_name -> argus.clusters.v1.View
-	7,   // 19: argus.clusters.v1.Clusters.view:type_name -> argus.clusters.v1.View
-	26,  // 20: argus.clusters.v1.Clusters.topics:type_name -> argus.clusters.v1.Topic
-	22,  // 21: argus.clusters.v1.Clusters.topic_measures:type_name -> argus.clusters.v1.Measures
-	22,  // 22: argus.clusters.v1.Clusters.pattern_measures:type_name -> argus.clusters.v1.Measures
-	25,  // 23: argus.clusters.v1.Clusters.reading:type_name -> argus.clusters.v1.Reading
-	37,  // 24: argus.clusters.v1.Clusters.pins:type_name -> argus.clusters.v1.Pin
-	25,  // 25: argus.clusters.v1.Clusters.naming:type_name -> argus.clusters.v1.Reading
-	22,  // 26: argus.clusters.v1.Topic.measures:type_name -> argus.clusters.v1.Measures
-	27,  // 27: argus.clusters.v1.Topic.patterns:type_name -> argus.clusters.v1.Pattern
-	3,   // 28: argus.clusters.v1.Topic.rest:type_name -> argus.clusters.v1.Rest
-	22,  // 29: argus.clusters.v1.Pattern.measures:type_name -> argus.clusters.v1.Measures
-	69,  // 30: argus.clusters.v1.GetClusterRequest.scope:type_name -> argus.common.v1.Scope
-	7,   // 31: argus.clusters.v1.GetClusterRequest.view:type_name -> argus.clusters.v1.View
-	0,   // 32: argus.clusters.v1.Cluster.kind:type_name -> argus.clusters.v1.Kind
-	22,  // 33: argus.clusters.v1.Cluster.measures:type_name -> argus.clusters.v1.Measures
-	30,  // 34: argus.clusters.v1.Cluster.listed:type_name -> argus.clusters.v1.Document
-	33,  // 35: argus.clusters.v1.Cluster.differences:type_name -> argus.clusters.v1.Difference
-	35,  // 36: argus.clusters.v1.Cluster.classes:type_name -> argus.clusters.v1.LinkClass
-	37,  // 37: argus.clusters.v1.Cluster.pin:type_name -> argus.clusters.v1.Pin
-	31,  // 38: argus.clusters.v1.Cluster.telling:type_name -> argus.clusters.v1.Word
-	3,   // 39: argus.clusters.v1.Cluster.rest:type_name -> argus.clusters.v1.Rest
-	7,   // 40: argus.clusters.v1.Cluster.view:type_name -> argus.clusters.v1.View
-	32,  // 41: argus.clusters.v1.Cluster.example:type_name -> argus.clusters.v1.Piece
-	34,  // 42: argus.clusters.v1.Difference.values:type_name -> argus.clusters.v1.Value
-	69,  // 43: argus.clusters.v1.PinClusterRequest.scope:type_name -> argus.common.v1.Scope
-	7,   // 44: argus.clusters.v1.PinClusterRequest.view:type_name -> argus.clusters.v1.View
-	70,  // 45: argus.clusters.v1.PinClusterRequest.author:type_name -> argus.common.v1.Author
-	0,   // 46: argus.clusters.v1.Pin.kind:type_name -> argus.clusters.v1.Kind
-	70,  // 47: argus.clusters.v1.Pin.author:type_name -> argus.common.v1.Author
-	71,  // 48: argus.clusters.v1.Pin.pinned_at:type_name -> google.protobuf.Timestamp
-	69,  // 49: argus.clusters.v1.UnpinClusterRequest.scope:type_name -> argus.common.v1.Scope
-	70,  // 50: argus.clusters.v1.UnpinClusterRequest.author:type_name -> argus.common.v1.Author
-	69,  // 51: argus.clusters.v1.ChangePinRequest.scope:type_name -> argus.common.v1.Scope
-	70,  // 52: argus.clusters.v1.ChangePinRequest.author:type_name -> argus.common.v1.Author
-	69,  // 53: argus.clusters.v1.ReadPatternRequest.scope:type_name -> argus.common.v1.Scope
-	70,  // 54: argus.clusters.v1.ReadPatternRequest.author:type_name -> argus.common.v1.Author
-	69,  // 55: argus.clusters.v1.FindClustersRequest.scope:type_name -> argus.common.v1.Scope
-	44,  // 56: argus.clusters.v1.FindClustersResponse.patterns:type_name -> argus.clusters.v1.Follows
-	69,  // 57: argus.clusters.v1.ExplainClusterRequest.scope:type_name -> argus.common.v1.Scope
-	7,   // 58: argus.clusters.v1.ExplainClusterRequest.view:type_name -> argus.clusters.v1.View
-	30,  // 59: argus.clusters.v1.Explanation.read:type_name -> argus.clusters.v1.Document
-	69,  // 60: argus.clusters.v1.CheckClustersRequest.scope:type_name -> argus.common.v1.Scope
-	7,   // 61: argus.clusters.v1.CheckClustersRequest.view:type_name -> argus.clusters.v1.View
-	49,  // 62: argus.clusters.v1.CheckClustersResponse.suggestions:type_name -> argus.clusters.v1.Suggestion
-	4,   // 63: argus.clusters.v1.Suggestion.advice:type_name -> argus.clusters.v1.Advice
-	0,   // 64: argus.clusters.v1.Suggestion.kind:type_name -> argus.clusters.v1.Kind
-	30,  // 65: argus.clusters.v1.Suggestion.misfits:type_name -> argus.clusters.v1.Document
-	69,  // 66: argus.clusters.v1.RegroupClustersRequest.scope:type_name -> argus.common.v1.Scope
-	7,   // 67: argus.clusters.v1.RegroupClustersRequest.view:type_name -> argus.clusters.v1.View
-	7,   // 68: argus.clusters.v1.RegroupClustersResponse.view:type_name -> argus.clusters.v1.View
-	52,  // 69: argus.clusters.v1.RegroupClustersResponse.groups:type_name -> argus.clusters.v1.Regrouped
-	53,  // 70: argus.clusters.v1.RegroupClustersResponse.rest:type_name -> argus.clusters.v1.Part
-	53,  // 71: argus.clusters.v1.Regrouped.topics:type_name -> argus.clusters.v1.Part
-	69,  // 72: argus.clusters.v1.GetClusterNewsRequest.scope:type_name -> argus.common.v1.Scope
-	7,   // 73: argus.clusters.v1.GetClusterNewsRequest.view:type_name -> argus.clusters.v1.View
-	71,  // 74: argus.clusters.v1.GetClusterNewsRequest.since:type_name -> google.protobuf.Timestamp
-	71,  // 75: argus.clusters.v1.ClusterNews.since:type_name -> google.protobuf.Timestamp
-	71,  // 76: argus.clusters.v1.ClusterNews.before:type_name -> google.protobuf.Timestamp
-	56,  // 77: argus.clusters.v1.ClusterNews.news:type_name -> argus.clusters.v1.News
-	5,   // 78: argus.clusters.v1.News.trend:type_name -> argus.clusters.v1.Trend
-	0,   // 79: argus.clusters.v1.News.kind:type_name -> argus.clusters.v1.Kind
-	69,  // 80: argus.clusters.v1.GetClusterMapRequest.scope:type_name -> argus.common.v1.Scope
-	7,   // 81: argus.clusters.v1.GetClusterMapRequest.view:type_name -> argus.clusters.v1.View
-	7,   // 82: argus.clusters.v1.ClusterMap.view:type_name -> argus.clusters.v1.View
-	59,  // 83: argus.clusters.v1.ClusterMap.spots:type_name -> argus.clusters.v1.Spot
-	60,  // 84: argus.clusters.v1.ClusterMap.dots:type_name -> argus.clusters.v1.Dot
-	0,   // 85: argus.clusters.v1.Spot.kind:type_name -> argus.clusters.v1.Kind
-	22,  // 86: argus.clusters.v1.Spot.measures:type_name -> argus.clusters.v1.Measures
-	59,  // 87: argus.clusters.v1.Spot.patterns:type_name -> argus.clusters.v1.Spot
-	69,  // 88: argus.clusters.v1.GetClusterGrowthRequest.scope:type_name -> argus.common.v1.Scope
-	7,   // 89: argus.clusters.v1.GetClusterGrowthRequest.view:type_name -> argus.clusters.v1.View
-	71,  // 90: argus.clusters.v1.GetClusterGrowthRequest.since:type_name -> google.protobuf.Timestamp
-	6,   // 91: argus.clusters.v1.ClusterGrowth.step:type_name -> argus.clusters.v1.Step
-	71,  // 92: argus.clusters.v1.ClusterGrowth.starts:type_name -> google.protobuf.Timestamp
-	63,  // 93: argus.clusters.v1.ClusterGrowth.growth:type_name -> argus.clusters.v1.Growth
-	0,   // 94: argus.clusters.v1.Growth.kind:type_name -> argus.clusters.v1.Kind
-	69,  // 95: argus.clusters.v1.GetClusterLevelsRequest.scope:type_name -> argus.common.v1.Scope
-	7,   // 96: argus.clusters.v1.GetClusterLevelsRequest.view:type_name -> argus.clusters.v1.View
-	66,  // 97: argus.clusters.v1.ClusterLevels.trials:type_name -> argus.clusters.v1.Trial
-	67,  // 98: argus.clusters.v1.ClusterLevels.levels:type_name -> argus.clusters.v1.Level
-	68,  // 99: argus.clusters.v1.ClusterLevels.flows:type_name -> argus.clusters.v1.Flow
-	53,  // 100: argus.clusters.v1.Level.groups:type_name -> argus.clusters.v1.Part
-	23,  // 101: argus.clusters.v1.ClustersService.GetClusters:input_type -> argus.clusters.v1.GetClustersRequest
-	28,  // 102: argus.clusters.v1.ClustersService.GetCluster:input_type -> argus.clusters.v1.GetClusterRequest
-	36,  // 103: argus.clusters.v1.ClustersService.PinCluster:input_type -> argus.clusters.v1.PinClusterRequest
-	38,  // 104: argus.clusters.v1.ClustersService.UnpinCluster:input_type -> argus.clusters.v1.UnpinClusterRequest
-	40,  // 105: argus.clusters.v1.ClustersService.ChangePin:input_type -> argus.clusters.v1.ChangePinRequest
-	41,  // 106: argus.clusters.v1.ClustersService.ReadPattern:input_type -> argus.clusters.v1.ReadPatternRequest
-	42,  // 107: argus.clusters.v1.ClustersService.FindClusters:input_type -> argus.clusters.v1.FindClustersRequest
-	45,  // 108: argus.clusters.v1.ClustersService.ExplainCluster:input_type -> argus.clusters.v1.ExplainClusterRequest
-	47,  // 109: argus.clusters.v1.ClustersService.CheckClusters:input_type -> argus.clusters.v1.CheckClustersRequest
-	50,  // 110: argus.clusters.v1.ClustersService.RegroupClusters:input_type -> argus.clusters.v1.RegroupClustersRequest
-	54,  // 111: argus.clusters.v1.ClustersService.GetClusterNews:input_type -> argus.clusters.v1.GetClusterNewsRequest
-	57,  // 112: argus.clusters.v1.ClustersService.GetClusterMap:input_type -> argus.clusters.v1.GetClusterMapRequest
-	61,  // 113: argus.clusters.v1.ClustersService.GetClusterGrowth:input_type -> argus.clusters.v1.GetClusterGrowthRequest
-	64,  // 114: argus.clusters.v1.ClustersService.GetClusterLevels:input_type -> argus.clusters.v1.GetClusterLevelsRequest
-	9,   // 115: argus.clusters.v1.ClustersService.ListClusterSources:input_type -> argus.clusters.v1.ListClusterSourcesRequest
-	13,  // 116: argus.clusters.v1.ClustersService.PlanLabelling:input_type -> argus.clusters.v1.PlanLabellingRequest
-	15,  // 117: argus.clusters.v1.ClustersService.StartLabelling:input_type -> argus.clusters.v1.StartLabellingRequest
-	16,  // 118: argus.clusters.v1.ClustersService.ChangeLabelling:input_type -> argus.clusters.v1.ChangeLabellingRequest
-	17,  // 119: argus.clusters.v1.ClustersService.DeleteLabelling:input_type -> argus.clusters.v1.DeleteLabellingRequest
-	19,  // 120: argus.clusters.v1.ClustersService.ListLabellings:input_type -> argus.clusters.v1.ListLabellingsRequest
-	24,  // 121: argus.clusters.v1.ClustersService.GetClusters:output_type -> argus.clusters.v1.Clusters
-	29,  // 122: argus.clusters.v1.ClustersService.GetCluster:output_type -> argus.clusters.v1.Cluster
-	37,  // 123: argus.clusters.v1.ClustersService.PinCluster:output_type -> argus.clusters.v1.Pin
-	39,  // 124: argus.clusters.v1.ClustersService.UnpinCluster:output_type -> argus.clusters.v1.UnpinClusterResponse
-	37,  // 125: argus.clusters.v1.ClustersService.ChangePin:output_type -> argus.clusters.v1.Pin
-	37,  // 126: argus.clusters.v1.ClustersService.ReadPattern:output_type -> argus.clusters.v1.Pin
-	43,  // 127: argus.clusters.v1.ClustersService.FindClusters:output_type -> argus.clusters.v1.FindClustersResponse
-	46,  // 128: argus.clusters.v1.ClustersService.ExplainCluster:output_type -> argus.clusters.v1.Explanation
-	48,  // 129: argus.clusters.v1.ClustersService.CheckClusters:output_type -> argus.clusters.v1.CheckClustersResponse
-	51,  // 130: argus.clusters.v1.ClustersService.RegroupClusters:output_type -> argus.clusters.v1.RegroupClustersResponse
-	55,  // 131: argus.clusters.v1.ClustersService.GetClusterNews:output_type -> argus.clusters.v1.ClusterNews
-	58,  // 132: argus.clusters.v1.ClustersService.GetClusterMap:output_type -> argus.clusters.v1.ClusterMap
-	62,  // 133: argus.clusters.v1.ClustersService.GetClusterGrowth:output_type -> argus.clusters.v1.ClusterGrowth
-	65,  // 134: argus.clusters.v1.ClustersService.GetClusterLevels:output_type -> argus.clusters.v1.ClusterLevels
-	10,  // 135: argus.clusters.v1.ClustersService.ListClusterSources:output_type -> argus.clusters.v1.ListClusterSourcesResponse
-	14,  // 136: argus.clusters.v1.ClustersService.PlanLabelling:output_type -> argus.clusters.v1.LabellingPlan
-	21,  // 137: argus.clusters.v1.ClustersService.StartLabelling:output_type -> argus.clusters.v1.Labelling
-	21,  // 138: argus.clusters.v1.ClustersService.ChangeLabelling:output_type -> argus.clusters.v1.Labelling
-	18,  // 139: argus.clusters.v1.ClustersService.DeleteLabelling:output_type -> argus.clusters.v1.DeleteLabellingResponse
-	20,  // 140: argus.clusters.v1.ClustersService.ListLabellings:output_type -> argus.clusters.v1.ListLabellingsResponse
-	121, // [121:141] is the sub-list for method output_type
-	101, // [101:121] is the sub-list for method input_type
-	101, // [101:101] is the sub-list for extension type_name
-	101, // [101:101] is the sub-list for extension extendee
-	0,   // [0:101] is the sub-list for field type_name
+	11,  // 6: argus.clusters.v1.Source.choices:type_name -> argus.clusters.v1.Choice
+	59,  // 7: argus.clusters.v1.GetClustersRequest.scope:type_name -> argus.common.v1.Scope
+	6,   // 8: argus.clusters.v1.GetClustersRequest.view:type_name -> argus.clusters.v1.View
+	6,   // 9: argus.clusters.v1.Clusters.view:type_name -> argus.clusters.v1.View
+	16,  // 10: argus.clusters.v1.Clusters.topics:type_name -> argus.clusters.v1.Topic
+	12,  // 11: argus.clusters.v1.Clusters.topic_measures:type_name -> argus.clusters.v1.Measures
+	12,  // 12: argus.clusters.v1.Clusters.pattern_measures:type_name -> argus.clusters.v1.Measures
+	15,  // 13: argus.clusters.v1.Clusters.reading:type_name -> argus.clusters.v1.Reading
+	27,  // 14: argus.clusters.v1.Clusters.pins:type_name -> argus.clusters.v1.Pin
+	15,  // 15: argus.clusters.v1.Clusters.naming:type_name -> argus.clusters.v1.Reading
+	12,  // 16: argus.clusters.v1.Topic.measures:type_name -> argus.clusters.v1.Measures
+	17,  // 17: argus.clusters.v1.Topic.patterns:type_name -> argus.clusters.v1.Pattern
+	2,   // 18: argus.clusters.v1.Topic.rest:type_name -> argus.clusters.v1.Rest
+	12,  // 19: argus.clusters.v1.Pattern.measures:type_name -> argus.clusters.v1.Measures
+	59,  // 20: argus.clusters.v1.GetClusterRequest.scope:type_name -> argus.common.v1.Scope
+	6,   // 21: argus.clusters.v1.GetClusterRequest.view:type_name -> argus.clusters.v1.View
+	0,   // 22: argus.clusters.v1.Cluster.kind:type_name -> argus.clusters.v1.Kind
+	12,  // 23: argus.clusters.v1.Cluster.measures:type_name -> argus.clusters.v1.Measures
+	20,  // 24: argus.clusters.v1.Cluster.listed:type_name -> argus.clusters.v1.Document
+	23,  // 25: argus.clusters.v1.Cluster.differences:type_name -> argus.clusters.v1.Difference
+	25,  // 26: argus.clusters.v1.Cluster.classes:type_name -> argus.clusters.v1.LinkClass
+	27,  // 27: argus.clusters.v1.Cluster.pin:type_name -> argus.clusters.v1.Pin
+	21,  // 28: argus.clusters.v1.Cluster.telling:type_name -> argus.clusters.v1.Word
+	2,   // 29: argus.clusters.v1.Cluster.rest:type_name -> argus.clusters.v1.Rest
+	6,   // 30: argus.clusters.v1.Cluster.view:type_name -> argus.clusters.v1.View
+	22,  // 31: argus.clusters.v1.Cluster.example:type_name -> argus.clusters.v1.Piece
+	24,  // 32: argus.clusters.v1.Difference.values:type_name -> argus.clusters.v1.Value
+	59,  // 33: argus.clusters.v1.PinClusterRequest.scope:type_name -> argus.common.v1.Scope
+	6,   // 34: argus.clusters.v1.PinClusterRequest.view:type_name -> argus.clusters.v1.View
+	60,  // 35: argus.clusters.v1.PinClusterRequest.author:type_name -> argus.common.v1.Author
+	0,   // 36: argus.clusters.v1.Pin.kind:type_name -> argus.clusters.v1.Kind
+	60,  // 37: argus.clusters.v1.Pin.author:type_name -> argus.common.v1.Author
+	61,  // 38: argus.clusters.v1.Pin.pinned_at:type_name -> google.protobuf.Timestamp
+	59,  // 39: argus.clusters.v1.UnpinClusterRequest.scope:type_name -> argus.common.v1.Scope
+	60,  // 40: argus.clusters.v1.UnpinClusterRequest.author:type_name -> argus.common.v1.Author
+	59,  // 41: argus.clusters.v1.ChangePinRequest.scope:type_name -> argus.common.v1.Scope
+	60,  // 42: argus.clusters.v1.ChangePinRequest.author:type_name -> argus.common.v1.Author
+	59,  // 43: argus.clusters.v1.ReadPatternRequest.scope:type_name -> argus.common.v1.Scope
+	60,  // 44: argus.clusters.v1.ReadPatternRequest.author:type_name -> argus.common.v1.Author
+	59,  // 45: argus.clusters.v1.FindClustersRequest.scope:type_name -> argus.common.v1.Scope
+	34,  // 46: argus.clusters.v1.FindClustersResponse.patterns:type_name -> argus.clusters.v1.Follows
+	59,  // 47: argus.clusters.v1.ExplainClusterRequest.scope:type_name -> argus.common.v1.Scope
+	6,   // 48: argus.clusters.v1.ExplainClusterRequest.view:type_name -> argus.clusters.v1.View
+	20,  // 49: argus.clusters.v1.Explanation.read:type_name -> argus.clusters.v1.Document
+	59,  // 50: argus.clusters.v1.CheckClustersRequest.scope:type_name -> argus.common.v1.Scope
+	6,   // 51: argus.clusters.v1.CheckClustersRequest.view:type_name -> argus.clusters.v1.View
+	39,  // 52: argus.clusters.v1.CheckClustersResponse.suggestions:type_name -> argus.clusters.v1.Suggestion
+	3,   // 53: argus.clusters.v1.Suggestion.advice:type_name -> argus.clusters.v1.Advice
+	0,   // 54: argus.clusters.v1.Suggestion.kind:type_name -> argus.clusters.v1.Kind
+	20,  // 55: argus.clusters.v1.Suggestion.misfits:type_name -> argus.clusters.v1.Document
+	59,  // 56: argus.clusters.v1.RegroupClustersRequest.scope:type_name -> argus.common.v1.Scope
+	6,   // 57: argus.clusters.v1.RegroupClustersRequest.view:type_name -> argus.clusters.v1.View
+	6,   // 58: argus.clusters.v1.RegroupClustersResponse.view:type_name -> argus.clusters.v1.View
+	42,  // 59: argus.clusters.v1.RegroupClustersResponse.groups:type_name -> argus.clusters.v1.Regrouped
+	43,  // 60: argus.clusters.v1.RegroupClustersResponse.rest:type_name -> argus.clusters.v1.Part
+	43,  // 61: argus.clusters.v1.Regrouped.topics:type_name -> argus.clusters.v1.Part
+	59,  // 62: argus.clusters.v1.GetClusterNewsRequest.scope:type_name -> argus.common.v1.Scope
+	6,   // 63: argus.clusters.v1.GetClusterNewsRequest.view:type_name -> argus.clusters.v1.View
+	61,  // 64: argus.clusters.v1.GetClusterNewsRequest.since:type_name -> google.protobuf.Timestamp
+	61,  // 65: argus.clusters.v1.ClusterNews.since:type_name -> google.protobuf.Timestamp
+	61,  // 66: argus.clusters.v1.ClusterNews.before:type_name -> google.protobuf.Timestamp
+	46,  // 67: argus.clusters.v1.ClusterNews.news:type_name -> argus.clusters.v1.News
+	4,   // 68: argus.clusters.v1.News.trend:type_name -> argus.clusters.v1.Trend
+	0,   // 69: argus.clusters.v1.News.kind:type_name -> argus.clusters.v1.Kind
+	59,  // 70: argus.clusters.v1.GetClusterMapRequest.scope:type_name -> argus.common.v1.Scope
+	6,   // 71: argus.clusters.v1.GetClusterMapRequest.view:type_name -> argus.clusters.v1.View
+	6,   // 72: argus.clusters.v1.ClusterMap.view:type_name -> argus.clusters.v1.View
+	49,  // 73: argus.clusters.v1.ClusterMap.spots:type_name -> argus.clusters.v1.Spot
+	50,  // 74: argus.clusters.v1.ClusterMap.dots:type_name -> argus.clusters.v1.Dot
+	0,   // 75: argus.clusters.v1.Spot.kind:type_name -> argus.clusters.v1.Kind
+	12,  // 76: argus.clusters.v1.Spot.measures:type_name -> argus.clusters.v1.Measures
+	49,  // 77: argus.clusters.v1.Spot.patterns:type_name -> argus.clusters.v1.Spot
+	59,  // 78: argus.clusters.v1.GetClusterGrowthRequest.scope:type_name -> argus.common.v1.Scope
+	6,   // 79: argus.clusters.v1.GetClusterGrowthRequest.view:type_name -> argus.clusters.v1.View
+	61,  // 80: argus.clusters.v1.GetClusterGrowthRequest.since:type_name -> google.protobuf.Timestamp
+	5,   // 81: argus.clusters.v1.ClusterGrowth.step:type_name -> argus.clusters.v1.Step
+	61,  // 82: argus.clusters.v1.ClusterGrowth.starts:type_name -> google.protobuf.Timestamp
+	53,  // 83: argus.clusters.v1.ClusterGrowth.growth:type_name -> argus.clusters.v1.Growth
+	0,   // 84: argus.clusters.v1.Growth.kind:type_name -> argus.clusters.v1.Kind
+	59,  // 85: argus.clusters.v1.GetClusterLevelsRequest.scope:type_name -> argus.common.v1.Scope
+	6,   // 86: argus.clusters.v1.GetClusterLevelsRequest.view:type_name -> argus.clusters.v1.View
+	56,  // 87: argus.clusters.v1.ClusterLevels.trials:type_name -> argus.clusters.v1.Trial
+	57,  // 88: argus.clusters.v1.ClusterLevels.levels:type_name -> argus.clusters.v1.Level
+	58,  // 89: argus.clusters.v1.ClusterLevels.flows:type_name -> argus.clusters.v1.Flow
+	43,  // 90: argus.clusters.v1.Level.groups:type_name -> argus.clusters.v1.Part
+	13,  // 91: argus.clusters.v1.ClustersService.GetClusters:input_type -> argus.clusters.v1.GetClustersRequest
+	18,  // 92: argus.clusters.v1.ClustersService.GetCluster:input_type -> argus.clusters.v1.GetClusterRequest
+	26,  // 93: argus.clusters.v1.ClustersService.PinCluster:input_type -> argus.clusters.v1.PinClusterRequest
+	28,  // 94: argus.clusters.v1.ClustersService.UnpinCluster:input_type -> argus.clusters.v1.UnpinClusterRequest
+	30,  // 95: argus.clusters.v1.ClustersService.ChangePin:input_type -> argus.clusters.v1.ChangePinRequest
+	31,  // 96: argus.clusters.v1.ClustersService.ReadPattern:input_type -> argus.clusters.v1.ReadPatternRequest
+	32,  // 97: argus.clusters.v1.ClustersService.FindClusters:input_type -> argus.clusters.v1.FindClustersRequest
+	35,  // 98: argus.clusters.v1.ClustersService.ExplainCluster:input_type -> argus.clusters.v1.ExplainClusterRequest
+	37,  // 99: argus.clusters.v1.ClustersService.CheckClusters:input_type -> argus.clusters.v1.CheckClustersRequest
+	40,  // 100: argus.clusters.v1.ClustersService.RegroupClusters:input_type -> argus.clusters.v1.RegroupClustersRequest
+	44,  // 101: argus.clusters.v1.ClustersService.GetClusterNews:input_type -> argus.clusters.v1.GetClusterNewsRequest
+	47,  // 102: argus.clusters.v1.ClustersService.GetClusterMap:input_type -> argus.clusters.v1.GetClusterMapRequest
+	51,  // 103: argus.clusters.v1.ClustersService.GetClusterGrowth:input_type -> argus.clusters.v1.GetClusterGrowthRequest
+	54,  // 104: argus.clusters.v1.ClustersService.GetClusterLevels:input_type -> argus.clusters.v1.GetClusterLevelsRequest
+	8,   // 105: argus.clusters.v1.ClustersService.ListClusterSources:input_type -> argus.clusters.v1.ListClusterSourcesRequest
+	14,  // 106: argus.clusters.v1.ClustersService.GetClusters:output_type -> argus.clusters.v1.Clusters
+	19,  // 107: argus.clusters.v1.ClustersService.GetCluster:output_type -> argus.clusters.v1.Cluster
+	27,  // 108: argus.clusters.v1.ClustersService.PinCluster:output_type -> argus.clusters.v1.Pin
+	29,  // 109: argus.clusters.v1.ClustersService.UnpinCluster:output_type -> argus.clusters.v1.UnpinClusterResponse
+	27,  // 110: argus.clusters.v1.ClustersService.ChangePin:output_type -> argus.clusters.v1.Pin
+	27,  // 111: argus.clusters.v1.ClustersService.ReadPattern:output_type -> argus.clusters.v1.Pin
+	33,  // 112: argus.clusters.v1.ClustersService.FindClusters:output_type -> argus.clusters.v1.FindClustersResponse
+	36,  // 113: argus.clusters.v1.ClustersService.ExplainCluster:output_type -> argus.clusters.v1.Explanation
+	38,  // 114: argus.clusters.v1.ClustersService.CheckClusters:output_type -> argus.clusters.v1.CheckClustersResponse
+	41,  // 115: argus.clusters.v1.ClustersService.RegroupClusters:output_type -> argus.clusters.v1.RegroupClustersResponse
+	45,  // 116: argus.clusters.v1.ClustersService.GetClusterNews:output_type -> argus.clusters.v1.ClusterNews
+	48,  // 117: argus.clusters.v1.ClustersService.GetClusterMap:output_type -> argus.clusters.v1.ClusterMap
+	52,  // 118: argus.clusters.v1.ClustersService.GetClusterGrowth:output_type -> argus.clusters.v1.ClusterGrowth
+	55,  // 119: argus.clusters.v1.ClustersService.GetClusterLevels:output_type -> argus.clusters.v1.ClusterLevels
+	9,   // 120: argus.clusters.v1.ClustersService.ListClusterSources:output_type -> argus.clusters.v1.ListClusterSourcesResponse
+	106, // [106:121] is the sub-list for method output_type
+	91,  // [91:106] is the sub-list for method input_type
+	91,  // [91:91] is the sub-list for extension type_name
+	91,  // [91:91] is the sub-list for extension extendee
+	0,   // [0:91] is the sub-list for field type_name
 }
 
 func init() { file_argus_clusters_v1_clusters_proto_init() }
@@ -5831,8 +5083,8 @@ func file_argus_clusters_v1_clusters_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_argus_clusters_v1_clusters_proto_rawDesc), len(file_argus_clusters_v1_clusters_proto_rawDesc)),
-			NumEnums:      7,
-			NumMessages:   62,
+			NumEnums:      6,
+			NumMessages:   53,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

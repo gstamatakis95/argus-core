@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/metrics"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/extraction"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 )
 
@@ -96,30 +97,39 @@ type Text2KGPart struct {
 	Gold     []SentTriples
 }
 
+// text2kgRows reads a file of one ontology: the train file, or the test sentences with their ground truth.
+func text2kgRows(ctx context.Context, ont, split string) ([]text2kgRow, error) {
+	name, url := "webnlg/ont_"+ont+"_train.jsonl", fmt.Sprintf("%s/train/ont_%s_train.jsonl", text2kgBase, ont)
+	if split == "test" {
+		name = "webnlg/ont_" + ont + "_ground_truth.jsonl"
+		url = fmt.Sprintf("%s/ground_truth/ont_%s_ground_truth.jsonl", text2kgBase, ont)
+	}
+	b, err := Fetch(ctx, name, url, false)
+	if err != nil {
+		return nil, err
+	}
+	var rows []text2kgRow
+	for l := range strings.SplitSeq(string(b), "\n") {
+		if strings.TrimSpace(l) == "" {
+			continue
+		}
+		var r text2kgRow
+		if err := json.Unmarshal([]byte(l), &r); err != nil {
+			return nil, err
+		}
+		rows = append(rows, r)
+	}
+	return rows, nil
+}
+
 // LoadText2KG reads every ontology's sample: dev from the benchmark's train files, test from its test files and
 // their ground truth.
 func LoadText2KG(ctx context.Context, split string, nPer, seed int) ([]Text2KGPart, error) {
 	var out []Text2KGPart
 	for _, ont := range Text2KGOntologies {
-		name, url := "webnlg/ont_"+ont+"_train.jsonl", fmt.Sprintf("%s/train/ont_%s_train.jsonl", text2kgBase, ont)
-		if split == "test" {
-			name = "webnlg/ont_" + ont + "_ground_truth.jsonl"
-			url = fmt.Sprintf("%s/ground_truth/ont_%s_ground_truth.jsonl", text2kgBase, ont)
-		}
-		b, err := Fetch(ctx, name, url, false)
+		rows, err := text2kgRows(ctx, ont, split)
 		if err != nil {
 			return nil, err
-		}
-		var rows []text2kgRow
-		for l := range strings.SplitSeq(string(b), "\n") {
-			if strings.TrimSpace(l) == "" {
-				continue
-			}
-			var r text2kgRow
-			if err := json.Unmarshal([]byte(l), &r); err != nil {
-				return nil, err
-			}
-			rows = append(rows, r)
 		}
 		part := Text2KGPart{Ontology: ont}
 		for _, r := range StableSample(rows, nPer, seed, func(r text2kgRow) string { return r.ID }) {
@@ -131,6 +141,33 @@ func LoadText2KG(ctx context.Context, split string, nPer, seed int) ([]Text2KGPa
 			part.Gold = append(part.Gold, g)
 		}
 		out = append(out, part)
+	}
+	return out, nil
+}
+
+// Text2KGExamples are the training sentences of an ontology with their triples, without the sentences that are scored.
+// The data does not say what kind of thing a name is, so the examples do not either.
+// Its names have an underscore for each space, which no text has.
+func Text2KGExamples(ctx context.Context, part Text2KGPart) ([]extraction.Solved, error) {
+	rows, err := text2kgRows(ctx, part.Ontology, "dev")
+	if err != nil {
+		return nil, err
+	}
+	scored := map[string]bool{}
+	for _, g := range part.Gold {
+		scored[g.ID], scored[NK(g.Sent)] = true, true
+	}
+	var out []extraction.Solved
+	for _, r := range rows {
+		if scored[r.ID] || scored[NK(r.Sent)] || len(r.Triples) == 0 {
+			continue
+		}
+		ex := extraction.Solved{Doc: r.ID, Text: r.Sent}
+		for _, t := range r.Triples {
+			ex.Facts = append(ex.Facts, extraction.SolvedFact{Subject: strings.ReplaceAll(t.Sub, "_", " "),
+				Predicate: t.Rel, Object: strings.ReplaceAll(t.Obj, "_", " "), Status: "asserted"})
+		}
+		out = append(out, ex)
 	}
 	return out, nil
 }

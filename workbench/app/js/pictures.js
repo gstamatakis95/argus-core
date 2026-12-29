@@ -57,9 +57,9 @@ function roundUp(n) {
   return [1, 2, 3, 4, 5, 6, 8, 10].map(x => x * by).find(x => x >= n)
 }
 
-// A few of the steps, for the words below the columns.
-function marked(count, width) {
-  const each = Math.max(1, Math.ceil(count / Math.max(1, Math.floor(width / 125))))
+// A few of the steps, for the words below the columns. A week has the longest words.
+function marked(count, width, step) {
+  const each = Math.max(1, Math.ceil(count / Math.max(1, Math.floor(width / (step === "STEP_WEEK" ? 200 : 125)))))
   return Array.from({ length: Math.ceil(count / each) }, (_, i) => i * each)
 }
 
@@ -77,7 +77,7 @@ export function Columns({ starts, counts, step, height = 170, label, noun = "doc
         return html`<g ...${tip(stepDay(starts[i], step), plural(n, noun))}><rect class="pic-room" x=${LEFT + i * wide} y=${TOP} width=${wide} height=${high}/>
           <rect class="pic-bar" x=${LEFT + i * wide + (wide - thick) / 2} y=${TOP + high - tall} width=${thick} height=${tall} rx=${Math.min(3, thick / 3)}/></g>`
       })}
-      ${marked(counts.length, room).map(i => html`<text class="pic-text" x=${LEFT + (i + .5) * wide} y=${height - 6} text-anchor=${i ? "middle" : "start"}>${stepDay(starts[i], step)}</text>`)}</svg>`}${box}</div>`
+      ${marked(counts.length, room, step).map(i => html`<text class="pic-text" x=${LEFT + (i + .5) * wide} y=${height - 6} text-anchor=${i ? "middle" : "start"}>${stepDay(starts[i], step)}</text>`)}</svg>`}${box}</div>`
 }
 
 // Very small columns without words, for a cell of a table.
@@ -103,7 +103,7 @@ export function Rows({ starts, rows, step, own, on, onPick, noun = "document" })
             ${n > 0 && html`<rect class="pic-bar" x=${names + k * wide + Math.min(1, wide / 6)} y=${y + tall - 1 - Math.max(2, n / most * (tall - 6))} width=${Math.max(1, wide - Math.min(2, wide / 3))} height=${Math.max(2, n / most * (tall - 6))}/>`}</g>`)}
           <text class="pic-text" x=${width - 6} y=${y + tall / 2 + 4} text-anchor="end">${many(r.total)}</text></g>`
       })}
-      ${marked(starts.length, room).map(i => html`<text class="pic-text" x=${names + (i + .5) * wide} y=${height - 6} text-anchor=${i ? "middle" : "start"}>${stepDay(starts[i], step)}</text>`)}</svg>`}${box}</div>`
+      ${marked(starts.length, room, step).map(i => html`<text class="pic-text" x=${names + (i + .5) * wide} y=${height - 6} text-anchor=${i ? "middle" : "start"}>${stepDay(starts[i], step)}</text>`)}</svg>`}${box}</div>`
 }
 
 // Cuts words so that they fit a width, at about seven pixels a letter.

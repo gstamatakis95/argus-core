@@ -1,7 +1,0 @@
-Sorted by: {by}
-
-The labels that stay:
-{labels}
-
-The small labels:
-{small}

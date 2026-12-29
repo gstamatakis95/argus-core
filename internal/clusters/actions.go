@@ -26,10 +26,5 @@ func init() {
 		clustersv1connect.ClustersServiceGetClusterGrowthProcedure:   access.WorkspaceRead,
 		clustersv1connect.ClustersServiceGetClusterLevelsProcedure:   access.WorkspaceRead,
 		clustersv1connect.ClustersServiceListClusterSourcesProcedure: access.WorkspaceRead,
-		clustersv1connect.ClustersServicePlanLabellingProcedure:      access.WorkspaceRead,
-		clustersv1connect.ClustersServiceListLabellingsProcedure:     access.WorkspaceRead,
-		clustersv1connect.ClustersServiceStartLabellingProcedure:     access.OntologyEdit,
-		clustersv1connect.ClustersServiceChangeLabellingProcedure:    access.OntologyEdit,
-		clustersv1connect.ClustersServiceDeleteLabellingProcedure:    access.OntologyEdit,
 	})
 }

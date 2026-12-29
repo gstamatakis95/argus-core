@@ -1,9 +1,9 @@
 // The model backend (backends/claude.py): the same narrow steps as the heuristic backend, answered by a model
 // through the LLM port. Every call resolves its model, effort and token limit for its step (extract, verify,
-// cluster, define, same_concept, choose_parent, curate, canon_types, canon_preds, taxonomy) from the request's
-// Models, and a step the settings turn off falls back to the rule-based answer. Spend caps, provider choice and
-// the ledger live in the LLM domain. This backend keeps one answer per distinct prompt in memory, so threads that
-// ask the same question at once make one request.
+// cluster, define, same_concept, choose_parent, curate, canon_types, canon_preds, taxonomy, questions, repair) from
+// the request's Models, and a step the settings turn off falls back to the rule-based answer. Spend caps, provider
+// choice and the ledger live in the LLM domain. This backend keeps one answer per distinct prompt in memory, so
+// threads that ask the same question at once make one request.
 
 package extraction
 
@@ -25,6 +25,7 @@ import (
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/index"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
@@ -36,6 +37,9 @@ import (
 // promptVersion is part of every cache key.
 const promptVersion = "ccl-prompts-3"
 
+// Meaning gives the embedding model of the context's scope, nil when texts are compared by words there.
+type Meaning func(ctx context.Context) (index.Embedder, error)
+
 // modelConfig configures the model backend.
 type modelConfig struct {
 	Models      *commonv1.Models
@@ -43,6 +47,11 @@ type modelConfig struct {
 	Views       int
 	Workers     int
 	ValidTime   bool
+	Examples    int  // how many solved examples a prompt shows
+	Relations   int  // how many properties a prompt describes in full, all when 0
+	Questions   bool // whether the questions that a text answers are read before its facts
+	TreeBlock   int  // how many classes are arranged at once, all when 0
+	Meaning     Meaning
 	BudgetUSD   float64
 	RunID       string
 	CacheSalt   string
@@ -196,7 +205,7 @@ func on(ctx context.Context, step string) bool {
 // key is the cache key of one request.
 func (b *Model) key(step string, spec *commonv1.ModelSpec, system, user string, sample int) string {
 	salt := promptVersion + b.cfg.CacheSalt + b.cfg.SampleSalts[step]
-	if b.view > 0 && step == "extract" {
+	if b.view > 0 && (step == "extract" || step == "questions") {
 		salt += fmt.Sprintf("#v%d", b.view)
 	}
 	if sample > 0 {
@@ -586,4 +595,6 @@ var (
 	_ Consolidator = (*Model)(nil)
 	_ Viewer       = (*Model)(nil)
 	_ traits       = (*Model)(nil)
+	_ Repairer     = (*Model)(nil)
+	_ treeProposer = (*Model)(nil)
 )

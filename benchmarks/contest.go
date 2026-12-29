@@ -31,12 +31,15 @@ func (o *options) readAlgo(text string) (algo.Choices, error) {
 		return nil, err
 	}
 	for stage, spec := range c {
-		if spec.Name == "model" && stage != "reader" {
-			return nil, fmt.Errorf("no suite asks a model for %s, only the reader can be one", stage)
+		if spec.Name != "model" {
+			continue
 		}
-	}
-	if c["reader"].Name == "model" && !o.model {
-		return nil, errors.New("reader=model costs money, so it also needs --model")
+		if stage != "reader" && !strings.HasPrefix(stage, "taxonomy_") {
+			return nil, fmt.Errorf("no suite asks a model for %s", stage)
+		}
+		if !o.model {
+			return nil, fmt.Errorf("%s=model costs money, so it also needs --model", stage)
+		}
 	}
 	return c, nil
 }

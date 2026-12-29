@@ -223,6 +223,9 @@ func (pp *population) plan(ctx context.Context, dx *DocExtraction, s *docState) 
 		}
 		dtype, _ := knowledge.Normalize(valueOf(f), f.Datatype)
 		pid, how, found := pp.mapDataProp(ctx, f, sCls, dtype)
+		if m := pp.repairAttribute(ctx, f, pid, sCls, dtype); m != nil {
+			f, pid, how, found = m.f, m.ref.id, m.how, true
+		}
 		if !found {
 			pp.inc("unmapped_facts", 1)
 			pp.unmap(dx.DocID, "property", f.Predicate, f.Quote)
@@ -257,6 +260,10 @@ func (pp *population) planRelation(ctx context.Context, dx *DocExtraction, s *do
 		if pid, dh, dok := pp.mapDataProp(ctx, f, sCls, "string"); dok {
 			return &planned{f: f, sk: sk, pid: pid, how: dh, literal: f.Object, hasLit: f.HasObject}
 		}
+	}
+	if m := pp.repairRelation(ctx, f, ref, found, sCls, oCls); m != nil {
+		f, ref, how, found = m.f, m.ref, m.how, true
+		sk, ok = textutil.EntityKey(f.Subject), textutil.EntityKey(f.Object)
 	}
 	if !found {
 		pp.inc("unmapped_facts", 1)

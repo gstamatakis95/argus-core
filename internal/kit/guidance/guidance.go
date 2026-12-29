@@ -34,7 +34,7 @@ var (
 	Facts = &Part{Name: "facts", Title: "Facts",
 		Does:     "What to look for in documents, and what to leave out.",
 		Example:  "Always note prices, discounts and deadlines. Leave out greetings and travel plans.",
-		Steps:    []string{"extract"},
+		Steps:    []string{"extract", "questions", "repair"},
 		standard: func() string { return prompts.Text("guidance/facts") },
 		in:       func(g *settingsv1.Guidance) **settingsv1.Guide { return &g.Facts }}
 	Entities = &Part{Name: "entities", Title: "Entities",

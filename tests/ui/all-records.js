@@ -166,6 +166,35 @@ person(async ({ page, here, open, check, snap, press, button, link, field, says,
   await open("records/doc_nothing")
   await check("a record that is gone says so", () => page.getByText("This record is gone").isVisible())
 
+  // ---- records that name each other ----
+  await open("sources")
+  await add("customers.jsonl", ["Juniper Foods", "Alder Bank", "Globex", "Initech"].map((name, n) => ({ code: `C-${100 + n}`, name, segment: ["retail", "bank"][n % 2], seats: 40 + n * 25 })))
+  await add("tickets.jsonl", Array.from({ length: 8 }, (_, n) => ({ ticket_no: `T-${n}`, title: `Question ${n}`, customer_id: `C-${100 + n % 4}`, status: ["open", "closed"][n % 2], escalation: `C-${100 + (n + 1) % 4}` })))
+  let tickets
+  for (let i = 0; i < 60; i++) {
+    const d = await rpc("ListKinds")
+    tickets = d.kinds?.find(k => /^ticket$/i.test(k.name))
+    if (tickets && d.kinds.length === 4 && d.kinds.every(k => !k.waiting)) break
+    await page.waitForTimeout(500)
+  }
+  const customer = (await rpc("ListKinds")).kinds.find(k => /^customer$/i.test(k.name))
+  await press("Clear", page.locator(".tray"))
+  await open(`records/${tickets.id}`)
+  await check("the id of a customer leads to the customers", async () => await field("Where customer_id goes").inputValue() === `record ${customer.id}` && await page.locator(".rec-map tr", { hasText: "customer_id" }).getByText("by code").isVisible())
+  await snap("05-links")
+  await links(() => open(`records/${tickets.id}`))
+  await field("Where escalation goes").selectOption("")
+  await press("Save the kind")
+  await says("Saved")
+  await field("Where escalation goes").selectOption(`record ${customer.id}`)
+  await check("argus looks for the field", () => page.getByText("Argus finds the field when you save").isVisible())
+  await press("Save the kind")
+  await check("and finds it", () => shown(page.locator(".rec-map tr", { hasText: "escalation" }).getByText("by code")))
+  await field("Where status goes").selectOption(`record ${customer.id}`)
+  await press("Save the kind")
+  await check("a field that leads nowhere is refused", () => shown(page.getByText(/no field of customer has the values of status/i)))
+  await press("Put it back")
+
   // ---- a record that fits no kind ----
   await open("records?kind=none")
   await check("two fit none", () => total(2))

@@ -11,9 +11,9 @@ export const settings = q => ({ topics: q.topics, distance: q.distance, min: q.m
 
 // What the topics can come from, as the address and as the service say it. Values and subjects are there already, so
 // their topics are not found but given.
-const BYS = { subject: "BY_SUBJECT", meaning: "BY_MEANING", words: "BY_WORDS", field: "BY_FIELD", label: "BY_LABEL" }
+const BYS = { subject: "BY_SUBJECT", meaning: "BY_MEANING", words: "BY_WORDS", field: "BY_FIELD" }
 export const wordOf = by => Object.keys(BYS).find(k => BYS[k] === by)
-export const given = view => ["BY_SUBJECT", "BY_FIELD", "BY_LABEL"].includes(view?.by)
+export const given = view => view?.by === "BY_SUBJECT" || view?.by === "BY_FIELD"
 // Only a topic that was found among all documents can be pinned.
 export const pinnable = (view, kind) => kind !== "KIND_TOPIC" || !given(view) && !view?.inside
 

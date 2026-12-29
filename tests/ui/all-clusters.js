@@ -213,12 +213,15 @@ person(async ({ page, here, open, check, snap, press, button, link, field, dialo
 
   // ---- the map of one topic ----
   for (const [what, go] of [["a click", s => s.click()], ["a double click", s => s.dblclick()]]) {
-    await open("clusters?topics=2")
-    await page.locator(TOPIC).first().locator("a").first().click()
-    await page.locator(".cl-stats").waitFor()
-    const spot = page.locator(".cmap-topic, .cmap-dot").first()
-    await spot.waitFor()
-    await go(spot)
+    // One of the two topics may have single documents only.
+    for (const n of [0, 1]) {
+      await open("clusters?topics=2")
+      await page.locator(TOPIC).nth(n).locator("a").first().click()
+      await page.locator(".cl-stats").waitFor()
+      await page.locator(".cmap-topic, .cmap-dot").first().waitFor()
+      if (await count(".cmap-topic")) break
+    }
+    await go(page.locator(".cmap-topic").first())
     await check(`${what} on its map opens a pattern`, () => /^#\/clusters\/pattern/.test(here()), here())
   }
 

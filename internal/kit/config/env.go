@@ -76,8 +76,23 @@ func (c *Config) Complete() (Secrets, error) {
 			return Secrets{}, err
 		}
 	}
+	if err := c.passwords(); err != nil {
+		return Secrets{}, err
+	}
 	c.SecretsKey = env(secretsKey)
 	return Secrets{DatabaseURL: env(databaseURL), APIToken: env(apiToken)}, nil
+}
+
+// passwords reads those of the streams.
+func (c *Config) passwords() error {
+	for i := range c.Streams {
+		s := &c.Streams[i]
+		var err error
+		if s.Password, err = credential(s.PasswordEnv, "streams: "+s.Name); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // credential reads the variable that the file names for a credential. One that is not set is an error, since every call

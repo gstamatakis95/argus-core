@@ -1264,37 +1264,7 @@
     {
      "name": "list_cluster_sources",
      "at": "argus.clusters.v1.ClustersService/ListClusterSources",
-     "does": "What the documents can be grouped by: meaning, shared words, the values of a field they carry, the subjects of a taxonomy, or labels that a language model gave them. Put by and of of a choice into the view of the other calls. To look at one value or subject only, put it into inside of the view, with the label of its topic.",
-     "reads": true
-    },
-    {
-     "name": "plan_labelling",
-     "at": "argus.clusters.v1.ClustersService/PlanLabelling",
-     "does": "How many calls of a language model it takes to give every document a label. Ask this first and tell the person the number of calls before you start a labelling. It calls no model itself.",
-     "reads": true
-    },
-    {
-     "name": "start_labelling",
-     "at": "argus.clusters.v1.ClustersService/StartLabelling",
-     "does": "Have a language model label every document, by what it is about or by a criterion in plain words such as root cause. It costs up to max_calls calls and goes on in the background. To see the groups, put by BY_LABEL and the id into of of the view. Use regroup_clusters instead when it is enough to sort the topics there are, which is one call.",
-     "undo": "Undo it with delete_labelling. The calls it made are spent."
-    },
-    {
-     "name": "change_labelling",
-     "at": "argus.clusters.v1.ClustersService/ChangeLabelling",
-     "does": "Stop a labelling, or have it go on with documents that have no label yet, such as new ones, for more_calls calls at most. What is labelled stays.",
-     "undo": "Stop it with stop, or have it go on with more_calls."
-    },
-    {
-     "name": "delete_labelling",
-     "at": "argus.clusters.v1.ClustersService/DeleteLabelling",
-     "does": "Forget a labelling with its labels. The documents stay. Labelling them again costs all the calls again, so ask the person first.",
-     "undo": "It cannot be undone."
-    },
-    {
-     "name": "list_labellings",
-     "at": "argus.clusters.v1.ClustersService/ListLabellings",
-     "does": "The labellings of the namespace: what each labels by, how many texts were read and are left, how many calls it made, and why it stopped.",
+     "does": "What the documents can be grouped by: meaning, shared words, the values of a field they carry, or the subjects of a taxonomy. Put by and of of a choice into the view of the other calls. To look at one value or subject only, put it into inside of the view, with the label of its topic.",
      "reads": true
     },
     {
@@ -1426,13 +1396,13 @@
     {
      "name": "list_record_kinds",
      "at": "argus.records.v1.RecordsService/ListKinds",
-     "does": "The kinds of records with their rules: which fields name things in the graph and which are facts.",
+     "does": "The kinds of records with their rules: which fields name things in the graph, which hold the id of a record of another kind, and which are facts.",
      "reads": true
     },
     {
      "name": "set_record_kind",
      "at": "argus.records.v1.RecordsService/SetKind",
-     "does": "Change the name, name field and rules of a kind, or switch it off with active false. Send the whole kind from list_record_kinds with the change made: a rule you leave out goes, and its facts go too. A rule has a field, goes (GOES_THING or GOES_FACT), a name, and for a fact about a thing, about with the field that names the thing. Or send like with the id of a record to make a kind of it and those like it.",
+     "does": "Change the name, name field and rules of a kind, or switch it off with active false. Send the whole kind from list_record_kinds with the change made: a rule you leave out goes, and its facts go too. A rule has a field, goes (GOES_THING or GOES_FACT), a name, and for a fact about a thing, about with the field that names the thing. A field with the id of a record of another kind goes to GOES_THING with record_kind, the id of that kind, and argus finds the field with the same values. Or send like with the id of a record to make a kind of it and those like it.",
      "undo": "Undo it with set_record_kind and the kind in before. A kind made with like is switched off with active false."
     }
    ]

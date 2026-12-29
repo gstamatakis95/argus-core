@@ -27,6 +27,8 @@ var recordGates = []kgate{
 	{"Fields proposed as things name things", "things_precision", ">=", "0.80", false},
 	{"Fields that are facts are found", "facts_recall", ">=", "0.80", true},
 	{"Fields proposed as facts are worth it", "facts_precision", ">=", "0.80", false},
+	{"Fields that hold the id of another record are found", "links_recall", ">=", "0.80", true},
+	{"Fields proposed as links lead to the right kind", "links_precision", ">=", "0.95", true},
 }
 
 // recordKind is an invented kind: how a record of it is made, and the fields that a person would send to the graph.
@@ -142,7 +144,7 @@ func fieldsOf(raw map[string]any) (map[string]any, error) {
 // RunRecords sorts the records of all kinds together, from several seeds, and scores the mean.
 func RunRecords() (M, error) {
 	sorted := 0.0
-	found := map[string]*rated{"things": {}, "facts": {}}
+	found := map[string]*rated{"things": {}, "facts": {}, "links": {}}
 	for seed := range uint64(recordsSeeds) {
 		r := rand.New(rand.NewPCG(seed, 11)) //nolint:gosec // it must repeat, not be secret
 		all, of := make([]map[string]any, 0, recordsEach*len(recordKinds)), []int{}
@@ -162,7 +164,7 @@ func RunRecords() (M, error) {
 		for i := range groups {
 			groups[i] = -1 - i
 		}
-		for g, l := range records.Learn(all) {
+		for g, l := range records.Learn(all, nil) {
 			for _, i := range l.Records {
 				groups[i] = g
 			}
@@ -170,6 +172,9 @@ func RunRecords() (M, error) {
 			found["facts"].score(l.Rules, false, recordKinds[of[l.Records[0]]].facts)
 		}
 		sorted += agreement(groups, of) / recordsSeeds
+		if err := scoreLinks(seed, found["links"]); err != nil {
+			return nil, err
+		}
 	}
 	m := M{"sorted": sorted}
 	for what, f := range found {

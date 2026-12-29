@@ -19,8 +19,13 @@ What the data itself looks like, such as one line per fact, is made in the code.
 | [pairs](extraction/pairs.txt), [entities](extraction/entities.txt) | Part: look only at these names |
 | [days](extraction/days.txt) | Part: the days that "last week" and the like stand for in the text, worked out by rules |
 | [table](extraction/table.txt) | Part: the header row, when the text starts in the middle of a long table |
+| [solved](extraction/solved.txt) | Part: sentences like the text whose facts people confirmed. Only with `examples` |
+| [shortlist](extraction/shortlist.txt) | Part: the properties closest to the text, when the ontology has many. Only with `relations` |
+| [questions](extraction/questions.txt), [message](extraction/questions_message.txt) | Writes down the questions that a text answers, before its facts are read. Only with `questions` |
+| [answers](extraction/answers.txt) | Part: those questions with their answers |
 | [again](extraction/again.txt) | Reads the same text once more, for what it missed |
 | [verify](extraction/verify.txt), [message](extraction/verify_message.txt), [context](extraction/verify_context.txt) | Checks a fact against the words it came from |
+| [repair](extraction/repair.txt), [message](extraction/repair_message.txt) | Picks a property that fits for a fact whose own does not. Only with `repair` |
 | [cluster](extraction/cluster.txt), [message](extraction/cluster_message.txt) | Groups names of the same thing |
 
 ## Building the ontology
@@ -35,6 +40,7 @@ What the data itself looks like, such as one line per fact, is made in the code.
 | [concept_group](extraction/concept_group.txt) | Part: how a class with several names is shown when it shares its instances with another |
 | [concept](extraction/concept.txt) | Part: how one class or property is shown in the messages above |
 | [taxonomy](extraction/taxonomy.txt), [message](extraction/taxonomy_message.txt) | Arranges a list of classes under each other |
+| [graft](extraction/graft.txt), [message](extraction/graft_message.txt) | Joins two parts of a hierarchy that was built in blocks. Only with `tree_block` |
 | [curate](extraction/curate.txt), [message](extraction/curate_message.txt) | Turns a request in plain words into changes of the ontology |
 
 ## Taxonomies
@@ -63,10 +69,6 @@ Only where a namespace chooses the algorithms that ask a model, or a person asks
 | [explain](clusters/explain.txt), [message](clusters/explain_message.txt) | Says what a cluster of documents is about, what the cause may be and what to look at next |
 | [check](clusters/check.txt), [message](clusters/check_message.txt) | Looks into suggestions to split or join clusters, or to take documents out of them |
 | [regroup](clusters/regroup.txt), [message](clusters/regroup_message.txt) | Puts topics into the groups that somebody asks for in plain words |
-| [draft_labels](clusters/draft_labels.txt), [message](clusters/draft_labels_message.txt) | Proposes labels from a sample of the documents, before a language model [labels all of them](../docs/pages/clusters.html) |
-| [label_documents](clusters/label_documents.txt), [message](clusters/label_documents_message.txt) | Gives some documents a label each: one that is there already, a new one or none |
-| [tidy_labels](clusters/tidy_labels.txt), [message](clusters/tidy_labels_message.txt) | Puts labels together that say nearly the same, once all documents are labelled |
-| [fold_labels](clusters/fold_labels.txt), [message](clusters/fold_labels_message.txt) | Puts the small labels under the largest ones, when there are more than a person asked for |
 | [report](clusters/report.txt), [message](clusters/report_message.txt) | Writes a short report about clusters that are new, growing or quiet |
 | [rerank](search/rerank.txt), [message](search/rerank_message.txt) | Orders search results |
 | [answer](ask/answer.txt), [message](ask/answer_message.txt) | Words the answer to a question |

@@ -30,11 +30,11 @@
 
 .ask .reading { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem; padding: .625rem .75rem .625rem 1rem; border-bottom: 1px solid var(--line-2); font-size: var(--t-sm); }
 .ask .reading .ak-lbl { color: var(--ink-3); font-size: var(--t-xs); font-weight: 600; margin-right: 2px; }
-.ask .tok { padding: 1px .625rem; border-radius: 99px; background: var(--sunk); white-space: nowrap; }
+.ask .tok { padding: 1px .625rem; border-radius: var(--r); background: var(--sunk); white-space: nowrap; }
 .ask a.tok:hover { outline: 1px solid var(--ink-3); }
 .ask .tok.ent { font-weight: 600; } .ask .tok.prop { background: none; border: 1px solid var(--line); } .ask .tok.cls { background: none; border: 1px dashed var(--line); }
 .ask .scope-chip { position: relative; }
-.ask .scope-chip > button { display: inline-flex; align-items: center; gap: .375rem; border: 1px solid var(--line); background: var(--sheet); border-radius: 99px; padding: 2px .625rem 2px .5rem; cursor: pointer; color: var(--ink-2); }
+.ask .scope-chip > button { display: inline-flex; align-items: center; gap: .375rem; border: 1px solid var(--line); background: var(--sheet); border-radius: var(--r); padding: 2px .625rem 2px .5rem; cursor: pointer; color: var(--ink-2); }
 .ask .scope-chip > button:hover, .ask .scope-chip > button[aria-expanded="true"] { border-color: var(--ink-3); color: var(--ink); }
 .ask .scope-chip .ak-k { font-size: var(--t-xs); } .ask .scope-chip b { font-weight: 600; color: var(--ink); }
 .ask .scope-chip.moved > button { background: var(--amber-wash); border-color: var(--amber); }
@@ -92,7 +92,7 @@
 
 /* ---- follow-ups and the composer ---- */
 .ask .follow { display: flex; flex-wrap: wrap; gap: .375rem; align-items: center; }
-.ask .follow .btn { white-space: normal; text-align: left; border-radius: 99px; padding-inline: .75rem; }
+.ask .follow .btn { white-space: normal; text-align: left; border-radius: var(--r); padding-inline: .75rem; }
 .ask .composer { padding: .75rem .875rem; border-color: var(--line); z-index: 15; }
 .ask.start .composer { margin-top: 2rem; }
 .ask:not(.start) .composer { position: sticky; bottom: 1rem; margin-top: 2rem; width: calc(100% - 26.5rem); box-shadow: var(--lift); }

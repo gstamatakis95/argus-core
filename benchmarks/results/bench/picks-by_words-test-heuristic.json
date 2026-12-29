@@ -1,0 +1,143 @@
+{
+ "backend": "heuristic-v1",
+ "benchmark": "picks",
+ "code": "3e193c4882a2",
+ "failures": [],
+ "headline": {
+  "examples_blind": 0.5446,
+  "examples_similar": 0.7305,
+  "sentences": 469,
+  "shortlist": {
+   "relations": 96,
+   "texts": 100,
+   "top_10": {
+    "blind": 0.1042,
+    "found": 0.3746
+   },
+   "top_20": {
+    "blind": 0.2083,
+    "found": 0.5736
+   },
+   "top_40": {
+    "blind": 0.4167,
+    "found": 0.7616
+   },
+   "top_5": {
+    "blind": 0.0521,
+    "found": 0.2569
+   }
+  }
+ },
+ "license": "CC BY 4.0 (benchmark), WebNLG source CC BY-NC-SA 4.0, Re-DocRED MIT",
+ "scores": {
+  "examples": {
+   "10_comicscharacter": {
+    "blind": 0.5867,
+    "similar": 0.8
+   },
+   "11_meanoftransportation": {
+    "blind": 0.2067,
+    "similar": 0.4867
+   },
+   "12_monument": {
+    "blind": 0.4912,
+    "similar": 0.5877
+   },
+   "13_food": {
+    "blind": 0.7769,
+    "similar": 0.8669
+   },
+   "14_writtenwork": {
+    "blind": 0.36,
+    "similar": 0.84
+   },
+   "15_sportsteam": {
+    "blind": 0.669,
+    "similar": 0.6959
+   },
+   "16_city": {
+    "blind": 0.7,
+    "similar": 1
+   },
+   "17_artist": {
+    "blind": 0.56,
+    "similar": 0.8533
+   },
+   "18_scientist": {
+    "blind": 0.496,
+    "similar": 0.7827
+   },
+   "19_film": {
+    "blind": 0.4753,
+    "similar": 0.5867
+   },
+   "1_university": {
+    "blind": 0.4221,
+    "similar": 0.6109
+   },
+   "2_musicalwork": {
+    "blind": 0.554,
+    "similar": 0.7907
+   },
+   "3_airport": {
+    "blind": 0.5733,
+    "similar": 0.56
+   },
+   "4_building": {
+    "blind": 0.6867,
+    "similar": 0.8667
+   },
+   "5_athlete": {
+    "blind": 0.6133,
+    "similar": 0.7533
+   },
+   "6_politician": {
+    "blind": 0.5,
+    "similar": 0.6933
+   },
+   "7_company": {
+    "blind": 0.52,
+    "similar": 0.6067
+   },
+   "8_celestialbody": {
+    "blind": 0.661,
+    "similar": 0.9233
+   },
+   "9_astronaut": {
+    "blind": 0.4948,
+    "similar": 0.5745
+   }
+  },
+  "shortlist": {
+   "relations": 96,
+   "texts": 100,
+   "top_10": {
+    "blind": 0.1042,
+    "found": 0.3746
+   },
+   "top_20": {
+    "blind": 0.2083,
+    "found": 0.5736
+   },
+   "top_40": {
+    "blind": 0.4167,
+    "found": 0.7616
+   },
+   "top_5": {
+    "blind": 0.0521,
+    "found": 0.2569
+   }
+  }
+ },
+ "seconds": 0.3,
+ "seed": 13,
+ "setting": "by_words",
+ "split": "test",
+ "usage": {
+  "cache_hits": 0,
+  "calls": 0,
+  "cost_usd": 0,
+  "input_tokens": 0,
+  "output_tokens": 0
+ }
+}

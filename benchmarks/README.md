@@ -63,7 +63,7 @@ The first column is what the others are compared with, and only scores that diff
 | `knowledge` | Are duplicates merged, contradicted facts retired, summaries correct? | Yes |
 | `clusters` | Are the reports of one error grouped together, near twins kept apart, and notes on one subject found from their words? | Yes |
 | `taxonomies` | Does a draft find the broad and the narrow subjects of made-up notes, are new notes filed right, and do notes on a new subject get one? | Yes |
-| `records` | Are JSON records sorted into the right kinds by their fields, and does argus propose the right fields for the graph? | Yes |
+| `records` | Are JSON records sorted into the right kinds by their fields, and does argus propose the right fields for the graph, and does it find those that hold the id of another record? | Yes |
 | `references` | Do numbers and codes such as `#incident-123` become one thing each, of the right class, and never a class? | Yes |
 | `search` | Is what answers a question at the top, and does the reranker help? The questions use the words of the ontology, so people who word things differently will see lower scores | Yes |
 | `alignment` | Is the ontology matched to the right schema.org and FIBO terms? | Yes |
@@ -72,12 +72,14 @@ The first column is what the others are compared with, and only scores that diff
 | `review` | How fast does the review queue find the wrong facts? | No |
 | `dates` | Does a model read from talk when a fact held? | Only with a model |
 | `subjects` | Do trees drafted from public texts agree with how people sorted them? It drafts from 2,000 texts of each of three sets and files 1,000 more. `ARGS="--setting questions"` runs one set | No, use `make bench-public S=subjects`, and `make bench-model` with a model |
-| `labels` | Do topics agree with how people sorted the same three sets? 1,000 texts of each are grouped by words, by meaning when the settings name an embedding model, and by the labels of a language model with `make bench-model` | No, use `make bench-public S=labels` |
 | `dialogre`, `redocred`, `text2kg`, `sgd`, `llms4ol`, `scope` | How does Argus score on public data? | No, use `make bench-public` |
+| `picks` | Are the right relations among the properties and solved examples that a prompt shows? | No, use `make bench-public S=picks` |
 | `locomo` | Does search find what was said in long conversations? 1,536 questions that name the messages with their answer, no model involved. Questions about something that nobody said are left out | No, use `make bench-public S=locomo` |
 | `locomo-answers` | Does argus answer questions about long conversations when it does all the work itself? | Only with a model, see [below](#questions-about-long-conversations) |
 
 Public data is downloaded on first use and never committed. DialogRE, LoCoMo and the WebNLG sentences of Text2KG are licensed for non-commercial research only. The sources of SCOPE state no licence, so treat them the same way.
+
+`text2kg` has a second setting that gives the reader solved examples from the training part, without the sentences that are scored. It changes something only for a model that shows them: `ARGS="--setting ontology_and_examples" ALGO="reader=model:examples=6"`. Its results have a name of their own, since a score with examples is not comparable with one without.
 
 `scope` builds an ontology from public texts whose relations and types are labelled. It has three settings, chosen with `ARGS="--setting facts_mixed"`:
 

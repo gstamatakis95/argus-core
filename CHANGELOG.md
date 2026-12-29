@@ -10,7 +10,17 @@ What changes from one version to the next. The newest is on top. Until 1.0 a new
 - **Facts from a pattern.** Argus reads a pattern of texts once, you check its fields, and all of its documents give their facts, new ones too. A fact says when its sources have the same wording.
 - **Look closer at clusters**: what changed, what may be wrong, groups by your own words, and a summary of each cluster. All of it works without a language model, and a button asks one for more.
 - Documents can be taken out of a pinned cluster, and stay out.
+- **Four ways to help a model read**, all off by default: sentences like the text whose facts people confirmed, the properties closest to a text when there are many, questions and answers before the facts, and a second look at facts that do not fit the ontology. Long lists of classes can be arranged in blocks. See [Help a model read](docs/pages/algorithms.html#help-a-model-read).
 - The parameters of the algorithm `patterns` have new defaults, and there is a new one, `alike`.
+- **Taxonomies**: trees of subjects that you own. Argus drafts a tree from your documents or takes yours, files each new document under it with the sentence that says why, and suggests changes when the tree no longer fits. Subjects you touched change only when you say so. All of it works without a language model, and each step can use one. The guide has [the whole feature](docs/pages/taxonomies.html).
+- **A more formal look for the workbench**: IBM Plex Sans, white sheets on cool grey with one dark blue, a light menu, and tighter tables. Screens and addresses stay as they are.
+- **Taxonomies from the top down** with a language model, off by default: it reads a sample of the documents, divides it into subjects, and divides those again. Every other document is filed without a model. Turn it on with `algorithms.taxonomy_build`.
+- **Argus listens to Kafka.** Name a topic in `argus.yaml`, and its messages come in as entries in the background. A crash loses none of them, and a broken message does not hold up the others. Other queues fit behind the same interface. See [the guide](docs/pages/streams.html).
+- `argus load` refuses an entry that the database can never store and goes on, where it used to stop.
+- **Records that name each other are linked.** A ticket with the `customer_id` C-100 leads to the customer record with that id, and not to a thing called C-100. Argus finds such fields by comparing the values, and you can set them on the page of a kind. See [the guide](docs/pages/records.html#records-that-name-each-other).
+- A kind of record is no longer stuck when the class of one of its things gets another name.
+- **Choose where topics come from**: the subjects of a taxonomy, the meaning of the texts, the words they share, or a field that the documents carry, such as severity. When a taxonomy has filed most of the documents, its subjects come first. The number of topics is then a level of its tree.
+- **Look inside one group**: a subject or a value of a field can be grouped again on its own, by any of these.
 
 ## v0.3.0
 

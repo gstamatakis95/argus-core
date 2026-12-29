@@ -96,6 +96,7 @@ type World struct {
 	Rv      *review.Review
 	Docs    extraction.Docs
 	Library docs.Reader
+	Solved  []extraction.Solved // examples for the reader, in place of those that people confirmed
 }
 
 // NewWorld opens every domain in a fresh namespace, with the knowledge passes off.
@@ -209,7 +210,7 @@ func (w *World) Discover(be extraction.Backend, p extraction.Params, ids []strin
 // Populate runs the chosen population algorithm over documents. It starts from parameters p.
 func (w *World) Populate(be extraction.Backend, p extraction.PopParams, ids []string) (map[string]any, error) {
 	pop, err := extraction.Populations.Build(extraction.PopulationInput{Docs: w.Docs, Registry: w.Reg, Knowledge: w.K,
-		Reader: be, HoldLowConfidence: p.HoldLowConfidence},
+		Reader: be, HoldLowConfidence: p.HoldLowConfidence, Solved: w.Solved},
 		kset.Algorithm(w.Ctx, extraction.Populations.Name()), algo.ParamsOf(p))
 	if err != nil {
 		return nil, err

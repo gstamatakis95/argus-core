@@ -153,6 +153,31 @@ func TestFactsFromAPattern(t *testing.T) {
 	l.want(len(l.stated()) == 0 && len(l.kinds().Kinds) == 0 && l.find("").Total == 0, "left: %v", l.stated())
 }
 
+// TestAPatternLeadsToRecords has a person say that a field of a pattern names people that are records themselves.
+func TestAPatternLeadsToRecords(t *testing.T) {
+	d, srv := serve(t)
+	l := client{t: t, d: d, srv: srv}
+	var users []map[string]any
+	for i, name := range []string{"anna", "bert", "carl", "dora", "emil", "faye", "gina", "hugo"} {
+		users = append(users, map[string]any{"login": name, "name": "Person " + strings.ToUpper(name[:1]),
+			"team": []string{"sales", "support"}[i%2], "since": "2025-03-01"})
+	}
+	l.drop("users.jsonl", users...)
+	_, pin := l.failures(12)
+	k := l.reads(fmt.Sprintf(`{"pinId":%q}`, pin.Id))
+	at := slices.IndexFunc(k.Rules, func(r *recordsv1.Rule) bool { return r.Field == "user" })
+	l.want(at >= 0, "rules %s", ruled(k))
+	k.Rules[at].RecordKind = l.kindCalled("User").Id
+	k.Active, k.NameField = true, "from_ip"
+	l.setKind(k)
+	l.has("10.0.0.1 | user | Person B", "10.0.0.1 | host | web-1")
+	l.lacks("10.0.0.1 | user | bert")
+	l.want(l.grouped("UnpinCluster", fmt.Sprintf(`{"pinId":%q}`, pin.Id), &pb.UnpinClusterResponse{}) == 200, "unpin")
+	l.follow()
+	l.want(!slices.Contains(l.stated(), "10.0.0.1 | user | Person B"), "left: %v", l.stated())
+	l.has("Person B | team | support")
+}
+
 // TestAModelReadsAPattern has a model name the fields in one call, and reads the pattern again without it.
 func TestAModelReadsAPattern(t *testing.T) {
 	d, srv := serve(t)

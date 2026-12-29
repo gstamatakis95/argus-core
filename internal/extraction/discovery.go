@@ -31,6 +31,7 @@ type Params struct {
 	FunctionalShare float64 `json:"functional_share"`
 	MaxPasses       int     `json:"max_passes"`
 	EmbedNeighbours float64 `json:"embed_neighbours"`
+	WholeTree       bool    `json:"propose_tree"`
 	AutoApply       bool    `json:"-"`
 	Views           int     `json:"readings"`
 }

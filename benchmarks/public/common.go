@@ -17,6 +17,8 @@ import (
 	"path/filepath"
 	"sort"
 	"time"
+
+	"github.com/gstamatakis95/argus-knowledge-base/internal/extraction"
 )
 
 // M is a JSON object.
@@ -117,11 +119,13 @@ func StableSample[T any](items []T, n, seed int, key func(T) string) []T {
 	return out
 }
 
-// Schema is a benchmark's relation inventory, expressed as an ontology the service can be seeded with.
+// Schema is a benchmark's relation inventory, expressed as an ontology the service can be seeded with. Solved are texts
+// with their facts from the training data, which a reader may show to its model.
 type Schema struct {
 	Classes   []Class
 	Relations []Relation
 	Root      string
+	Solved    []extraction.Solved
 }
 
 // Class is one class of a benchmark schema.

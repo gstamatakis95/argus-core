@@ -1,8 +1,0 @@
-Sort by: {by}
-Labels wanted: {many}
-
-The labels there are:
-{labels}
-
-The documents:
-{documents}
