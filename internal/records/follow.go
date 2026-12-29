@@ -231,6 +231,7 @@ func (s *Service) settle(ctx context.Context, st *store.Store, ids []string) err
 		old[store.Str(r, "id")] = r
 	}
 	var fresh []store.Row
+	var newer [][2]store.Row
 	for _, d := range ds {
 		about, ok := record.Of(d.Meta)
 		if !ok || d.Superseded || d.Period.Void {
@@ -245,12 +246,37 @@ func (s *Service) settle(ctx context.Context, st *store.Store, ids []string) err
 		if err != nil {
 			return err
 		}
-		fresh = append(fresh, rowOf(d, about, was))
+		now := rowOf(d, about, was)
+		fresh = append(fresh, now)
 		if was != nil {
-			old[store.Str(was, "id")] = nil
+			old[store.Str(was, "id")], newer = nil, append(newer, [2]store.Row{was, now})
 		}
 	}
-	return s.replace(ctx, st, old, fresh)
+	if err := s.replace(ctx, st, old, fresh); err != nil {
+		return err
+	}
+	return s.moved(ctx, st, old, newer)
+}
+
+// moved has the records written again that point to records that are gone, or whose newer text has another id.
+func (*Service) moved(ctx context.Context, st *store.Store, gone map[string]store.Row, newer [][2]store.Row) error {
+	ks, err := allKinds(ctx, st)
+	if err != nil {
+		return err
+	}
+	var others []store.Row
+	for _, n := range newer {
+		if renamed(ks, n[0], n[1]) {
+			others = append(others, n[0], n[1])
+		}
+	}
+	for _, r := range gone {
+		if r != nil {
+			others = append(others, r)
+		}
+	}
+	_, err = touch(ctx, st, ks, others)
+	return err
 }
 
 // replace deletes the rows of documents that are gone, with what they said in the graph, and writes the fresh ones. A
@@ -343,13 +369,28 @@ func rawOf(v any) json.RawMessage {
 }
 
 // Gone lets go of the records of deleted documents. What they said in the graph went with the documents.
+// Records that point to them are written again by the next job.
 func (s *Service) Gone(ctx context.Context, sc scope.Scope, ids []string) error {
 	ctx, st, err := s.in(ctx, sc)
 	if err != nil || len(ids) == 0 {
 		return err
 	}
-	_, err = st.Delete(ctx, rows, expr.In("id", ids...))
-	return err
+	where := expr.In("id", ids...)
+	gone, err := st.Rows(ctx, rows, store.Query{Where: where})
+	if err != nil || len(gone) == 0 {
+		return err
+	}
+	ks, err := allKinds(ctx, st)
+	if err != nil {
+		return err
+	}
+	if _, err := st.Delete(ctx, rows, where); err != nil {
+		return err
+	}
+	if any, err := touch(ctx, st, ks, gone); err != nil || !any {
+		return err
+	}
+	return s.soon(ctx, sc)
 }
 
 // appliedOf is how the rows of a kind note that its rules were applied.

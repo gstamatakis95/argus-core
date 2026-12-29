@@ -6,6 +6,7 @@
 package knowledge
 
 import (
+	"cmp"
 	"context"
 	"maps"
 	"slices"
@@ -26,7 +27,9 @@ const Itself = -1
 type RecordThing struct {
 	ClassID string
 	Name    string
-	At      Span // of the name
+	At      Span   // of the name
+	Entity  string // when it is a record itself, the entity of that
+	Self    bool   // it is this record
 }
 
 // RecordFact is what a field says about the record or about one of its things.
@@ -141,14 +144,29 @@ func (w *recording) entities(ctx context.Context, author string) (bool, error) {
 	}
 	w.out.Entity = id
 	for _, t := range w.in.Things {
-		id, _, err := w.k.ResolveEntity(ctx, NewEntity{ClassID: t.ClassID, Name: t.Name, Origin: access.Agent,
-			Author: author})
+		id, err := w.thing(ctx, t, author)
 		if err != nil {
 			return false, err
 		}
 		w.out.Things = append(w.out.Things, id)
 	}
 	return true, nil
+}
+
+// thing finds or adds the entity of a thing: that of the record that it is, else the one with its name.
+func (w *recording) thing(ctx context.Context, t RecordThing, author string) (string, error) {
+	if t.Self {
+		return w.out.Entity, nil
+	}
+	if t.Entity != "" {
+		e, err := w.k.Entity(ctx, t.Entity)
+		if err != nil || store.Str(e, "status") == "active" {
+			return store.Str(e, "id"), err
+		}
+	}
+	id, _, err := w.k.ResolveEntity(ctx, NewEntity{ClassID: t.ClassID, Name: t.Name, Origin: access.Agent,
+		Author: author})
+	return id, err
 }
 
 // itself is the entity of the record. One that is there gets the class and the name that the record has now, unless a
@@ -281,20 +299,33 @@ func (w *recording) said(f RecordFact) said {
 	return said{w.entity(f.Subject), f.PropertyID, f.At.Quote}
 }
 
+// moved tells whether a link that was written before leads to another entity now, because the record that it names came
+// or went. A link that a person settled stays where it is.
+func (w *recording) moved(f RecordFact) bool {
+	if f.Object == Itself {
+		return false
+	}
+	a := w.facts[w.had[w.said(f)]]
+	return a != nil && !store.Bool(a, "locked") && store.Str(a, "origin") == access.Agent &&
+		store.Str(a, "object_id") != w.entity(f.Object)
+}
+
 // leave takes away the facts that are no longer to be there. What a newer text of the record no longer says did hold
 // until that text came, so it ends then, once the values that follow it are written. What other documents say too
 // stays.
 func (w *recording) leave(ctx context.Context) error {
-	still := map[string]bool{}
+	still, moved := map[string]bool{}, map[string]bool{}
 	for _, f := range w.in.Facts {
-		still[w.had[w.said(f)]] = true
+		id := w.had[w.said(f)]
+		still[id], moved[id] = !w.moved(f), w.moved(f)
 	}
 	for _, id := range w.in.Before.Facts {
 		a := w.facts[id]
 		if a == nil || still[id] || store.Bool(a, "locked") || store.Str(a, "origin") != access.Agent {
 			continue
 		}
-		if vf := store.Str(a, "valid_from"); w.in.Changed != "" && !w.shared[id] && vf != "" && vf < w.in.Changed {
+		if vf := store.Str(a, "valid_from"); w.in.Changed != "" && !w.shared[id] && !moved[id] && vf != "" &&
+			vf < w.in.Changed {
 			w.ending = append(w.ending, id)
 			continue
 		}
@@ -311,13 +342,15 @@ func (w *recording) leave(ctx context.Context) error {
 
 // fact writes one fact. One that was written before only gets its evidence back when that is missing.
 func (w *recording) fact(ctx context.Context, f RecordFact) error {
-	if id := w.had[w.said(f)]; id != "" {
+	id, from := w.had[w.said(f)], cmp.Or(w.in.Changed, w.in.From)
+	switch {
+	case f.Object != Itself && w.entity(f.Object) == w.entity(f.Subject):
+		return nil
+	case w.moved(f):
+		from = store.Str(w.facts[id], "valid_from")
+	case id != "":
 		w.out.Facts = append(w.out.Facts, id)
 		return w.k.addMissing(ctx, id, []Span{f.At})
-	}
-	from := w.in.From
-	if w.in.Changed != "" {
-		from = w.in.Changed
 	}
 	in := FactIn{SubjectID: w.entity(f.Subject), PropertyID: f.PropertyID, ValidFrom: from, Confidence: 1,
 		Features: map[string]any{RecordFeature: w.in.Kind}, Evidence: []Span{f.At}, Source: w.in.Source}

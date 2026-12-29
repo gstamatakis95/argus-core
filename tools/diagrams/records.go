@@ -143,6 +143,42 @@ func recordMappingPhone(p *phone) {
 	})
 }
 
+// recordProof says when a field is taken for a link.
+const recordProof = "The values prove a link, not the names: most of the ids in the field have to be there."
+
+// recordLinks shows how a ticket finds the record of its customer.
+func recordLinks() *canvas {
+	c := draw.New(960, 330, "A field with the id of another record links the two")
+	c.Text(30, 44, draw.Heading, "Two files")
+	ticket := c.Box(30, 62, 300, 78, draw.Source, "A ticket", "title: Login fails", "customer_id: C-100")
+	customer := c.Box(30, 186, 300, 78, draw.Source, "A customer", "name: Juniper Foods", "code: C-100")
+	c.Down("same value", ticket.Bottom(0), customer.Y)
+	c.Area(520, 30, 410, 242, "The graph")
+	from := c.Box(560, 70, 330, 62, draw.Store, "Login fails", "a Ticket")
+	to := c.Box(560, 190, 330, 62, draw.Store, "Juniper Foods", "a Customer")
+	c.Down("customer", from.Bottom(0), to.Y)
+	c.Rule(ticket.Right(0), from.Left(0))
+	c.Rule(customer.Right(0), to.Left(0))
+	c.Box(30, 284, 900, 38, draw.Plain, recordProof)
+	return c
+}
+
+// recordLinksPhone is recordLinks for a phone.
+func recordLinksPhone(p *phone) {
+	p.Area("Two files", func() {
+		p.Box(draw.Source, "A ticket", "title: Login fails", "customer_id: C-100")
+		p.Down("same value")
+		p.Box(draw.Source, "A customer", "name: Juniper Foods", "code: C-100")
+	})
+	p.Down("")
+	p.Area("The graph", func() {
+		p.Box(draw.Store, "Login fails", "a Ticket")
+		p.Down("customer")
+		p.Box(draw.Store, "Juniper Foods", "a Customer")
+	})
+	p.Box(draw.Plain, recordProof)
+}
+
 // recordChange shows what a newer text of a record does to its facts.
 func recordChange() *canvas {
 	c := draw.New(960, 330, "A record that changes keeps its history")

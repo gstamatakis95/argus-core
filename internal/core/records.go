@@ -6,6 +6,7 @@ package core
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
@@ -153,9 +154,10 @@ func (w *wording) property(ctx context.Context, id string, op registry.Op) (stri
 			return p.ID, false, nil
 		}
 	}
+	label := store.Str(op, "label")
 	find := func() string {
 		for _, p := range w.o.ActiveProperties(kind) {
-			if strings.EqualFold(p.Label, store.Str(op, "label")) && fits(p) {
+			if strings.EqualFold(p.Label, label) && fits(p) {
 				return p.ID
 			}
 		}
@@ -164,8 +166,22 @@ func (w *wording) property(ctx context.Context, id string, op registry.Op) (stri
 	if id := find(); id != "" {
 		return id, false, nil
 	}
+	if c, ok := w.o.Get(store.Str(op, "range")).(*registry.ClassDef); ok && w.leads(label, domain) {
+		label += " " + strings.ToLower(c.Label)
+		op["label"] = label
+		if id := find(); id != "" {
+			return id, false, nil
+		}
+	}
 	err := w.edit(ctx, op)
 	return find(), false, err
+}
+
+// leads tells whether a class has a link with a name, which then leads to things of another class than the one wanted.
+func (w *wording) leads(label, domain string) bool {
+	return slices.ContainsFunc(w.o.ActiveProperties("object"), func(p *registry.PropertyDef) bool {
+		return p.Domain == domain && strings.EqualFold(p.Label, label)
+	})
 }
 
 // thing finds the class of a thing and the property that links records to it.
@@ -245,7 +261,7 @@ func (g recordGraph) Write(ctx context.Context, e records.Entry) (string, json.R
 	}
 	for i, t := range e.Things {
 		in.Things = append(in.Things, knowledge.RecordThing{ClassID: t.Rule.Class, Name: t.Line.Value,
-			At: valueSpan(e.Doc, t.Line)})
+			At: valueSpan(e.Doc, t.Line), Entity: t.Entity, Self: t.Self})
 		in.Facts = append(in.Facts, knowledge.RecordFact{PropertyID: t.Rule.Property, Subject: knowledge.Itself,
 			Object: i, At: lineSpan(e.Doc, t.Line)})
 	}

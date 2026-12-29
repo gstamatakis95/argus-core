@@ -1234,13 +1234,13 @@
     {
      "name": "list_record_kinds",
      "at": "argus.records.v1.RecordsService/ListKinds",
-     "does": "The kinds of records with their rules: which fields name things in the graph and which are facts.",
+     "does": "The kinds of records with their rules: which fields name things in the graph, which hold the id of a record of another kind, and which are facts.",
      "reads": true
     },
     {
      "name": "set_record_kind",
      "at": "argus.records.v1.RecordsService/SetKind",
-     "does": "Change the name, name field and rules of a kind, or switch it off with active false. Send the whole kind from list_record_kinds with the change made: a rule you leave out goes, and its facts go too. A rule has a field, goes (GOES_THING or GOES_FACT), a name, and for a fact about a thing, about with the field that names the thing. Or send like with the id of a record to make a kind of it and those like it.",
+     "does": "Change the name, name field and rules of a kind, or switch it off with active false. Send the whole kind from list_record_kinds with the change made: a rule you leave out goes, and its facts go too. A rule has a field, goes (GOES_THING or GOES_FACT), a name, and for a fact about a thing, about with the field that names the thing. A field with the id of a record of another kind goes to GOES_THING with record_kind, the id of that kind, and argus finds the field with the same values. Or send like with the id of a record to make a kind of it and those like it.",
      "undo": "Undo it with set_record_kind and the kind in before. A kind made with like is switched off with active false."
     }
    ]

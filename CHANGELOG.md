@@ -2,6 +2,11 @@
 
 What changes from one version to the next. The newest is on top. Until 1.0 a new version may change the API, the settings and the Go packages, and its notes say so.
 
+## Unreleased
+
+- **Records that name each other are linked.** A ticket with the `customer_id` C-100 leads to the customer record with that id, and not to a thing called C-100. Argus finds such fields by comparing the values, and you can set them on the page of a kind. See [the guide](docs/pages/records.html#records-that-name-each-other).
+- A kind of record is no longer stuck when the class of one of its things gets another name.
+
 ## v0.3.0
 
 The first release of Argus as one program in Go. It turns calls, documents and wiki pages into a knowledge graph with an ontology, quotes and dates, which people and agents use and correct.
