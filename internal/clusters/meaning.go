@@ -226,7 +226,7 @@ func (s *Service) readSome(ctx context.Context, st *store.Store, e index.Embedde
 	for i, id := range ids {
 		rows[i] = store.Row{"id": id, "model": e.Name(), "stamp": stamps[id], "vector": pack(vs[i])}
 	}
-	return st.InTx(ctx, func(ctx context.Context) error {
+	err = st.InTx(ctx, func(ctx context.Context) error {
 		if _, err := st.Delete(ctx, vectors, expr.In("id", ids...)); err != nil {
 			return err
 		}
@@ -235,6 +235,10 @@ func (s *Service) readSome(ctx context.Context, st *store.Store, e index.Embedde
 		}
 		return say(ctx, st, e.Name(), "")
 	})
+	if err == nil {
+		counted(stepRead, len(ids))
+	}
+	return err
 }
 
 // wordsFor is what the model reads of a document: its title and its beginning.

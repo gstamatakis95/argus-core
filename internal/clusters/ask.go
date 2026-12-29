@@ -104,6 +104,7 @@ func ask(ctx context.Context, gen llmgateway.Generator, q question, out any) err
 		return refuse(errModel, "the language model did not answer: %s", grouping.Short(err.Error(), 200))
 	}
 	if resp.GetStructured() == nil {
+		unusable(q.step)
 		return errors.New("the model gave no answer")
 	}
 	raw, err := json.Marshal(resp.GetStructured().AsMap())
@@ -111,6 +112,7 @@ func ask(ctx context.Context, gen llmgateway.Generator, q question, out any) err
 		return err
 	}
 	if err := json.Unmarshal(raw, out); err != nil {
+		unusable(q.step)
 		return fmt.Errorf("the answer of the model is not readable: %w", err)
 	}
 	return nil

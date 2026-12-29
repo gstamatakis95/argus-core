@@ -6,6 +6,7 @@ package clusters
 import (
 	"context"
 	"math"
+	"time"
 
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/clusters/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/clusters/grouping"
@@ -90,6 +91,7 @@ func (x *sight) group(ctx context.Context, v view, by pb.By) (*grouped, error) {
 	if g, ok := c.views[key]; ok {
 		return g, nil
 	}
+	defer timed(stepGroup, time.Now())
 	g := &grouped{view: v, from: by, lines: map[int]grouping.Line{}}
 	g.points = c.points(by)
 	g.cut(c)

@@ -136,11 +136,17 @@ func (t *taker) next(ctx context.Context, version string) (bool, error) {
 		x.version = version
 		return false, x.save(ctx, t.st)
 	}
+	start := time.Now()
 	if err := t.settle(ctx, ids, x.step); err != nil {
 		return false, err
 	}
 	x.cursor, x.version = cursor, ""
-	return true, x.save(ctx, t.st)
+	if err := x.save(ctx, t.st); err != nil {
+		return false, err
+	}
+	counted(stepTake, len(ids))
+	timed(stepTake, start)
+	return true, nil
 }
 
 // startOver forgets all wordings, because they were made another way or belong to the scope that this one was copied

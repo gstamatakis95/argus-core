@@ -20,6 +20,7 @@ import (
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
 const (
@@ -113,11 +114,13 @@ func (s *Service) withCorpus(ctx context.Context, st *store.Store, do func(c *co
 	}
 	c := h.c
 	if c.step < x.step || c.forest == nil {
+		start := time.Now()
 		if err := c.pull(ctx, st, x.step); err != nil {
 			h.c = nil
 			return err
 		}
 		c.work()
+		timed(stepLoad, start)
 		s.makeRoom(h, len(c.docs))
 	}
 	if err := c.choose(ctx); err != nil {
@@ -157,6 +160,7 @@ func (s *Service) makeRoom(h *shelf, size int) {
 			}
 		}
 		if all <= mostHeld || least == nil {
+			telemetry.Gauge("argus.clusters.held", float64(all), nil)
 			return
 		}
 		delete(s.held, oldest)
