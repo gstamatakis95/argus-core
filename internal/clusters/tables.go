@@ -68,6 +68,23 @@ var names = &store.Table{Name: "names", IDPrefix: "nam", Index: []string{"view"}
 	Columns: store.Cols("id", store.Text, "view", store.Text, "centre", store.Text, "name", store.Text,
 		"summary", store.Text, "same_as", store.Text, "docs", store.Text, "created_at", store.Stamp)}
 
+// labellings are the runs of a language model that labels the documents.
+var labellings = &store.Table{Name: "labellings", IDPrefix: "lab", Unversioned: true, Columns: store.Cols(
+	"id", store.Text, "criterion", store.Text, "many", store.Integer, "each", store.Boolean, "max_calls", store.Integer,
+	"calls", store.Integer, "texts", store.Integer, "left_over", store.Integer, "step", store.Integer,
+	"state", store.Text, "note", store.Text, "drafted", store.Boolean, "grown", store.Boolean, "seq", store.Integer,
+	"author_kind", store.Text, "author", store.Text, "created_at", store.Stamp, "at", store.Stamp)}
+
+// tags are the labels of a labelling.
+var tags = &store.Table{Name: "labels", IDPrefix: "tag", Index: []string{"labelling"}, Unversioned: true,
+	Columns: store.Cols("id", store.Text, "labelling", store.Text, "name", store.Text, "about", store.Text,
+		"parent", store.Text, "made", store.Boolean, "created_at", store.Stamp)}
+
+// tagged is the label of each text.
+var tagged = &store.Table{Name: "labelled", Index: []string{"labelling", "seq"}, Unversioned: true,
+	Columns: store.Cols("id", store.Text, "labelling", store.Text, "text", store.Text, "label", store.Text,
+		"seq", store.Integer)}
+
 // ClonedTables tells whether the rows of a table go into a copy of a namespace. What can be made again from the
 // documents does not, because the copy has another change feed.
 func ClonedTables(name string) bool {
@@ -75,4 +92,5 @@ func ClonedTables(name string) bool {
 }
 
 // Tables lists every table of the schema.
-var Tables = []*store.Table{vectors, pins, members, readings, places, wordings, states, fits, names}
+var Tables = []*store.Table{vectors, pins, members, readings, places, wordings, states, fits, names, labellings,
+	tags, tagged}

@@ -1,4 +1,4 @@
-// The drawings of docs/pages/algorithms.html: the twenty-two steps with what can fill them, what an algorithm may do,
+// The drawings of docs/pages/algorithms.html: the twenty-three steps with what can fill them, what an algorithm may do,
 // and how the profile discovery works.
 
 package main
@@ -18,6 +18,7 @@ var algorithmRows = [][4]string{
 	{"patterns", "Which documents say the same?", "shared_words", ""},
 	{"topics", "Which are about the same?", "kmeans", ""},
 	{"cluster_names", "What is a topic called?", "words", "model"},
+	{"cluster_labels", "Which label fits it?", "model", ""},
 	{"cluster_map", "Where is it on the map?", "stress", ""},
 	{"pattern_fields", "What do the places mean?", "words", "model"},
 	{"cluster_explain", "What is a cluster about?", "numbers", "model"},
@@ -33,7 +34,7 @@ var algorithmRows = [][4]string{
 
 // algorithmSteps lines up the steps, each with its algorithms and a free place.
 func algorithmSteps() *canvas {
-	c := draw.New(960, 1607, "Twenty-two steps, and the algorithms that can fill each one")
+	c := draw.New(960, 1676, "Twenty-three steps, and the algorithms that can fill each one")
 	c.Text(30, 48, draw.Heading, "Step")
 	c.Text(390, 48, draw.Heading, "Standard")
 	c.Text(590, 48, draw.Heading, "Also there")

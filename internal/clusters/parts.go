@@ -241,6 +241,8 @@ func (p piled) named(by pb.By) string {
 		return "All others"
 	case p.rest == pb.Rest_REST_NONE && by == pb.By_BY_SUBJECT:
 		return "In no subject"
+	case p.rest == pb.Rest_REST_NONE && by == pb.By_BY_LABEL:
+		return "No label fits"
 	case p.rest == pb.Rest_REST_NONE:
 		return "No value"
 	}

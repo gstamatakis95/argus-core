@@ -46,6 +46,8 @@ var Defaults = map[string]*commonv1.ModelSpec{
 	"check_clusters":   spec(fast, "medium", 6000),
 	"regroup_clusters": spec(fast, "medium", 6000),
 	"report_clusters":  spec(fast, "low", 3000),
+	"label_documents":  spec(fast, "low", 6000),
+	"draft_labels":     spec(strong, "medium", 12000),
 	"answer":           spec(fast, "low", 4000),
 	"reflect":          spec(fast, "medium", 8000),
 	"document":         spec(fast, "medium", 8000),
