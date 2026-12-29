@@ -72,7 +72,7 @@
 <table>
 <thead><tr><th></th><th>Without a model</th><th>With one</th></tr></thead>
 <tbody>
-<tr><td>Draft</td><td>Subjects are documents that use the same words. The purpose is not read</td><td>The groups are arranged to fit the purpose you wrote</td></tr>
+<tr><td>Draft</td><td>Subjects are documents that use the same words. The purpose is not read</td><td>The groups are arranged to fit the purpose you wrote. One with nothing in common is left out, and its documents wait for a subject that fits</td></tr>
 <tr><td>Names</td><td>The words that stand out, such as "Refund" or "Gift card". No definitions</td><td>A short name, a definition and other names</td></tr>
 <tr><td>Filing</td><td>By words. "I want my money back" is missed when no letter about refunds says so</td><td>The model reads what the words could not place, and only that</td></tr>
 <tr><td>Upkeep</td><td>What can be counted</td><td>The same findings, judged, with the reason</td></tr>
@@ -81,17 +81,33 @@
 </table>
 <p>The requests in the last row work whenever a model is set up, whatever the algorithms say. When a model fails, Argus goes on without it and says so. The <a href="llm-gateway.html#reading-and-changing-the-prompts">prompts</a> are files you can change, in <code>prompts/taxonomies/</code>. The calls run under the step <code>subjects</code>, so you can give them a model of their own.</p>
 
+<h3 id="from-the-top-down">From the top down</h3>
+<p>With <code>taxonomy_build: {name: model}</code> the model only arranges groups that were found by words. With <code>{name: topdown}</code> it reads documents itself, so it can bring together texts that say the same in other words:</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/taxonomy-topdown-phone.svg">
+<img src="../diagrams/taxonomy-topdown.svg" alt="The model gives each document of a sample a topic, makes subjects of the topics, and does the same again inside each subject with many documents"></picture>
+<ul>
+<li><strong>It reads a sample</strong> of 800 documents, not all of them. The others are filed by words afterwards, so the cost does not grow with your documents. A smaller <code>sample</code> costs less and finds fewer narrow subjects.</li>
+<li><strong>It takes some minutes</strong>: about 80 calls, one after the other. In our test a draft took 7 to 9 minutes with a small, fast model.</li>
+<li><strong>Your purpose counts most here</strong>, because the model reads it with every document. Say what question the tree should answer.</li>
+<li><strong>When the model stops answering</strong>, the levels that are finished stay. If it stops before the first one is, the tree is made by words.</li>
+</ul>
+<p>The idea comes from <a href="https://arxiv.org/abs/2506.10737">TaxoAdapt</a>, which grows a tree for research papers this way. Argus differs in reading only a sample, and in filing without a model.</p>
+
 <h2 id="how-good-is-it">How good is it</h2>
-<p>We drafted trees from 2,000 public texts that people had sorted already, and then filed 1,000 more, all without a model. The score says how well the subjects agree with those of the people (B-cubed F1, 1 is perfect):</p>
+<p>We drafted trees from 2,000 public texts that people had sorted already, and then filed 1,000 more by words. The score says how well the subjects agree with those of the people (B-cubed F1, 1 is perfect):</p>
 <table>
-<thead><tr><th>New texts, filed by words</th><th>Broad subjects</th><th>Narrow subjects</th><th>Found a place</th></tr></thead>
+<thead><tr><th>Drafted with <code>taxonomy_build</code></th><th><code>groups</code>, without a model</th><th><code>model</code></th><th><code>topdown</code></th></tr></thead>
 <tbody>
-<tr><td>Encyclopedia entries</td><td>0.49</td><td>0.47</td><td>995 of 1,000</td></tr>
-<tr><td>Newsgroup posts</td><td>0.52</td><td>0.23</td><td>973 of 1,000</td></tr>
-<tr><td>One-line questions to a bank</td><td>0.17</td><td>0.37</td><td>974 of 1,000</td></tr>
+<tr><td>Encyclopedia entries, broad subjects</td><td>0.50</td><td>0.40</td><td>0.53</td></tr>
+<tr><td>Encyclopedia entries, narrow subjects</td><td>0.44</td><td>0.43</td><td>0.51</td></tr>
+<tr><td>Newsgroup posts, broad subjects</td><td>0.45</td><td>0.48</td><td>0.46</td></tr>
+<tr><td>Newsgroup posts, narrow subjects</td><td>0.37</td><td>0.36</td><td>0.40</td></tr>
+<tr><td>One-line questions to a bank, narrow subjects</td><td>0.31</td><td>0.30</td><td>0.39</td></tr>
+<tr><td>New texts that found a place</td><td>98 in 100</td><td>98 in 100</td><td>98 in 100</td></tr>
 </tbody>
 </table>
-<p>So a draft by words is a start that you correct, not a finished tree. It does best when subjects have words of their own, and worst with one-line texts that differ in a single word. The model steps are not in this table, because we have not measured them.</p>
+<p>So every draft is a start that you correct, not a finished tree. All of them do best when subjects have words of their own, and worst with one-line texts that differ in a single word. With a model, <code>topdown</code> is the one to pick. <code>model</code> gives subjects better names than words do, but not a better tree. The models wrote the names in both columns. This is one run with one small model, Claude Haiku 5.5, so a small difference can be chance. Filing and upkeep with a model are not measured.</p>
+<p>You can repeat this with <code>make bench-public S=subjects</code>, which downloads the texts once, and with a model with <code>make bench-model S=subjects</code>. The <a href="https://github.com/gstamatakis95/argus-knowledge-base/blob/main/benchmarks/README.md">benchmarks</a> say how.</p>
 
 <h2 id="subjects-in-the-graph">Subjects in the graph</h2>
 <p>Switch on <strong>Show the subjects in the graph</strong> in the settings of a taxonomy. Each subject becomes an entity of the class Subject, linked to the broader one, with the documents that fit it best as its sources. You can then ask about it, follow it on the timeline or use it in <a href="automations.html">a rule</a>. Switch it off to take the entities back. What people wrote or confirmed stays.</p>

@@ -20,8 +20,11 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/retrieval"
 	testsv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/answertests/v1"
 	askv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/ask/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/core"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/extraction"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/config"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/taxonomies"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/taxonomies/shape"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
 )
 
@@ -78,6 +81,11 @@ var suites = append([]*suite{
 	{name: "taxonomies",
 		about: "a tree of subjects is drafted, new documents are filed and a new subject is found, without a model",
 		quick: true, run: runTaxonomies, baseline: fixed("taxonomies.json")},
+	{name: "subjects", about: "public texts that people sorted: a tree drafted from some, the others filed under it " +
+		"(licences: " + public.SubjectsLicense + ")", public: true, model: true, run: runSubjects,
+		baseline: func(o *options) string {
+			return filepath.Join("bench", fmt.Sprintf("subjects-%s.json", o.reader()))
+		}},
 	{name: "records", about: "JSON records of several kinds: sorted by their fields, and which fields go to the graph",
 		quick: true, run: runRecords, baseline: fixed("records.json")},
 	{name: "search", about: "what answers a question is at the top, with and without a reranker", quick: true,
@@ -138,6 +146,16 @@ func runClusters(ctx context.Context, j *job) (M, error) {
 // runTaxonomies drafts a tree from invented notes and files others under it.
 func runTaxonomies(ctx context.Context, j *job) (M, error) {
 	return evals.RunTaxonomies(ctx, j.env)
+}
+
+// runSubjects drafts trees from public texts, with the model of a --model run where the chosen algorithms ask one.
+func runSubjects(ctx context.Context, j *job) (M, error) {
+	tools := shape.Tools{Group: core.TextGroups(nil)}
+	if j.gen != nil {
+		tools.Ask = taxonomies.AskerOf(j.gen)
+	}
+	return public.RunSubjects(ctx, j.env, tools,
+		public.Options{N: j.opt.n, Seed: 13, Setting: j.opt.setting, Log: j.log})
 }
 
 // runRecords sorts invented records.

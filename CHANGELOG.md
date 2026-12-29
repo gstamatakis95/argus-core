@@ -12,6 +12,7 @@ What changes from one version to the next. The newest is on top. Until 1.0 a new
 - Documents can be taken out of a pinned cluster, and stay out.
 - The parameters of the algorithm `patterns` have new defaults, and there is a new one, `alike`.
 - **Taxonomies**: trees of subjects that you own. Argus drafts a tree from your documents or takes yours, files each new document under it with the sentence that says why, and suggests changes when the tree no longer fits. Subjects you touched change only when you say so. All of it works without a language model, and each step can use one. The guide has [the whole feature](docs/pages/taxonomies.html).
+- **Taxonomies from the top down** with a language model, off by default: it reads a sample of the documents, divides it into subjects, and divides those again. Every other document is filed without a model. Turn it on with `algorithms.taxonomy_build`.
 
 ## v0.3.0
 
