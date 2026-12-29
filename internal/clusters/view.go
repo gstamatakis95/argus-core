@@ -92,8 +92,7 @@ func (x *sight) group(ctx context.Context, v view, by pb.By) (*grouped, error) {
 	}
 	g := &grouped{view: v, from: by, lines: map[int]grouping.Line{}}
 	g.points = c.points(by)
-	g.patterns = c.forest.Cut(v.distance)
-	g.patternOf = leavesOf(c.forest, g.patterns)
+	g.cut(c)
 	if len(c.at) > 0 {
 		if err := x.addTopics(ctx, g); err != nil {
 			return nil, err
@@ -104,6 +103,18 @@ func (x *sight) group(ctx context.Context, v view, by pb.By) (*grouped, error) {
 	}
 	c.views[key] = g
 	return g, nil
+}
+
+// cut finds the patterns. Views with the same distance share them.
+func (g *grouped) cut(c *corpus) {
+	for _, o := range c.views {
+		if o.distance == g.distance {
+			g.patterns, g.patternOf, g.lines = o.patterns, o.patternOf, o.lines
+			return
+		}
+	}
+	g.patterns = c.forest.Cut(g.distance)
+	g.patternOf = leavesOf(c.forest, g.patterns)
 }
 
 // addTopics finds the topics of the points and gives every pattern the topic of most of its documents.

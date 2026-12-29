@@ -265,12 +265,12 @@ func (w *written) settle(how grouping.Patterner, id string, d documents.Document
 	if !here && old == nil || here && old != nil && store.Str(old, "stamp") == d.Stamp {
 		return
 	}
-	r := store.Row{"id": id, "stamp": "", "wording": "", "taken": nil, "step": step}
+	r := store.Row{"id": id, "stamp": "", "wording": "", "taken": nil, "dated": "", "step": step}
 	if here {
 		words := how.Wording(d.Body)
 		key := keyOf(words)
 		w.words[key] = words
-		r["stamp"], r["wording"], r["taken"] = d.Stamp, key, d.CreatedAt
+		r["stamp"], r["wording"], r["taken"], r["dated"] = d.Stamp, key, d.CreatedAt, d.Date
 	}
 	w.rows = append(w.rows, r)
 	if old != nil {

@@ -1198,7 +1198,7 @@
     {
      "name": "pin_cluster",
      "at": "argus.clusters.v1.ClustersService/PinCluster",
-     "does": "Keep a cluster in the graph, with the same view it was found with. It becomes an entity of the class Pattern or Topic with its documents as sources, new documents that fit are added, and with linkClassId the entities of that class in them are linked to it.",
+     "does": "Keep a cluster in the graph, with the same view it was found with. withIds keeps other clusters of the same kind as one with it, and withoutIds leaves out documents that do not belong. It becomes an entity of the class Pattern or Topic with its documents as sources, new documents that fit are added, and with linkClassId the entities of that class in them are linked to it.",
      "undo": "Undo it with unpin_cluster."
     },
     {
@@ -1206,6 +1206,66 @@
      "at": "argus.clusters.v1.ClustersService/UnpinCluster",
      "does": "Take a pinned cluster out of the graph, with the facts argus wrote about it. The documents and what people wrote stay. pinId is in get_clusters.",
      "undo": "Undo it with pin_cluster."
+    },
+    {
+     "name": "change_pin",
+     "at": "argus.clusters.v1.ClustersService/ChangePin",
+     "does": "Take documents that do not belong out of a pinned cluster for good (leaveOutIds), or put them back (putBackIds). What argus wrote because of them goes. New documents are still added.",
+     "undo": "Undo it with change_pin and the ids in putBackIds."
+    },
+    {
+     "name": "read_pattern",
+     "at": "argus.clusters.v1.ClustersService/ReadPattern",
+     "does": "Make facts of a pinned pattern: each place where its documents differ becomes a field with a name, and its documents become records. The answer has recordKindId. Nothing goes to the graph until the kind is switched on: look at it with list_record_kinds, correct its rules and send it to set_record_kind with active true. With useModel a language model names the fields, in one call for the whole pattern. again reads it anew and drops what was set.",
+     "undo": "Undo it with set_record_kind and active false, or with unpin_cluster."
+    },
+    {
+     "name": "find_clusters",
+     "at": "argus.clusters.v1.ClustersService/FindClusters",
+     "does": "Which patterns some documents follow, such as the sources of a fact. Many documents of one pattern may be copies of one message, so do not count them as that many witnesses.",
+     "reads": true
+    },
+    {
+     "name": "explain_cluster",
+     "at": "argus.clusters.v1.ClustersService/ExplainCluster",
+     "does": "Sum a cluster up, with the same view it was found with: when its documents came, what stands in them most often, what it is made of. With useModel a language model reads a few of them and adds what they are about, the likely cause and what to look at next.",
+     "reads": true
+    },
+    {
+     "name": "check_clusters",
+     "at": "argus.clusters.v1.ClustersService/CheckClusters",
+     "does": "Look for what may be wrong with the clusters of a view: documents that do not belong (ADVICE_MISFIT), clusters to split and clusters to join. With useModel a language model reads examples and drops the suggestions that do not hold. To follow one, use pin_cluster with withIds or withoutIds, change_pin, or a view with more topics.",
+     "reads": true
+    },
+    {
+     "name": "regroup_clusters",
+     "at": "argus.clusters.v1.ClustersService/RegroupClusters",
+     "does": "Put the topics of a view into groups that somebody asks for. With useModel, wish is plain words such as: by root cause. Without it, wish is a list of words with commas between them, and each makes a group of the topics whose documents have it. Keep a group with pin_cluster, one of its topics as id and the others in withIds.",
+     "reads": true
+    },
+    {
+     "name": "get_cluster_news",
+     "at": "argus.clusters.v1.ClustersService/GetClusterNews",
+     "does": "What came since a moment (seven days ago when since is empty), compared with as much time before it: new, growing and quiet patterns and topics, with a report in words. With useModel a language model writes the report.",
+     "reads": true
+    },
+    {
+     "name": "get_cluster_map",
+     "at": "argus.clusters.v1.ClustersService/GetClusterMap",
+     "does": "Places of the clusters on a plane, for drawing: topics with much in common are close together. apart has the real distances, which are better for deciding what is close. With the id of a topic it places its patterns, and with that of a pattern its documents, where far shows the ones that are worded the most differently.",
+     "reads": true
+    },
+    {
+     "name": "get_cluster_growth",
+     "at": "argus.clusters.v1.ClustersService/GetClusterGrowth",
+     "does": "Documents of each topic by hour, day, week, month or year, by the day each is about, else by when it came. With the id of a topic it counts its patterns, and with that of a pattern only itself. since leaves out what is older.",
+     "reads": true
+    },
+    {
+     "name": "get_cluster_levels",
+     "at": "argus.clusters.v1.ClustersService/GetClusterLevels",
+     "does": "Compare numbers of topics before you choose one: trials says how clearly the topics stand apart with each number, and flows says which topics split or join from one number to the next. Many small flows between the same levels mean that there are too many topics.",
+     "reads": true
     }
    ]
   },

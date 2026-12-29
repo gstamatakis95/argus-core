@@ -1,0 +1,9 @@
+The pattern: {pattern}
+
+One of its documents:
+{example}
+
+The places where the documents differ:
+{gaps}
+
+Classes that exist: {classes}

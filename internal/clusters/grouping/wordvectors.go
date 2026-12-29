@@ -113,15 +113,44 @@ func TellingWords(wordings [][]int32, texts, of []int, groups, most int, words *
 	}
 	out := make([][]string, groups)
 	for g := range out {
-		out[g] = best(in[g], df, size[g], all, most, words)
+		for _, w := range best(in[g], df, size[g], all, most, words) {
+			out[g] = append(out[g], w.Text)
+		}
 	}
 	return out
 }
 
+// Word is a word that tells a group from the others, with the weight of the texts that have it, here and in all.
+type Word struct {
+	Text    string
+	In, All float64
+}
+
+// Telling are the words that tell some leaves of a forest from the others, counted in texts. df is in how many texts
+// each word is, and all how many texts there are.
+func (f *Forest) Telling(leaves []int, df []int, all, most int) []Word {
+	in, size, seen := map[int32]float64{}, 0.0, make([]int, f.Words.Len())
+	for i, l := range leaves {
+		n := float64(f.Leaves[l].Texts)
+		size += n
+		for _, w := range f.Leaves[l].Words {
+			if w != Blank && seen[w] != i+1 {
+				seen[w] = i + 1
+				in[w] += n
+			}
+		}
+	}
+	everywhere := make([]float64, len(df))
+	for w, n := range df {
+		everywhere[w] = float64(n)
+	}
+	return best(in, everywhere, size, float64(all), most, f.Words)
+}
+
 // best are the words with the highest share in a group, set against their share in all wordings.
-func best(in map[int32]float64, df []float64, size, all float64, most int, words *Words) []string {
+func best(in map[int32]float64, df []float64, size, all float64, most int, words *Words) []Word {
 	type scored struct {
-		word  string
+		Word
 		score float64
 	}
 	var ws []scored
@@ -130,14 +159,14 @@ func best(in map[int32]float64, df []float64, size, all float64, most int, words
 			continue
 		}
 		here, there := n/size, df[w]/all
-		ws = append(ws, scored{words.Word(w), here * (math.Log(here/there) + 0.1*math.Log(1/there))})
+		ws = append(ws, scored{Word{words.Word(w), n, df[w]}, here * (math.Log(here/there) + 0.1*math.Log(1/there))})
 	}
 	slices.SortFunc(ws, func(a, b scored) int {
-		return cmp.Or(cmp.Compare(b.score, a.score), cmp.Compare(a.word, b.word))
+		return cmp.Or(cmp.Compare(b.score, a.score), cmp.Compare(a.Text, b.Text))
 	})
-	out := make([]string, 0, most)
+	out := make([]Word, 0, most)
 	for _, w := range ws[:min(len(ws), most)] {
-		out = append(out, w.word)
+		out = append(out, w.Word)
 	}
 	return out
 }

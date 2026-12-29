@@ -83,6 +83,52 @@ func (k *Knowledge) WithdrawCluster(ctx context.Context, entity, kind, author st
 	})
 }
 
+// PartCluster parts documents from the entity of a cluster: they no longer mention it, and no longer stand behind the
+// facts that argus wrote because of it. A fact without another document goes.
+func (k *Knowledge) PartCluster(ctx context.Context, entity, kind, author string, docs []string) error {
+	ctx = k.acting(ctx, kind, author, "documents left the cluster", true)
+	return k.st.InTx(ctx, func(ctx context.Context) error {
+		e, err := k.Entity(ctx, entity)
+		if err != nil || e == nil || len(docs) == 0 {
+			return err
+		}
+		o, err := k.onto(ctx)
+		if err != nil {
+			return err
+		}
+		id := store.Str(e, "id")
+		if _, err := k.st.Delete(k.ctx(ctx), Mentions, expr.And(expr.Eq("entity_id", id),
+			expr.In("doc_id", docs...))); err != nil {
+			return err
+		}
+		c := newCascade(k, o, "", kind, author, &Removal{})
+		c.why = "documents left the cluster"
+		facts, err := k.rows(ctx, Assertions, expr.And(expr.Or(expr.Eq("subject_id", id), expr.Eq("object_id", id)),
+			expr.In("status", "committed", "pending", "superseded")))
+		if err != nil {
+			return err
+		}
+		for _, a := range facts {
+			if store.Str(store.Map(a, "features"), ClusterFeature) != entity || store.Str(a, "origin") != access.Agent {
+				continue
+			}
+			if err := c.part(ctx, store.Str(a, "id"), docs); err != nil {
+				return err
+			}
+		}
+		return c.finish(ctx)
+	})
+}
+
+// part takes documents away from what a fact is based on.
+func (c *cascade) part(ctx context.Context, fact string, docs []string) error {
+	n, err := c.k.st.Delete(c.k.ctx(ctx), Evidence, expr.And(expr.Eq("target_id", fact), expr.In("doc_id", docs...)))
+	if err != nil || n == 0 {
+		return err
+	}
+	return c.fact(ctx, fact)
+}
+
 // unlink retracts the facts that argus wrote because of a cluster. id is the entity that stands for the cluster now. It
 // tells whether that has other facts.
 func (c *cascade) unlink(ctx context.Context, entity, id string) (bool, error) {

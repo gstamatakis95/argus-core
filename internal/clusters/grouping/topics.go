@@ -484,19 +484,34 @@ const tried = 1200
 // Suggest is the number of topics that stand apart the clearest, 1 when there is too little to tell. It tries no more
 // than the root of twice the points, because the measure grows on while topics break up into groups too small to name.
 func Suggest(p Points, by Topicer) int {
+	best, at := math.Inf(-1), 1
+	for _, t := range Try(p, by) {
+		if t.Separation > best {
+			best, at = t.Separation, t.Topics
+		}
+	}
+	return at
+}
+
+// Trial is a number of topics and how clearly they stand apart.
+type Trial struct {
+	Topics     int
+	Separation float64
+}
+
+// Try measures several numbers of topics on a sample of the points.
+func Try(p Points, by Topicer) []Trial {
 	most := math.Sqrt(2 * float64(len(p.Vectors)))
 	p = p.some(tried)
-	best, at := math.Inf(-1), 1
+	var out []Trial
 	for _, k := range numbers {
 		if float64(k) > most {
 			break
 		}
 		centres := by.Centres(p, k)
-		if v := mean(separations(p, p.Assign(centres), len(centres), 1), p.Texts); v > best {
-			best, at = v, k
-		}
+		out = append(out, Trial{k, mean(separations(p, p.Assign(centres), len(centres), 1), p.Texts)})
 	}
-	return at
+	return out
 }
 
 // mean is the mean over all texts.

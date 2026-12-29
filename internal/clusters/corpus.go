@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/clusters/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/clusters/grouping"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
@@ -45,6 +46,7 @@ type entry struct {
 	stamp   string
 	taken   int64 // when the document store took it in, in microseconds
 	wording int
+	about   int64 // the day it is about, in microseconds, 0 without one
 }
 
 // corpus is the documents of a scope up to a step, with their wordings.
@@ -79,6 +81,7 @@ type snapshot struct {
 	pointOf []int            // of each leaf
 	words   *grouping.Points // the points as vectors of words, made when needed
 	views   map[view]*grouped
+	trials  map[pb.By][]grouping.Trial
 }
 
 // newCorpus starts without documents.
@@ -171,7 +174,7 @@ func (c *corpus) choose(ctx context.Context) error {
 		return err
 	}
 	if c.chosen != "" {
-		c.views, c.fits = map[view]*grouped{}, map[string]*fit{}
+		c.views, c.fits, c.trials = map[view]*grouped{}, map[string]*fit{}, map[pb.By][]grouping.Trial{}
 	}
 	c.chosen = string(raw)
 	return nil
@@ -252,7 +255,17 @@ func (c *corpus) put(r store.Row, words map[string]string) {
 	}
 	c.hold(n, 1)
 	c.at[id] = len(c.docs)
-	c.docs = append(c.docs, entry{id, store.Str(r, "stamp"), when(store.Str(r, "taken")).UnixMicro(), n})
+	c.docs = append(c.docs, entry{id, store.Str(r, "stamp"), when(store.Str(r, "taken")).UnixMicro(), n,
+		dayOf(store.Str(r, "dated"))})
+}
+
+// dayOf reads the day that a document is about, 0 when there is none that can be read.
+func dayOf(s string) int64 {
+	t, err := time.Parse(time.DateOnly, s[:min(len(s), len(time.DateOnly))])
+	if err != nil {
+		return 0
+	}
+	return t.UnixMicro()
 }
 
 // hold counts one document more or less with a wording.
@@ -287,6 +300,7 @@ func (c *corpus) dropIdle() {
 func (c *corpus) work() {
 	f := c.wordings.Forest()
 	c.snapshot = snapshot{forest: f, df: f.Frequencies(), base: f.Cut(near), views: map[view]*grouped{},
+		trials: map[pb.By][]grouping.Trial{},
 		newest: make([]int, len(f.Leaves))}
 	c.pointOf = leavesOf(f, c.base)
 	for i := range c.newest {

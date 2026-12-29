@@ -21,6 +21,7 @@ import (
 	"strings"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/algo"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/form"
 )
 
 // Patterner finds how alike texts are by their words.
@@ -75,7 +76,7 @@ func (c SharedWords) Check() error {
 func (c SharedWords) Wording(text string) string {
 	var b strings.Builder
 	last := false
-	for _, t := range Tokens(text, c.Words) {
+	for _, t := range form.Tokens(text, c.Words) {
 		if t.Varies && last {
 			continue
 		}

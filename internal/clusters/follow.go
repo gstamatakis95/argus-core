@@ -118,12 +118,12 @@ func (w *following) one(ctx context.Context, r store.Row) error {
 		return err
 	}
 	if entity == "" {
-		return drop(ctx, w.st, id)
+		return w.s.drop(ctx, w.st, r)
 	}
 	if err := w.s.withCorpus(ctx, w.st, func(c *corpus) error { return w.fit(ctx, c, r) }); err != nil {
 		return err
 	}
-	ms, err := w.st.Rows(ctx, members, store.Query{Where: expr.Eq("pin_id", id),
+	ms, err := w.st.Rows(ctx, members, store.Query{Where: belong(id),
 		Order: []expr.Order{expr.Asc("doc_id")}})
 	if err != nil {
 		return err
@@ -134,6 +134,11 @@ func (w *following) one(ctx context.Context, r store.Row) error {
 		p.docs = append(p.docs, store.Str(m, "doc_id"))
 	}
 	w.pins = append(w.pins, p)
+	if kind := store.Str(r, "record_kind"); kind != "" {
+		if err := w.s.Fields.Keep(ctx, w.st.Scope(), kind, p.docs); err != nil {
+			return err
+		}
+	}
 	return w.s.Graph.Connect(ctx, p.Node, p.docs, func(docs []string) (out map[string]Place, err error) {
 		err = w.s.withCorpus(ctx, w.st, func(c *corpus) error {
 			var fixed map[int32]bool
@@ -171,7 +176,7 @@ func (w *following) fit(ctx context.Context, c *corpus, r store.Row) error {
 		if _, ok := c.at[store.Str(m, "doc_id")]; !ok {
 			away = append(away, store.Str(m, "doc_id"))
 		}
-		if store.Bool(m, "first") {
+		if store.Bool(m, "first") && !store.Bool(m, "left_out") {
 			first = append(first, store.Str(m, "doc_id"))
 		}
 	}
@@ -327,7 +332,7 @@ func (s *Service) Gone(ctx context.Context, sc scope.Scope, docs []string) error
 	}
 	for id := range lost {
 		pin, _ := id.(string)
-		n, err := st.Count(ctx, members, expr.Eq("pin_id", pin))
+		n, err := st.Count(ctx, members, belong(pin))
 		if err != nil {
 			return err
 		}

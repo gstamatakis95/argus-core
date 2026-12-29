@@ -12,15 +12,8 @@ import (
 	"fmt"
 	"strings"
 
-	"google.golang.org/protobuf/types/known/structpb"
-
-	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
-	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/algo"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/clusters/grouping"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/guidance"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
-	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
 	"github.com/gstamatakis95/argus-knowledge-base/prompts"
 )
@@ -102,15 +95,12 @@ func init() {
 }
 
 // canName tells whether a language model could name topics here.
-func (s *Service) canName(ctx context.Context) bool { return s.LLM != nil && kset.LLMOn(ctx, NameStep) }
+func (s *Service) canName(ctx context.Context) bool { return s.canAsk(ctx, NameStep) }
 
 // namer is the algorithm the settings choose. Without a language model it is the one that needs none.
 func (s *Service) namer(ctx context.Context) (namer, error) {
-	spec := kset.Algorithm(ctx, namers.Name())
-	if !s.canName(ctx) {
-		spec = algo.Spec{Name: "words"}
-	}
-	return namers.Build(s.LLM, spec, nil)
+	n, _, err := choose(ctx, s, namers, NameStep, false)
+	return n, err
 }
 
 // Asks are the topics of one call and the examples of each.
@@ -130,40 +120,34 @@ func (m byModel) Name(ctx context.Context, all []told, from, to int) (map[int]sa
 		}
 		about = append(about, string(b))
 	}
-	out, err := m.ask(ctx, prompts.Fill("clusters/name_topics_message", "all", strings.Join(list, "\n"), "topics",
-		strings.Join(about, "\n")))
+	var out struct {
+		Topics []numbered `json:"topics"`
+	}
+	err := ask(ctx, m.gen, question{step: NameStep, text: prompts.Fill("clusters/name_topics_message", "all",
+		strings.Join(list, "\n"), "topics", strings.Join(about, "\n")), system: prompts.Text("clusters/name_topics"),
+		answer: map[string]any{"topics": listOf(map[string]any{"number": aNumber, "name": aText, "summary": aText,
+			"same_as": aNumber})}}, &out)
 	if err != nil {
 		return nil, err
 	}
-	return readSaid(out, from, to, len(all))
+	return readSaid(out.Topics, from, to, len(all))
 }
 
 // cut shortens examples to what the model is shown.
-func (m byModel) cut(texts []string) []string {
-	out := make([]string, len(texts))
-	for i, t := range texts {
-		out[i] = grouping.Short(strings.Join(strings.Fields(t), " "), m.Chars)
-	}
-	return out
+func (m byModel) cut(texts []string) []string { return shortened(texts, m.Chars) }
+
+// numbered is what a model says about the topic with a number.
+type numbered struct {
+	Number int `json:"number"`
+	said
 }
 
 // readSaid reads the answer of a model. What it says about topics it was not asked about is passed over.
-func readSaid(out *structpb.Struct, from, to, all int) (map[int]said, error) {
-	b, err := json.Marshal(out.AsMap()["topics"])
-	if err != nil {
-		return nil, err
-	}
-	var list []struct {
-		Number int `json:"number"`
-		said
-	}
-	if err := json.Unmarshal(b, &list); err != nil {
-		return nil, fmt.Errorf("the names of the model are not readable: %w", err)
-	}
+func readSaid(list []numbered, from, to, all int) (map[int]said, error) {
 	good := map[int]said{}
 	for _, x := range list {
-		x.Name = grouping.Short(strings.Join(strings.Fields(x.Name), " "), mostTitle)
-		x.Summary = grouping.Short(strings.Join(strings.Fields(x.Summary), " "), mostSummary)
+		x.Name = grouping.Short(x.Name, mostTitle)
+		x.Summary = grouping.Short(x.Summary, mostSummary)
 		if x.Number < from || x.Number > to || x.Name == "" {
 			continue
 		}
@@ -176,39 +160,4 @@ func readSaid(out *structpb.Struct, from, to, all int) (map[int]said, error) {
 		return nil, errors.New("the model gave no names")
 	}
 	return good, nil
-}
-
-// nameSchema is the shape of the answer.
-func nameSchema() (*structpb.Struct, error) {
-	text, number := map[string]any{"type": "string"}, map[string]any{"type": "integer"}
-	topic := map[string]any{"type": "object", "additionalProperties": false,
-		"required":   []any{"number", "name", "summary", "same_as"},
-		"properties": map[string]any{"number": number, "name": text, "summary": text, "same_as": number}}
-	return structpb.NewStruct(map[string]any{"type": "object", "additionalProperties": false,
-		"required": []any{"topics"}, "properties": map[string]any{"topics": map[string]any{"type": "array",
-			"items": topic}}})
-}
-
-// ask sends the message with what people say about the namespace.
-func (m byModel) ask(ctx context.Context, text string) (*structpb.Struct, error) {
-	schema, err := nameSchema()
-	if err != nil {
-		return nil, err
-	}
-	call := &gatewayv1.CallContext{Step: NameStep}
-	if s, ok := scope.From(ctx); ok {
-		call.Scope = &commonv1.Scope{Tenant: s.Tenant, Namespace: s.Namespace}
-	}
-	spec := llmgateway.Resolve(ctx, NameStep, nil)
-	resp, err := m.gen.Generate(ctx, &gatewayv1.GenerateRequest{Context: call, Model: spec,
-		System: guidance.Add(ctx, prompts.Text("clusters/name_topics")), MaxTokens: spec.GetMaxTokens(),
-		OutputSchema: schema, Messages: []*gatewayv1.Message{{Role: "user",
-			Content: []*gatewayv1.ContentPart{{Part: &gatewayv1.ContentPart_Text{Text: text}}}}}})
-	if err != nil {
-		return nil, err
-	}
-	if resp.GetStructured() == nil {
-		return nil, errors.New("the model gave no names")
-	}
-	return resp.GetStructured(), nil
 }

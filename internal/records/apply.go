@@ -8,6 +8,7 @@ import (
 	"errors"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/record"
@@ -191,21 +192,12 @@ func (k *kind) repeated(ctx context.Context, st *store.Store, r store.Row) (bool
 	return n > 1, err
 }
 
-// lineOf is a field with its place in the document.
-func lineOf(body []rune, f record.Placed) Line {
-	l := Line{Value: f.Value, Quote: string(body[f.Start:f.End]), Start: f.Start, End: f.End, ValueEnd: f.End}
-	l.ValueAt = f.End - len([]rune(f.Value))
-	return l
-}
-
 // fill gives an entry what the rules of the kind take from the record. repeated tells that others have its name.
 func (k *kind) fill(e *Entry, repeated bool) {
-	about, _ := record.Of(e.Doc.Meta)
-	placed := record.Read(e.Doc.Body, about)
-	body := []rune(e.Doc.Body)
-	by := map[string][]record.Placed{}
-	fields := make([]record.Field, len(placed))
-	for i, f := range placed {
+	all, _ := readAs(e.Doc, k.form)
+	by := map[string][]reads{}
+	fields := make([]record.Field, len(all))
+	for i, f := range all {
 		key := record.Key(f.Path)
 		if len(by[key]) < mostItems {
 			by[key] = append(by[key], f)
@@ -213,7 +205,7 @@ func (k *kind) fill(e *Entry, repeated bool) {
 		fields[i] = f.Field
 	}
 	e.Class = k.class
-	k.call(e, by[k.nameField], fields, body, repeated)
+	k.call(e, by[k.nameField], fields, repeated)
 	paths := map[string][]string{}
 	places := map[string][]int{}
 	for _, r := range k.rules {
@@ -223,7 +215,7 @@ func (k *kind) fill(e *Entry, repeated bool) {
 		for _, f := range by[r.Field] {
 			paths[r.Field] = append(paths[r.Field], f.Path)
 			places[r.Field] = append(places[r.Field], len(e.Things))
-			e.Things = append(e.Things, Named{Rule: r, Line: lineOf(body, f)})
+			e.Things = append(e.Things, Named{Rule: r, Line: f.Line})
 		}
 	}
 	for _, r := range k.rules {
@@ -239,7 +231,7 @@ func (k *kind) fill(e *Entry, repeated bool) {
 				}
 				at = places[r.About][i]
 			}
-			e.Facts = append(e.Facts, Stated{Rule: r, Line: lineOf(body, f), About: at})
+			e.Facts = append(e.Facts, Stated{Rule: r, Line: f.Line, About: at})
 		}
 	}
 }
@@ -259,17 +251,15 @@ func beside(path string, names []string) int {
 
 // call finds the names of the record: the value of its name field, or its title, with the id of the record behind it
 // when others are called the same.
-func (k *kind) call(e *Entry, named []record.Placed, fields []record.Field, body []rune, repeated bool) {
+func (k *kind) call(e *Entry, named []reads, fields []record.Field, repeated bool) {
 	name := e.Doc.Name()
 	if len(named) > 0 {
 		name = record.Title([]record.Field{{Path: "name", Value: named[0].Value}})
-		e.At = lineOf(body, named[0])
+		e.At = named[0].Line
 	} else if len(fields) > 0 {
-		end := len(body)
-		if i := strings.IndexByte(e.Doc.Body, '\n'); i >= 0 {
-			end = len([]rune(e.Doc.Body[:i]))
-		}
-		e.At = Line{Quote: string(body[:end]), End: end, ValueEnd: end}
+		first, _, _ := strings.Cut(e.Doc.Body, "\n")
+		end := utf8.RuneCountInString(first)
+		e.At = Line{Quote: first, End: end, ValueEnd: end}
 	}
 	id := record.ID(fields)
 	if id == "" || id == name {

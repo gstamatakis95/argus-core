@@ -52,24 +52,6 @@ func lines() []string {
 		"Καλημέρα από την Αθήνα, όλα πάνε καλά")
 }
 
-// TestTokens finds words of any script and tells what varies.
-func TestTokens(t *testing.T) {
-	var got []string
-	for _, x := range Tokens("User-7 read S3 at 12:30 in Αθήνα, 東京 7f9c4a2 v2", 100) {
-		k := x.Key
-		if x.Varies {
-			k = "#"
-		}
-		got = append(got, k)
-	}
-	if want := "user # read s3 at # # in αθηνα 東 京 # v2"; strings.Join(got, " ") != want {
-		t.Errorf("%q, want %q", strings.Join(got, " "), want)
-	}
-	if n := len(Tokens("a b c d", 2)); n != 2 {
-		t.Errorf("%d words, want 2", n)
-	}
-}
-
 // TestPatterns groups texts by wording, measures the groups and names them.
 func TestPatterns(t *testing.T) {
 	texts := lines()
@@ -167,22 +149,6 @@ func TestForget(t *testing.T) {
 	gs := f.Cut(0.4)
 	if len(gs) != 3 || gs[0].Texts != 6 || f.Texts != len(texts)-8 || f.Of[0] != -1 {
 		t.Errorf("groups %+v", gs)
-	}
-}
-
-// TestDifferences finds the places where texts differ, with what stands there.
-func TestDifferences(t *testing.T) {
-	got := Differences([]string{"User alice signed in from Athens today", "User bob signed in from Athens today",
-		"User bob signed in from New York today", "User carol signed in from Athens today"}, 5)
-	if len(got) != 2 || got[0].Before != "User" || got[0].After != "signed in from" || got[0].Different != 3 ||
-		got[0].Values[0] != (Value{"bob", 2}) || got[1].Values[1] != (Value{"New York", 1}) {
-		t.Errorf("%+v", got)
-	}
-	if got := Differences([]string{"one"}, 5); got != nil {
-		t.Errorf("one text differs from itself: %v", got)
-	}
-	if got := Differences([]string{"", "a b"}, 5); len(got) != 1 {
-		t.Errorf("an empty text and another: %v", got)
 	}
 }
 

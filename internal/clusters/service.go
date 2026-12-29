@@ -22,6 +22,7 @@ import (
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/clusters/v1"
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/docs"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/form"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/index"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
@@ -59,9 +60,38 @@ type Graph interface {
 	Connect(ctx context.Context, n Node, docs []string, places func(docs []string) (map[string]Place, error)) error
 	// Join says that a pattern is part of a topic.
 	Join(ctx context.Context, pattern, topic Node, at Place) error
+	// Part takes documents away from a cluster: they are no longer evidence of it, nor of what argus wrote about it.
+	Part(ctx context.Context, entity string, docs []string, by *commonv1.Author) error
 	// Withdraw takes a cluster out of the graph with what argus wrote about it. It tells whether the entity stays,
 	// because people wrote or confirmed facts about it.
 	Withdraw(ctx context.Context, entity string, by *commonv1.Author) (kept bool, err error)
+}
+
+// Reading is what a pattern was read as: the form that its documents follow, a name for one of them, and where its
+// fields go when somebody said so.
+type Reading struct {
+	Name   string
+	Form   form.Form
+	Fields []Field
+}
+
+// Field says where a gap of a form goes.
+type Field struct {
+	Name   string // of the gap
+	Thing  bool   // it names a thing, else it is a fact
+	Called string // the class of the thing, or what the fact is called
+	About  string // for a fact, the gap that names the thing it is about, empty for the document itself
+}
+
+// Fields takes the documents of patterns that were read as records with fields, from which facts are made.
+type Fields interface {
+	// Make starts a kind of records from some documents that follow the form, and returns its id. Nothing of it goes to
+	// the graph until a person switches it on.
+	Make(ctx context.Context, sc scope.Scope, r Reading, docs []string, by *commonv1.Author) (string, error)
+	// Keep says which documents are of the kind now.
+	Keep(ctx context.Context, sc scope.Scope, kind string, docs []string) error
+	// Drop forgets the kind with what it has in the graph.
+	Drop(ctx context.Context, sc scope.Scope, kind string) error
 }
 
 // Service is the domain. Home is any store of the schema.
@@ -72,7 +102,9 @@ type Service struct {
 	Graph Graph
 	// Embedder is the embedding model of the context's scope, nil when none is set up.
 	Embedder func(ctx context.Context) (index.Embedder, error)
-	// LLM is the language model that may name topics, nil without one.
+	// Fields makes facts of patterns.
+	Fields Fields
+	// LLM is the language model of the steps that may ask one, nil without one.
 	LLM llmgateway.Generator
 
 	mu    sync.Mutex

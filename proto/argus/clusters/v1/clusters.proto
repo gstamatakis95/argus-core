@@ -6,8 +6,9 @@
 // it: it becomes an entity of the graph, with the documents as its evidence, and new documents that fit are added.
 //
 // The service needs no language model. Topics are found with the embedding model when one is set up, and from the words
-// of the documents when none is. As an extra that is off until somebody turns it on, a language model gives topics names.
-// It never moves a document.
+// of the documents when none is. A language model is an extra: names for topics are off until somebody turns them on, and
+// the other calls ask it only when use_model is set. Without it they answer from what can be counted and measured. A
+// model never moves a document. It suggests, and people decide.
 syntax = "proto3";
 
 package argus.clusters.v1;
@@ -26,6 +27,30 @@ service ClustersService {
   rpc PinCluster(PinClusterRequest) returns (Pin);
   // UnpinCluster takes a pinned cluster out of the graph again, with the facts argus wrote about it.
   rpc UnpinCluster(UnpinClusterRequest) returns (UnpinClusterResponse);
+  // ChangePin takes documents out of a pinned cluster for good, or puts them back.
+  rpc ChangePin(ChangePinRequest) returns (Pin);
+  // ReadPattern reads a pinned pattern once: each place where its documents differ becomes a field with a name. The
+  // documents are records from then on (RecordsService), and the fields go to the graph once somebody switches the kind
+  // of records on. New documents of the pattern are read the same way, without asking anybody again.
+  rpc ReadPattern(ReadPatternRequest) returns (Pin);
+  // FindClusters says which patterns some documents follow, such as the sources of a fact.
+  rpc FindClusters(FindClustersRequest) returns (FindClustersResponse);
+  // ExplainCluster sums a cluster up.
+  rpc ExplainCluster(ExplainClusterRequest) returns (Explanation);
+  // CheckClusters looks for documents that do not belong, and for clusters to split or to join.
+  rpc CheckClusters(CheckClustersRequest) returns (CheckClustersResponse);
+  // RegroupClusters puts the topics into groups that somebody asks for, such as by cause.
+  rpc RegroupClusters(RegroupClustersRequest) returns (RegroupClustersResponse);
+  // GetClusterNews says what came since a moment: new clusters, growing ones and quiet ones.
+  rpc GetClusterNews(GetClusterNewsRequest) returns (ClusterNews);
+  // GetClusterMap places clusters on a plane so that those with much in common are close together. It is a picture of
+  // the distances and not exact.
+  rpc GetClusterMap(GetClusterMapRequest) returns (ClusterMap);
+  // GetClusterGrowth counts the documents of clusters over time, by the day each is about, else by when it came.
+  rpc GetClusterGrowth(GetClusterGrowthRequest) returns (ClusterGrowth);
+  // GetClusterLevels compares numbers of topics: how clearly the topics stand apart with each, and which topics split
+  // or join from one number to the next.
+  rpc GetClusterLevels(GetClusterLevelsRequest) returns (ClusterLevels);
 }
 
 // Kind is the level of a cluster.
@@ -76,7 +101,7 @@ message Clusters {
   bool can_read_meaning = 10;    // an embedding model is set up
   Reading reading = 11;          // set while topics by meaning wait for documents to be read
   repeated Pin pins = 12;
-  bool can_name = 13;            // a language model is set up that could name the topics
+  bool can_name = 13;            // a language model is set up that could name the topics, and that use_model asks
   bool names_on = 14;            // it is asked to, by the setting algorithms.cluster_names
   Reading naming = 15;           // set while topics wait for their names. done and total are topics
 }
@@ -132,6 +157,11 @@ message Cluster {
   repeated LinkClass classes = 9;       // whose entities pinning could link
   string pin_id = 10;
   string summary = 11;  // of a topic, from a language model
+  Pin pin = 12;         // set when it was pinned
+  bool can_ask = 13;    // a language model is set up that use_model asks
+  repeated Word telling = 15;  // of a topic, the most telling first, at most 12
+  int32 of_all = 16;           // all documents that were grouped
+  repeated Piece example = 14;  // of a pattern: the text of its usual document, cut where the documents differ
 }
 
 message Document {
@@ -139,6 +169,21 @@ message Document {
   string title = 2;
   string date = 3;
   string line = 4;  // its line that the name of the pattern is made of, or its beginning
+  bool pinned = 5;    // it is in the pinned cluster
+  bool left_out = 6;  // somebody took it out of the pinned cluster
+}
+
+// Word is a word that tells a topic from the others.
+message Word {
+  string text = 1;
+  int32 documents = 2;   // of the topic that have it
+  int32 everywhere = 3;  // of all documents that have it
+}
+
+// Piece is a part of a text.
+message Piece {
+  string text = 1;
+  int32 difference = 2;  // the place in differences that it stands in, counted from 1. 0 for what all documents share
 }
 
 // Difference is a place where the documents of a pattern differ.
@@ -169,6 +214,8 @@ message PinClusterRequest {
   string name = 4;           // empty for the name it has
   string link_class_id = 5;  // the entities of this class in its documents are linked to it. Empty for none
   argus.common.v1.Author author = 6;
+  repeated string with_ids = 7;     // other clusters of the same kind to keep as one with it
+  repeated string without_ids = 8;  // documents in it that do not belong
 }
 
 // Pin is a cluster that somebody keeps in the graph.
@@ -182,6 +229,8 @@ message Pin {
   int32 added = 7;  // of those, the ones that came after it was pinned
   argus.common.v1.Author author = 8;
   google.protobuf.Timestamp pinned_at = 9;
+  string record_kind_id = 10;  // of a pattern that was read: the kind of records that its documents are of
+  int32 left_out = 11;         // documents that somebody took out of it
 }
 
 message UnpinClusterRequest {
@@ -192,4 +241,258 @@ message UnpinClusterRequest {
 
 message UnpinClusterResponse {
   bool entity_kept = 1;  // the entity stays, because people wrote or confirmed facts about it
+}
+
+message ChangePinRequest {
+  argus.common.v1.Scope scope = 1;
+  string pin_id = 2;
+  repeated string leave_out_ids = 3;  // documents that do not belong. They are not added again
+  repeated string put_back_ids = 4;   // documents that were left out before
+  argus.common.v1.Author author = 5;
+}
+
+message ReadPatternRequest {
+  argus.common.v1.Scope scope = 1;
+  string pin_id = 2;
+  bool use_model = 3;  // a language model names the fields and says where they go. One call, however many documents
+  bool again = 4;      // read it anew. The fields it had go, with what they said in the graph
+  argus.common.v1.Author author = 5;
+}
+
+message FindClustersRequest {
+  argus.common.v1.Scope scope = 1;
+  repeated string document_ids = 2;  // at most 1000
+}
+
+message FindClustersResponse {
+  repeated Follows patterns = 1;  // the one with the most of the documents first
+  int32 alone = 2;                // documents that follow no pattern
+  int32 unknown = 3;              // documents that are not taken in yet, or that a newer text replaced
+}
+
+// Follows is a pattern that some of the documents follow. Many documents of one pattern may well be copies of one
+// message, so they are not as many witnesses.
+message Follows {
+  string id = 1;
+  string name = 2;
+  int32 documents = 3;               // all documents of the pattern
+  repeated string document_ids = 4;  // those that were asked about
+  string pin_id = 5;
+}
+
+message ExplainClusterRequest {
+  argus.common.v1.Scope scope = 1;
+  View view = 2;
+  string id = 3;
+  bool use_model = 4;  // a language model reads a few of its documents
+}
+
+// Explanation sums a cluster up. What a language model says is by_model, and it may be wrong.
+message Explanation {
+  string id = 1;
+  string name = 2;
+  int32 documents = 3;
+  repeated string points = 4;  // what can be counted, a sentence each
+  string about = 5;            // by a model: what its documents are about
+  string cause = 6;            // by a model: the likely cause, empty when the documents do not show one
+  repeated string next = 7;    // by a model: what to look at next
+  repeated Document read = 8;  // the documents that the model was shown
+  bool by_model = 9;
+}
+
+enum Advice {
+  ADVICE_UNSPECIFIED = 0;
+  ADVICE_MISFIT = 1;  // documents that do not belong to the cluster
+  ADVICE_SPLIT = 2;   // the cluster is about more than one thing
+  ADVICE_JOIN = 3;    // two clusters are about the same
+}
+
+message CheckClustersRequest {
+  argus.common.v1.Scope scope = 1;
+  View view = 2;
+  bool use_model = 3;  // a language model reads examples and drops the suggestions that do not hold
+}
+
+message CheckClustersResponse {
+  repeated Suggestion suggestions = 1;  // the clearest first, at most 30
+  int32 dropped = 2;                    // suggestions that the model did not agree with
+  bool by_model = 3;
+}
+
+message Suggestion {
+  Advice advice = 1;
+  string id = 2;  // the cluster
+  string name = 3;
+  Kind kind = 4;
+  string other_id = 5;  // to join with
+  string other_name = 6;
+  repeated Document misfits = 7;
+  repeated string parts = 8;  // to split into: the telling words of each part
+  string why = 9;
+  string pin_id = 10;  // of the cluster
+}
+
+message RegroupClustersRequest {
+  argus.common.v1.Scope scope = 1;
+  View view = 2;
+  // Without use_model these are words, with commas between them: each makes a group of the topics that have it. With
+  // use_model it is free text, such as "by root cause".
+  string wish = 3;
+  bool use_model = 4;
+}
+
+message RegroupClustersResponse {
+  View view = 1;  // the topics that were put into groups. Pin with it
+  repeated Regrouped groups = 2;
+  repeated Part rest = 3;  // topics that fit no group
+  bool by_model = 4;
+}
+
+// Regrouped is some topics that belong together the way somebody wants it.
+message Regrouped {
+  string name = 1;
+  string summary = 2;
+  int32 documents = 3;
+  repeated Part topics = 4;
+}
+
+message Part {
+  string id = 1;
+  string name = 2;
+  int32 documents = 3;
+}
+
+message GetClusterNewsRequest {
+  argus.common.v1.Scope scope = 1;
+  View view = 2;
+  google.protobuf.Timestamp since = 3;  // seven days ago when empty
+  bool use_model = 4;                   // a language model writes a report about it
+}
+
+message ClusterNews {
+  google.protobuf.Timestamp since = 1;
+  google.protobuf.Timestamp before = 2;  // where the time that it is compared with starts, which is as long
+  int32 came = 3;                        // documents that came since
+  int32 came_before = 4;                 // and in the time before
+  repeated News news = 5;                // the largest change first, at most 50
+  string report = 6;                     // in words
+  bool by_model = 7;
+}
+
+enum Trend {
+  TREND_UNSPECIFIED = 0;
+  TREND_NEW = 1;      // all of its documents came since
+  TREND_GROWING = 2;  // at least twice as many as in the time before
+  TREND_QUIET = 3;    // none came, and there were some in the time before
+}
+
+message News {
+  Trend trend = 1;
+  Kind kind = 2;
+  string id = 3;
+  string name = 4;
+  int32 came = 5;
+  int32 came_before = 6;
+  int32 documents = 7;
+}
+
+message GetClusterMapRequest {
+  argus.common.v1.Scope scope = 1;
+  View view = 2;
+  string id = 3;  // empty for all topics. For a topic its patterns and other documents, for a pattern its documents
+}
+
+message ClusterMap {
+  View view = 1;
+  repeated Spot spots = 2;    // the largest first
+  repeated double apart = 3;  // the distances between spots, 0 to 1: 1 and 2, 1 and 3 and so on, then 2 and 3
+  repeated Dot dots = 4;      // documents, at most 200
+  int32 more_spots = 5;       // clusters that are not placed, the smallest ones
+}
+
+// Spot is the place of a cluster. Distances between places are about those between the clusters.
+message Spot {
+  string id = 1;
+  Kind kind = 2;
+  string name = 3;
+  int32 documents = 4;
+  double x = 5;
+  double y = 6;
+  Measures measures = 7;
+  string pin_id = 8;
+  int32 lately = 9;            // documents that came in the last seven days
+  repeated Spot patterns = 10;  // of a topic, at most 30, placed around the middle of it
+}
+
+// Dot is the place of a document, or of several with the same wording.
+message Dot {
+  string id = 1;
+  string title = 2;
+  double x = 3;
+  double y = 4;
+  double far = 5;  // from the middle of the cluster
+  int32 documents = 6;
+}
+
+message GetClusterGrowthRequest {
+  argus.common.v1.Scope scope = 1;
+  View view = 2;
+  string id = 3;                        // empty for all topics. For a topic its patterns, for a pattern only itself
+  google.protobuf.Timestamp since = 4;  // empty for the whole time
+}
+
+enum Step {
+  STEP_UNSPECIFIED = 0;
+  STEP_HOUR = 1;
+  STEP_DAY = 2;
+  STEP_WEEK = 3;
+  STEP_MONTH = 4;
+  STEP_YEAR = 5;
+}
+
+message ClusterGrowth {
+  Step step = 1;
+  repeated google.protobuf.Timestamp starts = 2;  // where each step starts, in UTC
+  repeated int32 documents = 3;                   // of all, in each step
+  repeated Growth growth = 4;                     // the largest first, at most 100
+  int32 earlier = 5;                              // documents before the first step
+}
+
+message Growth {
+  string id = 1;
+  Kind kind = 2;
+  string name = 3;
+  int32 documents = 4;
+  repeated int32 came = 5;  // in each step
+}
+
+message GetClusterLevelsRequest {
+  argus.common.v1.Scope scope = 1;
+  View view = 2;
+}
+
+message ClusterLevels {
+  repeated Trial trials = 1;  // from few topics to many
+  int32 suggested = 2;
+  repeated Level levels = 3;  // some numbers of topics around the one of the view
+  repeated Flow flows = 4;
+}
+
+// Trial says how good a number of topics is, measured on a sample.
+message Trial {
+  int32 topics = 1;
+  double separation = 2;
+}
+
+message Level {
+  int32 topics = 1;
+  repeated Part groups = 2;  // the largest first. The ids are good for a view with this number of topics
+}
+
+// Flow is how many documents of a topic of one level are in a topic of the next one.
+message Flow {
+  int32 level = 1;  // the place of the first of the two levels, from 0
+  int32 from = 2;   // the place of the topic in it
+  int32 to = 3;     // the place of the topic in the next one
+  int32 documents = 4;
 }

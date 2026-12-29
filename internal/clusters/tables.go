@@ -35,12 +35,12 @@ var vectors = &store.Table{Name: "vectors", Unversioned: true, Columns: store.Co
 var pins = &store.Table{Name: "pins", IDPrefix: "clu", Unversioned: true, Columns: store.Cols("id", store.Text,
 	"kind", store.Text, "name", store.Text, "entity_id", store.Text, "link_class", store.Text, "central", store.Text,
 	"reach", store.Real, "found_by", store.Text, "author_kind", store.Text, "author", store.Text,
-	"created_at", store.Stamp)}
+	"created_at", store.Stamp, "record_kind", store.Text, "also", store.Text)}
 
 // members are the documents of the pins.
 var members = &store.Table{Name: "members", Unversioned: true, Index: []string{"pin_id", "doc_id"},
 	Columns: store.Cols("id", store.Text, "pin_id", store.Text, "doc_id", store.Text, "first", store.Boolean,
-		"created_at", store.Stamp)}
+		"left_out", store.Boolean, "created_at", store.Stamp)}
 
 // readings say which model is reading documents now, or why it does not go on.
 var readings = &store.Table{Name: "readings", Unversioned: true, Columns: store.Cols("id", store.Text,
@@ -49,7 +49,7 @@ var readings = &store.Table{Name: "readings", Unversioned: true, Columns: store.
 // places are the wordings of the documents, under the document ids. An empty one is that of a document that is gone.
 var places = &store.Table{Name: "places", Unversioned: true, Index: []string{"step", "wording"},
 	Columns: store.Cols("id", store.Text, "stamp", store.Text, "wording", store.Text, "taken", store.Stamp,
-		"step", store.Integer)}
+		"dated", store.Text, "step", store.Integer)}
 
 // wordings are the words of texts, under the hash of them.
 var wordings = &store.Table{Name: "wordings", Unversioned: true, Columns: store.Cols("id", store.Text,
