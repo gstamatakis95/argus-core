@@ -212,8 +212,11 @@ func (s *Service) write(ctx context.Context, st *store.Store, k *kind, r store.R
 		convert(wrote, &v)
 		vals["wrote"] = v
 	}
-	_, err = st.Update(ctx, rows, expr.Eq("id", id), "", vals)
-	return entity, err
+	if _, err = st.Update(ctx, rows, expr.Eq("id", id), "", vals); err != nil {
+		return "", err
+	}
+	report(e, k.active)
+	return entity, nil
 }
 
 // repeated tells whether other records of the kind are called the same.
