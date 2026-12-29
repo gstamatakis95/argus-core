@@ -1,4 +1,5 @@
-// The drawings of docs/pages/clusters.html: the two levels, what the measures say, and what pinning does.
+// The drawings of docs/pages/clusters.html: the two levels, what the measures say, what pinning does, and what a
+// language model adds.
 
 package main
 
@@ -153,4 +154,89 @@ func clusterPinPhone(p *phone) {
 	p.Down("yes")
 	p.Box(draw.Store, "Added", "as evidence of the entity")
 	p.Box(draw.Plain, clusterWrites)
+}
+
+// clusterNamed is what happens to a topic when a language model names it: what the model sees and what it writes.
+var clusterNamed = [3][3]string{
+	{"Rules group", "all documents into topics", "with no language model"},
+	{"The model sees", "backup, bucket, nightly", "and the beginnings of 3 documents"},
+	{"The model writes", "Nightly backups that stop", "a sentence, and what is the same subject"},
+}
+
+const clusterNever = "The model never moves a document. One call names up to 20 topics, however large they are."
+
+// clusterNames shows what a language model adds to the topics.
+func clusterNames() *canvas {
+	c := draw.New(960, 220, "What a language model adds to topics, when you turn it on")
+	var last draw.Rect
+	for i, s := range clusterNamed {
+		tone := []draw.Tone{draw.Agent, draw.Source, draw.Store}[i]
+		b := c.Box(30+float64(i)*320, 40, 260, 96, tone, s[0], s[1], s[2])
+		if i > 0 {
+			c.Across("", last.Right(0), b.X)
+		}
+		last = b
+	}
+	c.Box(30, 160, 900, 42, draw.Plain, clusterNever)
+	return c
+}
+
+// clusterNamesPhone is clusterNames for a phone.
+func clusterNamesPhone(p *phone) {
+	for i, s := range clusterNamed {
+		if i > 0 {
+			p.Down("")
+		}
+		p.Box([]draw.Tone{draw.Agent, draw.Source, draw.Store}[i], s[0], s[1], s[2])
+	}
+	p.Box(draw.Plain, clusterNever)
+}
+
+// clusterFact is how one reading of a pattern becomes facts: three documents, the fields, and what each document gives.
+var clusterFact = [3][2]string{
+	{"User amara is locked for 15 minutes", "amara, 15 minutes"},
+	{"User chen is locked for 30 minutes", "chen, 30 minutes"},
+	{"User emil is locked for 45 minutes", "emil, 45 minutes"},
+}
+
+const clusterFactOnce = "Read once, however many documents there are. " +
+	"New documents of the pattern give their facts too."
+
+// clusterFacts shows that a pattern is read once and gives the facts of all its documents.
+func clusterFacts() *canvas {
+	c := draw.New(960, 372, "A pattern is read once, and each of its documents gives its own facts")
+	c.Area(30, 30, 300, 270, "Documents of the pattern")
+	c.Area(660, 30, 270, 270, "Facts in the graph")
+	read := c.Box(390, 74, 210, 84, draw.Agent, "Read the pattern", "user and minutes")
+	check := c.Box(390, 200, 210, 84, draw.People, "You check the fields", "a thing, and a fact")
+	for i, f := range clusterFact {
+		y := 74 + float64(i)*73
+		c.Box(46, y, 268, 60, draw.Source, f[0])
+		c.Box(676, y, 238, 60, draw.Store, f[1])
+	}
+	c.Across("", pt{X: 330, Y: 116}, read.X)
+	c.Down("", read.Bottom(0), check.Y)
+	c.Across("", check.Right(0), 660)
+	c.Box(30, 316, 900, 42, draw.Plain, clusterFactOnce)
+	return c
+}
+
+// clusterFactsPhone is clusterFacts for a phone.
+func clusterFactsPhone(p *phone) {
+	p.Area("Documents of the pattern", func() {
+		for _, f := range clusterFact {
+			p.Box(draw.Source, f[0])
+		}
+	})
+	p.Down("")
+	p.Box(draw.Agent, "Read the pattern", "user and minutes")
+	p.Down("")
+	p.Box(draw.People, "You check the fields", "a thing, and a fact")
+	p.Down("")
+	p.Area("Facts in the graph", func() {
+		for _, f := range clusterFact {
+			p.Box(draw.Store, f[1])
+		}
+	})
+	p.Box(draw.Plain, clusterFactOnce)
 }

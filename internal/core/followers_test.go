@@ -62,3 +62,29 @@ func TestFollowersOneAtATime(t *testing.T) {
 		}
 	})
 }
+
+// TestFollowersRest is told all the time, and looks at once and then after each rest. The end does not wait for one.
+func TestFollowersRest(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var at []time.Duration
+		begin := time.Now()
+		f := newFollowers("a test", func(context.Context, scope.Scope) error {
+			at = append(at, time.Since(begin))
+			time.Sleep(time.Millisecond)
+			return nil
+		})
+		f.rest = time.Minute
+		for range 100 {
+			f.follow(scope.Default)
+			time.Sleep(time.Second)
+		}
+		synctest.Wait()
+		if len(at) != 2 || at[0] != 0 || at[1] != time.Minute+time.Millisecond {
+			t.Errorf("looked after %v", at)
+		}
+		end := time.Now()
+		if f.stop(); time.Since(end) > time.Second {
+			t.Errorf("the end came after %v", time.Since(end))
+		}
+	})
+}

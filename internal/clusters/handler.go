@@ -102,3 +102,86 @@ func (h *Handler) UnpinCluster(ctx context.Context, r *connect.Request[pb.UnpinC
 		return &pb.UnpinClusterResponse{EntityKept: kept}, err
 	})
 }
+
+// ChangePin takes documents out of a pin or puts them back.
+func (h *Handler) ChangePin(ctx context.Context, r *connect.Request[pb.ChangePinRequest]) (*connect.Response[pb.Pin],
+	error) {
+	return answer(ctx, r, r.Msg.Scope, func(sc scope.Scope, m *pb.ChangePinRequest) (*pb.Pin, error) {
+		return h.S.Change(ctx, sc, m, by(ctx, m.Author))
+	})
+}
+
+// ReadPattern makes records of the documents of a pattern.
+func (h *Handler) ReadPattern(ctx context.Context, r *connect.Request[pb.ReadPatternRequest]) (
+	*connect.Response[pb.Pin], error) {
+	return answer(ctx, r, r.Msg.Scope, func(sc scope.Scope, m *pb.ReadPatternRequest) (*pb.Pin, error) {
+		return h.S.ReadPattern(ctx, sc, m, by(ctx, m.Author))
+	})
+}
+
+// FindClusters says which patterns documents follow.
+func (h *Handler) FindClusters(ctx context.Context, r *connect.Request[pb.FindClustersRequest]) (
+	*connect.Response[pb.FindClustersResponse], error) {
+	return answer(ctx, r, r.Msg.Scope, func(sc scope.Scope, m *pb.FindClustersRequest) (*pb.FindClustersResponse,
+		error) {
+		return h.S.Find(ctx, sc, m)
+	})
+}
+
+// ExplainCluster sums a cluster up.
+func (h *Handler) ExplainCluster(ctx context.Context, r *connect.Request[pb.ExplainClusterRequest]) (
+	*connect.Response[pb.Explanation], error) {
+	return answer(ctx, r, r.Msg.Scope, func(sc scope.Scope, m *pb.ExplainClusterRequest) (*pb.Explanation, error) {
+		return h.S.Explain(ctx, sc, m)
+	})
+}
+
+// CheckClusters suggests what to change.
+func (h *Handler) CheckClusters(ctx context.Context, r *connect.Request[pb.CheckClustersRequest]) (
+	*connect.Response[pb.CheckClustersResponse], error) {
+	return answer(ctx, r, r.Msg.Scope, func(sc scope.Scope, m *pb.CheckClustersRequest) (*pb.CheckClustersResponse,
+		error) {
+		return h.S.Check(ctx, sc, m)
+	})
+}
+
+// RegroupClusters puts topics into groups.
+func (h *Handler) RegroupClusters(ctx context.Context, r *connect.Request[pb.RegroupClustersRequest]) (
+	*connect.Response[pb.RegroupClustersResponse], error) {
+	return answer(ctx, r, r.Msg.Scope, func(sc scope.Scope, m *pb.RegroupClustersRequest) (
+		*pb.RegroupClustersResponse, error) {
+		return h.S.Regroup(ctx, sc, m)
+	})
+}
+
+// GetClusterNews says what came.
+func (h *Handler) GetClusterNews(ctx context.Context, r *connect.Request[pb.GetClusterNewsRequest]) (
+	*connect.Response[pb.ClusterNews], error) {
+	return answer(ctx, r, r.Msg.Scope, func(sc scope.Scope, m *pb.GetClusterNewsRequest) (*pb.ClusterNews, error) {
+		return h.S.News(ctx, sc, m)
+	})
+}
+
+// GetClusterMap places clusters on a plane.
+func (h *Handler) GetClusterMap(ctx context.Context, r *connect.Request[pb.GetClusterMapRequest]) (
+	*connect.Response[pb.ClusterMap], error) {
+	return answer(ctx, r, r.Msg.Scope, func(sc scope.Scope, m *pb.GetClusterMapRequest) (*pb.ClusterMap, error) {
+		return h.S.Map(ctx, sc, m)
+	})
+}
+
+// GetClusterGrowth counts documents over time.
+func (h *Handler) GetClusterGrowth(ctx context.Context, r *connect.Request[pb.GetClusterGrowthRequest]) (
+	*connect.Response[pb.ClusterGrowth], error) {
+	return answer(ctx, r, r.Msg.Scope, func(sc scope.Scope, m *pb.GetClusterGrowthRequest) (*pb.ClusterGrowth, error) {
+		return h.S.Growth(ctx, sc, m)
+	})
+}
+
+// GetClusterLevels compares numbers of topics.
+func (h *Handler) GetClusterLevels(ctx context.Context, r *connect.Request[pb.GetClusterLevelsRequest]) (
+	*connect.Response[pb.ClusterLevels], error) {
+	return answer(ctx, r, r.Msg.Scope, func(sc scope.Scope, m *pb.GetClusterLevelsRequest) (*pb.ClusterLevels, error) {
+		return h.S.Levels(ctx, sc, m)
+	})
+}

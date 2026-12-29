@@ -137,6 +137,7 @@ func Open(ctx context.Context, o Options) (*Domains, error) {
 	d := &Domains{}
 	d.followers = newFollowers("starting rules", d.followRules)
 	d.checkers = newFollowers("checking live documents, pinned clusters and records", d.checkDocuments)
+	d.checkers.rest = checkRest
 	if err := d.openAll(ctx, o); err != nil {
 		d.Close()
 		return nil, err

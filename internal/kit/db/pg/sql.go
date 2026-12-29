@@ -118,6 +118,32 @@ func aggSQL(t *db.Table, a db.Agg) string {
 	return "count(" + quote(a.Col) + ")"
 }
 
+// onlyEnds tells whether every aggregate is the smallest or the largest value of a column.
+func onlyEnds(aggs []db.Agg) bool {
+	for _, a := range aggs {
+		if a.Col == "" || a.Fn != "min" && a.Fn != "max" {
+			return false
+		}
+	}
+	return len(aggs) > 0
+}
+
+// endsSQL reads the smallest or largest values of a scope from the ends of their indexes. Asked for as aggregates,
+// Postgres reads every row of the scope while it has no statistics of a table that grows quickly.
+func endsSQL(t *db.Table, cond string, aggs []db.Agg) string {
+	cols := make([]string, len(aggs))
+	for i, a := range aggs {
+		dir := "ASC"
+		if a.Fn == "max" {
+			dir = "DESC"
+		}
+		c := quote(a.Col)
+		cols[i] = fmt.Sprintf("(SELECT %s FROM %s WHERE %s AND %s IS NOT NULL ORDER BY %s %s LIMIT 1) AS a%d",
+			c, quote(t.Name), cond, c, c, dir, i)
+	}
+	return "SELECT " + strings.Join(cols, ", ")
+}
+
 // Aggregate computes aggregates per combination of the by columns.
 func (x *tx) Aggregate(ctx context.Context, t *db.Table, w expr.Expr, by []string, aggs ...db.Agg) ([]db.Group,
 	error) {
@@ -131,10 +157,13 @@ func (x *tx) Aggregate(ctx context.Context, t *db.Table, w expr.Expr, by []strin
 		cols = append(cols, fmt.Sprintf("%s AS a%d", aggSQL(t, a), i))
 	}
 	var args []any
-	sql := fmt.Sprintf("SELECT %s FROM %s WHERE %s", strings.Join(cols, ", "), quote(t.Name),
-		where(scoped(x.scope, t, w), &args))
+	cond := where(scoped(x.scope, t, w), &args)
+	sql := fmt.Sprintf("SELECT %s FROM %s WHERE %s", strings.Join(cols, ", "), quote(t.Name), cond)
 	if len(by) > 0 {
 		sql += " GROUP BY " + quoted(by)
+	}
+	if w == nil && len(by) == 0 && onlyEnds(aggs) {
+		sql = endsSQL(t, cond, aggs)
 	}
 	rows, err := x.rows(ctx, sql, args, func(name string) db.ColType { return kinds[name] })
 	if err != nil {
