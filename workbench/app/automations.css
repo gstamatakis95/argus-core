@@ -23,7 +23,7 @@
 .au-form .editor { background: none; margin: 0; padding: .75rem .875rem; }
 .au-form .au-step > header h2 { min-width: 4.625rem; }
 .au-kinds { display: flex; flex-wrap: wrap; gap: .375rem; }
-.au-kinds label { display: inline-flex; align-items: center; gap: .375rem; padding: .25rem .625rem; border: 1px solid var(--line); border-radius: 99px; color: var(--ink); font-size: var(--t-sm); cursor: pointer; }
+.au-kinds label { display: inline-flex; align-items: center; gap: .375rem; padding: .25rem .625rem; border: 1px solid var(--line); border-radius: var(--r); color: var(--ink); font-size: var(--t-sm); cursor: pointer; }
 .au-kinds label:has(input:checked) { border-color: var(--blue); background: var(--blue-wash); }
 .au-insert { display: flex; flex-wrap: wrap; gap: .375rem; align-items: center; }
 .au-insert .chip { border: 0; padding: 1px .625rem; cursor: pointer; font-size: var(--t-sm); }

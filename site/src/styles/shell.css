@@ -33,8 +33,8 @@ section.block { padding: clamp(2.8rem, 6vw, 5rem) 0; }
 .block h2 + p { margin-top: 1rem; max-width: 60ch; color: var(--ink-2); }
 .block .wrap > :is(argus-ask, argus-dispute) { margin-top: 2rem; }
 .band { background: var(--band); color: var(--band-ink); }
-.band h2 + p { color: #a9bab8; }
-.band :focus-visible { outline-color: #93a5ff; }
+.band h2 + p { color: #aeb7c4; }
+.band :focus-visible { outline-color: #8db8ee; }
 .beside { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); gap: 2.5rem 4rem; align-items: start; }
 .beside argus-dispute { margin: 0; }
 
@@ -45,7 +45,7 @@ section.block { padding: clamp(2.8rem, 6vw, 5rem) 0; }
 .places pre { margin: 0; padding: .8rem 1rem; overflow-x: auto; color: var(--ink); background: var(--sheet); border-radius: 6px; line-height: 1.6; }
 
 .try { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 2.5rem 4rem; align-items: center; }
-.try .button { margin-top: 1.6rem; color: #0b1330; background: #93a5ff; border-color: #93a5ff; }
+.try .button { margin-top: 1.6rem; color: #0d1a2b; background: #8db8ee; border-color: #8db8ee; }
 .try img { display: block; width: 100%; height: auto; border-radius: 8px; }
 
 .measured { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: 2rem 4rem; align-items: start; }

@@ -17,7 +17,7 @@ import (
 
 // ownParts are the notices of what this repository holds of others and builds in: the workbench's library and font,
 // and the vocabularies.
-var ownParts = []string{"workbench/app/vendor/LICENSES.txt", "workbench/app/fonts/OFL-Inter.txt",
+var ownParts = []string{"workbench/app/vendor/LICENSES.txt", "workbench/app/fonts/OFL-IBMPlexSans.txt",
 	"internal/align/data/NOTICE.md"}
 
 // legal is what files with a licence, or with what a licence asks to pass on, are called.
