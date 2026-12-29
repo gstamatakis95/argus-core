@@ -68,6 +68,8 @@ var book = draw.Book{
 	"entries-load":       {Wide: entriesLoad, Phone: entriesLoadPhone},
 	"ref-kinds":          {Wide: refKinds, Phone: refKindsPhone},
 	"ref-fold":           {Wide: refFold, Phone: refFoldPhone},
+	"stream-path":        {Wide: streamPath, Phone: streamPathPhone},
+	"stream-crash":       {Wide: streamCrash, Phone: streamCrashPhone},
 	"entries-windows":    {Wide: entriesWindows, Phone: entriesWindowsPhone},
 	"entries-answer":     {Wide: entriesAnswer, Phone: entriesAnswerPhone},
 	"new-document":       {Wide: newDocument, Phone: newDocumentPhone},

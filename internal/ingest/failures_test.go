@@ -224,11 +224,11 @@ func TestWhatIsNotTriedAgain(t *testing.T) {
 	for err, want := range map[error]bool{refusal("22021"): true, refusal("22007"): true, refusal("54000"): true,
 		refusal("40001"): false, refusal("08006"): false, db.ErrDuplicate: false, errDown: false,
 		invalid("no"): true} {
-		if got := permanent(fmt.Errorf("insert: %w", err)); got != want {
+		if got := Permanent(fmt.Errorf("insert: %w", err)); got != want {
 			t.Errorf("%v: %v", err, got)
 		}
 	}
-	if permanent(nil) {
+	if Permanent(nil) {
 		t.Error("no error is final")
 	}
 }

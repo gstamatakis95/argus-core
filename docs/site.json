@@ -18,6 +18,7 @@
         {"file": "clusters.html", "live": "clusters"},
         {"file": "time.html", "label": "Look back in time", "live": "timeline"},
         {"file": "entries.html", "label": "Load many entries"},
+        {"file": "streams.html", "label": "Listen to Kafka"},
         {"file": "references.html", "live": "graph"},
         {"file": "agents.html", "live": "ask"},
         {"file": "review.html", "label": "Review and correct", "live": "review"},

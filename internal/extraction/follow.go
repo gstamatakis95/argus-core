@@ -153,6 +153,16 @@ func (s *Service) Follow(ctx context.Context) ([]string, error) {
 	return f.m.waiting(ctx)
 }
 
+// Waiting tells how many documents of the context's scope wait to be read, as far as Follow knows.
+func (s *Service) Waiting(ctx context.Context) (int, error) {
+	b, err := s.bind(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	ids, err := marks{st: b.st}.waiting(ctx)
+	return len(ids), err
+}
+
 // waiting lists the documents that wait to be read, the one that waits longest first.
 func (m marks) waiting(ctx context.Context) ([]string, error) {
 	rows, err := m.st.Rows(ctx, docReads, store.Query{Where: expr.Eq("state", stateWaiting),

@@ -18,9 +18,21 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/ports/search"
 )
 
-// Work runs core's own jobs until ctx ends.
+// Work runs core's own jobs and listens to the streams until ctx ends.
 func (s *Server) Work(ctx context.Context) error {
-	return s.d.Worker(ctx)
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	heard := make(chan error, 1)
+	go func() {
+		err := s.Listen(ctx)
+		if err != nil {
+			stop()
+		}
+		heard <- err
+	}()
+	err := s.d.Worker(ctx)
+	stop()
+	return errors.Join(err, <-heard)
 }
 
 // JobHandlers are the handlers of core's own jobs by kind, for a process with a worker of its own: reading a file

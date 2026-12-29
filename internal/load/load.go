@@ -85,6 +85,7 @@ type loader struct {
 	d   *core.Domains
 	g   *ingest.Ingest
 	o   Options
+	mu  sync.Mutex // guards what is refused while entries are stored at once
 	out Report
 
 	budget, spent float64 // in dollars, of all runs of the load together
@@ -173,25 +174,37 @@ func (l *loader) store(ctx context.Context, src entries.Source) error {
 
 // refuse notes an entry that cannot be stored.
 func (l *loader) refuse(id string, why error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
 	l.out.Refused++
 	if len(l.out.Problems) < mostNamed {
 		l.out.Problems = append(l.out.Problems, Problem{ID: id, Why: why.Error()})
 	}
 }
 
-// storeAll stores different entries at once. The first failure of the store ends the load.
+// storeAll stores different entries at once and refuses those that can never be stored.
 func (l *loader) storeAll(ctx context.Context, some []taken) error {
+	return storeAll(ctx, l.g, l.o.Workers, some, l.refuse)
+}
+
+// storeAll stores different entries at once. One that no try could store is refused, and any other failure is one of
+// the store and ends it.
+func storeAll(ctx context.Context, g *ingest.Ingest, workers int, some []taken,
+	refuse func(id string, why error)) error {
 	ctx, stop := context.WithCancelCause(ctx)
 	defer stop(nil)
 	next := make(chan taken)
 	var wg sync.WaitGroup
-	for range l.o.Workers {
+	for range workers {
 		wg.Go(func() {
 			for e := range next {
 				if ctx.Err() != nil {
 					continue
 				}
-				if _, err := l.g.Ingest(ctx, e.doc); err != nil {
+				_, err := g.Ingest(ctx, e.doc)
+				if ingest.Permanent(err) {
+					refuse(e.id, err)
+				} else if err != nil {
 					stop(fmt.Errorf("entry %s: %w", e.id, err))
 				}
 			}
