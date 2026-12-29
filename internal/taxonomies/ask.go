@@ -20,6 +20,7 @@ import (
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/taxonomies/shape"
 	port "github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 	"github.com/gstamatakis95/argus-knowledge-base/prompts"
 )
 
@@ -37,6 +38,24 @@ type asker struct {
 	s      *Service
 	models *commonv1.Models
 }
+
+// holding is an Asker for work with many calls. It says before each that the work goes on, so that no other job takes
+// it over.
+type holding struct {
+	shape.Asker
+	hold func() error
+}
+
+// Ask holds the work and asks.
+func (h holding) Ask(ctx context.Context, prompt string, in any, form map[string]any, out any) error {
+	if err := h.hold(); err != nil {
+		return err
+	}
+	return h.Asker.Ask(ctx, prompt, in, form, out)
+}
+
+// AskerOf asks a model through the LLM Gateway for work outside of a taxonomy, such as a benchmark.
+func AskerOf(gen port.Generator) shape.Asker { return asker{s: &Service{Gen: gen}} }
 
 // tools are what the algorithms work with in the context's scope.
 func (s *Service) tools(ctx context.Context) shape.Tools {
@@ -89,6 +108,7 @@ func (a asker) Ask(ctx context.Context, prompt string, in any, form map[string]a
 		err = json.Unmarshal(raw, out)
 	}
 	if err != nil {
+		telemetry.Count("argus.llm.unusable", 1, map[string]string{"step": step})
 		return fmt.Errorf("%w in a form that can be read: %s", shape.ErrModel, err.Error())
 	}
 	return nil
@@ -99,6 +119,10 @@ func instructions(name string) string {
 	switch name {
 	case "taxonomies/arrange":
 		return prompts.Text("taxonomies/arrange")
+	case "taxonomies/topics":
+		return prompts.Text("taxonomies/topics")
+	case "taxonomies/divide":
+		return prompts.Text("taxonomies/divide")
 	case "taxonomies/name":
 		return prompts.Text("taxonomies/name")
 	case filePrompt:

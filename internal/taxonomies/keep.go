@@ -176,11 +176,16 @@ func (w *worker) offer(ctx context.Context, x idea) (bool, error) {
 		return false, err
 	}
 	if theirs || store.Str(w.tax, "upkeep") != "auto" {
-		return false, w.s.suggest(ctx, w.st, w.id, x, open)
+		if err := w.s.suggest(ctx, w.st, w.id, x, open); err != nil {
+			return false, err
+		}
+		countIdea(wasSuggested)
+		return false, nil
 	}
 	if _, _, err := w.s.change(ctx, w.st, w.id, x.steps, x.reason, argus); err != nil {
 		return false, err
 	}
+	countIdea(wasMade)
 	return true, w.s.suggest(ctx, w.st, w.id, x, accepted)
 }
 
@@ -299,6 +304,9 @@ func (s *Service) Decide(ctx context.Context, sc scope.Scope, id string, accept 
 	}
 	_, err = st.Update(ctx, suggestions, expr.Eq("id", id), "", store.Row{"status": status,
 		"decided_by": cmp.Or(by.GetId(), "somebody")})
+	if err == nil {
+		countIdea(status)
+	}
 	return change, err
 }
 

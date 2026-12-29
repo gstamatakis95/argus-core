@@ -342,6 +342,7 @@ func (w *worker) refile(ctx context.Context, ids []string) error {
 		if err := w.replace(ctx, some, rows); err != nil {
 			return err
 		}
+		countFiled(rows)
 	}
 	return nil
 }
