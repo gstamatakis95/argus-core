@@ -92,7 +92,8 @@ type drafted struct {
 	Groups     []int    `json:"groups"`
 }
 
-// Build drafts the tree.
+// Build drafts the tree. A group that the model leaves out has nothing in common that a person would look for, so it is
+// no subject. Its documents are filed like new ones, and those that fit nowhere wait for a subject of their own.
 func (a Arrange) Build(ctx context.Context, c *Corpus, p Plan) ([]*Node, error) {
 	plain, err := a.Groups.Build(ctx, c, p)
 	if err != nil || a.ask == nil || len(plain) == 0 {
@@ -117,18 +118,13 @@ func (a Arrange) Build(ctx context.Context, c *Corpus, p Plan) ([]*Node, error) 
 		}
 		d.take(got.Subjects, fine, from, from+len(part))
 	}
-	if len(d.top) == 0 {
-		return plain, nil
-	}
-	for i, n := range fine {
-		if !d.used[i] {
-			d.top = append(d.top, &Node{Texts: n.Texts})
-		}
-	}
 	for _, n := range d.top {
 		n.gather()
 	}
-	return prune(d.top), nil
+	if top := prune(d.top); len(top) > 0 {
+		return top, nil
+	}
+	return plain, nil
 }
 
 // finest are the subjects of a draft that have none under them.

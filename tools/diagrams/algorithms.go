@@ -24,7 +24,7 @@ var algorithmRows = [][4]string{
 	{"cluster_check", "What may be wrong with it?", "distances", "model"},
 	{"cluster_regroup", "Which topics go together?", "words", "model"},
 	{"cluster_news", "What changed?", "numbers", "model"},
-	{"taxonomy_build", "Which subjects are there?", "groups", "model"},
+	{"taxonomy_build", "Which subjects are there?", "groups", "model, topdown"},
 	{"taxonomy_names", "What is a subject called?", "words", "model"},
 	{"taxonomy_filing", "Which subjects is it about?", "words", "model"},
 	{"taxonomy_upkeep", "Does the tree still fit?", "counts", "model"},

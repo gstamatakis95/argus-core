@@ -54,7 +54,7 @@ func (s *Service) draft(ctx context.Context, st *store.Store, tax store.Row) err
 	if len(ts) < fewest {
 		return errWaits
 	}
-	c, top, said, err := s.grown(ctx, tax, ts)
+	c, top, said, err := s.grown(ctx, st, tax, ts)
 	if err != nil {
 		return err
 	}
@@ -87,10 +87,13 @@ func (s *Service) draft(ctx context.Context, st *store.Store, tax store.Row) err
 }
 
 // grown drafts a tree from texts and names it. said is what a model did not do.
-func (s *Service) grown(ctx context.Context, tax store.Row, ts []shape.Text) (c *shape.Corpus, top []*shape.Node,
-	said, err error) {
+func (s *Service) grown(ctx context.Context, st *store.Store, tax store.Row, ts []shape.Text) (c *shape.Corpus,
+	top []*shape.Node, said, err error) {
 	c = shape.NewCorpus(ts, nil, s.Group)
 	tools := s.tools(ctx)
+	if tools.Ask != nil {
+		tools.Ask = holding{Asker: tools.Ask, hold: func() error { return hold(ctx, st, store.Str(tax, "id")) }}
+	}
 	build, err := shape.Builders.Build(tools, kset.Algorithm(ctx, shape.Builders.Name()), nil)
 	if err != nil {
 		return nil, nil, nil, err
