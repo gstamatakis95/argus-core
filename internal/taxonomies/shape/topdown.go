@@ -26,7 +26,7 @@ type TopDown struct {
 }
 
 // standardTopDown are the parameters when none are set.
-var standardTopDown = TopDown{Sample: 400, Batch: 20, Chars: 600, Widest: 12, Dense: 40, Least: 3}
+var standardTopDown = TopDown{Sample: 800, Batch: 20, Chars: 600, Widest: 12, Dense: 40, Least: 3}
 
 // Check refuses values that cannot work.
 func (t TopDown) Check() error {
