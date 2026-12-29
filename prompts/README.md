@@ -44,6 +44,8 @@ Only where a namespace chooses the algorithms that ask a model, or a person asks
 | File | What the model does |
 | --- | --- |
 | [arrange](taxonomies/arrange.txt) | Makes a tree of the groups of documents that were found |
+| [topics](taxonomies/topics.txt) | Says in a few words what each document of a sample is about, for a draft from the top down |
+| [divide](taxonomies/divide.txt) | Makes one level of a tree of these topics |
 | [name](taxonomies/name.txt) | Names subjects and says what belongs there |
 | [file](taxonomies/file.txt) | Files the documents that could not be placed by their words |
 | [judge](taxonomies/judge.txt) | Judges the changes that counting found |
