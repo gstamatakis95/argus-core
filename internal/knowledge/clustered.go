@@ -15,13 +15,17 @@ import (
 // given at first.
 const ClusterFeature = "cluster"
 
-// Mention records where documents mention an entity. A document that mentions it already is passed over.
+// mentionLock names the lock of the mentions that are written for a cluster.
+const mentionLock = "cluster mentions"
+
+// Mention records where documents mention an entity. A document that mentions it already is passed over, also when two
+// runs come with the same documents at once.
 func (k *Knowledge) Mention(ctx context.Context, entity, class, author string, at []Span) error {
 	if len(at) == 0 {
 		return nil
 	}
 	ctx = k.acting(ctx, access.Agent, author, "documents of a cluster", true)
-	return k.st.InTx(ctx, func(ctx context.Context) error {
+	return k.st.Exclusive(ctx, mentionLock, func(ctx context.Context) error {
 		docs := make([]string, len(at))
 		for i, sp := range at {
 			docs[i] = sp.DocID

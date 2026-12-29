@@ -87,7 +87,7 @@ type recording struct {
 // WriteRecord brings the graph in line with a record, in one transaction. A record that people rejected as an entity
 // stays out.
 func (k *Knowledge) WriteRecord(ctx context.Context, in RecordIn, author string) (Recorded, error) {
-	ctx = k.acting(ctx, access.Agent, author, "fields of a record", true)
+	ctx = k.readingOnce(k.acting(ctx, access.Agent, author, "fields of a record", true))
 	w := &recording{k: k, in: in, had: map[said][]string{}, facts: map[string]store.Row{},
 		shared: map[string]bool{}}
 	err := k.st.InTx(ctx, func(ctx context.Context) error {

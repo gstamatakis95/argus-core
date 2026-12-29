@@ -134,7 +134,13 @@ type scopedDocs struct {
 
 // Documents reads documents by id.
 func (d scopedDocs) Documents(ctx context.Context, ids []string) (map[string]Document, error) {
-	return d.docs.Documents(scope.With(ctx, d.sc), ids)
+	read := func(ctx context.Context, ids []string) (map[string]Document, error) {
+		return d.docs.Documents(scope.With(ctx, d.sc), ids)
+	}
+	if o := onceIn(ctx, d.sc); o != nil {
+		return o.documents(ctx, ids, read)
+	}
+	return read(ctx, ids)
 }
 
 // Store is the underlying bitemporal store.
@@ -177,6 +183,9 @@ func (k *Knowledge) ctx(ctx context.Context) context.Context {
 
 // onto reads the ontology as of the context's view.
 func (k *Knowledge) onto(ctx context.Context) (Ontology, error) {
+	if o := onceIn(ctx, k.st.Scope()); o != nil {
+		return o.ontology(ctx, k.reg.Ontology)
+	}
 	return k.reg.Ontology(ctx)
 }
 

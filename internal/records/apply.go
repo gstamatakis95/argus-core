@@ -6,6 +6,7 @@ package records
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -19,6 +20,8 @@ import (
 const (
 	// atOnce is how many records are written before others get a turn.
 	atOnce = 25
+	// listed is how many records to write are looked up at a time.
+	listed = 5000
 	// mostItems is how many items of one list of a record go to the graph.
 	mostItems = 100
 )
@@ -36,24 +39,43 @@ func (s *Service) apply(ctx context.Context, st *store.Store, until time.Time) (
 		if k == nil {
 			continue
 		}
-		for {
-			if !until.IsZero() && time.Now().After(until) {
-				return true, nil
-			}
-			n := 0
-			err := st.Exclusive(ctx, lock, func(ctx context.Context) error {
-				n, err = s.applySome(ctx, st, k)
-				return err
-			})
-			if err != nil {
-				return false, err
-			}
-			if n == 0 {
-				break
-			}
+		if more, err := s.applyKind(ctx, st, k, until); err != nil || more {
+			return more, err
 		}
 	}
 	return false, nil
+}
+
+// applyKind writes the records of a kind that its rules are yet to be applied to. It tells whether some are left at the
+// deadline.
+func (s *Service) applyKind(ctx context.Context, st *store.Store, k *kind, until time.Time) (bool, error) {
+	for {
+		next, err := k.next(ctx, st)
+		if err != nil || len(next) == 0 {
+			return false, err
+		}
+		for some := range slices.Chunk(next, atOnce) {
+			if !until.IsZero() && time.Now().After(until) {
+				return true, nil
+			}
+			err := st.Exclusive(ctx, lock, func(ctx context.Context) error { return s.applySome(ctx, st, k, some) })
+			if err != nil {
+				return false, err
+			}
+		}
+	}
+}
+
+// next lists the first records that the rules are yet to be applied to, those that happened first before the others, so
+// that values follow one another in time. To find them it looks through all records of the kind, so it takes many.
+func (k *kind) next(ctx context.Context, st *store.Store) ([]string, error) {
+	rs, err := st.Rows(ctx, rows, store.Query{Where: k.outdated(), Cols: []string{"id"},
+		Order: []expr.Order{expr.Asc("date"), expr.Asc("id")}, Limit: listed})
+	ids := make([]string, len(rs))
+	for i, r := range rs {
+		ids[i] = store.Str(r, "id")
+	}
+	return ids, err
 }
 
 // ready brings the rules of a kind up to date with its records and gives them their places in the ontology. It returns
@@ -116,21 +138,17 @@ func (k *kind) outdated() expr.Expr {
 	return expr.And(expr.Eq("kind_id", k.id), expr.Ne("applied", k.appliedOf()))
 }
 
-// applySome writes some records of a kind, those that happened first before the others, so that values follow one
-// another in time.
-func (s *Service) applySome(ctx context.Context, st *store.Store, k *kind) (int, error) {
-	some, err := st.Rows(ctx, rows, store.Query{Where: k.outdated(),
-		Order: []expr.Order{expr.Asc("date"), expr.Asc("id")}, Limit: atOnce})
+// applySome writes some records of a kind in their order. One that was written or taken away since they were listed is
+// passed over.
+func (s *Service) applySome(ctx context.Context, st *store.Store, k *kind, ids []string) error {
+	some, err := st.Rows(ctx, rows, store.Query{Where: expr.And(expr.In("id", ids...), k.outdated()),
+		Order: []expr.Order{expr.Asc("date"), expr.Asc("id")}})
 	if err != nil || len(some) == 0 {
-		return 0, err
-	}
-	ids := make([]string, len(some))
-	for i, r := range some {
-		ids[i] = store.Str(r, "id")
+		return err
 	}
 	ds, err := s.Docs.List(ctx, documents.Query{IDs: ids, Body: true})
 	if err != nil {
-		return 0, err
+		return err
 	}
 	by := map[string]documents.Document{}
 	for _, d := range ds {
@@ -138,10 +156,10 @@ func (s *Service) applySome(ctx context.Context, st *store.Store, k *kind) (int,
 	}
 	for _, r := range some {
 		if err := s.write(ctx, st, k, r, by); err != nil {
-			return 0, err
+			return err
 		}
 	}
-	return len(some), nil
+	return nil
 }
 
 // write writes one record to the graph and notes what came of it. The row of a document that is gone goes too.
