@@ -188,7 +188,7 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 <rect class="box agent" x="390" y="1239" width="180" height="56" rx="8"/>
 <text class="strong" x="404" y="1272">groups</text>
 <rect class="box agent" x="590" y="1239" width="170" height="56" rx="8"/>
-<text class="strong" x="604" y="1272">model</text>
+<text class="strong" x="604" y="1272">model, topdown</text>
 <rect class="box quiet" x="780" y="1239" width="150" height="56" rx="8"/>
 <text class="strong" x="794" y="1272">any name</text>
 <text class="strong" x="30" y="1332">taxonomy_names</text>

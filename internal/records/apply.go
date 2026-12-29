@@ -27,40 +27,73 @@ const (
 )
 
 // apply writes the records whose kind changed since they were written. It tells whether some are left at the deadline.
+// Records that point to one that came later are written once more, so a second turn may be needed.
 func (s *Service) apply(ctx context.Context, st *store.Store, until time.Time) (bool, error) {
-	ks, err := allKinds(ctx, st)
+	ks, err := s.current(ctx, st)
 	if err != nil {
 		return false, err
 	}
-	for _, k := range ks {
-		if k, err = s.ready(ctx, st, k); err != nil {
-			return false, err
-		}
-		if k == nil {
-			continue
-		}
-		if more, err := s.applyKind(ctx, st, k, until); err != nil || more {
-			return more, err
+	for more := true; more; {
+		more = false
+		for _, k := range ordered(ks) {
+			left, touched, err := s.applyKind(ctx, st, k, ks, until)
+			if err != nil || left {
+				return left, err
+			}
+			more = more || touched
 		}
 	}
 	return false, nil
 }
 
+// current reads the kinds and brings the rules that argus proposed up to date with the records.
+func (s *Service) current(ctx context.Context, st *store.Store) ([]*kind, error) {
+	ks, err := allKinds(ctx, st)
+	if err != nil {
+		return nil, err
+	}
+	for _, k := range ks {
+		n, err := st.Count(ctx, rows, expr.Eq("kind_id", k.id))
+		if err != nil {
+			return nil, err
+		}
+		was, learned := k.version, k.learned
+		if err := k.again(ctx, st, n); err != nil {
+			return nil, err
+		}
+		if k.learned == learned {
+			continue
+		}
+		if err := k.keep(ctx, st, was); err != nil {
+			return nil, err
+		}
+	}
+	return ks, s.refer(ctx, st, ks)
+}
+
 // applyKind writes the records of a kind that its rules are yet to be applied to. It tells whether some are left at the
-// deadline.
-func (s *Service) applyKind(ctx context.Context, st *store.Store, k *kind, until time.Time) (bool, error) {
+// deadline, and whether records that point to them have to be written again.
+func (s *Service) applyKind(ctx context.Context, st *store.Store, k *kind, ks []*kind, until time.Time) (left,
+	touched bool, err error) {
+	if ok, err := s.ready(ctx, st, k, ks); err != nil || !ok {
+		return false, false, err
+	}
 	for {
 		next, err := k.next(ctx, st)
 		if err != nil || len(next) == 0 {
-			return false, err
+			return false, touched, err
 		}
 		for some := range slices.Chunk(next, atOnce) {
 			if !until.IsZero() && time.Now().After(until) {
-				return true, nil
+				return true, touched, nil
 			}
-			err := st.Exclusive(ctx, lock, func(ctx context.Context) error { return s.applySome(ctx, st, k, some) })
+			err := st.Exclusive(ctx, lock, func(ctx context.Context) error {
+				again, err := s.applySome(ctx, st, k, ks, some)
+				touched = touched || again
+				return err
+			})
 			if err != nil {
-				return false, err
+				return false, touched, err
 			}
 		}
 	}
@@ -78,24 +111,18 @@ func (k *kind) next(ctx context.Context, st *store.Store) ([]string, error) {
 	return ids, err
 }
 
-// ready brings the rules of a kind up to date with its records and gives them their places in the ontology. It returns
-// nil when they cannot be applied, and notes why.
-func (s *Service) ready(ctx context.Context, st *store.Store, k *kind) (*kind, error) {
-	n, err := st.Count(ctx, rows, expr.Eq("kind_id", k.id))
-	if err != nil || n == 0 {
-		return nil, err
-	}
+// ready gives the rules of a kind their places in the ontology. It is false when there is nothing to apply or when
+// they cannot be applied, and notes why.
+func (s *Service) ready(ctx context.Context, st *store.Store, k *kind, ks []*kind) (bool, error) {
 	was := k.version
-	if err := k.again(ctx, st, n); err != nil {
-		return nil, err
-	}
 	if !k.active {
-		return k, k.keep(ctx, st, was)
+		return true, nil
 	}
 	todo, err := st.Count(ctx, rows, k.outdated())
 	if err != nil || todo == 0 {
-		return nil, errors.Join(err, k.keep(ctx, st, was))
+		return false, err
 	}
+	k.lead(ks)
 	for i := range k.rules {
 		if k.rules[i].Thing() {
 			k.rules[i].Link = linkName(k.rules[i].Field)
@@ -105,17 +132,17 @@ func (s *Service) ready(ctx context.Context, st *store.Store, k *kind) (*kind, e
 	var no *refused
 	if errors.As(err, &no) {
 		k.note = no.msg
-		return nil, k.keep(ctx, st, was)
+		return false, k.keep(ctx, st, was)
 	}
 	if err != nil {
-		return nil, err
+		return false, err
 	}
 	k.class, k.rules, k.note = spec.Class, spec.Rules, ""
 	if spec.Out {
 		k.note = "The class of this kind was taken out of the ontology. Bring it back or give the kind another name."
-		return nil, k.keep(ctx, st, was)
+		return false, k.keep(ctx, st, was)
 	}
-	return k, k.keep(ctx, st, was)
+	return true, k.keep(ctx, st, was)
 }
 
 // keep saves a kind unless somebody changed it since it had a version, whose change then counts.
@@ -139,46 +166,55 @@ func (k *kind) outdated() expr.Expr {
 }
 
 // applySome writes some records of a kind in their order. One that was written or taken away since they were listed is
-// passed over.
-func (s *Service) applySome(ctx context.Context, st *store.Store, k *kind, ids []string) error {
+// passed over. It tells whether others that point to them have to be written again.
+func (s *Service) applySome(ctx context.Context, st *store.Store, k *kind, ks []*kind, ids []string) (bool, error) {
 	some, err := st.Rows(ctx, rows, store.Query{Where: expr.And(expr.In("id", ids...), k.outdated()),
 		Order: []expr.Order{expr.Asc("date"), expr.Asc("id")}})
 	if err != nil || len(some) == 0 {
-		return err
+		return false, err
 	}
 	ds, err := s.Docs.List(ctx, documents.Query{IDs: ids, Body: true})
 	if err != nil {
-		return err
+		return false, err
 	}
 	by := map[string]documents.Document{}
 	for _, d := range ds {
 		by[d.ID] = d
 	}
+	var moved []store.Row
 	for _, r := range some {
-		if err := s.write(ctx, st, k, r, by); err != nil {
-			return err
+		entity, err := s.write(ctx, st, k, r, by)
+		if err != nil {
+			return false, err
+		}
+		if entity != store.Str(r, "entity_id") {
+			moved = append(moved, r)
 		}
 	}
-	return nil
+	return touch(ctx, st, ks, moved)
 }
 
-// write writes one record to the graph and notes what came of it. The row of a document that is gone goes too.
+// write writes one record to the graph, notes what came of it and returns its entity. The row of a document that is
+// gone goes too.
 func (s *Service) write(ctx context.Context, st *store.Store, k *kind, r store.Row,
-	by map[string]documents.Document) error {
+	by map[string]documents.Document) (string, error) {
 	id := store.Str(r, "id")
 	d, ok := by[id]
 	if !ok {
 		_, err := st.Delete(ctx, rows, expr.Eq("id", id))
-		return err
+		return "", err
 	}
 	e := Entry{Doc: d, Older: store.Str(r, "older"), Changed: store.Str(r, "changed"), Kind: k.id,
 		Wrote: rawOf(r["wrote"])}
 	if k.active {
 		repeated, err := k.repeated(ctx, st, r)
 		if err != nil {
-			return err
+			return "", err
 		}
 		k.fill(&e, repeated)
+		if err := s.find(ctx, st, &e); err != nil {
+			return "", err
+		}
 		e.Claimed = func(ctx context.Context, entity string) (bool, error) {
 			n, err := st.Count(ctx, rows, expr.And(expr.Eq("entity_id", entity), expr.Ne("id", id)))
 			return n > 0, err
@@ -186,7 +222,7 @@ func (s *Service) write(ctx context.Context, st *store.Store, k *kind, r store.R
 	}
 	entity, wrote, err := s.Graph.Write(ctx, e)
 	if err != nil {
-		return err
+		return "", err
 	}
 	vals := store.Row{"applied": k.appliedOf(), "entity_id": nullable(entity), "wrote": nil, "older": nil,
 		"changed": nil}
@@ -195,8 +231,11 @@ func (s *Service) write(ctx context.Context, st *store.Store, k *kind, r store.R
 		convert(wrote, &v)
 		vals["wrote"] = v
 	}
-	_, err = st.Update(ctx, rows, expr.Eq("id", id), "", vals)
-	return err
+	if _, err = st.Update(ctx, rows, expr.Eq("id", id), "", vals); err != nil {
+		return "", err
+	}
+	report(e, k.active)
+	return entity, nil
 }
 
 // repeated tells whether other records of the kind are called the same.

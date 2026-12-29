@@ -40,6 +40,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/ports/rerank"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/search"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/secrets"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/stream"
 	"github.com/gstamatakis95/argus-knowledge-base/workbench"
 )
 
@@ -90,6 +91,8 @@ type Options struct {
 	Engine access.Engine
 	// Follower keeps a copy of the grants. Every process of a host sets it, and at least one calls FollowGrants.
 	Follower access.Follower
+	// Streams are queues of the host's own whose messages come in as entries (ports/stream), next to those of Config.
+	Streams []stream.Subscription
 	// AccessLog writes one log line per request (off).
 	AccessLog bool
 }

@@ -120,6 +120,11 @@ func init() {
 		a.ask = t.Ask
 		return a, nil
 	}, algo.Label{Title: "Language model", Experimental: true})
+	algo.Register(Builders, "topdown", "Has a language model read a sample of the documents and divide them from the "+
+		"top down, level by level.", standardTopDown, func(t Tools, d TopDown) (Builder, error) {
+		d.ask = t.Ask
+		return d, nil
+	}, algo.Label{Title: "Language model, from the top down", Experimental: true})
 	algo.Register(Namers, "words", "Names a subject by the words that tell it from its neighbours. Calls no model.",
 		standardNames, func(_ Tools, n WordNames) (Namer, error) { return n, nil }, algo.Label{Title: "Words"})
 	algo.Register(Namers, "model", "Has a language model write a short name, a definition and other names.",

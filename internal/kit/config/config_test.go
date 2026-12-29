@@ -81,6 +81,9 @@ func checkModels(t *testing.T, m Models) {
 	}
 }
 
+// topic is the start of a stream that works.
+const topic = "{kind: kafka, brokers: [b], topic: t, group: g"
+
 // TestRefused names what is wrong with a file instead of going on without it.
 func TestRefused(t *testing.T) {
 	clear(t)
@@ -93,6 +96,11 @@ func TestRefused(t *testing.T) {
 		"models: {providers: [{kind: openai}, {kind: openai}]}":         "two are called",
 		"models: {providers: [{kind: openai, key_env: ARGUS_NOT_SET}]}": "ARGUS_NOT_SET",
 		"otlp: {headers_env: {x-key: ARGUS_NOT_SET}}":                   "ARGUS_NOT_SET",
+		"streams: [{kind: pigeon}]":                                     "is no kind",
+		"streams: [{kind: kafka, topic: t, brokers: [b]}]":              "a group",
+		"streams: [" + topic + "}, " + topic + "}]":                     "two are called",
+		"streams: [" + topic + ", user: ann}]":                          "both sasl and user",
+		"streams: [" + topic + ", password_env: ARGUS_NOT_SET}]":        "ARGUS_NOT_SET",
 	} {
 		if _, _, err := Load(write(t, text), nil); err == nil || !strings.Contains(err.Error(), says) {
 			t.Errorf("%s: %v, want %q", text, err, says)

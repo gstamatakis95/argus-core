@@ -79,7 +79,7 @@ func (s *Service) messages(ctx context.Context, st *store.Store, ks []*kind) ([]
 				to = pb.Goes_GOES_THING
 			}
 			m.Rules = append(m.Rules, &pb.Rule{Field: r.Field, Goes: to, Name: cmp.Or(called[r.named()], r.Name),
-				About: r.About, People: r.People})
+				About: r.About, People: r.People, RecordKind: r.Of, RecordField: r.By})
 		}
 		out[i] = m
 	}
@@ -149,16 +149,110 @@ func (s *Service) changed(ctx context.Context, st *store.Store, m *pb.Kind, out 
 	if err != nil {
 		return nil, err
 	}
+	ks, err := allKinds(ctx, st)
+	if err != nil {
+		return nil, err
+	}
+	if err := k.joined(ctx, st, rules, ks); err != nil {
+		return nil, err
+	}
 	name, err := named("a kind", m.Name)
 	if err != nil {
 		return nil, err
 	}
 	if name != before[0].Name {
 		k.name, k.class = name, ""
+		if err := k.recalled(ctx, st, ks); err != nil {
+			return nil, err
+		}
+		unnamed(rules, k.id)
 	}
 	k.rules, k.nameField, k.active, k.note = rules, record.Key(m.NameField), m.Active, ""
 	k.version++
 	return k, k.ranged(ctx, st)
+}
+
+// joined finds the kinds that new rules lead to, and the fields of them that the values are in.
+func (k *kind) joined(ctx context.Context, st *store.Store, rules []Rule, ks []*kind) error {
+	for i := range rules {
+		r := &rules[i]
+		if r.Of == "" || r.Name != "" {
+			continue
+		}
+		to := kindOfID(ks, r.Of)
+		if to == nil {
+			return refuse(ErrInvalid, "%s leads to records of the kind %q, which is not there", r.Field, r.Of)
+		}
+		r.Name = to.name
+		if r.By == "" {
+			by, err := k.match(ctx, st, r.Field, to)
+			if err != nil {
+				return err
+			}
+			r.By = by
+		}
+		if to.id == k.id && r.By == r.Field {
+			return refuse(ErrInvalid, "%s cannot lead to itself", r.Field)
+		}
+	}
+	return nil
+}
+
+// match is the field that tells the records of a kind apart and has the most values of a field of this one.
+func (k *kind) match(ctx context.Context, st *store.Store, field string, to *kind) (string, error) {
+	mine, err := k.sample(ctx, st, sampleSize)
+	if err != nil {
+		return "", err
+	}
+	theirs, err := to.sample(ctx, st, sampleSize)
+	if err != nil {
+		return "", err
+	}
+	best, most := "", 0
+	if f := mine.fields[field]; f != nil {
+		for _, g := range theirs.keys() {
+			if to.id == k.id && g.path == field {
+				continue
+			}
+			n, _, err := stored(ctx, st)(to, g.path, f.probe())
+			if err != nil {
+				return "", err
+			}
+			if n > most {
+				best, most = g.path, n
+			}
+		}
+	}
+	if best == "" {
+		return "", refuse(ErrInvalid, "no field of %s has the values of %s, so it leads to none of them", to.name,
+			field)
+	}
+	return best, nil
+}
+
+// recalled has the kinds that lead to this one look its class up again, because it has another name now.
+func (k *kind) recalled(ctx context.Context, st *store.Store, ks []*kind) error {
+	for _, o := range ks {
+		if o.id == k.id || !unnamed(o.rules, k.id) {
+			continue
+		}
+		o.version++
+		if err := o.save(ctx, st); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// unnamed takes the class from the rules that lead to a kind, and tells whether there are any.
+func unnamed(rules []Rule, to string) bool {
+	any := false
+	for i := range rules {
+		if rules[i].Of == to {
+			rules[i].Class, any = "", true
+		}
+	}
+	return any
 }
 
 // ranged gives the facts that are new among the rules the datatype that their values have.
@@ -214,14 +308,23 @@ func rulesOf(ms []*pb.Rule, was []Rule, shown []*pb.Rule) ([]Rule, error) {
 		case r.About != "" && !thingAt[r.About]:
 			return nil, refuse(ErrInvalid, "%s is about %s, which names no thing", r.Field, r.About)
 		}
-		for i, o := range was {
-			if o.Field == r.Field && o.Goes == r.Goes && o.About == r.About && shown[i].Name == r.Name {
-				r = o
-			}
-		}
-		out = append(out, r)
+		out = append(out, r.kept(was, shown))
 	}
 	return out, nil
+}
+
+// kept is the rule as it was when it says the same. A link says the same whatever name comes with it, because it has
+// that of its kind.
+func (r Rule) kept(was []Rule, shown []*pb.Rule) Rule {
+	for i, o := range was {
+		if o.Field != r.Field || o.Goes != r.Goes || o.About != r.About || o.Of != r.Of {
+			continue
+		}
+		if r.Of == "" && shown[i].Name == r.Name || r.Of != "" && (r.By == "" || r.By == o.By) {
+			return o
+		}
+	}
+	return r
 }
 
 // ruleOf reads one rule of a request.
@@ -230,7 +333,10 @@ func ruleOf(m *pb.Rule) (Rule, error) {
 	switch m.Goes {
 	case pb.Goes_GOES_FACT:
 	case pb.Goes_GOES_THING:
-		r.Goes, r.About = thing, ""
+		r.Goes, r.About, r.Of, r.By = thing, "", m.RecordKind, record.Key(strings.TrimSpace(m.RecordField))
+		if r.Of != "" {
+			return r, nil
+		}
 	default:
 		return r, refuse(ErrInvalid, "say whether %s names a thing or is a fact, or leave its rule out", r.Field)
 	}

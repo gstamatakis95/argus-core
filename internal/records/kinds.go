@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+	"strconv"
 
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
@@ -78,6 +79,7 @@ func (p *profile) like(fields map[string]any) float64 {
 type kind struct {
 	id, name, class, nameField string
 	rules                      []Rule
+	base                       []Rule // as proposed from its own fields, without links to other kinds
 	active                     bool
 	version, learned           int64
 	profile                    profile
@@ -92,6 +94,10 @@ func kindIn(r store.Row) *kind {
 		nameField: store.Str(r, "name_field"), active: store.Bool(r, "active"), version: store.Int(r, "version"),
 		learned: store.Int(r, "learned"), note: store.Str(r, "note"), author: authorOf(r)}
 	convert(r["rules"], &k.rules)
+	convert(r["base"], &k.base)
+	if r["base"] == nil {
+		k.base = slices.Clone(k.rules)
+	}
 	convert(r["profile"], &k.profile)
 	convert(r["form"], &k.form)
 	return k
@@ -107,9 +113,9 @@ func convert(from, to any) {
 // row is what the table holds of a kind.
 func (k *kind) row() store.Row {
 	r := store.Row{"name": k.name, "class_id": nullable(k.class), "name_field": nullable(k.nameField),
-		"rules": orEmpty(k.rules), "active": k.active, "version": k.version, "profile": k.profile, "learned": k.learned,
-		"note": nullable(k.note), "author_kind": kindOf(k.author), "author": k.author.GetId(),
-		"form": nil}
+		"rules": orEmpty(k.rules), "base": orEmpty(k.base), "active": k.active, "version": k.version,
+		"profile": k.profile, "learned": k.learned, "note": nullable(k.note), "author_kind": kindOf(k.author),
+		"author": k.author.GetId(), "form": nil}
 	if k.form != nil {
 		r["form"] = k.form
 	}
@@ -226,22 +232,35 @@ func group(ks []*kind, loose []store.Row, active bool) ([]*kind, map[*kind][]sto
 	}), in
 }
 
-// Learned is a kind that argus found by itself: the places of its records in the list, and the rules it proposes.
+// Learned is a kind that argus found by itself: the places of its records in the list, and the rules it proposes. Of in
+// a rule is the place of another kind in the answer.
 type Learned struct {
 	Records []int
 	Rules   []Rule
 }
 
-// Learn finds the kinds of some records and proposes their rules, as the service does, without keeping anything.
-func Learn(all []map[string]any) []Learned {
+// Learn finds the kinds of some records and proposes their rules, as the service does, without keeping anything. from
+// has what the source of each record is called, such as upload:tickets.json#12, or is empty.
+func Learn(all []map[string]any, from []string) []Learned {
 	loose := make([]store.Row, len(all))
 	for i, fields := range all {
 		loose[i] = store.Row{"fields": fields, "at": i}
+		if len(from) > 0 {
+			loose[i]["source_ref"] = from[i]
+		}
 	}
 	ks, in := group(nil, loose, true)
-	out := make([]Learned, len(ks))
+	out, views := make([]Learned, len(ks)), map[*kind]*view{}
 	for i, k := range ks {
-		out[i].Rules = look(in[k]).rules()
+		views[k] = look(in[k])
+		k.id, k.name = strconv.Itoa(i), freeName(views[k].kindNames(), ks[:i])
+	}
+	for i, k := range ks {
+		links, _ := views[k].links(k, ks, views, func(to *kind, by string, values []string) (int, bool, error) {
+			n, several := among(in[to], by, values)
+			return n, several, nil
+		})
+		out[i].Rules = views[k].linked(views[k].rules(), links)
 		for _, r := range in[k] {
 			out[i].Records = append(out[i].Records, int(store.Int(r, "at")))
 		}
@@ -280,30 +299,24 @@ func (k *kind) start(ctx context.Context, st *store.Store, some []store.Row) err
 	}
 	view := look(some)
 	k.name, k.nameField = freeName(view.kindNames(), ks), view.nameField()
-	k.rules, k.version, k.learned = view.rules(), 1, int64(len(some))
+	k.base, k.version, k.learned = view.rules(), 1, int64(len(some))
+	k.rules = slices.Clone(k.base)
 	return nil
 }
 
 // again proposes the rules of a kind anew once it has many more records than they were made from. What people changed
-// is left alone. The caller saves the kind.
+// is left alone. The rules follow in refer, with the links to other kinds. The caller saves the kind.
 func (k *kind) again(ctx context.Context, st *store.Store, n int) error {
 	if k.form != nil || !k.proposed() || int64(n) < k.learned*growth || k.learned >= sampleSize {
 		return nil
 	}
-	some, err := st.Rows(ctx, rows, store.Query{Where: expr.Eq("kind_id", k.id),
-		Order: []expr.Order{expr.Desc("created_at"), expr.Asc("id")}, Limit: sampleSize})
+	view, err := k.sample(ctx, st, sampleSize)
 	if err != nil {
 		return err
 	}
-	view := look(some)
-	was, wasField := k.rules, k.nameField
-	k.rules, k.nameField, k.learned = view.rules(), view.nameField(), int64(n)
-	for i := range k.rules {
-		if at := slices.IndexFunc(was, k.rules[i].same); at >= 0 {
-			k.rules[i] = was[at]
-		}
-	}
-	if !slices.Equal(was, k.rules) || wasField != k.nameField {
+	was := k.nameField
+	k.base, k.nameField, k.learned = view.rules(), view.nameField(), int64(n)
+	if was != k.nameField {
 		k.version++
 	}
 	return nil
@@ -311,5 +324,6 @@ func (k *kind) again(ctx context.Context, st *store.Store, n int) error {
 
 // same tells whether two rules send a field to the same place, whatever it is called in the ontology.
 func (r Rule) same(o Rule) bool {
-	return r.Field == o.Field && r.Goes == o.Goes && r.About == o.About && r.Name == o.Name
+	return r.Field == o.Field && r.Goes == o.Goes && r.About == o.About && r.Name == o.Name &&
+		r.Of == o.Of && r.By == o.By
 }
