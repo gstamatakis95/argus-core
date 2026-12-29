@@ -103,6 +103,12 @@ person(async ({ page, here, open, check, snap, press, button, link, field, dialo
   await check("the way back to the topic", () => /in=topic/.test(here()), here())
   await press("All topics")
   await check("and to all of them", async () => !/in=/.test(here()) && await circles.count() === 3)
+  await page.locator(".cmap-pattern").first().dblclick()
+  await check("a double click on a pattern goes into it", () => /in=pattern/.test(here()), here())
+  await press("All topics")
+  await circles.first().focus()
+  if (!/on=topic/.test(here())) await page.keyboard.press("Enter")
+  await leads("what is picked", link("Open the topic", picked), /^#\/clusters\/topic/)
   await page.locator(".cmap-pattern").first().click()
   await check("a pattern can be picked too", () => picked.getByText("Pattern", { exact: true }).isVisible())
   const loose = await pretend("**/*ClustersService/GetClusterMap", d => { d.dots = [{ id: "nowhere", title: "A single report", documents: 1, x: .2, y: .1, far: .4 }] })
@@ -131,6 +137,11 @@ person(async ({ page, here, open, check, snap, press, button, link, field, dialo
   await press("Number of topics")
   await page.locator(".pic-point").first().click()
   await check("a point sets the number of topics", () => /topics=2/.test(here()), here())
+  await page.locator(".pic-bar").first().hover()
+  const faded = () => page.locator(".pic-band").evaluateAll(all => all.filter(b => b.style.opacity === "0.05").length)
+  await check("a bar brings its own bands forward", async () => await faded() > 0)
+  await page.mouse.move(5, 5)
+  await check("and lets them go", async () => await faded() === 0)
   await page.locator(".pic-heads button").last().click()
   await check("the head of a column does too", () => !/topics=2(&|$)/.test(here()) && /topics=/.test(here()), here())
   await snap("08-number")
@@ -197,6 +208,17 @@ person(async ({ page, here, open, check, snap, press, button, link, field, dialo
   await named()
   await page.reload()
   await check("without a language model it says what one could do", () => page.getByText("A language model could give them a name and a sentence.").isVisible())
+
+  // ---- the map of one topic ----
+  for (const [what, go] of [["a click", s => s.click()], ["a double click", s => s.dblclick()]]) {
+    await open("clusters?topics=2")
+    await page.locator(TOPIC).first().locator("a").first().click()
+    await page.locator(".cl-stats").waitFor()
+    const spot = page.locator(".cmap-topic, .cmap-dot").first()
+    await spot.waitFor()
+    await go(spot)
+    await check(`${what} on its map opens a pattern`, () => /^#\/clusters\/pattern/.test(here()), here())
+  }
 
   // ---- one pattern ----
   await open("clusters")
