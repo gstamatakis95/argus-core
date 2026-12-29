@@ -1,5 +1,5 @@
-// The drawings of docs/pages/algorithms.html: the fifteen steps with what can fill them, what an algorithm may do, and
-// how the profile discovery works.
+// The drawings of docs/pages/algorithms.html: the twenty-two steps with what can fill them, what an algorithm may do,
+// and how the profile discovery works.
 
 package main
 
@@ -17,6 +17,13 @@ var algorithmRows = [][4]string{
 	{"review_order", "What should a person check first?", "learned", ""},
 	{"patterns", "Which documents say the same?", "shared_words", ""},
 	{"topics", "Which are about the same?", "kmeans", ""},
+	{"cluster_names", "What is a topic called?", "words", "model"},
+	{"cluster_map", "Where is it on the map?", "stress", ""},
+	{"pattern_fields", "What do the places mean?", "words", "model"},
+	{"cluster_explain", "What is a cluster about?", "numbers", "model"},
+	{"cluster_check", "What may be wrong with it?", "distances", "model"},
+	{"cluster_regroup", "Which topics go together?", "words", "model"},
+	{"cluster_news", "What changed?", "numbers", "model"},
 	{"taxonomy_build", "Which subjects are there?", "groups", "model"},
 	{"taxonomy_names", "What is a subject called?", "words", "model"},
 	{"taxonomy_filing", "Which subjects is it about?", "words", "model"},
@@ -26,7 +33,7 @@ var algorithmRows = [][4]string{
 
 // algorithmSteps lines up the steps, each with its algorithms and a free place.
 func algorithmSteps() *canvas {
-	c := draw.New(960, 1124, "Fifteen steps, and the algorithms that can fill each one")
+	c := draw.New(960, 1607, "Twenty-two steps, and the algorithms that can fill each one")
 	c.Text(30, 48, draw.Heading, "Step")
 	c.Text(390, 48, draw.Heading, "Standard")
 	c.Text(590, 48, draw.Heading, "Also there")

@@ -48,15 +48,16 @@ func (s *Service) Pin(ctx context.Context, sc scope.Scope, m *pb.PinClusterReque
 	var row store.Row
 	var docs []string
 	err := s.see(ctx, sc, m.View, func(ctx context.Context, x *sight) error {
-		kind, i, err := x.find(m.Id)
+		kind, all, err := x.together(m.Id, m.WithIds)
 		if err != nil {
 			return err
 		}
-		if x.reading != nil && kind == pb.Kind_KIND_TOPIC {
+		i := all[0]
+		if !enough(x.reading) && kind == pb.Kind_KIND_TOPIC {
 			return refuse(ErrInvalid, "the documents are still being read for their meaning, so the topics will "+
 				"change. Pin the topic when that is done, or group by words")
 		}
-		if x.pinOf(kind, i) != "" {
+		if slices.ContainsFunc(all, func(i int) bool { return x.pinOf(kind, i) != "" }) {
 			return refuse(ErrInvalid, "this cluster is pinned already")
 		}
 		if name == "" {
@@ -64,10 +65,11 @@ func (s *Service) Pin(ctx context.Context, sc scope.Scope, m *pb.PinClusterReque
 				return err
 			}
 		}
-		central, reach := x.reach(kind, i)
-		row = store.Row{"kind": kindWord(kind), "name": name, "central": central, "reach": reach,
+		centrals, reach := x.reach(kind, all)
+		row = store.Row{"kind": kindWord(kind), "name": name, "central": centrals[0], "reach": reach,
+			"also":     strings.Join(centrals[1:], " "),
 			"found_by": foundBy(x.g.by), "link_class": m.LinkClassId, "author_kind": kindOf(by), "author": by.GetId()}
-		docs = x.ids(x.within(kind, i))
+		docs = x.ids(x.within(kind, all...))
 		return nil
 	})
 	if err != nil {
@@ -77,11 +79,14 @@ func (s *Service) Pin(ctx context.Context, sc scope.Scope, m *pb.PinClusterReque
 	if err != nil {
 		return nil, err
 	}
-	return s.keep(ctx, st, row, docs, by)
+	if err := allIn(m.WithoutIds, docs); err != nil {
+		return nil, err
+	}
+	return s.keep(ctx, st, row, docs, m.WithoutIds, by)
 }
 
 // keep adds the entity of a pin, the pin and its documents.
-func (s *Service) keep(ctx context.Context, st *store.Store, row store.Row, docs []string,
+func (s *Service) keep(ctx context.Context, st *store.Store, row store.Row, docs, without []string,
 	by *commonv1.Author) (*pb.Pin, error) {
 	n := nodeOf(row)
 	n.Author = by
@@ -95,7 +100,10 @@ func (s *Service) keep(ctx context.Context, st *store.Store, row store.Row, docs
 		if id, err = st.Insert(ctx, pins, row); err != nil {
 			return err
 		}
-		return addMembers(ctx, st, id, docs, true)
+		if err := addMembers(ctx, st, id, docs, true); err != nil {
+			return err
+		}
+		return leaveOut(ctx, st, id, without, true)
 	})
 	if err != nil {
 		_, undone := s.Graph.Withdraw(context.WithoutCancel(ctx), entity, by)
@@ -139,34 +147,158 @@ func nodeOf(r store.Row) Node {
 		LinkClass: store.Str(r, "link_class"), Author: authorOf(r)}
 }
 
+// belong are the documents of a pin without those that somebody took out.
+func belong(pin string) expr.Expr {
+	return expr.And(expr.Eq("pin_id", pin), expr.Eq("left_out", false))
+}
+
 // addMembers adds documents to a pin.
 func addMembers(ctx context.Context, st *store.Store, pin string, docs []string, first bool) error {
 	rows := make([]store.Row, len(docs))
 	for i, d := range docs {
-		rows[i] = store.Row{"id": pin + "/" + d, "pin_id": pin, "doc_id": d, "first": first}
+		rows[i] = store.Row{"id": pin + "/" + d, "pin_id": pin, "doc_id": d, "first": first,
+			"left_out": false}
 	}
-	return st.InsertMany(ctx, members, rows)
+	for some := range slices.Chunk(rows, rowsAtOnce) {
+		if err := st.InsertMany(ctx, members, some); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // reach is the central document of a cluster and how far from the centre a new document of it may be. A pattern takes
 // what is as close as its own documents are, or closer than halfway to the next pattern. A topic takes what is as close
 // as most of its documents.
-func (x *sight) reach(kind pb.Kind, i int) (string, float64) {
+func (x *sight) reach(kind pb.Kind, all []int) ([]string, float64) {
+	var centrals []string
 	if kind == pb.Kind_KIND_PATTERN {
-		p := x.g.patterns[i]
-		far := min(x.g.distance, p.Gap/2)
-		for _, l := range p.Leaves {
-			far = max(far, x.c.forest.Between(p.Medoid, l))
+		first := x.g.patterns[all[0]]
+		far := min(x.g.distance, first.Gap/2)
+		for _, i := range all {
+			p := x.g.patterns[i]
+			centrals = append(centrals, x.c.central(p))
+			for _, l := range p.Leaves {
+				far = max(far, x.c.forest.Between(first.Medoid, l))
+			}
 		}
-		return x.c.central(p), far
+		return centrals, far
 	}
-	t := x.g.topics[i]
-	far := make([]float64, 0, len(t.Points))
-	for _, p := range t.Points {
-		far = append(far, 1-x.g.points.Vectors[p].Dot(t.Centre))
+	own, centre := grouping.Points{Dims: x.g.points.Dims}, x.g.topics[all[0]].Centre
+	for _, i := range all {
+		t := x.g.topics[i]
+		centrals = append(centrals, x.c.central(x.c.base[t.Central]))
+		for _, p := range t.Points {
+			own.Vectors, own.Texts = append(own.Vectors, x.g.points.Vectors[p]), append(own.Texts, x.g.points.Texts[p])
+		}
+	}
+	if len(all) > 1 {
+		centre = grouping.Middle(own)
+	}
+	far := make([]float64, 0, len(own.Vectors))
+	for _, v := range own.Vectors {
+		far = append(far, 1-v.Dot(centre))
 	}
 	slices.Sort(far)
-	return x.c.central(x.c.base[t.Central]), far[int(usual*float64(len(far)-1))]
+	return centrals, far[int(usual*float64(len(far)-1))]
+}
+
+// together finds a cluster and others of its kind that are to be kept as one with it.
+func (x *sight) together(id string, with []string) (pb.Kind, []int, error) {
+	kind, i, err := x.find(id)
+	if err != nil {
+		return kind, nil, err
+	}
+	all := []int{i}
+	for _, id := range with {
+		k, j, err := x.find(id)
+		if err != nil {
+			return kind, nil, err
+		}
+		if k != kind {
+			return kind, nil, refuse(ErrInvalid, "a pattern and a topic cannot be kept as one")
+		}
+		if !slices.Contains(all, j) {
+			all = append(all, j)
+		}
+	}
+	return kind, all, nil
+}
+
+// allIn refuses documents that are not among some others.
+func allIn(ids, docs []string) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	in := make(map[string]bool, len(docs))
+	for _, d := range docs {
+		in[d] = true
+	}
+	for _, id := range ids {
+		if !in[id] {
+			return refuse(ErrInvalid, "the document %s is not in this cluster", id)
+		}
+	}
+	return nil
+}
+
+// leaveOut marks documents of a pin as taken out, or takes the mark away.
+func leaveOut(ctx context.Context, st *store.Store, pin string, docs []string, out bool) error {
+	for some := range slices.Chunk(docs, pageSize) {
+		if _, err := st.Update(ctx, members, expr.And(expr.Eq("pin_id", pin), expr.In("doc_id", some...)), "",
+			store.Row{"left_out": out}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Change takes documents out of a pin, or puts them back.
+func (s *Service) Change(ctx context.Context, sc scope.Scope, m *pb.ChangePinRequest, by *commonv1.Author) (*pb.Pin,
+	error) {
+	ctx, st, err := s.in(ctx, sc)
+	if err != nil {
+		return nil, err
+	}
+	r, err := pinNamed(ctx, st, m.PinId)
+	if err != nil {
+		return nil, err
+	}
+	have, err := st.Distinct(ctx, members, expr.Eq("pin_id", m.PinId), "doc_id")
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range slices.Concat(m.LeaveOutIds, m.PutBackIds) {
+		if !have[id] {
+			return nil, refuse(ErrInvalid, "the document %s is not in this cluster", id)
+		}
+	}
+	err = st.Exclusive(ctx, lock, func(ctx context.Context) error {
+		if err := leaveOut(ctx, st, m.PinId, m.LeaveOutIds, true); err != nil {
+			return err
+		}
+		if err := leaveOut(ctx, st, m.PinId, m.PutBackIds, false); err != nil {
+			return err
+		}
+		return s.Graph.Part(ctx, store.Str(r, "entity_id"), m.LeaveOutIds, by)
+	})
+	if err != nil {
+		return nil, err
+	}
+	out, err := s.pinsOf(ctx, st, []store.Row{r})
+	if err != nil {
+		return nil, err
+	}
+	return out[0], s.follow(ctx, sc)
+}
+
+// pinNamed is the row of a pin.
+func pinNamed(ctx context.Context, st *store.Store, id string) (store.Row, error) {
+	r, err := st.Get(ctx, pins, id)
+	if err == nil && r == nil {
+		err = refuse(errNotFound, "there is no pin %s", id)
+	}
+	return r, err
 }
 
 // Unpin takes a pinned cluster out of the graph. It tells whether its entity stays.
@@ -175,25 +307,29 @@ func (s *Service) Unpin(ctx context.Context, sc scope.Scope, id string, by *comm
 	if err != nil {
 		return false, err
 	}
-	r, err := st.Get(ctx, pins, id)
+	r, err := pinNamed(ctx, st, id)
 	if err != nil {
 		return false, err
 	}
-	if r == nil {
-		return false, refuse(errNotFound, "there is no pin %s", id)
-	}
 	kept := false
-	return kept, st.Exclusive(ctx, lock, func(ctx context.Context) error {
-		if err := drop(ctx, st, id); err != nil {
+	err = st.Exclusive(ctx, lock, func(ctx context.Context) error {
+		if err := s.drop(ctx, st, r); err != nil {
 			return err
 		}
 		kept, err = s.Graph.Withdraw(ctx, store.Str(r, "entity_id"), by)
 		return err
 	})
+	return kept, err
 }
 
-// drop deletes a pin with its members.
-func drop(ctx context.Context, st *store.Store, id string) error {
+// drop deletes a pin with its members, and what was read from them as fields.
+func (s *Service) drop(ctx context.Context, st *store.Store, r store.Row) error {
+	id := store.Str(r, "id")
+	if kind := store.Str(r, "record_kind"); kind != "" {
+		if err := s.Fields.Drop(ctx, st.Scope(), kind); err != nil {
+			return err
+		}
+	}
 	if _, err := st.Delete(ctx, members, expr.Eq("pin_id", id)); err != nil {
 		return err
 	}
@@ -206,11 +342,15 @@ func (s *Service) pinsOf(ctx context.Context, st *store.Store, rows []store.Row)
 	out := make([]*pb.Pin, 0, len(rows))
 	for _, r := range rows {
 		id := store.Str(r, "id")
-		n, err := st.Count(ctx, members, expr.Eq("pin_id", id))
+		n, err := st.Count(ctx, members, belong(id))
 		if err != nil {
 			return nil, err
 		}
-		added, err := st.Count(ctx, members, expr.And(expr.Eq("pin_id", id), expr.Eq("first", false)))
+		added, err := st.Count(ctx, members, expr.And(belong(id), expr.Eq("first", false)))
+		if err != nil {
+			return nil, err
+		}
+		away, err := st.Count(ctx, members, expr.And(expr.Eq("pin_id", id), expr.Eq("left_out", true)))
 		if err != nil {
 			return nil, err
 		}
@@ -223,7 +363,8 @@ func (s *Service) pinsOf(ctx context.Context, st *store.Store, rows []store.Row)
 		}
 		out = append(out, &pb.Pin{Id: id, Kind: kindIn(r), Name: name, EntityId: entity,
 			LinkClassId: store.Str(r, "link_class"), Documents: count(n), Added: count(added), Author: authorOf(r),
-			PinnedAt: stamp(store.Str(r, "created_at"))})
+			PinnedAt: stamp(store.Str(r, "created_at")), RecordKindId: store.Str(r, "record_kind"),
+			LeftOut: count(away)})
 	}
 	return out, nil
 }
@@ -233,10 +374,10 @@ func (c *corpus) centre(p grouping.Points, docs []int) []float32 {
 	own := grouping.Points{Dims: p.Dims}
 	n := map[int]int{}
 	for _, d := range docs {
-		n[c.pointOf[c.forest.Of[d]]]++
+		n[c.pointOf[c.leaf(d)]]++
 	}
 	for i := range p.Vectors {
-		if n[i] > 0 {
+		if n[i] > 0 && !p.Vectors[i].Empty() {
 			own.Vectors, own.Texts = append(own.Vectors, p.Vectors[i]), append(own.Texts, n[i])
 		}
 	}

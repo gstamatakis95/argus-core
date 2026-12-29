@@ -20,6 +20,10 @@ const (
 	lastRetry  = 30 * time.Minute
 )
 
+// checkRest is how long the check for changed documents rests before it looks again. While many documents are saved
+// or read, each save asks for a check, and a check counts the documents.
+const checkRest = time.Second
+
 // follower is the state of one scope: at work, with more to do after, or waiting for its next try.
 type follower struct {
 	busy  bool
@@ -30,7 +34,8 @@ type follower struct {
 
 // followers holds the scopes where something is to be done.
 type followers struct {
-	what   string // for the log
+	what   string        // for the log
+	rest   time.Duration // between a look and the next one at the same scope
 	do     func(ctx context.Context, s scope.Scope) error
 	ctx    context.Context //nolint:containedctx // it ends the work of every scope at once
 	cancel context.CancelFunc
@@ -73,6 +78,9 @@ func (f *followers) follow(s scope.Scope) {
 func (f *followers) work(s scope.Scope, x *follower) {
 	for more := true; more; {
 		err := f.do(f.ctx, s)
+		if err == nil {
+			f.pause()
+		}
 		f.mu.Lock()
 		more = err == nil && x.again
 		x.again = false
@@ -88,6 +96,17 @@ func (f *followers) work(s scope.Scope, x *follower) {
 			x.wait = min(2*x.wait, lastRetry)
 		}
 		f.mu.Unlock()
+	}
+}
+
+// pause waits for the rest after a look, or until the work ends. What is asked for in the meantime comes after it.
+func (f *followers) pause() {
+	if f.rest == 0 {
+		return
+	}
+	select {
+	case <-f.ctx.Done():
+	case <-time.After(f.rest):
 	}
 }
 

@@ -35,7 +35,7 @@ var rows = &store.Table{Name: "records", Unversioned: true, Index: []string{"kin
 // kinds are the kinds of records.
 var kinds = &store.Table{Name: "kinds", IDPrefix: "knd", Unversioned: true, Columns: store.Cols("id", store.Text,
 	"name", store.Text, "class_id", store.Text, "name_field", store.Text, "rules", store.JSON, "active", store.Boolean,
-	"version", store.Integer, "profile", store.JSON, "learned", store.Integer, "note", store.Text,
+	"version", store.Integer, "profile", store.JSON, "learned", store.Integer, "note", store.Text, "form", store.JSON,
 	"author_kind", store.Text, "author", store.Text, "created_at", store.Stamp)}
 
 // Tables lists every table of the schema.

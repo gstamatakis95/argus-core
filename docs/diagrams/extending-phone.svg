@@ -64,7 +64,7 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 <text class="small" x="26" y="574">Cost</text>
 <text class="body" x="146" y="574">budgets, limits, prices</text>
 <text class="small" x="26" y="594">Algorithms</text>
-<text class="body" x="146" y="594">fifteen steps and their</text>
+<text class="body" x="146" y="594">each step and its</text>
 <text class="body" x="146" y="614">numbers</text>
 <text class="small" x="26" y="634">Prompts and</text>
 <text class="small" x="26" y="654">guidance</text>

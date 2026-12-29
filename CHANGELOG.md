@@ -2,6 +2,17 @@
 
 What changes from one version to the next. The newest is on top. Until 1.0 a new version may change the API, the settings and the Go packages, and its notes say so.
 
+## Next
+
+- **Clusters of up to a million documents and more.** The limit of 20,000 is gone. Each document is read once, new ones join the groups that are there, and topics stay the same topics while documents come. The guide has [times and memory](docs/pages/clusters.html#many-documents).
+- **Names for topics by a language model**, off by default: a name, a sentence, and a hint when two topics are the same subject. It never moves a document. Turn it on with `algorithms.cluster_names`.
+- **Pictures of the clusters**: a map to zoom into, documents over time, how alike the topics are, and how they split and join when their number changes. A pattern shows a usual document with the places marked that differ.
+- **Facts from a pattern.** Argus reads a pattern of texts once, you check its fields, and all of its documents give their facts, new ones too. A fact says when its sources have the same wording.
+- **Look closer at clusters**: what changed, what may be wrong, groups by your own words, and a summary of each cluster. All of it works without a language model, and a button asks one for more.
+- Documents can be taken out of a pinned cluster, and stay out.
+- The parameters of the algorithm `patterns` have new defaults, and there is a new one, `alike`.
+- **Taxonomies**: trees of subjects that you own. Argus drafts a tree from your documents or takes yours, files each new document under it with the sentence that says why, and suggests changes when the tree no longer fits. Subjects you touched change only when you say so. All of it works without a language model, and each step can use one. The guide has [the whole feature](docs/pages/taxonomies.html).
+
 ## v0.3.0
 
 The first release of Argus as one program in Go. It turns calls, documents and wiki pages into a knowledge graph with an ontology, quotes and dates, which people and agents use and correct.

@@ -124,7 +124,8 @@ message Settings {
   Review review = 6;
   Uploads uploads = 7;
   Align align = 8;
-  // Stage (reader, discovery, population, resolution, contradiction, dedupe, summaries, review_order, reranker) to
+  // Stage (reader, discovery, population, resolution, contradiction, dedupe, summaries, review_order, patterns,
+  // topics, cluster_names, reranker) to
   // algorithm.
   map<string, Algorithm> algorithms = 9;
   Guidance guidance = 10;

@@ -11,6 +11,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/clusters"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/extraction"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/ingest"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
@@ -189,7 +190,7 @@ func (d *Domains) openNamespaces(context.Context, Options) error {
 		storePart{name: "review", st: d.Review.Store()},
 		storePart{name: "alerts", st: d.Alerts.Store(), passive: true},
 		storePart{name: "livedocs", st: d.LiveDocs.Home, passive: true, after: livedocs.CloseCloned},
-		storePart{name: "clusters", st: d.Clusters.Home, passive: true},
+		storePart{name: "clusters", st: d.Clusters.Home, passive: true, keep: withoutWordings},
 		storePart{name: "records", st: d.Records.Home, passive: true},
 		storePart{name: "taxonomies", st: d.Taxonomies.Home, passive: true},
 		storePart{name: "align", st: d.Aligner.St, passive: true},
@@ -211,6 +212,11 @@ func withoutList(context.Context, scope.Scope, string) (func(string, store.Row) 
 	return func(kind string, r store.Row) bool {
 		return kind != store.KV.Name || store.Str(r, "key") != namespaces.ListKey
 	}, nil
+}
+
+// withoutWordings leaves out of a clone what the clusters make again from its documents.
+func withoutWordings(context.Context, scope.Scope, string) (func(string, store.Row) bool, error) {
+	return func(kind string, _ store.Row) bool { return clusters.ClonedTables(kind) }, nil
 }
 
 // knownDocs returns the ids of the documents that a scope knew at a moment, or knows now when the document store keeps
