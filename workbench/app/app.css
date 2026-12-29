@@ -72,7 +72,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--blue); width: 
 .brand svg { flex: none; }
 .rail :focus-visible { outline-color: var(--rail-ring); outline-offset: -2px; }
 .rail nav { display: flex; flex-direction: column; gap: 1px; flex: 0 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--rail-edge) transparent; }  /* on a short window the list scrolls and the person below stays in view */
-.rail nav a, .rail nav button { display: flex; align-items: center; gap: .625rem; padding: .15rem .625rem; border-radius: var(--r); color: var(--rail-ink); font-size: var(--t-sm); line-height: 1.45; flex: none; }
+.rail nav a, .rail nav button { display: flex; align-items: center; gap: .625rem; padding: .1rem .625rem; border-radius: var(--r); color: var(--rail-ink); font-size: var(--t-sm); line-height: 1.45; flex: none; }
 .rail nav a:hover { background: var(--rail-hover); color: var(--rail-on); }
 .rail nav a[aria-current="page"] { background: var(--rail-pick); color: var(--rail-mark); font-weight: 600; }
 .rail nav button { margin-top: .375rem; border: 0; background: none; cursor: pointer; justify-content: space-between; text-align: left; font-size: var(--t-xs); font-weight: 600; color: var(--rail-dim); }

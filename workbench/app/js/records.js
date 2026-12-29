@@ -210,7 +210,7 @@ function Mapping({ k, may }) {
         <div class="panel rec-scroll"><table class="list rec-map"><thead><tr><th>Field</th><th>Values</th><th class="r">Records</th><th>In the graph</th><th>Called</th></tr></thead>
           <tbody>${ruled.map(r => row(r.field, by.get(r.field), r))}${rest.map(f => row(f.path, f))}</tbody></table></div>
         ${d.leftOut > 0 && html`<p class="small dim mt2">${plural(d.leftOut, "more field")} not listed. Find one by a part of its name.</p>`}</section>
-      ${may && html`<div class="row end rec-save"><button type="button" class="btn" disabled=${same} onClick=${() => setDraft(k)}>Put it back</button><button class="btn primary" disabled=${working || same}>Save the kind</button></div>`}</form>`
+      ${may && html`<div class="row end rec-save"><button type="button" class="btn" disabled=${same} onClick=${() => setDraft(k)}>Put it back</button><button class="btn primary" disabled=${working || same}>${k.active ? "Save the kind" : "Save and put it into the graph"}</button></div>`}</form>`
   }}<//>`
 }
 
@@ -236,11 +236,11 @@ function Kind({ id }) {
   const back = [["Records", href("records")]]
   if (k?.gone) return html`<${PageHead} title="There is no such kind" back=${back}/><${Empty} title="Its records may be of another kind now">Look for it among the kinds of records.<//>`
   return html`<${Loading} state=${state}>${k => html`<div class="stack loose">
-    <${PageHead} title=${k.name} back=${back} meta=${html`<p class="dim mt2">${plural(k.records || 0, "record")}. ${k.author?.id === "argus" ? "Proposed by argus" : `Changed by ${doer(k.author?.id, k.author?.kind === "AUTHOR_KIND_AGENT" ? "agent" : "human")}`}.</p>`}>
+    <${PageHead} title=${k.name} back=${back} meta=${html`<p class="dim mt2">${plural(k.records || 0, "record")}. ${k.ofTexts ? "Read from a pattern of texts. " : ""}${k.author?.id === "argus" ? "Proposed by argus" : `Changed by ${doer(k.author?.id, k.author?.kind === "AUTHOR_KIND_AGENT" ? "agent" : "human")}`}.</p>`}>
       <a class="btn" href=${href("records", null, { kind: id })}>See the records</a>
-      ${may && html`<button class="btn" onClick=${() => setKind({ ...k, active: !k.active }, k.active ? "Off. Its records leave the graph in a moment." : "On. Its records go to the graph in a moment.")}>${k.active ? "Take it out of the graph" : "Put it into the graph"}</button>`}<//>
+      ${may && html`<button class="btn ${k.active ? "" : "primary"}" onClick=${() => setKind({ ...k, active: !k.active }, k.active ? "Off. Its records leave the graph in a moment." : "On. Its records go to the graph in a moment.")}>${k.active ? "Take it out of the graph" : "Put it into the graph"}</button>`}<//>
     ${k.note ? html`<p class="notice panel" role="status">${k.note} <a class="link" href=${href("ontology")}>Look at the ontology</a></p>` : k.waiting > 0 ? html`<p class="notice panel" role="status">The rules are being applied to ${plural(k.waiting, "record")}.</p>`
-      : !k.active && html`<p class="notice panel" role="status">Not in the graph. The records can still be searched and filtered.</p>`}
+      : !k.active && html`<p class="notice panel" role="status">${k.ofTexts ? "Not in the graph yet. argus read these fields from the places where the documents of a pattern differ. Check them, and then put them into the graph." : "Not in the graph. The records can still be searched and filtered."}</p>`}
     <${Mapping} k=${k} may=${may}/></div>`}<//>`
 }
 

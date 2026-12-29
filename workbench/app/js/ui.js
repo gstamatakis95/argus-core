@@ -128,13 +128,18 @@ export async function download(path, params) {
     const res = await fetch(address(path, params), { headers: baseHeaders() })
     if (!res.ok) throw new Error(`The export failed (${res.status})`)
     const name = (/filename="([^"]+)"/.exec(res.headers.get("content-disposition") || "") || [])[1] || "export"
-    const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(await res.blob()), download: name })
-    document.body.appendChild(a)
-    a.click()
-    a.remove()
-    setTimeout(() => URL.revokeObjectURL(a.href), 2000)
-    toast(`Downloaded ${name}`)
+    save(name, await res.blob())
   } catch (e) { toast(e.message, true) }
+}
+
+// Hand a text or a blob to the browser as a download.
+export function save(name, content, type) {
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([content], { type: type || content.type })), download: name })
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000)
+  toast(`Downloaded ${name}`)
 }
 
 // The names that a sample made up, which /ui/team/me tells. They are on what the sample says they did and in no list.

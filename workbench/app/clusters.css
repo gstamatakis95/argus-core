@@ -1,5 +1,5 @@
 /* Clusters. Loaded by js/clusters.js. A measure is a number with a short bar, so that a column can be read at a glance. */
-.cl-settings { display: grid; grid-template-columns: repeat(2, minmax(14rem, 1.5fr)) repeat(2, minmax(11rem, 1fr)); gap: 1rem 2.5rem; align-items: start; }
+.cl-settings { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.25rem 2.5rem; align-items: start; }
 .cl-slider label { display: grid; gap: .375rem; font-size: var(--t-sm); color: var(--ink-2); } .cl-slider b { color: var(--ink); }
 .cl-slider input { width: 100%; margin: 0; min-height: 1.5rem; accent-color: var(--blue); }
 .cl-ends { display: flex; justify-content: space-between; }
@@ -10,7 +10,9 @@
 .cl-scroll table.list th { position: static; }
 .cl-table .cl-num { width: 9rem; white-space: nowrap; }
 .cl-table .cl-topic th { white-space: normal; font-size: var(--t-md); font-weight: 600; color: var(--ink); padding-top: 1.125rem; border-bottom: 1px solid var(--line-2); }
-.cl-table .cl-topic td { padding-top: 1.125rem; }
+.cl-table .cl-topic td { padding-top: 1.125rem; border-bottom: 1px solid var(--line-2); } .cl-grew { width: 10rem; } .cl-grew .pic-spark { height: 1.5rem; margin: 0; }
+.cl-told { display: grid; gap: .25rem; max-width: 46rem; margin-top: .25rem; font-size: var(--t-sm); font-weight: 400; color: var(--ink-2); overflow-wrap: anywhere; } .cl-told p { margin: 0; }
+.cl-summary { max-width: 46rem; margin: .5rem 0 0; }
 .cl-table tbody a:hover { text-decoration: underline; }
 table.cl-table td.cl-pattern:first-child { padding-left: 2.5rem; overflow-wrap: anywhere; color: var(--ink-2); }
 table.cl-table .cl-rest td:first-child { padding-left: 2.5rem; } .cl-rest td > * + * { margin-left: 1rem; }
@@ -30,13 +32,67 @@ table.cl-table .cl-rest td:first-child { padding-left: 2.5rem; } .cl-rest td > *
 .cl-stats + section, .cl-scroll { margin-top: 0; } section > .cl-scroll { margin-top: .75rem; }
 .cl-place { overflow-wrap: anywhere; } .cl-place mark { background: var(--mark); color: inherit; border-radius: 3px; padding: 0 .125rem; }
 .cl-values { display: flex; flex-wrap: wrap; gap: .375rem; } .cl-values .tag { white-space: normal; overflow-wrap: anywhere; }
-.cl-docs li { border-bottom: 1px solid var(--line-2); } .cl-docs li:last-child { border-bottom: 0; }
-.cl-docs button { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 1rem; width: 100%; padding: .75rem 1.25rem; border: 0; background: none; text-align: left; cursor: pointer; }
-.cl-docs button:hover { background: var(--sunk); } .cl-docs button > .dim { grid-column: 1 / -1; overflow-wrap: anywhere; }
+.cl-docs li { display: flex; align-items: center; gap: .75rem; padding-right: 1.25rem; border-bottom: 1px solid var(--line-2); } .cl-docs li:last-child { border-bottom: 0; }
+.cl-doc { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 1rem; flex: 1; min-width: 0; padding: .75rem 0 .75rem 1.25rem; border: 0; background: none; text-align: left; cursor: pointer; }
+.cl-docs li:hover { background: var(--sunk); } .cl-doc > .dim { grid-column: 1 / -1; overflow-wrap: anywhere; }
+
+/* What helps with clusters. */
+.cl-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .625rem; } .cl-tools:empty { display: none; } .cl-tools h2 { margin: 0 .5rem 0 0; }
+.cl-tools + .panel, .cl-tools + .cl-text { margin-top: .75rem; } .cl-wish { flex: 1 1 18rem; max-width: 34rem; }
+.cl-text { max-width: 46rem; margin: 0 0 .75rem; white-space: pre-line; }
+.cl-list { list-style: none; margin: 0; padding: 0; } .cl-list > li { display: flex; gap: 1rem; align-items: start; padding: .875rem 0; border-top: 1px solid var(--line-2); }
+.cl-advice { flex: 1; min-width: 0; display: grid; gap: .25rem; justify-items: start; overflow-wrap: anywhere; } .cl-advice b { font-weight: 600; }
+.cl-parts { margin: .25rem 0 0; padding-left: 1.125rem; overflow-wrap: anywhere; } .cl-parts li + li { margin-top: .125rem; }
+.cl-explained { display: grid; gap: .75rem; max-width: 60rem; } .cl-explained p { margin: 0; } .cl-explained ul { margin: .25rem 0 0; padding-left: 1.125rem; }
+.cl-facts { display: grid; gap: .75rem; } .cl-facts p { margin: 0; max-width: 46rem; }
 @media (max-width: 1100px) {
   .cl-settings { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 640px) {
   .cl-settings, .cl-stats { grid-template-columns: minmax(0, 1fr); } .cl-stats > div + div { border-left: 0; border-top: 1px solid var(--line-2); }
-  .cl-table { min-width: 44rem; } .cl-how dl > div { grid-template-columns: minmax(0, 1fr); }
+  .cl-table { min-width: 44rem; } .cl-docs li, .cl-list > li { flex-wrap: wrap; } .cl-docs li > .btn { margin: 0 0 .75rem 1.25rem; } .cl-how dl > div { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* The pictures: js/clusterpictures.js and js/clustermap.js. */
+.cl-pictures > .seg { margin-bottom: .75rem; }
+.cl-canvas { display: grid; grid-template-columns: minmax(0, 1fr) 21rem; }
+.cl-picture { min-width: 0; padding: 1.25rem; } .cl-picture h3 { margin: 1.25rem 0 .5rem; } .cl-picture h3:first-child { margin-top: 0; } .cl-tools + h3, .cl-tools + .stack { margin-top: 1rem; }
+.cl-picked { display: grid; gap: .875rem; align-content: start; padding: 1.25rem; border-left: 1px solid var(--line-2); overflow-wrap: anywhere; min-width: 0; }
+.cl-picked h3 { font-size: var(--t-lg); color: var(--ink); line-height: 1.3; margin-top: -.75rem; } .cl-picked > h3:first-child { margin-top: 0; }
+.cl-picked dl { margin: 0; display: grid; gap: .75rem; } .cl-picked dl > div { display: grid; grid-template-columns: 1fr auto; gap: .25rem; } .cl-picked dt { font-size: var(--t-sm); color: var(--ink-2); } .cl-picked dd { margin: 0; font-weight: 600; }
+.cl-picked .row { flex-wrap: wrap; }
+.cl-scale { grid-column: 1 / -1; position: relative; height: 1rem; border-bottom: 1px solid var(--line); margin: 0 4px; }
+.cl-scale i, .cl-scale b { position: absolute; bottom: 0; width: 1px; height: .5rem; background: var(--ink-3); opacity: .5; } .cl-scale b { width: 4px; height: 1rem; margin-left: -2px; border-radius: 2px 2px 0 0; background: var(--blue); opacity: 1; }
+.cl-near { list-style: none; margin: .25rem 0 0; padding: 0; display: grid; gap: .25rem; } .cl-near li { display: flex; justify-content: space-between; gap: .75rem; font-size: var(--t-sm); } .cl-near .num { white-space: nowrap; } .cl-near button { text-align: left; }
+.cmap-bar { min-height: var(--control); margin-bottom: .75rem; } .cmap-path { display: flex; flex-wrap: wrap; gap: .375rem; font-size: var(--t-sm); min-width: 0; } .cmap-path i { color: var(--ink-3); }
+.cmap-frame { background: var(--paper); border-radius: var(--r-lg); overflow: hidden; } .cmap-frame svg { cursor: grab; touch-action: pan-y; user-select: none; } .cmap-frame svg:active { cursor: grabbing; }
+.cmap-topic circle { fill: var(--blue-wash); stroke: var(--line); vector-effect: non-scaling-stroke; } .cmap-pattern circle, .cmap-topic.leaf circle { fill: color-mix(in oklab, var(--blue) 42%, var(--sheet)); stroke: var(--sheet); stroke-width: 1px; vector-effect: non-scaling-stroke; }
+.cmap-dot circle { fill: var(--ink-3); fill-opacity: .7; stroke: var(--sheet); vector-effect: non-scaling-stroke; }
+.cmap-topic, .cmap-pattern, .cmap-dot { cursor: pointer; outline: none; }
+.cmap-topic:hover circle, .cmap-pattern:hover circle, .cmap-dot:hover circle, .cmap-topic:focus-visible circle, .cmap-pattern:focus-visible circle, .cmap-dot:focus-visible circle { stroke: var(--blue); stroke-width: 2px; }
+.cmap-topic.on circle, .cmap-pattern.on circle { stroke: var(--ink); stroke-width: 3px; }
+.cmap-name.strong { font-weight: 600; } .cmap-name { fill: var(--ink); pointer-events: none; }
+.cl-words, .cl-values-bars { list-style: none; margin: 0; padding: 0; display: grid; gap: .375rem; } .cl-words { grid-template-columns: repeat(auto-fill, minmax(22rem, 1fr)); gap: .5rem 2.5rem; }
+.cl-words li, .cl-values-bars li { display: grid; grid-template-columns: minmax(0, 9rem) minmax(0, 1fr) 3rem; gap: .75rem; align-items: center; font-size: var(--t-sm); overflow-wrap: anywhere; } .cl-words .num, .cl-values-bars .num { text-align: right; }
+.cl-anatomy { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin-top: .75rem; align-items: start; }
+.cl-example { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: .75rem; line-height: 1.75; } .cl-example mark, .cl-places mark { background: var(--mark); color: inherit; border-radius: 3px; padding: .0625rem .1875rem; } .cl-example mark.near { background: var(--mark-strong); } .cl-example sup { font-size: var(--t-xs); line-height: 0; margin-left: .125rem; color: var(--ink-2); }
+.cl-places { list-style: none; margin: .75rem 0 0; padding: 0; } .cl-places > li { padding: .75rem 0; border-top: 1px solid var(--line-2); display: grid; gap: .5rem; } .cl-places > li.near { background: var(--sunk); }
+.cl-no { display: inline-block; min-width: 1.5rem; font-weight: 600; } .cl-place .small { display: block; margin-left: 1.5rem; } .cl-values-bars, .cl-places .cl-values { margin-left: 1.5rem; }
+
+/* Pictures of js/pictures.js, for any screen. */
+.pic { position: relative; min-width: 0; } .pic svg { display: block; } .pic-room { fill: transparent; }
+.pic-line { stroke: var(--line-2); } .pic-text { font-size: 12px; fill: var(--ink-2); font-variant-numeric: tabular-nums; } .pic-name { font-size: 13px; fill: var(--ink); } .halo { paint-order: stroke; stroke: var(--sheet); stroke-width: 3px; stroke-linejoin: round; }
+.pic-bar { fill: var(--blue); } .pic-bar.pale { fill: color-mix(in oklab, var(--blue) 45%, var(--sheet)); } g:hover > .pic-bar { fill: var(--ink); } g:hover > .pic-room { fill: var(--sunk); fill-opacity: .6; }
+.pic-row { cursor: pointer; outline: none; } .pic-row.on > .pic-room, .pic-row:focus-visible > .pic-room { fill: var(--blue-wash); } .pic-row.on > .pic-name { font-weight: 600; } .pic-self { fill: var(--sunk); }
+.pic-curve { fill: none; stroke: var(--blue); stroke-width: 2; } .pic-point { cursor: pointer; outline: none; } .pic-point circle:not(.pic-room) { fill: var(--blue); stroke: var(--sheet); stroke-width: 2; } .pic-point.on circle:not(.pic-room), .pic-point:hover circle:not(.pic-room) { fill: var(--ink); } .pic-point:focus-visible .pic-room { fill: var(--blue-wash); }
+.pic-band { fill: var(--blue); } .pic-band:hover { opacity: .8 !important; } .pic-heads { position: relative; height: 1.75rem; } .pic-heads button { position: absolute; font-size: var(--t-sm); white-space: nowrap; } .pic-heads button[aria-pressed="true"] { color: var(--ink); font-weight: 600; text-decoration: none; }
+.pic-tip { position: absolute; z-index: 5; pointer-events: none; display: grid; max-width: 22rem; width: max-content; padding: .5rem .75rem; border-radius: var(--r); background: var(--sheet); border: 1px solid var(--line); box-shadow: var(--lift); font-size: var(--t-sm); overflow-wrap: anywhere; } .pic-tip span { color: var(--ink-2); }
+.pic-shades { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .75rem; } .pic-shades > :first-child { font-weight: 600; } .pic-shades i { display: inline-flex; } .pic-shades i b { width: 1.75rem; height: .75rem; }
+.pic-share { position: relative; display: block; height: .625rem; border-radius: 3px; background: var(--sunk); } .pic-share i { display: block; height: 100%; border-radius: 3px; background: var(--blue); } .pic-share b { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--ink); }
+.pic-spark { display: block; width: 100%; height: 2.25rem; margin-top: .25rem; border-bottom: 1px solid var(--line); }
+@media (max-width: 1100px) {
+  .cl-canvas, .cl-anatomy { grid-template-columns: minmax(0, 1fr); } .cl-picked { border-left: 0; border-top: 1px solid var(--line-2); }
+}
+@media (max-width: 640px) {
+  .cl-pictures > .seg { max-width: 100%; } .cl-words { grid-template-columns: minmax(0, 1fr); } .pic-heads button { max-width: 4rem; overflow: hidden; }
 }

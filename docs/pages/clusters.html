@@ -9,7 +9,7 @@
 
 <h2 id="look-at-them">Look at them</h2>
 <p>Open <strong>Clusters</strong> in the workbench. The settings at the top change what you see at once, and they are part of the address, so a link shows the same view.</p>
-<img src="../img/clusters/01-topics.png" alt="The settings at the top, and below them a table of topics with their patterns and measures">
+<img src="../img/clusters/01-topics.png" alt="The settings at the top, then the map of the topics with the selected one beside it, and a table of topics with their patterns and measures">
 <table>
 <thead><tr><th>Setting</th><th>Field</th><th>What it does</th></tr></thead>
 <tbody>
@@ -17,10 +17,28 @@
 <tr><td>Texts of one pattern are</td><td><code>distance</code></td><td>How different the texts of one pattern may be, from 0 to 1. The standard is 0.4</td></tr>
 <tr><td>Fewest documents in a pattern</td><td><code>min_size</code></td><td>Smaller patterns are not listed. The standard is 2</td></tr>
 <tr><td>Topics come from</td><td><code>by</code></td><td>Meaning or shared words, see <a href="#meaning-or-words">below</a></td></tr>
+<tr><td>Topics are named by</td><td></td><td>Their telling words, or a language model, see <a href="#names-by-a-language-model">below</a>. This is a setting of the namespace, not of the view</td></tr>
 </tbody>
 </table>
-<p>Click a pattern to see the places where its documents differ, with the values that stand there most often, and the documents themselves.</p>
-<img src="../img/clusters/02-pattern.png" alt="One pattern with its three measures, the places where the documents differ, and the most frequent values">
+<h2 id="the-pictures">The pictures</h2>
+<p>Four pictures show the same clusters from four sides. Select a circle or a row, and its details stand beside the picture. It stays selected when you go to the next one.</p>
+<table>
+<thead><tr><th>Picture</th><th>Look at it to see</th></tr></thead>
+<tbody>
+<tr><td>Map</td><td>What there is. A large circle is a topic, the circles in it are its patterns, and the size is the number of documents. Topics with much in common are close together. Double-click a circle to look inside, and zoom with the buttons or with Ctrl and the wheel. <strong>Shade shows</strong> colours the circles by how clearly apart they are, or by how much of them came in the last seven days</td></tr>
+<tr><td>Over time</td><td>When it happened. The columns are all documents, and below them each topic has a row of its own on the same days. With <strong>Each its own</strong>, small topics show their highest days too</td></tr>
+<tr><td>How alike</td><td>Which topics could be one. Each square stands for two topics, and a dark one means that they have much in common</td></tr>
+<tr><td>Number of topics</td><td>Which number fits. The curve says how clearly the topics are apart for each number, and the bands show how they split as the number grows</td></tr>
+</tbody>
+</table>
+<img src="../img/clusters/03-over-time.png" alt="Documents by day for all topics, and a row for each topic. Payment errors pile up in two weeks of November">
+<img src="../img/clusters/04-number.png" alt="A curve that is highest at seven topics, and bands that show how four topics become five, seven, eleven and fourteen">
+<p>A map has only two directions, so distances on it are close to the real ones and not exact. The details of a topic list the ones it has the most in common with, by their real distance.</p>
+<p>The day of a document is the date it carries, or else the day on which it came in.</p>
+
+<h2 id="one-pattern">One pattern</h2>
+<p>Open a pattern to see one of its documents with the places marked where the others differ, the values that stand there most often, and all of its documents. Open a topic to see its patterns and the words that tell it from the others.</p>
+<img src="../img/clusters/02-pattern.png" alt="One pattern: its documents by day, a usual document with two marked places, and the values of each place">
 
 <h2 id="how-good-is-a-cluster">How good is a cluster</h2>
 <p>Three numbers stand beside every cluster. The first looks inside it, the second at the distance to the others, and the third at both.</p>
@@ -39,6 +57,39 @@
 <p>The model reads one document of each wording, once. The screen says how far it is. Until it is done, topics come from words.</p>
 <p>Without an embedding model, topics come from the words that documents share. That works when a subject has words of its own and misses what is worded in another way. Patterns never need a model.</p>
 
+<h2 id="look-closer">Look closer</h2>
+<p>Three tools below the pictures, and a button on the page of each cluster, answer common questions. All of them work without a language model. With one, there is a button to ask it, and it is asked only when somebody presses that.</p>
+<table>
+<thead><tr><th>Tool</th><th>Without a model</th><th>What a model adds</th></tr></thead>
+<tbody>
+<tr><td>What changed</td><td>Patterns and topics that are new, growing or quiet in the last day, week or month</td><td>A short report of it</td></tr>
+<tr><td>Check the clusters</td><td>Documents that may not belong, clusters to split and clusters to join, from their distances</td><td>Reads examples of each, drops the suggestions that do not hold and gives a reason for the others</td></tr>
+<tr><td>Group by your words</td><td>Type "payment, network", and each word becomes a group of the topics that have it</td><td>Follows a wish such as "by who has to act"</td></tr>
+<tr><td>Sum it up</td><td>How many documents, since when, and the most frequent values</td><td>What the cluster is about, what the cause may be and what to look at next, with the documents it read</td></tr>
+</tbody>
+</table>
+<p>None of them changes anything by itself. You follow a suggestion with the button beside it. What a model wrote always says so.</p>
+<p>The steps to pick a model for are <code>explain_cluster</code>, <code>check_clusters</code>, <code>regroup_clusters</code> and <code>report_clusters</code>. The one that reads a pattern is <code>read_pattern</code>.</p>
+
+<h2 id="names-by-a-language-model">Names by a language model</h2>
+<p>A topic is called by its telling words, such as "backup, bucket, nightly". If you like, a language model reads those words and a few short examples, and writes:</p>
+<ul>
+<li>a name and one sentence for each topic</li>
+<li>a hint when two topics look like the same subject</li>
+</ul>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/cluster-names-phone.svg">
+<img src="../diagrams/cluster-names.svg" alt="Rules group the documents. A language model sees the telling words and three examples of each topic, and writes a name, a sentence and a hint"></picture>
+<p>This is off until somebody who may manage the settings turns it on, with <strong>Topics are named by</strong> on the screen or in <a href="algorithms.html">the settings</a>:</p>
+<pre><code class="language-json">{"algorithms": {"cluster_names": {"name": "model"}}}
+</code></pre>
+<ul>
+<li>The model never moves a document. The groups are the same with it and without it.</li>
+<li>One call names up to 20 topics, whether they hold a hundred documents or a million. So 100 topics are five calls.</li>
+<li>Names are written when somebody looks at topics that have none, and then kept. New documents do not cost a call, unless a topic moves so far that its name may not fit any more. Another number of topics makes other topics, which need names of their own.</li>
+<li>When you delete a document that the model was shown, the name goes too, and is written again from the others.</li>
+</ul>
+<p>Pick the model for the step <code>name_topics</code> in the <a href="llm-gateway.html">LLM Gateway</a>.</p>
+
 <h2 id="pin-a-cluster-to-the-graph">Pin a cluster to the graph</h2>
 <picture><source media="(max-width: 1199px)" srcset="../diagrams/cluster-pin-phone.svg">
 <img src="../diagrams/cluster-pin.svg" alt="A pinned pattern is an entity that Globex follows and that is part of a pinned topic. A new document that fits is added to it"></picture>
@@ -50,22 +101,64 @@
 <li>Argus looks at new documents every half minute, and adds those that are as close as the ones you pinned.</li>
 </ul>
 <p>From then on it is like any other entity. You can ask about it, see it on the timeline, or have <a href="automations.html">a rule</a> act when somebody is linked to it.</p>
+<p>A document that does not fit can be taken out: open the pinned cluster and press <strong>Does not belong</strong> beside it. It stays out, also when new documents come, until you put it back.</p>
 <p><strong>Unpin</strong> takes back the entity and what Argus wrote about it. What people wrote or confirmed stays, and so does the entity in that case.</p>
+
+<h2 id="facts-from-a-pattern">Facts from a pattern</h2>
+<p>Ten thousand reports of one kind say the same thing about ten thousand different users, hosts or orders. There is no need to read each of them. Argus can read the pattern once:</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/cluster-facts-phone.svg">
+<img src="../diagrams/cluster-facts.svg" alt="A pinned pattern is read once, which names the places user and minutes. You check the fields, and each of the documents gives its own facts"></picture>
+<ol>
+<li>Pin the pattern, and press <strong>Read the pattern</strong> on its page. Each place where the documents differ becomes a field with a name. Rules name it by the words around it, or you let a language model do it, with one call for the whole pattern.</li>
+<li>Check the fields. They open as a <a href="records.html#what-goes-to-the-graph">kind of record</a>, where you say which names a thing, which is a fact and which stays on the document.</li>
+<li>Press <strong>Put it into the graph</strong>. Every document of the pattern gives its facts, and its own words are the quote. New documents that join the pattern do the same.</li>
+</ol>
+<p>Nothing goes to the graph before the last step, and you can take it out again. A fact says when several of its sources have the same wording, because ten copies of one report are not ten witnesses.</p>
 
 <h2 id="over-the-api">Over the API</h2>
 <pre><code class="language-bash">curl -u admin:admin localhost:8080/argus.clusters.v1.ClustersService/GetClusters \
   -H 'content-type: application/json' -d '{"view": {"topics": 8, "distance": 0.3}}'
 </code></pre>
-<p>Every topic and pattern in the answer has an id. Send it with the same <code>view</code> to <code>GetCluster</code> for the documents and differences, or to <code>PinCluster</code> with a <code>name</code> and a <code>link_class_id</code>. <code>UnpinCluster</code> takes the id of the pin. <a href="agents.html">Agents</a> have the same four operations.</p>
+<p>Every topic and pattern in the answer has an id. Send it with the same <code>view</code> to <code>GetCluster</code> for the documents and differences, or to <code>PinCluster</code> with a <code>name</code> and a <code>link_class_id</code>. <code>UnpinCluster</code> takes the id of the pin. <a href="agents.html">Agents</a> have the same operations.</p>
+<table>
+<thead><tr><th>Call</th><th>Gives</th></tr></thead>
+<tbody>
+<tr><td><code>GetClusterMap</code></td><td>Places on the map, and the distance of each two topics. With an <code>id</code>, the inside of one cluster</td></tr>
+<tr><td><code>GetClusterGrowth</code></td><td>Documents by day, week or month, for all and for each topic. <code>since</code> cuts off the past</td></tr>
+<tr><td><code>GetClusterLevels</code></td><td>How clear the topics are for each number of them, and how they flow into each other</td></tr>
+<tr><td><code>GetClusterNews</code>, <code>CheckClusters</code>, <code>RegroupClusters</code>, <code>ExplainCluster</code></td><td>The tools to <a href="#look-closer">look closer</a>. <code>use_model</code> asks the language model</td></tr>
+<tr><td><code>FindClusters</code></td><td>The patterns of documents you name</td></tr>
+<tr><td><code>ChangePin</code>, <code>ReadPattern</code></td><td>Takes documents out of a pin or back in, and reads a pinned pattern</td></tr>
+</tbody>
+</table>
 
 <h2 id="who-may-do-what">Who may do what</h2>
-<p>Whoever may read the workspace may look at clusters. Pinning and unpinning need the right to edit the ontology, because the first pin adds the class to it.</p>
+<p>Whoever may read the workspace may look at clusters, and may ask the language model about them when there is one. Pinning, unpinning and reading a pattern need the right to edit the ontology, because the first pin adds the class to it.</p>
+
+<h2 id="many-documents">Many documents</h2>
+<p>These are times on one machine with four cores and Postgres. The million documents are made up: 3,000 kinds of error report, and 30% notes that are like nothing else, which is the slow case.</p>
+<table>
+<thead><tr><th></th><th>200,000 documents</th><th>1,000,000 documents</th></tr></thead>
+<tbody>
+<tr><td>Reading them in, once, in the background</td><td>39 s</td><td>112 s</td></tr>
+<tr><td>First look after a start</td><td>9 s</td><td>43 s</td></tr>
+<tr><td>Looking again</td><td>under 0.1 s</td><td>0.1 s</td></tr>
+<tr><td>Looking after 500 new documents</td><td>1.7 s</td><td>2 s</td></tr>
+<tr><td>The map, the growth, or one topic</td><td>under 0.2 s</td><td>0.2 s</td></tr>
+<tr><td>The number of topics, the first time</td><td></td><td>4 s</td></tr>
+<tr><td>Memory</td><td>about 0.4 GB</td><td>about 0.9 GB, 1.8 GB at the peak</td></tr>
+</tbody>
+</table>
+<p>A new document joins the family of texts it is most like, and only that family is worked out again. Topics keep their centres, so they stay the same topics while documents come. Argus looks for new centres only when there are twice as many wordings as last time, half as many, or when the old centres do not fit any more.</p>
 
 <h2 id="limits">Limits</h2>
 <ul>
-<li>The newest 20,000 documents of a namespace are grouped. The screen says how many older ones are left out.</li>
+<li>Argus reads each document once, and after that only what changed. The first reading of many documents goes on in the background, and the screen says how many are still to come.</li>
+<li>The groups are held in memory while somebody looks at them, see <a href="#many-documents">above</a>. A process keeps up to 3 million documents.</li>
+<li>Pinning writes a line of evidence for each document, so a cluster of many thousands takes a while to show up in the graph.</li>
+<li>Facts from a pattern are written at about 90 documents a second, so 30,000 documents take six minutes and 100,000 about twenty. It goes on in the background, and the kind of record says how many are still to come.</li>
 <li>Only the current revision of a document counts, and only documents that everybody in the namespace may read.</li>
-<li>Patterns look at the first 2,000 words of a document.</li>
+<li>Patterns look at the first 500 words of a document.</li>
 <li>Two kinds of event that share nearly all their wording can end up in one pattern. Move the setting towards more patterns to part them.</li>
 </ul>
-<p>How the groups are found is two steps you can <a href="algorithms.html">tune or replace</a>, <code>patterns</code> and <code>topics</code>.</p>
+<p>How the groups are found is steps you can <a href="algorithms.html">tune or replace</a>: <code>patterns</code>, <code>topics</code>, <code>cluster_map</code> and <code>pattern_fields</code>, and one for each thing that a language model can add.</p>

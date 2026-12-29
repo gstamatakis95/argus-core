@@ -16,6 +16,7 @@
         {"file": "live-documents.html", "live": "live"},
         {"file": "records.html", "live": "records"},
         {"file": "clusters.html", "live": "clusters"},
+        {"file": "taxonomies.html", "live": "taxonomies"},
         {"file": "time.html", "label": "Look back in time", "live": "timeline"},
         {"file": "entries.html", "label": "Load many entries"},
         {"file": "references.html", "live": "graph"},

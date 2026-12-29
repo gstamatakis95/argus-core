@@ -1,0 +1,2 @@
+The suggestions, one to a line:
+{suggestions}

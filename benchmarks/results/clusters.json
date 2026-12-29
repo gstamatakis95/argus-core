@@ -14,7 +14,23 @@
    "key": "patterns_twins",
    "passed": true,
    "threshold": "\u003e= 0.80",
-   "value": 0.9101666666666668
+   "value": 0.8889333333333334
+  },
+  {
+   "gate": "Many kinds of error are told apart",
+   "hard": true,
+   "key": "patterns_many",
+   "passed": true,
+   "threshold": "\u003e= 0.95",
+   "value": 0.9993
+  },
+  {
+   "gate": "Taken in part by part, the groups are the same",
+   "hard": true,
+   "key": "patterns_parts",
+   "passed": true,
+   "threshold": "\u003e= 0.98",
+   "value": 1
   },
   {
    "gate": "Notes on one subject are together, from words alone",
@@ -22,7 +38,7 @@
    "key": "topics",
    "passed": true,
    "threshold": "\u003e= 0.80",
-   "value": 0.9638
+   "value": 0.9983666666666666
   },
   {
    "gate": "The suggested number of topics is close",
@@ -30,20 +46,22 @@
    "key": "topics_off",
    "passed": true,
    "threshold": "\u003c= 2",
-   "value": 0.3333333333333333
+   "value": 0
   }
  ],
  "metrics": {
   "patterns_kinds": 1,
+  "patterns_many": 0.9993,
+  "patterns_parts": 1,
   "patterns_standard": 0.6782,
-  "patterns_twins": 0.9101666666666668,
-  "topics": 0.9638,
-  "topics_off": 0.3333333333333333,
-  "wordings": 140.66666666666669
+  "patterns_twins": 0.8889333333333334,
+  "topics": 0.9983666666666666,
+  "topics_off": 0,
+  "wordings": 148.66666666666669
  },
  "summary": {
   "hard_gates_passed": true,
-  "passed": 4,
-  "total": 4
+  "passed": 6,
+  "total": 6
  }
 }

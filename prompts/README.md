@@ -37,12 +37,31 @@ What the data itself looks like, such as one line per fact, is made in the code.
 | [taxonomy](extraction/taxonomy.txt), [message](extraction/taxonomy_message.txt) | Arranges a list of classes under each other |
 | [curate](extraction/curate.txt), [message](extraction/curate_message.txt) | Turns a request in plain words into changes of the ontology |
 
+## Taxonomies
+
+Only where a namespace chooses the algorithms that ask a model, or a person asks for it ([Taxonomies](../docs/pages/taxonomies.html)). The message is data only, so it has no file.
+
+| File | What the model does |
+| --- | --- |
+| [arrange](taxonomies/arrange.txt) | Makes a tree of the groups of documents that were found |
+| [name](taxonomies/name.txt) | Names subjects and says what belongs there |
+| [file](taxonomies/file.txt) | Files the documents that could not be placed by their words |
+| [judge](taxonomies/judge.txt) | Judges the changes that counting found |
+| [check](taxonomies/check.txt) | Looks at a tree and suggests what to make better |
+| [change](taxonomies/change.txt) | Turns a request in plain words into changes of a tree |
+
 ## Keeping facts and answering
 
 | File | What the model does |
 | --- | --- |
 | [contradict](knowledge/contradict.txt), [message](knowledge/contradict_message.txt) | Decides whether a newer fact ends an older one |
 | [summarize](knowledge/summarize.txt), [message](knowledge/summarize_message.txt) | Writes the summary of an entity |
+| [name_topics](clusters/name_topics.txt), [message](clusters/name_topics_message.txt) | Gives [topics of documents](../docs/pages/clusters.html) a name and a sentence. Only with `cluster_names=model` |
+| [read_pattern](clusters/read_pattern.txt), [message](clusters/read_pattern_message.txt) | Names the places where the documents of a [pattern](../docs/pages/clusters.html) differ, and says which are things and which are facts. Once for a pattern |
+| [explain](clusters/explain.txt), [message](clusters/explain_message.txt) | Says what a cluster of documents is about, what the cause may be and what to look at next |
+| [check](clusters/check.txt), [message](clusters/check_message.txt) | Looks into suggestions to split or join clusters, or to take documents out of them |
+| [regroup](clusters/regroup.txt), [message](clusters/regroup_message.txt) | Puts topics into the groups that somebody asks for in plain words |
+| [report](clusters/report.txt), [message](clusters/report_message.txt) | Writes a short report about clusters that are new, growing or quiet |
 | [rerank](search/rerank.txt), [message](search/rerank_message.txt) | Orders search results |
 | [answer](ask/answer.txt), [message](ask/answer_message.txt) | Words the answer to a question |
 | [cite_again](ask/cite_again.txt) | Asks once more when that answer does not name its sources |

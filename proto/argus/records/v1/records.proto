@@ -144,6 +144,7 @@ message Kind {
   int32 waiting = 7;      // records that the rules are yet to be applied to
   argus.common.v1.Author author = 8;  // who changed it last, argus for a kind it proposed
   string note = 9;        // why the rules could not be applied, when they could not
+  bool of_texts = 10;     // its records are texts of one pattern (ClustersService.ReadPattern), not JSON objects
 }
 
 message ListKindsRequest {

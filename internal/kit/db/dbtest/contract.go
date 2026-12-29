@@ -221,8 +221,21 @@ func aggregates(t *testing.T, d db.DB) {
 			return err
 		})
 	}
+	ends := func(want ...any) {
+		t.Helper()
+		in(t, d, func(ctx context.Context, tx db.Tx) error {
+			got, err := tx.Aggregate(ctx, things, nil, nil, db.Agg{Fn: "max", Col: "n"}, db.Agg{Fn: "min", Col: "x"},
+				db.Agg{Fn: "max", Col: "x"})
+			if err == nil && !reflect.DeepEqual(got, []db.Group{{Aggs: want}}) {
+				t.Errorf("ends: got %#v, want %#v", got, want)
+			}
+			return err
+		})
+	}
+	ends(nil, nil, nil)
 	check([]db.Group{{Aggs: []any{int64(0), int64(0), nil, nil, int64(0), 0.0}}})
 	seed(t, d)
+	ends(int64(3), 1.5, 2.0)
 	check([]db.Group{{Aggs: []any{int64(3), int64(2), int64(3), "ant", int64(6), 3.5}}})
 	check([]db.Group{{Keys: []any{"ant"}, Aggs: []any{int64(2), int64(1), int64(3), "ant", int64(5), 1.5}},
 		{Keys: []any{"bee"}, Aggs: []any{int64(1), int64(1), int64(1), "bee", int64(1), 2.0}}}, "name")

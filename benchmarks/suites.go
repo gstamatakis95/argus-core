@@ -75,6 +75,9 @@ var suites = append([]*suite{
 		quick: true, run: runReferences, baseline: fixed("references.json")},
 	{name: "clusters", about: "reports of one error and notes on one subject end up together, without a model",
 		quick: true, run: runClusters, baseline: fixed("clusters.json")},
+	{name: "taxonomies",
+		about: "a tree of subjects is drafted, new documents are filed and a new subject is found, without a model",
+		quick: true, run: runTaxonomies, baseline: fixed("taxonomies.json")},
 	{name: "records", about: "JSON records of several kinds: sorted by their fields, and which fields go to the graph",
 		quick: true, run: runRecords, baseline: fixed("records.json")},
 	{name: "search", about: "what answers a question is at the top, with and without a reranker", quick: true,
@@ -130,6 +133,11 @@ func runReferences(ctx context.Context, j *job) (M, error) {
 // runClusters groups the invented reports and notes.
 func runClusters(ctx context.Context, j *job) (M, error) {
 	return evals.RunClusters(ctx, j.env)
+}
+
+// runTaxonomies drafts a tree from invented notes and files others under it.
+func runTaxonomies(ctx context.Context, j *job) (M, error) {
+	return evals.RunTaxonomies(ctx, j.env)
 }
 
 // runRecords sorts invented records.

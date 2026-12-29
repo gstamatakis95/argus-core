@@ -13,6 +13,7 @@ import (
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/records/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/form"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/record"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
@@ -208,8 +209,16 @@ func (s *Service) Get(ctx context.Context, sc scope.Scope, id string) (*pb.Recor
 	}
 	out := messageOf(r, nil)
 	out.Values = nil
-	about, _ := record.Of(ds[0].Meta)
-	for _, f := range record.Read(ds[0].Body, about) {
+	k, err := st.Get(ctx, kinds, store.Str(r, "kind_id"))
+	if err != nil {
+		return nil, err
+	}
+	var by *form.Form
+	if k != nil {
+		by = kindIn(k).form
+	}
+	all, _ := readAs(ds[0], by)
+	for _, f := range all {
 		out.Values = append(out.Values, &pb.Value{Path: f.Path, Value: f.Value})
 	}
 	return out, nil

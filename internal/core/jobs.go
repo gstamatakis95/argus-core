@@ -21,13 +21,15 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/namespaces"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/records"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/rules"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/taxonomies"
 	port "github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
 )
 
 // JobHandlers are the handlers of core's own jobs by kind: reading a dropped file into the document store, learning
 // from a document, copying a namespace, loading a sample, asking a question of an answer test, running a rule, checking
-// and writing live documents, reading documents for clusters and keeping pinned clusters and records current, and
-// erasing a tenant. Their model calls wait longer for a turn than those of a person.
+// and writing live documents, reading documents for clusters and keeping pinned clusters and records current, drafting
+// taxonomies and filing documents under them, and erasing a tenant. Their model calls wait longer for a turn than those
+// of a person.
 func (d *Domains) JobHandlers() map[string]jobs.Handler {
 	out := map[string]jobs.Handler{ingest.JobKind: d.ReadUpload,
 		extraction.JobKind: d.onFreshSearch(d.Extraction.Handle),
@@ -35,7 +37,8 @@ func (d *Domains) JobHandlers() map[string]jobs.Handler {
 		answertests.JobKind: d.onFreshSearch(d.Tests.Handle), rules.JobKind: d.Rules.Handle, EraseKind: d.eraseTenant,
 		livedocs.CheckKind: d.onFreshSearch(d.LiveDocs.Check), livedocs.WriteKind: d.onFreshSearch(d.LiveDocs.Handle),
 		clusters.ReadKind: d.Clusters.Read, clusters.FollowKind: d.Clusters.Follow,
-		records.FollowKind: d.Records.Follow}
+		clusters.NameKind:  d.Clusters.Name,
+		records.FollowKind: d.Records.Follow, taxonomies.FollowKind: d.Taxonomies.Follow}
 	for kind, h := range out {
 		out[kind] = func(ctx context.Context, j jobs.Job) (json.RawMessage, error) {
 			return h(port.WithPatience(ctx, port.LongPatience), j)

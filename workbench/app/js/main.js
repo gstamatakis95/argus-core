@@ -32,6 +32,8 @@ import { TimelineView } from "./timeline.js"
 import { TestsView } from "./tests.js"
 import { LiveDocsView } from "./livedocs.js"
 import { ClustersView } from "./clusters.js"
+import { SamePatterns } from "./clusterhelp.js"
+import { TaxonomiesView } from "./taxonomies.js"
 import { RecordsView } from "./records.js"
 import { AutomationsView } from "./automations.js"
 import { NamespacePicker } from "./namespace.js"
@@ -134,6 +136,7 @@ function ItemView({ id, graph }) {
   return html`<${Loading} state=${state}>${f => html`<div class="stack loose">
     <${PageHead} title="One fact" back=${[["Facts", href("facts")], ...f.subject ? [[f.subject.name, href("entities", f.subject.id)]] : []]}><${WatchButton} kind="fact" id=${id} label="this fact"/><//>
     <div class="panel body"><${FactBody} f=${f} properties=${graph.properties} quotes=${4} log=${false}/></div>
+    <${SamePatterns} evidence=${f.evidence}/>
     <section><h2>Changelog</h2><div class="panel body"><${Changelog} id=${id} key=${id}/></div></section>
     <section><h2>Assigned to</h2><${AssignControl} kind="fact" id=${id}/></section>
     <section><h2>Discussion</h2><${Discussion} kind="fact" id=${id} key=${id}/></section></div>`}<//>`
@@ -181,6 +184,7 @@ const VIEWS = {
   timeline: ({ id, query }, g) => html`<${TimelineView} id=${id} query=${query} graph=${g} key=${id || "all"}/>`,
   sources: ({ id, query }, g) => id ? html`<${DocumentView} id=${id} query=${query} graph=${g} key=${id}/>` : html`<${SourcesView} query=${query}/>`,
   records: ({ id, query }) => html`<${RecordsView} id=${id} query=${query}/>`,
+  taxonomies: ({ id, query }) => html`<${TaxonomiesView} id=${id} query=${query}/>`,
   clusters: ({ id, query }) => html`<${ClustersView} id=${id} query=${query}/>`,
   live: ({ id, query }) => html`<${LiveDocsView} id=${id} query=${query}/>`,
   ontology: ({ id, query }, g) => html`<${OntologyView} id=${id} query=${query} graph=${g}/>`,
