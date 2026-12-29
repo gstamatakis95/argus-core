@@ -28,6 +28,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/review"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/rules"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/search"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/taxonomies"
 )
 
 // Mounts returns the Connect handler of every domain.
@@ -62,6 +63,7 @@ func (d *Domains) Mounts() []rpc.Mount {
 		(&livedocs.Handler{S: d.LiveDocs}).Mount,
 		(&clusters.Handler{S: d.Clusters}).Mount,
 		(&records.Handler{S: d.Records}).Mount,
+		(&taxonomies.Handler{S: d.Taxonomies}).Mount,
 		func(opts ...connect.HandlerOption) (string, http.Handler) {
 			return rulesv1connect.NewRulesServiceHandler(&rules.Handler{R: d.Rules}, opts...)
 		},

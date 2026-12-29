@@ -52,7 +52,8 @@ func (d *Domains) sourcesGone(ctx context.Context, ids []string, purged bool) er
 		}
 	}
 	return errors.Join(d.Tests.Erase(ctx, scope.Of(ctx), ids), d.LiveDocs.Gone(ctx, scope.Of(ctx), ids, purged),
-		d.Clusters.Gone(ctx, scope.Of(ctx), ids), d.Records.Gone(ctx, scope.Of(ctx), ids))
+		d.Clusters.Gone(ctx, scope.Of(ctx), ids), d.Records.Gone(ctx, scope.Of(ctx), ids),
+		d.Taxonomies.Gone(ctx, scope.Of(ctx), ids))
 }
 
 // sourcesReturned tells them that deleted sources are there again.
