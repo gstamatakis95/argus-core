@@ -11,6 +11,9 @@ require (
 	github.com/ledongthuc/pdf v0.0.0-20261209143936-5d80f2d4399e
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/tggo/goRDFlib v0.11.0
+	github.com/twmb/franz-go v1.22.5
+	github.com/twmb/franz-go/pkg/kfake v0.0.0-20261227173702-17d82d8f1ff0
+	github.com/twmb/franz-go/pkg/kmsg v1.15.3
 	go.yaml.in/yaml/v3 v3.0.6
 	golang.org/x/net v0.65.0
 	golang.org/x/text v0.45.0
@@ -23,7 +26,8 @@ require (
 	github.com/jackc/pgpassfile v1.0.0 // indirect
 	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
 	github.com/jackc/puddle/v2 v2.2.3 // indirect
-	github.com/klauspost/compress v1.20.4 // indirect
+	github.com/klauspost/compress v1.20.5 // indirect
+	github.com/pierrec/lz4/v4 v4.1.34 // indirect
 	github.com/segmentio/asm v1.2.1 // indirect
 	github.com/segmentio/encoding v0.5.4 // indirect
 	github.com/stretchr/testify v1.12.1 // indirect

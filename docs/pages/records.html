@@ -42,11 +42,12 @@
 <p>To make a kind of a record that is in none, open it and press <strong>Make a kind of it</strong>. Others like it join.</p>
 
 <h2 id="what-goes-to-the-graph">What goes to the graph</h2>
-<p>Each record of a kind is an entity. For each field you choose one of three places:</p>
+<p>Each record of a kind is an entity. For each field you choose one of four places:</p>
 <picture><source media="(max-width: 1199px)" srcset="../diagrams/record-mapping-phone.svg">
 <img src="../diagrams/record-mapping.svg" alt="Five fields with the rule of each. Host and user become things linked to the alert, the system is a fact about the host, the severity a fact about the alert, and the build stays on the record"></picture>
 <ul>
 <li><strong>Names a thing.</strong> A host, a customer, a person. Records that name the same one are linked to the same entity, so the graph connects them.</li>
+<li><strong>Names a record.</strong> The id of a record of another kind, such as the customer of a ticket. The two are linked, see <a href="#records-that-name-each-other">below</a>.</li>
 <li><strong>Fact.</strong> About the record, such as its severity, or about one of its things, such as the system of a host.</li>
 <li><strong>Stays on the record.</strong> It can be searched and filtered, and that is all most fields need.</li>
 </ul>
@@ -54,6 +55,25 @@
 <img src="../img/records/04-mapping.png" alt="The page of the kind Alert: its name, and a table of fields with where each goes and what it is called">
 <p>Press <strong>Save the kind</strong> and all its records follow, old and new, in the background. The message offers Undo. Once somebody has changed a kind, Argus leaves its rules alone. <strong>Take it out of the graph</strong> removes what its records added. What people wrote or confirmed stays.</p>
 <p>A kind waits for you before anything goes to the graph when <code>extraction.read_new</code> is <code>none</code> or <code>review.mode</code> is <code>gated</code>, see <a href="configuration.html">the settings</a>.</p>
+
+<h2 id="records-that-name-each-other">Records that name each other</h2>
+<p>Exports of one system often point to each other by id: a ticket has a <code>customer_id</code>, and the customers are in another file. Argus finds such fields by itself and links the ticket to the customer, with all that is known of the customer.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/record-links-phone.svg">
+<img src="../diagrams/record-links.svg" alt="A ticket has the customer_id C-100 and a customer has the code C-100. Because the values match, the graph links the ticket to Juniper Foods and has no thing called C-100"></picture>
+<p>A link needs proof in the values, since names alone mislead:</p>
+<table>
+<thead><tr><th>The name of the field</th><th>Argus links it when</th></tr></thead>
+<tbody>
+<tr><td>Speaks of the other kind, as <code>customer_id</code> does of customers</td><td>At least half of its values are ids of such records</td></tr>
+<tr><td>Says nothing about it, such as <code>account</code></td><td>At least 90% of its values are, three or more, and they are not plain numbers. Small numbers are in every list of ids</td></tr>
+<tr><td>Speaks of its own kind, such as <code>parent_ticket</code></td><td>At least half of its values are ids of other tickets</td></tr>
+</tbody>
+</table>
+<ul>
+<li>The files can come in any order. Until the customer is there, the ticket is linked to a thing called <code>C-100</code>, which goes once the customer comes.</li>
+<li>An id that two records share links to neither of them.</li>
+<li>To set a link yourself, open the kind and choose <strong>Names a record</strong> for the field. Argus finds the field of the other kind that has the same values.</li>
+</ul>
 
 <h2 id="when-a-record-changes">When a record changes</h2>
 <picture><source media="(max-width: 1199px)" srcset="../diagrams/record-change-phone.svg">

@@ -39,18 +39,36 @@
    "passed": true,
    "threshold": "\u003e= 0.80",
    "value": 0.8571428571428571
+  },
+  {
+   "gate": "Fields that hold the id of another record are found",
+   "hard": true,
+   "key": "links_recall",
+   "passed": true,
+   "threshold": "\u003e= 0.80",
+   "value": 0.9090909090909091
+  },
+  {
+   "gate": "Fields proposed as links lead to the right kind",
+   "hard": true,
+   "key": "links_precision",
+   "passed": true,
+   "threshold": "\u003e= 0.95",
+   "value": 1
   }
  ],
  "metrics": {
   "facts_precision": 0.8571428571428571,
   "facts_recall": 1,
+  "links_precision": 1,
+  "links_recall": 0.9090909090909091,
   "sorted": 1,
   "things_precision": 1,
   "things_recall": 0.8125
  },
  "summary": {
   "hard_gates_passed": true,
-  "passed": 5,
-  "total": 5
+  "passed": 7,
+  "total": 7
  }
 }

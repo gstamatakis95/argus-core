@@ -8,8 +8,9 @@ How to change argus-knowledge-base without breaking it. [README.md](README.md) s
 | --- | --- |
 | `cmd/argus/` | The binary: `serve`, `demo`, `load`, `mcp`, `access`, `migrate` and `version` |
 | `server/` | Core as a library: every domain behind one `http.Handler`. argus-platform builds its binary from it |
-| `ports/` | The public seams a host plugs into: access, blob, documents, entries, identity, jobs, llmgateway, operations, rerank, scope, search, secrets, telemetry |
+| `ports/` | The public seams a host plugs into: access, blob, documents, entries, identity, jobs, llmgateway, operations, rerank, scope, search, secrets, stream, telemetry |
 | `ports/search/opensearch/` | The search index in OpenSearch, where `argus serve` searches. In memory (`internal/kit/index`) it is for `memory://`, the tests and the benchmarks |
+| `ports/stream/kafka/` | Reads a topic of Kafka as a stream of entries, the one place that uses a Kafka library |
 | `prompts/` | Every text that a model is sent, one file each, and what reads them ([prompts/README.md](prompts/README.md)) |
 | `proto/`, `gen/` | One protobuf package per domain, `argus.<domain>.v1`, and the code generated from it (`buf generate`) |
 | `internal/<domain>/` | The domains: registry, reasoner, ingest, extraction, knowledge, review, search, ask, alerts, align, llmgateway, settings, namespaces, answertests, rules, livedocs, clusters, records, taxonomies |
@@ -17,7 +18,7 @@ How to change argus-knowledge-base without breaking it. [README.md](README.md) s
 | `internal/core/` | Every domain in one process: opens them over one database, wires their ports, and holds what needs several of them (jobs, agent tools, the graph as RDF, clones) |
 | `internal/rest/` | The REST routes the workbench uses, over `internal/core` |
 | `internal/operations/` | What agents can do over MCP besides the agent tools: `catalogue.json` names every route and call |
-| `internal/load/` | `argus load`: brings a large body of dated entries (`ports/entries`) in, and can go on where it stopped |
+| `internal/load/` | `argus load`: brings a large body of dated entries (`ports/entries`) in, and can go on where it stopped. And the streams (`ports/stream`), which bring entries in for as long as the process runs |
 | `internal/samples/` | The samples a person can load in the workbench, one file each, and what loads them |
 | `internal/demo/` | The sample data of `argus demo` |
 | `internal/algo/` | The registry of swappable algorithms and their parameters |

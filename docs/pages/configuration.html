@@ -121,6 +121,20 @@ otlp:                       # where telemetry goes when it is otlp
   url: http://localhost:4318 # OTLP over HTTP, such as a Collector or your monitoring service
   headers_env:              # headers to send along, each with the variable that holds its value
     authorization: OTLP_AUTHORIZATION
+
+streams:                    # queues whose messages come in as entries, see streams.html (none)
+  - kind: kafka             # Kafka, or a server that speaks its protocol
+    name: crm               # part of the reference of every document (the topic)
+    brokers: [kafka-1:9093, kafka-2:9093]
+    topic: customer-events
+    group: argus            # the consumer group. Every installation of Argus needs its own
+    tls: true
+    sasl: scram-sha-512     # plain, scram-sha-256 or scram-sha-512 (nobody signs in)
+    user: argus
+    password_env: KAFKA_PASSWORD # the variable with the password
+    map: "{id: .key, text: .note}" # a jq expression that makes an entry of a message (it is one)
+    tenant: default         # where the entries go
+    namespace: default
 </code></pre>
 <p>Every setting of a namespace can stand under <code>settings</code>, with the names of <a href="../../proto/argus/settings/v1">proto/argus/settings/v1</a>.</p>
 <p>A provider with a <code>url</code> gets the key that <code>key_env</code> names and no other. So the key of your Anthropic or OpenAI account never goes to another server by accident.</p>

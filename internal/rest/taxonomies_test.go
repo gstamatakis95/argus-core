@@ -381,18 +381,33 @@ func (s *scripted) Generate(_ context.Context, req *gatewayv1.GenerateRequest) (
 		Part: &gatewayv1.ContentPart_Text{Text: string(out)}}}}, err
 }
 
+// about says which of the things something is about.
+func about(x any) string {
+	text, err := json.Marshal(x)
+	for _, k := range []string{"refund", "password", "parcel", "garden"} {
+		if err == nil && strings.Contains(string(text), strings.Fields(spoken[k])[0]) {
+			return k
+		}
+	}
+	return "nothing"
+}
+
+// fromTheTop gives documents their topics, or makes a subject of each topic.
+func fromTheTop(documents, topics []any) map[string]any {
+	var read, made []any
+	for i, d := range documents {
+		read = append(read, map[string]any{"n": i, "topic": about(d)})
+	}
+	for i, x := range topics {
+		made = append(made, map[string]any{"label": "Letters on " + about(x), "definition": "Read by a model",
+			"other_names": []any{}, "topics": []any{i}})
+	}
+	return map[string]any{"documents": read, "subjects": made}
+}
+
 // answer says what a good model could.
 func (*scripted) answer(first string, in map[string]any) map[string]any {
 	list := func(k string) []any { l, _ := in[k].([]any); return l }
-	about := func(x any) string {
-		text, _ := json.Marshal(x)
-		for _, k := range []string{"refund", "password", "parcel", "garden"} {
-			if strings.Contains(string(text), strings.Fields(spoken[k])[0]) {
-				return k
-			}
-		}
-		return "nothing"
-	}
 	switch {
 	case strings.HasPrefix(first, "You make a taxonomy"):
 		out := []any{map[string]any{"label": "Orders", "parent": "", "definition": "What was bought",
@@ -407,6 +422,8 @@ func (*scripted) answer(first string, in map[string]any) map[string]any {
 				"other_names": []any{}, "groups": []any{i, 99}})
 		}
 		return map[string]any{"subjects": out}
+	case strings.HasPrefix(first, "You read documents"), strings.HasPrefix(first, "You make one level"):
+		return fromTheTop(list("documents"), list("topics"))
 	case strings.HasPrefix(first, "You name subjects"):
 		var out []any
 		for i, g := range list("subjects") {
@@ -491,6 +508,18 @@ func TestTaxonomyWithAModel(t *testing.T) {
 		l.want(slices.ContainsFunc(m.asked, func(s string) bool { return strings.HasPrefix(s, first) }), "never: %s",
 			first)
 	}
+}
+
+// TestTaxonomyFromTheTopDown has the stand-in read the documents themselves.
+func TestTaxonomyFromTheTopDown(t *testing.T) {
+	l, m := modelled(t)
+	l.picks(map[string]string{"taxonomy_build": "topdown"})
+	tax := l.drafted()
+	at := l.on(tax, "refund")
+	l.want(len(tax.Subjects) == 3 && at.Label == "Letters on refund" && at.Definition == "Read by a model", "%v", tax)
+	l.want(tax.Filed == 45 && at.Documents == 15 && !slices.ContainsFunc(m.asked, func(s string) bool {
+		return strings.HasPrefix(s, "You make a taxonomy")
+	}), "filed %v, asked %v", tax, m.asked)
 }
 
 // TestTaxonomyWithABrokenModel makes the same tree as without a model when the model does not answer, and says so.

@@ -108,7 +108,7 @@ func (g *Ingest) syncFile(ctx context.Context, root *os.Root, name string, named
 			return nil, nil, err
 		}
 		id, err := g.put(ctx, raw)
-		if permanent(err) {
+		if Permanent(err) {
 			return nil, err, nil
 		}
 		if err != nil {

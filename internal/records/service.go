@@ -1,8 +1,9 @@
 // Package records is the records domain: documents with many fields, such as one big JSON object each. It keeps the
-// fields of every record where they can be filtered, whatever they are and without any setup (find.go, fields.go).
+// fields of every record where they can be filtered, whatever they are and without any setup (find.go, look.go).
 // Records with about the same fields are of one kind (kinds.go). For a kind argus proposes which fields name things and
 // which are facts (propose.go), people correct that, and the rules are applied to every record of the kind, old and new
-// (follow.go, apply.go). No step asks a model.
+// (follow.go, apply.go). A field that holds the id of another record links the two (links.go, refer.go). No step asks
+// a model.
 //
 // The domain reads documents through ports/documents and reaches the graph through the port Graph, which core fills.
 package records
@@ -40,6 +41,8 @@ type Rule struct {
 	Range    string `json:"range,omitempty"`    // the datatype of the fact
 	Link     string `json:"link,omitempty"`     // for a thing, what its link to the record is called
 	Out      bool   `json:"out,omitempty"`      // people took its class or property out of the ontology
+	Of       string `json:"of,omitempty"`       // for a thing that is a record itself, the id of its kind
+	By       string `json:"by,omitempty"`       // the field of that kind that has the value
 }
 
 // Thing tells whether the field names a thing.
@@ -64,8 +67,10 @@ type Line struct {
 
 // Named is a thing that a record names.
 type Named struct {
-	Rule Rule
-	Line Line
+	Rule   Rule
+	Line   Line
+	Entity string // of the record that it is, once that is in the graph
+	Self   bool   // it is the record that names it
 }
 
 // Stated is a fact that a record states about itself, or about one of its things.
