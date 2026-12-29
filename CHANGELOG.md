@@ -2,7 +2,7 @@
 
 What changes from one version to the next. The newest is on top. Until 1.0 a new version may change the API, the settings and the Go packages, and its notes say so.
 
-## Unreleased
+## Next
 
 - **Argus listens to Kafka.** Name a topic in `argus.yaml`, and its messages come in as entries in the background. A crash loses none of them, and a broken message does not hold up the others. Other queues fit behind the same interface. See [the guide](docs/pages/streams.html).
 - `argus load` refuses an entry that the database can never store and goes on, where it used to stop.
