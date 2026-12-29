@@ -1,5 +1,5 @@
-// A test that the guide on algorithms names every stage, algorithm and parameter with its default. All the domains
-// are linked into this package, so the registry is complete here.
+// Tests that the guides name every stage, algorithm and parameter with its default, and every step that may ask a
+// model. All the domains are linked into this package, so the registry is complete here.
 
 package core
 
@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/algo"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
 )
 
 // TestAlgorithmsAreDocumented compares docs/pages/algorithms.html with the registry.
@@ -37,6 +38,19 @@ func TestAlgorithmsAreDocumented(t *testing.T) {
 			if !strings.Contains(line, want) {
 				t.Errorf("the row of %s=%s lacks %s", a.Stage, a.Name, want)
 			}
+		}
+	}
+}
+
+// TestModelStepsAreDocumented compares docs/pages/llm-gateway.html with the steps that have a standard model.
+func TestModelStepsAreDocumented(t *testing.T) {
+	b, err := os.ReadFile("../../docs/pages/llm-gateway.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for step := range llmgateway.Defaults {
+		if !strings.Contains(string(b), "<code>"+step+"</code>") {
+			t.Errorf("docs/pages/llm-gateway.html does not name the step %s", step)
 		}
 	}
 }

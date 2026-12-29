@@ -8,11 +8,12 @@ import "embed"
 //
 //go:embed pages/*.html site.json diagrams/*.svg
 //go:embed img/active/03-queue.png img/active/04-suggestions.png img/automations/form.png img/automations/why.png
-//go:embed img/drop/02-progress.png img/timeline/timeline-world.png img/workbench/discovery-method.png
-//go:embed img/timeline/changelog.png
+//go:embed img/drop/02-progress.png img/drop/spreadsheet.png
+//go:embed img/timeline/timeline-world.png img/timeline/changelog.png img/workbench/discovery-method.png
 //go:embed img/workbench/connect-agent.png img/workbench/whole-prompt.png img/workbench/merge.png
 //go:embed img/workbench/sign-in.png img/workbench/take-over.png img/workbench/graph-folded.png
-//go:embed img/clusters/01-topics.png img/clusters/02-pattern.png
+//go:embed img/clusters/01-topics.png img/clusters/02-pattern.png img/clusters/03-over-time.png
+//go:embed img/clusters/04-number.png
 //go:embed img/taxonomies/01-tree.png img/taxonomies/02-subject.png img/taxonomies/03-preview.png
 //go:embed img/records/01-records.png img/records/04-mapping.png
 //go:embed img/livedocs/01-a-document.png img/livedocs/02-out-of-date.png

@@ -78,7 +78,7 @@
 <p>With an embedding model, topics come from meaning: "cannot sign in" and "locked out of my account" can be in one topic. Name the model under <code>embed_model</code> and set <code>search.embedder</code> to <code>llm</code> in <a href="configuration.html#the-file">the settings</a>. A model on your own machine works too.</p>
 <p>The model reads one document of each wording, once. The screen says how far it is. Until it is done, topics come from words.</p>
 <p>Without an embedding model, topics come from the words that documents share. That works when a subject has words of its own and misses what is worded in another way. Patterns never need a model.</p>
-<h3 id="which-model">Which embedding model</h3>
+<h3 id="which-embedding-model">Which embedding model</h3>
 <p>The model matters more than any setting. 1,000 texts of three public sets were grouped into as many topics as people had made, and scored with B-cubed F1, where 1 is the same groups. Both models are free and ran on four processor cores.</p>
 <table>
 <thead><tr><th>Texts</th><th>Shared words</th><th>bge-small-en-v1.5</th><th>EmbeddingGemma 300M</th></tr></thead>
@@ -115,6 +115,8 @@
 <tr><td>Questions to a bank, 77 groups</td><td>0.33</td><td>0.83</td><td>0.42</td></tr>
 </tbody>
 </table>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/sorting-scores-phone.svg">
+<img src="../diagrams/sorting-scores.svg" alt="How well groups agree with those of people, on three public sets. The larger embedding model is best for questions to a bank, labels are a little ahead on newsgroups and the encyclopedia, and shared words are last on all three"></picture>
 <ul>
 <li>With "What kind of thing the entry describes" as the criterion, the labels of the encyclopedia agree with its broad kinds at 0.77. As many topics by meaning reach 0.48, because they cannot be asked for a kind.</li>
 <li>For many narrow groups that are close to each other, as in the questions, meaning did better. Say about how many labels you want there: that raised the labels to 0.55.</li>

@@ -84,6 +84,33 @@ func TestEveryLinkLeadsSomewhere(t *testing.T) {
 	}
 }
 
+// picture matches a picture that a guide shows, seen from its folder.
+var picture = regexp.MustCompile(`(?:src|srcset)="\.\./([^"]+)"`)
+
+// TestEveryPictureIsInTheProgram finds each picture of each guide among the embedded files.
+func TestEveryPictureIsInTheProgram(t *testing.T) {
+	pages, err := fs.Glob(docs.Files, folder+"/*.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := 0
+	for _, page := range pages {
+		text, err := fs.ReadFile(docs.Files, page)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range picture.FindAllStringSubmatch(string(text), -1) {
+			found++
+			if _, err := fs.Stat(docs.Files, m[1]); err != nil {
+				t.Errorf("%s shows %s, which docs/embed.go lacks", page, m[1])
+			}
+		}
+	}
+	if found < 100 {
+		t.Errorf("only %d pictures were found", found)
+	}
+}
+
 // published matches the README's links to the guides on the public site.
 var published = regexp.MustCompile(`https://argus-docs\.[a-z.-]+(/docs/[^)#]*)(?:#([^)]+))?\)`)
 

@@ -79,7 +79,7 @@
 <tr><td>On request</td><td>Look for changes, split a subject</td><td>Also: ask for a change in your own words, check the whole tree, find better names</td></tr>
 </tbody>
 </table>
-<p>The requests in the last row work whenever a model is set up, whatever the algorithms say. When a model fails, Argus goes on without it and says so. The <a href="llm-gateway.html#reading-and-changing-the-prompts">prompts</a> are files you can change, in <code>prompts/taxonomies/</code>. The calls run under the step <code>subjects</code>, so you can give them a model of their own.</p>
+<p>The requests in the last row work whenever a model is set up, whatever the algorithms say. When a model fails, Argus goes on without it and says so. The <a href="llm-gateway.html#reading-and-changing-the-prompts">prompts</a> are files you can change, in <code>prompts/taxonomies/</code>. The calls run under two <a href="llm-gateway.html#the-steps">steps</a>, so you can give each a model of its own: <code>file_documents</code> files documents, which happens often, and <code>subjects</code> does everything else.</p>
 
 <h3 id="from-the-top-down">From the top down</h3>
 <p>With <code>taxonomy_build: {name: model}</code> the model only arranges groups that were found by words. With <code>{name: topdown}</code> it reads documents itself, so it can bring together texts that say the same in other words:</p>

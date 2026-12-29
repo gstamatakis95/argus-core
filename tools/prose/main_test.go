@@ -42,6 +42,10 @@ func TestFaults(t *testing.T) {
 	if got := faults(bad); len(got) != 4 {
 		t.Errorf("four faults read as %q", got)
 	}
+	named := `<h2 id="why">Why <em>it</em> is</h2><h3 id="what-is-x">What is <code>X</code>?</h3>`
+	if got := misnamed(named); len(got) != 1 {
+		t.Errorf("one wrong address read as %q", got)
+	}
 	if !isGuide("docs/pages/time.html") || isGuide("workbench/app/index.html") {
 		t.Error("only docs/pages holds guides")
 	}

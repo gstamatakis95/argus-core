@@ -14,6 +14,39 @@
 <p>The narrowest one wins, field by field. A request that sets only the effort keeps the model.</p>
 <p>Models differ in how long they think. When extraction or discovery gets an answer that was cut off, it asks once more with four times the room.</p>
 
+<h3 id="the-steps">The steps</h3>
+<p>These names go under <code>steps</code>. Most of them ask a model only when you turn that on, see <a href="algorithms.html">Swapping an algorithm</a>.</p>
+<table>
+<thead><tr><th>Step</th><th>What it does</th><th>Standard</th></tr></thead>
+<tbody>
+<tr><td><code>extract</code></td><td>Reads a text and lists its facts</td><td>Haiku</td></tr>
+<tr><td><code>questions</code>, <code>repair</code></td><td>Two ways to <a href="algorithms.html#help-a-model-read">help a model read</a></td><td>Haiku</td></tr>
+<tr><td><code>verify</code></td><td>Checks a fact against its quote</td><td>Haiku</td></tr>
+<tr><td><code>cluster</code></td><td>Groups names of the same thing</td><td>Haiku</td></tr>
+<tr><td><code>canon_types</code>, <code>canon_preds</code></td><td>Tidies the words for kinds and links</td><td>Opus</td></tr>
+<tr><td><code>define</code></td><td>Writes definitions</td><td>Haiku</td></tr>
+<tr><td><code>same_concept</code>, <code>choose_parent</code>, <code>taxonomy</code></td><td>Joins what is the same, and builds the hierarchy</td><td>Opus</td></tr>
+<tr><td><code>curate</code></td><td>Turns a wish in plain words into changes of the ontology</td><td>Opus</td></tr>
+<tr><td><code>contradict</code></td><td>Decides whether a newer fact ends an older one</td><td>Haiku</td></tr>
+<tr><td><code>summarize</code></td><td>Writes the summary of an entity</td><td>Haiku</td></tr>
+<tr><td><code>embed</code></td><td>Turns text into vectors</td><td>none, see <a href="ask-and-search.html">search</a></td></tr>
+<tr><td><code>rerank</code></td><td>Orders search results</td><td>Haiku</td></tr>
+<tr><td><code>answer</code>, <code>reflect</code></td><td>Answers questions</td><td>Haiku</td></tr>
+<tr><td><code>document</code></td><td>Writes <a href="live-documents.html">live documents</a></td><td>Haiku</td></tr>
+<tr><td><code>name_topics</code>, <code>read_pattern</code>, <code>explain_cluster</code>, <code>check_clusters</code>, <code>regroup_clusters</code>, <code>report_clusters</code></td><td>Helps with <a href="clusters.html">clusters</a></td><td>Haiku</td></tr>
+<tr><td><code>draft_labels</code></td><td>Decides about the list of <a href="clusters.html#labels-by-a-language-model">labels</a></td><td>Opus</td></tr>
+<tr><td><code>label_documents</code></td><td>Gives each text a label</td><td>Haiku</td></tr>
+<tr><td><code>subjects</code></td><td>Drafts, names and keeps <a href="taxonomies.html">taxonomies</a></td><td>Opus</td></tr>
+<tr><td><code>file_documents</code></td><td>Files documents that the words could not place</td><td>Haiku</td></tr>
+<tr><td><code>ask_model</code></td><td>The action <code>ask-model</code> of <a href="automations.html">automations</a></td><td>Haiku</td></tr>
+<tr><td><code>investigate</code></td><td>The action <code>investigate</code></td><td>Opus</td></tr>
+<tr><td><code>grade</code></td><td>Grades <a href="answer-tests.html">answer tests</a></td><td>Opus</td></tr>
+<tr><td><code>judge</code></td><td>Grades the benchmarks</td><td>Fable</td></tr>
+<tr><td><code>default</code></td><td>Any step that is not in this list, such as one of your own</td><td>Haiku</td></tr>
+</tbody>
+</table>
+<p>A small model is enough for a step that runs for every document. A strong one pays off where one answer decides about many things.</p>
+
 <h2 id="reading-and-changing-the-prompts">Reading and changing the prompts</h2>
 <p>Every text that Argus sends to a model is a file in <a href="../../prompts/README.md">prompts/</a>. Nothing of it is hidden in the code, only your data is filled in.</p>
 <picture><source media="(max-width: 1199px)" srcset="../diagrams/prompts-phone.svg">

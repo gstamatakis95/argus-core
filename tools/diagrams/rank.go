@@ -90,11 +90,19 @@ var standIns = [][3]string{
 	{"Order results", "scores the first 20", "compares the words"},
 	{"Answer", "words the answer", "fixed wording, same facts and quotes"},
 	{"Grade answers", "judges free text", "checks facts, gaps and queries"},
+	{"Group documents", "by meaning, with names", "by shared words, a field or a subject"},
+	{"File by subject", "reads what words miss", "by the words of each subject"},
 }
+
+// What has no rules, and what happens there.
+const (
+	withoutRules     = "Two actions of automations and the labels of clusters have no rules"
+	withoutRulesText = "They say that no model is switched on. Everything else goes on."
+)
 
 // withoutModel puts each step next to the rules that stand in for the model.
 func withoutModel() *canvas {
-	c := draw.New(960, 600, "Every step from a file to an answer has rules that need no model")
+	c := draw.New(960, 720, "Every step from a file to an answer has rules that need no model")
 	c.Text(30, 48, draw.Heading, "Step")
 	c.Text(220, 48, draw.Heading, "A model")
 	c.Text(570, 48, draw.Heading, "Without one, rules")
@@ -105,8 +113,7 @@ func withoutModel() *canvas {
 		b := c.Box(570, y, 360, 50, draw.Agent, "", s[2])
 		c.Across("", a.Right(0), b.X)
 	}
-	c.Box(30, 500, 900, 74, draw.Plain, "Only two actions of automations have no rules",
-		"ask-model and investigate stop and say that no model is switched on. Everything else goes on.")
+	c.Box(30, 620, 900, 74, draw.Plain, withoutRules, withoutRulesText)
 	return c
 }
 
@@ -116,8 +123,7 @@ func withoutModelPhone(p *phone) {
 	for _, s := range standIns {
 		p.Card(draw.Agent, s[0], [2]string{"A model", s[1]}, [2]string{"Without one, rules", s[2]})
 	}
-	p.Box(draw.Plain, "Only two actions of automations have no rules",
-		"ask-model and investigate stop and say that no model is switched on. Everything else goes on.")
+	p.Box(draw.Plain, withoutRules, withoutRulesText)
 }
 
 // packages are the layers of the code from the top, each with its packages. A layer imports only what is below it.

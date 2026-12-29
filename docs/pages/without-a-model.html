@@ -1,7 +1,7 @@
 <h1>Without a model</h1>
 <p>Argus works from a file to an answer with no language model at all. It needs no key, sends no text to a provider and costs nothing.</p>
 <picture><source media="(max-width: 1199px)" srcset="../diagrams/without-model-phone.svg">
-<img src="../diagrams/without-model.svg" alt="Seven steps. For each one, what a model does and which rules stand in for it"></picture>
+<img src="../diagrams/without-model.svg" alt="Nine steps. For each one, what a model does and which rules stand in for it"></picture>
 
 <h2 id="how-to-run-it-that-way">How to run it that way</h2>
 <p>Set nothing. That is how Argus starts, and how <code>argus demo</code> runs.</p>
@@ -24,7 +24,7 @@
 <li><strong>Order.</strong> The <a href="ask-and-search.html#the-reranker">reranker</a> that runs without a model only compares words. <code>search.reranker</code> as <code>none</code> turns it off as well.</li>
 <li><strong>Style.</strong> Answers and summaries use fixed sentences. Their facts and quotes are the same.</li>
 <li><strong><a href="live-documents.html">Live documents</a>.</strong> Sections are lists of facts instead of prose. They stay current all the same.</li>
-<li><strong><a href="clusters.html">Clusters</a>.</strong> Topics come from shared words instead of meaning, or from a field or a taxonomy. Patterns are the same.</li>
+<li><strong><a href="clusters.html">Clusters</a>.</strong> Topics come from shared words instead of meaning, or from a field or a taxonomy. Patterns are the same. <a href="clusters.html#labels-by-a-language-model">Labels</a> need a model, and nothing stands in for them.</li>
 <li><strong><a href="taxonomies.html#without-and-with-a-model">Taxonomies</a>.</strong> Subjects are found, named and filed by the words that documents share. Names are plainer, there are no definitions, and you make changes yourself instead of asking for them in your own words.</li>
 <li><strong><a href="ask-and-search.html#reflect">Reflect</a>.</strong> It looks once at every kind of source. It does not search again and draws no conclusions.</li>
 <li><strong>Two actions of <a href="automations.html">automations</a>.</strong> <code>ask-model</code> and <code>investigate</code> need a model. Without one they stop with "No model is switched on here".</li>
