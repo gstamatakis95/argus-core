@@ -33,6 +33,7 @@ import { TestsView } from "./tests.js"
 import { LiveDocsView } from "./livedocs.js"
 import { ClustersView } from "./clusters.js"
 import { SamePatterns } from "./clusterhelp.js"
+import { TaxonomiesView } from "./taxonomies.js"
 import { RecordsView } from "./records.js"
 import { AutomationsView } from "./automations.js"
 import { NamespacePicker } from "./namespace.js"
@@ -183,6 +184,7 @@ const VIEWS = {
   timeline: ({ id, query }, g) => html`<${TimelineView} id=${id} query=${query} graph=${g} key=${id || "all"}/>`,
   sources: ({ id, query }, g) => id ? html`<${DocumentView} id=${id} query=${query} graph=${g} key=${id}/>` : html`<${SourcesView} query=${query}/>`,
   records: ({ id, query }) => html`<${RecordsView} id=${id} query=${query}/>`,
+  taxonomies: ({ id, query }) => html`<${TaxonomiesView} id=${id} query=${query}/>`,
   clusters: ({ id, query }) => html`<${ClustersView} id=${id} query=${query}/>`,
   live: ({ id, query }) => html`<${LiveDocsView} id=${id} query=${query}/>`,
   ontology: ({ id, query }, g) => html`<${OntologyView} id=${id} query=${query} graph=${g}/>`,

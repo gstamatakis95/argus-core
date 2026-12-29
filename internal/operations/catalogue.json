@@ -1270,6 +1270,102 @@
    ]
   },
   {
+   "name": "taxonomies",
+   "about": "Trees of subjects, from broad to narrow, that documents are filed under.",
+   "operations": [
+    {
+     "name": "list_taxonomies",
+     "at": "argus.taxonomies.v1.TaxonomiesService/ListTaxonomies",
+     "does": "The taxonomies with how many subjects and documents each has and how many suggestions wait. model says whether a language model may be asked.",
+     "reads": true
+    },
+    {
+     "name": "get_taxonomy",
+     "at": "argus.taxonomies.v1.TaxonomiesService/GetTaxonomy",
+     "does": "One taxonomy with its whole tree: each subject with its parent, the words it is found by, how many documents it has and how many for each period, plus which subjects share documents and measures of how good the tree is. state is STATE_READY once every document is filed.",
+     "reads": true
+    },
+    {
+     "name": "get_subject",
+     "at": "argus.taxonomies.v1.TaxonomiesService/GetSubject",
+     "does": "One subject with a page of its documents, each with the sentence that placed it. below also counts the documents further down. Without subjectId it lists the documents that fit no subject.",
+     "reads": true
+    },
+    {
+     "name": "get_document_subjects",
+     "at": "argus.taxonomies.v1.TaxonomiesService/GetDocumentSubjects",
+     "does": "The subjects that a document is filed under, in every taxonomy.",
+     "reads": true
+    },
+    {
+     "name": "create_taxonomy",
+     "at": "argus.taxonomies.v1.TaxonomiesService/CreateTaxonomy",
+     "does": "Start a taxonomy. argus drafts the subjects from the documents and files the documents under them, which takes a moment. empty starts with no subjects, and content with format FORMAT_SKOS or FORMAT_CSV starts with those of a file. upkeep says what argus does when the documents change: UPKEEP_AUTO makes small changes, UPKEEP_ASK only suggests them, UPKEEP_OFF does neither.",
+     "undo": "Undo it with delete_taxonomy."
+    },
+    {
+     "name": "update_taxonomy",
+     "at": "argus.taxonomies.v1.TaxonomiesService/UpdateTaxonomy",
+     "does": "Change the name, purpose, most levels or upkeep of a taxonomy. inGraph shows its subjects in the graph as entities of the class Subject.",
+     "undo": "Undo it with update_taxonomy and the old values."
+    },
+    {
+     "name": "delete_taxonomy",
+     "at": "argus.taxonomies.v1.TaxonomiesService/DeleteTaxonomy",
+     "does": "Delete a taxonomy with its subjects and what people decided about its documents. The documents stay. This cannot be undone.",
+     "undo": "It cannot be undone."
+    },
+    {
+     "name": "change_taxonomy",
+     "at": "argus.taxonomies.v1.TaxonomiesService/ChangeTaxonomy",
+     "does": "Change the tree with steps, all or none: add, edit, move, merge and remove. Subjects are named by their ids, and one that an earlier step adds by new: and its name. withoutWords of an edit takes wrong words away from a subject. With preview it only says what the tree would be.",
+     "undo": "Undo it with undo_taxonomy_change and the changeId in the answer."
+    },
+    {
+     "name": "place_document",
+     "at": "argus.taxonomies.v1.TaxonomiesService/PlaceDocument",
+     "does": "Put a document under a subject, or keep it out with out. fromSubjectId takes it out of another subject in the same change, and clear lets argus decide again. It holds for later versions of the document.",
+     "undo": "Undo it with undo_taxonomy_change and the changeId in the answer."
+    },
+    {
+     "name": "list_taxonomy_suggestions",
+     "at": "argus.taxonomies.v1.TaxonomiesService/ListSuggestions",
+     "does": "The changes to a taxonomy that wait for a decision, with their steps and reasons. decided lists those that were decided.",
+     "reads": true
+    },
+    {
+     "name": "decide_taxonomy_suggestion",
+     "at": "argus.taxonomies.v1.TaxonomiesService/DecideSuggestion",
+     "does": "Make a suggested change with accept, or turn it down so that it is not suggested again.",
+     "undo": "Undo it with undo_taxonomy_change and the changeId in the answer. Turning one down cannot be undone."
+    },
+    {
+     "name": "ask_for_taxonomy_changes",
+     "at": "argus.taxonomies.v1.TaxonomiesService/AskForChanges",
+     "does": "Look for changes to a taxonomy now. KIND_COUNTS goes by what the documents say and needs no language model. KIND_CHECK, KIND_NAMES and KIND_REQUEST with a request in words ask one. With subjectId it looks only there. It only suggests, nothing changes.",
+     "undo": "Undo it with decide_taxonomy_suggestion, which turns a suggestion down."
+    },
+    {
+     "name": "list_taxonomy_changes",
+     "at": "argus.taxonomies.v1.TaxonomiesService/ListChanges",
+     "does": "Who changed the tree of a taxonomy and how, the last change first.",
+     "reads": true
+    },
+    {
+     "name": "undo_taxonomy_change",
+     "at": "argus.taxonomies.v1.TaxonomiesService/UndoChange",
+     "does": "Take a change of a tree or of a document's place back. Later changes to the same subjects have to be undone first.",
+     "undo": "Undo it by making the change again."
+    },
+    {
+     "name": "export_taxonomy",
+     "at": "argus.taxonomies.v1.TaxonomiesService/ExportTaxonomy",
+     "does": "A taxonomy as a file, FORMAT_SKOS for other taxonomy tools or FORMAT_CSV for a spreadsheet.",
+     "reads": true
+    }
+   ]
+  },
+  {
    "name": "records",
    "about": "Documents with many fields, such as JSON objects: filter them by any field, and say what of each kind goes to the graph.",
    "operations": [

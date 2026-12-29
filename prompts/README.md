@@ -37,6 +37,19 @@ What the data itself looks like, such as one line per fact, is made in the code.
 | [taxonomy](extraction/taxonomy.txt), [message](extraction/taxonomy_message.txt) | Arranges a list of classes under each other |
 | [curate](extraction/curate.txt), [message](extraction/curate_message.txt) | Turns a request in plain words into changes of the ontology |
 
+## Taxonomies
+
+Only where a namespace chooses the algorithms that ask a model, or a person asks for it ([Taxonomies](../docs/pages/taxonomies.html)). The message is data only, so it has no file.
+
+| File | What the model does |
+| --- | --- |
+| [arrange](taxonomies/arrange.txt) | Makes a tree of the groups of documents that were found |
+| [name](taxonomies/name.txt) | Names subjects and says what belongs there |
+| [file](taxonomies/file.txt) | Files the documents that could not be placed by their words |
+| [judge](taxonomies/judge.txt) | Judges the changes that counting found |
+| [check](taxonomies/check.txt) | Looks at a tree and suggests what to make better |
+| [change](taxonomies/change.txt) | Turns a request in plain words into changes of a tree |
+
 ## Keeping facts and answering
 
 | File | What the model does |

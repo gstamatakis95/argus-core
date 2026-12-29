@@ -53,6 +53,8 @@ var Defaults = map[string]*commonv1.ModelSpec{
 	"rerank":           spec(fast, "low", 2000),
 	"ask_model":        spec(fast, "low", 2000),
 	"investigate":      spec(strong, "medium", 6000),
+	"subjects":         spec(strong, "medium", 12000),
+	"file_documents":   spec(fast, "low", 4000),
 	EmbedStep:          {}, // the embedding model of whichever provider serves it
 }
 

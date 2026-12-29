@@ -28,6 +28,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/rules"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/search"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/settings"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/taxonomies"
 )
 
 // schema is one Postgres schema and its migrations.
@@ -58,6 +59,7 @@ func schemas() []schema {
 		{livedocs.Schema, []fs.FS{base, livedocs.Migrations()}},
 		{clusters.Schema, []fs.FS{base, clusters.Migrations()}},
 		{records.Schema, []fs.FS{base, records.Migrations()}},
+		{taxonomies.Schema, []fs.FS{base, taxonomies.Migrations()}},
 	}
 }
 
