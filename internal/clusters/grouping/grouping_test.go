@@ -142,6 +142,24 @@ func TestManyWordings(t *testing.T) {
 	}
 }
 
+// TestLonelyWording has a rare wording in a neighbourhood that is too large to compare, and like none of the compared
+// ones. It stays a group of its own.
+func TestLonelyWording(t *testing.T) {
+	texts := []string{"a b c d e f g h", "a b c d e f g h", "g h i j k l m n", "g h i j k l m n", "m n o p q r s t"}
+	f := &Forest{Words: newWords()}
+	b := newFold(nil)
+	for _, s := range texts {
+		f.Of = append(f.Of, b.add(f.Words.read(s, 100), len(f.Of)))
+	}
+	SharedWords{Run: 1}.compare(b.leaves)
+	f.weigh(b.leaves)
+	f.plant(b.leaves, [][]int{{0, 1, 2}}, 2)
+	gs := f.Cut(0.3)
+	if len(gs) != 3 || gs[2].Texts != 1 || gs[2].Nearest != -1 {
+		t.Errorf("groups %+v", gs)
+	}
+}
+
 // TestDifferences finds the places where texts differ, with what stands there.
 func TestDifferences(t *testing.T) {
 	got := Differences([]string{"User alice signed in from Athens today", "User bob signed in from Athens today",

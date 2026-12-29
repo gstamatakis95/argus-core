@@ -223,16 +223,16 @@ func (h *Heuristic) Extract(_ context.Context, ch Chunk, schema *SchemaView, doc
 	}
 	for _, seg := range ch.Segments {
 		a, b := seg.Start, seg.End
-		switch {
-		case seg.Kind == "table":
+		switch seg.Kind {
+		case "table":
 			header := ""
 			if a == 0 {
 				header = ch.TableHeader
 			}
 			readTable(sl(ch.Text, a, b), a, header, seg.Heading, r.out)
-		case ch.SourceType == "page" && seg.Kind == "section":
+		case "section":
 			r.section(sl(ch.Text, a, b), a)
-		case seg.Kind == "turn":
+		case "turn":
 			r.line(sl(ch.Text, a, b), a, seg.Speaker, seg.Role)
 		}
 	}
