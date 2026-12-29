@@ -88,6 +88,12 @@ person(async ({ page, here, open, check, snap, press, button, link, field, dialo
   await check("the setting is stricter", () => /distance=0.30/.test(here()), here())
   await open("clusters?topics=3&look=check")
   await closes("the dialog to pin two", () => press("Pin the two as one"))
+  await page.route("**/*ClustersService/GetCluster", () => {})   // no answer
+  await press("Pin the two as one")
+  await dialog.waitFor()
+  await escape()
+  await check("it closes while the cluster is still being read", async () => !await dialog.count())
+  await page.unroute("**/*ClustersService/GetCluster")
   await press("Pin the two as one")
   await field("Name").fill("Reports of two services")
   await press("Pin to the graph", dialog)
