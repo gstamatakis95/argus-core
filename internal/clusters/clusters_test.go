@@ -58,12 +58,17 @@ func newLab(t *testing.T, can documents.Capabilities) *lab {
 
 // put adds or changes a document of a kind.
 func (l *lab) put(kind string, n int) string {
+	return l.write(fmt.Sprintf("%s-%d", kind, n), kind, textOf(kind, n))
+}
+
+// textOf is the text of a document of a kind.
+func textOf(kind string, n int) string {
 	text := map[string]string{
 		"denied": "Access denied for user %d from 10.0.0.%d\nThe account is locked for a while and mail was sent",
 		"backup": "Nightly backup of volume %d stopped after %d MB\nThe bucket has no space left for the snapshot",
 		"scan":   "Firewall %d blocked a scan of %d ports\nThe source stays on the deny list until tomorrow morning",
 	}[kind]
-	return l.write(fmt.Sprintf("%s-%d", kind, n), kind, fmt.Sprintf(text, n, n*7))
+	return fmt.Sprintf(text, n, n*7)
 }
 
 // write puts a text of a kind under a reference.

@@ -178,6 +178,15 @@ func (h *Handler) GetClusterGrowth(ctx context.Context, r *connect.Request[pb.Ge
 	})
 }
 
+// ListClusterSources says what documents can be grouped by.
+func (h *Handler) ListClusterSources(ctx context.Context, r *connect.Request[pb.ListClusterSourcesRequest]) (
+	*connect.Response[pb.ListClusterSourcesResponse], error) {
+	return answer(ctx, r, r.Msg.Scope, func(sc scope.Scope, _ *pb.ListClusterSourcesRequest) (
+		*pb.ListClusterSourcesResponse, error) {
+		return h.S.Sources(ctx, sc)
+	})
+}
+
 // GetClusterLevels compares numbers of topics.
 func (h *Handler) GetClusterLevels(ctx context.Context, r *connect.Request[pb.GetClusterLevelsRequest]) (
 	*connect.Response[pb.ClusterLevels], error) {

@@ -412,6 +412,25 @@ func Describe(p Points, of []int, topics int) []Topic {
 	return in
 }
 
+// Ordered puts topics in the order of a number each has.
+func Ordered(all []Topic, by func(Topic) int) []Topic {
+	order := make([]int, len(all))
+	for i := range order {
+		order[i] = i
+	}
+	slices.SortStableFunc(order, func(a, b int) int { return by(all[a]) - by(all[b]) })
+	at, out := make([]int, len(all)), make([]Topic, len(all))
+	for i, o := range order {
+		at[o], out[i] = i, all[o]
+	}
+	for i := range out {
+		if out[i].Nearest >= 0 {
+			out[i].Nearest = at[out[i].Nearest]
+		}
+	}
+	return out
+}
+
 // centre fills in what the centres tell of topic g.
 func (t *Topic) centre(p Points, centres [][]float32, g int) {
 	t.Centre, t.Nearest, t.Gap = centres[g], -1, 1

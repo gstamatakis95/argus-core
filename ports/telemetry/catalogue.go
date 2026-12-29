@@ -73,7 +73,7 @@ var Metrics = map[string]Metric{
 	"argus.clusters.documents": {Kind: "count", Unit: "document", Tags: []string{"step"},
 		Description: "Documents taken in for clusters, read by an embedding model, or added to a pinned cluster"},
 	"argus.clusters.duration": {Kind: "histogram", Unit: "second", Tags: []string{"step"},
-		Description: "How long clusters took to take in some documents, to load them or to group them"},
+		Description: "How long clusters took to take in some documents, to load them, to read labels or to group them"},
 	"argus.clusters.held": {Kind: "gauge", Unit: "document", Tags: []string{},
 		Description: "Documents that a process keeps in memory for clusters"},
 	"argus.taxonomies.documents": {Kind: "count", Unit: "document", Tags: []string{"found_by"},

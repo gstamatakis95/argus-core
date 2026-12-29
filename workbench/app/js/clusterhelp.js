@@ -3,7 +3,7 @@
 // part has a second button that asks it. Nothing here moves a document by itself.
 import { html, useState, act, can, useData, Loading, href, go, plural, openSource } from "./ui.js"
 import { askFirst } from "./parts.js"
-import { call, author, viewOf, settings, PinSoon, ByModel, AskModel, useAnswer } from "./clusterparts.js"
+import { call, author, viewOf, settings, PinSoon, ByModel, AskModel, useAnswer, given, pinnable, into, enterable } from "./clusterparts.js"
 
 const at = (id, query) => href("clusters", id, settings(query))
 const Working = ({ state }) => state.failed ? html`<p><button type="button" class="btn" onClick=${() => state.ask(false)}>Try again</button></p>` : html`<p class="dim">Looking at the clusters</p>`
@@ -36,9 +36,11 @@ const leaveOut = x => act(() => call("ChangePin", { pinId: x.pinId, leaveOutIds:
 
 // What can be done about a suggestion, for people who may.
 function Follow({ x, d, set, onPin }) {
+  const topic = given(d.view) && x.kind === "KIND_TOPIC" && d.topics.find(t => t.id === x.id)
+  if (topic) return enterable(d.view, topic) && html`<button type="button" class="btn sm" onClick=${() => set(into(d.view, topic))}>Look inside</button>`
   if (x.advice === "ADVICE_SPLIT") return x.kind === "KIND_TOPIC" ? html`<button type="button" class="btn sm" onClick=${() => set({ topics: (d.view.topics || 1) + 1 })}>Show one topic more</button>`
     : html`<button type="button" class="btn sm" onClick=${() => set({ distance: Math.max(.05, d.view.distance - .1).toFixed(2) })}>Be stricter about patterns</button>`
-  if (!can("steward")) return null
+  if (!can("steward") || !pinnable(d.view, x.kind)) return null
   if (x.advice === "ADVICE_JOIN") return !x.pinId && html`<button type="button" class="btn sm" onClick=${() => onPin({ id: x.id, extra: { withIds: [x.otherId] } })}>Pin the two as one</button>`
   return x.pinId ? html`<button type="button" class="btn sm" onClick=${() => leaveOut(x)}>Take them out of the pin</button>`
     : html`<button type="button" class="btn sm" onClick=${() => onPin({ id: x.id, extra: { withoutIds: x.misfits.map(m => m.id) } })}>Pin it without them</button>`
@@ -70,7 +72,7 @@ function Groups({ d, query, onPin }) {
   const [wish, setWish] = useState(""), body = { view: viewOf(query), wish: wish.trim() }
   const state = useAnswer("RegroupClusters", body, false), r = state.data
   // The topics of the answer are those of its own view, which may have been the suggested one.
-  const shown = r && { ...query, topics: r.view.topics }
+  const shown = r && { ...query, topics: given(r.view) ? "" : r.view.topics }
   return html`<form class="cl-tools" onSubmit=${e => {
     e.preventDefault()
     state.ask(false, body)
@@ -80,7 +82,7 @@ function Groups({ d, query, onPin }) {
     <p class="small dim cl-text">Words with commas between them: each makes a group of the topics whose documents have it.${d.canName ? " A language model takes any wish, such as “by the team that has to act”." : ""}</p>
     ${state.busy ? html`<${Working} state=${state}/>` : r && html`<p class="cl-text">${plural(r.groups?.length || 0, "group")}. ${r.byModel && html`<${ByModel}/>`}</p>
       <ul class="cl-list">${(r.groups || []).map(g => html`<li key=${g.name}><div class="cl-advice"><b>${g.name}</b><span class="small dim">${plural(g.documents || 0, "document")}. ${g.summary || ""}</span><${Parts} list=${g.topics || []} query=${shown}/></div>
-        ${can("steward") && html`<button type="button" class="btn sm" aria-label=${`Pin the group ${g.name}`} onClick=${() => onPin({ id: g.topics[0].id, name: g.name, view: r.view, extra: { withIds: g.topics.slice(1).map(t => t.id) } })}>Pin the group</button>`}</li>`)}
+        ${can("steward") && pinnable(d.view, "KIND_TOPIC") && html`<button type="button" class="btn sm" aria-label=${`Pin the group ${g.name}`} onClick=${() => onPin({ id: g.topics[0].id, name: g.name, view: r.view, extra: { withIds: g.topics.slice(1).map(t => t.id) } })}>Pin the group</button>`}</li>`)}
         ${r.rest?.length > 0 && html`<li><div class="cl-advice"><b>In no group</b><${Parts} list=${r.rest} query=${shown}/></div></li>`}</ul>`}`
 }
 

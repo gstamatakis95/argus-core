@@ -430,16 +430,25 @@ type Forest struct {
 	Texts  int
 
 	b      *shared
-	first  []int // the number of the first leaf of each family
+	blocks []block
 	joints []joint
+}
+
+// block is the leaves of a family that are in one part, which follow each other. A forest that was not split has one
+// part.
+type block struct {
+	part, family, first, n int
 }
 
 // plant numbers the leaves of all families and links the families.
 func (b *shared) plant() *Forest {
-	f := &Forest{Words: b.words, Texts: b.texts, b: b, Of: make([]int, len(b.members)),
-		first: make([]int, len(b.families))}
+	f := &Forest{Words: b.words, Texts: b.texts, b: b, Of: make([]int, len(b.members))}
+	first := make([]int, len(b.families))
 	for i, x := range b.families {
-		f.first[i] = len(f.Leaves)
+		first[i] = len(f.Leaves)
+		if len(x.leaves) > 0 {
+			f.blocks = append(f.blocks, block{0, i, first[i], len(x.leaves)})
+		}
 		for k := range x.leaves {
 			l := &x.leaves[k]
 			l.family, l.at = i, k
@@ -449,7 +458,7 @@ func (b *shared) plant() *Forest {
 	for i, m := range b.members {
 		f.Of[i] = -1
 		if m.leaf >= 0 {
-			f.Of[i] = f.first[m.family] + int(m.leaf)
+			f.Of[i] = first[m.family] + int(m.leaf)
 		}
 	}
 	f.joints = linkFamilies(b.families)

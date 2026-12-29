@@ -41,7 +41,7 @@ func (s *Service) Find(ctx context.Context, sc scope.Scope, m *pb.FindClustersRe
 	if err != nil {
 		return nil, err
 	}
-	v, err := viewOf(nil, model != "")
+	v, err := s.viewOf(nil, model != "")
 	if err != nil {
 		return nil, err
 	}
@@ -56,7 +56,7 @@ func (x *sight) follows(ctx context.Context, docs []string, out *pb.FindClusters
 	in := map[int][]string{}
 	out.Unknown = 0
 	for _, id := range docs {
-		at, ok := x.c.at[id]
+		at, ok := x.c.doc(id)
 		if !ok {
 			out.Unknown++
 			continue

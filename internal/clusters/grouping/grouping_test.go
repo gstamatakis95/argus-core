@@ -281,3 +281,37 @@ func TestParameters(t *testing.T) {
 		}
 	}
 }
+
+// TestSplit cuts texts that are in parts. One part has the groups of all, and with two parts no group crosses the
+// border.
+func TestSplit(t *testing.T) {
+	texts := lines()
+	f := grown(standard(t), texts)
+	shares := func(part func(text int) int) []Share {
+		n := map[[2]int]int{}
+		for i := range texts {
+			if p := part(i); p >= 0 {
+				n[[2]int{p, f.Of[i]}]++
+			}
+		}
+		out := []Share{}
+		for k, texts := range n {
+			out = append(out, Share{k[0], k[1], texts})
+		}
+		return out
+	}
+	for _, distance := range []float64{0.1, 0.4, 0.9, 1} {
+		if one := f.Split(shares(func(int) int { return 0 })); !reflect.DeepEqual(one.Cut(distance), f.Cut(distance)) {
+			t.Errorf("one part has other groups at %v", distance)
+		}
+	}
+	two := f.Split(shares(func(i int) int { return min(i%3, 2) - 1 }))
+	if two.Texts != 10 {
+		t.Errorf("%d texts are in parts", two.Texts)
+	}
+	for _, g := range two.Cut(0.4) {
+		if g.Texts > 3 || g.Nearest >= 0 && g.Gap == 0 {
+			t.Errorf("a group crosses the border: %+v", g)
+		}
+	}
+}

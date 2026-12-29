@@ -146,7 +146,7 @@ func (x *sight) news(ctx context.Context, since, now time.Time, out *pb.ClusterN
 	patterns, topics := make([]tally, len(x.g.patterns)), make([]tally, len(x.g.topics))
 	var total tally
 	for i, d := range x.c.docs {
-		if d.id == "" {
+		if x.c.leaf(i) < 0 {
 			continue
 		}
 		p := x.holding(pb.Kind_KIND_PATTERN, i)

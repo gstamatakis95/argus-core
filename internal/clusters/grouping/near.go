@@ -119,22 +119,6 @@ func (s sets) join(a, b int) {
 	s[max(a, b)] = min(a, b)
 }
 
-// groups lists the sets, ordered by their earliest thing.
-func (s sets) groups() [][]int {
-	var out [][]int
-	at := map[int]int{}
-	for i := range s {
-		r := s.of(i)
-		g, ok := at[r]
-		if !ok {
-			g = len(out)
-			at[r], out = g, append(out, nil)
-		}
-		out[g] = append(out[g], i)
-	}
-	return out
-}
-
 // chunk is how many small pieces of work a processor takes at a time.
 const chunk = 32
 

@@ -45,9 +45,13 @@ func (s *Service) Pin(ctx context.Context, sc scope.Scope, m *pb.PinClusterReque
 	if len([]rune(name)) > mostName {
 		return nil, refuse(ErrInvalid, "a name has at most %d characters", mostName)
 	}
+	v, err := pinnable(m)
+	if err != nil {
+		return nil, err
+	}
 	var row store.Row
 	var docs []string
-	err := s.see(ctx, sc, m.View, func(ctx context.Context, x *sight) error {
+	err = s.see(ctx, sc, v, func(ctx context.Context, x *sight) error {
 		kind, all, err := x.together(m.Id, m.WithIds)
 		if err != nil {
 			return err
@@ -83,6 +87,21 @@ func (s *Service) Pin(ctx context.Context, sc scope.Scope, m *pb.PinClusterReque
 		return nil, err
 	}
 	return s.keep(ctx, st, row, docs, m.WithoutIds, by)
+}
+
+// pinnable is the view that a cluster is pinned with. A pattern is pinned with all documents of its wording, whichever
+// groups they are in, because new ones are told by their wording alone. A topic made of a value or a subject has its
+// own place already, and one inside a group could not tell which new documents are in the group.
+func pinnable(m *pb.PinClusterRequest) (*pb.View, error) {
+	given := m.View.GetBy() == pb.By_BY_FIELD || m.View.GetBy() == pb.By_BY_SUBJECT
+	if !given && m.View.GetInside() == nil {
+		return m.View, nil
+	}
+	if strings.HasPrefix(m.Id, topicID) {
+		return nil, refuse(ErrInvalid, "only topics that were found among all documents can be pinned. Pin a pattern "+
+			"of it, or show the subjects of the taxonomy in the graph")
+	}
+	return &pb.View{Distance: m.View.Distance, MinSize: m.View.MinSize}, nil
 }
 
 // keep adds the entity of a pin, the pin and its documents.

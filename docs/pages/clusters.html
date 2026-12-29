@@ -13,22 +13,43 @@
 <table>
 <thead><tr><th>Setting</th><th>Field</th><th>What it does</th></tr></thead>
 <tbody>
-<tr><td>Topics</td><td><code>topics</code></td><td>How many topics there are, up to 100. Argus suggests the number at which they stand apart the clearest</td></tr>
+<tr><td>Topics come from</td><td><code>by</code>, <code>of</code></td><td>The subjects of a taxonomy, meaning, shared words or a field, see <a href="#where-topics-come-from">below</a></td></tr>
+<tr><td>Topics</td><td><code>topics</code></td><td>How many topics there are, up to 100. Argus suggests the number at which they stand apart the clearest. Only for topics that Argus finds</td></tr>
+<tr><td>Subjects</td><td><code>level</code></td><td>How far down the tree of a taxonomy the topics are taken from, when it has several levels</td></tr>
 <tr><td>Texts of one pattern are</td><td><code>distance</code></td><td>How different the texts of one pattern may be, from 0 to 1. The standard is 0.4</td></tr>
 <tr><td>Fewest documents in a pattern</td><td><code>min_size</code></td><td>Smaller patterns are not listed. The standard is 2</td></tr>
-<tr><td>Topics come from</td><td><code>by</code></td><td>Meaning or shared words, see <a href="#meaning-or-words">below</a></td></tr>
 <tr><td>Topics are named by</td><td></td><td>Their telling words, or a language model, see <a href="#names-by-a-language-model">below</a>. This is a setting of the namespace, not of the view</td></tr>
 </tbody>
 </table>
+
+<h2 id="where-topics-come-from">Where topics come from</h2>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/cluster-from-phone.svg">
+<img src="../diagrams/cluster-from.svg" alt="Topics come from the subjects of a taxonomy, from meaning, from shared words or from a field. Patterns, pictures and measures work the same for all four"></picture>
+<ul>
+<li><strong>Subjects.</strong> The topics are the subjects of one of your <a href="taxonomies.html">taxonomies</a>. This is what you see first once a taxonomy has filed at least half of your documents. The slider goes from the broad subjects to the narrow ones.</li>
+<li><strong>Meaning</strong> and <strong>Shared words.</strong> Argus finds the topics, as many as you like. See <a href="#meaning-or-words">below</a> for which of the two you have.</li>
+<li><strong>A field.</strong> Each value is a topic. Argus offers the fields of <a href="records.html">records</a> and the details of documents that have between 2 and 100 different values, and the source that the documents came from.</li>
+</ul>
+<p>Patterns are inside the topics in every case, so you can see which error messages a subject is made of, or which kinds of report have a high severity.</p>
+<p>Some things differ when the topics are there already:</p>
+<ul>
+<li>A document counts once here. In a taxonomy it can be under up to three subjects, so the numbers there are higher. Here it counts where a person put it, or else where it fits best.</li>
+<li>Documents that have no value or fit no subject are a topic of their own.</li>
+<li>Subjects and values keep their names, and they are not pinned. To see a subject in the graph, use its own switch in the taxonomy. You can pin the patterns inside them as always.</li>
+</ul>
+<h3 id="look-inside-one-group">Look inside one group</h3>
+<p>Press <strong>Look inside</strong> beside a subject or a value to see its documents alone. You can then group them again by anything: find the topics inside the subject Refunds, or see the subjects of all tickets with the priority high. <strong>Show all documents</strong> leads back.</p>
+
 <h2 id="the-pictures">The pictures</h2>
-<p>Four pictures show the same clusters from four sides. Select a circle or a row, and its details stand beside the picture. It stays selected when you go to the next one.</p>
+<p>These pictures show the same clusters from different sides. Select a circle or a row, and its details stand beside the picture. It stays selected when you go to the next one.</p>
 <table>
 <thead><tr><th>Picture</th><th>Look at it to see</th></tr></thead>
 <tbody>
 <tr><td>Map</td><td>What there is. A large circle is a topic, the circles in it are its patterns, and the size is the number of documents. Topics with much in common are close together. Double-click a circle to look inside, and zoom with the buttons or with Ctrl and the wheel. <strong>Shade shows</strong> colours the circles by how clearly apart they are, or by how much of them came in the last seven days</td></tr>
 <tr><td>Over time</td><td>When it happened. The columns are all documents, and below them each topic has a row of its own on the same days. With <strong>Each its own</strong>, small topics show their highest days too</td></tr>
 <tr><td>How alike</td><td>Which topics could be one. Each square stands for two topics, and a dark one means that they have much in common</td></tr>
-<tr><td>Number of topics</td><td>Which number fits. The curve says how clearly the topics are apart for each number, and the bands show how they split as the number grows</td></tr>
+<tr><td>Number of topics</td><td>Which number fits. The curve says how clearly the topics are apart for each number, and the bands show how they split as the number grows. Only for topics that Argus finds</td></tr>
+<tr><td>Levels</td><td>How the broad subjects of a taxonomy split into narrow ones. It takes the place of the picture before</td></tr>
 </tbody>
 </table>
 <img src="../img/clusters/03-over-time.png" alt="Documents by day for all topics, and a row for each topic. Payment errors pile up in two weeks of November">
@@ -119,10 +140,12 @@
 <pre><code class="language-bash">curl -u admin:admin localhost:8080/argus.clusters.v1.ClustersService/GetClusters \
   -H 'content-type: application/json' -d '{"view": {"topics": 8, "distance": 0.3}}'
 </code></pre>
+<p>To group by a field, ask for <code>{"by": "BY_FIELD", "of": "field:severity"}</code>. For the documents of one value alone, send <code>{"inside": {"by": "BY_FIELD", "of": "field:severity", "label": "high"}}</code>, with the <code>label</code> of a topic.</p>
 <p>Every topic and pattern in the answer has an id. Send it with the same <code>view</code> to <code>GetCluster</code> for the documents and differences, or to <code>PinCluster</code> with a <code>name</code> and a <code>link_class_id</code>. <code>UnpinCluster</code> takes the id of the pin. <a href="agents.html">Agents</a> have the same operations.</p>
 <table>
 <thead><tr><th>Call</th><th>Gives</th></tr></thead>
 <tbody>
+<tr><td><code>ListClusterSources</code></td><td>What topics can come from here: the taxonomies and fields to put into <code>of</code>, with how many groups each has</td></tr>
 <tr><td><code>GetClusterMap</code></td><td>Places on the map, and the distance of each two topics. With an <code>id</code>, the inside of one cluster</td></tr>
 <tr><td><code>GetClusterGrowth</code></td><td>Documents by day, week or month, for all and for each topic. <code>since</code> cuts off the past</td></tr>
 <tr><td><code>GetClusterLevels</code></td><td>How clear the topics are for each number of them, and how they flow into each other</td></tr>
@@ -157,6 +180,7 @@
 <li>The groups are held in memory while somebody looks at them, see <a href="#many-documents">above</a>. A process keeps up to 3 million documents.</li>
 <li>Pinning writes a line of evidence for each document, so a cluster of many thousands takes a while to show up in the graph.</li>
 <li>Facts from a pattern are written at about 90 documents a second, so 30,000 documents take six minutes and 100,000 about twenty. It goes on in the background, and the kind of record says how many are still to come.</li>
+<li>The values of a field and the subjects of a taxonomy are read the first time somebody groups by them. With many documents the screen says how many are still to come.</li>
 <li>Only the current revision of a document counts, and only documents that everybody in the namespace may read.</li>
 <li>Patterns look at the first 500 words of a document.</li>
 <li>Two kinds of event that share nearly all their wording can end up in one pattern. Move the setting towards more patterns to part them.</li>

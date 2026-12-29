@@ -70,6 +70,49 @@ func clusterLevelsPhone(p *phone) {
 	p.Box(draw.Plain, clusterDiffer)
 }
 
+// clusterSources are what topics can come from: the name, and what a topic is then.
+var clusterSources = [4][3]string{
+	{"Subjects", "A subject of your taxonomy", "From one level of its tree"},
+	{"Meaning", "About the same thing", "Argus finds it with an embedding model"},
+	{"Shared words", "The same telling words", "Argus finds it without a model"},
+	{"A field", "One value of the field", "Such as severity high"},
+}
+
+const (
+	clusterSame = "Patterns, pictures and measures work the same for all four"
+	clusterInto = "Look inside one subject or value, and choose again for its documents alone"
+)
+
+// clusterFrom shows the four things that topics can come from, and what is the same for all.
+func clusterFrom() *canvas {
+	c := draw.New(960, 430, "Topics come from subjects, meaning, words or a field, and all else is the same")
+	c.Text(30, 44, draw.Heading, "Topics come from")
+	c.Text(300, 44, draw.Heading, "A topic is then")
+	for i, s := range clusterSources {
+		y := 62 + float64(i)*72
+		b := c.Box(30, y, 200, 56, draw.Source, s[0])
+		t := c.Box(300, y, 340, 56, draw.Store, s[1], s[2])
+		c.Arrow("", b.Right(0), t.Left(0))
+		c.Rule(t.Right(0), pt{X: 700, Y: 198})
+	}
+	c.Box(700, 130, 230, 136, draw.Agent, clusterSame)
+	c.Box(30, 366, 900, 42, draw.Plain, clusterInto)
+	return c
+}
+
+// clusterFromPhone is clusterFrom for a phone.
+func clusterFromPhone(p *phone) {
+	p.Say(draw.Small, "Topics come from one of these. A topic is then what stands below it.")
+	for _, s := range clusterSources {
+		p.Box(draw.Source, s[0])
+		p.Down("")
+		p.Box(draw.Store, s[1], s[2])
+		p.Skip()
+	}
+	p.Box(draw.Agent, clusterSame)
+	p.Box(draw.Plain, clusterInto)
+}
+
 // clusterMeasure is a measure: its name, what it is, and what is good.
 var clusterMeasure = [3][3]string{
 	{"Spread inside", "From the centre to the documents, on average", "Lower is tighter"},

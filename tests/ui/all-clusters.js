@@ -154,6 +154,7 @@ person(async ({ page, here, open, check, snap, press, button, link, field, dialo
     d.canReadMeaning = true
     if (reading) d.reading = reading
   })
+  const ready = await pretend("**/*ClustersService/ListClusterSources", d => { delete d.sources.find(x => x.by === "BY_MEANING").missing })
   await open("clusters?topics=3")
   await check("it says how far the model is", () => page.getByText("has read 20 of 120 documents").isVisible())
   reading = { done: 60, total: 120, note: "The model did not answer." }
@@ -165,6 +166,7 @@ person(async ({ page, here, open, check, snap, press, button, link, field, dialo
   await press("Meaning")
   await check("topics can come from meaning", () => /by=meaning/.test(here()), here())
   await real()
+  await ready()
   const many = await pretend("**/*ClustersService/GetClusters", d => {
     if (!d.topics) return   // the answer to by meaning, which this service refuses without a model
     const t = d.topics[0], one = d.topics.flatMap(x => x.patterns || [])[0]
@@ -211,12 +213,15 @@ person(async ({ page, here, open, check, snap, press, button, link, field, dialo
 
   // ---- the map of one topic ----
   for (const [what, go] of [["a click", s => s.click()], ["a double click", s => s.dblclick()]]) {
-    await open("clusters?topics=2")
-    await page.locator(TOPIC).first().locator("a").first().click()
-    await page.locator(".cl-stats").waitFor()
-    const spot = page.locator(".cmap-topic, .cmap-dot").first()
-    await spot.waitFor()
-    await go(spot)
+    // One of the two topics may have single documents only.
+    for (const n of [0, 1]) {
+      await open("clusters?topics=2")
+      await page.locator(TOPIC).nth(n).locator("a").first().click()
+      await page.locator(".cl-stats").waitFor()
+      await page.locator(".cmap-topic, .cmap-dot").first().waitFor()
+      if (await count(".cmap-topic")) break
+    }
+    await go(page.locator(".cmap-topic").first())
     await check(`${what} on its map opens a pattern`, () => /^#\/clusters\/pattern/.test(here()), here())
   }
 

@@ -87,6 +87,9 @@ const (
 	// ClustersServiceGetClusterLevelsProcedure is the fully-qualified name of the ClustersService's
 	// GetClusterLevels RPC.
 	ClustersServiceGetClusterLevelsProcedure = "/argus.clusters.v1.ClustersService/GetClusterLevels"
+	// ClustersServiceListClusterSourcesProcedure is the fully-qualified name of the ClustersService's
+	// ListClusterSources RPC.
+	ClustersServiceListClusterSourcesProcedure = "/argus.clusters.v1.ClustersService/ListClusterSources"
 )
 
 // ClustersServiceClient is a client for the argus.clusters.v1.ClustersService service.
@@ -123,6 +126,9 @@ type ClustersServiceClient interface {
 	// GetClusterLevels compares numbers of topics: how clearly the topics stand apart with each, and which topics split
 	// or join from one number to the next.
 	GetClusterLevels(context.Context, *connect.Request[v1.GetClusterLevelsRequest]) (*connect.Response[v1.ClusterLevels], error)
+	// ListClusterSources says what the documents of a namespace can be grouped by: their meaning, their words, a field
+	// they carry, or the subjects of a taxonomy.
+	ListClusterSources(context.Context, *connect.Request[v1.ListClusterSourcesRequest]) (*connect.Response[v1.ListClusterSourcesResponse], error)
 }
 
 // NewClustersServiceClient constructs a client for the argus.clusters.v1.ClustersService service.
@@ -220,25 +226,32 @@ func NewClustersServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithSchema(clustersServiceMethods.ByName("GetClusterLevels")),
 			connect.WithClientOptions(opts...),
 		),
+		listClusterSources: connect.NewClient[v1.ListClusterSourcesRequest, v1.ListClusterSourcesResponse](
+			httpClient,
+			baseURL+ClustersServiceListClusterSourcesProcedure,
+			connect.WithSchema(clustersServiceMethods.ByName("ListClusterSources")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // clustersServiceClient implements ClustersServiceClient.
 type clustersServiceClient struct {
-	getClusters      *connect.Client[v1.GetClustersRequest, v1.Clusters]
-	getCluster       *connect.Client[v1.GetClusterRequest, v1.Cluster]
-	pinCluster       *connect.Client[v1.PinClusterRequest, v1.Pin]
-	unpinCluster     *connect.Client[v1.UnpinClusterRequest, v1.UnpinClusterResponse]
-	changePin        *connect.Client[v1.ChangePinRequest, v1.Pin]
-	readPattern      *connect.Client[v1.ReadPatternRequest, v1.Pin]
-	findClusters     *connect.Client[v1.FindClustersRequest, v1.FindClustersResponse]
-	explainCluster   *connect.Client[v1.ExplainClusterRequest, v1.Explanation]
-	checkClusters    *connect.Client[v1.CheckClustersRequest, v1.CheckClustersResponse]
-	regroupClusters  *connect.Client[v1.RegroupClustersRequest, v1.RegroupClustersResponse]
-	getClusterNews   *connect.Client[v1.GetClusterNewsRequest, v1.ClusterNews]
-	getClusterMap    *connect.Client[v1.GetClusterMapRequest, v1.ClusterMap]
-	getClusterGrowth *connect.Client[v1.GetClusterGrowthRequest, v1.ClusterGrowth]
-	getClusterLevels *connect.Client[v1.GetClusterLevelsRequest, v1.ClusterLevels]
+	getClusters        *connect.Client[v1.GetClustersRequest, v1.Clusters]
+	getCluster         *connect.Client[v1.GetClusterRequest, v1.Cluster]
+	pinCluster         *connect.Client[v1.PinClusterRequest, v1.Pin]
+	unpinCluster       *connect.Client[v1.UnpinClusterRequest, v1.UnpinClusterResponse]
+	changePin          *connect.Client[v1.ChangePinRequest, v1.Pin]
+	readPattern        *connect.Client[v1.ReadPatternRequest, v1.Pin]
+	findClusters       *connect.Client[v1.FindClustersRequest, v1.FindClustersResponse]
+	explainCluster     *connect.Client[v1.ExplainClusterRequest, v1.Explanation]
+	checkClusters      *connect.Client[v1.CheckClustersRequest, v1.CheckClustersResponse]
+	regroupClusters    *connect.Client[v1.RegroupClustersRequest, v1.RegroupClustersResponse]
+	getClusterNews     *connect.Client[v1.GetClusterNewsRequest, v1.ClusterNews]
+	getClusterMap      *connect.Client[v1.GetClusterMapRequest, v1.ClusterMap]
+	getClusterGrowth   *connect.Client[v1.GetClusterGrowthRequest, v1.ClusterGrowth]
+	getClusterLevels   *connect.Client[v1.GetClusterLevelsRequest, v1.ClusterLevels]
+	listClusterSources *connect.Client[v1.ListClusterSourcesRequest, v1.ListClusterSourcesResponse]
 }
 
 // GetClusters calls argus.clusters.v1.ClustersService.GetClusters.
@@ -311,6 +324,11 @@ func (c *clustersServiceClient) GetClusterLevels(ctx context.Context, req *conne
 	return c.getClusterLevels.CallUnary(ctx, req)
 }
 
+// ListClusterSources calls argus.clusters.v1.ClustersService.ListClusterSources.
+func (c *clustersServiceClient) ListClusterSources(ctx context.Context, req *connect.Request[v1.ListClusterSourcesRequest]) (*connect.Response[v1.ListClusterSourcesResponse], error) {
+	return c.listClusterSources.CallUnary(ctx, req)
+}
+
 // ClustersServiceHandler is an implementation of the argus.clusters.v1.ClustersService service.
 type ClustersServiceHandler interface {
 	// GetClusters groups the current documents of a namespace, and says how good the groups are.
@@ -345,6 +363,9 @@ type ClustersServiceHandler interface {
 	// GetClusterLevels compares numbers of topics: how clearly the topics stand apart with each, and which topics split
 	// or join from one number to the next.
 	GetClusterLevels(context.Context, *connect.Request[v1.GetClusterLevelsRequest]) (*connect.Response[v1.ClusterLevels], error)
+	// ListClusterSources says what the documents of a namespace can be grouped by: their meaning, their words, a field
+	// they carry, or the subjects of a taxonomy.
+	ListClusterSources(context.Context, *connect.Request[v1.ListClusterSourcesRequest]) (*connect.Response[v1.ListClusterSourcesResponse], error)
 }
 
 // NewClustersServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -438,6 +459,12 @@ func NewClustersServiceHandler(svc ClustersServiceHandler, opts ...connect.Handl
 		connect.WithSchema(clustersServiceMethods.ByName("GetClusterLevels")),
 		connect.WithHandlerOptions(opts...),
 	)
+	clustersServiceListClusterSourcesHandler := connect.NewUnaryHandler(
+		ClustersServiceListClusterSourcesProcedure,
+		svc.ListClusterSources,
+		connect.WithSchema(clustersServiceMethods.ByName("ListClusterSources")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/argus.clusters.v1.ClustersService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case ClustersServiceGetClustersProcedure:
@@ -468,6 +495,8 @@ func NewClustersServiceHandler(svc ClustersServiceHandler, opts ...connect.Handl
 			clustersServiceGetClusterGrowthHandler.ServeHTTP(w, r)
 		case ClustersServiceGetClusterLevelsProcedure:
 			clustersServiceGetClusterLevelsHandler.ServeHTTP(w, r)
+		case ClustersServiceListClusterSourcesProcedure:
+			clustersServiceListClusterSourcesHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -531,4 +560,8 @@ func (UnimplementedClustersServiceHandler) GetClusterGrowth(context.Context, *co
 
 func (UnimplementedClustersServiceHandler) GetClusterLevels(context.Context, *connect.Request[v1.GetClusterLevelsRequest]) (*connect.Response[v1.ClusterLevels], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.clusters.v1.ClustersService.GetClusterLevels is not implemented"))
+}
+
+func (UnimplementedClustersServiceHandler) ListClusterSources(context.Context, *connect.Request[v1.ListClusterSourcesRequest]) (*connect.Response[v1.ListClusterSourcesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.clusters.v1.ClustersService.ListClusterSources is not implemented"))
 }

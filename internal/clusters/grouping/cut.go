@@ -27,7 +27,8 @@ type Group struct {
 	Measures
 }
 
-// Cut groups the leaves whose mean distance is at most a value. The largest group comes first.
+// Cut groups the leaves whose mean distance is at most a value. The largest group comes first. Leaves of different
+// parts are never in one group.
 func (f *Forest) Cut(distance float64) []Group {
 	m := &measuring{f: f, of: make([]int, len(f.Leaves)), next: make([]float64, len(f.Leaves))}
 	s := newSets(len(f.b.families))
@@ -36,17 +37,25 @@ func (f *Forest) Cut(distance float64) []Group {
 			s.join(j.a, j.b)
 		}
 	}
-	at := make([]int, len(s))
-	for i, x := range f.b.families {
-		if len(x.leaves) == 0 {
+	size := make([]int, len(s))
+	for i := range s {
+		size[s.of(i)]++
+	}
+	at := map[[2]int]int{}
+	for _, x := range f.blocks {
+		r := s.of(x.family)
+		if size[r] == 1 {
+			m.split(x, float32(distance))
 			continue
 		}
-		if r := s.of(i); r != i {
-			m.put(at[r], f.first[i], len(x.leaves))
-			continue
+		g, ok := at[[2]int{x.part, r}]
+		if !ok {
+			g = m.open(x.n)
+			at[[2]int{x.part, r}] = g
 		}
-		at[i] = len(m.groups)
-		m.split(x, f.first[i], float32(distance))
+		for l := x.first; l < x.first+x.n; l++ {
+			m.put(g, l)
+		}
 	}
 	m.all()
 	return sorted(m.groups)
@@ -81,29 +90,41 @@ type measuring struct {
 	next   []float64 // the distance of each leaf to the nearest other group
 }
 
-// put adds leaves that follow each other to a group.
-func (m *measuring) put(group, first, n int) {
-	for l := first; l < first+n; l++ {
-		m.of[l] = group
-		m.groups[group].Leaves = append(m.groups[group].Leaves, l)
-	}
+// open starts a group that will have about n leaves.
+func (m *measuring) open(n int) int {
+	m.groups = append(m.groups, Group{Leaves: make([]int, 0, n)})
+	return len(m.groups) - 1
 }
 
-// split adds the groups that the tree of a family falls into at a distance.
-func (m *measuring) split(x *family, first int, distance float32) {
-	s := newSets(len(x.leaves))
-	for _, j := range x.joints {
+// put adds a leaf to a group.
+func (m *measuring) put(group, leaf int) {
+	m.of[leaf] = group
+	m.groups[group].Leaves = append(m.groups[group].Leaves, leaf)
+}
+
+// split adds the groups that the tree of a family falls into at a distance, of those leaves that a block has.
+func (m *measuring) split(x block, distance float32) {
+	if x.n == 1 {
+		m.put(m.open(1), x.first)
+		return
+	}
+	f := m.f.b.families[x.family]
+	s := newSets(len(f.leaves))
+	for _, j := range f.joints {
 		if j.at > distance {
 			break
 		}
 		s.join(j.a, j.b)
 	}
-	for _, in := range s.groups() {
-		g := len(m.groups)
-		m.groups = append(m.groups, Group{Leaves: make([]int, 0, len(in))})
-		for _, l := range in {
-			m.put(g, first+l, 1)
+	at := map[int]int{}
+	for l := x.first; l < x.first+x.n; l++ {
+		r := s.of(m.f.Leaves[l].at)
+		g, ok := at[r]
+		if !ok {
+			g = m.open(1)
+			at[r] = g
 		}
+		m.put(g, l)
 	}
 }
 
@@ -111,7 +132,7 @@ func (m *measuring) split(x *family, first int, distance float32) {
 func (m *measuring) all() {
 	each(len(m.groups), func(i int) { m.middle(&m.groups[i]) })
 	m.across()
-	each(len(m.f.b.families), m.within)
+	each(len(m.f.blocks), m.within)
 	each(len(m.groups), func(i int) { m.separation(&m.groups[i]) })
 }
 
@@ -154,56 +175,67 @@ func (m *measuring) middle(g *Group) {
 	}
 }
 
-// within compares the groups that a family falls into. After it, next holds for each leaf how much farther the nearest
+// within compares the groups that a block falls into. After it, next holds for each leaf how much farther the nearest
 // other group is, as a silhouette.
 func (m *measuring) within(i int) {
-	x, first := m.f.b.families[i], m.f.first[i]
+	x := m.f.blocks[i]
 	var gs []int
-	if len(x.leaves) == 0 {
-		return
-	}
-	outside := m.groups[m.of[first]].Gap
-	for l := range x.leaves {
-		if g := m.of[first+l]; m.groups[g].Medoid == first+l {
+	outside := m.groups[m.of[x.first]].Gap
+	for l := x.first; l < x.first+x.n; l++ {
+		if g := m.of[l]; m.groups[g].Medoid == l {
 			gs = append(gs, g)
 		}
 	}
-	for l := range x.leaves {
-		own, other := m.of[first+l], outside
+	for l := x.first; l < x.first+x.n; l++ {
+		own, other := m.of[l], outside
 		for _, g := range gs {
 			if g == own {
 				continue
 			}
-			d := float64(x.between(l, m.groups[g].Medoid-first))
+			d := m.f.Between(l, m.groups[g].Medoid)
 			other = min(other, d)
-			if o := &m.groups[own]; o.Medoid == first+l && d < o.Gap {
+			if o := &m.groups[own]; o.Medoid == l && d < o.Gap {
 				o.Gap, o.Nearest = d, g
 			}
 		}
-		m.next[first+l] = silhouette(m.next[first+l], other)
+		m.next[l] = silhouette(m.next[l], other)
 	}
 }
 
-// across compares groups of families that are related.
+// across compares groups of families that are related, those of one part with each other.
 func (m *measuring) across() {
-	for i, x := range m.f.b.families {
-		if len(x.leaves) == 0 {
+	first := make([]int, len(m.f.b.families))
+	for from := 0; from < len(m.f.blocks); {
+		to := from
+		for ; to < len(m.f.blocks) && m.f.blocks[to].part == m.f.blocks[from].part; to++ {
+			first[m.f.blocks[to].family] = m.f.blocks[to].first + 1
+		}
+		for _, x := range m.f.blocks[from:to] {
+			m.related(x, first)
+		}
+		for _, x := range m.f.blocks[from:to] {
+			first[x.family] = 0
+		}
+		from = to
+	}
+}
+
+// related compares the group of a block with those of the related families. first has one more than the first leaf of
+// each family in the part, 0 for a family that is not in it.
+func (m *measuring) related(x block, first []int) {
+	for _, r := range m.f.b.families[x.family].by {
+		if first[r.to] == 0 {
 			continue
 		}
-		for _, r := range x.by {
-			if len(m.f.b.families[r.to].leaves) == 0 {
-				continue
-			}
-			a, b, d := m.of[m.f.first[i]], m.of[m.f.first[r.to]], float64(r.at)
-			if a == b {
-				continue
-			}
-			if g := &m.groups[a]; d < g.Gap {
-				g.Gap, g.Nearest = d, b
-			}
-			if g := &m.groups[b]; d < g.Gap {
-				g.Gap, g.Nearest = d, a
-			}
+		a, b, d := m.of[x.first], m.of[first[r.to]-1], float64(r.at)
+		if a == b {
+			continue
+		}
+		if g := &m.groups[a]; d < g.Gap {
+			g.Gap, g.Nearest = d, b
+		}
+		if g := &m.groups[b]; d < g.Gap {
+			g.Gap, g.Nearest = d, a
 		}
 	}
 }

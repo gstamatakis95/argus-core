@@ -104,6 +104,8 @@ type Service struct {
 	Embedder func(ctx context.Context) (index.Embedder, error)
 	// Fields makes facts of patterns.
 	Fields Fields
+	// Labels are the groups that documents are in already: the values of fields, and the subjects of taxonomies.
+	Labels []Labels
 	// LLM is the language model of the steps that may ask one, nil without one.
 	LLM llmgateway.Generator
 

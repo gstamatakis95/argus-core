@@ -35,7 +35,7 @@ func (s *Service) Growth(ctx context.Context, sc scope.Scope, m *pb.GetClusterGr
 		var in []int
 		days := false
 		for i, d := range x.c.docs {
-			if d.id == "" {
+			if x.c.leaf(i) < 0 {
 				continue
 			}
 			row, ok := of(x.holding(pb.Kind_KIND_PATTERN, i))

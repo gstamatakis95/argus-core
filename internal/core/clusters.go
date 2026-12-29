@@ -22,6 +22,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/records"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/taxonomies"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 )
 
@@ -36,7 +37,8 @@ func (d *Domains) openClusters(ctx context.Context, o Options) error {
 		return err
 	}
 	d.Clusters = &clusters.Service{Home: st, Jobs: d.Jobs, Docs: d.Docs, Graph: clusterGraph{d},
-		Fields: patternFields{d}, Embedder: d.meaning, LLM: d.Gen}
+		Fields: patternFields{d}, Embedder: d.meaning, LLM: d.Gen,
+		Labels: []clusters.Labels{subjectLabels{d}, clusters.ByField{Docs: d.Docs}}}
 	return nil
 }
 
@@ -490,4 +492,82 @@ func (p patternFields) Keep(ctx context.Context, sc scope.Scope, kind string, do
 // Drop forgets the kind.
 func (p patternFields) Drop(ctx context.Context, sc scope.Scope, kind string) error {
 	return p.d.Records.Drop(ctx, sc, kind)
+}
+
+// subjectLabels are the subjects of the taxonomies as groups for the clusters.
+type subjectLabels struct{ d *Domains }
+
+// By is the subject.
+func (subjectLabels) By() pb.By { return pb.By_BY_SUBJECT }
+
+// Choices are the taxonomies that have subjects, the one with the most filed documents first.
+func (l subjectLabels) Choices(ctx context.Context) ([]*pb.Choice, error) {
+	all, err := l.d.Taxonomies.All(ctx, scope.Of(ctx))
+	if err != nil {
+		return nil, err
+	}
+	var out []*pb.Choice
+	for _, t := range all.Taxonomies {
+		if t.SubjectCount == 0 {
+			continue
+		}
+		c := &pb.Choice{Of: t.Id, Name: t.Name, About: t.Purpose, Groups: t.SubjectCount,
+			Levels: max(1, t.Measures.GetLevels())}
+		if t.Documents > 0 {
+			c.Share = float64(t.Filed) / float64(t.Documents)
+		}
+		out = append(out, c)
+	}
+	slices.SortStableFunc(out, func(a, b *pb.Choice) int { return cmp.Compare(b.Share, a.Share) })
+	return out, nil
+}
+
+// Tree reads the subjects of a taxonomy.
+func (l subjectLabels) Tree(ctx context.Context, of string) (*clusters.Tree, error) {
+	all, err := l.d.Taxonomies.All(ctx, scope.Of(ctx))
+	if err != nil {
+		return nil, err
+	}
+	for _, t := range all.Taxonomies {
+		if t.Id != of {
+			continue
+		}
+		tree, version, err := l.d.Taxonomies.Tree(ctx, scope.Of(ctx), of)
+		if err != nil {
+			return nil, err
+		}
+		out := &clusters.Tree{Name: t.Name, Version: version}
+		for _, s := range tree.Subjects {
+			out.Groups = append(out.Groups, clusters.Label{ID: s.ID, Parent: s.Parent, Name: s.Label,
+				About: s.Definition})
+		}
+		return out, nil
+	}
+	return nil, clusters.Refused("there is no taxonomy " + of + " any more")
+}
+
+// Changed reads the documents that were filed. A document counts under one subject: where a person put it, else where
+// it fits best.
+func (l subjectLabels) Changed(ctx context.Context, of, after string, limit int) ([]clusters.Labelled, string, bool,
+	error) {
+	filed, next, err := l.d.Taxonomies.FiledAfter(ctx, scope.Of(ctx), of, after, limit)
+	if err != nil {
+		return nil, "", false, err
+	}
+	out := make([]clusters.Labelled, len(filed))
+	for i, f := range filed {
+		out[i].Doc = f.DocID
+		if len(f.Places) > 0 {
+			out[i].Label = slices.MaxFunc(f.Places, func(a, b taxonomies.FiledPlace) int {
+				if a.ByPerson != b.ByPerson {
+					if a.ByPerson {
+						return 1
+					}
+					return -1
+				}
+				return cmp.Compare(a.Score, b.Score)
+			}).Subject
+		}
+	}
+	return out, next, len(filed) > 0, nil
 }

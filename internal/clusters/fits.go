@@ -38,6 +38,9 @@ type fit struct {
 func (x *sight) fitOf(ctx context.Context, g *grouped, topics int) (*fit, error) {
 	c := x.c
 	key := fmt.Sprintf("%s %d %s", foundBy(g.from), topics, c.chosen)
+	if g.inside.on {
+		key += fmt.Sprintf(" in %d %s %s", g.inside.by, g.inside.of, g.inside.label)
+	}
 	if g.from == pb.By_BY_MEANING {
 		key += " " + c.model
 	}

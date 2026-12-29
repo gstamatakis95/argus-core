@@ -39,7 +39,7 @@ const (
 func (s *Service) know(ctx context.Context, st *store.Store, c *corpus, model string) error {
 	if c.model != model {
 		c.model, c.dims, c.read = model, 0, map[string]grouping.Vector{}
-		clear(c.views)
+		c.forget()
 		return pages(ctx, st, vectors, expr.Eq("model", model), c.learn)
 	}
 	for some := range slices.Chunk(c.unread(), pageSize) {
@@ -71,7 +71,7 @@ func (c *corpus) learn(rows []store.Row) error {
 		}
 		if len(v.Small) == c.dims && c.read[c.docs[i].id].Empty() {
 			c.read[c.docs[i].id] = v
-			clear(c.views)
+			c.forget()
 		}
 	}
 	return nil
@@ -81,12 +81,9 @@ func (c *corpus) learn(rows []store.Row) error {
 // go to the topic whose wording is the closest until they are read too.
 func enough(r *pb.Reading) bool { return r == nil || 10*(r.Total-r.Done) <= r.Total }
 
-// ready brings what the model read up to date for a view by meaning. While documents are missing, it has them read
+// ready brings what the model read up to date. While documents are missing, it has them read
 // and tells how far that is.
-func (s *Service) ready(ctx context.Context, st *store.Store, c *corpus, v view, model string) (*pb.Reading, error) {
-	if v.by != pb.By_BY_MEANING {
-		return nil, nil
-	}
+func (s *Service) ready(ctx context.Context, st *store.Store, c *corpus, model string) (*pb.Reading, error) {
 	if err := s.know(ctx, st, c, model); err != nil {
 		return nil, err
 	}

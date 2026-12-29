@@ -136,14 +136,17 @@ func (x *sight) topicMisfits() []*suspect {
 		}
 		far, texts := make([]float64, len(d.Points)), make([]int, len(d.Points))
 		for i, p := range d.Points {
-			far[i], texts[i] = 1-x.g.points.Vectors[p].Dot(d.Centre), x.g.points.Texts[p]
+			far[i], texts[i] = d.Spread, x.g.points.Texts[p]
+			if v := x.g.points.Vectors[p]; !v.Empty() {
+				far[i] = 1 - v.Dot(d.Centre)
+			}
 		}
 		at, strength := outliers(far, texts)
 		if len(at) == 0 {
 			continue
 		}
-		s := suspected(pb.Advice_ADVICE_MISFIT, pb.Kind_KIND_TOPIC, t, strength, "Much farther from the middle of the "+
-			"topic than its other documents: %.2f, and those are at %.2f on average.", far[at[0]], d.Spread)
+		s := suspected(pb.Advice_ADVICE_MISFIT, pb.Kind_KIND_TOPIC, t, strength, "Much farther from the middle than "+
+			"its other documents: %.2f, and those are at %.2f on average.", far[at[0]], d.Spread)
 		for _, i := range at {
 			s.misfits = append(s.misfits, x.c.central(x.c.base[d.Points[i]]))
 		}

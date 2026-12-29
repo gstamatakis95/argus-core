@@ -19,6 +19,8 @@ What changes from one version to the next. The newest is on top. Until 1.0 a new
 - `argus load` refuses an entry that the database can never store and goes on, where it used to stop.
 - **Records that name each other are linked.** A ticket with the `customer_id` C-100 leads to the customer record with that id, and not to a thing called C-100. Argus finds such fields by comparing the values, and you can set them on the page of a kind. See [the guide](docs/pages/records.html#records-that-name-each-other).
 - A kind of record is no longer stuck when the class of one of its things gets another name.
+- **Choose where topics come from**: the subjects of a taxonomy, the meaning of the texts, the words they share, or a field that the documents carry, such as severity. When a taxonomy has filed most of the documents, its subjects come first. The number of topics is then a level of its tree.
+- **Look inside one group**: a subject or a value of a field can be grouped again on its own, by any of these.
 
 ## v0.3.0
 

@@ -45,6 +45,9 @@ type sight struct {
 	reading *pb.Reading
 	current int // all documents, when some are not taken in yet
 	pins    []store.Row
+	from    source
+	whole   *corpus         // all documents, of which c may have some
+	read    map[string]bool // the choices whose labels were brought up to date for this look
 }
 
 // see groups the documents of a scope the way a view asks for, and runs a piece of work on that.
@@ -58,7 +61,10 @@ func (s *Service) see(ctx context.Context, sc scope.Scope, m *pb.View,
 	if err != nil {
 		return err
 	}
-	v, err := viewOf(m, model != "")
+	if m, err = s.usual(ctx, m); err != nil {
+		return err
+	}
+	v, err := s.viewOf(m, model != "")
 	if err != nil {
 		return err
 	}
@@ -78,19 +84,46 @@ func (x *sight) look(ctx context.Context, v view, do func(ctx context.Context, x
 		return err
 	}
 	return s.withCorpus(ctx, st, func(c *corpus) error {
-		x.c = c
-		if x.reading, err = s.ready(ctx, st, c, v, x.model); err != nil {
+		x.c, x.whole, x.from, x.read = c, c, s.sourceOf(v.by, x.model != ""), map[string]bool{}
+		by, err := x.prepare(ctx, v)
+		if err != nil {
 			return err
-		}
-		by := v.by
-		if !enough(x.reading) {
-			by = pb.By_BY_WORDS
 		}
 		if x.g, err = x.group(ctx, v, by); err != nil {
 			return err
 		}
 		return do(ctx, x)
 	})
+}
+
+// prepare reads what the source of a view needs, picks the documents that the view is about, and tells what they are
+// compared by, which is words while the model is still reading.
+func (x *sight) prepare(ctx context.Context, v view) (pb.By, error) {
+	by := x.from.vectors()
+	if by == pb.By_BY_MEANING {
+		reading, err := x.s.ready(ctx, x.st, x.c, x.model)
+		if err != nil {
+			return by, err
+		}
+		if !enough(reading) {
+			by = pb.By_BY_WORDS
+		}
+		if !x.from.given() {
+			x.reading = reading
+		}
+	}
+	if !x.from.given() && !v.inside.on {
+		return by, nil
+	}
+	c, reading, err := x.divided(ctx, v, x.from.given())
+	if err != nil {
+		return by, err
+	}
+	x.c = c
+	if reading != nil {
+		x.reading = reading
+	}
+	return by, nil
 }
 
 // catchUp takes in new documents for a moment. When that is not enough, a job goes on, and the answer is about the
@@ -121,7 +154,8 @@ func (s *Service) All(ctx context.Context, sc scope.Scope, v *pb.View) (*pb.Clus
 // all writes every topic with its patterns.
 func (x *sight) all(ctx context.Context) (*pb.Clusters, error) {
 	g := x.g
-	out := &pb.Clusters{Documents: count(len(x.c.at)), LeftOut: count(max(0, x.current-len(x.c.at))),
+	out := &pb.Clusters{Documents: count(x.c.count()), LeftOut: count(max(0, x.current-len(x.whole.at))),
+		AllDocuments:    count(x.whole.count()),
 		SuggestedTopics: count(g.suggested), CanReadMeaning: x.model != "", Reading: x.reading,
 		View: g.message(), CanName: x.s.canName(ctx)}
 	inTopic, lists := make([]*pb.Topic, len(g.topics)), []int{}
@@ -134,6 +168,7 @@ func (x *sight) all(ctx context.Context) (*pb.Clusters, error) {
 		}
 		topics.add(d.Measures, d.Texts)
 	}
+	x.label(out, inTopic)
 	for i, p := range g.patterns {
 		t := inTopic[g.topicOf[i]]
 		switch {
@@ -171,6 +206,21 @@ func (x *sight) all(ctx context.Context) (*pb.Clusters, error) {
 	out.Topics, out.TopicMeasures, out.PatternMeasures = inTopic, topics.measures(), patterns.measures()
 	out.Pins, err = x.s.pinsOf(ctx, x.st, x.pins)
 	return out, err
+}
+
+// label says what the groups are called that are there already.
+func (x *sight) label(out *pb.Clusters, topics []*pb.Topic) {
+	if v := x.g.view; x.from.given() {
+		l := x.whole.labels[labelsKey(v.by, v.of)]
+		out.OfName, out.Levels = l.tree.Name, count(l.levels(v.below()))
+	}
+	if v := x.g.inside; v.on {
+		l := x.whole.labels[labelsKey(v.by, v.of)]
+		out.InsideName = piled{Label: l.group(v.label), rest: restOf(v.label)}.named(v.by)
+	}
+	for t, p := range x.g.piles {
+		topics[t].Name, topics[t].Summary, topics[t].Label, topics[t].Rest = p.named(x.g.by), p.About, p.ID, p.rest
+	}
 }
 
 // pattern fills in a pattern.
@@ -226,7 +276,7 @@ func (x *sight) find(id string) (pb.Kind, int, error) {
 	if doc == id {
 		kind, doc = pb.Kind_KIND_TOPIC, strings.TrimPrefix(id, topicID)
 	}
-	at, ok := x.c.at[doc]
+	at, ok := x.c.doc(doc)
 	if doc == id || !ok {
 		return 0, 0, refuse(errNotFound, "there is no cluster %s. Clusters change with the documents, so look again",
 			id)
@@ -241,12 +291,15 @@ func (x *sight) holding(kind pb.Kind, doc int) int {
 
 // pinOf is the pin of a cluster: one of its kind whose central document it holds.
 func (x *sight) pinOf(kind pb.Kind, i int) string {
+	if kind == pb.Kind_KIND_TOPIC && x.c.split != nil {
+		return ""
+	}
 	for _, r := range x.pins {
 		if kindIn(r) != kind {
 			continue
 		}
 		for _, d := range append(strings.Fields(store.Str(r, "also")), store.Str(r, "central")) {
-			if at, ok := x.c.at[d]; ok && x.holding(kind, at) == i {
+			if at, ok := x.c.doc(d); ok && x.holding(kind, at) == i {
 				return store.Str(r, "id")
 			}
 		}
@@ -306,6 +359,9 @@ func (x *sight) nameOf(ctx context.Context, kind pb.Kind, i int) (string, error)
 
 // called is what a topic is called, and the sentence a model wrote about it.
 func (x *sight) called(ctx context.Context, t int) (name, summary string, err error) {
+	if x.g.piles != nil {
+		return x.g.piles[t].named(x.g.by), x.g.piles[t].About, nil
+	}
 	name = topicName(x.g.words[t])
 	k, _, err := x.names(ctx)
 	if err != nil || k == nil {
@@ -351,14 +407,17 @@ func (x *sight) one(ctx context.Context, kind pb.Kind, i, offset, limit int) (*p
 	}
 	in := x.within(kind, i)
 	out := &pb.Cluster{Kind: kind, Name: name, Documents: count(len(in)), PinId: x.pinOf(kind, i),
-		CanAsk: x.s.canAsk(ctx, ExplainStep), OfAll: count(len(x.c.at))}
+		CanAsk: x.s.canAsk(ctx, ExplainStep), OfAll: count(x.c.count()), View: x.g.message()}
 	var fixed map[int32]bool
 	if kind == pb.Kind_KIND_TOPIC {
 		out.Id, out.Words, out.Measures = x.topicID(i), x.g.words[i], measures(x.g.topics[i].Measures)
 		if _, out.Summary, err = x.called(ctx, i); err != nil {
 			return nil, err
 		}
-		for _, w := range x.c.forest.Telling(x.leavesOf(i), x.c.df, len(x.c.at), mostTelling) {
+		if x.g.piles != nil {
+			out.Label, out.Rest = x.g.piles[i].ID, x.g.piles[i].rest
+		}
+		for _, w := range x.c.forest.Telling(x.leavesOf(i), x.c.df, x.c.count(), mostTelling) {
 			out.Telling = append(out.Telling, &pb.Word{Text: w.Text, Documents: count(int(w.In)),
 				Everywhere: count(int(w.All))})
 		}
