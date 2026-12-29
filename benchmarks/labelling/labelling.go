@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 	"sync/atomic"
 
 	"google.golang.org/protobuf/proto"
@@ -138,7 +139,7 @@ func (o Options) one(ctx context.Context, s set) (M, M, error) {
 		if err != nil {
 			return fmt.Errorf("%s: %w", name, err)
 		}
-		o.Log(fmt.Sprintf("%s, %s: %d of %d groups, %v", s.name, name, len(names), p.groups(), h))
+		o.Log(fmt.Sprintf("%s, %s: %d of %d groups, %v", s.name, name, len(names)-1, p.groups(), h))
 		heads[name], found[name] = h, names
 		return nil
 	}
@@ -285,8 +286,8 @@ func (p *place) label(ctx context.Context, ask *pb.StartLabellingRequest) (*pb.V
 	return &pb.View{By: pb.By_BY_LABEL, Of: l.Id}, nil
 }
 
-// score reads every topic of a view and compares them with what people said. For labels of two levels the narrow ones
-// are compared with the narrow groups, and the broad ones with the broad groups.
+// score reads every topic of a view and compares them with what people said. Labels can have two levels: the broad
+// ones are compared with the broad groups, and both with the narrow groups.
 func (p *place) score(ctx context.Context, v *pb.View) (M, []string, error) {
 	all, err := p.Clusters.All(ctx, scope.Default, v)
 	if err != nil {
@@ -296,7 +297,7 @@ func (p *place) score(ctx context.Context, v *pb.View) (M, []string, error) {
 	if all.Levels > 1 {
 		low.Level = all.Levels
 	}
-	top, _, err := p.topics(ctx, v)
+	top, first, err := p.topics(ctx, v)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -309,11 +310,13 @@ func (p *place) score(ctx context.Context, v *pb.View) (M, []string, error) {
 		broad[id], narrow[id] = t.Broad, t.Narrow
 	}
 	out := M{"filed": metrics.Round(float64(len(fine))/float64(len(p.order)), 4),
-		"narrow": metrics.BCubed(fine, narrow, p.order)["f1"], "right": metrics.Round(p.matched(fine, narrow), 4)}
+		"narrow": metrics.BCubed(fine, narrow, p.order)["f1"], "right": metrics.Round(p.matched(fine, narrow), 4),
+		"narrow_top": metrics.BCubed(top, narrow, p.order)["f1"]}
 	if broad[p.order[0]] != "" {
 		out["broad"] = metrics.BCubed(top, broad, p.order)["f1"]
 	}
-	return out, names, nil
+	return out, append([]string{fmt.Sprintf("%d groups at the top: %s", len(first), strings.Join(first, "; "))},
+		names...), nil
 }
 
 // topics are the topic of each document, without those that no topic fits, and the names of the topics.

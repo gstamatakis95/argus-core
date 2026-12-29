@@ -201,6 +201,22 @@ func TestLabelDocuments(t *testing.T) {
 	l.want(l.grouped("GetClusters", `{"view":`+view+`}`, got) != 200, "a labelling that is gone")
 }
 
+// TestLabelsAsManyAsWanted puts the small labels under the largest ones when the model leaves more than were asked for.
+func TestLabelsAsManyAsWanted(t *testing.T) {
+	d, srv := serve(t)
+	l := client{t: t, d: d, srv: srv}
+	l.tickets()
+	l.tags(&tagger{words: map[string]string{"Access": "Wrong password", "ackup": "Disk full", "Parking": "No room",
+		"Disk full": "Wrong password"}, tidy: `{"groups":[]}`})
+	x := l.labels(l.starts(`{"groups":1,"everyDocument":true,"maxCalls":9}`).Id)
+	l.want(x.State == pb.LabellingState_LABELLING_STATE_DONE, "%v", x)
+	top := l.clusters(fmt.Sprintf(`{"by":"BY_LABEL","of":%q}`, x.Id))
+	l.want(piles(top) == "Wrong password 9, No label fits 1, No room 1" ||
+		piles(top) == "Wrong password 9, No room 1, No label fits 1", "%s", piles(top))
+	low := l.clusters(fmt.Sprintf(`{"by":"BY_LABEL","of":%q,"level":2}`, x.Id))
+	l.want(strings.Contains(piles(low), "Wrong password 5, Disk full 4"), "%s", piles(low))
+}
+
 // TestLabellingEnds stops at the most calls, when the model does not answer and when somebody says so.
 func TestLabellingEnds(t *testing.T) {
 	d, srv := serve(t)

@@ -32,6 +32,9 @@ func (x *labelRun) tidy(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if all, err = x.fold(ctx, all, shown, documents); err != nil {
+		return err
+	}
 	return x.st.InTx(ctx, func(ctx context.Context) error {
 		if err := x.regroup(ctx, shown, all); err != nil {
 			return err
@@ -39,6 +42,78 @@ func (x *labelRun) tidy(ctx context.Context) error {
 		x.grown, x.seq = false, x.seq+1
 		return x.count(ctx, store.Row{"grown": false, "seq": x.seq})
 	})
+}
+
+// foldAt is how many labels one call puts under broader ones.
+const foldAt = 40
+
+// fold brings the labels closer to the number that a person wants. Where a model leaves many more, the largest stay
+// and each of the others is put under the one of them that fits, as a document would be. One that fits none stays.
+func (x *labelRun) fold(ctx context.Context, all []bundle, shown []pooled, documents []int) ([]bundle, error) {
+	tops := topsOf(all, shown)
+	if x.w.Groups == 0 || len(tops) <= x.w.Groups+x.w.Groups/4 {
+		return all, nil
+	}
+	size := func(b bundle) int {
+		n := 0
+		for _, l := range b.Labels {
+			n += documents[l-1]
+		}
+		return n
+	}
+	slices.SortStableFunc(tops, func(a, b bundle) int { return cmp.Compare(size(b), size(a)) })
+	kept, rest := tops[:x.w.Groups], tops[x.w.Groups:]
+	kept = slices.Clip(kept)
+	var alone []bundle
+	labels := make([]tag, len(kept))
+	for i, b := range kept {
+		labels[i] = b.tag
+	}
+	for some := range slices.Chunk(rest, foldAt) {
+		texts := make([]string, len(some))
+		for i, b := range some {
+			texts[i] = b.Name + "\n" + b.About
+		}
+		if err := x.spend(); err != nil {
+			return nil, err
+		}
+		found, err := x.how.Sort(ctx, x.w, labels, texts)
+		if err != nil {
+			return nil, err
+		}
+		for i, b := range some {
+			if to := found[i].Label; to > 0 {
+				kept[to-1].Labels = append(kept[to-1].Labels, b.Labels...)
+			} else {
+				alone = append(alone, b)
+			}
+		}
+	}
+	return append(kept, alone...), nil
+}
+
+// topsOf are the labels that nothing is above: the bundles of a model, and every label in none of them.
+func topsOf(all []bundle, shown []pooled) []bundle {
+	taken := make([]bool, len(shown))
+	var out []bundle
+	for _, b := range all {
+		b.tag = b.cut()
+		var in []int
+		for _, n := range b.Labels {
+			if n >= 1 && n <= len(shown) && !taken[n-1] {
+				taken[n-1], in = true, append(in, n)
+			}
+		}
+		if len(in) > 0 {
+			out = append(out, bundle{tag: b.tag, Labels: in})
+		}
+	}
+	for i, p := range shown {
+		if !taken[i] {
+			out = append(out, bundle{tag: p.tag, Labels: []int{i + 1}})
+		}
+	}
+	return out
 }
 
 // largest are the labels with the most texts, with the number of each. The model is shown no more than fit into a call.
