@@ -16,7 +16,9 @@ type Share struct {
 // Split makes a forest of the texts that are in parts, and leaves out the others. A wording that is in several parts
 // is a leaf in each of them. The leaves are in the order that the shares are put in, those of one part together.
 func (f *Forest) Split(shares []Share) *Forest {
-	slices.SortFunc(shares, func(a, b Share) int { return cmp.Or(cmp.Compare(a.Part, b.Part), cmp.Compare(a.Leaf, b.Leaf)) })
+	slices.SortFunc(shares, func(a, b Share) int {
+		return cmp.Or(cmp.Compare(a.Part, b.Part), cmp.Compare(a.Leaf, b.Leaf))
+	})
 	out := &Forest{Words: f.Words, b: f.b, joints: f.joints, Leaves: make([]*Leaf, len(shares))}
 	for i, s := range shares {
 		l := *f.Leaves[s.Leaf]

@@ -1,5 +1,5 @@
-// The drawings of docs/pages/algorithms.html: the twenty-two steps with what can fill them, what an algorithm may do, and
-// how the profile discovery works.
+// The drawings of docs/pages/algorithms.html: the twenty-two steps with what can fill them, what an algorithm may do,
+// and how the profile discovery works.
 
 package main
 

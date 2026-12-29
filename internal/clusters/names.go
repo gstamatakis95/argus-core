@@ -233,7 +233,8 @@ func (x *sight) fileNaming(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	key := x.g.by.String() + x.g.inside.label + " " + strconv.Itoa(len(x.g.topics)) + " " + strconv.FormatInt(time.Now().Unix()/10, 10)
+	key := x.g.by.String() + x.g.inside.label + " " + strconv.Itoa(len(x.g.topics)) + " " +
+		strconv.FormatInt(time.Now().Unix()/10, 10)
 	return x.s.enqueue(ctx, x.st.Scope(), jobs.Job{Kind: NameKind, DedupeKey: key, Payload: v})
 }
 

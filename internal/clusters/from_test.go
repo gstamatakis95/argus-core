@@ -58,7 +58,8 @@ func labelledLab(t *testing.T, can documents.Capabilities) (*lab, *shelfTree) {
 		tree.filed = append(tree.filed, Labelled{l.tagged("denied", n, team), "doors"},
 			Labelled{l.tagged("scan", n, team), "walls"}, Labelled{l.tagged("backup", n, team), "copies"})
 	}
-	tree.filed = append(tree.filed, Labelled{l.tagged("denied", 7, ""), ""}, Labelled{l.tagged("scan", 7, ""), "safety"})
+	tree.filed = append(tree.filed, Labelled{l.tagged("denied", 7, ""), ""},
+		Labelled{l.tagged("scan", 7, ""), "safety"})
 	return l, tree
 }
 
@@ -118,7 +119,8 @@ func TestGroupsThatAreThere(t *testing.T) {
 				{subject(&pb.View{Level: 2}), "Copies 6 (backup 6); Doors 6 (denied 6); Walls 6 (scan 6); " +
 					"Safety 1 (); In no subject 1 ()"},
 				{subject(&pb.View{Inside: safety}), "Doors 6 (denied 6); Walls 6 (scan 6); Safety 1 ()"},
-				{field(&pb.View{Inside: safety}), "north 6 (denied 3, scan 3); south 6 (denied 3, scan 3); No value 1 ()"},
+				{field(&pb.View{Inside: safety}),
+					"north 6 (denied 3, scan 3); south 6 (denied 3, scan 3); No value 1 ()"},
 				{subject(&pb.View{Inside: &pb.Inside{By: pb.By_BY_FIELD, Of: "meta:team"}}),
 					"Safety 1 (); In no subject 1 ()"},
 				{&pb.View{By: pb.By_BY_FIELD}, "of must say which field or taxonomy to group by. ListClusterSources " +
@@ -173,7 +175,7 @@ func TestFoundInsideAGroup(t *testing.T) {
 	}
 }
 
-// TestPicturesOfGroups draws groups that are there already, and the levels of a tree.
+// TestPicturesOfGroups draws groups that are there already.
 func TestPicturesOfGroups(t *testing.T) {
 	l, _ := labelledLab(t, documents.Capabilities{Feed: true})
 	v := &pb.View{By: pb.By_BY_SUBJECT, Of: "t"}
@@ -185,6 +187,16 @@ func TestPicturesOfGroups(t *testing.T) {
 	if err != nil || len(g.Growth) != 3 || g.Growth[1].Name != "Copies" || g.Growth[1].Documents != 6 {
 		t.Errorf("growth %v (%v)", g, err)
 	}
+	if _, err := l.s.Pin(t.Context(), l.in, &pb.PinClusterRequest{View: v, Id: m.Spots[0].Id}, argus); err == nil ||
+		!strings.HasPrefix(err.Error(), "only topics that were found") {
+		t.Errorf("a subject was pinned: %v", err)
+	}
+}
+
+// TestLevelsOfGroups goes down the levels of a tree, and asks for the help with groups that are there already.
+func TestLevelsOfGroups(t *testing.T) {
+	l, _ := labelledLab(t, documents.Capabilities{Feed: true})
+	v := &pb.View{By: pb.By_BY_SUBJECT, Of: "t"}
 	x, err := l.s.Levels(t.Context(), l.in, &pb.GetClusterLevelsRequest{View: v})
 	if err != nil || len(x.Levels) != 2 || x.Levels[1].Topics != 5 || len(x.Trials) != 0 {
 		t.Fatalf("levels %v (%v)", x, err)
@@ -195,10 +207,6 @@ func TestPicturesOfGroups(t *testing.T) {
 	}
 	if n != 20 {
 		t.Errorf("%d documents go from one level to the next", n)
-	}
-	if _, err := l.s.Pin(t.Context(), l.in, &pb.PinClusterRequest{View: v, Id: m.Spots[0].Id}, argus); err == nil ||
-		!strings.HasPrefix(err.Error(), "only topics that were found") {
-		t.Errorf("a subject was pinned: %v", err)
 	}
 	if _, err := l.s.Check(t.Context(), l.in, &pb.CheckClustersRequest{View: v}); err != nil {
 		t.Error(err)
@@ -241,7 +249,8 @@ func TestSources(t *testing.T) {
 		t.Errorf("sources %v", got.Sources)
 	}
 	fields := got.Sources[3].Choices
-	if len(fields) != 1 || fields[0].Of != "meta:team" || fields[0].Groups != 2 || math.Abs(fields[0].Share-0.9) > 1e-9 {
+	if len(fields) != 1 || fields[0].Of != "meta:team" || fields[0].Groups != 2 ||
+		math.Abs(fields[0].Share-0.9) > 1e-9 {
 		t.Errorf("fields %v", fields)
 	}
 }

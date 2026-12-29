@@ -53,7 +53,8 @@ func (ByField) Tree(_ context.Context, of string) (*Tree, error) {
 // whole when it has another version.
 func (b ByField) Changed(ctx context.Context, of, after string, limit int) ([]Labelled, string, bool, error) {
 	q := documents.Query{Current: true, Body: strings.HasPrefix(of, ofRecord)}
-	next, more := after, false
+	var next string
+	more := false
 	if b.Docs.Store.Capabilities().Feed {
 		changes, err := b.Docs.Changes(ctx, after, limit)
 		if err != nil || len(changes) == 0 {

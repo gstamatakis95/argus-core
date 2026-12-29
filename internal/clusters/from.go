@@ -119,7 +119,7 @@ func (vectorSource) given() bool { return false }
 func (f vectorSource) about(context.Context) (*pb.Source, error) {
 	out := &pb.Source{By: f.from}
 	if !f.ready {
-		out.Missing = "Set up an embedding model in the settings"
+		out.Missing = "Set up an embedding model"
 	}
 	return out, nil
 }

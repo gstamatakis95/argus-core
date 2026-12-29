@@ -96,7 +96,8 @@ func TestGroupsMeasuredByMeaning(t *testing.T) {
 	l.follows(clusters.ReadKind)
 	got = l.clusters(view)
 	l.want(m.read == 2 && got.Topics[0].Measures.Spread > 0.2, "read %d: %v", m.read, got)
-	inside := l.clusters(fmt.Sprintf(`{"by":"BY_MEANING","topics":2,"inside":{"by":"BY_FIELD","of":"source","label":%q}}`,
+	inside := l.clusters(fmt.Sprintf(
+		`{"by":"BY_MEANING","topics":2,"inside":{"by":"BY_FIELD","of":"source","label":%q}}`,
 		got.Topics[0].Label))
 	l.want(m.read == 2 && len(inside.Topics) == 2 && inside.Topics[0].Measures.Separation > 0.9, "%v", inside)
 }

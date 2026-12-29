@@ -128,6 +128,7 @@ func (c *corpus) keepLabels(key string, l *labelled) {
 
 // read goes on reading labels until all are read or the time is over.
 func (l *labelled) read(ctx context.Context, until time.Time) error {
+	defer timed(stepLabels, time.Now())
 	for l.done = false; !l.done; {
 		some, next, more, err := l.from.Changed(ctx, l.of, l.cursor, stepSize)
 		if err != nil {

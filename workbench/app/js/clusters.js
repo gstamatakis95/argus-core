@@ -47,18 +47,18 @@ function Names({ d }) {
 
 // What the topics come from. A source that needs something first says what.
 const SOURCES = { BY_SUBJECT: "Subjects", BY_MEANING: "Meaning", BY_WORDS: "Shared words", BY_FIELD: "A field" }
-const LACKS = { BY_SUBJECT: "taxonomies", BY_MEANING: "settings" }
+const LACKS = { BY_SUBJECT: { href: href("taxonomies") }, BY_MEANING: { href: "/docs/clusters.html#meaning-or-words", target: "_blank", rel: "noopener" } }
 
 function Sources({ d, set }) {
   const state = useData(() => call("ListClusterSources", {}), []), used = d.view, all = state.data?.sources || []
   const now = all.find(s => s.by === used.by), choices = now?.choices || [], change = more => set({ topics: "", level: "", on: "", in: "", ...more })
   const missing = all.filter(s => s.missing && LACKS[s.by])
-  return html`<div class="cl-field cl-from"><span>Topics come from</span><div class="seg" role="group" aria-label="Topics come from">${all.filter(s => !s.missing || s.by === used.by).map(s =>
-      html`<button type="button" aria-pressed=${used.by === s.by} onClick=${() => change({ by: wordOf(s.by), of: s.choices?.[0]?.of || "" })}>${SOURCES[s.by]}</button>`)}</div>
-    ${given(used) && html`<label>${used.by === "BY_SUBJECT" ? "Taxonomy" : "Field"}<select class="field" name="of" value=${used.of} onChange=${e => change({ of: e.target.value })}>
+  return html`<div class="cl-from"><div class="cl-field"><span>Topics come from</span><div class="seg" role="group" aria-label="Topics come from">${all.filter(s => !s.missing || s.by === used.by).map(s =>
+      html`<button type="button" aria-pressed=${used.by === s.by} onClick=${() => change({ by: wordOf(s.by), of: s.choices?.[0]?.of || "" })}>${SOURCES[s.by]}</button>`)}</div></div>
+    ${given(used) && html`<label class="cl-field">${used.by === "BY_SUBJECT" ? "Taxonomy" : "Field"}<select class="field" name="of" value=${used.of} onChange=${e => change({ of: e.target.value })}>
       ${!choices.some(c => c.of === used.of) && html`<option value=${used.of}>${d.ofName}</option>`}${choices.map(c => html`<option value=${c.of} title=${c.about}>${c.name}, ${plural(c.groups, used.by === "BY_SUBJECT" ? "subject" : "value")}</option>`)}</select></label>`}
-    ${used.by === "BY_SUBJECT" && html`<span class="small dim">Each document counts once here: where a person put it, else where it fits best. <a class="link" href=${href("taxonomies", used.of)}>See the taxonomy</a></span>`}
-    ${missing.map(s => html`<span class="small dim">${SOURCES[s.by]}: <a class="link" href=${href(LACKS[s.by])}>${s.missing.toLowerCase()}</a>.</span>`)}</div>`
+    <div class="cl-hints small dim">${used.by === "BY_SUBJECT" && html`<span>Each document counts once here: where a person put it, else where it fits best. <a class="link" href=${href("taxonomies", used.of)}>See the taxonomy</a></span>`}
+    ${missing.map(s => html`<span>${SOURCES[s.by]}: <a class="link" ...${LACKS[s.by]}>${s.missing.toLowerCase()}</a>.</span>`)}</div></div>`
 }
 
 // How many topics there are, or how far down the tree of subjects they are taken from.
@@ -72,10 +72,10 @@ function Amount({ d, query, set }) {
 function Settings({ d, query, set }) {
   const used = d.view
   return html`<section class="panel body cl-settings" aria-label="Settings">
+    <${Sources} d=${d} set=${set}/>
     <${Amount} d=${d} query=${query} set=${set}/>
     <${Slider} label="Texts of one pattern are" name="distance" value=${used.distance} min=${.05} max=${.9} step=${.05} show=${howAlike} ends=${["More patterns", "Fewer patterns"]} onSet=${distance => set({ distance })}/>
     <label class="cl-field">Fewest documents in a pattern<input class="field" type="number" name="min" min="2" max="1000" value=${used.minSize} onChange=${e => set({ min: Math.max(2, Math.min(1000, +e.target.value || 2)) })}/></label>
-    <${Sources} d=${d} set=${set}/>
     ${!given(used) && html`<${Names} d=${d}/>`}</section>`
 }
 
@@ -174,7 +174,7 @@ function List({ query }) {
   useWhileReading(state)
   // A number of topics is one of those that argus finds, so the address then says what they are found by.
   const set = change => go("clusters", null, { ...settings(query), ...kept(query), ...!change.topics || query.by ? {} : { by: wordOf(state.data?.view.by) }, ...change })
-  return html`<${PageHead} title="Clusters" lede="Documents that belong together: topics with the same meaning, and patterns with the same wording."/>
+  return html`<${PageHead} title="Clusters" lede="Documents that belong together: topics about the same thing, and patterns with the same wording."/>
     <${Loading} state=${state}>${d => d.documents || d.allDocuments ? html`<div class="stack loose" aria-busy=${state.loading}>
       <${Settings} d=${d} query=${query} set=${set}/>
       <div><${Inside} d=${d} set=${set}/><${Reading} r=${d.reading} view=${d.view}/><${Naming} r=${d.naming}/><${Summary} d=${d}/><${HowItWorks}/></div>
