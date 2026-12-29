@@ -15,6 +15,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/agents"
 	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals"
 	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/pipeline"
+	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/labelling"
 	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/locomo"
 	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/public"
 	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/retrieval"
@@ -86,6 +87,11 @@ var suites = append([]*suite{
 		baseline: func(o *options) string {
 			return filepath.Join("bench", fmt.Sprintf("subjects-%s.json", o.reader()))
 		}},
+	{name: "labels", about: "public texts that people sorted: do the topics agree, by words, by meaning and by the " +
+		"labels of a model (licences: " + public.SubjectsLicense + ")", public: true, model: true, run: runLabels,
+		baseline: func(o *options) string {
+			return filepath.Join("bench", fmt.Sprintf("labels-%s.json", o.reader()))
+		}},
 	{name: "records", about: "JSON records of several kinds: sorted by their fields, and which fields go to the graph",
 		quick: true, run: runRecords, baseline: fixed("records.json")},
 	{name: "search", about: "what answers a question is at the top, with and without a reranker", quick: true,
@@ -156,6 +162,18 @@ func runSubjects(ctx context.Context, j *job) (M, error) {
 	}
 	return public.RunSubjects(ctx, j.env, tools,
 		public.Options{N: j.opt.n, Seed: 13, Setting: j.opt.setting, Log: j.log})
+}
+
+// runLabels groups the public texts in every way there is.
+func runLabels(ctx context.Context, j *job) (M, error) {
+	c, _, err := config.Load(j.opt.config, j.opt.set)
+	if err != nil {
+		return nil, err
+	}
+	if ctx, err = j.env.Choose(ctx); err != nil {
+		return nil, err
+	}
+	return labelling.Run(ctx, labelling.Options{Config: c, Model: j.view, N: j.opt.n, Set: j.opt.setting, Log: j.log})
 }
 
 // runRecords sorts invented records.
