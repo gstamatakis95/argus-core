@@ -24,6 +24,8 @@
 </table>
 <p>Every time is a day, or an instant with its zone, such as <code>2026-04-01T09:30:00Z</code>. An entry with a time that is none, or with an end before its start, is refused by name. The rest of the load goes on.</p>
 
+<p>Do your entries come through Kafka or another queue? Then Argus can <a href="streams.html">listen to it</a>.</p>
+
 <h2 id="windows-and-cancellations">Windows and cancellations</h2>
 <picture><source media="(max-width: 1199px)" srcset="../diagrams/entries-windows-phone.svg">
 <img src="../diagrams/entries-windows.svg" alt="An entry stops holding at its own end, when a later entry cancels it, or from the start when it was wrong."></picture>

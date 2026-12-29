@@ -1,0 +1,76 @@
+<h1>Listening to Kafka</h1>
+<p>Argus can take its input from a topic in Kafka. Your programs write messages and wait for nothing. Argus takes the messages in the background, stores each as <a href="entries.html#an-entry">an entry</a>, and reads its facts later.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/stream-path-phone.svg">
+<img src="../diagrams/stream-path.svg" alt="Your programs write to a topic. Argus takes messages, stores them, tells the group that they are done, and reads their facts later"></picture>
+
+<h2 id="turn-it-on">Turn it on</h2>
+<p>Name the topic in <a href="configuration.html#the-file"><code>argus.yaml</code></a> and start <code>argus serve</code>:</p>
+<pre><code class="language-yaml">streams:
+  - kind: kafka
+    brokers: [localhost:9092]
+    topic: customer-events
+    group: argus
+
+settings:
+  extraction:
+    read_new: all           # also read facts from what comes in, see below
+</code></pre>
+<p>A new group starts with the oldest message that the topic still has. Every server that speaks the protocol of Kafka works the same way. For TLS, a password and another namespace, see <a href="configuration.html#the-file">all fields</a>. There can be several streams, each with a name of its own.</p>
+<p><strong>Give every installation of Argus its own <code>group</code>.</strong> Two with the same one share the messages, and each gets only some.</p>
+
+<h2 id="facts">Are facts read too?</h2>
+<p>Every message can be searched as soon as it is stored. Whether its facts are read is up to <code>extraction.read_new</code>. The default, <code>uploads</code>, reads only files that people drop, so that a busy topic does not run up a bill with your model. With <code>all</code>, Argus reads every message. The namespace needs <a href="how-it-works.html">an ontology</a> for that. Messages with <code>data</code> become <a href="records.html">records</a>, whose fields go to the graph without a model.</p>
+
+<h2 id="messages">What a message looks like</h2>
+<p>JSON, in the shape of <a href="entries.html#an-entry">an entry</a>:</p>
+<pre><code class="language-json">{"id": "ev-812", "text": "Jonas Weber takes over the billing service.", "happened_at": "2026-04-01"}
+</code></pre>
+<p>For messages of another shape, write a <a href="https://jqlang.org">jq</a> expression that makes an entry of them:</p>
+<pre><code class="language-yaml">    map: "{id: .ticket.key, title: .ticket.title, data: .ticket}"
+</code></pre>
+<p>An expression that gives nothing passes over the message. One that gives several values makes an entry of each, and then each needs an id.</p>
+<table>
+<thead><tr><th>When this is missing</th><th>Argus takes</th></tr></thead>
+<tbody>
+<tr><td><code>id</code></td><td>The key of the message. Without a key, its partition and offset</td></tr>
+<tr><td><code>recorded_at</code></td><td>The time at which the message was written</td></tr>
+</tbody>
+</table>
+<p>A later message with the same id replaces the earlier one, which stays in the history. Kafka keeps the order only within a partition, so give messages about the same thing the same key.</p>
+
+<h2 id="when-something-goes-wrong">When something goes wrong</h2>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/stream-crash-phone.svg">
+<img src="../diagrams/stream-crash.svg" alt="Messages 1 and 2 were stored and done. 3 and 4 were stored when the process died, so they come again and change nothing. 5 and 6 come for the first time"></picture>
+<table>
+<thead><tr><th>What happens</th><th>What Argus does</th></tr></thead>
+<tbody>
+<tr><td>Argus crashes or is stopped</td><td>It goes on after the last batch that was done. Messages of the batch in work come again. After a crash this can take 15 seconds, until Kafka notices</td></tr>
+<tr><td>The same message comes twice</td><td>An entry with the same id and text changes nothing. When several messages of a repeated batch have the same id, they are stored again in their order, so the last one still counts, and the history shows them twice</td></tr>
+<tr><td>A message is broken</td><td>It is refused, and the others go on. The log names its partition, its offset and the reason. Argus does not take it again by itself: correct it and send it once more</td></tr>
+<tr><td>A message is empty</td><td>It is passed over. Argus does <strong>not</strong> delete what an earlier message with that key brought</td></tr>
+<tr><td>Kafka or the database does not answer</td><td>Argus works on without the stream, and tries again after 1 second, then 2, up to once a minute. Nothing is refused for this reason</td></tr>
+<tr><td>Messages come faster than facts are read</td><td>With 500 documents waiting to be read, Argus takes no more until there are fewer. The backlog stays in Kafka</td></tr>
+<tr><td>Argus is away for longer than the topic keeps its messages</td><td>Those messages are lost. Set <code>retention.ms</code> of the topic to more than the longest break you expect</td></tr>
+</tbody>
+</table>
+<p>With <code>memory://</code> as the database everything is gone when Argus stops, but Kafka still counts the messages as done. Use a new <code>group</code> for each try.</p>
+
+<h2 id="more-than-one-process">More than one process</h2>
+<p>Several processes on one database share the partitions of a topic, and when one stops the others take over its part. More processes than partitions bring nothing.</p>
+<p>Measured with two processes on one machine with four cores, a real Kafka and Postgres: 6,000 short messages were stored in half a minute, although one process was killed on the way. None was missing and none was there twice.</p>
+
+<h2 id="watching-it">Watching it</h2>
+<p>Kafka itself knows how far Argus is. <code>LAG</code> is the number of messages that are not stored yet:</p>
+<pre><code class="language-bash">kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group argus
+</code></pre>
+<p><a href="telemetry.html">Telemetry</a> has <code>argus.stream.entries</code>, by outcome (<code>stored</code>, <code>refused</code>, <code>empty</code>), and <code>argus.stream.delay</code>, how old a message was when it was stored. <code>argus.stream.interruptions</code> counts how often a stream failed and was opened again, and <code>argus.stream.paused</code> is 1 while it waits for documents to be read.</p>
+
+<h2 id="another-queue">Another queue</h2>
+<p>Kafka is one adapter behind a small interface. For SQS, NATS or your own queue, write a Go type for <a href="../../ports/stream/stream.go"><code>stream.Source</code></a> and hand it over when Argus opens:</p>
+<pre><code class="language-go">srv, err := server.Open(ctx, server.Options{
+	DatabaseURL: url,
+	Streams:     []stream.Subscription{{Source: myQueue, Map: "{id: .key, text: .note}"}},
+})
+</code></pre>
+<p>It gives out messages with <code>Next</code>, and forgets them only at <code>Done</code>. The tests in <code>ports/stream/streamtest</code> tell you whether yours does. <code>Server.Work</code> listens to all streams. A program with a worker of its own calls <code>Server.Listen</code> instead.</p>
+<p>A service that needs its own way to sign in to Kafka, such as Amazon MSK with IAM, goes the same way: <code>kafka.New</code> takes the options of its client.</p>

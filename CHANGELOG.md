@@ -13,6 +13,8 @@ What changes from one version to the next. The newest is on top. Until 1.0 a new
 - The parameters of the algorithm `patterns` have new defaults, and there is a new one, `alike`.
 - **Taxonomies**: trees of subjects that you own. Argus drafts a tree from your documents or takes yours, files each new document under it with the sentence that says why, and suggests changes when the tree no longer fits. Subjects you touched change only when you say so. All of it works without a language model, and each step can use one. The guide has [the whole feature](docs/pages/taxonomies.html).
 - **Taxonomies from the top down** with a language model, off by default: it reads a sample of the documents, divides it into subjects, and divides those again. Every other document is filed without a model. Turn it on with `algorithms.taxonomy_build`.
+- **Argus listens to Kafka.** Name a topic in `argus.yaml`, and its messages come in as entries in the background. A crash loses none of them, and a broken message does not hold up the others. Other queues fit behind the same interface. See [the guide](docs/pages/streams.html).
+- `argus load` refuses an entry that the database can never store and goes on, where it used to stop.
 
 ## v0.3.0
 

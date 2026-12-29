@@ -92,6 +92,7 @@ Each of these is a small Go interface in [`ports/`](ports), handed over when Arg
 | Search index | in memory, or OpenSearch with `Config.SearchURL` | `Options.Index` |
 | [Reranker](https://argus-docs.argus-wiki.workers.dev/docs/ask-and-search/) | several, most without a model | `Options.Reranker`, with `search.reranker: service` |
 | [Document store](https://argus-docs.argus-wiki.workers.dev/docs/layers/) | Postgres | `Options.Documents` |
+| [Queues to listen to](https://argus-docs.argus-wiki.workers.dev/docs/streams/) | Kafka | `Options.Streams` |
 | Files that were dropped | a folder | `Options.Blobs` |
 | [Sign-in](https://argus-docs.argus-wiki.workers.dev/docs/identity-providers/) | username and password in `argus serve`, plug-ins | `Options.Providers` |
 | Who may do what | roles and teams | `Options.Engine` |

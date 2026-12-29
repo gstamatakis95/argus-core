@@ -258,9 +258,9 @@ func short(err error) string {
 	return string(msg[:min(len(msg), 200)])
 }
 
-// permanent tells whether storing the same source again would fail the same way. It would when the request is refused,
+// Permanent tells whether storing the same source again would fail the same way. It would when the request is refused,
 // or when the database says that a value is wrong (SQLSTATE class 22) or over a limit of its own (class 54).
-func permanent(err error) bool {
+func Permanent(err error) bool {
 	var state interface{ SQLState() string }
 	if errors.As(err, &state) {
 		return strings.HasPrefix(state.SQLState(), "22") || strings.HasPrefix(state.SQLState(), "54")
@@ -325,7 +325,7 @@ func (g *Ingest) read(ctx context.Context, run store.Row) (string, error) {
 	} else {
 		err = g.storeMany(ctx, run, raws)
 	}
-	if permanent(err) {
+	if Permanent(err) {
 		return "", g.finish(ctx, rid, "failed", "This file was read but could not be stored ("+short(err)+").", nil)
 	}
 	return docID, err
