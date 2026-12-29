@@ -56,7 +56,8 @@ func TestQuestionsComeBeforeTheFacts(t *testing.T) {
 		answer map[string]any
 		calls  int
 		want   bool
-	}{"asked": {on, true, asked, 1, true}, "not wanted": {on, false, asked, 0, false}, "step off": {off, true, asked, 0, false}, "no answer": {on, true, nil, 1, false}} {
+	}{"asked": {on, true, asked, 1, true}, "not wanted": {on, false, asked, 0, false},
+		"step off": {off, true, asked, 0, false}, "no answer": {on, true, nil, 1, false}} {
 		cfg := defaultModelConfig()
 		cfg.Gleanings, cfg.Questions = 0, c.on
 		b, asks := watched(newModel(stepGen(map[string]map[string]any{"questions": c.answer, "extract": none}), cfg))

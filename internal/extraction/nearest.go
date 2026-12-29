@@ -24,7 +24,8 @@ type Nearest struct {
 	vecs [][]float32
 	bags []map[string]float64
 	idf  map[string]float64
-	kept sync.Map // the order for a text that was asked about, by its hash
+	mu   sync.Mutex
+	kept [2]map[[sha256.Size]byte][]int // the orders of the newest texts asked about, and of those before them
 }
 
 // NewNearest prepares the texts. With no embedder, or one that fails, they are compared by words.
@@ -79,14 +80,42 @@ func (n *Nearest) weighed(bag map[string]float64) map[string]float64 {
 }
 
 // Order lists the places of the texts, the closest first. By words, those that share none are left out. The order for a
-// text is kept, so that asking again gives the same prompt whatever became of the embedding model.
+// text is kept for a while, so that asking again gives the same prompt whatever became of the embedding model.
 func (n *Nearest) Order(ctx context.Context, text string) []int {
 	key := sha256.Sum256([]byte(text))
-	got, ok := n.kept.Load(key)
-	if !ok {
-		got, _ = n.kept.LoadOrStore(key, n.rank(ctx, text))
+	if got, ok := n.known(key); ok {
+		return slices.Clone(got)
 	}
-	return slices.Clone(got.([]int))
+	return slices.Clone(n.keep(key, n.rank(ctx, text)))
+}
+
+// known is the order that was given for a text.
+func (n *Nearest) known(key [sha256.Size]byte) ([]int, bool) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	for _, m := range n.kept {
+		if got, ok := m[key]; ok {
+			return got, true
+		}
+	}
+	return nil, false
+}
+
+// mostOrders is how many orders are kept before the oldest go. A run asks for each text twice, soon after each other.
+const mostOrders = 20000
+
+// keep remembers the order for a text and returns it, or the one that somebody else kept in the meantime.
+func (n *Nearest) keep(key [sha256.Size]byte, order []int) []int {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if first, ok := n.kept[0][key]; ok {
+		return first
+	}
+	if n.kept[0] == nil || len(n.kept[0]) >= mostOrders {
+		n.kept[0], n.kept[1] = map[[sha256.Size]byte][]int{}, n.kept[0]
+	}
+	n.kept[0][key] = order
+	return order
 }
 
 // mostKept is how many of the closest texts are remembered for a text.
