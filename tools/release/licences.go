@@ -48,7 +48,7 @@ func licences(env []string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := quote(out, "Go, its standard library and runtime", filepath.Join(root, "LICENSE")); err != nil {
+	if err := quote(out, "Go, its standard library and runtime", licenceOfGo(root)); err != nil {
 		return nil, err
 	}
 	listed, err := output(env, "go", "list", "-deps", "-json=Dir,Module", "./cmd/argus")
@@ -123,6 +123,15 @@ func above(dir, top string) ([]string, error) {
 		}
 		dir = filepath.Dir(dir)
 	}
+}
+
+// licenceOfGo is the file with the licence of a Go. Homebrew keeps it one folder above the rest.
+func licenceOfGo(root string) string {
+	file := filepath.Join(root, "LICENSE")
+	if _, err := os.Stat(file); err != nil {
+		return filepath.Join(filepath.Dir(root), "LICENSE")
+	}
+	return file
 }
 
 // quote adds a file under a title.

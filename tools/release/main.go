@@ -1,8 +1,8 @@
 // Command release builds the files of a GitHub release on any machine: the argus binary for Linux and macOS with the
 // licences of everything inside it, the checksums, and the notes of the version from CHANGELOG.md. It publishes
-// nothing. The same commit and the same Go give the same files.
+// nothing. A commit gives the same files on every machine, so it runs only with the Go version that go.mod names.
 //
-//	go run ./tools/release -version v0.3.0
+//	make release VERSION=v0.3.0
 package main
 
 import (
@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -29,6 +30,9 @@ var targets = []target{{"linux", "amd64"}, {"linux", "arm64"}, {"darwin", "amd64
 
 // versions is what a version looks like, with v0.3.0-rc.1 for one to try before.
 var versions = regexp.MustCompile(`^v\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$`)
+
+// plain are the settings of Go that change a binary, at their defaults, whatever the machine has set.
+var plain = []string{"CGO_ENABLED=0", "GOFLAGS=", "GOEXPERIMENT=", "GOAMD64=v1", "GOARM64=v8.0"}
 
 // main builds the files.
 func main() {
@@ -45,6 +49,9 @@ func main() {
 func release(version, out string) error {
 	if !versions.MatchString(version) {
 		return fmt.Errorf("%q is no version, write it like v0.3.0", version)
+	}
+	if err := sameGo(runtime.Version()); err != nil {
+		return err
 	}
 	at, err := committed(version)
 	if err != nil {
@@ -79,6 +86,15 @@ func release(version, out string) error {
 		os.WriteFile(dir+".md", []byte(notes), 0o600))
 }
 
+// sameGo refuses a Go that is not the one go.mod names, because another one builds and packs other bytes.
+func sameGo(running string) error {
+	want, err := output(nil, "go", "list", "-m", "-f", "{{.GoVersion}}")
+	if err == nil && running != "go"+want {
+		err = fmt.Errorf("this is %s and go.mod names go%s, start it with make release", running, want)
+	}
+	return err
+}
+
 // committed is when the commit was made that is checked out. Nothing may be changed since, and a tag that is already
 // there must name this commit.
 func committed(version string) (time.Time, error) {
@@ -101,17 +117,18 @@ func committed(version string) (time.Time, error) {
 	return time.Unix(at, 0).UTC(), err
 }
 
-// build makes the archive for one system: the binary, the licence of Argus and those of everything built into it.
+// build makes the archive for one system: the binary, the licence of Argus and those of everything built into it. The
+// binary does not record the state of git, which differs from clone to clone with the tags that it has.
 func build(t target, version, name string, at time.Time) ([]byte, error) {
-	env := []string{"CGO_ENABLED=0", "GOOS=" + t.os, "GOARCH=" + t.arch}
+	env := append(slices.Clone(plain), "GOOS="+t.os, "GOARCH="+t.arch)
 	tmp, err := os.MkdirTemp("", "argus-release")
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = os.RemoveAll(tmp) }()
 	binary := filepath.Join(tmp, "argus")
-	if _, err := output(env, "go", "build", "-trimpath", "-ldflags", "-s -w -X main.version="+version, "-o", binary,
-		"./cmd/argus"); err != nil {
+	if _, err := output(env, "go", "build", "-trimpath", "-buildvcs=false", "-ldflags",
+		"-s -w -X main.version="+version, "-o", binary, "./cmd/argus"); err != nil {
 		return nil, err
 	}
 	if t.os == runtime.GOOS && t.arch == runtime.GOARCH {
