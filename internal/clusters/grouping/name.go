@@ -26,7 +26,7 @@ func (f *Forest) Fixed(g Group) map[int32]bool {
 	n := map[int32]int{}
 	for _, l := range g.Leaves {
 		for w := range counts(f.Leaves[l].Words) {
-			n[w] += len(f.Leaves[l].Texts)
+			n[w] += f.Leaves[l].Texts
 		}
 	}
 	out := map[int32]bool{}
@@ -40,10 +40,13 @@ func (f *Forest) Fixed(g Group) map[int32]bool {
 
 // Frequencies count in how many texts each word is.
 func (f *Forest) Frequencies() []int {
-	df := make([]int, f.Words.Len())
-	for _, l := range f.Leaves {
-		for w := range counts(l.Words) {
-			df[w] += len(l.Texts)
+	df, seen := make([]int, f.Words.Len()), make([]int, f.Words.Len())
+	for i, l := range f.Leaves {
+		for _, w := range l.Words {
+			if w != Blank && seen[w] != i+1 {
+				seen[w] = i + 1
+				df[w] += l.Texts
+			}
 		}
 	}
 	return df
@@ -92,7 +95,7 @@ func (f *Forest) score(line []Token, fixed map[int32]bool, df []int) float64 {
 	sum, n := 0.0, 0.0
 	for _, t := range line {
 		if id, ok := f.fixedWord(t, fixed); ok {
-			sum += math.Log(1 + float64(len(f.Of))/float64(max(1, df[id])))
+			sum += math.Log(1 + float64(f.Texts)/float64(max(1, df[id])))
 			n++
 		}
 	}

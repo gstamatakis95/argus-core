@@ -3,22 +3,27 @@
 package clusters
 
 import (
+	"cmp"
 	"context"
+	"errors"
 	"slices"
 	"strings"
+	"time"
 
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/clusters/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/clusters/grouping"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
 )
 
 const (
 	mostPatterns  = 50 // listed of one topic
 	mostListed    = 500
 	fewListed     = 50
-	setSide       = 60 // the documents that are set side by side to find what differs
+	asked         = 2000 // the newest documents of a cluster that are asked for the entities in them
+	setSide       = 60   // the documents that are set side by side to find what differs
 	mostDiffering = 12
 	mostValues    = 5
 	lineLong      = 160
@@ -35,6 +40,7 @@ type sight struct {
 	g       *grouped
 	model   string
 	reading *pb.Reading
+	current int // all documents, when some are not taken in yet
 	pins    []store.Row
 }
 
@@ -54,22 +60,41 @@ func (s *Service) see(ctx context.Context, sc scope.Scope, m *pb.View,
 		return err
 	}
 	x := &sight{s: s, st: st, model: model}
+	if err := x.catchUp(ctx); err != nil {
+		return err
+	}
 	x.pins, err = st.Rows(ctx, pins, store.Query{Order: []expr.Order{expr.Desc("created_at"), expr.Asc("id")}})
 	if err != nil {
 		return err
 	}
-	return s.withCorpus(ctx, func(c *corpus) error {
+	return s.withCorpus(ctx, st, func(c *corpus) error {
 		x.c = c
 		if x.reading, err = s.ready(ctx, st, c, v, model); err != nil {
 			return err
 		}
 		by := v.by
-		if x.reading != nil {
+		if !enough(x.reading) {
 			by = pb.By_BY_WORDS
 		}
-		x.g = c.group(v, by)
+		if x.g, err = x.group(ctx, v, by); err != nil {
+			return err
+		}
 		return do(ctx, x)
 	})
+}
+
+// catchUp takes in new documents for a moment. When that is not enough, a job goes on, and the answer is about the
+// documents that are there. A visit to a namespace that nobody made leaves nothing behind.
+func (x *sight) catchUp(ctx context.Context) error {
+	if scope.Visiting(ctx) {
+		return nil
+	}
+	left, err := x.s.take(ctx, x.st, time.Now().Add(glance))
+	if err != nil || !left {
+		return err
+	}
+	x.current, err = x.s.Docs.Count(ctx, documents.Query{Current: true})
+	return errors.Join(err, x.s.goOn(ctx, x.st.Scope()))
 }
 
 // All groups the current documents of a scope.
@@ -86,9 +111,9 @@ func (s *Service) All(ctx context.Context, sc scope.Scope, v *pb.View) (*pb.Clus
 // all writes every topic with its patterns.
 func (x *sight) all(ctx context.Context) (*pb.Clusters, error) {
 	g := x.g
-	out := &pb.Clusters{Documents: count(len(x.c.docs)), LeftOut: count(x.c.leftOut),
+	out := &pb.Clusters{Documents: count(len(x.c.at)), LeftOut: count(max(0, x.current-len(x.c.at))),
 		SuggestedTopics: count(g.suggested), CanReadMeaning: x.model != "", Reading: x.reading,
-		View: &pb.View{Topics: count(len(g.topics)), By: g.by, Distance: g.distance, MinSize: count(g.minSize)}}
+		View: g.message(), CanName: x.s.canName(ctx)}
 	inTopic, lists := make([]*pb.Topic, len(g.topics)), []int{}
 	var topics, patterns mean
 	for t, d := range g.topics {
@@ -124,6 +149,14 @@ func (x *sight) all(ctx context.Context) (*pb.Clusters, error) {
 		t := g.topicOf[i]
 		x.pattern(inTopic[t].Patterns[next[t]], i, lines[i].Name)
 		next[t]++
+	}
+	told, naming, err := x.names(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if out.Naming = naming; told != nil {
+		out.NamesOn = true
+		told.give(inTopic)
 	}
 	out.Topics, out.TopicMeasures, out.PatternMeasures = inTopic, topics.measures(), patterns.measures()
 	out.Pins, err = x.s.pinsOf(ctx, x.st, x.pins)
@@ -193,7 +226,7 @@ func (x *sight) find(id string) (pb.Kind, int, error) {
 
 // holding is the cluster of a kind that a document is in.
 func (x *sight) holding(kind pb.Kind, doc int) int {
-	p := x.g.patternOf[x.c.forest.Of[doc]]
+	p := x.g.patternOf[x.c.leaf(doc)]
 	if kind == pb.Kind_KIND_TOPIC {
 		return x.g.topicOf[p]
 	}
@@ -212,16 +245,10 @@ func (x *sight) pinOf(kind pb.Kind, i int) string {
 
 // within are the documents of a cluster, the newest first.
 func (x *sight) within(kind pb.Kind, i int) []int {
-	if kind == pb.Kind_KIND_PATTERN {
-		return x.c.documentsOf(x.g.patterns[i].Leaves)
-	}
-	var leaves []int
-	for p, t := range x.g.topicOf {
-		if t == i {
-			leaves = append(leaves, x.g.patterns[p].Leaves...)
-		}
-	}
-	return x.c.documentsOf(leaves)
+	return x.c.within(func(leaf int) bool {
+		p := x.g.patternOf[leaf]
+		return kind == pb.Kind_KIND_PATTERN && p == i || kind == pb.Kind_KIND_TOPIC && x.g.topicOf[p] == i
+	})
 }
 
 // lines finds the names of some patterns in their central documents.
@@ -253,10 +280,21 @@ func (x *sight) lines(ctx context.Context, of []int) (map[int]grouping.Line, err
 // nameOf is what a cluster is called.
 func (x *sight) nameOf(ctx context.Context, kind pb.Kind, i int) (string, error) {
 	if kind == pb.Kind_KIND_TOPIC {
-		return topicName(x.g.words[i]), nil
+		name, _, err := x.called(ctx, i)
+		return name, err
 	}
 	lines, err := x.lines(ctx, []int{i})
 	return lines[i].Name, err
+}
+
+// called is what a topic is called, and the sentence a model wrote about it.
+func (x *sight) called(ctx context.Context, t int) (name, summary string, err error) {
+	name = topicName(x.g.words[t])
+	k, _, err := x.names(ctx)
+	if err != nil || k == nil {
+		return name, "", err
+	}
+	return cmp.Or(store.Str(k.rows[t], "name"), name), store.Str(k.rows[t], "summary"), nil
 }
 
 // topicName makes a name of the words of a topic.
@@ -299,6 +337,9 @@ func (x *sight) one(ctx context.Context, kind pb.Kind, i, offset, limit int) (*p
 	var fixed map[int32]bool
 	if kind == pb.Kind_KIND_TOPIC {
 		out.Id, out.Words, out.Measures = x.topicID(i), x.g.words[i], measures(x.g.topics[i].Measures)
+		if _, out.Summary, err = x.called(ctx, i); err != nil {
+			return nil, err
+		}
 	} else {
 		out.Id, out.Measures = x.patternID(i), measures(x.g.patterns[i].Measures)
 		fixed = x.c.forest.Fixed(x.g.patterns[i])
@@ -311,12 +352,16 @@ func (x *sight) one(ctx context.Context, kind pb.Kind, i, offset, limit int) (*p
 	if err != nil {
 		return nil, err
 	}
+	about, err := x.s.Docs.Documents(ctx, page)
+	if err != nil {
+		return nil, err
+	}
 	for _, id := range page {
-		d := x.c.docs[x.c.at[id]]
+		d := about[id]
 		out.Listed = append(out.Listed, &pb.Document{Id: id, Title: d.Name(), Date: d.Date,
 			Line: grouping.Short(places[id].Quote, lineLong)})
 	}
-	out.Classes, err = x.s.classes(ctx, x.ids(in))
+	out.Classes, err = x.s.classes(ctx, x.ids(in[:min(len(in), asked)]))
 	return out, err
 }
 
@@ -324,7 +369,7 @@ func (x *sight) one(ctx context.Context, kind pb.Kind, i, offset, limit int) (*p
 func (x *sight) ids(in []int) []string {
 	out := make([]string, len(in))
 	for i, d := range in {
-		out[i] = x.c.docs[d].ID
+		out[i] = x.c.docs[d].id
 	}
 	return out
 }
@@ -334,7 +379,7 @@ func (x *sight) differences(ctx context.Context, i int, in []int) ([]*pb.Differe
 	ids := []string{x.c.central(x.g.patterns[i])}
 	n := min(len(in), setSide)
 	for k := range n {
-		if id := x.c.docs[in[k*len(in)/n]].ID; id != ids[0] {
+		if id := x.c.docs[in[k*len(in)/n]].id; id != ids[0] {
 			ids = append(ids, id)
 		}
 	}

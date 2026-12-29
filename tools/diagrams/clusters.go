@@ -1,4 +1,5 @@
-// The drawings of docs/pages/clusters.html: the two levels, what the measures say, and what pinning does.
+// The drawings of docs/pages/clusters.html: the two levels, what the measures say, what pinning does, and what a
+// language model adds.
 
 package main
 
@@ -153,4 +154,40 @@ func clusterPinPhone(p *phone) {
 	p.Down("yes")
 	p.Box(draw.Store, "Added", "as evidence of the entity")
 	p.Box(draw.Plain, clusterWrites)
+}
+
+// clusterNamed is what happens to a topic when a language model names it: what the model sees and what it writes.
+var clusterNamed = [3][3]string{
+	{"Rules group", "all documents into topics", "with no language model"},
+	{"The model sees", "backup, bucket, nightly", "and the beginnings of 3 documents"},
+	{"The model writes", "Nightly backups that stop", "a sentence, and what is the same subject"},
+}
+
+const clusterNever = "The model never moves a document. One call names up to 20 topics, however large they are."
+
+// clusterNames shows what a language model adds to the topics.
+func clusterNames() *canvas {
+	c := draw.New(960, 220, "What a language model adds to topics, when you turn it on")
+	var last draw.Rect
+	for i, s := range clusterNamed {
+		tone := []draw.Tone{draw.Agent, draw.Source, draw.Store}[i]
+		b := c.Box(30+float64(i)*320, 40, 260, 96, tone, s[0], s[1], s[2])
+		if i > 0 {
+			c.Across("", last.Right(0), b.X)
+		}
+		last = b
+	}
+	c.Box(30, 160, 900, 42, draw.Plain, clusterNever)
+	return c
+}
+
+// clusterNamesPhone is clusterNames for a phone.
+func clusterNamesPhone(p *phone) {
+	for i, s := range clusterNamed {
+		if i > 0 {
+			p.Down("")
+		}
+		p.Box([]draw.Tone{draw.Agent, draw.Source, draw.Store}[i], s[0], s[1], s[2])
+	}
+	p.Box(draw.Plain, clusterNever)
 }

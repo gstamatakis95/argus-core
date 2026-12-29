@@ -24,6 +24,18 @@ func standard(t *testing.T) Patterner {
 	return p
 }
 
+// grown is texts taken in one after the other.
+func grown(p Patterner, texts []string) *Forest {
+	c := p.Open()
+	for i, s := range texts {
+		c.Weigh(c.Add(p.Wording(s)), 1)
+		if i%50 == 7 {
+			c.Forest()
+		}
+	}
+	return c.Forest()
+}
+
 // lines are texts of two patterns, 8 and 6 of them, and two that are like no other.
 func lines() []string {
 	var out []string
@@ -61,7 +73,7 @@ func TestTokens(t *testing.T) {
 // TestPatterns groups texts by wording, measures the groups and names them.
 func TestPatterns(t *testing.T) {
 	texts := lines()
-	f := standard(t).Group(slices.Values(texts))
+	f := grown(standard(t), texts)
 	gs := f.Cut(0.4)
 	if len(gs) != 4 || gs[0].Texts != 8 || gs[1].Texts != 6 || gs[3].Texts != 1 {
 		t.Fatalf("groups %+v", gs)
@@ -73,17 +85,17 @@ func TestPatterns(t *testing.T) {
 	if gs[3].Separation != 0 {
 		t.Errorf("a text on its own stands apart by %v", gs[3].Separation)
 	}
-	name := f.Tell(texts[f.Leaves[g.Medoid].Texts[0]], f.Fixed(g), f.Frequencies()).Name
+	name := f.Tell(texts[slices.Index(f.Of, g.Medoid)], f.Fixed(g), f.Frequencies()).Name
 	if name != "Access denied for user […] from […] because the session expired" {
 		t.Errorf("name %q", name)
 	}
 	if n := len(f.Cut(1)); n > 4 {
 		t.Errorf("%d groups at the largest distance", n)
 	}
-	if !reflect.DeepEqual(gs, standard(t).Group(slices.Values(texts)).Cut(0.4)) {
+	if !reflect.DeepEqual(gs, grown(standard(t), texts).Cut(0.4)) {
 		t.Error("the same texts give other groups")
 	}
-	if none := standard(t).Group(slices.Values([]string(nil))).Cut(0.4); len(none) != 0 {
+	if none := grown(standard(t), nil).Cut(0.4); len(none) != 0 {
 		t.Errorf("groups of nothing: %v", none)
 	}
 }
@@ -96,7 +108,7 @@ func TestCutNests(t *testing.T) {
 		words[i%7+3], words[i%5+9] = "x"+string(rune('a'+i%11)), "y"+string(rune('a'+i%4))
 		texts = append(texts, strings.Join(words, " "))
 	}
-	f := standard(t).Group(slices.Values(texts))
+	f := grown(standard(t), texts)
 	before := f.Cut(0)
 	for _, d := range []float64{0.1, 0.3, 0.5, 0.7, 0.9, 1} {
 		now := f.Cut(d)
@@ -127,7 +139,10 @@ func TestManyWordings(t *testing.T) {
 		code := strings.Repeat(string(rune('a'+i%26)), i/26+1)
 		texts = append(texts, "the nightly import of the orders table failed with code "+code+" and stopped")
 	}
-	f := SharedWords{Run: 3, Varied: 1000, Words: 100, Compared: 5}.Group(slices.Values(texts))
+	f := grown(SharedWords{Run: 3, Varied: 1000, Words: 100, Compared: 5, Alike: 0.35}, texts)
+	if n := len(f.Leaves); n > 5 {
+		t.Errorf("%d wordings are compared", n)
+	}
 	n := 0
 	for _, g := range f.Cut(0.9) {
 		n += g.Texts
@@ -135,27 +150,22 @@ func TestManyWordings(t *testing.T) {
 	if n != len(texts) {
 		t.Errorf("%d texts in groups, want %d", n, len(texts))
 	}
-	for i, l := range f.Of {
-		if !slices.Contains(f.Leaves[l].Texts, i) {
-			t.Fatalf("text %d is not in its leaf", i)
-		}
-	}
 }
 
-// TestLonelyWording has a rare wording in a neighbourhood that is too large to compare, and like none of the compared
-// ones. It stays a group of its own.
-func TestLonelyWording(t *testing.T) {
-	texts := []string{"a b c d e f g h", "a b c d e f g h", "g h i j k l m n", "g h i j k l m n", "m n o p q r s t"}
-	f := &Forest{Words: newWords()}
-	b := newFold(nil)
+// TestForget takes texts out again and leaves the groups as if they had never been there.
+func TestForget(t *testing.T) {
+	texts := lines()
+	c := standard(t).Open()
 	for _, s := range texts {
-		f.Of = append(f.Of, b.add(f.Words.read(s, 100), len(f.Of)))
+		c.Weigh(c.Add(standard(t).Wording(s)), 1)
 	}
-	SharedWords{Run: 1}.compare(b.leaves)
-	f.weigh(b.leaves)
-	f.plant(b.leaves, [][]int{{0, 1, 2}}, 2)
-	gs := f.Cut(0.3)
-	if len(gs) != 3 || gs[2].Texts != 1 || gs[2].Nearest != -1 {
+	c.Forest()
+	for i := range texts[:8] {
+		c.Weigh(i, 0)
+	}
+	f := c.Forest()
+	gs := f.Cut(0.4)
+	if len(gs) != 3 || gs[0].Texts != 6 || f.Texts != len(texts)-8 || f.Of[0] != -1 {
 		t.Errorf("groups %+v", gs)
 	}
 }
@@ -242,7 +252,7 @@ func TestSeparation(t *testing.T) {
 	for i := range of {
 		of[i] = i % 3
 	}
-	for i, got := range separations(p, of, 3) {
+	for i, got := range separations(p, of, 3, 1) {
 		sum, n := make([]float64, 3), make([]float64, 3)
 		for j, v := range p.Vectors {
 			w := float64(p.Texts[j])
@@ -261,13 +271,22 @@ func TestSeparation(t *testing.T) {
 	}
 }
 
+// readWords numbers the words of a text.
+func readWords(w *Words, s string) []int32 {
+	var out []int32
+	for _, x := range strings.Fields(s) {
+		out = append(out, w.add(x))
+	}
+	return out
+}
+
 // TestWordVectors puts texts on one subject closer than others, and names the subjects.
 func TestWordVectors(t *testing.T) {
 	w := newWords()
 	var texts [][]int32
 	for _, s := range []string{"the invoice and the payment", "the payment of an invoice", "the login and the password",
 		"the password of a login"} {
-		texts = append(texts, w.read(s, 100))
+		texts = append(texts, readWords(w, s))
 	}
 	one := []int{1, 1, 1, 1}
 	vs, dims := WordVectors(texts, one, w)

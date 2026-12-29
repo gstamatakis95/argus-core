@@ -1,22 +1,24 @@
-// Finding the texts that may be alike without comparing every pair. Each text gets a short signature (MinHash) of its
-// pieces, runs of a few words. Texts whose signatures agree in a part go into one neighbourhood, and only texts of one
-// neighbourhood are compared.
+// Finding the wordings that may be alike without comparing every pair. Each gets a short signature (MinHash) of its
+// pieces, runs of a few words. Only wordings whose signatures agree in a part are looked at.
 
 package grouping
 
 import (
+	"cmp"
 	"runtime"
 	"slices"
 	"sync"
+	"sync/atomic"
 )
 
 const (
-	bands = 32 // parts of a signature
-	rows  = 2  // values in a part
+	bands  = 16 // the parts of a signature that wordings are looked up by
+	rows   = 2  // values in a part
+	values = 64 // of a signature
 )
 
 // signature is the MinHash of a text. The share of equal values estimates the share of pieces two texts have in common.
-type signature [bands * rows]uint32
+type signature [values]uint32
 
 // mix scrambles a number so that every bit of it matters (the finaliser of SplitMix64).
 func mix(x uint64) uint64 {
@@ -72,6 +74,24 @@ func agree(a, b *signature) float64 {
 	return float64(n) / float64(len(a))
 }
 
+// shareOf is the share of the pieces of two wordings that both have.
+func shareOf(a, b []uint64) float64 {
+	both := 0
+	for i, j := 0, 0; i < len(a) && j < len(b); {
+		switch cmp.Compare(a[i], b[j]) {
+		case -1:
+			i++
+		case 1:
+			j++
+		default:
+			both++
+			i++
+			j++
+		}
+	}
+	return float64(both) / float64(max(1, len(a)+len(b)-both))
+}
+
 // sets joins things into sets.
 type sets []int
 
@@ -99,23 +119,6 @@ func (s sets) join(a, b int) {
 	s[max(a, b)] = min(a, b)
 }
 
-// neighbourhoods puts texts with a part of their signatures in common together, the earliest text first.
-func neighbourhoods(sigs []signature) [][]int {
-	s := newSets(len(sigs))
-	for b := range bands {
-		first := map[[rows]uint32]int{}
-		for i := range sigs {
-			k := [rows]uint32(sigs[i][b*rows:])
-			if j, ok := first[k]; ok {
-				s.join(i, j)
-			} else {
-				first[k] = i
-			}
-		}
-	}
-	return s.groups()
-}
-
 // groups lists the sets, ordered by their earliest thing.
 func (s sets) groups() [][]int {
 	var out [][]int
@@ -132,20 +135,98 @@ func (s sets) groups() [][]int {
 	return out
 }
 
+// chunk is how many small pieces of work a processor takes at a time.
+const chunk = 32
+
 // each runs a piece of work for 0 to n-1 on all processors.
 func each(n int, do func(i int)) {
 	var wg sync.WaitGroup
-	next := make(chan int)
+	var next atomic.Int64
+	size := 1
+	if n > 100*chunk {
+		size = chunk
+	}
 	for range min(n, runtime.GOMAXPROCS(0)) {
 		wg.Go(func() {
-			for i := range next {
-				do(i)
+			for {
+				end := int(next.Add(int64(size)))
+				for i := end - size; i < min(end, n); i++ {
+					do(i)
+				}
+				if end >= n {
+					return
+				}
 			}
 		})
 	}
-	for i := range n {
-		next <- i
-	}
-	close(next)
 	wg.Wait()
+}
+
+const (
+	looked  = 64   // the newest families of one band that are looked at
+	related = 16   // the families that one is related to at most
+	little  = 0.08 // the least share in common that makes two families related
+)
+
+// lookup finds the families whose first wording may be like another one.
+type lookup struct {
+	sigs []signature
+	last map[uint64]int32 // the newest family with a part of a signature
+	prev [][bands]int32   // the one before it, for each part, -1 for none
+}
+
+// newLookup starts empty.
+func newLookup() *lookup { return &lookup{last: map[uint64]int32{}} }
+
+// partOf is a part of a signature as a key.
+func partOf(s *signature, band int) uint64 {
+	h := uint64(band)
+	for _, v := range s[band*rows : (band+1)*rows] {
+		h = mix(h<<32 ^ h>>32 ^ uint64(v))
+	}
+	return h
+}
+
+// add takes in the first wording of the next family.
+func (l *lookup) add(s signature) {
+	at := int32(len(l.sigs)) //nolint:gosec // few
+	var before [bands]int32
+	for b := range bands {
+		k := partOf(&s, b)
+		was, ok := l.last[k]
+		if !ok {
+			was = -1
+		}
+		before[b], l.last[k] = was, at
+	}
+	l.sigs, l.prev = append(l.sigs, s), append(l.prev, before)
+}
+
+// likeness is a family and the share it has in common.
+type likeness struct {
+	family int
+	share  float64
+}
+
+// like finds the families that have something in common with a wording, the most alike first, and of equal ones the
+// oldest.
+func (l *lookup) like(s *signature) []likeness {
+	seen := map[int32]bool{}
+	var out []likeness
+	for b := range bands {
+		at, ok := l.last[partOf(s, b)]
+		for n := 0; ok && at >= 0 && n < looked; n++ {
+			if !seen[at] {
+				seen[at] = true
+				if v := agree(&l.sigs[at], s); v >= little {
+					out = append(out, likeness{int(at), v})
+				}
+			}
+			at = l.prev[at][b]
+		}
+	}
+	slices.SortFunc(out, func(a, b likeness) int {
+		return cmp.Or(cmp.Compare(b.share, a.share), cmp.Compare(a.family, b.family))
+	})
+	return out[:min(len(out), related)]
 }

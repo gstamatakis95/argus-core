@@ -61,10 +61,10 @@ func (c *corpus) wordingOf(docs []int) map[int32]bool {
 	g := grouping.Group{}
 	seen := map[int]bool{}
 	for _, d := range docs {
-		if l := c.forest.Of[d]; !seen[l] {
+		if l := c.leaf(d); !seen[l] {
 			seen[l] = true
 			g.Leaves = append(g.Leaves, l)
-			g.Texts += len(c.forest.Leaves[l].Texts)
+			g.Texts += c.forest.Leaves[l].Texts
 		}
 	}
 	return c.forest.Fixed(g)

@@ -2,6 +2,12 @@
 
 What changes from one version to the next. The newest is on top. Until 1.0 a new version may change the API, the settings and the Go packages, and its notes say so.
 
+## Next
+
+- **Clusters of up to a million documents and more.** The limit of 20,000 is gone. Each document is read once, new ones join the groups that are there, and topics stay the same topics while documents come. The guide has [times and memory](docs/pages/clusters.html#many-documents).
+- **Names for topics by a language model**, off by default: a name, a sentence, and a hint when two topics are the same subject. It never moves a document. Turn it on with `algorithms.cluster_names`.
+- The parameters of the algorithm `patterns` have new defaults, and there is a new one, `alike`.
+
 ## v0.3.0
 
 The first release of Argus as one program in Go. It turns calls, documents and wiki pages into a knowledge graph with an ontology, quotes and dates, which people and agents use and correct.

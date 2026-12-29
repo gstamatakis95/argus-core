@@ -6,6 +6,7 @@ package clusters
 import (
 	"embed"
 	"io/fs"
+	"slices"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
@@ -45,5 +46,33 @@ var members = &store.Table{Name: "members", Unversioned: true, Index: []string{"
 var readings = &store.Table{Name: "readings", Unversioned: true, Columns: store.Cols("id", store.Text,
 	"note", store.Text, "at", store.Stamp)}
 
+// places are the wordings of the documents, under the document ids. An empty one is that of a document that is gone.
+var places = &store.Table{Name: "places", Unversioned: true, Index: []string{"step", "wording"},
+	Columns: store.Cols("id", store.Text, "stamp", store.Text, "wording", store.Text, "taken", store.Stamp,
+		"step", store.Integer)}
+
+// wordings are the words of texts, under the hash of them.
+var wordings = &store.Table{Name: "wordings", Unversioned: true, Columns: store.Cols("id", store.Text,
+	"words", store.Text)}
+
+// states has one row that says how far the documents were taken in.
+var states = &store.Table{Name: "states", Unversioned: true, Columns: store.Cols("id", store.Text, "shape", store.Text,
+	"epoch", store.Text, "cursor", store.Text, "version", store.Text, "step", store.Integer)}
+
+// fits are the centres of topics, under what they were found by and how many were asked for.
+var fits = &store.Table{Name: "fits", Unversioned: true, Columns: store.Cols("id", store.Text, "centres", store.Text,
+	"points", store.Integer, "fit", store.Real, "created_at", store.Stamp)}
+
+// names are what a language model says about topics, under the centre of each. docs are the documents it was shown.
+var names = &store.Table{Name: "names", IDPrefix: "nam", Index: []string{"view"}, Unversioned: true,
+	Columns: store.Cols("id", store.Text, "view", store.Text, "centre", store.Text, "name", store.Text,
+		"summary", store.Text, "same_as", store.Text, "docs", store.Text, "created_at", store.Stamp)}
+
+// ClonedTables tells whether the rows of a table go into a copy of a namespace. What can be made again from the
+// documents does not, because the copy has another change feed.
+func ClonedTables(name string) bool {
+	return !slices.Contains([]string{places.Name, wordings.Name, states.Name, fits.Name, names.Name}, name)
+}
+
 // Tables lists every table of the schema.
-var Tables = []*store.Table{vectors, pins, members, readings}
+var Tables = []*store.Table{vectors, pins, members, readings, places, wordings, states, fits, names}

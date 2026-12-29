@@ -81,6 +81,9 @@ func varies(w string) bool {
 // Blank stands in the place of a word that varies.
 const Blank int32 = 0
 
+// blankMark is Blank in a wording that is written out. No word looks like it.
+const blankMark = "_"
+
 // Words numbers the words of many texts, so that a text is a short list of numbers. Blank is no word.
 type Words struct {
 	ids  map[string]int32
@@ -112,19 +115,6 @@ func (w *Words) add(key string) int32 {
 		w.ids[key], w.list = id, append(w.list, key)
 	}
 	return id
-}
-
-// read is a text as numbers, with Blank for what varies. Blanks in a row are one.
-func (w *Words) read(s string, limit int) []int32 {
-	var out []int32
-	for _, t := range Tokens(s, limit) {
-		id := Blank
-		if !t.Varies {
-			id = w.add(t.Key)
-		}
-		out = put(out, id)
-	}
-	return out
 }
 
 // put adds a word to a text, unless it is a second blank in a row.

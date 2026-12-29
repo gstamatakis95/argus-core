@@ -17,6 +17,7 @@
 <tr><td>Texts of one pattern are</td><td><code>distance</code></td><td>How different the texts of one pattern may be, from 0 to 1. The standard is 0.4</td></tr>
 <tr><td>Fewest documents in a pattern</td><td><code>min_size</code></td><td>Smaller patterns are not listed. The standard is 2</td></tr>
 <tr><td>Topics come from</td><td><code>by</code></td><td>Meaning or shared words, see <a href="#meaning-or-words">below</a></td></tr>
+<tr><td>Topics are named by</td><td></td><td>Their telling words, or a language model, see <a href="#names-by-a-language-model">below</a>. This is a setting of the namespace, not of the view</td></tr>
 </tbody>
 </table>
 <p>Click a pattern to see the places where its documents differ, with the values that stand there most often, and the documents themselves.</p>
@@ -38,6 +39,25 @@
 <p>With an embedding model, topics come from meaning: "cannot sign in" and "locked out of my account" can be in one topic. Name the model under <code>embed_model</code> and set <code>search.embedder</code> to <code>llm</code> in <a href="configuration.html#the-file">the settings</a>. A model on your own machine works too.</p>
 <p>The model reads one document of each wording, once. The screen says how far it is. Until it is done, topics come from words.</p>
 <p>Without an embedding model, topics come from the words that documents share. That works when a subject has words of its own and misses what is worded in another way. Patterns never need a model.</p>
+
+<h2 id="names-by-a-language-model">Names by a language model</h2>
+<p>A topic is called by its telling words, such as "backup, bucket, nightly". If you like, a language model reads those words and a few short examples, and writes:</p>
+<ul>
+<li>a name and one sentence for each topic</li>
+<li>a hint when two topics look like the same subject</li>
+</ul>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/cluster-names-phone.svg">
+<img src="../diagrams/cluster-names.svg" alt="Rules group the documents. A language model sees the telling words and three examples of each topic, and writes a name, a sentence and a hint"></picture>
+<p>This is off until somebody who may manage the settings turns it on, with <strong>Topics are named by</strong> on the screen or in <a href="algorithms.html">the settings</a>:</p>
+<pre><code class="language-json">{"algorithms": {"cluster_names": {"name": "model"}}}
+</code></pre>
+<ul>
+<li>The model never moves a document. The groups are the same with it and without it.</li>
+<li>One call names up to 20 topics, whether they hold a hundred documents or a million. So 100 topics are five calls.</li>
+<li>Names are written when somebody looks at topics that have none, and then kept. New documents do not cost a call, unless a topic moves so far that its name may not fit any more. Another number of topics makes other topics, which need names of their own.</li>
+<li>When you delete a document that the model was shown, the name goes too, and is written again from the others.</li>
+</ul>
+<p>Pick the model for the step <code>name_topics</code> in the <a href="llm-gateway.html">LLM Gateway</a>.</p>
 
 <h2 id="pin-a-cluster-to-the-graph">Pin a cluster to the graph</h2>
 <picture><source media="(max-width: 1199px)" srcset="../diagrams/cluster-pin-phone.svg">
@@ -61,11 +81,27 @@
 <h2 id="who-may-do-what">Who may do what</h2>
 <p>Whoever may read the workspace may look at clusters. Pinning and unpinning need the right to edit the ontology, because the first pin adds the class to it.</p>
 
+<h2 id="many-documents">Many documents</h2>
+<p>These are times on one machine with four cores and Postgres. The million documents are made up: 3,000 kinds of error report, and 30% notes that are like nothing else, which is the slow case.</p>
+<table>
+<thead><tr><th></th><th>200,000 documents</th><th>1,000,000 documents</th></tr></thead>
+<tbody>
+<tr><td>Reading them in, once, in the background</td><td>39 s</td><td>112 s</td></tr>
+<tr><td>First look after a start</td><td>9 s</td><td>43 s</td></tr>
+<tr><td>Looking again</td><td>under 0.1 s</td><td>0.1 s</td></tr>
+<tr><td>Looking after 500 new documents</td><td>1.7 s</td><td>2 s</td></tr>
+<tr><td>Memory</td><td>about 0.4 GB</td><td>about 0.9 GB, 1.8 GB at the peak</td></tr>
+</tbody>
+</table>
+<p>A new document joins the family of texts it is most like, and only that family is worked out again. Topics keep their centres, so they stay the same topics while documents come. Argus looks for new centres only when there are twice as many wordings as last time, half as many, or when the old centres do not fit any more.</p>
+
 <h2 id="limits">Limits</h2>
 <ul>
-<li>The newest 20,000 documents of a namespace are grouped. The screen says how many older ones are left out.</li>
+<li>Argus reads each document once, and after that only what changed. The first reading of many documents goes on in the background, and the screen says how many are still to come.</li>
+<li>The groups are held in memory while somebody looks at them, see <a href="#many-documents">below</a>. A process keeps up to 3 million documents.</li>
+<li>Pinning writes a line of evidence for each document, so a cluster of many thousands takes a while to show up in the graph.</li>
 <li>Only the current revision of a document counts, and only documents that everybody in the namespace may read.</li>
-<li>Patterns look at the first 2,000 words of a document.</li>
+<li>Patterns look at the first 500 words of a document.</li>
 <li>Two kinds of event that share nearly all their wording can end up in one pattern. Move the setting towards more patterns to part them.</li>
 </ul>
-<p>How the groups are found is two steps you can <a href="algorithms.html">tune or replace</a>, <code>patterns</code> and <code>topics</code>.</p>
+<p>How the groups are found is steps you can <a href="algorithms.html">tune or replace</a>: <code>patterns</code>, <code>topics</code> and <code>cluster_names</code>.</p>

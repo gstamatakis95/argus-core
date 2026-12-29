@@ -35,7 +35,7 @@ func (d *Domains) openClusters(ctx context.Context, o Options) error {
 		return err
 	}
 	d.Clusters = &clusters.Service{Home: st, Jobs: d.Jobs, Docs: d.Docs, Graph: clusterGraph{d},
-		Embedder: d.meaning}
+		Embedder: d.meaning, LLM: d.Gen}
 	return nil
 }
 

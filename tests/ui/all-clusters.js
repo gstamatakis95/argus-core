@@ -85,8 +85,39 @@ person(async ({ page, here, open, check, snap, press, button, link, field, dialo
   await press("Show all 8 patterns")
   await check("all patterns of a topic", () => count(PATTERN).then(n => n >= 8))
   await press("Show fewer patterns")
-  await check("what is not listed is said", async () => await page.getByText("3 smaller patterns not listed").isVisible() && await page.getByText("The 12 oldest documents were left out.").isVisible())
+  await check("what is not listed is said", async () => await page.getByText("3 smaller patterns not listed").isVisible() && await page.getByText("12 more documents still to be taken in.").isVisible())
   await many()
+
+  // ---- names by a language model ----
+  let naming = { done: 1, total: 3 }
+  const named = await pretend("**/*ClustersService/GetClusters", d => {
+    d.canName = true
+    if (!d.namesOn && naming === null) d.namesOn = true
+    const [a, b] = d.topics
+    if (naming) d.naming = naming
+    Object.assign(a, { name: "Locked accounts", summary: "People are locked out after wrong passwords.", sameAsId: b.id })
+  })
+  await open("clusters?topics=3&by=words")
+  await check("a topic has the name and the sentence of the model", async () => {
+    const told = await page.locator(TOPIC).first().innerText()
+    return ["Locked accounts", "People are locked out after wrong passwords.", "Looks like the same subject as"].every(w => told.includes(w))
+  })
+  await check("it says how far the names are", () => page.getByText("has named 1 of 3 topics").isVisible())
+  naming = { done: 1, total: 3, note: "No credit." }
+  await check("and why they stopped", () => page.getByText("stopped after 1 of 3 topics. No credit.").isVisible())
+  naming = undefined
+  const same = page.locator(".cl-told a").first()
+  await leads("the topic that looks the same", same, /^#\/clusters\/topic/)
+  await open("clusters?topics=3&by=words")
+  await press("Language model")
+  await says("A language model names the topics from now on")
+  naming = null
+  await page.reload()
+  await press("Telling words")
+  await says("Topics are named by their telling words again")
+  await named()
+  await page.reload()
+  await check("without a language model it says what one could do", () => page.getByText("A language model could give them a name and a sentence.").isVisible())
 
   // ---- one pattern ----
   await open("clusters")
@@ -147,6 +178,10 @@ person(async ({ page, here, open, check, snap, press, button, link, field, dialo
   await press("Previous")
   await check("the page before", () => !/offset=/.test(here()), here())
   await long()
+  const summed = await pretend("**/*ClustersService/GetCluster", d => { d.summary = "Payments that time out." })
+  await page.reload()
+  await check("a topic has the sentence of the model", () => page.locator(".cl-summary", { hasText: "Payments that time out." }).isVisible())
+  await summed()
   await open("clusters/pattern%3Anothing")
   await check("a cluster that is gone says so", () => page.getByText("This cluster is gone").isVisible())
   const none = await pretend("**/*ClustersService/GetClusters", () => ({ view: {} }))

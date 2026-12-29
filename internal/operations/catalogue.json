@@ -1186,7 +1186,7 @@
     {
      "name": "get_clusters",
      "at": "argus.clusters.v1.ClustersService/GetClusters",
-     "does": "Group the documents into topics, each with its patterns, and say how good the groups are. view sets how: topics (their number, 0 for the suggested one), by (BY_MEANING or BY_WORDS), distance (how different the texts of a pattern may be, 0 to 1) and minSize. Nothing is written.",
+     "does": "Group the documents into topics, each with its patterns, and say how good the groups are. view sets how: topics (their number, 0 for the suggested one), by (BY_MEANING or BY_WORDS), distance (how different the texts of a pattern may be, 0 to 1) and minSize. Nothing is written to the graph. leftOut documents are still to be taken in, so ask again. With the setting algorithms.cluster_names = model, topics also get a name, a summary and sameAsId from a language model.",
      "reads": true
     },
     {

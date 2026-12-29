@@ -52,7 +52,7 @@ func (s *Service) Pin(ctx context.Context, sc scope.Scope, m *pb.PinClusterReque
 		if err != nil {
 			return err
 		}
-		if x.reading != nil && kind == pb.Kind_KIND_TOPIC {
+		if !enough(x.reading) && kind == pb.Kind_KIND_TOPIC {
 			return refuse(ErrInvalid, "the documents are still being read for their meaning, so the topics will "+
 				"change. Pin the topic when that is done, or group by words")
 		}
@@ -145,7 +145,12 @@ func addMembers(ctx context.Context, st *store.Store, pin string, docs []string,
 	for i, d := range docs {
 		rows[i] = store.Row{"id": pin + "/" + d, "pin_id": pin, "doc_id": d, "first": first}
 	}
-	return st.InsertMany(ctx, members, rows)
+	for some := range slices.Chunk(rows, rowsAtOnce) {
+		if err := st.InsertMany(ctx, members, some); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // reach is the central document of a cluster and how far from the centre a new document of it may be. A pattern takes
@@ -233,10 +238,10 @@ func (c *corpus) centre(p grouping.Points, docs []int) []float32 {
 	own := grouping.Points{Dims: p.Dims}
 	n := map[int]int{}
 	for _, d := range docs {
-		n[c.pointOf[c.forest.Of[d]]]++
+		n[c.pointOf[c.leaf(d)]]++
 	}
 	for i := range p.Vectors {
-		if n[i] > 0 {
+		if n[i] > 0 && !p.Vectors[i].Empty() {
 			own.Vectors, own.Texts = append(own.Vectors, p.Vectors[i]), append(own.Texts, n[i])
 		}
 	}

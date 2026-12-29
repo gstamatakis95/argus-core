@@ -80,6 +80,7 @@ var book = draw.Book{
 	"record-change":      {Wide: recordChange, Phone: recordChangePhone},
 	"cluster-levels":     {Wide: clusterLevels, Phone: clusterLevelsPhone},
 	"cluster-measures":   {Wide: clusterMeasures, Phone: clusterMeasuresPhone},
+	"cluster-names":      {Wide: clusterNames, Phone: clusterNamesPhone},
 	"cluster-pin":        {Wide: clusterPin, Phone: clusterPinPhone},
 	"livedoc-parts":      {Wide: livedocParts, Phone: livedocPartsPhone},
 	"livedoc-refresh":    {Wide: livedocRefresh, Phone: livedocRefreshPhone},

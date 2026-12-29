@@ -6,7 +6,8 @@
 // it: it becomes an entity of the graph, with the documents as its evidence, and new documents that fit are added.
 //
 // The service needs no language model. Topics are found with the embedding model when one is set up, and from the words
-// of the documents when none is.
+// of the documents when none is. As an extra that is off until somebody turns it on, a language model gives topics names.
+// It never moves a document.
 syntax = "proto3";
 
 package argus.clusters.v1;
@@ -65,7 +66,7 @@ message GetClustersRequest {
 message Clusters {
   View view = 1;                 // as it was used, with the standards filled in
   int32 documents = 2;           // the documents that were grouped
-  int32 left_out = 3;            // older documents beyond the limit of 20,000
+  int32 left_out = 3;            // documents that are not taken in yet. A job goes on, so ask again
   int32 suggested_topics = 4;
   repeated Topic topics = 5;     // the largest first
   int32 patterns = 6;            // patterns of the minimum size, listed or not
@@ -75,6 +76,9 @@ message Clusters {
   bool can_read_meaning = 10;    // an embedding model is set up
   Reading reading = 11;          // set while topics by meaning wait for documents to be read
   repeated Pin pins = 12;
+  bool can_name = 13;            // a language model is set up that could name the topics
+  bool names_on = 14;            // it is asked to, by the setting algorithms.cluster_names
+  Reading naming = 15;           // set while topics wait for their names. done and total are topics
 }
 
 // Reading is how far the embedding model is. Until it is done, the topics come from words.
@@ -94,6 +98,9 @@ message Topic {
   int32 more_patterns = 7;        // patterns beyond those
   int32 loose = 8;                // its documents in no pattern of the minimum size
   string pin_id = 9;              // set when it was pinned
+  string name = 10;               // from a language model, empty without one. The words are the name then
+  string summary = 11;            // from a language model: a sentence about its documents
+  string same_as_id = 12;         // another topic that a language model takes for the same subject
 }
 
 message Pattern {
@@ -124,6 +131,7 @@ message Cluster {
   repeated Difference differences = 8;  // of a pattern, from up to 60 of its documents
   repeated LinkClass classes = 9;       // whose entities pinning could link
   string pin_id = 10;
+  string summary = 11;  // of a topic, from a language model
 }
 
 message Document {

@@ -4,7 +4,8 @@
 //
 // The groups are worked out from the documents when somebody looks, kept in memory while the documents stay as they
 // are, and never stored (corpus.go, view.go). Package grouping has the algorithms. For topics by meaning, a job has an
-// embedding model read one document of each wording (meaning.go). A pinned cluster is an entity of the graph, and
+// embedding model read one document of each wording (meaning.go). When somebody turns it on, a language model gives the
+// topics names (naming.go, names.go). A pinned cluster is an entity of the graph, and
 // new documents that fit are added to it (pins.go, follow.go).
 //
 // The domain reaches the graph through the port Graph, which core fills.
@@ -25,6 +26,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
 )
 
 // Node is a pinned cluster as the graph holds it.
@@ -70,6 +72,8 @@ type Service struct {
 	Graph Graph
 	// Embedder is the embedding model of the context's scope, nil when none is set up.
 	Embedder func(ctx context.Context) (index.Embedder, error)
+	// LLM is the language model that may name topics, nil without one.
+	LLM llmgateway.Generator
 
 	mu    sync.Mutex
 	held  map[scope.Scope]*shelf
@@ -84,7 +88,12 @@ func (s *Service) in(ctx context.Context, sc scope.Scope) (context.Context, *sto
 
 // file queues a job, unless the scope has one of its kind with the key.
 func (s *Service) file(ctx context.Context, sc scope.Scope, kind, key string, at time.Time) error {
-	_, err := s.Jobs.Enqueue(ctx, sc, jobs.Job{Kind: kind, DedupeKey: key, RunAfter: at})
+	return s.enqueue(ctx, sc, jobs.Job{Kind: kind, DedupeKey: key, RunAfter: at})
+}
+
+// enqueue queues a job as file does.
+func (s *Service) enqueue(ctx context.Context, sc scope.Scope, j jobs.Job) error {
+	_, err := s.Jobs.Enqueue(ctx, sc, j)
 	if errors.Is(err, jobs.ErrDuplicate) {
 		return nil
 	}

@@ -1,30 +1,31 @@
-// The documents of a scope as the groups are made from them. They are read once and grouped by their wording, and
-// that stays in memory until a document changes. Only the wordings are kept, not the texts.
+// The documents of a scope as the groups are made from them. They stay in memory with their wordings, not with their
+// texts. When documents come or go, only those are read from the tables, and only the families of their wordings are
+// worked out again.
 
 package clusters
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
-	"iter"
+	"maps"
 	"slices"
 	"sync"
 	"time"
 
-	"github.com/gstamatakis95/argus-knowledge-base/internal/algo"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/clusters/grouping"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
 )
 
 const (
-	// mostDocuments is how many documents are grouped, the newest ones.
-	mostDocuments = 20_000
 	// mostHeld is how many documents of all scopes together stay in memory.
-	mostHeld = 60_000
-	// pageSize is how many texts are read at a time.
-	pageSize = 500
+	mostHeld = 3_000_000
+	// rowsAtOnce is how many rows are read from the tables at a time.
+	rowsAtOnce = 5000
 	// near is the distance under which wordings count as one when topics are made.
 	near = 0.3
 )
@@ -38,32 +39,94 @@ type shelf struct {
 	size int
 }
 
-// corpus is the documents of a scope at one version, with their wordings.
-type corpus struct {
-	version string // of the documents and of the chosen algorithms
-	docs    []documents.Document
-	at      map[string]int // the place of a document
-	leftOut int
-	forest  *grouping.Forest
-	df      []int // in how many documents each word is
-
-	// Topics are made of points, wordings that are nearly the same.
-	base    []grouping.Group
-	pointOf []int // of each leaf
-	topicer grouping.Topicer
-	words   *grouping.Points // the points as vectors of words, made when needed
-
-	read      map[string]grouping.Vector // what the model read, by document
-	model     string
-	dims      int
-	suggested map[string]int
-	views     map[view]*grouped
+// entry is a document of a corpus.
+type entry struct {
+	id      string // empty for one that is gone
+	stamp   string
+	taken   int64 // when the document store took it in, in microseconds
+	wording int
 }
 
-// withCorpus runs a piece of work on the corpus of the context's scope.
-func (s *Service) withCorpus(ctx context.Context, do func(c *corpus) error) error {
-	sc := scope.Of(ctx)
+// corpus is the documents of a scope up to a step, with their wordings.
+type corpus struct {
+	epoch  string
+	step   int64
+	chosen string // the algorithm for topics
+
+	docs     []entry
+	at       map[string]int // the place of a document
+	number   map[string]int // of a wording
+	keys     []string       // the wording with a number
+	holds    []int          // how many documents have a wording
+	idle     []int          // wordings that may have none any more
+	wordings grouping.Collection
+
+	snapshot
+	topicer grouping.Topicer
+	read    map[string]grouping.Vector // what the model read, by document
+	model   string
+	dims    int
+	fits    map[string]*fit
+}
+
+// snapshot is what is worked out from the wordings at a step.
+type snapshot struct {
+	forest *grouping.Forest
+	newest []int // the newest document of each leaf
+	df     []int // in how many documents each word is
+	// Topics are made of points, wordings that are nearly the same.
+	base    []grouping.Group
+	pointOf []int            // of each leaf
+	words   *grouping.Points // the points as vectors of words, made when needed
+	views   map[view]*grouped
+}
+
+// newCorpus starts without documents.
+func newCorpus(ctx context.Context, epoch string) (*corpus, error) {
+	how, _, err := patterner(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &corpus{epoch: epoch, at: map[string]int{}, number: map[string]int{}, wordings: how.Open(),
+		read: map[string]grouping.Vector{}, fits: map[string]*fit{}}, nil
+}
+
+// withCorpus runs a piece of work on the corpus of the context's scope, as far as documents were taken in.
+func (s *Service) withCorpus(ctx context.Context, st *store.Store, do func(c *corpus) error) error {
+	h := s.shelfOf(st.Scope())
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	x, err := stateOf(ctx, st)
+	if err != nil {
+		return err
+	}
+	if x == nil {
+		x = &state{}
+	}
+	if h.c == nil || h.c.epoch != x.epoch {
+		if h.c, err = newCorpus(ctx, x.epoch); err != nil {
+			return err
+		}
+	}
+	c := h.c
+	if c.step < x.step || c.forest == nil {
+		if err := c.pull(ctx, st, x.step); err != nil {
+			h.c = nil
+			return err
+		}
+		c.work()
+		s.makeRoom(h, len(c.docs))
+	}
+	if err := c.choose(ctx); err != nil {
+		return err
+	}
+	return do(c)
+}
+
+// shelfOf is the shelf of a scope.
+func (s *Service) shelfOf(sc scope.Scope) *shelf {
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	if s.held == nil {
 		s.held = map[scope.Scope]*shelf{}
 	}
@@ -73,31 +136,7 @@ func (s *Service) withCorpus(ctx context.Context, do func(c *corpus) error) erro
 		s.held[sc] = h
 	}
 	h.used = time.Now()
-	s.mu.Unlock()
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	version, err := s.Docs.Version(ctx)
-	if err != nil {
-		return err
-	}
-	chosen, err := json.Marshal([]algo.Spec{kset.Algorithm(ctx, grouping.Patterns.Name()),
-		kset.Algorithm(ctx, grouping.Topics.Name())})
-	if err != nil {
-		return err
-	}
-	version += string(chosen)
-	if h.c == nil || h.c.version != version {
-		c, err := s.load(ctx, version)
-		if err != nil {
-			return err
-		}
-		if h.c != nil {
-			c.keep(h.c)
-		}
-		h.c = c
-		s.makeRoom(h, len(c.docs))
-	}
-	return do(h.c)
+	return h
 }
 
 // makeRoom notes the size of a corpus and drops those that nobody looked at for the longest time.
@@ -121,61 +160,152 @@ func (s *Service) makeRoom(h *shelf, size int) {
 	}
 }
 
-// load reads the documents of the context's scope and groups them by wording.
-func (s *Service) load(ctx context.Context, version string) (*corpus, error) {
-	how, err := grouping.Patterns.Build(struct{}{}, kset.Algorithm(ctx, grouping.Patterns.Name()), nil)
-	if err != nil {
-		return nil, err
+// choose takes the algorithm for topics that the settings name now.
+func (c *corpus) choose(ctx context.Context) error {
+	spec := kset.Algorithm(ctx, grouping.Topics.Name())
+	raw, err := json.Marshal(spec)
+	if err != nil || c.chosen == string(raw) {
+		return err
 	}
-	c := &corpus{version: version, at: map[string]int{}, read: map[string]grouping.Vector{},
-		suggested: map[string]int{}, views: map[view]*grouped{}}
-	c.topicer, err = grouping.Topics.Build(struct{}{}, kset.Algorithm(ctx, grouping.Topics.Name()), nil)
-	if err != nil {
-		return nil, err
+	if c.topicer, err = grouping.Topics.Build(struct{}{}, spec, nil); err != nil {
+		return err
 	}
-	all, err := s.Docs.Count(ctx, documents.Query{Current: true})
-	if err != nil {
-		return nil, err
+	if c.chosen != "" {
+		c.views, c.fits = map[view]*grouped{}, map[string]*fit{}
 	}
-	c.docs, err = s.Docs.List(ctx, documents.Query{Current: true, Order: documents.Newest, Limit: mostDocuments})
-	if err != nil {
-		return nil, err
-	}
-	c.leftOut = max(0, all-len(c.docs))
-	for i, d := range c.docs {
-		c.at[d.ID] = i
-	}
-	var failed error
-	c.forest = how.Group(s.texts(ctx, c.docs, &failed))
-	if failed != nil {
-		return nil, failed
-	}
-	c.df = c.forest.Frequencies()
-	c.base = c.forest.Cut(near)
-	c.pointOf = leavesOf(c.forest, c.base)
-	return c, nil
+	c.chosen = string(raw)
+	return nil
 }
 
-// texts reads the texts of documents one after the other. A document that is gone meanwhile has none.
-func (s *Service) texts(ctx context.Context, ds []documents.Document, failed *error) iter.Seq[string] {
-	return func(yield func(string) bool) {
-		for page := range slices.Chunk(ds, pageSize) {
-			ids := make([]string, len(page))
-			for i, d := range page {
-				ids[i] = d.ID
-			}
-			body, err := s.bodies(ctx, ids)
-			if err != nil {
-				*failed = err
-				return
-			}
-			for _, id := range ids {
-				if !yield(body[id].Body) {
-					return
-				}
+// pull reads the rows up to a step that are not in the corpus.
+func (c *corpus) pull(ctx context.Context, st *store.Store, step int64) error {
+	from, id := c.step, ""
+	for {
+		rows, err := st.Rows(ctx, places, store.Query{Where: expr.And(expr.Le("step", step),
+			expr.Or(expr.Gt("step", from), expr.And(expr.Eq("step", from), expr.Gt("id", id)))),
+			Order: []expr.Order{expr.Asc("step"), expr.Asc("id")}, Limit: rowsAtOnce})
+		if err != nil {
+			return err
+		}
+		words, err := c.unknown(ctx, st, rows)
+		if err != nil {
+			return err
+		}
+		for _, r := range rows {
+			c.put(r, words)
+		}
+		c.dropIdle()
+		if len(rows) < rowsAtOnce {
+			c.step = step
+			return nil
+		}
+		last := rows[len(rows)-1]
+		from, id = store.Int(last, "step"), store.Str(last, "id")
+	}
+}
+
+// unknown reads the wordings of rows that the corpus does not have.
+func (c *corpus) unknown(ctx context.Context, st *store.Store, rows []store.Row) (map[string]string, error) {
+	need := map[string]bool{}
+	for _, r := range rows {
+		if w := store.Str(r, "wording"); w != "" {
+			if _, ok := c.number[w]; !ok {
+				need[w] = true
 			}
 		}
 	}
+	out := make(map[string]string, len(need))
+	for some := range slices.Chunk(sortedKeys(need), pageSize) {
+		got, err := st.Rows(ctx, wordings, store.Query{Where: expr.In("id", some...)})
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range got {
+			out[store.Str(r, "id")] = store.Str(r, "words")
+		}
+	}
+	return out, nil
+}
+
+// put takes in the row of a document. When its wording is not there any more, a later step has the document again.
+func (c *corpus) put(r store.Row, words map[string]string) {
+	id, key := store.Str(r, "id"), store.Str(r, "wording")
+	if i, ok := c.at[id]; ok {
+		c.docs[i].id = ""
+		c.hold(c.docs[i].wording, -1)
+		delete(c.at, id)
+		if c.docs[i].stamp != store.Str(r, "stamp") {
+			delete(c.read, id)
+		}
+	}
+	if key == "" {
+		return
+	}
+	n, ok := c.number[key]
+	if !ok {
+		w, ok := words[key]
+		if !ok {
+			return
+		}
+		n = c.wordings.Add(w)
+		c.number[key], c.keys, c.holds = n, append(c.keys, key), append(c.holds, 0)
+	}
+	c.hold(n, 1)
+	c.at[id] = len(c.docs)
+	c.docs = append(c.docs, entry{id, store.Str(r, "stamp"), when(store.Str(r, "taken")).UnixMicro(), n})
+}
+
+// hold counts one document more or less with a wording.
+func (c *corpus) hold(wording, by int) {
+	c.holds[wording] += by
+	if c.holds[wording] == 0 {
+		c.idle = append(c.idle, wording)
+		return
+	}
+	c.wordings.Weigh(wording, c.holds[wording])
+}
+
+// dropIdle forgets the wordings that no document has any more. One that comes again is a new one.
+func (c *corpus) dropIdle() {
+	for _, w := range c.idle {
+		if c.holds[w] == 0 && c.number[c.keys[w]] == w {
+			c.wordings.Weigh(w, 0)
+			delete(c.number, c.keys[w])
+		}
+	}
+	c.idle = c.idle[:0]
+	if len(c.docs) < 2*len(c.at)+pageSize {
+		return
+	}
+	c.docs = slices.DeleteFunc(c.docs, func(d entry) bool { return d.id == "" })
+	for i, d := range c.docs {
+		c.at[d.id] = i
+	}
+}
+
+// work works out what follows from the wordings.
+func (c *corpus) work() {
+	f := c.wordings.Forest()
+	c.snapshot = snapshot{forest: f, df: f.Frequencies(), base: f.Cut(near), views: map[view]*grouped{},
+		newest: make([]int, len(f.Leaves))}
+	c.pointOf = leavesOf(f, c.base)
+	for i := range c.newest {
+		c.newest[i] = -1
+	}
+	for i, d := range c.docs {
+		if d.id == "" {
+			continue
+		}
+		if l := f.Of[d.wording]; c.newest[l] < 0 || c.newer(i, c.newest[l]) < 0 {
+			c.newest[l] = i
+		}
+	}
+}
+
+// newer orders two documents, the newer one first.
+func (c *corpus) newer(a, b int) int {
+	x, y := c.docs[a], c.docs[b]
+	return cmp.Or(cmp.Compare(y.taken, x.taken), cmp.Compare(x.id, y.id))
 }
 
 // bodies reads some documents with their texts, by id.
@@ -193,16 +323,6 @@ func (s *Service) bodies(ctx context.Context, ids []string) (map[string]document
 	return out, nil
 }
 
-// keep takes over what the model read of documents that are the same as before.
-func (c *corpus) keep(old *corpus) {
-	c.model, c.dims = old.model, old.dims
-	for id, v := range old.read {
-		if i, ok := c.at[id]; ok && c.docs[i].Stamp == old.docs[old.at[id]].Stamp {
-			c.read[id] = v
-		}
-	}
-}
-
 // leavesOf is the group of each leaf.
 func leavesOf(f *grouping.Forest, gs []grouping.Group) []int {
 	of := make([]int, len(f.Leaves))
@@ -214,17 +334,23 @@ func leavesOf(f *grouping.Forest, gs []grouping.Group) []int {
 	return of
 }
 
-// central is the document in the middle of a group: the newest one with the wording closest to all others.
-func (c *corpus) central(g grouping.Group) string {
-	return c.docs[c.forest.Leaves[g.Medoid].Texts[0]].ID
-}
+// leaf is the leaf that a document is in.
+func (c *corpus) leaf(doc int) int { return c.forest.Of[c.docs[doc].wording] }
 
-// documentsOf are the documents of a group of leaves, the newest first.
-func (c *corpus) documentsOf(leaves []int) []int {
+// central is the document in the middle of a group: the newest one with the wording closest to all others.
+func (c *corpus) central(g grouping.Group) string { return c.docs[c.newest[g.Medoid]].id }
+
+// within are the documents whose leaf is wanted, the newest first.
+func (c *corpus) within(wanted func(leaf int) bool) []int {
 	var out []int
-	for _, l := range leaves {
-		out = append(out, c.forest.Leaves[l].Texts...)
+	for i, d := range c.docs {
+		if d.id != "" && wanted(c.forest.Of[d.wording]) {
+			out = append(out, i)
+		}
 	}
-	slices.Sort(out)
+	slices.SortFunc(out, c.newer)
 	return out
 }
+
+// sortedKeys are the keys of a map in order.
+func sortedKeys[V any](m map[string]V) []string { return slices.Sorted(maps.Keys(m)) }

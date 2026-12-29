@@ -4,6 +4,7 @@
 package clusters
 
 import (
+	"context"
 	"math"
 
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/clusters/v1"
@@ -71,6 +72,7 @@ func (v *view) settle(meaning bool) error {
 // grouped is a corpus as a view groups it.
 type grouped struct {
 	view
+	from      pb.By // what the topics come from. By words also while the model is still reading
 	patterns  []grouping.Group
 	patternOf []int // of each leaf
 	topicOf   []int // of each pattern
@@ -82,36 +84,47 @@ type grouped struct {
 }
 
 // group groups the corpus. by says what the points are vectors of, which is words while the model is still reading.
-func (c *corpus) group(v view, by pb.By) *grouped {
-	key := v
+func (x *sight) group(ctx context.Context, v view, by pb.By) (*grouped, error) {
+	c, key := x.c, v
 	key.by = by
 	if g, ok := c.views[key]; ok {
-		return g
+		return g, nil
 	}
-	g := &grouped{view: v, points: c.points(by), lines: map[int]grouping.Line{}}
+	g := &grouped{view: v, from: by, lines: map[int]grouping.Line{}}
+	g.points = c.points(by)
 	g.patterns = c.forest.Cut(v.distance)
 	g.patternOf = leavesOf(c.forest, g.patterns)
-	if len(c.docs) > 0 {
-		c.addTopics(g, by)
+	if len(c.at) > 0 {
+		if err := x.addTopics(ctx, g); err != nil {
+			return nil, err
+		}
 	}
 	if len(c.views) >= mostViews {
 		clear(c.views)
 	}
 	c.views[key] = g
-	return g
+	return g, nil
 }
 
 // addTopics finds the topics of the points and gives every pattern the topic of most of its documents.
-func (c *corpus) addTopics(g *grouped, by pb.By) {
-	g.suggested = c.suggest(g.points, by)
-	n := g.view.topics
-	if n == 0 {
-		n = g.suggested
+func (x *sight) addTopics(ctx context.Context, g *grouped) error {
+	c := x.c
+	suggested, err := x.fitOf(ctx, g, 0)
+	if err != nil {
+		return err
 	}
-	centres := c.topicer.Centres(g.points, n)
-	of := make([]int, len(g.points.Vectors))
-	for i, v := range g.points.Vectors {
-		of[i], _ = grouping.Closest(v, centres)
+	centres := suggested.centres
+	g.suggested = len(centres)
+	if n := g.view.topics; n > 0 && n != len(centres) {
+		chosen, err := x.fitOf(ctx, g, n)
+		if err != nil {
+			return err
+		}
+		centres = chosen.centres
+	}
+	of := g.points.Assign(centres)
+	if g.from == pb.By_BY_MEANING {
+		g.points.Complete(c.points(pb.By_BY_WORDS), of, len(centres))
 	}
 	g.topicOf = c.majorities(g, of, len(centres))
 	if g.distance >= near {
@@ -133,16 +146,21 @@ func (c *corpus) addTopics(g *grouped, by pb.By) {
 		g.topicOf[i] = place[g.topicOf[i]]
 	}
 	g.words = grouping.TellingWords(wordings, g.points.Texts, of, len(g.topics), topicWords, c.forest.Words)
+	return nil
 }
 
 // majorities is the topic of most documents of each pattern.
 func (c *corpus) majorities(g *grouped, of []int, topics int) []int {
 	out := make([]int, len(g.patterns))
 	for i, x := range g.patterns {
+		if len(x.Leaves) == 1 {
+			out[i] = of[c.pointOf[x.Leaves[0]]]
+			continue
+		}
 		n := make([]int, topics)
 		for _, l := range x.Leaves {
 			t := of[c.pointOf[l]]
-			n[t] += len(c.forest.Leaves[l].Texts)
+			n[t] += c.forest.Leaves[l].Texts
 			if n[t] > n[out[i]] || out[i] != t && n[t] == n[out[i]] && t < out[i] {
 				out[i] = t
 			}
@@ -151,27 +169,12 @@ func (c *corpus) majorities(g *grouped, of []int, topics int) []int {
 	return out
 }
 
-// suggest is the suggested number of topics.
-func (c *corpus) suggest(p grouping.Points, by pb.By) int {
-	key := by.String()
-	if by == pb.By_BY_MEANING {
-		key = c.model
-	}
-	n, ok := c.suggested[key]
-	if !ok {
-		n = grouping.Suggest(p, c.topicer)
-		c.suggested[key] = n
-	}
-	return n
-}
-
-// points are the points as vectors of words or of meaning. By meaning, the model has read all of them.
+// points are the points as vectors of words or of meaning. A point that the model has yet to read has an empty vector.
 func (c *corpus) points(by pb.By) grouping.Points {
 	if by == pb.By_BY_MEANING {
-		p := grouping.Points{Dims: c.dims}
+		p := grouping.Points{Dims: c.dims, Vectors: c.meanings()}
 		for _, b := range c.base {
-			v, _ := c.meaning(b)
-			p.Vectors, p.Texts = append(p.Vectors, v), append(p.Texts, b.Texts)
+			p.Texts = append(p.Texts, b.Texts)
 		}
 		return p
 	}
@@ -187,27 +190,34 @@ func (c *corpus) points(by pb.By) grouping.Points {
 	return *c.words
 }
 
-// meaning is the vector of a point: that of its central document, else of any other that the model has read.
-func (c *corpus) meaning(b grouping.Group) (grouping.Vector, bool) {
-	if v, ok := c.read[c.central(b)]; ok {
-		return v, true
+// meanings are the vectors of the points: for each, that of the oldest of its documents that the model has read.
+func (c *corpus) meanings() []grouping.Vector {
+	doc := make([]int, len(c.base))
+	for i := range doc {
+		doc[i] = -1
 	}
-	for _, l := range b.Leaves {
-		for _, t := range c.forest.Leaves[l].Texts {
-			if v, ok := c.read[c.docs[t].ID]; ok {
-				return v, true
+	for id := range c.read {
+		if i, ok := c.at[id]; ok {
+			if p := c.pointOf[c.leaf(i)]; doc[p] < 0 || c.newer(i, doc[p]) > 0 {
+				doc[p] = i
 			}
 		}
 	}
-	return grouping.Vector{}, false
+	out := make([]grouping.Vector, len(doc))
+	for p, i := range doc {
+		if i >= 0 {
+			out[p] = c.read[c.docs[i].id]
+		}
+	}
+	return out
 }
 
 // unread are the central documents of the points that the model has not read.
 func (c *corpus) unread() []string {
 	var out []string
-	for _, b := range c.base {
-		if _, ok := c.meaning(b); !ok {
-			out = append(out, c.central(b))
+	for p, v := range c.meanings() {
+		if v.Empty() {
+			out = append(out, c.central(c.base[p]))
 		}
 	}
 	return out

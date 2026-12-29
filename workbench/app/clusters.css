@@ -1,5 +1,5 @@
 /* Clusters. Loaded by js/clusters.js. A measure is a number with a short bar, so that a column can be read at a glance. */
-.cl-settings { display: grid; grid-template-columns: repeat(2, minmax(14rem, 1.5fr)) repeat(2, minmax(11rem, 1fr)); gap: 1rem 2.5rem; align-items: start; }
+.cl-settings { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.25rem 2.5rem; align-items: start; }
 .cl-slider label { display: grid; gap: .375rem; font-size: var(--t-sm); color: var(--ink-2); } .cl-slider b { color: var(--ink); }
 .cl-slider input { width: 100%; margin: 0; min-height: 1.5rem; accent-color: var(--blue); }
 .cl-ends { display: flex; justify-content: space-between; }
@@ -11,6 +11,8 @@
 .cl-table .cl-num { width: 9rem; white-space: nowrap; }
 .cl-table .cl-topic th { white-space: normal; font-size: var(--t-md); font-weight: 600; color: var(--ink); padding-top: 1.125rem; border-bottom: 1px solid var(--line-2); }
 .cl-table .cl-topic td { padding-top: 1.125rem; }
+.cl-told { display: grid; gap: .25rem; max-width: 46rem; margin-top: .25rem; font-size: var(--t-sm); font-weight: 400; color: var(--ink-2); overflow-wrap: anywhere; } .cl-told p { margin: 0; }
+.cl-summary { max-width: 46rem; margin: .5rem 0 0; }
 .cl-table tbody a:hover { text-decoration: underline; }
 table.cl-table td.cl-pattern:first-child { padding-left: 2.5rem; overflow-wrap: anywhere; color: var(--ink-2); }
 table.cl-table .cl-rest td:first-child { padding-left: 2.5rem; } .cl-rest td > * + * { margin-left: 1rem; }
