@@ -17,9 +17,9 @@ const (
 )
 
 // countFiled reports the documents that were filed, each once, by the best that found a place for it: a person before
-// a model, and a model before the words.
+// a model, and a model before argus without one.
 func countFiled(rows []store.Row) {
-	rank := map[string]int{byNobody: 0, byWords: 1, byModel: 2, byPerson: 3}
+	rank := map[string]int{byNobody: 0, byArgus: 1, byModel: 2, byPerson: 3}
 	best := map[string]string{}
 	for _, r := range rows {
 		by, doc := store.Str(r, "found_by"), store.Str(r, "doc_id")

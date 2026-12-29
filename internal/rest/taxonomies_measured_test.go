@@ -16,7 +16,7 @@ func TestTaxonomiesAreMeasured(t *testing.T) {
 	d, srv := serve(t)
 	l := client{t: t, d: d, srv: srv}
 	tax := l.drafted()
-	filed := mem.Total("argus.taxonomies.documents", map[string]string{"found_by": "words"})
+	filed := mem.Total("argus.taxonomies.documents", map[string]string{"found_by": "argus"})
 	l.want(filed >= 45, "%v documents were filed", filed)
 	l.letters("garden", 0, 25)
 	l.taxonomy(tax.Id)
