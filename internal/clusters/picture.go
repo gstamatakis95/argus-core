@@ -62,7 +62,7 @@ func (x *sight) pictured(ctx context.Context) (*picture, error) {
 	p := &picture{x, how, make([]int, len(x.g.patterns))}
 	since := time.Now().Add(-usually).UnixMicro()
 	for i, d := range x.c.docs {
-		if d.id != "" && d.taken >= since {
+		if d.taken >= since && x.c.leaf(i) >= 0 {
 			p.lately[x.holding(pb.Kind_KIND_PATTERN, i)]++
 		}
 	}

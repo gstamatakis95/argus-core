@@ -197,6 +197,9 @@ func (k *given) give(to []*pb.Topic) {
 // names reads the names of the topics when a model gives them here, and has it name those that have none. It is nil
 // when names are off. Topics that are about to change are not worth a call.
 func (x *sight) names(ctx context.Context) (*given, *pb.Reading, error) {
+	if x.g.piles != nil {
+		return nil, nil, nil
+	}
 	n, err := x.s.namer(ctx)
 	if err != nil {
 		return nil, nil, err
@@ -230,13 +233,18 @@ func (x *sight) fileNaming(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	key := x.g.by.String() + " " + strconv.Itoa(len(x.g.topics)) + " " + strconv.FormatInt(time.Now().Unix()/10, 10)
+	key := x.g.by.String() + x.g.inside.label + " " + strconv.Itoa(len(x.g.topics)) + " " + strconv.FormatInt(time.Now().Unix()/10, 10)
 	return x.s.enqueue(ctx, x.st.Scope(), jobs.Job{Kind: NameKind, DedupeKey: key, Payload: v})
 }
 
 // message is the view as it was used.
 func (g *grouped) message() *pb.View {
-	return &pb.View{Topics: count(len(g.topics)), By: g.by, Distance: g.distance, MinSize: count(g.minSize)}
+	v := &pb.View{Topics: count(len(g.topics)), By: g.by, Distance: g.distance, MinSize: count(g.minSize), Of: g.of,
+		Level: count(g.level)}
+	if g.inside.on {
+		v.Inside = &pb.Inside{By: g.inside.by, Of: g.inside.of, Label: g.inside.label}
+	}
+	return v
 }
 
 // Name is the handler of clusters.name jobs. It names the topics of one view that have no name yet.
@@ -290,6 +298,9 @@ type naming struct {
 
 // collect gathers what the model is told: the words of all topics, and examples of those without a name.
 func (w *naming) collect(ctx context.Context, x *sight) error {
+	if x.g.piles != nil {
+		return nil
+	}
 	k, err := x.given(ctx)
 	if err != nil {
 		return err

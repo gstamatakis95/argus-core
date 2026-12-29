@@ -1262,6 +1262,12 @@
      "reads": true
     },
     {
+     "name": "list_cluster_sources",
+     "at": "argus.clusters.v1.ClustersService/ListClusterSources",
+     "does": "What the documents can be grouped by: meaning, shared words, the values of a field they carry, or the subjects of a taxonomy. Put by and of of a choice into the view of the other calls. To look at one value or subject only, put it into inside of the view, with the label of its topic.",
+     "reads": true
+    },
+    {
      "name": "get_cluster_levels",
      "at": "argus.clusters.v1.ClustersService/GetClusterLevels",
      "does": "Compare numbers of topics before you choose one: trials says how clearly the topics stand apart with each number, and flows says which topics split or join from one number to the next. Many small flows between the same levels mean that there are too many topics.",

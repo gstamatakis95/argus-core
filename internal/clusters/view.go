@@ -25,11 +25,21 @@ type view struct {
 	topics   int // 0 for the suggested number
 	distance float64
 	minSize  int
+	of       string // the field or the taxonomy
+	level    int
+	inside   inside
+}
+
+// seenBy is a view with what the documents were compared by.
+type seenBy struct {
+	view
+	from pb.By
 }
 
 // viewOf reads a view from a message. meaning tells whether a model is set up.
-func viewOf(m *pb.View, meaning bool) (view, error) {
-	v := view{by: m.GetBy(), topics: int(m.GetTopics()), distance: m.GetDistance(), minSize: int(m.GetMinSize())}
+func (s *Service) viewOf(m *pb.View, meaning bool) (view, error) {
+	v := view{by: m.GetBy(), topics: int(m.GetTopics()), distance: m.GetDistance(), minSize: int(m.GetMinSize()),
+		of: m.GetOf(), level: int(m.GetLevel())}
 	if v.topics < 0 || v.topics > mostTopics {
 		return v, refuse(ErrInvalid, "topics must be from 1 to %d, or 0 for the suggested number", mostTopics)
 	}
@@ -39,32 +49,54 @@ func viewOf(m *pb.View, meaning bool) (view, error) {
 	if v.minSize < 0 {
 		return v, refuse(ErrInvalid, "min_size cannot be negative")
 	}
+	if v.level < 0 || v.level > deepest {
+		return v, refuse(ErrInvalid, "level must be from 1 to %d, or 0 for the broadest", deepest)
+	}
 	if v.distance == 0 {
 		v.distance = standardDistance
 	}
 	if v.minSize == 0 {
 		v.minSize = standardSize
 	}
-	err := v.settle(meaning)
-	return v, err
+	if err := v.settle(s, meaning); err != nil {
+		return v, err
+	}
+	return v, v.enter(s, m.GetInside(), meaning)
 }
 
-// settle chooses what topics are found by.
-func (v *view) settle(meaning bool) error {
-	switch v.by {
-	case pb.By_BY_UNSPECIFIED:
+// settle chooses what the topics come from.
+func (v *view) settle(s *Service, meaning bool) error {
+	if v.by == pb.By_BY_UNSPECIFIED {
 		v.by = pb.By_BY_WORDS
 		if meaning {
 			v.by = pb.By_BY_MEANING
 		}
-	case pb.By_BY_MEANING:
-		if !meaning {
-			return refuse(ErrInvalid, "grouping by meaning needs an embedding model, and none is set up here. "+
-				"Choose words, or set up a model in the settings")
-		}
-	case pb.By_BY_WORDS:
+	}
+	from := s.sourceOf(v.by, meaning)
+	switch {
+	case v.by == pb.By_BY_MEANING && !meaning:
+		return refuse(ErrInvalid, "grouping by meaning needs an embedding model, and none is set up here. "+
+			"Choose words, or set up a model in the settings")
+	case from == nil:
+		return refuse(ErrInvalid, "documents cannot be grouped by that here. ListClusterSources says what there is")
+	case !from.given():
+		v.of, v.level = "", 0
+	case v.of == "":
+		return refuse(ErrInvalid, "of must say which field or taxonomy to group by. ListClusterSources names them")
 	default:
-		return refuse(ErrInvalid, "by must be meaning or words")
+		v.topics, v.level = 0, max(1, v.level)
+	}
+	return nil
+}
+
+// enter reads the group that a view is inside of.
+func (v *view) enter(s *Service, m *pb.Inside, meaning bool) error {
+	if m == nil {
+		return nil
+	}
+	v.inside = inside{by: m.By, of: m.Of, label: m.Label, on: true}
+	if from := s.sourceOf(m.By, meaning); from == nil || !from.given() || m.Of == "" {
+		return refuse(ErrInvalid, "inside must name a value of a field, or a subject of a taxonomy")
 	}
 	return nil
 }
@@ -72,7 +104,7 @@ func (v *view) settle(meaning bool) error {
 // grouped is a corpus as a view groups it.
 type grouped struct {
 	view
-	from      pb.By // what the topics come from. By words also while the model is still reading
+	from      pb.By // what the documents are compared by. Words also while the model is still reading
 	patterns  []grouping.Group
 	patternOf []int // of each leaf
 	topicOf   []int // of each pattern
@@ -80,20 +112,20 @@ type grouped struct {
 	points    grouping.Points
 	words     [][]string // of each topic
 	suggested int
+	piles     []piled               // of each topic, when the groups were there already
 	lines     map[int]grouping.Line // the names of the patterns that were asked for
 }
 
 // group groups the corpus. by says what the points are vectors of, which is words while the model is still reading.
 func (x *sight) group(ctx context.Context, v view, by pb.By) (*grouped, error) {
-	c, key := x.c, v
-	key.by = by
+	c, key := x.c, seenBy{v, by}
 	if g, ok := c.views[key]; ok {
 		return g, nil
 	}
 	g := &grouped{view: v, from: by, lines: map[int]grouping.Line{}}
 	g.points = c.points(by)
 	g.cut(c)
-	if len(c.at) > 0 {
+	if c.count() > 0 {
 		if err := x.addTopics(ctx, g); err != nil {
 			return nil, err
 		}
@@ -117,34 +149,24 @@ func (g *grouped) cut(c *corpus) {
 	g.patternOf = leavesOf(c.forest, g.patterns)
 }
 
-// addTopics finds the topics of the points and gives every pattern the topic of most of its documents.
+// addTopics has the source say the topics of the points, and gives every pattern the topic of most of its documents.
 func (x *sight) addTopics(ctx context.Context, g *grouped) error {
 	c := x.c
-	suggested, err := x.fitOf(ctx, g, 0)
+	of, n, err := x.from.topics(ctx, x, g)
 	if err != nil {
 		return err
 	}
-	centres := suggested.centres
-	g.suggested = len(centres)
-	if n := g.view.topics; n > 0 && n != len(centres) {
-		chosen, err := x.fitOf(ctx, g, n)
-		if err != nil {
-			return err
-		}
-		centres = chosen.centres
-	}
-	of := g.points.Assign(centres)
-	if g.from == pb.By_BY_MEANING {
-		g.points.Complete(c.points(pb.By_BY_WORDS), of, len(centres))
-	}
-	g.topicOf = c.majorities(g, of, len(centres))
+	g.topicOf = c.majorities(g, of, n)
 	if g.distance >= near {
 		for p := range of {
 			of[p] = g.topicOf[g.patternOf[c.base[p].Leaves[0]]]
 		}
 	}
-	g.topics = grouping.Describe(g.points, of, len(centres))
-	place := make([]int, len(centres))
+	g.topics = grouping.Describe(g.points, of, n)
+	if g.piles != nil {
+		g.topics = grouping.Ordered(g.topics, func(t grouping.Topic) int { return of[t.Points[0]] })
+	}
+	place := make([]int, n)
 	wordings := make([][]int32, len(of))
 	for t, x := range g.topics {
 		place[of[x.Points[0]]] = t
@@ -203,6 +225,9 @@ func (c *corpus) points(by pb.By) grouping.Points {
 
 // meanings are the vectors of the points: for each, that of the oldest of its documents that the model has read.
 func (c *corpus) meanings() []grouping.Vector {
+	if c.split != nil {
+		return c.split.meanings(c.base)
+	}
 	doc := make([]int, len(c.base))
 	for i := range doc {
 		doc[i] = -1
@@ -219,6 +244,15 @@ func (c *corpus) meanings() []grouping.Vector {
 		if i >= 0 {
 			out[p] = c.read[c.docs[i].id]
 		}
+	}
+	return out
+}
+
+// meanings are the vectors of points made of parts of leaves: those that the leaves have in the whole corpus.
+func (s *split) meanings(base []grouping.Group) []grouping.Vector {
+	all, out := s.whole.meanings(), make([]grouping.Vector, len(base))
+	for p, b := range base {
+		out[p] = all[s.whole.pointOf[s.was[b.Medoid]]]
 	}
 	return out
 }

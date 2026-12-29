@@ -18,6 +18,9 @@ import (
 // mostLevel is the largest number of topics that is compared besides that of the view.
 const mostLevel = 40
 
+// mostLevels is how many levels of a tree are compared.
+const mostLevels = 6
+
 // Levels compares numbers of topics.
 func (s *Service) Levels(ctx context.Context, sc scope.Scope, m *pb.GetClusterLevelsRequest) (*pb.ClusterLevels,
 	error) {
@@ -25,6 +28,9 @@ func (s *Service) Levels(ctx context.Context, sc scope.Scope, m *pb.GetClusterLe
 	err := s.see(ctx, sc, m.View, func(ctx context.Context, x *sight) error {
 		if len(x.g.topics) == 0 {
 			return nil
+		}
+		if x.from.given() {
+			return x.levelsOfTree(ctx, out)
 		}
 		out.Suggested = count(x.g.suggested)
 		for _, t := range x.trials() {
@@ -56,7 +62,8 @@ func (x *sight) levels(ctx context.Context, out *pb.ClusterLevels) error {
 				return err
 			}
 		}
-		o := &sight{s: x.s, st: x.st, c: x.c, g: g, model: x.model, reading: x.reading, pins: x.pins}
+		o := &sight{s: x.s, st: x.st, c: x.c, g: g, model: x.model, reading: x.reading, pins: x.pins, from: x.from,
+			whole: x.whole}
 		l := &pb.Level{Topics: count(len(g.topics))}
 		for t, d := range g.topics {
 			name, _, err := o.called(ctx, t)
@@ -71,6 +78,42 @@ func (x *sight) levels(ctx context.Context, out *pb.ClusterLevels) error {
 		out.Levels, before = append(out.Levels, l), g
 	}
 	return nil
+}
+
+// levelsOfTree says how the documents spread from one level of the tree to the next. A field has no levels.
+func (x *sight) levelsOfTree(ctx context.Context, out *pb.ClusterLevels) error {
+	deep := x.whole.labels[labelsKey(x.g.by, x.g.of)].levels(x.g.below())
+	all := *x
+	all.c = x.whole
+	var before *split
+	for level := 1; level <= min(deep, mostLevels); level++ {
+		v := x.g.view
+		v.level = level
+		c, _, err := all.divided(ctx, v, true)
+		if err != nil {
+			return err
+		}
+		l := &pb.Level{Topics: count(len(c.split.piles)), Level: count(level)}
+		for _, p := range c.split.piles {
+			l.Groups = append(l.Groups, &pb.Part{Name: p.named(v.by), Documents: count(p.n)})
+		}
+		if before != nil {
+			out.Flows = append(out.Flows, before.flows(level-2, c.split)...)
+		}
+		out.Levels, before = append(out.Levels, l), c.split
+	}
+	return nil
+}
+
+// flows counts the documents that the groups of two levels share.
+func (s *split) flows(level int, next *split) []*pb.Flow {
+	n := map[[2]int]int{}
+	for doc, a := range s.leaf {
+		if b := next.leaf[doc]; a >= 0 && b >= 0 {
+			n[[2]int{s.part[a], next.part[b]}]++
+		}
+	}
+	return flowing(level, n)
 }
 
 // numbersAround are some numbers of topics below and above one, in order.
@@ -92,6 +135,11 @@ func flows(level int, a, b *grouped) []*pb.Flow {
 	for i, p := range a.patterns {
 		n[[2]int{a.topicOf[i], b.topicOf[i]}] += p.Texts
 	}
+	return flowing(level, n)
+}
+
+// flowing writes how many documents go from each group of a level to each of the next.
+func flowing(level int, n map[[2]int]int) []*pb.Flow {
 	out := make([]*pb.Flow, 0, len(n))
 	for k, texts := range n {
 		out = append(out, &pb.Flow{Level: count(level), From: count(k[0]), To: count(k[1]), Documents: count(texts)})

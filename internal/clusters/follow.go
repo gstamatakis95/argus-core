@@ -156,7 +156,7 @@ func (w *following) one(ctx context.Context, r store.Row) error {
 func (c *corpus) present(ids []string) []int {
 	var out []int
 	for _, id := range ids {
-		if at, ok := c.at[id]; ok {
+		if at, ok := c.doc(id); ok {
 			out = append(out, at)
 		}
 	}
@@ -251,7 +251,7 @@ func (w *following) distances(ctx context.Context, c *corpus, r store.Row, first
 		if err != nil || model == "" {
 			return nil, err
 		}
-		reading, err := w.s.ready(ctx, w.st, c, view{by: by}, model)
+		reading, err := w.s.ready(ctx, w.st, c, model)
 		if err != nil || !enough(reading) {
 			return nil, err
 		}

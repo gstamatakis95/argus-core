@@ -69,6 +69,8 @@ type corpus struct {
 	model   string
 	dims    int
 	fits    map[string]*fit
+	labels  map[string]*labelled // by choice, what is known of groups that are there already
+	split   *split               // set for the corpus of some groups only
 }
 
 // snapshot is what is worked out from the wordings at a step.
@@ -80,7 +82,8 @@ type snapshot struct {
 	base    []grouping.Group
 	pointOf []int            // of each leaf
 	words   *grouping.Points // the points as vectors of words, made when needed
-	views   map[view]*grouped
+	views   map[seenBy]*grouped
+	parts   map[string]*corpus // the corpus split into groups that are there already, by how
 	trials  map[pb.By][]grouping.Trial
 }
 
@@ -91,7 +94,7 @@ func newCorpus(ctx context.Context, epoch string) (*corpus, error) {
 		return nil, err
 	}
 	return &corpus{epoch: epoch, at: map[string]int{}, number: map[string]int{}, wordings: how.Open(),
-		read: map[string]grouping.Vector{}, fits: map[string]*fit{}}, nil
+		read: map[string]grouping.Vector{}, fits: map[string]*fit{}, labels: map[string]*labelled{}}, nil
 }
 
 // withCorpus runs a piece of work on the corpus of the context's scope, as far as documents were taken in.
@@ -174,7 +177,8 @@ func (c *corpus) choose(ctx context.Context) error {
 		return err
 	}
 	if c.chosen != "" {
-		c.views, c.fits, c.trials = map[view]*grouped{}, map[string]*fit{}, map[pb.By][]grouping.Trial{}
+		c.forget()
+		c.fits, c.trials = map[string]*fit{}, map[pb.By][]grouping.Trial{}
 	}
 	c.chosen = string(raw)
 	return nil
@@ -297,20 +301,18 @@ func (c *corpus) dropIdle() {
 }
 
 // work works out what follows from the wordings.
-func (c *corpus) work() {
-	f := c.wordings.Forest()
-	c.snapshot = snapshot{forest: f, df: f.Frequencies(), base: f.Cut(near), views: map[view]*grouped{},
-		trials: map[pb.By][]grouping.Trial{},
-		newest: make([]int, len(f.Leaves))}
+func (c *corpus) work() { c.plant(c.wordings.Forest()) }
+
+// plant works out what follows from a forest of the documents.
+func (c *corpus) plant(f *grouping.Forest) {
+	c.snapshot = snapshot{forest: f, df: f.Frequencies(), base: f.Cut(near), views: map[seenBy]*grouped{},
+		parts: map[string]*corpus{}, trials: map[pb.By][]grouping.Trial{}, newest: make([]int, len(f.Leaves))}
 	c.pointOf = leavesOf(f, c.base)
 	for i := range c.newest {
 		c.newest[i] = -1
 	}
-	for i, d := range c.docs {
-		if d.id == "" {
-			continue
-		}
-		if l := f.Of[d.wording]; c.newest[l] < 0 || c.newer(i, c.newest[l]) < 0 {
+	for i := range c.docs {
+		if l := c.leaf(i); l >= 0 && (c.newest[l] < 0 || c.newer(i, c.newest[l]) < 0) {
 			c.newest[l] = i
 		}
 	}
@@ -348,8 +350,22 @@ func leavesOf(f *grouping.Forest, gs []grouping.Group) []int {
 	return of
 }
 
-// leaf is the leaf that a document is in.
-func (c *corpus) leaf(doc int) int { return c.forest.Of[c.docs[doc].wording] }
+// leaf is the leaf that a document is in, -1 for one that is not grouped.
+func (c *corpus) leaf(doc int) int {
+	switch {
+	case c.split != nil:
+		return c.split.leaf[doc]
+	case c.docs[doc].id == "":
+		return -1
+	}
+	return c.forest.Of[c.docs[doc].wording]
+}
+
+// forget drops the groups that were made, because what they were made from is another one now.
+func (c *corpus) forget() {
+	clear(c.views)
+	clear(c.parts)
+}
 
 // central is the document in the middle of a group: the newest one with the wording closest to all others.
 func (c *corpus) central(g grouping.Group) string { return c.docs[c.newest[g.Medoid]].id }
@@ -357,8 +373,8 @@ func (c *corpus) central(g grouping.Group) string { return c.docs[c.newest[g.Med
 // within are the documents whose leaf is wanted, the newest first.
 func (c *corpus) within(wanted func(leaf int) bool) []int {
 	var out []int
-	for i, d := range c.docs {
-		if d.id != "" && wanted(c.forest.Of[d.wording]) {
+	for i := range c.docs {
+		if l := c.leaf(i); l >= 0 && wanted(l) {
 			out = append(out, i)
 		}
 	}

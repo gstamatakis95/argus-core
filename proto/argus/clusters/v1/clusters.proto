@@ -51,6 +51,9 @@ service ClustersService {
   // GetClusterLevels compares numbers of topics: how clearly the topics stand apart with each, and which topics split
   // or join from one number to the next.
   rpc GetClusterLevels(GetClusterLevelsRequest) returns (ClusterLevels);
+  // ListClusterSources says what the documents of a namespace can be grouped by: their meaning, their words, a field
+  // they carry, or the subjects of a taxonomy.
+  rpc ListClusterSources(ListClusterSourcesRequest) returns (ListClusterSourcesResponse);
 }
 
 // Kind is the level of a cluster.
@@ -60,11 +63,14 @@ enum Kind {
   KIND_TOPIC = 2;    // the same meaning
 }
 
-// By says what topics are found by.
+// By says what the topics come from. By meaning or words argus finds them. By a field or a subject they are there
+// already: each value or subject is a topic, and the patterns are found inside it.
 enum By {
   BY_UNSPECIFIED = 0;  // by meaning when an embedding model is set up, else by words
   BY_MEANING = 1;      // an embedding model reads the documents
   BY_WORDS = 2;        // the words that documents share. Needs no model
+  BY_FIELD = 3;        // the values of a field that documents carry, such as a severity. Needs no model
+  BY_SUBJECT = 4;      // the subjects of a taxonomy that documents are filed under
 }
 
 // View is how the documents are grouped.
@@ -73,6 +79,41 @@ message View {
   By by = 2;
   double distance = 3;  // how different the texts of one pattern may be, above 0 and at most 1. 0 for the standard, 0.4
   int32 min_size = 4;   // the documents a pattern needs to be listed. 0 for the standard, 2
+  string of = 5;        // by a field or by subjects: which field or taxonomy, as ListClusterSources names it
+  int32 level = 6;      // by subjects: how far down the tree, 0 or 1 for the broadest. topics counts for nothing then
+  Inside inside = 7;    // only the documents of one value or subject. Whatever by says then groups those
+}
+
+// Inside is one value of a field, or one subject with all that are below it.
+message Inside {
+  By by = 1;         // BY_FIELD or BY_SUBJECT
+  string of = 2;
+  string label = 3;  // the label of a topic. Empty for the documents that have none
+}
+
+message ListClusterSourcesRequest {
+  argus.common.v1.Scope scope = 1;
+}
+
+message ListClusterSourcesResponse {
+  repeated Source sources = 1;  // the ones that fit best first
+}
+
+// Source is something that documents can be grouped by.
+message Source {
+  By by = 1;
+  string missing = 2;           // what it still needs in this namespace, empty when it can be used
+  repeated Choice choices = 3;  // by a field or by subjects: which ones there are
+}
+
+// Choice is a field or a taxonomy.
+message Choice {
+  string of = 1;
+  string name = 2;
+  string about = 3;   // where it comes from, or what it is for
+  int32 groups = 4;   // how many different values or subjects. For a field, those of some documents
+  int32 levels = 5;   // how many levels the tree has, 0 when there is none
+  double share = 6;   // the part of the documents that has a value or a subject, from 0 to 1
 }
 
 // Measures say how good a cluster is. All distances go from 0, the same, to 1, nothing in common. Those of patterns are
@@ -104,9 +145,15 @@ message Clusters {
   bool can_name = 13;            // a language model is set up that could name the topics, and that use_model asks
   bool names_on = 14;            // it is asked to, by the setting algorithms.cluster_names
   Reading naming = 15;           // set while topics wait for their names. done and total are topics
+  string of_name = 16;           // by a field or by subjects: what that is called
+  int32 levels = 17;             // by subjects: how many levels there are to choose from
+  string inside_name = 18;       // what the value or subject is called that the view is inside of
+  int32 all_documents = 19;      // documents of the namespace, of which a view inside a group has some
 }
 
-// Reading is how far the embedding model is. Until it is done, the topics come from words.
+// Reading is how far something is that reads the documents. For topics by meaning that is the embedding model, and until
+// it is done the topics come from words. For a field or for subjects argus reads what each document has, and until it is
+// done only the documents that were read are there.
 message Reading {
   int32 done = 1;
   int32 total = 2;
@@ -126,6 +173,15 @@ message Topic {
   string name = 10;               // from a language model, empty without one. The words are the name then
   string summary = 11;            // from a language model: a sentence about its documents
   string same_as_id = 12;         // another topic that a language model takes for the same subject
+  string label = 13;              // by a field or by subjects: the value or the id of the subject, for View.inside
+  Rest rest = 14;                 // set for what is left over
+}
+
+// Rest is a topic that is no value and no subject.
+enum Rest {
+  REST_UNSPECIFIED = 0;
+  REST_NONE = 1;    // documents without a value or a subject
+  REST_OTHERS = 2;  // the smallest groups together, when there are more than 100
 }
 
 message Pattern {
@@ -487,6 +543,7 @@ message Trial {
 message Level {
   int32 topics = 1;
   repeated Part groups = 2;  // the largest first. The ids are good for a view with this number of topics
+  int32 level = 3;           // by subjects: the level of the tree. Its groups have no ids
 }
 
 // Flow is how many documents of a topic of one level are in a topic of the next one.
