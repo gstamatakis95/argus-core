@@ -222,7 +222,7 @@ func (f *Forest) plant(all []*Leaf, hoods [][]int, most int) {
 				all[to[i]].Texts = append(all[to[i]].Texts, all[l].Texts...)
 				continue
 			}
-			f.trees = append(f.trees, &tree{leaves: []int{f.leaf(all[l], len(f.trees), 0)}})
+			f.trees = append(f.trees, &tree{leaves: []int{f.leaf(all[l], len(f.trees), 0)}, d: newSquare(1)})
 		}
 		f.grow(t)
 	}
