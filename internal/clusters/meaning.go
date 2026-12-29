@@ -239,8 +239,8 @@ func (s *Service) readSome(ctx context.Context, st *store.Store, e index.Embedde
 	return err
 }
 
-// wordsFor is what the model reads of a document: its title and its beginning. A source without a title is called by its
-// reference, such as the number of a ticket, which says nothing about its subject.
+// wordsFor is what the model reads of a document: its title and its beginning. A source without a title is called by
+// its reference, such as the number of a ticket, which says nothing about its subject.
 func wordsFor(d documents.Document) string {
 	s := d.Body
 	if d.Title != "" && d.Title != d.SourceRef {

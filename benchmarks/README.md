@@ -72,6 +72,7 @@ The first column is what the others are compared with, and only scores that diff
 | `review` | How fast does the review queue find the wrong facts? | No |
 | `dates` | Does a model read from talk when a fact held? | Only with a model |
 | `subjects` | Do trees drafted from public texts agree with how people sorted them? It drafts from 2,000 texts of each of three sets and files 1,000 more. `ARGS="--setting questions"` runs one set | No, use `make bench-public S=subjects`, and `make bench-model` with a model |
+| `labels` | Do topics agree with how people sorted the same three sets? 1,000 texts of each are grouped by words, by meaning when the settings name an embedding model, and by the labels of a language model with `make bench-model` | No, use `make bench-public S=labels` |
 | `dialogre`, `redocred`, `text2kg`, `sgd`, `llms4ol`, `scope` | How does Argus score on public data? | No, use `make bench-public` |
 | `locomo` | Does search find what was said in long conversations? 1,536 questions that name the messages with their answer, no model involved. Questions about something that nobody said are left out | No, use `make bench-public S=locomo` |
 | `locomo-answers` | Does argus answer questions about long conversations when it does all the work itself? | Only with a model, see [below](#questions-about-long-conversations) |

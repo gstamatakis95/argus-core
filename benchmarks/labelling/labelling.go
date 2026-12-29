@@ -330,7 +330,8 @@ func (p *place) topics(ctx context.Context, v *pb.View) (map[string]string, []st
 		}
 		names = append(names, fmt.Sprintf("%s (%d)", nameOf(t), t.Documents))
 		for from := int32(0); from < t.Documents; from += page {
-			c, err := p.Clusters.One(ctx, scope.Default, &pb.GetClusterRequest{View: v, Id: t.Id, Limit: page, Offset: from})
+			c, err := p.Clusters.One(ctx, scope.Default, &pb.GetClusterRequest{View: v, Id: t.Id,
+				Limit: page, Offset: from})
 			if err != nil {
 				return nil, nil, err
 			}
