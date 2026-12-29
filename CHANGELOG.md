@@ -22,6 +22,7 @@ What changes from one version to the next. The newest is on top. Until 1.0 a new
 - **Choose where topics come from**: the subjects of a taxonomy, the meaning of the texts, the words they share, or a field that the documents carry, such as severity. When a taxonomy has filed most of the documents, its subjects come first. The number of topics is then a level of its tree.
 - **Look inside one group**: a subject or a value of a field can be grouped again on its own, by any of these.
 - **Labels by a language model**, only when you start them: a model reads the documents a few at a time and gives each a label, by what it is about or by your own words, such as "root cause". You see the number of calls first and set a limit. The guide has [scores and costs](docs/pages/clusters.html#labels-by-a-language-model).
+- **Topics agree better with how people sort texts.** The algorithm `kmeans` makes small groups first and merges the closest, and has a new parameter, `small`. The default of `restarts` is 2. The guide says [which embedding model](docs/pages/clusters.html#which-model) to take.
 
 ## v0.3.0
 

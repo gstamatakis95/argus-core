@@ -78,6 +78,17 @@
 <p>With an embedding model, topics come from meaning: "cannot sign in" and "locked out of my account" can be in one topic. Name the model under <code>embed_model</code> and set <code>search.embedder</code> to <code>llm</code> in <a href="configuration.html#the-file">the settings</a>. A model on your own machine works too.</p>
 <p>The model reads one document of each wording, once. The screen says how far it is. Until it is done, topics come from words.</p>
 <p>Without an embedding model, topics come from the words that documents share. That works when a subject has words of its own and misses what is worded in another way. Patterns never need a model.</p>
+<h3 id="which-model">Which embedding model</h3>
+<p>The model matters more than any setting. 1,000 texts of three public sets were grouped into as many topics as people had made, and scored with B-cubed F1, where 1 is the same groups. Both models are free and ran on four processor cores.</p>
+<table>
+<thead><tr><th>Texts</th><th>Shared words</th><th>bge-small-en-v1.5</th><th>EmbeddingGemma 300M</th></tr></thead>
+<tbody>
+<tr><td>Newsgroup posts, 20 groups</td><td>0.18</td><td>0.54</td><td>0.64</td></tr>
+<tr><td>Encyclopedia entries, 62 groups</td><td>0.35</td><td>0.37</td><td>0.44</td></tr>
+<tr><td>Questions to a bank, 77 groups</td><td>0.33</td><td>0.65</td><td>0.83</td></tr>
+</tbody>
+</table>
+<p>Take the larger one unless you have very many long documents. It read about 4 long texts or 13 short ones a second here, and the small one about 14 or 100. A graphics card is much faster.</p>
 
 <h2 id="labels-by-a-language-model">Labels by a language model</h2>
 <p>Meaning and words group documents by what they are about. To group them by something else, such as the root cause, which team has to act or how urgent it is, have a language model label them.</p>
@@ -97,15 +108,15 @@
 </ul>
 <p>How well do labels agree with how people sorted public texts? 1,000 texts of each set, scored with B-cubed F1, where 1 is the same groups. The labels are by Claude Haiku 5.5, without a criterion or a number.</p>
 <table>
-<thead><tr><th>Texts</th><th>Shared words</th><th>Meaning, with a small local model</th><th>Labels</th></tr></thead>
+<thead><tr><th>Texts</th><th>Shared words</th><th>Meaning, with EmbeddingGemma</th><th>Labels</th></tr></thead>
 <tbody>
-<tr><td>Newsgroup posts, 20 groups</td><td>0.11</td><td>0.51</td><td>0.67</td></tr>
-<tr><td>Encyclopedia entries, 62 groups</td><td>0.26</td><td>0.32</td><td>0.48</td></tr>
-<tr><td>Questions to a bank, 77 groups</td><td>0.29</td><td>0.59</td><td>0.42</td></tr>
+<tr><td>Newsgroup posts, 20 groups</td><td>0.18</td><td>0.64</td><td>0.67</td></tr>
+<tr><td>Encyclopedia entries, 62 groups</td><td>0.35</td><td>0.44</td><td>0.48</td></tr>
+<tr><td>Questions to a bank, 77 groups</td><td>0.33</td><td>0.83</td><td>0.42</td></tr>
 </tbody>
 </table>
 <ul>
-<li>With "What kind of thing the entry describes" as the criterion, the labels of the encyclopedia agree with its broad kinds at 0.77. As many topics by meaning reach 0.44, because they cannot be asked for a kind.</li>
+<li>With "What kind of thing the entry describes" as the criterion, the labels of the encyclopedia agree with its broad kinds at 0.77. As many topics by meaning reach 0.48, because they cannot be asked for a kind.</li>
 <li>For many narrow groups that are close to each other, as in the questions, meaning did better. Say about how many labels you want there: that raised the labels to 0.55.</li>
 <li>It took about $0.07 for 1,000 texts, with <a href="llm-gateway.html">OpenRouter</a>. Each number is from one run, so small differences may be chance.</li>
 </ul>
