@@ -79,7 +79,7 @@ GitHub Actions is for one short check per pull request. Everything heavy runs on
 A tag is for good: the Go module proxy keeps every version it ever served. So a person decides on each one.
 
 1. Give the version its section `## vX.Y.Z` in [CHANGELOG.md](CHANGELOG.md), and merge it.
-2. On that commit of `main`, with nothing changed, run `make full` and then `make release VERSION=vX.Y.Z`. It writes the archives for Linux and macOS, `checksums.txt` and the notes to `dist/`, and publishes nothing. Each archive has the licences of everything in the binary, and a module without one stops the build.
+2. On that commit of `main`, with nothing changed, run `make full` and then `make release VERSION=vX.Y.Z`. It writes the archives for Linux and macOS, `checksums.txt` and the notes to `dist/`, and publishes nothing. The files are the same on every machine, because it builds with the Go version of `go.mod`, which Go downloads by itself. Each archive has the licences of everything in the binary, and a module without one stops the build.
 3. Push the tag. `.github/workflows/release.yml` makes the same files and the GitHub release. While GitHub Actions does not run, do it by hand:
 
    ```bash
