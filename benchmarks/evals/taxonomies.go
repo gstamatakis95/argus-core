@@ -73,58 +73,23 @@ func RunTaxonomies(ctx context.Context, env *pipeline.Env) (M, error) {
 func growTree(ctx context.Context, env *pipeline.Env, p *pile) (map[string]float64, error) {
 	tools := shape.Tools{Group: core.TextGroups(nil)}
 	plan := shape.Plan{Name: "Notes", Depth: 2}
-	notes := p.leafNotes("n", treeNotes)
-	c := shape.NewCorpus(notes, nil, tools.Group)
-	build, err := shape.Builders.Build(tools, env.Algorithms[shape.Builders.Name()], nil)
+	g, err := pipeline.GrowTree(ctx, env, tools, plan, p.leafNotes("n", treeNotes))
 	if err != nil {
 		return nil, err
 	}
-	name, err := shape.Namers.Build(tools, env.Algorithms[shape.Namers.Name()], nil)
-	if err != nil {
-		return nil, err
-	}
-	top, err := build.Build(ctx, c, plan)
-	if err != nil {
-		return nil, err
-	}
-	if top, err = shape.Tidy(top, len(notes), plan.Depth); err != nil {
-		return nil, err
-	}
-	if err := name.Name(ctx, c, plan, top); err != nil {
-		return nil, err
-	}
-	broad, narrow := make([]int, treeNotes), make([]int, treeNotes)
-	var subjects []shape.Subject
-	var plant func(parent string, ns []*shape.Node, level int)
-	plant = func(parent string, ns []*shape.Node, level int) {
-		for _, n := range ns {
-			id := strconv.Itoa(len(subjects) + 1)
-			subjects = append(subjects, shape.Subject{ID: id, Parent: parent, Label: n.Label,
-				Words: shape.ProfileIn(c, n.Texts)})
-			for _, t := range n.Texts {
-				if level == 0 {
-					broad[t] = len(subjects)
-				}
-				narrow[t] = len(subjects)
-			}
-			plant(id, n.Under, level+1)
-		}
-	}
-	plant("", top, 0)
-	out := map[string]float64{"subjects": float64(len(subjects)), "broad": agreement(broad, p.over()),
-		"narrow": agreement(narrow, p.of)}
-	t := shape.NewTree(plan, subjects, c.Common, shape.FloorOf(c, top))
-	return out, fileNotes(ctx, env, tools, t, p.r, out)
+	out := map[string]float64{"subjects": float64(len(g.Tree.Subjects)), "broad": agreement(g.Broad, p.over()),
+		"narrow": agreement(g.Narrow, p.of)}
+	return out, fileNotes(ctx, env, tools, g, p.r, out)
 }
 
 // fileNotes files later notes, and looks for a subject for those that fit nowhere.
-func fileNotes(ctx context.Context, env *pipeline.Env, tools shape.Tools, t *shape.Tree, r *rand.Rand,
+func fileNotes(ctx context.Context, env *pipeline.Env, tools shape.Tools, g *pipeline.Grown, r *rand.Rand,
 	out map[string]float64) error {
 	filer, err := shape.Filers.Build(tools, env.Algorithms[shape.Filers.Name()], nil)
 	if err != nil {
 		return err
 	}
-	later := &pile{r: r}
+	t, later := g.Tree, &pile{r: r}
 	ts := later.leafNotes("l", treeLater)
 	places, err := filer.File(ctx, t, ts)
 	if err != nil {
@@ -133,17 +98,13 @@ func fileNotes(ctx context.Context, env *pipeline.Env, tools shape.Tools, t *sha
 	docs, found := map[string][]string{}, 0
 	broad, narrow := make([]int, len(ts)), make([]int, len(ts))
 	for i, ps := range places {
-		if len(ps) == 0 {
+		up, at, ok := g.Placed(ps)
+		if !ok {
 			broad[i], narrow[i] = -i-1, -i-1
 			continue
 		}
 		found++
-		at, _ := t.Get(ps[0].Subject)
-		narrow[i], _ = strconv.Atoi(at.ID)
-		for at.Parent != "" {
-			at, _ = t.Get(at.Parent)
-		}
-		broad[i], _ = strconv.Atoi(at.ID)
+		broad[i], narrow[i] = up, at
 		docs[ps[0].Subject] = append(docs[ps[0].Subject], ts[i].ID)
 	}
 	out["filed"] = float64(found) / float64(len(ts))
