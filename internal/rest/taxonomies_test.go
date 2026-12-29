@@ -171,7 +171,7 @@ func TestTaxonomyFromDocuments(t *testing.T) {
 	l.want(refunds.Documents == 15 && refunds.Label != "", "refunds %v", refunds)
 	got := l.under(tax, refunds.Id)
 	l.want(got.Total == 15 && len(got.Documents) == 15 && got.Documents[0].Quote != "" &&
-		got.Documents[0].By == pb.By_BY_WORDS, "documents %v", got)
+		got.Documents[0].By == pb.By_BY_ARGUS, "documents %v", got)
 
 	more := l.letters("refund", 100, 5)
 	tax = l.taxonomy(tax.Id)

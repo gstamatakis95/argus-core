@@ -84,6 +84,7 @@ var book = draw.Book{
 	"taxonomy-tree":      {Wide: taxonomyTree, Phone: taxonomyTreePhone},
 	"taxonomy-work":      {Wide: taxonomyWork, Phone: taxonomyWorkPhone},
 	"taxonomy-place":     {Wide: taxonomyPlace, Phone: taxonomyPlacePhone},
+	"taxonomy-swap":      {Wide: taxonomySwap, Phone: taxonomySwapPhone},
 	"taxonomy-upkeep":    {Wide: taxonomyUpkeep, Phone: taxonomyUpkeepPhone},
 	"livedoc-parts":      {Wide: livedocParts, Phone: livedocPartsPhone},
 	"livedoc-refresh":    {Wide: livedocRefresh, Phone: livedocRefreshPhone},

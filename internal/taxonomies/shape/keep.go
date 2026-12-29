@@ -18,7 +18,7 @@ const (
 	Divide = "divide" // narrower subjects under one
 	Merge  = "merge"  // two subjects become one
 	Drop   = "drop"   // a subject goes
-	Other  = "other"  // what a model came up with
+	Other  = "other"  // anything else, as Moves
 )
 
 // Idea is a change to a tree that something speaks for. Key names what it is about, so that one that was turned down is
@@ -32,6 +32,7 @@ type Idea struct {
 	Parent  string   // of the new subjects
 	Subject string   // to drop, or to merge away
 	Into    string   // to merge into
+	Moves   []Move   // any other steps, made after the ones above
 	ByModel bool
 }
 
@@ -140,17 +141,14 @@ func (k Counts) fresh(ctx context.Context, f *Findings, parent string, docs []st
 	if err != nil || len(ts) < k.Least {
 		return nil, err
 	}
-	c, err := NewCorpus(ctx, ts, f.Tree.Common, k.tools.Group)
-	if err != nil {
-		return nil, err
-	}
+	c := NewCorpus(ts, f.Tree.Common, k.tools.Group)
 	all := make([]int, len(ts))
 	for i := range all {
 		all[i] = i
 	}
 	groups := [][]int{all}
 	if most := min(12, len(ts)/k.Least); most > 1 {
-		if groups, err = c.groups(ctx, all, most); err != nil {
+		if groups, err = c.Groups(ctx, all, most); err != nil {
 			return nil, err
 		}
 	}

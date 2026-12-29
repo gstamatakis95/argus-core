@@ -73,10 +73,8 @@ func RunTaxonomies(ctx context.Context, env *pipeline.Env) (M, error) {
 func growTree(ctx context.Context, env *pipeline.Env, p *pile) (map[string]float64, error) {
 	tools := shape.Tools{Group: core.TextGroups(nil)}
 	plan := shape.Plan{Name: "Notes", Depth: 2}
-	c, err := shape.NewCorpus(ctx, p.leafNotes("n", treeNotes), nil, tools.Group)
-	if err != nil {
-		return nil, err
-	}
+	notes := p.leafNotes("n", treeNotes)
+	c := shape.NewCorpus(notes, nil, tools.Group)
 	build, err := shape.Builders.Build(tools, env.Algorithms[shape.Builders.Name()], nil)
 	if err != nil {
 		return nil, err
@@ -87,6 +85,9 @@ func growTree(ctx context.Context, env *pipeline.Env, p *pile) (map[string]float
 	}
 	top, err := build.Build(ctx, c, plan)
 	if err != nil {
+		return nil, err
+	}
+	if top, err = shape.Tidy(top, len(notes), plan.Depth); err != nil {
 		return nil, err
 	}
 	if err := name.Name(ctx, c, plan, top); err != nil {

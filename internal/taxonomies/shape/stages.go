@@ -6,6 +6,7 @@ package shape
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -41,7 +42,9 @@ type Node struct {
 	Under      []*Node
 }
 
-// Builder drafts a tree from texts.
+// Builder drafts a tree from texts, in any way: from the documents up, from the top down, or from a list it knows. It
+// names a subject or leaves the name empty for the Namer, and a subject may be without texts. Tidy brings what it
+// returns into shape.
 type Builder interface {
 	Build(ctx context.Context, c *Corpus, p Plan) ([]*Node, error)
 }
@@ -60,12 +63,41 @@ type Place struct {
 	ByModel    bool
 }
 
-// Filer files texts under the subjects of a tree. A text with no place fits none of them.
+// Filer files texts under the subjects of a tree, and answers with the places of each. A text with no place fits none
+// of them. A place without a quote gets the sentence whose words speak for the subject the most. A filer that goes by
+// words leaves out those of Subject.Without. What people decided about a document is put in its place after that.
 type Filer interface {
 	File(ctx context.Context, t *Tree, ts []Text) ([][]Place, error)
 }
 
-// Keeper finds what to change in a tree.
+// Flat is a Filer that compares a text with subjects anywhere in the tree. After a change to the tree every document is
+// filed again then. For the others it is enough to file those that were beside the subject that changed.
+type Flat interface {
+	Filer
+	Flat() bool
+}
+
+// Learner is a Filer that learns from documents that are filed already, such as a classifier. Until it has learned the
+// standard algorithm files. It learns again when the tree is another one, when there are twice the documents, and when
+// people decided about more of them, and every document is filed again after that.
+type Learner interface {
+	Filer
+	// Learn returns what it learned, as JSON that is kept and never holds the texts themselves.
+	Learn(ctx context.Context, t *Tree, from Lessons) (json.RawMessage, error)
+	// Recall takes what Learn returned. File is called after that.
+	Recall(learned json.RawMessage) error
+}
+
+// Lessons are documents with their subjects. Sure are those that people put there, and Filed all of them, by the id of
+// the subject they are right under.
+type Lessons struct {
+	Sure  map[string][]string
+	Filed map[string][]string
+	Read  func(ctx context.Context, ids []string) ([]Text, error)
+}
+
+// Keeper finds what to change in a tree. Whether argus makes a change or suggests it is not up to the Keeper, and an
+// idea that was turned down is left out without it.
 type Keeper interface {
 	Look(ctx context.Context, f *Findings) ([]Idea, error)
 }

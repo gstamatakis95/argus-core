@@ -33,6 +33,11 @@ func (d *Domains) openTaxonomies(ctx context.Context, o Options) error {
 	}
 	d.Taxonomies = &taxonomies.Service{Home: st, Jobs: d.Jobs, Docs: d.Docs, Group: TextGroups(d),
 		Graph: subjectGraph{d}, Gen: d.Gen}
+	d.Settings.Saved = func(ctx context.Context, sc scope.Scope) {
+		if err := d.Taxonomies.Rethink(ctx, sc); err != nil {
+			slog.Warn("the taxonomies do not know of new settings yet", "error", err)
+		}
+	}
 	return nil
 }
 

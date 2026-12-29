@@ -300,6 +300,9 @@ func Opening(x Text) Place {
 func FloorOf(c *Corpus, top []*Node) float64 {
 	var all []float64
 	for _, n := range top {
+		if len(n.Texts) == 0 {
+			continue
+		}
 		all = append(all, c.fits(n.Texts)...)
 	}
 	if len(all) == 0 {

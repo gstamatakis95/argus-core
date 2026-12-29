@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -83,6 +84,18 @@ func (s *Service) Changed(ctx context.Context, sc scope.Scope) error {
 func (s *Service) soon(ctx context.Context, sc scope.Scope) error {
 	now := time.Now()
 	return s.file(ctx, sc, "now "+strconv.FormatInt(now.Unix(), 10), now)
+}
+
+// Rethink files a job after the settings of a scope changed, because they may name other algorithms.
+func (s *Service) Rethink(ctx context.Context, sc scope.Scope) error {
+	c, st, err := s.in(ctx, sc)
+	if err != nil {
+		return err
+	}
+	if n, err := st.Count(c, trees, nil); err != nil || n == 0 {
+		return err
+	}
+	return s.soon(ctx, sc)
 }
 
 // busy says that a changed tree is not up to date, and files the job that brings it there. key names the change.
@@ -223,6 +236,9 @@ func (s *Service) bring(ctx context.Context, st *store.Store, tax, p store.Row, 
 
 // round files what waits, and settles the tree once everything is filed. It is true when there is more to do.
 func (w *worker) round(ctx context.Context, version string, until time.Time) (bool, error) {
+	if err := w.switched(ctx); err != nil {
+		return false, err
+	}
 	if err := w.reconcile(ctx); err != nil {
 		return false, err
 	}
@@ -263,7 +279,9 @@ type worker struct {
 	t     *shape.Tree
 	p     store.Row
 	filer shape.Filer
-	said  error // what a model did not do
+	spec  string        // which algorithm files, with its parameters
+	pupil shape.Learner // the filer when it can learn, also while another one stands in for it
+	said  error         // what a model did not do
 }
 
 // worker reads a tree to file documents under it.
@@ -272,8 +290,8 @@ func (s *Service) worker(ctx context.Context, st *store.Store, tax store.Row) (*
 	if err != nil {
 		return nil, err
 	}
-	filer, err := shape.Filers.Build(s.tools(ctx), kset.Algorithm(ctx, shape.Filers.Name()), nil)
-	return &worker{s: s, st: st, tax: tax, id: store.Str(tax, "id"), t: t, filer: filer}, err
+	w := &worker{s: s, st: st, tax: tax, id: store.Str(tax, "id"), t: t}
+	return w, w.choose(ctx)
 }
 
 // current reads those of some documents that hold now, with their texts.
@@ -311,6 +329,9 @@ func (w *worker) refile(ctx context.Context, ids []string) error {
 		if errors.Is(err, shape.ErrModel) {
 			w.said, err = err, nil
 		}
+		if err == nil && len(places) != len(ts) {
+			err = fmt.Errorf("the algorithm that files gave %d answers for %d documents", len(places), len(ts))
+		}
 		if err != nil {
 			return err
 		}
@@ -318,16 +339,33 @@ func (w *worker) refile(ctx context.Context, ids []string) error {
 		if err != nil {
 			return err
 		}
-		if err := w.st.InTx(ctx, func(ctx context.Context) error {
-			if _, err := w.st.Delete(ctx, filings, of(w.id, expr.In("doc_id", some...))); err != nil {
-				return err
-			}
-			return w.st.InsertMany(ctx, filings, rows)
-		}); err != nil {
+		if err := w.replace(ctx, some, rows); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// replace puts new rows in the place of those of some documents. They get the next step, under a lock that is held
+// until they are there, so that who reads the steps in their order misses none.
+func (w *worker) replace(ctx context.Context, ids []string, rows []store.Row) error {
+	return w.st.Exclusive(ctx, "filings of "+w.id, func(ctx context.Context) error {
+		p, err := w.st.Get(ctx, progress, w.id)
+		if err != nil || p == nil {
+			return err
+		}
+		step := store.Int(p, "step") + 1
+		for _, r := range rows {
+			r["step"] = step
+		}
+		if _, err := w.st.Delete(ctx, filings, of(w.id, expr.In("doc_id", ids...))); err != nil {
+			return err
+		}
+		if err := w.st.InsertMany(ctx, filings, rows); err != nil {
+			return err
+		}
+		return note(ctx, w.st, w.id, store.Row{"step": step})
+	})
 }
 
 // decided puts what people decided before what was found, and makes the rows.
@@ -347,7 +385,7 @@ func (w *worker) decided(ctx context.Context, ds []documents.Document, ts []shap
 	}
 	var out []store.Row
 	for i, d := range ds {
-		found := places[i]
+		found := w.checked(places[i], ts[i])
 		for _, c := range by[d.SourceRef] {
 			sub := store.Str(c, "subject_id")
 			found = slices.DeleteFunc(found, func(p shape.Place) bool { return p.Subject == sub })
@@ -357,20 +395,36 @@ func (w *worker) decided(ctx context.Context, ds []documents.Document, ts []shap
 			}
 		}
 		if len(found) == 0 {
-			out = append(out, w.row(d, shape.Opening(ts[i]), byWords))
+			out = append(out, w.row(d, shape.Opening(ts[i]), byArgus))
 		}
 		for _, p := range found {
 			if p.Subject != "" {
-				out = append(out, w.row(d, p, map[bool]string{true: byModel, false: byWords}[p.ByModel]))
+				out = append(out, w.row(d, p, map[bool]string{true: byModel, false: byArgus}[p.ByModel]))
 			}
 		}
 	}
 	return out, nil
 }
 
+// checked leaves out places under subjects that are not there, and finds a quote for those without one.
+func (w *worker) checked(found []shape.Place, x shape.Text) []shape.Place {
+	var out []shape.Place
+	for _, p := range found {
+		if _, ok := w.t.Get(p.Subject); !ok {
+			continue
+		}
+		if p.Quote == "" {
+			q := shape.PlaceIn(w.t, p.Subject, x)
+			p.Quote, p.Start, p.End = q.Quote, q.Start, q.End
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
 // Who filed a document, as rows hold it.
 const (
-	byWords  = "words"
+	byArgus  = "argus" // without a language model
 	byModel  = "model"
 	byPerson = "person"
 )
@@ -463,38 +517,19 @@ func sign(s shape.Subject) string {
 	return s.Label + "\n" + strings.Join(s.Others, "\n") + "\n" + s.Definition + without
 }
 
-// reconcile files documents again that a change of the tree touches: those of subjects that are gone, and those beside
-// a subject that is new or found by other words. A person's new subject at the top may be about any document, so all
-// are filed again, page by page.
+// reconcile files documents again that a change of the tree touches. All of them are filed again, page by page, when a
+// person's new subject at the top may be about any document, or when the filer compares with the whole tree.
 func (w *worker) reconcile(ctx context.Context) error {
-	was, now := store.Map(w.p, "tree"), map[string]any{}
-	in := []string{}
-	again := false
+	now := map[string]any{}
 	for _, x := range w.t.Subjects {
 		now[x.ID] = sign(x)
-		if was[x.ID] == now[x.ID] {
-			continue
-		}
-		if x.Parent == "" && x.ByPerson {
-			again = true
-		}
-		if x.Parent == "" {
-			in = append(append(in, w.t.Below(x.ID)...), "")
-		} else {
-			in = append(in, w.t.Below(x.Parent)...)
-		}
 	}
-	for id := range was {
-		if now[id] == nil {
-			in = append(in, id)
-		}
-	}
+	in, again := w.touched(store.Map(w.p, "tree"), now)
 	if len(in) == 0 {
 		return nil
 	}
-	if again {
-		w.p["feed"] = ""
-		if err := note(ctx, w.st, w.id, store.Row{"feed": "", "version": ""}); err != nil {
+	if flat, ok := w.filer.(shape.Flat); again || ok && flat.Flat() {
+		if err := w.afresh(ctx, nil); err != nil {
 			return err
 		}
 	}
@@ -506,6 +541,29 @@ func (w *worker) reconcile(ctx context.Context) error {
 		return err
 	}
 	return note(ctx, w.st, w.id, store.Row{"tree": now})
+}
+
+// touched are the subjects whose documents may belong elsewhere now: those that are gone, and those beside a subject
+// that is new or found by other words. It is true when a person made one at the top.
+func (w *worker) touched(was, now map[string]any) ([]string, bool) {
+	var in []string
+	again := false
+	for _, x := range w.t.Subjects {
+		switch {
+		case was[x.ID] == now[x.ID]:
+		case x.Parent == "":
+			in = append(append(in, w.t.Below(x.ID)...), "")
+			again = again || x.ByPerson
+		default:
+			in = append(in, w.t.Below(x.Parent)...)
+		}
+	}
+	for id := range was {
+		if now[id] == nil {
+			in = append(in, id)
+		}
+	}
+	return in, again
 }
 
 // docs are the documents filed in some places, each once.
@@ -539,6 +597,11 @@ func (w *worker) settle(ctx context.Context) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	taught, err := w.teach(ctx)
+	if err != nil {
+		return false, err
+	}
+	learned = learned || taught
 	grew, err := w.keep(ctx)
 	if err != nil || learned || grew {
 		return learned || grew, err

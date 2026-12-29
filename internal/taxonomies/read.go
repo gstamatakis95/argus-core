@@ -294,7 +294,7 @@ func (s *Service) listed(ctx context.Context, st *store.Store, rows []store.Row)
 	for _, d := range ds {
 		doc[d.ID] = d
 	}
-	who := map[string]pb.By{byWords: pb.By_BY_WORDS, byModel: pb.By_BY_MODEL, byPerson: pb.By_BY_PERSON}
+	who := map[string]pb.By{byArgus: pb.By_BY_ARGUS, byModel: pb.By_BY_MODEL, byPerson: pb.By_BY_PERSON}
 	out := []*pb.Document{}
 	for i, id := range ids {
 		d, r := doc[docIDs[i]], by[id]
@@ -321,7 +321,7 @@ func (s *Service) OfDocument(ctx context.Context, sc scope.Scope, doc string) (*
 	}
 	out := &pb.GetDocumentSubjectsResponse{}
 	held := map[string]*shape.Tree{}
-	who := map[string]pb.By{byWords: pb.By_BY_WORDS, byModel: pb.By_BY_MODEL, byPerson: pb.By_BY_PERSON}
+	who := map[string]pb.By{byArgus: pb.By_BY_ARGUS, byModel: pb.By_BY_MODEL, byPerson: pb.By_BY_PERSON}
 	for _, r := range rows {
 		id := store.Str(r, "taxonomy_id")
 		if held[id] == nil {
@@ -376,7 +376,7 @@ func (s *Service) Create(ctx context.Context, sc scope.Scope, m *pb.CreateTaxono
 		}
 		_, err = st.Insert(ctx, progress, store.Row{"id": id, "state": state, "note": "", "floor": 0.0,
 			"common": map[string]any{}, "scope": "", "feed": "", "version": "", "tree": map[string]any{},
-			"looked": 0, "counted": 0,
+			"looked": 0, "counted": 0, "filer": "", "step": 0,
 			"seen": map[string]any{}, "stats": map[string]any{}})
 		return err
 	})

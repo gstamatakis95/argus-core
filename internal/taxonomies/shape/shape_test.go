@@ -109,11 +109,7 @@ func kinds(t *testing.T) (*Corpus, [][]int) {
 			ts = append(ts, Text{ID: fmt.Sprint(g, "-", i), Body: words})
 		}
 	}
-	c, err := NewCorpus(context.Background(), ts, nil, byWord{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return c, groups
+	return NewCorpus(ts, nil, byWord{}), groups
 }
 
 // TestGroupsWithTheSameWordsAreAFamily puts groups under a broader subject only when their words are alike.
@@ -192,5 +188,21 @@ func TestParametersThatCannotWork(t *testing.T) {
 	if err := errors.Join(standardGroups.Check(), standardNames.Check(), standardFiling.Check(),
 		standardCounts.Check()); err != nil {
 		t.Error(err)
+	}
+}
+
+// TestTidy brings drafts of other algorithms into shape.
+func TestTidy(t *testing.T) {
+	low := &Node{Label: "low", Texts: []int{3}}
+	mid := &Node{Label: "mid", Texts: []int{2, 1}, Under: []*Node{low, nil}}
+	got, err := Tidy([]*Node{{Label: "top", Under: []*Node{mid}}, {Label: "empty"}}, 4, 2)
+	if err != nil || len(got) != 2 {
+		t.Fatal(got, err)
+	}
+	if !slices.Equal(got[0].Texts, []int{1, 2, 3}) || got[0].Under[0].Under != nil {
+		t.Errorf("top has %v, and the level below the last is %v", got[0].Texts, got[0].Under[0].Under)
+	}
+	if _, err := Tidy([]*Node{{Texts: []int{4}}}, 4, 2); err == nil {
+		t.Error("a text that is not there")
 	}
 }

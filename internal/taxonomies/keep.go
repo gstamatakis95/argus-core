@@ -131,25 +131,32 @@ func (w *worker) look(ctx context.Context, f *shape.Findings) ([]idea, error) {
 	}
 	var out []idea
 	for _, x := range found {
-		if !had[x.Key] {
-			out = append(out, idea{key: x.Key, title: x.Title, reason: x.Reason, steps: stepsOf(x), byModel: x.ByModel})
+		i := idea{key: x.Key, title: x.Title, reason: x.Reason, steps: stepsOf(x), byModel: x.ByModel}
+		if i.key == "" {
+			i.key = keyOfSteps(i.steps)
+		}
+		if !had[i.key] {
+			out = append(out, i)
 		}
 	}
 	return out, nil
 }
 
-// stepsOf are the steps of an idea of the counts.
+// stepsOf are the steps of an idea.
 func stepsOf(x shape.Idea) []*pb.Step {
+	var out []*pb.Step
 	switch x.Kind {
 	case shape.Merge:
-		return []*pb.Step{{Step: &pb.Step_Merge{Merge: &pb.MergeSubjects{Ids: []string{x.Subject}, Into: x.Into}}}}
+		out = append(out, stepOf(shape.Move{Op: "merge", Subject: x.Subject, Into: x.Into}))
 	case shape.Drop:
-		return []*pb.Step{{Step: &pb.Step_Remove{Remove: &pb.RemoveSubject{Id: x.Subject}}}}
+		out = append(out, stepOf(shape.Move{Op: "remove", Subject: x.Subject}))
 	}
-	var out []*pb.Step
 	for _, n := range x.New {
 		out = append(out, &pb.Step{Step: &pb.Step_Add{Add: &pb.AddSubject{Label: n.Label, ParentId: x.Parent,
 			Definition: n.Definition, OtherNames: n.Others, LearnFrom: n.Docs[:min(len(n.Docs), learnKept)]}}})
+	}
+	for _, m := range x.Moves {
+		out = append(out, stepOf(m))
 	}
 	return out
 }
@@ -297,7 +304,7 @@ func (s *Service) Decide(ctx context.Context, sc scope.Scope, id string, accept 
 
 // keyOfSteps names a change of a model, so that it is not brought up twice.
 func keyOfSteps(steps []*pb.Step) string {
-	out := "model"
+	out := "steps"
 	for _, x := range steps {
 		out += " " + textutil.Fold(protojson.MarshalOptions{}.Format(x))
 	}

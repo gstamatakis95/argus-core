@@ -111,7 +111,28 @@
 <tr><td>Take it elsewhere as SKOS or CSV</td><td><code>ExportTaxonomy</code></td></tr>
 </tbody>
 </table>
-<p><a href="agents.html">Agents</a> have the same operations, in the area <code>taxonomies</code>. Each of the four steps is a Go interface that takes <a href="algorithms.html#add-your-own">an algorithm of your own</a>.</p>
+<p><a href="agents.html">Agents</a> have the same operations, in the area <code>taxonomies</code>.</p>
+
+<h2 id="swap-an-algorithm">Swap an algorithm</h2>
+<p>Each of the four steps is a Go interface in <code>internal/taxonomies/shape/stages.go</code>. An algorithm only answers. Checking, saving, history, undo and what people decided are shared, so they stay the same when you swap it:</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/taxonomy-swap-phone.svg">
+<img src="../diagrams/taxonomy-swap.svg" alt="Each of the four algorithms gives an answer, and shared code checks it, saves it and lets you undo it"></picture>
+<table>
+<thead><tr><th>Step</th><th>What you write</th><th>What you may do differently</th></tr></thead>
+<tbody>
+<tr><td><code>taxonomy_build</code></td><td><code>Builder</code>: a tree for some texts</td><td>Work from the documents up, from the top down, or from a list you know. Name the subjects yourself or leave that to the next step. A subject may have no texts</td></tr>
+<tr><td><code>taxonomy_names</code></td><td><code>Namer</code>: names for the subjects without one</td><td>Add definitions and other names</td></tr>
+<tr><td><code>taxonomy_filing</code></td><td><code>Filer</code>: the places of each text</td><td>Say that you compare with the whole tree (<code>Flat</code>), or learn from documents that are filed already (<code>Learner</code>), as a classifier does</td></tr>
+<tr><td><code>taxonomy_upkeep</code></td><td><code>Keeper</code>: changes that would help</td><td>Add, divide, merge, move, rename or remove subjects, several steps in one change</td></tr>
+</tbody>
+</table>
+<ol>
+<li>Write it and register it under a name, as in <a href="algorithms.html#add-your-own">Add your own</a>.</li>
+<li>Compare it with the standard one: <code>make bench ALGO="taxonomy_filing=yours"</code>.</li>
+<li>Choose it in the settings, for one namespace or for all: <code>taxonomy_filing: {name: yours}</code>.</li>
+</ol>
+<p>Another filer, or the same one with other parameters, files every document again. That can take a while with many documents, and with a model it costs a call for those the words can't place. What people filed stays where they put it. A tree that is there already is not drafted again. To compare two builders on your own documents, make a second taxonomy.</p>
+<p>A filer that learns gets the documents under each subject, and which of them people put there. What it learned is kept with the taxonomy. Until there are enough documents, the standard filer works in its place. It learns again when the tree changes, when there are twice the documents, or when people decided about more of them.</p>
 
 <h2 id="who-may-do-what">Who may do what</h2>
 <p>Whoever may read the workspace may look at its taxonomies. Making and changing them needs the right to edit the ontology.</p>

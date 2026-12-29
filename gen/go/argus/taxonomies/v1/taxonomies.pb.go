@@ -256,7 +256,7 @@ type By int32
 
 const (
 	By_BY_UNSPECIFIED By = 0
-	By_BY_WORDS       By = 1
+	By_BY_ARGUS       By = 1 // without a language model
 	By_BY_MODEL       By = 2
 	By_BY_PERSON      By = 3
 )
@@ -265,13 +265,13 @@ const (
 var (
 	By_name = map[int32]string{
 		0: "BY_UNSPECIFIED",
-		1: "BY_WORDS",
+		1: "BY_ARGUS",
 		2: "BY_MODEL",
 		3: "BY_PERSON",
 	}
 	By_value = map[string]int32{
 		"BY_UNSPECIFIED": 0,
-		"BY_WORDS":       1,
+		"BY_ARGUS":       1,
 		"BY_MODEL":       2,
 		"BY_PERSON":      3,
 	}
@@ -3621,7 +3621,7 @@ const file_argus_taxonomies_v1_taxonomies_proto_rawDesc = "" +
 	"EVERY_YEAR\x10\x05*C\n" +
 	"\x02By\x12\x12\n" +
 	"\x0eBY_UNSPECIFIED\x10\x00\x12\f\n" +
-	"\bBY_WORDS\x10\x01\x12\f\n" +
+	"\bBY_ARGUS\x10\x01\x12\f\n" +
 	"\bBY_MODEL\x10\x02\x12\r\n" +
 	"\tBY_PERSON\x10\x032\x9b\f\n" +
 	"\x11TaxonomiesService\x12i\n" +

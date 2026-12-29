@@ -51,7 +51,7 @@ var profiles = &store.Table{Name: "profiles", Unversioned: true, Index: []string
 var filings = &store.Table{Name: "filings", IDPrefix: "fil", Unversioned: true,
 	Index: []string{"subject_id", "doc_id"}, Columns: store.Cols("id", store.Text, "taxonomy_id", store.Text,
 		"subject_id", store.Text, "doc_id", store.Text, "score", store.Real, "found_by", store.Text,
-		"quote", store.Text, "from_at", store.Integer, "to_at", store.Integer, "day", store.Text,
+		"quote", store.Text, "from_at", store.Integer, "to_at", store.Integer, "day", store.Text, "step", store.Integer,
 		"created_at", store.Stamp)}
 
 // suggestions are changes that wait for a person, and those that were decided.
@@ -65,11 +65,16 @@ var changes = &store.Table{Name: "changes", IDPrefix: "txc", Unversioned: true, 
 	"taxonomy_id", store.Text, "title", store.Text, "reason", store.Text, "things", store.JSON,
 	"author_kind", store.Text, "author", store.Text, "undone_by", store.Text, "created_at", store.Stamp)}
 
+// lessons are what the algorithm that files has learned, for one that learns.
+var lessons = &store.Table{Name: "lessons", Unversioned: true, Columns: store.Cols("id", store.Text,
+	"taxonomy_id", store.Text, "filer", store.Text, "tree", store.Text, "docs", store.Integer, "sure", store.Integer,
+	"learned", store.Text, "created_at", store.Stamp)}
+
 // progress is how far the work on each taxonomy is.
 var progress = &store.Table{Name: "progress", Unversioned: true, Columns: store.Cols("id", store.Text,
 	"state", store.Text, "note", store.Text, "held_until", store.Stamp, "floor", store.Real, "common", store.JSON,
 	"scope", store.Text, "feed", store.Text, "version", store.Text, "tree", store.JSON, "looked", store.Integer,
-	"counted", store.Integer,
+	"counted", store.Integer, "filer", store.Text, "step", store.Integer,
 	"seen", store.JSON, "stats", store.JSON, "created_at", store.Stamp)}
 
 // entities are the subjects that are in the graph.
@@ -78,7 +83,8 @@ var entities = &store.Table{Name: "entities", Unversioned: true, Columns: store.
 	"created_at", store.Stamp)}
 
 // Tables lists every table of the schema.
-var Tables = []*store.Table{trees, subjects, choices, profiles, filings, suggestions, changes, progress, entities}
+var Tables = []*store.Table{trees, subjects, choices, profiles, filings, suggestions, changes, progress, entities,
+	lessons}
 
 // ofTaxonomy are the tables whose rows go with a taxonomy.
-var ofTaxonomy = []*store.Table{subjects, choices, profiles, filings, suggestions, changes, entities}
+var ofTaxonomy = []*store.Table{subjects, choices, profiles, filings, suggestions, changes, entities, lessons}

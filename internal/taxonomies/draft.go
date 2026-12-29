@@ -75,6 +75,9 @@ func (s *Service) draft(ctx context.Context, st *store.Store, tax store.Row) err
 		return err
 	}
 	for sub, texts := range sizes {
+		if len(texts) == 0 {
+			continue
+		}
 		if err := keepWords(ctx, st, id, sub, shape.ProfileIn(c, texts), len(texts)); err != nil {
 			return err
 		}
@@ -86,9 +89,7 @@ func (s *Service) draft(ctx context.Context, st *store.Store, tax store.Row) err
 // grown drafts a tree from texts and names it. said is what a model did not do.
 func (s *Service) grown(ctx context.Context, tax store.Row, ts []shape.Text) (c *shape.Corpus, top []*shape.Node,
 	said, err error) {
-	if c, err = shape.NewCorpus(ctx, ts, nil, s.Group); err != nil {
-		return nil, nil, nil, err
-	}
+	c = shape.NewCorpus(ts, nil, s.Group)
 	tools := s.tools(ctx)
 	build, err := shape.Builders.Build(tools, kset.Algorithm(ctx, shape.Builders.Name()), nil)
 	if err != nil {
@@ -103,6 +104,9 @@ func (s *Service) grown(ctx context.Context, tax store.Row, ts []shape.Text) (c 
 		said, err = err, nil
 	}
 	if err != nil {
+		return nil, nil, nil, err
+	}
+	if top, err = shape.Tidy(top, len(ts), planOf(tax).Depth); err != nil {
 		return nil, nil, nil, err
 	}
 	err = namer.Name(ctx, c, planOf(tax), top)

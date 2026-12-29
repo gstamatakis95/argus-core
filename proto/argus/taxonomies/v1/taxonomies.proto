@@ -207,7 +207,7 @@ message Document {
 // By says who filed a document.
 enum By {
   BY_UNSPECIFIED = 0;
-  BY_WORDS = 1;
+  BY_ARGUS = 1;  // without a language model
   BY_MODEL = 2;
   BY_PERSON = 3;
 }

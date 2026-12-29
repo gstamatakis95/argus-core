@@ -5,6 +5,7 @@ package shape
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 )
 
@@ -34,6 +35,31 @@ func (g Groups) Build(ctx context.Context, c *Corpus, p Plan) ([]*Node, error) {
 	return g.divide(ctx, c, all, 1, p.Depth)
 }
 
+// Tidy brings a draft into shape, whoever made it: the texts of a subject are also those of the subjects above it, and
+// what is deeper than the plan allows goes. A text that is not there is a mistake of the algorithm.
+func Tidy(top []*Node, texts, depth int) ([]*Node, error) {
+	top = slices.DeleteFunc(top, func(n *Node) bool { return n == nil })
+	for _, n := range top {
+		under, err := Tidy(n.Under, texts, depth-1)
+		if err != nil {
+			return nil, err
+		}
+		n.Under = under
+		for _, u := range under {
+			n.Texts = append(n.Texts, u.Texts...)
+		}
+		slices.Sort(n.Texts)
+		n.Texts = slices.Compact(n.Texts)
+		if len(n.Texts) > 0 && (n.Texts[0] < 0 || n.Texts[len(n.Texts)-1] >= texts) {
+			return nil, fmt.Errorf("a draft names a text that is not one of the %d", texts)
+		}
+		if depth <= 1 {
+			n.Under = nil
+		}
+	}
+	return top, nil
+}
+
 // fewTops is how many broad subjects there are at least before groups go under them.
 const fewTops = 3
 
@@ -43,7 +69,7 @@ func (g Groups) divide(ctx context.Context, c *Corpus, of []int, level, depth in
 	if level > depth || most < 2 || level > 1 && len(of) < g.Split {
 		return nil, nil
 	}
-	got, err := c.groups(ctx, of, most)
+	got, err := c.Groups(ctx, of, most)
 	if err != nil || len(got) < 2 {
 		return nil, err
 	}

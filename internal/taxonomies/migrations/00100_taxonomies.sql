@@ -74,7 +74,7 @@ CREATE INDEX profiles_taxonomy ON profiles (tenant, namespace, taxonomy_id);
 SELECT scope_wall('profiles');
 
 -- One row per document and subject, and one without a subject for a document that fits none. day is the one the document
--- is about, or came in on.
+-- is about, or came in on. step counts the times that documents of the taxonomy were filed, for who reads what is new.
 CREATE TABLE filings (
   tenant      text NOT NULL,
   namespace   text NOT NULL,
@@ -88,10 +88,12 @@ CREATE TABLE filings (
   from_at     bigint NOT NULL,
   to_at       bigint NOT NULL,
   day         text NOT NULL,
+  step        bigint NOT NULL,
   created_at  timestamptz,
   PRIMARY KEY (tenant, namespace, id)
 );
 CREATE INDEX filings_subject ON filings (tenant, namespace, taxonomy_id, subject_id, score);
+CREATE INDEX filings_step ON filings (tenant, namespace, taxonomy_id, step, doc_id);
 CREATE INDEX filings_doc ON filings (tenant, namespace, doc_id);
 SELECT scope_wall('filings');
 
@@ -136,7 +138,7 @@ SELECT scope_wall('changes');
 -- are what was learned of the documents: the least score that counts, and how many of them have the usual words. feed is
 -- the place in the change feed of the documents, version the state of the documents that was reached, tree the parent of
 -- each subject when documents were last filed, looked the documents there were when changes were last looked for,
--- counted those that common was counted in, and stats the counts and measures.
+-- counted those that common was counted in, filer the algorithm that filed, step the last one of the filings, and stats the counts and measures.
 CREATE TABLE progress (
   tenant     text NOT NULL,
   namespace  text NOT NULL,
@@ -152,12 +154,31 @@ CREATE TABLE progress (
   tree       jsonb NOT NULL,
   looked     bigint NOT NULL,
   counted    bigint NOT NULL,
+  filer      text NOT NULL,
+  step       bigint NOT NULL,
   seen       jsonb NOT NULL,
   stats      jsonb NOT NULL,
   created_at timestamptz,
   PRIMARY KEY (tenant, namespace, id)
 );
 SELECT scope_wall('progress');
+
+-- What the algorithm that files has learned, under the id of the taxonomy, for one that learns. filer names it with its
+-- parameters. tree, docs and sure are what it learned from: the subjects, the documents, and those people decided about.
+CREATE TABLE lessons (
+  tenant      text NOT NULL,
+  namespace   text NOT NULL,
+  id          text NOT NULL,
+  taxonomy_id text NOT NULL,
+  filer       text NOT NULL,
+  tree        text NOT NULL,
+  docs        bigint NOT NULL,
+  sure        bigint NOT NULL,
+  learned     text NOT NULL,
+  created_at  timestamptz,
+  PRIMARY KEY (tenant, namespace, id)
+);
+SELECT scope_wall('lessons');
 
 -- The entities of the graph that stand for subjects, under the ids of the subjects.
 CREATE TABLE entities (
@@ -175,6 +196,7 @@ SELECT scope_wall('entities');
 
 -- +goose Down
 DROP TABLE entities;
+DROP TABLE lessons;
 DROP TABLE progress;
 DROP TABLE changes;
 DROP TABLE suggestions;

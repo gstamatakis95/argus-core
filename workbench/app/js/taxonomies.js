@@ -238,7 +238,7 @@ function SettingsForm({ t, onClose }) {
 // The words that a subject is found by, with a bar for how much each says. A wrong one can be taken away.
 function Words({ t, s }) {
   const set = list => edit(t, [{ edit: { id: s.id, withoutWords: list, setWithoutWords: true } }]), gone = s.withoutWords || []
-  return html`${s.words?.length > 0 && html`<div><p class="small dim">Found by the words</p><ul class="tx-words">${s.words.map(w => html`<li key=${w.text}><span>${w.text}</span><i style=${`width: ${Math.round((w.weight || 0) * 100)}%`}></i>
+  return html`${s.words?.length > 0 && html`<div><p class="small dim">Words that tell it apart</p><ul class="tx-words">${s.words.map(w => html`<li key=${w.text}><span>${w.text}</span><i style=${`width: ${Math.round((w.weight || 0) * 100)}%`}></i>
       ${mayEdit() && html`<button type="button" class="btn quiet sm" aria-label=${`Take away the word ${w.text}`} onClick=${() => set([...gone, w.text])}>×</button>`}</li>`)}</ul></div>`}
     ${gone.length > 0 && html`<p class="small dim">Taken away: ${gone.join(", ")} ${mayEdit() && html`<button type="button" class="link" onClick=${() => set([])}>Put them back</button>`}</p>`}`
 }

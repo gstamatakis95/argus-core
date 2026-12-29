@@ -212,7 +212,7 @@ func (w *worker) unseen(ctx context.Context, xs []idea) ([]idea, error) {
 	return slices.DeleteFunc(xs, func(x idea) bool { return had[x.key] }), err
 }
 
-// stepOf is a step of a model as the service takes it.
+// stepOf is a step of an algorithm as the service takes it.
 func stepOf(m shape.Move) *pb.Step {
 	switch m.Op {
 	case "add":
@@ -281,10 +281,7 @@ func (w *worker) names(ctx context.Context, ask shape.Asker, f *shape.Findings) 
 		}
 		n.Texts = now
 	}
-	c, err := shape.NewCorpus(ctx, ts, f.Tree.Common, w.s.Group)
-	if err != nil {
-		return nil, err
-	}
+	c := shape.NewCorpus(ts, f.Tree.Common, w.s.Group)
 	err = shape.BetterNames(ctx, ask, c, f.Tree.Plan, above, top)
 	if errors.Is(err, shape.ErrModel) {
 		return nil, refuse(ErrInvalid, "%s", sentence(err))

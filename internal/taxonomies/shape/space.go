@@ -49,22 +49,31 @@ type Corpus struct {
 }
 
 // NewCorpus reads texts. common is what is known of the words already, nil to count them here.
-func NewCorpus(ctx context.Context, ts []Text, common Common, by Grouper) (*Corpus, error) {
+func NewCorpus(ts []Text, common Common, by Grouper) *Corpus {
 	c := &Corpus{Texts: ts, Bags: bags(ts), Common: common, by: by}
 	if c.Common == nil {
 		c.Common = CommonOf(c.Bags)
 	}
-	all := make([]string, len(ts))
-	for i, t := range ts {
+	return c
+}
+
+// Vectors are the texts as vectors, with their length: their meaning when an embedding model reads here, and else their
+// words. They are made when an algorithm first asks for them, so one that has no use for them costs no model call.
+func (c *Corpus) Vectors(ctx context.Context) ([]Vector, int, error) {
+	if c.vectors != nil || len(c.Texts) == 0 {
+		return c.vectors, c.dims, nil
+	}
+	all := make([]string, len(c.Texts))
+	for i, t := range c.Texts {
 		all[i] = t.all()
 	}
-	vs, err := by.Meaning(ctx, all)
+	vs, err := c.by.Meaning(ctx, all)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	if len(vs) != len(ts) || len(ts) == 0 {
+	if len(vs) != len(all) {
 		c.vectors, c.dims = vectorsOf(c.Bags, c.Common)
-		return c, nil
+		return c.vectors, c.dims, nil
 	}
 	c.dims = len(vs[0])
 	for _, v := range vs {
@@ -72,16 +81,20 @@ func NewCorpus(ctx context.Context, ts []Text, common Common, by Grouper) (*Corp
 		x.unit()
 		c.vectors = append(c.vectors, x)
 	}
-	return c, nil
+	return c.vectors, c.dims, nil
 }
 
-// groups puts some of the texts into at most a number of groups, the largest first.
-func (c *Corpus) groups(ctx context.Context, of []int, most int) ([][]int, error) {
+// Groups puts some of the texts into at most a number of groups, the largest first.
+func (c *Corpus) Groups(ctx context.Context, of []int, most int) ([][]int, error) {
+	all, dims, err := c.Vectors(ctx)
+	if err != nil {
+		return nil, err
+	}
 	vs := make([]Vector, len(of))
 	for i, t := range of {
-		vs[i] = c.vectors[t]
+		vs[i] = all[t]
 	}
-	in, err := c.by.Groups(ctx, vs, c.dims, most)
+	in, err := c.by.Groups(ctx, vs, dims, most)
 	if err != nil {
 		return nil, err
 	}

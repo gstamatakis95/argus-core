@@ -546,9 +546,9 @@ func (f *Findings) examples(ctx context.Context, x Idea) ([]string, error) {
 	return out, nil
 }
 
-// Move is a change to the tree in the words of a model.
+// Move is a step of a change to the tree. Which fields it takes depends on what it does.
 type Move struct {
-	Op         string   `json:"op"`
+	Op         string   `json:"op"` // add, edit, move, merge or remove
 	Subject    string   `json:"subject"`
 	Label      string   `json:"label"`
 	Parent     string   `json:"parent"`

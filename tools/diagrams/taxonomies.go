@@ -1,5 +1,5 @@
 // The drawings of docs/pages/taxonomies.html: a tree with its documents, how it is made and kept, how a document finds
-// its place, and who decides about a change.
+// its place, who decides about a change, and what an algorithm of your own decides.
 
 package main
 
@@ -157,4 +157,39 @@ func taxonomyUpkeepPhone(p *phone) {
 		p.Box(draw.People, "It waits for you", "accept it or turn it down")
 	})
 	p.Box(draw.Plain, upkeepUndo)
+}
+
+// swapSteps are the four steps as an algorithm sees them: what it answers with, and what Argus does with that.
+var swapSteps = [4][4]string{
+	{"Builder", "a tree of subjects", "Shared code", "checks it and keeps it"},
+	{"Namer", "names", "Shared code", "keeps the names people gave"},
+	{"Filer", "places for each document", "Shared code", "puts what people decided first, finds the quotes"},
+	{"Keeper", "changes that would help", "Shared code", "makes or suggests each, with undo"},
+}
+
+// swapAgain says when documents are filed again.
+const swapAgain = "Name another filer in the settings, and every document is filed again."
+
+// taxonomySwap shows what an algorithm decides, and what stays when it is swapped.
+func taxonomySwap() *canvas {
+	c := draw.New(960, 350, "An algorithm only answers, and shared code does the rest")
+	for i, s := range swapSteps {
+		x := 30 + float64(i)*232
+		a := c.Box(x, 30, 204, 84, draw.Source, s[0], s[1])
+		b := c.Box(x, 160, 204, 108, draw.Agent, s[2], s[3])
+		c.Down("", a.Bottom(0), b.Y)
+	}
+	c.Box(30, 292, 900, 40, draw.Plain, swapAgain)
+	return c
+}
+
+// taxonomySwapPhone is taxonomySwap for a phone.
+func taxonomySwapPhone(p *phone) {
+	for _, s := range swapSteps {
+		p.Box(draw.Source, s[0], s[1])
+		p.Down("")
+		p.Box(draw.Agent, s[2], s[3])
+		p.Skip()
+	}
+	p.Box(draw.Plain, swapAgain)
 }
