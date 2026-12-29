@@ -59,13 +59,16 @@ person(async ({ page, here, open, check, snap, press, button, link, field, dialo
   await check("it folds away", async () => !await page.locator(".cl-closer .panel").count())
 
   // ---- what may be wrong ----
-  await open("clusters?topics=2&look=check")
+  // Which topics are found depends on the documents that were there at the first look, so the service is asked.
+  let few = 2
+  while (few < 9 && !(await rpc("CheckClusters", { view: { topics: few } })).suggestions?.some(a => a.advice === "ADVICE_SPLIT")) few++
+  await open(`clusters?topics=${few}&look=check`)
   await page.reload()
   const checks = page.locator(".cl-closer .cl-list > li")
   await check("a topic of two things is to be split", async () => (await checks.allInnerTexts()).some(t => /may be more than one/.test(t)))
   await snap("02-check")
   await press("Show one topic more")
-  await check("there are three topics", () => /topics=3/.test(here()), here())
+  await check("there is one topic more", () => here().includes(`topics=${few + 1}`), here())
   const all = await rpc("GetClusters", { view: { topics: 3 } }), patterns = all.topics.flatMap(t => t.patterns || []), one = patterns[0], two = patterns[1]
   const papers = (await rpc("GetCluster", { view: { topics: 3 }, id: one.id })).listed
   const about = (advice, more) => ({ advice, id: one.id, name: one.name, kind: "KIND_PATTERN", why: "The model looked at them.", ...more })
@@ -120,15 +123,21 @@ person(async ({ page, here, open, check, snap, press, button, link, field, dialo
   await page.unroute("**/*ClustersService/CheckClusters")
 
   // ---- groups by one's own words ----
+  const topicWords = [...new Set((await rpc("GetClusters", { view: { topics: 12 } })).topics.map(t => (t.words || [])[0]).filter(Boolean))]
+  let wish = ""
+  for (const word of topicWords.slice(1)) {
+    const r = await rpc("RegroupClusters", { view: { topics: 12 }, wish: `${topicWords[0]}, ${word}` })
+    if (r.groups?.length === 2 && r.rest?.length) { wish = `${topicWords[0]}, ${word}`; break }
+  }
   await open("clusters?topics=12&look=groups")
   await page.reload()
-  await field("How to group the topics").fill("payment, network")
+  await field("How to group the topics").fill(wish)
   await press("Group by these words")
   await check("each word is a group, and the rest is said", async () => await page.locator(".cl-closer .cl-list > li").count() === 3 && await shown("In no group"))
   await snap("03-groups")
   await links(async () => {
     await open("clusters?topics=12&look=groups")
-    await field("How to group the topics").fill("payment, network")
+    await field("How to group the topics").fill(wish)
     await press("Group by these words")
     await page.locator(".cl-closer .cl-list").waitFor()
   })
