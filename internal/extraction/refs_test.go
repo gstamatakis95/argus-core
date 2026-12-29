@@ -97,3 +97,15 @@ func TestRulesReadReferences(t *testing.T) {
 		}
 	}
 }
+
+// TestRulesReadEntries reads a loaded entry without a model, as they read the same words on a page.
+func TestRulesReadEntries(t *testing.T) {
+	text := "Alice works for Acme."
+	for _, kind := range []string{"page", "entry"} {
+		ch := Chunk{Text: text, SourceType: kind, Segments: []Segment{{End: rlen(text), Kind: "section"}}}
+		ex, err := NewHeuristic().Extract(context.Background(), ch, &SchemaView{}, nil)
+		if err != nil || len(ex.Facts) != 1 || ex.Facts[0].Quote != text {
+			t.Errorf("of the kind %q: %v %v", kind, ex, err)
+		}
+	}
+}
