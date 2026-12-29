@@ -197,7 +197,11 @@ func (w *following) fit(ctx context.Context, c *corpus, r store.Row) error {
 			add = append(add, c.docs[d].id)
 		}
 	}
-	return addMembers(ctx, w.st, store.Str(r, "id"), add, false)
+	if err := addMembers(ctx, w.st, store.Str(r, "id"), add, false); err != nil {
+		return err
+	}
+	counted(stepFollow, len(add))
+	return nil
 }
 
 // since are the documents that came after a moment, without those that are in already.
