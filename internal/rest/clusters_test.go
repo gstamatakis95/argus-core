@@ -14,13 +14,16 @@ import (
 
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/structpb"
 
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/clusters/v1"
+	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/clusters"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/index"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
+	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 )
@@ -246,4 +249,91 @@ func TestClustersByMeaning(t *testing.T) {
 	l.want(got.Pins[0].Documents == 6 && got.Pins[0].Added == 1, "%v", got.Pins)
 	raw, err := json.Marshal(got.Pins[0].Name)
 	l.want(err == nil && len(raw) > 4, "no name")
+}
+
+// titler is a language model that names topics after the number it was given. It fails when it is told to.
+type titler struct {
+	broken bool
+	calls  int
+	read   string
+}
+
+// Generate names the topics of a message.
+func (m *titler) Generate(_ context.Context, q *gatewayv1.GenerateRequest) (*gatewayv1.GenerateResponse, error) {
+	if m.broken {
+		return nil, fmt.Errorf("no credit")
+	}
+	m.calls++
+	m.read = q.Messages[0].Content[0].GetText()
+	_, asked, _ := strings.Cut(m.read, "Name these groups:\n")
+	var topics []any
+	for _, line := range strings.Split(strings.TrimSpace(asked), "\n") {
+		var t struct{ Number int }
+		if err := json.Unmarshal([]byte(line), &t); err != nil {
+			return nil, err
+		}
+		topics = append(topics, map[string]any{"number": t.Number, "name": fmt.Sprintf("Subject %d", t.Number),
+			"summary": "What it is about.", "same_as": t.Number - 1})
+	}
+	topics = append(topics, map[string]any{"number": 99, "name": "Nobody asked", "summary": "", "same_as": 0})
+	st, err := structpb.NewStruct(map[string]any{"topics": topics})
+	return &gatewayv1.GenerateResponse{Structured: st}, err
+}
+
+// TestNamedTopics turns the names of a language model on: they are written in the background, once, they move no
+// document, they stay when documents come, and they go with the documents they were made from.
+func TestNamedTopics(t *testing.T) {
+	d, srv := serve(t)
+	l := client{t: t, d: d, srv: srv}
+	m := &titler{broken: true}
+	d.Clusters.LLM = m
+	kset.InstallLLM(nil)
+	var ids []string
+	for n := 1; n <= 5; n++ {
+		ids = append(ids, l.report("signin", n), l.report("backup", 100+n))
+	}
+	before := l.clusters(`{"topics":2}`)
+	l.want(before.CanName && !before.NamesOn && before.Naming == nil, "names are on: %v", before)
+	l.do(200, "PUT", "/ui/settings", nil, map[string]any{"merge": true, "settings": map[string]any{
+		"algorithms": map[string]any{"cluster_names": map[string]any{"name": "model"}}}})
+	got := l.clusters(`{"topics":2}`)
+	l.want(got.NamesOn && got.Naming.GetTotal() == 2 && got.Naming.Done == 0 && got.Topics[0].Name == "", "%v", got)
+	l.titles(2)
+	got = l.clusters(`{"topics":2}`)
+	l.want(strings.Contains(got.Naming.GetNote(), "no credit") && len(got.Topics) == 2, "%v", got.Naming)
+	m.broken = false
+	l.titles(2)
+	got = l.clusters(`{"topics":2}`)
+	l.want(got.Naming == nil && m.calls == 1 && strings.Contains(m.read, "10.0."), "%d calls, %v", m.calls, got.Naming)
+	for i, x := range got.Topics {
+		l.want(x.Id == before.Topics[i].Id && x.Documents == before.Topics[i].Documents, "a name moved documents")
+		l.want(strings.HasPrefix(x.Name, "Subject ") && x.Summary != "" && x.SameAsId == got.Topics[1-i].Id, "%v", x)
+	}
+	l.keepsNames(got.Topics[0], ids)
+}
+
+// keepsNames looks at a named topic by itself, adds documents and then deletes the ones it was named after.
+func (l client) keepsNames(named *pb.Topic, ids []string) {
+	l.t.Helper()
+	one := &pb.Cluster{}
+	l.grouped("GetCluster", fmt.Sprintf(`{"view":{"topics":2},"id":%q}`, named.Id), one)
+	l.want(one.Name == named.Name && one.Summary == named.Summary, "%v", one)
+	l.report("signin", 60)
+	l.report("backup", 160)
+	again := l.clusters(`{"topics":2}`)
+	l.want(again.Documents == 12 && again.Naming == nil && again.Topics[0].Name != "", "%v", again)
+	for _, id := range ids {
+		l.do(200, "DELETE", "/documents/"+id, nil, nil)
+	}
+	gone := l.clusters(`{"topics":2}`)
+	l.want(gone.Documents == 2 && gone.Topics[0].Name == "" && gone.Naming.GetTotal() > 0, "%v", gone)
+}
+
+// titles runs the job that names topics.
+func (l client) titles(topics int) {
+	l.t.Helper()
+	if _, err := l.d.Run(l.t.Context(), jobs.Job{Kind: clusters.NameKind, Scope: scope.Default,
+		Payload: json.RawMessage(fmt.Sprintf(`{"topics":%d}`, topics))}); err != nil {
+		l.t.Fatal(err)
+	}
 }

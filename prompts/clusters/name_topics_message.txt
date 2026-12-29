@@ -1,0 +1,5 @@
+All groups with their telling words:
+{all}
+
+Name these groups:
+{topics}

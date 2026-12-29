@@ -1,26 +1,45 @@
-// Patterns: texts that share most of their words. The steps are:
+// Patterns: texts that share most of their words. Texts come one at a time, and each finds its place without the others
+// being read again:
 //
-//  1. Numbers, ids and codes become blanks, and equal texts become one leaf.
-//  2. Leaves that may be alike become neighbours (near.go).
-//  3. Among neighbours, a word that changes while the words around it stay is a blank too, such as a user's name.
+//  1. Numbers, ids and codes become blanks. What is left is the wording, and equal wordings are one.
+//  2. A new wording joins the family whose first wording is the most alike, or starts a family (near.go).
+//  3. In a family, a word that changes while the words around it stay is a blank too, such as a user's name. Wordings
+//     that are equal then are one leaf.
 //  4. The distance of two leaves is the share of their pieces that only one of them has. Rare pieces count for more, so
-//     the lines that every error report has do not make two errors alike.
-//  5. Each neighbourhood gets its tree (tree.go).
+//     the lines that every error report has do not make two errors alike (tally.go).
+//  5. Each family has a tree of its leaves (tree.go), and the families are linked by one above (links.go).
+//
+// Comparing with the first wording only is what keeps families apart. If any two alike wordings went together, a chain
+// of small steps would join errors that have nothing in common but the server they ran on.
 
 package grouping
 
 import (
+	"cmp"
 	"fmt"
-	"iter"
-	"math"
 	"slices"
+	"strings"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/algo"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/form"
 )
 
 // Patterner finds how alike texts are by their words.
 type Patterner interface {
-	Group(texts iter.Seq[string]) *Forest
+	// Wording is a text as it is compared: its words with a mark for what varies. Equal wordings are kept once.
+	Wording(text string) string
+	// Open starts a collection of wordings.
+	Open() Collection
+}
+
+// Collection takes in wordings one at a time.
+type Collection interface {
+	// Add takes in a wording and numbers it, from 0 on.
+	Add(wording string) int
+	// Weigh says how many texts have a wording now. One that no text has any more is forgotten.
+	Weigh(wording, texts int)
+	// Forest is how far the wordings are apart. It works out only what changed since the last call.
+	Forest() *Forest
 }
 
 // Patterns is the stage that finds texts with the same wording.
@@ -29,16 +48,17 @@ var Patterns = algo.NewStage[struct{}, Patterner]("patterns", "shared_words")
 // init registers the algorithms of the stage.
 func init() {
 	algo.Register(Patterns, "shared_words", "Blanks out what varies, then compares the runs of words that texts "+
-		"share. Calls no model.", SharedWords{Run: 3, Varied: 5, Words: 2000, Compared: 1000},
+		"share. Calls no model.", SharedWords{Run: 3, Varied: 5, Words: 500, Compared: 400, Alike: 0.5},
 		func(_ struct{}, c SharedWords) (Patterner, error) { return c, nil }, algo.Label{Title: "Shared words"})
 }
 
 // SharedWords compares texts by the runs of words they share.
 type SharedWords struct {
-	Run      int `json:"run"`      // the words in a run
-	Varied   int `json:"varied"`   // a place with this many different words is a blank
-	Words    int `json:"words"`    // the words of a text that are read
-	Compared int `json:"compared"` // the different texts of one neighbourhood that are compared pair by pair
+	Run      int     `json:"run"`      // the words in a run
+	Varied   int     `json:"varied"`   // a place with this many different words is a blank
+	Words    int     `json:"words"`    // the words of a text that are read
+	Compared int     `json:"compared"` // the wordings of one family that are compared pair by pair
+	Alike    float64 `json:"alike"`    // the word pairs that a wording shares with the first of its family
 }
 
 // Check refuses values that cannot work.
@@ -46,137 +66,221 @@ func (c SharedWords) Check() error {
 	if c.Run < 1 || c.Varied < 2 || c.Words < 1 || c.Compared < 2 || c.Compared > 5000 {
 		return fmt.Errorf("run and words must be at least 1, varied at least 2, and compared from 2 to 5000")
 	}
+	if !(c.Alike > 0 && c.Alike <= 1) {
+		return fmt.Errorf("alike must be above 0 and at most 1")
+	}
 	return nil
+}
+
+// Wording is a text with a mark for what varies.
+func (c SharedWords) Wording(text string) string {
+	var b strings.Builder
+	last := false
+	for _, t := range form.Tokens(text, c.Words) {
+		if t.Varies && last {
+			continue
+		}
+		if b.Len() > 0 {
+			b.WriteByte(' ')
+		}
+		last = t.Varies
+		if last {
+			b.WriteString(blankMark)
+		} else {
+			b.WriteString(t.Key)
+		}
+	}
+	return b.String()
+}
+
+// Open starts a collection.
+func (c SharedWords) Open() Collection {
+	return &shared{c: c, words: newWords(), near: newLookup(), tally: newTally()}
 }
 
 // Leaf is one wording: the texts that are equal once what varies is blank.
 type Leaf struct {
-	Texts []int   // which texts, in the order they came
-	Words []int32 // the wording, with Blank for what varies
+	Texts int     // how many
+	Words []int32 // with Blank for what varies
 
-	pieces []uint64
-	sig    signature
-	tree   int // the tree it is in, and where
-	at     int
+	family, at int // where it is
 }
 
-// Forest holds the wordings of many texts and how far apart they are.
-type Forest struct {
-	Words  *Words
-	Leaves []*Leaf
-	Of     []int // the leaf of each text
-
-	trees []*tree
-	rare  map[uint64]float64 // what a piece counts, by how few texts have it
+// member is a wording as it came.
+type member struct {
+	words  []int32
+	texts  int
+	family int32
+	leaf   int32 // in its family, -1 for none
 }
 
-// tree is a neighbourhood.
-type tree struct {
-	leaves []int
-	d      square
-	joints []joint
+// shared is a collection of wordings.
+type shared struct {
+	c        SharedWords
+	words    *Words
+	members  []member
+	families []*family
+	near     *lookup
+	tally    *tally
+	texts    int
+	stale    []int // families that changed since the last forest
+	weighed  int   // the texts at the last time that every family was measured
 }
 
-// Group reads the texts.
-func (c SharedWords) Group(texts iter.Seq[string]) *Forest {
-	f := &Forest{Words: newWords()}
-	b := newFold(nil)
-	for s := range texts {
-		f.Of = append(f.Of, b.add(f.Words.read(s, c.Words), len(f.Of)))
-	}
-	c.compare(b.leaves)
-	var all []*Leaf
-	var hoods [][]int
-	for _, hood := range neighbourhoods(sigsOf(b.leaves)) {
-		ls := make([]*Leaf, len(hood))
-		for i, l := range hood {
-			ls[i] = b.leaves[l]
+// Add puts a wording into a family.
+func (b *shared) Add(wording string) int {
+	var ws []int32
+	for w := range strings.FieldsSeq(wording) {
+		id := Blank
+		if w != blankMark {
+			id = b.words.add(w)
 		}
-		if len(ls) >= c.Varied {
-			ls = c.learn(ls)
+		ws = put(ws, id)
+	}
+	n := len(b.members)
+	pairs := piecesOf(ws, 2)
+	sig := sign(pairs)
+	like := b.near.like(&sig)
+	at := b.home(pairs, like)
+	if at < 0 {
+		at = len(b.families)
+		b.families = append(b.families, &family{by: relatives(like), first: n})
+		b.near.add(sig)
+	}
+	b.members = append(b.members, member{words: slices.Clip(ws), family: int32(at), leaf: -1}) //nolint:gosec // few
+	f := b.families[at]
+	f.members = append(f.members, n)
+	f.learn(b, n)
+	b.touch(at)
+	return n
+}
+
+// checked is how many families a wording is compared with word for word before it joins one.
+const checked = 4
+
+// home is the family that a wording belongs to, -1 for none. The signatures only estimate how alike two wordings are.
+func (b *shared) home(pairs []uint64, like []likeness) int {
+	best, at := b.c.Alike, -1
+	for _, l := range like[:min(len(like), checked)] {
+		share := l.share
+		if first := b.members[b.families[l.family].first].words; first != nil {
+			share = shareOf(pairs, piecesOf(first, 2))
 		}
-		own := make([]int, len(ls))
-		for i, l := range ls {
-			own[i], all = len(all), append(all, l)
+		if share >= best && (at < 0 || share > best) {
+			best, at = share, l.family
 		}
-		hoods = append(hoods, own)
 	}
-	c.compare(all)
-	f.weigh(all)
-	f.plant(all, hoods, c.Compared)
-	return f
+	return at
 }
 
-// fold collects equal wordings into leaves.
-type fold struct {
-	at     map[string]int
-	leaves []*Leaf
-}
-
-// newFold starts a collection.
-func newFold(leaves []*Leaf) *fold {
-	return &fold{at: map[string]int{}, leaves: leaves}
-}
-
-// add puts texts to their wording and tells which leaf that is.
-func (b *fold) add(words []int32, texts ...int) int {
-	key := make([]byte, 0, 4*len(words))
-	for _, w := range words {
-		key = append(key, byte(w), byte(w>>8), byte(w>>16), byte(w>>24)) //nolint:gosec // the bytes of a number
+// Weigh says how many texts have a wording.
+func (b *shared) Weigh(wording, texts int) {
+	m := &b.members[wording]
+	if m.texts == texts {
+		return
 	}
-	i, ok := b.at[string(key)]
-	if !ok {
-		i = len(b.leaves)
-		b.at[string(key)], b.leaves = i, append(b.leaves, &Leaf{Words: words})
+	b.texts += texts - m.texts
+	m.texts = texts
+	if texts == 0 {
+		f := b.families[m.family]
+		f.members = slices.DeleteFunc(f.members, func(i int) bool { return i == wording })
+		m.words, m.leaf, f.seen = nil, -1, nil
 	}
-	b.leaves[i].Texts = append(b.leaves[i].Texts, texts...)
-	return i
+	b.touch(int(m.family))
 }
 
-// compare reads the pieces of leaves and signs them.
-func (c SharedWords) compare(leaves []*Leaf) {
-	each(len(leaves), func(i int) {
-		leaves[i].pieces = piecesOf(leaves[i].Words, c.Run)
-		leaves[i].sig = sign(leaves[i].pieces)
+// touch notes that a family changed.
+func (b *shared) touch(family int) {
+	if f := b.families[family]; !f.stale {
+		f.stale = true
+		b.stale = append(b.stale, family)
+	}
+}
+
+// Forest brings the families that changed up to date and links all of them. What a piece counts depends on all texts,
+// so when these have doubled, every family is measured again.
+func (b *shared) Forest() *Forest {
+	if b.texts > 2*b.weighed {
+		b.weighed = b.texts
+		for i := range b.families {
+			b.touch(i)
+		}
+	}
+	slices.Sort(b.stale)
+	was := make([][]Leaf, len(b.stale))
+	each(len(b.stale), func(i int) {
+		f := b.families[b.stale[i]]
+		was[i] = f.leaves
+		f.fold(b)
+	})
+	for i, at := range b.stale {
+		b.count(was[i], -1)
+		b.count(b.families[at].leaves, 1)
+	}
+	each(len(b.stale), func(i int) { b.families[b.stale[i]].grow(b) })
+	b.relate()
+	for _, at := range b.stale {
+		b.families[at].stale = false
+	}
+	b.stale = b.stale[:0]
+	return b.plant()
+}
+
+// count adds the pieces of leaves to the tally, or takes them out.
+func (b *shared) count(leaves []Leaf, times int) {
+	for i := range leaves {
+		b.tally.add(piecesOf(leaves[i].Words, b.c.Run), times*leaves[i].Texts)
+	}
+}
+
+// relate measures the distance of families to those that they have something in common with.
+func (b *shared) relate() {
+	each(len(b.families), func(i int) {
+		f := b.families[i]
+		for k := range f.by {
+			g := b.families[f.by[k].to]
+			if (f.stale || g.stale) && len(f.leaves) > 0 && len(g.leaves) > 0 {
+				f.by[k].at = b.apart(f.leaves[0].Words, g.leaves[0].Words)
+			}
+		}
 	})
 }
 
-// sigsOf are the signatures of leaves.
-func sigsOf(leaves []*Leaf) []signature {
-	out := make([]signature, len(leaves))
-	for i, l := range leaves {
-		out[i] = l.sig
-	}
-	return out
+// apart is the distance of two wordings.
+func (b *shared) apart(x, y []int32) float32 {
+	return b.tally.apart(b.tally.weighted(piecesOf(x, b.c.Run)), b.tally.weighted(piecesOf(y, b.c.Run)))
 }
 
-// learn blanks out the words of neighbours that change while the word before them and the two behind them stay, and
-// folds what is equal then.
-func (c SharedWords) learn(leaves []*Leaf) []*Leaf {
-	seen := map[[3]int32]map[int32]bool{}
-	for _, l := range leaves {
-		for i, w := range l.Words {
-			k := around(l.Words, i)
-			if seen[k] == nil {
-				seen[k] = map[int32]bool{}
-			}
-			if len(seen[k]) < c.Varied {
-				seen[k][w] = true
+// family is wordings that are alike enough to be compared pair by pair.
+type family struct {
+	first   int // the wording it started with
+	members []int
+	seen    map[[3]int32][]int32 // the words found between others, once there are enough wordings to learn from
+	by      []relation           // the older families it has something in common with
+	leaves  []Leaf               // the most frequent first
+	d       square
+	joints  []joint
+	stale   bool
+}
+
+// learn notes which words of a wording stand between which others.
+func (f *family) learn(b *shared, n int) {
+	if len(f.members) < b.c.Varied {
+		return
+	}
+	in := []int{n}
+	if f.seen == nil {
+		f.seen, in = map[[3]int32][]int32{}, f.members
+	}
+	for _, m := range in {
+		ws := b.members[m].words
+		for i, w := range ws {
+			k := around(ws, i)
+			if had := f.seen[k]; len(had) < b.c.Varied && !slices.Contains(had, w) {
+				f.seen[k] = append(had, w)
 			}
 		}
 	}
-	b := newFold(nil)
-	for _, l := range leaves {
-		words := make([]int32, 0, len(l.Words))
-		for i, w := range l.Words {
-			if len(seen[around(l.Words, i)]) >= c.Varied {
-				w = Blank
-			}
-			words = put(words, w)
-		}
-		b.add(words, l.Texts...)
-	}
-	return b.leaves
 }
 
 // around are the word before a place and the two behind it, -1 beyond the ends.
@@ -189,125 +293,174 @@ func around(words []int32, i int) [3]int32 {
 	return k
 }
 
-// weigh counts what each piece is worth.
-func (f *Forest) weigh(leaves []*Leaf) {
-	n := map[uint64]int{}
-	for _, l := range leaves {
-		for _, p := range l.pieces {
-			n[p] += len(l.Texts)
-		}
+// fold makes the leaves: what varies is blank, and equal wordings are one. Of more leaves than can be compared, the
+// rare ones go to the most alike of the others. After a wording left, what varies is learned again from the others.
+func (f *family) fold(b *shared) {
+	if f.seen == nil && len(f.members) > 0 {
+		f.learn(b, f.members[0])
 	}
-	f.rare = make(map[uint64]float64, len(n))
-	for p, k := range n {
-		f.rare[p] = math.Log(1 + float64(len(f.Of))/float64(k))
+	if len(f.members) == 1 {
+		m := &b.members[f.members[0]]
+		m.leaf, f.leaves = 0, []Leaf{{Texts: m.texts, Words: m.words}}
+		return
+	}
+	var leaves []Leaf
+	at := map[string]int32{}
+	for _, m := range f.members {
+		x := &b.members[m]
+		ws := f.blanked(x.words, b.c.Varied)
+		k := keyOf(ws)
+		i, ok := at[k]
+		if !ok {
+			i = int32(len(leaves)) //nolint:gosec // few
+			at[k], leaves = i, append(leaves, Leaf{Words: ws})
+		}
+		leaves[i].Texts += x.texts
+		x.leaf = i
+	}
+	order := make([]int, len(leaves))
+	for i := range order {
+		order[i] = i
+	}
+	slices.SortStableFunc(order, func(i, j int) int { return cmp.Compare(leaves[j].Texts, leaves[i].Texts) })
+	kept := order[:min(len(order), b.c.Compared)]
+	to := f.adopt(b, leaves, kept, order[len(kept):])
+	f.leaves = make([]Leaf, len(kept))
+	for i, o := range kept {
+		f.leaves[i], to[o] = Leaf{Words: leaves[o].Words}, int32(i) //nolint:gosec // few
+	}
+	for _, m := range f.members {
+		x := &b.members[m]
+		x.leaf = to[x.leaf]
+		f.leaves[x.leaf].Texts += x.texts
 	}
 }
 
-// plant makes the trees. Of a neighbourhood with more wordings than can be compared, the rare ones go to the most
-// alike wording that is, or stand on their own.
-func (f *Forest) plant(all []*Leaf, hoods [][]int, most int) {
-	for _, hood := range hoods {
-		slices.SortStableFunc(hood, func(a, b int) int { return len(all[b].Texts) - len(all[a].Texts) })
-		kept := hood[:min(len(hood), most)]
-		rest := hood[len(kept):]
-		to := make([]int, len(rest))
-		each(len(rest), func(i int) { to[i] = nearest(all, kept, all[rest[i]]) })
-		t := &tree{}
-		for _, l := range kept {
-			t.leaves = append(t.leaves, f.leaf(all[l], len(f.trees), len(t.leaves)))
+// blanked is a wording with a blank in each place where the family has many different words.
+func (f *family) blanked(words []int32, varied int) []int32 {
+	if f.seen == nil {
+		return words
+	}
+	out := make([]int32, 0, len(words))
+	for i, w := range words {
+		if len(f.seen[around(words, i)]) >= varied {
+			w = Blank
 		}
-		f.trees = append(f.trees, t)
-		for i, l := range rest {
-			if to[i] >= 0 {
-				all[to[i]].Texts = append(all[to[i]].Texts, all[l].Texts...)
-				continue
+		out = put(out, w)
+	}
+	return slices.Clip(out)
+}
+
+// adopt finds the most alike of the kept leaves for each of the rest. It returns a place for every leaf.
+func (f *family) adopt(b *shared, leaves []Leaf, kept, rest []int) []int32 {
+	to := make([]int32, len(leaves))
+	if len(rest) == 0 {
+		return to
+	}
+	sigs := make([]signature, len(kept))
+	for i, l := range kept {
+		sigs[i] = sign(piecesOf(leaves[l].Words, b.c.Run))
+	}
+	each(len(rest), func(i int) {
+		sig, best := sign(piecesOf(leaves[rest[i]].Words, b.c.Run)), -1.0
+		for k := range sigs {
+			if v := agree(&sigs[k], &sig); v > best {
+				best, to[rest[i]] = v, int32(k) //nolint:gosec // few
 			}
-			f.trees = append(f.trees, &tree{leaves: []int{f.leaf(all[l], len(f.trees), 0)}, d: newSquare(1)})
-		}
-		f.grow(t)
-	}
-	for i, l := range f.Leaves {
-		slices.Sort(l.Texts)
-		for _, t := range l.Texts {
-			f.Of[t] = i
-		}
-	}
-}
-
-// alike is how much of their signatures a rare wording must share with another to go with it.
-const alike = 0.5
-
-// nearest finds the most alike of some leaves by their signatures, -1 when none is close.
-func nearest(all []*Leaf, of []int, l *Leaf) int {
-	best, at := alike, -1
-	for _, i := range of {
-		if v := agree(&all[i].sig, &l.sig); v > best {
-			best, at = v, i
-		}
-	}
-	return at
-}
-
-// leaf adds a leaf to the forest.
-func (f *Forest) leaf(l *Leaf, tree, at int) int {
-	l.tree, l.at = tree, at
-	f.Leaves = append(f.Leaves, l)
-	return len(f.Leaves) - 1
-}
-
-// grow measures the leaves of a tree and links them. The leaves already hold every text.
-func (f *Forest) grow(t *tree) {
-	n := len(t.leaves)
-	t.d = newSquare(n)
-	each(n, func(i int) {
-		a := f.Leaves[t.leaves[i]]
-		for j := range i {
-			t.d.row(i)[j] = f.apart(a.pieces, f.Leaves[t.leaves[j]].pieces)
 		}
 	})
-	weight := make([]float64, n)
-	for i := range n {
-		weight[i] = float64(len(f.Leaves[t.leaves[i]].Texts))
-		for j := range i {
-			t.d.row(j)[i] = t.d.row(i)[j]
-		}
-	}
-	t.joints = link(t.d, weight)
+	return to
 }
 
-// apart is the distance of two texts by their pieces: 0 for the same, 1 for nothing in common.
-func (f *Forest) apart(a, b []uint64) float32 {
-	both, all := 0.0, 0.0
-	i, j := 0, 0
-	for i < len(a) || j < len(b) {
-		switch {
-		case j == len(b) || i < len(a) && a[i] < b[j]:
-			all += f.rare[a[i]]
-			i++
-		case i == len(a) || b[j] < a[i]:
-			all += f.rare[b[j]]
-			j++
-		default:
-			both += f.rare[a[i]]
-			all += f.rare[a[i]]
-			i++
-			j++
+// keyOf is a wording as the key of a map.
+func keyOf(words []int32) string {
+	key := make([]byte, 0, 4*len(words))
+	for _, w := range words {
+		key = append(key, byte(w), byte(w>>8), byte(w>>16), byte(w>>24)) //nolint:gosec // the bytes of a number
+	}
+	return string(key)
+}
+
+// grow measures the leaves and links them.
+func (f *family) grow(b *shared) {
+	n := len(f.leaves)
+	if n < 2 {
+		f.d, f.joints = square{}, nil
+		return
+	}
+	f.d = newSquare(n)
+	ps, weight := make([][]piece, n), make([]float64, n)
+	for i, l := range f.leaves {
+		ps[i], weight[i] = b.tally.weighted(piecesOf(l.Words, b.c.Run)), float64(l.Texts)
+	}
+	each(n, func(i int) {
+		for j := range i {
+			f.d.row(i)[j] = b.tally.apart(ps[i], ps[j])
+		}
+	})
+	for i := range n {
+		for j := range i {
+			f.d.row(j)[i] = f.d.row(i)[j]
 		}
 	}
-	if all == 0 {
+	f.joints = link(f.d, weight)
+}
+
+// height is the distance at which all leaves of a family are one group.
+func (f *family) height() float32 {
+	if len(f.joints) == 0 {
 		return 0
 	}
-	return float32(1 - both/all)
+	return f.joints[len(f.joints)-1].at
 }
 
-// Between is the distance of two leaves. Leaves that are no neighbours have next to nothing in common.
+// between is the distance of two leaves of a family.
+func (f *family) between(i, j int) float32 {
+	if i == j {
+		return 0
+	}
+	return f.d.row(i)[j]
+}
+
+// Forest holds the wordings of many texts and how far apart they are.
+type Forest struct {
+	Words  *Words
+	Leaves []*Leaf
+	Of     []int // the leaf of each wording, -1 for one that no text has
+	Texts  int
+
+	b      *shared
+	first  []int // the number of the first leaf of each family
+	joints []joint
+}
+
+// plant numbers the leaves of all families and links the families.
+func (b *shared) plant() *Forest {
+	f := &Forest{Words: b.words, Texts: b.texts, b: b, Of: make([]int, len(b.members)),
+		first: make([]int, len(b.families))}
+	for i, x := range b.families {
+		f.first[i] = len(f.Leaves)
+		for k := range x.leaves {
+			l := &x.leaves[k]
+			l.family, l.at = i, k
+			f.Leaves = append(f.Leaves, l)
+		}
+	}
+	for i, m := range b.members {
+		f.Of[i] = -1
+		if m.leaf >= 0 {
+			f.Of[i] = f.first[m.family] + int(m.leaf)
+		}
+	}
+	f.joints = linkFamilies(b.families)
+	return f
+}
+
+// Between is the distance of two leaves.
 func (f *Forest) Between(a, b int) float64 {
 	x, y := f.Leaves[a], f.Leaves[b]
-	if x.tree != y.tree {
-		return 1
+	if x.family == y.family {
+		return float64(f.b.families[x.family].between(x.at, y.at))
 	}
-	if a == b {
-		return 0
-	}
-	return float64(f.trees[x.tree].d.row(x.at)[y.at])
+	return float64(f.b.apart(x.Words, y.Words))
 }
