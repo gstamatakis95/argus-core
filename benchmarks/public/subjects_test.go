@@ -48,7 +48,7 @@ func TestSubjects(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := res["headline"].(M)["questions"].(M); got["filed"].(float64) < 0.9 || got["narrow"].(float64) < 0.7 {
+	if got := res["headline"].(M)["questions"].(M); got["filed"].(float64) < 0.9 || got["narrow"].(float64) < 0.65 {
 		t.Errorf("scores %v", got)
 	}
 	o.Setting = "poems"

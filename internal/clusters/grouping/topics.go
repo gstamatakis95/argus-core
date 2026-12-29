@@ -213,8 +213,9 @@ var Topics = algo.NewStage[struct{}, Topicer]("topics", "kmeans")
 
 // init registers the algorithms of the stage.
 func init() {
-	algo.Register(Topics, "kmeans", "Moves the centre of each topic until every text is with the nearest one. Calls "+
-		"no model.", KMeans{Restarts: 4, Rounds: 25, Sample: 4000},
+	algo.Register(Topics, "kmeans", "Makes several small groups for each topic, merges the closest, and moves the "+
+		"centres until every text is with the nearest one. Calls no model.",
+		KMeans{Restarts: 2, Rounds: 25, Sample: 4000, Small: 4},
 		func(_ struct{}, c KMeans) (Topicer, error) { return c, nil }, algo.Label{Title: "K-means"})
 }
 
@@ -223,12 +224,13 @@ type KMeans struct {
 	Restarts int `json:"restarts"` // tries with other first centres, of which the best counts
 	Rounds   int `json:"rounds"`   // at most this many moves of the centres
 	Sample   int `json:"sample"`   // the texts that move the centres when there are more
+	Small    int `json:"small"`    // the small groups that are made for each topic and then merged, 1 for none
 }
 
 // Check refuses values that cannot work.
 func (c KMeans) Check() error {
-	if c.Restarts < 1 || c.Rounds < 1 || c.Sample < 10 {
-		return fmt.Errorf("restarts and rounds must be at least 1, and sample at least 10")
+	if c.Restarts < 1 || c.Rounds < 1 || c.Sample < 10 || c.Small < 1 {
+		return fmt.Errorf("restarts, rounds and small must be at least 1, and sample at least 10")
 	}
 	return nil
 }
@@ -243,7 +245,7 @@ func (c KMeans) Centres(p Points, topics int) [][]float32 {
 	tries, fit := make([][][]float32, c.Restarts), make([]float64, c.Restarts)
 	each(c.Restarts, func(i int) {
 		r := rand.New(rand.NewPCG(uint64(i), uint64(topics))) //nolint:gosec // it must repeat, not be secret
-		tries[i], fit[i] = c.settle(p, starts(p, topics, r), c.Rounds)
+		tries[i], fit[i] = c.settle(p, c.first(p, topics, r), c.Rounds)
 	})
 	best := 0
 	for i := range fit {
@@ -252,6 +254,16 @@ func (c KMeans) Centres(p Points, topics int) [][]float32 {
 		}
 	}
 	return tries[best]
+}
+
+// first are the centres to begin with.
+func (c KMeans) first(p Points, topics int, r *rand.Rand) [][]float32 {
+	small := min(topics*c.Small, len(p.Vectors)/fewestInSmall)
+	if small <= topics {
+		return starts(p, topics, r)
+	}
+	centres, _ := c.settle(p, starts(p, small, r), smallRounds)
+	return merged(p, centres, topics)
 }
 
 // Move goes on from known centres, so that a topic stays the same topic while its documents change.
@@ -265,7 +277,8 @@ const movedRounds = 3
 // settle moves centres until every point is with the nearest one, and tells how well they fit: the mean likeness of a
 // point to its centre.
 func (c KMeans) settle(p Points, centres [][]float32, rounds int) ([][]float32, float64) {
-	of, fit := make([]int, len(p.Vectors)), 0.0
+	of, now, far := make([]int, len(p.Vectors)), make([]int, len(p.Vectors)), make([]float64, len(p.Vectors))
+	fit := 0.0
 	all := 0.0
 	for i := range p.Vectors {
 		all += float64(p.pull(i))
@@ -273,15 +286,13 @@ func (c KMeans) settle(p Points, centres [][]float32, rounds int) ([][]float32, 
 	for range rounds {
 		moved := false
 		fit = 0
-		for i, v := range p.Vectors {
-			g, d := Closest(v, centres)
+		each(len(now), func(i int) { now[i], far[i] = Closest(p.Vectors[i], centres) })
+		for i, g := range now {
 			moved = moved || g != of[i]
 			of[i] = g
-			fit += float64(p.pull(i)) * (1 - d) / all
+			fit += float64(p.pull(i)) * (1 - far[i]) / all
 		}
-		if next := centresOf(p, of, len(centres)); next != nil {
-			centres = next
-		}
+		centres = next(p, of, centres)
 		if !moved {
 			break
 		}
@@ -321,6 +332,24 @@ func starts(p Points, topics int, r *rand.Rand) [][]float32 {
 			far[i] = min(far[i], d*d)
 		}
 		far[at] = 0
+	}
+	return out
+}
+
+// next are the middles of the groups of points. A group without points keeps the centre that it had.
+func next(p Points, of []int, had [][]float32) [][]float32 {
+	out := sumsOf(p, of, len(had))
+	empty := make([]bool, len(had))
+	for g := range empty {
+		empty[g] = true
+	}
+	for _, g := range of {
+		empty[g] = false
+	}
+	for g := range out {
+		if empty[g] {
+			out[g] = had[g]
+		}
 	}
 	return out
 }

@@ -194,6 +194,22 @@ func TestTopics(t *testing.T) {
 	}
 }
 
+// TestMerged makes a topic of small groups that lie side by side, and leaves the one that is far away alone.
+func TestMerged(t *testing.T) {
+	p := circle(10, 0, 0.2, 0.4, 3)
+	at := func(angle float64) []float32 { return []float32{float32(math.Cos(angle)), float32(math.Sin(angle))} }
+	got := merged(p, [][]float32{at(3), at(0), at(0.2), at(0.4), at(1.7)}, 2)
+	if len(got) != 2 {
+		t.Fatalf("%d topics", len(got))
+	}
+	of := p.Assign(got)
+	for i, g := range of {
+		if want := of[0]; (g == want) != (i%4 < 3) {
+			t.Errorf("point %d is in topic %d", i, g)
+		}
+	}
+}
+
 // TestFewPoints asks for more topics than there are points.
 func TestFewPoints(t *testing.T) {
 	by, err := Topics.Build(struct{}{}, algo.Spec{}, nil)
@@ -275,7 +291,7 @@ func TestParameters(t *testing.T) {
 			t.Errorf("%v is taken", bad)
 		}
 	}
-	for _, bad := range []map[string]any{{"restarts": 0}, {"sample": 1}} {
+	for _, bad := range []map[string]any{{"restarts": 0}, {"sample": 1}, {"small": 0}} {
 		if _, err := Topics.Build(struct{}{}, algo.Spec{Params: bad}, nil); err == nil {
 			t.Errorf("%v is taken", bad)
 		}
