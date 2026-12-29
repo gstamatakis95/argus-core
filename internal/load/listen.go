@@ -73,6 +73,7 @@ func (l *Listener) Run(ctx context.Context) {
 		if took {
 			pause = firstPause
 		}
+		telemetry.Count("argus.stream.interruptions", 1, map[string]string{"stream": l.s.Source.Name()})
 		slog.Warn("a stream was interrupted, trying again", "stream", l.s.Source.Name(), "in", pause.String(),
 			"err", err)
 		if sleep(ctx, pause) != nil {
@@ -114,8 +115,12 @@ func (l *Listener) listen(ctx context.Context) (bool, error) {
 func (l *Listener) hold(ctx context.Context) error {
 	for first := true; ; first = false {
 		n, err := l.d.Extraction.Waiting(scope.With(ctx, l.s.Scope))
-		if err != nil || n < mostWaiting {
+		if err != nil {
 			return err
+		}
+		l.paused(n >= mostWaiting)
+		if n < mostWaiting {
+			return nil
 		}
 		if first {
 			slog.Info("a stream pauses until more documents are read", "stream", l.s.Source.Name(), "waiting", n)
@@ -124,6 +129,15 @@ func (l *Listener) hold(ctx context.Context) error {
 			return err
 		}
 	}
+}
+
+// paused reports whether the stream waits.
+func (l *Listener) paused(yes bool) {
+	v := 0.0
+	if yes {
+		v = 1
+	}
+	telemetry.Gauge("argus.stream.paused", v, map[string]string{"stream": l.s.Source.Name()})
 }
 
 // take stores a batch and queues the reading of its facts.

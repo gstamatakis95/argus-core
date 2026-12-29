@@ -18,6 +18,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/stream"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
 // apart from the default one, so that a test also sees that the scope is kept.
@@ -152,6 +153,9 @@ func (r flakyReader) Done(ctx context.Context) error {
 
 // TestTheSameAgain has messages come twice, since the queue did not hear that they were stored.
 func TestTheSameAgain(t *testing.T) {
+	mem := &telemetry.Memory{}
+	telemetry.Use(mem)
+	t.Cleanup(func() { telemetry.Use(telemetry.Null{}) })
 	d, f := place(t, "all"), &flaky{Memory: stream.NewMemory("events")}
 	f.Send("a", `{"text":"Maria owns billing."}`)
 	f.Send("a", `{"text":"Jonas owns billing."}`)
@@ -166,10 +170,16 @@ func TestTheSameAgain(t *testing.T) {
 	if err != nil || n != 2 {
 		t.Errorf("%d documents wait to be read, %v", n, err)
 	}
+	if n := mem.Total("argus.stream.interruptions", map[string]string{"stream": "events"}); n != 2 {
+		t.Errorf("%v interruptions were reported, want 2", n)
+	}
 }
 
 // TestPause leaves messages in the queue while too many documents wait to be read, which nobody does here.
 func TestPause(t *testing.T) {
+	mem := &telemetry.Memory{}
+	telemetry.Use(mem)
+	t.Cleanup(func() { telemetry.Use(telemetry.Null{}) })
 	d, m := place(t, "all"), stream.NewMemory("events")
 	for n := range mostWaiting {
 		m.Send(fmt.Sprint(n), `{"text":"Something happened."}`)
@@ -180,5 +190,8 @@ func TestPause(t *testing.T) {
 	time.Sleep(200 * time.Millisecond)
 	if m.Left() != 1 {
 		t.Error("the stream went on")
+	}
+	if mem.Total("argus.stream.paused", nil) == 0 {
+		t.Error("the pause was not reported")
 	}
 }
