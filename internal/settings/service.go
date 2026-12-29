@@ -26,6 +26,8 @@ type Service struct {
 	Resolver *kset.Resolver
 	// Prompt is the prompt of a model step as the domain that does it sends it.
 	Prompt func(ctx context.Context, step string) (guidance.Prompt, error)
+	// Saved is told of a scope whose settings changed, nil for nobody.
+	Saved func(ctx context.Context, sc scope.Scope)
 }
 
 var _ settingsv1connect.SettingsServiceHandler = (*Service)(nil)
@@ -109,6 +111,9 @@ func (s *Service) Put(ctx context.Context, req *connect.Request[settingsv1.PutRe
 		return nil, err
 	}
 	s.Resolver.Forget(sc)
+	if s.Saved != nil {
+		s.Saved(ctx, sc)
+	}
 	return connect.NewResponse(response(v)), nil
 }
 

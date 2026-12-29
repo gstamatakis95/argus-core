@@ -13,7 +13,8 @@ var domainRows = []struct {
 		{"extraction", "learn, then extract"}, {"knowledge", "entities and facts"},
 		{"clusters", "alike documents"}, {"records", "many fields"}}},
 	{"Look after it", draw.People, [][2]string{
-		{"registry", "the ontology"}, {"review", "verdicts and teams"}, {"answertests", "right answers"}}},
+		{"registry", "the ontology"}, {"taxonomies", "trees of subjects"}, {"review", "verdicts, teams"},
+		{"answertests", "right answers"}}},
 	{"React to it", draw.People, [][2]string{
 		{"alerts", "who should know"}, {"rules", "what should happen next"},
 		{"livedocs", "texts that stay current"}}},

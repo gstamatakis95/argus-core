@@ -20,15 +20,15 @@ import (
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 )
 
-// scripted is a language model with an answer for each step. It keeps what it was asked.
-type scripted struct {
+// answering is a language model with an answer for each step. It keeps what it was asked.
+type answering struct {
 	answers map[string]string
 	asked   map[string]string
 	calls   int
 }
 
 // Generate gives the answer of the step.
-func (m *scripted) Generate(_ context.Context, q *gatewayv1.GenerateRequest) (*gatewayv1.GenerateResponse, error) {
+func (m *answering) Generate(_ context.Context, q *gatewayv1.GenerateRequest) (*gatewayv1.GenerateResponse, error) {
 	step := q.Context.Step
 	m.calls++
 	m.asked[step] = q.Messages[0].Content[0].GetText()
@@ -41,8 +41,8 @@ func (m *scripted) Generate(_ context.Context, q *gatewayv1.GenerateRequest) (*g
 }
 
 // scripts gives the clusters a language model with answers.
-func (l client) scripts(answers map[string]string) *scripted {
-	m := &scripted{answers: answers, asked: map[string]string{}}
+func (l client) scripts(answers map[string]string) *answering {
+	m := &answering{answers: answers, asked: map[string]string{}}
 	l.d.Clusters.LLM = m
 	kset.InstallLLM(nil)
 	return m

@@ -38,6 +38,7 @@ import (
 	_ "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/registry/v1"
 	_ "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/search/v1"
 	_ "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/settings/v1"
+	_ "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/taxonomies/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/access/service"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"

@@ -1,7 +1,7 @@
 <h1>Swapping an algorithm</h1>
-<p>Argus finds and maintains the graph in eight steps. Nine more, from <code>patterns</code> to <code>cluster_news</code>, group <a href="clusters.html">documents that belong together</a> and say what is in the groups, and the <code>reranker</code> orders what a search finds. Each step is one Go interface with one or more algorithms behind it. You pick an algorithm, or change its numbers, by name. Nothing else in the code changes.</p>
+<p>Argus finds and maintains the graph in eight steps. Nine more, from <code>patterns</code> to <code>cluster_news</code>, group <a href="clusters.html">documents that belong together</a> and say what is in the groups, the four that start with <code>taxonomy_</code> make and keep <a href="taxonomies.html">taxonomies</a>, and the <code>reranker</code> orders what a search finds. Each step is one Go interface with one or more algorithms behind it. You pick an algorithm, or change its numbers, by name. Nothing else in the code changes.</p>
 <picture><source media="(max-width: 1199px)" srcset="../diagrams/algorithm-steps-phone.svg">
-<img src="../diagrams/algorithm-steps.svg" alt="Eighteen steps, and the algorithms that can fill each one"></picture>
+<img src="../diagrams/algorithm-steps.svg" alt="Twenty-two steps, and the algorithms that can fill each one"></picture>
 
 <h2 id="try-one">Try one</h2>
 <pre><code class="language-bash"># Merge entities only when their names are nearly the same
@@ -51,6 +51,14 @@ make bench ALGO="discovery=:min_docs=3,min_pairs=4,dedupe=:typos=false"
 <tr><td><code>cluster_regroup</code></td><td><code>model</code></td><td>Has a language model put the topics into the groups that a wish in plain words asks for.</td><td><code>examples=1</code> <code>chars=300</code></td></tr>
 <tr><td><code>cluster_news</code></td><td><code>numbers</code></td><td>Says which patterns and topics are new, growing or quiet. Calls no model.</td><td></td></tr>
 <tr><td><code>cluster_news</code></td><td><code>model</code></td><td>Has a language model write a short report of the same numbers.</td><td><code>examples=10</code> <code>chars=400</code></td></tr>
+<tr><td><code>taxonomy_build</code></td><td><code>groups</code></td><td>Drafts the tree of a <a href="taxonomies.html">taxonomy</a>. Groups documents that are alike, then groups again inside each group. <code>widest</code> is the most subjects under one, <code>split</code> the documents a subject needs to be divided, <code>least</code> the documents a subject needs, <code>kin</code> how alike the words of groups are that go under a broader subject together. Calls no language model.</td><td><code>widest=12</code> <code>split=60</code> <code>least=8</code> <code>kin=0.15</code></td></tr>
+<tr><td><code>taxonomy_build</code></td><td><code>model</code></td><td>Has a language model arrange the groups into a tree for the purpose of the taxonomy. It sees the beginning of <code>examples</code> documents of each group.</td><td><code>widest=12</code> <code>split=60</code> <code>least=8</code> <code>kin=0.15</code> <code>examples=5</code></td></tr>
+<tr><td><code>taxonomy_names</code></td><td><code>words</code></td><td>Names a subject by the words that tell it from its neighbours. <code>phrase</code> is the most words of a phrase, <code>texts</code> how many documents are read. Calls no model.</td><td><code>phrase=3</code> <code>texts=200</code></td></tr>
+<tr><td><code>taxonomy_names</code></td><td><code>model</code></td><td>Has a language model write a short name, a definition and other names, <code>batch</code> subjects in one call.</td><td><code>examples=5</code> <code>batch=12</code></td></tr>
+<tr><td><code>taxonomy_filing</code></td><td><code>words</code></td><td>Goes down the tree to the subjects whose words a document has, <code>most</code> at most. <code>close</code> is how near the best one another must come to count as well. Calls no model.</td><td><code>close=0.9</code> <code>most=3</code></td></tr>
+<tr><td><code>taxonomy_filing</code></td><td><code>model</code></td><td>Files by words, and has a language model read the first <code>chars</code> characters of what the words could not place, <code>batch</code> documents in one call.</td><td><code>close=0.9</code> <code>most=3</code> <code>batch=10</code> <code>chars=1500</code></td></tr>
+<tr><td><code>taxonomy_upkeep</code></td><td><code>counts</code></td><td>Finds changes to the tree. A new subject once a share of <code>unfiled</code> documents fits nowhere and <code>least</code> of them are alike, narrower ones for a subject with <code>crowded</code> documents, and one instead of two that share documents (<code>same</code>) or words (<code>alike</code>). <code>read</code> is the most documents read for one finding. Calls no model.</td><td><code>unfiled=0.05</code> <code>least=10</code> <code>crowded=80</code> <code>same=0.6</code> <code>alike=0.85</code> <code>read=1000</code></td></tr>
+<tr><td><code>taxonomy_upkeep</code></td><td><code>model</code></td><td>Has a language model judge what the counts found, and say why.</td><td><code>unfiled=0.05</code> <code>least=10</code> <code>crowded=80</code> <code>same=0.6</code> <code>alike=0.85</code> <code>read=1000</code></td></tr>
 <tr><td><code>reranker</code></td><td><code>words</code></td><td>Orders what a search found by how much of the question each result covers, in its name and close together, and by the score of the search. Calls no model.</td><td><code>search=0.2</code> <code>cover=0.4</code> <code>title=0.3</code> <code>close=0.1</code></td></tr>
 <tr><td><code>reranker</code></td><td><code>none</code></td><td>Keeps the order of the search.</td><td></td></tr>
 <tr><td><code>reranker</code></td><td><code>diverse</code></td><td>Puts results that say something new before repeats. Calls no model.</td><td><code>lambda=0.7</code></td></tr>
@@ -135,7 +143,7 @@ make bench ALGO="discovery=:min_docs=3,min_pairs=4,dedupe=:typos=false"
 
 <h2 id="add-your-own">Add your own</h2>
 <ol>
-<li>Write a type for the step's interface. The interfaces are in <code>internal/extraction/algorithms.go</code>, <code>internal/knowledge/algorithms.go</code>, <code>internal/review/algorithms.go</code> and <code>ports/rerank</code>.</li>
+<li>Write a type for the step's interface. The interfaces are in <code>internal/extraction/algorithms.go</code>, <code>internal/knowledge/algorithms.go</code>, <code>internal/review/algorithms.go</code>, <code>internal/taxonomies/shape/stages.go</code> and <code>ports/rerank</code>.</li>
 <li>Register it, with its parameters and their defaults:</li>
 </ol>
 <pre><code class="language-go">type exactParams struct {

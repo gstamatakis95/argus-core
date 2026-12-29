@@ -12,6 +12,7 @@ What changes from one version to the next. The newest is on top. Until 1.0 a new
 - Documents can be taken out of a pinned cluster, and stay out.
 - **Four ways to help a model read**, all off by default: sentences like the text whose facts people confirmed, the properties closest to a text when there are many, questions and answers before the facts, and a second look at facts that do not fit the ontology. Long lists of classes can be arranged in blocks. See [Help a model read](docs/pages/algorithms.html#help-a-model-read).
 - The parameters of the algorithm `patterns` have new defaults, and there is a new one, `alike`.
+- **Taxonomies**: trees of subjects that you own. Argus drafts a tree from your documents or takes yours, files each new document under it with the sentence that says why, and suggests changes when the tree no longer fits. Subjects you touched change only when you say so. All of it works without a language model, and each step can use one. The guide has [the whole feature](docs/pages/taxonomies.html).
 
 ## v0.3.0
 

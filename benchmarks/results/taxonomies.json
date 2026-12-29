@@ -1,0 +1,84 @@
+{
+ "gates": [
+  {
+   "gate": "The broad subjects are right",
+   "hard": true,
+   "key": "broad",
+   "passed": true,
+   "threshold": "\u003e= 0.90",
+   "value": 1
+  },
+  {
+   "gate": "The narrow subjects are right",
+   "hard": true,
+   "key": "narrow",
+   "passed": true,
+   "threshold": "\u003e= 0.75",
+   "value": 0.9513333333333334
+  },
+  {
+   "gate": "New notes are filed under the broad subject",
+   "hard": true,
+   "key": "filed_broad",
+   "passed": true,
+   "threshold": "\u003e= 0.90",
+   "value": 1
+  },
+  {
+   "gate": "New notes are filed under the narrow subject",
+   "hard": false,
+   "key": "filed_narrow",
+   "passed": true,
+   "threshold": "\u003e= 0.75",
+   "value": 0.9565000000000001
+  },
+  {
+   "gate": "Nearly every new note is filed",
+   "hard": true,
+   "key": "filed",
+   "passed": true,
+   "threshold": "\u003e= 0.95",
+   "value": 1
+  },
+  {
+   "gate": "Notes on something else fit nowhere",
+   "hard": true,
+   "key": "strangers",
+   "passed": true,
+   "threshold": "\u003e= 0.90",
+   "value": 1
+  },
+  {
+   "gate": "They become a subject of their own",
+   "hard": true,
+   "key": "found",
+   "passed": true,
+   "threshold": "\u003e= 0.90",
+   "value": 1
+  },
+  {
+   "gate": "Names do not repeat the subject above",
+   "hard": false,
+   "key": "repeats",
+   "passed": true,
+   "threshold": "\u003c= 0.10",
+   "value": 0
+  }
+ ],
+ "metrics": {
+  "broad": 1,
+  "filed": 1,
+  "filed_broad": 1,
+  "filed_narrow": 0.9565000000000001,
+  "found": 1,
+  "narrow": 0.9513333333333334,
+  "repeats": 0,
+  "strangers": 1,
+  "subjects": 15
+ },
+ "summary": {
+  "hard_gates_passed": true,
+  "passed": 8,
+  "total": 8
+ }
+}
