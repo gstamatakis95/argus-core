@@ -20,6 +20,7 @@ import (
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/taxonomies/shape"
 	port "github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 	"github.com/gstamatakis95/argus-knowledge-base/prompts"
 )
 
@@ -89,6 +90,7 @@ func (a asker) Ask(ctx context.Context, prompt string, in any, form map[string]a
 		err = json.Unmarshal(raw, out)
 	}
 	if err != nil {
+		telemetry.Count("argus.llm.unusable", 1, map[string]string{"step": step})
 		return fmt.Errorf("%w in a form that can be read: %s", shape.ErrModel, err.Error())
 	}
 	return nil
