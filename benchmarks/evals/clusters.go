@@ -1,7 +1,8 @@
 // The clusters suite: do texts that belong together end up in one group? It makes two invented piles of texts whose
 // right groups are known. The first are error reports of 24 kinds, where every second kind is the near twin of another
 // one, and each report has its own times, ids, hosts and names. The second are notes on eight subjects that share no
-// wording. No model is called, so the topics come from the words alone.
+// wording. A third pile has many kinds of error, and is taken in once in one go and once in parts, as documents come in
+// over the days. No model is called, so the topics come from the words alone.
 
 package evals
 
@@ -22,12 +23,19 @@ const (
 	clusterReports = 1200
 	clusterNotes   = 400
 	clusterSeeds   = 3
+
+	manyKinds    = 200
+	manyReports  = 8000
+	manyParts    = 20
+	manyDistance = 0.4 // the standard of the Clusters screen
 )
 
 // clusterGates are what the groups must meet. The scores are B-cubed F1 against the right groups.
 var clusterGates = []kgate{
 	{"Reports of one error are together", "patterns_kinds", ">=", "0.95", true},
 	{"Near twins are told apart", "patterns_twins", ">=", "0.80", false},
+	{"Many kinds of error are told apart", "patterns_many", ">=", "0.95", true},
+	{"Taken in part by part, the groups are the same", "patterns_parts", ">=", "0.98", true},
 	{"Notes on one subject are together, from words alone", "topics", ">=", "0.80", true},
 	{"The suggested number of topics is close", "topics_off", "<=", "2", false},
 }
@@ -50,7 +58,7 @@ func RunClusters(_ context.Context, env *pipeline.Env) (M, error) {
 	for seed := range uint64(clusterSeeds) {
 		g := &pile{r: rand.New(rand.NewPCG(seed, 7))} //nolint:gosec // it must repeat, not be secret
 		g.reports()
-		f := how.Group(slices.Values(g.texts))
+		f := together(how, g.texts)
 		twins, wordings := make([]int, len(g.of)), len(f.Leaves)
 		for i, k := range g.of {
 			twins[i] = k / 2
@@ -62,11 +70,11 @@ func RunClusters(_ context.Context, env *pipeline.Env) (M, error) {
 
 		n := &pile{r: g.r}
 		n.notes()
-		f = how.Group(slices.Values(n.texts))
+		f = together(how, n.texts)
 		p := grouping.Points{}
 		words := make([][]int32, len(f.Leaves))
 		for i, l := range f.Leaves {
-			words[i], p.Texts = l.Words, append(p.Texts, len(l.Texts))
+			words[i], p.Texts = l.Words, append(p.Texts, l.Texts)
 		}
 		p.Vectors, p.Dims = grouping.WordVectors(words, p.Texts, f.Words)
 		centres := by.Centres(p, len(noteSubjects))
@@ -77,7 +85,34 @@ func RunClusters(_ context.Context, env *pipeline.Env) (M, error) {
 		add("topics", agreement(of, n.of))
 		add("topics_off", math.Abs(float64(grouping.Suggest(p, by)-len(noteSubjects))))
 	}
+	g := &pile{r: rand.New(rand.NewPCG(1, 7))} //nolint:gosec // it must repeat, not be secret
+	g.many()
+	f := together(how, g.texts)
+	whole, parts := textsOf(f, f.Cut(manyDistance)), inParts(how, g.texts)
+	m["patterns_many"], m["patterns_parts"] = agreement(whole, g.of), agreement(parts, whole)
 	return gated(m, clusterGates), nil
+}
+
+// inParts takes in texts a part at a time and looks at the groups after each. It returns the last groups.
+func inParts(how grouping.Patterner, texts []string) []int {
+	c := how.Open()
+	var f *grouping.Forest
+	for part := range slices.Chunk(texts, len(texts)/manyParts) {
+		for _, s := range part {
+			c.Weigh(c.Add(how.Wording(s)), 1)
+		}
+		f = c.Forest()
+	}
+	return textsOf(f, f.Cut(manyDistance))
+}
+
+// together takes in texts one after the other, each with a wording of its own.
+func together(how grouping.Patterner, texts []string) *grouping.Forest {
+	c := how.Open()
+	for _, s := range texts {
+		c.Weigh(c.Add(how.Wording(s)), 1)
+	}
+	return c.Forest()
 }
 
 // cutTo cuts a forest at the distance that leaves a number of groups.
@@ -90,13 +125,15 @@ func cutTo(f *grouping.Forest, groups int) []int {
 
 // textsOf is the group of each text.
 func textsOf(f *grouping.Forest, gs []grouping.Group) []int {
-	of := make([]int, len(f.Of))
+	in := make([]int, len(f.Leaves))
 	for g := range gs {
 		for _, l := range gs[g].Leaves {
-			for _, t := range f.Leaves[l].Texts {
-				of[t] = g
-			}
+			in[l] = g
 		}
+	}
+	of := make([]int, len(f.Of))
+	for t, l := range f.Of {
+		of[t] = in[l]
 	}
 	return of
 }
@@ -155,10 +192,7 @@ func (p *pile) reports() {
 	var kinds []report
 	for i := range 12 {
 		a := report{kind: reportKinds[i%6], says: reportSays[p.r.IntN(6)]}
-		for range 8 {
-			a.frames = append(a.frames, "com.shop."+p.one(reportParts...)+"."+p.one("Core", "Remote", "Local")+
-				p.one(reportRoles...)+"."+p.one(reportVerbs...))
-		}
+		a.frames = p.frames()
 		b := a
 		b.frames = slices.Clone(a.frames)
 		if i%2 == 0 {
@@ -173,6 +207,28 @@ func (p *pile) reports() {
 		k := int(float64(len(kinds)) * math.Pow(p.r.Float64(), 1.6))
 		p.of, p.texts = append(p.of, k), append(p.texts, p.report(kinds[k]))
 	}
+}
+
+// many fills the pile with reports of many kinds. The frames of a kind are drawn from the same few thousand.
+func (p *pile) many() {
+	kinds := make([]report, manyKinds)
+	for i := range kinds {
+		kinds[i] = report{kind: reportKinds[i%6], says: reportSays[p.r.IntN(6)], frames: p.frames()}
+	}
+	for range manyReports {
+		k := int(float64(manyKinds) * math.Pow(p.r.Float64(), 1.6))
+		p.of, p.texts = append(p.of, k), append(p.texts, p.report(kinds[k]))
+	}
+}
+
+// frames are the lines of the program that failed.
+func (p *pile) frames() []string {
+	var out []string
+	for range 8 {
+		out = append(out, "com.shop."+p.one(reportParts...)+"."+p.one("Core", "Remote", "Local")+
+			p.one(reportRoles...)+"."+p.one(reportVerbs...))
+	}
+	return out
 }
 
 // report writes one report of a kind.

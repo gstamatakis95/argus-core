@@ -6,8 +6,10 @@ package records
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/record"
@@ -18,6 +20,8 @@ import (
 const (
 	// atOnce is how many records are written before others get a turn.
 	atOnce = 25
+	// listed is how many records to write are looked up at a time.
+	listed = 5000
 	// mostItems is how many items of one list of a record go to the graph.
 	mostItems = 100
 )
@@ -35,24 +39,43 @@ func (s *Service) apply(ctx context.Context, st *store.Store, until time.Time) (
 		if k == nil {
 			continue
 		}
-		for {
-			if !until.IsZero() && time.Now().After(until) {
-				return true, nil
-			}
-			n := 0
-			err := st.Exclusive(ctx, lock, func(ctx context.Context) error {
-				n, err = s.applySome(ctx, st, k)
-				return err
-			})
-			if err != nil {
-				return false, err
-			}
-			if n == 0 {
-				break
-			}
+		if more, err := s.applyKind(ctx, st, k, until); err != nil || more {
+			return more, err
 		}
 	}
 	return false, nil
+}
+
+// applyKind writes the records of a kind that its rules are yet to be applied to. It tells whether some are left at the
+// deadline.
+func (s *Service) applyKind(ctx context.Context, st *store.Store, k *kind, until time.Time) (bool, error) {
+	for {
+		next, err := k.next(ctx, st)
+		if err != nil || len(next) == 0 {
+			return false, err
+		}
+		for some := range slices.Chunk(next, atOnce) {
+			if !until.IsZero() && time.Now().After(until) {
+				return true, nil
+			}
+			err := st.Exclusive(ctx, lock, func(ctx context.Context) error { return s.applySome(ctx, st, k, some) })
+			if err != nil {
+				return false, err
+			}
+		}
+	}
+}
+
+// next lists the first records that the rules are yet to be applied to, those that happened first before the others, so
+// that values follow one another in time. To find them it looks through all records of the kind, so it takes many.
+func (k *kind) next(ctx context.Context, st *store.Store) ([]string, error) {
+	rs, err := st.Rows(ctx, rows, store.Query{Where: k.outdated(), Cols: []string{"id"},
+		Order: []expr.Order{expr.Asc("date"), expr.Asc("id")}, Limit: listed})
+	ids := make([]string, len(rs))
+	for i, r := range rs {
+		ids[i] = store.Str(r, "id")
+	}
+	return ids, err
 }
 
 // ready brings the rules of a kind up to date with its records and gives them their places in the ontology. It returns
@@ -115,21 +138,17 @@ func (k *kind) outdated() expr.Expr {
 	return expr.And(expr.Eq("kind_id", k.id), expr.Ne("applied", k.appliedOf()))
 }
 
-// applySome writes some records of a kind, those that happened first before the others, so that values follow one
-// another in time.
-func (s *Service) applySome(ctx context.Context, st *store.Store, k *kind) (int, error) {
-	some, err := st.Rows(ctx, rows, store.Query{Where: k.outdated(),
-		Order: []expr.Order{expr.Asc("date"), expr.Asc("id")}, Limit: atOnce})
+// applySome writes some records of a kind in their order. One that was written or taken away since they were listed is
+// passed over.
+func (s *Service) applySome(ctx context.Context, st *store.Store, k *kind, ids []string) error {
+	some, err := st.Rows(ctx, rows, store.Query{Where: expr.And(expr.In("id", ids...), k.outdated()),
+		Order: []expr.Order{expr.Asc("date"), expr.Asc("id")}})
 	if err != nil || len(some) == 0 {
-		return 0, err
-	}
-	ids := make([]string, len(some))
-	for i, r := range some {
-		ids[i] = store.Str(r, "id")
+		return err
 	}
 	ds, err := s.Docs.List(ctx, documents.Query{IDs: ids, Body: true})
 	if err != nil {
-		return 0, err
+		return err
 	}
 	by := map[string]documents.Document{}
 	for _, d := range ds {
@@ -137,10 +156,10 @@ func (s *Service) applySome(ctx context.Context, st *store.Store, k *kind) (int,
 	}
 	for _, r := range some {
 		if err := s.write(ctx, st, k, r, by); err != nil {
-			return 0, err
+			return err
 		}
 	}
-	return len(some), nil
+	return nil
 }
 
 // write writes one record to the graph and notes what came of it. The row of a document that is gone goes too.
@@ -191,21 +210,12 @@ func (k *kind) repeated(ctx context.Context, st *store.Store, r store.Row) (bool
 	return n > 1, err
 }
 
-// lineOf is a field with its place in the document.
-func lineOf(body []rune, f record.Placed) Line {
-	l := Line{Value: f.Value, Quote: string(body[f.Start:f.End]), Start: f.Start, End: f.End, ValueEnd: f.End}
-	l.ValueAt = f.End - len([]rune(f.Value))
-	return l
-}
-
 // fill gives an entry what the rules of the kind take from the record. repeated tells that others have its name.
 func (k *kind) fill(e *Entry, repeated bool) {
-	about, _ := record.Of(e.Doc.Meta)
-	placed := record.Read(e.Doc.Body, about)
-	body := []rune(e.Doc.Body)
-	by := map[string][]record.Placed{}
-	fields := make([]record.Field, len(placed))
-	for i, f := range placed {
+	all, _ := readAs(e.Doc, k.form)
+	by := map[string][]reads{}
+	fields := make([]record.Field, len(all))
+	for i, f := range all {
 		key := record.Key(f.Path)
 		if len(by[key]) < mostItems {
 			by[key] = append(by[key], f)
@@ -213,7 +223,7 @@ func (k *kind) fill(e *Entry, repeated bool) {
 		fields[i] = f.Field
 	}
 	e.Class = k.class
-	k.call(e, by[k.nameField], fields, body, repeated)
+	k.call(e, by[k.nameField], fields, repeated)
 	paths := map[string][]string{}
 	places := map[string][]int{}
 	for _, r := range k.rules {
@@ -223,7 +233,7 @@ func (k *kind) fill(e *Entry, repeated bool) {
 		for _, f := range by[r.Field] {
 			paths[r.Field] = append(paths[r.Field], f.Path)
 			places[r.Field] = append(places[r.Field], len(e.Things))
-			e.Things = append(e.Things, Named{Rule: r, Line: lineOf(body, f)})
+			e.Things = append(e.Things, Named{Rule: r, Line: f.Line})
 		}
 	}
 	for _, r := range k.rules {
@@ -239,7 +249,7 @@ func (k *kind) fill(e *Entry, repeated bool) {
 				}
 				at = places[r.About][i]
 			}
-			e.Facts = append(e.Facts, Stated{Rule: r, Line: lineOf(body, f), About: at})
+			e.Facts = append(e.Facts, Stated{Rule: r, Line: f.Line, About: at})
 		}
 	}
 }
@@ -259,17 +269,15 @@ func beside(path string, names []string) int {
 
 // call finds the names of the record: the value of its name field, or its title, with the id of the record behind it
 // when others are called the same.
-func (k *kind) call(e *Entry, named []record.Placed, fields []record.Field, body []rune, repeated bool) {
+func (k *kind) call(e *Entry, named []reads, fields []record.Field, repeated bool) {
 	name := e.Doc.Name()
 	if len(named) > 0 {
 		name = record.Title([]record.Field{{Path: "name", Value: named[0].Value}})
-		e.At = lineOf(body, named[0])
+		e.At = named[0].Line
 	} else if len(fields) > 0 {
-		end := len(body)
-		if i := strings.IndexByte(e.Doc.Body, '\n'); i >= 0 {
-			end = len([]rune(e.Doc.Body[:i]))
-		}
-		e.At = Line{Quote: string(body[:end]), End: end, ValueEnd: end}
+		first, _, _ := strings.Cut(e.Doc.Body, "\n")
+		end := utf8.RuneCountInString(first)
+		e.At = Line{Quote: first, End: end, ValueEnd: end}
 	}
 	id := record.ID(fields)
 	if id == "" || id == name {

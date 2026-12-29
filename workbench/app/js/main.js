@@ -32,6 +32,7 @@ import { TimelineView } from "./timeline.js"
 import { TestsView } from "./tests.js"
 import { LiveDocsView } from "./livedocs.js"
 import { ClustersView } from "./clusters.js"
+import { SamePatterns } from "./clusterhelp.js"
 import { RecordsView } from "./records.js"
 import { AutomationsView } from "./automations.js"
 import { NamespacePicker } from "./namespace.js"
@@ -134,6 +135,7 @@ function ItemView({ id, graph }) {
   return html`<${Loading} state=${state}>${f => html`<div class="stack loose">
     <${PageHead} title="One fact" back=${[["Facts", href("facts")], ...f.subject ? [[f.subject.name, href("entities", f.subject.id)]] : []]}><${WatchButton} kind="fact" id=${id} label="this fact"/><//>
     <div class="panel body"><${FactBody} f=${f} properties=${graph.properties} quotes=${4} log=${false}/></div>
+    <${SamePatterns} evidence=${f.evidence}/>
     <section><h2>Changelog</h2><div class="panel body"><${Changelog} id=${id} key=${id}/></div></section>
     <section><h2>Assigned to</h2><${AssignControl} kind="fact" id=${id}/></section>
     <section><h2>Discussion</h2><${Discussion} kind="fact" id=${id} key=${id}/></section></div>`}<//>`

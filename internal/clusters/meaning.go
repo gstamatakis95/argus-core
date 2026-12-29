@@ -6,10 +6,7 @@ package clusters
 
 import (
 	"context"
-	"encoding/base64"
-	"encoding/binary"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log/slog"
 	"math"
@@ -38,16 +35,12 @@ const (
 	pause     = 10 * time.Minute // after a model did not answer
 )
 
-// know loads what the model has read from the store. A corpus that comes after another one has most of it already.
+// know loads what the model has read from the store. A corpus that was asked before has most of it already.
 func (s *Service) know(ctx context.Context, st *store.Store, c *corpus, model string) error {
 	if c.model != model {
 		c.model, c.dims, c.read = model, 0, map[string]grouping.Vector{}
 		clear(c.views)
-		rows, err := st.Rows(ctx, vectors, store.Query{Where: expr.Eq("model", model)})
-		if err != nil {
-			return err
-		}
-		return c.learn(rows)
+		return pages(ctx, st, vectors, expr.Eq("model", model), c.learn)
 	}
 	for some := range slices.Chunk(c.unread(), pageSize) {
 		rows, err := st.Rows(ctx, vectors, store.Query{Where: expr.And(expr.Eq("model", model),
@@ -66,7 +59,7 @@ func (s *Service) know(ctx context.Context, st *store.Store, c *corpus, model st
 func (c *corpus) learn(rows []store.Row) error {
 	for _, r := range rows {
 		i, ok := c.at[store.Str(r, "id")]
-		if !ok || c.docs[i].Stamp != store.Str(r, "stamp") {
+		if !ok || c.docs[i].stamp != store.Str(r, "stamp") {
 			continue
 		}
 		v, err := unpack(store.Str(r, "vector"))
@@ -74,14 +67,19 @@ func (c *corpus) learn(rows []store.Row) error {
 			return err
 		}
 		if c.dims == 0 {
-			c.dims = len(v)
+			c.dims = len(v.Small)
 		}
-		if len(v) == c.dims {
-			c.read[c.docs[i].ID] = grouping.Dense(v)
+		if len(v.Small) == c.dims && c.read[c.docs[i].id].Empty() {
+			c.read[c.docs[i].id] = v
+			clear(c.views)
 		}
 	}
 	return nil
 }
+
+// enough tells whether the model has read so much that topics can be found by meaning. The few documents that are left
+// go to the topic whose wording is the closest until they are read too.
+func enough(r *pb.Reading) bool { return r == nil || 10*(r.Total-r.Done) <= r.Total }
 
 // ready brings what the model read up to date for a view by meaning. While documents are missing, it has them read
 // and tells how far that is.
@@ -175,7 +173,7 @@ func (s *Service) readSlice(ctx context.Context, st *store.Store, e index.Embedd
 	var ids []string
 	stamps, all := map[string]string{}, map[string]bool{}
 	more := false
-	err := s.withCorpus(ctx, func(c *corpus) error {
+	err := s.withCorpus(ctx, st, func(c *corpus) error {
 		if err := s.know(ctx, st, c, e.Name()); err != nil {
 			return err
 		}
@@ -183,7 +181,7 @@ func (s *Service) readSlice(ctx context.Context, st *store.Store, e index.Embedd
 		more = len(ids) > slice
 		ids = ids[:min(len(ids), slice)]
 		for _, id := range ids {
-			stamps[id] = c.docs[c.at[id]].Stamp
+			stamps[id] = c.docs[c.at[id]].stamp
 		}
 		if len(ids) == 0 {
 			for id := range c.at {
@@ -228,7 +226,7 @@ func (s *Service) readSome(ctx context.Context, st *store.Store, e index.Embedde
 	for i, id := range ids {
 		rows[i] = store.Row{"id": id, "model": e.Name(), "stamp": stamps[id], "vector": pack(vs[i])}
 	}
-	return st.InTx(ctx, func(ctx context.Context) error {
+	err = st.InTx(ctx, func(ctx context.Context) error {
 		if _, err := st.Delete(ctx, vectors, expr.In("id", ids...)); err != nil {
 			return err
 		}
@@ -237,6 +235,10 @@ func (s *Service) readSome(ctx context.Context, st *store.Store, e index.Embedde
 		}
 		return say(ctx, st, e.Name(), "")
 	})
+	if err == nil {
+		counted(stepRead, len(ids))
+	}
+	return err
 }
 
 // wordsFor is what the model reads of a document: its title and its beginning.
@@ -266,28 +268,6 @@ func forgetOld(ctx context.Context, st *store.Store, all map[string]bool) error 
 		}
 	}
 	return nil
-}
-
-// pack writes a vector as text.
-func pack(v []float32) string {
-	b := make([]byte, 0, 4*len(v))
-	for _, x := range v {
-		b = binary.LittleEndian.AppendUint32(b, math.Float32bits(x))
-	}
-	return base64.StdEncoding.EncodeToString(b)
-}
-
-// unpack reads it back.
-func unpack(s string) ([]float32, error) {
-	b, err := base64.StdEncoding.DecodeString(s)
-	if err != nil || len(b)%4 != 0 {
-		return nil, errors.Join(errors.New("a vector of a document is not readable"), err)
-	}
-	out := make([]float32, len(b)/4)
-	for i := range out {
-		out[i] = math.Float32frombits(binary.LittleEndian.Uint32(b[4*i:]))
-	}
-	return out, nil
 }
 
 // count is a number of documents for a message. There are never more than fit.
