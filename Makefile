@@ -142,4 +142,4 @@ site-test: ## Use the built site in a browser: the guides, a phone, the live dem
 	cd site && pnpm run test
 
 release: ## The files of a release in dist/, from what is committed: make release VERSION=v0.3.0 (publishes nothing)
-	go run ./tools/release -version "$(VERSION)"
+	GOTOOLCHAIN="go$$(go list -m -f '{{.GoVersion}}')" go run ./tools/release -version "$(VERSION)"
