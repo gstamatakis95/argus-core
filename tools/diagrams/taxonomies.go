@@ -1,5 +1,6 @@
 // The drawings of docs/pages/taxonomies.html: a tree with its documents, how it is made and kept, how a document finds
-// its place, who decides about a change, and what an algorithm of your own decides.
+// its place, who decides about a change, what an
+// algorithm of your own decides, and how a model drafts from the top down.
 
 package main
 
@@ -192,4 +193,44 @@ func taxonomySwapPhone(p *phone) {
 		p.Skip()
 	}
 	p.Box(draw.Plain, swapAgain)
+}
+
+// downSteps are the steps of a draft from the top down.
+var downSteps = [3][2]string{
+	{"Read a sample", "Each document gets a topic, in the words of the model"},
+	{"Make one level", "Topics that belong together become a subject"},
+	{"Look for the rest", "Many documents without a place get more subjects"},
+}
+
+const (
+	downAgain = "The same again inside each subject with many documents, until the tree is as deep as you want"
+	downOther = "The other documents are filed by words, without a model."
+)
+
+// taxonomyTopDown shows how a model drafts a tree from the top down.
+func taxonomyTopDown() *canvas {
+	c := draw.New(960, 330, "A draft from the top down, one level at a time")
+	var at []draw.Rect
+	for i, s := range downSteps {
+		x := 30 + float64(i)*306
+		at = append(at, c.Box(x, 30, 288, 96, draw.Agent, s[0], s[1]))
+		if i > 0 {
+			c.Across("", at[i-1].Right(0), x)
+		}
+	}
+	again := c.Box(183, 184, 594, 60, draw.Agent, downAgain)
+	c.Down("", at[2].Bottom(-100), again.Y)
+	c.Arrow("", again.Left(0), pt{X: 120, Y: 214}, at[0].Bottom(-54))
+	c.Box(30, 272, 900, 40, draw.Plain, downOther)
+	return c
+}
+
+// taxonomyTopDownPhone is taxonomyTopDown for a phone.
+func taxonomyTopDownPhone(p *phone) {
+	for _, s := range downSteps {
+		p.Box(draw.Agent, s[0], s[1])
+		p.Down("")
+	}
+	p.Box(draw.Agent, downAgain)
+	p.Box(draw.Plain, downOther)
 }
