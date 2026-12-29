@@ -63,7 +63,7 @@ func (s *Service) messages(ctx context.Context, st *store.Store, ks []*kind) ([]
 	out := make([]*pb.Kind, len(ks))
 	for i, k := range ks {
 		m := &pb.Kind{Id: k.id, Name: cmp.Or(called[k.class], k.name), NameField: k.nameField, Active: k.active,
-			Author: k.author, Note: k.note}
+			Author: k.author, Note: k.note, OfTexts: k.form != nil}
 		n, err := st.Count(ctx, rows, expr.Eq("kind_id", k.id))
 		if err != nil {
 			return nil, err

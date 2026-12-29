@@ -12,6 +12,7 @@ import (
 
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/form"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
 
@@ -84,6 +85,7 @@ type kind struct {
 	profile                    profile
 	note                       string
 	author                     *commonv1.Author
+	form                       *form.Form // how texts are read as records of the kind, nil for JSON records
 }
 
 // kindIn reads a kind from its row.
@@ -97,6 +99,7 @@ func kindIn(r store.Row) *kind {
 		k.base = slices.Clone(k.rules)
 	}
 	convert(r["profile"], &k.profile)
+	convert(r["form"], &k.form)
 	return k
 }
 
@@ -109,10 +112,14 @@ func convert(from, to any) {
 
 // row is what the table holds of a kind.
 func (k *kind) row() store.Row {
-	return store.Row{"name": k.name, "class_id": nullable(k.class), "name_field": nullable(k.nameField),
+	r := store.Row{"name": k.name, "class_id": nullable(k.class), "name_field": nullable(k.nameField),
 		"rules": orEmpty(k.rules), "base": orEmpty(k.base), "active": k.active, "version": k.version,
-		"profile": k.profile, "learned": k.learned, "note": nullable(k.note),
-		"author_kind": kindOf(k.author), "author": k.author.GetId()}
+		"profile": k.profile, "learned": k.learned, "note": nullable(k.note), "author_kind": kindOf(k.author),
+		"author": k.author.GetId(), "form": nil}
+	if k.form != nil {
+		r["form"] = k.form
+	}
+	return r
 }
 
 // orEmpty is a list that is never null in JSON.
@@ -139,9 +146,10 @@ func (k *kind) proposed() bool {
 	return k.author.GetKind() == commonv1.AuthorKind_AUTHOR_KIND_AGENT && k.author.GetId() == argus.Id
 }
 
-// allKinds reads the kinds of a scope, the oldest first.
+// allKinds reads the kinds of a scope, the oldest first, without those that are being taken away.
 func allKinds(ctx context.Context, st *store.Store) ([]*kind, error) {
-	got, err := st.Rows(ctx, kinds, store.Query{Order: []expr.Order{expr.Asc("created_at"), expr.Asc("id")}})
+	got, err := st.Rows(ctx, kinds, store.Query{Where: expr.Ne("learned", dropped),
+		Order: []expr.Order{expr.Asc("created_at"), expr.Asc("id")}})
 	if err != nil {
 		return nil, err
 	}
@@ -152,11 +160,15 @@ func allKinds(ctx context.Context, st *store.Store) ([]*kind, error) {
 	return out, nil
 }
 
-// closest is the kind that a record is most like, nil when it is like none.
+// closest is the kind that a record is most like, nil when it is like none. Texts of one wording are of the kind that
+// was made for them, whatever their fields.
 func closest(ks []*kind, fields map[string]any) *kind {
 	var best *kind
 	most := alike
 	for _, k := range ks {
+		if k.form != nil {
+			continue
+		}
 		if l := k.profile.like(fields); l >= most && (best == nil || l > most) {
 			best, most = k, l
 		}
@@ -295,7 +307,7 @@ func (k *kind) start(ctx context.Context, st *store.Store, some []store.Row) err
 // again proposes the rules of a kind anew once it has many more records than they were made from. What people changed
 // is left alone. The rules follow in refer, with the links to other kinds. The caller saves the kind.
 func (k *kind) again(ctx context.Context, st *store.Store, n int) error {
-	if !k.proposed() || int64(n) < k.learned*growth || k.learned >= sampleSize {
+	if k.form != nil || !k.proposed() || int64(n) < k.learned*growth || k.learned >= sampleSize {
 		return nil
 	}
 	view, err := k.sample(ctx, st, sampleSize)

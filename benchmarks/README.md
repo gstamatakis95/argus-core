@@ -62,6 +62,7 @@ The first column is what the others are compared with, and only scores that diff
 | `saas`, `insurance` | Are the schema and facts read from calls and pages right, grounded and stable? | Extraction scores only |
 | `knowledge` | Are duplicates merged, contradicted facts retired, summaries correct? | Yes |
 | `clusters` | Are the reports of one error grouped together, near twins kept apart, and notes on one subject found from their words? | Yes |
+| `taxonomies` | Does a draft find the broad and the narrow subjects of made-up notes, are new notes filed right, and do notes on a new subject get one? | Yes |
 | `records` | Are JSON records sorted into the right kinds by their fields, and does argus propose the right fields for the graph, and does it find those that hold the id of another record? | Yes |
 | `references` | Do numbers and codes such as `#incident-123` become one thing each, of the right class, and never a class? | Yes |
 | `search` | Is what answers a question at the top, and does the reranker help? The questions use the words of the ontology, so people who word things differently will see lower scores | Yes |
@@ -70,6 +71,7 @@ The first column is what the others are compared with, and only scores that diff
 | `temporal` | Does the graph answer what was true when, and what was believed when? | No |
 | `review` | How fast does the review queue find the wrong facts? | No |
 | `dates` | Does a model read from talk when a fact held? | Only with a model |
+| `subjects` | Do trees drafted from public texts agree with how people sorted them? It drafts from 2,000 texts of each of three sets and files 1,000 more. `ARGS="--setting questions"` runs one set | No, use `make bench-public S=subjects`, and `make bench-model` with a model |
 | `dialogre`, `redocred`, `text2kg`, `sgd`, `llms4ol`, `scope` | How does Argus score on public data? | No, use `make bench-public` |
 | `locomo` | Does search find what was said in long conversations? 1,536 questions that name the messages with their answer, no model involved. Questions about something that nobody said are left out | No, use `make bench-public S=locomo` |
 | `locomo-answers` | Does argus answer questions about long conversations when it does all the work itself? | Only with a model, see [below](#questions-about-long-conversations) |

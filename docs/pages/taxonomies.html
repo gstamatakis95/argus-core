@@ -1,0 +1,163 @@
+<h1>Taxonomies</h1>
+<p>A taxonomy is a tree of subjects, from broad to narrow, with the documents that are about each. Argus drafts one from your documents, files new documents as they arrive, and keeps the tree in shape. You can change all of it.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/taxonomy-tree-phone.svg">
+<img src="../diagrams/taxonomy-tree.svg" alt="Payments holds Invoices and Refunds, Delivery stands beside it, and a letter is filed under each"></picture>
+<p>It is one of three ways to bring order into documents:</p>
+<table>
+<thead><tr><th></th><th>What it says</th><th>Who decides</th></tr></thead>
+<tbody>
+<tr><td><a href="clusters.html">Clusters</a></td><td>Which documents are alike right now. They change with the settings</td><td>The numbers</td></tr>
+<tr><td><strong>Taxonomies</strong></td><td>What documents are about, in subjects that stay</td><td>You, with drafts and suggestions from Argus</td></tr>
+<tr><td>The ontology</td><td>What kinds of things exist and how they relate, such as Customer and Contract</td><td>You, with drafts and suggestions from Argus</td></tr>
+</tbody>
+</table>
+
+<h2 id="make-one">Make one</h2>
+<p>Open <strong>Taxonomies</strong> in the workbench and press <strong>New taxonomy</strong>. You can have as many as you like, for example one by reason for contact and one by product. It starts in one of three ways:</p>
+<ul>
+<li><strong>A draft</strong> from your documents, with up to six levels. It needs 10 documents, and waits until they are there.</li>
+<li><strong>A file</strong> with subjects you have already, as SKOS or CSV.</li>
+<li><strong>Empty</strong>, and you add the subjects.</li>
+</ul>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/taxonomy-work-phone.svg">
+<img src="../diagrams/taxonomy-work.svg" alt="Draft, name, file and keep, one after the other, each with what a model would add"></picture>
+
+<h2 id="look-at-it">Look at it</h2>
+<img src="../img/taxonomies/01-tree.png" alt="The picture of the whole tree, and below it the subjects, one subject with its words and documents, and the suggested changes">
+<p>The picture at the top has three views. Click a subject in it to open that subject.</p>
+<table>
+<thead><tr><th>View</th><th>What it shows</th></tr></thead>
+<tbody>
+<tr><td>The whole tree</td><td>Every subject, as tall as its share of the documents. The darker it is, the more of its documents are recent</td></tr>
+<tr><td>Over time</td><td>How many documents the subjects of one level got in each day, week, month, quarter or year</td></tr>
+<tr><td>Overlap</td><td>Which subjects beside each other share documents. Two that share most of them may be one</td></tr>
+</tbody>
+</table>
+<p>A subject shows the words it is found by and its documents, each with the sentence that speaks for it.</p>
+<img src="../img/taxonomies/02-subject.png" alt="The subject Refunds with its words, and a letter with the sentence that put it there">
+
+<h2 id="how-a-document-finds-its-place">How a document finds its place</h2>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/taxonomy-place-phone.svg">
+<img src="../diagrams/taxonomy-place.svg" alt="A letter about a refund goes to Payments on the first level and to Refunds on the second"></picture>
+<p>A subject learns from its documents which words tell it from its neighbours. A subject that has only a few documents is found by its name, its other names and what you wrote about it. So a good name and two or three other names help a new subject most.</p>
+<p>A document whose words fit no subject well enough stays in <strong>Fits nowhere yet</strong>. Look there first: it shows what the tree is missing.</p>
+
+<h2 id="change-it">Change it</h2>
+<ul>
+<li><strong>Drag</strong> a subject onto another one to move it there. Drag a document onto a subject to file it there. The menus do the same without a mouse.</li>
+<li><strong>Rename or move</strong> a subject, write what belongs there, or give it other names.</li>
+<li><strong>Take away a word</strong> that says nothing about the subject. Its documents are filed again without it.</li>
+<li><strong>Merge, split or remove</strong> a subject under <strong>More</strong>.</li>
+<li><strong>Refile</strong> a document. What you decide about a document stays, also when the document changes.</li>
+</ul>
+<p>Every change is in the history of the taxonomy, with who made it, and can be undone.</p>
+
+<h2 id="suggested-changes">Suggested changes</h2>
+<p>As documents arrive, Argus looks for four things: documents that fit nowhere and are alike, a subject with so many documents that it can be divided, two subjects that are really one, and subjects that nothing is filed under.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/taxonomy-upkeep-phone.svg">
+<img src="../diagrams/taxonomy-upkeep.svg" alt="Argus makes a change it found when no person touched the subjects. Otherwise it waits for you"></picture>
+<p>Press <strong>Show it in the tree</strong> to see a change before you decide. One that you turn down does not come back.</p>
+<img src="../img/taxonomies/03-preview.png" alt="A suggested subject, marked as new in the tree before it is accepted">
+<p>In the settings of the taxonomy you can have Argus always ask, or never look for changes. New documents are filed either way.</p>
+
+<h2 id="without-and-with-a-model">Without and with a model</h2>
+<p>A taxonomy needs no language model. A model is off until you switch it on, step by step, with the <a href="algorithms.html">algorithms</a> in the <a href="configuration.html">settings</a>:</p>
+<pre><code class="language-yaml">settings:
+  algorithms:
+    taxonomy_build: {name: model}    # arranges the draft to fit the purpose
+    taxonomy_names: {name: model}    # writes names, definitions and other names
+    taxonomy_filing: {name: model}   # reads what the words could not place
+    taxonomy_upkeep: {name: model}   # judges the changes that were found
+</code></pre>
+<table>
+<thead><tr><th></th><th>Without a model</th><th>With one</th></tr></thead>
+<tbody>
+<tr><td>Draft</td><td>Subjects are documents that use the same words. The purpose is not read</td><td>The groups are arranged to fit the purpose you wrote. One with nothing in common is left out, and its documents wait for a subject that fits</td></tr>
+<tr><td>Names</td><td>The words that stand out, such as "Refund" or "Gift card". No definitions</td><td>A short name, a definition and other names</td></tr>
+<tr><td>Filing</td><td>By words. "I want my money back" is missed when no letter about refunds says so</td><td>The model reads what the words could not place, and only that</td></tr>
+<tr><td>Upkeep</td><td>What can be counted</td><td>The same findings, judged, with the reason</td></tr>
+<tr><td>On request</td><td>Look for changes, split a subject</td><td>Also: ask for a change in your own words, check the whole tree, find better names</td></tr>
+</tbody>
+</table>
+<p>The requests in the last row work whenever a model is set up, whatever the algorithms say. When a model fails, Argus goes on without it and says so. The <a href="llm-gateway.html#reading-and-changing-the-prompts">prompts</a> are files you can change, in <code>prompts/taxonomies/</code>. The calls run under the step <code>subjects</code>, so you can give them a model of their own.</p>
+
+<h3 id="from-the-top-down">From the top down</h3>
+<p>With <code>taxonomy_build: {name: model}</code> the model only arranges groups that were found by words. With <code>{name: topdown}</code> it reads documents itself, so it can bring together texts that say the same in other words:</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/taxonomy-topdown-phone.svg">
+<img src="../diagrams/taxonomy-topdown.svg" alt="The model gives each document of a sample a topic, makes subjects of the topics, and does the same again inside each subject with many documents"></picture>
+<ul>
+<li><strong>It reads a sample</strong> of 800 documents, not all of them. The others are filed by words afterwards, so the cost does not grow with your documents. A smaller <code>sample</code> costs less and finds fewer narrow subjects.</li>
+<li><strong>It takes some minutes</strong>: about 80 calls, one after the other. In our test a draft took 7 to 9 minutes with a small, fast model.</li>
+<li><strong>Your purpose counts most here</strong>, because the model reads it with every document. Say what question the tree should answer.</li>
+<li><strong>When the model stops answering</strong>, the levels that are finished stay. If it stops before the first one is, the tree is made by words.</li>
+</ul>
+<p>The idea comes from <a href="https://arxiv.org/abs/2506.10737">TaxoAdapt</a>, which grows a tree for research papers this way. Argus differs in reading only a sample, and in filing without a model.</p>
+
+<h2 id="how-good-is-it">How good is it</h2>
+<p>We drafted trees from 2,000 public texts that people had sorted already, and then filed 1,000 more by words. The score says how well the subjects agree with those of the people (B-cubed F1, 1 is perfect):</p>
+<table>
+<thead><tr><th>Drafted with <code>taxonomy_build</code></th><th><code>groups</code>, without a model</th><th><code>model</code></th><th><code>topdown</code></th></tr></thead>
+<tbody>
+<tr><td>Encyclopedia entries, broad subjects</td><td>0.50</td><td>0.40</td><td>0.53</td></tr>
+<tr><td>Encyclopedia entries, narrow subjects</td><td>0.44</td><td>0.43</td><td>0.51</td></tr>
+<tr><td>Newsgroup posts, broad subjects</td><td>0.45</td><td>0.48</td><td>0.46</td></tr>
+<tr><td>Newsgroup posts, narrow subjects</td><td>0.37</td><td>0.36</td><td>0.40</td></tr>
+<tr><td>One-line questions to a bank, narrow subjects</td><td>0.31</td><td>0.30</td><td>0.39</td></tr>
+<tr><td>New texts that found a place</td><td>98 in 100</td><td>98 in 100</td><td>98 in 100</td></tr>
+</tbody>
+</table>
+<p>So every draft is a start that you correct, not a finished tree. All of them do best when subjects have words of their own, and worst with one-line texts that differ in a single word. With a model, <code>topdown</code> is the one to pick. <code>model</code> gives subjects better names than words do, but not a better tree. The models wrote the names in both columns. This is one run with one small model, Claude Haiku 5.5, so a small difference can be chance. Filing and upkeep with a model are not measured.</p>
+<p>You can repeat this with <code>make bench-public S=subjects</code>, which downloads the texts once, and with a model with <code>make bench-model S=subjects</code>. The <a href="https://github.com/gstamatakis95/argus-knowledge-base/blob/main/benchmarks/README.md">benchmarks</a> say how.</p>
+
+<h2 id="subjects-in-the-graph">Subjects in the graph</h2>
+<p>Switch on <strong>Show the subjects in the graph</strong> in the settings of a taxonomy. Each subject becomes an entity of the class Subject, linked to the broader one, with the documents that fit it best as its sources. You can then ask about it, follow it on the timeline or use it in <a href="automations.html">a rule</a>. Switch it off to take the entities back. What people wrote or confirmed stays.</p>
+
+<h2 id="over-the-api">Over the API</h2>
+<pre><code class="language-bash">curl -u admin:admin localhost:8080/argus.taxonomies.v1.TaxonomiesService/CreateTaxonomy \
+  -H 'content-type: application/json' -d '{"name": "Reasons for contact", "depth": 3}'
+</code></pre>
+<table>
+<thead><tr><th>To</th><th>Call</th></tr></thead>
+<tbody>
+<tr><td>Read the tree, a subject with its documents, or the subjects of a document</td><td><code>GetTaxonomy</code>, <code>GetSubject</code>, <code>GetDocumentSubjects</code></td></tr>
+<tr><td>Change the tree, several steps at once or not at all</td><td><code>ChangeTaxonomy</code>. With <code>preview</code> it only says what the tree would be</td></tr>
+<tr><td>Say where a document belongs</td><td><code>PlaceDocument</code></td></tr>
+<tr><td>Look for changes and decide about them</td><td><code>AskForChanges</code>, <code>ListSuggestions</code>, <code>DecideSuggestion</code></td></tr>
+<tr><td>See what was done, and take it back</td><td><code>ListChanges</code>, <code>UndoChange</code></td></tr>
+<tr><td>Take it elsewhere as SKOS or CSV</td><td><code>ExportTaxonomy</code></td></tr>
+</tbody>
+</table>
+<p><a href="agents.html">Agents</a> have the same operations, in the area <code>taxonomies</code>.</p>
+
+<h2 id="swap-an-algorithm">Swap an algorithm</h2>
+<p>Each of the four steps is a Go interface in <code>internal/taxonomies/shape/stages.go</code>. An algorithm only answers. Checking, saving, history, undo and what people decided are shared, so they stay the same when you swap it:</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/taxonomy-swap-phone.svg">
+<img src="../diagrams/taxonomy-swap.svg" alt="Each of the four algorithms gives an answer, and shared code checks it, saves it and lets you undo it"></picture>
+<table>
+<thead><tr><th>Step</th><th>What you write</th><th>What you may do differently</th></tr></thead>
+<tbody>
+<tr><td><code>taxonomy_build</code></td><td><code>Builder</code>: a tree for some texts</td><td>Work from the documents up, from the top down, or from a list you know. Name the subjects yourself or leave that to the next step. A subject may have no texts</td></tr>
+<tr><td><code>taxonomy_names</code></td><td><code>Namer</code>: names for the subjects without one</td><td>Add definitions and other names</td></tr>
+<tr><td><code>taxonomy_filing</code></td><td><code>Filer</code>: the places of each text</td><td>Say that you compare with the whole tree (<code>Flat</code>), or learn from documents that are filed already (<code>Learner</code>), as a classifier does</td></tr>
+<tr><td><code>taxonomy_upkeep</code></td><td><code>Keeper</code>: changes that would help</td><td>Add, divide, merge, move, rename or remove subjects, several steps in one change</td></tr>
+</tbody>
+</table>
+<ol>
+<li>Write it and register it under a name, as in <a href="algorithms.html#add-your-own">Add your own</a>.</li>
+<li>Compare it with the standard one: <code>make bench ALGO="taxonomy_filing=yours"</code>.</li>
+<li>Choose it in the settings, for one namespace or for all: <code>taxonomy_filing: {name: yours}</code>.</li>
+</ol>
+<p>Another filer, or the same one with other parameters, files every document again. That can take a while with many documents, and with a model it costs a call for those the words can't place. What people filed stays where they put it. A tree that is there already is not drafted again. To compare two builders on your own documents, make a second taxonomy.</p>
+<p>A filer that learns gets the documents under each subject, and which of them people put there. What it learned is kept with the taxonomy. Until there are enough documents, the standard filer works in its place. It learns again when the tree changes, when there are twice the documents, or when people decided about more of them.</p>
+
+<h2 id="who-may-do-what">Who may do what</h2>
+<p>Whoever may read the workspace may look at its taxonomies. Making and changing them needs the right to edit the ontology.</p>
+
+<h2 id="limits">Limits</h2>
+<ul>
+<li>A draft reads the newest 3,000 documents. All others are filed under the subjects it found.</li>
+<li>A taxonomy has at most 5,000 subjects.</li>
+<li>Only the current revision of a document counts, and the first 40,000 characters of it.</li>
+<li>Documents in different languages end up under different subjects, because they share few words.</li>
+<li>The entity of a subject in the graph names at most 200 documents.</li>
+</ul>

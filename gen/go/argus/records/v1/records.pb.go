@@ -956,9 +956,10 @@ type Kind struct {
 	Rules         []*Rule                `protobuf:"bytes,4,rep,name=rules,proto3" json:"rules,omitempty"`
 	Active        bool                   `protobuf:"varint,5,opt,name=active,proto3" json:"active,omitempty"` // the rules are applied. An inactive kind has nothing in the graph
 	Records       int32                  `protobuf:"varint,6,opt,name=records,proto3" json:"records,omitempty"`
-	Waiting       int32                  `protobuf:"varint,7,opt,name=waiting,proto3" json:"waiting,omitempty"` // records that the rules are yet to be applied to
-	Author        *v1.Author             `protobuf:"bytes,8,opt,name=author,proto3" json:"author,omitempty"`    // who changed it last, argus for a kind it proposed
-	Note          string                 `protobuf:"bytes,9,opt,name=note,proto3" json:"note,omitempty"`        // why the rules could not be applied, when they could not
+	Waiting       int32                  `protobuf:"varint,7,opt,name=waiting,proto3" json:"waiting,omitempty"`                 // records that the rules are yet to be applied to
+	Author        *v1.Author             `protobuf:"bytes,8,opt,name=author,proto3" json:"author,omitempty"`                    // who changed it last, argus for a kind it proposed
+	Note          string                 `protobuf:"bytes,9,opt,name=note,proto3" json:"note,omitempty"`                        // why the rules could not be applied, when they could not
+	OfTexts       bool                   `protobuf:"varint,10,opt,name=of_texts,json=ofTexts,proto3" json:"of_texts,omitempty"` // its records are texts of one pattern (ClustersService.ReadPattern), not JSON objects
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1054,6 +1055,13 @@ func (x *Kind) GetNote() string {
 		return x.Note
 	}
 	return ""
+}
+
+func (x *Kind) GetOfTexts() bool {
+	if x != nil {
+		return x.OfTexts
+	}
+	return false
 }
 
 type ListKindsRequest struct {
@@ -1338,7 +1346,7 @@ const file_argus_records_v1_records_proto_rawDesc = "" +
 	"\x06people\x18\x05 \x01(\bR\x06people\x12\x1f\n" +
 	"\vrecord_kind\x18\x06 \x01(\tR\n" +
 	"recordKind\x12!\n" +
-	"\frecord_field\x18\a \x01(\tR\vrecordField\"\x88\x02\n" +
+	"\frecord_field\x18\a \x01(\tR\vrecordField\"\xa3\x02\n" +
 	"\x04Kind\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1d\n" +
@@ -1349,7 +1357,9 @@ const file_argus_records_v1_records_proto_rawDesc = "" +
 	"\arecords\x18\x06 \x01(\x05R\arecords\x12\x18\n" +
 	"\awaiting\x18\a \x01(\x05R\awaiting\x12/\n" +
 	"\x06author\x18\b \x01(\v2\x17.argus.common.v1.AuthorR\x06author\x12\x12\n" +
-	"\x04note\x18\t \x01(\tR\x04note\"@\n" +
+	"\x04note\x18\t \x01(\tR\x04note\x12\x19\n" +
+	"\bof_texts\x18\n" +
+	" \x01(\bR\aofTexts\"@\n" +
 	"\x10ListKindsRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\"w\n" +
 	"\x11ListKindsResponse\x12,\n" +

@@ -109,7 +109,11 @@ func (s *Service) CatchUp(ctx context.Context, sc scope.Scope, until time.Time) 
 	if err := st.Exclusive(ctx, lock, func(ctx context.Context) error { return s.sort(ctx, st) }); err != nil {
 		return false, err
 	}
-	left, err := s.apply(ctx, st, until)
+	left, err := s.clear(ctx, st, until)
+	if err != nil || left {
+		return left, err
+	}
+	left, err = s.apply(ctx, st, until)
 	if err != nil || left {
 		return left, err
 	}
@@ -172,7 +176,7 @@ func (s *Service) next(ctx context.Context, st *store.Store) (bool, error) {
 			}
 		}
 	}
-	if err := s.settle(ctx, st, ids); err != nil {
+	if err := s.settle(ctx, st, ids, nil); err != nil {
 		return false, err
 	}
 	return true, st.KVSet(ctx, cursorKey, changes[len(changes)-1].Cursor)
@@ -197,7 +201,7 @@ func (s *Service) compare(ctx context.Context, st *store.Store) error {
 		for _, d := range ds {
 			stamp, known := stamps[d.ID]
 			delete(stamps, d.ID)
-			if _, ok := record.Of(d.Meta); ok && (!known || stamp != d.Stamp) {
+			if _, ok := record.Of(d.Meta); (ok || known) && stamp != d.Stamp || ok && !known {
 				ids = append(ids, d.ID)
 			}
 		}
@@ -206,7 +210,7 @@ func (s *Service) compare(ctx context.Context, st *store.Store) error {
 		}
 		for len(ids) > 0 {
 			n := min(len(ids), pageSize)
-			if err := s.settle(ctx, st, ids[:n]); err != nil {
+			if err := s.settle(ctx, st, ids[:n], nil); err != nil {
 				return err
 			}
 			ids = ids[n:]
@@ -216,8 +220,8 @@ func (s *Service) compare(ctx context.Context, st *store.Store) error {
 }
 
 // settle brings the rows of some documents in line with them. A document that is gone, replaced or taken back, or that
-// is no record, has none.
-func (s *Service) settle(ctx context.Context, st *store.Store, ids []string) error {
+// is no record, has none. Texts are read by the form of the kind that they are to go into, if there is one.
+func (s *Service) settle(ctx context.Context, st *store.Store, ids []string, into *kind) error {
 	ds, err := s.Docs.List(ctx, documents.Query{IDs: ids, Body: true})
 	if err != nil {
 		return err
@@ -230,26 +234,29 @@ func (s *Service) settle(ctx context.Context, st *store.Store, ids []string) err
 	for _, r := range have {
 		old[store.Str(r, "id")] = r
 	}
+	r := &reading{into: into}
+	if err := r.prepare(ctx, st, ds); err != nil {
+		return err
+	}
 	var fresh []store.Row
 	var newer [][2]store.Row
 	for _, d := range ds {
-		about, ok := record.Of(d.Meta)
-		if !ok || d.Superseded || d.Period.Void {
+		if d.Superseded || d.Period.Void {
 			continue
 		}
-		r := old[d.ID]
-		if r != nil && store.Str(r, "stamp") == d.Stamp && sameMoment(store.Str(r, "date"), since(d)) {
+		have, was := old[d.ID], r.before[d.SourceRef]
+		if have != nil && !r.moves(have) && store.Str(have, "stamp") == d.Stamp &&
+			sameMoment(store.Str(have, "date"), since(d)) {
 			delete(old, d.ID)
 			continue
 		}
-		was, err := s.before(ctx, st, d)
-		if err != nil {
-			return err
+		row := r.row(d, was)
+		if row == nil {
+			continue
 		}
-		now := rowOf(d, about, was)
-		fresh = append(fresh, now)
+		fresh = append(fresh, row)
 		if was != nil {
-			old[store.Str(was, "id")], newer = nil, append(newer, [2]store.Row{was, now})
+			old[store.Str(was, "id")], newer = nil, append(newer, [2]store.Row{was, row})
 		}
 	}
 	if err := s.replace(ctx, st, old, fresh); err != nil {
@@ -301,15 +308,6 @@ func (s *Service) replace(ctx context.Context, st *store.Store, old map[string]s
 	return st.InsertMany(ctx, rows, fresh)
 }
 
-// before is the row of the text before that of a document: the same document with another text, or an older revision.
-func (*Service) before(ctx context.Context, st *store.Store, d documents.Document) (store.Row, error) {
-	got, err := st.Rows(ctx, rows, store.Query{Where: expr.Eq("source_ref", d.SourceRef), Limit: 1})
-	if err != nil || len(got) == 0 {
-		return nil, err
-	}
-	return got[0], nil
-}
-
 // since is when a record happened, as its document says, else when it was stored.
 func since(d documents.Document) string {
 	if at := d.Start(); at != "" {
@@ -330,10 +328,10 @@ func sameMoment(a, b string) bool {
 
 // rowOf is the row of a record. A newer text keeps the kind and takes over what the one before said in the graph. What
 // is new in it holds since the date it gives, or since it was stored when that date is not a later one.
-func rowOf(d documents.Document, about record.About, was store.Row) store.Row {
+func rowOf(d documents.Document, read []reads, was store.Row) store.Row {
 	fields := map[string]any{}
 	size := 0
-	for _, f := range record.Read(d.Body, about) {
+	for _, f := range read {
 		key := record.Key(f.Path)
 		texts, _ := fields[key].([]any)
 		fields[key] = append(texts, f.Value)

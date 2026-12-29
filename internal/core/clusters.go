@@ -20,6 +20,7 @@ import (
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/records"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 )
@@ -35,7 +36,7 @@ func (d *Domains) openClusters(ctx context.Context, o Options) error {
 		return err
 	}
 	d.Clusters = &clusters.Service{Home: st, Jobs: d.Jobs, Docs: d.Docs, Graph: clusterGraph{d},
-		Embedder: d.meaning}
+		Fields: patternFields{d}, Embedder: d.meaning, LLM: d.Gen}
 	return nil
 }
 
@@ -453,4 +454,40 @@ func (g clusterGraph) Withdraw(ctx context.Context, entity string, by *commonv1.
 		kind = access.Agent
 	}
 	return k.WithdrawCluster(ctx, entity, kind, by.GetId())
+}
+
+// Part takes documents away from a cluster in the graph.
+func (g clusterGraph) Part(ctx context.Context, entity string, docs []string, by *commonv1.Author) error {
+	k, err := g.d.KnowledgeIn(ctx)
+	if err != nil {
+		return err
+	}
+	kind := "human"
+	if by.GetKind() == commonv1.AuthorKind_AUTHOR_KIND_AGENT {
+		kind = access.Agent
+	}
+	return k.PartCluster(ctx, entity, kind, by.GetId(), docs)
+}
+
+// patternFields has the records domain take the documents of patterns that were read.
+type patternFields struct{ d *Domains }
+
+// Make starts a kind of records.
+func (p patternFields) Make(ctx context.Context, sc scope.Scope, r clusters.Reading, docs []string,
+	by *commonv1.Author) (string, error) {
+	m := records.FormKind{Name: r.Name, Form: r.Form}
+	for _, f := range r.Fields {
+		m.Rules = append(m.Rules, records.RuleFor(f.Name, f.Thing, f.Called, f.About))
+	}
+	return p.d.Records.Make(ctx, sc, m, docs, by)
+}
+
+// Keep says which documents are of the kind.
+func (p patternFields) Keep(ctx context.Context, sc scope.Scope, kind string, docs []string) error {
+	return p.d.Records.Keep(ctx, sc, kind, docs)
+}
+
+// Drop forgets the kind.
+func (p patternFields) Drop(ctx context.Context, sc scope.Scope, kind string) error {
+	return p.d.Records.Drop(ctx, sc, kind)
 }

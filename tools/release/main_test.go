@@ -7,6 +7,8 @@ import (
 	"bytes"
 	"compress/gzip"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -60,5 +62,37 @@ func TestPack(t *testing.T) {
 	}
 	if data, err := io.ReadAll(r); err != nil || string(data) != "program" {
 		t.Errorf("%q %v", data, err)
+	}
+}
+
+// TestSameGo runs only with the Go that go.mod names.
+func TestSameGo(t *testing.T) {
+	if err := sameGo("go1.0"); err == nil || !strings.Contains(err.Error(), "make release") {
+		t.Errorf("another Go: %v", err)
+	}
+	want, err := output(nil, "go", "list", "-m", "-f", "{{.GoVersion}}")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := sameGo("go" + want); err != nil {
+		t.Error(err)
+	}
+}
+
+// TestLicenceOfGo finds the licence where Go's own archives have it and where Homebrew has it.
+func TestLicenceOfGo(t *testing.T) {
+	above := t.TempDir()
+	root := filepath.Join(above, "libexec")
+	if err := os.Mkdir(root, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{above, root} {
+		want := filepath.Join(dir, "LICENSE")
+		if err := os.WriteFile(want, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got := licenceOfGo(root); got != want {
+			t.Errorf("found %s, not %s", got, want)
+		}
 	}
 }

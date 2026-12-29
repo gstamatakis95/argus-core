@@ -1,0 +1,7 @@
+A {kind} called: {name}
+
+What was counted:
+{points}
+
+Some of its documents, one to a line:
+{examples}

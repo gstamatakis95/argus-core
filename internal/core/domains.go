@@ -47,6 +47,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/search/graphpg"
 	core "github.com/gstamatakis95/argus-knowledge-base/internal/search/rerank"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/settings"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/taxonomies"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/blob"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
 	port "github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
@@ -93,8 +94,9 @@ type Domains struct {
 	LiveDocs   *livedocs.Service
 	Clusters   *clusters.Service
 	Records    *records.Service
+	Taxonomies *taxonomies.Service
 	followers  *followers // take what a save started
-	checkers   *followers // have live documents, pinned clusters and records checked after a save
+	checkers   *followers // have live documents, pinned clusters, records and taxonomies checked after a save
 	LLM        *llmgateway.Domain
 	Gen        port.Generator
 	Views      tool.Set // the agent tools that answer with what the workbench shows, none when nil
@@ -136,7 +138,8 @@ func Open(ctx context.Context, o Options) (*Domains, error) {
 	}
 	d := &Domains{}
 	d.followers = newFollowers("starting rules", d.followRules)
-	d.checkers = newFollowers("checking live documents, pinned clusters and records", d.checkDocuments)
+	d.checkers = newFollowers("checking live documents, pinned clusters, records and taxonomies", d.checkDocuments)
+	d.checkers.rest = checkRest
 	if err := d.openAll(ctx, o); err != nil {
 		d.Close()
 		return nil, err
@@ -148,7 +151,7 @@ func Open(ctx context.Context, o Options) (*Domains, error) {
 func (d *Domains) openAll(ctx context.Context, o Options) error {
 	steps := []func(context.Context, Options) error{d.openJobs, d.openSettings, d.openLLM, d.openIndexOf(&o),
 		d.openRegistry, d.openExtraction, d.openSearch, d.openAlerts, d.openReasoner, d.openLiveDocs, d.openClusters,
-		d.openRecords, d.openNamespaces, d.openAccess, d.openAnswerTests, d.openRules}
+		d.openRecords, d.openTaxonomies, d.openNamespaces, d.openAccess, d.openAnswerTests, d.openRules}
 	for _, step := range steps {
 		if err := step(ctx, o); err != nil {
 			return err

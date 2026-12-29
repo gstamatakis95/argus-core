@@ -15,14 +15,22 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 )
 
-// DocumentsChanged follows the document store after it changed, and queues the documents that facts are read from
-// without being asked. Live documents are checked too, since they rest on passages as well. A failure is logged: the
-// next change, or the next dropped file, catches up.
+// DocumentsChanged is Catch for a caller that cannot do anything about a failure. It is logged: the next change, or
+// the next dropped file, catches up.
 func (d *Domains) DocumentsChanged(ctx context.Context, s scope.Scope) {
-	d.checkers.follow(s)
 	if d.Extraction == nil || ctx.Value(followLater{}) != nil {
+		d.checkers.follow(s)
 		return
 	}
+	if err := d.Catch(ctx, s); err != nil {
+		slog.Warn("following the document store", "scope", s.Key(), "error", err)
+	}
+}
+
+// Catch follows the document store of a scope after it changed, and queues the documents that facts are read from
+// without being asked. Live documents are checked too, since they rest on passages as well.
+func (d *Domains) Catch(ctx context.Context, s scope.Scope) error {
+	d.checkers.follow(s)
 	ctx = scope.With(ctx, s)
 	waiting, err := d.Extraction.Follow(ctx)
 	if ctx.Value(learnHere{}) != nil {
@@ -31,9 +39,7 @@ func (d *Domains) DocumentsChanged(ctx context.Context, s scope.Scope) {
 	for _, id := range waiting {
 		err = errors.Join(err, d.learnFrom(ctx, id, ""))
 	}
-	if err != nil {
-		slog.Warn("following the document store", "scope", s.Key(), "error", err)
-	}
+	return err
 }
 
 // followLater marks a context whose caller follows the document store itself.

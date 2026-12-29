@@ -5,6 +5,8 @@ package rest
 
 import (
 	"context"
+	"fmt"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync/atomic"
@@ -15,6 +17,7 @@ import (
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/answertests/v1"
 	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
 	settingsv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/settings/v1"
+	sorting "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/taxonomies/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/core"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/config"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/dbtest"
@@ -50,7 +53,9 @@ func wantModels(off bool) *settingsv1.Settings {
 	llm, model := proto.String("llm"), proto.String("model")
 	return &settingsv1.Settings{Llm: &settingsv1.LLM{Off: &off}, Extraction: &settingsv1.Extraction{Backend: llm},
 		Knowledge: &settingsv1.Knowledge{Contradiction: model, Summaries: model},
-		Search:    &settingsv1.Search{Embedder: llm, Reranker: model}, Align: &settingsv1.Align{Embedder: llm}}
+		Search:    &settingsv1.Search{Embedder: llm, Reranker: model}, Align: &settingsv1.Align{Embedder: llm},
+		Algorithms: map[string]*settingsv1.Algorithm{"taxonomy_build": {Name: model}, "taxonomy_names": {Name: model},
+			"taxonomy_filing": {Name: model}, "taxonomy_upkeep": {Name: model}}}
 }
 
 // askForModels makes every setting that can name a model do so, and returns an API with the
@@ -143,5 +148,23 @@ func (l client) keepsUp() {
 		"/ui/settings", "/ui/settings/effective", "/ui/team/alerts", "/ui/team/quality", "/ontology/export",
 		"/temporal/export", "/validate"} {
 		l.want(len(l.do(200, "GET", path, nil, nil)) > 0, "%s is empty", path)
+	}
+	l.sortsAway()
+}
+
+// sortsAway drafts a taxonomy where the settings ask for a model in every step, and asks for changes that only a model
+// can find.
+func (l client) sortsAway() {
+	l.t.Helper()
+	l.letters("refund", 0, 12)
+	l.letters("parcel", 0, 12)
+	tax := &sorting.Taxonomy{}
+	l.sorted("CreateTaxonomy", `{"name":"Reasons"}`, tax)
+	tax = l.taxonomy(tax.Id)
+	l.want(tax.Filed >= 24 && tax.SubjectCount >= 2, "taxonomy without a model %v", tax)
+	for _, kind := range []string{"KIND_CHECK", "KIND_NAMES", "KIND_REQUEST"} {
+		code := l.sorts("AskForChanges", fmt.Sprintf(`{"taxonomyId":%q,"kind":%q,"request":"Split it"}`, tax.Id, kind),
+			&sorting.ListSuggestionsResponse{})
+		l.want(code == http.StatusBadRequest || code == http.StatusPreconditionFailed, "%s: %d", kind, code)
 	}
 }

@@ -46,6 +46,9 @@ type Recorded struct {
 	Entity string   `json:"entity,omitempty"`
 	Things []string `json:"things,omitempty"`
 	Facts  []string `json:"facts,omitempty"`
+	// Mentioned are those of the entities that nothing else mentioned in the document before. Rows that were written
+	// before this was noted have null here, which stands for all.
+	Mentioned []string `json:"mentioned"`
 }
 
 // RecordIn is a record to write. Without a class nothing of it is to be in the graph.
@@ -77,7 +80,8 @@ type recording struct {
 	in     RecordIn
 	c      *cascade
 	out    Recorded
-	had    map[said]string
+	had    map[said][]string // the facts that were there, in the order they were written
+	same   []string          // for each fact to write, the one that says the same already
 	facts  map[string]store.Row
 	shared map[string]bool // the facts that other documents say too
 	ending []string
@@ -86,8 +90,8 @@ type recording struct {
 // WriteRecord brings the graph in line with a record, in one transaction. A record that people rejected as an entity
 // stays out.
 func (k *Knowledge) WriteRecord(ctx context.Context, in RecordIn, author string) (Recorded, error) {
-	ctx = k.acting(ctx, access.Agent, author, "fields of a record", true)
-	w := &recording{k: k, in: in, had: map[said]string{}, facts: map[string]store.Row{},
+	ctx = k.readingOnce(k.acting(ctx, access.Agent, author, "fields of a record", true))
+	w := &recording{k: k, in: in, had: map[said][]string{}, facts: map[string]store.Row{},
 		shared: map[string]bool{}}
 	err := k.st.InTx(ctx, func(ctx context.Context) error {
 		o, err := k.onto(ctx)
@@ -113,11 +117,12 @@ func (w *recording) write(ctx context.Context) error {
 	if err := w.prior(ctx); err != nil {
 		return err
 	}
+	w.match()
 	if err := w.leave(ctx); err != nil {
 		return err
 	}
-	for _, f := range w.in.Facts {
-		if err := w.fact(ctx, f); err != nil {
+	for i := range w.in.Facts {
+		if err := w.fact(ctx, i); err != nil {
 			return err
 		}
 	}
@@ -274,16 +279,35 @@ func (w *recording) prior(ctx context.Context) error {
 	for _, r := range rows {
 		w.facts[store.Str(r, "id")] = r
 	}
+	quotes := map[string][]string{}
 	for _, e := range evs {
 		id, doc := store.Str(e, "target_id"), store.Str(e, "doc_id")
 		if doc != w.in.DocID && doc != w.in.Older {
 			w.shared[id] = true
 		}
-		if a := w.facts[id]; a != nil {
-			w.had[said{store.Str(a, "subject_id"), store.Str(a, "property_id"), store.Str(e, "quote")}] = id
+		if quote := store.Str(e, "quote"); !slices.Contains(quotes[id], quote) {
+			quotes[id] = append(quotes[id], quote)
+		}
+	}
+	for _, id := range w.in.Before.Facts {
+		a := w.facts[id]
+		for _, quote := range quotes[id] {
+			key := said{store.Str(a, "subject_id"), store.Str(a, "property_id"), quote}
+			w.had[key] = append(w.had[key], id)
 		}
 	}
 	return nil
+}
+
+// match finds for each fact to write the one that says the same already. A line may say several of a kind, such as two
+// addresses, which are told apart by their order.
+func (w *recording) match() {
+	w.same = make([]string, len(w.in.Facts))
+	for i, f := range w.in.Facts {
+		if ids := w.had[w.said(f)]; len(ids) > 0 {
+			w.same[i], w.had[w.said(f)] = ids[0], ids[1:]
+		}
+	}
 }
 
 // entity is the entity at a place of the things, or that of the record.
@@ -299,13 +323,14 @@ func (w *recording) said(f RecordFact) said {
 	return said{w.entity(f.Subject), f.PropertyID, f.At.Quote}
 }
 
-// moved tells whether a link that was written before leads to another entity now, because the record that it names came
+// moved tells whether the link at a place that was written before leads to another entity now, because the record that it names came
 // or went. A link that a person settled stays where it is.
-func (w *recording) moved(f RecordFact) bool {
+func (w *recording) moved(i int) bool {
+	f := w.in.Facts[i]
 	if f.Object == Itself {
 		return false
 	}
-	a := w.facts[w.had[w.said(f)]]
+	a := w.facts[w.same[i]]
 	return a != nil && !store.Bool(a, "locked") && store.Str(a, "origin") == access.Agent &&
 		store.Str(a, "object_id") != w.entity(f.Object)
 }
@@ -315,9 +340,8 @@ func (w *recording) moved(f RecordFact) bool {
 // stays.
 func (w *recording) leave(ctx context.Context) error {
 	still, moved := map[string]bool{}, map[string]bool{}
-	for _, f := range w.in.Facts {
-		id := w.had[w.said(f)]
-		still[id], moved[id] = !w.moved(f), w.moved(f)
+	for i, id := range w.same {
+		still[id], moved[id] = !w.moved(i), w.moved(i)
 	}
 	for _, id := range w.in.Before.Facts {
 		a := w.facts[id]
@@ -340,17 +364,17 @@ func (w *recording) leave(ctx context.Context) error {
 	return nil
 }
 
-// fact writes one fact. One that was written before only gets its evidence back when that is missing.
-func (w *recording) fact(ctx context.Context, f RecordFact) error {
-	id, from := w.had[w.said(f)], cmp.Or(w.in.Changed, w.in.From)
+// fact writes the fact at a place. One that is there already only gets its evidence back when that is missing.
+func (w *recording) fact(ctx context.Context, i int) error {
+	f, same, from := w.in.Facts[i], w.same[i], cmp.Or(w.in.Changed, w.in.From)
 	switch {
 	case f.Object != Itself && w.entity(f.Object) == w.entity(f.Subject):
 		return nil
-	case w.moved(f):
-		from = store.Str(w.facts[id], "valid_from")
-	case id != "":
-		w.out.Facts = append(w.out.Facts, id)
-		return w.k.addMissing(ctx, id, []Span{f.At})
+	case w.moved(i):
+		from = store.Str(w.facts[same], "valid_from")
+	case same != "":
+		w.out.Facts = append(w.out.Facts, same)
+		return w.k.addMissing(ctx, same, []Span{f.At})
 	}
 	in := FactIn{SubjectID: w.entity(f.Subject), PropertyID: f.PropertyID, ValidFrom: from, Confidence: 1,
 		Features: map[string]any{RecordFeature: w.in.Kind}, Evidence: []Span{f.At}, Source: w.in.Source}
@@ -387,25 +411,20 @@ func (w *recording) mentions(ctx context.Context) error {
 	if w.out.Entity != "" {
 		want[w.out.Entity] = w.in.At
 	}
-	var gone []string
-	for _, id := range append(slices.Clone(w.in.Before.Things), w.in.Before.Entity) {
-		if _, ok := want[id]; !ok && id != "" {
-			gone = append(gone, id)
-			w.c.ents[id] = true
-		}
-	}
-	if len(gone) > 0 {
-		if _, err := w.k.st.Delete(w.k.ctx(ctx), Mentions, expr.And(expr.Eq("doc_id", w.in.DocID),
-			expr.In("entity_id", gone...))); err != nil {
-			return err
-		}
+	if err := w.forget(ctx, want); err != nil {
+		return err
 	}
 	have, err := w.k.st.Distinct(ctx, Mentions, expr.Eq("doc_id", w.in.DocID), "entity_id")
 	if err != nil {
 		return err
 	}
 	var rows []store.Row
+	w.out.Mentioned = []string{}
 	for _, id := range slices.Sorted(maps.Keys(want)) {
+		if have[id] && !w.mentioned(id) {
+			continue
+		}
+		w.out.Mentioned = append(w.out.Mentioned, id)
 		if sp := want[id]; !have[id] {
 			rows = append(rows, store.Row{"doc_id": w.in.DocID, "start": sp.Start, "end": sp.End, "text": sp.Quote,
 				"entity_id": id, "class_id": w.classOf(id)})
@@ -415,6 +434,31 @@ func (w *recording) mentions(ctx context.Context) error {
 		return nil
 	}
 	return w.k.st.InsertMany(w.k.ctx(ctx), Mentions, rows)
+}
+
+// forget takes the mentions away that the older text had and that are not wanted any more.
+func (w *recording) forget(ctx context.Context, want map[string]Span) error {
+	var gone []string
+	for _, id := range append(slices.Clone(w.in.Before.Things), w.in.Before.Entity) {
+		if _, ok := want[id]; !ok && id != "" && w.mentioned(id) {
+			gone = append(gone, id)
+			w.c.ents[id] = true
+		}
+	}
+	if len(gone) == 0 {
+		return nil
+	}
+	_, err := w.k.st.Delete(w.k.ctx(ctx), Mentions, expr.And(expr.Eq("doc_id", w.in.DocID),
+		expr.In("entity_id", gone...)))
+	return err
+}
+
+// mentioned tells whether the document mentions an entity because of the record, and not because something else, such
+// as the reading of its text, found it there first.
+func (w *recording) mentioned(id string) bool {
+	b := w.in.Before
+	was := id == b.Entity || slices.Contains(b.Things, id)
+	return was && (b.Mentioned == nil || slices.Contains(b.Mentioned, id))
 }
 
 // classOf is the class that an entity of the record was written with.
