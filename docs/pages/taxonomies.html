@@ -81,6 +81,17 @@
 </table>
 <p>The requests in the last row work whenever a model is set up, whatever the algorithms say. When a model fails, Argus goes on without it and says so. The <a href="llm-gateway.html#reading-and-changing-the-prompts">prompts</a> are files you can change, in <code>prompts/taxonomies/</code>. The calls run under the step <code>subjects</code>, so you can give them a model of their own.</p>
 
+<h3 id="from-the-top-down">From the top down</h3>
+<p>With <code>taxonomy_build: {name: model}</code> the model only arranges groups that were found by words. With <code>{name: topdown}</code> it reads documents itself, so it can bring together texts that say the same in other words:</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/taxonomy-topdown-phone.svg">
+<img src="../diagrams/taxonomy-topdown.svg" alt="The model gives each document of a sample a topic, makes subjects of the topics, and does the same again inside each subject with many documents"></picture>
+<ul>
+<li><strong>It reads a sample</strong> of 400 documents, not all of them. The others are filed by words afterwards, so the cost does not grow with your documents. A larger <code>sample</code> finds more narrow subjects and costs more.</li>
+<li><strong>Your purpose counts most here</strong>, because the model reads it with every document. Say what question the tree should answer.</li>
+<li><strong>When the model stops answering</strong>, the levels that are finished stay. If it stops before the first one is, the tree is made by words.</li>
+</ul>
+<p>The idea comes from <a href="https://arxiv.org/abs/2506.10737">TaxoAdapt</a>, which grows a tree for research papers this way. Argus differs in reading only a sample, and in filing without a model.</p>
+
 <h2 id="how-good-is-it">How good is it</h2>
 <p>We drafted trees from 2,000 public texts that people had sorted already, and then filed 1,000 more, all without a model. The score says how well the subjects agree with those of the people (B-cubed F1, 1 is perfect):</p>
 <table>
