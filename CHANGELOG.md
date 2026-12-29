@@ -15,6 +15,8 @@ What changes from one version to the next. The newest is on top. Until 1.0 a new
 - **Taxonomies from the top down** with a language model, off by default: it reads a sample of the documents, divides it into subjects, and divides those again. Every other document is filed without a model. Turn it on with `algorithms.taxonomy_build`.
 - **Argus listens to Kafka.** Name a topic in `argus.yaml`, and its messages come in as entries in the background. A crash loses none of them, and a broken message does not hold up the others. Other queues fit behind the same interface. See [the guide](docs/pages/streams.html).
 - `argus load` refuses an entry that the database can never store and goes on, where it used to stop.
+- **Records that name each other are linked.** A ticket with the `customer_id` C-100 leads to the customer record with that id, and not to a thing called C-100. Argus finds such fields by comparing the values, and you can set them on the page of a kind. See [the guide](docs/pages/records.html#records-that-name-each-other).
+- A kind of record is no longer stuck when the class of one of its things gets another name.
 
 ## v0.3.0
 

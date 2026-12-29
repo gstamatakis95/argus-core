@@ -79,6 +79,7 @@ var book = draw.Book{
 	"record-paths":       {Wide: recordPaths, Phone: recordPathsPhone},
 	"record-kinds":       {Wide: recordKinds, Phone: recordKindsPhone},
 	"record-mapping":     {Wide: recordMapping, Phone: recordMappingPhone},
+	"record-links":       {Wide: recordLinks, Phone: recordLinksPhone},
 	"record-change":      {Wide: recordChange, Phone: recordChangePhone},
 	"cluster-levels":     {Wide: clusterLevels, Phone: clusterLevelsPhone},
 	"cluster-measures":   {Wide: clusterMeasures, Phone: clusterMeasuresPhone},
