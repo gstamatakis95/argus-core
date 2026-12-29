@@ -25,8 +25,8 @@
 .alert .body { min-width: 0; }
 .alert header { display: flex; align-items: center; gap: .375rem .5rem; flex-wrap: wrap; min-height: 1.375rem; }
 .alert .ev { font-size: var(--t-xs); font-weight: 700; color: var(--k); }
-.alert .due { font-size: var(--t-xs); font-weight: 600; padding: 0 .5rem; border-radius: 99px; background: var(--k-wash); color: var(--k); line-height: 1.6; }
-.alert .why { font-size: var(--t-xs); padding: 0 .5rem; border-radius: 99px; background: var(--sunk); color: var(--ink-2); line-height: 1.6; white-space: nowrap; }
+.alert .due { font-size: var(--t-xs); font-weight: 600; padding: 0 .5rem; border-radius: var(--r); background: var(--k-wash); color: var(--k); line-height: 1.6; }
+.alert .why { font-size: var(--t-xs); padding: 0 .5rem; border-radius: var(--r); background: var(--sunk); color: var(--ink-2); line-height: 1.6; white-space: nowrap; }
 .alert .why.reviewed { background: var(--green-wash); color: var(--green); }
 .alert time { font-size: var(--t-sm); color: var(--ink-3); white-space: nowrap; }
 .alert .dot { width: .5rem; height: .5rem; border-radius: 50%; background: var(--k); flex: none; }

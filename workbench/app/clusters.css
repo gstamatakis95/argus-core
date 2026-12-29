@@ -16,7 +16,7 @@ table.cl-table td.cl-pattern:first-child { padding-left: 2.5rem; overflow-wrap: 
 table.cl-table .cl-rest td:first-child { padding-left: 2.5rem; } .cl-rest td > * + * { margin-left: 1rem; }
 .cl-table tfoot th { font-size: var(--t-base); color: var(--ink-2); border-bottom: 0; } .cl-table tfoot td { border-bottom: 0; }
 .cl-measure { display: grid; grid-template-columns: 2.75rem 4rem; align-items: center; }
-.cl-measure i { height: .375rem; border-radius: 99px; background: var(--ink-3); } .cl-measure i.separation { background: var(--blue); }
+.cl-measure i { height: .375rem; border-radius: var(--r); background: var(--ink-3); } .cl-measure i.separation { background: var(--blue); }
 
 .cl-how { display: grid; gap: .75rem; max-width: 46rem; } .cl-how dl { margin: 0; display: grid; gap: .5rem; }
 .cl-how dl > div { display: grid; grid-template-columns: 10rem minmax(0, 1fr); } .cl-how dt { font-weight: 600; } .cl-how dd { margin: 0; }
