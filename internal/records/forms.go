@@ -91,6 +91,12 @@ func (r *reading) moves(have store.Row) bool {
 	return r.into != nil && kind != "" && kind != r.into.id && r.dropped[kind]
 }
 
+// settled tells whether the row of a document is as it should be.
+func (r *reading) settled(have store.Row, d documents.Document) bool {
+	return have != nil && !r.moves(have) && store.Str(have, "stamp") == d.Stamp &&
+		sameMoment(store.Str(have, "date"), since(d))
+}
+
 // row is the row of a document, nil for one that is no record. A text whose older revision was read by a form is read
 // by the same one.
 func (r *reading) row(d documents.Document, was store.Row) store.Row {

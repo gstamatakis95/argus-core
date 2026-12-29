@@ -245,8 +245,7 @@ func (s *Service) settle(ctx context.Context, st *store.Store, ids []string, int
 			continue
 		}
 		have, was := old[d.ID], r.before[d.SourceRef]
-		if have != nil && !r.moves(have) && store.Str(have, "stamp") == d.Stamp &&
-			sameMoment(store.Str(have, "date"), since(d)) {
+		if r.settled(have, d) {
 			delete(old, d.ID)
 			continue
 		}

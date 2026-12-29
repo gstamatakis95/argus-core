@@ -323,8 +323,8 @@ func (w *recording) said(f RecordFact) said {
 	return said{w.entity(f.Subject), f.PropertyID, f.At.Quote}
 }
 
-// moved tells whether the link at a place that was written before leads to another entity now, because the record that it names came
-// or went. A link that a person settled stays where it is.
+// moved tells whether the link at a place that was written before leads to another entity now, because the record that
+// it names came or went. A link that a person settled stays where it is.
 func (w *recording) moved(i int) bool {
 	f := w.in.Facts[i]
 	if f.Object == Itself {
