@@ -70,6 +70,19 @@ Never confirm your own work. `decided_by_person: true` on `change_operation` is 
 
 `is_a` and `is_part_of` answer with a proof. "unknown" means that nothing says so, which is not a no. `why_not` shows what is missing.
 
+## Many documents at once
+
+`read_operation` runs these. `find_operations` with the name in `names` shows the arguments.
+
+| The question | Where to look |
+| --- | --- |
+| Which documents are alike, or what comes up most? | `get_clusters`, then `get_cluster` for one of them |
+| What is new or growing among them? | `get_cluster_news` |
+| What are the documents about, by subject? | `list_taxonomies`, `get_taxonomy`, then `get_subject` |
+| Which JSON records have this value in a field? | `list_record_kinds`, `get_record_fields`, then `find_records` |
+
+A cluster is a group that was worked out just now, and it can change with new documents. It is not a fact. Say so when you report one, and name a few of its documents.
+
 ## Everything else
 
 Editing the ontology, correcting a fact, adding a document, running an extraction: a person can do it, so you may, as far as your role allows. Use these when the user asked for such a change, or when your task needs it.

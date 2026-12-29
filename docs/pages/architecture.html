@@ -46,7 +46,7 @@ err = srv.Serve(ctx, ":8000")
 <p><code>llm.off</code> turns every model step off, and each part then uses its rules. The contract is <a href="../../proto/argus/settings/v1">proto/argus/settings/v1</a>.</p>
 
 <h2 id="background-work">Background work</h2>
-<p>There is no queue service. Jobs are rows in a database table, and files are in the file store.</p>
+<p>There is no queue service. Jobs are rows in a database table, and files are in the file store. Kafka is only a way in: Argus can <a href="streams.html">take its messages</a> and needs none for itself.</p>
 <picture><source media="(max-width: 1199px)" srcset="../diagrams/jobs-phone.svg">
 <img src="../diagrams/jobs.svg" alt="Waiting, ready, running, done. A failed job goes back to ready, and after too many tries it is parked."></picture>
 <p>A worker holds a job for a limited time and renews its claim while it works. If it dies, the claim runs out and another worker takes over.</p>

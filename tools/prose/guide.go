@@ -1,9 +1,11 @@
 // The third check: a guide in docs/pages starts with its title, closes its tags, holds only elements that everything
-// which shows the guides knows, and gives each heading an address.
+// which shows the guides knows, and gives each heading an address
+// that comes from its words, because the public site makes its own the same way.
 package main
 
 import (
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -46,6 +48,27 @@ func faults(src string) []string {
 	}
 	if len(open) > 0 {
 		out = append(out, "not closed: "+strings.Join(open, " "))
+	}
+	return append(out, misnamed(src)...)
+}
+
+var (
+	// headed matches a heading that has an address, with its words.
+	headed = regexp.MustCompile(`<h[23] id="([^"]*)">(.*?)</h[23]>`)
+	// tag matches a tag within a heading.
+	tag = regexp.MustCompile(`<[^>]*>`)
+	// mark matches what an address leaves out.
+	mark = regexp.MustCompile(`[^\p{L}\p{N}_ -]`)
+)
+
+// misnamed lists the headings whose address is not made of their words.
+func misnamed(src string) []string {
+	var out []string
+	for _, m := range headed.FindAllStringSubmatch(src, -1) {
+		words := strings.ToLower(html.UnescapeString(tag.ReplaceAllString(m[2], "")))
+		if want := strings.ReplaceAll(mark.ReplaceAllString(words, ""), " ", "-"); want != m[1] {
+			out = append(out, "the id "+m[1]+" of a heading should be "+want)
+		}
 	}
 	return out
 }

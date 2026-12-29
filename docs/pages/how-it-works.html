@@ -52,6 +52,12 @@
 <p><strong>Old facts are ended.</strong> When a newer source says "we moved from Slack to Teams", the Slack fact gets an end date. It is not deleted. If the dates are unclear, or a person confirmed the older fact, a person is asked instead.</p>
 <p><strong>Entities are summarised.</strong> Each sentence of a summary cites its facts. A sentence that cites nothing is dropped.</p>
 
+<h2 id="many-documents-in-order">Many documents in order</h2>
+<p>Facts are about things. Often you also want to know what a large pile of documents holds. Argus has three ways to sort them, and none needs a model.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/sorting-ways-phone.svg">
+<img src="../diagrams/sorting-ways.svg" alt="Clusters put documents that are alike together, taxonomies file them under subjects that stay, and records sort JSON by its fields. Each can bring something to the graph"></picture>
+<p>Read more about <a href="clusters.html">clusters</a>, <a href="taxonomies.html">taxonomies</a> and <a href="records.html">records</a>.</p>
+
 <h2 id="with-or-without-a-model">With or without a model</h2>
 <p>Every step has a version made of rules that runs offline and costs nothing. A model does the reading better, and the rules are always there to fall back on. You choose for the whole service, for one namespace or for a single request. <a href="without-a-model.html">Without a model</a> shows what stands in for it at each step.</p>
 
