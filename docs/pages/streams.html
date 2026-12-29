@@ -63,7 +63,7 @@ settings:
 <p>Kafka itself knows how far Argus is. <code>LAG</code> is the number of messages that are not stored yet:</p>
 <pre><code class="language-bash">kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group argus
 </code></pre>
-<p><a href="telemetry.html">Telemetry</a> has <code>argus.stream.entries</code>, by outcome (<code>stored</code>, <code>refused</code>, <code>empty</code>), and <code>argus.stream.delay</code>, how old a message was when it was stored.</p>
+<p><a href="telemetry.html">Telemetry</a> has <code>argus.stream.entries</code>, by outcome (<code>stored</code>, <code>refused</code>, <code>empty</code>), and <code>argus.stream.delay</code>, how old a message was when it was stored. <code>argus.stream.interruptions</code> counts how often a stream failed and was opened again, and <code>argus.stream.paused</code> is 1 while it waits for documents to be read.</p>
 
 <h2 id="another-queue">Another queue</h2>
 <p>Kafka is one adapter behind a small interface. For SQS, NATS or your own queue, write a Go type for <a href="../../ports/stream/stream.go"><code>stream.Source</code></a> and hand it over when Argus opens:</p>
