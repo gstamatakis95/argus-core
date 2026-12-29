@@ -39,6 +39,7 @@ func (d *Domains) openClusters(ctx context.Context, o Options) error {
 	d.Clusters = &clusters.Service{Home: st, Jobs: d.Jobs, Docs: d.Docs, Graph: clusterGraph{d},
 		Fields: patternFields{d}, Embedder: d.meaning, LLM: d.Gen,
 		Labels: []clusters.Labels{subjectLabels{d}, clusters.ByField{Docs: d.Docs}}}
+	d.Clusters.Labels = append(d.Clusters.Labels, clusters.ByLabel{Of: d.Clusters})
 	return nil
 }
 

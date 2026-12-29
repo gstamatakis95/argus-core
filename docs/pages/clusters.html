@@ -13,7 +13,7 @@
 <table>
 <thead><tr><th>Setting</th><th>Field</th><th>What it does</th></tr></thead>
 <tbody>
-<tr><td>Topics come from</td><td><code>by</code>, <code>of</code></td><td>The subjects of a taxonomy, meaning, shared words or a field, see <a href="#where-topics-come-from">below</a></td></tr>
+<tr><td>Topics come from</td><td><code>by</code>, <code>of</code></td><td>The subjects of a taxonomy, meaning, shared words, a field or labels, see <a href="#where-topics-come-from">below</a></td></tr>
 <tr><td>Topics</td><td><code>topics</code></td><td>How many topics there are, up to 100. Argus suggests the number at which they stand apart the clearest. Only for topics that Argus finds</td></tr>
 <tr><td>Subjects</td><td><code>level</code></td><td>How far down the tree of a taxonomy the topics are taken from, when it has several levels</td></tr>
 <tr><td>Texts of one pattern are</td><td><code>distance</code></td><td>How different the texts of one pattern may be, from 0 to 1. The standard is 0.4</td></tr>
@@ -24,18 +24,19 @@
 
 <h2 id="where-topics-come-from">Where topics come from</h2>
 <picture><source media="(max-width: 1199px)" srcset="../diagrams/cluster-from-phone.svg">
-<img src="../diagrams/cluster-from.svg" alt="Topics come from the subjects of a taxonomy, from meaning, from shared words or from a field. Patterns, pictures and measures work the same for all four"></picture>
+<img src="../diagrams/cluster-from.svg" alt="Topics come from the subjects of a taxonomy, from meaning, from shared words, from a field or from labels. Patterns, pictures and measures work the same for all of them"></picture>
 <ul>
 <li><strong>Subjects.</strong> The topics are the subjects of one of your <a href="taxonomies.html">taxonomies</a>. This is what you see first once a taxonomy has filed at least half of your documents. The slider goes from the broad subjects to the narrow ones.</li>
 <li><strong>Meaning</strong> and <strong>Shared words.</strong> Argus finds the topics, as many as you like. See <a href="#meaning-or-words">below</a> for which of the two you have.</li>
 <li><strong>A field.</strong> Each value is a topic. Argus offers the fields of <a href="records.html">records</a> and the details of documents that have between 2 and 100 different values, and the source that the documents came from.</li>
+<li><strong>Labels.</strong> A language model reads the documents and labels them by what you ask for, see <a href="#labels-by-a-language-model">below</a>.</li>
 </ul>
 <p>Patterns are inside the topics in every case, so you can see which error messages a subject is made of, or which kinds of report have a high severity.</p>
 <p>Some things differ when the topics are there already:</p>
 <ul>
 <li>A document counts once here. In a taxonomy it can be under up to three subjects, so the numbers there are higher. Here it counts where a person put it, or else where it fits best.</li>
 <li>Documents that have no value or fit no subject are a topic of their own.</li>
-<li>Subjects and values keep their names, and they are not pinned. To see a subject in the graph, use its own switch in the taxonomy. You can pin the patterns inside them as always.</li>
+<li>Subjects, values and labels keep their names, and they are not pinned. To see a subject in the graph, use its own switch in the taxonomy. You can pin the patterns inside them as always.</li>
 </ul>
 <h3 id="look-inside-one-group">Look inside one group</h3>
 <p>Press <strong>Look inside</strong> beside a subject or a value to see its documents alone. You can then group them again by anything: find the topics inside the subject Refunds, or see the subjects of all tickets with the priority high. <strong>Show all documents</strong> leads back.</p>
@@ -49,7 +50,7 @@
 <tr><td>Over time</td><td>When it happened. The columns are all documents, and below them each topic has a row of its own on the same days. With <strong>Each its own</strong>, small topics show their highest days too</td></tr>
 <tr><td>How alike</td><td>Which topics could be one. Each square stands for two topics, and a dark one means that they have much in common</td></tr>
 <tr><td>Number of topics</td><td>Which number fits. The curve says how clearly the topics are apart for each number, and the bands show how they split as the number grows. Only for topics that Argus finds</td></tr>
-<tr><td>Levels</td><td>How the broad subjects of a taxonomy split into narrow ones. It takes the place of the picture before</td></tr>
+<tr><td>Levels</td><td>How the broad subjects of a taxonomy, or broad labels, split into narrow ones. It takes the place of the picture before</td></tr>
 </tbody>
 </table>
 <img src="../img/clusters/03-over-time.png" alt="Documents by day for all topics, and a row for each topic. Payment errors pile up in two weeks of November">
@@ -77,6 +78,38 @@
 <p>With an embedding model, topics come from meaning: "cannot sign in" and "locked out of my account" can be in one topic. Name the model under <code>embed_model</code> and set <code>search.embedder</code> to <code>llm</code> in <a href="configuration.html#the-file">the settings</a>. A model on your own machine works too.</p>
 <p>The model reads one document of each wording, once. The screen says how far it is. Until it is done, topics come from words.</p>
 <p>Without an embedding model, topics come from the words that documents share. That works when a subject has words of its own and misses what is worded in another way. Patterns never need a model.</p>
+
+<h2 id="labels-by-a-language-model">Labels by a language model</h2>
+<p>Meaning and words group documents by what they are about. To group them by something else, such as the root cause, which team has to act or how urgent it is, have a language model label them.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/cluster-labels-phone.svg">
+<img src="../diagrams/cluster-labels.svg" alt="You say what to label by. A language model proposes labels from a sample, labels 15 texts in each call from a list that grows, and puts labels that say the same together. The labels are topics"></picture>
+<ol>
+<li>Press <strong>Label with a language model</strong>, and say in your own words what to label by. You can give labels to start with, and about how many you want.</li>
+<li>The dialog says how many calls that takes. Set the most calls it may make, and press <strong>Start</strong>.</li>
+<li>The labels are there as topics while the model still reads. Go on working, or press <strong>Stop</strong>.</li>
+</ol>
+<ul>
+<li><strong>It is a call for every 15 texts.</strong> 3,000 different texts are about 200 calls, and 100,000 are about 6,700. For many documents, use meaning or words, and label only when you need another criterion. To sort the topics you have already, <a href="#look-closer">Group by your words</a> takes one call.</li>
+<li><strong>One text of each wording is read.</strong> Documents that differ only in names and numbers get the same label, which saves most of the calls for error reports. Tick <strong>Read every document</strong> when a name or a number decides, such as a country.</li>
+<li><strong>New documents wait.</strong> They are under "Not labelled yet" until you press <strong>Go on</strong>, so nothing is spent without you.</li>
+<li>A label that the model put under a broader one is one level down. The slider goes from broad to narrow.</li>
+<li>Names of labels come from the documents. When you delete documents that must leave no trace, delete the labels too.</li>
+</ul>
+<p>How well do labels agree with how people sorted public texts? 1,000 texts of each set, scored with B-cubed F1, where 1 is the same groups. The labels are by Claude Haiku 5.5, without a criterion or a number.</p>
+<table>
+<thead><tr><th>Texts</th><th>Shared words</th><th>Meaning, with a small local model</th><th>Labels</th></tr></thead>
+<tbody>
+<tr><td>Newsgroup posts, 20 groups</td><td>0.11</td><td>0.51</td><td>0.67</td></tr>
+<tr><td>Encyclopedia entries, 62 groups</td><td>0.26</td><td>0.32</td><td>0.48</td></tr>
+<tr><td>Questions to a bank, 77 groups</td><td>0.29</td><td>0.59</td><td>0.42</td></tr>
+</tbody>
+</table>
+<ul>
+<li>With "What kind of thing the entry describes" as the criterion, the labels of the encyclopedia agree with its broad kinds at 0.77. As many topics by meaning reach 0.44, because they cannot be asked for a kind.</li>
+<li>For many narrow groups that are close to each other, as in the questions, meaning did better. Say about how many labels you want there: that raised the labels to 0.55.</li>
+<li>It took about $0.07 for 1,000 texts, with <a href="llm-gateway.html">OpenRouter</a>. Each number is from one run, so small differences may be chance.</li>
+</ul>
+<p>The steps to pick a model for are <code>label_documents</code>, for the many small calls, and <code>draft_labels</code>, for the two that decide about the list. A small model is enough for the first.</p>
 
 <h2 id="look-closer">Look closer</h2>
 <p>Three tools below the pictures, and a button on the page of each cluster, answer common questions. All of them work without a language model. With one, there is a button to ask it, and it is asked only when somebody presses that.</p>
@@ -150,13 +183,14 @@
 <tr><td><code>GetClusterGrowth</code></td><td>Documents by day, week or month, for all and for each topic. <code>since</code> cuts off the past</td></tr>
 <tr><td><code>GetClusterLevels</code></td><td>How clear the topics are for each number of them, and how they flow into each other</td></tr>
 <tr><td><code>GetClusterNews</code>, <code>CheckClusters</code>, <code>RegroupClusters</code>, <code>ExplainCluster</code></td><td>The tools to <a href="#look-closer">look closer</a>. <code>use_model</code> asks the language model</td></tr>
+<tr><td><code>PlanLabelling</code>, <code>StartLabelling</code>, <code>ChangeLabelling</code>, <code>ListLabellings</code>, <code>DeleteLabelling</code></td><td>The <a href="#labels-by-a-language-model">labels</a>: the number of calls, the start with <code>max_calls</code>, stop and go on, how far each is</td></tr>
 <tr><td><code>FindClusters</code></td><td>The patterns of documents you name</td></tr>
 <tr><td><code>ChangePin</code>, <code>ReadPattern</code></td><td>Takes documents out of a pin or back in, and reads a pinned pattern</td></tr>
 </tbody>
 </table>
 
 <h2 id="who-may-do-what">Who may do what</h2>
-<p>Whoever may read the workspace may look at clusters, and may ask the language model about them when there is one. Pinning, unpinning and reading a pattern need the right to edit the ontology, because the first pin adds the class to it.</p>
+<p>Whoever may read the workspace may look at clusters, and may ask the language model about them when there is one. Pinning, unpinning and reading a pattern need the right to edit the ontology, because the first pin adds the class to it. So does labelling, because it makes many calls.</p>
 
 <h2 id="many-documents">Many documents</h2>
 <p>These are times on one machine with four cores and Postgres. The million documents are made up: 3,000 kinds of error report, and 30% notes that are like nothing else, which is the slow case.</p>

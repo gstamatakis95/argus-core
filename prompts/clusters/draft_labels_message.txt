@@ -1,0 +1,5 @@
+Sort by: {by}
+Labels wanted: {many}
+
+A sample of the documents:
+{documents}

@@ -33,8 +33,9 @@ func TestCommandLine(t *testing.T) {
 	for got, want := range map[string]string{
 		names(&options{quick: true}): "saas insurance knowledge references clusters taxonomies records " +
 			"search alignment agents",
-		names(&options{model: true}):           "saas insurance temporal dates agents",
-		names(&options{}, "public"):            "subjects dialogre redocred text2kg sgd llms4ol scope picks locomo",
+		names(&options{model: true}): "saas insurance temporal dates agents",
+		names(&options{}, "public"): "subjects labels dialogre redocred text2kg sgd llms4ol scope picks " +
+			"locomo",
 		names(&options{quick: true}, "review"): "review",
 		names(&options{}, "nope"):              "error",
 		names(&options{model: true}, "review"): "error",

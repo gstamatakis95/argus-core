@@ -5,6 +5,10 @@
 // Reading clusters writes nothing to the graph, however often the settings of the view change. Pinning a cluster keeps
 // it: it becomes an entity of the graph, with the documents as its evidence, and new documents that fit are added.
 //
+// A language model can also label every document, by what it is about or by anything a person names (StartLabelling). The
+// labels are one more thing that topics can come from. That is one call for some documents each, so it never starts by
+// itself, and it stops at a number of calls.
+//
 // The service needs no language model. Topics are found with the embedding model when one is set up, and from the words
 // of the documents when none is. A language model is an extra: names for topics are off until somebody turns them on, and
 // the other calls ask it only when use_model is set. Without it they answer from what can be counted and measured. A
@@ -52,8 +56,18 @@ service ClustersService {
   // or join from one number to the next.
   rpc GetClusterLevels(GetClusterLevelsRequest) returns (ClusterLevels);
   // ListClusterSources says what the documents of a namespace can be grouped by: their meaning, their words, a field
-  // they carry, or the subjects of a taxonomy.
+  // they carry, the subjects of a taxonomy, or labels that a language model gave them.
   rpc ListClusterSources(ListClusterSourcesRequest) returns (ListClusterSourcesResponse);
+  // PlanLabelling says how many calls of a language model it takes to label the documents. It calls none.
+  rpc PlanLabelling(PlanLabellingRequest) returns (LabellingPlan);
+  // StartLabelling has a language model give every document a label, in the background.
+  rpc StartLabelling(StartLabellingRequest) returns (Labelling);
+  // ChangeLabelling stops a labelling, or has it go on with what is not labelled yet, such as new documents.
+  rpc ChangeLabelling(ChangeLabellingRequest) returns (Labelling);
+  // DeleteLabelling forgets a labelling with its labels. The documents stay as they are.
+  rpc DeleteLabelling(DeleteLabellingRequest) returns (DeleteLabellingResponse);
+  // ListLabellings lists them, the newest first.
+  rpc ListLabellings(ListLabellingsRequest) returns (ListLabellingsResponse);
 }
 
 // Kind is the level of a cluster.
@@ -71,6 +85,7 @@ enum By {
   BY_WORDS = 2;        // the words that documents share. Needs no model
   BY_FIELD = 3;        // the values of a field that documents carry, such as a severity. Needs no model
   BY_SUBJECT = 4;      // the subjects of a taxonomy that documents are filed under
+  BY_LABEL = 5;        // the labels that a language model gave them, see StartLabelling
 }
 
 // View is how the documents are grouped.
@@ -86,7 +101,7 @@ message View {
 
 // Inside is one value of a field, or one subject with all that are below it.
 message Inside {
-  By by = 1;         // BY_FIELD or BY_SUBJECT
+  By by = 1;         // BY_FIELD, BY_SUBJECT or BY_LABEL
   string of = 2;
   string label = 3;  // the label of a topic. Empty for the documents that have none
 }
@@ -114,6 +129,78 @@ message Choice {
   int32 groups = 4;   // how many different values or subjects. For a field, those of some documents
   int32 levels = 5;   // how many levels the tree has, 0 when there is none
   double share = 6;   // the part of the documents that has a value or a subject, from 0 to 1
+}
+
+message PlanLabellingRequest {
+  argus.common.v1.Scope scope = 1;
+  bool every_document = 2;  // as in StartLabellingRequest
+}
+
+message LabellingPlan {
+  int32 documents = 1;
+  int32 texts = 2;     // the texts that would be read, one of each wording
+  int32 calls = 3;     // the calls that takes, about
+  string missing = 4;  // why it cannot start here, empty when it can
+}
+
+message StartLabellingRequest {
+  argus.common.v1.Scope scope = 1;
+  // criterion is what to label by, in your own words, such as "root cause" or "which team has to act". Empty for what
+  // the documents are about. At most 300 characters.
+  string criterion = 2;
+  int32 groups = 3;            // about how many groups you want, at most 100. 0 for as many as fit
+  repeated string labels = 4;  // labels to start with, at most 100. Others are added where none of them fits
+  // every_document labels each document by itself. Else one document is read of each wording, and the others that say
+  // the same but for names and numbers get its label. Set it when a name or a number decides, such as a country.
+  bool every_document = 5;
+  int32 max_calls = 6;  // the most calls of a language model, at most 10000. Required
+  argus.common.v1.Author author = 7;
+}
+
+message ChangeLabellingRequest {
+  argus.common.v1.Scope scope = 1;
+  string id = 2;
+  bool stop = 3;
+  int32 more_calls = 4;  // to go on: how many calls it may make from now on
+}
+
+message DeleteLabellingRequest {
+  argus.common.v1.Scope scope = 1;
+  string id = 2;
+}
+
+message DeleteLabellingResponse {}
+
+message ListLabellingsRequest {
+  argus.common.v1.Scope scope = 1;
+}
+
+message ListLabellingsResponse {
+  repeated Labelling labellings = 1;
+}
+
+// Labelling is one way in which a language model labelled the documents. Its id goes into View.of with BY_LABEL.
+message Labelling {
+  string id = 1;
+  string criterion = 2;
+  int32 groups = 3;
+  bool every_document = 4;
+  int32 max_calls = 5;
+  int32 calls = 6;   // made so far
+  int32 texts = 7;   // that have been read
+  int32 left = 8;    // still to be read, as of the last look at the documents
+  int32 labels = 9;  // the groups, with those put together counted as one
+  LabellingState state = 10;
+  string note = 11;  // why it does not go on, when something went wrong
+  argus.common.v1.Author author = 12;
+  google.protobuf.Timestamp created_at = 13;
+}
+
+enum LabellingState {
+  LABELLING_STATE_UNSPECIFIED = 0;
+  LABELLING_STATE_RUNNING = 1;
+  LABELLING_STATE_DONE = 2;     // all documents there were have been read
+  LABELLING_STATE_STOPPED = 3;  // by a person, by the most calls, or because the model did not answer
 }
 
 // Measures say how good a cluster is. All distances go from 0, the same, to 1, nothing in common. Those of patterns are
