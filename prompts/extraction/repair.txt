@@ -1,0 +1,7 @@
+A fact was read from a sentence, but the property it was given does not exist in the ontology, or is meant for other kinds
+of things. You see the sentence, the fact as it was read, and what it would say with each of the properties that fit the
+kinds of its two ends.
+
+Answer with the number of the option that says what the sentence says. Mind the direction: an option can name the two
+ends the other way round. An option that says more than the sentence, less in a way that misleads, or something merely
+related is wrong. When no option is right, answer -1. That is a good answer, because the fact is then kept as it was read.

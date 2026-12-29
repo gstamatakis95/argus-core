@@ -1,0 +1,3 @@
+These properties of the schema are the closest to this text, with what they mean. Compare each statement with them first.
+The other properties of the schema are allowed as well when one of them says it better:
+{properties}

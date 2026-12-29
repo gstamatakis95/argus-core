@@ -29,6 +29,14 @@ func stepPrompt(ctx context.Context, step string) guidance.Prompt {
 		p.System, p.Message = prompts.Text("extraction/choose_parent"), prompts.Form("extraction/choose_parent_message")
 	case "taxonomy":
 		p.System, p.Message = prompts.Text("extraction/taxonomy"), prompts.Form("extraction/taxonomy_message")
+	case "graft":
+		p.System, p.Message = prompts.Text("extraction/graft"), prompts.Form("extraction/graft_message")
+	case "questions":
+		p.System, p.Message = prompts.Text("extraction/questions"), prompts.Form("extraction/questions_message")
+		part = guidance.Facts
+	case "repair":
+		p.System, p.Message = prompts.Text("extraction/repair"), prompts.Form("extraction/repair_message")
+		part = guidance.Facts
 	case "curate":
 		p.System, p.Message = prompts.Text("extraction/curate"), prompts.Form("extraction/curate_message")
 	case "cluster":
@@ -49,8 +57,9 @@ func standardLines(ctx context.Context, p *guidance.Part) string {
 	return ""
 }
 
-// extractSystem is the instructions for reading a text against an ontology. With timed it also reads when a fact held.
-func extractSystem(ctx context.Context, s *SchemaView, timed bool) string {
+// extractSystem is the instructions for reading a text against an ontology. With timed it also reads when a fact held,
+// and with brief the properties are only named.
+func extractSystem(ctx context.Context, s *SchemaView, timed, brief bool) string {
 	mode, tr := prompts.Text("extraction/open"), ""
 	if s.Closed {
 		mode = prompts.Text("extraction/closed")
@@ -59,7 +68,7 @@ func extractSystem(ctx context.Context, s *SchemaView, timed bool) string {
 		tr = prompts.Text("extraction/time") + "\n"
 	}
 	system := prompts.Fill("extraction/extract", "facts", standardLines(ctx, guidance.Facts), "entities",
-		standardLines(ctx, guidance.Entities), "time", tr, "mode", mode, "schema", schemaText(s))
+		standardLines(ctx, guidance.Entities), "time", tr, "mode", mode, "schema", schemaText(s, brief))
 	return guidance.Add(ctx, system, guidance.Facts, guidance.Entities)
 }
 
@@ -86,9 +95,10 @@ func (s *Service) Prompt(ctx context.Context, step string) (guidance.Prompt, err
 	if err != nil {
 		return guidance.Prompt{}, err
 	}
+	brief := false
 	if m, ok := be.(*Model); ok {
-		timed = m.cfg.ValidTime
+		timed, brief = m.cfg.ValidTime, m.short(view)
 	}
-	return guidance.Prompt{System: extractSystem(ctx, view, timed),
+	return guidance.Prompt{System: extractSystem(ctx, view, timed, brief),
 		Message: prompts.Form("extraction/extract_message")}, nil
 }

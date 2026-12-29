@@ -37,6 +37,7 @@ type ProfileParams struct {
 	MinUses         int     `json:"min_uses"`
 	SplitSides      bool    `json:"split_sides"`
 	SecondReading   bool    `json:"second_reading"`
+	WholeTree       bool    `json:"propose_tree"`
 }
 
 // DefaultProfileParams are the tuned ones.
@@ -78,7 +79,8 @@ func newProfiler(in DiscoveryInput, pp ProfileParams) *profiler {
 		MinInstances: pp.MinInstances, MinDocs: pp.MinDocs, MinPairs: pp.MinPairs, LinkPairs: pp.LinkPairs,
 		SynContainment: pp.SynContainment, CoverShare: pp.CoverShare,
 		PairOverlap: pp.PairOverlap, FunctionalShare: pp.FunctionalShare,
-		MaxPasses: pp.MaxPasses, EmbedNeighbours: pp.EmbedNeighbours, AutoApply: in.AutoApply, Views: 1})}
+		MaxPasses: pp.MaxPasses, EmbedNeighbours: pp.EmbedNeighbours, WholeTree: pp.WholeTree,
+		AutoApply: in.AutoApply, Views: 1})}
 }
 
 // Run reads the documents twice, proposes the change set and, with auto-apply, applies it.

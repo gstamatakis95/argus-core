@@ -83,6 +83,11 @@ func (m *Model) ChooseParent(ctx context.Context, c extraction.ConceptCard, amon
 	return m.Model.ChooseParent(m.vote(ctx, 0), c, among)
 }
 
+// Repair picks the property that says what a fact's sentence says.
+func (m *Model) Repair(ctx context.Context, f *extraction.RawFact, options []string) (int, error) {
+	return m.Model.Repair(m.vote(ctx, 0), f, options)
+}
+
 // Verify checks a fact against its span.
 func (m *Model) Verify(ctx context.Context, f *extraction.RawFact, span string) (bool, float64, error) {
 	return m.Model.Verify(m.vote(ctx, 0), f, span)

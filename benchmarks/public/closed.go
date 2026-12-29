@@ -227,6 +227,7 @@ func closedOne(ctx context.Context, env *pipeline.Env, s *Schema, d *Doc, be ext
 	if err != nil {
 		return nil, err
 	}
+	w.Solved = s.Solved
 	p := extraction.DefaultPopParams()
 	p.AuditRate, p.AuditRateCold = 0, 0
 	if _, err := w.Populate(be, p, []string{id}); err != nil {

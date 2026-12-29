@@ -609,6 +609,7 @@ func (d *Discovery) hierarchy(ctx context.Context) {
 	}
 	d.coverRule(get)
 	d.headRule(get)
+	d.proposedTree(ctx, get)
 	d.pickParents(ctx, get)
 }
 

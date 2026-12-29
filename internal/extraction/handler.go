@@ -196,6 +196,11 @@ func (s *Service) Preview(ctx context.Context, r *connect.Request[extractionv1.P
 	if err != nil {
 		return nil, err
 	}
+	if showsExamples(be) {
+		if view.Solved, err = approvedExamples(ctx, b.k, o); err != nil {
+			return nil, err
+		}
+	}
 	dx, err := ExtractDocument(ctx, docs, be, id, view)
 	if errors.Is(err, ErrNotFound) {
 		return nil, connect.NewError(connect.CodeNotFound, err)

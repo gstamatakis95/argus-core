@@ -55,7 +55,7 @@ function Rules() {
 
 // What each model step does, for people.
 const STEP = { extract: "Reading a text", cluster: "Grouping names", canon_types: "Sorting kinds of things", canon_preds: "Sorting relations", define: "Writing a definition", same_concept: "Comparing two classes or properties",
-  choose_parent: "Choosing a parent class", taxonomy: "Arranging classes", curate: "Editing the ontology on request", contradict: "Comparing two facts", summarize: "Writing a summary", answer: "Answering a question", reflect: "Reflecting on a question", document: "Writing a document" }
+  choose_parent: "Choosing a parent class", taxonomy: "Arranging classes", questions: "Asking what a text answers", repair: "Finding a better property", curate: "Editing the ontology on request", contradict: "Comparing two facts", summarize: "Writing a summary", answer: "Answering a question", reflect: "Reflecting on a question", document: "Writing a document" }
 
 // A prompt with what people say in it marked.
 function Marked({ text, said }) {

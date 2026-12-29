@@ -23,7 +23,7 @@ func (w *jobWorld) taught() string {
 	if err != nil {
 		w.t.Fatal(err)
 	}
-	return schemaText(v)
+	return schemaText(v, false)
 }
 
 // rule keeps one more rule.

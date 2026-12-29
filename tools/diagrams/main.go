@@ -64,6 +64,8 @@ var book = draw.Book{
 	"algorithm-steps":    {Wide: algorithmSteps, Phone: algorithmStepsPhone},
 	"algorithm-decides":  {Wide: algorithmDecides, Phone: algorithmDecidesPhone},
 	"profile":            {Wide: profileDiagram, Phone: profileDiagramPhone},
+	"reading-help":       {Wide: readingDiagram, Phone: readingDiagramPhone},
+	"tree-blocks":        {Wide: blocksDiagram, Phone: blocksDiagramPhone},
 	"layers":             {Wide: layers, Phone: layersPhone},
 	"entries-load":       {Wide: entriesLoad, Phone: entriesLoadPhone},
 	"ref-kinds":          {Wide: refKinds, Phone: refKindsPhone},
