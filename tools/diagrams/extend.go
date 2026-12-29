@@ -28,7 +28,7 @@ var extensions = []struct {
 	{draw.People, "Choose it in the settings", [][2]string{
 		{"Models", "for all steps, or for one"},
 		{"Cost", "budgets, limits, prices"},
-		{"Algorithms", "eleven steps and their numbers"},
+		{"Algorithms", "fifteen steps and their numbers"},
 		{"Prompts and guidance", "your words, your files"},
 		{"Search and answers", "how they rank and read"},
 		{"Review", "what waits for a person"},

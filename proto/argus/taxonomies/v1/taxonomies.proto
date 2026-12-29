@@ -1,0 +1,410 @@
+// Taxonomies: trees of subjects, from broad to narrow, with the documents that are about each subject. A taxonomy says
+// what documents are about. What kinds of things exist and how they relate is the ontology's part (RegistryService).
+//
+// A taxonomy is drafted from the documents, brought in from a file or started empty. New documents are filed as they
+// arrive, and argus suggests small changes to the tree. It makes such a change by itself only where no person has
+// touched the subjects, and what a person did is never changed without asking.
+//
+// The service needs no language model. When one may be used, the settings can have it draft, name, file and judge
+// (algorithms taxonomy_build, taxonomy_names, taxonomy_filing and taxonomy_upkeep), and AskForChanges asks it.
+syntax = "proto3";
+
+package argus.taxonomies.v1;
+
+import "argus/common/v1/common.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/taxonomies/v1;taxonomiesv1";
+
+service TaxonomiesService {
+  // ListTaxonomies lists the taxonomies of a namespace.
+  rpc ListTaxonomies(ListTaxonomiesRequest) returns (ListTaxonomiesResponse);
+  // CreateTaxonomy starts a taxonomy. One that is drafted from the documents is ready after a while.
+  rpc CreateTaxonomy(CreateTaxonomyRequest) returns (Taxonomy);
+  // GetTaxonomy reads a taxonomy with its subjects, its measures and how far the filing is.
+  rpc GetTaxonomy(GetTaxonomyRequest) returns (Taxonomy);
+  // UpdateTaxonomy changes the name, the purpose and how a taxonomy is kept.
+  rpc UpdateTaxonomy(UpdateTaxonomyRequest) returns (Taxonomy);
+  // DeleteTaxonomy removes a taxonomy with everything in it, and takes it out of the graph.
+  rpc DeleteTaxonomy(DeleteTaxonomyRequest) returns (DeleteTaxonomyResponse);
+  // GetSubject reads one subject with a page of its documents. Without an id it reads what fits no subject.
+  rpc GetSubject(GetSubjectRequest) returns (GetSubjectResponse);
+  // GetDocumentSubjects lists the subjects that a document is filed under, in every taxonomy.
+  rpc GetDocumentSubjects(GetDocumentSubjectsRequest) returns (GetDocumentSubjectsResponse);
+  // ChangeTaxonomy changes the tree: all steps or none. With preview it only says what the tree would be.
+  rpc ChangeTaxonomy(ChangeTaxonomyRequest) returns (ChangeTaxonomyResponse);
+  // PlaceDocument puts a document under a subject or keeps it out, whatever argus finds. It holds for later versions.
+  rpc PlaceDocument(PlaceDocumentRequest) returns (PlaceDocumentResponse);
+  // ListSuggestions lists the changes that wait for a person, and with decided those that were decided.
+  rpc ListSuggestions(ListSuggestionsRequest) returns (ListSuggestionsResponse);
+  // DecideSuggestion makes a suggested change, or turns it down for good.
+  rpc DecideSuggestion(DecideSuggestionRequest) returns (DecideSuggestionResponse);
+  // AskForChanges looks for changes now. The kinds that need a language model fail with FAILED_PRECONDITION without one.
+  rpc AskForChanges(AskForChangesRequest) returns (ListSuggestionsResponse);
+  // ListChanges lists who changed the tree and how, the last change first.
+  rpc ListChanges(ListChangesRequest) returns (ListChangesResponse);
+  // UndoChange takes a change back.
+  rpc UndoChange(UndoChangeRequest) returns (UndoChangeResponse);
+  // ExportTaxonomy writes a taxonomy as a file.
+  rpc ExportTaxonomy(ExportTaxonomyRequest) returns (ExportTaxonomyResponse);
+}
+
+// Upkeep says what argus does with the changes it finds.
+enum Upkeep {
+  UPKEEP_UNSPECIFIED = 0;
+  UPKEEP_AUTO = 1;  // makes them where no person touched the subjects, and suggests the others. The standard
+  UPKEEP_ASK = 2;   // suggests all of them
+  UPKEEP_OFF = 3;   // looks for none. New documents are still filed
+}
+
+// State is what a taxonomy is doing.
+enum State {
+  STATE_UNSPECIFIED = 0;
+  STATE_DRAFTING = 1;  // the tree is being drafted from the documents
+  STATE_FILING = 2;    // documents are being filed
+  STATE_READY = 3;
+  STATE_FAILED = 4;    // the draft failed, note says why
+}
+
+// Format is a file format of a taxonomy.
+enum Format {
+  FORMAT_UNSPECIFIED = 0;
+  FORMAT_SKOS = 1;  // SKOS in Turtle, which other taxonomy tools read
+  FORMAT_CSV = 2;   // one line per subject: id, subject, broader, definition, other names
+}
+
+// Taxonomy is a tree of subjects.
+message Taxonomy {
+  string id = 1;
+  string name = 2;
+  string purpose = 3;  // what it is for, in the words of the people who use it
+  int32 depth = 4;     // the most levels that argus makes
+  Upkeep upkeep = 5;
+  bool in_graph = 6;   // the subjects are entities of the graph
+  State state = 7;
+  string note = 8;
+  int32 documents = 9;             // the documents that were looked at
+  int32 filed = 10;                // those with a subject
+  repeated Subject subjects = 11;  // every parent before its children. Empty in ListTaxonomies
+  Measures measures = 12;
+  int32 suggestions = 13;          // the changes that wait for a person
+  argus.common.v1.Author author = 14;
+  google.protobuf.Timestamp created_at = 15;
+  int32 subject_count = 16;
+  repeated string periods = 17;    // the first day of each period that Subject.per_period counts, the oldest first
+  Every every = 18;                // how long the periods are
+  repeated Overlap overlaps = 19;  // the subjects beside each other that share documents, the most first
+}
+
+// Every is a length of time.
+enum Every {
+  EVERY_UNSPECIFIED = 0;
+  EVERY_DAY = 1;
+  EVERY_WEEK = 2;
+  EVERY_MONTH = 3;
+  EVERY_QUARTER = 4;
+  EVERY_YEAR = 5;
+}
+
+// Overlap is two subjects with the same parent that have documents in common.
+message Overlap {
+  string a = 1;
+  string b = 2;
+  int32 documents = 3;
+}
+
+// Word is a word that a subject is found by.
+message Word {
+  string text = 1;
+  double weight = 2;  // how much it says, compared with the word that says the most, which has 1
+}
+
+// Subject is one node of the tree.
+message Subject {
+  string id = 1;
+  string parent_id = 2;  // empty at the top
+  string label = 3;
+  repeated string other_names = 4;
+  string definition = 5;
+  repeated Word words = 6;    // the words that say most about it
+  int32 documents = 7;        // filed right here
+  int32 documents_below = 8;  // here or further down, each document once
+  bool by_person = 9;         // a person made it or changed it, so argus only suggests changes to it
+  argus.common.v1.Author author = 10;
+  string entity_id = 11;      // the entity that stands for it in the graph
+  repeated string without_words = 12;  // words that say nothing about it, as people decided
+  repeated int32 per_period = 13;      // documents_below by the day they are about, for each of Taxonomy.periods
+}
+
+// Measures say how good a tree is as a whole. All are counted, no model is asked.
+message Measures {
+  double filed = 1;           // the share of the documents that have a subject
+  double in_many = 2;         // the share of the filed documents that are under more than one top subject
+  double repeats = 3;         // the share of the subjects whose name only repeats the one above
+  double single_child = 4;    // the share of the subjects with narrower ones that have only one
+  double largest = 5;         // the share of the filed documents in the largest top subject
+  int32 levels = 6;
+}
+
+// Step is one step of a change to the tree.
+message Step {
+  oneof step {
+    AddSubject add = 1;
+    EditSubject edit = 2;
+    MoveSubject move = 3;
+    MergeSubjects merge = 4;
+    RemoveSubject remove = 5;
+  }
+}
+
+message AddSubject {
+  string label = 1;
+  string parent_id = 2;             // empty for the top. "new:<label>" names a subject that an earlier step adds
+  string definition = 3;
+  repeated string other_names = 4;
+  repeated string learn_from = 5;   // documents whose words tell what it is about
+}
+
+// EditSubject changes the fields that are set.
+message EditSubject {
+  string id = 1;
+  optional string label = 2;
+  optional string definition = 3;
+  repeated string other_names = 4;
+  bool set_other_names = 5;  // other_names replaces the names there are, also when it is empty
+  repeated string without_words = 6;  // words that say nothing about it, whatever its documents have
+  bool set_without_words = 7;         // without_words replaces the words there are, also when it is empty
+}
+
+message MoveSubject {
+  string id = 1;
+  string parent_id = 2;  // empty for the top
+}
+
+// MergeSubjects makes several subjects one. The others are gone, their names stay as other names.
+message MergeSubjects {
+  repeated string ids = 1;
+  string into = 2;
+}
+
+// RemoveSubject removes a subject. What was under it moves up.
+message RemoveSubject {
+  string id = 1;
+}
+
+// Document is a document under a subject.
+message Document {
+  string id = 1;
+  string title = 2;
+  string date = 3;
+  string quote = 4;  // the part that says so
+  int32 start = 5;   // where it is, in characters
+  int32 end = 6;
+  double score = 7;
+  By by = 8;
+}
+
+// By says who filed a document.
+enum By {
+  BY_UNSPECIFIED = 0;
+  BY_WORDS = 1;
+  BY_MODEL = 2;
+  BY_PERSON = 3;
+}
+
+// Suggestion is a change that argus, a model or a person suggests.
+message Suggestion {
+  string id = 1;
+  string taxonomy_id = 2;
+  string title = 3;   // the change in a sentence
+  string reason = 4;
+  repeated Step steps = 5;
+  string status = 6;  // open, accepted or rejected
+  bool by_model = 7;
+  google.protobuf.Timestamp created_at = 8;
+  string decided_by = 9;
+}
+
+// Change is something that was done to the tree.
+message Change {
+  string id = 1;
+  string title = 2;
+  string reason = 3;
+  argus.common.v1.Author author = 4;
+  google.protobuf.Timestamp created_at = 5;
+  string undone_by = 6;
+}
+
+message ListTaxonomiesRequest {
+  argus.common.v1.Scope scope = 1;
+}
+
+message ListTaxonomiesResponse {
+  repeated Taxonomy taxonomies = 1;
+  bool model = 2;         // a language model may be asked here
+  string why_no_model = 3;
+}
+
+message CreateTaxonomyRequest {
+  argus.common.v1.Scope scope = 1;
+  string name = 2;
+  string purpose = 3;
+  int32 depth = 4;     // 1 to 6, 0 for the standard, 3
+  Upkeep upkeep = 5;
+  bool empty = 6;      // start with no subjects instead of a draft from the documents
+  string content = 7;  // start with the subjects of this file
+  Format format = 8;   // of content
+  argus.common.v1.Author author = 9;
+}
+
+message GetTaxonomyRequest {
+  argus.common.v1.Scope scope = 1;
+  string id = 2;
+}
+
+message UpdateTaxonomyRequest {
+  argus.common.v1.Scope scope = 1;
+  string id = 2;
+  optional string name = 3;
+  optional string purpose = 4;
+  optional int32 depth = 5;
+  Upkeep upkeep = 6;
+  optional bool in_graph = 7;
+  argus.common.v1.Author author = 8;
+}
+
+message DeleteTaxonomyRequest {
+  argus.common.v1.Scope scope = 1;
+  string id = 2;
+  argus.common.v1.Author author = 3;
+}
+
+message DeleteTaxonomyResponse {}
+
+message GetSubjectRequest {
+  argus.common.v1.Scope scope = 1;
+  string taxonomy_id = 2;
+  string subject_id = 3;
+  int32 offset = 4;
+  int32 limit = 5;   // 0 for 50, at most 200
+  bool below = 6;    // also the documents further down
+}
+
+message GetSubjectResponse {
+  Subject subject = 1;
+  repeated Document documents = 2;
+  int32 total = 3;
+}
+
+message GetDocumentSubjectsRequest {
+  argus.common.v1.Scope scope = 1;
+  string document_id = 2;
+}
+
+message GetDocumentSubjectsResponse {
+  message Filed {
+    string taxonomy_id = 1;
+    string taxonomy = 2;
+    string subject_id = 3;
+    repeated string path = 4;  // the labels from the top down
+    By by = 5;
+  }
+  repeated Filed filed = 1;
+}
+
+message ChangeTaxonomyRequest {
+  argus.common.v1.Scope scope = 1;
+  string id = 2;
+  repeated Step steps = 3;
+  string reason = 4;
+  bool preview = 5;
+  argus.common.v1.Author author = 6;
+}
+
+message ChangeTaxonomyResponse {
+  Taxonomy taxonomy = 1;
+  string change_id = 2;  // for UndoChange, empty for a preview
+  string title = 3;
+}
+
+message PlaceDocumentRequest {
+  argus.common.v1.Scope scope = 1;
+  string taxonomy_id = 2;
+  string subject_id = 3;
+  string document_id = 4;
+  bool out = 5;    // keep it out instead
+  bool clear = 6;  // let argus decide again
+  argus.common.v1.Author author = 7;
+  string from_subject_id = 8;  // take it out of this subject in the same change
+}
+
+message PlaceDocumentResponse {
+  string change_id = 1;
+}
+
+message ListSuggestionsRequest {
+  argus.common.v1.Scope scope = 1;
+  string taxonomy_id = 2;
+  bool decided = 3;
+}
+
+message ListSuggestionsResponse {
+  repeated Suggestion suggestions = 1;
+}
+
+message DecideSuggestionRequest {
+  argus.common.v1.Scope scope = 1;
+  string id = 2;
+  bool accept = 3;
+  argus.common.v1.Author author = 4;
+}
+
+message DecideSuggestionResponse {
+  string change_id = 1;  // of an accepted one
+}
+
+message AskForChangesRequest {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    KIND_COUNTS = 1;   // what the documents say: too many in one place, too alike, fits nowhere. Needs no model
+    KIND_CHECK = 2;    // a model reads the tree and points out what is wrong
+    KIND_NAMES = 3;    // a model writes better names, definitions and other names
+    KIND_REQUEST = 4;  // a model turns the request into changes
+  }
+  argus.common.v1.Scope scope = 1;
+  string taxonomy_id = 2;
+  Kind kind = 3;
+  string request = 4;     // in own words, for KIND_REQUEST
+  string subject_id = 5;  // look only at this subject and what is under it
+  argus.common.v1.Models models = 6;  // the step is "subjects"
+}
+
+message ListChangesRequest {
+  argus.common.v1.Scope scope = 1;
+  string taxonomy_id = 2;
+  int32 limit = 3;  // 0 for 50
+}
+
+message ListChangesResponse {
+  repeated Change changes = 1;
+}
+
+message UndoChangeRequest {
+  argus.common.v1.Scope scope = 1;
+  string id = 2;
+  argus.common.v1.Author author = 3;
+}
+
+message UndoChangeResponse {}
+
+message ExportTaxonomyRequest {
+  argus.common.v1.Scope scope = 1;
+  string id = 2;
+  Format format = 3;
+}
+
+message ExportTaxonomyResponse {
+  string content = 1;
+  string file_name = 2;
+  string media_type = 3;
+}

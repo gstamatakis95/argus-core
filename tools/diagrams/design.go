@@ -20,7 +20,7 @@ var screenJobs = []struct {
 		{"Quality", "how far you are"}, {"History", "who changed what"}}},
 	{"Find an answer", draw.Agent, [][2]string{
 		{"Ask", "in plain words"}, {"Entities, Facts", "every single thing"},
-		{"Graph, Timeline", "in pictures"}, {"Clusters, Live documents", "groups and pages"}}},
+		{"Graph, Timeline", "in pictures"}, {"Clusters, Taxonomies", "groups and subjects"}}},
 	{"Shape the ontology", draw.Store, [][2]string{
 		{"Map, Glossary", "the kinds and links"}, {"Merge", "two that are one"},
 		{"Standards", "words of others"}, {"Proposals", "talked over first"}}},
@@ -31,12 +31,12 @@ var screenJobs = []struct {
 
 // screens is the map of the workbench.
 func screens() *canvas {
-	c := draw.New(960, 442, "The screens of the workbench, by the job you came to do")
+	c := draw.New(960, 514, "The screens of the workbench, by the job you came to do")
 	for i, g := range screenJobs {
 		x := 20 + float64(i)*186
-		c.Area(x, 30, 176, 392, g.job)
+		c.Area(x, 30, 176, 464, g.job)
 		for j, s := range g.screens {
-			c.Box(x+8, 74+float64(j)*86, 160, 78, g.tone, s[0], s[1])
+			c.Box(x+8, 74+float64(j)*104, 160, 96, g.tone, s[0], s[1])
 		}
 	}
 	return c
