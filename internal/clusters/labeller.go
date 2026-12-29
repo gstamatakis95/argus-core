@@ -92,6 +92,9 @@ type labeller interface {
 	Sort(ctx context.Context, w wanted, labels []tag, texts []string) (map[int]choice, error)
 	// Tidy puts labels together that say nearly the same, or that are kinds of one thing.
 	Tidy(ctx context.Context, w wanted, labels []tag, documents []int) ([]bundle, error)
+	// Fold gives each small label the number of the closest one that stays. One that is close to none is not in the
+	// answer.
+	Fold(ctx context.Context, w wanted, labels, small []tag) (map[int]int, error)
 }
 
 // labellers are the algorithms that do it. All of them ask a language model.
@@ -222,6 +225,37 @@ func (m modelLabeller) Tidy(ctx context.Context, w wanted, labels []tag, documen
 		answer: map[string]any{"groups": listOf(map[string]any{"name": aText, "about": aText,
 			"labels": numbers})}}, &out)
 	return out.Groups, err
+}
+
+// Fold makes one call.
+func (m modelLabeller) Fold(ctx context.Context, w wanted, labels, small []tag) (map[int]int, error) {
+	var parts [2]string
+	for n, list := range [][]tag{labels, small} {
+		all := make([]numberedTag, len(list))
+		for i, l := range list {
+			all[i] = numberedTag{Number: i + 1, tag: l}
+		}
+		var err error
+		if parts[n], err = lines(all); err != nil {
+			return nil, err
+		}
+	}
+	var out struct {
+		Labels []struct {
+			Number int `json:"number"`
+			Under  int `json:"under"`
+		} `json:"labels"`
+	}
+	err := ask(ctx, m.gen, question{step: DraftStep, system: prompts.Text("clusters/fold_labels"),
+		text:   prompts.Fill("clusters/fold_labels_message", "by", w.asked(), "labels", parts[0], "small", parts[1]),
+		answer: map[string]any{"labels": listOf(map[string]any{"number": aNumber, "under": aNumber})}}, &out)
+	under := map[int]int{}
+	for _, l := range out.Labels {
+		if l.Number >= 1 && l.Number <= len(small) && l.Under >= 1 && l.Under <= len(labels) {
+			under[l.Number-1] = l.Under
+		}
+	}
+	return under, err
 }
 
 // cut brings a label to the size that is kept.

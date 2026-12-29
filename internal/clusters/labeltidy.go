@@ -48,7 +48,7 @@ func (x *labelRun) tidy(ctx context.Context) error {
 const foldAt = 40
 
 // fold brings the labels closer to the number that a person wants. Where a model leaves many more, the largest stay
-// and each of the others is put under the one of them that fits, as a document would be. One that fits none stays.
+// and each of the others is put under the closest of them. One that has nothing to do with any stays.
 func (x *labelRun) fold(ctx context.Context, all []bundle, shown []pooled, documents []int) ([]bundle, error) {
 	tops := topsOf(all, shown)
 	if x.w.Groups == 0 || len(tops) <= x.w.Groups+x.w.Groups/4 {
@@ -70,19 +70,19 @@ func (x *labelRun) fold(ctx context.Context, all []bundle, shown []pooled, docum
 		labels[i] = b.tag
 	}
 	for some := range slices.Chunk(rest, foldAt) {
-		texts := make([]string, len(some))
+		small := make([]tag, len(some))
 		for i, b := range some {
-			texts[i] = b.Name + "\n" + b.About
+			small[i] = b.tag
 		}
 		if err := x.spend(); err != nil {
 			return nil, err
 		}
-		found, err := x.how.Sort(ctx, x.w, labels, texts)
+		found, err := x.how.Fold(ctx, x.w, labels, small)
 		if err != nil {
 			return nil, err
 		}
 		for i, b := range some {
-			if to := found[i].Label; to > 0 {
+			if to := found[i]; to > 0 {
 				kept[to-1].Labels = append(kept[to-1].Labels, b.Labels...)
 			} else {
 				alone = append(alone, b)

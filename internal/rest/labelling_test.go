@@ -46,6 +46,9 @@ func (m *tagger) Generate(_ context.Context, q *gatewayv1.GenerateRequest) (*gat
 	switch {
 	case strings.Contains(text, "A sample of the documents"):
 		v = map[string]any{"labels": m.drafts()}
+	case strings.Contains(text, "The small labels:"):
+		v = map[string]any{"labels": []any{map[string]any{"number": 1, "under": 1},
+			map[string]any{"number": 2, "under": 0}, map[string]any{"number": 9, "under": 1}}}
 	case strings.HasPrefix(text, "Sorted by"):
 		if err := json.Unmarshal([]byte(m.tidy), &v); err != nil {
 			return nil, err
@@ -206,8 +209,8 @@ func TestLabelsAsManyAsWanted(t *testing.T) {
 	d, srv := serve(t)
 	l := client{t: t, d: d, srv: srv}
 	l.tickets()
-	l.tags(&tagger{words: map[string]string{"Access": "Wrong password", "ackup": "Disk full", "Parking": "No room",
-		"Disk full": "Wrong password"}, tidy: `{"groups":[]}`})
+	l.tags(&tagger{words: map[string]string{"Access": "Wrong password", "ackup": "Disk full", "Parking": "No room"},
+		tidy: `{"groups":[]}`})
 	x := l.labels(l.starts(`{"groups":1,"everyDocument":true,"maxCalls":9}`).Id)
 	l.want(x.State == pb.LabellingState_LABELLING_STATE_DONE, "%v", x)
 	top := l.clusters(fmt.Sprintf(`{"by":"BY_LABEL","of":%q}`, x.Id))
