@@ -165,7 +165,7 @@ func TestLabelDocuments(t *testing.T) {
 	d, srv := serve(t)
 	l := client{t: t, d: d, srv: srv}
 	l.tickets()
-	m := &tagger{words: map[string]string{"sign": "Wrong password", "ackup": "Disk full", "Parking": "No room"},
+	m := &tagger{words: map[string]string{"Access": "Wrong password", "ackup": "Disk full", "Parking": "No room"},
 		draft: []string{"Wrong password", "wrong password."}, forgot: "canteen",
 		tidy: `{"groups":[{"name":"Storage","about":"Storage is short","labels":[2,3]},
 			{"name":"x","about":"","labels":[1,9]}]}`}
@@ -209,7 +209,7 @@ func TestLabellingEnds(t *testing.T) {
 	l.want(l.grouped("StartLabelling", `{"maxCalls":3}`, &pb.Labelling{}) == 400, "a start without a model")
 	missing := &pb.LabellingPlan{}
 	l.want(l.grouped("PlanLabelling", `{}`, missing) == 200 && missing.Missing != "", "%v", missing)
-	m := &tagger{words: map[string]string{"sign": "Access"}, tidy: `{"groups":[]}`}
+	m := &tagger{words: map[string]string{"Access": "Access"}, tidy: `{"groups":[]}`}
 	l.tags(m)
 	for _, bad := range []string{`{}`, `{"maxCalls":99999}`, `{"maxCalls":3,"groups":-1}`,
 		`{"maxCalls":3,"criterion":"` + strings.Repeat("a", 400) + `"}`} {

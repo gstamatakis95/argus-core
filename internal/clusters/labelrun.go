@@ -290,7 +290,7 @@ func (x *labelRun) read(ctx context.Context, texts []string, each bool) ([]strin
 	}
 	out := make([]string, len(texts))
 	for i, id := range doc {
-		out[i] = wordsFor(body[id].Title, body[id].Body)
+		out[i] = wordsFor(body[id])
 	}
 	return out, nil
 }

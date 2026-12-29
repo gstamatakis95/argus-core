@@ -22,6 +22,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
 )
 
 const (
@@ -210,7 +211,7 @@ func (s *Service) readSome(ctx context.Context, st *store.Store, e index.Embedde
 	}
 	texts := make([]string, len(ids))
 	for i, id := range ids {
-		texts[i] = wordsFor(body[id].Title, body[id].Body)
+		texts[i] = wordsFor(body[id])
 	}
 	vs, err := e.Embed(ctx, texts)
 	if err != nil {
@@ -238,9 +239,13 @@ func (s *Service) readSome(ctx context.Context, st *store.Store, e index.Embedde
 	return err
 }
 
-// wordsFor is what the model reads of a document: its title and its beginning.
-func wordsFor(title, body string) string {
-	s := title + "\n" + body
+// wordsFor is what the model reads of a document: its title and its beginning. A source without a title is called by its
+// reference, such as the number of a ticket, which says nothing about its subject.
+func wordsFor(d documents.Document) string {
+	s := d.Body
+	if d.Title != "" && d.Title != d.SourceRef {
+		s = d.Title + "\n" + s
+	}
 	if utf8.RuneCountInString(s) > readChars {
 		s = string([]rune(s)[:readChars])
 	}
