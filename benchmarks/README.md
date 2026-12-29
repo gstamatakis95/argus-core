@@ -71,10 +71,13 @@ The first column is what the others are compared with, and only scores that diff
 | `review` | How fast does the review queue find the wrong facts? | No |
 | `dates` | Does a model read from talk when a fact held? | Only with a model |
 | `dialogre`, `redocred`, `text2kg`, `sgd`, `llms4ol`, `scope` | How does Argus score on public data? | No, use `make bench-public` |
+| `picks` | Are the right relations among the properties and solved examples that a prompt shows? | No, use `make bench-public S=picks` |
 | `locomo` | Does search find what was said in long conversations? 1,536 questions that name the messages with their answer, no model involved. Questions about something that nobody said are left out | No, use `make bench-public S=locomo` |
 | `locomo-answers` | Does argus answer questions about long conversations when it does all the work itself? | Only with a model, see [below](#questions-about-long-conversations) |
 
 Public data is downloaded on first use and never committed. DialogRE, LoCoMo and the WebNLG sentences of Text2KG are licensed for non-commercial research only. The sources of SCOPE state no licence, so treat them the same way.
+
+`text2kg` has a second setting that gives the reader solved examples from the training part, without the sentences that are scored. It changes something only for a model that shows them: `ARGS="--setting ontology_and_examples" ALGO="reader=model:examples=6"`. Its results have a name of their own, since a score with examples is not comparable with one without.
 
 `scope` builds an ontology from public texts whose relations and types are labelled. It has three settings, chosen with `ARGS="--setting facts_mixed"`:
 

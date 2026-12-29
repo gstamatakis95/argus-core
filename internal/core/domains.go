@@ -343,7 +343,7 @@ func (d *Domains) openExtraction(ctx context.Context, o Options) error {
 		return err
 	}
 	d.Extraction = &extraction.Service{St: st, Reg: registry.NewStore(d.RegStore), K: d.Knowledge, Read: d.Docs,
-		Gen: d.Gen}
+		Gen: d.Gen, Meaning: d.meaning}
 	return nil
 }
 

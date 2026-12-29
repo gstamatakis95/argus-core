@@ -46,6 +46,7 @@ type RawFact struct {
 	TimeRead     string  `json:"time_read,omitempty"`
 	CitedContext string  `json:"cited_context"`
 	Unnamed      bool    `json:"-"` // the document never names the subject
+	ReadAs       string  `json:"-"` // the predicate as it was read, when a repair put another in its place
 }
 
 // target is the object, else the value: what the fact says about its subject.
@@ -54,6 +55,16 @@ func (f *RawFact) target() string {
 		return f.Object
 	}
 	return f.Value
+}
+
+// asRead is the fact with the predicate that was read, which is what reviewers teach about.
+func (f *RawFact) asRead() *RawFact {
+	if f.ReadAs == "" {
+		return f
+	}
+	g := *f
+	g.Predicate = f.ReadAs
+	return &g
 }
 
 // TypeHint is schema knowledge a text states: subclass, synonym, definition or genus.
@@ -106,6 +117,8 @@ type SchemaView struct {
 	ForbiddenProperties []string
 	Closed              bool
 	TypeLexicon         []string
+	Solved              []Solved // texts whose facts people confirmed
+	near                nearView
 }
 
 // ConceptCard describes a candidate class or property to a judgement step.

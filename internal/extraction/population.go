@@ -31,6 +31,7 @@ type PopParams struct {
 	UseRules          bool    `json:"use_rules"`
 	Temporal          bool    `json:"temporal"`
 	TimeSource        string  `json:"time_source"`
+	Repair            bool    `json:"repair"`
 	HoldLowConfidence bool    `json:"-"`
 }
 
@@ -88,6 +89,7 @@ type population struct {
 	cal        Calibrator
 	inferred   map[string]bool
 	unmapped   []store.Row
+	solved     []Solved           // examples given for this run
 	means      map[[2]string]bool // which predicates can mean which property, by predicate and property
 	failure    error              // the first question that a backend could not answer while facts were mapped
 	failed     []string
@@ -132,11 +134,7 @@ func (pp *population) Run(ctx context.Context, docIDs []string, runID string) (m
 	if pp.cal, err = loadCalibrator(ctx, pp.k); err != nil {
 		return nil, err
 	}
-	var review knowledge.Review
-	if pp.p.UseRules {
-		review = pp.k.Review()
-	}
-	view, err := SchemaViewOf(ctx, o, review, true, nil)
+	view, err := pp.view(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -167,6 +165,23 @@ func (pp *population) Run(ctx context.Context, docIDs []string, runID string) (m
 		out["failed_documents"] = strsAny(pp.failed)
 	}
 	return out, nil
+}
+
+// view is what the backend is shown of the ontology: with what reviewers taught when their rules are used, and with
+// solved examples when the backend shows any.
+func (pp *population) view(ctx context.Context) (*SchemaView, error) {
+	var review knowledge.Review
+	if pp.p.UseRules {
+		review = pp.k.Review()
+	}
+	v, err := SchemaViewOf(ctx, pp.o, review, true, nil)
+	if err != nil {
+		return nil, err
+	}
+	if v.Solved = pp.solved; v.Solved == nil && pp.p.UseRules && showsExamples(pp.be) {
+		v.Solved, err = approvedExamples(ctx, pp.k, pp.o)
+	}
+	return v, err
 }
 
 // together is how many documents a backend that asks a model reads at once, more when it asks many times at once. While

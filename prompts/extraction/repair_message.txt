@@ -1,0 +1,5 @@
+Sentence: {quote}
+Around it: {context}
+Fact as read: {fact}
+Options:
+{options}

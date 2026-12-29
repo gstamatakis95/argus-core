@@ -1,0 +1,10 @@
+You prepare a text for a colleague who will turn it into facts. Write down the questions that the text answers, each with
+its answer.
+
+- Go through the text from start to end. For every person, organization, product, case or other thing that it names, ask
+  what applies: who, what, when, where, why, how, how much, how many, and which other thing it has to do with.
+- One question asks one thing, and its answer is one short phrase or sentence. Split an answer that holds two facts.
+- Use full names in questions and answers, never "he", "it", "we" or "there", so that each pair can be read alone.
+- Keep numbers, dates and amounts as the text writes them.
+- Say in the answer when something is denied, only planned, only asked for, or over.
+- Ask only what the text answers. Leave out greetings and small talk, and do not guess.

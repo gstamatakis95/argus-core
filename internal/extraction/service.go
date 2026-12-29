@@ -40,6 +40,8 @@ type Service struct {
 	Read docs.Reader
 	Gen  llmgateway.Generator
 	Docs Docs // in place of Read, for tests
+	// Meaning, when set, gives the embedding model that finds similar examples and properties for a text.
+	Meaning Meaning
 	// Gone, when set, is told of deleted documents after what was derived from them is settled, so that others who
 	// keep their words can let go of them. purged says that their history goes too. It may be told twice.
 	Gone func(ctx context.Context, docIDs []string, purged bool) error
@@ -149,7 +151,8 @@ func (s *Service) Backend(ctx context.Context, p *RunParams, runID string) (Back
 	}
 	st := kset.Effective(ctx)
 	ex := st.GetExtraction()
-	in := readerInput{Config: modelConfig{Models: p.Models, BudgetUSD: st.GetLlm().GetBudgetUsd(), RunID: runID}}
+	in := readerInput{Config: modelConfig{Models: p.Models, BudgetUSD: st.GetLlm().GetBudgetUsd(), RunID: runID,
+		Meaning: s.Meaning}}
 	if p.BudgetUSD > 0 {
 		in.Config.BudgetUSD = p.BudgetUSD
 	}

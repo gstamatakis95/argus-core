@@ -73,8 +73,8 @@ func (b *Model) Prepare(ctx context.Context, chunks []Chunk) map[string]any {
 	return out
 }
 
-// renderSchema writes the slice of the ontology shown to the extractor.
-func renderSchema(s *SchemaView) []string {
+// renderSchema writes the slice of the ontology shown to the extractor. With brief the properties are only named.
+func renderSchema(s *SchemaView, brief bool) []string {
 	lines := []string{"", "Classes:"}
 	for _, c := range s.Classes {
 		var extra []string
@@ -94,8 +94,12 @@ func renderSchema(s *SchemaView) []string {
 		lines = append(lines, line)
 	}
 	lines = append(lines, "Properties:")
+	line := propLine
+	if brief {
+		line = briefLine
+	}
 	for _, p := range s.Properties {
-		lines = append(lines, propLine(p))
+		lines = append(lines, line(p))
 	}
 	if len(s.Classes) == 0 && len(s.Properties) == 0 {
 		lines = []string{"", "The ontology is empty so far."}
@@ -128,8 +132,8 @@ func propLine(p SchemaProperty) string {
 }
 
 // schemaText is the schema part of the extraction prompt.
-func schemaText(s *SchemaView) string {
-	lines := renderSchema(s)
+func schemaText(s *SchemaView, brief bool) string {
+	lines := renderSchema(s, brief)
 	if len(s.TypeLexicon) > 0 {
 		lex := s.TypeLexicon[:min(60, len(s.TypeLexicon))]
 		lines = append(lines, "Type words seen so far: "+strings.Join(lex, ", "))
@@ -173,9 +177,10 @@ func (b *Model) extractPrompts(ctx context.Context, ch Chunk, s *SchemaView, doc
 	if ch.TableHeader != "" {
 		focus = "\n" + prompts.Fill("extraction/table", "header", ch.TableHeader) + focus
 	}
+	focus += b.shortlistPart(ctx, ch, s)
 	user := prompts.Fill("extraction/extract_message", "title", gstr(docCtx, "title"), "source", ch.SourceType,
 		"date", date, "text", ch.Text, "focus", focus)
-	return extractSystem(ctx, s, b.cfg.ValidTime), user
+	return extractSystem(ctx, s, b.cfg.ValidTime, b.short(s)), b.solvedPart(ctx, ch, s) + user
 }
 
 // spokenDays are the times that a text counts from its date, each with its days, empty without any.
@@ -225,6 +230,11 @@ func (b *Model) Extract(ctx context.Context, ch Chunk, s *SchemaView, docCtx map
 		return b.h.Extract(ctx, ch, s, docCtx)
 	}
 	system, user := b.extractPrompts(ctx, ch, s, docCtx)
+	asked, err := b.questionsPart(ctx, ch, docCtx)
+	if err != nil {
+		return nil, err
+	}
+	user += asked
 	schema := extractSchema(b.cfg.ValidTime)
 	data, err := b.call(ctx, "extract", system, user, 0, schema)
 	if err != nil {
@@ -472,22 +482,41 @@ func (b *Model) CanonPredicates(ctx context.Context, preds []PredWording, sample
 	return out, nil
 }
 
-// ProposeParents is the taxonomy step on a bare list of type names: each type's direct parents among the others.
+// ProposeParents is the taxonomy step on a bare list of type names: each type's direct parents among the others. A list
+// that is longer than a block is arranged block by block.
 func (b *Model) ProposeParents(ctx context.Context, types []string, sample int) (map[string][]string, error) {
 	if !on(ctx, "taxonomy") {
 		return map[string][]string{}, nil
 	}
+	if b.cfg.TreeBlock > 0 && len(types) > b.cfg.TreeBlock {
+		return b.inBlocks(ctx, types, sample)
+	}
+	return b.arrange(ctx, types, sample)
+}
+
+// arrange has the model arrange a list of types that it sees at once.
+func (b *Model) arrange(ctx context.Context, types []string, sample int) (map[string][]string, error) {
 	lines := make([]string, len(types))
 	for i, t := range types {
 		lines[i] = fmt.Sprintf("T%d | %s", i, t)
 	}
 	data, err := b.call(ctx, "taxonomy", stepPrompt(ctx, "taxonomy").System,
 		prompts.Fill("extraction/taxonomy_message", "types", strings.Join(lines, "\n")), sample,
-		objSchema(map[string]any{"types": tArray(objSchema(map[string]any{"id": tInteger,
-			"parents": tArray(tInteger)}))}))
+		parentsSchema())
 	if err != nil {
 		return nil, err
 	}
+	return parentsIn(data, types), nil
+}
+
+// parentsSchema is the answer schema of the taxonomy step.
+func parentsSchema() map[string]any {
+	return objSchema(map[string]any{"types": tArray(objSchema(map[string]any{"id": tInteger,
+		"parents": tArray(tInteger)}))})
+}
+
+// parentsIn reads the parents of an answer, whose ids are places in a list of types.
+func parentsIn(data map[string]any, types []string) map[string][]string {
 	out := map[string][]string{}
 	for _, t := range glist(data, "types") {
 		id := int(gnum(t, "id", -1))
@@ -505,7 +534,7 @@ func (b *Model) ProposeParents(ctx context.Context, types []string, sample int) 
 			out[types[id]] = ps
 		}
 	}
-	return out, nil
+	return out
 }
 
 // Curate turns an ontology edit request into operations that refer to elements by label.

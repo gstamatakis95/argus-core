@@ -45,7 +45,8 @@ var Benchmarks = []*Benchmark{
 		DefaultN: map[string]int{"dev": 60, "test": -1}, License: DialogRELicense, run: runDialogRE},
 	{Name: "redocred", Task: "document-level relation extraction", Settings: []string{"end_to_end", "entities_given"},
 		DefaultN: map[string]int{"dev": 30, "test": 150}, License: ReDocREDLicense, run: runReDocRED},
-	{Name: "text2kg", Task: "ontology-driven triple extraction", Settings: []string{"ontology_given"},
+	{Name: "text2kg", Task: "ontology-driven triple extraction",
+		Settings: []string{"ontology_given", "ontology_and_examples"},
 		DefaultN: map[string]int{"dev": 5, "test": 25}, License: Text2KGLicense, run: runText2KG},
 	{Name: "sgd", Task: "slot schema induction", Settings: []string{"schema_induction"},
 		DefaultN: map[string]int{"dev": 25, "test": 25}, License: SGDLicense, run: runSGD},
@@ -54,6 +55,9 @@ var Benchmarks = []*Benchmark{
 	{Name: "scope", Task: "ontology from texts with typed relations",
 		Settings: []string{"facts_given", "facts_mixed", "patterns"},
 		DefaultN: map[string]int{"dev": 400, "test": 400}, License: SCOPELicense, run: runSCOPE},
+	{Name: "picks", Task: "which relations and solved examples a prompt shows", Settings: []string{"by_words"},
+		DefaultN: map[string]int{"dev": 25, "test": 25}, License: Text2KGLicense + ", Re-DocRED " + ReDocREDLicense,
+		run: runPicks},
 	{Name: "locomo", Task: "finding what was said in long conversations", Settings: []string{"passages"},
 		DefaultN: map[string]int{"dev": 2, "test": -1}, License: LoCoMoLicense, run: runLoCoMo},
 }
@@ -145,6 +149,11 @@ func runText2KG(ctx context.Context, env *pipeline.Env, be pipeline.BackendFacto
 		sch, err := Text2KGSchema(ctx, part.Ontology)
 		if err != nil {
 			return nil, err
+		}
+		if o.Setting == "ontology_and_examples" {
+			if sch.Solved, err = Text2KGExamples(ctx, part); err != nil {
+				return nil, err
+			}
 		}
 		preds, err := RunClosed(ctx, env, sch, part.Docs, be, nil)
 		if err != nil {

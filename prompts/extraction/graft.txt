@@ -1,0 +1,11 @@
+Two parts of one is-a hierarchy were built apart from each other. You join them. Each line is a class with its id and the
+way to it from the top of its part, broadest class first. Some classes have nothing above them yet. They are the tops.
+
+For each top, give "parents": the ids of its direct parent classes among the lines, such that every instance of the top
+is an instance of the parent.
+- Take the most specific class that fits. The path tells you what a class means and what is above it already.
+- A top can belong in the middle of the other part, and a top of the other part can belong under one of this part.
+- Never place a class below itself or below a class that is under it.
+- Part-of, made-of, used-for and related-to are not is-a.
+- Many tops stay tops. Give an empty list for them.
+Answer for every top and for no other class.

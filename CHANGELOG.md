@@ -10,6 +10,7 @@ What changes from one version to the next. The newest is on top. Until 1.0 a new
 - **Facts from a pattern.** Argus reads a pattern of texts once, you check its fields, and all of its documents give their facts, new ones too. A fact says when its sources have the same wording.
 - **Look closer at clusters**: what changed, what may be wrong, groups by your own words, and a summary of each cluster. All of it works without a language model, and a button asks one for more.
 - Documents can be taken out of a pinned cluster, and stay out.
+- **Four ways to help a model read**, all off by default: sentences like the text whose facts people confirmed, the properties closest to a text when there are many, questions and answers before the facts, and a second look at facts that do not fit the ontology. Long lists of classes can be arranged in blocks. See [Help a model read](docs/pages/algorithms.html#help-a-model-read).
 - The parameters of the algorithm `patterns` have new defaults, and there is a new one, `alike`.
 
 ## v0.3.0

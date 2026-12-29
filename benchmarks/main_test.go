@@ -34,7 +34,7 @@ func TestCommandLine(t *testing.T) {
 		names(&options{quick: true}): "saas insurance knowledge references clusters records " +
 			"search alignment agents",
 		names(&options{model: true}):           "saas insurance temporal dates agents",
-		names(&options{}, "public"):            "dialogre redocred text2kg sgd llms4ol scope locomo",
+		names(&options{}, "public"):            "dialogre redocred text2kg sgd llms4ol scope picks locomo",
 		names(&options{quick: true}, "review"): "review",
 		names(&options{}, "nope"):              "error",
 		names(&options{model: true}, "review"): "error",

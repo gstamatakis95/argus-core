@@ -37,6 +37,8 @@ var Defaults = map[string]*commonv1.ModelSpec{
 	"canon_types":      spec(strong, "high", 16000),
 	"canon_preds":      spec(strong, "high", 16000),
 	"taxonomy":         spec(strong, "high", 16000),
+	"questions":        spec(fast, "low", 8000),
+	"repair":           spec(fast, "medium", 2000),
 	"judge":            spec(judge, "high", 6000),
 	"contradict":       spec(fast, "low", 2000),
 	"summarize":        spec(fast, "low", 6000),
