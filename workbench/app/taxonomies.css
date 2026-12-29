@@ -6,7 +6,7 @@
 .tx-tree { padding: .75rem; } .tx-tree ul ul { padding-left: 1.125rem; } .tx-tree > .btn { margin: .75rem 0 0 1.5rem; }
 .tx-node { display: grid; grid-template-columns: 1.5rem minmax(0, 1fr); align-items: center; }
 .tx-node a { display: flex; justify-content: space-between; gap: .75rem; padding: .375rem .625rem; border-radius: var(--r); color: var(--ink); overflow-wrap: anywhere; }
-.tx-node a:hover { background: var(--sunk); } .tx-node a[aria-current] { background: var(--sunk); font-weight: 600; }
+.tx-node a:hover { background: var(--sunk); } .tx-node a[aria-current] { background: var(--blue-wash); color: var(--blue); font-weight: 600; }
 .tx-fold { border: 0; background: none; color: var(--ink-2); cursor: pointer; width: 1.5rem; height: 1.5rem; padding: 0; }
 .tx-left { margin-top: .5rem; padding-top: .5rem; border-top: 1px solid var(--line-2); }
 
@@ -35,21 +35,21 @@
 .tx-pictures { display: grid; gap: .75rem; } .tx-pictures h2, .tx-pictures p { margin: 0; } .tx-pictures ul { list-style: none; margin: 0; padding: 0; }
 .tx-icicle { display: flex; flex-direction: column; gap: 2px; height: clamp(14rem, calc(var(--rows) * 2.5rem), 30rem); } .tx-icicle ul { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
 .tx-icicle li { display: flex; gap: 2px; flex: 1 1 0; min-height: 3px; overflow: hidden; }
-.tx-block { display: flex; gap: .75rem; justify-content: space-between; align-items: start; flex: 0 0 auto; min-width: 0; padding: .25rem .625rem; overflow: hidden; border-radius: 3px; color: var(--ink); font-size: var(--t-sm); line-height: 1.25; background: color-mix(in srgb, var(--blue) var(--much), var(--sheet)); }
+.tx-block { display: flex; gap: .75rem; justify-content: space-between; align-items: start; flex: 0 0 auto; min-width: 0; padding: .25rem .625rem; overflow: hidden; border-radius: var(--r); color: var(--ink); font-size: var(--t-sm); line-height: 1.25; background: color-mix(in srgb, var(--blue) var(--much), var(--sheet)); }
 .tx-block[data-leaf="true"] { flex: 1 1 0; } .tx-block b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; } .tx-block:hover { box-shadow: inset 0 0 0 1px var(--ink-3); text-decoration: none; }
-.tx-block[aria-current] { box-shadow: inset 0 0 0 2px var(--ink); } .tx-block[aria-current] b { font-weight: 700; } .tx-none { background: var(--sunk); color: var(--ink-2); } .tx-own { background: var(--sunk); border-radius: 3px; }
+.tx-block[aria-current] { box-shadow: inset 0 0 0 2px var(--ink); } .tx-block[aria-current] b { font-weight: 700; } .tx-none { background: var(--sunk); color: var(--ink-2); } .tx-own { background: var(--sunk); border-radius: var(--r); }
 .tx-key { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; justify-content: space-between; } .tx-scale { display: inline-flex; align-items: center; gap: .5rem; }
-.tx-scale i { width: 6rem; height: .625rem; border-radius: 3px; background: linear-gradient(90deg, color-mix(in srgb, var(--blue) 8%, var(--sheet)), color-mix(in srgb, var(--blue) 50%, var(--sheet))); }
+.tx-scale i { width: 6rem; height: .625rem; border-radius: var(--r); background: linear-gradient(90deg, color-mix(in srgb, var(--blue) 8%, var(--sheet)), color-mix(in srgb, var(--blue) 50%, var(--sheet))); }
 
 .tx-growth { --name: minmax(7rem, 14rem); --count: 4rem; }
 .tx-growth a { display: grid; grid-template-columns: var(--name) minmax(0, 1fr) var(--count); gap: 1rem; align-items: end; padding: .375rem .5rem; border-radius: var(--r); color: var(--ink); } .tx-growth a > :first-child { overflow-wrap: anywhere; } .tx-growth a > :last-child { text-align: right; }
-.tx-growth a:hover, .tx-growth a[aria-current] { background: var(--sunk); text-decoration: none; } .tx-growth a[aria-current] { font-weight: 600; }
+.tx-growth a:hover { background: var(--sunk); text-decoration: none; } .tx-growth a[aria-current] { background: var(--blue-wash); font-weight: 600; }
 .tx-bars { display: flex; gap: 2px; height: 2.5rem; border-bottom: 1px solid var(--line); } .tx-bars i { flex: 1; display: flex; align-items: end; } .tx-bars b { width: 100%; background: var(--blue); border-radius: 2px 2px 0 0; }
 .tx-axis { display: flex; justify-content: space-between; padding: .25rem calc(var(--count) + 1.5rem) 0 calc(14rem + 1.5rem); }
 
 .tx-scroll { overflow-x: auto; } .tx-grid { border-collapse: separate; border-spacing: 2px; font-size: var(--t-sm); }
 .tx-grid th { font-weight: 400; text-align: left; padding: .25rem .5rem; } .tx-grid thead th { max-width: 7rem; vertical-align: bottom; } .tx-grid thead span { display: block; overflow: hidden; text-overflow: ellipsis; } .tx-grid a[aria-current] { font-weight: 600; }
-.tx-grid tbody td { min-width: 5rem; height: 2.25rem; text-align: center; border-radius: 3px; background: var(--sunk); } .tx-grid tbody td[data-some="true"] { background: color-mix(in srgb, var(--blue) var(--much), var(--sheet)); } .tx-grid tbody .tx-self { background: none; color: var(--ink-3); }
+.tx-grid tbody td { min-width: 5rem; height: 2.25rem; text-align: center; border-radius: var(--r); background: var(--sunk); } .tx-grid tbody td[data-some="true"] { background: color-mix(in srgb, var(--blue) var(--much), var(--sheet)); } .tx-grid tbody .tx-self { background: none; color: var(--ink-3); }
 
 /* Words with how much each says, and what a suggestion or something that is dragged would do. */
 .tx-words { list-style: none; margin: .25rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: .25rem 1.25rem; font-size: var(--t-sm); }
