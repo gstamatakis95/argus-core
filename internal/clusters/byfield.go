@@ -190,10 +190,13 @@ func look(seen map[string]*tried, d documents.Document) {
 	}
 }
 
+// ours are the metadata that argus writes itself when a file is uploaded. They can be grouped by and are not proposed.
+var ours = []string{"date_source", "upload."}
+
 // note counts one value.
 func note(seen map[string]*tried, of, about, value string) {
-	v := labelText(value)
-	if v == "" {
+	v, isOurs := labelText(value), func(name string) bool { return strings.HasPrefix(of, ofMeta+name) }
+	if v == "" || slices.ContainsFunc(ours, isOurs) {
 		return
 	}
 	t := seen[of]

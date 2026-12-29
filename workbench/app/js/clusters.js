@@ -3,7 +3,7 @@
 // keeps it in the graph, where new documents that fit are added to it.
 import { html, api, useState, useEffect, useRef, act, toast, can, useData, Loading, Pager, href, go, plural, when, Empty, openSource } from "./ui.js"
 import { PageHead, askFirst } from "./parts.js"
-import { call, author, viewOf, settings, PinForm, MEASURES, number, wordsOf, titleOf } from "./clusterparts.js"
+import { call, author, viewOf, settings, PinForm, MEASURES, number, wordsOf, titleOf, wordOf, given, pinnable, into, outOf, enterable } from "./clusterparts.js"
 import { Pictures, Words, Example, OwnPictures, Scale } from "./clusterpictures.js"
 import { Spark } from "./pictures.js"
 import { Closer, Explained, FactsOf } from "./clusterhelp.js"
@@ -45,17 +45,45 @@ function Names({ d }) {
     : html`<span class="cl-only">${names.find(([key]) => key === now)[1]}. ${!d.canName && html`<span class="small dim">A language model could give them a name and a sentence.</span>`}</span>`}</div>`
 }
 
-function Settings({ d, query, set }) {
+// What the topics come from. A source that needs something first says what.
+const SOURCES = { BY_SUBJECT: "Subjects", BY_MEANING: "Meaning", BY_WORDS: "Shared words", BY_FIELD: "A field" }
+const LACKS = { BY_SUBJECT: "taxonomies", BY_MEANING: "settings" }
+
+function Sources({ d, set }) {
+  const state = useData(() => call("ListClusterSources", {}), []), used = d.view, all = state.data?.sources || []
+  const now = all.find(s => s.by === used.by), choices = now?.choices || [], change = more => set({ topics: "", level: "", on: "", in: "", ...more })
+  const missing = all.filter(s => s.missing && LACKS[s.by])
+  return html`<div class="cl-field cl-from"><span>Topics come from</span><div class="seg" role="group" aria-label="Topics come from">${all.filter(s => !s.missing || s.by === used.by).map(s =>
+      html`<button type="button" aria-pressed=${used.by === s.by} onClick=${() => change({ by: wordOf(s.by), of: s.choices?.[0]?.of || "" })}>${SOURCES[s.by]}</button>`)}</div>
+    ${given(used) && html`<label>${used.by === "BY_SUBJECT" ? "Taxonomy" : "Field"}<select class="field" name="of" value=${used.of} onChange=${e => change({ of: e.target.value })}>
+      ${!choices.some(c => c.of === used.of) && html`<option value=${used.of}>${d.ofName}</option>`}${choices.map(c => html`<option value=${c.of} title=${c.about}>${c.name}, ${plural(c.groups, used.by === "BY_SUBJECT" ? "subject" : "value")}</option>`)}</select></label>`}
+    ${used.by === "BY_SUBJECT" && html`<span class="small dim">Each document counts once here: where a person put it, else where it fits best. <a class="link" href=${href("taxonomies", used.of)}>See the taxonomy</a></span>`}
+    ${missing.map(s => html`<span class="small dim">${SOURCES[s.by]}: <a class="link" href=${href(LACKS[s.by])}>${s.missing.toLowerCase()}</a>.</span>`)}</div>`
+}
+
+// How many topics there are, or how far down the tree of subjects they are taken from.
+function Amount({ d, query, set }) {
   const used = d.view, most = Math.min(100, Math.max(2, d.documents)), suggested = d.suggestedTopics || 1
+  if (given(used)) return d.levels > 1 && html`<${Slider} label="Subjects" name="level" value=${Math.min(used.level, d.levels)} min=${1} max=${d.levels} step=${1} show=${n => n === 1 ? "the broadest" : `level ${n}`} ends=${["Broad", "Narrow"]} onSet=${level => set({ level, on: "", in: "" })}/>`
+  return html`<${Slider} label="Topics" name="topics" value=${used.topics || 1} min=${1} max=${most} step=${1} show=${n => n} ends=${["Few, broad", "Many, narrow"]} onSet=${topics => set({ topics })}>
+      ${query.topics && +query.topics !== suggested ? html`<button class="link small" onClick=${() => set({ topics: "" })}>Use the suggested ${suggested}</button>` : html`<span class="small dim">The suggested number</span>`}<//>`
+}
+
+function Settings({ d, query, set }) {
+  const used = d.view
   return html`<section class="panel body cl-settings" aria-label="Settings">
-    <${Slider} label="Topics" name="topics" value=${used.topics || 1} min=${1} max=${most} step=${1} show=${n => n} ends=${["Few, broad", "Many, narrow"]} onSet=${topics => set({ topics })}>
-      ${query.topics && +query.topics !== suggested ? html`<button class="link small" onClick=${() => set({ topics: "" })}>Use the suggested ${suggested}</button>` : html`<span class="small dim">The suggested number</span>`}<//>
+    <${Amount} d=${d} query=${query} set=${set}/>
     <${Slider} label="Texts of one pattern are" name="distance" value=${used.distance} min=${.05} max=${.9} step=${.05} show=${howAlike} ends=${["More patterns", "Fewer patterns"]} onSet=${distance => set({ distance })}/>
     <label class="cl-field">Fewest documents in a pattern<input class="field" type="number" name="min" min="2" max="1000" value=${used.minSize} onChange=${e => set({ min: Math.max(2, Math.min(1000, +e.target.value || 2)) })}/></label>
-    <div class="cl-field"><span>Topics come from</span>${d.canReadMeaning ? html`<div class="seg" role="group" aria-label="Topics come from">${[["BY_MEANING", "Meaning", "meaning"], ["BY_WORDS", "Shared words", "words"]].map(([by, label, key]) =>
-        html`<button aria-pressed=${used.by === by} onClick=${() => set({ by: key })}>${label}</button>`)}</div>`
-      : html`<span class="cl-only">Shared words. <span class="small dim">With an embedding model they also come from meaning.</span></span>`}</div>
-    <${Names} d=${d}/></section>`
+    <${Sources} d=${d} set=${set}/>
+    ${!given(used) && html`<${Names} d=${d}/>`}</section>`
+}
+
+// Says that only the documents of one group are shown, and leads back.
+function Inside({ d, set }) {
+  if (!d.view.inside) return null
+  return html`<p class="notice panel cl-inside" role="status"><span>Only the ${plural(d.documents || 0, "document")} of <b>${d.insideName}</b>, out of ${(d.allDocuments || 0).toLocaleString()}.</span>
+    <button type="button" class="btn sm" onClick=${() => set(outOf(d.view))}>Show all documents</button></p>`
 }
 
 // ---- the list -------------------------------------------------------------------------------------------------------
@@ -68,12 +96,12 @@ function Told({ t, topics, query }) {
     ${same && html`<p class="small">Looks like the same subject as <a class="link" href=${href("clusters", same.id, settings(query))}>${titleOf(same)}</a></p>`}</div>`
 }
 
-function TopicRows({ t, topics, query, growth }) {
+function TopicRows({ t, topics, query, growth, view, set }) {
   const [all, setAll] = useState(false)
   const patterns = t.patterns || [], shown = all ? patterns : patterns.slice(0, FIRST_PATTERNS), more = t.morePatterns || 0
   const grew = growth?.growth?.find(g => g.id === t.id)
   return html`<tbody>
-    <tr class="cl-topic"><th scope="row"><a href=${href("clusters", t.id, settings(query))}>${titleOf(t)}</a> ${t.pinId && html`<${Pinned}/>`}<${Told} t=${t} topics=${topics} query=${query}/></th><td class="r num">${(t.documents || 0).toLocaleString()}</td><td class="cl-grew">${grew && html`<${Spark} counts=${growth.starts.map((_, i) => grew.came?.[i] || 0)} label="Documents over time"/>`}</td><${Measures} of=${t.measures}/></tr>
+    <tr class="cl-topic"><th scope="row"><a href=${href("clusters", t.id, settings(query))}>${titleOf(t)}</a> ${t.pinId && html`<${Pinned}/>`}${enterable(view, t) && html`<button type="button" class="btn sm quiet" aria-label=${`Look inside ${titleOf(t)}`} onClick=${() => set(into(view, t))}>Look inside</button>`}<${Told} t=${t} topics=${topics} query=${query}/></th><td class="r num">${(t.documents || 0).toLocaleString()}</td><td class="cl-grew">${grew && html`<${Spark} counts=${growth.starts.map((_, i) => grew.came?.[i] || 0)} label="Documents over time"/>`}</td><${Measures} of=${t.measures}/></tr>
     ${shown.map(p => html`<tr key=${p.id}><td class="cl-pattern"><a href=${href("clusters", p.id, settings(query))}>${p.name}</a> ${p.pinId && html`<${Pinned}/>`}</td><td class="r num">${p.documents.toLocaleString()}</td><td></td><${Measures} of=${p.measures}/></tr>`)}
     ${patterns.length > 0 && (patterns.length > FIRST_PATTERNS || t.loose > 0 || more > 0) && html`<tr class="cl-rest"><td colspan="6" class="small dim">
       ${patterns.length > FIRST_PATTERNS && html`<button class="link" aria-expanded=${all} onClick=${() => setAll(!all)}>${all ? "Show fewer patterns" : `Show all ${patterns.length} patterns`}</button>`}
@@ -81,8 +109,9 @@ function TopicRows({ t, topics, query, growth }) {
       ${t.loose > 0 && html`<span>${plural(t.loose, "document")} in no pattern</span>`}</td></tr>`}</tbody>`
 }
 
-function Reading({ r }) {
+function Reading({ r, view }) {
   if (!r) return null
+  if (given(view) || view.inside) return html`<p class="notice panel" role="status">Argus has read which group ${(r.done || 0).toLocaleString()} of ${plural(r.total, "document")} are in. The others come as soon as they are read.</p>`
   return html`<p class="notice panel" role="status">${r.note ? `The embedding model stopped after ${(r.done || 0).toLocaleString()} of ${plural(r.total, "document")}. ${r.note}`
     : `The embedding model has read ${(r.done || 0).toLocaleString()} of ${plural(r.total, "document")}.`} Until it is done, topics come from shared words.</p>`
 }
@@ -115,10 +144,10 @@ function Summary({ d }) {
   return html`<p class="dim">${facts}. ${d.loose ? `${plural(d.loose, "document")} in no pattern.` : ""} ${d.leftOut ? `${plural(d.leftOut, "more document")} still to be taken in.` : ""}</p>`
 }
 
-function Table({ d, query }) {
+function Table({ d, query, set }) {
   const growth = useData(() => call("GetClusterGrowth", { view: viewOf(query) }), [JSON.stringify(settings(query))])
   return html`<div class="panel cl-scroll"><table class="list cl-table"><thead><tr><th>Topic and its patterns</th><th class="r">Documents</th><th>Over time</th>${MEASURES.map(([, name, text]) => html`<th title=${text}>${name}</th>`)}</tr></thead>
-    ${d.topics.map(t => html`<${TopicRows} key=${t.id} t=${t} topics=${d.topics} query=${query} growth=${growth.data}/>`)}
+    ${d.topics.map(t => html`<${TopicRows} key=${t.id} t=${t} topics=${d.topics} query=${query} growth=${growth.data} view=${d.view} set=${set}/>`)}
     <tfoot><tr><th scope="row">Mean of the topics</th><td></td><td></td><${Measures} of=${d.topicMeasures}/></tr>${d.patterns > 0 && html`<tr><th scope="row">Mean of the patterns</th><td></td><td></td><${Measures} of=${d.patternMeasures}/></tr>`}</tfoot></table></div>`
 }
 
@@ -143,14 +172,15 @@ const kept = q => ({ look: q.look, show: q.show, on: q.on, in: q.in, tone: q.ton
 function List({ query }) {
   const state = useData(() => call("GetClusters", { view: viewOf(query) }), [JSON.stringify(settings(query))])
   useWhileReading(state)
-  const set = change => go("clusters", null, { ...settings(query), ...kept(query), ...change })
+  // A number of topics is one of those that argus finds, so the address then says what they are found by.
+  const set = change => go("clusters", null, { ...settings(query), ...kept(query), ...!change.topics || query.by ? {} : { by: wordOf(state.data?.view.by) }, ...change })
   return html`<${PageHead} title="Clusters" lede="Documents that belong together: topics with the same meaning, and patterns with the same wording."/>
-    <${Loading} state=${state}>${d => d.documents ? html`<div class="stack loose" aria-busy=${state.loading}>
+    <${Loading} state=${state}>${d => d.documents || d.allDocuments ? html`<div class="stack loose" aria-busy=${state.loading}>
       <${Settings} d=${d} query=${query} set=${set}/>
-      <div><${Reading} r=${d.reading}/><${Naming} r=${d.naming}/><${Summary} d=${d}/><${HowItWorks}/></div>
-      <${Pictures} d=${d} query=${query} set=${set}/>
+      <div><${Inside} d=${d} set=${set}/><${Reading} r=${d.reading} view=${d.view}/><${Naming} r=${d.naming}/><${Summary} d=${d}/><${HowItWorks}/></div>
+      ${d.topics?.length > 0 && html`<${Pictures} d=${d} query=${query} set=${set}/>
       <${Closer} d=${d} query=${query} set=${set}/>
-      <${Table} d=${d} query=${query}/>
+      <${Table} d=${d} query=${query} set=${set}/>`}
       ${d.pins?.length > 0 && html`<${Pins} pins=${d.pins}/>`}</div>`
       : html`<${Empty} title="No documents yet">Clusters show up as soon as there are documents to group.<div class="mt3"><a class="btn primary" href=${href("sources")}>Go to the sources</a></div><//>`}<//>`
 }
@@ -181,7 +211,8 @@ function One({ id, query }) {
   if (state.error?.code === "not_found") return html`<${PageHead} title="This cluster is gone" back=${back}/><${Empty} title="Its documents are grouped in another way now">A cluster is known by one of its documents and the settings of the view.<//>`
   return html`<${Loading} state=${state}>${c => html`<div class="stack loose">
     <${PageHead} title=${c.name} back=${back} meta=${html`<p class="dim mt2">${c.kind === "KIND_TOPIC" ? "Topic" : "Pattern"} of ${plural(c.documents, "document")}</p>${c.summary && html`<p class="cl-summary">${c.summary}</p>`}`}>
-      ${c.pinId ? html`<${Pinned}/>` : can("steward") && html`<button class="btn primary" onClick=${() => setPinning(true)}>Pin to the graph</button>`}<//>
+      ${c.pinId ? html`<${Pinned}/>` : can("steward") && pinnable(c.view, c.kind) && html`<button class="btn primary" onClick=${() => setPinning(true)}>Pin to the graph</button>`}
+      ${c.kind === "KIND_TOPIC" && enterable(c.view, c) && html`<a class="btn" href=${href("clusters", null, { ...view, ...into(c.view, c) })}>Look inside</a>`}<//>
     <dl class="panel cl-stats">${MEASURES.map(([key, name, text]) => html`<div><dt>${name}</dt><dd class="num">${number(c.measures?.[key])}</dd><${Scale} name=${name} value=${c.measures?.[key]} low=${key === "separation" ? -1 : 0}/><p class="small dim">${text}</p></div>`)}</dl>
     <${Explained} c=${c} query=${query}/>
     <${OwnPictures} c=${c} query=${query} set=${change => go("clusters", id, { ...view, days: query.days, rows: query.rows, ...change })}/>

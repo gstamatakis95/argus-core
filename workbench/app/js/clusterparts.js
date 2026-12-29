@@ -6,8 +6,30 @@ import { service } from "./service.js"
 export const call = service("argus.clusters.v1.ClustersService")
 export const author = () => ({ kind: "AUTHOR_KIND_HUMAN", id: reviewer() })
 // The settings of the view as they stand in the address, and as the service takes them.
-export const viewOf = q => ({ topics: +q.topics || 0, distance: +q.distance || 0, minSize: +q.min || 0, by: { meaning: "BY_MEANING", words: "BY_WORDS" }[q.by] || "BY_UNSPECIFIED" })
-export const settings = q => ({ topics: q.topics, distance: q.distance, min: q.min, by: q.by })
+export const viewOf = q => ({ topics: +q.topics || 0, distance: +q.distance || 0, minSize: +q.min || 0, by: BYS[q.by] || "BY_UNSPECIFIED", of: q.of || "", level: +q.level || 0, ...insideOf(q) })
+export const settings = q => ({ topics: q.topics, distance: q.distance, min: q.min, by: q.by, of: q.of, level: q.level, within: q.within })
+
+// What the topics can come from, as the address and as the service say it. Values and subjects are there already, so
+// their topics are not found but given.
+const BYS = { subject: "BY_SUBJECT", meaning: "BY_MEANING", words: "BY_WORDS", field: "BY_FIELD" }
+export const wordOf = by => Object.keys(BYS).find(k => BYS[k] === by)
+export const given = view => view?.by === "BY_SUBJECT" || view?.by === "BY_FIELD"
+// Only a topic that was found among all documents can be pinned.
+export const pinnable = (view, kind) => kind !== "KIND_TOPIC" || !given(view) && !view?.inside
+
+// The group that the view is inside of stands in the address as one word.
+const withinOf = (by, of, label) => [wordOf(by), of, label || ""].map(encodeURIComponent).join("~")
+function insideOf(q) {
+  if (!q.within) return {}
+  const [by, of, label] = q.within.split("~").map(decodeURIComponent)
+  return { inside: { by: BYS[by] || "BY_UNSPECIFIED", of, label } }
+}
+// The change of the address that goes into a topic that is a value or a subject. Its documents are grouped anew.
+export const into = (view, topic) => ({ within: withinOf(view.by, view.of, topic.label), by: "", of: "", topics: "", in: "", on: "" })
+// And the change that leads back out, to all the groups that it is one of.
+export const outOf = view => ({ within: "", by: wordOf(view.inside.by), of: view.inside.of, topics: "", in: "", on: "" })
+// Whether a topic can be gone into. The smallest groups together are no value of their own.
+export const enterable = (view, topic) => given(view) && topic.rest !== "REST_OTHERS"
 
 // ---- words and numbers ----------------------------------------------------------------------------------------------
 export const MEASURES = [

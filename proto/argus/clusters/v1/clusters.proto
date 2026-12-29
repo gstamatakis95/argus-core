@@ -217,6 +217,9 @@ message Cluster {
   bool can_ask = 13;    // a language model is set up that use_model asks
   repeated Word telling = 15;  // of a topic, the most telling first, at most 12
   int32 of_all = 16;           // all documents that were grouped
+  string label = 17;  // of a topic that is a value or a subject, as in Topic
+  Rest rest = 18;
+  View view = 19;  // as it was used, with the standards filled in
   repeated Piece example = 14;  // of a pattern: the text of its usual document, cut where the documents differ
 }
 

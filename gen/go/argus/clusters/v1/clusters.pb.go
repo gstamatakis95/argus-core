@@ -1432,7 +1432,10 @@ type Cluster struct {
 	CanAsk        bool                   `protobuf:"varint,13,opt,name=can_ask,json=canAsk,proto3" json:"can_ask,omitempty"` // a language model is set up that use_model asks
 	Telling       []*Word                `protobuf:"bytes,15,rep,name=telling,proto3" json:"telling,omitempty"`              // of a topic, the most telling first, at most 12
 	OfAll         int32                  `protobuf:"varint,16,opt,name=of_all,json=ofAll,proto3" json:"of_all,omitempty"`    // all documents that were grouped
-	Example       []*Piece               `protobuf:"bytes,14,rep,name=example,proto3" json:"example,omitempty"`              // of a pattern: the text of its usual document, cut where the documents differ
+	Label         string                 `protobuf:"bytes,17,opt,name=label,proto3" json:"label,omitempty"`                  // of a topic that is a value or a subject, as in Topic
+	Rest          Rest                   `protobuf:"varint,18,opt,name=rest,proto3,enum=argus.clusters.v1.Rest" json:"rest,omitempty"`
+	View          *View                  `protobuf:"bytes,19,opt,name=view,proto3" json:"view,omitempty"`       // as it was used, with the standards filled in
+	Example       []*Piece               `protobuf:"bytes,14,rep,name=example,proto3" json:"example,omitempty"` // of a pattern: the text of its usual document, cut where the documents differ
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1570,6 +1573,27 @@ func (x *Cluster) GetOfAll() int32 {
 		return x.OfAll
 	}
 	return 0
+}
+
+func (x *Cluster) GetLabel() string {
+	if x != nil {
+		return x.Label
+	}
+	return ""
+}
+
+func (x *Cluster) GetRest() Rest {
+	if x != nil {
+		return x.Rest
+	}
+	return Rest_REST_UNSPECIFIED
+}
+
+func (x *Cluster) GetView() *View {
+	if x != nil {
+		return x.View
+	}
+	return nil
 }
 
 func (x *Cluster) GetExample() []*Piece {
@@ -4528,7 +4552,7 @@ const file_argus_clusters_v1_clusters_proto_rawDesc = "" +
 	"\x04view\x18\x02 \x01(\v2\x17.argus.clusters.v1.ViewR\x04view\x12\x0e\n" +
 	"\x02id\x18\x03 \x01(\tR\x02id\x12\x14\n" +
 	"\x05limit\x18\x04 \x01(\x05R\x05limit\x12\x16\n" +
-	"\x06offset\x18\x05 \x01(\x05R\x06offset\"\xe7\x04\n" +
+	"\x06offset\x18\x05 \x01(\x05R\x06offset\"\xd7\x05\n" +
 	"\aCluster\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12+\n" +
 	"\x04kind\x18\x02 \x01(\x0e2\x17.argus.clusters.v1.KindR\x04kind\x12\x12\n" +
@@ -4545,7 +4569,10 @@ const file_argus_clusters_v1_clusters_proto_rawDesc = "" +
 	"\x03pin\x18\f \x01(\v2\x16.argus.clusters.v1.PinR\x03pin\x12\x17\n" +
 	"\acan_ask\x18\r \x01(\bR\x06canAsk\x121\n" +
 	"\atelling\x18\x0f \x03(\v2\x17.argus.clusters.v1.WordR\atelling\x12\x15\n" +
-	"\x06of_all\x18\x10 \x01(\x05R\x05ofAll\x122\n" +
+	"\x06of_all\x18\x10 \x01(\x05R\x05ofAll\x12\x14\n" +
+	"\x05label\x18\x11 \x01(\tR\x05label\x12+\n" +
+	"\x04rest\x18\x12 \x01(\x0e2\x17.argus.clusters.v1.RestR\x04rest\x12+\n" +
+	"\x04view\x18\x13 \x01(\v2\x17.argus.clusters.v1.ViewR\x04view\x122\n" +
 	"\aexample\x18\x0e \x03(\v2\x18.argus.clusters.v1.PieceR\aexample\"\x8b\x01\n" +
 	"\bDocument\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
@@ -4947,101 +4974,103 @@ var file_argus_clusters_v1_clusters_proto_depIdxs = []int32{
 	25,  // 26: argus.clusters.v1.Cluster.classes:type_name -> argus.clusters.v1.LinkClass
 	27,  // 27: argus.clusters.v1.Cluster.pin:type_name -> argus.clusters.v1.Pin
 	21,  // 28: argus.clusters.v1.Cluster.telling:type_name -> argus.clusters.v1.Word
-	22,  // 29: argus.clusters.v1.Cluster.example:type_name -> argus.clusters.v1.Piece
-	24,  // 30: argus.clusters.v1.Difference.values:type_name -> argus.clusters.v1.Value
-	59,  // 31: argus.clusters.v1.PinClusterRequest.scope:type_name -> argus.common.v1.Scope
-	6,   // 32: argus.clusters.v1.PinClusterRequest.view:type_name -> argus.clusters.v1.View
-	60,  // 33: argus.clusters.v1.PinClusterRequest.author:type_name -> argus.common.v1.Author
-	0,   // 34: argus.clusters.v1.Pin.kind:type_name -> argus.clusters.v1.Kind
-	60,  // 35: argus.clusters.v1.Pin.author:type_name -> argus.common.v1.Author
-	61,  // 36: argus.clusters.v1.Pin.pinned_at:type_name -> google.protobuf.Timestamp
-	59,  // 37: argus.clusters.v1.UnpinClusterRequest.scope:type_name -> argus.common.v1.Scope
-	60,  // 38: argus.clusters.v1.UnpinClusterRequest.author:type_name -> argus.common.v1.Author
-	59,  // 39: argus.clusters.v1.ChangePinRequest.scope:type_name -> argus.common.v1.Scope
-	60,  // 40: argus.clusters.v1.ChangePinRequest.author:type_name -> argus.common.v1.Author
-	59,  // 41: argus.clusters.v1.ReadPatternRequest.scope:type_name -> argus.common.v1.Scope
-	60,  // 42: argus.clusters.v1.ReadPatternRequest.author:type_name -> argus.common.v1.Author
-	59,  // 43: argus.clusters.v1.FindClustersRequest.scope:type_name -> argus.common.v1.Scope
-	34,  // 44: argus.clusters.v1.FindClustersResponse.patterns:type_name -> argus.clusters.v1.Follows
-	59,  // 45: argus.clusters.v1.ExplainClusterRequest.scope:type_name -> argus.common.v1.Scope
-	6,   // 46: argus.clusters.v1.ExplainClusterRequest.view:type_name -> argus.clusters.v1.View
-	20,  // 47: argus.clusters.v1.Explanation.read:type_name -> argus.clusters.v1.Document
-	59,  // 48: argus.clusters.v1.CheckClustersRequest.scope:type_name -> argus.common.v1.Scope
-	6,   // 49: argus.clusters.v1.CheckClustersRequest.view:type_name -> argus.clusters.v1.View
-	39,  // 50: argus.clusters.v1.CheckClustersResponse.suggestions:type_name -> argus.clusters.v1.Suggestion
-	3,   // 51: argus.clusters.v1.Suggestion.advice:type_name -> argus.clusters.v1.Advice
-	0,   // 52: argus.clusters.v1.Suggestion.kind:type_name -> argus.clusters.v1.Kind
-	20,  // 53: argus.clusters.v1.Suggestion.misfits:type_name -> argus.clusters.v1.Document
-	59,  // 54: argus.clusters.v1.RegroupClustersRequest.scope:type_name -> argus.common.v1.Scope
-	6,   // 55: argus.clusters.v1.RegroupClustersRequest.view:type_name -> argus.clusters.v1.View
-	6,   // 56: argus.clusters.v1.RegroupClustersResponse.view:type_name -> argus.clusters.v1.View
-	42,  // 57: argus.clusters.v1.RegroupClustersResponse.groups:type_name -> argus.clusters.v1.Regrouped
-	43,  // 58: argus.clusters.v1.RegroupClustersResponse.rest:type_name -> argus.clusters.v1.Part
-	43,  // 59: argus.clusters.v1.Regrouped.topics:type_name -> argus.clusters.v1.Part
-	59,  // 60: argus.clusters.v1.GetClusterNewsRequest.scope:type_name -> argus.common.v1.Scope
-	6,   // 61: argus.clusters.v1.GetClusterNewsRequest.view:type_name -> argus.clusters.v1.View
-	61,  // 62: argus.clusters.v1.GetClusterNewsRequest.since:type_name -> google.protobuf.Timestamp
-	61,  // 63: argus.clusters.v1.ClusterNews.since:type_name -> google.protobuf.Timestamp
-	61,  // 64: argus.clusters.v1.ClusterNews.before:type_name -> google.protobuf.Timestamp
-	46,  // 65: argus.clusters.v1.ClusterNews.news:type_name -> argus.clusters.v1.News
-	4,   // 66: argus.clusters.v1.News.trend:type_name -> argus.clusters.v1.Trend
-	0,   // 67: argus.clusters.v1.News.kind:type_name -> argus.clusters.v1.Kind
-	59,  // 68: argus.clusters.v1.GetClusterMapRequest.scope:type_name -> argus.common.v1.Scope
-	6,   // 69: argus.clusters.v1.GetClusterMapRequest.view:type_name -> argus.clusters.v1.View
-	6,   // 70: argus.clusters.v1.ClusterMap.view:type_name -> argus.clusters.v1.View
-	49,  // 71: argus.clusters.v1.ClusterMap.spots:type_name -> argus.clusters.v1.Spot
-	50,  // 72: argus.clusters.v1.ClusterMap.dots:type_name -> argus.clusters.v1.Dot
-	0,   // 73: argus.clusters.v1.Spot.kind:type_name -> argus.clusters.v1.Kind
-	12,  // 74: argus.clusters.v1.Spot.measures:type_name -> argus.clusters.v1.Measures
-	49,  // 75: argus.clusters.v1.Spot.patterns:type_name -> argus.clusters.v1.Spot
-	59,  // 76: argus.clusters.v1.GetClusterGrowthRequest.scope:type_name -> argus.common.v1.Scope
-	6,   // 77: argus.clusters.v1.GetClusterGrowthRequest.view:type_name -> argus.clusters.v1.View
-	61,  // 78: argus.clusters.v1.GetClusterGrowthRequest.since:type_name -> google.protobuf.Timestamp
-	5,   // 79: argus.clusters.v1.ClusterGrowth.step:type_name -> argus.clusters.v1.Step
-	61,  // 80: argus.clusters.v1.ClusterGrowth.starts:type_name -> google.protobuf.Timestamp
-	53,  // 81: argus.clusters.v1.ClusterGrowth.growth:type_name -> argus.clusters.v1.Growth
-	0,   // 82: argus.clusters.v1.Growth.kind:type_name -> argus.clusters.v1.Kind
-	59,  // 83: argus.clusters.v1.GetClusterLevelsRequest.scope:type_name -> argus.common.v1.Scope
-	6,   // 84: argus.clusters.v1.GetClusterLevelsRequest.view:type_name -> argus.clusters.v1.View
-	56,  // 85: argus.clusters.v1.ClusterLevels.trials:type_name -> argus.clusters.v1.Trial
-	57,  // 86: argus.clusters.v1.ClusterLevels.levels:type_name -> argus.clusters.v1.Level
-	58,  // 87: argus.clusters.v1.ClusterLevels.flows:type_name -> argus.clusters.v1.Flow
-	43,  // 88: argus.clusters.v1.Level.groups:type_name -> argus.clusters.v1.Part
-	13,  // 89: argus.clusters.v1.ClustersService.GetClusters:input_type -> argus.clusters.v1.GetClustersRequest
-	18,  // 90: argus.clusters.v1.ClustersService.GetCluster:input_type -> argus.clusters.v1.GetClusterRequest
-	26,  // 91: argus.clusters.v1.ClustersService.PinCluster:input_type -> argus.clusters.v1.PinClusterRequest
-	28,  // 92: argus.clusters.v1.ClustersService.UnpinCluster:input_type -> argus.clusters.v1.UnpinClusterRequest
-	30,  // 93: argus.clusters.v1.ClustersService.ChangePin:input_type -> argus.clusters.v1.ChangePinRequest
-	31,  // 94: argus.clusters.v1.ClustersService.ReadPattern:input_type -> argus.clusters.v1.ReadPatternRequest
-	32,  // 95: argus.clusters.v1.ClustersService.FindClusters:input_type -> argus.clusters.v1.FindClustersRequest
-	35,  // 96: argus.clusters.v1.ClustersService.ExplainCluster:input_type -> argus.clusters.v1.ExplainClusterRequest
-	37,  // 97: argus.clusters.v1.ClustersService.CheckClusters:input_type -> argus.clusters.v1.CheckClustersRequest
-	40,  // 98: argus.clusters.v1.ClustersService.RegroupClusters:input_type -> argus.clusters.v1.RegroupClustersRequest
-	44,  // 99: argus.clusters.v1.ClustersService.GetClusterNews:input_type -> argus.clusters.v1.GetClusterNewsRequest
-	47,  // 100: argus.clusters.v1.ClustersService.GetClusterMap:input_type -> argus.clusters.v1.GetClusterMapRequest
-	51,  // 101: argus.clusters.v1.ClustersService.GetClusterGrowth:input_type -> argus.clusters.v1.GetClusterGrowthRequest
-	54,  // 102: argus.clusters.v1.ClustersService.GetClusterLevels:input_type -> argus.clusters.v1.GetClusterLevelsRequest
-	8,   // 103: argus.clusters.v1.ClustersService.ListClusterSources:input_type -> argus.clusters.v1.ListClusterSourcesRequest
-	14,  // 104: argus.clusters.v1.ClustersService.GetClusters:output_type -> argus.clusters.v1.Clusters
-	19,  // 105: argus.clusters.v1.ClustersService.GetCluster:output_type -> argus.clusters.v1.Cluster
-	27,  // 106: argus.clusters.v1.ClustersService.PinCluster:output_type -> argus.clusters.v1.Pin
-	29,  // 107: argus.clusters.v1.ClustersService.UnpinCluster:output_type -> argus.clusters.v1.UnpinClusterResponse
-	27,  // 108: argus.clusters.v1.ClustersService.ChangePin:output_type -> argus.clusters.v1.Pin
-	27,  // 109: argus.clusters.v1.ClustersService.ReadPattern:output_type -> argus.clusters.v1.Pin
-	33,  // 110: argus.clusters.v1.ClustersService.FindClusters:output_type -> argus.clusters.v1.FindClustersResponse
-	36,  // 111: argus.clusters.v1.ClustersService.ExplainCluster:output_type -> argus.clusters.v1.Explanation
-	38,  // 112: argus.clusters.v1.ClustersService.CheckClusters:output_type -> argus.clusters.v1.CheckClustersResponse
-	41,  // 113: argus.clusters.v1.ClustersService.RegroupClusters:output_type -> argus.clusters.v1.RegroupClustersResponse
-	45,  // 114: argus.clusters.v1.ClustersService.GetClusterNews:output_type -> argus.clusters.v1.ClusterNews
-	48,  // 115: argus.clusters.v1.ClustersService.GetClusterMap:output_type -> argus.clusters.v1.ClusterMap
-	52,  // 116: argus.clusters.v1.ClustersService.GetClusterGrowth:output_type -> argus.clusters.v1.ClusterGrowth
-	55,  // 117: argus.clusters.v1.ClustersService.GetClusterLevels:output_type -> argus.clusters.v1.ClusterLevels
-	9,   // 118: argus.clusters.v1.ClustersService.ListClusterSources:output_type -> argus.clusters.v1.ListClusterSourcesResponse
-	104, // [104:119] is the sub-list for method output_type
-	89,  // [89:104] is the sub-list for method input_type
-	89,  // [89:89] is the sub-list for extension type_name
-	89,  // [89:89] is the sub-list for extension extendee
-	0,   // [0:89] is the sub-list for field type_name
+	2,   // 29: argus.clusters.v1.Cluster.rest:type_name -> argus.clusters.v1.Rest
+	6,   // 30: argus.clusters.v1.Cluster.view:type_name -> argus.clusters.v1.View
+	22,  // 31: argus.clusters.v1.Cluster.example:type_name -> argus.clusters.v1.Piece
+	24,  // 32: argus.clusters.v1.Difference.values:type_name -> argus.clusters.v1.Value
+	59,  // 33: argus.clusters.v1.PinClusterRequest.scope:type_name -> argus.common.v1.Scope
+	6,   // 34: argus.clusters.v1.PinClusterRequest.view:type_name -> argus.clusters.v1.View
+	60,  // 35: argus.clusters.v1.PinClusterRequest.author:type_name -> argus.common.v1.Author
+	0,   // 36: argus.clusters.v1.Pin.kind:type_name -> argus.clusters.v1.Kind
+	60,  // 37: argus.clusters.v1.Pin.author:type_name -> argus.common.v1.Author
+	61,  // 38: argus.clusters.v1.Pin.pinned_at:type_name -> google.protobuf.Timestamp
+	59,  // 39: argus.clusters.v1.UnpinClusterRequest.scope:type_name -> argus.common.v1.Scope
+	60,  // 40: argus.clusters.v1.UnpinClusterRequest.author:type_name -> argus.common.v1.Author
+	59,  // 41: argus.clusters.v1.ChangePinRequest.scope:type_name -> argus.common.v1.Scope
+	60,  // 42: argus.clusters.v1.ChangePinRequest.author:type_name -> argus.common.v1.Author
+	59,  // 43: argus.clusters.v1.ReadPatternRequest.scope:type_name -> argus.common.v1.Scope
+	60,  // 44: argus.clusters.v1.ReadPatternRequest.author:type_name -> argus.common.v1.Author
+	59,  // 45: argus.clusters.v1.FindClustersRequest.scope:type_name -> argus.common.v1.Scope
+	34,  // 46: argus.clusters.v1.FindClustersResponse.patterns:type_name -> argus.clusters.v1.Follows
+	59,  // 47: argus.clusters.v1.ExplainClusterRequest.scope:type_name -> argus.common.v1.Scope
+	6,   // 48: argus.clusters.v1.ExplainClusterRequest.view:type_name -> argus.clusters.v1.View
+	20,  // 49: argus.clusters.v1.Explanation.read:type_name -> argus.clusters.v1.Document
+	59,  // 50: argus.clusters.v1.CheckClustersRequest.scope:type_name -> argus.common.v1.Scope
+	6,   // 51: argus.clusters.v1.CheckClustersRequest.view:type_name -> argus.clusters.v1.View
+	39,  // 52: argus.clusters.v1.CheckClustersResponse.suggestions:type_name -> argus.clusters.v1.Suggestion
+	3,   // 53: argus.clusters.v1.Suggestion.advice:type_name -> argus.clusters.v1.Advice
+	0,   // 54: argus.clusters.v1.Suggestion.kind:type_name -> argus.clusters.v1.Kind
+	20,  // 55: argus.clusters.v1.Suggestion.misfits:type_name -> argus.clusters.v1.Document
+	59,  // 56: argus.clusters.v1.RegroupClustersRequest.scope:type_name -> argus.common.v1.Scope
+	6,   // 57: argus.clusters.v1.RegroupClustersRequest.view:type_name -> argus.clusters.v1.View
+	6,   // 58: argus.clusters.v1.RegroupClustersResponse.view:type_name -> argus.clusters.v1.View
+	42,  // 59: argus.clusters.v1.RegroupClustersResponse.groups:type_name -> argus.clusters.v1.Regrouped
+	43,  // 60: argus.clusters.v1.RegroupClustersResponse.rest:type_name -> argus.clusters.v1.Part
+	43,  // 61: argus.clusters.v1.Regrouped.topics:type_name -> argus.clusters.v1.Part
+	59,  // 62: argus.clusters.v1.GetClusterNewsRequest.scope:type_name -> argus.common.v1.Scope
+	6,   // 63: argus.clusters.v1.GetClusterNewsRequest.view:type_name -> argus.clusters.v1.View
+	61,  // 64: argus.clusters.v1.GetClusterNewsRequest.since:type_name -> google.protobuf.Timestamp
+	61,  // 65: argus.clusters.v1.ClusterNews.since:type_name -> google.protobuf.Timestamp
+	61,  // 66: argus.clusters.v1.ClusterNews.before:type_name -> google.protobuf.Timestamp
+	46,  // 67: argus.clusters.v1.ClusterNews.news:type_name -> argus.clusters.v1.News
+	4,   // 68: argus.clusters.v1.News.trend:type_name -> argus.clusters.v1.Trend
+	0,   // 69: argus.clusters.v1.News.kind:type_name -> argus.clusters.v1.Kind
+	59,  // 70: argus.clusters.v1.GetClusterMapRequest.scope:type_name -> argus.common.v1.Scope
+	6,   // 71: argus.clusters.v1.GetClusterMapRequest.view:type_name -> argus.clusters.v1.View
+	6,   // 72: argus.clusters.v1.ClusterMap.view:type_name -> argus.clusters.v1.View
+	49,  // 73: argus.clusters.v1.ClusterMap.spots:type_name -> argus.clusters.v1.Spot
+	50,  // 74: argus.clusters.v1.ClusterMap.dots:type_name -> argus.clusters.v1.Dot
+	0,   // 75: argus.clusters.v1.Spot.kind:type_name -> argus.clusters.v1.Kind
+	12,  // 76: argus.clusters.v1.Spot.measures:type_name -> argus.clusters.v1.Measures
+	49,  // 77: argus.clusters.v1.Spot.patterns:type_name -> argus.clusters.v1.Spot
+	59,  // 78: argus.clusters.v1.GetClusterGrowthRequest.scope:type_name -> argus.common.v1.Scope
+	6,   // 79: argus.clusters.v1.GetClusterGrowthRequest.view:type_name -> argus.clusters.v1.View
+	61,  // 80: argus.clusters.v1.GetClusterGrowthRequest.since:type_name -> google.protobuf.Timestamp
+	5,   // 81: argus.clusters.v1.ClusterGrowth.step:type_name -> argus.clusters.v1.Step
+	61,  // 82: argus.clusters.v1.ClusterGrowth.starts:type_name -> google.protobuf.Timestamp
+	53,  // 83: argus.clusters.v1.ClusterGrowth.growth:type_name -> argus.clusters.v1.Growth
+	0,   // 84: argus.clusters.v1.Growth.kind:type_name -> argus.clusters.v1.Kind
+	59,  // 85: argus.clusters.v1.GetClusterLevelsRequest.scope:type_name -> argus.common.v1.Scope
+	6,   // 86: argus.clusters.v1.GetClusterLevelsRequest.view:type_name -> argus.clusters.v1.View
+	56,  // 87: argus.clusters.v1.ClusterLevels.trials:type_name -> argus.clusters.v1.Trial
+	57,  // 88: argus.clusters.v1.ClusterLevels.levels:type_name -> argus.clusters.v1.Level
+	58,  // 89: argus.clusters.v1.ClusterLevels.flows:type_name -> argus.clusters.v1.Flow
+	43,  // 90: argus.clusters.v1.Level.groups:type_name -> argus.clusters.v1.Part
+	13,  // 91: argus.clusters.v1.ClustersService.GetClusters:input_type -> argus.clusters.v1.GetClustersRequest
+	18,  // 92: argus.clusters.v1.ClustersService.GetCluster:input_type -> argus.clusters.v1.GetClusterRequest
+	26,  // 93: argus.clusters.v1.ClustersService.PinCluster:input_type -> argus.clusters.v1.PinClusterRequest
+	28,  // 94: argus.clusters.v1.ClustersService.UnpinCluster:input_type -> argus.clusters.v1.UnpinClusterRequest
+	30,  // 95: argus.clusters.v1.ClustersService.ChangePin:input_type -> argus.clusters.v1.ChangePinRequest
+	31,  // 96: argus.clusters.v1.ClustersService.ReadPattern:input_type -> argus.clusters.v1.ReadPatternRequest
+	32,  // 97: argus.clusters.v1.ClustersService.FindClusters:input_type -> argus.clusters.v1.FindClustersRequest
+	35,  // 98: argus.clusters.v1.ClustersService.ExplainCluster:input_type -> argus.clusters.v1.ExplainClusterRequest
+	37,  // 99: argus.clusters.v1.ClustersService.CheckClusters:input_type -> argus.clusters.v1.CheckClustersRequest
+	40,  // 100: argus.clusters.v1.ClustersService.RegroupClusters:input_type -> argus.clusters.v1.RegroupClustersRequest
+	44,  // 101: argus.clusters.v1.ClustersService.GetClusterNews:input_type -> argus.clusters.v1.GetClusterNewsRequest
+	47,  // 102: argus.clusters.v1.ClustersService.GetClusterMap:input_type -> argus.clusters.v1.GetClusterMapRequest
+	51,  // 103: argus.clusters.v1.ClustersService.GetClusterGrowth:input_type -> argus.clusters.v1.GetClusterGrowthRequest
+	54,  // 104: argus.clusters.v1.ClustersService.GetClusterLevels:input_type -> argus.clusters.v1.GetClusterLevelsRequest
+	8,   // 105: argus.clusters.v1.ClustersService.ListClusterSources:input_type -> argus.clusters.v1.ListClusterSourcesRequest
+	14,  // 106: argus.clusters.v1.ClustersService.GetClusters:output_type -> argus.clusters.v1.Clusters
+	19,  // 107: argus.clusters.v1.ClustersService.GetCluster:output_type -> argus.clusters.v1.Cluster
+	27,  // 108: argus.clusters.v1.ClustersService.PinCluster:output_type -> argus.clusters.v1.Pin
+	29,  // 109: argus.clusters.v1.ClustersService.UnpinCluster:output_type -> argus.clusters.v1.UnpinClusterResponse
+	27,  // 110: argus.clusters.v1.ClustersService.ChangePin:output_type -> argus.clusters.v1.Pin
+	27,  // 111: argus.clusters.v1.ClustersService.ReadPattern:output_type -> argus.clusters.v1.Pin
+	33,  // 112: argus.clusters.v1.ClustersService.FindClusters:output_type -> argus.clusters.v1.FindClustersResponse
+	36,  // 113: argus.clusters.v1.ClustersService.ExplainCluster:output_type -> argus.clusters.v1.Explanation
+	38,  // 114: argus.clusters.v1.ClustersService.CheckClusters:output_type -> argus.clusters.v1.CheckClustersResponse
+	41,  // 115: argus.clusters.v1.ClustersService.RegroupClusters:output_type -> argus.clusters.v1.RegroupClustersResponse
+	45,  // 116: argus.clusters.v1.ClustersService.GetClusterNews:output_type -> argus.clusters.v1.ClusterNews
+	48,  // 117: argus.clusters.v1.ClustersService.GetClusterMap:output_type -> argus.clusters.v1.ClusterMap
+	52,  // 118: argus.clusters.v1.ClustersService.GetClusterGrowth:output_type -> argus.clusters.v1.ClusterGrowth
+	55,  // 119: argus.clusters.v1.ClustersService.GetClusterLevels:output_type -> argus.clusters.v1.ClusterLevels
+	9,   // 120: argus.clusters.v1.ClustersService.ListClusterSources:output_type -> argus.clusters.v1.ListClusterSourcesResponse
+	106, // [106:121] is the sub-list for method output_type
+	91,  // [91:106] is the sub-list for method input_type
+	91,  // [91:91] is the sub-list for extension type_name
+	91,  // [91:91] is the sub-list for extension extendee
+	0,   // [0:91] is the sub-list for field type_name
 }
 
 func init() { file_argus_clusters_v1_clusters_proto_init() }

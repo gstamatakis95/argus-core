@@ -61,6 +61,9 @@ func (s *Service) see(ctx context.Context, sc scope.Scope, m *pb.View,
 	if err != nil {
 		return err
 	}
+	if m, err = s.usual(ctx, m); err != nil {
+		return err
+	}
 	v, err := s.viewOf(m, model != "")
 	if err != nil {
 		return err
@@ -404,12 +407,15 @@ func (x *sight) one(ctx context.Context, kind pb.Kind, i, offset, limit int) (*p
 	}
 	in := x.within(kind, i)
 	out := &pb.Cluster{Kind: kind, Name: name, Documents: count(len(in)), PinId: x.pinOf(kind, i),
-		CanAsk: x.s.canAsk(ctx, ExplainStep), OfAll: count(x.c.count())}
+		CanAsk: x.s.canAsk(ctx, ExplainStep), OfAll: count(x.c.count()), View: x.g.message()}
 	var fixed map[int32]bool
 	if kind == pb.Kind_KIND_TOPIC {
 		out.Id, out.Words, out.Measures = x.topicID(i), x.g.words[i], measures(x.g.topics[i].Measures)
 		if _, out.Summary, err = x.called(ctx, i); err != nil {
 			return nil, err
+		}
+		if x.g.piles != nil {
+			out.Label, out.Rest = x.g.piles[i].ID, x.g.piles[i].rest
 		}
 		for _, w := range x.c.forest.Telling(x.leavesOf(i), x.c.df, x.c.count(), mostTelling) {
 			out.Telling = append(out.Telling, &pb.Word{Text: w.Text, Documents: count(int(w.In)),

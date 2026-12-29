@@ -56,6 +56,29 @@ func (s *Service) sourceOf(by pb.By, meaning bool) source {
 	return nil
 }
 
+// mostly is the part of the documents that a taxonomy has to have filed to be what the topics come from by itself.
+const mostly = 0.5
+
+// usual fills in the subjects of a taxonomy where a view leaves open what the topics come from. It stays as it is when
+// it names a number of topics or a group to look inside, and when no taxonomy has most of the documents.
+func (s *Service) usual(ctx context.Context, m *pb.View) (*pb.View, error) {
+	if m.GetBy() != pb.By_BY_UNSPECIFIED || m.GetTopics() != 0 || m.GetInside() != nil {
+		return m, nil
+	}
+	for _, l := range s.Labels {
+		if l.By() != pb.By_BY_SUBJECT {
+			continue
+		}
+		all, err := l.Choices(ctx)
+		if err != nil || len(all) == 0 || all[0].Share < mostly {
+			return m, err
+		}
+		return &pb.View{By: pb.By_BY_SUBJECT, Of: all[0].Of, Level: m.GetLevel(), Distance: m.GetDistance(),
+			MinSize: m.GetMinSize()}, nil
+	}
+	return m, nil
+}
+
 // Sources says what the documents of a scope can be grouped by.
 func (s *Service) Sources(ctx context.Context, sc scope.Scope) (*pb.ListClusterSourcesResponse, error) {
 	ctx, _, err := s.in(ctx, sc)

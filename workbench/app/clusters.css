@@ -4,7 +4,8 @@
 .cl-slider input { width: 100%; margin: 0; min-height: 1.5rem; accent-color: var(--blue); }
 .cl-ends { display: flex; justify-content: space-between; }
 .cl-field { display: grid; gap: .375rem; font-size: var(--t-sm); color: var(--ink-2); justify-items: start; } .cl-field input { width: 7rem; }
-.cl-only { color: var(--ink); }
+.cl-from { gap: .625rem; } .cl-from .seg { flex-wrap: wrap; } .cl-from label { display: grid; gap: .375rem; width: 100%; } .cl-from select { width: 100%; max-width: 22rem; }
+.cl-inside { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
 
 .cl-scroll { overflow-x: auto; }
 .cl-scroll table.list th { position: static; }
