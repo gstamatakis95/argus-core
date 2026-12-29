@@ -126,8 +126,9 @@ person(async ({ page, here, open, check, snap, press, button, link, field, dialo
   const topicWords = [...new Set((await rpc("GetClusters", { view: { topics: 12 } })).topics.map(t => (t.words || [])[0]).filter(Boolean))]
   let wish = ""
   for (const word of topicWords.slice(1)) {
-    const r = await rpc("RegroupClusters", { view: { topics: 12 }, wish: `${topicWords[0]}, ${word}` })
-    if (r.groups?.length === 2 && r.rest?.length) { wish = `${topicWords[0]}, ${word}`; break }
+    if (wish) break
+    const two = `${topicWords[0]}, ${word}`, r = await rpc("RegroupClusters", { view: { topics: 12 }, wish: two })
+    if (r.groups?.length === 2 && r.rest?.length) wish = two
   }
   await open("clusters?topics=12&look=groups")
   await page.reload()
