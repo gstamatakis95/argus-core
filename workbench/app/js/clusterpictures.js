@@ -54,9 +54,9 @@ function Levels({ d, query, set }) {
   const state = usePicture("GetClusterLevels", query)
   return html`<${Loading} state=${state}>${l => {
     const levels = l.levels || [], at = levels.findIndex(x => x.level === d.view.level)
-    return levels.length > 1 ? html`<h3>From the broadest subjects to the narrowest</h3><p class="small dim cl-text">Each column is a level of the tree, and the bands are the documents. A subject that ends early goes on as itself.</p>
+    return levels.length > 1 ? html`<h3>From the broadest to the narrowest</h3><p class="small dim cl-text">Each column is a level, and the bands are the documents. A topic with nothing below it goes on as itself.</p>
       <${Flow} columns=${levels.map(x => x.groups.map(g => ({ name: g.name, total: g.documents || 0 })))} heads=${levels.map(x => `Level ${x.level}`)} on=${at} onPick=${i => set({ level: levels[i].level, on: "", in: "" })}
-        flows=${(l.flows || []).map(f => ({ level: f.level || 0, from: f.from || 0, to: f.to || 0, n: f.documents }))}/>` : html`<p class="dim">The subjects have only one level.</p>`
+        flows=${(l.flows || []).map(f => ({ level: f.level || 0, from: f.from || 0, to: f.to || 0, n: f.documents }))}/>` : html`<p class="dim">There is only one level.</p>`
   }}<//>`
 }
 
@@ -118,7 +118,7 @@ function Nearest({ m, id, pick }) {
 // ---- all of them ----------------------------------------------------------------------------------------------------
 const PICTURES = [["", "Map"], ["time", "Over time"], ["alike", "How alike"], ["number", "Number of topics"], ["levels", "Levels"]]
 // The number of topics is a choice only for those that argus finds, and only a tree has levels.
-const fitting = d => PICTURES.filter(([id]) => id === "number" ? !given(d.view) : id !== "levels" || d.view.by === "BY_SUBJECT")
+const fitting = d => PICTURES.filter(([id]) => id === "number" ? !given(d.view) : id !== "levels" || d.levels > 1)
 
 export function Pictures({ d, query, set }) {
   const pick = s => set({ on: s.id === query.on ? "" : s.id }), list = fitting(d), show = list.some(([id]) => id === query.show) ? query.show : "", all = { d, query, set, pick }

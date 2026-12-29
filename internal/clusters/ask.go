@@ -85,6 +85,9 @@ func listOf(fields map[string]any) map[string]any {
 // oneOf is the shape of a text that is one of some words.
 func oneOf(words ...any) map[string]any { return map[string]any{"type": "string", "enum": words} }
 
+// errUnusable is an answer that nothing can be read from. The next one may well be good.
+var errUnusable = errors.New("the model gave no answer that can be read")
+
 // ask makes the call, with what people say about the namespace, and reads the answer into out.
 func ask(ctx context.Context, gen llmgateway.Generator, q question, out any) error {
 	schema, err := structpb.NewStruct(objectOf(q.answer))
@@ -105,7 +108,7 @@ func ask(ctx context.Context, gen llmgateway.Generator, q question, out any) err
 	}
 	if resp.GetStructured() == nil {
 		unusable(q.step)
-		return errors.New("the model gave no answer")
+		return errUnusable
 	}
 	raw, err := json.Marshal(resp.GetStructured().AsMap())
 	if err != nil {
@@ -113,7 +116,7 @@ func ask(ctx context.Context, gen llmgateway.Generator, q question, out any) err
 	}
 	if err := json.Unmarshal(raw, out); err != nil {
 		unusable(q.step)
-		return fmt.Errorf("the answer of the model is not readable: %w", err)
+		return fmt.Errorf("%w: %w", errUnusable, err)
 	}
 	return nil
 }

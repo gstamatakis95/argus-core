@@ -69,6 +69,10 @@ Only where a namespace chooses the algorithms that ask a model, or a person asks
 | [explain](clusters/explain.txt), [message](clusters/explain_message.txt) | Says what a cluster of documents is about, what the cause may be and what to look at next |
 | [check](clusters/check.txt), [message](clusters/check_message.txt) | Looks into suggestions to split or join clusters, or to take documents out of them |
 | [regroup](clusters/regroup.txt), [message](clusters/regroup_message.txt) | Puts topics into the groups that somebody asks for in plain words |
+| [draft_labels](clusters/draft_labels.txt), [message](clusters/draft_labels_message.txt) | Proposes labels from a sample of the documents, before a language model [labels all of them](../docs/pages/clusters.html) |
+| [label_documents](clusters/label_documents.txt), [message](clusters/label_documents_message.txt) | Gives some documents a label each: one that is there already, a new one or none |
+| [tidy_labels](clusters/tidy_labels.txt), [message](clusters/tidy_labels_message.txt) | Puts labels together that say nearly the same, once all documents are labelled |
+| [fold_labels](clusters/fold_labels.txt), [message](clusters/fold_labels_message.txt) | Puts the small labels under the largest ones, when there are more than a person asked for |
 | [report](clusters/report.txt), [message](clusters/report_message.txt) | Writes a short report about clusters that are new, growing or quiet |
 | [rerank](search/rerank.txt), [message](search/rerank_message.txt) | Orders search results |
 | [answer](ask/answer.txt), [message](ask/answer_message.txt) | Words the answer to a question |

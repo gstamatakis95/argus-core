@@ -15,6 +15,7 @@ const (
 	stepGroup  = "group"  // patterns and topics are worked out
 	stepRead   = "read"   // an embedding model read documents
 	stepLabels = "labels" // the values of a field or the subjects of documents are read
+	stepLabel  = "label"  // a language model labelled texts
 	stepFollow = "follow" // documents joined a pinned cluster
 )
 

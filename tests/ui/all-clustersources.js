@@ -84,7 +84,7 @@ person(async ({ page, here, open, check, snap, press, button, field, link, prete
   await calm()
   await check("a slider goes down the tree", () => /level=2/.test(here()), here())
   await press("Levels")
-  await check("a picture shows how the subjects split", () => page.getByText("From the broadest subjects to the narrowest").isVisible())
+  await check("a picture shows how the subjects split", () => page.getByText("From the broadest to the narrowest").isVisible())
   await snap("04-levels")
   await page.locator(".pic-heads button").first().click()
   await check("the head of a column sets the level", () => /level=1/.test(here()), here())

@@ -5,6 +5,10 @@
 // Reading clusters writes nothing to the graph, however often the settings of the view change. Pinning a cluster keeps
 // it: it becomes an entity of the graph, with the documents as its evidence, and new documents that fit are added.
 //
+// A language model can also label every document, by what it is about or by anything a person names (StartLabelling). The
+// labels are one more thing that topics can come from. That is one call for some documents each, so it never starts by
+// itself, and it stops at a number of calls.
+//
 // The service needs no language model. Topics are found with the embedding model when one is set up, and from the words
 // of the documents when none is. A language model is an extra: names for topics are off until somebody turns them on, and
 // the other calls ask it only when use_model is set. Without it they answer from what can be counted and measured. A
@@ -90,6 +94,21 @@ const (
 	// ClustersServiceListClusterSourcesProcedure is the fully-qualified name of the ClustersService's
 	// ListClusterSources RPC.
 	ClustersServiceListClusterSourcesProcedure = "/argus.clusters.v1.ClustersService/ListClusterSources"
+	// ClustersServicePlanLabellingProcedure is the fully-qualified name of the ClustersService's
+	// PlanLabelling RPC.
+	ClustersServicePlanLabellingProcedure = "/argus.clusters.v1.ClustersService/PlanLabelling"
+	// ClustersServiceStartLabellingProcedure is the fully-qualified name of the ClustersService's
+	// StartLabelling RPC.
+	ClustersServiceStartLabellingProcedure = "/argus.clusters.v1.ClustersService/StartLabelling"
+	// ClustersServiceChangeLabellingProcedure is the fully-qualified name of the ClustersService's
+	// ChangeLabelling RPC.
+	ClustersServiceChangeLabellingProcedure = "/argus.clusters.v1.ClustersService/ChangeLabelling"
+	// ClustersServiceDeleteLabellingProcedure is the fully-qualified name of the ClustersService's
+	// DeleteLabelling RPC.
+	ClustersServiceDeleteLabellingProcedure = "/argus.clusters.v1.ClustersService/DeleteLabelling"
+	// ClustersServiceListLabellingsProcedure is the fully-qualified name of the ClustersService's
+	// ListLabellings RPC.
+	ClustersServiceListLabellingsProcedure = "/argus.clusters.v1.ClustersService/ListLabellings"
 )
 
 // ClustersServiceClient is a client for the argus.clusters.v1.ClustersService service.
@@ -127,8 +146,18 @@ type ClustersServiceClient interface {
 	// or join from one number to the next.
 	GetClusterLevels(context.Context, *connect.Request[v1.GetClusterLevelsRequest]) (*connect.Response[v1.ClusterLevels], error)
 	// ListClusterSources says what the documents of a namespace can be grouped by: their meaning, their words, a field
-	// they carry, or the subjects of a taxonomy.
+	// they carry, the subjects of a taxonomy, or labels that a language model gave them.
 	ListClusterSources(context.Context, *connect.Request[v1.ListClusterSourcesRequest]) (*connect.Response[v1.ListClusterSourcesResponse], error)
+	// PlanLabelling says how many calls of a language model it takes to label the documents. It calls none.
+	PlanLabelling(context.Context, *connect.Request[v1.PlanLabellingRequest]) (*connect.Response[v1.LabellingPlan], error)
+	// StartLabelling has a language model give every document a label, in the background.
+	StartLabelling(context.Context, *connect.Request[v1.StartLabellingRequest]) (*connect.Response[v1.Labelling], error)
+	// ChangeLabelling stops a labelling, or has it go on with what is not labelled yet, such as new documents.
+	ChangeLabelling(context.Context, *connect.Request[v1.ChangeLabellingRequest]) (*connect.Response[v1.Labelling], error)
+	// DeleteLabelling forgets a labelling with its labels. The documents stay as they are.
+	DeleteLabelling(context.Context, *connect.Request[v1.DeleteLabellingRequest]) (*connect.Response[v1.DeleteLabellingResponse], error)
+	// ListLabellings lists them, the newest first.
+	ListLabellings(context.Context, *connect.Request[v1.ListLabellingsRequest]) (*connect.Response[v1.ListLabellingsResponse], error)
 }
 
 // NewClustersServiceClient constructs a client for the argus.clusters.v1.ClustersService service.
@@ -232,6 +261,36 @@ func NewClustersServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithSchema(clustersServiceMethods.ByName("ListClusterSources")),
 			connect.WithClientOptions(opts...),
 		),
+		planLabelling: connect.NewClient[v1.PlanLabellingRequest, v1.LabellingPlan](
+			httpClient,
+			baseURL+ClustersServicePlanLabellingProcedure,
+			connect.WithSchema(clustersServiceMethods.ByName("PlanLabelling")),
+			connect.WithClientOptions(opts...),
+		),
+		startLabelling: connect.NewClient[v1.StartLabellingRequest, v1.Labelling](
+			httpClient,
+			baseURL+ClustersServiceStartLabellingProcedure,
+			connect.WithSchema(clustersServiceMethods.ByName("StartLabelling")),
+			connect.WithClientOptions(opts...),
+		),
+		changeLabelling: connect.NewClient[v1.ChangeLabellingRequest, v1.Labelling](
+			httpClient,
+			baseURL+ClustersServiceChangeLabellingProcedure,
+			connect.WithSchema(clustersServiceMethods.ByName("ChangeLabelling")),
+			connect.WithClientOptions(opts...),
+		),
+		deleteLabelling: connect.NewClient[v1.DeleteLabellingRequest, v1.DeleteLabellingResponse](
+			httpClient,
+			baseURL+ClustersServiceDeleteLabellingProcedure,
+			connect.WithSchema(clustersServiceMethods.ByName("DeleteLabelling")),
+			connect.WithClientOptions(opts...),
+		),
+		listLabellings: connect.NewClient[v1.ListLabellingsRequest, v1.ListLabellingsResponse](
+			httpClient,
+			baseURL+ClustersServiceListLabellingsProcedure,
+			connect.WithSchema(clustersServiceMethods.ByName("ListLabellings")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -252,6 +311,11 @@ type clustersServiceClient struct {
 	getClusterGrowth   *connect.Client[v1.GetClusterGrowthRequest, v1.ClusterGrowth]
 	getClusterLevels   *connect.Client[v1.GetClusterLevelsRequest, v1.ClusterLevels]
 	listClusterSources *connect.Client[v1.ListClusterSourcesRequest, v1.ListClusterSourcesResponse]
+	planLabelling      *connect.Client[v1.PlanLabellingRequest, v1.LabellingPlan]
+	startLabelling     *connect.Client[v1.StartLabellingRequest, v1.Labelling]
+	changeLabelling    *connect.Client[v1.ChangeLabellingRequest, v1.Labelling]
+	deleteLabelling    *connect.Client[v1.DeleteLabellingRequest, v1.DeleteLabellingResponse]
+	listLabellings     *connect.Client[v1.ListLabellingsRequest, v1.ListLabellingsResponse]
 }
 
 // GetClusters calls argus.clusters.v1.ClustersService.GetClusters.
@@ -329,6 +393,31 @@ func (c *clustersServiceClient) ListClusterSources(ctx context.Context, req *con
 	return c.listClusterSources.CallUnary(ctx, req)
 }
 
+// PlanLabelling calls argus.clusters.v1.ClustersService.PlanLabelling.
+func (c *clustersServiceClient) PlanLabelling(ctx context.Context, req *connect.Request[v1.PlanLabellingRequest]) (*connect.Response[v1.LabellingPlan], error) {
+	return c.planLabelling.CallUnary(ctx, req)
+}
+
+// StartLabelling calls argus.clusters.v1.ClustersService.StartLabelling.
+func (c *clustersServiceClient) StartLabelling(ctx context.Context, req *connect.Request[v1.StartLabellingRequest]) (*connect.Response[v1.Labelling], error) {
+	return c.startLabelling.CallUnary(ctx, req)
+}
+
+// ChangeLabelling calls argus.clusters.v1.ClustersService.ChangeLabelling.
+func (c *clustersServiceClient) ChangeLabelling(ctx context.Context, req *connect.Request[v1.ChangeLabellingRequest]) (*connect.Response[v1.Labelling], error) {
+	return c.changeLabelling.CallUnary(ctx, req)
+}
+
+// DeleteLabelling calls argus.clusters.v1.ClustersService.DeleteLabelling.
+func (c *clustersServiceClient) DeleteLabelling(ctx context.Context, req *connect.Request[v1.DeleteLabellingRequest]) (*connect.Response[v1.DeleteLabellingResponse], error) {
+	return c.deleteLabelling.CallUnary(ctx, req)
+}
+
+// ListLabellings calls argus.clusters.v1.ClustersService.ListLabellings.
+func (c *clustersServiceClient) ListLabellings(ctx context.Context, req *connect.Request[v1.ListLabellingsRequest]) (*connect.Response[v1.ListLabellingsResponse], error) {
+	return c.listLabellings.CallUnary(ctx, req)
+}
+
 // ClustersServiceHandler is an implementation of the argus.clusters.v1.ClustersService service.
 type ClustersServiceHandler interface {
 	// GetClusters groups the current documents of a namespace, and says how good the groups are.
@@ -364,8 +453,18 @@ type ClustersServiceHandler interface {
 	// or join from one number to the next.
 	GetClusterLevels(context.Context, *connect.Request[v1.GetClusterLevelsRequest]) (*connect.Response[v1.ClusterLevels], error)
 	// ListClusterSources says what the documents of a namespace can be grouped by: their meaning, their words, a field
-	// they carry, or the subjects of a taxonomy.
+	// they carry, the subjects of a taxonomy, or labels that a language model gave them.
 	ListClusterSources(context.Context, *connect.Request[v1.ListClusterSourcesRequest]) (*connect.Response[v1.ListClusterSourcesResponse], error)
+	// PlanLabelling says how many calls of a language model it takes to label the documents. It calls none.
+	PlanLabelling(context.Context, *connect.Request[v1.PlanLabellingRequest]) (*connect.Response[v1.LabellingPlan], error)
+	// StartLabelling has a language model give every document a label, in the background.
+	StartLabelling(context.Context, *connect.Request[v1.StartLabellingRequest]) (*connect.Response[v1.Labelling], error)
+	// ChangeLabelling stops a labelling, or has it go on with what is not labelled yet, such as new documents.
+	ChangeLabelling(context.Context, *connect.Request[v1.ChangeLabellingRequest]) (*connect.Response[v1.Labelling], error)
+	// DeleteLabelling forgets a labelling with its labels. The documents stay as they are.
+	DeleteLabelling(context.Context, *connect.Request[v1.DeleteLabellingRequest]) (*connect.Response[v1.DeleteLabellingResponse], error)
+	// ListLabellings lists them, the newest first.
+	ListLabellings(context.Context, *connect.Request[v1.ListLabellingsRequest]) (*connect.Response[v1.ListLabellingsResponse], error)
 }
 
 // NewClustersServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -465,6 +564,36 @@ func NewClustersServiceHandler(svc ClustersServiceHandler, opts ...connect.Handl
 		connect.WithSchema(clustersServiceMethods.ByName("ListClusterSources")),
 		connect.WithHandlerOptions(opts...),
 	)
+	clustersServicePlanLabellingHandler := connect.NewUnaryHandler(
+		ClustersServicePlanLabellingProcedure,
+		svc.PlanLabelling,
+		connect.WithSchema(clustersServiceMethods.ByName("PlanLabelling")),
+		connect.WithHandlerOptions(opts...),
+	)
+	clustersServiceStartLabellingHandler := connect.NewUnaryHandler(
+		ClustersServiceStartLabellingProcedure,
+		svc.StartLabelling,
+		connect.WithSchema(clustersServiceMethods.ByName("StartLabelling")),
+		connect.WithHandlerOptions(opts...),
+	)
+	clustersServiceChangeLabellingHandler := connect.NewUnaryHandler(
+		ClustersServiceChangeLabellingProcedure,
+		svc.ChangeLabelling,
+		connect.WithSchema(clustersServiceMethods.ByName("ChangeLabelling")),
+		connect.WithHandlerOptions(opts...),
+	)
+	clustersServiceDeleteLabellingHandler := connect.NewUnaryHandler(
+		ClustersServiceDeleteLabellingProcedure,
+		svc.DeleteLabelling,
+		connect.WithSchema(clustersServiceMethods.ByName("DeleteLabelling")),
+		connect.WithHandlerOptions(opts...),
+	)
+	clustersServiceListLabellingsHandler := connect.NewUnaryHandler(
+		ClustersServiceListLabellingsProcedure,
+		svc.ListLabellings,
+		connect.WithSchema(clustersServiceMethods.ByName("ListLabellings")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/argus.clusters.v1.ClustersService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case ClustersServiceGetClustersProcedure:
@@ -497,6 +626,16 @@ func NewClustersServiceHandler(svc ClustersServiceHandler, opts ...connect.Handl
 			clustersServiceGetClusterLevelsHandler.ServeHTTP(w, r)
 		case ClustersServiceListClusterSourcesProcedure:
 			clustersServiceListClusterSourcesHandler.ServeHTTP(w, r)
+		case ClustersServicePlanLabellingProcedure:
+			clustersServicePlanLabellingHandler.ServeHTTP(w, r)
+		case ClustersServiceStartLabellingProcedure:
+			clustersServiceStartLabellingHandler.ServeHTTP(w, r)
+		case ClustersServiceChangeLabellingProcedure:
+			clustersServiceChangeLabellingHandler.ServeHTTP(w, r)
+		case ClustersServiceDeleteLabellingProcedure:
+			clustersServiceDeleteLabellingHandler.ServeHTTP(w, r)
+		case ClustersServiceListLabellingsProcedure:
+			clustersServiceListLabellingsHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -564,4 +703,24 @@ func (UnimplementedClustersServiceHandler) GetClusterLevels(context.Context, *co
 
 func (UnimplementedClustersServiceHandler) ListClusterSources(context.Context, *connect.Request[v1.ListClusterSourcesRequest]) (*connect.Response[v1.ListClusterSourcesResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.clusters.v1.ClustersService.ListClusterSources is not implemented"))
+}
+
+func (UnimplementedClustersServiceHandler) PlanLabelling(context.Context, *connect.Request[v1.PlanLabellingRequest]) (*connect.Response[v1.LabellingPlan], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.clusters.v1.ClustersService.PlanLabelling is not implemented"))
+}
+
+func (UnimplementedClustersServiceHandler) StartLabelling(context.Context, *connect.Request[v1.StartLabellingRequest]) (*connect.Response[v1.Labelling], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.clusters.v1.ClustersService.StartLabelling is not implemented"))
+}
+
+func (UnimplementedClustersServiceHandler) ChangeLabelling(context.Context, *connect.Request[v1.ChangeLabellingRequest]) (*connect.Response[v1.Labelling], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.clusters.v1.ClustersService.ChangeLabelling is not implemented"))
+}
+
+func (UnimplementedClustersServiceHandler) DeleteLabelling(context.Context, *connect.Request[v1.DeleteLabellingRequest]) (*connect.Response[v1.DeleteLabellingResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.clusters.v1.ClustersService.DeleteLabelling is not implemented"))
+}
+
+func (UnimplementedClustersServiceHandler) ListLabellings(context.Context, *connect.Request[v1.ListLabellingsRequest]) (*connect.Response[v1.ListLabellingsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.clusters.v1.ClustersService.ListLabellings is not implemented"))
 }

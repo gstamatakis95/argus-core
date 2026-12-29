@@ -61,6 +61,14 @@ run_one() {
     sleep 1
     flags=(--set "sign_in.plugins=[http://127.0.0.1:$((port + 500))]" --set 'sign_in.owners=[ann@example.org]')
   fi
+  # a stand-in for a language model labels documents, and every other step stays without one
+  if [ "$s" = all-clusterlabels ]
+  then
+    node tests/ui/plugins/model.js $((port + 700)) >"$work/$s.plugin.log" 2>&1 &
+    plugin=$!
+    flags+=(--set "models.providers=[{name: stand-in, kind: openai, url: 'http://127.0.0.1:$((port + 700))'}]"
+      --set 'models.routes={generate: [stand-in]}')
+  fi
   [ -z "$os" ] || flags+=(--set "search_url=$os?prefix=$db")
   [[ $base == memory:* ]] || psql "$base" -qc "DROP DATABASE IF EXISTS $db" -c "CREATE DATABASE $db" >"$work/$s.db.log" 2>&1 || {
     echo "cannot create database $db:"

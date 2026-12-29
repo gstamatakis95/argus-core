@@ -21,6 +21,7 @@ What changes from one version to the next. The newest is on top. Until 1.0 a new
 - A kind of record is no longer stuck when the class of one of its things gets another name.
 - **Choose where topics come from**: the subjects of a taxonomy, the meaning of the texts, the words they share, or a field that the documents carry, such as severity. When a taxonomy has filed most of the documents, its subjects come first. The number of topics is then a level of its tree.
 - **Look inside one group**: a subject or a value of a field can be grouped again on its own, by any of these.
+- **Labels by a language model**, only when you start them: a model reads the documents a few at a time and gives each a label, by what it is about or by your own words, such as "root cause". You see the number of calls first and set a limit. The guide has [scores and costs](docs/pages/clusters.html#labels-by-a-language-model).
 
 ## v0.3.0
 

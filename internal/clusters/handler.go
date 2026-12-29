@@ -194,3 +194,45 @@ func (h *Handler) GetClusterLevels(ctx context.Context, r *connect.Request[pb.Ge
 		return h.S.Levels(ctx, sc, m)
 	})
 }
+
+// PlanLabelling says how many calls labelling takes.
+func (h *Handler) PlanLabelling(ctx context.Context, r *connect.Request[pb.PlanLabellingRequest]) (
+	*connect.Response[pb.LabellingPlan], error) {
+	return answer(ctx, r, r.Msg.Scope, func(sc scope.Scope, m *pb.PlanLabellingRequest) (*pb.LabellingPlan, error) {
+		return h.S.PlanLabels(ctx, sc, m)
+	})
+}
+
+// StartLabelling has a language model label the documents.
+func (h *Handler) StartLabelling(ctx context.Context, r *connect.Request[pb.StartLabellingRequest]) (
+	*connect.Response[pb.Labelling], error) {
+	return answer(ctx, r, r.Msg.Scope, func(sc scope.Scope, m *pb.StartLabellingRequest) (*pb.Labelling, error) {
+		return h.S.StartLabels(ctx, sc, m, by(ctx, m.Author))
+	})
+}
+
+// ChangeLabelling stops a labelling or has it go on.
+func (h *Handler) ChangeLabelling(ctx context.Context, r *connect.Request[pb.ChangeLabellingRequest]) (
+	*connect.Response[pb.Labelling], error) {
+	return answer(ctx, r, r.Msg.Scope, func(sc scope.Scope, m *pb.ChangeLabellingRequest) (*pb.Labelling, error) {
+		return h.S.ChangeLabels(ctx, sc, m)
+	})
+}
+
+// DeleteLabelling forgets a labelling.
+func (h *Handler) DeleteLabelling(ctx context.Context, r *connect.Request[pb.DeleteLabellingRequest]) (
+	*connect.Response[pb.DeleteLabellingResponse], error) {
+	return answer(ctx, r, r.Msg.Scope, func(sc scope.Scope, m *pb.DeleteLabellingRequest) (
+		*pb.DeleteLabellingResponse, error) {
+		return &pb.DeleteLabellingResponse{}, h.S.DeleteLabels(ctx, sc, m.Id)
+	})
+}
+
+// ListLabellings lists the labellings.
+func (h *Handler) ListLabellings(ctx context.Context, r *connect.Request[pb.ListLabellingsRequest]) (
+	*connect.Response[pb.ListLabellingsResponse], error) {
+	return answer(ctx, r, r.Msg.Scope, func(sc scope.Scope, _ *pb.ListLabellingsRequest) (
+		*pb.ListLabellingsResponse, error) {
+		return h.S.ListLabels(ctx, sc)
+	})
+}
