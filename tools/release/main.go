@@ -152,11 +152,18 @@ func build(t target, version, name string, at time.Time) ([]byte, error) {
 		{"THIRD_PARTY_LICENSES.txt", 0o644, others}})
 }
 
+// upgrading is the heading of the part that every version needs: what a person has to do, and whether there is a way
+// back.
+const upgrading = "### Upgrading\n"
+
 // notesOf is what the changelog says of a version, without its heading.
 func notesOf(changes, version string) (string, error) {
 	for section := range strings.SplitSeq("\n"+changes, "\n## ") {
 		title, text, _ := strings.Cut(section, "\n")
 		if name, _, _ := strings.Cut(title, " "); name == version {
+			if !strings.Contains(text, upgrading) {
+				return "", fmt.Errorf("the section %s of CHANGELOG.md has no part Upgrading", version)
+			}
 			return strings.TrimSpace(text) + "\n", nil
 		}
 	}
