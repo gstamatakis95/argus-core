@@ -1,5 +1,6 @@
 // Telemetry that nobody can forget: a feature with tables of its own measures its work, a client that calls another
-// service is measured, and the metrics of the code and of the catalogue are the same ones.
+// service is measured, and the metrics of the code and of the catalogue are the same ones. A host such as argus-
+// platform checks its own code with it too: its metrics are those of core and the ones that it adds.
 
 package main
 
@@ -23,12 +24,11 @@ var measured = []string{"cmd", "internal", "plugins", "ports", "server"}
 
 // unmeasured are the features and files that need no telemetry of their own, each with the reason.
 var unmeasured = map[string]string{
-	"internal/kit":                 "tools for the features, which are measured where they are used",
-	"internal/llmgateway":          "every model call is reported with telemetry.Call",
-	"internal/settings":            "only reads and writes rows, which the request and the database report",
-	"ports/llmgateway/httpx.go":    "every model call is reported with telemetry.Call",
-	"ports/telemetry/client.go":    "is what measures the others",
-	"ports/telemetry/otlp/send.go": "sends the telemetry, and would report itself without end",
+	"internal/kit":              "tools for the features, which are measured where they are used",
+	"internal/llmgateway":       "every model call is reported with telemetry.Call",
+	"internal/settings":         "only reads and writes rows, which the request and the database report",
+	"ports/llmgateway/httpx.go": "every model call is reported with telemetry.Call",
+	"ports/telemetry/client.go": "is what measures the others",
 }
 
 // senders are the calls that send a metric by its name.
@@ -37,6 +37,12 @@ var senders = []string{"Count", "Gauge", "Histogram", "Timed"}
 // direct are the names of net/http that call another service past telemetry.Client.
 var direct = []string{"DefaultClient", "Get", "Head", "Post", "PostForm"}
 
+// catalogue is where core lists its metrics. A tree that has it has to send them all.
+const catalogue = "ports/telemetry/catalogue.go"
+
+// finding is a problem in a file.
+type finding struct{ dir, metric, text string }
+
 // sight is what was seen of the telemetry in a tree.
 type sight struct {
 	root     string
@@ -44,28 +50,37 @@ type sight struct {
 	features map[string]bool // by folder, those that measure their work
 	owners   []string        // the features with tables
 	names    map[string]bool // every text that is the name of a metric
-	problems []string
+	sinks    map[string]bool // the folders that send telemetry, and would report themselves without end
+	found    []finding       // with the metric that is missing, or none
+	owner    bool            // the tree has the catalogue
 }
 
 // checkTelemetry returns what a tree with internal packages does not measure.
 func checkTelemetry(root string, catalog map[string]telemetry.Metric) []string {
-	s := &sight{root: root, catalog: catalog, features: map[string]bool{}, names: map[string]bool{}}
+	s := &sight{root: root, catalog: maps.Clone(catalog), features: map[string]bool{}, names: map[string]bool{},
+		sinks: map[string]bool{}}
 	for _, dir := range measured {
 		if err := filepath.WalkDir(filepath.Join(root, dir), s.visit); err != nil {
-			return append(s.problems, err.Error())
+			return []string{err.Error()}
+		}
+	}
+	var out []string
+	for _, f := range s.found {
+		if f.metric != "" && s.catalog[f.metric].Kind == "" || f.metric == "" && !s.sinks[f.dir] {
+			out = append(out, f.text)
 		}
 	}
 	for _, dir := range s.owners {
 		if !s.features[dir] && unmeasured[dir] == "" {
-			s.problems = append(s.problems, dir+": has tables and measures nothing, wrap its steps in telemetry.Work")
+			out = append(out, dir+": has tables and measures nothing, wrap its steps in telemetry.Work")
 		}
 	}
 	for _, name := range slices.Sorted(maps.Keys(catalog)) {
-		if !s.names[name] {
-			s.problems = append(s.problems, "ports/telemetry/catalogue.go: nothing sends "+name)
+		if s.owner && !s.names[name] {
+			out = append(out, catalogue+": nothing sends "+name)
 		}
 	}
-	return s.problems
+	return out
 }
 
 // visit reads one file or folder. A tree without one of the folders is fine.
@@ -89,7 +104,11 @@ func (s *sight) visit(path string, d fs.DirEntry, err error) error {
 		}
 		return nil
 	}
-	if filepath.Ext(path) != ".go" || strings.HasSuffix(path, "_test.go") || at == "ports/telemetry/catalogue.go" {
+	if at == catalogue {
+		s.owner = true
+		return nil
+	}
+	if filepath.Ext(path) != ".go" || strings.HasSuffix(path, "_test.go") {
 		return nil
 	}
 	fset := token.NewFileSet()
@@ -103,9 +122,11 @@ func (s *sight) visit(path string, d fs.DirEntry, err error) error {
 
 // read notes what one file measures.
 func (s *sight) read(fset *token.FileSet, f *ast.File, at, feature string) {
-	r := &reader{sight: s, feature: feature, free: unmeasured[at] != "", wrapped: map[ast.Node]bool{}}
-	r.complain = func(n ast.Node, text string) {
-		s.problems = append(s.problems, fmt.Sprintf("%s:%d: %s", at, fset.Position(n.Pos()).Line, text))
+	r := &reader{sight: s, feature: feature, dir: filepath.Dir(at), free: unmeasured[at] != "",
+		wrapped: map[ast.Node]bool{}}
+	r.complain = func(n ast.Node, metric, text string) {
+		s.found = append(s.found, finding{r.dir, metric,
+			fmt.Sprintf("%s:%d: %s", at, fset.Position(n.Pos()).Line, text)})
 	}
 	ast.Inspect(f, func(n ast.Node) bool {
 		switch n := n.(type) {
@@ -114,12 +135,13 @@ func (s *sight) read(fset *token.FileSet, f *ast.File, at, feature string) {
 		case *ast.BasicLit:
 			s.names[text(n)] = true
 		case *ast.CompositeLit:
+			r.declare(n)
 			if member(n.Type, "http") == "Client" && !r.wrapped[n] && !r.free {
-				r.complain(n, "a client that is not measured, wrap it in telemetry.Client")
+				r.complain(n, "", "a client that is not measured, wrap it in telemetry.Client")
 			}
 		case *ast.SelectorExpr:
 			if slices.Contains(direct, member(n, "http")) && !r.free {
-				r.complain(n, "a request that is not measured, send it with a client from telemetry.Client")
+				r.complain(n, "", "a request that is not measured, send it with a client from telemetry.Client")
 			}
 		}
 		return true
@@ -130,9 +152,10 @@ func (s *sight) read(fset *token.FileSet, f *ast.File, at, feature string) {
 type reader struct {
 	*sight
 	feature  string
+	dir      string
 	free     bool              // the file is one of those that need no telemetry
 	wrapped  map[ast.Node]bool // what stands inside telemetry.Client
-	complain func(ast.Node, string)
+	complain func(n ast.Node, metric, text string)
 }
 
 // call notes a call of the telemetry package.
@@ -142,11 +165,25 @@ func (r *reader) call(n *ast.CallExpr) {
 		if strings.HasPrefix(r.feature, "internal/") {
 			r.features[r.feature] = true
 		}
+	case name == "Register":
+		r.sinks[r.dir] = true
 	case name == "Client":
 		ast.Inspect(n, func(in ast.Node) bool { r.wrapped[in] = true; return true })
 	case slices.Contains(senders, name) && len(n.Args) > 0:
-		if metric := text(n.Args[0]); metric != "" && r.catalog[metric].Kind == "" {
-			r.complain(n, metric+" is not in ports/telemetry/catalogue.go")
+		if metric := text(n.Args[0]); metric != "" {
+			r.complain(n, metric, metric+" is not in "+catalogue)
+		}
+	}
+}
+
+// declare takes in the metrics that a host adds to the catalogue.
+func (r *reader) declare(n *ast.CompositeLit) {
+	if m, ok := n.Type.(*ast.MapType); !ok || member(m.Value, "telemetry") != "Metric" {
+		return
+	}
+	for _, e := range n.Elts {
+		if kv, ok := e.(*ast.KeyValueExpr); ok {
+			r.catalog[text(kv.Key)] = telemetry.Metric{Kind: "declared"}
 		}
 	}
 }

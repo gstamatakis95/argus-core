@@ -65,6 +65,10 @@ func TestTelemetry(t *testing.T) {
 		"internal/quiet/quiet.go": "var c = &http.Client{}\n\nvar r, _ = http.Get(\"x\")\n\n" +
 			"func f() { telemetry.Count(\"argus.made.up\", 1, nil) }",
 		"internal/loud/migrations/00001_first.go": "",
+		catalogue: "",
+		"internal/own/own.go": "var m = map[string]telemetry.Metric{\"argus.own\": {Kind: \"count\"}}\n\n" +
+			"func f() { telemetry.Count(\"argus.own\", 1, nil) }",
+		"internal/sink/sink.go": "var c = &http.Client{}\n\nfunc f() { telemetry.Register(\"mine\", nil) }",
 		"internal/loud/loud.go": "var c = telemetry.Client(\"x\", &http.Client{})\n\n" +
 			"func f() { telemetry.Work(nil, \"loud\", \"x\"); telemetry.Count(\"argus.sent\", 1, nil) }",
 	} {
