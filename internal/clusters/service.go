@@ -58,6 +58,9 @@ type Graph interface {
 	// Connect makes documents the evidence of a cluster and links the entities in them. It passes over what is there
 	// already and what people rejected. places reads the parts of the documents to quote.
 	Connect(ctx context.Context, n Node, docs []string, places func(docs []string) (map[string]Place, error)) error
+	// Touched are the documents that name other entities than at a place in the history of the graph, and the place
+	// now. An empty place is none. all tells that these cannot be told one by one, or are more than most.
+	Touched(ctx context.Context, since string, most int) (docs []string, now string, all bool, err error)
 	// Join says that a pattern is part of a topic.
 	Join(ctx context.Context, pattern, topic Node, at Place) error
 	// Part takes documents away from a cluster: they are no longer evidence of it, nor of what argus wrote about it.

@@ -226,6 +226,7 @@ func (l *Listener) read(ctx context.Context, m stream.Message) []taken {
 			l.refuse(cmp.Or(e.ID, m.Place), fmt.Errorf("message %s: %w", m.Place, err))
 			continue
 		}
+		doc.Line, doc.Rank = m.Line, m.Rank
 		out = append(out, taken{e.ID, doc})
 	}
 	return out

@@ -36,7 +36,7 @@ var pins = &store.Table{Name: "pins", IDPrefix: "clu", Unversioned: true, Column
 	"kind", store.Text, "name", store.Text, "entity_id", store.Text, "link_class", store.Text, "central", store.Text,
 	"reach", store.Real, "found_by", store.Text, "author_kind", store.Text, "author", store.Text,
 	"created_at", store.Stamp, "record_kind", store.Text, "also", store.Text, "epoch", store.Text,
-	"step", store.Integer)}
+	"step", store.Integer, "seen", store.Text)}
 
 // members are the documents of the pins.
 var members = &store.Table{Name: "members", Unversioned: true, Index: []string{"pin_id", "doc_id"},

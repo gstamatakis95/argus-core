@@ -34,6 +34,10 @@ func Run(t *testing.T, s stream.Source, send func(key, value string)) {
 	if first[0].Place != again[0].Place || first[0].Place == first[1].Place {
 		t.Errorf("the places are %q and then %q", first, again)
 	}
+	if a, b := first[0], first[1]; a.Line == "" || a.Line != b.Line || a.Rank >= b.Rank ||
+		a.Line != again[0].Line || a.Rank != again[0].Rank {
+		t.Errorf("messages with one key are not in order: %+v and %+v, and again %+v", a, b, again[0])
+	}
 	if first[0].Key != "k" || first[0].At.IsZero() {
 		t.Errorf("a message came as %+v", first[0])
 	}

@@ -22,6 +22,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/records"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/search"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/taxonomies"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 )
@@ -49,6 +50,15 @@ func (d *Domains) meaning(ctx context.Context) (index.Embedder, error) {
 		return nil, nil
 	}
 	return d.embedder(ctx)
+}
+
+// meaningFor is the same model for a run, whose budget pays for it.
+func (d *Domains) meaningFor(ctx context.Context, runID string, budgetUSD float64) (index.Embedder, error) {
+	e, err := d.meaning(ctx)
+	if e == nil || err != nil {
+		return nil, err
+	}
+	return search.ForRun(e, runID, budgetUSD), nil
 }
 
 // clusterGraph is the graph as the clusters write to it.
@@ -302,15 +312,14 @@ func (g clusterGraph) Connect(ctx context.Context, n clusters.Node, docs []strin
 	if err != nil {
 		return err
 	}
-	have, err := k.Store().Distinct(ctx, knowledge.Mentions, expr.Eq("entity_id", n.Entity), "doc_id")
+	e, err := k.Entity(ctx, n.Entity)
+	if err != nil || len(docs) == 0 || store.Str(e, "status") != "active" {
+		return err
+	}
+	missing, err := unnamedIn(ctx, k, n.Entity, docs)
 	if err != nil {
 		return err
 	}
-	e, err := k.Entity(ctx, n.Entity)
-	if err != nil || store.Str(e, "status") != "active" {
-		return err
-	}
-	missing := slices.DeleteFunc(slices.Clone(docs), func(d string) bool { return have[d] })
 	for some := range slices.Chunk(missing, docsAtOnce) {
 		at, err := places(some)
 		if err != nil {
@@ -327,6 +336,16 @@ func (g clusterGraph) Connect(ctx context.Context, n clusters.Node, docs []strin
 		}
 	}
 	return g.link(ctx, k, n, store.Str(e, "class_id"), docs, places)
+}
+
+// unnamedIn are the documents that are no evidence of a cluster yet.
+func unnamedIn(ctx context.Context, k *knowledge.Knowledge, entity string, docs []string) ([]string, error) {
+	where := expr.Eq("entity_id", entity)
+	if len(docs) <= docsAtOnce {
+		where = expr.And(where, expr.In("doc_id", docs...))
+	}
+	have, err := k.Store().Distinct(ctx, knowledge.Mentions, where, "doc_id")
+	return slices.DeleteFunc(slices.Clone(docs), func(d string) bool { return have[d] }), err
 }
 
 // spanOf is a place as evidence.
@@ -350,14 +369,13 @@ func (g clusterGraph) link(ctx context.Context, k *knowledge.Knowledge, n cluste
 	if p == nil {
 		return nil
 	}
-	have, err := k.Store().Distinct(ctx, knowledge.Assertions, expr.And(expr.Eq("property_id", p.ID),
-		expr.Eq("object_id", n.Entity), expr.Ne("status", "retracted")), "subject_id")
-	if err != nil {
-		return err
-	}
+	have := map[any]bool{}
 	for some := range slices.Chunk(docs, docsAtOnce) {
 		named, err := g.named(ctx, some)
 		if err != nil {
+			return err
+		}
+		if err := linked(ctx, k, p.ID, n.Entity, named, have); err != nil {
 			return err
 		}
 		by, quoted := quotedIn(some, named, func(e store.Row) bool {
@@ -379,6 +397,22 @@ func (g clusterGraph) link(ctx context.Context, k *knowledge.Knowledge, n cluste
 		}
 	}
 	return nil
+}
+
+// linked adds those of some entities that have a fact about a cluster.
+func linked(ctx context.Context, k *knowledge.Knowledge, property, cluster string, named map[string][]store.Row,
+	have map[any]bool) error {
+	about := map[string]bool{}
+	for _, es := range named {
+		for _, e := range es {
+			about[store.Str(e, "id")] = true
+		}
+	}
+	got, err := k.Store().Distinct(ctx, knowledge.Assertions, expr.And(expr.Eq("property_id", property),
+		expr.Eq("object_id", cluster), expr.Ne("status", "retracted"),
+		expr.In("subject_id", slices.Sorted(maps.Keys(about))...)), "subject_id")
+	maps.Copy(have, got)
+	return err
 }
 
 // quotedIn are the first documents that name each entity to link, and all of them together.

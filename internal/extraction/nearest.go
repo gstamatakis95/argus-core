@@ -26,6 +26,8 @@ type Nearest struct {
 	idf  map[string]float64
 	mu   sync.Mutex
 	kept [2]map[[sha256.Size]byte][]int // the orders of the newest texts asked about, and of those before them
+	// missed, when set, hears of each text that was compared by words because the embedding model did not answer.
+	missed func()
 }
 
 // NewNearest prepares the texts. With no embedder, or one that fails, they are compared by words.
@@ -125,6 +127,9 @@ const mostKept = 200
 func (n *Nearest) rank(ctx context.Context, text string) []int {
 	score, all := n.byMeaning(ctx, text)
 	if score == nil {
+		if n.missed != nil {
+			n.missed()
+		}
 		score = n.byWords(text)
 	}
 	var out []int

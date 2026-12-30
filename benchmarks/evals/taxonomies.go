@@ -109,7 +109,7 @@ func fileNotes(ctx context.Context, env *pipeline.Env, tools shape.Tools, g *pip
 	}
 	out["filed"] = float64(found) / float64(len(ts))
 	out["filed_broad"], out["filed_narrow"] = agreement(broad, later.over()), agreement(narrow, later.of)
-	out["repeats"] = shape.Measure(t, docs, len(ts)).Repeats
+	out["repeats"] = shape.Measure(t, docs, nil, len(ts)).Repeats
 
 	strange, err := filer.File(ctx, t, later.strangers())
 	if err != nil {

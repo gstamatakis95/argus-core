@@ -7,6 +7,7 @@ package clusters
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -308,6 +309,58 @@ func (s *Service) ListLabels(ctx context.Context, sc scope.Scope) (*pb.ListLabel
 		out.Labellings = append(out.Labellings, one)
 	}
 	return out, nil
+}
+
+// traffic is what came and went with a step: documents, for the labellings that read each by itself, and wordings.
+type traffic struct {
+	docs, gone     []string
+	wordings, lost []string
+}
+
+// unread counts what a step means for the labellings that are up to date and have no job at work: how many texts they
+// have yet to read. The others are counted when somebody looks at them.
+func (t *taker) unread(ctx context.Context, x traffic, step int64) error {
+	current := expr.And(expr.Ne("state", running), expr.IsNull("at"), expr.In("step", step-1, step))
+	rows, err := t.st.Rows(ctx, labellings, store.Query{Where: current, Cols: []string{"id", "each", "left_over"}})
+	if err != nil {
+		return err
+	}
+	for _, r := range rows {
+		id, come, gone := store.Str(r, "id"), x.wordings, x.lost
+		if store.Bool(r, "each") {
+			come, gone = x.docs, x.gone
+		}
+		more, err := unreadOf(ctx, t.st, id, come)
+		if err != nil {
+			return err
+		}
+		less, err := unreadOf(ctx, t.st, id, gone)
+		if err != nil {
+			return err
+		}
+		if _, err := t.st.Update(ctx, labellings, expr.Eq("id", id), "", store.Row{"step": step,
+			"left_over": max(0, store.Int(r, "left_over")+more-less)}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// unreadOf is how many of some texts a labelling has not read.
+func unreadOf(ctx context.Context, st *store.Store, labelling string, some []string) (int64, error) {
+	left := int64(len(some))
+	for part := range slices.Chunk(some, pageSize) {
+		ids := make([]string, len(part))
+		for i, s := range part {
+			ids[i] = taggedID(labelling, s)
+		}
+		n, err := st.Count(ctx, tagged, expr.In("id", ids...))
+		if err != nil {
+			return 0, err
+		}
+		left -= int64(n)
+	}
+	return left, nil
 }
 
 // recount counts what a labelling has not read.

@@ -130,8 +130,12 @@ type Group struct {
 	N    int64
 }
 
-// GroupBy counts the matching rows per distinct combination of key columns, in key order.
+// GroupBy counts the matching rows per distinct combination of key columns, in key order. The database counts, but
+// for a view of the past.
 func (s *Store) GroupBy(ctx context.Context, t *Table, where expr.Expr, keys ...string) ([]Group, error) {
+	if ViewOf(ctx) == nil {
+		return s.liveGroups(ctx, t, where, keys)
+	}
 	rows, err := s.Rows(ctx, t, Query{Where: where, Cols: keys})
 	if err != nil {
 		return nil, err
@@ -159,6 +163,22 @@ func (s *Store) GroupBy(ctx context.Context, t *Table, where expr.Expr, keys ...
 	}
 	sort.SliceStable(out, func(i, j int) bool { return lessKeys(out[i].Keys, out[j].Keys) })
 	return out, nil
+}
+
+// liveGroups is GroupBy in the database.
+func (s *Store) liveGroups(ctx context.Context, t *Table, where expr.Expr, keys []string) ([]Group, error) {
+	var out []Group
+	err := s.tx(ctx, func(ctx context.Context, tx db.Tx) error {
+		got, err := tx.Aggregate(ctx, t.Spec(), where, keys, Agg{Fn: "count"})
+		out = make([]Group, len(got))
+		for i, g := range got {
+			n, _ := g.Aggs[0].(int64)
+			out[i] = Group{Keys: g.Keys, N: n}
+		}
+		return err
+	})
+	sort.SliceStable(out, func(i, j int) bool { return lessKeys(out[i].Keys, out[j].Keys) })
+	return out, err
 }
 
 // lessKeys orders key tuples, nil first.
