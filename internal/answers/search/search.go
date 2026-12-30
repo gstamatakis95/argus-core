@@ -317,10 +317,10 @@ func (b *Bound) Search(ctx context.Context, req Request) (map[string]any, error)
 	ctx, end := telemetry.Span(ctx, "argus.search", req.Mode, map[string]string{"mode": req.Mode})
 	out, err := b.search(ctx, req, t0)
 	end(err)
-	telemetry.Timed("argus.search.latency", t0, map[string]string{"mode": req.Mode})
+	telemetry.Timed(ctx, "argus.search.latency", t0, map[string]string{"mode": req.Mode})
 	if err == nil {
 		telemetry.Count("argus.search.queries", 1, map[string]string{"mode": req.Mode})
-		telemetry.Histogram("argus.search.results", float64(len(out["results"].([]map[string]any))),
+		telemetry.Histogram(ctx, "argus.search.results", float64(len(out["results"].([]map[string]any))),
 			map[string]string{"mode": req.Mode})
 	}
 	return out, err
@@ -3112,7 +3112,7 @@ func reorder(ctx context.Context, p *plan, in []candidate) ([]candidate, string)
 	start := time.Now()
 	scores, err := p.order.Rerank(ctx, rerank.Request{Query: p.req.Q, Candidates: cs, Models: p.req.Models,
 		RunID: p.req.RunID, BudgetUSD: p.req.BudgetUSD})
-	reranked(name, start, err)
+	reranked(ctx, name, start, err)
 	if err != nil {
 		slog.WarnContext(ctx, "the reranker failed, the search keeps its order", "reranker", name, "error", err)
 		scores, name = nil, None{}.Info().Name
@@ -3134,7 +3134,7 @@ func reorder(ctx context.Context, p *plan, in []candidate) ([]candidate, string)
 }
 
 // reranked reports what a reranker did. The one that keeps the order does nothing worth a number.
-func reranked(name string, start time.Time, err error) {
+func reranked(ctx context.Context, name string, start time.Time, err error) {
 	if name == (None{}).Info().Name {
 		return
 	}
@@ -3143,7 +3143,7 @@ func reranked(name string, start time.Time, err error) {
 		tags["outcome"] = "failed"
 	}
 	telemetry.Count("argus.search.reranks", 1, tags)
-	telemetry.Timed("argus.search.rerank.latency", start, tags)
+	telemetry.Timed(ctx, "argus.search.rerank.latency", start, tags)
 }
 
 // textOf is what a document says, under whichever name its kind keeps it.
@@ -3493,7 +3493,7 @@ func (s *Service) relayScope(ctx context.Context) (int, float64, error) {
 	if n > 0 {
 		telemetry.Count("argus.relay.batches", 1, nil)
 		telemetry.Count("argus.relay.ops", float64(n), nil)
-		telemetry.Timed("argus.relay.batch.duration", t0, nil)
+		telemetry.Timed(ctx, "argus.relay.batch.duration", t0, nil)
 	}
 	return n, lag, nil
 }

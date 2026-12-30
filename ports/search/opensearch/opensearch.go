@@ -604,8 +604,14 @@ func (c *client) send(ctx context.Context, method, path, kind string, body []byt
 	return err
 }
 
+// callRe finds what a path asks for: the first part that starts with an underscore, which no name of an index does.
+var callRe = regexp.MustCompile(`/(_[a-z_]+)`)
+
 // once sends a request and tells whether another try may help.
 func (c *client) once(ctx context.Context, method, path, kind string, body []byte, out any) (bool, error) {
+	if m := callRe.FindStringSubmatch(path); m != nil {
+		ctx = telemetry.Calling(ctx, m[1])
+	}
 	req, err := http.NewRequestWithContext(ctx, method, c.base+path, bytes.NewReader(body))
 	if err != nil {
 		return false, err

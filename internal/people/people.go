@@ -2058,7 +2058,7 @@ func Observe() connect.UnaryInterceptorFunc {
 			}
 			end(fault(err))
 			telemetry.Count("argus.access.requests", 1, map[string]string{"method": method, "code": code})
-			telemetry.Timed("argus.access.latency", start, map[string]string{"method": method})
+			telemetry.Timed(ctx, "argus.access.latency", start, map[string]string{"method": method})
 			return res, err
 		}
 	}
@@ -2085,7 +2085,7 @@ func (s *Service) ask(ctx context.Context, q access.Question) (access.Decision, 
 		outcome = "error"
 	}
 	telemetry.Count("argus.access.decisions", 1, map[string]string{"engine": d.Engine, "outcome": outcome})
-	telemetry.Timed("argus.access.decision.latency", start, map[string]string{"engine": d.Engine})
+	telemetry.Timed(ctx, "argus.access.decision.latency", start, map[string]string{"engine": d.Engine})
 	return d, err
 }
 

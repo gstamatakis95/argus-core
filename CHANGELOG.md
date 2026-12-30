@@ -122,8 +122,11 @@ What changes from one version to the next. The newest is on top. Read the part U
 ### Telemetry
 
 - **Dashboards on your machine.** One more compose file starts Grafana with seven dashboards: overview, requests, background work, documents, models, search, database. See [the guide](docs/pages/telemetry.html#dashboards-on-your-machine).
-- **Every feature reports its work**: each step, job, SQL statement and call of another service has a duration and an outcome, and a job is linked to the request that asked for it. `make check` refuses a feature without it.
-- **The log goes along with `telemetry: otlp`**, each line with its trace. Set `otlp.skip_log` to keep it on the machine.
+- **Every feature reports its work**: each step, job, SQL statement and call of another service has a duration and an outcome. `make check` refuses a feature without it.
+- **One action is one trace**: what a request sets off in the background is in its trace, with every statement, search and model call. A chart leads to its traces, a trace to its log and to a chart of steps like it. See [Follow one action](docs/pages/telemetry.html#follow-one-action).
+- **Postgres and OpenSearch report too**: their numbers and logs are on the dashboard of the database.
+- `telemetry.Timed`, `telemetry.Histogram` and `Sink.Metric` take a context, and `telemetry.Linker` has `Continue`. A sink of your own needs both.
+- **The log goes along with `telemetry: otlp`**, each line with its trace, and one line for each request. Set `otlp.skip_log` to keep it on the machine.
 - Metrics go out every 15 seconds, where it was once a minute, with memory and CPU of the process.
 - The number of documents that a population run read was always 0. It is right now.
 - `argus.clusters.duration` is gone, `argus.work.duration` with the feature `clusters` has it. `argus.auth.requests`, `argus.edge.rate_limited` and `argus.tap.last_event_age_seconds` were never sent and are gone.

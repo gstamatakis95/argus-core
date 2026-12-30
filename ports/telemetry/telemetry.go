@@ -22,7 +22,9 @@ import (
 
 // Sink receives what core reports.
 type Sink interface {
-	Metric(name, kind string, value float64, tags map[string]string)
+	// Metric takes one value. The context of a histogram is the one it was measured in, so that a sink can name a trace
+	// that shows such a value. A count and a gauge have none.
+	Metric(ctx context.Context, name, kind string, value float64, tags map[string]string)
 	Span(ctx context.Context, name, resource string, tags map[string]string) (context.Context, func(err error))
 	LLM(ctx context.Context, rec LLMCall)
 	Close()
@@ -126,28 +128,34 @@ func clean(name string, tags map[string]string) (Metric, map[string]string) {
 }
 
 // emit sends one metric value to the sink, never letting a sink failure reach the caller.
-func emit(name string, value float64, tags map[string]string) {
+func emit(ctx context.Context, name string, value float64, tags map[string]string) {
 	m, t := clean(name, tags)
 	s := Current()
 	if _, off := s.(Null); off {
 		return
 	}
 	defer func() { _ = recover() }()
-	s.Metric(name, m.Kind, value, t)
+	s.Metric(ctx, name, m.Kind, value, t)
 }
 
 // Count adds to a count metric.
-func Count(name string, value float64, tags map[string]string) { emit(name, value, tags) }
+func Count(name string, value float64, tags map[string]string) {
+	emit(context.Background(), name, value, tags)
+}
 
 // Gauge sets a gauge metric.
-func Gauge(name string, value float64, tags map[string]string) { emit(name, value, tags) }
+func Gauge(name string, value float64, tags map[string]string) {
+	emit(context.Background(), name, value, tags)
+}
 
-// Histogram records one value of a histogram metric.
-func Histogram(name string, value float64, tags map[string]string) { emit(name, value, tags) }
+// Histogram records one value of a histogram metric. The context says which trace it was measured in.
+func Histogram(ctx context.Context, name string, value float64, tags map[string]string) {
+	emit(ctx, name, value, tags)
+}
 
 // Timed records the seconds since start into a histogram.
-func Timed(name string, start time.Time, tags map[string]string) {
-	Histogram(name, time.Since(start).Seconds(), tags)
+func Timed(ctx context.Context, name string, start time.Time, tags map[string]string) {
+	Histogram(ctx, name, time.Since(start).Seconds(), tags)
 }
 
 // Span starts a trace span. Call the returned function with the outcome when it ends.
@@ -193,7 +201,7 @@ func Request(r *http.Request) (context.Context, func(method, route string, code 
 func Call(ctx context.Context, c LLMCall) {
 	Count("argus.llm.calls", 1, map[string]string{"step": c.Step, "model": c.Model, "provider": c.Provider,
 		"outcome": c.Outcome})
-	Histogram("argus.llm.latency", c.LatencyS, map[string]string{"step": c.Step, "model": c.Model,
+	Histogram(ctx, "argus.llm.latency", c.LatencyS, map[string]string{"step": c.Step, "model": c.Model,
 		"provider": c.Provider})
 	tags := map[string]string{"step": c.Step, "model": c.Model}
 	for metric, v := range map[string]float64{"argus.llm.tokens.input": float64(c.InputTokens),
@@ -242,7 +250,7 @@ func PollGauges() {
 type Null struct{}
 
 // Metric drops a metric.
-func (Null) Metric(string, string, float64, map[string]string) {}
+func (Null) Metric(context.Context, string, string, float64, map[string]string) {}
 
 // Span starts nothing.
 func (Null) Span(ctx context.Context, _, _ string, _ map[string]string) (context.Context, func(error)) {
@@ -259,9 +267,9 @@ func (Null) Close() {}
 type Log struct{ Null }
 
 // Metric logs a metric.
-func (Log) Metric(name, kind string, value float64, tags map[string]string) {
+func (Log) Metric(ctx context.Context, name, kind string, value float64, tags map[string]string) {
 	b, _ := json.Marshal(map[string]any{"metric": name, "kind": kind, "value": value, "tags": tags})
-	slog.Info(string(b))
+	slog.InfoContext(ctx, string(b))
 }
 
 // LLM logs a model call.
@@ -289,7 +297,7 @@ type Point struct {
 }
 
 // Metric records a metric.
-func (m *Memory) Metric(name, kind string, value float64, tags map[string]string) {
+func (m *Memory) Metric(_ context.Context, name, kind string, value float64, tags map[string]string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.Points = append(m.Points, Point{Name: name, Kind: kind, Value: value, Tags: tags})
@@ -544,10 +552,20 @@ type reported struct {
 	next http.RoundTripper
 }
 
+// callKey is the context key of what Calling names.
+type callKey struct{}
+
+// Calling names what the next request of a client asks for, in a fixed word such as _search. Its span says so.
+func Calling(ctx context.Context, what string) context.Context {
+	return context.WithValue(ctx, callKey{}, what)
+}
+
 // RoundTrip makes one request. Its span and its time end when the answer starts.
 func (t reported) RoundTrip(r *http.Request) (*http.Response, error) {
 	start := time.Now()
-	ctx, end := Span(r.Context(), "argus.outbound", t.peer, map[string]string{"peer": t.peer, "method": r.Method})
+	what, _ := r.Context().Value(callKey{}).(string)
+	ctx, end := Span(r.Context(), "argus.outbound", strings.TrimSpace(t.peer+" "+what),
+		map[string]string{"peer": t.peer, "method": r.Method})
 	res, err := t.next.RoundTrip(r.WithContext(ctx))
 	end(err)
 	class := "error"
@@ -556,7 +574,7 @@ func (t reported) RoundTrip(r *http.Request) (*http.Response, error) {
 	}
 	tags := map[string]string{"peer": t.peer, "status_class": class}
 	Count("argus.outbound.requests", 1, tags)
-	Timed("argus.outbound.latency", start, tags)
+	Timed(ctx, "argus.outbound.latency", start, tags)
 	return res, err
 }
 
@@ -663,7 +681,7 @@ func Work(ctx context.Context, feature, step string) (context.Context, func(err 
 		}
 		end(err)
 		Count("argus.work.runs", 1, tags)
-		Timed("argus.work.duration", start, tags)
+		Timed(ctx, "argus.work.duration", start, tags)
 	}
 }
 
@@ -685,9 +703,11 @@ func OutcomeOf(err error) string {
 	return "failed"
 }
 
-// Linker is a sink that can point from one trace to another, such as from a job to the request that asked for it.
+// Linker is a sink that knows spans of before: a job belongs to the trace of the request that asked for it.
 type Linker interface {
-	// Link has the next span of the context point to the span whose headers these are.
+	// Continue has what comes next in the context belong to the trace of the span whose headers these are.
+	Continue(ctx context.Context, h http.Header) context.Context
+	// Link has the next span of the context point to that span, and stay in a trace of its own.
 	Link(ctx context.Context, h http.Header) context.Context
 }
 
@@ -701,11 +721,24 @@ func Mark(ctx context.Context) string {
 	return h.Get(parentHeader)
 }
 
-// Link has the next span of the context point to a span that Mark named.
+// Continue has what comes next in a context belong to the trace of a span that Mark named. It is for work that somebody
+// asked for and that starts when there is room.
+func Continue(ctx context.Context, mark string) context.Context {
+	return marked(ctx, mark, Linker.Continue)
+}
+
+// Link has the next span of the context point to a span that Mark named. It is for work of a later time, which may
+// stand for many that asked. In one trace, work that plans itself again would never end.
 func Link(ctx context.Context, mark string) context.Context {
+	return marked(ctx, mark, Linker.Link)
+}
+
+// marked hands a mark to the sink, when the sink knows what to do with it.
+func marked(ctx context.Context, mark string,
+	how func(Linker, context.Context, http.Header) context.Context) context.Context {
 	l, ok := Current().(Linker)
 	if !ok || mark == "" {
 		return ctx
 	}
-	return l.Link(ctx, http.Header{http.CanonicalHeaderKey(parentHeader): {mark}})
+	return how(l, ctx, http.Header{http.CanonicalHeaderKey(parentHeader): {mark}})
 }

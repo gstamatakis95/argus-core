@@ -1389,7 +1389,7 @@ func report(ctx context.Context, kind string, start time.Time, docs int, stats m
 		outcome = "failed"
 	}
 	tags := map[string]string{"kind": kind, "algorithm": algorithm(ctx, kind), "outcome": outcome}
-	telemetry.Timed("argus.run.duration", start, tags)
+	telemetry.Timed(ctx, "argus.run.duration", start, tags)
 	telemetry.Count("argus.runs", 1, tags)
 	if runErr != nil {
 		return
