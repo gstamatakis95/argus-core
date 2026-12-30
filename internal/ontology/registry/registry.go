@@ -65,6 +65,7 @@ type ClassDef struct {
 	MergedInto   *string  `json:"merged_into"`
 	ValidFrom    *string  `json:"valid_from"`
 	ValidTo      *string  `json:"valid_to"`
+	Fixed        bool     `json:"fixed,omitempty"` // a fixed list: only a person adds an entity
 }
 
 // PropertyDef is one object or data property. Range is a class id for object properties, a datatype otherwise.
@@ -542,7 +543,7 @@ func FromDict(b []byte) (*Ontology, error) {
 // classFields and propertyFields are the orders of the fields.
 var (
 	classFields = []string{"id", "label", "definition", "aliases", "parent", "status", "origin", "locked",
-		"disjoint_with", "key", "examples", "merged_into", "valid_from", "valid_to"}
+		"disjoint_with", "key", "examples", "merged_into", "valid_from", "valid_to", "fixed"}
 	propertyFields = []string{"id", "kind", "label", "domain", "range", "definition", "aliases", "cardinality",
 		"inverse", "enum_values", "unit", "status", "origin", "locked", "merged_into", "valid_from", "valid_to"}
 )
@@ -787,6 +788,8 @@ func detailOp(m *registryv1.Op) Op {
 		op := Op{"op": "set_key", "target": x.SetKey.GetTarget()}
 		setStr(op, "property", x.SetKey.GetProperty())
 		return op
+	case *registryv1.Op_SetFixed:
+		return Op{"op": "set_fixed", "target": x.SetFixed.GetTarget(), "value": x.SetFixed.GetValue()}
 	case *registryv1.Op_Lock:
 		if x.Lock.GetLocked() {
 			return Op{"op": "lock", "target": x.Lock.GetTarget()}
@@ -869,13 +872,16 @@ func init() {
 				Cardinality: cardMsg(str(op, "cardinality"))}}
 		},
 		"set_disjoint": func(op Op, m *registryv1.Op) {
-			_, has := op["value"]
 			m.Op = &registryv1.Op_SetDisjoint{SetDisjoint: &registryv1.SetDisjoint{A: str(op, "a"), B: str(op, "b"),
-				Value: !has || truthy(op, "value")}}
+				Value: ValueOf(op)}}
 		},
 		"set_key": func(op Op, m *registryv1.Op) {
 			m.Op = &registryv1.Op_SetKey{SetKey: &registryv1.SetKey{Target: str(op, "target"),
 				Property: str(op, "property")}}
+		},
+		"set_fixed": func(op Op, m *registryv1.Op) {
+			m.Op = &registryv1.Op_SetFixed{SetFixed: &registryv1.SetFixed{Target: str(op, "target"),
+				Value: ValueOf(op)}}
 		},
 		"lock":     lockMsg(true),
 		"unlock":   lockMsg(false),
@@ -1004,8 +1010,8 @@ func classMsg(c *ClassDef, tags map[string]ReviewTag) *registryv1.ClassDef {
 	return &registryv1.ClassDef{Id: c.ID, Label: c.Label, Definition: c.Definition, Aliases: c.Aliases,
 		Parent: basic.Deref(c.Parent), Status: statusMsg(c.Status), Origin: originMsg(c.Origin), Locked: c.Locked,
 		DisjointWith: c.DisjointWith, Key: basic.Deref(c.Key), Examples: c.Examples,
-		MergedInto: basic.Deref(c.MergedInto),
-		Validity:   validityMsg(c.ValidFrom, c.ValidTo), Review: ontologyReview(c.ID, c.Origin, tags)}
+		MergedInto: basic.Deref(c.MergedInto), Fixed: c.Fixed,
+		Validity: validityMsg(c.ValidFrom, c.ValidTo), Review: ontologyReview(c.ID, c.Origin, tags)}
 }
 
 // propertyMsg writes a property.
@@ -1778,13 +1784,14 @@ type Op = map[string]any
 var (
 	majorOps = map[string]bool{"merge": true, "split": true, "deprecate": true, "set_domain_range": true}
 	minorOps = map[string]bool{"add_class": true, "add_property": true, "set_parent": true, "set_cardinality": true,
-		"set_disjoint": true, "set_key": true}
+		"set_disjoint": true, "set_key": true, "set_fixed": true}
 )
 
 // guarded names, per op an agent may not apply to a locked element, the field that names that element.
 var guarded = map[string]string{"rename": "target", "set_definition": "target", "set_parent": "target",
 	"merge": "source", "split": "source", "deprecate": "target", "set_domain_range": "target",
-	"set_cardinality": "target", "remove_alias": "target", "unlock": "target", "set_validity": "target"}
+	"set_cardinality": "target", "remove_alias": "target", "unlock": "target", "set_validity": "target",
+	"set_fixed": "target"}
 
 // OpError is a refused op: a code and a message, printed as "code: message".
 type OpError struct {
@@ -2051,7 +2058,8 @@ func init() {
 		"set_definition": opSetDefinition, "add_alias": opAddAlias, "remove_alias": opRemoveAlias,
 		"set_parent": opSetParent, "merge": opMerge, "split": opSplit, "deprecate": opDeprecate,
 		"set_validity": opSetValidity, "set_domain_range": opSetDomainRange, "set_cardinality": opSetCardinality,
-		"set_disjoint": opSetDisjoint, "set_key": opSetKey, "lock": opLock, "unlock": opUnlock}
+		"set_disjoint": opSetDisjoint, "set_key": opSetKey, "set_fixed": opSetFixed, "lock": opLock,
+		"unlock": opUnlock}
 }
 
 // Apply applies one op in place and returns its inverse (a _restore op). author is agent, human or seed. Agents
@@ -2610,7 +2618,7 @@ func (o *Ontology) addPart(c *opCtx, src *ClassDef, part map[string]any, keep bo
 	}
 	o.setClass(&ClassDef{ID: id, Label: label, Definition: strOr(part, "definition", ""), Aliases: []string{},
 		Parent: parent, Status: "accepted", Origin: c.author, Locked: c.human, DisjointWith: []string{},
-		Examples: []string{}})
+		Examples: []string{}, Fixed: src.Fixed})
 	c.added = append(c.added, id)
 	return nil
 }
@@ -2802,6 +2810,22 @@ func opSetKey(o *Ontology, c *opCtx) error {
 	}
 	cls.Key = optStr(c.op, "property")
 	return nil
+}
+
+// opSetFixed says whether the entities of a class are a fixed list.
+func opSetFixed(o *Ontology, c *opCtx) error {
+	cls, err := o.needClass(c.op["target"])
+	if err != nil {
+		return err
+	}
+	cls.Fixed = ValueOf(c.op)
+	return nil
+}
+
+// ValueOf is the value of an op that turns something on or off. Without one it turns it on.
+func ValueOf(op Op) bool {
+	_, has := op["value"]
+	return !has || truthy(op, "value")
 }
 
 // opLock locks an element against agents.

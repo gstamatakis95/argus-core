@@ -365,10 +365,15 @@ func (m marks) Marked(ctx context.Context) (map[string]string, error) {
 	return out, nil
 }
 
-// wants tells whether facts are read from a new document without being asked. A record without prose has nothing to
-// read.
+// readable tells whether a document has a text to read facts from. A record without prose has none.
+func readable(d documents.Document) bool {
+	about, ok := record.Of(d.Meta)
+	return !ok || len(about.Prose) > 0
+}
+
+// wants tells whether facts are read from a new document without being asked.
 func wants(ctx context.Context, d documents.Document) bool {
-	if about, ok := record.Of(d.Meta); ok && len(about.Prose) == 0 {
+	if !readable(d) {
 		return false
 	}
 	switch kset.Effective(ctx).GetExtraction().GetReadNew() {
@@ -422,6 +427,54 @@ func (m marks) waiting(ctx context.Context) ([]string, error) {
 			out = append(out, store.Str(r, "id"))
 		}
 	}
+	return out, nil
+}
+
+// Unread counts the documents of a scope that no facts were read from: those that will be read, those that are only
+// read when somebody asks, and those that could not be read.
+type Unread struct {
+	Waiting, Never, Failed int
+	More                   bool // there may be more than Never says
+}
+
+// looked is how many documents that nobody asked to read are looked at one by one.
+const looked = 200
+
+// Unread counts what was not read yet, as far as Follow knows. Of the documents that are only read when somebody asks,
+// those count that hold today and have a text to read.
+func (s *Service) Unread(ctx context.Context) (Unread, error) {
+	var out Unread
+	b, err := s.bind(ctx, nil)
+	if err != nil {
+		return out, err
+	}
+	never := expr.Or(expr.IsNull("extracted"), expr.Eq("extracted", ""))
+	if out.Waiting, err = b.st.Count(ctx, docReads, expr.And(never, expr.In("state", stateWaiting, stateReading,
+		stateHeld))); err != nil {
+		return out, err
+	}
+	if out.Failed, err = b.st.Count(ctx, docReads, expr.And(never, expr.Eq("state", stateFailed))); err != nil {
+		return out, err
+	}
+	rows, err := b.st.Rows(ctx, docReads, store.Query{Where: expr.And(never, expr.Eq("state", stateSeen)),
+		Order: []expr.Order{expr.Desc("updated_at"), expr.Desc("id")}, Limit: looked})
+	if err != nil || len(rows) == 0 {
+		return out, err
+	}
+	ids := make([]string, len(rows))
+	for i, r := range rows {
+		ids[i] = store.Str(r, "id")
+	}
+	ds, err := s.Read.List(ctx, documents.Query{IDs: ids, Current: true})
+	if err != nil {
+		return out, err
+	}
+	for _, d := range ds {
+		if !d.Period.Void && readable(d) {
+			out.Never++
+		}
+	}
+	out.More = len(rows) == looked
 	return out, nil
 }
 

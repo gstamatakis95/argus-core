@@ -6,6 +6,7 @@ package core
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"embed"
 	"encoding/json"
@@ -59,13 +60,14 @@ import (
 //go:embed data
 var files embed.FS
 
-// SampleClass is one class of a sample's ontology.
+// SampleClass is one class of a sample's ontology. Fixed are the names on its list, when agents may not add to it.
 type SampleClass struct {
 	ID         string   `yaml:"id"`
 	Label      string   `yaml:"label"`
 	Parent     string   `yaml:"parent"`
 	Definition string   `yaml:"definition"`
 	Aliases    []string `yaml:"aliases"`
+	Fixed      []string `yaml:"fixed"`
 }
 
 // SampleProperty is one relation or attribute of a sample's ontology. A relation has a range, an attribute a datatype.
@@ -367,6 +369,9 @@ func (r *replay) ontology(ctx context.Context) error {
 			op["parent"] = c.Parent
 		}
 		ops = append(ops, op)
+		if len(c.Fixed) > 0 {
+			ops = append(ops, registry.Op{"op": "set_fixed", "target": c.ID, "value": true})
+		}
 	}
 	for _, p := range r.s.Ontology.Relations {
 		ops = append(ops, property(p, "object", p.Range, p.Cardinality))
@@ -386,7 +391,20 @@ func (r *replay) ontology(ctx context.Context) error {
 	if err == nil && len(failed) > 0 {
 		err = fmt.Errorf("the ontology did not apply: %v", failed)
 	}
-	return err
+	return cmp.Or(err, r.lists(ctx))
+}
+
+// lists fills the fixed lists, before any document is read.
+func (r *replay) lists(ctx context.Context) error {
+	for _, c := range r.s.Ontology.Classes {
+		for _, name := range c.Fixed {
+			if _, err := r.k.AddEntity(ctx, knowledge.NewEntity{ClassID: c.ID, Name: name, Origin: "human",
+				Author: SampleAuthor}); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // property is the op that adds a property.

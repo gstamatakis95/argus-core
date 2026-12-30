@@ -2743,6 +2743,32 @@ func (g *Ingest) UploadRows(ctx context.Context, limit int) ([]store.Row, error)
 	return g.st.Rows(ctx, runTable, store.Query{Order: []expr.Order{expr.Desc("started_at")}, Limit: limit})
 }
 
+// recentUploads is how many of the newest uploads Unsettled looks at.
+const recentUploads = 200
+
+// Unsettled counts the files that are on their way in, and those whose last upload of the last 30 days failed. A file
+// that came in under the same name later is not among them.
+func (g *Ingest) Unsettled(ctx context.Context) (coming, failed int, err error) {
+	rows, err := g.st.Rows(ctx, runTable, store.Query{Where: expr.And(expr.Eq("kind", "upload"),
+		expr.Ge("started_at", bitemporal.Micros(time.Now().AddDate(0, 0, -30)))),
+		Order: []expr.Order{expr.Desc("started_at"), expr.Desc("id")}, Limit: recentUploads})
+	seen := map[string]bool{}
+	for _, r := range rows {
+		name := store.Str(store.Map(r, "params"), "name")
+		if seen[name] {
+			continue
+		}
+		seen[name] = true
+		switch store.Str(r, "status") {
+		case "queued", "running":
+			coming++
+		case "failed":
+			failed++
+		}
+	}
+	return coming, failed, err
+}
+
 // Upload reads one upload.
 func (g *Ingest) Upload(ctx context.Context, id string) (UploadView, error) {
 	r, err := g.st.Get(ctx, runTable, id)

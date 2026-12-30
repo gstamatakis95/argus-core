@@ -68,7 +68,7 @@ What changes from one version to the next. The newest is on top. Read the part U
 
 - **A new Argus is never empty.** The first start, and each new workspace, comes with the sample in a namespace of its own. Your own namespace starts empty, a sample that you deleted stays away, and an Argus that was in use gets none by itself. `no_sample: true` turns it off.
 - **Every feature has something to show.** Beside the 28 press releases the sample has the records of 121 NASA photos, a spreadsheet of facilities, clusters, a taxonomy, live documents, automations, answer tests, suggestions of an agent, and a made-up team at work. It still loads in seconds and without a model.
-- **The tour goes through all features**, in five parts and 34 stops.
+- **The tour goes through all features**, in five parts and 35 stops.
 - A dataset of answer tests can belong to one namespace (`only_in`). It shows there only, and goes with it.
 - The Reasoner no longer shows an id in place of a name for things that only an added statement speaks of.
 - In Go, `Server.Welcome` loads the sample on a first start, for programs that hold Argus in themselves.
@@ -117,6 +117,8 @@ What changes from one version to the next. The newest is on top. Read the part U
 
 ### Reading texts
 
+- **Fixed lists.** A person can say that a class is complete, such as the services or the customers. Agents then link to what is on the list and never add to it. A name that is not on it waits in Review with its facts, beside the closest names on the list, so a real one that is spelled differently is not lost. It is a switch on the class, and the op `set_fixed`. The guide has [the details](docs/pages/ontology.html#fixed-lists).
+- **An entity that was rejected can be brought back.** Accepting it also lets agents name it again. Before, its name stayed forbidden.
 - **Four ways to help a model read**, all off by default: sentences like the text whose facts people confirmed, the properties closest to a text when there are many, questions and answers before the facts, and a second look at facts that do not fit the ontology. Long lists of classes can be arranged in blocks. Solved examples raised F1 on Text2KGBench from 0.46 to 0.56. Questions, close properties and blocks brought no gain. See [Help a model read](docs/pages/algorithms.html#help-a-model-read).
 - The vectors for similar examples and properties count toward the budget of the run, and its statistics say when words stood in for them (`ranked_by_words`).
 - **Quotes are checked more strictly.** One that runs from one sentence, paragraph or row into the next without saying so is not found, nor one whose number has another sign.
@@ -124,6 +126,7 @@ What changes from one version to the next. The newest is on top. Read the part U
 
 ### Workbench and guides
 
+- **Ask says "not read yet" in place of only "nothing on record".** An answer that finds nothing, or only a part, names how many documents wait, were never read or failed.
 - Every screenshot of the guides and the README is new, most of them from the sample of NASA's Artemis program that each new user finds. `make pictures` takes them again.
 - **The web UI is called Argus Workbench**, where it said Ontology workbench. Addresses stay as they are.
 - **A more formal look for the workbench**: IBM Plex Sans, white sheets on cool grey with one dark blue, a light menu, and tighter tables. Screens and addresses stay as they are.

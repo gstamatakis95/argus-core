@@ -561,20 +561,24 @@ func (g *API) addEntity(ctx context.Context, m *knowledgev1.AddEntityRequest) (a
 }
 
 // addNew adds an entity unless its class has one of that name. Whoever adds the same name at the same time waits, and
-// is told that it is there.
+// is told that it is there. One that waits for its fixed list is put on it when a person adds the name.
 func (w *wb) addNew(e knowledge.NewEntity) (string, error) {
 	var id string
 	key, st := textutil.EntityKey(e.Name), w.k.Store()
 	err := st.Exclusive(w.ctx, "add entity:"+e.ClassID+":"+key, func(ctx context.Context) error {
 		there, err := st.Rows(ctx, knowledge.Entities, store.Query{Where: expr.And(expr.Eq("class_id", e.ClassID),
-			expr.Eq("status", "active"))})
+			knowledge.Present)})
 		if err != nil {
 			return err
 		}
 		for _, x := range there {
-			if textutil.EntityKey(store.Str(x, "name")) == key {
-				return fault.Invalid("“%s” already exists in this class", store.Str(x, "name"))
+			if textutil.EntityKey(store.Str(x, "name")) != key {
+				continue
 			}
+			if id = store.Str(x, "id"); store.Str(x, "status") == knowledge.Waiting && !access.ByAgent(w.ctx) {
+				return w.k.ReviewEntity(ctx, id, "ACCEPTED", e.Author, "added by a person")
+			}
+			return fault.Invalid("“%s” already exists in this class", store.Str(x, "name"))
 		}
 		id, err = w.k.AddEntity(ctx, e)
 		return err

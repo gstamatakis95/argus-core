@@ -24,6 +24,7 @@ var book = draw.Book{
 	"features-map":         {Wide: featuresMap, Phone: featuresMapPhone},
 	"correct-fact":         {Wide: correctFact, Phone: correctFactPhone},
 	"ontology-ways":        {Wide: ontologyWays, Phone: ontologyWaysPhone},
+	"fixed-list":           {Wide: fixedList, Phone: fixedListPhone},
 	"history-views":        {Wide: historyViews, Phone: historyViewsPhone},
 	"take-away":            {Wide: takeAway, Phone: takeAwayPhone},
 	"ontology-and-facts":   {Wide: ontologyAndFacts, Phone: ontologyAndFactsPhone},
@@ -2076,6 +2077,51 @@ func ontologyWaysPhone(p *phone) {
 		p.Box(s.tone, s.name, s.text)
 	}
 	p.Say(draw.Small, "Undo makes one more version, and the data goes back with it.")
+}
+
+// listParts are a name in a text, what is asked about it, and what becomes of it when it is on the list and when not.
+var listParts = []part{
+	{draw.Agent, "A name in a text", "Agents read “Launch Complex 39B”"},
+	{draw.Plain, "On the fixed list?", "By its name or one of its other names"},
+	{draw.Store, "Linked", "Its facts count at once"},
+	{draw.Plain, "Waits in Review", "with its facts, beside the closest names"},
+}
+
+// listAnswers are what a person can say about a name that waits.
+var listAnswers = []part{
+	{draw.People, "Another name", "The two are one"},
+	{draw.People, "Accept", "It joins the list"},
+	{draw.People, "Reject", "It is set aside"},
+}
+
+// fixedList shows what happens to a name when its class is a fixed list.
+func fixedList() *canvas {
+	c := draw.New(960, 350, "A class whose list is fixed")
+	box := func(x, y, w float64, p part) draw.Rect { return c.Box(x, y, w, 80, p.tone, p.name, p.text) }
+	name, ask := box(30, 130, 230, listParts[0]), box(310, 130, 220, listParts[1])
+	linked, waits := box(610, 30, 320, listParts[2]), box(610, 130, 320, listParts[3])
+	c.Across("", name.Right(0), ask.X)
+	c.Arrow("yes", ask.Top(0), pt{X: ask.Top(0).X, Y: linked.Left(0).Y}, linked.Left(0))
+	c.Across("no", ask.Right(0), waits.X)
+	for i, p := range listAnswers {
+		b := box(310+float64(i)*210, 250, 200, p)
+		c.Arrow("", pt{X: 770, Y: 210}, pt{X: 770, Y: 230}, pt{X: b.Top(0).X, Y: 230}, b.Top(0))
+	}
+	return c
+}
+
+// fixedListPhone is fixedList for a phone.
+func fixedListPhone(p *phone) {
+	for i, s := range listParts {
+		if i > 0 {
+			p.Down([]string{"", "", "yes", "no"}[i])
+		}
+		p.Box(s.tone, s.name, s.text)
+	}
+	p.Down("")
+	for _, s := range listAnswers {
+		p.Box(s.tone, s.name, s.text)
+	}
 }
 
 // logViews are the views of the History screen.

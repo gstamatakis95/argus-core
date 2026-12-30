@@ -96,7 +96,7 @@ export function EntitiesView({ query, graph }) {
         ${th("name", "Name")}${th("class", "Class")}<th>Also called</th>${th("facts", "Facts", "r")}${th("documents", "Sources", "r")}<th>Status</th></tr></thead>
       <tbody>${d.items.map(e => html`<tr key=${e.id} class="${sel.has(e.id) ? "sel" : ""} ${e.status === "rejected" ? "gone" : ""}">
         <td class="check"><input type="checkbox" aria-label="Select ${e.name}" checked=${sel.has(e.id)} onChange=${() => toggle(e)}/></td>
-        <td><a class="name" href=${href("entities", e.id)}>${e.name}</a> <${Lock} on=${e.locked}/> <${Marks} kind="entity" id=${e.id} label=${e.name}/>
+        <td><a class="name" href=${href("entities", e.id)}>${e.name}</a> <${Lock} on=${e.locked}/> <${Marks} kind="entity" id=${e.id} label=${e.name}/>${e.status === "waiting" && html` <span class="tag why" title="Not on the fixed list of its class. Accept it to put it there.">not on the list</span>`}
           ${e.about && html`<div class="dim small">${e.about}</div>`}</td>
         <td><a class="tag class" href=${href("ontology", e.class_id)}>${e.class}</a></td>
         <td class="dim">${e.aliases.slice(0, 3).join(", ")}${e.aliases.length > 3 ? ` and ${e.aliases.length - 3} more` : ""}</td>
@@ -180,6 +180,7 @@ export function EntityView({ id, graph }) {
         <a class="btn" href=${href("graph", null, { focus: e.id })}>Show in graph</a>
         ${can("sources.upload") && html`<button class="btn" onClick=${() => setDialog("fact")}>Add fact</button>`}
         ${can("curate") && html`<button class="btn" onClick=${() => setDialog("merge")}>Merge with another</button>`}<//>
+      ${e.status === "waiting" && html`<p class="panel notice">This is not on the fixed list of its class, so its facts do not count yet. Accept it to put it on the list, or merge it with the one that it is another name for.</p>`}
       ${e.status === "rejected" && html`<p class="panel notice">This entity was rejected. It is kept for the record and left out of exports. Change its status to bring it back.</p>`}
       <${EntityAlerts} entityId=${e.id}/>
       <${SummaryPanel} entityId=${e.id}/>

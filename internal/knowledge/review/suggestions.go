@@ -261,7 +261,7 @@ func (v *view) entityFor(role, name, class string, fits func(class string) bool)
 	if utf8.RuneCountInString(name) > maxName {
 		return nil, fault.Invalid("keep the %s under %d characters", role, maxName)
 	}
-	if e := v.Resolve(name); e != nil && store.Str(e, "status") == "active" {
+	if e := v.Resolve(name); e != nil && knowledge.IsPresent(e) {
 		return v.known(e), nil
 	}
 	var cls *registry.ClassDef
@@ -1302,6 +1302,9 @@ func outcome(s knowledge.WriteStats) (string, string) {
 		return "refused", "this fact was rejected before. If that was wrong, suggest it with suggest_fact"
 	case s["support_added"] > 0:
 		return "already_known", "the graph has this fact, and your quote now backs it too"
+	case s["unlisted"] > 0:
+		return "waiting", "it does not count yet: it names something that is not on the fixed list of its class. A " +
+			"person decides whether it belongs there. If it is another name of something on the list, use that name"
 	case s["queued"] > 0:
 		return "waiting", "it does not count yet: it is at odds with what the graph holds, or not sure enough for " +
 			"the rules here. A person decides"
@@ -2198,6 +2201,11 @@ func undoOps(op registry.Op, inverse map[string]any, o *registry.Ontology, merge
 		return []registry.Op{{"op": "remove_alias", "target": op["target"], "alias": op["alias"]}}
 	case "set_disjoint":
 		return []registry.Op{with(op, registry.Op{"value": false})}
+	case "set_fixed":
+		if c := o.Classes[store.Str(op, "target")]; c == nil || c.Fixed != registry.ValueOf(op) {
+			return nil
+		}
+		return []registry.Op{with(op, registry.Op{"value": !registry.ValueOf(op)})}
 	}
 	return undoSet(op, inverse, o)
 }
@@ -2673,7 +2681,7 @@ func (m *migrator) migrate(ctx context.Context, id string, op registry.Op) (err 
 			expr.In("status", "committed", "pending")), store.Row{"status": "retracted"}, &m.out.Retracted)
 	}
 	ents, err := m.k.Store().Rows(ctx, knowledge.Entities, store.Query{Where: expr.And(expr.Eq("class_id", id),
-		expr.Eq("status", "active"))})
+		knowledge.Present)})
 	if err != nil {
 		return err
 	}
@@ -2793,7 +2801,7 @@ func (m *migrator) returnEntities(ctx context.Context, id string, op registry.Op
 			store.Row{"class_id": id}, &m.out.Retyped); err != nil {
 			return err
 		}
-		if status != "active" {
+		if status != "active" && status != knowledge.Waiting {
 			continue
 		}
 		m.back = append(m.back, ids...)
@@ -2943,8 +2951,8 @@ func (r *Review) closeRetypes(ctx context.Context, back map[string]registry.Op) 
 
 // movesFit tells whether an op can change which facts fit the ontology or go together.
 func movesFit(op registry.Op) bool {
-	return movesData(op) || slices.Contains([]string{"set_parent", "set_domain_range", "set_cardinality"},
-		registry.Kind(op))
+	return movesData(op) || slices.Contains([]string{"set_parent", "set_domain_range", "set_cardinality",
+		"set_fixed"}, registry.Kind(op))
 }
 
 // partOfOps is the part of the facts that ops can touch: those of the properties, or all once a class changes.

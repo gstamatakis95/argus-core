@@ -113,6 +113,15 @@ func nameEvidence(a, b string) (float64, string) {
 	return 0, ""
 }
 
+// Alike says from 0 to 1 how much two names look like names of one thing. With other numbers in them they do not.
+func Alike(a, b string) float64 {
+	if !SameNumbers(a, b) {
+		return 0
+	}
+	evidence, _ := nameEvidence(a, b)
+	return max(evidence, textutil.Similarity(textutil.NormName(a), textutil.NormName(b)))
+}
+
 // shapeEvidence is the evidence of the shorter name's words against the longer's: an acronym, an initial, or one
 // name inside the other.
 func shapeEvidence(short, long []string) (float64, string) {
@@ -1718,6 +1727,10 @@ func (k *Knowledge) mergeable(ctx context.Context, src, dst string) (store.Row, 
 			return nil, nil, fault.Invalid("%s is %s and cannot be merged", store.Str(e, "name"), st)
 		}
 	}
+	if store.Str(d, "status") == Waiting && access.ByAgent(ctx) {
+		return nil, nil, fault.Invalid("%s is not on the fixed list of its class, and only a person puts it there",
+			store.Str(d, "name"))
+	}
 	return s, d, nil
 }
 
@@ -1733,7 +1746,8 @@ func (k *Knowledge) MergeEntities(ctx context.Context, src, dst, kind, author st
 	})
 }
 
-// repoint does the work of MergeEntities on the two rows and returns the facts it folded.
+// repoint does the work of MergeEntities on the two rows and returns the facts it folded. A target that waited is on
+// its list from then on, because only a person merges into one.
 func (k *Knowledge) repoint(ctx context.Context, s, d store.Row, kind, author string) ([]FactMerge, error) {
 	src, dst := store.Str(s, "id"), store.Str(d, "id")
 	ctx = k.acting(ctx, kind, author, fmt.Sprintf("merge entity %s into %s", src, dst), true)
@@ -1745,12 +1759,16 @@ func (k *Knowledge) repoint(ctx context.Context, s, d store.Row, kind, author st
 			aliases = append(aliases, a)
 		}
 	}
+	status := store.Str(d, "status")
+	if status == Waiting {
+		status = "active"
+	}
 	steps := []struct {
 		t     *store.Table
 		where expr.Expr
 		vals  store.Row
 	}{
-		{Entities, expr.Eq("id", dst), store.Row{"aliases": basic.Anys(aliases),
+		{Entities, expr.Eq("id", dst), store.Row{"aliases": basic.Anys(aliases), "status": status,
 			"locked": store.Bool(d, "locked") || kind == "human"}},
 		{Entities, expr.Eq("id", src), store.Row{"status": "merged", "merged_into": dst}},
 		{Mentions, expr.Eq("entity_id", src), store.Row{"entity_id": dst}},

@@ -64,6 +64,15 @@ type QueueEntity struct {
 	knowledge.EntityView
 	Facts   int      `json:"facts"`
 	Aliases []string `json:"aliases"`
+	List    string   `json:"list,omitempty"`    // the class whose fixed list it is not on
+	Nearest []Near   `json:"nearest,omitempty"` // what is on that list and is called most like it
+}
+
+// Near is an entity on a fixed list and how alike a name is to its own, from 0 to 1.
+type Near struct {
+	ID    string  `json:"id"`
+	Name  string  `json:"name"`
+	Alike float64 `json:"alike"`
 }
 
 // QueueElement is a class or a property in the queue, with how many entities or facts use it. The hint of a property
@@ -287,10 +296,11 @@ func confOf(a store.Row) float64 {
 	return store.Float(a, "confidence")
 }
 
-// addFacts adds the unreviewed live facts.
+// addFacts adds the unreviewed live facts. One that is held only because an entity of it waits is settled with that
+// entity.
 func (b *queueBuild) addFacts(d *queueData) {
 	for _, a := range d.live {
-		if b.v.ReviewTag(a) != "UNREVIEWED" {
+		if b.v.ReviewTag(a) != "UNREVIEWED" || b.v.waits(a) {
 			continue
 		}
 		id := store.Str(a, "id")
@@ -350,11 +360,58 @@ func factRisk(a store.Row, d *queueData, conf float64) (float64, []string) {
 	return risk, why
 }
 
-// addEntities adds the unreviewed active entities.
+// waits tells whether a fact is held only because an entity of it is not on the fixed list of its class.
+func (v *view) waits(a store.Row) bool {
+	return store.Str(a, "status") == "pending" &&
+		heldByList(a) &&
+		(v.waitsFor(v.Entities[store.Str(a, "subject_id")]) != nil ||
+			v.waitsFor(v.Entities[store.Str(a, "object_id")]) != nil)
+}
+
+// waitsFor is the class with the fixed list that an entity waits to be put on, nil when it does not wait.
+func (v *view) waitsFor(e store.Row) *registry.ClassDef {
+	if store.Str(e, "status") != knowledge.Waiting {
+		return nil
+	}
+	class := store.Str(e, "class_id")
+	return v.o.Classes[cmp.Or(knowledge.FixedList(knowledge.OntologyView{O: v.o}, class), class)]
+}
+
+// heldByList tells whether a fact waits only because an entity of it is not on its fixed list.
+func heldByList(a store.Row) bool {
+	return knowledge.OnlyUnlisted(store.List(store.Map(a, "features"), "violations"))
+}
+
+// nearest are the few entities on a fixed list whose names are most like that of one that waits for it.
+func (v *view) nearest(e store.Row) []Near {
+	list := v.waitsFor(e)
+	if list == nil {
+		return nil
+	}
+	name, out := store.Str(e, "name"), []Near{}
+	for _, m := range v.active(func(m store.Row) bool { return v.o.IsA(store.Str(m, "class_id"), list.ID) }) {
+		best := knowledge.Alike(name, store.Str(m, "name"))
+		for _, n := range store.Strings(m, "aliases") {
+			best = max(best, knowledge.Alike(name, n))
+		}
+		if best >= alikeEnough {
+			out = append(out, Near{ID: store.Str(m, "id"), Name: store.Str(m, "name"), Alike: basic.Round(best, 2)})
+		}
+	}
+	slices.SortStableFunc(out, func(a, b Near) int { return cmp.Compare(b.Alike, a.Alike) })
+	return out[:min(len(out), fewNear)]
+}
+
+const (
+	alikeEnough = 0.6 // from here on, two names are close enough to offer one for the other
+	fewNear     = 3   // how many entities of a list are offered
+)
+
+// addEntities adds the unreviewed entities that count or wait.
 func (b *queueBuild) addEntities(d *queueData) {
 	for _, id := range b.v.order {
 		e := b.v.Entities[id]
-		if store.Str(e, "status") != "active" || b.v.ReviewTag(e) != "UNREVIEWED" {
+		if !knowledge.IsPresent(e) || b.v.ReviewTag(e) != "UNREVIEWED" {
 			continue
 		}
 		cs := d.confOf[id]
@@ -387,6 +444,10 @@ func (b *queueBuild) addEntities(d *queueData) {
 		}
 		shown := &QueueEntity{EntityView: *b.v.Entity(e), Facts: deg,
 			Aliases: append([]string{}, store.Strings(e, "aliases")...)}
+		if list := b.v.waitsFor(e); list != nil {
+			risk += 0.7
+			shown.List, why = list.Label, slices.Insert(why, 0, "not on the fixed list of "+list.Label)
+		}
 		impact := 0.0
 		if d.top != 0 {
 			impact = math.Log1p(float64(deg)) / d.top
@@ -476,8 +537,21 @@ func (r *Review) queuePage(ctx context.Context, b *queueBuild, res *QueueResult)
 	res.Total = len(items)
 	lo := min(max(b.q.Offset, 0), len(items))
 	res.Items = items[lo:min(lo+b.q.Limit, len(items))]
+	if err := r.fillIn(ctx, b, res.Items); err != nil {
+		return nil, err
+	}
+	for _, it := range items {
+		if it.Kind == "fact" {
+			res.WrongLeft += 1 - confOf(it.fact)
+		}
+	}
+	return res, nil
+}
+
+// fillIn adds what only the items of a page show: the quotes of a fact, and what an entity that waits may be a name of.
+func (r *Review) fillIn(ctx context.Context, b *queueBuild, page []*QueueItem) error {
 	var ids []string
-	for _, it := range res.Items {
+	for _, it := range page {
 		if it.Kind == "fact" {
 			ids = append(ids, it.ID)
 		}
@@ -486,21 +560,19 @@ func (r *Review) queuePage(ctx context.Context, b *queueBuild, res *QueueResult)
 	if r.graph != nil && len(ids) > 0 {
 		var err error
 		if ev, err = r.graph.Evidence(ctx, ids); err != nil {
-			return nil, err
+			return err
 		}
 	}
-	for _, it := range res.Items {
+	for _, it := range page {
 		if it.Kind == "fact" {
 			fact := b.v.Fact(it.fact).Cite(ev[it.ID])
 			it.Detail.Fact = &fact
 		}
-	}
-	for _, it := range items {
-		if it.Kind == "fact" {
-			res.WrongLeft += 1 - confOf(it.fact)
+		if it.Detail.Entity != nil && it.Detail.Entity.List != "" {
+			it.Detail.Entity.Nearest = b.v.nearest(b.v.Entities[it.ID])
 		}
 	}
-	return res, nil
+	return nil
 }
 
 // Deciding review items (review.decide_item): accept, reject, edit or defer. A fact item commits, rejects or

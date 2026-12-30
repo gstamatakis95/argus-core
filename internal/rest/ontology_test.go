@@ -21,6 +21,7 @@ import (
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	registryv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/registry/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/core"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
@@ -870,4 +871,138 @@ func TestAReleasedSummaryComesBack(t *testing.T) {
 	code, out := l.signed(ann, "", undoing, undo)
 	l.want(code == http.StatusOK, "undo: %d %v", code, out)
 	l.want(read() == "Ten seats, says Ann.", "the summary is not what Ann wrote")
+}
+
+// Tests of fixed lists: a class that a person marked as complete, and what agents name that is not on it.
+
+// fixedAccounts is a served API whose accounts are a fixed list with "Payments API" on it. The functions add an account
+// and a fact as an agent does, and read the state of an entity.
+func fixedAccounts(t *testing.T) (l client, member string, found func(string) (string, string),
+	stateOf func(string) string) {
+	t.Helper()
+	l, _ = seats(t)
+	member = l.entity("Payments API")
+	l.ops(map[string]any{"op": "set_fixed", "target": "cls_account", "value": true})
+	found = func(name string) (string, string) {
+		t.Helper()
+		w := l.wb()
+		id, _, err := w.k.ResolveEntity(w.ctx, knowledge.NewEntity{ClassID: "cls_account", Name: name,
+			Origin: "agent"})
+		l.want(err == nil && id != "", "%s: %v", name, err)
+		return id, l.agentSays(id, "prp_seats", "7")
+	}
+	stateOf = func(id string) string {
+		t.Helper()
+		return basic.String(l.obj("KnowledgeService/GetEntity", map[string]any{"id": id})["status"])
+	}
+	return l, member, found, stateOf
+}
+
+// TestAnUnknownNameWaitsForItsList has an agent name an account that is not on the list. A person puts it there.
+func TestAnUnknownNameWaitsForItsList(t *testing.T) {
+	l, member, found, stateOf := fixedAccounts(t)
+	id, fact := found("Payment APIs")
+	l.want(stateOf(id) == knowledge.Waiting && l.status(fact) == "pending", "%s %s", stateOf(id), l.status(fact))
+	again, _ := found("payment apis")
+	l.want(again == id, "named twice, added twice")
+	hits := l.hits(map[string]any{"query": "Payment APIs", "kinds": []string{"entity"}})
+	l.want(!slices.ContainsFunc(hits, func(h map[string]any) bool { return h["id"] == id }), "found by search")
+
+	work := l.items("TeamService/ListWork", map[string]any{"whose": "all"})
+	at := slices.IndexFunc(work, func(x map[string]any) bool { return x["id"] == id })
+	l.want(at >= 0 && !slices.ContainsFunc(work, func(x map[string]any) bool { return x["id"] == fact }),
+		"the queue asks about the account and not about its fact: %v", work)
+	if at >= 0 {
+		e := work[at]["entity"].(map[string]any)
+		near, _ := e["nearest"].([]any)
+		l.want(e["list"] == "account" && len(near) == 1 && near[0].(map[string]any)["id"] == member, "shown %v", e)
+	}
+	l.want(l.items("ReviewService/ListItems", nil) == nil || len(l.items("ReviewService/ListItems", nil)) == 0,
+		"an item asks about the fact too")
+
+	l.agentSays(id, "prp_seats", "9")
+	values := l.obj("TeamService/ListConflicts", nil)["values"].([]any)
+	l.want(len(values) == 0, "the facts are in the conflicts: %v", values)
+	refused := string(l.do(400, "ReviewService/Tag", map[string]any{"kind": "fact", "id": fact, "review": "ACCEPTED"}))
+	l.want(strings.Contains(refused, "not on the fixed list"), "refused %s", refused)
+	l.do(200, "ReviewService/Tag", map[string]any{"kind": "entity", "id": id, "review": "ACCEPTED"})
+	l.want(stateOf(id) == "active" && l.status(fact) == "committed", "%s %s", stateOf(id), l.status(fact))
+}
+
+// TestAnUnknownNameIsAnotherSpelling merges what waits into the account it is, and takes that back.
+func TestAnUnknownNameIsAnotherSpelling(t *testing.T) {
+	l, member, found, stateOf := fixedAccounts(t)
+	id, fact := found("Payment service")
+	l.do(200, "KnowledgeService/MergeEntities", map[string]any{"target": member, "sources": []string{id}})
+	l.want(l.status(fact) == "committed", "the fact is %s", l.status(fact))
+	linked, _ := found("Payment service")
+	l.want(linked == member, "the name is known from then on")
+	merge := l.items("KnowledgeService/ListMerges", nil)[0]
+	l.do(200, "KnowledgeService/UndoMerge", map[string]any{"id": merge["id"]})
+	l.want(stateOf(id) == knowledge.Waiting && l.status(fact) == "pending", "undone: %s %s", stateOf(id),
+		l.status(fact))
+}
+
+// TestAnotherNameOfAMemberIsLinked names an account by its other name, in another class of the list.
+func TestAnotherNameOfAMemberIsLinked(t *testing.T) {
+	l, member, _, _ := fixedAccounts(t)
+	l.do(200, "KnowledgeService/EditEntity", map[string]any{"id": member, "aliases": []string{"Billing"}})
+	l.ops(map[string]any{"op": "add_class", "id": "cls_key", "label": "key account", "parent": "cls_account"})
+	w := l.wb()
+	id, added, err := w.k.ResolveEntity(w.ctx, knowledge.NewEntity{ClassID: "cls_key", Name: "billing",
+		Origin: "agent"})
+	l.want(err == nil && !added && id == member, "%s %v %v", id, added, err)
+	id, added, err = w.k.ResolveEntity(w.ctx, knowledge.NewEntity{ClassID: "cls_key", Name: "Globex", Origin: "human"})
+	l.want(err == nil && added && basic.String(l.obj("KnowledgeService/GetEntity",
+		map[string]any{"id": id})["status"]) == "active", "a person adds to the list: %v", err)
+}
+
+// TestAListThatIsOpenedAgain lets everything in that waited, and the undo of a rejection too.
+func TestAListThatIsOpenedAgain(t *testing.T) {
+	l, _, found, stateOf := fixedAccounts(t)
+	kept, fact := found("Globex")
+	wrong, _ := found("Initech")
+	l.do(200, "ReviewService/Tag", map[string]any{"kind": "entity", "id": wrong, "review": "REJECTED"})
+	l.want(stateOf(wrong) == "rejected", "rejected: %s", stateOf(wrong))
+	l.do(200, "ReviewService/Tag", map[string]any{"kind": "entity", "id": wrong, "review": "REVIEWED"})
+	l.want(stateOf(wrong) == "active", "brought back: %s", stateOf(wrong))
+	out := l.ops(map[string]any{"op": "set_fixed", "target": "cls_account", "value": false})
+	l.counts(out, 0, 1, 0, 0)
+	l.want(stateOf(kept) == "active" && l.status(fact) == "committed", "%s %s", stateOf(kept), l.status(fact))
+	another, _ := found("Hooli")
+	l.want(stateOf(another) == "active", "added: %s", stateOf(another))
+}
+
+// TestReadingKeepsToTheList reads a call about a new account while the accounts are a fixed list.
+func TestReadingKeepsToTheList(t *testing.T) {
+	l := loaded(t)
+	class := l.wb().o.FindClass("account").ID
+	count := func() (int, map[string]any) {
+		n, waits := 0, map[string]any(nil)
+		for _, e := range l.items("KnowledgeService/ListEntities", map[string]any{"class_id": class, "limit": 100}) {
+			if e["status"] == "active" {
+				n++
+			}
+			if e["status"] == knowledge.Waiting {
+				waits = e
+			}
+		}
+		return n, waits
+	}
+	before, _ := count()
+	l.ops(map[string]any{"op": "set_fixed", "target": class})
+	l.do(200, "IngestService/PutDocument", map[string]any{"format": "transcript_text", "ref": "call-5",
+		"content": strings.ReplaceAll(calls["call-1"], "Acme", "Zenith"), "meta": map[string]any{"date": "2026-05-09"}})
+	l.do(200, "ExtractionService/StartPopulation", nil)
+	after, waits := count()
+	l.want(before > 0 && after == before && waits != nil && waits["facts"].(float64) > 0,
+		"%d accounts, then %d, waiting %v", before, after, waits)
+}
+
+// TestAPersonAddsWhatWaits adds a name by hand that an agent named before.
+func TestAPersonAddsWhatWaits(t *testing.T) {
+	l, _, found, stateOf := fixedAccounts(t)
+	id, fact := found("Globex")
+	l.want(l.entity("globex") == id && stateOf(id) == "active" && l.status(fact) == "committed", "%s %s", stateOf(id),
+		l.status(fact))
 }

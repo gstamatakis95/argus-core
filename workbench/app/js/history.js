@@ -5,7 +5,7 @@ import { DiffLines } from "./proposals.js"
 import { Person, Avatar, MemberSelect } from "./team.js"
 
 const FIELD = { label: "name", definition: "definition", parent: "parent class", aliases: "other names", domain: "belongs to", range: "points to", cardinality: "how many values",
-  status: "status", locked: "lock", disjoint_with: "mutually exclusive with", key: "identifying property", merged_into: "merged into", enum_values: "allowed values", examples: "examples", origin: "author" }
+  status: "status", locked: "lock", disjoint_with: "mutually exclusive with", key: "identifying property", fixed: "fixed list", merged_into: "merged into", enum_values: "allowed values", examples: "examples", origin: "author" }
 
 function show(v, names) {
   if (v == null || v === "") return "nothing"
@@ -25,7 +25,7 @@ function Diff({ v, graph }) {
     return html`<div class="diff">
       ${d.added.map(x => html`<div class="add"><b>+</b><span><a class="name" href=${href("ontology", x.id)}>${x.label}</a> <span class="dim">new ${kind(x)}${x.parent ? `, a kind of ${names[x.parent] || x.parent}` : ""}${"domain" in x ? `, from ${names[x.domain] || x.domain} to ${names[x.range] || x.range}` : ""}</span></span></div>`)}
       ${d.changed.map(x => html`<div class="chg"><b>~</b><span><a class="name" href=${href("ontology", x.id)}>${x.label}</a>
-        ${Object.entries(x.fields).filter(([f]) => quiet(f)).map(([f, c]) => html`<div class="small">${FIELD[f] || f}: <s>${show(c.from, names)}</s> to <ins>${show(c.to, names)}</ins></div>`)}</span></div>`)}
+        ${Object.entries(x.fields).filter(([f]) => quiet(f)).map(([f, c]) => html`<div class="small">${FIELD[f] || f}: <s>${show(f === "fixed" ? !!c.from : c.from, names)}</s> to <ins>${show(f === "fixed" ? !!c.to : c.to, names)}</ins></div>`)}</span></div>`)}
       ${d.removed.map(x => html`<div class="del"><b>−</b><span><a class="name" href=${href("ontology", x.id)}>${x.label}</a> <span class="dim">${isProp.has(x.id) ? "property" : "class"} retired${x.fields.merged_into && x.fields.merged_into.to ? `, merged into ${names[x.fields.merged_into.to] || ""}` : ""}</span></span></div>`)}
       ${!d.added.length && !d.changed.length && !d.removed.length && html`<p class="help">Nothing differs between these two versions.</p>`}
     </div>`
