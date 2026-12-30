@@ -162,7 +162,7 @@ func (s *Service) added(ctx context.Context, st *store.Store, row store.Row, doc
 	if err != nil {
 		return "", err
 	}
-	row["entity_id"] = entity
+	row["entity_id"], row["seen"] = entity, ""
 	id, err := st.Insert(ctx, pins, row)
 	if err == nil {
 		err = addMembers(ctx, st, id, docs, true)
@@ -322,6 +322,9 @@ func (s *Service) Change(ctx context.Context, sc scope.Scope, m *pb.ChangePinReq
 			return err
 		}
 		if err := leaveOut(ctx, st, m.PinId, m.PutBackIds, false); err != nil {
+			return err
+		}
+		if err := disturb(ctx, st, m.PinId, store.Row{}); err != nil {
 			return err
 		}
 		return s.Graph.Part(ctx, store.Str(r, "entity_id"), m.LeaveOutIds, by)

@@ -81,12 +81,13 @@ func (n named) Name(ctx context.Context, c *shape.Corpus, p shape.Plan, top []*s
 // keep looks for changes when enough documents are new, makes those it may make and suggests the others. It is true
 // when the tree changed.
 func (w *worker) keep(ctx context.Context) (bool, error) {
-	all, err := w.docs(ctx, nil)
+	docs, err := w.counted(ctx)
 	if err != nil {
 		return false, err
 	}
+	all := total(docs.byDay(docs.everywhere(true)))
 	last := store.Int(w.p, "looked")
-	if store.Str(w.tax, "upkeep") == "off" || last > 0 && int64(len(all))-last < int64(max(enoughNew, len(all)/20)) {
+	if store.Str(w.tax, "upkeep") == "off" || last > 0 && int64(all)-last < int64(max(enoughNew, all/20)) {
 		return false, nil
 	}
 	f, err := w.findings(ctx)
@@ -97,7 +98,7 @@ func (w *worker) keep(ctx context.Context) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	if err := note(ctx, w.st, w.id, store.Row{"looked": max(1, len(all)),
+	if err := note(ctx, w.st, w.id, store.Row{"looked": max(1, all),
 		"seen": store.Normalize(f.Seen)}); err != nil {
 		return false, err
 	}

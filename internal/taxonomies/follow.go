@@ -318,6 +318,7 @@ type worker struct {
 	pupil shape.Learner // the filer when it can learn, also while another one stands in for it
 	said  error         // what a model did not do
 	held  bool          // this job has claimed the taxonomy
+	tally *tally        // the filed documents, once counted
 }
 
 // worker reads a tree to file documents under it.
@@ -398,6 +399,8 @@ func (w *worker) goesOn(ctx context.Context) error {
 // replace puts new rows in the place of those of some documents. They get the next step, under a lock that is held
 // until they are there, so that who reads the steps in their order misses none.
 func (w *worker) replace(ctx context.Context, ids []string, rows []store.Row) error {
+	w.tally = nil
+	severally(rows)
 	return w.st.Exclusive(ctx, "filings of "+w.id, func(ctx context.Context) error {
 		p, err := w.st.Get(ctx, progress, w.id)
 		if err != nil || p == nil {
@@ -678,13 +681,13 @@ func (w *worker) recount(ctx context.Context) (bool, error) {
 		bs[i] = shape.BagOf(t)
 	}
 	w.t.Common = shape.CommonOf(bs)
-	docs, err := w.filed(ctx)
+	docs, err := w.counted(ctx)
 	if err != nil {
 		return false, err
 	}
 	for _, x := range w.t.Subjects {
-		if ids := under(w.t, docs, x.ID); len(ids) >= learnFrom {
-			if err := w.s.learnOne(ctx, w.st, w.id, x.WordsID, ids, len(ids), w.t.Common); err != nil {
+		if n := docs.places(w.t.Below(x.ID)); n >= learnFrom {
+			if err := w.learnSubject(ctx, x, n); err != nil {
 				return false, err
 			}
 		}
@@ -693,13 +696,13 @@ func (w *worker) recount(ctx context.Context) (bool, error) {
 		"version": ""})
 }
 
-// under are the documents of a subject and of those under it.
-func under(t *shape.Tree, docs map[string][]string, id string) []string {
-	var ids []string
-	for _, x := range t.Below(id) {
-		ids = append(ids, docs[x]...)
+// learnSubject has a subject with n documents learn the words of the last ones.
+func (w *worker) learnSubject(ctx context.Context, x shape.Subject, n int) error {
+	ids, err := w.latest(ctx, x.ID)
+	if err != nil {
+		return err
 	}
-	return ids
+	return w.s.learnOne(ctx, w.st, w.id, x.WordsID, ids, n, w.t.Common)
 }
 
 // learn has subjects learn the words of their documents: those that have learned nothing yet, and those that have twice
@@ -716,17 +719,17 @@ func (w *worker) learn(ctx context.Context) (bool, error) {
 	for _, r := range rows {
 		from[store.Str(r, "id")] = store.Int(r, "docs")
 	}
-	docs, err := w.filed(ctx)
+	docs, err := w.counted(ctx)
 	if err != nil {
 		return false, err
 	}
 	first := false
 	for _, x := range w.t.Subjects {
-		ids := under(w.t, docs, x.ID)
-		if len(ids) < learnFrom || from[x.WordsID] > 0 && int64(len(ids)) < 2*from[x.WordsID] {
+		n := docs.places(w.t.Below(x.ID))
+		if n < learnFrom || from[x.WordsID] > 0 && int64(n) < 2*from[x.WordsID] {
 			continue
 		}
-		if err := w.s.learnOne(ctx, w.st, w.id, x.WordsID, ids, len(ids), w.t.Common); err != nil {
+		if err := w.learnSubject(ctx, x, n); err != nil {
 			return false, err
 		}
 		first = first || len(x.Words) == 0
@@ -740,7 +743,7 @@ func (w *worker) learn(ctx context.Context) (bool, error) {
 // relearn has all subjects learn again from the documents they have now, after one they may have learned from was
 // purged. Words of subjects that are gone go too. Every document is filed again after that.
 func (w *worker) relearn(ctx context.Context) error {
-	docs, err := w.filed(ctx)
+	docs, err := w.counted(ctx)
 	if err != nil {
 		return err
 	}
@@ -750,8 +753,8 @@ func (w *worker) relearn(ctx context.Context) error {
 		}
 	}
 	for _, x := range w.t.Subjects {
-		if ids := under(w.t, docs, x.ID); len(ids) > 0 {
-			if err := w.s.learnOne(ctx, w.st, w.id, x.WordsID, ids, len(ids), w.t.Common); err != nil {
+		if n := docs.places(w.t.Below(x.ID)); n > 0 {
+			if err := w.learnSubject(ctx, x, n); err != nil {
 				return err
 			}
 			if err := w.goesOn(ctx); err != nil {
@@ -814,21 +817,14 @@ func keepWords(ctx context.Context, st *store.Store, tax, id string, p shape.Pro
 
 // filed are the documents right under each subject, and under an empty id those that fit none.
 func (w *worker) filed(ctx context.Context) (map[string][]string, error) {
-	docs, _, err := w.filedOn(ctx)
-	return docs, err
-}
-
-// filedOn are the same documents with the day that each is about.
-func (w *worker) filedOn(ctx context.Context) (docs map[string][]string, days map[string]string, err error) {
-	rows, err := w.st.Rows(ctx, filings, store.Query{Where: of(w.id), Cols: []string{"subject_id", "doc_id", "day"}})
+	rows, err := w.st.Rows(ctx, filings, store.Query{Where: of(w.id), Cols: []string{"subject_id", "doc_id"}})
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	docs, days = map[string][]string{}, map[string]string{}
+	docs := map[string][]string{}
 	for _, r := range rows {
-		id, doc := store.Str(r, "subject_id"), store.Str(r, "doc_id")
-		docs[id] = append(docs[id], doc)
-		days[doc] = store.Str(r, "day")
+		id := store.Str(r, "subject_id")
+		docs[id] = append(docs[id], store.Str(r, "doc_id"))
 	}
-	return docs, days, nil
+	return docs, nil
 }

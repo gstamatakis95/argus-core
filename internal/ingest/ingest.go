@@ -184,14 +184,24 @@ func sourceLock(ref string) string {
 	return "source\x1f" + ref
 }
 
-// store writes the rows of one revision unless the newest one already says the same.
+// overtaken tells whether a message is older than the one that the newest revision of its source came with. That
+// happens when a process that the queue has given up on still stores what it had, after another one has gone further.
+func overtaken(newest store.Row, raw parse.RawDoc) bool {
+	return newest != nil && raw.Line != "" && store.Str(newest, "line") == raw.Line &&
+		raw.Rank < store.Str(newest, "rank")
+}
+
+// store writes the rows of one revision unless the newest one already says the same or came later.
 func (g *Ingest) store(ctx context.Context, raw parse.RawDoc, mapping []PII) (string, error) {
 	prev, err := g.latest(ctx, raw.SourceRef)
 	if err != nil {
 		return "", err
 	}
+	if overtaken(prev, raw) {
+		return store.Str(prev, "id"), nil
+	}
 	if prev != nil && store.Str(prev, "body") == raw.Body {
-		return store.Str(prev, "id"), g.restate(ctx, prev, raw.Meta)
+		return store.Str(prev, "id"), g.restate(ctx, prev, raw)
 	}
 	revision := int64(1)
 	if prev != nil {
@@ -202,7 +212,8 @@ func (g *Ingest) store(ctx context.Context, raw parse.RawDoc, mapping []PII) (st
 		meta = map[string]any{}
 	}
 	row := store.Row{"source_type": raw.SourceType, "source_ref": raw.SourceRef, "title": raw.Title,
-		"revision": revision, "body": raw.Body, "meta": meta, "status": "chunked"}
+		"revision": revision, "body": raw.Body, "meta": meta, "status": "chunked", "line": nullable(raw.Line),
+		"rank": nullable(raw.Rank)}
 	if err := g.standing(ctx, row); err != nil {
 		return "", err
 	}

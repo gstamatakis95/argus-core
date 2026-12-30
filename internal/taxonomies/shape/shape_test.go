@@ -171,7 +171,7 @@ func TestUpkeepByCounts(t *testing.T) {
 func TestMeasures(t *testing.T) {
 	tree := NewTree(Plan{Depth: 2}, []Subject{{ID: "a", Label: "Refund"}, {ID: "b", Parent: "a", Label: "Refunds"},
 		{ID: "c", Label: "Parcels"}}, nil, 0)
-	m := Measure(tree, map[string][]string{"b": {"1", "2", "3"}, "c": {"3"}}, 4)
+	m := Measure(tree, map[string][]string{"b": {"1", "2", "3"}, "c": {"3"}}, nil, 4)
 	if m.Filed != 0.75 || m.Levels != 2 || m.Repeats == 0 || m.Single != 1 || m.InMany == 0 {
 		t.Errorf("measures %+v", m)
 	}

@@ -153,11 +153,28 @@ func (r *reader) Next(ctx context.Context) ([]stream.Message, error) {
 		}
 		out := make([]stream.Message, len(r.some))
 		for i, x := range r.some {
-			out[i] = stream.Message{Place: fmt.Sprintf("%d-%d", x.Partition, x.Offset), Key: string(x.Key),
-				Value: x.Value, At: x.Timestamp}
+			line, rank := order(got, x)
+			out[i] = stream.Message{Place: fmt.Sprintf("%d-%d", x.Partition, x.Offset), Line: line, Rank: rank,
+				Key: string(x.Key), Value: x.Value, At: x.Timestamp}
 		}
 		return out, nil
 	}
+}
+
+// order is the line and the rank of a message. The line has the id of the topic, because the offsets of one that was
+// deleted and made again start over. Servers older than Kafka 3.1 do not say it, and then nobody knows the order. The
+// rank starts with the epoch of the leader, because offsets are used again after a leader was lost with messages.
+func order(got kgo.Fetches, x *kgo.Record) (line, rank string) {
+	var id [16]byte
+	got.EachTopic(func(t kgo.FetchTopic) {
+		if t.Topic == x.Topic {
+			id = t.TopicID
+		}
+	})
+	if id == [16]byte{} {
+		return "", ""
+	}
+	return fmt.Sprintf("%x-%d", id, x.Partition), fmt.Sprintf("%010d-%020d", max(x.LeaderEpoch, 0), x.Offset)
 }
 
 // failure is what went wrong with a poll. Messages that the servers threw away before anybody read them are gone, and

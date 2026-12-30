@@ -77,9 +77,9 @@ type calendar struct {
 
 // calendarOf takes the shortest periods that are few enough for the days of some documents. When even years are too
 // many, the last ones are kept and what came before counts to the first of them.
-func calendarOf(days map[string]string) calendar {
+func calendarOf(days map[string]int) calendar {
 	first, last := "", ""
-	for _, d := range days {
+	for d := range days {
 		if d != "" && (first == "" || d < first) {
 			first = d
 		}
@@ -109,18 +109,18 @@ func calendarOf(days map[string]string) calendar {
 // starts are the first days of the periods.
 func (c calendar) starts() []string { return c.days }
 
-// count counts documents by period. One without a day counts to none.
-func (c calendar) count(docs map[string]bool, days map[string]string) []int {
+// count adds up the documents of each day by period. Those without a day count to none.
+func (c calendar) count(days map[string]int) []int {
 	out := make([]int, len(c.days))
-	for d := range docs {
-		if days[d] == "" || len(out) == 0 {
+	for day, n := range days {
+		if day == "" || len(out) == 0 {
 			continue
 		}
-		i, exact := slices.BinarySearch(c.days, days[d])
+		i, exact := slices.BinarySearch(c.days, day)
 		if !exact {
 			i--
 		}
-		out[max(i, 0)]++
+		out[max(i, 0)] += n
 	}
 	return out
 }

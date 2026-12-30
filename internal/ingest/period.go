@@ -15,6 +15,7 @@ import (
 	"reflect"
 	"slices"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/ingest/parse"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
@@ -286,8 +287,8 @@ func (g *Ingest) timed(ctx context.Context, doc, vals store.Row) error {
 }
 
 // restate takes over the period and the cancellations of a source that came again with the same text.
-func (g *Ingest) restate(ctx context.Context, doc store.Row, meta map[string]any) error {
-	had, now := store.Map(doc, "meta"), map[string]any{}
+func (g *Ingest) restate(ctx context.Context, doc store.Row, raw parse.RawDoc) error {
+	meta, had, now := raw.Meta, store.Map(doc, "meta"), map[string]any{}
 	maps.Copy(now, had)
 	same := true
 	for _, k := range periodKeys[1:] {
@@ -305,7 +306,8 @@ func (g *Ingest) restate(ctx context.Context, doc store.Row, meta map[string]any
 		}
 	}
 	doc["meta"] = now
-	if err := g.timed(ctx, doc, store.Row{"meta": now}); err != nil {
+	if err := g.timed(ctx, doc, store.Row{"meta": now, "line": nullable(raw.Line),
+		"rank": nullable(raw.Rank)}); err != nil {
 		return err
 	}
 	return g.cancel(ctx, doc, doc)

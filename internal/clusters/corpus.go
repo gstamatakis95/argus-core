@@ -24,7 +24,7 @@ import (
 )
 
 const (
-	// mostHeld is how many documents of all scopes together stay in memory.
+	// mostHeld is how many documents of all scopes together stay in memory, with their labels.
 	mostHeld = 3_000_000
 	// rowsAtOnce is how many rows are read from the tables at a time.
 	rowsAtOnce = 5000
@@ -125,12 +125,13 @@ func (s *Service) withCorpus(ctx context.Context, st *store.Store, do func(c *co
 		}
 		c.work()
 		timed(stepLoad, start)
-		s.makeRoom(h, len(c.docs))
 	}
 	if err := c.choose(ctx); err != nil {
 		return err
 	}
-	return do(c)
+	err = do(c)
+	s.makeRoom(h, c.size())
+	return err
 }
 
 // shelfOf is the shelf of a scope.
@@ -153,6 +154,9 @@ func (s *Service) shelfOf(sc scope.Scope) *shelf {
 func (s *Service) makeRoom(h *shelf, size int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if h.size == size {
+		return
+	}
 	h.size = size
 	for {
 		all, oldest := 0, scope.Scope{}

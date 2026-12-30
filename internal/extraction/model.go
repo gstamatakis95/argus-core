@@ -37,8 +37,9 @@ import (
 // promptVersion is part of every cache key.
 const promptVersion = "ccl-prompts-3"
 
-// Meaning gives the embedding model of the context's scope, nil when texts are compared by words there.
-type Meaning func(ctx context.Context) (index.Embedder, error)
+// Meaning gives the embedding model of the context's scope for a run and its budget, nil when texts are compared by
+// words there.
+type Meaning func(ctx context.Context, runID string, budgetUSD float64) (index.Embedder, error)
 
 // modelConfig configures the model backend.
 type modelConfig struct {
@@ -87,6 +88,7 @@ type modelState struct {
 	usage     Usage
 	failures  []map[string]any
 	timeStats map[string]int
+	byWords   int // texts whose closest examples or properties were found by words, because the model did not answer
 }
 
 // Model is the model backend.
@@ -160,7 +162,8 @@ func (b *Model) TimeStats() map[string]int {
 	return out
 }
 
-// tell adds the answers that could not be used, and what became of the valid times, to a run's statistics.
+// tell adds the answers that could not be used, what became of the valid times, and how
+// often words had to stand in for the embedding model, to a run's statistics.
 func (b *Model) tell(stats map[string]any) {
 	bad := map[string]any{}
 	for _, f := range b.Failures() {
@@ -169,6 +172,12 @@ func (b *Model) tell(stats map[string]any) {
 	}
 	if len(bad) > 0 {
 		stats["model_failures"] = bad
+	}
+	b.st.mu.Lock()
+	words := b.st.byWords
+	b.st.mu.Unlock()
+	if words > 0 {
+		stats["ranked_by_words"] = words
 	}
 	if t := b.TimeStats(); len(t) > 0 {
 		stats["valid_times"] = toMap(t)

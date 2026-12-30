@@ -116,7 +116,7 @@ func (s *Service) ReadPattern(ctx context.Context, sc scope.Scope, m *pb.ReadPat
 	if err != nil {
 		return nil, err
 	}
-	if _, err := st.Update(ctx, pins, expr.Eq("id", m.PinId), "", store.Row{"record_kind": kind}); err != nil {
+	if err := disturb(ctx, st, m.PinId, store.Row{"record_kind": kind}); err != nil {
 		return nil, err
 	}
 	r["record_kind"] = kind

@@ -206,9 +206,17 @@ person(async ({ page, here, open, check, snap, press, button, link, field, says,
   await snap("05-links")
   await links(() => open(`records/${tickets.id}`))
   await field("Where escalation goes").selectOption("")
+  // Whoever changes a field back right after saving keeps that, also when the screen has yet to read itself again.
+  const slowly = async route => {
+    await new Promise(done => setTimeout(done, 1000))
+    await route.continue().catch(() => {})
+  }
+  await page.route("**/ListKinds", slowly)
   await press("Save the kind")
   await says("Saved")
   await field("Where escalation goes").selectOption(`record ${customer.id}`)
+  await page.waitForTimeout(1500)
+  await page.unroute("**/ListKinds", slowly)
   await check("argus looks for the field", () => page.getByText("Argus finds the field when you save").isVisible())
   await press("Save the kind")
   await check("and finds it", () => shown(page.locator(".rec-map tr", { hasText: "escalation" }).getByText("by code")))
