@@ -84,7 +84,9 @@ func (s *Service) Label(ctx context.Context, j jobs.Job) (json.RawMessage, error
 	x := &labelRun{s: s, st: st, id: in.ID, job: j.ID, calls: store.Int(r, "calls"), most: store.Int(r, "max_calls"),
 		texts: store.Int(r, "texts"), seq: store.Int(r, "seq"), grown: store.Bool(r, "grown"),
 		w: wanted{store.Str(r, "criterion"), int(store.Int(r, "many"))}}
+	quiet := x.beat(ctx)
 	more, err := x.run(ctx, r)
+	quiet()
 	return nil, x.finish(context.WithoutCancel(ctx), more, err)
 }
 
@@ -102,6 +104,32 @@ func takeLabelling(ctx context.Context, st *store.Store, id string) (store.Row, 
 		return err
 	})
 	return out, err
+}
+
+// beat says every now and then that the labelling is worked on, also while a model takes its time, so that no other job
+// takes it for lost. The result ends it.
+func (x *labelRun) beat(ctx context.Context) func() {
+	ctx, stop := context.WithCancel(ctx)
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		t := time.NewTicker(silent / 4)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				_, err := x.st.Update(ctx, labellings, expr.Eq("id", x.id), "", store.Row{"at": store.Now()})
+				if err != nil && ctx.Err() == nil {
+					slog.WarnContext(ctx, "a labelling could not say that it goes on", "labelling", x.id, "error", err)
+				}
+			}
+		}
+	})
+	return func() {
+		stop()
+		wg.Wait()
+	}
 }
 
 // finish writes how far the labelling is, and files the next job when there is more to do.

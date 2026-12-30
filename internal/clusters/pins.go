@@ -5,6 +5,7 @@ package clusters
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 
@@ -57,22 +58,17 @@ func (s *Service) Pin(ctx context.Context, sc scope.Scope, m *pb.PinClusterReque
 			return err
 		}
 		i := all[0]
-		if !enough(x.reading) && kind == pb.Kind_KIND_TOPIC {
-			return refuse(ErrInvalid, "the documents are still being read for their meaning, so the topics will "+
-				"change. Pin the topic when that is done, or group by words")
+		if err := x.pinsAs(kind, all); err != nil {
+			return err
 		}
-		if slices.ContainsFunc(all, func(i int) bool { return x.pinOf(kind, i) != "" }) {
-			return refuse(ErrInvalid, "this cluster is pinned already")
-		}
-		if name == "" {
-			if name, err = x.nameOf(ctx, kind, i); err != nil {
-				return err
-			}
+		if name, err = x.pinName(ctx, name, kind, i); err != nil {
+			return err
 		}
 		centrals, reach := x.reach(kind, all)
 		row = store.Row{"kind": kindWord(kind), "name": name, "central": centrals[0], "reach": reach,
 			"also":     strings.Join(centrals[1:], " "),
-			"found_by": foundBy(x.g.by), "link_class": m.LinkClassId, "author_kind": kindOf(by), "author": by.GetId()}
+			"found_by": foundBy(x.g.by), "link_class": m.LinkClassId, "author_kind": kindOf(by), "author": by.GetId(),
+			"epoch": x.c.epoch, "step": x.c.step}
 		docs = x.ids(x.within(kind, all...))
 		return nil
 	})
@@ -86,7 +82,42 @@ func (s *Service) Pin(ctx context.Context, sc scope.Scope, m *pb.PinClusterReque
 	if err := allIn(m.WithoutIds, docs); err != nil {
 		return nil, err
 	}
-	return s.keep(ctx, st, row, docs, m.WithoutIds, by)
+	id, err := s.keep(ctx, st, row, docs, m.WithoutIds, by)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.follow(ctx, st.Scope()); err != nil {
+		return nil, err
+	}
+	made, err := st.Get(ctx, pins, id)
+	if err != nil {
+		return nil, err
+	}
+	out, err := s.pinsOf(ctx, st, []store.Row{made})
+	if err != nil {
+		return nil, err
+	}
+	return out[0], nil
+}
+
+// pinsAs refuses clusters that cannot be pinned now: a topic that will still change, and one that is pinned already.
+func (x *sight) pinsAs(kind pb.Kind, all []int) error {
+	if !enough(x.reading) && kind == pb.Kind_KIND_TOPIC {
+		return refuse(ErrInvalid, "the documents are still being read for their meaning, so the topics will "+
+			"change. Pin the topic when that is done, or group by words")
+	}
+	if slices.ContainsFunc(all, func(i int) bool { return x.pinOf(kind, i) != "" }) {
+		return refuse(ErrInvalid, "this cluster is pinned already")
+	}
+	return nil
+}
+
+// pinName is the name that somebody gives a cluster, or the one it has.
+func (x *sight) pinName(ctx context.Context, name string, kind pb.Kind, i int) (string, error) {
+	if name != "" {
+		return name, nil
+	}
+	return x.nameOf(ctx, kind, i)
 }
 
 // pinnable is the view that a cluster is pinned with. A pattern is pinned with all documents of its wording, whichever
@@ -104,52 +135,46 @@ func pinnable(m *pb.PinClusterRequest) (*pb.View, error) {
 	return &pb.View{Distance: m.View.Distance, MinSize: m.View.MinSize}, nil
 }
 
-// keep adds the entity of a pin, the pin and its documents.
+// keep adds the entity of a pin, the pin and its documents, and returns the id. One pin is added at a time.
 func (s *Service) keep(ctx context.Context, st *store.Store, row store.Row, docs, without []string,
-	by *commonv1.Author) (*pb.Pin, error) {
-	n := nodeOf(row)
-	n.Author = by
-	entity, err := s.Graph.Add(ctx, n)
-	if err != nil {
-		return nil, err
-	}
-	row["entity_id"] = entity
-	var id string
-	err = st.InTx(ctx, func(ctx context.Context) error {
-		if id, err = st.Insert(ctx, pins, row); err != nil {
-			return err
-		}
-		if err := addMembers(ctx, st, id, docs, true); err != nil {
-			return err
-		}
-		return leaveOut(ctx, st, id, without, true)
+	by *commonv1.Author) (id string, err error) {
+	err = st.Exclusive(ctx, lock, func(ctx context.Context) error {
+		id, err = s.added(ctx, st, row, docs, without, by)
+		return err
 	})
-	if err != nil {
-		_, undone := s.Graph.Withdraw(context.WithoutCancel(ctx), entity, by)
-		return nil, firstOf(err, undone)
-	}
-	if err := s.follow(ctx, st.Scope()); err != nil {
-		return nil, err
-	}
-	made, err := st.Get(ctx, pins, id)
-	if err != nil {
-		return nil, err
-	}
-	out, err := s.pinsOf(ctx, st, []store.Row{made})
-	if err != nil {
-		return nil, err
-	}
-	return out[0], nil
+	return id, err
 }
 
-// firstOf is the first error.
-func firstOf(errs ...error) error {
-	for _, err := range errs {
-		if err != nil {
-			return err
-		}
+// added is keep for whoever has the lock. Somebody else may have pinned the same cluster since it was looked at.
+func (s *Service) added(ctx context.Context, st *store.Store, row store.Row, docs, without []string,
+	by *commonv1.Author) (string, error) {
+	n, err := st.Count(ctx, pins, expr.And(expr.Eq("kind", row["kind"]), expr.Eq("central", row["central"]),
+		expr.Eq("reach", row["reach"])))
+	if err != nil {
+		return "", err
 	}
-	return nil
+	if n > 0 {
+		return "", refuse(ErrInvalid, "this cluster is pinned already")
+	}
+	node := nodeOf(row)
+	node.Author = by
+	entity, err := s.Graph.Add(ctx, node)
+	if err != nil {
+		return "", err
+	}
+	row["entity_id"] = entity
+	id, err := st.Insert(ctx, pins, row)
+	if err == nil {
+		err = addMembers(ctx, st, id, docs, true)
+	}
+	if err == nil {
+		err = leaveOut(ctx, st, id, without, true)
+	}
+	if err != nil {
+		_, undone := s.Graph.Withdraw(context.WithoutCancel(ctx), entity, by)
+		return "", errors.Join(err, undone)
+	}
+	return id, nil
 }
 
 // foundBy is what a cluster was found by, as rows hold it.

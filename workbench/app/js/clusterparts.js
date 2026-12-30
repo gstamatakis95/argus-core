@@ -1,6 +1,6 @@
 // What the screens about clusters share: the calls, the settings of a view, the dialog to pin a cluster, and asking the
 // service with or without a language model.
-import { html, useState, useEffect, useRef, act, toast, reviewer, useData, af, Loading, Modal, plural } from "./ui.js"
+import { html, useState, useEffect, useRef, act, toast, reviewer, useData, af, decoded, Loading, Modal, plural } from "./ui.js"
 import { service } from "./service.js"
 
 export const call = service("argus.clusters.v1.ClustersService")
@@ -21,7 +21,7 @@ export const pinnable = (view, kind) => kind !== "KIND_TOPIC" || !given(view) &&
 const withinOf = (by, of, label) => [wordOf(by), of, label || ""].map(encodeURIComponent).join("~")
 function insideOf(q) {
   if (!q.within) return {}
-  const [by, of, label] = q.within.split("~").map(decodeURIComponent)
+  const [by, of, label] = q.within.split("~").map(decoded)
   return { inside: { by: BYS[by] || "BY_UNSPECIFIED", of, label } }
 }
 // The change of the address that goes into a topic that is a value or a subject. Its documents are grouped anew.

@@ -341,6 +341,12 @@ func Layout(fields []Field) (body string, parts []Part, about About) {
 		n += utf8.RuneCountInString(s)
 	}
 	about.Fields = len(fields)
+	heads := map[string]bool{}
+	for _, f := range fields {
+		if f.prose() {
+			heads[f.Path+":"] = true
+		}
+	}
 	for _, f := range fields {
 		if !f.prose() {
 			if n > 0 {
@@ -361,11 +367,23 @@ func Layout(fields []Field) (body string, parts []Part, about About) {
 		}
 		write(f.Path + ":\n")
 		start := n
-		write(strings.Trim(strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(f.Value), "\n"))
+		write(apart(strings.Trim(strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(f.Value), "\n"), heads))
 		parts = append(parts, Part{Start: start, End: n, Prose: f.Path})
 		about.Prose = append(about.Prose, f.Path)
 	}
 	return b.String(), parts, about
+}
+
+// apart is prose without a line that reads like the head of other prose of the record. Such a line gets a space in
+// front, else what follows it would be read as that field.
+func apart(v string, heads map[string]bool) string {
+	lines := strings.Split(v, "\n")
+	for i, l := range lines {
+		if heads[l] && (i == 0 || lines[i-1] == "") {
+			lines[i] = " " + l
+		}
+	}
+	return strings.Join(lines, "\n")
 }
 
 // Read finds the fields in the text of a document again.

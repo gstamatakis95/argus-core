@@ -32,7 +32,7 @@
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --paper: #12161c; --sheet: #1a1f27; --sunk: #0c0f14; --ink: #e7eaef; --ink-2: #aeb7c4; --ink-3: #8f99a8;
+    --paper: #12161c; --sheet: #1a1f27; --sunk: #0c0f14; --ink: #e7eaef; --ink-2: #aeb7c4; --ink-3: #98a2b0;
     --line: #37404d; --line-2: #272e38; --blue: #8db8ee; --blue-wash: #1f3350; --on-blue: #0d1a2b;
     --amber: #dcac55; --amber-wash: #362c18; --green: #6cc398; --green-wash: #17331f; --rose: #ee8f9b; --rose-wash: #40212a;
     --mark: #463c18; --mark-strong: #8a7224; --on-rose: #40212a; --shade: rgba(0,0,0,.6);
@@ -192,6 +192,7 @@ table.list tr.sel td, table.list tbody tr.sel:hover td { background: var(--blue-
 table.list tr.cur td:first-child { box-shadow: inset 3px 0 0 var(--blue); }
 table.list tr.gone td { color: var(--ink-3); } table.list tr.gone .triple { text-decoration: line-through; text-decoration-color: var(--rose); }
 table.list td.check, table.list th.check { width: 2.5rem; padding-right: 0; }
+table.list td.long { overflow-wrap: anywhere; min-width: 12rem; }
 table.list td.r, table.list th.r { text-align: right; }
 .name { font-weight: 600; }
 .name:hover { color: var(--blue); }

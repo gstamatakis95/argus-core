@@ -5,7 +5,7 @@
 //   node tests/ui/all-facts.js http://127.0.0.1:8767 [screenshot-dir]
 const person = require("./lib/person.js")
 
-person(async ({ page, open, here, button, link, field, dialog, press, says, leads, closes, saved, undo, settled, links, check, get, snap }) => {
+person(async ({ page, open, here, button, link, field, dialog, press, says, leads, closes, saved, undo, settled, calm, reloaded, links, check, get, post, snap }) => {
   const rows = page.locator("table.list tbody tr"), current = page.locator("tr.cur"), pager = page.locator(".pager .num")
   const query = () => Object.fromEntries(new URLSearchParams(here().split("?")[1]))
   const total = async q => (await get(`/ui/facts?limit=1&${q}`)).total
@@ -174,6 +174,16 @@ person(async ({ page, open, here, button, link, field, dialog, press, says, lead
     const now = (await get(`/ui/facts?q=${encodeURIComponent(before.subject.name)}&property_id=${prop("subscribes to")}&state=live&limit=40`)).items.find(f => f.assertion_status === "requested")
     return now && now.object.name === "Summit" && now.locked && (await fact(before.id)).state === "rejected"
   })
+  await open(`facts?property_id=${prop("seat count")}&review=UNREVIEWED`)
+  const mine = (await get(`/ui/facts?property_id=${prop("seat count")}&review=UNREVIEWED&state=live&limit=1&sort=recent`)).items[0]
+  await press("Edit", rows.first())
+  await field("Value", editor).fill("4711")
+  await post("/review/tags", { kind: "fact", id: mine.id, review: "REVIEWED", reviewer: "Priya Nair" })
+  await reloaded()
+  await check("an open editor stays when the fact leaves the list", async () => await editor.count() === 1 && await field("Value", editor).inputValue() === "4711")
+  await press("Cancel", editor)
+  await calm()
+  await post("/review/tags", { kind: "fact", id: mine.id, review: "UNREVIEWED", reviewer: "Priya Nair" })
   await open(`facts?property_id=${prop("seat count")}`)
   await press("Edit", rows.first())
   await press("Save correction", editor)

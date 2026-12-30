@@ -47,6 +47,7 @@ type entry struct {
 	stamp   string
 	taken   int64 // when the document store took it in, in microseconds
 	wording int
+	step    int64 // the write that brought it here
 	about   int64 // the day it is about, in microseconds, 0 without one
 }
 
@@ -270,7 +271,7 @@ func (c *corpus) put(r store.Row, words map[string]string) {
 	c.hold(n, 1)
 	c.at[id] = len(c.docs)
 	c.docs = append(c.docs, entry{id, store.Str(r, "stamp"), when(store.Str(r, "taken")).UnixMicro(), n,
-		dayOf(store.Str(r, "dated"))})
+		store.Int(r, "step"), dayOf(store.Str(r, "dated"))})
 }
 
 // dayOf reads the day that a document is about, 0 when there is none that can be read.

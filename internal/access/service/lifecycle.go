@@ -107,6 +107,26 @@ func (s *Service) Leaving(ctx context.Context, tenant string) (bool, error) {
 	return leaving, err
 }
 
+// Closed says why nothing may come into a workspace on its own: there is none of the name, or it is paused or being
+// deleted. It is empty for one that is open, and for the default one, which is there from the start.
+func (s *Service) Closed(ctx context.Context, tenant string) (string, error) {
+	var w store.Workspace
+	err := s.DB.Tx(ctx, store.Bind{Tenant: tenant}, func(tx store.Tx) error {
+		var err error
+		w, err = tx.WorkspaceByID(ctx, tenant)
+		return err
+	})
+	switch {
+	case errors.Is(err, store.ErrNotFound) && tenant == scope.DefaultTenant:
+		return "", nil
+	case errors.Is(err, store.ErrNotFound):
+		return "there is no such workspace", nil
+	case err != nil || w.State == store.Active:
+		return "", err
+	}
+	return "the workspace is " + w.State, nil
+}
+
 // Forget deletes what this domain keeps of a workspace that is being deleted, the last step of it.
 func (s *Service) Forget(ctx context.Context, tenant string) error {
 	err := s.DB.Tx(ctx, store.Bind{Tenant: tenant}, func(tx store.Tx) error {

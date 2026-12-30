@@ -365,26 +365,38 @@ func rawOf(v any) json.RawMessage {
 	return raw
 }
 
-// Gone lets go of the records of deleted documents. What they said in the graph went with the documents.
-// Records that point to them are written again by the next job.
+// Gone lets go of the records of deleted documents. What they said in the graph went with the documents, save for what
+// a job wrote while they were deleted, which goes now. Records that point to them are written again by the next job.
 func (s *Service) Gone(ctx context.Context, sc scope.Scope, ids []string) error {
-	ctx, st, err := s.in(ctx, sc)
+	c, st, err := s.in(ctx, sc)
 	if err != nil || len(ids) == 0 {
 		return err
 	}
 	where := expr.In("id", ids...)
-	gone, err := st.Rows(ctx, rows, store.Query{Where: where})
-	if err != nil || len(gone) == 0 {
+	if n, err := st.Count(c, rows, where); err != nil || n == 0 {
 		return err
 	}
-	ks, err := allKinds(ctx, st)
-	if err != nil {
+	again := false
+	err = st.Exclusive(c, lock, func(c context.Context) error {
+		gone, err := st.Rows(c, rows, store.Query{Where: where})
+		if err != nil {
+			return err
+		}
+		ks, err := allKinds(c, st)
+		if err != nil {
+			return err
+		}
+		old := map[string]store.Row{}
+		for _, r := range gone {
+			old[store.Str(r, "id")] = r
+		}
+		if err := s.replace(c, st, old, nil); err != nil {
+			return err
+		}
+		again, err = touch(c, st, ks, gone)
 		return err
-	}
-	if _, err := st.Delete(ctx, rows, where); err != nil {
-		return err
-	}
-	if any, err := touch(ctx, st, ks, gone); err != nil || !any {
+	})
+	if err != nil || !again {
 		return err
 	}
 	return s.soon(ctx, sc)

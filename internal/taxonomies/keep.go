@@ -43,7 +43,7 @@ func (w *worker) findings(ctx context.Context) (*shape.Findings, error) {
 	if err != nil {
 		return nil, err
 	}
-	namer, err := shape.Namers.Build(w.s.tools(ctx), kset.Algorithm(ctx, shape.Namers.Name()), nil)
+	namer, err := shape.Namers.Build(w.tools(ctx), kset.Algorithm(ctx, shape.Namers.Name()), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -114,7 +114,7 @@ func (w *worker) keep(ctx context.Context) (bool, error) {
 
 // look runs the stage and turns its ideas into steps. Those that were brought up before are left out.
 func (w *worker) look(ctx context.Context, f *shape.Findings) ([]idea, error) {
-	keeper, err := shape.Keepers.Build(w.s.tools(ctx), kset.Algorithm(ctx, shape.Keepers.Name()), nil)
+	keeper, err := shape.Keepers.Build(w.tools(ctx), kset.Algorithm(ctx, shape.Keepers.Name()), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -169,7 +169,7 @@ func (w *worker) offer(ctx context.Context, x idea) (bool, error) {
 		return false, err
 	}
 	if err := e.steps(ctx, x.steps); err != nil {
-		return false, passed(err)
+		return false, unfit(err)
 	}
 	theirs, err := e.people(ctx, w.st)
 	if err != nil {
@@ -189,8 +189,8 @@ func (w *worker) offer(ctx context.Context, x idea) (bool, error) {
 	return true, w.s.suggest(ctx, w.st, w.id, x, accepted)
 }
 
-// passed drops an error that says that a change does not fit.
-func passed(err error) error {
+// unfit drops an error that says that a change does not fit.
+func unfit(err error) error {
 	if errors.Is(err, errNotFound) || errors.Is(err, ErrInvalid) {
 		return nil
 	}

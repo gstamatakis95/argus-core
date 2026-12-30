@@ -1,7 +1,7 @@
 // Records: documents with many fields, such as JSON objects. Any field filters them, without any setup. Records with
 // about the same fields are of one kind, and the page of a kind says which of its fields go to the graph: argus proposes
 // that, and people change it.
-import { html, useState, useEffect, useRef, act, toast, reviewer, can, doer, useData, Loading, Pager, href, go, plural, Empty, openSource } from "./ui.js"
+import { html, useState, act, toast, reviewer, can, doer, useData, useBusy, useWhile, Loading, Pager, href, go, plural, Empty, openSource } from "./ui.js"
 import { PageHead } from "./parts.js"
 import { service } from "./service.js"
 
@@ -11,13 +11,16 @@ const TESTS = [["TEST_IS", "is"], ["TEST_IS_NOT", "is not"], ["TEST_CONTAINS", "
 const needsValue = test => !test.startsWith("TEST_HAS")
 const SHAPES = { SHAPE_TEXT: "text", SHAPE_NUMBER: "number", SHAPE_DATE: "date", SHAPE_YES_NO: "yes or no", SHAPE_PROSE: "long text" }
 
-// The filters as they stand in the address: a list of [field, test, value].
-const filtersOf = q => {
+// A list that stands in the address. What is no list, such as a link that was cut off, counts as an empty one.
+const listOf = text => {
   try {
-    const list = JSON.parse(q.f || "[]")
-    return Array.isArray(list) ? list.filter(f => Array.isArray(f) && f[1]) : []
+    const list = JSON.parse(text || "[]")
+    return Array.isArray(list) ? list : []
   } catch { return [] }
 }
+const allTexts = list => list.every(x => typeof x === "string")
+// The filters as they stand in the address: a list of [field, test, value].
+const filtersOf = q => listOf(q.f).filter(f => Array.isArray(f) && allTexts(f) && TESTS.some(([test]) => test === f[1]))
 const asked = list => list.map(([field, test, value]) => ({ field, test, values: needsValue(test) ? [value] : [] }))
 const wordsOf = ([field, test, value]) => `${field || "any field"} ${TESTS.find(([t]) => t === test)?.[1] || "is"}${needsValue(test) ? ` ${value}` : ""}`
 const only = (field, value, kind) => href("records", null, { kind, f: JSON.stringify([[field, "TEST_IS", value]]) })
@@ -101,7 +104,7 @@ function KindList({ kinds }) {
 
 function Found({ query, kinds, fields, set }) {
   const kind = kinds.find(k => k.id === query.kind), offset = +query.offset || 0
-  const cols = query.cols != null && query.cols !== "" ? JSON.parse(query.cols) : firstColumns(kind, fields)
+  const chosen = listOf(query.cols), cols = query.cols && (chosen.length || query.cols === "[]") && allTexts(chosen) ? chosen : firstColumns(kind, fields)
   const state = useData(() => call("FindRecords", { filters: asked(filtersOf(query)), kindId: query.kind || "", columns: cols.length ? cols : ["-"], page: { size: PER_PAGE, cursor: offset ? String(offset) : "" } }),
     [query.f, query.kind, offset, cols.join("\n")])
   const setCols = c => set({ cols: JSON.stringify(c), offset })
@@ -182,25 +185,44 @@ function FieldRow({ f, rule, things, kinds, own, may, onGoes, onName }) {
     <td>${rule?.recordKind ? html`<a class="link" href=${href("records", rule.recordKind)}>${rule.name}</a> <span class="small dim">${rule.recordField ? `by ${rule.recordField}` : "Argus finds the field when you save"}</span>` : rule && (may ? html`<input class="field" aria-label=${`What ${path} is called`} maxlength="100" required value=${rule.name} onInput=${e => onName(e.target.value)}/>` : rule.name)}</td></tr>`
 }
 
+// What a person can change of a kind, to compare two of them.
+const ruleText = r => JSON.stringify(r && [r.name, r.goes, r.about || "", r.recordKind || ""])
+const kindText = k => JSON.stringify([k.name, k.nameField || "", (k.rules || []).map(r => [r.field, ruleText(r)]).sort()])
+
+// The kind as it is `now`, with what a person changed since they saw it as `base`. So neither they nor somebody who
+// saved in between loses anything, but where both changed the same field.
+function rebased({ base, draft }, now) {
+  const own = key => (draft[key] || "") !== (base[key] || "") ? draft[key] : now[key]
+  const at = (k, field) => (k.rules || []).find(r => r.field === field)
+  const fields = [...new Set([...(now.rules || []), ...(draft.rules || [])].map(r => r.field))]
+  const rules = fields.map(f => ruleText(at(draft, f)) !== ruleText(at(base, f)) && ruleText(at(draft, f)) !== ruleText(at(now, f)) ? at(draft, f) : at(now, f)).filter(Boolean)
+  return { ...now, name: own("name"), nameField: own("nameField"), rules }
+}
+
+// The kind as the service has it at this moment, else as it was shown.
+const newest = async k => (await call("ListKinds")).kinds?.find(x => x.id === k.id) || k
+
 function Mapping({ k, kinds, may }) {
-  const [draft, setDraft] = useState(k), [find, setFind] = useState(""), [search, setSearch] = useState(""), [working, setWorking] = useState(false)
-  useEffect(() => setDraft(k), [JSON.stringify([k.name, k.nameField, k.rules, k.active])])
+  const [mine, setMine] = useState(null), [find, setFind] = useState(""), [search, setSearch] = useState(""), [working, run] = useBusy()
+  // What was saved is shown until the service tells it, and from then on what the service tells.
+  const draft = !mine || mine.saved && kindText(mine.base) !== kindText(k) ? k : rebased(mine, k), setDraft = draft => setMine({ base: k, draft })
   const state = useData(() => call("GetFields", { kindId: k.id, search }), [k.id, search])
   const rules = draft.rules || [], things = rules.filter(r => r.goes === "GOES_THING")
-  const same = JSON.stringify([draft.name, draft.nameField || "", rules]) === JSON.stringify([k.name, k.nameField || "", k.rules || []])
+  const same = kindText(draft) === kindText(k)
   const setRules = rules => setDraft({ ...draft, rules })
-  const save = async e => {
+  const save = e => {
     e.preventDefault()
-    setWorking(true)
-    await setKind({ ...draft, active: true }, "Saved. The records follow in a moment.")
-    setWorking(false)
+    run(async () => {
+      const saved = await act(async () => rebased({ base: k, draft }, await newest(k)), "")
+      if (saved && await setKind({ ...saved, active: true }, "Saved. The records follow in a moment.")) setMine({ base: k, draft, saved: true })
+    })
   }
   return html`<${Loading} state=${state}>${d => {
     const fields = d.fields || [], by = new Map(fields.map(f => [f.path, f]))
     const ruled = rules.filter(r => !search || r.field.toLowerCase().includes(search.toLowerCase())), rest = fields.filter(f => !rules.some(r => r.field === f.path))
     const names = [...new Set([draft.nameField, ...fields.filter(f => f.shape !== "SHAPE_PROSE").map(f => f.path)].filter(Boolean))]
     const row = (path, f, rule) => html`<${FieldRow} key=${path} f=${f} rule=${rule} things=${things} kinds=${kinds} own=${k.id} may=${may} onGoes=${g => setRules(changed(rules, path, g, kinds))} onName=${name => setRules(rules.map(r => r.field === path ? { ...r, name } : r))}/>`
-    return html`<form class="stack loose" onSubmit=${save}>
+    return html`<form class="stack loose" data-unsaved=${same ? null : "yes"} onSubmit=${save}>
       ${may && html`<section class="panel body rec-names" aria-label="Names">
         <label>Name of the kind<input class="field" name="name" required maxlength="100" value=${draft.name} onInput=${e => setDraft({ ...draft, name: e.target.value })}/><span class="help">The class that its records have in the graph.</span></label>
         <label>A record is called by<select class="field" name="name-field" value=${draft.nameField || ""} onChange=${e => setDraft({ ...draft, nameField: e.target.value })}><option value="">Its title</option>${names.map(p => html`<option value=${p}>${p}</option>`)}</select></label></section>`}
@@ -212,35 +234,24 @@ function Mapping({ k, kinds, may }) {
         <div class="panel rec-scroll"><table class="list rec-map"><thead><tr><th>Field</th><th>Values</th><th class="r">Records</th><th>In the graph</th><th>Called</th></tr></thead>
           <tbody>${ruled.map(r => row(r.field, by.get(r.field), r))}${rest.map(f => row(f.path, f))}</tbody></table></div>
         ${d.leftOut > 0 && html`<p class="small dim mt2">${plural(d.leftOut, "more field")} not listed. Find one by a part of its name.</p>`}</section>
-      ${may && html`<div class="row end rec-save"><button type="button" class="btn" disabled=${same} onClick=${() => setDraft(k)}>Put it back</button><button class="btn primary" disabled=${working || same}>${k.active ? "Save the kind" : "Save and put it into the graph"}</button></div>`}</form>`
+      ${may && html`<div class="row end rec-save"><button type="button" class="btn" disabled=${same} onClick=${() => setMine(null)}>Put it back</button><button class="btn primary" disabled=${working || same}>${k.active ? "Save the kind" : "Save and put it into the graph"}</button></div>`}</form>`
   }}<//>`
-}
-
-// Asks again while the rules are applied to the records, less and less often.
-function useWhileApplying(state, going) {
-  const wait = useRef(1000)
-  useEffect(() => {
-    if (!going) {
-      wait.current = 1000
-      return
-    }
-    if (state.loading) return
-    const t = setTimeout(state.reload, wait.current)
-    wait.current = Math.min(wait.current * 1.5, 15000)
-    return () => clearTimeout(t)
-  }, [going, state.loading])
 }
 
 function Kind({ id }) {
   const state = useData(() => call("ListKinds").then(d => ({ kinds: d.kinds || [], k: d.kinds?.find(k => k.id === id) })), [id])
-  const k = state.data?.k, may = can("steward")
-  useWhileApplying(state, k?.waiting > 0 && !k.note)
+  const k = state.data?.k, may = can("steward"), [working, run] = useBusy()
+  const turn = active => run(async () => {
+    const now = await act(() => newest(k), "")
+    if (now) await setKind({ ...now, active }, active ? "On. Its records go to the graph in a moment." : "Off. Its records leave the graph in a moment.")
+  })
+  useWhile(state, k?.waiting > 0 && !k.note, 1000, 15000)
   const back = [["Records", href("records")]]
   if (state.data && !k) return html`<${PageHead} title="There is no such kind" back=${back}/><${Empty} title="Its records may be of another kind now">Look for it among the kinds of records.<//>`
   return html`<${Loading} state=${state}>${({ k, kinds }) => html`<div class="stack loose">
     <${PageHead} title=${k.name} back=${back} meta=${html`<p class="dim mt2">${plural(k.records || 0, "record")}. ${k.ofTexts ? "Read from a pattern of texts. " : ""}${k.author?.id === "argus" ? "Proposed by argus" : `Changed by ${doer(k.author?.id, k.author?.kind === "AUTHOR_KIND_AGENT" ? "agent" : "human")}`}.</p>`}>
       <a class="btn" href=${href("records", null, { kind: id })}>See the records</a>
-      ${may && html`<button class="btn ${k.active ? "" : "primary"}" onClick=${() => setKind({ ...k, active: !k.active }, k.active ? "Off. Its records leave the graph in a moment." : "On. Its records go to the graph in a moment.")}>${k.active ? "Take it out of the graph" : "Put it into the graph"}</button>`}<//>
+      ${may && html`<button class="btn ${k.active ? "" : "primary"}" disabled=${working} onClick=${() => turn(!k.active)}>${k.active ? "Take it out of the graph" : "Put it into the graph"}</button>`}<//>
     ${k.note ? html`<p class="notice panel" role="status">${k.note} <a class="link" href=${href("ontology")}>Look at the ontology</a></p>` : k.waiting > 0 ? html`<p class="notice panel" role="status">The rules are being applied to ${plural(k.waiting, "record")}.</p>`
       : !k.active && html`<p class="notice panel" role="status">${k.ofTexts ? "Not in the graph yet. argus read these fields from the places where the documents of a pattern differ. Check them, and then put them into the graph." : "Not in the graph. The records can still be searched and filtered."}</p>`}
     <${Mapping} k=${k} kinds=${kinds} may=${may}/></div>`}<//>`

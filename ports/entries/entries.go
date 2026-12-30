@@ -8,6 +8,7 @@
 package entries
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -52,6 +53,14 @@ func (c *Cancel) UnmarshalJSON(b []byte) error {
 	}
 	type plain Cancel
 	return json.Unmarshal(b, (*plain)(c))
+}
+
+// UnmarshalJSON keeps the digits of the numbers in Data, since a long id is no float.
+func (e *Entry) UnmarshalJSON(b []byte) error {
+	type plain Entry
+	d := json.NewDecoder(bytes.NewReader(b))
+	d.UseNumber()
+	return d.Decode((*plain)(e))
 }
 
 // Source fetches entries. It decides how: pages of an API, a queue, files.

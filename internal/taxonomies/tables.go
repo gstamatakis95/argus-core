@@ -40,7 +40,7 @@ var subjects = &store.Table{Name: "subjects", IDPrefix: "sbj", Index: []string{"
 var choices = &store.Table{Name: "choices", IDPrefix: "cho", Index: []string{"source_ref"},
 	Columns: store.Cols("id", store.Text, "taxonomy_id", store.Text, "subject_id", store.Text,
 		"source_ref", store.Text, "keep_out", store.Boolean, "author_kind", store.Text, "author", store.Text,
-		"created_at", store.Stamp)}
+		"created_at", store.Stamp, "doc_id", store.Text)}
 
 // profiles are the words of the subjects.
 var profiles = &store.Table{Name: "profiles", Unversioned: true, Index: []string{"taxonomy_id"},
@@ -63,7 +63,8 @@ var suggestions = &store.Table{Name: "suggestions", IDPrefix: "sug", Unversioned
 // changes are what was done to the trees.
 var changes = &store.Table{Name: "changes", IDPrefix: "txc", Unversioned: true, Columns: store.Cols("id", store.Text,
 	"taxonomy_id", store.Text, "title", store.Text, "reason", store.Text, "things", store.JSON,
-	"author_kind", store.Text, "author", store.Text, "undone_by", store.Text, "created_at", store.Stamp)}
+	"author_kind", store.Text, "author", store.Text, "undone_by", store.Text, "created_at", store.Stamp,
+	"doc_id", store.Text)}
 
 // lessons are what the algorithm that files has learned, for one that learns.
 var lessons = &store.Table{Name: "lessons", Unversioned: true, Columns: store.Cols("id", store.Text,
@@ -75,7 +76,8 @@ var progress = &store.Table{Name: "progress", Unversioned: true, Columns: store.
 	"state", store.Text, "note", store.Text, "held_until", store.Stamp, "floor", store.Real, "common", store.JSON,
 	"scope", store.Text, "feed", store.Text, "version", store.Text, "tree", store.JSON, "looked", store.Integer,
 	"counted", store.Integer, "filer", store.Text, "step", store.Integer,
-	"seen", store.JSON, "stats", store.JSON, "created_at", store.Stamp)}
+	"seen", store.JSON, "stats", store.JSON, "created_at", store.Stamp, "asked", store.Integer,
+	"relearn", store.Boolean)}
 
 // entities are the subjects that are in the graph.
 var entities = &store.Table{Name: "entities", Unversioned: true, Columns: store.Cols("id", store.Text,

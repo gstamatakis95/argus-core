@@ -6,12 +6,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
 	"google.golang.org/protobuf/proto"
 
 	settingsv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/settings/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/access/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/core"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/config"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/dbtest"
@@ -34,6 +36,11 @@ func place(t *testing.T, readNew string) *core.Domains {
 		t.Fatal(err)
 	}
 	t.Cleanup(d.Close)
+	if err := d.Access.DB.Tx(t.Context(), store.Bind{Tenant: team.Tenant}, func(tx store.Tx) error {
+		return tx.CreateWorkspace(t.Context(), team.Tenant, "Acme", "tester")
+	}); err != nil {
+		t.Fatal(err)
+	}
 	return d
 }
 
@@ -193,5 +200,19 @@ func TestPause(t *testing.T) {
 	}
 	if mem.Total("argus.stream.paused", nil) == 0 {
 		t.Error("the pause was not reported")
+	}
+}
+
+// TestLongNumbersOfAMessageKeepTheirDigits sends an id of 19 digits, as it is and through a mapping.
+func TestLongNumbersOfAMessageKeepTheirDigits(t *testing.T) {
+	d, m := place(t, "uploads"), stream.NewMemory("events")
+	m.Send("", `{"id":"plain","data":{"account":1234567890123456789,"status":"open"}}`)
+	m.Send("", `{"ticket":{"key":"mapped","account":1234567890123456789}}`)
+	listening(t, d, m, `if .ticket then {id: .ticket.key, data: .ticket} else . end`)
+	drained(t, m, 0)
+	for ref, x := range stored(t, d) {
+		if !strings.Contains(x.Body, "1234567890123456789") {
+			t.Errorf("%s was sent with account 1234567890123456789 and is stored as %q", ref, x.Body)
+		}
 	}
 }

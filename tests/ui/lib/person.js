@@ -167,6 +167,11 @@ function hands(page) {
     await page.waitForLoadState("networkidle")
     await settled()
   }
+  // What the workbench does when somebody else changed something: every screen loads again.
+  const reloaded = async () => {
+    await page.evaluate(() => import("./app/js/ui.js").then(ui => ui.bus.emit("changed")))
+    await calm()
+  }
   // Escape, once what just opened listens to it.
   const escape = async () => {
     await settled()
@@ -184,7 +189,7 @@ function hands(page) {
     await page.locator(".toast button", { hasText: "Undo" }).last().click()
     await says("Undone")
   }
-  return { page, here, settled, open, button, link, field, dialog, press, says, leads, closes, saved, undo, unfold, escape, calm, pretend, links: follower(page, here, ready) }
+  return { page, here, settled, open, button, link, field, dialog, press, says, leads, closes, saved, undo, unfold, escape, calm, reloaded, pretend, links: follower(page, here, ready) }
 }
 
 // Runs one suite. `as` is who sits at the workbench, `fine` are errors that the suite causes on purpose.

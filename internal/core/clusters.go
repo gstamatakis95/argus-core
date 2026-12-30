@@ -307,7 +307,7 @@ func (g clusterGraph) Connect(ctx context.Context, n clusters.Node, docs []strin
 		return err
 	}
 	e, err := k.Entity(ctx, n.Entity)
-	if err != nil || e == nil {
+	if err != nil || store.Str(e, "status") != "active" {
 		return err
 	}
 	missing := slices.DeleteFunc(slices.Clone(docs), func(d string) bool { return have[d] })

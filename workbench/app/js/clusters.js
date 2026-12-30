@@ -1,7 +1,7 @@
 // Clusters: documents that belong together. A topic holds documents about the same thing, and its patterns hold
 // documents with the same wording that differ in a few places. The settings change only this view. Pinning a cluster
 // keeps it in the graph, where new documents that fit are added to it.
-import { html, api, useState, useEffect, useRef, act, toast, can, useData, Loading, Pager, href, go, plural, when, Empty, openSource } from "./ui.js"
+import { html, api, useState, useEffect, act, toast, can, useData, Loading, Pager, href, go, goQuietly, useWhile, plural, when, Empty, openSource } from "./ui.js"
 import { PageHead, askFirst } from "./parts.js"
 import { call, author, viewOf, settings, PinForm, MEASURES, number, wordsOf, titleOf, wordOf, given, pinnable, into, outOf, enterable } from "./clusterparts.js"
 import { Pictures, Words, Example, OwnPictures, Scale } from "./clusterpictures.js"
@@ -65,19 +65,19 @@ function Sources({ d, set }) {
 }
 
 // How many topics there are, or how far down the tree of subjects they are taken from.
-function Amount({ d, query, set }) {
+function Amount({ d, query, set, slide }) {
   const used = d.view, most = Math.min(100, Math.max(2, d.documents)), suggested = d.suggestedTopics || 1
-  if (given(used)) return d.levels > 1 && html`<${Slider} label=${used.by === "BY_LABEL" ? "Labels" : "Subjects"} name="level" value=${Math.min(used.level, d.levels)} min=${1} max=${d.levels} step=${1} show=${n => n === 1 ? "the broadest" : `level ${n}`} ends=${["Broad", "Narrow"]} onSet=${level => set({ level, on: "", in: "" })}/>`
-  return html`<${Slider} label="Topics" name="topics" value=${used.topics || 1} min=${1} max=${most} step=${1} show=${n => n} ends=${["Few, broad", "Many, narrow"]} onSet=${topics => set({ topics })}>
+  if (given(used)) return d.levels > 1 && html`<${Slider} label=${used.by === "BY_LABEL" ? "Labels" : "Subjects"} name="level" value=${Math.min(used.level, d.levels)} min=${1} max=${d.levels} step=${1} show=${n => n === 1 ? "the broadest" : `level ${n}`} ends=${["Broad", "Narrow"]} onSet=${level => slide({ level, on: "", in: "" })}/>`
+  return html`<${Slider} label="Topics" name="topics" value=${used.topics || 1} min=${1} max=${most} step=${1} show=${n => n} ends=${["Few, broad", "Many, narrow"]} onSet=${topics => slide({ topics })}>
       ${query.topics && +query.topics !== suggested ? html`<button class="link small" onClick=${() => set({ topics: "" })}>Use the suggested ${suggested}</button>` : html`<span class="small dim">The suggested number</span>`}<//>`
 }
 
-function Settings({ d, query, set }) {
+function Settings({ d, query, set, slide }) {
   const used = d.view
   return html`<section class="panel body cl-settings" aria-label="Settings">
     <${Sources} d=${d} set=${set}/>
-    <${Amount} d=${d} query=${query} set=${set}/>
-    <${Slider} label="Texts of one pattern are" name="distance" value=${used.distance} min=${.05} max=${.9} step=${.05} show=${howAlike} ends=${["More patterns", "Fewer patterns"]} onSet=${distance => set({ distance })}/>
+    <${Amount} d=${d} query=${query} set=${set} slide=${slide}/>
+    <${Slider} label="Texts of one pattern are" name="distance" value=${used.distance} min=${.05} max=${.9} step=${.05} show=${howAlike} ends=${["More patterns", "Fewer patterns"]} onSet=${distance => slide({ distance })}/>
     <label class="cl-field">Fewest documents in a pattern<input class="field" type="number" name="min" min="2" max="1000" value=${used.minSize} onChange=${e => set({ min: Math.max(2, Math.min(1000, +e.target.value || 2)) })}/></label>
     ${!given(used) && html`<${Names} d=${d}/>`}</section>`
 }
@@ -154,32 +154,21 @@ function Table({ d, query, set }) {
     <tfoot><tr><th scope="row">Mean of the topics</th><td></td><td></td><${Measures} of=${d.topicMeasures}/></tr>${d.patterns > 0 && html`<tr><th scope="row">Mean of the patterns</th><td></td><td></td><${Measures} of=${d.patternMeasures}/></tr>`}</tfoot></table></div>`
 }
 
-// Asks again while documents are taken in, read or named, less and less often.
-function useWhileReading(state) {
-  const wait = useRef(2000), d = state.data, going = !!d && (d.leftOut > 0 || [d.reading, d.naming].some(r => r && !r.note))
-  useEffect(() => {
-    if (!going) {
-      wait.current = 2000
-      return
-    }
-    if (state.loading) return
-    const t = setTimeout(state.reload, wait.current)
-    wait.current = Math.min(wait.current * 1.5, 30000)
-    return () => clearTimeout(t)
-  }, [going, state.loading])
-}
+// Documents are still taken in, read or named.
+const reading = d => !!d && (d.leftOut > 0 || [d.reading, d.naming].some(r => r && !r.note))
 
 // What of the address is about the pictures and the help, and stays when a setting changes.
 const kept = q => ({ look: q.look, show: q.show, on: q.on, in: q.in, tone: q.tone, days: q.days, rows: q.rows })
 
 function List({ query }) {
   const state = useData(() => call("GetClusters", { view: viewOf(query) }), [JSON.stringify(settings(query))])
-  useWhileReading(state)
+  useWhile(state, reading(state.data), 2000)
   // A number of topics is one of those that argus finds, so the address then says what they are found by.
-  const set = change => go("clusters", null, { ...settings(query), ...kept(query), ...!change.topics || query.by ? {} : { by: wordOf(state.data?.view.by) }, ...change })
+  const changed = change => ({ ...settings(query), ...kept(query), ...!change.topics || query.by ? {} : { by: wordOf(state.data?.view.by) }, ...change })
+  const set = change => go("clusters", null, changed(change)), slide = change => goQuietly("clusters", null, changed(change))
   return html`<${PageHead} title="Clusters" lede="Documents that belong together: topics about the same thing, and patterns with the same wording."/>
     <${Loading} state=${state}>${d => d.documents || d.allDocuments ? html`<div class="stack loose" aria-busy=${state.loading}>
-      <${Settings} d=${d} query=${query} set=${set}/>
+      <${Settings} d=${d} query=${query} set=${set} slide=${slide}/>
       <div><${Inside} d=${d} set=${set}/><${Reading} r=${d.reading} view=${d.view}/>${d.view.by === "BY_LABEL" && html`<${Progress} id=${d.view.of} onMove=${state.reload} onGone=${() => set({ by: "", of: "", level: "", on: "", in: "" })}/>`}<${Naming} r=${d.naming}/><${Summary} d=${d}/><${HowItWorks}/></div>
       ${d.topics?.length > 0 && html`<${Pictures} d=${d} query=${query} set=${set}/>
       <${Closer} d=${d} query=${query} set=${set}/>

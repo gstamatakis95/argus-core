@@ -6,8 +6,10 @@ package rpc
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net"
 	"net/http"
+	"runtime/debug"
 	"time"
 
 	"connectrpc.com/connect"
@@ -45,9 +47,16 @@ const MaxMessage = 32 << 20
 // Mount adds domain handlers to the mux.
 func (s *Server) Mount(mounts ...Mount) {
 	for _, m := range mounts {
-		path, h := m(connect.WithInterceptors(s.Interceptor), connect.WithReadMaxBytes(MaxMessage))
+		path, h := m(connect.WithInterceptors(s.Interceptor), connect.WithReadMaxBytes(MaxMessage),
+			connect.WithRecover(broken))
 		s.Mux.Handle(path, h)
 	}
+}
+
+// broken answers a call whose handler panicked. What went wrong is in the log, not in the answer.
+func broken(ctx context.Context, spec connect.Spec, _ http.Header, what any) error {
+	slog.ErrorContext(ctx, "a call panicked", "call", spec.Procedure, "panic", what, "stack", string(debug.Stack()))
+	return connect.NewError(connect.CodeInternal, errors.New("something went wrong here, see the log of the server"))
 }
 
 // Drain is how long open requests may take to end once a server stops.

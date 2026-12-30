@@ -20,6 +20,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/guidance"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
 )
 
@@ -31,20 +32,32 @@ func (s *Service) canAsk(ctx context.Context, step string) bool {
 	return s.LLM != nil && kset.LLMOn(ctx, step)
 }
 
+// mayAsk tells whether whoever calls has the right to spend calls of a language model. Jobs have every right.
+func mayAsk(ctx context.Context) bool {
+	sc := scope.Of(ctx)
+	ok, _, err := access.May(ctx, access.AskQuery, access.Resource{Tenant: sc.Tenant, Namespace: sc.Namespace})
+	return err == nil && ok
+}
+
 // choose builds the algorithm of a stage that the settings name, or the one with a language model when a call wants it.
-// Without a language model the settings fall back to the standard, and a call that wants one is refused. The second
-// result tells whether a model is asked.
+// Without a language model, or without the right to ask one, the settings fall back to the standard, and a call that
+// wants one is refused. The names of topics are the exception: what they show is there already, and only a job asks for
+// more. The second result tells whether a model is asked.
 func choose[A any](ctx context.Context, s *Service, st *algo.Stage[llmgateway.Generator, A], step string,
 	wanted bool) (A, bool, error) {
 	spec, can := kset.Algorithm(ctx, st.Name()), s.canAsk(ctx, step)
+	may := step == NameStep || mayAsk(ctx)
 	switch {
+	case wanted && !may:
+		var none A
+		return none, false, refuse(errDenied, "asking the language model takes the right to ask questions here")
 	case wanted && !can:
 		var none A
 		return none, false, refuse(ErrInvalid, "no language model is set up for this here. Ask without use_model, or "+
 			"set one up in the settings")
 	case wanted && spec.Name != byAModel:
 		spec = algo.Spec{Name: byAModel}
-	case !can && spec.Name == byAModel:
+	case (!can || !may) && spec.Name == byAModel:
 		spec = algo.Spec{}
 	}
 	how, err := st.Build(s.LLM, spec, nil)

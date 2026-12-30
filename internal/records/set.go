@@ -106,14 +106,15 @@ func (s *Service) Set(ctx context.Context, sc scope.Scope, m *pb.SetKindRequest,
 		var k *kind
 		var err error
 		if m.Like != "" {
-			k, err = s.found(c, st, m.Like)
+			if k, err = s.found(c, st, m.Like); err == nil {
+				k.author = by
+			}
 		} else {
-			k, err = s.changed(c, st, m.Kind, out)
+			k, err = s.changed(c, st, m.Kind, by, out)
 		}
 		if err != nil {
 			return err
 		}
-		k.author = by
 		if err := k.save(c, st); err != nil {
 			return err
 		}
@@ -130,8 +131,10 @@ func (s *Service) Set(ctx context.Context, sc scope.Scope, m *pb.SetKindRequest,
 	return out, s.soon(ctx, sc)
 }
 
-// changed reads a kind and gives it what a request says. The kind before goes into the answer.
-func (s *Service) changed(ctx context.Context, st *store.Store, m *pb.Kind, out *pb.SetKindResponse) (*kind, error) {
+// changed reads a kind and gives it what somebody asks for. The kind before goes into the answer. One that is again as
+// argus proposed it, such as after an undo, is one of argus, which then goes on learning it.
+func (s *Service) changed(ctx context.Context, st *store.Store, m *pb.Kind, by *commonv1.Author,
+	out *pb.SetKindResponse) (*kind, error) {
 	r, err := st.Get(ctx, kinds, m.GetId())
 	if err != nil {
 		return nil, err
@@ -169,7 +172,45 @@ func (s *Service) changed(ctx context.Context, st *store.Store, m *pb.Kind, out 
 	}
 	k.rules, k.nameField, k.active, k.note = rules, record.Key(m.NameField), m.Active, ""
 	k.version++
-	return k, k.ranged(ctx, st)
+	if err := k.ranged(ctx, st); err != nil {
+		return nil, err
+	}
+	k.author = by
+	if name != before[0].Name {
+		return k, nil
+	}
+	return k, k.returned(ctx, st)
+}
+
+// returned makes a kind one of argus again when it is as argus proposed it.
+func (k *kind) returned(ctx context.Context, st *store.Store) error {
+	if !k.active || k.form != nil || !k.asProposed() {
+		return nil
+	}
+	view, err := k.sample(ctx, st, sampleSize)
+	if err != nil || view.nameField() != k.nameField {
+		return err
+	}
+	k.author = argus
+	for i := range k.rules {
+		k.rules[i].People = false
+	}
+	return nil
+}
+
+// asProposed tells whether the rules are those that argus proposes: the ones from the fields of the kind, where its own
+// links to other kinds may have taken the place of some.
+func (k *kind) asProposed() bool {
+	links := false
+	for _, r := range k.rules {
+		links = links || r.Of != ""
+		if r.Of != "" && r.People || r.Of == "" && !slices.ContainsFunc(k.base, r.same) {
+			return false
+		}
+	}
+	return !slices.ContainsFunc(k.base, func(b Rule) bool {
+		return !taken(k.rules, b.Field) && (!links || !b.Thing())
+	})
 }
 
 // joined finds the kinds that new rules lead to, and the fields of them that the values are in.
@@ -260,12 +301,10 @@ func (k *kind) ranged(ctx context.Context, st *store.Store) error {
 	if !slices.ContainsFunc(k.rules, func(r Rule) bool { return !r.Thing() && r.Range == "" }) {
 		return nil
 	}
-	some, err := st.Rows(ctx, rows, store.Query{Where: expr.Eq("kind_id", k.id),
-		Order: []expr.Order{expr.Desc("created_at"), expr.Asc("id")}, Limit: sampleSize})
+	view, err := k.sample(ctx, st, sampleSize)
 	if err != nil {
 		return err
 	}
-	view := look(some)
 	for i, r := range k.rules {
 		if r.Thing() || r.Range != "" {
 			continue
@@ -360,8 +399,8 @@ func (s *Service) found(ctx context.Context, st *store.Store, like string) (*kin
 	k := &kind{active: true}
 	k.profile.add(store.Map(r, "fields"))
 	some := []store.Row{r}
-	loose, err := st.Rows(ctx, rows, store.Query{Where: expr.And(expr.IsNull("kind_id"), expr.Ne("id", like)),
-		Order: []expr.Order{expr.Desc("created_at"), expr.Asc("id")}, Limit: mostSorted})
+	loose, _, err := bounded(ctx, st, store.Query{Where: expr.And(expr.IsNull("kind_id"), expr.Ne("id", like)),
+		Order: []expr.Order{expr.Desc("created_at"), expr.Asc("id")}, Limit: mostSorted}, mostFieldsSorted)
 	if err != nil {
 		return nil, err
 	}

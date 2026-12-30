@@ -179,7 +179,7 @@ async function asking({ page, open, pretend, press, check }) {
 }
 
 // ---- refusals, and addresses that mean nothing ----
-async function refused({ page, open, here, press, field, dialog, says, check, get, base }) {
+async function refused({ page, open, here, press, field, dialog, says, check, get, post, base }) {
   const { items: [e] } = await get("/ui/entities?limit=1")
   await open(`entities/${e.id}`)
   await page.route("**/ui/entities/retype", route => route.fulfill({ status: 403, json: { detail: "not yours" } }))
@@ -205,6 +205,22 @@ async function refused({ page, open, here, press, field, dialog, says, check, ge
   await check("a broken address says so", async () => (await page.locator(".page").innerText()).trim().length > 10)
   await open("ontology?version=9.9.9")
   await check("a version that never was says so", async () => !await page.locator(".page .skeleton").count() && /9\.9\.9|Could not|no version/i.test(await page.locator(".page").innerText()))
+
+  await open("clusters?within=%25")
+  await check("a cut off link to clusters says something", () => page.locator(".page h1").first().isVisible())
+  const lone = await post("/documents", { format: "text", ref: "lone-bar", title: "Lone bar", content: "Minutes\n\n|\n\nThey will call again." })
+  await open(`sources/${lone.id || lone.document.id}`)
+  await check("a text with a lonely bar can be read", () => page.locator(".reader").getByText("They will call again.").isVisible())
+  await page.evaluate(() => sessionStorage.setItem("argus.time", JSON.stringify({ valid_at: "2020-01-01" })))
+  await page.reload()
+  await open("taxonomies")
+  await check("a screen of the present says so when the clock is set back", () => page.getByText("This screen always shows the present.").isVisible())
+  await press("New taxonomy")
+  await field("Name").fill("Too late")
+  await press("Create the taxonomy", dialog)
+  await says("You are looking at another point in time")
+  await page.keyboard.press("Escape")
+  await press("Back to now")
 
   await open("glossary")
   const before = await page.evaluate(() => history.length)

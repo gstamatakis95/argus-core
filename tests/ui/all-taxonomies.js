@@ -30,7 +30,7 @@ const dated = (kind, i) => {
   return `2026-${String(month).padStart(2, "0")}-${String(1 + i % 28).padStart(2, "0")}`
 }
 
-person(async ({ page, here, open, check, snap, press, button, link, field, dialog, says, closes, leads, links, undo, saved, unfold, pretend, calm, arrives, post, base }) => {
+person(async ({ page, here, open, check, snap, press, button, link, field, dialog, says, closes, leads, links, undo, saved, unfold, pretend, calm, reloaded, arrives, post, base }) => {
   // A namespace of its own, so that the demo's documents are not in the tree.
   await post("/ui/namespaces", { name: "letters" })
   const cookie = [{ name: "argus_ns", value: "letters", url: base }]
@@ -93,8 +93,12 @@ person(async ({ page, here, open, check, snap, press, button, link, field, dialo
   await press("Rename or move", one)
   await field("Name").fill("Refunds")
   await dialog.locator("[name=parent]").selectOption({ label: "Payments" })
+  const taxonomy = here().split("/")[2].split("?")[0], refunds = (await call("GetTaxonomy", { id: taxonomy })).subjects.find(s => refund.test(s.label))
+  await call("ChangeTaxonomy", { id: taxonomy, steps: [{ edit: { id: refunds.id, definition: "Money to send back" } }], author: { kind: "AUTHOR_KIND_HUMAN", id: "Priya Nair" } })
+  await reloaded()
   await press("Save the subject", dialog)
   await says("Move")
+  await check("what a colleague wrote meanwhile stays", () => one.getByText("Money to send back").isVisible())
   await press("Subjects under Payments", tree)
   await check("a branch folds in", () => has("Refunds").then(yes => !yes))
   await press("Subjects under Payments", tree)
@@ -154,8 +158,12 @@ person(async ({ page, here, open, check, snap, press, button, link, field, dialo
   await node("Sign-in").click()
   await refile(0, /^Put it under one more/)
   await dialog.locator("[name=subject]").selectOption({ label: "Payments › Refunds" })
-  await press("File it there", dialog)
+  let filings = 0
+  page.on("request", r => { if (/PlaceDocument/.test(r.url())) filings++ })
+  await button("File it there", dialog).dblclick()
   await says("Filed under Refunds")
+  await check("two quick clicks file it once", filings === 1, `${filings} times`)
+  await check("the button of the menu has the focus again", () => page.evaluate(() => /^Refile/.test(document.activeElement.getAttribute("aria-label"))))
   await check("it is under both", async () => await count("Refunds") === 24 && await count("Sign-in") === 24)
   await node("Refunds").click()
   const mine = docs.filter({ hasText: "Filed by a person" })
@@ -183,6 +191,11 @@ person(async ({ page, here, open, check, snap, press, button, link, field, dialo
   await check("the tree shows what a suggestion would do", () => tree.locator(".tx-node.new").getByText("New").isVisible())
   await tree.evaluate(e => scrollBy(0, e.getBoundingClientRect().top - 90))
   await snap("03-preview")
+  await call("ChangeTaxonomy", { id: own, steps: [{ add: { label: "Praise" } }], author: { kind: "AUTHOR_KIND_HUMAN", id: "Priya Nair" } })
+  await reloaded()
+  await check("a preview gives way when the tree changes", async () => await has("Praise") && await tree.locator(".tx-node.new").count() === 0)
+  await press(/^Show in the tree/, side)
+  await tree.locator(".tx-node.new").first().waitFor()
   await press(/^Hide in the tree/, side)
   await check("and hides it again", () => tree.locator(".tx-node.new").count().then(n => n === 0))
   await press(/^Accept: Add/, side)

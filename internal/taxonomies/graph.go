@@ -16,8 +16,8 @@ const quoted = 200
 
 // show brings the graph in line with the tree.
 func (w *worker) show(ctx context.Context) error {
-	if !store.Bool(w.tax, "in_graph") {
-		return nil
+	if on, err := w.wanted(ctx); err != nil || !on {
+		return err
 	}
 	rows, err := w.st.Rows(ctx, entities, store.Query{Where: of(w.id)})
 	if err != nil {
@@ -34,7 +34,21 @@ func (w *worker) show(ctx context.Context) error {
 			return err
 		}
 	}
-	return w.showUnder(ctx, "", "", have)
+	if err := w.showUnder(ctx, "", "", have); err != nil {
+		return err
+	}
+	_, err = w.wanted(ctx)
+	return err
+}
+
+// wanted tells whether people want the taxonomy in the graph. When they do not, nothing of it stays there, also what a
+// job added while somebody switched it off.
+func (w *worker) wanted(ctx context.Context) (bool, error) {
+	now, err := w.st.Get(ctx, trees, w.id)
+	if err != nil || store.Bool(now, "in_graph") {
+		return true, err
+	}
+	return false, w.s.hideAll(ctx, w.st, w.id)
 }
 
 // showUnder brings the subjects under one in line. entity is that of the one above.

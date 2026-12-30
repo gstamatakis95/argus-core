@@ -38,6 +38,7 @@ func (s *sheet) add(l *limits, row []string) {
 	out := make([]string, len(row))
 	filled := false
 	for i, c := range row {
+		l.tick(len(c) / 64)
 		out[i] = cleanCell(c)
 		filled = filled || out[i] != ""
 	}
@@ -57,7 +58,9 @@ func cleanCell(c string) string {
 		return ""
 	}
 	if runeLen(c) <= longCell {
-		return squash(c)
+		if s := squash(c); s != c {
+			return s
+		}
 	}
 	return c
 }
@@ -90,6 +93,7 @@ func sheetsDoc(l *limits, sheets []sheet, ref, title string, meta map[string]any
 	if len(lines) == 0 {
 		return RawDoc{}, unreadable("This spreadsheet has no cells with text in them.")
 	}
+	l.written()
 	return pageFromLines(l, lines, ref, title, meta), nil
 }
 
@@ -111,7 +115,7 @@ func (s *sheet) lines(l *limits) []string {
 		}
 		g.dropCounter()
 		g.keyFirst()
-		texts = append(texts, g.takeTexts()...)
+		texts = append(texts, g.takeTexts(l)...)
 		out = append(out, g.tables(l)...)
 	}
 	return append(out, texts...)
@@ -245,8 +249,28 @@ func kindOf(c string) string {
 	return ""
 }
 
+// steps tells whether a row counts up in even steps behind its first cell, as sizes, weeks and days do that name
+// columns.
+func steps(row []string) bool {
+	if len(row) < 4 || kindOf(row[0]) != "" || row[0] == "" {
+		return false
+	}
+	step, last := 0, 0
+	for i, c := range row[1:] {
+		n, err := strconv.Atoi(c)
+		if err != nil || i > 0 && n <= last || i > 1 && n-last != step {
+			return false
+		}
+		step, last = n-last, n
+	}
+	return true
+}
+
 // dataLike tells whether a row is no header: a column has a number or a date in it and the same in the row below.
 func dataLike(row, next []string) bool {
+	if steps(row) && !steps(next) {
+		return false
+	}
 	for i, c := range row {
 		k := kindOf(c)
 		if k != "" && !year.MatchString(c) && (i >= len(next) || next[i] == "" || kindOf(next[i]) == k) {
@@ -420,7 +444,7 @@ func front(row []string, i int) []string {
 }
 
 // takeTexts takes the long cells out of the rows and gives each as a section named after its row and column.
-func (g *grid) takeTexts() []string {
+func (g *grid) takeTexts(l *limits) []string {
 	var out []string
 	for i, r := range g.rows {
 		about := cellAt(r, 0)
@@ -431,6 +455,7 @@ func (g *grid) takeTexts() []string {
 			if runeLen(c) <= longCell {
 				continue
 			}
+			l.laidOut(len(about) + len(g.column(k)) + len(c))
 			out = append(out, "", "### "+about+": "+g.column(k))
 			for _, ln := range splitLines(c) {
 				out = append(out, plainLine(ln))
@@ -464,7 +489,7 @@ func (g *grid) tables(l *limits) []string {
 		if len(out) > 0 {
 			out = append(out, "", alsoRows)
 		}
-		out = append(append(out, ""), g.table(cols)...)
+		out = append(append(out, ""), g.table(l, cols, cols[len(cols)-1] == used[len(cols)-1])...)
 		if len(used) == 1 {
 			break
 		}
@@ -478,8 +503,8 @@ func (g *grid) widths(l *limits) ([]int, []int) {
 	var width []int
 	has := map[int]bool{0: true}
 	for _, r := range g.rows {
-		l.tick(len(r))
 		for i, c := range r {
+			l.tick(1 + len(c)/64)
 			if i >= len(width) {
 				width = append(width, runeLen(g.column(i))+3)
 			}
@@ -500,8 +525,9 @@ func (g *grid) widths(l *limits) ([]int, []int) {
 	return width, used
 }
 
-// table writes some columns of the rows. In a later part of a wide table, a row without any of them is left out.
-func (g *grid) table(cols []int) []string {
+// table writes some columns of the rows. first is false for the later parts of a wide table, where a row without any of
+// them is left out.
+func (g *grid) table(l *limits, cols []int, first bool) []string {
 	head := make([]string, len(cols))
 	for i, k := range cols {
 		head[i] = g.column(k)
@@ -511,7 +537,8 @@ func (g *grid) table(cols []int) []string {
 		row, some := make([]string, len(cols)), false
 		for i, k := range cols {
 			row[i] = cellAt(r, k)
-			some = some || row[i] != "" && (i > 0 || len(cols) == len(g.header))
+			l.laidOut(len(row[i]))
+			some = some || row[i] != "" && (i > 0 || first)
 		}
 		if some {
 			rows = append(rows, row)

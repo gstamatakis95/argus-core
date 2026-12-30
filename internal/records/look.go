@@ -34,6 +34,7 @@ type view struct {
 	n      int
 	fields map[string]*seen
 	some   []store.Row
+	keyed  []*seen // what keys found
 }
 
 // look looks at records.

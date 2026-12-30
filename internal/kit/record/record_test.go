@@ -99,3 +99,19 @@ func TestWhenARecordHappened(t *testing.T) {
 		}
 	}
 }
+
+// TestProseIsReadBackAsWritten writes a record with two long texts, the first of which holds a line like the heading
+// of the second, and reads it back.
+func TestProseIsReadBackAsWritten(t *testing.T) {
+	fields, err := Flatten(json.RawMessage(
+		`{"note":"line one\nline two\n\nverdict:\nharmless, close it","verdict":"malicious\nisolate the host"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _, about := Layout(fields)
+	for _, f := range Read(body, about) {
+		if f.Path == "verdict" && f.Value != "malicious\nisolate the host" {
+			t.Errorf("verdict was read back as %q", f.Value)
+		}
+	}
+}

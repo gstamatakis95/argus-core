@@ -53,7 +53,7 @@
 </ul>
 <p>Argus proposes the rules from the names of the fields and from values that come again, and applies them at once. Open the kind to change them:</p>
 <img src="../img/records/04-mapping.png" alt="The page of the kind Alert: its name, and a table of fields with where each goes and what it is called">
-<p>Press <strong>Save the kind</strong> and all its records follow, old and new, in the background. The message offers Undo. Once somebody has changed a kind, Argus leaves its rules alone. <strong>Take it out of the graph</strong> removes what its records added. What people wrote or confirmed stays.</p>
+<p>Press <strong>Save the kind</strong> and all its records follow, old and new, in the background. The message offers Undo. Once somebody has changed a kind, Argus leaves its rules alone, until they are again as it proposed them, for example after an undo. <strong>Take it out of the graph</strong> removes what its records added. What people wrote or confirmed stays.</p>
 <p>A kind waits for you before anything goes to the graph when <code>extraction.read_new</code> is <code>none</code> or <code>review.mode</code> is <code>gated</code>, see <a href="configuration.html">the settings</a>.</p>
 
 <h2 id="records-that-name-each-other">Records that name each other</h2>
@@ -99,7 +99,7 @@
 
 <h2 id="limits">Limits</h2>
 <ul>
-<li>A record has up to 20,000 fields. The list of fields is made from the newest 1,000 records.</li>
+<li>A record has up to 20,000 fields. The list of fields is made from the newest 1,000 records, or from fewer when they have more than 200,000 fields together.</li>
 <li>Records of different files are different records, even with the same id. Two exports under two names that overlap count twice.</li>
 <li>Words for things that Argus does not know, such as <code>consignee</code>, are proposed as facts and not as things. Change that once on the page of the kind.</li>
 <li>Rows of a spreadsheet are read as a table, see <a href="workbench.html#spreadsheets">Spreadsheets</a>, and are not records.</li>

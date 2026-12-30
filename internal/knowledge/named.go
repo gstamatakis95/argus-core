@@ -18,6 +18,7 @@ import (
 type Naming struct {
 	words    map[string]bool
 	starts   map[string]bool // what the words start with, up to longStart letters
+	proper   map[string]bool // starts of the words that are written like names, all of them in a text without capitals
 	key      string          // the whole text without spaces
 	initials string          // the first letters of its words
 	latin    int             // how many more of its letters are Latin than are not
@@ -29,7 +30,17 @@ const wordLetters, longStart = 3, 12
 // NamingOf reads what a document names, from its text and from everything else that is known about it.
 func NamingOf(texts ...string) *Naming {
 	all := strings.Join(texts, "\n")
-	n := &Naming{words: map[string]bool{}, starts: map[string]bool{}, key: textutil.EntityKey(all)}
+	n := &Naming{words: map[string]bool{}, starts: map[string]bool{}, proper: map[string]bool{},
+		key: textutil.EntityKey(all)}
+	plain := strings.ToLower(all) == all
+	apart := func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }
+	for w := range strings.FieldsFuncSeq(all, apart) {
+		if r, _ := utf8.DecodeRuneInString(w); plain || !unicode.IsLower(r) || strings.ToLower(w) != w {
+			for _, part := range textutil.Words(w) {
+				beginnings(part, n.proper)
+			}
+		}
+	}
 	var first strings.Builder
 	for _, w := range textutil.Words(all) {
 		r, _ := utf8.DecodeRuneInString(w)
@@ -38,13 +49,18 @@ func NamingOf(texts ...string) *Naming {
 			continue
 		}
 		n.words[w] = true
-		rs := []rune(w)
-		for i := wordLetters; i <= min(len(rs), longStart); i++ {
-			n.starts[string(rs[:i])] = true
-		}
+		beginnings(w, n.starts)
 	}
 	n.initials, n.latin = first.String(), latinOf(all)
 	return n
+}
+
+// beginnings notes what a word starts with.
+func beginnings(w string, in map[string]bool) {
+	rs := []rune(w)
+	for i := wordLetters; i <= min(len(rs), longStart); i++ {
+		in[string(rs[:i])] = true
+	}
 }
 
 // AboutDocument is what is known about a document besides its text: its title, where it came from, who speaks in it and
@@ -95,18 +111,17 @@ func (n *Naming) Has(names ...string) bool {
 	return !asked
 }
 
-// has tells whether the document holds a name: all of it, a word that tells it apart, or its initials.
+// has tells whether the document holds a name: all of it, a word that tells it apart, or its initials. The first word
+// of a name tells it apart, and another one only when the document writes it like a name. So "the prices for next year"
+// does not name Zorblax for Health.
 func (n *Naming) has(name string) bool {
 	words := textutil.Words(name)
-	if key := textutil.EntityKey(name); utf8.RuneCountInString(key) > wordLetters && strings.Contains(n.key, key) {
+	if n.whole(name) || n.told(words) {
 		return true
 	}
 	all := len(words) > 0
 	var first strings.Builder
 	for _, w := range words {
-		if !suffixes[w] && n.starts[trunk(w)] {
-			return true
-		}
 		all = all && n.words[w]
 		r, _ := utf8.DecodeRuneInString(w)
 		first.WriteRune(r)
@@ -116,6 +131,24 @@ func (n *Naming) has(name string) bool {
 	}
 	return len(words) == 1 && utf8.RuneCountInString(words[0]) >= wordLetters && isShort(name) &&
 		strings.Contains(n.initials, words[0])
+}
+
+// whole tells whether the document has all of a name that is long enough to stand for itself.
+func (n *Naming) whole(name string) bool {
+	key := textutil.EntityKey(name)
+	return utf8.RuneCountInString(key) > wordLetters && strings.Contains(n.key, key)
+}
+
+// told tells whether the document has a word that tells a name apart from others.
+func (n *Naming) told(words []string) bool {
+	leads := true
+	for _, w := range words {
+		if !suffixes[w] && (n.proper[trunk(w)] || leads && n.starts[trunk(w)]) {
+			return true
+		}
+		leads = leads && suffixes[w]
+	}
+	return false
 }
 
 // isShort tells whether a name is written as initials are, all capitals.

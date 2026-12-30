@@ -407,7 +407,7 @@ func (x *sight) one(ctx context.Context, kind pb.Kind, i, offset, limit int) (*p
 	}
 	in := x.within(kind, i)
 	out := &pb.Cluster{Kind: kind, Name: name, Documents: count(len(in)), PinId: x.pinOf(kind, i),
-		CanAsk: x.s.canAsk(ctx, ExplainStep), OfAll: count(x.c.count()), View: x.g.message()}
+		CanAsk: x.s.canAsk(ctx, ExplainStep) && mayAsk(ctx), OfAll: count(x.c.count()), View: x.g.message()}
 	var fixed map[int32]bool
 	if kind == pb.Kind_KIND_TOPIC {
 		out.Id, out.Words, out.Measures = x.topicID(i), x.g.words[i], measures(x.g.topics[i].Measures)

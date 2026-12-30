@@ -88,25 +88,58 @@ func repairing() PopParams {
 	return p
 }
 
-// TestABackwardsRelationIsTurned turns a relation around whose ends are each other's, by rules, and only when asked.
+// saying is one fact of a model's answer, read from a quote.
+func saying(subject, stype, predicate, object, otype, quote string) map[string]any {
+	return map[string]any{"subject": subject, "subject_type": stype, "predicate": predicate, "object": object,
+		"object_type": otype, "value": "", "datatype": "", "status": "asserted", "quote": quote, "speaker": "",
+		"confidence": 0.95, "valid_from": "", "valid_to": "", "time_phrase": ""}
+}
+
+// readsAs is a model that reads some facts, picks an option in a repair and says yes to every check of a fact.
+func readsAs(option int, facts ...any) *Model {
+	cfg := defaultModelConfig()
+	cfg.Gleanings, cfg.Workers = 0, 1
+	return newModel(stepGen(map[string]map[string]any{
+		"extract": {"mentions": []any{}, "facts": facts, "hints": []any{}}, "repair": {"index": option},
+		"verify": {"supported": true, "confidence": 0.9}}), cfg)
+}
+
+// TestABackwardsRelationIsTurned turns a relation around whose ends are each other's when a model says that this is
+// what the sentence states, and only when asked. Otherwise it waits as it was read.
 func TestABackwardsRelationIsTurned(t *testing.T) {
 	text := "Acme employs Alice."
-	backwards := map[string]any{"subject": "Acme", "subject_type": "company", "object": "Alice",
-		"object_type": "person"}
-	w := newJobWorld(t)
-	got := w.readWith(answers(text, backwards), text, "2026-05-01", repairing())
-	if len(got) != 1 || store.Str(got[0], "status") != "committed" ||
-		store.Map(got[0], "features")["mapped_by"] != "turned" {
-		t.Fatalf("turned %v", got)
+	fact := saying("Acme", "company", "works for", "Alice", "person", text)
+	for name, c := range map[string]struct {
+		p       PopParams
+		option  int
+		subject string
+		status  string
+	}{"picked": {repairing(), 0, "Alice", "committed"}, "refused": {repairing(), -1, "Acme", "pending"},
+		"off": {DefaultPopParams(), 0, "Acme", "pending"}} {
+		w := newJobWorld(t)
+		got := w.readWith(readsAs(c.option, fact), text, "2026-05-01", c.p)
+		if len(got) != 1 || store.Str(got[0], "status") != c.status {
+			t.Fatalf("%s: %v", name, got)
+		}
+		if e, err := w.k.Store().Get(w.ctx, knowledge.Entities, store.Str(got[0], "subject_id")); err != nil ||
+			store.Str(e, "name") != c.subject {
+			t.Errorf("%s: it goes from %v, %v", name, e, err)
+		}
 	}
-	if e, err := w.k.Store().Get(w.ctx, knowledge.Entities, store.Str(got[0], "subject_id")); err != nil ||
-		store.Str(e, "name") != "Alice" {
-		t.Errorf("it goes from %v, %v", e, err)
+}
+
+// TestATurnedFactDoubtsTheMissingName keeps the doubt about the name that the document never has, whichever end it is
+// at after the repair.
+func TestATurnedFactDoubtsTheMissingName(t *testing.T) {
+	w, text := newJobWorld(t), "They employ Alice."
+	got := w.readWith(readsAs(0, saying("Zorblax", "company", "works for", "Alice", "person", text)), text,
+		"2026-05-01", repairing())
+	if len(got) != 1 || store.Str(got[0], "status") != "pending" {
+		t.Fatalf("read %v", got)
 	}
-	w = newJobWorld(t)
-	if got = w.read(answers(text, backwards), text, "2026-05-01"); len(got) != 1 ||
-		store.Str(got[0], "status") != "pending" {
-		t.Errorf("without repair %v", got)
+	why := strings.Join(store.Strings(store.Map(got[0], "features"), "violations"), " ")
+	if !strings.Contains(why, "never names Zorblax") {
+		t.Errorf("it waits because of %q", why)
 	}
 }
 

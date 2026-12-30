@@ -6,6 +6,7 @@
 package clusters
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -21,6 +22,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
 )
 
 const (
@@ -32,6 +34,9 @@ const (
 	// lock keeps two jobs of a scope from changing the same pins at once.
 	lock = "clusters.pins"
 )
+
+// errUnpinned ends the work on a pin that somebody took away meanwhile.
+var errUnpinned = errors.New("the cluster is no longer pinned")
 
 // argus is the author of what the service does on its own.
 var argus = &commonv1.Author{Kind: commonv1.AuthorKind_AUTHOR_KIND_AGENT, Id: "argus"}
@@ -51,7 +56,10 @@ func (s *Service) Changed(ctx context.Context, sc scope.Scope) error {
 		return err
 	}
 	x, err := stateOf(c, st)
-	if err != nil || x == nil {
+	if err != nil {
+		return err
+	}
+	if n, err := st.Count(c, pins, nil); err != nil || x == nil && n == 0 {
 		return err
 	}
 	if err := s.file(ctx, sc, FollowKind, strconv.FormatInt(end, 10), time.Unix(0, end*int64(window))); err != nil {
@@ -90,7 +98,7 @@ func (s *Service) Follow(ctx context.Context, j jobs.Job) (json.RawMessage, erro
 	w := &following{s: s, st: st}
 	var failures []error
 	for _, r := range rows {
-		if err := w.one(ctx, r); err != nil {
+		if err := w.settled(ctx, r); err != nil {
 			failures = append(failures, fmt.Errorf("pinned cluster %s: %w", store.Str(r, "id"), err))
 		}
 	}
@@ -107,7 +115,24 @@ type following struct {
 // pinned is a pin with its documents.
 type pinned struct {
 	Node
+	pin  string
 	docs []string
+}
+
+// settled brings one pin up to date. Connecting many documents takes long, and somebody may unpin the cluster while it
+// goes on. What was written after that is taken back.
+func (w *following) settled(ctx context.Context, r store.Row) error {
+	err := w.one(ctx, r)
+	now, gone := w.st.Get(ctx, pins, store.Str(r, "id"))
+	if gone != nil || now != nil {
+		return errors.Join(err, gone)
+	}
+	w.pins = slices.DeleteFunc(w.pins, func(p pinned) bool { return p.pin == store.Str(r, "id") })
+	_, undone := w.s.Graph.Withdraw(context.WithoutCancel(ctx), store.Str(r, "entity_id"), argus)
+	if errors.Is(err, errUnpinned) {
+		err = nil
+	}
+	return errors.Join(err, undone)
 }
 
 // one brings one pin up to date. A pin whose entity people rejected is dropped.
@@ -128,7 +153,7 @@ func (w *following) one(ctx context.Context, r store.Row) error {
 	if err != nil {
 		return err
 	}
-	p := pinned{Node: nodeOf(r)}
+	p := pinned{Node: nodeOf(r), pin: id}
 	p.Entity = entity
 	for _, m := range ms {
 		p.docs = append(p.docs, store.Str(m, "doc_id"))
@@ -169,21 +194,11 @@ func (w *following) fit(ctx context.Context, c *corpus, r store.Row) error {
 	if err != nil {
 		return err
 	}
-	in := map[string]bool{}
-	var first, away []string
-	for _, m := range ms {
-		in[store.Str(m, "doc_id")] = true
-		if _, ok := c.at[store.Str(m, "doc_id")]; !ok {
-			away = append(away, store.Str(m, "doc_id"))
-		}
-		if store.Bool(m, "first") && !store.Bool(m, "left_out") {
-			first = append(first, store.Str(m, "doc_id"))
-		}
-	}
-	if err := w.leave(ctx, store.Str(r, "id"), away); err != nil {
+	in, first, err := w.stay(ctx, c, store.Str(r, "id"), ms)
+	if err != nil {
 		return err
 	}
-	fresh := c.since(when(store.Str(r, "created_at")), in)
+	fresh := c.since(r, in)
 	if len(fresh) == 0 {
 		return nil
 	}
@@ -197,22 +212,88 @@ func (w *following) fit(ctx context.Context, c *corpus, r store.Row) error {
 			add = append(add, c.docs[d].id)
 		}
 	}
-	if err := addMembers(ctx, w.st, store.Str(r, "id"), add, false); err != nil {
+	err = w.st.Exclusive(ctx, lock, func(ctx context.Context) error {
+		if now, err := w.st.Get(ctx, pins, store.Str(r, "id")); err != nil || now == nil {
+			return cmp.Or(err, errUnpinned)
+		}
+		return addMembers(ctx, w.st, store.Str(r, "id"), add, false)
+	})
+	if err != nil {
 		return err
 	}
 	counted(stepFollow, len(add))
 	return nil
 }
 
-// since are the documents that came after a moment, without those that are in already.
-func (c *corpus) since(t time.Time, in map[string]bool) []int {
+// stay lets go of the members of a pin whose documents are gone or have a newer text. in has the documents of the pin,
+// and first those that it was made with.
+func (w *following) stay(ctx context.Context, c *corpus, pin string, ms []store.Row) (in map[string]bool,
+	first []string, err error) {
+	in = map[string]bool{}
+	var away, without []string
+	for _, m := range ms {
+		id, out := store.Str(m, "doc_id"), store.Bool(m, "left_out")
+		in[id] = true
+		if _, ok := c.at[id]; !ok {
+			away = append(away, id)
+			if out {
+				without = append(without, id)
+			}
+		}
+		if store.Bool(m, "first") && !out {
+			first = append(first, id)
+		}
+	}
+	if err := w.replaced(ctx, pin, without, in); err != nil {
+		return nil, nil, err
+	}
+	return in, first, w.leave(ctx, pin, away)
+}
+
+// since are the documents that came after a pin, without those that are in already. They are told by the write that
+// brought them here, because the document store may have had them for longer. When everything was started over since,
+// they are told by the date.
+func (c *corpus) since(pin store.Row, in map[string]bool) []int {
 	var out []int
+	at, step := when(store.Str(pin, "created_at")).UnixMicro(), store.Int(pin, "step")
+	known := store.Str(pin, "epoch") == c.epoch
 	for i, d := range c.docs {
-		if d.id != "" && !in[d.id] && d.taken > t.UnixMicro() {
+		if d.id != "" && !in[d.id] && (known && d.step > step || !known && d.taken > at) {
 			out = append(out, i)
 		}
 	}
 	return out
+}
+
+// replaced keeps the newer revisions of documents that somebody took out of a pin out of it too. in has the documents
+// of the pin, and gets those.
+func (w *following) replaced(ctx context.Context, pin string, without []string, in map[string]bool) error {
+	for some := range slices.Chunk(without, pageSize) {
+		ds, err := w.s.Docs.Documents(ctx, some)
+		if err != nil {
+			return err
+		}
+		for _, d := range ds {
+			if !d.Superseded {
+				continue
+			}
+			now, err := w.s.Docs.List(ctx, documents.Query{SourceRef: d.SourceRef, Current: true, Limit: 1})
+			if err != nil {
+				return err
+			}
+			if len(now) == 0 || in[now[0].ID] {
+				continue
+			}
+			in[now[0].ID] = true
+			if err := addMembers(ctx, w.st, pin, []string{now[0].ID}, false); err != nil {
+				return err
+			}
+			if err := leaveOut(ctx, w.st, pin, []string{now[0].ID}, true); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // leave takes documents out of a pin that a newer revision replaced, or that not everybody may read any more. They

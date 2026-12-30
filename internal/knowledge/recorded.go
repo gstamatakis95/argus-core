@@ -84,6 +84,7 @@ type recording struct {
 	same   []string          // for each fact to write, the one that says the same already
 	facts  map[string]store.Row
 	shared map[string]bool // the facts that other documents say too
+	own    []any           // the documents that hold a text of the record, this one and older ones
 	ending []string
 }
 
@@ -279,10 +280,14 @@ func (w *recording) prior(ctx context.Context) error {
 	for _, r := range rows {
 		w.facts[store.Str(r, "id")] = r
 	}
+	own, err := w.texts(ctx, evs)
+	if err != nil {
+		return err
+	}
 	quotes := map[string][]string{}
 	for _, e := range evs {
 		id, doc := store.Str(e, "target_id"), store.Str(e, "doc_id")
-		if doc != w.in.DocID && doc != w.in.Older {
+		if !own[doc] {
 			w.shared[id] = true
 		}
 		if quote := store.Str(e, "quote"); !slices.Contains(quotes[id], quote) {
@@ -299,13 +304,63 @@ func (w *recording) prior(ctx context.Context) error {
 	return nil
 }
 
+// texts are the documents among those of some evidence that hold a text of the record. Several older ones count when
+// its text changed more than once before their evidence was moved to the newest.
+func (w *recording) texts(ctx context.Context, evs []store.Row) (map[string]bool, error) {
+	own := map[string]bool{w.in.DocID: true, w.in.Older: true}
+	var ask []string
+	for _, e := range evs {
+		if doc := store.Str(e, "doc_id"); !own[doc] && !slices.Contains(ask, doc) {
+			ask = append(ask, doc)
+		}
+	}
+	if len(ask) > 0 && w.in.SourceRef != "" {
+		docs, err := w.k.docs.Documents(ctx, ask)
+		if err != nil {
+			return nil, err
+		}
+		for id, d := range docs {
+			if d.SourceRef == w.in.SourceRef {
+				own[id] = true
+			}
+		}
+	}
+	w.own = nil
+	for id := range own {
+		w.own = append(w.own, id)
+	}
+	return own, nil
+}
+
 // match finds for each fact to write the one that says the same already. A line may say several of a kind, such as two
-// addresses, which are told apart by their order.
+// addresses, which are told apart by their order. An item of a list that moved to another place has another line, and
+// is found by the entity it leads to.
 func (w *recording) match() {
 	w.same = make([]string, len(w.in.Facts))
 	for i, f := range w.in.Facts {
 		if ids := w.had[w.said(f)]; len(ids) > 0 {
 			w.same[i], w.had[w.said(f)] = ids[0], ids[1:]
+		}
+	}
+	w.rematch()
+}
+
+// rematch gives the links that no line matched the ones of before that lead to the same entity.
+func (w *recording) rematch() {
+	type link struct{ subject, property, object string }
+	left := map[link]string{}
+	for id, a := range w.facts {
+		if object := store.Str(a, "object_id"); object != "" {
+			left[link{store.Str(a, "subject_id"), store.Str(a, "property_id"), object}] = id
+		}
+	}
+	for i, f := range w.in.Facts {
+		if f.Object == Itself {
+			continue
+		}
+		key := link{w.entity(f.Subject), f.PropertyID, w.entity(f.Object)}
+		if id := left[key]; id != "" && (w.same[i] == "" || w.moved(i)) {
+			w.same[i] = id
 		}
 	}
 }
@@ -354,7 +409,7 @@ func (w *recording) leave(ctx context.Context) error {
 			continue
 		}
 		if _, err := w.k.st.Delete(w.k.ctx(ctx), Evidence, expr.And(expr.Eq("target_id", id),
-			expr.In("doc_id", w.in.DocID, w.in.Older))); err != nil {
+			expr.In("doc_id", w.own...))); err != nil {
 			return err
 		}
 		if err := w.c.fact(ctx, id); err != nil {
@@ -390,8 +445,12 @@ func (w *recording) fact(ctx context.Context, i int) error {
 	return err
 }
 
-// end ends a fact that the record said until its newer text, unless a later value ended it already.
+// end ends a fact that the record said until its newer text, unless a later value ended it already or the newer text
+// says it in another place.
 func (w *recording) end(ctx context.Context, id string) error {
+	if slices.Contains(w.out.Facts, id) {
+		return nil
+	}
 	a, err := w.k.get(ctx, Assertions, id)
 	if err != nil || store.Str(a, "status") != "committed" {
 		return err

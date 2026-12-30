@@ -210,8 +210,8 @@ func (pp *population) score(ctx context.Context, dx *DocExtraction, pl planned, 
 	low := conf < pp.p.CommitThreshold
 	feats["flagged"] = low && len(violations) == 0 && !pp.p.HoldLowConfidence
 	status, doubts := "", []string(nil)
-	if f.Unnamed {
-		doubts = []string{knowledge.NeverNamed(f.Subject)}
+	if f.Unnamed != "" {
+		doubts = []string{knowledge.NeverNamed(f.Unnamed)}
 		pp.inc("subject_unnamed", 1)
 	}
 	if len(violations)+len(doubts) > 0 || (low && pp.p.HoldLowConfidence) {

@@ -22,6 +22,9 @@ func TestWhatADocumentNames(t *testing.T) {
 		{"Initech Inc moved to Paris last year.", "Umbrella Inc", false},
 		{"The shop ships printers.", "HP", false},
 		{"Η εταιρεία μετακόμισε στην πόλη.", "Αθήνα", false},
+		{"We spoke about the weather and the prices for next year.", "Zorblax Weather for Health and Sons", false},
+		{"We spoke to the people of Health.", "Zorblax for Health", true},
+		{"we spoke to the northwind people", "Zorblax Northwind", true},
 	} {
 		if got := NamingOf(c.text).Has(c.name); got != c.want {
 			t.Errorf("%q in %q: %v", c.name, c.text, got)

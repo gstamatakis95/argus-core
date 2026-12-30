@@ -36,11 +36,17 @@ func makeChunks(raw parse.RawDoc, maxChars int) []span {
 // the last space, else where the room is used up. A row of a table that is too long is cut between two cells, and in a
 // way that the rest does not begin like a row, because its first cell is not what the row is about.
 func cutUp(spans []span, body []rune, a, end, maxChars int) []span {
+	line := -1
 	for end-a > maxChars {
 		room := slice(body, a, a+maxChars)
 		cut := lastIn(room, isBreak)
 		if cut <= 0 {
-			cut = cellEnd(body, a, len(room))
+			if line < 0 {
+				line = lastIn(body[:a], isBreak) + 1
+			}
+			cut = cellEnd(body, line, a, len(room))
+		} else {
+			line = a + cut + 1
 		}
 		if cut <= 0 {
 			cut = lastIn(room, isSpace)
@@ -58,8 +64,8 @@ func cutUp(spans []span, body []rune, a, end, maxChars int) []span {
 }
 
 // cellEnd is where the last whole cell in the room ends when the room lies in a row of a table, -1 when it does not.
-func cellEnd(body []rune, a, room int) int {
-	row := lastIn(body[:a], isBreak) + 1
+// row is where the line of the room starts.
+func cellEnd(body []rune, row, a, room int) int {
 	if row >= len(body) || body[row] != '|' {
 		return -1
 	}

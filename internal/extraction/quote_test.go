@@ -88,3 +88,27 @@ func TestAModelIsToldTheHeaderOfALongTable(t *testing.T) {
 		}
 	}
 }
+
+// TestAQuoteSaysNoMoreThanItsText refuses a quote that runs across the end of a sentence, a paragraph or a row without
+// saying so, and one whose number has another sign or other decimals.
+func TestAQuoteSaysNoMoreThanItsText(t *testing.T) {
+	for _, c := range []struct {
+		text, quote string
+		want        bool
+	}{
+		{"We never doubted John. Smith stole the money.", "John Smith stole the money", false},
+		{"We never doubted John. Smith stole the money.", "never doubted  John. Smith stole", true},
+		{"| name | boss |\n| Bob | Alice |\n| Carol | Dan |", "| Alice | Carol |", false},
+		{"| name | boss |\n| Bob | Alice |\n| Carol | Dan |", "| bob | alice |", true},
+		{"Margin grew\n\n## Costs\nup by 5%", "grew costs up", false},
+		{"The result was -5% this year.", "The result was 5% this year.", false},
+		{"The result was 5% this year.", "The result was -5% this year.", false},
+		{"The result was -5% this year.", "the result was −5% this year", true},
+		{"It took 3.5 days.", "it took 3,5 days", false},
+		{"From 2024-05 on.", "from 2024 05 on", true},
+	} {
+		if _, _, ok := findQuote(c.text, c.quote); ok != c.want {
+			t.Errorf("%q in %q: %v", c.quote, c.text, ok)
+		}
+	}
+}

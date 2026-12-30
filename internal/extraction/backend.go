@@ -45,7 +45,7 @@ type RawFact struct {
 	TimePhrase   string  `json:"time_phrase,omitempty"`
 	TimeRead     string  `json:"time_read,omitempty"`
 	CitedContext string  `json:"cited_context"`
-	Unnamed      bool    `json:"-"` // the document never names the subject
+	Unnamed      string  `json:"-"` // the subject as it was read, when the document never names it
 	ReadAs       string  `json:"-"` // the predicate as it was read, when a repair put another in its place
 }
 

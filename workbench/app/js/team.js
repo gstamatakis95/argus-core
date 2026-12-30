@@ -51,7 +51,8 @@ export function usePulse(route) {
       store.here = p.here
       store.unread = p.unread
       bus.emit("team")
-      const typing = document.activeElement && document.activeElement.closest("input, textarea, select, .editor, .modal")
+      // Nobody loses what they are writing, also when they look at something else for a moment.
+      const typing = document.activeElement?.closest("input, textarea, select") || document.querySelector(".editor, .modal, [data-unsaved]")
       if (quiet !== true && last.current && last.current !== p.stamp && !typing) bus.emit("changed")
       if (quiet === true || !typing) last.current = p.stamp
     }, () => {})

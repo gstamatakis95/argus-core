@@ -85,6 +85,9 @@ func (l *Listener) Run(ctx context.Context) {
 
 // listen takes messages in until something fails, and tells whether any batch was done.
 func (l *Listener) listen(ctx context.Context) (bool, error) {
+	if err := l.hold(ctx); err != nil {
+		return false, err
+	}
 	if err := l.d.Search.Touch(ctx, l.s.Scope); err != nil {
 		return false, err
 	}
@@ -111,24 +114,40 @@ func (l *Listener) listen(ctx context.Context) (bool, error) {
 	}
 }
 
-// hold waits while many documents still wait to be read. The queue outside is made to keep a backlog.
+// hold waits while many documents still wait to be read, and while the workspace is not open. The queue outside is made
+// to keep a backlog.
 func (l *Listener) hold(ctx context.Context) error {
-	for first := true; ; first = false {
-		n, err := l.d.Extraction.Waiting(scope.With(ctx, l.s.Scope))
+	said := ""
+	for {
+		why, err := l.waits(ctx)
 		if err != nil {
 			return err
 		}
-		l.paused(n >= mostWaiting)
-		if n < mostWaiting {
+		l.paused(why != "")
+		if why == "" {
 			return nil
 		}
-		if first {
-			slog.Info("a stream pauses until more documents are read", "stream", l.s.Source.Name(), "waiting", n)
+		if why != said {
+			slog.Info("a stream pauses", "stream", l.s.Source.Name(), "scope", l.s.Scope.Key(), "because", why)
+			said = why
 		}
 		if err := sleep(ctx, lookAgain); err != nil {
 			return err
 		}
 	}
+}
+
+// waits says why the stream has to wait, empty when it may go on.
+func (l *Listener) waits(ctx context.Context) (string, error) {
+	why, err := l.d.Access.Closed(ctx, l.s.Scope.Tenant)
+	if err != nil || why != "" {
+		return why, err
+	}
+	n, err := l.d.Extraction.Waiting(scope.With(ctx, l.s.Scope))
+	if err != nil || n < mostWaiting {
+		return "", err
+	}
+	return "many documents still wait to be read", nil
 }
 
 // paused reports whether the stream waits.

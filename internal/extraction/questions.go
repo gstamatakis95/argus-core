@@ -11,6 +11,9 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/prompts"
 )
 
+// oneLine is a text without line breaks, so that it cannot read like a part of the prompt.
+func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
+
 // questionsPart is the part of the message with the questions that a chunk answers. It is empty when the step is off or
 // the model gave none, and the facts are then read as ever.
 func (b *Model) questionsPart(ctx context.Context, ch Chunk, docCtx map[string]any) (string, error) {
@@ -26,7 +29,7 @@ func (b *Model) questionsPart(ctx context.Context, ch Chunk, docCtx map[string]a
 	}
 	var lines []string
 	for _, q := range glist(data, "questions") {
-		ask, answer := strings.TrimSpace(gstr(q, "question")), strings.TrimSpace(gstr(q, "answer"))
+		ask, answer := oneLine(gstr(q, "question")), oneLine(gstr(q, "answer"))
 		if ask != "" && answer != "" {
 			lines = append(lines, "- "+ask+" "+answer)
 		}

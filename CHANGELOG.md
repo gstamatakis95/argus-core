@@ -17,33 +17,51 @@ What changes from one version to the next. The newest is on top. Until 1.0 a new
 - **Facts from a pattern.** Argus reads a pattern of texts once, you check its fields, and all of its documents give their facts, new ones too. A fact says when its sources have the same wording.
 - Documents can be taken out of a pinned cluster, and stay out.
 - The parameters of the algorithm `patterns` have new defaults, and there is a new one, `alike`.
+- A pinned cluster follows its documents to their newer texts, and two people who pin the same one at once get one pin.
 
 ### Taxonomies
 
 - **Taxonomies**: trees of subjects that you own. Argus drafts a tree from your documents or takes yours, files each new document under it with the sentence that says why, and suggests changes when the tree no longer fits. Subjects you touched change only when you say so. All of it works without a language model, and each step can use one. The guide has [the whole feature](docs/pages/taxonomies.html).
 - **Taxonomies from the top down** with a language model, off by default: it reads a sample of the documents, divides it into subjects, and divides those again. Every other document is filed without a model. Turn it on with `algorithms.taxonomy_build`.
+- Subjects that you add before there are enough documents for a draft are the tree. No draft is made beside them.
+- An undo that would put a subject below itself, or give two subjects in one place the same name, is refused.
 
 ### Ways in
 
 - **Argus listens to Kafka.** Name a topic in `argus.yaml`, and its messages come in as entries in the background. A crash loses none of them, and a broken message does not hold up the others. Other queues fit behind the same interface. See [the guide](docs/pages/streams.html).
 - `argus load` refuses an entry that the database can never store and goes on, where it used to stop.
+- **A stream waits for its workspace.** It takes no message while the workspace was not made yet, is paused or is being deleted.
+- Long numbers in the data of an entry, and long ids in Excel files, keep all of their digits.
+- Every call or page in a JSON file with several becomes a document of its own. Before, only the last one counted.
+- Rows of a table with only a name are kept. Excel cells show times with minutes and seconds as Excel does.
+- A CSV file with a quote that is never closed is refused, with the reason.
 
 ### Records
 
 - **Records that name each other are linked.** A ticket with the `customer_id` C-100 leads to the customer record with that id, and not to a thing called C-100. Argus finds such fields by comparing the values, and you can set them on the page of a kind. See [the guide](docs/pages/records.html#records-that-name-each-other).
 - A kind of record is no longer stuck when the class of one of its things gets another name.
+- An item that moves to another place in its list stays in the graph, and what a record no longer says goes also when its text changed several times at once.
+- Argus goes on learning a kind after a change of it was taken back.
 
 ### Reading texts
 
 - **Four ways to help a model read**, all off by default: sentences like the text whose facts people confirmed, the properties closest to a text when there are many, questions and answers before the facts, and a second look at facts that do not fit the ontology. Long lists of classes can be arranged in blocks. Solved examples raised F1 on Text2KGBench from 0.46 to 0.56. Questions, close properties and blocks brought no gain. See [Help a model read](docs/pages/algorithms.html#help-a-model-read).
+- **Quotes are checked more strictly.** One that runs from one sentence, paragraph or row into the next without saying so is not found, nor one whose number has another sign.
+- A name counts as named by a document only when more than a common word of it is there.
 
 ### Workbench and guides
 
 - **A more formal look for the workbench**: IBM Plex Sans, white sheets on cool grey with one dark blue, a light menu, and tighter tables. Screens and addresses stay as they are.
 - The guides inside the program show all of their pictures. Three were missing.
-- **Topics agree better with how people sort texts.** The algorithm `kmeans` makes small groups first and merges the closest, and has a new parameter, `small`. The default of `restarts` is 2. The guide says [which embedding model](docs/pages/clusters.html#which-model) to take.
 - **Long lists are read faster from Postgres.** A list that is read page by page now follows its index, where every page sorted all rows before. The first look at the clusters of a million documents takes 20 seconds in place of 70.
 - Escape closes a dialog also at the moment its form appears.
+- **What you type stays.** A form that is open keeps its input when the screen reads new data in the background.
+
+### Rights
+
+- Reading clusters, records and taxonomies takes the right to read the ontology, and downloading a taxonomy the right to export, as the documents they are made of do. A model is asked only for people who may ask questions.
+- What an agent does to a kind or a taxonomy is always marked as done by an agent.
+- A copy of a namespace finishes the work on its clusters, records and taxonomies that the original had not done yet.
 
 ## v0.3.0
 

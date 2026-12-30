@@ -132,6 +132,19 @@ func (g *group) keepAll(ctx context.Context) {
 	g.kept = nil
 }
 
+// KeptSoFar lists what was changed under a context that keeps a record, with what the open transaction changed until
+// now. It is for a transaction that writes down its own changes, and fails as a whole.
+func (s *Store) KeptSoFar(ctx context.Context) []Kept {
+	r, _ := ctx.Value(recordKey{}).(*Record)
+	if r == nil {
+		return nil
+	}
+	if g := s.group(ctx); g != nil {
+		g.keepAll(ctx)
+	}
+	return r.Changes()
+}
+
 // errTried takes a tried transaction back.
 var errTried = errors.New("tried, and taken back")
 

@@ -104,8 +104,12 @@ func (s *Service) ready(ctx context.Context, st *store.Store, c *corpus, model s
 	return out, s.fileReading(ctx, st)
 }
 
-// fileReading files a job that goes on reading, at most one every ten seconds.
+// fileReading files a job that goes on reading, at most one every ten seconds. Nothing is read for somebody who may
+// not ask a model.
 func (s *Service) fileReading(ctx context.Context, st *store.Store) error {
+	if !mayAsk(ctx) {
+		return nil
+	}
 	return s.file(ctx, st.Scope(), ReadKind, strconv.FormatInt(time.Now().Unix()/10, 10), time.Time{})
 }
 
@@ -233,10 +237,14 @@ func (s *Service) readSome(ctx context.Context, st *store.Store, e index.Embedde
 		}
 		return say(ctx, st, e.Name(), "")
 	})
-	if err == nil {
-		counted(stepRead, len(ids))
+	if err != nil {
+		return err
 	}
-	return err
+	counted(stepRead, len(ids))
+	return s.lost(ctx, ids, func(gone []string) error {
+		_, err := st.Delete(ctx, vectors, expr.In("id", gone...))
+		return err
+	})
 }
 
 // wordsFor is what the model reads of a document: its title and its beginning. A source without a title is called by

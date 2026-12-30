@@ -84,7 +84,7 @@ func ofKind(id string) expr.Expr {
 	return expr.Eq("kind_id", id)
 }
 
-// Find filters the records of a scope.
+// Find filters the records of a scope. A page that is gone since somebody opened it is empty, so the way back stays.
 func (s *Service) Find(ctx context.Context, sc scope.Scope, m *pb.FindRecordsRequest) (*pb.FindRecordsResponse,
 	error) {
 	if len(m.Filters) > mostFilters || len(m.Columns) > mostColumns {
@@ -111,16 +111,17 @@ func (s *Service) Find(ctx context.Context, sc scope.Scope, m *pb.FindRecordsReq
 	if err != nil {
 		return nil, err
 	}
+	if from >= total {
+		return &pb.FindRecordsResponse{Total: count(total), Page: &commonv1.PageResponse{}}, nil
+	}
 	got, err := st.Rows(ctx, rows, store.Query{Where: where, Limit: from + size,
-		Order: []expr.Order{expr.Desc("date"), expr.Asc("id")}, Cols: []string{"id"}})
+		Order: []expr.Order{expr.Desc("date"), expr.Asc("id")}, Cols: []string{"id", "size"}})
 	if err != nil {
 		return nil, err
 	}
 	out := &pb.FindRecordsResponse{Total: count(total), Page: &commonv1.PageResponse{}}
-	if from < len(got) {
-		if out.Records, err = s.shown(ctx, st, got[from:], m.Columns); err != nil {
-			return nil, err
-		}
+	if out.Records, err = s.shown(ctx, st, got[min(from, len(got)):], m.Columns); err != nil {
+		return nil, err
 	}
 	if from+size < total {
 		out.Page.Next = strconv.Itoa(from + size)
@@ -142,11 +143,62 @@ func pageOf(p *commonv1.PageRequest) (from, size int, err error) {
 	return from, size, nil
 }
 
-// shown reads the records of a page with the columns that are asked for.
+// shown reads the records of a page with the columns that are asked for, some at a time when they have many fields.
 func (*Service) shown(ctx context.Context, st *store.Store, page []store.Row, columns []string) ([]*pb.Record,
 	error) {
-	ids := make([]string, len(page))
-	for i, r := range page {
+	out := make([]*pb.Record, 0, len(page))
+	for len(page) > 0 {
+		n := within(page, mostFieldsRead)
+		got, err := whole(ctx, st, page[:n])
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range got {
+			out = append(out, messageOf(r, columns))
+		}
+		page = page[n:]
+	}
+	return out, nil
+}
+
+const (
+	// mostFieldsRead is how many fields the records that are looked at together have. It keeps records with thousands
+	// of fields from filling the memory.
+	mostFieldsRead = 200_000
+	// mostFieldsSorted is mostFieldsRead for the sorting of records without a kind, which one worker does at a time.
+	mostFieldsSorted = 1_000_000
+)
+
+// within is how many of some records, at least one, have a number of fields together.
+func within(some []store.Row, most int) int {
+	fields := 0
+	for i, r := range some {
+		if fields += int(store.Int(r, "size")); fields > most && i > 0 {
+			return i
+		}
+	}
+	return len(some)
+}
+
+// bounded reads the first records of a query that have a number of fields together. all tells that these are all.
+func bounded(ctx context.Context, st *store.Store, q store.Query, most int) (some []store.Row, all bool, err error) {
+	q.Cols = []string{"id", "size"}
+	light, err := st.Rows(ctx, rows, q)
+	if err != nil {
+		return nil, false, err
+	}
+	n := within(light, most)
+	some, err = whole(ctx, st, light[:n])
+	return some, n == len(light), err
+}
+
+// whole reads some records with everything that is known of them, in the same order.
+func whole(ctx context.Context, st *store.Store, some []store.Row) ([]store.Row, error) {
+	if len(some) == 0 {
+		return nil, nil
+	}
+	ids := make([]string, len(some))
+	for i, r := range some {
 		ids[i] = store.Str(r, "id")
 	}
 	got, err := st.Rows(ctx, rows, store.Query{Where: expr.In("id", ids...)})
@@ -157,10 +209,10 @@ func (*Service) shown(ctx context.Context, st *store.Store, page []store.Row, co
 	for _, r := range got {
 		by[store.Str(r, "id")] = r
 	}
-	out := make([]*pb.Record, 0, len(ids))
+	out := make([]store.Row, 0, len(ids))
 	for _, id := range ids {
 		if r := by[id]; r != nil {
-			out = append(out, messageOf(r, columns))
+			out = append(out, r)
 		}
 	}
 	return out, nil
@@ -232,8 +284,8 @@ func (s *Service) Fields(ctx context.Context, sc scope.Scope, m *pb.GetFieldsReq
 	if err != nil {
 		return nil, err
 	}
-	some, err := st.Rows(ctx, rows, store.Query{Where: ofKind(m.KindId), Limit: lookedAt,
-		Order: []expr.Order{expr.Desc("date"), expr.Asc("id")}})
+	some, _, err := bounded(ctx, st, store.Query{Where: ofKind(m.KindId), Limit: lookedAt,
+		Order: []expr.Order{expr.Desc("date"), expr.Asc("id")}}, mostFieldsRead)
 	if err != nil {
 		return nil, err
 	}

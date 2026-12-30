@@ -1,6 +1,6 @@
 // Taxonomies: trees of subjects that documents are filed under. argus drafts a tree from the documents, files new ones as
 // they arrive and says what to change. People change the tree here, and every change can be undone.
-import { html, useState, useEffect, useRef, act, toast, reviewer, can, doer, useData, af, save, Loading, Menu, Modal, Pager, href, go, plural, when, Empty, openSource } from "./ui.js"
+import { html, useState, useEffect, act, toast, reviewer, can, doer, useData, useBusy, useLast, useWhile, af, save, Loading, Menu, Modal, Pager, href, go, plural, when, Empty, openSource } from "./ui.js"
 import { PageHead, askFirst } from "./parts.js"
 import { service } from "./service.js"
 import { TreePicture, GrowthPicture, OverlapPicture } from "./taxonomy-pictures.js"
@@ -23,21 +23,6 @@ const edit = (t, steps) => change("ChangeTaxonomy", { id: t.id, steps })
 const exportAs = async (t, format) => {
   const f = await act(() => call("ExportTaxonomy", { id: t.id, format }), "")
   if (f) save(f.fileName, f.content, f.mediaType)
-}
-
-// Asks again while argus works on a taxonomy, less and less often.
-function useWhileWorking(state, going) {
-  const wait = useRef(1000)
-  useEffect(() => {
-    if (!going) {
-      wait.current = 1000
-      return
-    }
-    if (state.loading) return
-    const t = setTimeout(state.reload, wait.current)
-    wait.current = Math.min(wait.current * 1.5, 30000)
-    return () => clearTimeout(t)
-  }, [going, state.loading])
 }
 
 // How far a taxonomy is, in a sentence.
@@ -87,7 +72,7 @@ function Create({ onClose }) {
 function List() {
   const state = useData(() => call("ListTaxonomies"), [])
   const [making, setMaking] = useState(false), add = mayEdit() && html`<button class="btn primary" onClick=${() => setMaking(true)}>New taxonomy</button>`
-  useWhileWorking(state, (state.data?.taxonomies || []).some(working))
+  useWhile(state, (state.data?.taxonomies || []).some(working))
   return html`<${Loading} state=${state}>${d => {
     const list = d.taxonomies || []
     return html`<${PageHead} title="Taxonomies" lede="Trees of subjects, from broad to narrow, with the documents about each.">${list.length > 0 && add}<//>
@@ -190,41 +175,48 @@ const Places = ({ t, not = [], top }) => html`${top && html`<option value="">${t
 function SubjectForm({ t, s, under = "", onClose }) {
   const [label, setLabel] = useState(s?.label || ""), [definition, setDefinition] = useState(s?.definition || "")
   const [others, setOthers] = useState((s?.otherNames || []).join(", ")), [parentId, setParent] = useState(s ? s.parentId || "" : under)
-  const submit = async e => {
-    e.preventDefault()
+  const [was] = useState(s), [busy, run] = useBusy()   // the subject as it was when somebody began to change it
+  const submit = async () => {
     const otherNames = others.split(",").map(x => x.trim()).filter(Boolean), steps = []
     if (!s) steps.push({ add: { label, definition, otherNames, parentId } })
     else {
-      if (parentId !== (s.parentId || "")) steps.push({ move: { id: s.id, parentId } })
-      if (label !== s.label || definition !== (s.definition || "") || others !== (s.otherNames || []).join(", ")) steps.push({ edit: { id: s.id, label, definition, otherNames, setOtherNames: true } })
+      const now = { ...label !== was.label && { label }, ...definition !== (was.definition || "") && { definition }, ...others !== (was.otherNames || []).join(", ") && { otherNames, setOtherNames: true } }
+      if (parentId !== (was.parentId || "")) steps.push({ move: { id: s.id, parentId } })
+      if (Object.keys(now).length) steps.push({ edit: { id: s.id, ...now } })
     }
     if (!steps.length || await edit(t, steps)) onClose()
   }
-  return html`<${Modal} title=${s ? `Change ${s.label}` : "Add a subject"} onClose=${onClose}><form class="editor tform" onSubmit=${submit}>
+  return html`<${Modal} title=${s ? `Change ${s.label}` : "Add a subject"} onClose=${onClose}><form class="editor tform" onSubmit=${e => {
+    e.preventDefault()
+    run(submit)
+  }}>
     <label>Name<input class="field" name="label" ref=${af} required maxlength="200" value=${label} onInput=${e => setLabel(e.target.value)}/></label>
     <label>Under<select class="field" name="parent" value=${parentId} onChange=${e => setParent(e.target.value)}><${Places} t=${t} not=${s ? belowOf(t, s.id) : []} top="Nothing, it is at the top"/></select></label>
     <label>What belongs there<textarea class="field" name="definition" rows="2" value=${definition} onInput=${e => setDefinition(e.target.value)}></textarea></label>
     <label>Other names<input class="field" name="others" value=${others} onInput=${e => setOthers(e.target.value)}/><span class="help">With commas between them. Until a subject has a few documents, argus finds them by these words.</span></label>
-    <div class="row end"><button type="button" class="btn" onClick=${onClose}>Cancel</button><button class="btn primary" disabled=${!label.trim()}>${s ? "Save the subject" : "Add the subject"}</button></div></form><//>`
+    <div class="row end"><button type="button" class="btn" onClick=${onClose}>Cancel</button><button class="btn primary" disabled=${busy || !label.trim()}>${s ? "Save the subject" : "Add the subject"}</button></div></form><//>`
 }
 
 // Asks for a subject, to merge into or to put a document under.
 function PickForm({ t, title, text, yes, not, onPick, onClose }) {
-  const [id, setID] = useState("")
-  const submit = async e => {
+  const [id, setID] = useState(""), [busy, run] = useBusy()
+  const submit = e => {
     e.preventDefault()
-    if (await onPick(id)) onClose()
+    run(async () => await onPick(id) && onClose())
   }
   return html`<${Modal} title=${title} onClose=${onClose}><form class="editor tform" onSubmit=${submit}><p>${text}</p>
     <label>Subject<select class="field" name="subject" required value=${id} onChange=${e => setID(e.target.value)}><${Places} t=${t} not=${not} top="Choose one"/></select></label>
-    <div class="row end"><button type="button" class="btn" onClick=${onClose}>Cancel</button><button class="btn primary" disabled=${!id}>${yes}</button></div></form><//>`
+    <div class="row end"><button type="button" class="btn" onClick=${onClose}>Cancel</button><button class="btn primary" disabled=${busy || !id}>${yes}</button></div></form><//>`
 }
 
 function SettingsForm({ t, onClose }) {
   const [name, setName] = useState(t.name), [purpose, setPurpose] = useState(t.purpose || ""), [depth, setDepth] = useState(t.depth), [upkeep, setUpkeep] = useState(t.upkeep), [inGraph, setGraph] = useState(!!t.inGraph)
-  const submit = async e => {
+  const [was] = useState(t), [busy, run] = useBusy()
+  const submit = e => {
     e.preventDefault()
-    if (await act(() => call("UpdateTaxonomy", { id: t.id, name, purpose, depth: +depth, upkeep, inGraph, author: author() }), "Saved")) onClose()
+    const now = { ...name !== was.name && { name }, ...purpose !== (was.purpose || "") && { purpose }, ...+depth !== was.depth && { depth: +depth }, ...upkeep !== was.upkeep && { upkeep }, ...inGraph !== !!was.inGraph && { inGraph } }
+    if (!Object.keys(now).length) return onClose()
+    run(async () => await act(() => call("UpdateTaxonomy", { id: t.id, ...now, author: author() }), "Saved") && onClose())
   }
   return html`<${Modal} title="Settings of the taxonomy" onClose=${onClose}><form class="editor tform" onSubmit=${submit}>
     <label>Name<input class="field" name="name" ref=${af} required maxlength="200" value=${name} onInput=${e => setName(e.target.value)}/></label>
@@ -232,7 +224,7 @@ function SettingsForm({ t, onClose }) {
     <${UpkeepSelect} value=${upkeep} onChange=${setUpkeep}/>
     <label>Most levels that argus makes<select class="field" name="depth" value=${depth} onChange=${e => setDepth(e.target.value)}>${[1, 2, 3, 4, 5, 6].map(n => html`<option value=${n}>${n}</option>`)}</select></label>
     <label class="check"><input type="checkbox" name="graph" checked=${inGraph} onChange=${e => setGraph(e.target.checked)}/><span>Show the subjects in the graph<small class="dim">Each becomes an entity of the class Subject, which Ask and the graph know. Its documents are the evidence.</small></span></label>
-    <div class="row end"><button type="button" class="btn" onClick=${onClose}>Cancel</button><button class="btn primary" disabled=${!name.trim()}>Save the settings</button></div></form><//>`
+    <div class="row end"><button type="button" class="btn" onClick=${onClose}>Cancel</button><button class="btn primary" disabled=${busy || !name.trim()}>Save the settings</button></div></form><//>`
 }
 
 // The words that a subject is found by, with a bar for how much each says. A wrong one can be taken away.
@@ -250,7 +242,7 @@ function Documents({ t, s, d, offset, picture }) {
   const [moving, setMoving] = useState(null)
   const place = (doc, body, said) => change("PlaceDocument", { taxonomyId: t.id, documentId: doc.id, ...body }, said)
   const put = to => place(moving.doc, { subjectId: to, fromSubjectId: moving.from }, `Filed under ${pathOf(t, to).at(-1)}`)
-  return html`<ul class="tx-docs">${(d.documents || []).map(x => html`<li key=${x.id} draggable=${!!canDrag()} onDragStart=${e => lift({ doc: x.id, from: s?.id, name: x.title || "Untitled" }, e)}><button type="button" class="tx-doc" onClick=${() => openSource(x.id, x.end ? { start: x.start || 0, end: x.end } : undefined)}><b>${x.title || "Untitled"}</b>${x.quote && html`<span class="small dim">“${x.quote}”</span>`}${WHO[x.by] && html`<span class="tag">${WHO[x.by]}</span>`}</button>
+  return html`<ul class="tx-docs">${(d.documents || []).map(x => html`<li key=${x.id} draggable=${!!canDrag()} onDragStart=${e => lift({ doc: x.id, from: s?.id, name: x.title || "Untitled" }, e)}><button type="button" class="tx-doc" onClick=${() => openSource(x.id, x.end ? [x.start || 0, x.end] : undefined)}><b>${x.title || "Untitled"}</b>${x.quote && html`<span class="small dim">“${x.quote}”</span>`}${WHO[x.by] && html`<span class="tag">${WHO[x.by]}</span>`}</button>
       ${mayEdit() && html`<${Menu} button=${(open, toggle) => html`<button class="btn quiet sm" aria-haspopup="menu" aria-expanded=${open} aria-label=${`Refile ${x.title || "this document"}`} onClick=${toggle}>Refile</button>`}>
         ${s && html`<button role="menuitem" onClick=${() => setMoving({ doc: x, from: s.id })}><b>Move it to another subject</b><small>It stays there, also when it changes.</small></button>`}
         <button role="menuitem" onClick=${() => setMoving({ doc: x })}><b>${s ? "Put it under one more" : "Put it under a subject"}</b><small>${s ? "It stays here too." : "It stays there, also when it changes."}</small></button>
@@ -304,7 +296,7 @@ function Suggestion({ t, x, after, onShow }) {
   const decide = accept => change("DecideSuggestion", { id: x.id, accept }, accept ? "Accepted" : "Turned down. It will not be suggested again.").then(() => onShow(null))
   return html`<li><b>${x.title}</b>${x.reason && html`<p class="small dim">${x.reason}</p>`}
     <ul class="small tx-steps">${(x.steps || []).map(s => html`<li>${stepText(t, s)}</li>`)}</ul>${x.byModel && html`<span class="tag">Suggested by a model</span>`}
-    <button type="button" class="link small" aria-pressed=${on} aria-label=${`${on ? "Hide" : "Show"} in the tree: ${x.title}`} onClick=${() => onShow(on ? null : x)}>${on ? "Hide it in the tree" : "Show it in the tree"}</button>
+    ${mayEdit() && html`<button type="button" class="link small" aria-pressed=${on} aria-label=${`${on ? "Hide" : "Show"} in the tree: ${x.title}`} onClick=${() => onShow(on ? null : x)}>${on ? "Hide it in the tree" : "Show it in the tree"}</button>`}
     ${mayEdit() && html`<div class="row"><button class="btn sm" aria-label=${`Accept: ${x.title}`} onClick=${() => decide(true)}>Accept</button><button class="btn sm" aria-label=${`Turn down: ${x.title}`} onClick=${() => decide(false)}>Turn down</button></div>`}</li>`
 }
 
@@ -362,7 +354,7 @@ function Tools({ t, onSettings }) {
 function One({ id, query }) {
   const state = useData(() => call("GetTaxonomy", { id }), [id]), models = useData(() => call("ListTaxonomies"), [])
   const [form, setForm] = useState(""), [busy, setBusy] = useState(false), [after, setAfter] = useState(null), t = state.data
-  useWhileWorking(state, !!t && working(t))
+  useWhile(state, !!t && working(t))
   const look = async (body, none) => {
     setBusy(true)
     const was = new Set(((await call("ListSuggestions", { taxonomyId: id }).catch(() => ({}))).suggestions || []).map(x => x.id))
@@ -373,10 +365,13 @@ function One({ id, query }) {
     toast(fresh ? `${plural(fresh, "new suggestion")}` : none)
     return true
   }
-  const show = async x => {
-    const got = x && await act(() => call("ChangeTaxonomy", { id, steps: x.steps, preview: true }), "")
-    setAfter(got ? { ...foreseen(t, got.taxonomy, x.steps), of: x.id } : null)
+  const last = useLast(), shape = JSON.stringify((t?.subjects || []).map(s => [s.id, s.parentId, s.label]))
+  const show = x => {
+    if (x) return last(act(() => call("ChangeTaxonomy", { id, steps: x.steps, preview: true }), ""), got => setAfter(got ? { ...foreseen(t, got.taxonomy, x.steps), of: x.id } : null))
+    last()
+    setAfter(null)
   }
+  useEffect(() => show(null), [shape])   // what a suggestion would do to a tree that is another one by now
   if (state.error?.code === "not_found") return html`<${PageHead} title="This taxonomy is gone" back=${[["Taxonomies", href("taxonomies")]]}/><${Empty} title="Somebody deleted it">The documents that were filed under it are still there.<//>`
   const chosen = query.subject || t?.subjects?.[0]?.id || "", picture = query.picture
   return html`<${Loading} state=${state}>${t => html`<div class="stack loose">

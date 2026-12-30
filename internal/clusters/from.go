@@ -125,6 +125,7 @@ func (f vectorSource) about(context.Context) (*pb.Source, error) {
 }
 
 // topics finds the centres and gives every point the nearest one. What the model has yet to read goes by its words.
+// Documents of which no two share a word have nothing to compare, and are one topic.
 func (vectorSource) topics(ctx context.Context, x *sight, g *grouped) ([]int, int, error) {
 	suggested, err := x.fitOf(ctx, g, 0)
 	if err != nil {
@@ -138,6 +139,9 @@ func (vectorSource) topics(ctx context.Context, x *sight, g *grouped) ([]int, in
 			return nil, 0, err
 		}
 		centres = chosen.centres
+	}
+	if len(centres) == 0 {
+		centres, g.suggested = [][]float32{make([]float32, g.points.Dims)}, 1
 	}
 	of := g.points.Assign(centres)
 	if g.from == pb.By_BY_MEANING {

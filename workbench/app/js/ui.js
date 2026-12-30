@@ -1,7 +1,7 @@
 // Shared pieces: the API client, tiny stores, and the components every screen uses.
 import { html, useState, useEffect, useLayoutEffect, useRef, useCallback } from "../vendor/htm-preact.js"
 export { html, useState, useEffect, useRef, useCallback }
-export { useMemo, render } from "../vendor/htm-preact.js"
+export { useMemo, useErrorBoundary, render } from "../vendor/htm-preact.js"
 
 // ---- API ---------------------------------------------------------------------------------
 export const reviewer = () => localStorage.getItem("argus.reviewer") || "reviewer"
@@ -39,7 +39,7 @@ const seenOf = write => {
   return shown.size && [...shown].filter(s => s.data && ids.some(id => JSON.stringify(s.data).includes(id))).map(s => s.at).sort()[0] || clock
 }
 // What an address or a cookie says. One that is not encoded well is taken as it is.
-const decoded = text => { try { return decodeURIComponent(text) } catch { return text } }
+export const decoded = text => { try { return decodeURIComponent(text) } catch { return text } }
 // The namespace this page was opened in. The cookie belongs to all tabs, so another tab may have changed it since.
 export const namespace = decoded((document.cookie.match(/(?:^|; )argus_ns=([^;]*)/) || [])[1] || "default")
 // The workspace that was chosen under People, empty for the one the service takes by itself. Kept like the namespace.
@@ -76,6 +76,8 @@ export const timeView = {
 const undoOf = new WeakMap()
 const PRESENT_ONLY = /^\/(argus\.(access|llmgateway)[^/]*|ui\/team(?!\/export)|ui\/uploads|ui\/namespaces|ui\/automations|temporal\/(diff|axes|check|history|plane|film)|app\/)/
 
+// What is said to somebody who changes something while the clock is set to another time.
+export const PAST = "You are looking at another point in time. Go back to now (the clock in the top bar) to make changes."
 const past = path => timeView.active() && !PRESENT_ONLY.test(path)
 // The address of a request, with the point in time that the screens look at.
 function address(path, params) {
@@ -85,7 +87,7 @@ function address(path, params) {
 }
 
 export async function api(path, { method = "GET", body, params, force } = {}) {
-  if (method !== "GET" && past(path)) throw new Error("You are looking at another point in time. Go back to now (the clock in the top bar) to make changes.")
+  if (method !== "GET" && past(path)) throw new Error(PAST)
   const url = address(path, params), sent = body === undefined ? undefined : JSON.stringify(body)
   const headers = { "content-type": "application/json", ...baseHeaders() }
   if (method !== "GET") {
@@ -218,6 +220,8 @@ export function href(view, id, query) {
   return `#/${view}${id ? "/" + encodeURIComponent(id) : ""}${q ? "?" + q : ""}`
 }
 export const go = (view, id, query) => { location.hash = href(view, id, query) }
+// The same without a step for the Back button, for a setting that is moved many times.
+export const goQuietly = (view, id, query) => location.replace(href(view, id, query))
 // The page of one fact.
 export const factHref = id => `#/item/fact/${id}`
 export function useRoute() {
@@ -252,6 +256,40 @@ export function useData(fn, deps) {
     return () => shown.delete(held.current)
   }, [])
   return { ...state, reload: load }
+}
+
+// Loads again and again while the service works on what is shown (`going`), less and less often. After any change it is
+// soon again.
+export function useWhile(state, going, first = 1000, most = 30000) {
+  const wait = useRef(first)
+  useEffect(() => bus.on("changed", () => { wait.current = first }), [])
+  useEffect(() => {
+    if (!going) {
+      wait.current = first
+      return
+    }
+    if (state.loading) return
+    const t = setTimeout(state.reload, wait.current)
+    wait.current = Math.min(wait.current * 1.5, most)
+    return () => clearTimeout(t)
+  }, [going, state.loading])
+}
+
+// For a button that must not do its work twice: `[busy, run]`, where `run` does nothing while the last one goes on.
+export function useBusy() {
+  const [busy, setBusy] = useState(false), on = useRef(false)
+  const run = async fn => {
+    if (on.current) return
+    on.current = true
+    setBusy(true)
+    try {
+      return await fn()
+    } finally {
+      on.current = false
+      setBusy(false)
+    }
+  }
+  return [busy, run]
 }
 
 // For what is asked again and again, such as a search while somebody types: `last(request, done)` hands on the answer
@@ -338,9 +376,11 @@ export function Menu({ button, children, left, cls = "" }) {
   const [open, setOpen] = useState(false)
   const ref = useRef()
   useOutside(ref, open, () => setOpen(false))
+  // The entry that was chosen goes away, so its button has the focus next, and a dialog gives it back there.
+  const chosen = e => e.target.closest("[role=menuitem]") && ref.current.querySelector("button").focus()
   return html`<span class="menu-wrap" ref=${ref}>
     ${button(open, () => setOpen(o => !o))}
-    ${open && html`<div class="menu ${left ? "left" : ""} ${cls}" role="menu" onClick=${() => setOpen(false)}>${children}</div>`}
+    ${open && html`<div class="menu ${left ? "left" : ""} ${cls}" role="menu" onClickCapture=${chosen} onClick=${() => setOpen(false)}>${children}</div>`}
   </span>`
 }
 
