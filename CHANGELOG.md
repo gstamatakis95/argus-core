@@ -26,6 +26,7 @@ What changes from one version to the next. The newest is on top. Read the part U
 - **Every feature has something to show.** Beside the 28 press releases the sample has the records of 121 NASA photos, a spreadsheet of facilities, clusters, a taxonomy, live documents, automations, answer tests, suggestions of an agent, and a made-up team at work. It still loads in seconds and without a model.
 - **The tour goes through all features**, in five parts and 34 stops.
 - A dataset of answer tests can belong to one namespace (`only_in`). It shows there only, and goes with it.
+- The Reasoner no longer shows an id in place of a name for things that only an added statement speaks of.
 - In Go, `Server.Welcome` loads the sample on a first start, for programs that hold Argus in themselves.
 
 ### Clusters

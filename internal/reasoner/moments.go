@@ -157,5 +157,5 @@ func (j *judging) open(ctx context.Context, m *moment) (*view, error) {
 	for _, i := range holding(j.added, j.timeOf(m)) {
 		added = append(added, j.added[i])
 	}
-	return j.s.viewFrom(j.sc, m.at, o, added)
+	return j.s.viewFrom(ctx, j.sc, m.at, o, added)
 }

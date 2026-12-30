@@ -51,6 +51,7 @@ func newPlan(v *view, doc *owl.Document) *plan {
 		name: map[reasonerv1.TermKind]map[string]string{}, had: map[string]string{}, taken: map[string]bool{},
 		held: map[string]bool{}, owned: map[string]bool{}, claimed: map[string]bool{}, parent: map[string]string{},
 		functional: map[string]bool{}, sts: slices.Clone(doc.Statements)}
+	p.names.lookup = v.names.lookup
 	for _, q := range v.onto.GetProperties() {
 		p.held[q.GetId()] = true
 	}

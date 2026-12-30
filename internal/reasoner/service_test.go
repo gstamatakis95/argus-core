@@ -326,3 +326,21 @@ func TestListAndRefusals(t *testing.T) {
 		}
 	}
 }
+
+// TestStatementsSayNames lists a statement about two entities that nobody asked about: it has their names, not ids.
+func TestStatementsSayNames(t *testing.T) {
+	s := newService(t)
+	assert(t, s, partOf("e_1", "e_3", ""), partOf("Wheel 7", "e_2", ""))
+	r, err := s.ListStatements(context.Background(), connect.NewRequest(&reasonerv1.ListStatementsRequest{Scope: acme}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, st := range r.Msg.GetStatements() {
+		got = append(got, st.GetText())
+	}
+	said := strings.Join(got, "; ")
+	if strings.Contains(said, "e_") || !strings.Contains(said, "Engine 42 is part of Ann") {
+		t.Errorf("the statements say %s", said)
+	}
+}
