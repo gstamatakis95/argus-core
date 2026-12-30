@@ -50,7 +50,7 @@ func (s *Service) open(ctx context.Context, sc scope.Scope, at *commonv1.TimePoi
 	if err != nil {
 		return nil, err
 	}
-	return s.viewFrom(sc, at, o, added)
+	return s.viewFrom(ctx, sc, at, o, added)
 }
 
 // ontology reads the ontology of a scope at a point.
@@ -65,9 +65,10 @@ func (s *Service) ontology(ctx context.Context, sc scope.Scope, at *commonv1.Tim
 }
 
 // viewFrom makes a view of an ontology and the added statements that hold with it.
-func (s *Service) viewFrom(sc scope.Scope, at *commonv1.TimePoint, o *registryv1.Ontology,
+func (s *Service) viewFrom(ctx context.Context, sc scope.Scope, at *commonv1.TimePoint, o *registryv1.Ontology,
 	added []*reasonerv1.Statement) (*view, error) {
 	v := &view{s: s, sc: sc, at: at, names: newNames(o), onto: o, seen: map[string]bool{}}
+	v.names.lookup = func(id string) string { return v.nameOf(ctx, id) }
 	v.sts = append(engine.Axioms(), ontologyStatements(o)...)
 	v.sts = append(v.sts, added...)
 	for _, st := range added {
@@ -76,6 +77,20 @@ func (s *Service) viewFrom(sc scope.Scope, at *commonv1.TimePoint, o *registryv1
 		}
 	}
 	return v, nil
+}
+
+// nameOf is the name of an entity that only an added statement speaks of, so that nothing around it was read. Empty
+// when the graph has no such entity.
+func (v *view) nameOf(ctx context.Context, id string) string {
+	if v.s.Knowledge == nil {
+		return ""
+	}
+	r, err := v.s.Knowledge.GetEntity(ctx, connect.NewRequest(&knowledgev1.GetEntityRequest{Scope: v.scope(), Id: id,
+		At: v.at}))
+	if err != nil {
+		return ""
+	}
+	return r.Msg.GetEntity().GetName()
 }
 
 // learn makes the names of a statement known.

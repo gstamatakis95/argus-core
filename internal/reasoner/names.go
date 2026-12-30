@@ -4,6 +4,7 @@
 package reasoner
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"slices"
@@ -25,8 +26,10 @@ const (
 // errName marks a name that is missing or means several things.
 var errName = errors.New("name")
 
-// names knows every term of one view: its kind, its label and what else it is called.
+// names knows every term of one view: its kind, its label and what else it is called. lookup may name an individual
+// that has no label yet, and is asked once for each.
 type names struct {
+	lookup func(id string) string
 	labels map[reasonerv1.TermKind]map[string]string
 	called map[reasonerv1.TermKind]map[string][]string
 }
@@ -114,6 +117,9 @@ func (n *names) kindOf(name string) (reasonerv1.TermKind, string, error) {
 
 // label is what a reader knows a term by.
 func (n *names) label(k engine.WordKind, id string) string {
+	if l, known := n.labels[nodeTerm][id]; known && l == "" && k == engine.Individual && n.lookup != nil {
+		n.labels[nodeTerm][id] = cmp.Or(n.lookup(id), id)
+	}
 	kinds := map[engine.WordKind]reasonerv1.TermKind{engine.Class: classTerm, engine.Property: relationTerm,
 		engine.Individual: nodeTerm}
 	if l := n.labels[kinds[k]][id]; l != "" {
