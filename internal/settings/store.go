@@ -8,11 +8,9 @@ import (
 	"context"
 	"embed"
 	"encoding/json"
-	"errors"
 	"io/fs"
 	"time"
 
-	"connectrpc.com/connect"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
@@ -20,6 +18,7 @@ import (
 	settingsv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/settings/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
@@ -125,7 +124,7 @@ func alone(ctx context.Context, tx db.Tx, sc scope.Scope) error {
 func (s *Store) Save(ctx context.Context, sc scope.Scope, st *settingsv1.Settings, merge bool,
 	by *commonv1.Author) (*Version, error) {
 	if st == nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("settings are required"))
+		return nil, fault.Invalid("settings are required")
 	}
 	return s.Change(ctx, sc, by, func(body *settingsv1.Settings) {
 		if !merge {

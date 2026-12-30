@@ -117,16 +117,16 @@ func reads(t *testing.T, c registryv1connect.RegistryServiceClient, ctx context.
 func refusals(t *testing.T, c registryv1connect.RegistryServiceClient, ctx context.Context) {
 	t.Helper()
 	_, err := c.Export(ctx, connect.NewRequest(&registryv1.ExportRequest{Format: "instances"}))
-	check(t, connect.CodeOf(err) == connect.CodeInvalidArgument, "instances without the knowledge domain", err)
+	check(t, rpc.CodeOf(err) == connect.CodeInvalidArgument, "instances without the knowledge domain", err)
 	other := msg(c.GetOntology(scope.With(ctx, scope.Scope{Tenant: "other", Namespace: "kb1"}),
 		connect.NewRequest(&registryv1.GetOntologyRequest{})))
 	check(t, len(other.GetOntology().GetClasses()) == 0, "another tenant sees", other)
 	_, err = c.GetElement(ctx, connect.NewRequest(&registryv1.GetElementRequest{Id: "nope"}))
-	check(t, connect.CodeOf(err) == connect.CodeNotFound, "unknown element", err)
+	check(t, rpc.CodeOf(err) == connect.CodeNotFound, "unknown element", err)
 	_, err = c.Diff(ctx, connect.NewRequest(&registryv1.DiffRequest{}))
-	check(t, connect.CodeOf(err) == connect.CodeInvalidArgument, "diff from nothing", err)
+	check(t, rpc.CodeOf(err) == connect.CodeInvalidArgument, "diff from nothing", err)
 	_, err = c.Apply(ctx, connect.NewRequest(&registryv1.ApplyRequest{Ops: seedOps()}))
-	check(t, connect.CodeOf(err) == connect.CodeInvalidArgument, "no author", err)
+	check(t, rpc.CodeOf(err) == connect.CodeInvalidArgument, "no author", err)
 }
 
 // TestOpsRoundTripThroughProto converts every op of the first version's trace to a message and back.

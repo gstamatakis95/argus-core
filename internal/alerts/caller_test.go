@@ -15,6 +15,7 @@ import (
 	alertsv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/alerts/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/alerts/v1/alertsv1connect"
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
@@ -63,7 +64,7 @@ func streamCode(c alertsv1connect.AlertsServiceClient, member string) connect.Co
 	if err == nil || ctx.Err() != nil {
 		return 0
 	}
-	return connect.CodeOf(err)
+	return rpc.CodeOf(err)
 }
 
 // watched is a world where George and Maria watch Acme Corp and each have an unread alert about it.

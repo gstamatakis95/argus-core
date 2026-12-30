@@ -5,6 +5,7 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"net/mail"
 	"slices"
@@ -86,7 +87,8 @@ func (s *Service) CreateInvite(ctx context.Context, req *connect.Request[accessv
 // checkInvite refuses members, duplicates and roles the caller cannot give, and fills role and team names.
 func (s *Service) checkInvite(ctx context.Context, tx store.Tx, c caller, in *store.Invite) error {
 	if id, err := tx.MemberByEmail(ctx, in.Tenant, in.Email); err != nil || id != "" {
-		return orErr(err, connect.NewError(connect.CodeAlreadyExists, errString(in.Email+" is already a member")))
+		return cmp.Or[error](err, connect.NewError(connect.CodeAlreadyExists,
+			errString(in.Email+" is already a member")))
 	}
 	if err := tx.ExpirePending(ctx, in.Tenant, in.Email); err != nil {
 		return err
@@ -141,14 +143,6 @@ type errString string
 
 // Error returns the message.
 func (e errString) Error() string { return string(e) }
-
-// orErr is err when set, else alt.
-func orErr(err, alt error) error {
-	if err != nil {
-		return err
-	}
-	return alt
-}
 
 // ListSentInvites lists a workspace's invites.
 func (s *Service) ListSentInvites(ctx context.Context, req *connect.Request[accessv1.ListSentInvitesRequest]) (
@@ -258,7 +252,7 @@ func (s *Service) decideMine(ctx context.Context, c caller, ref *accessv1.Invite
 	err := s.tx(ctx, c, tenant, func(tx store.Tx) error {
 		in, err := tx.InviteByID(ctx, tenant, id)
 		if err != nil || in.Email != c.Email {
-			return orErr(err, store.ErrNotFound)
+			return cmp.Or(err, store.ErrNotFound)
 		}
 		if in.State != "pending" {
 			return precondition("the invite is %s", in.State)
@@ -279,7 +273,7 @@ func (s *Service) decideMine(ctx context.Context, c caller, ref *accessv1.Invite
 // join makes the invitee a member on the invite's terms.
 func (s *Service) join(ctx context.Context, tx store.Tx, c caller, in store.Invite) error {
 	if id, err := tx.MemberByEmail(ctx, in.Tenant, in.Email); err != nil || id != "" {
-		return orErr(err, precondition("you are already a member"))
+		return cmp.Or(err, precondition("you are already a member"))
 	}
 	if err := s.stillGood(ctx, tx, in); err != nil {
 		return err

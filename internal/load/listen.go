@@ -15,6 +15,7 @@ import (
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/core"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/ingest"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/entries"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/stream"
@@ -77,7 +78,7 @@ func (l *Listener) Run(ctx context.Context) {
 		slog.WarnContext(ctx, "a stream was interrupted, trying again", "stream", l.s.Source.Name(), "in",
 			pause.String(),
 			"err", err)
-		if sleep(ctx, pause) != nil {
+		if basic.Sleep(ctx, pause) != nil {
 			return
 		}
 		pause = min(2*pause, longestPause)
@@ -133,7 +134,7 @@ func (l *Listener) hold(ctx context.Context) error {
 				"because", why)
 			said = why
 		}
-		if err := sleep(ctx, lookAgain); err != nil {
+		if err := basic.Sleep(ctx, lookAgain); err != nil {
 			return err
 		}
 	}
@@ -263,16 +264,4 @@ func apart(all []taken) [][]taken {
 		out = append(out, all[from:])
 	}
 	return out
-}
-
-// sleep waits, unless ctx ends first.
-func sleep(ctx context.Context, d time.Duration) error {
-	t := time.NewTimer(d)
-	defer t.Stop()
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-t.C:
-		return nil
-	}
 }

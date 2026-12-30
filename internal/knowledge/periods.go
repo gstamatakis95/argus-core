@@ -14,7 +14,9 @@ import (
 	"context"
 	"slices"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
 )
@@ -112,7 +114,7 @@ func (k *Knowledge) SourceTimed(ctx context.Context, docIDs []string, sourceRef,
 		}
 		c := newCascade(k, o, sourceRef, kind, author, out)
 		c.why = "source no longer holds"
-		for _, id := range sortedStrings(targets) {
+		for _, id := range basic.SortedKeys(targets) {
 			if err := c.refit(ctx, id); err != nil {
 				return err
 			}
@@ -213,8 +215,9 @@ func (c *cascade) adopt(ctx context.Context, a, e store.Row, d documents.Documen
 	if src := endSource(a); src == endStated || (src == "" && hasExplicitEnd(a)) {
 		to = store.Str(a, "valid_to")
 	}
-	_, err := c.k.update(ctx, Evidence, expr.Eq("id", store.Str(e, "id")), store.Row{"says_from": nullable(from),
-		"says_to": nullable(to), "dated": true})
+	_, err := c.k.update(ctx, Evidence, expr.Eq("id", store.Str(e, "id")),
+		store.Row{"says_from": loose.NilIfBlank(from),
+			"says_to": loose.NilIfBlank(to), "dated": true})
 	return from, to, err
 }
 
@@ -253,7 +256,7 @@ func (c *cascade) fit(ctx context.Context, a store.Row, p stretch) error {
 	default:
 		feats = stampEnd(feats, "", "")
 	}
-	vals := store.Row{"valid_from": nullable(p.from), "valid_to": nullable(end), "features": feats,
+	vals := store.Row{"valid_from": loose.NilIfBlank(p.from), "valid_to": loose.NilIfBlank(end), "features": feats,
 		"status": a["status"]}
 	if st := store.Str(a, "status"); st == "committed" || st == "superseded" {
 		vals["status"] = statusAt(end)

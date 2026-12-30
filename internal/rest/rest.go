@@ -24,6 +24,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/access/service"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/core"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
@@ -194,24 +195,13 @@ func detail(msg string) map[string]any {
 
 // writeJSON writes a JSON body.
 func writeJSON(w http.ResponseWriter, code int, v any) {
-	b, err := marshal(v)
+	b, err := loose.Marshal(v)
 	if err != nil {
 		code, b = http.StatusInternalServerError, []byte(`{"detail":"cannot encode the answer"}`)
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
 	_, _ = w.Write(b)
-}
-
-// marshal encodes without HTML escaping.
-func marshal(v any) ([]byte, error) {
-	var buf bytes.Buffer
-	enc := json.NewEncoder(&buf)
-	enc.SetEscapeHTML(false)
-	if err := enc.Encode(v); err != nil {
-		return nil, err
-	}
-	return bytes.TrimRight(buf.Bytes(), "\n"), nil
 }
 
 // Raw is an answer that is not JSON, or JSON with another status.

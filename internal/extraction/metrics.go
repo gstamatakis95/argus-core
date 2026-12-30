@@ -6,6 +6,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
@@ -34,13 +35,14 @@ func report(ctx context.Context, kind string, start time.Time, docs int, stats m
 	if runErr != nil {
 		return
 	}
-	telemetry.Count("argus.run.documents", fnum(stats, "documents", float64(docs)), map[string]string{"kind": kind})
+	telemetry.Count("argus.run.documents", loose.Number(stats, "documents", float64(docs)),
+		map[string]string{"kind": kind})
 	if kind == "discovery" {
-		telemetry.Count("argus.discovery.ops", fnum(stats, "ops", 0), nil)
+		telemetry.Count("argus.discovery.ops", loose.Number(stats, "ops", 0), nil)
 		return
 	}
 	for key, out := range factOutcomes {
-		if n := fnum(stats, key, 0); n > 0 {
+		if n := loose.Number(stats, key, 0); n > 0 {
 			telemetry.Count("argus.extraction.facts", n, map[string]string{"outcome": out})
 		}
 	}

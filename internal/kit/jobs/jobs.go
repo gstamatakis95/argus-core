@@ -155,6 +155,14 @@ type Store interface {
 	Close()
 }
 
+// Once adds a job, unless the scope has one of that kind with that dedupe key already.
+func Once(ctx context.Context, q Store, s scope.Scope, j Job) error {
+	if _, err := q.Enqueue(ctx, s, j); err != nil && !errors.Is(err, ErrDuplicate) {
+		return err
+	}
+	return nil
+}
+
 // Opener opens the queue of the database a URL names, creating what it needs there.
 type Opener func(ctx context.Context, url string) (Store, error)
 

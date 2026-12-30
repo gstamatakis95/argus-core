@@ -15,6 +15,7 @@ import (
 	"time"
 
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/livedocs/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
@@ -73,7 +74,7 @@ func (s *Service) fileCheck(ctx context.Context, sc scope.Scope, end int64, know
 		return nil
 	}
 	if !known {
-		c, st, err := s.in(ctx, sc)
+		c, st, err := s.Home.In(ctx, sc)
 		if err != nil {
 			return err
 		}
@@ -84,9 +85,8 @@ func (s *Service) fileCheck(ctx context.Context, sc scope.Scope, end int64, know
 		known = n > 0
 	}
 	if known {
-		_, err := s.Jobs.Enqueue(ctx, sc, jobs.Job{Kind: CheckKind, DedupeKey: strconv.FormatInt(end, 10),
-			RunAfter: time.Unix(0, end*int64(window))})
-		if err != nil && !errors.Is(err, jobs.ErrDuplicate) {
+		if err := jobs.Once(ctx, s.Jobs, sc, jobs.Job{Kind: CheckKind, DedupeKey: strconv.FormatInt(end, 10),
+			RunAfter: time.Unix(0, end*int64(window))}); err != nil {
 			return err
 		}
 		s.mu.Lock()
@@ -104,8 +104,8 @@ func (s *Service) fileCheck(ctx context.Context, sc scope.Scope, end int64, know
 func (s *Service) newDay(ctx context.Context, rows []store.Row) error {
 	today := time.Now().UTC().Truncate(24 * time.Hour)
 	for _, r := range rows {
-		last := when(r["checked_at"])
-		if t := when(r["written_at"]); t.After(last) {
+		last := bitemporal.Moment(r["checked_at"])
+		if t := bitemporal.Moment(r["written_at"]); t.After(last) {
 			last = t
 		}
 		if !last.IsZero() && last.Before(today) {
@@ -119,7 +119,7 @@ func (s *Service) newDay(ctx context.Context, rows []store.Row) error {
 func (s *Service) Check(ctx context.Context, j jobs.Job) (_ json.RawMessage, err error) {
 	ctx, done := telemetry.Work(ctx, "livedocs", "check")
 	defer func() { done(err) }()
-	ctx, st, err := s.in(ctx, j.Scope)
+	ctx, st, err := s.Home.In(ctx, j.Scope)
 	if err != nil {
 		return nil, err
 	}
@@ -172,7 +172,7 @@ func keptOf(ctx context.Context, st *store.Store, id string) (*kept, error) {
 
 // recently tells whether the document got a status a short while ago, so that somebody still works on it.
 func (k *kept) recently(status string) bool {
-	return store.Str(k.state, "status") == status && time.Since(when(k.state["since"])) < lost
+	return store.Str(k.state, "status") == status && time.Since(bitemporal.Moment(k.state["since"])) < lost
 }
 
 // checkOne looks for what changed for one document, keeps it, and files the writing. It tells whether the document is
@@ -202,7 +202,7 @@ func (s *Service) checkOne(ctx context.Context, st *store.Store, r store.Row) (b
 	if !write || d.Refresh == pb.RefreshMode_REFRESH_MODE_MANUAL || k.recently(waiting) {
 		return false, nil
 	}
-	return false, s.file(ctx, st, order{Doc: id}, notBefore(d, k.text, when(k.state["since"])))
+	return false, s.file(ctx, st, order{Doc: id}, notBefore(d, k.text, bitemporal.Moment(k.state["since"])))
 }
 
 // reasons are what changed for each section, as it is stored, and whether argus has a section to write again.
@@ -350,7 +350,7 @@ func (s *Service) Handle(ctx context.Context, j jobs.Job) (json.RawMessage, erro
 	if err := json.Unmarshal(j.Payload, &o); err != nil {
 		return nil, jobs.Fatal(err)
 	}
-	ctx, st, err := s.in(ctx, j.Scope)
+	ctx, st, err := s.Home.In(ctx, j.Scope)
 	if err != nil {
 		return nil, err
 	}

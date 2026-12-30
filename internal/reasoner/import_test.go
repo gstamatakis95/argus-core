@@ -16,6 +16,7 @@ import (
 	registryv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/registry/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/dbtest"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rdf"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/reasoner/engine"
@@ -241,7 +242,7 @@ func TestImportXML(t *testing.T) {
 		"<http://a> <http://b> 1 ."} {
 		r := &reasonerv1.ImportRequest{Scope: acme, Document: doc}
 		_, err := s.Import(context.Background(), connect.NewRequest(r))
-		if connect.CodeOf(err) != connect.CodeInvalidArgument {
+		if rpc.CodeOf(err) != connect.CodeInvalidArgument {
 			t.Errorf("%q: %v", doc, err)
 		}
 	}

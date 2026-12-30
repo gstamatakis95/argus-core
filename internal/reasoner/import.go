@@ -15,7 +15,9 @@ import (
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	reasonerv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/reasoner/v1"
 	registryv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/registry/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rdf"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/reasoner/engine"
@@ -36,7 +38,7 @@ func (s *Service) Import(ctx context.Context, r *connect.Request[reasonerv1.Impo
 	if err != nil {
 		return nil, invalid(err)
 	}
-	sc, err := scopeFor(ctx, r.Msg.GetScope())
+	sc, err := rpc.ScopeOf(ctx, r.Msg.GetScope())
 	if err != nil {
 		return nil, err
 	}
@@ -45,7 +47,7 @@ func (s *Service) Import(ctx context.Context, r *connect.Request[reasonerv1.Impo
 		out, err = s.imported(ctx, sc, r.Msg, doc)
 		return err
 	})
-	return respond(out, err)
+	return rpc.Reply(out, err)
 }
 
 // readOWL reads the document of a request.
@@ -122,7 +124,7 @@ func (s *Service) imported(ctx context.Context, sc scope.Scope, m *reasonerv1.Im
 
 // importer is who imports: the author of the request, marked as an import so that nothing is locked by it.
 func importer(ctx context.Context, m *reasonerv1.ImportRequest) *commonv1.Author {
-	return &commonv1.Author{Kind: commonv1.AuthorKind_AUTHOR_KIND_IMPORT, Id: authorOf(ctx, m.GetAuthor()).GetId()}
+	return &commonv1.Author{Kind: commonv1.AuthorKind_AUTHOR_KIND_IMPORT, Id: rpc.By(ctx, m.GetAuthor()).GetId()}
 }
 
 // register applies the plan's ops to the registry. They are tried first, so that they are written all or none.
@@ -143,8 +145,8 @@ func (s *Service) register(ctx context.Context, v *view, m *reasonerv1.ImportReq
 			return "", err
 		}
 		if f := r.Msg.GetFailures(); len(f) > 0 {
-			return "", connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf(
-				"the ontology refuses %d of %d changes, first: %s", len(f), len(ops), f[0].GetMessage()))
+			return "", fault.Conflict("the ontology refuses %d of %d changes, first: %s", len(f), len(ops),
+				f[0].GetMessage())
 		}
 		if !trial {
 			return r.Msg.GetChangeSet().GetId(), nil

@@ -168,7 +168,7 @@ func (b *Model) tell(stats map[string]any) {
 	bad := map[string]any{}
 	for _, f := range b.Failures() {
 		k := fmt.Sprint(f["step"], ": ", f["stop_reason"])
-		bad[k] = int(fnum(bad, k, 0)) + 1
+		bad[k] = int(loose.Number(bad, k, 0)) + 1
 	}
 	if len(bad) > 0 {
 		stats["model_failures"] = bad
@@ -180,7 +180,7 @@ func (b *Model) tell(stats map[string]any) {
 		stats["ranked_by_words"] = words
 	}
 	if t := b.TimeStats(); len(t) > 0 {
-		stats["valid_times"] = toMap(t)
+		stats["valid_times"] = loose.Object(t)
 	}
 }
 
@@ -204,11 +204,6 @@ func (b *Model) ForView(i int) Backend {
 	c := *b
 	c.view = i
 	return &c
-}
-
-// on tells whether a step may call a model under the effective settings.
-func on(ctx context.Context, step string) bool {
-	return kset.LLMOn(ctx, step)
 }
 
 // key is the cache key of one request.
@@ -408,11 +403,6 @@ func gstr(m map[string]any, k string) string {
 	return fmt.Sprint(m[k])
 }
 
-// gnum reads a number field of an answer, def when missing.
-func gnum(m map[string]any, k string, def float64) float64 {
-	return fnum(m, k, def)
-}
-
 // glist reads a list field of an answer.
 func glist(m map[string]any, k string) []map[string]any {
 	xs, _ := m[k].([]any)
@@ -430,7 +420,7 @@ func (b *Model) Define(ctx context.Context, card ConceptCard, usages []string) (
 	if card.Definition != "" {
 		return card.Definition, nil
 	}
-	if !on(ctx, "define") {
+	if !kset.LLMOn(ctx, "define") {
 		return b.h.Define(ctx, card, usages)
 	}
 	var us []string
@@ -464,7 +454,7 @@ func cardText(c ConceptCard) string {
 
 // SameConcept decides how A relates to B: same, narrower, broader or different.
 func (b *Model) SameConcept(ctx context.Context, a, c ConceptCard) (string, float64, error) {
-	if !on(ctx, "same_concept") {
+	if !kset.LLMOn(ctx, "same_concept") {
 		return b.h.SameConcept(ctx, a, c)
 	}
 	data, err := b.call(ctx, "same_concept", stepPrompt(ctx, "same_concept").System,
@@ -474,7 +464,7 @@ func (b *Model) SameConcept(ctx context.Context, a, c ConceptCard) (string, floa
 	if err != nil || data == nil {
 		return "different", 0, err
 	}
-	return gstr(data, "verdict"), gnum(data, "confidence", 0), nil
+	return gstr(data, "verdict"), loose.Number(data, "confidence", 0), nil
 }
 
 // ChooseParent picks the direct parent among candidates, -1 when none qualifies.
@@ -482,7 +472,7 @@ func (b *Model) ChooseParent(ctx context.Context, child ConceptCard, cands []Con
 	if len(cands) == 0 {
 		return -1, 0, nil
 	}
-	if !on(ctx, "choose_parent") {
+	if !kset.LLMOn(ctx, "choose_parent") {
 		return b.h.ChooseParent(ctx, child, cands)
 	}
 	opts := make([]string, len(cands))
@@ -500,11 +490,11 @@ func (b *Model) ChooseParent(ctx context.Context, child ConceptCard, cands []Con
 	if err != nil {
 		return -1, 0, err
 	}
-	i := int(gnum(data, "index", -1))
+	i := int(loose.Number(data, "index", -1))
 	if data == nil || i < 0 || i >= len(cands) {
-		return -1, gnum(data, "confidence", 0), nil
+		return -1, loose.Number(data, "confidence", 0), nil
 	}
-	return i, gnum(data, "confidence", 0), nil
+	return i, loose.Number(data, "confidence", 0), nil
 }
 
 // factText renders a fact for a prompt.
@@ -520,7 +510,7 @@ func factText(f *RawFact) string {
 
 // Verify checks one fact against its span with a second model reading.
 func (b *Model) Verify(ctx context.Context, f *RawFact, span string) (bool, float64, error) {
-	if !on(ctx, "verify") {
+	if !kset.LLMOn(ctx, "verify") {
 		return b.h.Verify(ctx, f, span)
 	}
 	c := ""
@@ -535,7 +525,7 @@ func (b *Model) Verify(ctx context.Context, f *RawFact, span string) (bool, floa
 		return false, 0, err
 	}
 	ok, _ := data["supported"].(bool)
-	return ok, gnum(data, "confidence", 0), nil
+	return ok, loose.Number(data, "confidence", 0), nil
 }
 
 // JudgeModel is the model that grades extractions.
@@ -562,7 +552,7 @@ func (b *Model) JudgeEntailment(ctx context.Context, f *RawFact, evidence string
 
 // ClusterEntities groups records that name one real-world entity, every index lands in exactly one group.
 func (b *Model) ClusterEntities(ctx context.Context, names []string) ([][]int, error) {
-	if !on(ctx, "cluster") {
+	if !kset.LLMOn(ctx, "cluster") {
 		return b.h.ClusterEntities(ctx, names)
 	}
 	lines := make([]string, len(names))
@@ -583,7 +573,7 @@ func (b *Model) ClusterEntities(ctx context.Context, names []string) ([][]int, e
 		ys, _ := g.([]any)
 		grp := []int{}
 		for _, y := range ys {
-			i := int(fnum(map[string]any{"i": y}, "i", -1))
+			i := int(loose.Number(map[string]any{"i": y}, "i", -1))
 			seen[i] = true
 			if i >= 0 && i < len(names) {
 				grp = append(grp, i)

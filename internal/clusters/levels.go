@@ -12,6 +12,7 @@ import (
 
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/clusters/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/clusters/grouping"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 )
 
@@ -32,9 +33,9 @@ func (s *Service) Levels(ctx context.Context, sc scope.Scope, m *pb.GetClusterLe
 		if x.from.given() {
 			return x.levelsOfTree(ctx, out)
 		}
-		out.Suggested = count(x.g.suggested)
+		out.Suggested = basic.Int32(x.g.suggested)
 		for _, t := range x.trials() {
-			out.Trials = append(out.Trials, &pb.Trial{Topics: count(t.Topics), Separation: t.Separation})
+			out.Trials = append(out.Trials, &pb.Trial{Topics: basic.Int32(t.Topics), Separation: t.Separation})
 		}
 		return x.levels(ctx, out)
 	})
@@ -64,13 +65,13 @@ func (x *sight) levels(ctx context.Context, out *pb.ClusterLevels) error {
 		}
 		o := &sight{s: x.s, st: x.st, c: x.c, g: g, model: x.model, reading: x.reading, pins: x.pins, from: x.from,
 			whole: x.whole}
-		l := &pb.Level{Topics: count(len(g.topics))}
+		l := &pb.Level{Topics: basic.Int32(len(g.topics))}
 		for t, d := range g.topics {
 			name, _, err := o.called(ctx, t)
 			if err != nil {
 				return err
 			}
-			l.Groups = append(l.Groups, &pb.Part{Id: o.topicID(t), Name: name, Documents: count(d.Texts)})
+			l.Groups = append(l.Groups, &pb.Part{Id: o.topicID(t), Name: name, Documents: basic.Int32(d.Texts)})
 		}
 		if before != nil {
 			out.Flows = append(out.Flows, flows(len(out.Levels)-1, before, g)...)
@@ -93,9 +94,9 @@ func (x *sight) levelsOfTree(ctx context.Context, out *pb.ClusterLevels) error {
 		if err != nil {
 			return err
 		}
-		l := &pb.Level{Topics: count(len(c.split.piles)), Level: count(level)}
+		l := &pb.Level{Topics: basic.Int32(len(c.split.piles)), Level: basic.Int32(level)}
 		for _, p := range c.split.piles {
-			l.Groups = append(l.Groups, &pb.Part{Name: p.named(v.by), Documents: count(p.n)})
+			l.Groups = append(l.Groups, &pb.Part{Name: p.named(v.by), Documents: basic.Int32(p.n)})
 		}
 		if before != nil {
 			out.Flows = append(out.Flows, before.flows(level-2, c.split)...)
@@ -142,7 +143,8 @@ func flows(level int, a, b *grouped) []*pb.Flow {
 func flowing(level int, n map[[2]int]int) []*pb.Flow {
 	out := make([]*pb.Flow, 0, len(n))
 	for k, texts := range n {
-		out = append(out, &pb.Flow{Level: count(level), From: count(k[0]), To: count(k[1]), Documents: count(texts)})
+		out = append(out, &pb.Flow{Level: basic.Int32(level), From: basic.Int32(k[0]), To: basic.Int32(k[1]),
+			Documents: basic.Int32(texts)})
 	}
 	slices.SortFunc(out, func(x, y *pb.Flow) int {
 		return cmp.Or(cmp.Compare(x.From, y.From), cmp.Compare(x.To, y.To))

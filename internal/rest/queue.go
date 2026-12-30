@@ -10,15 +10,6 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/review"
 )
 
-// queuePage is one page of the open review items, and how many there are of each kind.
-type queuePage struct {
-	Total  int          `json:"total"`
-	Items  []*queueItem `json:"items"`
-	Facets struct {
-		Kind map[string]int `json:"kind"`
-	} `json:"facets"`
-}
-
 // queueItem is one open item. Which of its last fields is set depends on its kind: the fact it is about, the entity
 // and the class suggested for it, the text of an operation that was refused, or the two sides of a pair.
 type queueItem struct {
@@ -68,57 +59,6 @@ type contradictionSide struct {
 	ValidTo         loose.Text `json:"valid_to"`
 	Locked          bool       `json:"locked"`
 	Quotes          []string   `json:"quotes"`
-}
-
-// queueRoute answers GET /ui/queue.
-func (g *API) queueRoute(c *call) (any, error) {
-	offset, err := c.qint("offset", 0)
-	if err != nil {
-		return nil, err
-	}
-	limit, err := c.qint("limit", 30)
-	if err != nil {
-		return nil, err
-	}
-	w, err := g.load(c.ctx)
-	if err != nil {
-		return nil, err
-	}
-	return w.queue(c.q("kind", ""), offset, min(limit, 200))
-}
-
-// queue lists the open review items, most useful first.
-func (w *wb) queue(kind string, offset, limit int) (*queuePage, error) {
-	if err := w.r.Reopen(w.ctx); err != nil {
-		return nil, err
-	}
-	items, err := w.reviewRows(review.Items, review.InState(review.StateOpen), expr.Desc("priority"),
-		expr.Asc("created_at"),
-		expr.Asc("id"))
-	if err != nil {
-		return nil, err
-	}
-	kinds := &counter{}
-	var found []store.Row
-	for _, i := range items {
-		kinds.add(store.Str(i, "kind"))
-		if kind == "" || store.Str(i, "kind") == kind {
-			found = append(found, i)
-		}
-	}
-	shown := page(found, offset, limit)
-	facts, err := w.queueFacts(shown)
-	if err != nil {
-		return nil, err
-	}
-	out := &queuePage{Total: len(found), Items: make([]*queueItem, len(shown))}
-	out.Facets.Kind = kinds.dict()
-	for i, row := range shown {
-		if out.Items[i], err = w.queueItem(row, facts); err != nil {
-			return nil, err
-		}
-	}
-	return out, nil
 }
 
 // asks lists the first open items that need more than a yes or no about one fact, the most useful first.

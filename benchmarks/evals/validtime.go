@@ -16,7 +16,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/metrics"
 	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/pipeline"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/extraction"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
@@ -115,19 +114,19 @@ type timeTally struct{ right, timedRight, timed, untimedRight, untimed int }
 
 // add counts one statement.
 func (t *timeTally) add(ok, timed bool) {
-	t.right += metrics.Int(ok)
+	t.right += basic.Bit(ok)
 	if timed {
 		t.timed++
-		t.timedRight += metrics.Int(ok)
+		t.timedRight += basic.Bit(ok)
 		return
 	}
 	t.untimed++
-	t.untimedRight += metrics.Int(ok)
+	t.untimedRight += basic.Bit(ok)
 }
 
 // json is the tally with its shares.
 func (t *timeTally) json(scored int) M {
-	share := func(a, n int) float64 { return metrics.Round(float64(a)/float64(max(1, n)), 4) }
+	share := func(a, n int) float64 { return basic.Round(float64(a)/float64(max(1, n)), 4) }
 	return M{"accuracy": share(t.right, scored), "right": t.right, "wrong": scored - t.right,
 		"timed_accuracy": share(t.timedRight, t.timed), "timed": t.timed,
 		"untimed_accuracy": share(t.untimedRight, t.untimed), "untimed": t.untimed}

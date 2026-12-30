@@ -91,7 +91,7 @@ func (g *API) loadSample(c *call) (any, error) {
 		return nil, status(http.StatusNotFound, "there is no sample %q", in.ID)
 	}
 	if _, err := g.d.Namespaces.LoadSample(c.ctx, scope.Of(c.ctx).Tenant, s.ID, s.Title, c.actor()); err != nil {
-		return nil, nsError(err)
+		return nil, err
 	}
 	v, err := g.samplesAnswer(c.ctx)
 	return &Raw{Status: http.StatusAccepted, JSON: v}, err
@@ -101,7 +101,7 @@ func (g *API) loadSample(c *call) (any, error) {
 // with everything in it. Only a sample can be deleted.
 func (g *API) removeSample(c *call) (any, error) {
 	if err := g.d.Namespaces.RemoveSample(c.ctx, scope.Of(c.ctx), c.actor()); err != nil {
-		return nil, nsError(err)
+		return nil, err
 	}
 	return g.samplesAnswer(c.ctx)
 }

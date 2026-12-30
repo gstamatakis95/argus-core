@@ -375,15 +375,6 @@ func Lessons(ov map[string]any) ([]string, map[string]float64) {
 	return lessons, rates
 }
 
-// dot is the dot product of two vectors.
-func dot(a, b []float64) float64 {
-	s := 0.0
-	for i := range a {
-		s += a[i] * b[i]
-	}
-	return s
-}
-
 // fitCalibrator is population.Calibrator.fit: nil weights under 15 verdicts, else a penalised logistic fit by
 // gradient descent with two pseudo-observations at the mean.
 func fitCalibrator(feats []map[string]any, kept []bool) []float64 {
@@ -396,7 +387,7 @@ func fitCalibrator(feats []map[string]any, kept []bool) []float64 {
 	for i, f := range feats {
 		v := readingVector(f)
 		x = append(x, v)
-		y = append(y, b2f(kept[i]))
+		y = append(y, basic.BitF(kept[i]))
 		for j := range v {
 			mean[j] += v[j] / float64(len(feats))
 		}
@@ -408,7 +399,7 @@ func fitCalibrator(feats []map[string]any, kept []bool) []float64 {
 	for range 800 {
 		g := make([]float64, 8)
 		for i, row := range x {
-			d := sigmoid(dot(row, w)) - y[i]
+			d := basic.Sigmoid(basic.Dot(row, w)) - y[i]
 			for j := range g {
 				g[j] += row[j] * d
 			}
@@ -452,7 +443,7 @@ func (r *Review) Calibrate(ctx context.Context) (map[string]any, error) {
 	for i, f := range feats {
 		pb[i], pa[i] = calibratorPrior(f), calibratorPrior(f)
 		if w != nil {
-			pa[i] = sigmoid(dot(readingVector(f), w))
+			pa[i] = basic.Sigmoid(basic.Dot(readingVector(f), w))
 		}
 	}
 	out := map[string]any{"fitted": w != nil, "weights": nil, "verdicts": len(feats), "ece_before": ECE(pb, kept, 10),

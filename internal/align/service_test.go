@@ -17,6 +17,7 @@ import (
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/dbtest"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rdf"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
@@ -81,7 +82,7 @@ func (f *fixture) decide(req *alignv1.DecideRequest) (*alignv1.DecideResponse, c
 	f.t.Helper()
 	r, err := f.svc.Decide(f.ctx, connect.NewRequest(req))
 	if err != nil {
-		return nil, connect.CodeOf(err)
+		return nil, rpc.CodeOf(err)
 	}
 	return r.Msg, 0
 }
@@ -305,7 +306,7 @@ func (f *fixture) checkLookups() {
 	if err != nil || term.Msg.GetPath()[0].GetId() != "schema:Thing" {
 		t.Errorf("term: %v %v", term, err)
 	}
-	if _, err := f.svc.GetTerm(f.ctx, connect.NewRequest(&alignv1.GetTermRequest{Id: "x:y"})); connect.CodeOf(err) !=
+	if _, err := f.svc.GetTerm(f.ctx, connect.NewRequest(&alignv1.GetTermRequest{Id: "x:y"})); rpc.CodeOf(err) !=
 		connect.CodeNotFound || !strings.Contains(err.Error(), "not found: 'x:y'") {
 		t.Errorf("unknown term: %v", err)
 	}

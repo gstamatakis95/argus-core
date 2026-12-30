@@ -14,6 +14,7 @@ import (
 
 	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/metrics"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/extraction"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 )
 
 // llms4ol locations and licence.
@@ -57,7 +58,7 @@ func LoadLLMs4OL(ctx context.Context, ont, folder, split string) ([]string, map[
 			gold[pc] = true
 		}
 	}
-	return sortedSet(types), gold, nil
+	return basic.SortedKeys(types), gold, nil
 }
 
 // ParentProposer is a backend that can run the discovery loop's hierarchy step on a bare list of types.
@@ -103,7 +104,7 @@ func PredictParents(ctx context.Context, be extraction.Backend, types []string, 
 			all++
 		}
 	}
-	agree := metrics.Round(float64(all)/float64(max(1, len(votes))), 3)
+	agree := basic.Round(float64(all)/float64(max(1, len(votes))), 3)
 	return out, M{"single_sample_pairs": single, "agreement": agree}, nil
 }
 

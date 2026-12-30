@@ -16,6 +16,7 @@ import (
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/flow"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/outbound"
@@ -258,7 +259,7 @@ func (r *Rules) row(ctx context.Context, id string) (Rule, error) {
 		return Rule{}, err
 	}
 	if row == nil || store.Str(row, "state") == Deleted {
-		return Rule{}, refuse(ErrNotFound, "there is no rule %s", id)
+		return Rule{}, fault.NotFound("there is no rule %s", id)
 	}
 	return ruleOf(row), nil
 }

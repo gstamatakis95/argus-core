@@ -15,6 +15,7 @@ import (
 
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/livedocs/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/guidance"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 )
@@ -39,16 +40,16 @@ const (
 func checked(d *pb.Definition) (*pb.Definition, error) {
 	d = proto.CloneOf(d)
 	if d == nil {
-		return nil, refuse(ErrInvalid, "describe the document")
+		return nil, fault.Invalid("describe the document")
 	}
 	d.Name, d.Prompt = strings.TrimSpace(d.Name), strings.TrimSpace(d.Prompt)
 	switch {
 	case d.Name == "":
-		return nil, refuse(ErrInvalid, "a document needs a name")
+		return nil, fault.Invalid("a document needs a name")
 	case d.Prompt == "":
-		return nil, refuse(ErrInvalid, "say what the document is about")
+		return nil, fault.Invalid("say what the document is about")
 	case tooLong(d.Name, maxName), tooLong(d.Prompt, maxPrompt):
-		return nil, refuse(ErrInvalid, "a name has at most %d characters and a description %d", maxName, maxPrompt)
+		return nil, fault.Invalid("a name has at most %d characters and a description %d", maxName, maxPrompt)
 	}
 	if err := limits(d); err != nil {
 		return nil, err
@@ -56,7 +57,7 @@ func checked(d *pb.Definition) (*pb.Definition, error) {
 	if d.AsOf != "" {
 		at, err := bitemporal.NormTime(d.AsOf)
 		if err != nil {
-			return nil, refuse(ErrInvalid, "%s", err.Error())
+			return nil, fault.Invalid("%s", err.Error())
 		}
 		d.AsOf = at[:min(10, len(at))]
 	}
@@ -70,15 +71,15 @@ func checked(d *pb.Definition) (*pb.Definition, error) {
 func limits(d *pb.Definition) error {
 	switch {
 	case len(d.Sections) > maxSections:
-		return refuse(ErrInvalid, "a document has at most %d sections", maxSections)
+		return fault.Invalid("a document has at most %d sections", maxSections)
 	case !(d.BudgetUsd >= 0 && d.BudgetUsd <= mostBudget) || math.IsNaN(d.BudgetUsd):
-		return refuse(ErrInvalid, "the budget of a refresh is between 0 and %d dollars", mostBudget)
+		return fault.Invalid("the budget of a refresh is between 0 and %d dollars", mostBudget)
 	case d.MinMinutes < 0 || d.MinMinutes > mostWait:
-		return refuse(ErrInvalid, "the time between refreshes is at most a week")
+		return fault.Invalid("the time between refreshes is at most a week")
 	case d.Include != nil && !restsOnSomething(d):
-		return refuse(ErrInvalid, "a document needs something to rest on: facts, passages, summaries or inferred")
+		return fault.Invalid("a document needs something to rest on: facts, passages, summaries or inferred")
 	case !(d.GetInclude().GetMinConfidence() >= 0 && d.GetInclude().GetMinConfidence() <= 1):
-		return refuse(ErrInvalid, "the lowest confidence is between 0 and 1")
+		return fault.Invalid("the lowest confidence is between 0 and 1")
 	}
 	return nil
 }
@@ -102,17 +103,17 @@ func checkSections(all []*pb.SectionDefinition) error {
 	for i, x := range all {
 		x.Title, x.Prompt = strings.TrimSpace(x.Title), strings.TrimSpace(x.Prompt)
 		if x.Title == "" {
-			return refuse(ErrInvalid, "section %d needs a title", i+1)
+			return fault.Invalid("section %d needs a title", i+1)
 		}
 		if tooLong(x.Title, maxName) || tooLong(x.Prompt, maxPrompt) {
-			return refuse(ErrInvalid, "section %d is too long: a title has at most %d characters and a description %d",
+			return fault.Invalid("section %d is too long: a title has at most %d characters and a description %d",
 				i+1, maxName, maxPrompt)
 		}
 		if x.Id == "" {
 			x.Id = textutil.NewID("lds")
 		}
 		if seen[x.Id] {
-			return refuse(ErrInvalid, "two sections have the id %s", x.Id)
+			return fault.Invalid("two sections have the id %s", x.Id)
 		}
 		seen[x.Id] = true
 	}

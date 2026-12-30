@@ -9,6 +9,7 @@ import (
 
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/clusters/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/clusters/grouping"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
@@ -42,16 +43,16 @@ func (s *Service) viewOf(m *pb.View, meaning bool) (view, error) {
 	v := view{by: m.GetBy(), topics: int(m.GetTopics()), distance: m.GetDistance(), minSize: int(m.GetMinSize()),
 		of: m.GetOf(), level: int(m.GetLevel())}
 	if v.topics < 0 || v.topics > mostTopics {
-		return v, refuse(ErrInvalid, "topics must be from 1 to %d, or 0 for the suggested number", mostTopics)
+		return v, fault.Invalid("topics must be from 1 to %d, or 0 for the suggested number", mostTopics)
 	}
 	if math.IsNaN(v.distance) || v.distance < 0 || v.distance > 1 {
-		return v, refuse(ErrInvalid, "distance must be above 0 and at most 1, or 0 for the standard")
+		return v, fault.Invalid("distance must be above 0 and at most 1, or 0 for the standard")
 	}
 	if v.minSize < 0 {
-		return v, refuse(ErrInvalid, "min_size cannot be negative")
+		return v, fault.Invalid("min_size cannot be negative")
 	}
 	if v.level < 0 || v.level > deepest {
-		return v, refuse(ErrInvalid, "level must be from 1 to %d, or 0 for the broadest", deepest)
+		return v, fault.Invalid("level must be from 1 to %d, or 0 for the broadest", deepest)
 	}
 	if v.distance == 0 {
 		v.distance = standardDistance
@@ -76,14 +77,14 @@ func (v *view) settle(s *Service, meaning bool) error {
 	from := s.sourceOf(v.by, meaning)
 	switch {
 	case v.by == pb.By_BY_MEANING && !meaning:
-		return refuse(ErrInvalid, "grouping by meaning needs an embedding model, and none is set up here. "+
+		return fault.Invalid("grouping by meaning needs an embedding model, and none is set up here. " +
 			"Choose words, or set up a model in the settings")
 	case from == nil:
-		return refuse(ErrInvalid, "documents cannot be grouped by that here. ListClusterSources says what there is")
+		return fault.Invalid("documents cannot be grouped by that here. ListClusterSources says what there is")
 	case !from.given():
 		v.of, v.level = "", 0
 	case v.of == "":
-		return refuse(ErrInvalid, "of must say which field or taxonomy to group by. ListClusterSources names them")
+		return fault.Invalid("of must say which field or taxonomy to group by. ListClusterSources names them")
 	default:
 		v.topics, v.level = 0, max(1, v.level)
 	}
@@ -97,7 +98,7 @@ func (v *view) enter(s *Service, m *pb.Inside, meaning bool) error {
 	}
 	v.inside = inside{by: m.By, of: m.Of, label: m.Label, on: true}
 	if from := s.sourceOf(m.By, meaning); from == nil || !from.given() || m.Of == "" {
-		return refuse(ErrInvalid, "inside must name a value of a field, or a subject of a taxonomy")
+		return fault.Invalid("inside must name a value of a field, or a subject of a taxonomy")
 	}
 	return nil
 }

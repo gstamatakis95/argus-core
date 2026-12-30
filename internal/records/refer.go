@@ -9,6 +9,7 @@ import (
 	"slices"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
 
@@ -44,7 +45,7 @@ func stored(ctx context.Context, st *store.Store) finder {
 func among(some []store.Row, by string, values []string) (int, bool) {
 	seen, several := map[string]bool{}, false
 	for _, r := range some {
-		for _, v := range textsOf(store.Map(r, "fields")[by]) {
+		for _, v := range loose.Strings(store.Map(r, "fields")[by]) {
 			if slices.Contains(values, v) {
 				several = several || seen[v]
 				seen[v] = true
@@ -165,7 +166,7 @@ func touch(ctx context.Context, st *store.Store, ks []*kind, others []store.Row)
 			var values []string
 			for _, o := range others {
 				if r.Of != "" && store.Str(o, "kind_id") == r.Of {
-					values = append(values, textsOf(store.Map(o, "fields")[r.By])...)
+					values = append(values, loose.Strings(store.Map(o, "fields")[r.By])...)
 				}
 			}
 			if len(values) == 0 {
@@ -187,7 +188,7 @@ func renamed(ks []*kind, was, now store.Row) bool {
 	return slices.ContainsFunc(ks, func(k *kind) bool {
 		return slices.ContainsFunc(k.rules, func(r Rule) bool {
 			return r.Of != "" && r.Of == store.Str(was, "kind_id") && !slices.Equal(
-				textsOf(store.Map(was, "fields")[r.By]), textsOf(store.Map(now, "fields")[r.By]))
+				loose.Strings(store.Map(was, "fields")[r.By]), loose.Strings(store.Map(now, "fields")[r.By]))
 		})
 	})
 }

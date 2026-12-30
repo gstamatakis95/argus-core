@@ -110,8 +110,8 @@ func factDoc(g *Lookups, a store.Row, evidence []factview.Evidence) Doc {
 		"stance":     f.AssertionStatus, "confidence": a["confidence"], "state": f.State, "live": f.Live(),
 		"review": f.Review, "flagged": f.Flagged, "flagged_open": f.Flagged && f.Review == "UNREVIEWED",
 		"origin": a["origin"], "locked": f.Locked, "run_id": a["run_id"],
-		"created_at": nullable(port.ISO(a["created_at"])), "view": store.Normalize(f.Cite(evidence)),
-		"text":               joinNonEmpty([]string{f.SubjectName(), f.Property.Label, Text(f.Says())}, " "),
+		"created_at": loose.NilIfBlank(port.ISO(a["created_at"])), "view": store.Normalize(f.Cite(evidence)),
+		"text":               index.Join([]string{f.SubjectName(), f.Property.Label, index.Text(f.Says())}, " "),
 		"subject_class_path": sp, "object_class_path": op, "classes": sortedSet(slices.Concat(sp, op)),
 		"proof_count": len(evidence), "has_source": len(evidence) > 0}
 	factEnds(d, a, f)
@@ -246,11 +246,12 @@ func entityDoc(g *Lookups, e store.Row, st *entityStats) Doc {
 		aliases = []string{}
 	}
 	d := Doc{"id": id, "name": e["name"], "aliases": aliases, "norm": e["norm"], "class_id": e["class_id"],
-		"class_path": classPath(g.Schema, cid), "class_label": nullable(g.ClassLabel(cid)), "status": e["status"],
+		"class_path": classPath(g.Schema, cid), "class_label": loose.NilIfBlank(g.ClassLabel(cid)),
+		"status":      e["status"],
 		"merged_into": e["merged_into"],
 		"review":      g.ReviewTag(e), "locked": store.Bool(e, "locked"), "origin": e["origin"], "facts": st.facts[id],
 		"documents": len(st.docs[id]), "degree": len(st.nbrs[id]), "summary": nil, "proof_count": nil,
-		"created_at": nullable(port.ISO(e["created_at"]))}
+		"created_at": loose.NilIfBlank(port.ISO(e["created_at"]))}
 	if sm, ok := st.summaries[id]; ok {
 		d["summary"], d["proof_count"] = sm["text"], sm["proof_count"]
 	}
@@ -275,7 +276,7 @@ func (p *Projector) schema(ctx context.Context, ids []string) ([]Doc, error) {
 	for _, c := range o.Classes() {
 		if ids == nil || want[c.ID] {
 			d := schemaDoc("class", c.ID, c.Label, c.Definition, c.Aliases, c.Status, c.Origin, c.Locked, tags)
-			d["parent"], d["class_path"], d["hint"] = nullable(c.Parent), classPath(o, c.ID), c.Definition
+			d["parent"], d["class_path"], d["hint"] = loose.NilIfBlank(c.Parent), classPath(o, c.ID), c.Definition
 			out = append(out, d)
 		}
 	}
@@ -347,7 +348,7 @@ func vectorText(kind string, d Doc) string {
 	case "entities":
 		return strings.Join(append([]string{d.Str("name")}, d.Strings("aliases")...), " ")
 	}
-	return joinNonEmpty(append(append([]string{d.Str("label")}, d.Strings("aliases")...), d.Str("definition")), " ")
+	return index.Join(append(append([]string{d.Str("label")}, d.Strings("aliases")...), d.Str("definition")), " ")
 }
 
 // Affected names the documents to rebuild after a row of a table changed, before is the old row when known.

@@ -12,6 +12,7 @@ import (
 	"slices"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
@@ -70,13 +71,13 @@ func (r *Review) DecideChangeset(ctx context.Context, reg *registry.Store, csID 
 	_ *Decided, err error) {
 	ctx, done := telemetry.Work(ctx, "review", "decide_changeset")
 	defer func() { done(err) }()
-	if err := onlyPerson(ctx); err != nil {
+	if err := knowledge.OnlyPerson(ctx); err != nil {
 		return nil, err
 	}
 	by := map[string]OpDecision{}
 	for _, d := range decisions {
 		if !slices.Contains([]string{"accept", "edit", "reject"}, d.Action) {
-			return nil, invalid("unknown action %s", d.Action)
+			return nil, fault.Invalid("unknown action %s", d.Action)
 		}
 		by[d.OpID] = d
 	}
@@ -132,14 +133,14 @@ func (c *csReview) load(ctx context.Context) error {
 		return err
 	}
 	if cs == nil {
-		return notFound(c.cs)
+		return fault.Missing(c.cs)
 	}
 	switch s := store.Str(cs, "status"); s {
 	case "applied", "partially_reviewed":
 	case "proposed":
-		return invalid("change set is only proposed, apply it first")
+		return fault.Invalid("change set is only proposed, apply it first")
 	default:
-		return invalid("change set is already %s", s)
+		return fault.Invalid("change set is already %s", s)
 	}
 	if c.onto, err = c.reg.Ontology(ctx, ""); err != nil {
 		return err
@@ -188,14 +189,14 @@ func (c *csReview) decide(ctx context.Context, row store.Row, d OpDecision, reje
 			return err
 		}
 		fixes = editOps(ctx, op, edited)
-		if err := c.update(ctx, id, store.Row{"note": nullable(d.Note), "op": edited,
+		if err := c.update(ctx, id, store.Row{"note": loose.NilIfBlank(d.Note), "op": edited,
 			"reason": editKind(op, edited)}); err != nil {
 			return err
 		}
 		c.outcome[id] = "edited"
 	case "reject":
 		reason := cmp.Or(d.Reason, "other")
-		if err := c.update(ctx, id, store.Row{"reason": reason, "note": nullable(d.Note)}); err != nil {
+		if err := c.update(ctx, id, store.Row{"reason": reason, "note": loose.NilIfBlank(d.Note)}); err != nil {
 			return err
 		}
 		if err := c.r.rulesFromReject(ctx, op, c.onto, c.reviewer, reason); err != nil {

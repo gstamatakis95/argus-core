@@ -14,6 +14,7 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/answertests/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 )
 
 // maxFile is the largest file Import reads.
@@ -30,13 +31,13 @@ func parse(name string, data []byte) ([]*pb.Question, error) {
 	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
 	switch low := strings.ToLower(name); {
 	case len(data) > maxFile:
-		return nil, refuse(ErrInvalid, "the file is over 5 MB")
+		return nil, fault.Invalid("the file is over 5 MB")
 	case strings.HasSuffix(low, ".csv"):
 		return parseCSV(data)
 	case strings.HasSuffix(low, ".json"):
 		return parseJSON(data)
 	}
-	return nil, refuse(ErrInvalid, "%s is neither a .csv nor a .json file", name)
+	return nil, fault.Invalid("%s is neither a .csv nor a .json file", name)
 }
 
 // parseJSON reads a list of questions, bare or under "questions".
@@ -47,7 +48,7 @@ func parseJSON(data []byte) ([]*pb.Question, error) {
 			Questions []json.RawMessage `json:"questions"`
 		}
 		if err := json.Unmarshal(data, &held); err != nil {
-			return nil, refuse(ErrInvalid, "the file is not a JSON list of questions: %s", err.Error())
+			return nil, fault.Invalid("the file is not a JSON list of questions: %s", err.Error())
 		}
 		list = held.Questions
 	}
@@ -55,7 +56,7 @@ func parseJSON(data []byte) ([]*pb.Question, error) {
 	for i, raw := range list {
 		out[i] = &pb.Question{}
 		if err := protojson.Unmarshal(raw, out[i]); err != nil {
-			return nil, refuse(ErrInvalid, "question %d: %s", i+1, err.Error())
+			return nil, fault.Invalid("question %d: %s", i+1, err.Error())
 		}
 		out[i].Id = ""
 	}
@@ -68,28 +69,28 @@ func parseCSV(data []byte) ([]*pb.Question, error) {
 	r.FieldsPerRecord, r.TrimLeadingSpace = -1, true
 	rows, err := r.ReadAll()
 	if err != nil {
-		return nil, refuse(ErrInvalid, "the file is not CSV: %s", err.Error())
+		return nil, fault.Invalid("the file is not CSV: %s", err.Error())
 	}
 	if len(rows) == 0 {
-		return nil, refuse(ErrInvalid, "the file is empty")
+		return nil, fault.Invalid("the file is empty")
 	}
 	at := map[string]int{}
 	for i, h := range rows[0] {
 		c, ok := columns[strings.ToLower(strings.TrimSpace(h))]
 		if !ok {
-			return nil, refuse(ErrInvalid, "the column %q is not known. Known columns are question, answer, "+
+			return nil, fault.Invalid("the column %q is not known. Known columns are question, answer, "+
 				"statements, facts, unknown, as_of, tags and about", h)
 		}
 		at[c] = i
 	}
 	if _, ok := at["question"]; !ok {
-		return nil, refuse(ErrInvalid, "the first row must name the columns, and one must be question")
+		return nil, fault.Invalid("the first row must name the columns, and one must be question")
 	}
 	var out []*pb.Question
 	for i, row := range rows[1:] {
 		q, err := rowQuestion(at, row)
 		if err != nil {
-			return nil, refuse(ErrInvalid, "row %d: %s", i+2, err.Error())
+			return nil, fault.Invalid("row %d: %s", i+2, err.Error())
 		}
 		if q != nil {
 			out = append(out, q)
@@ -117,12 +118,12 @@ func rowQuestion(at map[string]int, row []string) (*pb.Question, error) {
 	case "yes", "true", "1", "x":
 		q.Checks.Unknown = true
 	default:
-		return nil, refuse(ErrInvalid, "unknown is yes or no, not %q", cell("unknown"))
+		return nil, fault.Invalid("unknown is yes or no, not %q", cell("unknown"))
 	}
 	for _, line := range trimmed(strings.Split(cell("facts"), "\n")) {
 		p := strings.Split(line, "|")
 		if len(p) != 3 {
-			return nil, refuse(ErrInvalid, "a fact is written subject | property | value, not %q", line)
+			return nil, fault.Invalid("a fact is written subject | property | value, not %q", line)
 		}
 		q.Checks.Facts = append(q.Checks.Facts, &pb.Fact{Subject: p[0], Property: p[1], Value: p[2]})
 	}

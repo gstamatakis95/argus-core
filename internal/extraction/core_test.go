@@ -7,13 +7,15 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 // TestCitedContextCarriesTableHeaderSpeakerAndAntecedent cites a table's header and a turn's speaker and antecedent.
 func TestCitedContextCarriesTableHeaderSpeakerAndAntecedent(t *testing.T) {
 	page := "Plans\n| Account | Plan | Seats |\n| Acme Corp | Summit | 55 |\n"
 	f := &RawFact{Subject: "Acme Corp", Predicate: "seat count", Value: "55", HasValue: true,
-		Quote: "| Acme Corp | Summit | 55 |", Start: strings.Index(page, "| Acme"), End: rlen(page) - 1}
+		Quote: "| Acme Corp | Summit | 55 |", Start: strings.Index(page, "| Acme"),
+		End: utf8.RuneCountInString(page) - 1}
 	if got := citeContext(page, Chunk{Text: page}, f, false); got != "table header: | Account | Plan | Seats |" {
 		t.Fatalf("table context %q", got)
 	}
@@ -76,7 +78,7 @@ func TestANumberIsGroundedHoweverItsThousandsAreWritten(t *testing.T) {
 	}{{"Acme zahlt 1.500.000 Euro.", "1500000", 0}, {"Acme pays 1,500,000 euros.", "1500000", 0},
 		{"Acme pays 1500000 euros.", "1.500.000", 0}, {"Acme pays 1.5 euros.", "15", 1}} {
 		_, dropped := ground(Chunk{Text: c.quote}, &Extraction{Facts: []*RawFact{{Subject: "Acme", Predicate: "pays",
-			Value: c.value, Quote: c.quote, End: rlen(c.quote)}}})
+			Value: c.value, Quote: c.quote, End: utf8.RuneCountInString(c.quote)}}})
 		if dropped != c.dropped {
 			t.Errorf("%s from %q: %d dropped", c.value, c.quote, dropped)
 		}

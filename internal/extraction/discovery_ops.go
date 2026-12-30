@@ -10,7 +10,9 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
 )
 
@@ -21,15 +23,6 @@ func opConf(n int, defined bool, base float64) float64 {
 		c += 0.2
 	}
 	return min(0.97, c)
-}
-
-// strsAny turns strings into a JSON list.
-func strsAny(xs []string) []any {
-	out := make([]any, len(xs))
-	for i, x := range xs {
-		out[i] = x
-	}
-	return out
 }
 
 // opsBuilder collects the ops of a proposal.
@@ -122,7 +115,7 @@ func (d *Discovery) classOps(b *opsBuilder, o *registry.Ontology, k string, ids 
 		}
 		defined := c.definition != "" && !strings.Contains(c.definition, "mentioned in the sources")
 		b.emit(registry.Op{"op": "add_class", "id": ids[k], "label": c.label, "definition": c.definition,
-			"aliases": strsAny(names), "parent": parent, "examples": strsAny(d.examplesOf(c.inst))},
+			"aliases": basic.Anys(names), "parent": parent, "examples": basic.Anys(d.examplesOf(c.inst))},
 			opConf(n, defined, 0.45), n, c.ev)
 		return
 	}
@@ -152,10 +145,10 @@ func (d *Discovery) propOps(ctx context.Context, b *opsBuilder, o *registry.Onto
 		cur := o.Properties[p.bound]
 		known := strset{}
 		for _, x := range append([]string{cur.Label}, cur.Aliases...) {
-			known[PredKey(strings.TrimLeft(x, "~"))] = true
+			known[knowledge.PredKey(strings.TrimLeft(x, "~"))] = true
 		}
 		for _, al := range append([]string{p.label}, p.aliases...) {
-			k := PredKey(strings.TrimLeft(al, "~"))
+			k := knowledge.PredKey(strings.TrimLeft(al, "~"))
 			if known[k] {
 				continue
 			}
@@ -179,11 +172,11 @@ func (d *Discovery) propOps(ctx context.Context, b *opsBuilder, o *registry.Onto
 	}
 	pid := textutil.NewIDIn(ctx, "prp")
 	op := registry.Op{"op": "add_property", "id": pid, "kind": p.kind, "label": p.label, "definition": p.definition,
-		"aliases": strsAny(p.aliases), "domain": dom, "cardinality": p.cardinality, "range": p.datatype}
+		"aliases": basic.Anys(p.aliases), "domain": dom, "cardinality": p.cardinality, "range": p.datatype}
 	if p.kind == "object" {
 		op["range"] = rng
 	} else {
-		op["enum_values"] = strsAny(p.enumValues)
+		op["enum_values"] = basic.Anys(p.enumValues)
 	}
 	b.emit(op, opConf(n, false, 0.45), n, p.ev)
 	if p.kind == "data" && p.isKey {

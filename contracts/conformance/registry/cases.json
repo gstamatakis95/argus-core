@@ -20,7 +20,7 @@
   {
    "name": "no versions yet",
    "method": "GET",
-   "path": "/ontology/versions",
+   "path": "/ui/versions",
    "expect": {
     "json": [],
     "media_type": "application/json",
@@ -342,13 +342,19 @@
   {
    "name": "versions after seed",
    "method": "GET",
-   "path": "/ontology/versions",
+   "path": "/ui/versions",
    "expect": {
     "json": [
      {
+      "author": "George",
       "changeset_id": "<id:1>",
       "created_at": "<ts>",
+      "kind": "human",
+      "method": null,
       "ops": 9,
+      "previous": "0.0.0",
+      "rationale": "seed",
+      "status": "accepted",
       "version": "0.1.0"
      }
     ],
@@ -675,26 +681,44 @@
   {
    "name": "versions after edits",
    "method": "GET",
-   "path": "/ontology/versions",
+   "path": "/ui/versions",
    "expect": {
     "json": [
      {
-      "changeset_id": "<id:1>",
+      "author": "George",
+      "changeset_id": "<id:12>",
       "created_at": "<ts>",
-      "ops": 9,
-      "version": "0.1.0"
+      "kind": "human",
+      "method": null,
+      "ops": 1,
+      "previous": "0.2.0",
+      "rationale": "",
+      "status": "accepted",
+      "version": "1.0.0"
      },
      {
+      "author": "George",
       "changeset_id": "<id:11>",
       "created_at": "<ts>",
+      "kind": "human",
+      "method": null,
       "ops": 5,
+      "previous": "0.1.0",
+      "rationale": "",
+      "status": "accepted",
       "version": "0.2.0"
      },
      {
-      "changeset_id": "<id:12>",
+      "author": "George",
+      "changeset_id": "<id:1>",
       "created_at": "<ts>",
-      "ops": 1,
-      "version": "1.0.0"
+      "kind": "human",
+      "method": null,
+      "ops": 9,
+      "previous": "0.0.0",
+      "rationale": "seed",
+      "status": "accepted",
+      "version": "0.1.0"
      }
     ],
     "media_type": "application/json",
@@ -1313,7 +1337,7 @@
    },
    "expect": {
     "json": {
-     "detail": "not found: 'unknown ontology version 9.9.9'"
+     "detail": "unknown ontology version 9.9.9"
     },
     "media_type": "application/json",
     "status": 404
@@ -1680,7 +1704,7 @@
   {
    "name": "change sets",
    "method": "GET",
-   "path": "/changesets",
+   "path": "/ui/changesets",
    "expect": {
     "json": [
      {
@@ -1690,12 +1714,13 @@
       "decided_at": "<ts>",
       "id": "<id:22>",
       "kind": "human",
-      "namespace": "default",
+      "method": null,
+      "op_count": 1,
+      "ops": {
+       "accepted": 1
+      },
       "rationale": "pin",
-      "run_id": null,
-      "stats": null,
       "status": "accepted",
-      "tenant": "default",
       "version_after": "3.0.1"
      },
      {
@@ -1705,12 +1730,13 @@
       "decided_at": "<ts>",
       "id": "<id:21>",
       "kind": "human",
-      "namespace": "default",
+      "method": null,
+      "op_count": 2,
+      "ops": {
+       "accepted": 2
+      },
       "rationale": "",
-      "run_id": null,
-      "stats": null,
       "status": "accepted",
-      "tenant": "default",
       "version_after": "3.0.0"
      },
      {
@@ -1720,12 +1746,13 @@
       "decided_at": "<ts>",
       "id": "<id:20>",
       "kind": "human",
-      "namespace": "default",
+      "method": null,
+      "op_count": 1,
+      "ops": {
+       "accepted": 1
+      },
       "rationale": "",
-      "run_id": null,
-      "stats": null,
       "status": "accepted",
-      "tenant": "default",
       "version_after": "2.0.0"
      },
      {
@@ -1735,12 +1762,13 @@
       "decided_at": "<ts>",
       "id": "<id:19>",
       "kind": "human",
-      "namespace": "default",
+      "method": null,
+      "op_count": 1,
+      "ops": {
+       "accepted": 1
+      },
       "rationale": "",
-      "run_id": null,
-      "stats": null,
       "status": "accepted",
-      "tenant": "default",
       "version_after": "1.0.1"
      },
      {
@@ -1750,12 +1778,13 @@
       "decided_at": "<ts>",
       "id": "<id:18>",
       "kind": "human",
-      "namespace": "default",
+      "method": null,
+      "op_count": 1,
+      "ops": {
+       "skipped": 1
+      },
       "rationale": "",
-      "run_id": null,
-      "stats": null,
       "status": "rejected",
-      "tenant": "default",
       "version_after": null
      },
      {
@@ -1765,12 +1794,13 @@
       "decided_at": "<ts>",
       "id": "<id:17>",
       "kind": "human",
-      "namespace": "default",
+      "method": null,
+      "op_count": 1,
+      "ops": {
+       "skipped": 1
+      },
       "rationale": "",
-      "run_id": null,
-      "stats": null,
       "status": "rejected",
-      "tenant": "default",
       "version_after": null
      },
      {
@@ -1780,12 +1810,13 @@
       "decided_at": "<ts>",
       "id": "<id:16>",
       "kind": "human",
-      "namespace": "default",
+      "method": null,
+      "op_count": 1,
+      "ops": {
+       "skipped": 1
+      },
       "rationale": "",
-      "run_id": null,
-      "stats": null,
       "status": "rejected",
-      "tenant": "default",
       "version_after": null
      },
      {
@@ -1795,12 +1826,13 @@
       "decided_at": "<ts>",
       "id": "<id:15>",
       "kind": "human",
-      "namespace": "default",
+      "method": null,
+      "op_count": 1,
+      "ops": {
+       "skipped": 1
+      },
       "rationale": "",
-      "run_id": null,
-      "stats": null,
       "status": "rejected",
-      "tenant": "default",
       "version_after": null
      },
      {
@@ -1810,12 +1842,13 @@
       "decided_at": "<ts>",
       "id": "<id:14>",
       "kind": "human",
-      "namespace": "default",
+      "method": null,
+      "op_count": 1,
+      "ops": {
+       "skipped": 1
+      },
       "rationale": "",
-      "run_id": null,
-      "stats": null,
       "status": "rejected",
-      "tenant": "default",
       "version_after": null
      },
      {
@@ -1825,12 +1858,13 @@
       "decided_at": "<ts>",
       "id": "<id:13>",
       "kind": "human",
-      "namespace": "default",
+      "method": null,
+      "op_count": 1,
+      "ops": {
+       "skipped": 1
+      },
       "rationale": "",
-      "run_id": null,
-      "stats": null,
       "status": "rejected",
-      "tenant": "default",
       "version_after": null
      },
      {
@@ -1840,12 +1874,13 @@
       "decided_at": "<ts>",
       "id": "<id:12>",
       "kind": "human",
-      "namespace": "default",
+      "method": null,
+      "op_count": 1,
+      "ops": {
+       "accepted": 1
+      },
       "rationale": "",
-      "run_id": null,
-      "stats": null,
       "status": "accepted",
-      "tenant": "default",
       "version_after": "1.0.0"
      },
      {
@@ -1855,12 +1890,13 @@
       "decided_at": "<ts>",
       "id": "<id:11>",
       "kind": "human",
-      "namespace": "default",
+      "method": null,
+      "op_count": 5,
+      "ops": {
+       "accepted": 5
+      },
       "rationale": "",
-      "run_id": null,
-      "stats": null,
       "status": "accepted",
-      "tenant": "default",
       "version_after": "0.2.0"
      },
      {
@@ -1870,12 +1906,13 @@
       "decided_at": "<ts>",
       "id": "<id:1>",
       "kind": "human",
-      "namespace": "default",
+      "method": null,
+      "op_count": 9,
+      "ops": {
+       "accepted": 9
+      },
       "rationale": "seed",
-      "run_id": null,
-      "stats": null,
       "status": "accepted",
-      "tenant": "default",
       "version_after": "0.1.0"
      }
     ],
@@ -2385,56 +2422,104 @@
   {
    "name": "versions at the end",
    "method": "GET",
-   "path": "/ontology/versions",
+   "path": "/ui/versions",
    "expect": {
     "json": [
      {
-      "changeset_id": "<id:1>",
+      "author": "George",
+      "changeset_id": "<id:23>",
       "created_at": "<ts>",
-      "ops": 9,
-      "version": "0.1.0"
-     },
-     {
-      "changeset_id": "<id:11>",
-      "created_at": "<ts>",
-      "ops": 5,
-      "version": "0.2.0"
-     },
-     {
-      "changeset_id": "<id:12>",
-      "created_at": "<ts>",
+      "kind": "revert",
+      "method": null,
       "ops": 1,
-      "version": "1.0.0"
+      "previous": "3.0.1",
+      "rationale": "Revert <id:22>",
+      "status": "accepted",
+      "version": "3.0.2"
      },
      {
-      "changeset_id": "<id:19>",
-      "created_at": "<ts>",
-      "ops": 1,
-      "version": "1.0.1"
-     },
-     {
-      "changeset_id": "<id:20>",
-      "created_at": "<ts>",
-      "ops": 1,
-      "version": "2.0.0"
-     },
-     {
-      "changeset_id": "<id:21>",
-      "created_at": "<ts>",
-      "ops": 2,
-      "version": "3.0.0"
-     },
-     {
+      "author": "reviewer",
       "changeset_id": "<id:22>",
       "created_at": "<ts>",
+      "kind": "human",
+      "method": null,
       "ops": 1,
+      "previous": "3.0.0",
+      "rationale": "pin",
+      "status": "reverted",
       "version": "3.0.1"
      },
      {
-      "changeset_id": "<id:23>",
+      "author": "George",
+      "changeset_id": "<id:21>",
       "created_at": "<ts>",
+      "kind": "human",
+      "method": null,
+      "ops": 2,
+      "previous": "2.0.0",
+      "rationale": "",
+      "status": "accepted",
+      "version": "3.0.0"
+     },
+     {
+      "author": "George",
+      "changeset_id": "<id:20>",
+      "created_at": "<ts>",
+      "kind": "human",
+      "method": null,
       "ops": 1,
-      "version": "3.0.2"
+      "previous": "1.0.1",
+      "rationale": "",
+      "status": "accepted",
+      "version": "2.0.0"
+     },
+     {
+      "author": "George",
+      "changeset_id": "<id:19>",
+      "created_at": "<ts>",
+      "kind": "human",
+      "method": null,
+      "ops": 1,
+      "previous": "1.0.0",
+      "rationale": "",
+      "status": "accepted",
+      "version": "1.0.1"
+     },
+     {
+      "author": "George",
+      "changeset_id": "<id:12>",
+      "created_at": "<ts>",
+      "kind": "human",
+      "method": null,
+      "ops": 1,
+      "previous": "0.2.0",
+      "rationale": "",
+      "status": "accepted",
+      "version": "1.0.0"
+     },
+     {
+      "author": "George",
+      "changeset_id": "<id:11>",
+      "created_at": "<ts>",
+      "kind": "human",
+      "method": null,
+      "ops": 5,
+      "previous": "0.1.0",
+      "rationale": "",
+      "status": "accepted",
+      "version": "0.2.0"
+     },
+     {
+      "author": "George",
+      "changeset_id": "<id:1>",
+      "created_at": "<ts>",
+      "kind": "human",
+      "method": null,
+      "ops": 9,
+      "previous": "0.0.0",
+      "rationale": "seed",
+      "status": "accepted",
+      "version": "0.1.0"
      }
     ],
     "media_type": "application/json",

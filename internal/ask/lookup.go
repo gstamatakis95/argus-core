@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/factview"
 
@@ -141,7 +142,7 @@ func (r *run) unanchored(point bool) error {
 	var err error
 	switch {
 	case r.tx == "" && r.vAt == "" && !r.period:
-		pool, err = r.foundFacts(r.q, atMost(r.req.MaxFacts, maxCited), nil, r.when())
+		pool, err = r.foundFacts(r.q, basic.LimitOr(r.req.MaxFacts, maxCited), nil, r.when())
 	case point:
 		pool, err = r.rd.facts(r.ctx, r.vAt, r.tx, "live", mostRead, search.FactQuery{})
 	default:
@@ -157,7 +158,7 @@ func (r *run) unanchored(point bool) error {
 		pool = r.inScope(pool)
 	}
 	for _, f := range pool {
-		if overlaps(r.kw, factWords(f)) {
+		if basic.Overlap(r.kw, factWords(f)) {
 			r.cand = append(r.cand, f)
 		}
 	}
@@ -493,10 +494,10 @@ func away(f Fact, pivot time.Time) int {
 	}
 	da, db := int(math.Pow10(6)), int(math.Pow10(6))
 	if a != "" {
-		da = abs(int(pivot.Sub(lo).Hours() / 24))
+		da = basic.Abs(int(pivot.Sub(lo).Hours() / 24))
 	}
 	if b != "" {
-		db = abs(int(pivot.Sub(hi).Hours() / 24))
+		db = basic.Abs(int(pivot.Sub(hi).Hours() / 24))
 	}
 	return min(da, db)
 }
@@ -590,7 +591,7 @@ func (r *run) withoutFacts() (*Answer, error) {
 	r.status, r.shown = statusNone, true
 	r.lines = append(r.lines, "Facts were left out of this answer, as asked.")
 	if yes(r.req.Passages, true) {
-		hits, _, err := r.foundPassages(r.q, atMost(r.req.MaxPassages, fewPassages), r.when())
+		hits, _, err := r.foundPassages(r.q, basic.LimitOr(r.req.MaxPassages, fewPassages), r.when())
 		if err != nil {
 			return nil, err
 		}
@@ -612,13 +613,13 @@ func (r *run) passages(why string) error {
 		return nil
 	}
 	rs, err := r.search(search.Request{Q: r.q, Kinds: []string{"chunks"},
-		Limit: atMost(r.req.MaxPassages, fewPassages), When: r.when()}, "passages")
+		Limit: basic.LimitOr(r.req.MaxPassages, fewPassages), When: r.when()}, "passages")
 	if err != nil {
 		return err
 	}
 	var hits []map[string]any
 	for _, x := range rs {
-		low := strings.ToLower(s(x["text"]))
+		low := strings.ToLower(loose.String(x["text"]))
 		if slices.ContainsFunc(r.u.Keywords, func(k string) bool { return strings.Contains(low, k) }) {
 			hits = append(hits, x)
 		}
@@ -700,7 +701,7 @@ func (r *run) count() (*Answer, error) {
 		end = "."
 	}
 	r.lines = append(r.lines, fmt.Sprintf("**%d** %s%s match%s%s%s", len(order), what, pl, es, r.scope, end))
-	most := atMost(r.req.MaxFacts, maxCited)
+	most := basic.LimitOr(r.req.MaxFacts, maxCited)
 	for _, id := range order[:min(most, len(order))] {
 		f := first[id]
 		r.lines = append(r.lines, fmt.Sprintf("- %s [%d]%s.", sentence(f, r.past), r.cites.n(f, "answer"),
@@ -743,7 +744,7 @@ func (r *run) history() (*Answer, error) {
 		}
 		r.lines = append(r.lines, fmt.Sprintf("%s on record%s%s:", what, forName, scopeWords(v, r.known)))
 	}
-	most := atMost(r.req.MaxFacts, maxHistory)
+	most := basic.LimitOr(r.req.MaxFacts, maxHistory)
 	for _, f := range hist[:min(most, len(hist))] {
 		vt := string(f.ValidTo)
 		tail := periodTail(f)
@@ -766,7 +767,7 @@ func (r *run) history() (*Answer, error) {
 
 // lookup answers with what holds at the point.
 func (r *run) lookup() (*Answer, error) {
-	shown := r.cand[:min(atMost(r.req.MaxFacts, maxCited), len(r.cand))]
+	shown := r.cand[:min(basic.LimitOr(r.req.MaxFacts, maxCited), len(r.cand))]
 	switch {
 	case len(r.pids) == 0 && len(r.u.Entities) == 1 && len(r.u.Classes) == 0:
 		r.lines = append(r.lines, fmt.Sprintf("This is what is on record about **%s**%s:", r.subjName(),

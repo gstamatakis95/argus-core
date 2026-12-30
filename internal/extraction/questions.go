@@ -8,6 +8,7 @@ import (
 	"context"
 	"strings"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/prompts"
 )
 
@@ -17,7 +18,7 @@ func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
 // questionsPart is the part of the message with the questions that a chunk answers. It is empty when the step is off or
 // the model gave none, and the facts are then read as ever.
 func (b *Model) questionsPart(ctx context.Context, ch Chunk, docCtx map[string]any) (string, error) {
-	if !b.cfg.Questions || !on(ctx, "questions") {
+	if !b.cfg.Questions || !settings.LLMOn(ctx, "questions") {
 		return "", nil
 	}
 	data, err := b.call(ctx, "questions", stepPrompt(ctx, "questions").System,

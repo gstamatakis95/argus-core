@@ -10,11 +10,11 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"google.golang.org/protobuf/types/known/timestamppb"
-
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/answertests/v1"
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
@@ -32,16 +32,6 @@ const (
 	maxRows       = 20000 // characters in all
 )
 
-// stamp reads a stored time as a message field, nil when there is none.
-func stamp(v any) *timestamppb.Timestamp {
-	s, _ := v.(string)
-	t, err := time.Parse(time.RFC3339Nano, s)
-	if err != nil {
-		return nil
-	}
-	return timestamppb.New(t)
-}
-
 // datasetOf reads a dataset row.
 func datasetOf(r store.Row) *pb.Dataset {
 	kind := commonv1.AuthorKind_AUTHOR_KIND_HUMAN
@@ -49,14 +39,14 @@ func datasetOf(r store.Row) *pb.Dataset {
 		kind = commonv1.AuthorKind_AUTHOR_KIND_AGENT
 	}
 	return &pb.Dataset{Id: store.Str(r, "id"), Name: store.Str(r, "name"), Description: store.Str(r, "description"),
-		CreatedAt: stamp(r["created_at"]), By: &commonv1.Author{Kind: kind, Id: store.Str(r, "author")}}
+		CreatedAt: bitemporal.Stamp(r["created_at"]), By: &commonv1.Author{Kind: kind, Id: store.Str(r, "author")}}
 }
 
-// dataset reads a dataset's row, or errNotFound.
+// dataset reads a dataset's row, or fault.ErrNotFound.
 func dataset(ctx context.Context, st *store.Store, id string) (store.Row, error) {
 	r, err := st.Get(ctx, datasets, id)
 	if err == nil && r == nil {
-		err = refuse(errNotFound, "there is no dataset %s", id)
+		err = fault.NotFound("there is no dataset %s", id)
 	}
 	return r, err
 }
@@ -65,7 +55,7 @@ func dataset(ctx context.Context, st *store.Store, id string) (store.Row, error)
 func (s *Service) PutDataset(ctx context.Context, tenant string, d *pb.Dataset) (*pb.Dataset, error) {
 	name, about := strings.TrimSpace(d.GetName()), strings.TrimSpace(d.GetDescription())
 	if name == "" || utf8.RuneCountInString(name) > maxName || utf8.RuneCountInString(about) > maxExpected {
-		return nil, refuse(ErrInvalid, "a dataset needs a name of at most %d characters", maxName)
+		return nil, fault.Invalid("a dataset needs a name of at most %d characters", maxName)
 	}
 	ctx, st, err := s.home(ctx, tenant)
 	if err != nil {
@@ -76,7 +66,7 @@ func (s *Service) PutDataset(ctx context.Context, tenant string, d *pb.Dataset) 
 	if id != "" {
 		n, err := st.Update(ctx, datasets, expr.Eq("id", id), "", vals)
 		if err == nil && n == 0 {
-			err = refuse(errNotFound, "there is no dataset %s", id)
+			err = fault.NotFound("there is no dataset %s", id)
 		}
 		if err != nil {
 			return nil, err
@@ -187,7 +177,7 @@ func wholly(ctx context.Context, st *store.Store, v *sight, id string) error {
 		}
 		for _, r := range rows {
 			if ok, err := v.may(ctx, store.Str(r, x.col)); err != nil || !ok {
-				return errors.Join(err, refuse(errForbidden, "the dataset has %s about a namespace you may not ask "+
+				return errors.Join(err, fault.Forbidden("the dataset has %s about a namespace you may not ask "+
 					"in, so you cannot delete it", x.t.Name))
 			}
 		}
@@ -198,11 +188,11 @@ func wholly(ctx context.Context, st *store.Store, v *sight, id string) error {
 // questionOf reads a question row.
 func questionOf(r store.Row) (*pb.Question, error) {
 	q := &pb.Question{}
-	if err := fromJSON(r["body"], q); err != nil {
+	if err := store.FromJSON(r["body"], q); err != nil {
 		return nil, err
 	}
 	q.Id, q.DatasetId, q.About = store.Str(r, "id"), store.Str(r, "dataset_id"), store.Str(r, "about")
-	q.CreatedAt = stamp(r["created_at"])
+	q.CreatedAt = bitemporal.Stamp(r["created_at"])
 	return q, nil
 }
 
@@ -243,15 +233,15 @@ func (s *Service) Questions(ctx context.Context, tenant, id string) (out []*pb.Q
 func (s *Service) PutQuestions(ctx context.Context, tenant, id string, qs []*pb.Question, by *commonv1.Author) (
 	[]*pb.Question, error) {
 	if len(qs) == 0 {
-		return nil, refuse(ErrInvalid, "there is no question to save")
+		return nil, fault.Invalid("there is no question to save")
 	}
 	v := sees(tenant)
 	for i, q := range qs {
 		if err := tidy(q); err != nil {
-			return nil, refuse(ErrInvalid, "question %d: %s", i+1, err.Error())
+			return nil, fault.Invalid("question %d: %s", i+1, err.Error())
 		}
 		if ok, err := v.may(ctx, q.About); err != nil || !ok {
-			return nil, errors.Join(err, refuse(errForbidden, "question %d: you may not ask in %s", i+1, q.About))
+			return nil, errors.Join(err, fault.Forbidden("question %d: you may not ask in %s", i+1, q.About))
 		}
 	}
 	ctx, st, err := s.home(ctx, tenant)
@@ -282,7 +272,7 @@ func save(ctx context.Context, st *store.Store, v *sight, id string, had []store
 	var made []*pb.Question
 	for _, q := range qs {
 		q.DatasetId = id
-		body, err := toJSON(q)
+		body, err := store.ToJSON(q)
 		if err != nil {
 			return err
 		}
@@ -295,21 +285,21 @@ func save(ctx context.Context, st *store.Store, v *sight, id string, had []store
 		}
 		was := old[q.Id]
 		if ok, err := v.may(ctx, store.Str(was, "about")); err != nil || !ok || was == nil {
-			return errors.Join(err, refuse(errNotFound, "there is no question %s in this dataset", q.Id))
+			return errors.Join(err, fault.NotFound("there is no question %s in this dataset", q.Id))
 		}
-		q.CreatedAt = stamp(was["created_at"])
+		q.CreatedAt = bitemporal.Stamp(was["created_at"])
 		if _, err := st.Update(ctx, questions, expr.Eq("id", q.Id), "", vals); err != nil {
 			return err
 		}
 	}
 	if len(had)+len(fresh) > maxQuestions {
-		return refuse(ErrInvalid, "a dataset holds at most %d questions", maxQuestions)
+		return fault.Invalid("a dataset holds at most %d questions", maxQuestions)
 	}
 	if err := st.InsertMany(ctx, questions, fresh); err != nil {
 		return err
 	}
 	for i, r := range fresh {
-		made[i].Id, made[i].CreatedAt = store.Str(r, "id"), stamp(r["created_at"])
+		made[i].Id, made[i].CreatedAt = store.Str(r, "id"), bitemporal.Stamp(r["created_at"])
 	}
 	return nil
 }
@@ -323,7 +313,7 @@ func (s *Service) DeleteQuestions(ctx context.Context, tenant, id string, ids []
 	}
 	for _, x := range ids {
 		if !slices.ContainsFunc(seen, func(q *pb.Question) bool { return q.Id == x }) {
-			return 0, refuse(errNotFound, "there is no question %s in this dataset", x)
+			return 0, fault.NotFound("there is no question %s in this dataset", x)
 		}
 	}
 	if len(ids) == 0 {
@@ -341,16 +331,16 @@ func tidy(q *pb.Question) error {
 	q.AsOf = strings.TrimSpace(q.AsOf)
 	q.Tags = trimmed(q.Tags)
 	if strings.TrimSpace(q.Text) == "" || utf8.RuneCountInString(q.Text) > maxText {
-		return refuse(ErrInvalid, "the text has 1 to %d characters", maxText)
+		return fault.Invalid("the text has 1 to %d characters", maxText)
 	}
 	if _, err := time.Parse(time.DateOnly, q.AsOf); q.AsOf != "" && err != nil {
-		return refuse(ErrInvalid, "as_of is a day such as 2026-03-01, not %q", q.AsOf)
+		return fault.Invalid("as_of is a day such as 2026-03-01, not %q", q.AsOf)
 	}
 	if _, err := scope.New("default", q.About); q.About != "" && err != nil {
 		return err
 	}
 	if len(q.Tags) > maxTags || slices.ContainsFunc(q.Tags, long) {
-		return refuse(ErrInvalid, "at most %d tags of %d characters", maxTags, maxText)
+		return fault.Invalid("at most %d tags of %d characters", maxTags, maxText)
 	}
 	if q.Checks == nil {
 		q.Checks = &pb.Checks{}
@@ -366,10 +356,10 @@ func tidyFacts(fs []*pb.Fact) error {
 	for _, f := range fs {
 		f.Subject, f.Property = strings.TrimSpace(f.Subject), strings.TrimSpace(f.Property)
 		if f.Value = strings.TrimSpace(f.Value); f.Value == "" {
-			return refuse(ErrInvalid, "an expected fact needs a value")
+			return fault.Invalid("an expected fact needs a value")
 		}
 		if long(f.Subject) || long(f.Property) || long(f.Value) {
-			return refuse(ErrInvalid, "each part of a fact has at most %d characters", maxText)
+			return fault.Invalid("each part of a fact has at most %d characters", maxText)
 		}
 	}
 	return nil
@@ -379,7 +369,7 @@ func tidyFacts(fs []*pb.Fact) error {
 func tidyQuery(q *pb.Sparql) error {
 	if utf8.RuneCountInString(q.GetQuery()) > maxQuery ||
 		utf8.RuneCountInString(strings.Join(q.GetRows(), "")) > maxRows {
-		return refuse(ErrInvalid, "a query has at most %d characters and its rows %d", maxQuery, maxRows)
+		return fault.Invalid("a query has at most %d characters and its rows %d", maxQuery, maxRows)
 	}
 	return nil
 }
@@ -407,17 +397,17 @@ func tidyChecks(c *pb.Checks) error {
 func checkExpected(c *pb.Checks) error {
 	expects := c.Answer != "" || len(c.Statements) > 0 || len(c.Facts) > 0
 	if c.Unknown && expects {
-		return refuse(ErrInvalid, "a question argus should not be able to answer cannot expect an answer too")
+		return fault.Invalid("a question argus should not be able to answer cannot expect an answer too")
 	}
 	if !expects && !c.Unknown && c.Sparql == nil {
-		return refuse(ErrInvalid, "it needs a check: an expected answer, a statement, a fact, a query, or that "+
+		return fault.Invalid("it needs a check: an expected answer, a statement, a fact, a query, or that " +
 			"argus should not know")
 	}
 	if len(c.Statements) > maxStatements || len(c.Facts) > maxFacts {
-		return refuse(ErrInvalid, "at most %d statements and %d facts", maxStatements, maxFacts)
+		return fault.Invalid("at most %d statements and %d facts", maxStatements, maxFacts)
 	}
 	if utf8.RuneCountInString(c.Answer+strings.Join(c.Statements, "")) > maxExpected {
-		return refuse(ErrInvalid, "what is expected has at most %d characters", maxExpected)
+		return fault.Invalid("what is expected has at most %d characters", maxExpected)
 	}
 	return nil
 }

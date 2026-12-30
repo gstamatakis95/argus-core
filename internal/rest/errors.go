@@ -1,80 +1,35 @@
-// How domain errors become HTTP answers: an unknown id is 404 "not found: 'id'", a refused schema op 409, a request
-// that cannot be done as asked 400, a forbidden one 403.
+// How errors become HTTP answers: the kind of a refusal decides the status, and its message is the detail.
 
 package rest
 
 import (
 	"errors"
 	"net/http"
-	"strings"
 
 	"connectrpc.com/connect"
 
-	"github.com/gstamatakis95/argus-knowledge-base/internal/alerts"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/align"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/extraction"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/ingest"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/review"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/search"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 )
-
-// notFoundErrs are the domains' not-found sentinels.
-var notFoundErrs = []error{knowledge.ErrNotFound, review.ErrNotFound, ingest.ErrNotFound, extraction.ErrNotFound,
-	alerts.ErrNotFound}
-
-// invalidErrs are the domains' invalid-request sentinels.
-var invalidErrs = []error{knowledge.ErrInvalid, review.ErrInvalid, ingest.ErrInvalid, alerts.ErrInvalid,
-	search.ErrInvalid, extraction.ErrNoOntology, ingest.ErrTooLarge, store.ErrReadOnlyView}
 
 // serverFault is all that a caller reads of an error nobody foresaw, which may quote the database. The log has the
 // error, under the id of the request.
 const serverFault = "something went wrong on the server"
 
+// statuses are the statuses of the kinds of refusals.
+var statuses = map[error]int{fault.ErrNotFound: http.StatusNotFound, fault.ErrInvalid: http.StatusBadRequest,
+	fault.ErrForbidden: http.StatusForbidden, fault.ErrConflict: http.StatusConflict,
+	fault.ErrTooLarge: http.StatusRequestEntityTooLarge, fault.ErrUnavailable: http.StatusServiceUnavailable}
+
 // classify maps an error to its status and detail.
 func classify(err error) (int, string) {
-	var he *httpError
-	var ke *registry.KeyError
-	var oe *registry.OpError
-	var ake *align.KeyError
-	var ave *align.ValueError
-	var ce *connect.Error
-	switch {
-	case errors.As(err, &he):
+	if he, ok := errors.AsType[*httpError](err); ok {
 		return he.status, he.msg
-	case errors.As(err, &ke):
-		return http.StatusNotFound, "not found: " + ke.Error()
-	case errors.As(err, &oe):
-		return http.StatusConflict, oe.Error()
-	case errors.As(err, &ake):
-		return http.StatusNotFound, ake.Error()
-	case errors.As(err, &ave):
-		return http.StatusBadRequest, ave.Error()
-	case errors.Is(err, review.ErrForbidden):
-		return http.StatusForbidden, strings.TrimPrefix(err.Error(), "forbidden: ")
-	case errors.As(err, &ce):
+	}
+	if ce, ok := errors.AsType[*connect.Error](err); ok {
 		return connectAnswer(ce)
 	}
-	return sentinel(err)
-}
-
-// sentinel maps the not-found and invalid sentinels, anything else is a server error.
-func sentinel(err error) (int, string) {
-	for _, s := range notFoundErrs {
-		if errors.Is(err, s) {
-			id := strings.TrimPrefix(err.Error(), "not found: ")
-			if id == "not found" {
-				return http.StatusNotFound, "not found"
-			}
-			return http.StatusNotFound, "not found: '" + id + "'"
-		}
-	}
-	for _, s := range invalidErrs {
-		if errors.Is(err, s) {
-			return http.StatusBadRequest, strings.TrimPrefix(err.Error(), "invalid: ")
-		}
+	if code, ok := statuses[fault.KindOf(err)]; ok {
+		return code, err.Error()
 	}
 	return http.StatusInternalServerError, serverFault
 }

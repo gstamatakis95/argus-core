@@ -15,6 +15,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals"
 	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/pipeline"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/extraction"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
@@ -117,7 +118,7 @@ func (d seeder) backdated(ctx context.Context) error {
 	}
 	from := at
 	for _, c := range calls {
-		at = maxTime(morningAfter(c.Date, 1), at.Add(time.Hour))
+		at = basic.Later(morningAfter(c.Date, 1), at.Add(time.Hour))
 		cctx := store.Backdated(ctx, "replay", bitemporal.Micros(at))
 		if err := d.readCall(cctx, c.Ref, c.Date, "Dana Agent", "agent", c.Text); err != nil {
 			return err
@@ -130,14 +131,6 @@ func (d seeder) backdated(ctx context.Context) error {
 	d.o.Log("%d dated calls, learned between %s and %s, with %d versions on record", len(calls),
 		from.Format(time.DateOnly), at.Format(time.DateOnly), n)
 	return err
-}
-
-// maxTime is the later of two times.
-func maxTime(a, b time.Time) time.Time {
-	if a.After(b) {
-		return a
-	}
-	return b
 }
 
 // versionCount counts the versions on record in the knowledge domain.

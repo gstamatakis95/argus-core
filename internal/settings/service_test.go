@@ -17,6 +17,7 @@ import (
 	settingsv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/settings/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/dbtest"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 )
@@ -96,7 +97,7 @@ func TestEffectiveLayersAndCache(t *testing.T) {
 	}
 	_, err := s.Effective(ctx, connect.NewRequest(&settingsv1.EffectiveRequest{Scope: sc,
 		Overrides: &settingsv1.Settings{Review: &settingsv1.Review{Mode: new("nope")}}}))
-	if connect.CodeOf(err) != connect.CodeInvalidArgument {
+	if rpc.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Fatalf("bad overrides: %v", err)
 	}
 }

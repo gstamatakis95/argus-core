@@ -12,9 +12,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/metrics"
 	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/pipeline"
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
@@ -321,7 +321,7 @@ func gated(m M, checks []kgate) M {
 			ok = v <= thr
 		}
 		ok = ok && has
-		passed += metrics.Int(ok)
+		passed += basic.Bit(ok)
 		hard = hard && (ok || !g.hard)
 		gates = append(gates, M{"gate": g.name, "key": g.key, "value": m[g.key], "threshold": g.cmp + " " + g.thr,
 			"hard": g.hard, "passed": ok})
@@ -343,7 +343,7 @@ func share(a, b int) float64 {
 	if b == 0 {
 		return 0
 	}
-	return metrics.Round(float64(a)/float64(b), 4)
+	return basic.Round(float64(a)/float64(b), 4)
 }
 
 // sortedPairs lists pairs in order, as sorted lists.
@@ -403,7 +403,7 @@ func scorePairs(m M, merged, suggested map[[2]string]bool, same func([2]string) 
 	count := func(ps map[[2]string]bool, f func([2]string) bool) int {
 		n := 0
 		for p := range ps {
-			n += metrics.Int(f(p))
+			n += basic.Bit(f(p))
 		}
 		return n
 	}
@@ -415,7 +415,7 @@ func scorePairs(m M, merged, suggested map[[2]string]bool, same func([2]string) 
 		case "merge":
 			trueDup[k] = true
 			strong++
-			strongHit += metrics.Int(merged[k])
+			strongHit += basic.Bit(merged[k])
 		case "find":
 			trueDup[k] = true
 		default:
@@ -428,7 +428,7 @@ func scorePairs(m M, merged, suggested map[[2]string]bool, same func([2]string) 
 	m["merge_recall_strong"] = share(strongHit, strong)
 	m["duplicate_recall"] = share(found, len(trueDup))
 	m["suggestion_precision"] = precision(count(suggested, same), len(suggested))
-	m["apart_respected"] = metrics.Round(1-float64(count(apart, func(p [2]string) bool { return merged[p] }))/
+	m["apart_respected"] = basic.Round(1-float64(count(apart, func(p [2]string) bool { return merged[p] }))/
 		float64(len(apart)), 4)
 	m["wrong_merges"] = sortedPairs(merged, func(p [2]string) bool { return !same(p) })
 	m["wrong_suggestions"] = sortedPairs(suggested, func(p [2]string) bool { return !same(p) })
@@ -525,10 +525,10 @@ func scoreRetired(m M, rows map[string]store.Row, asks map[string]bool, ids []st
 		isRet := store.Str(a, "status") == "superseded"
 		want, sh := should[ids[i]]
 		label := fmt.Sprintf("%s / %s (%s)", f.S, f.O, f.Status)
-		retired += metrics.Int(isRet)
-		hit += metrics.Int(isRet && sh)
-		dateOK += metrics.Int(isRet && sh && store.Str(a, "valid_to") == want)
-		locked += metrics.Int(isRet && store.Bool(a, "locked"))
+		retired += basic.Bit(isRet)
+		hit += basic.Bit(isRet && sh)
+		dateOK += basic.Bit(isRet && sh && store.Str(a, "valid_to") == want)
+		locked += basic.Bit(isRet && store.Bool(a, "locked"))
 		if isRet && !sh {
 			wrong = append(wrong, label)
 		}
@@ -538,7 +538,7 @@ func scoreRetired(m M, rows map[string]store.Row, asks map[string]bool, ids []st
 	}
 	askHit := 0
 	for id := range asks {
-		askHit += metrics.Int(wantAsk[id])
+		askHit += basic.Bit(wantAsk[id])
 	}
 	m["retired"], m["asked"] = retired, len(asks)
 	m["retire_precision"] = precision(hit, retired)
@@ -594,7 +594,7 @@ func (w *kworld) summaries(m M) error {
 		for _, s := range store.List(r, "sentences") {
 			sm, _ := s.(map[string]any)
 			n++
-			backed += metrics.Int(len(store.List(sm, "quotes")) > 0 && len(store.List(sm, "fact_ids")) > 0)
+			backed += basic.Bit(len(store.List(sm, "quotes")) > 0 && len(store.List(sm, "fact_ids")) > 0)
 			for _, id := range store.Strings(sm, "fact_ids") {
 				cited[store.Str(r, "entity_id")][id] = true
 			}
@@ -631,7 +631,7 @@ func (w *kworld) coverage(cited map[string]map[string]bool) (int, int, error) {
 		if err != nil {
 			return 0, 0, err
 		}
-		covered += metrics.Int(cited[store.Str(subj, "id")][store.Str(a, "id")])
+		covered += basic.Bit(cited[store.Str(subj, "id")][store.Str(a, "id")])
 	}
 	return covered, live, nil
 }
@@ -669,7 +669,7 @@ func (w *kworld) inventing(cur []store.Row) (any, int, error) {
 	admitted := 0
 	for _, s := range b.Sentences {
 		txt, _ := s["text"].(string)
-		admitted += metrics.Int(strings.Contains(txt, "churn") || strings.Contains(txt, "1999"))
+		admitted += basic.Bit(strings.Contains(txt, "churn") || strings.Contains(txt, "1999"))
 	}
 	return admitted, b.Dropped, nil
 }

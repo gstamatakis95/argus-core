@@ -12,6 +12,8 @@ import (
 	"strings"
 	"unicode"
 
+	"google.golang.org/protobuf/proto"
+
 	reasonerv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/reasoner/v1"
 	registryv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/registry/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rdf"
@@ -313,7 +315,7 @@ func (p *plan) separate(isNew map[string]bool) {
 // rename puts the final names into the statements. A name that is of no term of the document is built in.
 func (p *plan) rename() {
 	for i, st := range p.sts {
-		p.sts[i] = cloned(st)
+		p.sts[i] = proto.CloneOf(st)
 		_ = visit(p.sts[i], func(k reasonerv1.TermKind, name *string) error {
 			if n, ok := p.name[kindKey(k)][*name]; ok {
 				*name = n

@@ -14,6 +14,7 @@ import (
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/index"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
@@ -90,12 +91,12 @@ func (f namedFact) String() string {
 // fact names the ends, property and value of a version's data.
 func (l *labels) fact(d map[string]any) namedFact {
 	value := factview.Value(d)
-	if id := s(d["object_id"]); id != "" {
-		value = nullable(l.ent(id))
+	if id := loose.String(d["object_id"]); id != "" {
+		value = loose.NilIfBlank(l.ent(id))
 	}
-	return namedFact{ID: s(d["id"]), Subject: loose.Text(l.ent(s(d["subject_id"]))),
-		Property: l.prop(s(d["property_id"])),
-		Value:    value, AssertionStatus: s(d["assertion_status"]), State: s(d["status"])}
+	return namedFact{ID: loose.String(d["id"]), Subject: loose.Text(l.ent(loose.String(d["subject_id"]))),
+		Property: l.prop(loose.String(d["property_id"])),
+		Value:    value, AssertionStatus: loose.String(d["assertion_status"]), State: loose.String(d["status"])}
 }
 
 // changes answers what changed in our knowledge in the window of transaction time asked about.
@@ -121,8 +122,8 @@ func (r *run) changes() (*Answer, error) {
 		r.notes = append(r.notes, "More changed in this window than one answer can read, so the oldest changes are "+
 			"left out of it.")
 	}
-	r.rd.note(Read{"step": "versions learned", "tx_from": nullable(frm),
-		"tx_to": nullable(to), "found": len(vs)})
+	r.rd.note(Read{"step": "versions learned", "tx_from": loose.NilIfBlank(frm),
+		"tx_to": loose.NilIfBlank(to), "found": len(vs)})
 	label := known.Label
 	if r.known == nil {
 		label = "recently"
@@ -402,7 +403,7 @@ func barsOf(ln *lane, cited map[string]bool) []TimelineBar {
 	var bars []TimelineBar
 	for _, b := range ln.bars {
 		if usable[b.State] && (b.ValidFrom != "" || b.ValidTo != "") {
-			bars = append(bars, TimelineBar{ID: b.ID, Value: search.Text(b.Value), ValidFrom: b.ValidFrom,
+			bars = append(bars, TimelineBar{ID: b.ID, Value: index.Text(b.Value), ValidFrom: b.ValidFrom,
 				ValidTo: b.ValidTo, Stance: b.AssertionStatus, State: b.State, Cited: cited[b.ID]})
 		}
 	}
@@ -447,14 +448,15 @@ func (r *run) lanes(ctx context.Context, lab *labels, sid string) ([]*lane, erro
 		if !r.onLane(v, d, sid) {
 			continue
 		}
-		inverse := s(d["object_id"]) == sid && s(d["subject_id"]) != sid
-		k := s(d["property_id"])
+		inverse := loose.String(d["object_id"]) == sid && loose.String(d["subject_id"]) != sid
+		k := loose.String(d["property_id"])
 		if inverse {
 			k += "~"
 		}
 		ln := byKey[k]
 		if ln == nil {
-			ln = &lane{pid: s(d["property_id"]), label: lab.prop(s(d["property_id"])), inverse: inverse}
+			ln = &lane{pid: loose.String(d["property_id"]), label: lab.prop(loose.String(d["property_id"])),
+				inverse: inverse}
 			byKey[k] = ln
 			lanes = append(lanes, ln)
 		}
@@ -477,7 +479,8 @@ func (r *run) lanes(ctx context.Context, lab *labels, sid string) ([]*lane, erro
 
 // onLane tells whether a fact version is about the entity, believed at tx and not merged away.
 func (r *run) onLane(v store.Row, d map[string]any, sid string) bool {
-	if s(d["subject_id"]) != sid && s(d["object_id"]) != sid || s(d["status"]) == "merged" {
+	if loose.String(d["subject_id"]) != sid && loose.String(d["object_id"]) != sid ||
+		loose.String(d["status"]) == "merged" {
 		return false
 	}
 	txTo := store.Str(v, "tx_to")
@@ -491,7 +494,7 @@ func (r *run) onLane(v store.Row, d map[string]any, sid string) bool {
 func (ln *lane) add(v store.Row, f namedFact) {
 	value := f.Value
 	if ln.inverse {
-		value = nullable(string(f.Subject))
+		value = loose.NilIfBlank(string(f.Subject))
 	}
 	ln.bars = append(ln.bars, laneBar{ID: store.Str(v, "id"), ValidFrom: textOf(v, "valid_from"),
 		ValidTo: textOf(v, "valid_to"), TxFrom: store.Str(v, "tx_from"), Value: value, State: f.State,

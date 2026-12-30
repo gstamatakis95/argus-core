@@ -13,7 +13,9 @@ import (
 
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/clusters/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/clusters/grouping"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/form"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
@@ -53,7 +55,7 @@ type sight struct {
 // see groups the documents of a scope the way a view asks for, and runs a piece of work on that.
 func (s *Service) see(ctx context.Context, sc scope.Scope, m *pb.View,
 	do func(ctx context.Context, x *sight) error) error {
-	ctx, st, err := s.in(ctx, sc)
+	ctx, st, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return err
 	}
@@ -154,14 +156,14 @@ func (s *Service) All(ctx context.Context, sc scope.Scope, v *pb.View) (*pb.Clus
 // all writes every topic with its patterns.
 func (x *sight) all(ctx context.Context) (*pb.Clusters, error) {
 	g := x.g
-	out := &pb.Clusters{Documents: count(x.c.count()), LeftOut: count(max(0, x.current-len(x.whole.at))),
-		AllDocuments:    count(x.whole.count()),
-		SuggestedTopics: count(g.suggested), CanReadMeaning: x.model != "", Reading: x.reading,
+	out := &pb.Clusters{Documents: basic.Int32(x.c.count()), LeftOut: basic.Int32(max(0, x.current-len(x.whole.at))),
+		AllDocuments:    basic.Int32(x.whole.count()),
+		SuggestedTopics: basic.Int32(g.suggested), CanReadMeaning: x.model != "", Reading: x.reading,
 		View: g.message(), CanName: x.s.canName(ctx)}
 	inTopic, lists := make([]*pb.Topic, len(g.topics)), []int{}
 	var topics, patterns mean
 	for t, d := range g.topics {
-		inTopic[t] = &pb.Topic{Id: x.topicID(t), Words: g.words[t], Documents: count(d.Texts),
+		inTopic[t] = &pb.Topic{Id: x.topicID(t), Words: g.words[t], Documents: basic.Int32(d.Texts),
 			Measures: measures(d.Measures), PinId: x.pinOf(pb.Kind_KIND_TOPIC, t)}
 		if d.Nearest >= 0 {
 			inTopic[t].NearestId = x.topicID(d.Nearest)
@@ -173,8 +175,8 @@ func (x *sight) all(ctx context.Context) (*pb.Clusters, error) {
 		t := inTopic[g.topicOf[i]]
 		switch {
 		case p.Texts < g.minSize:
-			t.Loose += count(p.Texts)
-			out.Loose += count(p.Texts)
+			t.Loose += basic.Int32(p.Texts)
+			out.Loose += basic.Int32(p.Texts)
 			continue
 		case len(t.Patterns) == mostPatterns:
 			t.MorePatterns++
@@ -212,7 +214,7 @@ func (x *sight) all(ctx context.Context) (*pb.Clusters, error) {
 func (x *sight) label(out *pb.Clusters, topics []*pb.Topic) {
 	if v := x.g.view; x.from.given() {
 		l := x.whole.labels[labelsKey(v.by, v.of)]
-		out.OfName, out.Levels = l.tree.Name, count(l.levels(v.below()))
+		out.OfName, out.Levels = l.tree.Name, basic.Int32(l.levels(v.below()))
 	}
 	if v := x.g.inside; v.on {
 		l := x.whole.labels[labelsKey(v.by, v.of)]
@@ -226,7 +228,7 @@ func (x *sight) label(out *pb.Clusters, topics []*pb.Topic) {
 // pattern fills in a pattern.
 func (x *sight) pattern(to *pb.Pattern, i int, name string) {
 	p := x.g.patterns[i]
-	to.Id, to.Name, to.Documents, to.Measures = x.patternID(i), name, count(p.Texts), measures(p.Measures)
+	to.Id, to.Name, to.Documents, to.Measures = x.patternID(i), name, basic.Int32(p.Texts), measures(p.Measures)
 	to.PinId = x.pinOf(pb.Kind_KIND_PATTERN, i)
 	if p.Nearest >= 0 {
 		to.NearestId = x.patternID(p.Nearest)
@@ -278,7 +280,7 @@ func (x *sight) find(id string) (pb.Kind, int, error) {
 	}
 	at, ok := x.c.doc(doc)
 	if doc == id || !ok {
-		return 0, 0, refuse(errNotFound, "there is no cluster %s. Clusters change with the documents, so look again",
+		return 0, 0, fault.NotFound("there is no cluster %s. Clusters change with the documents, so look again",
 			id)
 	}
 	return kind, x.holding(kind, at), nil
@@ -385,7 +387,7 @@ func (s *Service) One(ctx context.Context, sc scope.Scope, m *pb.GetClusterReque
 		limit = fewListed
 	}
 	if limit < 0 || limit > mostListed || m.Offset < 0 {
-		return nil, refuse(ErrInvalid, "limit must be from 1 to %d, and offset not negative", mostListed)
+		return nil, fault.Invalid("limit must be from 1 to %d, and offset not negative", mostListed)
 	}
 	var out *pb.Cluster
 	err := s.see(ctx, sc, m.View, func(ctx context.Context, x *sight) error {
@@ -406,8 +408,8 @@ func (x *sight) one(ctx context.Context, kind pb.Kind, i, offset, limit int) (*p
 		return nil, err
 	}
 	in := x.within(kind, i)
-	out := &pb.Cluster{Kind: kind, Name: name, Documents: count(len(in)), PinId: x.pinOf(kind, i),
-		CanAsk: x.s.canAsk(ctx, ExplainStep) && mayAsk(ctx), OfAll: count(x.c.count()), View: x.g.message()}
+	out := &pb.Cluster{Kind: kind, Name: name, Documents: basic.Int32(len(in)), PinId: x.pinOf(kind, i),
+		CanAsk: x.s.canAsk(ctx, ExplainStep) && mayAsk(ctx), OfAll: basic.Int32(x.c.count()), View: x.g.message()}
 	var fixed map[int32]bool
 	if kind == pb.Kind_KIND_TOPIC {
 		out.Id, out.Words, out.Measures = x.topicID(i), x.g.words[i], measures(x.g.topics[i].Measures)
@@ -418,8 +420,8 @@ func (x *sight) one(ctx context.Context, kind pb.Kind, i, offset, limit int) (*p
 			out.Label, out.Rest = x.g.piles[i].ID, x.g.piles[i].rest
 		}
 		for _, w := range x.c.forest.Telling(x.leavesOf(i), x.c.df, x.c.count(), mostTelling) {
-			out.Telling = append(out.Telling, &pb.Word{Text: w.Text, Documents: count(int(w.In)),
-				Everywhere: count(int(w.All))})
+			out.Telling = append(out.Telling, &pb.Word{Text: w.Text, Documents: basic.Int32(int(w.In)),
+				Everywhere: basic.Int32(int(w.All))})
 		}
 	} else {
 		out.Id, out.Measures = x.patternID(i), measures(x.g.patterns[i].Measures)
@@ -526,9 +528,9 @@ func (x *sight) differences(ctx context.Context, i int, in []int) ([]*pb.Differe
 	out := make([]*pb.Difference, 0, len(found))
 	for k, f := range found {
 		how.Gaps = append(how.Gaps, form.Gap{Name: strconv.Itoa(k + 1), At: f.At})
-		d := &pb.Difference{Before: f.Before, After: f.After, Different: count(f.Different)}
+		d := &pb.Difference{Before: f.Before, After: f.After, Different: basic.Int32(f.Different)}
 		for _, v := range f.Values[:min(len(f.Values), mostValues)] {
-			d.Values = append(d.Values, &pb.Value{Text: v.Text, Documents: count(v.Texts)})
+			d.Values = append(d.Values, &pb.Value{Text: v.Text, Documents: basic.Int32(v.Texts)})
 		}
 		out = append(out, d)
 	}
@@ -553,7 +555,8 @@ func pieces(how form.Form, text string) []*pb.Piece {
 		if err != nil {
 			continue
 		}
-		out = append(out, &pb.Piece{Text: string(runes[at:f.Start])}, &pb.Piece{Text: f.Text, Difference: count(n)})
+		out = append(out, &pb.Piece{Text: string(runes[at:f.Start])},
+			&pb.Piece{Text: f.Text, Difference: basic.Int32(n)})
 		at = f.End
 	}
 	out = append(out, &pb.Piece{Text: string(runes[at:end])})

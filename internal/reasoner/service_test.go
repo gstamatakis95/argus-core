@@ -5,7 +5,6 @@ package reasoner
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -21,6 +20,8 @@ import (
 	registryv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/registry/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/registry/v1/registryv1connect"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/dbtest"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/reasoner/engine"
 )
 
@@ -71,7 +72,7 @@ func (garage) GetEntity(_ context.Context, r *connect.Request[knowledgev1.GetEnt
 			return connect.NewResponse(&knowledgev1.EntityView{Entity: e}), nil
 		}
 	}
-	return nil, connect.NewError(connect.CodeNotFound, errors.New("no such entity"))
+	return nil, fault.NotFound("no such entity")
 }
 
 // ListEntities finds entities by a part of their name.
@@ -276,7 +277,7 @@ func TestBothTimeAxes(t *testing.T) {
 	}
 	for _, id := range []string{id, "registry:c_car/parent", "fact:f_1"} {
 		_, err := s.Retract(ctx, connect.NewRequest(&reasonerv1.RetractRequest{Scope: acme, Ids: []string{id}}))
-		if connect.CodeOf(err) != connect.CodeNotFound {
+		if rpc.CodeOf(err) != connect.CodeNotFound {
 			t.Fatalf("retracting %s: %v", id, err)
 		}
 	}
@@ -319,8 +320,8 @@ func TestListAndRefusals(t *testing.T) {
 		t.Fatalf("%v %v", l, err)
 	}
 	for _, st := range []*reasonerv1.Statement{partOf("Bank", "Car", ""), partOf("", "Car", ""), {}, nil} {
-		if _, err := s.Ask(ctx, connect.NewRequest(&reasonerv1.AskRequest{Scope: acme, Statement: st})); connect.
-			CodeOf(err) != connect.CodeInvalidArgument {
+		if _, err := s.Ask(ctx, connect.NewRequest(&reasonerv1.AskRequest{Scope: acme,
+			Statement: st})); rpc.CodeOf(err) != connect.CodeInvalidArgument {
 			t.Fatalf("%v: %v", st, err)
 		}
 	}

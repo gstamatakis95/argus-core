@@ -8,6 +8,7 @@ import (
 	"slices"
 	"sort"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
@@ -371,7 +372,7 @@ func (w *wb) classPage(cl *registry.ClassDef, out map[string]any) {
 		children = append(children, map[string]any{"id": ch, "label": w.label(ch)})
 	}
 	out["kind"], out["ancestors"], out["children"] = "class", path[:len(path)-1], children
-	out["properties"], out["instance_count"], out["instances"] = list(props), len(members), list(inst)
+	out["properties"], out["instance_count"], out["instances"] = basic.OrEmpty(props), len(members), basic.OrEmpty(inst)
 }
 
 // classProperty is one property on a class's page.

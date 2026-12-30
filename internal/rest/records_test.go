@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"iter"
 	"net/http"
-	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -34,17 +33,8 @@ import (
 // recorded calls RecordsService, reads the answer into out and returns the status.
 func (l client) recorded(method, body string, out proto.Message) int {
 	l.t.Helper()
-	path, h := (&records.Handler{S: l.d.Records}).Mount()
-	r := httptest.NewRequestWithContext(l.t.Context(), http.MethodPost, path+method, strings.NewReader(body))
-	r.Header.Set("Content-Type", "application/json")
-	w := httptest.NewRecorder()
-	h.ServeHTTP(w, r)
-	if w.Code != http.StatusOK {
-		l.t.Log(method, w.Body.String())
-	} else if err := protojson.Unmarshal(w.Body.Bytes(), out); err != nil {
-		l.t.Fatal(err)
-	}
-	return w.Code
+	w := l.rpc((&records.Handler{S: l.d.Records}).Mount, method, body)
+	return l.answered(method, w, out)
 }
 
 // find counts the records that pass some filters.

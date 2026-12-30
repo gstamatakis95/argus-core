@@ -73,7 +73,7 @@ func opsOf(v []any) []registry.Op {
 	out := []registry.Op{}
 	for _, x := range v {
 		if m, ok := x.(map[string]any); ok {
-			out = append(out, toMap(m))
+			out = append(out, loose.Object(m))
 		}
 	}
 	return out
@@ -138,7 +138,7 @@ func (w *wb) preview(ops []registry.Op) (map[string]any, error) {
 	lab := w.newNames(ops)
 	lines := []any{}
 	for _, op := range ops {
-		_, err := sim.Apply(toMap(op), access.Hand(w.ctx))
+		_, err := sim.Apply(loose.Object(op), access.Hand(w.ctx))
 		if err != nil {
 			problems = append(problems, err.Error())
 		}

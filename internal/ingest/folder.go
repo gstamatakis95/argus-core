@@ -13,6 +13,7 @@ import (
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/ingest/parse"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
 )
@@ -34,11 +35,11 @@ func (g *Ingest) within(dir string) (*os.Root, string, error) {
 		}
 		root, err := os.OpenRoot(base)
 		if err != nil {
-			return nil, "", invalid("cannot read the folder: %v", err)
+			return nil, "", fault.Invalid("cannot read the folder: %v", err)
 		}
 		return root, filepath.ToSlash(rel), nil
 	}
-	return nil, "", invalid("this folder cannot be read: it is in none of the sync_folders of argus.yaml")
+	return nil, "", fault.Invalid("this folder cannot be read: it is in none of the sync_folders of argus.yaml")
 }
 
 // SyncDirectory stores every file under a folder that can be read, in path order. It returns the ids of the documents,
@@ -57,7 +58,7 @@ func (g *Ingest) SyncDirectory(ctx context.Context, dir string) (ids, failed []s
 		return err
 	})
 	if err != nil {
-		return nil, nil, invalid("cannot read the folder: %v", err)
+		return nil, nil, fault.Invalid("cannot read the folder: %v", err)
 	}
 	ids, failed = []string{}, []string{}
 	named := sync.OnceValue(func() map[string]int { return countNames(root) })

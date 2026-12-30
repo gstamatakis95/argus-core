@@ -362,7 +362,7 @@ type workItem struct {
 
 // workItemOf is a queue item as the work queue returns it.
 func workItemOf(it *review.QueueItem) workItem {
-	out := workItem{Kind: it.Kind, ID: it.ID, Score: it.Score, Reasons: list(it.Reasons),
+	out := workItem{Kind: it.Kind, ID: it.ID, Score: it.Score, Reasons: basic.OrEmpty(it.Reasons),
 		Assignee: loose.Text(it.Assignee), Owner: loose.Text(it.Owner), Parts: it.Parts, Learn: it.Learn,
 		QueueDetail: it.Detail}
 	if it.Learn != nil {
@@ -472,8 +472,9 @@ func (g *API) glossaryTerms(c *call) ([]*term, error) {
 		if cl.Parent != nil && *cl.Parent != "" {
 			ctxt = "a kind of " + w.classLabel(*cl.Parent)
 		}
-		add(&term{ID: cl.ID, Kind: "class", Label: cl.Label, Definition: cl.Definition, Aliases: list(cl.Aliases),
-			Examples: list(cl.Examples), Locked: cl.Locked, Uses: inst[cl.ID], Context: ctxt}, cl.Origin)
+		add(&term{ID: cl.ID, Kind: "class", Label: cl.Label, Definition: cl.Definition,
+			Aliases:  basic.OrEmpty(cl.Aliases),
+			Examples: basic.OrEmpty(cl.Examples), Locked: cl.Locked, Uses: inst[cl.ID], Context: ctxt}, cl.Origin)
 	}
 	for _, p := range w.o.ActiveProperties("") {
 		card := "many values"
@@ -481,7 +482,8 @@ func (g *API) glossaryTerms(c *call) ([]*term, error) {
 			card = "one value"
 		}
 		ctxt := w.classLabel(p.Domain) + " to " + w.classLabel(p.Range) + ", " + card
-		add(&term{ID: p.ID, Kind: "property", Label: p.Label, Definition: p.Definition, Aliases: list(p.Aliases),
+		add(&term{ID: p.ID, Kind: "property", Label: p.Label, Definition: p.Definition,
+			Aliases:  basic.OrEmpty(p.Aliases),
 			Examples: []string{}, Locked: p.Locked, Uses: facts[p.ID], Context: ctxt}, p.Origin)
 	}
 	slices.SortStableFunc(out, func(a, b *term) int {

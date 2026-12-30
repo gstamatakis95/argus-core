@@ -12,6 +12,7 @@ import (
 	"sort"
 
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
@@ -145,12 +146,12 @@ func (g *API) axes(c *call) (any, error) {
 	marks := map[[2]string]int{}
 	for _, v := range vs {
 		tx := store.Str(v, "tx_from")
-		txMin, txMax = minStr(txMin, tx), max(txMax, tx)
+		txMin, txMax = documents.Earlier(txMin, tx), max(txMax, tx)
 		marks[[2]string{tx[:min(19, len(tx))], store.Str(v, "author_kind")}]++
 		if store.Str(v, "kind") != "assertions" {
 			continue
 		}
-		vMin = minStr(vMin, store.Str(v, "valid_from"))
+		vMin = documents.Earlier(vMin, store.Str(v, "valid_from"))
 		hi := store.Str(v, "valid_to")
 		if hi == "" {
 			hi = store.Str(v, "valid_from")
@@ -160,14 +161,6 @@ func (g *API) axes(c *call) (any, error) {
 	return map[string]any{"tx": map[string]any{"min": loose.OrNil(txMin), "max": loose.OrNil(txMax)},
 		"valid": map[string]any{"min": loose.OrNil(vMin), "max": loose.OrNil(vMax)}, "versions": len(vs),
 		"tx_marks": markList(marks), "now": bitemporal.Today()}, nil
-}
-
-// minStr is the smaller of two strings, the empty one not counting.
-func minStr(a, b string) string {
-	if a == "" || (b != "" && b < a) {
-		return b
-	}
-	return a
 }
 
 // markList lists the moments belief changed, by second and author kind, the last 400.

@@ -5,11 +5,11 @@ package review
 
 import (
 	"context"
-	"fmt"
 	"sort"
 	"strings"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
 
@@ -38,7 +38,7 @@ func (r *Review) Views(ctx context.Context, actor string) ([]store.Row, error) {
 func (r *Review) SaveView(ctx context.Context, name, view string, query map[string]any, shared bool,
 	actor string) (string, error) {
 	if strings.TrimSpace(name) == "" {
-		return "", invalid("give the view a name")
+		return "", fault.Invalid("give the view a name")
 	}
 	q := map[string]any{}
 	for k, v := range query {
@@ -58,10 +58,10 @@ func (r *Review) DeleteView(ctx context.Context, id, actor string, steward bool)
 		return err
 	}
 	if v == nil {
-		return notFound(id)
+		return fault.Missing(id)
 	}
 	if store.Str(v, "owner") != actor && !steward {
-		return fmt.Errorf("%w: only its owner or a steward can delete a shared view", ErrForbidden)
+		return fault.Forbidden("only its owner or a steward can delete a shared view")
 	}
 	_, err = r.st.Delete(r.acting(ctx, actor, "delete saved view"), savedViews, expr.Eq("id", id))
 	return err

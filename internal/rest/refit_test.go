@@ -75,6 +75,6 @@ func TestAMergeSaysWhatItBreaks(t *testing.T) {
 	l.do(200, "POST", "/ui/entities/retype", nil, map[string]any{"ids": []any{other}, "class_id": "cls_site"})
 	l.want(l.status(hall) == "pending", "a retyped entity keeps a fact that does not fit")
 	third := l.entity("Hall Five")
-	out := l.obj("POST", "/entities/merge", nil, map[string]any{"target": third, "source": other})
+	out := l.obj("POST", "/ui/entities/merge", nil, map[string]any{"target": third, "sources": []any{other}})
 	l.counts(out, 0, 1, 0, 0)
 }

@@ -8,11 +8,9 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"time"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
-
-	"google.golang.org/protobuf/types/known/timestamppb"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 
 	ingestv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/ingest/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/ingest/parse"
@@ -67,16 +65,6 @@ func decodeMeta(m map[string]string) map[string]any {
 	return out
 }
 
-// stamp reads a stored time or day, nil when it is not one.
-func stamp(s string) *timestamppb.Timestamp {
-	for _, layout := range []string{time.RFC3339Nano, "2006-01-02T15:04:05.999999", "2006-01-02"} {
-		if t, err := time.Parse(layout, s); err == nil {
-			return timestamppb.New(t)
-		}
-	}
-	return nil
-}
-
 // docMessage shapes a document, with its body and segments when they are wanted.
 func docMessage(d *documents.Document, body bool) *ingestv1.Document {
 	sum := sha256.Sum256([]byte(d.Body))
@@ -85,8 +73,9 @@ func docMessage(d *documents.Document, body bool) *ingestv1.Document {
 		status = superseded
 	}
 	m := &ingestv1.Document{Id: d.ID, Kind: kinds[d.SourceType], Title: d.Title, SourceRef: d.SourceRef,
-		Sha256: hex.EncodeToString(sum[:]), AuthoredAt: stamp(d.Date), RecordedAt: stamp(d.CreatedAt),
-		Metadata: encodeMeta(d.Meta), Revision: int32(d.Revision), Status: status}
+		Sha256: hex.EncodeToString(sum[:]), AuthoredAt: bitemporal.Stamp(d.Date),
+		RecordedAt: bitemporal.Stamp(d.CreatedAt),
+		Metadata:   encodeMeta(d.Meta), Revision: int32(d.Revision), Status: status}
 	if body {
 		m.Body = d.Body
 		for _, s := range d.Segments {
@@ -103,7 +92,7 @@ func rawMessage(raw parse.RawDoc) *ingestv1.Document {
 	m := &ingestv1.Document{Kind: kinds[raw.SourceType], Title: raw.Title, SourceRef: raw.SourceRef,
 		Body: raw.Body, Sha256: hex.EncodeToString(sum[:]), Metadata: encodeMeta(raw.Meta)}
 	if d, ok := raw.Meta["date"].(string); ok {
-		m.AuthoredAt = stamp(d)
+		m.AuthoredAt = bitemporal.Stamp(d)
 	}
 	for _, s := range raw.Segments {
 		m.Blocks = append(m.Blocks, &ingestv1.Block{Kind: s.Kind, Start: int32(s.Start), End: int32(s.End),
@@ -136,9 +125,9 @@ func i32(p *int64) *int32 {
 // uploadMessage shapes an upload view.
 func uploadMessage(v UploadView) *ingestv1.Upload {
 	m := &ingestv1.Upload{Id: v.ID, Filename: basic.Deref(v.Name), State: v.Status, Error: basic.Deref(v.Error),
-		DocumentId: basic.Deref(v.DocID), At: stamp(basic.Deref(v.At)), Kind: basic.Deref(v.Kind),
+		DocumentId: basic.Deref(v.DocID), At: bitemporal.Stamp(basic.Deref(v.At)), Kind: basic.Deref(v.Kind),
 		By:         basic.Deref(v.By),
-		FinishedAt: stamp(basic.Deref(v.FinishedAt)), Stage: v.Stage, Title: basic.Deref(v.Title),
+		FinishedAt: bitemporal.Stamp(basic.Deref(v.FinishedAt)), Stage: v.Stage, Title: basic.Deref(v.Title),
 		SourceType: basic.Deref(v.SourceType),
 		Revision:   i32(v.Revision), Pages: i32(v.Pages), Chars: i32(v.Chars), Records: i32(v.Records),
 		Duplicate: v.Duplicate}

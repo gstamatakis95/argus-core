@@ -188,7 +188,7 @@ func TestStoppingHalfway(t *testing.T) {
 	for n := range stepSize + 10 {
 		l.put("denied", n)
 	}
-	ctx, st, err := l.s.in(l.Context(), l.in)
+	ctx, st, err := l.s.Home.In(l.Context(), l.in)
 	if err != nil {
 		t.Fatal(err)
 	}

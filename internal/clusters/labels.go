@@ -11,6 +11,7 @@ import (
 	"time"
 
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/clusters/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
@@ -91,7 +92,7 @@ func (x *sight) labels(ctx context.Context, by pb.By, of string) (*labelled, err
 	if l == nil {
 		from := x.s.labelsBy(by)
 		if from == nil {
-			return nil, refuse(ErrInvalid, "documents cannot be grouped by that here")
+			return nil, fault.Invalid("documents cannot be grouped by that here")
 		}
 		l = &labelled{from: from, of: of, number: map[string]int32{}, in: map[string]int32{}}
 	}

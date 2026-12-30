@@ -13,6 +13,7 @@ import (
 	"slices"
 	"sort"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
@@ -162,7 +163,7 @@ func (pp *population) Run(ctx context.Context, docIDs []string, runID string) (m
 	}
 	out["ontology_version"], out["backend"] = o.VersionString(), pp.be.Name()
 	if len(pp.failed) > 0 {
-		out["failed_documents"] = strsAny(pp.failed)
+		out["failed_documents"] = basic.Anys(pp.failed)
 	}
 	return out, nil
 }
@@ -298,7 +299,7 @@ func (pp *population) index(o *registry.Ontology) {
 	}
 	for _, p := range o.ActiveProperties("") {
 		for _, lab := range append([]string{p.Label}, p.Aliases...) {
-			switch k := PredKey(lab); {
+			switch k := knowledge.PredKey(lab); {
 			case k == "":
 			case p.Kind == "object":
 				pp.objIx[k] = append(pp.objIx[k], propRef{id: p.ID, inv: lab[0] == '~'})
@@ -350,7 +351,7 @@ func (pp *population) compatible(cid, required string) bool {
 // predicate but was set up for other classes still takes the fact. What it breaks is noted when it is written, so that
 // a person sees that the property is too narrow, and what was said is not lost.
 func (pp *population) mapObjectProp(ctx context.Context, f *RawFact, s, o string) (propRef, string, bool) {
-	cands := pp.objIx[PredKey(f.Predicate)]
+	cands := pp.objIx[knowledge.PredKey(f.Predicate)]
 	for _, c := range cands {
 		if a, b := pp.sides(c, s, o); a && b {
 			return c, "label", true
@@ -381,7 +382,7 @@ func (pp *population) sides(c propRef, s, o string) (bool, bool) {
 func (pp *population) namesake(pred string, cands []propRef, s, o string) (propRef, bool) {
 	var found propRef
 	for _, c := range cands {
-		if c.inv || PredKey(pp.o.Properties[c.id].Label) != PredKey(pred) {
+		if c.inv || knowledge.PredKey(pp.o.Properties[c.id].Label) != knowledge.PredKey(pred) {
 			continue
 		}
 		if a, b := pp.sides(c, s, o); a || b {
@@ -417,7 +418,7 @@ func (pp *population) canMean(ctx context.Context, f *RawFact, id string) bool {
 	if _, ok := pp.be.(Consolidator); !ok {
 		return true
 	}
-	key := [2]string{PredKey(f.Predicate), id}
+	key := [2]string{knowledge.PredKey(f.Predicate), id}
 	if can, ok := pp.means[key]; ok {
 		return can
 	}
@@ -464,7 +465,7 @@ func (pp *population) mapDataProp(ctx context.Context, f *RawFact, s, dtype stri
 func (pp *population) attributeCalled(pred, s, dtype string) string {
 	_, knows := pp.be.(Consolidator)
 	fits, named := "", ""
-	for _, id := range pp.dataIx[PredKey(pred)] {
+	for _, id := range pp.dataIx[knowledge.PredKey(pred)] {
 		p := pp.o.Properties[id]
 		typed := knowledge.Compatible(p.Range, dtype)
 		switch ofClass := pp.compatible(s, p.Domain); {
@@ -472,7 +473,7 @@ func (pp *population) attributeCalled(pred, s, dtype string) string {
 			return id
 		case ofClass:
 			fits = cmp.Or(fits, id)
-		case knows && typed && PredKey(p.Label) == PredKey(pred):
+		case knows && typed && knowledge.PredKey(p.Label) == knowledge.PredKey(pred):
 			named = cmp.Or(named, id)
 		}
 	}

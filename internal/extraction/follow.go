@@ -13,6 +13,7 @@ import (
 	"sync"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/record"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
@@ -372,7 +373,7 @@ func (f *follower) gone(ctx context.Context, changes []documents.Change) error {
 	}
 	for _, id := range ids {
 		if err := f.m.put(ctx, id, store.Row{"source_ref": c.SourceRef, "state": stateGone, "extracted": nil,
-			"stage": nil, "note": nil, "error": nil, "stats": toMap(got)}); err != nil {
+			"stage": nil, "note": nil, "error": nil, "stats": loose.Object(got)}); err != nil {
 			return err
 		}
 	}
@@ -519,15 +520,6 @@ func (s *Service) Settled(ctx context.Context, docID string) (knowledge.Removal,
 		return out, err
 	}
 	return out, json.Unmarshal(raw, &out)
-}
-
-// toMap turns a value into its JSON object.
-func toMap(v any) map[string]any {
-	out := map[string]any{}
-	if raw, err := json.Marshal(v); err == nil {
-		_ = json.Unmarshal(raw, &out)
-	}
-	return out
 }
 
 // Progress is how far the reading of a document got.

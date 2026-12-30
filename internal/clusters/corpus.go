@@ -15,6 +15,7 @@ import (
 
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/clusters/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/clusters/grouping"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
@@ -276,7 +277,7 @@ func (c *corpus) put(r store.Row, words map[string]string) {
 	}
 	c.hold(n, 1)
 	c.at[id] = len(c.docs)
-	c.docs = append(c.docs, entry{id, store.Str(r, "stamp"), when(store.Str(r, "taken")).UnixMicro(), n,
+	c.docs = append(c.docs, entry{id, store.Str(r, "stamp"), bitemporal.Moment(store.Str(r, "taken")).UnixMicro(), n,
 		store.Int(r, "step"), dayOf(store.Str(r, "dated"))})
 }
 

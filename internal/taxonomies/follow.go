@@ -58,7 +58,7 @@ func (s *Service) Changed(ctx context.Context, sc scope.Scope) error {
 	if done {
 		return nil
 	}
-	c, st, err := s.in(ctx, sc)
+	c, st, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return err
 	}
@@ -91,7 +91,7 @@ func (s *Service) soon(ctx context.Context, sc scope.Scope) error {
 
 // Rethink files a job after the settings of a scope changed, because they may name other algorithms.
 func (s *Service) Rethink(ctx context.Context, sc scope.Scope) error {
-	c, st, err := s.in(ctx, sc)
+	c, st, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return err
 	}
@@ -142,7 +142,7 @@ func (s *Service) Follow(ctx context.Context, j jobs.Job) (json.RawMessage, erro
 // CatchUp works on every taxonomy of a scope until it is up to date or the time is over, and tells whether something is
 // left to do. One that fails says so and does not keep the others waiting.
 func (s *Service) CatchUp(ctx context.Context, sc scope.Scope, until time.Time) (bool, error) {
-	ctx, st, err := s.in(ctx, sc)
+	ctx, st, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return false, err
 	}

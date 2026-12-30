@@ -306,7 +306,7 @@ func classKeys(o *registry.Ontology) (map[string]bool, map[string]bool) {
 		if !ok {
 			r = p.Range
 		}
-		edges["prop|"+lab[p.Domain]+"|"+extraction.PredKey(p.Label)+"|"+r] = true
+		edges["prop|"+lab[p.Domain]+"|"+knowledge.PredKey(p.Label)+"|"+r] = true
 	}
 	return cls, edges
 }

@@ -39,11 +39,11 @@ func schemaMetrics(o *registry.Ontology, g *Gold, ls *linkState, emb *embedCache
 	recall, _ := out["class"].(M)["fuzzy"].(M)["r"].(float64)
 	ps, gs := metrics.Shape(pp), metrics.Shape(g.Parent)
 	t := M{"tp": tax["tp"], "tr": tax["tr"], "tf": tax["tf"],
-		"tf_prime":       metrics.Round(metrics.HMean(tax["tf"].(float64), recall), 4),
+		"tf_prime":       basic.Round(metrics.HMean(tax["tf"].(float64), recall), 4),
 		"edge":           metrics.EdgeF1(pp, g.Parent, cm),
 		"motif_distance": metrics.MotifDistance(pp, g.Parent), "pred_shape": ps, "gold_shape": gs}
-	t["depth_error"] = metrics.Round(math.Abs(ps["mean_depth"].(float64)-gs["mean_depth"].(float64)), 3)
-	t["branching_error"] = metrics.Round(math.Abs(ps["mean_branching"].(float64)-gs["mean_branching"].(float64)), 3)
+	t["depth_error"] = basic.Round(math.Abs(ps["mean_depth"].(float64)-gs["mean_depth"].(float64)), 3)
+	t["branching_error"] = basic.Round(math.Abs(ps["mean_branching"].(float64)-gs["mean_branching"].(float64)), 3)
 	out["taxonomy"] = t
 	out["structure"] = structure(o, ls, cm, emb)
 	return out
@@ -60,7 +60,7 @@ func kindMetrics(kind string, ls *linkState, cm map[string]string) M {
 		cont += fuzzy[p].Sim
 	}
 	out := M{"strict": metrics.PRF(float64(len(strict)), np, ng), "fuzzy": metrics.PRF(float64(len(fuzzy)), np, ng),
-		"continuous": metrics.PRF(metrics.Round(cont, 4), np, ng)}
+		"continuous": metrics.PRF(basic.Round(cont, 4), np, ng)}
 	gby := map[string]*Element{}
 	for _, x := range gl {
 		gby[x.ID] = x
@@ -78,7 +78,7 @@ func kindMetrics(kind string, ls *linkState, cm map[string]string) M {
 	}
 	out["label_exact_on_matched"] = nil
 	if len(fuzzy) > 0 {
-		out["label_exact_on_matched"] = metrics.Round(float64(ok)/float64(len(fuzzy)), 4)
+		out["label_exact_on_matched"] = basic.Round(float64(ok)/float64(len(fuzzy)), 4)
 	}
 	return out
 }
@@ -193,10 +193,10 @@ func structure(o *registry.Ontology, ls *linkState, cm map[string]string, emb *e
 	out := M{"orphan_rate": 0.0, "redundant_pairs": red, "multi_parent_rate": 0.0, "synonym_recall": nil,
 		"properties_without_definition": noDef}
 	if len(pcs) > 0 {
-		out["orphan_rate"] = metrics.Round(float64(orphans)/float64(len(pcs)), 4)
+		out["orphan_rate"] = basic.Round(float64(orphans)/float64(len(pcs)), 4)
 	}
 	if all > 0 {
-		out["synonym_recall"] = metrics.Round(float64(hit)/float64(all), 4)
+		out["synonym_recall"] = basic.Round(float64(hit)/float64(all), 4)
 	}
 	return out
 }

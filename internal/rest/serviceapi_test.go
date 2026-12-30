@@ -65,6 +65,16 @@ func (l client) list(path string, query map[string]string) []map[string]any {
 	return out
 }
 
+// items reads the rows of a page.
+func (l client) items(path string, query map[string]string) []map[string]any {
+	l.t.Helper()
+	var out struct{ Items []map[string]any }
+	if err := json.Unmarshal(l.do(200, "GET", path, query, nil), &out); err != nil {
+		l.t.Fatal(err)
+	}
+	return out.Items
+}
+
 // hits is a search's results.
 func (l client) hits(query map[string]string) []map[string]any {
 	l.t.Helper()
@@ -162,17 +172,16 @@ func TestHistoryRoutes(t *testing.T) {
 // TestCorrectionRoutes covers retyping, merging, rules and the calibrator.
 func TestCorrectionRoutes(t *testing.T) {
 	l := loaded(t)
-	acme := l.list("/entities", map[string]string{"q": "Acme"})[0]
-	cobalt := l.list("/entities", map[string]string{"q": "Cobalt"})[0]
+	acme := l.items("/ui/entities", map[string]string{"q": "Acme"})[0]
+	cobalt := l.items("/ui/entities", map[string]string{"q": "Cobalt"})[0]
 	cls := acme["class_id"].(string)
-	path := "/entities/" + acme["id"].(string) + "/retype"
-	l.want(l.obj("POST", path, map[string]string{"class_id": cls}, nil)["class_id"] == cls, "retype")
-	l.do(404, "POST", path, map[string]string{"class_id": "cls_nope"}, nil)
-	l.do(422, "POST", path, nil, nil)
-	m := l.obj("POST", "/entities/merge", nil, map[string]any{"source": cobalt["id"], "target": acme["id"],
+	ids := []any{acme["id"]}
+	l.do(200, "POST", "/ui/entities/retype", nil, map[string]any{"ids": ids, "class_id": cls})
+	l.do(404, "POST", "/ui/entities/retype", nil, map[string]any{"ids": ids, "class_id": "cls_nope"})
+	m := l.obj("POST", "/ui/entities/merge", nil, map[string]any{"sources": []any{cobalt["id"]}, "target": acme["id"],
 		"reviewer": "dana"})
-	l.want(m["merged"] == cobalt["id"] && m["into"] == acme["id"], "merge %v", m)
-	l.want(len(l.list("/rules", map[string]string{"kind": "must_link"})) > 0, "the merged name is linked")
+	l.want(m["into"] == acme["id"], "merge %v", m)
+	l.want(len(l.list("/ui/rules", nil)) > 0, "the merged name is linked")
 	rule := map[string]any{"kind": "forbid_type", "payload": map[string]any{"label": "thing"}, "reviewer": "dana"}
 	one, two := l.do(201, "POST", "/rules", nil, rule), l.do(201, "POST", "/rules", nil, rule)
 	l.want(string(one) == string(two), "the same rule twice is one rule")
@@ -183,8 +192,8 @@ func TestCorrectionRoutes(t *testing.T) {
 // TestServiceRoutes covers documents, the queue rows, the metrics and the log.
 func TestServiceRoutes(t *testing.T) {
 	l := loaded(t)
-	docs := l.list("/documents", nil)
-	l.want(len(docs) == 4 && docs[0]["source_ref"] == "call-4" && len(docs[0]) == 7, "documents %v", docs)
+	docs := l.items("/ui/documents", nil)
+	l.want(len(docs) == 4 && docs[0]["source_ref"] == "call-4", "documents %v", docs)
 	for _, it := range l.list("/review/items", nil) {
 		l.want(it["status"] == "open" && it["kind"] != nil, "item %v", it)
 	}

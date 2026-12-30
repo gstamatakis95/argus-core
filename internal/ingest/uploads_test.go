@@ -16,6 +16,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
@@ -110,19 +111,19 @@ func TestWhatIsRefusedAtTheDoor(t *testing.T) {
 	_, err := e.g.Accept(e.ctx, Drop{Name: "photo.png", Data: []byte("\x89PNG")})
 	want := "photo.png: this kind of file is not read. Drop pdf, docx, pptx, xlsx, xlsm, csv, tsv, md, markdown, " +
 		"txt, text, html, htm, xhtml, vtt, srt, json, jsonl, ndjson."
-	if !errors.Is(err, ErrInvalid) || err.Error() != want {
+	if !errors.Is(err, fault.ErrInvalid) || err.Error() != want {
 		t.Fatalf("png: %v", err)
 	}
-	if _, err := e.g.Accept(e.ctx, Drop{Name: "empty.pdf"}); !errors.Is(err, ErrInvalid) ||
+	if _, err := e.g.Accept(e.ctx, Drop{Name: "empty.pdf"}); !errors.Is(err, fault.ErrInvalid) ||
 		err.Error() != "empty.pdf is empty." {
 		t.Fatalf("empty: %v", err)
 	}
 	e.g.o.MaxMB = 1
 	_, err = e.g.Accept(e.ctx, Drop{Name: "big.txt", Data: bytes.Repeat([]byte("x"), 1024*1024+1)})
-	if !errors.Is(err, ErrTooLarge) || err.Error() != "big.txt is larger than 1 MB." {
+	if !errors.Is(err, fault.ErrTooLarge) || err.Error() != "big.txt is larger than 1 MB." {
 		t.Fatalf("big: %v", err)
 	}
-	if _, err := e.g.Upload(e.ctx, "nope"); !errors.Is(err, ErrNotFound) {
+	if _, err := e.g.Upload(e.ctx, "nope"); !errors.Is(err, fault.ErrNotFound) {
 		t.Fatalf("missing: %v", err)
 	}
 	if items := must(e.g.Uploads(e.ctx, nil, 0)).Items; len(items) != 0 {
@@ -178,7 +179,7 @@ func TestRemovingAnUploadedSource(t *testing.T) {
 	if vs := must(e.g.st.VersionsOf(e.ctx, "documents", id)); vs[len(vs)-1]["tx_to"] == nil {
 		t.Fatal("the last version is closed on the transaction axis")
 	}
-	if _, err := e.g.DeleteDocument(e.ctx, id, "", "", false); !errors.Is(err, ErrNotFound) {
+	if _, err := e.g.DeleteDocument(e.ctx, id, "", "", false); !errors.Is(err, fault.ErrNotFound) {
 		t.Fatalf("twice: %v", err)
 	}
 }

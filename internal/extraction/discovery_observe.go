@@ -8,7 +8,9 @@ import (
 	"context"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 )
@@ -31,7 +33,7 @@ func (d *Discovery) sigType(label string) string {
 
 // pkey is the observation key of a fact's predicate, empty for a type statement.
 func (d *Discovery) pkey(f *RawFact) string {
-	key := PredKey(f.Predicate)
+	key := knowledge.PredKey(f.Predicate)
 	if key == "" || typeStatement(key) {
 		return ""
 	}
@@ -193,7 +195,7 @@ func (d *Discovery) observeFact(dx *DocExtraction, f *RawFact, typed, subjects s
 	if asserted {
 		ev := evidenceOf(dx, f)
 		o.ev = append(o.ev, evRow{"doc_id": ev.DocID, "revision": ev.Revision, "start": ev.Start, "end": ev.End,
-			"quote": ev.Quote, "speaker": nullable(ev.Speaker), "context": ev.Context})
+			"quote": ev.Quote, "speaker": loose.NilIfBlank(ev.Speaker), "context": ev.Context})
 	}
 }
 
@@ -219,8 +221,8 @@ func addSD(m map[pair]strset, k pair, v string) {
 func topEvidence(ev []evRow) []evRow {
 	sort.SliceStable(ev, func(i, j int) bool {
 		qi, qj := ev[i]["quote"].(string), ev[j]["quote"].(string)
-		if rlen(qi) != rlen(qj) {
-			return rlen(qi) < rlen(qj)
+		if utf8.RuneCountInString(qi) != utf8.RuneCountInString(qj) {
+			return utf8.RuneCountInString(qi) < utf8.RuneCountInString(qj)
 		}
 		if qi != qj {
 			return qi < qj

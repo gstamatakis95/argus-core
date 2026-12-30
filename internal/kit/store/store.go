@@ -12,7 +12,6 @@ package store
 
 import (
 	"context"
-	"errors"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -20,6 +19,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 )
@@ -28,7 +28,7 @@ import (
 type Row = expr.Row
 
 // ErrReadOnlyView is returned for a write while the context looks at a past point.
-var ErrReadOnlyView = errors.New("this request looks at a past or hypothetical point in time, writes are refused")
+var ErrReadOnlyView = fault.Conflict("this request looks at a past or hypothetical point in time, writes are refused")
 
 // Store is the bitemporal store of one domain, bound to one scope.
 type Store struct {
@@ -59,6 +59,12 @@ func Open(ctx context.Context, d db.DB, s scope.Scope, tables ...*Table) (*Store
 func (s *Store) For(ctx context.Context, sc scope.Scope) (*Store, error) {
 	out := &Store{db: s.db, scope: sc, tables: s.tables, shared: s.shared}
 	return out, out.loadClock(ctx)
+}
+
+// In is For with a context to go on with: it works in the scope and reads what holds now.
+func (s *Store) In(ctx context.Context, sc scope.Scope) (context.Context, *Store, error) {
+	st, err := s.For(ctx, sc)
+	return Live(scope.With(ctx, sc)), st, err
 }
 
 // Scope is the scope the store is bound to.

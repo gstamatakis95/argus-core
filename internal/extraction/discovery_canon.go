@@ -8,6 +8,7 @@ import (
 	"context"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
@@ -242,7 +243,8 @@ func (d *Discovery) predVocabulary(dxs []*DocExtraction) []PredWording {
 			}
 			a.labels.add(strings.ToLower(f.Predicate), 1)
 			a.w.N++
-			if q := f.Quote; rlen(q) < rlen(a.w.Example) || (rlen(q) == rlen(a.w.Example) && q < a.w.Example) {
+			if q := f.Quote; utf8.RuneCountInString(q) < utf8.RuneCountInString(a.w.Example) ||
+				(utf8.RuneCountInString(q) == utf8.RuneCountInString(a.w.Example) && q < a.w.Example) {
 				a.w.Example = q
 			}
 		}
@@ -301,7 +303,7 @@ func countPredReading(res map[string]PredCanon, pco map[[2]string]*[2]int, singl
 		if single[k] == nil {
 			single[k] = &[2]int{}
 		}
-		single[k][b2i(pc.SingleValued)]++
+		single[k][basic.Bit(pc.SingleValued)]++
 	}
 	for _, ms := range grp {
 		for _, x := range ms {
@@ -311,7 +313,7 @@ func countPredReading(res map[string]PredCanon, pco map[[2]string]*[2]int, singl
 					if pco[p] == nil {
 						pco[p] = &[2]int{}
 					}
-					pco[p][b2i(x.inv != y.inv)]++
+					pco[p][basic.Bit(x.inv != y.inv)]++
 				}
 			}
 		}
@@ -340,12 +342,4 @@ func unionPreds(pg *groups[string], pco map[[2]string]*[2]int, need int) {
 			pg.union(p[0], p[1], flip)
 		}
 	}
-}
-
-// b2i is 1 for true.
-func b2i(b bool) int {
-	if b {
-		return 1
-	}
-	return 0
 }

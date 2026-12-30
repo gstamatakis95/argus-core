@@ -13,6 +13,7 @@ import (
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/index"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
@@ -260,7 +261,7 @@ func checkBudgetAndRefusals(t *testing.T, b *search.Bound) {
 	for _, bad := range []search.Request{{Q: "x", Kinds: []string{"nope"}},
 		{Q: "x", When: search.When{ValidAt: "soon"}},
 		{Q: "x", When: search.When{TxFrom: "2026-01-01"}}, {Q: "x", Mode: "fuzzy"}} {
-		if _, err := b.Search(context.Background(), bad); !errors.Is(err, search.ErrInvalid) {
+		if _, err := b.Search(context.Background(), bad); !errors.Is(err, fault.ErrInvalid) {
 			t.Fatal("refused", bad, err)
 		}
 	}

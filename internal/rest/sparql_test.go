@@ -80,7 +80,7 @@ func (l client) tool(name, args string) map[string]any {
 	if err != nil {
 		l.t.Fatalf("%s: %v", name, err)
 	}
-	return toMap(map[string]any{"out": out})
+	return loose.Object(map[string]any{"out": out})
 }
 
 // TestGraphTools calls the agent tools that read across domains.
@@ -95,7 +95,7 @@ func TestGraphTools(t *testing.T) {
 	p := o["properties"].([]any)[max(j, 0)].(map[string]any)
 	l.want(p["domain"] == "account" && p["range"] == "plan", "labels for ids %v", p)
 	l.want(o["version"] != nil, "version")
-	id := l.list("/entities", map[string]string{"q": "Acme"})[0]["id"].(string)
+	id := l.items("/ui/entities", map[string]string{"q": "Acme"})[0]["id"].(string)
 	e := l.tool("get_entity", `{"entity_id": "`+id+`"}`)["out"].(map[string]any)
 	facts := e["facts"].([]any)
 	l.want(e["name"] == "Acme Corp" && e["class"] == "account" && len(facts) >= 2, "entity %v", e)

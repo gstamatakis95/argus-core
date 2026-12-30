@@ -11,6 +11,7 @@ import (
 	"sort"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 )
@@ -39,16 +40,13 @@ type OpError struct {
 // Error is the message, after the code.
 func (e *OpError) Error() string { return e.Code + ": " + e.Msg }
 
+// Unwrap is the kind of refusal it is.
+func (e *OpError) Unwrap() error { return fault.ErrConflict }
+
 // opErr makes an OpError.
 func opErr(code, format string, args ...any) error {
 	return &OpError{Code: code, Msg: fmt.Sprintf(format, args...)}
 }
-
-// KeyError is an unknown element or version.
-type KeyError struct{ Key string }
-
-// Error is the key in quotes.
-func (e *KeyError) Error() string { return loose.Quote(e.Key) }
 
 // errShared is a mistake in the caller: applying an op to an ontology that others are reading.
 var errShared = errors.New("this ontology is shared with other readers: apply ops to a Copy")
@@ -350,7 +348,7 @@ func (o *Ontology) yields(op Op) error {
 func restoring(before []any, added []string) Op {
 	elems := make([]any, len(before))
 	for i, el := range before {
-		elems[i] = asMap(el)
+		elems[i] = loose.Object(el)
 	}
 	remove := make([]any, len(added))
 	for i, id := range added {

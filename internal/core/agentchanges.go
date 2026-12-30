@@ -12,6 +12,7 @@ import (
 	"slices"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
@@ -392,7 +393,7 @@ func (d *Domains) undoOntology(ctx context.Context, c *AgentChange, by string, f
 			continue
 		}
 		res, err := reg.RevertBy(ctx, k.ID, by, force)
-		if _, none := errors.AsType[*registry.KeyError](err); none {
+		if errors.Is(err, fault.ErrNotFound) {
 			continue
 		}
 		if err != nil {

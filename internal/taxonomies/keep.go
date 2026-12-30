@@ -13,7 +13,9 @@ import (
 
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/taxonomies/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
@@ -195,7 +197,7 @@ func (w *worker) offer(ctx context.Context, x idea) (bool, error) {
 
 // unfit drops an error that says that a change does not fit.
 func unfit(err error) error {
-	if errors.Is(err, errNotFound) || errors.Is(err, ErrInvalid) {
+	if errors.Is(err, fault.ErrNotFound) || errors.Is(err, fault.ErrInvalid) {
 		return nil
 	}
 	return err
@@ -250,7 +252,7 @@ func unpacked(r store.Row) ([]*pb.Step, error) {
 
 // Suggestions lists the open suggestions of a taxonomy, or the decided ones, the newest first.
 func (s *Service) Suggestions(ctx context.Context, sc scope.Scope, tax string, decided bool) ([]*pb.Suggestion, error) {
-	ctx, st, err := s.in(ctx, sc)
+	ctx, st, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return nil, err
 	}
@@ -271,7 +273,7 @@ func (s *Service) Suggestions(ctx context.Context, sc scope.Scope, tax string, d
 		}
 		out[i] = &pb.Suggestion{Id: store.Str(r, "id"), TaxonomyId: tax, Title: store.Str(r, "title"),
 			Reason: store.Str(r, "reason"), Steps: steps, Status: store.Str(r, "status"),
-			ByModel: store.Bool(r, "by_model"), CreatedAt: stamp(store.Str(r, "created_at")),
+			ByModel: store.Bool(r, "by_model"), CreatedAt: bitemporal.Stamp(store.Str(r, "created_at")),
 			DecidedBy: store.Str(r, "decided_by")}
 	}
 	return out, nil
@@ -280,7 +282,7 @@ func (s *Service) Suggestions(ctx context.Context, sc scope.Scope, tax string, d
 // Decide makes a suggested change, or turns it down. It returns the change it made.
 func (s *Service) Decide(ctx context.Context, sc scope.Scope, id string, accept bool, by *commonv1.Author) (string,
 	error) {
-	ctx, st, err := s.in(ctx, sc)
+	ctx, st, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return "", err
 	}
@@ -289,10 +291,10 @@ func (s *Service) Decide(ctx context.Context, sc scope.Scope, id string, accept 
 		return "", err
 	}
 	if r == nil {
-		return "", refuse(errNotFound, "There is no suggestion %s", id)
+		return "", fault.NotFound("There is no suggestion %s", id)
 	}
 	if store.Str(r, "status") != open {
-		return "", refuse(ErrInvalid, "This suggestion was decided already, by %s", store.Str(r, "decided_by"))
+		return "", fault.Invalid("This suggestion was decided already, by %s", store.Str(r, "decided_by"))
 	}
 	status, change := rejected, ""
 	if accept {

@@ -21,9 +21,9 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/metrics"
 	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/pipeline"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/core"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
@@ -288,7 +288,7 @@ func sum(rs []result) summed {
 // gates are the scores with what they need to be.
 func (s summed) gates(right float64, listing int) []M {
 	gate := func(name, op string, v, bound float64) M {
-		v = metrics.Round(v, 4)
+		v = basic.Round(v, 4)
 		return M{"gate": name, "value": v, "threshold": fmt.Sprintf("%s %v", op, bound), "hard": false,
 			"passed": op == ">=" && v >= bound || op == "<=" && v <= bound}
 	}
@@ -320,6 +320,6 @@ func Run(ctx context.Context, gen llmgateway.Generator, budget float64, log func
 	}
 	bare := sum(without)
 	return M{"agent": "model", "jobs": with, "jobs_without_skill": without, "gates": sum(with).gates(0.9, listing),
-		"without_skill": M{"right": metrics.Round(bare.right, 4), "sourced": metrics.Round(bare.sourced, 4),
-			"calls": metrics.Round(bare.calls, 2), "tokens": metrics.Round(bare.tokens, 0)}}, nil
+		"without_skill": M{"right": basic.Round(bare.right, 4), "sourced": basic.Round(bare.sourced, 4),
+			"calls": basic.Round(bare.calls, 2), "tokens": basic.Round(bare.tokens, 0)}}, nil
 }

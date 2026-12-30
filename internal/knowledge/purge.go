@@ -9,6 +9,7 @@ import (
 	"maps"
 	"slices"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
@@ -29,7 +30,7 @@ func (k *Knowledge) PurgeText(ctx context.Context, docIDs []string) (_ int, err 
 	if err != nil {
 		return 0, err
 	}
-	if err := k.review.PurgeQuotes(ctx, docIDs, sortedStrings(facts), sortedStrings(quotes)); err != nil {
+	if err := k.review.PurgeQuotes(ctx, docIDs, basic.SortedKeys(facts), basic.SortedKeys(quotes)); err != nil {
 		return 0, err
 	}
 	bare, err := k.onlyFrom(ctx, facts, docIDs)
@@ -54,7 +55,7 @@ func (k *Knowledge) PurgeText(ctx context.Context, docIDs []string) (_ int, err 
 		}
 		return eraseQuote(data)
 	}
-	ids := sortedStrings(facts)
+	ids := basic.SortedKeys(facts)
 	where := []expr.Expr{expr.And(expr.In("kind", Evidence.Name, Mentions.Name),
 		expr.InField("data", "doc_id", docIDs...))}
 	for _, x := range []struct {
@@ -121,7 +122,7 @@ func (k *Knowledge) onlyFrom(ctx context.Context, facts map[string]bool, docIDs 
 	if len(facts) == 0 {
 		return nil, nil
 	}
-	ids := sortedStrings(facts)
+	ids := basic.SortedKeys(facts)
 	rows, err := k.rows(ctx, Assertions, expr.In("id", ids...))
 	if err != nil {
 		return nil, err
@@ -152,7 +153,7 @@ func (k *Knowledge) summariesOf(ctx context.Context, docIDs []string) ([]string,
 			out[store.Str(d, "id")] = true
 		}
 	}
-	return sortedStrings(out), err
+	return basic.SortedKeys(out), err
 }
 
 // eraseLog takes the values of facts out of the log of what was asserted.
@@ -160,7 +161,7 @@ func (k *Knowledge) eraseLog(ctx context.Context, facts map[string]bool) error {
 	if len(facts) == 0 {
 		return nil
 	}
-	rows, err := k.rows(ctx, Oplog, expr.InField("op", "id", sortedStrings(facts)...))
+	rows, err := k.rows(ctx, Oplog, expr.InField("op", "id", basic.SortedKeys(facts)...))
 	if err != nil {
 		return err
 	}

@@ -22,6 +22,7 @@ import (
 	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/clusters"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/core"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/config"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
@@ -321,8 +322,8 @@ func (p *place) score(ctx context.Context, v *pb.View) (M, []string, error) {
 	for id, t := range p.right {
 		broad[id], narrow[id] = t.Broad, t.Narrow
 	}
-	out := M{"filed": metrics.Round(float64(len(fine))/float64(len(p.order)), 4),
-		"narrow": metrics.BCubed(fine, narrow, p.order)["f1"], "right": metrics.Round(p.matched(fine, narrow), 4),
+	out := M{"filed": basic.Round(float64(len(fine))/float64(len(p.order)), 4),
+		"narrow": metrics.BCubed(fine, narrow, p.order)["f1"], "right": basic.Round(p.matched(fine, narrow), 4),
 		"narrow_top": metrics.BCubed(top, narrow, p.order)["f1"]}
 	if broad[p.order[0]] != "" {
 		out["broad"] = metrics.BCubed(wide, broad, p.order)["f1"]

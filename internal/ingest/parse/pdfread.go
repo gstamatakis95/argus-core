@@ -11,6 +11,7 @@ import (
 	"math"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/ledongthuc/pdf"
 )
@@ -206,7 +207,7 @@ func layoutOf(runs []pdfRun) string {
 		minX = math.Min(minX, r.x)
 		if r.w > 0 {
 			totalW += r.w
-			totalN += runeLen(r.text)
+			totalN += utf8.RuneCountInString(r.text)
 		}
 	}
 	cw := 5.0

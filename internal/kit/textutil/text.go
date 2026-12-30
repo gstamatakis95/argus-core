@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"unicode"
@@ -72,14 +73,14 @@ func Singular(w string) string {
 			return w[:len(w)-2]
 		}
 	}
-	if strings.HasSuffix(w, "s") && !hasAnySuffix(w, "ss", "us", "is") {
+	if strings.HasSuffix(w, "s") && !HasAnySuffix(w, "ss", "us", "is") {
 		return w[:len(w)-1]
 	}
 	return w
 }
 
-// hasAnySuffix tells whether s ends with one of the suffixes.
-func hasAnySuffix(s string, suffixes ...string) bool {
+// HasAnySuffix tells whether s ends with one of the suffixes.
+func HasAnySuffix(s string, suffixes ...string) bool {
 	for _, x := range suffixes {
 		if strings.HasSuffix(s, x) {
 			return true
@@ -188,4 +189,14 @@ func Jaccard[T comparable](a, b map[T]bool) float64 {
 		}
 	}
 	return float64(inter) / float64(len(a)+len(b)-inter)
+}
+
+// AnyPrefix tells whether one of the words starts with p.
+func AnyPrefix(words []string, p string) bool {
+	return slices.ContainsFunc(words, func(w string) bool { return strings.HasPrefix(w, p) })
+}
+
+// Digits tells whether a text is made of the digits 0 to 9 and nothing else.
+func Digits(s string) bool {
+	return s != "" && strings.Trim(s, "0123456789") == ""
 }

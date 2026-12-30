@@ -18,6 +18,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
@@ -87,20 +88,20 @@ func (c *Claim) check() error {
 	for _, s := range []*string{&c.Agent, &c.Why, &c.Quote, &c.DocID, &c.Source} {
 		*s = strings.TrimSpace(*s)
 		if utf8.RuneCountInString(*s) > maxNote {
-			return invalid("keep every text under %d characters", maxNote)
+			return fault.Invalid("keep every text under %d characters", maxNote)
 		}
 	}
 	if c.Agent == "" {
 		c.Agent = "an agent"
 	}
 	if utf8.RuneCountInString(c.Agent) > maxName {
-		return invalid("keep the agent's name under %d characters", maxName)
+		return fault.Invalid("keep the agent's name under %d characters", maxName)
 	}
 	if c.Why == "" {
-		return invalid("say why: a person reads it to decide")
+		return fault.Invalid("say why: a person reads it to decide")
 	}
 	if c.DocID != "" && c.Quote == "" {
-		return invalid("give the quote from the document, word for word")
+		return fault.Invalid("give the quote from the document, word for word")
 	}
 	return nil
 }
@@ -158,7 +159,7 @@ func (r *Review) ReportWrong(ctx context.Context, c WrongClaim) (*Received, erro
 	}
 	c.Question, c.Answer = strings.TrimSpace(c.Question), strings.TrimSpace(c.Answer)
 	if utf8.RuneCountInString(c.Question) > maxNote || utf8.RuneCountInString(c.Answer) > 2*maxNote {
-		return nil, invalid("shorten the question or the answer")
+		return nil, fault.Invalid("shorten the question or the answer")
 	}
 	ctx, v, err := r.suggesting(ctx)
 	if err != nil {
@@ -167,10 +168,11 @@ func (r *Review) ReportWrong(ctx context.Context, c WrongClaim) (*Received, erro
 	pl := map[string]any{"question": c.Question, "answer": c.Answer}
 	if c.FactID == "" {
 		if c.Question == "" {
-			return nil, invalid("name the wrong fact with fact_id, or give the question that was answered wrongly")
+			return nil, fault.Invalid("name the wrong fact with fact_id, or give the question that was answered " +
+				"wrongly")
 		}
 		if c.CorrectTo != nil || c.EndedOn != "" {
-			return nil, invalid("correct_to and ended_on need the fact_id of the wrong fact")
+			return nil, fault.Invalid("correct_to and ended_on need the fact_id of the wrong fact")
 		}
 		return r.keep(ctx, suggestAnswer, c.Claim, "", pl)
 	}
@@ -179,10 +181,10 @@ func (r *Review) ReportWrong(ctx context.Context, c WrongClaim) (*Received, erro
 		return nil, err
 	}
 	if a == nil {
-		return nil, invalid("no fact has the id %q", c.FactID)
+		return nil, fault.Invalid("no fact has the id %q", c.FactID)
 	}
 	if !live(a) {
-		return nil, invalid("this fact is %s already and is no longer given as an answer", store.Str(a, "status"))
+		return nil, fault.Invalid("this fact is %s already and is no longer given as an answer", store.Str(a, "status"))
 	}
 	kind, err := v.wrongKind(pl, a, c)
 	if err != nil {
@@ -195,14 +197,14 @@ func (r *Review) ReportWrong(ctx context.Context, c WrongClaim) (*Received, erro
 func (v *view) wrongKind(pl map[string]any, a store.Row, c WrongClaim) (string, error) {
 	switch {
 	case c.CorrectTo != nil && c.EndedOn != "":
-		return "", invalid("give correct_to when the fact was never true, or ended_on when it stopped being true")
+		return "", fault.Invalid("give correct_to when the fact was never true, or ended_on when it stopped being true")
 	case c.EndedOn != "":
 		day, err := bitemporal.NormTime(c.EndedOn)
 		if err != nil || day == "" {
-			return "", invalid("ended_on must be a day such as 2026-03-31")
+			return "", fault.Invalid("ended_on must be a day such as 2026-03-31")
 		}
 		if vf := store.Str(a, "valid_from"); vf != "" && day <= vf {
-			return "", invalid("this fact starts on %s, so it cannot end on %s", vf, day)
+			return "", fault.Invalid("this fact starts on %s, so it cannot end on %s", vf, day)
 		}
 		pl["ended_on"] = day
 		return suggestEnd, nil
@@ -211,7 +213,7 @@ func (v *view) wrongKind(pl map[string]any, a store.Row, c WrongClaim) (string, 
 	}
 	p, ok := v.o.Properties[store.Str(a, "property_id")]
 	if !ok {
-		return "", invalid("the property of this fact is gone, so it cannot be corrected")
+		return "", fault.Invalid("the property of this fact is gone, so it cannot be corrected")
 	}
 	pl["subject"], pl["property_id"] = v.known(v.Resolve(store.Str(a, "subject_id"))), p.ID
 	pl["negated"] = store.Str(a, "assertion_status") == "negated"
@@ -219,7 +221,7 @@ func (v *view) wrongKind(pl map[string]any, a store.Row, c WrongClaim) (string, 
 		return "", err
 	}
 	if v.sameObject(a, pl) {
-		return "", invalid("the fact says that already")
+		return "", fault.Invalid("the fact says that already")
 	}
 	return suggestCorrect, nil
 }
@@ -247,10 +249,10 @@ func (v *view) known(e store.Row) map[string]any {
 func (v *view) entityFor(role, name, class string, fits func(class string) bool) (map[string]any, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
-		return nil, invalid("the %s is empty", role)
+		return nil, fault.Invalid("the %s is empty", role)
 	}
 	if utf8.RuneCountInString(name) > maxName {
-		return nil, invalid("keep the %s under %d characters", role, maxName)
+		return nil, fault.Invalid("keep the %s under %d characters", role, maxName)
 	}
 	if e := v.Resolve(name); e != nil && store.Str(e, "status") == "active" {
 		return v.known(e), nil
@@ -258,7 +260,7 @@ func (v *view) entityFor(role, name, class string, fits func(class string) bool)
 	var cls *registry.ClassDef
 	if class != "" {
 		if cls = v.classFor(class); cls == nil {
-			return nil, invalid("the ontology has no class %q. %s", class, v.classesLike(class))
+			return nil, fault.Invalid("the ontology has no class %q. %s", class, v.classesLike(class))
 		}
 	}
 	found := v.namesakes(name, func(c string) bool {
@@ -271,7 +273,7 @@ func (v *view) entityFor(role, name, class string, fits func(class string) bool)
 	case len(found) == 1:
 		return v.known(found[0]), nil
 	case len(found) > 1:
-		return nil, invalid("several things are called %q, use one of these ids: %s", name, v.offer(found))
+		return nil, fault.Invalid("several things are called %q, use one of these ids: %s", name, v.offer(found))
 	case cls != nil:
 		return map[string]any{"name": name, "class_id": cls.ID, "new": true}, nil
 	}
@@ -279,7 +281,7 @@ func (v *view) entityFor(role, name, class string, fits func(class string) bool)
 	if some := v.near(name); len(some) > 0 {
 		near = ". Did you mean " + v.offer(some) + "?"
 	}
-	return nil, invalid("nothing is called %q%s To suggest it as something new, name its class in %s_class", name,
+	return nil, fault.Invalid("nothing is called %q%s To suggest it as something new, name its class in %s_class", name,
 		cmp.Or(near, "."), role)
 }
 
@@ -394,19 +396,19 @@ func (v *view) propertyFor(name string, subject map[string]any) (*registry.Prope
 		have = "it has " + strings.Join(offers, ", ")
 	}
 	if len(named) > 0 {
-		return nil, invalid("the property %q does not belong to the class %s: %s", name, label, have)
+		return nil, fault.Invalid("the property %q does not belong to the class %s: %s", name, label, have)
 	}
-	return nil, invalid("the ontology has no property %q for the class %s: %s", name, label, have)
+	return nil, fault.Invalid("the ontology has no property %q for the class %s: %s", name, label, have)
 }
 
 // setObject checks what a fact points to or the value it states, and puts it in the payload.
 func (v *view) setObject(pl map[string]any, p *registry.PropertyDef, object any, class string) error {
 	text, ok := textOf(object)
 	if !ok {
-		return invalid("the object must be one name or one value")
+		return fault.Invalid("the object must be one name or one value")
 	}
 	if text == "" {
-		return invalid("the object is empty")
+		return fault.Invalid("the object is empty")
 	}
 	if p.Kind == "object" {
 		e, err := v.entityFor("object", text, class, func(c string) bool { return v.o.IsA(c, p.Range) })
@@ -414,13 +416,13 @@ func (v *view) setObject(pl map[string]any, p *registry.PropertyDef, object any,
 			return err
 		}
 		if !v.o.IsA(store.Str(e, "class_id"), p.Range) {
-			return invalid("%s points to the class %s, and %s is not one", p.Label, v.classLabel(p.Range), text)
+			return fault.Invalid("%s points to the class %s, and %s is not one", p.Label, v.classLabel(p.Range), text)
 		}
 		pl["object"] = e
 		return nil
 	}
 	if utf8.RuneCountInString(text) > maxNote {
-		return invalid("keep the value under %d characters", maxNote)
+		return fault.Invalid("keep the value under %d characters", maxNote)
 	}
 	rng := p.Range
 	if rng == "string" {
@@ -428,10 +430,10 @@ func (v *view) setObject(pl map[string]any, p *registry.PropertyDef, object any,
 	}
 	dtype, norm := knowledge.Normalize(object, rng)
 	if p.Range != "string" && !knowledge.Compatible(p.Range, dtype) {
-		return invalid("%s takes a value of type %s, and %q is a %s", p.Label, p.Range, text, dtype)
+		return fault.Invalid("%s takes a value of type %s, and %q is a %s", p.Label, p.Range, text, dtype)
 	}
 	if p.Range == "enum" && len(p.EnumValues) > 0 && !slices.Contains(p.EnumValues, norm) {
-		return invalid("%s must be one of %s", p.Label, strings.Join(p.EnumValues, ", "))
+		return fault.Invalid("%s must be one of %s", p.Label, strings.Join(p.EnumValues, ", "))
 	}
 	pl["value"], pl["value_norm"] = object, norm
 	return nil
@@ -449,14 +451,14 @@ func (v *view) classLabel(id string) string {
 func setPeriod(pl map[string]any, from, to string) error {
 	vf, err := bitemporal.NormTime(from)
 	if err != nil {
-		return invalid("valid_from must be a day such as 2026-03-31")
+		return fault.Invalid("valid_from must be a day such as 2026-03-31")
 	}
 	vt, err := bitemporal.NormTime(to)
 	if err != nil {
-		return invalid("valid_to must be a day such as 2026-03-31")
+		return fault.Invalid("valid_to must be a day such as 2026-03-31")
 	}
 	if vf != "" && vt != "" && vf >= vt {
-		return invalid("valid_from must be before valid_to")
+		return fault.Invalid("valid_from must be before valid_to")
 	}
 	pl["valid_from"], pl["valid_to"] = vf, vt
 	return nil
@@ -578,10 +580,10 @@ func (r *Review) keepOne(ctx context.Context, kind string, c Claim, factID, sig 
 		return nil, err
 	}
 	if open >= maxOpenSuggestions {
-		return nil, invalid("%d suggestions wait for a person already. Try again when some are decided", open)
+		return nil, fault.Invalid("%d suggestions wait for a person already. Try again when some are decided", open)
 	}
 	id, err := r.st.Insert(ctx, Suggestions, store.Row{"kind": kind, "status": "open", "agent": c.Agent, "why": c.Why,
-		"payload": pl, "fact_id": nullable(factID), "signature": sig, "times": 1})
+		"payload": pl, "fact_id": loose.NilIfBlank(factID), "signature": sig, "times": 1})
 	if err != nil {
 		return nil, err
 	}
@@ -615,12 +617,12 @@ func (r *Review) checkQuote(ctx context.Context, c Claim, pl map[string]any) err
 	switch {
 	case errors.Is(err, ErrNoText):
 		return nil
-	case errors.Is(err, ErrNotFound):
-		return invalid("no document has the id %q", c.DocID)
+	case errors.Is(err, fault.ErrNotFound):
+		return fault.Invalid("no document has the id %q", c.DocID)
 	case err != nil:
 		return err
 	case sp == nil:
-		return invalid("the quote is not in that document. Copy it word for word, or leave out doc_id")
+		return fault.Invalid("the quote is not in that document. Copy it word for word, or leave out doc_id")
 	}
 	pl["checked"], pl["doc_title"], pl["start"], pl["end"] = true, title, sp.Start, sp.End
 	return nil

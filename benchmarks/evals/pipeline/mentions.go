@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/metrics"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
 )
 
@@ -141,18 +142,18 @@ func linking(gm []*Mention, evPairs []MentionPair, knownBefore map[string]bool, 
 	for _, m := range gm {
 		pe, ok := matched[spanKey(m)]
 		in := goldKnown[m.Entity]
-		ig += metrics.Int(in)
-		nng += metrics.Int(!in)
+		ig += basic.Bit(in)
+		nng += basic.Bit(!in)
 		if !ok {
 			continue
 		}
 		if knownBefore[pe] {
 			ip++
 			lb, has := linkBefore[pe]
-			itp += metrics.Int(in && has && lb == m.Entity)
+			itp += basic.Bit(in && has && lb == m.Entity)
 		} else {
 			nnp++
-			ntp += metrics.Int(!in)
+			ntp += basic.Bit(!in)
 		}
 	}
 	return M{"inkb": metrics.PRF(float64(itp), float64(ip), float64(ig)),

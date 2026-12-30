@@ -6,9 +6,7 @@ package rest
 import (
 	"cmp"
 	"context"
-	"errors"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
@@ -36,7 +34,7 @@ func (g *API) askRoute(c *call) (any, error) {
 	}
 	req, err := askRequest(c)
 	if err != nil {
-		return nil, askError(err)
+		return nil, err
 	}
 	req.Question = q[0]
 	a, err := g.d.Asker(c.ctx)
@@ -48,15 +46,7 @@ func (g *API) askRoute(c *call) (any, error) {
 		return nil, err
 	}
 	out, err := a.Ask(store.Live(ctx), req)
-	return out, askError(err)
-}
-
-// askError answers a question that cannot be asked as given with 400.
-func askError(err error) error {
-	if errors.Is(err, ask.ErrInvalid) || errors.Is(err, search.ErrInvalid) {
-		return status(http.StatusBadRequest, "%s", strings.TrimPrefix(ask.Message(err), search.ErrInvalid.Error()+": "))
-	}
-	return err
+	return out, err
 }
 
 // askRequest reads the options of a question from the query, and its point from the time that the request views.

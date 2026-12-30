@@ -4,12 +4,12 @@
 package engine
 
 import (
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
 
 	reasonerv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/reasoner/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 )
 
 // PartOf and HasPart are the part-whole relations every model knows.
@@ -29,7 +29,7 @@ const maxDerived = 2_000_000
 const maxSteps = 64 * maxDerived
 
 // ErrTooMuch is returned for statements from which too much follows.
-var ErrTooMuch = errors.New("too much follows from the statements to hold in one model")
+var ErrTooMuch = fault.TooLarge("too much follows from the statements to hold in one model")
 
 // Unsupported is a statement the rules cannot use.
 type Unsupported struct {

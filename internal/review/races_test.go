@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
@@ -119,7 +120,7 @@ func TestOneDecisionOnAnItemWins(t *testing.T) {
 	})
 	st, _, err := e.r.DecideItem(e.ctx, id, "accept", "Tom", "", EditIn{})
 	failIf(t, err != nil || st != "accepted", "the first decision: %s %v", st, err)
-	failIf(t, !errors.Is(second, ErrInvalid) || !strings.Contains(second.Error(), "is deciding this item"),
+	failIf(t, !errors.Is(second, fault.ErrInvalid) || !strings.Contains(second.Error(), "is deciding this item"),
 		"the second decision: %v", second)
 	it := must(e.r.Item(e.ctx, id))
 	failIf(t, store.Str(it, "status") != "accepted" || store.Str(it, "decided_by") != "Tom", "item %v", it)
@@ -182,7 +183,7 @@ func TestOneDecisionOnASuggestionWins(t *testing.T) {
 		return nil
 	})
 	fact := e.accept(id)
-	failIf(t, !errors.Is(second, ErrInvalid), "the second decision: %v", second)
+	failIf(t, !errors.Is(second, fault.ErrInvalid), "the second decision: %v", second)
 	s := must(e.r.Store().Get(e.ctx, Suggestions, id))
 	failIf(t, store.Str(s, "decided_by") != "Dana" || store.Str(s, "result_id") != store.Str(fact, "id"), "%v", s)
 }
@@ -219,7 +220,7 @@ func TestEveryVoteCounts(t *testing.T) {
 	failIf(t, len(votes) != len(names), "votes %v", votes)
 	must2(e.r.DecideProposal(e.ctx, pid, "decline", "", "A"))
 	_, err := e.r.Vote(e.ctx, pid, "approve", "A")
-	failIf(t, !errors.Is(err, ErrInvalid), "a vote on a closed proposal: %v", err)
+	failIf(t, !errors.Is(err, fault.ErrInvalid), "a vote on a closed proposal: %v", err)
 }
 
 // TestTheLearnerLeavesDecidedFactsAlone accepts a fact while the learner is between reading the facts and writing the

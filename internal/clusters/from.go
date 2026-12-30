@@ -81,7 +81,7 @@ func (s *Service) usual(ctx context.Context, m *pb.View) (*pb.View, error) {
 
 // Sources says what the documents of a scope can be grouped by.
 func (s *Service) Sources(ctx context.Context, sc scope.Scope) (*pb.ListClusterSourcesResponse, error) {
-	ctx, _, err := s.in(ctx, sc)
+	ctx, _, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return nil, err
 	}

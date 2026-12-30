@@ -1,0 +1,96 @@
+// Package fault holds what the domains answer when they do not do what they were asked: an error of a kind, whose
+// message a person can read. The kind decides the code of an RPC (kit/rpc), the status of a REST answer (rest) and
+// whether an agent reads the message (kit/tool), so that no domain has to translate its errors.
+package fault
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
+)
+
+// The kinds, for errors.Is.
+var (
+	// ErrNotFound is the kind of what does not exist, or that the caller may not know of.
+	ErrNotFound = errors.New("not found")
+	// ErrInvalid is the kind of a request that cannot be done as asked.
+	ErrInvalid = errors.New("invalid")
+	// ErrForbidden is the kind of what the caller has no right to.
+	ErrForbidden = errors.New("forbidden")
+	// ErrConflict is the kind of what cannot be done as things stand now.
+	ErrConflict = errors.New("conflict")
+	// ErrTooLarge is the kind of what takes more room or work than is allowed.
+	ErrTooLarge = errors.New("too large")
+	// ErrUnavailable is the kind of what does not answer at the moment.
+	ErrUnavailable = errors.New("unavailable")
+)
+
+// kinds are the kinds, in the order in which an error that has several is read.
+var kinds = []error{ErrNotFound, ErrInvalid, ErrForbidden, ErrConflict, ErrTooLarge, ErrUnavailable}
+
+// refusal is a message of a kind.
+type refusal struct {
+	kind  error
+	msg   string
+	cause error
+}
+
+// Error is the message.
+func (r *refusal) Error() string { return r.msg }
+
+// Unwrap is the kind, and the error it was made of.
+func (r *refusal) Unwrap() []error {
+	if r.cause == nil {
+		return []error{r.kind}
+	}
+	return []error{r.kind, r.cause}
+}
+
+// Of makes a refusal of a kind that a package adds to those here, an error of one of them itself.
+func Of(kind error, format string, args ...any) error {
+	return &refusal{kind: kind, msg: fmt.Sprintf(format, args...)}
+}
+
+// Missing says that there is nothing with an id.
+func Missing(id string) error {
+	return &refusal{kind: ErrNotFound, msg: "not found: " + loose.Quote(id)}
+}
+
+// NotFound says in words what does not exist.
+func NotFound(format string, args ...any) error { return Of(ErrNotFound, format, args...) }
+
+// Invalid says why a request cannot be done as asked.
+func Invalid(format string, args ...any) error { return Of(ErrInvalid, format, args...) }
+
+// Forbidden says what the caller has no right to.
+func Forbidden(format string, args ...any) error { return Of(ErrForbidden, format, args...) }
+
+// Conflict says what stands in the way.
+func Conflict(format string, args ...any) error { return Of(ErrConflict, format, args...) }
+
+// TooLarge says what is over which limit.
+func TooLarge(format string, args ...any) error { return Of(ErrTooLarge, format, args...) }
+
+// Unavailable says what does not answer.
+func Unavailable(format string, args ...any) error { return Of(ErrUnavailable, format, args...) }
+
+// As gives an error a kind and keeps its message. One that has a kind already, or that ends a call, stays as it is.
+func As(kind, err error) error {
+	if err == nil || KindOf(err) != nil || errors.Is(err, context.Canceled) ||
+		errors.Is(err, context.DeadlineExceeded) {
+		return err
+	}
+	return &refusal{kind: kind, msg: err.Error(), cause: err}
+}
+
+// KindOf is the kind of an error, nil for one that is no refusal.
+func KindOf(err error) error {
+	for _, k := range kinds {
+		if errors.Is(err, k) {
+			return k
+		}
+	}
+	return nil
+}

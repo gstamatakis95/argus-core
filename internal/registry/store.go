@@ -7,7 +7,6 @@ import (
 	"context"
 	"embed"
 	"errors"
-	"fmt"
 	"io/fs"
 	"reflect"
 	"slices"
@@ -16,6 +15,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rdf"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
@@ -297,7 +297,7 @@ func (r *applyRun) apply(op Op, kind string) (Op, error) {
 // normalised), the refused ones and the new version. Nothing is written when no op applies.
 func (s *Store) ApplyOps(ctx context.Context, ops []Op, authorKind, author, changesetID string) (
 	applied []Op, failed []Failed, version string, err error) {
-	authorKind = handOf(ctx, authorKind)
+	authorKind = access.HandOf(ctx, authorKind)
 	if err := noLocks(ctx, ops); err != nil {
 		return nil, nil, "", err
 	}
@@ -354,7 +354,7 @@ func (r *applyRun) one(i int, op Op, kind, changesetID, author string) error {
 		r.steps = append(r.steps, step{before: r.before, after: r.o.Copy(), effective: eff})
 		r.before = r.o.Copy()
 	}
-	r.rows = append(r.rows, store.Row{"changeset_id": nullable(changesetID), "op": op,
+	r.rows = append(r.rows, store.Row{"changeset_id": loose.NilIfBlank(changesetID), "op": op,
 		"inverse": inv, "author_kind": kind, "author": author})
 	return nil
 }
@@ -417,15 +417,7 @@ func (s *Store) emitSchema(ctx context.Context, st step, ts string) error {
 
 // item makes the version item of an element.
 func item(id string, el any, from, to *string) store.Item {
-	return store.Item{ID: id, Data: asMap(el), ValidFrom: basic.Deref(from), ValidTo: basic.Deref(to)}
-}
-
-// nullable maps the empty string to nil.
-func nullable(s string) any {
-	if s == "" {
-		return nil
-	}
-	return s
+	return store.Item{ID: id, Data: loose.Object(el), ValidFrom: basic.Deref(from), ValidTo: basic.Deref(to)}
 }
 
 // cloneMap copies an op deeply through JSON.
@@ -477,19 +469,10 @@ func noLocks(ctx context.Context, ops []Op) error {
 	return nil
 }
 
-// handOf is the kind of author of a change that says it is of a kind. A person's edit is an agent's when an agent makes
-// the call: it locks nothing and is refused where a person locked something.
-func handOf(ctx context.Context, kind string) string {
-	if kind == "human" {
-		return access.Hand(ctx)
-	}
-	return kind
-}
-
 // Change applies ops at once as one change set, the same way for a person, an agent or a seed. The change set is
 // accepted when any op applied, rejected otherwise. Each op is recorded with its status.
 func (s *Store) Change(ctx context.Context, ops []Op, authorKind, author, rationale string) (res *Result, err error) {
-	authorKind = handOf(ctx, authorKind)
+	authorKind = access.HandOf(ctx, authorKind)
 	if err := noLocks(ctx, ops); err != nil {
 		return nil, err
 	}
@@ -562,7 +545,7 @@ func (s *Store) DryRun(ctx context.Context, ops []Op, authorKind string) (*Resul
 		return nil, nil, err
 	}
 	fillIDs(ctx, ops)
-	authorKind = handOf(ctx, authorKind)
+	authorKind = access.HandOf(ctx, authorKind)
 	plan, err := s.agenda(ctx)
 	if err != nil {
 		return nil, nil, err
@@ -677,7 +660,7 @@ func (s *Store) undoLog(ctx context.Context, csID string) ([]store.Row, error) {
 		return nil, err
 	}
 	if len(log) == 0 {
-		return nil, &KeyError{Key: fmt.Sprintf("change set %s has no applied ops", csID)}
+		return nil, fault.NotFound("change set %s has no applied ops", csID)
 	}
 	for _, l := range log {
 		op := store.Map(l, "op")

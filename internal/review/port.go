@@ -11,6 +11,7 @@ import (
 	"slices"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
@@ -131,7 +132,7 @@ func (r *Review) tagRows(ctx context.Context, kind string) (map[string]store.Row
 // tag, so that it stays unreviewed.
 func (r *Review) SetTag(ctx context.Context, kind, targetID, tag, by string) error {
 	if !slices.Contains(TagNames, tag) {
-		return invalid("unknown review tag '%s'", tag)
+		return fault.Invalid("unknown review tag '%s'", tag)
 	}
 	if tag != "UNREVIEWED" && access.ByAgent(ctx) {
 		return nil

@@ -16,6 +16,7 @@ import (
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/docs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
@@ -87,7 +88,7 @@ func onlyPattern(l *lab) (string, int32) {
 // pinnedIn counts the documents that a pin has.
 func pinnedIn(l *lab, pin string) int {
 	l.Helper()
-	ctx, st, err := l.s.in(l.Context(), l.in)
+	ctx, st, err := l.s.Home.In(l.Context(), l.in)
 	if err != nil {
 		l.Fatal(err)
 	}
@@ -196,7 +197,7 @@ func TestLeftOutStaysOut(t *testing.T) {
 	time.Sleep(5 * time.Millisecond)
 	l.write("denied-1", "denied", textOf("denied", 1)+" again")
 	followed(l)
-	ctx, st, _ := l.s.in(l.Context(), l.in)
+	ctx, st, _ := l.s.Home.In(l.Context(), l.in)
 	rows, err := st.Rows(ctx, members, store.Query{Where: expr.Eq("pin_id", pin.Id)})
 	if err != nil {
 		t.Fatal(err)
@@ -242,7 +243,7 @@ func TestNoNameFromAPurgedDocument(t *testing.T) {
 		body := fmt.Sprintf(text, who, 100000+i)
 		ids[body] = l.write(fmt.Sprintf("pay-%d", i), "pay", body)
 	}
-	ctx, st, err := l.s.in(l.Context(), l.in)
+	ctx, st, err := l.s.Home.In(l.Context(), l.in)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -316,14 +317,14 @@ func TestAskingTakesTheRightToAsk(t *testing.T) {
 	id, _ := onlyPattern(l)
 	ctx := access.WithAuthorizer(l.Context(), reader{})
 	ask := &pb.ExplainClusterRequest{Id: id, View: &pb.View{MinSize: 1}, UseModel: true}
-	if _, err := l.s.Explain(ctx, l.in, ask); !errors.Is(err, errDenied) {
+	if _, err := l.s.Explain(ctx, l.in, ask); !errors.Is(err, fault.ErrForbidden) {
 		t.Errorf("a reader has a model asked: %v", err)
 	}
 	ask.UseModel = false
 	if _, err := l.s.Explain(ctx, l.in, ask); err != nil {
 		t.Error(err)
 	}
-	inside, st, err := l.s.in(ctx, l.in)
+	inside, st, err := l.s.Home.In(ctx, l.in)
 	if err != nil {
 		t.Fatal(err)
 	}

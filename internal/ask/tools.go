@@ -15,8 +15,11 @@ import (
 	"strings"
 
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/index"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/tool"
@@ -90,11 +93,7 @@ func (a *Asker) Call(ctx context.Context, name string, raw []byte, models *commo
 	if !ok {
 		return nil, tool.Unknown(name)
 	}
-	out, err := fn(ctx, in, models)
-	if errors.Is(err, ErrInvalid) || errors.Is(err, search.ErrInvalid) || errors.Is(err, knowledge.ErrNotFound) {
-		return map[string]any{"error": strings.TrimPrefix(Message(err), search.ErrInvalid.Error()+": ")}, nil
-	}
-	return out, err
+	return tool.Answer(fn(ctx, in, models))
 }
 
 // toolFn runs one tool.
@@ -213,7 +212,7 @@ func (a *Asker) searchFacts(ctx context.Context, in args, models *commonv1.Model
 func at(ctx context.Context, in args) (context.Context, error) {
 	p, err := bitemporal.PointOf(in.str("valid_at"), in.str("tx_at"))
 	if err != nil {
-		return nil, invalid("%s", err.Error())
+		return nil, fault.Invalid("%s", err.Error())
 	}
 	return store.WithView(ctx, p), nil
 }
@@ -247,7 +246,8 @@ func (a *Asker) factsAsOf(ctx context.Context, in args, _ *commonv1.Models) (any
 		total = len(out)
 		out = out[:min(limit, len(out))]
 	}
-	return map[string]any{"total": total, "valid_at": nullable(in.str("valid_at")), "tx_at": nullable(in.str("tx_at")),
+	return map[string]any{"total": total, "valid_at": loose.NilIfBlank(in.str("valid_at")),
+		"tx_at": loose.NilIfBlank(in.str("tx_at")),
 		"items": out}, nil
 }
 
@@ -277,7 +277,7 @@ func (a *Asker) searchEntities(ctx context.Context, in args, _ *commonv1.Models)
 			label = c.Label
 		}
 		out = append(out, map[string]any{"id": e["id"], "name": e["name"], "class": label,
-			"aliases": list(store.Strings(e, "aliases"))})
+			"aliases": basic.OrEmpty(store.Strings(e, "aliases"))})
 	}
 	return out, nil
 }
@@ -314,7 +314,7 @@ func (l *labels) version(v store.Row) map[string]any {
 // describe is a short label of a version's data that is not a fact.
 func describe(d map[string]any) string {
 	for _, k := range []string{"name", "title", "label", "quote", "tag", "text", "id"} {
-		if v := search.Text(d[k]); v != "" && d[k] != nil {
+		if v := index.Text(d[k]); v != "" && d[k] != nil {
 			r := []rune(v)
 			return string(r[:min(140, len(r))])
 		}
@@ -356,7 +356,7 @@ func (a *Asker) entityTimeline(ctx context.Context, in args, _ *commonv1.Models)
 	}
 	tx, err := bitemporal.NormTime(in.str("tx_at"))
 	if err != nil {
-		return nil, invalid("%s", err.Error())
+		return nil, fault.Invalid("%s", err.Error())
 	}
 	id := in.str("entity_id")
 	r := &run{a: a, ctx: ctx, tx: tx}
@@ -378,7 +378,8 @@ func (a *Asker) entityTimeline(ctx context.Context, in args, _ *commonv1.Models)
 		out = append(out, map[string]any{"property_id": ln.pid, "property": ln.label, "inverse": ln.inverse,
 			"bars": bars})
 	}
-	return map[string]any{"entity": map[string]any{"id": id, "name": nullable(lab.ent(id))}, "tx_at": nullable(tx),
+	return map[string]any{"entity": map[string]any{"id": id, "name": loose.NilIfBlank(lab.ent(id))},
+		"tx_at": loose.NilIfBlank(tx),
 		"lanes": out}, nil
 }
 
@@ -391,7 +392,7 @@ func (a *Asker) whatChanged(ctx context.Context, in args, _ *commonv1.Models) (a
 	from, err1 := bitemporal.NormTime(in.str("tx_from"))
 	to, err2 := bitemporal.NormTime(in.str("tx_to"))
 	if err := errors.Join(err1, err2); err != nil {
-		return nil, invalid("%s", err.Error())
+		return nil, fault.Invalid("%s", err.Error())
 	}
 	kind := "assertions"
 	if v, ok := in["kind"]; ok {
@@ -420,7 +421,7 @@ func (a *Asker) factsInRange(ctx context.Context, in args, _ *commonv1.Models) (
 		*f.p, errs = v, append(errs, err)
 	}
 	if err := errors.Join(errs...); err != nil {
-		return nil, invalid("%s", err.Error())
+		return nil, fault.Invalid("%s", err.Error())
 	}
 	vs, err := a.B.K.Store().Range(ctx, w)
 	if err != nil {
@@ -490,8 +491,8 @@ func (a *Asker) neighbours(ctx context.Context, in args, _ *commonv1.Models) (an
 	sort.Slice(keys, func(i, j int) bool { return strings.Join(keys[i][:], "|") < strings.Join(keys[j][:], "|") })
 	outE := []any{}
 	for _, k := range keys {
-		outE = append(outE, map[string]any{"subject": nullable(lab.ent(k[0])), "property": lab.prop(k[1]),
-			"object": nullable(lab.ent(k[2])),
+		outE = append(outE, map[string]any{"subject": loose.NilIfBlank(lab.ent(k[0])), "property": lab.prop(k[1]),
+			"object": loose.NilIfBlank(lab.ent(k[2])),
 			"facts":  count[k]})
 	}
 	outN := []any{}
