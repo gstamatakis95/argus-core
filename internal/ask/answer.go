@@ -19,6 +19,7 @@ import (
 
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/agentloop"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/guidance"
@@ -274,7 +275,7 @@ func (r *run) understand(tm QuestionTime) error {
 	r.u.Notes = append(r.u.Notes, r.unread...)
 	r.notes = append([]string{}, r.u.Notes...)
 	r.pids = map[string]bool{}
-	r.interp = Interpretation{Intent: r.intent, Entities: list(r.u.Entities), Properties: []PropertyName{},
+	r.interp = Interpretation{Intent: r.intent, Entities: basic.OrEmpty(r.u.Entities), Properties: []PropertyName{},
 		Classes: []Name{}, Filter: r.u.Filter, Carried: r.u.Carried, Valid: shown(r.valid), Known: shown(r.known)}
 	for _, p := range r.u.Properties {
 		r.pids[p.ID] = true
@@ -306,14 +307,6 @@ func firstTx(ctx context.Context, st *store.Store) (string, error) {
 		return bitemporal.Micros(v), nil
 	}
 	return "", nil
-}
-
-// list is a list that is never nil, so it is written as [].
-func list[T any](xs []T) []T {
-	if xs == nil {
-		return []T{}
-	}
-	return xs
 }
 
 // shown is a time scope as the answer shows it, now when the question set none.
@@ -459,9 +452,10 @@ func (r *run) finish() (*Answer, error) {
 		next.PropertyIDs = append(next.PropertyIDs, p.ID)
 	}
 	out := &Answer{Question: r.q, Answer: strings.TrimSpace(strings.Join(r.lines, "\n")), Writer: writerRules,
-		Status: r.status, Interpretation: r.interp, Citations: list(r.cites.list), Compare: r.compare,
-		Timeline: r.timeline, Ambiguous: list(r.u.Ambiguous), Notes: list(r.notes), More: r.more,
-		Followups: list(followups(r.u, r.interp, r.status, r.first, r.tday, r.lead)), Context: next, Stats: stats,
+		Status: r.status, Interpretation: r.interp, Citations: basic.OrEmpty(r.cites.list), Compare: r.compare,
+		Timeline: r.timeline, Ambiguous: basic.OrEmpty(r.u.Ambiguous), Notes: basic.OrEmpty(r.notes), More: r.more,
+		Followups: basic.OrEmpty(followups(r.u, r.interp, r.status, r.first, r.tday, r.lead)), Context: next,
+		Stats: stats,
 		today: r.tday}
 	switch {
 	case reflects:
@@ -482,7 +476,7 @@ func (r *run) took() float64 {
 
 // stats counts the cited facts, quotes, sources and reviewed facts, dating each fact from its first version.
 func (r *run) stats() (Stats, error) {
-	out := Stats{Engine: "postgres", Reads: list(r.rd.reads)}
+	out := Stats{Engine: "postgres", Reads: basic.OrEmpty(r.rd.reads)}
 	docs := map[string]bool{}
 	for _, c := range r.cites.list {
 		if c.CitedFact != nil {

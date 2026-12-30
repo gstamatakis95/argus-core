@@ -121,11 +121,6 @@ func splitLines(s string) []string {
 	return out
 }
 
-// runeLen counts code points.
-func runeLen(s string) int {
-	return utf8.RuneCountInString(s)
-}
-
 // textBuf builds a body and knows its length in code points and in bytes.
 type textBuf struct {
 	b strings.Builder

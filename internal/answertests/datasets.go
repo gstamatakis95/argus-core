@@ -10,10 +10,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"google.golang.org/protobuf/types/known/timestamppb"
-
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/answertests/v1"
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
@@ -33,16 +32,6 @@ const (
 	maxRows       = 20000 // characters in all
 )
 
-// stamp reads a stored time as a message field, nil when there is none.
-func stamp(v any) *timestamppb.Timestamp {
-	s, _ := v.(string)
-	t, err := time.Parse(time.RFC3339Nano, s)
-	if err != nil {
-		return nil
-	}
-	return timestamppb.New(t)
-}
-
 // datasetOf reads a dataset row.
 func datasetOf(r store.Row) *pb.Dataset {
 	kind := commonv1.AuthorKind_AUTHOR_KIND_HUMAN
@@ -50,7 +39,7 @@ func datasetOf(r store.Row) *pb.Dataset {
 		kind = commonv1.AuthorKind_AUTHOR_KIND_AGENT
 	}
 	return &pb.Dataset{Id: store.Str(r, "id"), Name: store.Str(r, "name"), Description: store.Str(r, "description"),
-		CreatedAt: stamp(r["created_at"]), By: &commonv1.Author{Kind: kind, Id: store.Str(r, "author")}}
+		CreatedAt: bitemporal.Stamp(r["created_at"]), By: &commonv1.Author{Kind: kind, Id: store.Str(r, "author")}}
 }
 
 // dataset reads a dataset's row, or fault.ErrNotFound.
@@ -199,11 +188,11 @@ func wholly(ctx context.Context, st *store.Store, v *sight, id string) error {
 // questionOf reads a question row.
 func questionOf(r store.Row) (*pb.Question, error) {
 	q := &pb.Question{}
-	if err := fromJSON(r["body"], q); err != nil {
+	if err := store.FromJSON(r["body"], q); err != nil {
 		return nil, err
 	}
 	q.Id, q.DatasetId, q.About = store.Str(r, "id"), store.Str(r, "dataset_id"), store.Str(r, "about")
-	q.CreatedAt = stamp(r["created_at"])
+	q.CreatedAt = bitemporal.Stamp(r["created_at"])
 	return q, nil
 }
 
@@ -283,7 +272,7 @@ func save(ctx context.Context, st *store.Store, v *sight, id string, had []store
 	var made []*pb.Question
 	for _, q := range qs {
 		q.DatasetId = id
-		body, err := toJSON(q)
+		body, err := store.ToJSON(q)
 		if err != nil {
 			return err
 		}
@@ -298,7 +287,7 @@ func save(ctx context.Context, st *store.Store, v *sight, id string, had []store
 		if ok, err := v.may(ctx, store.Str(was, "about")); err != nil || !ok || was == nil {
 			return errors.Join(err, fault.NotFound("there is no question %s in this dataset", q.Id))
 		}
-		q.CreatedAt = stamp(was["created_at"])
+		q.CreatedAt = bitemporal.Stamp(was["created_at"])
 		if _, err := st.Update(ctx, questions, expr.Eq("id", q.Id), "", vals); err != nil {
 			return err
 		}
@@ -310,7 +299,7 @@ func save(ctx context.Context, st *store.Store, v *sight, id string, had []store
 		return err
 	}
 	for i, r := range fresh {
-		made[i].Id, made[i].CreatedAt = store.Str(r, "id"), stamp(r["created_at"])
+		made[i].Id, made[i].CreatedAt = store.Str(r, "id"), bitemporal.Stamp(r["created_at"])
 	}
 	return nil
 }

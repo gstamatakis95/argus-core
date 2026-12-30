@@ -4,6 +4,8 @@ package registry
 
 import (
 	"reflect"
+
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 )
 
 // FieldChange is one changed field of an element.
@@ -32,7 +34,7 @@ type DiffResult struct {
 func (d DiffResult) JSON() map[string]any {
 	added := []any{}
 	for _, el := range d.Added {
-		added = append(added, asMap(el))
+		added = append(added, loose.Object(el))
 	}
 	return map[string]any{"added": added, "removed": changesJSON(d.Removed), "changed": changesJSON(d.Changed)}
 }
@@ -59,7 +61,7 @@ func elementsOf(o *Ontology) ([]string, map[string]Element, map[string]map[strin
 		if _, ok := els[id]; !ok {
 			ids = append(ids, id)
 		}
-		els[id], maps[id] = el, asMap(el)
+		els[id], maps[id] = el, loose.Object(el)
 	}
 	for _, c := range o.ClassList() {
 		add(c.ID, c)

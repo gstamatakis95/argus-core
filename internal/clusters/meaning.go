@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
-	"math"
 	"slices"
 	"strconv"
 	"time"
@@ -17,6 +16,8 @@ import (
 
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/clusters/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/clusters/grouping"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/index"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
@@ -95,7 +96,7 @@ func (s *Service) ready(ctx context.Context, st *store.Store, c *corpus, model s
 	if left == 0 {
 		return nil, nil
 	}
-	out := &pb.Reading{Done: count(len(c.base) - left), Total: count(len(c.base))}
+	out := &pb.Reading{Done: basic.Int32(len(c.base) - left), Total: basic.Int32(len(c.base))}
 	note, at, err := heard(ctx, st, model)
 	if err != nil {
 		return nil, err
@@ -142,12 +143,12 @@ func say(ctx context.Context, st *store.Store, model, note string) error {
 func heard(ctx context.Context, st *store.Store, model string) (note string, at time.Time, err error) {
 	v, err := st.KVGet(ctx, readingKey+model, nil)
 	r, _ := v.(map[string]any)
-	return store.Str(r, "note"), when(store.Str(r, "at")), err
+	return store.Str(r, "note"), bitemporal.Moment(store.Str(r, "at")), err
 }
 
 // Read is the handler of clusters.read jobs. It reads a slice of the documents and files the next one.
 func (s *Service) Read(ctx context.Context, j jobs.Job) (json.RawMessage, error) {
-	ctx, st, err := s.in(ctx, j.Scope)
+	ctx, st, err := s.Home.In(ctx, j.Scope)
 	if err != nil {
 		return nil, err
 	}
@@ -286,5 +287,4 @@ func forgetOld(ctx context.Context, st *store.Store, all map[string]bool) error 
 	return nil
 }
 
-// count is a number of documents for a message. There are never more than fit.
-func count(n int) int32 { return int32(min(n, math.MaxInt32)) } //nolint:gosec // it is cut to fit
+//nolint:gosec // it is cut to fit

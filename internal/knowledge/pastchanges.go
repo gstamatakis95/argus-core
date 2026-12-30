@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/flow"
@@ -97,7 +98,7 @@ func (k *Knowledge) steps(ctx context.Context, vs []store.Row) ([]written, error
 	for _, v := range vs {
 		ids[store.Str(v, "id")] = true
 	}
-	all, err := k.st.Rows(ctx, store.Versions, store.Query{Where: expr.In("id", sortedStrings(ids)...),
+	all, err := k.st.Rows(ctx, store.Versions, store.Query{Where: expr.In("id", basic.SortedKeys(ids)...),
 		Order: []expr.Order{expr.Asc("tx_from"), expr.Asc("valid_from"), expr.Asc("vid")}})
 	if err != nil {
 		return nil, err

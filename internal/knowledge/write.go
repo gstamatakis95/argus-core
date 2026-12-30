@@ -213,7 +213,7 @@ func (w *writer) checkValue() {
 	} else if !Compatible(w.p.Range, dtype) {
 		w.violations = append(w.violations, fmt.Sprintf("datatype: expected %s, got %s", w.p.Range, dtype))
 	}
-	if w.p.Range == "enum" && len(w.p.EnumValues) > 0 && !containsStr(w.p.EnumValues, w.valueNorm) {
+	if w.p.Range == "enum" && len(w.p.EnumValues) > 0 && !slices.Contains(w.p.EnumValues, w.valueNorm) {
 		w.violations = append(w.violations, fmt.Sprintf("enum: '%s' not in %s", w.valueNorm,
 			loose.QuoteList(w.p.EnumValues)))
 	}
@@ -526,13 +526,13 @@ func (w *writer) commitPending(ctx context.Context, a, upd store.Row) error {
 		}
 	}
 	if vt != was && status != "pending" {
-		now := store.Row{"features": upd["features"], "valid_to": nullable(was)}
+		now := store.Row{"features": upd["features"], "valid_to": loose.NilIfBlank(was)}
 		upd["features"] = stampEnd(store.Map(upd, "features"), endNext, keptEnd(now))
 	}
 	if status == "pending" {
 		return nil
 	}
-	upd["status"], upd["valid_to"] = status, nullable(vt)
+	upd["status"], upd["valid_to"] = status, loose.NilIfBlank(vt)
 	w.stats["committed"]++
 	return w.k.review.SupersedeOpen(ctx, store.Str(a, "id"))
 }
@@ -675,17 +675,18 @@ func (w *writer) store(ctx context.Context, status, vt string) (string, error) {
 		feats["support"] = 1
 	}
 	if len(w.violations) > 0 {
-		feats["violations"] = anyList(w.violations)
+		feats["violations"] = basic.Anys(w.violations)
 	}
 	var value any
 	if w.p.Kind == "data" {
 		value = w.f.Value
 	}
-	r := store.Row{"subject_id": w.f.SubjectID, "property_id": w.p.ID, "object_id": nullable(w.f.ObjectID),
-		"value": value, "value_norm": nullable(w.valueNorm), "assertion_status": w.f.AssertionStatus,
-		"confidence": w.f.Confidence, "status": status, "speaker": nullable(w.f.Speaker),
-		"valid_from": nullable(w.f.ValidFrom), "valid_to": nullable(vt), "ontology_version": w.o.Version(),
-		"origin": w.f.Origin, "locked": w.f.Locked, "features": feats, "run_id": nullable(w.f.RunID)}
+	r := store.Row{"subject_id": w.f.SubjectID, "property_id": w.p.ID, "object_id": loose.NilIfBlank(w.f.ObjectID),
+		"value": value, "value_norm": loose.NilIfBlank(w.valueNorm), "assertion_status": w.f.AssertionStatus,
+		"confidence": w.f.Confidence, "status": status, "speaker": loose.NilIfBlank(w.f.Speaker),
+		"valid_from": loose.NilIfBlank(w.f.ValidFrom), "valid_to": loose.NilIfBlank(vt),
+		"ontology_version": w.o.Version(),
+		"origin":           w.f.Origin, "locked": w.f.Locked, "features": feats, "run_id": loose.NilIfBlank(w.f.RunID)}
 	id, err := w.k.insert(ctx, Assertions, r)
 	if err != nil {
 		return "", err
@@ -695,7 +696,7 @@ func (w *writer) store(ctx context.Context, status, vt string) (string, error) {
 			return "", err
 		}
 	}
-	op := map[string]any{"op": "assert", "id": id, "s": w.f.SubjectID, "p": w.p.ID, "o": nullable(w.okey),
+	op := map[string]any{"op": "assert", "id": id, "s": w.f.SubjectID, "p": w.p.ID, "o": loose.NilIfBlank(w.okey),
 		"status": status}
 	return id, w.k.logABox(ctx, op, w.f.Origin, cmp.Or(w.f.Author, "population"))
 }
@@ -726,7 +727,7 @@ func (w *writer) queue(ctx context.Context, id, status, reason string) error {
 	}
 	conf := w.f.Confidence
 	_, err := w.k.review.AddItem(ctx, Item{Kind: kind, TargetID: id, Status: "open", Confidence: conf,
-		Priority: basic.Round(1-math.Abs(conf-0.5), 3), Payload: map[string]any{"violations": anyList(w.violations),
+		Priority: basic.Round(1-math.Abs(conf-0.5), 3), Payload: map[string]any{"violations": basic.Anys(w.violations),
 			"property": w.p.ID, "quote": quote, "doc_id": doc}})
 	return err
 }
@@ -735,7 +736,7 @@ func (w *writer) queue(ctx context.Context, id, status, reason string) error {
 // these kinds. That is one question about the ontology, however many facts raise it. What a person wrote always gets
 // an item of its own.
 func (w *writer) shown(ctx context.Context) (bool, error) {
-	if w.f.Origin != "agent" || !OnlyKinds(anyList(w.violations)) {
+	if w.f.Origin != "agent" || !OnlyKinds(basic.Anys(w.violations)) {
 		return false, nil
 	}
 	items, err := w.k.review.Items(ctx, "violation")
@@ -744,7 +745,7 @@ func (w *writer) shown(ctx context.Context) (bool, error) {
 	}
 	return slices.ContainsFunc(items, func(it Item) bool {
 		return it.Status == "open" && loose.String(it.Payload["property"]) == w.p.ID &&
-			slices.Equal(store.List(it.Payload, "violations"), anyList(w.violations))
+			slices.Equal(store.List(it.Payload, "violations"), basic.Anys(w.violations))
 	}), nil
 }
 

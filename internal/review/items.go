@@ -6,9 +6,11 @@
 package review
 
 import (
+	"cmp"
 	"context"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
@@ -64,17 +66,17 @@ func (r *Review) DecideItem(ctx context.Context, id, action, reviewer, reason st
 		return "", nil, fault.Invalid("this change can only be accepted or rejected")
 	}
 	if action != "defer" {
-		if err := onlyPerson(ctx); err != nil {
+		if err := knowledge.OnlyPerson(ctx); err != nil {
 			return "", nil, err
 		}
 	}
 	ctx = r.acting(ctx, reviewer, "decide item")
 	vals := store.Row{"status": status, "decided_by": reviewer, "decided_at": store.NowOf(ctx)}
 	if action != "defer" {
-		vals["status"], vals["reason"] = deciding, nullable(reason)
+		vals["status"], vals["reason"] = deciding, loose.NilIfBlank(reason)
 	}
 	if won, err := r.claim(ctx, Items, it, vals); err != nil || !won {
-		return "", nil, firstErr(err, r.decidedAlready(ctx, id))
+		return "", nil, cmp.Or(err, r.decidedAlready(ctx, id))
 	}
 	telemetry.Count("argus.review.decisions", 1, map[string]string{"kind": store.Str(it, "kind"), "action": action})
 	if action == "defer" {
@@ -99,14 +101,6 @@ func (r *Review) decidedAlready(ctx context.Context, id string) error {
 // refusedKind tells whether items of a kind hold an agent's change that was refused.
 func refusedKind(kind string) bool {
 	return kind == "lock_conflict" || kind == "planned_conflict"
-}
-
-// nullable is nil for an empty string.
-func nullable(s string) any {
-	if s == "" {
-		return nil
-	}
-	return s
 }
 
 // decideKind carries out a decision on an item of its kind.

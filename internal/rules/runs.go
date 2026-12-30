@@ -13,6 +13,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/flow"
@@ -272,8 +273,9 @@ func (r *Rules) insertRun(ctx context.Context, id, state string, m Match) error 
 	about, _ := subject["name"].(string)
 	now := store.Now()
 	row := store.Row{"id": id, "rule_id": m.Rule, "rule_version": m.Version, "state": state, "about": about,
-		"change": m.Change, "event": m.Data, "turn": 1, "tries": 0, "step": "", "fault": nil, "due": stamp(m.Due),
-		"begins": max(now, stamp(m.Due)), "created_at": now, "updated_at": now}
+		"change": m.Change, "event": m.Data, "turn": 1, "tries": 0, "step": "", "fault": nil,
+		"due":    bitemporal.Micros(m.Due),
+		"begins": max(now, bitemporal.Micros(m.Due)), "created_at": now, "updated_at": now}
 	if m.Fault != "" {
 		row["step"] = atFilter
 		row["fault"] = flow.Fault("expression", 400, "The condition could not be worked out", m.Fault)
@@ -300,7 +302,8 @@ func (r *Rules) calm(ctx context.Context, rule Rule, m Match) (bool, error) {
 	if rule.since.After(since) {
 		since = rule.since
 	}
-	n, err := r.st.Count(ctx, runsTable, expr.And(expr.Eq("rule_id", rule.ID), expr.Ge("created_at", stamp(since))))
+	n, err := r.st.Count(ctx, runsTable, expr.And(expr.Eq("rule_id", rule.ID),
+		expr.Ge("created_at", bitemporal.Micros(since))))
 	if err != nil || n < r.perHour {
 		return err == nil, err
 	}
@@ -335,12 +338,8 @@ func (r *Rules) enqueue(ctx context.Context, run string, turn int64, at time.Tim
 	if err != nil {
 		return err
 	}
-	_, err = r.o.Jobs.Enqueue(ctx, r.st.Scope(), jobs.Job{Kind: JobKind, Payload: b, RunAfter: at,
+	return jobs.Once(ctx, r.o.Jobs, r.st.Scope(), jobs.Job{Kind: JobKind, Payload: b, RunAfter: at,
 		DedupeKey: jobKey(run, turn), MaxAttempts: jobTries})
-	if errors.Is(err, jobs.ErrDuplicate) {
-		return nil
-	}
-	return err
 }
 
 // giveUp marks a run failed whose job will not be tried again, so that a person can let it go on. The step stays empty,
@@ -354,7 +353,7 @@ func (r *Rules) giveUp(ctx context.Context, run Run, why string) error {
 // as long as a job is tried.
 func (r *Rules) revive(ctx context.Context) error {
 	rows, err := r.st.Rows(ctx, runsTable, store.Query{Where: expr.And(expr.Eq("state", RunWaiting),
-		expr.Lt("due", stamp(r.o.Now())))})
+		expr.Lt("due", bitemporal.Micros(r.o.Now())))})
 	if err != nil {
 		return err
 	}
@@ -395,7 +394,7 @@ func (r *Rules) to(ctx context.Context, run Run, turn int64, at time.Time, vals 
 	if err := r.enqueue(ctx, run.ID, turn, at); err != nil {
 		return false, err
 	}
-	vals["turn"], vals["due"], vals["state"] = turn, stamp(at), RunWaiting
+	vals["turn"], vals["due"], vals["state"] = turn, bitemporal.Micros(at), RunWaiting
 	return r.moved(ctx, run, vals)
 }
 
@@ -510,7 +509,7 @@ func (r *Rules) after(ctx context.Context, run Run, wrote error) (bool, error) {
 // trim deletes the runs of a rule that ended long ago.
 func (r *Rules) trim(ctx context.Context, rule string) error {
 	rows, err := r.st.Rows(ctx, runsTable, store.Query{Cols: []string{"id"}, Limit: 200, Where: expr.And(
-		expr.Eq("rule_id", rule), expr.Lt("updated_at", stamp(r.o.Now().Add(-r.keep))),
+		expr.Eq("rule_id", rule), expr.Lt("updated_at", bitemporal.Micros(r.o.Now().Add(-r.keep))),
 		expr.In("state", RunFinished, RunStale, RunStopped, RunFailed))})
 	if err != nil || len(rows) == 0 {
 		return err

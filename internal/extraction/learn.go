@@ -13,6 +13,7 @@ import (
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
@@ -184,7 +185,7 @@ func (l *learner) finish(ctx context.Context, read []string, run store.Row, note
 			vals := store.Row{"state": stateDone, "stage": nil, "note": nil, "error": nil,
 				"stats": map[string]any{"facts": f, "entities": e, "population_run": store.Str(run, "id")}}
 			if id == l.id {
-				vals["note"] = nullable(note)
+				vals["note"] = loose.NilIfBlank(note)
 			}
 			r, err := l.m.st.Get(ctx, docReads, id)
 			if err != nil {

@@ -18,6 +18,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/index"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
@@ -99,14 +100,6 @@ func (g *Ingest) Acting(ctx context.Context, kind, author, reason string, atomic
 	return g.st.Acting(ctx, kind, author, reason, atomic)
 }
 
-// nullable stores an empty string as NULL.
-func nullable(s string) any {
-	if s == "" {
-		return nil
-	}
-	return s
-}
-
 // latest is the newest revision of a source, nil when there is none.
 func (g *Ingest) latest(ctx context.Context, ref string) (store.Row, error) {
 	rows, err := g.st.Rows(ctx, docTable, store.Query{Where: expr.Eq("source_ref", ref),
@@ -183,8 +176,8 @@ func (g *Ingest) store(ctx context.Context, raw parse.RawDoc, mapping []PII) (st
 		meta = map[string]any{}
 	}
 	row := store.Row{"source_type": raw.SourceType, "source_ref": raw.SourceRef, "title": raw.Title,
-		"revision": revision, "body": raw.Body, "meta": meta, "status": "chunked", "line": nullable(raw.Line),
-		"rank": nullable(raw.Rank)}
+		"revision": revision, "body": raw.Body, "meta": meta, "status": "chunked", "line": loose.NilIfBlank(raw.Line),
+		"rank": loose.NilIfBlank(raw.Rank)}
 	if err := g.standing(ctx, row); err != nil {
 		return "", err
 	}
@@ -212,7 +205,7 @@ func (g *Ingest) store(ctx context.Context, raw parse.RawDoc, mapping []PII) (st
 // event is a row of the change feed, written by whoever the context says.
 func event(ctx context.Context, kind, docID, ref, previous string, purged bool) store.Row {
 	by, name := store.Writer(ctx)
-	return store.Row{"kind": kind, "doc_id": docID, "source_ref": ref, "previous": nullable(previous),
+	return store.Row{"kind": kind, "doc_id": docID, "source_ref": ref, "previous": loose.NilIfBlank(previous),
 		"purged": purged, "author": name, "author_kind": by}
 }
 
@@ -232,8 +225,9 @@ func (g *Ingest) storeParts(ctx context.Context, id string, raw parse.RawDoc, ma
 			meta = map[string]any{}
 		}
 		segs[i] = store.Row{"doc_id": id, "idx": i, "start": s.Start, "end": s.End, "kind": s.Kind,
-			"speaker": nullable(s.Speaker), "role": nullable(s.Role), "heading": nullable(s.Heading),
-			"t_start": nullable(s.TStart), "meta": meta}
+			"speaker": loose.NilIfBlank(s.Speaker), "role": loose.NilIfBlank(s.Role),
+			"heading": loose.NilIfBlank(s.Heading),
+			"t_start": loose.NilIfBlank(s.TStart), "meta": meta}
 	}
 	if err := g.st.InsertMany(ctx, segmentTable, segs); err != nil {
 		return err

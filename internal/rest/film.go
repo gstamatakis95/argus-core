@@ -16,6 +16,7 @@ import (
 
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/docs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
@@ -586,7 +587,7 @@ func (f *film) evidence(ctx context.Context, kept []*filmFact) (map[string][]evi
 func (s *filmStep) sources(ev map[string][]evidenceAt) []string {
 	var seen []string
 	have := map[string]bool{}
-	for _, fid := range sortedSet(s.facts) {
+	for _, fid := range basic.SortedKeys(s.facts) {
 		for _, e := range ev[fid] {
 			same := s.runs[e.run]
 			if len(s.runs) == 0 {
@@ -599,16 +600,6 @@ func (s *filmStep) sources(ev map[string][]evidenceAt) []string {
 		}
 	}
 	return seen
-}
-
-// sortedSet lists a set's members in order.
-func sortedSet(m map[string]bool) []string {
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
 }
 
 // plural is "" for one and "s" otherwise.
@@ -645,7 +636,7 @@ func (s *filmStep) json(ev map[string][]evidenceAt, docs map[string]store.Row) m
 	default:
 		label = fmt.Sprintf("The agents revised %d fact%s", n, plural(n))
 	}
-	why := sortedSet(s.why)
+	why := basic.SortedKeys(s.why)
 	return map[string]any{"at": s.at, "from": s.from, "kind": s.kind, "by": s.by, "label": label, "sources": src,
 		"n_sources": len(seen), "tally": s.tally, "why": why[:min(3, len(why))], "folded": 1}
 }
@@ -690,7 +681,7 @@ func foldGroup(g []map[string]any) map[string]any {
 		allPeople = allPeople && x["kind"] == "person"
 		src = append(src, x["sources"].([]map[string]any)...)
 	}
-	ps := strings.Join(sortedSet(people), ", ")
+	ps := strings.Join(basic.SortedKeys(people), ", ")
 	label := fmt.Sprintf("%d moments: %d source%s read", len(g), ns, plural(ns))
 	if ps != "" {
 		label += ", corrections by " + ps
@@ -781,7 +772,7 @@ func validExtent(kept []*filmFact) map[string]any {
 		for _, v := range x.vs {
 			for _, t := range []string{store.Str(v, "valid_from"), store.Str(v, "valid_to")} {
 				if t != "" {
-					lo, hi = minStr(lo, t), max(hi, t)
+					lo, hi = documents.Earlier(lo, t), max(hi, t)
 				}
 			}
 		}

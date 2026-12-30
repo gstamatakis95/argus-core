@@ -80,7 +80,7 @@ func init() {
 // ReadPattern reads a pinned pattern and makes its documents records.
 func (s *Service) ReadPattern(ctx context.Context, sc scope.Scope, m *pb.ReadPatternRequest, by *commonv1.Author) (
 	*pb.Pin, error) {
-	ctx, st, err := s.in(ctx, sc)
+	ctx, st, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return nil, err
 	}

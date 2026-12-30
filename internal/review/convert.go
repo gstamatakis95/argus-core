@@ -4,13 +4,12 @@ package review
 
 import (
 	"encoding/json"
-	"time"
 
 	"google.golang.org/protobuf/types/known/structpb"
-	"google.golang.org/protobuf/types/known/timestamppb"
 
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	reviewv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/review/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
 
@@ -40,19 +39,6 @@ var actions = map[reviewv1.Verdict]string{reviewv1.Verdict_VERDICT_ACCEPT: "acce
 // targetMsg is a target as a message.
 func targetMsg(kind, id string) *reviewv1.Target {
 	return &reviewv1.Target{Kind: kindEnums[kind], Id: id}
-}
-
-// tsOf reads a stored instant, nil when empty or unreadable.
-func tsOf(s string) *timestamppb.Timestamp {
-	if s == "" {
-		return nil
-	}
-	for _, f := range []string{"2006-01-02T15:04:05.000-07:00", time.RFC3339Nano, "2006-01-02"} {
-		if t, err := time.Parse(f, s); err == nil {
-			return timestamppb.New(t)
-		}
-	}
-	return nil
 }
 
 // toStruct turns a JSON-shaped value into a protobuf Struct, nil when it is not an object.
@@ -91,7 +77,7 @@ func reviewItemMsg(row store.Row) *reviewv1.Item {
 	conf := store.Float(row, "confidence")
 	return &reviewv1.Item{Id: store.Str(row, "id"), Target: targetMsg(tk, store.Str(row, "target_id")),
 		Reason: kind, Priority: store.Float(row, "priority"), PWrong: 1 - conf, State: store.Str(row, "status"),
-		CreatedAt: tsOf(store.Str(row, "created_at")), Detail: toStruct(store.Map(row, "payload"))}
+		CreatedAt: bitemporal.Stamp(store.Str(row, "created_at")), Detail: toStruct(store.Map(row, "payload"))}
 }
 
 // queueItemMsg is an item of the work queue as a message.
@@ -110,7 +96,8 @@ func queueItemMsg(it *QueueItem) *reviewv1.Item {
 func commentMsg(c store.Row) *reviewv1.Comment {
 	return &reviewv1.Comment{Id: store.Str(c, "id"), ThreadId: store.Str(c, "thread_id"),
 		Target: targetMsg(store.Str(c, "target_kind"), store.Str(c, "target_id")), AuthorId: store.Str(c, "author"),
-		Body: store.Str(c, "body"), At: tsOf(store.Str(c, "created_at")), Resolved: store.Bool(c, "resolved"),
+		Body: store.Str(c, "body"), At: bitemporal.Stamp(store.Str(c, "created_at")),
+		Resolved: store.Bool(c, "resolved"),
 		Mentions: store.Strings(c, "mentions"), ResolvedBy: store.Str(c, "resolved_by")}
 }
 
@@ -138,5 +125,5 @@ func proposalMsg(p store.Row, problems []string) *reviewv1.Proposal {
 		State: store.Str(p, "status"), RegistryStatementIds: ids, Votes: votes, AuthorId: store.Str(p, "author"),
 		Ops: ops, BaseVersion: store.Str(p, "base_version"), VersionAfter: store.Str(p, "version_after"),
 		ChangesetId: store.Str(p, "changeset_id"), DecidedBy: store.Str(p, "decided_by"), Problems: problems,
-		CreatedAt: tsOf(store.Str(p, "created_at"))}
+		CreatedAt: bitemporal.Stamp(store.Str(p, "created_at"))}
 }

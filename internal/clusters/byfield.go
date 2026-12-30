@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/clusters/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/docs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
@@ -169,8 +170,9 @@ func (b ByField) Choices(ctx context.Context) ([]*pb.Choice, error) {
 		if err != nil {
 			return nil, err
 		}
-		choices = append(choices, &pb.Choice{Of: t.of, Name: tree.Name, About: t.about, Groups: count(len(t.values)),
-			Share: float64(t.in) / float64(len(some))})
+		choices = append(choices, &pb.Choice{Of: t.of, Name: tree.Name, About: t.about,
+			Groups: basic.Int32(len(t.values)),
+			Share:  float64(t.in) / float64(len(some))})
 	}
 	return choices, nil
 }

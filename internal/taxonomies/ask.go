@@ -160,7 +160,7 @@ func answered(resp *gatewayv1.GenerateResponse) ([]byte, error) {
 
 // Look looks for changes now and stores what it finds as suggestions. It returns the open ones.
 func (s *Service) Look(ctx context.Context, sc scope.Scope, m *pb.AskForChangesRequest) ([]*pb.Suggestion, error) {
-	ctx, st, err := s.in(ctx, sc)
+	ctx, st, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return nil, err
 	}

@@ -34,7 +34,7 @@ func (k *Knowledge) AcceptFact(ctx context.Context, id, reviewer, reason string)
 	if a == nil {
 		return fault.Missing(id)
 	}
-	if err := onlyPerson(ctx); err != nil {
+	if err := OnlyPerson(ctx); err != nil {
 		return err
 	}
 	if store.Str(a, "status") == "merged" {
@@ -85,7 +85,7 @@ func (k *Knowledge) ReviewEntity(ctx context.Context, id, tag, reviewer, reason 
 		return err
 	}
 	if tag != "REJECTED" {
-		if err := onlyPerson(ctx); err != nil {
+		if err := OnlyPerson(ctx); err != nil {
 			return err
 		}
 	}
@@ -122,7 +122,7 @@ func (k *Knowledge) DecideDuplicate(ctx context.Context, it Item, accept bool, r
 	if len(pair) != 2 {
 		return nil, fault.Invalid("not a duplicate item")
 	}
-	if err := onlyPerson(ctx); err != nil {
+	if err := OnlyPerson(ctx); err != nil {
 		return nil, err
 	}
 	a, err := k.Entity(ctx, pair[0])
@@ -326,7 +326,7 @@ func (r *recheck) one(ctx context.Context, a store.Row) error {
 	id := store.Str(a, "id")
 	switch {
 	case len(v) > 0 && status == "committed":
-		feats["violations"] = anyList(v)
+		feats["violations"] = basic.Anys(v)
 		upd["status"], upd["features"] = "pending", feats
 		if err := r.hold(ctx, a, v); err != nil {
 			return err
@@ -394,13 +394,13 @@ func (r *recheck) hold(ctx context.Context, a store.Row, v []string) error {
 		}
 	}
 	id, pid := store.Str(a, "id"), store.Str(a, "property_id")
-	same := question(pid, anyList(v))
-	if r.asked[id] || r.asked[same] && OnlyKinds(anyList(v)) {
+	same := question(pid, basic.Anys(v))
+	if r.asked[id] || r.asked[same] && OnlyKinds(basic.Anys(v)) {
 		return nil
 	}
 	r.asked[id], r.asked[same] = true, true
 	_, err := r.k.review.AddItem(ctx, Item{Kind: "violation", TargetID: id, Status: "open", Priority: 0.7,
-		Confidence: store.Float(a, "confidence"), Payload: map[string]any{"violations": anyList(v),
+		Confidence: store.Float(a, "confidence"), Payload: map[string]any{"violations": basic.Anys(v),
 			"property": pid, "cause": "schema correction"}})
 	return err
 }
@@ -525,9 +525,4 @@ func (k *Knowledge) Stamp(ctx context.Context) (string, error) {
 		return "", err
 	}
 	return fmt.Sprintf("%d.%d.%v", na, ne, agg[0]), nil
-}
-
-// SeqRatio is how alike two texts are spelled.
-func SeqRatio(a, b string) float64 {
-	return textutil.Similarity(a, b)
 }

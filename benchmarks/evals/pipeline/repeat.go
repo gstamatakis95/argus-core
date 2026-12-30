@@ -12,6 +12,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/metrics"
 	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/seeded"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/extraction"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
@@ -92,10 +93,10 @@ func (r *resampler) at(size, pairs, seed int) M {
 	}
 	sort.Float64s(ej)
 	n := len(ej)
-	return M{"pairs": n, "class_jaccard": metrics.Round(metrics.Mean(cj), 4),
-		"edge_jaccard": metrics.Round(metrics.Mean(ej), 4),
-		"edge_p10":     metrics.Round(ej[n/10], 4), "edge_p90": metrics.Round(ej[9*n/10], 4),
-		"edge_min": metrics.Round(ej[0], 4)}
+	return M{"pairs": n, "class_jaccard": basic.Round(metrics.Mean(cj), 4),
+		"edge_jaccard": basic.Round(metrics.Mean(ej), 4),
+		"edge_p10":     basic.Round(ej[n/10], 4), "edge_p90": basic.Round(ej[9*n/10], 4),
+		"edge_min": basic.Round(ej[0], 4)}
 }
 
 // combinations lists the k-subsets of 0..n-1 in lexicographic order.
@@ -202,7 +203,7 @@ func (h *Harness) judgeSample(w *World, o *registry.Ontology, j extraction.Judge
 	}
 	out := M{"n": n, "provenance_precision_judged": nil, "judge_model": j.JudgeModel(), "not_entailed": refused}
 	if n > 0 {
-		out["provenance_precision_judged"] = metrics.Round(float64(right)/float64(n), 4)
+		out["provenance_precision_judged"] = basic.Round(float64(right)/float64(n), 4)
 	}
 	return out, nil
 }

@@ -508,14 +508,6 @@ func FromDict(b []byte) (*Ontology, error) {
 	return o, nil
 }
 
-// asMap returns an element as a JSON object, the way asdict shapes it.
-func asMap(el any) map[string]any {
-	b, _ := json.Marshal(el)
-	var m map[string]any
-	_ = json.Unmarshal(b, &m)
-	return m
-}
-
 // classFields and propertyFields are the orders of the fields.
 var (
 	classFields = []string{"id", "label", "definition", "aliases", "parent", "status", "origin", "locked",

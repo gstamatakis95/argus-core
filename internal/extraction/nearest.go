@@ -9,6 +9,7 @@ import (
 	"math"
 	"slices"
 	"sync"
+	"unicode/utf8"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/index"
@@ -61,7 +62,7 @@ func NewNearest(ctx context.Context, emb index.Embedder, texts []string) *Neares
 func bagOf(text string) map[string]float64 {
 	out := map[string]float64{}
 	for _, w := range textutil.Words(text) {
-		out[sl(w, 0, min(stemRunes, rlen(w)))]++
+		out[sl(w, 0, min(stemRunes, utf8.RuneCountInString(w)))]++
 	}
 	return out
 }

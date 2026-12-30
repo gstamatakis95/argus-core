@@ -144,7 +144,8 @@ func (f *finder) add(ctx context.Context, x FoundFact) (*Added, error) {
 // span finds a quote in its document. Every document is read once.
 func (f *finder) span(ctx context.Context, docID, quote string) (*knowledge.Span, error) {
 	if docID == "" || quote == "" {
-		return nil, fault.Invalid("give the quote and the doc_id of the document that holds it. add_document adds a source " +
+		return nil, fault.Invalid("give the quote and the doc_id of the document that holds it. " +
+			"add_document adds a source " +
 			"that is not there yet")
 	}
 	d, ok := f.docs[docID]

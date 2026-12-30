@@ -14,10 +14,12 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
 )
 
@@ -187,7 +189,7 @@ type actor struct {
 
 // acting stamps who writes and why on every version written under the returned context.
 func (k *Knowledge) acting(ctx context.Context, kind, author, reason string, atomic bool) context.Context {
-	kind = handOf(ctx, kind)
+	kind = access.HandOf(ctx, kind)
 	ctx = k.st.Acting(ctx, kind, author, reason, atomic)
 	return context.WithValue(ctx, actorKey{}, actor{kind: kind, author: author})
 }
@@ -206,7 +208,7 @@ func actorOf(ctx context.Context, kind, author string) (string, string) {
 
 // logABox appends an op to the ABox log.
 func (k *Knowledge) logABox(ctx context.Context, op map[string]any, kind, author string) error {
-	_, err := k.st.Insert(ctx, Oplog, store.Row{"op": op, "author_kind": handOf(ctx, kind),
+	_, err := k.st.Insert(ctx, Oplog, store.Row{"op": op, "author_kind": access.HandOf(ctx, kind),
 		"author": author, "version": "", "created_at": store.NowOf(ctx)})
 	return err
 }
@@ -284,7 +286,7 @@ func (k *Knowledge) AddEntity(ctx context.Context, e NewEntity) (string, error) 
 	}
 	r := store.Row{"class_id": e.ClassID, "name": e.Name, "norm": textutil.NormName(e.Name), "aliases": aliases,
 		"status": "active", "origin": e.Origin, "locked": e.Origin == "human", "ontology_version": o.Version(),
-		"valid_from": nullable(e.ValidFrom), "valid_to": nullable(e.ValidTo)}
+		"valid_from": loose.NilIfBlank(e.ValidFrom), "valid_to": loose.NilIfBlank(e.ValidTo)}
 	if e.ID != "" {
 		r["id"] = e.ID
 	}
@@ -315,10 +317,10 @@ func (k *Knowledge) AddEvidence(ctx context.Context, targetKind, targetID string
 		sp.Revision = 1
 	}
 	r := store.Row{"target_kind": targetKind, "target_id": targetID, "doc_id": sp.DocID, "revision": sp.Revision,
-		"start": sp.Start, "end": sp.End, "quote": sp.Quote, "speaker": nullable(sp.Speaker),
-		"context": nullable(sp.Context)}
+		"start": sp.Start, "end": sp.End, "quote": sp.Quote, "speaker": loose.NilIfBlank(sp.Speaker),
+		"context": loose.NilIfBlank(sp.Context)}
 	if sp.Dated {
-		r["dated"], r["says_from"], r["says_to"] = true, nullable(sp.From), nullable(sp.To)
+		r["dated"], r["says_from"], r["says_to"] = true, loose.NilIfBlank(sp.From), loose.NilIfBlank(sp.To)
 	}
 	return k.insert(ctx, Evidence, r)
 }
@@ -359,7 +361,8 @@ func (k *Knowledge) closeAt(ctx context.Context, id, validTo, reason, byID, sour
 	if _, err := k.update(k.acting(ctx, kind, author, reason, false), Assertions, expr.Eq("id", id), vals); err != nil {
 		return false, err
 	}
-	op := map[string]any{"op": "supersede", "id": id, "valid_to": validTo, "by": nullable(byID), "reason": reason}
+	op := map[string]any{"op": "supersede", "id": id, "valid_to": validTo, "by": loose.NilIfBlank(byID),
+		"reason": reason}
 	return true, k.logABox(ctx, op, kind, author)
 }
 
@@ -395,14 +398,6 @@ func Survivor(entities map[string]store.Row, id string) store.Row {
 	return nil
 }
 
-// nullable maps the empty string to nil.
-func nullable(s string) any {
-	if s == "" {
-		return nil
-	}
-	return s
-}
-
 // aliasesOf reads the aliases of an entity row.
 func aliasesOf(e store.Row) []string {
 	return store.Strings(e, "aliases")
@@ -411,13 +406,4 @@ func aliasesOf(e store.Row) []string {
 // namesOf is the name of an entity followed by its aliases.
 func namesOf(e store.Row) []string {
 	return append([]string{store.Str(e, "name")}, aliasesOf(e)...)
-}
-
-// anyList turns strings into a JSON array value.
-func anyList(xs []string) []any {
-	out := make([]any, len(xs))
-	for i, x := range xs {
-		out[i] = x
-	}
-	return out
 }

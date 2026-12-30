@@ -29,11 +29,6 @@ const (
 	maxChanges    = 200
 )
 
-// cloned copies a statement.
-func cloned(st *reasonerv1.Statement) *reasonerv1.Statement {
-	return proto.CloneOf(st)
-}
-
 // checkValidity refuses an interval that ends before it starts.
 func checkValidity(v *commonv1.Validity) error {
 	if v.GetFrom() != nil && v.GetTo() != nil && !v.GetTo().AsTime().After(v.GetFrom().AsTime()) {
@@ -380,7 +375,7 @@ func (v *view) idsOf(name string) ([]string, error) {
 // mentions tells whether a statement names one of the ids.
 func mentions(st *reasonerv1.Statement, ids []string) bool {
 	found := false
-	_ = visit(cloned(st), func(_ reasonerv1.TermKind, name *string) error {
+	_ = visit(proto.CloneOf(st), func(_ reasonerv1.TermKind, name *string) error {
 		found = found || slices.Contains(ids, *name)
 		return nil
 	})

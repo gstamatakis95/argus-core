@@ -12,6 +12,7 @@ import (
 
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/records/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/record"
@@ -26,7 +27,7 @@ const (
 
 // Kinds lists the kinds of a scope, the one with the most records first.
 func (s *Service) Kinds(ctx context.Context, sc scope.Scope) (*pb.ListKindsResponse, error) {
-	ctx, st, err := s.in(ctx, sc)
+	ctx, st, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return nil, err
 	}
@@ -44,7 +45,7 @@ func (s *Service) Kinds(ctx context.Context, sc scope.Scope) (*pb.ListKindsRespo
 		return nil, err
 	}
 	unsorted, err := st.Count(ctx, rows, expr.IsNull("kind_id"))
-	out.Records, out.Unsorted = count(all), count(unsorted)
+	out.Records, out.Unsorted = basic.Int32(all), basic.Int32(unsorted)
 	return out, err
 }
 
@@ -73,7 +74,7 @@ func (s *Service) messages(ctx context.Context, st *store.Store, ks []*kind) ([]
 		if err != nil {
 			return nil, err
 		}
-		m.Records, m.Waiting = count(n), count(todo)
+		m.Records, m.Waiting = basic.Int32(n), basic.Int32(todo)
 		for _, r := range k.rules {
 			to := pb.Goes_GOES_FACT
 			if r.Thing() {
@@ -98,7 +99,7 @@ func (r Rule) named() string {
 // Set changes a kind, or makes one of the records that are like a given one.
 func (s *Service) Set(ctx context.Context, sc scope.Scope, m *pb.SetKindRequest, by *commonv1.Author) (
 	*pb.SetKindResponse, error) {
-	c, st, err := s.in(ctx, sc)
+	c, st, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return nil, err
 	}

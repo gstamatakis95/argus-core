@@ -11,7 +11,9 @@ import (
 	"strings"
 
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/records/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/record"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
@@ -47,22 +49,10 @@ func look(some []store.Row) *view {
 				f = &seen{path: path, values: map[string]int{}}
 				v.fields[path] = f
 			}
-			f.add(textsOf(texts))
+			f.add(loose.Strings(texts))
 		}
 	}
 	return v
-}
-
-// textsOf are the texts that a row has under a path.
-func textsOf(v any) []string {
-	list, _ := v.([]any)
-	out := make([]string, 0, len(list))
-	for _, x := range list {
-		if s, ok := x.(string); ok {
-			out = append(out, s)
-		}
-	}
-	return out
 }
 
 // add counts the values that one record has.
@@ -122,7 +112,7 @@ func (f *seen) often(n int) []*pb.Often {
 	})
 	var out []*pb.Often
 	for _, v := range vs[:min(n, len(vs))] {
-		out = append(out, &pb.Often{Value: shortened(v), Records: count(f.values[v])})
+		out = append(out, &pb.Often{Value: shortened(v), Records: basic.Int32(f.values[v])})
 	}
 	return out
 }
@@ -149,5 +139,4 @@ func shortened(v string) string {
 	return v
 }
 
-// count is a number for a message.
-func count(n int) int32 { return int32(min(n, 1<<31-1)) } //nolint:gosec // capped
+//nolint:gosec // capped

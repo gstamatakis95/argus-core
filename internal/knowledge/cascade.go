@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
@@ -100,7 +101,7 @@ func (k *Knowledge) removeSources(ctx context.Context, docIDs []string, sourceRe
 	}
 	c := newCascade(k, o, sourceRef, kind, author, out)
 	c.ents = ents
-	for _, aid := range sortedStrings(targets) {
+	for _, aid := range basic.SortedKeys(targets) {
 		if err := c.fact(ctx, aid); err != nil {
 			return err
 		}
@@ -270,7 +271,7 @@ func (c *cascade) finish(ctx context.Context) error {
 		return err
 	}
 	c.out.Reopened = n
-	for _, eid := range sortedStrings(c.ents) {
+	for _, eid := range basic.SortedKeys(c.ents) {
 		if err := c.orphan(ctx, eid); err != nil {
 			return err
 		}
@@ -344,7 +345,8 @@ func (k *Knowledge) setValidity(ctx context.Context, a store.Row, vf, vt, review
 	if vt != "" {
 		source = endPerson
 	}
-	vals := store.Row{"valid_from": nullable(vf), "valid_to": nullable(vt), "locked": !access.ByAgent(ctx),
+	vals := store.Row{"valid_from": loose.NilIfBlank(vf), "valid_to": loose.NilIfBlank(vt),
+		"locked":   !access.ByAgent(ctx),
 		"features": stampEnd(store.Map(a, "features"), source, "")}
 	if st := store.Str(a, "status"); st == "committed" || st == "superseded" {
 		vals["status"] = statusAt(vt)
@@ -355,8 +357,9 @@ func (k *Knowledge) setValidity(ctx context.Context, a store.Row, vf, vt, review
 	if err := k.review.SetTag(ctx, "fact", id, "REVIEWED", reviewer); err != nil {
 		return err
 	}
-	op := map[string]any{"op": "set_validity", "id": id, "valid_from": nullable(vf), "valid_to": nullable(vt),
-		"reason": reason}
+	op := map[string]any{"op": "set_validity", "id": id, "valid_from": loose.NilIfBlank(vf),
+		"valid_to": loose.NilIfBlank(vt),
+		"reason":   reason}
 	if err := k.logABox(ctx, op, "human", reviewer); err != nil {
 		return err
 	}

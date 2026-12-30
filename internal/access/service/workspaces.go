@@ -70,7 +70,7 @@ func (s *Service) mayGive(ctx context.Context, tx store.Tx, c caller, tenant, ns
 	}
 	if role == policy.RoleOwner {
 		if mine, err := isOwner(ctx, tx, c, tenant); err != nil || !mine {
-			return nil, orErr(err, denied("only an owner can make someone an owner"))
+			return nil, cmp.Or(err, denied("only an owner can make someone an owner"))
 		}
 	}
 	scoped := policy.ScopedActions(actions, ns != "")
@@ -334,7 +334,7 @@ func (s *Service) CreateWorkspace(ctx context.Context, req *connect.Request[acce
 	err = s.tx(ctx, c, tenant, func(tx store.Tx) error {
 		ws, err := tx.MyWorkspaces(ctx, c.ID)
 		if err != nil || !s.mayCreate(c, ws) {
-			return orErr(err, denied("this account cannot create workspaces"))
+			return cmp.Or(err, denied("this account cannot create workspaces"))
 		}
 		if exists, err := tx.WorkspaceExists(ctx, tenant); err != nil || exists {
 			return errors.Join(err, connect.NewError(connect.CodeAlreadyExists,

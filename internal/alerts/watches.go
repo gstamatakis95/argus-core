@@ -10,6 +10,7 @@ import (
 	"slices"
 	"sort"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
@@ -45,15 +46,6 @@ func knownKinds(ks []string) []any {
 		if slices.Contains(Kinds, k) {
 			out = append(out, k)
 		}
-	}
-	return out
-}
-
-// anyStrings turns strings into a JSON array.
-func anyStrings(xs []string) []any {
-	out := make([]any, len(xs))
-	for i, x := range xs {
-		out[i] = x
 	}
 	return out
 }
@@ -200,7 +192,7 @@ func (a *Alerts) WatchFor(ctx context.Context, actor string, in WatchIn) (store.
 		vals["scope"] = in.Scope
 	}
 	if in.Scope == "custom" {
-		vals["properties"] = anyStrings(in.Properties)
+		vals["properties"] = basic.Anys(in.Properties)
 	}
 	old, err := a.watchOn(ctx, actor, in.Kind, tid, l)
 	if err != nil {
@@ -256,7 +248,7 @@ func (a *Alerts) PatchWatch(ctx context.Context, actor, wid string, p WatchPatch
 		vals["scope"] = scope
 	}
 	if p.Properties != nil {
-		vals["properties"] = anyStrings(*p.Properties)
+		vals["properties"] = basic.Anys(*p.Properties)
 	}
 	if scope != "custom" {
 		vals["properties"] = []any{}

@@ -11,6 +11,7 @@ import (
 
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/taxonomies/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
@@ -289,7 +290,7 @@ func (e *edit) merge(x *pb.MergeSubjects) error {
 		label := store.Str(r, "label")
 		target["other_names"] = names(append(append(store.Strings(target, "other_names"), label),
 			store.Strings(r, "other_names")...), store.Str(target, "label"))
-		target["absorbed"] = anys(append(append(store.Strings(target, "absorbed"), from),
+		target["absorbed"] = basic.Anys(append(append(store.Strings(target, "absorbed"), from),
 			store.Strings(r, "absorbed")...))
 		e.lift(from, into)
 		e.gone = append(e.gone, passed{from, into})
@@ -411,13 +412,4 @@ func passOn(ctx context.Context, st *store.Store, tax, from, into string) error 
 	}
 	_, err := st.Update(ctx, choices, where, "", store.Row{"subject_id": into})
 	return err
-}
-
-// anys is a list as JSON columns take it.
-func anys(ss []string) []any {
-	out := make([]any, len(ss))
-	for i, s := range ss {
-		out[i] = s
-	}
-	return out
 }

@@ -55,7 +55,7 @@ func (g *API) removeDocument(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := toMap(settled)
+	out := loose.Object(settled)
 	delete(out, "reopened")
 	delete(out, "purged_versions")
 	out["documents"] = del.Documents

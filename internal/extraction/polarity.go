@@ -20,11 +20,6 @@ var (
 		"will not", "ain't", "is not", "n't", " not")
 )
 
-// straight writes every apostrophe the plain way. The text keeps its length in code points.
-func straight(s string) string {
-	return knowledge.Straight(s)
-}
-
 // Statement is what a fact says, in the words that its sentence may have for it.
 func (f *RawFact) Statement() knowledge.Statement {
 	s := knowledge.Statement{Subject: f.Subject, Predicate: f.Predicate}
@@ -50,7 +45,7 @@ func deniedWording(f *RawFact) bool {
 // wordingOf is the key of a fact's wording with its polarity, so that what is learned about "works for" says nothing
 // about "no longer works for".
 func wordingOf(f *RawFact) string {
-	k := PredKey(f.Predicate)
+	k := knowledge.PredKey(f.Predicate)
 	switch {
 	case knowledge.EndCue(f.Predicate) != "":
 		return k
@@ -66,15 +61,15 @@ func wordingOf(f *RawFact) string {
 // group of facts under "works for", "does not work for" and "no longer works for".
 func wordsOf(f *RawFact) string {
 	pred := f.Predicate
-	if negRx.search(straight(pred)) != nil {
+	if negRx.search(knowledge.Straight(pred)) != nil {
 		pred = cmp.Or(plainPredicate(pred), pred)
 	}
-	return PredKey(pred)
+	return knowledge.PredKey(pred)
 }
 
 // plainPredicate takes the denial out of a predicate, "does not work for" becomes "work for".
 func plainPredicate(pred string) string {
-	low := noLongerRx.blank(negForms.Replace(strings.ToLower(straight(pred))))
+	low := noLongerRx.blank(negForms.Replace(strings.ToLower(knowledge.Straight(pred))))
 	var out []string
 	for w := range strings.FieldsSeq(low) {
 		if !neg[w] {
@@ -92,7 +87,8 @@ func plainPredicate(pred string) string {
 // ended is right as it is.
 func (pp *population) polarised(f *RawFact) *RawFact {
 	pred, denied := f.Predicate, false
-	if k := PredKey(pred); negRx.search(straight(pred)) != nil && len(pp.objIx[k])+len(pp.dataIx[k]) == 0 {
+	if k := knowledge.PredKey(pred); negRx.search(knowledge.Straight(pred)) != nil &&
+		len(pp.objIx[k])+len(pp.dataIx[k]) == 0 {
 		if p := plainPredicate(pred); p != "" {
 			pred, denied = p, true
 		}

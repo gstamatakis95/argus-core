@@ -173,7 +173,7 @@ func LoadReDocRED(ctx context.Context, split string, n, seed int, focus bool) ([
 			for _, m := range v {
 				set[m.Name], set[detok(strings.Fields(m.Name))] = true, true
 			}
-			names := sortedSet(set)
+			names := basic.SortedKeys(set)
 			g.Entities = append(g.Entities, names)
 			focusNames = append(focusNames, longest(names))
 		}
@@ -347,7 +347,7 @@ func scoreTriples(s *Schema, preds Preds, gold []DocTriples, minConf float64,
 	sort.SliceStable(relOrder, func(i, j int) bool { return perRel[relOrder[i]][1] > perRel[relOrder[j]][1] })
 	rec := M{}
 	for _, r := range relOrder[:min(30, len(relOrder))] {
-		rec[r] = metrics.Round(perRel[r][0]/perRel[r][1], 3)
+		rec[r] = basic.Round(perRel[r][0]/perRel[r][1], 3)
 	}
 	out["recall_per_relation"] = rec
 	out["errors_sample"] = errs

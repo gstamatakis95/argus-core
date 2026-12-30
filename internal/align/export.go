@@ -15,6 +15,7 @@ import (
 	"unicode"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rdf"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
@@ -233,11 +234,11 @@ func (o jsonObj) MarshalJSON() ([]byte, error) {
 		if i > 0 {
 			b.WriteString(",")
 		}
-		k, err := marshal(kv.K)
+		k, err := loose.Marshal(kv.K)
 		if err != nil {
 			return nil, err
 		}
-		v, err := marshal(kv.V)
+		v, err := loose.Marshal(kv.V)
 		if err != nil {
 			return nil, err
 		}
@@ -247,17 +248,6 @@ func (o jsonObj) MarshalJSON() ([]byte, error) {
 	}
 	b.WriteString("}")
 	return b.Bytes(), nil
-}
-
-// marshal writes JSON without HTML escapes.
-func marshal(v any) ([]byte, error) {
-	var b bytes.Buffer
-	enc := json.NewEncoder(&b)
-	enc.SetEscapeHTML(false)
-	if err := enc.Encode(v); err != nil {
-		return nil, err
-	}
-	return bytes.TrimRight(b.Bytes(), "\n"), nil
 }
 
 // has tells whether an ordered object has a key.
@@ -356,7 +346,7 @@ func jsonldContext(o *registry.Ontology, rows []Mapping, ontNS string) (string, 
 		}
 		ctx = append(ctx, jsonKV{k, d})
 	}
-	raw, err := marshal(jsonObj{{"@context", ctx}})
+	raw, err := loose.Marshal(jsonObj{{"@context", ctx}})
 	if err != nil {
 		return "", err
 	}

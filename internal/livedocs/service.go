@@ -11,13 +11,7 @@ package livedocs
 
 import (
 	"context"
-	"encoding/json"
 	"sync"
-	"time"
-
-	"google.golang.org/protobuf/encoding/protojson"
-	"google.golang.org/protobuf/proto"
-	"google.golang.org/protobuf/types/known/timestamppb"
 
 	askv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/ask/v1"
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
@@ -86,71 +80,10 @@ type Service struct {
 	filed map[scope.Scope]int64 // the last window that a check was filed for
 }
 
-// in is the store of a scope, and a context in it that reads the present.
-func (s *Service) in(ctx context.Context, sc scope.Scope) (context.Context, *store.Store, error) {
-	st, err := s.Home.For(ctx, sc)
-	return store.Live(scope.With(ctx, sc)), st, err
-}
-
 // acting is ctx with who writes and why.
 func acting(ctx context.Context, st *store.Store, by *commonv1.Author, reason string) context.Context {
-	return st.Acting(ctx, kindOf(by), by.GetId(), reason, true)
+	return st.Acting(ctx, store.AuthorKind(by), by.GetId(), reason, true)
 }
 
 // argus is the author of what the service writes on its own.
 var argus = &commonv1.Author{Kind: commonv1.AuthorKind_AUTHOR_KIND_AGENT, Id: "argus"}
-
-// kindOf is the kind of an author as rows hold it.
-func kindOf(by *commonv1.Author) string {
-	if by.GetKind() == commonv1.AuthorKind_AUTHOR_KIND_AGENT {
-		return "agent"
-	}
-	return "human"
-}
-
-// authorOf reads an author from a row.
-func authorOf(r store.Row) *commonv1.Author {
-	kind := commonv1.AuthorKind_AUTHOR_KIND_HUMAN
-	if store.Str(r, "author_kind") == "agent" {
-		kind = commonv1.AuthorKind_AUTHOR_KIND_AGENT
-	}
-	return &commonv1.Author{Kind: kind, Id: store.Str(r, "author")}
-}
-
-// toJSON is a message as a JSON column holds it.
-func toJSON(m proto.Message) (any, error) {
-	b, err := protojson.Marshal(m)
-	if err != nil {
-		return nil, err
-	}
-	var out any
-	return out, json.Unmarshal(b, &out)
-}
-
-// fromJSON reads a message from a JSON column.
-func fromJSON(v any, m proto.Message) error {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return err
-	}
-	return protojson.UnmarshalOptions{DiscardUnknown: true}.Unmarshal(b, m)
-}
-
-// when reads an instant from a row, zero when there is none.
-func when(v any) time.Time {
-	s, _ := v.(string)
-	t, err := time.Parse(time.RFC3339Nano, s)
-	if err != nil {
-		return time.Time{}
-	}
-	return t
-}
-
-// stamp is an instant of a row for a message.
-func stamp(v any) *timestamppb.Timestamp {
-	t := when(v)
-	if t.IsZero() {
-		return nil
-	}
-	return timestamppb.New(t)
-}

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/proto"
 
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/knowledge/v1/knowledgev1connect"
@@ -150,7 +151,7 @@ func (v *view) told(at []int) []*reasonerv1.Statement {
 
 // worded is a copy of a statement with its words.
 func (v *view) worded(st *reasonerv1.Statement) *reasonerv1.Statement {
-	c := cloned(st)
+	c := proto.CloneOf(st)
 	c.Text = v.names.say(engine.StatementWords(st))
 	return c
 }

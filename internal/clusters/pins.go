@@ -12,6 +12,8 @@ import (
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/clusters/v1"
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/clusters/grouping"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
@@ -68,15 +70,16 @@ func (s *Service) Pin(ctx context.Context, sc scope.Scope, m *pb.PinClusterReque
 		centrals, reach := x.reach(kind, all)
 		row = store.Row{"kind": kindWord(kind), "name": name, "central": centrals[0], "reach": reach,
 			"also":     strings.Join(centrals[1:], " "),
-			"found_by": foundBy(x.g.by), "link_class": m.LinkClassId, "author_kind": kindOf(by), "author": by.GetId(),
-			"epoch": x.c.epoch, "step": x.c.step}
+			"found_by": foundBy(x.g.by), "link_class": m.LinkClassId, "author_kind": store.AuthorKind(by),
+			"author": by.GetId(),
+			"epoch":  x.c.epoch, "step": x.c.step}
 		docs = x.ids(x.within(kind, all...))
 		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	ctx, st, err := s.in(ctx, sc)
+	ctx, st, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return nil, err
 	}
@@ -189,7 +192,7 @@ func foundBy(by pb.By) string {
 // nodeOf is a pin as the graph knows it.
 func nodeOf(r store.Row) Node {
 	return Node{Kind: kindIn(r), Entity: store.Str(r, "entity_id"), Name: store.Str(r, "name"),
-		LinkClass: store.Str(r, "link_class"), Author: authorOf(r)}
+		LinkClass: store.Str(r, "link_class"), Author: store.AuthorOf(r)}
 }
 
 // belong are the documents of a pin without those that somebody took out.
@@ -301,7 +304,7 @@ func leaveOut(ctx context.Context, st *store.Store, pin string, docs []string, o
 // Change takes documents out of a pin, or puts them back.
 func (s *Service) Change(ctx context.Context, sc scope.Scope, m *pb.ChangePinRequest, by *commonv1.Author) (*pb.Pin,
 	error) {
-	ctx, st, err := s.in(ctx, sc)
+	ctx, st, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return nil, err
 	}
@@ -351,7 +354,7 @@ func pinNamed(ctx context.Context, st *store.Store, id string) (store.Row, error
 
 // Unpin takes a pinned cluster out of the graph. It tells whether its entity stays.
 func (s *Service) Unpin(ctx context.Context, sc scope.Scope, id string, by *commonv1.Author) (bool, error) {
-	ctx, st, err := s.in(ctx, sc)
+	ctx, st, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return false, err
 	}
@@ -410,9 +413,10 @@ func (s *Service) pinsOf(ctx context.Context, st *store.Store, rows []store.Row)
 			entity, name = store.Str(r, "entity_id"), store.Str(r, "name")
 		}
 		out = append(out, &pb.Pin{Id: id, Kind: kindIn(r), Name: name, EntityId: entity,
-			LinkClassId: store.Str(r, "link_class"), Documents: count(n), Added: count(added), Author: authorOf(r),
-			PinnedAt: stamp(store.Str(r, "created_at")), RecordKindId: store.Str(r, "record_kind"),
-			LeftOut: count(away)})
+			LinkClassId: store.Str(r, "link_class"), Documents: basic.Int32(n), Added: basic.Int32(added),
+			Author:   store.AuthorOf(r),
+			PinnedAt: bitemporal.Stamp(store.Str(r, "created_at")), RecordKindId: store.Str(r, "record_kind"),
+			LeftOut: basic.Int32(away)})
 	}
 	return out, nil
 }

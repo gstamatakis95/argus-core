@@ -67,7 +67,7 @@ type csReview struct {
 // and left alone otherwise. All of it is kept or nothing, and two people cannot decide one change set at once.
 func (r *Review) DecideChangeset(ctx context.Context, reg *registry.Store, csID string, decisions []OpDecision,
 	reviewer string, acceptRest bool) (*Decided, error) {
-	if err := onlyPerson(ctx); err != nil {
+	if err := knowledge.OnlyPerson(ctx); err != nil {
 		return nil, err
 	}
 	by := map[string]OpDecision{}
@@ -185,14 +185,14 @@ func (c *csReview) decide(ctx context.Context, row store.Row, d OpDecision, reje
 			return err
 		}
 		fixes = editOps(ctx, op, edited)
-		if err := c.update(ctx, id, store.Row{"note": nullable(d.Note), "op": edited,
+		if err := c.update(ctx, id, store.Row{"note": loose.NilIfBlank(d.Note), "op": edited,
 			"reason": editKind(op, edited)}); err != nil {
 			return err
 		}
 		c.outcome[id] = "edited"
 	case "reject":
 		reason := cmp.Or(d.Reason, "other")
-		if err := c.update(ctx, id, store.Row{"reason": reason, "note": nullable(d.Note)}); err != nil {
+		if err := c.update(ctx, id, store.Row{"reason": reason, "note": loose.NilIfBlank(d.Note)}); err != nil {
 			return err
 		}
 		if err := c.r.rulesFromReject(ctx, op, c.onto, c.reviewer, reason); err != nil {

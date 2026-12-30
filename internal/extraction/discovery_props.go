@@ -14,6 +14,7 @@ import (
 	"unicode"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
 )
 
@@ -332,11 +333,11 @@ func indexProps(o *registry.Ontology) propIndex {
 		for _, lab := range append([]string{p.Label}, p.Aliases...) {
 			inv := strings.HasPrefix(lab, "~")
 			if p.Kind == "object" {
-				k := PredKey(strings.TrimLeft(lab, "~"))
+				k := knowledge.PredKey(strings.TrimLeft(lab, "~"))
 				if _, ok := ix.obj[k]; !ok {
 					ix.obj[k] = predCanon{p.ID, inv}
 				}
-			} else if k := PredKey(lab); ix.data[k] == "" {
+			} else if k := knowledge.PredKey(lab); ix.data[k] == "" {
 				ix.data[k] = p.ID
 			}
 		}
@@ -735,7 +736,7 @@ func (d *Discovery) cardinality(c *prop, subjects int) string {
 	for _, m := range c.members {
 		if v, ok := d.predSingle[m]; ok {
 			votes++
-			yes += b2i(v)
+			yes += basic.Bit(v)
 		}
 	}
 	if votes > 0 {

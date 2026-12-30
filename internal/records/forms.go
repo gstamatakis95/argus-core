@@ -133,7 +133,7 @@ type FormKind struct {
 // switches it on. More documents come with Keep.
 func (s *Service) Make(ctx context.Context, sc scope.Scope, m FormKind, docs []string, by *commonv1.Author) (string,
 	error) {
-	ctx, st, err := s.in(ctx, sc)
+	ctx, st, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return "", err
 	}
@@ -196,7 +196,7 @@ func (v *view) known(rs []Rule) []Rule {
 // Keep says which documents are of a kind with a form now. Those that are new are read, and those that left are
 // forgotten with what they said in the graph. It costs one read of ids when nothing changed.
 func (s *Service) Keep(ctx context.Context, sc scope.Scope, id string, docs []string) error {
-	c, st, err := s.in(ctx, sc)
+	c, st, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return err
 	}
@@ -275,7 +275,7 @@ const dropped = -1
 // Drop forgets a kind with a form, its records and what they said in the graph. People see it no more, and a job clears
 // it away.
 func (s *Service) Drop(ctx context.Context, sc scope.Scope, id string) error {
-	c, st, err := s.in(ctx, sc)
+	c, st, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return err
 	}

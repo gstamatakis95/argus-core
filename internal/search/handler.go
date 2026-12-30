@@ -20,6 +20,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/search/v1/searchv1connect"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/index"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
@@ -156,8 +157,8 @@ func anchorsOf(out map[string]any) []string {
 
 // hitOf turns one result into a hit.
 func hitOf(r map[string]any) *searchv1.Hit {
-	h := &searchv1.Hit{Kind: loose.String(r["kind"]), Id: loose.String(r["id"]), Title: Text(r["label"]),
-		Snippet: Text(r["text"]),
+	h := &searchv1.Hit{Kind: loose.String(r["kind"]), Id: loose.String(r["id"]), Title: index.Text(r["label"]),
+		Snippet: index.Text(r["text"]),
 		Fields:  map[string]string{}}
 	h.Score, _ = r["score"].(float64)
 	ks := make([]string, 0, len(r))

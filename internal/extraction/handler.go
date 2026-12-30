@@ -7,31 +7,20 @@ import (
 	"context"
 	"errors"
 	"strconv"
-	"time"
+	"unicode/utf8"
 
 	"connectrpc.com/connect"
-	"google.golang.org/protobuf/types/known/timestamppb"
 
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	extractionv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/extraction/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
-
-var timeLayouts = []string{time.RFC3339Nano, "2006-01-02T15:04:05.999999999", "2006-01-02"}
-
-// tsOf reads a stored instant or day.
-func tsOf(s string) *timestamppb.Timestamp {
-	for _, l := range timeLayouts {
-		if t, err := time.Parse(l, s); s != "" && err == nil {
-			return timestamppb.New(t)
-		}
-	}
-	return nil
-}
 
 // stateOf maps a run's status to the API's state.
 func stateOf(status string) string {
@@ -46,14 +35,15 @@ func runOf(r store.Row) *extractionv1.Run {
 	stats := store.Map(r, "stats")
 	params := store.Map(r, "params")
 	out := &extractionv1.Run{Id: store.Str(r, "id"), Kind: store.Str(r, "kind"), State: stateOf(store.Str(r, "status")),
-		StartedAt: tsOf(store.Str(r, "started_at")), FinishedAt: tsOf(store.Str(r, "finished_at")),
-		Error: store.Str(r, "error"), RegistryChangesetId: gstr(stats, "changeset_id")}
-	out.Documents = int32(fnum(stats, "documents", fnum(params, "documents",
+		StartedAt:  bitemporal.Stamp(store.Str(r, "started_at")),
+		FinishedAt: bitemporal.Stamp(store.Str(r, "finished_at")),
+		Error:      store.Str(r, "error"), RegistryChangesetId: gstr(stats, "changeset_id")}
+	out.Documents = int32(loose.Number(stats, "documents", loose.Number(params, "documents",
 		float64(len(store.List(params, "doc_ids"))))))
-	out.StatementsProposed = int32(fnum(stats, "ops", 0))
-	out.FactsWritten = int32(fnum(stats, "committed", 0))
+	out.StatementsProposed = int32(loose.Number(stats, "ops", 0))
+	out.FactsWritten = int32(loose.Number(stats, "committed", 0))
 	if u, ok := stats["usage"].(map[string]any); ok {
-		out.SpendUsd = fnum(u, "cost_usd", 0)
+		out.SpendUsd = loose.Number(u, "cost_usd", 0)
 	}
 	return out
 }
@@ -181,7 +171,8 @@ func (s *Service) Preview(ctx context.Context, r *connect.Request[extractionv1.P
 		mem := newMemDocs()
 		id = "preview"
 		mem.Put(&Document{ID: id, Title: "preview", SourceType: "page", Body: m.GetText(), Revision: 1},
-			[]Chunk{{ID: "preview-0", DocID: id, End: rlen(m.GetText()), Text: m.GetText(), SourceType: "page"}})
+			[]Chunk{{ID: "preview-0", DocID: id, End: utf8.RuneCountInString(m.GetText()), Text: m.GetText(),
+				SourceType: "page"}})
 		docs = mem
 	} else if id == "" {
 		return nil, fault.Invalid("document_id or text is required")
@@ -226,7 +217,7 @@ func previewOf(dx *DocExtraction, be Backend) *extractionv1.PreviewResponse {
 			Span:       &commonv1.Span{DocId: dx.DocID, Start: int32(f.Start), End: int32(f.End), Quote: f.Quote},
 			Confidence: f.Confidence}
 		if f.ValidFrom != "" || f.ValidTo != "" {
-			t.Validity = &commonv1.Validity{From: tsOf(f.ValidFrom), To: tsOf(f.ValidTo)}
+			t.Validity = &commonv1.Validity{From: bitemporal.Stamp(f.ValidFrom), To: bitemporal.Stamp(f.ValidTo)}
 		}
 		out.Triples = append(out.Triples, t)
 	}

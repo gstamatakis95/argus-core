@@ -23,6 +23,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/extraction"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
 )
 
@@ -193,7 +194,7 @@ func scopeGold(docs []scopeDoc) map[scopeEdge]bool {
 
 // scopePred is the key a predicate is compared by.
 func scopePred(label string) string {
-	return extraction.PredKey(strings.ReplaceAll(label, "_", " "))
+	return knowledge.PredKey(strings.ReplaceAll(label, "_", " "))
 }
 
 // scopeTypes maps every word a type may go by to the type.
@@ -289,7 +290,7 @@ func factsFit(o *registry.Ontology, docs []scopeDoc, mixed bool) float64 {
 			}))
 		}
 	}
-	return metrics.Round(metrics.Div(fit, all), 4)
+	return basic.Round(metrics.Div(fit, all), 4)
 }
 
 // runSCOPE runs discovery over a sample of each source.
@@ -312,8 +313,8 @@ func runSCOPE(ctx context.Context, env *pipeline.Env, be pipeline.BackendFactory
 		head[source+"_f1"], head[source+"_facts_fit"] = f1, s["facts_fit"]
 		o.Log(fmt.Sprintf("    %s: relations %v, words %v", source, s["relations"], s["words"]))
 	}
-	head["relation_f1"] = metrics.Round(sum/float64(len(scopeSources)), 4)
-	head["facts_fit"] = metrics.Round(fit/float64(len(scopeSources)), 4)
+	head["relation_f1"] = basic.Round(sum/float64(len(scopeSources)), 4)
+	head["facts_fit"] = basic.Round(fit/float64(len(scopeSources)), 4)
 	return M{"scores": per, "headline": head}, nil
 }
 

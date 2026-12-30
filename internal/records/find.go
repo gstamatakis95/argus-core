@@ -12,9 +12,11 @@ import (
 
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/records/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/form"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/record"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
@@ -103,7 +105,7 @@ func (s *Service) Find(ctx context.Context, sc scope.Scope, m *pb.FindRecordsReq
 	if err != nil {
 		return nil, err
 	}
-	ctx, st, err := s.in(ctx, sc)
+	ctx, st, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return nil, err
 	}
@@ -113,14 +115,14 @@ func (s *Service) Find(ctx context.Context, sc scope.Scope, m *pb.FindRecordsReq
 		return nil, err
 	}
 	if from >= total {
-		return &pb.FindRecordsResponse{Total: count(total), Page: &commonv1.PageResponse{}}, nil
+		return &pb.FindRecordsResponse{Total: basic.Int32(total), Page: &commonv1.PageResponse{}}, nil
 	}
 	got, err := st.Rows(ctx, rows, store.Query{Where: where, Limit: from + size,
 		Order: []expr.Order{expr.Desc("date"), expr.Asc("id")}, Cols: []string{"id", "size"}})
 	if err != nil {
 		return nil, err
 	}
-	out := &pb.FindRecordsResponse{Total: count(total), Page: &commonv1.PageResponse{}}
+	out := &pb.FindRecordsResponse{Total: basic.Int32(total), Page: &commonv1.PageResponse{}}
 	if out.Records, err = s.shown(ctx, st, got[min(from, len(got)):], m.Columns); err != nil {
 		return nil, err
 	}
@@ -233,10 +235,11 @@ func messageOf(r store.Row, columns []string) *pb.Record {
 		columns = columns[:min(fewFields, len(columns))]
 	}
 	out := &pb.Record{Id: store.Str(r, "id"), Title: store.Str(r, "title"), Date: store.Str(r, "date"),
-		KindId: store.Str(r, "kind_id"), EntityId: store.Str(r, "entity_id"), Fields: count(int(store.Int(r, "size")))}
+		KindId: store.Str(r, "kind_id"), EntityId: store.Str(r, "entity_id"),
+		Fields: basic.Int32(int(store.Int(r, "size")))}
 	for _, c := range columns {
 		c = record.Key(c)
-		for _, v := range textsOf(fields[c]) {
+		for _, v := range loose.Strings(fields[c]) {
 			out.Values = append(out.Values, &pb.Value{Path: c, Value: shortened(v)})
 		}
 	}
@@ -245,7 +248,7 @@ func messageOf(r store.Row, columns []string) *pb.Record {
 
 // Get reads one record with all of its fields, in the order they have in it.
 func (s *Service) Get(ctx context.Context, sc scope.Scope, id string) (*pb.Record, error) {
-	ctx, st, err := s.in(ctx, sc)
+	ctx, st, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return nil, err
 	}
@@ -281,7 +284,7 @@ func (s *Service) Get(ctx context.Context, sc scope.Scope, id string) (*pb.Recor
 // have it.
 func (s *Service) Fields(ctx context.Context, sc scope.Scope, m *pb.GetFieldsRequest) (*pb.GetFieldsResponse,
 	error) {
-	ctx, st, err := s.in(ctx, sc)
+	ctx, st, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return nil, err
 	}
@@ -290,7 +293,7 @@ func (s *Service) Fields(ctx context.Context, sc scope.Scope, m *pb.GetFieldsReq
 	if err != nil {
 		return nil, err
 	}
-	out := &pb.GetFieldsResponse{LookedAt: count(len(some))}
+	out := &pb.GetFieldsResponse{LookedAt: basic.Int32(len(some))}
 	for _, f := range look(some).sorted() {
 		if !strings.Contains(strings.ToLower(f.path), strings.ToLower(strings.TrimSpace(m.Search))) {
 			continue
@@ -299,8 +302,8 @@ func (s *Service) Fields(ctx context.Context, sc scope.Scope, m *pb.GetFieldsReq
 			out.LeftOut++
 			continue
 		}
-		out.Fields = append(out.Fields, &pb.Field{Path: f.path, Shape: f.shape(), Records: count(f.in),
-			Values: count(len(f.values)), Often: f.often(mostOften)})
+		out.Fields = append(out.Fields, &pb.Field{Path: f.path, Shape: f.shape(), Records: basic.Int32(f.in),
+			Values: basic.Int32(len(f.values)), Often: f.often(mostOften)})
 	}
 	return out, nil
 }

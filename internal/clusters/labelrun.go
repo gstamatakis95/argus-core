@@ -17,6 +17,8 @@ import (
 	"time"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/clusters/grouping"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/index"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
@@ -70,7 +72,7 @@ func (s *Service) Label(ctx context.Context, j jobs.Job) (json.RawMessage, error
 	if err := json.Unmarshal(j.Payload, &in); err != nil {
 		return nil, err
 	}
-	ctx, st, err := s.in(ctx, j.Scope)
+	ctx, st, err := s.Home.In(ctx, j.Scope)
 	if err != nil {
 		return nil, err
 	}
@@ -96,7 +98,7 @@ func takeLabelling(ctx context.Context, st *store.Store, id string) (store.Row, 
 	err := st.Exclusive(ctx, "clusters.label "+id, func(ctx context.Context) error {
 		r, err := st.Get(ctx, labellings, id)
 		if err != nil || r == nil || store.Str(r, "state") != running ||
-			time.Since(when(store.Str(r, "at"))) < silent {
+			time.Since(bitemporal.Moment(store.Str(r, "at"))) < silent {
 			return err
 		}
 		out = r
@@ -193,7 +195,7 @@ func (x *labelRun) run(ctx context.Context, r store.Row) (bool, error) {
 		return false, err
 	}
 	if !store.Bool(r, "drafted") && len(texts) > 0 {
-		if err := x.draft(ctx, spaced(texts, x.z.Sample), each); err != nil {
+		if err := x.draft(ctx, basic.Spread(texts, x.z.Sample), each); err != nil {
 			return false, err
 		}
 	}
@@ -202,18 +204,6 @@ func (x *labelRun) run(ctx context.Context, r store.Row) (bool, error) {
 		return true, err
 	}
 	return false, x.tidy(ctx)
-}
-
-// spaced takes some of a list, from all over it.
-func spaced(all []string, n int) []string {
-	if len(all) <= n {
-		return all
-	}
-	out := make([]string, n)
-	for i := range out {
-		out[i] = all[i*len(all)/n]
-	}
-	return out
 }
 
 // fill reads the labels there are.

@@ -80,17 +80,8 @@ func setStr(op Op, k, v string) {
 // setList sets a list field of an op when it is not empty.
 func setList(op Op, k string, v []string) {
 	if len(v) > 0 {
-		op[k] = toAny(v)
+		op[k] = basic.Anys(v)
 	}
-}
-
-// toAny turns a string list into a JSON list.
-func toAny(xs []string) []any {
-	out := make([]any, len(xs))
-	for i, x := range xs {
-		out[i] = x
-	}
-	return out
 }
 
 // setValidity sets valid_from and valid_to of an op from a Validity.
@@ -170,7 +161,7 @@ func structuralOp(m *registryv1.Op) (Op, error) {
 				return nil, err
 			}
 		}
-		return Op{"op": "_restore", "remove": toAny(x.Restore.GetRemove()), "elements": elems}, nil
+		return Op{"op": "_restore", "remove": basic.Anys(x.Restore.GetRemove()), "elements": elems}, nil
 	case *registryv1.Op_Noop:
 		return Op{"op": "_noop"}, nil
 	}
@@ -230,7 +221,7 @@ func detailOp(m *registryv1.Op) Op {
 		setStr(op, "domain", d.GetDomain())
 		setStr(op, "range", d.GetRange())
 		if d.GetSetEnumValues() {
-			op["enum_values"] = toAny(d.GetEnumValues())
+			op["enum_values"] = basic.Anys(d.GetEnumValues())
 		}
 		return op
 	case *registryv1.Op_SetCardinality:

@@ -19,6 +19,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 )
 
 // Handler serves KnowledgeService over a Knowledge.
@@ -61,7 +62,7 @@ func (h *Handler) WriteFacts(ctx context.Context, r *connect.Request[knowledgev1
 func (k *Knowledge) writeFacts(ctx context.Context, m *knowledgev1.WriteFactsRequest) (
 	*knowledgev1.WriteFactsResponse, error) {
 	origin, author := originOf(m.GetAuthor(), "pipeline")
-	origin = handOf(ctx, origin)
+	origin = access.HandOf(ctx, origin)
 	out := &knowledgev1.WriteFactsResponse{}
 	ids := map[string]string{}
 	for _, e := range m.GetEntities() {

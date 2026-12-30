@@ -20,6 +20,7 @@ import (
 
 	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/metrics"
 	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/pipeline"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/llmgateway/hash"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/search"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
@@ -244,9 +245,9 @@ func (s *locomoScore) add(need map[[2]string]bool, rows []map[string]any) {
 func (s *locomoScore) json() M {
 	out, n := M{"questions": s.asked}, float64(s.asked)
 	for i, depth := range locomoDepths {
-		out[fmt.Sprintf("first_%d", depth)] = M{"turns_found": metrics.Round(metrics.Div(s.recall[i], n), 4),
-			"all_found": metrics.Round(metrics.Div(s.all[i], n), 4),
-			"tokens":    metrics.Round(metrics.Div(s.chars[i], 4*n), 0)}
+		out[fmt.Sprintf("first_%d", depth)] = M{"turns_found": basic.Round(metrics.Div(s.recall[i], n), 4),
+			"all_found": basic.Round(metrics.Div(s.all[i], n), 4),
+			"tokens":    basic.Round(metrics.Div(s.chars[i], 4*n), 0)}
 	}
 	return out
 }

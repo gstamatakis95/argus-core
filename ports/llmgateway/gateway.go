@@ -16,6 +16,7 @@ import (
 
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 )
 
@@ -193,7 +194,7 @@ func (s *Gateway) tryProvider(ctx context.Context, call *Call, p Provider, fn in
 		if d != Retry {
 			return nil, d, call.Err
 		}
-		if err := sleep(ctx, wait); err != nil {
+		if err := basic.Sleep(ctx, wait); err != nil {
 			return nil, Fail, err
 		}
 	}
@@ -261,18 +262,6 @@ func namerOf(p Provider) func(gatewayv1.Capability, string) string {
 		return n.ModelID
 	}
 	return nil
-}
-
-// sleep waits, or stops early when the context ends.
-func sleep(ctx context.Context, d time.Duration) error {
-	t := time.NewTimer(d)
-	defer t.Stop()
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-t.C:
-		return nil
-	}
 }
 
 // route returns the providers for a call, keeping only those that offer the capability.

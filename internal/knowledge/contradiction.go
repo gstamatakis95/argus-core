@@ -18,6 +18,7 @@ import (
 	"unicode/utf8"
 
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
@@ -75,7 +76,7 @@ func ruleContradicts(newF, oldF FactCard) (string, float64, string) {
 	if len(set) == 0 {
 		return "compatible", 0, ""
 	}
-	names := sortedStrings(set)
+	names := basic.SortedKeys(set)
 	sort.SliceStable(names, func(i, j int) bool {
 		return utf8.RuneCountInString(names[i]) > utf8.RuneCountInString(names[j])
 	})
@@ -526,7 +527,7 @@ func (k *Knowledge) closeFact(ctx context.Context, oldF, newF store.Row, reason,
 	}
 	_, err = k.insert(ctx, FactLinks, store.Row{"kind": "contradicts", "a_id": store.Str(newF, "id"),
 		"b_id": store.Str(oldF, "id"), "reason": reason, "detail": detail, "confidence": conf,
-		"ended_at": nullable(when), "status": "applied", "author_kind": kind, "author": author})
+		"ended_at": loose.NilIfBlank(when), "status": "applied", "author_kind": kind, "author": author})
 	return err
 }
 
@@ -536,7 +537,7 @@ func (c *contradictions) ask(ctx context.Context, newF, oldF store.Row, reason, 
 	_, err := c.k.review.AddItem(ctx, Item{Kind: "contradiction", TargetID: store.Str(oldF, "id"), Status: "open",
 		Confidence: conf, Priority: 0.7, Payload: map[string]any{"pair": []any{store.Str(newF, "id"),
 			store.Str(oldF, "id")}, "reason": reason, "detail": detail, "note": why,
-			"valid_to": nullable(store.Str(newF, "valid_from")), "available": true}})
+			"valid_to": loose.NilIfBlank(store.Str(newF, "valid_from")), "available": true}})
 	c.stats["asked"]++
 	return err
 }
@@ -624,7 +625,7 @@ func (k *Knowledge) DecideContradiction(ctx context.Context, it Item, action, re
 	if len(p) != 2 {
 		return "", "", fault.Invalid("not a contradiction item")
 	}
-	if err := onlyPerson(ctx); err != nil {
+	if err := OnlyPerson(ctx); err != nil {
 		return "", "", err
 	}
 	if action == "reject" {

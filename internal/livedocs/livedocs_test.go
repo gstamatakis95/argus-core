@@ -549,7 +549,7 @@ func TestAPurgeErasesReasonsAndMarks(t *testing.T) {
 		t.Fatalf("reasons %v", rs)
 	}
 	l.ok(l.s.Gone(l.ctx, scope.Default, []string{"doc_p1", "doc_p2"}, true))
-	ctx, st, err := l.s.in(l.ctx, scope.Default)
+	ctx, st, err := l.s.Home.In(l.ctx, scope.Default)
 	l.ok(err)
 	r, err := st.Get(ctx, states, id)
 	l.ok(err)
@@ -622,7 +622,7 @@ func TestChangedFilesOneCheck(t *testing.T) {
 func TestANewDayIsChecked(t *testing.T) {
 	l := newLab(t)
 	id := l.written()
-	_, st, err := l.s.in(l.ctx, scope.Default)
+	_, st, err := l.s.Home.In(l.ctx, scope.Default)
 	l.ok(err)
 	yesterday := time.Now().UTC().AddDate(0, 0, -1).Format(time.RFC3339Nano)
 	_, err = st.Update(l.ctx, states, expr.Eq("id", id), "", store.Row{"checked_at": yesterday,

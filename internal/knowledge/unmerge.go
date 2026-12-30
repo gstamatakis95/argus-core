@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"slices"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
@@ -69,7 +70,7 @@ func (k *Knowledge) undoable(ctx context.Context, mergeID string) (store.Row, st
 		return nil, nil, err
 	}
 	if len(later) > 0 {
-		return nil, nil, fault.Invalid("the entity this was merged into has itself been merged since: undo that "+
+		return nil, nil, fault.Invalid("the entity this was merged into has itself been merged since: undo that " +
 			"merge first")
 	}
 	s, err := k.get(ctx, Entities, store.Str(m, "source_id"))
@@ -122,7 +123,7 @@ func (k *Knowledge) restoreTarget(ctx context.Context, m, s store.Row, merges []
 	}
 	mine := namesOf(s)
 	names := slices.DeleteFunc(aliasesOf(d), func(n string) bool { return slices.Contains(mine, n) && !kept[n] })
-	vals := store.Row{"aliases": anyList(names)}
+	vals := store.Row{"aliases": basic.Anys(names)}
 	if store.Str(m, "author_kind") == "human" && !store.Bool(store.Map(m, "moved"), "target_locked") && !lockedByOther {
 		keep, err := k.lockedSince(ctx, m)
 		if err != nil {
@@ -348,7 +349,7 @@ func (k *Knowledge) restoreSurvivor(ctx context.Context, f map[string]any, out m
 	}
 	feats := store.MapCopy(a, "features")
 	from := slices.DeleteFunc(store.Strings(feats, "merged_from"), func(x string) bool { return out[x] })
-	feats["merged_from"] = anyList(from)
+	feats["merged_from"] = basic.Anys(from)
 	if len(from) == 0 {
 		delete(feats, "merged_from")
 	}

@@ -102,7 +102,7 @@ func (a *slotAcc) gold() SlotGold {
 		by := map[string][]string{}
 		for d, vs := range a.by[s] {
 			if len(vs) > 0 {
-				by[d] = sortedSet(vs)
+				by[d] = basic.SortedKeys(vs)
 			}
 		}
 		if len(by) > 0 {
@@ -397,7 +397,7 @@ func (s *sgdWorld) classSlots(o *registry.Ontology, ents map[string]store.Row) (
 	for _, cls := range order {
 		sl := &Slot{Name: "class: " + cls, Kind: "class", Values: map[string][][]string{}}
 		for d, ns := range by[cls] {
-			for _, n := range sortedSet(ns) {
+			for _, n := range basic.SortedKeys(ns) {
 				sl.Values[d] = append(sl.Values[d], []string{n})
 			}
 		}
@@ -538,7 +538,7 @@ func ScoreSGD(in *Induced, gold SlotGold, minValues int) M {
 		}
 	}
 	slot := metrics.PRF(float64(len(correct)), float64(len(mapping)), float64(len(gold.Slots)))
-	r := metrics.Round(metrics.Div(float64(len(covered)), float64(len(gold.Slots))), 4)
+	r := basic.Round(metrics.Div(float64(len(covered)), float64(len(gold.Slots))), 4)
 	p, _ := slot["p"].(float64)
 	vp, vr := valueScores(in, gold, correct)
 	var missed []string
@@ -548,9 +548,9 @@ func ScoreSGD(in *Induced, gold SlotGold, minValues int) M {
 		}
 	}
 	sort.Strings(missed)
-	return M{"slot": M{"p": p, "r": r, "f1": metrics.Round(metrics.HMean(p, r), 4), "induced": len(mapping),
+	return M{"slot": M{"p": p, "r": r, "f1": basic.Round(metrics.HMean(p, r), 4), "induced": len(mapping),
 		"correct": len(correct), "gold": len(gold.Slots), "gold_covered": len(covered)},
-		"value": M{"p": metrics.Round(vp, 4), "r": metrics.Round(vr, 4),
-			"f1": metrics.Round(metrics.HMean(vp, vr), 4)},
+		"value": M{"p": basic.Round(vp, 4), "r": basic.Round(vr, 4),
+			"f1": basic.Round(metrics.HMean(vp, vr), 4)},
 		"mapping": mapping, "gold_missed": missed}
 }

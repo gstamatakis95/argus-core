@@ -348,7 +348,7 @@ func (o *Ontology) yields(op Op) error {
 func restoring(before []any, added []string) Op {
 	elems := make([]any, len(before))
 	for i, el := range before {
-		elems[i] = asMap(el)
+		elems[i] = loose.Object(el)
 	}
 	remove := make([]any, len(added))
 	for i, id := range added {

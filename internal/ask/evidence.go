@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/agentloop"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
@@ -81,18 +82,18 @@ func (e *evidence) facts(fs []Fact, role string) []int {
 // hits numbers the passages of a search, in the order of their dates, and returns the numbers.
 func (e *evidence) hits(rows []map[string]any, dates map[string]string) []int {
 	slices.SortStableFunc(rows, func(a, b map[string]any) int {
-		x, y := s(a["doc_id"]), s(b["doc_id"])
+		x, y := loose.String(a["doc_id"]), loose.String(b["doc_id"])
 		return cmp.Or(cmp.Compare(dates[x], dates[y]), cmp.Compare(x, y),
 			cmp.Compare(intOf(a["start"]), intOf(b["start"])))
 	})
 	var out []int
 	for _, x := range rows {
-		if n, ok := e.byChunk[s(x["id"])]; ok {
+		if n, ok := e.byChunk[loose.String(x["id"])]; ok {
 			out = append(out, n)
 			continue
 		}
 		c := passageOf(x)
-		c.N, c.dated = len(e.r.cites.list)+1, dates[s(x["doc_id"])]
+		c.N, c.dated = len(e.r.cites.list)+1, dates[loose.String(x["doc_id"])]
 		if !e.fits(passageRow(c)) {
 			continue
 		}
@@ -235,7 +236,7 @@ func (r *run) widen(e *evidence, text string) error {
 	var fs []Fact
 	if yes(r.req.Facts, true) {
 		var err error
-		if fs, err = r.foundFacts(text, atMost(r.req.MaxFacts, moreFacts), nil, r.when()); err != nil {
+		if fs, err = r.foundFacts(text, basic.LimitOr(r.req.MaxFacts, moreFacts), nil, r.when()); err != nil {
 			return err
 		}
 		e.facts(fs, "found")
@@ -248,7 +249,7 @@ func (r *run) widen(e *evidence, text string) error {
 // that the best facts were read from come with them, since a fact can point to a passage that its words do not, unless
 // the question limits the passages.
 func (r *run) find(e *evidence, text string, facts []Fact) error {
-	n := atMost(r.req.MaxPassages, int(kset.Effective(r.ctx).GetAsk().GetPassages()))
+	n := basic.LimitOr(r.req.MaxPassages, int(kset.Effective(r.ctx).GetAsk().GetPassages()))
 	if n == 0 || !yes(r.req.Passages, true) {
 		return nil
 	}
@@ -291,7 +292,7 @@ func (r *run) readFrom(facts []Fact, there []map[string]any) ([]map[string]any, 
 	}
 	var ids []string
 	for _, x := range got {
-		ids = append(ids, s(x["doc_id"]))
+		ids = append(ids, loose.String(x["doc_id"]))
 	}
 	dates, err := r.rd.x.Dates(store.WithView(r.ctx, bitemporal.Point{TxAt: r.tx}), ids)
 	return got, dates, err
@@ -329,7 +330,7 @@ func (r *run) foundFacts(q string, limit int, filters map[string]any, at search.
 	}
 	ids := make([]string, 0, len(rows))
 	for _, x := range rows {
-		ids = append(ids, s(x["id"]))
+		ids = append(ids, loose.String(x["id"]))
 	}
 	got, err := r.rd.byIDs(r.ctx, ids, r.tx)
 	if err != nil {
@@ -374,7 +375,7 @@ func (r *run) foundPassages(q string, limit int, at search.When) ([]map[string]a
 	}
 	var ids []string
 	for _, x := range hits {
-		ids = append(ids, s(x["doc_id"]))
+		ids = append(ids, loose.String(x["doc_id"]))
 	}
 	dates, err := r.rd.x.Dates(store.WithView(r.ctx, bitemporal.Point{TxAt: r.tx}), ids)
 	return hits, dates, err
@@ -573,7 +574,7 @@ func (r *run) extraPassages() error {
 	if !yes(r.req.Passages, r.req.Reflect) || r.shown || r.writes() && r.reads() {
 		return nil
 	}
-	hits, _, err := r.foundPassages(r.q, atMost(r.req.MaxPassages, fewPassages), r.when())
+	hits, _, err := r.foundPassages(r.q, basic.LimitOr(r.req.MaxPassages, fewPassages), r.when())
 	r.fitting(hits)
 	return err
 }
@@ -589,7 +590,7 @@ func (r *run) fitting(hits []map[string]any) {
 // listPassages cites passages by the titles of their documents.
 func (r *run) listPassages(hits []map[string]any) {
 	for _, x := range hits {
-		r.lines = append(r.lines, fmt.Sprintf("- %s [%d]", orStr(s(x["label"]), "A source"),
+		r.lines = append(r.lines, fmt.Sprintf("- %s [%d]", orStr(loose.String(x["label"]), "A source"),
 			r.cites.passage(x, r.u.Keywords)))
 	}
 }

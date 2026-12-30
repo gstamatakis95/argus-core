@@ -11,8 +11,10 @@ import (
 
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/taxonomies/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
@@ -41,7 +43,7 @@ func record(ctx context.Context, st *store.Store, tax, reason, doc string, by *c
 		}
 		id, err = st.Insert(ctx, changes, store.Row{"taxonomy_id": tax, "title": title, "reason": reason,
 			"things": store.Normalize(things), "author_kind": kindOf(by), "author": by.GetId(),
-			"doc_id": nullable(doc)})
+			"doc_id": loose.NilIfBlank(doc)})
 		return err
 	})
 	if err != nil {
@@ -50,18 +52,10 @@ func record(ctx context.Context, st *store.Store, tax, reason, doc string, by *c
 	return id, nil
 }
 
-// nullable is a text for a column, nil for an empty one.
-func nullable(s string) any {
-	if s == "" {
-		return nil
-	}
-	return s
-}
-
 // Change changes a tree, or says what it would be.
 func (s *Service) Change(ctx context.Context, sc scope.Scope, m *pb.ChangeTaxonomyRequest, by *commonv1.Author) (
 	*pb.ChangeTaxonomyResponse, error) {
-	ctx, st, err := s.in(ctx, sc)
+	ctx, st, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return nil, err
 	}
@@ -131,7 +125,7 @@ func (s *Service) preview(ctx context.Context, st *store.Store, m *pb.ChangeTaxo
 
 // Changes lists what was done to a tree, the last first.
 func (s *Service) Changes(ctx context.Context, sc scope.Scope, tax string, limit int) ([]*pb.Change, error) {
-	ctx, st, err := s.in(ctx, sc)
+	ctx, st, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return nil, err
 	}
@@ -143,14 +137,15 @@ func (s *Service) Changes(ctx context.Context, sc scope.Scope, tax string, limit
 	out := make([]*pb.Change, len(rows))
 	for i, r := range rows {
 		out[i] = &pb.Change{Id: store.Str(r, "id"), Title: store.Str(r, "title"), Reason: store.Str(r, "reason"),
-			Author: authorOf(r), CreatedAt: stamp(store.Str(r, "created_at")), UndoneBy: store.Str(r, "undone_by")}
+			Author: store.AuthorOf(r), CreatedAt: bitemporal.Stamp(store.Str(r, "created_at")),
+			UndoneBy: store.Str(r, "undone_by")}
 	}
 	return out, nil
 }
 
 // Undo takes a change back, all of it or nothing.
 func (s *Service) Undo(ctx context.Context, sc scope.Scope, id string, by *commonv1.Author) error {
-	ctx, st, err := s.in(ctx, sc)
+	ctx, st, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return err
 	}
@@ -271,7 +266,7 @@ func (s *Service) placed(ctx context.Context, st *store.Store, m *pb.PlaceDocume
 // Place puts a document under a subject, keeps it out, or lets argus decide again.
 func (s *Service) Place(ctx context.Context, sc scope.Scope, m *pb.PlaceDocumentRequest, by *commonv1.Author) (string,
 	error) {
-	ctx, st, err := s.in(ctx, sc)
+	ctx, st, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return "", err
 	}

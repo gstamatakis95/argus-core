@@ -80,14 +80,6 @@ func (o Options) narrows() bool {
 	return o.ReviewedOnly || o.MinConfidence > 0 || !yes(o.Pending, true)
 }
 
-// atMost is a limit of a question, or the standard when it sets none.
-func atMost(limit, standard int) int {
-	if limit > 0 {
-		return limit
-	}
-	return standard
-}
-
 // Inferrer says what follows about an entity by logic, without what is stated. The reasoner is behind it.
 type Inferrer interface {
 	Inferred(ctx context.Context, entityID string, at bitemporal.Point, limit int) ([]Inference, error)

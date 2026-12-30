@@ -583,7 +583,7 @@ func (r *Review) keepOne(ctx context.Context, kind string, c Claim, factID, sig 
 		return nil, fault.Invalid("%d suggestions wait for a person already. Try again when some are decided", open)
 	}
 	id, err := r.st.Insert(ctx, Suggestions, store.Row{"kind": kind, "status": "open", "agent": c.Agent, "why": c.Why,
-		"payload": pl, "fact_id": nullable(factID), "signature": sig, "times": 1})
+		"payload": pl, "fact_id": loose.NilIfBlank(factID), "signature": sig, "times": 1})
 	if err != nil {
 		return nil, err
 	}

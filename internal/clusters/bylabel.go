@@ -40,7 +40,7 @@ func titled(r store.Row) string {
 
 // Choices are the labellings, the newest first.
 func (b ByLabel) Choices(ctx context.Context) ([]*pb.Choice, error) {
-	ctx, st, err := b.Of.in(ctx, scope.Of(ctx))
+	ctx, st, err := b.Of.Home.In(ctx, scope.Of(ctx))
 	if err != nil {
 		return nil, err
 	}
@@ -79,7 +79,7 @@ func (b ByLabel) Tree(ctx context.Context, of string) (*Tree, error) {
 
 // read is the row of a labelling, with its store.
 func (b ByLabel) read(ctx context.Context, of string) (context.Context, *store.Store, store.Row, error) {
-	ctx, st, err := b.Of.in(ctx, scope.Of(ctx))
+	ctx, st, err := b.Of.Home.In(ctx, scope.Of(ctx))
 	if err != nil {
 		return ctx, nil, nil, err
 	}

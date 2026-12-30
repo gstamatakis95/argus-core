@@ -13,6 +13,7 @@ import (
 	"math/big"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
@@ -104,7 +105,7 @@ func (pp *population) timeQualifier(dx *DocExtraction, f *RawFact, p *registry.P
 	low := strings.ToLower(f.Quote)
 	for _, lab := range append([]string{p.Label}, p.Aliases...) {
 		for w := range strings.FieldsSeq(textutil.NormLabel(lab)) {
-			if rlen(w) > 3 && w != "date" && strings.Contains(low, sl(w, 0, 4)) {
+			if utf8.RuneCountInString(w) > 3 && w != "date" && strings.Contains(low, sl(w, 0, 4)) {
 				return false
 			}
 		}
@@ -185,7 +186,7 @@ func (pp *population) features(ctx context.Context, f *RawFact, how string, viol
 	feats := map[string]any{"backend_conf": f.Confidence, "verified": verified, "verify_conf": vc, "support": 1,
 		"mapped_by": how, "pronoun": f.Confidence < 0.75, "type_inferred": typeInferred,
 		"table": strings.HasPrefix(f.Quote, "|"), "predicate": wordsOf(f.asRead()), "wording": wordingOf(f.asRead()),
-		"violations": anyStrings(violations)}
+		"violations": basic.Anys(violations)}
 	if len(tinfo) > 0 {
 		feats["temporal"] = tinfo
 	}

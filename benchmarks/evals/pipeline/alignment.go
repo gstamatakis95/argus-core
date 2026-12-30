@@ -40,7 +40,7 @@ func (w *World) predMentions(docOrder []string) ([]*Mention, error) {
 	for i, d := range docOrder {
 		pos[d] = i
 	}
-	rows, err := w.rows(knowledge.Mentions, expr.In("doc_id", anys(docOrder)...))
+	rows, err := w.rows(knowledge.Mentions, expr.In("doc_id", basic.Anys(docOrder)...))
 	if err != nil {
 		return nil, err
 	}
@@ -71,15 +71,6 @@ func (w *World) predMentions(docOrder []string) ([]*Mention, error) {
 		}
 	}
 	return out, nil
-}
-
-// anys turns strings into values for expr.In.
-func anys(xs []string) []any {
-	out := make([]any, len(xs))
-	for i, x := range xs {
-		out[i] = x
-	}
-	return out
 }
 
 // liveAssertions are the facts not rejected or retracted.

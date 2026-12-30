@@ -19,9 +19,11 @@ import (
 	extractionv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/extraction/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/extraction/v1/extractionv1connect"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/algo"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/docs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
@@ -192,7 +194,7 @@ func (s *Service) Run(ctx context.Context, sc *commonv1.Scope, kind string, docI
 			return nil, err
 		}
 	}
-	params := map[string]any{"doc_ids": strsAny(docIDs[:min(len(docIDs), mostNamed)]), "documents": len(docIDs),
+	params := map[string]any{"doc_ids": basic.Anys(docIDs[:min(len(docIDs), mostNamed)]), "documents": len(docIDs),
 		"backend": p.Backend, "readings": p.Readings, "only_new": p.OnlyNew}
 	if chosen := kset.Chosen(ctx).String(); chosen != "" {
 		params["algorithms"] = chosen
@@ -294,7 +296,7 @@ func (s *Service) discover(ctx context.Context, b *bound, be Backend, docIDs []s
 	if err != nil {
 		return nil, err
 	}
-	out := map[string]any{"changeset_id": nullable(res.ChangesetID)}
+	out := map[string]any{"changeset_id": loose.NilIfBlank(res.ChangesetID)}
 	for k, v := range res.Stats {
 		out[k] = v
 	}

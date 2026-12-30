@@ -4,7 +4,6 @@
 package extraction
 
 import (
-	"context"
 	"embed"
 	"io/fs"
 
@@ -20,7 +19,7 @@ func Migrations() []fs.FS {
 }
 
 // Runs holds the discovery and population runs.
-var Runs = &store.Table{Name: "runs", ValidOf: runValid, Columns: store.Cols(
+var Runs = &store.Table{Name: "runs", ValidOf: store.WhileRun, Columns: store.Cols(
 	"id", store.Text, "kind", store.Text, "status", store.Text, "params", store.JSON, "stats", store.JSON,
 	"error", store.Text, "started_at", store.Stamp, "finished_at", store.Stamp)}
 
@@ -36,12 +35,3 @@ var docReads = &store.Table{Name: "doc_reads", Index: []string{"state"}, Columns
 
 // Tables lists every table of the schema.
 var Tables = []*store.Table{Runs, Unmapped, docReads}
-
-// runValid makes a run valid for as long as it ran.
-func runValid(_ context.Context, _ *store.Store, r store.Row, tx string) (string, string) {
-	from := store.Str(r, "started_at")
-	if from == "" {
-		from = tx
-	}
-	return from, store.Str(r, "finished_at")
-}

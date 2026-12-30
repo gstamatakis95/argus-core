@@ -48,8 +48,8 @@ func (r *refusal) Unwrap() []error {
 	return []error{r.kind, r.cause}
 }
 
-// refuse makes a refusal.
-func refuse(kind error, format string, args []any) error {
+// Of makes a refusal of a kind that a package adds to those here, an error of one of them itself.
+func Of(kind error, format string, args ...any) error {
 	return &refusal{kind: kind, msg: fmt.Sprintf(format, args...)}
 }
 
@@ -59,22 +59,22 @@ func Missing(id string) error {
 }
 
 // NotFound says in words what does not exist.
-func NotFound(format string, args ...any) error { return refuse(ErrNotFound, format, args) }
+func NotFound(format string, args ...any) error { return Of(ErrNotFound, format, args...) }
 
 // Invalid says why a request cannot be done as asked.
-func Invalid(format string, args ...any) error { return refuse(ErrInvalid, format, args) }
+func Invalid(format string, args ...any) error { return Of(ErrInvalid, format, args...) }
 
 // Forbidden says what the caller has no right to.
-func Forbidden(format string, args ...any) error { return refuse(ErrForbidden, format, args) }
+func Forbidden(format string, args ...any) error { return Of(ErrForbidden, format, args...) }
 
 // Conflict says what stands in the way.
-func Conflict(format string, args ...any) error { return refuse(ErrConflict, format, args) }
+func Conflict(format string, args ...any) error { return Of(ErrConflict, format, args...) }
 
 // TooLarge says what is over which limit.
-func TooLarge(format string, args ...any) error { return refuse(ErrTooLarge, format, args) }
+func TooLarge(format string, args ...any) error { return Of(ErrTooLarge, format, args...) }
 
 // Unavailable says what does not answer.
-func Unavailable(format string, args ...any) error { return refuse(ErrUnavailable, format, args) }
+func Unavailable(format string, args ...any) error { return Of(ErrUnavailable, format, args...) }
 
 // As gives an error a kind and keeps its message. One that has a kind already, or that ends a call, stays as it is.
 func As(kind, err error) error {

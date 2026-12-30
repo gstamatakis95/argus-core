@@ -13,6 +13,7 @@ import (
 	"time"
 
 	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
@@ -98,7 +99,7 @@ func (b Budget) BeforeRequest(ctx context.Context, call *Call) error {
 		if !alone.OK || !time.Now().Before(end) {
 			return refused(call, room, usd, limit)
 		}
-		if err := sleep(ctx, look); err != nil {
+		if err := basic.Sleep(ctx, look); err != nil {
 			return err
 		}
 	}

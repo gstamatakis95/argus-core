@@ -6,6 +6,7 @@ package alerts
 import (
 	"context"
 	"slices"
+	"strconv"
 	"time"
 
 	"connectrpc.com/connect"
@@ -13,6 +14,7 @@ import (
 	alertsv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/alerts/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/alerts/v1/alertsv1connect"
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
@@ -172,7 +174,7 @@ func (h *Handler) ListAlerts(ctx context.Context, r *connect.Request[alertsv1.Li
 			Snoozed: int32(c.Snoozed)},
 		Page: &commonv1.PageResponse{Total: int64(got.Total)}}
 	if next := off + len(got.Items); next < got.Total {
-		out.Page.Next = itoa(next)
+		out.Page.Next = strconv.Itoa(next)
 	}
 	for _, row := range got.Items {
 		out.Alerts = append(out.Alerts, alertOf(row))
@@ -300,7 +302,7 @@ func (h *Handler) Count(ctx context.Context, r *connect.Request[alertsv1.CountRe
 	out := &alertsv1.CountResponse{Open: int32(open), Unread: int32(unread)}
 	for _, row := range latest {
 		out.Latest = append(out.Latest, &alertsv1.Alert{Id: store.Str(row, "id"), Kind: store.Str(row, "kind"),
-			Title: store.Str(row, "title"), At: tsOf(store.Str(row, "created_at"))})
+			Title: store.Str(row, "title"), At: bitemporal.Stamp(store.Str(row, "created_at"))})
 	}
 	return rpc.Reply(out, err)
 }

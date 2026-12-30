@@ -22,6 +22,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/docs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/index"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
@@ -512,7 +513,7 @@ func budget(rows []map[string]any, tokens int) ([]map[string]any, int) {
 	used := 0
 	kept := []map[string]any{}
 	for _, r := range rows {
-		cost := max(1, len([]rune(str(r["text"])+str(r["table_header"])+str(r["label"])))/4)
+		cost := max(1, len([]rune(loose.String(r["text"])+loose.String(r["table_header"])+loose.String(r["label"])))/4)
 		if len(kept) > 0 && used+cost > tokens {
 			break
 		}

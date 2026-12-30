@@ -12,6 +12,7 @@ import (
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/record"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
@@ -223,7 +224,7 @@ func (s *Service) write(ctx context.Context, st *store.Store, k *kind, r store.R
 	if err != nil {
 		return "", err
 	}
-	vals := store.Row{"applied": k.appliedOf(), "entity_id": nullable(entity), "wrote": nil, "older": nil,
+	vals := store.Row{"applied": k.appliedOf(), "entity_id": loose.NilIfBlank(entity), "wrote": nil, "older": nil,
 		"changed": nil}
 	if len(wrote) > 0 {
 		var v any
@@ -239,7 +240,7 @@ func (s *Service) write(ctx context.Context, st *store.Store, k *kind, r store.R
 
 // repeated tells whether other records of the kind are called the same.
 func (k *kind) repeated(ctx context.Context, st *store.Store, r store.Row) (bool, error) {
-	names := textsOf(store.Map(r, "fields")[k.nameField])
+	names := loose.Strings(store.Map(r, "fields")[k.nameField])
 	if k.nameField == "" || len(names) == 0 {
 		return false, nil
 	}

@@ -114,8 +114,8 @@ func (g *Ingest) take(ctx context.Context, d Drop, then next) (UploadView, error
 // accept checks the file, records the upload, stores the bytes and passes the upload on.
 func (g *Ingest) accept(ctx context.Context, d Drop, then next) (UploadView, error) {
 	if parse.KindOf(d.Name) == "" {
-		return UploadView{}, fault.As(ErrUnreadKind, fmt.Errorf("%s: this kind of file is not read. Drop %s.", d.Name,
-			strings.Join(parse.Supported(), ", ")))
+		return UploadView{}, fault.Of(ErrUnreadKind, "%s: this kind of file is not read. Drop %s.", d.Name,
+			strings.Join(parse.Supported(), ", "))
 	}
 	if len(d.Data) == 0 {
 		return UploadView{}, fault.Invalid("%s is empty.", d.Name)
@@ -132,7 +132,7 @@ func (g *Ingest) accept(ctx context.Context, d Drop, then next) (UploadView, err
 	}
 	sum := sha256.Sum256(d.Data)
 	params := map[string]any{"name": d.Name, "size": len(d.Data), "sha256": hex.EncodeToString(sum[:]), "by": by,
-		"ref": "upload:" + d.Name, "modified": nullable(d.Modified)}
+		"ref": "upload:" + d.Name, "modified": loose.NilIfBlank(d.Modified)}
 	actx := g.Acting(ctx, "human", by, "dropped "+d.Name, false)
 	rid, err := g.st.Insert(actx, runTable, store.Row{"kind": "upload", "status": "queued", "params": params,
 		"stats": map[string]any{"stage": "queued"}, "started_at": store.Now()})
@@ -199,7 +199,7 @@ func (g *Ingest) end(ctx context.Context, rid, status, reason string, stats map[
 	s := merged(store.Map(r, "stats"), stats)
 	s["stage"] = status
 	_, err = g.st.Update(ctx, runTable, expr.Eq("id", rid), "", store.Row{"status": status,
-		"error": nullable(reason), "finished_at": store.Now(), "stats": s})
+		"error": loose.NilIfBlank(reason), "finished_at": store.Now(), "stats": s})
 	return err
 }
 
@@ -365,7 +365,7 @@ func dated(raw parse.RawDoc, run store.Row) map[string]any {
 	}
 	meta := merged(raw.Meta, map[string]any{"date": date, "date_source": source, metaUpload: map[string]any{
 		"name": p["name"], "size": p["size"], "sha256": p["sha256"], "by": p["by"], "at": run["started_at"],
-		"kind": nullable(parse.KindOf(store.Str(p, "name")))}})
+		"kind": loose.NilIfBlank(parse.KindOf(store.Str(p, "name")))}})
 	return meta
 }
 

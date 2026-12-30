@@ -15,6 +15,7 @@ import (
 
 	"github.com/dlclark/regexp2"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 )
 
@@ -59,29 +60,23 @@ var (
 		`(?:`+lastWhen+`)`, true)
 
 	// AuxWords only help a verb, so they are no part of a predicate's key.
-	AuxWords = wordSet("is are was were be been being am has have had do does did will 's")
+	AuxWords = basic.WordSet("is are was were be been being am has have had do does did will 's")
 	// asides are words that change nothing about what a verb says.
-	asides    = wordSet("currently now also just really still already actually recently probably definitely ever even")
-	articles  = wordSet("the a an our their your his her its my any")
-	narrowing = wordSet("just only merely simply solely")
+	asides = basic.WordSet("currently now also just really still already actually recently probably " +
+		"definitely ever even")
+	articles  = basic.WordSet("the a an our their your his her its my any")
+	narrowing = basic.WordSet("just only merely simply solely")
 	// breaks are the words that start another clause or name another subject.
-	breaks = wordSet("i you he she it we they who which that because when while since where whose although though if " +
+	breaks = basic.WordSet("i you he she it we they who which that because when while since where " +
+		"whose although though if " +
 		"until before after once than then now instead yet whether so")
-	telling   = wordSet("said says say told tells claimed claims announced mentioned reported confirmed asked thought")
+	telling = basic.WordSet("said says say told tells claimed claims announced mentioned reported " +
+		"confirmed asked thought")
 	lists     = map[string]bool{"and": true, "&": true, ",": true, "or": true, "nor": true}
-	somewhere = wordSet("by at in to over for off on with near short outside and when because")
-	elsewhere = wordSet("to for onto into")
-	placing   = wordSet("for by to in at on with from about into after over")
+	somewhere = basic.WordSet("by at in to over for off on with near short outside and when because")
+	elsewhere = basic.WordSet("to for onto into")
+	placing   = basic.WordSet("for by to in at on with from about into after over")
 )
-
-// wordSet builds a set of words.
-func wordSet(words string) map[string]bool {
-	out := map[string]bool{}
-	for w := range strings.FieldsSeq(words) {
-		out[w] = true
-	}
-	return out
-}
 
 // Straight writes every apostrophe the plain way. The text keeps its length in code points.
 func Straight(s string) string {

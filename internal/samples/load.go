@@ -18,6 +18,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/extraction"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/ingest"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/ingest/parse"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
@@ -142,7 +143,7 @@ func (r *replay) ontology(ctx context.Context) error {
 	var ops []registry.Op
 	for _, c := range r.s.Ontology.Classes {
 		op := registry.Op{"op": "add_class", "id": c.ID, "label": c.Label, "definition": c.Definition,
-			"aliases": list(c.Aliases), "parent": nil}
+			"aliases": basic.Anys(c.Aliases), "parent": nil}
 		if c.Parent != "" {
 			op["parent"] = c.Parent
 		}
@@ -172,16 +173,7 @@ func (r *replay) ontology(ctx context.Context) error {
 // property is the op that adds a property.
 func property(p Property, kind, over, cardinality string) registry.Op {
 	return registry.Op{"op": "add_property", "id": p.ID, "kind": kind, "label": p.Label, "domain": p.Domain,
-		"range": over, "cardinality": cardinality, "definition": p.Definition, "aliases": list(p.Aliases)}
-}
-
-// list turns strings into a JSON list.
-func list(xs []string) []any {
-	out := make([]any, len(xs))
-	for i, x := range xs {
-		out[i] = x
-	}
-	return out
+		"range": over, "cardinality": cardinality, "definition": p.Definition, "aliases": basic.Anys(p.Aliases)}
 }
 
 // read stores a source and the facts written down for it.

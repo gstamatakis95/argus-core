@@ -17,7 +17,6 @@ import (
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
@@ -200,14 +199,6 @@ func (r *Review) rows(ctx context.Context, t *store.Table, where expr.Expr) ([]s
 // update changes the rows matching a filter.
 func (r *Review) update(ctx context.Context, t *store.Table, where expr.Expr, vals store.Row) (int, error) {
 	return r.st.Update(ctx, t, where, "", vals)
-}
-
-// onlyPerson refuses a decision by an agent.
-func onlyPerson(ctx context.Context) error {
-	if access.ByAgent(ctx) {
-		return fault.Invalid("%s", access.OnlyPerson)
-	}
-	return nil
 }
 
 // acting stamps the writes of a person's action: an mcp: caller is an agent, anyone else a person.

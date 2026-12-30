@@ -14,6 +14,7 @@ import (
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/clusters/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/algo"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/clusters/grouping"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
 	"github.com/gstamatakis95/argus-knowledge-base/prompts"
@@ -88,7 +89,7 @@ func (s *Service) Explain(ctx context.Context, sc scope.Scope, m *pb.ExplainClus
 	if err != nil {
 		return nil, err
 	}
-	if ctx, _, err = s.in(ctx, sc); err != nil {
+	if ctx, _, err = s.Home.In(ctx, sc); err != nil {
 		return nil, err
 	}
 	got, err := how.Explain(ctx, told)
@@ -111,7 +112,7 @@ func (x *sight) explained(ctx context.Context, kind pb.Kind, i int) (*pb.Explana
 		return nil, err
 	}
 	in := x.within(kind, i)
-	out := &pb.Explanation{Id: x.idOf(kind, i), Name: name, Documents: count(len(in)),
+	out := &pb.Explanation{Id: x.idOf(kind, i), Name: name, Documents: basic.Int32(len(in)),
 		Points: []string{x.whenCame(in)}}
 	var more []string
 	if kind == pb.Kind_KIND_PATTERN {

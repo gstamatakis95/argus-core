@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 )
 
@@ -523,10 +524,10 @@ func (f *Findings) where(x Idea) []string {
 func (f *Findings) examples(ctx context.Context, x Idea) ([]string, error) {
 	var ids []string
 	for _, n := range x.New {
-		ids = append(ids, some(n.Docs, 3)...)
+		ids = append(ids, basic.Spread(n.Docs, 3)...)
 	}
 	for _, id := range []string{x.Subject, x.Into} {
-		ids = append(ids, some(f.below(id), 3)...)
+		ids = append(ids, basic.Spread(f.below(id), 3)...)
 	}
 	if len(ids) == 0 {
 		return []string{}, nil

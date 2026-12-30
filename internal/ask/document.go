@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/agentloop"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/guidance"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/search"
@@ -151,13 +152,13 @@ func (a *Asker) study(ctx context.Context, req Request, p Part) (*run, *evidence
 	if err != nil {
 		return nil, nil, err
 	}
-	e := r.newEvidence(atMost(req.EvidenceTokens, reflectTokens) / 2)
+	e := r.newEvidence(basic.LimitOr(req.EvidenceTokens, reflectTokens) / 2)
 	if r.tooEarly() {
 		return r, e, nil
 	}
 	if yes(req.Facts, true) {
 		for _, id := range r.about() {
-			fs, err := r.factsOf(id, atMost(req.MaxFacts, reflectFacts))
+			fs, err := r.factsOf(id, basic.LimitOr(req.MaxFacts, reflectFacts))
 			if err != nil {
 				return nil, nil, err
 			}
@@ -260,14 +261,14 @@ func (r *run) documentNotes() []string {
 
 // author has a model write the section. failed says why it did not.
 func (r *run) author(p Part, e *evidence, out *Written) (failed, err error) {
-	tokens := atMost(r.req.EvidenceTokens, reflectTokens)
+	tokens := basic.LimitOr(r.req.EvidenceTokens, reflectTokens)
 	e.room += tokens - tokens/2
 	e.left = 0
 	t := toolbox{r: r, e: e, thorough: true}
 	got, err := r.a.Loop.Run(r.ctx, agentloop.Task{Step: documentStep, System: StepPrompt(r.ctx, documentStep).System,
 		Prompt: r.documentInput(p, e), Tools: t.tools(), Finish: t.finish(), Models: r.req.Models,
 		OnRound: r.sawRound, OnCall: r.sawCall,
-		Limits: agentloop.Limits{Rounds: atMost(r.req.Rounds, reflectRounds), ContextTokens: max(e.room, 1),
+		Limits: agentloop.Limits{Rounds: basic.LimitOr(r.req.Rounds, reflectRounds), ContextTokens: max(e.room, 1),
 			Tokens: r.req.Tokens, BudgetUSD: r.req.BudgetUSD}})
 	if got != nil {
 		out.CostUSD, out.Model = got.CostUSD(), got.Model()
@@ -394,7 +395,7 @@ func (r *run) listOut(p Part, out *Written) error {
 			Sources: []int{}}}
 	}
 	_, err = r.stats()
-	out.Citations = list(r.cites.list)
+	out.Citations = basic.OrEmpty(r.cites.list)
 	return err
 }
 

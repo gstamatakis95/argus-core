@@ -17,6 +17,7 @@ import (
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	knowledgev1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/knowledge/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/knowledge/v1/knowledgev1connect"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 )
 
@@ -46,7 +47,7 @@ func call[Req, Res any](t *testing.T, fn func(context.Context, *connect.Request[
 func TestHandlerWriteAndRead(t *testing.T) {
 	e := newEnv(t, nil)
 	c := client(t, e)
-	day := func(s string) *timestamppb.Timestamp { return tsOf(s) }
+	day := func(s string) *timestamppb.Timestamp { return bitemporal.Stamp(s) }
 	w := call(t, c.WriteFacts, &knowledgev1.WriteFactsRequest{
 		Entities: []*knowledgev1.Entity{{Id: "x1", Name: "Globex", ClassIri: "c_acc"},
 			{Id: "x2", Name: "SSO", ClassIri: "c_feature"}, {Id: "x3", Name: "Dana Rahimi", ClassIri: "c_contact"}},
@@ -84,7 +85,7 @@ func TestHandlerWriteAndRead(t *testing.T) {
 func editCalls(t *testing.T, c knowledgev1connect.KnowledgeServiceClient, w *knowledgev1.WriteFactsResponse) {
 	t.Helper()
 	human := &commonv1.Author{Kind: commonv1.AuthorKind_AUTHOR_KIND_HUMAN, Id: "dana"}
-	day := func(s string) *timestamppb.Timestamp { return tsOf(s) }
+	day := func(s string) *timestamppb.Timestamp { return bitemporal.Stamp(s) }
 	email := w.FactIds[2]
 	ed := call(t, c.EditFact, &knowledgev1.EditFactRequest{FactId: email, Author: human,
 		Object: &knowledgev1.Value{V: &knowledgev1.Value_Text{Text: "dana.rahimi@globex.example"}}})

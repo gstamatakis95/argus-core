@@ -13,9 +13,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/metrics"
 	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/pipeline"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/extraction"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
@@ -90,7 +90,7 @@ func resolverAccuracy() M {
 				"got": []any{loose.OrNil(h.ValidFrom), loose.OrNil(h.ValidTo)}})
 		}
 	}
-	return M{"n": len(expressions), "accuracy": metrics.Round(1-float64(len(bad))/float64(len(expressions)), 4),
+	return M{"n": len(expressions), "accuracy": basic.Round(1-float64(len(bad))/float64(len(expressions)), 4),
 		"errors": bad}
 }
 

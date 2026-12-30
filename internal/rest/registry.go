@@ -5,7 +5,6 @@ package rest
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -53,7 +52,7 @@ func (g *API) OntologyView(ctx context.Context, version string) (map[string]any,
 	if err != nil {
 		return nil, err
 	}
-	d := toMap(o.ToDict())
+	d := loose.Object(o.ToDict())
 	for _, k := range []string{"classes", "properties"} {
 		for _, el := range d[k].([]any) {
 			m := el.(map[string]any)
@@ -281,12 +280,4 @@ func (g *API) revert(c *call) (any, error) {
 	}
 	return map[string]any{"reverted": true, "changeset_id": res.ChangesetID, "version": res.Version,
 		"failed": len(res.Failed), "migration": back}, nil
-}
-
-// toMap round-trips a value through JSON into plain maps and lists.
-func toMap(v any) map[string]any {
-	b, _ := json.Marshal(v)
-	var m map[string]any
-	_ = json.Unmarshal(b, &m)
-	return m
 }

@@ -13,6 +13,7 @@ import (
 
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/taxonomies/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
@@ -248,7 +249,7 @@ func unpacked(r store.Row) ([]*pb.Step, error) {
 
 // Suggestions lists the open suggestions of a taxonomy, or the decided ones, the newest first.
 func (s *Service) Suggestions(ctx context.Context, sc scope.Scope, tax string, decided bool) ([]*pb.Suggestion, error) {
-	ctx, st, err := s.in(ctx, sc)
+	ctx, st, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return nil, err
 	}
@@ -269,7 +270,7 @@ func (s *Service) Suggestions(ctx context.Context, sc scope.Scope, tax string, d
 		}
 		out[i] = &pb.Suggestion{Id: store.Str(r, "id"), TaxonomyId: tax, Title: store.Str(r, "title"),
 			Reason: store.Str(r, "reason"), Steps: steps, Status: store.Str(r, "status"),
-			ByModel: store.Bool(r, "by_model"), CreatedAt: stamp(store.Str(r, "created_at")),
+			ByModel: store.Bool(r, "by_model"), CreatedAt: bitemporal.Stamp(store.Str(r, "created_at")),
 			DecidedBy: store.Str(r, "decided_by")}
 	}
 	return out, nil
@@ -278,7 +279,7 @@ func (s *Service) Suggestions(ctx context.Context, sc scope.Scope, tax string, d
 // Decide makes a suggested change, or turns it down. It returns the change it made.
 func (s *Service) Decide(ctx context.Context, sc scope.Scope, id string, accept bool, by *commonv1.Author) (string,
 	error) {
-	ctx, st, err := s.in(ctx, sc)
+	ctx, st, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return "", err
 	}

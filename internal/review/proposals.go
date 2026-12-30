@@ -9,21 +9,16 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 )
-
-// itoa formats a whole number.
-func itoa(n int) string {
-	return strconv.Itoa(n)
-}
 
 // deepCopy copies ops through JSON.
 func deepCopy(ops []registry.Op) []registry.Op {
@@ -307,7 +302,7 @@ func (r *Review) DecideProposal(ctx context.Context, pid, action, note, actor st
 		return nil, nil, err
 	}
 	if action != "withdraw" {
-		if err := onlyPerson(ctx); err != nil {
+		if err := knowledge.OnlyPerson(ctx); err != nil {
 			return nil, nil, err
 		}
 	}

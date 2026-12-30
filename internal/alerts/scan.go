@@ -16,6 +16,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
@@ -313,9 +314,9 @@ func (a *Alerts) raise(ctx context.Context, ev *event, h hearer) (bool, error) {
 	aid, nid := textutil.NewID("alr"), textutil.NewID("not")
 	err := a.st.InTx(ctx, func(ctx context.Context) error {
 		if _, err := a.st.Insert(ctx, alertRows, store.Row{"id": aid, "member": h.member, "kind": ev.Kind,
-			"event": ev.Event, "title": ev.Title, "fact_id": nullable(ev.FactID),
-			"other_fact_id": nullable(ev.OtherFactID), "entity_id": nullable(ev.EntityID),
-			"property_id": nullable(ev.PropertyID), "payload": store.Normalize(ev.Payload),
+			"event": ev.Event, "title": ev.Title, "fact_id": loose.NilIfBlank(ev.FactID),
+			"other_fact_id": loose.NilIfBlank(ev.OtherFactID), "entity_id": loose.NilIfBlank(ev.EntityID),
+			"property_id": loose.NilIfBlank(ev.PropertyID), "payload": store.Normalize(ev.Payload),
 			"why": store.Normalize(h.why), "dedupe": ev.Dedupe,
 			"notification_id": nid, "state": "open", "event_at": ev.At}); err != nil {
 			return err
@@ -328,14 +329,6 @@ func (a *Alerts) raise(ctx context.Context, ev *event, h hearer) (bool, error) {
 		return false, nil
 	}
 	return err == nil, err
-}
-
-// nullable maps the empty string to nil.
-func nullable(s string) any {
-	if s == "" {
-		return nil
-	}
-	return s
 }
 
 // ScanOptions say how a scan runs: Today moves the clock for end dates, Since replays the version log from a past

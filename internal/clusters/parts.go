@@ -12,6 +12,7 @@ import (
 
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/clusters/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/clusters/grouping"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 )
 
@@ -66,8 +67,8 @@ func (x *sight) divided(ctx context.Context, v view, given bool) (*corpus, *pb.R
 	}
 	var reading *pb.Reading
 	for _, l := range []*labelled{in, by} {
-		if l != nil && !l.done && (reading == nil || count(len(l.in)) < reading.Done) {
-			reading = &pb.Reading{Done: count(min(len(l.in), len(x.c.at))), Total: count(len(x.c.at))}
+		if l != nil && !l.done && (reading == nil || basic.Int32(len(l.in)) < reading.Done) {
+			reading = &pb.Reading{Done: basic.Int32(min(len(l.in), len(x.c.at))), Total: basic.Int32(len(x.c.at))}
 		}
 	}
 	if c := x.c.parts[key]; c != nil {

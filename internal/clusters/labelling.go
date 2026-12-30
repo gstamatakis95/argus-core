@@ -14,6 +14,8 @@ import (
 
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/clusters/v1"
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
@@ -43,7 +45,7 @@ func (s *Service) canLabel(ctx context.Context) bool {
 // PlanLabels counts the calls that labelling all documents takes.
 func (s *Service) PlanLabels(ctx context.Context, sc scope.Scope, m *pb.PlanLabellingRequest) (*pb.LabellingPlan,
 	error) {
-	ctx, st, err := s.in(ctx, sc)
+	ctx, st, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return nil, err
 	}
@@ -66,8 +68,8 @@ func (s *Service) PlanLabels(ctx context.Context, sc scope.Scope, m *pb.PlanLabe
 	if err != nil {
 		return nil, err
 	}
-	return &pb.LabellingPlan{Documents: count(n), Texts: count(len(left)),
-		Calls: count(callsFor(how.Sizes(), len(left)))}, nil
+	return &pb.LabellingPlan{Documents: basic.Int32(n), Texts: basic.Int32(len(left)),
+		Calls: basic.Int32(callsFor(how.Sizes(), len(left)))}, nil
 }
 
 // callsFor is how many calls some texts take, with the one that proposes labels and the one that tidies them.
@@ -108,7 +110,7 @@ func unlabelled(ctx context.Context, st *store.Store, labelling string, each boo
 // StartLabels starts a labelling.
 func (s *Service) StartLabels(ctx context.Context, sc scope.Scope, m *pb.StartLabellingRequest,
 	by *commonv1.Author) (*pb.Labelling, error) {
-	ctx, st, err := s.in(ctx, sc)
+	ctx, st, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return nil, err
 	}
@@ -127,7 +129,8 @@ func (s *Service) StartLabels(ctx context.Context, sc scope.Scope, m *pb.StartLa
 		id, err = st.Insert(ctx, labellings, store.Row{"criterion": criterion, "many": int64(m.Groups),
 			"each": m.EveryDocument, "max_calls": int64(m.MaxCalls), "calls": int64(0), "texts": int64(0),
 			"left_over": int64(0), "step": int64(-1), "state": running, "note": "", "drafted": len(start) > 0,
-			"grown": len(start) > 1, "seq": int64(0), "author_kind": kindOf(by), "author": by.GetId(), "at": nil})
+			"grown": len(start) > 1, "seq": int64(0), "author_kind": store.AuthorKind(by), "author": by.GetId(),
+			"at": nil})
 		if err != nil {
 			return err
 		}
@@ -188,13 +191,13 @@ func (s *Service) fileLabels(ctx context.Context, sc scope.Scope, id, why string
 	if err != nil {
 		return err
 	}
-	return s.enqueue(ctx, sc, jobs.Job{Kind: LabelKind, DedupeKey: id + " " + why, Payload: raw})
+	return jobs.Once(ctx, s.Jobs, sc, jobs.Job{Kind: LabelKind, DedupeKey: id + " " + why, Payload: raw})
 }
 
 // ChangeLabels stops a labelling or has it go on.
 func (s *Service) ChangeLabels(ctx context.Context, sc scope.Scope, m *pb.ChangeLabellingRequest) (*pb.Labelling,
 	error) {
-	ctx, st, err := s.in(ctx, sc)
+	ctx, st, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return nil, err
 	}
@@ -230,7 +233,7 @@ func (s *Service) ChangeLabels(ctx context.Context, sc scope.Scope, m *pb.Change
 
 // DeleteLabels forgets a labelling with its labels.
 func (s *Service) DeleteLabels(ctx context.Context, sc scope.Scope, id string) error {
-	ctx, st, err := s.in(ctx, sc)
+	ctx, st, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return err
 	}
@@ -267,17 +270,18 @@ func (s *Service) labelling(ctx context.Context, st *store.Store, id string) (*p
 func labellingOf(r store.Row, labels int) *pb.Labelling {
 	state := map[string]pb.LabellingState{running: pb.LabellingState_LABELLING_STATE_RUNNING,
 		done: pb.LabellingState_LABELLING_STATE_DONE, stopped: pb.LabellingState_LABELLING_STATE_STOPPED}
-	number := func(col string) int32 { return count(int(store.Int(r, col))) }
+	number := func(col string) int32 { return basic.Int32(int(store.Int(r, col))) }
 	return &pb.Labelling{Id: store.Str(r, "id"), Criterion: store.Str(r, "criterion"), Groups: number("many"),
 		EveryDocument: store.Bool(r, "each"), MaxCalls: number("max_calls"), Calls: number("calls"),
-		Texts: number("texts"), Left: number("left_over"), Labels: count(labels), State: state[store.Str(r, "state")],
-		Note: store.Str(r, "note"), Author: authorOf(r), CreatedAt: stamp(store.Str(r, "created_at"))}
+		Texts: number("texts"), Left: number("left_over"), Labels: basic.Int32(labels),
+		State: state[store.Str(r, "state")],
+		Note:  store.Str(r, "note"), Author: store.AuthorOf(r), CreatedAt: bitemporal.Stamp(store.Str(r, "created_at"))}
 }
 
 // ListLabels lists the labellings. It counts the new documents of those that are done, and has one go on whose job was
 // lost.
 func (s *Service) ListLabels(ctx context.Context, sc scope.Scope) (*pb.ListLabellingsResponse, error) {
-	ctx, st, err := s.in(ctx, sc)
+	ctx, st, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return nil, err
 	}
@@ -294,7 +298,7 @@ func (s *Service) ListLabels(ctx context.Context, sc scope.Scope) (*pb.ListLabel
 		id := store.Str(r, "id")
 		switch {
 		case store.Str(r, "state") == running:
-			if at := when(store.Str(r, "at")); !at.IsZero() && time.Since(at) > silent {
+			if at := bitemporal.Moment(store.Str(r, "at")); !at.IsZero() && time.Since(at) > silent {
 				err = s.fileLabels(ctx, sc, id, "lost "+store.Str(r, "at"))
 			}
 		case known != nil && known.step != store.Int(r, "step"):

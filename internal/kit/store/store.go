@@ -61,6 +61,12 @@ func (s *Store) For(ctx context.Context, sc scope.Scope) (*Store, error) {
 	return out, out.loadClock(ctx)
 }
 
+// In is For with a context to go on with: it works in the scope and reads what holds now.
+func (s *Store) In(ctx context.Context, sc scope.Scope) (context.Context, *Store, error) {
+	st, err := s.For(ctx, sc)
+	return Live(scope.With(ctx, sc)), st, err
+}
+
 // Scope is the scope the store is bound to.
 func (s *Store) Scope() scope.Scope {
 	return s.scope

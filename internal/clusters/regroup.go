@@ -13,6 +13,7 @@ import (
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/clusters/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/algo"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/clusters/grouping"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/form"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
@@ -88,14 +89,14 @@ func (s *Service) Regroup(ctx context.Context, sc scope.Scope, m *pb.RegroupClus
 			return err
 		}
 		for t, p := range all {
-			parts = append(parts, &pb.Part{Id: x.topicID(t), Name: p.Name, Documents: count(p.Documents)})
+			parts = append(parts, &pb.Part{Id: x.topicID(t), Name: p.Name, Documents: basic.Int32(p.Documents)})
 		}
 		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	if ctx, _, err = s.in(ctx, sc); err != nil {
+	if ctx, _, err = s.Home.In(ctx, sc); err != nil {
 		return nil, err
 	}
 	piles, err := how.Regroup(ctx, wish, all)

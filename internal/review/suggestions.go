@@ -5,6 +5,7 @@
 package review
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -273,7 +274,7 @@ func (r *Review) DecideSuggestion(ctx context.Context, id, action, note, reviewe
 	if action != "accept" && action != "reject" {
 		return "", "", fault.Invalid("unknown action %s", action)
 	}
-	if err := onlyPerson(ctx); err != nil {
+	if err := knowledge.OnlyPerson(ctx); err != nil {
 		return "", "", err
 	}
 	ctx = r.bound(ctx)
@@ -283,19 +284,20 @@ func (r *Review) DecideSuggestion(ctx context.Context, id, action, note, reviewe
 	}
 	ctx = r.acting(ctx, reviewer, "decide suggestion")
 	status, result := "rejected", ""
-	vals := store.Row{"status": status, "decided_by": reviewer, "decided_at": store.Now(), "note": nullable(note)}
+	vals := store.Row{"status": status, "decided_by": reviewer, "decided_at": store.Now(),
+		"note": loose.NilIfBlank(note)}
 	if action == "accept" {
 		status, vals["status"] = "accepted", deciding
 	}
 	if won, err := r.claim(ctx, Suggestions, s, vals); err != nil || !won {
-		return "", "", firstErr(err, fault.Invalid("someone else decided this suggestion just now"))
+		return "", "", cmp.Or(err, fault.Invalid("someone else decided this suggestion just now"))
 	}
 	if action == "accept" {
 		if result, err = r.carryOut(ctx, s, reviewer); err != nil {
 			return "", "", r.release(ctx, Suggestions, s, vals, err)
 		}
 		if err := r.finish(ctx, Suggestions, s, vals,
-			store.Row{"status": status, "result_id": nullable(result)}); err != nil {
+			store.Row{"status": status, "result_id": loose.NilIfBlank(result)}); err != nil {
 			return "", "", err
 		}
 	}

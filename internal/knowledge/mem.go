@@ -9,7 +9,6 @@ import (
 	"maps"
 	"reflect"
 	"slices"
-	"sort"
 	"sync"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
@@ -312,14 +311,4 @@ func (m *MemDocs) Documents(_ context.Context, ids []string) (map[string]Documen
 		}
 	}
 	return out, nil
-}
-
-// sortedStrings returns the keys of a set in order.
-func sortedStrings(m map[string]bool) []string {
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
 }

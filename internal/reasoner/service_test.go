@@ -320,7 +320,8 @@ func TestListAndRefusals(t *testing.T) {
 		t.Fatalf("%v %v", l, err)
 	}
 	for _, st := range []*reasonerv1.Statement{partOf("Bank", "Car", ""), partOf("", "Car", ""), {}, nil} {
-		if _, err := s.Ask(ctx, connect.NewRequest(&reasonerv1.AskRequest{Scope: acme, Statement: st})); rpc.CodeOf(err) != connect.CodeInvalidArgument {
+		if _, err := s.Ask(ctx, connect.NewRequest(&reasonerv1.AskRequest{Scope: acme,
+			Statement: st})); rpc.CodeOf(err) != connect.CodeInvalidArgument {
 			t.Fatalf("%v: %v", st, err)
 		}
 	}

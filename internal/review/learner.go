@@ -41,24 +41,6 @@ type FactRow struct {
 	Risk            float64
 }
 
-// num reads a number from features, def when missing or not a number.
-func num(f map[string]any, k string, def float64) float64 {
-	switch x := f[k].(type) {
-	case float64:
-		return x
-	case int:
-		return float64(x)
-	case int64:
-		return float64(x)
-	case bool:
-		if x {
-			return 1
-		}
-		return 0
-	}
-	return def
-}
-
 // flag reads a truth value from features, def when missing.
 func flag(f map[string]any, k string, def bool) bool {
 	v, ok := f[k]
@@ -70,19 +52,19 @@ func flag(f map[string]any, k string, def bool) bool {
 
 // calibratorPrior is population.Calibrator.prior: the pipeline's confidence before anyone reviewed anything.
 func calibratorPrior(f map[string]any) float64 {
-	p := num(f, "backend_conf", 0.8)
+	p := loose.Number(f, "backend_conf", 0.8)
 	if s, _ := f["mapped_by"].(string); s == "signature" {
 		p *= 0.7
 	}
 	if !flag(f, "verified", true) {
 		p *= 0.5
-	} else if num(f, "verify_conf", 0.0) >= 0.85 {
+	} else if loose.Number(f, "verify_conf", 0.0) >= 0.85 {
 		p = 1 - (1-p)*0.4
 	}
 	if loose.Present(f["type_inferred"]) {
 		p *= 0.9
 	}
-	return math.Min(0.99, 1-(1-p)*math.Pow(0.6, math.Max(1, num(f, "support", 1))-1))
+	return math.Min(0.99, 1-(1-p)*math.Pow(0.6, math.Max(1, loose.Number(f, "support", 1))-1))
 }
 
 // priorOf is the out-of-the-box confidence of a fact's features, kept inside 0.01..0.99.
@@ -131,26 +113,18 @@ func groupsOf(r FactRow) []string {
 // denseOf is the dense part of a fact's row of the design matrix.
 func denseOf(r FactRow) []float64 {
 	hedged := r.AssertionStatus != "" && r.AssertionStatus != "asserted"
-	return append(readingVector(r.Features), number(hedged), number(loose.Present(r.Features["violations"])),
-		number(r.Clash), 0)
+	return append(readingVector(r.Features), basic.BitF(hedged), basic.BitF(loose.Present(r.Features["violations"])),
+		basic.BitF(r.Clash), 0)
 }
 
 // readingVector is what the reading of a fact says about it: the prior, the check of its quote, how often it was
 // found and how it was read.
 func readingVector(f map[string]any) []float64 {
 	p0 := priorOf(f)
-	return []float64{1, math.Log(p0 / (1 - p0)), number(flag(f, "verified", true)),
-		math.Log(math.Max(1, num(f, "support", 1))), number(f["mapped_by"] == "signature"),
-		number(loose.Present(f["pronoun"])), number(loose.Present(f["type_inferred"])),
-		number(loose.Present(f["table"]))}
-}
-
-// number is 1 for true and 0 for false.
-func number(x bool) float64 {
-	if x {
-		return 1
-	}
-	return 0
+	return []float64{1, math.Log(p0 / (1 - p0)), basic.BitF(flag(f, "verified", true)),
+		math.Log(math.Max(1, loose.Number(f, "support", 1))), basic.BitF(f["mapped_by"] == "signature"),
+		basic.BitF(loose.Present(f["pronoun"])), basic.BitF(loose.Present(f["type_inferred"])),
+		basic.BitF(loose.Present(f["table"]))}
 }
 
 // lottery puts ids in one fixed random order, by a hash of each. Spot checks work through it from the front.
@@ -312,16 +286,11 @@ func newton(x []sparse, y, m, lam, w []float64) ([]float64, [][]float64) {
 	return w, hessian(x, sigmoids(x, w), lam)
 }
 
-// sigmoid is the logistic function, its argument clipped to ±30.
-func sigmoid(z float64) float64 {
-	return 1 / (1 + math.Exp(-math.Max(-30, math.Min(30, z))))
-}
-
 // sigmoids is the predicted probability of every row.
 func sigmoids(x []sparse, w []float64) []float64 {
 	p := make([]float64, len(x))
 	for i, row := range x {
-		p[i] = sigmoid(row.dot(w))
+		p[i] = basic.Sigmoid(row.dot(w))
 	}
 	return p
 }
@@ -351,7 +320,7 @@ func (l *Learner) predictX(x []sparse) ([]float64, []float64, []float64) {
 	for i, row := range x {
 		mu[i] = row.dot(l.W)
 		v[i] = row.quad(l.Cov, row)
-		p[i] = sigmoid(mu[i])
+		p[i] = basic.Sigmoid(mu[i])
 	}
 	return p, mu, v
 }
@@ -373,19 +342,11 @@ func Brier(p []float64, y []bool) *float64 {
 	}
 	s := 0.0
 	for i, yi := range y[:n] {
-		d := p[i] - b2f(yi)
+		d := p[i] - basic.BitF(yi)
 		s += d * d
 	}
 	v := basic.Round(s/float64(n), 4)
 	return &v
-}
-
-// b2f is one for true and zero for false.
-func b2f(b bool) float64 {
-	if b {
-		return 1
-	}
-	return 0
 }
 
 // ECE is the expected calibration error over equal-width bins, nil without any verdict.
@@ -404,7 +365,7 @@ func ECE(p []float64, y []bool, bins int) *float64 {
 		}
 		acc[k][0]++
 		acc[k][1] += p[i]
-		acc[k][2] += b2f(y[i])
+		acc[k][2] += basic.BitF(y[i])
 	}
 	s := 0.0
 	for _, k := range order {

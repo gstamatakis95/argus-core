@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
@@ -79,7 +80,7 @@ func (k *Knowledge) repoint(ctx context.Context, s, d store.Row, kind, author st
 		where expr.Expr
 		vals  store.Row
 	}{
-		{Entities, expr.Eq("id", dst), store.Row{"aliases": anyList(aliases),
+		{Entities, expr.Eq("id", dst), store.Row{"aliases": basic.Anys(aliases),
 			"locked": store.Bool(d, "locked") || kind == "human"}},
 		{Entities, expr.Eq("id", src), store.Row{"status": "merged", "merged_into": dst}},
 		{Mentions, expr.Eq("entity_id", src), store.Row{"entity_id": dst}},
@@ -117,7 +118,7 @@ func (k *Knowledge) merge(ctx context.Context, src, dst, kind, author string, ev
 // recorded merges two entities and writes the record of it.
 func (k *Knowledge) recorded(ctx context.Context, s, d store.Row, kind, author string, ev *Candidate) (string, error) {
 	src := store.Str(s, "id")
-	moved := map[string]any{"target_aliases": anyList(aliasesOf(d)), "target_locked": store.Bool(d, "locked"),
+	moved := map[string]any{"target_aliases": basic.Anys(aliasesOf(d)), "target_locked": store.Bool(d, "locked"),
 		"source_status": s["status"]}
 	for key, q := range map[string][2]any{"mentions": {Mentions, "entity_id"}, "subjects": {Assertions, "subject_id"},
 		"objects": {Assertions, "object_id"}} {
@@ -125,7 +126,7 @@ func (k *Knowledge) recorded(ctx context.Context, s, d store.Row, kind, author s
 		if err != nil {
 			return "", err
 		}
-		moved[key] = anyList(idsOf(rows))
+		moved[key] = basic.Anys(idsOf(rows))
 	}
 	done, err := k.repoint(ctx, s, d, kind, author)
 	if err != nil {

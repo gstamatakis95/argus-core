@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 const (
@@ -193,4 +195,27 @@ func Coalesce(in []Interval) []Interval {
 type Change struct {
 	From any `json:"from"`
 	To   any `json:"to"`
+}
+
+// Moment reads a moment or a day of a row, the zero time when there is none.
+func Moment(v any) time.Time {
+	if t, ok := v.(time.Time); ok {
+		return t
+	}
+	s, _ := v.(string)
+	for _, layout := range []string{time.RFC3339Nano, "2006-01-02T15:04:05.999999999", time.DateOnly} {
+		if t, err := time.Parse(layout, s); err == nil {
+			return t
+		}
+	}
+	return time.Time{}
+}
+
+// Stamp is a moment or a day of a row as a message holds it, nil when there is none.
+func Stamp(v any) *timestamppb.Timestamp {
+	t := Moment(v)
+	if t.IsZero() {
+		return nil
+	}
+	return timestamppb.New(t)
 }

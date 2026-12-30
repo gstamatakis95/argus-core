@@ -10,36 +10,32 @@ import (
 	"context"
 	"strings"
 	"sync/atomic"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/dlclark/regexp2"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 )
 
-// set builds a set of words.
-func set(words string) map[string]bool {
-	out := map[string]bool{}
-	for w := range strings.FieldsSeq(words) {
-		out[w] = true
-	}
-	return out
-}
-
 var (
-	common = set(`The A An So Right Um Yeah Okay And Just From Hi Hello Thanks Thank Can Could Please Let Sorry Give
+	common = basic.WordSet(`The A An So Right Um Yeah Okay And Just From Hi Hello Thanks Thank Can
+		Could Please Let Sorry Give
 Happy That This It Its They Their We Our I My You Your Sure If Every Each What Which Who When Yes No Well OK But Or
 Also Then There Here He She His Her Is Are Was Do Does Will Would As At In On For To Of With By Not All Some Any
 Monday Tuesday Wednesday Thursday Friday Saturday Sunday January February March April May June July August
 September October November December USD EUR GBP Summary Details Notes Terms`)
-	function = set(`with for of to by from at in on about is are was were be been has have had and or but that which
+	function = basic.WordSet(`with for of to by from at in on about is are was were be been has have
+		had and or but that which
 who the a an our their your this these those it they we you i not no new old current same other more most very also
 just still only all some any each every than then so if as us me my its his her into over under after before
 between during`)
 	aux        = knowledge.AuxWords
-	neg        = set("not never neither nor")
-	modal      = set("might may could would should can")
-	adv        = set("currently now also just really still already actually recently probably definitely")
+	neg        = basic.WordSet("not never neither nor")
+	modal      = basic.WordSet("might may could would should can")
+	adv        = basic.WordSet("currently now also just really still already actually recently probably definitely")
 	hypPhrases = []string{"thinking about", "considering", "planning to", "looking to", "interested in"}
 	mayVerb    = `(?<!\d )(?<!\bin )(?<!\bof )(?<!\bsince )(?<!\buntil )(?<!\bfrom )(?<!\bto )` +
 		`(?<!\bearly )(?<!\blate )may(?! \d)`
@@ -84,11 +80,6 @@ between during`)
 		`([a-z]+(?: [a-z]+){0,2})\.`
 	syn2Pat = `\b(?:An?|The) ([a-z]+(?: [a-z]+){0,2}) is also known as (?:an? )?([a-z]+(?: [a-z]+){0,2})\.`
 )
-
-// PredKey is the normalisation key of predicate surface forms ("moved to", "moves to" and "move to" agree).
-func PredKey(label string) string {
-	return knowledge.PredKey(label)
-}
 
 // cleanConnector turns the words between two entities into a predicate, empty when they are not one.
 func cleanConnector(c string) string {
@@ -245,7 +236,7 @@ func (r *reader) section(text string, pos int) {
 		if strings.TrimSpace(line) != "" && !isHeading(line) && !strings.HasPrefix(line, "|") {
 			r.line(line, pos, "", "")
 		}
-		pos += rlen(line) + 1
+		pos += utf8.RuneCountInString(line) + 1
 	}
 }
 
@@ -261,10 +252,10 @@ func (r *reader) line(line string, off int, speaker, role string) {
 	if strings.HasPrefix(line, "- ") {
 		body = from(line, 2)
 	}
-	boff := off + (rlen(line) - rlen(body))
+	boff := off + (utf8.RuneCountInString(line) - utf8.RuneCountInString(body))
 	if g := glossRx.match(body); g != nil && len(strings.Fields(g.group(2))) >= 3 {
 		label, def := strings.ToLower(g.group(1)), g.group(2)
-		end := boff + rlen(body)
+		end := boff + utf8.RuneCountInString(body)
 		r.out.Hints = append(r.out.Hints, TypeHint{Kind: "definition", A: label, B: def, Quote: body, Start: boff,
 			End: end})
 		if gm := genusRx.match(def); gm != nil && textutil.NormLabel(gm.group(1)) != textutil.NormLabel(label) {
@@ -276,7 +267,7 @@ func (r *reader) line(line string, off int, speaker, role string) {
 	pos := 0
 	for _, sent := range sentRx.split(body) {
 		start := find(body, sent, pos)
-		pos = start + rlen(sent)
+		pos = start + utf8.RuneCountInString(sent)
 		r.sentence(sent, boff+start, speaker, role)
 	}
 }
@@ -306,7 +297,7 @@ func (h *Heuristic) Define(_ context.Context, card ConceptCard, usages []string)
 func (h *Heuristic) SameConcept(_ context.Context, a, b ConceptCard) (string, float64, error) {
 	na, nb := textutil.NormLabel(a.Label), textutil.NormLabel(b.Label)
 	if a.kind() != "class" {
-		na, nb = PredKey(a.Label), PredKey(b.Label)
+		na, nb = knowledge.PredKey(a.Label), knowledge.PredKey(b.Label)
 	}
 	if na == nb {
 		return "same", 0.95, nil
@@ -404,13 +395,13 @@ func tableRows(text string) []tableRow {
 			var cells []tableCell
 			p := 1
 			for c := range strings.SplitSeq(strings.Trim(strings.TrimSpace(ln), "|"), "|") {
-				lead := rlen(c) - rlen(strings.TrimLeftFunc(c, isSpaceRune))
+				lead := utf8.RuneCountInString(c) - utf8.RuneCountInString(strings.TrimLeftFunc(c, unicode.IsSpace))
 				cells = append(cells, tableCell{strings.TrimSpace(c), pos + p + lead})
-				p += rlen(c) + 1
+				p += utf8.RuneCountInString(c) + 1
 			}
 			rows = append(rows, tableRow{ln, pos, cells})
 		}
-		pos += rlen(ln) + 1
+		pos += utf8.RuneCountInString(ln) + 1
 	}
 	return rows
 }
@@ -450,7 +441,8 @@ func readTable(text string, off int, above, heading string, out *Extraction) {
 			continue
 		}
 		name, npos := rw.cells[0].text, rw.cells[0].pos
-		out.Mentions = append(out.Mentions, Mention{Text: name, Start: off + npos, End: off + npos + rlen(name),
+		out.Mentions = append(out.Mentions, Mention{Text: name, Start: off + npos, End: off + npos +
+			utf8.RuneCountInString(name),
 			TypeLabel: ht})
 		for j := 1; j < len(rw.cells); j++ {
 			c := rw.cells[j]
@@ -458,7 +450,8 @@ func readTable(text string, off int, above, heading string, out *Extraction) {
 				continue
 			}
 			f := &RawFact{Subject: name, SubjectType: ht, Predicate: strings.ToLower(header[j]),
-				Quote: strings.TrimSpace(rw.line), Start: off + rw.pos, End: off + rw.pos + rlen(rw.line),
+				Quote: strings.TrimSpace(rw.line), Start: off + rw.pos, End: off + rw.pos +
+					utf8.RuneCountInString(rw.line),
 				Confidence: 0.9,
 				Status:     "asserted"}
 			readCell(c, off, f, out)
@@ -471,11 +464,11 @@ func readTable(text string, off int, above, heading string, out *Extraction) {
 func readCell(c tableCell, off int, f *RawFact, out *Extraction) {
 	vals := findValues(c.text)
 	switch {
-	case len(vals) > 0 && vals[0].Start == 0 && vals[0].End == rlen(c.text):
+	case len(vals) > 0 && vals[0].Start == 0 && vals[0].End == utf8.RuneCountInString(c.text):
 		f.Value, f.HasValue, f.Datatype = c.text, true, vals[0].Datatype
 	case nameRx.fullmatch(c.text):
 		out.Mentions = append(out.Mentions, Mention{Text: c.text, Start: off + c.pos,
-			End: off + c.pos + rlen(c.text)})
+			End: off + c.pos + utf8.RuneCountInString(c.text)})
 		f.Object, f.HasObject = c.text, true
 	default:
 		f.Value, f.HasValue = c.text, true

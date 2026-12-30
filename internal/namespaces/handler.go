@@ -5,10 +5,8 @@ package namespaces
 import (
 	"context"
 	"net/http"
-	"time"
 
 	"connectrpc.com/connect"
-	"google.golang.org/protobuf/types/known/timestamppb"
 
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	namespacesv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/namespaces/v1"
@@ -29,15 +27,6 @@ func (h *Handler) Mount(opts ...connect.HandlerOption) (string, http.Handler) {
 	return namespacesv1connect.NewNamespacesServiceHandler(h, opts...)
 }
 
-// stamp reads a stored time as a message field, nil when it has none.
-func stamp(v string) *timestamppb.Timestamp {
-	t, err := time.Parse("2006-01-02T15:04:05.999999-07:00", v)
-	if err != nil {
-		return nil
-	}
-	return timestamppb.New(t)
-}
-
 // states names the states on the wire, where a sample that is being loaded is a namespace being filled like a clone,
 // and one that is being deleted is no more to be used than a clone that failed.
 var states = map[State]namespacesv1.State{Ready: namespacesv1.State_STATE_READY,
@@ -46,10 +35,11 @@ var states = map[State]namespacesv1.State{Ready: namespacesv1.State_STATE_READY,
 
 // message is an entry on the wire.
 func message(n Namespace) *namespacesv1.Namespace {
-	out := &namespacesv1.Namespace{Name: n.Name, Title: n.Title, CreatedAt: stamp(n.CreatedAt), State: states[n.State],
+	out := &namespacesv1.Namespace{Name: n.Name, Title: n.Title, CreatedAt: bitemporal.Stamp(n.CreatedAt),
+		State: states[n.State],
 		Error: n.Error}
 	if n.ClonedFrom != "" {
-		out.Origin = &namespacesv1.Origin{Namespace: n.ClonedFrom, KnownAt: stamp(n.AsOf),
+		out.Origin = &namespacesv1.Origin{Namespace: n.ClonedFrom, KnownAt: bitemporal.Stamp(n.AsOf),
 			By: &commonv1.Author{Kind: commonv1.AuthorKind_AUTHOR_KIND_HUMAN, Id: n.ClonedBy}}
 	}
 	return out

@@ -9,10 +9,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/flow"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
 
@@ -40,7 +42,7 @@ func (v *viewer) thing(ctx context.Context, id string) (map[string]any, error) {
 	}
 	class := store.Str(e, "class_id")
 	return map[string]any{"id": e["id"], "name": store.Str(e, "name"), "class": v.n.call(class),
-		"classes": anyList(v.classes(class))}, nil
+		"classes": basic.Anys(v.classes(class))}, nil
 }
 
 // classes lists a class and those above it.
@@ -94,7 +96,7 @@ func (v *viewer) value(ctx context.Context, r store.Row) (any, error) {
 	case "money":
 		amount, currency, _ := strings.Cut(norm, " ")
 		if f, ok := parseNumber(amount); ok {
-			return map[string]any{"amount": f, "currency": nullable(currency)}, nil
+			return map[string]any{"amount": f, "currency": loose.NilIfBlank(currency)}, nil
 		}
 	case "enum":
 		return norm, nil

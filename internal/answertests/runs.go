@@ -17,7 +17,6 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/answertests/v1"
-	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
@@ -143,7 +142,7 @@ func (s *Service) checkBaseline(ctx context.Context, tenant string, run *pb.Run)
 
 // file writes a run with one open result per question.
 func file(ctx context.Context, st *store.Store, run *pb.Run, qs []*pb.Question) ([]store.Row, error) {
-	body, err := toJSON(run)
+	body, err := store.ToJSON(run)
 	if err != nil {
 		return nil, err
 	}
@@ -156,7 +155,7 @@ func file(ctx context.Context, st *store.Store, run *pb.Run, qs []*pb.Question) 
 		}
 		run.Id = id
 		for i, q := range qs {
-			body, err := toJSON(&pb.Result{Question: q})
+			body, err := store.ToJSON(&pb.Result{Question: q})
 			if err != nil {
 				return err
 			}
@@ -321,10 +320,10 @@ func counted(ctx context.Context, st *store.Store, rows []store.Row) ([]*pb.Run,
 	out := make([]*pb.Run, len(rows))
 	for i, r := range rows {
 		run := &pb.Run{}
-		if err := fromJSON(r["body"], run); err != nil {
+		if err := store.FromJSON(r["body"], run); err != nil {
 			return nil, err
 		}
-		run.Id, run.DatasetName, run.StartedAt = ids[i], names[sets[i]], stamp(r["created_at"])
+		run.Id, run.DatasetName, run.StartedAt = ids[i], names[sets[i]], bitemporal.Stamp(r["created_at"])
 		tally(run, of[ids[i]])
 		switch {
 		case store.Str(r, "state") == cancelled:
@@ -359,7 +358,7 @@ func tally(run *pb.Run, rows []store.Row) {
 				t.Corrected++
 			}
 		}
-		if at := stamp(r["finished_at"]); at != nil && at.AsTime().After(run.FinishedAt.AsTime()) {
+		if at := bitemporal.Stamp(r["finished_at"]); at != nil && at.AsTime().After(run.FinishedAt.AsTime()) {
 			run.FinishedAt = at
 		}
 	}
@@ -372,11 +371,11 @@ func verdictOf(s string) pb.Verdict { return pb.Verdict(pb.Verdict_value[s]) }
 // resultOf reads a result row.
 func resultOf(r store.Row) (*pb.Result, error) {
 	out := &pb.Result{}
-	if err := fromJSON(r["body"], out); err != nil {
+	if err := store.FromJSON(r["body"], out); err != nil {
 		return nil, err
 	}
 	out.Id, out.RunId, out.Done = store.Str(r, "id"), store.Str(r, "run_id"), store.Bool(r, "done")
-	out.SpendUsd, out.FinishedAt = store.Float(r, "spend"), stamp(r["finished_at"])
+	out.SpendUsd, out.FinishedAt = store.Float(r, "spend"), bitemporal.Stamp(r["finished_at"])
 	if out.Verdict = out.Graded; out.Correction != nil {
 		out.Verdict = out.Correction.Verdict
 	}
@@ -467,7 +466,7 @@ func (s *Service) Correct(ctx context.Context, tenant string, m *pb.CorrectVerdi
 				At: timestamppb.Now()}
 			out.Verdict = m.Verdict
 		}
-		body, err := toJSON(out)
+		body, err := store.ToJSON(out)
 		if err != nil {
 			return err
 		}
@@ -508,8 +507,8 @@ func (s *Service) sweep(ctx context.Context, st *store.Store, tenant string, run
 	if err != nil {
 		return 0, err
 	}
-	at := stamp(run["created_at"])
-	if t := stamp(last[0]); t != nil {
+	at := bitemporal.Stamp(run["created_at"])
+	if t := bitemporal.Stamp(last[0]); t != nil {
 		at = t
 	}
 	if time.Since(at.AsTime()) < quiet || !s.due(id, time.Now()) {
@@ -592,7 +591,7 @@ func closeResult(ctx context.Context, st *store.Store, run *pb.Run, res *pb.Resu
 			wordless(res)
 			got.docs = nil
 		}
-		body, err := toJSON(res)
+		body, err := store.ToJSON(res)
 		if err != nil {
 			return err
 		}
@@ -700,19 +699,11 @@ func eraseResult(ctx context.Context, st *store.Store, id string) error {
 			return err
 		}
 		wordless(res)
-		body, err := toJSON(res)
+		body, err := store.ToJSON(res)
 		if err != nil {
 			return err
 		}
 		_, err = st.Update(ctx, results, expr.Eq("id", id), "", store.Row{"body": body})
 		return err
 	})
-}
-
-// author is who a message names, a person when it does not say.
-func author(by *commonv1.Author, fallback string) *commonv1.Author {
-	if by.GetId() != "" {
-		return by
-	}
-	return &commonv1.Author{Kind: commonv1.AuthorKind_AUTHOR_KIND_HUMAN, Id: fallback}
 }

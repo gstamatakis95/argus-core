@@ -19,7 +19,7 @@ import (
 // labelledFirst adds a labelling that is done and has read some documents, or their wordings.
 func (l *lab) labelledFirst(name string, each bool, docs []string) {
 	l.Helper()
-	ctx, st, err := l.s.in(l.Context(), l.in)
+	ctx, st, err := l.s.Home.In(l.Context(), l.in)
 	if err != nil {
 		l.Fatal(err)
 	}
@@ -59,7 +59,7 @@ func (l *lab) labelledFirst(name string, each bool, docs []string) {
 func (l *lab) unreadNow(what string) {
 	l.Helper()
 	l.look()
-	ctx, st, err := l.s.in(l.Context(), l.in)
+	ctx, st, err := l.s.Home.In(l.Context(), l.in)
 	if err != nil {
 		l.Fatal(err)
 	}

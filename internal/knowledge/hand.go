@@ -15,15 +15,6 @@ import (
 // AgentConfidence is how sure the graph is of a fact an agent states by hand. A person's fact has 1.
 const AgentConfidence = 0.9
 
-// handOf is the kind of author to write down for a change that says it is of a kind. A change by hand is an agent's
-// when an agent makes the call.
-func handOf(ctx context.Context, kind string) string {
-	if kind == "human" {
-		return access.Hand(ctx)
-	}
-	return kind
-}
-
 // SureOf is the confidence of a fact that the caller states by hand.
 func SureOf(ctx context.Context) float64 {
 	if access.ByAgent(ctx) {
@@ -45,8 +36,8 @@ func Yields(ctx context.Context, rows ...store.Row) error {
 	return nil
 }
 
-// onlyPerson refuses a confirmation by an agent.
-func onlyPerson(ctx context.Context) error {
+// OnlyPerson refuses a confirmation by an agent.
+func OnlyPerson(ctx context.Context) error {
 	if access.ByAgent(ctx) {
 		return fault.Invalid("%s", access.OnlyPerson)
 	}

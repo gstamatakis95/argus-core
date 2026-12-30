@@ -30,7 +30,7 @@ func (g *API) nsAnswer(ctx context.Context) (any, error) {
 	out := make([]map[string]any, len(list))
 	for i, n := range list {
 		n.Attempt, n.Job = "", 0
-		out[i] = toMap(n)
+		out[i] = loose.Object(n)
 	}
 	return map[string]any{"tenant": s.Tenant, "current": s.Namespace, "namespaces": out}, nil
 }

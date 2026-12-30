@@ -9,9 +9,11 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
@@ -132,16 +134,6 @@ func (r *Review) SetOwner(ctx context.Context, target, owner, actor string) erro
 	return r.notify(ctx, owner, "owner", actor+" made you the owner of “"+label+"”", link, actor)
 }
 
-// firstErr returns the first non-nil error.
-func firstErr(errs ...error) error {
-	for _, e := range errs {
-		if e != nil {
-			return e
-		}
-	}
-	return nil
-}
-
 // OpenAssignments lists the open assignments, newest first. One closes itself once its fact or entity has been
 // reviewed or its fact is gone. A look at the past leaves those out and writes nothing.
 func (r *Review) OpenAssignments(ctx context.Context) ([]store.Row, error) {
@@ -247,7 +239,7 @@ func (r *Review) toldAssigned(ctx context.Context, first TagTarget, done int, as
 	}
 	what := "“" + label + "”"
 	if done > 1 {
-		what, link = itoa(done)+" items", "#/inbox"
+		what, link = strconv.Itoa(done)+" items", "#/inbox"
 	}
 	if err := r.event(ctx, "assign", actor, "assigned "+what+" to "+assignee, link, first.ID); err != nil {
 		return err
@@ -330,7 +322,7 @@ func (r *Review) Comment(ctx context.Context, kind, target, body, thread, actor 
 	}
 	ctx = r.acting(ctx, actor, "comment")
 	row := store.Row{"id": cid, "target_kind": kind, "target_id": target, "thread_id": tid, "body": text,
-		"author": actor, "mentions": anyStrings(mentioned), "resolved": false}
+		"author": actor, "mentions": basic.Anys(mentioned), "resolved": false}
 	if _, err := r.st.Insert(ctx, Comments, row); err != nil {
 		return nil, err
 	}
@@ -388,15 +380,6 @@ func (r *Review) mentions(ctx context.Context, text string) ([]string, error) {
 		}
 	}
 	return out, nil
-}
-
-// anyStrings turns strings into a JSON list.
-func anyStrings(xs []string) []any {
-	out := make([]any, 0, len(xs))
-	for _, x := range xs {
-		out = append(out, x)
-	}
-	return out
 }
 
 // tellComment records a comment in the feed and notifies the mentioned and the target's followers.

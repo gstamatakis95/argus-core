@@ -21,6 +21,7 @@ import (
 
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/clusters/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/clusters/grouping"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
@@ -215,7 +216,7 @@ func (x *sight) names(ctx context.Context) (*given, *pb.Reading, error) {
 	if left == 0 || x.current > 0 || !enough(x.reading) {
 		return k, nil, nil
 	}
-	out := &pb.Reading{Done: count(len(k.rows) - left), Total: count(len(k.rows))}
+	out := &pb.Reading{Done: basic.Int32(len(k.rows) - left), Total: basic.Int32(len(k.rows))}
 	note, at, err := heard(ctx, x.st, namesID)
 	if err != nil {
 		return nil, nil, err
@@ -239,13 +240,14 @@ func (x *sight) fileNaming(ctx context.Context) error {
 	}
 	key := x.g.by.String() + x.g.inside.label + " " + strconv.Itoa(len(x.g.topics)) + " " +
 		strconv.FormatInt(time.Now().Unix()/10, 10)
-	return x.s.enqueue(ctx, x.st.Scope(), jobs.Job{Kind: NameKind, DedupeKey: key, Payload: v})
+	return jobs.Once(ctx, x.s.Jobs, x.st.Scope(), jobs.Job{Kind: NameKind, DedupeKey: key, Payload: v})
 }
 
 // message is the view as it was used.
 func (g *grouped) message() *pb.View {
-	v := &pb.View{Topics: count(len(g.topics)), By: g.by, Distance: g.distance, MinSize: count(g.minSize), Of: g.of,
-		Level: count(g.level)}
+	v := &pb.View{Topics: basic.Int32(len(g.topics)), By: g.by, Distance: g.distance, MinSize: basic.Int32(g.minSize),
+		Of:    g.of,
+		Level: basic.Int32(g.level)}
 	if g.inside.on {
 		v.Inside = &pb.Inside{By: g.inside.by, Of: g.inside.of, Label: g.inside.label}
 	}
@@ -254,7 +256,7 @@ func (g *grouped) message() *pb.View {
 
 // Name is the handler of clusters.name jobs. It names the topics of one view that have no name yet.
 func (s *Service) Name(ctx context.Context, j jobs.Job) (json.RawMessage, error) {
-	ctx, st, err := s.in(ctx, j.Scope)
+	ctx, st, err := s.Home.In(ctx, j.Scope)
 	if err != nil {
 		return nil, err
 	}

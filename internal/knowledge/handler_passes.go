@@ -12,6 +12,8 @@ import (
 
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	knowledgev1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/knowledge/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
@@ -37,7 +39,7 @@ func (h *Handler) MergeCandidates(ctx context.Context, r *connect.Request[knowle
 	if err != nil {
 		return nil, err
 	}
-	limit := limitOf(int(r.Msg.GetLimit()), 50)
+	limit := basic.LimitOr(int(r.Msg.GetLimit()), 50)
 	out := &knowledgev1.MergeCandidatesResponse{}
 	for _, c := range cands {
 		if len(out.Candidates) >= limit {
@@ -188,7 +190,7 @@ func (h *Handler) Duplicates(ctx context.Context, r *connect.Request[knowledgev1
 	if err != nil {
 		return nil, err
 	}
-	limit := limitOf(int(r.Msg.GetLimit()), 100)
+	limit := basic.LimitOr(int(r.Msg.GetLimit()), 100)
 	out := &knowledgev1.DuplicatesResponse{}
 	for _, g := range groups[:min(limit, len(groups))] {
 		fs, err := c.facts(ctx, g)
@@ -234,7 +236,8 @@ func (k *Knowledge) summary(ctx context.Context, eid string, refresh bool, model
 			return nil, err
 		}
 	}
-	out := &knowledgev1.SummaryResponse{Text: store.Str(row, "text"), At: tsOf(store.Str(row, "created_at"))}
+	out := &knowledgev1.SummaryResponse{Text: store.Str(row, "text"),
+		At: bitemporal.Stamp(store.Str(row, "created_at"))}
 	for _, sn := range store.List(row, "sentences") {
 		m, _ := sn.(map[string]any)
 		out.FactIds = append(out.FactIds, store.Strings(m, "fact_ids")...)

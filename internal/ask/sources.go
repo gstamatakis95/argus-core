@@ -42,11 +42,13 @@ func (r *run) when() search.When {
 
 // passageOf cites a whole passage.
 func passageOf(x map[string]any) Citation {
-	title, text := s(x["label"]), s(x["text"])
-	c := Citation{Kind: kindPassage, Role: "source", ID: s(x["id"]), Text: orStr(title, "source"), EvidenceCount: 1,
-		Evidence: []Quote{{Quote: strings.TrimSpace(text), DocID: s(x["doc_id"]), DocTitle: loose.Text(title),
-			Start: intOf(x["start"]), End: intOf(x["end"]), Context: loose.Text(s(x["table_header"]))}}}
-	c.from, c.to = s(x["valid_from"]), s(x["valid_to"])
+	title, text := loose.String(x["label"]), loose.String(x["text"])
+	c := Citation{Kind: kindPassage, Role: "source", ID: loose.String(x["id"]), Text: orStr(title, "source"),
+		EvidenceCount: 1,
+		Evidence: []Quote{{Quote: strings.TrimSpace(text), DocID: loose.String(x["doc_id"]),
+			DocTitle: loose.Text(title),
+			Start:    intOf(x["start"]), End: intOf(x["end"]), Context: loose.Text(loose.String(x["table_header"]))}}}
+	c.from, c.to = loose.String(x["valid_from"]), loose.String(x["valid_to"])
 	return c
 }
 

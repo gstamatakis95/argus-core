@@ -12,6 +12,7 @@ import (
 
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
@@ -62,7 +63,7 @@ func (g *API) meOf(c *call, r *review.Review) (*whoami, error) {
 		return nil, err
 	}
 	out := &whoami{Name: c.actor(), Mode: "open", Tenant: c.who.Tenant,
-		Space: scope.Of(c.ctx).Namespace, Members: []memberName{}, Samples: []string{}, Rights: list(may),
+		Space: scope.Of(c.ctx).Namespace, Members: []memberName{}, Samples: []string{}, Rights: basic.OrEmpty(may),
 		Can: rights{Curate: slices.Contains(may, access.ReviewDecide),
 			Steward: slices.Contains(may, access.OntologyEdit), Admin: slices.Contains(may, access.MembersManage)}}
 	if c.who.Signed {
@@ -259,7 +260,7 @@ func (g *API) members(c *call) (any, error) {
 		at := seen[m.Name].At
 		out = append(out, teammate{ID: m.ID, Name: m.Name, Kind: m.Kind, Role: m.Role, LastSeen: at,
 			Online: at > fresh, Changes: done[m.Name], Comments: said[m.Name], Assigned: assigned[m.Name],
-			Owns: list(owned[m.Name])})
+			Owns: basic.OrEmpty(owned[m.Name])})
 	}
 	return out, nil
 }
@@ -384,7 +385,7 @@ func (g *API) threads(c *call) (any, error) {
 		x := threadView{ID: t.ID, Resolved: t.Resolved, ResolvedBy: loose.Text(t.ResolvedBy), Comments: []commentView{}}
 		for _, cm := range t.Comments {
 			x.Comments = append(x.Comments, commentView{ID: store.Str(cm, "id"), Body: store.Str(cm, "body"),
-				Author: store.Str(cm, "author"), Mentions: list(store.Strings(cm, "mentions")),
+				Author: store.Str(cm, "author"), Mentions: basic.OrEmpty(store.Strings(cm, "mentions")),
 				CreatedAt: store.Str(cm, "created_at")})
 		}
 		out = append(out, x)
@@ -429,7 +430,7 @@ func (g *API) comment(c *call) (any, error) {
 		return nil, err
 	}
 	return &Raw{Status: 201, JSON: map[string]any{"id": row["id"], "thread_id": row["thread_id"],
-		"mentions": list(strList(row["mentions"]))}}, nil
+		"mentions": basic.OrEmpty(strList(row["mentions"]))}}, nil
 }
 
 // resolve answers POST /ui/team/comments/{id}/resolve.

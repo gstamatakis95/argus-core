@@ -15,6 +15,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
@@ -37,7 +38,7 @@ func (r *Review) Tag(ctx context.Context, kind, id, tag, reviewer string) (map[s
 	telemetry.Count("argus.review.decisions", 1, map[string]string{"kind": kind,
 		"action": "tag:" + strings.ToLower(tag)})
 	if tag != "REJECTED" {
-		if err := onlyPerson(ctx); err != nil {
+		if err := knowledge.OnlyPerson(ctx); err != nil {
 			return nil, err
 		}
 	}

@@ -80,7 +80,7 @@ func (l client) tool(name, args string) map[string]any {
 	if err != nil {
 		l.t.Fatalf("%s: %v", name, err)
 	}
-	return toMap(map[string]any{"out": out})
+	return loose.Object(map[string]any{"out": out})
 }
 
 // TestGraphTools calls the agent tools that read across domains.

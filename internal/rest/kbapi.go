@@ -14,6 +14,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/extraction"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
@@ -145,7 +146,7 @@ func (w *wb) factsWithEvidence(facts []store.Row) ([]store.Row, error) {
 	}
 	for i, a := range facts {
 		out[i] = withScope(w.ctx, a)
-		out[i]["review"], out[i]["evidence"] = w.tagOf(a), list(of[ids[i]])
+		out[i]["review"], out[i]["evidence"] = w.tagOf(a), basic.OrEmpty(of[ids[i]])
 	}
 	return out, nil
 }

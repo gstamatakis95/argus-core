@@ -18,6 +18,7 @@ import (
 
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/algo"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
@@ -151,7 +152,7 @@ func (s *Summaries) loadEvidence(ctx context.Context, c *sumContext, ids []strin
 	if len(docs) == 0 {
 		return nil
 	}
-	got, err := s.k.docs.Documents(ctx, sortedStrings(docs))
+	got, err := s.k.docs.Documents(ctx, basic.SortedKeys(docs))
 	if err != nil {
 		return err
 	}
@@ -292,7 +293,7 @@ func asciiJSON(s string) string {
 func joinNames(xs []string) string {
 	var u []string
 	for _, x := range xs {
-		if !containsStr(u, x) {
+		if !slices.Contains(u, x) {
 			u = append(u, x)
 		}
 	}
@@ -300,11 +301,6 @@ func joinNames(xs []string) string {
 		return u[0]
 	}
 	return strings.Join(u[:len(u)-1], ", ") + " and " + u[len(u)-1]
-}
-
-// containsStr tells whether a list holds a string.
-func containsStr(xs []string, v string) bool {
-	return slices.Contains(xs, v)
 }
 
 // compose writes the template sentences: one per property and direction for what holds now, one for what used to
@@ -756,7 +752,7 @@ func (s *Summaries) Release(ctx context.Context, eid, reviewer string) (store.Ro
 	if e == nil {
 		return nil, fault.Missing(eid)
 	}
-	if err := onlyPerson(ctx); err != nil {
+	if err := OnlyPerson(ctx); err != nil {
 		return nil, err
 	}
 	id := store.Str(e, "id")

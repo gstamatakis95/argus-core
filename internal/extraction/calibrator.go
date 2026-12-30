@@ -8,6 +8,8 @@ import (
 	"context"
 	"math"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 )
@@ -15,24 +17,6 @@ import (
 // Calibrator scores facts, W is nil until it has been fitted.
 type Calibrator struct {
 	W []float64
-}
-
-// fnum reads a number feature, def when missing.
-func fnum(f map[string]any, k string, def float64) float64 {
-	switch x := f[k].(type) {
-	case float64:
-		return x
-	case int:
-		return float64(x)
-	case int64:
-		return float64(x)
-	case bool:
-		if x {
-			return 1
-		}
-		return 0
-	}
-	return def
 }
 
 // fbool reads a truthy feature, def when missing.
@@ -51,54 +35,33 @@ func fbool(f map[string]any, k string, def bool) bool {
 	case map[string]any:
 		return len(x) > 0
 	}
-	return fnum(f, k, 0) != 0
+	return loose.Number(f, k, 0) != 0
 }
 
 // prior is the fixed rule used until a calibrator is fitted.
 func prior(f map[string]any) float64 {
-	p := fnum(f, "backend_conf", 0.8)
+	p := loose.Number(f, "backend_conf", 0.8)
 	if f["mapped_by"] == "signature" {
 		p *= 0.7
 	}
 	if !fbool(f, "verified", true) {
 		p *= 0.5
-	} else if fnum(f, "verify_conf", 0) >= 0.85 {
+	} else if loose.Number(f, "verify_conf", 0) >= 0.85 {
 		p = 1 - (1-p)*0.4
 	}
 	if fbool(f, "type_inferred", false) {
 		p *= 0.9
 	}
-	return math.Min(0.99, 1-(1-p)*math.Pow(0.6, math.Max(1, fnum(f, "support", 1))-1))
+	return math.Min(0.99, 1-(1-p)*math.Pow(0.6, math.Max(1, loose.Number(f, "support", 1))-1))
 }
 
 // vector is the feature vector the fitted model reads.
 func vector(f map[string]any) []float64 {
 	p0 := math.Min(0.99, math.Max(0.01, prior(f)))
-	return []float64{1, math.Log(p0 / (1 - p0)), b2f(fbool(f, "verified", true)),
-		math.Log(math.Max(1, fnum(f, "support", 1))), b2f(f["mapped_by"] == "signature"),
-		b2f(fbool(f, "pronoun", false)), b2f(fbool(f, "type_inferred", false)), b2f(fbool(f, "table", false))}
-}
-
-// b2f is 1 for true.
-func b2f(b bool) float64 {
-	if b {
-		return 1
-	}
-	return 0
-}
-
-// dot is the inner product.
-func dot(a, b []float64) float64 {
-	s := 0.0
-	for i := range a {
-		s += a[i] * b[i]
-	}
-	return s
-}
-
-// sigmoid of a clipped logit.
-func sigmoid(z float64) float64 {
-	return 1 / (1 + math.Exp(-math.Max(-30, math.Min(30, z))))
+	return []float64{1, math.Log(p0 / (1 - p0)), basic.BitF(fbool(f, "verified", true)),
+		math.Log(math.Max(1, loose.Number(f, "support", 1))), basic.BitF(f["mapped_by"] == "signature"),
+		basic.BitF(fbool(f, "pronoun", false)), basic.BitF(fbool(f, "type_inferred", false)),
+		basic.BitF(fbool(f, "table", false))}
 }
 
 // Score is the probability a reviewer accepts the fact.
@@ -106,7 +69,7 @@ func (c Calibrator) Score(f map[string]any) float64 {
 	if c.W == nil {
 		return prior(f)
 	}
-	return sigmoid(dot(vector(f), c.W))
+	return basic.Sigmoid(basic.Dot(vector(f), c.W))
 }
 
 // Labelled is one decided fact: its features and whether the reviewer accepted it.
@@ -125,7 +88,7 @@ func fitCalibrator(rows []Labelled) Calibrator {
 	var ys []float64
 	for _, r := range rows {
 		xs = append(xs, vector(r.Features))
-		ys = append(ys, b2f(r.Accepted))
+		ys = append(ys, basic.BitF(r.Accepted))
 	}
 	mean := make([]float64, len(xs[0]))
 	for _, x := range xs {
@@ -143,7 +106,7 @@ func fitCalibrator(rows []Labelled) Calibrator {
 	for range 800 {
 		grad := make([]float64, len(w))
 		for i, x := range xs {
-			e := sigmoid(dot(x, w)) - ys[i]
+			e := basic.Sigmoid(basic.Dot(x, w)) - ys[i]
 			for j, v := range x {
 				grad[j] += v * e
 			}
@@ -171,7 +134,7 @@ func loadCalibrator(ctx context.Context, k *knowledge.Knowledge) (Calibrator, er
 	}
 	w := make([]float64, len(xs))
 	for i, x := range xs {
-		w[i] = fnum(map[string]any{"x": x}, "x", 0)
+		w[i] = loose.Number(map[string]any{"x": x}, "x", 0)
 	}
 	return Calibrator{W: w}, nil
 }

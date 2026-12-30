@@ -23,7 +23,7 @@ func TestKinds(t *testing.T) {
 		{TooLarge("over 1 MB"), ErrTooLarge, "over 1 MB"},
 		{Unavailable("no answer"), ErrUnavailable, "no answer"},
 	} {
-		if KindOf(fmt.Errorf("while asking: %w", c.err)) != c.kind || c.err.Error() != c.msg {
+		if !errors.Is(KindOf(fmt.Errorf("while asking: %w", c.err)), c.kind) || c.err.Error() != c.msg {
 			t.Errorf("%v is %v", c.err, KindOf(c.err))
 		}
 	}
@@ -33,10 +33,10 @@ func TestKinds(t *testing.T) {
 func TestAs(t *testing.T) {
 	plain := errors.New("odd")
 	got := As(ErrInvalid, plain)
-	if KindOf(got) != ErrInvalid || !errors.Is(got, plain) || got.Error() != "odd" {
+	if !errors.Is(KindOf(got), ErrInvalid) || !errors.Is(got, plain) || got.Error() != "odd" {
 		t.Errorf("%v", got)
 	}
-	if got := As(ErrInvalid, Missing("x")); KindOf(got) != ErrNotFound {
+	if got := As(ErrInvalid, Missing("x")); !errors.Is(KindOf(got), ErrNotFound) {
 		t.Errorf("the kind changed: %v", got)
 	}
 	for _, err := range []error{nil, context.Canceled, context.DeadlineExceeded} {
