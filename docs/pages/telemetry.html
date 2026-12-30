@@ -1,7 +1,7 @@
 <h1>Telemetry</h1>
-<p>Argus can tell your monitoring what it does: how long requests take, what runs find, what models cost. It sends nothing until you ask it to.</p>
+<p>Argus can tell your monitoring what it does: how long requests take, which jobs fail, what models cost. It sends nothing until you ask it to. <a href="#dashboards-on-your-machine">Dashboards for your own machine</a> are ready to start.</p>
 <picture><source media="(max-width: 1199px)" srcset="../diagrams/telemetry-phone.svg">
-<img src="../diagrams/telemetry.svg" alt="Requests, work and model calls go to one interface. From there they go nowhere, to the log, out as OTLP, or to a sink of your own."></picture>
+<img src="../diagrams/telemetry.svg" alt="Requests, features and jobs, calls of Postgres and other services, and model calls go to one interface. From there they go nowhere, to the log, out as OTLP, or to a sink of your own."></picture>
 <p>Core knows no monitoring service. It speaks OpenTelemetry, which most of them take, and a host can add anything else.</p>
 
 <h2 id="turn-it-on">Turn it on</h2>
@@ -12,17 +12,40 @@ otlp:
 </code></pre>
 <p>A service that needs a key gets it in a header. The file names the variable that holds the value, so the key itself stays out of it:</p>
 <pre><code class="language-yaml">otlp:
-  url: https://otlp.example.com   # /v1/traces and /v1/metrics are added
+  url: https://otlp.example.com   # /v1/traces, /v1/metrics and /v1/logs are added
   headers_env:
     authorization: OTLP_AUTHORIZATION
-</code></pre>
-<p>To have a look on your laptop, start a viewer that takes OTLP and then Argus:</p>
-<pre><code class="language-bash">docker run --rm -p 3000:3000 -p 4318:4318 grafana/otel-lgtm
-argus demo --set telemetry=otlp
 </code></pre>
 <p>Argus sends OTLP over HTTP as JSON. A service that takes only gRPC or Protobuf needs a Collector in between.</p>
 <p>When nobody takes the data, Argus works on and says so in its log, at most once a minute. It tries again for up to 30 seconds when the receiver is busy or cannot be reached, for example while a Collector restarts. Spans that find no room meanwhile are dropped, and no request ever waits for them. When Argus stops, it takes at most 5 seconds to send the rest.</p>
 <p>Every process sends its name, its version and a random <code>service.instance.id</code>, so several of them can report to one place and their numbers stay apart. Argus does not read the variables of OpenTelemetry, such as <code>OTEL_RESOURCE_ATTRIBUTES</code> or <code>OTEL_TRACES_SAMPLER</code>. To add the environment or the name of a pod, let a Collector do it.</p>
+
+<h2 id="dashboards-on-your-machine">Dashboards on your machine</h2>
+<p>From a checkout, one command starts Argus with its sample data and Grafana with seven dashboards. You need Docker:</p>
+<pre><code class="language-bash">docker compose -f docker-compose.yml -f dashboards/compose.yml up -d    # http://localhost:3000, nobody has to sign in
+</code></pre>
+<p>When you run Argus yourself, start only the dashboards:</p>
+<pre><code class="language-bash">make dashboards
+make demo ARGS="--set telemetry=otlp"
+</code></pre>
+<img src="../img/telemetry/overview.png" alt="The dashboard Overview: requests, broken requests, failed steps and jobs as numbers, then how many there were each minute, and below them the errors of the log">
+<table>
+<thead><tr><th>Dashboard</th><th>What it answers</th></tr></thead>
+<tbody>
+<tr><td>Overview</td><td>Is Argus well? What went wrong? Start here</td></tr>
+<tr><td>Requests</td><td>Which routes, calls and agent tools are used, and which are slow</td></tr>
+<tr><td>Background work</td><td>Do the workers keep up? What does each feature do, and how long does each step take?</td></tr>
+<tr><td>Documents and knowledge</td><td>What comes in, what is read from it, what waits for a person</td></tr>
+<tr><td>Models</td><td>Which step asks which model, with tokens and cost</td></tr>
+<tr><td>Search and answers</td><td>How fast search and Ask are, and how often there was no answer</td></tr>
+<tr><td>Database and process</td><td>Which statements are slow, whether other services answer, memory and CPU</td></tr>
+</tbody>
+</table>
+<img src="../img/telemetry/background.png" alt="The dashboard Background work: the queue, the kinds of jobs, and a table with every step of every feature">
+<p>A line of the log leads to its trace, and a trace to its lines. The data stays in a Docker volume. <code>docker compose -f docker-compose.yml -f dashboards/compose.yml down</code> stops everything, and with <code>-v</code> it deletes the data too, that of Argus included.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/dashboards-phone.svg">
+<img src="../diagrams/dashboards.svg" alt="Argus sends OTLP to a Collector. Prometheus keeps metrics, Tempo traces and Loki the log, and Grafana shows them with dashboards that tools/dashboards writes."></picture>
+<p>The container is made for a laptop. In production, send the same data to what you have, and import the files of <a href="../../dashboards/grafana"><code>dashboards/grafana</code></a> into your Grafana. They expect data sources with the ids <code>prometheus</code>, <code>tempo</code> and <code>loki</code>.</p>
 
 <h2 id="what-is-in-a-trace">What is in a trace</h2>
 <picture><source media="(max-width: 1199px)" srcset="../diagrams/trace-phone.svg">
@@ -32,23 +55,48 @@ argus demo --set telemetry=otlp
 <tbody>
 <tr><td><code>GET /search</code> and the like</td><td>every request except health checks</td><td>method, route, status. It goes on with the trace of a caller that sends <code>traceparent</code></td></tr>
 <tr><td><code>argus.run</code>, <code>argus.ask</code>, <code>argus.search</code></td><td>reading documents, answering, searching</td><td>the kind of work</td></tr>
+<tr><td><code>argus.</code> with a feature and a step, such as <code>argus.records read</code></td><td>a step of a feature: ingesting, clustering, matching rules and so on</td><td>how it ended</td></tr>
+<tr><td><code>argus.job</code></td><td>a job in the background</td><td>its kind, and a link to the request that asked for it</td></tr>
+<tr><td><code>argus.outbound</code></td><td>a call to another service, such as the search engine or a web hook</td><td>which service, never the address</td></tr>
 <tr><td><code>argus.mcp.tool</code></td><td>an agent uses a tool</td><td>the tool or operation</td></tr>
 <tr><td><code>postgres.query</code></td><td>SQL inside one of the others</td><td>the statement, with placeholders</td></tr>
 <tr><td><code>chat</code> or <code>embeddings</code>, and the model</td><td>each model call</td><td>provider, tokens, cost, the step it was for</td></tr>
 </tbody>
 </table>
-<p><strong>Never sent:</strong> prompts, answers, documents, and the values of a statement. An error is sent with its message.</p>
+<p><strong>Never in a trace or a metric:</strong> prompts, answers, documents, and the values of a statement. An error is sent with its message.</p>
 <p>All requests are traced. To keep fewer of them, let a Collector choose.</p>
 
+<h2 id="the-log">The log</h2>
+<p>With <code>otlp</code> the lines of the log go out as well, to <code>/v1/logs</code>. Each says which trace it was written in. They are the same lines that Argus prints, and these can name things of your data: an <a href="automations.html">automation</a> that writes to the log writes what you told it to, such as the name of a customer. To keep the log on the machine, turn this part off:</p>
+<pre><code class="language-yaml">otlp:
+  skip_log: true
+</code></pre>
+
 <h2 id="metrics">Metrics</h2>
-<p>Every metric starts with <code>argus.</code>, and <a href="../../ports/telemetry/catalogue.go">catalogue.go</a> lists them all with their units and tags. Metrics go out once a minute.</p>
+<p>Every metric starts with <code>argus.</code>, and <a href="../../ports/telemetry/catalogue.go">catalogue.go</a> lists them all with their units and tags. Metrics go out every 15 seconds, and what has to be counted in the database, such as the number of documents, is counted once a minute. Memory, CPU and goroutines of the process go along under the names of OpenTelemetry, such as <code>go.memory.used</code>.</p>
 <p>Model calls are also reported as <code>gen_ai.client.token.usage</code> and <code>gen_ai.client.operation.duration</code>, with the <code>gen_ai.*</code> names of OpenTelemetry on their spans. Dashboards made for language models find them by those names. OpenTelemetry still calls these names a work in progress, so a later version of Argus may rename them.</p>
+
+<h2 id="a-new-feature-reports-too">A new feature reports too</h2>
+<p>Requests, calls, jobs, SQL and model calls are measured without any code of a feature. For the work inside it wraps each step:</p>
+<pre><code class="language-go">func (s *Service) Refresh(ctx context.Context) (err error) {
+	ctx, done := telemetry.Work(ctx, "forecasts", "refresh")
+	defer func() { done(err) }()
+</code></pre>
+<p>That gives a span, a count and a duration, and a line on the dashboard Background work. <code>make check</code> stops when:</p>
+<ul>
+<li>a feature has tables and wraps no step</li>
+<li>a client calls another service without <code>telemetry.Client</code></li>
+<li>a metric is sent that <code>catalogue.go</code> does not have, or is there and nobody sends it</li>
+<li>a metric is on no dashboard, or a dashboard asks for a metric or a tag that does not exist</li>
+<li>a line of the log is written without the context that is at hand</li>
+</ul>
+<p>The few exceptions are in <a href="../../tools/gostyle/telemetry.go">tools/gostyle/telemetry.go</a>, each with its reason. The dashboards are tables in <a href="../../tools/dashboards/boards.go">tools/dashboards/boards.go</a>, and <code>go run ./tools/dashboards</code> writes the files. Grafana shows a change after 10 seconds.</p>
 
 <h2 id="your-own-sink">Your own sink</h2>
 <p>Write a Go type for <code>telemetry.Sink</code>, register it, and name it in <code>telemetry</code>:</p>
 <pre><code class="language-go">telemetry.Register("mine", func() (telemetry.Sink, error) { return newSink() })
 telemetry.Configure(cfg.Telemetry)
 </code></pre>
-<p>Two more interfaces are optional. <code>telemetry.Requests</code> traces requests, and <code>telemetry.Tracer</code> hands a trace on to another request. A host that wants OpenTelemetry calls <code>otlp.Register</code> from <code>ports/telemetry/otlp</code>.</p>
+<p>More interfaces are optional. <code>telemetry.Requests</code> traces requests, <code>telemetry.Tracer</code> hands a trace on to another request, <code>telemetry.Linker</code> links a job to the request that asked for it, and <code>telemetry.Logger</code> takes the lines of the log. A host that wants OpenTelemetry calls <code>otlp.Register</code> from <code>ports/telemetry/otlp</code>.</p>
 <p>To monitor the browser as well, pass the script of your service as <code>server.Options.Head</code>. Core puts it into the head of the workbench page. A host that serves the files itself calls <code>workbench.WithHead</code>. Without <code>Head</code> the page tells the browser to run no script but its own. With it that rule is left out, so pass only scripts you trust.</p>
 <p><a href="https://github.com/gstamatakis95/argus-platform">argus-platform</a> does both of these for Datadog, with dashboards and alerts.</p>

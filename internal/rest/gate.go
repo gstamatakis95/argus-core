@@ -240,7 +240,7 @@ func (g *API) afterWrite(ctx context.Context, actor string, targets map[string]b
 		return
 	}
 	if err := g.tellChange(ctx, actor, targets); err != nil {
-		slog.Warn("gateway: a change notification was missed", "err", err)
+		slog.WarnContext(ctx, "gateway: a change notification was missed", "err", err)
 	}
 }
 

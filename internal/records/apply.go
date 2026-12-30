@@ -15,6 +15,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/record"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
 const (
@@ -167,7 +168,10 @@ func (k *kind) outdated() expr.Expr {
 
 // applySome writes some records of a kind in their order. One that was written or taken away since they were listed is
 // passed over. It tells whether others that point to them have to be written again.
-func (s *Service) applySome(ctx context.Context, st *store.Store, k *kind, ks []*kind, ids []string) (bool, error) {
+func (s *Service) applySome(ctx context.Context, st *store.Store, k *kind, ks []*kind, ids []string) (
+	_ bool, err error) {
+	ctx, done := telemetry.Work(ctx, "records", "write")
+	defer func() { done(err) }()
 	some, err := st.Rows(ctx, rows, store.Query{Where: expr.And(expr.In("id", ids...), k.outdated()),
 		Order: []expr.Order{expr.Asc("date"), expr.Asc("id")}})
 	if err != nil || len(some) == 0 {

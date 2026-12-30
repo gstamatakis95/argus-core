@@ -1,0 +1,9 @@
+# Tells Grafana to load the dashboards of this folder and to look for changes every 10 seconds.
+apiVersion: 1
+providers:
+  - name: argus
+    folder: Argus
+    type: file
+    updateIntervalSeconds: 10
+    allowUiUpdates: true
+    options: {path: /otel-lgtm/argus}

@@ -16,6 +16,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
 // Matcher finds entities that are one thing. Candidates scores the pairs worth a look, best first. Decision says what
@@ -148,7 +149,9 @@ func (k *Knowledge) Matcher(ctx context.Context) (Matcher, error) {
 
 // Resolve runs entity resolution with the chosen matcher: it merges the strong pairs, suggests the rest and returns
 // what it did.
-func (k *Knowledge) Resolve(ctx context.Context) (map[string]int, error) {
+func (k *Knowledge) Resolve(ctx context.Context) (_ map[string]int, err error) {
+	ctx, done := telemetry.Work(ctx, "knowledge", "resolve")
+	defer func() { done(err) }()
 	m, err := k.Matcher(ctx)
 	if err != nil {
 		return nil, err

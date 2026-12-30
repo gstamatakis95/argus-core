@@ -61,7 +61,7 @@ func answer(t *testing.T, status int, body string, got *map[string]any) *httptes
 }
 
 // client reaches the test servers.
-func client() *http.Client { return outbound.Client(2*time.Second, true) }
+func client() *http.Client { return outbound.Client("test", 2*time.Second, true) }
 
 // faultOf is the fault of an error.
 func faultOf(t *testing.T, err error) *flow.Error {

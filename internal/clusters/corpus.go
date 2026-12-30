@@ -118,13 +118,15 @@ func (s *Service) withCorpus(ctx context.Context, st *store.Store, do func(c *co
 	}
 	c := h.c
 	if c.step < x.step || c.forest == nil {
-		start := time.Now()
-		if err := c.pull(ctx, st, x.step); err != nil {
+		loading, done := telemetry.Work(ctx, "clusters", "load")
+		err := c.pull(loading, st, x.step)
+		if err != nil {
 			h.c = nil
+			done(err)
 			return err
 		}
 		c.work()
-		timed(stepLoad, start)
+		done(nil)
 	}
 	if err := c.choose(ctx); err != nil {
 		return err

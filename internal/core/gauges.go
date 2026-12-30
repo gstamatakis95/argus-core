@@ -6,6 +6,7 @@ import (
 	"context"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
@@ -19,7 +20,7 @@ import (
 var factStatuses = []string{"committed", "pending", "rejected", "retracted", "superseded"}
 
 // Gauges counts the documents, entities, facts, review items, change sets and rules of every scope and reports the
-// sums. A scope is counted in SQL, without loading its rows.
+// sums, and the jobs of the queue. A scope is counted in SQL, without loading its rows.
 func (d *Domains) Gauges(ctx context.Context) error {
 	scopes, err := d.Search.Scopes(ctx)
 	if err != nil {
@@ -31,12 +32,28 @@ func (d *Domains) Gauges(ctx context.Context) error {
 			return err
 		}
 	}
-	for _, m := range []string{"documents", "entities", "review_open", "changesets_proposed",
-		"changesets_unreviewed", "rules"} {
-		telemetry.Gauge("argus.kb."+m, float64(sums[m]), nil)
+	for metric, sum := range map[string]int{"argus.kb.documents": sums["documents"],
+		"argus.kb.entities": sums["entities"], "argus.kb.review_open": sums["review_open"],
+		"argus.kb.changesets_proposed":   sums["changesets_proposed"],
+		"argus.kb.changesets_unreviewed": sums["changesets_unreviewed"], "argus.kb.rules": sums["rules"]} {
+		telemetry.Gauge(metric, float64(sum), nil)
 	}
 	for _, st := range factStatuses {
 		telemetry.Gauge("argus.kb.assertions", float64(sums["fact:"+st]), map[string]string{"status": st})
+	}
+	return d.countJobs(ctx)
+}
+
+// countJobs reports how many jobs are in each state, and how old the oldest is.
+func (d *Domains) countJobs(ctx context.Context) error {
+	of, err := d.Jobs.Stats(ctx)
+	if err != nil {
+		return err
+	}
+	for _, state := range jobs.States {
+		tags := map[string]string{"state": string(state)}
+		telemetry.Gauge("argus.jobs.depth", float64(of[state].Depth), tags)
+		telemetry.Gauge("argus.jobs.oldest_age_seconds", of[state].OldestAgeSeconds, tags)
 	}
 	return nil
 }

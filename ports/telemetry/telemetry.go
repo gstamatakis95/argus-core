@@ -10,7 +10,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -50,7 +52,8 @@ var (
 		"none": func() (Sink, error) { return Null{}, nil },
 		"log":  func() (Sink, error) { return Log{}, nil },
 	}
-	gaugeSources []func()
+	gaugeSources = map[int]func(){}
+	nextSource   int
 )
 
 // Register makes a sink available under a name for Configure.
@@ -205,17 +208,25 @@ func Call(ctx context.Context, c LLMCall) {
 	Current().LLM(ctx, c)
 }
 
-// AddGaugeSource registers a function that reports gauges, sinks that poll call every source once a minute.
-func AddGaugeSource(fn func()) {
+// AddGaugeSource registers a function that reports gauges, sinks that poll call every source once a minute. What has an
+// end, such as a database that is closed, calls the function it returns and is asked no more.
+func AddGaugeSource(fn func()) (remove func()) {
 	mu.Lock()
 	defer mu.Unlock()
-	gaugeSources = append(gaugeSources, fn)
+	nextSource++
+	id := nextSource
+	gaugeSources[id] = fn
+	return func() {
+		mu.Lock()
+		defer mu.Unlock()
+		delete(gaugeSources, id)
+	}
 }
 
 // PollGauges calls every gauge source, ignoring their failures.
 func PollGauges() {
 	mu.RLock()
-	fns := append([]func(){}, gaugeSources...)
+	fns := slices.Collect(maps.Values(gaugeSources))
 	mu.RUnlock()
 	for _, fn := range fns {
 		func() {
@@ -252,9 +263,9 @@ func (Log) Metric(name, kind string, value float64, tags map[string]string) {
 }
 
 // LLM logs a model call.
-func (Log) LLM(_ context.Context, c LLMCall) {
+func (Log) LLM(ctx context.Context, c LLMCall) {
 	b, _ := json.Marshal(c)
-	slog.Info("llm " + string(b))
+	slog.InfoContext(ctx, "llm "+string(b))
 }
 
 // Memory keeps everything in memory, for tests.

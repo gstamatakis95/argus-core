@@ -14,6 +14,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/form"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
 const (
@@ -182,7 +183,9 @@ func closest(ks []*kind, fields map[string]any) *kind {
 
 // sort gives every record without a kind the kind it is like. Records that are like none of them but like each other
 // become a new kind, once there are enough of them.
-func (s *Service) sort(ctx context.Context, st *store.Store) error {
+func (s *Service) sort(ctx context.Context, st *store.Store) (err error) {
+	ctx, done := telemetry.Work(ctx, "records", "sort")
+	defer func() { done(err) }()
 	for {
 		seen, found, err := s.sortSome(ctx, st)
 		if err != nil || seen < mostSorted || found == 0 {

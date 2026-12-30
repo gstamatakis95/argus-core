@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
 // The first new try comes after firstRetry, each one after waits twice as long, up to lastRetry.
@@ -34,6 +35,7 @@ type follower struct {
 
 // followers holds the scopes where something is to be done.
 type followers struct {
+	step   string        // for the telemetry, a fixed word
 	what   string        // for the log
 	rest   time.Duration // between a look and the next one at the same scope
 	do     func(ctx context.Context, s scope.Scope) error
@@ -44,9 +46,9 @@ type followers struct {
 	done   sync.WaitGroup
 }
 
-// newFollowers makes followers that do something for a scope. what names it in the log.
-func newFollowers(what string, do func(ctx context.Context, s scope.Scope) error) *followers {
-	f := &followers{what: what, do: do, of: map[scope.Scope]*follower{}}
+// newFollowers makes followers that do something for a scope. step names it in the telemetry, what in the log.
+func newFollowers(step, what string, do func(ctx context.Context, s scope.Scope) error) *followers {
+	f := &followers{step: step, what: what, do: do, of: map[scope.Scope]*follower{}}
 	f.ctx, f.cancel = context.WithCancel(context.Background())
 	return f
 }
@@ -77,7 +79,9 @@ func (f *followers) follow(s scope.Scope) {
 // work looks at a scope until nothing new came in the meantime.
 func (f *followers) work(s scope.Scope, x *follower) {
 	for more := true; more; {
-		err := f.do(f.ctx, s)
+		ctx, done := telemetry.Work(f.ctx, "followers", f.step)
+		err := f.do(ctx, s)
+		done(err)
 		if err == nil {
 			f.pause()
 		}

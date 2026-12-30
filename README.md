@@ -67,6 +67,8 @@ git clone https://github.com/gstamatakis95/argus-knowledge-base && cd argus-know
 docker compose up -d            # Postgres, OpenSearch, then the sample data: http://localhost:8080 after a minute
 ```
 
+To see what Argus does inside, start it [with its dashboards](docs/pages/telemetry.html#dashboards-on-your-machine).
+
 Sign in as `admin` with the password `admin`. It is fine while only your machine can reach Argus. [Change it](docs/pages/people-and-access.html#sign-in) before anybody else can.
 
 With Go 1.26.12 or newer you need nothing else. This keeps everything in memory, until you stop it:

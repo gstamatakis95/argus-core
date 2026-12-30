@@ -12,6 +12,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
 // erased stands where words were.
@@ -21,7 +22,9 @@ const erased = "[purged]"
 var quoting = []string{"quote", "context", "text", "speaker"}
 
 // PurgeText erases the words of deleted sources and returns how many versions lost some. It may be told twice.
-func (k *Knowledge) PurgeText(ctx context.Context, docIDs []string) (int, error) {
+func (k *Knowledge) PurgeText(ctx context.Context, docIDs []string) (_ int, err error) {
+	ctx, done := telemetry.Work(ctx, "knowledge", "purge")
+	defer func() { done(err) }()
 	facts, quotes, err := k.readFrom(ctx, docIDs)
 	if err != nil {
 		return 0, err

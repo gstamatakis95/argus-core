@@ -48,7 +48,7 @@ TOOL_MODULES := github.com/bufbuild/buf/cmd/buf@v1.76.0 \
 REPORT ?=
 UNIT = $(if $(REPORT),gotestsum --junitfile junit.xml -- -coverprofile=cover.out,go test)
 
-.PHONY: help bench bench-full bench-model bench-public bench-save bench-list bench-history db search db-stop demo test race lint generated docs check full ui diagrams site site-serve site-test release
+.PHONY: help bench bench-full bench-model bench-public bench-save bench-list bench-history db search db-stop dashboards demo test race lint generated docs check full ui diagrams site site-serve site-test release
 
 help: ## List the targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-z][a-z-]*:.*## / {printf "  \033[1m%-14s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -85,6 +85,9 @@ search: ## Start the scratch OpenSearch (PG=1 does it for you where it is needed
 db-stop: ## Stop the scratch Postgres and OpenSearch and drop their data
 	docker compose --profile bench rm -sfv bench-db bench-search
 
+dashboards: ## Grafana with the dashboards on http://localhost:3000, then: make demo ARGS="--set telemetry=otlp"
+	docker compose -f docker-compose.yml -f dashboards/compose.yml up -d --wait dashboards
+
 demo: $(SERVES) ## The workbench with the sample corpus on http://localhost:8080, gone when it stops
 	ARGUS_DATABASE_URL="$(DB)" go run ./cmd/argus demo $(if $(PG),--set "search_url=$(OS_URL)") $(ARGS)
 
@@ -110,12 +113,14 @@ generated: $(TOOLS) ## The code made from proto/ and go.mod are current
 	  [ "$$before" = "$$(now)" ] || { echo "gen/ was out of date. It is current now, commit it."; exit 1; }
 	go mod tidy -diff
 
-docs: ## The diagrams are current and the writing is plain
+docs: ## The diagrams and dashboards are current and the writing is plain
 	go run ./tools/diagrams -check
+	go run ./tools/dashboards -check
 	@go run ./tools/prose $(PROSE)
 
-diagrams: ## Draw the pictures of the docs again and check the writing
+diagrams: ## Draw the pictures of the docs and the dashboards again and check the writing
 	go run ./tools/diagrams
+	go run ./tools/dashboards
 	@go run ./tools/prose $(PROSE)
 
 check: generated lint docs ## The short check, a few minutes with nothing but Go: what GitHub runs on a pull request

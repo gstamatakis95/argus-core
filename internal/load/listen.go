@@ -74,7 +74,8 @@ func (l *Listener) Run(ctx context.Context) {
 			pause = firstPause
 		}
 		telemetry.Count("argus.stream.interruptions", 1, map[string]string{"stream": l.s.Source.Name()})
-		slog.Warn("a stream was interrupted, trying again", "stream", l.s.Source.Name(), "in", pause.String(),
+		slog.WarnContext(ctx, "a stream was interrupted, trying again", "stream", l.s.Source.Name(), "in",
+			pause.String(),
 			"err", err)
 		if sleep(ctx, pause) != nil {
 			return
@@ -96,7 +97,7 @@ func (l *Listener) listen(ctx context.Context) (bool, error) {
 		return false, err
 	}
 	defer r.Close()
-	slog.Info("listening to a stream", "stream", l.s.Source.Name(), "scope", l.s.Scope.Key())
+	slog.InfoContext(ctx, "listening to a stream", "stream", l.s.Source.Name(), "scope", l.s.Scope.Key())
 	for took := false; ; took = true {
 		if err := l.hold(ctx); err != nil {
 			return took, err
@@ -128,7 +129,8 @@ func (l *Listener) hold(ctx context.Context) error {
 			return nil
 		}
 		if why != said {
-			slog.Info("a stream pauses", "stream", l.s.Source.Name(), "scope", l.s.Scope.Key(), "because", why)
+			slog.InfoContext(ctx, "a stream pauses", "stream", l.s.Source.Name(), "scope", l.s.Scope.Key(),
+				"because", why)
 			said = why
 		}
 		if err := sleep(ctx, lookAgain); err != nil {

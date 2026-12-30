@@ -12,12 +12,14 @@ import (
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
 // DB is the pool of one domain's schema.
 type DB struct {
-	Pool   *pgxpool.Pool
-	schema string
+	Pool    *pgxpool.Pool
+	schema  string
+	uncount func() // stops reporting the connections
 }
 
 var _ db.DB = (*DB)(nil)
@@ -52,7 +54,9 @@ func Open(ctx context.Context, url, schema string) (*DB, error) {
 		pool.Close()
 		return nil, err
 	}
-	return &DB{Pool: pool, schema: schema}, nil
+	d := &DB{Pool: pool, schema: schema}
+	d.uncount = telemetry.AddGaugeSource(d.connections)
+	return d, nil
 }
 
 // ensureSchema creates the schema when it is missing, so a role without CREATE rights can open one that exists.
@@ -81,6 +85,7 @@ func (d *DB) Schema() string {
 
 // Close closes the pool.
 func (d *DB) Close() {
+	d.uncount()
 	d.Pool.Close()
 }
 

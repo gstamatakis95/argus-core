@@ -398,7 +398,9 @@ func unscanned(ctx context.Context) string {
 
 // Scan finds what changed since the last scan and tells the people concerned. It remembers the state from before
 // the scan, so a write that lands while it runs is looked at by the next one.
-func (a *Alerts) Scan(ctx context.Context, o ScanOptions) (ScanResult, error) {
+func (a *Alerts) Scan(ctx context.Context, o ScanOptions) (_ ScanResult, err error) {
+	ctx, done := telemetry.Work(ctx, "alerts", "scan")
+	defer func() { done(err) }()
 	if why := unscanned(ctx); why != "" {
 		return ScanResult{Skipped: why}, nil
 	}

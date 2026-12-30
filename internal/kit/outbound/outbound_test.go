@@ -31,14 +31,14 @@ func TestClient(t *testing.T) {
 		http.Redirect(w, &http.Request{}, "http://elsewhere", http.StatusFound)
 	}))
 	defer srv.Close()
-	res, err := Client(time.Second, false).Get(srv.URL)
+	res, err := Client("test", time.Second, false).Get(srv.URL)
 	if err == nil {
 		_ = res.Body.Close()
 	}
 	if !errors.Is(err, ErrInside) || !NotSent(err) {
 		t.Fatalf("%v", err)
 	}
-	res, err = Client(time.Second, true).Get(srv.URL)
+	res, err = Client("test", time.Second, true).Get(srv.URL)
 	if err != nil || res.StatusCode != http.StatusFound {
 		t.Fatalf("%v %v", res, err)
 	}
@@ -51,7 +51,7 @@ func TestLongAnswer(t *testing.T) {
 		_, _ = w.Write(make([]byte, 5<<20))
 	}))
 	defer srv.Close()
-	res, err := Client(5*time.Second, true).Get(srv.URL)
+	res, err := Client("test", 5*time.Second, true).Get(srv.URL)
 	if err != nil {
 		t.Fatal(err)
 	}

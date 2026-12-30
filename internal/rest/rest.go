@@ -407,7 +407,7 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 	if code >= 500 {
 		id := w.Header().Get(requestID)
 		if !errors.Is(r.Context().Err(), context.Canceled) {
-			slog.Error("rest", "err", err, "request_id", id)
+			slog.ErrorContext(r.Context(), "rest", "err", err, "request_id", id)
 		}
 		if id != "" {
 			msg += " (request " + id + ")"

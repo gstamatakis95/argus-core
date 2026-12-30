@@ -57,6 +57,7 @@ var book = draw.Book{
 	"upgrade":            {Wide: upgradeSteps, Phone: upgradeStepsPhone},
 	"on-one-machine":     {Wide: oneMachine, Phone: oneMachinePhone},
 	"telemetry":          {Wide: telemetryPath, Phone: telemetryPathPhone},
+	"dashboards":         {Wide: dashboards, Phone: dashboardsPhone},
 	"trace":              {Wide: oneTrace, Phone: oneTracePhone},
 	"swapping":           {Wide: swapping, Phone: swappingPhone},
 	"golden":             {Wide: golden, Phone: goldenPhone},

@@ -139,8 +139,8 @@ func TestASlowReceiverHoldsNobodyUp(t *testing.T) {
 	if took := time.Since(start); took > 2*time.Second {
 		t.Errorf("reporting took %s", took)
 	}
-	if len(s.ended) > waiting || s.lost.Load() == 0 {
-		t.Errorf("%d spans wait, %d were dropped", len(s.ended), s.lost.Load())
+	if len(s.spans.ch) > waiting || s.spans.lost.Load() == 0 {
+		t.Errorf("%d spans wait, %d were dropped", len(s.spans.ch), s.spans.lost.Load())
 	}
 	start = time.Now()
 	s.Close()
@@ -206,9 +206,13 @@ func TestMetricsCountFromTheStart(t *testing.T) {
 		in.Metric("argus.search.queries", "", -1, tags)
 		n, _ := in.byName["argus.search.queries"].json(time.Now())
 		h, _ := in.byName["argus.search.results"].json(time.Now())
-		starts[i] = n.Sum.Points[0].Start + h.Histogram.Points[0].Start
-		got := fmt.Sprint(n.Sum.Points[0].Value, h.Histogram.Points[0].Counts, h.Histogram.Points[0].Count,
-			h.Histogram.Points[0].Sum, h.Histogram.Points[0].Min, h.Histogram.Points[0].Max)
+		if zeros := []int{1, 0}[i]; len(n.Sum.Points) != 1+zeros || len(h.Histogram.Points) != 1+zeros ||
+			zeros == 1 && (n.Sum.Points[0].Value != 0 || h.Histogram.Points[0].Count != 0) {
+			t.Errorf("a new series starts with a zero, and only then: %+v", n.Sum.Points)
+		}
+		sum, all := n.Sum.Points[len(n.Sum.Points)-1], h.Histogram.Points[len(h.Histogram.Points)-1]
+		starts[i] = sum.Start + all.Start
+		got := fmt.Sprint(sum.Value, all.Counts, all.Count, all.Sum, all.Min, all.Max)
 		if want := []string{"2 [1 1 0 1 0 0 0 0 0 0 0 1] 4 5004 0 5000",
 			"4 [2 2 0 2 0 0 0 0 0 0 0 2] 8 10008 0 5000"}[i]; got != want {
 			t.Errorf("collected %s, want %s", got, want)
@@ -230,7 +234,7 @@ func TestTagsAreBounded(t *testing.T) {
 	for _, p := range m.Sum.Points {
 		total += p.Value
 	}
-	if len(m.Sum.Points) != mostSeries || total != 3*mostSeries {
-		t.Errorf("%d series with %v in all", len(m.Sum.Points), total)
+	if len(m.Sum.Points) != 2*mostSeries || total != 3*mostSeries {
+		t.Errorf("%d series with %v in all", len(m.Sum.Points)/2, total)
 	}
 }

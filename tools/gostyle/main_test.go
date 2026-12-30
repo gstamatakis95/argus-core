@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
 // TestCheck finds each kind of problem once and passes a clean file.
@@ -51,6 +53,39 @@ func TestPrompts(t *testing.T) {
 		}
 		if got := strings.Join(Check(file), "\n"); strings.Contains(got, "a prompt belongs") != c.found {
 			t.Errorf("found %q in\n%s", got, src)
+		}
+	}
+}
+
+// TestTelemetry finds a feature that measures nothing, clients nobody measures, and metrics that do not match.
+func TestTelemetry(t *testing.T) {
+	root := t.TempDir()
+	for path, body := range map[string]string{
+		"internal/quiet/migrations/00001_first.go": "",
+		"internal/quiet/quiet.go": "var c = &http.Client{}\n\nvar r, _ = http.Get(\"x\")\n\n" +
+			"func f() { telemetry.Count(\"argus.made.up\", 1, nil) }",
+		"internal/loud/migrations/00001_first.go": "",
+		"internal/loud/loud.go": "var c = telemetry.Client(\"x\", &http.Client{})\n\n" +
+			"func f() { telemetry.Work(nil, \"loud\", \"x\"); telemetry.Count(\"argus.sent\", 1, nil) }",
+	} {
+		file := filepath.Join(root, filepath.FromSlash(path))
+		if err := os.MkdirAll(filepath.Dir(file), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte("package x\n\n"+body+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := checkTelemetry(root, map[string]telemetry.Metric{"argus.sent": {Kind: "count"},
+		"argus.silent": {Kind: "count"}})
+	want := []string{"internal/quiet/quiet.go:3: a client", "internal/quiet/quiet.go:5: a request",
+		"internal/quiet/quiet.go:7: argus.made.up", "internal/quiet: has tables", "nothing sends argus.silent"}
+	if len(got) != len(want) {
+		t.Fatalf("got %d problems, want %d:\n%s", len(got), len(want), strings.Join(got, "\n"))
+	}
+	for i := range want {
+		if !strings.Contains(got[i], want[i]) {
+			t.Errorf("problem %d is %q, want %q", i, got[i], want[i])
 		}
 	}
 }

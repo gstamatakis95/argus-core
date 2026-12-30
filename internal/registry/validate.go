@@ -13,6 +13,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rdf/shacl"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
 // Violation is one broken invariant: the check, the element or row it concerns, and what is wrong.
@@ -151,7 +152,9 @@ type Validation struct {
 
 // Validate runs every check: TBox, the ABox port when one is set, the lock replay and, with instances, SHACL over the
 // ABox's instance graph (an empty graph without one).
-func (s *Store) Validate(ctx context.Context, abox ABox, instances bool) (*Validation, error) {
+func (s *Store) Validate(ctx context.Context, abox ABox, instances bool) (_ *Validation, err error) {
+	ctx, done := telemetry.Work(ctx, "registry", "validate")
+	defer func() { done(err) }()
 	o, err := s.Ontology(ctx, "")
 	if err != nil {
 		return nil, err

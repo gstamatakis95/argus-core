@@ -137,8 +137,9 @@ func Open(ctx context.Context, o Options) (*Domains, error) {
 		return nil, db.ErrNoURL
 	}
 	d := &Domains{}
-	d.followers = newFollowers("starting rules", d.followRules)
-	d.checkers = newFollowers("checking live documents, pinned clusters, records and taxonomies", d.checkDocuments)
+	d.followers = newFollowers("rules", "starting rules", d.followRules)
+	d.checkers = newFollowers("documents", "checking live documents, pinned clusters, records and taxonomies",
+		d.checkDocuments)
 	d.checkers.rest = checkRest
 	if err := d.openAll(ctx, o); err != nil {
 		d.Close()
@@ -210,7 +211,7 @@ func (d *Domains) openLLM(ctx context.Context, o Options) error {
 		return err
 	}
 	if len(own) > 0 {
-		slog.Info("prompts of your own are used", "folder", o.Config.Prompts, "prompts", own)
+		slog.InfoContext(ctx, "prompts of your own are used", "folder", o.Config.Prompts, "prompts", own)
 	}
 	d.LLM = o.LLM
 	if d.LLM == nil {

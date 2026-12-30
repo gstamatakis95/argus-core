@@ -23,6 +23,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
 const (
@@ -590,7 +591,10 @@ func (s *Summaries) current(ctx context.Context) (map[string]store.Row, error) {
 }
 
 // refreshOne rewrites the summary of one entity when its facts changed.
-func (s *Summaries) refreshOne(ctx context.Context, c *sumContext, cur store.Row, eid string, force bool) error {
+func (s *Summaries) refreshOne(ctx context.Context, c *sumContext, cur store.Row, eid string, force bool) (
+	err error) {
+	ctx, done := telemetry.Work(ctx, "knowledge", "summary")
+	defer func() { done(err) }()
 	e := c.ents[eid]
 	if e == nil || store.Str(e, "status") != "active" {
 		return nil

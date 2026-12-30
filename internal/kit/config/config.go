@@ -130,6 +130,7 @@ type Automations struct {
 type OTLP struct {
 	URL        string            `yaml:"url"`
 	HeadersEnv map[string]string `yaml:"headers_env"`
+	SkipLog    bool              `yaml:"skip_log"`
 
 	// Headers are the values in the variables that HeadersEnv names.
 	Headers map[string]string `yaml:"-"`

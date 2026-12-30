@@ -11,6 +11,7 @@ import (
 	"time"
 
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/clusters/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
 // Labels is a source of such groups. It works on the scope of the context.
@@ -136,8 +137,9 @@ func (c *corpus) size() int {
 }
 
 // read goes on reading labels until all are read or the time is over.
-func (l *labelled) read(ctx context.Context, until time.Time) error {
-	defer timed(stepLabels, time.Now())
+func (l *labelled) read(ctx context.Context, until time.Time) (err error) {
+	ctx, done := telemetry.Work(ctx, "clusters", "labels")
+	defer func() { done(err) }()
 	for l.done = false; !l.done; {
 		some, next, more, err := l.from.Changed(ctx, l.of, l.cursor, stepSize)
 		if err != nil {

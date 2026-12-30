@@ -538,7 +538,7 @@ func (s *Service) sweep(ctx context.Context, st *store.Store, tenant string, run
 		n++
 	}
 	if n > 0 {
-		slog.Warn("closed lost questions of an answer test run", "run", id, "questions", n)
+		slog.WarnContext(ctx, "closed lost questions of an answer test run", "run", id, "questions", n)
 	}
 	return n, nil
 }

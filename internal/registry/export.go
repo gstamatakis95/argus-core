@@ -17,6 +17,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rdf"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
 // ALIGN is the alignment vocabulary's namespace, whose annotation properties every OWL export declares.
@@ -555,7 +556,9 @@ type ExportOptions struct {
 // Export serialises the ontology in a format as text. Formats tells its media type. With Store set (the export is
 // made from the database, as every API export is) the OWL export also carries the review status of every class
 // and property and the alignment annotations.
-func Export(ctx context.Context, o *Ontology, format string, opt ExportOptions) (string, error) {
+func Export(ctx context.Context, o *Ontology, format string, opt ExportOptions) (_ string, err error) {
+	ctx, done := telemetry.Work(ctx, "registry", "export")
+	defer func() { done(err) }()
 	switch format {
 	case "owl":
 		return exportOWL(ctx, o, opt)

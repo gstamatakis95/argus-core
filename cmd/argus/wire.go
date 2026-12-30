@@ -62,7 +62,7 @@ func beside(ctx context.Context, wait time.Duration, serve, work func(ctx contex
 	case failed := <-done:
 		return errors.Join(err, failed)
 	case <-late.C:
-		slog.Warn("stopping while jobs still run, they are tried again later", "waited", wait.String())
+		slog.WarnContext(ctx, "stopping while jobs still run, they are tried again later", "waited", wait.String())
 	}
 	return err
 }
@@ -98,18 +98,19 @@ func count(ctx context.Context, srv *server.Server) {
 		return
 	}
 	if err := srv.Gauges(ctx); err != nil && ctx.Err() == nil {
-		slog.Error("could not count the knowledge base", "err", err)
+		slog.ErrorContext(ctx, "could not count the knowledge base", "err", err)
 	}
 }
 
 // welcome says in the log where Argus is and how to get in, and warns when that is too easy for an address that other
 // machines reach.
 func welcome(ctx context.Context, srv *server.Server, o server.Options, addr string) error {
-	ui := slog.String("ui", "http://"+strings.TrimPrefix(addr, "http://"))
-	slog.Info("argus serving", "addr", addr, "version", version, ui)
+	ui := "http://" + strings.TrimPrefix(addr, "http://")
+	slog.InfoContext(ctx, "argus serving", "addr", addr, "version", version, "ui", ui)
 	if !o.Passwords {
 		if len(o.Providers) == 0 && o.Token == "" && !local(addr) {
-			slog.Warn("nobody signs in here (sign_in.open): whoever reaches this address may do everything", ui)
+			slog.WarnContext(ctx,
+				"nobody signs in here (sign_in.open): whoever reaches this address may do everything", "ui", ui)
 		}
 		return nil
 	}
@@ -117,9 +118,10 @@ func welcome(ctx context.Context, srv *server.Server, o server.Options, addr str
 	if err != nil || !standard {
 		return err
 	}
-	slog.Info("sign in as admin with the password admin", ui)
+	slog.InfoContext(ctx, "sign in as admin with the password admin", "ui", ui)
 	if !local(addr) {
-		slog.Warn("the password of admin is still admin: change it before anybody else can reach this address", ui)
+		slog.WarnContext(ctx,
+			"the password of admin is still admin: change it before anybody else can reach this address", "ui", ui)
 	}
 	return nil
 }

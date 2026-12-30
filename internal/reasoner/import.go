@@ -20,6 +20,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/reasoner/engine"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/reasoner/owl"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
 const (
@@ -80,7 +81,9 @@ func readOWL(m *reasonerv1.ImportRequest) (*owl.Document, error) {
 
 // imported plans the import, judges it and writes it when it may be.
 func (s *Service) imported(ctx context.Context, sc scope.Scope, m *reasonerv1.ImportRequest, doc *owl.Document) (
-	*reasonerv1.ImportResponse, error) {
+	_ *reasonerv1.ImportResponse, err error) {
+	ctx, done := telemetry.Work(ctx, "reasoner", "import")
+	defer func() { done(err) }()
 	v, err := s.open(ctx, sc, nil)
 	if err != nil {
 		return nil, err

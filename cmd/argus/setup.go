@@ -50,7 +50,8 @@ func parse(name string, args []string, extra func(*flag.FlagSet, *setup)) (*setu
 		return nil, db.ErrNoURL
 	}
 	s.Addr = cmp.Or(addr, s.Addr, "127.0.0.1:8080")
-	otlp.Register(otlp.Options{Version: version, URL: s.OTLP.URL, Headers: s.OTLP.Headers})
+	otlp.Register(otlp.Options{Version: version, URL: s.OTLP.URL, Headers: s.OTLP.Headers,
+		SkipLog: s.OTLP.SkipLog})
 	telemetry.Configure(s.Telemetry)
 	return s, nil
 }

@@ -99,7 +99,9 @@ func (f *follower) Refresh(ctx context.Context, p *Projector, force bool) (map[s
 }
 
 // apply rewrites the documents that the versions since the cursor touch.
-func (f *follower) apply(ctx context.Context, p *Projector, st *followState) (map[string]int, error) {
+func (f *follower) apply(ctx context.Context, p *Projector, st *followState) (_ map[string]int, err error) {
+	ctx, done := telemetry.Work(ctx, "search", "follow")
+	defer func() { done(err) }()
 	s := p.X.K.Scope()
 	st.checked = time.Now()
 	before := st.State
@@ -186,7 +188,10 @@ func (f *follower) Rebuild(ctx context.Context, p *Projector, kinds []string) (m
 // rebuild builds kinds from the rows. The cursor is taken first, so nothing written meanwhile is missed. Building some
 // kinds only leaves the cursor where it was, and so does a write under way that takes too long: what came after the old
 // cursor is then applied once more. An index that was never built has no cursor to keep and waits.
-func (f *follower) rebuild(ctx context.Context, p *Projector, st *followState, kinds []string) (map[string]int, error) {
+func (f *follower) rebuild(ctx context.Context, p *Projector, st *followState, kinds []string) (
+	_ map[string]int, err error) {
+	ctx, done := telemetry.Work(ctx, "search", "rebuild")
+	defer func() { done(err) }()
 	some, next := len(kinds) > 0, port.State{}
 	if !some {
 		var err error

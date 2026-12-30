@@ -15,6 +15,7 @@ import (
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
 // Schema is the database schema that holds the queue.
@@ -56,11 +57,13 @@ type Job struct {
 	Result      json.RawMessage
 	CreatedAt   time.Time
 	FinishedAt  time.Time
+	Trace       string // the span it was asked for in (telemetry.Mark), empty when nothing was traced
 }
 
 // Fill sets what a new job leaves open: an empty payload, five attempts, ready to run now. It takes out of the payload
-// what Postgres cannot hold.
-func (j *Job) Fill() {
+// what Postgres cannot hold, and notes the span of the context.
+func (j *Job) Fill(ctx context.Context) {
+	j.Trace = telemetry.Mark(ctx)
 	j.Payload = storable(j.Payload)
 	if len(j.Payload) == 0 {
 		j.Payload = json.RawMessage("{}")
