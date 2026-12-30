@@ -905,7 +905,7 @@ func openAnswers(ctx context.Context, o *options) (*replay.Store, error) {
 		return nil, err
 	}
 	kset.Install(&kset.Resolver{Deployment: c.Settings.Settings})
-	kset.InstallLLM(d.Gateway.Serves)
+	kset.InstallLLM(d.Gateway)
 	return replay.Open(o.answers, o.pace.Over(d.Gateway), o.budget)
 }
 

@@ -8,13 +8,28 @@
 services:
   dashboards:
     image: mirror.gcr.io/grafana/otel-lgtm:0.44.0
-    ports: ["127.0.0.1:3000:3000", "127.0.0.1:4318:4318"]
+    ports: ["127.0.0.1:3000:3000", "127.0.0.1:4318:4318", "127.0.0.1:24224:24224"]
     environment:
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /otel-lgtm/argus/overview.json
+      OTELCOL_EXTRA_ARGS: --config=file:/otel-lgtm/argus-collector.yml
+      PROMETHEUS_EXTRA_ARGS: --query.lookback-delta=1m # a program that stopped is gone from the charts after a minute
     volumes:
       - ./dashboards/grafana:/otel-lgtm/argus:ro
       - ./dashboards/provisioning.yml:/otel-lgtm/grafana/conf/provisioning/dashboards/argus.yaml:ro
+      - ./dashboards/collector.yml:/otel-lgtm/argus-collector.yml:ro
+      - ./dashboards/tempo.yml:/otel-lgtm/grafana/conf/provisioning/datasources/zz-argus.yaml:ro
       - telemetry:/data
+
+  # Docker sends the logs of these two to the Collector. docker compose logs shows them all the same.
+  postgres:
+    logging:
+      driver: fluentd
+      options: {fluentd-address: "localhost:24224", fluentd-async: "true", tag: postgres}
+
+  opensearch:
+    logging:
+      driver: fluentd
+      options: {fluentd-address: "localhost:24224", fluentd-async: "true", tag: opensearch}
 
   argus:
     command: [demo, --set, "search_url=opensearch+http://opensearch:9200", --set, telemetry=otlp,

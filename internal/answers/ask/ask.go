@@ -153,7 +153,7 @@ func (a *Asker) Ask(ctx context.Context, req Request) (*Answer, error) {
 		outcome = out.Status
 	}
 	telemetry.Count("argus.ask.questions", 1, map[string]string{"outcome": outcome})
-	telemetry.Timed("argus.ask.latency", t0, map[string]string{"outcome": outcome})
+	telemetry.Timed(ctx, "argus.ask.latency", t0, map[string]string{"outcome": outcome})
 	return out, err
 }
 

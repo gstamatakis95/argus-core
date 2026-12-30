@@ -1,7 +1,7 @@
 // Live documents: a person says in plain words what a document is about, argus writes it from the facts and passages
 // with its sources, and writes it again when they change. The clock in the top bar holds here too: a document reads as
 // it was known at that moment, and can be written for another day in the world.
-import { html, useState, useEffect, useRef, act, reviewer, useData, af, Loading, Menu, Modal, Quote, href, go, plural, when, timeView, Empty, factHref, service } from "./ui.js"
+import { html, useState, useEffect, useRef, act, reviewer, useData, af, Loading, Menu, Modal, Quote, href, go, plural, when, timeView, Empty, factHref, service, ModelPick } from "./ui.js"
 import { PageHead, askFirst } from "./parts.js"
 import { GuideButton } from "./guidance.js"
 import { Person } from "./team.js"
@@ -61,7 +61,8 @@ function More({ f, set }) {
     <label>The day it is about<input class="field" type="date" name="as_of" value=${f.as_of} onInput=${on("as_of")}/><span class="help">Leave it empty for a document about today.</span></label>
     <fieldset class="ld-kinds"><legend>It may rest on</legend>${KINDS.map(([k, label]) => html`<label class="tick"><input type="checkbox" name=${k} checked=${f.include[k] !== false} onChange=${e => include(k, e.target.checked ? null : false)}/> ${label}</label>`)}
       <label class="tick"><input type="checkbox" name="reviewed_only" checked=${!!f.include.reviewed_only} onChange=${e => include("reviewed_only", e.target.checked)}/> Only facts a person reviewed</label></fieldset>
-    <label class="tick"><input type="checkbox" name="rules_only" checked=${f.rules_only} onChange=${on("rules_only")}/> Never ask a model for this document</label></div></details>`
+    <label class="tick"><input type="checkbox" name="rules_only" checked=${f.rules_only} onChange=${on("rules_only")}/> Never ask a model for this document</label>
+    ${!f.rules_only && html`<${ModelPick} steps=${["document"]} label="Model that writes it" value=${f.models?.steps?.document} onChange=${m => set({ ...f, models: m && { steps: { document: m } } })}/>`}</div></details>`
 }
 
 function Describe({ id, start }) {
@@ -133,7 +134,7 @@ function Section({ x, reasons, tools }) {
   return html`<section class="ld-section" data-id=${x.id}><div class="ld-text">
       <div class="ld-title">${x.title && html`<h2>${x.title}</h2>`}${reasons.length > 0 && html`<span class="ld-state old">Out of date</span>`}<span class="grow"></span>${tools}</div>
       <${Words} x=${x} hot=${hot} setHot=${setHot}/>
-      ${x.note && html`<p class="small dim">${x.note}</p>`}
+      ${x.note && html`<p class="small dim">${x.note}</p>`}${x.model && html`<p class="small faint">Written by ${x.model}</p>`}
       ${x.own_words && html`<p class="small dim">Worded by <${Person} name=${x.by?.id || "somebody"}/> ${when(x.written_at)}. argus does not overwrite it.</p>`}</div>
     ${(x.sources || []).length > 0 && html`<${Sources} list=${x.sources} hot=${hot} setHot=${setHot}/>`}</section>`
 }

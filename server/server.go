@@ -214,9 +214,8 @@ func (s *Server) Handler() http.Handler {
 	if s.o.Wrap != nil {
 		h = s.o.Wrap(h)
 	}
-	h = traced(h)
-	ops.Serve = h
-	return observe(hardened(operations.Arriving(h)), s.o.AccessLog)
+	ops.Serve = traced(h)
+	return traced(observe(hardened(operations.Arriving(h)), s.o.AccessLog))
 }
 
 // routes serves everything without what a host puts around it. One guard answers for all of it.
@@ -492,7 +491,7 @@ func observe(next http.Handler, accessLog bool) http.Handler {
 		telemetry.Gauge("argus.http.in_flight", float64(inFlight.Add(1)), nil)
 		defer func() {
 			telemetry.Gauge("argus.http.in_flight", float64(inFlight.Add(-1)), nil)
-			finish(r.Method, routeName(*route), id, outcome(r.Context(), rec.code), start, accessLog)
+			finish(ctx, r.Method, routeName(*route), id, outcome(r.Context(), rec.code), start, accessLog)
 		}()
 		next.ServeHTTP(rec, r.WithContext(ctx))
 	})
@@ -571,13 +570,13 @@ func methodName(method string) string {
 var probes = map[string]bool{"/healthz": true, "/readyz": true, "/health": true}
 
 // finish reports one answered request.
-func finish(method, route, id string, code int, start time.Time, accessLog bool) {
+func finish(ctx context.Context, method, route, id string, code int, start time.Time, accessLog bool) {
 	method = methodName(method)
 	tags := map[string]string{"route": route, "method": method, "status_class": strconv.Itoa(code/100) + "xx"}
 	telemetry.Count("argus.http.requests", 1, tags)
-	telemetry.Timed("argus.http.latency", start, tags)
+	telemetry.Timed(ctx, "argus.http.latency", start, tags)
 	if accessLog && (!probes[route] || code >= http.StatusBadRequest) {
-		slog.Info("request", "request_id", id, "method", method, "route", route, "status", code,
+		slog.InfoContext(ctx, "request", "request_id", id, "method", method, "route", route, "status", code,
 			"duration_ms", float64(time.Since(start).Microseconds())/1000)
 	}
 }

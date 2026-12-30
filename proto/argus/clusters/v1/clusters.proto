@@ -194,6 +194,7 @@ message Labelling {
   string note = 11;  // why it does not go on, when something went wrong
   argus.common.v1.Author author = 12;
   google.protobuf.Timestamp created_at = 13;
+  string model = 14;  // the one that gave the last labels, empty before the first
 }
 
 enum LabellingState {

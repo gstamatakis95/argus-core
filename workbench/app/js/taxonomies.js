@@ -1,6 +1,6 @@
 // Taxonomies: trees of subjects that documents are filed under. argus drafts a tree from the documents, files new ones as
 // they arrive and says what to change. People change the tree here, and every change can be undone.
-import { html, useState, useEffect, act, toast, reviewer, can, doer, useData, useBusy, useLast, useWhile, af, save, Loading, Menu, Modal, Pager, href, go, plural, when, Empty, openSource, service } from "./ui.js"
+import { html, useState, useEffect, act, toast, reviewer, can, doer, useData, useBusy, useLast, useWhile, af, save, Loading, Menu, Modal, Pager, href, go, plural, when, Empty, openSource, service, ModelPick, modelOf, stepsOf } from "./ui.js"
 import { PageHead, askFirst } from "./parts.js"
 import { TreePicture, GrowthPicture, OverlapPicture } from "./taxonomy-pictures.js"
 
@@ -308,6 +308,7 @@ function AskModel({ look, busy }) {
   return html`<form class="tx-ask" onSubmit=${send}><label>Ask for a change<textarea class="field" name="request" rows="2" placeholder="Split Delivery by carrier" value=${request} onInput=${e => setRequest(e.target.value)}></textarea></label>
     <div class="row"><button class="btn sm" disabled=${busy || !request.trim()}>Ask the model</button><button type="button" class="btn sm" disabled=${busy} onClick=${() => look({ kind: "KIND_CHECK" }, "The model has nothing to change")}>Check the tree</button>
       <button type="button" class="btn sm" disabled=${busy} onClick=${() => look({ kind: "KIND_NAMES" }, "The model has no better names")}>Find better names</button></div>
+    <${ModelPick} steps=${stepsOf("AskForChanges")}/>
     <p class="small dim">You see its suggestions first. Nothing changes until you accept one.</p></form>`
 }
 
@@ -361,7 +362,7 @@ function One({ id, query }) {
     setBusy(false)
     if (!got) return false
     const fresh = (got.suggestions || []).filter(x => !was.has(x.id)).length
-    toast(fresh ? `${plural(fresh, "new suggestion")}` : none)
+    toast(`${fresh ? plural(fresh, "new suggestion") : none}${modelOf(got) ? `. Asked ${modelOf(got)}.` : ""}`)
     return true
   }
   const last = useLast(), shape = JSON.stringify((t?.subjects || []).map(s => [s.id, s.parent_id, s.label]))

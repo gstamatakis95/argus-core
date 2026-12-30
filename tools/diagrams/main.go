@@ -57,6 +57,7 @@ var book = draw.Book{
 	"extending":            {Wide: extending, Phone: extendingPhone},
 	"embedding":            {Wide: embedding, Phone: embeddingPhone},
 	"llm-gateway":          {Wide: gatewayPath, Phone: gatewayPathPhone},
+	"model-choice":         {Wide: modelChoice, Phone: modelChoicePhone},
 	"schema-tables":        {Wide: schemaTables, Phone: schemaTablesPhone},
 	"upgrade":              {Wide: upgradeSteps, Phone: upgradeStepsPhone},
 	"upgrade-way":          {Wide: upgradeWay, Phone: upgradeWayPhone},
@@ -885,6 +886,40 @@ func gatewayPath() *canvas {
 	c.Box(495, 320, 435, 80, draw.Plain, "In tests a stand-in answers",
 		"It implements the same interface, so no test ever calls a model.")
 	return c
+}
+
+// modelChoice shows how a model that a person chose on a screen gets to the step.
+func modelChoice() *canvas {
+	c := draw.New(960, 330, "A person chooses the model for a step")
+	list := c.Box(30, 40, 240, 90, draw.Store, "What is on offer",
+		"The models of the providers on the route, or those you list")
+	pick := c.Box(360, 40, 240, 90, draw.People, "The picker on a screen", "Name and price, the standard first")
+	call := c.Box(690, 40, 240, 90, draw.Agent, "The call", "Carries the choice for its steps, and no other call does")
+	c.Across("", list.Right(0), pick.X)
+	c.Across("", pick.Right(0), call.X)
+	check := c.Box(690, 200, 240, 90, draw.Plain, "Is it on offer?", "If not, it takes the right to manage settings")
+	same := c.Box(360, 200, 240, 90, draw.Plain, "The same gateway", "Budget, limits and the key of the workspace hold")
+	said := c.Box(30, 200, 240, 90, draw.Source, "The answer", "Says which model wrote it")
+	c.Down("", call.Bottom(0), check.Y)
+	c.Across("", check.Left(0), same.X+same.W)
+	c.Across("", same.Left(0), said.X+said.W)
+	return c
+}
+
+// modelChoicePhone is modelChoice for a phone.
+func modelChoicePhone(p *phone) {
+	p.Narrow()
+	p.Box(draw.Store, "What is on offer", "The models of the providers on the route, or those you list")
+	p.Down("")
+	p.Box(draw.People, "The picker on a screen", "Name and price, the standard first")
+	p.Down("")
+	p.Box(draw.Agent, "The call", "Carries the choice for its steps, and no other call does")
+	p.Down("")
+	p.Box(draw.Plain, "Is it on offer?", "If not, it takes the right to manage settings")
+	p.Down("")
+	p.Box(draw.Plain, "The same gateway", "Budget, limits and the key of the workspace hold")
+	p.Down("")
+	p.Box(draw.Source, "The answer", "Says which model wrote it")
 }
 
 // golden shows how the recorded HTTP cases guard the API.
@@ -4898,18 +4933,18 @@ type span struct {
 	tone       draw.Tone
 }
 
-// spans are a question that a model answers.
+// spans are a file that somebody drops, and what becomes of it.
 var spans = []span{
-	{"AskService/Ask", "the request, in the trace of its caller", 0, 1, draw.Plain},
-	{"argus.ask", "finding the answer", 0.04, 0.97, draw.Agent},
-	{"argus.search", "looking for passages and facts", 0.08, 0.34, draw.Agent},
-	{"postgres.query", "each statement, with $1 for a value", 0.12, 0.28, draw.Store},
-	{"chat", "the model call: which model, tokens, cost", 0.38, 0.93, draw.Source},
+	{"POST /ui/uploads", "somebody drops a file, and may go on", 0, 0.08, draw.Plain},
+	{"argus.job ingest.parse", "a worker reads the text of the file", 0.1, 0.32, draw.Agent},
+	{"INSERT ingest", "each statement, with $1 for a value", 0.16, 0.28, draw.Store},
+	{"argus.job extraction.learn", "the next job finds the facts in it", 0.34, 1, draw.Agent},
+	{"chat", "the model call: which model, tokens, cost", 0.4, 0.86, draw.Source},
 }
 
-// oneTrace shows the spans of a question over time.
+// oneTrace shows the spans of an upload over time.
 func oneTrace() *canvas {
-	c := draw.New(960, 330, "One question as a trace: every step under the one that started it")
+	c := draw.New(960, 330, "One upload as a trace: the request, and the work in the background that it set off")
 	for i, s := range spans {
 		y := 30 + float64(i)*52
 		c.Text(30, y+16, draw.Strong, s.name)
@@ -4917,23 +4952,21 @@ func oneTrace() *canvas {
 		c.Bar(350+580*s.from, y+4, 580*(s.to-s.from), 30, s.tone)
 	}
 	c.Text(350, 312, draw.Small, "start")
-	c.Text(890, 312, draw.Small, "answer")
+	c.Text(850, 312, draw.Small, "facts are there")
 	return c
 }
 
 // oneTracePhone is oneTrace for a phone.
 func oneTracePhone(p *phone) {
-	p.Say(draw.Small, "From the start to the answer. What a step calls is inside it.")
+	p.Say(draw.Small, "From the start until the facts are there. What a step calls is inside it.")
 	p.Box(spans[0].tone, spans[0].name, spans[0].text)
-	p.Down("")
-	p.Area(spans[1].name, func() {
-		p.Say(draw.Small, spans[1].text)
-		for _, s := range spans[2:4] {
-			p.Box(s.tone, s.name, s.text)
-			p.Down("")
-		}
-		p.Box(spans[4].tone, spans[4].name, spans[4].text)
-	})
+	for i := 1; i < len(spans); i += 2 {
+		p.Down("")
+		p.Area(spans[i].name, func() {
+			p.Say(draw.Small, spans[i].text)
+			p.Box(spans[i+1].tone, spans[i+1].name, spans[i+1].text)
+		})
+	}
 }
 
 // keepers are the parts that keep what argus sends, inside the one container.

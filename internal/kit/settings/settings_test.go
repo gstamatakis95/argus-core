@@ -187,7 +187,7 @@ func TestGuidanceLimits(t *testing.T) {
 		t.Error("a text that is too long was accepted")
 	}
 	answer := &settingsv1.Settings{Guidance: &settingsv1.Guidance{Answers: &settingsv1.Guide{Text: new("Short.")}}}
-	if !Harmless(answer) || Harmless(facts("x", false)) {
+	if !Harmless(t.Context(), answer) || Harmless(t.Context(), facts("x", false)) {
 		t.Error("the wrong guidance needs a right")
 	}
 }
@@ -290,7 +290,7 @@ func TestLLMFreeNamespace(t *testing.T) {
 func TestScopeModelsFeedLLM(t *testing.T) {
 	prev := Current()
 	defer Install(prev)
-	defer llmgateway.SetScopeModels(nil)
+	defer llmgateway.SetScopeModels(nil, nil)
 	Install(&Resolver{Namespace: fixed(&settingsv1.Settings{Llm: &settingsv1.LLM{Models: &commonv1.Models{
 		All: &commonv1.ModelSpec{Effort: "low"}, Steps: map[string]*commonv1.ModelSpec{"curate": {Model: "m-ns"}}}}})})
 	InstallLLM(nil)
@@ -418,11 +418,17 @@ func TestForgetDuringARead(t *testing.T) {
 	}
 }
 
+// answersOnly is a gateway with a model for the step answer and no other.
+type answersOnly struct{ *llmgateway.Gateway }
+
+// Serves knows one step.
+func (answersOnly) Serves(_ context.Context, step string) bool { return step == "answer" }
+
 // TestNoModelMeansOff checks that a step no model is set up for is off, whatever the settings say.
 func TestNoModelMeansOff(t *testing.T) {
-	defer llmgateway.SetScopeModels(nil)
+	defer llmgateway.SetScopeModels(nil, nil)
 	defer InstallLLM(nil)
-	InstallLLM(func(_ context.Context, step string) bool { return step == "answer" })
+	InstallLLM(answersOnly{})
 	ctx := context.Background()
 	if WhyOff(ctx, "answer") != "" || !strings.Contains(WhyOff(ctx, "extract"), "No model") {
 		t.Errorf("why: %q %q", WhyOff(ctx, "answer"), WhyOff(ctx, "extract"))

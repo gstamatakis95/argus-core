@@ -4,6 +4,12 @@ What changes from one version to the next. The newest is on top. Read the part U
 
 ## Next
 
+### Models
+
+- **Choose the model on the screen that asks it.** Ask, Clusters, Taxonomies, Live documents, Answer tests, summaries, the runs on the Overview and a change in plain words each have a list of the models on offer, with prices. The answer says which model wrote it. Under Prompts and guidance a namespace sets the model of every step, also for what runs by itself. See [the guide](docs/pages/llm-gateway.html#on-a-screen-of-the-workbench).
+- **One interface says what is on offer.** `llmgateway.Chooser` in Go and `LLMGatewayService/Models` as a call list the models for each step. `settings.llm.choices` narrows them. Everybody who may ask may choose one of these, and another one still takes the right to manage settings. That is now also checked for models that are named in the message of a call.
+- **Each answer names its models** in the header `x-argus-models`. A labelling of documents keeps the model it was started with.
+
 ### The API
 
 - **The REST API is gone, and calls take its place.** Every part of Argus is one service in `proto/`, which answers gRPC, gRPC-Web and plain JSON over POST, at `/argus.<package>.v1.<Service>/<Method>`. Plain HTTP stays for files (`POST /ui/uploads`, `GET /ontology/export`, `GET /temporal/export`, `GET /ui/team/export/{what}`), signing in, `/health`, the guides and `/mcp`. The guide has [the API by task](docs/pages/usage.html#the-api-by-task). What each route became:
@@ -130,8 +136,11 @@ What changes from one version to the next. The newest is on top. Read the part U
 ### Telemetry
 
 - **Dashboards on your machine.** One more compose file starts Grafana with seven dashboards: overview, requests, background work, documents, models, search, database. See [the guide](docs/pages/telemetry.html#dashboards-on-your-machine).
-- **Every feature reports its work**: each step, job, SQL statement and call of another service has a duration and an outcome, and a job is linked to the request that asked for it. `make check` refuses a feature without it.
-- **The log goes along with `telemetry: otlp`**, each line with its trace. Set `otlp.skip_log` to keep it on the machine.
+- **Every feature reports its work**: each step, job, SQL statement and call of another service has a duration and an outcome. `make check` refuses a feature without it.
+- **One action is one trace**: what a request sets off in the background is in its trace, with every statement, search and model call. A chart leads to its traces, a trace to its log and to a chart of steps like it. See [Follow one action](docs/pages/telemetry.html#follow-one-action).
+- **Postgres and OpenSearch report too**: their numbers and logs are on the dashboard of the database.
+- `telemetry.Timed`, `telemetry.Histogram` and `Sink.Metric` take a context, and `telemetry.Linker` has `Continue`. A sink of your own needs both.
+- **The log goes along with `telemetry: otlp`**, each line with its trace, and one line for each request. Set `otlp.skip_log` to keep it on the machine.
 - Metrics go out every 15 seconds, where it was once a minute, with memory and CPU of the process.
 - The number of documents that a population run read was always 0. It is right now.
 - `argus.clusters.duration` is gone, `argus.work.duration` with the feature `clusters` has it. `argus.auth.requests`, `argus.edge.rate_limited` and `argus.tap.last_event_age_seconds` were never sent and are gone.

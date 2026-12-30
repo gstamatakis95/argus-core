@@ -24,11 +24,13 @@ import (
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1/llmgatewayv1connect"
+	settingsv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/settings/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/config"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/dbtest"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
+	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/porttest"
@@ -484,8 +486,8 @@ func TestStepDefaultsReachTheProvider(t *testing.T) {
 	}
 	llmgateway.SetScopeModels(func(context.Context, scope.Scope, string) *commonv1.ModelSpec {
 		return &commonv1.ModelSpec{Model: "claude-opus-5-5"}
-	})
-	defer llmgateway.SetScopeModels(nil)
+	}, nil)
+	defer llmgateway.SetScopeModels(nil, nil)
 	b = call("judge", &commonv1.ModelSpec{MaxTokens: 100, ThinkingBudgetTokens: 50})
 	th := b["thinking"].(map[string]any)
 	if b["model"] != "claude-opus-5-5" || effort(b) != "high" || b["max_tokens"] != 100.0 ||
@@ -1557,4 +1559,121 @@ func TestStreamWithoutDone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+}
+
+// asker is an authorizer that lets somebody do everything but manage settings.
+type asker struct{}
+
+// Check refuses one action.
+func (asker) Check(_ context.Context, _ access.Principal, action string, _ access.Resource) (bool, string, error) {
+	return action != access.SettingsManage, "only asking", nil
+}
+
+// choosing serves a gateway with two providers whose settings are own, to somebody who may ask and not manage.
+func choosing(t *testing.T, own *settingsv1.LLM) llmgatewayv1connect.LLMGatewayServiceClient {
+	t.Helper()
+	d, err := Build(t.Context(), Options{Models: config.Models{Routes: map[string][]string{"generate": {"anthropic",
+		"router"}}, Prices: map[string][2]float64{"big/one": {3, 9}}, Providers: []config.Provider{
+		{Kind: config.Anthropic, URL: "http://127.0.0.1:1", Key: "k"},
+		{Name: "router", Kind: config.OpenAI, URL: "http://127.0.0.1:1", EmbedModel: "vectors",
+			Models: map[string]string{"big": "big/one", "vectors": "vectors", "fast": "small/one"}}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	was := kset.Current()
+	kset.Install(&kset.Resolver{Deployment: &settingsv1.Settings{Llm: own}})
+	kset.InstallLLM(d.Gateway)
+	t.Cleanup(func() {
+		kset.Install(was)
+		kset.InstallLLM(nil)
+		llmgateway.SetScopeModels(nil, nil)
+	})
+	srv := rpc.NewServer(nil)
+	srv.Authorize(asker{})
+	srv.Mount(d.Mount)
+	hs := httptest.NewServer(srv.Mux)
+	t.Cleanup(hs.Close)
+	return llmgatewayv1connect.NewLLMGatewayServiceClient(hs.Client(), hs.URL, rpc.ClientOptions()...)
+}
+
+// ids are the models that a step offers, as their providers call them.
+func ids(ctx context.Context, t *testing.T, c llmgatewayv1connect.LLMGatewayServiceClient, step string) string {
+	t.Helper()
+	got, err := c.Models(ctx, connect.NewRequest(&gatewayv1.ModelsRequest{Steps: []string{step}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, x := range got.Msg.GetSteps()[0].GetChoices() {
+		out = append(out, x.Provider+":"+x.Id)
+	}
+	return strings.Join(out, " ")
+}
+
+// TestModelsOnOffer lists every model of the route with the standard one first, and only what the settings list when
+// they do.
+func TestModelsOnOffer(t *testing.T) {
+	c := choosing(t, &settingsv1.LLM{})
+	got := ids(t.Context(), t, c, "answer")
+	if !strings.HasPrefix(got, "anthropic:claude-haiku-5-5 ") || !strings.Contains(got, "anthropic:claude-opus-5-6") ||
+		!strings.HasSuffix(got, " router:big/one") || strings.Contains(got, "vectors") ||
+		strings.Contains(got, "small/one") {
+		t.Errorf("all: %s", got)
+	}
+	all, err := c.Models(t.Context(), connect.NewRequest(&gatewayv1.ModelsRequest{}))
+	if err != nil || len(all.Msg.GetSteps()) != len(kset.Steps()) {
+		t.Fatalf("%d steps, %v", len(all.Msg.GetSteps()), err)
+	}
+	last := all.Msg.GetSteps()[0].GetChoices()
+	if x := last[len(last)-1]; x.Model != "big" || x.InputUsd != 3 || x.OutputUsd != 9 {
+		t.Errorf("the price: %v", x)
+	}
+	_, err = c.Models(t.Context(), connect.NewRequest(&gatewayv1.ModelsRequest{Steps: []string{"typo"}}))
+	if connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Errorf("an unknown step: %v", err)
+	}
+	c = choosing(t, &settingsv1.LLM{Choices: []*commonv1.ModelSpec{{Provider: "router", Model: "big"},
+		{Model: "claude-opus-5-6"}, {Provider: "nobody", Model: "x"}}})
+	if got := ids(t.Context(), t, c, "answer"); got !=
+		"anthropic:claude-haiku-5-5 router:big/one anthropic:claude-opus-5-6" {
+		t.Errorf("listed: %s", got)
+	}
+	c = choosing(t, &settingsv1.LLM{Off: new(true)})
+	if got := ids(t.Context(), t, c, "answer"); got != "" {
+		t.Errorf("models are off, and there is %s", got)
+	}
+}
+
+// TestWhoMayChoose lets somebody without the right to manage settings pick what is on offer, and nothing else.
+func TestWhoMayChoose(t *testing.T) {
+	c := choosing(t, &settingsv1.LLM{Choices: []*commonv1.ModelSpec{{Provider: "router", Model: "big"}}})
+	for name, x := range map[string]struct {
+		models *commonv1.Models
+		ok     bool
+	}{
+		"one on offer":     {pick("answer", &commonv1.ModelSpec{Provider: "router", Model: "big"}), true},
+		"by its own name":  {pick("answer", &commonv1.ModelSpec{Provider: "router", Model: "big/one"}), true},
+		"the standard":     {pick("answer", &commonv1.ModelSpec{Model: "claude-haiku-5-5"}), true},
+		"for every step":   {&commonv1.Models{All: &commonv1.ModelSpec{Provider: "router", Model: "big"}}, true},
+		"another one":      {pick("answer", &commonv1.ModelSpec{Model: "claude-fable-5-2"}), false},
+		"another provider": {pick("answer", &commonv1.ModelSpec{Provider: "router"}), false},
+		"no such provider": {pick("answer", &commonv1.ModelSpec{Provider: "nobody", Model: "big"}), false},
+		"how it runs": {pick("answer", &commonv1.ModelSpec{Provider: "router", Model: "big", MaxTokens: 90000}),
+			false},
+	} {
+		ctx := kset.WithPicked(t.Context(), x.models)
+		_, err := c.Providers(ctx, connect.NewRequest(&gatewayv1.ProvidersRequest{}))
+		if x.ok && err != nil || !x.ok && connect.CodeOf(err) != connect.CodePermissionDenied {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	mine := kset.WithPicked(t.Context(), pick("answer", &commonv1.ModelSpec{Provider: "router", Model: "big"}))
+	if got := ids(mine, t, c, "answer"); !strings.HasPrefix(got, "anthropic:claude-haiku-5-5") {
+		t.Errorf("what a request picked became the standard: %s", got)
+	}
+}
+
+// pick is a choice for one step.
+func pick(step string, spec *commonv1.ModelSpec) *commonv1.Models {
+	return &commonv1.Models{Steps: map[string]*commonv1.ModelSpec{step: spec}}
 }

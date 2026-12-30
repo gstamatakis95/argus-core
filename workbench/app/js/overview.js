@@ -2,7 +2,7 @@
 import { SampleCard } from "./samples.js"
 import { can, useTeam } from "./team.js"
 import { PageHead } from "./parts.js"
-import { named, html, useState, act, useData, Loading, Status, STATUSES, STATUS_LABEL, href, plural, when, toast, setAlgorithm, extract, ontologyCall, benchCall } from "./ui.js"
+import { named, html, useState, act, useData, Loading, Status, STATUSES, STATUS_LABEL, href, plural, when, toast, setAlgorithm, extract, ontologyCall, benchCall, ModelPick, modelOf, stepsOf } from "./ui.js"
 
 function Progress({ label, counts, to }) {
   const total = STATUSES.reduce((a, s) => a + (counts[s] || 0), 0) || 1
@@ -31,6 +31,10 @@ function Method({ discovery, busy }) {
     ${last && html`<p class="help" data-testid="method-last">Last search for classes: ${last.method ? `${last.method}, ` : ""}${last.status}, ${when(last.at)}</p>`}</fieldset>`
 }
 
+// The steps of a search for classes, without the one that reads the texts first.
+const CLASSES = stepsOf("StartDiscovery").slice(1)
+const withModel = r => modelOf(r) ? `, with ${modelOf(r)}` : ""
+
 function Runs({ summary }) {
   const [busy, setBusy] = useState("")
   const run = async (kind, method, body, say) => {
@@ -49,9 +53,10 @@ function Runs({ summary }) {
     if (v) toast(v.total ? `${plural(v.total, "problem")} found: ${Object.entries(v.counts).filter(([, n]) => n).map(([k, n]) => `${n} ${k.replace(/_/g, " ")}`).join(", ")}` : "Everything is consistent. No problems found.", !!v.total)
   }
   return html`<div class="stack"><div class="row">
-      <button class="btn" disabled=${!!busy} onClick=${() => run("population", "StartPopulation", { only_new: true }, r => `Read the new sources: ${plural(r.facts_written, "fact")} recorded, ${r.facts_flagged} flagged for a look`)}>${busy === "population" ? "Reading sources" : "Extract facts from new sources"}</button>
-      <button class="btn" disabled=${!!busy} onClick=${() => run("discovery", "StartDiscovery", {}, r => r.registry_changeset_id ? `Discovery made ${plural(r.statements_applied, "schema change")}. They are live, see Review.` : "Discovery found nothing new to add")}>${busy === "discovery" ? "Looking for new classes" : "Look for new classes and properties"}</button>
+      <button class="btn" disabled=${!!busy} onClick=${() => run("population", "StartPopulation", { only_new: true }, r => `Read the new sources: ${plural(r.facts_written, "fact")} recorded, ${r.facts_flagged} flagged for a look${withModel(r)}`)}>${busy === "population" ? "Reading sources" : "Extract facts from new sources"}</button>
+      <button class="btn" disabled=${!!busy} onClick=${() => run("discovery", "StartDiscovery", {}, r => r.registry_changeset_id ? `Discovery made ${plural(r.statements_applied, "schema change")}. They are live, see Review${withModel(r)}.` : "Discovery found nothing new to add")}>${busy === "discovery" ? "Looking for new classes" : "Look for new classes and properties"}</button>
       <button class="btn" disabled=${!!busy} onClick=${validate}>${busy === "validate" ? "Checking" : "Check consistency"}</button></div>
+    ${summary.backend === "model" && html`<${ModelPick} steps=${stepsOf("StartPopulation")} label="Model that reads sources"/><${ModelPick} steps=${CLASSES} label="Model that looks for classes"/>`}
     <p class="help">Results are live as soon as a run finishes${summary.review_mode === "gated" ? " (this deployment holds low-confidence items for review first)" : ""}. Whatever you have reviewed or locked is left alone.</p>
     <details class="more"><summary>How the agents work</summary><${Method} discovery=${summary.discovery} busy=${!!busy}/><p class="help">Runs use the “${summary.backend}” backend.</p></details>
     ${summary.runs.length > 0 && html`<div class="small dim">Last run: ${({ discovery: "discovery", upload: "a file was added" }[summary.runs[0].kind] || "extraction")}, ${summary.runs[0].status}, ${when(summary.runs[0].finished_at || summary.runs[0].started_at)}</div>`}</div>`
