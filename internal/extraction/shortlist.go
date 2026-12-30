@@ -40,11 +40,22 @@ func (b *Model) nearest(ctx context.Context, texts []string) *Nearest {
 	if b.cfg.Meaning == nil {
 		return NewNearest(ctx, nil, texts)
 	}
-	emb, err := b.cfg.Meaning(ctx)
+	emb, err := b.cfg.Meaning(ctx, b.cfg.RunID, b.cfg.BudgetUSD)
 	if err != nil {
 		emb = nil
 	}
-	return NewNearest(ctx, emb, texts)
+	near := NewNearest(ctx, emb, texts)
+	if err != nil || emb != nil {
+		near.missed = b.rankedByWords
+	}
+	return near
+}
+
+// rankedByWords counts a text for which words stood in for the embedding model.
+func (b *Model) rankedByWords() {
+	b.st.mu.Lock()
+	defer b.st.mu.Unlock()
+	b.st.byWords++
 }
 
 // PropertyTexts are the properties of a view as they are compared with a passage: every name and what they mean.

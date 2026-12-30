@@ -40,6 +40,11 @@ func (g anyGraph) Connect(_ context.Context, n Node, docs []string, _ func([]str
 	return nil
 }
 
+// Touched says that nothing changed.
+func (anyGraph) Touched(context.Context, string, int) ([]string, string, bool, error) {
+	return nil, "1", false, nil
+}
+
 // Join does nothing.
 func (anyGraph) Join(context.Context, Node, Node, Place) error { return nil }
 

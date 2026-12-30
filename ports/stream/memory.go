@@ -4,6 +4,8 @@ package stream
 
 import (
 	"context"
+	"crypto/rand"
+	"fmt"
 	"slices"
 	"strconv"
 	"sync"
@@ -13,6 +15,7 @@ import (
 // Memory is a queue in memory. Every message goes to whoever opened it last.
 type Memory struct {
 	name string
+	line string
 	mu   sync.Mutex
 	all  []Message
 	done int
@@ -23,7 +26,7 @@ var _ Source = (*Memory)(nil)
 
 // NewMemory makes an empty queue.
 func NewMemory(name string) *Memory {
-	return &Memory{name: name, news: make(chan struct{})}
+	return &Memory{name: name, line: rand.Text(), news: make(chan struct{})}
 }
 
 // Name names the source.
@@ -33,7 +36,8 @@ func (m *Memory) Name() string { return m.name }
 func (m *Memory) Send(key, value string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.all = append(m.all, Message{Place: strconv.Itoa(len(m.all)), Key: key, Value: []byte(value), At: time.Now()})
+	m.all = append(m.all, Message{Place: strconv.Itoa(len(m.all)), Line: m.line,
+		Rank: fmt.Sprintf("%020d", len(m.all)), Key: key, Value: []byte(value), At: time.Now()})
 	close(m.news)
 	m.news = make(chan struct{})
 }

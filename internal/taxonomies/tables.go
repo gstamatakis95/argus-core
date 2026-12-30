@@ -48,7 +48,7 @@ var filings = &store.Table{Name: "filings", IDPrefix: "fil", Unversioned: true,
 	Index: []string{"subject_id", "doc_id"}, Columns: store.Cols("id", store.Text, "taxonomy_id", store.Text,
 		"subject_id", store.Text, "doc_id", store.Text, "score", store.Real, "found_by", store.Text,
 		"quote", store.Text, "from_at", store.Integer, "to_at", store.Integer, "day", store.Text, "step", store.Integer,
-		"created_at", store.Stamp)}
+		"created_at", store.Stamp, "several", store.Boolean)}
 
 // suggestions are changes that wait for a person, and those that were decided.
 var suggestions = &store.Table{Name: "suggestions", IDPrefix: "sug", Unversioned: true,

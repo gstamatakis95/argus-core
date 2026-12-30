@@ -71,7 +71,11 @@ func (w *worker) teach(ctx context.Context) (bool, error) {
 	if w.pupil == nil {
 		return false, nil
 	}
-	from, err := w.lessons(ctx)
+	docs, err := w.counted(ctx)
+	if err != nil {
+		return false, err
+	}
+	sure, err := w.st.Count(ctx, filings, of(w.id, expr.Ne("subject_id", ""), expr.Eq("found_by", byPerson)))
 	if err != nil {
 		return false, err
 	}
@@ -79,10 +83,14 @@ func (w *worker) teach(ctx context.Context) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	now := store.Row{"id": w.id, "taxonomy_id": w.id, "filer": w.spec, "tree": string(tree), "docs": size(from.Filed),
-		"sure": size(from.Sure)}
+	now := store.Row{"id": w.id, "taxonomy_id": w.id, "filer": w.spec, "tree": string(tree),
+		"docs": docs.places(docs.everywhere(false)), "sure": sure}
 	was, err := w.st.Get(ctx, lessons, w.id)
 	if err != nil || !worth(was, now) {
+		return false, err
+	}
+	from, err := w.lessons(ctx)
+	if err != nil {
 		return false, err
 	}
 	learned, err := w.pupil.Learn(ctx, w.t, from)
@@ -131,15 +139,6 @@ func (w *worker) lessons(ctx context.Context) (shape.Lessons, error) {
 		}
 	}
 	return out, nil
-}
-
-// size is how many documents there are under all subjects.
-func size(of map[string][]string) int {
-	n := 0
-	for _, ids := range of {
-		n += len(ids)
-	}
-	return n
 }
 
 // treeOf is what a filer that learned knows of a tree: the subjects, and which one each is under.

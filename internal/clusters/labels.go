@@ -106,24 +106,33 @@ func (x *sight) labels(ctx context.Context, by pb.By, of string) (*labelled, err
 		return nil, err
 	}
 	l.used = time.Now()
-	x.c.keepLabels(key, l)
+	x.c.keepLabels(key, l, mostHeld)
 	x.read[key] = true
 	return l, nil
 }
 
-// keepLabels keeps a choice in place of the one that was not looked at for the longest time.
-func (c *corpus) keepLabels(key string, l *labelled) {
+// keepLabels keeps a choice, and forgets those that nobody looked at for the longest time while there are too many or
+// with them the corpus takes more room than most.
+func (c *corpus) keepLabels(key string, l *labelled, most int) {
 	c.labels[key] = l
-	if len(c.labels) <= mostLabelled {
-		return
-	}
-	oldest := key
-	for k, o := range c.labels {
-		if o.used.Before(c.labels[oldest].used) {
-			oldest = k
+	for len(c.labels) > mostLabelled || len(c.labels) > 1 && c.size() > most {
+		oldest := key
+		for k, o := range c.labels {
+			if o.used.Before(c.labels[oldest].used) {
+				oldest = k
+			}
 		}
+		delete(c.labels, oldest)
 	}
-	delete(c.labels, oldest)
+}
+
+// size is how much room a corpus takes, in documents. The label of a document takes about half of what it does.
+func (c *corpus) size() int {
+	n := len(c.docs)
+	for _, l := range c.labels {
+		n += len(l.in) / 2
+	}
+	return n
 }
 
 // read goes on reading labels until all are read or the time is over.

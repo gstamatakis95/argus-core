@@ -27,7 +27,7 @@ var docTable = &store.Table{Name: "documents", Hashed: []string{"body"}, ValidOf
 	Unique:   [][]string{{"source_ref", "revision"}}, Columns: store.Cols(
 		"id", store.Text, "source_type", store.Text, "source_ref", store.Text, "title", store.Text,
 		"revision", store.Integer, "body", store.Text, "meta", store.JSON, "status", store.Text, "created_at",
-		store.Stamp, "ended_at", store.Moment, "voided", store.Boolean)}
+		store.Stamp, "ended_at", store.Moment, "voided", store.Boolean, "line", store.Text, "rank", store.Text)}
 
 // segmentTable are the speaker turns, page sections and tables of a document, as offsets into its body.
 var segmentTable = &store.Table{Name: "segments", ValidOf: docValid, Index: []string{"doc_id"}, Columns: store.Cols(

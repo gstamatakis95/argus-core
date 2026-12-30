@@ -82,6 +82,9 @@ type taker struct {
 	st    *store.Store
 	how   grouping.Patterner
 	shape string
+	// behind are the documents that a store without a feed has otherwise, once compared is true.
+	behind   []string
+	compared bool
 }
 
 // take takes in what changed until a deadline, one step at least, and tells whether something is left. A scope without
@@ -129,6 +132,9 @@ func (t *taker) next(ctx context.Context, version string) (bool, error) {
 	x.step++
 	if len(ids) == 0 {
 		x.version = version
+		if err := t.unread(ctx, traffic{}, x.step); err != nil {
+			return false, err
+		}
 		return false, x.save(ctx, t.st)
 	}
 	start := time.Now()
@@ -152,15 +158,25 @@ func (t *taker) startOver(ctx context.Context) (*state, error) {
 			return nil, err
 		}
 	}
+	if _, err := t.st.Update(ctx, labellings, nil, "", store.Row{"step": int64(-1)}); err != nil {
+		return nil, err
+	}
 	return &state{shape: t.shape, epoch: textutil.NewIDIn(ctx, "epoch")}, nil
 }
 
 // changed are the next documents that changed, and the place in the feed after them. A store without a feed is compared
-// with what was taken in.
-func (t *taker) changed(ctx context.Context, cursor string) ([]string, string, error) {
+// with what was taken in, once.
+func (t *taker) changed(ctx context.Context, cursor string) (ids []string, next string, err error) {
 	if !t.s.Docs.Store.Capabilities().Feed {
-		ids, err := t.compare(ctx)
-		return ids, "", err
+		if len(t.behind) == 0 && !t.compared {
+			if t.behind, err = t.compare(ctx); err != nil {
+				return nil, "", err
+			}
+			t.compared = true
+		}
+		n := min(len(t.behind), stepSize)
+		ids, t.behind = t.behind[:n], t.behind[n:]
+		return ids, "", nil
 	}
 	changes, err := t.s.Docs.Changes(ctx, cursor, stepSize)
 	if err != nil || len(changes) == 0 {
@@ -174,7 +190,7 @@ func (t *taker) changed(ctx context.Context, cursor string) ([]string, string, e
 	return sortedKeys(about), changes[len(changes)-1].Cursor, nil
 }
 
-// compare finds some documents whose text is not the one that was taken in, and some that are gone.
+// compare finds the documents whose text is not the one that was taken in, and those that are gone.
 func (t *taker) compare(ctx context.Context) ([]string, error) {
 	was := map[string]string{}
 	err := pages(ctx, t.st, places, expr.Ne("wording", ""), func(rows []store.Row) error {
@@ -200,8 +216,7 @@ func (t *taker) compare(ctx context.Context) ([]string, error) {
 	for id := range was {
 		about[id] = true
 	}
-	ids := sortedKeys(about)
-	return ids[:min(len(ids), stepSize)], nil
+	return sortedKeys(about), nil
 }
 
 // needed tells whether something may have changed since the last step, and the version of the documents now.
@@ -245,10 +260,13 @@ func (t *taker) settle(ctx context.Context, ids []string, step int64) error {
 	if err := t.st.InsertMany(ctx, places, w.rows); err != nil {
 		return err
 	}
-	if err := t.know(ctx, w.words); err != nil {
+	if w.come.wordings, err = t.know(ctx, w.words); err != nil {
 		return err
 	}
-	return t.forget(ctx, w.left)
+	if w.come.lost, err = t.forget(ctx, w.left); err != nil {
+		return err
+	}
+	return t.unread(ctx, w.come, step)
 }
 
 // written is what a step writes: the rows of documents, those that replace one, the wordings that these had, and the
@@ -258,6 +276,7 @@ type written struct {
 	again []string
 	left  []string
 	words map[string]string
+	come  traffic
 }
 
 // settle adds the row of a document when it differs from the one there is. here tells whether it is to be grouped.
@@ -277,6 +296,13 @@ func (w *written) settle(how grouping.Patterner, id string, d documents.Document
 	if old != nil {
 		w.again, w.left = append(w.again, id), append(w.left, store.Str(old, "wording"))
 	}
+	was := store.Str(old, "wording") != ""
+	switch {
+	case here && !was:
+		w.come.docs = append(w.come.docs, id)
+	case !here && was:
+		w.come.gone = append(w.come.gone, id)
+	}
 }
 
 // keyOf is the id of a wording. It is never empty.
@@ -285,37 +311,39 @@ func keyOf(wording string) string {
 	return hex.EncodeToString(h[:16])
 }
 
-// know keeps the wordings that are new.
-func (t *taker) know(ctx context.Context, words map[string]string) error {
+// know keeps the wordings that are new, and returns them.
+func (t *taker) know(ctx context.Context, words map[string]string) ([]string, error) {
 	have, err := t.st.Rows(ctx, wordings, store.Query{Where: expr.In("id", sortedKeys(words)...), Cols: []string{"id"}})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	for _, r := range have {
 		delete(words, store.Str(r, "id"))
 	}
-	var rows []store.Row
-	for _, id := range sortedKeys(words) {
-		rows = append(rows, store.Row{"id": id, "words": words[id]})
+	fresh := sortedKeys(words)
+	rows := make([]store.Row, len(fresh))
+	for i, id := range fresh {
+		rows[i] = store.Row{"id": id, "words": words[id]}
 	}
-	return t.st.InsertMany(ctx, wordings, rows)
+	return fresh, t.st.InsertMany(ctx, wordings, rows)
 }
 
-// forget deletes the wordings that no document has any more.
-func (t *taker) forget(ctx context.Context, left []string) error {
+// forget deletes the wordings that no document has any more, and returns them.
+func (t *taker) forget(ctx context.Context, left []string) ([]string, error) {
 	if len(left) == 0 {
-		return nil
+		return nil, nil
 	}
 	used, err := t.st.Distinct(ctx, places, expr.In("wording", left...), "wording")
 	if err != nil {
-		return err
+		return nil, err
 	}
-	gone := slices.DeleteFunc(left, func(w string) bool { return used[w] })
+	slices.Sort(left)
+	gone := slices.DeleteFunc(slices.Compact(left), func(w string) bool { return w == "" || used[w] })
 	if len(gone) == 0 {
-		return nil
+		return nil, nil
 	}
 	_, err = t.st.Delete(ctx, wordings, expr.In("id", gone...))
-	return err
+	return gone, err
 }
 
 // goneFrom takes deleted documents out at once, whatever the feed still has to say.

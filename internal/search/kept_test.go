@@ -60,6 +60,35 @@ func (n vectors) Embed(_ context.Context, r *gatewayv1.EmbedRequest) (*gatewayv1
 	return out, nil
 }
 
+// paying is a gateway that keeps the context of the last call.
+type paying struct {
+	vectors
+	last *gatewayv1.CallContext
+}
+
+// Embed notes who pays.
+func (p *paying) Embed(ctx context.Context, r *gatewayv1.EmbedRequest) (*gatewayv1.EmbedResponse, error) {
+	p.last = r.GetContext()
+	return p.vectors.Embed(ctx, r)
+}
+
+// TestARunPaysForItsVectors names the run and its budget in the calls of its embedder, and in no others.
+func TestARunPaysForItsVectors(t *testing.T) {
+	ctx, gate := context.Background(), &paying{vectors: -1}
+	own := newLLMEmbedder(ctx, gate, nil)
+	run := ForRun(own, "run_1", 2.5)
+	if _, err := run.Embed(ctx, []string{"a"}); err != nil || gate.last.GetRunId() != "run_1" ||
+		gate.last.GetBudgetUsd() != 2.5 || run.Name() != own.Name() {
+		t.Errorf("paid by %v as %s: %v", gate.last, run.Name(), err)
+	}
+	if _, err := own.Embed(ctx, []string{"a"}); err != nil || gate.last.GetRunId() != "" {
+		t.Errorf("a search is paid by %v: %v", gate.last, err)
+	}
+	if words := index.NewHashEmbedder(8); ForRun(words, "run_1", 1) != Embedder(words) {
+		t.Error("an embedder without a model became another one")
+	}
+}
+
 // TestAnEmbedderIsNamedByItsModel checks that vectors of two models never share an index.
 func TestAnEmbedderIsNamedByItsModel(t *testing.T) {
 	ctx := context.Background()

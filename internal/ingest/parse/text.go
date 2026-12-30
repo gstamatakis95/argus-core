@@ -33,6 +33,9 @@ type RawDoc struct {
 	Body       string         `json:"body"`
 	Segments   []Segment      `json:"segments"`
 	Meta       map[string]any `json:"meta"`
+	// Line and Rank are where the source came in, for one of a queue that keeps an order (ports/stream).
+	Line string `json:"-"`
+	Rank string `json:"-"`
 }
 
 // Unreadable is a file that cannot be turned into text. The message is written for the person who dropped it.

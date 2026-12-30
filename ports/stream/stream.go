@@ -18,6 +18,12 @@ type Message struct {
 	// Place is where the message is in its queue. It is the same each time the message comes, and no other message of
 	// the source has it. It names the message in the log, and its entry when that has no other name.
 	Place string
+	// Line is the part of the queue that keeps its messages in order, such as a partition. No other queue has it, also
+	// not one of the same name that was made later. It is empty when nobody knows the order.
+	Line string
+	// Rank orders the messages of a line: the later of two has the larger one, compared as text. So Argus knows an old
+	// message when it comes after a newer one about the same entry.
+	Rank string
 	// Key is what the message is about, empty when the queue has no such thing. Messages with the same key come in the
 	// order in which they were written.
 	Key string
