@@ -227,3 +227,18 @@ func TestACloneTakesNoNamespace(t *testing.T) {
 		t.Errorf("a clone under a new name gave %d %s", code, b)
 	}
 }
+
+// TestAProgramWelcomesWhoeverComesFirst loads the sample beside a new default namespace, once.
+func TestAProgramWelcomesWhoeverComesFirst(t *testing.T) {
+	s := open(t, dbtest.Database(t), server.Options{Token: "root"})
+	ts := httptest.NewServer(s.Handler())
+	defer ts.Close()
+	for range 2 {
+		if err := s.Welcome(t.Context(), "Ada"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, found := look(t, ts.URL+"/ui/namespaces", "root", ""); strings.Count(found, `"name":"artemis-`) != 1 {
+		t.Errorf("the namespaces are %s", found)
+	}
+}
