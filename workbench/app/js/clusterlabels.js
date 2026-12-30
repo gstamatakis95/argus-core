@@ -10,12 +10,12 @@ const SPARE = 1.1   // more calls than planned, for answers that leave something
 function StartForm({ onStart, onClose }) {
   const [criterion, setCriterion] = useState(""), [labels, setLabels] = useState(""), [groups, setGroups] = useState(""), [every, setEvery] = useState(false)
   const [most, setMost] = useState(""), [working, setWorking] = useState(false)
-  const state = useData(() => call("PlanLabelling", { everyDocument: every }), [every]), plan = state.data
+  const state = useData(() => call("PlanLabelling", { every_document: every }), [every]), plan = state.data
   const suggested = plan?.calls ? Math.ceil(plan.calls * SPARE) + 1 : 1
   const save = async e => {
     e.preventDefault()
     setWorking(true)
-    const made = await act(() => call("StartLabelling", { criterion: criterion.trim(), groups: +groups || 0, everyDocument: every, maxCalls: +most || suggested,
+    const made = await act(() => call("StartLabelling", { criterion: criterion.trim(), groups: +groups || 0, every_document: every, max_calls: +most || suggested,
       labels: labels.split(",").map(l => l.trim()).filter(Boolean), author: author() }), "Started. You can go on working.")
     setWorking(false)
     if (made) onStart(made)
@@ -65,12 +65,12 @@ export function Progress({ id, atOnce = 15, onMove, onGone }) {
   }
   const goOn = async () => {
     const calls = Math.ceil(l.left / atOnce) + 2
-    if (await askFirst("Go on labelling?", `That is at most ${plural(calls, "call")} to the language model, for ${plural(l.left, "text")}.`, "Go on")) change({ moreCalls: calls }, "It goes on")
+    if (await askFirst("Go on labelling?", `That is at most ${plural(calls, "call")} to the language model, for ${plural(l.left, "text")}.`, "Go on")) change({ more_calls: calls }, "It goes on")
   }
   const remove = async () => {
     if (await askFirst("Delete these labels?", "The documents stay as they are. To get the labels back, the language model has to read the documents again.", "Delete the labels") && await act(() => call("DeleteLabelling", { id }), "Deleted")) onGone()
   }
-  return html`<div class="notice panel cl-inside" role="status"><span>${told(l)} ${l.note} <span class="small dim">${plural(l.calls || 0, "call")} so far${runs ? `, at most ${n(l.maxCalls)}` : ""}. Started by ${l.author?.id || "somebody"}, ${when(l.createdAt)}.</span></span>
+  return html`<div class="notice panel cl-inside" role="status"><span>${told(l)} ${l.note} <span class="small dim">${plural(l.calls || 0, "call")} so far${runs ? `, at most ${n(l.max_calls)}` : ""}. Started by ${l.author?.id || "somebody"}, ${when(l.created_at)}.</span></span>
     ${can("steward") && html`${runs ? html`<button type="button" class="btn sm" onClick=${() => change({ stop: true }, "Stopped")}>Stop</button>` : l.left > 0 && html`<button type="button" class="btn sm" onClick=${goOn}>Go on</button>`}
       <button type="button" class="btn sm quiet" onClick=${remove}>Delete the labels</button>`}</div>`
 }

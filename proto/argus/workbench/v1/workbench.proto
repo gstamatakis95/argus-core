@@ -1,0 +1,31 @@
+// Workbench: what the first screens show of all domains together. An answer is an object with what the screen shows.
+syntax = "proto3";
+
+package argus.workbench.v1;
+
+import "argus/common/v1/common.proto";
+import "google/protobuf/struct.proto";
+
+option go_package = "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/workbench/v1;workbenchv1";
+
+service WorkbenchService {
+  rpc GetOverview(GetOverviewRequest) returns (google.protobuf.Struct);
+  rpc GetMetrics(GetMetricsRequest) returns (google.protobuf.Struct);
+  rpc SearchAll(SearchAllRequest) returns (google.protobuf.Struct);
+  rpc ListHistory(ListHistoryRequest) returns (google.protobuf.Struct);
+  rpc ListLog(ListLogRequest) returns (argus.common.v1.Items);
+}
+
+message GetOverviewRequest { argus.common.v1.Scope scope = 1; }
+message GetMetricsRequest { argus.common.v1.Scope scope = 1; }
+message SearchAllRequest { argus.common.v1.Scope scope = 1; string q = 2; }
+message ListHistoryRequest {
+  argus.common.v1.Scope scope = 1;
+  string layer = 2;
+  bool humans_only = 3;
+  // The next_before of the page before this one. It is opaque: a place in the logs of the ontology and of the facts,
+  // read as one.
+  string before = 4;
+  int32 limit = 5;
+}
+message ListLogRequest { argus.common.v1.Scope scope = 1; int32 after = 2; int32 limit = 3; }

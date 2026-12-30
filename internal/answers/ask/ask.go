@@ -564,15 +564,16 @@ func endIDs(f Fact) map[string]bool {
 	return out
 }
 
-// The access actions of AskService: asking is ask.query, the starter questions are ontology.read and the tool list
-// is workspace.read. CallTool also needs the right of the tool it runs, which it asks for by itself.
+// The access actions of AskService: asking and the starter questions are ask.query, the tool list is
+// workspace.read. CallTool also needs the right of the tool it runs, which it asks for by itself.
 
 // init registers the actions of the service's procedures.
 func init() {
 	access.Register(map[string]string{
 		askv1connect.AskServiceAskProcedure:       access.AskQuery,
+		askv1connect.AskServiceFollowProcedure:    access.AskQuery,
 		askv1connect.AskServiceCallToolProcedure:  access.WorkspaceRead,
-		askv1connect.AskServiceSuggestProcedure:   access.OntologyRead,
+		askv1connect.AskServiceSuggestProcedure:   access.AskQuery,
 		askv1connect.AskServiceListToolsProcedure: access.WorkspaceRead,
 	})
 }
@@ -3128,9 +3129,9 @@ func axesOf(ctx context.Context, st *store.Store) (*Axes, error) {
 		nil
 }
 
-// The argus.ask.v1.AskService handler: each call is bound to its scope (the request's, else the call's). Ask
-// streams the plan, one event per read, the citations and the final answer, whose result_json is the whole answer
-// in the JSON shape of the REST API. The tools are the agent tools of the MCP server.
+// The argus.ask.v1.AskService handler: each call is bound to its scope (the request's, else the call's). Follow
+// streams how the question was read, one event per read, and the answer. The tools are the agent tools of the MCP
+// server.
 
 // Handler serves AskService over the search domain. Gen, when set, is the model writer, Loop runs Reflect, Infer
 // adds what follows by logic and Docs are the live documents.
@@ -3164,14 +3165,16 @@ func (h *Handler) bind(ctx context.Context, sc *commonv1.Scope) (context.Context
 	return ctx, &Asker{B: b, Gen: h.Gen, Loop: h.Loop, Infer: h.Infer, Docs: h.Docs}, nil
 }
 
-// requestOf reads an AskRequest.
-func requestOf(m *askv1.AskRequest) (Request, error) {
-	w := search.WhenOf(m.GetAt())
-	r := Request{Question: m.GetQuestion(), ValidAt: w.ValidAt, TxAt: w.TxAt, World: m.GetWorld(),
-		KnownAt: m.GetKnownAt(), CtxEntities: m.GetCtxEntities(), CtxProperties: m.GetCtxProperties(),
-		Models: m.GetModels(), Mode: "rules", Options: OptionsOf(m), BudgetUSD: m.GetLimits().GetBudgetUsd()}
-	if m.GetUseModel() {
-		r.Mode = "model"
+// requestOf reads an AskRequest, at the point in time that the call views.
+func requestOf(ctx context.Context, m *askv1.AskRequest) (Request, error) {
+	r := Request{Question: m.GetQuestion(), World: m.GetWorld(), KnownAt: m.GetKnownAt(),
+		CtxEntities: m.GetCtxEntities(), CtxProperties: m.GetCtxProperties(), Models: m.GetModels(),
+		Options: OptionsOf(m.GetInclude(), m.GetLimits(), m.GetRanking()), BudgetUSD: m.GetLimits().GetBudgetUsd()}
+	if p := store.ViewOf(ctx); p != nil {
+		r.ValidAt, r.TxAt = p.ValidAt, p.TxAt
+	}
+	if err := r.ReadMode(m.GetMode()); err != nil {
+		return r, err
 	}
 	var err error
 	r.Today, err = DayOf(m.GetToday())
@@ -3190,11 +3193,9 @@ func DayOf(today string) (time.Time, error) {
 	return d, nil
 }
 
-// OptionsOf reads the options of a request.
-func OptionsOf(m *askv1.AskRequest) Options {
-	l, k := m.GetLimits(), m.GetRanking()
-	o := Included(m.GetInclude())
-	o.Reflect = m.GetMode() == askv1.AnswerMode_ANSWER_MODE_REFLECT
+// OptionsOf reads the options of a question.
+func OptionsOf(in *askv1.Include, l *askv1.Limits, k *askv1.Ranking) Options {
+	o := Included(in)
 	o.MaxFacts, o.MaxPassages, o.Rounds = int(l.GetFacts()), int(l.GetPassages()), int(l.GetRounds())
 	o.EvidenceTokens, o.Tokens = int(l.GetEvidenceTokens()), int(l.GetTokens())
 	o.Recipe, o.Reranker = k.GetRecipe(), k.GetReranker()
@@ -3210,61 +3211,59 @@ func Included(in *askv1.Include) Options {
 		Documents: in.Documents, Pending: in.Pending, ReviewedOnly: in.ReviewedOnly, MinConfidence: in.MinConfidence}
 }
 
-// Ask answers a question and streams how, each step as soon as it is done.
-func (h *Handler) Ask(ctx context.Context, r *connect.Request[askv1.AskRequest],
+// Ask answers a question.
+func (h *Handler) Ask(ctx context.Context, r *connect.Request[askv1.AskRequest]) (*connect.Response[askv1.Answer],
+	error) {
+	return rpc.As[askv1.Answer](h.answer(ctx, r.Msg, Watch{}))
+}
+
+// answer answers a question, watched.
+func (h *Handler) answer(ctx context.Context, m *askv1.AskRequest, w Watch) (*Answer, error) {
+	ctx, a, err := h.bind(ctx, m.GetScope())
+	if err != nil {
+		return nil, err
+	}
+	req, err := requestOf(ctx, m)
+	if err != nil {
+		return nil, err
+	}
+	if err := kset.Validate(guidance.OfAnswer(m.GetGuidance())); err != nil {
+		return nil, fault.As(fault.ErrInvalid, err)
+	}
+	req.Watch = w
+	return a.Ask(guidance.ForAnswer(store.Live(ctx), m.GetGuidance()), req)
+}
+
+// Follow answers a question and streams how, each step as soon as it is done.
+func (h *Handler) Follow(ctx context.Context, r *connect.Request[askv1.AskRequest],
 	st *connect.ServerStream[askv1.AskEvent]) error {
-	ctx, a, err := h.bind(ctx, r.Msg.GetScope())
-	if err != nil {
-		return err
-	}
-	req, err := requestOf(r.Msg)
-	if err != nil {
-		return err
-	}
-	if err := kset.Validate(guidance.OfAnswer(r.Msg.GetGuidance())); err != nil {
-		return fault.As(fault.ErrInvalid, err)
-	}
-	ctx, stop := context.WithCancel(guidance.ForAnswer(ctx, r.Msg.GetGuidance()))
-	defer stop()
-	send := func(e *askv1.AskEvent) {
-		if err := st.Send(e); err != nil {
-			stop()
+	ctx, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
+	send := func(e *askv1.AskEvent, err error) {
+		if err == nil {
+			err = st.Send(e)
+		}
+		if err != nil {
+			stop(err)
 		}
 	}
-	req.Watch = Watch{
-		Plan: func(it Interpretation) { send(&askv1.AskEvent{E: &askv1.AskEvent_Plan{Plan: planOf(it)}}) },
+	out, err := h.answer(ctx, r.Msg, Watch{
+		Plan: func(it Interpretation) {
+			x, err := rpc.Message[askv1.Interpretation](it)
+			send(&askv1.AskEvent{E: &askv1.AskEvent_Reading{Reading: x}}, err)
+		},
 		Read: func(rd Read) {
-			b, _ := json.Marshal(rd)
-			send(&askv1.AskEvent{E: &askv1.AskEvent_Tool{Tool: string(b)}})
-		}}
-	out, err := a.Ask(ctx, req)
+			x, err := rpc.Message[structpb.Struct](rd)
+			send(&askv1.AskEvent{E: &askv1.AskEvent_Read{Read: x}}, err)
+		}})
 	if err != nil {
 		return err
 	}
-	return conclude(st, out)
-}
-
-// planOf says how a question was read.
-func planOf(it Interpretation) string {
-	return fmt.Sprintf("intent %s, world %s, knowledge %s", it.Intent, it.Valid.Label, it.Known.Label)
-}
-
-// conclude sends the citations and the final answer.
-func conclude(st *connect.ServerStream[askv1.AskEvent], out *Answer) error {
-	cs := citationsOf(out)
-	for _, c := range cs {
-		if err := st.Send(&askv1.AskEvent{E: &askv1.AskEvent_Citation{Citation: c}}); err != nil {
-			return err
-		}
-	}
-	b, err := json.Marshal(out)
-	if err != nil {
+	x, err := rpc.Message[askv1.Answer](out)
+	if err = cmp.Or(err, context.Cause(ctx)); err != nil {
 		return err
 	}
-	return st.Send(&askv1.AskEvent{E: &askv1.AskEvent_Final{Final: &askv1.Final{Answer: out.Answer, Citations: cs,
-		TimeReading: planOf(out.Interpretation), SpendUsd: out.CostUSD, Status: out.Status, Writer: out.Writer,
-		ResultJson: string(b), Statements: StatementsOf(out.Statements), Rounds: int32(out.Rounds), Model: out.Model,
-		WriterNote: out.WriterNote, InputTokens: int32(out.InputTokens), OutputTokens: int32(out.OutputTokens)}}})
+	return st.Send(&askv1.AskEvent{E: &askv1.AskEvent_Answer{Answer: x}})
 }
 
 // StatementsOf are statements as messages carry them.
@@ -3283,41 +3282,24 @@ func StatementsOf(in []Statement) []*askv1.Statement {
 	return list
 }
 
-// citationsOf are the citations of an answer, each with its first quote.
-func citationsOf(out *Answer) []*askv1.Citation {
-	var cs []*askv1.Citation
-	for _, c := range out.Citations {
-		pc := &askv1.Citation{Kind: c.Kind, Id: c.ID, N: int32(c.N), Text: c.Text}
-		if len(c.Evidence) > 0 {
-			q := c.Evidence[0]
-			pc.Quote = q.Quote
-			pc.Span = &commonv1.Span{DocId: q.DocID, Start: int32(q.Start), End: int32(q.End), Quote: q.Quote}
-		}
-		cs = append(cs, pc)
-	}
-	return cs
-}
-
-// Suggest writes starter questions that have an answer.
+// Suggest writes starter questions that have an answer, and says who can word it.
 func (h *Handler) Suggest(ctx context.Context, r *connect.Request[askv1.SuggestRequest]) (
 	*connect.Response[askv1.SuggestResponse], error) {
 	ctx, a, err := h.bind(ctx, r.Msg.GetScope())
 	if err != nil {
 		return nil, err
 	}
-	out, err := a.Suggestions(ctx)
+	res, err := rpc.As[askv1.SuggestResponse](a.Suggestions(ctx))
 	if err != nil {
 		return nil, err
 	}
-	var qs []string
-	for _, q := range out.Questions {
-		qs = append(qs, q.Q)
+	res.Msg.Recipes, res.Msg.Rerankers = search.Rankings()
+	if why := kset.WhyOff(ctx, "answer"); why != "" {
+		res.Msg.Writer = &askv1.Writer{Why: why + " Answers are written by rules from the facts, at no cost."}
+	} else {
+		res.Msg.Writer = &askv1.Writer{Available: true, Model: llmgateway.Resolve(ctx, "answer", nil).GetModel()}
 	}
-	b, err := json.Marshal(out)
-	if err != nil {
-		return nil, err
-	}
-	return connect.NewResponse(&askv1.SuggestResponse{Questions: qs, ResultJson: string(b)}), nil
+	return res, nil
 }
 
 // ListTools lists the agent tools with their input schemas.
@@ -4538,12 +4520,12 @@ func (o *Options) Choose(kinds []string, on bool) error {
 	return nil
 }
 
-// ReadMode sets who answers: rules, model (also claude), or reflect.
+// ReadMode sets who answers: rules, which is the standard, model or reflect.
 func (r *Request) ReadMode(mode string) error {
 	switch mode {
-	case "rules", "reflect":
+	case "", "rules", "reflect":
 		r.Mode, r.Reflect = "rules", mode == "reflect"
-	case "model", "claude":
+	case "model":
 		r.Mode = "model"
 	default:
 		return fault.Invalid("mode is rules, model or reflect")

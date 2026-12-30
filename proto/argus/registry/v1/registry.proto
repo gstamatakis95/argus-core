@@ -11,6 +11,7 @@ syntax = "proto3";
 package argus.registry.v1;
 
 import "argus/common/v1/common.proto";
+import "google/protobuf/struct.proto";
 
 option go_package = "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/registry/v1;registryv1";
 
@@ -26,6 +27,29 @@ service RegistryService {
   rpc Diff(DiffRequest) returns (DiffResponse);
   rpc Validate(ValidateRequest) returns (ValidateResponse);
   rpc Export(ExportRequest) returns (ExportResponse);
+}
+
+// The ontology as people work on it: with its review marks, who looks after what, drafts from plain words, and the
+// change sets to decide. An op is an object such as {"op": "rename", "target": "cls_...", "label": "Account"}. An answer
+// is an object with what a screen shows. RegistryService is for programs that read and change the ontology itself.
+service OntologyService {
+  rpc GetDocument(GetDocumentRequest) returns (google.protobuf.Struct);
+  rpc GetGraph(GetGraphRequest) returns (google.protobuf.Struct);
+  rpc GetPage(GetPageRequest) returns (google.protobuf.Struct);
+  rpc ListVersions(ListVersionsRequest) returns (argus.common.v1.Items);
+  rpc CompareVersions(CompareVersionsRequest) returns (google.protobuf.Struct);
+  rpc CheckOntology(CheckOntologyRequest) returns (google.protobuf.Struct);
+  rpc EditOntology(EditOntologyRequest) returns (google.protobuf.Struct);
+  rpc PinElement(PinElementRequest) returns (google.protobuf.Struct);
+  rpc CreateDraft(CreateDraftRequest) returns (google.protobuf.Struct);
+  rpc ApplyDraft(ApplyDraftRequest) returns (google.protobuf.Struct);
+  rpc ListChanges(ListChangesRequest) returns (argus.common.v1.Items);
+  rpc GetChange(GetChangeRequest) returns (google.protobuf.Struct);
+  rpc DecideChange(DecideChangeRequest) returns (google.protobuf.Struct);
+  rpc RevertChange(RevertChangeRequest) returns (google.protobuf.Struct);
+  rpc ListDuplicates(ListDuplicatesRequest) returns (google.protobuf.Struct);
+  rpc CompareElements(CompareElementsRequest) returns (google.protobuf.Struct);
+  rpc KeepApart(KeepApartRequest) returns (google.protobuf.Struct);
 }
 
 enum Status {
@@ -403,4 +427,48 @@ message ExportResponse {
   string filename = 1;
   string media_type = 2;
   bytes body = 3;
+}
+
+message GetDocumentRequest { argus.common.v1.Scope scope = 1; string version = 2; }
+message GetGraphRequest { argus.common.v1.Scope scope = 1; string version = 2; }
+message GetPageRequest { argus.common.v1.Scope scope = 1; string id = 2; }
+message ListVersionsRequest { argus.common.v1.Scope scope = 1; }
+message CompareVersionsRequest { argus.common.v1.Scope scope = 1; string from = 2; string to = 3; }
+message CheckOntologyRequest { argus.common.v1.Scope scope = 1; optional bool shacl = 2; }
+message EditOntologyRequest {
+  argus.common.v1.Scope scope = 1;
+  repeated google.protobuf.Struct ops = 2;
+  string rationale = 3;
+  string reviewer = 4;
+}
+message PinElementRequest { argus.common.v1.Scope scope = 1; string target = 2; string reviewer = 3; }
+message CreateDraftRequest { argus.common.v1.Scope scope = 1; string message = 2; string reviewer = 3; }
+message ApplyDraftRequest { argus.common.v1.Scope scope = 1; string id = 2; string reviewer = 3; }
+message ListChangesRequest { argus.common.v1.Scope scope = 1; }
+message GetChangeRequest { argus.common.v1.Scope scope = 1; string id = 2; }
+message DecideChangeRequest {
+  argus.common.v1.Scope scope = 1;
+  string id = 2;
+  bool accept_rest = 3;
+  repeated OpDecision decisions = 4;
+  string reviewer = 5;
+}
+message RevertChangeRequest { argus.common.v1.Scope scope = 1; string id = 2; string reviewer = 3; bool force = 4; }
+message ListDuplicatesRequest {
+  argus.common.v1.Scope scope = 1;
+  string of = 2;  // only the pairs of this class or property
+}
+message CompareElementsRequest {
+  argus.common.v1.Scope scope = 1;
+  string source = 2;  // the class or property that goes away
+  string target = 3;  // the one that stays
+}
+message KeepApartRequest { argus.common.v1.Scope scope = 1; string a = 2; string b = 3; string reviewer = 4; }
+message OpDecision {
+  string action = 1;
+  string note = 2;
+  google.protobuf.Struct op = 3;
+  string op_id = 4;
+  string reason = 5;
+  string merge_into = 6;  // with the action merge: the element that takes it over
 }

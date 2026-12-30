@@ -29,13 +29,10 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
-	knowledgev1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/knowledge/v1"
-	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/knowledge/v1/knowledgev1connect"
 	reasonerv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/reasoner/v1"
 	registryv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/registry/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/registry/v1/registryv1connect"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/dbtest"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rdf"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
@@ -637,44 +634,26 @@ func (cars) GetOntology(context.Context, *connect.Request[registryv1.GetOntology
 }
 
 // garage is a knowledge graph of one engine in one car.
-type garage struct {
-	knowledgev1connect.UnimplementedKnowledgeServiceHandler
-}
+type garage struct{}
 
-var garageEntities = []*knowledgev1.Entity{
-	{Id: "e_1", Name: "Engine 42", ClassIri: "c_engine"}, {Id: "e_2", Name: "Red car", ClassIri: "c_car"},
-	{Id: "e_3", Name: "Ann"},
-}
+var garageThings = []Thing{{ID: "e_1", Name: "Engine 42", Class: "c_engine"},
+	{ID: "e_2", Name: "Red car", Class: "c_car"}, {ID: "e_3", Name: "Ann"}}
 
-// GetEntity finds an entity by id.
-func (garage) GetEntity(_ context.Context, r *connect.Request[knowledgev1.GetEntityRequest]) (
-	*connect.Response[knowledgev1.EntityView], error) {
-	for _, e := range garageEntities {
-		if e.GetId() == r.Msg.GetId() {
-			return connect.NewResponse(&knowledgev1.EntityView{Entity: e}), nil
+// Things finds entities by id or by a part of their name.
+func (garage) Things(_ context.Context, _ scope.Scope, _ *commonv1.TimePoint, name string) ([]Thing, error) {
+	var out []Thing
+	for _, e := range garageThings {
+		if e.ID == name || strings.Contains(strings.ToLower(e.Name), strings.ToLower(name)) {
+			out = append(out, e)
 		}
 	}
-	return nil, fault.NotFound("no such entity")
+	return out, nil
 }
 
-// ListEntities finds entities by a part of their name.
-func (garage) ListEntities(_ context.Context, r *connect.Request[knowledgev1.ListEntitiesRequest]) (
-	*connect.Response[knowledgev1.ListEntitiesResponse], error) {
-	out := &knowledgev1.ListEntitiesResponse{}
-	for _, e := range garageEntities {
-		if strings.Contains(strings.ToLower(e.GetName()), strings.ToLower(r.Msg.GetQuery())) {
-			out.Entities = append(out.Entities, e)
-		}
-	}
-	return connect.NewResponse(out), nil
-}
-
-// Neighbours returns the whole graph.
-func (garage) Neighbours(context.Context, *connect.Request[knowledgev1.NeighboursRequest]) (
-	*connect.Response[knowledgev1.NeighboursResponse], error) {
-	return connect.NewResponse(&knowledgev1.NeighboursResponse{Entities: garageEntities, Edges: []*knowledgev1.Edge{
-		{From: "e_1", To: "e_2", PropertyIri: "p_comp", FactId: "f_1"},
-		{From: "e_2", To: "e_3", PropertyIri: "p_owned", FactId: "f_2"}}}), nil
+// Around returns the whole graph.
+func (garage) Around(context.Context, scope.Scope, *commonv1.TimePoint, string, int, int) ([]Thing, []Link, error) {
+	return garageThings, []Link{{ID: "f_1", From: "e_1", Property: "p_comp", To: "e_2"},
+		{ID: "f_2", From: "e_2", Property: "p_owned", To: "e_3"}}, nil
 }
 
 // newService opens a fresh schema.
@@ -2279,7 +2258,7 @@ const owlAsked = "http://example.org/asked/"
 
 // iri writes a name in functional syntax.
 func iri(name string) string {
-	if name == Thing || name == Nothing {
+	if name == OwlThing || name == Nothing {
 		return name
 	}
 	return "<" + name + ">"
@@ -2451,7 +2430,7 @@ func above(up map[string][]string, from string) map[string]bool {
 		}
 	}
 	delete(seen, from)
-	delete(seen, Thing)
+	delete(seen, OwlThing)
 	return seen
 }
 

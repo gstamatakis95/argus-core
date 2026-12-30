@@ -11,6 +11,7 @@ const { execFileSync, spawn } = require("child_process")
 const fs = require("fs")
 const os = require("os")
 const path = require("path")
+const { address } = require("../lib/calls.js")
 const clusters = require("./clusters.js")
 
 const ROOT = path.join(__dirname, "../../..")
@@ -52,9 +53,9 @@ async function visitor(browser, base) {
   page.setDefaultTimeout(15000)
   page.on("pageerror", e => console.log("     error on the page: " + e.message))
   let space = "default"
-  const call = async (address, body) => {
-    const r = await context.request.fetch(base + address, { method: body ? "POST" : "GET", data: body, headers: { "x-argus-namespace": space } })
-    if (!r.ok()) throw Error(`${address}: ${r.status()} ${await r.text()}`)
+  const call = async (name, body = {}) => {
+    const r = await context.request.post(base + address(name), { data: body, headers: { "x-argus-namespace": space } })
+    if (!r.ok()) throw Error(`${name}: ${r.status()} ${await r.text()}`)
     return r.json()
   }
   // Waits until everything is loaded, the messages are gone and the pointer is out of the way.
@@ -81,7 +82,7 @@ async function visitor(browser, base) {
 // Each picture that is set up here: brings the page to where it shows the picture, and gives the part to take when it is
 // not all of the window.
 const button = (page, name) => page.getByRole("button", { name, exact: true }).first()
-const thing = async (call, name) => (await call(`/ui/entities?q=${encodeURIComponent(name)}`)).items.find(e => e.name === name).id
+const thing = async (call, name) => (await call("KnowledgeService/ListEntities", { q: name })).items.find(e => e.name === name).id
 // One part of a screen, with some room around it.
 const framed = async (page, selector) => {
   await page.addStyleTag({ content: `${selector} { padding: 16px !important; background: var(--sheet, #fff) }` })
@@ -108,7 +109,7 @@ const SCENES = {
   },
   "timeline/changelog": async ({ page, open, call }) => {
     const id = await thing(call, "Artemis II")
-    const fact = (await call("/ui/facts?limit=100&q=" + encodeURIComponent("launch date"))).items.find(f => f.subject.id === id)
+    const fact = (await call("KnowledgeService/ListFacts", { limit: 100, q: "launch date" })).items.find(f => f.subject.id === id)
     await page.setViewportSize({ width: 960, height: 2000 })
     await open("item/fact/" + fact.id)
     await page.addStyleTag({ content: ".clog li:nth-child(n+6) { display: none }" })   // the newest are enough
@@ -144,7 +145,7 @@ const SCENES = {
     await calm()
     return page.locator(".guide-body")
   },
-  "drop/spreadsheet": async ({ open, call }) => open("sources/" + (await call("/ui/documents")).items.find(d => d.title === "nasa facilities").id),
+  "drop/spreadsheet": async ({ open, call }) => open("sources/" + (await call("SourcesService/ListSources")).items.find(d => d.title === "nasa facilities").id),
   "livedocs/01-a-document": async ({ page, open, calm }) => {
     await page.setViewportSize({ width: 1440, height: 1000 })
     await open("live")
@@ -207,7 +208,7 @@ async function scenes(at, browser, names) {
   let sample
   while (!sample || sample.state !== "ready") {
     await page.waitForTimeout(500)
-    sample = (await call("/ui/samples")).samples.find(s => s.id === "artemis")
+    sample = (await call("NamespacesService/ListSamples")).samples.find(s => s.id === "artemis")
   }
   await enter(sample.namespace)
   await page.reload()

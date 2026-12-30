@@ -66,28 +66,28 @@
 <picture><source media="(max-width: 1199px)" srcset="../diagrams/ask-options-phone.svg">
 <img src="../diagrams/ask-options.svg" alt="A question alone is enough. Five groups of options can be added: who answers, what the answer may rest on, how much, how searches rank, and which time."></picture>
 <table>
-<thead><tr><th>Option</th><th><code>GET /ask</code></th><th>gRPC <code>AskRequest</code></th><th>Without it</th></tr></thead>
+<thead><tr><th>Option</th><th>Field of <code>AskRequest</code></th><th>Without it</th></tr></thead>
 <tbody>
-<tr><td>Who answers</td><td><code>mode</code>: <code>rules</code>, <code>model</code>, <code>reflect</code></td><td><code>use_model</code>, or <code>mode</code> for Reflect</td><td><code>rules</code></td></tr>
-<tr><td><a href="guidance.html#for-one-question">How the answer reads</a></td><td><code>guidance</code>, <code>guidance_replace</code></td><td><code>guidance</code></td><td>the namespace's guidance</td></tr>
-<tr><td>Sources to add or leave out</td><td><code>include</code>, <code>exclude</code>: lists of <code>facts</code>, <code>passages</code>, <code>summaries</code>, <code>inferred</code>, <code>pending</code>, <code>documents</code></td><td><code>include</code></td><td>facts, held ones too. Passages when a model answers or no fact does. Reflect uses all, <a href="live-documents.html">live documents</a> too</td></tr>
-<tr><td>Only facts a person reviewed</td><td><code>reviewed_only</code></td><td><code>include.reviewed_only</code></td><td>all</td></tr>
-<tr><td>Lowest confidence</td><td><code>min_confidence</code></td><td><code>include.min_confidence</code></td><td>0</td></tr>
-<tr><td>Most facts</td><td><code>max_facts</code>, up to 200</td><td><code>limits.facts</code></td><td>8 listed, 15 more for a model, 20 a search in Reflect</td></tr>
-<tr><td>Most passages</td><td><code>max_passages</code>, up to 100</td><td><code>limits.passages</code></td><td>3 listed, <code>ask.passages</code> for a model (10), 8 a search in Reflect</td></tr>
-<tr><td>Token budget of the question</td><td><code>max_tokens</code></td><td><code>limits.tokens</code></td><td>no limit</td></tr>
-<tr><td>Most tokens of sources</td><td><code>evidence_tokens</code></td><td><code>limits.evidence_tokens</code></td><td>24,000 in Reflect</td></tr>
-<tr><td>Most rounds of Reflect</td><td><code>rounds</code>, up to 20</td><td><code>limits.rounds</code></td><td>6</td></tr>
-<tr><td>Most dollars for Reflect</td><td><code>budget_usd</code></td><td><code>limits.budget_usd</code></td><td>the limits of the <a href="llm-gateway.html">LLM Gateway</a></td></tr>
-<tr><td>Ranking</td><td><code>recipe</code>, <code>reranker</code></td><td><code>ranking</code></td><td>the settings</td></tr>
-<tr><td>Day in the world</td><td><code>world</code></td><td><code>world</code></td><td>read from the question</td></tr>
-<tr><td>Moment of knowledge</td><td><code>known</code></td><td><code>known_at</code></td><td>read from the question</td></tr>
-<tr><td>What counts as today</td><td><code>today</code></td><td><code>today</code></td><td>today</td></tr>
+<tr><td>Who answers</td><td><code>mode</code>: <code>rules</code>, <code>model</code>, <code>reflect</code></td><td><code>rules</code></td></tr>
+<tr><td><a href="guidance.html#for-one-question">How the answer reads</a></td><td><code>guidance</code></td><td>the namespace's guidance</td></tr>
+<tr><td>Sources to add or leave out</td><td><code>include</code>, with true or false for <code>facts</code>, <code>passages</code>, <code>summaries</code>, <code>inferred</code>, <code>pending</code>, <code>documents</code></td><td>facts, held ones too. Passages when a model answers or no fact does. Reflect uses all, <a href="live-documents.html">live documents</a> too</td></tr>
+<tr><td>Only facts a person reviewed</td><td><code>include.reviewed_only</code></td><td>all</td></tr>
+<tr><td>Lowest confidence</td><td><code>include.min_confidence</code></td><td>0</td></tr>
+<tr><td>Most facts</td><td><code>limits.facts</code>, up to 200</td><td>8 listed, 15 more for a model, 20 a search in Reflect</td></tr>
+<tr><td>Most passages</td><td><code>limits.passages</code>, up to 100</td><td>3 listed, <code>ask.passages</code> for a model (10), 8 a search in Reflect</td></tr>
+<tr><td>Token budget of the question</td><td><code>limits.tokens</code></td><td>no limit</td></tr>
+<tr><td>Most tokens of sources</td><td><code>limits.evidence_tokens</code></td><td>24,000 in Reflect</td></tr>
+<tr><td>Most rounds of Reflect</td><td><code>limits.rounds</code>, up to 20</td><td>6</td></tr>
+<tr><td>Most dollars for Reflect</td><td><code>limits.budget_usd</code></td><td>the limits of the <a href="llm-gateway.html">LLM Gateway</a></td></tr>
+<tr><td>Ranking</td><td><code>ranking.recipe</code>, <code>ranking.reranker</code></td><td>the settings</td></tr>
+<tr><td>Day in the world</td><td><code>world</code></td><td>read from the question</td></tr>
+<tr><td>Moment of knowledge</td><td><code>known_at</code></td><td>read from the question</td></tr>
+<tr><td>What counts as today</td><td><code>today</code></td><td>today</td></tr>
 </tbody>
 </table>
 
 <h3 id="a-token-budget">A token budget</h3>
-<p><code>max_tokens</code> limits what the model that answers may use for one question: all it reads and writes, in every round. It works for a model and for Reflect. Rules use no tokens.</p>
+<p><code>limits.tokens</code> limits what the model that answers may use for one question: all it reads and writes, in every round. It works for a model and for Reflect. Rules use no tokens.</p>
 <ul>
 <li>Fewer sources are shown to the model and it searches less, so that the prompt and the answer fit too. In Reflect a third of the budget goes to sources, because each round reads them again.</li>
 <li>Reflect stops searching while there is still room for an answer.</li>
@@ -95,10 +95,10 @@
 </ul>
 <p>Tokens are estimated before each call, so the total can end up a little over. The answer says how many were used. A model that ranks search results, or turns the question into a vector, is not counted.</p>
 <p>A budget in dollars can be passed by a little too: the cost of a round is known only after it. Argus stops when another round like the last one would go over.</p>
-<pre><code class="language-bash">curl -u admin:admin -G localhost:8080/ask --data-urlencode "q=What do we know about Globex?" \
-  -d mode=reflect -d exclude=pending -d known=2026-04-01
+<pre><code class="language-bash">curl -u admin:admin localhost:8080/argus.ask.v1.AskService/Ask -H 'content-type: application/json' \
+  -d '{"question": "What do we know about Globex?", "mode": "reflect", "include": {"pending": false}, "known_at": "2026-04-01"}'
 </code></pre>
-<p>Over gRPC, <code>argus.ask.v1.AskService/Ask</code> streams each step while it runs. The last message has the answer, its statements, the model, the tokens and the cost. Agents get the same over MCP: <code>ask_graph</code> takes the choice of sources, and the operation <code>ask_question</code> takes all of them.</p>
+<p><code>Follow</code> takes the same and streams each step while it runs. The last message has the answer. Agents get the same over MCP: <code>ask_graph</code> takes the choice of sources, and the operation <code>ask_question</code> takes all of them.</p>
 
 <h2 id="changing-how-results-are-ranked">Changing how results are ranked</h2>
 <p>A <strong>recipe</strong> says how to search: which methods (words, meaning, distance in the graph), what to search, how to combine the lists, and how far to follow links. Recipes are plain Go values with a name. A namespace picks one in its settings, and a request can pick another. Each result says why it ranked where it did. A passage from the middle of a long table has the row that names its columns in <code>table_header</code>.</p>

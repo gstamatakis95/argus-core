@@ -48,17 +48,8 @@ const (
 	// IngestServiceGetDocumentProcedure is the fully-qualified name of the IngestService's GetDocument
 	// RPC.
 	IngestServiceGetDocumentProcedure = "/argus.ingest.v1.IngestService/GetDocument"
-	// IngestServiceListDocumentsProcedure is the fully-qualified name of the IngestService's
-	// ListDocuments RPC.
-	IngestServiceListDocumentsProcedure = "/argus.ingest.v1.IngestService/ListDocuments"
 	// IngestServiceSearchProcedure is the fully-qualified name of the IngestService's Search RPC.
 	IngestServiceSearchProcedure = "/argus.ingest.v1.IngestService/Search"
-	// IngestServiceDeleteDocumentProcedure is the fully-qualified name of the IngestService's
-	// DeleteDocument RPC.
-	IngestServiceDeleteDocumentProcedure = "/argus.ingest.v1.IngestService/DeleteDocument"
-	// IngestServiceListUploadsProcedure is the fully-qualified name of the IngestService's ListUploads
-	// RPC.
-	IngestServiceListUploadsProcedure = "/argus.ingest.v1.IngestService/ListUploads"
 	// IngestServiceWatchProcedure is the fully-qualified name of the IngestService's Watch RPC.
 	IngestServiceWatchProcedure = "/argus.ingest.v1.IngestService/Watch"
 )
@@ -67,12 +58,9 @@ const (
 type IngestServiceClient interface {
 	Upload(context.Context) *connect.ClientStreamForClient[v1.UploadChunk, v1.UploadResponse]
 	Parse(context.Context, *connect.Request[v1.ParseRequest]) (*connect.Response[v1.ParseResponse], error)
-	PutDocument(context.Context, *connect.Request[v1.PutDocumentRequest]) (*connect.Response[v1.Document], error)
+	PutDocument(context.Context, *connect.Request[v1.PutDocumentRequest]) (*connect.Response[v1.PutDocumentResponse], error)
 	GetDocument(context.Context, *connect.Request[v1.GetDocumentRequest]) (*connect.Response[v1.Document], error)
-	ListDocuments(context.Context, *connect.Request[v1.ListDocumentsRequest]) (*connect.Response[v1.ListDocumentsResponse], error)
 	Search(context.Context, *connect.Request[v1.SearchRequest]) (*connect.Response[v1.SearchResponse], error)
-	DeleteDocument(context.Context, *connect.Request[v1.DeleteDocumentRequest]) (*connect.Response[v1.DeleteDocumentResponse], error)
-	ListUploads(context.Context, *connect.Request[v1.ListUploadsRequest]) (*connect.Response[v1.ListUploadsResponse], error)
 	Watch(context.Context, *connect.Request[v1.WatchRequest]) (*connect.ServerStreamForClient[v1.DocumentEvent], error)
 }
 
@@ -99,7 +87,7 @@ func NewIngestServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(ingestServiceMethods.ByName("Parse")),
 			connect.WithClientOptions(opts...),
 		),
-		putDocument: connect.NewClient[v1.PutDocumentRequest, v1.Document](
+		putDocument: connect.NewClient[v1.PutDocumentRequest, v1.PutDocumentResponse](
 			httpClient,
 			baseURL+IngestServicePutDocumentProcedure,
 			connect.WithSchema(ingestServiceMethods.ByName("PutDocument")),
@@ -111,28 +99,10 @@ func NewIngestServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(ingestServiceMethods.ByName("GetDocument")),
 			connect.WithClientOptions(opts...),
 		),
-		listDocuments: connect.NewClient[v1.ListDocumentsRequest, v1.ListDocumentsResponse](
-			httpClient,
-			baseURL+IngestServiceListDocumentsProcedure,
-			connect.WithSchema(ingestServiceMethods.ByName("ListDocuments")),
-			connect.WithClientOptions(opts...),
-		),
 		search: connect.NewClient[v1.SearchRequest, v1.SearchResponse](
 			httpClient,
 			baseURL+IngestServiceSearchProcedure,
 			connect.WithSchema(ingestServiceMethods.ByName("Search")),
-			connect.WithClientOptions(opts...),
-		),
-		deleteDocument: connect.NewClient[v1.DeleteDocumentRequest, v1.DeleteDocumentResponse](
-			httpClient,
-			baseURL+IngestServiceDeleteDocumentProcedure,
-			connect.WithSchema(ingestServiceMethods.ByName("DeleteDocument")),
-			connect.WithClientOptions(opts...),
-		),
-		listUploads: connect.NewClient[v1.ListUploadsRequest, v1.ListUploadsResponse](
-			httpClient,
-			baseURL+IngestServiceListUploadsProcedure,
-			connect.WithSchema(ingestServiceMethods.ByName("ListUploads")),
 			connect.WithClientOptions(opts...),
 		),
 		watch: connect.NewClient[v1.WatchRequest, v1.DocumentEvent](
@@ -146,15 +116,12 @@ func NewIngestServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 
 // ingestServiceClient implements IngestServiceClient.
 type ingestServiceClient struct {
-	upload         *connect.Client[v1.UploadChunk, v1.UploadResponse]
-	parse          *connect.Client[v1.ParseRequest, v1.ParseResponse]
-	putDocument    *connect.Client[v1.PutDocumentRequest, v1.Document]
-	getDocument    *connect.Client[v1.GetDocumentRequest, v1.Document]
-	listDocuments  *connect.Client[v1.ListDocumentsRequest, v1.ListDocumentsResponse]
-	search         *connect.Client[v1.SearchRequest, v1.SearchResponse]
-	deleteDocument *connect.Client[v1.DeleteDocumentRequest, v1.DeleteDocumentResponse]
-	listUploads    *connect.Client[v1.ListUploadsRequest, v1.ListUploadsResponse]
-	watch          *connect.Client[v1.WatchRequest, v1.DocumentEvent]
+	upload      *connect.Client[v1.UploadChunk, v1.UploadResponse]
+	parse       *connect.Client[v1.ParseRequest, v1.ParseResponse]
+	putDocument *connect.Client[v1.PutDocumentRequest, v1.PutDocumentResponse]
+	getDocument *connect.Client[v1.GetDocumentRequest, v1.Document]
+	search      *connect.Client[v1.SearchRequest, v1.SearchResponse]
+	watch       *connect.Client[v1.WatchRequest, v1.DocumentEvent]
 }
 
 // Upload calls argus.ingest.v1.IngestService.Upload.
@@ -168,7 +135,7 @@ func (c *ingestServiceClient) Parse(ctx context.Context, req *connect.Request[v1
 }
 
 // PutDocument calls argus.ingest.v1.IngestService.PutDocument.
-func (c *ingestServiceClient) PutDocument(ctx context.Context, req *connect.Request[v1.PutDocumentRequest]) (*connect.Response[v1.Document], error) {
+func (c *ingestServiceClient) PutDocument(ctx context.Context, req *connect.Request[v1.PutDocumentRequest]) (*connect.Response[v1.PutDocumentResponse], error) {
 	return c.putDocument.CallUnary(ctx, req)
 }
 
@@ -177,24 +144,9 @@ func (c *ingestServiceClient) GetDocument(ctx context.Context, req *connect.Requ
 	return c.getDocument.CallUnary(ctx, req)
 }
 
-// ListDocuments calls argus.ingest.v1.IngestService.ListDocuments.
-func (c *ingestServiceClient) ListDocuments(ctx context.Context, req *connect.Request[v1.ListDocumentsRequest]) (*connect.Response[v1.ListDocumentsResponse], error) {
-	return c.listDocuments.CallUnary(ctx, req)
-}
-
 // Search calls argus.ingest.v1.IngestService.Search.
 func (c *ingestServiceClient) Search(ctx context.Context, req *connect.Request[v1.SearchRequest]) (*connect.Response[v1.SearchResponse], error) {
 	return c.search.CallUnary(ctx, req)
-}
-
-// DeleteDocument calls argus.ingest.v1.IngestService.DeleteDocument.
-func (c *ingestServiceClient) DeleteDocument(ctx context.Context, req *connect.Request[v1.DeleteDocumentRequest]) (*connect.Response[v1.DeleteDocumentResponse], error) {
-	return c.deleteDocument.CallUnary(ctx, req)
-}
-
-// ListUploads calls argus.ingest.v1.IngestService.ListUploads.
-func (c *ingestServiceClient) ListUploads(ctx context.Context, req *connect.Request[v1.ListUploadsRequest]) (*connect.Response[v1.ListUploadsResponse], error) {
-	return c.listUploads.CallUnary(ctx, req)
 }
 
 // Watch calls argus.ingest.v1.IngestService.Watch.
@@ -206,12 +158,9 @@ func (c *ingestServiceClient) Watch(ctx context.Context, req *connect.Request[v1
 type IngestServiceHandler interface {
 	Upload(context.Context, *connect.ClientStream[v1.UploadChunk]) (*connect.Response[v1.UploadResponse], error)
 	Parse(context.Context, *connect.Request[v1.ParseRequest]) (*connect.Response[v1.ParseResponse], error)
-	PutDocument(context.Context, *connect.Request[v1.PutDocumentRequest]) (*connect.Response[v1.Document], error)
+	PutDocument(context.Context, *connect.Request[v1.PutDocumentRequest]) (*connect.Response[v1.PutDocumentResponse], error)
 	GetDocument(context.Context, *connect.Request[v1.GetDocumentRequest]) (*connect.Response[v1.Document], error)
-	ListDocuments(context.Context, *connect.Request[v1.ListDocumentsRequest]) (*connect.Response[v1.ListDocumentsResponse], error)
 	Search(context.Context, *connect.Request[v1.SearchRequest]) (*connect.Response[v1.SearchResponse], error)
-	DeleteDocument(context.Context, *connect.Request[v1.DeleteDocumentRequest]) (*connect.Response[v1.DeleteDocumentResponse], error)
-	ListUploads(context.Context, *connect.Request[v1.ListUploadsRequest]) (*connect.Response[v1.ListUploadsResponse], error)
 	Watch(context.Context, *connect.Request[v1.WatchRequest], *connect.ServerStream[v1.DocumentEvent]) error
 }
 
@@ -246,28 +195,10 @@ func NewIngestServiceHandler(svc IngestServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(ingestServiceMethods.ByName("GetDocument")),
 		connect.WithHandlerOptions(opts...),
 	)
-	ingestServiceListDocumentsHandler := connect.NewUnaryHandler(
-		IngestServiceListDocumentsProcedure,
-		svc.ListDocuments,
-		connect.WithSchema(ingestServiceMethods.ByName("ListDocuments")),
-		connect.WithHandlerOptions(opts...),
-	)
 	ingestServiceSearchHandler := connect.NewUnaryHandler(
 		IngestServiceSearchProcedure,
 		svc.Search,
 		connect.WithSchema(ingestServiceMethods.ByName("Search")),
-		connect.WithHandlerOptions(opts...),
-	)
-	ingestServiceDeleteDocumentHandler := connect.NewUnaryHandler(
-		IngestServiceDeleteDocumentProcedure,
-		svc.DeleteDocument,
-		connect.WithSchema(ingestServiceMethods.ByName("DeleteDocument")),
-		connect.WithHandlerOptions(opts...),
-	)
-	ingestServiceListUploadsHandler := connect.NewUnaryHandler(
-		IngestServiceListUploadsProcedure,
-		svc.ListUploads,
-		connect.WithSchema(ingestServiceMethods.ByName("ListUploads")),
 		connect.WithHandlerOptions(opts...),
 	)
 	ingestServiceWatchHandler := connect.NewServerStreamHandler(
@@ -286,14 +217,8 @@ func NewIngestServiceHandler(svc IngestServiceHandler, opts ...connect.HandlerOp
 			ingestServicePutDocumentHandler.ServeHTTP(w, r)
 		case IngestServiceGetDocumentProcedure:
 			ingestServiceGetDocumentHandler.ServeHTTP(w, r)
-		case IngestServiceListDocumentsProcedure:
-			ingestServiceListDocumentsHandler.ServeHTTP(w, r)
 		case IngestServiceSearchProcedure:
 			ingestServiceSearchHandler.ServeHTTP(w, r)
-		case IngestServiceDeleteDocumentProcedure:
-			ingestServiceDeleteDocumentHandler.ServeHTTP(w, r)
-		case IngestServiceListUploadsProcedure:
-			ingestServiceListUploadsHandler.ServeHTTP(w, r)
 		case IngestServiceWatchProcedure:
 			ingestServiceWatchHandler.ServeHTTP(w, r)
 		default:
@@ -313,7 +238,7 @@ func (UnimplementedIngestServiceHandler) Parse(context.Context, *connect.Request
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.ingest.v1.IngestService.Parse is not implemented"))
 }
 
-func (UnimplementedIngestServiceHandler) PutDocument(context.Context, *connect.Request[v1.PutDocumentRequest]) (*connect.Response[v1.Document], error) {
+func (UnimplementedIngestServiceHandler) PutDocument(context.Context, *connect.Request[v1.PutDocumentRequest]) (*connect.Response[v1.PutDocumentResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.ingest.v1.IngestService.PutDocument is not implemented"))
 }
 
@@ -321,20 +246,8 @@ func (UnimplementedIngestServiceHandler) GetDocument(context.Context, *connect.R
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.ingest.v1.IngestService.GetDocument is not implemented"))
 }
 
-func (UnimplementedIngestServiceHandler) ListDocuments(context.Context, *connect.Request[v1.ListDocumentsRequest]) (*connect.Response[v1.ListDocumentsResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.ingest.v1.IngestService.ListDocuments is not implemented"))
-}
-
 func (UnimplementedIngestServiceHandler) Search(context.Context, *connect.Request[v1.SearchRequest]) (*connect.Response[v1.SearchResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.ingest.v1.IngestService.Search is not implemented"))
-}
-
-func (UnimplementedIngestServiceHandler) DeleteDocument(context.Context, *connect.Request[v1.DeleteDocumentRequest]) (*connect.Response[v1.DeleteDocumentResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.ingest.v1.IngestService.DeleteDocument is not implemented"))
-}
-
-func (UnimplementedIngestServiceHandler) ListUploads(context.Context, *connect.Request[v1.ListUploadsRequest]) (*connect.Response[v1.ListUploadsResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.ingest.v1.IngestService.ListUploads is not implemented"))
 }
 
 func (UnimplementedIngestServiceHandler) Watch(context.Context, *connect.Request[v1.WatchRequest], *connect.ServerStream[v1.DocumentEvent]) error {

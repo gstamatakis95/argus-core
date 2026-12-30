@@ -420,14 +420,15 @@ func (d *Domains) openAlerts(ctx context.Context, o Options) error {
 	return nil
 }
 
-// openReasoner opens the reasoner, which asks the registry and the knowledge domain through their services.
+// openReasoner opens the reasoner, which asks the registry through its service and the knowledge
+// domain through its port.
 func (d *Domains) openReasoner(ctx context.Context, o Options) error {
 	x, err := d.migrated(ctx, o.URL, reasoner.Schema, reasoner.Migrations())
 	if err != nil {
 		return err
 	}
 	d.Reasoner = &reasoner.Service{Store: &reasoner.Store{DB: x}, Registry: d.Registry,
-		Knowledge: &knowledge.Handler{K: d.Knowledge}}
+		Knowledge: graph{d}}
 	return nil
 }
 
@@ -921,7 +922,7 @@ func (d *Domains) undoOntology(ctx context.Context, c *AgentChange, by string, f
 }
 
 // The answer tests over the other domains: questions are asked the way the Ask screen asks them, queries run over the
-// same graph as POST /temporal/sparql, and answers are graded through the LLM Gateway.
+// same graph as RunSparql, and answers are graded through the LLM Gateway.
 
 // openAnswerTests opens the answer tests over Ask, the graph and the LLM Gateway.
 func (d *Domains) openAnswerTests(ctx context.Context, o Options) error {
@@ -1003,8 +1004,9 @@ func (testAnswerer) Check(o *pb.AskOptions) error {
 
 // optionsOf reads the options of a run as Ask reads those of a question.
 func optionsOf(o *pb.AskOptions) ask.Options {
-	return ask.OptionsOf(&askv1.AskRequest{Mode: o.GetMode(), Include: o.GetInclude(), Limits: o.GetLimits(),
-		Ranking: o.GetRanking()})
+	out := ask.OptionsOf(o.GetInclude(), o.GetLimits(), o.GetRanking())
+	out.Reflect = o.GetMode() == askv1.AnswerMode_ANSWER_MODE_REFLECT
+	return out
 }
 
 // replyOf is the part of an answer a test keeps, with every document its citations rest on.
@@ -3491,6 +3493,72 @@ func (l logic) Inferred(ctx context.Context, entityID string, at bitemporal.Poin
 	return out, nil
 }
 
+// graph is the reasoner's port to the entities and the facts between them.
+type graph struct {
+	d *Domains
+}
+
+// at binds the knowledge domain to a scope, and a context to a point in time.
+func (g graph) at(ctx context.Context, sc scope.Scope, at *commonv1.TimePoint) (*knowledge.Knowledge, context.Context,
+	error) {
+	k, err := g.d.Knowledge.For(ctx, sc)
+	return k, store.WithView(ctx, registry.Point(at)), err
+}
+
+// thing is an entity as the reasoner reads it.
+func thing(e store.Row) reasoner.Thing {
+	return reasoner.Thing{ID: store.Str(e, "id"), Name: store.Str(e, "name"), Class: store.Str(e, "class_id"),
+		Aliases: store.Strings(e, "aliases")}
+}
+
+// Things is the entity with an id, else those whose name or alias contains the text.
+func (g graph) Things(ctx context.Context, sc scope.Scope, at *commonv1.TimePoint, name string) ([]reasoner.Thing,
+	error) {
+	k, ctx, err := g.at(ctx, sc, at)
+	if err != nil {
+		return nil, err
+	}
+	e, err := k.Entity(ctx, name)
+	if err != nil {
+		return nil, err
+	}
+	if e != nil {
+		return []reasoner.Thing{thing(e)}, nil
+	}
+	rows, err := k.Store().Rows(ctx, knowledge.Entities, store.Query{Where: expr.Ne("status", "merged")})
+	if err != nil {
+		return nil, err
+	}
+	var out []reasoner.Thing
+	for _, r := range rows {
+		x := thing(r)
+		if slices.ContainsFunc(append([]string{x.Name}, x.Aliases...), func(s string) bool {
+			return strings.Contains(strings.ToLower(s), strings.ToLower(strings.TrimSpace(name)))
+		}) {
+			out = append(out, x)
+		}
+	}
+	return out, nil
+}
+
+// Around are the entities around one and the facts between them.
+func (g graph) Around(ctx context.Context, sc scope.Scope, at *commonv1.TimePoint, id string, depth, limit int) (
+	[]reasoner.Thing, []reasoner.Link, error) {
+	k, ctx, err := g.at(ctx, sc, at)
+	if err != nil {
+		return nil, nil, err
+	}
+	rows, edges, err := k.Neighbours(ctx, id, depth, limit)
+	things, links := make([]reasoner.Thing, len(rows)), make([]reasoner.Link, len(edges))
+	for i, r := range rows {
+		things[i] = thing(r)
+	}
+	for i, e := range edges {
+		links[i] = reasoner.Link{ID: e.FactID, From: e.From, Property: e.PropertyID, To: e.To, Status: e.Status}
+	}
+	return things, links, err
+}
+
 // sourceText is review's Sources port over the document store.
 type sourceText struct {
 	d *Domains
@@ -4087,14 +4155,13 @@ func (d *Domains) Mounts() []rpc.Mount {
 			return knowledgev1connect.NewKnowledgeServiceHandler(&knowledge.Handler{K: d.Knowledge}, opts...)
 		},
 		d.Extraction.Mount(),
-		(&review.Handler{R: d.Review}).Mount(),
 		(&search.Handler{S: d.Search}).Mount,
 		(&ask.Handler{S: d.Search, Gen: d.Gen, Loop: d.loop(), Infer: logic{d: d}, Docs: writings{d},
 			Extra: d.toolsets()}).Mount,
 		func(opts ...connect.HandlerOption) (string, http.Handler) {
 			return alertsv1connect.NewAlertsServiceHandler(&alerts.Handler{A: d.Alerts}, opts...)
 		},
-		align.NewService(d.Aligner).Mount(),
+		(&align.Service{Al: d.Aligner, Edits: takenOver{d}}).Mount(),
 		d.Reasoner.Mount(),
 		(&namespaces.Handler{S: d.Namespaces}).Mount,
 		func(opts ...connect.HandlerOption) (string, http.Handler) {
@@ -4121,6 +4188,33 @@ func maxDocument() int {
 	st := kset.Defaults()
 	kset.Merge(st, kset.Current().Deployment, kset.LayerDeployment, nil)
 	return max(rpc.MaxMessage, besideFile+2*int(st.GetUploads().GetMaxMb())<<20)
+}
+
+// How the align domain changes the ontology when a person takes parts of a standard over.
+
+// takenOver is align.Edits over the review domain.
+type takenOver struct{ *Domains }
+
+// Edit applies ops as a person's.
+func (t takenOver) Edit(ctx context.Context, ops []registry.Op, by, why string) (string, []string, []align.Refused,
+	error) {
+	r, err := t.ReviewIn(ctx)
+	if err != nil {
+		return "", nil, nil, err
+	}
+	res, err := r.HumanOps(ctx, ops, by, why)
+	if err != nil {
+		return "", nil, nil, err
+	}
+	var added []string
+	for _, op := range res.Result.Applied {
+		added = append(added, store.Str(op, "id"))
+	}
+	failed := make([]align.Refused, len(res.Failed))
+	for i, f := range res.Failed {
+		failed[i] = align.Refused(f)
+	}
+	return res.ChangesetID, added, failed, nil
 }
 
 // Taxonomies over the other domains: the documents come from the document store, texts are compared with the algorithms

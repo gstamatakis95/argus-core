@@ -54,7 +54,7 @@ type SearchServiceClient interface {
 	Search(context.Context, *connect.Request[v1.SearchRequest]) (*connect.Response[v1.SearchResponse], error)
 	Similar(context.Context, *connect.Request[v1.SimilarRequest]) (*connect.Response[v1.SearchResponse], error)
 	Status(context.Context, *connect.Request[v1.StatusRequest]) (*connect.Response[v1.StatusResponse], error)
-	Reindex(context.Context, *connect.Request[v1.ReindexRequest]) (*connect.Response[v1.StatusResponse], error)
+	Reindex(context.Context, *connect.Request[v1.ReindexRequest]) (*connect.Response[v1.ReindexResponse], error)
 	Embed(context.Context, *connect.Request[v1.EmbedRequest]) (*connect.Response[v1.EmbedResponse], error)
 }
 
@@ -87,7 +87,7 @@ func NewSearchServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(searchServiceMethods.ByName("Status")),
 			connect.WithClientOptions(opts...),
 		),
-		reindex: connect.NewClient[v1.ReindexRequest, v1.StatusResponse](
+		reindex: connect.NewClient[v1.ReindexRequest, v1.ReindexResponse](
 			httpClient,
 			baseURL+SearchServiceReindexProcedure,
 			connect.WithSchema(searchServiceMethods.ByName("Reindex")),
@@ -107,7 +107,7 @@ type searchServiceClient struct {
 	search  *connect.Client[v1.SearchRequest, v1.SearchResponse]
 	similar *connect.Client[v1.SimilarRequest, v1.SearchResponse]
 	status  *connect.Client[v1.StatusRequest, v1.StatusResponse]
-	reindex *connect.Client[v1.ReindexRequest, v1.StatusResponse]
+	reindex *connect.Client[v1.ReindexRequest, v1.ReindexResponse]
 	embed   *connect.Client[v1.EmbedRequest, v1.EmbedResponse]
 }
 
@@ -127,7 +127,7 @@ func (c *searchServiceClient) Status(ctx context.Context, req *connect.Request[v
 }
 
 // Reindex calls argus.search.v1.SearchService.Reindex.
-func (c *searchServiceClient) Reindex(ctx context.Context, req *connect.Request[v1.ReindexRequest]) (*connect.Response[v1.StatusResponse], error) {
+func (c *searchServiceClient) Reindex(ctx context.Context, req *connect.Request[v1.ReindexRequest]) (*connect.Response[v1.ReindexResponse], error) {
 	return c.reindex.CallUnary(ctx, req)
 }
 
@@ -141,7 +141,7 @@ type SearchServiceHandler interface {
 	Search(context.Context, *connect.Request[v1.SearchRequest]) (*connect.Response[v1.SearchResponse], error)
 	Similar(context.Context, *connect.Request[v1.SimilarRequest]) (*connect.Response[v1.SearchResponse], error)
 	Status(context.Context, *connect.Request[v1.StatusRequest]) (*connect.Response[v1.StatusResponse], error)
-	Reindex(context.Context, *connect.Request[v1.ReindexRequest]) (*connect.Response[v1.StatusResponse], error)
+	Reindex(context.Context, *connect.Request[v1.ReindexRequest]) (*connect.Response[v1.ReindexResponse], error)
 	Embed(context.Context, *connect.Request[v1.EmbedRequest]) (*connect.Response[v1.EmbedResponse], error)
 }
 
@@ -215,7 +215,7 @@ func (UnimplementedSearchServiceHandler) Status(context.Context, *connect.Reques
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.search.v1.SearchService.Status is not implemented"))
 }
 
-func (UnimplementedSearchServiceHandler) Reindex(context.Context, *connect.Request[v1.ReindexRequest]) (*connect.Response[v1.StatusResponse], error) {
+func (UnimplementedSearchServiceHandler) Reindex(context.Context, *connect.Request[v1.ReindexRequest]) (*connect.Response[v1.ReindexResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.search.v1.SearchService.Reindex is not implemented"))
 }
 

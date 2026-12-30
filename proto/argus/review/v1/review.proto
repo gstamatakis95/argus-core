@@ -1,168 +1,182 @@
-// Review: people correct after the fact, never before. Review items, tags, the work of the team (comments,
-// proposals, votes, assignments) and the review queue that learns from verdicts (active learning, calibration).
+// Review: people correct after the fact, never before. ReviewService holds what waits for a verdict, the verdicts, what
+// was learned from them, and what agents changed or suggested. TeamService holds the work of the people: discussions,
+// proposals and votes, assignments, owners and the inbox. An answer is an object with what a screen shows.
 syntax = "proto3";
 
 package argus.review.v1;
 
 import "argus/common/v1/common.proto";
 import "google/protobuf/struct.proto";
-import "google/protobuf/timestamp.proto";
 
 option go_package = "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/review/v1;reviewv1";
 
 service ReviewService {
-  rpc Queue(QueueRequest) returns (QueueResponse);  // ordered by expected value of a check
-  rpc Decide(DecideRequest) returns (DecideResponse);
-  rpc Tag(TagRequest) returns (TagResponse);
-  rpc Calibrate(CalibrateRequest) returns (CalibrateResponse);
-  rpc Learning(LearningRequest) returns (LearningResponse);
-  // Team
-  rpc AddComment(CommentRequest) returns (Comment);
-  rpc ListComments(ListCommentsRequest) returns (ListCommentsResponse);
-  rpc Propose(ProposeRequest) returns (Proposal);
-  rpc Vote(VoteRequest) returns (Proposal);
-  rpc ListProposals(ListProposalsRequest) returns (ListProposalsResponse);
-  rpc Assign(AssignRequest) returns (AssignResponse);
-  rpc Quality(QualityRequest) returns (QualityResponse);
-  rpc ResolveThread(ResolveThreadRequest) returns (Comment);
-  rpc DecideProposal(DecideProposalRequest) returns (Proposal);
-  // What agents suggest with the agent tools suggest_fact and report_wrong_answer
-  rpc ListSuggestions(ListSuggestionsRequest) returns (ListSuggestionsResponse);
-  rpc DecideSuggestion(DecideSuggestionRequest) returns (DecideSuggestionResponse);
+  rpc ListItems(ListItemsRequest) returns (argus.common.v1.Items);
+  rpc DecideItem(DecideItemRequest) returns (google.protobuf.Struct);
+  rpc Tag(TagRequest) returns (google.protobuf.Struct);
+  rpc TagMany(TagManyRequest) returns (google.protobuf.Struct);
+  rpc ListSuggestions(ListSuggestionsRequest) returns (google.protobuf.Struct);
+  rpc DecideSuggestion(DecideSuggestionRequest) returns (google.protobuf.Struct);
+  rpc ListRules(ListRulesRequest) returns (argus.common.v1.Items);
+  rpc AddRule(AddRuleRequest) returns (google.protobuf.Struct);
+  rpc DeleteRule(DeleteRuleRequest) returns (google.protobuf.Struct);
+  rpc GetLearning(GetLearningRequest) returns (google.protobuf.Struct);
+  rpc Calibrate(CalibrateRequest) returns (google.protobuf.Struct);
+  rpc ListAgentChanges(ListAgentChangesRequest) returns (google.protobuf.Struct);
+  rpc UndoAgentChange(UndoAgentChangeRequest) returns (google.protobuf.Struct);
 }
 
-enum TargetKind {
-  TARGET_KIND_UNSPECIFIED = 0;
-  TARGET_KIND_TERM = 1;
-  TARGET_KIND_STATEMENT = 2;
-  TARGET_KIND_ENTITY = 3;
-  TARGET_KIND_FACT = 4;
-  TARGET_KIND_MAPPING = 5;
-  TARGET_KIND_CLASS = 6;     // TERM is read as a class too
-  TARGET_KIND_PROPERTY = 7;  // STATEMENT is read as a property too
-  TARGET_KIND_PROPOSAL = 8;
-  TARGET_KIND_DOCUMENT = 9;
+service TeamService {
+  rpc GetMe(GetMeRequest) returns (google.protobuf.Struct);
+  rpc Pulse(PulseRequest) returns (google.protobuf.Struct);
+  rpc ListMembers(ListMembersRequest) returns (argus.common.v1.Items);
+  rpc GetInbox(GetInboxRequest) returns (google.protobuf.Struct);
+  rpc MarkRead(MarkReadRequest) returns (google.protobuf.Struct);
+  rpc ListWork(ListWorkRequest) returns (google.protobuf.Struct);
+  rpc GetMarks(GetMarksRequest) returns (google.protobuf.Struct);
+  rpc ListComments(ListCommentsRequest) returns (argus.common.v1.Items);
+  rpc AddComment(AddCommentRequest) returns (google.protobuf.Struct);
+  rpc ResolveThread(ResolveThreadRequest) returns (google.protobuf.Struct);
+  rpc ListDiscussions(ListDiscussionsRequest) returns (google.protobuf.Struct);
+  rpc Assign(AssignRequest) returns (google.protobuf.Struct);
+  rpc FinishAssignment(FinishAssignmentRequest) returns (google.protobuf.Struct);
+  rpc SetOwner(SetOwnerRequest) returns (google.protobuf.Struct);
+  rpc ListProposals(ListProposalsRequest) returns (argus.common.v1.Items);
+  rpc GetProposal(GetProposalRequest) returns (google.protobuf.Struct);
+  rpc PreviewProposal(PreviewProposalRequest) returns (google.protobuf.Struct);
+  rpc Propose(ProposeRequest) returns (google.protobuf.Struct);
+  rpc Vote(VoteRequest) returns (google.protobuf.Struct);
+  rpc DecideProposal(DecideProposalRequest) returns (google.protobuf.Struct);
+  rpc ListConflicts(ListConflictsRequest) returns (google.protobuf.Struct);
+  rpc ListActivity(ListActivityRequest) returns (google.protobuf.Struct);
+  rpc GetQuality(GetQualityRequest) returns (google.protobuf.Struct);
+  rpc GetGlossary(GetGlossaryRequest) returns (argus.common.v1.Items);
+  rpc ListViews(ListViewsRequest) returns (argus.common.v1.Items);
+  rpc SaveView(SaveViewRequest) returns (google.protobuf.Struct);
+  rpc DeleteView(DeleteViewRequest) returns (google.protobuf.Struct);
 }
 
-message Target { TargetKind kind = 1; string id = 2; }
-
-message Item {
-  string id = 1;
-  Target target = 2;
-  string reason = 3;  // low_confidence, contradiction, shacl, new_term, duplicate
-  double priority = 4;
-  double p_wrong = 5;
-  string state = 6;   // open, decided
-  string assignee = 7;
-  google.protobuf.Timestamp created_at = 8;
-  // The work queue's view of the item (team.work_queue): score 0..100, why, the parts of the score, the owner,
-  // whether it is a spot check, and what the learner believes about it (p, p0, teaches, sd).
-  int32 score = 9;
-  repeated string reasons = 10;
-  map<string, double> parts = 11;
-  string owner = 12;
-  bool spot = 13;
-  map<string, double> learn = 14;
-  google.protobuf.Struct detail = 15;  // the fact, entity or element the item is about
+message ListItemsRequest {
+  argus.common.v1.Scope scope = 1;
+  // open, accepted, rejected, edited, deferred or superseded. An item whose decision is being carried out counts and
+  // shows as open.
+  string status = 2;
+  string kind = 3;
+  int32 limit = 4;
 }
-
-// scope_filter: all, mine (owned or assigned to member_id) or unassigned. order: active (default) or classic.
-message QueueRequest {
-  argus.common.v1.Scope scope = 1; string member_id = 2; int32 limit = 3;
-  string kind = 4; string scope_filter = 5; int32 offset = 6; string order = 7;
+message DecideItemRequest {
+  argus.common.v1.Scope scope = 1;
+  string id = 2;
+  string action = 3;
+  google.protobuf.Struct edit = 4;
+  string reason = 5;
+  string reviewer = 6;
 }
-message QueueResponse {
-  repeated Item items = 1; double expected_errors_left = 2;
-  int32 total = 3; map<string, int32> facets = 4; string order = 5; google.protobuf.Struct learned = 6;
-}
-
-enum Verdict {
-  VERDICT_UNSPECIFIED = 0;
-  VERDICT_ACCEPT = 1;
-  VERDICT_REJECT = 2;
-  VERDICT_EDIT = 3;
-  VERDICT_SKIP = 4;
-}
-
-// Edit is what a reviewer changes when the verdict is edit: a fact's property, object, value or status, the
-// subject's class, the class of a retype item, or the end of a contradicted fact.
-message Edit {
-  string property_id = 1; string object_id = 2; google.protobuf.Value value = 3; string assertion_status = 4;
-  string subject_class = 5; string class_id = 6; string valid_to = 7;
-}
-message DecideRequest {
-  argus.common.v1.Scope scope = 1; string item_id = 2; Verdict verdict = 3; string note = 4;
-  argus.common.v1.Author author = 5; bool lock = 6; string reason = 7; Edit edit = 8;
-}
-// status: accepted, rejected, edited or deferred, result holds what the decision did (assertion_id, merged, ...).
-message DecideResponse { Item item = 1; int32 rescored = 2; string status = 3; google.protobuf.Struct result = 4; }
 message TagRequest {
-  argus.common.v1.Scope scope = 1; repeated Target targets = 2; argus.common.v1.ReviewStatus status = 3;
-  argus.common.v1.Author author = 4;
+  argus.common.v1.Scope scope = 1;
+  string id = 2;
+  string kind = 3;
+  string review = 4;
+  string reviewer = 5;
 }
-message TagFailure { Target target = 1; string error = 2; }
-message TagResponse { int32 tagged = 1; repeated TagFailure failed = 2; }
-message CalibrateRequest { argus.common.v1.Scope scope = 1; }
-message CalibrateResponse {
-  double ece_before = 1; double ece_after = 2; int32 verdicts = 3; bool fitted = 4; repeated double weights = 5;
-}
-message LearningRequest { argus.common.v1.Scope scope = 1; }
-// overview is everything the Learning screen shows (active.overview), in its JSON shape.
-message LearningResponse {
-  repeated string lessons = 1; map<string, double> error_rate_by_reason = 2; int32 verdicts = 3;
-  google.protobuf.Struct overview = 4;
-}
-
-message Comment {
-  string id = 1; string thread_id = 2; Target target = 3; string author_id = 4; string body = 5;
-  google.protobuf.Timestamp at = 6; bool resolved = 7; repeated string mentions = 8; string resolved_by = 9;
-}
-message CommentRequest { argus.common.v1.Scope scope = 1; Target target = 2; string thread_id = 3; string body = 4; argus.common.v1.Author author = 5; }
-message ListCommentsRequest { argus.common.v1.Scope scope = 1; Target target = 2; bool open_only = 3; }
-message ListCommentsResponse { repeated Comment comments = 1; }
-// state: open, applied, declined or withdrawn. ops are the registry ops as JSON.
-message Proposal {
-  string id = 1; string title = 2; string body = 3; string state = 4; repeated string registry_statement_ids = 5;
-  map<string, string> votes = 6; string author_id = 7; bytes ops = 8; string base_version = 9;
-  string version_after = 10; string changeset_id = 11; string decided_by = 12; repeated string problems = 13;
-  google.protobuf.Timestamp created_at = 14;
-}
-message ProposeRequest { argus.common.v1.Scope scope = 1; string title = 2; string body = 3; bytes registry_statements = 4; argus.common.v1.Author author = 5; }
-message VoteRequest { argus.common.v1.Scope scope = 1; string proposal_id = 2; string vote = 3; argus.common.v1.Author author = 4; }
-message ListProposalsRequest { argus.common.v1.Scope scope = 1; string state = 2; }
-message ListProposalsResponse { repeated Proposal proposals = 1; }
-message AssignRequest {
-  argus.common.v1.Scope scope = 1; repeated Target targets = 2; string member_id = 3; string note = 4;
-  argus.common.v1.Author author = 5;
-}
-message AssignResponse { int32 assigned = 1; }
-message QualityRequest { argus.common.v1.Scope scope = 1; }
-message QualityResponse { map<string, double> metrics = 1; google.protobuf.Struct report = 2; }
-message ResolveThreadRequest {
-  argus.common.v1.Scope scope = 1; string thread_id = 2; bool resolved = 3; argus.common.v1.Author author = 4;
-}
-// action: apply, decline or withdraw.
-message DecideProposalRequest {
-  argus.common.v1.Scope scope = 1; string proposal_id = 2; string action = 3; string note = 4;
-  argus.common.v1.Author author = 5;
-}
-// A fact an agent suggests, or a fact or answer it reports as wrong. kind: add, correct, end, remove or answer. status:
-// open, accepted or rejected. detail is the whole suggestion in the JSON shape of the REST API (proposed, fact, replaces,
-// evidence, question, answer).
-message Suggestion {
-  string id = 1; string kind = 2; string status = 3; string agent = 4; string why = 5; int32 times = 6;
-  string fact_id = 7; string result_id = 8; string decided_by = 9; string note = 10;
-  google.protobuf.Timestamp created_at = 11; google.protobuf.Struct detail = 12;
-}
+message TagManyRequest { argus.common.v1.Scope scope = 1; repeated ThingTag items = 2; }
 message ListSuggestionsRequest {
-  argus.common.v1.Scope scope = 1; string state = 2; int32 offset = 3; int32 limit = 4;
+  argus.common.v1.Scope scope = 1;
+  // open, accepted or rejected, empty for every state. A suggestion whose decision is being carried out shows as
+  // open.
+  string state = 2;
+  int32 offset = 3;
+  int32 limit = 4;
 }
-message ListSuggestionsResponse {
-  repeated Suggestion suggestions = 1; int32 total = 2; map<string, int32> counts = 3;
-}
-// action: accept or reject. A rejected suggestion can still be accepted.
 message DecideSuggestionRequest {
-  argus.common.v1.Scope scope = 1; string suggestion_id = 2; string action = 3; string note = 4;
-  argus.common.v1.Author author = 5;
+  argus.common.v1.Scope scope = 1;
+  string id = 2;
+  string action = 3;
+  string note = 4;
+  string reviewer = 5;
 }
-message DecideSuggestionResponse { string status = 1; string fact_id = 2; }
+message ListRulesRequest { argus.common.v1.Scope scope = 1; }
+message AddRuleRequest {
+  argus.common.v1.Scope scope = 1;
+  string kind = 2;
+  google.protobuf.Struct payload = 3;
+  string reviewer = 4;
+}
+message DeleteRuleRequest { argus.common.v1.Scope scope = 1; string id = 2; }
+message GetLearningRequest { argus.common.v1.Scope scope = 1; }
+message CalibrateRequest { argus.common.v1.Scope scope = 1; }
+message ListAgentChangesRequest {
+  argus.common.v1.Scope scope = 1;
+  string by = 2;  // the name of one agent, empty for every agent
+  int32 limit = 3;
+}
+message UndoAgentChangeRequest { argus.common.v1.Scope scope = 1; string id = 2; bool force = 3; string reviewer = 4; }
+message GetMeRequest { argus.common.v1.Scope scope = 1; }
+message PulseRequest { argus.common.v1.Scope scope = 1; string route = 2; }
+message ListMembersRequest { argus.common.v1.Scope scope = 1; }
+message GetInboxRequest { argus.common.v1.Scope scope = 1; }
+message MarkReadRequest { argus.common.v1.Scope scope = 1; repeated string ids = 2; }
+message ListWorkRequest {
+  argus.common.v1.Scope scope = 1;
+  string whose = 2;
+  string kind = 3;
+  int32 offset = 4;
+  int32 limit = 5;
+  string order = 6;
+}
+message GetMarksRequest { argus.common.v1.Scope scope = 1; }
+message ListCommentsRequest { argus.common.v1.Scope scope = 1; string target_id = 2; }
+message AddCommentRequest {
+  argus.common.v1.Scope scope = 1;
+  string body = 2;
+  string target_id = 3;
+  string target_kind = 4;
+  string thread_id = 5;
+}
+message ResolveThreadRequest { argus.common.v1.Scope scope = 1; string id = 2; optional bool resolved = 3; }
+message ListDiscussionsRequest { argus.common.v1.Scope scope = 1; string state = 2; string who = 3; }
+message AssignRequest {
+  argus.common.v1.Scope scope = 1;
+  string assignee = 2;
+  repeated ThingRef items = 3;
+  string note = 4;
+}
+message FinishAssignmentRequest { argus.common.v1.Scope scope = 1; string id = 2; }
+message SetOwnerRequest { argus.common.v1.Scope scope = 1; string owner = 2; string target_id = 3; }
+message ListProposalsRequest {
+  argus.common.v1.Scope scope = 1;
+  // open, applied, declined or withdrawn, empty for every state. A proposal whose decision is being carried out
+  // counts and shows as open.
+  string status = 2;
+}
+message GetProposalRequest { argus.common.v1.Scope scope = 1; string id = 2; }
+message PreviewProposalRequest {
+  argus.common.v1.Scope scope = 1;
+  string message = 2;
+  repeated google.protobuf.Struct ops = 3;
+}
+message ProposeRequest {
+  argus.common.v1.Scope scope = 1;
+  repeated google.protobuf.Struct ops = 2;
+  string rationale = 3;
+  string title = 4;
+}
+message VoteRequest { argus.common.v1.Scope scope = 1; string id = 2; string vote = 3; }
+message DecideProposalRequest { argus.common.v1.Scope scope = 1; string id = 2; string action = 3; string note = 4; }
+message ListConflictsRequest { argus.common.v1.Scope scope = 1; }
+message ListActivityRequest { argus.common.v1.Scope scope = 1; string who = 2; string kind = 3; int32 limit = 4; }
+message GetQualityRequest { argus.common.v1.Scope scope = 1; }
+message GetGlossaryRequest { argus.common.v1.Scope scope = 1; }
+message ListViewsRequest { argus.common.v1.Scope scope = 1; }
+message SaveViewRequest {
+  argus.common.v1.Scope scope = 1;
+  string name = 2;
+  google.protobuf.Struct query = 3;
+  bool shared = 4;
+  string view = 5;
+}
+message DeleteViewRequest { argus.common.v1.Scope scope = 1; string id = 2; }
+// ThingRef names one thing. kind is fact, entity, class, property, proposal or document.
+message ThingRef { string kind = 1; string id = 2; }
+// ThingTag marks one thing. review is UNREVIEWED, REVIEWED, ACCEPTED or REJECTED.
+message ThingTag { string id = 1; string kind = 2; string review = 3; }

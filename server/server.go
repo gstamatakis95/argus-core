@@ -1,5 +1,5 @@
 // Package server is Argus as a library: it opens every domain over one Postgres database and serves them as one
-// HTTP handler (gRPC, gRPC-Web, Connect JSON, the REST API, the workbench and MCP), with the work that goes on
+// HTTP handler (gRPC, gRPC-Web, Connect JSON, files, the workbench and MCP), with the work that goes on
 // beside it. cmd/argus is this package with core's defaults. A platform embeds it and plugs in where search
 // documents and files live (ports/search, ports/blob), model providers (ports/llmgateway) and what it sends to its
 // telemetry (ports/telemetry). Everything else is core's.
@@ -221,11 +221,7 @@ func (s *Server) Handler() http.Handler {
 // routes serves everything without what a host puts around it. One guard answers for all of it.
 func (s *Server) routes(ops *operations.Set) http.Handler {
 	srv := rpc.NewServer(s.who)
-	srv.Authorize(s.who)
-	srv.Interceptor.Entered = func(ctx context.Context, procedure string) (context.Context, error) {
-		return s.d.Enter(ctx, operations.OnlyReads(strings.TrimPrefix(procedure, "/")))
-	}
-	srv.Mount(s.d.Mounts()...)
+	s.api.Mount(srv)
 	srv.Mux.Handle("/", s.api)
 	tools := http.MaxBytesHandler(operations.Checked(operations.MCPHandler(s.mcp(ops))), maxTool)
 	guarded := s.api.Guarded(access.WorkspaceRead, tools)

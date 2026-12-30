@@ -1,12 +1,12 @@
 // How much the open workspace may ask of models in a minute. Every button here is one call of the LLM Gateway, which an
 // agent makes the same way.
-import { html, useState, api, act, useData, Modal, Loading, plural } from "./ui.js"
+import { html, useState, act, useData, Modal, Loading, plural, service } from "./ui.js"
 
-const call = (name, body = {}) => api(`/argus.llmgateway.v1.LLMGatewayService/${name}`, { method: "POST", body })
+const call = service("argus.llmgateway.v1.LLMGatewayService", { present: true })
 const ofWorkspace = s => s.reach === "REACH_WORKSPACE" && !s.fixed
 const what = l => l.model ? `${l.model}${l.provider ? ` on ${l.provider}` : ""}` : l.provider ? `all models on ${l.provider}` : "all models"
 const number = n => Number(n).toLocaleString("en")
-const howMany = l => [l.requestsPerMinute && `${number(l.requestsPerMinute)} requests`, l.tokensPerMinute && `${number(l.tokensPerMinute)} tokens`].filter(Boolean).join(" and ")
+const howMany = l => [l.requests_per_minute && `${number(l.requests_per_minute)} requests`, l.tokens_per_minute && `${number(l.tokens_per_minute)} tokens`].filter(Boolean).join(" and ")
 const whose = s => s.reach === "REACH_EVERYBODY" ? "all workspaces together" : s.reach === "REACH_WORKSPACE" ? "each workspace" : "this namespace"
 
 async function load() {
@@ -19,19 +19,19 @@ function Row({ row, providers, onChange, onRemove }) {
   return html`<div class="cols" data-testid="limit"><label>Provider<select class="field" value=${row.provider} onChange=${set("provider")}>
       <option value="">All</option>${[...new Set([...providers, row.provider])].filter(Boolean).map(p => html`<option value=${p}>${p}</option>`)}</select></label>
     <label>Model<input class="field" placeholder="All" value=${row.model} onInput=${set("model")}/></label>
-    <label>Requests a minute<input class="field" type="number" min="1" max="2000000000" placeholder="No limit" value=${row.requestsPerMinute} onInput=${set("requestsPerMinute")}/></label>
-    <label>Tokens a minute<input class="field" type="number" min="1" max="2000000000" placeholder="No limit" value=${row.tokensPerMinute} onInput=${set("tokensPerMinute")}/></label>
+    <label>Requests a minute<input class="field" type="number" min="1" max="2000000000" placeholder="No limit" value=${row.requests_per_minute} onInput=${set("requests_per_minute")}/></label>
+    <label>Tokens a minute<input class="field" type="number" min="1" max="2000000000" placeholder="No limit" value=${row.tokens_per_minute} onInput=${set("tokens_per_minute")}/></label>
     <button type="button" class="btn sm quiet start" onClick=${onRemove}>Remove</button></div>`
 }
 
-const blank = { provider: "", model: "", requestsPerMinute: "", tokensPerMinute: "" }
+const blank = { provider: "", model: "", requests_per_minute: "", tokens_per_minute: "" }
 
 function Form({ data, onClose }) {
   const [rows, setRows] = useState(() => data.limits.filter(ofWorkspace).map(s => ({ ...blank, ...s.limit })))
   const others = data.limits.filter(s => !ofWorkspace(s))
   const save = async e => {
     e.preventDefault()
-    const limits = rows.map(r => ({ provider: r.provider, model: r.model.trim(), requestsPerMinute: Number(r.requestsPerMinute) || 0, tokensPerMinute: Number(r.tokensPerMinute) || 0 }))
+    const limits = rows.map(r => ({ provider: r.provider, model: r.model.trim(), requests_per_minute: Number(r.requests_per_minute) || 0, tokens_per_minute: Number(r.tokens_per_minute) || 0 }))
     if (await act(() => call("SetLimits", { reach: "REACH_WORKSPACE", limits }), limits.length ? `Saved ${plural(limits.length, "limit")}` : "This workspace has no limits of its own now")) onClose()
   }
   return html`<form onSubmit=${save}><p class="help">A call over a limit waits for its turn. Each limit holds next to the others.</p>

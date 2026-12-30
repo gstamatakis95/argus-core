@@ -261,7 +261,7 @@ func TestAnchoredSearchFollowsTheData(t *testing.T) {
 // checkAnchored searches a name: anchored in Postgres, the entity first, with its explanation.
 func checkAnchored(t *testing.T, b *search.Bound) string {
 	r := must(t, b, search.Request{Q: "juniper retail", Trace: true})
-	ents := r["by_kind"].(map[string]any)["entities"].([]map[string]any)
+	ents := r["results"].([]map[string]any)
 	if len(ents) == 0 || ents[0]["label"] != "Juniper Retail" {
 		t.Fatal(ents)
 	}

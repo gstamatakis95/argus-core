@@ -6,6 +6,7 @@ syntax = "proto3";
 package argus.search.v1;
 
 import "argus/common/v1/common.proto";
+import "google/protobuf/struct.proto";
 
 option go_package = "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/search/v1;searchv1";
 
@@ -13,61 +14,61 @@ service SearchService {
   rpc Search(SearchRequest) returns (SearchResponse);
   rpc Similar(SimilarRequest) returns (SearchResponse);
   rpc Status(StatusRequest) returns (StatusResponse);
-  rpc Reindex(ReindexRequest) returns (StatusResponse);
+  rpc Reindex(ReindexRequest) returns (ReindexResponse);
   rpc Embed(EmbedRequest) returns (EmbedResponse);
 }
 
 message SearchRequest {
   argus.common.v1.Scope scope = 1;
   string query = 2;
-  repeated string kinds = 3;  // entity, fact, term, document
-  argus.common.v1.TimePoint at = 4;
-  int32 limit = 5;
-  double vector_weight = 6;  // 0 lexical only, 1 vector only, default from config
-  argus.common.v1.Models models = 7;  // embed and rerank
-  string recipe = 8;  // a registered recipe name, default from settings (search.recipe)
-  string center = 9;  // an entity id: results near it rank higher
-  string mode = 10;  // hybrid (default), lexical or vector
-  string reranker = 11;  // puts what was found in order, default from settings (search.reranker)
-  int32 budget_tokens = 12;  // results are cut when their text would pass this many tokens, 0 for no limit
+  repeated string kinds = 3;  // entity, fact, term, passage, document. The recipe says which when none is given
+  int32 limit = 4;  // the most results, 200 at most. The setting search.limit when it is not given
+  double vector_weight = 5;  // 0 lexical only, 1 vector only, default from config
+  argus.common.v1.Models models = 6;  // embed and rerank
+  string recipe = 7;  // a registered recipe name, default from settings (search.recipe)
+  string center = 8;  // an entity id: results near it rank higher
+  string mode = 9;  // hybrid (default), lexical or vector
+  string reranker = 10;  // puts what was found in order, default from settings (search.reranker)
+  int32 budget_tokens = 11;  // results are cut when their text would pass this many tokens, 0 for no limit
+  string class_id = 12;  // only entities of this class and facts about them
+  repeated string review = 13;  // only what has one of these review states
+  string property_id = 14;  // only facts with this property
+  string entity_id = 15;  // only facts about this entity
+  string doc_id = 16;  // only facts and passages of this document
+  string valid_at = 17;  // the day or instant in the world to search at
+  string tx_at = 18;  // search what was known at this instant
+  string valid_from = 19;  // only facts that held at some time from here on
+  string valid_to = 20;  // only facts that held at some time before
+  bool trace = 21;  // say how each result was found
 }
 
-message Hit {
-  string kind = 1;
-  string id = 2;
-  string title = 3;
-  string snippet = 4;
-  double score = 5;
-  map<string, string> fields = 6;
-  Explanation explanation = 7;  // why it ranked where it did
-}
-
-// Why a result ranked: the score and rank of each method, the fused score, the reranker, the boosts applied and the
-// path of facts from the anchor it was reached from. The score of the hit itself stays on the scale of the fused
-// scores, handed out again in the order of the reranker.
-message Explanation {
-  map<string, MethodScore> methods = 1;
-  double fused = 2;
-  string reranker = 3;
-  string recipe = 4;
-  string anchor = 5;
-  int32 hops = 6;
-  repeated string path = 7;
-  map<string, double> boosts = 8;
-  optional double relevance = 9;  // what the reranker gave it, when it scored it
-}
-
-message MethodScore { double score = 1; int32 rank = 2; }
 message SearchResponse {
-  repeated Hit hits = 1;
-  int64 total = 2;
-  repeated string anchors = 3;  // the entity ids retrieval started from
+  string query = 1;
+  repeated google.protobuf.Struct results = 2;  // the best first. kind, id, label, text, score and explain, and what else
+                                                // things of their kind have
+  repeated Anchor anchors = 3;  // the entities the search started from
   string recipe = 4;
-  string result_json = 5;  // the whole result in the JSON shape of the REST API (results, by_kind, trace)
+  int32 tokens = 5;  // how much text the results hold, when the request bounds it
+  int32 budget_tokens = 6;
+  google.protobuf.Struct trace = 7;  // the steps, when the request asks for them
 }
+
+// Anchor is an entity that the query names.
+message Anchor { string id = 1; string name = 2; double score = 3; string via = 4; }
+
 message SimilarRequest { argus.common.v1.Scope scope = 1; string entity_id = 2; int32 limit = 3; argus.common.v1.Models models = 4; }
 message StatusRequest { argus.common.v1.Scope scope = 1; }
-message StatusResponse { int64 documents = 1; map<string, int64> lag = 2; string backend = 3; string embedder = 4; }
-message ReindexRequest { argus.common.v1.Scope scope = 1; }
+message StatusResponse {
+  string engine = 1;
+  string embedder = 2;
+  string store = 3;
+  map<string, int32> documents = 4;  // how many the index holds of each kind
+  double lag_seconds = 5;  // how far it is behind the rows
+}
+message ReindexRequest {
+  argus.common.v1.Scope scope = 1;
+  repeated string kinds = 2;  // everything when none is given
+}
+message ReindexResponse { map<string, int32> documents = 1; }  // how many were built of each kind
 message EmbedRequest { repeated string texts = 1; argus.common.v1.ModelSpec model = 2; }
 message EmbedResponse { message Vector { repeated float values = 1; } repeated Vector vectors = 1; string model = 2; }

@@ -50,9 +50,9 @@ async function load({ call, enter }) {
   for (const [kind, [many, text, busy]] of EVENTS.entries()) {
     for (let n = 0; n < many; n++) documents.push({ ref: `event-${kind}-${n}`, content: text(), meta: { date: on(busy && random() < 0.7 ? int(...busy) : int(0, DAYS)) } })
   }
-  await call("/ui/namespaces", { name: "events" })
+  await call("NamespacesService/Create", { name: "events" })
   await enter("events")
-  for (const d of documents) await call("/documents", { format: "text", ...d })   // one by one, so that the topics are always the same
+  for (const d of documents) await call("IngestService/PutDocument", { format: "text", ...d })   // one by one, so that the topics are always the same
   loaded = true
 }
 

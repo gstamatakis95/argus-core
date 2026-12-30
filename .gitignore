@@ -3,7 +3,7 @@ __pycache__/
 .cache/
 runs/
 # Local state of runs (vocabulary caches, uploads)
-.argus/
+.argus
 # Test reports (make check REPORT=1)
 junit.xml
 cover.out

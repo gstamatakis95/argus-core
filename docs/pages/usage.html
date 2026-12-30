@@ -24,53 +24,71 @@ argus version                     # print the version
 
 <h2 id="ways-in">Ways in</h2>
 <picture><source media="(max-width: 1199px)" srcset="../diagrams/ways-in-phone.svg">
-<img src="../diagrams/ways-in.svg" alt="A person uses the workbench, an agent MCP, a program REST and gRPC, a queue sends its messages, an exact question uses SPARQL, another system the exports. All see the same live data."></picture>
+<img src="../diagrams/ways-in.svg" alt="A person uses the workbench, an agent MCP, a program calls, a queue sends its messages, an exact question uses SPARQL, another system the exports. All see the same live data."></picture>
 
 <h2 id="the-api-by-task">The API by task</h2>
 <table>
 <thead><tr><th>You want to</th><th>Call</th></tr></thead>
 <tbody>
 <tr><td>Add a file (PDF, Word, slides, Excel, CSV, Markdown, HTML, calls)</td><td><code>curl -u admin:admin --data-binary @call.txt "$ARGUS/ui/uploads?name=call.txt"</code>: it is read and extracted in the background</td></tr>
-<tr><td>Find schema changes, then extract facts, over every document</td><td><code>POST /runs/discovery</code>, then <code>POST /runs/population</code></td></tr>
+<tr><td>Find schema changes, then extract facts, over every document</td><td><code>ExtractionService/StartDiscovery</code>, then <code>StartPopulation</code></td></tr>
 <tr><td>Add many entries, or listen to Kafka</td><td><code>argus load</code>, see <a href="entries.html">Loading many entries</a>, or <code>streams</code> in <code>argus.yaml</code>, see <a href="streams.html">Listening to Kafka</a></td></tr>
-<tr><td>Ask a question</td><td><code>GET /ask?q=Which plan is Acme on?</code></td></tr>
-<tr><td>Search</td><td><code>GET /search?q=acme renewal</code></td></tr>
+<tr><td>Ask a question</td><td><code>argus.ask.v1.AskService/Ask</code> with <code>{"question": "Which plan is Acme on?"}</code></td></tr>
+<tr><td>Search</td><td><code>argus.search.v1.SearchService/Search</code> with <code>{"query": "acme renewal"}</code></td></tr>
 <tr><td>Find records by their fields</td><td><code>FindRecords</code>, see <a href="records.html#over-the-api">Documents with many fields</a></td></tr>
 <tr><td>See which documents are alike</td><td><code>GetClusters</code>, see <a href="clusters.html#over-the-api">Clusters</a></td></tr>
 <tr><td>File documents under subjects</td><td><code>CreateTaxonomy</code>, see <a href="taxonomies.html#over-the-api">Taxonomies</a></td></tr>
 <tr><td>Export the ontology or the facts</td><td><code>GET /ontology/export?format=owl</code> (also <code>shacl</code>, <code>linkml</code>, <code>jsonschema</code>, <code>json</code>, <code>sssom</code>, <code>jsonld-context</code>, <code>instances</code>)</td></tr>
-<tr><td>Check validity</td><td><code>GET /validate</code></td></tr>
-<tr><td>Match the ontology to schema.org and FIBO</td><td><code>POST /ui/align/refresh</code>, then review at <code>#/standards</code></td></tr>
-<tr><td>Query with SPARQL</td><td><code>POST /temporal/sparql</code> with <code>{"query": "SELECT ..."}</code></td></tr>
-<tr><td>Load a <a href="samples.html">sample</a> to look around in</td><td><code>POST /ui/samples</code> with <code>{"id": "artemis"}</code>, then follow <code>GET /ui/samples</code></td></tr>
-<tr><td>Clone the namespace you are in, now or as it was known at earlier moments</td><td><code>POST /ui/namespaces/clone</code> with <code>{"targets": [{"name": "today"}, {"name": "november", "as_of": "2026-11-30T00:00:00Z"}]}</code>, then follow <code>GET /ui/namespaces</code></td></tr>
+<tr><td>Check validity</td><td><code>OntologyService/CheckOntology</code></td></tr>
+<tr><td>Match the ontology to schema.org and FIBO</td><td><code>Refresh</code> of <code>argus.align.v1.AlignService</code>, then review at <code>#/standards</code></td></tr>
+<tr><td>Query with SPARQL</td><td><code>HistoryService/RunSparql</code> with <code>{"query": "SELECT ..."}</code></td></tr>
+<tr><td>Load a <a href="samples.html">sample</a> to look around in</td><td><code>NamespacesService/LoadSample</code> with <code>{"id": "artemis"}</code>, then follow <code>ListSamples</code></td></tr>
+<tr><td>Clone the namespace you are in, now or as it was known at earlier moments</td><td><code>Clone</code> of <code>argus.namespaces.v1.NamespacesService</code> with <code>{"targets": [{"name": "today"}, {"name": "november", "as_of": "2026-11-30T00:00:00Z"}]}</code>, then follow <code>List</code></td></tr>
 </tbody>
 </table>
-<p><code>contracts/ui-api.openapi.json</code> lists the routes, all but those of the settings and the guidance, which <code>proto/argus/settings</code> has as calls. The header <code>Argus-Namespace</code> names the namespace a request works in, and <code>X-Argus-Namespace</code> means the same. The same address serves each domain over gRPC and Connect JSON (<code>proto/</code>).</p>
+<p>A call has one address, whichever way you make it: gRPC, gRPC-Web, or a POST with JSON. With <code>curl</code> it takes the package in front of the service, as <code>proto/</code> names it:</p>
+<pre><code class="language-bash">curl -u admin:admin localhost:8080/argus.knowledge.v1.KnowledgeService/ListFacts \
+  -H 'content-type: application/json' -H 'argus-namespace: default' -d '{"q": "Acme", "limit": 5}'</code></pre>
+<p>The header <code>Argus-Namespace</code> names the namespace a request works in, and <code>X-Argus-Namespace</code> means the same. <code>X-Valid-At</code> and <code>X-Tx-At</code> ask for another point in time. Only files, signing in, <code>/health</code>, the guides and <code>/mcp</code> are plain HTTP: <code>contracts/ui-api.openapi.json</code> lists the routes for files.</p>
+<table>
+<thead><tr><th>Service</th><th>Package</th><th>What it is about</th></tr></thead>
+<tbody>
+<tr><td><code>KnowledgeService</code></td><td><code>argus.knowledge.v1</code></td><td>Entities, facts, merges, summaries, the graph</td></tr>
+<tr><td><code>SourcesService</code></td><td><code>argus.knowledge.v1</code></td><td>Documents with what was read from them, uploads</td></tr>
+<tr><td><code>HistoryService</code></td><td><code>argus.knowledge.v1</code></td><td>Any point in time, versions, timelines, SPARQL</td></tr>
+<tr><td><code>OntologyService</code></td><td><code>argus.registry.v1</code></td><td>Classes and properties, their versions and changes</td></tr>
+<tr><td><code>ReviewService</code></td><td><code>argus.review.v1</code></td><td>Verdicts, suggestions, rules learned from people</td></tr>
+<tr><td><code>TeamService</code></td><td><code>argus.review.v1</code></td><td>Work, comments, proposals, quality, inbox</td></tr>
+<tr><td><code>IngestService</code></td><td><code>argus.ingest.v1</code></td><td>Adding a document as text or JSON</td></tr>
+<tr><td><code>ExtractionService</code></td><td><code>argus.extraction.v1</code></td><td>Runs that read documents</td></tr>
+<tr><td><code>WorkbenchService</code></td><td><code>argus.workbench.v1</code></td><td>What the Overview shows, searching everything, the log</td></tr>
+<tr><td><code>NamespacesService</code></td><td><code>argus.namespaces.v1</code></td><td>Namespaces, clones, samples</td></tr>
+</tbody>
+</table>
 <p>Review is a set of corrections on live data, not a gate:</p>
 <table>
 <thead><tr><th>You want to</th><th>Call</th></tr></thead>
 <tbody>
-<tr><td>Confirm, edit or remove a schema change that is already live</td><td><code>POST /changesets/{id}/decisions</code></td></tr>
-<tr><td>Edit the schema directly</td><td><code>POST /ontology/ops</code></td></tr>
-<tr><td>Confirm, edit or reject a fact from the review items</td><td><code>POST /review/items/{id}/decision</code></td></tr>
-<tr><td>Read what agents suggest</td><td><code>GET /review/suggestions</code></td></tr>
-<tr><td>Accept or reject a suggestion</td><td><code>POST /review/suggestions/{id}/decision</code></td></tr>
-<tr><td>Tag any fact, entity, class or property</td><td><code>POST /review/tags</code>, or <code>POST /review/tags/bulk</code> for many</td></tr>
-<tr><td>Read only what people have confirmed</td><td><code>GET /ui/facts?review=ACCEPTED</code></td></tr>
+<tr><td>Confirm, edit or remove a schema change that is already live</td><td><code>OntologyService/DecideChange</code></td></tr>
+<tr><td>Edit the schema directly</td><td><code>OntologyService/EditOntology</code></td></tr>
+<tr><td>Confirm, edit or reject a fact from the review items</td><td><code>ReviewService/DecideItem</code></td></tr>
+<tr><td>Read what agents suggest</td><td><code>ReviewService/ListSuggestions</code></td></tr>
+<tr><td>Accept or reject a suggestion</td><td><code>ReviewService/DecideSuggestion</code></td></tr>
+<tr><td>Tag any fact, entity, class or property</td><td><code>ReviewService/Tag</code>, or <code>TagMany</code> for many</td></tr>
+<tr><td>Read only what people have confirmed</td><td><code>KnowledgeService/ListFacts</code> with <code>{"review": "ACCEPTED"}</code></td></tr>
 </tbody>
 </table>
-<p><code>GET /ui/facts</code> and <code>GET /ui/entities</code> answer with 50 rows, or as many as <code>limit</code> asks for, up to 500. <code>offset</code> leads to the next ones.</p>
+<p><code>ListFacts</code> and <code>ListEntities</code> answer with 50 rows, or as many as <code>limit</code> asks for, up to 500. <code>offset</code> leads to the next ones.</p>
 <p>A person can write names of up to 300 characters and values of up to 10,000. A class or property that was retired takes nothing new.</p>
-<p>A refusal says why in <code>detail</code>, and its status says what to do:</p>
+<p>A refusal says why in <code>message</code>, or in <code>detail</code> when it is about a file, and its status says what to do:</p>
 <table>
 <thead><tr><th>Status</th><th>What it means</th></tr></thead>
 <tbody>
-<tr><td>400, 422</td><td>The request cannot be done as asked. Change it</td></tr>
+<tr><td>400</td><td>The request cannot be done as asked, or not as things stand now: a person locked it, or you are looking at a day in the past. The <code>code</code> tells which: <code>invalid_argument</code> or <code>failed_precondition</code></td></tr>
 <tr><td>403</td><td>You have no right to it</td></tr>
 <tr><td>404</td><td>There is no such thing, or you may not know of it</td></tr>
-<tr><td>409</td><td>It cannot be done as things stand now: somebody else was faster, a person locked it, or you are looking at a day in the past</td></tr>
-<tr><td>413</td><td>It is larger than allowed, or takes too much work</td></tr>
+<tr><td>409</td><td>Somebody else was faster. Load it again, or send <code>X-Argus-Force: 1</code></td></tr>
+<tr><td>413, 429</td><td>It is larger than allowed, or takes too much work. 413 for a file, 429 for a call</td></tr>
 <tr><td>503</td><td>Something does not answer. The same request may work in a moment</td></tr>
 <tr><td>500</td><td>An error on the server. The log says what went wrong under the id of the request (<code>X-Request-Id</code>)</td></tr>
 </tbody>

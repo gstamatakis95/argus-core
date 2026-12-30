@@ -1,7 +1,7 @@
 // Timeline: the graph, or one entity, at any point of both time axes. One slider moves the day in the world,
-// the other moves what we knew. The page loads the film of the slice once (/temporal/film: every version of
+// the other moves what we knew. The page loads the film of the slice once (GetFilm: every version of
 // every fact in it) and works out each frame here, so dragging never waits for the network.
-import { html, useState, useEffect, useRef, useMemo, api, useData, EntityPicker, href, go, plural, timeView, toast, Empty, Skeleton } from "./ui.js"
+import { html, useState, useEffect, useRef, useMemo, useData, EntityPicker, href, go, plural, timeView, toast, Empty, Skeleton, historyCall } from "./ui.js"
 import { PageHead, KeysButton, useKeys } from "./parts.js"
 import { FactHistory } from "./changelog.js"
 
@@ -793,7 +793,7 @@ function Story({ m, id, v, t, cmp, bad, onDay, onFocus, focused }) {
 
 // ---- the screen ----------------------------------------------------------------------------------------
 export function TimelineView({ id, query, graph }) {
-  const state = useData(() => api("/temporal/film", { params: { focus: id || "", limit: query.limit || 150 } }), [id, query.limit])
+  const state = useData(() => historyCall("GetFilm", { focus: id, limit: query.limit || 150 }), [id, query.limit])
   const m = useMemo(() => (state.data ? prepare(state.data) : null), [state.data])
   return html`<div class="tl-page">
     <${PageHead} title="Timeline" lede="Every fact has two dates: when it was true in the world, and when we found out. Move either one and watch the graph change.">
@@ -923,9 +923,9 @@ function Player({ m, query, graph }) {
     setPlaying(ax)
   }
 
-  // the address keeps the point, so a link opens the same moment
+  // the address keeps the point, so a link opens the same moment. Who has just gone elsewhere is not brought back
   useEffect(() => {
-    const h = setTimeout(() => history.replaceState(null, "", href("timeline", focus ? focus.id : null, { on: v === m.today ? "" : iso(v), known: k >= n ? "" : k === 0 ? "1970-01-01T00:00:00Z" : m.steps[k - 1].at })), 250)
+    const h = setTimeout(() => location.hash.startsWith("#/timeline") && history.replaceState(null, "", href("timeline", focus ? focus.id : null, { on: v === m.today ? "" : iso(v), known: k >= n ? "" : k === 0 ? "1970-01-01T00:00:00Z" : m.steps[k - 1].at })), 250)
     return () => clearTimeout(h)
   }, [v, k])
   const step1 = e => {

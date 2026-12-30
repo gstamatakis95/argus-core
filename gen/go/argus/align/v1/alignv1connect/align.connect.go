@@ -56,6 +56,12 @@ const (
 	AlignServiceListVocabulariesProcedure = "/argus.align.v1.AlignService/ListVocabularies"
 	// AlignServiceMappingsProcedure is the fully-qualified name of the AlignService's Mappings RPC.
 	AlignServiceMappingsProcedure = "/argus.align.v1.AlignService/Mappings"
+	// AlignServiceHistoryProcedure is the fully-qualified name of the AlignService's History RPC.
+	AlignServiceHistoryProcedure = "/argus.align.v1.AlignService/History"
+	// AlignServiceOffersProcedure is the fully-qualified name of the AlignService's Offers RPC.
+	AlignServiceOffersProcedure = "/argus.align.v1.AlignService/Offers"
+	// AlignServiceTakeProcedure is the fully-qualified name of the AlignService's Take RPC.
+	AlignServiceTakeProcedure = "/argus.align.v1.AlignService/Take"
 )
 
 // AlignServiceClient is a client for the argus.align.v1.AlignService service.
@@ -68,6 +74,12 @@ type AlignServiceClient interface {
 	GetTerm(context.Context, *connect.Request[v1.GetTermRequest]) (*connect.Response[v1.GetTermResponse], error)
 	ListVocabularies(context.Context, *connect.Request[v1.ListVocabulariesRequest]) (*connect.Response[v1.ListVocabulariesResponse], error)
 	Mappings(context.Context, *connect.Request[v1.MappingsRequest]) (*connect.Response[v1.MappingsResponse], error)
+	// What people decided about the match of an element, newest first.
+	History(context.Context, *connect.Request[v1.HistoryRequest]) (*connect.Response[v1.HistoryResponse], error)
+	// The properties and kinds that the matched standard class has, and which of them are here already.
+	Offers(context.Context, *connect.Request[v1.OffersRequest]) (*connect.Response[v1.OffersResponse], error)
+	// Adds some of them to the ontology as one change, each with its match.
+	Take(context.Context, *connect.Request[v1.TakeRequest]) (*connect.Response[v1.TakeResponse], error)
 }
 
 // NewAlignServiceClient constructs a client for the argus.align.v1.AlignService service. By
@@ -129,6 +141,24 @@ func NewAlignServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(alignServiceMethods.ByName("Mappings")),
 			connect.WithClientOptions(opts...),
 		),
+		history: connect.NewClient[v1.HistoryRequest, v1.HistoryResponse](
+			httpClient,
+			baseURL+AlignServiceHistoryProcedure,
+			connect.WithSchema(alignServiceMethods.ByName("History")),
+			connect.WithClientOptions(opts...),
+		),
+		offers: connect.NewClient[v1.OffersRequest, v1.OffersResponse](
+			httpClient,
+			baseURL+AlignServiceOffersProcedure,
+			connect.WithSchema(alignServiceMethods.ByName("Offers")),
+			connect.WithClientOptions(opts...),
+		),
+		take: connect.NewClient[v1.TakeRequest, v1.TakeResponse](
+			httpClient,
+			baseURL+AlignServiceTakeProcedure,
+			connect.WithSchema(alignServiceMethods.ByName("Take")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -142,6 +172,9 @@ type alignServiceClient struct {
 	getTerm          *connect.Client[v1.GetTermRequest, v1.GetTermResponse]
 	listVocabularies *connect.Client[v1.ListVocabulariesRequest, v1.ListVocabulariesResponse]
 	mappings         *connect.Client[v1.MappingsRequest, v1.MappingsResponse]
+	history          *connect.Client[v1.HistoryRequest, v1.HistoryResponse]
+	offers           *connect.Client[v1.OffersRequest, v1.OffersResponse]
+	take             *connect.Client[v1.TakeRequest, v1.TakeResponse]
 }
 
 // View calls argus.align.v1.AlignService.View.
@@ -184,6 +217,21 @@ func (c *alignServiceClient) Mappings(ctx context.Context, req *connect.Request[
 	return c.mappings.CallUnary(ctx, req)
 }
 
+// History calls argus.align.v1.AlignService.History.
+func (c *alignServiceClient) History(ctx context.Context, req *connect.Request[v1.HistoryRequest]) (*connect.Response[v1.HistoryResponse], error) {
+	return c.history.CallUnary(ctx, req)
+}
+
+// Offers calls argus.align.v1.AlignService.Offers.
+func (c *alignServiceClient) Offers(ctx context.Context, req *connect.Request[v1.OffersRequest]) (*connect.Response[v1.OffersResponse], error) {
+	return c.offers.CallUnary(ctx, req)
+}
+
+// Take calls argus.align.v1.AlignService.Take.
+func (c *alignServiceClient) Take(ctx context.Context, req *connect.Request[v1.TakeRequest]) (*connect.Response[v1.TakeResponse], error) {
+	return c.take.CallUnary(ctx, req)
+}
+
 // AlignServiceHandler is an implementation of the argus.align.v1.AlignService service.
 type AlignServiceHandler interface {
 	View(context.Context, *connect.Request[v1.ViewRequest]) (*connect.Response[v1.ViewResponse], error)
@@ -194,6 +242,12 @@ type AlignServiceHandler interface {
 	GetTerm(context.Context, *connect.Request[v1.GetTermRequest]) (*connect.Response[v1.GetTermResponse], error)
 	ListVocabularies(context.Context, *connect.Request[v1.ListVocabulariesRequest]) (*connect.Response[v1.ListVocabulariesResponse], error)
 	Mappings(context.Context, *connect.Request[v1.MappingsRequest]) (*connect.Response[v1.MappingsResponse], error)
+	// What people decided about the match of an element, newest first.
+	History(context.Context, *connect.Request[v1.HistoryRequest]) (*connect.Response[v1.HistoryResponse], error)
+	// The properties and kinds that the matched standard class has, and which of them are here already.
+	Offers(context.Context, *connect.Request[v1.OffersRequest]) (*connect.Response[v1.OffersResponse], error)
+	// Adds some of them to the ontology as one change, each with its match.
+	Take(context.Context, *connect.Request[v1.TakeRequest]) (*connect.Response[v1.TakeResponse], error)
 }
 
 // NewAlignServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -251,6 +305,24 @@ func NewAlignServiceHandler(svc AlignServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(alignServiceMethods.ByName("Mappings")),
 		connect.WithHandlerOptions(opts...),
 	)
+	alignServiceHistoryHandler := connect.NewUnaryHandler(
+		AlignServiceHistoryProcedure,
+		svc.History,
+		connect.WithSchema(alignServiceMethods.ByName("History")),
+		connect.WithHandlerOptions(opts...),
+	)
+	alignServiceOffersHandler := connect.NewUnaryHandler(
+		AlignServiceOffersProcedure,
+		svc.Offers,
+		connect.WithSchema(alignServiceMethods.ByName("Offers")),
+		connect.WithHandlerOptions(opts...),
+	)
+	alignServiceTakeHandler := connect.NewUnaryHandler(
+		AlignServiceTakeProcedure,
+		svc.Take,
+		connect.WithSchema(alignServiceMethods.ByName("Take")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/argus.align.v1.AlignService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case AlignServiceViewProcedure:
@@ -269,6 +341,12 @@ func NewAlignServiceHandler(svc AlignServiceHandler, opts ...connect.HandlerOpti
 			alignServiceListVocabulariesHandler.ServeHTTP(w, r)
 		case AlignServiceMappingsProcedure:
 			alignServiceMappingsHandler.ServeHTTP(w, r)
+		case AlignServiceHistoryProcedure:
+			alignServiceHistoryHandler.ServeHTTP(w, r)
+		case AlignServiceOffersProcedure:
+			alignServiceOffersHandler.ServeHTTP(w, r)
+		case AlignServiceTakeProcedure:
+			alignServiceTakeHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -308,4 +386,16 @@ func (UnimplementedAlignServiceHandler) ListVocabularies(context.Context, *conne
 
 func (UnimplementedAlignServiceHandler) Mappings(context.Context, *connect.Request[v1.MappingsRequest]) (*connect.Response[v1.MappingsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.align.v1.AlignService.Mappings is not implemented"))
+}
+
+func (UnimplementedAlignServiceHandler) History(context.Context, *connect.Request[v1.HistoryRequest]) (*connect.Response[v1.HistoryResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.align.v1.AlignService.History is not implemented"))
+}
+
+func (UnimplementedAlignServiceHandler) Offers(context.Context, *connect.Request[v1.OffersRequest]) (*connect.Response[v1.OffersResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.align.v1.AlignService.Offers is not implemented"))
+}
+
+func (UnimplementedAlignServiceHandler) Take(context.Context, *connect.Request[v1.TakeRequest]) (*connect.Response[v1.TakeResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.align.v1.AlignService.Take is not implemented"))
 }

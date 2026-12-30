@@ -48,8 +48,8 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
-// The access actions of ExtractionService: reading runs and previews is ontology.read, discovery changes the
-// ontology (ontology.edit) and population reads the uploaded sources into facts (sources.upload).
+// The access actions of ExtractionService: reading runs and previews is ontology.read, a run is for
+// who may edit the ontology, and whoever may add sources can stop one.
 
 // init registers the actions of the service's procedures.
 func init() {
@@ -60,7 +60,7 @@ func init() {
 		extractionv1connect.ExtractionServiceWatchRunProcedure:        r,
 		extractionv1connect.ExtractionServicePreviewProcedure:         r,
 		extractionv1connect.ExtractionServiceStartDiscoveryProcedure:  access.OntologyEdit,
-		extractionv1connect.ExtractionServiceStartPopulationProcedure: access.SourcesUpload,
+		extractionv1connect.ExtractionServiceStartPopulationProcedure: access.OntologyEdit,
 		extractionv1connect.ExtractionServiceCancelRunProcedure:       access.SourcesUpload,
 	})
 }
@@ -857,7 +857,10 @@ func runOf(r store.Row) *extractionv1.Run {
 	out.Documents = int32(basic.Number(stats, "documents", basic.Number(params, "documents",
 		float64(len(store.List(params, "doc_ids"))))))
 	out.StatementsProposed = int32(basic.Number(stats, "ops", 0))
-	out.FactsWritten = int32(basic.Number(stats, "committed", 0))
+	out.StatementsApplied = int32(basic.Number(stats, "applied", basic.Number(stats, "ops", 0)))
+	out.FactsWritten, out.FactsFlagged = int32(basic.Number(stats, "committed", 0)),
+		int32(basic.Number(stats, "flagged", 0))
+	out.Algorithm = gstr(stats, "algorithm")
 	if u, ok := stats["usage"].(map[string]any); ok {
 		out.SpendUsd = basic.Number(u, "cost_usd", 0)
 	}
@@ -879,14 +882,18 @@ func reply(r store.Row, err error) (*connect.Response[extractionv1.Run], error) 
 func (s *Service) StartDiscovery(ctx context.Context, r *connect.Request[extractionv1.StartDiscoveryRequest]) (
 	*connect.Response[extractionv1.Run], error) {
 	m := r.Msg
-	return reply(s.Run(ctx, m.GetScope(), "discovery", m.GetDocumentIds(), paramsOf(m.GetOptions(), m.GetAuthor())))
+	p := paramsOf(m.GetOptions(), m.GetAuthor())
+	p.OnlyNew = m.GetOnlyNew()
+	return reply(s.Run(ctx, m.GetScope(), "discovery", m.GetDocumentIds(), p))
 }
 
 // StartPopulation runs population over the documents (all latest ones when none are named).
 func (s *Service) StartPopulation(ctx context.Context, r *connect.Request[extractionv1.StartPopulationRequest]) (
 	*connect.Response[extractionv1.Run], error) {
 	m := r.Msg
-	return reply(s.Run(ctx, m.GetScope(), "population", m.GetDocumentIds(), paramsOf(m.GetOptions(), m.GetAuthor())))
+	p := paramsOf(m.GetOptions(), m.GetAuthor())
+	p.OnlyNew = m.GetOnlyNew()
+	return reply(s.Run(ctx, m.GetScope(), "population", m.GetDocumentIds(), p))
 }
 
 // getRun reads one run row.

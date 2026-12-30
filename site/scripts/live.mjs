@@ -39,18 +39,18 @@ function marked(body, marks) {
 
 // The years of one mission: its documents with the marked words, and the facts read from them.
 async function years(get) {
-  const { citations } = await get(`/ask?q=${encodeURIComponent(QUESTIONS[0][0])}`)
+  const { citations } = await get("ask.v1.AskService/Ask", { question: QUESTIONS[0][0] })
   const id = citations[0].subject.id
   const facts = new Map()
   const sources = []
-  for (const d of (await get("/ui/documents?limit=200")).items) {
-    const doc = await get(`/ui/documents/${d.id}`)
+  for (const d of (await get("knowledge.v1.SourcesService/ListSources", { limit: 200 })).items) {
+    const doc = await get("knowledge.v1.SourcesService/GetSource", { id: d.id })
     const marks = doc.evidence.map(e => ({ ...e, facts: e.facts.filter(f => doc.facts[f].subject.id === id) })).filter(e => e.facts.length)
     if (!marks.length) continue
     for (const m of marks) for (const f of m.facts) if (!facts.has(f) || d.date < facts.get(f).date) facts.set(f, { ...fact(doc.facts[f]), source: d.id, date: d.date })
     sources.push({ id: d.id, title: d.title, date: d.date, ...marked(doc.body, marks) })
   }
-  const { lanes } = await get(`/temporal/timeline/${id}`)
+  const { lanes } = await get("knowledge.v1.HistoryService/GetTimeline", { entity_id: id })
   for (const b of lanes.flatMap(l => l.bars)) if (facts.has(b.id)) Object.assign(facts.get(b.id), { from: b.valid_from, to: b.valid_to })
   const told = sources.filter(s => [...facts.values()].some(f => f.source === s.id))
   return { subject: MISSION, sources: told.sort((a, b) => a.date.localeCompare(b.date)), facts: [...facts.values()] }
@@ -58,7 +58,7 @@ async function years(get) {
 
 // One question with its answer and the quotes under it.
 async function answer(get, [question, label]) {
-  const a = await get(`/ask?q=${encodeURIComponent(question)}`)
+  const a = await get("ask.v1.AskService/Ask", { question })
   if (a.status !== "answered") throw new Error(`"${question}" has no answer`)
   return { label, question, answer: a.answer, compare: a.compare && a.compare.text, lanes: a.timeline ? a.timeline.lanes : [],
     citations: a.citations.map(c => ({ n: c.n, text: c.text, locked: c.locked, quote: c.evidence[0].quote, title: c.evidence[0].doc_title, speaker: c.evidence[0].speaker })) }
@@ -66,16 +66,16 @@ async function answer(get, [question, label]) {
 
 // Two sources that disagree.
 async function dispute(get) {
-  const v = (await get("/ui/team/conflicts")).values.find(c => c.subject.name === DISPUTED)
+  const v = (await get("review.v1.TeamService/ListConflicts")).values.find(c => c.subject.name === DISPUTED)
   return { subject: v.subject.name, property: v.property.label, sides: v.facts.map(f => ({ value: f.value,
     quote: f.evidence[0].quote, title: f.evidence[0].doc_title, speaker: f.evidence[0].speaker })) }
 }
 
 // What was on record about one thing, on both time axes. only keeps the values that a word is in.
 async function plane(get, subject, property, label, only = "") {
-  const { citations } = await get(`/ask?q=${encodeURIComponent(`What do we know about ${subject}?`)}`)
+  const { citations } = await get("ask.v1.AskService/Ask", { question: `What do we know about ${subject}?` })
   const id = citations.map(c => c.subject).find(s => s.name === subject).id
-  const { rects } = await get(`/temporal/plane/${id}/${property}`)
+  const { rects } = await get("knowledge.v1.HistoryService/GetPlane", { entity_id: id, property_id: property })
   const day = t => t && t.slice(0, 10)
   const out = []
   for (const r of rects.filter(r => r.state !== "rejected" && r.value.includes(only)).sort((a, b) => a.tx_from.localeCompare(b.tx_from))) {
@@ -90,7 +90,7 @@ async function plane(get, subject, property, label, only = "") {
 async function record() {
   const request = await start()
   const namespace = await sample(request)
-  const get = url => request("GET", url, { namespace })
+  const get = (call, body) => request(`/argus.${call}`, body, namespace)
   const answers = []
   for (const q of QUESTIONS) answers.push(await answer(get, q))
   const story = { today: new Date().toISOString().slice(0, 10), years: await years(get), answers, dispute: await dispute(get),

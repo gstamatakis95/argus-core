@@ -107,12 +107,12 @@ do:
 <table>
 <thead><tr><th>To</th><th>Call</th></tr></thead>
 <tbody>
-<tr><td>List the rules</td><td><code>GET /ui/automations</code></td></tr>
-<tr><td>Check a text</td><td><code>POST /ui/automations/check</code></td></tr>
-<tr><td>Try it on past changes</td><td><code>POST /ui/automations/try</code></td></tr>
-<tr><td>Create, change, delete</td><td><code>POST /ui/automations/rules</code>, <code>PUT</code> and <code>DELETE /ui/automations/rules/{id}</code></td></tr>
-<tr><td>Publish, pause</td><td><code>POST /ui/automations/rules/{id}/publish</code>, <code>.../pause</code></td></tr>
-<tr><td>See runs, answer one</td><td><code>GET /ui/automations/runs</code>, <code>POST /ui/automations/runs/{id}/answer</code></td></tr>
+<tr><td>List the rules</td><td><code>ListRules</code>, and one with its text <code>GetRule</code></td></tr>
+<tr><td>Check a text</td><td><code>CheckRule</code></td></tr>
+<tr><td>Try it on past changes</td><td><code>TryRule</code></td></tr>
+<tr><td>Create, change, delete</td><td><code>SaveRule</code>, with the <code>id</code> of a rule to change it, and <code>DeleteRule</code></td></tr>
+<tr><td>Publish, pause</td><td><code>PublishRule</code>, <code>PauseRule</code></td></tr>
+<tr><td>See runs, answer one</td><td><code>ListRuns</code>, <code>AnswerRun</code></td></tr>
 </tbody>
 </table>
 <p>The same is there over gRPC and Connect in <code>argus.rules.v1</code>. Looking needs the right <code>ontology.read</code>, changing a rule needs <code>rules.manage</code>, and connecting a place needs <code>settings.manage</code>.</p>

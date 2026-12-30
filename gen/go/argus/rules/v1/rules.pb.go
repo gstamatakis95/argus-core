@@ -96,6 +96,8 @@ type Filter struct {
 	Class         string                 `protobuf:"bytes,2,opt,name=class,proto3" json:"class,omitempty"`
 	Property      string                 `protobuf:"bytes,3,opt,name=property,proto3" json:"property,omitempty"`
 	When          string                 `protobuf:"bytes,4,opt,name=when,proto3" json:"when,omitempty"`
+	Rule          string                 `protobuf:"bytes,5,opt,name=rule,proto3" json:"rule,omitempty"`
+	Version       int32                  `protobuf:"varint,6,opt,name=version,proto3" json:"version,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -156,6 +158,20 @@ func (x *Filter) GetWhen() string {
 		return x.When
 	}
 	return ""
+}
+
+func (x *Filter) GetRule() string {
+	if x != nil {
+		return x.Rule
+	}
+	return ""
+}
+
+func (x *Filter) GetVersion() int32 {
+	if x != nil {
+		return x.Version
+	}
+	return 0
 }
 
 type Shape struct {
@@ -1388,6 +1404,363 @@ func (x *Step) GetAt() *timestamppb.Timestamp {
 	return nil
 }
 
+// A rule as a screen shows it. namespace and version are carried along. when is a condition on the change, a jq
+// expression without its ${ }.
+type Form struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Namespace     string                 `protobuf:"bytes,1,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Version       string                 `protobuf:"bytes,3,opt,name=version,proto3" json:"version,omitempty"`
+	Title         string                 `protobuf:"bytes,4,opt,name=title,proto3" json:"title,omitempty"`
+	Summary       string                 `protobuf:"bytes,5,opt,name=summary,proto3" json:"summary,omitempty"`
+	Kinds         []string               `protobuf:"bytes,6,rep,name=kinds,proto3" json:"kinds,omitempty"` // the kinds of change that start the rule
+	Class         string                 `protobuf:"bytes,7,opt,name=class,proto3" json:"class,omitempty"`
+	Property      string                 `protobuf:"bytes,8,opt,name=property,proto3" json:"property,omitempty"`
+	When          string                 `protobuf:"bytes,9,opt,name=when,proto3" json:"when,omitempty"`
+	Steps         []*FormStep            `protobuf:"bytes,10,rep,name=steps,proto3" json:"steps,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Form) Reset() {
+	*x = Form{}
+	mi := &file_argus_rules_v1_rules_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Form) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Form) ProtoMessage() {}
+
+func (x *Form) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_rules_v1_rules_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Form.ProtoReflect.Descriptor instead.
+func (*Form) Descriptor() ([]byte, []int) {
+	return file_argus_rules_v1_rules_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *Form) GetNamespace() string {
+	if x != nil {
+		return x.Namespace
+	}
+	return ""
+}
+
+func (x *Form) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *Form) GetVersion() string {
+	if x != nil {
+		return x.Version
+	}
+	return ""
+}
+
+func (x *Form) GetTitle() string {
+	if x != nil {
+		return x.Title
+	}
+	return ""
+}
+
+func (x *Form) GetSummary() string {
+	if x != nil {
+		return x.Summary
+	}
+	return ""
+}
+
+func (x *Form) GetKinds() []string {
+	if x != nil {
+		return x.Kinds
+	}
+	return nil
+}
+
+func (x *Form) GetClass() string {
+	if x != nil {
+		return x.Class
+	}
+	return ""
+}
+
+func (x *Form) GetProperty() string {
+	if x != nil {
+		return x.Property
+	}
+	return ""
+}
+
+func (x *Form) GetWhen() string {
+	if x != nil {
+		return x.When
+	}
+	return ""
+}
+
+func (x *Form) GetSteps() []*FormStep {
+	if x != nil {
+		return x.Steps
+	}
+	return nil
+}
+
+// A wait or a call. keep is the name under which later steps find the answer of the call.
+type FormStep struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Wait          string                 `protobuf:"bytes,2,opt,name=wait,proto3" json:"wait,omitempty"`
+	Tool          string                 `protobuf:"bytes,3,opt,name=tool,proto3" json:"tool,omitempty"`
+	If            string                 `protobuf:"bytes,4,opt,name=if,proto3" json:"if,omitempty"`
+	Keep          string                 `protobuf:"bytes,5,opt,name=keep,proto3" json:"keep,omitempty"`
+	With          *structpb.Struct       `protobuf:"bytes,6,opt,name=with,proto3" json:"with,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FormStep) Reset() {
+	*x = FormStep{}
+	mi := &file_argus_rules_v1_rules_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FormStep) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FormStep) ProtoMessage() {}
+
+func (x *FormStep) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_rules_v1_rules_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FormStep.ProtoReflect.Descriptor instead.
+func (*FormStep) Descriptor() ([]byte, []int) {
+	return file_argus_rules_v1_rules_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *FormStep) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *FormStep) GetWait() string {
+	if x != nil {
+		return x.Wait
+	}
+	return ""
+}
+
+func (x *FormStep) GetTool() string {
+	if x != nil {
+		return x.Tool
+	}
+	return ""
+}
+
+func (x *FormStep) GetIf() string {
+	if x != nil {
+		return x.If
+	}
+	return ""
+}
+
+func (x *FormStep) GetKeep() string {
+	if x != nil {
+		return x.Keep
+	}
+	return ""
+}
+
+func (x *FormStep) GetWith() *structpb.Struct {
+	if x != nil {
+		return x.With
+	}
+	return nil
+}
+
+// The form counts when there is one, else the text.
+type CheckRuleRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
+	Source        string                 `protobuf:"bytes,2,opt,name=source,proto3" json:"source,omitempty"`
+	Form          *Form                  `protobuf:"bytes,3,opt,name=form,proto3" json:"form,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CheckRuleRequest) Reset() {
+	*x = CheckRuleRequest{}
+	mi := &file_argus_rules_v1_rules_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CheckRuleRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CheckRuleRequest) ProtoMessage() {}
+
+func (x *CheckRuleRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_rules_v1_rules_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CheckRuleRequest.ProtoReflect.Descriptor instead.
+func (*CheckRuleRequest) Descriptor() ([]byte, []int) {
+	return file_argus_rules_v1_rules_proto_rawDescGZIP(), []int{22}
+}
+
+func (x *CheckRuleRequest) GetScope() *v1.Scope {
+	if x != nil {
+		return x.Scope
+	}
+	return nil
+}
+
+func (x *CheckRuleRequest) GetSource() string {
+	if x != nil {
+		return x.Source
+	}
+	return ""
+}
+
+func (x *CheckRuleRequest) GetForm() *Form {
+	if x != nil {
+		return x.Form
+	}
+	return nil
+}
+
+// form is the text as a form, when a form can show all of it.
+type CheckRuleResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Title         string                 `protobuf:"bytes,2,opt,name=title,proto3" json:"title,omitempty"`
+	Summary       string                 `protobuf:"bytes,3,opt,name=summary,proto3" json:"summary,omitempty"`
+	Source        string                 `protobuf:"bytes,4,opt,name=source,proto3" json:"source,omitempty"`
+	Problems      []*Problem             `protobuf:"bytes,5,rep,name=problems,proto3" json:"problems,omitempty"`
+	Shape         *Shape                 `protobuf:"bytes,6,opt,name=shape,proto3" json:"shape,omitempty"`
+	Form          *Form                  `protobuf:"bytes,7,opt,name=form,proto3" json:"form,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CheckRuleResponse) Reset() {
+	*x = CheckRuleResponse{}
+	mi := &file_argus_rules_v1_rules_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CheckRuleResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CheckRuleResponse) ProtoMessage() {}
+
+func (x *CheckRuleResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_rules_v1_rules_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CheckRuleResponse.ProtoReflect.Descriptor instead.
+func (*CheckRuleResponse) Descriptor() ([]byte, []int) {
+	return file_argus_rules_v1_rules_proto_rawDescGZIP(), []int{23}
+}
+
+func (x *CheckRuleResponse) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *CheckRuleResponse) GetTitle() string {
+	if x != nil {
+		return x.Title
+	}
+	return ""
+}
+
+func (x *CheckRuleResponse) GetSummary() string {
+	if x != nil {
+		return x.Summary
+	}
+	return ""
+}
+
+func (x *CheckRuleResponse) GetSource() string {
+	if x != nil {
+		return x.Source
+	}
+	return ""
+}
+
+func (x *CheckRuleResponse) GetProblems() []*Problem {
+	if x != nil {
+		return x.Problems
+	}
+	return nil
+}
+
+func (x *CheckRuleResponse) GetShape() *Shape {
+	if x != nil {
+		return x.Shape
+	}
+	return nil
+}
+
+func (x *CheckRuleResponse) GetForm() *Form {
+	if x != nil {
+		return x.Form
+	}
+	return nil
+}
+
 type TryRuleRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
@@ -1399,7 +1772,7 @@ type TryRuleRequest struct {
 
 func (x *TryRuleRequest) Reset() {
 	*x = TryRuleRequest{}
-	mi := &file_argus_rules_v1_rules_proto_msgTypes[20]
+	mi := &file_argus_rules_v1_rules_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1411,7 +1784,7 @@ func (x *TryRuleRequest) String() string {
 func (*TryRuleRequest) ProtoMessage() {}
 
 func (x *TryRuleRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_rules_v1_rules_proto_msgTypes[20]
+	mi := &file_argus_rules_v1_rules_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1424,7 +1797,7 @@ func (x *TryRuleRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TryRuleRequest.ProtoReflect.Descriptor instead.
 func (*TryRuleRequest) Descriptor() ([]byte, []int) {
-	return file_argus_rules_v1_rules_proto_rawDescGZIP(), []int{20}
+	return file_argus_rules_v1_rules_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *TryRuleRequest) GetScope() *v1.Scope {
@@ -1461,7 +1834,7 @@ type Play struct {
 
 func (x *Play) Reset() {
 	*x = Play{}
-	mi := &file_argus_rules_v1_rules_proto_msgTypes[21]
+	mi := &file_argus_rules_v1_rules_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1473,7 +1846,7 @@ func (x *Play) String() string {
 func (*Play) ProtoMessage() {}
 
 func (x *Play) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_rules_v1_rules_proto_msgTypes[21]
+	mi := &file_argus_rules_v1_rules_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1486,7 +1859,7 @@ func (x *Play) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Play.ProtoReflect.Descriptor instead.
 func (*Play) Descriptor() ([]byte, []int) {
-	return file_argus_rules_v1_rules_proto_rawDescGZIP(), []int{21}
+	return file_argus_rules_v1_rules_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *Play) GetAt() *timestamppb.Timestamp {
@@ -1535,7 +1908,7 @@ type Miss struct {
 
 func (x *Miss) Reset() {
 	*x = Miss{}
-	mi := &file_argus_rules_v1_rules_proto_msgTypes[22]
+	mi := &file_argus_rules_v1_rules_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1547,7 +1920,7 @@ func (x *Miss) String() string {
 func (*Miss) ProtoMessage() {}
 
 func (x *Miss) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_rules_v1_rules_proto_msgTypes[22]
+	mi := &file_argus_rules_v1_rules_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1560,7 +1933,7 @@ func (x *Miss) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Miss.ProtoReflect.Descriptor instead.
 func (*Miss) Descriptor() ([]byte, []int) {
-	return file_argus_rules_v1_rules_proto_rawDescGZIP(), []int{22}
+	return file_argus_rules_v1_rules_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *Miss) GetAt() *timestamppb.Timestamp {
@@ -1597,7 +1970,7 @@ type TryRuleResponse struct {
 
 func (x *TryRuleResponse) Reset() {
 	*x = TryRuleResponse{}
-	mi := &file_argus_rules_v1_rules_proto_msgTypes[23]
+	mi := &file_argus_rules_v1_rules_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1609,7 +1982,7 @@ func (x *TryRuleResponse) String() string {
 func (*TryRuleResponse) ProtoMessage() {}
 
 func (x *TryRuleResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_rules_v1_rules_proto_msgTypes[23]
+	mi := &file_argus_rules_v1_rules_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1622,7 +1995,7 @@ func (x *TryRuleResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TryRuleResponse.ProtoReflect.Descriptor instead.
 func (*TryRuleResponse) Descriptor() ([]byte, []int) {
-	return file_argus_rules_v1_rules_proto_rawDescGZIP(), []int{23}
+	return file_argus_rules_v1_rules_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *TryRuleResponse) GetProblems() []*Problem {
@@ -1670,7 +2043,7 @@ type WhyRequest struct {
 
 func (x *WhyRequest) Reset() {
 	*x = WhyRequest{}
-	mi := &file_argus_rules_v1_rules_proto_msgTypes[24]
+	mi := &file_argus_rules_v1_rules_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1682,7 +2055,7 @@ func (x *WhyRequest) String() string {
 func (*WhyRequest) ProtoMessage() {}
 
 func (x *WhyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_rules_v1_rules_proto_msgTypes[24]
+	mi := &file_argus_rules_v1_rules_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1695,7 +2068,7 @@ func (x *WhyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WhyRequest.ProtoReflect.Descriptor instead.
 func (*WhyRequest) Descriptor() ([]byte, []int) {
-	return file_argus_rules_v1_rules_proto_rawDescGZIP(), []int{24}
+	return file_argus_rules_v1_rules_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *WhyRequest) GetScope() *v1.Scope {
@@ -1724,7 +2097,7 @@ type RuleReason struct {
 
 func (x *RuleReason) Reset() {
 	*x = RuleReason{}
-	mi := &file_argus_rules_v1_rules_proto_msgTypes[25]
+	mi := &file_argus_rules_v1_rules_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1736,7 +2109,7 @@ func (x *RuleReason) String() string {
 func (*RuleReason) ProtoMessage() {}
 
 func (x *RuleReason) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_rules_v1_rules_proto_msgTypes[25]
+	mi := &file_argus_rules_v1_rules_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1749,7 +2122,7 @@ func (x *RuleReason) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RuleReason.ProtoReflect.Descriptor instead.
 func (*RuleReason) Descriptor() ([]byte, []int) {
-	return file_argus_rules_v1_rules_proto_rawDescGZIP(), []int{25}
+	return file_argus_rules_v1_rules_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *RuleReason) GetRule() string {
@@ -1791,7 +2164,7 @@ type Reasons struct {
 
 func (x *Reasons) Reset() {
 	*x = Reasons{}
-	mi := &file_argus_rules_v1_rules_proto_msgTypes[26]
+	mi := &file_argus_rules_v1_rules_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1803,7 +2176,7 @@ func (x *Reasons) String() string {
 func (*Reasons) ProtoMessage() {}
 
 func (x *Reasons) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_rules_v1_rules_proto_msgTypes[26]
+	mi := &file_argus_rules_v1_rules_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1816,7 +2189,7 @@ func (x *Reasons) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Reasons.ProtoReflect.Descriptor instead.
 func (*Reasons) Descriptor() ([]byte, []int) {
-	return file_argus_rules_v1_rules_proto_rawDescGZIP(), []int{26}
+	return file_argus_rules_v1_rules_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *Reasons) GetAt() *timestamppb.Timestamp {
@@ -1849,7 +2222,7 @@ type WhyResponse struct {
 
 func (x *WhyResponse) Reset() {
 	*x = WhyResponse{}
-	mi := &file_argus_rules_v1_rules_proto_msgTypes[27]
+	mi := &file_argus_rules_v1_rules_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1861,7 +2234,7 @@ func (x *WhyResponse) String() string {
 func (*WhyResponse) ProtoMessage() {}
 
 func (x *WhyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_rules_v1_rules_proto_msgTypes[27]
+	mi := &file_argus_rules_v1_rules_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1874,7 +2247,7 @@ func (x *WhyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WhyResponse.ProtoReflect.Descriptor instead.
 func (*WhyResponse) Descriptor() ([]byte, []int) {
-	return file_argus_rules_v1_rules_proto_rawDescGZIP(), []int{27}
+	return file_argus_rules_v1_rules_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *WhyResponse) GetChanges() []*Reasons {
@@ -1896,7 +2269,7 @@ type Argument struct {
 
 func (x *Argument) Reset() {
 	*x = Argument{}
-	mi := &file_argus_rules_v1_rules_proto_msgTypes[28]
+	mi := &file_argus_rules_v1_rules_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1908,7 +2281,7 @@ func (x *Argument) String() string {
 func (*Argument) ProtoMessage() {}
 
 func (x *Argument) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_rules_v1_rules_proto_msgTypes[28]
+	mi := &file_argus_rules_v1_rules_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1921,7 +2294,7 @@ func (x *Argument) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Argument.ProtoReflect.Descriptor instead.
 func (*Argument) Descriptor() ([]byte, []int) {
-	return file_argus_rules_v1_rules_proto_rawDescGZIP(), []int{28}
+	return file_argus_rules_v1_rules_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *Argument) GetName() string {
@@ -1966,7 +2339,7 @@ type Action struct {
 
 func (x *Action) Reset() {
 	*x = Action{}
-	mi := &file_argus_rules_v1_rules_proto_msgTypes[29]
+	mi := &file_argus_rules_v1_rules_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1978,7 +2351,7 @@ func (x *Action) String() string {
 func (*Action) ProtoMessage() {}
 
 func (x *Action) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_rules_v1_rules_proto_msgTypes[29]
+	mi := &file_argus_rules_v1_rules_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1991,7 +2364,7 @@ func (x *Action) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Action.ProtoReflect.Descriptor instead.
 func (*Action) Descriptor() ([]byte, []int) {
-	return file_argus_rules_v1_rules_proto_rawDescGZIP(), []int{29}
+	return file_argus_rules_v1_rules_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *Action) GetName() string {
@@ -2050,7 +2423,7 @@ type Property struct {
 
 func (x *Property) Reset() {
 	*x = Property{}
-	mi := &file_argus_rules_v1_rules_proto_msgTypes[30]
+	mi := &file_argus_rules_v1_rules_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2062,7 +2435,7 @@ func (x *Property) String() string {
 func (*Property) ProtoMessage() {}
 
 func (x *Property) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_rules_v1_rules_proto_msgTypes[30]
+	mi := &file_argus_rules_v1_rules_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2075,7 +2448,7 @@ func (x *Property) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Property.ProtoReflect.Descriptor instead.
 func (*Property) Descriptor() ([]byte, []int) {
-	return file_argus_rules_v1_rules_proto_rawDescGZIP(), []int{30}
+	return file_argus_rules_v1_rules_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *Property) GetId() string {
@@ -2131,7 +2504,7 @@ type Example struct {
 
 func (x *Example) Reset() {
 	*x = Example{}
-	mi := &file_argus_rules_v1_rules_proto_msgTypes[31]
+	mi := &file_argus_rules_v1_rules_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2143,7 +2516,7 @@ func (x *Example) String() string {
 func (*Example) ProtoMessage() {}
 
 func (x *Example) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_rules_v1_rules_proto_msgTypes[31]
+	mi := &file_argus_rules_v1_rules_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2156,7 +2529,7 @@ func (x *Example) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Example.ProtoReflect.Descriptor instead.
 func (*Example) Descriptor() ([]byte, []int) {
-	return file_argus_rules_v1_rules_proto_rawDescGZIP(), []int{31}
+	return file_argus_rules_v1_rules_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *Example) GetTitle() string {
@@ -2189,7 +2562,7 @@ type GetCatalogRequest struct {
 
 func (x *GetCatalogRequest) Reset() {
 	*x = GetCatalogRequest{}
-	mi := &file_argus_rules_v1_rules_proto_msgTypes[32]
+	mi := &file_argus_rules_v1_rules_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2201,7 +2574,7 @@ func (x *GetCatalogRequest) String() string {
 func (*GetCatalogRequest) ProtoMessage() {}
 
 func (x *GetCatalogRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_rules_v1_rules_proto_msgTypes[32]
+	mi := &file_argus_rules_v1_rules_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2214,7 +2587,7 @@ func (x *GetCatalogRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetCatalogRequest.ProtoReflect.Descriptor instead.
 func (*GetCatalogRequest) Descriptor() ([]byte, []int) {
-	return file_argus_rules_v1_rules_proto_rawDescGZIP(), []int{32}
+	return file_argus_rules_v1_rules_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *GetCatalogRequest) GetScope() *v1.Scope {
@@ -2237,7 +2610,7 @@ type Catalog struct {
 
 func (x *Catalog) Reset() {
 	*x = Catalog{}
-	mi := &file_argus_rules_v1_rules_proto_msgTypes[33]
+	mi := &file_argus_rules_v1_rules_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2249,7 +2622,7 @@ func (x *Catalog) String() string {
 func (*Catalog) ProtoMessage() {}
 
 func (x *Catalog) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_rules_v1_rules_proto_msgTypes[33]
+	mi := &file_argus_rules_v1_rules_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2262,7 +2635,7 @@ func (x *Catalog) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Catalog.ProtoReflect.Descriptor instead.
 func (*Catalog) Descriptor() ([]byte, []int) {
-	return file_argus_rules_v1_rules_proto_rawDescGZIP(), []int{33}
+	return file_argus_rules_v1_rules_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *Catalog) GetActions() []*Action {
@@ -2319,7 +2692,7 @@ type Run struct {
 
 func (x *Run) Reset() {
 	*x = Run{}
-	mi := &file_argus_rules_v1_rules_proto_msgTypes[34]
+	mi := &file_argus_rules_v1_rules_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2331,7 +2704,7 @@ func (x *Run) String() string {
 func (*Run) ProtoMessage() {}
 
 func (x *Run) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_rules_v1_rules_proto_msgTypes[34]
+	mi := &file_argus_rules_v1_rules_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2344,7 +2717,7 @@ func (x *Run) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Run.ProtoReflect.Descriptor instead.
 func (*Run) Descriptor() ([]byte, []int) {
-	return file_argus_rules_v1_rules_proto_rawDescGZIP(), []int{34}
+	return file_argus_rules_v1_rules_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *Run) GetId() string {
@@ -2438,7 +2811,7 @@ type ListRunsRequest struct {
 
 func (x *ListRunsRequest) Reset() {
 	*x = ListRunsRequest{}
-	mi := &file_argus_rules_v1_rules_proto_msgTypes[35]
+	mi := &file_argus_rules_v1_rules_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2450,7 +2823,7 @@ func (x *ListRunsRequest) String() string {
 func (*ListRunsRequest) ProtoMessage() {}
 
 func (x *ListRunsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_rules_v1_rules_proto_msgTypes[35]
+	mi := &file_argus_rules_v1_rules_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2463,7 +2836,7 @@ func (x *ListRunsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRunsRequest.ProtoReflect.Descriptor instead.
 func (*ListRunsRequest) Descriptor() ([]byte, []int) {
-	return file_argus_rules_v1_rules_proto_rawDescGZIP(), []int{35}
+	return file_argus_rules_v1_rules_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *ListRunsRequest) GetScope() *v1.Scope {
@@ -2510,7 +2883,7 @@ type ListRunsResponse struct {
 
 func (x *ListRunsResponse) Reset() {
 	*x = ListRunsResponse{}
-	mi := &file_argus_rules_v1_rules_proto_msgTypes[36]
+	mi := &file_argus_rules_v1_rules_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2522,7 +2895,7 @@ func (x *ListRunsResponse) String() string {
 func (*ListRunsResponse) ProtoMessage() {}
 
 func (x *ListRunsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_rules_v1_rules_proto_msgTypes[36]
+	mi := &file_argus_rules_v1_rules_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2535,7 +2908,7 @@ func (x *ListRunsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRunsResponse.ProtoReflect.Descriptor instead.
 func (*ListRunsResponse) Descriptor() ([]byte, []int) {
-	return file_argus_rules_v1_rules_proto_rawDescGZIP(), []int{36}
+	return file_argus_rules_v1_rules_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *ListRunsResponse) GetRuns() []*Run {
@@ -2555,7 +2928,7 @@ type GetRunRequest struct {
 
 func (x *GetRunRequest) Reset() {
 	*x = GetRunRequest{}
-	mi := &file_argus_rules_v1_rules_proto_msgTypes[37]
+	mi := &file_argus_rules_v1_rules_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2567,7 +2940,7 @@ func (x *GetRunRequest) String() string {
 func (*GetRunRequest) ProtoMessage() {}
 
 func (x *GetRunRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_rules_v1_rules_proto_msgTypes[37]
+	mi := &file_argus_rules_v1_rules_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2580,7 +2953,7 @@ func (x *GetRunRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetRunRequest.ProtoReflect.Descriptor instead.
 func (*GetRunRequest) Descriptor() ([]byte, []int) {
-	return file_argus_rules_v1_rules_proto_rawDescGZIP(), []int{37}
+	return file_argus_rules_v1_rules_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *GetRunRequest) GetScope() *v1.Scope {
@@ -2607,7 +2980,7 @@ type GetRunResponse struct {
 
 func (x *GetRunResponse) Reset() {
 	*x = GetRunResponse{}
-	mi := &file_argus_rules_v1_rules_proto_msgTypes[38]
+	mi := &file_argus_rules_v1_rules_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2619,7 +2992,7 @@ func (x *GetRunResponse) String() string {
 func (*GetRunResponse) ProtoMessage() {}
 
 func (x *GetRunResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_rules_v1_rules_proto_msgTypes[38]
+	mi := &file_argus_rules_v1_rules_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2632,7 +3005,7 @@ func (x *GetRunResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetRunResponse.ProtoReflect.Descriptor instead.
 func (*GetRunResponse) Descriptor() ([]byte, []int) {
-	return file_argus_rules_v1_rules_proto_rawDescGZIP(), []int{38}
+	return file_argus_rules_v1_rules_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *GetRunResponse) GetRun() *Run {
@@ -2661,7 +3034,7 @@ type AnswerRunRequest struct {
 
 func (x *AnswerRunRequest) Reset() {
 	*x = AnswerRunRequest{}
-	mi := &file_argus_rules_v1_rules_proto_msgTypes[39]
+	mi := &file_argus_rules_v1_rules_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2673,7 +3046,7 @@ func (x *AnswerRunRequest) String() string {
 func (*AnswerRunRequest) ProtoMessage() {}
 
 func (x *AnswerRunRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_rules_v1_rules_proto_msgTypes[39]
+	mi := &file_argus_rules_v1_rules_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2686,7 +3059,7 @@ func (x *AnswerRunRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AnswerRunRequest.ProtoReflect.Descriptor instead.
 func (*AnswerRunRequest) Descriptor() ([]byte, []int) {
-	return file_argus_rules_v1_rules_proto_rawDescGZIP(), []int{39}
+	return file_argus_rules_v1_rules_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *AnswerRunRequest) GetScope() *v1.Scope {
@@ -2723,7 +3096,7 @@ type RemoteTool struct {
 
 func (x *RemoteTool) Reset() {
 	*x = RemoteTool{}
-	mi := &file_argus_rules_v1_rules_proto_msgTypes[40]
+	mi := &file_argus_rules_v1_rules_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2735,7 +3108,7 @@ func (x *RemoteTool) String() string {
 func (*RemoteTool) ProtoMessage() {}
 
 func (x *RemoteTool) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_rules_v1_rules_proto_msgTypes[40]
+	mi := &file_argus_rules_v1_rules_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2748,7 +3121,7 @@ func (x *RemoteTool) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoteTool.ProtoReflect.Descriptor instead.
 func (*RemoteTool) Descriptor() ([]byte, []int) {
-	return file_argus_rules_v1_rules_proto_rawDescGZIP(), []int{40}
+	return file_argus_rules_v1_rules_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *RemoteTool) GetName() string {
@@ -2802,7 +3175,7 @@ type Connection struct {
 
 func (x *Connection) Reset() {
 	*x = Connection{}
-	mi := &file_argus_rules_v1_rules_proto_msgTypes[41]
+	mi := &file_argus_rules_v1_rules_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2814,7 +3187,7 @@ func (x *Connection) String() string {
 func (*Connection) ProtoMessage() {}
 
 func (x *Connection) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_rules_v1_rules_proto_msgTypes[41]
+	mi := &file_argus_rules_v1_rules_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2827,7 +3200,7 @@ func (x *Connection) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Connection.ProtoReflect.Descriptor instead.
 func (*Connection) Descriptor() ([]byte, []int) {
-	return file_argus_rules_v1_rules_proto_rawDescGZIP(), []int{41}
+	return file_argus_rules_v1_rules_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *Connection) GetName() string {
@@ -2895,7 +3268,7 @@ type ListConnectionsRequest struct {
 
 func (x *ListConnectionsRequest) Reset() {
 	*x = ListConnectionsRequest{}
-	mi := &file_argus_rules_v1_rules_proto_msgTypes[42]
+	mi := &file_argus_rules_v1_rules_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2907,7 +3280,7 @@ func (x *ListConnectionsRequest) String() string {
 func (*ListConnectionsRequest) ProtoMessage() {}
 
 func (x *ListConnectionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_rules_v1_rules_proto_msgTypes[42]
+	mi := &file_argus_rules_v1_rules_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2920,7 +3293,7 @@ func (x *ListConnectionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListConnectionsRequest.ProtoReflect.Descriptor instead.
 func (*ListConnectionsRequest) Descriptor() ([]byte, []int) {
-	return file_argus_rules_v1_rules_proto_rawDescGZIP(), []int{42}
+	return file_argus_rules_v1_rules_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *ListConnectionsRequest) GetScope() *v1.Scope {
@@ -2939,7 +3312,7 @@ type ListConnectionsResponse struct {
 
 func (x *ListConnectionsResponse) Reset() {
 	*x = ListConnectionsResponse{}
-	mi := &file_argus_rules_v1_rules_proto_msgTypes[43]
+	mi := &file_argus_rules_v1_rules_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2951,7 +3324,7 @@ func (x *ListConnectionsResponse) String() string {
 func (*ListConnectionsResponse) ProtoMessage() {}
 
 func (x *ListConnectionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_rules_v1_rules_proto_msgTypes[43]
+	mi := &file_argus_rules_v1_rules_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2964,7 +3337,7 @@ func (x *ListConnectionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListConnectionsResponse.ProtoReflect.Descriptor instead.
 func (*ListConnectionsResponse) Descriptor() ([]byte, []int) {
-	return file_argus_rules_v1_rules_proto_rawDescGZIP(), []int{43}
+	return file_argus_rules_v1_rules_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *ListConnectionsResponse) GetConnections() []*Connection {
@@ -2974,8 +3347,8 @@ func (x *ListConnectionsResponse) GetConnections() []*Connection {
 	return nil
 }
 
-// Without secret the one that is kept stays, an empty one takes it away. Without url the one that is kept stays. tools names the tools of an MCP server that
-// rules may call, and whether each may be repeated.
+// Without secret the one that is kept stays, an empty one takes it away. Without url the one that is kept stays.
+// tools names the tools of an MCP server that rules may call, and whether each may be repeated.
 type PutConnectionRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
@@ -2990,7 +3363,7 @@ type PutConnectionRequest struct {
 
 func (x *PutConnectionRequest) Reset() {
 	*x = PutConnectionRequest{}
-	mi := &file_argus_rules_v1_rules_proto_msgTypes[44]
+	mi := &file_argus_rules_v1_rules_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3002,7 +3375,7 @@ func (x *PutConnectionRequest) String() string {
 func (*PutConnectionRequest) ProtoMessage() {}
 
 func (x *PutConnectionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_rules_v1_rules_proto_msgTypes[44]
+	mi := &file_argus_rules_v1_rules_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3015,7 +3388,7 @@ func (x *PutConnectionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PutConnectionRequest.ProtoReflect.Descriptor instead.
 func (*PutConnectionRequest) Descriptor() ([]byte, []int) {
-	return file_argus_rules_v1_rules_proto_rawDescGZIP(), []int{44}
+	return file_argus_rules_v1_rules_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *PutConnectionRequest) GetScope() *v1.Scope {
@@ -3069,7 +3442,7 @@ type OfferToolsResponse struct {
 
 func (x *OfferToolsResponse) Reset() {
 	*x = OfferToolsResponse{}
-	mi := &file_argus_rules_v1_rules_proto_msgTypes[45]
+	mi := &file_argus_rules_v1_rules_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3081,7 +3454,7 @@ func (x *OfferToolsResponse) String() string {
 func (*OfferToolsResponse) ProtoMessage() {}
 
 func (x *OfferToolsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_rules_v1_rules_proto_msgTypes[45]
+	mi := &file_argus_rules_v1_rules_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3094,7 +3467,7 @@ func (x *OfferToolsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OfferToolsResponse.ProtoReflect.Descriptor instead.
 func (*OfferToolsResponse) Descriptor() ([]byte, []int) {
-	return file_argus_rules_v1_rules_proto_rawDescGZIP(), []int{45}
+	return file_argus_rules_v1_rules_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *OfferToolsResponse) GetTools() []*RemoteTool {
@@ -3114,7 +3487,7 @@ type DeleteConnectionRequest struct {
 
 func (x *DeleteConnectionRequest) Reset() {
 	*x = DeleteConnectionRequest{}
-	mi := &file_argus_rules_v1_rules_proto_msgTypes[46]
+	mi := &file_argus_rules_v1_rules_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3126,7 +3499,7 @@ func (x *DeleteConnectionRequest) String() string {
 func (*DeleteConnectionRequest) ProtoMessage() {}
 
 func (x *DeleteConnectionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_rules_v1_rules_proto_msgTypes[46]
+	mi := &file_argus_rules_v1_rules_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3139,7 +3512,7 @@ func (x *DeleteConnectionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteConnectionRequest.ProtoReflect.Descriptor instead.
 func (*DeleteConnectionRequest) Descriptor() ([]byte, []int) {
-	return file_argus_rules_v1_rules_proto_rawDescGZIP(), []int{46}
+	return file_argus_rules_v1_rules_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *DeleteConnectionRequest) GetScope() *v1.Scope {
@@ -3165,7 +3538,7 @@ type DeleteConnectionResponse struct {
 
 func (x *DeleteConnectionResponse) Reset() {
 	*x = DeleteConnectionResponse{}
-	mi := &file_argus_rules_v1_rules_proto_msgTypes[47]
+	mi := &file_argus_rules_v1_rules_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3177,7 +3550,7 @@ func (x *DeleteConnectionResponse) String() string {
 func (*DeleteConnectionResponse) ProtoMessage() {}
 
 func (x *DeleteConnectionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_rules_v1_rules_proto_msgTypes[47]
+	mi := &file_argus_rules_v1_rules_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3190,7 +3563,7 @@ func (x *DeleteConnectionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteConnectionResponse.ProtoReflect.Descriptor instead.
 func (*DeleteConnectionResponse) Descriptor() ([]byte, []int) {
-	return file_argus_rules_v1_rules_proto_rawDescGZIP(), []int{47}
+	return file_argus_rules_v1_rules_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *DeleteConnectionResponse) GetRemoved() string {
@@ -3208,12 +3581,14 @@ const file_argus_rules_v1_rules_proto_rawDesc = "" +
 	"\aProblem\x12\x12\n" +
 	"\x04line\x18\x01 \x01(\x05R\x04line\x12\x12\n" +
 	"\x04path\x18\x02 \x01(\tR\x04path\x12\x18\n" +
-	"\amessage\x18\x03 \x01(\tR\amessage\"b\n" +
+	"\amessage\x18\x03 \x01(\tR\amessage\"\x90\x01\n" +
 	"\x06Filter\x12\x12\n" +
 	"\x04type\x18\x01 \x01(\tR\x04type\x12\x14\n" +
 	"\x05class\x18\x02 \x01(\tR\x05class\x12\x1a\n" +
 	"\bproperty\x18\x03 \x01(\tR\bproperty\x12\x12\n" +
-	"\x04when\x18\x04 \x01(\tR\x04when\"E\n" +
+	"\x04when\x18\x04 \x01(\tR\x04when\x12\x12\n" +
+	"\x04rule\x18\x05 \x01(\tR\x04rule\x12\x18\n" +
+	"\aversion\x18\x06 \x01(\x05R\aversion\"E\n" +
 	"\x05Shape\x12&\n" +
 	"\x02on\x18\x01 \x03(\v2\x16.argus.rules.v1.FilterR\x02on\x12\x14\n" +
 	"\x05tools\x18\x02 \x03(\tR\x05tools\"\xbc\x04\n" +
@@ -3308,7 +3683,38 @@ const file_argus_rules_v1_rules_proto_rawDesc = "" +
 	"\x06output\x18\x05 \x01(\v2\x16.google.protobuf.ValueR\x06output\x12+\n" +
 	"\x05fault\x18\x06 \x01(\v2\x15.argus.rules.v1.FaultR\x05fault\x120\n" +
 	"\x05until\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\x05until\x12*\n" +
-	"\x02at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\x02at\"n\n" +
+	"\x02at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\x02at\"\x8e\x02\n" +
+	"\x04Form\x12\x1c\n" +
+	"\tnamespace\x18\x01 \x01(\tR\tnamespace\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x18\n" +
+	"\aversion\x18\x03 \x01(\tR\aversion\x12\x14\n" +
+	"\x05title\x18\x04 \x01(\tR\x05title\x12\x18\n" +
+	"\asummary\x18\x05 \x01(\tR\asummary\x12\x14\n" +
+	"\x05kinds\x18\x06 \x03(\tR\x05kinds\x12\x14\n" +
+	"\x05class\x18\a \x01(\tR\x05class\x12\x1a\n" +
+	"\bproperty\x18\b \x01(\tR\bproperty\x12\x12\n" +
+	"\x04when\x18\t \x01(\tR\x04when\x12.\n" +
+	"\x05steps\x18\n" +
+	" \x03(\v2\x18.argus.rules.v1.FormStepR\x05steps\"\x97\x01\n" +
+	"\bFormStep\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
+	"\x04wait\x18\x02 \x01(\tR\x04wait\x12\x12\n" +
+	"\x04tool\x18\x03 \x01(\tR\x04tool\x12\x0e\n" +
+	"\x02if\x18\x04 \x01(\tR\x02if\x12\x12\n" +
+	"\x04keep\x18\x05 \x01(\tR\x04keep\x12+\n" +
+	"\x04with\x18\x06 \x01(\v2\x17.google.protobuf.StructR\x04with\"\x82\x01\n" +
+	"\x10CheckRuleRequest\x12,\n" +
+	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x16\n" +
+	"\x06source\x18\x02 \x01(\tR\x06source\x12(\n" +
+	"\x04form\x18\x03 \x01(\v2\x14.argus.rules.v1.FormR\x04form\"\xf7\x01\n" +
+	"\x11CheckRuleResponse\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
+	"\x05title\x18\x02 \x01(\tR\x05title\x12\x18\n" +
+	"\asummary\x18\x03 \x01(\tR\asummary\x12\x16\n" +
+	"\x06source\x18\x04 \x01(\tR\x06source\x123\n" +
+	"\bproblems\x18\x05 \x03(\v2\x17.argus.rules.v1.ProblemR\bproblems\x12+\n" +
+	"\x05shape\x18\x06 \x01(\v2\x15.argus.rules.v1.ShapeR\x05shape\x12(\n" +
+	"\x04form\x18\a \x01(\v2\x14.argus.rules.v1.FormR\x04form\"n\n" +
 	"\x0eTryRuleRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x16\n" +
 	"\x06source\x18\x02 \x01(\tR\x06source\x12\x16\n" +
@@ -3454,7 +3860,7 @@ const file_argus_rules_v1_rules_proto_rawDesc = "" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\"4\n" +
 	"\x18DeleteConnectionResponse\x12\x18\n" +
-	"\aremoved\x18\x01 \x01(\tR\aremoved2\xa7\v\n" +
+	"\aremoved\x18\x01 \x01(\tR\aremoved2\xf9\v\n" +
 	"\fRulesService\x12P\n" +
 	"\tListRules\x12 .argus.rules.v1.ListRulesRequest\x1a!.argus.rules.v1.ListRulesResponse\x12?\n" +
 	"\aGetRule\x12\x1e.argus.rules.v1.GetRuleRequest\x1a\x14.argus.rules.v1.Rule\x12A\n" +
@@ -3465,7 +3871,8 @@ const file_argus_rules_v1_rules_proto_rawDesc = "" +
 	"DeleteRule\x12!.argus.rules.v1.DeleteRuleRequest\x1a\".argus.rules.v1.DeleteRuleResponse\x12G\n" +
 	"\vRestoreRule\x12\".argus.rules.v1.RestoreRuleRequest\x1a\x14.argus.rules.v1.Rule\x12S\n" +
 	"\n" +
-	"GetHistory\x12!.argus.rules.v1.GetHistoryRequest\x1a\".argus.rules.v1.GetHistoryResponse\x12J\n" +
+	"GetHistory\x12!.argus.rules.v1.GetHistoryRequest\x1a\".argus.rules.v1.GetHistoryResponse\x12P\n" +
+	"\tCheckRule\x12 .argus.rules.v1.CheckRuleRequest\x1a!.argus.rules.v1.CheckRuleResponse\x12J\n" +
 	"\aTryRule\x12\x1e.argus.rules.v1.TryRuleRequest\x1a\x1f.argus.rules.v1.TryRuleResponse\x12>\n" +
 	"\x03Why\x12\x1a.argus.rules.v1.WhyRequest\x1a\x1b.argus.rules.v1.WhyResponse\x12H\n" +
 	"\n" +
@@ -3491,7 +3898,7 @@ func file_argus_rules_v1_rules_proto_rawDescGZIP() []byte {
 	return file_argus_rules_v1_rules_proto_rawDescData
 }
 
-var file_argus_rules_v1_rules_proto_msgTypes = make([]protoimpl.MessageInfo, 49)
+var file_argus_rules_v1_rules_proto_msgTypes = make([]protoimpl.MessageInfo, 53)
 var file_argus_rules_v1_rules_proto_goTypes = []any{
 	(*Problem)(nil),                  // 0: argus.rules.v1.Problem
 	(*Filter)(nil),                   // 1: argus.rules.v1.Filter
@@ -3513,149 +3920,162 @@ var file_argus_rules_v1_rules_proto_goTypes = []any{
 	(*GetHistoryResponse)(nil),       // 17: argus.rules.v1.GetHistoryResponse
 	(*Fault)(nil),                    // 18: argus.rules.v1.Fault
 	(*Step)(nil),                     // 19: argus.rules.v1.Step
-	(*TryRuleRequest)(nil),           // 20: argus.rules.v1.TryRuleRequest
-	(*Play)(nil),                     // 21: argus.rules.v1.Play
-	(*Miss)(nil),                     // 22: argus.rules.v1.Miss
-	(*TryRuleResponse)(nil),          // 23: argus.rules.v1.TryRuleResponse
-	(*WhyRequest)(nil),               // 24: argus.rules.v1.WhyRequest
-	(*RuleReason)(nil),               // 25: argus.rules.v1.RuleReason
-	(*Reasons)(nil),                  // 26: argus.rules.v1.Reasons
-	(*WhyResponse)(nil),              // 27: argus.rules.v1.WhyResponse
-	(*Argument)(nil),                 // 28: argus.rules.v1.Argument
-	(*Action)(nil),                   // 29: argus.rules.v1.Action
-	(*Property)(nil),                 // 30: argus.rules.v1.Property
-	(*Example)(nil),                  // 31: argus.rules.v1.Example
-	(*GetCatalogRequest)(nil),        // 32: argus.rules.v1.GetCatalogRequest
-	(*Catalog)(nil),                  // 33: argus.rules.v1.Catalog
-	(*Run)(nil),                      // 34: argus.rules.v1.Run
-	(*ListRunsRequest)(nil),          // 35: argus.rules.v1.ListRunsRequest
-	(*ListRunsResponse)(nil),         // 36: argus.rules.v1.ListRunsResponse
-	(*GetRunRequest)(nil),            // 37: argus.rules.v1.GetRunRequest
-	(*GetRunResponse)(nil),           // 38: argus.rules.v1.GetRunResponse
-	(*AnswerRunRequest)(nil),         // 39: argus.rules.v1.AnswerRunRequest
-	(*RemoteTool)(nil),               // 40: argus.rules.v1.RemoteTool
-	(*Connection)(nil),               // 41: argus.rules.v1.Connection
-	(*ListConnectionsRequest)(nil),   // 42: argus.rules.v1.ListConnectionsRequest
-	(*ListConnectionsResponse)(nil),  // 43: argus.rules.v1.ListConnectionsResponse
-	(*PutConnectionRequest)(nil),     // 44: argus.rules.v1.PutConnectionRequest
-	(*OfferToolsResponse)(nil),       // 45: argus.rules.v1.OfferToolsResponse
-	(*DeleteConnectionRequest)(nil),  // 46: argus.rules.v1.DeleteConnectionRequest
-	(*DeleteConnectionResponse)(nil), // 47: argus.rules.v1.DeleteConnectionResponse
-	nil,                              // 48: argus.rules.v1.PutConnectionRequest.ToolsEntry
-	(*timestamppb.Timestamp)(nil),    // 49: google.protobuf.Timestamp
-	(*v1.Scope)(nil),                 // 50: argus.common.v1.Scope
-	(*structpb.Value)(nil),           // 51: google.protobuf.Value
-	(*structpb.Struct)(nil),          // 52: google.protobuf.Struct
+	(*Form)(nil),                     // 20: argus.rules.v1.Form
+	(*FormStep)(nil),                 // 21: argus.rules.v1.FormStep
+	(*CheckRuleRequest)(nil),         // 22: argus.rules.v1.CheckRuleRequest
+	(*CheckRuleResponse)(nil),        // 23: argus.rules.v1.CheckRuleResponse
+	(*TryRuleRequest)(nil),           // 24: argus.rules.v1.TryRuleRequest
+	(*Play)(nil),                     // 25: argus.rules.v1.Play
+	(*Miss)(nil),                     // 26: argus.rules.v1.Miss
+	(*TryRuleResponse)(nil),          // 27: argus.rules.v1.TryRuleResponse
+	(*WhyRequest)(nil),               // 28: argus.rules.v1.WhyRequest
+	(*RuleReason)(nil),               // 29: argus.rules.v1.RuleReason
+	(*Reasons)(nil),                  // 30: argus.rules.v1.Reasons
+	(*WhyResponse)(nil),              // 31: argus.rules.v1.WhyResponse
+	(*Argument)(nil),                 // 32: argus.rules.v1.Argument
+	(*Action)(nil),                   // 33: argus.rules.v1.Action
+	(*Property)(nil),                 // 34: argus.rules.v1.Property
+	(*Example)(nil),                  // 35: argus.rules.v1.Example
+	(*GetCatalogRequest)(nil),        // 36: argus.rules.v1.GetCatalogRequest
+	(*Catalog)(nil),                  // 37: argus.rules.v1.Catalog
+	(*Run)(nil),                      // 38: argus.rules.v1.Run
+	(*ListRunsRequest)(nil),          // 39: argus.rules.v1.ListRunsRequest
+	(*ListRunsResponse)(nil),         // 40: argus.rules.v1.ListRunsResponse
+	(*GetRunRequest)(nil),            // 41: argus.rules.v1.GetRunRequest
+	(*GetRunResponse)(nil),           // 42: argus.rules.v1.GetRunResponse
+	(*AnswerRunRequest)(nil),         // 43: argus.rules.v1.AnswerRunRequest
+	(*RemoteTool)(nil),               // 44: argus.rules.v1.RemoteTool
+	(*Connection)(nil),               // 45: argus.rules.v1.Connection
+	(*ListConnectionsRequest)(nil),   // 46: argus.rules.v1.ListConnectionsRequest
+	(*ListConnectionsResponse)(nil),  // 47: argus.rules.v1.ListConnectionsResponse
+	(*PutConnectionRequest)(nil),     // 48: argus.rules.v1.PutConnectionRequest
+	(*OfferToolsResponse)(nil),       // 49: argus.rules.v1.OfferToolsResponse
+	(*DeleteConnectionRequest)(nil),  // 50: argus.rules.v1.DeleteConnectionRequest
+	(*DeleteConnectionResponse)(nil), // 51: argus.rules.v1.DeleteConnectionResponse
+	nil,                              // 52: argus.rules.v1.PutConnectionRequest.ToolsEntry
+	(*timestamppb.Timestamp)(nil),    // 53: google.protobuf.Timestamp
+	(*v1.Scope)(nil),                 // 54: argus.common.v1.Scope
+	(*structpb.Value)(nil),           // 55: google.protobuf.Value
+	(*structpb.Struct)(nil),          // 56: google.protobuf.Struct
 }
 var file_argus_rules_v1_rules_proto_depIdxs = []int32{
 	1,  // 0: argus.rules.v1.Shape.on:type_name -> argus.rules.v1.Filter
-	49, // 1: argus.rules.v1.Rule.created_at:type_name -> google.protobuf.Timestamp
-	49, // 2: argus.rules.v1.Rule.updated_at:type_name -> google.protobuf.Timestamp
+	53, // 1: argus.rules.v1.Rule.created_at:type_name -> google.protobuf.Timestamp
+	53, // 2: argus.rules.v1.Rule.updated_at:type_name -> google.protobuf.Timestamp
 	0,  // 3: argus.rules.v1.Rule.problems:type_name -> argus.rules.v1.Problem
 	2,  // 4: argus.rules.v1.Rule.shape:type_name -> argus.rules.v1.Shape
-	50, // 5: argus.rules.v1.ListRulesRequest.scope:type_name -> argus.common.v1.Scope
+	54, // 5: argus.rules.v1.ListRulesRequest.scope:type_name -> argus.common.v1.Scope
 	3,  // 6: argus.rules.v1.ListRulesResponse.rules:type_name -> argus.rules.v1.Rule
-	50, // 7: argus.rules.v1.GetRuleRequest.scope:type_name -> argus.common.v1.Scope
-	50, // 8: argus.rules.v1.SaveRuleRequest.scope:type_name -> argus.common.v1.Scope
-	49, // 9: argus.rules.v1.SaveRuleRequest.seen:type_name -> google.protobuf.Timestamp
-	50, // 10: argus.rules.v1.PublishRuleRequest.scope:type_name -> argus.common.v1.Scope
-	49, // 11: argus.rules.v1.PublishRuleRequest.seen:type_name -> google.protobuf.Timestamp
+	54, // 7: argus.rules.v1.GetRuleRequest.scope:type_name -> argus.common.v1.Scope
+	54, // 8: argus.rules.v1.SaveRuleRequest.scope:type_name -> argus.common.v1.Scope
+	53, // 9: argus.rules.v1.SaveRuleRequest.seen:type_name -> google.protobuf.Timestamp
+	54, // 10: argus.rules.v1.PublishRuleRequest.scope:type_name -> argus.common.v1.Scope
+	53, // 11: argus.rules.v1.PublishRuleRequest.seen:type_name -> google.protobuf.Timestamp
 	3,  // 12: argus.rules.v1.PublishRuleResponse.rule:type_name -> argus.rules.v1.Rule
-	50, // 13: argus.rules.v1.PauseRuleRequest.scope:type_name -> argus.common.v1.Scope
-	50, // 14: argus.rules.v1.DeleteRuleRequest.scope:type_name -> argus.common.v1.Scope
-	50, // 15: argus.rules.v1.RestoreRuleRequest.scope:type_name -> argus.common.v1.Scope
-	49, // 16: argus.rules.v1.Version.at:type_name -> google.protobuf.Timestamp
-	49, // 17: argus.rules.v1.Entry.at:type_name -> google.protobuf.Timestamp
-	50, // 18: argus.rules.v1.GetHistoryRequest.scope:type_name -> argus.common.v1.Scope
+	54, // 13: argus.rules.v1.PauseRuleRequest.scope:type_name -> argus.common.v1.Scope
+	54, // 14: argus.rules.v1.DeleteRuleRequest.scope:type_name -> argus.common.v1.Scope
+	54, // 15: argus.rules.v1.RestoreRuleRequest.scope:type_name -> argus.common.v1.Scope
+	53, // 16: argus.rules.v1.Version.at:type_name -> google.protobuf.Timestamp
+	53, // 17: argus.rules.v1.Entry.at:type_name -> google.protobuf.Timestamp
+	54, // 18: argus.rules.v1.GetHistoryRequest.scope:type_name -> argus.common.v1.Scope
 	14, // 19: argus.rules.v1.GetHistoryResponse.versions:type_name -> argus.rules.v1.Version
 	15, // 20: argus.rules.v1.GetHistoryResponse.entries:type_name -> argus.rules.v1.Entry
-	51, // 21: argus.rules.v1.Step.with:type_name -> google.protobuf.Value
-	51, // 22: argus.rules.v1.Step.output:type_name -> google.protobuf.Value
+	55, // 21: argus.rules.v1.Step.with:type_name -> google.protobuf.Value
+	55, // 22: argus.rules.v1.Step.output:type_name -> google.protobuf.Value
 	18, // 23: argus.rules.v1.Step.fault:type_name -> argus.rules.v1.Fault
-	49, // 24: argus.rules.v1.Step.until:type_name -> google.protobuf.Timestamp
-	49, // 25: argus.rules.v1.Step.at:type_name -> google.protobuf.Timestamp
-	50, // 26: argus.rules.v1.TryRuleRequest.scope:type_name -> argus.common.v1.Scope
-	49, // 27: argus.rules.v1.Play.at:type_name -> google.protobuf.Timestamp
-	52, // 28: argus.rules.v1.Play.event:type_name -> google.protobuf.Struct
-	18, // 29: argus.rules.v1.Play.fault:type_name -> argus.rules.v1.Fault
-	19, // 30: argus.rules.v1.Play.steps:type_name -> argus.rules.v1.Step
-	49, // 31: argus.rules.v1.Miss.at:type_name -> google.protobuf.Timestamp
-	52, // 32: argus.rules.v1.Miss.event:type_name -> google.protobuf.Struct
-	0,  // 33: argus.rules.v1.TryRuleResponse.problems:type_name -> argus.rules.v1.Problem
-	21, // 34: argus.rules.v1.TryRuleResponse.plays:type_name -> argus.rules.v1.Play
-	22, // 35: argus.rules.v1.TryRuleResponse.misses:type_name -> argus.rules.v1.Miss
-	50, // 36: argus.rules.v1.WhyRequest.scope:type_name -> argus.common.v1.Scope
-	49, // 37: argus.rules.v1.Reasons.at:type_name -> google.protobuf.Timestamp
-	52, // 38: argus.rules.v1.Reasons.event:type_name -> google.protobuf.Struct
-	25, // 39: argus.rules.v1.Reasons.rules:type_name -> argus.rules.v1.RuleReason
-	26, // 40: argus.rules.v1.WhyResponse.changes:type_name -> argus.rules.v1.Reasons
-	28, // 41: argus.rules.v1.Action.input:type_name -> argus.rules.v1.Argument
-	50, // 42: argus.rules.v1.GetCatalogRequest.scope:type_name -> argus.common.v1.Scope
-	29, // 43: argus.rules.v1.Catalog.actions:type_name -> argus.rules.v1.Action
-	30, // 44: argus.rules.v1.Catalog.properties:type_name -> argus.rules.v1.Property
-	31, // 45: argus.rules.v1.Catalog.examples:type_name -> argus.rules.v1.Example
-	52, // 46: argus.rules.v1.Run.event:type_name -> google.protobuf.Struct
-	18, // 47: argus.rules.v1.Run.fault:type_name -> argus.rules.v1.Fault
-	49, // 48: argus.rules.v1.Run.due:type_name -> google.protobuf.Timestamp
-	49, // 49: argus.rules.v1.Run.created_at:type_name -> google.protobuf.Timestamp
-	49, // 50: argus.rules.v1.Run.updated_at:type_name -> google.protobuf.Timestamp
-	50, // 51: argus.rules.v1.ListRunsRequest.scope:type_name -> argus.common.v1.Scope
-	34, // 52: argus.rules.v1.ListRunsResponse.runs:type_name -> argus.rules.v1.Run
-	50, // 53: argus.rules.v1.GetRunRequest.scope:type_name -> argus.common.v1.Scope
-	34, // 54: argus.rules.v1.GetRunResponse.run:type_name -> argus.rules.v1.Run
-	19, // 55: argus.rules.v1.GetRunResponse.steps:type_name -> argus.rules.v1.Step
-	50, // 56: argus.rules.v1.AnswerRunRequest.scope:type_name -> argus.common.v1.Scope
-	52, // 57: argus.rules.v1.RemoteTool.input:type_name -> google.protobuf.Struct
-	52, // 58: argus.rules.v1.RemoteTool.output:type_name -> google.protobuf.Struct
-	40, // 59: argus.rules.v1.Connection.tools:type_name -> argus.rules.v1.RemoteTool
-	49, // 60: argus.rules.v1.Connection.at:type_name -> google.protobuf.Timestamp
-	50, // 61: argus.rules.v1.ListConnectionsRequest.scope:type_name -> argus.common.v1.Scope
-	41, // 62: argus.rules.v1.ListConnectionsResponse.connections:type_name -> argus.rules.v1.Connection
-	50, // 63: argus.rules.v1.PutConnectionRequest.scope:type_name -> argus.common.v1.Scope
-	48, // 64: argus.rules.v1.PutConnectionRequest.tools:type_name -> argus.rules.v1.PutConnectionRequest.ToolsEntry
-	40, // 65: argus.rules.v1.OfferToolsResponse.tools:type_name -> argus.rules.v1.RemoteTool
-	50, // 66: argus.rules.v1.DeleteConnectionRequest.scope:type_name -> argus.common.v1.Scope
-	4,  // 67: argus.rules.v1.RulesService.ListRules:input_type -> argus.rules.v1.ListRulesRequest
-	6,  // 68: argus.rules.v1.RulesService.GetRule:input_type -> argus.rules.v1.GetRuleRequest
-	7,  // 69: argus.rules.v1.RulesService.SaveRule:input_type -> argus.rules.v1.SaveRuleRequest
-	8,  // 70: argus.rules.v1.RulesService.PublishRule:input_type -> argus.rules.v1.PublishRuleRequest
-	10, // 71: argus.rules.v1.RulesService.PauseRule:input_type -> argus.rules.v1.PauseRuleRequest
-	11, // 72: argus.rules.v1.RulesService.DeleteRule:input_type -> argus.rules.v1.DeleteRuleRequest
-	13, // 73: argus.rules.v1.RulesService.RestoreRule:input_type -> argus.rules.v1.RestoreRuleRequest
-	16, // 74: argus.rules.v1.RulesService.GetHistory:input_type -> argus.rules.v1.GetHistoryRequest
-	20, // 75: argus.rules.v1.RulesService.TryRule:input_type -> argus.rules.v1.TryRuleRequest
-	24, // 76: argus.rules.v1.RulesService.Why:input_type -> argus.rules.v1.WhyRequest
-	32, // 77: argus.rules.v1.RulesService.GetCatalog:input_type -> argus.rules.v1.GetCatalogRequest
-	35, // 78: argus.rules.v1.RulesService.ListRuns:input_type -> argus.rules.v1.ListRunsRequest
-	37, // 79: argus.rules.v1.RulesService.GetRun:input_type -> argus.rules.v1.GetRunRequest
-	39, // 80: argus.rules.v1.RulesService.AnswerRun:input_type -> argus.rules.v1.AnswerRunRequest
-	42, // 81: argus.rules.v1.RulesService.ListConnections:input_type -> argus.rules.v1.ListConnectionsRequest
-	44, // 82: argus.rules.v1.RulesService.OfferTools:input_type -> argus.rules.v1.PutConnectionRequest
-	44, // 83: argus.rules.v1.RulesService.PutConnection:input_type -> argus.rules.v1.PutConnectionRequest
-	46, // 84: argus.rules.v1.RulesService.DeleteConnection:input_type -> argus.rules.v1.DeleteConnectionRequest
-	5,  // 85: argus.rules.v1.RulesService.ListRules:output_type -> argus.rules.v1.ListRulesResponse
-	3,  // 86: argus.rules.v1.RulesService.GetRule:output_type -> argus.rules.v1.Rule
-	3,  // 87: argus.rules.v1.RulesService.SaveRule:output_type -> argus.rules.v1.Rule
-	9,  // 88: argus.rules.v1.RulesService.PublishRule:output_type -> argus.rules.v1.PublishRuleResponse
-	3,  // 89: argus.rules.v1.RulesService.PauseRule:output_type -> argus.rules.v1.Rule
-	12, // 90: argus.rules.v1.RulesService.DeleteRule:output_type -> argus.rules.v1.DeleteRuleResponse
-	3,  // 91: argus.rules.v1.RulesService.RestoreRule:output_type -> argus.rules.v1.Rule
-	17, // 92: argus.rules.v1.RulesService.GetHistory:output_type -> argus.rules.v1.GetHistoryResponse
-	23, // 93: argus.rules.v1.RulesService.TryRule:output_type -> argus.rules.v1.TryRuleResponse
-	27, // 94: argus.rules.v1.RulesService.Why:output_type -> argus.rules.v1.WhyResponse
-	33, // 95: argus.rules.v1.RulesService.GetCatalog:output_type -> argus.rules.v1.Catalog
-	36, // 96: argus.rules.v1.RulesService.ListRuns:output_type -> argus.rules.v1.ListRunsResponse
-	38, // 97: argus.rules.v1.RulesService.GetRun:output_type -> argus.rules.v1.GetRunResponse
-	38, // 98: argus.rules.v1.RulesService.AnswerRun:output_type -> argus.rules.v1.GetRunResponse
-	43, // 99: argus.rules.v1.RulesService.ListConnections:output_type -> argus.rules.v1.ListConnectionsResponse
-	45, // 100: argus.rules.v1.RulesService.OfferTools:output_type -> argus.rules.v1.OfferToolsResponse
-	41, // 101: argus.rules.v1.RulesService.PutConnection:output_type -> argus.rules.v1.Connection
-	47, // 102: argus.rules.v1.RulesService.DeleteConnection:output_type -> argus.rules.v1.DeleteConnectionResponse
-	85, // [85:103] is the sub-list for method output_type
-	67, // [67:85] is the sub-list for method input_type
-	67, // [67:67] is the sub-list for extension type_name
-	67, // [67:67] is the sub-list for extension extendee
-	0,  // [0:67] is the sub-list for field type_name
+	53, // 24: argus.rules.v1.Step.until:type_name -> google.protobuf.Timestamp
+	53, // 25: argus.rules.v1.Step.at:type_name -> google.protobuf.Timestamp
+	21, // 26: argus.rules.v1.Form.steps:type_name -> argus.rules.v1.FormStep
+	56, // 27: argus.rules.v1.FormStep.with:type_name -> google.protobuf.Struct
+	54, // 28: argus.rules.v1.CheckRuleRequest.scope:type_name -> argus.common.v1.Scope
+	20, // 29: argus.rules.v1.CheckRuleRequest.form:type_name -> argus.rules.v1.Form
+	0,  // 30: argus.rules.v1.CheckRuleResponse.problems:type_name -> argus.rules.v1.Problem
+	2,  // 31: argus.rules.v1.CheckRuleResponse.shape:type_name -> argus.rules.v1.Shape
+	20, // 32: argus.rules.v1.CheckRuleResponse.form:type_name -> argus.rules.v1.Form
+	54, // 33: argus.rules.v1.TryRuleRequest.scope:type_name -> argus.common.v1.Scope
+	53, // 34: argus.rules.v1.Play.at:type_name -> google.protobuf.Timestamp
+	56, // 35: argus.rules.v1.Play.event:type_name -> google.protobuf.Struct
+	18, // 36: argus.rules.v1.Play.fault:type_name -> argus.rules.v1.Fault
+	19, // 37: argus.rules.v1.Play.steps:type_name -> argus.rules.v1.Step
+	53, // 38: argus.rules.v1.Miss.at:type_name -> google.protobuf.Timestamp
+	56, // 39: argus.rules.v1.Miss.event:type_name -> google.protobuf.Struct
+	0,  // 40: argus.rules.v1.TryRuleResponse.problems:type_name -> argus.rules.v1.Problem
+	25, // 41: argus.rules.v1.TryRuleResponse.plays:type_name -> argus.rules.v1.Play
+	26, // 42: argus.rules.v1.TryRuleResponse.misses:type_name -> argus.rules.v1.Miss
+	54, // 43: argus.rules.v1.WhyRequest.scope:type_name -> argus.common.v1.Scope
+	53, // 44: argus.rules.v1.Reasons.at:type_name -> google.protobuf.Timestamp
+	56, // 45: argus.rules.v1.Reasons.event:type_name -> google.protobuf.Struct
+	29, // 46: argus.rules.v1.Reasons.rules:type_name -> argus.rules.v1.RuleReason
+	30, // 47: argus.rules.v1.WhyResponse.changes:type_name -> argus.rules.v1.Reasons
+	32, // 48: argus.rules.v1.Action.input:type_name -> argus.rules.v1.Argument
+	54, // 49: argus.rules.v1.GetCatalogRequest.scope:type_name -> argus.common.v1.Scope
+	33, // 50: argus.rules.v1.Catalog.actions:type_name -> argus.rules.v1.Action
+	34, // 51: argus.rules.v1.Catalog.properties:type_name -> argus.rules.v1.Property
+	35, // 52: argus.rules.v1.Catalog.examples:type_name -> argus.rules.v1.Example
+	56, // 53: argus.rules.v1.Run.event:type_name -> google.protobuf.Struct
+	18, // 54: argus.rules.v1.Run.fault:type_name -> argus.rules.v1.Fault
+	53, // 55: argus.rules.v1.Run.due:type_name -> google.protobuf.Timestamp
+	53, // 56: argus.rules.v1.Run.created_at:type_name -> google.protobuf.Timestamp
+	53, // 57: argus.rules.v1.Run.updated_at:type_name -> google.protobuf.Timestamp
+	54, // 58: argus.rules.v1.ListRunsRequest.scope:type_name -> argus.common.v1.Scope
+	38, // 59: argus.rules.v1.ListRunsResponse.runs:type_name -> argus.rules.v1.Run
+	54, // 60: argus.rules.v1.GetRunRequest.scope:type_name -> argus.common.v1.Scope
+	38, // 61: argus.rules.v1.GetRunResponse.run:type_name -> argus.rules.v1.Run
+	19, // 62: argus.rules.v1.GetRunResponse.steps:type_name -> argus.rules.v1.Step
+	54, // 63: argus.rules.v1.AnswerRunRequest.scope:type_name -> argus.common.v1.Scope
+	56, // 64: argus.rules.v1.RemoteTool.input:type_name -> google.protobuf.Struct
+	56, // 65: argus.rules.v1.RemoteTool.output:type_name -> google.protobuf.Struct
+	44, // 66: argus.rules.v1.Connection.tools:type_name -> argus.rules.v1.RemoteTool
+	53, // 67: argus.rules.v1.Connection.at:type_name -> google.protobuf.Timestamp
+	54, // 68: argus.rules.v1.ListConnectionsRequest.scope:type_name -> argus.common.v1.Scope
+	45, // 69: argus.rules.v1.ListConnectionsResponse.connections:type_name -> argus.rules.v1.Connection
+	54, // 70: argus.rules.v1.PutConnectionRequest.scope:type_name -> argus.common.v1.Scope
+	52, // 71: argus.rules.v1.PutConnectionRequest.tools:type_name -> argus.rules.v1.PutConnectionRequest.ToolsEntry
+	44, // 72: argus.rules.v1.OfferToolsResponse.tools:type_name -> argus.rules.v1.RemoteTool
+	54, // 73: argus.rules.v1.DeleteConnectionRequest.scope:type_name -> argus.common.v1.Scope
+	4,  // 74: argus.rules.v1.RulesService.ListRules:input_type -> argus.rules.v1.ListRulesRequest
+	6,  // 75: argus.rules.v1.RulesService.GetRule:input_type -> argus.rules.v1.GetRuleRequest
+	7,  // 76: argus.rules.v1.RulesService.SaveRule:input_type -> argus.rules.v1.SaveRuleRequest
+	8,  // 77: argus.rules.v1.RulesService.PublishRule:input_type -> argus.rules.v1.PublishRuleRequest
+	10, // 78: argus.rules.v1.RulesService.PauseRule:input_type -> argus.rules.v1.PauseRuleRequest
+	11, // 79: argus.rules.v1.RulesService.DeleteRule:input_type -> argus.rules.v1.DeleteRuleRequest
+	13, // 80: argus.rules.v1.RulesService.RestoreRule:input_type -> argus.rules.v1.RestoreRuleRequest
+	16, // 81: argus.rules.v1.RulesService.GetHistory:input_type -> argus.rules.v1.GetHistoryRequest
+	22, // 82: argus.rules.v1.RulesService.CheckRule:input_type -> argus.rules.v1.CheckRuleRequest
+	24, // 83: argus.rules.v1.RulesService.TryRule:input_type -> argus.rules.v1.TryRuleRequest
+	28, // 84: argus.rules.v1.RulesService.Why:input_type -> argus.rules.v1.WhyRequest
+	36, // 85: argus.rules.v1.RulesService.GetCatalog:input_type -> argus.rules.v1.GetCatalogRequest
+	39, // 86: argus.rules.v1.RulesService.ListRuns:input_type -> argus.rules.v1.ListRunsRequest
+	41, // 87: argus.rules.v1.RulesService.GetRun:input_type -> argus.rules.v1.GetRunRequest
+	43, // 88: argus.rules.v1.RulesService.AnswerRun:input_type -> argus.rules.v1.AnswerRunRequest
+	46, // 89: argus.rules.v1.RulesService.ListConnections:input_type -> argus.rules.v1.ListConnectionsRequest
+	48, // 90: argus.rules.v1.RulesService.OfferTools:input_type -> argus.rules.v1.PutConnectionRequest
+	48, // 91: argus.rules.v1.RulesService.PutConnection:input_type -> argus.rules.v1.PutConnectionRequest
+	50, // 92: argus.rules.v1.RulesService.DeleteConnection:input_type -> argus.rules.v1.DeleteConnectionRequest
+	5,  // 93: argus.rules.v1.RulesService.ListRules:output_type -> argus.rules.v1.ListRulesResponse
+	3,  // 94: argus.rules.v1.RulesService.GetRule:output_type -> argus.rules.v1.Rule
+	3,  // 95: argus.rules.v1.RulesService.SaveRule:output_type -> argus.rules.v1.Rule
+	9,  // 96: argus.rules.v1.RulesService.PublishRule:output_type -> argus.rules.v1.PublishRuleResponse
+	3,  // 97: argus.rules.v1.RulesService.PauseRule:output_type -> argus.rules.v1.Rule
+	12, // 98: argus.rules.v1.RulesService.DeleteRule:output_type -> argus.rules.v1.DeleteRuleResponse
+	3,  // 99: argus.rules.v1.RulesService.RestoreRule:output_type -> argus.rules.v1.Rule
+	17, // 100: argus.rules.v1.RulesService.GetHistory:output_type -> argus.rules.v1.GetHistoryResponse
+	23, // 101: argus.rules.v1.RulesService.CheckRule:output_type -> argus.rules.v1.CheckRuleResponse
+	27, // 102: argus.rules.v1.RulesService.TryRule:output_type -> argus.rules.v1.TryRuleResponse
+	31, // 103: argus.rules.v1.RulesService.Why:output_type -> argus.rules.v1.WhyResponse
+	37, // 104: argus.rules.v1.RulesService.GetCatalog:output_type -> argus.rules.v1.Catalog
+	40, // 105: argus.rules.v1.RulesService.ListRuns:output_type -> argus.rules.v1.ListRunsResponse
+	42, // 106: argus.rules.v1.RulesService.GetRun:output_type -> argus.rules.v1.GetRunResponse
+	42, // 107: argus.rules.v1.RulesService.AnswerRun:output_type -> argus.rules.v1.GetRunResponse
+	47, // 108: argus.rules.v1.RulesService.ListConnections:output_type -> argus.rules.v1.ListConnectionsResponse
+	49, // 109: argus.rules.v1.RulesService.OfferTools:output_type -> argus.rules.v1.OfferToolsResponse
+	45, // 110: argus.rules.v1.RulesService.PutConnection:output_type -> argus.rules.v1.Connection
+	51, // 111: argus.rules.v1.RulesService.DeleteConnection:output_type -> argus.rules.v1.DeleteConnectionResponse
+	93, // [93:112] is the sub-list for method output_type
+	74, // [74:93] is the sub-list for method input_type
+	74, // [74:74] is the sub-list for extension type_name
+	74, // [74:74] is the sub-list for extension extendee
+	0,  // [0:74] is the sub-list for field type_name
 }
 
 func init() { file_argus_rules_v1_rules_proto_init() }
@@ -3663,14 +4083,14 @@ func file_argus_rules_v1_rules_proto_init() {
 	if File_argus_rules_v1_rules_proto != nil {
 		return
 	}
-	file_argus_rules_v1_rules_proto_msgTypes[44].OneofWrappers = []any{}
+	file_argus_rules_v1_rules_proto_msgTypes[48].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_argus_rules_v1_rules_proto_rawDesc), len(file_argus_rules_v1_rules_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   49,
+			NumMessages:   53,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

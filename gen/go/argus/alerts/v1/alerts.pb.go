@@ -30,7 +30,7 @@ const (
 type WatchDef struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	Id         string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	MemberId   string                 `protobuf:"bytes,2,opt,name=member_id,json=memberId,proto3" json:"member_id,omitempty"`
+	Member     string                 `protobuf:"bytes,2,opt,name=member,proto3" json:"member,omitempty"`
 	TargetKind string                 `protobuf:"bytes,3,opt,name=target_kind,json=targetKind,proto3" json:"target_kind,omitempty"` // entity, class, property, fact
 	TargetId   string                 `protobuf:"bytes,4,opt,name=target_id,json=targetId,proto3" json:"target_id,omitempty"`
 	Kinds      []string               `protobuf:"bytes,5,rep,name=kinds,proto3" json:"kinds,omitempty"`           // contradiction, expiry, change, empty is every kind
@@ -84,9 +84,9 @@ func (x *WatchDef) GetId() string {
 	return ""
 }
 
-func (x *WatchDef) GetMemberId() string {
+func (x *WatchDef) GetMember() string {
 	if x != nil {
-		return x.MemberId
+		return x.Member
 	}
 	return ""
 }
@@ -168,13 +168,14 @@ func (x *WatchDef) GetAlerts() int32 {
 	return 0
 }
 
-// With watch.id the watch is changed in place: fields names the fields to change (scope, properties, kinds),
+// The watch is that of the person in member, whatever the watch says. With watch.id the watch is changed in place: fields names the fields to change (scope, properties, kinds),
 // empty changes the ones that are set. Without it the caller's watch on the target is made or replaced.
 type PutWatchRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
 	Watch         *WatchDef              `protobuf:"bytes,2,opt,name=watch,proto3" json:"watch,omitempty"`
 	Fields        []string               `protobuf:"bytes,3,rep,name=fields,proto3" json:"fields,omitempty"`
+	Member        string                 `protobuf:"bytes,4,opt,name=member,proto3" json:"member,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -230,11 +231,18 @@ func (x *PutWatchRequest) GetFields() []string {
 	return nil
 }
 
+func (x *PutWatchRequest) GetMember() string {
+	if x != nil {
+		return x.Member
+	}
+	return ""
+}
+
 type UnwatchRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
 	Id            string                 `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
-	MemberId      string                 `protobuf:"bytes,3,opt,name=member_id,json=memberId,proto3" json:"member_id,omitempty"`
+	Member        string                 `protobuf:"bytes,3,opt,name=member,proto3" json:"member,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -283,9 +291,9 @@ func (x *UnwatchRequest) GetId() string {
 	return ""
 }
 
-func (x *UnwatchRequest) GetMemberId() string {
+func (x *UnwatchRequest) GetMember() string {
 	if x != nil {
-		return x.MemberId
+		return x.Member
 	}
 	return ""
 }
@@ -337,7 +345,7 @@ func (x *UnwatchResponse) GetRemoved() string {
 type ListWatchesRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
-	MemberId      string                 `protobuf:"bytes,2,opt,name=member_id,json=memberId,proto3" json:"member_id,omitempty"`
+	Member        string                 `protobuf:"bytes,2,opt,name=member,proto3" json:"member,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -379,9 +387,9 @@ func (x *ListWatchesRequest) GetScope() *v1.Scope {
 	return nil
 }
 
-func (x *ListWatchesRequest) GetMemberId() string {
+func (x *ListWatchesRequest) GetMember() string {
 	if x != nil {
-		return x.MemberId
+		return x.Member
 	}
 	return ""
 }
@@ -510,18 +518,15 @@ func (x *Why) GetTargetId() string {
 type Alert struct {
 	state        protoimpl.MessageState `protogen:"open.v1"`
 	Id           string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Kind         string                 `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`                         // contradiction, expiry, change
-	TargetId     string                 `protobuf:"bytes,3,opt,name=target_id,json=targetId,proto3" json:"target_id,omitempty"` // the entity
+	Kind         string                 `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"` // contradiction, expiry, change
 	Title        string                 `protobuf:"bytes,4,opt,name=title,proto3" json:"title,omitempty"`
-	Detail       string                 `protobuf:"bytes,5,opt,name=detail,proto3" json:"detail,omitempty"`
 	State        string                 `protobuf:"bytes,6,opt,name=state,proto3" json:"state,omitempty"` // open, done
-	At           *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=at,proto3" json:"at,omitempty"`       // when the alert was raised
+	CreatedAt    *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	SnoozedUntil *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=snoozed_until,json=snoozedUntil,proto3" json:"snoozed_until,omitempty"`
-	FactIds      []string               `protobuf:"bytes,9,rep,name=fact_ids,json=factIds,proto3" json:"fact_ids,omitempty"`
 	// retired, conflict, expired, expiring, replaced, ended, added, removed, corrected, restored, dated, renamed,
 	// retyped, merged
 	Event          string                 `protobuf:"bytes,10,opt,name=event,proto3" json:"event,omitempty"`
-	MemberId       string                 `protobuf:"bytes,11,opt,name=member_id,json=memberId,proto3" json:"member_id,omitempty"`
+	Member         string                 `protobuf:"bytes,11,opt,name=member,proto3" json:"member,omitempty"`
 	FactId         string                 `protobuf:"bytes,12,opt,name=fact_id,json=factId,proto3" json:"fact_id,omitempty"`
 	OtherFactId    string                 `protobuf:"bytes,13,opt,name=other_fact_id,json=otherFactId,proto3" json:"other_fact_id,omitempty"`
 	EntityId       string                 `protobuf:"bytes,14,opt,name=entity_id,json=entityId,proto3" json:"entity_id,omitempty"`
@@ -582,23 +587,9 @@ func (x *Alert) GetKind() string {
 	return ""
 }
 
-func (x *Alert) GetTargetId() string {
-	if x != nil {
-		return x.TargetId
-	}
-	return ""
-}
-
 func (x *Alert) GetTitle() string {
 	if x != nil {
 		return x.Title
-	}
-	return ""
-}
-
-func (x *Alert) GetDetail() string {
-	if x != nil {
-		return x.Detail
 	}
 	return ""
 }
@@ -610,9 +601,9 @@ func (x *Alert) GetState() string {
 	return ""
 }
 
-func (x *Alert) GetAt() *timestamppb.Timestamp {
+func (x *Alert) GetCreatedAt() *timestamppb.Timestamp {
 	if x != nil {
-		return x.At
+		return x.CreatedAt
 	}
 	return nil
 }
@@ -624,13 +615,6 @@ func (x *Alert) GetSnoozedUntil() *timestamppb.Timestamp {
 	return nil
 }
 
-func (x *Alert) GetFactIds() []string {
-	if x != nil {
-		return x.FactIds
-	}
-	return nil
-}
-
 func (x *Alert) GetEvent() string {
 	if x != nil {
 		return x.Event
@@ -638,9 +622,9 @@ func (x *Alert) GetEvent() string {
 	return ""
 }
 
-func (x *Alert) GetMemberId() string {
+func (x *Alert) GetMember() string {
 	if x != nil {
-		return x.MemberId
+		return x.Member
 	}
 	return ""
 }
@@ -731,12 +715,10 @@ func (x *Alert) GetDoneAt() *timestamppb.Timestamp {
 
 type Counts struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	All           int32                  `protobuf:"varint,1,opt,name=all,proto3" json:"all,omitempty"`
-	Contradiction int32                  `protobuf:"varint,2,opt,name=contradiction,proto3" json:"contradiction,omitempty"`
-	Expiry        int32                  `protobuf:"varint,3,opt,name=expiry,proto3" json:"expiry,omitempty"`
-	Change        int32                  `protobuf:"varint,4,opt,name=change,proto3" json:"change,omitempty"`
 	Done          int32                  `protobuf:"varint,5,opt,name=done,proto3" json:"done,omitempty"`
 	Snoozed       int32                  `protobuf:"varint,6,opt,name=snoozed,proto3" json:"snoozed,omitempty"`
+	Open          map[string]int32       `protobuf:"bytes,7,rep,name=open,proto3" json:"open,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"` // by kind, and all of them under all
+	Unread        int32                  `protobuf:"varint,8,opt,name=unread,proto3" json:"unread,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -771,34 +753,6 @@ func (*Counts) Descriptor() ([]byte, []int) {
 	return file_argus_alerts_v1_alerts_proto_rawDescGZIP(), []int{8}
 }
 
-func (x *Counts) GetAll() int32 {
-	if x != nil {
-		return x.All
-	}
-	return 0
-}
-
-func (x *Counts) GetContradiction() int32 {
-	if x != nil {
-		return x.Contradiction
-	}
-	return 0
-}
-
-func (x *Counts) GetExpiry() int32 {
-	if x != nil {
-		return x.Expiry
-	}
-	return 0
-}
-
-func (x *Counts) GetChange() int32 {
-	if x != nil {
-		return x.Change
-	}
-	return 0
-}
-
 func (x *Counts) GetDone() int32 {
 	if x != nil {
 		return x.Done
@@ -813,11 +767,25 @@ func (x *Counts) GetSnoozed() int32 {
 	return 0
 }
 
+func (x *Counts) GetOpen() map[string]int32 {
+	if x != nil {
+		return x.Open
+	}
+	return nil
+}
+
+func (x *Counts) GetUnread() int32 {
+	if x != nil {
+		return x.Unread
+	}
+	return 0
+}
+
 // state: open (default), done, snoozed or all.
 type ListAlertsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
-	MemberId      string                 `protobuf:"bytes,2,opt,name=member_id,json=memberId,proto3" json:"member_id,omitempty"`
+	Member        string                 `protobuf:"bytes,2,opt,name=member,proto3" json:"member,omitempty"`
 	State         string                 `protobuf:"bytes,3,opt,name=state,proto3" json:"state,omitempty"`
 	Page          *v1.PageRequest        `protobuf:"bytes,4,opt,name=page,proto3" json:"page,omitempty"`
 	Kind          string                 `protobuf:"bytes,5,opt,name=kind,proto3" json:"kind,omitempty"`
@@ -863,9 +831,9 @@ func (x *ListAlertsRequest) GetScope() *v1.Scope {
 	return nil
 }
 
-func (x *ListAlertsRequest) GetMemberId() string {
+func (x *ListAlertsRequest) GetMember() string {
 	if x != nil {
-		return x.MemberId
+		return x.Member
 	}
 	return ""
 }
@@ -902,8 +870,7 @@ type ListAlertsResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Alerts        []*Alert               `protobuf:"bytes,1,rep,name=alerts,proto3" json:"alerts,omitempty"`
 	Page          *v1.PageResponse       `protobuf:"bytes,2,opt,name=page,proto3" json:"page,omitempty"`
-	Unread        int32                  `protobuf:"varint,3,opt,name=unread,proto3" json:"unread,omitempty"`
-	Counts        *Counts                `protobuf:"bytes,4,opt,name=counts,proto3" json:"counts,omitempty"` // open by kind, done and snoozed
+	Counts        *Counts                `protobuf:"bytes,4,opt,name=counts,proto3" json:"counts,omitempty"`
 	Watches       int32                  `protobuf:"varint,5,opt,name=watches,proto3" json:"watches,omitempty"`
 	Member        bool                   `protobuf:"varint,6,opt,name=member,proto3" json:"member,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -954,13 +921,6 @@ func (x *ListAlertsResponse) GetPage() *v1.PageResponse {
 	return nil
 }
 
-func (x *ListAlertsResponse) GetUnread() int32 {
-	if x != nil {
-		return x.Unread
-	}
-	return 0
-}
-
 func (x *ListAlertsResponse) GetCounts() *Counts {
 	if x != nil {
 		return x.Counts
@@ -982,15 +942,14 @@ func (x *ListAlertsResponse) GetMember() bool {
 	return false
 }
 
-// state: open or done, read marks it read, snoozed hides it for snooze_days (0 wakes it, default 1) or until
-// snooze_until.
+// state: open or done, read marks it read, snoozed hides it for snooze_days (0 to 90, 0 wakes it, 1 when
+// left out).
 type SetStateRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
 	Id            string                 `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
 	State         string                 `protobuf:"bytes,3,opt,name=state,proto3" json:"state,omitempty"`
-	SnoozeUntil   *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=snooze_until,json=snoozeUntil,proto3" json:"snooze_until,omitempty"`
-	MemberId      string                 `protobuf:"bytes,5,opt,name=member_id,json=memberId,proto3" json:"member_id,omitempty"`
+	Member        string                 `protobuf:"bytes,5,opt,name=member,proto3" json:"member,omitempty"`
 	SnoozeDays    *int32                 `protobuf:"varint,6,opt,name=snooze_days,json=snoozeDays,proto3,oneof" json:"snooze_days,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1047,16 +1006,9 @@ func (x *SetStateRequest) GetState() string {
 	return ""
 }
 
-func (x *SetStateRequest) GetSnoozeUntil() *timestamppb.Timestamp {
+func (x *SetStateRequest) GetMember() string {
 	if x != nil {
-		return x.SnoozeUntil
-	}
-	return nil
-}
-
-func (x *SetStateRequest) GetMemberId() string {
-	if x != nil {
-		return x.MemberId
+		return x.Member
 	}
 	return ""
 }
@@ -1071,7 +1023,7 @@ func (x *SetStateRequest) GetSnoozeDays() int32 {
 type StreamRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
-	MemberId      string                 `protobuf:"bytes,2,opt,name=member_id,json=memberId,proto3" json:"member_id,omitempty"`
+	Member        string                 `protobuf:"bytes,2,opt,name=member,proto3" json:"member,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1113,9 +1065,9 @@ func (x *StreamRequest) GetScope() *v1.Scope {
 	return nil
 }
 
-func (x *StreamRequest) GetMemberId() string {
+func (x *StreamRequest) GetMember() string {
 	if x != nil {
-		return x.MemberId
+		return x.Member
 	}
 	return ""
 }
@@ -1191,7 +1143,7 @@ func (x *KeyProperty) GetFacts() int32 {
 type WatchingRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
-	MemberId      string                 `protobuf:"bytes,2,opt,name=member_id,json=memberId,proto3" json:"member_id,omitempty"`
+	Member        string                 `protobuf:"bytes,2,opt,name=member,proto3" json:"member,omitempty"`
 	Kind          string                 `protobuf:"bytes,3,opt,name=kind,proto3" json:"kind,omitempty"`
 	Id            string                 `protobuf:"bytes,4,opt,name=id,proto3" json:"id,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -1235,9 +1187,9 @@ func (x *WatchingRequest) GetScope() *v1.Scope {
 	return nil
 }
 
-func (x *WatchingRequest) GetMemberId() string {
+func (x *WatchingRequest) GetMember() string {
 	if x != nil {
-		return x.MemberId
+		return x.Member
 	}
 	return ""
 }
@@ -1473,7 +1425,7 @@ func (x *ScanResponse) GetSkipped() string {
 type CountRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
-	MemberId      string                 `protobuf:"bytes,2,opt,name=member_id,json=memberId,proto3" json:"member_id,omitempty"`
+	Member        string                 `protobuf:"bytes,2,opt,name=member,proto3" json:"member,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1515,9 +1467,9 @@ func (x *CountRequest) GetScope() *v1.Scope {
 	return nil
 }
 
-func (x *CountRequest) GetMemberId() string {
+func (x *CountRequest) GetMember() string {
 	if x != nil {
-		return x.MemberId
+		return x.Member
 	}
 	return ""
 }
@@ -1585,7 +1537,7 @@ func (x *CountResponse) GetLatest() []*Alert {
 type MarkReadRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
-	MemberId      string                 `protobuf:"bytes,2,opt,name=member_id,json=memberId,proto3" json:"member_id,omitempty"`
+	Member        string                 `protobuf:"bytes,2,opt,name=member,proto3" json:"member,omitempty"`
 	Ids           []string               `protobuf:"bytes,3,rep,name=ids,proto3" json:"ids,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1628,9 +1580,9 @@ func (x *MarkReadRequest) GetScope() *v1.Scope {
 	return nil
 }
 
-func (x *MarkReadRequest) GetMemberId() string {
+func (x *MarkReadRequest) GetMember() string {
 	if x != nil {
-		return x.MemberId
+		return x.Member
 	}
 	return ""
 }
@@ -1689,7 +1641,7 @@ func (x *MarkReadResponse) GetRead() int32 {
 type DoneAllRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
-	MemberId      string                 `protobuf:"bytes,2,opt,name=member_id,json=memberId,proto3" json:"member_id,omitempty"`
+	Member        string                 `protobuf:"bytes,2,opt,name=member,proto3" json:"member,omitempty"`
 	Ids           []string               `protobuf:"bytes,3,rep,name=ids,proto3" json:"ids,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1732,9 +1684,9 @@ func (x *DoneAllRequest) GetScope() *v1.Scope {
 	return nil
 }
 
-func (x *DoneAllRequest) GetMemberId() string {
+func (x *DoneAllRequest) GetMember() string {
 	if x != nil {
-		return x.MemberId
+		return x.Member
 	}
 	return ""
 }
@@ -1793,7 +1745,7 @@ func (x *DoneAllResponse) GetDone() int32 {
 type ExtendRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
-	MemberId      string                 `protobuf:"bytes,2,opt,name=member_id,json=memberId,proto3" json:"member_id,omitempty"`
+	Member        string                 `protobuf:"bytes,2,opt,name=member,proto3" json:"member,omitempty"`
 	Id            string                 `protobuf:"bytes,3,opt,name=id,proto3" json:"id,omitempty"`
 	ValidTo       string                 `protobuf:"bytes,4,opt,name=valid_to,json=validTo,proto3" json:"valid_to,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -1837,9 +1789,9 @@ func (x *ExtendRequest) GetScope() *v1.Scope {
 	return nil
 }
 
-func (x *ExtendRequest) GetMemberId() string {
+func (x *ExtendRequest) GetMember() string {
 	if x != nil {
-		return x.MemberId
+		return x.Member
 	}
 	return ""
 }
@@ -1981,7 +1933,7 @@ func (x *Prefs) GetSoonDays() int32 {
 type GetPrefsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
-	MemberId      string                 `protobuf:"bytes,2,opt,name=member_id,json=memberId,proto3" json:"member_id,omitempty"`
+	Member        string                 `protobuf:"bytes,2,opt,name=member,proto3" json:"member,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2023,9 +1975,9 @@ func (x *GetPrefsRequest) GetScope() *v1.Scope {
 	return nil
 }
 
-func (x *GetPrefsRequest) GetMemberId() string {
+func (x *GetPrefsRequest) GetMember() string {
 	if x != nil {
-		return x.MemberId
+		return x.Member
 	}
 	return ""
 }
@@ -2033,7 +1985,7 @@ func (x *GetPrefsRequest) GetMemberId() string {
 type PutPrefsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
-	MemberId      string                 `protobuf:"bytes,2,opt,name=member_id,json=memberId,proto3" json:"member_id,omitempty"`
+	Member        string                 `protobuf:"bytes,2,opt,name=member,proto3" json:"member,omitempty"`
 	Reviewed      *bool                  `protobuf:"varint,3,opt,name=reviewed,proto3,oneof" json:"reviewed,omitempty"`
 	Assigned      *bool                  `protobuf:"varint,4,opt,name=assigned,proto3,oneof" json:"assigned,omitempty"`
 	Owned         *bool                  `protobuf:"varint,5,opt,name=owned,proto3,oneof" json:"owned,omitempty"`
@@ -2079,9 +2031,9 @@ func (x *PutPrefsRequest) GetScope() *v1.Scope {
 	return nil
 }
 
-func (x *PutPrefsRequest) GetMemberId() string {
+func (x *PutPrefsRequest) GetMember() string {
 	if x != nil {
-		return x.MemberId
+		return x.Member
 	}
 	return ""
 }
@@ -2118,10 +2070,10 @@ var File_argus_alerts_v1_alerts_proto protoreflect.FileDescriptor
 
 const file_argus_alerts_v1_alerts_proto_rawDesc = "" +
 	"\n" +
-	"\x1cargus/alerts/v1/alerts.proto\x12\x0fargus.alerts.v1\x1a\x1cargus/common/v1/common.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xfb\x02\n" +
+	"\x1cargus/alerts/v1/alerts.proto\x12\x0fargus.alerts.v1\x1a\x1cargus/common/v1/common.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xf6\x02\n" +
 	"\bWatchDef\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1b\n" +
-	"\tmember_id\x18\x02 \x01(\tR\bmemberId\x12\x1f\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x16\n" +
+	"\x06member\x18\x02 \x01(\tR\x06member\x12\x1f\n" +
 	"\vtarget_kind\x18\x03 \x01(\tR\n" +
 	"targetKind\x12\x1b\n" +
 	"\ttarget_id\x18\x04 \x01(\tR\btargetId\x12\x14\n" +
@@ -2137,20 +2089,21 @@ const file_argus_alerts_v1_alerts_proto_rawDesc = "" +
 	" \x01(\tR\x04link\x12\x12\n" +
 	"\x04hint\x18\v \x01(\tR\x04hint\x12'\n" +
 	"\x0fproperty_labels\x18\f \x03(\tR\x0epropertyLabels\x12\x16\n" +
-	"\x06alerts\x18\r \x01(\x05R\x06alerts\"\x88\x01\n" +
+	"\x06alerts\x18\r \x01(\x05R\x06alerts\"\xa0\x01\n" +
 	"\x0fPutWatchRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12/\n" +
 	"\x05watch\x18\x02 \x01(\v2\x19.argus.alerts.v1.WatchDefR\x05watch\x12\x16\n" +
-	"\x06fields\x18\x03 \x03(\tR\x06fields\"k\n" +
+	"\x06fields\x18\x03 \x03(\tR\x06fields\x12\x16\n" +
+	"\x06member\x18\x04 \x01(\tR\x06member\"f\n" +
 	"\x0eUnwatchRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x0e\n" +
-	"\x02id\x18\x02 \x01(\tR\x02id\x12\x1b\n" +
-	"\tmember_id\x18\x03 \x01(\tR\bmemberId\"+\n" +
+	"\x02id\x18\x02 \x01(\tR\x02id\x12\x16\n" +
+	"\x06member\x18\x03 \x01(\tR\x06member\"+\n" +
 	"\x0fUnwatchResponse\x12\x18\n" +
-	"\aremoved\x18\x01 \x01(\tR\aremoved\"_\n" +
+	"\aremoved\x18\x01 \x01(\tR\aremoved\"Z\n" +
 	"\x12ListWatchesRequest\x12,\n" +
-	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x1b\n" +
-	"\tmember_id\x18\x02 \x01(\tR\bmemberId\"J\n" +
+	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x16\n" +
+	"\x06member\x18\x02 \x01(\tR\x06member\"J\n" +
 	"\x13ListWatchesResponse\x123\n" +
 	"\awatches\x18\x01 \x03(\v2\x19.argus.alerts.v1.WatchDefR\awatches\"\x86\x01\n" +
 	"\x03Why\x12\x12\n" +
@@ -2159,20 +2112,18 @@ const file_argus_alerts_v1_alerts_proto_rawDesc = "" +
 	"\bwatch_id\x18\x03 \x01(\tR\awatchId\x12\x1f\n" +
 	"\vtarget_kind\x18\x04 \x01(\tR\n" +
 	"targetKind\x12\x1b\n" +
-	"\ttarget_id\x18\x05 \x01(\tR\btargetId\"\xf8\x05\n" +
+	"\ttarget_id\x18\x05 \x01(\tR\btargetId\"\xc4\x05\n" +
 	"\x05Alert\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
-	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x1b\n" +
-	"\ttarget_id\x18\x03 \x01(\tR\btargetId\x12\x14\n" +
-	"\x05title\x18\x04 \x01(\tR\x05title\x12\x16\n" +
-	"\x06detail\x18\x05 \x01(\tR\x06detail\x12\x14\n" +
-	"\x05state\x18\x06 \x01(\tR\x05state\x12*\n" +
-	"\x02at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\x02at\x12?\n" +
-	"\rsnoozed_until\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\fsnoozedUntil\x12\x19\n" +
-	"\bfact_ids\x18\t \x03(\tR\afactIds\x12\x14\n" +
+	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x14\n" +
+	"\x05title\x18\x04 \x01(\tR\x05title\x12\x14\n" +
+	"\x05state\x18\x06 \x01(\tR\x05state\x129\n" +
+	"\n" +
+	"created_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12?\n" +
+	"\rsnoozed_until\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\fsnoozedUntil\x12\x14\n" +
 	"\x05event\x18\n" +
-	" \x01(\tR\x05event\x12\x1b\n" +
-	"\tmember_id\x18\v \x01(\tR\bmemberId\x12\x17\n" +
+	" \x01(\tR\x05event\x12\x16\n" +
+	"\x06member\x18\v \x01(\tR\x06member\x12\x17\n" +
 	"\afact_id\x18\f \x01(\tR\x06factId\x12\"\n" +
 	"\rother_fact_id\x18\r \x01(\tR\votherFactId\x12\x1b\n" +
 	"\tentity_id\x18\x0e \x01(\tR\bentityId\x12\x1f\n" +
@@ -2185,48 +2136,48 @@ const file_argus_alerts_v1_alerts_proto_rawDesc = "" +
 	"\x04read\x18\x14 \x01(\bR\x04read\x12\x18\n" +
 	"\asnoozed\x18\x15 \x01(\bR\asnoozed\x125\n" +
 	"\bevent_at\x18\x16 \x01(\v2\x1a.google.protobuf.TimestampR\aeventAt\x123\n" +
-	"\adone_at\x18\x17 \x01(\v2\x1a.google.protobuf.TimestampR\x06doneAt\"\x9e\x01\n" +
-	"\x06Counts\x12\x10\n" +
-	"\x03all\x18\x01 \x01(\x05R\x03all\x12$\n" +
-	"\rcontradiction\x18\x02 \x01(\x05R\rcontradiction\x12\x16\n" +
-	"\x06expiry\x18\x03 \x01(\x05R\x06expiry\x12\x16\n" +
-	"\x06change\x18\x04 \x01(\x05R\x06change\x12\x12\n" +
+	"\adone_at\x18\x17 \x01(\v2\x1a.google.protobuf.TimestampR\x06doneAtJ\x04\b\x03\x10\x04J\x04\b\x05\x10\x06J\x04\b\t\x10\n" +
+	"\"\xc4\x01\n" +
+	"\x06Counts\x12\x12\n" +
 	"\x04done\x18\x05 \x01(\x05R\x04done\x12\x18\n" +
-	"\asnoozed\x18\x06 \x01(\x05R\asnoozed\"\xd7\x01\n" +
+	"\asnoozed\x18\x06 \x01(\x05R\asnoozed\x125\n" +
+	"\x04open\x18\a \x03(\v2!.argus.alerts.v1.Counts.OpenEntryR\x04open\x12\x16\n" +
+	"\x06unread\x18\b \x01(\x05R\x06unread\x1a7\n" +
+	"\tOpenEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\x05R\x05value:\x028\x01J\x04\b\x01\x10\x05\"\xd2\x01\n" +
 	"\x11ListAlertsRequest\x12,\n" +
-	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x1b\n" +
-	"\tmember_id\x18\x02 \x01(\tR\bmemberId\x12\x14\n" +
+	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x16\n" +
+	"\x06member\x18\x02 \x01(\tR\x06member\x12\x14\n" +
 	"\x05state\x18\x03 \x01(\tR\x05state\x120\n" +
 	"\x04page\x18\x04 \x01(\v2\x1c.argus.common.v1.PageRequestR\x04page\x12\x12\n" +
 	"\x04kind\x18\x05 \x01(\tR\x04kind\x12\x1b\n" +
-	"\tentity_id\x18\x06 \x01(\tR\bentityId\"\xf2\x01\n" +
+	"\tentity_id\x18\x06 \x01(\tR\bentityId\"\xe0\x01\n" +
 	"\x12ListAlertsResponse\x12.\n" +
 	"\x06alerts\x18\x01 \x03(\v2\x16.argus.alerts.v1.AlertR\x06alerts\x121\n" +
-	"\x04page\x18\x02 \x01(\v2\x1d.argus.common.v1.PageResponseR\x04page\x12\x16\n" +
-	"\x06unread\x18\x03 \x01(\x05R\x06unread\x12/\n" +
+	"\x04page\x18\x02 \x01(\v2\x1d.argus.common.v1.PageResponseR\x04page\x12/\n" +
 	"\x06counts\x18\x04 \x01(\v2\x17.argus.alerts.v1.CountsR\x06counts\x12\x18\n" +
 	"\awatches\x18\x05 \x01(\x05R\awatches\x12\x16\n" +
-	"\x06member\x18\x06 \x01(\bR\x06member\"\xf7\x01\n" +
+	"\x06member\x18\x06 \x01(\bR\x06memberJ\x04\b\x03\x10\x04\"\xb9\x01\n" +
 	"\x0fSetStateRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x12\x14\n" +
-	"\x05state\x18\x03 \x01(\tR\x05state\x12=\n" +
-	"\fsnooze_until\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\vsnoozeUntil\x12\x1b\n" +
-	"\tmember_id\x18\x05 \x01(\tR\bmemberId\x12$\n" +
+	"\x05state\x18\x03 \x01(\tR\x05state\x12\x16\n" +
+	"\x06member\x18\x05 \x01(\tR\x06member\x12$\n" +
 	"\vsnooze_days\x18\x06 \x01(\x05H\x00R\n" +
 	"snoozeDays\x88\x01\x01B\x0e\n" +
-	"\f_snooze_days\"Z\n" +
+	"\f_snooze_daysJ\x04\b\x04\x10\x05\"U\n" +
 	"\rStreamRequest\x12,\n" +
-	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x1b\n" +
-	"\tmember_id\x18\x02 \x01(\tR\bmemberId\"[\n" +
+	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x16\n" +
+	"\x06member\x18\x02 \x01(\tR\x06member\"[\n" +
 	"\vKeyProperty\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05label\x18\x02 \x01(\tR\x05label\x12\x10\n" +
 	"\x03key\x18\x03 \x01(\bR\x03key\x12\x14\n" +
-	"\x05facts\x18\x04 \x01(\x05R\x05facts\"\x80\x01\n" +
+	"\x05facts\x18\x04 \x01(\x05R\x05facts\"{\n" +
 	"\x0fWatchingRequest\x12,\n" +
-	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x1b\n" +
-	"\tmember_id\x18\x02 \x01(\tR\bmemberId\x12\x12\n" +
+	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x16\n" +
+	"\x06member\x18\x02 \x01(\tR\x06member\x12\x12\n" +
 	"\x04kind\x18\x03 \x01(\tR\x04kind\x12\x0e\n" +
 	"\x02id\x18\x04 \x01(\tR\x02id\"\xb1\x01\n" +
 	"\x10WatchingResponse\x12/\n" +
@@ -2250,29 +2201,29 @@ const file_argus_alerts_v1_alerts_proto_rawDesc = "" +
 	"\askipped\x18\x04 \x01(\tR\askipped\x1a9\n" +
 	"\vByKindEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\x05R\x05value:\x028\x01\"Y\n" +
+	"\x05value\x18\x02 \x01(\x05R\x05value:\x028\x01\"T\n" +
 	"\fCountRequest\x12,\n" +
-	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x1b\n" +
-	"\tmember_id\x18\x02 \x01(\tR\bmemberId\"k\n" +
+	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x16\n" +
+	"\x06member\x18\x02 \x01(\tR\x06member\"k\n" +
 	"\rCountResponse\x12\x12\n" +
 	"\x04open\x18\x01 \x01(\x05R\x04open\x12\x16\n" +
 	"\x06unread\x18\x02 \x01(\x05R\x06unread\x12.\n" +
-	"\x06latest\x18\x03 \x03(\v2\x16.argus.alerts.v1.AlertR\x06latest\"n\n" +
+	"\x06latest\x18\x03 \x03(\v2\x16.argus.alerts.v1.AlertR\x06latest\"i\n" +
 	"\x0fMarkReadRequest\x12,\n" +
-	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x1b\n" +
-	"\tmember_id\x18\x02 \x01(\tR\bmemberId\x12\x10\n" +
+	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x16\n" +
+	"\x06member\x18\x02 \x01(\tR\x06member\x12\x10\n" +
 	"\x03ids\x18\x03 \x03(\tR\x03ids\"&\n" +
 	"\x10MarkReadResponse\x12\x12\n" +
-	"\x04read\x18\x01 \x01(\x05R\x04read\"m\n" +
+	"\x04read\x18\x01 \x01(\x05R\x04read\"h\n" +
 	"\x0eDoneAllRequest\x12,\n" +
-	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x1b\n" +
-	"\tmember_id\x18\x02 \x01(\tR\bmemberId\x12\x10\n" +
+	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x16\n" +
+	"\x06member\x18\x02 \x01(\tR\x06member\x12\x10\n" +
 	"\x03ids\x18\x03 \x03(\tR\x03ids\"%\n" +
 	"\x0fDoneAllResponse\x12\x12\n" +
-	"\x04done\x18\x01 \x01(\x05R\x04done\"\x85\x01\n" +
+	"\x04done\x18\x01 \x01(\x05R\x04done\"\x80\x01\n" +
 	"\rExtendRequest\x12,\n" +
-	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x1b\n" +
-	"\tmember_id\x18\x02 \x01(\tR\bmemberId\x12\x0e\n" +
+	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x16\n" +
+	"\x06member\x18\x02 \x01(\tR\x06member\x12\x0e\n" +
 	"\x02id\x18\x03 \x01(\tR\x02id\x12\x19\n" +
 	"\bvalid_to\x18\x04 \x01(\tR\avalidTo\"D\n" +
 	"\x0eExtendResponse\x12\x17\n" +
@@ -2282,13 +2233,13 @@ const file_argus_alerts_v1_alerts_proto_rawDesc = "" +
 	"\breviewed\x18\x01 \x01(\bR\breviewed\x12\x1a\n" +
 	"\bassigned\x18\x02 \x01(\bR\bassigned\x12\x14\n" +
 	"\x05owned\x18\x03 \x01(\bR\x05owned\x12\x1b\n" +
-	"\tsoon_days\x18\x04 \x01(\x05R\bsoonDays\"\\\n" +
+	"\tsoon_days\x18\x04 \x01(\x05R\bsoonDays\"W\n" +
 	"\x0fGetPrefsRequest\x12,\n" +
-	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x1b\n" +
-	"\tmember_id\x18\x02 \x01(\tR\bmemberId\"\x8d\x02\n" +
+	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x16\n" +
+	"\x06member\x18\x02 \x01(\tR\x06member\"\x88\x02\n" +
 	"\x0fPutPrefsRequest\x12,\n" +
-	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x1b\n" +
-	"\tmember_id\x18\x02 \x01(\tR\bmemberId\x12\x1f\n" +
+	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x16\n" +
+	"\x06member\x18\x02 \x01(\tR\x06member\x12\x1f\n" +
 	"\breviewed\x18\x03 \x01(\bH\x00R\breviewed\x88\x01\x01\x12\x1f\n" +
 	"\bassigned\x18\x04 \x01(\bH\x01R\bassigned\x88\x01\x01\x12\x19\n" +
 	"\x05owned\x18\x05 \x01(\bH\x02R\x05owned\x88\x01\x01\x12 \n" +
@@ -2327,7 +2278,7 @@ func file_argus_alerts_v1_alerts_proto_rawDescGZIP() []byte {
 	return file_argus_alerts_v1_alerts_proto_rawDescData
 }
 
-var file_argus_alerts_v1_alerts_proto_msgTypes = make([]protoimpl.MessageInfo, 30)
+var file_argus_alerts_v1_alerts_proto_msgTypes = make([]protoimpl.MessageInfo, 31)
 var file_argus_alerts_v1_alerts_proto_goTypes = []any{
 	(*WatchDef)(nil),              // 0: argus.alerts.v1.WatchDef
 	(*PutWatchRequest)(nil),       // 1: argus.alerts.v1.PutWatchRequest
@@ -2358,46 +2309,47 @@ var file_argus_alerts_v1_alerts_proto_goTypes = []any{
 	(*Prefs)(nil),                 // 26: argus.alerts.v1.Prefs
 	(*GetPrefsRequest)(nil),       // 27: argus.alerts.v1.GetPrefsRequest
 	(*PutPrefsRequest)(nil),       // 28: argus.alerts.v1.PutPrefsRequest
-	nil,                           // 29: argus.alerts.v1.ScanResponse.ByKindEntry
-	(*timestamppb.Timestamp)(nil), // 30: google.protobuf.Timestamp
-	(*v1.Scope)(nil),              // 31: argus.common.v1.Scope
-	(*structpb.Struct)(nil),       // 32: google.protobuf.Struct
-	(*v1.PageRequest)(nil),        // 33: argus.common.v1.PageRequest
-	(*v1.PageResponse)(nil),       // 34: argus.common.v1.PageResponse
+	nil,                           // 29: argus.alerts.v1.Counts.OpenEntry
+	nil,                           // 30: argus.alerts.v1.ScanResponse.ByKindEntry
+	(*timestamppb.Timestamp)(nil), // 31: google.protobuf.Timestamp
+	(*v1.Scope)(nil),              // 32: argus.common.v1.Scope
+	(*structpb.Struct)(nil),       // 33: google.protobuf.Struct
+	(*v1.PageRequest)(nil),        // 34: argus.common.v1.PageRequest
+	(*v1.PageResponse)(nil),       // 35: argus.common.v1.PageResponse
 }
 var file_argus_alerts_v1_alerts_proto_depIdxs = []int32{
-	30, // 0: argus.alerts.v1.WatchDef.created_at:type_name -> google.protobuf.Timestamp
-	31, // 1: argus.alerts.v1.PutWatchRequest.scope:type_name -> argus.common.v1.Scope
+	31, // 0: argus.alerts.v1.WatchDef.created_at:type_name -> google.protobuf.Timestamp
+	32, // 1: argus.alerts.v1.PutWatchRequest.scope:type_name -> argus.common.v1.Scope
 	0,  // 2: argus.alerts.v1.PutWatchRequest.watch:type_name -> argus.alerts.v1.WatchDef
-	31, // 3: argus.alerts.v1.UnwatchRequest.scope:type_name -> argus.common.v1.Scope
-	31, // 4: argus.alerts.v1.ListWatchesRequest.scope:type_name -> argus.common.v1.Scope
+	32, // 3: argus.alerts.v1.UnwatchRequest.scope:type_name -> argus.common.v1.Scope
+	32, // 4: argus.alerts.v1.ListWatchesRequest.scope:type_name -> argus.common.v1.Scope
 	0,  // 5: argus.alerts.v1.ListWatchesResponse.watches:type_name -> argus.alerts.v1.WatchDef
-	30, // 6: argus.alerts.v1.Alert.at:type_name -> google.protobuf.Timestamp
-	30, // 7: argus.alerts.v1.Alert.snoozed_until:type_name -> google.protobuf.Timestamp
-	32, // 8: argus.alerts.v1.Alert.payload:type_name -> google.protobuf.Struct
+	31, // 6: argus.alerts.v1.Alert.created_at:type_name -> google.protobuf.Timestamp
+	31, // 7: argus.alerts.v1.Alert.snoozed_until:type_name -> google.protobuf.Timestamp
+	33, // 8: argus.alerts.v1.Alert.payload:type_name -> google.protobuf.Struct
 	6,  // 9: argus.alerts.v1.Alert.why:type_name -> argus.alerts.v1.Why
-	30, // 10: argus.alerts.v1.Alert.event_at:type_name -> google.protobuf.Timestamp
-	30, // 11: argus.alerts.v1.Alert.done_at:type_name -> google.protobuf.Timestamp
-	31, // 12: argus.alerts.v1.ListAlertsRequest.scope:type_name -> argus.common.v1.Scope
-	33, // 13: argus.alerts.v1.ListAlertsRequest.page:type_name -> argus.common.v1.PageRequest
-	7,  // 14: argus.alerts.v1.ListAlertsResponse.alerts:type_name -> argus.alerts.v1.Alert
-	34, // 15: argus.alerts.v1.ListAlertsResponse.page:type_name -> argus.common.v1.PageResponse
-	8,  // 16: argus.alerts.v1.ListAlertsResponse.counts:type_name -> argus.alerts.v1.Counts
-	31, // 17: argus.alerts.v1.SetStateRequest.scope:type_name -> argus.common.v1.Scope
-	30, // 18: argus.alerts.v1.SetStateRequest.snooze_until:type_name -> google.protobuf.Timestamp
-	31, // 19: argus.alerts.v1.StreamRequest.scope:type_name -> argus.common.v1.Scope
-	31, // 20: argus.alerts.v1.WatchingRequest.scope:type_name -> argus.common.v1.Scope
+	31, // 10: argus.alerts.v1.Alert.event_at:type_name -> google.protobuf.Timestamp
+	31, // 11: argus.alerts.v1.Alert.done_at:type_name -> google.protobuf.Timestamp
+	29, // 12: argus.alerts.v1.Counts.open:type_name -> argus.alerts.v1.Counts.OpenEntry
+	32, // 13: argus.alerts.v1.ListAlertsRequest.scope:type_name -> argus.common.v1.Scope
+	34, // 14: argus.alerts.v1.ListAlertsRequest.page:type_name -> argus.common.v1.PageRequest
+	7,  // 15: argus.alerts.v1.ListAlertsResponse.alerts:type_name -> argus.alerts.v1.Alert
+	35, // 16: argus.alerts.v1.ListAlertsResponse.page:type_name -> argus.common.v1.PageResponse
+	8,  // 17: argus.alerts.v1.ListAlertsResponse.counts:type_name -> argus.alerts.v1.Counts
+	32, // 18: argus.alerts.v1.SetStateRequest.scope:type_name -> argus.common.v1.Scope
+	32, // 19: argus.alerts.v1.StreamRequest.scope:type_name -> argus.common.v1.Scope
+	32, // 20: argus.alerts.v1.WatchingRequest.scope:type_name -> argus.common.v1.Scope
 	0,  // 21: argus.alerts.v1.WatchingResponse.watch:type_name -> argus.alerts.v1.WatchDef
 	13, // 22: argus.alerts.v1.WatchingResponse.properties:type_name -> argus.alerts.v1.KeyProperty
-	31, // 23: argus.alerts.v1.ScanRequest.scope:type_name -> argus.common.v1.Scope
-	29, // 24: argus.alerts.v1.ScanResponse.by_kind:type_name -> argus.alerts.v1.ScanResponse.ByKindEntry
-	31, // 25: argus.alerts.v1.CountRequest.scope:type_name -> argus.common.v1.Scope
+	32, // 23: argus.alerts.v1.ScanRequest.scope:type_name -> argus.common.v1.Scope
+	30, // 24: argus.alerts.v1.ScanResponse.by_kind:type_name -> argus.alerts.v1.ScanResponse.ByKindEntry
+	32, // 25: argus.alerts.v1.CountRequest.scope:type_name -> argus.common.v1.Scope
 	7,  // 26: argus.alerts.v1.CountResponse.latest:type_name -> argus.alerts.v1.Alert
-	31, // 27: argus.alerts.v1.MarkReadRequest.scope:type_name -> argus.common.v1.Scope
-	31, // 28: argus.alerts.v1.DoneAllRequest.scope:type_name -> argus.common.v1.Scope
-	31, // 29: argus.alerts.v1.ExtendRequest.scope:type_name -> argus.common.v1.Scope
-	31, // 30: argus.alerts.v1.GetPrefsRequest.scope:type_name -> argus.common.v1.Scope
-	31, // 31: argus.alerts.v1.PutPrefsRequest.scope:type_name -> argus.common.v1.Scope
+	32, // 27: argus.alerts.v1.MarkReadRequest.scope:type_name -> argus.common.v1.Scope
+	32, // 28: argus.alerts.v1.DoneAllRequest.scope:type_name -> argus.common.v1.Scope
+	32, // 29: argus.alerts.v1.ExtendRequest.scope:type_name -> argus.common.v1.Scope
+	32, // 30: argus.alerts.v1.GetPrefsRequest.scope:type_name -> argus.common.v1.Scope
+	32, // 31: argus.alerts.v1.PutPrefsRequest.scope:type_name -> argus.common.v1.Scope
 	1,  // 32: argus.alerts.v1.AlertsService.Watch:input_type -> argus.alerts.v1.PutWatchRequest
 	2,  // 33: argus.alerts.v1.AlertsService.Unwatch:input_type -> argus.alerts.v1.UnwatchRequest
 	4,  // 34: argus.alerts.v1.AlertsService.ListWatches:input_type -> argus.alerts.v1.ListWatchesRequest
@@ -2446,7 +2398,7 @@ func file_argus_alerts_v1_alerts_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_argus_alerts_v1_alerts_proto_rawDesc), len(file_argus_alerts_v1_alerts_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   30,
+			NumMessages:   31,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

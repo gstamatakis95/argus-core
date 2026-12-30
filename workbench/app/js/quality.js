@@ -1,5 +1,5 @@
 // Quality: how much has been checked, where the gaps are, and who is doing the work. And the glossary: every term with its meaning, editable in place.
-import { html, useState, useEffect, api, act, reviewer, useData, Loading, Status, Lock, Editable, Aliases, STATUSES, STATUS_LABEL, href, go, plural, Empty } from "./ui.js"
+import { html, useState, useEffect, act, useData, Loading, Status, Lock, Editable, Aliases, STATUSES, STATUS_LABEL, href, go, plural, Empty, ontologyCall, teamCall, rows } from "./ui.js"
 import { PageHead } from "./parts.js"
 import { useTeam, Avatar, Person, Marks, ExportMenu } from "./team.js"
 
@@ -53,7 +53,7 @@ function Gaps({ gaps }) {
 }
 
 export function QualityView() {
-  const state = useData(() => api("/ui/team/quality"), [])
+  const state = useData(() => teamCall("GetQuality"), [])
   return html`<div>
     <${PageHead} title="Quality" lede="How much has been checked, and where the gaps are. Every number links to the rows behind it."/>
     <${Loading} state=${state}>${q => {
@@ -78,13 +78,13 @@ export function QualityView() {
 
 export function GlossaryView({ query }) {
   const t = useTeam()
-  const state = useData(() => api("/ui/team/glossary"), [])
+  const state = useData(() => rows(teamCall("GetGlossary")), [])
   const [text, setText] = useState(query.q || "")
   useEffect(() => setText(query.q || ""), [query])
   const q = text.toLowerCase(), kind = query.kind || "", missing = query.missing === "1"
   const now = { q: text, kind, missing: missing ? "1" : "" }
   const set = patch => go("glossary", null, { ...now, ...patch })
-  const ops = (list, done) => act(() => api("/ontology/ops", { method: "POST", body: { ops: list, reviewer: reviewer() } }).then(r => {
+  const ops = (list, done) => act(() => ontologyCall("EditOntology", { ops: list }).then(r => {
     if (r.failed && r.failed.length) throw new Error(r.failed[0].error)
     return r
   }), done)

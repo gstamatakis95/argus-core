@@ -1,39 +1,78 @@
-// Knowledge: the instance graph. Entities and facts with evidence, on both time axes (valid time and transaction
-// time), entity resolution and merges, contradictions, near-duplicate facts and summaries. Committed facts are
-// projected into the registry as individuals and property assertions, so the reasoner answers over them.
+// Knowledge: the instance graph and what it is read from. Sources are the documents and the uploads. Entities and facts
+// carry evidence, on both time axes (valid time and transaction time), with entity resolution and merges, contradictions,
+// near-duplicate facts and summaries. History looks along both axes. Committed facts are projected into the registry as
+// individuals and property assertions, so the reasoner answers over them.
+//
+// WriteFacts and Watch are for programs that put facts in and follow them. The other calls answer with what a screen
+// shows, whose parts depend on what there is, so an answer is an object.
 syntax = "proto3";
 
 package argus.knowledge.v1;
 
 import "argus/common/v1/common.proto";
+import "google/protobuf/struct.proto";
 import "google/protobuf/timestamp.proto";
 
 option go_package = "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/knowledge/v1;knowledgev1";
 
+// What the facts are read from. A file is uploaded with POST /ui/uploads or in chunks with IngestService.Upload.
+service SourcesService {
+  rpc ListSources(ListSourcesRequest) returns (google.protobuf.Struct);
+  rpc GetSource(GetSourceRequest) returns (google.protobuf.Struct);
+  rpc DeleteSource(DeleteSourceRequest) returns (google.protobuf.Struct);
+  rpc ListUploads(ListUploadsRequest) returns (google.protobuf.Struct);
+  rpc SyncSources(SyncSourcesRequest) returns (google.protobuf.Struct);
+}
+
 service KnowledgeService {
   rpc WriteFacts(WriteFactsRequest) returns (WriteFactsResponse);
-  rpc GetEntity(GetEntityRequest) returns (EntityView);
-  rpc ListEntities(ListEntitiesRequest) returns (ListEntitiesResponse);
-  rpc ListFacts(ListFactsRequest) returns (ListFactsResponse);
-  rpc FactHistory(FactHistoryRequest) returns (FactHistoryResponse);
-  rpc EditFact(EditFactRequest) returns (Fact);
-  rpc SetValidity(SetValidityRequest) returns (Fact);
-  rpc Retype(RetypeRequest) returns (Entity);
-  rpc Neighbours(NeighboursRequest) returns (NeighboursResponse);
-  rpc Paths(PathsRequest) returns (PathsResponse);
-  // Resolution
-  rpc MergeCandidates(MergeCandidatesRequest) returns (MergeCandidatesResponse);
-  rpc Merge(MergeRequest) returns (MergeResponse);
-  rpc UndoMerge(UndoMergeRequest) returns (MergeResponse);
-  // Knowledge passes
-  rpc Contradictions(ContradictionsRequest) returns (ContradictionsResponse);
-  rpc Duplicates(DuplicatesRequest) returns (DuplicatesResponse);
-  rpc Summary(SummaryRequest) returns (SummaryResponse);
-  // Time
-  rpc Snapshot(SnapshotRequest) returns (ListFactsResponse);
-  rpc Diff(DiffRequest) returns (DiffResponse);
-  rpc Timeline(TimelineRequest) returns (TimelineResponse);
   rpc Watch(WatchRequest) returns (stream FactEvent);
+  rpc ListEntities(ListEntitiesRequest) returns (google.protobuf.Struct);
+  rpc GetEntity(GetEntityRequest) returns (google.protobuf.Struct);
+  rpc AddEntity(AddEntityRequest) returns (google.protobuf.Struct);
+  rpc EditEntity(EditEntityRequest) returns (google.protobuf.Struct);
+  rpc MergeEntities(MergeEntitiesRequest) returns (google.protobuf.Struct);
+  rpc KeepEntitiesApart(KeepEntitiesApartRequest) returns (google.protobuf.Struct);
+  rpc RetypeEntities(RetypeEntitiesRequest) returns (google.protobuf.Struct);
+  rpc SetEntityValidity(SetEntityValidityRequest) returns (google.protobuf.Struct);
+  rpc GetSummary(GetSummaryRequest) returns (google.protobuf.Struct);
+  rpc ListSummaries(ListSummariesRequest) returns (argus.common.v1.Items);
+  rpc WriteSummary(WriteSummaryRequest) returns (google.protobuf.Struct);
+  rpc RefreshSummary(RefreshSummaryRequest) returns (google.protobuf.Struct);
+  rpc ReleaseSummary(ReleaseSummaryRequest) returns (google.protobuf.Struct);
+  rpc ListFacts(ListFactsRequest) returns (google.protobuf.Struct);
+  rpc GetFact(GetFactRequest) returns (google.protobuf.Struct);
+  rpc AddFact(AddFactRequest) returns (google.protobuf.Struct);
+  rpc AddFacts(AddFactsRequest) returns (google.protobuf.Struct);
+  rpc EditFact(EditFactRequest) returns (google.protobuf.Struct);
+  rpc SetFactValidity(SetFactValidityRequest) returns (google.protobuf.Struct);
+  rpc ListCandidates(ListCandidatesRequest) returns (argus.common.v1.Items);
+  rpc ListMerges(ListMergesRequest) returns (argus.common.v1.Items);
+  rpc UndoMerge(UndoMergeRequest) returns (google.protobuf.Struct);
+  rpc ListContradictions(ListContradictionsRequest) returns (argus.common.v1.Items);
+  rpc UndoContradiction(UndoContradictionRequest) returns (google.protobuf.Struct);
+  rpc ListDuplicateFacts(ListDuplicateFactsRequest) returns (argus.common.v1.Items);
+  rpc MergeDuplicateFacts(MergeDuplicateFactsRequest) returns (google.protobuf.Struct);
+  rpc RunPasses(RunPassesRequest) returns (google.protobuf.Struct);
+  rpc GetGraph(GetGraphRequest) returns (google.protobuf.Struct);
+  rpc ListFactsBetween(ListFactsBetweenRequest) returns (argus.common.v1.Items);
+  rpc FindPaths(FindPathsRequest) returns (google.protobuf.Struct);
+}
+
+// Every version of everything, as it held in the world and as it was known.
+service HistoryService {
+  rpc GetAxes(GetAxesRequest) returns (google.protobuf.Struct);
+  rpc GetSnapshot(GetSnapshotRequest) returns (google.protobuf.Struct);
+  rpc ComparePoints(ComparePointsRequest) returns (google.protobuf.Struct);
+  rpc ListVersions(ListVersionsRequest) returns (google.protobuf.Struct);
+  rpc ListRange(ListRangeRequest) returns (google.protobuf.Struct);
+  rpc ListLearned(ListLearnedRequest) returns (google.protobuf.Struct);
+  rpc GetPlane(GetPlaneRequest) returns (google.protobuf.Struct);
+  rpc GetTimeline(GetTimelineRequest) returns (google.protobuf.Struct);
+  rpc GetFilm(GetFilmRequest) returns (google.protobuf.Struct);
+  rpc ExplainSnapshot(ExplainSnapshotRequest) returns (google.protobuf.Struct);
+  rpc CheckVersions(CheckVersionsRequest) returns (google.protobuf.Struct);
+  rpc RunSparql(RunSparqlRequest) returns (google.protobuf.Struct);
 }
 
 message Entity {
@@ -93,54 +132,216 @@ message WriteFactsResponse {
   int32 contradictions = 4;
 }
 
-message GetEntityRequest { argus.common.v1.Scope scope = 1; string id = 2; argus.common.v1.TimePoint at = 3; }
-message EntityView { Entity entity = 1; repeated Fact facts = 2; repeated Fact incoming = 3; string summary = 4; }
-message ListEntitiesRequest { argus.common.v1.Scope scope = 1; string class_iri = 2; argus.common.v1.TimePoint at = 3; argus.common.v1.PageRequest page = 4; string query = 5; }
-message ListEntitiesResponse { repeated Entity entities = 1; argus.common.v1.PageResponse page = 2; }
-message ListFactsRequest { argus.common.v1.Scope scope = 1; string subject_id = 2; string property_iri = 3; argus.common.v1.TimePoint at = 4; argus.common.v1.PageRequest page = 5; argus.common.v1.ReviewStatus review = 6; }
-message ListFactsResponse { repeated Fact facts = 1; argus.common.v1.PageResponse page = 2; }
-message FactHistoryRequest { argus.common.v1.Scope scope = 1; string fact_id = 2; }
-message FactHistoryResponse { repeated Fact versions = 1; }
-message EditFactRequest { argus.common.v1.Scope scope = 1; string fact_id = 2; Value object = 3; argus.common.v1.Author author = 4; string reason = 5; }
-message SetValidityRequest { argus.common.v1.Scope scope = 1; string fact_id = 2; argus.common.v1.Validity validity = 3; argus.common.v1.Author author = 4; }
-message RetypeRequest { argus.common.v1.Scope scope = 1; string entity_id = 2; string class_iri = 3; argus.common.v1.Author author = 4; }
-message NeighboursRequest { argus.common.v1.Scope scope = 1; string entity_id = 2; int32 depth = 3; argus.common.v1.TimePoint at = 4; int32 limit = 5; }
-message Edge {
-  string from = 1;
-  string to = 2;
-  string property_iri = 3;
-  string fact_id = 4;
-  string assertion_status = 5;  // asserted, negated, hypothetical, requested
-}
-message NeighboursResponse { repeated Entity entities = 1; repeated Edge edges = 2; }
-message PathsRequest { argus.common.v1.Scope scope = 1; string from = 2; string to = 3; int32 max_length = 4; argus.common.v1.TimePoint at = 5; }
-message PathsResponse { message P { repeated Edge edges = 1; } repeated P paths = 1; }
-message MergeCandidate { string a = 1; string b = 2; double score = 3; repeated string reasons = 4; }
-message MergeCandidatesRequest { argus.common.v1.Scope scope = 1; int32 limit = 2; argus.common.v1.Models models = 3; }
-message MergeCandidatesResponse { repeated MergeCandidate candidates = 1; }
-message MergeRequest { argus.common.v1.Scope scope = 1; string survivor = 2; repeated string merged = 3; argus.common.v1.Author author = 4; }
-message MergeResponse { string merge_id = 1; Entity survivor = 2; int32 facts_moved = 3; }
-message UndoMergeRequest { argus.common.v1.Scope scope = 1; string merge_id = 2; argus.common.v1.Author author = 3; }
-message Contradiction { string id = 1; Fact a = 2; Fact b = 3; string kind = 4; string resolution = 5; }
-message ContradictionsRequest {
-  argus.common.v1.Scope scope = 1;
-  argus.common.v1.PageRequest page = 2;
-  argus.common.v1.Models models = 3;
-}
-message ContradictionsResponse { repeated Contradiction items = 1; argus.common.v1.PageResponse page = 2; }
-message DuplicatesRequest { argus.common.v1.Scope scope = 1; int32 limit = 2; argus.common.v1.Models models = 3; }
-message DuplicatesResponse { message Group { repeated Fact facts = 1; double score = 2; } repeated Group groups = 1; }
-message SummaryRequest {
-  argus.common.v1.Scope scope = 1;
-  string entity_id = 2;
-  bool refresh = 3;
-  argus.common.v1.Models models = 4;
-}
-message SummaryResponse { string text = 1; repeated string fact_ids = 2; google.protobuf.Timestamp at = 3; }
-message SnapshotRequest { argus.common.v1.Scope scope = 1; argus.common.v1.TimePoint at = 2; argus.common.v1.PageRequest page = 3; }
-message DiffRequest { argus.common.v1.Scope scope = 1; argus.common.v1.TimePoint from = 2; argus.common.v1.TimePoint to = 3; }
-message DiffResponse { repeated Fact added = 1; repeated Fact removed = 2; repeated Fact changed = 3; }
-message TimelineRequest { argus.common.v1.Scope scope = 1; string entity_id = 2; }
-message TimelineResponse { message Band { string property_iri = 1; repeated Fact versions = 2; } Entity entity = 1; repeated Band bands = 2; }
 message WatchRequest { argus.common.v1.Scope scope = 1; int64 after_seq = 2; }
 message FactEvent { int64 seq = 1; string kind = 2; Fact fact = 3; Entity entity = 4; }
+
+message ListSourcesRequest {
+  argus.common.v1.Scope scope = 1;
+  string q = 2;
+  string source_type = 3;
+  int32 offset = 4;
+  int32 limit = 5;
+}
+message GetSourceRequest { argus.common.v1.Scope scope = 1; string id = 2; }
+message DeleteSourceRequest { argus.common.v1.Scope scope = 1; string id = 2; string reviewer = 3; bool purge = 4; }
+message ListUploadsRequest { argus.common.v1.Scope scope = 1; repeated string ids = 2; int32 limit = 3; }
+message SyncSourcesRequest {
+  argus.common.v1.Scope scope = 1;
+  string api_token = 2;
+  string base_url = 3;
+  string email = 4;
+  string kind = 5;
+  string path = 6;
+  string since = 7;
+  string space_id = 8;
+}
+message ListEntitiesRequest {
+  argus.common.v1.Scope scope = 1;
+  string q = 2;
+  string class_id = 3;
+  string review = 4;
+  string sort = 5;
+  int32 offset = 6;
+  int32 limit = 7;
+  bool fold = 8;
+}
+message GetEntityRequest { argus.common.v1.Scope scope = 1; string id = 2; }
+message AddEntityRequest {
+  argus.common.v1.Scope scope = 1;
+  repeated string aliases = 2;
+  string class_id = 3;
+  string name = 4;
+  string reviewer = 5;
+  string valid_from = 6;
+  string valid_to = 7;
+}
+message EditEntityRequest {
+  argus.common.v1.Scope scope = 1;
+  string id = 2;
+  google.protobuf.ListValue aliases = 3;
+  // The day the change happened in the world. Leave empty when correcting what was wrong all along.
+  string effective = 4;
+  optional string name = 5;
+  string reviewer = 6;
+}
+message MergeEntitiesRequest {
+  argus.common.v1.Scope scope = 1;
+  string reviewer = 2;
+  repeated string sources = 3;
+  string target = 4;
+}
+message KeepEntitiesApartRequest { argus.common.v1.Scope scope = 1; string a = 2; string b = 3; string reviewer = 4; }
+message RetypeEntitiesRequest {
+  argus.common.v1.Scope scope = 1;
+  string class_id = 2;
+  repeated string ids = 3;
+  string reviewer = 4;
+}
+message SetEntityValidityRequest {
+  argus.common.v1.Scope scope = 1;
+  string id = 2;
+  string reason = 3;
+  string reviewer = 4;
+  string valid_from = 5;
+  string valid_to = 6;
+}
+message GetSummaryRequest { argus.common.v1.Scope scope = 1; string id = 2; }
+message ListSummariesRequest { argus.common.v1.Scope scope = 1; string id = 2; }
+message WriteSummaryRequest { argus.common.v1.Scope scope = 1; string id = 2; string reviewer = 3; string text = 4; }
+message RefreshSummaryRequest { argus.common.v1.Scope scope = 1; string id = 2; }
+message ReleaseSummaryRequest { argus.common.v1.Scope scope = 1; string id = 2; string reviewer = 3; }
+message ListFactsRequest {
+  argus.common.v1.Scope scope = 1;
+  string q = 2;
+  string review = 3;
+  string state = 4;
+  string property_id = 5;
+  string class_id = 6;
+  string entity_id = 7;
+  string doc_id = 8;
+  optional bool flagged = 9;
+  optional double min_conf = 10;
+  optional double max_conf = 11;
+  string sort = 12;
+  int32 offset = 13;
+  int32 limit = 14;
+}
+message GetFactRequest { argus.common.v1.Scope scope = 1; string id = 2; }
+message AddFactRequest {
+  argus.common.v1.Scope scope = 1;
+  string assertion_status = 2;
+  string note = 3;
+  string object_id = 4;
+  string property_id = 5;
+  string reviewer = 6;
+  string subject_id = 7;
+  string valid_from = 8;  // when the fact started to hold (default: today)
+  string valid_to = 9;
+  google.protobuf.Value value = 10;
+}
+message AddFactsRequest { argus.common.v1.Scope scope = 1; repeated FoundFact facts = 2; string reviewer = 3; }
+message EditFactRequest {
+  argus.common.v1.Scope scope = 1;
+  string id = 2;
+  google.protobuf.Struct edit = 3;  // any of property_id, object_id, value, assertion_status, subject_class
+  string reason = 4;
+  string reviewer = 5;
+}
+message SetFactValidityRequest {
+  argus.common.v1.Scope scope = 1;
+  string id = 2;
+  string reason = 3;
+  string reviewer = 4;
+  string valid_from = 5;
+  string valid_to = 6;
+}
+message ListCandidatesRequest { argus.common.v1.Scope scope = 1; int32 limit = 2; }
+message ListMergesRequest { argus.common.v1.Scope scope = 1; string status = 2; string entity_id = 3; }
+message UndoMergeRequest { argus.common.v1.Scope scope = 1; string id = 2; string reviewer = 3; }
+message ListContradictionsRequest {
+  argus.common.v1.Scope scope = 1;
+  string assertion_id = 2;
+  string entity_id = 3;
+  string status = 4;
+}
+message UndoContradictionRequest { argus.common.v1.Scope scope = 1; string id = 2; string reviewer = 3; }
+message ListDuplicateFactsRequest { argus.common.v1.Scope scope = 1; }
+message MergeDuplicateFactsRequest { argus.common.v1.Scope scope = 1; string reviewer = 2; }
+message RunPassesRequest { argus.common.v1.Scope scope = 1; string only = 2; }
+message GetGraphRequest {
+  argus.common.v1.Scope scope = 1;
+  repeated string focus = 2;
+  int32 depth = 3;
+  repeated string class_id = 4;
+  repeated string property_id = 5;
+  repeated string review = 6;
+  double min_conf = 7;
+  bool flagged = 8;
+  repeated string hide = 9;
+  int32 limit = 10;
+  bool fold = 11;
+  repeated string unfold = 12;
+}
+message ListFactsBetweenRequest { argus.common.v1.Scope scope = 1; repeated string ids = 2; }
+message FindPathsRequest {
+  argus.common.v1.Scope scope = 1;
+  string a = 2;
+  string b = 3;
+  int32 max_hops = 4;
+  int32 limit = 5;
+}
+message GetAxesRequest { argus.common.v1.Scope scope = 1; }
+message GetSnapshotRequest {
+  argus.common.v1.Scope scope = 1;
+  string kind = 2;
+  int32 limit = 3;
+  optional bool world = 4;
+}
+message ComparePointsRequest {
+  argus.common.v1.Scope scope = 1;
+  string kind = 2;
+  string from_valid = 3;
+  string from_tx = 4;
+  string to_valid = 5;
+  string to_tx = 6;
+}
+message ListVersionsRequest { argus.common.v1.Scope scope = 1; string kind = 2; string id = 3; }
+message ListRangeRequest {
+  argus.common.v1.Scope scope = 1;
+  string kind = 2;
+  string valid_from = 3;
+  string valid_to = 4;
+  string tx_from = 5;
+  string tx_to = 6;
+  int32 limit = 7;
+}
+message ListLearnedRequest {
+  argus.common.v1.Scope scope = 1;
+  string tx_from = 2;
+  string tx_to = 3;
+  string kind = 4;
+  int32 limit = 5;
+}
+message GetPlaneRequest { argus.common.v1.Scope scope = 1; string entity_id = 2; string property_id = 3; }
+message GetTimelineRequest { argus.common.v1.Scope scope = 1; string entity_id = 2; }
+message GetFilmRequest { argus.common.v1.Scope scope = 1; string focus = 2; int32 limit = 3; }
+message ExplainSnapshotRequest { argus.common.v1.Scope scope = 1; string valid_at = 2; string tx_at = 3; }
+message CheckVersionsRequest { argus.common.v1.Scope scope = 1; }
+message RunSparqlRequest { argus.common.v1.Scope scope = 1; bool history = 2; string query = 3; }
+message FoundFact {
+  string subject = 1;  // what the fact is about: the id or the exact name of an entity
+  // The class of the subject. Give it when the graph may not have the subject yet, so that it is added.
+  string subject_class = 2;
+  string property = 3;  // the id or label of a property of the ontology
+  // What the fact points to (the id or exact name of an entity) or the value it states.
+  google.protobuf.Value object = 4;
+  // The class of the object. Give it when the graph may not have the object yet, so that it is added.
+  string object_class = 5;
+  string quote = 6;  // the words that say it, copied word for word from the document
+  string doc_id = 7;  // the id of the document that holds the quote
+  // The day this became true, such as 2026-03-31. Leave it out when the document does not say.
+  string valid_from = 8;
+  string valid_to = 9;  // the day this stopped being true
+  bool negated = 10;  // true when the document says that this is not so
+  double confidence = 11;  // how sure you are that the quote says this, between 0 and 1
+}

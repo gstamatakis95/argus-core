@@ -15,10 +15,10 @@ const check = (name, ok, detail = "") => {
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : " " + detail}`)
   if (!ok) failed++
 }
-const get = async p => (await fetch(base + p)).json()
+const rpc = require("./lib/calls.js")(base)
 
 async function main() {
-  const people = await get("/ui/team/members")
+  const people = (await rpc("TeamService/ListMembers")).items
   const named = role => (people.find(m => m.role === role) || {}).name
   const browser = await chromium.launch()
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: shots ? 2 : 1 })
@@ -59,8 +59,8 @@ async function main() {
   await snap("01-standard")
   await box.getByText("Profile", { exact: true }).click()
   await page.waitForFunction(() => document.querySelector('[data-testid="methods"] input[value="profile"]').checked && !document.querySelector('[data-testid="methods"]').disabled)
-  check("the choice is saved", (await get("/ui/summary")).discovery.chosen === "profile")
-  check("choosing alone runs nothing", (await get("/ui/summary")).discovery.last.method === "Standard")
+  check("the choice is saved", (await rpc("WorkbenchService/GetOverview")).discovery.chosen === "profile")
+  check("choosing alone runs nothing", (await rpc("WorkbenchService/GetOverview")).discovery.last.method === "Standard")
   await page.reload()
   await unfold()
   check("the choice is there after a reload", await box.locator('input[value="profile"]').isChecked())
@@ -90,7 +90,7 @@ async function main() {
   await box.locator('input[value="profile"]').focus()
   await page.keyboard.press("ArrowUp")
   await page.waitForFunction(() => document.querySelector('[data-testid="methods"] input[value="evidence"]').checked && !document.querySelector('[data-testid="methods"]').disabled)
-  check("the arrow keys pick Standard again", (await get("/ui/summary")).discovery.chosen === "evidence")
+  check("the arrow keys pick Standard again", (await rpc("WorkbenchService/GetOverview")).discovery.chosen === "evidence")
   check("no errors in the console", errors.length === 0, errors.join(" | "))
   await browser.close()
   console.log(failed ? `${failed} failed` : "all passed")

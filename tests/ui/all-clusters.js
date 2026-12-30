@@ -24,8 +24,8 @@ const NOTES = [
 ]
 const TOPIC = ".cl-topic", PATTERN = ".cl-pattern"
 
-person(async ({ page, here, open, check, snap, press, button, link, field, dialog, says, closes, escape, leads, links, pretend, calm, arrives, post, get }) => {
-  const add = (content, ref) => post("/documents", { format: "text", content, ref })
+person(async ({ page, here, open, check, snap, press, button, link, field, dialog, says, closes, escape, leads, links, pretend, calm, arrives, rpc }) => {
+  const add = (content, ref) => rpc("IngestService/PutDocument", { format: "text", content, ref })
   for (const [kind, text] of Object.entries(EVENTS)) for (let n = 1; n <= 9; n++) await add(text(n), `${kind}-${n}`)
   for (const [n, text] of NOTES.entries()) await add(text, `note-${n}`)
   const count = what => page.locator(what).count()
@@ -151,7 +151,7 @@ person(async ({ page, here, open, check, snap, press, button, link, field, dialo
   // ---- topics by meaning ----
   let reading = { done: 20, total: 120 }
   const real = await pretend("**/*ClustersService/GetClusters", d => {
-    d.canReadMeaning = true
+    d.can_read_meaning = true
     if (reading) d.reading = reading
   })
   const ready = await pretend("**/*ClustersService/ListClusterSources", d => { delete d.sources.find(x => x.by === "BY_MEANING").missing })
@@ -170,8 +170,8 @@ person(async ({ page, here, open, check, snap, press, button, link, field, dialo
   const many = await pretend("**/*ClustersService/GetClusters", d => {
     if (!d.topics) return   // the answer to by meaning, which this service refuses without a model
     const t = d.topics[0], one = d.topics.flatMap(x => x.patterns || [])[0]
-    Object.assign(t, { patterns: Array.from({ length: 8 }, (_, i) => ({ ...one, id: `${one.id}${i}` })), morePatterns: 3 })
-    d.leftOut = 12
+    Object.assign(t, { patterns: Array.from({ length: 8 }, (_, i) => ({ ...one, id: `${one.id}${i}` })), more_patterns: 3 })
+    d.left_out = 12
   })
   await open("clusters?topics=5")
   await press("Show all 8 patterns")
@@ -183,11 +183,11 @@ person(async ({ page, here, open, check, snap, press, button, link, field, dialo
   // ---- names by a language model ----
   let naming = { done: 1, total: 3 }
   const named = await pretend("**/*ClustersService/GetClusters", d => {
-    d.canName = true
-    if (!d.namesOn && naming === null) d.namesOn = true
+    d.can_name = true
+    if (!d.names_on && naming === null) d.names_on = true
     const [a, b] = d.topics
     if (naming) d.naming = naming
-    Object.assign(a, { name: "Locked accounts", summary: "People are locked out after wrong passwords.", sameAsId: b.id })
+    Object.assign(a, { name: "Locked accounts", summary: "People are locked out after wrong passwords.", same_as_id: b.id })
   })
   await open("clusters?topics=3&by=words")
   await check("a topic has the name and the sentence of the model", async () => {
@@ -258,7 +258,7 @@ person(async ({ page, here, open, check, snap, press, button, link, field, dialo
   await check("the pin is in the list", () => pin.getByText("Pattern, 9 documents").isVisible())
   await add(EVENTS.signin(30), "signin-30")
   // argus looks at new documents every half minute, which is longer than a check waits.
-  const added = async () => (await post("/argus.clusters.v1.ClustersService/GetClusters")).pins[0].added === 1
+  const added = async () => (await rpc("ClustersService/GetClusters")).pins[0].added === 1
   for (let i = 0; i < 90 && !await added(); i++) await page.waitForTimeout(500)
   await page.reload()
   await check("a new event that fits is added to it", async () => (await pin.innerText()).includes("10 documents, 1 of them added since"))
@@ -277,7 +277,7 @@ person(async ({ page, here, open, check, snap, press, button, link, field, dialo
   await press("Unpin the cluster", dialog)
   await says("Unpinned")
   await check("nothing is pinned", () => count(".cl-pins").then(n => n === 0))
-  await check("and its entity is gone", async () => !(await get("/ui/entities?q=Locked%20out")).items.some(e => e.status === "active"))
+  await check("and its entity is gone", async () => !(await rpc("KnowledgeService/ListEntities", { q: "Locked out" })).items.some(e => e.status === "active"))
 
   // ---- a topic, pages and what is not there ----
   await page.locator(`${TOPIC} a`).first().click()

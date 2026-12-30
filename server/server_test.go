@@ -1,5 +1,5 @@
 // Server is Argus as a library: it opens every domain over one Postgres database and serves them as one
-// HTTP handler (gRPC, gRPC-Web, Connect JSON, the REST API, the workbench and MCP), with the work that goes on
+// HTTP handler (gRPC, gRPC-Web, Connect JSON, files, the workbench and MCP), with the work that goes on
 // beside it. cmd/argus is this package with core's defaults. A platform embeds it and plugs in where search
 // documents and files live (ports/search, ports/blob), model providers (ports/llmgateway) and what it sends to its
 // telemetry (ports/telemetry). Everything else is core's.
@@ -207,7 +207,7 @@ func (u *undoing) lastChange() string {
 		"arguments": map[string]any{"name": "Hooli", "class_id": "cls_company"}})
 	undo, _ := out["undo"].(map[string]any)
 	args, _ := undo["arguments"].(map[string]any)
-	return field(args, "change_id")
+	return field(args, "id")
 }
 
 // TestEveryChangeCanBeUndone tries, does and undoes the operations that say so.
@@ -222,16 +222,16 @@ func TestEveryChangeCanBeUndone(t *testing.T) {
 	u.roundTrip("lock_ontology_element", map[string]any{"target": "cls_client"})
 	u.told = false
 	u.roundTrip("add_entity", map[string]any{"name": "Umbrella", "class_id": "cls_company"})
-	u.roundTrip("edit_entity", map[string]any{"eid": acme, "name": "Acme Corp"})
+	u.roundTrip("edit_entity", map[string]any{"id": acme, "name": "Acme Corp"})
 	u.roundTrip("retype_entities", map[string]any{"ids": []any{acme, twin}, "class_id": "cls_client"})
 	u.roundTrip("merge_entities", map[string]any{"sources": []any{twin}, "target": acme})
 	u.roundTrip("merge_entities", map[string]any{"sources": []any{acme}, "target": globex})
 	u.roundTrip("keep_entities_apart", map[string]any{"a": acme, "b": twin})
-	u.roundTrip("set_entity_validity", map[string]any{"eid": acme, "valid_from": "2020-01-01"})
-	u.roundTrip("write_entity_summary", map[string]any{"eid": acme, "text": "A firm."})
+	u.roundTrip("set_entity_validity", map[string]any{"id": acme, "valid_from": "2020-01-01"})
+	u.roundTrip("write_entity_summary", map[string]any{"id": acme, "text": "A firm."})
 	u.roundTrip("add_fact", map[string]any{"subject_id": globex, "property_id": "prp_seats", "value": 5})
-	u.roundTrip("edit_fact", map[string]any{"fid": seats, "edit": map[string]any{"value": 12}})
-	u.roundTrip("set_fact_validity", map[string]any{"fid": seats, "valid_from": "2024-01-01", "valid_to": "2025-01-01"})
+	u.roundTrip("edit_fact", map[string]any{"id": seats, "edit": map[string]any{"value": 12}})
+	u.roundTrip("set_fact_validity", map[string]any{"id": seats, "valid_from": "2024-01-01", "valid_to": "2025-01-01"})
 	u.told = true
 	u.roundTrip("set_review_status", map[string]any{"kind": "fact", "id": seats, "review": "ACCEPTED"})
 	u.roundTrip("set_review_status", map[string]any{"kind": "fact", "id": seats, "review": "REJECTED"})
@@ -241,7 +241,7 @@ func TestEveryChangeCanBeUndone(t *testing.T) {
 	u.told = false
 	u.roundTrip("add_guidance", map[string]any{"kind": "forbid_entity", "payload": map[string]any{"name": "Nobody"}})
 	u.roundTrip("add_comment", map[string]any{"target_kind": "entity", "target_id": acme, "body": "Is this right?"})
-	u.roundTrip("undo_change", map[string]any{"change_id": u.lastChange()})
+	u.roundTrip("undo_change", map[string]any{"id": u.lastChange()})
 	u.roundTrip("propose_change", map[string]any{"title": "Add it", "ops": addClass("Offer")["ops"]})
 }
 
@@ -251,7 +251,7 @@ func TestUndoAsksBeforeItGoesOverALaterChange(t *testing.T) {
 	fact := u.ids["seats"]
 	edit := func(v int) map[string]any {
 		out, _ := u.call(changes, map[string]any{"operation": "edit_fact", "agent": "Hermes",
-			"arguments": map[string]any{"fid": fact, "edit": map[string]any{"value": v}}})
+			"arguments": map[string]any{"id": fact, "edit": map[string]any{"value": v}}})
 		undo, _ := out["undo"].(map[string]any)
 		if undo == nil {
 			t.Fatalf("no way to undo: %v", out)
@@ -261,12 +261,12 @@ func TestUndoAsksBeforeItGoesOverALaterChange(t *testing.T) {
 	}
 	first, second := edit(11), edit(12)
 	code, why := u.refused(changes, "undo_change", first)
-	if code != http.StatusConflict || !strings.Contains(why, "Hermes") {
+	if code != http.StatusBadRequest || !strings.Contains(why, "Hermes") {
 		t.Errorf("undoing under a later change answered %v %s", code, why)
 	}
 	u.does(changes, "undo_change", "default", second)
 	u.does(changes, "undo_change", "default", first)
-	if code, _ := u.refused(changes, "undo_change", first); code != http.StatusConflict {
+	if code, _ := u.refused(changes, "undo_change", first); code != http.StatusBadRequest {
 		t.Errorf("a second undo answered %v", code)
 	}
 	if s := text(u.does(reads, "list_agent_changes", "default", nil)); !strings.Contains(s, `"undone_by":"Hermes"`) {
@@ -425,12 +425,12 @@ func TestAnAgentsWorkIsAnAgents(t *testing.T) {
 	do("edit_ontology", map[string]any{"ops": []any{
 		map[string]any{"op": "rename", "target": "cls_client", "label": "Customer"},
 		map[string]any{"op": "set_parent", "target": "cls_client", "parent": "cls_company"}}})
-	do("edit_entity", map[string]any{"eid": acme, "name": "Acme Corp"})
+	do("edit_entity", map[string]any{"id": acme, "name": "Acme Corp"})
 	do("retype_entities", map[string]any{"ids": []any{u.ids["Initech"]}, "class_id": "cls_client"})
-	do("set_entity_validity", map[string]any{"eid": acme, "valid_from": "2020-01-01"})
-	do("write_entity_summary", map[string]any{"eid": acme, "text": "A firm."})
-	seats = field(do("edit_fact", map[string]any{"fid": seats, "edit": map[string]any{"value": 12}}), "assertion_id")
-	do("set_fact_validity", map[string]any{"fid": seats, "valid_from": "2024-01-01"})
+	do("set_entity_validity", map[string]any{"id": acme, "valid_from": "2020-01-01"})
+	do("write_entity_summary", map[string]any{"id": acme, "text": "A firm."})
+	seats = field(do("edit_fact", map[string]any{"id": seats, "edit": map[string]any{"value": 12}}), "assertion_id")
+	do("set_fact_validity", map[string]any{"id": seats, "valid_from": "2024-01-01"})
 	do("merge_entities", map[string]any{"sources": []any{twin}, "target": acme})
 	do("keep_entities_apart", map[string]any{"a": acme, "b": globex})
 	do("set_review_status", map[string]any{"kind": "fact", "id": u.ids["owns"], "review": "REJECTED"})
@@ -459,15 +459,15 @@ func TestAnAgentLeavesAPersonsWordAlone(t *testing.T) {
 	if n := len(marked(t, u.d)); n == 0 {
 		t.Fatal("a person decided, and nothing says so")
 	}
-	refuses("edit_fact", map[string]any{"fid": seats, "edit": map[string]any{"value": 12}})
-	refuses("set_fact_validity", map[string]any{"fid": seats, "valid_to": "2025-01-01"})
+	refuses("edit_fact", map[string]any{"id": seats, "edit": map[string]any{"value": 12}})
+	refuses("set_fact_validity", map[string]any{"id": seats, "valid_to": "2025-01-01"})
 	refuses("set_review_status", status("fact", seats, "REJECTED"))
-	refuses("edit_entity", map[string]any{"eid": twin, "name": "Other"})
+	refuses("edit_entity", map[string]any{"id": twin, "name": "Other"})
 	refuses("retype_entities", map[string]any{"ids": []any{twin}, "class_id": "cls_client"})
 	refuses("merge_entities", map[string]any{"sources": []any{twin}, "target": acme})
 	u.decided("keep_entities_apart", map[string]any{"a": acme, "b": u.ids["Globex"]})
 	refuses("merge_entities", map[string]any{"sources": []any{acme}, "target": u.ids["Globex"]})
-	u.does(changes, "edit_fact", "default", map[string]any{"fid": owns, "edit": map[string]any{
+	u.does(changes, "edit_fact", "default", map[string]any{"id": owns, "edit": map[string]any{
 		"object_id": u.ids["Initech"]}})
 
 	list, _ := u.does(reads, "list_agent_changes", "default", nil).(map[string]any)
@@ -513,7 +513,7 @@ func TestAddFacts(t *testing.T) {
 	if ms := marked(t, u.d); len(ms) > 0 {
 		t.Errorf("facts of an agent look like a person's: %v", ms)
 	}
-	page := text(u.does(reads, "get_fact", "default", map[string]any{"fid": field(items[0], "fact_id")}))
+	page := text(u.does(reads, "get_fact", "default", map[string]any{"id": field(items[0], "fact_id")}))
 	if !strings.Contains(page, "Globex has 40 seats") {
 		t.Errorf("the fact does not have its quote: %s", page)
 	}
@@ -583,7 +583,7 @@ func TestAnAgentThatIsAMemberDecidesNothing(t *testing.T) {
 		t.Fatalf("no token: %v", added)
 	}
 	scout := &undoing{agent: connect(t, ts.URL, headers{"Authorization": "Bearer " + token}), d: u.d}
-	scout.does(changes, "edit_fact", "default", map[string]any{"fid": u.ids["seats"],
+	scout.does(changes, "edit_fact", "default", map[string]any{"id": u.ids["seats"],
 		"edit": map[string]any{"value": 11}})
 	if ms := marked(t, u.d); len(ms) > 0 {
 		t.Errorf("a member that is an agent did it, and this looks like a person's: %v", ms)
@@ -614,7 +614,8 @@ func TestAnAgentsKindAndTaxonomyAreAnAgents(t *testing.T) {
 	for _, n := range []string{"1", "2", "3"} {
 		body, _ := json.Marshal(map[string]any{"format": "json", "ref": "alert-" + n + ".json",
 			"content": `{"id": "A-` + n + `", "host": "web-` + n + `", "severity": "high", "score": ` + n + `}`})
-		if code, b := post(t, ts.URL+"/documents", token, "", string(body)); code != http.StatusCreated {
+		if code, b := post(t, ts.URL+"/argus.ingest.v1.IngestService/PutDocument", token, "",
+			string(body)); code != http.StatusOK {
 			t.Fatalf("%d %s", code, b)
 		}
 	}
@@ -708,7 +709,7 @@ func TestNewsSinceTheLastLook(t *testing.T) {
 		"value": 5})
 	u.does(changes, "edit_ontology", "default", map[string]any{"ops": []any{
 		map[string]any{"op": "rename", "target": "cls_client", "label": "Buyer"}}})
-	u.does(changes, "edit_fact", "default", map[string]any{"fid": u.ids["seats"], "edit": map[string]any{"value": 12}})
+	u.does(changes, "edit_fact", "default", map[string]any{"id": u.ids["seats"], "edit": map[string]any{"value": 12}})
 	u.does(changes, "merge_entities", "default", map[string]any{"sources": []any{u.ids["Acme Inc"]},
 		"target": u.ids["Acme"]})
 	sug, bad := u.call("suggest_fact", map[string]any{"subject": "Initech", "property": "owns", "object": "Globex",
@@ -727,7 +728,7 @@ func TestNewsSinceTheLastLook(t *testing.T) {
 		t.Errorf("a suggestion waits, and the news say %v", w)
 	}
 	if out, bad := u.call(changes, map[string]any{"operation": "decide_suggestion", "decided_by_person": true,
-		"arguments": map[string]any{"suggestion_id": sug["id"], "action": "reject", "note": "No."}}); bad {
+		"arguments": map[string]any{"id": sug["id"], "action": "reject", "note": "No."}}); bad {
 		t.Fatal(out)
 	}
 	mine, _ := look(me)["your_suggestions"].([]any)
@@ -927,7 +928,7 @@ func TestCallsOfAgentsAreMeasured(t *testing.T) {
 	var traced atomic.Bool
 	a := connect(t, serve(t, server.Options{Wrap: func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path == "/ontology" && r.Header.Get("x-trace") == "on" {
+			if r.URL.Path == "/argus.registry.v1.OntologyService/GetDocument" && r.Header.Get("x-trace") == "on" {
 				traced.Store(true)
 			}
 			next.ServeHTTP(w, r)
@@ -964,7 +965,7 @@ func TestAgentIsToldWhatIsWrong(t *testing.T) {
 		{reads, "edit_ontology", nil, changes},
 		{changes, "list_facts", nil, reads},
 		{changes, "delete_document", nil, "id"},
-		{changes, "delete_document", map[string]any{"id": ".."}, "id"},
+		{changes, "delete_document", map[string]any{"id": ".."}, "not found"},
 		{reads, "list_facts", map[string]any{"colour": "red"}, "colour"},
 		{reads, "get_document", map[string]any{"id": "doc_0000000000000000"}, ""},
 	} {
@@ -1041,7 +1042,7 @@ func TestAgentHasTheRightsOfItsToken(t *testing.T) {
 // host is what a platform puts around core: rules of its own, before core's.
 func host(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, "/ontology/") && r.Method != http.MethodGet && r.Header.Get("x-late") != "" {
+		if strings.HasSuffix(r.URL.Path, "/EditOntology") && r.Header.Get("x-late") != "" {
 			http.Error(w, `{"detail":"the host says no"}`, http.StatusForbidden)
 			return
 		}
@@ -1060,7 +1061,7 @@ func TestAgentGoesThroughTheHost(t *testing.T) {
 		}))
 	url := serve(t, server.Options{Token: "root", Wrap: host, Operations: []*opsport.Catalogue{c}})
 	if code, b := post(t, url+"/argus.access.v1.AccessService/CreateWorkspace", "root", "",
-		`{"tenant": "acme", "name": "Acme"}`); code != http.StatusOK {
+		`{"id": "acme", "name": "Acme"}`); code != http.StatusOK {
 		t.Fatalf("%d %s", code, b)
 	}
 	tokens := crew(t, url, "root", "acme", newcomer{"Ada", "editor", ""}, newcomer{"Vera", "member", ""})
@@ -1078,7 +1079,7 @@ func TestAgentGoesThroughTheHost(t *testing.T) {
 	}
 	if code, why := late.refused(changes, "edit_ontology", addClass("Rocket")); code != http.StatusForbidden ||
 		why != "the host says no" {
-		t.Errorf("a route: %v %s", code, why)
+		t.Errorf("what the host refuses: %v %s", code, why)
 	}
 	if code, why := vera.refused(changes, "import_owl", nil); code != http.StatusForbidden ||
 		!strings.Contains(why, "Edit the ontology") {
@@ -1169,7 +1170,8 @@ func TestRequestsAreTraced(t *testing.T) {
 	get(t, url, "/health", "")
 	sink.mu.Lock()
 	defer sink.mu.Unlock()
-	if !slices.Contains(sink.seen, "GET /ontology 200") || !slices.Contains(sink.seen, "POST /mcp 200") {
+	if !slices.Contains(sink.seen, "POST /argus.registry.v1.OntologyService/GetDocument 200") ||
+		!slices.Contains(sink.seen, "POST /mcp 200") {
 		t.Errorf("the traces are %v", sink.seen)
 	}
 	if slices.ContainsFunc(sink.seen, func(s string) bool { return strings.Contains(s, "health") }) {
@@ -1269,7 +1271,7 @@ func TestAdminOpensANewInstallation(t *testing.T) {
 	other := b.another()
 	other.want(204, "/sign-in", signIn("admin", "admin"))
 	me := b.want(200, accessCalls+"Me", "{}")
-	for _, has := range []string{`"username":"admin"`, `"standardPassword":true`, `"myRole":"owner"`} {
+	for _, has := range []string{`"username":"admin"`, `"standard_password":true`, `"my_role":"owner"`} {
 		if !strings.Contains(strings.ReplaceAll(me, " ", ""), has) {
 			t.Errorf("%s is not in %s", has, me)
 		}
@@ -1371,8 +1373,9 @@ func TestGuessingIsSlow(t *testing.T) {
 	if codes[401] != 20 || codes[429] != 1 {
 		t.Errorf("wrong passwords were answered with %v", codes)
 	}
-	for _, path := range []string{"/ontology", "/mcp"} {
-		req, _ := http.NewRequest(http.MethodGet, b.base+path, nil)
+	for _, path := range []string{accessCalls + "Me", "/mcp"} {
+		req, _ := http.NewRequest(http.MethodPost, b.base+path, strings.NewReader("{}"))
+		req.Header.Set("Content-Type", "application/json")
 		req.SetBasicAuth("admin", "wrong")
 		res, err := http.DefaultClient.Do(req)
 		if err != nil {
@@ -1597,8 +1600,7 @@ func tools(t *testing.T, base, token string) (int, string) {
 	return res.StatusCode, string(b)
 }
 
-// TestWhoMayMoveTheClock checks that a viewer scans for alerts and does not do so as of another day, over the contract
-// and over REST.
+// TestWhoMayMoveTheClock checks that a viewer scans for alerts and does not do so as of another day.
 func TestWhoMayMoveTheClock(t *testing.T) {
 	s := open(t, dbtest.Database(t), server.Options{})
 	ts := httptest.NewServer(s.Handler())
@@ -1612,9 +1614,6 @@ func TestWhoMayMoveTheClock(t *testing.T) {
 		{"/argus.alerts.v1.AlertsService/Scan", "Vic", `{"today": "2099-01-01"}`, 403},
 		{"/argus.alerts.v1.AlertsService/Scan", "Vic", `{"since": "2000-01-01"}`, 403},
 		{"/argus.alerts.v1.AlertsService/Scan", "Ada", `{"today": "2099-01-01"}`, 200},
-		{"/ui/team/alerts/scan", "Vic", `{}`, 200},
-		{"/ui/team/alerts/scan?today=2099-01-01", "Vic", `{}`, 403},
-		{"/ui/team/alerts/scan?today=2099-01-01", "Ada", `{}`, 200},
 	} {
 		if code, b := post(t, ts.URL+c.path, "", c.actor, c.body); code != c.code {
 			t.Errorf("%s %s as %s: %d %s", c.path, c.body, c.actor, code, b)
@@ -1632,12 +1631,12 @@ func TestWhoseAlertsACallReaches(t *testing.T) {
 		token, body string
 		code        int
 	}{
-		{tokens["Vic"], `{"memberId": "Ada"}`, 403},
-		{tokens["Ada"], `{"memberId": "Vic"}`, 403},
-		{tokens["Vic"], `{"memberId": "vic"}`, 200},
+		{tokens["Vic"], `{"member": "Ada"}`, 403},
+		{tokens["Ada"], `{"member": "Vic"}`, 403},
+		{tokens["Vic"], `{"member": "vic"}`, 200},
 		{tokens["Vic"], `{}`, 200},
-		{"secret", `{"memberId": "Ada"}`, 200},
-		{"", `{"memberId": "Ada"}`, 401},
+		{"secret", `{"member": "Ada"}`, 200},
+		{"", `{"member": "Ada"}`, 401},
 	} {
 		code, b := post(t, ts.URL+"/argus.alerts.v1.AlertsService/ListAlerts", c.token, "", c.body)
 		if code != c.code || code == 200 && !strings.Contains(b, `"member":true`) {
@@ -1678,7 +1677,8 @@ func TestACallStaysWhereItsCallerWasChecked(t *testing.T) {
 		newcomer{"Vic", "member", "editor"})
 	const prefs, sets = "/argus.alerts.v1.AlertsService/PutPrefs", "/argus.registry.v1.RegistryService/ListChangeSets"
 	const run = "/argus.answertests.v1.AnswerTestsService/StartRun"
-	ada, here := `"memberId": "Ada", "soonDays": 30`, `"scope": {"tenant": "default", "namespace": "default"}`
+	const edit = "/argus.registry.v1.OntologyService/EditOntology"
+	ada, here := `"member": "Ada", "soonDays": 30`, `"scope": {"tenant": "default", "namespace": "default"}`
 	for _, c := range []struct {
 		what, path, body string
 		headers          map[string]string
@@ -1692,11 +1692,9 @@ func TestACallStaysWhereItsCallerWasChecked(t *testing.T) {
 		{"a run elsewhere", run, `{"namespace": "empty", "datasetId": "x"}`, nil, 403},
 		{"as Ada", prefs + "?ns=empty", `{` + ada + `}`, nil, 403},
 		{"another in the message", sets, `{"scope": {"namespace": "empty"}}`, nil, 403},
-		{"over REST", "/ontology/ops", `{}`, map[string]string{"x-argus-namespace": "empty"}, 403},
-		{"over REST, the other header", "/ontology/ops", `{}`, map[string]string{"Argus-Namespace": "empty"}, 403},
+		{"an edit", edit, `{}`, map[string]string{"x-argus-namespace": "empty"}, 403},
+		{"an edit, the other header", edit, `{}`, map[string]string{"Argus-Namespace": "empty"}, 403},
 		{"the other header", sets, `{}`, map[string]string{"X-Argus-Namespace": "empty"}, 403},
-		{"over REST with a cookie", "/ontology/ops", `{}`, map[string]string{"Cookie": "argus_ns=empty"}, 403},
-		{"over REST in the address", "/ontology/ops?ns=empty", `{}`, nil, 403},
 		{"where they may", prefs, `{"soonDays": 5, ` + here + `}`, nil, 200},
 		{"where they may", sets, `{` + here + `}`, nil, 200},
 	} {
@@ -1704,6 +1702,25 @@ func TestACallStaysWhereItsCallerWasChecked(t *testing.T) {
 		maps.Copy(head, c.headers)
 		if code, b := send(t, ts.URL+c.path, c.body, head); code != c.code {
 			t.Errorf("%s, %s %s: %d %s, want %d", c.what, c.path, c.body, code, b, c.code)
+		}
+	}
+	for _, c := range []struct {
+		path, cookie string
+		code         int
+	}{{"", "", 200}, {"?ns=empty", "", 403}, {"", "argus_ns=empty", 403}} {
+		r, err := http.NewRequest(http.MethodGet, ts.URL+"/ontology/export"+c.path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.Header.Set("Authorization", "Bearer "+tokens["Vic"])
+		r.Header.Set("Cookie", c.cookie)
+		res, err := http.DefaultClient.Do(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = res.Body.Close()
+		if res.StatusCode != c.code {
+			t.Errorf("a file at %q with the cookie %q: %d, want %d", c.path, c.cookie, res.StatusCode, c.code)
 		}
 	}
 	_, b := post(t, ts.URL+"/argus.alerts.v1.AlertsService/GetPrefs", tokens["Ada"], "", `{}`)
@@ -1803,10 +1820,11 @@ func TestPeopleOverTheAPI(t *testing.T) {
 // look answers a GET of somebody in a namespace.
 func look(t *testing.T, url, token, namespace string) (int, string) {
 	t.Helper()
-	r, err := http.NewRequest(http.MethodGet, url, nil)
+	r, err := http.NewRequest(http.MethodPost, url, strings.NewReader(`{}`))
 	if err != nil {
 		t.Fatal(err)
 	}
+	r.Header.Set("Content-Type", "application/json")
 	r.Header.Set("Authorization", "Bearer "+token)
 	r.Header.Set("x-argus-namespace", namespace)
 	w := httptest.NewRecorder()
@@ -1847,7 +1865,8 @@ func TestADeletedWorkspaceLeavesNothing(t *testing.T) {
 		})
 		return crew(t, ts.URL, "root", "acme", newcomer{"Ada", "owner", ""})["Ada"]
 	}
-	const route, call = "/ontology", "/argus.reasoner.v1.ReasonerService/ListStatements"
+	const route, call = "/argus.registry.v1.OntologyService/GetDocument",
+		"/argus.reasoner.v1.ReasonerService/ListStatements"
 	asked := func(token string) string {
 		_, found := look(t, ts.URL+route, token, "hidden")
 		_, more := send(t, ts.URL+call, `{}`, map[string]string{"Authorization": "Bearer " + token,
@@ -1855,9 +1874,10 @@ func TestADeletedWorkspaceLeavesNothing(t *testing.T) {
 		return found + more
 	}
 	ada := owner()
-	if code, b := send(t, ts.URL+"/ontology/ops", `{"ops": [{"op": "add_class", "name": "TopSecret",
+	if code, b := send(t, ts.URL+"/argus.registry.v1.OntologyService/EditOntology",
+		`{"ops": [{"op": "add_class", "name": "TopSecret",
 		"label": "TopSecret", "definition": "Something only Acme knows."}]}`, map[string]string{
-		"Authorization": "Bearer " + ada, "x-argus-namespace": "hidden"}); code != http.StatusOK {
+			"Authorization": "Bearer " + ada, "x-argus-namespace": "hidden"}); code != http.StatusOK {
 		t.Fatal(code, b)
 	}
 	if code, b := send(t, ts.URL+"/argus.reasoner.v1.ReasonerService/Assert",
@@ -1888,7 +1908,8 @@ func TestReadersLeaveNoScopes(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i := range 10 {
-		if code, b := look(t, ts.URL+"/ui/team/me", vic, fmt.Sprint("junk", i)); code != http.StatusOK {
+		if code, b := look(t, ts.URL+"/argus.review.v1.TeamService/GetMe", vic,
+			fmt.Sprint("junk", i)); code != http.StatusOK {
 			t.Fatal(code, b)
 		}
 		if code, b := send(t, ts.URL+"/argus.search.v1.SearchService/Search", `{"query": "x"}`, map[string]string{
@@ -1926,15 +1947,17 @@ func TestAViewerMakesNoNamespace(t *testing.T) {
 		}
 		return slices.ContainsFunc(all, func(sc scope.Scope) bool { return sc.Namespace == "junk" })
 	}
-	want("Vic", "/ui/team/pulse", `{"route": "#/overview"}`, http.StatusOK)
-	want("Eve", "/ui/team/pulse", `{"route": "#/overview"}`, http.StatusOK)
-	want("Vic", "/ui/team/comments", comment, http.StatusNotFound)
-	want("Vic", "/ui/team/alerts/watches", `{}`, http.StatusNotFound)
+	want("Vic", "/argus.review.v1.TeamService/Pulse", `{"route": "#/overview"}`, http.StatusOK)
+	want("Eve", "/argus.review.v1.TeamService/Pulse", `{"route": "#/overview"}`, http.StatusOK)
+	want("Vic", "/argus.review.v1.TeamService/AddComment", comment, http.StatusNotFound)
+	want("Vic", "/argus.alerts.v1.AlertsService/Watch",
+		`{"watch": {"target_kind": "class", "target_id": "cls_thing"}}`, http.StatusNotFound)
 	if made() {
 		t.Error("a viewer made a namespace")
 	}
-	want("Eve", "/ontology/ops", `{"ops": [{"op": "add_class", "id": "cls_thing", "label": "Thing"}]}`, http.StatusOK)
-	want("Vic", "/ui/team/comments", comment, http.StatusCreated)
+	want("Eve", "/argus.registry.v1.OntologyService/EditOntology",
+		`{"ops": [{"op": "add_class", "id": "cls_thing", "label": "Thing"}]}`, http.StatusOK)
+	want("Vic", "/argus.review.v1.TeamService/AddComment", comment, http.StatusOK)
 	if !made() {
 		t.Error("the namespace of an editor is not known")
 	}
@@ -1947,13 +1970,9 @@ func TestReadingLeavesNoRows(t *testing.T) {
 	ts := httptest.NewServer(open(t, url, server.Options{Token: "root"}).Handler())
 	defer ts.Close()
 	eve := crew(t, ts.URL, "root", "default", newcomer{"Eve", "editor", ""})["Eve"]
-	for _, path := range []string{"/ui/team/alerts", "/ui/team/alerts/count", "/search?q=Acme"} {
-		if code, b := look(t, ts.URL+path, eve, "hidden"); code != http.StatusOK {
-			t.Fatal(path, code, b)
-		}
-	}
-	for _, call := range []string{"argus.search.v1.SearchService/Search", "argus.alerts.v1.AlertsService/ListAlerts"} {
-		if code, b := send(t, ts.URL+"/"+call, `{"query": "Acme"}`, map[string]string{
+	for call, body := range map[string]string{"argus.search.v1.SearchService/Search": `{"query": "Acme"}`,
+		"argus.alerts.v1.AlertsService/ListAlerts": `{}`} {
+		if code, b := send(t, ts.URL+"/"+call, body, map[string]string{
 			"Authorization": "Bearer " + eve, "Argus-Namespace": "hidden"}); code != http.StatusOK {
 			t.Fatal(call, code, b)
 		}
@@ -1985,7 +2004,8 @@ func TestACloneTakesNoNamespace(t *testing.T) {
 	ts := httptest.NewServer(open(t, dbtest.Database(t), server.Options{Token: "root"}).Handler())
 	defer ts.Close()
 	for _, name := range []string{"calls", "board"} {
-		if code, b := post(t, ts.URL+"/ui/namespaces", "root", "", `{"name": "`+name+`"}`); code != http.StatusOK {
+		if code, b := post(t, ts.URL+"/argus.namespaces.v1.NamespacesService/Create", "root", "",
+			`{"name": "`+name+`"}`); code != http.StatusOK {
 			t.Fatal(code, b)
 		}
 	}
@@ -1994,16 +2014,17 @@ func TestACloneTakesNoNamespace(t *testing.T) {
 	_, eve, _ := strings.Cut(says, `"token":"`)
 	eve, _, _ = strings.Cut(eve, `"`)
 	in := map[string]string{"Authorization": "Bearer " + eve, "x-argus-namespace": "calls"}
-	if code, b := send(t, ts.URL+"/ontology/ops", `{"ops": [{"op": "add_class", "name": "Thing"}]}`,
+	if code, b := send(t, ts.URL+"/argus.registry.v1.OntologyService/EditOntology",
+		`{"ops": [{"op": "add_class", "name": "Thing"}]}`,
 		in); code != http.StatusOK {
 		t.Fatal(code, b)
 	}
-	if code, b := send(t, ts.URL+"/ui/namespaces/clone", `{"targets": [{"name": "board"}]}`,
-		in); code != http.StatusConflict {
+	if code, b := send(t, ts.URL+"/argus.namespaces.v1.NamespacesService/Clone", `{"targets": [{"name": "board"}]}`,
+		in); code != http.StatusBadRequest {
 		t.Errorf("a clone into the namespace of somebody else gave %d %s", code, b)
 	}
-	if code, b := send(t, ts.URL+"/ui/namespaces/clone", `{"targets": [{"name": "copy"}]}`,
-		in); code != http.StatusAccepted {
+	if code, b := send(t, ts.URL+"/argus.namespaces.v1.NamespacesService/Clone", `{"targets": [{"name": "copy"}]}`,
+		in); code != http.StatusOK {
 		t.Errorf("a clone under a new name gave %d %s", code, b)
 	}
 }
@@ -2018,7 +2039,9 @@ func TestAProgramWelcomesWhoeverComesFirst(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, found := look(t, ts.URL+"/ui/namespaces", "root", ""); strings.Count(found, `"name":"artemis-`) != 1 {
+	_, found := send(t, ts.URL+"/argus.namespaces.v1.NamespacesService/List", `{}`,
+		map[string]string{"Authorization": "Bearer root"})
+	if strings.Count(found, `"name":"artemis-`) != 1 {
 		t.Errorf("the namespaces are %s", found)
 	}
 }
@@ -2100,6 +2123,19 @@ func get(t *testing.T, base, path, tenant string) (int, map[string]any, http.Hea
 	return resp.StatusCode, out, resp.Header
 }
 
+// find searches for a customer as a tenant.
+func find(t *testing.T, base, tenant string) (int, map[string]any) {
+	t.Helper()
+	head := map[string]string{}
+	if tenant != "" {
+		head["Argus-Tenant"] = tenant
+	}
+	code, b := send(t, base+"/argus.search.v1.SearchService/Search", `{"query": "globex"}`, head)
+	out := map[string]any{}
+	_ = json.Unmarshal([]byte(b), &out)
+	return code, out
+}
+
 // results counts the results of a search answer.
 func results(m map[string]any) int {
 	l, _ := m["results"].([]any)
@@ -2130,7 +2166,7 @@ func twoProcesses(t *testing.T) (*server.Server, string, *shared) {
 func TestSharedIndexIsTakenOver(t *testing.T) {
 	_, url, ix := twoProcesses(t)
 	before := ix.replaced
-	code, found, _ := get(t, url, "/search?q=globex", "acme")
+	code, found := find(t, url, "acme")
 	if code != http.StatusOK || results(found) == 0 {
 		t.Fatalf("acme finds nothing: %d %v", code, found)
 	}
@@ -2142,13 +2178,13 @@ func TestSharedIndexIsTakenOver(t *testing.T) {
 // TestTenantsStayApart checks that a second tenant finds nothing of the first, and which scopes a relay follows.
 func TestTenantsStayApart(t *testing.T) {
 	worker, url, _ := twoProcesses(t)
-	if _, other, _ := get(t, url, "/search?q=globex", "umbrella"); results(other) != 0 {
+	if _, other := find(t, url, "umbrella"); results(other) != 0 {
 		t.Fatalf("another tenant sees acme's documents: %v", other)
 	}
 	if ss, err := worker.Scopes(context.Background()); err != nil || len(ss) != 3 {
 		t.Fatalf("scopes %v (%v), want default, acme and umbrella", ss, err)
 	}
-	if code, _, _ := get(t, url, "/search?q=x", "Not A Tenant"); code != http.StatusBadRequest {
+	if code, _ := find(t, url, "Not A Tenant"); code != http.StatusBadRequest {
 		t.Errorf("a bad tenant name gave %d", code)
 	}
 }
@@ -2167,7 +2203,7 @@ func TestDatabasesShareOneOpenSearch(t *testing.T) {
 		ts := httptest.NewServer(open(t, url, o).Handler())
 		defer ts.Close()
 		_, ready, _ := get(t, ts.URL, "/readyz", "")
-		code, found, _ := get(t, ts.URL, "/search?q=globex", "")
+		code, found := find(t, ts.URL, "")
 		if code != http.StatusOK || ready["search"] != "opensearch" {
 			t.Fatalf("search gave %d %v, ready %v", code, found, ready)
 		}
@@ -2338,7 +2374,9 @@ func TestFactsAreReadFromAnotherDocumentStore(t *testing.T) {
 	defer s.Close()
 	h := s.Handler()
 	get := func() []listed {
-		r := httptest.NewRequest(http.MethodGet, "/ui/documents", nil)
+		r := httptest.NewRequest(http.MethodPost, "/argus.knowledge.v1.SourcesService/ListSources",
+			strings.NewReader(`{}`))
+		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("x-argus-namespace", ns)
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
@@ -2485,7 +2523,7 @@ func TestStream(t *testing.T) {
 	ts := httptest.NewServer(s.Handler())
 	defer ts.Close()
 	soon(t, "the message is a document", func() bool {
-		_, body := look(t, ts.URL+"/ui/documents", "root", "sales")
+		_, body := look(t, ts.URL+"/argus.knowledge.v1.SourcesService/ListSources", "root", "sales")
 		return strings.Contains(body, "crm/C-1")
 	})
 	stop()
@@ -2729,10 +2767,13 @@ func holds(t *testing.T, url string) {
 	ts := httptest.NewServer(open(t, url, server.Options{Token: "root"}).Handler())
 	defer ts.Close()
 	for path, words := range map[string]string{
-		"/ui/documents": "Harbor", "/ui/facts": "Harbor Foods", "/ui/entities": "Ada Lane", "/ontology": "Company",
-		"/log": "add_property", "/temporal/check": `"ok":true`, "/ui/history": "tbox",
+		"knowledge.v1.SourcesService/ListSources": "Harbor", "knowledge.v1.KnowledgeService/ListFacts": "Harbor Foods",
+		"knowledge.v1.KnowledgeService/ListEntities": "Ada Lane", "registry.v1.OntologyService/GetDocument": "Company",
+		"workbench.v1.WorkbenchService/ListLog":     "add_property",
+		"knowledge.v1.HistoryService/CheckVersions": `"ok":true`,
+		"workbench.v1.WorkbenchService/ListHistory": "tbox",
 	} {
-		code, b := look(t, ts.URL+path, "root", "default")
+		code, b := look(t, ts.URL+"/argus."+path, "root", "default")
 		if code != http.StatusOK || !strings.Contains(b, words) {
 			t.Errorf("%s gave %d %.200s", path, code, b)
 		}
@@ -2741,7 +2782,8 @@ func holds(t *testing.T, url string) {
 	if _, b := send(t, ts.URL+"/argus.settings.v1.SettingsService/Get", "{}", auth); !strings.Contains(b, "7") {
 		t.Errorf("the settings are %s", b)
 	}
-	if code, b := send(t, ts.URL+"/documents", `{"format": "text", "ref": "note-2", "title": "New",
+	if code, b := send(t, ts.URL+"/argus.ingest.v1.IngestService/PutDocument",
+		`{"format": "text", "ref": "note-2", "title": "New",
 		"content": "Ada Lane is back."}`, auth); code/100 != 2 {
 		t.Errorf("a new document gave %d %s", code, b)
 	}
@@ -2843,7 +2885,8 @@ func reader(t *testing.T, url string) (string, func(name string)) {
 			t.Fatalf("%s gave %s", name, b)
 		}
 		soon(t, name+" is read", func() bool {
-			_, b := look(t, ts.URL+"/ui/uploads/"+run.ID, "root", "default")
+			_, b := send(t, ts.URL+"/argus.knowledge.v1.SourcesService/ListUploads", `{"ids": ["`+run.ID+`"]}`,
+				map[string]string{"Authorization": "Bearer root"})
 			return strings.Contains(b, `"status":"done"`)
 		})
 	}
@@ -2875,16 +2918,16 @@ func TestANewerDatabase(t *testing.T) {
 	url := dbtest.Database(t)
 	ts := httptest.NewServer(open(t, url, server.Options{Version: "v1.0.0"}).Handler())
 	defer ts.Close()
-	if code, b := look(t, ts.URL+"/readyz", "", "default"); code != http.StatusOK {
-		t.Fatalf("before: %d %s", code, b)
+	if code, b, _ := get(t, ts.URL, "/readyz", ""); code != http.StatusOK {
+		t.Fatalf("before: %d %v", code, b)
 	}
 	execute(t, url, `INSERT INTO knowledge.migrations (version, name, program, one_way)
 		VALUES (900, '00900_new.sql', 'v2.0.0', true);
 		SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = current_database()
 			AND pid <> pg_backend_pid()`)
 	soon(t, "the reason", func() bool {
-		code, b := look(t, ts.URL+"/readyz", "", "default")
-		return code == http.StatusServiceUnavailable && strings.Contains(b, "Start v2.0.0 or a later one")
+		code, b, _ := get(t, ts.URL, "/readyz", "")
+		return code == http.StatusServiceUnavailable && strings.Contains(fmt.Sprint(b), "Start v2.0.0 or a later one")
 	})
 	if _, err := server.Open(t.Context(), server.Options{DatabaseURL: url}); !errors.Is(err, server.ErrNewer) {
 		t.Errorf("another start gave %v", err)
@@ -3068,7 +3111,7 @@ func TestWhatIsMadeOfDocumentsIsReadLikeThem(t *testing.T) {
 	in := func(name string) map[string]string {
 		return map[string]string{"Authorization": "Bearer " + who[name], "Argus-Tenant": "acme"}
 	}
-	all := []string{"/argus.ingest.v1.IngestService/ListDocuments"}
+	all := []string{"/argus.knowledge.v1.SourcesService/ListSources"}
 	for _, service := range []string{"clusters", "records", "taxonomies"} {
 		some := asking(service)
 		if len(some) < 4 {

@@ -1,6 +1,6 @@
 # Conformance cases
 
-Golden HTTP exchanges that the gateway must reproduce. They were first recorded from the Python version of core, which
+Golden calls and answers that the service must reproduce. They were first recorded from the Python version of core, which
 the Go service had to match, and now they keep the API from changing by accident.
 
 <picture><source media="(max-width: 1199px)" srcset="../../docs/diagrams/golden-phone.svg">
@@ -13,7 +13,7 @@ the Go service had to match, and now they keep the API from changing by accident
 | Field | Meaning |
 | --- | --- |
 | `name` | unique within the domain |
-| `method`, `path`, `query`, `json` | the request, `{{var}}` is replaced by a value captured earlier |
+| `call`, `json` or `path` | the call with its message, or the address of a file, `{{var}}` is replaced by a value captured earlier |
 | `capture` | `{"var": "dotted.path"}` read from this step's JSON response (list indexes allowed) |
 | `expect` | `status`, `media_type` (without parameters) and the normalised `json` or `text` body |
 
@@ -35,6 +35,6 @@ ARGUS_UPDATE_CONTRACTS=1 go test ./internal/rest -run TestConformance   # record
 
 ## Domains
 
-| Domain | Routes | Steps |
+| Domain | Calls | Steps |
 | --- | --- | --- |
-| `registry` | `/ontology`, `/ontology/ops`, `/ui/versions`, `/ontology/diff`, `/ontology/export` (all nine formats), `/ontology/pin`, `/ui/changesets`, `/changesets/{id}/revert`, `/validate` | 44, including rejected ops (duplicate id and label, cycle, unknown datatype or target, non-data key), an unknown version and export format, a revert refused for conflicts and one that succeeds |
+| `registry` | `OntologyService` and the file `/ontology/export` (all nine formats) | 44, including rejected ops (duplicate id and label, cycle, unknown datatype or target, non-data key), an unknown version and export format, a revert refused for conflicts and one that succeeds |

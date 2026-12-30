@@ -7,6 +7,7 @@ syntax = "proto3";
 package argus.align.v1;
 
 import "argus/common/v1/common.proto";
+import "google/protobuf/struct.proto";
 
 option go_package = "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/align/v1;alignv1";
 
@@ -19,6 +20,12 @@ service AlignService {
   rpc GetTerm(GetTermRequest) returns (GetTermResponse);
   rpc ListVocabularies(ListVocabulariesRequest) returns (ListVocabulariesResponse);
   rpc Mappings(MappingsRequest) returns (MappingsResponse);
+  // What people decided about the match of an element, newest first.
+  rpc History(HistoryRequest) returns (HistoryResponse);
+  // The properties and kinds that the matched standard class has, and which of them are here already.
+  rpc Offers(OffersRequest) returns (OffersResponse);
+  // Adds some of them to the ontology as one change, each with its match.
+  rpc Take(TakeRequest) returns (TakeResponse);
 }
 
 message Vocabulary {
@@ -54,7 +61,7 @@ message SlotTerm {
   string status = 9;  // suggested | accepted | rejected
   string origin = 10;  // agent | human
   repeated string why = 11;
-  map<string, double> signals = 12;
+  google.protobuf.Struct signals = 12;
   optional string decided_by = 13;
   optional string decided_at = 14;
   optional string note = 15;
@@ -179,7 +186,7 @@ message TermRef {
   string label = 2;
 }
 message GetTermResponse {
-  Term term = 1;
+  reserved 1;
   repeated TermRef path = 2;
   repeated TermRef parents = 3;
   string vocab_name = 4;
@@ -189,6 +196,12 @@ message GetTermResponse {
   optional int32 children = 8;  // classes
   repeated TermRef domains = 9;  // properties
   repeated TermRef ranges = 10;  // properties
+  string id = 11;
+  string iri = 12;
+  string vocab = 13;
+  string kind = 14;
+  string label = 15;
+  string comment = 16;
 }
 
 message ListVocabulariesRequest {}
@@ -205,3 +218,68 @@ message Mapping {
   SlotTerm term = 3;
 }
 message MappingsResponse { repeated Mapping mappings = 1; }
+
+message HistoryRequest {
+  argus.common.v1.Scope scope = 1;
+  string id = 2;
+  string vocab = 3;  // every vocabulary when empty
+}
+message Event {
+  string at = 1;
+  string by = 2;
+  string action = 3;  // accepted | relation | note | rejected | no_match | taken_back
+  string vocab = 4;
+  string term = 5;
+  string label = 6;
+  string relation = 7;
+  string note = 8;
+}
+message HistoryResponse { repeated Event events = 1; }
+
+message OffersRequest {
+  argus.common.v1.Scope scope = 1;
+  string id = 2;
+  string vocab = 3;
+}
+message Offer {
+  string id = 1;
+  string iri = 2;
+  string vocab = 3;
+  string kind = 4;
+  string label = 5;
+  string comment = 6;
+  string name = 7;  // the label as people say it
+  TermRef from = 8;  // the class it is inherited from
+  string range = 9;  // properties
+  string range_label = 10;  // properties
+  Ref have = 11;  // ours that is matched to it
+  Ref like = 12;  // ours that goes by the same name and is not matched
+}
+message OffersResponse {
+  string term = 1;  // empty when no match is accepted
+  repeated Offer properties = 2;
+  repeated Offer kinds = 3;
+}
+
+message TakeRequest {
+  message Pick {
+    string term = 1;
+    string label = 2;  // the name of the term when empty
+    string range = 3;
+  }
+  argus.common.v1.Scope scope = 1;
+  string id = 2;
+  string vocab = 3;
+  repeated Pick terms = 4;
+  string reviewer = 5;  // default "reviewer"
+}
+message TakeResponse {
+  message Refused {
+    google.protobuf.Struct op = 1;
+    string error = 2;
+  }
+  string changeset_id = 1;
+  repeated BulkItem added = 2;
+  repeated BulkItem matched = 3;
+  repeated Refused failed = 4;  // ops that the ontology refused
+}

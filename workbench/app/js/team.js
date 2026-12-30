@@ -1,6 +1,6 @@
 // Working as a team: who you are, who else is here, talk, assignment, ownership, saved views, exports.
 // Everything in this file is shared by the screens. The screens themselves are in their own files.
-import { isSample, named, setSamples, setAgents, setRights, can, html, useState, useEffect, useRef, useCallback, api, act, bus, reviewer, setReviewer, learnIdentity, Menu, Modal, Drawer, download, href, when, plural, af } from "./ui.js"
+import { isSample, named, setSamples, setAgents, setRights, can, html, useState, useEffect, useRef, useCallback, act, bus, reviewer, setReviewer, learnIdentity, Menu, Modal, Drawer, download, href, when, plural, af, accessCall, teamCall, rows } from "./ui.js"
 import { askFirst } from "./parts.js"
 import { signOut, askPassword } from "./signin.js"
 export { can }
@@ -10,7 +10,7 @@ const store = { me: null, marks: {}, here: [], unread: 0 }
 let loading = null
 export function loadTeam() {
   if (loading) return loading
-  loading = Promise.all([api("/ui/team/me"), api("/ui/team/marks")]).then(([me, marks]) => {
+  loading = Promise.all([teamCall("GetMe"), teamCall("GetMarks")]).then(([me, marks]) => {
     store.me = me
     setSamples(me.samples)
     setAgents(me.agents)
@@ -30,7 +30,7 @@ bus.on("changed", () => {
 })
 bus.on("identity", loadTeam)
 // How the person signs in, asked once and again when they changed it.
-const loadAccount = () => api("/argus.access.v1.AccessService/Me", { method: "POST", body: {} }).then(me => {
+const loadAccount = () => accessCall("Me").then(me => {
   store.account = me
   bus.emit("team")
 }, () => {})
@@ -47,7 +47,7 @@ const screenLink = route => /^#\//.test(route || "") ? route : "#/overview"
 export function usePulse(route) {
   const last = useRef("")
   useEffect(() => {
-    const beat = quiet => api("/ui/team/pulse", { method: "POST", body: { route: screenLink(route) } }).then(p => {
+    const beat = quiet => teamCall("Pulse", { route: screenLink(route) }).then(p => {
       store.here = p.here
       store.unread = p.unread
       bus.emit("team")
@@ -183,12 +183,12 @@ function Compose({ onSend, placeholder, small }) {
 
 export function Discussion({ kind, id }) {
   const [threads, setThreads] = useState(null), [replyTo, setReplyTo] = useState(null), [showDone, setShowDone] = useState(false)
-  const load = useCallback(() => api("/ui/team/comments", { params: { target_id: id } }).then(setThreads, () => setThreads([])), [id])
+  const load = useCallback(() => rows(teamCall("ListComments", { target_id: id })).then(setThreads, () => setThreads([])), [id])
   useEffect(() => {
     load()
     return bus.on("changed", load)
   }, [load])
-  const post = (text, thread) => act(() => api("/ui/team/comments", { method: "POST", body: { target_kind: kind, target_id: id, body: text, thread_id: thread || null } }),
+  const post = (text, thread) => act(() => teamCall("AddComment", { target_kind: kind, target_id: id, body: text, thread_id: thread }),
     r => r.mentions.length ? `Posted. ${r.mentions.join(", ")} will be told.` : "Posted")
   if (!threads) return html`<p class="help">Loading</p>`
   const open = threads.filter(t => !t.resolved), done = threads.filter(t => t.resolved)
@@ -196,9 +196,9 @@ export function Discussion({ kind, id }) {
     ${!threads.length && html`<p class="help mb2">No one has said anything about this yet. Ask a question, or say why it looks wrong.</p>`}
     ${[...open, ...(showDone ? done : [])].map(t => html`<div class="thread ${t.resolved ? "done" : ""}" key=${t.id}>
       ${t.comments.map(c => html`<div class="say"><${Avatar} name=${c.author} size=${22}/><div><b>${c.author}</b> <time>${when(c.created_at)}</time><p>${body(c.body)}</p></div></div>`)}
-      <div class="row inset">${t.resolved ? html`<span class="faint small">Resolved by ${named(t.resolved_by)}</span><button class="btn sm quiet" onClick=${() => act(() => api(`/ui/team/comments/${t.id}/resolve`, { method: "POST", body: { resolved: false } }), "Reopened")}>Reopen</button>`
+      <div class="row inset">${t.resolved ? html`<span class="faint small">Resolved by ${named(t.resolved_by)}</span><button class="btn sm quiet" onClick=${() => act(() => teamCall("ResolveThread", { id: t.id, resolved: false }), "Reopened")}>Reopen</button>`
         : html`<button class="btn sm quiet" onClick=${() => setReplyTo(replyTo === t.id ? null : t.id)}>Reply</button>
-          <button class="btn sm quiet" onClick=${() => act(() => api(`/ui/team/comments/${t.id}/resolve`, { method: "POST", body: { resolved: true } }), "Resolved")}>Resolve</button>`}</div>
+          <button class="btn sm quiet" onClick=${() => act(() => teamCall("ResolveThread", { id: t.id, resolved: true }), "Resolved")}>Resolve</button>`}</div>
       ${replyTo === t.id && html`<div class="inset"><${Compose} small placeholder="Reply" onSend=${async v => {
         const r = await post(v, t.id)
         if (r) setReplyTo(null)
@@ -211,7 +211,7 @@ export function Discussion({ kind, id }) {
 export function AssignControl({ kind, id }) {
   const t = useTeam()
   const cur = (t.marks[id] || {}).assignee || ""
-  const set = who => act(() => api("/ui/team/assign", { method: "POST", body: { items: [{ kind, id }], assignee: who } }), who ? `Assigned to ${who}` : "No longer assigned")
+  const set = who => act(() => teamCall("Assign", { items: [{ kind, id }], assignee: who }), who ? `Assigned to ${who}` : "No longer assigned")
   return html`<span class="row g1 oneline"><${Avatar} name=${cur} size=${20}/><${MemberSelect} value=${cur} onChange=${set} may=${can("curate")} none="Not assigned"/>
     ${can("curate") && t.me && t.me.member && cur !== t.me.name && html`<button class="btn sm" onClick=${() => set(t.me.name)}>Take it</button>`}</span>`
 }
@@ -220,7 +220,7 @@ export function OwnerControl({ id }) {
   const t = useTeam()
   const cur = (t.marks[id] || {}).owner || ""
   return html`<span class="row g1 oneline"><${Avatar} name=${cur} size=${20}/><${MemberSelect} value=${cur} may=${can("steward")} none="No owner"
-    onChange=${who => act(() => api("/ui/team/owners", { method: "POST", body: { target_id: id, owner: who } }), who ? `${who} now owns this` : "Owner removed")}/></span>`
+    onChange=${who => act(() => teamCall("SetOwner", { target_id: id, owner: who }), who ? `${who} now owns this` : "Owner removed")}/></span>`
 }
 
 // The small mark next to any item: open discussions and who has it. Click to talk about it or hand it over.
@@ -260,7 +260,7 @@ export function TalkDrawer() {
 export function AssignMenu({ kind, ids, onDone }) {
   const t = useTeam()
   if (!t.me || !t.me.members.length) return null
-  const set = who => act(() => api("/ui/team/assign", { method: "POST", body: { items: ids.map(id => ({ kind, id })), assignee: who } }),
+  const set = who => act(() => teamCall("Assign", { items: ids.map(id => ({ kind, id })), assignee: who }),
     who ? `Assigned ${plural(ids.length, "item")} to ${who}` : "Cleared the assignment").then(r => r && onDone && onDone())
   return html`<${Menu} cls="up" button=${(open, toggle) => html`<button class="btn" aria-expanded=${open} onClick=${toggle}>Assign to</button>`}>
     ${t.me.members.map(m => html`<button class="plain" role="menuitem" onClick=${() => set(m.name)}><${Person} name=${m.name}/></button>`)}
@@ -270,12 +270,12 @@ export function AssignMenu({ kind, ids, onDone }) {
 // ---- saved views and export ------------------------------------------------------------------------
 export function SavedViews({ view, query }) {
   const [list, setList] = useState([]), [name, setName] = useState(""), [shared, setShared] = useState(true), [saving, setSaving] = useState(false)
-  const load = useCallback(() => api("/ui/team/views").then(setList, () => {}), [])
+  const load = useCallback(() => rows(teamCall("ListViews")).then(setList, () => {}), [])
   useEffect(() => { load() }, [load])
   const mine = list.filter(v => v.view === view)
   const clean = Object.fromEntries(Object.entries(query).filter(([k, v]) => v !== "" && v != null && k !== "offset" && !(k === "sort" && (v === "name" || v === "recent")) && !(k === "state" && v === "live")))
   const save = async () => {
-    const r = await act(() => api("/ui/team/views", { method: "POST", body: { name, view, query: clean, shared } }), `Saved “${name}”`)
+    const r = await act(() => teamCall("SaveView", { name, view, query: clean, shared }), `Saved “${name}”`)
     if (r) {
       setSaving(false)
       setName("")
@@ -287,7 +287,7 @@ export function SavedViews({ view, query }) {
       ${mine.length ? mine.map(v => html`<div class="viewrow"><button class="plain" role="menuitem" onClick=${() => { location.hash = href(view, null, v.query) }}><b>${v.name}</b><small>${v.shared ? `Shared by ${v.owner}` : "Only you"}</small></button>
         <button class="x" aria-label="Delete ${v.name}" onClick=${async e => {
           e.stopPropagation()
-          await askFirst(`Delete the view “${v.name}”?`, "The rows it shows stay as they are.", "Delete the view") && act(() => api(`/ui/team/views/${v.id}`, { method: "DELETE" }), "Deleted the view").then(load)
+          await askFirst(`Delete the view “${v.name}”?`, "The rows it shows stay as they are.", "Delete the view") && act(() => teamCall("DeleteView", { id: v.id }), "Deleted the view").then(load)
         }}>×</button></div>`)
         : html`<p class="help tight">No saved views for this screen. Set the filters you want, then save them.</p>`}<//>
     <button class="btn" disabled=${!Object.keys(clean).length} title=${Object.keys(clean).length ? "Keep these filters under a name" : "Set a filter first"} onClick=${() => setSaving(true)}>Save view</button>

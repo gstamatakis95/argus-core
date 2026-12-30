@@ -35,6 +35,7 @@ import (
 	"unicode/utf8"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/types/known/structpb"
 
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	ingestv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/ingest/v1"
@@ -309,22 +310,18 @@ func firstLine(s string) string {
 	return line
 }
 
-// The access actions of IngestService: reading documents and uploads is ontology.read, adding them sources.upload
-// and deleting them sources.delete.
+// The access actions of IngestService: reading documents is ontology.read, and adding them sources.upload.
 
 // init registers the actions of the service's procedures.
 func init() {
 	r, w := access.OntologyRead, access.SourcesUpload
 	access.Register(map[string]string{
-		ingestv1connect.IngestServiceGetDocumentProcedure:    r,
-		ingestv1connect.IngestServiceListDocumentsProcedure:  r,
-		ingestv1connect.IngestServiceListUploadsProcedure:    r,
-		ingestv1connect.IngestServiceWatchProcedure:          r,
-		ingestv1connect.IngestServiceSearchProcedure:         r,
-		ingestv1connect.IngestServiceUploadProcedure:         w,
-		ingestv1connect.IngestServiceParseProcedure:          w,
-		ingestv1connect.IngestServicePutDocumentProcedure:    w,
-		ingestv1connect.IngestServiceDeleteDocumentProcedure: access.SourcesDelete,
+		ingestv1connect.IngestServiceGetDocumentProcedure: r,
+		ingestv1connect.IngestServiceWatchProcedure:       r,
+		ingestv1connect.IngestServiceSearchProcedure:      r,
+		ingestv1connect.IngestServiceUploadProcedure:      w,
+		ingestv1connect.IngestServiceParseProcedure:       w,
+		ingestv1connect.IngestServicePutDocumentProcedure: w,
 	})
 }
 
@@ -979,40 +976,16 @@ func rawMessage(raw RawDoc) *ingestv1.Document {
 	return m
 }
 
-// rawOf reads a document message as given, for storing without a parser.
-func rawOf(d *ingestv1.Document, meta map[string]any) RawDoc {
-	raw := RawDoc{SourceType: sourceType(d.GetKind()), SourceRef: d.GetSourceRef(), Title: d.GetTitle(),
-		Body: d.GetBody(), Meta: meta}
-	for _, b := range d.GetBlocks() {
+// rawOf reads a document as given, for storing without a parser.
+func rawOf(m *ingestv1.PutDocumentRequest, content string) RawDoc {
+	raw := RawDoc{SourceType: sourceType(m.GetKind()), SourceRef: m.GetRef(), Title: m.GetTitle(),
+		Body: content, Meta: m.GetMeta().AsMap()}
+	for _, b := range m.GetBlocks() {
 		raw.Segments = append(raw.Segments, Segment{Start: int(b.GetStart()), End: int(b.GetEnd()),
 			Kind: b.GetKind(), Speaker: b.GetSpeaker(), Role: b.GetRole(), Heading: b.GetHeading(),
 			TStart: b.GetTStart(), Meta: decodeMeta(b.GetMeta())})
 	}
 	return raw
-}
-
-// i32 narrows an optional number.
-func i32(p *int64) *int32 {
-	if p == nil {
-		return nil
-	}
-	v := int32(*p)
-	return &v
-}
-
-// uploadMessage shapes an upload view.
-func uploadMessage(v UploadView) *ingestv1.Upload {
-	m := &ingestv1.Upload{Id: v.ID, Filename: basic.Deref(v.Name), State: v.Status, Error: basic.Deref(v.Error),
-		DocumentId: basic.Deref(v.DocID), At: bitemporal.Stamp(basic.Deref(v.At)), Kind: basic.Deref(v.Kind),
-		By:         basic.Deref(v.By),
-		FinishedAt: bitemporal.Stamp(basic.Deref(v.FinishedAt)), Stage: v.Stage, Title: basic.Deref(v.Title),
-		SourceType: basic.Deref(v.SourceType),
-		Revision:   i32(v.Revision), Pages: i32(v.Pages), Chars: i32(v.Chars), Records: i32(v.Records),
-		Duplicate: v.Duplicate}
-	if v.Size != nil {
-		m.Size = *v.Size
-	}
-	return m
 }
 
 // Reading a folder of the machine that Argus runs on. Whoever may add sources can ask for it, so only the folders that
@@ -1190,19 +1163,6 @@ func (h *Handler) bind(ctx context.Context, sc *commonv1.Scope) (*Ingest, error)
 	return h.G.For(ctx, s)
 }
 
-// authorKind names an author kind as the store records it, human when unset.
-func authorKind(k commonv1.AuthorKind) string {
-	switch k {
-	case commonv1.AuthorKind_AUTHOR_KIND_AGENT:
-		return "agent"
-	case commonv1.AuthorKind_AUTHOR_KIND_SEED:
-		return "seed"
-	case commonv1.AuthorKind_AUTHOR_KIND_IMPORT:
-		return "import"
-	}
-	return "human"
-}
-
 // Upload receives a header and the file's bytes, stores them and queues the reading.
 func (h *Handler) Upload(ctx context.Context, st *connect.ClientStream[ingestv1.UploadChunk]) (
 	*connect.Response[ingestv1.UploadResponse], error) {
@@ -1249,27 +1209,36 @@ func (h *Handler) Parse(ctx context.Context, r *connect.Request[ingestv1.ParseRe
 	return connect.NewResponse(&ingestv1.ParseResponse{Document: rawMessage(raw)}), nil
 }
 
-// PutDocument stores a document given as text: parsed in its metadata's format, else as given.
+// PutDocument stores a document given as text: parsed in its format, else as given.
 func (h *Handler) PutDocument(ctx context.Context, r *connect.Request[ingestv1.PutDocumentRequest]) (
-	*connect.Response[ingestv1.Document], error) {
+	*connect.Response[ingestv1.PutDocumentResponse], error) {
 	g, err := h.bind(ctx, r.Msg.GetScope())
 	if err != nil {
 		return nil, err
 	}
-	d := r.Msg.GetDocument()
-	meta := decodeMeta(d.GetMetadata())
-	format := d.GetMetadata()["format"]
+	m := r.Msg
+	content := m.GetContent().GetStringValue()
+	if _, text := m.GetContent().GetKind().(*structpb.Value_StringValue); !text && m.GetContent() != nil {
+		b, err := m.GetContent().MarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		content = string(b)
+	}
+	if m.GetRef() == "" || content == "" {
+		return nil, fault.Invalid("ref and content are required")
+	}
 	var id string
-	if format != "" {
-		delete(meta, "format")
-		id, err = g.Content(ctx, d.GetBody(), format, d.GetSourceRef(), d.GetTitle(), meta)
+	if m.GetFormat() != "" {
+		id, err = g.Content(ctx, content, m.GetFormat(), m.GetRef(), m.GetTitle(), m.GetMeta().AsMap())
 	} else {
-		id, err = g.Ingest(ctx, rawOf(d, meta))
+		id, err = g.Ingest(ctx, rawOf(m, content))
 	}
 	if err != nil {
 		return nil, err
 	}
-	return rpc.Reply(g.document(ctx, id))
+	d, err := g.document(ctx, id)
+	return rpc.Reply(&ingestv1.PutDocumentResponse{Id: id, Revision: d.GetRevision()}, err)
 }
 
 // document reads one document with its body and blocks.
@@ -1297,43 +1266,6 @@ func atOf(ctx context.Context) documents.At {
 		return documents.At{Valid: p.ValidAt, Recorded: p.TxAt}
 	}
 	return documents.At{}
-}
-
-// page cuts a list by an offset cursor and a size (default def, at most 200).
-func page[T any](items []T, p *commonv1.PageRequest, def int) ([]T, *commonv1.PageResponse) {
-	size := int(p.GetSize())
-	if size <= 0 {
-		size = def
-	}
-	size = min(size, 200)
-	off, _ := strconv.Atoi(p.GetCursor())
-	off = max(0, min(off, len(items)))
-	end := min(off+size, len(items))
-	resp := &commonv1.PageResponse{Total: int64(len(items))}
-	if end < len(items) {
-		resp.Next = strconv.Itoa(end)
-	}
-	return items[off:end], resp
-}
-
-// ListDocuments lists documents without their bodies.
-func (h *Handler) ListDocuments(ctx context.Context, r *connect.Request[ingestv1.ListDocumentsRequest]) (
-	*connect.Response[ingestv1.ListDocumentsResponse], error) {
-	g, err := h.bind(ctx, r.Msg.GetScope())
-	if err != nil {
-		return nil, err
-	}
-	rows, err := g.Library().List(ctx, g.st.Scope(), documents.Query{Text: r.Msg.GetQuery(),
-		SourceType: r.Msg.GetSourceType(), Current: true, Order: documents.LatestDate, Body: true, At: atOf(ctx)})
-	if err != nil {
-		return nil, err
-	}
-	items, pg := page(rows, r.Msg.GetPage(), 50)
-	out := &ingestv1.ListDocumentsResponse{Page: pg}
-	for _, d := range items {
-		out.Documents = append(out.Documents, docMessage(&d, false))
-	}
-	return connect.NewResponse(out), nil
 }
 
 // Search ranks passages, or whole documents, for a text.
@@ -1376,49 +1308,6 @@ func hitMessage(x documents.Hit) *ingestv1.SearchHit {
 			Text: p.Text}
 	}
 	return m
-}
-
-// DeleteDocument deletes every revision of a document's source.
-func (h *Handler) DeleteDocument(ctx context.Context, r *connect.Request[ingestv1.DeleteDocumentRequest]) (
-	*connect.Response[ingestv1.DeleteDocumentResponse], error) {
-	g, err := h.bind(ctx, r.Msg.GetScope())
-	if err != nil {
-		return nil, err
-	}
-	a := r.Msg.GetAuthor()
-	out, err := g.DeleteDocument(ctx, r.Msg.GetId(), a.GetId(), authorKind(a.GetKind()), r.Msg.GetPurge())
-	if err != nil {
-		return nil, err
-	}
-	m := &ingestv1.DeleteDocumentResponse{Documents: out.Documents}
-	if out.PurgedVersions != nil {
-		n := int32(*out.PurgedVersions)
-		m.PurgedVersions = &n
-	}
-	return connect.NewResponse(m), nil
-}
-
-// ListUploads lists the newest uploads first.
-func (h *Handler) ListUploads(ctx context.Context, r *connect.Request[ingestv1.ListUploadsRequest]) (
-	*connect.Response[ingestv1.ListUploadsResponse], error) {
-	g, err := h.bind(ctx, r.Msg.GetScope())
-	if err != nil {
-		return nil, err
-	}
-	size := int(r.Msg.GetPage().GetSize())
-	if size <= 0 {
-		size = 30
-	}
-	list, err := g.Uploads(ctx, r.Msg.GetIds(), min(size, 200))
-	if err != nil {
-		return nil, err
-	}
-	out := &ingestv1.ListUploadsResponse{Accepts: list.Accepts, MaxMb: int32(list.MaxMB),
-		Page: &commonv1.PageResponse{Total: -1}}
-	for _, v := range list.Items {
-		out.Uploads = append(out.Uploads, uploadMessage(v))
-	}
-	return connect.NewResponse(out), nil
 }
 
 // Watch streams document events after a sequence number until the call ends.

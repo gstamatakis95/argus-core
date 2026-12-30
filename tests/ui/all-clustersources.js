@@ -15,13 +15,12 @@ const TICKETS = {
 }
 const KINDS = Object.keys(TICKETS), TOPIC = ".cl-topic", IN = ".cl-inside"
 
-person(async ({ page, here, open, check, snap, press, button, field, link, pretend, calm, leads, links, post }) => {
+person(async ({ page, here, open, check, snap, press, button, field, link, pretend, calm, leads, links, rpc }) => {
   const count = what => page.locator(what).count(), topics = () => page.locator(`${TOPIC} > th > a`).allInnerTexts()
-  const rpc = (method, body) => post(`/argus.taxonomies.v1.TaxonomiesService/${method}`, body)
   const from = page.getByRole("group", { name: "Topics come from" })
   for (let n = 0; n < 36; n++) {
     const kind = KINDS[n % 3], text = `${TICKETS[kind][n % 4]} ${TICKETS[kind][(n >> 2) % 4]}`
-    await post("/documents", { format: "json", ref: `ticket-${n}`, content: JSON.stringify({ ticket: `T-${1000 + n}`, priority: ["high", "low", "low", "normal"][n % 4], text }) })
+    await rpc("IngestService/PutDocument", { format: "json", ref: `ticket-${n}`, content: JSON.stringify({ ticket: `T-${1000 + n}`, priority: ["high", "low", "low", "normal"][n % 4], text }) })
   }
 
   // ---- a field ----
@@ -53,8 +52,8 @@ person(async ({ page, here, open, check, snap, press, button, field, link, prete
   await leads("a value leads inside too", link("Look inside"), /within=field/)
 
   // ---- the subjects of a taxonomy ----
-  await rpc("CreateTaxonomy", { name: "Reasons for contact", purpose: "Why customers write", depth: 2, upkeep: "UPKEEP_ASK", author: { kind: "AUTHOR_KIND_HUMAN", id: "Maria Keller" } })
-  const drafted = async () => (await rpc("ListTaxonomies", {})).taxonomies?.[0]
+  await rpc("TaxonomiesService/CreateTaxonomy", { name: "Reasons for contact", purpose: "Why customers write", depth: 2, upkeep: "UPKEEP_ASK", author: { kind: "AUTHOR_KIND_HUMAN", id: "Maria Keller" } })
+  const drafted = async () => (await rpc("TaxonomiesService/ListTaxonomies", {})).taxonomies?.[0]
   for (let i = 0; i < 80 && !((await drafted())?.filed > 0); i++) await page.waitForTimeout(500)
   await open("clusters")
   await page.reload()
@@ -94,7 +93,7 @@ person(async ({ page, here, open, check, snap, press, button, field, link, prete
 
   // ---- the suggestions, where the groups are given ----
   await open("clusters?look=check&by=field&of=field:priority")
-  const low = (await post("/argus.clusters.v1.ClustersService/GetClusters", { view: { by: "BY_FIELD", of: "field:priority" } })).topics[0]
+  const low = (await rpc("ClustersService/GetClusters", { view: { by: "BY_FIELD", of: "field:priority" } })).topics[0]
   const split = await pretend("**/*ClustersService/CheckClusters", d => { d.suggestions = [{ advice: "ADVICE_SPLIT", kind: "KIND_TOPIC", id: low.id, name: low.name, reason: "Two kinds of text are in it." }] })
   await page.reload()
   await page.locator(".cl-closer").getByRole("button", { name: "Look inside" }).click()

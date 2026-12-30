@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/gstamatakis95/argus-knowledge-base/ports/identity"
@@ -74,7 +75,9 @@ func TestPeopleGetIn(t *testing.T) {
 	if may["allowed"] != true {
 		t.Errorf("Bob's group did not put him in the team: %v", may)
 	}
-	r := httptest.NewRequest(http.MethodGet, "/ui/graph", nil)
+	r := httptest.NewRequest(http.MethodPost, "/argus.registry.v1.OntologyService/GetGraph",
+		strings.NewReader("{}"))
+	r.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
 	if h.ServeHTTP(w, r); w.Code != http.StatusUnauthorized {
 		t.Errorf("somebody who does not come through the proxy gets %d", w.Code)

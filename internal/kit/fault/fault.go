@@ -1,5 +1,5 @@
 // Package fault holds what the domains answer when they do not do what they were asked: an error of a kind, whose
-// message a person can read. The kind decides the code of an RPC (kit/rpc), the status of a REST answer (rest) and
+// message a person can read. The kind decides the code of an RPC (kit/rpc), the status of a route for files (rest) and
 // whether an agent reads the message (kit/tool), so that no domain has to translate its errors.
 package fault
 

@@ -4413,7 +4413,7 @@ func ScopedActions(actions []string, onNamespace bool) []string {
 	return out
 }
 
-// Guard asks the access domain about every request, whichever way it comes in: over a contract, over REST or
+// Guard asks the access domain about every request, whichever way it comes in: as a call, for a file or
 // from an agent that runs a tool. A request is asked about once per right, in the scope it really works in, and one
 // that stays open is asked about again while it runs.
 

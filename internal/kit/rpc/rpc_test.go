@@ -6,6 +6,7 @@ package rpc
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"strings"
@@ -15,6 +16,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/reflect/protoregistry"
+	"google.golang.org/protobuf/types/known/structpb"
 
 	_ "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/alerts/v1"
 	_ "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/align/v1"
@@ -30,6 +32,7 @@ import (
 	_ "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/review/v1"
 	_ "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/search/v1"
 	settingsv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/settings/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
@@ -52,7 +55,7 @@ type echo struct {
 
 // GetEntity names the scopes in the error it returns.
 func (echo) GetEntity(ctx context.Context, r *connect.Request[knowledgev1.GetEntityRequest]) (
-	*connect.Response[knowledgev1.EntityView], error) {
+	*connect.Response[structpb.Struct], error) {
 	s, _ := scope.From(ctx)
 	m := r.Msg.GetScope()
 	return nil, connect.NewError(connect.CodeAborted, errorText(s.Key()+"|"+m.GetTenant()+"/"+m.GetNamespace()))
@@ -312,5 +315,24 @@ func TestAuthorizerSeesActionAndResource(t *testing.T) {
 	want := llmgatewayv1connect.LLMGatewayServiceProvidersProcedure + "@acme/kb1"
 	if len(authz.seen) != 2 || authz.seen[0] != want {
 		t.Fatalf("authorizer saw %v", authz.seen)
+	}
+}
+
+// TestUnforeseenErrorsAreHidden checks what a caller reads of an error: a refusal as it is, a call that ended early by
+// its code, and nothing of an error that nobody foresaw.
+func TestUnforeseenErrorsAreHidden(t *testing.T) {
+	for _, c := range []struct {
+		err  error
+		code connect.Code
+		says string
+	}{
+		{errorText("failed to connect to user=argus"), connect.CodeInternal, errHidden.Error()},
+		{fault.Invalid("no such day"), connect.CodeInvalidArgument, "no such day"},
+		{fmt.Errorf("read rows: %w", context.Canceled), connect.CodeCanceled, context.Canceled.Error()},
+	} {
+		if got := new(connect.Error); !errors.As(told(t.Context(), "/a/B", c.err), &got) || got.Code() != c.code ||
+			got.Message() != c.says {
+			t.Errorf("%v is told as %v", c.err, got)
+		}
 	}
 }

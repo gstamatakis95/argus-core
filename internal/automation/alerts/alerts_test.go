@@ -340,21 +340,21 @@ func (a always) Authenticate(context.Context, http.Header) (access.Principal, er
 func everyCall(c alertsv1connect.AlertsServiceClient, member, target, watch, alert string) map[string]connect.Code {
 	no := false
 	return map[string]connect.Code{
-		"Watch": codeOfCall(c.Watch, &alertsv1.PutWatchRequest{Watch: &alertsv1.WatchDef{MemberId: member,
-			TargetKind: "entity", TargetId: target}}),
-		"Watch by id": codeOfCall(c.Watch, &alertsv1.PutWatchRequest{Watch: &alertsv1.WatchDef{MemberId: member,
-			Id: watch, Kinds: []string{"expiry"}}}),
-		"ListWatches": codeOfCall(c.ListWatches, &alertsv1.ListWatchesRequest{MemberId: member}),
-		"Watching": codeOfCall(c.Watching, &alertsv1.WatchingRequest{MemberId: member, Kind: "entity",
+		"Watch": codeOfCall(c.Watch, &alertsv1.PutWatchRequest{Member: member,
+			Watch: &alertsv1.WatchDef{TargetKind: "entity", TargetId: target}}),
+		"Watch by id": codeOfCall(c.Watch, &alertsv1.PutWatchRequest{Member: member,
+			Watch: &alertsv1.WatchDef{Id: watch, Kinds: []string{"expiry"}}}),
+		"ListWatches": codeOfCall(c.ListWatches, &alertsv1.ListWatchesRequest{Member: member}),
+		"Watching": codeOfCall(c.Watching, &alertsv1.WatchingRequest{Member: member, Kind: "entity",
 			Id: target}),
-		"ListAlerts": codeOfCall(c.ListAlerts, &alertsv1.ListAlertsRequest{MemberId: member}),
-		"Count":      codeOfCall(c.Count, &alertsv1.CountRequest{MemberId: member}),
-		"SetState":   codeOfCall(c.SetState, &alertsv1.SetStateRequest{MemberId: member, Id: alert, State: "read"}),
-		"MarkRead":   codeOfCall(c.MarkRead, &alertsv1.MarkReadRequest{MemberId: member}),
-		"DoneAll":    codeOfCall(c.DoneAll, &alertsv1.DoneAllRequest{MemberId: member}),
-		"GetPrefs":   codeOfCall(c.GetPrefs, &alertsv1.GetPrefsRequest{MemberId: member}),
-		"PutPrefs":   codeOfCall(c.PutPrefs, &alertsv1.PutPrefsRequest{MemberId: member, Owned: &no}),
-		"Unwatch":    codeOfCall(c.Unwatch, &alertsv1.UnwatchRequest{MemberId: member, Id: watch}),
+		"ListAlerts": codeOfCall(c.ListAlerts, &alertsv1.ListAlertsRequest{Member: member}),
+		"Count":      codeOfCall(c.Count, &alertsv1.CountRequest{Member: member}),
+		"SetState":   codeOfCall(c.SetState, &alertsv1.SetStateRequest{Member: member, Id: alert, State: "read"}),
+		"MarkRead":   codeOfCall(c.MarkRead, &alertsv1.MarkReadRequest{Member: member}),
+		"DoneAll":    codeOfCall(c.DoneAll, &alertsv1.DoneAllRequest{Member: member}),
+		"GetPrefs":   codeOfCall(c.GetPrefs, &alertsv1.GetPrefsRequest{Member: member}),
+		"PutPrefs":   codeOfCall(c.PutPrefs, &alertsv1.PutPrefsRequest{Member: member, Owned: &no}),
+		"Unwatch":    codeOfCall(c.Unwatch, &alertsv1.UnwatchRequest{Member: member, Id: watch}),
 	}
 }
 
@@ -362,7 +362,7 @@ func everyCall(c alertsv1connect.AlertsServiceClient, member, target, watch, ale
 func streamCode(c alertsv1connect.AlertsServiceClient, member string) connect.Code {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	st, err := c.Stream(ctx, connect.NewRequest(&alertsv1.StreamRequest{MemberId: member}))
+	st, err := c.Stream(ctx, connect.NewRequest(&alertsv1.StreamRequest{Member: member}))
 	if err == nil {
 		defer func() { _ = st.Close() }()
 		st.Receive()
@@ -400,7 +400,7 @@ func TestAPersonReachesTheirOwnAlerts(t *testing.T) {
 		for call, code := range everyCall(c, name, acme, watch, alert) {
 			eq(t, call+" for "+name, code, connect.CodePermissionDenied)
 		}
-		eq(t, "Extend for "+name, codeOfCall(c.Extend, &alertsv1.ExtendRequest{MemberId: name, Id: alert}),
+		eq(t, "Extend for "+name, codeOfCall(c.Extend, &alertsv1.ExtendRequest{Member: name, Id: alert}),
 			connect.CodePermissionDenied)
 		eq(t, "Stream for "+name, streamCode(c, name), connect.CodePermissionDenied)
 	}
@@ -413,14 +413,14 @@ func TestAPersonReachesTheirOwnAlerts(t *testing.T) {
 	for _, name := range []string{"", "George", " GEORGE "} {
 		watch, _ = idsOf("George")
 		eq(t, "George streams as "+name, streamCode(c, name), connect.Code(0))
-		l := call(t, c.ListAlerts, &alertsv1.ListAlertsRequest{MemberId: name})
-		eq(t, "George lists as "+name, len(l.GetAlerts()) > 0 && l.GetAlerts()[0].GetMemberId() == "George", true)
-		call(t, c.MarkRead, &alertsv1.MarkReadRequest{MemberId: name})
+		l := call(t, c.ListAlerts, &alertsv1.ListAlertsRequest{Member: name})
+		eq(t, "George lists as "+name, len(l.GetAlerts()) > 0 && l.GetAlerts()[0].GetMember() == "George", true)
+		call(t, c.MarkRead, &alertsv1.MarkReadRequest{Member: name})
 		no := false
-		eq(t, "his preferences", call(t, c.PutPrefs, &alertsv1.PutPrefsRequest{MemberId: name,
+		eq(t, "his preferences", call(t, c.PutPrefs, &alertsv1.PutPrefsRequest{Member: name,
 			Owned: &no}).GetOwned(), false)
-		call(t, c.Unwatch, &alertsv1.UnwatchRequest{MemberId: name, Id: watch})
-		call(t, c.Watch, &alertsv1.PutWatchRequest{Watch: &alertsv1.WatchDef{MemberId: name, TargetKind: "entity",
+		call(t, c.Unwatch, &alertsv1.UnwatchRequest{Member: name, Id: watch})
+		call(t, c.Watch, &alertsv1.PutWatchRequest{Member: name, Watch: &alertsv1.WatchDef{TargetKind: "entity",
 			TargetId: acme}})
 	}
 }
@@ -429,7 +429,7 @@ func TestAPersonReachesTheirOwnAlerts(t *testing.T) {
 // name the host does not give.
 func TestWhoSaysWhomTheyActFor(t *testing.T) {
 	w, _ := watched(t)
-	req := &alertsv1.ListAlertsRequest{MemberId: "Maria"}
+	req := &alertsv1.ListAlertsRequest{Member: "Maria"}
 	for name, auth := range map[string]access.Authenticator{"one machine": nil, "a local host": access.Local{},
 		"a service": always{Subject: "machine", Kind: access.Service}} {
 		eq(t, name, len(call(t, clientOf(t, w, auth).ListAlerts, req).GetAlerts()) > 0, true)
@@ -446,7 +446,7 @@ func TestWhoIsWhoWithoutASpaceOrADot(t *testing.T) {
 	eq(t, "one name", must(w.al.Person(w.ctx, "ILKER")), "Ilker")
 	eq(t, "the other", must(w.al.Person(w.ctx, " \u0130LKER")), "\u0130lker")
 	c := clientOf(t, w, always{Subject: "ilker", Kind: "user"})
-	eq(t, "another letter", codeOfCall(c.GetPrefs, &alertsv1.GetPrefsRequest{MemberId: "\u0130lker"}),
+	eq(t, "another letter", codeOfCall(c.GetPrefs, &alertsv1.GetPrefsRequest{Member: "\u0130lker"}),
 		connect.CodePermissionDenied)
 	blank := clientOf(t, w, always{Subject: " \t", Kind: "user"})
 	eq(t, "spaces", codeOfCall(blank.GetPrefs, &alertsv1.GetPrefsRequest{}), connect.CodePermissionDenied)
@@ -472,7 +472,7 @@ func TestAStreamAsksTheTeamOfItsScope(t *testing.T) {
 	w.al.team = team
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	st, err := client(t, w).Stream(ctx, connect.NewRequest(&alertsv1.StreamRequest{MemberId: "George",
+	st, err := client(t, w).Stream(ctx, connect.NewRequest(&alertsv1.StreamRequest{Member: "George",
 		Scope: &commonv1.Scope{Namespace: "other"}}))
 	if err == nil {
 		st.Receive()
@@ -531,55 +531,56 @@ func TestHandler(t *testing.T) {
 	w := baseWorld(t)
 	c := client(t, w)
 	acme := store.Str(w.ent("Acme Corp"), "id")
-	wd := call(t, c.Watch, &alertsv1.PutWatchRequest{Watch: &alertsv1.WatchDef{MemberId: "George",
-		TargetKind: "entity", TargetId: acme}})
+	wd := call(t, c.Watch, &alertsv1.PutWatchRequest{Member: "George",
+		Watch: &alertsv1.WatchDef{TargetKind: "entity", TargetId: acme}})
 	eq(t, "watch", []string{wd.GetLabel(), wd.GetScope()}, []string{"Acme Corp", "all"})
-	eq(t, "stranger", codeOfCall(c.Watch, &alertsv1.PutWatchRequest{Watch: &alertsv1.WatchDef{MemberId: "X",
-		TargetKind: "entity", TargetId: acme}}), connect.CodePermissionDenied)
-	eq(t, "missing", codeOfCall(c.Watch, &alertsv1.PutWatchRequest{Watch: &alertsv1.WatchDef{MemberId: "George",
-		TargetKind: "entity", TargetId: "ent_nope"}}), connect.CodeNotFound)
-	eq(t, "bad kind", codeOfCall(c.Watch, &alertsv1.PutWatchRequest{Watch: &alertsv1.WatchDef{MemberId: "George",
-		TargetKind: "nope", TargetId: acme}}), connect.CodeInvalidArgument)
+	eq(t, "stranger", codeOfCall(c.Watch, &alertsv1.PutWatchRequest{Member: "X",
+		Watch: &alertsv1.WatchDef{TargetKind: "entity", TargetId: acme}}), connect.CodePermissionDenied)
+	eq(t, "missing", codeOfCall(c.Watch, &alertsv1.PutWatchRequest{Member: "George",
+		Watch: &alertsv1.WatchDef{TargetKind: "entity", TargetId: "ent_nope"}}), connect.CodeNotFound)
+	eq(t, "bad kind", codeOfCall(c.Watch, &alertsv1.PutWatchRequest{Member: "George",
+		Watch: &alertsv1.WatchDef{TargetKind: "nope", TargetId: acme}}), connect.CodeInvalidArgument)
 	call(t, c.Scan, &alertsv1.ScanRequest{})
 	w.say(dayN(-3), stmt{s: "Acme Corp", p: "subscribesTo", o: "Scale"})
 	w.say(dayN(-2), stmt{s: "Acme Corp", p: "seatCount", v: "61"})
-	l := call(t, c.ListAlerts, &alertsv1.ListAlertsRequest{MemberId: "George"})
-	eq(t, "listed", []int32{int32(len(l.GetAlerts())), l.GetUnread(), l.GetCounts().GetChange(), l.GetWatches()},
+	l := call(t, c.ListAlerts, &alertsv1.ListAlertsRequest{Member: "George"})
+	eq(t, "listed", []int32{int32(len(l.GetAlerts())), l.GetCounts().GetUnread(), l.GetCounts().GetOpen()["change"],
+		l.GetWatches()},
 		[]int32{2, 2, 2, 1})
 	a := l.GetAlerts()[0]
 	eq(t, "why", a.GetWhy()[0].GetText(), "You watch Acme Corp")
 	if a.GetPayload().GetFields()["after"] == nil || a.GetEvent() != "replaced" {
 		t.Fatalf("alert %v", a)
 	}
-	got := call(t, c.SetState, &alertsv1.SetStateRequest{MemberId: "George", Id: a.GetId(), State: "read"})
+	got := call(t, c.SetState, &alertsv1.SetStateRequest{Member: "George", Id: a.GetId(), State: "read"})
 	eq(t, "read", got.GetRead(), true)
 	days := int32(2)
-	got = call(t, c.SetState, &alertsv1.SetStateRequest{MemberId: "George", Id: l.GetAlerts()[1].GetId(),
+	got = call(t, c.SetState, &alertsv1.SetStateRequest{Member: "George", Id: l.GetAlerts()[1].GetId(),
 		State: "snoozed", SnoozeDays: &days})
 	if !got.GetSnoozed() || got.GetSnoozedUntil().AsTime().Before(time.Now().Add(47*time.Hour)) {
 		t.Fatalf("snooze %v", got)
 	}
-	cnt := call(t, c.Count, &alertsv1.CountRequest{MemberId: "George"})
+	cnt := call(t, c.Count, &alertsv1.CountRequest{Member: "George"})
 	eq(t, "count", []int32{cnt.GetOpen(), cnt.GetUnread()}, []int32{1, 0})
-	eq(t, "bad state", codeOfCall(c.SetState, &alertsv1.SetStateRequest{MemberId: "George", Id: a.GetId(),
+	eq(t, "bad state", codeOfCall(c.SetState, &alertsv1.SetStateRequest{Member: "George", Id: a.GetId(),
 		State: "gone"}), connect.CodeInvalidArgument)
-	eq(t, "not hers", codeOfCall(c.SetState, &alertsv1.SetStateRequest{MemberId: "Maria", Id: a.GetId(),
+	eq(t, "not hers", codeOfCall(c.SetState, &alertsv1.SetStateRequest{Member: "Maria", Id: a.GetId(),
 		State: "done"}), connect.CodeNotFound)
-	done := call(t, c.DoneAll, &alertsv1.DoneAllRequest{MemberId: "George"})
+	done := call(t, c.DoneAll, &alertsv1.DoneAllRequest{Member: "George"})
 	eq(t, "done", done.GetDone(), int32(2))
 	soon := int32(5)
-	p := call(t, c.PutPrefs, &alertsv1.PutPrefsRequest{MemberId: "George", SoonDays: &soon})
+	p := call(t, c.PutPrefs, &alertsv1.PutPrefsRequest{Member: "George", SoonDays: &soon})
 	eq(t, "prefs", []any{p.GetSoonDays(), p.GetReviewed()}, []any{int32(5), true})
 	far := int32(61)
-	eq(t, "too far", codeOfCall(c.PutPrefs, &alertsv1.PutPrefsRequest{MemberId: "George", SoonDays: &far}),
+	eq(t, "too far", codeOfCall(c.PutPrefs, &alertsv1.PutPrefsRequest{Member: "George", SoonDays: &far}),
 		connect.CodeInvalidArgument)
-	ws := call(t, c.ListWatches, &alertsv1.ListWatchesRequest{MemberId: "George"})
+	ws := call(t, c.ListWatches, &alertsv1.ListWatchesRequest{Member: "George"})
 	eq(t, "watches", ws.GetWatches()[0].GetAlerts(), int32(2))
-	kinds := call(t, c.Watch, &alertsv1.PutWatchRequest{Watch: &alertsv1.WatchDef{Id: wd.GetId(),
-		MemberId: "George", Kinds: []string{"expiry", "nope"}}})
+	kinds := call(t, c.Watch, &alertsv1.PutWatchRequest{Member: "George", Watch: &alertsv1.WatchDef{Id: wd.GetId(),
+		Kinds: []string{"expiry", "nope"}}})
 	eq(t, "patched", kinds.GetKinds(), []string{"expiry"})
-	call(t, c.Unwatch, &alertsv1.UnwatchRequest{MemberId: "George", Id: wd.GetId()})
-	eq(t, "gone", len(call(t, c.ListWatches, &alertsv1.ListWatchesRequest{MemberId: "George"}).GetWatches()), 0)
+	call(t, c.Unwatch, &alertsv1.UnwatchRequest{Member: "George", Id: wd.GetId()})
+	eq(t, "gone", len(call(t, c.ListWatches, &alertsv1.ListWatchesRequest{Member: "George"}).GetWatches()), 0)
 }
 
 // TestStream sends an alert raised after the stream began.
@@ -595,7 +596,7 @@ func TestStream(t *testing.T) {
 		time.Sleep(100 * time.Millisecond)
 		w.say(dayN(-2), stmt{s: "Acme Corp", p: "subscribesTo", o: "Scale"})
 	}()
-	st, err := c.Stream(ctx, connect.NewRequest(&alertsv1.StreamRequest{MemberId: "George"}))
+	st, err := c.Stream(ctx, connect.NewRequest(&alertsv1.StreamRequest{Member: "George"}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1189,13 +1190,13 @@ func TestNamesAreTheTeams(t *testing.T) {
 	w := baseWorld(t)
 	c := client(t, w)
 	acme := store.Str(w.ent("Acme Corp"), "id")
-	wd := call(t, c.Watch, &alertsv1.PutWatchRequest{Watch: &alertsv1.WatchDef{MemberId: " george ",
-		TargetKind: "entity", TargetId: acme}})
-	eq(t, "member", wd.GetMemberId(), "George")
+	wd := call(t, c.Watch, &alertsv1.PutWatchRequest{Member: " george ",
+		Watch: &alertsv1.WatchDef{TargetKind: "entity", TargetId: acme}})
+	eq(t, "member", wd.GetMember(), "George")
 	call(t, c.Scan, &alertsv1.ScanRequest{})
 	w.say(dayN(-3), stmt{s: "Acme Corp", p: "subscribesTo", o: "Scale"})
 	for _, who := range []string{"GEORGE", "George"} {
-		l := call(t, c.ListAlerts, &alertsv1.ListAlertsRequest{MemberId: who})
+		l := call(t, c.ListAlerts, &alertsv1.ListAlertsRequest{Member: who})
 		eq(t, who, len(l.GetAlerts()), 1)
 	}
 	eq(t, "a stranger", must(w.al.Person(w.ctx, "Somebody")), "Somebody")

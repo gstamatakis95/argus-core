@@ -8,6 +8,7 @@ package rpc
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -66,6 +67,8 @@ type Interceptor struct {
 	// Entered, when set, is told of every message that is let into the context's scope, before its handler gets it. A
 	// call with one message goes on with the context it returns.
 	Entered func(ctx context.Context, procedure string) (context.Context, error)
+	// Around, when set, goes around the handler of every call with one message, once the caller is let in.
+	Around func(next connect.UnaryFunc) connect.UnaryFunc
 }
 
 // newInterceptor builds the interceptor. A nil authenticator means Local, and every call is allowed until Authz
@@ -193,6 +196,10 @@ func scopeOf(h http.Header, p Principal) (scope.Scope, error) {
 
 // WrapUnary admits and measures a unary call, outgoing calls get the context's scope as headers.
 func (i *Interceptor) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {
+	handler := next
+	if i.Around != nil {
+		handler = i.Around(next)
+	}
 	return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
 		if req.Spec().IsClient {
 			stamp(ctx, req.Header())
@@ -206,9 +213,9 @@ func (i *Interceptor) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {
 		}
 		var resp connect.AnyResponse
 		if err == nil {
-			resp, err = next(ctx, req)
+			resp, err = handler(ctx, req)
 		}
-		err = Coded(err)
+		err = told(ctx, req.Spec().Procedure, err)
 		measure(ctx, req.Spec().Procedure, start, err)
 		return resp, err
 	}
@@ -240,7 +247,7 @@ func (i *Interceptor) WrapStreamingHandler(next connect.StreamingHandlerFunc) co
 				return err
 			}})
 		}
-		err = Coded(err)
+		err = told(ctx, conn.Spec().Procedure, err)
 		measure(ctx, conn.Spec().Procedure, start, err)
 		return err
 	}
@@ -335,6 +342,26 @@ var codes = map[error]connect.Code{fault.ErrNotFound: connect.CodeNotFound,
 	fault.ErrConflict: connect.CodeFailedPrecondition, fault.ErrTooLarge: connect.CodeResourceExhausted,
 	fault.ErrUnavailable: connect.CodeUnavailable}
 
+// errHidden is all that a caller reads of an error nobody foresaw. The log has the error.
+var errHidden = errors.New("something went wrong on the server")
+
+// told is the error that a caller reads: a refusal with its code, and nothing of an error that nobody foresaw, which
+// may quote the database.
+func told(ctx context.Context, procedure string, err error) error {
+	err = Coded(err)
+	if _, ok := errors.AsType[*connect.Error](err); ok || err == nil {
+		return err
+	}
+	for cause, code := range map[error]connect.Code{context.Canceled: connect.CodeCanceled,
+		context.DeadlineExceeded: connect.CodeDeadlineExceeded} {
+		if errors.Is(err, cause) {
+			return connect.NewError(code, cause)
+		}
+	}
+	slog.ErrorContext(ctx, "a call failed", "call", procedure, "err", err)
+	return connect.NewError(connect.CodeInternal, errHidden)
+}
+
 // Coded gives a refusal the code of its kind. The interceptor does it for every call, so that no handler has to.
 func Coded(err error) error {
 	if err == nil {
@@ -359,6 +386,7 @@ func CodeOf(err error) connect.Code { return connect.CodeOf(Coded(err)) }
 const (
 	authorField   = "author"
 	reviewerField = "reviewer"
+	memberField   = "member"
 )
 
 // signed writes the name of a caller who proved who they are over every author a message names.
@@ -372,10 +400,53 @@ func signed(p Principal, msg any) {
 	if f := fields.ByName(authorField); f != nil && authorOf(f) && !r.Has(f) {
 		r.Set(f, protoreflect.ValueOfMessage((&commonv1.Author{Kind: kindOf(p)}).ProtoReflect()))
 	}
-	if f := fields.ByName(reviewerField); f != nil && f.Kind() == protoreflect.StringKind && !f.IsList() {
-		r.Set(f, protoreflect.ValueOfString(p.Subject))
-	}
+	ActFor(m, p.Subject, true)
 	rename(r, p)
+}
+
+// ActFor writes a name into the reviewer of a message, when it has one. One that names somebody already keeps them,
+// unless the name is sure.
+func ActFor(m proto.Message, name string, sure bool) {
+	fill(m, reviewerField, name, sure)
+}
+
+// Authored writes the caller, by the name they go by, into the author of a message that has none.
+func Authored(ctx context.Context, m proto.Message, name string) {
+	r := m.ProtoReflect()
+	if f := r.Descriptor().Fields().ByName(authorField); f != nil && authorOf(f) && !r.Has(f) {
+		by := By(ctx, nil)
+		by.Id = name
+		r.Set(f, protoreflect.ValueOfMessage(by.ProtoReflect()))
+	}
+}
+
+// ActAs writes a name into the member of a message, which is whose things a call is about, unless it names somebody.
+// Whether the caller may act for them is for the handler to say.
+func ActAs(m proto.Message, name string) {
+	fill(m, memberField, name, false)
+}
+
+// fill writes a text into a field of a message that has one. What it holds already stays, unless the text is sure.
+func fill(m proto.Message, field protoreflect.Name, text string, sure bool) {
+	r := m.ProtoReflect()
+	f := r.Descriptor().Fields().ByName(field)
+	if f != nil && f.Kind() == protoreflect.StringKind && !f.IsList() && (sure || !r.Has(f)) {
+		r.Set(f, protoreflect.ValueOfString(text))
+	}
+}
+
+// nameKey is where the name of the caller is kept in a context.
+type nameKey struct{}
+
+// Named keeps the name that the caller of a change goes by, for what has no author in its message.
+func Named(ctx context.Context, name string) context.Context {
+	return context.WithValue(ctx, nameKey{}, name)
+}
+
+// NameOf is the name that the caller of a change goes by, empty outside of one.
+func NameOf(ctx context.Context) string {
+	name, _ := ctx.Value(nameKey{}).(string)
+	return name
 }
 
 // kindOf is the kind of author that a caller is.
@@ -422,6 +493,74 @@ func rename(m protoreflect.Message, p Principal) {
 		}
 		return true
 	})
+}
+
+// The JSON that calls speak. A field has the name it has in proto/, and one with the value zero is written too, so a
+// reader need not know which are left out. Both names of a field are read. Also how a domain's own values become
+// messages.
+
+// writing is how a message is written.
+var writing = protojson.MarshalOptions{UseProtoNames: true, EmitDefaultValues: true}
+
+// codec is the JSON of the handlers, under one of the names that a content type gives it.
+type codec string
+
+// speaksJSON makes a handler speak the JSON of this file.
+func speaksJSON() connect.HandlerOption {
+	return connect.WithHandlerOptions(connect.WithCodec(codec("json")), connect.WithCodec(codec("json; charset=utf-8")))
+}
+
+// Name is the name in the content type.
+func (c codec) Name() string { return string(c) }
+
+// Marshal writes a message.
+func (codec) Marshal(v any) ([]byte, error) {
+	m, ok := v.(proto.Message)
+	if !ok {
+		return nil, fmt.Errorf("%T is no message", v)
+	}
+	return writing.Marshal(m)
+}
+
+// Unmarshal reads a message. One with a field that the contract lacks is refused, so a name spelled wrong is not lost.
+func (codec) Unmarshal(b []byte, v any) error {
+	m, ok := v.(proto.Message)
+	if !ok {
+		return fmt.Errorf("%T is no message", v)
+	}
+	return protojson.Unmarshal(b, m)
+}
+
+// As is the answer of a call: a value of the domain as a message. An error goes through as it is.
+func As[M any, P interface {
+	*M
+	proto.Message
+}](v any, err error) (*connect.Response[M], error) {
+	if err != nil {
+		return nil, err
+	}
+	out, err := Message[M, P](v)
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(out), nil
+}
+
+// Message is a value of the domain in the fields of a message, which have the names of its JSON. A value with a field
+// that the message lacks is a mistake in the contract.
+func Message[M any, P interface {
+	*M
+	proto.Message
+}](v any) (*M, error) {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return nil, err
+	}
+	out := new(M)
+	if err := protojson.Unmarshal(b, P(out)); err != nil {
+		return nil, fmt.Errorf("the answer does not fit %T: %w", out, err)
+	}
+	return out, nil
 }
 
 // The scope a request message names. A message may carry its own scope beside the headers' (a caller that works in
@@ -534,7 +673,7 @@ func RouteOf(ctx context.Context) string {
 }
 
 // The process side: one HTTP server, speaking HTTP/1.1 and cleartext HTTP/2, that mounts every domain's handler,
-// a health check and anything else (the REST gateway, the static UI) on one mux.
+// a health check and anything else (files, the static UI) on one mux.
 
 // Mount builds a domain's handler with the shared interceptor. Pass the generated NewXxxServiceHandler.
 type Mount func(opts ...connect.HandlerOption) (string, http.Handler)
@@ -567,7 +706,7 @@ const MaxMessage = 32 << 20
 func (s *Server) Mount(mounts ...Mount) {
 	for _, m := range mounts {
 		path, h := m(connect.WithInterceptors(s.Interceptor), connect.WithReadMaxBytes(MaxMessage),
-			connect.WithRecover(broken))
+			connect.WithRecover(broken), speaksJSON())
 		s.Mux.Handle(path, h)
 	}
 }

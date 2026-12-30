@@ -749,7 +749,7 @@ var domainRows = []struct {
 func domains() *canvas {
 	c := draw.New(960, 790, "The parts of core")
 	c.Box(30, 30, 285, 60, draw.Plain, "Workbench", "the web UI")
-	c.Box(338, 30, 285, 60, draw.Plain, "REST and gRPC", "for programs")
+	c.Box(338, 30, 285, 60, draw.Plain, "Calls over gRPC or JSON", "for programs")
 	c.Box(645, 30, 285, 60, draw.Plain, "MCP", "for agents")
 	c.Box(30, 126, 900, 50, draw.Plain, "One address: checks who calls and for which tenant")
 	for _, x := range []float64{172, 480, 787} {
@@ -970,7 +970,7 @@ func oneMachinePhone(p *phone) {
 
 // domainsPhone is domains for a phone.
 func domainsPhone(p *phone) {
-	p.Card(draw.Plain, "", [2]string{"Workbench", "the web UI"}, [2]string{"REST and gRPC", "for programs"},
+	p.Card(draw.Plain, "", [2]string{"Workbench", "the web UI"}, [2]string{"Calls over gRPC or JSON", "for programs"},
 		[2]string{"MCP", "for agents"})
 	p.Down("")
 	p.Box(draw.Plain, "One address: checks who calls and for which tenant")
@@ -2987,8 +2987,7 @@ func publishedPhone(p *phone) {
 	p.Say(draw.Small, "F1 score, where 1.00 is perfect. Test methods differ, so read these as rough sizes.")
 }
 
-// agreements is how much two runs of discovery agree on the links between kinds, by the number of readings per run
-// (benchmarks/results/stability).
+// agreements is how much two runs of discovery agree on the links between kinds, by the number of readings per run.
 var agreements = []struct {
 	name          string
 	saas, insurer float64
@@ -5606,7 +5605,7 @@ func standardsPhone(p *phone) {
 var doors = [][3]string{
 	{"A person", "The workbench", "look, ask, correct"},
 	{"Your agent", "MCP", "ask, suggest, change what its role allows"},
-	{"Your program", "REST and gRPC", "add files, read facts, follow changes"},
+	{"Your program", "gRPC or JSON", "add files, read facts, follow changes"},
 	{"A queue", "Kafka", "bring entries in, for as long as Argus runs"},
 	{"An exact question", "SPARQL", "at any day, now or in the past"},
 	{"Another system", "Exports", "OWL, SHACL, JSON Schema, LinkML"},

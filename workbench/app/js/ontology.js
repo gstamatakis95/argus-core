@@ -1,6 +1,6 @@
 // The ontology: an outline of the class hierarchy, a map of classes and the relations between them,
 // and an inspector where a class or property is read and edited in place.
-import { doer, html, useState, useEffect, useRef, useMemo, api, act, reviewer, useData, Loading, StatusPicker, Status, Glyph, Lock, Conf, Quote, Menu, ClassSelect, Modal, Editable, Aliases, href, go, plural, when, toast, af, download, Empty, can } from "./ui.js"
+import { doer, html, useState, useEffect, useRef, useMemo, act, useData, Loading, StatusPicker, Status, Glyph, Lock, Conf, Quote, Menu, ClassSelect, Modal, Editable, Aliases, href, go, plural, when, toast, af, download, Empty, can, ontologyCall, rows } from "./ui.js"
 import { PageHead } from "./parts.js"
 import { OwnerControl, Discussion } from "./team.js"
 import { mergeLink } from "./merge.js"
@@ -9,7 +9,7 @@ import { Triple } from "./facts.js"
 import { GuideButton } from "./guidance.js"
 
 export const DATATYPES = ["string", "number", "integer", "date", "money", "enum", "boolean"]
-export const ops = (list, done, rationale = "") => act(() => api("/ontology/ops", { method: "POST", body: { ops: list, reviewer: reviewer(), rationale } })
+export const ops = (list, done, rationale = "") => act(() => ontologyCall("EditOntology", { ops: list, rationale })
   .then(r => {
     if (r.failed && r.failed.length) throw new Error(r.failed[0].error.replace(/^\w+: /, ""))
     return r
@@ -218,7 +218,7 @@ function AddClass({ g, parent, onClose }) {
     const r = await ops([{ op: "add_class", label: label.trim(), definition, parent: par || null, aliases: [] }], `Added class “${label.trim()}”`)
     if (r) {
       onClose()
-      const c = r.changeset_id && (await api("/ui/graph")).classes.find(c => c.label === label.trim())
+      const c = r.changeset_id && (await ontologyCall("GetGraph")).classes.find(c => c.label === label.trim())
       if (c) go("ontology", c.id)
     }
   }
@@ -253,7 +253,7 @@ function AddProperty({ g, domain, onClose }) {
 }
 
 function Inspector({ g, id, readonly }) {
-  const state = useData(() => api(`/ui/elements/${id}`), [id])
+  const state = useData(() => ontologyCall("GetPage", { id }), [id])
   const [dialog, setDialog] = useState(null)
   if (readonly) {
     const el = [...g.classes, ...g.properties].find(x => x.id === id)
@@ -311,8 +311,8 @@ function Inspector({ g, id, readonly }) {
 
 export function OntologyView({ id, query, graph }) {
   const version = query.version || ""
-  const old = useData(() => version ? api("/ui/graph", { params: { version } }) : Promise.resolve(null), [version])
-  const versions = useData(() => api("/ui/versions"), [])
+  const old = useData(() => version ? ontologyCall("GetGraph", { version }) : Promise.resolve(null), [version])
+  const versions = useData(() => rows(ontologyCall("ListVersions")), [])
   const g = version ? old.data : graph
   const [names, setNames] = useState(null)
   const [retired, setRetired] = useState(false)
