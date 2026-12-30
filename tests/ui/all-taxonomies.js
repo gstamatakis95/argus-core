@@ -10,6 +10,7 @@ const fs = require("fs")
 const os = require("os")
 const path = require("path")
 const person = require("./lib/person.js")
+const calls = require("./lib/calls.js")
 
 // What customers write about, a few sentences for each reason.
 const LETTERS = {
@@ -30,18 +31,14 @@ const dated = (kind, i) => {
   return `2026-${String(month).padStart(2, "0")}-${String(1 + i % 28).padStart(2, "0")}`
 }
 
-person(async ({ page, here, open, check, snap, press, button, link, field, dialog, says, closes, leads, links, undo, saved, unfold, pretend, calm, reloaded, arrives, post, base }) => {
+person(async ({ page, here, open, check, snap, press, button, link, field, dialog, says, closes, leads, links, undo, saved, unfold, pretend, calm, reloaded, arrives, rpc, base }) => {
   // A namespace of its own, so that the demo's documents are not in the tree.
-  await post("/ui/namespaces", { name: "letters" })
+  await rpc("NamespacesService/Create", { name: "letters" })
   const cookie = [{ name: "argus_ns", value: "letters", url: base }]
   await page.context().addCookies(cookie)
-  const send = async (at, body) => {
-    const r = await fetch(base + at, { method: "POST", headers: { "content-type": "application/json", "argus-namespace": "letters", cookie: "argus_ns=letters", "x-argus-actor": "Maria%20Keller" }, body: JSON.stringify(body) })
-    if (!r.ok) throw new Error(`${at}: ${r.status} ${await r.text()}`)
-    return r.json()
-  }
-  const call = (method, body) => send(`/argus.taxonomies.v1.TaxonomiesService/${method}`, body)
-  const add = (list, kind, n) => Promise.all(Array.from({ length: n }, (_, i) => send("/documents", { format: "text", content: letter(list, i), title: `Letter from ${NAMES[i % NAMES.length]}`, ref: `${kind}-${i}`, meta: { date: dated(kind, i) } })))
+  const send = calls(base, () => ({ "argus-namespace": "letters", "x-argus-actor": "Maria%20Keller" }))
+  const call = (method, body) => send(`TaxonomiesService/${method}`, body)
+  const add = (list, kind, n) => Promise.all(Array.from({ length: n }, (_, i) => send("IngestService/PutDocument", { format: "text", content: letter(list, i), title: `Letter from ${NAMES[i % NAMES.length]}`, ref: `${kind}-${i}`, meta: { date: dated(kind, i) } })))
   for (const [kind, list] of Object.entries(LETTERS)) await add(list, kind, 24)
   const tree = page.locator(".tx-tree"), one = page.locator(".tx-one"), side = page.locator(".tx-side")
   const node = name => tree.getByRole("link", { name }).first()

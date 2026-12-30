@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
 // TestKinds makes one refusal of each kind.
@@ -46,5 +48,15 @@ func TestAs(t *testing.T) {
 	}
 	if KindOf(plain) != nil {
 		t.Error("a plain error has a kind")
+	}
+}
+
+// TestRefusalsAreNoFailures checks how telemetry counts errors.
+func TestRefusalsAreNoFailures(t *testing.T) {
+	for want, err := range map[string]error{"refused": fmt.Errorf("x: %w", Missing("a")), "ok": nil,
+		"failed": Unavailable("no answer"), "stopped": context.Canceled} {
+		if got := telemetry.OutcomeOf(err); got != want {
+			t.Errorf("%v is %s, want %s", err, got, want)
+		}
 	}
 }

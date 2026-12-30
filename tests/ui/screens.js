@@ -12,7 +12,7 @@ const path = require("path")
 
 const base = process.argv[2] || "http://127.0.0.1:8767"
 const shots = process.argv[3]
-const get = async p => (await fetch(base + p, { headers: { "x-argus-actor": "George" } })).json()
+const rpc = require("./lib/calls.js")(base, () => ({ "x-argus-actor": "George" }))
 let failed = 0
 const check = (name, ok, detail = "") => {
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : " " + detail}`)
@@ -55,7 +55,7 @@ async function main() {
   const snap = async (name, p = page) => shots && p.screenshot({ path: path.join(shots, name + ".png") })
 
   // ---- every screen, on a laptop and on a phone ----
-  const graph = await get("/ui/graph"), entity = (await get("/ui/entities?limit=1")).items[0], docs = await get("/ui/documents"), fact = (await get("/ui/facts?limit=1")).items[0]
+  const graph = await rpc("OntologyService/GetGraph"), entity = (await rpc("KnowledgeService/ListEntities", { limit: 1 })).items[0], docs = await rpc("SourcesService/ListSources"), fact = (await rpc("KnowledgeService/ListFacts", { limit: 1 })).items[0]
   const tabs = TABS.review.filter(([, , q]) => q).map(([v, , q]) => `${v}?${new URLSearchParams(q)}`)
   const places = [...SCREENS.map(([id]) => id), ...tabs, `entities/${entity.id}`, `ontology/${graph.classes[0].id}`, `sources/${(docs.items || docs)[0].id}`, `item/fact/${fact.id}`, "proposals/new", "parts"]
   const phone = await (await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 })).newPage()
@@ -94,7 +94,7 @@ async function main() {
 
   // ---- keys, and a verdict that is taken back ----
   await open(page, "review?kind=fact")
-  const first = (await get("/ui/team/queue?kind=fact&limit=1&order=active")).items[0]
+  const first = (await rpc("TeamService/ListWork", { kind: "fact", limit: 1, order: "active" })).items[0]
   check("only the current card has a main button", await page.locator(".page .btn.primary").count() === 1)
   await page.keyboard.press("j")
   check("j moves on", await page.locator(".next").nth(1).getAttribute("aria-current") === "true")
@@ -105,7 +105,7 @@ async function main() {
   await snap("keys")
   await page.keyboard.press("Escape")
   check("Escape closes the dialog", !await page.locator(".modal").count())
-  const review = async () => (await get(`/ui/facts/${first.id}`)).review
+  const review = async () => (await rpc("KnowledgeService/GetFact", { id: first.id })).review
   await page.keyboard.press("x")
   const undo = page.locator(".toast button", { hasText: "Undo" })
   await undo.waitFor()

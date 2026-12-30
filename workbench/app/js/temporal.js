@@ -1,6 +1,6 @@
 // Both time axes in the workbench: the time bar that moves every screen to a point in time, an entity's
 // timeline, and the valid-by-known chart of one property.
-import { html, useState, useEffect, useRef, useMemo, api, useData, useOutside, bus, href, timeView, Modal, Loading, Empty } from "./ui.js"
+import { html, useState, useEffect, useRef, useMemo, useData, useOutside, bus, href, timeView, Modal, Loading, Empty, historyCall } from "./ui.js"
 import { ms, day, moment, span, FactHistory } from "./changelog.js"
 
 const DAY = 86400000
@@ -23,7 +23,7 @@ export function TimeBar() {
   const [axes, setAxes] = useState(null)
   const ref = useRef()
   useOutside(ref, open, () => setOpen(false))
-  useEffect(() => { if (open) api("/temporal/axes").then(setAxes, () => {}) }, [open])
+  useEffect(() => { if (open) historyCall("GetAxes").then(setAxes, () => {}) }, [open])
   const active = t.valid_at || t.tx_at
   const marks = useMemo(() => (axes ? [...new Set(axes.tx_marks.map(m => m.at))] : []), [axes])
   const idx = t.tx_at ? Math.max(0, marks.findLastIndex(m => new Date(m + "Z") <= new Date(t.tx_at))) : marks.length
@@ -81,7 +81,7 @@ export function EntityTimeline({ entityId }) {
   const [tx, setTx] = useState(null)   // local scrub of the knowledge axis, null follows the time bar
   const [pick, setPick] = useState(null)
   const [plane, setPlane] = useState(null)
-  const state = useData(() => api(`/temporal/timeline/${entityId}`, { params: tx ? { tx_at: tx } : {} }), [entityId, tx, t.tx_at])
+  const state = useData(() => historyCall("GetTimeline", { entity_id: entityId }, { ...timeView.get(), ...tx && { tx_at: tx } }), [entityId, tx, t.tx_at])
   const box = useRef(), [w, setW] = useState(760)
   useEffect(() => {
     const f = () => box.current && setW(Math.max(420, box.current.clientWidth - 30))
@@ -153,7 +153,7 @@ export function EntityTimeline({ entityId }) {
 // ---- both axes at once: what we believed (up) about when it was true (across) ---------------------------
 const COLORS = ["var(--c0)", "var(--c1)", "var(--c2)", "var(--c3)", "var(--c4)", "var(--c5)", "var(--c6)", "var(--c7)"]
 function PlaneDialog({ entityId, lane, onClose }) {
-  const state = useData(() => api(`/temporal/plane/${entityId}/${lane.property_id}`), [entityId, lane.property_id])
+  const state = useData(() => historyCall("GetPlane", { entity_id: entityId, property_id: lane.property_id }), [entityId, lane.property_id])
   const [hover, setHover] = useState(null)
   return html`<${Modal} title=${`${lane.property}: what we believed, and when`} onClose=${onClose}><div class="plane">
     <${Loading} state=${state}>${d => {

@@ -1,7 +1,7 @@
 // Ask the graph: a question in plain words, an answer whose every sentence points at numbered facts, and beside
 // it those facts with the words of their sources. The answer also says how the question was read (which
 // entities, which property, which day in the world, which moment of our knowledge) and lets a person change it.
-import { html, useState, useEffect, useRef, useCallback, api, bus, useData, useOutside, href, timeView, Status, Conf, Quote, toast, Empty, factHref, can } from "./ui.js"
+import { html, useState, useEffect, useRef, useCallback, bus, useData, useOutside, href, timeView, Status, Conf, Quote, toast, Empty, factHref, can, askCall } from "./ui.js"
 import { PageHead } from "./parts.js"
 import { FactHistory } from "./changelog.js"
 import { SaveAsTest } from "./tests.js"
@@ -30,7 +30,7 @@ const setTurns = fn => {
 // Whoever signs in next may be another person, also when an answer still arrives after the session has ended.
 bus.on("auth", () => setTurns(() => []))
 const patch = (id, p) => setTurns(ts => ts.map(t => (t.id === id ? { ...t, ...p } : t)))
-const writerPref = { get: () => localStorage.getItem("argus.ask.writer") || "rules", set: v => localStorage.setItem("argus.ask.writer", v) }
+const writerPref = { get: () => ["model", "reflect"].find(w => w === localStorage.getItem("argus.ask.writer")) || "rules", set: v => localStorage.setItem("argus.ask.writer", v) }
 
 // ---- answer text: **bold**, [n] citations, "- " lists ------------------------------------------------------
 function Inline({ text, turn, hot, setHot }) {
@@ -248,10 +248,10 @@ function Turn({ t, onAsk, last }) {
   const a = t.a
   const rescope = (axis, v) => {
     const i = a.interpretation
-    const next = { world: i.valid.at || "now", known: i.known.at || "now" }
+    const next = { world: i.valid.at || "now", known_at: i.known.at || "now" }
     if (axis === "valid") next.world = v || "now"
     else {
-      next.known = v || "now"
+      next.known_at = v || "now"
       if (String(i.valid.source).startsWith("same day") || !i.valid.at) next.world = v || "now"
     }   // the world on the day of the knowledge
     onAsk(t.q, next)
@@ -273,10 +273,10 @@ function Turn({ t, onAsk, last }) {
     ${a && html`<div class="ak-cols ${a.citations.length ? "" : "solo"}">
       <section class="panel ans ${a.status}">
         <${Reading} a=${a} onRescope=${rescope}/>
-        <div class="prose">${a.statements ? html`<${Statements} list=${a.statements} turn=${t.id} hot=${hot} setHot=${setHot}/>` : html`<${Prose} text=${a.answer} turn=${t.id} hot=${hot} setHot=${setHot}/>`}</div>
+        <div class="prose">${a.statements.length ? html`<${Statements} list=${a.statements} turn=${t.id} hot=${hot} setHot=${setHot}/>` : html`<${Prose} text=${a.answer} turn=${t.id} hot=${hot} setHot=${setHot}/>`}</div>
         ${a.ambiguous.length > 0 && html`<div class="pick">${a.ambiguous[0].options.map(o => html`<button class="btn" onClick=${() => onAsk(t.q.replace(a.ambiguous[0].text, o.name))}>
           <b>${o.name}</b><span class="faint small">${o.class || ""}</span></button>`)}</div>`}
-        ${a.interpretation.entity_list && html`<div class="pick">${a.interpretation.entity_list.map(e => html`<a class="btn sm" href=${href("entities", e.id)}>${e.name}</a>`)}</div>`}
+        ${a.interpretation.entity_list.length > 0 && html`<div class="pick">${a.interpretation.entity_list.map(e => html`<a class="btn sm" href=${href("entities", e.id)}>${e.name}</a>`)}</div>`}
         ${a.more && html`<p class="small"><a class="link" href=${a.more.entity_id ? href("entities", a.more.entity_id) : href("facts", null, { property_id: a.more.property_id })}>And ${a.more.count} more. See them all</a></p>`}
         ${a.compare && html`<div class="ak-today ${a.compare.same ? "same" : ""}"><span class="ak-lbl">Today</span><div><${Prose} text=${a.compare.text} turn=${t.id} hot=${hot} setHot=${setHot}/></div></div>`}
         ${a.timeline && html`<${Strip} tl=${a.timeline} hot=${hot} setHot=${setHot}/>`}
@@ -330,14 +330,13 @@ const SOURCES = [["facts", "Facts", "What is on record, each with its quotes"], 
   ["inferred", "What follows by logic", "Worked out by the reasoner, no source says it"], ["documents", "Live documents", "Sections that are up to date"], ["pending", "Facts held for review", "The agents were not sure of them"]]
 const LIMITS = [["max_tokens", "Token budget of the question", 1, null], ["max_facts", "Most facts", 1, 200], ["max_passages", "Most passages", 1, 100], ["evidence_tokens", "Most tokens of sources", 1, null]]
 const REFLECT = [["rounds", "Most rounds of searching", 1, 20], ["budget_usd", "Most dollars", 0, null]]
-const paramsOf = o => {
-  const p = {}
-  for (const how of ["include", "exclude"]) {
-    const ks = SOURCES.map(s => s[0]).filter(k => o[k] === how)
-    if (ks.length) p[how] = ks.join(",")
-  }
-  for (const [k, v] of Object.entries(o)) if (v && v !== "include" && v !== "exclude") p[k] = v
-  return p
+const optionsOf = o => {
+  const include = {}, limits = {}
+  for (const [k] of SOURCES) if (o[k]) include[k] = o[k] === "include"
+  if (o.reviewed_only) include.reviewed_only = true
+  if (o.min_confidence) include.min_confidence = +o.min_confidence
+  for (const [k] of [...LIMITS, ...REFLECT]) if (o[k]) limits[k.replace("max_", "")] = +o[k]
+  return { include, limits, ranking: { recipe: o.recipe, reranker: o.reranker }, ...o.guidance && { guidance: { text: o.guidance } } }
 }
 function Options({ o, set, lists }) {
   const put = (k, v) => {
@@ -373,10 +372,10 @@ export function AskView({ query }) {
   useEffect(() => bus.on("ask", () => tick(n => n + 1)), [])
   const [text, setText] = useState("")
   const [picked, setPicked] = useState(writerPref.get())
-  const info = useData(() => api("/ask/suggest"), [])
+  const info = useData(() => askCall("Suggest"), [])
   const llm = info.data ? info.data.writer : null
   const noModel = !!llm && !llm.available
-  const writer = noModel && picked === "claude" ? "rules" : picked
+  const writer = noModel && picked === "model" ? "rules" : picked
   const [opts, setOpts] = useState({}), [openOpts, setOpenOpts] = useState(false)
   const how = useRef({})
   how.current = { writer, noModel, opts }
@@ -391,15 +390,15 @@ export function AskView({ query }) {
     setTurns(ts => [...ts, { id, q }])
     setText("")
     setOpenOpts(false)   // the options stay as they are, only their panel makes room for the answer
-    const params = { q, entities: ctx ? ctx.entity_ids.join(",") : "", properties: ctx ? ctx.property_ids.join(",") : "", ...paramsOf(how.current.opts), ...(scope || {}) }
+    const asked = { question: q, ...ctx && { ctx_entities: ctx.entity_ids, ctx_properties: ctx.property_ids }, ...optionsOf(how.current.opts), ...scope }
     const { writer, noModel } = how.current
-    if (writer === "reflect" && noModel) params.mode = "reflect"   // costs nothing, so there is no need to show the rules first
+    if (writer === "reflect" && noModel) asked.mode = "reflect"   // costs nothing, so there is no need to show the rules first
     try {
-      const a = await api("/ask", { params })
+      const a = await askCall("Ask", asked)
       const useModel = writer !== "rules" && !noModel && a.status !== "ambiguous"
       patch(id, { a, rewriting: useModel && writer })
       if (useModel) {
-        try { patch(id, { a: await api("/ask", { params: { ...params, mode: writer } }), rewriting: false }) }
+        try { patch(id, { a: await askCall("Ask", { ...asked, mode: writer }), rewriting: false }) }
         catch (e) {
           patch(id, { rewriting: false })
           toast(e.message, true)
@@ -424,7 +423,7 @@ export function AskView({ query }) {
     }
   }
   const pickWriter = w => {
-    if (w === "claude" && noModel) return toast(llm.why, true)
+    if (w === "model" && noModel) return toast(llm.why, true)
     writerPref.set(w)
     setPicked(w)
   }
@@ -452,7 +451,7 @@ export function AskView({ query }) {
       <div class="ak-bar">
         <div class="seg sm" role="group" aria-label="Who words the answer">
           <button type="button" aria-pressed=${writer === "rules"} onClick=${() => pickWriter("rules")} title="Sentences are assembled from the facts by rules. No model, no cost, the same answer every time.">Rules, free</button>
-          <button type="button" aria-pressed=${writer === "claude"} class=${noModel ? "off" : ""} onClick=${() => pickWriter("claude")}
+          <button type="button" aria-pressed=${writer === "model"} class=${noModel ? "off" : ""} onClick=${() => pickWriter("model")}
             title=${llm && llm.available ? `${llm.model} answers from the facts and passages on record.` : (llm && llm.why) || "A model answers from the facts and passages on record."}>Claude</button>
           <button type="button" aria-pressed=${writer === "reflect"} onClick=${() => pickWriter("reflect")}
             title=${noModel ? "One look at every kind of source: facts, passages, summaries and what follows by logic. With a model it would search several times." : "A model searches several times, puts together what it finds, and marks what it concluded and what is missing. Slower, and it costs more."}>Reflect</button></div>

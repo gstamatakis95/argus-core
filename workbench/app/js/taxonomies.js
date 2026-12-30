@@ -1,8 +1,7 @@
 // Taxonomies: trees of subjects that documents are filed under. argus drafts a tree from the documents, files new ones as
 // they arrive and says what to change. People change the tree here, and every change can be undone.
-import { html, useState, useEffect, act, toast, reviewer, can, doer, useData, useBusy, useLast, useWhile, af, save, Loading, Menu, Modal, Pager, href, go, plural, when, Empty, openSource } from "./ui.js"
+import { html, useState, useEffect, act, toast, reviewer, can, doer, useData, useBusy, useLast, useWhile, af, save, Loading, Menu, Modal, Pager, href, go, plural, when, Empty, openSource, service } from "./ui.js"
 import { PageHead, askFirst } from "./parts.js"
-import { service } from "./service.js"
 import { TreePicture, GrowthPicture, OverlapPicture } from "./taxonomy-pictures.js"
 
 const call = service("argus.taxonomies.v1.TaxonomiesService")

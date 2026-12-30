@@ -60,18 +60,19 @@
 <p><strong>Delete the sample</strong> in the same bar removes the namespace with its history, the files you added and the changes you made. Only a sample can be deleted this way. If you want to keep your changes, <a href="cloning.html">clone it</a> first. A sample cannot be deleted before its clones are ready.</p>
 
 <h2 id="over-the-api">Over the API</h2>
-<pre><code class="language-bash">curl -u admin:admin localhost:8080/ui/samples                       # what there is, and where each one is loaded
-curl -u admin:admin -X POST localhost:8080/ui/samples -H 'content-type: application/json' -d '{"id": "artemis"}'
-curl -u admin:admin -X DELETE localhost:8080/ui/samples -H 'x-argus-namespace: artemis-1a2b3c'
+<pre><code class="language-bash">call() { curl -u admin:admin "localhost:8080/argus.namespaces.v1.NamespacesService/$1" -H 'content-type: application/json' -d "$2" "${@:3}"; }
+call ListSamples '{}'                      # what there is, and where each one is loaded
+call LoadSample '{"id": "artemis"}'
+call RemoveSample '{}' -H 'argus-namespace: artemis-1a2b3c'
 </code></pre>
 <p>Loading and deleting need the same right as making a namespace.</p>
 
 <h2 id="add-another-sample">Add another sample</h2>
-<p>A sample is one file in <code>internal/samples/data/</code>, and a folder beside it with the text of each document. The file holds an ontology, the names of the things in the texts, the documents with their facts, who is watched, and the tour. More files, a team, suggestions, live documents, a taxonomy, automations and answer tests are optional.</p>
+<p>A sample is one file in <code>internal/core/data/</code>, and a folder beside it with the text of each document. The file holds an ontology, the names of the things in the texts, the documents with their facts, who is watched, and the tour. More files, a team, suggestions, live documents, a taxonomy, automations and answer tests are optional.</p>
 <ul>
 <li><strong>Use published documents that you may pass on</strong>, and name their address in <code>url</code>.</li>
 <li><strong>The id of a document starts with the day it came out</strong>, such as <code>2024-01-09-new-dates</code>. Its text is the <code>.txt</code> file of that name, and starts with <code># </code> and the title.</li>
 <li><strong>A fact quotes its sentence.</strong> <code>about</code>, <code>says</code> and <code>what</code> are the thing, the property and the value, and <code>quote</code> is copied from the text. It holds from the day of the document unless you give <code>from</code> or <code>to</code>.</li>
 <li><strong>A new feature needs something to show.</strong> The first sample names under <code>shows</code> which features of <a href="features.html">the feature guide</a> a stop is about. Those that it cannot show are under <code>elsewhere</code>, with the reason. A test fails when a feature is in neither.</li>
-<li><strong>Test it.</strong> Add the answers of the tour to <code>internal/rest/samples_test.go</code>, then run <code>go test ./internal/samples ./internal/rest -run "Sample|Facts|Sources"</code>.</li>
+<li><strong>Test it.</strong> Add the answers of the tour to <code>internal/rest/graph_test.go</code>, then run <code>go test ./internal/core ./internal/rest -run "Sample|Facts|Sources"</code>.</li>
 </ul>

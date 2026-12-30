@@ -1,10 +1,9 @@
 // Answer tests: datasets of questions with what a right answer looks like. Run one against a namespace, see which
 // answers are right, and compare two runs before and after a change. Datasets belong to the workspace, not to one
 // namespace, but for that of a sample.
-import { html, useState, useEffect, api, act, reviewer, useData, af, Loading, Modal, toast, href, go, plural, when, Empty, can } from "./ui.js"
+import { html, useState, useEffect, act, reviewer, useData, af, Loading, Modal, toast, href, go, plural, when, Empty, can, askCall, spaceCall, service } from "./ui.js"
 import { PageHead, askFirst, askText } from "./parts.js"
 import { currentNamespace } from "./namespace.js"
-import { service } from "./service.js"
 
 const call = service("argus.answertests.v1.AnswerTestsService")
 const mayWrite = () => can("curate")
@@ -99,7 +98,7 @@ export function SaveAsTest({ question, answer = "", facts = [], unknown, right, 
 
 // ---- starting a run -------------------------------------------------------------------------------------------------
 function RunDialog({ dataset, runs, onClose }) {
-  const spaces = useData(() => api("/ui/namespaces"), []), ask = useData(() => api("/ask/suggest"), [])
+  const spaces = useData(() => spaceCall("List"), []), ask = useData(() => askCall("Suggest"), [])
   const model = ask.data?.writer?.available, past = runs.filter(r => r.state === "RUN_STATE_DONE")
   const [f, set] = useState({ namespace: currentNamespace(), use_model: false, grade: true, budget: "1", baseline: past[0]?.id || "" })
   const start = async e => {

@@ -8,6 +8,7 @@
 //
 // Needs Node 18+ and Playwright.
 const { chromium } = require("playwright")
+const { address } = require("./lib/calls.js")
 const fs = require("fs")
 
 const base = process.argv[2] || "http://127.0.0.1:8766"
@@ -79,7 +80,7 @@ async function main() {
   await bob.snap("04-in")
   await bob.click(".rail .ident >> text=Sign out")
   await bob.waitForSelector("[data-testid=sign-in]")
-  check("Bob is out", (await bob.evaluate(() => fetch("/ui/graph").then(r => r.status))) === 401)
+  check("Bob is out", (await bob.evaluate(at => fetch(at, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }).then(r => r.status), address("OntologyService/GetGraph"))) === 401)
   check("no errors in the pages", !ann.errors.length && !bob.errors.length, [...ann.errors, ...bob.errors].join("; "))
   await browser.close()
   console.log(failed ? `${failed} failed` : "all passed")

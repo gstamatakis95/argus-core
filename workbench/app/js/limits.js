@@ -1,8 +1,8 @@
 // How much the open workspace may ask of models in a minute. Every button here is one call of the LLM Gateway, which an
 // agent makes the same way.
-import { html, useState, api, act, useData, Modal, Loading, plural } from "./ui.js"
+import { html, useState, act, useData, Modal, Loading, plural, service } from "./ui.js"
 
-const call = (name, body = {}) => api(`/argus.llmgateway.v1.LLMGatewayService/${name}`, { method: "POST", body })
+const call = service("argus.llmgateway.v1.LLMGatewayService", { present: true })
 const ofWorkspace = s => s.reach === "REACH_WORKSPACE" && !s.fixed
 const what = l => l.model ? `${l.model}${l.provider ? ` on ${l.provider}` : ""}` : l.provider ? `all models on ${l.provider}` : "all models"
 const number = n => Number(n).toLocaleString("en")

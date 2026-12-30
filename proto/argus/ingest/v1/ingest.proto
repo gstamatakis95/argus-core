@@ -7,6 +7,7 @@ syntax = "proto3";
 package argus.ingest.v1;
 
 import "argus/common/v1/common.proto";
+import "google/protobuf/struct.proto";
 import "google/protobuf/timestamp.proto";
 
 option go_package = "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/ingest/v1;ingestv1";
@@ -14,12 +15,9 @@ option go_package = "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/
 service IngestService {
   rpc Upload(stream UploadChunk) returns (UploadResponse);  // client stream: a file in chunks, then parse
   rpc Parse(ParseRequest) returns (ParseResponse);          // parse only, write nothing
-  rpc PutDocument(PutDocumentRequest) returns (Document);   // a document already as text (connectors, source events)
+  rpc PutDocument(PutDocumentRequest) returns (PutDocumentResponse);  // a document already as text
   rpc GetDocument(GetDocumentRequest) returns (Document);
-  rpc ListDocuments(ListDocumentsRequest) returns (ListDocumentsResponse);
   rpc Search(SearchRequest) returns (SearchResponse);  // passages or whole documents ranked for a text, without a model
-  rpc DeleteDocument(DeleteDocumentRequest) returns (DeleteDocumentResponse);
-  rpc ListUploads(ListUploadsRequest) returns (ListUploadsResponse);
   rpc Watch(WatchRequest) returns (stream DocumentEvent);
 }
 
@@ -87,22 +85,22 @@ message ParseRequest {
 
 message ParseResponse { Document document = 1; repeated string warnings = 2; }
 
-// With document.metadata["format"] set to text (plain or Markdown), transcript_json, vtt, srt, transcript_text,
-// confluence_storage or json (one record), the body is parsed in that format (title and the other metadata are kept). Without it the body
-// and blocks are stored as given. Either way PII is redacted, and the same text under the same source_ref is the same
-// document.
+// A document as text. With a format (text, which may be Markdown, transcript_text, transcript_json, vtt, srt,
+// confluence_storage or json, which is one record) content is parsed. It may be JSON itself, though only a text keeps
+// the order of the fields. Without a format content is kept as it is, with the kind and the blocks given. ref is the
+// caller's own stable id of the source, and the same ref again is a new revision. Either way PII is redacted.
 message PutDocumentRequest {
   argus.common.v1.Scope scope = 1;
-  Document document = 2;
+  string format = 2;
+  google.protobuf.Value content = 3;
+  string ref = 4;
+  string title = 5;
+  google.protobuf.Struct meta = 6;
+  DocKind kind = 7;
+  repeated Block blocks = 8;
 }
+message PutDocumentResponse { string id = 1; int32 revision = 2; }
 message GetDocumentRequest { argus.common.v1.Scope scope = 1; string id = 2; }
-message ListDocumentsRequest {
-  argus.common.v1.Scope scope = 1;
-  argus.common.v1.PageRequest page = 2;
-  string query = 3;        // words in the title or body
-  string source_type = 4;  // transcript or page
-}
-message ListDocumentsResponse { repeated Document documents = 1; argus.common.v1.PageResponse page = 2; }
 message SearchRequest {
   argus.common.v1.Scope scope = 1;
   string query = 2;
@@ -126,49 +124,6 @@ message Passage {
   string text = 5;
 }
 message Placed { double score = 1; int32 rank = 2; }
-message DeleteDocumentRequest {
-  argus.common.v1.Scope scope = 1;
-  string id = 2;
-  argus.common.v1.Author author = 3;
-  bool purge = 4;  // also erase the stored text from the version log (irreversible)
-}
-message DeleteDocumentResponse {
-  repeated string documents = 1;  // every revision of the source
-  optional int32 purged_versions = 2;
-}
-
-message Upload {
-  string id = 1;
-  string filename = 2;
-  string state = 3;  // queued, running, done, failed
-  string error = 4;
-  string document_id = 5;
-  google.protobuf.Timestamp at = 6;
-  int64 size = 7;
-  string kind = 8;  // what a person calls the file: PDF, Word document, Slides, ...
-  string by = 9;
-  google.protobuf.Timestamp finished_at = 10;
-  string stage = 11;  // queued, reading, done, failed
-  string title = 12;
-  string source_type = 13;
-  optional int32 revision = 14;
-  optional int32 pages = 15;
-  optional int32 chars = 16;
-  bool duplicate = 17;  // the same text was stored before
-  optional int32 records = 18;  // how many documents a file with several records became, with no document_id then
-}
-
-message ListUploadsRequest {
-  argus.common.v1.Scope scope = 1;
-  argus.common.v1.PageRequest page = 2;
-  repeated string ids = 3;  // only these uploads
-}
-message ListUploadsResponse {
-  repeated Upload uploads = 1;
-  argus.common.v1.PageResponse page = 2;
-  repeated string accepts = 3;  // file extensions the readers know
-  int32 max_mb = 4;
-}
 
 message WatchRequest { argus.common.v1.Scope scope = 1; int64 after_seq = 2; }
 message DocumentEvent {

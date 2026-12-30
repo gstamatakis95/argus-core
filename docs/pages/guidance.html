@@ -38,12 +38,12 @@
 
 <h2 id="for-one-question">For one question</h2>
 <p>Whoever may ask can say how this one answer should read: on the Ask screen under <strong>Options</strong>, or in the request. The settings of the namespace stay as they are.</p>
-<pre><code class="language-sh">curl -u admin:admin -G localhost:8080/ask --data-urlencode "q=Which plan is Juniper Retail on?" \
-  -d mode=model --data-urlencode "guidance=Answer in Greek, in one sentence."
+<pre><code class="language-sh">curl -u admin:admin localhost:8080/argus.ask.v1.AskService/Ask -H 'Content-Type: application/json' \
+  -d '{"question": "Which plan is Juniper Retail on?", "mode": "model", "guidance": {"text": "Answer in Greek, in one sentence."}}'
 </code></pre>
-<p><code>guidance_replace=true</code> leaves out everything said about answers before. Over gRPC it is the field <code>guidance</code> of <code>AskRequest</code>.</p>
+<p>With <code>"replace": true</code> in <code>guidance</code>, everything said about answers before is left out.</p>
 <p>Any other part can be set for one request too, such as a run over some documents, by somebody who manages the settings:</p>
-<pre><code class="language-sh">curl -u admin:admin localhost:8080/runs/population -H 'Content-Type: application/json' \
+<pre><code class="language-sh">curl -u admin:admin localhost:8080/argus.extraction.v1.ExtractionService/StartPopulation -H 'Content-Type: application/json' \
   -H 'Argus-Settings: {"guidance": {"facts": {"text": "Note every price."}}}' -d '{}'
 </code></pre>
 
@@ -59,12 +59,11 @@
 <table>
 <thead><tr><th></th><th>Read</th><th>Change</th></tr></thead>
 <tbody>
-<tr><td>REST</td><td><code>GET /ui/guidance</code></td><td><code>PUT /ui/guidance/facts</code> with <code>{"text": "...", "replace": false}</code></td></tr>
-<tr><td>gRPC</td><td><code>SettingsService.GetGuidance</code></td><td><code>SettingsService.SetGuidance</code></td></tr>
+<tr><td>Calls</td><td><code>GetGuidance</code> of <code>argus.settings.v1.SettingsService</code></td><td><code>SetGuidance</code> with <code>{"part": "facts", "guide": {"text": "...", "replace": false}}</code></td></tr>
 <tr><td>Agents, over MCP</td><td><code>get_guidance</code></td><td><code>set_guidance</code></td></tr>
 </tbody>
 </table>
-<p>The whole prompt is <code>POST /ui/guidance/facts/preview</code>, <code>SettingsService.PreviewGuidance</code> and <code>preview_guidance</code>. With a <code>text</code> it shows the prompt as if that was saved, and saves nothing.</p>
+<p>The whole prompt is the call <code>PreviewGuidance</code>, and <code>preview_guidance</code> for agents. With a <code>guide</code> it shows the prompt as if that was saved, and saves nothing.</p>
 <p>Reading it needs the right to see the workspace, and changing it the right to manage settings. Every change is a version of the settings, with who made it.</p>
 
 <h2 id="good-to-know">Good to know</h2>

@@ -168,7 +168,7 @@ make bench ALGO="discovery=:min_docs=3,min_pairs=4,dedupe=:typos=false"
 
 <h2 id="add-your-own">Add your own</h2>
 <ol>
-<li>Write a type for the step's interface. The interfaces are in <code>internal/extraction/algorithms.go</code>, <code>internal/knowledge/algorithms.go</code>, <code>internal/review/algorithms.go</code>, <code>internal/taxonomies/shape/stages.go</code> and <code>ports/rerank</code>.</li>
+<li>Write a type for the step's interface. The interfaces are in <code>internal/knowledge/extraction/discovery.go</code>, <code>internal/knowledge/resolution.go</code>, <code>internal/knowledge/review/queue.go</code>, <code>internal/documents/taxonomies/drafts.go</code> and <code>ports/rerank</code>.</li>
 <li>Register it, with its parameters and their defaults:</li>
 </ol>
 <pre><code class="language-go">type exactParams struct {

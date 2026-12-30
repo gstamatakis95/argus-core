@@ -5,10 +5,10 @@
 //   node tests/ui/all-entities.js http://127.0.0.1:8767 [screenshot-dir]
 const person = require("./lib/person.js")
 
-person(async ({ page, open, here, button, link, field, dialog, press, says, leads, closes, saved, undo, settled, check, get, post, snap }) => {
+person(async ({ page, open, here, button, link, field, dialog, press, says, leads, closes, saved, undo, settled, check, rpc, snap }) => {
   const rows = page.locator("table.list tbody tr"), names = () => rows.locator("a.name").allInnerTexts()
-  const find = async name => (await get(`/ui/entities?q=${encodeURIComponent(name)}`)).items.find(e => e.name === name)
-  const graph = await get("/ui/graph"), cls = label => graph.classes.find(c => c.label === label)
+  const find = async name => (await rpc("KnowledgeService/ListEntities", { q: name })).items.find(e => e.name === name)
+  const graph = await rpc("OntologyService/GetGraph"), cls = label => graph.classes.find(c => c.label === label)
 
   // ---- the list: filters, sorting, pages, and the address that keeps them ----
   await open("entities")
@@ -100,9 +100,9 @@ person(async ({ page, open, here, button, link, field, dialog, press, says, lead
   await says("“Zen” now resolves to this entity")
   await press("Remove ZD")
   await says("Removed “ZD”")
-  await check("one name is added, the other gone", async () => JSON.stringify((await get(`/ui/entities/${zenith.id}`)).aliases) === '["Zen"]')
+  await check("one name is added, the other gone", async () => JSON.stringify((await rpc("KnowledgeService/GetEntity", { id: zenith.id })).aliases) === '["Zen"]')
   await undo()
-  await check("Undo brings the name back", async () => (await get(`/ui/entities/${zenith.id}`)).aliases.length === 2)
+  await check("Undo brings the name back", async () => (await rpc("KnowledgeService/GetEntity", { id: zenith.id })).aliases.length === 2)
   await field("Class", page.locator(".page-head")).selectOption({ label: "competitor" })
   await says("Changed the class")
   await undo()
@@ -124,7 +124,7 @@ person(async ({ page, open, here, button, link, field, dialog, press, says, lead
   await field("Kind of statement", dialog).selectOption({ label: "Being considered" })
   await press("Add fact", dialog)
   await says("Added the fact")
-  const facts = async () => (await get(`/ui/entities/${zenith.id}`)).facts.map(f => `${f.property.label} ${f.object ? f.object.name : f.value} ${f.assertion_status}`).sort().join(", ")
+  const facts = async () => (await rpc("KnowledgeService/GetEntity", { id: zenith.id })).facts.map(f => `${f.property.label} ${f.object ? f.object.name : f.value} ${f.assertion_status}`).sort().join(", ")
   await check("both facts are on record as they were said", async () => await facts() === "seat count 250 asserted, subscribes to Summit hypothetical", await facts())
 
   // ---- one fact is corrected, twice ----
@@ -139,7 +139,7 @@ person(async ({ page, open, here, button, link, field, dialog, press, says, lead
   await field("What was wrong").selectOption({ label: "No longer true" })
   await press("Save correction")
   await says("Saved the corrected fact")
-  await check("the correction takes the place of the fact", async () => (await get(`/ui/entities/${zenith.id}`)).facts.some(f => f.object?.name === "Apex" && f.assertion_status === "asserted" && f.review === "REVIEWED"))
+  await check("the correction takes the place of the fact", async () => (await rpc("KnowledgeService/GetEntity", { id: zenith.id })).facts.some(f => f.object?.name === "Apex" && f.assertion_status === "asserted" && f.review === "REVIEWED"))
   const seats = page.locator(".group .fact", { hasText: "250" })
   await press("Edit", seats)
   await field("Property", page.locator(".editor")).selectOption({ label: "annual contract value (account)" })
@@ -190,8 +190,8 @@ person(async ({ page, open, here, button, link, field, dialog, press, says, lead
   // ---- a merge that leaves two values where one is allowed ----
   const one = graph.properties.find(p => p.kind === "data" && p.cardinality === "one" && p.domain === cls("account").id && ["integer", "number", "string"].includes(p.range))
   for (const [name, value] of [["Quartz Bikes", "11"], ["Quartz Cycles", "12"]]) {
-    const made = await post("/ui/entities", { class_id: cls("account").id, name })
-    await post("/ui/facts", { subject_id: made.id, property_id: one.id, value })
+    const made = await rpc("KnowledgeService/AddEntity", { class_id: cls("account").id, name })
+    await rpc("KnowledgeService/AddFact", { subject_id: made.id, property_id: one.id, value })
   }
   await open(`entities/${(await find("Quartz Bikes")).id}`)
   await choose("Quartz Cycles")
@@ -200,7 +200,7 @@ person(async ({ page, open, here, button, link, field, dialog, press, says, lead
   await says("Merged 1 entity into “Quartz Bikes”. 1 group of facts cannot all be true, see Review, Conflicts.")
 
   // ---- likely duplicates of one ----
-  const twin = await post("/ui/entities", { class_id: cls("account").id, name: "Northwind Healthcare" }), north = await find("Northwind Health")
+  const twin = await rpc("KnowledgeService/AddEntity", { class_id: cls("account").id, name: "Northwind Healthcare" }), north = await find("Northwind Health")
   await open(`entities/${twin.id}`)
   const same = page.locator(".side section", { hasText: "Could be the same as" }).locator(".line", { hasText: "Northwind Health" })
   await leads("a likely duplicate", same.locator("a"), new RegExp(north.id))
@@ -232,13 +232,13 @@ person(async ({ page, open, here, button, link, field, dialog, press, says, lead
   await field("Class", dialog).selectOption({ label: "competitor" })
   await press("Change class", dialog)
   await says("Changed the class of 2 entities")
-  await check("both changed, and the selection is gone", async () => (await get(`/ui/entities?q=Juniper&class_id=${cls("competitor").id}`)).total === 2 && !await bulk.count())
+  await check("both changed, and the selection is gone", async () => (await rpc("KnowledgeService/ListEntities", { q: "Juniper", class_id: cls("competitor").id })).total === 2 && !await bulk.count())
   await undo()
-  await check("one Undo takes both back", async () => (await get(`/ui/entities?q=Juniper&class_id=${cls("competitor").id}`)).total === 0)
+  await check("one Undo takes both back", async () => (await rpc("KnowledgeService/ListEntities", { q: "Juniper", class_id: cls("competitor").id })).total === 0)
   for (const [name, review] of [["Reject", "REJECTED"], ["Mark unreviewed", "UNREVIEWED"], ["Accept", "ACCEPTED"]]) {
     await pick(0, 1)
     await press(name, bulk)
-    await check(`${name} marks the selection`, async () => (await get(`/ui/entities?q=Juniper&review=${review}`)).total >= 2)
+    await check(`${name} marks the selection`, async () => (await rpc("KnowledgeService/ListEntities", { q: "Juniper", review })).total >= 2)
     await check(`${name} lets go of it`, async () => !await bulk.count())
   }
   await pick(2, 3)

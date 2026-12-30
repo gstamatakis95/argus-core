@@ -5,15 +5,15 @@
 //   node tests/ui/all-merge.js http://127.0.0.1:8767 [screenshot-dir]
 const person = require("./lib/person.js")
 
-person(async ({ page, open, here, button, link, field, dialog, press, says, links, settled, check, get, post }) => {
-  const ops = list => post("/ontology/ops", { reviewer: "Maria Keller", rationale: "", ops: list })
-  const cls = async label => (await get("/ui/graph")).classes.find(c => c.label === label && c.status === "accepted")
+person(async ({ page, open, here, button, link, field, dialog, press, says, links, settled, check, rpc }) => {
+  const ops = list => rpc("OntologyService/EditOntology", { ops: list })
+  const cls = async label => (await rpc("OntologyService/GetGraph")).classes.find(c => c.label === label && c.status === "accepted")
   const account = await cls("account"), side = page.locator(".mg-side")
   const adds = (id, label, definition, props) => [{ op: "add_class", id, label, definition, parent: null, aliases: [] },
     ...props.map((p, i) => ({ op: "add_property", id: `${id}_${i}`, label: p, kind: "data", domain: id, range: "string", cardinality: "one", definition: "" }))]
   const eight = ["seat count", "renewal date", "annual contract value", "one", "two", "three", "four", "five"]
   await ops(adds("cls_client", "client", "A company that pays us", eight))
-  for (const name of ["Juniper Labs", "Saffron Labs"]) await post("/ui/entities", { class_id: "cls_client", name })
+  for (const name of ["Juniper Labs", "Saffron Labs"]) await rpc("KnowledgeService/AddEntity", { class_id: "cls_client", name })
   for (let i = 0; i < 8; i++) await ops(adds(`cls_a${i}`, `odd thing ${i}`, "", []))
   for (let i = 1; i < 8; i++) await ops([{ op: "merge", source: `cls_a${i}`, target: "cls_a0" }])
 
@@ -30,7 +30,7 @@ person(async ({ page, open, here, button, link, field, dialog, press, says, link
   await links(() => open("ontology/cls_a1"))
 
   // ---- two that do not go together, and two that are gone ----
-  const property = (await get("/ui/graph")).properties.find(p => p.label === "seat count" && p.domain === account.id)
+  const property = (await rpc("OntologyService/GetGraph")).properties.find(p => p.label === "seat count" && p.domain === account.id)
   await open(`merge?source=${account.id}&target=${property.id}`)
   await links(() => open(`merge?source=${account.id}&target=${property.id}`))
   await links(() => open(`merge?source=${account.id}&target=nothing`))
@@ -73,7 +73,7 @@ person(async ({ page, open, here, button, link, field, dialog, press, says, link
   await press(/^Merge into/, side)
   await page.locator(".mg-done").waitFor()
   await check("the words are kept, and what was left out of the merge came along on its own", async () => {
-    const g = await get("/ui/graph"), now = g.classes.find(c => c.id === account.id)
+    const g = await rpc("OntologyService/GetGraph"), now = g.classes.find(c => c.id === account.id)
     return now.definition === "Whoever pays us" && g.properties.filter(p => p.domain === account.id && p.status === "accepted" && p.label === "seat count").length >= 1
   })
   await link("account", page.locator(".mg-done")).click()

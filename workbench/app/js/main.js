@@ -1,5 +1,5 @@
 // Shell: the menu, the search box, which screen is open, and the messages at the bottom.
-import { html, render, useState, useEffect, useRef, api, useData, useLast, useRoute, useOutside, useEscape, useErrorBoundary, bus, href, forget, Empty, Skeleton, Loading } from "./ui.js"
+import { html, render, useState, useEffect, useRef, useData, useLast, useRoute, useOutside, useEscape, useErrorBoundary, bus, href, forget, Empty, Skeleton, Loading, knowledgeCall, ontologyCall, benchCall } from "./ui.js"
 import { MENU, SCREENS, placeOf, titleOf } from "./screens.js"
 import { PageHead, ScreenTabs, Questions, KeysDialog, useKeys } from "./parts.js"
 import { PartsView } from "./gallery.js"
@@ -75,7 +75,7 @@ function Search() {
     clearTimeout(timer.current)
     last()
     if (!v.trim()) return setRes(null)
-    timer.current = setTimeout(() => last(api("/ui/search", { params: { q: v } }), r => {
+    timer.current = setTimeout(() => last(benchCall("SearchAll", { q: v }), r => {
       setRes({ ...r, screens: screensFor(v) })
       setCur(0)
     }), 140)
@@ -132,7 +132,7 @@ function Toasts() {
 
 // One fact on its own page: where a notification or a discussion about a fact lands.
 function ItemView({ id, graph }) {
-  const state = useData(() => api(`/ui/facts/${id}`), [id])
+  const state = useData(() => knowledgeCall("GetFact", { id }), [id])
   return html`<${Loading} state=${state}>${f => html`<div class="stack loose">
     <${PageHead} title="One fact" back=${[["Facts", href("facts")], ...f.subject ? [[f.subject.name, href("entities", f.subject.id)]] : []]}><${WatchButton} kind="fact" id=${id} label="this fact"/><//>
     <div class="panel body"><${FactBody} f=${f} properties=${graph.properties} quotes=${4} log=${false}/></div>
@@ -233,8 +233,8 @@ function App() {
     restoreUploads()
   }, [])
   usePulse(location.hash.split("?")[0] || "#/overview")
-  const graph = useData(() => api("/ui/graph"), [])
-  const summary = useData(() => api("/ui/summary"), [])
+  const graph = useData(() => ontologyCall("GetGraph"), [])
+  const summary = useData(() => benchCall("GetOverview"), [])
   const [needToken, setNeedToken] = useState(false)
   useEffect(() => bus.on("auth", () => {
     forget()

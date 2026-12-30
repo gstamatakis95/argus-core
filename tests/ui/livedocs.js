@@ -16,10 +16,10 @@ const check = (name, ok, detail = "") => {
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : " " + detail}`)
   if (!ok) failed++
 }
-const get = async p => (await fetch(base + p)).json()
+const rpc = require("./lib/calls.js")(base)
 
 async function main() {
-  const facts = (await get("/ui/facts?limit=400")).items.filter(f => f.state === "committed" && f.assertion_status === "asserted" && f.subject && f.property.label === "subscribes to")
+  const facts = (await rpc("KnowledgeService/ListFacts", { limit: 400 })).items.filter(f => f.state === "committed" && f.assertion_status === "asserted" && f.subject && f.property.label === "subscribes to")
   const who = facts[0].subject, renamed = who.name + " Holding"
 
   const browser = await chromium.launch()
@@ -78,9 +78,9 @@ async function main() {
   await page.locator(".ld-own").waitFor()
   check("a person's words stand", (await text(page.locator(".ld-own"))) === "They are our oldest customer.")
 
-  const res = await fetch(`${base}/ui/entities/${who.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: renamed, effective: "now" }) })
-  check("the customer has another name", res.ok, String(res.status))
-  const read = async () => (await fetch(base + "/argus.livedocs.v1.LiveDocsService/GetDocument", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id }) })).json()
+  await rpc("KnowledgeService/EditEntity", { id: who.id, name: renamed, effective: "now" })
+  check("the customer has another name", (await rpc("KnowledgeService/GetEntity", { id: who.id })).name === renamed)
+  const read = () => rpc("LiveDocsService/GetDocument", { id })
   for (let i = 0; i < 60; i++) {
     const d = await read()
     if (d.state.status === "STATUS_READY" && JSON.stringify(d.text).includes(renamed)) break

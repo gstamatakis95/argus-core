@@ -12,7 +12,7 @@ const SCREENS = ["overview", "ask", "entities", "facts", "graph", "timeline", "s
   "trust", "tests", "history", "people", "connect", "guidance"]
 
 // ---- the keyboard alone ----
-async function keyboard({ page, here, open, settled, says, check, get }) {
+async function keyboard({ page, here, open, settled, says, check, rpc }) {
   const key = async k => {
     await settled()
     await page.keyboard.press(k)
@@ -39,12 +39,12 @@ async function keyboard({ page, here, open, settled, says, check, get }) {
   for (const [k, said, verdict] of [["a", "Accepted", "ACCEPTED"], ["x", "Rejected", "REJECTED"], ["a", "Accepted", "ACCEPTED"]]) {
     await page.reload()
     await cards.first().waitFor()
-    const { items } = await get("/ui/team/queue?limit=15&order=active&kind=fact")
+    const { items } = await rpc("TeamService/ListWork", { limit: 15, order: "active", kind: "fact" })
     await key("j")
     await key(k)
     await says(said)
-    await check(`${k} on the second card is ${verdict.toLowerCase()}`, async () => (await get(`/ui/facts/${items[1].id}`)).review === verdict)
-    await check("and the first card still waits", async () => (await get(`/ui/facts/${items[0].id}`)).review === "UNREVIEWED")
+    await check(`${k} on the second card is ${verdict.toLowerCase()}`, async () => (await rpc("KnowledgeService/GetFact", { id: items[1].id })).review === verdict)
+    await check("and the first card still waits", async () => (await rpc("KnowledgeService/GetFact", { id: items[0].id })).review === "UNREVIEWED")
   }
   await check("Undo is reached with Tab", () => reach(/^Undo$/))
   await key("Enter")
@@ -65,15 +65,15 @@ async function keyboard({ page, here, open, settled, says, check, get }) {
 }
 
 // ---- somebody who may only look ----
-async function looks({ arrives, service, check, get }) {
+async function looks({ arrives, service, check, rpc }) {
   const lena = await arrives("Lena Fischer"), api = service("Lena Fischer"), { page } = lena
-  const [fact] = (await get("/ui/facts?limit=1&review=UNREVIEWED")).items, refused = /40[13]/
-  const [client, other] = (await get("/ui/entities?limit=2")).items
+  const [fact] = (await rpc("KnowledgeService/ListFacts", { limit: 1, review: "UNREVIEWED" })).items, refused = /40[13]/
+  const [client, other] = (await rpc("KnowledgeService/ListEntities", { limit: 2 })).items
   const writes = {
-    "accept a fact": () => api.post("/review/tags", { kind: "fact", id: fact.id, review: "ACCEPTED", reviewer: "Lena Fischer" }),
-    "rename an entity": () => api.patch(`/ui/entities/${client.id}`, { name: "Hers", reviewer: "Lena Fischer" }),
-    "merge two entities": () => api.post("/ui/entities/merge", { target: client.id, sources: [other.id], reviewer: "Lena Fischer" }),
-    "change the ontology": () => api.post("/ontology/ops", { ops: [{ op: "add_class", label: "hers", definition: "", parent: null, aliases: [] }], reviewer: "Lena Fischer", rationale: "" }),
+    "accept a fact": () => api("ReviewService/Tag", { kind: "fact", id: fact.id, review: "ACCEPTED" }),
+    "rename an entity": () => api("KnowledgeService/EditEntity", { id: client.id, name: "Hers" }),
+    "merge two entities": () => api("KnowledgeService/MergeEntities", { target: client.id, sources: [other.id] }),
+    "change the ontology": () => api("OntologyService/EditOntology", { ops: [{ op: "add_class", label: "hers", definition: "", parent: null, aliases: [] }] }),
   }
   for (const [what, write] of Object.entries(writes)) {
     await check(`a viewer cannot ${what}`, await write().then(() => false, e => refused.test(e.message)))
@@ -88,12 +88,12 @@ async function looks({ arrives, service, check, get }) {
   await page.keyboard.press("a")
   await lena.calm()
   await check("the key a accepts nothing", async () => !await page.locator(".toast", { hasText: /^Accepted/ }).count())
-  await check("the fact is as it was", async () => (await get(`/ui/facts/${fact.id}`)).review === "UNREVIEWED")
+  await check("the fact is as it was", async () => (await rpc("KnowledgeService/GetFact", { id: fact.id })).review === "UNREVIEWED")
   await page.context().close()
 }
 
 // ---- the screens where a viewer reads what others decide ----
-const TESTS = "/argus.answertests.v1.AnswerTestsService/"
+const TESTS = "AnswerTestsService/"
 
 // What a person can press or fill in on the page, by its name.
 const offered = page => page.locator(".page").evaluate(el => [...el.querySelectorAll("button, a.btn, input, select, textarea, .editable")]
@@ -102,20 +102,20 @@ const offered = page => page.locator(".page").evaluate(el => [...el.querySelecto
 
 // Makes what the three screens show: a match that is decided, a rule with a failed run, a connection, a run of tests. The run
 // has ended when this returns, since only then a verdict can be corrected.
-async function material({ get, post, put }) {
-  const element = (await post("/argus.align.v1.AlignService/View", {})).elements.find(e => e.kind === "class" && Object.values(e.slots).some(s => s.state === "suggested"))
+async function material({ rpc }) {
+  const element = (await rpc("AlignService/View", {})).elements.find(e => e.kind === "class" && Object.values(e.slots).some(s => s.state === "suggested"))
   const vocab = Object.keys(element.slots).find(v => element.slots[v].state === "suggested"), { term } = element.slots[vocab].suggestion
-  await post("/argus.align.v1.AlignService/Decide", { id: element.id, vocab, action: "accept", term, relation: "", note: "Agreed on the phone", reviewer: "George" })
-  await put("/ui/automations/connections/pager", { name: "pager", kind: "webhook", url: "https://example.com/hook" })
+  await rpc("AlignService/Decide", { id: element.id, vocab, action: "accept", term, relation: "", note: "Agreed on the phone", reviewer: "George" })
+  await rpc("RulesService/PutConnection", { name: "pager", kind: "webhook", url: "https://example.com/hook" })
   const steps = [{ name: "note", tool: "log:1.0.0@default", with: { text: "It changed" } }, { name: "pause", wait: "P30D", with: {} }]
-  const { source } = await post("/ui/automations/check", { form: { name: "looked-at", title: "Looked at", summary: "", kinds: ["argus.fact.added"], class: "", property: "", when: "", steps } })
-  await post("/ui/automations/rules", { source })
-  await post("/ui/automations/rules/looked-at/publish", { now: true })
-  const author = { kind: "AUTHOR_KIND_HUMAN", id: "George" }, set = await post(TESTS + "PutDataset", { name: "Looked at", author })
-  await post(TESTS + "PutQuestions", { dataset_id: set.id, author, questions: [{ text: "Who founded nobody?", checks: { unknown: true } }] })
-  const run = await post(TESTS + "StartRun", { dataset_id: set.id, namespace: "default", author })
+  const { source } = await rpc("RulesService/CheckRule", { form: { name: "looked-at", title: "Looked at", summary: "", kinds: ["argus.fact.added"], class: "", property: "", when: "", steps } })
+  await rpc("RulesService/SaveRule", { source })
+  await rpc("RulesService/PublishRule", { id: "looked-at", now: true })
+  const author = { kind: "AUTHOR_KIND_HUMAN", id: "George" }, set = await rpc(TESTS + "PutDataset", { name: "Looked at", author })
+  await rpc(TESTS + "PutQuestions", { dataset_id: set.id, author, questions: [{ text: "Who founded nobody?", checks: { unknown: true } }] })
+  const run = await rpc(TESTS + "StartRun", { dataset_id: set.id, namespace: "default", author })
   const until = Date.now() + 60000
-  while ((await post(TESTS + "GetRun", { id: run.id })).state !== "RUN_STATE_DONE" && Date.now() < until) await new Promise(r => setTimeout(r, 200))
+  while ((await rpc(TESTS + "GetRun", { id: run.id })).state !== "RUN_STATE_DONE" && Date.now() < until) await new Promise(r => setTimeout(r, 200))
   return { element, vocab, set, run }
 }
 
@@ -132,8 +132,8 @@ const places = ({ element, vocab, set, run }) => [
   ["one run", `tests/${set.id}?run=${run.id}`, "Who founded nobody?", [/^It is /, "Why"], ".res-head"],
 ]
 
-async function onlyReads({ arrives, get, post, put, check }) {
-  const made = await material({ get, post, put }), george = await arrives("George"), lena = await arrives("Lena Fischer"), refused = []
+async function onlyReads({ arrives, rpc, check }) {
+  const made = await material({ rpc }), george = await arrives("George"), lena = await arrives("Lena Fischer"), refused = []
   lena.page.on("response", r => r.status() === 403 && refused.push(r.url()))
   const see = async (who, [, address, text, , fold]) => {
     await who.open(address)
@@ -153,7 +153,7 @@ async function onlyReads({ arrives, get, post, put, check }) {
   await lena.page.locator(".al-state").waitFor()
   for (const key of ["x", "n", "u", "a"]) await lena.page.keyboard.press(key)
   await lena.calm()
-  const now = (await post("/argus.align.v1.AlignService/View", {})).elements.find(e => e.id === made.element.id).slots[made.vocab]
+  const now = (await rpc("AlignService/View", {})).elements.find(e => e.id === made.element.id).slots[made.vocab]
   await check("the keys of Standards decide nothing for a viewer", now.state === "accepted" && !await lena.page.locator(".toast").count())
   await lena.open("automations/looked-at")
   await check("a viewer reads the file of a rule", async () => /It changed/.test(await lena.page.locator(".au-src").innerText()))
@@ -168,7 +168,7 @@ async function onlyReads({ arrives, get, post, put, check }) {
 }
 
 // ---- a phone ----
-async function phone({ arrives, check, get }) {
+async function phone({ arrives, check, rpc }) {
   const her = await arrives("Maria Keller", { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }), { page } = her
   const wide = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
   for (const screen of SCREENS) {
@@ -177,12 +177,12 @@ async function phone({ arrives, check, get }) {
   }
   await her.open("review?kind=fact")
   await page.locator(".next").first().waitFor()
-  const [first] = (await get("/ui/team/queue?limit=15&order=active&kind=fact")).items
+  const [first] = (await rpc("TeamService/ListWork", { limit: 15, order: "active", kind: "fact" })).items
   await page.locator(".next").first().getByRole("button", { name: "Accept" }).tap()
   await her.says("Accepted")
-  await check("a tap accepts", async () => (await get(`/ui/facts/${first.id}`)).review === "ACCEPTED")
+  await check("a tap accepts", async () => (await rpc("KnowledgeService/GetFact", { id: first.id })).review === "ACCEPTED")
   await her.undo()
-  await check("and a tap takes it back", async () => (await get(`/ui/facts/${first.id}`)).review === "UNREVIEWED")
+  await check("and a tap takes it back", async () => (await rpc("KnowledgeService/GetFact", { id: first.id })).review === "UNREVIEWED")
   await her.open("entities")
   await her.button("Add entity").tap()
   await her.dialog.waitFor()
@@ -193,7 +193,7 @@ async function phone({ arrives, check, get }) {
   await her.field("Name", her.dialog).fill("Made on a phone")
   await her.field(/^Class/, her.dialog).selectOption({ label: "account" })
   await her.dialog.getByRole("button", { name: "Add entity" }).tap()
-  await check("what is made on a phone is there", async () => (await get("/ui/entities?q=Made on a phone")).items.length === 1)
+  await check("what is made on a phone is there", async () => (await rpc("KnowledgeService/ListEntities", { q: "Made on a phone" })).items.length === 1)
   await page.context().close()
 }
 

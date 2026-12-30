@@ -1,10 +1,9 @@
 // Live documents: a person says in plain words what a document is about, argus writes it from the facts and passages
 // with its sources, and writes it again when they change. The clock in the top bar holds here too: a document reads as
 // it was known at that moment, and can be written for another day in the world.
-import { html, useState, useEffect, useRef, act, reviewer, useData, af, Loading, Menu, Modal, Quote, href, go, plural, when, timeView, Empty, factHref } from "./ui.js"
+import { html, useState, useEffect, useRef, act, reviewer, useData, af, Loading, Menu, Modal, Quote, href, go, plural, when, timeView, Empty, factHref, service } from "./ui.js"
 import { PageHead, askFirst } from "./parts.js"
 import { GuideButton } from "./guidance.js"
-import { service } from "./service.js"
 import { Person } from "./team.js"
 
 const call = service("argus.livedocs.v1.LiveDocsService")

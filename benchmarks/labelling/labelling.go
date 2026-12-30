@@ -20,15 +20,14 @@ import (
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/clusters/v1"
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/clusters"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/core"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/documents/clusters"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/config"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/llmgateway"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/llmgateway/hash"
 	port "github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
 )
 
@@ -182,7 +181,7 @@ func (o Options) one(ctx context.Context, s set) (M, M, error) {
 // open starts argus with the settings of the run.
 func (o Options) open(ctx context.Context, s set) (*place, error) {
 	gw := port.New(port.Routes{"embed": {"kept", "hash"}})
-	gw.Register(hash.New(0))
+	gw.Register(llmgateway.NewHash(0))
 	p := &place{set: s, right: map[string]public.Sorted{},
 		meaning: o.Config.Settings.Settings.GetSearch().GetEmbedder() == "llm"}
 	own := provider{}

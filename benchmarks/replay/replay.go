@@ -13,6 +13,8 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -238,4 +240,187 @@ func write(file string, b []byte) error {
 		return err
 	}
 	return os.Rename(file+".tmp", file)
+}
+
+// The budget of a run whose calls overlap. A call is made only when it fits next to what was spent and to the calls
+// under way, each counted as the dearest one seen. Until the first answer has a price, one call is made at a time.
+
+// firstGuess is what a call is assumed to cost, in dollars, until one was answered.
+const firstGuess = 0.02
+
+// Budget is what a run may spend, in dollars.
+type Budget struct {
+	limit    float64
+	mu       sync.Mutex
+	settled  *sync.Cond
+	spent    float64
+	dearest  float64
+	answered bool
+	pending  int
+}
+
+// NewBudget makes a budget of so many dollars.
+func NewBudget(limit float64) *Budget {
+	b := &Budget{limit: limit, dearest: firstGuess}
+	b.settled = sync.NewCond(&b.mu)
+	return b
+}
+
+// Reserve refuses a call that could go over the budget. While others are under way it waits for them, since they may
+// turn out cheaper. Every call that it lets through has to be settled.
+func (b *Budget) Reserve() error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for {
+		fits := b.spent+float64(b.pending+1)*b.dearest <= b.limit
+		if fits && (b.answered || b.pending == 0) {
+			b.pending++
+			return nil
+		}
+		if b.pending == 0 {
+			return fmt.Errorf("%w: this run spent $%.2f of $%.2f and the answers are kept, so a run with a new "+
+				"budget continues from here", port.ErrBudget, b.spent, b.limit)
+		}
+		b.settled.Wait()
+	}
+}
+
+// Settle ends a call and adds what it cost. One that was not answered cost nothing.
+func (b *Budget) Settle(cost float64, answered bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.pending--
+	b.settled.Broadcast()
+	if !answered {
+		return
+	}
+	if !b.answered {
+		b.answered, b.dearest = true, 0
+	}
+	b.spent += cost
+	b.dearest = max(b.dearest, cost)
+}
+
+// Spent is what the settled calls cost.
+func (b *Budget) Spent() float64 {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.spent
+}
+
+// One call for everybody who asks the same thing at the same time.
+
+// Once runs a function once for all who ask for the same key while it runs. The zero value is ready.
+type Once[T any] struct {
+	mu    sync.Mutex
+	under map[string]func() (T, error)
+}
+
+// Do runs fn, or waits for the run of the same key that is under way, and returns what came of it.
+func (o *Once[T]) Do(key string, fn func() (T, error)) (T, error) {
+	o.mu.Lock()
+	run, ok := o.under[key]
+	if !ok {
+		run = sync.OnceValues(func() (T, error) {
+			defer o.forget(key)
+			return fn()
+		})
+		if o.under == nil {
+			o.under = map[string]func() (T, error){}
+		}
+		o.under[key] = run
+	}
+	o.mu.Unlock()
+	return run()
+}
+
+// forget lets the next who asks run the function again.
+func (o *Once[T]) forget(key string) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	delete(o.under, key)
+}
+
+// Pacing: at most so many requests a minute to a model whose provider limits them. When a provider refuses all the
+// same, because something else uses the model too, everything that asks the model rests for a minute and tries again.
+// The gateway's own retries are over in seconds, which a limit per minute outlasts.
+
+// Pace holds the requests per minute allowed for each model. A model without an entry is not slowed down.
+type Pace map[string]int
+
+// Set reads one entry, model=requests per minute.
+func (p Pace) Set(s string) error {
+	model, n, _ := strings.Cut(s, "=")
+	rpm, err := strconv.Atoi(n)
+	if err != nil || rpm < 1 || model == "" {
+		return fmt.Errorf("%q is not model=requests per minute", s)
+	}
+	p[model] = rpm
+	return nil
+}
+
+// rests is how often a request rests before its error counts.
+const rests = 5
+
+// paced is a model whose requests are spread evenly over time.
+type paced struct {
+	live port.Generator
+	pace Pace
+	rest time.Duration
+
+	mu   sync.Mutex
+	free map[string]time.Time // when the next request to a model may be sent
+}
+
+// Over puts the pace in front of a model.
+func (p Pace) Over(live port.Generator) port.Generator {
+	return p.over(live, time.Minute)
+}
+
+// over is Over with the length of a rest.
+func (p Pace) over(live port.Generator, rest time.Duration) *paced {
+	return &paced{live: live, pace: p, rest: rest, free: map[string]time.Time{}}
+}
+
+// Generate waits for the model's turn, then asks it, again after a rest while the provider is busy.
+func (g *paced) Generate(ctx context.Context, req *gatewayv1.GenerateRequest) (*gatewayv1.GenerateResponse, error) {
+	model := req.GetModel().GetModel()
+	for i := 0; ; i++ {
+		if err := g.turn(ctx, model); err != nil {
+			return nil, err
+		}
+		resp, err := g.live.Generate(ctx, req)
+		var busy *port.Transient
+		if !errors.As(err, &busy) || i == rests {
+			return resp, err
+		}
+		g.book(model, g.rest, 0)
+	}
+}
+
+// turn waits until the model has rested and it is the request's turn.
+func (g *paced) turn(ctx context.Context, model string) error {
+	var every time.Duration
+	if rpm := g.pace[model]; rpm > 0 {
+		every = time.Minute / time.Duration(rpm)
+	}
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(time.Until(g.book(model, 0, every))):
+		return nil
+	}
+}
+
+// book gives out the next moment that a model is free, at least so far from now, and keeps it busy for a while from
+// then on.
+func (g *paced) book(model string, from, busy time.Duration) time.Time {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	at := time.Now().Add(from)
+	if free := g.free[model]; free.After(at) {
+		at = free
+	}
+	g.free[model] = at.Add(busy)
+	return at
 }

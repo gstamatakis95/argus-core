@@ -1,9 +1,8 @@
 // Records: documents with many fields, such as JSON objects. Any field filters them, without any setup. Records with
 // about the same fields are of one kind, and the page of a kind says which of its fields go to the graph: argus proposes
 // that, and people change it.
-import { html, useState, act, toast, reviewer, can, doer, useData, useBusy, useWhile, Loading, Pager, href, go, plural, Empty, openSource } from "./ui.js"
+import { html, useState, act, toast, reviewer, can, doer, useData, useBusy, useWhile, Loading, Pager, href, go, plural, Empty, openSource, service } from "./ui.js"
 import { PageHead } from "./parts.js"
-import { service } from "./service.js"
 
 const call = service("argus.records.v1.RecordsService")
 const PER_PAGE = 50

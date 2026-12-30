@@ -1,6 +1,6 @@
 // Getting in: a username and password, the other ways to sign in, changing a password, and what somebody sees who is in no
 // workspace yet.
-import { html, useState, useEffect, api, act, bus, useData, setToken, setTenant, forget, Loading, Modal, af, Skeleton } from "./ui.js"
+import { html, useState, useEffect, act, bus, useData, setToken, setTenant, forget, Loading, Modal, af, Skeleton, accessCall } from "./ui.js"
 import { PageHead } from "./parts.js"
 
 // Ends a session and forgets the token of this tab and what it showed.
@@ -10,7 +10,7 @@ export const signOut = () => fetch("/sign-out", { method: "POST" }).catch(() => 
   location.reload()
 })
 
-const call = (name, body = {}) => api(`/argus.access.v1.AccessService/${name}`, { method: "POST", body })
+const call = accessCall
 // Opens a workspace. Its namespaces are its own, so the one that was chosen before is forgotten.
 export const enter = id => {
   setTenant(id)

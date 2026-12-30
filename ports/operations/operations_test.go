@@ -1,4 +1,9 @@
-// Tests of a catalogue on its own: what is refused when it is read, and how arguments become a request.
+// Operations says what an agent can do in argus besides the tools made for agents. An operation is a route
+// or a call over a contract, with a name, a sentence on what it does and the JSON schema of its arguments. A catalogue
+// is a JSON file that names the operations by area. It holds no schemas: those come from the OpenAPI document and the
+// protobuf contracts, so they cannot differ from what is served.
+//
+// Core's catalogue is in internal/operations. A host adds its own with server.Options.Operations.
 
 package operations_test
 
@@ -10,6 +15,8 @@ import (
 
 	"github.com/gstamatakis95/argus-knowledge-base/ports/operations"
 )
+
+// Tests of a catalogue on its own: what is refused when it is read, and how arguments become a request.
 
 // contract is an OpenAPI document with one route that takes an argument in each place.
 const contract = `{"paths":{"/things/{id}/parts":{"post":{

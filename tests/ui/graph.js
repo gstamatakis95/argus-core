@@ -12,9 +12,7 @@ const fs = require("fs")
 
 const base = process.argv[2] || "http://127.0.0.1:8766"
 const shots = process.argv[3]
-// "x-onto-sync: now" asks for a read that has caught up with every write so far. It only matters when the reads
-// came from Elasticsearch. Harmless now that reads are consistent.
-const get = async p => (await fetch(base + p, { headers: { "x-onto-sync": "now" } })).json()
+const rpc = require("./lib/calls.js")(base)
 let failed = 0
 const check = (name, ok, detail = "") => {
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : " " + detail}`)
@@ -53,7 +51,7 @@ async function main() {
     }
   }
 
-  const all = await get("/ui/instances/graph?fold=true&limit=150")
+  const all = await rpc("KnowledgeService/GetGraph", { fold: true, limit: 150 })
   const drawn = all.nodes.filter(n => !n.folded), hub = drawn[0]
 
   // ---- the whole graph ----
@@ -79,7 +77,7 @@ async function main() {
   await snap("graph-node")
 
   // ---- a link, and the source behind it ----
-  const star = await get(`/ui/instances/graph?fold=true&focus=${hub.id}`)
+  const star = await rpc("KnowledgeService/GetGraph", { fold: true, focus: [hub.id] })
   const edge = star.edges.find(e => e.source === hub.id) || star.edges[0]
   await page.mouse.dblclick(...(await at(hub.id)))
   await page.waitForFunction(() => location.hash.includes("focus="))
@@ -109,7 +107,7 @@ async function main() {
     await page.click('.gpanel button:has-text("more neighbour")')
     await page.waitForFunction(n => document.querySelector(".gstage canvas").__graph.ids().length > n, star.nodes.length)
     await still()
-    const both = await get(`/ui/instances/graph?fold=true&focus=${hub.id},${more.id}`)
+    const both = await rpc("KnowledgeService/GetGraph", { fold: true, focus: [hub.id, more.id] })
     check("a neighbour's own neighbours can be brought in", (await ids()).length === both.nodes.length && (await page.locator(".toolbar .chip").count()) === 2)
     await park()
     await snap("graph-expanded")
@@ -117,7 +115,7 @@ async function main() {
   await page.click('.seg button:has-text("2 steps")')
   await page.waitForFunction(() => location.hash.includes("depth=2"))
   await still()
-  const two = await get(`/ui/instances/graph?fold=true&focus=${hub.id}${more ? "," + more.id : ""}&depth=2`)
+  const two = await rpc("KnowledgeService/GetGraph", { fold: true, focus: [hub.id, ...more ? [more.id] : []], depth: 2 })
   check("two steps reaches further", (await ids()).length === two.nodes.length && two.nodes.length > star.nodes.length)
   await page.click('button:has-text("Back to the whole graph")')
   await still()
@@ -127,7 +125,7 @@ async function main() {
   const prop = all.facets.property[0]
   await page.selectOption('select[aria-label="Relation"]', prop.id)
   await still()
-  const byProp = await get(`/ui/instances/graph?fold=true&property_id=${prop.id}`)
+  const byProp = await rpc("KnowledgeService/GetGraph", { fold: true, property_id: [prop.id] })
   check("filter by relation", (await ids()).length === byProp.nodes.length && byProp.nodes.length < all.nodes.length)
   await park()
   await snap("graph-relation")
@@ -136,13 +134,13 @@ async function main() {
   const cls = all.facets.class[0]
   await page.click(`.legend .lg:has-text("${cls.label}")`)
   await still()
-  const byClass = await get(`/ui/instances/graph?fold=true&class_id=${cls.id}`)
+  const byClass = await rpc("KnowledgeService/GetGraph", { fold: true, class_id: [cls.id] })
   check("filter by class from the legend", (await ids()).length === byClass.nodes.length && byClass.nodes.every(n => n.class_id === cls.id))
   await page.click('button:has-text("Clear filters")')
   await still()
   await page.check('.toolbar input[type="checkbox"]')
   await still().catch(() => {})
-  const flagged = await get("/ui/instances/graph?fold=true&flagged=true")
+  const flagged = await rpc("KnowledgeService/GetGraph", { fold: true, flagged: true })
   check("only links that need a look", flagged.nodes.length ? (await ids()).length === flagged.nodes.length : await page.locator(".gempty").isVisible())
   await page.uncheck('.toolbar input[type="checkbox"]')
   await still()
@@ -156,7 +154,7 @@ async function main() {
   await page.fill(".modal input.field", "Graph without one hub")
   await page.click('.modal button:has-text("Save view")')
   await settle(800)
-  const views = await get("/ui/team/views")
+  const views = (await rpc("TeamService/ListViews")).items
   check("the graph can be saved as a view", views.some(v => v.view === "graph" && v.name === "Graph without one hub" && v.query.hide))
   await open()
   await page.click('button:has-text("Views")')
@@ -191,13 +189,12 @@ async function main() {
   await page.setViewportSize({ width: 1440, height: 900 })
 
   // ---- many numbered things: one node and one row until somebody opens them ----
-  const post = async (path, body) => (await fetch(base + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).json()
-  await post("/ontology/ops", { ops: [{ op: "add_class", id: "cls_incident", label: "Incident" }, { op: "add_class", id: "cls_service", label: "Service" },
+  await rpc("OntologyService/EditOntology", { ops: [{ op: "add_class", id: "cls_incident", label: "Incident" }, { op: "add_class", id: "cls_service", label: "Service" },
     { op: "add_class", id: "cls_crew", label: "Crew" },
     { op: "add_property", id: "prp_affects", label: "affects", domain: "cls_incident", range: "cls_service", kind: "object", cardinality: "many" },
     { op: "add_property", id: "prp_handled", label: "handled by", domain: "cls_incident", range: "cls_crew", kind: "object", cardinality: "many" }] })
-  const add = async (name, class_id) => (await post("/ui/entities", { name, class_id })).id
-  const say = (subject_id, property_id, object_id) => post("/ui/facts", { subject_id, property_id, object_id })
+  const add = async (name, class_id) => (await rpc("KnowledgeService/AddEntity", { name, class_id })).id
+  const say = (subject_id, property_id, object_id) => rpc("KnowledgeService/AddFact", { subject_id, property_id, object_id })
   const services = [], crews = []
   for (const n of ["Checkout", "Search", "Billing portal"]) services.push(await add(n, "cls_service"))
   for (const n of ["Payments crew", "Platform crew"]) crews.push(await add(n, "cls_crew"))
@@ -257,7 +254,7 @@ async function main() {
     nodes[b].degree++
     return { id: "e" + i, source: "n" + a, target: "n" + b, property_id: "p", label: "relates to", facts: [], count: 1, confidence: 0.9, review: "UNREVIEWED", flagged: false, stance: "asserted" }
   })
-  await page.route("**/ui/instances/graph*", r => r.fulfill({ json: { nodes, edges, total: { nodes: 5000, edges: 9000, facts: 9000 }, truncated: true, reachable: 5000, focus: [], facets: all.facets } }))
+  await page.route("**/*.KnowledgeService/GetGraph", r => r.fulfill({ json: { nodes, edges, total: { nodes: 5000, edges: 9000, facts: 9000 }, truncated: true, reachable: 5000, focus: [], facets: all.facets } }))
   const t0 = Date.now()
   await page.goto(`${base}/#/graph?limit=600`)
   await page.waitForFunction(() => document.querySelector(".gstage canvas")?.__graph?.ids().length === 600)
@@ -276,7 +273,7 @@ async function main() {
   await still()
   await park()
   await snap("graph-600")
-  await page.unroute("**/ui/instances/graph*")
+  await page.unroute("**/*.KnowledgeService/GetGraph")
 
   check("no browser errors", errors.length === 0, errors.slice(0, 5).join(" | "))
   await browser.close()

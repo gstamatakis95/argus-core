@@ -1,7 +1,7 @@
 // Trust: what the service has taken from people's verdicts, and whether its confidence is getting better at
 // predicting the next one. Also the pieces the review queue borrows: the score with its three parts and the
 // strip that says what the last verdict changed.
-import { html, useState, useRef, api, act, reviewer, useData, Loading, href, plural, when, Empty, factHref } from "./ui.js"
+import { html, useState, useRef, act, useData, Loading, href, plural, when, Empty, factHref, reviewCall, teamCall } from "./ui.js"
 import { PageHead, askFirst } from "./parts.js"
 
 const pct = v => Math.round(v * 100) + "%"
@@ -92,7 +92,7 @@ function Reliability({ bins, title, tone }) {
 function Pattern({ p }) {
   const bad = p.after != null && p.before != null && p.after < p.before, n = p.kept + p.wrong
   const reject = async () => await askFirst(`Reject ${plural(p.unchecked, "unchecked fact")} of “${p.property}”${p.wording ? ` worded “${p.wording}”` : ""}?`, "They leave the live data and the agents will not extract them again.", "Reject them") &&
-    act(() => api("/review/tags/bulk", { method: "POST", body: { items: p.ids.map(id => ({ kind: "fact", id, review: "REJECTED", reviewer: reviewer() })) } }), `Rejected ${plural(p.ids.length, "fact")}`)
+    act(() => reviewCall("TagMany", { items: p.ids.map(id => ({ kind: "fact", id, review: "REJECTED" })) }), `Rejected ${plural(p.ids.length, "fact")}`)
   return html`<tr><td><a class="name" href=${href("ontology", p.property_id)}>${p.property}</a>${p.domain && html` <span class="tag class">${p.domain}</span>`}
       ${p.wording && html`<div class="dim small">worded “${p.wording}…”</div>`}</td>
     <td><div class="kw" role="img" aria-label="${p.kept} kept, ${p.wrong} rejected or corrected">${p.kept ? html`<i class="ACCEPTED" style="flex:${p.kept}"></i>` : null}${p.wrong ? html`<i class="REJECTED" style="flex:${p.wrong}"></i>` : null}</div>
@@ -105,7 +105,7 @@ function Pattern({ p }) {
 
 // The properties whose facts people rejected or corrected most often.
 function Weakest() {
-  const state = useData(() => api("/ui/team/quality"), [])
+  const state = useData(() => teamCall("GetQuality"), [])
   return html`<section class="panel"><header><h2>Properties the agents get wrong most</h2></header><${Loading} state=${state}>${q => {
     const rows = q.properties.filter(p => p.precision != null)
     return rows.length ? html`<table class="list"><thead><tr><th>Property</th><th class="r">Confirmed</th><th class="r">Wrong</th><th class="r">Right when checked</th><th class="r">Unchecked</th></tr></thead><tbody>
@@ -116,7 +116,7 @@ function Weakest() {
 }
 
 export function TrustView() {
-  const state = useData(() => api("/ui/learn"), [])
+  const state = useData(() => reviewCall("GetLearning"), [])
   return html`<div class="learn">
     <${PageHead} title="Trust" lede="Every accept, reject and edit teaches the service how far to trust its own extractions, and reorders the review queue.">
       <a class="btn primary" href=${href("review")}>Review the next facts</a><//>

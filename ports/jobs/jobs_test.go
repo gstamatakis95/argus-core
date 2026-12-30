@@ -10,13 +10,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs/jobstest"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/dbtest"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 )
 
 // open gives a queue in a fresh schema.
 func open(t *testing.T) *Queue {
-	return Of(jobstest.Store(t))
+	return Of(dbtest.Jobs(t))
 }
 
 // must fails the test on an error.

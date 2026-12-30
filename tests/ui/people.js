@@ -11,14 +11,10 @@ const fs = require("fs")
 
 const base = process.argv[2] || "http://127.0.0.1:8766"
 const shots = process.argv[3]
-const SERVICE = "/argus.access.v1.AccessService/"
-// One call of the access service, as somebody by name or with a token.
-const call = async (name, body = {}, who = "George", token = "") => {
-  const headers = { "content-type": "application/json", "x-argus-actor": encodeURIComponent(who) }
-  if (token) headers.authorization = `Bearer ${token}`
-  const res = await fetch(base + SERVICE + name, { method: "POST", headers, body: JSON.stringify(body) })
-  return { status: res.status, body: await res.json() }
-}
+const rpc = require("./lib/calls.js")(base, (who, token) => ({ "x-argus-actor": encodeURIComponent(who), ...token && { authorization: `Bearer ${token}` } }))
+// One call as somebody by name or with a token: the status, and the answer when there is one.
+const ask = (name, body = {}, who = "George", token = "") => rpc(name, body, who, token).then(body => ({ status: 200, body }), e => ({ status: e.status, body: {} }))
+const call = (name, ...more) => ask(`AccessService/${name}`, ...more)
 const list = async (name, key) => (await call(name, { tenant: "default" })).body[key] || []
 const member = async name => (await list("ListMembers", "members")).find(m => (m.handle || m.user.name) === name)
 let failed = 0
@@ -68,7 +64,7 @@ async function main() {
   check("an admin adds a person, who reads one namespace", sam.role === "member" && (await list("ListGrants", "grants")).some(g => g.subject.id === sam.user.id && g.role === "viewer" && g.namespace === "default"))
   await page.click("text=Copy and close")
   check("the token is on the clipboard", (await page.evaluate(() => navigator.clipboard.readText())) === secret)
-  const asSam = await fetch(base + "/ui/team/me", { headers: { authorization: `Bearer ${secret}` } }).then(r => r.json())
+  const asSam = (await ask("TeamService/GetMe", {}, "", secret)).body
   check("the token says who they are", asSam.name === "Sam Okafor" && asSam.role === "Viewer" && !asSam.can.steward, JSON.stringify(asSam).slice(0, 200))
   check("a viewer cannot give roles", (await call("SetMemberRole", { tenant: "default", user_id: sam.user.id, role: "admin" }, "", secret)).status === 403)
 
@@ -90,7 +86,7 @@ async function main() {
   await more("Sam Okafor", "Access tokens")
   await page.click(".modal button:has-text('Revoke')")
   await settle()
-  check("a revoked token no longer works", (await fetch(base + "/ui/team/me", { headers: { authorization: `Bearer ${secret}` } })).status === 401)
+  check("a revoked token no longer works", (await ask("TeamService/GetMe", {}, "", secret)).status === 401)
   await page.keyboard.press("Escape")
 
   // ---- an agent, whose own screen has a test in connect.js ----

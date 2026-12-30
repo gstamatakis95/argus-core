@@ -1,9 +1,8 @@
 // Reasoner: ask what follows from the ontology, the added statements and the graph, and read the proof. Four tabs:
 // a question, the statements people added, the SHACL check, and the import of an OWL document. Every change is shown
 // with its consequences before it is written.
-import { html, useState, useEffect, useRef, api, act, reviewer, useData, useOutside, Loading, Modal, toast, href, go, plural, when, timeView, Empty, Skeleton, factHref } from "./ui.js"
+import { html, useState, useEffect, useRef, act, reviewer, useData, useOutside, Loading, Modal, toast, href, go, plural, when, timeView, Empty, Skeleton, factHref, knowledgeCall, service } from "./ui.js"
 import { PageHead } from "./parts.js"
-import { service } from "./service.js"
 
 const instant = v => v && (v.length === 10 ? `${v}T00:00:00Z` : v)
 
@@ -47,7 +46,7 @@ function NameInput({ label, value, shown, graph, entities = true, onPick, onEnte
       .map(c => ({ id: c.id, name: c.label, hint: "class" }))
     setRows(own)
     if (!entities) return
-    const r = await api("/ui/entities", { params: { q: v, limit: 6 } }).catch(() => ({ items: [] }))
+    const r = await knowledgeCall("ListEntities", { q: v, limit: 6 }).catch(() => ({ items: [] }))
     if (n === seq.current) setRows([...own, ...r.items.filter(e => e.status === "active").map(e => ({ id: e.id, name: e.name, hint: e.class }))])
   }
   const pick = r => {
@@ -250,7 +249,7 @@ const PAGE = 100
 function Statements({ graph }) {
   const [q, setQ] = useState({ s: "", r: "part_of", o: "" }), [adding, setAdding] = useState(null), [gone, setGone] = useState(null), [token, setToken] = useState([""])
   const last = token[token.length - 1]
-  const state = useData(() => Promise.all([call("ListStatements", { page: { size: PAGE, token: last } }), call("Consistency")]), [last])
+  const state = useData(() => Promise.all([call("ListStatements", { page: { size: PAGE, cursor: last } }), call("Consistency")]), [last])
   const add = () => call("Describe", { name: q.s }).catch(() => null).then(a => setAdding(statementOf(q, a?.kind)))
   return html`<div>
     <div class="panel rs-ask"><${Builder} q=${q} setQ=${setQ} graph=${graph} submit="Add" busy=${timeView.active()} onSubmit=${add}
@@ -266,8 +265,8 @@ function Statements({ graph }) {
           return html`<tr key=${s.id}><td>${s.text}</td><td class="dim">${by || ""}</td><td class="dim num">${when(s.recorded_at)}</td>
             <td class="r"><button class="btn sm danger" disabled=${timeView.active()} onClick=${() => setGone(s)}>Take back</button></td></tr>`
         })}</tbody></table>
-        ${(token.length > 1 || l.page?.nextToken) && html`<div class="pager"><button class="btn sm" disabled=${token.length < 2} onClick=${() => setToken(token.slice(0, -1))}>Previous</button>
-          <button class="btn sm" disabled=${!l.page?.nextToken} onClick=${() => setToken([...token, l.page.nextToken])}>Next</button></div>`}</div>`}</div>`}<//>
+        ${(token.length > 1 || l.page?.next) && html`<div class="pager"><button class="btn sm" disabled=${token.length < 2} onClick=${() => setToken(token.slice(0, -1))}>Previous</button>
+          <button class="btn sm" disabled=${!l.page?.next} onClick=${() => setToken([...token, l.page.next])}>Next</button></div>`}</div>`}</div>`}<//>
     ${adding && html`<${Preview} statement=${adding} onClose=${() => setAdding(null)} onDone=${() => setQ({ ...q, s: "", sl: "", o: "", ol: "" })}/>`}
     ${gone && html`<${Preview} retract=${gone} onClose=${() => setGone(null)}/>`}</div>`
 }

@@ -1,5 +1,5 @@
 // Entities: the list with filters and bulk fixes, and the page for one entity.
-import { named, doer, html, useState, useEffect, api, act, reviewer, useData, Loading, Pager, StatusFilter, StatusPicker, Lock, EntityPicker, ClassSelect, Modal, Editable, Aliases, href, go, plural, when, af, Empty, can } from "./ui.js"
+import { named, doer, html, useState, useEffect, act, useData, Loading, Pager, StatusFilter, StatusPicker, Lock, EntityPicker, ClassSelect, Modal, Editable, Aliases, href, go, plural, when, af, Empty, can, knowledgeCall } from "./ui.js"
 import { PageHead } from "./parts.js"
 import { FactBody, BulkBar, AddFact } from "./facts.js"
 import { EntityTimeline } from "./temporal.js"
@@ -12,7 +12,7 @@ function MergeDialog({ rows, onClose, onDone }) {
   const [keep, setKeep] = useState(rows.slice().sort((a, b) => b.facts - a.facts)[0].id)
   const save = async () => {
     const k = rows.find(r => r.id === keep)
-    const r = await act(() => api("/ui/entities/merge", { method: "POST", body: { target: keep, sources: rows.filter(r => r.id !== keep).map(r => r.id), reviewer: reviewer() } }),
+    const r = await act(() => knowledgeCall("MergeEntities", { target: keep, sources: rows.filter(r => r.id !== keep).map(r => r.id) }),
       `Merged ${plural(rows.length - 1, "entity", "entities")} into “${k.name}”`)
     if (r) onDone(keep)
   }
@@ -27,7 +27,7 @@ function MergeDialog({ rows, onClose, onDone }) {
 function RetypeDialog({ ids, graph, onClose, onDone }) {
   const [cls, setCls] = useState("")
   const save = async () => {
-    const r = await act(() => api("/ui/entities/retype", { method: "POST", body: { ids, class_id: cls, reviewer: reviewer() } }), `Changed the class of ${plural(ids.length, "entity", "entities")}`)
+    const r = await act(() => knowledgeCall("RetypeEntities", { ids, class_id: cls }), `Changed the class of ${plural(ids.length, "entity", "entities")}`)
     if (r) onDone()
   }
   return html`<${Modal} title=${`Change the class of ${plural(ids.length, "entity", "entities")}`} onClose=${onClose}>
@@ -39,7 +39,7 @@ function RetypeDialog({ ids, graph, onClose, onDone }) {
 function AddEntity({ graph, classId, onClose }) {
   const [name, setName] = useState(""), [cls, setCls] = useState(classId || "")
   const save = async () => {
-    const r = await act(() => api("/ui/entities", { method: "POST", body: { name, class_id: cls, reviewer: reviewer() } }), `Added “${name}”`)
+    const r = await act(() => knowledgeCall("AddEntity", { name, class_id: cls }), `Added “${name}”`)
     if (r) {
       onClose()
       go("entities", r.id)
@@ -63,7 +63,7 @@ export function EntitiesView({ query, graph }) {
   const q = { q: "", review: "", class_id: "", sort: "name", offset: 0, ...query }
   const set = patch => go("entities", null, { ...q, offset: 0, ...patch })
   const limit = 50
-  const state = useData(() => api("/ui/entities", { params: { ...q, limit, fold: true } }), [JSON.stringify(q)])
+  const state = useData(() => knowledgeCall("ListEntities", { q: q.q, review: q.review, class_id: q.class_id, sort: q.sort, offset: +q.offset, limit, fold: true }), [JSON.stringify(q)])
   const [sel, setSel] = useState(new Map())
   const [dialog, setDialog] = useState(null)
   const [text, setText] = useState(q.q)
@@ -148,7 +148,7 @@ function Ego({ e }) {
 }
 
 export function EntityView({ id, graph }) {
-  const state = useData(() => api(`/ui/entities/${id}`), [id])
+  const state = useData(() => knowledgeCall("GetEntity", { id }), [id])
   const [dialog, setDialog] = useState(null)
   const [mergeWith, setMergeWith] = useState(null)
   const [showGone, setShowGone] = useState(false)
@@ -157,10 +157,10 @@ export function EntityView({ id, graph }) {
       go("entities", e.id)
       return null
     }   // followed a merge redirect
-    const send = body => api(`/ui/entities/${e.id}`, { method: "PATCH", body: { ...body, reviewer: reviewer() } })
+    const send = body => knowledgeCall("EditEntity", { id: e.id, ...body })
     const patch = (body, done) => act(() => send(body), done)
     // The names on screen can be older than the last change, so each change starts from those the service has.
-    const names = (change, done) => act(async () => send({ aliases: change((await api(`/ui/entities/${e.id}`)).aliases) }), done)
+    const names = (change, done) => act(async () => send({ aliases: change((await knowledgeCall("GetEntity", { id: e.id })).aliases) }), done)
     const live = e.facts.filter(f => f.state === "committed" || f.state === "pending"), gone = e.facts.length - live.length
     const groups = new Map()
     for (const f of showGone ? e.facts : live) {
@@ -173,7 +173,7 @@ export function EntityView({ id, graph }) {
     const props = graph.properties.filter(p => line.has(p.domain))
     return html`<div>
       <${PageHead} back=${[["Entities", href("entities")], ...e.class_path.map(c => [c.label, href("ontology", c.id)])]} title=${html`<${Editable} value=${e.name} may=${can("curate")} onSave=${v => patch({ name: v }, `Renamed to “${v}”. The old name still resolves here.`)}/> <${Lock} on=${e.locked}/>`} meta=${html`<div class="row mt2"><${StatusPicker} kind="entity" id=${e.id} status=${e.review}/>
-            <${ClassSelect} classes=${graph.classes} value=${e.class_id} any=${null} may=${can("curate")} onChange=${v => act(() => api("/ui/entities/retype", { method: "POST", body: { ids: [e.id], class_id: v, reviewer: reviewer() } }), "Changed the class")}/>
+            <${ClassSelect} classes=${graph.classes} value=${e.class_id} any=${null} may=${can("curate")} onChange=${v => act(() => knowledgeCall("RetypeEntities", { ids: [e.id], class_id: v }), "Changed the class")}/>
             <span class="faint small">${e.origin === "agent" ? "Found by the agents" : "Added by a person"}${e.reviewed_by ? `, last reviewed by ${named(e.reviewed_by)} ${when(e.reviewed_at)}` : ""}</span></div>
           <div class="mt2"><${Aliases} list=${e.aliases} may=${can("curate")} onAdd=${a => names(all => [...all, a], `“${a}” now resolves to this entity`)} onRemove=${a => names(all => all.filter(x => x !== a), `Removed “${a}”`)}/></div>`}>
       <${WatchButton} kind="entity" id=${e.id} label=${e.name}/>
@@ -199,7 +199,7 @@ export function EntityView({ id, graph }) {
           ${e.possible_duplicates.length > 0 && html`<section><h3>Could be the same as</h3>
             ${e.possible_duplicates.map(d => html`<div class="row line"><a class="name grow" href=${href("entities", d.id)}>${d.name}</a><span class="dim small">${d.class}</span>
               ${can("curate") && html`<button class="btn sm" onClick=${() => setMergeWith(d)}>Merge</button>
-              <button class="btn sm quiet" onClick=${() => act(() => api("/ui/entities/not-duplicate", { method: "POST", body: { a: e.id, b: d.id, reviewer: reviewer() } }), "Noted. The agents will keep these two apart.")}>Different</button>`}</div>`)}</section>`}
+              <button class="btn sm quiet" onClick=${() => act(() => knowledgeCall("KeepEntitiesApart", { a: e.id, b: d.id }), "Noted. The agents will keep these two apart.")}>Different</button>`}</div>`)}</section>`}
           <section><h3>Mentioned in ${plural(e.documents.length, "source")}</h3>
             ${e.documents.slice(0, 12).map(d => html`<a class="row line" href=${href("sources", d.id, { entity: e.id })}>
               <span class="grow name">${d.title}</span><span class="dim small num">${d.mentions}×</span></a>`)}

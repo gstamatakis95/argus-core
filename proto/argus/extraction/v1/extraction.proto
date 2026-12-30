@@ -40,6 +40,7 @@ message StartDiscoveryRequest {
   repeated string document_ids = 2;  // empty: all
   RunOptions options = 3;
   argus.common.v1.Author author = 4;
+  bool only_new = 5;  // leave out the documents that were read already
 }
 
 message StartPopulationRequest {
@@ -47,6 +48,7 @@ message StartPopulationRequest {
   repeated string document_ids = 2;
   RunOptions options = 3;
   argus.common.v1.Author author = 4;
+  bool only_new = 5;  // leave out the documents that were read already
 }
 
 message Run {
@@ -61,6 +63,9 @@ message Run {
   double spend_usd = 9;
   string error = 10;
   string registry_changeset_id = 11;
+  int32 statements_applied = 12;  // of the proposed ones, those that are live
+  int32 facts_flagged = 13;       // facts written with something to look at
+  string algorithm = 14;          // which method of discovery it used
 }
 
 message GetRunRequest { argus.common.v1.Scope scope = 1; string id = 2; }

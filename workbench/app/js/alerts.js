@@ -1,9 +1,12 @@
 // Change alerts: the alerts screen, the watch control, the count in the navigation and the strip on an entity page.
-import { html, useState, useEffect, useRef, api, act, bus, useData, useOutside, Loading, href, go, plural, when, toast, openSource, reviewer, EntityPicker, factHref, Empty } from "./ui.js"
+import { html, useState, useEffect, useRef, act, bus, useData, useOutside, Loading, href, go, plural, when, toast, openSource, EntityPicker, factHref, Empty, knowledgeCall, service } from "./ui.js"
 import { PageHead, askFirst, KeysButton, useKeys } from "./parts.js"
 import { useTeam, Avatar } from "./team.js"
 
-const BASE = "/ui/team/alerts"
+const call = service("argus.alerts.v1.AlertsService", { present: true })
+const setState = (id, state, more) => call("SetState", { id, state, ...more })
+const watchIt = (kind, id) => call("Watch", { watch: { target_kind: kind, target_id: id, scope: "all" } })
+const changeWatch = (id, body) => call("Watch", { watch: { id, ...body }, fields: Object.keys(body) })
 
 // ---- words and marks ------------------------------------------------------------------------------------
 const KIND = {
@@ -30,7 +33,6 @@ const day = iso => {
   const [y, m, d] = iso.slice(0, 10).split("-")
   return `${+d} ${MONTH[+m - 1]} ${y}`
 }
-const who = () => ({ reviewer: reviewer() })
 
 // ---- one small store: my open and unread alerts, polled ---------------------------------------------------
 const store = { open: 0, unread: 0, known: null }
@@ -38,7 +40,7 @@ let pulling = false, soon
 function pull() {
   if (pulling || document.hidden) return
   pulling = true
-  api(`${BASE}/count`).then(c => {
+  call("Count").then(c => {
     const ids = c.latest.map(a => a.id)
     const fresh = store.known ? c.latest.filter(a => !store.known.has(a.id)) : []
     store.known = new Set([...(store.known || []), ...ids])
@@ -95,7 +97,7 @@ function ScopeForm({ info, watch, onSave }) {
 }
 
 export function WatchButton({ kind, id, label, sm }) {
-  const state = useData(() => api(`${BASE}/watching`, { params: { kind, id } }), [kind, id])
+  const state = useData(() => call("Watching", { kind, id }), [kind, id])
   const [open, setOpen] = useState(false)
   const ref = useRef()
   useOutside(ref, open, () => setOpen(false))
@@ -103,13 +105,13 @@ export function WatchButton({ kind, id, label, sm }) {
   if (!d) return null
   const w = d.watch, rich = kind === "entity" || kind === "class"
   const begin = async () => {
-    const r = await act(() => api(`${BASE}/watches`, { method: "POST", body: { kind, id, scope: "all" } }), `Watching ${label || "this"}. You will be told when it changes.`)
+    const r = await act(() => watchIt(kind, id), `Watching ${label || "this"}. You will be told when it changes.`)
     if (r && rich) setOpen(true)
   }
-  const save = body => act(() => api(`${BASE}/watches/${w.id}`, { method: "PATCH", body }))
+  const save = body => act(() => changeWatch(w.id, body))
   const stop = () => {
     setOpen(false)
-    act(() => api(`${BASE}/watches/${w.id}`, { method: "DELETE" }), `Stopped watching ${label || "this"}`)
+    act(() => call("Unwatch", { id: w.id }), `Stopped watching ${label || "this"}`)
   }
   return html`<span class="menu-wrap watch-wrap" ref=${ref}>
     <button class="btn ${sm ? "sm" : ""} watch ${w ? "on" : ""}" aria-pressed=${!!w} aria-expanded=${open} title=${w ? "You are told when this changes. Click to change what you hear about." : "Be told when this changes"}
@@ -173,7 +175,7 @@ function Proof({ a }) {
 function Extend({ a, onClose }) {
   const [mode, setMode] = useState("open"), [until, setUntil] = useState("")
   const min = new Date(Date.now() + 864e5).toISOString().slice(0, 10)
-  const save = () => act(() => api(`${BASE}/${a.id}/extend`, { method: "POST", body: { valid_to: mode === "open" ? null : until } }),
+  const save = () => act(() => call("Extend", { id: a.id, valid_to: mode === "open" ? "" : until }),
     mode === "open" ? "Kept as current, with no end date" : `Kept as current until ${day(until)}`).then(r => r && onClose())
   return html`<div class="extend" onClick=${e => e.stopPropagation()}>
     <label><input type="radio" name="ext-${a.id}" checked=${mode === "open"} onChange=${() => setMode("open")}/>It has no end date</label>
@@ -191,12 +193,12 @@ function AlertCard({ a, current, onSelect, canEdit }) {
   const ref = useRef()
   useEffect(() => { if (current && ref.current) ref.current.scrollIntoView({ block: "nearest", behavior: "smooth" }) }, [current])
   const p = a.payload, ent = p.entity, done = a.state === "done"
-  const read = () => !a.read && api(`${BASE}/read`, { method: "POST", body: { ids: [a.id] } }).then(() => bus.emit("changed"), () => {})
-  const setState = (state, say) => act(() => api(`${BASE}/${a.id}/state`, { method: "POST", body: { state } }), say)
-  const snooze = days => act(() => api(`${BASE}/${a.id}/snooze`, { method: "POST", body: { days } }), days ? `Hidden for ${plural(days, "day")}` : "Back in your alerts")
+  const read = () => !a.read && call("MarkRead", { ids: [a.id] }).then(() => bus.emit("changed"), () => {})
+  const settle = (state, say) => act(() => setState(a.id, state), say)
+  const snooze = days => act(() => setState(a.id, "snoozed", { snooze_days: days }), days ? `Hidden for ${plural(days, "day")}` : "Back in your alerts")
   const undo = () => act(async () => {
-    await api(`/contradictions/${p.link_id}/undo`, { method: "POST", body: who() })
-    return api(`${BASE}/${a.id}/state`, { method: "POST", body: { state: "done" } })
+    await knowledgeCall("UndoContradiction", { id: p.link_id })
+    return setState(a.id, "done")
   },
     "The fact is current again and the agents will not end it a second time.")
   const ending = ["expired", "expiring", "ended"].includes(a.event)
@@ -223,8 +225,8 @@ function AlertCard({ a, current, onSelect, canEdit }) {
         <span class="grow"></span>
         ${a.snoozed ? html`<button class="btn sm quiet" onClick=${() => snooze(0)}>Wake up</button>`
           : !done && html`<button class="btn sm quiet" title="Hide until tomorrow (s)" onClick=${() => snooze(1)}>Snooze</button>`}
-        ${done ? html`<button class="btn sm quiet" onClick=${() => setState("open", "Back in your alerts")}>Reopen</button>`
-          : html`<button class="btn sm done-btn" title="Done (e)" onClick=${() => setState("done", "Done")}><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6.4l2.6 2.6L10 3.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Done</button>`}
+        ${done ? html`<button class="btn sm quiet" onClick=${() => settle("open", "Back in your alerts")}>Reopen</button>`
+          : html`<button class="btn sm done-btn" title="Done (e)" onClick=${() => settle("done", "Done")}><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6.4l2.6 2.6L10 3.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Done</button>`}
       </footer>`}
     </div>
   </article>`
@@ -232,10 +234,10 @@ function AlertCard({ a, current, onSelect, canEdit }) {
 
 // ---- right column: what I watch, and what else I am told about --------------------------------------------
 function Watching() {
-  const state = useData(() => api(`${BASE}/watches`), [])
+  const state = useData(() => call("ListWatches").then(r => r.watches), [])
   const [adding, setAdding] = useState(0)
-  const patch = (w, body) => act(() => api(`${BASE}/watches/${w.id}`, { method: "PATCH", body }))
-  const add = e => act(() => api(`${BASE}/watches`, { method: "POST", body: { kind: "entity", id: e.id, scope: "all" } }), `Watching ${e.name}`).then(() => setAdding(n => n + 1))
+  const patch = (w, body) => act(() => changeWatch(w.id, body))
+  const add = e => act(() => watchIt("entity", e.id), `Watching ${e.name}`).then(() => setAdding(n => n + 1))
   return html`<section class="watching"><h2>Watching</h2>
     <${Loading} state=${state}>${list => html`<div>
       ${list.length ? html`<ul class="watch-list">${list.map(w => html`<li>
@@ -243,7 +245,7 @@ function Watching() {
           <span class="grow"><a class="name" href=${w.link}>${w.label}</a><small>${w.target_kind === "entity" ? w.hint || "entity" : w.target_kind === "class" ? "every entity of this class" : w.target_kind}${w.alerts ? `, ${plural(w.alerts, "alert")} so far` : ""}</small></span>
           ${(w.target_kind === "entity" || w.target_kind === "class") && html`<select class="field scope" aria-label="What to be told about ${w.label}" value=${w.scope} onChange=${e => patch(w, { scope: e.target.value, properties: w.properties })}>
             <option value="all">Every change</option><option value="key">Key details</option>${w.scope === "custom" && html`<option value="custom">${plural(w.properties.length, "detail")}</option>`}</select>`}
-          <button class="x" aria-label="Stop watching ${w.label}" title="Stop watching" onClick=${() => act(() => api(`${BASE}/watches/${w.id}`, { method: "DELETE" }), `Stopped watching ${w.label}`)}>×</button></li>`)}</ul>`
+          <button class="x" aria-label="Stop watching ${w.label}" title="Stop watching" onClick=${() => act(() => call("Unwatch", { id: w.id }), `Stopped watching ${w.label}`)}>×</button></li>`)}</ul>`
         : html`<p class="help">You are not watching anything yet. Watch a customer, a product or any other entity and you are told when a detail about it changes.</p>`}
       <div class="watch-add" key=${adding}><${EntityPicker} placeholder="Watch another entity" onPick=${add}/></div>
       <p class="help">Open a class, a property or a single fact to watch that instead.</p></div>`}<//>
@@ -251,8 +253,8 @@ function Watching() {
 }
 
 function Prefs() {
-  const state = useData(() => api(`${BASE}/prefs`), [])
-  const set = body => act(() => api(`${BASE}/prefs`, { method: "PUT", body }))
+  const state = useData(() => call("GetPrefs"), [])
+  const set = body => act(() => call("PutPrefs", body))
   return html`<section class="prefs"><h2>Also tell me</h2>
     <${Loading} state=${state}>${p => html`<div>
       <label><input type="checkbox" checked=${p.reviewed} onChange=${e => set({ reviewed: e.target.checked })}/><span>When a fact I confirmed or edited stops being true</span></label>
@@ -272,37 +274,37 @@ const bucket = iso => {
 export function AlertsView({ id, query }) {
   const t = useTeam()
   const kind = query.kind || "", stateQ = id ? "all" : query.state || "open"
-  const state = useData(() => api(BASE, { params: { kind, state: stateQ } }), [kind, stateQ, t.me && t.me.name])
+  const state = useData(() => call("ListAlerts", { kind, state: stateQ }), [kind, stateQ, t.me && t.me.name])
   const [cur, setCur] = useState(id || null)
   const [busy, setBusy] = useState(false)
   useEffect(() => bus.on("alerts", state.reload), [state.reload])
   useEffect(() => {
     if (id) {
       setCur(id)
-      api(`${BASE}/read`, { method: "POST", body: { ids: [id] } }).then(() => bus.emit("changed"), () => {})
+      call("MarkRead", { ids: [id] }).then(() => bus.emit("changed"), () => {})
     }
   }, [id])
   const set = patch => go("alerts", null, { kind, state: stateQ === "open" || id ? "" : stateQ, ...patch })
-  const d = state.data, items = d ? d.items : []
+  const d = state.data, items = d ? d.alerts : []
   const canEdit = !t.me || !t.me.member || t.me.can.curate
   const at = items.findIndex(a => a.id === cur), picked = items[at]
   const move = d => items.length && setCur(items[Math.max(0, Math.min(items.length - 1, at < 0 ? 0 : at + d))].id)
-  const settle = (path, body, done) => {
+  const settle = (state, more, done) => {
     if (!picked || picked.state === "done") return
     const next = items[at + 1] || items[at - 1]
-    act(() => api(`${BASE}/${picked.id}/${path}`, { method: "POST", body }), done)
+    act(() => setState(picked.id, state, more), done)
     setCur(next ? next.id : null)
   }
   useKeys([
     [["j", "ArrowDown"], "Next alert", () => move(1)],
     [["k", "ArrowUp"], "Alert before", () => move(-1)],
-    [["e"], "Mark as done", () => settle("state", { state: "done" }, "Done")],
-    [["s"], "Hide until tomorrow", () => settle("snooze", { days: 1 }, "Hidden until tomorrow")],
+    [["e"], "Mark as done", () => settle("done", null, "Done")],
+    [["s"], "Hide until tomorrow", () => settle("snoozed", { snooze_days: 1 }, "Hidden until tomorrow")],
     [["o"], "Open the entity", () => picked?.payload.entity && go("entities", picked.payload.entity.id)],
   ])
   const check = async () => {
     setBusy(true)
-    const r = await act(() => api(`${BASE}/scan`, { method: "POST" }), r => r.alerts ? `${plural(r.alerts, "new alert")}` : "Nothing new since the last check")
+    const r = await act(() => call("Scan"), r => r.alerts ? `${plural(r.alerts, "new alert")}` : "Nothing new since the last check")
     setBusy(false)
     return r
   }
@@ -315,8 +317,8 @@ export function AlertsView({ id, query }) {
   const c = d ? d.counts : null
   return html`<div class="alerts-page">
     <${PageHead} title="Alerts" lede="What changed in the things you rely on: facts that a newer source contradicts, facts that ended, and changes to anything you watch.">
-      ${c && c.unread > 0 && html`<button class="btn" onClick=${() => act(() => api(`${BASE}/read`, { method: "POST", body: {} }))}>Mark all read</button>`}
-      ${c && c.open.all > 0 && stateQ === "open" && html`<button class="btn" onClick=${async () => await askFirst(`Mark ${plural(items.length, "alert")} as done?`, "They move to Done, for you only.", "Mark as done", false) && act(() => api(`${BASE}/done`, { method: "POST", body: { ids: items.map(a => a.id) } }), "All done")}>Mark these done</button>`}
+      ${c && c.unread > 0 && html`<button class="btn" onClick=${() => act(() => call("MarkRead"))}>Mark all read</button>`}
+      ${c && c.open.all > 0 && stateQ === "open" && html`<button class="btn" onClick=${async () => await askFirst(`Mark ${plural(items.length, "alert")} as done?`, "They move to Done, for you only.", "Mark as done", false) && act(() => call("DoneAll", { ids: items.map(a => a.id) }), "All done")}>Mark these done</button>`}
       <button class="btn" disabled=${busy} onClick=${check}>${busy ? "Checking" : "Check now"}</button><//>
     ${d && !d.member && html`<p class="panel notice">${t.me && t.me.setup ? html`Alerts are sent to people on the team. <a class="link" href=${href("people")}>Add the people who curate this ontology</a> first.`
       : "Choose who you are at the bottom left. Alerts are sent to a person on the team."}</p>`}
@@ -340,11 +342,11 @@ export function AlertsView({ id, query }) {
 
 // ---- on an entity page: what changed here that I have not dealt with ------------------------------------------
 export function EntityAlerts({ entityId }) {
-  const state = useData(() => api(BASE, { params: { entity_id: entityId, state: "open" } }), [entityId])
+  const state = useData(() => call("ListAlerts", { entity_id: entityId, state: "open" }), [entityId])
   useEffect(() => bus.on("alerts", state.reload), [state.reload])
-  const items = state.data ? state.data.items : []
+  const items = state.data ? state.data.alerts : []
   if (!items.length) return null
-  const done = a => act(() => api(`${BASE}/${a.id}/state`, { method: "POST", body: { state: "done" } }), "Done")
+  const done = a => act(() => setState(a.id, "done"), "Done")
   return html`<div class="alert-strip" role="region" aria-label="Alerts about this entity">
     <h3>${plural(items.length, "open alert")} about this entity<a class="link small" href=${href("alerts")}>See all alerts</a></h3>
     ${items.slice(0, 4).map(a => html`<div class="k-${a.kind}"><span class="kdot k-${a.kind}"><${KindIcon} kind=${a.kind} size=${13}/></span>

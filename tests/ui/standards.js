@@ -11,7 +11,7 @@ const fs = require("fs")
 
 const base = process.argv[2] || "http://127.0.0.1:8767"
 const shots = process.argv[3]
-const get = async p => (await fetch(base + p, { headers: { "x-onto-sync": "now" } })).json()
+const rpc = require("./lib/calls.js")(base)
 let failed = 0
 const check = (name, ok, detail = "") => {
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : " " + detail}`)
@@ -33,14 +33,14 @@ async function main() {
       await page.screenshot({ path: `${shots}/${name}.png` })
     }
   }
-  const view = async () => (await fetch(base + "/argus.align.v1.AlignService/View", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })).json()
+  const view = () => rpc("AlignService/View")
   const slot = async (label, vocab, kind = "class") => (await view()).elements.find(e => e.label === label && e.kind === kind).slots[vocab]
   const row = label => page.locator(".al-row", { has: page.locator(".el b", { hasText: new RegExp(`^${label}$`) }) }).first()
 
   // people are known in the demo: act as a steward so writes are allowed
   await page.goto(base + "/")
   await page.evaluate(() => localStorage.setItem("argus.reviewer", "Dana Okafor"))
-  const team = await get("/ui/team/members").catch(() => [])
+  const team = (await rpc("TeamService/ListMembers")).items
   const steward = (Array.isArray(team) ? team : team.members || []).find(m => ["Steward", "Admin"].includes(m.role))
   if (steward) await page.evaluate(n => localStorage.setItem("argus.reviewer", n), steward.name)
 

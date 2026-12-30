@@ -1,7 +1,7 @@
 // Clusters: documents that belong together. A topic holds documents about the same thing, and its patterns hold
 // documents with the same wording that differ in a few places. The settings change only this view. Pinning a cluster
 // keeps it in the graph, where new documents that fit are added to it.
-import { html, api, useState, useEffect, act, toast, can, useData, Loading, Pager, href, go, goQuietly, useWhile, plural, when, Empty, openSource } from "./ui.js"
+import { html, useState, useEffect, act, toast, can, useData, Loading, Pager, href, go, goQuietly, useWhile, plural, when, Empty, openSource, setAlgorithm } from "./ui.js"
 import { PageHead, askFirst } from "./parts.js"
 import { call, author, viewOf, settings, PinForm, MEASURES, number, wordsOf, titleOf, wordOf, given, pinnable, into, outOf, enterable } from "./clusterparts.js"
 import { Pictures, Words, Example, OwnPictures, Scale } from "./clusterpictures.js"
@@ -36,7 +36,7 @@ function Names({ d }) {
   const [saving, setSaving] = useState(false)
   const choose = async name => {
     setSaving(true)
-    await act(() => api("/ui/settings", { method: "PUT", body: { merge: true, settings: { algorithms: { cluster_names: { name } } } } }),
+    await act(() => setAlgorithm("cluster_names", name),
       name === "model" ? "A language model names the topics from now on. The groups stay as they are." : "Topics are named by their telling words again.")
     setSaving(false)
   }

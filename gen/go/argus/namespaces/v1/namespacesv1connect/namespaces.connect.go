@@ -13,6 +13,7 @@ import (
 	context "context"
 	errors "errors"
 	v1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/namespaces/v1"
+	structpb "google.golang.org/protobuf/types/known/structpb"
 	http "net/http"
 	strings "strings"
 )
@@ -44,6 +45,15 @@ const (
 	NamespacesServiceCreateProcedure = "/argus.namespaces.v1.NamespacesService/Create"
 	// NamespacesServiceCloneProcedure is the fully-qualified name of the NamespacesService's Clone RPC.
 	NamespacesServiceCloneProcedure = "/argus.namespaces.v1.NamespacesService/Clone"
+	// NamespacesServiceListSamplesProcedure is the fully-qualified name of the NamespacesService's
+	// ListSamples RPC.
+	NamespacesServiceListSamplesProcedure = "/argus.namespaces.v1.NamespacesService/ListSamples"
+	// NamespacesServiceLoadSampleProcedure is the fully-qualified name of the NamespacesService's
+	// LoadSample RPC.
+	NamespacesServiceLoadSampleProcedure = "/argus.namespaces.v1.NamespacesService/LoadSample"
+	// NamespacesServiceRemoveSampleProcedure is the fully-qualified name of the NamespacesService's
+	// RemoveSample RPC.
+	NamespacesServiceRemoveSampleProcedure = "/argus.namespaces.v1.NamespacesService/RemoveSample"
 )
 
 // NamespacesServiceClient is a client for the argus.namespaces.v1.NamespacesService service.
@@ -51,10 +61,14 @@ type NamespacesServiceClient interface {
 	// List lists the namespaces of the caller's tenant, oldest first.
 	List(context.Context, *connect.Request[v1.ListRequest]) (*connect.Response[v1.ListResponse], error)
 	// Create adds an empty namespace. A name that exists is left as it is.
-	Create(context.Context, *connect.Request[v1.CreateRequest]) (*connect.Response[v1.Namespace], error)
+	Create(context.Context, *connect.Request[v1.CreateRequest]) (*connect.Response[v1.ListResponse], error)
 	// Clone starts copying the scope's namespace into every target and returns at once. All targets are accepted or none.
 	// Poll List until each is ready.
-	Clone(context.Context, *connect.Request[v1.CloneRequest]) (*connect.Response[v1.CloneResponse], error)
+	Clone(context.Context, *connect.Request[v1.CloneRequest]) (*connect.Response[v1.ListResponse], error)
+	// The samples. LoadSample fills a namespace of its own, RemoveSample deletes the scope's namespace, which must be one.
+	ListSamples(context.Context, *connect.Request[v1.ListSamplesRequest]) (*connect.Response[structpb.Struct], error)
+	LoadSample(context.Context, *connect.Request[v1.LoadSampleRequest]) (*connect.Response[structpb.Struct], error)
+	RemoveSample(context.Context, *connect.Request[v1.RemoveSampleRequest]) (*connect.Response[structpb.Struct], error)
 }
 
 // NewNamespacesServiceClient constructs a client for the argus.namespaces.v1.NamespacesService
@@ -74,16 +88,34 @@ func NewNamespacesServiceClient(httpClient connect.HTTPClient, baseURL string, o
 			connect.WithSchema(namespacesServiceMethods.ByName("List")),
 			connect.WithClientOptions(opts...),
 		),
-		create: connect.NewClient[v1.CreateRequest, v1.Namespace](
+		create: connect.NewClient[v1.CreateRequest, v1.ListResponse](
 			httpClient,
 			baseURL+NamespacesServiceCreateProcedure,
 			connect.WithSchema(namespacesServiceMethods.ByName("Create")),
 			connect.WithClientOptions(opts...),
 		),
-		clone: connect.NewClient[v1.CloneRequest, v1.CloneResponse](
+		clone: connect.NewClient[v1.CloneRequest, v1.ListResponse](
 			httpClient,
 			baseURL+NamespacesServiceCloneProcedure,
 			connect.WithSchema(namespacesServiceMethods.ByName("Clone")),
+			connect.WithClientOptions(opts...),
+		),
+		listSamples: connect.NewClient[v1.ListSamplesRequest, structpb.Struct](
+			httpClient,
+			baseURL+NamespacesServiceListSamplesProcedure,
+			connect.WithSchema(namespacesServiceMethods.ByName("ListSamples")),
+			connect.WithClientOptions(opts...),
+		),
+		loadSample: connect.NewClient[v1.LoadSampleRequest, structpb.Struct](
+			httpClient,
+			baseURL+NamespacesServiceLoadSampleProcedure,
+			connect.WithSchema(namespacesServiceMethods.ByName("LoadSample")),
+			connect.WithClientOptions(opts...),
+		),
+		removeSample: connect.NewClient[v1.RemoveSampleRequest, structpb.Struct](
+			httpClient,
+			baseURL+NamespacesServiceRemoveSampleProcedure,
+			connect.WithSchema(namespacesServiceMethods.ByName("RemoveSample")),
 			connect.WithClientOptions(opts...),
 		),
 	}
@@ -91,9 +123,12 @@ func NewNamespacesServiceClient(httpClient connect.HTTPClient, baseURL string, o
 
 // namespacesServiceClient implements NamespacesServiceClient.
 type namespacesServiceClient struct {
-	list   *connect.Client[v1.ListRequest, v1.ListResponse]
-	create *connect.Client[v1.CreateRequest, v1.Namespace]
-	clone  *connect.Client[v1.CloneRequest, v1.CloneResponse]
+	list         *connect.Client[v1.ListRequest, v1.ListResponse]
+	create       *connect.Client[v1.CreateRequest, v1.ListResponse]
+	clone        *connect.Client[v1.CloneRequest, v1.ListResponse]
+	listSamples  *connect.Client[v1.ListSamplesRequest, structpb.Struct]
+	loadSample   *connect.Client[v1.LoadSampleRequest, structpb.Struct]
+	removeSample *connect.Client[v1.RemoveSampleRequest, structpb.Struct]
 }
 
 // List calls argus.namespaces.v1.NamespacesService.List.
@@ -102,13 +137,28 @@ func (c *namespacesServiceClient) List(ctx context.Context, req *connect.Request
 }
 
 // Create calls argus.namespaces.v1.NamespacesService.Create.
-func (c *namespacesServiceClient) Create(ctx context.Context, req *connect.Request[v1.CreateRequest]) (*connect.Response[v1.Namespace], error) {
+func (c *namespacesServiceClient) Create(ctx context.Context, req *connect.Request[v1.CreateRequest]) (*connect.Response[v1.ListResponse], error) {
 	return c.create.CallUnary(ctx, req)
 }
 
 // Clone calls argus.namespaces.v1.NamespacesService.Clone.
-func (c *namespacesServiceClient) Clone(ctx context.Context, req *connect.Request[v1.CloneRequest]) (*connect.Response[v1.CloneResponse], error) {
+func (c *namespacesServiceClient) Clone(ctx context.Context, req *connect.Request[v1.CloneRequest]) (*connect.Response[v1.ListResponse], error) {
 	return c.clone.CallUnary(ctx, req)
+}
+
+// ListSamples calls argus.namespaces.v1.NamespacesService.ListSamples.
+func (c *namespacesServiceClient) ListSamples(ctx context.Context, req *connect.Request[v1.ListSamplesRequest]) (*connect.Response[structpb.Struct], error) {
+	return c.listSamples.CallUnary(ctx, req)
+}
+
+// LoadSample calls argus.namespaces.v1.NamespacesService.LoadSample.
+func (c *namespacesServiceClient) LoadSample(ctx context.Context, req *connect.Request[v1.LoadSampleRequest]) (*connect.Response[structpb.Struct], error) {
+	return c.loadSample.CallUnary(ctx, req)
+}
+
+// RemoveSample calls argus.namespaces.v1.NamespacesService.RemoveSample.
+func (c *namespacesServiceClient) RemoveSample(ctx context.Context, req *connect.Request[v1.RemoveSampleRequest]) (*connect.Response[structpb.Struct], error) {
+	return c.removeSample.CallUnary(ctx, req)
 }
 
 // NamespacesServiceHandler is an implementation of the argus.namespaces.v1.NamespacesService
@@ -117,10 +167,14 @@ type NamespacesServiceHandler interface {
 	// List lists the namespaces of the caller's tenant, oldest first.
 	List(context.Context, *connect.Request[v1.ListRequest]) (*connect.Response[v1.ListResponse], error)
 	// Create adds an empty namespace. A name that exists is left as it is.
-	Create(context.Context, *connect.Request[v1.CreateRequest]) (*connect.Response[v1.Namespace], error)
+	Create(context.Context, *connect.Request[v1.CreateRequest]) (*connect.Response[v1.ListResponse], error)
 	// Clone starts copying the scope's namespace into every target and returns at once. All targets are accepted or none.
 	// Poll List until each is ready.
-	Clone(context.Context, *connect.Request[v1.CloneRequest]) (*connect.Response[v1.CloneResponse], error)
+	Clone(context.Context, *connect.Request[v1.CloneRequest]) (*connect.Response[v1.ListResponse], error)
+	// The samples. LoadSample fills a namespace of its own, RemoveSample deletes the scope's namespace, which must be one.
+	ListSamples(context.Context, *connect.Request[v1.ListSamplesRequest]) (*connect.Response[structpb.Struct], error)
+	LoadSample(context.Context, *connect.Request[v1.LoadSampleRequest]) (*connect.Response[structpb.Struct], error)
+	RemoveSample(context.Context, *connect.Request[v1.RemoveSampleRequest]) (*connect.Response[structpb.Struct], error)
 }
 
 // NewNamespacesServiceHandler builds an HTTP handler from the service implementation. It returns
@@ -148,6 +202,24 @@ func NewNamespacesServiceHandler(svc NamespacesServiceHandler, opts ...connect.H
 		connect.WithSchema(namespacesServiceMethods.ByName("Clone")),
 		connect.WithHandlerOptions(opts...),
 	)
+	namespacesServiceListSamplesHandler := connect.NewUnaryHandler(
+		NamespacesServiceListSamplesProcedure,
+		svc.ListSamples,
+		connect.WithSchema(namespacesServiceMethods.ByName("ListSamples")),
+		connect.WithHandlerOptions(opts...),
+	)
+	namespacesServiceLoadSampleHandler := connect.NewUnaryHandler(
+		NamespacesServiceLoadSampleProcedure,
+		svc.LoadSample,
+		connect.WithSchema(namespacesServiceMethods.ByName("LoadSample")),
+		connect.WithHandlerOptions(opts...),
+	)
+	namespacesServiceRemoveSampleHandler := connect.NewUnaryHandler(
+		NamespacesServiceRemoveSampleProcedure,
+		svc.RemoveSample,
+		connect.WithSchema(namespacesServiceMethods.ByName("RemoveSample")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/argus.namespaces.v1.NamespacesService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case NamespacesServiceListProcedure:
@@ -156,6 +228,12 @@ func NewNamespacesServiceHandler(svc NamespacesServiceHandler, opts ...connect.H
 			namespacesServiceCreateHandler.ServeHTTP(w, r)
 		case NamespacesServiceCloneProcedure:
 			namespacesServiceCloneHandler.ServeHTTP(w, r)
+		case NamespacesServiceListSamplesProcedure:
+			namespacesServiceListSamplesHandler.ServeHTTP(w, r)
+		case NamespacesServiceLoadSampleProcedure:
+			namespacesServiceLoadSampleHandler.ServeHTTP(w, r)
+		case NamespacesServiceRemoveSampleProcedure:
+			namespacesServiceRemoveSampleHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -169,10 +247,22 @@ func (UnimplementedNamespacesServiceHandler) List(context.Context, *connect.Requ
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.namespaces.v1.NamespacesService.List is not implemented"))
 }
 
-func (UnimplementedNamespacesServiceHandler) Create(context.Context, *connect.Request[v1.CreateRequest]) (*connect.Response[v1.Namespace], error) {
+func (UnimplementedNamespacesServiceHandler) Create(context.Context, *connect.Request[v1.CreateRequest]) (*connect.Response[v1.ListResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.namespaces.v1.NamespacesService.Create is not implemented"))
 }
 
-func (UnimplementedNamespacesServiceHandler) Clone(context.Context, *connect.Request[v1.CloneRequest]) (*connect.Response[v1.CloneResponse], error) {
+func (UnimplementedNamespacesServiceHandler) Clone(context.Context, *connect.Request[v1.CloneRequest]) (*connect.Response[v1.ListResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.namespaces.v1.NamespacesService.Clone is not implemented"))
+}
+
+func (UnimplementedNamespacesServiceHandler) ListSamples(context.Context, *connect.Request[v1.ListSamplesRequest]) (*connect.Response[structpb.Struct], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.namespaces.v1.NamespacesService.ListSamples is not implemented"))
+}
+
+func (UnimplementedNamespacesServiceHandler) LoadSample(context.Context, *connect.Request[v1.LoadSampleRequest]) (*connect.Response[structpb.Struct], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.namespaces.v1.NamespacesService.LoadSample is not implemented"))
+}
+
+func (UnimplementedNamespacesServiceHandler) RemoveSample(context.Context, *connect.Request[v1.RemoveSampleRequest]) (*connect.Response[structpb.Struct], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.namespaces.v1.NamespacesService.RemoveSample is not implemented"))
 }

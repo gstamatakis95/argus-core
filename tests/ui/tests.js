@@ -16,10 +16,10 @@ const check = (name, ok, detail = "") => {
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : " " + detail}`)
   if (!ok) failed++
 }
-const get = async p => (await fetch(base + p)).json()
+const rpc = require("./lib/calls.js")(base)
 
 async function main() {
-  const facts = (await get("/ui/facts?limit=400")).items.filter(f => f.state === "committed" && f.assertion_status === "asserted" && f.subject && f.property.label === "subscribes to")
+  const facts = (await rpc("KnowledgeService/ListFacts", { limit: 400 })).items.filter(f => f.state === "committed" && f.assertion_status === "asserted" && f.subject && f.property.label === "subscribes to")
   const plan = facts[0], question = `Which plan does ${plan.subject.name} subscribe to?`
 
   const browser = await chromium.launch()
@@ -115,8 +115,7 @@ async function main() {
   // ---- a change, and the second run ----
   const plans = [...new Set(facts.map(f => f.object.name))], other = facts.find(f => f.object.name !== plan.object.name && plans.includes(f.object.name)).object
   for (const f of facts.filter(f => f.subject.id === plan.subject.id)) {
-    const res = await fetch(`${base}/ui/facts/${f.id}/edit`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ edit: { object_id: other.id }, reason: "wrong plan", reviewer: "Dana Okafor" }) })
-    if (!res.ok) console.log("the fact was not changed:", res.status, await res.text())
+    await rpc("KnowledgeService/EditFact", { id: f.id, edit: { object_id: other.id }, reason: "wrong plan" }, "Dana Okafor")
   }
   await page.locator(".crumbs + h1").waitFor()
   await run()

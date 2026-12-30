@@ -15,6 +15,7 @@ import (
 	v1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	structpb "google.golang.org/protobuf/types/known/structpb"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	sync "sync"
@@ -658,14 +659,20 @@ func (x *ParseResponse) GetWarnings() []string {
 	return nil
 }
 
-// With document.metadata["format"] set to text (plain or Markdown), transcript_json, vtt, srt, transcript_text,
-// confluence_storage or json (one record), the body is parsed in that format (title and the other metadata are kept). Without it the body
-// and blocks are stored as given. Either way PII is redacted, and the same text under the same source_ref is the same
-// document.
+// A document as text. With a format (text, which may be Markdown, transcript_text, transcript_json, vtt, srt,
+// confluence_storage or json, which is one record) content is parsed. It may be JSON itself, though only a text keeps
+// the order of the fields. Without a format content is kept as it is, with the kind and the blocks given. ref is the
+// caller's own stable id of the source, and the same ref again is a new revision. Either way PII is redacted.
 type PutDocumentRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
-	Document      *Document              `protobuf:"bytes,2,opt,name=document,proto3" json:"document,omitempty"`
+	Format        string                 `protobuf:"bytes,2,opt,name=format,proto3" json:"format,omitempty"`
+	Content       *structpb.Value        `protobuf:"bytes,3,opt,name=content,proto3" json:"content,omitempty"`
+	Ref           string                 `protobuf:"bytes,4,opt,name=ref,proto3" json:"ref,omitempty"`
+	Title         string                 `protobuf:"bytes,5,opt,name=title,proto3" json:"title,omitempty"`
+	Meta          *structpb.Struct       `protobuf:"bytes,6,opt,name=meta,proto3" json:"meta,omitempty"`
+	Kind          DocKind                `protobuf:"varint,7,opt,name=kind,proto3,enum=argus.ingest.v1.DocKind" json:"kind,omitempty"`
+	Blocks        []*Block               `protobuf:"bytes,8,rep,name=blocks,proto3" json:"blocks,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -707,11 +714,105 @@ func (x *PutDocumentRequest) GetScope() *v1.Scope {
 	return nil
 }
 
-func (x *PutDocumentRequest) GetDocument() *Document {
+func (x *PutDocumentRequest) GetFormat() string {
 	if x != nil {
-		return x.Document
+		return x.Format
+	}
+	return ""
+}
+
+func (x *PutDocumentRequest) GetContent() *structpb.Value {
+	if x != nil {
+		return x.Content
 	}
 	return nil
+}
+
+func (x *PutDocumentRequest) GetRef() string {
+	if x != nil {
+		return x.Ref
+	}
+	return ""
+}
+
+func (x *PutDocumentRequest) GetTitle() string {
+	if x != nil {
+		return x.Title
+	}
+	return ""
+}
+
+func (x *PutDocumentRequest) GetMeta() *structpb.Struct {
+	if x != nil {
+		return x.Meta
+	}
+	return nil
+}
+
+func (x *PutDocumentRequest) GetKind() DocKind {
+	if x != nil {
+		return x.Kind
+	}
+	return DocKind_DOC_KIND_UNSPECIFIED
+}
+
+func (x *PutDocumentRequest) GetBlocks() []*Block {
+	if x != nil {
+		return x.Blocks
+	}
+	return nil
+}
+
+type PutDocumentResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Revision      int32                  `protobuf:"varint,2,opt,name=revision,proto3" json:"revision,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PutDocumentResponse) Reset() {
+	*x = PutDocumentResponse{}
+	mi := &file_argus_ingest_v1_ingest_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PutDocumentResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PutDocumentResponse) ProtoMessage() {}
+
+func (x *PutDocumentResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_ingest_v1_ingest_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PutDocumentResponse.ProtoReflect.Descriptor instead.
+func (*PutDocumentResponse) Descriptor() ([]byte, []int) {
+	return file_argus_ingest_v1_ingest_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *PutDocumentResponse) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *PutDocumentResponse) GetRevision() int32 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
 }
 
 type GetDocumentRequest struct {
@@ -724,7 +825,7 @@ type GetDocumentRequest struct {
 
 func (x *GetDocumentRequest) Reset() {
 	*x = GetDocumentRequest{}
-	mi := &file_argus_ingest_v1_ingest_proto_msgTypes[8]
+	mi := &file_argus_ingest_v1_ingest_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -736,7 +837,7 @@ func (x *GetDocumentRequest) String() string {
 func (*GetDocumentRequest) ProtoMessage() {}
 
 func (x *GetDocumentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_ingest_v1_ingest_proto_msgTypes[8]
+	mi := &file_argus_ingest_v1_ingest_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -749,7 +850,7 @@ func (x *GetDocumentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDocumentRequest.ProtoReflect.Descriptor instead.
 func (*GetDocumentRequest) Descriptor() ([]byte, []int) {
-	return file_argus_ingest_v1_ingest_proto_rawDescGZIP(), []int{8}
+	return file_argus_ingest_v1_ingest_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *GetDocumentRequest) GetScope() *v1.Scope {
@@ -766,126 +867,6 @@ func (x *GetDocumentRequest) GetId() string {
 	return ""
 }
 
-type ListDocumentsRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
-	Page          *v1.PageRequest        `protobuf:"bytes,2,opt,name=page,proto3" json:"page,omitempty"`
-	Query         string                 `protobuf:"bytes,3,opt,name=query,proto3" json:"query,omitempty"`                             // words in the title or body
-	SourceType    string                 `protobuf:"bytes,4,opt,name=source_type,json=sourceType,proto3" json:"source_type,omitempty"` // transcript or page
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ListDocumentsRequest) Reset() {
-	*x = ListDocumentsRequest{}
-	mi := &file_argus_ingest_v1_ingest_proto_msgTypes[9]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ListDocumentsRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ListDocumentsRequest) ProtoMessage() {}
-
-func (x *ListDocumentsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_ingest_v1_ingest_proto_msgTypes[9]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ListDocumentsRequest.ProtoReflect.Descriptor instead.
-func (*ListDocumentsRequest) Descriptor() ([]byte, []int) {
-	return file_argus_ingest_v1_ingest_proto_rawDescGZIP(), []int{9}
-}
-
-func (x *ListDocumentsRequest) GetScope() *v1.Scope {
-	if x != nil {
-		return x.Scope
-	}
-	return nil
-}
-
-func (x *ListDocumentsRequest) GetPage() *v1.PageRequest {
-	if x != nil {
-		return x.Page
-	}
-	return nil
-}
-
-func (x *ListDocumentsRequest) GetQuery() string {
-	if x != nil {
-		return x.Query
-	}
-	return ""
-}
-
-func (x *ListDocumentsRequest) GetSourceType() string {
-	if x != nil {
-		return x.SourceType
-	}
-	return ""
-}
-
-type ListDocumentsResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Documents     []*Document            `protobuf:"bytes,1,rep,name=documents,proto3" json:"documents,omitempty"`
-	Page          *v1.PageResponse       `protobuf:"bytes,2,opt,name=page,proto3" json:"page,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ListDocumentsResponse) Reset() {
-	*x = ListDocumentsResponse{}
-	mi := &file_argus_ingest_v1_ingest_proto_msgTypes[10]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ListDocumentsResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ListDocumentsResponse) ProtoMessage() {}
-
-func (x *ListDocumentsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_ingest_v1_ingest_proto_msgTypes[10]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ListDocumentsResponse.ProtoReflect.Descriptor instead.
-func (*ListDocumentsResponse) Descriptor() ([]byte, []int) {
-	return file_argus_ingest_v1_ingest_proto_rawDescGZIP(), []int{10}
-}
-
-func (x *ListDocumentsResponse) GetDocuments() []*Document {
-	if x != nil {
-		return x.Documents
-	}
-	return nil
-}
-
-func (x *ListDocumentsResponse) GetPage() *v1.PageResponse {
-	if x != nil {
-		return x.Page
-	}
-	return nil
-}
-
 type SearchRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
@@ -900,7 +881,7 @@ type SearchRequest struct {
 
 func (x *SearchRequest) Reset() {
 	*x = SearchRequest{}
-	mi := &file_argus_ingest_v1_ingest_proto_msgTypes[11]
+	mi := &file_argus_ingest_v1_ingest_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -912,7 +893,7 @@ func (x *SearchRequest) String() string {
 func (*SearchRequest) ProtoMessage() {}
 
 func (x *SearchRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_ingest_v1_ingest_proto_msgTypes[11]
+	mi := &file_argus_ingest_v1_ingest_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -925,7 +906,7 @@ func (x *SearchRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SearchRequest.ProtoReflect.Descriptor instead.
 func (*SearchRequest) Descriptor() ([]byte, []int) {
-	return file_argus_ingest_v1_ingest_proto_rawDescGZIP(), []int{11}
+	return file_argus_ingest_v1_ingest_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *SearchRequest) GetScope() *v1.Scope {
@@ -979,7 +960,7 @@ type SearchResponse struct {
 
 func (x *SearchResponse) Reset() {
 	*x = SearchResponse{}
-	mi := &file_argus_ingest_v1_ingest_proto_msgTypes[12]
+	mi := &file_argus_ingest_v1_ingest_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -991,7 +972,7 @@ func (x *SearchResponse) String() string {
 func (*SearchResponse) ProtoMessage() {}
 
 func (x *SearchResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_ingest_v1_ingest_proto_msgTypes[12]
+	mi := &file_argus_ingest_v1_ingest_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1004,7 +985,7 @@ func (x *SearchResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SearchResponse.ProtoReflect.Descriptor instead.
 func (*SearchResponse) Descriptor() ([]byte, []int) {
-	return file_argus_ingest_v1_ingest_proto_rawDescGZIP(), []int{12}
+	return file_argus_ingest_v1_ingest_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *SearchResponse) GetHits() []*SearchHit {
@@ -1026,7 +1007,7 @@ type SearchHit struct {
 
 func (x *SearchHit) Reset() {
 	*x = SearchHit{}
-	mi := &file_argus_ingest_v1_ingest_proto_msgTypes[13]
+	mi := &file_argus_ingest_v1_ingest_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1038,7 +1019,7 @@ func (x *SearchHit) String() string {
 func (*SearchHit) ProtoMessage() {}
 
 func (x *SearchHit) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_ingest_v1_ingest_proto_msgTypes[13]
+	mi := &file_argus_ingest_v1_ingest_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1051,7 +1032,7 @@ func (x *SearchHit) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SearchHit.ProtoReflect.Descriptor instead.
 func (*SearchHit) Descriptor() ([]byte, []int) {
-	return file_argus_ingest_v1_ingest_proto_rawDescGZIP(), []int{13}
+	return file_argus_ingest_v1_ingest_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *SearchHit) GetDocument() *Document {
@@ -1095,7 +1076,7 @@ type Passage struct {
 
 func (x *Passage) Reset() {
 	*x = Passage{}
-	mi := &file_argus_ingest_v1_ingest_proto_msgTypes[14]
+	mi := &file_argus_ingest_v1_ingest_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1107,7 +1088,7 @@ func (x *Passage) String() string {
 func (*Passage) ProtoMessage() {}
 
 func (x *Passage) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_ingest_v1_ingest_proto_msgTypes[14]
+	mi := &file_argus_ingest_v1_ingest_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1120,7 +1101,7 @@ func (x *Passage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Passage.ProtoReflect.Descriptor instead.
 func (*Passage) Descriptor() ([]byte, []int) {
-	return file_argus_ingest_v1_ingest_proto_rawDescGZIP(), []int{14}
+	return file_argus_ingest_v1_ingest_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *Passage) GetId() string {
@@ -1168,7 +1149,7 @@ type Placed struct {
 
 func (x *Placed) Reset() {
 	*x = Placed{}
-	mi := &file_argus_ingest_v1_ingest_proto_msgTypes[15]
+	mi := &file_argus_ingest_v1_ingest_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1180,7 +1161,7 @@ func (x *Placed) String() string {
 func (*Placed) ProtoMessage() {}
 
 func (x *Placed) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_ingest_v1_ingest_proto_msgTypes[15]
+	mi := &file_argus_ingest_v1_ingest_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1193,7 +1174,7 @@ func (x *Placed) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Placed.ProtoReflect.Descriptor instead.
 func (*Placed) Descriptor() ([]byte, []int) {
-	return file_argus_ingest_v1_ingest_proto_rawDescGZIP(), []int{15}
+	return file_argus_ingest_v1_ingest_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *Placed) GetScore() float64 {
@@ -1210,434 +1191,6 @@ func (x *Placed) GetRank() int32 {
 	return 0
 }
 
-type DeleteDocumentRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
-	Id            string                 `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
-	Author        *v1.Author             `protobuf:"bytes,3,opt,name=author,proto3" json:"author,omitempty"`
-	Purge         bool                   `protobuf:"varint,4,opt,name=purge,proto3" json:"purge,omitempty"` // also erase the stored text from the version log (irreversible)
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *DeleteDocumentRequest) Reset() {
-	*x = DeleteDocumentRequest{}
-	mi := &file_argus_ingest_v1_ingest_proto_msgTypes[16]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *DeleteDocumentRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*DeleteDocumentRequest) ProtoMessage() {}
-
-func (x *DeleteDocumentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_ingest_v1_ingest_proto_msgTypes[16]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use DeleteDocumentRequest.ProtoReflect.Descriptor instead.
-func (*DeleteDocumentRequest) Descriptor() ([]byte, []int) {
-	return file_argus_ingest_v1_ingest_proto_rawDescGZIP(), []int{16}
-}
-
-func (x *DeleteDocumentRequest) GetScope() *v1.Scope {
-	if x != nil {
-		return x.Scope
-	}
-	return nil
-}
-
-func (x *DeleteDocumentRequest) GetId() string {
-	if x != nil {
-		return x.Id
-	}
-	return ""
-}
-
-func (x *DeleteDocumentRequest) GetAuthor() *v1.Author {
-	if x != nil {
-		return x.Author
-	}
-	return nil
-}
-
-func (x *DeleteDocumentRequest) GetPurge() bool {
-	if x != nil {
-		return x.Purge
-	}
-	return false
-}
-
-type DeleteDocumentResponse struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	Documents      []string               `protobuf:"bytes,1,rep,name=documents,proto3" json:"documents,omitempty"` // every revision of the source
-	PurgedVersions *int32                 `protobuf:"varint,2,opt,name=purged_versions,json=purgedVersions,proto3,oneof" json:"purged_versions,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
-}
-
-func (x *DeleteDocumentResponse) Reset() {
-	*x = DeleteDocumentResponse{}
-	mi := &file_argus_ingest_v1_ingest_proto_msgTypes[17]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *DeleteDocumentResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*DeleteDocumentResponse) ProtoMessage() {}
-
-func (x *DeleteDocumentResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_ingest_v1_ingest_proto_msgTypes[17]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use DeleteDocumentResponse.ProtoReflect.Descriptor instead.
-func (*DeleteDocumentResponse) Descriptor() ([]byte, []int) {
-	return file_argus_ingest_v1_ingest_proto_rawDescGZIP(), []int{17}
-}
-
-func (x *DeleteDocumentResponse) GetDocuments() []string {
-	if x != nil {
-		return x.Documents
-	}
-	return nil
-}
-
-func (x *DeleteDocumentResponse) GetPurgedVersions() int32 {
-	if x != nil && x.PurgedVersions != nil {
-		return *x.PurgedVersions
-	}
-	return 0
-}
-
-type Upload struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Filename      string                 `protobuf:"bytes,2,opt,name=filename,proto3" json:"filename,omitempty"`
-	State         string                 `protobuf:"bytes,3,opt,name=state,proto3" json:"state,omitempty"` // queued, running, done, failed
-	Error         string                 `protobuf:"bytes,4,opt,name=error,proto3" json:"error,omitempty"`
-	DocumentId    string                 `protobuf:"bytes,5,opt,name=document_id,json=documentId,proto3" json:"document_id,omitempty"`
-	At            *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=at,proto3" json:"at,omitempty"`
-	Size          int64                  `protobuf:"varint,7,opt,name=size,proto3" json:"size,omitempty"`
-	Kind          string                 `protobuf:"bytes,8,opt,name=kind,proto3" json:"kind,omitempty"` // what a person calls the file: PDF, Word document, Slides, ...
-	By            string                 `protobuf:"bytes,9,opt,name=by,proto3" json:"by,omitempty"`
-	FinishedAt    *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=finished_at,json=finishedAt,proto3" json:"finished_at,omitempty"`
-	Stage         string                 `protobuf:"bytes,11,opt,name=stage,proto3" json:"stage,omitempty"` // queued, reading, done, failed
-	Title         string                 `protobuf:"bytes,12,opt,name=title,proto3" json:"title,omitempty"`
-	SourceType    string                 `protobuf:"bytes,13,opt,name=source_type,json=sourceType,proto3" json:"source_type,omitempty"`
-	Revision      *int32                 `protobuf:"varint,14,opt,name=revision,proto3,oneof" json:"revision,omitempty"`
-	Pages         *int32                 `protobuf:"varint,15,opt,name=pages,proto3,oneof" json:"pages,omitempty"`
-	Chars         *int32                 `protobuf:"varint,16,opt,name=chars,proto3,oneof" json:"chars,omitempty"`
-	Duplicate     bool                   `protobuf:"varint,17,opt,name=duplicate,proto3" json:"duplicate,omitempty"`   // the same text was stored before
-	Records       *int32                 `protobuf:"varint,18,opt,name=records,proto3,oneof" json:"records,omitempty"` // how many documents a file with several records became, with no document_id then
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *Upload) Reset() {
-	*x = Upload{}
-	mi := &file_argus_ingest_v1_ingest_proto_msgTypes[18]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *Upload) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*Upload) ProtoMessage() {}
-
-func (x *Upload) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_ingest_v1_ingest_proto_msgTypes[18]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use Upload.ProtoReflect.Descriptor instead.
-func (*Upload) Descriptor() ([]byte, []int) {
-	return file_argus_ingest_v1_ingest_proto_rawDescGZIP(), []int{18}
-}
-
-func (x *Upload) GetId() string {
-	if x != nil {
-		return x.Id
-	}
-	return ""
-}
-
-func (x *Upload) GetFilename() string {
-	if x != nil {
-		return x.Filename
-	}
-	return ""
-}
-
-func (x *Upload) GetState() string {
-	if x != nil {
-		return x.State
-	}
-	return ""
-}
-
-func (x *Upload) GetError() string {
-	if x != nil {
-		return x.Error
-	}
-	return ""
-}
-
-func (x *Upload) GetDocumentId() string {
-	if x != nil {
-		return x.DocumentId
-	}
-	return ""
-}
-
-func (x *Upload) GetAt() *timestamppb.Timestamp {
-	if x != nil {
-		return x.At
-	}
-	return nil
-}
-
-func (x *Upload) GetSize() int64 {
-	if x != nil {
-		return x.Size
-	}
-	return 0
-}
-
-func (x *Upload) GetKind() string {
-	if x != nil {
-		return x.Kind
-	}
-	return ""
-}
-
-func (x *Upload) GetBy() string {
-	if x != nil {
-		return x.By
-	}
-	return ""
-}
-
-func (x *Upload) GetFinishedAt() *timestamppb.Timestamp {
-	if x != nil {
-		return x.FinishedAt
-	}
-	return nil
-}
-
-func (x *Upload) GetStage() string {
-	if x != nil {
-		return x.Stage
-	}
-	return ""
-}
-
-func (x *Upload) GetTitle() string {
-	if x != nil {
-		return x.Title
-	}
-	return ""
-}
-
-func (x *Upload) GetSourceType() string {
-	if x != nil {
-		return x.SourceType
-	}
-	return ""
-}
-
-func (x *Upload) GetRevision() int32 {
-	if x != nil && x.Revision != nil {
-		return *x.Revision
-	}
-	return 0
-}
-
-func (x *Upload) GetPages() int32 {
-	if x != nil && x.Pages != nil {
-		return *x.Pages
-	}
-	return 0
-}
-
-func (x *Upload) GetChars() int32 {
-	if x != nil && x.Chars != nil {
-		return *x.Chars
-	}
-	return 0
-}
-
-func (x *Upload) GetDuplicate() bool {
-	if x != nil {
-		return x.Duplicate
-	}
-	return false
-}
-
-func (x *Upload) GetRecords() int32 {
-	if x != nil && x.Records != nil {
-		return *x.Records
-	}
-	return 0
-}
-
-type ListUploadsRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
-	Page          *v1.PageRequest        `protobuf:"bytes,2,opt,name=page,proto3" json:"page,omitempty"`
-	Ids           []string               `protobuf:"bytes,3,rep,name=ids,proto3" json:"ids,omitempty"` // only these uploads
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ListUploadsRequest) Reset() {
-	*x = ListUploadsRequest{}
-	mi := &file_argus_ingest_v1_ingest_proto_msgTypes[19]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ListUploadsRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ListUploadsRequest) ProtoMessage() {}
-
-func (x *ListUploadsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_ingest_v1_ingest_proto_msgTypes[19]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ListUploadsRequest.ProtoReflect.Descriptor instead.
-func (*ListUploadsRequest) Descriptor() ([]byte, []int) {
-	return file_argus_ingest_v1_ingest_proto_rawDescGZIP(), []int{19}
-}
-
-func (x *ListUploadsRequest) GetScope() *v1.Scope {
-	if x != nil {
-		return x.Scope
-	}
-	return nil
-}
-
-func (x *ListUploadsRequest) GetPage() *v1.PageRequest {
-	if x != nil {
-		return x.Page
-	}
-	return nil
-}
-
-func (x *ListUploadsRequest) GetIds() []string {
-	if x != nil {
-		return x.Ids
-	}
-	return nil
-}
-
-type ListUploadsResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Uploads       []*Upload              `protobuf:"bytes,1,rep,name=uploads,proto3" json:"uploads,omitempty"`
-	Page          *v1.PageResponse       `protobuf:"bytes,2,opt,name=page,proto3" json:"page,omitempty"`
-	Accepts       []string               `protobuf:"bytes,3,rep,name=accepts,proto3" json:"accepts,omitempty"` // file extensions the readers know
-	MaxMb         int32                  `protobuf:"varint,4,opt,name=max_mb,json=maxMb,proto3" json:"max_mb,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ListUploadsResponse) Reset() {
-	*x = ListUploadsResponse{}
-	mi := &file_argus_ingest_v1_ingest_proto_msgTypes[20]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ListUploadsResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ListUploadsResponse) ProtoMessage() {}
-
-func (x *ListUploadsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_ingest_v1_ingest_proto_msgTypes[20]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ListUploadsResponse.ProtoReflect.Descriptor instead.
-func (*ListUploadsResponse) Descriptor() ([]byte, []int) {
-	return file_argus_ingest_v1_ingest_proto_rawDescGZIP(), []int{20}
-}
-
-func (x *ListUploadsResponse) GetUploads() []*Upload {
-	if x != nil {
-		return x.Uploads
-	}
-	return nil
-}
-
-func (x *ListUploadsResponse) GetPage() *v1.PageResponse {
-	if x != nil {
-		return x.Page
-	}
-	return nil
-}
-
-func (x *ListUploadsResponse) GetAccepts() []string {
-	if x != nil {
-		return x.Accepts
-	}
-	return nil
-}
-
-func (x *ListUploadsResponse) GetMaxMb() int32 {
-	if x != nil {
-		return x.MaxMb
-	}
-	return 0
-}
-
 type WatchRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
@@ -1648,7 +1201,7 @@ type WatchRequest struct {
 
 func (x *WatchRequest) Reset() {
 	*x = WatchRequest{}
-	mi := &file_argus_ingest_v1_ingest_proto_msgTypes[21]
+	mi := &file_argus_ingest_v1_ingest_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1660,7 +1213,7 @@ func (x *WatchRequest) String() string {
 func (*WatchRequest) ProtoMessage() {}
 
 func (x *WatchRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_ingest_v1_ingest_proto_msgTypes[21]
+	mi := &file_argus_ingest_v1_ingest_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1673,7 +1226,7 @@ func (x *WatchRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchRequest.ProtoReflect.Descriptor instead.
 func (*WatchRequest) Descriptor() ([]byte, []int) {
-	return file_argus_ingest_v1_ingest_proto_rawDescGZIP(), []int{21}
+	return file_argus_ingest_v1_ingest_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *WatchRequest) GetScope() *v1.Scope {
@@ -1703,7 +1256,7 @@ type DocumentEvent struct {
 
 func (x *DocumentEvent) Reset() {
 	*x = DocumentEvent{}
-	mi := &file_argus_ingest_v1_ingest_proto_msgTypes[22]
+	mi := &file_argus_ingest_v1_ingest_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1715,7 +1268,7 @@ func (x *DocumentEvent) String() string {
 func (*DocumentEvent) ProtoMessage() {}
 
 func (x *DocumentEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_ingest_v1_ingest_proto_msgTypes[22]
+	mi := &file_argus_ingest_v1_ingest_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1728,7 +1281,7 @@ func (x *DocumentEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DocumentEvent.ProtoReflect.Descriptor instead.
 func (*DocumentEvent) Descriptor() ([]byte, []int) {
-	return file_argus_ingest_v1_ingest_proto_rawDescGZIP(), []int{22}
+	return file_argus_ingest_v1_ingest_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *DocumentEvent) GetSeq() int64 {
@@ -1770,7 +1323,7 @@ var File_argus_ingest_v1_ingest_proto protoreflect.FileDescriptor
 
 const file_argus_ingest_v1_ingest_proto_rawDesc = "" +
 	"\n" +
-	"\x1cargus/ingest/v1/ingest.proto\x12\x0fargus.ingest.v1\x1a\x1cargus/common/v1/common.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xe2\x02\n" +
+	"\x1cargus/ingest/v1/ingest.proto\x12\x0fargus.ingest.v1\x1a\x1cargus/common/v1/common.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xe2\x02\n" +
 	"\x05Block\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x14\n" +
 	"\x05start\x18\x02 \x01(\x05R\x05start\x12\x10\n" +
@@ -1826,22 +1379,22 @@ const file_argus_ingest_v1_ingest_proto_rawDesc = "" +
 	"\x04data\x18\x02 \x01(\fR\x04data\"b\n" +
 	"\rParseResponse\x125\n" +
 	"\bdocument\x18\x01 \x01(\v2\x19.argus.ingest.v1.DocumentR\bdocument\x12\x1a\n" +
-	"\bwarnings\x18\x02 \x03(\tR\bwarnings\"y\n" +
+	"\bwarnings\x18\x02 \x03(\tR\bwarnings\"\xbf\x02\n" +
 	"\x12PutDocumentRequest\x12,\n" +
-	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x125\n" +
-	"\bdocument\x18\x02 \x01(\v2\x19.argus.ingest.v1.DocumentR\bdocument\"R\n" +
+	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x16\n" +
+	"\x06format\x18\x02 \x01(\tR\x06format\x120\n" +
+	"\acontent\x18\x03 \x01(\v2\x16.google.protobuf.ValueR\acontent\x12\x10\n" +
+	"\x03ref\x18\x04 \x01(\tR\x03ref\x12\x14\n" +
+	"\x05title\x18\x05 \x01(\tR\x05title\x12+\n" +
+	"\x04meta\x18\x06 \x01(\v2\x17.google.protobuf.StructR\x04meta\x12,\n" +
+	"\x04kind\x18\a \x01(\x0e2\x18.argus.ingest.v1.DocKindR\x04kind\x12.\n" +
+	"\x06blocks\x18\b \x03(\v2\x16.argus.ingest.v1.BlockR\x06blocks\"A\n" +
+	"\x13PutDocumentResponse\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1a\n" +
+	"\brevision\x18\x02 \x01(\x05R\brevision\"R\n" +
 	"\x12GetDocumentRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x0e\n" +
-	"\x02id\x18\x02 \x01(\tR\x02id\"\xad\x01\n" +
-	"\x14ListDocumentsRequest\x12,\n" +
-	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x120\n" +
-	"\x04page\x18\x02 \x01(\v2\x1c.argus.common.v1.PageRequestR\x04page\x12\x14\n" +
-	"\x05query\x18\x03 \x01(\tR\x05query\x12\x1f\n" +
-	"\vsource_type\x18\x04 \x01(\tR\n" +
-	"sourceType\"\x83\x01\n" +
-	"\x15ListDocumentsResponse\x127\n" +
-	"\tdocuments\x18\x01 \x03(\v2\x19.argus.ingest.v1.DocumentR\tdocuments\x121\n" +
-	"\x04page\x18\x02 \x01(\v2\x1d.argus.common.v1.PageResponseR\x04page\"\xc3\x01\n" +
+	"\x02id\x18\x02 \x01(\tR\x02id\"\xc3\x01\n" +
 	"\rSearchRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x14\n" +
 	"\x05query\x18\x02 \x01(\tR\x05query\x12\x14\n" +
@@ -1868,53 +1421,7 @@ const file_argus_ingest_v1_ingest_proto_rawDesc = "" +
 	"\x04text\x18\x05 \x01(\tR\x04text\"2\n" +
 	"\x06Placed\x12\x14\n" +
 	"\x05score\x18\x01 \x01(\x01R\x05score\x12\x12\n" +
-	"\x04rank\x18\x02 \x01(\x05R\x04rank\"\x9c\x01\n" +
-	"\x15DeleteDocumentRequest\x12,\n" +
-	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x0e\n" +
-	"\x02id\x18\x02 \x01(\tR\x02id\x12/\n" +
-	"\x06author\x18\x03 \x01(\v2\x17.argus.common.v1.AuthorR\x06author\x12\x14\n" +
-	"\x05purge\x18\x04 \x01(\bR\x05purge\"x\n" +
-	"\x16DeleteDocumentResponse\x12\x1c\n" +
-	"\tdocuments\x18\x01 \x03(\tR\tdocuments\x12,\n" +
-	"\x0fpurged_versions\x18\x02 \x01(\x05H\x00R\x0epurgedVersions\x88\x01\x01B\x12\n" +
-	"\x10_purged_versions\"\xb0\x04\n" +
-	"\x06Upload\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1a\n" +
-	"\bfilename\x18\x02 \x01(\tR\bfilename\x12\x14\n" +
-	"\x05state\x18\x03 \x01(\tR\x05state\x12\x14\n" +
-	"\x05error\x18\x04 \x01(\tR\x05error\x12\x1f\n" +
-	"\vdocument_id\x18\x05 \x01(\tR\n" +
-	"documentId\x12*\n" +
-	"\x02at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\x12\x12\n" +
-	"\x04size\x18\a \x01(\x03R\x04size\x12\x12\n" +
-	"\x04kind\x18\b \x01(\tR\x04kind\x12\x0e\n" +
-	"\x02by\x18\t \x01(\tR\x02by\x12;\n" +
-	"\vfinished_at\x18\n" +
-	" \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"finishedAt\x12\x14\n" +
-	"\x05stage\x18\v \x01(\tR\x05stage\x12\x14\n" +
-	"\x05title\x18\f \x01(\tR\x05title\x12\x1f\n" +
-	"\vsource_type\x18\r \x01(\tR\n" +
-	"sourceType\x12\x1f\n" +
-	"\brevision\x18\x0e \x01(\x05H\x00R\brevision\x88\x01\x01\x12\x19\n" +
-	"\x05pages\x18\x0f \x01(\x05H\x01R\x05pages\x88\x01\x01\x12\x19\n" +
-	"\x05chars\x18\x10 \x01(\x05H\x02R\x05chars\x88\x01\x01\x12\x1c\n" +
-	"\tduplicate\x18\x11 \x01(\bR\tduplicate\x12\x1d\n" +
-	"\arecords\x18\x12 \x01(\x05H\x03R\arecords\x88\x01\x01B\v\n" +
-	"\t_revisionB\b\n" +
-	"\x06_pagesB\b\n" +
-	"\x06_charsB\n" +
-	"\n" +
-	"\b_records\"\x86\x01\n" +
-	"\x12ListUploadsRequest\x12,\n" +
-	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x120\n" +
-	"\x04page\x18\x02 \x01(\v2\x1c.argus.common.v1.PageRequestR\x04page\x12\x10\n" +
-	"\x03ids\x18\x03 \x03(\tR\x03ids\"\xac\x01\n" +
-	"\x13ListUploadsResponse\x121\n" +
-	"\auploads\x18\x01 \x03(\v2\x17.argus.ingest.v1.UploadR\auploads\x121\n" +
-	"\x04page\x18\x02 \x01(\v2\x1d.argus.common.v1.PageResponseR\x04page\x12\x18\n" +
-	"\aaccepts\x18\x03 \x03(\tR\aaccepts\x12\x15\n" +
-	"\x06max_mb\x18\x04 \x01(\x05R\x05maxMb\"Y\n" +
+	"\x04rank\x18\x02 \x01(\x05R\x04rank\"Y\n" +
 	"\fWatchRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x1b\n" +
 	"\tafter_seq\x18\x02 \x01(\x03R\bafterSeq\"\xa0\x01\n" +
@@ -1928,16 +1435,13 @@ const file_argus_ingest_v1_ingest_proto_rawDesc = "" +
 	"\x14DOC_KIND_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13DOC_KIND_TRANSCRIPT\x10\x01\x12\x11\n" +
 	"\rDOC_KIND_PAGE\x10\x02\x12\x11\n" +
-	"\rDOC_KIND_FILE\x10\x032\xf2\x05\n" +
+	"\rDOC_KIND_FILE\x10\x032\xe0\x03\n" +
 	"\rIngestService\x12I\n" +
 	"\x06Upload\x12\x1c.argus.ingest.v1.UploadChunk\x1a\x1f.argus.ingest.v1.UploadResponse(\x01\x12F\n" +
-	"\x05Parse\x12\x1d.argus.ingest.v1.ParseRequest\x1a\x1e.argus.ingest.v1.ParseResponse\x12M\n" +
-	"\vPutDocument\x12#.argus.ingest.v1.PutDocumentRequest\x1a\x19.argus.ingest.v1.Document\x12M\n" +
-	"\vGetDocument\x12#.argus.ingest.v1.GetDocumentRequest\x1a\x19.argus.ingest.v1.Document\x12^\n" +
-	"\rListDocuments\x12%.argus.ingest.v1.ListDocumentsRequest\x1a&.argus.ingest.v1.ListDocumentsResponse\x12I\n" +
-	"\x06Search\x12\x1e.argus.ingest.v1.SearchRequest\x1a\x1f.argus.ingest.v1.SearchResponse\x12a\n" +
-	"\x0eDeleteDocument\x12&.argus.ingest.v1.DeleteDocumentRequest\x1a'.argus.ingest.v1.DeleteDocumentResponse\x12X\n" +
-	"\vListUploads\x12#.argus.ingest.v1.ListUploadsRequest\x1a$.argus.ingest.v1.ListUploadsResponse\x12H\n" +
+	"\x05Parse\x12\x1d.argus.ingest.v1.ParseRequest\x1a\x1e.argus.ingest.v1.ParseResponse\x12X\n" +
+	"\vPutDocument\x12#.argus.ingest.v1.PutDocumentRequest\x1a$.argus.ingest.v1.PutDocumentResponse\x12M\n" +
+	"\vGetDocument\x12#.argus.ingest.v1.GetDocumentRequest\x1a\x19.argus.ingest.v1.Document\x12I\n" +
+	"\x06Search\x12\x1e.argus.ingest.v1.SearchRequest\x1a\x1f.argus.ingest.v1.SearchResponse\x12H\n" +
 	"\x05Watch\x12\x1d.argus.ingest.v1.WatchRequest\x1a\x1e.argus.ingest.v1.DocumentEvent0\x01BOZMgithub.com/gstamatakis95/argus-knowledge-base/gen/go/argus/ingest/v1;ingestv1b\x06proto3"
 
 var (
@@ -1953,100 +1457,79 @@ func file_argus_ingest_v1_ingest_proto_rawDescGZIP() []byte {
 }
 
 var file_argus_ingest_v1_ingest_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_argus_ingest_v1_ingest_proto_msgTypes = make([]protoimpl.MessageInfo, 26)
+var file_argus_ingest_v1_ingest_proto_msgTypes = make([]protoimpl.MessageInfo, 20)
 var file_argus_ingest_v1_ingest_proto_goTypes = []any{
-	(DocKind)(0),                   // 0: argus.ingest.v1.DocKind
-	(*Block)(nil),                  // 1: argus.ingest.v1.Block
-	(*Document)(nil),               // 2: argus.ingest.v1.Document
-	(*UploadChunk)(nil),            // 3: argus.ingest.v1.UploadChunk
-	(*UploadHeader)(nil),           // 4: argus.ingest.v1.UploadHeader
-	(*UploadResponse)(nil),         // 5: argus.ingest.v1.UploadResponse
-	(*ParseRequest)(nil),           // 6: argus.ingest.v1.ParseRequest
-	(*ParseResponse)(nil),          // 7: argus.ingest.v1.ParseResponse
-	(*PutDocumentRequest)(nil),     // 8: argus.ingest.v1.PutDocumentRequest
-	(*GetDocumentRequest)(nil),     // 9: argus.ingest.v1.GetDocumentRequest
-	(*ListDocumentsRequest)(nil),   // 10: argus.ingest.v1.ListDocumentsRequest
-	(*ListDocumentsResponse)(nil),  // 11: argus.ingest.v1.ListDocumentsResponse
-	(*SearchRequest)(nil),          // 12: argus.ingest.v1.SearchRequest
-	(*SearchResponse)(nil),         // 13: argus.ingest.v1.SearchResponse
-	(*SearchHit)(nil),              // 14: argus.ingest.v1.SearchHit
-	(*Passage)(nil),                // 15: argus.ingest.v1.Passage
-	(*Placed)(nil),                 // 16: argus.ingest.v1.Placed
-	(*DeleteDocumentRequest)(nil),  // 17: argus.ingest.v1.DeleteDocumentRequest
-	(*DeleteDocumentResponse)(nil), // 18: argus.ingest.v1.DeleteDocumentResponse
-	(*Upload)(nil),                 // 19: argus.ingest.v1.Upload
-	(*ListUploadsRequest)(nil),     // 20: argus.ingest.v1.ListUploadsRequest
-	(*ListUploadsResponse)(nil),    // 21: argus.ingest.v1.ListUploadsResponse
-	(*WatchRequest)(nil),           // 22: argus.ingest.v1.WatchRequest
-	(*DocumentEvent)(nil),          // 23: argus.ingest.v1.DocumentEvent
-	nil,                            // 24: argus.ingest.v1.Block.MetaEntry
-	nil,                            // 25: argus.ingest.v1.Document.MetadataEntry
-	nil,                            // 26: argus.ingest.v1.SearchHit.MethodsEntry
-	(*timestamppb.Timestamp)(nil),  // 27: google.protobuf.Timestamp
-	(*v1.Scope)(nil),               // 28: argus.common.v1.Scope
-	(*v1.Author)(nil),              // 29: argus.common.v1.Author
-	(*v1.PageRequest)(nil),         // 30: argus.common.v1.PageRequest
-	(*v1.PageResponse)(nil),        // 31: argus.common.v1.PageResponse
+	(DocKind)(0),                  // 0: argus.ingest.v1.DocKind
+	(*Block)(nil),                 // 1: argus.ingest.v1.Block
+	(*Document)(nil),              // 2: argus.ingest.v1.Document
+	(*UploadChunk)(nil),           // 3: argus.ingest.v1.UploadChunk
+	(*UploadHeader)(nil),          // 4: argus.ingest.v1.UploadHeader
+	(*UploadResponse)(nil),        // 5: argus.ingest.v1.UploadResponse
+	(*ParseRequest)(nil),          // 6: argus.ingest.v1.ParseRequest
+	(*ParseResponse)(nil),         // 7: argus.ingest.v1.ParseResponse
+	(*PutDocumentRequest)(nil),    // 8: argus.ingest.v1.PutDocumentRequest
+	(*PutDocumentResponse)(nil),   // 9: argus.ingest.v1.PutDocumentResponse
+	(*GetDocumentRequest)(nil),    // 10: argus.ingest.v1.GetDocumentRequest
+	(*SearchRequest)(nil),         // 11: argus.ingest.v1.SearchRequest
+	(*SearchResponse)(nil),        // 12: argus.ingest.v1.SearchResponse
+	(*SearchHit)(nil),             // 13: argus.ingest.v1.SearchHit
+	(*Passage)(nil),               // 14: argus.ingest.v1.Passage
+	(*Placed)(nil),                // 15: argus.ingest.v1.Placed
+	(*WatchRequest)(nil),          // 16: argus.ingest.v1.WatchRequest
+	(*DocumentEvent)(nil),         // 17: argus.ingest.v1.DocumentEvent
+	nil,                           // 18: argus.ingest.v1.Block.MetaEntry
+	nil,                           // 19: argus.ingest.v1.Document.MetadataEntry
+	nil,                           // 20: argus.ingest.v1.SearchHit.MethodsEntry
+	(*timestamppb.Timestamp)(nil), // 21: google.protobuf.Timestamp
+	(*v1.Scope)(nil),              // 22: argus.common.v1.Scope
+	(*v1.Author)(nil),             // 23: argus.common.v1.Author
+	(*structpb.Value)(nil),        // 24: google.protobuf.Value
+	(*structpb.Struct)(nil),       // 25: google.protobuf.Struct
 }
 var file_argus_ingest_v1_ingest_proto_depIdxs = []int32{
-	27, // 0: argus.ingest.v1.Block.spoken_at:type_name -> google.protobuf.Timestamp
-	24, // 1: argus.ingest.v1.Block.meta:type_name -> argus.ingest.v1.Block.MetaEntry
+	21, // 0: argus.ingest.v1.Block.spoken_at:type_name -> google.protobuf.Timestamp
+	18, // 1: argus.ingest.v1.Block.meta:type_name -> argus.ingest.v1.Block.MetaEntry
 	0,  // 2: argus.ingest.v1.Document.kind:type_name -> argus.ingest.v1.DocKind
 	1,  // 3: argus.ingest.v1.Document.blocks:type_name -> argus.ingest.v1.Block
-	27, // 4: argus.ingest.v1.Document.authored_at:type_name -> google.protobuf.Timestamp
-	27, // 5: argus.ingest.v1.Document.recorded_at:type_name -> google.protobuf.Timestamp
-	25, // 6: argus.ingest.v1.Document.metadata:type_name -> argus.ingest.v1.Document.MetadataEntry
+	21, // 4: argus.ingest.v1.Document.authored_at:type_name -> google.protobuf.Timestamp
+	21, // 5: argus.ingest.v1.Document.recorded_at:type_name -> google.protobuf.Timestamp
+	19, // 6: argus.ingest.v1.Document.metadata:type_name -> argus.ingest.v1.Document.MetadataEntry
 	4,  // 7: argus.ingest.v1.UploadChunk.header:type_name -> argus.ingest.v1.UploadHeader
-	28, // 8: argus.ingest.v1.UploadHeader.scope:type_name -> argus.common.v1.Scope
-	29, // 9: argus.ingest.v1.UploadHeader.author:type_name -> argus.common.v1.Author
+	22, // 8: argus.ingest.v1.UploadHeader.scope:type_name -> argus.common.v1.Scope
+	23, // 9: argus.ingest.v1.UploadHeader.author:type_name -> argus.common.v1.Author
 	2,  // 10: argus.ingest.v1.UploadResponse.document:type_name -> argus.ingest.v1.Document
 	2,  // 11: argus.ingest.v1.ParseResponse.document:type_name -> argus.ingest.v1.Document
-	28, // 12: argus.ingest.v1.PutDocumentRequest.scope:type_name -> argus.common.v1.Scope
-	2,  // 13: argus.ingest.v1.PutDocumentRequest.document:type_name -> argus.ingest.v1.Document
-	28, // 14: argus.ingest.v1.GetDocumentRequest.scope:type_name -> argus.common.v1.Scope
-	28, // 15: argus.ingest.v1.ListDocumentsRequest.scope:type_name -> argus.common.v1.Scope
-	30, // 16: argus.ingest.v1.ListDocumentsRequest.page:type_name -> argus.common.v1.PageRequest
-	2,  // 17: argus.ingest.v1.ListDocumentsResponse.documents:type_name -> argus.ingest.v1.Document
-	31, // 18: argus.ingest.v1.ListDocumentsResponse.page:type_name -> argus.common.v1.PageResponse
-	28, // 19: argus.ingest.v1.SearchRequest.scope:type_name -> argus.common.v1.Scope
-	14, // 20: argus.ingest.v1.SearchResponse.hits:type_name -> argus.ingest.v1.SearchHit
-	2,  // 21: argus.ingest.v1.SearchHit.document:type_name -> argus.ingest.v1.Document
-	15, // 22: argus.ingest.v1.SearchHit.passage:type_name -> argus.ingest.v1.Passage
-	26, // 23: argus.ingest.v1.SearchHit.methods:type_name -> argus.ingest.v1.SearchHit.MethodsEntry
-	28, // 24: argus.ingest.v1.DeleteDocumentRequest.scope:type_name -> argus.common.v1.Scope
-	29, // 25: argus.ingest.v1.DeleteDocumentRequest.author:type_name -> argus.common.v1.Author
-	27, // 26: argus.ingest.v1.Upload.at:type_name -> google.protobuf.Timestamp
-	27, // 27: argus.ingest.v1.Upload.finished_at:type_name -> google.protobuf.Timestamp
-	28, // 28: argus.ingest.v1.ListUploadsRequest.scope:type_name -> argus.common.v1.Scope
-	30, // 29: argus.ingest.v1.ListUploadsRequest.page:type_name -> argus.common.v1.PageRequest
-	19, // 30: argus.ingest.v1.ListUploadsResponse.uploads:type_name -> argus.ingest.v1.Upload
-	31, // 31: argus.ingest.v1.ListUploadsResponse.page:type_name -> argus.common.v1.PageResponse
-	28, // 32: argus.ingest.v1.WatchRequest.scope:type_name -> argus.common.v1.Scope
-	2,  // 33: argus.ingest.v1.DocumentEvent.document:type_name -> argus.ingest.v1.Document
-	16, // 34: argus.ingest.v1.SearchHit.MethodsEntry.value:type_name -> argus.ingest.v1.Placed
-	3,  // 35: argus.ingest.v1.IngestService.Upload:input_type -> argus.ingest.v1.UploadChunk
-	6,  // 36: argus.ingest.v1.IngestService.Parse:input_type -> argus.ingest.v1.ParseRequest
-	8,  // 37: argus.ingest.v1.IngestService.PutDocument:input_type -> argus.ingest.v1.PutDocumentRequest
-	9,  // 38: argus.ingest.v1.IngestService.GetDocument:input_type -> argus.ingest.v1.GetDocumentRequest
-	10, // 39: argus.ingest.v1.IngestService.ListDocuments:input_type -> argus.ingest.v1.ListDocumentsRequest
-	12, // 40: argus.ingest.v1.IngestService.Search:input_type -> argus.ingest.v1.SearchRequest
-	17, // 41: argus.ingest.v1.IngestService.DeleteDocument:input_type -> argus.ingest.v1.DeleteDocumentRequest
-	20, // 42: argus.ingest.v1.IngestService.ListUploads:input_type -> argus.ingest.v1.ListUploadsRequest
-	22, // 43: argus.ingest.v1.IngestService.Watch:input_type -> argus.ingest.v1.WatchRequest
-	5,  // 44: argus.ingest.v1.IngestService.Upload:output_type -> argus.ingest.v1.UploadResponse
-	7,  // 45: argus.ingest.v1.IngestService.Parse:output_type -> argus.ingest.v1.ParseResponse
-	2,  // 46: argus.ingest.v1.IngestService.PutDocument:output_type -> argus.ingest.v1.Document
-	2,  // 47: argus.ingest.v1.IngestService.GetDocument:output_type -> argus.ingest.v1.Document
-	11, // 48: argus.ingest.v1.IngestService.ListDocuments:output_type -> argus.ingest.v1.ListDocumentsResponse
-	13, // 49: argus.ingest.v1.IngestService.Search:output_type -> argus.ingest.v1.SearchResponse
-	18, // 50: argus.ingest.v1.IngestService.DeleteDocument:output_type -> argus.ingest.v1.DeleteDocumentResponse
-	21, // 51: argus.ingest.v1.IngestService.ListUploads:output_type -> argus.ingest.v1.ListUploadsResponse
-	23, // 52: argus.ingest.v1.IngestService.Watch:output_type -> argus.ingest.v1.DocumentEvent
-	44, // [44:53] is the sub-list for method output_type
-	35, // [35:44] is the sub-list for method input_type
-	35, // [35:35] is the sub-list for extension type_name
-	35, // [35:35] is the sub-list for extension extendee
-	0,  // [0:35] is the sub-list for field type_name
+	22, // 12: argus.ingest.v1.PutDocumentRequest.scope:type_name -> argus.common.v1.Scope
+	24, // 13: argus.ingest.v1.PutDocumentRequest.content:type_name -> google.protobuf.Value
+	25, // 14: argus.ingest.v1.PutDocumentRequest.meta:type_name -> google.protobuf.Struct
+	0,  // 15: argus.ingest.v1.PutDocumentRequest.kind:type_name -> argus.ingest.v1.DocKind
+	1,  // 16: argus.ingest.v1.PutDocumentRequest.blocks:type_name -> argus.ingest.v1.Block
+	22, // 17: argus.ingest.v1.GetDocumentRequest.scope:type_name -> argus.common.v1.Scope
+	22, // 18: argus.ingest.v1.SearchRequest.scope:type_name -> argus.common.v1.Scope
+	13, // 19: argus.ingest.v1.SearchResponse.hits:type_name -> argus.ingest.v1.SearchHit
+	2,  // 20: argus.ingest.v1.SearchHit.document:type_name -> argus.ingest.v1.Document
+	14, // 21: argus.ingest.v1.SearchHit.passage:type_name -> argus.ingest.v1.Passage
+	20, // 22: argus.ingest.v1.SearchHit.methods:type_name -> argus.ingest.v1.SearchHit.MethodsEntry
+	22, // 23: argus.ingest.v1.WatchRequest.scope:type_name -> argus.common.v1.Scope
+	2,  // 24: argus.ingest.v1.DocumentEvent.document:type_name -> argus.ingest.v1.Document
+	15, // 25: argus.ingest.v1.SearchHit.MethodsEntry.value:type_name -> argus.ingest.v1.Placed
+	3,  // 26: argus.ingest.v1.IngestService.Upload:input_type -> argus.ingest.v1.UploadChunk
+	6,  // 27: argus.ingest.v1.IngestService.Parse:input_type -> argus.ingest.v1.ParseRequest
+	8,  // 28: argus.ingest.v1.IngestService.PutDocument:input_type -> argus.ingest.v1.PutDocumentRequest
+	10, // 29: argus.ingest.v1.IngestService.GetDocument:input_type -> argus.ingest.v1.GetDocumentRequest
+	11, // 30: argus.ingest.v1.IngestService.Search:input_type -> argus.ingest.v1.SearchRequest
+	16, // 31: argus.ingest.v1.IngestService.Watch:input_type -> argus.ingest.v1.WatchRequest
+	5,  // 32: argus.ingest.v1.IngestService.Upload:output_type -> argus.ingest.v1.UploadResponse
+	7,  // 33: argus.ingest.v1.IngestService.Parse:output_type -> argus.ingest.v1.ParseResponse
+	9,  // 34: argus.ingest.v1.IngestService.PutDocument:output_type -> argus.ingest.v1.PutDocumentResponse
+	2,  // 35: argus.ingest.v1.IngestService.GetDocument:output_type -> argus.ingest.v1.Document
+	12, // 36: argus.ingest.v1.IngestService.Search:output_type -> argus.ingest.v1.SearchResponse
+	17, // 37: argus.ingest.v1.IngestService.Watch:output_type -> argus.ingest.v1.DocumentEvent
+	32, // [32:38] is the sub-list for method output_type
+	26, // [26:32] is the sub-list for method input_type
+	26, // [26:26] is the sub-list for extension type_name
+	26, // [26:26] is the sub-list for extension extendee
+	0,  // [0:26] is the sub-list for field type_name
 }
 
 func init() { file_argus_ingest_v1_ingest_proto_init() }
@@ -2058,15 +1541,13 @@ func file_argus_ingest_v1_ingest_proto_init() {
 		(*UploadChunk_Header)(nil),
 		(*UploadChunk_Data)(nil),
 	}
-	file_argus_ingest_v1_ingest_proto_msgTypes[17].OneofWrappers = []any{}
-	file_argus_ingest_v1_ingest_proto_msgTypes[18].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_argus_ingest_v1_ingest_proto_rawDesc), len(file_argus_ingest_v1_ingest_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   26,
+			NumMessages:   20,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

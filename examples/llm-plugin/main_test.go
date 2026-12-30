@@ -12,19 +12,18 @@ import (
 
 	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/llmgateway"
-	port "github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
-	"github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway/adapter"
+	models "github.com/gstamatakis95/argus-knowledge-base/internal/llmgateway"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
 )
 
 // TestEcho dials the plug-in and calls stream, embed and decide on it.
 func TestEcho(t *testing.T) {
 	mux := http.NewServeMux()
-	mux.Handle(llmgateway.ProviderHandler(echo{emb: textutil.NewLabelEmbedder(8)}))
+	mux.Handle(models.ProviderHandler(echo{emb: textutil.NewLabelEmbedder(8)}))
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 	ctx := context.Background()
-	p, err := port.DialPlugin(ctx, srv.Client(), srv.URL, connect.WithProtoJSON())
+	p, err := llmgateway.DialPlugin(ctx, srv.Client(), srv.URL, connect.WithProtoJSON())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,7 +32,7 @@ func TestEcho(t *testing.T) {
 	}
 	var deltas string
 	req := &gatewayv1.GenerateRequest{Messages: []*gatewayv1.Message{{Role: "user",
-		Content: []*gatewayv1.ContentPart{adapter.TextPart("hello plug-in world")}}}}
+		Content: []*gatewayv1.ContentPart{llmgateway.TextPart("hello plug-in world")}}}}
 	err = p.Stream(ctx, req, func(ev *gatewayv1.StreamEvent) error {
 		deltas += ev.GetTextDelta()
 		return nil

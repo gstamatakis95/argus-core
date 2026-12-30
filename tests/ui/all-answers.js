@@ -4,11 +4,11 @@
 //   node tests/ui/all-answers.js http://127.0.0.1:8767 [screenshot-dir]
 const person = require("./lib/person.js")
 
-const plan = async get => (await get("/ui/facts?limit=300")).items.find(f => f.state === "committed" && f.assertion_status === "asserted" && f.object && f.property.label === "subscribes to")
+const plan = async rpc => (await rpc("KnowledgeService/ListFacts", { limit: 300 })).items.find(f => f.state === "committed" && f.assertion_status === "asserted" && f.object && f.property.label === "subscribes to")
 
 // ---- answer tests: a dataset by hand and from a file, runs, one run against another ----
-async function tests({ page, open, here, calm, press, button, field, dialog, says, unfold, links, closes, check, get }) {
-  const f = await plan(get), rows = page.locator("table.list tbody tr"), input = name => dialog.locator(`[name="${name}"]`)
+async function tests({ page, open, here, calm, press, button, field, dialog, says, unfold, links, closes, check, rpc }) {
+  const f = await plan(rpc), rows = page.locator("table.list tbody tr"), input = name => dialog.locator(`[name="${name}"]`)
   await open("tests")
   await field("Name of a new dataset").fill("Plans")
   await press("Add dataset")
@@ -50,7 +50,7 @@ async function tests({ page, open, here, calm, press, button, field, dialog, say
 
   // runs. A model is not set up, so what only shows with one is put into the answer of the service.
   await closes("a run", () => press("Run"))
-  await page.route("**/ask/suggest", async route => {
+  await page.route("**/argus.ask.v1.AskService/Suggest", async route => {
     const r = await route.fetch(), d = await r.json()
     route.fulfill({ response: r, json: { ...d, writer: { ...d.writer, available: true, model: "a model" } } })
   })
@@ -60,7 +60,7 @@ async function tests({ page, open, here, calm, press, button, field, dialog, say
   await input("grade").uncheck()
   await input("budget").fill("0.01")
   await input("namespace").selectOption("default")
-  await page.unroute("**/ask/suggest")
+  await page.unroute("**/argus.ask.v1.AskService/Suggest")
   await press("Start the run", dialog)
   const results = page.locator(".results-list .res"), done = () => check("the run ends", async () => await results.count() === 3 && !await page.locator(".vd.wait").count() && !await button("Stop").count())
   await done()
@@ -136,8 +136,8 @@ async function tests({ page, open, here, calm, press, button, field, dialog, say
 }
 
 // ---- live documents ----
-async function live({ page, open, here, calm, press, link, dialog, says, unfold, closes, links, check, get }) {
-  const f = await plan(get), parts = page.locator(".ld-part"), titles = () => parts.locator("[name=title]").evaluateAll(l => l.map(i => i.value))
+async function live({ page, open, here, calm, press, link, dialog, says, unfold, closes, links, check, rpc }) {
+  const f = await plan(rpc), parts = page.locator(".ld-part"), titles = () => parts.locator("[name=title]").evaluateAll(l => l.map(i => i.value))
   const input = name => page.locator(`.ld-describe [name="${name}"]`)
   await links(() => open("live"))
   await open("live/new")
@@ -223,8 +223,8 @@ async function live({ page, open, here, calm, press, link, dialog, says, unfold,
 }
 
 // ---- ask ----
-async function ask({ page, open, press, field, dialog, says, links, check, get, post }) {
-  const f = await plan(get), turns = page.locator(".ak-turn"), box = field("Your question")
+async function ask({ page, open, press, field, dialog, says, links, check, rpc }) {
+  const f = await plan(rpc), turns = page.locator(".ak-turn"), box = field("Your question")
   const put = async (q, act) => {
     const n = await turns.count()
     await box.fill(q)
@@ -273,7 +273,7 @@ async function ask({ page, open, press, field, dialog, says, links, check, get, 
   }
 
   await press(/^Options/)
-  const opts = page.locator(".ak-opts"), sent = () => page.waitForRequest(r => /\/ask\?/.test(r.url()))
+  const opts = page.locator(".ak-opts"), sent = () => page.waitForRequest(r => /AskService\/Ask$/.test(r.url()))
   await opts.locator("fieldset").first().locator("select").first().selectOption("include")
   await opts.locator("[name=recipe]").selectOption({ index: 1 })
   await opts.locator("[name=reranker]").selectOption({ index: 1 })
@@ -282,8 +282,8 @@ async function ask({ page, open, press, field, dialog, says, links, check, get, 
   await opts.locator("[name=reviewed_only]").uncheck()
   const request = sent()
   t = await put(`What do we know about ${f.subject.name}?`)
-  const params = new URL((await request).url()).searchParams
-  await check("the options go along", params.get("min_confidence") === "0.3" && params.has("recipe") && params.has("reranker") && !params.has("reviewed_only"), String(params))
+  const { include, ranking } = (await request).postDataJSON()
+  await check("the options go along", include.min_confidence === 0.3 && include.facts && !!ranking.recipe && !!ranking.reranker && !("reviewed_only" in include), JSON.stringify(include))
   await press(/^Options/)
   await press("Back to the standard", opts)
   await press(/^Options/)
@@ -297,10 +297,10 @@ async function ask({ page, open, press, field, dialog, says, links, check, get, 
 
   // what only some answers have: what a question can be about, a list, a summary, a document
   await put(`What uses ${f.object.name}?`)
-  const real = await get(`/ask?q=${encodeURIComponent(`What do we know about ${f.subject.name}?`)}`), one = real.citations.find(c => c.kind === "fact" && c.object)
-  const written = (await post("/argus.livedocs.v1.LiveDocsService/ListDocuments")).documents[0].id
+  const real = await rpc("AskService/Ask", { question: `What do we know about ${f.subject.name}?` }), one = real.citations.find(c => c.kind === "fact" && c.object)
+  const written = (await rpc("LiveDocsService/ListDocuments")).documents[0].id
   const entity = { id: f.subject.id, name: f.subject.name, class: "account" }
-  await page.route("**/ask?*", route => route.fulfill({ json: { ...real, more: { count: 9, entity_id: f.subject.id }, interpretation: { ...real.interpretation, entities: [entity], properties: [{ id: f.property.id, label: f.property.label }], classes: [{ id: f.subject.class_id, label: "account" }], entity_list: [entity] },
+  await page.route("**/argus.ask.v1.AskService/Ask", route => route.fulfill({ json: { ...real, more: { count: 9, entity_id: f.subject.id }, interpretation: { ...real.interpretation, entities: [entity], properties: [{ id: f.property.id, label: f.property.label }], classes: [{ id: f.subject.class_id, label: "account" }], entity_list: [entity] },
     citations: [one, { n: 2, kind: "summary", id: f.subject.id, text: "A summary", evidence: [] }, { n: 3, kind: "document", id: `${written}/1`, text: "A document", evidence: [] }, { n: 4, kind: "passage", id: "p", text: "A passage", evidence: [] }] } }))
   await open("ask")
   await page.evaluate(() => sessionStorage.clear())
@@ -316,16 +316,16 @@ async function ask({ page, open, press, field, dialog, says, links, check, get, 
     await page.reload()
     await turns.first().waitFor()
   })
-  await page.unroute("**/ask?*")
+  await page.unroute("**/argus.ask.v1.AskService/Ask")
   await open("ask")
   await press("New conversation")
   await check("a new conversation is empty", async () => !await turns.count())
 }
 
 // ---- reasoner ----
-async function reasoner({ page, open, here, calm, press, field, dialog, says, closes, links, check, get }) {
+async function reasoner({ page, open, here, calm, press, field, dialog, says, closes, links, check, rpc }) {
   const first = field("A class or an entity"), second = page.locator(".rs-name input").nth(1), list = page.locator(".rs-name .results a")
-  const f = await plan(get)
+  const f = await plan(rpc)
   await links(() => open("reasoner"))
   await open("reasoner")
   await first.fill("account")
@@ -340,7 +340,7 @@ async function reasoner({ page, open, here, calm, press, field, dialog, says, cl
   await check("enter asks", async () => /o=Zebra/.test(here()))
   await page.locator(".rs-answer").waitFor()
   // what a proof rests on: the ontology, an entity, a fact
-  const { classes } = await get("/ui/graph"), kind = classes.find(c => c.parent)
+  const { classes } = await rpc("OntologyService/GetGraph"), kind = classes.find(c => c.parent)
   for (const [s, r, o] of [[kind.id, "is_a", kind.parent], [f.subject.id, "is_a", f.subject.class_id], [f.subject.id, f.property.id, f.object.id]]) {
     await links(async () => {
       await open(`reasoner?s=${s}&sl=x&r=${r}&o=${o}&ol=y`)
@@ -396,8 +396,8 @@ async function reasoner({ page, open, here, calm, press, field, dialog, says, cl
 
   // more statements than fit on one page
   await page.route("**/argus.*.v1.*/ListStatements", async route => {
-    const r = await route.fetch(), d = await r.json(), more = route.request().postDataJSON().page?.token
-    route.fulfill({ response: r, json: { ...d, statements: more ? d.statements.slice(0, 1) : d.statements, page: { nextToken: more ? "" : "next" } } })
+    const more = route.request().postDataJSON().page?.cursor, r = await route.fetch({ postData: "{}" }), d = await r.json()
+    route.fulfill({ response: r, json: { ...d, statements: more ? d.statements.slice(0, 1) : d.statements, page: { next: more ? "" : "next" } } })
   })
   await open("reasoner/statements")
   await page.reload()

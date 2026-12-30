@@ -13,6 +13,8 @@ import (
 	"slices"
 	"syscall"
 	"time"
+
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
 // ErrInside is returned for an address inside the network of the process.
@@ -58,8 +60,8 @@ func guard(_, address string, _ syscall.RawConn) error {
 }
 
 // Client makes a client that waits up to timeout for a whole answer and follows no redirects. With private it also
-// reaches addresses inside the network.
-func Client(timeout time.Duration, private bool) *http.Client {
+// reaches addresses inside the network. peer names the other side in the telemetry, a fixed word.
+func Client(peer string, timeout time.Duration, private bool) *http.Client {
 	d := &net.Dialer{Timeout: 10 * time.Second}
 	if !private {
 		d.Control = guard
@@ -70,7 +72,7 @@ func Client(timeout time.Duration, private bool) *http.Client {
 		t.Proxy = http.ProxyFromEnvironment
 	}
 	stay := func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	return &http.Client{Timeout: timeout, Transport: limited{t}, CheckRedirect: stay}
+	return telemetry.Client(peer, &http.Client{Timeout: timeout, Transport: limited{t}, CheckRedirect: stay})
 }
 
 // CheckURL tells why an address cannot be used. Without private it has to be https.

@@ -1,5 +1,5 @@
 // Package fault holds what the domains answer when they do not do what they were asked: an error of a kind, whose
-// message a person can read. The kind decides the code of an RPC (kit/rpc), the status of a REST answer (rest) and
+// message a person can read. The kind decides the code of an RPC (kit/rpc), the status of a route for files (rest) and
 // whether an agent reads the message (kit/tool), so that no domain has to translate its errors.
 package fault
 
@@ -8,7 +8,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 )
 
 // The kinds, for errors.Is.
@@ -48,6 +48,9 @@ func (r *refusal) Unwrap() []error {
 	return []error{r.kind, r.cause}
 }
 
+// Refused tells the telemetry that nothing broke, but for what did not answer (telemetry.OutcomeOf).
+func (r *refusal) Refused() bool { return !errors.Is(r.kind, ErrUnavailable) }
+
 // Of makes a refusal of a kind that a package adds to those here, an error of one of them itself.
 func Of(kind error, format string, args ...any) error {
 	return &refusal{kind: kind, msg: fmt.Sprintf(format, args...)}
@@ -55,7 +58,7 @@ func Of(kind error, format string, args ...any) error {
 
 // Missing says that there is nothing with an id.
 func Missing(id string) error {
-	return &refusal{kind: ErrNotFound, msg: "not found: " + loose.Quote(id)}
+	return &refusal{kind: ErrNotFound, msg: "not found: " + basic.Quote(id)}
 }
 
 // NotFound says in words what does not exist.

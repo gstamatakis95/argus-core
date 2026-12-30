@@ -5,8 +5,8 @@
 //   node tests/ui/all-ontology.js http://127.0.0.1:8767 [screenshot-dir]
 const person = require("./lib/person.js")
 
-person(async ({ page, open, here, button, link, field, dialog, press, says, leads, closes, saved, links, check, get }) => {
-  const graph = () => get("/ui/graph")
+person(async ({ page, open, here, button, link, field, dialog, press, says, leads, closes, saved, links, check, rpc }) => {
+  const graph = () => rpc("OntologyService/GetGraph")
   const cls = async label => (await graph()).classes.find(c => c.label === label), prop = async label => (await graph()).properties.find(p => p.label === label)
   const inspector = page.locator(".inspector"), outline = page.locator(".outline"), map = page.locator(".map > svg")
   const node = label => page.locator(".gnode", { has: page.locator(`text=/^${label}$/`) }).first()

@@ -1,7 +1,6 @@
 // What the screens about clusters share: the calls, the settings of a view, the dialog to pin a cluster, and asking the
 // service with or without a language model.
-import { html, useState, useEffect, useRef, act, toast, reviewer, useData, af, decoded, Loading, Modal, plural } from "./ui.js"
-import { service } from "./service.js"
+import { html, useState, useEffect, useRef, act, toast, reviewer, useData, af, decoded, Loading, Modal, plural, service } from "./ui.js"
 
 export const call = service("argus.clusters.v1.ClustersService")
 export const author = () => ({ kind: "AUTHOR_KIND_HUMAN", id: reviewer() })

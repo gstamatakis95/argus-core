@@ -1,7 +1,10 @@
 // Tests of what counts as prose.
+
 package main
 
-import "testing"
+import (
+	"testing"
+)
 
 // TestBad checks that prose is caught and code is left alone.
 func TestBad(t *testing.T) {

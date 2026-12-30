@@ -1,4 +1,5 @@
-// Tests of what tools have in common: checking arguments and shortening answers.
+// Tool is what the agent tools of the domains have in common. A domain embeds its tools' names, descriptions
+// and input schemas as JSON and implements Set, the MCP server and AskService offer the tools of every domain.
 
 package tool_test
 
@@ -9,6 +10,8 @@ import (
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/tool"
 )
+
+// Tests of what tools have in common: checking arguments and shortening answers.
 
 // TestCheck gives arguments that do not fit, and some that do.
 func TestCheck(t *testing.T) {

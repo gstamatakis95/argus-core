@@ -1,19 +1,19 @@
 // People: who is in the workspace, in which teams, with which roles on what, what they look after, who was invited, and
 // who changed any of it. Every button here is one call of argus.access.v1.AccessService, which an agent makes the same way.
-import { html, useState, useRef, api, act, toast, useData, useRoute, href, go, when, plural, Menu, Modal, Loading, af, Empty } from "./ui.js"
+import { html, useState, useRef, act, toast, useData, useRoute, href, go, when, plural, Menu, Modal, Loading, af, Empty, accessCall, teamCall, rows } from "./ui.js"
 import { PageHead, askFirst, askText } from "./parts.js"
 import { useTeam, Avatar } from "./team.js"
 import { enter, askPassword } from "./signin.js"
 import { currentNamespace } from "./namespace.js"
 import { LimitsDialog } from "./limits.js"
 
-export const call = (name, body = {}) => api(`/argus.access.v1.AccessService/${name}`, { method: "POST", body })
+export const call = accessCall
 const TABS = [["people", "People"], ["teams", "Teams"], ["roles", "Roles"], ["invites", "Invites"], ["log", "Access log"], ["workspaces", "Workspaces"]]
 const byName = (a, b) => a.name.localeCompare(b.name)
 
 // Everything the tabs show about one workspace, with the rights of whoever looks.
 export async function load(tenant) {
-  const [me, work, members, teams, roles, grants, spaces] = await Promise.all([call("Me"), api("/ui/team/members").catch(() => []),
+  const [me, work, members, teams, roles, grants, spaces] = await Promise.all([call("Me"), rows(teamCall("ListMembers")).catch(() => []),
     ...["ListMembers", "ListTeams", "ListRoles", "ListGrants", "ListNamespaces"].map(n => call(n, { tenant }))])
   const here = (me.workspaces || []).find(w => w.id === tenant) || {}
   const busy = Object.fromEntries(work.map(w => [w.id, w]))

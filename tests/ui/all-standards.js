@@ -5,10 +5,10 @@
 //   node tests/ui/all-standards.js http://127.0.0.1:8767 [screenshot-dir]
 const person = require("./lib/person.js")
 
-person(async ({ page, open, here, press, button, field, says, saved, settled, calm, escape, links, check, get, post }) => {
-  const elements = async () => (await post("/argus.align.v1.AlignService/View", {})).elements
+person(async ({ page, open, here, press, button, field, says, saved, settled, calm, escape, links, check, rpc }) => {
+  const elements = async () => (await rpc("AlignService/View", {})).elements
   const one = async (label, kind = "class") => (await elements()).find(e => e.label === label && e.kind === kind)
-  const rows = page.locator(".al-row"), side = page.locator(".al-detail"), vocabularies = (await post("/argus.align.v1.AlignService/View", {})).vocabularies
+  const rows = page.locator(".al-row"), side = page.locator(".al-detail"), vocabularies = (await rpc("AlignService/View", {})).vocabularies
   const row = label => rows.filter({ has: page.locator(".el b", { hasText: new RegExp(`^${label}$`) }) }).first()
   const [first, second] = vocabularies.map(v => v.id)
   const state = async (e, v = first) => (await elements()).find(x => x.id === e.id).slots[v].state
@@ -223,7 +223,7 @@ person(async ({ page, open, here, press, button, field, says, saved, settled, ca
   await says("Changed what it belongs to")
   await ours.locator("select").nth(1).selectOption(parent.id)
   await says("Changed what it points to")
-  const many = (await get("/ui/graph")).properties.find(p => p.id === link1.id).cardinality
+  const many = (await rpc("OntologyService/GetGraph")).properties.find(p => p.id === link1.id).cardinality
   await field("How many", ours).selectOption(many === "one" ? "many" : "one")
   await says(many === "one" ? "Now holds many values" : "Now holds one value at a time")
   await open(`standards/${data1.id}`)

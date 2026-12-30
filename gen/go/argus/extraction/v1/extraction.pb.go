@@ -158,6 +158,7 @@ type StartDiscoveryRequest struct {
 	DocumentIds   []string               `protobuf:"bytes,2,rep,name=document_ids,json=documentIds,proto3" json:"document_ids,omitempty"` // empty: all
 	Options       *RunOptions            `protobuf:"bytes,3,opt,name=options,proto3" json:"options,omitempty"`
 	Author        *v1.Author             `protobuf:"bytes,4,opt,name=author,proto3" json:"author,omitempty"`
+	OnlyNew       bool                   `protobuf:"varint,5,opt,name=only_new,json=onlyNew,proto3" json:"only_new,omitempty"` // leave out the documents that were read already
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -220,12 +221,20 @@ func (x *StartDiscoveryRequest) GetAuthor() *v1.Author {
 	return nil
 }
 
+func (x *StartDiscoveryRequest) GetOnlyNew() bool {
+	if x != nil {
+		return x.OnlyNew
+	}
+	return false
+}
+
 type StartPopulationRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
 	DocumentIds   []string               `protobuf:"bytes,2,rep,name=document_ids,json=documentIds,proto3" json:"document_ids,omitempty"`
 	Options       *RunOptions            `protobuf:"bytes,3,opt,name=options,proto3" json:"options,omitempty"`
 	Author        *v1.Author             `protobuf:"bytes,4,opt,name=author,proto3" json:"author,omitempty"`
+	OnlyNew       bool                   `protobuf:"varint,5,opt,name=only_new,json=onlyNew,proto3" json:"only_new,omitempty"` // leave out the documents that were read already
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -288,6 +297,13 @@ func (x *StartPopulationRequest) GetAuthor() *v1.Author {
 	return nil
 }
 
+func (x *StartPopulationRequest) GetOnlyNew() bool {
+	if x != nil {
+		return x.OnlyNew
+	}
+	return false
+}
+
 type Run struct {
 	state               protoimpl.MessageState `protogen:"open.v1"`
 	Id                  string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -301,6 +317,9 @@ type Run struct {
 	SpendUsd            float64                `protobuf:"fixed64,9,opt,name=spend_usd,json=spendUsd,proto3" json:"spend_usd,omitempty"`
 	Error               string                 `protobuf:"bytes,10,opt,name=error,proto3" json:"error,omitempty"`
 	RegistryChangesetId string                 `protobuf:"bytes,11,opt,name=registry_changeset_id,json=registryChangesetId,proto3" json:"registry_changeset_id,omitempty"`
+	StatementsApplied   int32                  `protobuf:"varint,12,opt,name=statements_applied,json=statementsApplied,proto3" json:"statements_applied,omitempty"` // of the proposed ones, those that are live
+	FactsFlagged        int32                  `protobuf:"varint,13,opt,name=facts_flagged,json=factsFlagged,proto3" json:"facts_flagged,omitempty"`                // facts written with something to look at
+	Algorithm           string                 `protobuf:"bytes,14,opt,name=algorithm,proto3" json:"algorithm,omitempty"`                                           // which method of discovery it used
 	unknownFields       protoimpl.UnknownFields
 	sizeCache           protoimpl.SizeCache
 }
@@ -408,6 +427,27 @@ func (x *Run) GetError() string {
 func (x *Run) GetRegistryChangesetId() string {
 	if x != nil {
 		return x.RegistryChangesetId
+	}
+	return ""
+}
+
+func (x *Run) GetStatementsApplied() int32 {
+	if x != nil {
+		return x.StatementsApplied
+	}
+	return 0
+}
+
+func (x *Run) GetFactsFlagged() int32 {
+	if x != nil {
+		return x.FactsFlagged
+	}
+	return 0
+}
+
+func (x *Run) GetAlgorithm() string {
+	if x != nil {
+		return x.Algorithm
 	}
 	return ""
 }
@@ -936,17 +976,19 @@ const file_argus_extraction_v1_extraction_proto_rawDesc = "" +
 	"\n" +
 	"budget_usd\x18\x03 \x01(\x01R\tbudgetUsd\x12&\n" +
 	"\x0fread_valid_time\x18\x04 \x01(\bR\rreadValidTime\x12/\n" +
-	"\x06models\x18\x05 \x01(\v2\x17.argus.common.v1.ModelsR\x06models\"\xd4\x01\n" +
+	"\x06models\x18\x05 \x01(\v2\x17.argus.common.v1.ModelsR\x06models\"\xef\x01\n" +
 	"\x15StartDiscoveryRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12!\n" +
 	"\fdocument_ids\x18\x02 \x03(\tR\vdocumentIds\x129\n" +
 	"\aoptions\x18\x03 \x01(\v2\x1f.argus.extraction.v1.RunOptionsR\aoptions\x12/\n" +
-	"\x06author\x18\x04 \x01(\v2\x17.argus.common.v1.AuthorR\x06author\"\xd5\x01\n" +
+	"\x06author\x18\x04 \x01(\v2\x17.argus.common.v1.AuthorR\x06author\x12\x19\n" +
+	"\bonly_new\x18\x05 \x01(\bR\aonlyNew\"\xf0\x01\n" +
 	"\x16StartPopulationRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12!\n" +
 	"\fdocument_ids\x18\x02 \x03(\tR\vdocumentIds\x129\n" +
 	"\aoptions\x18\x03 \x01(\v2\x1f.argus.extraction.v1.RunOptionsR\aoptions\x12/\n" +
-	"\x06author\x18\x04 \x01(\v2\x17.argus.common.v1.AuthorR\x06author\"\x92\x03\n" +
+	"\x06author\x18\x04 \x01(\v2\x17.argus.common.v1.AuthorR\x06author\x12\x19\n" +
+	"\bonly_new\x18\x05 \x01(\bR\aonlyNew\"\x84\x04\n" +
 	"\x03Run\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x14\n" +
@@ -961,7 +1003,10 @@ const file_argus_extraction_v1_extraction_proto_rawDesc = "" +
 	"\tspend_usd\x18\t \x01(\x01R\bspendUsd\x12\x14\n" +
 	"\x05error\x18\n" +
 	" \x01(\tR\x05error\x122\n" +
-	"\x15registry_changeset_id\x18\v \x01(\tR\x13registryChangesetId\"M\n" +
+	"\x15registry_changeset_id\x18\v \x01(\tR\x13registryChangesetId\x12-\n" +
+	"\x12statements_applied\x18\f \x01(\x05R\x11statementsApplied\x12#\n" +
+	"\rfacts_flagged\x18\r \x01(\x05R\ffactsFlagged\x12\x1c\n" +
+	"\talgorithm\x18\x0e \x01(\tR\talgorithm\"M\n" +
 	"\rGetRunRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\"q\n" +

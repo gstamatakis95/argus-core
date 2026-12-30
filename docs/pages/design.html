@@ -41,7 +41,7 @@
 <img src="../diagrams/act-or-ask.svg" alt="If it can be undone it happens at once and the message offers Undo. If not, a dialog asks first."></picture>
 <p>A question before every step teaches people to press yes. So the workbench asks only before what cannot be undone. Everything else happens at once, and its message offers <strong>Undo</strong>.</p>
 <ul>
-<li>A route offers Undo when it is wrapped in <code>undoable</code> (<code>internal/rest</code>). The answer carries the header <code>x-argus-undo</code>, and the message shows the button by itself.</li>
+<li>A call offers Undo when its operation has <code>tries</code> in <code>internal/operations/catalogue.json</code>. The answer carries the header <code>x-argus-undo</code>, and the message shows the button by itself.</li>
 <li>The button of a dialog names what happens: "Delete the rule", never "OK".</li>
 <li>What deletes a whole namespace asks for its name.</li>
 </ul>
@@ -87,7 +87,7 @@
 <li>Say which of the five jobs it serves, and add it to the table above.</li>
 <li>Put it in <code>screens.js</code>: a tab of a place that exists, or, rarely, a new place.</li>
 <li>Write the view with <code>PageHead</code> and the parts of <code>#/parts</code>, and name it in <code>VIEWS</code> of <code>main.js</code>.</li>
-<li>Wrap its changes in <code>undoable</code>, or ask first.</li>
+<li>Give its changes <code>tries</code> in the catalogue, or ask first.</li>
 <li>Offer a change only to those who may make it, with <code>can()</code> of <code>ui.js</code>. Everyone else reads the same thing as text.</li>
 <li>Use every control of it in a suite, see <a href="#test-what-a-person-does">below</a>.</li>
 <li>Run <code>make check</code> and <code>make ui</code>.</li>
@@ -110,6 +110,7 @@
 <ul>
 <li><code>make ui</code> runs all of them, four at a time. <code>make ui S="all-facts smoke"</code> runs two, and says nothing about unused controls.</li>
 <li>A new suite is a file in <code>tests/ui</code>. Start from <code>person</code> of <code>tests/ui/lib/person.js</code>, which has the hands: <code>press</code>, <code>field</code>, <code>says</code>, <code>closes</code>, <code>undo</code>, <code>links</code>.</li>
+<li><code>make pictures</code> takes every screenshot of the workbench in the guides and the README again, after a change of the look. <code>make pictures P=workbench/entity</code> takes one. A new picture gets a scene in <code>tests/ui/pictures/take.js</code> and its file in <code>docs/docs.go</code>.</li>
 <li>A walk of chance says its seed. <code>UI_SEED=7 UI_STEPS=900 make ui S=all-combined</code> repeats one or makes it longer.</li>
 </ul>
 

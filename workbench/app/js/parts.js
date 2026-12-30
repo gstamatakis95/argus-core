@@ -1,6 +1,6 @@
 // The frame every screen is built in: its header, the tabs of a place, questions and keys. docs/pages/design.html says
 // when to use which, and #/parts shows them all.
-import { html, useState, useEffect, useRef, api, bus, href, useData, af, Modal } from "./ui.js"
+import { html, useState, useEffect, useRef, bus, href, useData, af, Modal, reviewCall, teamCall } from "./ui.js"
 import { TABS, placeOf } from "./screens.js"
 
 // The top of a screen: the way back, one title, one sentence, and what can be done here. The main action comes last.
@@ -11,8 +11,8 @@ export const PageHead = ({ title, lede, back, meta, children }) => html`<header 
 
 // How much waits behind the tabs of Review.
 function useWaiting(place) {
-  const ask = (path, params) => () => place === "review" ? api(path, { params }).then(d => d.total, () => 0) : Promise.resolve(0)
-  return { conflicts: useData(ask("/ui/team/conflicts"), [place]).data, suggestions: useData(ask("/review/suggestions", { limit: 0 }), [place]).data }
+  const ask = call => () => place === "review" ? call().then(d => d.total, () => 0) : Promise.resolve(0)
+  return { conflicts: useData(ask(() => teamCall("ListConflicts")), [place]).data, suggestions: useData(ask(() => reviewCall("ListSuggestions", { limit: 1 })), [place]).data }
 }
 
 // The screens that share one link in the menu.

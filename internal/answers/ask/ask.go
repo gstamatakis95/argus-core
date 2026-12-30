@@ -1,0 +1,7595 @@
+// Package ask answers a question in plain words with an answer made only of facts on record, each with its source
+// quotes. The steps are rules: understand the question (the entities, properties and classes it names, which anchor the
+// read in Postgres, and the time it is about on each axis), read the facts at that point through the search domain's
+// read models, select and rank them, number them as citations, and write sentences that each carry a citation number.
+// When nothing anchors, the facts come from hybrid search with the ask recipe. A model may write the sentences from the
+// same facts and from the passages that fit the question best, and an answer that cites a number it was
+// not given is thrown away in favour of the rules answer. Options say what an answer may rest on, and with
+// Reflect a model searches several times before it answers.
+package ask
+
+import (
+	"cmp"
+	"context"
+	"crypto/sha256"
+	_ "embed"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"maps"
+	"math"
+	"net/http"
+	"regexp"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"connectrpc.com/connect"
+	"google.golang.org/protobuf/types/known/structpb"
+
+	askv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/ask/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/ask/v1/askv1connect"
+	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
+	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/answers/search"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/agentloop"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/docs"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/guidance"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
+	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/tool"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
+	"github.com/gstamatakis95/argus-knowledge-base/prompts"
+)
+
+// Asker answers questions over the scope of a bound search domain.
+type Asker struct {
+	B     *search.Bound
+	Gen   llmgateway.Generator
+	Loop  agentloop.Runner // runs Reflect, nil when no model can be asked
+	Infer Inferrer         // nil when nothing is worked out by logic
+	Docs  Documents        // the live documents, nil when there are none
+}
+
+// Request is one question and the point it is asked at.
+type Request struct {
+	Question      string
+	ValidAt       string
+	TxAt          string
+	World         string
+	KnownAt       string
+	CtxEntities   []string
+	CtxProperties []string
+	Mode          string
+	Today         time.Time
+	Models        *commonv1.Models
+	RunID         string  // what the spend of a model is booked on, empty for a single question
+	BudgetUSD     float64 // the most that run may spend, 0 for the gateway's own cap
+	Options
+	Watch Watch
+	Guide *guidance.Part // what people say about this text, which Reflect is told. Answers when nil
+}
+
+// Watch is told of an answer as it comes about. Either may be nil.
+type Watch struct {
+	Plan func(Interpretation) // how the question was read
+	Read func(Read)           // one step of retrieval, as soon as it is done
+}
+
+// run is the state of one answer as it is written.
+type run struct {
+	a        *Asker
+	ctx      context.Context
+	req      Request
+	q        string
+	t0       time.Time
+	today    time.Time
+	tday     string
+	intent   string
+	valid    *TimeScope
+	known    *TimeScope
+	tx       string
+	vAt      string
+	vFrom    string
+	vTo      string
+	period   bool
+	u        *understood
+	o        *search.Schema
+	rd       *reader
+	cites    *cites
+	notes    []string
+	lines    []string
+	status   string
+	compare  *Comparison
+	timeline *Timeline
+	more     *More
+	first    string
+	interp   Interpretation
+	scope    string
+	past     bool
+	kw       map[string]bool
+	lead     *Citation
+	raw      []Fact
+	cand     []Fact
+	pids     map[string]bool
+	relaxed  bool
+	shown    bool // passages are listed already
+	lx       *lexicon
+	unread   []string // notes on words that look like a time and could not be read
+}
+
+// Ask answers one question, with its outcome and latency reported to telemetry.
+func (a *Asker) Ask(ctx context.Context, req Request) (*Answer, error) {
+	t0 := time.Now()
+	mode := req.Mode
+	if mode == "" {
+		mode = "rules"
+	}
+	ctx, end := telemetry.Span(ctx, "argus.ask", mode, map[string]string{"mode": mode})
+	out, err := a.ask(ctx, req)
+	end(err)
+	outcome := "error"
+	switch {
+	case errors.Is(err, fault.ErrInvalid):
+		outcome = "rejected"
+	case err == nil:
+		outcome = out.Status
+	}
+	telemetry.Count("argus.ask.questions", 1, map[string]string{"outcome": outcome})
+	telemetry.Timed("argus.ask.latency", t0, map[string]string{"outcome": outcome})
+	return out, err
+}
+
+// maxQuestion is the longest question in characters.
+const maxQuestion = 2000
+
+// ask is Ask without the telemetry.
+func (a *Asker) ask(ctx context.Context, req Request) (*Answer, error) {
+	r, err := a.start(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	if req.Watch.Plan != nil {
+		req.Watch.Plan(r.interp)
+	}
+	return r.answer()
+}
+
+// start checks a question and reads what it is about and at which time.
+func (a *Asker) start(ctx context.Context, req Request) (*run, error) {
+	r := &run{a: a, ctx: ctx, req: req, t0: time.Now(), rd: &reader{x: a.B.Explorer().Once(), keeps: req.keeps,
+		watch: req.Watch.Read}, cites: &cites{},
+		status: statusAnswered}
+	r.q = strings.TrimSpace(req.Question)
+	if r.q == "" {
+		return nil, fault.Invalid("ask a question")
+	}
+	if utf8.RuneCountInString(r.q) > maxQuestion {
+		return nil, fault.Invalid("the question is too long (%d characters at most)", maxQuestion)
+	}
+	if err := req.Check(); err != nil {
+		return nil, err
+	}
+	r.today = startOf(req.Today)
+	r.tday = isoDay(r.today)
+	tm := ReadTime(r.q, r.today)
+	if err := r.scopeOf(tm); err != nil {
+		return nil, err
+	}
+	return r, r.understand(tm)
+}
+
+// scopeOf settles the point to read from the person's choice, the question and the time bar, strongest first.
+func (r *run) scopeOf(tm QuestionTime) error {
+	r.valid, r.known, r.intent = tm.Valid, tm.Known, tm.Intent
+	if err := r.worldOf(); err != nil {
+		return err
+	}
+	if err := r.knownOf(); err != nil {
+		return err
+	}
+	if r.known != nil && r.known.At != "" {
+		at := string(r.known.At)
+		if isoDate(at) >= isoDay(r.today.AddDate(0, 0, 1)) {
+			known := *r.known
+			known.At = ""
+			r.known = &known
+		} else if r.valid == nil && r.intent != "changes" {
+			r.valid = &TimeScope{At: basic.Text(isoDate(at)), Label: nice(at), Source: sourceSameDay}
+		}
+	}
+	if r.known != nil {
+		r.tx = string(r.known.At)
+	}
+	if v := r.valid; v != nil {
+		r.vAt, r.vFrom, r.vTo = string(v.At), string(v.From), string(v.To)
+	}
+	r.period = r.vFrom != "" || r.vTo != ""
+	return nil
+}
+
+// worldOf applies the day in the world set by hand or by the time bar.
+func (r *run) worldOf() error {
+	switch {
+	case r.req.World != "":
+		w := ""
+		if r.req.World != "now" {
+			n, err := bitemporal.NormTime(r.req.World)
+			if err != nil {
+				return fault.Invalid("%s", err.Error())
+			}
+			w = isoDate(n)
+		}
+		label := "now"
+		if w != "" {
+			label = nice(w)
+		}
+		r.valid = &TimeScope{At: basic.Text(w), Label: label, Source: sourcePerson}
+	case r.valid == nil && r.req.ValidAt != "":
+		n, err := bitemporal.NormTime(r.req.ValidAt)
+		if err != nil {
+			return fault.Invalid("%s", err.Error())
+		}
+		r.valid = &TimeScope{At: basic.Text(isoDate(n)), Label: nice(n), Source: sourceTimeBar}
+	}
+	return nil
+}
+
+// knownOf applies the moment of knowledge set by hand or by the time bar.
+func (r *run) knownOf() error {
+	switch {
+	case r.req.KnownAt != "":
+		k := ""
+		if r.req.KnownAt != "now" {
+			v := r.req.KnownAt
+			if len(v) <= 10 {
+				v += "T23:59:59.999999+00:00"
+			}
+			n, err := bitemporal.NormTime(v)
+			if err != nil {
+				return fault.Invalid("%s", err.Error())
+			}
+			k = n
+		}
+		label := "now"
+		if k != "" {
+			label = "on " + moment(k)
+		}
+		r.known = &TimeScope{At: basic.Text(k), Label: label, Source: sourcePerson}
+		if r.intent == "changes" {
+			r.intent = "lookup"
+		}
+	case r.known == nil && r.req.TxAt != "":
+		n, err := bitemporal.NormTime(r.req.TxAt)
+		if err != nil {
+			return fault.Invalid("%s", err.Error())
+		}
+		r.known = &TimeScope{At: basic.Text(n), Label: "on " + moment(n), Source: sourceTimeBar}
+	}
+	return nil
+}
+
+// understand reads the question against the names in the graph and lays out the interpretation.
+func (r *run) understand(tm QuestionTime) error {
+	ctx := store.Live(r.ctx)
+	lx, err := newLexicon(ctx, r.rd.x)
+	if err != nil {
+		return err
+	}
+	r.o, r.lx, r.u = lx.O, lx, lx.understand(r.q, tm.Spans, r.req.CtxEntities, r.req.CtxProperties)
+	if r.first, err = firstTx(ctx, r.a.B.K.Store()); err != nil {
+		return err
+	}
+	for _, t := range tm.Unread {
+		r.unread = append(r.unread, fmt.Sprintf("The words “%s” were not read as a time.", t))
+	}
+	r.u.Notes = append(r.u.Notes, r.unread...)
+	r.notes = append([]string{}, r.u.Notes...)
+	r.pids = map[string]bool{}
+	r.interp = Interpretation{Intent: r.intent, Entities: basic.OrEmpty(r.u.Entities), Properties: []PropertyName{},
+		Classes: []Name{}, Filter: r.u.Filter, Carried: r.u.Carried, Valid: shown(r.valid), Known: shown(r.known)}
+	for _, p := range r.u.Properties {
+		r.pids[p.ID] = true
+		r.interp.Properties = append(r.interp.Properties,
+			PropertyName{ID: p.ID, Label: p.Label, Kind: basic.Text(p.Kind)})
+	}
+	for _, c := range r.u.Classes {
+		r.interp.Classes = append(r.interp.Classes, Name{ID: c.ID, Label: c.Label})
+	}
+	r.scope = scopeWords(r.valid, r.known)
+	r.past = (r.vAt != "" && r.vAt < r.tday) || (r.vTo != "" && r.vTo <= r.tday)
+	r.kw = map[string]bool{}
+	for _, k := range r.u.Keywords {
+		r.kw[stem(k)] = true
+	}
+	return nil
+}
+
+// firstTx is when the knowledge base first learned anything: the earliest start of belief in the version log.
+func firstTx(ctx context.Context, st *store.Store) (string, error) {
+	got, err := st.Aggregate(ctx, store.Versions, nil, store.Agg{Fn: "min", Col: "tx_from"})
+	if err != nil || len(got) == 0 {
+		return "", err
+	}
+	switch v := got[0].(type) {
+	case string:
+		return v, nil
+	case time.Time:
+		return bitemporal.Micros(v), nil
+	}
+	return "", nil
+}
+
+// shown is a time scope as the answer shows it, now when the question set none.
+func shown(t *TimeScope) TimeScope {
+	if t == nil {
+		return TimeScope{Label: "now", Source: sourceDefault}
+	}
+	return *t
+}
+
+// orStr is v, or def when v is empty.
+func orStr(v, def string) string {
+	if v == "" {
+		return def
+	}
+	return v
+}
+
+// answer writes the answer for the intent.
+func (r *run) answer() (*Answer, error) {
+	if out, done, err := r.special(); done {
+		return out, err
+	}
+	if !yes(r.req.Facts, true) {
+		return r.withoutFacts()
+	}
+	if err := r.candidates(); err != nil {
+		return nil, err
+	}
+	r.narrow()
+	u := r.u
+	if len(r.cand) == 0 || (r.relaxed && r.intent != "history") {
+		return r.nothing()
+	}
+	oneData := len(u.Properties) == 1 && u.Properties[0].Kind == "data"
+	if u.Count && !oneData {
+		return r.count()
+	}
+	if r.intent == "history" {
+		return r.history()
+	}
+	return r.lookup()
+}
+
+// special answers the questions that need no candidate facts: before anything was known, an ambiguous name,
+// what changed, and a list of the entities of a class.
+func (r *run) special() (*Answer, bool, error) {
+	u := r.u
+	switch {
+	case r.tooEarly():
+		r.status = statusNone
+		r.lines = append(r.lines, fmt.Sprintf("Nothing was on record yet on %s. The first thing this knowledge base "+
+			"learned dates from **%s**.", moment(r.tx), moment(r.first)))
+	case len(u.Ambiguous) > 0 && len(u.Entities) == 0:
+		r.status = statusAmbiguous
+		a := u.Ambiguous[0]
+		r.lines = append(r.lines, fmt.Sprintf("“%s” could be %d things on record. Which one do you mean?", a.Text,
+			len(a.Options)))
+	case !yes(r.req.Facts, true):
+		return nil, false, nil
+	case r.intent == "changes":
+		out, err := r.changes()
+		return out, true, err
+	case len(u.Entities) == 0 && len(u.Classes) > 0 && u.Filter == nil &&
+		(len(u.Properties) == 0 || u.Listing && !u.Count):
+		out, err := r.entityList()
+		return out, true, err
+	default:
+		return nil, false, nil
+	}
+	out, err := r.finish()
+	return out, true, err
+}
+
+// tooEarly tells whether the question is about knowledge from before anything was known.
+func (r *run) tooEarly() bool {
+	return r.tx != "" && r.first != "" && r.tx < r.first
+}
+
+// maxListed is the most entities an answer lists.
+const maxListed = 40
+
+// entityList answers with the entities of a class, or how many there are, when nothing else is asked.
+func (r *run) entityList() (*Answer, error) {
+	c := r.u.Classes[0]
+	items, total, undated, err := r.rd.x.Entities(r.ctx, c.ID, r.when(), maxListed)
+	if err != nil {
+		return nil, err
+	}
+	names := make([]string, len(items))
+	for i, e := range items {
+		names[i] = e.Name
+		r.interp.EntityList = append(r.interp.EntityList, Name{ID: e.ID, Name: e.Name})
+	}
+	label := c.Label
+	if len(names) == 0 {
+		r.status = statusNone
+		r.lines = append(r.lines, fmt.Sprintf("There is no %s on record%s.", label, r.scope))
+		return r.finish()
+	}
+	if undated == total {
+		r.scope = scopeWords(nil, r.known)
+	}
+	is, pl := "are", "s"
+	if total == 1 {
+		is, pl = "is", ""
+	}
+	more := ""
+	if total > len(names) {
+		more = " and more"
+	}
+	r.lines = append(r.lines, fmt.Sprintf("There %s **%d** %s%s on record%s: %s%s.", is, total, label, pl, r.scope,
+		strings.Join(names, ", "), more))
+	if undated > 0 && (r.vAt != "" || r.period) {
+		r.notes = append(r.notes, fmt.Sprintf("Listed for any time, because nothing on record dates them: %d.",
+			undated))
+	}
+	r.notes = append(r.notes, "A list of entities is read straight from the graph, open one to see its facts and "+
+		"their sources.")
+	return r.finish()
+}
+
+// finish dates each cited fact from its first version and lays out the result.
+func (r *run) finish() (*Answer, error) {
+	reflects := r.reflects()
+	if !reflects {
+		if err := r.extras(); err != nil {
+			return nil, err
+		}
+	}
+	stats, err := r.stats()
+	if err != nil {
+		return nil, err
+	}
+	if len(r.cites.list) > 0 && r.cites.list[0].CitedFact != nil {
+		r.lead = &r.cites.list[0]
+	}
+	next := AnswerContext{EntityIDs: []string{}, PropertyIDs: []string{}}
+	for _, e := range r.u.Entities {
+		next.EntityIDs = append(next.EntityIDs, e.ID)
+	}
+	for _, p := range r.u.Properties {
+		next.PropertyIDs = append(next.PropertyIDs, p.ID)
+	}
+	out := &Answer{Question: r.q, Answer: strings.TrimSpace(strings.Join(r.lines, "\n")), Writer: writerRules,
+		Status: r.status, Interpretation: r.interp, Citations: basic.OrEmpty(r.cites.list), Compare: r.compare,
+		Timeline: r.timeline, Ambiguous: basic.OrEmpty(r.u.Ambiguous), Notes: basic.OrEmpty(r.notes), More: r.more,
+		Followups: basic.OrEmpty(followups(r.u, r.interp, r.status, r.first, r.tday, r.lead)), Context: next,
+		Stats: stats,
+		today: r.tday}
+	switch {
+	case reflects:
+		return out, r.reflect(out)
+	case r.req.Reflect:
+		out.WriterNote = r.whyRules() + " This is what one look at every kind of source gives."
+	case r.wantsModel():
+		r.rewrite(out)
+		out.Stats, err = r.stats()
+	}
+	return out, err
+}
+
+// took is how long the answer has taken so far, in milliseconds.
+func (r *run) took() float64 {
+	return float64(time.Since(r.t0).Microseconds()) / 1000
+}
+
+// stats counts the cited facts, quotes, sources and reviewed facts, dating each fact from its first version.
+func (r *run) stats() (Stats, error) {
+	out := Stats{Engine: "postgres", Reads: basic.OrEmpty(r.rd.reads)}
+	docs := map[string]bool{}
+	for _, c := range r.cites.list {
+		if c.CitedFact != nil {
+			out.Facts++
+			if err := r.learnedAt(c); err != nil {
+				return out, err
+			}
+			if reviewed(c.Review) {
+				out.Reviewed++
+			}
+		}
+		out.Quotes += len(c.Evidence)
+		for _, q := range c.Evidence {
+			docs[q.DocID] = true
+		}
+	}
+	out.Sources, out.TookMS = len(docs), r.took()
+	return out, nil
+}
+
+// reviewed tells whether a review tag says that a person stands behind a fact.
+func reviewed(tag string) bool {
+	return tag == "ACCEPTED" || tag == "REVIEWED"
+}
+
+// learnedAt dates a cited fact from the start of its first version, not the row's timestamp.
+func (r *run) learnedAt(c Citation) error {
+	vs, err := r.a.B.K.Store().VersionsOf(store.Live(r.ctx), "assertions", c.ID)
+	if err != nil {
+		return err
+	}
+	least := ""
+	for _, v := range vs {
+		if t := store.Str(v, "tx_from"); least == "" || t < least {
+			least = t
+		}
+	}
+	if least != "" {
+		c.LearnedAt = basic.Text(least)
+	}
+	return nil
+}
+
+// sortFacts sorts facts by a key, keeping the order of equal ones.
+func sortFacts(fs []Fact, less func(a, b Fact) bool) {
+	sort.SliceStable(fs, func(i, j int) bool { return less(fs[i], fs[j]) })
+}
+
+// endIDs are the ids of a fact's subject and object.
+func endIDs(f Fact) map[string]bool {
+	out := map[string]bool{}
+	for _, e := range []*knowledge.EntityView{f.Subject, f.Object} {
+		if e != nil {
+			out[e.ID] = true
+		}
+	}
+	return out
+}
+
+// The access actions of AskService: asking and the starter questions are ask.query, the tool list is
+// workspace.read. CallTool also needs the right of the tool it runs, which it asks for by itself.
+
+// init registers the actions of the service's procedures.
+func init() {
+	access.Register(map[string]string{
+		askv1connect.AskServiceAskProcedure:       access.AskQuery,
+		askv1connect.AskServiceFollowProcedure:    access.AskQuery,
+		askv1connect.AskServiceCallToolProcedure:  access.WorkspaceRead,
+		askv1connect.AskServiceSuggestProcedure:   access.AskQuery,
+		askv1connect.AskServiceListToolsProcedure: access.WorkspaceRead,
+	})
+}
+
+// Reading the time a question is about. A question can name a time on either axis: "which plan was Acme on in March" is
+// about the world (valid time), "what did we believe in March" about our own knowledge (transaction time), and both can
+// appear in one question. The expressions are found, turned into dates relative to today and given an axis by rules
+// only, the same answer every time.
+
+var monthNames = []string{"january", "february", "march", "april", "may", "june", "july", "august", "september",
+	"october", "november", "december"}
+
+// months maps month names and abbreviations to their number.
+var months = func() map[string]int {
+	m := map[string]int{}
+	for i, n := range monthNames {
+		m[n] = i + 1
+		m[n[:3]] = i + 1
+	}
+	m["sept"] = 9
+	return m
+}()
+
+// monthAlt is the alternation of month words, longest first.
+var monthAlt = func() string {
+	ks := make([]string, 0, len(months))
+	for k := range months {
+		ks = append(ks, k)
+	}
+	sort.SliceStable(ks, func(i, j int) bool {
+		if len(ks[i]) != len(ks[j]) {
+			return len(ks[i]) > len(ks[j])
+		}
+		return ks[i] < ks[j]
+	})
+	return strings.Join(ks, "|")
+}()
+
+var numWords = map[string]int{"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6,
+	"seven": 7, "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12}
+
+var ordWords = map[string]int{"first": 1, "1st": 1, "second": 2, "2nd": 2, "third": 3, "3rd": 3, "fourth": 4,
+	"4th": 4}
+
+var (
+	beliefRe = regexp.MustCompile(`(?i)\b(?:we|you|the (?:system|graph|knowledge base|record|records|agents?))\s+` +
+		`(?:\w+\s+)?(?:believe[ds]?|know|knew|known|think|thought|understand|understood|record(?:ed)?|` +
+		`say|said|show(?:ed)?|assumed?)\b|` +
+		`\bthe (?:system|graph|knowledge base|record|records|agents?)\s+(?:\w+\s+)?(?:ha[ds]|have|held|hold)\b|` +
+		`\b(?:we|you)\s+(?:\w+\s+)?(?:ha[ds]|have|held|hold)\b[^.?!]*?\b(?:down as|` +
+		`in (?:the|our) (?:graph|system|knowledge base|records?))\b|` +
+		`\b(?:believed|on record|recorded|as (?:we )?(?:knew|known|understood|recorded)|as known)\b|` +
+		`\b(?:our|the system'?s?) (?:knowledge|records?|understanding|beliefs?|view)\b`)
+	changesRe = regexp.MustCompile(`(?i)\bwhat(?:'s| is| was| has| have)?\s+(?:been\s+)?(?:changed|corrected|` +
+		`updated|learned|learnt|added)\b|\bwhat(?:'s| is| was| has been| have been)\s+new\b|` +
+		`\bwhat\s+new\s+(?:facts?|knowledge|entit(?:y|ies))\b|` +
+		`\bwhat (?:did|have) we (?:learn(?:ed|t)?|correct(?:ed)?|add(?:ed)?|chang(?:e|ed))\b|\bwhat changed\b`)
+	historyRe = regexp.MustCompile(`(?i)\b(?:history|over time|timeline|evolv\w+|chang(?:e|ed|es|ing) over|` +
+		`how (?:did|has|have) .{1,60} chang(?:e|ed)|every (?:value|plan|change)|all the (?:values|changes)|` +
+		`ever (?:been|had|on|use[ds]?))\b`)
+	// leadRe takes the words before a time apart: how the question looks at it, and which end of it is meant.
+	leadRe = regexp.MustCompile(`(?i)(?:\b(since|after|before|until|till|up to|by|as of|from)\s+)?(?:the\s+)?` +
+		`(?:\b(end of|start of|beginning of|early|late)\s+)?(?:the\s+)?$`)
+	isoDayRe   = regexp.MustCompile(`\b(\d{4})-(\d{2})-(\d{2})\b`)
+	isoMonthRe = regexp.MustCompile(`\b((?:19|20)\d{2})-(0[1-9]|1[0-2])\b`)
+	dayMonRe   = regexp.MustCompile(`(?i)\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?(` + monthAlt +
+		`)\b\.?(?:\s*,?\s*(\d{4}))?`)
+	monDayRe  = regexp.MustCompile(`(?i)\b(` + monthAlt + `)\b\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:\s*,?\s*(\d{4}))?`)
+	monthRe   = regexp.MustCompile(`(?i)\b(?:(last|this|next)\s+)?(` + monthAlt + `)\b\.?(?:\s+(?:of\s+)?(\d{4}))?`)
+	quarterRe = regexp.MustCompile(`(?i)\b(?:Q([1-4])|(first|second|third|fourth|1st|2nd|3rd|4th)\s+quarter)` +
+		`(?:\s+(?:of\s+)?(\d{4}))?\b`)
+	relUnitRe = regexp.MustCompile(`(?i)\b(last|this|previous|past|next)\s+(week|month|quarter|year)\b`)
+	relManyRe = regexp.MustCompile(`(?i)\b(last|previous|past|next)\s+(` + countAlt +
+		`)\s+(day|week|month|quarter|year)s?\b`)
+	agoRe     = regexp.MustCompile(`(?i)\b(` + countAlt + `)\s+(day|week|month|quarter|year)s?\s+ago\b`)
+	nextDayRe = regexp.MustCompile(`(?i)\b(yesterday|tomorrow)\b`)
+	yearRe    = regexp.MustCompile(`(?i)\b(?:in|during|of|for|since|before|after|by|until|from|between|early|late)\s+` +
+		`((?:19|20)\d{2})\b`)
+	toYearRe = regexp.MustCompile(`(?i)(?:\b(?:and|to|through|until|till)\s+|[-–]\s*)((?:19|20)\d{2})\b`)
+	tailRe   = regexp.MustCompile(`^-\d`)
+	nowRe    = regexp.MustCompile(`(?i)\b(?:today|right now|now|currently|at present|presently|` +
+		`at the moment|these days)\b`)
+	abbrCtxRe  = regexp.MustCompile(`(?i)\b(?:in|of|since|during|until|by|before|after|from|to|between)\s+$`)
+	mayDayRe   = regexp.MustCompile(`(?i)\b(?:on|since|until|till|by|before|after|from|to|between|and)\s+(?:the\s+)?$`)
+	abbrevWord = map[string]bool{"mar": true, "jan": true, "dec": true, "sep": true, "oct": true, "nov": true,
+		"aug": true, "jul": true, "jun": true, "apr": true, "feb": true, "sept": true}
+)
+
+// countAlt is the alternation of the numbers that a stretch of time is given in.
+const countAlt = `\d{1,3}|a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve`
+
+// day is a calendar day.
+type day = time.Time
+
+// date makes a day.
+func date(y, m, d int) day {
+	return time.Date(y, time.Month(m), d, 0, 0, 0, 0, time.UTC)
+}
+
+// validDate makes a day only when it exists.
+func validDate(y, m, d int) (day, bool) {
+	t := date(y, m, d)
+	return t, t.Day() == d && int(t.Month()) == m && t.Year() == y
+}
+
+// timeRef is one time expression: the half-open range of days [start, end) it names and where it is.
+type timeRef struct {
+	Start, End day
+	Label      string
+	Span       [2]int
+	Now        bool
+	Lead       string // how the question looks at it, such as since or before
+	Edge       string // which part of it is meant, such as end of or early
+	First      string // the labels of both ends, for a range of two expressions
+	Last       string
+	in         naming // the same expression in another year, nil when its words give the year
+}
+
+// naming is what an expression without a year names in a year: the range of days and its label.
+type naming func(year int) (day, day, string)
+
+// inYear is the expression in another year.
+func (r timeRef) inYear(y int) timeRef {
+	r.Start, r.End, r.Label = r.in(y)
+	return r
+}
+
+// cut narrows the expression to its first or last day when only that end is meant, and to its first or last third when
+// the question says early or late.
+func (r timeRef) cut() timeRef {
+	switch r.Edge {
+	case "end of":
+		r.Start, r.Label = r.End.AddDate(0, 0, -1), "the end of "+r.Label
+	case "start of", "beginning of":
+		r.End, r.Label = r.Start.AddDate(0, 0, 1), "the start of "+r.Label
+	case "early":
+		r.End, r.Label = r.third(r.Start, 1), "early "+r.Label
+	case "late":
+		r.Start, r.Label = r.third(r.End, -1), "late "+r.Label
+	}
+	return r
+}
+
+// third moves a day by a third of the expression, ahead or back: four months for a year, one month for a quarter, ten
+// days for a month.
+func (r timeRef) third(d day, sign int) day {
+	months := (r.End.Year()-r.Start.Year())*12 + int(r.End.Month()) - int(r.Start.Month())
+	if months >= 3 {
+		return shiftMonths(d, sign*months/3)
+	}
+	days := int(r.End.Sub(r.Start).Hours()) / 24
+	return d.AddDate(0, 0, sign*max(1, days/3))
+}
+
+// point tells whether the range is one day.
+func (r timeRef) point() bool {
+	return r.End.Sub(r.Start) == 24*time.Hour
+}
+
+// fmtDay writes a day as 1 Mar 2026.
+func fmtDay(d day) string {
+	return fmt.Sprintf("%d %s %d", d.Day(), d.Month().String()[:3], d.Year())
+}
+
+// monthRange is the month of a day as [first, first of next).
+func monthRange(y, m int) (day, day) {
+	return date(y, m, 1), date(y, m, 1).AddDate(0, 1, 0)
+}
+
+// shiftMonths moves a day by n months, keeping the day within the month.
+func shiftMonths(d day, n int) day {
+	k := d.Year()*12 + int(d.Month()) - 1 + n
+	y, m := k/12, k%12
+	if m < 0 {
+		y, m = y-1, m+12
+	}
+	last := date(y, m+1, 1).AddDate(0, 1, -1).Day()
+	return date(y, m+1, min(d.Day(), last))
+}
+
+// quarterRange is a quarter as [first day, first day of the next).
+func quarterRange(y, q int) (day, day) {
+	a := date(y, 3*q-2, 1)
+	return a, shiftMonths(a, 3)
+}
+
+// finder collects the expressions of one text without overlaps.
+type finder struct {
+	text  string
+	today day
+	out   []timeRef
+	taken [][2]int
+}
+
+// free tells whether a span overlaps nothing taken.
+func (f *finder) free(a, b int) bool {
+	for _, t := range f.taken {
+		if b > t[0] && a < t[1] {
+			return false
+		}
+	}
+	return true
+}
+
+// add records an expression with the lead words in front of it.
+func (f *finder) add(a, b int, r timeRef) {
+	m := leadRe.FindStringSubmatch(f.text[max(0, a-40):a])
+	r.Span, r.Edge = [2]int{a, b}, strings.ToLower(m[2])
+	r.Lead = cmp.Or(strings.ToLower(m[1]), r.Lead)
+	f.taken = append(f.taken, r.Span)
+	f.out = append(f.out, r)
+}
+
+// addNamed records an expression that can have a year in its text. Without one it is of the year y.
+func (f *finder) addNamed(a, b int, year string, y int, in naming) {
+	r := timeRef{in: in}
+	if year != "" {
+		y, _ = strconv.Atoi(year)
+	}
+	if r = r.inYear(y); year != "" {
+		r.in = nil
+	}
+	f.add(a, b, r)
+}
+
+// addDay records a day.
+func (f *finder) addDay(a, b int, d day) {
+	f.add(a, b, timeRef{Start: d, End: d.AddDate(0, 0, 1), Label: fmtDay(d)})
+}
+
+// yearFor is the year meant by a month without one: the latest that is not in the future ("last": strictly
+// before this month, "next": the next one).
+func (f *finder) yearFor(month, dd int, word string) int {
+	y := f.today.Year()
+	tm, td := int(f.today.Month()), f.today.Day()
+	switch strings.ToLower(word) {
+	case "next":
+		if month > tm || (month == tm && dd > td) {
+			return y
+		}
+		return y + 1
+	case "last":
+		if month < tm {
+			return y
+		}
+		return y - 1
+	case "this":
+		return y
+	}
+	if month < tm || (month == tm && dd <= td) {
+		return y
+	}
+	return y - 1
+}
+
+// group returns a submatch, empty when it did not take part.
+func group(text string, m []int, i int) string {
+	if m[2*i] < 0 {
+		return ""
+	}
+	return text[m[2*i]:m[2*i+1]]
+}
+
+// findTimes finds every time expression in the text, left to right, without overlaps. Two that are the ends of one
+// range are one expression.
+func findTimes(text string, today day) []timeRef {
+	f := &finder{text: text, today: today}
+	f.isoDays()
+	f.isoMonths()
+	f.dayMonths()
+	f.quarters()
+	f.monthsOf()
+	f.relMany()
+	f.relUnits()
+	f.agos()
+	f.nextDays()
+	f.years()
+	for _, m := range nowRe.FindAllStringIndex(text, -1) {
+		if f.free(m[0], m[1]) {
+			f.add(m[0], m[1], timeRef{Start: today, End: today.AddDate(0, 0, 1), Label: "now", Now: true})
+		}
+	}
+	return f.ranges()
+}
+
+// isoDays finds 2026-03-01.
+func (f *finder) isoDays() {
+	for _, m := range isoDayRe.FindAllStringSubmatchIndex(f.text, -1) {
+		y, _ := strconv.Atoi(group(f.text, m, 1))
+		mo, _ := strconv.Atoi(group(f.text, m, 2))
+		dd, _ := strconv.Atoi(group(f.text, m, 3))
+		if d, ok := validDate(y, mo, dd); ok {
+			f.addDay(m[0], m[1], d)
+		}
+	}
+}
+
+// isoMonths finds 2026-03.
+func (f *finder) isoMonths() {
+	for _, m := range isoMonthRe.FindAllStringSubmatchIndex(f.text, -1) {
+		if f.free(m[0], m[1]) && !tailRe.MatchString(f.text[m[1]:]) && !strings.HasSuffix(f.text[:m[0]], "-") {
+			mo, _ := strconv.Atoi(group(f.text, m, 2))
+			f.addNamed(m[0], m[1], group(f.text, m, 1), 0, monthIn(mo))
+		}
+	}
+}
+
+// monthIn names a month in a year.
+func monthIn(month int) naming {
+	return func(y int) (day, day, string) {
+		a, b := monthRange(y, month)
+		return a, b, fmt.Sprintf("%s %d", time.Month(month), y)
+	}
+}
+
+// dayMonths finds 1 March 2026 and March 1st, 2026.
+func (f *finder) dayMonths() {
+	for _, p := range []struct {
+		re              *regexp.Regexp
+		dayG, monG, yrG int
+		guard           bool
+	}{{dayMonRe, 1, 2, 3, false}, {monDayRe, 2, 1, 3, true}} {
+		for _, m := range p.re.FindAllStringSubmatchIndex(f.text, -1) {
+			dayEnd := m[2*p.dayG+1]
+			if p.guard && group(f.text, m, p.yrG) == "" && m[1] < len(f.text) && isDigit(f.text[m[1]]) {
+				continue
+			}
+			if p.guard && dayEnd < len(f.text) && isDigit(f.text[dayEnd]) {
+				continue
+			}
+			if !f.free(m[0], m[1]) || f.isVerb(m, p.dayG, p.monG, p.yrG) {
+				continue
+			}
+			mon, yr := months[strings.ToLower(group(f.text, m, p.monG))], group(f.text, m, p.yrG)
+			dd, _ := strconv.Atoi(group(f.text, m, p.dayG))
+			y := f.yearFor(mon, dd, "")
+			if yr != "" {
+				y, _ = strconv.Atoi(yr)
+			}
+			if _, ok := validDate(y, mon, dd); ok {
+				f.addNamed(m[0], m[1], yr, y, func(y int) (day, day, string) {
+					d := date(y, mon, dd)
+					return d, d.AddDate(0, 0, 1), fmtDay(d)
+				})
+			}
+		}
+	}
+}
+
+// isVerb tells whether the month of a day is the verb: "which of the 2 may have changed" names no day. A small "may"
+// is the month after a word such as "on", in an ordinal such as "2nd may", or with a year.
+func (f *finder) isVerb(m []int, dayG, monG, yrG int) bool {
+	after := f.text[m[2*dayG+1]:m[1]]
+	ordinal := after != "" && unicode.IsLetter(rune(after[0]))
+	return group(f.text, m, monG) == "may" && group(f.text, m, yrG) == "" && !ordinal &&
+		!mayDayRe.MatchString(f.text[:m[0]])
+}
+
+// isDigit tells whether a byte is an ASCII digit.
+func isDigit(c byte) bool {
+	return c >= '0' && c <= '9'
+}
+
+// monthsOf finds March, last March and March 2026, "may" the verb and lone lower-case abbreviations are skipped.
+func (f *finder) monthsOf() {
+	for _, m := range monthRe.FindAllStringSubmatchIndex(f.text, -1) {
+		raw, mod, yr := group(f.text, m, 2), group(f.text, m, 1), group(f.text, m, 3)
+		word := strings.ToLower(raw)
+		if !f.free(m[0], m[1]) || (mod == "" && yr == "" && f.doubtful(raw, m[0])) {
+			continue
+		}
+		y := f.yearFor(months[word], 1, mod)
+		if mod != "" && yr == "" {
+			yr = strconv.Itoa(y)
+		}
+		f.addNamed(m[0], m[1], yr, y, monthIn(months[word]))
+	}
+}
+
+// doubtful tells whether a word is more likely no month: "may", and small abbreviations such as "mar", unless the words
+// before it lead to a time.
+func (f *finder) doubtful(raw string, at int) bool {
+	word := strings.ToLower(raw)
+	if word != "may" && (!abbrevWord[word] || raw != word) {
+		return false
+	}
+	return !abbrCtxRe.MatchString(f.text[:at]) && (word != "may" || !strings.HasSuffix(f.text[:at], "for ")) &&
+		!f.closesRange(at)
+}
+
+// quarters finds Q2, the second quarter and Q2 2026.
+func (f *finder) quarters() {
+	for _, m := range quarterRe.FindAllStringSubmatchIndex(f.text, -1) {
+		if !f.free(m[0], m[1]) {
+			continue
+		}
+		q := ordWords[strings.ToLower(group(f.text, m, 2))]
+		if g := group(f.text, m, 1); g != "" {
+			q, _ = strconv.Atoi(g)
+		}
+		y := f.today.Year()
+		if a, _ := quarterRange(y, q); a.After(f.today) {
+			y--
+		}
+		f.addNamed(m[0], m[1], group(f.text, m, 3), y, func(y int) (day, day, string) {
+			a, b := quarterRange(y, q)
+			return a, b, fmt.Sprintf("Q%d %d", q, y)
+		})
+	}
+}
+
+// relUnits finds last week, this month, next quarter and last year.
+func (f *finder) relUnits() {
+	t := f.today
+	for _, m := range relUnitRe.FindAllStringSubmatchIndex(f.text, -1) {
+		if !f.free(m[0], m[1]) {
+			continue
+		}
+		word, n := strings.ToLower(group(f.text, m, 1)), -1
+		switch word {
+		case "this":
+			n = 0
+		case "next":
+			n = 1
+		default:
+			word = "last"
+		}
+		r := timeRef{}
+		switch strings.ToLower(group(f.text, m, 2)) {
+		case "week":
+			r.Start = t.AddDate(0, 0, 7*n-(int(t.Weekday())+6)%7)
+			r.End, r.Label = r.Start.AddDate(0, 0, 7), word+" week (from "+fmtDay(r.Start)+")"
+		case "month":
+			a := shiftMonths(date(t.Year(), int(t.Month()), 1), n)
+			r.Start, r.End, r.Label = monthIn(int(a.Month()))(a.Year())
+		case "quarter":
+			a := shiftMonths(date(t.Year(), int(t.Month()), 1), 3*n)
+			q := (int(a.Month())-1)/3 + 1
+			r.Start, r.End = quarterRange(a.Year(), q)
+			r.Label = fmt.Sprintf("Q%d %d", q, a.Year())
+		default:
+			r = yearRef(t.Year() + n)
+		}
+		f.add(m[0], m[1], r)
+	}
+}
+
+// yearRef is a whole year.
+func yearRef(y int) timeRef {
+	return timeRef{Start: date(y, 1, 1), End: date(y+1, 1, 1), Label: strconv.Itoa(y)}
+}
+
+// count reads a number in digits or as a word.
+func count(w string) int {
+	if n, err := strconv.Atoi(w); err == nil {
+		return n
+	}
+	return numWords[strings.ToLower(w)]
+}
+
+// shift moves a day by n units.
+func shift(d day, n int, unit string) day {
+	switch strings.ToLower(unit) {
+	case "day":
+		return d.AddDate(0, 0, n)
+	case "week":
+		return d.AddDate(0, 0, 7*n)
+	case "quarter":
+		return shiftMonths(d, 3*n)
+	case "year":
+		return shiftMonths(d, 12*n)
+	}
+	return shiftMonths(d, n)
+}
+
+// relMany finds the last 3 months, which reach until now, and the next two weeks. "The last 3 months of 2025" are not
+// read.
+func (f *finder) relMany() {
+	for _, m := range relManyRe.FindAllStringSubmatchIndex(f.text, -1) {
+		if !f.free(m[0], m[1]) || strings.HasPrefix(f.text[m[1]:], " of ") {
+			continue
+		}
+		n, unit := count(group(f.text, m, 2)), group(f.text, m, 3)
+		r := timeRef{Start: f.today, End: shift(f.today, n, unit).AddDate(0, 0, 1),
+			Label: "the " + strings.ToLower(f.text[m[0]:m[1]])}
+		if !strings.EqualFold(group(f.text, m, 1), "next") {
+			r.Start, r.End, r.Lead = shift(f.today, -n, unit), f.today.AddDate(0, 0, 1), "since"
+			r.Label = fmtDay(r.Start)
+		}
+		f.add(m[0], m[1], r)
+	}
+}
+
+// agos finds two weeks ago and three months ago.
+func (f *finder) agos() {
+	for _, m := range agoRe.FindAllStringSubmatchIndex(f.text, -1) {
+		if f.free(m[0], m[1]) {
+			f.addDay(m[0], m[1], shift(f.today, -count(group(f.text, m, 1)), group(f.text, m, 2)))
+		}
+	}
+}
+
+// nextDays finds yesterday and tomorrow.
+func (f *finder) nextDays() {
+	for _, m := range nextDayRe.FindAllStringIndex(f.text, -1) {
+		if f.free(m[0], m[1]) {
+			n := 1
+			if strings.EqualFold(f.text[m[0]:m[1]], "yesterday") {
+				n = -1
+			}
+			f.addDay(m[0], m[1], f.today.AddDate(0, 0, n))
+		}
+	}
+}
+
+// years finds "in 2025" and the like, and the year that ends a range. The year alone is the expression.
+func (f *finder) years() {
+	for _, re := range []*regexp.Regexp{yearRe, toYearRe} {
+		for _, m := range re.FindAllStringSubmatchIndex(f.text, -1) {
+			rest := f.text[m[1]:min(len(f.text), m[1]+5)]
+			part := tailRe.MatchString(rest) && !toYearRe.MatchString(rest)
+			if part || !f.free(m[2], m[3]) || (re == toYearRe && !f.closesRange(m[2])) {
+				continue
+			}
+			y, _ := strconv.Atoi(group(f.text, m, 1))
+			f.add(m[2], m[3], yearRef(y))
+		}
+	}
+}
+
+// endInstant is the last microsecond before a day begins, as the store writes instants.
+func endInstant(d day) string {
+	return d.Add(-time.Microsecond).Format("2006-01-02T15:04:05.000000") + "+00:00"
+}
+
+// startInstant is the first instant of a day.
+func startInstant(d day) string {
+	return d.Format("2006-01-02T15:04:05.000000") + "+00:00"
+}
+
+// isoDay writes a day as 2026-03-01.
+func isoDay(d day) string {
+	return d.Format("2006-01-02")
+}
+
+// TimeScope is a day or a period on one time axis. At is the day or instant, From and To are the ends of a period.
+type TimeScope struct {
+	At     basic.Text `json:"at"`
+	From   basic.Text `json:"from"`
+	To     basic.Text `json:"to"`
+	Label  string     `json:"label"`
+	Source string     `json:"source"`
+}
+
+// QuestionTime is what a question says about time: when in the world, as known when, what kind of answer it wants, the
+// parts of the text that say so and the words that look like a time and could not be read. Valid and Known are nil when
+// the question does not say.
+type QuestionTime struct {
+	Valid  *TimeScope
+	Known  *TimeScope
+	Intent string
+	Spans  [][2]int
+	Unread []string
+}
+
+// Where a time scope comes from: the words of the question, the person's own choice, the time bar of the screen, the
+// day knowledge is read at when the question names no day in the world, or nowhere.
+const (
+	sourceQuestion = "question"
+	sourcePerson   = "you"
+	sourceTimeBar  = "time bar"
+	sourceSameDay  = "same day as the knowledge"
+	sourceDefault  = "default"
+)
+
+// ReadTime is the time scope of a question: valid (a day "at", or a period "from"/"to"), known (an instant
+// "at", and "from" for a question about changes), the intent (lookup, history or changes) and the spans read.
+func ReadTime(question string, today day) QuestionTime {
+	refs := findTimes(question, today)
+	belief, changes := beliefRe.FindStringIndex(question), changesRe.FindStringIndex(question)
+	intent := "lookup"
+	if changes != nil {
+		intent = "changes"
+	} else if historyRe.MatchString(question) {
+		intent = "history"
+	}
+	txIdx := txRef(refs, belief, changes)
+	out := QuestionTime{Intent: intent, Unread: unreadTimes(question, refs)}
+	for _, r := range refs {
+		out.Spans = append(out.Spans, r.Span)
+	}
+	tomorrow := today.AddDate(0, 0, 1)
+	if txIdx >= 0 {
+		out.Known = knownOf(refs[txIdx], changes != nil, intent, tomorrow)
+	}
+	var valid []timeRef
+	explicitNow := false
+	for i, r := range refs {
+		if i == txIdx {
+			continue
+		}
+		if r.Now {
+			explicitNow = true
+			continue
+		}
+		valid = append(valid, r)
+	}
+	switch {
+	case len(valid) > 0:
+		v, hist := validOf(valid[0])
+		out.Valid = v
+		if hist && intent == "lookup" {
+			out.Intent = "history"
+		}
+	case explicitNow:
+		out.Valid = &TimeScope{Label: "now", Source: sourceQuestion}
+	}
+	return out
+}
+
+// txRef picks the expression about our knowledge: with belief or change words, the dated one nearest them.
+func txRef(refs []timeRef, belief, changes []int) int {
+	cue := belief
+	if cue == nil {
+		cue = changes
+	}
+	if cue == nil {
+		return -1
+	}
+	best, bestD := -1, 0
+	for i, r := range refs {
+		if r.Now {
+			continue
+		}
+		d := min(basic.Abs(r.Span[0]-cue[0]), basic.Abs(r.Span[1]-cue[0]))
+		if best < 0 || d < bestD || (d == bestD && r.Span[0] < refs[best].Span[0]) {
+			best, bestD = i, d
+		}
+	}
+	return best
+}
+
+// knownOf is the moment of knowledge an expression names.
+func knownOf(r timeRef, changes bool, intent string, tomorrow day) *TimeScope {
+	since := r.Lead == "since" || r.Lead == "after" || r.Lead == "from"
+	if (changes || since) && intent == "changes" {
+		return changeWindow(r, since, tomorrow)
+	}
+	r = r.cut()
+	switch {
+	case changes || since:
+		var at string
+		if r.End.Before(tomorrow) {
+			at = endInstant(r.End)
+		}
+		return &TimeScope{At: basic.Text(at), Label: "after " + r.Label, Source: sourceQuestion}
+	case r.Lead == "before":
+		return &TimeScope{At: basic.Text(endInstant(r.Start)), Label: "just before " + r.Label, Source: sourceQuestion}
+	case !r.End.Before(tomorrow):
+		return &TimeScope{Label: "now", Source: sourceQuestion}
+	}
+	label := "at the end of " + cmp.Or(r.Last, r.Label)
+	switch {
+	case r.point() && r.Edge != "":
+		label = "at " + r.Label
+	case r.point():
+		label = "on " + r.Label
+	}
+	return &TimeScope{At: basic.Text(endInstant(r.End)), Label: label, Source: sourceQuestion}
+}
+
+// changeWindow is the window of knowledge a question about changes names.
+func changeWindow(r timeRef, since bool, tomorrow day) *TimeScope {
+	if r.Lead != "" || r.Edge == "early" || r.Edge == "late" {
+		r = r.cut()
+	}
+	switch r.Lead {
+	case "after":
+		return &TimeScope{From: basic.Text(startInstant(r.End)), Label: "after " + r.Label, Source: sourceQuestion}
+	case "before":
+		return &TimeScope{At: basic.Text(endInstant(r.Start)), Label: "before " + r.Label,
+			Source: sourceQuestion}
+	}
+	var at string
+	label := "during " + r.Label
+	if !r.End.Before(tomorrow) || since {
+		label = "since " + cmp.Or(r.First, r.Label)
+	}
+	if r.End.Before(tomorrow) && !since {
+		at = endInstant(r.End)
+	}
+	return &TimeScope{From: basic.Text(startInstant(r.Start)), At: basic.Text(at), Label: label, Source: sourceQuestion}
+}
+
+// validOf is the day or period in the world an expression names, and whether it opens a history ("since").
+func validOf(r timeRef) (*TimeScope, bool) {
+	r = r.cut()
+	switch r.Lead {
+	case "since", "after", "from":
+		from := r.Start
+		if r.Lead == "after" {
+			from = r.End
+		}
+		return &TimeScope{From: basic.Text(isoDay(from)), Label: "since " + r.Label, Source: sourceQuestion}, true
+	case "before", "until", "till", "up to", "by":
+		d := r.End.AddDate(0, 0, -1)
+		if r.Lead == "before" {
+			d = r.Start.AddDate(0, 0, -1)
+		}
+		label := r.Label
+		if !r.point() || r.Lead == "before" {
+			label = "at the end of " + r.Label
+			if r.Lead == "before" {
+				label = "just before " + r.Label
+			}
+		}
+		return &TimeScope{At: basic.Text(isoDay(d)), Label: label, Source: sourceQuestion}, false
+	}
+	if r.point() {
+		return &TimeScope{At: basic.Text(isoDay(r.Start)), Label: r.Label, Source: sourceQuestion}, false
+	}
+	return &TimeScope{From: basic.Text(isoDay(r.Start)), To: basic.Text(isoDay(r.End)), Label: r.Label,
+		Source: sourceQuestion}, false
+}
+
+// What our knowledge gained, changed or dropped in a window of transaction time, and the timeline of the
+// (subject, property) pairs an answer sits inside, both read from the version log with names from current belief.
+
+// labels names ids from current belief, so an old version still reads well (temporal_views.Labels).
+type labels struct {
+	ents map[string]store.Row
+	o    *search.Schema
+}
+
+// newLabels reads the entities and the ontology as currently believed.
+func newLabels(ctx context.Context, x *search.Explorer) (*labels, error) {
+	g, err := x.Load(store.Live(ctx))
+	if err != nil {
+		return nil, err
+	}
+	return &labels{ents: g.Entities, o: g.Schema}, nil
+}
+
+// Labeller makes a function that names a thing of a kind by its state, on one line. extra are entities that are on
+// record nowhere, such as those of a change that was only tried.
+func (a *Asker) Labeller(ctx context.Context, extra []store.Row) (func(kind string, data map[string]any) string,
+	error) {
+	_, lab, err := a.labelsNow(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, e := range extra {
+		lab.ents[store.Str(e, "id")] = e
+	}
+	return func(kind string, data map[string]any) string {
+		if kind == "assertions" {
+			return lab.fact(data).String()
+		}
+		return describe(data)
+	}, nil
+}
+
+// ent is the name of an entity, following merges, empty when there is none.
+func (l *labels) ent(id string) string {
+	return store.Str(knowledge.Survivor(l.ents, id), "name")
+}
+
+// prop is the label of a property, or its id.
+func (l *labels) prop(id string) string {
+	r := l.o.Resolve(id)
+	if r == "" {
+		r = id
+	}
+	if p, ok := l.o.Property(r); ok {
+		return p.Label
+	}
+	return id
+}
+
+// namedFact is one version of a fact with names in place of ids.
+type namedFact struct {
+	ID              string     `json:"id"`
+	Subject         basic.Text `json:"subject"`
+	Property        string     `json:"property"`
+	Value           any        `json:"value"`
+	AssertionStatus string     `json:"assertion_status"`
+	State           string     `json:"state"`
+}
+
+// String is the fact on one line.
+func (f namedFact) String() string {
+	return fmt.Sprintf("%s · %s · %s", basic.Show(basic.OrNil(string(f.Subject))), f.Property, basic.Show(f.Value))
+}
+
+// fact names the ends, property and value of a version's data.
+func (l *labels) fact(d map[string]any) namedFact {
+	value := knowledge.FactValue(d)
+	if id := basic.String(d["object_id"]); id != "" {
+		value = basic.NilIfBlank(l.ent(id))
+	}
+	return namedFact{ID: basic.String(d["id"]), Subject: basic.Text(l.ent(basic.String(d["subject_id"]))),
+		Property: l.prop(basic.String(d["property_id"])),
+		Value:    value, AssertionStatus: basic.String(d["assertion_status"]), State: basic.String(d["status"])}
+}
+
+// changes answers what changed in our knowledge in the window of transaction time asked about.
+func (r *run) changes() (*Answer, error) {
+	known := shown(r.known)
+	frm, to := string(known.From), string(known.At)
+	st := r.a.B.K.Store()
+	ctx := store.Live(r.ctx)
+	nf, _ := bitemporal.NormTime(frm)
+	nt, _ := bitemporal.NormTime(to)
+	most := 0
+	if frm == "" {
+		most = recentChanges
+	}
+	vs, all, err := r.wanted(ctx, st, nf, nt, most)
+	if err != nil {
+		return nil, err
+	}
+	if frm == "" {
+		r.notes = append(r.notes, "No start was named, so this covers the most recent changes on record.")
+	}
+	if !all {
+		r.notes = append(r.notes, "More changed in this window than one answer can read, so the oldest changes are "+
+			"left out of it.")
+	}
+	r.rd.note(Read{"step": "versions learned", "tx_from": basic.NilIfBlank(frm),
+		"tx_to": basic.NilIfBlank(to), "found": len(vs)})
+	label := known.Label
+	if r.known == nil {
+		label = "recently"
+	}
+	if len(vs) == 0 {
+		r.lines = append(r.lines, fmt.Sprintf("Nothing on record changed %s.", label))
+		out, err := r.finish()
+		if out != nil {
+			out.Status = statusNone
+		}
+		return out, err
+	}
+	lab, err := newLabels(ctx, r.rd.x)
+	if err != nil {
+		return nil, err
+	}
+	r.lines = append(r.lines, changeHead(label, vs))
+	if err := r.changeLines(ctx, lab, vs); err != nil {
+		return nil, err
+	}
+	r.interp.Intent = "changes"
+	return r.finish()
+}
+
+// recentChanges is how many changes an answer covers when the question names no start.
+const recentChanges = 40
+
+// changePage and maxChanges are how many versions one read of the log returns and one answer looks at.
+var changePage, maxChanges = 2000, 20000
+
+// learned reads the versions of facts about what the question names that began in [from, to), oldest first. It reads
+// the log from its end, so the newest are there whatever the log holds: at most most of them (0 for all). It returns
+// false when it stopped before the start of the window for having read too many.
+func (r *run) learned(ctx context.Context, st *store.Store, from, to string, most int) ([]store.Row, bool, error) {
+	w := []expr.Expr{expr.Eq("kind", "assertions"), r.named()}
+	if from != "" {
+		w = append(w, expr.Ge("tx_from", from))
+	}
+	if to != "" {
+		w = append(w, expr.Lt("tx_from", to))
+	}
+	var out []store.Row
+	var before expr.Expr
+	all := false
+	for read := 0; !all && read < maxChanges && (most == 0 || len(out) < most); read += changePage {
+		page, err := st.RawRows(ctx, store.Versions, store.Query{Where: expr.And(append(w, before)...),
+			Order: []expr.Order{expr.Desc("tx_from"), expr.Desc("vid")}, Limit: changePage})
+		if err != nil {
+			return nil, false, err
+		}
+		out = append(out, page...)
+		if all = len(page) < changePage; !all {
+			last := store.MarkOf(page[len(page)-1])
+			before = expr.And(expr.Le("tx_from", last.TxFrom), expr.Or(expr.Lt("tx_from", last.TxFrom),
+				expr.Lt("vid", last.VID)))
+		}
+	}
+	if most > 0 && len(out) >= most {
+		out, all = out[:most], true
+	}
+	slices.Reverse(out)
+	return out, all, nil
+}
+
+// wanted is learned without the changes of facts that are on record and that the options rule out. Those are taken out
+// before the newest are picked.
+func (r *run) wanted(ctx context.Context, st *store.Store, from, to string, most int) ([]store.Row, bool, error) {
+	if !r.req.narrows() {
+		return r.learned(ctx, st, from, to, most)
+	}
+	vs, all, err := r.learned(ctx, st, from, to, 0)
+	if err != nil {
+		return nil, false, err
+	}
+	ids := map[string]bool{}
+	for _, v := range vs {
+		ids[store.Str(v, "id")] = true
+	}
+	facts, err := r.rd.x.FactsNamed(ctx, slices.Sorted(maps.Keys(ids)))
+	if err != nil {
+		return nil, false, err
+	}
+	for _, f := range facts {
+		ids[f.ID] = r.req.keeps(f)
+	}
+	vs = slices.DeleteFunc(vs, func(v store.Row) bool { return !ids[store.Str(v, "id")] })
+	if most > 0 && len(vs) >= most {
+		vs, all = vs[len(vs)-most:], true
+	}
+	return vs, all, nil
+}
+
+// named selects the versions about the entities and properties the question names, nil when it names none. The database
+// does it, so that a question about one name does not read the changes of all others.
+func (r *run) named() expr.Expr {
+	var about, props expr.Expr
+	if len(r.u.Entities) > 0 {
+		ids := make([]string, len(r.u.Entities))
+		for i, e := range r.u.Entities {
+			ids[i] = e.ID
+		}
+		about = expr.Or(expr.InField("data", "subject_id", ids...), expr.InField("data", "object_id", ids...))
+	}
+	if len(r.pids) > 0 {
+		props = expr.InField("data", "property_id", slices.Sorted(maps.Keys(r.pids))...)
+	}
+	return expr.And(about, props)
+}
+
+// changeHead counts the new and the changed facts.
+func changeHead(label string, vs []store.Row) string {
+	newIDs, changedIDs, nNew := map[string]bool{}, map[string]bool{}, 0
+	for _, v := range vs {
+		if store.Str(v, "prev_vid") == "" && !basic.Present(v["prev_vid"]) {
+			newIDs[store.Str(v, "id")] = true
+			nNew++
+		} else {
+			changedIDs[store.Str(v, "id")] = true
+		}
+	}
+	were, was := "s were", " was"
+	a, b := were, were
+	if nNew == 1 {
+		a = was
+	}
+	if len(changedIDs) == 1 {
+		b = was
+	}
+	return fmt.Sprintf("%s%s, **%d** new fact%s learned and **%d** existing one%s changed.", strings.ToUpper(label[:1]),
+		label[1:], len(newIDs), a, len(changedIDs), b)
+}
+
+// isNew tells whether a version is the first of its fact.
+func isNew(v store.Row) bool {
+	return !basic.Present(v["prev_vid"])
+}
+
+// changeLines lists the latest version of each fact that changed, new facts first, most recent first.
+func (r *run) changeLines(ctx context.Context, lab *labels, vs []store.Row) error {
+	sorted := append([]store.Row{}, vs...)
+	sort.SliceStable(sorted, func(i, j int) bool {
+		return store.Str(sorted[i], "tx_from") < store.Str(sorted[j], "tx_from")
+	})
+	var order []string
+	latest := map[string]store.Row{}
+	for _, v := range sorted {
+		id := store.Str(v, "id")
+		if _, ok := latest[id]; !ok {
+			order = append(order, id)
+		}
+		latest[id] = v
+	}
+	picks := make([]store.Row, 0, len(order))
+	for _, id := range order {
+		picks = append(picks, latest[id])
+	}
+	sort.SliceStable(picks, func(i, j int) bool {
+		a, b := picks[i], picks[j]
+		if isNew(a) != isNew(b) {
+			return isNew(a)
+		}
+		return store.Str(a, "tx_from") > store.Str(b, "tx_from")
+	})
+	picks = picks[:min(maxCited, len(picks))]
+	ids := make([]string, len(picks))
+	for i, v := range picks {
+		ids[i] = store.Str(v, "id")
+	}
+	got, err := r.rd.byIDs(ctx, ids, "")
+	if err != nil {
+		return err
+	}
+	facts := map[string]*Fact{}
+	for i, f := range got {
+		facts[f.ID] = &got[i]
+	}
+	for _, v := range picks {
+		r.lines = append(r.lines, r.changeLine(lab, v, facts[store.Str(v, "id")]))
+	}
+	if len(latest) > len(picks) {
+		k := len(latest) - len(picks)
+		pl := "s"
+		if k == 1 {
+			pl = ""
+		}
+		r.notes = append(r.notes, fmt.Sprintf("%d more fact%s changed in this window. The Time screen compares two "+
+			"points in full.", k, pl))
+	}
+	return nil
+}
+
+// changeLine is one change: what happened, when, and the fact as it stands.
+func (r *run) changeLine(lab *labels, v store.Row, f *Fact) string {
+	d := lab.fact(store.Map(v, "data"))
+	what := "Learned"
+	if !isNew(v) {
+		what = map[string]string{"superseded": "Ended", "retracted": "Withdrawn", "rejected": "Rejected",
+			"merged": "Merged"}[d.State]
+		if what == "" {
+			what = "Changed"
+		}
+	}
+	on := nice(store.Str(v, "tx_from"))
+	if f != nil {
+		return fmt.Sprintf("- %s on %s: %s [%d]%s.", what, on, sentence(*f, false), r.cites.n(*f, "answer"),
+			tailOf(textOf(v, "valid_from"), textOf(v, "valid_to")))
+	}
+	return fmt.Sprintf("- %s on %s: %s %s %s (no longer on record).", what, on, d.Subject, d.Property,
+		basic.Show(d.Value))
+}
+
+// textOf reads a text of a row that may be missing.
+func textOf(r store.Row, k string) basic.Text {
+	return basic.Text(store.Str(r, k))
+}
+
+// pair is a (subject, property) pair of an answer.
+type pair struct{ s, p string }
+
+// timelineOf draws bars along valid time for the (subject, property) pairs of the answer, when they are about one
+// subject and at most three properties.
+func (r *run) timelineOf(facts []Fact) (*Timeline, error) {
+	pairs, in, cited := pairsOf(facts)
+	subjects := map[string]bool{}
+	for _, p := range pairs {
+		subjects[p.s] = true
+	}
+	if len(pairs) == 0 || len(subjects) > 1 || len(pairs) > 3 {
+		return nil, nil
+	}
+	sid := pairs[0].s
+	ctx := store.Live(r.ctx)
+	lab, err := newLabels(ctx, r.rd.x)
+	if err != nil {
+		return nil, err
+	}
+	lanes, err := r.lanes(ctx, lab, sid)
+	if err != nil {
+		return nil, err
+	}
+	var out []TimelineLane
+	total := 0
+	for _, ln := range lanes {
+		if ln.inverse || !in[pair{sid, ln.pid}] {
+			continue
+		}
+		if bars := barsOf(ln, cited); len(bars) > 0 {
+			total += len(bars)
+			out = append(out, TimelineLane{Subject: basic.Text(lab.ent(sid)), Property: ln.label, Bars: bars})
+		}
+	}
+	if len(out) == 0 || total < 2 {
+		return nil, nil
+	}
+	return &Timeline{Lanes: out[:min(4, len(out))], At: basic.Text(r.vAt), Today: r.tday, KnownAt: basic.Text(r.tx)},
+		nil
+}
+
+// pairsOf are the (subject, property) pairs of the facts in order, as a list and a set, and the facts' ids.
+func pairsOf(facts []Fact) ([]pair, map[pair]bool, map[string]bool) {
+	var pairs []pair
+	in := map[pair]bool{}
+	cited := map[string]bool{}
+	for _, f := range facts {
+		cited[f.ID] = true
+		k := pair{f.SubjectID(), f.Property.ID}
+		if k.s != "" && !in[k] {
+			in[k] = true
+			pairs = append(pairs, k)
+		}
+	}
+	return pairs, in, cited
+}
+
+// barsOf are the dated bars of a lane in usable states, marked when cited.
+func barsOf(ln *lane, cited map[string]bool) []TimelineBar {
+	var bars []TimelineBar
+	for _, b := range ln.bars {
+		if usable[b.State] && (b.ValidFrom != "" || b.ValidTo != "") {
+			bars = append(bars, TimelineBar{ID: b.ID, Value: docs.Text(b.Value), ValidFrom: b.ValidFrom,
+				ValidTo: b.ValidTo, Stance: b.AssertionStatus, State: b.State, Cited: cited[b.ID]})
+		}
+	}
+	return bars
+}
+
+// laneBar is one version of a fact on a lane.
+type laneBar struct {
+	ID              string     `json:"id"`
+	ValidFrom       basic.Text `json:"valid_from"`
+	ValidTo         basic.Text `json:"valid_to"`
+	TxFrom          string     `json:"tx_from"`
+	Value           any        `json:"value"`
+	State           string     `json:"state"`
+	AssertionStatus string     `json:"assertion_status"`
+}
+
+// lane is one property of an entity along valid time.
+type lane struct {
+	pid     string
+	label   string
+	inverse bool
+	bars    []laneBar
+}
+
+// lanes is the timeline of an entity as believed at tx: one lane per property, one bar per fact version.
+func (r *run) lanes(ctx context.Context, lab *labels, sid string) ([]*lane, error) {
+	st := r.a.B.K.Store()
+	hist, err := st.VersionsOf(ctx, "entities", sid)
+	if err != nil || len(hist) == 0 {
+		return nil, err
+	}
+	vs, err := st.Range(ctx, store.Window{Kind: "assertions", Limit: 200000,
+		Where: expr.Or(expr.InField("data", "subject_id", sid), expr.InField("data", "object_id", sid))})
+	if err != nil {
+		return nil, err
+	}
+	byKey := map[string]*lane{}
+	var lanes []*lane
+	for _, v := range vs {
+		d := store.Map(v, "data")
+		if !r.onLane(v, d, sid) {
+			continue
+		}
+		inverse := basic.String(d["object_id"]) == sid && basic.String(d["subject_id"]) != sid
+		k := basic.String(d["property_id"])
+		if inverse {
+			k += "~"
+		}
+		ln := byKey[k]
+		if ln == nil {
+			ln = &lane{pid: basic.String(d["property_id"]), label: lab.prop(basic.String(d["property_id"])),
+				inverse: inverse}
+			byKey[k] = ln
+			lanes = append(lanes, ln)
+		}
+		ln.add(v, lab.fact(d))
+	}
+	for _, ln := range lanes {
+		slices.SortStableFunc(ln.bars, func(a, b laneBar) int {
+			return cmp.Or(cmp.Compare(bitemporal.Lo(string(a.ValidFrom)), bitemporal.Lo(string(b.ValidFrom))),
+				cmp.Compare(a.TxFrom, b.TxFrom))
+		})
+	}
+	sort.SliceStable(lanes, func(i, j int) bool {
+		if lanes[i].inverse != lanes[j].inverse {
+			return !lanes[i].inverse
+		}
+		return lanes[i].label < lanes[j].label
+	})
+	return lanes, nil
+}
+
+// onLane tells whether a fact version is about the entity, believed at tx and not merged away.
+func (r *run) onLane(v store.Row, d map[string]any, sid string) bool {
+	if basic.String(d["subject_id"]) != sid && basic.String(d["object_id"]) != sid ||
+		basic.String(d["status"]) == "merged" {
+		return false
+	}
+	txTo := store.Str(v, "tx_to")
+	if r.tx == "" {
+		return txTo == ""
+	}
+	return bitemporal.Contains(store.Str(v, "tx_from"), txTo, r.tx)
+}
+
+// add puts a version on the lane as a bar.
+func (ln *lane) add(v store.Row, f namedFact) {
+	value := f.Value
+	if ln.inverse {
+		value = basic.NilIfBlank(string(f.Subject))
+	}
+	ln.bars = append(ln.bars, laneBar{ID: store.Str(v, "id"), ValidFrom: textOf(v, "valid_from"),
+		ValidTo: textOf(v, "valid_to"), TxFrom: store.Str(v, "tx_from"), Value: value, State: f.State,
+		AssertionStatus: f.AssertionStatus})
+}
+
+// Writing a part of a live document. It works like Reflect, with other prompts: one look at every kind of source, then
+// a model that searches on and ends with statements that name their sources. Without a model, rules list what the look
+// found. What was read is returned with a mark of each source, so that it can be told later, without a model, whether
+// anything the text rests on has changed.
+
+const (
+	documentStep = "document"
+	listedFacts  = 15 // how many facts rules list in one section
+	listedQuotes = 3  // how many passages they quote when there is no fact
+)
+
+// Part is the section of a document that is to be written.
+type Part struct {
+	Document string   // its name
+	About    string   // what the document is about
+	Title    string   // of the section
+	Asks     string   // what belongs in the section, empty when the document has one part
+	Others   []string // the titles of the other sections
+	Before   string   // the text of the last time
+}
+
+// question is what the sources are searched with.
+func (p Part) question() string {
+	return strings.TrimSpace(p.Asks + "\n" + p.About)
+}
+
+// Mark is one source as it was read. Two marks of a source with the same Sum say the same.
+type Mark struct {
+	Kind string   `json:"kind"`
+	ID   string   `json:"id"`
+	Sum  string   `json:"sum"`
+	Text string   `json:"-"`
+	Docs []string `json:"-"` // the documents it was read from
+}
+
+// Written is a section as it was written.
+type Written struct {
+	Statements []Statement
+	Citations  []Citation
+	Read       []Mark // every source that was looked at
+	Writer     string
+	Model      string
+	Notes      []string
+	CostUSD    float64
+	Failed     error // why rules wrote it although a model was asked for
+}
+
+// Write writes a section. Of the request it takes the times, the options, the models and the budget.
+func (a *Asker) Write(ctx context.Context, req Request, p Part) (*Written, error) {
+	r, e, err := a.study(ctx, req, p)
+	if err != nil {
+		return nil, err
+	}
+	out := &Written{Writer: writerRules, Notes: r.documentNotes()}
+	if req.Mode == "model" && a.Loop != nil && kset.LLMOn(ctx, documentStep) && !r.tooEarly() {
+		failed, err := r.author(p, e, out)
+		if err != nil || failed == nil {
+			return out, err
+		}
+		out.Failed = failed
+	}
+	out.Read = r.marks()
+	return out, r.listOut(p, out)
+}
+
+// Look reads the sources of a section as Write first does, and returns their marks. It asks no model to write or rank.
+func (a *Asker) Look(ctx context.Context, req Request, p Part) ([]Mark, error) {
+	r, _, err := a.study(ctx, req, p)
+	if err != nil {
+		return nil, err
+	}
+	return r.marks(), nil
+}
+
+// Standing returns, of the sources that a section cites, those that still stand, with the marks they have now. A fact
+// stands while it is on record, a passage while its document is and has no newer revision. Others are left out.
+func (a *Asker) Standing(ctx context.Context, req Request, cited []Mark) ([]Mark, error) {
+	r := &run{a: a, ctx: ctx, req: req, cites: &cites{}, today: startOf(req.Today),
+		rd: &reader{x: a.B.Explorer(), keeps: req.keeps}}
+	r.tday = isoDay(r.today)
+	if err := r.scopeOf(QuestionTime{}); err != nil {
+		return nil, err
+	}
+	var facts, docs []string
+	for _, m := range cited {
+		switch m.Kind {
+		case kindFact:
+			facts = append(facts, m.ID)
+		case kindPassage:
+			docs = append(docs, m.Docs...)
+		}
+	}
+	fs, err := r.rd.byIDs(ctx, facts, r.tx)
+	if err != nil {
+		return nil, err
+	}
+	for _, f := range uniq(fs, usable) {
+		r.cites.n(f, "found")
+	}
+	out := r.marks()
+	have, err := r.rd.x.Docs.Documents(ctx, docs)
+	if err != nil {
+		return nil, err
+	}
+	for _, m := range cited {
+		if m.Kind != kindPassage {
+			continue
+		}
+		if !slices.ContainsFunc(m.Docs, func(id string) bool {
+			d, ok := have[id]
+			return !ok || d.Superseded
+		}) {
+			out = append(out, m)
+		}
+	}
+	return out, nil
+}
+
+// study understands what a section asks for and takes the first look: the facts of the things it names, then every
+// kind of source. The order of sources never comes from a model, so that a later look can be compared with this one.
+// Live documents are no source for each other.
+func (a *Asker) study(ctx context.Context, req Request, p Part) (*run, *evidence, error) {
+	off := false
+	req.Question, req.Reflect, req.Documents = p.question(), true, &off
+	if req.Reranker == "" {
+		req.Reranker = "words"
+	}
+	r, err := a.start(ctx, req)
+	if err != nil {
+		return nil, nil, err
+	}
+	e := r.newEvidence(basic.LimitOr(req.EvidenceTokens, reflectTokens) / 2)
+	if r.tooEarly() {
+		return r, e, nil
+	}
+	if yes(req.Facts, true) {
+		for _, id := range r.about() {
+			fs, err := r.factsOf(id, basic.LimitOr(req.MaxFacts, reflectFacts))
+			if err != nil {
+				return nil, nil, err
+			}
+			e.facts(fs, "found")
+		}
+	}
+	return r, e, r.firstLook(e)
+}
+
+// factsOf are the facts about an entity that fit the question best.
+func (r *run) factsOf(id string, most int) ([]Fact, error) {
+	state := "all"
+	if r.wall() != "" {
+		state = "live"
+	}
+	fs, err := r.rd.facts(r.ctx, r.wall(), r.tx, state, 0, search.FactQuery{EntityID: id})
+	if err != nil {
+		return nil, err
+	}
+	fs = uniq(fs, usable)
+	r.rank(fs)
+	return r.quotedThen(withOthers(fs, min(most, len(fs))))
+}
+
+// claim is what a fact is about, whether a source says so or denies it.
+func claim(f Fact) string {
+	return f.SubjectID() + "\x00" + f.Property.ID + "\x00" + value(f)
+}
+
+// withOthers are the first facts, and behind them those of the rest that say something else about the same: that it is
+// not so, that it was only considered, or that it is so after all.
+func withOthers(fs []Fact, most int) []Fact {
+	said := map[string]bool{}
+	for _, f := range fs[:most] {
+		said[claim(f)] = true
+	}
+	out := slices.Clone(fs[:most])
+	for _, f := range fs[most:] {
+		if said[claim(f)] {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// pairs tells the model which of its sources speak of the same thing in different ways, since one of them alone would
+// mislead: one denies what the other says, or one only considers what the other says is so.
+func (r *run) pairs() string {
+	stated, out := map[string]Citation{}, ""
+	key := func(c Citation) string { return c.Subject.ID + "\x00" + c.Property.ID + "\x00" + c.Value }
+	var facts []Citation
+	for _, c := range r.cites.list {
+		if c.CitedFact == nil || c.Subject == nil {
+			continue
+		}
+		facts = append(facts, c)
+		if c.Stance == "asserted" {
+			stated[key(c)] = c
+		}
+	}
+	for _, c := range facts {
+		with, ok := stated[key(c)]
+		if !ok || c.Stance == "asserted" {
+			continue
+		}
+		n, m := strconv.Itoa(with.N), strconv.Itoa(c.N)
+		switch {
+		case c.Stance != "negated" && with.ValidFrom >= c.ValidFrom:
+			out += "\n" + prompts.Fill("ask/document_happened", "stated", n, "considered", m)
+		case c.Stance == "negated" && !r.over(with) && !r.over(c):
+			out += "\n" + prompts.Fill("ask/document_dispute", "said", n, "denied", m)
+		}
+	}
+	return out
+}
+
+// rank orders facts by how well they fit the question.
+func (r *run) rank(fs []Fact) {
+	sortFacts(fs, func(a, b Fact) bool {
+		if x, y := score(a, r.u, r.kw), score(b, r.u, r.kw); x != y {
+			return x > y
+		}
+		return a.ID < b.ID
+	})
+}
+
+// documentNotes tells of names in the description that could mean several things.
+func (r *run) documentNotes() []string {
+	var out []string
+	for _, a := range r.u.Ambiguous {
+		names := make([]string, len(a.Options))
+		for i, o := range a.Options {
+			names[i] = fmt.Sprintf("%s (%s)", o.Name, o.Class)
+		}
+		out = append(out, fmt.Sprintf("“%s” could be several things: %s. Give the full name.", a.Text,
+			strings.Join(names, ", ")))
+	}
+	return out
+}
+
+// author has a model write the section. failed says why it did not.
+func (r *run) author(p Part, e *evidence, out *Written) (failed, err error) {
+	tokens := basic.LimitOr(r.req.EvidenceTokens, reflectTokens)
+	e.room += tokens - tokens/2
+	e.left = 0
+	t := toolbox{r: r, e: e, thorough: true}
+	got, err := r.a.Loop.Run(r.ctx, agentloop.Task{Step: documentStep, System: StepPrompt(r.ctx, documentStep).System,
+		Prompt: r.documentInput(p, e), Tools: t.tools(), Finish: t.finish(), Models: r.req.Models,
+		OnRound: r.sawRound, OnCall: r.sawCall,
+		Limits: agentloop.Limits{Rounds: basic.LimitOr(r.req.Rounds, reflectRounds), ContextTokens: max(e.room, 1),
+			Tokens: r.req.Tokens, BudgetUSD: r.req.BudgetUSD}})
+	if got != nil {
+		out.CostUSD, out.Model = got.CostUSD(), got.Model()
+	}
+	if r.ctx.Err() != nil {
+		return nil, r.ctx.Err()
+	}
+	if err != nil {
+		out.Model = ""
+		return err, nil
+	}
+	out.Read = r.marks()
+	a := &Answer{}
+	if err := r.settle(a, t.said); err != nil {
+		return nil, err
+	}
+	out.Statements, out.Citations, out.Writer = a.Statements, a.Citations, writerModel
+	return nil, nil
+}
+
+// documentSystem is what a model that writes documents is told first, with what people say about such texts.
+func documentSystem(ctx context.Context) string {
+	return guidance.Add(ctx, prompts.Fill("ask/document", "documents", guidance.Standard(ctx, guidance.Documents)),
+		guidance.Documents)
+}
+
+// documentInput is what the model starts from.
+func (r *run) documentInput(p Part, e *evidence) string {
+	known := "until now"
+	if r.tx != "" {
+		known = "at " + moment(r.tx)
+	}
+	day := "today"
+	if w := r.wall(); w != "" {
+		day = nice(w) + ", and only what held on that day can be found"
+	}
+	sources := "none yet"
+	if len(r.cites.list) > 0 {
+		sources = e.rows() + r.pairs()
+	}
+	return prompts.Fill("ask/document_message", "document", p.Document, "about", p.About,
+		"title", cmp.Or(p.Title, "the whole document"), "section", cmp.Or(p.Asks, "everything the document is about"),
+		"others", cmp.Or(strings.Join(p.Others, ", "), "none"), "today", nice(r.tday), "day", day, "known", known,
+		"before", cmp.Or(p.Before, "none, this is the first time"), "sources", sources)
+}
+
+// marks are the marks of the sources looked at so far.
+func (r *run) marks() []Mark {
+	out := make([]Mark, len(r.cites.list))
+	for i, c := range r.cites.list {
+		out[i] = r.mark(c)
+	}
+	return out
+}
+
+// mark is the mark of a source. That of a fact holds what it says, when, how sure that is and whether it is over.
+func (r *run) mark(c Citation) Mark {
+	says := []string{c.Text}
+	switch {
+	case c.CitedFact != nil:
+		says = append(says, c.Stance, string(c.ValidFrom), string(c.ValidTo), fmt.Sprint(c.State == "pending"),
+			fmt.Sprint(r.over(c)))
+	case c.Kind == kindPassage:
+		says = []string{c.Evidence[0].Quote, c.from, c.to}
+	}
+	sum := sha256.Sum256([]byte(strings.Join(says, "\x00")))
+	m := Mark{Kind: c.Kind, ID: c.ID, Text: c.Text, Sum: hex.EncodeToString(sum[:8])}
+	for _, q := range c.Evidence {
+		if q.DocID != "" && !slices.Contains(m.Docs, q.DocID) {
+			m.Docs = append(m.Docs, q.DocID)
+		}
+	}
+	return m
+}
+
+// over tells whether a cited fact no longer holds on the day the text is about.
+func (r *run) over(c Citation) bool {
+	return c.State == "superseded" || c.ValidTo != "" && isoDate(string(c.ValidTo)) <= cmp.Or(r.wall(), r.tday)
+}
+
+// listOut writes the section by rules: the facts that fit it best, those that hold first, or the passages that fit
+// when there is no fact.
+func (r *run) listOut(p Part, out *Written) error {
+	var ids []string
+	passages := []Citation{}
+	for _, c := range r.cites.list {
+		switch c.Kind {
+		case kindFact:
+			ids = append(ids, c.ID)
+		case kindPassage:
+			passages = append(passages, c)
+		}
+	}
+	fs, err := r.rd.byIDs(r.ctx, ids, r.tx)
+	if err != nil {
+		return err
+	}
+	r.cand = r.ofNamed(fs)
+	r.narrowTo(p)
+	r.narrow()
+	if n := len(r.cand) - listedFacts; n > 0 {
+		out.Notes = append(out.Notes, fmt.Sprintf("%d more facts fit this section.", n))
+		r.cand = r.cand[:listedFacts]
+	}
+	r.cites = &cites{}
+	for _, f := range r.cand {
+		r.cites.n(f, "answer")
+	}
+	slices.SortStableFunc(r.cites.list, func(a, b Citation) int { return r.place(a) - r.place(b) })
+	if len(r.cites.list) == 0 {
+		for _, c := range passages[:min(listedQuotes, len(passages))] {
+			c.Evidence = []Quote{shorter(c.Evidence[0])}
+			r.cites.list = append(r.cites.list, c)
+		}
+	}
+	for i := range r.cites.list {
+		c := &r.cites.list[i]
+		c.N = i + 1
+		out.Statements = append(out.Statements, Statement{Text: "- " + r.line(*c), Kind: kindStated,
+			Sources: []int{c.N}})
+	}
+	if len(out.Statements) == 0 {
+		out.Statements = []Statement{{Text: "Nothing on record fits this section yet.", Kind: kindMissing,
+			Sources: []int{}}}
+	}
+	_, err = r.stats()
+	out.Citations = basic.OrEmpty(r.cites.list)
+	return err
+}
+
+// narrowTo has the kinds of things and facts to keep come from what the section asks for. The description names what
+// the whole document is about, which is too narrow for some sections.
+func (r *run) narrowTo(p Part) {
+	if p.Asks == "" {
+		return
+	}
+	own := r.lx.understand(p.Title+". "+p.Asks, nil, nil, nil)
+	r.u.Classes, r.u.Properties, r.pids = own.Classes, own.Properties, map[string]bool{}
+	for _, x := range own.Properties {
+		r.pids[x.ID] = true
+	}
+}
+
+// ofNamed keeps the facts about the things that the description names, or all when it names none that has any.
+func (r *run) ofNamed(fs []Fact) []Fact {
+	about := map[string]bool{}
+	for _, e := range r.u.Entities {
+		about[e.ID] = true
+	}
+	var out []Fact
+	for _, f := range fs {
+		for id := range endIDs(f) {
+			if about[id] {
+				out = append(out, f)
+				break
+			}
+		}
+	}
+	if len(out) == 0 {
+		return fs
+	}
+	return out
+}
+
+// place puts what holds before what was only considered, and what is over last.
+func (r *run) place(c Citation) int {
+	switch {
+	case r.over(c):
+		return 2
+	case c.CitedFact != nil && (c.Stance == "hypothetical" || c.Stance == "requested"):
+		return 1
+	}
+	return 0
+}
+
+// line is a source as a line of the text.
+func (r *run) line(c Citation) string {
+	if c.CitedFact == nil {
+		return fmt.Sprintf("“%s” (%s)", c.Evidence[0].Quote, c.Text)
+	}
+	text := c.Text
+	switch {
+	case r.over(c) && c.ValidTo != "":
+		text = "Earlier: " + text + " (until " + nice(string(c.ValidTo)) + ")"
+	case r.over(c):
+		text = "Earlier: " + text
+	case c.ValidFrom != "":
+		text += " (since " + nice(string(c.ValidFrom)) + ")"
+	}
+	if c.State == "pending" {
+		text += ", not confirmed yet"
+	}
+	return text + "."
+}
+
+// Passing tells whether a model failed for a reason that goes away by itself, so that it is worth trying again.
+func Passing(err error) bool {
+	var t *llmgateway.Transient
+	return errors.As(err, &t)
+}
+
+// startOf is the day a run takes for today.
+func startOf(today time.Time) time.Time {
+	if today.IsZero() {
+		today = time.Now().UTC()
+	}
+	return date(today.Year(), int(today.Month()), today.Day())
+}
+
+// The numbered sources of an answer: facts, passages, summaries and what follows by logic. Rules list them, and a model
+// reads them and cites their numbers.
+
+const (
+	moreFacts    = 15 // facts that a search for the whole question brings
+	moreSearches = 3  // searches that a model may ask for
+	factPlaces   = 5  // of how many facts found the passage they were read from is shown
+	askedAbout   = 3  // of how many named entities the summary and what follows are read
+	mostInferred = 10
+)
+
+// The kinds of a citation.
+const (
+	kindFact     = "fact"
+	kindPassage  = "passage"
+	kindSummary  = "summary"
+	kindInferred = "inferred"
+	kindDocument = "document"
+)
+
+// evidence hands out sources to a model: each gets a number once, and only while there is room for its text.
+type evidence struct {
+	r       *run
+	byChunk map[string]int
+	limited bool
+	room    int
+	left    int // how many sources were found and had no room
+}
+
+// newEvidence starts with the sources the rules cited. tokens is the room for text, 0 for no limit.
+func (r *run) newEvidence(tokens int) *evidence {
+	e := &evidence{r: r, byChunk: map[string]int{}, limited: tokens > 0, room: tokens}
+	for _, c := range r.cites.list {
+		e.room -= agentloop.Tokens(e.row(c))
+	}
+	return e
+}
+
+// fits takes the room of a text, and tells whether there was any.
+func (e *evidence) fits(text string) bool {
+	n := agentloop.Tokens(text)
+	if e.limited && n > e.room {
+		e.left++
+		return false
+	}
+	e.room -= n
+	return true
+}
+
+// facts numbers facts and returns the numbers.
+func (e *evidence) facts(fs []Fact, role string) []int {
+	var out []int
+	for _, f := range fs {
+		if n, ok := e.r.cites.byID[f.ID]; ok {
+			out = append(out, n)
+		} else if e.fits(factRow(cite(f, len(e.r.cites.list)+1, role))) {
+			out = append(out, e.r.cites.n(f, role))
+		}
+	}
+	return out
+}
+
+// hits numbers the passages of a search, in the order of their dates, and returns the numbers.
+func (e *evidence) hits(rows []map[string]any, dates map[string]string) []int {
+	slices.SortStableFunc(rows, func(a, b map[string]any) int {
+		x, y := basic.String(a["doc_id"]), basic.String(b["doc_id"])
+		return cmp.Or(cmp.Compare(dates[x], dates[y]), cmp.Compare(x, y),
+			cmp.Compare(intOf(a["start"]), intOf(b["start"])))
+	})
+	var out []int
+	for _, x := range rows {
+		if n, ok := e.byChunk[basic.String(x["id"])]; ok {
+			out = append(out, n)
+			continue
+		}
+		c := passageOf(x)
+		c.N, c.dated = len(e.r.cites.list)+1, dates[basic.String(x["doc_id"])]
+		if !e.fits(passageRow(c)) {
+			continue
+		}
+		e.r.cites.list = append(e.r.cites.list, c)
+		e.byChunk[c.ID] = c.N
+		out = append(out, c.N)
+	}
+	return out
+}
+
+// others numbers summaries and what follows by logic.
+func (e *evidence) others(cs []Citation) []int {
+	var out []int
+	for _, c := range cs {
+		if n, ok := e.r.cites.byID[c.key()]; ok {
+			out = append(out, n)
+		} else if e.fits(e.row(c)) {
+			out = append(out, e.r.cites.other(c))
+		}
+	}
+	return out
+}
+
+// row is one numbered source as a model reads it.
+func (e *evidence) row(c Citation) string {
+	switch c.Kind {
+	case kindFact:
+		if w := e.r.wall(); w != "" && isoDate(string(c.ValidTo)) > w {
+			held := *c.CitedFact
+			held.ValidTo, c.CitedFact = "", &held
+		}
+		return factRow(c)
+	case kindSummary:
+		return fmt.Sprintf("[%d] summary of what is on record: %s", c.N, c.Text)
+	case kindInferred:
+		return fmt.Sprintf("[%d] follows by logic from the facts, no source says it: %s", c.N, c.Text)
+	case kindDocument:
+		return fmt.Sprintf("[%d] from the document %q, which was written from facts and passages: %s", c.N, c.Reason,
+			c.Text)
+	}
+	return passageRow(c)
+}
+
+// rows are the sources cited so far.
+func (e *evidence) rows() string {
+	out := make([]string, len(e.r.cites.list))
+	for i, c := range e.r.cites.list {
+		out[i] = e.row(c)
+	}
+	return strings.Join(out, "\n")
+}
+
+// told are the sources with the passages first, since the facts were read from them and can be loose or incomplete. A
+// fact that was read from a passage shown and has no other source stands right under it: there it points to the
+// sentence that matters and gives the day that "last week" stands for, and does not weigh as a second source.
+func (e *evidence) told() string {
+	shown, under := map[string][]string{}, map[int][]string{}
+	for _, c := range e.r.cites.list {
+		if c.Kind == kindPassage {
+			q := c.Evidence[0]
+			shown[q.DocID] = append(shown[q.DocID], q.Quote)
+		}
+	}
+	var others []string
+	for _, c := range e.r.cites.list {
+		switch {
+		case c.Kind == kindPassage:
+		case c.repeats(shown):
+			n := e.passageWith(c.Evidence[0])
+			under[n] = append(under[n], noteRow(c))
+		default:
+			others = append(others, e.row(c))
+		}
+	}
+	var out []string
+	for _, c := range e.r.cites.list {
+		if c.Kind == kindPassage {
+			out = append(append(out, e.row(c)), under[c.N]...)
+		}
+	}
+	return strings.Join(append(out, others...), "\n")
+}
+
+// passageWith is the number of the first passage shown that a quote stands in, 0 for none.
+func (e *evidence) passageWith(q Quote) int {
+	for _, c := range e.r.cites.list {
+		if c.Kind == kindPassage && c.Evidence[0].DocID == q.DocID && strings.Contains(c.Evidence[0].Quote, q.Quote) {
+			return c.N
+		}
+	}
+	return 0
+}
+
+// repeats tells whether a fact has no other source than the passages shown, by document. One that a person looked at,
+// that ended, or that is given for comparison with today says more than they do.
+func (c Citation) repeats(shown map[string][]string) bool {
+	if c.Kind != kindFact || c.CitedFact == nil || c.Role == "today" || reviewed(c.Review) || c.Locked ||
+		c.ValidTo != "" || c.EvidenceCount > len(c.Evidence) {
+		return false
+	}
+	return len(c.Evidence) > 0 && !slices.ContainsFunc(c.Evidence, func(q Quote) bool {
+		return !slices.ContainsFunc(shown[q.DocID], func(text string) bool { return strings.Contains(text, q.Quote) })
+	})
+}
+
+// key names a summary or an inference among the citations, whose ids are those of other things.
+func (c Citation) key() string {
+	return c.Kind + ":" + c.ID
+}
+
+// other cites a summary or an inference on first use.
+func (c *cites) other(x Citation) int {
+	if n, ok := c.byID[x.key()]; ok {
+		return n
+	}
+	if c.byID == nil {
+		c.byID = map[string]int{}
+	}
+	x.N = len(c.list) + 1
+	c.byID[x.key()] = x.N
+	c.list = append(c.list, x)
+	return x.N
+}
+
+// pastPassages tells whether passages are looked up as they were at the moment of knowledge asked about. Without being
+// asked for them, a question about past knowledge gets none.
+func (r *run) pastPassages() bool {
+	return yes(r.req.Passages, r.req.Reflect || !yes(r.req.Facts, true))
+}
+
+// reads tells whether a model may read further than the rules did. A name that could mean several things is asked back,
+// and changes and lists are complete as they are.
+func (r *run) reads() bool {
+	return r.status != statusAmbiguous && r.intent != "changes" && len(r.interp.EntityList) == 0
+}
+
+// widen adds the facts and passages found for a text, the whole question or a search a model asked for, at the time the
+// question is about.
+func (r *run) widen(e *evidence, text string) error {
+	var fs []Fact
+	if yes(r.req.Facts, true) {
+		var err error
+		if fs, err = r.foundFacts(text, basic.LimitOr(r.req.MaxFacts, moreFacts), nil, r.when()); err != nil {
+			return err
+		}
+		e.facts(fs, "found")
+	}
+	return r.find(e, text, fs)
+}
+
+// find adds the best passages for a text, as many as the question or the settings allow. A day in the question does not
+// bound them: what happened on the 4th may be told on the 5th, and every passage says from when it is. The passages
+// that the best facts were read from come with them, since a fact can point to a passage that its words do not, unless
+// the question limits the passages.
+func (r *run) find(e *evidence, text string, facts []Fact) error {
+	n := basic.LimitOr(r.req.MaxPassages, int(kset.Effective(r.ctx).GetAsk().GetPassages()))
+	if n == 0 || !yes(r.req.Passages, true) {
+		return nil
+	}
+	hits, dates, err := r.foundPassages(text, n, r.within())
+	if err != nil {
+		return err
+	}
+	if r.req.MaxPassages > 0 {
+		facts = nil
+	}
+	more, days, err := r.readFrom(facts[:min(factPlaces, len(facts))], hits)
+	if err != nil {
+		return err
+	}
+	maps.Copy(dates, days)
+	e.hits(append(hits, more...), dates)
+	return nil
+}
+
+// readFrom are the passages that facts were read from, without those that are there already, and the dates of their
+// documents.
+func (r *run) readFrom(facts []Fact, there []map[string]any) ([]map[string]any, map[string]string, error) {
+	var places []search.Place
+	for _, f := range facts {
+		if len(f.Evidence) > 0 {
+			places = append(places, search.Place{DocID: f.Evidence[0].DocID, Start: f.Evidence[0].Start})
+		}
+	}
+	ctx := store.WithView(r.ctx, bitemporal.Point{ValidAt: r.wall(), TxAt: r.tx})
+	got, err := r.rd.x.PassagesAt(ctx, places)
+	if err != nil {
+		return nil, nil, err
+	}
+	got = slices.DeleteFunc(got, func(x map[string]any) bool {
+		return slices.ContainsFunc(there, func(y map[string]any) bool { return y["id"] == x["id"] })
+	})
+	r.rd.note(Read{"step": "passages of facts", "found": len(got)})
+	if len(got) == 0 {
+		return nil, nil, nil
+	}
+	var ids []string
+	for _, x := range got {
+		ids = append(ids, basic.String(x["doc_id"]))
+	}
+	dates, err := r.rd.x.Dates(store.WithView(r.ctx, bitemporal.Point{TxAt: r.tx}), ids)
+	return got, dates, err
+}
+
+// searchMore runs the searches a model asked for and tells whether they brought anything new.
+func (r *run) searchMore(e *evidence, queries []string) bool {
+	had := len(r.cites.list)
+	for _, q := range queries[:min(moreSearches, len(queries))] {
+		if q = strings.TrimSpace(q); q == "" {
+			continue
+		}
+		if err := r.widen(e, q); err != nil {
+			return false
+		}
+	}
+	return len(r.cites.list) > had
+}
+
+// addPassages adds the passages found for a text at a time.
+func (r *run) addPassages(e *evidence, text string, limit int, at search.When) error {
+	hits, dates, err := r.foundPassages(text, limit, at)
+	if err == nil {
+		e.hits(hits, dates)
+	}
+	return err
+}
+
+// foundFacts searches facts at a time, narrowed by filters, and reads those an answer may use.
+func (r *run) foundFacts(q string, limit int, filters map[string]any, at search.When) ([]Fact, error) {
+	rows, err := r.search(search.Request{Q: q, Kinds: []string{"facts"}, Limit: limit,
+		Filters: map[string]map[string]any{"facts": filters}, When: at}, "facts")
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, 0, len(rows))
+	for _, x := range rows {
+		ids = append(ids, basic.String(x["id"]))
+	}
+	got, err := r.rd.byIDs(r.ctx, ids, r.tx)
+	if err != nil {
+		return nil, err
+	}
+	return r.quotedThen(slices.DeleteFunc(got, func(f Fact) bool { return !usable[f.State] }))
+}
+
+// quotedThen leaves out the quotes of documents from after the day that was set, as long as an earlier one is left.
+func (r *run) quotedThen(fs []Fact) ([]Fact, error) {
+	w := r.wall()
+	if w == "" {
+		return fs, nil
+	}
+	var ids []string
+	for _, f := range fs {
+		for _, q := range f.Evidence {
+			ids = append(ids, q.DocID)
+		}
+	}
+	dates, err := r.rd.x.Dates(store.WithView(r.ctx, bitemporal.Point{TxAt: r.tx}), ids)
+	if err != nil {
+		return nil, err
+	}
+	out := slices.Clone(fs)
+	for i, f := range out {
+		then := slices.DeleteFunc(slices.Clone(f.Evidence), func(q knowledge.EvidenceView) bool {
+			return isoDate(dates[q.DocID]) > w
+		})
+		if n := len(f.Evidence) - len(then); n > 0 && len(then) > 0 {
+			out[i].Evidence, out[i].EvidenceCount = then, f.EvidenceCount-n
+		}
+	}
+	return out, nil
+}
+
+// foundPassages searches passages at a time, and reads the dates of their documents.
+func (r *run) foundPassages(q string, limit int, at search.When) ([]map[string]any, map[string]string, error) {
+	hits, err := r.search(search.Request{Q: q, Kinds: []string{"chunks"}, Limit: limit, When: at}, "chunks")
+	if err != nil {
+		return nil, nil, err
+	}
+	var ids []string
+	for _, x := range hits {
+		ids = append(ids, basic.String(x["doc_id"]))
+	}
+	dates, err := r.rd.x.Dates(store.WithView(r.ctx, bitemporal.Point{TxAt: r.tx}), ids)
+	return hits, dates, err
+}
+
+// search runs one hybrid search with the ranking of the question, and records it under a name.
+func (r *run) search(q search.Request, name string) ([]map[string]any, error) {
+	q.Mode, q.Trace, q.ForAsk, q.Models = "hybrid", true, true, r.req.Models
+	q.Recipe, q.Reranker, q.RunID = r.recipe(), r.req.Reranker, r.req.RunID
+	if q.RunID != "" {
+		q.BudgetUSD = r.req.BudgetUSD
+	}
+	res, err := r.a.B.Search(r.ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	rs, _ := res["results"].([]map[string]any)
+	r.rd.note(Read{"step": "hybrid search", "kind": name, "found": len(rs),
+		"retrievers": m(res["trace"])["retrievers"], "query": q.Q})
+	return rs, nil
+}
+
+// wall is the day in the world that a person or the time bar set. A day read from the question is no wall, since what
+// came before or after may explain the answer.
+func (r *run) wall() string {
+	if r.valid != nil && (r.valid.Source == sourcePerson || r.valid.Source == sourceTimeBar) {
+		return r.vAt
+	}
+	return ""
+}
+
+// within is the time that every search of Reflect keeps to: the moment of knowledge, and a day set by hand.
+func (r *run) within() search.When {
+	return search.When{ValidAt: r.wall(), TxAt: r.tx}
+}
+
+// point is where summaries and logic look: the day the question is about, else the fixed day given for today.
+func (r *run) point() bitemporal.Point {
+	day := r.vAt
+	if day == "" && !r.req.Today.IsZero() && r.tday != bitemporal.Today() {
+		day = r.tday
+	}
+	return bitemporal.Point{ValidAt: day, TxAt: r.tx}
+}
+
+// about are the ids of the first entities the question names.
+func (r *run) about() []string {
+	var ids []string
+	for _, x := range r.u.Entities[:min(askedAbout, len(r.u.Entities))] {
+		ids = append(ids, x.ID)
+	}
+	return ids
+}
+
+// summaries are what is known about entities, in sentences that rest only on facts the answer may use.
+func (r *run) summaries(ids []string) ([]Citation, error) {
+	said, err := r.a.B.K.NewSummaries(r.ctx, nil).Say(store.WithView(r.ctx, r.point()), ids)
+	if err != nil {
+		return nil, err
+	}
+	r.rd.note(Read{"step": "summaries", "found": len(said)})
+	var out []Citation
+	for _, x := range said {
+		var all []string
+		for _, l := range x.Sentences {
+			all = append(all, l.FactIDs...)
+		}
+		facts, may, err := r.allowed(all)
+		if err != nil {
+			return nil, err
+		}
+		var text []string
+		for _, l := range x.Sentences {
+			if !slices.ContainsFunc(l.FactIDs, func(id string) bool { return !may[id] }) {
+				text = append(text, l.Text)
+			}
+		}
+		if len(text) > 0 {
+			quotes, n := quotesOf(facts)
+			out = append(out, Citation{Kind: kindSummary, Role: "context", ID: x.EntityID,
+				Text: strings.Join(text, " "), Evidence: quotes, EvidenceCount: n})
+		}
+	}
+	return out, nil
+}
+
+// inferred is what follows about entities from facts the answer may use.
+func (r *run) inferred(ids []string) ([]Citation, error) {
+	if r.a.Infer == nil {
+		return nil, nil
+	}
+	var out []Citation
+	for _, id := range ids {
+		got, err := r.a.Infer.Inferred(r.ctx, id, r.point(), mostInferred)
+		if err != nil {
+			return nil, err
+		}
+		for _, x := range got {
+			facts, may, err := r.allowed(x.FactIDs)
+			if err != nil {
+				return nil, err
+			}
+			if slices.ContainsFunc(x.FactIDs, func(id string) bool { return !may[id] }) {
+				continue
+			}
+			quotes, n := quotesOf(facts)
+			out = append(out, Citation{Kind: kindInferred, Role: "context", ID: x.ID, Text: x.Text, Reason: x.Reason,
+				Evidence: quotes, EvidenceCount: n})
+		}
+	}
+	r.rd.note(Read{"step": "logic", "found": len(out)})
+	return out, nil
+}
+
+// allowed reads facts and says which of them the answer may use.
+func (r *run) allowed(ids []string) ([]Fact, map[string]bool, error) {
+	facts, err := r.rd.byIDs(r.ctx, ids, r.tx)
+	may := map[string]bool{}
+	for _, f := range facts {
+		may[f.ID] = true
+	}
+	return facts, may, err
+}
+
+// quotesOf is the first quote of each of the first facts, and how many quotes there are in all.
+func quotesOf(facts []Fact) ([]Quote, int) {
+	out, n := []Quote{}, 0
+	for _, f := range facts {
+		n += f.EvidenceCount
+		if len(f.Evidence) > 0 && len(out) < maxQuotes {
+			e := f.Evidence[0]
+			out = append(out, Quote{Quote: e.Quote, DocID: e.DocID, DocTitle: basic.Text(e.DocTitle), Start: e.Start,
+				End: e.End, Speaker: e.Speaker, Context: e.Context})
+		}
+	}
+	return out, n
+}
+
+// extras adds what the options ask for on top of the facts of the rules: summaries, what follows by logic, and
+// passages.
+func (r *run) extras() error {
+	if r.status == statusAmbiguous || r.tooEarly() {
+		return nil
+	}
+	more, err := r.fromDocuments()
+	if err != nil {
+		return err
+	}
+	if yes(r.req.Summaries, r.req.Reflect) {
+		cs, err := r.summaries(r.about())
+		if err != nil {
+			return err
+		}
+		for _, c := range cs {
+			r.lines = append(r.lines, fmt.Sprintf("In short: %s [%d].", strings.TrimSuffix(c.Text, "."),
+				r.cites.other(c)))
+		}
+		more = more || len(cs) > 0
+	}
+	if yes(r.req.Inferred, r.req.Reflect) {
+		cs, err := r.inferred(r.about())
+		if err != nil {
+			return err
+		}
+		if len(cs) > 0 {
+			r.lines = append(r.lines, "This follows from the facts by logic, no source says it:")
+			more = true
+		}
+		for _, c := range cs {
+			r.lines = append(r.lines, fmt.Sprintf("- %s [%d].", c.Text, r.cites.other(c)))
+		}
+	}
+	if more && r.status == statusNone {
+		r.status = statusPartial
+	}
+	return r.extraPassages()
+}
+
+// fromDocuments adds the section of a live document that fits best, and tells whether there is one.
+func (r *run) fromDocuments() (bool, error) {
+	if !yes(r.req.Documents, r.req.Reflect) {
+		return false, nil
+	}
+	cs, err := r.written()
+	if err != nil || len(cs) == 0 {
+		return false, err
+	}
+	r.lines = append(r.lines, fmt.Sprintf("The document “%s” says: %s [%d].", cs[0].Reason,
+		strings.TrimSuffix(cs[0].Text, "."), r.cites.other(cs[0])))
+	return true, nil
+}
+
+// extraPassages lists passages next to an answer from facts, when the options ask for them and no model is about to
+// read them anyway.
+func (r *run) extraPassages() error {
+	if !yes(r.req.Passages, r.req.Reflect) || r.shown || r.writes() && r.reads() {
+		return nil
+	}
+	hits, _, err := r.foundPassages(r.q, basic.LimitOr(r.req.MaxPassages, fewPassages), r.when())
+	r.fitting(hits)
+	return err
+}
+
+// fitting lists the passages found for the whole question.
+func (r *run) fitting(hits []map[string]any) {
+	if len(hits) > 0 {
+		r.lines = append(r.lines, "These source passages fit the question:")
+		r.listPassages(hits)
+	}
+}
+
+// listPassages cites passages by the titles of their documents.
+func (r *run) listPassages(hits []map[string]any) {
+	for _, x := range hits {
+		r.lines = append(r.lines, fmt.Sprintf("- %s [%d]", orStr(basic.String(x["label"]), "A source"),
+			r.cites.passage(x, r.u.Keywords)))
+	}
+}
+
+// The words around an answer: the scope it was read at, the next questions that have an answer, and the
+// starter questions written from what is in the graph.
+
+// scopeWords says the point an answer was read at, for the end of its first sentence.
+func scopeWords(valid, known *TimeScope) string {
+	belief := ""
+	if known != nil && known.At != "" {
+		belief = ", as known on " + moment(string(known.At))
+	}
+	switch {
+	case valid == nil || (valid.Source == sourceSameDay && belief != ""):
+		return belief
+	case valid.At != "":
+		return " on " + nice(string(valid.At)) + belief
+	case valid.To != "":
+		return " in " + valid.Label + belief
+	case valid.From != "":
+		return " " + valid.Label + belief
+	}
+	return belief
+}
+
+// questionFor is the question about one subject and property, optionally at a time.
+func questionFor(subject string, p PropertyName, when string) string {
+	base, rest, ok := "", "", false
+	if p.Kind != "data" {
+		base, rest, ok = verb(p.Label)
+	}
+	if when != "" {
+		if ok {
+			return strings.ReplaceAll(fmt.Sprintf("What did %s %s %s %s?", subject, base, rest, when), "  ", " ")
+		}
+		return fmt.Sprintf("What was %s's %s %s?", subject, p.Label, when)
+	}
+	if ok {
+		q := fmt.Sprintf("What does %s %s %s?", subject, base, rest)
+		return strings.ReplaceAll(strings.ReplaceAll(q, " ?", "?"), "  ", " ")
+	}
+	return fmt.Sprintf("What is %s's %s?", subject, p.Label)
+}
+
+// longDay writes a day as 20 May 2026.
+func longDay(d time.Time) string {
+	return fmt.Sprintf("%d %s %d", d.Day(), d.Month().String(), d.Year())
+}
+
+// followups are next questions that have an answer, written out in full so each one stands on its own.
+func followups(u *understood, interp Interpretation, status, firstTx, today string, lead *Citation) []string {
+	if len(u.Ambiguous) > 0 && len(u.Entities) == 0 {
+		return []string{}
+	}
+	subject, p := leadOf(u, lead)
+	intent := interp.Intent
+	early := firstTx != "" && isoDate(firstTx) < today
+	var out []string
+	if subject != "" && p != nil && status != statusNone {
+		out = propertyFollowups(subject, *p, interp, firstTx, today)
+	}
+	if subject != "" {
+		if len(u.Properties) > 0 || intent != "lookup" {
+			out = append(out, fmt.Sprintf("What do we know about %s?", subject))
+		}
+		if early && intent != "changes" {
+			mo, _ := strconv.Atoi(firstTx[5:7])
+			out = append(out, fmt.Sprintf("What changed about %s since %s %s?", subject, time.Month(mo).String(),
+				firstTx[:4]))
+		}
+	}
+	return out[:min(4, len(out))]
+}
+
+// leadOf is the subject and property the follow-ups are about: the lead fact's, else the first named entity.
+func leadOf(u *understood, lead *Citation) (string, *PropertyName) {
+	subject := ""
+	if lead != nil && lead.Subject != nil {
+		subject = lead.Subject.Name
+	}
+	if subject == "" && len(u.Entities) > 0 {
+		subject = u.Entities[0].Name
+	}
+	if lead != nil && len(u.Properties) > 0 {
+		return subject, &lead.Property
+	}
+	return subject, nil
+}
+
+// propertyFollowups are the next questions about the lead fact's subject and property: today, its history, and
+// what we believed half-way through the first months of knowledge.
+func propertyFollowups(subject string, p PropertyName, interp Interpretation, firstTx, today string) []string {
+	var out []string
+	intent := interp.Intent
+	vb := p.Kind != "data"
+	about := subject + "'s " + p.Label + "?"
+	if vb {
+		about = "what " + subject + " " + p.Label + "?"
+	}
+	if interp.Valid.At != "" || interp.Known.At != "" {
+		out = append(out, strings.Replace(questionFor(subject, p, ""), "?", " today?", 1))
+	}
+	switch {
+	case intent == "history":
+	case vb:
+		out = append(out, fmt.Sprintf("What is the history of what %s %s?", subject, p.Label))
+	default:
+		out = append(out, fmt.Sprintf("How did %s's %s change over time?", subject, p.Label))
+	}
+	if firstTx != "" && isoDate(firstTx) < today && interp.Known.At == "" && intent != "changes" {
+		f, t := dayOf(firstTx), dayOf(today)
+		end := f.AddDate(0, 0, 240)
+		if t.Before(end) {
+			end = t
+		}
+		d := f.AddDate(0, 0, int(end.Sub(f).Hours()/24)/2)
+		out = append(out, fmt.Sprintf("What did we believe on %s about %s", longDay(d), about))
+	}
+	return out
+}
+
+// Suggestions are starter questions written from what is in the graph, so each one has an answer, and the
+// extent of both time axes.
+func (a *Asker) Suggestions(ctx context.Context) (*Suggestions, error) {
+	ctx = store.Live(ctx)
+	rd := &reader{x: a.B.Explorer()}
+	all, err := rd.facts(ctx, "", "", "all", 1500, search.FactQuery{})
+	if err != nil {
+		return nil, err
+	}
+	var facts []Fact
+	for _, f := range all {
+		if usable[f.State] && f.Subject != nil {
+			facts = append(facts, f)
+		}
+	}
+	st := a.B.K.Store()
+	axes, err := axesOf(ctx, st)
+	if err != nil {
+		return nil, err
+	}
+	vs, err := st.Learned(ctx, "assertions", "", "", 20000)
+	if err != nil {
+		return nil, err
+	}
+	first := map[string]string{}
+	for _, v := range vs {
+		id, t := store.Str(v, "id"), store.Str(v, "tx_from")
+		if f, ok := first[id]; !ok || t < f {
+			first[id] = t
+		}
+	}
+	out := moving(facts, first)
+	out = append(out, whoAndWhich(facts, out)...)
+	return &Suggestions{Questions: basic.OrEmpty(out), Axes: *axes}, nil
+}
+
+// group is facts that share a key, in the order the key was first seen.
+type grouped struct {
+	keys []string
+	by   map[string][]Fact
+}
+
+// add puts a fact in its group.
+func (g *grouped) add(k string, f Fact) {
+	if g.by == nil {
+		g.by = map[string][]Fact{}
+	}
+	if _, ok := g.by[k]; !ok {
+		g.keys = append(g.keys, k)
+	}
+	g.by[k] = append(g.by[k], f)
+}
+
+// moving writes the questions about the (subject, property) pair whose value changed most.
+func moving(facts []Fact, first map[string]string) []Suggestion {
+	var g grouped
+	for _, f := range facts {
+		g.add(f.SubjectID()+"\x00"+f.Property.ID, f)
+	}
+	var cands [][]Fact
+	for _, k := range g.keys {
+		fs := g.by[k]
+		vals := map[string]bool{}
+		dated := true
+		for _, f := range fs {
+			vals[value(f)] = true
+			dated = dated && string(f.ValidFrom) != ""
+		}
+		if len(vals) > 1 && fs[0].Property.Cardinality == "one" && dated {
+			cands = append(cands, fs)
+		}
+	}
+	sort.SliceStable(cands, func(i, j int) bool {
+		if len(cands[i]) != len(cands[j]) {
+			return len(cands[i]) > len(cands[j])
+		}
+		return cands[i][0].SubjectName() < cands[j][0].SubjectName()
+	})
+	if len(cands) == 0 {
+		return nil
+	}
+	grp := append([]Fact{}, cands[0]...)
+	sortFacts(grp, func(a, b Fact) bool { return string(a.ValidFrom) < string(b.ValidFrom) })
+	subject, p := grp[0].SubjectName(), nameOf(grp[0].Property)
+	mid := dayOf(string(grp[0].ValidFrom)).AddDate(0, 0, 3)
+	out := []Suggestion{{Group: "Right now", Q: questionFor(subject, p, "")},
+		{Group: "A day in the world", Q: questionFor(subject, p, "on "+longDay(mid))}}
+	if p.Kind == "data" {
+		out = append(out, Suggestion{Group: "How it changed", Q: fmt.Sprintf("How did %s's %s change over time?",
+			subject, p.Label)})
+	} else {
+		out = append(out, Suggestion{Group: "How it changed", Q: fmt.Sprintf("What is the history of what %s %s?",
+			subject, p.Label)})
+	}
+	learned := daysOf(grp, first)
+	if len(learned) > 1 {
+		day := dayOf(learned[len(learned)-1]).AddDate(0, 0, -1)
+		about := fmt.Sprintf("what %s %s?", subject, p.Label)
+		if p.Kind == "data" {
+			about = fmt.Sprintf("%s's %s?", subject, p.Label)
+		}
+		out = append(out, Suggestion{Group: "What we believed then",
+			Q: fmt.Sprintf("What did we believe on %s about %s", longDay(day), about)})
+	}
+	if every := daysOf(facts, first); len(every) > 2 {
+		since := dayOf(every[len(every)-1]).AddDate(0, 0, -21)
+		out = append(out, Suggestion{Group: "What we learned",
+			Q: fmt.Sprintf("What did we learn since %s?", longDay(since))})
+	}
+	return out
+}
+
+// daysOf are the sorted distinct days the facts were first on record.
+func daysOf(fs []Fact, first map[string]string) []string {
+	set := map[string]bool{}
+	for _, f := range fs {
+		if t, ok := first[f.ID]; ok {
+			set[isoDate(t)] = true
+		}
+	}
+	out := make([]string, 0, len(set))
+	for d := range set {
+		out = append(out, d)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// whoAndWhich writes the question about the object most facts point to, and the one about everything known of a
+// subject.
+func whoAndWhich(facts []Fact, before []Suggestion) []Suggestion {
+	var g grouped
+	for _, f := range facts {
+		if f.Object != nil && f.State != "superseded" && stance(f) == "asserted" {
+			g.add(f.ObjectID()+"\x00"+f.Property.ID, f)
+		}
+	}
+	var many [][]Fact
+	for _, k := range g.keys {
+		if len(g.by[k]) > 1 {
+			many = append(many, g.by[k])
+		}
+	}
+	sort.SliceStable(many, func(i, j int) bool {
+		if len(many[i]) != len(many[j]) {
+			return len(many[i]) > len(many[j])
+		}
+		return many[i][0].ObjectName() < many[j][0].ObjectName()
+	})
+	var out []Suggestion
+	if len(many) > 0 {
+		f := many[0][0]
+		out = append(out, Suggestion{Group: "Who and which",
+			Q: fmt.Sprintf("Who %s %s?", f.Property.Label, f.ObjectName())})
+	}
+	switch {
+	case len(before)+len(out) == 0 && len(facts) > 0:
+		out = append(out, Suggestion{Group: "Right now",
+			Q: fmt.Sprintf("What do we know about %s?", facts[0].SubjectName())})
+	case len(facts) > 0:
+		f := facts[0]
+		if len(many) > 1 {
+			f = many[1][0]
+		}
+		out = append(out, Suggestion{Group: "Everything about one thing",
+			Q: fmt.Sprintf("What do we know about %s?", f.SubjectName())})
+	}
+	return out
+}
+
+// axesOf is the extent of transaction time over every version and of valid time over the facts.
+func axesOf(ctx context.Context, st *store.Store) (*Axes, error) {
+	tx, err := st.Aggregate(ctx, store.Versions, nil, store.Agg{Fn: "min", Col: "tx_from"},
+		store.Agg{Fn: "max", Col: "tx_from"})
+	if err != nil {
+		return nil, err
+	}
+	facts := expr.Eq("kind", "assertions")
+	valid, err := st.Aggregate(ctx, store.Versions, facts, store.Agg{Fn: "min", Col: "valid_from"},
+		store.Agg{Fn: "max", Col: "valid_to"})
+	if err != nil {
+		return nil, err
+	}
+	last, err := st.Aggregate(ctx, store.Versions, expr.And(facts, expr.IsNull("valid_to")),
+		store.Agg{Fn: "max", Col: "valid_from"})
+	if err != nil {
+		return nil, err
+	}
+	until, _ := valid[1].(string)
+	since, _ := last[0].(string)
+	return &Axes{Tx: Extent{Min: tx[0], Max: tx[1]}, Valid: Extent{Min: valid[0],
+			Max: basic.NilIfBlank(max(until, since))}},
+		nil
+}
+
+// The argus.ask.v1.AskService handler: each call is bound to its scope (the request's, else the call's). Follow
+// streams how the question was read, one event per read, and the answer. The tools are the agent tools of the MCP
+// server.
+
+// Handler serves AskService over the search domain. Gen, when set, is the model writer, Loop runs Reflect, Infer
+// adds what follows by logic and Docs are the live documents.
+type Handler struct {
+	S     *search.Service
+	Gen   llmgateway.Generator
+	Loop  agentloop.Runner
+	Infer Inferrer
+	Docs  Documents
+	Extra []tool.Set
+}
+
+var _ askv1connect.AskServiceHandler = (*Handler)(nil)
+
+// Mount returns the service's path and handler.
+func (h *Handler) Mount(opts ...connect.HandlerOption) (string, http.Handler) {
+	return askv1connect.NewAskServiceHandler(h, opts...)
+}
+
+// bind returns an asker for the request's scope, else the call's.
+func (h *Handler) bind(ctx context.Context, sc *commonv1.Scope) (context.Context, *Asker, error) {
+	s, err := rpc.ScopeOf(ctx, sc)
+	if err != nil {
+		return ctx, nil, err
+	}
+	ctx = scope.With(ctx, s)
+	b, err := h.S.For(ctx)
+	if err != nil {
+		return ctx, nil, err
+	}
+	return ctx, &Asker{B: b, Gen: h.Gen, Loop: h.Loop, Infer: h.Infer, Docs: h.Docs}, nil
+}
+
+// requestOf reads an AskRequest, at the point in time that the call views.
+func requestOf(ctx context.Context, m *askv1.AskRequest) (Request, error) {
+	r := Request{Question: m.GetQuestion(), World: m.GetWorld(), KnownAt: m.GetKnownAt(),
+		CtxEntities: m.GetCtxEntities(), CtxProperties: m.GetCtxProperties(), Models: m.GetModels(),
+		Options: OptionsOf(m.GetInclude(), m.GetLimits(), m.GetRanking()), BudgetUSD: m.GetLimits().GetBudgetUsd()}
+	if p := store.ViewOf(ctx); p != nil {
+		r.ValidAt, r.TxAt = p.ValidAt, p.TxAt
+	}
+	if err := r.ReadMode(m.GetMode()); err != nil {
+		return r, err
+	}
+	var err error
+	r.Today, err = DayOf(m.GetToday())
+	return r, err
+}
+
+// DayOf reads the day that counts as today, the zero time when none is given.
+func DayOf(today string) (time.Time, error) {
+	if today == "" {
+		return time.Time{}, nil
+	}
+	d, err := time.Parse(time.DateOnly, today)
+	if err != nil {
+		return d, fault.Invalid("today is not a day: '%s'", today)
+	}
+	return d, nil
+}
+
+// OptionsOf reads the options of a question.
+func OptionsOf(in *askv1.Include, l *askv1.Limits, k *askv1.Ranking) Options {
+	o := Included(in)
+	o.MaxFacts, o.MaxPassages, o.Rounds = int(l.GetFacts()), int(l.GetPassages()), int(l.GetRounds())
+	o.EvidenceTokens, o.Tokens = int(l.GetEvidenceTokens()), int(l.GetTokens())
+	o.Recipe, o.Reranker = k.GetRecipe(), k.GetReranker()
+	return o
+}
+
+// Included are the options that say what an answer may rest on.
+func Included(in *askv1.Include) Options {
+	if in == nil {
+		return Options{}
+	}
+	return Options{Facts: in.Facts, Passages: in.Passages, Summaries: in.Summaries, Inferred: in.Inferred,
+		Documents: in.Documents, Pending: in.Pending, ReviewedOnly: in.ReviewedOnly, MinConfidence: in.MinConfidence}
+}
+
+// Ask answers a question.
+func (h *Handler) Ask(ctx context.Context, r *connect.Request[askv1.AskRequest]) (*connect.Response[askv1.Answer],
+	error) {
+	return rpc.As[askv1.Answer](h.answer(ctx, r.Msg, Watch{}))
+}
+
+// answer answers a question, watched.
+func (h *Handler) answer(ctx context.Context, m *askv1.AskRequest, w Watch) (*Answer, error) {
+	ctx, a, err := h.bind(ctx, m.GetScope())
+	if err != nil {
+		return nil, err
+	}
+	req, err := requestOf(ctx, m)
+	if err != nil {
+		return nil, err
+	}
+	if err := kset.Validate(guidance.OfAnswer(m.GetGuidance())); err != nil {
+		return nil, fault.As(fault.ErrInvalid, err)
+	}
+	req.Watch = w
+	return a.Ask(guidance.ForAnswer(store.Live(ctx), m.GetGuidance()), req)
+}
+
+// Follow answers a question and streams how, each step as soon as it is done.
+func (h *Handler) Follow(ctx context.Context, r *connect.Request[askv1.AskRequest],
+	st *connect.ServerStream[askv1.AskEvent]) error {
+	ctx, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
+	send := func(e *askv1.AskEvent, err error) {
+		if err == nil {
+			err = st.Send(e)
+		}
+		if err != nil {
+			stop(err)
+		}
+	}
+	out, err := h.answer(ctx, r.Msg, Watch{
+		Plan: func(it Interpretation) {
+			x, err := rpc.Message[askv1.Interpretation](it)
+			send(&askv1.AskEvent{E: &askv1.AskEvent_Reading{Reading: x}}, err)
+		},
+		Read: func(rd Read) {
+			x, err := rpc.Message[structpb.Struct](rd)
+			send(&askv1.AskEvent{E: &askv1.AskEvent_Read{Read: x}}, err)
+		}})
+	if err != nil {
+		return err
+	}
+	x, err := rpc.Message[askv1.Answer](out)
+	if err = cmp.Or(err, context.Cause(ctx)); err != nil {
+		return err
+	}
+	return st.Send(&askv1.AskEvent{E: &askv1.AskEvent_Answer{Answer: x}})
+}
+
+// StatementsOf are statements as messages carry them.
+func StatementsOf(in []Statement) []*askv1.Statement {
+	kinds := map[string]askv1.StatementKind{kindStated: askv1.StatementKind_STATEMENT_KIND_STATED,
+		kindConcluded: askv1.StatementKind_STATEMENT_KIND_CONCLUDED,
+		kindMissing:   askv1.StatementKind_STATEMENT_KIND_MISSING}
+	var list []*askv1.Statement
+	for _, x := range in {
+		p := &askv1.Statement{Text: x.Text, Kind: kinds[x.Kind]}
+		for _, n := range x.Sources {
+			p.Citations = append(p.Citations, int32(n))
+		}
+		list = append(list, p)
+	}
+	return list
+}
+
+// Suggest writes starter questions that have an answer, and says who can word it.
+func (h *Handler) Suggest(ctx context.Context, r *connect.Request[askv1.SuggestRequest]) (
+	*connect.Response[askv1.SuggestResponse], error) {
+	ctx, a, err := h.bind(ctx, r.Msg.GetScope())
+	if err != nil {
+		return nil, err
+	}
+	res, err := rpc.As[askv1.SuggestResponse](a.Suggestions(ctx))
+	if err != nil {
+		return nil, err
+	}
+	res.Msg.Recipes, res.Msg.Rerankers = search.Rankings()
+	if why := kset.WhyOff(ctx, "answer"); why != "" {
+		res.Msg.Writer = &askv1.Writer{Why: why + " Answers are written by rules from the facts, at no cost."}
+	} else {
+		res.Msg.Writer = &askv1.Writer{Available: true, Model: llmgateway.Resolve(ctx, "answer", nil).GetModel()}
+	}
+	return res, nil
+}
+
+// ListTools lists the agent tools with their input schemas.
+func (h *Handler) ListTools(_ context.Context, _ *connect.Request[askv1.ListToolsRequest]) (
+	*connect.Response[askv1.ListToolsResponse], error) {
+	out := &askv1.ListToolsResponse{}
+	for _, t := range tool.All(Tools(), h.Extra) {
+		b, err := json.Marshal(t.InputSchema)
+		if err != nil {
+			return nil, err
+		}
+		out.Tools = append(out.Tools, &askv1.Tool{Name: t.Name, Description: t.Description,
+			InputSchemaJson: string(b)})
+	}
+	return connect.NewResponse(out), nil
+}
+
+// allowed refuses a tool that the caller has no right to.
+func allowed(ctx context.Context, extra []tool.Set, name string) error {
+	return fault.As(fault.ErrUnavailable, tool.Allow(ctx, tool.All(Tools(), extra), name))
+}
+
+// CallTool runs one agent tool. A tool that cannot answer as asked says so in its result.
+func (h *Handler) CallTool(ctx context.Context, r *connect.Request[askv1.CallToolRequest]) (
+	*connect.Response[askv1.CallToolResponse], error) {
+	ctx, a, err := h.bind(ctx, r.Msg.GetScope())
+	if err != nil {
+		return nil, err
+	}
+	name, args := r.Msg.GetName(), []byte(r.Msg.GetArgumentsJson())
+	if err := allowed(ctx, h.Extra, name); err != nil {
+		return nil, err
+	}
+	out, err := a.Call(ctx, name, args, r.Msg.GetModels())
+	if errors.Is(err, ErrNoTool) {
+		out, err = tool.CallIn(ctx, h.Extra, name, args)
+	}
+	if err != nil {
+		return nil, err
+	}
+	b, err := json.Marshal(out)
+	if err != nil {
+		return nil, err
+	}
+	isErr := false
+	if mm, ok := out.(map[string]any); ok {
+		_, isErr = mm["error"]
+	}
+	return connect.NewResponse(&askv1.CallToolResponse{ResultJson: string(b), IsError: isErr}), nil
+}
+
+// The facts an answer is made of: the candidates read for what the question names, narrowed by its property,
+// class and number filter and ranked, and the answers written from them (nothing in scope, how many, history,
+// lookup) with the comparison against today.
+
+// inScope keeps the facts that hold in the scope asked for.
+func (r *run) inScope(fs []Fact) []Fact {
+	var out []Fact
+	for _, f := range fs {
+		var ok bool
+		switch {
+		case r.intent == "history" && !r.period:
+			ok = usable[f.State]
+		case r.period:
+			ok = overlapsWindow(f, r.vFrom, r.vTo)
+		default:
+			ok = holdsNow(f, r.tday)
+		}
+		if ok {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// candidates reads the facts about what the question names: raw is everything known at tx, any valid time, cand
+// what holds in the scope asked for.
+func (r *run) candidates() error {
+	u := r.u
+	point := r.vAt != "" && r.intent != "history"
+	switch {
+	case len(u.Entities) > 0:
+		return r.entityFacts(point)
+	case len(u.Properties) > 0 || len(u.Classes) > 0:
+		var keys []search.FactQuery
+		for _, p := range u.Properties[:min(2, len(u.Properties))] {
+			keys = append(keys, search.FactQuery{PropertyID: p.ID})
+		}
+		if len(keys) == 0 {
+			keys = []search.FactQuery{{ClassID: u.Classes[0].ID}}
+		}
+		for _, k := range keys {
+			if point {
+				got, err := r.rd.facts(r.ctx, r.vAt, r.tx, "live", r.upTo(600), k)
+				if err != nil {
+					return err
+				}
+				r.cand = append(r.cand, got...)
+				continue
+			}
+			got, err := r.rd.facts(r.ctx, "", r.tx, "all", r.upTo(600), k)
+			if err != nil {
+				return err
+			}
+			r.raw = append(r.raw, got...)
+			r.cand = append(r.cand, r.inScope(got)...)
+		}
+	default:
+		return r.unanchored(point)
+	}
+	return nil
+}
+
+// upTo is how many facts are read for an answer: all of them when it counts.
+func (r *run) upTo(most int) int {
+	if r.u.Count {
+		return 0
+	}
+	return most
+}
+
+// entityFacts reads the facts of the named entities.
+func (r *run) entityFacts(point bool) error {
+	ents := r.u.Entities
+	for _, e := range ents {
+		q := search.FactQuery{EntityID: e.ID}
+		got, err := r.rd.facts(r.ctx, "", r.tx, "all", r.upTo(400), q)
+		if err != nil {
+			return err
+		}
+		r.raw = append(r.raw, got...)
+		if point {
+			got, err := r.rd.facts(r.ctx, r.vAt, r.tx, "live", r.upTo(400), q)
+			if err != nil {
+				return err
+			}
+			r.cand = append(r.cand, got...)
+		}
+	}
+	if !point {
+		r.cand = r.inScope(r.raw)
+	}
+	if len(ents) > 1 {
+		ids := map[string]bool{}
+		for _, e := range ents {
+			ids[e.ID] = true
+		}
+		var both []Fact
+		for _, f := range r.cand {
+			if len(ids) == 2 && superset(endIDs(f), ids) {
+				both = append(both, f)
+			}
+		}
+		if len(both) > 0 {
+			r.cand = both
+		}
+	}
+	return nil
+}
+
+// superset tells whether a holds every key of b.
+func superset(a, b map[string]bool) bool {
+	for k := range b {
+		if !a[k] {
+			return false
+		}
+	}
+	return true
+}
+
+// mostRead is how many facts are looked through for words when nothing is named. Beyond it the search picks them.
+const mostRead = 1500
+
+// unanchored reads facts when nothing the graph knows is named: hybrid search now, or every fact at the point.
+func (r *run) unanchored(point bool) error {
+	var pool []Fact
+	var err error
+	switch {
+	case r.tx == "" && r.vAt == "" && !r.period:
+		pool, err = r.foundFacts(r.q, basic.LimitOr(r.req.MaxFacts, maxCited), nil, r.when())
+	case point:
+		pool, err = r.rd.facts(r.ctx, r.vAt, r.tx, "live", mostRead, search.FactQuery{})
+	default:
+		pool, err = r.rd.facts(r.ctx, "", r.tx, "all", mostRead, search.FactQuery{})
+	}
+	if err == nil && len(pool) == mostRead {
+		pool, err = r.foundFacts(r.q, 50, nil, r.when())
+	}
+	if err != nil {
+		return err
+	}
+	if r.period || (!point && r.tx != "") {
+		pool = r.inScope(pool)
+	}
+	for _, f := range pool {
+		if basic.Overlap(r.kw, factWords(f)) {
+			r.cand = append(r.cand, f)
+		}
+	}
+	return nil
+}
+
+// narrow drops repeats, keeps the facts of the named properties, classes and number filter, and ranks them.
+func (r *run) narrow() {
+	r.cand = uniq(r.cand, nil)
+	r.raw = uniq(r.raw, usable)
+	u := r.u
+	if len(r.pids) > 0 {
+		hit := r.ofProps(r.cand)
+		if len(hit) > 0 || len(u.Entities) == 0 {
+			r.cand = hit
+		} else {
+			r.relaxed = true
+		}
+	}
+	if len(u.Classes) > 0 && len(u.Entities) > 0 && len(r.cand) > 0 {
+		r.cand = r.otherEnd()
+	}
+	if u.Filter != nil && len(r.cand) > 0 {
+		r.cand = r.byNumber()
+	}
+	sortFacts(r.cand, func(a, b Fact) bool {
+		sa, sb := score(a, u, r.kw), score(b, u, r.kw)
+		if sa != sb {
+			return sa > sb
+		}
+		if va, vb := string(a.ValidFrom), string(b.ValidFrom); va != vb {
+			return va < vb
+		}
+		return a.ID < b.ID
+	})
+}
+
+// ofProps keeps the facts of the named properties.
+func (r *run) ofProps(fs []Fact) []Fact {
+	var out []Fact
+	for _, f := range fs {
+		if r.pids[f.Property.ID] {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// byNumber keeps the facts whose value passes the number filter.
+func (r *run) byNumber() []Fact {
+	var keep []Fact
+	for _, f := range r.cand {
+		if x, ok := num(value(f)); ok && r.u.Filter.passes(x) {
+			keep = append(keep, f)
+		}
+	}
+	return keep
+}
+
+// otherTime tells whether the answer is about another time than now.
+func (r *run) otherTime() bool {
+	return (r.vAt != "" && r.vAt != r.tday) || r.tx != ""
+}
+
+// otherEnd keeps the facts whose other end is of a named class (all of them when none is).
+func (r *run) otherEnd() []Fact {
+	eids := map[string]bool{}
+	for _, e := range r.u.Entities {
+		eids[e.ID] = true
+	}
+	var out []Fact
+	for _, f := range r.cand {
+		if r.otherIs(f, eids) {
+			out = append(out, f)
+		}
+	}
+	if len(out) == 0 {
+		return r.cand
+	}
+	return out
+}
+
+// otherIs tells whether an end of a fact that is not a named entity is of a named class.
+func (r *run) otherIs(f Fact, eids map[string]bool) bool {
+	for _, end := range []*knowledge.EntityView{f.Subject, f.Object} {
+		if end == nil || eids[end.ID] {
+			continue
+		}
+		for _, c := range r.u.Classes {
+			if r.o.IsA(end.ClassID, c.ID) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// passes applies the condition to a number.
+func (c *Filter) passes(x float64) bool {
+	n := c.N
+	switch c.Op {
+	case ">":
+		return x > n
+	case ">=":
+		return x >= n
+	case "<":
+		return x < n
+	case "<=":
+		return x <= n
+	}
+	return x == n
+}
+
+// uniq drops repeated facts (and, with states, the facts in other states).
+func uniq(fs []Fact, states map[string]bool) []Fact {
+	seen := map[string]bool{}
+	var out []Fact
+	for _, f := range fs {
+		if states != nil && !states[f.State] {
+			continue
+		}
+		if id := f.ID; !seen[id] {
+			seen[id] = true
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// score ranks a fact for the question: named ends and properties, shared words, confidence and review.
+func score(f Fact, u *understood, kw map[string]bool) float64 {
+	sc := 0.0
+	ends := endIDs(f)
+	for _, e := range u.Entities {
+		if ends[e.ID] {
+			sc += 3.0
+		}
+	}
+	for _, p := range u.Properties {
+		if p.ID == f.Property.ID {
+			sc += 2.0
+			break
+		}
+	}
+	words := factWords(f)
+	n := 0
+	for k := range kw {
+		if words[k] {
+			n++
+		}
+	}
+	sc += float64(n) / float64(max(len(kw), 1))
+	sc += 0.3 * f.Confidence
+	switch f.Review {
+	case "ACCEPTED":
+		sc += 0.3
+	case "REVIEWED":
+		sc += 0.2
+	}
+	if f.State == "pending" {
+		sc -= 0.4
+	}
+	if stance(f) != "asserted" {
+		sc -= 0.2
+	}
+	return sc
+}
+
+// signature is what a fact says, for comparing two answers.
+func signature(fs []Fact) map[string]bool {
+	out := map[string]bool{}
+	for _, f := range fs {
+		out[sigOf(f)] = true
+	}
+	return out
+}
+
+// sigOf is the signature of one fact.
+func sigOf(f Fact) string {
+	return fmt.Sprintf("%s\x00%s\x00%s\x00%s", f.SubjectID(), f.Property.ID, value(f), f.AssertionStatus)
+}
+
+// sameSet tells whether two sets are equal.
+func sameSet(a, b map[string]bool) bool {
+	return len(a) == len(b) && superset(a, b)
+}
+
+// todayCompare is the same question asked of today, when the answer is about another time.
+func (r *run) todayCompare(then []Fact) (*Comparison, error) {
+	if !r.otherTime() || (len(r.u.Entities) == 0 && len(r.u.Properties) == 0) {
+		return nil, nil
+	}
+	now, err := r.nowFacts()
+	if err != nil {
+		return nil, err
+	}
+	sortFacts(now, func(a, b Fact) bool {
+		sa, sb := score(a, r.u, r.kw), score(b, r.u, r.kw)
+		if sa != sb {
+			return sa > sb
+		}
+		return a.ID < b.ID
+	})
+	st := signature(then)
+	if sameSet(signature(now), st) {
+		if len(then) > 0 {
+			return &Comparison{Same: true, Text: "Nothing about this is different today."}, nil
+		}
+		return nil, nil
+	}
+	if len(now) == 0 {
+		return &Comparison{Same: false, Text: "Today nothing on record holds for this."}, nil
+	}
+	var diff []Fact
+	for _, f := range now {
+		if !st[sigOf(f)] {
+			diff = append(diff, f)
+		}
+	}
+	if len(diff) == 0 {
+		diff = now
+	}
+	var parts []string
+	for _, f := range diff[:min(4, len(diff))] {
+		parts = append(parts, fmt.Sprintf("%s [%d]%s.", sentence(f, false), r.cites.n(f, "today"), periodTail(f)))
+	}
+	text := strings.Join(parts, " ")
+	if len(diff) > 4 {
+		text += fmt.Sprintf(" And %d more.", len(diff)-4)
+	}
+	return &Comparison{Same: false, Text: text}, nil
+}
+
+// nowFacts are the facts that hold today for what the question names.
+func (r *run) nowFacts() ([]Fact, error) {
+	u := r.u
+	var now []Fact
+	if len(u.Entities) > 0 {
+		for _, e := range u.Entities {
+			got, err := r.holding(search.FactQuery{EntityID: e.ID}, 400)
+			if err != nil {
+				return nil, err
+			}
+			now = append(now, got...)
+		}
+		if len(u.Entities) > 1 {
+			now = r.linkingAll(now)
+		}
+	} else {
+		got, err := r.holding(search.FactQuery{PropertyID: u.Properties[0].ID}, 600)
+		if err != nil {
+			return nil, err
+		}
+		now = got
+	}
+	if len(r.pids) > 0 {
+		now = r.ofProps(now)
+	}
+	return now, nil
+}
+
+// holding reads the live facts of a query that hold today.
+func (r *run) holding(q search.FactQuery, limit int) ([]Fact, error) {
+	got, err := r.rd.facts(r.ctx, "", "", "live", limit, q)
+	if err != nil {
+		return nil, err
+	}
+	var out []Fact
+	for _, f := range got {
+		if holdsNow(f, r.tday) {
+			out = append(out, f)
+		}
+	}
+	return out, nil
+}
+
+// linkingAll keeps the facts that link every named entity (all of them when none does).
+func (r *run) linkingAll(fs []Fact) []Fact {
+	ids := map[string]bool{}
+	for _, e := range r.u.Entities {
+		ids[e.ID] = true
+	}
+	var both []Fact
+	for _, f := range fs {
+		if superset(endIDs(f), ids) {
+			both = append(both, f)
+		}
+	}
+	if len(both) > 0 {
+		return both
+	}
+	return fs
+}
+
+// subjName is the name of the first named entity.
+func (r *run) subjName() string {
+	if len(r.u.Entities) > 0 {
+		return r.u.Entities[0].Name
+	}
+	return ""
+}
+
+// ptxt names the asked properties in quotes.
+func (r *run) ptxt() string {
+	var parts []string
+	for _, p := range r.u.Properties[:min(2, len(r.u.Properties))] {
+		parts = append(parts, "“"+p.Label+"”")
+	}
+	return strings.Join(parts, " or ")
+}
+
+// dayOf reads the day of a date or instant.
+func dayOf(v string) time.Time {
+	t, err := time.Parse("2006-01-02", isoDate(v))
+	if err != nil {
+		return time.Time{}
+	}
+	return t
+}
+
+// away is how many days a fact's valid interval lies from the pivot day (0 when it holds then).
+func away(f Fact, pivot time.Time) int {
+	a, b := string(f.ValidFrom), string(f.ValidTo)
+	lo, hi := time.Time{}, time.Date(9999, 12, 31, 0, 0, 0, 0, time.UTC)
+	if a != "" {
+		lo = dayOf(a)
+	}
+	if b != "" {
+		hi = dayOf(b)
+	}
+	if !lo.After(pivot) && pivot.Before(hi) {
+		return 0
+	}
+	da, db := int(math.Pow10(6)), int(math.Pow10(6))
+	if a != "" {
+		da = basic.Abs(int(pivot.Sub(lo).Hours() / 24))
+	}
+	if b != "" {
+		db = basic.Abs(int(pivot.Sub(hi).Hours() / 24))
+	}
+	return min(da, db)
+}
+
+// byAway sorts facts by their distance from the pivot day, then id.
+func byAway(fs []Fact, pivot time.Time) []Fact {
+	out := append([]Fact{}, fs...)
+	sortFacts(out, func(a, b Fact) bool {
+		if x, y := away(a, pivot), away(b, pivot); x != y {
+			return x < y
+		}
+		return a.ID < b.ID
+	})
+	return out
+}
+
+// nothing answers when no fact holds in the scope: the nearest in time, what else is known, or source passages.
+func (r *run) nothing() (*Answer, error) {
+	near := r.raw
+	if len(r.pids) > 0 {
+		near = r.ofProps(r.raw)
+	}
+	pivot := dayOf(orStr(r.vAt, orStr(r.vFrom, r.tday)))
+	ents := r.u.Entities
+	switch {
+	case len(ents) > 0 && len(near) > 0:
+		r.nearest(near, pivot)
+	case len(ents) > 0 && (len(r.cand) > 0 || len(r.raw) > 0):
+		r.otherFacts(pivot)
+	default:
+		r.status = statusNone
+		why := "No fact on record answers this."
+		if r.scope != "" {
+			why = "No fact on record answers this" + r.scope + "."
+		}
+		if err := r.passages(why); err != nil {
+			return nil, err
+		}
+	}
+	if r.status == statusPartial && len(r.pids) > 0 {
+		c, err := r.todayCompare(nil)
+		if err != nil {
+			return nil, err
+		}
+		r.compare = c
+	}
+	return r.finish()
+}
+
+// nearest lists the facts nearest in time to the point asked about.
+func (r *run) nearest(near []Fact, pivot time.Time) {
+	r.status = statusPartial
+	subjName := r.subjName()
+	what := "anything about **" + subjName + "**"
+	if len(r.pids) > 0 {
+		what = "what " + r.ptxt() + " was for **" + subjName + "**"
+	}
+	r.lines = append(r.lines, fmt.Sprintf("Nothing on record says %s%s. The nearest in time that is on record:", what,
+		orStr(r.scope, " today")))
+	top := byAway(near, pivot)
+	top = top[:min(3, len(top))]
+	sortFacts(top, func(a, b Fact) bool { return string(a.ValidFrom) < string(b.ValidFrom) })
+	for _, f := range top {
+		r.lines = append(r.lines, fmt.Sprintf("- %s [%d]%s.", sentence(f, true), r.cites.n(f, "context"),
+			periodTail(f)))
+	}
+}
+
+// otherFacts says nothing links the entity to the property, and lists what is on record about it.
+func (r *run) otherFacts(pivot time.Time) {
+	r.status = statusPartial
+	subjName := r.subjName()
+	rest := r.cand
+	if len(rest) == 0 {
+		rest = byAway(r.raw, pivot)
+	}
+	known, is := "", "is"
+	if r.tx != "" {
+		known, is = ", as known on "+moment(r.tx)+",", "was"
+	}
+	r.lines = append(r.lines, fmt.Sprintf("Nothing on record%s links **%s** to %s at any time. What %s on record "+
+		"about %s:", known, subjName, r.ptxt(), is, subjName))
+	for _, f := range rest[:min(5, len(rest))] {
+		r.lines = append(r.lines, fmt.Sprintf("- %s [%d]%s.", sentence(f, r.past), r.cites.n(f, "context"),
+			periodTail(f)))
+	}
+}
+
+// withoutFacts answers from the other sources, when the options leave facts out.
+func (r *run) withoutFacts() (*Answer, error) {
+	r.status, r.shown = statusNone, true
+	r.lines = append(r.lines, "Facts were left out of this answer, as asked.")
+	if yes(r.req.Passages, true) {
+		hits, _, err := r.foundPassages(r.q, basic.LimitOr(r.req.MaxPassages, fewPassages), r.when())
+		if err != nil {
+			return nil, err
+		}
+		r.fitting(hits)
+	}
+	return r.finish()
+}
+
+// passages says why no fact answers, and shows the source passages that mention the words of the question.
+func (r *run) passages(why string) error {
+	r.shown = true
+	r.lines = append(r.lines, why)
+	switch {
+	case !yes(r.req.Passages, true):
+		return nil
+	case r.tx != "" && !r.pastPassages():
+		r.notes = append(r.notes, "Source passages are only searched as they are today, so none are shown for a "+
+			"question about past knowledge.")
+		return nil
+	}
+	rs, err := r.search(search.Request{Q: r.q, Kinds: []string{"chunks"},
+		Limit: basic.LimitOr(r.req.MaxPassages, fewPassages), When: r.when()}, "passages")
+	if err != nil {
+		return err
+	}
+	var hits []map[string]any
+	for _, x := range rs {
+		low := strings.ToLower(basic.String(x["text"]))
+		if slices.ContainsFunc(r.u.Keywords, func(k string) bool { return strings.Contains(low, k) }) {
+			hits = append(hits, x)
+		}
+	}
+	if len(hits) == 0 {
+		r.notes = append(r.notes, "Try naming an entity as it appears in the graph, or a property from the schema.")
+		return nil
+	}
+	r.lines = append(r.lines, "These source passages mention the words of the question. They are text nobody has "+
+		"turned into facts, not an answer:")
+	r.listPassages(hits)
+	return nil
+}
+
+// moreOf says how many more facts there are than were shown.
+func (r *run) moreOf(n int) *More {
+	out := &More{Count: n}
+	if len(r.u.Entities) > 0 {
+		out.EntityID = basic.Text(r.u.Entities[0].ID)
+	}
+	if len(r.u.Properties) > 0 {
+		out.PropertyID = basic.Text(r.u.Properties[0].ID)
+	}
+	return out
+}
+
+// asserted are the candidates stated as fact.
+func (r *run) asserted() []Fact {
+	var out []Fact
+	for _, f := range r.cand {
+		if stance(f) == "asserted" {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// counted are the things that the question asks the number of, in the order of the facts, each with its first fact: the
+// ends of the class that is named, or without a class the first end of each fact that the question does not name.
+func (r *run) counted() ([]string, map[string]Fact) {
+	named, family := map[string]bool{}, map[string]bool(nil)
+	for _, e := range r.u.Entities {
+		named[e.ID] = true
+	}
+	if len(r.u.Classes) > 0 {
+		family = r.o.Family(r.u.Classes[0].ID)
+	}
+	var order []string
+	first := map[string]Fact{}
+	for _, f := range r.asserted() {
+		for _, end := range []*knowledge.EntityView{f.Subject, f.Object} {
+			if end == nil || named[end.ID] || (family != nil && !family[end.ClassID]) {
+				continue
+			}
+			if _, ok := first[end.ID]; !ok {
+				first[end.ID] = f
+				order = append(order, end.ID)
+			}
+			if family == nil {
+				break
+			}
+		}
+	}
+	return order, first
+}
+
+// count answers how many things match.
+func (r *run) count() (*Answer, error) {
+	order, first := r.counted()
+	what := "thing"
+	if len(r.u.Classes) > 0 {
+		what = r.u.Classes[0].Label
+	}
+	pl, es, end := "s", "", ":"
+	if len(order) == 1 {
+		pl, es = "", "es"
+	}
+	if len(order) == 0 {
+		end = "."
+	}
+	r.lines = append(r.lines, fmt.Sprintf("**%d** %s%s match%s%s%s", len(order), what, pl, es, r.scope, end))
+	most := basic.LimitOr(r.req.MaxFacts, maxCited)
+	for _, id := range order[:min(most, len(order))] {
+		f := first[id]
+		r.lines = append(r.lines, fmt.Sprintf("- %s [%d]%s.", sentence(f, r.past), r.cites.n(f, "answer"),
+			periodTail(f)))
+	}
+	if len(order) > most {
+		r.more = r.moreOf(len(order) - most)
+	}
+	return r.finish()
+}
+
+// history answers with every value along the days of the world.
+func (r *run) history() (*Answer, error) {
+	hist := append([]Fact{}, r.cand...)
+	sortFacts(hist, func(a, b Fact) bool {
+		ka := []string{a.Property.Label, a.SubjectName(), string(a.ValidFrom), a.ID}
+		kb := []string{b.Property.Label, b.SubjectName(), string(b.ValidFrom), b.ID}
+		for i := range ka {
+			if ka[i] != kb[i] {
+				return ka[i] < kb[i]
+			}
+		}
+		return false
+	})
+	subjName := r.subjName()
+	if len(r.pids) == 0 && len(r.u.Entities) > 0 {
+		r.lines = append(r.lines, fmt.Sprintf("Everything on record about **%s** over time%s:", subjName,
+			scopeWords(nil, r.known)))
+	} else {
+		what, forName := "Every value", ""
+		if len(r.u.Entities) > 0 {
+			what = "The history"
+		}
+		if subjName != "" {
+			forName = " for **" + subjName + "**"
+		}
+		var v *TimeScope
+		if r.period {
+			v = r.valid
+		}
+		r.lines = append(r.lines, fmt.Sprintf("%s on record%s%s:", what, forName, scopeWords(v, r.known)))
+	}
+	most := basic.LimitOr(r.req.MaxFacts, maxHistory)
+	for _, f := range hist[:min(most, len(hist))] {
+		vt := string(f.ValidTo)
+		tail := periodTail(f)
+		if tail == "" {
+			tail = ", no dates known"
+		}
+		r.lines = append(r.lines, fmt.Sprintf("- %s [%d]%s.", sentence(f, vt != "" && isoDate(vt) <= r.tday),
+			r.cites.n(f, "answer"), tail))
+	}
+	if len(hist) > most {
+		r.more = r.moreOf(len(hist) - most)
+	}
+	tl, err := r.timelineOf(hist)
+	if err != nil {
+		return nil, err
+	}
+	r.timeline = tl
+	return r.finish()
+}
+
+// lookup answers with what holds at the point.
+func (r *run) lookup() (*Answer, error) {
+	shown := r.cand[:min(basic.LimitOr(r.req.MaxFacts, maxCited), len(r.cand))]
+	switch {
+	case len(r.pids) == 0 && len(r.u.Entities) == 1 && len(r.u.Classes) == 0:
+		r.lines = append(r.lines, fmt.Sprintf("This is what is on record about **%s**%s:", r.subjName(),
+			orStr(r.scope, " today")))
+		sorted := append([]Fact{}, shown...)
+		sortFacts(sorted, func(a, b Fact) bool {
+			if la, lb := a.Property.Label, b.Property.Label; la != lb {
+				return la < lb
+			}
+			return string(a.ValidFrom) < string(b.ValidFrom)
+		})
+		r.bullets(sorted)
+	case len(shown) == 1:
+		r.single(shown[0])
+	default:
+		r.lines = append(r.lines, fmt.Sprintf("**%d** facts on record match%s:", len(r.cand), r.scope))
+		r.bullets(shown)
+	}
+	if len(r.cand) > len(shown) {
+		r.more = r.moreOf(len(r.cand) - len(shown))
+	}
+	r.lookupNotes(shown)
+	c, err := r.todayCompare(r.cand)
+	if err != nil {
+		return nil, err
+	}
+	r.compare = c
+	if len(r.u.Entities) > 0 && (len(r.pids) > 0 || len(shown) <= 3) {
+		tl, err := r.timelineOf(shown)
+		if err != nil {
+			return nil, err
+		}
+		r.timeline = tl
+	}
+	return r.finish()
+}
+
+// bullets lists facts, each with its number among the citations and its period.
+func (r *run) bullets(facts []Fact) {
+	for _, f := range facts {
+		r.lines = append(r.lines, fmt.Sprintf("- %s [%d]%s.", sentence(f, r.past), r.cites.n(f, "answer"),
+			periodTail(f)))
+	}
+}
+
+// settles tells whether a fact is about everything the question asks: each name, property, class and other word of the
+// question is found in it. Only then does it say yes or no.
+func (r *run) settles(f Fact) bool {
+	words, ends := factWords(f), endIDs(f)
+	if r.relaxed || (len(r.pids) > 0 && !r.pids[f.Property.ID]) {
+		return false
+	}
+	for _, w := range r.u.unread {
+		if !words[w] {
+			return false
+		}
+	}
+	for _, e := range r.u.Entities {
+		if !ends[e.ID] {
+			return false
+		}
+	}
+	for _, c := range r.u.Classes {
+		if !f.TouchesClass(r.o.Family(c.ID)) {
+			return false
+		}
+	}
+	return len(r.u.Ambiguous) == 0
+}
+
+// met tells whether an entity of the question, or another one with its name, is among the ends of facts.
+func (r *run) met(e knowledge.EntityView, ends map[string]bool) bool {
+	return slices.ContainsFunc(r.u.Entities, func(x knowledge.EntityView) bool {
+		return x.Name == e.Name &&
+			ends[x.ID]
+	})
+}
+
+// single answers with one fact, and how long it held.
+func (r *run) single(f Fact) {
+	lead := strings.TrimLeft(r.scope, ", ")
+	if lead != "" {
+		lead = strings.ToUpper(lead[:1]) + lead[1:] + ", "
+	}
+	sn := sentence(f, r.past)
+	yn := ""
+	if r.u.YesNo && r.settles(f) && (stance(f) == "asserted" || stance(f) == "negated") {
+		yn = "Yes. "
+		if stance(f) == "negated" {
+			yn = "No. "
+		}
+	}
+	if lead == "" && !strings.HasPrefix(sn, "**") && sn != "" {
+		sn = strings.ToUpper(sn[:1]) + sn[1:]
+	}
+	r.lines = append(r.lines, fmt.Sprintf("%s%s%s [%d].", yn, lead, sn, r.cites.n(f, "answer")))
+	if p := period(f); p != "" {
+		verb := "holds"
+		if vt := string(f.ValidTo); vt != "" && isoDate(vt) <= r.tday {
+			verb = "held"
+		}
+		r.lines = append(r.lines, fmt.Sprintf("That %s %s.", verb, p))
+	}
+}
+
+// lookupNotes notes disagreeing sources, named entities left out, facts held for review and no review at all.
+func (r *run) lookupNotes(shown []Fact) {
+	var keys []string
+	vals := map[string]map[string]bool{}
+	for _, f := range r.asserted() {
+		if f.Property.Cardinality == "one" && f.Subject != nil && !r.period {
+			k := f.SubjectID() + "\x00" + f.Property.Label
+			if vals[k] == nil {
+				vals[k] = map[string]bool{}
+				keys = append(keys, k)
+			}
+			vals[k][value(f)] = true
+		}
+	}
+	for _, k := range keys {
+		if len(vals[k]) > 1 {
+			_, pl, _ := strings.Cut(k, "\x00")
+			r.notes = append(r.notes,
+				fmt.Sprintf("The sources disagree: “%s” takes one value at a time, and %d are on "+
+					"record for the same moment. Worth a review.", pl, len(vals[k])))
+		}
+	}
+	r.coverageNotes(shown)
+}
+
+// coverageNotes notes named entities left out, facts held for review and facts nobody reviewed.
+func (r *run) coverageNotes(shown []Fact) {
+	ends := map[string]bool{}
+	for _, f := range r.cand {
+		for k := range endIDs(f) {
+			ends[k] = true
+		}
+	}
+	for _, e := range r.u.Entities {
+		if !r.met(e, ends) {
+			r.notes = append(r.notes, e.Name+" was recognised in the question but is not part of these facts. "+
+				"Questions that combine two conditions are not supported yet.")
+		}
+	}
+	for _, f := range shown {
+		if f.State == "pending" {
+			r.notes = append(r.notes, "At least one of these facts is held for review because the agents were not "+
+				"sure of it.")
+			break
+		}
+	}
+	all := true
+	for _, c := range r.cites.list {
+		if c.CitedFact == nil || c.Review != "UNREVIEWED" {
+			all = false
+		}
+	}
+	if all {
+		r.notes = append(r.notes, "No person has reviewed these facts yet.")
+	}
+}
+
+// The ids agents pass to the tools. An agent that gives a name in the place of an id is understood when only one thing
+// has that name, and is told what there is when none has.
+
+// maxCompared is the most names that are compared letter by letter. In a larger graph only those
+// that hold the word are.
+const maxCompared = 5000
+
+// idArgs are the arguments that hold an id, and the kind of thing each names.
+var idArgs = []struct{ arg, kind string }{{"class_id", "class"}, {"property_id", "property"},
+	{"subject_id", "entity"}, {"object_id", "entity"}, {"entity_id", "entity"}}
+
+// Mean puts ids in the place of names in the arguments of a tool. The second result says what is wrong when a name is
+// nobody's or that of several things.
+func (a *Asker) Mean(ctx context.Context, raw []byte) ([]byte, string, error) {
+	in := map[string]any{}
+	if len(raw) == 0 || json.Unmarshal(raw, &in) != nil {
+		return raw, "", nil
+	}
+	var lab *labels
+	changed := false
+	for _, x := range idArgs {
+		said, _ := in[x.arg].(string)
+		if said == "" {
+			continue
+		}
+		if lab == nil {
+			var err error
+			if _, lab, err = a.labelsNow(ctx); err != nil {
+				return nil, "", err
+			}
+		}
+		id, why, err := a.meant(ctx, lab, x.kind, said)
+		if why != "" || err != nil {
+			return nil, why, err
+		}
+		if id != said {
+			in[x.arg], changed = id, true
+		}
+	}
+	if !changed {
+		return raw, "", nil
+	}
+	out, err := json.Marshal(in)
+	return out, "", err
+}
+
+// meant is labels.meant, for entities also of the past: an id that only old versions have is one.
+func (a *Asker) meant(ctx context.Context, lab *labels, kind, said string) (string, string, error) {
+	id, why := lab.meant(kind, said)
+	if why == "" || kind != "entity" {
+		return id, why, nil
+	}
+	vs, err := a.B.K.Store().VersionsOf(ctx, "entities", said)
+	if len(vs) > 0 {
+		return said, "", err
+	}
+	return "", why, err
+}
+
+// meant is the id of the thing of a kind that a text names, or why there is none.
+func (l *labels) meant(kind, said string) (string, string) {
+	if l.has(kind, said) {
+		return said, ""
+	}
+	options := l.options(kind)
+	n := textutil.NormName(said)
+	var same []textutil.Option
+	for _, o := range options {
+		for _, name := range append([]string{o.Name}, o.Aliases...) {
+			if textutil.NormName(name) == n {
+				same = append(same, o)
+				break
+			}
+		}
+	}
+	switch {
+	case len(same) == 1:
+		return same[0].ID, ""
+	case len(same) > 1:
+		names := make([]string, 0, 3)
+		for _, o := range same[:min(len(same), 3)] {
+			names = append(names, o.String())
+		}
+		return "", fmt.Sprintf("Several things are called %q. Use an id: %s.", said, strings.Join(names, ", "))
+	}
+	if kind == "entity" && len(options) > maxCompared {
+		options = holding(options, n)
+	}
+	where := map[string]string{"entity": "search_entities finds entities by a part of their name.",
+		"class": "get_ontology lists the classes.", "property": "get_ontology lists the properties."}[kind]
+	offer := textutil.Offer
+	if kind == "entity" {
+		offer = textutil.Meant
+	}
+	where = cmp.Or(offer(said, options), where)
+	return "", fmt.Sprintf("Unknown %s %q. %s", kind, said, where)
+}
+
+// holding are the options whose name holds a word.
+func holding(options []textutil.Option, word string) []textutil.Option {
+	var out []textutil.Option
+	for _, o := range options {
+		if strings.Contains(textutil.NormName(o.Name), word) {
+			out = append(out, o)
+		}
+	}
+	return out
+}
+
+// has tells whether an id is that of a thing of a kind, one that was merged or withdrawn included.
+func (l *labels) has(kind, id string) bool {
+	switch kind {
+	case "class":
+		_, ok := l.o.Class(id)
+		return ok
+	case "property":
+		_, ok := l.o.Property(id)
+		return ok
+	}
+	return l.ents[id] != nil
+}
+
+// options are the things of a kind that can be meant.
+func (l *labels) options(kind string) []textutil.Option {
+	var out []textutil.Option
+	switch kind {
+	case "class":
+		for _, c := range l.o.ActiveClasses() {
+			out = append(out, textutil.Option{Name: c.Label, ID: c.ID, Aliases: c.Aliases})
+		}
+	case "property":
+		for _, p := range l.o.ActiveProperties("") {
+			out = append(out, textutil.Option{Name: p.Label, ID: p.ID, Aliases: p.Aliases})
+		}
+	default:
+		for _, id := range basic.SortedKeys(l.ents) {
+			if e := l.ents[id]; store.Str(e, "status") == "active" {
+				out = append(out, textutil.Option{Name: store.Str(e, "name"), ID: id,
+					Aliases: store.Strings(e, "aliases")})
+			}
+		}
+	}
+	return out
+}
+
+// The options of a question: how much work goes into it, what the answer may rest on, how much of it, and how searches
+// rank. Nobody has to set any. A question without options is answered as the mode and the settings say.
+
+const (
+	mostFacts    = 200
+	mostPassages = 100
+	mostRounds   = 20
+)
+
+// Options are the choices of one question. What is nil, zero or empty keeps the standard.
+type Options struct {
+	Reflect        bool    // a model searches several times before it answers
+	Facts          *bool   // facts stated in a source
+	Passages       *bool   // passages of the sources
+	Summaries      *bool   // what is known about each entity, in sentences
+	Inferred       *bool   // what follows from the facts by logic
+	Documents      *bool   // sections of live documents
+	Pending        *bool   // facts held for review
+	ReviewedOnly   bool    // only facts a person stands behind
+	MinConfidence  float64 // only facts with at least this confidence
+	MaxFacts       int
+	MaxPassages    int
+	Tokens         int // the most tokens the model may use for the question, read and written
+	EvidenceTokens int // the most text a model is given as evidence
+	Rounds         int // how often a model may search before it has to answer
+	Recipe         string
+	Reranker       string
+}
+
+// Check refuses options that make no sense.
+func (o Options) Check() error {
+	for _, x := range []struct {
+		name    string
+		n, most int
+	}{{"facts", o.MaxFacts, mostFacts}, {"passages", o.MaxPassages, mostPassages}, {"rounds", o.Rounds, mostRounds}} {
+		if x.n < 0 || x.n > x.most {
+			return fault.Invalid("the limit of %s goes up to %d", x.name, x.most)
+		}
+	}
+	if o.EvidenceTokens < 0 || o.Tokens < 0 {
+		return fault.Invalid("a limit of tokens cannot be below 0")
+	}
+	if !(o.MinConfidence >= 0 && o.MinConfidence <= 1) {
+		return fault.Invalid("the lowest confidence is between 0 and 1")
+	}
+	if !yes(o.Facts, true) && !yes(o.Passages, true) && !yes(o.Summaries, o.Reflect) && !yes(o.Inferred, o.Reflect) &&
+		!yes(o.Documents, o.Reflect) {
+		return fault.Invalid("an answer needs something to rest on: facts, passages, summaries, inferred facts or " +
+			"documents")
+	}
+	return search.CheckRanking(o.Recipe, o.Reranker)
+}
+
+// yes is a choice, or the standard when it was not made.
+func yes(v *bool, standard bool) bool {
+	if v == nil {
+		return standard
+	}
+	return *v
+}
+
+// keeps tells whether an answer may rest on a fact.
+func (o Options) keeps(f Fact) bool {
+	return (f.State != "pending" || yes(o.Pending, true)) && (!o.ReviewedOnly || reviewed(f.Review)) &&
+		f.Confidence >= o.MinConfidence
+}
+
+// narrows tells whether the options rule out any fact.
+func (o Options) narrows() bool {
+	return o.ReviewedOnly || o.MinConfidence > 0 || !yes(o.Pending, true)
+}
+
+// Inferrer says what follows about an entity by logic, without what is stated. The reasoner is behind it.
+type Inferrer interface {
+	Inferred(ctx context.Context, entityID string, at bitemporal.Point, limit int) ([]Inference, error)
+}
+
+// Inference is something that follows from facts.
+type Inference struct {
+	ID      string
+	Text    string
+	Reason  string
+	FactIDs []string
+}
+
+// Choose sets kinds of sources by name: what the answer may rest on, or what it has to do without.
+func (o *Options) Choose(kinds []string, on bool) error {
+	for _, k := range kinds {
+		switch k {
+		case "facts":
+			o.Facts = &on
+		case "passages":
+			o.Passages = &on
+		case "summaries":
+			o.Summaries = &on
+		case "inferred":
+			o.Inferred = &on
+		case "documents":
+			o.Documents = &on
+		case "pending":
+			o.Pending = &on
+		default:
+			return fault.Invalid("unknown source '%s' (facts, passages, summaries, inferred, documents, pending)", k)
+		}
+	}
+	return nil
+}
+
+// ReadMode sets who answers: rules, which is the standard, model or reflect.
+func (r *Request) ReadMode(mode string) error {
+	switch mode {
+	case "", "rules", "reflect":
+		r.Mode, r.Reflect = "rules", mode == "reflect"
+	case "model":
+		r.Mode = "model"
+	default:
+		return fault.Invalid("mode is rules, model or reflect")
+	}
+	return nil
+}
+
+// Reading facts at a point of the plane through the search domain's read models, with a record of every read, and
+// the numbered citations of an answer.
+
+// usable are the fact states an answer may use.
+var usable = map[string]bool{"committed": true, "superseded": true, "pending": true}
+
+// maxCited, maxHistory and fewPassages are how many facts and passages an answer lists when its limits are not set.
+const (
+	maxCited    = 8
+	maxHistory  = 12
+	fewPassages = 3
+)
+
+// reader reads fact views at a point and records each read.
+type reader struct {
+	x     *search.Explorer
+	keeps func(Fact) bool // nil keeps every fact
+	watch func(Read)
+	reads []Read
+}
+
+// note records a step of retrieval and tells who watches.
+func (r *reader) note(rd Read) {
+	r.reads = append(r.reads, rd)
+	if r.watch != nil {
+		r.watch(rd)
+	}
+}
+
+// kept leaves out the facts that the options rule out.
+func (r *reader) kept(fs []Fact) []Fact {
+	if r.keeps == nil {
+		return fs
+	}
+	return slices.DeleteFunc(fs, func(f Fact) bool { return !r.keeps(f) })
+}
+
+// facts reads the fact views of a query at (validAt, txAt) in a state (live, all or one status).
+func (r *reader) facts(ctx context.Context, validAt, txAt, state string, limit int, q search.FactQuery) ([]Fact,
+	error) {
+	t0 := time.Now()
+	q.State, q.Limit = state, limit
+	items, total, err := r.x.Facts(store.WithView(ctx, bitemporal.Point{ValidAt: validAt, TxAt: txAt}), q)
+	if err != nil {
+		return nil, err
+	}
+	rd := Read{"step": "facts", "valid_at": basic.NilIfBlank(validAt), "tx_at": basic.NilIfBlank(txAt), "state": state,
+		"found": total, "ms": float64(time.Since(t0).Microseconds()) / 1000}
+	if q.EntityID != "" {
+		rd["entity_id"] = q.EntityID
+	}
+	if q.PropertyID != "" {
+		rd["property_id"] = q.PropertyID
+	}
+	if q.ClassID != "" {
+		rd["class_id"] = q.ClassID
+	}
+	r.note(rd)
+	return r.kept(items), nil
+}
+
+// byIDs reads fact views by id as believed at txAt, leaving out those that do not exist or are ruled out.
+func (r *reader) byIDs(ctx context.Context, ids []string, txAt string) ([]Fact, error) {
+	got, err := r.x.FactsNamed(store.WithView(ctx, bitemporal.Point{TxAt: txAt}), ids)
+	return r.kept(got), err
+}
+
+// holdsNow tells whether a fact is live and still true on the day.
+func holdsNow(f Fact, today string) bool {
+	return f.Live() && (f.ValidTo == "" || isoDate(string(f.ValidTo)) > today)
+}
+
+// overlapsWindow tells whether a usable fact held at some time in [from, to).
+func overlapsWindow(f Fact, from, to string) bool {
+	return usable[f.State] && bitemporal.Overlaps(string(f.ValidFrom), string(f.ValidTo), from, to)
+}
+
+// isoDate is the date of a date or an instant.
+func isoDate(at string) string {
+	return at[:min(len(at), len(time.DateOnly))]
+}
+
+// boldRe finds the bold marks of a sentence.
+var boldRe = regexp.MustCompile(`\*\*`)
+
+// nameOf names a property.
+func nameOf(p knowledge.PropertyView) PropertyName {
+	return PropertyName{ID: p.ID, Label: p.Label, Kind: p.Kind}
+}
+
+// endOf names an end of a fact, nil for none.
+func endOf(e *knowledge.EntityView) *EntityName {
+	if e == nil {
+		return nil
+	}
+	return &EntityName{ID: e.ID, Name: e.Name, Class: e.Class}
+}
+
+// maxQuotes is the most passages a citation carries.
+const maxQuotes = 3
+
+// cite is the citation of a fact.
+func cite(f Fact, n int, role string) Citation {
+	quotes := []Quote{}
+	for _, e := range f.Evidence[:min(maxQuotes, len(f.Evidence))] {
+		quotes = append(quotes, Quote{Quote: e.Quote, DocID: e.DocID, DocTitle: basic.Text(e.DocTitle), Start: e.Start,
+			End: e.End, Speaker: e.Speaker, Context: e.Context})
+	}
+	return Citation{N: n, Kind: "fact", Role: role, ID: f.ID, Text: boldRe.ReplaceAllString(sentence(f, false), ""),
+		CitedFact: &CitedFact{Subject: endOf(f.Subject), Property: nameOf(f.Property), Object: endOf(f.Object),
+			Value: value(f), Stance: f.AssertionStatus, State: f.State, Review: f.Review, Confidence: f.Confidence,
+			Locked: f.Locked, ValidFrom: f.ValidFrom, ValidTo: f.ValidTo, LearnedAt: f.CreatedAt,
+			sentence: f.Sentence, unusual: knowledge.OnlyKinds(f.Violations),
+			timeSaid:  f.TimeSaid,
+			sourceDay: f.SourceDay && f.EvidenceCount < 2},
+		Evidence: quotes, EvidenceCount: f.EvidenceCount}
+}
+
+// cites numbers citations in order of first use.
+type cites struct {
+	list []Citation
+	byID map[string]int
+}
+
+// n is the number of a fact, citing it on first use. A fact that was changed in place since the moment asked about is
+// cited again as it is today, since the card of the first citation shows what it was.
+func (c *cites) n(f Fact, role string) int {
+	if c.byID == nil {
+		c.byID = map[string]int{}
+	}
+	id := f.ID
+	x := cite(f, len(c.list)+1, role)
+	if n, ok := c.byID[id]; ok && (role != "today" || sameCard(c.list[n-1], x)) {
+		return n
+	}
+	c.byID[id] = len(c.list) + 1
+	c.list = append(c.list, x)
+	return c.byID[id]
+}
+
+// sameCard tells whether two citations of one fact say the same about it.
+func sameCard(a, b Citation) bool {
+	return a.Text == b.Text && a.ValidFrom == b.ValidFrom && a.ValidTo == b.ValidTo
+}
+
+// passage cites a source passage around the first of the words it contains, with the header row of the table that the
+// words lie in.
+func (c *cites) passage(r map[string]any, words []string) int {
+	text := basic.String(r["text"])
+	runes := []rune(text)
+	low := strings.ToLower(text)
+	at := -1
+	for _, w := range words {
+		if before, _, ok := strings.Cut(low, w); ok {
+			p := len([]rune(before))
+			if at < 0 || p < at {
+				at = p
+			}
+		}
+	}
+	at = max(at, 0)
+	a := max(0, at-80)
+	snip := strings.TrimSpace(string(runes[a:min(len(runes), a+300)]))
+	if a > 0 {
+		snip = "…" + snip
+	}
+	if a+300 < len(runes) {
+		snip += "…"
+	}
+	start, title := intOf(r["start"]), basic.String(r["label"])
+	c.list = append(c.list, Citation{N: len(c.list) + 1, Kind: "passage", Role: "context", ID: basic.String(r["id"]),
+		Text: orStr(title, "source"), Evidence: []Quote{{Quote: snip, DocID: basic.String(r["doc_id"]),
+			DocTitle: basic.Text(title),
+			Start:    start + a, End: start + min(len(runes), a+300), Context: basic.Text(columnsAt(r, a))}},
+		EvidenceCount: 1})
+	return len(c.list)
+}
+
+// columnsAt is the header row of the table that a place in a passage lies in, also when the table began before the
+// passage did.
+func columnsAt(r map[string]any, at int) string {
+	above := basic.String(r["table_header"])
+	if above != "" {
+		above += "\n"
+	}
+	return docs.HeaderAbove(above+basic.String(r["text"]), len([]rune(above))+at)
+}
+
+// intOf reads a number as an int.
+func intOf(v any) int {
+	switch x := v.(type) {
+	case int:
+		return x
+	case int32:
+		return int(x)
+	case int64:
+		return int(x)
+	case float64:
+		return int(x)
+	}
+	return 0
+}
+
+// withoutPassages is a copy without the passages the rules show, numbered anew. A model looks for passages again and
+// gets them in full.
+func (c *cites) withoutPassages() *cites {
+	out := &cites{byID: map[string]int{}}
+	for _, x := range c.list {
+		if x.Kind == kindPassage {
+			continue
+		}
+		x.N = len(out.list) + 1
+		id := x.ID
+		if x.Kind != kindFact {
+			id = x.key()
+		}
+		out.byID[id] = x.N
+		out.list = append(out.list, x)
+	}
+	return out
+}
+
+// Reflect: a model that searches several times before it answers. It runs only when a question asks for it. The rules
+// answer first, and what they found, with one look at every kind of source, is what the model starts from. Then it
+// searches with the tools of ask.go, round by round, and ends with statements that are each marked as stated,
+// concluded or missing and name their sources. An answer that names a source it was not given is sent back, and when no
+// valid answer comes the rules answer stands.
+
+const (
+	reflectStep     = "reflect"
+	reflectFacts    = 20
+	reflectPassages = 8
+	reflectTokens   = 24000
+	reflectRounds   = 6
+	evidenceShare   = 3 // the part of a token budget that is spent on sources, since every round reads them again
+)
+
+// reflects tells whether a model searches for this answer: the question asks for it, there is one, and the rules have
+// not found that there is nothing to search or that the question has to be asked again.
+func (r *run) reflects() bool {
+	return r.req.Reflect && r.a.Loop != nil && kset.LLMOn(r.ctx, reflectStep) && r.status != statusAmbiguous &&
+		!r.tooEarly()
+}
+
+// reflect has a model search and answer, and puts its answer in the place of the rules answer.
+func (r *run) reflect(out *Answer) error {
+	if r.status == statusNone && r.shown {
+		r.cites = &cites{}
+	}
+	tokens := basic.LimitOr(r.req.EvidenceTokens, reflectTokens)
+	if r.req.Tokens > 0 {
+		tokens = min(tokens, max(r.req.Tokens/evidenceShare, 2))
+	}
+	e := r.newEvidence(tokens / 2)
+	if err := r.firstLook(e); err != nil {
+		return err
+	}
+	e.room += tokens - tokens/2
+	e.left = 0
+	t := toolbox{r: r, e: e}
+	limits := agentloop.Limits{Rounds: basic.LimitOr(r.req.Rounds, reflectRounds), ContextTokens: max(e.room, 1),
+		Tokens: r.req.Tokens, BudgetUSD: r.req.BudgetUSD}
+	got, err := r.a.Loop.Run(r.ctx, agentloop.Task{Step: reflectStep, RunID: r.req.RunID,
+		System: reflectSystem(r.ctx, cmp.Or(r.req.Guide, guidance.Answers)),
+		Prompt: r.reflectInput(out, e), Tools: t.tools(), Finish: t.finish(), Limits: limits, Models: r.req.Models,
+		OnRound: r.sawRound, OnCall: r.sawCall})
+	if got != nil {
+		out.CostUSD, out.Rounds = got.CostUSD(), len(got.Rounds)
+		out.InputTokens, out.OutputTokens = got.InputTokens(), got.OutputTokens()
+	}
+	switch {
+	case r.ctx.Err() != nil:
+		return r.ctx.Err()
+	case err != nil:
+		out.WriterNote = fmt.Sprintf("The model gave no answer (%s), so this one was written by rules.",
+			clip(err.Error(), 140))
+		out.Stats.Reads, out.Stats.TookMS = basic.OrEmpty(r.rd.reads), r.took()
+		return nil
+	}
+	out.Model = got.Model()
+	return r.settle(out, t.said)
+}
+
+// reflectSystem is what the model that reflects is told, with what people say about the text it writes.
+func reflectSystem(ctx context.Context, about *guidance.Part) string {
+	return guidance.Add(ctx, prompts.Text("ask/reflect"), about)
+}
+
+// firstLook gathers one round of every kind of source the options allow, each up to its limit: live documents that
+// fit, summaries and logic for the entities the question names, then facts and passages for the whole question.
+func (r *run) firstLook(e *evidence) error {
+	if yes(r.req.Documents, true) {
+		cs, err := r.written()
+		if err != nil {
+			return err
+		}
+		e.others(cs)
+	}
+	if yes(r.req.Summaries, true) {
+		cs, err := r.summaries(r.about())
+		if err != nil {
+			return err
+		}
+		e.others(cs)
+	}
+	if yes(r.req.Inferred, true) {
+		cs, err := r.inferred(r.about())
+		if err != nil {
+			return err
+		}
+		e.others(cs)
+	}
+	if yes(r.req.Passages, true) {
+		if err := r.addPassages(e, r.q, basic.LimitOr(r.req.MaxPassages, reflectPassages), r.within()); err != nil {
+			return err
+		}
+	}
+	if yes(r.req.Facts, true) {
+		fs, err := r.foundFacts(r.q, basic.LimitOr(r.req.MaxFacts, reflectFacts), nil, r.within())
+		if err != nil {
+			return err
+		}
+		e.facts(fs, "found")
+	}
+	r.rd.note(Read{"step": reflectStep, "round": 0, "tool": "first_look", "found": len(r.cites.list),
+		"sources": e.shown(numbers(len(r.cites.list)))})
+	return nil
+}
+
+// numbers are 1 to n.
+func numbers(n int) []int {
+	out := make([]int, n)
+	for i := range out {
+		out[i] = i + 1
+	}
+	return out
+}
+
+// reflectInput is what the model starts from.
+func (r *run) reflectInput(out *Answer, e *evidence) string {
+	it, more := out.Interpretation, ""
+	if w := r.wall(); w != "" {
+		more += "\n" + prompts.Fill("ask/reflect_day", "day", w)
+	}
+	if r.tx != "" {
+		more += "\n" + prompts.Fill("ask/reflect_known", "moment", moment(r.tx))
+	}
+	if r.intent == "changes" || len(r.interp.EntityList) > 0 {
+		more += "\n" + prompts.Fill("ask/reflect_draft", "answer", out.Answer)
+	}
+	return prompts.Fill("ask/reflect_message", "question", r.q, "today", r.tday, "valid", it.Valid.Label, "known",
+		it.Known.Label, "more", more, "sources", orStr(e.rows(), "none yet"))
+}
+
+// sawRound records that the model was asked.
+func (r *run) sawRound(x agentloop.Round) {
+	r.rd.note(Read{"step": "model", "round": x.N, "model": x.Model, "input_tokens": x.InputTokens,
+		"output_tokens": x.OutputTokens, "cost_usd": x.CostUSD, "ms": x.MS})
+}
+
+// sawCall records a call of the model with the sources it brought.
+func (r *run) sawCall(c agentloop.Call) {
+	rd := Read{"step": reflectStep, "round": c.Round, "tool": c.Tool, "args": c.Args, "ms": c.MS}
+	if c.Failed {
+		rd["failed"] = c.Text
+	}
+	if xs, ok := c.Detail.([]shownSource); ok {
+		rd["found"], rd["sources"] = len(xs), xs
+	}
+	r.rd.note(rd)
+}
+
+// spacedCiteRe finds the citation numbers of a text with the space before them.
+var spacedCiteRe = regexp.MustCompile(`\s*\[\d+(?:\s*,\s*\d+)*\]`)
+
+// shownSource is a source in the record of a step.
+type shownSource struct {
+	N     int    `json:"n"`
+	Kind  string `json:"kind"`
+	ID    string `json:"id"`
+	DocID string `json:"doc_id,omitempty"`
+	Quote string `json:"quote,omitempty"`
+}
+
+// shown are sources by number, for the record.
+func (e *evidence) shown(ns []int) []shownSource {
+	out := make([]shownSource, len(ns))
+	for i, n := range ns {
+		c := e.r.cites.list[n-1]
+		out[i] = shownSource{N: n, Kind: c.Kind, ID: c.ID}
+		if len(c.Evidence) > 0 {
+			out[i].DocID, out[i].Quote = c.Evidence[0].DocID, shorter(c.Evidence[0]).Quote
+		}
+	}
+	return out
+}
+
+// verdict is the answer of the model as it gives it.
+type verdict struct {
+	Statements []Statement `json:"statements"`
+	Enough     bool        `json:"enough"`
+}
+
+// finish is the tool that ends the loop. It refuses an answer that does not keep to the sources, and says why.
+func (t *toolbox) finish() agentloop.Tool {
+	return t.tool("answer", func(_ context.Context, raw json.RawMessage) (agentloop.Result, error) {
+		var v verdict
+		err := json.Unmarshal(raw, &v)
+		if err == nil {
+			err = v.check(len(t.r.cites.list))
+		}
+		if err == nil {
+			err = t.unsearched(v)
+		}
+		if err != nil {
+			return agentloop.Result{Text: err.Error(), Failed: true}, nil
+		}
+		t.said = v
+		return agentloop.Result{Text: "Thank you."}, nil
+	})
+}
+
+// unsearched refuses, once, to call something missing that nobody searched for.
+func (t *toolbox) unsearched(v verdict) error {
+	if !t.thorough || t.searched || !slices.ContainsFunc(v.Statements, func(s Statement) bool {
+		return s.Kind == kindMissing
+	}) {
+		return nil
+	}
+	t.thorough = false
+	return errors.New(prompts.Text("ask/document_missing"))
+}
+
+// check tidies an answer and says what is wrong with it. known is how many sources there are.
+func (v *verdict) check(known int) error {
+	if len(v.Statements) == 0 {
+		return errors.New("the answer has no statements")
+	}
+	for i := range v.Statements {
+		x := &v.Statements[i]
+		x.Text = strings.TrimSpace(spacedCiteRe.ReplaceAllString(x.Text, ""))
+		x.Sources = unique(x.Sources)
+		switch {
+		case x.Text == "":
+			return fmt.Errorf("statement %d is empty", i+1)
+		case x.Kind == kindMissing:
+			x.Sources = []int{}
+		case x.Kind != kindStated && x.Kind != kindConcluded:
+			return fmt.Errorf("the kind of statement %d is stated, concluded or missing", i+1)
+		case len(x.Sources) == 0:
+			return fmt.Errorf("statement %d names no source. Name the numbers it rests on, or mark it as missing", i+1)
+		}
+		for _, n := range x.Sources {
+			if n < 1 || n > known {
+				return fmt.Errorf("statement %d names source %d, which you were not given. The numbers go up to %d",
+					i+1, n, known)
+			}
+		}
+	}
+	return nil
+}
+
+// unique are numbers without repeats, in their order.
+func unique(ns []int) []int {
+	out := []int{}
+	for _, n := range ns {
+		if !slices.Contains(out, n) {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// settle puts the model's answer in the place of the rules answer. The sources it names are numbered anew, in the order
+// they come up, and the rest is dropped.
+func (r *run) settle(out *Answer, v verdict) error {
+	var kept []Citation
+	to := map[int]int{}
+	var text strings.Builder
+	found := false
+	for i := range v.Statements {
+		x := &v.Statements[i]
+		found = found || x.Kind != kindMissing
+		for j, n := range x.Sources {
+			if to[n] == 0 {
+				c := r.cites.list[n-1]
+				c.N, c.Role = len(kept)+1, "answer"
+				if c.Kind == kindPassage {
+					c.Evidence = []Quote{shorter(c.Evidence[0])}
+				}
+				kept, to[n] = append(kept, c), c.N
+			}
+			x.Sources[j] = to[n]
+		}
+		text.WriteString(x.inText(i > 0))
+	}
+	r.cites = &cites{list: kept}
+	out.Answer, out.Statements, out.Writer, out.WriterNote = text.String(), v.Statements, writerModel, ""
+	out.Compare, out.More, out.Notes = nil, nil, basic.OrEmpty(r.u.Notes)
+	switch {
+	case !found:
+		out.Status = statusNone
+	case v.Enough:
+		out.Status = statusAnswered
+	default:
+		out.Status = statusPartial
+	}
+	if slices.ContainsFunc(kept, func(c Citation) bool { return c.CitedFact != nil && c.State == "pending" }) {
+		out.Notes = append(out.Notes, "At least one of these facts is held for review because the agents were not "+
+			"sure of it.")
+	}
+	stats, err := r.stats()
+	out.Citations, out.Stats = basic.OrEmpty(kept), stats
+	return err
+}
+
+// inText is a statement in the text of the answer, with the numbers before its full stop.
+func (x Statement) inText(follows bool) string {
+	text, end := x.Text, ""
+	if len(x.Sources) > 0 {
+		if cut, ok := strings.CutSuffix(text, "."); ok {
+			text, end = cut, "."
+		}
+		for _, n := range x.Sources {
+			text += fmt.Sprintf(" [%d]", n)
+		}
+	}
+	switch {
+	case !follows:
+		return text + end
+	case strings.HasPrefix(text, "- "):
+		return "\n" + text + end
+	}
+	return " " + text + end
+}
+
+// clip cuts a text to a number of characters.
+func clip(text string, most int) string {
+	if r := []rune(text); len(r) > most {
+		return string(r[:most])
+	}
+	return text
+}
+
+// The tools of Reflect. They read the graph and the documents the way the rest of Ask does, within the options and the
+// times of the question, whatever the model asks for: nothing learned after the moment of knowledge asked about is
+// found, and nothing that did not hold on a day set by hand. What they find gets the next numbers.
+
+//go:embed reflect_tools.json
+var reflectToolsJSON []byte
+
+// reflectTools are the descriptions and arguments of the tools, by name.
+var reflectTools = func() map[string]struct {
+	Description string         `json:"description"`
+	InputSchema map[string]any `json:"input_schema"`
+} {
+	var out map[string]struct {
+		Description string         `json:"description"`
+		InputSchema map[string]any `json:"input_schema"`
+	}
+	if err := json.Unmarshal(reflectToolsJSON, &out); err != nil {
+		panic(err)
+	}
+	return out
+}()
+
+const (
+	entityFacts = 40 // how many facts about one entity are read at once
+	inPeriod    = 3  // how many times more is searched when a period narrows what was found
+)
+
+// toolbox is what the model of one answer works with.
+type toolbox struct {
+	r    *run
+	e    *evidence
+	said verdict
+
+	searched bool
+	thorough bool // send an answer back once that says something is missing before anything was searched for
+}
+
+// asked are the arguments of all tools.
+type asked struct {
+	Query  string `json:"query"`
+	Entity string `json:"entity"`
+	From   string `json:"from"`
+	To     string `json:"to"`
+	Source int    `json:"source"`
+}
+
+// sorry is what a tool tells the model when it cannot do what was asked.
+type sorry string
+
+// Error is the text.
+func (s sorry) Error() string { return string(s) }
+
+// tool is a tool under its description.
+func (t *toolbox) tool(name string,
+	run func(context.Context, json.RawMessage) (agentloop.Result, error)) agentloop.Tool {
+	d := reflectTools[name]
+	return agentloop.Tool{Name: name, Description: d.Description, Input: d.InputSchema, Run: run}
+}
+
+// tools are the tools for the kinds of sources the options allow.
+func (t *toolbox) tools() []agentloop.Tool {
+	var out []agentloop.Tool
+	if yes(t.r.req.Facts, true) {
+		out = append(out, t.reading("search_facts", t.searchFacts))
+	}
+	if yes(t.r.req.Passages, true) {
+		out = append(out, t.reading("search_passages", t.searchPassages), t.reading("read_around", t.readAround))
+	}
+	if yes(t.r.req.Facts, true) || yes(t.r.req.Summaries, true) || yes(t.r.req.Inferred, true) {
+		out = append(out, t.reading("read_entity", t.readEntity))
+	}
+	return out
+}
+
+// reading is a tool that finds sources. It shows the new ones in full and the others by number.
+func (t *toolbox) reading(name string, find func(asked) ([]int, error)) agentloop.Tool {
+	return t.tool(name, func(_ context.Context, raw json.RawMessage) (agentloop.Result, error) {
+		var in asked
+		if err := json.Unmarshal(raw, &in); err != nil {
+			return agentloop.Result{Text: "The arguments do not fit: " + err.Error(), Failed: true}, nil
+		}
+		before := len(t.r.cites.list)
+		t.e.left, t.searched = 0, true
+		ns, err := find(in)
+		var no sorry
+		if errors.As(err, &no) || errors.Is(err, fault.ErrInvalid) {
+			return agentloop.Result{Text: err.Error(), Failed: true}, nil
+		}
+		if err != nil {
+			return agentloop.Result{}, err
+		}
+		ns = unique(ns)
+		return agentloop.Result{Text: t.e.found(ns, before), Detail: t.e.shown(ns)}, nil
+	})
+}
+
+// found words what a tool found: new sources in full, those from before by number.
+func (e *evidence) found(ns []int, before int) string {
+	var rows, again []string
+	for _, n := range ns {
+		if n > before {
+			rows = append(rows, e.row(e.r.cites.list[n-1]))
+		} else {
+			again = append(again, fmt.Sprintf("[%d]", n))
+		}
+	}
+	if len(again) > 0 {
+		rows = append(rows, "Found again: "+strings.Join(again, " "))
+	}
+	if e.left > 0 {
+		rows = append(rows, fmt.Sprintf("%d more were found, but there is no room left to show them.", e.left))
+	}
+	if len(rows) == 0 {
+		return "Nothing found."
+	}
+	return strings.Join(rows, "\n")
+}
+
+// period reads the days of a call.
+func (in asked) period() (string, string, error) {
+	from, err := bitemporal.NormTime(in.From)
+	if err != nil {
+		return "", "", sorry(err.Error())
+	}
+	to, err := bitemporal.NormTime(in.To)
+	if err != nil {
+		return "", "", sorry(err.Error())
+	}
+	return isoDate(from), isoDate(to), nil
+}
+
+// entity finds the entity a name stands for.
+func (t *toolbox) entity(name string) (knowledge.EntityView, error) {
+	u := t.r.lx.understand(name, nil, nil, nil)
+	if len(u.Entities) > 0 {
+		return u.Entities[0], nil
+	}
+	if len(u.Ambiguous) > 0 {
+		var names []string
+		for _, o := range u.Ambiguous[0].Options {
+			names = append(names, fmt.Sprintf("%s (%s)", o.Name, o.Class))
+		}
+		return knowledge.EntityView{}, sorry(fmt.Sprintf("%q could be several things: %s. Give the full name.", name,
+			strings.Join(names, ", ")))
+	}
+	return knowledge.EntityView{},
+		sorry(fmt.Sprintf("Nothing on record is called %q. Search without the entity instead.",
+			name))
+}
+
+// searchFacts finds facts.
+func (t *toolbox) searchFacts(in asked) ([]int, error) {
+	from, to, err := in.period()
+	if err != nil {
+		return nil, err
+	}
+	filters := map[string]any{}
+	if in.Entity != "" {
+		x, err := t.entity(in.Entity)
+		if err != nil {
+			return nil, err
+		}
+		filters["ends"] = x.ID
+	}
+	most := basic.LimitOr(t.r.req.MaxFacts, reflectFacts)
+	limit := most
+	if from != "" || to != "" {
+		limit *= inPeriod
+	}
+	fs, err := t.r.foundFacts(in.Query, limit, filters, t.r.within())
+	if err != nil {
+		return nil, err
+	}
+	fs = slices.DeleteFunc(fs, func(f Fact) bool { return !overlapsWindow(f, from, to) })
+	return t.e.facts(fs[:min(most, len(fs))], "found"), nil
+}
+
+// searchPassages finds passages.
+func (t *toolbox) searchPassages(in asked) ([]int, error) {
+	from, to, err := in.period()
+	if err != nil {
+		return nil, err
+	}
+	most := basic.LimitOr(t.r.req.MaxPassages, reflectPassages)
+	limit := most
+	if from != "" || to != "" {
+		limit *= inPeriod
+	}
+	hits, dates, err := t.r.foundPassages(in.Query, limit, t.r.within())
+	if err != nil {
+		return nil, err
+	}
+	if from != "" || to != "" {
+		hits = slices.DeleteFunc(hits, func(x map[string]any) bool {
+			day := isoDate(dates[basic.String(x["doc_id"])])
+			return day == "" || day < from || to != "" && day >= to
+		})
+	}
+	return t.e.hits(hits[:min(most, len(hits))], dates), nil
+}
+
+// readEntity reads what is known about one entity: its summary, what follows about it, and its facts by their time.
+func (t *toolbox) readEntity(in asked) ([]int, error) {
+	x, err := t.entity(in.Entity)
+	if err != nil {
+		return nil, err
+	}
+	var out []int
+	if yes(t.r.req.Summaries, true) {
+		cs, err := t.r.summaries([]string{x.ID})
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, t.e.others(cs)...)
+	}
+	if yes(t.r.req.Inferred, true) {
+		cs, err := t.r.inferred([]string{x.ID})
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, t.e.others(cs)...)
+	}
+	if !yes(t.r.req.Facts, true) {
+		return out, nil
+	}
+	state := "all"
+	if t.r.wall() != "" {
+		state = "live"
+	}
+	fs, err := t.r.rd.facts(t.r.ctx, t.r.wall(), t.r.tx, state, 0, search.FactQuery{EntityID: x.ID})
+	if err != nil {
+		return nil, err
+	}
+	fs = uniq(fs, usable)
+	sortFacts(fs, func(a, b Fact) bool { return score(a, t.r.u, t.r.kw) > score(b, t.r.u, t.r.kw) })
+	most := basic.LimitOr(t.r.req.MaxFacts, entityFacts)
+	t.e.left += max(0, len(fs)-most)
+	fs = fs[:min(most, len(fs))]
+	sortFacts(fs, func(a, b Fact) bool { return a.ValidFrom < b.ValidFrom })
+	if fs, err = t.r.quotedThen(fs); err != nil {
+		return nil, err
+	}
+	return append(out, t.e.facts(fs, "found")...), nil
+}
+
+// readAround reads the passages next to a source.
+func (t *toolbox) readAround(in asked) ([]int, error) {
+	if in.Source < 1 || in.Source > len(t.r.cites.list) {
+		return nil, sorry(fmt.Sprintf("There is no source %d.", in.Source))
+	}
+	c := t.r.cites.list[in.Source-1]
+	if len(c.Evidence) == 0 {
+		return nil, sorry(fmt.Sprintf("Source %d has no text around it.", in.Source))
+	}
+	q, x := c.Evidence[0], t.r.rd.x
+	ctx := store.WithView(t.r.ctx, bitemporal.Point{TxAt: t.r.tx})
+	got, err := x.Docs.Passages(ctx, []string{q.DocID}, false)
+	if errors.Is(err, documents.ErrUnsupported) {
+		return nil, sorry("The documents of that time cannot be read.")
+	}
+	if err != nil {
+		return nil, err
+	}
+	dates, err := x.Dates(ctx, []string{q.DocID})
+	if err != nil {
+		return nil, err
+	}
+	slices.SortFunc(got, func(a, b documents.Passage) int { return a.Idx - b.Idx })
+	at := slices.IndexFunc(got, func(p documents.Passage) bool { return p.Start <= q.Start && q.Start < p.End })
+	if at < 0 {
+		return nil, sorry(fmt.Sprintf("The text around source %d is not there any more.", in.Source))
+	}
+	var rows []map[string]any
+	for _, p := range got[max(0, at-1):min(len(got), at+2)] {
+		rows = append(rows, map[string]any{"id": p.ID, "doc_id": p.DocID, "start": p.Start, "text": p.Text,
+			"table_header": p.TableHeader, "label": string(q.DocTitle)})
+	}
+	return t.e.hits(rows, dates), nil
+}
+
+// The answer to a question as the API and the Ask screen read it: the text, how the question was read, the numbered
+// citations and what goes with them.
+
+// The statuses of an answer.
+const (
+	statusAnswered  = "answered"
+	statusPartial   = "partial"
+	statusNone      = "none"
+	statusAmbiguous = "ambiguous"
+)
+
+// The writers of an answer.
+const (
+	writerRules = "rules"
+	writerModel = "model"
+)
+
+// Answer is the answer to one question. A model rewrites only the text, never the facts it rests on.
+type Answer struct {
+	Question       string         `json:"question"`
+	Answer         string         `json:"answer"`
+	Writer         string         `json:"writer"`
+	WriterNote     string         `json:"writer_note,omitempty"`
+	Model          string         `json:"model,omitempty"`
+	Status         string         `json:"status"`
+	Interpretation Interpretation `json:"interpretation"`
+	Citations      []Citation     `json:"citations"`
+	Compare        *Comparison    `json:"compare"`
+	Timeline       *Timeline      `json:"timeline"`
+	Ambiguous      []Choice       `json:"ambiguous"`
+	Notes          []string       `json:"notes"`
+	More           *More          `json:"more"`
+	Followups      []string       `json:"followups"`
+	Context        AnswerContext  `json:"context"`
+	Stats          Stats          `json:"stats"`
+	CostUSD        float64        `json:"cost_usd"`
+	Statements     []Statement    `json:"statements,omitempty"`
+	Rounds         int            `json:"rounds,omitempty"`
+	InputTokens    int            `json:"input_tokens,omitempty"`
+	OutputTokens   int            `json:"output_tokens,omitempty"`
+
+	today string // the day the question was asked on, for the model that writes
+}
+
+// The kinds of a statement.
+const (
+	kindStated    = "stated"
+	kindConcluded = "concluded"
+	kindMissing   = "missing"
+)
+
+// Statement is one part of a reflected answer. It is stated in its sources, or concluded from them by the model, or it
+// says what is missing on record, and then has no source.
+type Statement struct {
+	Text    string `json:"text"`
+	Kind    string `json:"kind"`
+	Sources []int  `json:"sources"` // the numbers of the citations it rests on
+}
+
+// Interpretation is how a question was read.
+type Interpretation struct {
+	Intent     string                 `json:"intent"`
+	Entities   []knowledge.EntityView `json:"entities"`
+	Properties []PropertyName         `json:"properties"`
+	Classes    []Name                 `json:"classes"`
+	Filter     *Filter                `json:"filter"`
+	Carried    bool                   `json:"carried"`
+	Valid      TimeScope              `json:"valid"`
+	Known      TimeScope              `json:"known"`
+	EntityList []Name                 `json:"entity_list,omitempty"`
+}
+
+// Name is the id of a thing and what people call it.
+type Name struct {
+	ID    string `json:"id"`
+	Name  string `json:"name,omitempty"`
+	Label string `json:"label,omitempty"`
+}
+
+// PropertyName names a property. Its kind tells whether its label reads as a verb or as an attribute.
+type PropertyName struct {
+	ID    string     `json:"id"`
+	Label string     `json:"label"`
+	Kind  basic.Text `json:"kind"`
+}
+
+// Filter is a numeric condition of a question ("more than 500").
+type Filter struct {
+	Op    string  `json:"op"`
+	N     float64 `json:"n"`
+	Label string  `json:"label"`
+}
+
+// Choice is a name in a question that several things on record have.
+type Choice struct {
+	Text    string                 `json:"text"`
+	Options []knowledge.EntityView `json:"options"`
+}
+
+// Citation is one numbered source of an answer: a fact, a passage of a document, the summary of an entity, or something
+// that follows from facts by logic.
+type Citation struct {
+	N    int    `json:"n"`
+	Kind string `json:"kind"`
+	Role string `json:"role"`
+	ID   string `json:"id"`
+	Text string `json:"text"`
+	*CitedFact
+	Reason        string  `json:"reason,omitempty"` // why it follows, for what follows by logic
+	Evidence      []Quote `json:"evidence"`
+	EvidenceCount int     `json:"evidence_count"`
+
+	from, to, dated string // when a passage held and was written, for the model that writes
+}
+
+// CitedFact is what a citation says about its fact.
+type CitedFact struct {
+	Subject    *EntityName  `json:"subject"`
+	Property   PropertyName `json:"property"`
+	Object     *EntityName  `json:"object"`
+	Value      string       `json:"value"`
+	Stance     string       `json:"stance"`
+	State      string       `json:"state"`
+	Review     string       `json:"review"`
+	Confidence float64      `json:"confidence"`
+	Locked     bool         `json:"locked"`
+	ValidFrom  basic.Text   `json:"valid_from"`
+	ValidTo    basic.Text   `json:"valid_to"`
+	LearnedAt  basic.Text   `json:"learned_at"`
+
+	sentence  string // the fact as told to a reader without the source, for the model that writes
+	unusual   bool   // it waits for review only because its ends are of other kinds than its property was made for
+	timeSaid  string // the words of the source that give the start, for the model that writes
+	sourceDay bool   // the start is only the day of the source, for the model that writes
+}
+
+// EntityName names an end of a cited fact.
+type EntityName struct {
+	ID    string     `json:"id"`
+	Name  string     `json:"name"`
+	Class basic.Text `json:"class"`
+}
+
+// Quote is the words of a source and where they are.
+type Quote struct {
+	Quote    string     `json:"quote"`
+	DocID    string     `json:"doc_id"`
+	DocTitle basic.Text `json:"doc_title"`
+	Start    int        `json:"start"`
+	End      int        `json:"end"`
+	Speaker  basic.Text `json:"speaker"`
+	Context  basic.Text `json:"context"`
+}
+
+// Comparison says how an answer about another time differs from today.
+type Comparison struct {
+	Same bool   `json:"same"`
+	Text string `json:"text"`
+}
+
+// Timeline draws the values of the properties an answer is about along the days of the world.
+type Timeline struct {
+	Lanes   []TimelineLane `json:"lanes"`
+	At      basic.Text     `json:"at"`
+	Today   string         `json:"today"`
+	KnownAt basic.Text     `json:"known_at"`
+}
+
+// TimelineLane is one property of the subject.
+type TimelineLane struct {
+	Subject  basic.Text    `json:"subject"`
+	Property string        `json:"property"`
+	Bars     []TimelineBar `json:"bars"`
+}
+
+// TimelineBar is one value and when it held.
+type TimelineBar struct {
+	ID        string     `json:"id"`
+	Value     string     `json:"value"`
+	ValidFrom basic.Text `json:"valid_from"`
+	ValidTo   basic.Text `json:"valid_to"`
+	Stance    string     `json:"stance"`
+	State     string     `json:"state"`
+	Cited     bool       `json:"cited"`
+}
+
+// More says how many facts match beyond those shown, and where to see them.
+type More struct {
+	Count      int        `json:"count"`
+	EntityID   basic.Text `json:"entity_id"`
+	PropertyID basic.Text `json:"property_id"`
+}
+
+// AnswerContext is what the next question may refer to.
+type AnswerContext struct {
+	EntityIDs   []string `json:"entity_ids"`
+	PropertyIDs []string `json:"property_ids"`
+}
+
+// Stats counts what an answer rests on and the reads that found it.
+type Stats struct {
+	Facts    int     `json:"facts"`
+	Quotes   int     `json:"quotes"`
+	Sources  int     `json:"sources"`
+	Reviewed int     `json:"reviewed"`
+	Engine   string  `json:"engine"`
+	Reads    []Read  `json:"reads"`
+	TookMS   float64 `json:"took_ms"`
+}
+
+// Read is one step of retrieval with its filters and what it found, for a person who wants to see how an answer came
+// to be. Each kind of step has its own fields.
+type Read = map[string]any
+
+// Suggestions are starter questions, and how far both time axes reach.
+type Suggestions struct {
+	Questions []Suggestion `json:"questions"`
+	Axes      Axes         `json:"axes"`
+}
+
+// Suggestion is one starter question under its heading.
+type Suggestion struct {
+	Group string `json:"group"`
+	Q     string `json:"q"`
+}
+
+// Axes is the extent of what was believed and of when it held.
+type Axes struct {
+	Tx    Extent `json:"tx"`
+	Valid Extent `json:"valid"`
+}
+
+// Extent is the first and the last moment on a time axis, nil when nothing is on it.
+type Extent struct {
+	Min any `json:"min"`
+	Max any `json:"max"`
+}
+
+// How a passage is cited in full, and how the numbers of a model's text are checked and put in order. Each passage says
+// when it held, so that one that ended or was cancelled is not taken for the present.
+
+// numbersRe finds the source numbers of a text, also several in one pair of brackets.
+var numbersRe = regexp.MustCompile(`\[\d+(?:\s*,\s*\d+)*\]`)
+
+// markRe finds the ways models write a source into a text, though it has a field of its own: [2], [2, 5], 【2】 and
+// 【2†L1-L3】.
+var markRe = regexp.MustCompile(`\s*(?:\[(\d+(?:\s*,\s*\d+)*)\]|【(\d+)[^】]*】)`)
+
+// takeMarks takes the numbers of sources out of a text.
+func takeMarks(text string) (string, []int) {
+	var nums []int
+	for _, m := range markRe.FindAllStringSubmatch(text, -1) {
+		for x := range strings.SplitSeq(m[1]+m[2], ",") {
+			n, _ := strconv.Atoi(strings.TrimSpace(x))
+			nums = append(nums, n)
+		}
+	}
+	return strings.TrimSpace(markRe.ReplaceAllString(text, "")), nums
+}
+
+// when is the time the question is about, on both axes. Without one, passages of any time are looked at.
+func (r *run) when() search.When {
+	return search.When{ValidAt: r.vAt, ValidFrom: r.vFrom, ValidTo: r.vTo, TxAt: r.tx}
+}
+
+// passageOf cites a whole passage.
+func passageOf(x map[string]any) Citation {
+	title, text := basic.String(x["label"]), basic.String(x["text"])
+	c := Citation{Kind: kindPassage, Role: "source", ID: basic.String(x["id"]), Text: orStr(title, "source"),
+		EvidenceCount: 1,
+		Evidence: []Quote{{Quote: strings.TrimSpace(text), DocID: basic.String(x["doc_id"]),
+			DocTitle: basic.Text(title),
+			Start:    intOf(x["start"]), End: intOf(x["end"]), Context: basic.Text(basic.String(x["table_header"]))}}}
+	c.from, c.to = basic.String(x["valid_from"]), basic.String(x["valid_to"])
+	return c
+}
+
+// passageRow is one numbered passage for the model writer. One that starts in the middle of a table has the header row
+// of that table above it.
+func passageRow(c Citation) string {
+	held := "no date"
+	if c.from != "" {
+		held = "from " + nice(c.from) + " on"
+	}
+	if c.to != "" {
+		held = fmt.Sprintf("held from %s until %s, not after", orStr(nice(c.from), "an unknown start"), nice(c.to))
+	}
+	name := c.Text
+	if c.dated != "" {
+		name += " (dated " + dayOf(c.dated).Format("Monday 2 January 2006") + ")"
+	}
+	text := c.Evidence[0].Quote
+	if head := string(c.Evidence[0].Context); head != "" {
+		text = head + "\n…\n" + text
+	}
+	return fmt.Sprintf("[%d] passage | %s | %s\n<<<\n%s\n>>>%s", c.N, name, held, text, spoken(c))
+}
+
+// spoken is a line with the days that words such as "last week" in a passage stand for, empty without any.
+func spoken(c Citation) string {
+	from := orStr(c.dated, c.from)
+	var said []string
+	for _, x := range knowledge.SpokenDays(c.Evidence[0].Quote, from) {
+		a, b, long := strings.Cut(x.Days, " to ")
+		days := niceDays(a)
+		if long {
+			days += " to " + niceDays(b)
+		}
+		said = append(said, fmt.Sprintf("“%s” is %s", x.Phrase, days))
+	}
+	if len(said) == 0 {
+		return ""
+	}
+	return "\n    counted from " + nice(from) + ": " + strings.Join(said, ", ")
+}
+
+// niceDays writes a day or a month as people do, and leaves a year as it is.
+func niceDays(d string) string {
+	if month, err := time.Parse("2006-01", d); err == nil {
+		return month.Format("January 2006")
+	}
+	return nice(d)
+}
+
+// quoted is the most characters of a passage that an answer shows as its quote.
+const quoted = 600
+
+// cited checks that a text cites sources and only ones that are there. It returns the text and the sources that go
+// with it, numbered from 1 without a gap: those that the text cites, and every fact the rules answered from, which are
+// the first ruled ones. A text that says what the sources do not speak of may cite none, and then nothing goes with it.
+func (e *evidence) cited(text string, ruled int, absent bool) (string, []Citation, bool) {
+	from := e.r.cites.list
+	used, ok := map[int]bool{}, true
+	each := func(change func(n int) int) string {
+		return numbersRe.ReplaceAllStringFunc(text, func(m string) string {
+			var out strings.Builder
+			for x := range strings.SplitSeq(m[1:len(m)-1], ",") {
+				n, _ := strconv.Atoi(strings.TrimSpace(x))
+				fmt.Fprintf(&out, "[%d]", change(n))
+			}
+			return out.String()
+		})
+	}
+	each(func(n int) int {
+		used[n], ok = true, ok && n > 0 && n <= len(from)
+		return n
+	})
+	if len(used) == 0 {
+		return text, []Citation{}, absent && text != ""
+	}
+	if !ok {
+		return "", nil, false
+	}
+	var kept []Citation
+	now := map[int]int{}
+	for _, c := range from {
+		if !used[c.N] && (c.N > ruled || e.r.status == statusNone) {
+			continue
+		}
+		now[c.N] = len(kept) + 1
+		c.N, c.Evidence = now[c.N], slices.Clone(c.Evidence)
+		if c.Kind == kindPassage {
+			c.Evidence[0] = shorter(c.Evidence[0])
+		}
+		kept = append(kept, c)
+	}
+	return each(func(n int) int { return now[n] }), kept, true
+}
+
+// shorter cuts a quote to what an answer shows of it.
+func shorter(q Quote) Quote {
+	if rs := []rune(q.Quote); len(rs) > quoted {
+		q.Quote, q.End = string(rs[:quoted])+"…", q.Start+quoted
+	}
+	return q
+}
+
+// Ranges of time in a question ("between March and May", "from 2023 to 2025"): two expressions that are read as one.
+// Also the words that look like a time and could not be read, which the answer mentions.
+
+// edgeAlt are the words between a preposition and a time that name one of its ends.
+const edgeAlt = `(?:the\s+)?(?:(?:end|start|beginning)\s+of\s+|early\s+|late\s+)?(?:the\s+)?$`
+
+var (
+	betweenRe = regexp.MustCompile(`(?i)\bbetween\s+` + edgeAlt)
+	linkRe    = regexp.MustCompile(`(?i)^(?:\s*,?\s+(and|to|through|until|till|up to)\s+|\s*[-–]\s*)` + edgeAlt)
+	// fromDayRe is the first day of "from 3 to 5 March", which shares the month of the last.
+	fromDayRe = regexp.MustCompile(`(?i)\b(?:between|from)\s+(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?` +
+		`(?:\s+(?:and|to|until|till)\s+|\s*[-–]\s*)(?:the\s+)?$`)
+	unreadRe = regexp.MustCompile(`(?i)(?:\bon\s+)?\b\d{1,2}(?:/\d{1,2}/(?:\d{4}|\d{2})|\.\d{1,2}\.(?:19|20)\d{2})\b|` +
+		`\b(?:on|since|until|before|after|by|last|this|next)\s+(?:mon|tues|wednes|thurs|fri|satur|sun)day\b|` +
+		`\b(?:in|during|since|last|this|next)\s+(?:the\s+)?(?:spring|summer|autumn|winter|weekend|decade)\b|` +
+		`\b(?:last|past|previous|next)\s+(?:few|couple of|several|` + countAlt + `)\s+` +
+		`(?:day|week|month|quarter|year|decade)s?\b|` +
+		`\bin\s+(?:` + countAlt + `)\s+(?:day|week|month|quarter|year)s\b|` +
+		`\b(?:few|couple of|several)\s+(?:day|week|month|quarter|year)s\s+ago\b|\b(?:last night|tonight)\b`)
+)
+
+// links tells whether the words between an expression and a place in the text make a range of both: "March to May",
+// and "March and May" behind "between".
+func (f *finder) links(a timeRef, at int) bool {
+	if at < a.Span[1] || a.First != "" || !slices.Contains([]string{"", "from", "since", "after"}, a.Lead) {
+		return false
+	}
+	m := linkRe.FindStringSubmatch(f.text[a.Span[1]:at])
+	return m != nil && (!strings.EqualFold(m[1], "and") || betweenRe.MatchString(f.text[:a.Span[0]]))
+}
+
+// closesRange tells whether what stands at a place in the text would be the second end of a range.
+func (f *finder) closesRange(at int) bool {
+	return slices.ContainsFunc(f.out, func(a timeRef) bool { return f.links(a, at) })
+}
+
+// ranges puts the expressions in the order of the text and joins those that are the two ends of one range.
+func (f *finder) ranges() []timeRef {
+	slices.SortStableFunc(f.out, func(a, b timeRef) int { return cmp.Compare(a.Span[0], b.Span[0]) })
+	var out []timeRef
+	for _, b := range f.out {
+		n := len(out) - 1
+		if n >= 0 && f.links(out[n], b.Span[0]) {
+			out[n] = join(out[n], b)
+		} else if a, ok := f.sameMonth(b); ok {
+			out = append(out, join(a, b))
+		} else {
+			out = append(out, b)
+		}
+	}
+	return out
+}
+
+// sameMonth is the first day of a range whose month is only said with the last one.
+func (f *finder) sameMonth(b timeRef) (timeRef, bool) {
+	m := fromDayRe.FindStringSubmatchIndex(f.text[:b.Span[0]])
+	if m == nil || !b.point() || b.Now {
+		return timeRef{}, false
+	}
+	n, _ := strconv.Atoi(group(f.text, m, 1))
+	if n < 1 || n >= b.Start.Day() {
+		return timeRef{}, false
+	}
+	d := date(b.Start.Year(), int(b.Start.Month()), n)
+	return timeRef{Start: d, End: d.AddDate(0, 0, 1), Label: fmtDay(d), Span: [2]int{m[2], m[3]}}, true
+}
+
+// join is the range from the start of one expression to the end of another. One that ends now is open.
+func join(a, b timeRef) timeRef {
+	span := [2]int{a.Span[0], b.Span[1]}
+	if b.Now {
+		a.Span, a.Lead = span, cmp.Or(a.Lead, "since")
+		return a
+	}
+	a, b = sameYears(a, b)
+	a, b = a.cut(), b.cut()
+	if b.Start.Before(a.Start) {
+		a, b = b, a
+	}
+	if a.Lead == "after" && a.End.Before(b.End) {
+		a.Start, a.Label = a.End, "after "+a.Label
+	}
+	return timeRef{Start: a.Start, End: b.End, Label: a.Label + " to " + b.Label, First: a.Label, Last: b.Label,
+		Span: span}
+}
+
+// sameYears gives an end of a range without a year the year of the other end, so that the range does not run backwards.
+func sameYears(a, b timeRef) (timeRef, timeRef) {
+	if a.in == nil && b.in != nil {
+		if b = b.inYear(a.Start.Year()); b.Start.Before(a.Start) {
+			b = b.inYear(a.Start.Year() + 1)
+		}
+		return a, b
+	}
+	if a.in == nil {
+		return a, b
+	}
+	if b.in == nil {
+		a = a.inYear(b.End.AddDate(0, 0, -1).Year())
+	}
+	if a.Start.After(b.Start) {
+		a = a.inYear(a.Start.Year() - 1)
+	}
+	return a, b
+}
+
+// unreadTimes are the words of a question that look like a time and are none of the expressions read.
+func unreadTimes(question string, read []timeRef) []string {
+	var out []string
+	for _, m := range unreadRe.FindAllStringIndex(question, -1) {
+		if !slices.ContainsFunc(read, func(r timeRef) bool { return m[0] < r.Span[1] && r.Span[0] < m[1] }) {
+			out = append(out, question[m[0]:m[1]])
+		}
+	}
+	return out
+}
+
+// The agent tools outside agents call over MCP: read tools only, each answering at the (valid_at, tx_at) point it is
+// called with. The names, descriptions and input schemas are a contract with the agents that call them
+// (contracts/agent-tools.json).
+
+//go:embed tools.json
+var toolsJSON []byte
+
+// Tool is one agent tool as agents see it.
+type Tool = tool.Tool
+
+// ErrNoTool marks a call to a tool that does not exist.
+var ErrNoTool = tool.ErrNoTool
+
+// Tools lists the agent tools, sorted by name.
+func Tools() []Tool {
+	return tool.Parse(toolsJSON)
+}
+
+// args are the arguments of a tool call.
+type args map[string]any
+
+// str reads a string argument.
+func (a args) str(k string) string {
+	v, _ := a[k].(string)
+	return v
+}
+
+// num reads an integer argument, def when absent.
+func (a args) num(k string, def int) int {
+	if v, ok := a[k].(float64); ok {
+		return int(v)
+	}
+	return def
+}
+
+// flag reads a boolean argument.
+func (a args) flag(k string) bool {
+	v, _ := a[k].(bool)
+	return v
+}
+
+// strs reads a list of strings.
+func (a args) strs(k string) []string {
+	xs, _ := a[k].([]any)
+	var out []string
+	for _, x := range xs {
+		if v, ok := x.(string); ok {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// clamp keeps n in [lo, hi].
+func clamp(n, lo, hi int) int {
+	return max(lo, min(n, hi))
+}
+
+// Call runs one tool with its JSON arguments. A tool that cannot answer as asked returns {"error": ...}.
+func (a *Asker) Call(ctx context.Context, name string, raw []byte, models *commonv1.Models) (any, error) {
+	var in args
+	if len(raw) > 0 {
+		if err := json.Unmarshal(raw, &in); err != nil {
+			return map[string]any{"error": "the arguments are not a JSON object: " + err.Error()}, nil
+		}
+	}
+	fn, ok := a.tools()[name]
+	if !ok {
+		return nil, tool.Unknown(name)
+	}
+	return tool.Answer(fn(ctx, in, models))
+}
+
+// toolFn runs one tool.
+type toolFn func(ctx context.Context, in args, models *commonv1.Models) (any, error)
+
+// tools are the tools by name.
+func (a *Asker) tools() map[string]toolFn {
+	return map[string]toolFn{"ask_graph": a.askGraph, "search": a.searchTool, "search_facts": a.searchFacts,
+		"neighbours": a.neighbours, "facts_as_of": a.factsAsOf, "search_entities": a.searchEntities,
+		"fact_history": a.factHistory, "entity_timeline": a.entityTimeline, "what_changed": a.whatChanged,
+		"facts_in_range": a.factsInRange, "diff_points": a.diffPoints}
+}
+
+// askGraph answers a question with numbered citations.
+func (a *Asker) askGraph(ctx context.Context, in args, models *commonv1.Models) (any, error) {
+	q := Request{Question: in.str("question"), ValidAt: in.str("valid_at"), TxAt: in.str("tx_at"), Mode: "rules",
+		Models: models, Options: Options{ReviewedOnly: in.flag("reviewed_only")}}
+	if err := cmp.Or(q.Choose(in.strs("include"), true), q.Choose(in.strs("exclude"), false)); err != nil {
+		return nil, err
+	}
+	r, err := a.Ask(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	out := toolAnswer{Answer: r.Answer, Status: r.Status, Notes: r.Notes, Citations: []toolCitation{},
+		Scope: toolScope{World: r.Interpretation.Valid, Knowledge: r.Interpretation.Known}}
+	for _, c := range r.Citations {
+		x := toolCitation{N: c.N, Fact: c.Text, ID: c.ID, Quotes: []toolQuote{}}
+		for _, q := range c.Evidence {
+			x.Quotes = append(x.Quotes, toolQuote{Quote: q.Quote, Source: string(q.DocTitle)})
+		}
+		if c.Kind == kindSummary || c.Kind == kindInferred || c.Kind == kindDocument {
+			x.Kind = c.Kind
+		}
+		if f := c.CitedFact; f != nil {
+			x.ValidFrom, x.ValidTo, x.Review, x.Confidence = f.ValidFrom, f.ValidTo, f.Review, f.Confidence
+		}
+		out.Citations = append(out.Citations, x)
+	}
+	if r.Compare != nil {
+		out.Today = basic.Text(r.Compare.Text)
+	}
+	return out, nil
+}
+
+// toolAnswer is an answer as an agent reads it: only what it needs to repeat the answer and its sources.
+type toolAnswer struct {
+	Answer    string         `json:"answer"`
+	Status    string         `json:"status"`
+	Scope     toolScope      `json:"scope"`
+	Today     basic.Text     `json:"today"`
+	Notes     []string       `json:"notes"`
+	Citations []toolCitation `json:"citations"`
+}
+
+// toolScope is the point an answer was read at.
+type toolScope struct {
+	World     TimeScope `json:"world"`
+	Knowledge TimeScope `json:"knowledge"`
+}
+
+// toolCitation is one numbered source for an agent.
+type toolCitation struct {
+	N          int         `json:"n"`
+	Kind       string      `json:"kind,omitempty"` // what it is when it is no fact of a source
+	Fact       string      `json:"fact"`
+	ID         string      `json:"id"`
+	ValidFrom  basic.Text  `json:"valid_from"`
+	ValidTo    basic.Text  `json:"valid_to"`
+	Review     string      `json:"review,omitempty"`
+	Confidence float64     `json:"confidence,omitempty"`
+	Quotes     []toolQuote `json:"quotes"`
+}
+
+// toolQuote is the words of a source and its title.
+type toolQuote struct {
+	Quote  string `json:"quote"`
+	Source string `json:"source"`
+}
+
+// searchTool is hybrid search over every kind.
+func (a *Asker) searchTool(ctx context.Context, in args, models *commonv1.Models) (any, error) {
+	return a.B.Search(ctx, search.Request{Q: in.str("query"), Kinds: in.strs("kinds"), Mode: orStr(in.str("mode"),
+		"hybrid"), Limit: clamp(in.num("limit", 10), 1, 50), BudgetTokens: in.num("budget_tokens", 0),
+		When: search.When{ValidAt: in.str("valid_at"), TxAt: in.str("tx_at")}, Trace: in.flag("trace"),
+		Models: models})
+}
+
+// searchFacts is hybrid search over facts, narrowed by entity, property, class or review.
+func (a *Asker) searchFacts(ctx context.Context, in args, models *commonv1.Models) (any, error) {
+	f := map[string]map[string]any{"entities": {}, "facts": {}, "chunks": {}, "schema": {}, "documents": {}}
+	if c := in.str("class_id"); c != "" {
+		f["entities"]["class_path"], f["facts"]["classes"] = c, c
+	}
+	var rv []string
+	for x := range strings.SplitSeq(strings.ToUpper(in.str("review")), ",") {
+		if x != "" {
+			rv = append(rv, x)
+		}
+	}
+	if len(rv) > 0 {
+		f["entities"]["review"], f["facts"]["review"], f["schema"]["review"] = rv, rv, rv
+	}
+	if p := in.str("property_id"); p != "" {
+		f["facts"]["property_id"] = p
+	}
+	if e := in.str("entity_id"); e != "" {
+		f["facts"]["ends"] = e
+	}
+	return a.B.Search(ctx, search.Request{Q: in.str("query"), Kinds: []string{"facts"}, Mode: "hybrid",
+		Limit: clamp(in.num("limit", 15), 1, 50), Filters: f, When: search.When{ValidAt: in.str("valid_at")},
+		BudgetTokens: in.num("budget_tokens", 0), Trace: in.flag("trace"), Models: models})
+}
+
+// at is the context of a read at the point the call names.
+func at(ctx context.Context, in args) (context.Context, error) {
+	p, err := bitemporal.PointOf(in.str("valid_at"), in.str("tx_at"))
+	if err != nil {
+		return nil, fault.Invalid("%s", err.Error())
+	}
+	return store.WithView(ctx, p), nil
+}
+
+// factsAsOf lists the facts believed at tx_at that held at valid_at.
+func (a *Asker) factsAsOf(ctx context.Context, in args, _ *commonv1.Models) (any, error) {
+	vctx, err := at(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	sid, limit := in.str("subject_id"), clamp(in.num("limit", 30), 1, 200)
+	q := search.FactQuery{Q: in.str("query"), PropertyID: in.str("property_id"), EntityID: sid, Limit: limit}
+	if sid != "" {
+		q.Limit = 0
+	}
+	items, total, err := a.B.Explorer().Facts(vctx, q)
+	if err != nil {
+		return nil, err
+	}
+	out := []any{}
+	for _, f := range items {
+		if sid != "" && f.SubjectID() != sid {
+			continue
+		}
+		out = append(out, map[string]any{"id": f.ID, "subject": basic.Text(f.SubjectName()),
+			"property": f.Property.Label,
+			"object":   f.Says(), "confidence": f.Confidence, "review": f.Review, "valid_from": f.ValidFrom,
+			"valid_to": f.ValidTo})
+	}
+	if sid != "" {
+		total = len(out)
+		out = out[:min(limit, len(out))]
+	}
+	return map[string]any{"total": total, "valid_at": basic.NilIfBlank(in.str("valid_at")),
+		"tx_at": basic.NilIfBlank(in.str("tx_at")),
+		"items": out}, nil
+}
+
+// searchEntities finds active entities by a part of their name.
+func (a *Asker) searchEntities(ctx context.Context, in args, _ *commonv1.Models) (any, error) {
+	vctx, err := at(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	o, err := a.B.Explorer().Registry.Schema(vctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := a.B.K.Store().Rows(vctx, knowledge.Entities, store.Query{Where: expr.Eq("status", "active"),
+		Order: []expr.Order{expr.Asc("created_at"), expr.Asc("id")}})
+	if err != nil {
+		return nil, err
+	}
+	q, limit := strings.ToLower(in.str("query")), in.num("limit", 20)
+	out := []any{}
+	for _, e := range rows {
+		if !strings.Contains(strings.ToLower(store.Str(e, "name")), q) || len(out) >= limit {
+			continue
+		}
+		var label any
+		if c, ok := o.Class(store.Str(e, "class_id")); ok {
+			label = c.Label
+		}
+		out = append(out, map[string]any{"id": e["id"], "name": e["name"], "class": label,
+			"aliases": basic.OrEmpty(store.Strings(e, "aliases"))})
+	}
+	return out, nil
+}
+
+// labelsNow are the labels of current belief.
+func (a *Asker) labelsNow(ctx context.Context) (context.Context, *labels, error) {
+	ctx = store.Live(ctx)
+	l, err := newLabels(ctx, a.B.Explorer())
+	return ctx, l, err
+}
+
+// version is a version for an agent: its intervals, who changed it and why, and a readable label.
+func (l *labels) version(v store.Row) map[string]any {
+	out := map[string]any{}
+	for _, k := range []string{"vid", "kind", "id", "valid_from", "valid_to", "tx_from", "tx_to", "author_kind",
+		"author",
+		"reason", "prev_vid"} {
+		out[k] = v[k]
+	}
+	d := store.Map(v, "data")
+	if store.Str(v, "kind") == "assertions" {
+		f := l.fact(d)
+		out["label"] = f.String()
+		out["fact"] = f
+	} else {
+		out["label"] = describe(d)
+	}
+	if ch, ok := v["changed"]; ok {
+		out["changed"] = ch
+	}
+	return out
+}
+
+// describe is a short label of a version's data that is not a fact.
+func describe(d map[string]any) string {
+	for _, k := range []string{"name", "title", "label", "quote", "tag", "text", "id"} {
+		if v := docs.Text(d[k]); v != "" && d[k] != nil {
+			r := []rune(v)
+			return string(r[:min(140, len(r))])
+		}
+	}
+	return ""
+}
+
+// versions writes versions for an agent.
+func (l *labels) versions(vs []store.Row, limit int) []any {
+	out := []any{}
+	for _, v := range vs[:min(limit, len(vs))] {
+		out = append(out, l.version(v))
+	}
+	return out
+}
+
+// factHistory is every version of one fact, oldest belief first, with the fields that changed.
+func (a *Asker) factHistory(ctx context.Context, in args, _ *commonv1.Models) (any, error) {
+	ctx, lab, err := a.labelsNow(ctx)
+	if err != nil {
+		return nil, err
+	}
+	vs, err := a.B.K.Store().History(ctx, "assertions", in.str("fact_id"))
+	if err != nil {
+		return nil, err
+	}
+	if len(vs) == 0 {
+		return map[string]any{"error": fmt.Sprintf("No fact has the id %q. ask_graph, search_facts and facts_as_of "+
+			"give the ids of facts.", in.str("fact_id"))}, nil
+	}
+	return map[string]any{"id": in.str("fact_id"), "versions": lab.versions(vs, len(vs))}, nil
+}
+
+// entityTimeline is one entity along valid time, as believed at tx_at.
+func (a *Asker) entityTimeline(ctx context.Context, in args, _ *commonv1.Models) (any, error) {
+	ctx, lab, err := a.labelsNow(ctx)
+	if err != nil {
+		return nil, err
+	}
+	tx, err := bitemporal.NormTime(in.str("tx_at"))
+	if err != nil {
+		return nil, fault.Invalid("%s", err.Error())
+	}
+	id := in.str("entity_id")
+	r := &run{a: a, ctx: ctx, tx: tx}
+	lanes, err := r.lanes(ctx, lab, id)
+	if err != nil {
+		return nil, err
+	}
+	if lanes == nil {
+		if vs, err := a.B.K.Store().VersionsOf(ctx, "entities", id); err != nil || len(vs) == 0 {
+			return map[string]any{"error": "no such entity"}, err
+		}
+	}
+	out := []any{}
+	for _, ln := range lanes {
+		bars := []any{}
+		for _, b := range ln.bars {
+			bars = append(bars, b)
+		}
+		out = append(out, map[string]any{"property_id": ln.pid, "property": ln.label, "inverse": ln.inverse,
+			"bars": bars})
+	}
+	return map[string]any{"entity": map[string]any{"id": id, "name": basic.NilIfBlank(lab.ent(id))},
+		"tx_at": basic.NilIfBlank(tx),
+		"lanes": out}, nil
+}
+
+// whatChanged lists the versions that began in a window of transaction time.
+func (a *Asker) whatChanged(ctx context.Context, in args, _ *commonv1.Models) (any, error) {
+	ctx, lab, err := a.labelsNow(ctx)
+	if err != nil {
+		return nil, err
+	}
+	from, err1 := bitemporal.NormTime(in.str("tx_from"))
+	to, err2 := bitemporal.NormTime(in.str("tx_to"))
+	if err := errors.Join(err1, err2); err != nil {
+		return nil, fault.Invalid("%s", err.Error())
+	}
+	kind := "assertions"
+	if v, ok := in["kind"]; ok {
+		kind, _ = v.(string)
+	}
+	vs, err := a.B.K.Store().Learned(ctx, kind, from, to, in.num("limit", 100))
+	if err != nil {
+		return nil, err
+	}
+	return lab.versions(vs, len(vs)), nil
+}
+
+// factsInRange lists fact versions whose intervals overlap the windows on both axes.
+func (a *Asker) factsInRange(ctx context.Context, in args, _ *commonv1.Models) (any, error) {
+	ctx, lab, err := a.labelsNow(ctx)
+	if err != nil {
+		return nil, err
+	}
+	w := store.Window{Kind: "assertions", Limit: in.num("limit", 100)}
+	var errs []error
+	for _, f := range []struct {
+		k string
+		p *string
+	}{{"valid_from", &w.ValidFrom}, {"valid_to", &w.ValidTo}, {"tx_from", &w.TxFrom}, {"tx_to", &w.TxTo}} {
+		v, err := bitemporal.NormTime(in.str(f.k))
+		*f.p, errs = v, append(errs, err)
+	}
+	if err := errors.Join(errs...); err != nil {
+		return nil, fault.Invalid("%s", err.Error())
+	}
+	vs, err := a.B.K.Store().Range(ctx, w)
+	if err != nil {
+		return nil, err
+	}
+	return lab.versions(vs, len(vs)), nil
+}
+
+// diffPoints is what differs between two points of the plane.
+func (a *Asker) diffPoints(ctx context.Context, in args, _ *commonv1.Models) (any, error) {
+	ctx, lab, err := a.labelsNow(ctx)
+	if err != nil {
+		return nil, err
+	}
+	pa, err1 := bitemporal.PointOf(in.str("from_valid"), in.str("from_tx"))
+	pb, err2 := bitemporal.PointOf(in.str("to_valid"), in.str("to_tx"))
+	if err := errors.Join(err1, err2); err != nil {
+		return map[string]any{"error": err.Error()}, nil
+	}
+	kind := orStr(in.str("kind"), "assertions")
+	d, err := a.B.K.Store().DiffPoints(ctx, kind, pa, pb, true)
+	if err != nil {
+		return nil, err
+	}
+	changed := []any{}
+	for _, c := range d.Changed[:min(200, len(d.Changed))] {
+		label := describe(store.Map(c, "data"))
+		if kind == "assertions" {
+			label = lab.fact(store.Map(c, "data")).String()
+		}
+		changed = append(changed, map[string]any{"id": c["id"], "label": label, "fields": c["fields"],
+			"by":     c["author"],
+			"reason": c["reason"]})
+	}
+	return map[string]any{"added": lab.versions(d.Added, 200), "removed": lab.versions(d.Removed, 200),
+		"changed": changed}, nil
+}
+
+// neighbours are the entities linked to one and the facts that link them, folded into one edge per (subject,
+// property, object).
+func (a *Asker) neighbours(ctx context.Context, in args, _ *commonv1.Models) (any, error) {
+	ctx, lab, err := a.labelsNow(ctx)
+	if err != nil {
+		return nil, err
+	}
+	depth := 1
+	if in.num("depth", 1) >= 2 {
+		depth = 2
+	}
+	nodes, edges, err := a.B.K.Neighbours(ctx, in.str("entity_id"), depth, clamp(in.num("limit", 40), 2, 200))
+	if err != nil {
+		return nil, err
+	}
+	shown := map[string]bool{}
+	for _, n := range nodes {
+		shown[store.Str(n, "id")] = true
+	}
+	count := map[[3]string]int{}
+	var keys [][3]string
+	for _, e := range edges {
+		k := [3]string{e.From, e.PropertyID, e.To}
+		if count[k] == 0 {
+			keys = append(keys, k)
+		}
+		count[k]++
+	}
+	sort.Slice(keys, func(i, j int) bool { return strings.Join(keys[i][:], "|") < strings.Join(keys[j][:], "|") })
+	outE := []any{}
+	for _, k := range keys {
+		outE = append(outE, map[string]any{"subject": basic.NilIfBlank(lab.ent(k[0])), "property": lab.prop(k[1]),
+			"object": basic.NilIfBlank(lab.ent(k[2])),
+			"facts":  count[k]})
+	}
+	outN := []any{}
+	for _, n := range nodes {
+		var label any
+		if c, ok := lab.o.Class(store.Str(n, "class_id")); ok {
+			label = c.Label
+		}
+		outN = append(outN, map[string]any{"id": n["id"], "name": n["name"], "class": label})
+	}
+	return map[string]any{"nodes": outN, "edges": outE}, nil
+}
+
+// Understanding a question: the entities, properties and classes it names. Names are anchored in Postgres: the lexicon
+// is every active entity's name and aliases as currently believed, so a renamed or merged entity is still found. A name
+// given in part or misspelt is read by its words, and a follow-up carries the previous answer's entities.
+
+// lexicon is the names of everything in the graph, for finding them in a question.
+type lexicon struct {
+	O       *search.Schema
+	ents    map[string]knowledge.EntityView
+	names   map[string][]string
+	byToken map[string]map[string]bool
+	tokens  []string
+	longest int
+	classes []form
+	props   []form
+	vocab   map[string]bool
+}
+
+// form is a class or property and the stemmed word forms of its label and aliases.
+type form struct {
+	c     knowledge.Class
+	p     knowledge.Property
+	forms [][]string
+}
+
+// propStop are the small words left out of a property's forms.
+var propStop = map[string]bool{"to": true, "of": true, "by": true, "in": true, "for": true, "on": true, "at": true,
+	"is": true, "has": true}
+
+// newLexicon reads the active entities as currently believed.
+func newLexicon(ctx context.Context, x *search.Explorer) (*lexicon, error) {
+	g, err := x.Load(store.Live(ctx))
+	if err != nil {
+		return nil, err
+	}
+	lx := &lexicon{O: g.Schema, ents: map[string]knowledge.EntityView{}, names: map[string][]string{},
+		byToken: map[string]map[string]bool{}, longest: 1, vocab: map[string]bool{}}
+	for _, e := range g.Active() {
+		lx.addEntity(e)
+	}
+	lx.schemaForms()
+	return lx, nil
+}
+
+// addEntity indexes one entity by its names and the words of its name.
+func (lx *lexicon) addEntity(e store.Row) {
+	id, cid := store.Str(e, "id"), store.Str(e, "class_id")
+	class, _ := lx.O.Class(cid)
+	lx.ents[id] = knowledge.EntityView{ID: id, Name: store.Str(e, "name"), ClassID: cid, Class: basic.Text(class.Label)}
+	for _, n := range append([]string{store.Str(e, "name")}, store.Strings(e, "aliases")...) {
+		k := key(n)
+		ks := keyStr(k)
+		if len(k) > 0 && !slices.Contains(lx.names[ks], id) {
+			lx.names[ks] = append(lx.names[ks], id)
+			lx.longest = max(lx.longest, len(k))
+		}
+	}
+	for _, t := range key(store.Str(e, "name")) {
+		if utf8.RuneCountInString(t) > 2 && !stopWords[t] {
+			if lx.byToken[t] == nil {
+				lx.byToken[t] = map[string]bool{}
+				lx.tokens = append(lx.tokens, t)
+			}
+			lx.byToken[t][id] = true
+		}
+	}
+}
+
+// schemaForms stems the labels and aliases of the active classes and properties. An alias that is only a class
+// word names the class, not the property.
+func (lx *lexicon) schemaForms() {
+	cwords := map[string]bool{}
+	for _, c := range lx.O.ActiveClasses() {
+		f := form{c: c}
+		for _, n := range append([]string{c.Label}, c.Aliases...) {
+			if n == "" {
+				continue
+			}
+			st := stems(n, nil)
+			f.forms = append(f.forms, st)
+			cwords[keyStr(st)] = true
+		}
+		lx.classes = append(lx.classes, f)
+	}
+	for _, p := range lx.O.ActiveProperties("") {
+		f := form{p: p}
+		for _, n := range append([]string{p.Label}, p.Aliases...) {
+			if st := stems(n, propStop); n != "" && !cwords[keyStr(st)] {
+				f.forms = append(f.forms, st)
+			}
+		}
+		lx.props = append(lx.props, f)
+	}
+	for _, fs := range [][]form{lx.classes, lx.props} {
+		for _, f := range fs {
+			for _, x := range f.forms {
+				for _, t := range x {
+					lx.vocab[t] = true
+				}
+			}
+		}
+	}
+}
+
+// stems are the stems of the words of a name, without the words to skip.
+func stems(name string, skip map[string]bool) []string {
+	var out []string
+	for _, t := range key(name) {
+		if !skip[t] {
+			out = append(out, stem(t))
+		}
+	}
+	return out
+}
+
+// word is one word of a question.
+type word struct {
+	raw, n, s, used string
+	i, j            int
+	cap             bool
+}
+
+// understood is what a question names.
+type understood struct {
+	Entities   []knowledge.EntityView
+	Properties []knowledge.Property
+	Classes    []knowledge.Class
+	Ambiguous  []Choice
+	Notes      []string
+	Carried    bool
+	Filter     *Filter
+	Count      bool
+	Listing    bool
+	YesNo      bool
+	Keywords   []string
+	unread     []string
+}
+
+var (
+	followRe = regexp.MustCompile(`(?i)^\s*(?:and|what about|how about|then|also|same)\b|` +
+		`\b(?:it|its|it's|they|their|them|that|those|this one|the same)\b`)
+	countRe   = regexp.MustCompile(`(?i)\bhow many\b|\bnumber of\b|\bcount\b`)
+	listingRe = regexp.MustCompile(`(?i)^\s*(?:list|show|name)\b|\b(?:are there|do we have|exist)\b`)
+	yesnoRe   = regexp.MustCompile(`(?i)^\s*(?:does|do|did|is|are|was|were|has|have|had)\b`)
+)
+
+// understand reads what a question names, spans are the stretches already read as times.
+func (lx *lexicon) understand(question string, spans [][2]int, ctxEnts, ctxProps []string) *understood {
+	u := &understood{}
+	words := lx.words(question, spans)
+	lx.names1(words, u)
+	free := make([]*word, 0, len(words))
+	for _, w := range words {
+		if w.used == "" {
+			free = append(free, w)
+		}
+	}
+	lx.classesOf(free, u)
+	props := lx.propsOf(free)
+	if len(u.Entities) == 0 && len(u.Ambiguous) == 0 {
+		lx.partial(free, u)
+	}
+	if len(u.Entities) == 0 && len(u.Ambiguous) == 0 && followRe.MatchString(question) {
+		lx.carry(u, ctxEnts)
+	}
+	u.Entities = dedupe(u.Entities)
+	props = lx.impliedProps(props, u, ctxProps)
+	u.Properties = topProps(props)
+	u.Filter = filterOf(question)
+	u.Count, u.Listing, u.YesNo = countRe.MatchString(question), listingRe.MatchString(question),
+		yesnoRe.MatchString(question)
+	for _, w := range free {
+		if !stopWords[w.n] && utf8.RuneCountInString(w.n) > 2 {
+			u.Keywords = append(u.Keywords, w.n)
+		}
+	}
+	u.unread = lx.unreadIn(question, free)
+	u.Entities, u.Classes = u.Entities[:min(3, len(u.Entities))], u.Classes[:min(3, len(u.Classes))]
+	return u
+}
+
+// carry takes over the first two entities of the answer before, for a question that goes on from there.
+func (lx *lexicon) carry(u *understood, before []string) {
+	for _, id := range before {
+		if e, ok := lx.ents[id]; ok && len(u.Entities) < 2 {
+			u.Entities = append(u.Entities, e)
+		}
+	}
+	u.Carried = len(u.Entities) > 0
+}
+
+// unreadIn are the stems of the words of a question that name nothing the graph knows and are no small words: not a
+// name, a class, a property, a time or a numeric condition.
+func (lx *lexicon) unreadIn(question string, free []*word) []string {
+	cond := cmpRe.FindStringIndex(question)
+	var out []string
+	for _, w := range free {
+		read := w.used != "" || stopWords[w.n] || lx.vocab[w.s] || (cond != nil && cond[0] <= w.i && w.i < cond[1])
+		if !read {
+			out = append(out, w.s)
+		}
+	}
+	return out
+}
+
+// words splits a question into words, marking those inside a time expression.
+func (lx *lexicon) words(question string, spans [][2]int) []*word {
+	var out []*word
+	for _, ix := range askWordRe.FindAllStringIndex(question, -1) {
+		raw := question[ix[0]:ix[1]]
+		w := &word{raw: raw, n: norm(raw), i: ix[0], j: ix[1]}
+		for _, sp := range spans {
+			if sp[0] <= w.i && w.i < sp[1] {
+				w.used = "time"
+			}
+		}
+		w.s = stem(w.n)
+		w.cap = isUpper(raw) && w.i > 0
+		out = append(out, w)
+	}
+	return out
+}
+
+// isUpper tells whether a word starts with a capital letter.
+func isUpper(raw string) bool {
+	r, _ := utf8.DecodeRuneInString(raw)
+	return unicode.IsUpper(r)
+}
+
+// names1 finds the longest runs of words that are a name or an alias.
+func (lx *lexicon) names1(words []*word, u *understood) {
+	for n := min(lx.longest, len(words)); n >= 1; n-- {
+		for k := 0; k+n <= len(words); k++ {
+			win := words[k : k+n]
+			if anyUsed(win) {
+				continue
+			}
+			ks := make([]string, n)
+			for i, w := range win {
+				ks[i] = w.n
+			}
+			ids := lx.names[keyStr(ks)]
+			if len(ids) == 0 {
+				continue
+			}
+			ids = lx.called(ids, strings.Join(ks, " "))
+			if n == 1 && (stopWords[ks[0]] || utf8.RuneCountInString(ks[0]) < 3 ||
+				(lx.vocab[win[0].s] && !isUpper(win[0].raw))) {
+				continue
+			}
+			raws := make([]string, n)
+			for i, w := range win {
+				w.used, raws[i] = "entity", w.raw
+			}
+			if len(ids) == 1 {
+				u.Entities = append(u.Entities, lx.ents[ids[0]])
+				continue
+			}
+			opts := []knowledge.EntityView{}
+			for _, id := range ids[:min(6, len(ids))] {
+				opts = append(opts, lx.ents[id])
+			}
+			u.several(strings.Join(raws, " "), opts)
+		}
+	}
+}
+
+// several reads a name that could mean several things. The person asking picks one, unless all have the same name: a
+// choice between them would say nothing, so the answer is about all of them.
+func (u *understood) several(text string, opts []knowledge.EntityView) {
+	name := textutil.NormName(opts[0].Name)
+	if slices.ContainsFunc(opts, func(e knowledge.EntityView) bool { return textutil.NormName(e.Name) != name }) {
+		u.Ambiguous = append(u.Ambiguous, Choice{Text: text, Options: opts})
+		return
+	}
+	u.Entities = append(u.Entities, opts...)
+	u.Notes = append(u.Notes, "Several things on record are called "+opts[0].Name+". This may mix them.")
+}
+
+// called picks, of several entities that a name may mean, the ones with exactly this name when there are any, and else
+// those whose own name it is: "Ann" is the person called so, not "Ann's", and "Ann's family" is the family, not a trip
+// that also goes by that name.
+func (lx *lexicon) called(ids []string, name string) []string {
+	exact := func(id string) bool {
+		return strings.Join(strings.Fields(textutil.Fold(lx.ents[id].Name)), " ") == name
+	}
+	own := func(id string) bool {
+		n := lx.ents[id].Name
+		return !strings.HasSuffix(n, "'s") && !strings.HasSuffix(n, "’s") && strings.Join(key(n), " ") == name
+	}
+	for _, fits := range []func(string) bool{exact, own} {
+		if got := slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return !fits(id) }); len(got) > 0 {
+			return got
+		}
+	}
+	return ids
+}
+
+// anyUsed tells whether any word of a window is already read.
+func anyUsed(ws []*word) bool {
+	for _, w := range ws {
+		if w.used != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// classesOf finds the classes the free words name, in the order of the question.
+func (lx *lexicon) classesOf(free []*word, u *understood) {
+	stems := make([]string, len(free))
+	for i, w := range free {
+		stems[i] = w.s
+	}
+	at := map[string]int{}
+	for _, c := range lx.classes {
+		if k := firstOf(c.forms, stems); k >= 0 {
+			at[c.c.ID] = k
+			u.Classes = append(u.Classes, c.c)
+		}
+	}
+	slices.SortStableFunc(u.Classes, func(a, b knowledge.Class) int { return at[a.ID] - at[b.ID] })
+}
+
+// firstOf is where the first of the forms begins among the words, -1 when none is there.
+func firstOf(forms [][]string, stems []string) int {
+	for k := range stems {
+		for _, f := range forms {
+			if len(f) > 0 && k+len(f) <= len(stems) && slices.Equal(stems[k:k+len(f)], f) {
+				return k
+			}
+		}
+	}
+	return -1
+}
+
+// scored is a property and how well the question names it.
+type scored struct {
+	sc float64
+	p  knowledge.Property
+}
+
+// propsOf scores the properties by the share of their words in the question.
+func (lx *lexicon) propsOf(free []*word) []scored {
+	sset := map[string]bool{}
+	for _, w := range free {
+		if !stopWords[w.n] {
+			sset[w.s] = true
+		}
+	}
+	var out []scored
+	for _, p := range lx.props {
+		best := 0.0
+		for _, f := range p.forms {
+			got := 0
+			for _, t := range f {
+				if sset[t] {
+					got++
+				}
+			}
+			if got > 0 {
+				best = max(best, float64(got)/float64(len(f))+0.05*float64(got))
+			}
+		}
+		if best >= 0.5 {
+			out = append(out, scored{best, p.p})
+		}
+	}
+	return out
+}
+
+// partial reads a name given in part ("Juniper") or with a typo ("Junipr Retail") by its words.
+func (lx *lexicon) partial(free []*word, u *understood) {
+	cs := lx.coulds(free)
+	if len(cs) == 0 {
+		return
+	}
+	ids := maps.Clone(cs[0].ids)
+	for _, c := range cs[1:] {
+		for id := range ids {
+			if !c.ids[id] {
+				delete(ids, id)
+			}
+		}
+	}
+	if len(ids) == 0 {
+		ids = cs[0].ids
+	}
+	var raws []string
+	fuzzy := false
+	for _, c := range cs {
+		if basic.Overlap(c.ids, ids) {
+			c.w.used = "entity"
+			raws = append(raws, c.w.raw)
+			fuzzy = fuzzy || c.fuzzy
+		}
+	}
+	text := strings.Join(raws, " ")
+	lx.readPartial(u, ids, text, fuzzy)
+}
+
+// could is a word that may be part of a name, the entities it may name and whether it was read through a typo.
+type could struct {
+	w     *word
+	ids   map[string]bool
+	fuzzy bool
+}
+
+// coulds are the free words that may be part of a name. A word with a digit is never a typo: INC-12197 is another
+// incident than INC-12987.
+func (lx *lexicon) coulds(free []*word) []could {
+	var cs []could
+	for _, w := range free {
+		if stopWords[w.n] || utf8.RuneCountInString(w.n) < 4 || lx.vocab[w.s] {
+			continue
+		}
+		ids, fuzzy := maps.Clone(lx.byToken[w.n]), false
+		if len(ids) == 0 && (w.cap || utf8.RuneCountInString(w.n) > 5) && !strings.ContainsFunc(w.n, unicode.IsDigit) {
+			if c, ok := textutil.Closest(w.n, lx.tokens, 0.82); ok {
+				ids, fuzzy = maps.Clone(lx.byToken[c]), true
+			}
+		}
+		if len(ids) > 0 {
+			cs = append(cs, could{w, ids, fuzzy})
+		}
+	}
+	return cs
+}
+
+// readPartial records what a partial name was read as.
+func (lx *lexicon) readPartial(u *understood, ids map[string]bool, text string, fuzzy bool) {
+	list := make([]string, 0, len(ids))
+	for id := range ids {
+		list = append(list, id)
+	}
+	sort.Slice(list, func(i, j int) bool {
+		if a, b := lx.ents[list[i]].Name, lx.ents[list[j]].Name; a != b {
+			return a < b
+		}
+		return list[i] < list[j]
+	})
+	switch {
+	case len(list) == 1:
+		e := lx.ents[list[0]]
+		u.Entities = append(u.Entities, e)
+		if fuzzy || keyStr(key(text)) != keyStr(key(e.Name)) {
+			u.Notes = append(u.Notes, "Read “"+text+"” as "+e.Name+".")
+		}
+	case len(list) <= 6:
+		opts := []knowledge.EntityView{}
+		for _, id := range list {
+			opts = append(opts, lx.ents[id])
+		}
+		u.several(text, opts)
+	}
+}
+
+// dedupe keeps the first of each entity.
+func dedupe(es []knowledge.EntityView) []knowledge.EntityView {
+	seen := map[string]bool{}
+	return slices.DeleteFunc(es, func(e knowledge.EntityView) bool {
+		again := seen[e.ID]
+		seen[e.ID] = true
+		return again
+	})
+}
+
+// impliedProps adds the properties a class word implies for a named entity ("which plan is Acme on"), or the
+// previous answer's properties for a follow-up.
+func (lx *lexicon) impliedProps(props []scored, u *understood, ctxProps []string) []scored {
+	o := lx.O
+	if len(props) == 0 && len(u.Entities) > 0 && len(u.Classes) > 0 {
+		for _, p := range o.ActiveProperties("object") {
+			for _, e := range u.Entities {
+				for _, c := range u.Classes {
+					if links(o, p, e.ClassID, c.ID) {
+						props = append(props, scored{0.6, p})
+					}
+				}
+			}
+		}
+	}
+	if len(props) == 0 && u.Carried && len(ctxProps) > 0 && len(u.Classes) == 0 {
+		for _, id := range ctxProps {
+			if p, ok := o.Property(id); ok {
+				props = append(props, scored{0.5, p})
+			}
+		}
+	}
+	return props
+}
+
+// links tells whether a property links an entity's class to a named class, either way round.
+func links(o *search.Schema, p knowledge.Property, ec, cc string) bool {
+	return (o.IsA(ec, p.Domain) && (o.IsA(cc, p.Range) || o.IsA(p.Range, cc))) ||
+		(o.IsA(ec, p.Range) && (o.IsA(cc, p.Domain) || o.IsA(p.Domain, cc)))
+}
+
+// topProps keeps the best-named properties, at most three.
+func topProps(props []scored) []knowledge.Property {
+	sort.SliceStable(props, func(i, j int) bool { return props[i].sc > props[j].sc })
+	var out []knowledge.Property
+	if len(props) == 0 {
+		return nil
+	}
+	top, seen := props[0].sc, map[string]bool{}
+	for _, x := range props {
+		if x.sc >= top-0.26 && !seen[x.p.ID] && len(out) < 3 {
+			seen[x.p.ID] = true
+			out = append(out, x.p)
+		}
+	}
+	return out
+}
+
+// filterOf reads a numeric condition ("more than 500").
+func filterOf(question string) *Filter {
+	mm := cmpRe.FindStringSubmatch(question)
+	if mm == nil {
+		return nil
+	}
+	n, _ := strconv.ParseFloat(strings.ReplaceAll(mm[2], ",", ""), 64)
+	switch strings.ToLower(mm[3]) {
+	case "k":
+		n *= 1e3
+	case "m":
+		n *= 1e6
+	}
+	op := map[string]string{"more than": ">", "over": ">", "above": ">", "greater than": ">", "at least": ">=",
+		"less than": "<", "under": "<", "below": "<", "fewer than": "<", "at most": "<=",
+		"exactly": "=="}[strings.ToLower(mm[1])]
+	return &Filter{Op: op, N: n, Label: strings.ToLower(mm[1]) + " " + mm[2] + mm[3]}
+}
+
+// Words: stemming and keys for matching names in a question, dates as the answer writes them, and one fact as a
+// sentence.
+
+// Fact is a fact with its evidence, as search reads it.
+type Fact = knowledge.Cited
+
+var stopWords = func() map[string]bool {
+	m := map[string]bool{}
+	for w := range strings.FieldsSeq(`a an the of to in on at by for from with about and or is are was were be been
+being do does did has have had will would can could should it its this that these those there here what which who
+whom whose when where why how many much any all some tell me show give list find us we you i our your their his her
+they them as so if than then also please per vs not no yes get got know known knew believe believed think thought say
+said did does into over under up down out off again ever still just only kind sort thing things something anything
+record recorded graph knowledge base system data fact facts currently now today time during since before after until
+between last next past previous ago same day week month quarter year change changed changes history happened happen
+look looked like have having am s t`) {
+		m[w] = true
+	}
+	return m
+}()
+
+var irregular = map[string]string{"used": "use", "using": "use", "uses": "use", "ran": "run", "paid": "pay",
+	"pays": "pay", "people": "person", "has": "have", "had": "have", "owned": "own", "costs": "price", "cost": "price",
+	"located": "locat", "location": "locat", "based": "locat", "employer": "work", "employed": "work",
+	"subscription": "subscrib", "seats": "seat", "users": "seat", "licences": "seat", "licenses": "seat",
+	"tier": "plan", "package": "plan"}
+
+var (
+	askWordRe = regexp.MustCompile(`[\p{L}\p{Nd}][\p{L}\p{M}\p{Nd}&.\-]*(?:'[a-z]+)?`)
+	normRe    = regexp.MustCompile(`'s$|[.\-&]+$`)
+	cmpRe     = regexp.MustCompile(`(?i)\b(more than|over|above|greater than|at least|less than|under|below|` +
+		`fewer than|at most|exactly)\s+\$?(\d[\d,.]*)\s*(k|m)?\b`)
+	numRe = regexp.MustCompile(`-?\d[\d,]*\.?\d*`)
+)
+
+// stem reduces a word to the stem names are matched on.
+func stem(w string) string {
+	w = strings.ToLower(w)
+	if s, ok := irregular[w]; ok {
+		return s
+	}
+	w = plural(w)
+	if strings.HasSuffix(w, "ing") && len(w) > 5 {
+		w = w[:len(w)-3]
+	} else if strings.HasSuffix(w, "ed") && len(w) > 4 {
+		w = w[:len(w)-2]
+	}
+	if strings.HasSuffix(w, "e") && len(w) > 4 {
+		w = w[:len(w)-1]
+	}
+	if s, ok := irregular[w]; ok {
+		return s
+	}
+	return w
+}
+
+// plural takes the plural ending off a word.
+func plural(w string) string {
+	switch {
+	case strings.HasSuffix(w, "ies") && len(w) > 4:
+		return w[:len(w)-3] + "y"
+	case strings.HasSuffix(w, "sses"):
+		return w[:len(w)-2]
+	case strings.HasSuffix(w, "s") && !strings.HasSuffix(w, "ss") && !strings.HasSuffix(w, "us") &&
+		!strings.HasSuffix(w, "is") && len(w) > 3:
+		return w[:len(w)-1]
+	}
+	return w
+}
+
+// norm is a folded word without a possessive or trailing punctuation.
+func norm(w string) string {
+	return normRe.ReplaceAllString(textutil.Fold(w), "")
+}
+
+// key is the words of a text as names are matched.
+func key(text string) []string {
+	ms := askWordRe.FindAllString(text, -1)
+	out := make([]string, len(ms))
+	for i, m := range ms {
+		out[i] = norm(m)
+	}
+	return out
+}
+
+// keyStr joins a key into one map key.
+func keyStr(k []string) string {
+	return strings.Join(k, "\x00")
+}
+
+// nice writes a date as 1 Mar 2026, what is not a date stays as it is.
+func nice(d string) string {
+	if d == "" {
+		return ""
+	}
+	if len(d) < 10 {
+		return d
+	}
+	x, err := time.Parse("2006-01-02", d[:10])
+	if err != nil {
+		return d
+	}
+	return fmtDay(x)
+}
+
+// moment writes an instant as a day when it is the last minute of one, else as 1 Mar 2026 09:00 UTC.
+func moment(t string) string {
+	if t == "" {
+		return ""
+	}
+	x, err := parseInstant(t)
+	if err != nil {
+		return nice(t)
+	}
+	if x.Hour() == 23 && x.Minute() == 59 {
+		return nice(t)
+	}
+	return fmt.Sprintf("%s %02d:%02d UTC", nice(t), x.Hour(), x.Minute())
+}
+
+// parseInstant reads an ISO instant or day.
+func parseInstant(t string) (time.Time, error) {
+	t = strings.Replace(t, "Z", "+00:00", 1)
+	for _, l := range []string{"2006-01-02T15:04:05.999999999-07:00", "2006-01-02T15:04:05.999999999",
+		"2006-01-02T15:04-07:00", "2006-01-02"} {
+		if x, err := time.Parse(l, t); err == nil {
+			return x, nil
+		}
+	}
+	return time.Time{}, fmt.Errorf("not a time: %q", t)
+}
+
+// periodOf is a valid interval in words.
+func periodOf(from, to basic.Text) string {
+	switch {
+	case from != "" && to != "":
+		return "from " + nice(string(from)) + " until " + nice(string(to))
+	case from != "":
+		return "since " + nice(string(from))
+	case to != "":
+		return "until " + nice(string(to))
+	}
+	return ""
+}
+
+// tailOf is ", <period>" when there is one.
+func tailOf(from, to basic.Text) string {
+	if p := periodOf(from, to); p != "" {
+		return ", " + p
+	}
+	return ""
+}
+
+// period is a fact's valid interval in words.
+func period(f Fact) string {
+	return periodOf(f.ValidFrom, f.ValidTo)
+}
+
+// periodTail is ", <period>" when a fact has one.
+func periodTail(f Fact) string {
+	return tailOf(f.ValidFrom, f.ValidTo)
+}
+
+// m reads a map.
+func m(v any) map[string]any {
+	x, _ := v.(map[string]any)
+	return x
+}
+
+// value is the object's name or the value of a fact, as text.
+func value(f Fact) string {
+	return docs.Text(f.Says())
+}
+
+// num reads the first number in a text.
+func num(v string) (float64, bool) {
+	x := numRe.FindString(v)
+	if x == "" {
+		return 0, false
+	}
+	f, err := strconv.ParseFloat(strings.ReplaceAll(x, ",", ""), 64)
+	return f, err == nil
+}
+
+// verb splits a property label that reads as a verb in the third person ("subscribes to") into its base and the
+// rest ("subscribe", "to").
+func verb(label string) (string, string, bool) {
+	first, rest, _ := strings.Cut(label, " ")
+	if strings.HasSuffix(first, "s") && !strings.HasSuffix(first, "ss") && len(first) > 3 && first != "status" &&
+		first != "address" && first != "business" {
+		if strings.HasSuffix(first, "ies") {
+			return first[:len(first)-3] + "y", rest, true
+		}
+		return first[:len(first)-1], rest, true
+	}
+	return "", "", false
+}
+
+// stance is a fact's assertion status, asserted when unset.
+func stance(f Fact) string {
+	return orStr(f.AssertionStatus, "asserted")
+}
+
+// sentence is one fact as a sentence, with its subject and value in bold.
+func sentence(f Fact, past bool) string {
+	sb := orStr(f.SubjectName(), "Something")
+	p, v := f.Property.Label, value(f)
+	is, does := "is", "does"
+	if past {
+		is, does = "was", "did"
+	}
+	var core, neg string
+	if f.Property.Kind == "data" {
+		core = fmt.Sprintf("**%s**'s %s %s **%s**", sb, p, is, v)
+		neg = fmt.Sprintf("**%s**'s %s %s not **%s**", sb, p, is, v)
+	} else {
+		core = fmt.Sprintf("**%s** %s **%s**", sb, p, v)
+		if base, rest, ok := verb(p); ok {
+			neg = strings.ReplaceAll(fmt.Sprintf("**%s** %s not %s %s **%s**", sb, does, base, rest, v), "  ", " ")
+		} else {
+			neg = fmt.Sprintf("It is not the case that **%s** %s **%s**", sb, p, v)
+		}
+	}
+	switch st := stance(f); st {
+	case "negated":
+		return neg
+	case "asserted":
+		return core
+	default:
+		return fmt.Sprintf("%s (%s, not stated as fact)", core, st)
+	}
+}
+
+// factWords are the stems of a fact's subject, property and value.
+func factWords(f Fact) map[string]bool {
+	out := map[string]bool{}
+	for _, t := range key(f.SubjectName() + " " + f.Property.Label + " " + value(f)) {
+		out[stem(t)] = true
+	}
+	return out
+}
+
+// Optional: a model writes the sentences of an answer from the numbered facts only. It is used when the settings
+// (ask.writer = model) or the request (mode model) ask for it and the answer step may call a model. An answer
+// that cites a number it was not given is thrown away and the rules answer stands.
+
+// longestAnswer is the most tokens the model may use, its thinking included.
+const longestAnswer = 6000
+
+// recipe is the search recipe ask retrieves with.
+func (r *run) recipe() string {
+	if r.req.Recipe != "" {
+		return r.req.Recipe
+	}
+	if v := kset.Effective(r.ctx).GetAsk().GetRecipe(); v != "" {
+		return v
+	}
+	return "ask"
+}
+
+// wantsModel tells whether a model should write this answer: asked for by the request or the settings.
+func (r *run) wantsModel() bool {
+	switch r.req.Mode {
+	case "model", "claude":
+		return true
+	case "rules":
+		return false
+	}
+	return kset.Effective(r.ctx).GetAsk().GetWriter() == "model"
+}
+
+// writes tells whether a model words this answer in one go: it is asked for, and there is one.
+func (r *run) writes() bool {
+	return !r.req.Reflect && r.wantsModel() && r.a.Gen != nil && kset.LLMOn(r.ctx, "answer")
+}
+
+// answerSchema is the structured output of the model writer.
+func answerSchema() *structpb.Struct {
+	st, _ := structpb.NewStruct(map[string]any{"type": "object", "additionalProperties": false,
+		"required": []any{"statements", "enough", "look_for"},
+		"properties": map[string]any{"statements": map[string]any{"type": "array", "items": map[string]any{
+			"type": "object", "additionalProperties": false, "required": []any{"text", "sources", "absent"},
+			"properties": map[string]any{"text": map[string]any{"type": "string"},
+				"absent":  map[string]any{"type": "boolean"},
+				"sources": map[string]any{"type": "array", "items": map[string]any{"type": "integer"}}}}},
+			"enough":   map[string]any{"type": "boolean"},
+			"look_for": map[string]any{"type": "array", "items": map[string]any{"type": "string"}}}})
+	return st
+}
+
+// told puts the statements a model gave into the draft, each with the numbers of its sources behind it. One that names
+// no source and does not say that something is absent is left out. When no statement is left, the draft keeps all of
+// them, so that the model can be shown what it wrote.
+func (d *draft) told(statements []*structpb.Value) {
+	var kept, all []Statement
+	for _, v := range statements {
+		f := v.GetStructValue().GetFields()
+		text, nums := takeMarks(f["text"].GetStringValue())
+		if text == "" {
+			continue
+		}
+		for _, n := range f["sources"].GetListValue().GetValues() {
+			nums = append(nums, int(n.GetNumberValue()))
+		}
+		x, absent := Statement{Text: text, Sources: unique(nums)}, f["absent"].GetBoolValue()
+		all = append(all, x)
+		if absent || len(nums) > 0 {
+			kept = append(kept, x)
+			d.absent = d.absent || absent
+		}
+	}
+	d.partly = len(kept) < len(all)
+	if len(kept) == 0 {
+		kept = all
+	}
+	var out strings.Builder
+	for i, x := range kept {
+		out.WriteString(x.inText(i > 0))
+	}
+	d.text = out.String()
+}
+
+// draft is what the model wrote.
+type draft struct {
+	text    string
+	enough  bool
+	absent  bool // a statement says that nothing in the sources speaks for something, which needs no source
+	partly  bool // a statement without a source was left out
+	lookFor []string
+	model   string
+}
+
+// rounds is how often the model may write an answer: a second time when it asked for more and more was found.
+const rounds = 2
+
+// whyRules says why no model writes: none is set up, or the settings turn it off.
+func (r *run) whyRules() string {
+	if why := kset.WhyOff(r.ctx, "answer"); why != "" && r.a.Gen != nil {
+		return why
+	}
+	return "No model is configured."
+}
+
+// rewrite replaces the rules answer with one that a model wrote from the same facts and from what a search
+// finds for the whole question, if it keeps to them. Passages can also answer what no fact does.
+func (r *run) rewrite(out *Answer) {
+	if !r.writes() {
+		out.WriterNote = r.whyRules() + " This answer was written by rules."
+		return
+	}
+	before, reads := r.cites, r.reads()
+	r.cites = before.withoutPassages()
+	ruled := len(r.cites.list)
+	e := r.newEvidence(r.writerEvidence())
+	if reads {
+		if err := r.widen(e, r.q); err != nil {
+			slog.WarnContext(r.ctx, "the search for an answer failed, it is written from what there is", "error", err)
+		}
+	}
+	d, note := draft{}, "Nothing on record fits the question as asked, so this answer was written by rules."
+	if out.Status == statusAnswered || len(r.cites.list) > ruled {
+		d, note = r.drafts(out, e)
+	}
+	d, text, used, ok := r.keepToSources(out, e, d, ruled)
+	if !ok {
+		out.WriterNote, r.cites = note, before
+		if d.model != "" && d.text == "" && !d.enough && len(r.u.Properties) == 0 {
+			r.unanswered(out, d.model)
+		}
+		return
+	}
+	out.Answer, out.Citations, out.Writer, out.Model = text, used, writerModel, d.model
+	r.cites.list, out.Status, out.Notes = used, statusAnswered, basic.OrEmpty(r.unread)
+	if !d.enough || d.partly || len(used) == 0 {
+		out.Status = statusPartial
+	}
+}
+
+// unanswered says that no source answers the question. A model read them all and found none that does, and the rules
+// did not understand what was asked, so the facts they listed are only about the same thing.
+func (r *run) unanswered(out *Answer, model string) {
+	out.Answer, out.Status, out.Writer, out.Model = "Nothing on record answers this question.", statusNone,
+		writerModel, model
+	out.WriterNote, out.Citations, out.Notes = "", []Citation{}, basic.OrEmpty(r.unread)
+	out.Compare, out.More = nil, nil
+	r.cites.list = nil
+}
+
+// drafts asks the model for an answer, and again when it asked for more, more was found, and the token budget allows
+// it. The note says why there is no answer, should the draft not do.
+func (r *run) drafts(out *Answer, e *evidence) (draft, string) {
+	var last draft
+	for i := 1; ; i++ {
+		d, err := r.a.draft(r.ctx, out, r.req, writerInput(out, e.told()))
+		switch {
+		case errors.Is(err, errSmallBudget) && i > 1:
+			return last, unfit
+		case errors.Is(err, errSmallBudget):
+			return d, "The token budget is too small for a model, so this answer was written by rules."
+		case err != nil:
+			return d, fmt.Sprintf("The model could not be used (%s), so this answer was written by rules.",
+				clip(err.Error(), 140))
+		}
+		if d.text == "" && last.text != "" {
+			return last, unfit
+		}
+		if d.enough || i == rounds || !r.reads() || !r.searchMore(e, d.lookFor) {
+			return d, unfit
+		}
+		last = d
+	}
+}
+
+// unfit says why the text of a model is not shown.
+const unfit = "The model's answer did not keep to the numbered facts, so the rules answer is shown instead."
+
+// errSmallBudget is returned when too few tokens are left for an answer.
+var errSmallBudget = errors.New("the token budget is used up")
+
+// writerEvidence is how many tokens of sources the model is given, 0 for no limit. A token budget has to hold the
+// prompt and the answer too.
+func (r *run) writerEvidence() int {
+	if r.req.Tokens == 0 {
+		return r.req.EvidenceTokens
+	}
+	left := max(1, r.req.Tokens-agentloop.Tokens(StepPrompt(r.ctx, "answer").System+r.q)-agentloop.AnswerRoom)
+	return min(left, basic.LimitOr(r.req.EvidenceTokens, left))
+}
+
+// keepToSources returns the wording of a draft with the sources it cites. A model whose draft names none, or some it
+// was not given, is asked once more.
+func (r *run) keepToSources(out *Answer, e *evidence, d draft, ruled int) (draft, string, []Citation, bool) {
+	text, used, ok := e.cited(d.text, ruled, d.absent)
+	if ok || d.text == "" {
+		return d, text, used, ok
+	}
+	again, err := r.a.draft(r.ctx, out, r.req, writerInput(out, e.told())+"\n\n"+prompts.Fill("ask/cite_again",
+		"answer", d.text))
+	if err != nil {
+		return d, "", nil, false
+	}
+	text, used, ok = e.cited(again.text, ruled, again.absent)
+	return again, text, used, ok
+}
+
+// StepPrompt is the prompt of a model step of this package, with what people say about it.
+func StepPrompt(ctx context.Context, step string) guidance.Prompt {
+	switch step {
+	case "answer":
+		return guidance.Prompt{System: guidance.Add(ctx, prompts.Fill("ask/answer", "answers",
+			guidance.Standard(ctx, guidance.Answers)), guidance.Answers), Message: prompts.Form("ask/answer_message")}
+	case reflectStep:
+		return guidance.Prompt{System: reflectSystem(ctx, guidance.Answers),
+			Message: prompts.Form("ask/reflect_message")}
+	case documentStep:
+		return guidance.Prompt{System: documentSystem(ctx), Message: prompts.Form("ask/document_message")}
+	}
+	return guidance.Prompt{}
+}
+
+// draft asks the model for an answer once, with what writerInput wrote.
+func (a *Asker) draft(ctx context.Context, out *Answer, q Request, input string) (draft, error) {
+	spec := llmgateway.Resolve(ctx, "answer", q.Models)
+	sc, _ := scope.From(ctx)
+	system, budget := StepPrompt(ctx, "answer").System, q.BudgetUSD
+	if q.RunID == "" {
+		budget = 0
+	}
+	room, ok := agentloop.Room(q.Tokens, out.InputTokens+out.OutputTokens+agentloop.Tokens(system+input),
+		longestAnswer)
+	if !ok {
+		return draft{}, errSmallBudget
+	}
+	req := &gatewayv1.GenerateRequest{Context: &gatewayv1.CallContext{Step: "answer",
+		RunId: q.RunID, BudgetUsd: budget,
+		Scope: &commonv1.Scope{Tenant: sc.Tenant, Namespace: sc.Namespace}}, Model: spec, System: system,
+		Messages: []*gatewayv1.Message{{Role: "user", Content: []*gatewayv1.ContentPart{
+			{Part: &gatewayv1.ContentPart_Text{Text: input}}}}},
+		OutputSchema: answerSchema(), MaxTokens: room}
+	resp, err := a.Gen.Generate(ctx, req)
+	if err != nil {
+		return draft{}, err
+	}
+	u := resp.GetUsage()
+	out.CostUSD += u.GetCostUsd()
+	out.Rounds++
+	out.InputTokens += int(u.GetInputTokens() + u.GetCacheReadTokens() + u.GetCacheWriteTokens())
+	out.OutputTokens += int(u.GetOutputTokens())
+	fields := resp.GetStructured().GetFields()
+	statements := fields["statements"].GetListValue().GetValues()
+	d := draft{enough: true, model: orStr(resp.GetModel(), spec.GetModel())}
+	d.told(statements)
+	if e, set := fields["enough"]; set {
+		d.enough = e.GetBoolValue()
+	}
+	for _, x := range fields["look_for"].GetListValue().GetValues() {
+		d.lookFor = append(d.lookFor, x.GetStringValue())
+	}
+	return d, nil
+}
+
+// writerInput is the question, its scope and the numbered sources.
+func writerInput(out *Answer, rows string) string {
+	it := out.Interpretation
+	scopeLine := fmt.Sprintf("world: %s; knowledge: %s", it.Valid.Label, it.Known.Label)
+	return prompts.Fill("ask/answer_message", "question", out.Question, "today", nice(out.today), "scope", scopeLine,
+		"status", out.Status, "sources", rows)
+}
+
+// factRow is one numbered fact for the model writer. A denied fact that has a sentence is told by it alone: it
+// holds the "not" already, and a mark beside it would read as a denial of the denial.
+func factRow(c Citation) string {
+	end := "and still holds"
+	if c.ValidTo != "" {
+		end = "until " + nice(string(c.ValidTo))
+	}
+	span := fmt.Sprintf("held from %s %s", orStr(begun(c), "an unknown start"), end)
+	if c.sourceDay {
+		span = fmt.Sprintf("said on %s, no source says since when, %s", nice(string(c.ValidFrom)), end)
+	}
+	var quotes []string
+	for _, q := range c.Evidence[:min(2, len(c.Evidence))] {
+		quotes = append(quotes, fmt.Sprintf("“%s” (%s)", q.Quote, string(q.DocTitle)))
+	}
+	subject := "?"
+	if c.Subject != nil {
+		subject = c.Subject.Name
+	}
+	tag := ""
+	if tags := factTags(c); len(tags) > 0 {
+		tag = " | " + strings.Join(tags, ", ")
+	}
+	told := ""
+	if c.sentence != "" {
+		told = "\n    " + c.sentence
+	}
+	if c.sentence != "" && c.Stance == "negated" {
+		return fmt.Sprintf("[%d] %s | %s%s%s\n    quotes: %s", c.N, subject, span, tag, told,
+			orStr(strings.Join(quotes, " / "), "none"))
+	}
+	return fmt.Sprintf("[%d] %s | %s | %s | %s%s%s\n    quotes: %s", c.N, subject, c.Property.Label, c.Value, span, tag,
+		told, orStr(strings.Join(quotes, " / "), "none"))
+}
+
+// begun is the day a fact began, with the words of its source when they were counted from the day it speaks from. A
+// week or a month stands for its first day, and the words tell that it was not that very day.
+func begun(c Citation) string {
+	from := nice(string(c.ValidFrom))
+	if from != "" && knowledge.SpokenStart(c.timeSaid, string(c.ValidFrom)) != "" {
+		from += fmt.Sprintf(" (told as “%s”)", c.timeSaid)
+	}
+	return from
+}
+
+// noteRow is a fact as a note under the passage it was read from: the sentence first, then how it was read. The day is
+// only given when the source states one, since the day of the passage stands above.
+func noteRow(c Citation) string {
+	subject, when := "?", ""
+	if c.Subject != nil {
+		subject = c.Subject.Name
+	}
+	if !c.sourceDay && c.ValidFrom != "" {
+		when = " | from " + begun(c)
+	}
+	tag := ""
+	if tags := factTags(c); len(tags) > 0 {
+		tag = " | " + strings.Join(tags, ", ")
+	}
+	if c.sentence != "" {
+		return fmt.Sprintf("    [%d] read from it: %s “%s”%s%s", c.N, c.sentence, c.Evidence[0].Quote, when, tag)
+	}
+	return fmt.Sprintf("    [%d] read from it: “%s” as %s | %s | %s%s%s", c.N, c.Evidence[0].Quote, subject,
+		c.Property.Label, c.Value, when, tag)
+}
+
+// stanceTags tell a model that a source does not state the fact.
+var stanceTags = map[string]string{
+	"negated":      "denied, the source says that this is not so",
+	"hypothetical": "a plan or a possibility when it was said, its quote tells how firm",
+	"requested":    "asked for, no source says that it was done",
+}
+
+// factTags says what the writer must know about a fact beyond its words.
+func factTags(c Citation) []string {
+	var tags []string
+	if c.Role == "today" {
+		tags = append(tags, "today")
+	}
+	if c.Role == "context" {
+		tags = append(tags, "nearest on record, outside the scope asked")
+	}
+	if t := stanceTags[c.Stance]; t != "" && (c.Stance != "negated" || c.sentence == "") {
+		tags = append(tags, t)
+	}
+	if c.State == "pending" && !c.unusual {
+		tags = append(tags, "held for review")
+	}
+	if reviewed(c.Review) {
+		tags = append(tags, "reviewed by a person: "+strings.ToLower(c.Review))
+	}
+	return tags
+}
+
+// Live documents as a source. A section that argus wrote from facts and passages is good to start from, so Reflect
+// reads the ones that fit the question first. It is no source of its own: every statement counts only when the answer
+// may use everything the statement rests on, and a section that is out of date is left to its sources.
+
+const (
+	mostSections = 3    // how many sections one answer starts from
+	sectionChars = 1600 // the most text of one of them
+	halfOfWords  = 0.5  // how many words of a question that names nothing have to be in a section
+)
+
+// Documents lists the sections of the live documents of the context's scope that are about today and not out of date,
+// or those that there were at a moment of knowledge.
+type Documents interface {
+	Sections(ctx context.Context, knownAt string) ([]WrittenSection, error)
+}
+
+// WrittenSection is a section of a live document.
+type WrittenSection struct {
+	ID    string // of the document and the section, with a slash between
+	Name  string // of the document, with the section's title
+	Lines []WrittenLine
+	Own   bool // a person worded it
+}
+
+// WrittenLine is a statement with what it rests on.
+type WrittenLine struct {
+	Text  string
+	Facts []string
+	Other bool // it rests on something besides facts too
+}
+
+// written finds the sections that fit the question best.
+func (r *run) written() ([]Citation, error) {
+	if r.a.Docs == nil || r.wall() != "" {
+		return nil, nil
+	}
+	all, err := r.a.Docs.Sections(r.ctx, r.tx)
+	if err != nil {
+		return nil, err
+	}
+	fit := map[string]float64{}
+	all = slices.DeleteFunc(all, func(x WrittenSection) bool {
+		fit[x.ID] = r.fits(x)
+		return fit[x.ID] == 0
+	})
+	slices.SortStableFunc(all, func(a, b WrittenSection) int {
+		return cmp.Or(cmp.Compare(fit[b.ID], fit[a.ID]), cmp.Compare(a.ID, b.ID))
+	})
+	var out []Citation
+	for _, x := range all {
+		c, err := r.usableLines(x)
+		if err != nil {
+			return nil, err
+		}
+		if c.Text != "" {
+			out = append(out, c)
+		}
+		if len(out) == mostSections {
+			break
+		}
+	}
+	r.rd.note(Read{"step": "documents", "found": len(out)})
+	return out, nil
+}
+
+// fits says how well a section fits the question, 0 for not at all. It has to speak of something the question names,
+// or hold half of its words when it names nothing.
+func (r *run) fits(x WrittenSection) float64 {
+	text := x.Name
+	for _, l := range x.Lines {
+		text += " " + l.Text
+	}
+	named, folded := 0.0, " "+strings.Join(textutil.Words(text), " ")+" "
+	for _, e := range r.u.Entities {
+		if strings.Contains(folded, " "+strings.Join(textutil.Words(e.Name), " ")+" ") {
+			named++
+		}
+	}
+	have := map[string]bool{}
+	for _, t := range key(text) {
+		have[stem(t)] = true
+	}
+	n := 0
+	for k := range r.kw {
+		if have[k] {
+			n++
+		}
+	}
+	share := float64(n) / float64(max(len(r.kw), 1))
+	if named == 0 && (len(r.u.Entities) > 0 || share < halfOfWords) {
+		return 0
+	}
+	return named + share
+}
+
+// usableLines is a section as a source, with the statements that rest on nothing the options rule out.
+func (r *run) usableLines(x WrittenSection) (Citation, error) {
+	c := Citation{Kind: kindDocument, Role: "context", ID: x.ID, Reason: x.Name}
+	var ids []string
+	for _, l := range x.Lines {
+		ids = append(ids, l.Facts...)
+	}
+	facts, may, err := r.allowed(ids)
+	if err != nil {
+		return c, err
+	}
+	narrow := !yes(r.req.Passages, true) || r.req.ReviewedOnly || r.req.MinConfidence > 0
+	var text []string
+	size := 0
+	for _, l := range x.Lines {
+		if narrow && (l.Other || len(l.Facts) == 0 && !x.Own) ||
+			slices.ContainsFunc(l.Facts, func(id string) bool { return !may[id] }) {
+			continue
+		}
+		if size += len(l.Text); size > sectionChars && len(text) > 0 {
+			break
+		}
+		text = append(text, l.Text)
+	}
+	c.Text = strings.Join(text, " ")
+	c.Evidence, c.EvidenceCount = quotesOf(facts)
+	return c, nil
+}

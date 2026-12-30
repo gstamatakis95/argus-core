@@ -13,7 +13,9 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"google.golang.org/protobuf/proto"
 
@@ -21,14 +23,18 @@ import (
 	settingsv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/settings/v1"
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/taxonomies/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/core"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/documents/taxonomies"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/algo"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/config"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/dbtest"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/llmgateway"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/taxonomies"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
 // sorts calls TaxonomiesService, reads the answer into out and returns the status.
@@ -102,8 +108,9 @@ func (l client) letters(about string, from, n int) []string {
 	ids := make([]string, n)
 	for i := range ids {
 		var d map[string]any
-		raw := l.do(201, "POST", "/documents", nil, map[string]any{"format": "text", "content": letter(about, from+i),
-			"ref": fmt.Sprintf("%s-%d", about, from+i)})
+		raw := l.do(200, "IngestService/PutDocument",
+			map[string]any{"format": "text", "content": letter(about, from+i),
+				"ref": fmt.Sprintf("%s-%d", about, from+i)})
 		if err := json.Unmarshal(raw, &d); err != nil {
 			l.t.Fatal(err)
 		}
@@ -177,7 +184,7 @@ func TestTaxonomyFromDocuments(t *testing.T) {
 	l.sorted("ListChanges", fmt.Sprintf(`{"taxonomyId":%q}`, tax.Id), done)
 	l.want(len(done.Changes) == 2 && done.Changes[0].Author.Id == "argus" && done.Changes[0].Reason != "", "%v", done)
 
-	l.do(200, "DELETE", "/documents/"+more[0], map[string]string{"by": "dana"}, nil)
+	l.do(200, "SourcesService/DeleteSource", map[string]any{"id": more[0]})
 	l.sorted("GetDocumentSubjects", fmt.Sprintf(`{"documentId":%q}`, more[0]), of)
 	l.want(l.on(l.taxonomy(tax.Id), "refund").Documents == 19, "a deleted document is still filed")
 }
@@ -545,4 +552,609 @@ func TestTaxonomyPictures(t *testing.T) {
 		now)
 	l.sorted("UndoChange", fmt.Sprintf(`{"id":%q,"author":{"id":"dana"}}`, done.ChangeId), &pb.UndoChangeResponse{})
 	l.want(l.on(l.taxonomy(tax.Id), "refund").Words[0].Text == word, "the word is not back")
+}
+
+// A test that swaps the algorithms of taxonomies for ones that work in another way than those that come with argus: one
+// that starts from a list it knows and goes down, one that learns from filed documents, and one that moves subjects.
+
+// init adds the algorithms of this test to the stages.
+func init() {
+	algo.Register(taxonomies.Builders, "listed", "Goes down a list it knows.", struct{}{},
+		func(taxonomies.Tools, struct{}) (taxonomies.Builder, error) { return listed{}, nil })
+	algo.Register(taxonomies.Filers, "votes", "Learns which words documents under a subject have.", votes{Least: 3},
+		func(_ taxonomies.Tools, v votes) (taxonomies.Filer, error) { return &v, nil })
+	algo.Register(taxonomies.Keepers, "mover", "Puts a subject under another.", struct{}{},
+		func(taxonomies.Tools, struct{}) (taxonomies.Keeper, error) { return mover{}, nil })
+}
+
+// listed is a builder that knows its subjects before it reads. It says which texts belong to the narrow ones alone, has
+// one subject that no text is about, and goes deeper than it may.
+type listed struct{}
+
+// Build answers with the list.
+func (listed) Build(_ context.Context, c *taxonomies.Corpus, _ taxonomies.Plan) ([]*taxonomies.Branch, error) {
+	about := func(word string) []int {
+		var out []int
+		for i, t := range c.Texts {
+			if strings.Contains(t.Body, word) {
+				out = append(out, i)
+			}
+		}
+		return out
+	}
+	deep := &taxonomies.Branch{Label: "Too deep", Texts: about("refund")}
+	cards := &taxonomies.Branch{Label: "Cards", Under: []*taxonomies.Branch{deep}}
+	return []*taxonomies.Branch{
+		{Label: "Money", Under: []*taxonomies.Branch{{Label: "Refunds", Under: []*taxonomies.Branch{cards}}}},
+		{Label: "Sign-in", Texts: about("password")},
+		{Label: "Shipping", Texts: about("parcel")},
+		{Label: "Plants"}}, nil
+}
+
+// votes is a filer that compares a text with every subject at once, by the words it learned from filed documents.
+type votes struct {
+	Least int `json:"least"`
+	words map[string][]string
+}
+
+// Flat says that it looks at the whole tree.
+func (*votes) Flat() bool { return true }
+
+// Learn keeps the words of the documents under each subject.
+func (*votes) Learn(ctx context.Context, _ *taxonomies.Tree, from taxonomies.Lessons) (json.RawMessage, error) {
+	out := map[string][]string{}
+	for sub, ids := range from.Filed {
+		ts, err := from.Read(ctx, ids)
+		if err != nil {
+			return nil, err
+		}
+		for _, t := range ts {
+			out[sub] = append(out[sub], strings.Fields(strings.ReplaceAll(t.Body, ".", ""))...)
+		}
+		slices.Sort(out[sub])
+		out[sub] = slices.Compact(out[sub])
+	}
+	return json.Marshal(out)
+}
+
+// Recall takes the words back.
+func (v *votes) Recall(learned json.RawMessage) error { return json.Unmarshal(learned, &v.words) }
+
+// File answers with the subject that has the most words of a text, without a quote, and with one that is not there.
+func (v *votes) File(_ context.Context, _ *taxonomies.Tree, ts []taxonomies.Text) ([][]taxonomies.Place, error) {
+	out := make([][]taxonomies.Place, len(ts))
+	for i, t := range ts {
+		best, most := "", 0
+		for sub, words := range v.words {
+			n := 0
+			for _, w := range words {
+				if strings.Contains(t.Body, w) {
+					n++
+				}
+			}
+			if n > most {
+				best, most = sub, n
+			}
+		}
+		if most >= v.Least {
+			out[i] = []taxonomies.Place{{Subject: "gone", Score: 1}, {Subject: best, Score: 0.42}}
+		}
+	}
+	return out, nil
+}
+
+// mover is a keeper with one idea: what is about parcels belongs under money.
+type mover struct{}
+
+// Look has the idea without a key, as long as the subject is at the top.
+func (mover) Look(_ context.Context, f *taxonomies.Findings) ([]taxonomies.Idea, error) {
+	at := map[string]taxonomies.Subject{}
+	for _, s := range f.Tree.Subjects {
+		at[s.Label] = s
+	}
+	if at["Shipping"].ID == "" || at["Shipping"].Parent != "" {
+		return nil, nil
+	}
+	return []taxonomies.Idea{{Kind: taxonomies.Other, Title: "Move Shipping", Reason: "It is paid for",
+		Moves: []taxonomies.Move{{Op: "move", Subject: at["Shipping"].ID, Parent: at["Money"].ID}}}}, nil
+}
+
+// picks saves which algorithms the taxonomies run.
+func (l client) picks(names map[string]string) {
+	l.t.Helper()
+	on := map[string]any{}
+	for stage, name := range names {
+		on[stage] = map[string]any{"name": name}
+	}
+	l.do(http.StatusOK, settings+"Put", map[string]any{"settings": map[string]any{"algorithms": on}})
+}
+
+// scores counts the documents under a subject that the votes placed, and checks that each has a quote.
+func (l client) scores(t *pb.Taxonomy, subject string) (int, int) {
+	l.t.Helper()
+	voted, got := 0, l.under(t, subject).Documents
+	for _, d := range got {
+		l.want(d.Quote != "" && d.By == pb.By_BY_ARGUS, "document %v", d)
+		if d.Score == 0.42 {
+			voted++
+		}
+	}
+	return voted, len(got)
+}
+
+// TestTaxonomySwapsAlgorithms runs all of the work with the other algorithms, and goes back to the standard ones.
+func TestTaxonomySwapsAlgorithms(t *testing.T) {
+	d, srv := serve(t)
+	l := client{t: t, d: d, srv: srv}
+	l.picks(map[string]string{"taxonomy_build": "listed", "taxonomy_filing": "votes", "taxonomy_upkeep": "mover"})
+	tax := l.drafted()
+	at := map[string]*pb.Subject{}
+	for _, s := range tax.Subjects {
+		at[s.Label] = s
+	}
+	l.want(len(tax.Subjects) == 6 && tax.Measures.Levels == 3 && at["Refunds"].ParentId == at["Money"].Id,
+		"tree %v", tax)
+	l.want(at["Shipping"].ParentId == at["Money"].Id, "the keeper moved nothing: %v", tax)
+	l.want(tax.Filed == 45 && at["Cards"].Documents == 15 && at["Plants"].Documents == 0, "filed %v", tax)
+	voted, all := l.scores(tax, at["Cards"].Id)
+	l.want(voted == 15 && all == 15, "%d of %d documents by what was learned", voted, all)
+
+	l.changed(tax.Id, fmt.Sprintf(`{"remove":{"id":%q}}`, at["Sign-in"].Id))
+	tax = l.taxonomy(tax.Id)
+	l.letters("refund", 100, 5)
+	tax = l.taxonomy(tax.Id)
+	voted, all = l.scores(tax, at["Cards"].Id)
+	l.want(voted == all && all >= 20, "after a change %d of %d by what was learned", voted, all)
+
+	l.picks(map[string]string{"taxonomy_filing": "words"})
+	tax = l.taxonomy(tax.Id)
+	voted, all = l.scores(tax, at["Cards"].Id)
+	l.want(voted == 0 && all == 20, "%d of %d documents are still where the other algorithm put them", voted, all)
+}
+
+// newly reads what was filed after a cursor to the end, a few documents at a time.
+func (l client) newly(id, after string) ([]taxonomies.Filed, string) {
+	l.t.Helper()
+	var out []taxonomies.Filed
+	for {
+		got, next, err := l.d.Taxonomies.FiledAfter(l.t.Context(), scope.Default, id, after, 7)
+		if err != nil {
+			l.t.Fatal(err)
+		}
+		if len(got) == 0 {
+			return out, next
+		}
+		out, after = append(out, got...), next
+	}
+}
+
+// TestTaxonomyIsFollowed reads the subjects and what is filed as another domain does, and then only what is new.
+func TestTaxonomyIsFollowed(t *testing.T) {
+	d, srv := serve(t)
+	l := client{t: t, d: d, srv: srv}
+	tax := l.drafted()
+	tree, version, err := d.Taxonomies.Tree(t.Context(), scope.Default, tax.Id)
+	l.want(err == nil && len(tree.Subjects) == 3 && len(tree.Subjects[0].Words) > 0, "tree %v %v", tree, err)
+	all, at := l.newly(tax.Id, "")
+	seen := map[string]bool{}
+	for _, f := range all {
+		l.want(!seen[f.DocID] && len(f.Places) == 1 && f.Places[0].Subject != "", "filed %v", f)
+		seen[f.DocID] = true
+	}
+	l.want(len(all) == 45, "%d documents", len(all))
+
+	doc, refunds := l.letters("garden", 0, 1)[0], l.on(tax, "refund").Id
+	l.taxonomy(tax.Id)
+	all, at = l.newly(tax.Id, at)
+	l.want(len(all) == 1 && all[0].DocID == doc && len(all[0].Places) == 0, "one that fits nowhere: %v", all)
+
+	l.sorted("PlaceDocument", fmt.Sprintf(`{"taxonomyId":%q,"documentId":%q,"subjectId":%q}`, tax.Id, doc, refunds),
+		&pb.PlaceDocumentResponse{})
+	all, at = l.newly(tax.Id, at)
+	l.want(len(all) == 1 && all[0].Places[0].Subject == refunds && all[0].Places[0].ByPerson, "by a person: %v", all)
+	all, _ = l.newly(tax.Id, at)
+	l.want(len(all) == 0, "nothing is new: %v", all)
+
+	l.changed(tax.Id, fmt.Sprintf(`{"edit":{"id":%q,"label":"Money back"}}`, refunds))
+	_, now, err := d.Taxonomies.Tree(t.Context(), scope.Default, tax.Id)
+	l.want(err == nil && now != version, "the version of a changed tree is the same")
+}
+
+// Rest (internal/rest). Changes of the tree of a taxonomy that must not break it.
+
+// TestMergesFollowEachOther merges A into B and B into C in one change. What a person decided about a document of A
+// must be under C then.
+func TestMergesFollowEachOther(t *testing.T) {
+	d, srv := serve(t)
+	l := client{t: t, d: d, srv: srv}
+	doc := l.letters("garden", 0, 1)[0]
+	lost := 0
+	for i := range 12 {
+		tax := &pb.Taxonomy{}
+		l.sorted("CreateTaxonomy", fmt.Sprintf(`{"name":"T%d","empty":true,"upkeep":"UPKEEP_OFF"}`, i), tax)
+		now := l.changed(tax.Id, `{"add":{"label":"Aaa"}},{"add":{"label":"Bbb"}},{"add":{"label":"Ccc"}}`).Taxonomy
+		id := map[string]string{}
+		for _, x := range now.Subjects {
+			id[x.Label] = x.Id
+		}
+		l.sorted("PlaceDocument", fmt.Sprintf(`{"taxonomyId":%q,"subjectId":%q,"documentId":%q}`, tax.Id, id["Aaa"],
+			doc), &pb.PlaceDocumentResponse{})
+		l.changed(tax.Id, fmt.Sprintf(`{"merge":{"ids":[%q],"into":%q}},{"merge":{"ids":[%q],"into":%q}}`, id["Aaa"],
+			id["Bbb"], id["Bbb"], id["Ccc"]))
+		got := l.taxonomy(tax.Id)
+		of := l.under(got, id["Ccc"])
+		if of.Total != 1 || of.Documents[0].By != pb.By_BY_PERSON {
+			lost++
+		}
+	}
+	if lost > 0 {
+		t.Fatalf("in %d of 12 taxonomies the document that a person filed is not under the merged subject", lost)
+	}
+}
+
+// TestUndoRefusesTwoOfOneName renames X, adds a subject with the old name beside it and undoes the rename.
+func TestUndoRefusesTwoOfOneName(t *testing.T) {
+	d, srv := serve(t)
+	l := client{t: t, d: d, srv: srv}
+	tax := &pb.Taxonomy{}
+	l.sorted("CreateTaxonomy", `{"name":"Mine","empty":true,"upkeep":"UPKEEP_OFF"}`, tax)
+	x := l.changed(tax.Id, `{"add":{"label":"Billing"}}`).Taxonomy.Subjects[0].Id
+	first := l.changed(tax.Id, fmt.Sprintf(`{"edit":{"id":%q,"label":"Invoices"}}`, x))
+	l.changed(tax.Id, `{"add":{"label":"Billing"}}`)
+	code := l.sorts("UndoChange", fmt.Sprintf(`{"id":%q}`, first.ChangeId), &pb.UndoChangeResponse{})
+	var names []string
+	for _, s := range l.stateOf(tax.Id).Subjects {
+		names = append(names, s.Label)
+	}
+	slices.Sort(names)
+	t.Logf("undo answered %d, the top has %s", code, strings.Join(names, ", "))
+	if len(names) == 2 && names[0] == names[1] {
+		t.Fatalf("two subjects beside each other are called %s", names[0])
+	}
+}
+
+// TestTwoEditorsMakeNoCircle repeats the two moves until both are taken.
+func TestTwoEditorsMakeNoCircle(t *testing.T) {
+	d, srv := serve(t)
+	l := client{t: t, d: d, srv: srv}
+	tax := &pb.Taxonomy{}
+	l.sorted("CreateTaxonomy", `{"name":"Mine","empty":true,"upkeep":"UPKEEP_OFF"}`, tax)
+	now := l.changed(tax.Id, `{"add":{"label":"X"}},{"add":{"label":"Y"}}`).Taxonomy
+	x, y := now.Subjects[0].Id, now.Subjects[1].Id
+	move := func(id, under string) int {
+		return l.sorts("ChangeTaxonomy", fmt.Sprintf(`{"id":%q,"steps":[{"move":{"id":%q,"parentId":%q}}]}`, tax.Id, id,
+			under), &pb.ChangeTaxonomyResponse{})
+	}
+	for i := range 300 {
+		var wg sync.WaitGroup
+		var a, b int
+		wg.Go(func() { a = move(x, y) })
+		wg.Go(func() { b = move(y, x) })
+		wg.Wait()
+		got := &pb.Taxonomy{}
+		l.sorted("GetTaxonomy", fmt.Sprintf(`{"id":%q}`, tax.Id), got)
+		if a == 200 && b == 200 {
+			t.Fatalf("round %d: both moves were taken, %d subjects in the tree and %d listed", i, got.SubjectCount,
+				len(got.Subjects))
+		}
+		move(x, "")
+		move(y, "")
+	}
+}
+
+// TestUndoMakesNoCircle moves X from under P to the top, then P under X, then undoes the first move.
+func TestUndoMakesNoCircle(t *testing.T) {
+	d, srv := serve(t)
+	l := client{t: t, d: d, srv: srv}
+	tax := &pb.Taxonomy{}
+	l.sorted("CreateTaxonomy", `{"name":"Mine","empty":true,"upkeep":"UPKEEP_OFF"}`, tax)
+	now := l.changed(tax.Id, `{"add":{"label":"P"}},{"add":{"label":"X","parentId":"new:P"}}`).Taxonomy
+	id := map[string]string{}
+	for _, x := range now.Subjects {
+		id[x.Label] = x.Id
+	}
+	first := l.changed(tax.Id, fmt.Sprintf(`{"move":{"id":%q,"parentId":""}}`, id["X"]))
+	l.changed(tax.Id, fmt.Sprintf(`{"move":{"id":%q,"parentId":%q}}`, id["P"], id["X"]))
+	code := l.sorts("UndoChange", fmt.Sprintf(`{"id":%q}`, first.ChangeId), &pb.UndoChangeResponse{})
+	t.Logf("undo of the first move answered %d", code)
+	got := &pb.Taxonomy{}
+	l.sorted("GetTaxonomy", fmt.Sprintf(`{"id":%q}`, tax.Id), got)
+	t.Logf("subjectCount=%d, subjects listed=%d", got.SubjectCount, len(got.Subjects))
+	for _, x := range got.Subjects {
+		t.Logf("  %s under %q", x.Label, x.ParentId)
+	}
+	if code == 200 && len(got.Subjects) == 0 {
+		t.Errorf("the undo made a cycle: both subjects are gone from the tree")
+	}
+	t.Log("now the job that follows the taxonomy runs")
+	l.follows(taxonomies.FollowKind)
+	t.Log("the job came back")
+}
+
+// Rest (internal/rest). What becomes of a taxonomy while its jobs and people work on it at the same time.
+
+// worked runs the queued jobs of taxonomies as a worker does, and says how many there were.
+func (l client) worked() int {
+	l.t.Helper()
+	n := 0
+	for {
+		got, err := l.d.Jobs.Claim(l.t.Context(), jobs.Claim{Kinds: []string{taxonomies.FollowKind}, Worker: "w",
+			N: 10, Cap: 10, Lease: time.Minute})
+		if err != nil {
+			l.t.Fatal(err)
+		}
+		if len(got) == 0 {
+			return n
+		}
+		for _, j := range got {
+			n++
+			if _, err := l.d.Run(l.t.Context(), j); err != nil {
+				l.t.Fatal(err)
+			}
+			if _, err := l.d.Jobs.Finish(l.t.Context(), j.ID, "w", jobs.Outcome{End: "done"}); err != nil {
+				l.t.Fatal(err)
+			}
+		}
+	}
+}
+
+// stateOf reads the state of a taxonomy.
+func (l client) stateOf(id string) *pb.Taxonomy {
+	l.t.Helper()
+	out := &pb.Taxonomy{}
+	l.sorted("GetTaxonomy", fmt.Sprintf(`{"id":%q}`, id), out)
+	return out
+}
+
+// TestTwoTaxonomiesInOneSecond makes two taxonomies in the same second, with a worker that is quick.
+func TestTwoTaxonomiesInOneSecond(t *testing.T) {
+	d, srv := serve(t)
+	l := client{t: t, d: d, srv: srv}
+	for _, about := range []string{"refund", "password", "parcel"} {
+		l.letters(about, 0, 15)
+	}
+	l.worked()
+	for try := range 5 {
+		for time.Now().Nanosecond() > 300_000_000 {
+			time.Sleep(10 * time.Millisecond)
+		}
+		at := time.Now().Unix()
+		a, b := &pb.Taxonomy{}, &pb.Taxonomy{}
+		l.sorted("CreateTaxonomy", fmt.Sprintf(`{"name":"First %d"}`, try), a)
+		ran := l.worked()
+		l.sorted("CreateTaxonomy", fmt.Sprintf(`{"name":"Second %d"}`, try), b)
+		if time.Now().Unix() != at {
+			continue
+		}
+		again := l.worked()
+		t.Logf("jobs after the first: %d, after the second: %d", ran, again)
+		t.Logf("first is %v, second is %v with %d subjects", l.stateOf(a.Id).State, l.stateOf(b.Id).State,
+			len(l.stateOf(b.Id).Subjects))
+		if l.stateOf(b.Id).State == pb.State_STATE_DRAFTING && again == 0 {
+			t.Fatalf("the second taxonomy of a second has no job and stays a draft")
+		}
+		return
+	}
+}
+
+// TestTakingBackNoDecisionLeavesTheTaxonomyReady clears a decision that is not there, twice.
+func TestTakingBackNoDecisionLeavesTheTaxonomyReady(t *testing.T) {
+	d, srv := serve(t)
+	l := client{t: t, d: d, srv: srv}
+	tax := l.drafted()
+	l.worked()
+	refunds := l.on(tax, "refund").Id
+	doc := l.under(tax, refunds).Documents[0].Id
+	clear := fmt.Sprintf(`{"taxonomyId":%q,"subjectId":%q,"documentId":%q,"clear":true}`, tax.Id, refunds, doc)
+	for i := range 2 {
+		put := &pb.PlaceDocumentResponse{}
+		l.sorted("PlaceDocument", clear, put)
+		n := l.worked()
+		t.Logf("round %d: change %q, jobs %d, state %v", i, put.ChangeId, n, l.stateOf(tax.Id).State)
+	}
+	if s := l.stateOf(tax.Id).State; s != pb.State_STATE_READY {
+		t.Fatalf("the taxonomy stays %v and no job is queued", s)
+	}
+}
+
+// TestNoDraftBesideWhatAPersonMade adds subjects while the taxonomy waits for documents. The draft comes on top.
+func TestNoDraftBesideWhatAPersonMade(t *testing.T) {
+	d, srv := serve(t)
+	l := client{t: t, d: d, srv: srv}
+	tax := &pb.Taxonomy{}
+	l.sorted("CreateTaxonomy", `{"name":"Letters"}`, tax)
+	l.worked()
+	t.Logf("with no documents: %v %q", l.stateOf(tax.Id).State, l.stateOf(tax.Id).Note)
+	l.changed(tax.Id, `{"add":{"label":"Refunds","otherNames":["refund card charge"]}},{"add":{"label":"Passwords",
+		"otherNames":["password login reset"]}},{"add":{"label":"Parcels","otherNames":["parcel courier delivery"]}}`)
+	for _, about := range []string{"refund", "password", "parcel"} {
+		l.letters(about, 0, 15)
+	}
+	got := l.taxonomy(tax.Id)
+	for _, s := range got.Subjects {
+		t.Logf("  %-28s by a person: %-5v documents: %d", s.Label, s.ByPerson, s.Documents)
+	}
+	if len(got.Subjects) > 3 {
+		t.Fatalf("the draft added %d subjects beside the 3 that a person made", len(got.Subjects)-3)
+	}
+}
+
+// refusing refuses every subject.
+type refusing struct{ taxonomies.Graph }
+
+// Show refuses.
+func (refusing) Show(context.Context, taxonomies.Node) (string, error) {
+	return "", fault.Invalid("The ontology does not take the words for subjects")
+}
+
+// TestOneTaxonomyDoesNotStopTheOthers puts one taxonomy in a graph that refuses it and makes a second one.
+func TestOneTaxonomyDoesNotStopTheOthers(t *testing.T) {
+	d, srv := serve(t)
+	l := client{t: t, d: d, srv: srv}
+	first := l.drafted()
+	d.Taxonomies.Graph = refusing{d.Taxonomies.Graph}
+	l.sorted("UpdateTaxonomy", fmt.Sprintf(`{"id":%q,"inGraph":true}`, first.Id), &pb.Taxonomy{})
+	second := &pb.Taxonomy{}
+	l.sorted("CreateTaxonomy", `{"name":"Second"}`, second)
+	for range 6 {
+		_, err := d.Run(t.Context(), jobs.Job{Kind: taxonomies.FollowKind, Scope: scope.Default})
+		t.Logf("job: %v", err)
+	}
+	a, b := &pb.Taxonomy{}, &pb.Taxonomy{}
+	l.sorted("GetTaxonomy", fmt.Sprintf(`{"id":%q}`, first.Id), a)
+	l.sorted("GetTaxonomy", fmt.Sprintf(`{"id":%q}`, second.Id), b)
+	t.Logf("first: %v, note %q. second: %v with %d subjects", a.State, a.Note, b.State, len(b.Subjects))
+	if b.State == pb.State_STATE_DRAFTING {
+		t.Fatalf("the second taxonomy is never drafted, and the first says nothing of the error")
+	}
+}
+
+// interrupted calls once when the job shows the first subject.
+type interrupted struct {
+	taxonomies.Graph
+	once *func()
+}
+
+// Show runs what waits and goes on.
+func (g interrupted) Show(ctx context.Context, n taxonomies.Node) (string, error) {
+	if do := *g.once; do != nil {
+		*g.once = nil
+		do()
+	}
+	return g.Graph.Show(ctx, n)
+}
+
+// TestTakenOutOfTheGraphWhileShown takes a taxonomy out of the graph while the job puts it there.
+func TestTakenOutOfTheGraphWhileShown(t *testing.T) {
+	d, srv := serve(t)
+	l := client{t: t, d: d, srv: srv}
+	tax := l.drafted()
+	var do func()
+	d.Taxonomies.Graph = interrupted{d.Taxonomies.Graph, &do}
+	do = func() {
+		l.sorted("UpdateTaxonomy", fmt.Sprintf(`{"id":%q,"inGraph":false}`, tax.Id), &pb.Taxonomy{})
+	}
+	l.sorted("UpdateTaxonomy", fmt.Sprintf(`{"id":%q,"inGraph":true}`, tax.Id), &pb.Taxonomy{})
+	now := l.taxonomy(tax.Id)
+	left := 0
+	for _, s := range now.Subjects {
+		if s.EntityId != "" {
+			left++
+		}
+	}
+	t.Logf("in the graph: %v, subjects with an entity: %d of %d", now.InGraph, left, len(now.Subjects))
+	if !now.InGraph && left > 0 {
+		t.Fatalf("the taxonomy is not in the graph, and %d of its subjects are", left)
+	}
+}
+
+// TestReadyOnlyWithCountsOfNow adds a subject and files a document there while a job is at its last step.
+func TestReadyOnlyWithCountsOfNow(t *testing.T) {
+	d, srv := serve(t)
+	l := client{t: t, d: d, srv: srv}
+	tax := l.drafted()
+	l.worked()
+	doc := l.under(tax, tax.Subjects[0].Id).Documents[0].Id
+	var do func()
+	d.Taxonomies.Graph = interrupted{d.Taxonomies.Graph, &do}
+	l.sorted("UpdateTaxonomy", fmt.Sprintf(`{"id":%q,"inGraph":true}`, tax.Id), &pb.Taxonomy{})
+	fresh := ""
+	do = func() {
+		got := l.changed(tax.Id, `{"add":{"label":"By hand"}}`).Taxonomy
+		for _, s := range got.Subjects {
+			if s.Label == "By hand" {
+				fresh = s.Id
+			}
+		}
+		l.sorted("PlaceDocument", fmt.Sprintf(`{"taxonomyId":%q,"subjectId":%q,"documentId":%q}`, tax.Id, fresh, doc),
+			&pb.PlaceDocumentResponse{})
+	}
+	l.follows(taxonomies.FollowKind)
+	now := &pb.Taxonomy{}
+	l.sorted("GetTaxonomy", fmt.Sprintf(`{"id":%q}`, tax.Id), now)
+	there := l.under(now, fresh).Total
+	shown := int32(-1)
+	for _, s := range now.Subjects {
+		if s.Id == fresh {
+			shown = s.Documents
+		}
+	}
+	t.Logf("state %v, the new subject has %d document, its count says %d", now.State, there, shown)
+	if now.State == pb.State_STATE_READY && shown != there {
+		t.Errorf("the taxonomy says it is ready and counts %d where %d is filed", shown, there)
+	}
+	t.Logf("jobs that still wait: %d", l.worked())
+}
+
+// TestPurgedDocumentLeavesTheTaxonomy purges a document and looks for what the taxonomy still says of it.
+func TestPurgedDocumentLeavesTheTaxonomy(t *testing.T) {
+	d, srv := serve(t)
+	l := client{t: t, d: d, srv: srv}
+	var doc map[string]any
+	raw := l.do(200, "IngestService/PutDocument",
+		map[string]any{"format": "text", "ref": "complaint-of-jane-zanzibar", "content": letter("refund", 99) +
+			strings.Repeat(" The refund for zanzibarsecret is late.", 6)})
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	id, _ := doc["id"].(string)
+	tax := l.drafted()
+	of := &pb.GetDocumentSubjectsResponse{}
+	l.sorted("GetDocumentSubjects", fmt.Sprintf(`{"documentId":%q}`, id), of)
+	if len(of.Filed) == 0 {
+		t.Skip("the document is under no subject")
+	}
+	l.sorted("PlaceDocument", fmt.Sprintf(`{"taxonomyId":%q,"subjectId":%q,"documentId":%q}`, tax.Id,
+		l.on(tax, "parcel").Id, id), &pb.PlaceDocumentResponse{})
+	l.do(200, "SourcesService/DeleteSource", map[string]any{"id": id, "purge": true})
+	l.taxonomy(tax.Id)
+
+	done := &pb.ListChangesResponse{}
+	l.sorted("ListChanges", fmt.Sprintf(`{"taxonomyId":%q}`, tax.Id), done)
+	named := false
+	for _, c := range done.Changes {
+		t.Logf("change: %s", c.Title)
+		named = named || strings.Contains(c.Title, "zanzibar")
+	}
+	tree, _, err := d.Taxonomies.Tree(t.Context(), scope.Default, tax.Id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	worded := false
+	for _, s := range tree.Subjects {
+		if v, ok := s.Words["zanzibarsecret"]; ok {
+			t.Logf("subject %s is still found by zanzibarsecret (%.3f)", s.Label, v)
+			worded = true
+		}
+	}
+	shown := false
+	for _, s := range l.taxonomy(tax.Id).Subjects {
+		for _, w := range s.Words {
+			shown = shown || w.Text == "zanzibarsecret"
+		}
+	}
+	t.Logf("name in the history: %v, word kept with a subject: %v, word shown: %v", named, worded, shown)
+	if named || worded {
+		t.Fatalf("the purged document is still in the taxonomy")
+	}
+}
+
+// What taxonomies report about their work.
+
+// TestTaxonomiesAreMeasured drafts a tree, has argus add a subject to it, and reads what was reported.
+func TestTaxonomiesAreMeasured(t *testing.T) {
+	mem := &telemetry.Memory{}
+	telemetry.Use(mem)
+	defer telemetry.Use(telemetry.Null{})
+	d, srv := serve(t)
+	l := client{t: t, d: d, srv: srv}
+	tax := l.drafted()
+	filed := mem.Total("argus.taxonomies.documents", map[string]string{"found_by": "argus"})
+	l.want(filed >= 45, "%v documents were filed", filed)
+	l.letters("garden", 0, 25)
+	l.taxonomy(tax.Id)
+	made := mem.Total("argus.taxonomies.changes", nil)
+	l.want(made > 0, "no change of the tree was reported")
+	none := mem.Total("argus.taxonomies.documents", map[string]string{"found_by": "none"})
+	l.want(none > 0, "no document was without a subject")
 }

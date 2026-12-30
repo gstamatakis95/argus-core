@@ -21,7 +21,7 @@ export const forget = () => ["argus.ask", "argus.time", "argus.uploads"].forEach
 // Who the service takes this tab for: "token" when the token says who signed in, "name" when the reader says it.
 // Until the service has told, a tab with a token sends no name, so it never sends the one of who sat here before.
 const identity = () => sessionStorage.getItem("argus.identity") || (token() ? "" : "name")
-// Notes what /ui/team/me told about a new token. Says true when the name was missing from the requests so far.
+// Notes what GetMe told about a new token. Says true when the name was missing from the requests so far.
 export const learnIdentity = me => {
   if (identity()) return false
   const signedIn = me.mode === "members" && me.member
@@ -74,31 +74,21 @@ export const timeView = {
 }
 // The change behind an answer, when the service kept what it takes to undo it.
 const undoOf = new WeakMap()
-const PRESENT_ONLY = /^\/(argus\.|ui\/team(?!\/export)|ui\/uploads|ui\/namespaces|ui\/automations|temporal\/(diff|axes|check|history|plane|film)|app\/)/
-
 // What is said to somebody who changes something while the clock is set to another time.
 export const PAST = "You are looking at another point in time. Go back to now (the clock in the top bar) to make changes."
-const past = path => timeView.active() && !PRESENT_ONLY.test(path)
-// The address of a request, with the point in time that the screens look at.
-function address(path, params) {
-  const { valid_at, tx_at } = past(path) ? timeView.get() : {}
-  const q = new URLSearchParams(Object.entries({ valid_at, tx_at, ...params }).filter(([, v]) => v !== "" && v != null)).toString()
-  return path + (q ? (path.includes("?") ? "&" : "?") + q : "")
-}
 
-// A request to the service. `reads` says that it changes nothing, which a call over a contract cannot say by its method.
-export async function api(path, { method = "GET", body, params, force, reads = method === "GET", headers: more } = {}) {
-  if (!reads && past(path)) throw new Error(PAST)
-  const url = address(path, params), sent = body === undefined ? undefined : JSON.stringify(body)
+// A request to the service. `reads` says that it changes nothing.
+async function api(url, { body, force, reads, headers: more }) {
+  const sent = JSON.stringify(body)
   const headers = { "content-type": "application/json", ...baseHeaders(), ...more }
   if (!reads) {
-    headers["x-argus-seen"] = seenOf(url + (sent || ""))
+    headers["x-argus-seen"] = seenOf(url + sent)
     headers["x-argus-undo"] = "1"
   }
   if (force) headers["x-argus-force"] = "1"
   let res
   try {
-    res = await fetch(url, { method, headers, body: sent })
+    res = await fetch(url, { method: "POST", headers, body: sent })
   } catch {
     throw new Error("The service did not answer. Check that it is still running.")
   }
@@ -113,7 +103,7 @@ export async function api(path, { method = "GET", body, params, force, reads = m
     const conflict = data.conflict || JSON.parse(decodeURIComponent(res.headers.get("x-argus-conflict") || "null"))
     if (res.status === 409 && conflict && !force)   // someone else got there first: let the person decide
       return new Promise((resolve, reject) => bus.emit("conflict", { conflict,
-        retry: () => api(path, { method, body, params, force: true, reads, headers: more }).then(resolve, reject),
+        retry: () => api(url, { body, force: true, reads, headers: more }).then(resolve, reject),
         cancel: () => {
           bus.emit("changed")
           reject(new Error(""))
@@ -127,9 +117,46 @@ export async function api(path, { method = "GET", body, params, force, reads = m
   return data
 }
 
-// Fetch a file with the same credentials as every other call.
+// ---- the services of argus over their protobuf contracts ----------------------------------
+// Every field has the name it has in proto/, also when it is zero. One that is optional is left out when it is not set.
+// The calls that change something. A preview of a change does not, and neither does a query in SPARQL.
+const WRITES = /^(Accept|Add|Answer|Apply|AskFor|Assign|Bulk|Calibrate|Cancel|Change|Clone|Correct|Create|Decide|Delete|Done|Edit|Extend|Finish|Import|Keep|Load|Mark|Merge|Pause|Pin|Place|Propose|Publish|Pulse|Put|Read|Refresh|Release|Remove|Resolve|Restore|Retype|Revert|Run(?!Sparql)|Save|Scan|Set|Start|Sync|Tag|Take|Undo|Unpin|Unwatch|Update|Vote|Watch(?!ing)|Write)/
+
+// The calls of a service. With `past` its reads answer for the point in time that the screens look at. With `present` it
+// is about now whatever they look at, so its changes are never refused. `at` is a point in time of the caller's own.
+export const service = (name, { past, present } = {}) => async (method, body = {}, at) => {
+  const reads = !WRITES.test(method) || !!body.preview || !!body.dry_run, t = at || past && timeView.get() || {}
+  if (!reads && !present && timeView.active()) throw new Error(PAST)
+  const headers = { ...t.valid_at && { "x-valid-at": t.valid_at }, ...t.tx_at && { "x-tx-at": t.tx_at } }
+  return api(`/${name}/${method}`, { body, reads, headers })
+}
+
+// The settings of the namespace, a change of the algorithm of a stage, questions, and the namespaces.
+export const settingsCall = service("argus.settings.v1.SettingsService")
+export const setAlgorithm = (stage, name) => settingsCall("Put", { merge: true, settings: { algorithms: { [stage]: { name } } } })
+export const askCall = service("argus.ask.v1.AskService", { past: true })
+export const spaceCall = service("argus.namespaces.v1.NamespacesService", { present: true })
+export const accessCall = service("argus.access.v1.AccessService", { present: true })
+export const extract = service("argus.extraction.v1.ExtractionService")
+export const sourceCall = service("argus.knowledge.v1.SourcesService", { past: true })
+export const knowledgeCall = service("argus.knowledge.v1.KnowledgeService", { past: true })
+export const historyCall = service("argus.knowledge.v1.HistoryService")
+export const ontologyCall = service("argus.registry.v1.OntologyService", { past: true })
+export const reviewCall = service("argus.review.v1.ReviewService", { past: true })
+export const teamCall = service("argus.review.v1.TeamService", { present: true })
+export const benchCall = service("argus.workbench.v1.WorkbenchService", { past: true })
+
+// The rows of a list, which were loaded when the list was.
+export const rows = async call => {
+  const list = await call
+  if (loadedAt.has(list)) loadedAt.set(list.items, loadedAt.get(list))
+  return list.items
+}
+
+// Fetch a file with the same credentials as every other call, as it was at the point in time that the screens look at.
 export async function exported(path, params) {
-  const res = await fetch(address(path, params), { headers: baseHeaders() })
+  const q = new URLSearchParams(Object.entries({ ...timeView.get(), ...params }).filter(([, v]) => v !== "" && v != null))
+  const res = await fetch(q.size ? `${path}?${q}` : path, { headers: baseHeaders() })
   if (!res.ok) throw new Error(`The export failed (${res.status})`)
   return res
 }
@@ -152,7 +179,7 @@ export function save(name, content, type) {
   toast(`Downloaded ${name}`)
 }
 
-// The names that a sample made up, which /ui/team/me tells. They are on what the sample says they did and in no list.
+// The names that a sample made up, which GetMe tells. They are on what the sample says they did and in no list.
 let samples = new Set()
 export const setSamples = names => { samples = new Set(names || []) }
 export const isSample = name => samples.has(name)
@@ -163,7 +190,7 @@ let agents = {}
 export const setAgents = byName => { agents = byName || {} }
 export const doer = (name, kind) => kind === "human" ? named(name) : agents[name] || (kind === "agent" ? "the agents" : named(name))
 
-// What the person who is here may do, by the short names of /ui/team/me (curate, steward, admin) or by the action.
+// What the person who is here may do, by the short names of GetMe (curate, steward, admin) or by the action.
 // Until the service has told, everything is offered.
 let rights = null
 export const setRights = me => { rights = new Set([...Object.keys(me.can).filter(k => me.can[k]), ...me.rights]) }
@@ -193,7 +220,7 @@ export async function act(fn, done) {
     const r = await fn()
     const change = r && undoOf.get(r)
     const note = fitNote(r), said = typeof done === "function" ? done(r) : done
-    if (said) toast(note ? `${said.replace(/([^.])$/, "$1.")} ${note}` : said, false, change && (() => act(() => api(`/agent-changes/${change}/undo`, { method: "POST", body: { reviewer: reviewer() } }), "Undone")))
+    if (said) toast(note ? `${said.replace(/([^.])$/, "$1.")} ${note}` : said, false, change && (() => act(() => reviewCall("UndoAgentChange", { id: change }), "Undone")))
     bus.emit("changed")
     return r
   } catch (e) {
@@ -393,7 +420,7 @@ export function Menu({ button, children, left, cls = "" }) {
 }
 
 // Gives one fact, entity, class or property a review status.
-export const setStatus = (kind, id, review, done) => act(() => api("/review/tags", { method: "POST", body: { kind, id, review, reviewer: reviewer() } }), done || `Marked ${STATUS_LABEL[review].toLowerCase()}`)
+export const setStatus = (kind, id, review, done) => act(() => reviewCall("Tag", { kind, id, review }), done || `Marked ${STATUS_LABEL[review].toLowerCase()}`)
 
 // The status of one thing, and the control that changes it.
 export function StatusPicker({ kind, id, status }) {
@@ -492,7 +519,7 @@ export function EntityPicker({ value, onPick, classId, placeholder = "Find an en
   const search = text => {
     setQ(text)
     if (!text.trim()) return close()
-    last(api("/ui/entities", { params: { q: text, class_id: classId, limit: 8 } }).catch(() => ({ items: [] })), r => setRows(r.items.filter(e => e.status === "active")))
+    last(knowledgeCall("ListEntities", { q: text, class_id: classId, limit: 8 }).catch(() => ({ items: [] })), r => setRows(r.items.filter(e => e.status === "active")))
   }
   return html`<span class="picker block" ref=${ref}>
     <input class="field wide" value=${q} placeholder=${placeholder} ref=${autofocus ? af : null} onInput=${e => search(e.target.value)} onFocus=${e => e.target.select()}/>

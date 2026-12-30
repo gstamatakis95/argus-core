@@ -2,10 +2,9 @@
 // The matcher proposes, a person decides, edits our side in place and takes over what the standard has and we lack.
 // The export drawer shows exactly what leaves the building.
 // Keyboard: J/K walk the list, left/right switch vocabulary, A accept, X reject, N no equivalent, U undo.
-import { named, html, useState, useEffect, useRef, useMemo, api, act, reviewer, useData, Loading, Menu, download, toast, href, go, plural, when, timeView, Editable, Aliases, ClassSelect, StatusPicker, Lock, Empty, Skeleton, useLast, exported, Drawer, can } from "./ui.js"
+import { named, html, useState, useEffect, useRef, useMemo, act, reviewer, useData, Loading, Menu, download, toast, href, go, plural, when, timeView, Editable, Aliases, ClassSelect, StatusPicker, Lock, Empty, Skeleton, useLast, exported, Drawer, can, ontologyCall, service } from "./ui.js"
 import { KeysButton, PageHead, useKeys } from "./parts.js"
 import { ops, DATATYPES } from "./ontology.js"
-import { service } from "./service.js"
 
 const call = service("argus.align.v1.AlignService", { past: true })
 
@@ -188,7 +187,7 @@ function Offers({ el, vocab, vocName, graph }) {
       setDone(r)
     })
   }
-  const undo = () => act(() => api(`/changesets/${done.changeset_id}/revert`, { method: "POST", params: { reviewer: reviewer() } }).then(r => {
+  const undo = () => act(() => ontologyCall("RevertChange", { id: done.changeset_id }).then(r => {
     if (!r.reverted) throw new Error("Something changed since then. Undo it from History, which shows what.")
     setDone(null)
   }), "Taken out again")

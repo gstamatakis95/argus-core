@@ -17,16 +17,16 @@ go test ./...                                            # in memory too, unless
 <thead><tr><th>To replace</th><th>Write a Go type for</th><th>Check it with</th><th>Plug it in</th></tr></thead>
 <tbody>
 <tr><td>Database (inside core only)</td><td><code>db.DB</code> and <code>db.Tx</code>, about ten operations on rows</td><td><code>internal/kit/db/dbtest</code></td><td>Register its address scheme, as <code>internal/kit/db/pg</code> does</td></tr>
-<tr><td>Work queue (inside core only)</td><td><code>jobs.Store</code></td><td><code>internal/kit/jobs/jobstest</code></td><td>Register its address scheme, as <code>internal/kit/jobs/pg</code> does</td></tr>
-<tr><td>Search index</td><td><code>search.Index</code></td><td><code>ports/search/searchtest</code></td><td><code>server.Options.Index</code></td></tr>
-<tr><td>Reranker</td><td><code>rerank.Reranker</code> in <code>ports/rerank</code></td><td><code>ports/rerank/reranktest</code></td><td><code>server.Options.Reranker</code>, with <code>search.reranker</code> as <code>service</code></td></tr>
-<tr><td>Document store</td><td><code>documents.Store</code> in <code>ports/documents</code></td><td><code>ports/documents/documentstest</code></td><td><code>server.Options.Documents</code></td></tr>
-<tr><td>A <a href="streams.html">queue to listen to</a></td><td><code>stream.Source</code> in <code>ports/stream</code></td><td><code>ports/stream/streamtest</code></td><td><code>server.Options.Streams</code></td></tr>
+<tr><td>Work queue (inside core only)</td><td><code>jobs.Store</code></td><td><code>internal/kit/db/dbtest</code></td><td>Register its address scheme, as <code>internal/kit/jobs</code> does</td></tr>
+<tr><td>Search index</td><td><code>search.Index</code></td><td><code>ports/porttest</code></td><td><code>server.Options.Index</code></td></tr>
+<tr><td>Reranker</td><td><code>rerank.Reranker</code> in <code>ports/rerank</code></td><td><code>ports/porttest</code></td><td><code>server.Options.Reranker</code>, with <code>search.reranker</code> as <code>service</code></td></tr>
+<tr><td>Document store</td><td><code>documents.Store</code> in <code>ports/documents</code></td><td><code>ports/porttest</code></td><td><code>server.Options.Documents</code></td></tr>
+<tr><td>A <a href="streams.html">queue to listen to</a></td><td><code>stream.Source</code> in <code>ports/stream</code></td><td><code>ports/porttest</code></td><td><code>server.Options.Streams</code></td></tr>
 <tr><td>Guides at <code>/docs</code></td><td>a folder with a <code>site.json</code> menu, the guides as HTML in <code>pages/</code>, and their pictures</td><td>it logs what is wrong and leaves the guides out</td><td><code>server.Options.Guides</code></td></tr>
 <tr><td>Files</td><td><code>blob.Store</code></td><td>the tests in <code>ports/blob</code> show what to expect</td><td><code>server.Options.Blobs</code></td></tr>
 <tr><td>Model provider</td><td><code>llmgateway.Provider</code>, or a <a href="../../examples/llm-plugin/README.md">plug-in in any language</a></td><td></td><td><code>server.Options.Models</code> or <code>models.providers</code>, then <code>models.routes</code> (<a href="llm-gateway.html#choosing-a-provider">the LLM Gateway</a>)</td></tr>
-<tr><td>Who somebody is</td><td><code>identity.Provider</code>, or a <a href="identity-providers.html">plug-in in any language</a></td><td><code>ports/identity/identitytest</code></td><td><code>server.Options.Providers</code>, <code>sign_in.plugins</code></td></tr>
-<tr><td>Who decides about <a href="people-and-access.html">rights</a></td><td><code>access.Engine</code> in <code>ports/access</code></td><td><code>ports/access/accesstest</code></td><td><code>server.Options.Engine</code></td></tr>
+<tr><td>Who somebody is</td><td><code>identity.Provider</code>, or a <a href="identity-providers.html">plug-in in any language</a></td><td><code>ports/porttest</code></td><td><code>server.Options.Providers</code>, <code>sign_in.plugins</code></td></tr>
+<tr><td>Who decides about <a href="people-and-access.html">rights</a></td><td><code>access.Engine</code> in <code>ports/access</code></td><td><code>ports/porttest</code></td><td><code>server.Options.Engine</code></td></tr>
 <tr><td>A copy of the rights somewhere else, such as a policy service</td><td><code>access.Follower</code> in <code>ports/access</code></td><td></td><td><code>server.Options.Follower</code></td></tr>
 <tr><td><a href="telemetry.html">Telemetry</a></td><td><code>telemetry.Sink</code></td><td></td><td><code>telemetry.Register</code>, then <code>telemetry</code></td></tr>
 <tr><td>The head of the workbench page, for a script of your own</td><td>HTML</td><td></td><td><code>server.Options.Head</code></td></tr>

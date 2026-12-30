@@ -1,6 +1,7 @@
-// Defaults, the deployment layer and the resolver that layers them with the tenant's and namespace's settings and
-// the request's overrides.
-
+// Package settings resolves the settings every feature reads, per namespace, in layers: built-in defaults, the
+// operator's settings (argus.yaml), the tenant's, the namespace's stored settings and the request's overrides. Each
+// set field of a layer overrides the layers below it. Unset fields never do. The request's overrides travel in
+// the context (the RPC interceptor reads them from the Argus-Settings header).
 package settings
 
 import (
@@ -8,15 +9,333 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
+	"math"
 	"slices"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/types/known/structpb"
 
+	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
+	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
 	settingsv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/settings/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/algo"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
 )
+
+// Merge copies every set field of src onto dst, descending into messages and maps, and records in sources (when
+// not nil) the layer each scalar or list field came from, keyed by its dotted path.
+func Merge(dst, src proto.Message, layer string, sources map[string]string) {
+	if src == nil || dst == nil {
+		return
+	}
+	mergeMsg(dst.ProtoReflect(), src.ProtoReflect(), "", layer, sources)
+}
+
+// mergeMsg merges one message level.
+func mergeMsg(dst, src protoreflect.Message, prefix, layer string, sources map[string]string) {
+	if !src.IsValid() {
+		return
+	}
+	src.Range(func(fd protoreflect.FieldDescriptor, v protoreflect.Value) bool {
+		path := prefix + string(fd.Name())
+		switch {
+		case fd.IsMap():
+			mergeMap(dst, fd, v.Map(), path, layer, sources)
+		case fd.IsList():
+			dst.Set(fd, v)
+			note(sources, path, layer)
+		case isGuide(v, fd):
+			mergeGuide(dst.Mutable(fd).Message().Interface().(*settingsv1.Guide),
+				v.Message().Interface().(*settingsv1.Guide), path, layer, sources)
+		case fd.Kind() == protoreflect.MessageKind:
+			mergeMsg(dst.Mutable(fd).Message(), v.Message(), path+".", layer, sources)
+		default:
+			dst.Set(fd, v)
+			note(sources, path, layer)
+		}
+		return true
+	})
+}
+
+// mergeMap merges map entries key by key, message values merge field by field.
+func mergeMap(dst protoreflect.Message, fd protoreflect.FieldDescriptor, src protoreflect.Map, path, layer string,
+	sources map[string]string) {
+	out := dst.Mutable(fd).Map()
+	src.Range(func(k protoreflect.MapKey, v protoreflect.Value) bool {
+		key := path + "." + k.String()
+		if fd.MapValue().Kind() != protoreflect.MessageKind {
+			out.Set(k, v)
+			note(sources, key, layer)
+			return true
+		}
+		if a, ok := v.Message().Interface().(*settingsv1.Algorithm); ok {
+			mergeAlgorithm(out.Mutable(k).Message().Interface().(*settingsv1.Algorithm), a, key, layer, sources)
+			return true
+		}
+		mergeMsg(out.Mutable(k).Message(), v.Message(), key+".", layer, sources)
+		return true
+	})
+}
+
+// note records where a field came from.
+func note(sources map[string]string, path, layer string) {
+	if sources != nil {
+		sources[path] = layer
+	}
+}
+
+// The algorithms of the settings: which one each stage of the work runs in a namespace or for a request, and how the
+// layers combine.
+
+// Algorithm is the algorithm the effective settings choose for a stage. It is empty when they choose none.
+func Algorithm(ctx context.Context, stage string) algo.Spec {
+	a, ok := Effective(ctx).GetAlgorithms()[stage]
+	if !ok {
+		return algo.Spec{}
+	}
+	return specOf(a)
+}
+
+// WithAlgorithms returns a context whose work runs the chosen algorithms, as a request's settings do.
+func WithAlgorithms(ctx context.Context, c algo.Choices) (context.Context, error) {
+	if len(c) == 0 {
+		return ctx, nil
+	}
+	m, err := messagesOf(c)
+	if err != nil {
+		return ctx, err
+	}
+	return WithOverrides(ctx, &settingsv1.Settings{Algorithms: m}), nil
+}
+
+// Chosen lists every algorithm the effective settings choose.
+func Chosen(ctx context.Context) algo.Choices {
+	return choicesOf(Effective(ctx).GetAlgorithms())
+}
+
+// CheckDeployment reports what is wrong with the operator's settings, so that a typo stops the start and not the first
+// run. Parameters without a name must fit the algorithm that the other settings pick, or else the standard one.
+func CheckDeployment(st *settingsv1.Settings) error {
+	if err := Validate(st); err != nil {
+		return err
+	}
+	reader := st.GetExtraction().GetBackend()
+	if reader == "llm" || reader == "claude" {
+		reader = "model"
+	}
+	err := choicesOf(st.GetAlgorithms()).CheckAlone(map[string]string{"reader": reader,
+		"contradiction": st.GetKnowledge().GetContradiction(), "summaries": st.GetKnowledge().GetSummaries(),
+		"reranker": st.GetSearch().GetReranker()})
+	if err != nil {
+		return fmt.Errorf("algorithms: %w", err)
+	}
+	return nil
+}
+
+// specOf turns a stored choice into the registry's form.
+func specOf(a *settingsv1.Algorithm) algo.Spec {
+	return algo.Spec{Name: a.GetName(), Params: a.GetParams().AsMap()}
+}
+
+// choicesOf turns stored choices into the registry's form.
+func choicesOf(m map[string]*settingsv1.Algorithm) algo.Choices {
+	out := algo.Choices{}
+	for stage, a := range m {
+		out[stage] = specOf(a)
+	}
+	return out
+}
+
+// messagesOf turns choices into the form the settings store.
+func messagesOf(c algo.Choices) (map[string]*settingsv1.Algorithm, error) {
+	if len(c) == 0 {
+		return nil, nil
+	}
+	out := map[string]*settingsv1.Algorithm{}
+	for stage, spec := range c {
+		a := &settingsv1.Algorithm{}
+		if spec.Name != "" {
+			a.Name = new(spec.Name)
+		}
+		if len(spec.Params) > 0 {
+			p, err := structpb.NewStruct(spec.Params)
+			if err != nil {
+				return nil, fmt.Errorf("algorithm %s: %w", stage, err)
+			}
+			a.Params = p
+		}
+		out[stage] = a
+	}
+	return out, nil
+}
+
+// mergeAlgorithm puts one layer's choice for a stage on the choice below it. Parameters merge by name. A layer that
+// names the algorithm starts afresh, since the parameters below it may belong to another one.
+func mergeAlgorithm(dst, src *settingsv1.Algorithm, path, layer string, sources map[string]string) {
+	if src.Name != nil {
+		dst.Name, dst.Params = new(src.GetName()), nil
+		for k := range sources {
+			if strings.HasPrefix(k, path+".params.") {
+				delete(sources, k)
+			}
+		}
+		note(sources, path+".name", layer)
+	}
+	for k, v := range src.GetParams().GetFields() {
+		if dst.Params == nil {
+			dst.Params = &structpb.Struct{}
+		}
+		if dst.Params.Fields == nil {
+			dst.Params.Fields = map[string]*structpb.Value{}
+		}
+		dst.Params.Fields[k] = proto.CloneOf(v)
+		note(sources, path+".params."+k, layer)
+	}
+}
+
+// Guidance in the settings: what people tell the models about each part of the work, and how the layers combine. A
+// layer adds to what the layers below it say, or takes its place.
+
+// LongestGuide is how many characters one layer may say about one part. The text goes into every call of its steps.
+const LongestGuide = 4000
+
+// GuidanceLayers is the guidance of a scope, apart and together.
+type GuidanceLayers struct {
+	Above *settingsv1.Guidance // of the deployment and the tenant
+	Own   *settingsv1.Guidance // of the namespace
+	All   *settingsv1.Guidance // what counts, with the overrides of the request
+}
+
+// Guidance reads the guidance that counts in the context's scope and where it comes from.
+func (r *Resolver) Guidance(ctx context.Context) (GuidanceLayers, error) {
+	tenant, namespace, err := r.stored(ctx, scope.Of(ctx))
+	if err != nil {
+		return GuidanceLayers{}, err
+	}
+	above := &settingsv1.Settings{}
+	Merge(above, r.Deployment, LayerDeployment, nil)
+	Merge(above, tenant, LayerTenant, nil)
+	all, _, err := r.Resolve(ctx, nil)
+	return GuidanceLayers{Above: above.GetGuidance(), Own: namespace.GetGuidance(), All: all.GetGuidance()}, err
+}
+
+// isGuide tells whether a field holds a guide, which merges in its own way.
+func isGuide(v protoreflect.Value, fd protoreflect.FieldDescriptor) bool {
+	if fd.Kind() != protoreflect.MessageKind {
+		return false
+	}
+	_, ok := v.Message().Interface().(*settingsv1.Guide)
+	return ok
+}
+
+// mergeGuide puts one layer's words about a part below or in the place of those that are there. Settings that are
+// saved have no layer: the new words are the ones to keep. The same words are not added twice, since a request may
+// carry its overrides through more than one call.
+func mergeGuide(dst, src *settingsv1.Guide, path, layer string, sources map[string]string) {
+	text := strings.TrimSpace(src.GetText())
+	if layer == "" {
+		dst.Text, dst.Replace = src.Text, src.Replace
+		return
+	}
+	was := dst.GetText()
+	switch {
+	case src.GetReplace():
+		dst.Text, dst.Replace = new(text), new(true)
+	case text == "" || was == text || strings.HasSuffix(was, "\n\n"+text):
+		return
+	case was == "":
+		dst.Text = new(text)
+	default:
+		dst.Text = new(was + "\n\n" + text)
+	}
+	note(sources, path+".text", layer)
+}
+
+// validateGuidance checks the length of every text.
+func validateGuidance(g *settingsv1.Guidance) []error {
+	var errs []error
+	g.ProtoReflect().Range(func(fd protoreflect.FieldDescriptor, v protoreflect.Value) bool {
+		guide, ok := v.Message().Interface().(*settingsv1.Guide)
+		if n := utf8.RuneCountInString(guide.GetText()); ok && n > LongestGuide {
+			errs = append(errs, fmt.Errorf("guidance.%s has %d characters, at most %d are allowed", fd.Name(), n,
+				LongestGuide))
+		}
+		return true
+	})
+	return errs
+}
+
+// The settings' hold on model calls: they feed each step's model choice into ports/llmgateway, they know whether any
+// model is set up for a step, and a hook refuses any call to a step the effective settings turn off, so an LLM-free
+// namespace never reaches a provider.
+
+// ErrLLMOff is returned for a model call the effective settings turn off. Callers fall back to rules.
+var ErrLLMOff = errors.New("model calls are off for this namespace or request")
+
+// serves is the installed answer to whether a model is set up for a step.
+var serves atomic.Pointer[func(ctx context.Context, step string) bool]
+
+// served tells whether a model is set up for a step. Without InstallLLM nothing is known against it.
+func served(ctx context.Context, step string) bool {
+	fn := serves.Load()
+	return fn == nil || *fn == nil || (*fn)(ctx, step)
+}
+
+// InstallLLM makes ports/llmgateway read each step's model choice from the effective settings, and LLMOn ask can
+// whether a model is set up for a step (nil: always).
+func InstallLLM(can func(ctx context.Context, step string) bool) {
+	serves.Store(&can)
+	llmgateway.SetScopeModels(func(ctx context.Context, _ scope.Scope, step string) *commonv1.ModelSpec {
+		m := Effective(ctx).GetLlm().GetModels()
+		if m == nil {
+			return nil
+		}
+		out := &commonv1.ModelSpec{}
+		if step != llmgateway.EmbedStep {
+			Merge(out, m.GetAll(), "", nil)
+		}
+		Merge(out, m.GetSteps()[step], "", nil)
+		return out
+	})
+}
+
+// Guard is the hook that refuses model calls the settings turn off.
+type Guard struct{}
+
+// Name names the hook.
+func (Guard) Name() string { return "settings" }
+
+// BeforeRequest refuses a call to a step that is off, and gives a call without its own budget the namespace's
+// llm.budget_usd, which the budget hook after it enforces. It refuses every call while the stored settings are not
+// known, since they may turn models off.
+func (Guard) BeforeRequest(ctx context.Context, call *llmgateway.Call) error {
+	step := call.Context.GetStep()
+	st, _, err := Current().Resolve(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("%w (step %q): the settings cannot be read: %w", ErrLLMOff, step, err)
+	}
+	if !llmOn(st.GetLlm(), step) {
+		return fmt.Errorf("%w (step %q)", ErrLLMOff, step)
+	}
+	if b := st.GetLlm().GetBudgetUsd(); b > 0 && call.Context.GetBudgetUsd() <= 0 {
+		if call.Context == nil {
+			call.Context = &gatewayv1.CallContext{}
+		}
+		call.Context.BudgetUsd = b
+	}
+	return nil
+}
+
+// Defaults, the deployment layer and the resolver that layers them with the tenant's and namespace's settings and
+// the request's overrides.
 
 // Layer names, lowest first.
 const (
@@ -297,4 +616,147 @@ func StepsOff(ctx context.Context, st *settingsv1.Settings, steps []string) []st
 		}
 	}
 	return out
+}
+
+// Checks on settings before they are saved or used as overrides: numbers in range, names from known sets and
+// model steps that exist. Fields left unset are never checked.
+
+// Steps lists every model step the settings can turn off, in order.
+func Steps() []string {
+	out := slices.Sorted(maps.Keys(llmgateway.Defaults))
+	return slices.DeleteFunc(out, func(s string) bool { return s == "default" })
+}
+
+// Known values of the fields that take a name.
+var (
+	ReviewModes = []string{"incremental", "gated"}
+	Backends    = []string{"heuristic", "model", "llm", "claude"}
+	Resolutions = []string{"auto", "suggest", "off"}
+	Contradicts = []string{"rules", "model", "off"}
+	Summaries   = []string{"template", "model", "off"}
+	ReadNew     = []string{"uploads", "all", "none"}
+)
+
+// Validate reports every problem with the set fields of st, joined, nil settings are valid.
+func Validate(st *settingsv1.Settings) error {
+	if st == nil {
+		return nil
+	}
+	var errs []error
+	errs = append(errs, validateLLM(st.GetLlm())...)
+	errs = append(errs, validateSearch(st.GetSearch())...)
+	errs = append(errs, validateRest(st)...)
+	errs = append(errs, validateKnowledge(st.GetKnowledge())...)
+	errs = append(errs, validateGuidance(st.GetGuidance())...)
+	if err := choicesOf(st.GetAlgorithms()).Check(); err != nil {
+		errs = append(errs, fmt.Errorf("algorithms: %w", err))
+	}
+	return errors.Join(errs...)
+}
+
+// validateKnowledge checks the modes of the knowledge passes.
+func validateKnowledge(k *settingsv1.Knowledge) []error {
+	if k == nil {
+		return nil
+	}
+	var errs []error
+	errs = append(errs, oneOf("knowledge.resolution", k.Resolution, Resolutions)...)
+	errs = append(errs, oneOf("knowledge.contradiction", k.Contradiction, Contradicts)...)
+	errs = append(errs, oneOf("knowledge.summaries", k.Summaries, Summaries)...)
+	return errs
+}
+
+// oneOf checks a set name against its known values.
+func oneOf(name string, v *string, known []string) []error {
+	if v == nil || slices.Contains(known, *v) {
+		return nil
+	}
+	return []error{fmt.Errorf("%s must be one of %v", name, known)}
+}
+
+// validateLLM checks the step names and the budget.
+func validateLLM(l *settingsv1.LLM) []error {
+	if l == nil {
+		return nil
+	}
+	var errs []error
+	known := Steps()
+	for _, s := range append(slices.Clone(l.GetDisabledSteps()), l.GetEnabledSteps()...) {
+		if s != "*" && !slices.Contains(known, s) {
+			errs = append(errs, fmt.Errorf("llm: unknown step %q (known: %v)", s, known))
+		}
+	}
+	for s := range l.GetModels().GetSteps() {
+		if !slices.Contains(known, s) {
+			errs = append(errs, fmt.Errorf("llm.models: unknown step %q", s))
+		}
+	}
+	if b := l.GetBudgetUsd(); b < 0 || math.IsNaN(b) {
+		errs = append(errs, errors.New("llm.budget_usd must not be negative"))
+	}
+	return errs
+}
+
+// validateSearch checks the search knobs.
+func validateSearch(s *settingsv1.Search) []error {
+	if s == nil {
+		return nil
+	}
+	var errs []error
+	errs = append(errs, share("search.vector_weight", s.VectorWeight)...)
+	if s.Reranker != nil {
+		if err := (algo.Choices{"reranker": {Name: s.GetReranker()}}).Check(); err != nil {
+			errs = append(errs, fmt.Errorf("search.reranker: %w", err))
+		}
+	}
+	errs = append(errs, inRange("search.max_hops", s.MaxHops, 0, 6)...)
+	errs = append(errs, inRange("search.fan_out", s.FanOut, 1, 1000)...)
+	errs = append(errs, inRange("search.limit", s.Limit, 1, 500)...)
+	return errs
+}
+
+// validateRest checks extraction, review and uploads.
+func validateRest(st *settingsv1.Settings) []error {
+	var errs []error
+	ex := st.GetExtraction()
+	if ex == nil {
+		ex = &settingsv1.Extraction{}
+	}
+	if ex.Backend != nil && !slices.Contains(Backends, ex.GetBackend()) {
+		errs = append(errs, fmt.Errorf("extraction.backend must be one of %v", Backends))
+	}
+	if ask := st.GetAsk(); ask != nil {
+		errs = append(errs, inRange("ask.passages", ask.Passages, 0, 100)...)
+	}
+	errs = append(errs, oneOf("extraction.read_new", ex.ReadNew, ReadNew)...)
+	errs = append(errs, inRange("extraction.readings", ex.Readings, 1, 9)...)
+	errs = append(errs, inRange("extraction.gleanings", ex.Gleanings, 0, 5)...)
+	rv := st.GetReview()
+	if rv == nil {
+		rv = &settingsv1.Review{}
+	}
+	if rv.Mode != nil && !slices.Contains(ReviewModes, rv.GetMode()) {
+		errs = append(errs, fmt.Errorf("review.mode must be one of %v", ReviewModes))
+	}
+	errs = append(errs, share("review.commit_threshold", rv.CommitThreshold)...)
+	if up := st.GetUploads(); up != nil {
+		errs = append(errs, inRange("uploads.max_mb", up.MaxMb, 1, 2048)...)
+	}
+	return errs
+}
+
+// inRange checks a set whole number against bounds.
+func inRange(name string, v *int32, lo, hi int32) []error {
+	if v == nil || (*v >= lo && *v <= hi) {
+		return nil
+	}
+	return []error{fmt.Errorf("%s must be between %d and %d", name, lo, hi)}
+}
+
+// share checks a set number between 0 and 1. NaN is not one.
+func share(name string, v *float64) []error {
+	if v == nil || (*v >= 0 && *v <= 1) {
+		return nil
+	}
+	return []error{fmt.Errorf("%s must be between 0 and 1", name)}
 }

@@ -89,8 +89,8 @@ async function connect({ page, open, press, field, says, links, check }) {
 }
 
 // ---- prompts and guidance ----
-async function guidance({ page, open, press, button, field, dialog, says, closes, check, get, post }) {
-  const parts = () => get("/ui/guidance").then(d => d.parts)
+async function guidance({ page, open, press, button, field, dialog, says, closes, check, rpc }) {
+  const parts = () => rpc("SettingsService/GetGuidance", {}).then(d => d.parts)
   await open("guidance")
   const one = (await parts()).find(p => p.standard && p.steps.length > 1) || (await parts()).find(p => p.standard)
   const head = page.locator(".guide-head", { has: page.locator("b", { hasText: one.title }) })
@@ -123,14 +123,14 @@ async function guidance({ page, open, press, button, field, dialog, says, closes
   await field(/^For example: rename client/).fill("rename account to customer")
   await press("Draft the change")
   await press("Discard")
-  await check("a draft can be thrown away", async () => !(await get("/ui/graph")).classes.some(c => c.label === "customer"))
+  await check("a draft can be thrown away", async () => !(await rpc("OntologyService/GetGraph")).classes.some(c => c.label === "customer"))
 
   // more rules than are shown at first
-  const names = (await get("/ui/entities?limit=30")).items
-  for (let i = 0; i < 8; i++) await post("/ui/duplicates/apart", { a: names[i].id, b: names[i + 8].id, reviewer: "George" }).catch(() => {})
-  await page.route("**/ui/rules", async route => {
-    const r = await route.fetch(), list = await r.json(), one = list[0] || { id: "rul_x", kind: "must_link", text: "A is B", by: "George", at: new Date().toISOString() }
-    route.fulfill({ response: r, json: Array.from({ length: 8 }, (_, i) => ({ ...one, id: `${one.id}${i}` })) })
+  const names = (await rpc("KnowledgeService/ListEntities", { limit: 30 })).items
+  for (let i = 0; i < 8; i++) await rpc("KnowledgeService/KeepEntitiesApart", { a: names[i].id, b: names[i + 8].id }).catch(() => {})
+  await page.route("**/*.ReviewService/ListRules", async route => {
+    const r = await route.fetch(), one = (await r.json()).items[0] || { id: "rul_x", kind: "must_link", text: "A is B", by: "George", at: new Date().toISOString() }
+    route.fulfill({ response: r, json: { items: Array.from({ length: 8 }, (_, i) => ({ ...one, id: `${one.id}${i}` })) } })
   })
   await open("guidance")
   await page.reload()
@@ -140,7 +140,7 @@ async function guidance({ page, open, press, button, field, dialog, says, closes
   await press("Show fewer")
   await check("and fewer again", async () => await rows.count() === 6)
   await closes("forgetting a rule", () => press("Forget"))
-  await page.unroute("**/ui/rules")
+  await page.unroute("**/*.ReviewService/ListRules")
 }
 
 // ---- the shared parts ----
@@ -182,9 +182,9 @@ async function parts({ page, base, press, escape, button, dialog, says, check, s
 }
 
 // ---- discussions ----
-async function discussions({ page, here, open, press, field, links, check, get, post }) {
-  const f = (await get("/ui/facts?limit=1")).items[0]
-  await post("/ui/team/comments", { target_kind: "fact", target_id: f.id, body: "Is this right?" }).catch(e => console.log(e.message))
+async function discussions({ page, here, open, press, field, links, check, rpc }) {
+  const f = (await rpc("KnowledgeService/ListFacts", { limit: 1 })).items[0]
+  await rpc("TeamService/AddComment", { target_kind: "fact", target_id: f.id, body: "Is this right?" }).catch(e => console.log(e.message))
   await open("discussions")
   for (const name of [/^Resolved/, /^All/, /^Open/]) {
     await press(name, page.locator(".seg"))
@@ -196,8 +196,8 @@ async function discussions({ page, here, open, press, field, links, check, get, 
 }
 
 // ---- two people at the same time ----
-async function together({ page, open, press, escape, arrives, dialog, check, get, service }) {
-  const lena = await arrives("Priya Nair"), e = (await get("/ui/entities?limit=1&q=Juniper")).items[0]
+async function together({ page, open, press, escape, arrives, dialog, check, rpc, service }) {
+  const lena = await arrives("Priya Nair"), e = (await rpc("KnowledgeService/ListEntities", { limit: 1, q: "Juniper" })).items[0]
   await lena.open("facts")
   await open("overview")
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")))
@@ -215,12 +215,12 @@ async function together({ page, open, press, escape, arrives, dialog, check, get
     await open(`entities/${e.id}`)
     await page.reload()
     await page.locator("h1").waitFor()
-    await service("Priya Nair").patch(`/ui/entities/${e.id}`, { name: `Theirs ${n}`, reviewer: "Priya Nair" })
+    await service("Priya Nair")("KnowledgeService/EditEntity", { id: e.id, name: `Theirs ${n}` })
     await rename({ page }, `Mine ${n}`)
     await dialog.getByText("Someone else changed this").waitFor()
     if (answer === "Escape") await escape()
     else await press(answer, dialog)
-    await check(`${answer}: ${wins} counts`, async () => (await get(`/ui/entities/${e.id}`)).name === `${wins === "mine" ? "Mine" : "Theirs"} ${n}`)
+    await check(`${answer}: ${wins} counts`, async () => (await rpc("KnowledgeService/GetEntity", { id: e.id })).name === `${wins === "mine" ? "Mine" : "Theirs"} ${n}`)
     await check("the screen says the same", async () => (await page.locator("h1").innerText()).includes(`${wins === "mine" ? "Mine" : "Theirs"} ${n}`))
   }
   await lena.page.context().close()

@@ -53,15 +53,15 @@ python examples/entries/fetch.py | argus load --source events -              # a
 <p><a href="../../examples/entries/fetch.py">fetch.py</a> is a start with two places marked TODO: the call to your API, and how one of its records becomes an entry. If your records are lines of JSON already, a <a href="https://jqlang.org">jq</a> expression does the second part:</p>
 <pre><code class="language-bash">argus load --source events --map '{id: .key, text: .body, valid_from: .start, valid_to: .end}' records.jsonl
 </code></pre>
-<p>In Go, implement <code>entries.Source</code> from <code>ports/entries</code> and hand it to <code>load.Run</code>. It is asked for the entries after a cursor, so it can go on in the middle:</p>
+<p>In Go, implement <code>documents.EntrySource</code> from <code>ports/documents</code> and hand it to <code>core.LoadEntries</code>. It is asked for the entries after a cursor, so it can go on in the middle:</p>
 <pre><code class="language-go">type events struct{ api *Client }
 
 func (events) Name() string { return "events" }
 
-func (s events) Entries(ctx context.Context, after string) iter.Seq2[entries.Entry, error] {
-	return func(yield func(entries.Entry, error) bool) {
+func (s events) Entries(ctx context.Context, after string) iter.Seq2[documents.Entry, error] {
+	return func(yield func(documents.Entry, error) bool) {
 		for r, err := range s.api.List(ctx, after) {
-			if !yield(entries.Entry{ID: r.Key, Text: r.Body, ValidFrom: r.Start, ValidTo: r.End}, err) {
+			if !yield(documents.Entry{ID: r.Key, Text: r.Body, ValidFrom: r.Start, ValidTo: r.End}, err) {
 				return
 			}
 		}
@@ -100,6 +100,6 @@ go run ./benchmarks/entries -write runs/world  # entries.jsonl for argus load, a
 </code></pre>
 <p>For real data, load the records of 121 NASA photos that <a href="samples.html">the sample</a> has too:</p>
 <pre><code class="language-bash">argus load --store-only --source photos --map '{id, title, text: .description, happened_at: .created, data: .}' \
-  internal/samples/data/artemis/nasa-photos.jsonl
+  internal/core/data/artemis/nasa-photos.jsonl
 </code></pre>
 <p>To ask your own questions again after every change, and have a model grade the answers, use <a href="answer-tests.html">answer tests</a>.</p>

@@ -1,5 +1,5 @@
 // Inbox: what is waiting for me. And Discussions: what the team is talking about.
-import { named, html, api, act, bus, useData, Loading, Status, href, go, plural, when, Empty } from "./ui.js"
+import { named, html, act, bus, useData, Loading, Status, href, go, plural, when, Empty, teamCall } from "./ui.js"
 import { PageHead } from "./parts.js"
 const plain = s => s.replace(/@\[([^\]]+)\]/g, "@$1")
 import { useTeam, Avatar } from "./team.js"
@@ -7,8 +7,8 @@ import { useTeam, Avatar } from "./team.js"
 
 export function InboxView() {
   const t = useTeam()
-  const state = useData(() => api("/ui/team/inbox"), [t.me && t.me.name])
-  const read = ids => act(() => api("/ui/team/notifications/read", { method: "POST", body: { ids } }))
+  const state = useData(() => teamCall("GetInbox"), [t.me && t.me.name])
+  const read = ids => act(() => teamCall("MarkRead", { ids }))
   return html`<div>
     <${PageHead} title="Inbox" lede="What is waiting for you: things handed to you, the classes you look after, and conversations you are part of. None of it holds the data back."/>
     ${t.me && !t.me.member && html`<p class="panel notice">${t.me.setup ? html`There is no team yet. <a class="link" href=${href("people")}>Add the people who curate this ontology</a> to assign work, mention each other and get notifications.`
@@ -46,7 +46,7 @@ export function InboxView() {
 
 export function DiscussionsView({ query }) {
   const stateQ = query.state || "open", who = query.who || ""
-  const state = useData(() => api("/ui/team/discussions", { params: { state: stateQ, who_: who } }), [stateQ, who])
+  const state = useData(() => teamCall("ListDiscussions", { state: stateQ, who }), [stateQ, who])
   const set = patch => go("discussions", null, { state: stateQ, who, ...patch })
   return html`<div>
     <${PageHead} title="Discussions" lede="Every conversation about a class, an entity, a fact or a proposal, in one place. Open ones are questions nobody has settled yet."/>

@@ -7,11 +7,13 @@ package argus.ask.v1;
 
 import "argus/common/v1/common.proto";
 import "argus/settings/v1/settings.proto";
+import "google/protobuf/struct.proto";
 
 option go_package = "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/ask/v1;askv1";
 
 service AskService {
-  rpc Ask(AskRequest) returns (stream AskEvent);  // streamed as it happens: the plan, each read, then the answer
+  rpc Ask(AskRequest) returns (Answer);
+  rpc Follow(AskRequest) returns (stream AskEvent);  // the same as it happens: how it was read, each step, the answer
   rpc Suggest(SuggestRequest) returns (SuggestResponse);
   rpc ListTools(ListToolsRequest) returns (ListToolsResponse);
   rpc CallTool(CallToolRequest) returns (CallToolResponse);
@@ -20,26 +22,25 @@ service AskService {
 message AskRequest {
   argus.common.v1.Scope scope = 1;
   string question = 2;
-  argus.common.v1.TimePoint at = 3;
-  repeated Turn history = 4;
-  bool use_model = 5;  // false: rules only (offline)
-  argus.common.v1.Models models = 6;
-  string world = 7;  // a day or "now", set by hand: beats the question and the time bar
-  string known_at = 8;  // an instant or "now", set by hand
-  repeated string ctx_entities = 9;  // the previous answer's context, for a follow-up
-  repeated string ctx_properties = 10;
-  string today = 11;  // a fixed day for "today" (tests and replays), default the current day
-  AnswerMode mode = 12;
-  Include include = 13;
-  Limits limits = 14;
-  Ranking ranking = 15;
-  argus.settings.v1.Guide guidance = 16;  // how a model answers this question, on top of the guidance of the namespace
+  string mode = 3;  // rules (standard, no model), model (a model words the answer, which costs) or reflect (a model
+                    // searches several times, combines what it found and marks its own conclusions, which costs more.
+                    // Without a model, one pass that gathers every kind of evidence)
+  string world = 4;  // the day in the world, or "now". Beats what the question says
+  string known_at = 5;  // the instant whose knowledge answers, or "now". Beats what the question says
+  repeated string ctx_entities = 6;  // the previous answer's context, for a follow-up
+  repeated string ctx_properties = 7;
+  string today = 8;  // a fixed day for "today" (tests and replays), default the current day
+  Include include = 9;
+  Limits limits = 10;
+  Ranking ranking = 11;
+  argus.settings.v1.Guide guidance = 12;  // how a model answers this question, on top of the guidance of the namespace
+  argus.common.v1.Models models = 13;
 }
 
-// AnswerMode is how much work goes into an answer.
+// AnswerMode is how much work goes into the answers of a test run.
 enum AnswerMode {
   ANSWER_MODE_UNSPECIFIED = 0;  // quick
-  ANSWER_MODE_QUICK = 1;    // one pass over the graph. use_model says who words the answer
+  ANSWER_MODE_QUICK = 1;    // one pass over the graph
   ANSWER_MODE_REFLECT = 2;  // a model searches several times, combines what it found and marks its own conclusions.
                             // Without a model, one pass that gathers every kind of evidence
 }
@@ -84,49 +85,164 @@ enum StatementKind {
   STATEMENT_KIND_MISSING = 3;    // what the question needs and nothing on record says, so it cites nothing
 }
 
-// Statement is one sentence of a reflected answer.
+// Statement is one sentence of a live document.
 message Statement {
   string text = 1;
   StatementKind kind = 2;
   repeated int32 citations = 3;  // the numbers of the citations it rests on, from 1
 }
 
-message Turn { string role = 1; string text = 2; }
+// Answer is the answer to one question. A model rewrites only the text, never the facts it rests on.
+message Answer {
+  string question = 1;
+  string answer = 2;  // each sentence ends with the numbers of its citations, such as [1]
+  string writer = 3;  // rules or model
+  string writer_note = 4;  // why rules wrote it although a model was asked for
+  string model = 5;  // the model that wrote it, empty for rules
+  string status = 6;  // answered, partial, none, ambiguous
+  Interpretation interpretation = 7;
+  repeated Citation citations = 8;
+  Comparison compare = 9;  // for an answer about another time
+  Timeline timeline = 10;
+  repeated Choice ambiguous = 11;
+  repeated string notes = 12;
+  More more = 13;
+  repeated string followups = 14;
+  Context context = 15;
+  Stats stats = 16;
+  double cost_usd = 17;
+  repeated Said statements = 18;  // reflect only: the answer, sentence by sentence
+  int32 rounds = 19;  // how often a model was asked
+  int32 input_tokens = 20;  // what the models read, all calls together
+  int32 output_tokens = 21;  // what the models wrote, all calls together
+}
 
-// Citation is one source. Its kind is fact, passage, summary, inferred or document.
-message Citation { string kind = 1; string id = 2; string quote = 3; argus.common.v1.Span span = 4; int32 n = 5; string text = 6; }
+// Said is one sentence of a reflected answer: stated in its sources, concluded from them, or missing on record.
+message Said { string text = 1; string kind = 2; repeated int32 sources = 3; }
+
+// Interpretation is how a question was read.
+message Interpretation {
+  string intent = 1;
+  repeated Entity entities = 2;
+  repeated Term properties = 3;
+  repeated Term classes = 4;
+  Filter filter = 5;
+  bool carried = 6;  // the entities come from the question before
+  Moment valid = 7;  // the time in the world
+  Moment known = 8;  // the time of the knowledge
+  repeated Entity entity_list = 9;
+}
+
+message Entity { string id = 1; string name = 2; string class_id = 3; string class = 4; }
+
+// Term is a class or a property. The kind of a property tells whether its label reads as a verb or as an attribute.
+message Term { string id = 1; string label = 2; string kind = 3; }
+
+// Filter is a numeric condition ("more than 500").
+message Filter { string op = 1; double n = 2; string label = 3; }
+
+// Moment is a point or a span on one of the two time axes, and what said so.
+message Moment { string at = 1; string from = 2; string to = 3; string label = 4; string source = 5; }
+
+// Choice is a name in a question that several things on record have.
+message Choice { string text = 1; repeated Entity options = 2; }
+
+// Citation is one source. Its kind is fact, passage, summary, inferred or document. Only a fact has the fields from
+// subject to learned_at.
+message Citation {
+  int32 n = 1;
+  string kind = 2;
+  string role = 3;
+  string id = 4;
+  string text = 5;
+  Entity subject = 6;
+  Term property = 7;
+  Entity object = 8;
+  string value = 9;
+  string stance = 10;
+  string state = 11;
+  string review = 12;
+  double confidence = 13;
+  bool locked = 14;
+  string valid_from = 15;
+  string valid_to = 16;
+  string learned_at = 17;
+  string reason = 18;  // why it follows, for what follows by logic
+  repeated Quote evidence = 19;
+  int32 evidence_count = 20;
+}
+
+// Quote is the words of a source and where they are.
+message Quote {
+  string quote = 1;
+  string doc_id = 2;
+  string doc_title = 3;
+  int32 start = 4;
+  int32 end = 5;
+  string speaker = 6;
+  string context = 7;
+}
+
+// Comparison says how an answer about another time differs from today.
+message Comparison { bool same = 1; string text = 2; }
+
+// Timeline draws the values of the properties an answer is about along the days of the world.
+message Timeline { repeated Lane lanes = 1; string at = 2; string today = 3; string known_at = 4; }
+message Lane { string subject = 1; string property = 2; repeated Bar bars = 3; }
+message Bar {
+  string id = 1;
+  string value = 2;
+  string valid_from = 3;
+  string valid_to = 4;
+  string stance = 5;
+  string state = 6;
+  bool cited = 7;
+}
+
+// More says how many facts match beyond those shown, and where to see them.
+message More { int32 count = 1; string entity_id = 2; string property_id = 3; }
+
+// Context is what the next question may refer to.
+message Context { repeated string entity_ids = 1; repeated string property_ids = 2; }
+
+// Stats counts what an answer rests on and the reads that found it. Each kind of read has its own fields.
+message Stats {
+  int32 facts = 1;
+  int32 quotes = 2;
+  int32 sources = 3;
+  int32 reviewed = 4;
+  string engine = 5;
+  repeated google.protobuf.Struct reads = 6;
+  double took_ms = 7;
+}
 
 // AskEvent is one step of an answer, sent as it happens.
 message AskEvent {
   oneof e {
-    string plan = 1;
-    string tool = 2;  // one read as JSON. With reflect it has the round, the tool, its arguments and the sources found
-    string token = 3;
-    Citation citation = 4;
-    Final final = 5;
+    Interpretation reading = 1;
+    google.protobuf.Struct read = 2;  // one step of retrieval. With reflect it has the round, the tool, its arguments
+                                      // and the sources found
+    Answer answer = 3;
   }
 }
 
-message Final {
-  string answer = 1;
-  repeated Citation citations = 2;
-  string time_reading = 3;
-  double spend_usd = 4;
-  string status = 5;  // answered, partial, none, ambiguous
-  string writer = 6;  // rules or model
-  string result_json = 7;  // the whole answer in the JSON shape of the REST API (interpretation, compare, timeline, ...)
-  repeated Statement statements = 8;  // reflect only: the answer, sentence by sentence
-  int32 rounds = 9;  // how often a model was asked
-  string model = 10;  // the model that wrote it, empty for rules
-  string writer_note = 11;  // why rules wrote it although a model was asked for
-  int32 input_tokens = 12;  // what the models read, all calls together
-  int32 output_tokens = 13;  // what the models wrote, all calls together
-}
 message SuggestRequest { argus.common.v1.Scope scope = 1; }
 message SuggestResponse {
-  repeated string questions = 1;
-  string result_json = 2;  // groups and the extent of both axes, in the JSON shape of the REST API
+  repeated Suggestion questions = 1;
+  Axes axes = 2;
+  Writer writer = 3;
+  repeated string recipes = 4;  // the rankings a question can pick by name
+  repeated string rerankers = 5;
 }
+message Suggestion { string group = 1; string q = 2; }
+
+// Axes is how far what was believed and when it held reach.
+message Axes { Extent tx = 1; Extent valid = 2; }
+message Extent { string min = 1; string max = 2; }
+
+// Writer tells whether a model can word answers, which one, and why not.
+message Writer { bool available = 1; string model = 2; string why = 3; }
+
 message Tool { string name = 1; string description = 2; string input_schema_json = 3; }
 message ListToolsRequest {}
 message ListToolsResponse { repeated Tool tools = 1; }

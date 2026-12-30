@@ -12,13 +12,7 @@ const fs = require("fs")
 const base = process.argv[2] || "http://127.0.0.1:8767"
 const shots = process.argv[3]
 const actor = "Maria Keller"
-const headers = { "x-onto-sync": "now", "x-argus-actor": encodeURIComponent(actor), "content-type": "application/json" }
-const get = async p => (await fetch(base + p, { headers })).json()
-const post = async (p, body) => {
-  const r = await fetch(base + p, { method: "POST", headers, body: JSON.stringify(body) })
-  if (!r.ok) throw new Error(`${p}: ${r.status} ${await r.text()}`)
-  return r.json()
-}
+const rpc = require("./lib/calls.js")(base, () => ({ "x-argus-actor": encodeURIComponent(actor) }))
 let failed = 0
 const check = (name, ok, detail = "") => {
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : " " + detail}`)
@@ -27,19 +21,19 @@ const check = (name, ok, detail = "") => {
 
 // Adds a class that says the same as "account", with properties, entities and facts of its own. Returns both ids.
 async function seed() {
-  const graph = await get("/ui/graph")
+  const graph = await rpc("OntologyService/GetGraph")
   const id = label => graph.classes.find(c => c.label === label).id
   const property = (pid, label, kind, range, definition) => ({ op: "add_property", id: pid, label, kind, domain: "cls_sub", range, cardinality: "one", definition })
-  const made = await post("/ontology/ops", { reviewer: actor, ops: [
+  const made = await rpc("OntologyService/EditOntology", { ops: [
     { op: "add_class", id: "cls_sub", label: "subscriber", definition: "A company that pays for one of our plans." },
     property("prp_sub_seats", "seats", "data", "integer", "How many people may sign in."),
     property("prp_sub_on", "on", "object", id("plan"), "The plan a subscriber pays for."),
     property("prp_sub_mail", "billing email", "data", "string", "Where invoices go.")] })
   if (made.failed.length) throw new Error(JSON.stringify(made.failed))
   const ids = []
-  for (const name of ["Juniper Labs", "Saffron Labs", "Harbor Foods"]) ids.push((await post("/ui/entities", { class_id: "cls_sub", name })).id)
-  await post("/ui/facts", { subject_id: ids[2], property_id: "prp_sub_mail", value: "invoices@harbor.example" })
-  await post("/ui/facts", { subject_id: ids[2], property_id: "prp_sub_seats", value: "12" })
+  for (const name of ["Juniper Labs", "Saffron Labs", "Harbor Foods"]) ids.push((await rpc("KnowledgeService/AddEntity", { class_id: "cls_sub", name })).id)
+  await rpc("KnowledgeService/AddFact", { subject_id: ids[2], property_id: "prp_sub_mail", value: "invoices@harbor.example" })
+  await rpc("KnowledgeService/AddFact", { subject_id: ids[2], property_id: "prp_sub_seats", value: "12" })
   return { source: "cls_sub", target: id("account") }
 }
 
@@ -66,7 +60,7 @@ async function main() {
     await settle(900)
   }
   const text = async sel => (await page.locator(sel).first().innerText()).replace(/\s+/g, " ")
-  const count = async cls => (await get("/ui/graph")).classes.find(c => c.id === cls)?.instances
+  const count = async cls => (await rpc("OntologyService/GetGraph")).classes.find(c => c.id === cls)?.instances
   const act = async (name, scope = page) => {
     await scope.getByRole("button", { name }).first().click()
     await settle(1200)
@@ -124,26 +118,26 @@ async function main() {
   await page.locator(".mg-side input.field").fill("customer account")
   await act(/^Merge into/)
   await page.waitForSelector(".mg-done")
-  const now = (await get("/ui/graph")).classes.find(c => c.id === target)
+  const now = (await rpc("OntologyService/GetGraph")).classes.find(c => c.id === target)
   check("the merge moves the entities", now.instances === before + 3, String(now.instances))
   check("the chosen name and wording are kept", now.label === "customer account" && now.definition === "A company that pays for one of our plans.")
   check("the old name still finds it", now.aliases.includes("subscriber"))
   await snap("03-merged")
   await act("Undo", page.locator(".mg-done"))
   check("undo brings the class back with its entities", await count(source) === 3 && await count(target) === before)
-  const facts = (await get("/ui/graph")).properties.filter(p => p.domain === source)
+  const facts = (await rpc("OntologyService/GetGraph")).properties.filter(p => p.domain === source)
   check("undo brings the facts back", facts.length === 3 && facts.find(p => p.id === "prp_sub_seats").facts === 1, JSON.stringify(facts.map(p => [p.label, p.facts])))
-  check("undo brings the name back", (await get("/ui/graph")).classes.find(c => c.id === target).label === "account")
+  check("undo brings the name back", (await rpc("OntologyService/GetGraph")).classes.find(c => c.id === target).label === "account")
 
   // ---- two properties ----
-  const seats = (await get("/ui/graph")).properties.find(p => p.label === "seat count")
+  const seats = (await rpc("OntologyService/GetGraph")).properties.find(p => p.label === "seat count")
   await open(`merge?source=prp_sub_seats&target=${seats.id}`)
   check("two properties compare what they belong to", (await text(".mg-table")).includes("Belongs to subscriber account"))
   check("facts that will not fit are pointed out", (await text(".mg-mind")).includes("will not fit"))
   await act(/^Merge into/)
-  check("a merge of properties moves the facts", (await get("/ui/graph")).properties.find(p => p.id === seats.id).facts === seats.facts + 1)
+  check("a merge of properties moves the facts", (await rpc("OntologyService/GetGraph")).properties.find(p => p.id === seats.id).facts === seats.facts + 1)
   await act("Undo", page.locator(".mg-made"))
-  check("it can be undone from the list too", (await get("/ui/graph")).properties.find(p => p.id === seats.id).facts === seats.facts)
+  check("it can be undone from the list too", (await rpc("OntologyService/GetGraph")).properties.find(p => p.id === seats.id).facts === seats.facts)
 
   // ---- a proposal, and two that are different ----
   await open(`merge?source=${source}&target=${target}`)
@@ -152,7 +146,7 @@ async function main() {
   check("a proposal changes nothing yet", await count(source) === 3)
   await open("merge")
   await act("Different", pair)
-  check("two that are different leave the list", await pair.count() === 0 && !(await get(`/ui/ontology/duplicates?of=${source}`)).pairs.some(p => [p.a.id, p.b.id].includes(target)))
+  check("two that are different leave the list", await pair.count() === 0 && !(await rpc("OntologyService/ListDuplicates", { of: source })).pairs.some(p => [p.a.id, p.b.id].includes(target)))
 
   // the merge that was refused is answered as a problem of the draft, so the console stays clean
   check("no errors in the console", errors.length === 0, errors.join(" | "))

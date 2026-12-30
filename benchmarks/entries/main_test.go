@@ -23,9 +23,8 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/load"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
-	"github.com/gstamatakis95/argus-knowledge-base/ports/entries"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/ontology/registry"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
 )
 
@@ -61,7 +60,7 @@ func TestWindowsAndCancellations(t *testing.T) {
 
 // cut is a source that breaks off after some entries, and that can go on from the last one that was stored.
 type cut struct {
-	all    []entries.Entry
+	all    []documents.Entry
 	after  int
 	resume bool
 }
@@ -70,12 +69,12 @@ type cut struct {
 func (*cut) Name() string { return world.Source }
 
 // Entries yields up to where the source breaks.
-func (c *cut) Entries(_ context.Context, after string) iter.Seq2[entries.Entry, error] {
-	return func(yield func(entries.Entry, error) bool) {
+func (c *cut) Entries(_ context.Context, after string) iter.Seq2[documents.Entry, error] {
+	return func(yield func(documents.Entry, error) bool) {
 		on := after == ""
 		for i, e := range c.all {
 			if i == c.after {
-				yield(entries.Entry{}, errors.New("the line went dead"))
+				yield(documents.Entry{}, errors.New("the line went dead"))
 				return
 			}
 			if on && !yield(e, nil) {
@@ -92,22 +91,22 @@ func (c *cut) Entries(_ context.Context, after string) iter.Seq2[entries.Entry, 
 func TestLoadGoesOn(t *testing.T) {
 	d, w := place(t), world.New(120, 5)
 	src := &cut{all: w.Entries, after: 70}
-	if _, err := load.Run(t.Context(), d, src, load.Options{StoreOnly: true}); err == nil {
+	if _, err := core.LoadEntries(t.Context(), d, src, core.LoadOptions{StoreOnly: true}); err == nil {
 		t.Fatal("the broken source went unnoticed")
 	}
 	src.after = len(w.Entries)
-	if _, err := load.Run(t.Context(), d, src, load.Options{StoreOnly: true}); err != nil || !src.resume {
+	if _, err := core.LoadEntries(t.Context(), d, src, core.LoadOptions{StoreOnly: true}); err != nil || !src.resume {
 		t.Fatalf("%v, resumed %v", err, src.resume)
 	}
-	some, err := load.Run(t.Context(), d, invented(nil), load.Options{Sample: 20, Discover: 60})
+	some, err := core.LoadEntries(t.Context(), d, invented(nil), core.LoadOptions{Sample: 20, Discover: 60})
 	if err != nil || some.Reading.Read != 20 || some.Reading.LeftSecs <= 0 {
 		t.Fatalf("%+v %v", some.Reading, err)
 	}
-	all, err := load.Run(t.Context(), d, invented(w.Entries), load.Options{})
+	all, err := core.LoadEntries(t.Context(), d, invented(w.Entries), core.LoadOptions{})
 	if err != nil || all.Reading.Left != 0 || all.Reading.Read != some.Reading.Left {
 		t.Fatalf("%+v %v", all.Reading, err)
 	}
-	again, err := load.Run(t.Context(), d, invented(w.Entries), load.Options{Again: true})
+	again, err := core.LoadEntries(t.Context(), d, invented(w.Entries), core.LoadOptions{Again: true})
 	if err != nil || again.Entries != len(w.Entries) || again.Reading.Read != 0 {
 		t.Fatalf("%+v %v", again, err)
 	}
@@ -152,7 +151,7 @@ func TestTheBudgetIsForTheWholeLoad(t *testing.T) {
 		}
 		s := &till{Generator: d.Extraction.Gen, runs: map[string]float64{}}
 		d.Extraction.Gen = s
-		got, err := load.Run(t.Context(), d, invented(w.Entries), load.Options{BudgetUSD: 400, Log: t.Logf})
+		got, err := core.LoadEntries(t.Context(), d, invented(w.Entries), core.LoadOptions{BudgetUSD: 400, Log: t.Logf})
 		if err == nil || !strings.Contains(err.Error(), llmgateway.ErrBudget.Error()) {
 			t.Errorf("the load ended with %v", err)
 		}
@@ -173,7 +172,7 @@ func TestServicesThatDifferInASign(t *testing.T) {
 	}
 	src := invented{{ID: "1", Text: "C++ is owned by Ann Lee from 1 May 2025 on.", HappenedAt: "2025-05-01"},
 		{ID: "2", Text: "C# is owned by Bob Ray from 1 June 2025 on.", HappenedAt: "2025-06-01"}}
-	if _, err := load.Run(t.Context(), d, src, load.Options{}); err != nil {
+	if _, err := core.LoadEntries(t.Context(), d, src, core.LoadOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	k, err := d.Knowledge.For(t.Context(), scope.Default)

@@ -1,6 +1,6 @@
 <h1>The ontology</h1>
 <p>The ontology is the shared language of your graph: which kinds of things there are (<strong>classes</strong>), and what is said about them and how they connect (<strong>properties</strong>). Argus finds it in your texts. You can also start with your own, and change it at any time.</p>
-<img src="../img/workbench/ontology-map.png" alt="The ontology as a map, with the class account selected and its details beside it">
+<img src="../img/workbench/ontology-map.png" alt="The ontology as a map, with the class mission selected and its details beside it">
 
 <h2 id="where-it-comes-from">Where it comes from</h2>
 <ul>
@@ -9,7 +9,7 @@
 <li><strong>From a standard.</strong> Match a class with schema.org or FIBO and <a href="workbench.html#take-over-what-the-standard-has">take over</a> the properties you want.</li>
 </ul>
 <p>To bring an ontology of your own, send it as one change:</p>
-<pre><code class="language-bash">curl -u admin:admin localhost:8080/ontology/ops -H 'content-type: application/json' -d '{
+<pre><code class="language-bash">curl -u admin:admin localhost:8080/argus.registry.v1.OntologyService/EditOntology -H 'content-type: application/json' -d '{
   "rationale": "Our starting point",
   "ops": [
     {"op": "add_class", "id": "cls_supplier", "label": "Supplier", "definition": "A company we buy from."},
@@ -58,7 +58,7 @@
 <p>Choose an older version at the top of the map to look at it. <a href="quality-and-history.html#history">History</a> compares any two and undoes one. A change can also be <a href="ontology-versions.html#past-dates-and-planned-changes">planned for a later day</a>.</p>
 
 <h2 id="only-over-the-api">Only over the API</h2>
-<p><code>POST /ontology/ops</code> does everything the map does, and a few things more:</p>
+<p>The call <code>OntologyService/EditOntology</code> does everything the map does, and a few things more:</p>
 <table>
 <thead><tr><th>Op</th><th>What it does</th></tr></thead>
 <tbody>

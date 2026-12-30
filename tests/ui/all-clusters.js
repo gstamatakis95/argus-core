@@ -24,8 +24,8 @@ const NOTES = [
 ]
 const TOPIC = ".cl-topic", PATTERN = ".cl-pattern"
 
-person(async ({ page, here, open, check, snap, press, button, link, field, dialog, says, closes, escape, leads, links, pretend, calm, arrives, post, get }) => {
-  const add = (content, ref) => post("/documents", { format: "text", content, ref })
+person(async ({ page, here, open, check, snap, press, button, link, field, dialog, says, closes, escape, leads, links, pretend, calm, arrives, rpc }) => {
+  const add = (content, ref) => rpc("IngestService/PutDocument", { format: "text", content, ref })
   for (const [kind, text] of Object.entries(EVENTS)) for (let n = 1; n <= 9; n++) await add(text(n), `${kind}-${n}`)
   for (const [n, text] of NOTES.entries()) await add(text, `note-${n}`)
   const count = what => page.locator(what).count()
@@ -258,7 +258,7 @@ person(async ({ page, here, open, check, snap, press, button, link, field, dialo
   await check("the pin is in the list", () => pin.getByText("Pattern, 9 documents").isVisible())
   await add(EVENTS.signin(30), "signin-30")
   // argus looks at new documents every half minute, which is longer than a check waits.
-  const added = async () => (await post("/argus.clusters.v1.ClustersService/GetClusters")).pins[0].added === 1
+  const added = async () => (await rpc("ClustersService/GetClusters")).pins[0].added === 1
   for (let i = 0; i < 90 && !await added(); i++) await page.waitForTimeout(500)
   await page.reload()
   await check("a new event that fits is added to it", async () => (await pin.innerText()).includes("10 documents, 1 of them added since"))
@@ -277,7 +277,7 @@ person(async ({ page, here, open, check, snap, press, button, link, field, dialo
   await press("Unpin the cluster", dialog)
   await says("Unpinned")
   await check("nothing is pinned", () => count(".cl-pins").then(n => n === 0))
-  await check("and its entity is gone", async () => !(await get("/ui/entities?q=Locked%20out")).items.some(e => e.status === "active"))
+  await check("and its entity is gone", async () => !(await rpc("KnowledgeService/ListEntities", { q: "Locked out" })).items.some(e => e.status === "active"))
 
   // ---- a topic, pages and what is not there ----
   await page.locator(`${TOPIC} a`).first().click()

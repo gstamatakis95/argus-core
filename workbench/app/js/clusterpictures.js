@@ -6,7 +6,7 @@ import { call, viewOf, settings, titleOf, number, MEASURES, given } from "./clus
 import { ClusterMap } from "./clustermap.js"
 import { Columns, Spark, Rows, Grid, Curve, Flow, STEPS, Share, many } from "./pictures.js"
 
-const usePicture = (method, query, id = "", more = {}) => useData(() => call(method, { view: viewOf(query), id, ...more }), [method, id, JSON.stringify([settings(query), more])])
+const usePicture = (method, query, id = "", more = {}) => useData(() => call(method, { view: viewOf(query), ...id && { id }, ...more }), [method, id, JSON.stringify([settings(query), more])])
 
 // ---- the map --------------------------------------------------------------------------------------------------------
 function MapOf({ d, query, set, pick }) {

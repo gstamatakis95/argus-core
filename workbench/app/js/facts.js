@@ -1,5 +1,5 @@
 // Facts: one row component shared by every screen that shows a fact, its inline editor, and the fact explorer.
-import { html, useState, useEffect, api, act, reviewer, useData, Loading, Pager, StatusFilter, StatusPicker, Status, Lock, Conf, Quote, EntityPicker, ClassSelect, Modal, href, go, plural, toast, factValue, STATUS_LABEL, af, openSource, Empty, setStatus, can, once } from "./ui.js"
+import { html, useState, useEffect, act, useData, Loading, Pager, StatusFilter, StatusPicker, Status, Lock, Conf, Quote, EntityPicker, ClassSelect, Modal, href, go, plural, toast, factValue, STATUS_LABEL, af, openSource, Empty, setStatus, can, once, knowledgeCall, reviewCall } from "./ui.js"
 import { PageHead, KeysButton, useKeys, useCursor } from "./parts.js"
 
 import { Marks, AssignMenu, SavedViews, ExportMenu } from "./team.js"
@@ -36,7 +36,7 @@ function FactEditor({ f, properties, onDone }) {
     if (!Object.keys(edit).length) return onDone()
     if (prop.kind === "object" && !obj) return toast("Choose the entity this fact points to", true)
     setBusy(true)
-    const r = await act(() => api(`/ui/facts/${f.id}/edit`, { method: "POST", body: { edit, reason, reviewer: reviewer() } }), "Saved the corrected fact. The old version is kept as rejected.")
+    const r = await act(() => knowledgeCall("EditFact", { id: f.id, edit, reason }), "Saved the corrected fact. The old version is kept as rejected.")
     setBusy(false)
     if (r) onDone()
   }
@@ -93,7 +93,7 @@ export function FactBody({ f, properties, quotes = 2, showTriple = true, log = t
 }
 
 async function bulkTag(kind, ids, review) {
-  const r = await act(() => api("/review/tags/bulk", { method: "POST", body: { items: ids.map(id => ({ kind, id, review, reviewer: reviewer() })) } }),
+  const r = await act(() => reviewCall("TagMany", { items: ids.map(id => ({ kind, id, review })) }),
     r => r.failed.length ? `${r.tagged} marked ${STATUS_LABEL[review].toLowerCase()}, ${r.failed.length} could not be changed: ${r.failed[0].error}` : `Marked ${plural(r.tagged, kind, kind === "entity" ? "entities" : null)} ${STATUS_LABEL[review].toLowerCase()}`)
   return r
 }
@@ -121,7 +121,7 @@ export function AddFact({ subject, properties, onClose }) {
   const [value, setValue] = useState("")
   const [stance, setStance] = useState("asserted")
   const save = async () => {
-    const r = await act(() => api("/ui/facts", { method: "POST", body: { subject_id: subject.id, property_id: pid, object_id: obj && obj.id, value: value || null, assertion_status: stance, reviewer: reviewer() } }), "Added the fact")
+    const r = await act(() => knowledgeCall("AddFact", { subject_id: subject.id, property_id: pid, object_id: obj && obj.id, value: value || null, assertion_status: stance }), "Added the fact")
     if (r) onClose()
   }
   if (!prop) return html`<${Modal} title="Add a fact" onClose=${onClose}><p>The class of “${subject.name}” has no properties yet. Add one in the ontology first.</p><div class="row"><button class="btn" onClick=${onClose}>Close</button></div><//>`
@@ -146,7 +146,8 @@ export function FactsView({ query, graph }) {
   const set = patch => go("facts", null, { ...q, offset: 0, ...patch })
   const limit = 40
   const [lo, hi] = CONF_RANGE[q.conf] || [null, null]
-  const state = useData(() => api("/ui/facts", { params: { ...q, conf: null, flagged: q.flagged || null, min_conf: lo, max_conf: hi, limit } }), [JSON.stringify(q)])
+  const state = useData(() => knowledgeCall("ListFacts", { q: q.q, review: q.review, state: q.state, property_id: q.property_id, class_id: q.class_id, entity_id: q.entity_id, doc_id: q.doc_id,
+    sort: q.sort, flagged: q.flagged === "true" || null, min_conf: lo, max_conf: hi, offset: +q.offset, limit }), [JSON.stringify(q)])
   // What somebody is correcting stays where it is, also when the list no longer has it on this page.
   const [editing, setEditing] = useState(null)
   const found = state.data ? state.data.items : [], left = editing && !found.some(f => f.id === editing.id)

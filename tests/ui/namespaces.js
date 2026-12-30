@@ -15,7 +15,8 @@ const check = (name, ok, detail = "") => {
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : " " + detail}`)
   if (!ok) failed++
 }
-const get = async (p, ns = "default") => (await fetch(base + p, { headers: { cookie: `argus_ns=${ns}` } })).json()
+const rpc = require("./lib/calls.js")(base, (ns = "default") => ({ cookie: `argus_ns=${ns}`, "argus-namespace": ns }))
+const spaces = () => rpc("NamespacesService/List")
 const local = d => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
 
 async function main() {
@@ -34,10 +35,10 @@ async function main() {
   const id = v => page.locator(`[data-testid="${v}"]`)
   const ready = n => page.waitForFunction(k => document.querySelectorAll('[data-testid="clone-status"][data-state="ready"]').length === k, n, { timeout: 90000 })
 
-  const people = await get("/ui/team/members")
+  const people = (await rpc("TeamService/ListMembers")).items
   const me = (people.find(m => m.role === "Steward") || people[0] || {}).name
   if (me) await page.addInitScript(n => localStorage.setItem("argus.reviewer", n), me)
-  const before = await get("/ui/summary")
+  const before = await rpc("WorkbenchService/GetOverview")
   await page.goto(`${base}/#/overview`)
   await id("namespace-clone").click()
   await id("clone-form").waitFor()
@@ -75,7 +76,7 @@ async function main() {
   const suggested = await id("clone-name").nth(1).inputValue()
   check("the suggested name carries the day", suggested === `default-${minuteNow.slice(0, 10)}`, suggested)
   await snap("02-two-moments")
-  const first = (await get("/temporal/axes")).tx.min
+  const first = (await rpc("HistoryService/GetAxes")).tx.min
   const wait = new Date(first).getTime() + 61000 - Date.now()
   if (new Date(minuteNow).getTime() < new Date(first).getTime()) {
     await page.waitForTimeout(Math.max(0, wait))
@@ -87,7 +88,7 @@ async function main() {
   await ready(2)
   check("both clones become ready while the dialog is open", true)
   await snap("04-ready")
-  const list = (await get("/ui/namespaces")).namespaces
+  const list = (await spaces()).namespaces
   const copy = list.find(n => n.name === "copy-of-today")
   check("a clone records where it came from", copy && copy.cloned_from === "default" && !!copy.as_of, JSON.stringify(copy))
 
@@ -96,7 +97,7 @@ async function main() {
   await id("namespace-origin").waitFor()
   check("opening a clone switches to it and says what it is", (await id("namespace-select").inputValue()) === "copy-of-today" && /Cloned from default/.test(await id("namespace-origin").innerText()))
   await snap("05-inside-the-clone")
-  const there = await get("/ui/summary", "copy-of-today")
+  const there = await rpc("WorkbenchService/GetOverview", {}, "copy-of-today")
   check("the clone has the facts of its source", there.facts === before.facts || JSON.stringify(there.facts) === JSON.stringify(before.facts), `${JSON.stringify(there).slice(0, 200)} / ${JSON.stringify(before).slice(0, 200)}`)
 
   // ---- a phone-sized window, and the time bar ----

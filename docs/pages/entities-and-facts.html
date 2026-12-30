@@ -13,7 +13,7 @@
 </ul>
 
 <h2 id="the-page-of-an-entity">The page of an entity</h2>
-<img src="../img/workbench/entity.png" alt="The page of an account: its facts with their quotes, its neighbours, and an entity that could be the same">
+<img src="../img/workbench/entity.png" alt="The page of the mission Artemis III: its facts with their quotes, its neighbours, and where it is mentioned">
 <table>
 <thead><tr><th>Part</th><th>What it is for</th></tr></thead>
 <tbody>
@@ -64,12 +64,12 @@
 <table>
 <thead><tr><th>You want to</th><th>Call</th></tr></thead>
 <tbody>
-<tr><td>List entities or facts</td><td><code>GET /ui/entities</code>, <code>GET /ui/facts</code></td></tr>
-<tr><td>Read all about one entity</td><td><code>GET /ui/entities/{id}</code></td></tr>
-<tr><td>Correct a fact</td><td><code>POST /ui/facts/{id}/edit</code></td></tr>
-<tr><td>Merge entities</td><td><code>POST /ui/entities/merge</code> with <code>target</code> and <code>sources</code></td></tr>
-<tr><td>Keep two apart</td><td><code>POST /ui/entities/not-duplicate</code> with <code>a</code> and <code>b</code></td></tr>
-<tr><td>Take a merge back</td><td><code>POST /resolution/merges/{id}/undo</code></td></tr>
+<tr><td>List entities or facts</td><td><code>KnowledgeService/ListEntities</code>, <code>ListFacts</code></td></tr>
+<tr><td>Read all about one entity</td><td><code>KnowledgeService/GetEntity</code> with <code>id</code></td></tr>
+<tr><td>Correct a fact</td><td><code>KnowledgeService/EditFact</code> with <code>id</code> and <code>edit</code></td></tr>
+<tr><td>Merge entities</td><td><code>KnowledgeService/MergeEntities</code> with <code>target</code> and <code>sources</code></td></tr>
+<tr><td>Keep two apart</td><td><code>KnowledgeService/KeepEntitiesApart</code> with <code>a</code> and <code>b</code></td></tr>
+<tr><td>Take a merge back</td><td><code>KnowledgeService/UndoMerge</code> with <code>id</code></td></tr>
 </tbody>
 </table>
 <p>To take a list with you as a file, see <a href="query-and-export.html#lists-as-files">lists as files</a>. Agents find the same under the areas <code>entities</code> and <code>facts</code>.</p>

@@ -1,7 +1,7 @@
 // Samples: a ready made namespace to look around in. SampleCard offers one on the empty Overview, SamplesDialog on
 // every other screen, and Tour is the bar at the top of a sample: what it is, the next stop of its guided tour, and
 // deleting it. Loading runs in the background on the service, so this only waits for it and opens the result.
-import { html, useState, useEffect, useRef, api, bus, go, plural, when, Modal } from "./ui.js"
+import { html, useState, useEffect, useRef, bus, go, plural, when, Modal, spaceCall } from "./ui.js"
 import { choose, currentNamespace } from "./namespace.js"
 import { titleOf } from "./screens.js"
 
@@ -12,7 +12,7 @@ function useSamples() {
   const [data, setData] = useState(null)
   const [opening, setOpening] = useState("")
   const [err, setErr] = useState("")
-  const read = () => api("/ui/samples").then(setData, e => setErr(e.message))
+  const read = () => spaceCall("ListSamples").then(setData, e => setErr(e.message))
   useEffect(() => { read() }, [])
   useEffect(() => {
     if (!data) return
@@ -23,14 +23,14 @@ function useSamples() {
       return setOpening("")
     }
     if (!data.samples.some(s => s.state === "loading")) return
-    const again = setTimeout(() => api("/ui/samples").then(setData, () => setData(d => ({ ...d }))), POLL)
+    const again = setTimeout(() => spaceCall("ListSamples").then(setData, () => setData(d => ({ ...d }))), POLL)
     return () => clearTimeout(again)
   }, [data, opening])
   const load = async s => {
     setErr("")
     setOpening(s.id)
     if (s.state === "ready" || s.state === "loading") return
-    try { setData(await api("/ui/samples", { method: "POST", body: { id: s.id } })) }
+    try { setData(await spaceCall("LoadSample", { id: s.id })) }
     catch (e) {
       setErr(e.message || "The sample could not be loaded.")
       setOpening("")
@@ -78,7 +78,7 @@ function DeleteDialog({ title, onClose }) {
   const [err, setErr] = useState("")
   const remove = async () => {
     setBusy(true)
-    try { await api("/ui/samples", { method: "DELETE" }) }
+    try { await spaceCall("RemoveSample") }
     catch (e) {
       setErr(e.message || "The sample could not be deleted.")
       return setBusy(false)
@@ -146,7 +146,7 @@ export function Tour() {
   const [cur, setCur] = useState(null)
   const [p, setP] = useState(stored)
   const bar = useRef()
-  useEffect(() => { api("/ui/samples").then(d => setCur(d.current), () => {}) }, [])
+  useEffect(() => { spaceCall("ListSamples").then(d => setCur(d.current), () => {}) }, [])
   useEffect(() => {   // what sticks to the top of a screen sticks below the bar
     if (!bar.current) return
     const root = document.documentElement.style, watch = new ResizeObserver(() => root.setProperty("--tour", `${getComputedStyle(bar.current.parentElement).position === "sticky" ? bar.current.offsetHeight : 0}px`))

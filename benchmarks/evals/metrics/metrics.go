@@ -332,3 +332,268 @@ func Jaccard[K comparable](a, b map[K]bool) float64 {
 	}
 	return float64(inter) / float64(union)
 }
+
+// The clustering metrics of entity resolution: B-cubed, MUC, CEAF-e and their CoNLL mean. Mentions missing from
+// the prediction count as singletons.
+
+// single is the cluster of a mention the prediction does not place.
+func single(m string) string {
+	return "\x00single|" + m
+}
+
+// clusterOf is a mention's predicted cluster.
+func clusterOf(pred map[string]string, m string) string {
+	if c, ok := pred[m]; ok {
+		return c
+	}
+	return single(m)
+}
+
+// clusters groups mentions by cluster, keeping the order clusters first appear in the mention order.
+func clusters(mentions []string, of func(string) string) ([]string, map[string]map[string]bool) {
+	var order []string
+	out := map[string]map[string]bool{}
+	for _, m := range mentions {
+		c := of(m)
+		if out[c] == nil {
+			out[c] = map[string]bool{}
+			order = append(order, c)
+		}
+		out[c][m] = true
+	}
+	return order, out
+}
+
+// BCubed is B-cubed precision, recall and F1 over the gold mentions, taken in the given order.
+func BCubed(pred, gold map[string]string, order []string) M {
+	_, gc := clusters(order, func(m string) string { return gold[m] })
+	_, pc := clusters(order, func(m string) string { return clusterOf(pred, m) })
+	var ps, rs []float64
+	for _, m := range order {
+		c := pc[clusterOf(pred, m)]
+		g := gc[gold[m]]
+		inter := 0
+		for x := range c {
+			if g[x] {
+				inter++
+			}
+		}
+		ps = append(ps, float64(inter)/float64(len(c)))
+		rs = append(rs, float64(inter)/float64(len(g)))
+	}
+	p, r := 0.0, 0.0
+	if len(ps) > 0 {
+		p, r = Mean(ps), Mean(rs)
+	}
+	return M{"p": basic.Round(p, 4), "r": basic.Round(r, 4), "f1": basic.Round(HMean(p, r), 4)}
+}
+
+// mucSide is one direction of MUC.
+func mucSide(order []string, key, resp func(string) string) float64 {
+	names, cl := clusters(order, key)
+	num, den := 0, 0
+	for _, n := range names {
+		ms := cl[n]
+		parts := map[string]bool{}
+		for m := range ms {
+			parts[resp(m)] = true
+		}
+		num += len(ms) - len(parts)
+		den += len(ms) - 1
+	}
+	if den == 0 {
+		return 1
+	}
+	return float64(num) / float64(den)
+}
+
+// MUC is the link-based MUC score.
+func MUC(pred, gold map[string]string, order []string) M {
+	g := func(m string) string { return gold[m] }
+	p := func(m string) string { return clusterOf(pred, m) }
+	r, pr := mucSide(order, g, p), mucSide(order, p, g)
+	return M{"p": basic.Round(pr, 4), "r": basic.Round(r, 4), "f1": basic.Round(HMean(pr, r), 4)}
+}
+
+// CEAFe is the entity-based CEAF with the Dice similarity, by an optimal assignment.
+func CEAFe(pred, gold map[string]string, order []string) M {
+	gn, gc := clusters(order, func(m string) string { return gold[m] })
+	pn, pc := clusters(order, func(m string) string { return clusterOf(pred, m) })
+	if len(pn) == 0 || len(gn) == 0 {
+		return M{"p": 0.0, "r": 0.0, "f1": 0.0}
+	}
+	phi := make([][]float64, len(pn))
+	neg := make([][]float64, len(pn))
+	for i, a := range pn {
+		phi[i], neg[i] = make([]float64, len(gn)), make([]float64, len(gn))
+		for j, b := range gn {
+			inter := 0
+			for x := range pc[a] {
+				if gc[b][x] {
+					inter++
+				}
+			}
+			phi[i][j] = 2 * float64(inter) / float64(len(pc[a])+len(gc[b]))
+			neg[i][j] = -phi[i][j]
+		}
+	}
+	score := 0.0
+	for _, rc := range Assign(neg) {
+		score += phi[rc[0]][rc[1]]
+	}
+	p, r := score/float64(len(pn)), score/float64(len(gn))
+	return M{"p": basic.Round(p, 4), "r": basic.Round(r, 4), "f1": basic.Round(HMean(p, r), 4)}
+}
+
+// CoNLL is the three scores and their mean F1.
+func CoNLL(pred, gold map[string]string, order []string) M {
+	b, m, c := BCubed(pred, gold, order), MUC(pred, gold, order), CEAFe(pred, gold, order)
+	return M{"b_cubed": b, "muc": m, "ceaf_e": c, "conll_f1": basic.Round((F1Of(b)+F1Of(m)+F1Of(c))/3, 4)}
+}
+
+// The linear sum assignment of scipy.optimize.linear_sum_assignment: the shortest augmenting path algorithm of scipy's
+// rectangular_lsap.cpp, step for step, so that ties are always broken the same way.
+
+// lsap holds the state of one solve over an nr x nc cost matrix with nr <= nc.
+type lsap struct {
+	nr, nc    int
+	cost      []float64
+	u, v      []float64
+	spc       []float64
+	path      []int
+	col4row   []int
+	row4col   []int
+	sr, sc    []bool
+	remaining []int
+}
+
+// Assign returns the minimum cost assignment of a rectangular matrix as (row, column) pairs, rows ascending.
+func Assign(cost [][]float64) [][2]int {
+	nr := len(cost)
+	if nr == 0 || len(cost[0]) == 0 {
+		return nil
+	}
+	nc := len(cost[0])
+	transpose := nc < nr
+	flat := make([]float64, 0, nr*nc)
+	if transpose {
+		for j := range nc {
+			for i := range nr {
+				flat = append(flat, cost[i][j])
+			}
+		}
+		nr, nc = nc, nr
+	} else {
+		for _, row := range cost {
+			flat = append(flat, row...)
+		}
+	}
+	s := newLsap(nr, nc, flat)
+	for cur := range nr {
+		s.row(cur)
+	}
+	out := make([][2]int, nr)
+	for i := range nr {
+		out[i] = [2]int{i, s.col4row[i]}
+		if transpose {
+			out[i] = [2]int{s.col4row[i], i}
+		}
+	}
+	if transpose {
+		sortPairs(out)
+	}
+	return out
+}
+
+// sortPairs sorts pairs by row.
+func sortPairs(p [][2]int) {
+	for i := 1; i < len(p); i++ {
+		for j := i; j > 0 && p[j][0] < p[j-1][0]; j-- {
+			p[j], p[j-1] = p[j-1], p[j]
+		}
+	}
+}
+
+// newLsap allocates the state.
+func newLsap(nr, nc int, cost []float64) *lsap {
+	s := &lsap{nr: nr, nc: nc, cost: cost, u: make([]float64, nr), v: make([]float64, nc),
+		spc: make([]float64, nc), path: make([]int, nc), col4row: make([]int, nr), row4col: make([]int, nc),
+		sr: make([]bool, nr), sc: make([]bool, nc), remaining: make([]int, nc)}
+	for j := range nc {
+		s.path[j], s.row4col[j] = -1, -1
+	}
+	for i := range nr {
+		s.col4row[i] = -1
+	}
+	return s
+}
+
+// row assigns one more row and updates the duals.
+func (s *lsap) row(cur int) {
+	sink, minVal := s.augment(cur)
+	if sink < 0 {
+		return
+	}
+	s.u[cur] += minVal
+	for i := range s.nr {
+		if s.sr[i] && i != cur {
+			s.u[i] += minVal - s.spc[s.col4row[i]]
+		}
+	}
+	for j := range s.nc {
+		if s.sc[j] {
+			s.v[j] -= minVal - s.spc[j]
+		}
+	}
+	j := sink
+	for {
+		i := s.path[j]
+		s.row4col[j] = i
+		s.col4row[i], j = j, s.col4row[i]
+		if i == cur {
+			break
+		}
+	}
+}
+
+// augment finds the shortest augmenting path from row i and returns its sink and length.
+func (s *lsap) augment(i int) (int, float64) {
+	minVal := 0.0
+	left := s.nc
+	for it := range s.nc {
+		s.remaining[it] = s.nc - it - 1
+		s.sc[it], s.spc[it] = false, math.Inf(1)
+	}
+	for k := range s.nr {
+		s.sr[k] = false
+	}
+	sink := -1
+	for sink == -1 {
+		index, lowest := -1, math.Inf(1)
+		s.sr[i] = true
+		for it := range left {
+			j := s.remaining[it]
+			r := minVal + s.cost[i*s.nc+j] - s.u[i] - s.v[j]
+			if r < s.spc[j] {
+				s.path[j], s.spc[j] = i, r
+			}
+			if s.spc[j] < lowest || (s.spc[j] == lowest && s.row4col[j] == -1) {
+				lowest, index = s.spc[j], it
+			}
+		}
+		minVal = lowest
+		if math.IsInf(minVal, 1) {
+			return -1, 0
+		}
+		j := s.remaining[index]
+		if s.row4col[j] == -1 {
+			sink = j
+		} else {
+			i = s.row4col[j]
+		}
+		s.sc[j] = true
+		left--
+		s.remaining[index] = s.remaining[left]
+	}
+	return sink, minVal
+}

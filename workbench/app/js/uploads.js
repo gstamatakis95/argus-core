@@ -1,7 +1,7 @@
 // Adding sources by hand: drop files anywhere on the window (or choose them), watch them being read.
 // Nothing here waits for a person: a file is sent, read and extracted in the background, and what comes out
 // is live as soon as it exists. The tray only reports what stage each file is at.
-import { named, html, useState, useEffect, useRef, api, bus, href, plural, toast, timeView, baseHeaders, when, can } from "./ui.js"
+import { named, html, useState, useEffect, useRef, bus, href, plural, toast, timeView, baseHeaders, when, can, sourceCall } from "./ui.js"
 
 const FALLBACK = ["pdf", "docx", "pptx", "xlsx", "xlsm", "csv", "tsv", "md", "markdown", "txt", "text", "html", "htm", "xhtml", "vtt", "srt", "json", "jsonl", "ndjson"]
 const KIND = { pdf: "PDF", docx: "Word", pptx: "Slides", xlsx: "Excel", xlsm: "Excel", csv: "CSV", tsv: "TSV", md: "Markdown", markdown: "Markdown", txt: "Text", text: "Text", html: "Web page", htm: "Web page", xhtml: "Web page", vtt: "Subtitles", srt: "Subtitles", json: "JSON", jsonl: "JSON", ndjson: "JSON" }
@@ -39,7 +39,7 @@ function poll() {
       return
     }
     let res
-    try { res = await api("/ui/uploads", { params: { ids: ids.join(","), limit: 200 } }) } catch { return }
+    try { res = await sourceCall("ListUploads", { ids, limit: 200 }) } catch { return }
     const by = Object.fromEntries(res.items.map(u => [u.id, u]))
     let landed = false
     for (const it of S.items) {
@@ -168,7 +168,7 @@ export async function restoreUploads() {
   let ids = []
   try { ids = JSON.parse(sessionStorage.getItem(KEY) || "[]") } catch { /* start clean */ }
   try {
-    const res = await api("/ui/uploads", { params: ids.length ? { ids: ids.join(","), limit: 200 } : { limit: 1 } })
+    const res = await sourceCall("ListUploads", { ids, limit: ids.length ? 200 : 1 })
     S.accepts = res.accepts || FALLBACK
     S.maxMb = res.max_mb || 50
     S.backend = res.backend
@@ -324,7 +324,7 @@ export function AddFiles({ label = "Add files", cls = "btn primary" }) {
 // What the whole team added lately, from the service (the tray only knows this browser tab).
 export function RecentUploads() {
   const [res, setRes] = useState(null)
-  const load = () => api("/ui/uploads", { params: { limit: 8 } }).then(setRes, () => {})
+  const load = () => sourceCall("ListUploads", { limit: 8 }).then(setRes, () => {})
   useEffect(() => {
     load()
     const a = bus.on("changed", load), b = bus.on("uploads", () => {

@@ -52,12 +52,12 @@ sast:
       rule-configs:
         # Wrong here: the test tells a story about two people, Ann and Vera.
         comments:
-          ignore-paths: ["internal/rest/owngate_test.go"]
+          ignore-paths: ["internal/rest/rest_test.go"]
     go-security:
       rule-configs:
         # A read timeout would cut long uploads and streams. The header timeout is set.
         http-support-timeout:
-          ignore-paths: ["internal/kit/rpc/server.go"]
+          ignore-paths: ["internal/kit/rpc/rpc.go"]
   global-config:
     ignore-paths:
       - "data/**"

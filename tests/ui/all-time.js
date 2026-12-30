@@ -14,8 +14,8 @@ async function drag(page, from, to) {
 }
 
 // ---- the Timeline: both sliders by button, mouse and key, the chart, and the story of an entity ----
-async function timeline({ page, escape, calm, open, here, press, button, dialog, check, get }) {
-  const film = await get("/temporal/film"), n = film.steps.length
+async function timeline({ page, escape, calm, open, here, press, button, dialog, check, rpc }) {
+  const film = await rpc("HistoryService/GetFilm"), n = film.steps.length
   const world = page.locator(".tl-axis.valid"), known = page.locator(".tl-axis.tx"), text = l => l.locator(".tl-value b").innerText()
   const moves = async (what, axis, act) => {
     const was = await text(axis)
@@ -140,7 +140,7 @@ async function timeline({ page, escape, calm, open, here, press, button, dialog,
 }
 
 // ---- the clock in the top bar, and the timeline on the page of an entity ----
-async function clock({ page, escape, open, here, press, field, link, dialog, check, get }) {
+async function clock({ page, escape, open, here, press, field, link, dialog, check, rpc }) {
   const banner = page.locator(".timebanner"), pop = page.locator(".timepop")
   await open("entities")
   await press("Now")
@@ -158,7 +158,7 @@ async function clock({ page, escape, open, here, press, field, link, dialog, che
   await press("Back to now", banner)
   await check("the banner comes back to now too", async () => !await banner.count())
 
-  const film = await get("/temporal/film"), graph = await get("/ui/graph"), one = new Set(graph.properties.filter(p => p.cardinality === "one").map(p => p.id))
+  const film = await rpc("HistoryService/GetFilm"), graph = await rpc("OntologyService/GetGraph"), one = new Set(graph.properties.filter(p => p.cardinality === "one").map(p => p.id))
   const fact = film.facts.filter(f => one.has(f.p) && f.stance === "asserted" && f.versions.some(v => v.vf)).sort((a, b) => b.versions.length - a.versions.length)[0]
   await open(`entities/${fact.s}`)
   const line = page.locator("section.timeline")
@@ -179,7 +179,7 @@ async function clock({ page, escape, open, here, press, field, link, dialog, che
 }
 
 // ---- the graph: every filter, the panels beside it, and the picture ----
-async function graph({ page, open, here, press, button, field, check, get }) {
+async function graph({ page, open, here, press, button, field, check, rpc }) {
   const side = page.locator(".gside"), canvas = page.locator(".gstage canvas"), count = page.locator(".gcount")
   await open("graph")
   await count.waitFor()
@@ -192,7 +192,7 @@ async function graph({ page, open, here, press, button, field, check, get }) {
   await check("one relation", async () => /property_id=\w/.test(here()))
   await press("Clear filters")
   await check("without filters", async () => !/property_id=\w/.test(here()))
-  await field("Find an entity to focus on").fill((await get("/ui/entities?limit=1")).items[0].name)
+  await field("Find an entity to focus on").fill((await rpc("KnowledgeService/ListEntities", { limit: 1 })).items[0].name)
   await page.locator(".results a").first().click()
   await check("an entity in the middle", async () => /focus=ent_/.test(here()))
   await press("2 steps")
@@ -239,7 +239,7 @@ async function graph({ page, open, here, press, button, field, check, get }) {
   })
   await changes("Fit shows all of it", () => press("Fit"))
   // what is known with a source, and a link
-  const film = await get("/temporal/film"), value = film.facts.find(f => !f.o && f.versions.at(-1).state === "committed")
+  const film = await rpc("HistoryService/GetFilm"), value = film.facts.find(f => !f.o && f.versions.at(-1).state === "committed")
   await open(`graph?focus=${value.s}`)
   await page.reload()
   await count.waitFor()
@@ -249,8 +249,8 @@ async function graph({ page, open, here, press, button, field, check, get }) {
 }
 
 // ---- history ----
-async function history({ page, open, calm, here, press, field, check, get }) {
-  const versions = await get("/ui/versions"), tabs = page.locator('.seg[aria-label="What to show"]')
+async function history({ page, open, calm, here, press, field, check, rpc }) {
+  const versions = (await rpc("OntologyService/ListVersions")).items, tabs = page.locator('.seg[aria-label="What to show"]')
   await open("history")
   await page.locator(".versions button").last().click()
   await check("a version has its own address", async () => here() === `#/history/${versions.at(-1).version}`)

@@ -5,30 +5,30 @@
 //   node tests/ui/all-facts.js http://127.0.0.1:8767 [screenshot-dir]
 const person = require("./lib/person.js")
 
-person(async ({ page, open, here, button, link, field, dialog, press, says, leads, closes, saved, undo, settled, calm, reloaded, links, check, get, post, snap }) => {
+person(async ({ page, open, here, button, link, field, dialog, press, says, leads, closes, saved, undo, settled, calm, reloaded, links, check, rpc, snap }) => {
   const rows = page.locator("table.list tbody tr"), pager = page.locator(".pager .num")
   const query = () => Object.fromEntries(new URLSearchParams(here().split("?")[1]))
-  const total = async q => (await get(`/ui/facts?limit=1&${q}`)).total
+  const total = async q => (await rpc("KnowledgeService/ListFacts", { limit: 1, ...q })).total
   // The number in the pager is the number the service gives for the same filters.
   const shows = async (name, q) => {
     const n = await total(q)
     await check(`${name}: ${n} facts`, async () => n ? (await pager.innerText()).includes(`of ${n} fact`) : await page.getByText("No facts match these filters").isVisible())
   }
-  const fact = async id => get(`/ui/facts/${id}`)
-  const graph = await get("/ui/graph"), prop = label => graph.properties.find(p => p.label === label).id
+  const fact = async id => rpc("KnowledgeService/GetFact", { id })
+  const graph = await rpc("OntologyService/GetGraph"), prop = label => graph.properties.find(p => p.label === label).id
   const cls = label => graph.classes.find(c => c.label === label).id
 
   // ---- filters, one by one and together ----
   await open("facts")
-  await shows("all current facts", "state=live")
+  await shows("all current facts", { state: "live" })
   await field("Property").selectOption(prop("subscribes to"))
-  await shows("one property", `state=live&property_id=${prop("subscribes to")}`)
+  await shows("one property", { state: "live", property_id: prop("subscribes to") })
   await field("Confidence").selectOption("high")
-  await shows("and a confidence", `state=live&property_id=${prop("subscribes to")}&min_conf=0.9001`)
+  await shows("and a confidence", { state: "live", property_id: prop("subscribes to"), min_conf: 0.9001 })
   await field("Class").first().selectOption(cls("account"))
-  await shows("and a class", `state=live&property_id=${prop("subscribes to")}&min_conf=0.9001&class_id=${cls("account")}`)
+  await shows("and a class", { state: "live", property_id: prop("subscribes to"), min_conf: 0.9001, class_id: cls("account") })
   await field("Which facts").selectOption("all")
-  await shows("and what was replaced", `state=all&property_id=${prop("subscribes to")}&min_conf=0.9001&class_id=${cls("account")}`)
+  await shows("and what was replaced", { state: "all", property_id: prop("subscribes to"), min_conf: 0.9001, class_id: cls("account") })
   const chosen = here()
   await page.reload()
   await check("a reload keeps every filter", async () => await field("Property").inputValue() === prop("subscribes to") && await field("Confidence").inputValue() === "high" && await field("Which facts").inputValue() === "all")
@@ -37,28 +37,28 @@ person(async ({ page, open, here, button, link, field, dialog, press, says, lead
   await field("Property").selectOption("")
   await field("Class").first().selectOption("")
   await field("Confidence").selectOption("low")
-  await shows("little confidence", "state=live&max_conf=0.7499")
+  await shows("little confidence", { state: "live", max_conf: 0.7499 })
   await field("Confidence").selectOption("mid")
-  await shows("some confidence", "state=live&min_conf=0.75&max_conf=0.9")
+  await shows("some confidence", { state: "live", min_conf: 0.75, max_conf: 0.9 })
   await field("Confidence").selectOption("")
   await field("Needs a look").check()
-  await shows("what needs a look", "state=live&flagged=true")
+  await shows("what needs a look", { state: "live", flagged: true })
   await field("Needs a look").uncheck()
-  await shows("all of them again", "state=live")
+  await shows("all of them again", { state: "live" })
   await field("Which facts").selectOption("superseded")
-  await shows("what was replaced", "state=superseded")
+  await shows("what was replaced", { state: "superseded" })
   await field("Which facts").selectOption("live")
-  await shows("the current ones again", "state=live")
+  await shows("the current ones again", { state: "live" })
   await page.locator(".toolbar .seg button", { hasText: "Accepted" }).click()
-  await shows("what was accepted", "state=live&review=ACCEPTED")
+  await shows("what was accepted", { state: "live", review: "ACCEPTED" })
   await page.locator(".toolbar .seg button", { hasText: "Accepted" }).click()
-  await shows("accepted or not", "state=live")
+  await shows("accepted or not", { state: "live" })
   await field("Filter by name or value").fill("Juniper")
   await field("Filter by name or value").press("Enter")
-  await shows("a name", "state=live&q=Juniper")
+  await shows("a name", { state: "live", q: "Juniper" })
   await field("Filter by name or value").fill("nothing has this name")
   await field("Property").focus()
-  await shows("a word that nothing has, when the field is left", "state=live&q=nothing%20has%20this%20name")
+  await shows("a word that nothing has, when the field is left", { state: "live", q: "nothing has this name" })
   await open("facts")
 
   // ---- order and pages ----
@@ -91,7 +91,7 @@ person(async ({ page, open, here, button, link, field, dialog, press, says, lead
   await check("and none again", async () => !await bar.count())
   const pick = async n => {
     await page.waitForFunction(() => !document.querySelector("tr.sel"))
-    const ids = (await get("/ui/facts?review=UNREVIEWED&state=live&limit=40&sort=recent")).items.slice(0, n).map(f => f.id)
+    const ids = (await rpc("KnowledgeService/ListFacts", { review: "UNREVIEWED", state: "live", limit: 40, sort: "recent" })).items.slice(0, n).map(f => f.id)
     for (let i = 0; i < n; i++) await rows.nth(i).getByRole("checkbox").check()
     return ids
   }
@@ -110,7 +110,7 @@ person(async ({ page, open, here, button, link, field, dialog, press, says, lead
     await rows.first().waitFor()
   }
   await open("facts?review=ACCEPTED")
-  const accepted = (await get("/ui/facts?review=ACCEPTED&state=live&limit=40&sort=recent")).items.slice(0, 2).map(f => f.id)
+  const accepted = (await rpc("KnowledgeService/ListFacts", { review: "ACCEPTED", state: "live", limit: 40, sort: "recent" })).items.slice(0, 2).map(f => f.id)
   await rows.nth(0).getByRole("checkbox").check()
   await rows.nth(1).getByRole("checkbox").check()
   await press("Mark unreviewed", bar)
@@ -145,12 +145,12 @@ person(async ({ page, open, here, button, link, field, dialog, press, says, lead
   await check("e opens the editor", () => page.locator(".editor").isVisible())
   await press("Cancel", page.locator(".editor"))
   await check("Cancel closes the editor", async () => !await page.locator(".editor").count())
-  const second = (await get("/ui/facts?review=UNREVIEWED&state=live&limit=40&sort=recent")).items[3].id
+  const second = (await rpc("KnowledgeService/ListFacts", { review: "UNREVIEWED", state: "live", limit: 40, sort: "recent" })).items[3].id
   await page.keyboard.press("a")
   await says("Marked accepted")
   await check("a accepts the current one", async () => (await fact(second)).review === "ACCEPTED")
   await open("facts?review=ACCEPTED&sort=recent")
-  const first = (await get("/ui/facts?review=ACCEPTED&state=live&limit=40&sort=recent")).items[0].id
+  const first = (await rpc("KnowledgeService/ListFacts", { review: "ACCEPTED", state: "live", limit: 40, sort: "recent" })).items[0].id
   await calm()
   await page.keyboard.press("u")
   await says("Marked unreviewed")
@@ -158,7 +158,7 @@ person(async ({ page, open, here, button, link, field, dialog, press, says, lead
 
   // ---- the editor: another property, another entity, another reading ----
   await open(`facts?property_id=${prop("comparing us with")}`)
-  const before = (await get(`/ui/facts?property_id=${prop("comparing us with")}&state=live&limit=1&sort=recent`)).items[0]
+  const before = (await rpc("KnowledgeService/ListFacts", { property_id: prop("comparing us with"), state: "live", limit: 1, sort: "recent" })).items[0]
   const editor = page.locator(".editor")
   await press("Edit", rows.first())
   await field("Property", editor).selectOption(prop("subscribes to"))
@@ -171,19 +171,19 @@ person(async ({ page, open, here, button, link, field, dialog, press, says, lead
   await press("Save correction", editor)
   await says("Saved the corrected fact")
   await check("the fact is another one now, and the old one is on record as rejected", async () => {
-    const now = (await get(`/ui/facts?q=${encodeURIComponent(before.subject.name)}&property_id=${prop("subscribes to")}&state=live&limit=40`)).items.find(f => f.assertion_status === "requested")
+    const now = (await rpc("KnowledgeService/ListFacts", { q: before.subject.name, property_id: prop("subscribes to"), state: "live", limit: 40 })).items.find(f => f.assertion_status === "requested")
     return now && now.object.name === "Summit" && now.locked && (await fact(before.id)).state === "rejected"
   })
   await open(`facts?property_id=${prop("seat count")}&review=UNREVIEWED`)
-  const mine = (await get(`/ui/facts?property_id=${prop("seat count")}&review=UNREVIEWED&state=live&limit=1&sort=recent`)).items[0]
+  const mine = (await rpc("KnowledgeService/ListFacts", { property_id: prop("seat count"), review: "UNREVIEWED", state: "live", limit: 1, sort: "recent" })).items[0]
   await press("Edit", rows.first())
   await field("Value", editor).fill("4711")
-  await post("/review/tags", { kind: "fact", id: mine.id, review: "REVIEWED", reviewer: "Priya Nair" })
+  await rpc("ReviewService/Tag", { kind: "fact", id: mine.id, review: "REVIEWED" })
   await reloaded()
   await check("an open editor stays when the fact leaves the list", async () => await editor.count() === 1 && await field("Value", editor).inputValue() === "4711")
   await press("Cancel", editor)
   await calm()
-  await post("/review/tags", { kind: "fact", id: mine.id, review: "UNREVIEWED", reviewer: "Priya Nair" })
+  await rpc("ReviewService/Tag", { kind: "fact", id: mine.id, review: "UNREVIEWED" })
   await open(`facts?property_id=${prop("seat count")}`)
   await press("Edit", rows.first())
   await press("Save correction", editor)
@@ -264,7 +264,7 @@ person(async ({ page, open, here, button, link, field, dialog, press, says, lead
   await says("Saved when this fact was true")
   await check("the changelog has the new dates", async () => /Dates changed[\s\S]*15 Jan 2026/.test(await log.innerText()) || /Dates changed[\s\S]*Jan 15, 2026/.test(await log.innerText()), await log.innerText())
   await leads("the page of the fact", link("Open the fact", dialog), /item\/fact\//, false)
-  const change = (await get(`/ui/facts?property_id=${prop("subscribes to")}&state=superseded&limit=1`)).items[0]
+  const change = (await rpc("KnowledgeService/ListFacts", { property_id: prop("subscribes to"), state: "superseded", limit: 1 })).items[0]
   await open(`item/fact/${change.id}`)
   const every = page.locator(".clog").getByRole("button", { name: /^Every value of/ })
   if (await every.count()) {
@@ -280,6 +280,6 @@ person(async ({ page, open, here, button, link, field, dialog, press, says, lead
   await open(`facts?property_id=${prop("priority")}`)
   await press("Export")
   const csv = await saved(page.locator(".menu button", { hasText: "CSV" }))
-  await check("the export has the rows of the filter", csv.text.trim().split("\n").length === 1 + await total(`property_id=${prop("priority")}&state=live`), csv.text.split("\n").length)
+  await check("the export has the rows of the filter", csv.text.trim().split("\n").length === 1 + await total({ property_id: prop("priority"), state: "live" }), csv.text.split("\n").length)
   await links(() => open(`facts?property_id=${prop("priority")}`))
 })

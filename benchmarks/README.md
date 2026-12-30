@@ -183,7 +183,7 @@ Runs share nothing but files under `runs/` and `.argus/`, so give each agent its
 
 | Path | Holds |
 | --- | --- |
-| `main.go`, `run.go`, `suites.go`, `report.go`, `contest.go` | The program: flags, running suites side by side, the list of suites, the comparison, algorithms against each other |
+| `main.go` | The program: flags, running suites side by side, the list of suites, the comparison, algorithms against each other |
 | `evals/` | The suites on our own gold sets |
 | `agents/` | The jobs for agents, and who does them |
 | `public/` | The public benchmarks |
@@ -193,4 +193,4 @@ Runs share nothing but files under `runs/` and `.argus/`, so give each agent its
 | `results/` | Committed results |
 | `replay/` | Model answers kept on disk, and the budget |
 
-To add a suite, write a function that returns its scores and add one entry to `suites.go`.
+To add a suite, write a function that returns its scores and add one entry to `suites` in `main.go`.

@@ -15,6 +15,7 @@ import (
 	v11 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/settings/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	structpb "google.golang.org/protobuf/types/known/structpb"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
@@ -27,12 +28,12 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// AnswerMode is how much work goes into an answer.
+// AnswerMode is how much work goes into the answers of a test run.
 type AnswerMode int32
 
 const (
 	AnswerMode_ANSWER_MODE_UNSPECIFIED AnswerMode = 0 // quick
-	AnswerMode_ANSWER_MODE_QUICK       AnswerMode = 1 // one pass over the graph. use_model says who words the answer
+	AnswerMode_ANSWER_MODE_QUICK       AnswerMode = 1 // one pass over the graph
 	AnswerMode_ANSWER_MODE_REFLECT     AnswerMode = 2 // a model searches several times, combines what it found and marks its own conclusions.
 )
 
@@ -131,23 +132,22 @@ func (StatementKind) EnumDescriptor() ([]byte, []int) {
 }
 
 type AskRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
-	Question      string                 `protobuf:"bytes,2,opt,name=question,proto3" json:"question,omitempty"`
-	At            *v1.TimePoint          `protobuf:"bytes,3,opt,name=at,proto3" json:"at,omitempty"`
-	History       []*Turn                `protobuf:"bytes,4,rep,name=history,proto3" json:"history,omitempty"`
-	UseModel      bool                   `protobuf:"varint,5,opt,name=use_model,json=useModel,proto3" json:"use_model,omitempty"` // false: rules only (offline)
-	Models        *v1.Models             `protobuf:"bytes,6,opt,name=models,proto3" json:"models,omitempty"`
-	World         string                 `protobuf:"bytes,7,opt,name=world,proto3" json:"world,omitempty"`                                // a day or "now", set by hand: beats the question and the time bar
-	KnownAt       string                 `protobuf:"bytes,8,opt,name=known_at,json=knownAt,proto3" json:"known_at,omitempty"`             // an instant or "now", set by hand
-	CtxEntities   []string               `protobuf:"bytes,9,rep,name=ctx_entities,json=ctxEntities,proto3" json:"ctx_entities,omitempty"` // the previous answer's context, for a follow-up
-	CtxProperties []string               `protobuf:"bytes,10,rep,name=ctx_properties,json=ctxProperties,proto3" json:"ctx_properties,omitempty"`
-	Today         string                 `protobuf:"bytes,11,opt,name=today,proto3" json:"today,omitempty"` // a fixed day for "today" (tests and replays), default the current day
-	Mode          AnswerMode             `protobuf:"varint,12,opt,name=mode,proto3,enum=argus.ask.v1.AnswerMode" json:"mode,omitempty"`
-	Include       *Include               `protobuf:"bytes,13,opt,name=include,proto3" json:"include,omitempty"`
-	Limits        *Limits                `protobuf:"bytes,14,opt,name=limits,proto3" json:"limits,omitempty"`
-	Ranking       *Ranking               `protobuf:"bytes,15,opt,name=ranking,proto3" json:"ranking,omitempty"`
-	Guidance      *v11.Guide             `protobuf:"bytes,16,opt,name=guidance,proto3" json:"guidance,omitempty"` // how a model answers this question, on top of the guidance of the namespace
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Scope    *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
+	Question string                 `protobuf:"bytes,2,opt,name=question,proto3" json:"question,omitempty"`
+	Mode     string                 `protobuf:"bytes,3,opt,name=mode,proto3" json:"mode,omitempty"` // rules (standard, no model), model (a model words the answer, which costs) or reflect (a model
+	// searches several times, combines what it found and marks its own conclusions, which costs more.
+	// Without a model, one pass that gathers every kind of evidence)
+	World         string     `protobuf:"bytes,4,opt,name=world,proto3" json:"world,omitempty"`                                // the day in the world, or "now". Beats what the question says
+	KnownAt       string     `protobuf:"bytes,5,opt,name=known_at,json=knownAt,proto3" json:"known_at,omitempty"`             // the instant whose knowledge answers, or "now". Beats what the question says
+	CtxEntities   []string   `protobuf:"bytes,6,rep,name=ctx_entities,json=ctxEntities,proto3" json:"ctx_entities,omitempty"` // the previous answer's context, for a follow-up
+	CtxProperties []string   `protobuf:"bytes,7,rep,name=ctx_properties,json=ctxProperties,proto3" json:"ctx_properties,omitempty"`
+	Today         string     `protobuf:"bytes,8,opt,name=today,proto3" json:"today,omitempty"` // a fixed day for "today" (tests and replays), default the current day
+	Include       *Include   `protobuf:"bytes,9,opt,name=include,proto3" json:"include,omitempty"`
+	Limits        *Limits    `protobuf:"bytes,10,opt,name=limits,proto3" json:"limits,omitempty"`
+	Ranking       *Ranking   `protobuf:"bytes,11,opt,name=ranking,proto3" json:"ranking,omitempty"`
+	Guidance      *v11.Guide `protobuf:"bytes,12,opt,name=guidance,proto3" json:"guidance,omitempty"` // how a model answers this question, on top of the guidance of the namespace
+	Models        *v1.Models `protobuf:"bytes,13,opt,name=models,proto3" json:"models,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -196,32 +196,11 @@ func (x *AskRequest) GetQuestion() string {
 	return ""
 }
 
-func (x *AskRequest) GetAt() *v1.TimePoint {
+func (x *AskRequest) GetMode() string {
 	if x != nil {
-		return x.At
+		return x.Mode
 	}
-	return nil
-}
-
-func (x *AskRequest) GetHistory() []*Turn {
-	if x != nil {
-		return x.History
-	}
-	return nil
-}
-
-func (x *AskRequest) GetUseModel() bool {
-	if x != nil {
-		return x.UseModel
-	}
-	return false
-}
-
-func (x *AskRequest) GetModels() *v1.Models {
-	if x != nil {
-		return x.Models
-	}
-	return nil
+	return ""
 }
 
 func (x *AskRequest) GetWorld() string {
@@ -259,13 +238,6 @@ func (x *AskRequest) GetToday() string {
 	return ""
 }
 
-func (x *AskRequest) GetMode() AnswerMode {
-	if x != nil {
-		return x.Mode
-	}
-	return AnswerMode_ANSWER_MODE_UNSPECIFIED
-}
-
 func (x *AskRequest) GetInclude() *Include {
 	if x != nil {
 		return x.Include
@@ -290,6 +262,13 @@ func (x *AskRequest) GetRanking() *Ranking {
 func (x *AskRequest) GetGuidance() *v11.Guide {
 	if x != nil {
 		return x.Guidance
+	}
+	return nil
+}
+
+func (x *AskRequest) GetModels() *v1.Models {
+	if x != nil {
+		return x.Models
 	}
 	return nil
 }
@@ -536,7 +515,7 @@ func (x *Ranking) GetReranker() string {
 	return ""
 }
 
-// Statement is one sentence of a reflected answer.
+// Statement is one sentence of a live document.
 type Statement struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Text          string                 `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"`
@@ -597,28 +576,48 @@ func (x *Statement) GetCitations() []int32 {
 	return nil
 }
 
-type Turn struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Role          string                 `protobuf:"bytes,1,opt,name=role,proto3" json:"role,omitempty"`
-	Text          string                 `protobuf:"bytes,2,opt,name=text,proto3" json:"text,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+// Answer is the answer to one question. A model rewrites only the text, never the facts it rests on.
+type Answer struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Question       string                 `protobuf:"bytes,1,opt,name=question,proto3" json:"question,omitempty"`
+	Answer         string                 `protobuf:"bytes,2,opt,name=answer,proto3" json:"answer,omitempty"`                           // each sentence ends with the numbers of its citations, such as [1]
+	Writer         string                 `protobuf:"bytes,3,opt,name=writer,proto3" json:"writer,omitempty"`                           // rules or model
+	WriterNote     string                 `protobuf:"bytes,4,opt,name=writer_note,json=writerNote,proto3" json:"writer_note,omitempty"` // why rules wrote it although a model was asked for
+	Model          string                 `protobuf:"bytes,5,opt,name=model,proto3" json:"model,omitempty"`                             // the model that wrote it, empty for rules
+	Status         string                 `protobuf:"bytes,6,opt,name=status,proto3" json:"status,omitempty"`                           // answered, partial, none, ambiguous
+	Interpretation *Interpretation        `protobuf:"bytes,7,opt,name=interpretation,proto3" json:"interpretation,omitempty"`
+	Citations      []*Citation            `protobuf:"bytes,8,rep,name=citations,proto3" json:"citations,omitempty"`
+	Compare        *Comparison            `protobuf:"bytes,9,opt,name=compare,proto3" json:"compare,omitempty"` // for an answer about another time
+	Timeline       *Timeline              `protobuf:"bytes,10,opt,name=timeline,proto3" json:"timeline,omitempty"`
+	Ambiguous      []*Choice              `protobuf:"bytes,11,rep,name=ambiguous,proto3" json:"ambiguous,omitempty"`
+	Notes          []string               `protobuf:"bytes,12,rep,name=notes,proto3" json:"notes,omitempty"`
+	More           *More                  `protobuf:"bytes,13,opt,name=more,proto3" json:"more,omitempty"`
+	Followups      []string               `protobuf:"bytes,14,rep,name=followups,proto3" json:"followups,omitempty"`
+	Context        *Context               `protobuf:"bytes,15,opt,name=context,proto3" json:"context,omitempty"`
+	Stats          *Stats                 `protobuf:"bytes,16,opt,name=stats,proto3" json:"stats,omitempty"`
+	CostUsd        float64                `protobuf:"fixed64,17,opt,name=cost_usd,json=costUsd,proto3" json:"cost_usd,omitempty"`
+	Statements     []*Said                `protobuf:"bytes,18,rep,name=statements,proto3" json:"statements,omitempty"`                          // reflect only: the answer, sentence by sentence
+	Rounds         int32                  `protobuf:"varint,19,opt,name=rounds,proto3" json:"rounds,omitempty"`                                 // how often a model was asked
+	InputTokens    int32                  `protobuf:"varint,20,opt,name=input_tokens,json=inputTokens,proto3" json:"input_tokens,omitempty"`    // what the models read, all calls together
+	OutputTokens   int32                  `protobuf:"varint,21,opt,name=output_tokens,json=outputTokens,proto3" json:"output_tokens,omitempty"` // what the models wrote, all calls together
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
-func (x *Turn) Reset() {
-	*x = Turn{}
+func (x *Answer) Reset() {
+	*x = Answer{}
 	mi := &file_argus_ask_v1_ask_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *Turn) String() string {
+func (x *Answer) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*Turn) ProtoMessage() {}
+func (*Answer) ProtoMessage() {}
 
-func (x *Turn) ProtoReflect() protoreflect.Message {
+func (x *Answer) ProtoReflect() protoreflect.Message {
 	mi := &file_argus_ask_v1_ask_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -630,41 +629,679 @@ func (x *Turn) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use Turn.ProtoReflect.Descriptor instead.
-func (*Turn) Descriptor() ([]byte, []int) {
+// Deprecated: Use Answer.ProtoReflect.Descriptor instead.
+func (*Answer) Descriptor() ([]byte, []int) {
 	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{5}
 }
 
-func (x *Turn) GetRole() string {
+func (x *Answer) GetQuestion() string {
 	if x != nil {
-		return x.Role
+		return x.Question
 	}
 	return ""
 }
 
-func (x *Turn) GetText() string {
+func (x *Answer) GetAnswer() string {
+	if x != nil {
+		return x.Answer
+	}
+	return ""
+}
+
+func (x *Answer) GetWriter() string {
+	if x != nil {
+		return x.Writer
+	}
+	return ""
+}
+
+func (x *Answer) GetWriterNote() string {
+	if x != nil {
+		return x.WriterNote
+	}
+	return ""
+}
+
+func (x *Answer) GetModel() string {
+	if x != nil {
+		return x.Model
+	}
+	return ""
+}
+
+func (x *Answer) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *Answer) GetInterpretation() *Interpretation {
+	if x != nil {
+		return x.Interpretation
+	}
+	return nil
+}
+
+func (x *Answer) GetCitations() []*Citation {
+	if x != nil {
+		return x.Citations
+	}
+	return nil
+}
+
+func (x *Answer) GetCompare() *Comparison {
+	if x != nil {
+		return x.Compare
+	}
+	return nil
+}
+
+func (x *Answer) GetTimeline() *Timeline {
+	if x != nil {
+		return x.Timeline
+	}
+	return nil
+}
+
+func (x *Answer) GetAmbiguous() []*Choice {
+	if x != nil {
+		return x.Ambiguous
+	}
+	return nil
+}
+
+func (x *Answer) GetNotes() []string {
+	if x != nil {
+		return x.Notes
+	}
+	return nil
+}
+
+func (x *Answer) GetMore() *More {
+	if x != nil {
+		return x.More
+	}
+	return nil
+}
+
+func (x *Answer) GetFollowups() []string {
+	if x != nil {
+		return x.Followups
+	}
+	return nil
+}
+
+func (x *Answer) GetContext() *Context {
+	if x != nil {
+		return x.Context
+	}
+	return nil
+}
+
+func (x *Answer) GetStats() *Stats {
+	if x != nil {
+		return x.Stats
+	}
+	return nil
+}
+
+func (x *Answer) GetCostUsd() float64 {
+	if x != nil {
+		return x.CostUsd
+	}
+	return 0
+}
+
+func (x *Answer) GetStatements() []*Said {
+	if x != nil {
+		return x.Statements
+	}
+	return nil
+}
+
+func (x *Answer) GetRounds() int32 {
+	if x != nil {
+		return x.Rounds
+	}
+	return 0
+}
+
+func (x *Answer) GetInputTokens() int32 {
+	if x != nil {
+		return x.InputTokens
+	}
+	return 0
+}
+
+func (x *Answer) GetOutputTokens() int32 {
+	if x != nil {
+		return x.OutputTokens
+	}
+	return 0
+}
+
+// Said is one sentence of a reflected answer: stated in its sources, concluded from them, or missing on record.
+type Said struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Text          string                 `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"`
+	Kind          string                 `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`
+	Sources       []int32                `protobuf:"varint,3,rep,packed,name=sources,proto3" json:"sources,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Said) Reset() {
+	*x = Said{}
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Said) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Said) ProtoMessage() {}
+
+func (x *Said) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Said.ProtoReflect.Descriptor instead.
+func (*Said) Descriptor() ([]byte, []int) {
+	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *Said) GetText() string {
 	if x != nil {
 		return x.Text
 	}
 	return ""
 }
 
-// Citation is one source. Its kind is fact, passage, summary, inferred or document.
+func (x *Said) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *Said) GetSources() []int32 {
+	if x != nil {
+		return x.Sources
+	}
+	return nil
+}
+
+// Interpretation is how a question was read.
+type Interpretation struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Intent        string                 `protobuf:"bytes,1,opt,name=intent,proto3" json:"intent,omitempty"`
+	Entities      []*Entity              `protobuf:"bytes,2,rep,name=entities,proto3" json:"entities,omitempty"`
+	Properties    []*Term                `protobuf:"bytes,3,rep,name=properties,proto3" json:"properties,omitempty"`
+	Classes       []*Term                `protobuf:"bytes,4,rep,name=classes,proto3" json:"classes,omitempty"`
+	Filter        *Filter                `protobuf:"bytes,5,opt,name=filter,proto3" json:"filter,omitempty"`
+	Carried       bool                   `protobuf:"varint,6,opt,name=carried,proto3" json:"carried,omitempty"` // the entities come from the question before
+	Valid         *Moment                `protobuf:"bytes,7,opt,name=valid,proto3" json:"valid,omitempty"`      // the time in the world
+	Known         *Moment                `protobuf:"bytes,8,opt,name=known,proto3" json:"known,omitempty"`      // the time of the knowledge
+	EntityList    []*Entity              `protobuf:"bytes,9,rep,name=entity_list,json=entityList,proto3" json:"entity_list,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Interpretation) Reset() {
+	*x = Interpretation{}
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Interpretation) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Interpretation) ProtoMessage() {}
+
+func (x *Interpretation) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Interpretation.ProtoReflect.Descriptor instead.
+func (*Interpretation) Descriptor() ([]byte, []int) {
+	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *Interpretation) GetIntent() string {
+	if x != nil {
+		return x.Intent
+	}
+	return ""
+}
+
+func (x *Interpretation) GetEntities() []*Entity {
+	if x != nil {
+		return x.Entities
+	}
+	return nil
+}
+
+func (x *Interpretation) GetProperties() []*Term {
+	if x != nil {
+		return x.Properties
+	}
+	return nil
+}
+
+func (x *Interpretation) GetClasses() []*Term {
+	if x != nil {
+		return x.Classes
+	}
+	return nil
+}
+
+func (x *Interpretation) GetFilter() *Filter {
+	if x != nil {
+		return x.Filter
+	}
+	return nil
+}
+
+func (x *Interpretation) GetCarried() bool {
+	if x != nil {
+		return x.Carried
+	}
+	return false
+}
+
+func (x *Interpretation) GetValid() *Moment {
+	if x != nil {
+		return x.Valid
+	}
+	return nil
+}
+
+func (x *Interpretation) GetKnown() *Moment {
+	if x != nil {
+		return x.Known
+	}
+	return nil
+}
+
+func (x *Interpretation) GetEntityList() []*Entity {
+	if x != nil {
+		return x.EntityList
+	}
+	return nil
+}
+
+type Entity struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	ClassId       string                 `protobuf:"bytes,3,opt,name=class_id,json=classId,proto3" json:"class_id,omitempty"`
+	Class         string                 `protobuf:"bytes,4,opt,name=class,proto3" json:"class,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Entity) Reset() {
+	*x = Entity{}
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Entity) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Entity) ProtoMessage() {}
+
+func (x *Entity) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Entity.ProtoReflect.Descriptor instead.
+func (*Entity) Descriptor() ([]byte, []int) {
+	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *Entity) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *Entity) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *Entity) GetClassId() string {
+	if x != nil {
+		return x.ClassId
+	}
+	return ""
+}
+
+func (x *Entity) GetClass() string {
+	if x != nil {
+		return x.Class
+	}
+	return ""
+}
+
+// Term is a class or a property. The kind of a property tells whether its label reads as a verb or as an attribute.
+type Term struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Label         string                 `protobuf:"bytes,2,opt,name=label,proto3" json:"label,omitempty"`
+	Kind          string                 `protobuf:"bytes,3,opt,name=kind,proto3" json:"kind,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Term) Reset() {
+	*x = Term{}
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Term) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Term) ProtoMessage() {}
+
+func (x *Term) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Term.ProtoReflect.Descriptor instead.
+func (*Term) Descriptor() ([]byte, []int) {
+	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *Term) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *Term) GetLabel() string {
+	if x != nil {
+		return x.Label
+	}
+	return ""
+}
+
+func (x *Term) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+// Filter is a numeric condition ("more than 500").
+type Filter struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Op            string                 `protobuf:"bytes,1,opt,name=op,proto3" json:"op,omitempty"`
+	N             float64                `protobuf:"fixed64,2,opt,name=n,proto3" json:"n,omitempty"`
+	Label         string                 `protobuf:"bytes,3,opt,name=label,proto3" json:"label,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Filter) Reset() {
+	*x = Filter{}
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Filter) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Filter) ProtoMessage() {}
+
+func (x *Filter) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Filter.ProtoReflect.Descriptor instead.
+func (*Filter) Descriptor() ([]byte, []int) {
+	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *Filter) GetOp() string {
+	if x != nil {
+		return x.Op
+	}
+	return ""
+}
+
+func (x *Filter) GetN() float64 {
+	if x != nil {
+		return x.N
+	}
+	return 0
+}
+
+func (x *Filter) GetLabel() string {
+	if x != nil {
+		return x.Label
+	}
+	return ""
+}
+
+// Moment is a point or a span on one of the two time axes, and what said so.
+type Moment struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	At            string                 `protobuf:"bytes,1,opt,name=at,proto3" json:"at,omitempty"`
+	From          string                 `protobuf:"bytes,2,opt,name=from,proto3" json:"from,omitempty"`
+	To            string                 `protobuf:"bytes,3,opt,name=to,proto3" json:"to,omitempty"`
+	Label         string                 `protobuf:"bytes,4,opt,name=label,proto3" json:"label,omitempty"`
+	Source        string                 `protobuf:"bytes,5,opt,name=source,proto3" json:"source,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Moment) Reset() {
+	*x = Moment{}
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Moment) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Moment) ProtoMessage() {}
+
+func (x *Moment) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Moment.ProtoReflect.Descriptor instead.
+func (*Moment) Descriptor() ([]byte, []int) {
+	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *Moment) GetAt() string {
+	if x != nil {
+		return x.At
+	}
+	return ""
+}
+
+func (x *Moment) GetFrom() string {
+	if x != nil {
+		return x.From
+	}
+	return ""
+}
+
+func (x *Moment) GetTo() string {
+	if x != nil {
+		return x.To
+	}
+	return ""
+}
+
+func (x *Moment) GetLabel() string {
+	if x != nil {
+		return x.Label
+	}
+	return ""
+}
+
+func (x *Moment) GetSource() string {
+	if x != nil {
+		return x.Source
+	}
+	return ""
+}
+
+// Choice is a name in a question that several things on record have.
+type Choice struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Text          string                 `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"`
+	Options       []*Entity              `protobuf:"bytes,2,rep,name=options,proto3" json:"options,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Choice) Reset() {
+	*x = Choice{}
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Choice) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Choice) ProtoMessage() {}
+
+func (x *Choice) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Choice.ProtoReflect.Descriptor instead.
+func (*Choice) Descriptor() ([]byte, []int) {
+	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *Choice) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *Choice) GetOptions() []*Entity {
+	if x != nil {
+		return x.Options
+	}
+	return nil
+}
+
+// Citation is one source. Its kind is fact, passage, summary, inferred or document. Only a fact has the fields from
+// subject to learned_at.
 type Citation struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Kind          string                 `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
-	Id            string                 `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
-	Quote         string                 `protobuf:"bytes,3,opt,name=quote,proto3" json:"quote,omitempty"`
-	Span          *v1.Span               `protobuf:"bytes,4,opt,name=span,proto3" json:"span,omitempty"`
-	N             int32                  `protobuf:"varint,5,opt,name=n,proto3" json:"n,omitempty"`
-	Text          string                 `protobuf:"bytes,6,opt,name=text,proto3" json:"text,omitempty"`
+	N             int32                  `protobuf:"varint,1,opt,name=n,proto3" json:"n,omitempty"`
+	Kind          string                 `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`
+	Role          string                 `protobuf:"bytes,3,opt,name=role,proto3" json:"role,omitempty"`
+	Id            string                 `protobuf:"bytes,4,opt,name=id,proto3" json:"id,omitempty"`
+	Text          string                 `protobuf:"bytes,5,opt,name=text,proto3" json:"text,omitempty"`
+	Subject       *Entity                `protobuf:"bytes,6,opt,name=subject,proto3" json:"subject,omitempty"`
+	Property      *Term                  `protobuf:"bytes,7,opt,name=property,proto3" json:"property,omitempty"`
+	Object        *Entity                `protobuf:"bytes,8,opt,name=object,proto3" json:"object,omitempty"`
+	Value         string                 `protobuf:"bytes,9,opt,name=value,proto3" json:"value,omitempty"`
+	Stance        string                 `protobuf:"bytes,10,opt,name=stance,proto3" json:"stance,omitempty"`
+	State         string                 `protobuf:"bytes,11,opt,name=state,proto3" json:"state,omitempty"`
+	Review        string                 `protobuf:"bytes,12,opt,name=review,proto3" json:"review,omitempty"`
+	Confidence    float64                `protobuf:"fixed64,13,opt,name=confidence,proto3" json:"confidence,omitempty"`
+	Locked        bool                   `protobuf:"varint,14,opt,name=locked,proto3" json:"locked,omitempty"`
+	ValidFrom     string                 `protobuf:"bytes,15,opt,name=valid_from,json=validFrom,proto3" json:"valid_from,omitempty"`
+	ValidTo       string                 `protobuf:"bytes,16,opt,name=valid_to,json=validTo,proto3" json:"valid_to,omitempty"`
+	LearnedAt     string                 `protobuf:"bytes,17,opt,name=learned_at,json=learnedAt,proto3" json:"learned_at,omitempty"`
+	Reason        string                 `protobuf:"bytes,18,opt,name=reason,proto3" json:"reason,omitempty"` // why it follows, for what follows by logic
+	Evidence      []*Quote               `protobuf:"bytes,19,rep,name=evidence,proto3" json:"evidence,omitempty"`
+	EvidenceCount int32                  `protobuf:"varint,20,opt,name=evidence_count,json=evidenceCount,proto3" json:"evidence_count,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Citation) Reset() {
 	*x = Citation{}
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[6]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -676,7 +1313,7 @@ func (x *Citation) String() string {
 func (*Citation) ProtoMessage() {}
 
 func (x *Citation) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[6]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -689,12 +1326,26 @@ func (x *Citation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Citation.ProtoReflect.Descriptor instead.
 func (*Citation) Descriptor() ([]byte, []int) {
-	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{6}
+	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *Citation) GetN() int32 {
+	if x != nil {
+		return x.N
+	}
+	return 0
 }
 
 func (x *Citation) GetKind() string {
 	if x != nil {
 		return x.Kind
+	}
+	return ""
+}
+
+func (x *Citation) GetRole() string {
+	if x != nil {
+		return x.Role
 	}
 	return ""
 }
@@ -706,27 +1357,6 @@ func (x *Citation) GetId() string {
 	return ""
 }
 
-func (x *Citation) GetQuote() string {
-	if x != nil {
-		return x.Quote
-	}
-	return ""
-}
-
-func (x *Citation) GetSpan() *v1.Span {
-	if x != nil {
-		return x.Span
-	}
-	return nil
-}
-
-func (x *Citation) GetN() int32 {
-	if x != nil {
-		return x.N
-	}
-	return 0
-}
-
 func (x *Citation) GetText() string {
 	if x != nil {
 		return x.Text
@@ -734,16 +1364,693 @@ func (x *Citation) GetText() string {
 	return ""
 }
 
+func (x *Citation) GetSubject() *Entity {
+	if x != nil {
+		return x.Subject
+	}
+	return nil
+}
+
+func (x *Citation) GetProperty() *Term {
+	if x != nil {
+		return x.Property
+	}
+	return nil
+}
+
+func (x *Citation) GetObject() *Entity {
+	if x != nil {
+		return x.Object
+	}
+	return nil
+}
+
+func (x *Citation) GetValue() string {
+	if x != nil {
+		return x.Value
+	}
+	return ""
+}
+
+func (x *Citation) GetStance() string {
+	if x != nil {
+		return x.Stance
+	}
+	return ""
+}
+
+func (x *Citation) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *Citation) GetReview() string {
+	if x != nil {
+		return x.Review
+	}
+	return ""
+}
+
+func (x *Citation) GetConfidence() float64 {
+	if x != nil {
+		return x.Confidence
+	}
+	return 0
+}
+
+func (x *Citation) GetLocked() bool {
+	if x != nil {
+		return x.Locked
+	}
+	return false
+}
+
+func (x *Citation) GetValidFrom() string {
+	if x != nil {
+		return x.ValidFrom
+	}
+	return ""
+}
+
+func (x *Citation) GetValidTo() string {
+	if x != nil {
+		return x.ValidTo
+	}
+	return ""
+}
+
+func (x *Citation) GetLearnedAt() string {
+	if x != nil {
+		return x.LearnedAt
+	}
+	return ""
+}
+
+func (x *Citation) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *Citation) GetEvidence() []*Quote {
+	if x != nil {
+		return x.Evidence
+	}
+	return nil
+}
+
+func (x *Citation) GetEvidenceCount() int32 {
+	if x != nil {
+		return x.EvidenceCount
+	}
+	return 0
+}
+
+// Quote is the words of a source and where they are.
+type Quote struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Quote         string                 `protobuf:"bytes,1,opt,name=quote,proto3" json:"quote,omitempty"`
+	DocId         string                 `protobuf:"bytes,2,opt,name=doc_id,json=docId,proto3" json:"doc_id,omitempty"`
+	DocTitle      string                 `protobuf:"bytes,3,opt,name=doc_title,json=docTitle,proto3" json:"doc_title,omitempty"`
+	Start         int32                  `protobuf:"varint,4,opt,name=start,proto3" json:"start,omitempty"`
+	End           int32                  `protobuf:"varint,5,opt,name=end,proto3" json:"end,omitempty"`
+	Speaker       string                 `protobuf:"bytes,6,opt,name=speaker,proto3" json:"speaker,omitempty"`
+	Context       string                 `protobuf:"bytes,7,opt,name=context,proto3" json:"context,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Quote) Reset() {
+	*x = Quote{}
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Quote) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Quote) ProtoMessage() {}
+
+func (x *Quote) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Quote.ProtoReflect.Descriptor instead.
+func (*Quote) Descriptor() ([]byte, []int) {
+	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *Quote) GetQuote() string {
+	if x != nil {
+		return x.Quote
+	}
+	return ""
+}
+
+func (x *Quote) GetDocId() string {
+	if x != nil {
+		return x.DocId
+	}
+	return ""
+}
+
+func (x *Quote) GetDocTitle() string {
+	if x != nil {
+		return x.DocTitle
+	}
+	return ""
+}
+
+func (x *Quote) GetStart() int32 {
+	if x != nil {
+		return x.Start
+	}
+	return 0
+}
+
+func (x *Quote) GetEnd() int32 {
+	if x != nil {
+		return x.End
+	}
+	return 0
+}
+
+func (x *Quote) GetSpeaker() string {
+	if x != nil {
+		return x.Speaker
+	}
+	return ""
+}
+
+func (x *Quote) GetContext() string {
+	if x != nil {
+		return x.Context
+	}
+	return ""
+}
+
+// Comparison says how an answer about another time differs from today.
+type Comparison struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Same          bool                   `protobuf:"varint,1,opt,name=same,proto3" json:"same,omitempty"`
+	Text          string                 `protobuf:"bytes,2,opt,name=text,proto3" json:"text,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Comparison) Reset() {
+	*x = Comparison{}
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Comparison) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Comparison) ProtoMessage() {}
+
+func (x *Comparison) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Comparison.ProtoReflect.Descriptor instead.
+func (*Comparison) Descriptor() ([]byte, []int) {
+	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *Comparison) GetSame() bool {
+	if x != nil {
+		return x.Same
+	}
+	return false
+}
+
+func (x *Comparison) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+// Timeline draws the values of the properties an answer is about along the days of the world.
+type Timeline struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Lanes         []*Lane                `protobuf:"bytes,1,rep,name=lanes,proto3" json:"lanes,omitempty"`
+	At            string                 `protobuf:"bytes,2,opt,name=at,proto3" json:"at,omitempty"`
+	Today         string                 `protobuf:"bytes,3,opt,name=today,proto3" json:"today,omitempty"`
+	KnownAt       string                 `protobuf:"bytes,4,opt,name=known_at,json=knownAt,proto3" json:"known_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Timeline) Reset() {
+	*x = Timeline{}
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Timeline) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Timeline) ProtoMessage() {}
+
+func (x *Timeline) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Timeline.ProtoReflect.Descriptor instead.
+func (*Timeline) Descriptor() ([]byte, []int) {
+	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *Timeline) GetLanes() []*Lane {
+	if x != nil {
+		return x.Lanes
+	}
+	return nil
+}
+
+func (x *Timeline) GetAt() string {
+	if x != nil {
+		return x.At
+	}
+	return ""
+}
+
+func (x *Timeline) GetToday() string {
+	if x != nil {
+		return x.Today
+	}
+	return ""
+}
+
+func (x *Timeline) GetKnownAt() string {
+	if x != nil {
+		return x.KnownAt
+	}
+	return ""
+}
+
+type Lane struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Subject       string                 `protobuf:"bytes,1,opt,name=subject,proto3" json:"subject,omitempty"`
+	Property      string                 `protobuf:"bytes,2,opt,name=property,proto3" json:"property,omitempty"`
+	Bars          []*Bar                 `protobuf:"bytes,3,rep,name=bars,proto3" json:"bars,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Lane) Reset() {
+	*x = Lane{}
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Lane) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Lane) ProtoMessage() {}
+
+func (x *Lane) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Lane.ProtoReflect.Descriptor instead.
+func (*Lane) Descriptor() ([]byte, []int) {
+	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *Lane) GetSubject() string {
+	if x != nil {
+		return x.Subject
+	}
+	return ""
+}
+
+func (x *Lane) GetProperty() string {
+	if x != nil {
+		return x.Property
+	}
+	return ""
+}
+
+func (x *Lane) GetBars() []*Bar {
+	if x != nil {
+		return x.Bars
+	}
+	return nil
+}
+
+type Bar struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Value         string                 `protobuf:"bytes,2,opt,name=value,proto3" json:"value,omitempty"`
+	ValidFrom     string                 `protobuf:"bytes,3,opt,name=valid_from,json=validFrom,proto3" json:"valid_from,omitempty"`
+	ValidTo       string                 `protobuf:"bytes,4,opt,name=valid_to,json=validTo,proto3" json:"valid_to,omitempty"`
+	Stance        string                 `protobuf:"bytes,5,opt,name=stance,proto3" json:"stance,omitempty"`
+	State         string                 `protobuf:"bytes,6,opt,name=state,proto3" json:"state,omitempty"`
+	Cited         bool                   `protobuf:"varint,7,opt,name=cited,proto3" json:"cited,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Bar) Reset() {
+	*x = Bar{}
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Bar) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Bar) ProtoMessage() {}
+
+func (x *Bar) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Bar.ProtoReflect.Descriptor instead.
+func (*Bar) Descriptor() ([]byte, []int) {
+	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *Bar) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *Bar) GetValue() string {
+	if x != nil {
+		return x.Value
+	}
+	return ""
+}
+
+func (x *Bar) GetValidFrom() string {
+	if x != nil {
+		return x.ValidFrom
+	}
+	return ""
+}
+
+func (x *Bar) GetValidTo() string {
+	if x != nil {
+		return x.ValidTo
+	}
+	return ""
+}
+
+func (x *Bar) GetStance() string {
+	if x != nil {
+		return x.Stance
+	}
+	return ""
+}
+
+func (x *Bar) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *Bar) GetCited() bool {
+	if x != nil {
+		return x.Cited
+	}
+	return false
+}
+
+// More says how many facts match beyond those shown, and where to see them.
+type More struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Count         int32                  `protobuf:"varint,1,opt,name=count,proto3" json:"count,omitempty"`
+	EntityId      string                 `protobuf:"bytes,2,opt,name=entity_id,json=entityId,proto3" json:"entity_id,omitempty"`
+	PropertyId    string                 `protobuf:"bytes,3,opt,name=property_id,json=propertyId,proto3" json:"property_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *More) Reset() {
+	*x = More{}
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *More) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*More) ProtoMessage() {}
+
+func (x *More) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use More.ProtoReflect.Descriptor instead.
+func (*More) Descriptor() ([]byte, []int) {
+	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *More) GetCount() int32 {
+	if x != nil {
+		return x.Count
+	}
+	return 0
+}
+
+func (x *More) GetEntityId() string {
+	if x != nil {
+		return x.EntityId
+	}
+	return ""
+}
+
+func (x *More) GetPropertyId() string {
+	if x != nil {
+		return x.PropertyId
+	}
+	return ""
+}
+
+// Context is what the next question may refer to.
+type Context struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	EntityIds     []string               `protobuf:"bytes,1,rep,name=entity_ids,json=entityIds,proto3" json:"entity_ids,omitempty"`
+	PropertyIds   []string               `protobuf:"bytes,2,rep,name=property_ids,json=propertyIds,proto3" json:"property_ids,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Context) Reset() {
+	*x = Context{}
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Context) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Context) ProtoMessage() {}
+
+func (x *Context) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Context.ProtoReflect.Descriptor instead.
+func (*Context) Descriptor() ([]byte, []int) {
+	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *Context) GetEntityIds() []string {
+	if x != nil {
+		return x.EntityIds
+	}
+	return nil
+}
+
+func (x *Context) GetPropertyIds() []string {
+	if x != nil {
+		return x.PropertyIds
+	}
+	return nil
+}
+
+// Stats counts what an answer rests on and the reads that found it. Each kind of read has its own fields.
+type Stats struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Facts         int32                  `protobuf:"varint,1,opt,name=facts,proto3" json:"facts,omitempty"`
+	Quotes        int32                  `protobuf:"varint,2,opt,name=quotes,proto3" json:"quotes,omitempty"`
+	Sources       int32                  `protobuf:"varint,3,opt,name=sources,proto3" json:"sources,omitempty"`
+	Reviewed      int32                  `protobuf:"varint,4,opt,name=reviewed,proto3" json:"reviewed,omitempty"`
+	Engine        string                 `protobuf:"bytes,5,opt,name=engine,proto3" json:"engine,omitempty"`
+	Reads         []*structpb.Struct     `protobuf:"bytes,6,rep,name=reads,proto3" json:"reads,omitempty"`
+	TookMs        float64                `protobuf:"fixed64,7,opt,name=took_ms,json=tookMs,proto3" json:"took_ms,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Stats) Reset() {
+	*x = Stats{}
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Stats) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Stats) ProtoMessage() {}
+
+func (x *Stats) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Stats.ProtoReflect.Descriptor instead.
+func (*Stats) Descriptor() ([]byte, []int) {
+	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *Stats) GetFacts() int32 {
+	if x != nil {
+		return x.Facts
+	}
+	return 0
+}
+
+func (x *Stats) GetQuotes() int32 {
+	if x != nil {
+		return x.Quotes
+	}
+	return 0
+}
+
+func (x *Stats) GetSources() int32 {
+	if x != nil {
+		return x.Sources
+	}
+	return 0
+}
+
+func (x *Stats) GetReviewed() int32 {
+	if x != nil {
+		return x.Reviewed
+	}
+	return 0
+}
+
+func (x *Stats) GetEngine() string {
+	if x != nil {
+		return x.Engine
+	}
+	return ""
+}
+
+func (x *Stats) GetReads() []*structpb.Struct {
+	if x != nil {
+		return x.Reads
+	}
+	return nil
+}
+
+func (x *Stats) GetTookMs() float64 {
+	if x != nil {
+		return x.TookMs
+	}
+	return 0
+}
+
 // AskEvent is one step of an answer, sent as it happens.
 type AskEvent struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Types that are valid to be assigned to E:
 	//
-	//	*AskEvent_Plan
-	//	*AskEvent_Tool
-	//	*AskEvent_Token
-	//	*AskEvent_Citation
-	//	*AskEvent_Final
+	//	*AskEvent_Reading
+	//	*AskEvent_Read
+	//	*AskEvent_Answer
 	E             isAskEvent_E `protobuf_oneof:"e"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -751,7 +2058,7 @@ type AskEvent struct {
 
 func (x *AskEvent) Reset() {
 	*x = AskEvent{}
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[7]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -763,7 +2070,7 @@ func (x *AskEvent) String() string {
 func (*AskEvent) ProtoMessage() {}
 
 func (x *AskEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[7]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -776,7 +2083,7 @@ func (x *AskEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AskEvent.ProtoReflect.Descriptor instead.
 func (*AskEvent) Descriptor() ([]byte, []int) {
-	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{7}
+	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *AskEvent) GetE() isAskEvent_E {
@@ -786,46 +2093,28 @@ func (x *AskEvent) GetE() isAskEvent_E {
 	return nil
 }
 
-func (x *AskEvent) GetPlan() string {
+func (x *AskEvent) GetReading() *Interpretation {
 	if x != nil {
-		if x, ok := x.E.(*AskEvent_Plan); ok {
-			return x.Plan
-		}
-	}
-	return ""
-}
-
-func (x *AskEvent) GetTool() string {
-	if x != nil {
-		if x, ok := x.E.(*AskEvent_Tool); ok {
-			return x.Tool
-		}
-	}
-	return ""
-}
-
-func (x *AskEvent) GetToken() string {
-	if x != nil {
-		if x, ok := x.E.(*AskEvent_Token); ok {
-			return x.Token
-		}
-	}
-	return ""
-}
-
-func (x *AskEvent) GetCitation() *Citation {
-	if x != nil {
-		if x, ok := x.E.(*AskEvent_Citation); ok {
-			return x.Citation
+		if x, ok := x.E.(*AskEvent_Reading); ok {
+			return x.Reading
 		}
 	}
 	return nil
 }
 
-func (x *AskEvent) GetFinal() *Final {
+func (x *AskEvent) GetRead() *structpb.Struct {
 	if x != nil {
-		if x, ok := x.E.(*AskEvent_Final); ok {
-			return x.Final
+		if x, ok := x.E.(*AskEvent_Read); ok {
+			return x.Read
+		}
+	}
+	return nil
+}
+
+func (x *AskEvent) GetAnswer() *Answer {
+	if x != nil {
+		if x, ok := x.E.(*AskEvent_Answer); ok {
+			return x.Answer
 		}
 	}
 	return nil
@@ -835,175 +2124,24 @@ type isAskEvent_E interface {
 	isAskEvent_E()
 }
 
-type AskEvent_Plan struct {
-	Plan string `protobuf:"bytes,1,opt,name=plan,proto3,oneof"`
+type AskEvent_Reading struct {
+	Reading *Interpretation `protobuf:"bytes,1,opt,name=reading,proto3,oneof"`
 }
 
-type AskEvent_Tool struct {
-	Tool string `protobuf:"bytes,2,opt,name=tool,proto3,oneof"` // one read as JSON. With reflect it has the round, the tool, its arguments and the sources found
+type AskEvent_Read struct {
+	Read *structpb.Struct `protobuf:"bytes,2,opt,name=read,proto3,oneof"` // one step of retrieval. With reflect it has the round, the tool, its arguments
 }
 
-type AskEvent_Token struct {
-	Token string `protobuf:"bytes,3,opt,name=token,proto3,oneof"`
+type AskEvent_Answer struct {
+	// and the sources found
+	Answer *Answer `protobuf:"bytes,3,opt,name=answer,proto3,oneof"`
 }
 
-type AskEvent_Citation struct {
-	Citation *Citation `protobuf:"bytes,4,opt,name=citation,proto3,oneof"`
-}
+func (*AskEvent_Reading) isAskEvent_E() {}
 
-type AskEvent_Final struct {
-	Final *Final `protobuf:"bytes,5,opt,name=final,proto3,oneof"`
-}
+func (*AskEvent_Read) isAskEvent_E() {}
 
-func (*AskEvent_Plan) isAskEvent_E() {}
-
-func (*AskEvent_Tool) isAskEvent_E() {}
-
-func (*AskEvent_Token) isAskEvent_E() {}
-
-func (*AskEvent_Citation) isAskEvent_E() {}
-
-func (*AskEvent_Final) isAskEvent_E() {}
-
-type Final struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Answer        string                 `protobuf:"bytes,1,opt,name=answer,proto3" json:"answer,omitempty"`
-	Citations     []*Citation            `protobuf:"bytes,2,rep,name=citations,proto3" json:"citations,omitempty"`
-	TimeReading   string                 `protobuf:"bytes,3,opt,name=time_reading,json=timeReading,proto3" json:"time_reading,omitempty"`
-	SpendUsd      float64                `protobuf:"fixed64,4,opt,name=spend_usd,json=spendUsd,proto3" json:"spend_usd,omitempty"`
-	Status        string                 `protobuf:"bytes,5,opt,name=status,proto3" json:"status,omitempty"`                                   // answered, partial, none, ambiguous
-	Writer        string                 `protobuf:"bytes,6,opt,name=writer,proto3" json:"writer,omitempty"`                                   // rules or model
-	ResultJson    string                 `protobuf:"bytes,7,opt,name=result_json,json=resultJson,proto3" json:"result_json,omitempty"`         // the whole answer in the JSON shape of the REST API (interpretation, compare, timeline, ...)
-	Statements    []*Statement           `protobuf:"bytes,8,rep,name=statements,proto3" json:"statements,omitempty"`                           // reflect only: the answer, sentence by sentence
-	Rounds        int32                  `protobuf:"varint,9,opt,name=rounds,proto3" json:"rounds,omitempty"`                                  // how often a model was asked
-	Model         string                 `protobuf:"bytes,10,opt,name=model,proto3" json:"model,omitempty"`                                    // the model that wrote it, empty for rules
-	WriterNote    string                 `protobuf:"bytes,11,opt,name=writer_note,json=writerNote,proto3" json:"writer_note,omitempty"`        // why rules wrote it although a model was asked for
-	InputTokens   int32                  `protobuf:"varint,12,opt,name=input_tokens,json=inputTokens,proto3" json:"input_tokens,omitempty"`    // what the models read, all calls together
-	OutputTokens  int32                  `protobuf:"varint,13,opt,name=output_tokens,json=outputTokens,proto3" json:"output_tokens,omitempty"` // what the models wrote, all calls together
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *Final) Reset() {
-	*x = Final{}
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[8]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *Final) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*Final) ProtoMessage() {}
-
-func (x *Final) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[8]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use Final.ProtoReflect.Descriptor instead.
-func (*Final) Descriptor() ([]byte, []int) {
-	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{8}
-}
-
-func (x *Final) GetAnswer() string {
-	if x != nil {
-		return x.Answer
-	}
-	return ""
-}
-
-func (x *Final) GetCitations() []*Citation {
-	if x != nil {
-		return x.Citations
-	}
-	return nil
-}
-
-func (x *Final) GetTimeReading() string {
-	if x != nil {
-		return x.TimeReading
-	}
-	return ""
-}
-
-func (x *Final) GetSpendUsd() float64 {
-	if x != nil {
-		return x.SpendUsd
-	}
-	return 0
-}
-
-func (x *Final) GetStatus() string {
-	if x != nil {
-		return x.Status
-	}
-	return ""
-}
-
-func (x *Final) GetWriter() string {
-	if x != nil {
-		return x.Writer
-	}
-	return ""
-}
-
-func (x *Final) GetResultJson() string {
-	if x != nil {
-		return x.ResultJson
-	}
-	return ""
-}
-
-func (x *Final) GetStatements() []*Statement {
-	if x != nil {
-		return x.Statements
-	}
-	return nil
-}
-
-func (x *Final) GetRounds() int32 {
-	if x != nil {
-		return x.Rounds
-	}
-	return 0
-}
-
-func (x *Final) GetModel() string {
-	if x != nil {
-		return x.Model
-	}
-	return ""
-}
-
-func (x *Final) GetWriterNote() string {
-	if x != nil {
-		return x.WriterNote
-	}
-	return ""
-}
-
-func (x *Final) GetInputTokens() int32 {
-	if x != nil {
-		return x.InputTokens
-	}
-	return 0
-}
-
-func (x *Final) GetOutputTokens() int32 {
-	if x != nil {
-		return x.OutputTokens
-	}
-	return 0
-}
+func (*AskEvent_Answer) isAskEvent_E() {}
 
 type SuggestRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -1014,7 +2152,7 @@ type SuggestRequest struct {
 
 func (x *SuggestRequest) Reset() {
 	*x = SuggestRequest{}
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[9]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1026,7 +2164,7 @@ func (x *SuggestRequest) String() string {
 func (*SuggestRequest) ProtoMessage() {}
 
 func (x *SuggestRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[9]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1039,7 +2177,7 @@ func (x *SuggestRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SuggestRequest.ProtoReflect.Descriptor instead.
 func (*SuggestRequest) Descriptor() ([]byte, []int) {
-	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{9}
+	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *SuggestRequest) GetScope() *v1.Scope {
@@ -1051,15 +2189,18 @@ func (x *SuggestRequest) GetScope() *v1.Scope {
 
 type SuggestResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Questions     []string               `protobuf:"bytes,1,rep,name=questions,proto3" json:"questions,omitempty"`
-	ResultJson    string                 `protobuf:"bytes,2,opt,name=result_json,json=resultJson,proto3" json:"result_json,omitempty"` // groups and the extent of both axes, in the JSON shape of the REST API
+	Questions     []*Suggestion          `protobuf:"bytes,1,rep,name=questions,proto3" json:"questions,omitempty"`
+	Axes          *Axes                  `protobuf:"bytes,2,opt,name=axes,proto3" json:"axes,omitempty"`
+	Writer        *Writer                `protobuf:"bytes,3,opt,name=writer,proto3" json:"writer,omitempty"`
+	Recipes       []string               `protobuf:"bytes,4,rep,name=recipes,proto3" json:"recipes,omitempty"` // the rankings a question can pick by name
+	Rerankers     []string               `protobuf:"bytes,5,rep,name=rerankers,proto3" json:"rerankers,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *SuggestResponse) Reset() {
 	*x = SuggestResponse{}
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[10]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1071,7 +2212,7 @@ func (x *SuggestResponse) String() string {
 func (*SuggestResponse) ProtoMessage() {}
 
 func (x *SuggestResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[10]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1084,19 +2225,258 @@ func (x *SuggestResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SuggestResponse.ProtoReflect.Descriptor instead.
 func (*SuggestResponse) Descriptor() ([]byte, []int) {
-	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{10}
+	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{24}
 }
 
-func (x *SuggestResponse) GetQuestions() []string {
+func (x *SuggestResponse) GetQuestions() []*Suggestion {
 	if x != nil {
 		return x.Questions
 	}
 	return nil
 }
 
-func (x *SuggestResponse) GetResultJson() string {
+func (x *SuggestResponse) GetAxes() *Axes {
 	if x != nil {
-		return x.ResultJson
+		return x.Axes
+	}
+	return nil
+}
+
+func (x *SuggestResponse) GetWriter() *Writer {
+	if x != nil {
+		return x.Writer
+	}
+	return nil
+}
+
+func (x *SuggestResponse) GetRecipes() []string {
+	if x != nil {
+		return x.Recipes
+	}
+	return nil
+}
+
+func (x *SuggestResponse) GetRerankers() []string {
+	if x != nil {
+		return x.Rerankers
+	}
+	return nil
+}
+
+type Suggestion struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Group         string                 `protobuf:"bytes,1,opt,name=group,proto3" json:"group,omitempty"`
+	Q             string                 `protobuf:"bytes,2,opt,name=q,proto3" json:"q,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Suggestion) Reset() {
+	*x = Suggestion{}
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Suggestion) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Suggestion) ProtoMessage() {}
+
+func (x *Suggestion) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Suggestion.ProtoReflect.Descriptor instead.
+func (*Suggestion) Descriptor() ([]byte, []int) {
+	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{25}
+}
+
+func (x *Suggestion) GetGroup() string {
+	if x != nil {
+		return x.Group
+	}
+	return ""
+}
+
+func (x *Suggestion) GetQ() string {
+	if x != nil {
+		return x.Q
+	}
+	return ""
+}
+
+// Axes is how far what was believed and when it held reach.
+type Axes struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Tx            *Extent                `protobuf:"bytes,1,opt,name=tx,proto3" json:"tx,omitempty"`
+	Valid         *Extent                `protobuf:"bytes,2,opt,name=valid,proto3" json:"valid,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Axes) Reset() {
+	*x = Axes{}
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Axes) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Axes) ProtoMessage() {}
+
+func (x *Axes) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Axes.ProtoReflect.Descriptor instead.
+func (*Axes) Descriptor() ([]byte, []int) {
+	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{26}
+}
+
+func (x *Axes) GetTx() *Extent {
+	if x != nil {
+		return x.Tx
+	}
+	return nil
+}
+
+func (x *Axes) GetValid() *Extent {
+	if x != nil {
+		return x.Valid
+	}
+	return nil
+}
+
+type Extent struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Min           string                 `protobuf:"bytes,1,opt,name=min,proto3" json:"min,omitempty"`
+	Max           string                 `protobuf:"bytes,2,opt,name=max,proto3" json:"max,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Extent) Reset() {
+	*x = Extent{}
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[27]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Extent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Extent) ProtoMessage() {}
+
+func (x *Extent) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[27]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Extent.ProtoReflect.Descriptor instead.
+func (*Extent) Descriptor() ([]byte, []int) {
+	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{27}
+}
+
+func (x *Extent) GetMin() string {
+	if x != nil {
+		return x.Min
+	}
+	return ""
+}
+
+func (x *Extent) GetMax() string {
+	if x != nil {
+		return x.Max
+	}
+	return ""
+}
+
+// Writer tells whether a model can word answers, which one, and why not.
+type Writer struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Available     bool                   `protobuf:"varint,1,opt,name=available,proto3" json:"available,omitempty"`
+	Model         string                 `protobuf:"bytes,2,opt,name=model,proto3" json:"model,omitempty"`
+	Why           string                 `protobuf:"bytes,3,opt,name=why,proto3" json:"why,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Writer) Reset() {
+	*x = Writer{}
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[28]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Writer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Writer) ProtoMessage() {}
+
+func (x *Writer) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[28]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Writer.ProtoReflect.Descriptor instead.
+func (*Writer) Descriptor() ([]byte, []int) {
+	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{28}
+}
+
+func (x *Writer) GetAvailable() bool {
+	if x != nil {
+		return x.Available
+	}
+	return false
+}
+
+func (x *Writer) GetModel() string {
+	if x != nil {
+		return x.Model
+	}
+	return ""
+}
+
+func (x *Writer) GetWhy() string {
+	if x != nil {
+		return x.Why
 	}
 	return ""
 }
@@ -1112,7 +2492,7 @@ type Tool struct {
 
 func (x *Tool) Reset() {
 	*x = Tool{}
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[11]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1124,7 +2504,7 @@ func (x *Tool) String() string {
 func (*Tool) ProtoMessage() {}
 
 func (x *Tool) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[11]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1137,7 +2517,7 @@ func (x *Tool) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Tool.ProtoReflect.Descriptor instead.
 func (*Tool) Descriptor() ([]byte, []int) {
-	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{11}
+	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *Tool) GetName() string {
@@ -1169,7 +2549,7 @@ type ListToolsRequest struct {
 
 func (x *ListToolsRequest) Reset() {
 	*x = ListToolsRequest{}
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[12]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1181,7 +2561,7 @@ func (x *ListToolsRequest) String() string {
 func (*ListToolsRequest) ProtoMessage() {}
 
 func (x *ListToolsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[12]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1194,7 +2574,7 @@ func (x *ListToolsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListToolsRequest.ProtoReflect.Descriptor instead.
 func (*ListToolsRequest) Descriptor() ([]byte, []int) {
-	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{12}
+	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{30}
 }
 
 type ListToolsResponse struct {
@@ -1206,7 +2586,7 @@ type ListToolsResponse struct {
 
 func (x *ListToolsResponse) Reset() {
 	*x = ListToolsResponse{}
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[13]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1218,7 +2598,7 @@ func (x *ListToolsResponse) String() string {
 func (*ListToolsResponse) ProtoMessage() {}
 
 func (x *ListToolsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[13]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1231,7 +2611,7 @@ func (x *ListToolsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListToolsResponse.ProtoReflect.Descriptor instead.
 func (*ListToolsResponse) Descriptor() ([]byte, []int) {
-	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{13}
+	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *ListToolsResponse) GetTools() []*Tool {
@@ -1253,7 +2633,7 @@ type CallToolRequest struct {
 
 func (x *CallToolRequest) Reset() {
 	*x = CallToolRequest{}
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[14]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1265,7 +2645,7 @@ func (x *CallToolRequest) String() string {
 func (*CallToolRequest) ProtoMessage() {}
 
 func (x *CallToolRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[14]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1278,7 +2658,7 @@ func (x *CallToolRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CallToolRequest.ProtoReflect.Descriptor instead.
 func (*CallToolRequest) Descriptor() ([]byte, []int) {
-	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{14}
+	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *CallToolRequest) GetScope() *v1.Scope {
@@ -1319,7 +2699,7 @@ type CallToolResponse struct {
 
 func (x *CallToolResponse) Reset() {
 	*x = CallToolResponse{}
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[15]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1331,7 +2711,7 @@ func (x *CallToolResponse) String() string {
 func (*CallToolResponse) ProtoMessage() {}
 
 func (x *CallToolResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[15]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1344,7 +2724,7 @@ func (x *CallToolResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CallToolResponse.ProtoReflect.Descriptor instead.
 func (*CallToolResponse) Descriptor() ([]byte, []int) {
-	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{15}
+	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *CallToolResponse) GetResultJson() string {
@@ -1365,26 +2745,23 @@ var File_argus_ask_v1_ask_proto protoreflect.FileDescriptor
 
 const file_argus_ask_v1_ask_proto_rawDesc = "" +
 	"\n" +
-	"\x16argus/ask/v1/ask.proto\x12\fargus.ask.v1\x1a\x1cargus/common/v1/common.proto\x1a argus/settings/v1/settings.proto\"\x83\x05\n" +
+	"\x16argus/ask/v1/ask.proto\x12\fargus.ask.v1\x1a\x1cargus/common/v1/common.proto\x1a argus/settings/v1/settings.proto\x1a\x1cgoogle/protobuf/struct.proto\"\xf2\x03\n" +
 	"\n" +
 	"AskRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x1a\n" +
-	"\bquestion\x18\x02 \x01(\tR\bquestion\x12*\n" +
-	"\x02at\x18\x03 \x01(\v2\x1a.argus.common.v1.TimePointR\x02at\x12,\n" +
-	"\ahistory\x18\x04 \x03(\v2\x12.argus.ask.v1.TurnR\ahistory\x12\x1b\n" +
-	"\tuse_model\x18\x05 \x01(\bR\buseModel\x12/\n" +
-	"\x06models\x18\x06 \x01(\v2\x17.argus.common.v1.ModelsR\x06models\x12\x14\n" +
-	"\x05world\x18\a \x01(\tR\x05world\x12\x19\n" +
-	"\bknown_at\x18\b \x01(\tR\aknownAt\x12!\n" +
-	"\fctx_entities\x18\t \x03(\tR\vctxEntities\x12%\n" +
-	"\x0ectx_properties\x18\n" +
-	" \x03(\tR\rctxProperties\x12\x14\n" +
-	"\x05today\x18\v \x01(\tR\x05today\x12,\n" +
-	"\x04mode\x18\f \x01(\x0e2\x18.argus.ask.v1.AnswerModeR\x04mode\x12/\n" +
-	"\ainclude\x18\r \x01(\v2\x15.argus.ask.v1.IncludeR\ainclude\x12,\n" +
-	"\x06limits\x18\x0e \x01(\v2\x14.argus.ask.v1.LimitsR\x06limits\x12/\n" +
-	"\aranking\x18\x0f \x01(\v2\x15.argus.ask.v1.RankingR\aranking\x124\n" +
-	"\bguidance\x18\x10 \x01(\v2\x18.argus.settings.v1.GuideR\bguidance\"\xe3\x02\n" +
+	"\bquestion\x18\x02 \x01(\tR\bquestion\x12\x12\n" +
+	"\x04mode\x18\x03 \x01(\tR\x04mode\x12\x14\n" +
+	"\x05world\x18\x04 \x01(\tR\x05world\x12\x19\n" +
+	"\bknown_at\x18\x05 \x01(\tR\aknownAt\x12!\n" +
+	"\fctx_entities\x18\x06 \x03(\tR\vctxEntities\x12%\n" +
+	"\x0ectx_properties\x18\a \x03(\tR\rctxProperties\x12\x14\n" +
+	"\x05today\x18\b \x01(\tR\x05today\x12/\n" +
+	"\ainclude\x18\t \x01(\v2\x15.argus.ask.v1.IncludeR\ainclude\x12,\n" +
+	"\x06limits\x18\n" +
+	" \x01(\v2\x14.argus.ask.v1.LimitsR\x06limits\x12/\n" +
+	"\aranking\x18\v \x01(\v2\x15.argus.ask.v1.RankingR\aranking\x124\n" +
+	"\bguidance\x18\f \x01(\v2\x18.argus.settings.v1.GuideR\bguidance\x12/\n" +
+	"\x06models\x18\r \x01(\v2\x17.argus.common.v1.ModelsR\x06models\"\xe3\x02\n" +
 	"\aInclude\x12\x19\n" +
 	"\x05facts\x18\x01 \x01(\bH\x00R\x05facts\x88\x01\x01\x12\x1f\n" +
 	"\bpassages\x18\x02 \x01(\bH\x01R\bpassages\x88\x01\x01\x12!\n" +
@@ -1417,49 +2794,172 @@ const file_argus_ask_v1_ask_proto_rawDesc = "" +
 	"\tStatement\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12/\n" +
 	"\x04kind\x18\x02 \x01(\x0e2\x1b.argus.ask.v1.StatementKindR\x04kind\x12\x1c\n" +
-	"\tcitations\x18\x03 \x03(\x05R\tcitations\".\n" +
-	"\x04Turn\x12\x12\n" +
-	"\x04role\x18\x01 \x01(\tR\x04role\x12\x12\n" +
-	"\x04text\x18\x02 \x01(\tR\x04text\"\x91\x01\n" +
-	"\bCitation\x12\x12\n" +
-	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x0e\n" +
-	"\x02id\x18\x02 \x01(\tR\x02id\x12\x14\n" +
-	"\x05quote\x18\x03 \x01(\tR\x05quote\x12)\n" +
-	"\x04span\x18\x04 \x01(\v2\x15.argus.common.v1.SpanR\x04span\x12\f\n" +
-	"\x01n\x18\x05 \x01(\x05R\x01n\x12\x12\n" +
-	"\x04text\x18\x06 \x01(\tR\x04text\"\xb6\x01\n" +
-	"\bAskEvent\x12\x14\n" +
-	"\x04plan\x18\x01 \x01(\tH\x00R\x04plan\x12\x14\n" +
-	"\x04tool\x18\x02 \x01(\tH\x00R\x04tool\x12\x16\n" +
-	"\x05token\x18\x03 \x01(\tH\x00R\x05token\x124\n" +
-	"\bcitation\x18\x04 \x01(\v2\x16.argus.ask.v1.CitationH\x00R\bcitation\x12+\n" +
-	"\x05final\x18\x05 \x01(\v2\x13.argus.ask.v1.FinalH\x00R\x05finalB\x03\n" +
-	"\x01e\"\xb6\x03\n" +
-	"\x05Final\x12\x16\n" +
-	"\x06answer\x18\x01 \x01(\tR\x06answer\x124\n" +
-	"\tcitations\x18\x02 \x03(\v2\x16.argus.ask.v1.CitationR\tcitations\x12!\n" +
-	"\ftime_reading\x18\x03 \x01(\tR\vtimeReading\x12\x1b\n" +
-	"\tspend_usd\x18\x04 \x01(\x01R\bspendUsd\x12\x16\n" +
-	"\x06status\x18\x05 \x01(\tR\x06status\x12\x16\n" +
-	"\x06writer\x18\x06 \x01(\tR\x06writer\x12\x1f\n" +
-	"\vresult_json\x18\a \x01(\tR\n" +
-	"resultJson\x127\n" +
+	"\tcitations\x18\x03 \x03(\x05R\tcitations\"\xa2\x06\n" +
+	"\x06Answer\x12\x1a\n" +
+	"\bquestion\x18\x01 \x01(\tR\bquestion\x12\x16\n" +
+	"\x06answer\x18\x02 \x01(\tR\x06answer\x12\x16\n" +
+	"\x06writer\x18\x03 \x01(\tR\x06writer\x12\x1f\n" +
+	"\vwriter_note\x18\x04 \x01(\tR\n" +
+	"writerNote\x12\x14\n" +
+	"\x05model\x18\x05 \x01(\tR\x05model\x12\x16\n" +
+	"\x06status\x18\x06 \x01(\tR\x06status\x12D\n" +
+	"\x0einterpretation\x18\a \x01(\v2\x1c.argus.ask.v1.InterpretationR\x0einterpretation\x124\n" +
+	"\tcitations\x18\b \x03(\v2\x16.argus.ask.v1.CitationR\tcitations\x122\n" +
+	"\acompare\x18\t \x01(\v2\x18.argus.ask.v1.ComparisonR\acompare\x122\n" +
+	"\btimeline\x18\n" +
+	" \x01(\v2\x16.argus.ask.v1.TimelineR\btimeline\x122\n" +
+	"\tambiguous\x18\v \x03(\v2\x14.argus.ask.v1.ChoiceR\tambiguous\x12\x14\n" +
+	"\x05notes\x18\f \x03(\tR\x05notes\x12&\n" +
+	"\x04more\x18\r \x01(\v2\x12.argus.ask.v1.MoreR\x04more\x12\x1c\n" +
+	"\tfollowups\x18\x0e \x03(\tR\tfollowups\x12/\n" +
+	"\acontext\x18\x0f \x01(\v2\x15.argus.ask.v1.ContextR\acontext\x12)\n" +
+	"\x05stats\x18\x10 \x01(\v2\x13.argus.ask.v1.StatsR\x05stats\x12\x19\n" +
+	"\bcost_usd\x18\x11 \x01(\x01R\acostUsd\x122\n" +
 	"\n" +
-	"statements\x18\b \x03(\v2\x17.argus.ask.v1.StatementR\n" +
+	"statements\x18\x12 \x03(\v2\x12.argus.ask.v1.SaidR\n" +
 	"statements\x12\x16\n" +
-	"\x06rounds\x18\t \x01(\x05R\x06rounds\x12\x14\n" +
-	"\x05model\x18\n" +
-	" \x01(\tR\x05model\x12\x1f\n" +
-	"\vwriter_note\x18\v \x01(\tR\n" +
-	"writerNote\x12!\n" +
-	"\finput_tokens\x18\f \x01(\x05R\vinputTokens\x12#\n" +
-	"\routput_tokens\x18\r \x01(\x05R\foutputTokens\">\n" +
+	"\x06rounds\x18\x13 \x01(\x05R\x06rounds\x12!\n" +
+	"\finput_tokens\x18\x14 \x01(\x05R\vinputTokens\x12#\n" +
+	"\routput_tokens\x18\x15 \x01(\x05R\foutputTokens\"H\n" +
+	"\x04Said\x12\x12\n" +
+	"\x04text\x18\x01 \x01(\tR\x04text\x12\x12\n" +
+	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x18\n" +
+	"\asources\x18\x03 \x03(\x05R\asources\"\x93\x03\n" +
+	"\x0eInterpretation\x12\x16\n" +
+	"\x06intent\x18\x01 \x01(\tR\x06intent\x120\n" +
+	"\bentities\x18\x02 \x03(\v2\x14.argus.ask.v1.EntityR\bentities\x122\n" +
+	"\n" +
+	"properties\x18\x03 \x03(\v2\x12.argus.ask.v1.TermR\n" +
+	"properties\x12,\n" +
+	"\aclasses\x18\x04 \x03(\v2\x12.argus.ask.v1.TermR\aclasses\x12,\n" +
+	"\x06filter\x18\x05 \x01(\v2\x14.argus.ask.v1.FilterR\x06filter\x12\x18\n" +
+	"\acarried\x18\x06 \x01(\bR\acarried\x12*\n" +
+	"\x05valid\x18\a \x01(\v2\x14.argus.ask.v1.MomentR\x05valid\x12*\n" +
+	"\x05known\x18\b \x01(\v2\x14.argus.ask.v1.MomentR\x05known\x125\n" +
+	"\ventity_list\x18\t \x03(\v2\x14.argus.ask.v1.EntityR\n" +
+	"entityList\"]\n" +
+	"\x06Entity\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x19\n" +
+	"\bclass_id\x18\x03 \x01(\tR\aclassId\x12\x14\n" +
+	"\x05class\x18\x04 \x01(\tR\x05class\"@\n" +
+	"\x04Term\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
+	"\x05label\x18\x02 \x01(\tR\x05label\x12\x12\n" +
+	"\x04kind\x18\x03 \x01(\tR\x04kind\"<\n" +
+	"\x06Filter\x12\x0e\n" +
+	"\x02op\x18\x01 \x01(\tR\x02op\x12\f\n" +
+	"\x01n\x18\x02 \x01(\x01R\x01n\x12\x14\n" +
+	"\x05label\x18\x03 \x01(\tR\x05label\"j\n" +
+	"\x06Moment\x12\x0e\n" +
+	"\x02at\x18\x01 \x01(\tR\x02at\x12\x12\n" +
+	"\x04from\x18\x02 \x01(\tR\x04from\x12\x0e\n" +
+	"\x02to\x18\x03 \x01(\tR\x02to\x12\x14\n" +
+	"\x05label\x18\x04 \x01(\tR\x05label\x12\x16\n" +
+	"\x06source\x18\x05 \x01(\tR\x06source\"L\n" +
+	"\x06Choice\x12\x12\n" +
+	"\x04text\x18\x01 \x01(\tR\x04text\x12.\n" +
+	"\aoptions\x18\x02 \x03(\v2\x14.argus.ask.v1.EntityR\aoptions\"\xcf\x04\n" +
+	"\bCitation\x12\f\n" +
+	"\x01n\x18\x01 \x01(\x05R\x01n\x12\x12\n" +
+	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x12\n" +
+	"\x04role\x18\x03 \x01(\tR\x04role\x12\x0e\n" +
+	"\x02id\x18\x04 \x01(\tR\x02id\x12\x12\n" +
+	"\x04text\x18\x05 \x01(\tR\x04text\x12.\n" +
+	"\asubject\x18\x06 \x01(\v2\x14.argus.ask.v1.EntityR\asubject\x12.\n" +
+	"\bproperty\x18\a \x01(\v2\x12.argus.ask.v1.TermR\bproperty\x12,\n" +
+	"\x06object\x18\b \x01(\v2\x14.argus.ask.v1.EntityR\x06object\x12\x14\n" +
+	"\x05value\x18\t \x01(\tR\x05value\x12\x16\n" +
+	"\x06stance\x18\n" +
+	" \x01(\tR\x06stance\x12\x14\n" +
+	"\x05state\x18\v \x01(\tR\x05state\x12\x16\n" +
+	"\x06review\x18\f \x01(\tR\x06review\x12\x1e\n" +
+	"\n" +
+	"confidence\x18\r \x01(\x01R\n" +
+	"confidence\x12\x16\n" +
+	"\x06locked\x18\x0e \x01(\bR\x06locked\x12\x1d\n" +
+	"\n" +
+	"valid_from\x18\x0f \x01(\tR\tvalidFrom\x12\x19\n" +
+	"\bvalid_to\x18\x10 \x01(\tR\avalidTo\x12\x1d\n" +
+	"\n" +
+	"learned_at\x18\x11 \x01(\tR\tlearnedAt\x12\x16\n" +
+	"\x06reason\x18\x12 \x01(\tR\x06reason\x12/\n" +
+	"\bevidence\x18\x13 \x03(\v2\x13.argus.ask.v1.QuoteR\bevidence\x12%\n" +
+	"\x0eevidence_count\x18\x14 \x01(\x05R\revidenceCount\"\xad\x01\n" +
+	"\x05Quote\x12\x14\n" +
+	"\x05quote\x18\x01 \x01(\tR\x05quote\x12\x15\n" +
+	"\x06doc_id\x18\x02 \x01(\tR\x05docId\x12\x1b\n" +
+	"\tdoc_title\x18\x03 \x01(\tR\bdocTitle\x12\x14\n" +
+	"\x05start\x18\x04 \x01(\x05R\x05start\x12\x10\n" +
+	"\x03end\x18\x05 \x01(\x05R\x03end\x12\x18\n" +
+	"\aspeaker\x18\x06 \x01(\tR\aspeaker\x12\x18\n" +
+	"\acontext\x18\a \x01(\tR\acontext\"4\n" +
+	"\n" +
+	"Comparison\x12\x12\n" +
+	"\x04same\x18\x01 \x01(\bR\x04same\x12\x12\n" +
+	"\x04text\x18\x02 \x01(\tR\x04text\"u\n" +
+	"\bTimeline\x12(\n" +
+	"\x05lanes\x18\x01 \x03(\v2\x12.argus.ask.v1.LaneR\x05lanes\x12\x0e\n" +
+	"\x02at\x18\x02 \x01(\tR\x02at\x12\x14\n" +
+	"\x05today\x18\x03 \x01(\tR\x05today\x12\x19\n" +
+	"\bknown_at\x18\x04 \x01(\tR\aknownAt\"c\n" +
+	"\x04Lane\x12\x18\n" +
+	"\asubject\x18\x01 \x01(\tR\asubject\x12\x1a\n" +
+	"\bproperty\x18\x02 \x01(\tR\bproperty\x12%\n" +
+	"\x04bars\x18\x03 \x03(\v2\x11.argus.ask.v1.BarR\x04bars\"\xa9\x01\n" +
+	"\x03Bar\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value\x12\x1d\n" +
+	"\n" +
+	"valid_from\x18\x03 \x01(\tR\tvalidFrom\x12\x19\n" +
+	"\bvalid_to\x18\x04 \x01(\tR\avalidTo\x12\x16\n" +
+	"\x06stance\x18\x05 \x01(\tR\x06stance\x12\x14\n" +
+	"\x05state\x18\x06 \x01(\tR\x05state\x12\x14\n" +
+	"\x05cited\x18\a \x01(\bR\x05cited\"Z\n" +
+	"\x04More\x12\x14\n" +
+	"\x05count\x18\x01 \x01(\x05R\x05count\x12\x1b\n" +
+	"\tentity_id\x18\x02 \x01(\tR\bentityId\x12\x1f\n" +
+	"\vproperty_id\x18\x03 \x01(\tR\n" +
+	"propertyId\"K\n" +
+	"\aContext\x12\x1d\n" +
+	"\n" +
+	"entity_ids\x18\x01 \x03(\tR\tentityIds\x12!\n" +
+	"\fproperty_ids\x18\x02 \x03(\tR\vpropertyIds\"\xcb\x01\n" +
+	"\x05Stats\x12\x14\n" +
+	"\x05facts\x18\x01 \x01(\x05R\x05facts\x12\x16\n" +
+	"\x06quotes\x18\x02 \x01(\x05R\x06quotes\x12\x18\n" +
+	"\asources\x18\x03 \x01(\x05R\asources\x12\x1a\n" +
+	"\breviewed\x18\x04 \x01(\x05R\breviewed\x12\x16\n" +
+	"\x06engine\x18\x05 \x01(\tR\x06engine\x12-\n" +
+	"\x05reads\x18\x06 \x03(\v2\x17.google.protobuf.StructR\x05reads\x12\x17\n" +
+	"\atook_ms\x18\a \x01(\x01R\x06tookMs\"\xa8\x01\n" +
+	"\bAskEvent\x128\n" +
+	"\areading\x18\x01 \x01(\v2\x1c.argus.ask.v1.InterpretationH\x00R\areading\x12-\n" +
+	"\x04read\x18\x02 \x01(\v2\x17.google.protobuf.StructH\x00R\x04read\x12.\n" +
+	"\x06answer\x18\x03 \x01(\v2\x14.argus.ask.v1.AnswerH\x00R\x06answerB\x03\n" +
+	"\x01e\">\n" +
 	"\x0eSuggestRequest\x12,\n" +
-	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\"P\n" +
-	"\x0fSuggestResponse\x12\x1c\n" +
-	"\tquestions\x18\x01 \x03(\tR\tquestions\x12\x1f\n" +
-	"\vresult_json\x18\x02 \x01(\tR\n" +
-	"resultJson\"h\n" +
+	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\"\xd7\x01\n" +
+	"\x0fSuggestResponse\x126\n" +
+	"\tquestions\x18\x01 \x03(\v2\x18.argus.ask.v1.SuggestionR\tquestions\x12&\n" +
+	"\x04axes\x18\x02 \x01(\v2\x12.argus.ask.v1.AxesR\x04axes\x12,\n" +
+	"\x06writer\x18\x03 \x01(\v2\x14.argus.ask.v1.WriterR\x06writer\x12\x18\n" +
+	"\arecipes\x18\x04 \x03(\tR\arecipes\x12\x1c\n" +
+	"\trerankers\x18\x05 \x03(\tR\trerankers\"0\n" +
+	"\n" +
+	"Suggestion\x12\x14\n" +
+	"\x05group\x18\x01 \x01(\tR\x05group\x12\f\n" +
+	"\x01q\x18\x02 \x01(\tR\x01q\"X\n" +
+	"\x04Axes\x12$\n" +
+	"\x02tx\x18\x01 \x01(\v2\x14.argus.ask.v1.ExtentR\x02tx\x12*\n" +
+	"\x05valid\x18\x02 \x01(\v2\x14.argus.ask.v1.ExtentR\x05valid\",\n" +
+	"\x06Extent\x12\x10\n" +
+	"\x03min\x18\x01 \x01(\tR\x03min\x12\x10\n" +
+	"\x03max\x18\x02 \x01(\tR\x03max\"N\n" +
+	"\x06Writer\x12\x1c\n" +
+	"\tavailable\x18\x01 \x01(\bR\tavailable\x12\x14\n" +
+	"\x05model\x18\x02 \x01(\tR\x05model\x12\x10\n" +
+	"\x03why\x18\x03 \x01(\tR\x03why\"h\n" +
 	"\x04Tool\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12 \n" +
 	"\vdescription\x18\x02 \x01(\tR\vdescription\x12*\n" +
@@ -1485,10 +2985,11 @@ const file_argus_ask_v1_ask_proto_rawDesc = "" +
 	"\x1aSTATEMENT_KIND_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15STATEMENT_KIND_STATED\x10\x01\x12\x1c\n" +
 	"\x18STATEMENT_KIND_CONCLUDED\x10\x02\x12\x1a\n" +
-	"\x16STATEMENT_KIND_MISSING\x10\x032\xa8\x02\n" +
+	"\x16STATEMENT_KIND_MISSING\x10\x032\xe2\x02\n" +
 	"\n" +
-	"AskService\x129\n" +
-	"\x03Ask\x12\x18.argus.ask.v1.AskRequest\x1a\x16.argus.ask.v1.AskEvent0\x01\x12F\n" +
+	"AskService\x125\n" +
+	"\x03Ask\x12\x18.argus.ask.v1.AskRequest\x1a\x14.argus.ask.v1.Answer\x12<\n" +
+	"\x06Follow\x12\x18.argus.ask.v1.AskRequest\x1a\x16.argus.ask.v1.AskEvent0\x01\x12F\n" +
 	"\aSuggest\x12\x1c.argus.ask.v1.SuggestRequest\x1a\x1d.argus.ask.v1.SuggestResponse\x12L\n" +
 	"\tListTools\x12\x1e.argus.ask.v1.ListToolsRequest\x1a\x1f.argus.ask.v1.ListToolsResponse\x12I\n" +
 	"\bCallTool\x12\x1d.argus.ask.v1.CallToolRequest\x1a\x1e.argus.ask.v1.CallToolResponseBIZGgithub.com/gstamatakis95/argus-knowledge-base/gen/go/argus/ask/v1;askv1b\x06proto3"
@@ -1506,7 +3007,7 @@ func file_argus_ask_v1_ask_proto_rawDescGZIP() []byte {
 }
 
 var file_argus_ask_v1_ask_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_argus_ask_v1_ask_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
+var file_argus_ask_v1_ask_proto_msgTypes = make([]protoimpl.MessageInfo, 34)
 var file_argus_ask_v1_ask_proto_goTypes = []any{
 	(AnswerMode)(0),           // 0: argus.ask.v1.AnswerMode
 	(StatementKind)(0),        // 1: argus.ask.v1.StatementKind
@@ -1515,56 +3016,99 @@ var file_argus_ask_v1_ask_proto_goTypes = []any{
 	(*Limits)(nil),            // 4: argus.ask.v1.Limits
 	(*Ranking)(nil),           // 5: argus.ask.v1.Ranking
 	(*Statement)(nil),         // 6: argus.ask.v1.Statement
-	(*Turn)(nil),              // 7: argus.ask.v1.Turn
-	(*Citation)(nil),          // 8: argus.ask.v1.Citation
-	(*AskEvent)(nil),          // 9: argus.ask.v1.AskEvent
-	(*Final)(nil),             // 10: argus.ask.v1.Final
-	(*SuggestRequest)(nil),    // 11: argus.ask.v1.SuggestRequest
-	(*SuggestResponse)(nil),   // 12: argus.ask.v1.SuggestResponse
-	(*Tool)(nil),              // 13: argus.ask.v1.Tool
-	(*ListToolsRequest)(nil),  // 14: argus.ask.v1.ListToolsRequest
-	(*ListToolsResponse)(nil), // 15: argus.ask.v1.ListToolsResponse
-	(*CallToolRequest)(nil),   // 16: argus.ask.v1.CallToolRequest
-	(*CallToolResponse)(nil),  // 17: argus.ask.v1.CallToolResponse
-	(*v1.Scope)(nil),          // 18: argus.common.v1.Scope
-	(*v1.TimePoint)(nil),      // 19: argus.common.v1.TimePoint
-	(*v1.Models)(nil),         // 20: argus.common.v1.Models
-	(*v11.Guide)(nil),         // 21: argus.settings.v1.Guide
-	(*v1.Span)(nil),           // 22: argus.common.v1.Span
+	(*Answer)(nil),            // 7: argus.ask.v1.Answer
+	(*Said)(nil),              // 8: argus.ask.v1.Said
+	(*Interpretation)(nil),    // 9: argus.ask.v1.Interpretation
+	(*Entity)(nil),            // 10: argus.ask.v1.Entity
+	(*Term)(nil),              // 11: argus.ask.v1.Term
+	(*Filter)(nil),            // 12: argus.ask.v1.Filter
+	(*Moment)(nil),            // 13: argus.ask.v1.Moment
+	(*Choice)(nil),            // 14: argus.ask.v1.Choice
+	(*Citation)(nil),          // 15: argus.ask.v1.Citation
+	(*Quote)(nil),             // 16: argus.ask.v1.Quote
+	(*Comparison)(nil),        // 17: argus.ask.v1.Comparison
+	(*Timeline)(nil),          // 18: argus.ask.v1.Timeline
+	(*Lane)(nil),              // 19: argus.ask.v1.Lane
+	(*Bar)(nil),               // 20: argus.ask.v1.Bar
+	(*More)(nil),              // 21: argus.ask.v1.More
+	(*Context)(nil),           // 22: argus.ask.v1.Context
+	(*Stats)(nil),             // 23: argus.ask.v1.Stats
+	(*AskEvent)(nil),          // 24: argus.ask.v1.AskEvent
+	(*SuggestRequest)(nil),    // 25: argus.ask.v1.SuggestRequest
+	(*SuggestResponse)(nil),   // 26: argus.ask.v1.SuggestResponse
+	(*Suggestion)(nil),        // 27: argus.ask.v1.Suggestion
+	(*Axes)(nil),              // 28: argus.ask.v1.Axes
+	(*Extent)(nil),            // 29: argus.ask.v1.Extent
+	(*Writer)(nil),            // 30: argus.ask.v1.Writer
+	(*Tool)(nil),              // 31: argus.ask.v1.Tool
+	(*ListToolsRequest)(nil),  // 32: argus.ask.v1.ListToolsRequest
+	(*ListToolsResponse)(nil), // 33: argus.ask.v1.ListToolsResponse
+	(*CallToolRequest)(nil),   // 34: argus.ask.v1.CallToolRequest
+	(*CallToolResponse)(nil),  // 35: argus.ask.v1.CallToolResponse
+	(*v1.Scope)(nil),          // 36: argus.common.v1.Scope
+	(*v11.Guide)(nil),         // 37: argus.settings.v1.Guide
+	(*v1.Models)(nil),         // 38: argus.common.v1.Models
+	(*structpb.Struct)(nil),   // 39: google.protobuf.Struct
 }
 var file_argus_ask_v1_ask_proto_depIdxs = []int32{
-	18, // 0: argus.ask.v1.AskRequest.scope:type_name -> argus.common.v1.Scope
-	19, // 1: argus.ask.v1.AskRequest.at:type_name -> argus.common.v1.TimePoint
-	7,  // 2: argus.ask.v1.AskRequest.history:type_name -> argus.ask.v1.Turn
-	20, // 3: argus.ask.v1.AskRequest.models:type_name -> argus.common.v1.Models
-	0,  // 4: argus.ask.v1.AskRequest.mode:type_name -> argus.ask.v1.AnswerMode
-	3,  // 5: argus.ask.v1.AskRequest.include:type_name -> argus.ask.v1.Include
-	4,  // 6: argus.ask.v1.AskRequest.limits:type_name -> argus.ask.v1.Limits
-	5,  // 7: argus.ask.v1.AskRequest.ranking:type_name -> argus.ask.v1.Ranking
-	21, // 8: argus.ask.v1.AskRequest.guidance:type_name -> argus.settings.v1.Guide
-	1,  // 9: argus.ask.v1.Statement.kind:type_name -> argus.ask.v1.StatementKind
-	22, // 10: argus.ask.v1.Citation.span:type_name -> argus.common.v1.Span
-	8,  // 11: argus.ask.v1.AskEvent.citation:type_name -> argus.ask.v1.Citation
-	10, // 12: argus.ask.v1.AskEvent.final:type_name -> argus.ask.v1.Final
-	8,  // 13: argus.ask.v1.Final.citations:type_name -> argus.ask.v1.Citation
-	6,  // 14: argus.ask.v1.Final.statements:type_name -> argus.ask.v1.Statement
-	18, // 15: argus.ask.v1.SuggestRequest.scope:type_name -> argus.common.v1.Scope
-	13, // 16: argus.ask.v1.ListToolsResponse.tools:type_name -> argus.ask.v1.Tool
-	18, // 17: argus.ask.v1.CallToolRequest.scope:type_name -> argus.common.v1.Scope
-	20, // 18: argus.ask.v1.CallToolRequest.models:type_name -> argus.common.v1.Models
-	2,  // 19: argus.ask.v1.AskService.Ask:input_type -> argus.ask.v1.AskRequest
-	11, // 20: argus.ask.v1.AskService.Suggest:input_type -> argus.ask.v1.SuggestRequest
-	14, // 21: argus.ask.v1.AskService.ListTools:input_type -> argus.ask.v1.ListToolsRequest
-	16, // 22: argus.ask.v1.AskService.CallTool:input_type -> argus.ask.v1.CallToolRequest
-	9,  // 23: argus.ask.v1.AskService.Ask:output_type -> argus.ask.v1.AskEvent
-	12, // 24: argus.ask.v1.AskService.Suggest:output_type -> argus.ask.v1.SuggestResponse
-	15, // 25: argus.ask.v1.AskService.ListTools:output_type -> argus.ask.v1.ListToolsResponse
-	17, // 26: argus.ask.v1.AskService.CallTool:output_type -> argus.ask.v1.CallToolResponse
-	23, // [23:27] is the sub-list for method output_type
-	19, // [19:23] is the sub-list for method input_type
-	19, // [19:19] is the sub-list for extension type_name
-	19, // [19:19] is the sub-list for extension extendee
-	0,  // [0:19] is the sub-list for field type_name
+	36, // 0: argus.ask.v1.AskRequest.scope:type_name -> argus.common.v1.Scope
+	3,  // 1: argus.ask.v1.AskRequest.include:type_name -> argus.ask.v1.Include
+	4,  // 2: argus.ask.v1.AskRequest.limits:type_name -> argus.ask.v1.Limits
+	5,  // 3: argus.ask.v1.AskRequest.ranking:type_name -> argus.ask.v1.Ranking
+	37, // 4: argus.ask.v1.AskRequest.guidance:type_name -> argus.settings.v1.Guide
+	38, // 5: argus.ask.v1.AskRequest.models:type_name -> argus.common.v1.Models
+	1,  // 6: argus.ask.v1.Statement.kind:type_name -> argus.ask.v1.StatementKind
+	9,  // 7: argus.ask.v1.Answer.interpretation:type_name -> argus.ask.v1.Interpretation
+	15, // 8: argus.ask.v1.Answer.citations:type_name -> argus.ask.v1.Citation
+	17, // 9: argus.ask.v1.Answer.compare:type_name -> argus.ask.v1.Comparison
+	18, // 10: argus.ask.v1.Answer.timeline:type_name -> argus.ask.v1.Timeline
+	14, // 11: argus.ask.v1.Answer.ambiguous:type_name -> argus.ask.v1.Choice
+	21, // 12: argus.ask.v1.Answer.more:type_name -> argus.ask.v1.More
+	22, // 13: argus.ask.v1.Answer.context:type_name -> argus.ask.v1.Context
+	23, // 14: argus.ask.v1.Answer.stats:type_name -> argus.ask.v1.Stats
+	8,  // 15: argus.ask.v1.Answer.statements:type_name -> argus.ask.v1.Said
+	10, // 16: argus.ask.v1.Interpretation.entities:type_name -> argus.ask.v1.Entity
+	11, // 17: argus.ask.v1.Interpretation.properties:type_name -> argus.ask.v1.Term
+	11, // 18: argus.ask.v1.Interpretation.classes:type_name -> argus.ask.v1.Term
+	12, // 19: argus.ask.v1.Interpretation.filter:type_name -> argus.ask.v1.Filter
+	13, // 20: argus.ask.v1.Interpretation.valid:type_name -> argus.ask.v1.Moment
+	13, // 21: argus.ask.v1.Interpretation.known:type_name -> argus.ask.v1.Moment
+	10, // 22: argus.ask.v1.Interpretation.entity_list:type_name -> argus.ask.v1.Entity
+	10, // 23: argus.ask.v1.Choice.options:type_name -> argus.ask.v1.Entity
+	10, // 24: argus.ask.v1.Citation.subject:type_name -> argus.ask.v1.Entity
+	11, // 25: argus.ask.v1.Citation.property:type_name -> argus.ask.v1.Term
+	10, // 26: argus.ask.v1.Citation.object:type_name -> argus.ask.v1.Entity
+	16, // 27: argus.ask.v1.Citation.evidence:type_name -> argus.ask.v1.Quote
+	19, // 28: argus.ask.v1.Timeline.lanes:type_name -> argus.ask.v1.Lane
+	20, // 29: argus.ask.v1.Lane.bars:type_name -> argus.ask.v1.Bar
+	39, // 30: argus.ask.v1.Stats.reads:type_name -> google.protobuf.Struct
+	9,  // 31: argus.ask.v1.AskEvent.reading:type_name -> argus.ask.v1.Interpretation
+	39, // 32: argus.ask.v1.AskEvent.read:type_name -> google.protobuf.Struct
+	7,  // 33: argus.ask.v1.AskEvent.answer:type_name -> argus.ask.v1.Answer
+	36, // 34: argus.ask.v1.SuggestRequest.scope:type_name -> argus.common.v1.Scope
+	27, // 35: argus.ask.v1.SuggestResponse.questions:type_name -> argus.ask.v1.Suggestion
+	28, // 36: argus.ask.v1.SuggestResponse.axes:type_name -> argus.ask.v1.Axes
+	30, // 37: argus.ask.v1.SuggestResponse.writer:type_name -> argus.ask.v1.Writer
+	29, // 38: argus.ask.v1.Axes.tx:type_name -> argus.ask.v1.Extent
+	29, // 39: argus.ask.v1.Axes.valid:type_name -> argus.ask.v1.Extent
+	31, // 40: argus.ask.v1.ListToolsResponse.tools:type_name -> argus.ask.v1.Tool
+	36, // 41: argus.ask.v1.CallToolRequest.scope:type_name -> argus.common.v1.Scope
+	38, // 42: argus.ask.v1.CallToolRequest.models:type_name -> argus.common.v1.Models
+	2,  // 43: argus.ask.v1.AskService.Ask:input_type -> argus.ask.v1.AskRequest
+	2,  // 44: argus.ask.v1.AskService.Follow:input_type -> argus.ask.v1.AskRequest
+	25, // 45: argus.ask.v1.AskService.Suggest:input_type -> argus.ask.v1.SuggestRequest
+	32, // 46: argus.ask.v1.AskService.ListTools:input_type -> argus.ask.v1.ListToolsRequest
+	34, // 47: argus.ask.v1.AskService.CallTool:input_type -> argus.ask.v1.CallToolRequest
+	7,  // 48: argus.ask.v1.AskService.Ask:output_type -> argus.ask.v1.Answer
+	24, // 49: argus.ask.v1.AskService.Follow:output_type -> argus.ask.v1.AskEvent
+	26, // 50: argus.ask.v1.AskService.Suggest:output_type -> argus.ask.v1.SuggestResponse
+	33, // 51: argus.ask.v1.AskService.ListTools:output_type -> argus.ask.v1.ListToolsResponse
+	35, // 52: argus.ask.v1.AskService.CallTool:output_type -> argus.ask.v1.CallToolResponse
+	48, // [48:53] is the sub-list for method output_type
+	43, // [43:48] is the sub-list for method input_type
+	43, // [43:43] is the sub-list for extension type_name
+	43, // [43:43] is the sub-list for extension extendee
+	0,  // [0:43] is the sub-list for field type_name
 }
 
 func init() { file_argus_ask_v1_ask_proto_init() }
@@ -1573,12 +3117,10 @@ func file_argus_ask_v1_ask_proto_init() {
 		return
 	}
 	file_argus_ask_v1_ask_proto_msgTypes[1].OneofWrappers = []any{}
-	file_argus_ask_v1_ask_proto_msgTypes[7].OneofWrappers = []any{
-		(*AskEvent_Plan)(nil),
-		(*AskEvent_Tool)(nil),
-		(*AskEvent_Token)(nil),
-		(*AskEvent_Citation)(nil),
-		(*AskEvent_Final)(nil),
+	file_argus_ask_v1_ask_proto_msgTypes[22].OneofWrappers = []any{
+		(*AskEvent_Reading)(nil),
+		(*AskEvent_Read)(nil),
+		(*AskEvent_Answer)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -1586,7 +3128,7 @@ func file_argus_ask_v1_ask_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_argus_ask_v1_ask_proto_rawDesc), len(file_argus_ask_v1_ask_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   16,
+			NumMessages:   34,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

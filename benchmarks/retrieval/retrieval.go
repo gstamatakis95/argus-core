@@ -13,14 +13,14 @@ import (
 
 	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals"
 	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/pipeline"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/algo"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/answers/search"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/core"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/extraction"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/algo"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/llmgateway/hash"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/search"
-	"github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/extraction"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/llmgateway"
+	gateway "github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
 )
 
 // M is a JSON object.
@@ -156,8 +156,8 @@ func openLibrary(ctx context.Context, pe *pipeline.Env, domain string) (*library
 	if l.facts, err = pipeline.StateFacts(w, g, l.docs, pipeline.DefaultConfig()); err != nil {
 		return nil, err
 	}
-	gw := llmgateway.New(nil)
-	gw.Register(hash.New(0))
+	gw := gateway.New(nil)
+	gw.Register(llmgateway.NewHash(0))
 	l.search, err = search.New(search.Options{Knowledge: w.K, Registry: fixedOntology{w}, Docs: w.Library, Embed: gw}).
 		For(w.Ctx)
 	return l, err
