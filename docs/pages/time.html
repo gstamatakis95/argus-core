@@ -4,7 +4,7 @@
 <img src="../diagrams/two-times.svg" alt="On 1 February we learned Globex uses Slack. On 10 June we learned they moved to Teams in May."></picture>
 <p>Both questions are useful. The first tells you what to do now. The second explains why someone did what they did at the time.</p>
 <argus-clocks></argus-clocks>
-<p>In the API these are <code>valid_at</code> (the world) and <code>tx_at</code> (our knowledge). Every read takes both, and leaving one out means now. In the workbench, the clock in the top bar moves every screen to another day.</p>
+<p>In the API these are <code>valid_at</code> (the world) and <code>tx_at</code> (our knowledge). Every read takes both, and leaving one out means now. In the workbench, the clock in the top bar moves every screen to another day. A question can name its day in words, see <a href="ask-and-search.html#which-day-is-meant">which day is meant</a>.</p>
 
 <h2 id="a-change-or-a-correction">A change or a correction</h2>
 <picture><source media="(max-width: 1199px)" srcset="../diagrams/change-correction-phone.svg">
@@ -18,6 +18,10 @@
 <p>A new value is a new fact, so the list follows the property and not one fact alone. For a plan or a number of seats you see every value it ever had. Something that can have many values at once, such as the features in use, starts with the one you opened, and one click shows them all.</p>
 <img src="../img/timeline/changelog.png" alt="The changelog of the launch date of Artemis II: each new value, since when it is true, and the sentence that says it">
 <p>In the API it is <code>GET /temporal/plane/{entity_id}/{property_id}</code>, and agents call it <code>get_property_history</code>. The history of one fact alone is <code>GET /temporal/history/fact/{id}</code>.</p>
+
+<h2 id="the-timeline">The timeline</h2>
+<p>The screen <strong>Timeline</strong> has two sliders, one for the world and one for our knowledge. Move either and the graph follows, or press play and watch it change.</p>
+<img src="../img/timeline/timeline-world.png" alt="The timeline of one mission: what was true when, by property">
 
 <h2 id="where-dates-come-from">Where dates come from</h2>
 <p>The text, when it says so. "On Scale since March", "until the end of Q2" and "three weeks ago" are read relative to the date of the call. If the text says nothing, the date of the source counts.</p>
@@ -43,9 +47,3 @@
 
 <h2 id="deleting-a-source">Deleting a source</h2>
 <p>Deleting a document also withdraws the facts that have no other source. A look at an earlier day still shows them. Adding <code>purge=true</code> destroys the text for good, together with its quotes (also those in the <a href="review.html">review</a> and behind the classes and properties that discovery proposed), the values that only this document gave and every summary that quotes it, in all earlier versions too. The names of entities stay, and so does what a person wrote or confirmed. The name of the file stays too, because it is the reference of the source, so do not put a secret in it. It is the only operation in Argus that destroys information.</p>
-
-<h2 id="read-more">Read more</h2>
-<ul>
-<li>The <strong>Timeline</strong> screen plays the graph on both axes: <a href="workbench.html">the workbench</a></li>
-<li><a href="ask-and-search.html#which-day-is-meant">Ask and search</a>: which day a question means</li>
-</ul>
