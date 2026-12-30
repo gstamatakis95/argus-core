@@ -23,7 +23,7 @@ argus version                     # print the version
 
 <h2 id="ways-in">Ways in</h2>
 <picture><source media="(max-width: 1199px)" srcset="../diagrams/ways-in-phone.svg">
-<img src="../diagrams/ways-in.svg" alt="A person uses the workbench, an agent MCP, a program REST and gRPC, an exact question SPARQL, another system the exports. All see the same live data."></picture>
+<img src="../diagrams/ways-in.svg" alt="A person uses the workbench, an agent MCP, a program REST and gRPC, a queue sends its messages, an exact question uses SPARQL, another system the exports. All see the same live data."></picture>
 
 <h2 id="the-api-by-task">The API by task</h2>
 <table>
@@ -31,8 +31,12 @@ argus version                     # print the version
 <tbody>
 <tr><td>Add a file (PDF, Word, slides, Excel, CSV, Markdown, HTML, calls)</td><td><code>curl -u admin:admin --data-binary @call.txt "$ARGUS/ui/uploads?name=call.txt"</code>: it is read and extracted in the background</td></tr>
 <tr><td>Find schema changes, then extract facts, over every document</td><td><code>POST /runs/discovery</code>, then <code>POST /runs/population</code></td></tr>
+<tr><td>Add many entries, or listen to Kafka</td><td><code>argus load</code>, see <a href="entries.html">Loading many entries</a>, or <code>streams</code> in <code>argus.yaml</code>, see <a href="streams.html">Listening to Kafka</a></td></tr>
 <tr><td>Ask a question</td><td><code>GET /ask?q=Which plan is Acme on?</code></td></tr>
 <tr><td>Search</td><td><code>GET /search?q=acme renewal</code></td></tr>
+<tr><td>Find records by their fields</td><td><code>FindRecords</code>, see <a href="records.html#over-the-api">Documents with many fields</a></td></tr>
+<tr><td>See which documents are alike</td><td><code>GetClusters</code>, see <a href="clusters.html#over-the-api">Clusters</a></td></tr>
+<tr><td>File documents under subjects</td><td><code>CreateTaxonomy</code>, see <a href="taxonomies.html#over-the-api">Taxonomies</a></td></tr>
 <tr><td>Export the ontology or the facts</td><td><code>GET /ontology/export?format=owl</code> (also <code>shacl</code>, <code>linkml</code>, <code>jsonschema</code>, <code>json</code>, <code>sssom</code>, <code>jsonld-context</code>, <code>instances</code>)</td></tr>
 <tr><td>Check validity</td><td><code>GET /validate</code></td></tr>
 <tr><td>Match the ontology to schema.org and FIBO</td><td><code>POST /ui/align/refresh</code>, then review at <code>#/standards</code></td></tr>

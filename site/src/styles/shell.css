@@ -67,7 +67,7 @@ footer nav { display: flex; flex-wrap: wrap; gap: 1.4rem; }
 @media (max-width: 56rem) {
   .beside, .try, .measured, .hero .open { grid-template-columns: minmax(0, 1fr); }
   .places > div { grid-template-columns: minmax(0, 1fr); }
-  [data-theme] .measured img.wide { display: none; }
+  [data-theme] .measured img.wide.light, [data-theme] .measured img.wide.dark { display: none; }
   [data-theme="light"] .measured .phone.light, [data-theme="dark"] .measured .phone.dark { display: block; max-width: 400px; margin-inline: auto; }
 }
 @media (max-width: 30rem) { .top { padding-block: .8rem; } .top nav { margin-inline-start: 0; gap: 1.3rem; width: 100%; } }

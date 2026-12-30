@@ -58,6 +58,13 @@
 </table>
 <p>"Best comparable" is the best published system that, like Argus, was not trained on that benchmark. On Text2KGBench that is <a href="https://arxiv.org/abs/2612.04731">NEF</a> with GPT-4o. It puts six solved examples from the benchmark's training part in every prompt, and Argus was given none.</p>
 <p>Read them with care. Each ran once, on 16 December 2026, some on a fixed random sample of the test set. The settings were tuned on separate data and frozen first. The models may have seen public data in their training. A test can also be too strict: of 20 Re-DocRED facts that counted as wrong, 19 are in the text and were only missing from the benchmark's own answers.</p>
+<h3 id="on-sorting-documents">On sorting documents</h3>
+<p>Argus also puts documents into groups, by the words they share, by their meaning or with labels by a language model. We gave it 1,000 texts of each of three public sets that people had sorted, and compared the groups.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/sorting-scores-phone.svg">
+<img src="../diagrams/sorting-scores.svg" alt="How well groups agree with those of people, on three public sets. The larger embedding model is best for questions to a bank, labels are a little ahead on newsgroups and the encyclopedia, and shared words are last on all three"></picture>
+<p>With meaning, the embedding model matters most. The numbers and their limits are in <a href="clusters.html#which-embedding-model">Clusters</a>, and those of trees of subjects in <a href="taxonomies.html#how-good-is-it">Taxonomies</a>. Nothing here is compared with published results.</p>
+
+<h3 id="score-a-change">Score a change</h3>
 <p>To score a change of your own, run <code>make bench</code>. <a href="../../benchmarks/README.md">Benchmarks</a> shows the loop.</p>
 
 <h2 id="on-your-own-questions">On your own questions</h2>

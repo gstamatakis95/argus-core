@@ -83,6 +83,8 @@ var book = draw.Book{
 	"record-mapping":     {Wide: recordMapping, Phone: recordMappingPhone},
 	"record-links":       {Wide: recordLinks, Phone: recordLinksPhone},
 	"record-change":      {Wide: recordChange, Phone: recordChangePhone},
+	"sorting-ways":       {Wide: sortingWays, Phone: sortingWaysPhone},
+	"sorting-scores":     {Wide: sortingScores, Phone: sortingScoresPhone},
 	"cluster-from":       {Wide: clusterFrom, Phone: clusterFromPhone},
 	"cluster-labels":     {Wide: clusterLabels, Phone: clusterLabelsPhone},
 	"cluster-levels":     {Wide: clusterLevels, Phone: clusterLevelsPhone},

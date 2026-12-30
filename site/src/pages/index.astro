@@ -14,9 +14,9 @@ const doc = (name: string) => `${base}docs/${name}/`
 const platform = sidebar.some(g => g.items.some(p => p.slug.startsWith("docs/platform/")))
 const hosted = (name: string) => platform ? doc(`platform/${name}`) : `https://github.com/gstamatakis95/argus-platform/blob/main/docs/pages/${name}.html`
 const size = Math.round(live.bytes / 1e6)
-const measured = ["wide light", "wide dark", "phone light", "phone dark"].map(kind => {
+const drawn = (name: string) => ["wide light", "wide dark", "phone light", "phone dark"].map(kind => {
   const [shape, mode] = kind.split(" ")
-  return { kind, src: `${base}guides/argus-knowledge-base/published${shape === "phone" ? "-phone" : ""}-${mode}.svg` }
+  return { kind, src: `${base}guides/argus-knowledge-base/${name}${shape === "phone" ? "-phone" : ""}-${mode}.svg` }
 })
 ---
 <Shell title="Argus: what your customers said, as facts you can check" description="Argus reads calls, documents and wiki pages and keeps what they say as facts. Every fact opens the sentence it came from. Open source, and it runs without a language model if you want.">
@@ -62,6 +62,16 @@ const measured = ["wide light", "wide dark", "phone light", "phone dark"].map(ki
   </section>
 
   <section class="block">
+    <div class="wrap measured">
+      <div>
+        <h2>Put many documents in order</h2>
+        <p>Argus <a href={doc("clusters")}>groups documents that are alike</a>, files them under <a href={doc("taxonomies")}>a tree of subjects that you own</a>, and lets you <a href={doc("records")}>filter JSON of any shape by any field</a>. All three work without a language model.</p>
+      </div>
+      <a href={`${doc("how-it-works")}#many-documents-in-order`}>{drawn("sorting-ways").map(m => <img class={m.kind} src={m.src} alt="Three ways to put documents in order: clusters, taxonomies and records." loading="lazy" />)}</a>
+    </div>
+  </section>
+
+  <section class="block">
     <div class="wrap">
       <h2>Run it where your data is</h2>
       <dl class="places">
@@ -86,10 +96,10 @@ make up</pre></dd></div>
     <div class="wrap measured">
       <div>
         <h2>Measured, including where it loses</h2>
-        <p>On six public comparisons Argus is ahead of the best comparable published result three times and behind three times. It writes down only what it can quote, so it is right more often than it is complete.</p>
+        <p>On six public comparisons Argus is ahead of the best comparable published result twice and behind four times. It writes down only what it can quote, so it is right more often than it is complete.</p>
         <p>No real customer data has been measured yet. <a href={doc("quality")}>Read how it is tested</a>, or <a href={doc("answer-tests")}>test it with your own questions</a>.</p>
       </div>
-      <a href={doc("quality")}>{measured.map(m => <img class={m.kind} src={m.src} alt="Argus is ahead on two of six comparisons and behind on four." loading="lazy" />)}</a>
+      <a href={doc("quality")}>{drawn("published").map(m => <img class={m.kind} src={m.src} alt="Argus is ahead on two of six comparisons and behind on four." loading="lazy" />)}</a>
     </div>
   </section>
 
@@ -99,7 +109,7 @@ make up</pre></dd></div>
       <dl class="asked">
         <div><dt>Does my data go to a model provider?</dt><dd>Only if you turn a model on. Argus works <a href={doc("without-a-model")}>from a file to an answer without one</a>, and one setting makes sure none is ever called.</dd></div>
         <div><dt>Which models can it use?</dt><dd>Claude, any server that speaks the OpenAI API, or your own plug-in. Spending <a href={doc("llm-gateway")}>stops at a limit you set</a>.</dd></div>
-        <div><dt>What can it read?</dt><dd>Call transcripts, PDF, Word, slides, Markdown and HTML. A scan without text is refused, because there is no text recognition.</dd></div>
+        <div><dt>What can it read?</dt><dd>Call transcripts, PDF, Word, slides, spreadsheets, JSON, Markdown and HTML. It can also <a href={doc("entries")}>load many entries at once</a> and <a href={doc("streams")}>listen to Kafka</a>. A scan without text is refused, because there is no text recognition.</dd></div>
         <div><dt>What if it gets something wrong?</dt><dd>Open the fact, read the sentence, and correct it. Low confidence comes first in <a href={doc("review")}>the review queue</a>, which learns from your decisions.</dd></div>
         <div><dt>Can I take my data out?</dt><dd>Yes, as OWL, SHACL, JSON Schema or JSON-LD, over REST, gRPC and SPARQL, and to your agents over MCP. <a href={`${doc("usage")}#ways-in`}>All the ways in</a></dd></div>
         <div><dt>What does it cost?</dt><dd>The software is free under Apache 2.0. You pay for your own machines and for a model if you use one. The platform guide <a href={`${hosted("hosting")}#what-it-costs`}>adds up a small setup</a>.</dd></div>

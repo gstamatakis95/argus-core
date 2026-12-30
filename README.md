@@ -13,6 +13,8 @@ Agents read your sources, work out the ontology (the kinds of things, their prop
 - **Two kinds of time.** Every fact records when it was true in the world and when we learned it. You can ask "what was true in March?" and "what did we believe on 1 April?".
 - **A workbench for people.** Browse, search, edit, merge and review. The review queue learns from every verdict.
 - **Answers in plain words.** The Ask screen answers questions using only facts on record, and quotes the source sentence for each one.
+- **Many documents, in order.** [Clusters](https://argus-docs.argus-wiki.workers.dev/docs/clusters/) group what is alike, up to a million documents and more. [Taxonomies](https://argus-docs.argus-wiki.workers.dev/docs/taxonomies/) file each document under subjects that you own. [Records](https://argus-docs.argus-wiki.workers.dev/docs/records/) let you filter JSON of any shape by any field.
+- **Files, large loads and queues.** Drop files onto the window, [load a folder of dated entries](https://argus-docs.argus-wiki.workers.dev/docs/entries/) with one command, or let Argus [listen to Kafka](https://argus-docs.argus-wiki.workers.dev/docs/streams/).
 - **Standards and exports.** Align the ontology to schema.org and FIBO, then export OWL, SHACL, LinkML, JSON Schema or JSON-LD.
 - **Open to your agents.** Whatever a person can do, an agent can do over MCP, [as far as its role allows](https://argus-docs.argus-wiki.workers.dev/docs/agents/). It can read your documents and build the graph on its own, and it never overrides [what a person confirmed](https://argus-docs.argus-wiki.workers.dev/docs/agents/#whose-work-it-is). The screen **Connect an agent** gives you the one thing to paste into Claude Code, Cursor or Codex.
 
@@ -24,6 +26,10 @@ Agents read your sources, work out the ontology (the kinds of things, their prop
 <tr>
 <td width="50%"><img src="docs/img/drop/02-progress.png" alt="Dropping files"><br><b>Drop files</b>: PDF, Word, slides, spreadsheets, Markdown, HTML are read and extracted in the background</td>
 <td width="50%"><img src="docs/img/workbench/entity.png" alt="Entity page"><br><b>Entity page</b>: every fact with its quote and review status</td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/img/clusters/01-topics.png" alt="Clusters screen"><br><b>Clusters</b>: documents about the same thing, or with the same wording</td>
+<td width="50%"><img src="docs/img/taxonomies/01-tree.png" alt="Taxonomies screen"><br><b>Taxonomies</b>: a tree of subjects, with the documents filed under each</td>
 </tr>
 </table>
 
@@ -57,7 +63,7 @@ The guides are in the program as well: open [http://localhost:8080/docs/](http:/
 
 For a guided tour, press **Explore a sample** under the namespace menu. It opens [28 real press releases of NASA](https://argus-docs.argus-wiki.workers.dev/docs/samples/) about the flights to the Moon, beside your own data.
 
-Then drag your own files onto the window: calls, PDF, Word, slides, spreadsheets, Markdown, HTML.
+Then drag your own files onto the window: calls, PDF, Word, slides, spreadsheets, JSON, Markdown, HTML.
 
 To extract with Claude, set `ANTHROPIC_API_KEY` and add `--set settings.extraction.backend=model`. Any server that speaks the OpenAI API and your own provider also work. Spend is capped by `models.budget_usd`. See [the LLM Gateway](https://argus-docs.argus-wiki.workers.dev/docs/llm-gateway/).
 

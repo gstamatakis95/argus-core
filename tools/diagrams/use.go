@@ -206,13 +206,14 @@ var doors = [][3]string{
 	{"A person", "The workbench", "look, ask, correct"},
 	{"Your agent", "MCP", "ask, suggest, change what its role allows"},
 	{"Your program", "REST and gRPC", "add files, read facts, follow changes"},
+	{"A queue", "Kafka", "bring entries in, for as long as Argus runs"},
 	{"An exact question", "SPARQL", "at any day, now or in the past"},
 	{"Another system", "Exports", "OWL, SHACL, JSON Schema, LinkML"},
 }
 
 // waysIn shows who reaches Argus through what. All of them see the same live data.
 func waysIn() *canvas {
-	c := draw.New(960, 440, "Five ways into the same live data")
+	c := draw.New(960, 506, "Six ways into the same live data")
 	for i, d := range doors {
 		y := 30 + float64(i)*66
 		tone := draw.Plain
@@ -227,7 +228,7 @@ func waysIn() *canvas {
 		c.Across("", a.Right(0), b.X)
 		c.Text(566, y+32, draw.Body, d[2])
 	}
-	c.Box(30, 366, 900, 46, draw.Store, "The same facts with the same history, whichever way you come in")
+	c.Box(30, 432, 900, 46, draw.Store, "The same facts with the same history, whichever way you come in")
 	return c
 }
 

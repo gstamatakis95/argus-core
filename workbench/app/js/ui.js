@@ -1,5 +1,5 @@
 // Shared pieces: the API client, tiny stores, and the components every screen uses.
-import { html, useState, useEffect, useRef, useCallback } from "../vendor/htm-preact.js"
+import { html, useState, useEffect, useLayoutEffect, useRef, useCallback } from "../vendor/htm-preact.js"
 export { html, useState, useEffect, useRef, useCallback }
 export { useMemo, render } from "../vendor/htm-preact.js"
 
@@ -264,7 +264,8 @@ export function useLast() {
   }, [])
 }
 
-// Closes the thing that was opened last when Escape is pressed.
+// Closes the thing that was opened last when Escape is pressed. It listens from the moment the thing is in the page, not
+// after the next paint, because a dialog may take the place of another one while the key is pressed.
 const opened = []
 document.addEventListener("keydown", e => {
   if (e.key === "Escape" && opened.length) opened[opened.length - 1].current(e)
@@ -272,7 +273,7 @@ document.addEventListener("keydown", e => {
 export function useEscape(open, close) {
   const now = useRef()
   now.current = close
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) return
     opened.push(now)
     return () => { opened.splice(opened.indexOf(now), 1) }

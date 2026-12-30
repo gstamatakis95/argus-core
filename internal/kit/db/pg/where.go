@@ -117,17 +117,50 @@ func junction(j expr.Junction, args *[]any) string {
 	return strings.Join(parts, op)
 }
 
-// order renders sort keys the way expr.Sort orders rows: nulls first ascending, last descending.
-func order(keys []expr.Order) string {
+// order renders sort keys the way expr.Sort orders rows: nulls first ascending, last descending. An index has them the
+// other way round, so Postgres cannot read rows in its order and sorts them all, for every page anew. That is why nulls
+// are left out for a column that has none in the rows that are asked for.
+func order(keys []expr.Order, filled map[string]bool) string {
 	if len(keys) == 0 {
 		return ""
 	}
 	parts := make([]string, len(keys))
 	for i, o := range keys {
-		parts[i] = quote(o.Col) + " ASC NULLS FIRST"
+		way, nulls := " ASC", " NULLS FIRST"
 		if o.Desc {
-			parts[i] = quote(o.Col) + " DESC NULLS LAST"
+			way, nulls = " DESC", " NULLS LAST"
 		}
+		if filled[o.Col] {
+			nulls = ""
+		}
+		parts[i] = quote(o.Col) + way + nulls
 	}
 	return " ORDER BY " + strings.Join(parts, ", ")
+}
+
+// filled are the columns that have a value in every row that passes a filter: the key, and those that the filter
+// compares with a value.
+func filled(key string, e expr.Expr) map[string]bool {
+	out := map[string]bool{key: true}
+	mark(e, out)
+	return out
+}
+
+// mark notes the columns that a filter compares with a value, in each part that a row has to pass.
+func mark(e expr.Expr, out map[string]bool) {
+	switch x := e.(type) {
+	case expr.Cmp:
+		out[x.Col] = true
+	case expr.Null:
+		if x.Not {
+			out[x.Col] = true
+		}
+	case expr.Junction:
+		if x.Any {
+			return
+		}
+		for _, part := range x.Items {
+			mark(part, out)
+		}
+	}
 }

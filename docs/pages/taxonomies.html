@@ -79,7 +79,7 @@
 <tr><td>On request</td><td>Look for changes, split a subject</td><td>Also: ask for a change in your own words, check the whole tree, find better names</td></tr>
 </tbody>
 </table>
-<p>The requests in the last row work whenever a model is set up, whatever the algorithms say. When a model fails, Argus goes on without it and says so. The <a href="llm-gateway.html#reading-and-changing-the-prompts">prompts</a> are files you can change, in <code>prompts/taxonomies/</code>. The calls run under the step <code>subjects</code>, so you can give them a model of their own.</p>
+<p>The requests in the last row work whenever a model is set up, whatever the algorithms say. When a model fails, Argus goes on without it and says so. The <a href="llm-gateway.html#reading-and-changing-the-prompts">prompts</a> are files you can change, in <code>prompts/taxonomies/</code>. The calls run under two <a href="llm-gateway.html#the-steps">steps</a>, so you can give each a model of its own: <code>file_documents</code> files documents, which happens often, and <code>subjects</code> does everything else.</p>
 
 <h3 id="from-the-top-down">From the top down</h3>
 <p>With <code>taxonomy_build: {name: model}</code> the model only arranges groups that were found by words. With <code>{name: topdown}</code> it reads documents itself, so it can bring together texts that say the same in other words:</p>
@@ -99,14 +99,14 @@
 <thead><tr><th>Drafted with <code>taxonomy_build</code></th><th><code>groups</code>, without a model</th><th><code>model</code></th><th><code>topdown</code></th></tr></thead>
 <tbody>
 <tr><td>Encyclopedia entries, broad subjects</td><td>0.49</td><td>0.40</td><td>0.53</td></tr>
-<tr><td>Encyclopedia entries, narrow subjects</td><td>0.39</td><td>0.43</td><td>0.51</td></tr>
+<tr><td>Encyclopedia entries, narrow subjects</td><td>0.38</td><td>0.43</td><td>0.51</td></tr>
 <tr><td>Newsgroup posts, broad subjects</td><td>0.46</td><td>0.48</td><td>0.46</td></tr>
 <tr><td>Newsgroup posts, narrow subjects</td><td>0.36</td><td>0.36</td><td>0.40</td></tr>
 <tr><td>One-line questions to a bank, narrow subjects</td><td>0.38</td><td>0.30</td><td>0.39</td></tr>
 <tr><td>New texts that found a place</td><td>99 in 100</td><td>98 in 100</td><td>98 in 100</td></tr>
 </tbody>
 </table>
-<p>So every draft is a start that you correct, not a finished tree. All of them do best when subjects have words of their own, and worst with one-line texts that differ in a single word. With a model, <code>topdown</code> is the one to pick. <code>model</code> gives subjects better names than words do, but not a better tree. The models wrote the names in both columns. This is one run with one small model, Claude Haiku 5.5, so a small difference can be chance. Filing and upkeep with a model are not measured.</p>
+<p>So every draft is a start that you correct, not a finished tree. All of them do best when subjects have words of their own, and worst with one-line texts that differ in a single word. With a model, <code>topdown</code> is the one to pick. <code>model</code> gives subjects better names than words do, but not a better tree. The models wrote the names in both columns. This is one run with one small model, Claude Haiku 5.5, so a small difference can be chance. The way documents are grouped by words has changed since, and <code>model</code> starts from those groups, so its column can be a little off. Filing and upkeep with a model are not measured.</p>
 <p>You can repeat this with <code>make bench-public S=subjects</code>, which downloads the texts once, and with a model with <code>make bench-model S=subjects</code>. The <a href="https://github.com/gstamatakis95/argus-knowledge-base/blob/main/benchmarks/README.md">benchmarks</a> say how.</p>
 
 <h2 id="subjects-in-the-graph">Subjects in the graph</h2>

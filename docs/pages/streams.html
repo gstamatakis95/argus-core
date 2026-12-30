@@ -18,10 +18,10 @@ settings:
 <p>A new group starts with the oldest message that the topic still has. Every server that speaks the protocol of Kafka works the same way. For TLS, a password and another namespace, see <a href="configuration.html#the-file">all fields</a>. There can be several streams, each with a name of its own.</p>
 <p><strong>Give every installation of Argus its own <code>group</code>.</strong> Two with the same one share the messages, and each gets only some.</p>
 
-<h2 id="facts">Are facts read too?</h2>
+<h2 id="are-facts-read-too">Are facts read too?</h2>
 <p>Every message can be searched as soon as it is stored. Whether its facts are read is up to <code>extraction.read_new</code>. The default, <code>uploads</code>, reads only files that people drop, so that a busy topic does not run up a bill with your model. With <code>all</code>, Argus reads every message. The namespace needs <a href="how-it-works.html">an ontology</a> for that. Messages with <code>data</code> become <a href="records.html">records</a>, whose fields go to the graph without a model.</p>
 
-<h2 id="messages">What a message looks like</h2>
+<h2 id="what-a-message-looks-like">What a message looks like</h2>
 <p>JSON, in the shape of <a href="entries.html#an-entry">an entry</a>:</p>
 <pre><code class="language-json">{"id": "ev-812", "text": "Jonas Weber takes over the billing service.", "happened_at": "2026-04-01"}
 </code></pre>

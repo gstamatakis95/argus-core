@@ -78,7 +78,7 @@
 <p>With an embedding model, topics come from meaning: "cannot sign in" and "locked out of my account" can be in one topic. Name the model under <code>embed_model</code> and set <code>search.embedder</code> to <code>llm</code> in <a href="configuration.html#the-file">the settings</a>. A model on your own machine works too.</p>
 <p>The model reads one document of each wording, once. The screen says how far it is. Until it is done, topics come from words.</p>
 <p>Without an embedding model, topics come from the words that documents share. That works when a subject has words of its own and misses what is worded in another way. Patterns never need a model.</p>
-<h3 id="which-model">Which embedding model</h3>
+<h3 id="which-embedding-model">Which embedding model</h3>
 <p>The model matters more than any setting. 1,000 texts of three public sets were grouped into as many topics as people had made, and scored with B-cubed F1, where 1 is the same groups. Both models are free and ran on four processor cores.</p>
 <table>
 <thead><tr><th>Texts</th><th>Shared words</th><th>bge-small-en-v1.5</th><th>EmbeddingGemma 300M</th></tr></thead>
@@ -115,6 +115,8 @@
 <tr><td>Questions to a bank, 77 groups</td><td>0.33</td><td>0.83</td><td>0.42</td></tr>
 </tbody>
 </table>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/sorting-scores-phone.svg">
+<img src="../diagrams/sorting-scores.svg" alt="How well groups agree with those of people, on three public sets. The larger embedding model is best for questions to a bank, labels are a little ahead on newsgroups and the encyclopedia, and shared words are last on all three"></picture>
 <ul>
 <li>With "What kind of thing the entry describes" as the criterion, the labels of the encyclopedia agree with its broad kinds at 0.77. As many topics by meaning reach 0.48, because they cannot be asked for a kind.</li>
 <li>For many narrow groups that are close to each other, as in the questions, meaning did better. Say about how many labels you want there: that raised the labels to 0.55.</li>
@@ -208,13 +210,13 @@
 <table>
 <thead><tr><th></th><th>200,000 documents</th><th>1,000,000 documents</th></tr></thead>
 <tbody>
-<tr><td>Reading them in, once, in the background</td><td>39 s</td><td>112 s</td></tr>
-<tr><td>First look after a start</td><td>9 s</td><td>43 s</td></tr>
+<tr><td>Reading them in, once, in the background</td><td>23 s</td><td>90 s</td></tr>
+<tr><td>First look after a start</td><td>7 to 12 s</td><td>20 s</td></tr>
 <tr><td>Looking again</td><td>under 0.1 s</td><td>0.1 s</td></tr>
-<tr><td>Looking after 500 new documents</td><td>1.7 s</td><td>2 s</td></tr>
+<tr><td>Looking after 500 new documents</td><td>1 s</td><td>2 s</td></tr>
 <tr><td>The map, the growth, or one topic</td><td>under 0.2 s</td><td>0.2 s</td></tr>
-<tr><td>The number of topics, the first time</td><td></td><td>4 s</td></tr>
-<tr><td>Memory</td><td>about 0.4 GB</td><td>about 0.9 GB, 1.8 GB at the peak</td></tr>
+<tr><td>The number of topics, the first time</td><td>4 s</td><td>4 s</td></tr>
+<tr><td>Memory</td><td>about 0.25 GB, 0.7 GB at the peak</td><td>about 0.9 GB, 2 GB at the peak</td></tr>
 </tbody>
 </table>
 <p>A new document joins the family of texts it is most like, and only that family is worked out again. Topics keep their centres, so they stay the same topics while documents come. Argus looks for new centres only when there are twice as many wordings as last time, half as many, or when the old centres do not fit any more.</p>
