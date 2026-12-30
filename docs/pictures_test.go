@@ -10,7 +10,7 @@ import (
 )
 
 // TestEveryPictureHasAScene fails for a file in img that `make pictures` would leave as it is, so that no
-// screenshot of a guide or the README grows old unseen.
+// screenshot of a guide or the README grows old unseen. Those in img/telemetry show Grafana and are taken by hand.
 func TestEveryPictureHasAScene(t *testing.T) {
 	var scenes strings.Builder
 	for _, name := range []string{"take.js", "clusters.js"} {
@@ -21,7 +21,7 @@ func TestEveryPictureHasAScene(t *testing.T) {
 		scenes.Write(b)
 	}
 	err := fs.WalkDir(os.DirFS("img"), ".", func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
+		if err != nil || d.IsDir() || strings.HasPrefix(path, "telemetry/") {
 			return err
 		}
 		if !strings.Contains(scenes.String(), `"`+strings.TrimSuffix(path, ".png")+`": `) {
