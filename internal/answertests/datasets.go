@@ -39,7 +39,8 @@ func datasetOf(r store.Row) *pb.Dataset {
 		kind = commonv1.AuthorKind_AUTHOR_KIND_AGENT
 	}
 	return &pb.Dataset{Id: store.Str(r, "id"), Name: store.Str(r, "name"), Description: store.Str(r, "description"),
-		CreatedAt: bitemporal.Stamp(r["created_at"]), By: &commonv1.Author{Kind: kind, Id: store.Str(r, "author")}}
+		CreatedAt: bitemporal.Stamp(r["created_at"]), By: &commonv1.Author{Kind: kind, Id: store.Str(r, "author")},
+		OnlyIn: store.Str(r, "only_in")}
 }
 
 // dataset reads a dataset's row, or fault.ErrNotFound.
@@ -77,6 +78,9 @@ func (s *Service) PutDataset(ctx context.Context, tenant string, d *pb.Dataset) 
 			kind = "agent"
 		}
 		vals["author_kind"], vals["author"] = kind, d.GetBy().GetId()
+		if d.GetOnlyIn() != "" {
+			vals["only_in"] = d.GetOnlyIn()
+		}
 		if id, err = st.Insert(ctx, datasets, vals); err != nil {
 			return nil, err
 		}
@@ -91,13 +95,15 @@ func (s *Service) PutDataset(ctx context.Context, tenant string, d *pb.Dataset) 
 	return out, err
 }
 
-// Datasets lists a tenant's datasets by name, each with its newest run that the caller may see.
-func (s *Service) Datasets(ctx context.Context, tenant string) ([]*pb.Dataset, error) {
-	ctx, st, err := s.home(ctx, tenant)
+// Datasets lists the datasets of a namespace by name: those that all namespaces of the tenant share, and its own. Each
+// has its newest run that the caller may see.
+func (s *Service) Datasets(ctx context.Context, sc scope.Scope) ([]*pb.Dataset, error) {
+	ctx, st, err := s.home(ctx, sc.Tenant)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := st.Rows(ctx, datasets, store.Query{Order: []expr.Order{expr.Asc("name"), expr.Asc("id")}})
+	rows, err := st.Rows(ctx, datasets, store.Query{Where: expr.Or(expr.IsNull("only_in"),
+		expr.Eq("only_in", sc.Namespace)), Order: []expr.Order{expr.Asc("name"), expr.Asc("id")}})
 	if err != nil {
 		return nil, err
 	}
@@ -109,7 +115,7 @@ func (s *Service) Datasets(ctx context.Context, tenant string) ([]*pb.Dataset, e
 	for _, c := range counts {
 		n[c.Keys[0]] = c.N
 	}
-	last, err := s.lastRuns(ctx, st, tenant)
+	last, err := s.lastRuns(ctx, st, sc.Tenant)
 	if err != nil {
 		return nil, err
 	}
@@ -133,7 +139,29 @@ func (s *Service) DeleteDataset(ctx context.Context, tenant, id string, by *comm
 	if err := wholly(ctx, st, sees(tenant), id); err != nil {
 		return 0, 0, err
 	}
-	ctx = acting(ctx, st, by)
+	return drop(acting(ctx, st, by), st, id)
+}
+
+// Leave deletes the datasets that belong to a namespace, which is about to be erased.
+func (s *Service) Leave(ctx context.Context, sc scope.Scope) error {
+	ctx, st, err := s.home(ctx, sc.Tenant)
+	if err != nil {
+		return err
+	}
+	rows, err := st.Rows(ctx, datasets, store.Query{Where: expr.Eq("only_in", sc.Namespace), Cols: []string{"id"}})
+	if err != nil {
+		return err
+	}
+	for _, r := range rows {
+		if _, _, err := drop(ctx, st, store.Str(r, "id")); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// drop deletes a dataset with its questions and runs, and counts those.
+func drop(ctx context.Context, st *store.Store, id string) (qs, rs int, err error) {
 	err = st.InTx(ctx, func(ctx context.Context) error {
 		mine, err := st.Rows(ctx, runs, store.Query{Where: expr.Eq("dataset_id", id), Cols: []string{"id"}})
 		if err != nil {

@@ -1,0 +1,13 @@
+id,subject,broader,definition,other names
+flights,Flights,,"The Artemis missions themselves: when they fly, what they do and how they went.",missions
+launch,Launch day,flights,"The countdown, the liftoff and what is said about the day of a launch.",liftoff | launch coverage | countdown
+rehearsal,Rehearsals and tests,flights,Practice on the pad and in the firing room before a flight.,wet dress rehearsal | countdown demonstration test | tanking test | launch simulation | suit up
+recovery,Coming home,flights,"Splashdown, and the teams that practice to recover crew and capsule from the ocean.",recovery test | underway recovery | splashdown | Pacific Ocean | San Diego
+plans,Plans and dates,flights,What a mission is for and when it is to fly.,launch date | schedule | target date | delay
+hardware,Hardware,,What is built for the flights and how it gets to the launch site.,
+corestage,The rocket,hardware,"The parts of the SLS rocket: core stage, engines, tanks.",core stage | SLS | Pegasus barge | Michoud | engine section | forward skirt
+orion,The capsule,hardware,"Orion, its service module and its tests.",Orion | vacuum chamber | crew module | Operations and Checkout
+landers,Landers and suits,hardware,What takes people down to the Moon and keeps them alive there.,human landing system | lander | landers | Starship | Blue Moon | spacesuit
+people,People,,Who flies and who is in charge.,
+crews,Crews,people,The astronauts of a flight and those who back them up.,astronaut | crew | commander | pilot
+offices,Offices,people,"Who leads a part of NASA, and who follows whom.",administrator | associate administrator | retire | retirement | Lori Glaze | nominee | leadership

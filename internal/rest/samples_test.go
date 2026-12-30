@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/access/service"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/alerts"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
@@ -170,6 +171,7 @@ func nothingLeft(t *testing.T, l *cloneLab, sc scope.Scope) {
 	if at, err := l.d.Settings.Store.First(ctx, sc); !at.IsZero() || err != nil {
 		t.Errorf("settings from %s are left, %v", at, err)
 	}
+	noWorksLeft(t, l, sc)
 	scopes, err := l.d.Search.Scopes(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -178,6 +180,25 @@ func nothingLeft(t *testing.T, l *cloneLab, sc scope.Scope) {
 		if s == sc {
 			t.Error("the search still follows it")
 		}
+	}
+}
+
+// noWorksLeft checks that what people and rules did is gone too.
+func noWorksLeft(t *testing.T, l *cloneLab, sc scope.Scope) {
+	t.Helper()
+	ctx := context.Background()
+	if at, err := l.d.Reasoner.Store.First(ctx, sc); !at.IsZero() || err != nil {
+		t.Errorf("statements from %s are left, %v", at, err)
+	}
+	if sets, err := l.d.Tests.Datasets(ctx, sc); len(sets) != 0 || err != nil {
+		t.Errorf("%d datasets are left, %v", len(sets), err)
+	}
+	if team, err := l.d.Access.Team(ctx, sc.Tenant, sc.Namespace); err != nil ||
+		slices.ContainsFunc(team, func(m service.Teammate) bool { return m.Sample }) {
+		t.Errorf("made-up people are left in %+v, %v", team, err)
+	}
+	if _, v := l.call("GET", "/ui/automations", sc.Namespace, nil); strings.Contains(fmt.Sprint(v), "note-new-dates") {
+		t.Error("an automation is left")
 	}
 }
 
@@ -240,4 +261,35 @@ func TestASampleIsNotDeletedUnderItsClone(t *testing.T) {
 	if l.facts("keep") != had {
 		t.Errorf("the clone lost facts with its sample: %v of %v", l.facts("keep"), had)
 	}
+}
+
+// TestANewWorkspaceHasASample starts a new installation and a used one: only the new one finds the sample, beside an
+// empty default namespace, and one that was deleted does not come back.
+func TestANewWorkspaceHasASample(t *testing.T) {
+	l, _ := sampleLab(t)
+	ctx := context.Background()
+	welcome := func(want bool) {
+		t.Helper()
+		if did, err := l.d.Welcome(ctx, scope.DefaultTenant, "reviewer"); err != nil || did != want {
+			t.Fatalf("welcomed %v, %v", did, err)
+		}
+	}
+	welcome(true)
+	welcome(false)
+	l.work()
+	list, err := l.d.Namespaces.List(ctx, scope.DefaultTenant)
+	if err != nil || len(list) != 2 || list[1].Sample != "artemis" || list[1].State != namespaces.Ready {
+		t.Fatalf("%+v, %v", list, err)
+	}
+	if n := l.facts("default"); n != 0 {
+		t.Errorf("%v facts are in the namespace of the user", n)
+	}
+	if code, v := l.call("DELETE", "/ui/samples", list[1].Name, nil); code != http.StatusOK {
+		t.Fatal(code, v)
+	}
+	welcome(false)
+
+	l, _ = sampleLab(t)
+	l.call("POST", "/ui/namespaces", "default", map[string]any{"name": "mine"})
+	welcome(false)
 }

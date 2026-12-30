@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/config"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/dbtest"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/scope"
@@ -55,7 +56,7 @@ func soon(t *testing.T, what string, is func() bool) {
 // TestADeletedWorkspaceLeavesNothing writes into namespaces that nobody made, over a route and over a call. The next
 // workspace of the same key finds nothing of it.
 func TestADeletedWorkspaceLeavesNothing(t *testing.T) {
-	s := open(t, dbtest.Database(t), server.Options{Token: "root"})
+	s := open(t, dbtest.Database(t), server.Options{Token: "root", Config: config.Config{NoSample: true}})
 	ts := httptest.NewServer(s.Handler())
 	defer ts.Close()
 	go func() { _ = s.Work(t.Context()) }()

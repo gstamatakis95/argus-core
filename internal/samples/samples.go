@@ -86,15 +86,20 @@ type Target struct {
 	Query map[string]string `yaml:"query" json:"query,omitempty"`
 }
 
-// Step is one stop of the tour: a question to ask or a place to open.
+// Step is one stop of the tour: a question to ask or a place to open. Part is the heading it is under, and Shows the
+// features it shows, both as the guide to every feature calls them.
 type Step struct {
+	Part  string  `yaml:"part" json:"part"`
 	Title string  `yaml:"title" json:"title"`
 	Text  string  `yaml:"text" json:"text"`
 	Ask   string  `yaml:"ask" json:"ask,omitempty"`
 	Open  *Target `yaml:"open" json:"open,omitempty"`
+
+	Shows []string `yaml:"shows" json:"-"`
 }
 
-// Sample is one dataset. Things are the names its documents use, by the class each is of.
+// Sample is one dataset. Things are the names its documents use, by the class each is of. Elsewhere are the features
+// that it cannot show, each with the reason.
 type Sample struct {
 	ID       string              `yaml:"id"`
 	Title    string              `yaml:"title"`
@@ -105,6 +110,9 @@ type Sample struct {
 	Sources  []Source            `yaml:"sources"`
 	Watches  Watches             `yaml:"watches"`
 	Tour     []Step              `yaml:"tour"`
+	Works    `yaml:",inline"`
+
+	Elsewhere map[string]string `yaml:"elsewhere"`
 }
 
 // catalogue is every sample by id, read once when the process starts.
@@ -143,6 +151,9 @@ func read(name string) (*Sample, error) {
 		if err := s.Sources[i].open(s.ID); err != nil {
 			return nil, err
 		}
+	}
+	if err := s.open(s.ID); err != nil {
+		return nil, err
 	}
 	s.Watches.Day, err = time.Parse(time.DateOnly, s.Watches.Since)
 	return s, err

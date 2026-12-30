@@ -148,6 +148,7 @@ type Dataset struct {
 	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	By            *v1.Author             `protobuf:"bytes,6,opt,name=by,proto3" json:"by,omitempty"`
 	LastRun       *Run                   `protobuf:"bytes,7,opt,name=last_run,json=lastRun,proto3" json:"last_run,omitempty"` // the newest run the caller may see
+	OnlyIn        string                 `protobuf:"bytes,8,opt,name=only_in,json=onlyIn,proto3" json:"only_in,omitempty"`    // the namespace it belongs to, which alone lists it. Empty for one that all namespaces share
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -229,6 +230,13 @@ func (x *Dataset) GetLastRun() *Run {
 		return x.LastRun
 	}
 	return nil
+}
+
+func (x *Dataset) GetOnlyIn() string {
+	if x != nil {
+		return x.OnlyIn
+	}
+	return ""
 }
 
 // Fact is a fact the answer must cite. An empty subject or property matches any.
@@ -1364,6 +1372,7 @@ type PutDatasetRequest struct {
 	Name          string                 `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
 	Description   string                 `protobuf:"bytes,4,opt,name=description,proto3" json:"description,omitempty"`
 	Author        *v1.Author             `protobuf:"bytes,5,opt,name=author,proto3" json:"author,omitempty"`
+	OnlyIn        string                 `protobuf:"bytes,6,opt,name=only_in,json=onlyIn,proto3" json:"only_in,omitempty"` // for a new one, as in Dataset. It is deleted with that namespace
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1431,6 +1440,13 @@ func (x *PutDatasetRequest) GetAuthor() *v1.Author {
 		return x.Author
 	}
 	return nil
+}
+
+func (x *PutDatasetRequest) GetOnlyIn() string {
+	if x != nil {
+		return x.OnlyIn
+	}
+	return ""
 }
 
 type ListDatasetsRequest struct {
@@ -2773,7 +2789,7 @@ var File_argus_answertests_v1_answertests_proto protoreflect.FileDescriptor
 
 const file_argus_answertests_v1_answertests_proto_rawDesc = "" +
 	"\n" +
-	"&argus/answertests/v1/answertests.proto\x12\x14argus.answertests.v1\x1a\x16argus/ask/v1/ask.proto\x1a\x1cargus/common/v1/common.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x87\x02\n" +
+	"&argus/answertests/v1/answertests.proto\x12\x14argus.answertests.v1\x1a\x16argus/ask/v1/ask.proto\x1a\x1cargus/common/v1/common.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xa0\x02\n" +
 	"\aDataset\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12 \n" +
@@ -2782,7 +2798,8 @@ const file_argus_answertests_v1_answertests_proto_rawDesc = "" +
 	"\n" +
 	"created_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12'\n" +
 	"\x02by\x18\x06 \x01(\v2\x17.argus.common.v1.AuthorR\x02by\x124\n" +
-	"\blast_run\x18\a \x01(\v2\x19.argus.answertests.v1.RunR\alastRun\"R\n" +
+	"\blast_run\x18\a \x01(\v2\x19.argus.answertests.v1.RunR\alastRun\x12\x17\n" +
+	"\aonly_in\x18\b \x01(\tR\x06onlyIn\"R\n" +
 	"\x04Fact\x12\x18\n" +
 	"\asubject\x18\x01 \x01(\tR\asubject\x12\x1a\n" +
 	"\bproperty\x18\x02 \x01(\tR\bproperty\x12\x14\n" +
@@ -2898,13 +2915,14 @@ const file_argus_answertests_v1_answertests_proto_rawDesc = "" +
 	"\x05tries\x18\v \x01(\x05R\x05tries\x12\x14\n" +
 	"\x05error\x18\f \x01(\tR\x05error\x12;\n" +
 	"\vfinished_at\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"finishedAt\"\xb8\x01\n" +
+	"finishedAt\"\xd1\x01\n" +
 	"\x11PutDatasetRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x03 \x01(\tR\x04name\x12 \n" +
 	"\vdescription\x18\x04 \x01(\tR\vdescription\x12/\n" +
-	"\x06author\x18\x05 \x01(\v2\x17.argus.common.v1.AuthorR\x06author\"C\n" +
+	"\x06author\x18\x05 \x01(\v2\x17.argus.common.v1.AuthorR\x06author\x12\x17\n" +
+	"\aonly_in\x18\x06 \x01(\tR\x06onlyIn\"C\n" +
 	"\x13ListDatasetsRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\"Q\n" +
 	"\x14ListDatasetsResponse\x129\n" +

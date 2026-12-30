@@ -31,16 +31,16 @@ func (h *Handler) PutDataset(ctx context.Context, r *connect.Request[pb.PutDatas
 	*connect.Response[pb.Dataset], error) {
 	return rpc.Answer(ctx, r, r.Msg.Scope, func(sc scope.Scope, m *pb.PutDatasetRequest) (*pb.Dataset, error) {
 		return h.S.PutDataset(ctx, sc.Tenant, &pb.Dataset{Id: m.Id, Name: m.Name, Description: m.Description,
-			By: rpc.By(ctx, m.Author)})
+			OnlyIn: m.OnlyIn, By: rpc.By(ctx, m.Author)})
 	})
 }
 
-// ListDatasets lists the datasets of the tenant.
+// ListDatasets lists the datasets that a namespace shares with the others and its own.
 func (h *Handler) ListDatasets(ctx context.Context, r *connect.Request[pb.ListDatasetsRequest]) (
 	*connect.Response[pb.ListDatasetsResponse], error) {
 	return rpc.Answer(ctx, r, r.Msg.Scope, func(sc scope.Scope, _ *pb.ListDatasetsRequest) (*pb.ListDatasetsResponse,
 		error) {
-		ds, err := h.S.Datasets(ctx, sc.Tenant)
+		ds, err := h.S.Datasets(ctx, sc)
 		return &pb.ListDatasetsResponse{Datasets: ds}, err
 	})
 }

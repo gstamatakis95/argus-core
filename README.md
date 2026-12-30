@@ -79,7 +79,7 @@ To keep what you do, use Postgres and OpenSearch instead, as in [usage](https://
 
 The guides are in the program as well: open [http://localhost:8080/docs/](http://localhost:8080/docs/), or "Guides" in the menu of the workbench. They are the guides of the version you run, and work offline. The [public site](https://argus-docs.argus-wiki.workers.dev/) has them too, with a demo that runs in your browser. `make site site-serve` builds it from this folder.
 
-For a guided tour, press **Explore a sample** under the namespace menu. It opens [28 real press releases of NASA](https://argus-docs.argus-wiki.workers.dev/docs/samples/) about the flights to the Moon, beside your own data.
+For a guided tour of every feature, press **Explore a sample** under the namespace menu. Each new Argus comes with [real documents of NASA](https://argus-docs.argus-wiki.workers.dev/docs/samples/) about the flights to the Moon, in a namespace beside your own data.
 
 Then drag your own files onto the window: calls, PDF, Word, slides, spreadsheets, JSON, Markdown, HTML.
 

@@ -1,6 +1,6 @@
 // Answer tests: datasets of questions with what a right answer looks like. Run one against a namespace, see which
 // answers are right, and compare two runs before and after a change. Datasets belong to the workspace, not to one
-// namespace.
+// namespace, but for that of a sample.
 import { html, useState, useEffect, api, act, reviewer, useData, af, Loading, Modal, toast, href, go, plural, when, Empty, can } from "./ui.js"
 import { PageHead, askFirst, askText } from "./parts.js"
 import { currentNamespace } from "./namespace.js"

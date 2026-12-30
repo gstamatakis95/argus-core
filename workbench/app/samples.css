@@ -7,7 +7,11 @@
 .tour-head { display: flex; align-items: center; flex-wrap: wrap; gap: .25rem .625rem; font-size: var(--t-sm); }
 .tour-name { font-size: var(--t-xs); font-weight: 600; padding: 0 .5rem; border-radius: var(--r); background: var(--blue-wash); color: var(--blue); }
 .tour .btn.quiet.danger:not(:hover) { color: var(--ink-2); } .tour .btn.quiet.danger:hover { color: var(--rose); }
-.tour-stops { display: flex; gap: 2px; list-style: none; margin: 0 0 0 .5rem; padding: 0; }
+.tour-way { display: flex; align-items: center; flex-wrap: wrap; gap: .25rem; font-size: var(--t-sm); }
+.tour-part { border: 0; border-radius: var(--r); padding: .125rem .5rem; background: none; color: var(--ink-2); font: inherit; cursor: pointer; }
+.tour-part:first-child { margin-left: -.5rem; } .tour-part:hover { background: var(--sunk); color: var(--ink); }
+.tour-part[aria-current] { color: var(--ink); font-weight: 600; background: var(--sunk); } .tour-part .dim { font-weight: 400; font-size: var(--t-xs); }
+.tour-stops { display: flex; flex-wrap: wrap; gap: 2px; list-style: none; margin: 0 0 0 .5rem; padding: 0; }
 .tour-stops button { width: 1.5rem; height: 1.5rem; padding: 0; border-radius: 50%; border: 0; background: none; color: var(--ink-2); font-size: var(--t-xs); font-variant-numeric: tabular-nums; cursor: pointer; }
 .tour-stops button:hover { background: var(--sunk); color: var(--ink); }
 .tour-stops button.done { color: var(--green); background: var(--green-wash); }
@@ -20,5 +24,6 @@
 @media (max-width: 760px) {
   .bars:has(.tour) { position: static; }
   .tour-stop, .sample { flex-direction: column; align-items: stretch; gap: .625rem; }
-  .tour-when, .tour-name, .tour-stop .dim { display: none; } .tour-stops { order: 5; flex-basis: 100%; margin: 0; }
+  .tour-when, .tour-name, .tour-stop .dim { display: none; } .tour-stops { flex-basis: 100%; margin: 0; } .tour-part:first-child { margin: 0; }
+  .tour-part .dim { display: none; }
 }

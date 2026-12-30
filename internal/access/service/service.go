@@ -52,9 +52,11 @@ type Service struct {
 	Passwords bool
 	// Erase starts erasing the namespaces of a tenant, after which Forget is called. Nil means that there is nothing.
 	Erase func(ctx context.Context, tenant string) error
-	Cfg   Config
-	Log   *slog.Logger
-	desk  desk
+	// Opened is told when somebody has a new workspace, by the name they go by there. Nil means that nobody asks.
+	Opened func(ctx context.Context, tenant, by string)
+	Cfg    Config
+	Log    *slog.Logger
+	desk   desk
 }
 
 // tx runs fn in a transaction bound to the caller and a tenant. A token for one workspace opens no other.

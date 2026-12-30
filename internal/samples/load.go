@@ -13,20 +13,30 @@ import (
 
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	settingsv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/settings/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/access/service"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/alerts"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/align"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/answertests"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/clusters"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/extraction"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/ingest"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/ingest/parse"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/docs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/livedocs"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/reasoner"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/records"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/review"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/rules"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/settings"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/taxonomies"
 )
 
 // Author is who the replay writes as.
@@ -41,12 +51,24 @@ type Loader struct {
 	Extraction *extraction.Service
 	Alerts     *alerts.Alerts
 	Aligner    *align.Aligner
+	Docs       docs.Reader
+	Review     *review.Review
+	Access     *service.Service
+	Records    *records.Service
+	Clusters   *clusters.Service
+	Taxonomies *taxonomies.Service
+	LiveDocs   *livedocs.Service
+	Reasoner   *reasoner.Service
+	Rules      *rules.Rules
+	Tests      *answertests.Service
 }
 
 // replay is one loading: the domains bound to the namespace, and who asked.
 type replay struct {
 	*Loader
 	s    *Sample
+	sc   scope.Scope
+	docs map[string]string // the source of each document
 	by   string
 	last time.Time
 	reg  *registry.Store
@@ -63,7 +85,7 @@ func (l *Loader) Load(ctx context.Context, sc scope.Scope, id, by string) error 
 		return fmt.Errorf("there is no sample %q", id)
 	}
 	off := true
-	quiet := &settingsv1.Settings{Llm: &settingsv1.LLM{Off: &off}}
+	quiet := &settingsv1.Settings{Llm: &settingsv1.LLM{Off: &off}, Guidance: s.Guidance.New()}
 	if _, err := l.Settings.Store.Save(ctx, sc, quiet, true, &commonv1.Author{
 		Kind: commonv1.AuthorKind_AUTHOR_KIND_IMPORT, Id: Author}); err != nil {
 		return err
@@ -78,17 +100,15 @@ func (l *Loader) Load(ctx context.Context, sc scope.Scope, id, by string) error 
 	if err := r.run(ctx); err != nil {
 		return fmt.Errorf("sample %s: %w", id, err)
 	}
-	a, err := l.Aligner.For(ctx, sc)
-	if err != nil {
-		return err
+	if err := r.setUp(ctx); err != nil {
+		return fmt.Errorf("sample %s: %w", id, err)
 	}
-	_, err = a.Refresh(ctx, Author)
-	return err
+	return nil
 }
 
 // bind binds the domains to a scope.
 func (l *Loader) bind(ctx context.Context, sc scope.Scope) (*replay, error) {
-	r := &replay{Loader: l}
+	r := &replay{Loader: l, sc: sc, docs: map[string]string{}}
 	st, err := l.Registry.For(ctx, sc)
 	if err != nil {
 		return nil, err
@@ -195,6 +215,7 @@ func (r *replay) read(ctx context.Context, x Source) error {
 	if err != nil {
 		return fmt.Errorf("source %s: %w", x.ID, err)
 	}
+	r.docs[id] = x.ID
 	return nil
 }
 

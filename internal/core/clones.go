@@ -18,7 +18,6 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/livedocs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/namespaces"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/records"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/samples"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/taxonomies"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
@@ -153,6 +152,23 @@ func (p limitsPart) Clone(context.Context, scope.Scope, scope.Scope, string) (in
 // Erase deletes the limits.
 func (p limitsPart) Erase(ctx context.Context, s scope.Scope) error { return p.d.LLM.Erase(ctx, s) }
 
+// testsPart erases the answer tests that belong to a namespace. A clone starts without them.
+type testsPart struct{ d *Domains }
+
+// Name names the domain.
+func (p testsPart) Name() string { return "answertests" }
+
+// First is empty: tests alone do not make a namespace used.
+func (p testsPart) First(context.Context, scope.Scope) (string, error) { return "", nil }
+
+// Clone copies nothing.
+func (p testsPart) Clone(context.Context, scope.Scope, scope.Scope, string) (int, error) {
+	return 0, nil
+}
+
+// Erase deletes them with their runs.
+func (p testsPart) Erase(ctx context.Context, s scope.Scope) error { return p.d.Tests.Leave(ctx, s) }
+
 // accessPart is who has a role on a namespace. A clone gets the roles of today, whatever moment it is a clone of: one
 // of last month must not give back a role that somebody has lost since.
 type accessPart struct{ d *Domains }
@@ -200,11 +216,10 @@ func (d *Domains) openNamespaces(context.Context, Options) error {
 		accessPart{d},
 	}}
 	d.Namespaces = &namespaces.Service{Home: d.RegStore, Jobs: d.Jobs, Done: d.cloned,
-		Layers: []namespaces.Layer{documents, knowledge}, Uncloned: []namespaces.Part{rulesPart{d}, limitsPart{d}},
-		Leaving: d.leaving, Left: d.left}
+		Layers:   []namespaces.Layer{documents, knowledge},
+		Uncloned: []namespaces.Part{rulesPart{d}, limitsPart{d}, testsPart{d}},
+		Leaving:  d.leaving, Left: d.left}
 	d.Namespaces.Served = func(ctx context.Context) ([]scope.Scope, error) { return d.Search.Scopes(ctx) }
-	d.Namespaces.Fill = (&samples.Loader{Settings: d.Settings, Registry: d.RegStore, Ingest: d.Ingest,
-		Knowledge: d.Knowledge, Extraction: d.Extraction, Alerts: d.Alerts, Aligner: d.Aligner}).Load
 	return nil
 }
 

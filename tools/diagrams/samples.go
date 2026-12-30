@@ -41,36 +41,76 @@ func sampleStoryPhone(p *phone) {
 	}
 }
 
-// sampleLife follows a sample from the button to its deletion.
+// sampleLife follows a sample from the first start to its deletion.
 func sampleLife() *canvas {
-	c := draw.New(960, 330, "What happens when you explore a sample")
-	you := c.Box(30, 80, 150, 96, draw.People, "You", "press Explore this sample")
+	c := draw.New(960, 330, "What happens to the sample")
+	you := c.Box(30, 80, 150, 96, draw.People, "Something new", "Argus, or a workspace")
 	c.Area(220, 30, 440, 176, "A namespace of its own")
-	read := c.Box(240, 80, 180, 96, draw.Agent, "Read, day by day", "28 releases, no model")
-	kept := c.Box(460, 80, 180, 96, draw.Store, "Six years of facts", "with history and alerts")
-	tour := c.Box(720, 80, 210, 96, draw.People, "The tour", "nine stops, from a question to the alerts")
+	read := c.Box(240, 80, 180, 96, draw.Agent, "Read, day by day", "releases, photos and a spreadsheet, no model")
+	kept := c.Box(460, 80, 180, 96, draw.Store, "Every feature", "has something to show")
+	tour := c.Box(720, 80, 210, 96, draw.People, "The tour", "34 stops in five parts")
 	c.Across("", you.Right(0), read.X)
 	c.Across("", read.Right(0), kept.X)
 	c.Across("", kept.Right(0), tour.X)
-	c.Box(30, 244, 390, 60, draw.Plain, "Your own data", "is in other namespaces and never touched")
-	gone := c.Box(720, 244, 210, 60, draw.Quiet, "Deleted", "with everything in it")
+	c.Box(30, 244, 390, 60, draw.Plain, "Your own namespace", "starts empty and is never touched")
+	gone := c.Box(720, 244, 210, 60, draw.Quiet, "Deleted", "and stays away")
 	c.Dashed("one click", pt{X: 550, Y: 206}, pt{X: 550, Y: 274}, gone.Left(0))
 	return c
 }
 
 // sampleLifePhone is sampleLife for a phone.
 func sampleLifePhone(p *phone) {
-	p.Box(draw.People, "You", "press Explore this sample")
+	p.Box(draw.People, "Something new", "Argus, or a workspace")
 	p.Down("")
 	p.Area("A namespace of its own", func() {
-		p.Box(draw.Agent, "Read, day by day", "28 releases, no model")
+		p.Box(draw.Agent, "Read, day by day", "releases, photos and a spreadsheet, no model")
 		p.Down("")
-		p.Box(draw.Store, "Six years of facts", "with history and alerts")
+		p.Box(draw.Store, "Every feature", "has something to show")
 	})
 	p.Down("")
-	p.Box(draw.People, "The tour", "nine stops, from a question to the alerts")
+	p.Box(draw.People, "The tour", "34 stops in five parts")
 	p.Maybe("one click")
-	p.Box(draw.Quiet, "Deleted", "with everything in it")
+	p.Box(draw.Quiet, "Deleted", "and stays away")
 	p.Skip()
-	p.Box(draw.Plain, "Your own data", "is in other namespaces and never touched")
+	p.Box(draw.Plain, "Your own namespace", "starts empty and is never touched")
+}
+
+// sampleHolds is what is in the sample, by where it is from, and where it is seen.
+var sampleHolds = [][3]string{
+	{"28 releases", "NASA, 2020 to 2026", "Facts, Ask, Timeline, Alerts"},
+	{"121 photo records", "images.nasa.gov", "Records, Clusters, Taxonomies"},
+	{"40 facilities", "data.nasa.gov, a spreadsheet", "Entities, Facts"},
+	{"A made-up team", "marked as part of the sample", "Review, Proposals, Discussions"},
+	{"What it set up", "live documents, tests, rules", "Live documents, Quality, Automations"},
+}
+
+// sampleParts shows what the sample holds and which screens show it.
+func sampleParts() *canvas {
+	c := draw.New(960, 420, "What is in the sample and where you see it")
+	for i, h := range sampleHolds {
+		y, tone := 24+float64(i)*78, draw.Source
+		if i > 2 {
+			tone = draw.People
+		}
+		from := c.Box(30, y, 330, 60, tone, h[0], h[1])
+		to := c.Box(520, y, 410, 60, draw.Store, h[2])
+		c.Across("", from.Right(0), to.X)
+	}
+	return c
+}
+
+// samplePartsPhone is sampleParts for a phone.
+func samplePartsPhone(p *phone) {
+	for i, h := range sampleHolds {
+		if i > 0 {
+			p.Skip()
+		}
+		tone := draw.Source
+		if i > 2 {
+			tone = draw.People
+		}
+		p.Box(tone, h[0], h[1])
+		p.Down("")
+		p.Box(draw.Store, h[2])
+	}
 }

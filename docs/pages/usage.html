@@ -9,8 +9,8 @@
 export ARGUS_DATABASE_URL="postgres://argus:argus@localhost:5432/argus?sslmode=disable"
 
 go build -o argus ./cmd/argus     # or a binary from the releases page
-argus serve                       # every domain, the API and the workbench on http://127.0.0.1:8080
-argus demo                        # the same, with sample data loaded into a fresh database first, no checkout needed
+argus serve                       # every domain, the API and the workbench on http://127.0.0.1:8080, with a sample beside your data
+argus demo                        # the same, with invented calls and pages loaded into a fresh database first, no checkout needed
 argus demo --team                 # its five invented people become members, to try working as several
 argus demo --domain temporal --backdate   # calls that change over time, for the Ask and Timeline screens
 argus load entries.jsonl          # many dated entries at once, see entries.html

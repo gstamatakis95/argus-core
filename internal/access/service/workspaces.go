@@ -271,31 +271,56 @@ func (s *Service) bootstrap(ctx context.Context, c caller) error {
 	if !c.Verified || !matches(s.Cfg.BootstrapOwners, c.Email) {
 		return nil
 	}
-	return s.tx(ctx, c, scope.DefaultTenant, func(tx store.Tx) error {
+	owns := false
+	err := s.tx(ctx, c, scope.DefaultTenant, func(tx store.Tx) error {
 		exists, err := tx.WorkspaceExists(ctx, scope.DefaultTenant)
 		if err != nil {
 			return err
 		}
 		if exists {
-			return takeOver(ctx, tx, c)
+			owns, err = takeOver(ctx, tx, c)
+			return err
 		}
+		owns = true
 		return createWorkspace(ctx, tx, c, scope.DefaultTenant, "Default")
 	})
+	if err != nil || !owns {
+		return err
+	}
+	return s.opened(ctx, c, scope.DefaultTenant)
 }
 
-// takeOver makes the caller an owner of the default workspace while only whoever runs the program owns it.
-func takeOver(ctx context.Context, tx store.Tx, c caller) error {
+// opened tells whoever wants to know that somebody has a new workspace, by the name they go by there.
+func (s *Service) opened(ctx context.Context, c caller, tenant string) error {
+	if s.Opened == nil {
+		return nil
+	}
+	name := ""
+	err := s.tx(ctx, c, tenant, func(tx store.Tx) error {
+		var err error
+		name, err = tx.Handle(ctx, tenant, c.ID)
+		return err
+	})
+	if err == nil {
+		s.Opened(ctx, tenant, name)
+	}
+	return err
+}
+
+// takeOver makes the caller an owner of the default workspace while only whoever runs the program owns it, and tells
+// whether it did.
+func takeOver(ctx context.Context, tx store.Tx, c caller) (bool, error) {
 	members, err := tx.Members(ctx, scope.DefaultTenant)
 	if err != nil || slices.ContainsFunc(members, func(m store.Member) bool {
 		return m.User.ID == c.ID || m.Role == policy.RoleOwner && m.User.ID != operatorID
 	}) {
-		return err
+		return false, err
 	}
 	owner, _ := policy.Builtin(policy.RoleOwner)
 	if err := addMember(ctx, tx, scope.DefaultTenant, c.User, policy.RoleOwner, c.ID, owner.Actions); err != nil {
-		return err
+		return false, err
 	}
-	return tx.Audit(ctx, scope.DefaultTenant, store.AuditEvent{ActorID: c.ID, Action: "member.added",
+	return true, tx.Audit(ctx, scope.DefaultTenant, store.AuditEvent{ActorID: c.ID, Action: "member.added",
 		TargetKind: "user", TargetID: c.ID, Summary: "became an owner, as this deployment says"})
 }
 
@@ -350,6 +375,9 @@ func (s *Service) CreateWorkspace(ctx context.Context, req *connect.Request[acce
 		}
 		return err
 	})
+	if err == nil {
+		err = s.opened(ctx, c, tenant)
+	}
 	return connect.NewResponse(out), s.internal(err)
 }
 

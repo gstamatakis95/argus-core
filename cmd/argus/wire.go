@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/access/service"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/core"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
@@ -78,6 +79,9 @@ func runServer(ctx context.Context, d *core.Domains, s *setup) error {
 	if err := welcome(ctx, srv, o, s.Addr); err != nil {
 		return err
 	}
+	if err := s.greet(ctx, d); err != nil {
+		return err
+	}
 	telemetry.AddGaugeSource(func() { count(ctx, srv) })
 	return beside(ctx, drain, func(ctx context.Context) error {
 		if err := srv.Serve(ctx, s.Addr); !errors.Is(err, http.ErrServerClosed) {
@@ -122,6 +126,20 @@ func welcome(ctx context.Context, srv *server.Server, o server.Options, addr str
 		slog.Warn("the password of admin is still admin: change it before anybody else can reach this address", ui)
 	}
 	return nil
+}
+
+// greet loads the sample beside an installation that nobody used yet, for whoever comes first. Someone who signs in
+// with a provider gets it then, by their own name.
+func (s *setup) greet(ctx context.Context, d *core.Domains) error {
+	if s.NoSample || len(s.SignIn.Plugins) > 0 {
+		return nil
+	}
+	first := "reviewer"
+	if !s.SignIn.Open {
+		first = service.StandardName
+	}
+	_, err := d.Welcome(ctx, scope.DefaultTenant, first)
+	return err
 }
 
 // local tells whether only this machine reaches an address.

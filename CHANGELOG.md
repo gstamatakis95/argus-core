@@ -24,6 +24,13 @@ What changes from one version to the next. The newest is on top. Read the part U
 - Gone or merged: the tables for versions, long texts and small notes in schemas that never used them, the unused `review.team_members`, `index_state` and `index_name` of search, `states` and `readings` of clusters, the column `layer` of both logs, and five indexes that others covered. If you query the database yourself, look at these.
 - In Go, `server.Migrate` takes the version of the program, and `server.Look` compares a database with it.
 
+### The sample
+
+- **A new Argus is never empty.** The first start, and each new workspace, comes with the sample in a namespace of its own. Your own namespace starts empty, a sample that you deleted stays away, and an Argus that was in use gets none by itself. `no_sample: true` turns it off.
+- **Every feature has something to show.** Beside the 28 press releases the sample has the records of 121 NASA photos, a spreadsheet of facilities, clusters, a taxonomy, live documents, automations, answer tests, suggestions of an agent, and a made-up team at work. It still loads in seconds and without a model.
+- **The tour goes through all features**, in five parts and 34 stops.
+- A dataset of answer tests can belong to one namespace (`only_in`). It shows there only, and goes with it.
+
 ### Clusters
 
 - **Clusters of up to a million documents and more.** The limit of 20,000 is gone. Each document is read once, new ones join the groups that are there, and topics stay the same topics while documents come. The guide has [times and memory](docs/pages/clusters.html#many-documents).
