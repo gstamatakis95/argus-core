@@ -22,6 +22,7 @@ import (
 // watch, {A} for the id of an alert and {E} for the id of an entity.
 var ownRoutes = [][3]string{
 	{"GET", "/ui/team/alerts", ""},
+	{"GET", "/ui/team/alerts/count", ""},
 	{"GET", "/ui/team/alerts/watching?kind=entity&id={E}", ""},
 	{"GET", "/ui/team/alerts/watches", ""},
 	{"GET", "/ui/team/alerts/prefs", ""},

@@ -19,6 +19,7 @@ import (
 
 // alertRoutes registers the alert routes.
 func (g *API) alertRoutes() {
+	g.handle("GET /ui/team/alerts/count", access.OntologyRead, g.alertCount)
 	g.handle("POST /ui/team/alerts/scan", access.OntologyRead, g.alertScan)
 	g.handle("POST /ui/team/alerts/read", access.OntologyRead, g.alertRead)
 	g.handle("POST /ui/team/alerts/done", access.OntologyRead, g.alertDone)
@@ -284,4 +285,23 @@ func (g *API) alertExtend(c *call) (any, error) {
 		return nil, err
 	}
 	return map[string]any{"fact_id": fid, "valid_to": loose.OrNil(vt)}, nil
+}
+
+// alertCount answers GET /ui/team/alerts/count: the actor's open and unread alerts, after a scan for new changes.
+func (g *API) alertCount(c *call) (any, error) {
+	a, err := g.d.Alerts.For(c.ctx, scope.Of(c.ctx))
+	if err != nil {
+		return nil, err
+	}
+	if store.ViewOf(c.ctx) == nil {
+		if _, err := a.Scan(c.ctx, alerts.ScanOptions{IfChanged: true}); err != nil {
+			return nil, err
+		}
+	}
+	open, unread, latest, err := a.Count(c.ctx, c.actor())
+	if err != nil {
+		return nil, err
+	}
+	l := pickAll(latest, "id", "kind", "title", "created_at")
+	return map[string]any{"open": open, "unread": unread, "latest": l}, nil
 }

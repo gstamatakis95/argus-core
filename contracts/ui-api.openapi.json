@@ -10158,6 +10158,69 @@
     ]
    }
   },
+  "/ui/team/alerts/count": {
+   "get": {
+    "description": "Open and unread alerts of the caller and the newest unread ones. The workbench polls this.",
+    "operationId": "count_ui_team_alerts_count_get",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Count Ui Team Alerts Count Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object"
+        }
+       }
+      },
+      "description": "The person who signed in is not the one the request names. They reach only their own"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Count",
+    "tags": [
+     "alerts"
+    ]
+   }
+  },
   "/ui/team/alerts/done": {
    "post": {
     "operationId": "done_ui_team_alerts_done_post",
