@@ -16,6 +16,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
 // Migration counts what bringing the graph in line with the ontology changed. Restored counts the facts and entities
@@ -93,7 +94,9 @@ func (g KnowledgeGraph) MigrateSchema(ctx context.Context, ops []registry.Op, o 
 }
 
 // migrate moves what is filed under an element that an op retired.
-func (m *migrator) migrate(ctx context.Context, id string, op registry.Op) error {
+func (m *migrator) migrate(ctx context.Context, id string, op registry.Op) (err error) {
+	ctx, done := telemetry.Work(ctx, "review", "migrate")
+	defer func() { done(err) }()
 	c, isClass := m.o.Classes[id]
 	merge := registry.Kind(op) == "merge"
 	switch {

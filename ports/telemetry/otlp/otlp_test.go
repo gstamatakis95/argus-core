@@ -24,6 +24,7 @@ type collector struct {
 	mu      sync.Mutex
 	spans   map[string]spanJSON
 	metrics map[string]metricJSON
+	lines   []lineJSON
 	keys    []string
 	who     map[string]string
 	wrong   []string
@@ -68,6 +69,10 @@ func (c *collector) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		for _, m := range body.ResourceMetrics[0].ScopeMetrics[0].Metrics {
 			c.metrics[m.Name] = m
 		}
+	case "/in/v1/logs":
+		var body logsJSON
+		_ = json.Unmarshal(raw, &body)
+		c.lines = append(c.lines, body.ResourceLogs[0].ScopeLogs[0].Lines...)
 	default:
 		c.wrong = append(c.wrong, r.URL.Path)
 	}
@@ -239,10 +244,10 @@ func TestMetrics(t *testing.T) {
 	c, url := newCollector(t)
 	report(t, url)
 	calls := c.metrics["argus.llm.calls"]
-	if len(calls.Sum.Points) != 2 || !calls.Sum.Monotonic || calls.Unit != "{call}" || calls.Description == "" {
+	if len(calls.Sum.Points) != 4 || !calls.Sum.Monotonic || calls.Unit != "{call}" || calls.Description == "" {
 		t.Errorf("the calls are %+v", calls)
 	}
-	if m := c.metrics["argus.llm.latency"]; m.Unit != "s" || len(m.Histogram.Points) != 2 {
+	if m := c.metrics["argus.llm.latency"]; m.Unit != "s" || len(m.Histogram.Points) != 4 {
 		t.Errorf("the latency is %+v", m)
 	}
 	if g := c.metrics["argus.http.in_flight"].Gauge; len(g.Points) != 1 || g.Points[0].Value != 3 {

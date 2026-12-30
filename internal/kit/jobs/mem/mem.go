@@ -79,7 +79,7 @@ func (q *Store) Enqueue(ctx context.Context, s scope.Scope, j jobs.Job) (int64, 
 	if err := ctx.Err(); err != nil {
 		return 0, err
 	}
-	j.Fill()
+	j.Fill(ctx)
 	if j.DedupeKey != "" {
 		if _, err := q.Find(ctx, s, j.Kind, j.DedupeKey); err == nil {
 			return 0, jobs.ErrDuplicate

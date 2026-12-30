@@ -23,6 +23,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/taxonomies/shape"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
 const (
@@ -352,7 +353,9 @@ func textOf(d documents.Document) shape.Text {
 }
 
 // refile files documents, whatever was known of them. One that is gone has no place any more.
-func (w *worker) refile(ctx context.Context, ids []string) error {
+func (w *worker) refile(ctx context.Context, ids []string) (err error) {
+	ctx, done := telemetry.Work(ctx, "taxonomies", "file")
+	defer func() { done(err) }()
 	for some := range slices.Chunk(ids, pageSize) {
 		ds, err := w.s.current(ctx, some)
 		if err != nil {

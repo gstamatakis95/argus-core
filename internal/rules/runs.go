@@ -19,6 +19,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/flow"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
 // JobKind is the kind of the jobs that take runs on.
@@ -185,7 +186,9 @@ func (j journal) Drop(ctx context.Context, key string) error {
 
 // Follow takes the matches of the scope and makes a run of each. It can stop anywhere and be called at the same time
 // from several places: a run is named after its match, and its job has a key, so neither is made twice.
-func (r *Rules) Follow(ctx context.Context) (int, error) {
+func (r *Rules) Follow(ctx context.Context) (_ int, err error) {
+	ctx, done := telemetry.Work(ctx, "rules", "match")
+	defer func() { done(err) }()
 	g, err := r.graph(ctx)
 	if err != nil {
 		return 0, err

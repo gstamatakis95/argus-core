@@ -203,13 +203,28 @@ func (w *Worker) run(ctx context.Context, j Job, holder string, until time.Time)
 		w.heartbeat(held, j, holder, until)
 	}()
 	start := time.Now()
-	res, err := w.call(scope.With(held, j.Scope), j)
+	in, end := telemetry.Span(telemetry.Link(scope.With(held, j.Scope), j.Trace), "argus.job", j.Kind,
+		map[string]string{"kind": j.Kind})
+	res, err := w.call(in, j)
+	end(err)
 	took := time.Since(start)
-	outcome := w.finish(ctx, j, holder, res, err)
+	outcome := w.finish(context.WithoutCancel(in), j, holder, res, err)
 	lost()
 	<-beat
+	report(j, outcome, start, took)
 	if w.OnFinish != nil {
 		w.OnFinish(j, outcome, took)
+	}
+}
+
+// report measures one run of a job. How long it waited is known of the first run only, since a later one also waited
+// for its turn to be tried again.
+func report(j Job, outcome string, start time.Time, took time.Duration) {
+	kind := map[string]string{"kind": j.Kind}
+	telemetry.Count("argus.jobs.finished", 1, map[string]string{"kind": j.Kind, "outcome": outcome})
+	telemetry.Histogram("argus.jobs.duration", took.Seconds(), kind)
+	if j.Attempts <= 1 {
+		telemetry.Histogram("argus.jobs.wait", max(0, start.Sub(j.RunAfter).Seconds()), kind)
 	}
 }
 
@@ -255,11 +270,12 @@ func (w *Worker) finish(ctx context.Context, j Job, holder string, res json.RawM
 		if errors.Is(err, ErrFatal) {
 			o.End = "dead"
 		}
-		slog.Warn("job failed", "id", j.ID, "kind", j.Kind, "attempt", j.Attempts, "outcome", o.End, "err", o.Error)
+		slog.WarnContext(ctx, "job failed", "id", j.ID, "kind", j.Kind, "attempt", j.Attempts, "outcome",
+			o.End, "err", o.Error)
 	}
 	next, err := w.record(ctx, j, holder, o)
 	if err != nil || next == "" {
-		slog.Warn("job lost before it finished", "id", j.ID, "kind", j.Kind, "err", err)
+		slog.WarnContext(ctx, "job lost before it finished", "id", j.ID, "kind", j.Kind, "err", err)
 		return "lost"
 	}
 	if next == Dead {

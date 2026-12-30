@@ -22,6 +22,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
 const (
@@ -137,17 +138,22 @@ func (t *taker) next(ctx context.Context, version string) (bool, error) {
 		}
 		return false, x.save(ctx, t.st)
 	}
-	start := time.Now()
-	if err := t.settle(ctx, ids, x.step); err != nil {
-		return false, err
-	}
 	x.cursor, x.version = cursor, ""
+	return true, t.keep(ctx, x, ids)
+}
+
+// keep takes some documents in and writes how far that is.
+func (t *taker) keep(ctx context.Context, x *state, ids []string) (err error) {
+	ctx, done := telemetry.Work(ctx, "clusters", "take")
+	defer func() { done(err) }()
+	if err := t.settle(ctx, ids, x.step); err != nil {
+		return err
+	}
 	if err := x.save(ctx, t.st); err != nil {
-		return false, err
+		return err
 	}
 	counted(stepTake, len(ids))
-	timed(stepTake, start)
-	return true, nil
+	return nil
 }
 
 // startOver forgets all wordings, because they were made another way or belong to the scope that this one was copied

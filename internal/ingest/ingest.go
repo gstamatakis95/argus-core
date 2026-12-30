@@ -123,13 +123,15 @@ func (g *Ingest) Ingest(ctx context.Context, raw parse.RawDoc) (string, error) {
 }
 
 // put is Ingest for a caller that tells whoever follows the feed itself.
-func (g *Ingest) put(ctx context.Context, raw parse.RawDoc) (string, error) {
+func (g *Ingest) put(ctx context.Context, raw parse.RawDoc) (_ string, err error) {
+	ctx, done := telemetry.Work(ctx, "ingest", "store")
+	defer func() { done(err) }()
 	raw, mapping := redacted(g.o.Redactor, cleaned(raw))
 	if raw.SourceRef == "" {
 		raw.SourceRef = refOf(raw.Body)
 	}
 	var id string
-	err := g.alone(ctx, raw.SourceRef, len(cancelsOf(raw.SourceRef, raw.Meta)) > 0, func(ctx context.Context) error {
+	err = g.alone(ctx, raw.SourceRef, len(cancelsOf(raw.SourceRef, raw.Meta)) > 0, func(ctx context.Context) error {
 		var err error
 		id, err = g.store(ctx, raw, mapping)
 		return err

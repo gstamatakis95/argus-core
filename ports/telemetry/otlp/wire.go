@@ -15,6 +15,7 @@ const (
 	kindInternal = 1
 	kindServer   = 2
 	kindClient   = 3
+	kindConsumer = 5
 	statusError  = 2
 	cumulative   = 2
 )
@@ -102,7 +103,14 @@ type spanJSON struct {
 	End        string      `json:"endTimeUnixNano"`
 	Attributes []attribute `json:"attributes,omitempty"`
 	Events     []eventJSON `json:"events,omitempty"`
+	Links      []linkJSON  `json:"links,omitempty"`
 	Status     statusJSON  `json:"status"`
+}
+
+type linkJSON struct {
+	TraceID string `json:"traceId"`
+	SpanID  string `json:"spanId"`
+	Flags   int    `json:"flags"`
 }
 
 type eventJSON struct {
@@ -114,6 +122,34 @@ type eventJSON struct {
 type statusJSON struct {
 	Code    int    `json:"code,omitempty"`
 	Message string `json:"message,omitempty"`
+}
+
+// logsJSON is the body of a request to /v1/logs.
+type logsJSON struct {
+	ResourceLogs []resourceLogs `json:"resourceLogs"`
+}
+
+type resourceLogs struct {
+	Resource  resource    `json:"resource"`
+	ScopeLogs []scopeLogs `json:"scopeLogs"`
+	SchemaURL string      `json:"schemaUrl"`
+}
+
+type scopeLogs struct {
+	Scope     scope      `json:"scope"`
+	Lines     []lineJSON `json:"logRecords"`
+	SchemaURL string     `json:"schemaUrl"`
+}
+
+type lineJSON struct {
+	Time       string      `json:"timeUnixNano"`
+	Severity   int         `json:"severityNumber"`
+	Level      string      `json:"severityText"`
+	Body       value       `json:"body"`
+	Attributes []attribute `json:"attributes,omitempty"`
+	TraceID    string      `json:"traceId,omitempty"`
+	SpanID     string      `json:"spanId,omitempty"`
+	Flags      int         `json:"flags,omitempty"`
 }
 
 // metricsJSON is the body of a request to /v1/metrics.

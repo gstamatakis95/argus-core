@@ -86,7 +86,7 @@ func run(ctx context.Context, addr, owner string, plugin bool) error {
 		return err
 	}
 	defer s.Close()
-	slog.Info("argus serving", "addr", addr)
+	slog.InfoContext(ctx, "argus serving", "addr", addr)
 	return s.Serve(ctx, addr)
 }
 
@@ -96,7 +96,7 @@ func servePlugin(ctx context.Context, addr string, p identity.Provider) error {
 	mux.Handle(identity.Handler(p))
 	srv := &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	context.AfterFunc(ctx, func() { _ = srv.Close() })
-	slog.Info("identity plug-in serving", "addr", addr)
+	slog.InfoContext(ctx, "identity plug-in serving", "addr", addr)
 	if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}

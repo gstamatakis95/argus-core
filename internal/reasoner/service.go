@@ -19,6 +19,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/reasoner/engine"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
 // Knowledge is what the reasoner asks the knowledge domain.
@@ -45,7 +46,9 @@ func (s *Service) Mount() rpc.Mount {
 }
 
 // viewOf opens the view of a request.
-func (s *Service) viewOf(ctx context.Context, m *commonv1.Scope, at *commonv1.TimePoint) (*view, error) {
+func (s *Service) viewOf(ctx context.Context, m *commonv1.Scope, at *commonv1.TimePoint) (_ *view, err error) {
+	ctx, done := telemetry.Work(ctx, "reasoner", "open")
+	defer func() { done(err) }()
 	sc, err := rpc.ScopeOf(ctx, m)
 	if err != nil {
 		return nil, err

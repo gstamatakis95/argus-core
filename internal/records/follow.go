@@ -20,6 +20,7 @@ import (
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
 const (
@@ -122,7 +123,9 @@ func (s *Service) CatchUp(ctx context.Context, sc scope.Scope, until time.Time) 
 
 // take brings the fields in line with the documents, by the change feed when the document store keeps one. A scope that
 // was copied from another one starts with a full comparison, because the feed of its documents is another one.
-func (s *Service) take(ctx context.Context, st *store.Store) error {
+func (s *Service) take(ctx context.Context, st *store.Store) (err error) {
+	ctx, done := telemetry.Work(ctx, "records", "read")
+	defer func() { done(err) }()
 	own := st.Scope().Key()
 	was, err := st.KVGet(ctx, scopeKey, "")
 	if err != nil {

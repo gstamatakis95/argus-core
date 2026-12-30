@@ -11,6 +11,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"log"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -60,9 +61,19 @@ commands:
 The benchmarks are apart: make bench, or go run ./benchmarks -h.
 `
 
+// logToSink gives what the program logs to the telemetry too, when that takes the log. Lines look as before: Go sends
+// the log package through a new default logger, which would write to itself here, so that is put back.
+func logToSink() {
+	out, flags := log.Writer(), log.Flags()
+	slog.SetDefault(slog.New(telemetry.Logs(slog.Default().Handler())))
+	log.SetOutput(out)
+	log.SetFlags(flags)
+}
+
 // main runs a subcommand until it returns or the process is told to stop. Told twice, the process ends at once.
 // The flags of a command, asked for with -h, are no failure.
 func main() {
+	logToSink()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	context.AfterFunc(ctx, stop)
@@ -120,7 +131,7 @@ func migrate(ctx context.Context, args []string, out io.Writer) error {
 	if err := server.Migrate(ctx, s.DatabaseURL, version); err != nil {
 		return err
 	}
-	slog.Info("the database is up to date", "version", version)
+	slog.InfoContext(ctx, "the database is up to date", "version", version)
 	return nil
 }
 

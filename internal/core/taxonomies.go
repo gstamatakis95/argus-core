@@ -36,7 +36,7 @@ func (d *Domains) openTaxonomies(ctx context.Context, o Options) error {
 		Graph: subjectGraph{d}, Gen: d.Gen}
 	d.Settings.Saved = func(ctx context.Context, sc scope.Scope) {
 		if err := d.Taxonomies.Rethink(ctx, sc); err != nil {
-			slog.Warn("the taxonomies do not know of new settings yet", "error", err)
+			slog.WarnContext(ctx, "the taxonomies do not know of new settings yet", "error", err)
 		}
 	}
 	return nil

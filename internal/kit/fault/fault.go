@@ -48,6 +48,9 @@ func (r *refusal) Unwrap() []error {
 	return []error{r.kind, r.cause}
 }
 
+// Refused tells the telemetry that nothing broke, but for what did not answer (telemetry.OutcomeOf).
+func (r *refusal) Refused() bool { return !errors.Is(r.kind, ErrUnavailable) }
+
 // Of makes a refusal of a kind that a package adds to those here, an error of one of them itself.
 func Of(kind error, format string, args ...any) error {
 	return &refusal{kind: kind, msg: fmt.Sprintf(format, args...)}

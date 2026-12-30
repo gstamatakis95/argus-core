@@ -465,7 +465,7 @@ func TestACallerThatLeftIsStillCharged(t *testing.T) {
 	if got, err := raw.Spent(context.Background(), "r"); err != nil || got != 2 {
 		t.Fatalf("spent %v %v", got, err)
 	}
-	if len(mem.Points) != 1 || mem.Points[0].Name != "argus.tenant.llm_cost_usd" || mem.Points[0].Tags["tenant"] == "" {
+	if mem.Total("argus.tenant.llm_cost_usd", map[string]string{"tenant": "default"}) != 2 {
 		t.Errorf("reported %+v, want the tenant's spend", mem.Points)
 	}
 }

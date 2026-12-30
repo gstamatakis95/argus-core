@@ -23,8 +23,8 @@ func algorithm(ctx context.Context, kind string) string {
 	return Discoveries.Known(kset.Algorithm(ctx, Discoveries.Name()).Name)
 }
 
-// report sends a run's metrics.
-func report(ctx context.Context, kind string, start time.Time, stats map[string]any, runErr error) {
+// report sends a run's metrics. docs is how many documents it was given.
+func report(ctx context.Context, kind string, start time.Time, docs int, stats map[string]any, runErr error) {
 	outcome := "done"
 	if runErr != nil {
 		outcome = "failed"
@@ -35,7 +35,8 @@ func report(ctx context.Context, kind string, start time.Time, stats map[string]
 	if runErr != nil {
 		return
 	}
-	telemetry.Count("argus.run.documents", loose.Number(stats, "documents", 0), map[string]string{"kind": kind})
+	telemetry.Count("argus.run.documents", loose.Number(stats, "documents", float64(docs)),
+		map[string]string{"kind": kind})
 	if kind == "discovery" {
 		telemetry.Count("argus.discovery.ops", loose.Number(stats, "ops", 0), nil)
 		return

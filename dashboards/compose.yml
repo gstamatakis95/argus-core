@@ -1,0 +1,26 @@
+# The dashboards of Argus on this machine, on http://localhost:3000. Off unless you name this file:
+#
+#   docker compose -f docker-compose.yml -f dashboards/compose.yml up -d     # argus with its dashboards
+#   make dashboards                                                          # only them, for an argus you run yourself
+#
+# One container has it all: an OpenTelemetry Collector, Prometheus, Loki, Tempo and Grafana. It is made for a laptop. In
+# production send the same OTLP to what you have there, and import the files in dashboards/grafana.
+services:
+  dashboards:
+    image: mirror.gcr.io/grafana/otel-lgtm:0.44.0
+    ports: ["127.0.0.1:3000:3000", "127.0.0.1:4318:4318"]
+    environment:
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /otel-lgtm/argus/overview.json
+    volumes:
+      - ./dashboards/grafana:/otel-lgtm/argus:ro
+      - ./dashboards/provisioning.yml:/otel-lgtm/grafana/conf/provisioning/dashboards/argus.yaml:ro
+      - telemetry:/data
+
+  argus:
+    command: [demo, --set, "search_url=opensearch+http://opensearch:9200", --set, telemetry=otlp,
+              --set, "otlp.url=http://dashboards:4318"]
+    depends_on:
+      dashboards: {condition: service_healthy}
+
+volumes:
+  telemetry:

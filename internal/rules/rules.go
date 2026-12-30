@@ -90,7 +90,7 @@ func Open(ctx context.Context, d db.DB, s scope.Scope, o Options) (*Rules, error
 
 // Client is the client for the addresses people connect. private lets it into the private network.
 func Client(private bool) *http.Client {
-	return outbound.Client(60*time.Second, private)
+	return outbound.Client("automation", 60*time.Second, private)
 }
 
 // For returns the service of another scope.

@@ -13,6 +13,7 @@ import (
 
 	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1/llmgatewayv1connect"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
 // Plugin is a provider served by another process.
@@ -26,7 +27,7 @@ type Plugin struct {
 func DialPlugin(ctx context.Context, httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) (
 	*Plugin, error) {
 	if httpClient == nil {
-		httpClient = &http.Client{CheckRedirect: stay}
+		httpClient = telemetry.Client("model-plugin", &http.Client{CheckRedirect: stay})
 	}
 	c := llmgatewayv1connect.NewProviderServiceClient(httpClient, baseURL, opts...)
 	info, err := c.Describe(ctx, connect.NewRequest(&gatewayv1.DescribeRequest{}))

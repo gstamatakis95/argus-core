@@ -17,6 +17,7 @@ import (
 
 	identityv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/identity/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/identity/v1/identityv1connect"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
 // dialFor is how long a plug-in has to answer. Every request of the people who sign in with it waits for that.
@@ -35,7 +36,7 @@ type browserPlugin struct{ plugin }
 func Dial(ctx context.Context, httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) (
 	Provider, error) {
 	if httpClient == nil {
-		httpClient = &http.Client{Timeout: dialFor}
+		httpClient = telemetry.Client("identity", &http.Client{Timeout: dialFor})
 	}
 	c := identityv1connect.NewProviderServiceClient(httpClient, baseURL, append([]connect.ClientOption{
 		connect.WithProtoJSON()}, opts...)...)

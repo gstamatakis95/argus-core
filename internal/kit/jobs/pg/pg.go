@@ -71,13 +71,14 @@ func (q *Store) Close() {
 
 // Enqueue adds a job.
 func (q *Store) Enqueue(ctx context.Context, s scope.Scope, j jobs.Job) (int64, error) {
-	j.Fill()
+	j.Fill(ctx)
 	var id int64
 	err := q.db.Raw(ctx, s, func(ctx context.Context, tx pgx.Tx) error {
 		return tx.QueryRow(ctx, `INSERT INTO jobs (tenant, namespace, kind, state, payload, blob_key, dedupe_key,
-		  priority, max_attempts, run_after) VALUES ($1,$2,$3,$4,$5,NULLIF($6,''),NULLIF($7,''),$8,$9,$10)
+		  priority, max_attempts, run_after, trace)
+		  VALUES ($1,$2,$3,$4,$5,NULLIF($6,''),NULLIF($7,''),$8,$9,$10,NULLIF($11,''))
 		  ON CONFLICT DO NOTHING RETURNING id`, s.Tenant, s.Namespace, j.Kind, string(j.State), []byte(j.Payload),
-			j.BlobKey, j.DedupeKey, j.Priority, j.MaxAttempts, j.RunAfter).Scan(&id)
+			j.BlobKey, j.DedupeKey, j.Priority, j.MaxAttempts, j.RunAfter, j.Trace).Scan(&id)
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, jobs.ErrDuplicate
@@ -248,11 +249,12 @@ type row struct {
 	CreatedAt   time.Time  `db:"created_at"`
 	UpdatedAt   time.Time  `db:"updated_at"`
 	FinishedAt  *time.Time `db:"finished_at"`
+	Trace       *string    `db:"trace"`
 }
 
 // columns are the fields of row by name, so that a job can still be read after a later version added a column.
 const columns = "id, tenant, namespace, kind, state, payload, blob_key, dedupe_key, priority, attempts, " +
-	"max_attempts, run_after, leased_by, lease_until, last_error, result, created_at, updated_at, finished_at"
+	"max_attempts, run_after, leased_by, lease_until, last_error, result, created_at, updated_at, finished_at, trace"
 
 // query reads jobs.
 func (q *Store) query(ctx context.Context, sql string, args ...any) ([]jobs.Job, error) {
@@ -271,7 +273,8 @@ func (q *Store) query(ctx context.Context, sql string, args ...any) ([]jobs.Job,
 			BlobKey:   basic.Deref(r.BlobKey),
 			DedupeKey: basic.Deref(r.DedupeKey), Priority: r.Priority, Attempts: r.Attempts, MaxAttempts: r.MaxAttempts,
 			RunAfter: r.RunAfter, LastError: basic.Deref(r.LastError), Result: json.RawMessage(r.Result),
-			CreatedAt: r.CreatedAt, FinishedAt: basic.Deref(r.FinishedAt)})
+			CreatedAt: r.CreatedAt, FinishedAt: basic.Deref(r.FinishedAt),
+			Trace: basic.Deref(r.Trace)})
 	}
 	return out, nil
 }

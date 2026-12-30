@@ -19,5 +19,6 @@ import "embed"
 //go:embed img/taxonomies/01-tree.png img/taxonomies/02-subject.png img/taxonomies/03-preview.png
 //go:embed img/records/01-records.png img/records/04-mapping.png
 //go:embed img/livedocs/01-a-document.png img/livedocs/02-out-of-date.png
+//go:embed img/telemetry/overview.png img/telemetry/background.png
 //go:embed img/workbench/ontology-map.png img/workbench/sample-tour.png img/workbench/source-drawer.png
 var Files embed.FS

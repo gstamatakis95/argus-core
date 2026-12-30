@@ -27,6 +27,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
 //go:embed migrations/*.sql
@@ -161,7 +162,9 @@ func suggestionRow(eid, kind, vid string, c *candidate) store.Row {
 
 // Refresh runs the matcher over the current ontology and replaces the undecided suggestions with its output. The
 // embedder comes from the namespace's align.embedder setting.
-func (a *Aligner) Refresh(ctx context.Context, by string) (*State, error) {
+func (a *Aligner) Refresh(ctx context.Context, by string) (_ *State, err error) {
+	ctx, done := telemetry.Work(ctx, "align", "match")
+	defer func() { done(err) }()
 	o, err := a.Onto.Ontology(ctx)
 	if err != nil {
 		return nil, err

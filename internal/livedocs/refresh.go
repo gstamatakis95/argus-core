@@ -116,7 +116,9 @@ func (s *Service) newDay(ctx context.Context, rows []store.Row) error {
 }
 
 // Check is the handler of livedocs.check jobs. A document that is being written is looked at again later.
-func (s *Service) Check(ctx context.Context, j jobs.Job) (json.RawMessage, error) {
+func (s *Service) Check(ctx context.Context, j jobs.Job) (_ json.RawMessage, err error) {
+	ctx, done := telemetry.Work(ctx, "livedocs", "check")
+	defer func() { done(err) }()
 	ctx, st, err := s.Home.In(ctx, j.Scope)
 	if err != nil {
 		return nil, err
@@ -410,7 +412,9 @@ func (w *work) all(ctx context.Context) error {
 }
 
 // one writes a section when it was never written, asks for something else now, or rests on something that changed.
-func (w *work) one(ctx context.Context, d *pb.Definition, p *pb.SectionDefinition) error {
+func (w *work) one(ctx context.Context, d *pb.Definition, p *pb.SectionDefinition) (err error) {
+	ctx, done := telemetry.Work(ctx, "livedocs", "section")
+	defer func() { done(err) }()
 	k, err := keptOf(ctx, w.st, w.order.Doc)
 	if err != nil {
 		return err
@@ -618,7 +622,7 @@ func (w *work) end(ctx context.Context) error {
 	case w.err != nil && !w.last:
 		to["status"], to["note"] = waiting, "The last try did not work and is repeated soon."
 	case w.err != nil:
-		slog.Error("a live document could not be written", "document", w.order.Doc, "error", w.err)
+		slog.ErrorContext(ctx, "a live document could not be written", "document", w.order.Doc, "error", w.err)
 		to["status"], to["note"] = failed, "The document could not be written, because something failed on our side."
 	case len(w.notes) > 0:
 		to["status"], to["note"] = failed, "The old text stands, because the model gave no new one: "+w.notes[0]

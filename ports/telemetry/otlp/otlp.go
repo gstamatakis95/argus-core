@@ -1,7 +1,7 @@
 // Package otlp is the sink of the telemetry port that speaks OTLP, the protocol of OpenTelemetry: whatever takes OTLP
 // over HTTP can show what Argus does, which is a Collector or most monitoring services. It sends a trace of every
-// request, run, answer, search and tool call with the SQL and the model calls in it, and the argus.* metrics, all of it
-// as JSON.
+// request, job, answer, search and tool call with the SQL and the model calls in it, the argus.* metrics, and the log,
+// all of it as JSON.
 //
 // It is one adapter among others. Nothing else in core knows OpenTelemetry, and a program that does not register this
 // package does not link it.
@@ -16,7 +16,6 @@ import (
 	"net/url"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
@@ -35,8 +34,11 @@ const scopeName = "github.com/gstamatakis95/argus-knowledge-base"
 const schemaURL = "https://opentelemetry.io/schemas/1.41.0"
 
 const (
-	// every is how often metrics are sent and gauges are asked for.
-	every = time.Minute
+	// every is how often metrics are sent.
+	every = 15 * time.Second
+	// asks is how often core is asked for its gauges, which it has to count, and early is when for the first time.
+	asks  = time.Minute
+	early = 5 * time.Second
 	// last is how long a program that stops waits for what is left to be sent.
 	last = 5 * time.Second
 )
@@ -47,6 +49,7 @@ type Options struct {
 	Version string            // its version
 	URL     string            // where OTLP over HTTP is taken, without /v1/traces (Local)
 	Headers map[string]string // sent along, such as the key of a monitoring service
+	SkipLog bool              // send traces and metrics only
 }
 
 // Register makes the sink available under Name.
@@ -63,39 +66,44 @@ func Open(ctx context.Context, o Options) (telemetry.Sink, error) {
 		return nil, errors.New("otlp: the url must start with http:// or https:// and name a host")
 	}
 	ctx, cut := context.WithCancel(context.WithoutCancel(ctx))
-	s := &sink{instruments: newInstruments(), out: newSender(base, o.Headers), ended: make(chan spanJSON, waiting),
+	s := &sink{instruments: newInstruments(), skipLog: o.SkipLog, out: newSender(base, o.Headers),
 		cut: cut, grace: last, stop: make(chan struct{}), who: resource{Attributes: []attribute{
 			text("service.name", cmp.Or(o.Service, "argus")), text("service.version", cmp.Or(o.Version, "dev")),
 			text("service.instance.id", rand.Text())}}}
-	s.work.Go(func() { s.shipSpans(ctx) })
+	s.spans = newOutbox("spans", s.sendSpans, s.out.complain)
+	s.lines = newOutbox("lines of the log", s.sendLines, s.out.complain)
+	s.work.Go(func() { s.spans.ship(ctx, s.stop) })
+	s.work.Go(func() { s.lines.ship(ctx, s.stop) })
 	s.work.Go(func() { s.shipMetrics(ctx) })
 	go s.poll()
 	return s, nil
 }
 
-// sink sends to whoever takes OTLP. Whoever reports leaves a span in the channel or adds to a number in memory, and two
-// workers do the sending.
+// sink sends to whoever takes OTLP. Whoever reports leaves a span or a line of the log in an outbox or adds to a
+// number in memory, and three workers do the sending.
 type sink struct {
 	*instruments
-	out   *sender
-	who   resource
-	ended chan spanJSON      // the spans that wait to be sent
-	lost  atomic.Int64       // how many found no room there
-	work  sync.WaitGroup     // the two workers
-	cut   context.CancelFunc // ends whatever they still do
-	grace time.Duration      // how long Close waits for them
-	stop  chan struct{}
-	once  sync.Once
+	out     *sender
+	who     resource
+	skipLog bool
+	spans   *outbox[spanJSON]
+	lines   *outbox[lineJSON]
+	work    sync.WaitGroup     // the workers
+	cut     context.CancelFunc // ends whatever they still do
+	grace   time.Duration      // how long Close waits for them
+	stop    chan struct{}
+	once    sync.Once
 }
 
 // poll asks core for its gauges until the sink closes.
 func (s *sink) poll() {
-	t := time.NewTicker(every)
+	t := time.NewTimer(early)
 	defer t.Stop()
 	for {
 		select {
 		case <-t.C:
 			telemetry.PollGauges()
+			t.Reset(asks)
 		case <-s.stop:
 			return
 		}
@@ -112,6 +120,7 @@ func (s *sink) shipMetrics(ctx context.Context) {
 		case <-s.stop:
 			open = false
 		}
+		s.process()
 		if ms := s.collect(time.Now()); len(ms) > 0 {
 			s.out.send(ctx, "/v1/metrics", metricsJSON{[]resourceMetrics{{Resource: s.who, SchemaURL: schemaURL,
 				ScopeMetrics: []scopeMetrics{{Scope: scope{scopeName}, SchemaURL: schemaURL, Metrics: ms}}}}})

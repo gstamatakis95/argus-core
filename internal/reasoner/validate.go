@@ -20,6 +20,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rdf/shacl"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/reasoner/engine"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
 const (
@@ -87,7 +88,9 @@ func (v *view) meet(data *rdf.Graph) {
 }
 
 // run validates and writes the answer.
-func (c *checking) run(ctx context.Context) (*reasonerv1.ValidateResponse, error) {
+func (c *checking) run(ctx context.Context) (_ *reasonerv1.ValidateResponse, err error) {
+	ctx, done := telemetry.Work(ctx, "reasoner", "validate")
+	defer func() { done(err) }()
 	shapes, err := c.shapes(ctx)
 	if err != nil {
 		return nil, invalid(err)
