@@ -35,7 +35,7 @@ What changes from one version to the next. The newest is on top. Until 1.0 a new
 
 ### Reading texts
 
-- **Four ways to help a model read**, all off by default: sentences like the text whose facts people confirmed, the properties closest to a text when there are many, questions and answers before the facts, and a second look at facts that do not fit the ontology. Long lists of classes can be arranged in blocks. See [Help a model read](docs/pages/algorithms.html#help-a-model-read).
+- **Four ways to help a model read**, all off by default: sentences like the text whose facts people confirmed, the properties closest to a text when there are many, questions and answers before the facts, and a second look at facts that do not fit the ontology. Long lists of classes can be arranged in blocks. Solved examples raised F1 on Text2KGBench from 0.46 to 0.56. Questions, close properties and blocks brought no gain. See [Help a model read](docs/pages/algorithms.html#help-a-model-read).
 
 ### Workbench and guides
 
