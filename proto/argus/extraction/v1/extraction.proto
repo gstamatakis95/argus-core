@@ -83,8 +83,9 @@ message RunEvent {
 message PreviewRequest {
   argus.common.v1.Scope scope = 1;
   string document_id = 2;
-  string text = 3;  // instead of a document
+  string text = 3;  // instead of a document. The spans of the answer count in the text as it would be stored
   RunOptions options = 4;
+  string format = 5;  // of the text, as in IngestService.PutDocument. Empty finds out whether it is a conversation
 }
 
 message Mention {
@@ -101,6 +102,7 @@ message Triple {
   argus.common.v1.Span span = 4;
   double confidence = 5;
   argus.common.v1.Validity validity = 6;
+  string assertion_status = 7;  // asserted, negated, hypothetical or requested, as the text puts it
 }
 
 message PreviewResponse { repeated Mention mentions = 1; repeated Triple triples = 2; double spend_usd = 3; }

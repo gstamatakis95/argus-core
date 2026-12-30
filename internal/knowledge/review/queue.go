@@ -888,11 +888,23 @@ func (a *Active) readRows(ctx context.Context, r *Review) (*factRows, error) {
 		}
 		out.order = append(out.order, id)
 		out.raw[id] = f
-		out.rows[id] = FactRow{ID: id, Features: store.Map(f, "features"), PropertyID: store.Str(f, "property_id"),
+		out.rows[id] = FactRow{ID: id, Features: signals(f), PropertyID: store.Str(f, "property_id"),
 			AssertionStatus: store.Str(f, "assertion_status"), ClassID: cls, Clash: clash[id]}
 	}
 	out.tags, err = r.tagRows(ctx, "fact")
 	return out, err
+}
+
+// signals are the features of a fact. An older one that does not say how sure its reader was has the confidence it
+// stands at instead, so that a verdict on another fact does not pull it to the default.
+func signals(f store.Row) map[string]any {
+	out := store.Map(f, "features")
+	if _, ok := out[knowledge.ReaderSure]; ok || f["confidence"] == nil {
+		return out
+	}
+	out = store.MapCopy(f, "features")
+	out[knowledge.ReaderSure] = store.Float(f, "confidence")
+	return out
 }
 
 // unchecked tells whether nobody has decided about a fact yet.
@@ -1260,7 +1272,7 @@ func (a *Active) Rerank(ctx context.Context, r *Review, items []*QueueItem, o *r
 	for _, it := range items {
 		if it.Kind == "fact" {
 			facts = append(facts, it)
-			rows = append(rows, FactRow{ID: it.ID, Features: store.Map(it.fact, "features"),
+			rows = append(rows, FactRow{ID: it.ID, Features: signals(it.fact),
 				PropertyID: store.Str(it.fact, "property_id"), AssertionStatus: store.Str(it.fact, "assertion_status"),
 				ClassID: it.classID, Clash: it.clash, Impact: it.Parts["impact"], Risk: it.Parts["risk"]})
 		}
@@ -1666,7 +1678,7 @@ func flag(f map[string]any, k string, def bool) bool {
 
 // calibratorPrior is population.Calibrator.prior: the pipeline's confidence before anyone reviewed anything.
 func calibratorPrior(f map[string]any) float64 {
-	p := basic.Number(f, "backend_conf", 0.8)
+	p := basic.Number(f, knowledge.ReaderSure, 0.8)
 	if s, _ := f["mapped_by"].(string); s == "signature" {
 		p *= 0.7
 	}

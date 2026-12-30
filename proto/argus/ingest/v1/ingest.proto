@@ -87,8 +87,10 @@ message ParseResponse { Document document = 1; repeated string warnings = 2; }
 
 // A document as text. With a format (text, which may be Markdown, transcript_text, transcript_json, vtt, srt,
 // confluence_storage or json, which is one record) content is parsed. It may be JSON itself, though only a text keeps
-// the order of the fields. Without a format content is kept as it is, with the kind and the blocks given. ref is the
-// caller's own stable id of the source, and the same ref again is a new revision. Either way PII is redacted.
+// the order of the fields. Without a format, content with blocks is kept as it is, with the kind and the blocks given,
+// and content without blocks is read as transcript_text when kind is a transcript, as text when it is a text, and as
+// the JSON it is otherwise. ref is the caller's own stable id of the source, and the same ref again is a new revision.
+// Either way PII is redacted.
 message PutDocumentRequest {
   argus.common.v1.Scope scope = 1;
   string format = 2;

@@ -1229,8 +1229,8 @@ func (h *Handler) PutDocument(ctx context.Context, r *connect.Request[ingestv1.P
 		return nil, fault.Invalid("ref and content are required")
 	}
 	var id string
-	if m.GetFormat() != "" {
-		id, err = g.Content(ctx, content, m.GetFormat(), m.GetRef(), m.GetTitle(), m.GetMeta().AsMap())
+	if format := givenFormat(m); format != "" {
+		id, err = g.Content(ctx, content, format, m.GetRef(), m.GetTitle(), m.GetMeta().AsMap())
 	} else {
 		id, err = g.Ingest(ctx, rawOf(m, content))
 	}
@@ -1239,6 +1239,46 @@ func (h *Handler) PutDocument(ctx context.Context, r *connect.Request[ingestv1.P
 	}
 	d, err := g.document(ctx, id)
 	return rpc.Reply(&ingestv1.PutDocumentResponse{Id: id, Revision: d.GetRevision()}, err)
+}
+
+// givenFormat is the format that content is read in: the one given, else the one it looks like. It is empty for content
+// that comes with its blocks.
+func givenFormat(m *ingestv1.PutDocumentRequest) string {
+	fields := m.GetContent().GetStructValue().GetFields()
+	switch {
+	case m.GetFormat() != "" || len(m.GetBlocks()) > 0:
+		return m.GetFormat()
+	case fields["turns"].GetListValue() != nil:
+		return "transcript_json"
+	case fields != nil:
+		return "json"
+	case m.GetKind() == ingestv1.DocKind_DOC_KIND_TRANSCRIPT:
+		return "transcript_text"
+	}
+	return "text"
+}
+
+// Unstored reads a text the way it is read before it is stored, and stores nothing. An empty format finds out whether
+// it is a conversation.
+func Unstored(ctx context.Context, id, text, format string) (*documents.Document, []documents.Passage, error) {
+	raw, err := Content(ctx, text, cmp.Or(format, "text"), id, id, map[string]any{})
+	if err != nil {
+		return nil, nil, fault.Invalid("%v", err)
+	}
+	d := &documents.Document{ID: id, Title: raw.Title, SourceType: raw.SourceType, Body: raw.Body, Meta: raw.Meta,
+		Revision: 1}
+	for _, s := range raw.Segments {
+		d.Segments = append(d.Segments, documents.Segment{Start: s.Start, End: s.End, Kind: s.Kind, Speaker: s.Speaker,
+			Role: s.Role, Heading: s.Heading, TStart: s.TStart, Meta: s.Meta})
+	}
+	body := []rune(raw.Body)
+	var ps []documents.Passage
+	for i, sp := range makeChunks(raw, maxChunkChars) {
+		ps = append(ps, documents.Passage{ID: fmt.Sprintf("%s-%d", id, i), DocID: id, Idx: i, Start: sp.Start,
+			End: sp.End, Text: string(slice(body, sp.Start, sp.End)),
+			Segments: documents.Overlapping(d.Segments, sp.Start, sp.End)})
+	}
+	return d, ps, nil
 }
 
 // document reads one document with its body and blocks.

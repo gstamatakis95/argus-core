@@ -1944,6 +1944,42 @@ func (l client) line(id string) string {
 	return strings.Join(out, "\n")
 }
 
+// TestWhatOnlyMightBeSaysSo asks every call, agent tool and file that gives facts for one that is only considered. None
+// may give its value without saying so.
+func TestWhatOnlyMightBeSaysSo(t *testing.T) {
+	l, id := seats(t)
+	l.do(200, "KnowledgeService/AddFact", map[string]any{"subject_id": id, "property_id": "prp_seats",
+		"value": "2626", "valid_from": "2026-01-01", "assertion_status": "hypothetical"})
+	fact := l.items("KnowledgeService/ListFacts", nil)[0]["id"]
+	one := map[string]any{"id": id}
+	l.ops(map[string]any{"op": "add_property", "id": "prp_owner", "label": "owned by", "domain": "cls_account",
+		"range": "cls_account", "kind": "object"})
+	other := l.entity("Unit 2626")
+	l.do(200, "KnowledgeService/AddFact", map[string]any{"subject_id": id, "property_id": "prp_owner",
+		"object_id": other, "assertion_status": "hypothetical"})
+	for call, body := range map[string]map[string]any{"KnowledgeService/ListFacts": {}, "KnowledgeService/GetFact": {
+		"id": fact}, "KnowledgeService/GetEntity": one,
+		"HistoryService/ListVersions": {"kind": "assertions", "id": fact}, "HistoryService/ListRange": {
+			"kind": "assertions"}, "KnowledgeService/FindPaths": {"a": id, "b": other}} {
+		says(t, call, string(l.do(200, call, body)))
+	}
+	for name, args := range map[string]string{"get_entity": `{"entity_id": "` + id + `"}`,
+		"facts_as_of": `{}`} {
+		says(t, name, fmt.Sprint(l.tool(name, args)["out"]))
+	}
+	for _, format := range []string{"csv", "jsonl"} {
+		says(t, format, l.file("/ui/team/export/facts?format="+format))
+	}
+}
+
+// says checks that an answer has the value of the fact that is only considered, and says that it is.
+func says(t *testing.T, where, answer string) {
+	t.Helper()
+	if !strings.Contains(answer, "2626") || !strings.Contains(answer, "hypothetical") {
+		t.Errorf("%s gives a fact that only might be as true, or not at all: %s", where, answer)
+	}
+}
+
 // TestFactsTakeTheirPlace adds values of a one-valued property before, after and at the start of others.
 func TestFactsTakeTheirPlace(t *testing.T) {
 	l, id := seats(t)

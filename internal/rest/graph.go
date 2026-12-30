@@ -1009,7 +1009,8 @@ func (g *API) addFacts(ctx context.Context, m *knowledgev1.AddFactsRequest) (any
 	for _, f := range m.GetFacts() {
 		facts = append(facts, review.FoundFact{Subject: f.GetSubject(), SubjectClass: f.GetSubjectClass(),
 			Property: f.GetProperty(), Object: f.GetObject().AsInterface(), ObjectClass: f.GetObjectClass(),
-			ValidFrom: f.GetValidFrom(), ValidTo: f.GetValidTo(), Negated: f.GetNegated(), Quote: f.GetQuote(),
+			ValidFrom: f.GetValidFrom(), ValidTo: f.GetValidTo(), AssertionStatus: f.GetAssertionStatus(),
+			Quote: f.GetQuote(),
 			DocID: f.GetDocId(), Confidence: f.GetConfidence()})
 	}
 	return r.AddFacts(ctx, facts, m.GetReviewer())
@@ -2156,6 +2157,7 @@ type pathStepView struct {
 	Property   string     `json:"property"`
 	Object     string     `json:"object"`
 	Forward    bool       `json:"forward"`
+	Stance     string     `json:"assertion_status"`
 	Review     string     `json:"review"`
 	Confidence float64    `json:"confidence"`
 	Quote      basic.Text `json:"quote"`
@@ -2170,7 +2172,7 @@ func pathSteps(at string, chain []string, facts map[string]knowledge.Cited) ([]p
 			return nil, false
 		}
 		step := pathStepView{Fact: id, Subject: f.Subject.Name, Property: f.Property.Label, Object: f.Object.Name,
-			Forward: f.Subject.ID == at, Review: f.Review, Confidence: f.Confidence}
+			Forward: f.Subject.ID == at, Stance: f.AssertionStatus, Review: f.Review, Confidence: f.Confidence}
 		if at = f.Subject.ID; step.Forward {
 			at = f.Object.ID
 		}

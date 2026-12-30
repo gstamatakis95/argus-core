@@ -287,23 +287,25 @@ func (*Value_Date) isValue_V() {}
 func (*Value_Boolean) isValue_V() {}
 
 type Fact struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	SubjectId     string                 `protobuf:"bytes,2,opt,name=subject_id,json=subjectId,proto3" json:"subject_id,omitempty"`
-	PropertyIri   string                 `protobuf:"bytes,3,opt,name=property_iri,json=propertyIri,proto3" json:"property_iri,omitempty"`
-	Object        *Value                 `protobuf:"bytes,4,opt,name=object,proto3" json:"object,omitempty"`
-	Validity      *v1.Validity           `protobuf:"bytes,5,opt,name=validity,proto3" json:"validity,omitempty"`
-	TimeSource    string                 `protobuf:"bytes,6,opt,name=time_source,json=timeSource,proto3" json:"time_source,omitempty"` // stated, document_date, model, rule
-	Provenance    *v1.Provenance         `protobuf:"bytes,7,opt,name=provenance,proto3" json:"provenance,omitempty"`
-	Review        v1.ReviewStatus        `protobuf:"varint,8,opt,name=review,proto3,enum=argus.common.v1.ReviewStatus" json:"review,omitempty"`
-	Status        string                 `protobuf:"bytes,9,opt,name=status,proto3" json:"status,omitempty"` // committed, proposed, retracted
-	Negated       bool                   `protobuf:"varint,10,opt,name=negated,proto3" json:"negated,omitempty"`
-	Locked        bool                   `protobuf:"varint,11,opt,name=locked,proto3" json:"locked,omitempty"`
-	RecordedAt    *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=recorded_at,json=recordedAt,proto3" json:"recorded_at,omitempty"`
-	RetractedAt   *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=retracted_at,json=retractedAt,proto3" json:"retracted_at,omitempty"`
-	Supersedes    string                 `protobuf:"bytes,14,opt,name=supersedes,proto3" json:"supersedes,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	Id          string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	SubjectId   string                 `protobuf:"bytes,2,opt,name=subject_id,json=subjectId,proto3" json:"subject_id,omitempty"`
+	PropertyIri string                 `protobuf:"bytes,3,opt,name=property_iri,json=propertyIri,proto3" json:"property_iri,omitempty"`
+	Object      *Value                 `protobuf:"bytes,4,opt,name=object,proto3" json:"object,omitempty"`
+	Validity    *v1.Validity           `protobuf:"bytes,5,opt,name=validity,proto3" json:"validity,omitempty"`
+	TimeSource  string                 `protobuf:"bytes,6,opt,name=time_source,json=timeSource,proto3" json:"time_source,omitempty"` // stated, document_date, model, rule
+	Provenance  *v1.Provenance         `protobuf:"bytes,7,opt,name=provenance,proto3" json:"provenance,omitempty"`
+	Review      v1.ReviewStatus        `protobuf:"varint,8,opt,name=review,proto3,enum=argus.common.v1.ReviewStatus" json:"review,omitempty"`
+	Status      string                 `protobuf:"bytes,9,opt,name=status,proto3" json:"status,omitempty"` // committed, proposed, retracted
+	// How the source puts it: asserted, negated, hypothetical (it might be so) or requested (somebody asked for it). Only
+	// an asserted fact is true. Empty in WriteFacts is asserted.
+	AssertionStatus string                 `protobuf:"bytes,17,opt,name=assertion_status,json=assertionStatus,proto3" json:"assertion_status,omitempty"`
+	Locked          bool                   `protobuf:"varint,11,opt,name=locked,proto3" json:"locked,omitempty"`
+	RecordedAt      *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=recorded_at,json=recordedAt,proto3" json:"recorded_at,omitempty"`
+	RetractedAt     *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=retracted_at,json=retractedAt,proto3" json:"retracted_at,omitempty"`
+	Supersedes      string                 `protobuf:"bytes,14,opt,name=supersedes,proto3" json:"supersedes,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *Fact) Reset() {
@@ -399,11 +401,11 @@ func (x *Fact) GetStatus() string {
 	return ""
 }
 
-func (x *Fact) GetNegated() bool {
+func (x *Fact) GetAssertionStatus() string {
 	if x != nil {
-		return x.Negated
+		return x.AssertionStatus
 	}
-	return false
+	return ""
 }
 
 func (x *Fact) GetLocked() bool {
@@ -3980,12 +3982,14 @@ type FoundFact struct {
 	Quote       string `protobuf:"bytes,6,opt,name=quote,proto3" json:"quote,omitempty"`              // the words that say it, copied word for word from the document
 	DocId       string `protobuf:"bytes,7,opt,name=doc_id,json=docId,proto3" json:"doc_id,omitempty"` // the id of the document that holds the quote
 	// The day this became true, such as 2026-03-31. Leave it out when the document does not say.
-	ValidFrom     string  `protobuf:"bytes,8,opt,name=valid_from,json=validFrom,proto3" json:"valid_from,omitempty"`
-	ValidTo       string  `protobuf:"bytes,9,opt,name=valid_to,json=validTo,proto3" json:"valid_to,omitempty"` // the day this stopped being true
-	Negated       bool    `protobuf:"varint,10,opt,name=negated,proto3" json:"negated,omitempty"`              // true when the document says that this is not so
-	Confidence    float64 `protobuf:"fixed64,11,opt,name=confidence,proto3" json:"confidence,omitempty"`       // how sure you are that the quote says this, between 0 and 1
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	ValidFrom string `protobuf:"bytes,8,opt,name=valid_from,json=validFrom,proto3" json:"valid_from,omitempty"`
+	ValidTo   string `protobuf:"bytes,9,opt,name=valid_to,json=validTo,proto3" json:"valid_to,omitempty"` // the day this stopped being true
+	// How the document puts it: asserted, negated (it says that this is not so), hypothetical (it might be so) or
+	// requested (somebody asks for it). Empty is asserted.
+	AssertionStatus string  `protobuf:"bytes,12,opt,name=assertion_status,json=assertionStatus,proto3" json:"assertion_status,omitempty"`
+	Confidence      float64 `protobuf:"fixed64,11,opt,name=confidence,proto3" json:"confidence,omitempty"` // how sure you are that the quote says this, between 0 and 1
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *FoundFact) Reset() {
@@ -4081,11 +4085,11 @@ func (x *FoundFact) GetValidTo() string {
 	return ""
 }
 
-func (x *FoundFact) GetNegated() bool {
+func (x *FoundFact) GetAssertionStatus() string {
 	if x != nil {
-		return x.Negated
+		return x.AssertionStatus
 	}
-	return false
+	return ""
 }
 
 func (x *FoundFact) GetConfidence() float64 {
@@ -4120,7 +4124,7 @@ const file_argus_knowledge_v1_knowledge_proto_rawDesc = "" +
 	"\aboolean\x18\x05 \x01(\bH\x00R\aboolean\x12\x12\n" +
 	"\x04unit\x18\x06 \x01(\tR\x04unit\x12\x10\n" +
 	"\x03raw\x18\a \x01(\tR\x03rawB\x03\n" +
-	"\x01v\"\xbd\x04\n" +
+	"\x01v\"\xd4\x04\n" +
 	"\x04Fact\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
 	"\n" +
@@ -4134,16 +4138,16 @@ const file_argus_knowledge_v1_knowledge_proto_rawDesc = "" +
 	"provenance\x18\a \x01(\v2\x1b.argus.common.v1.ProvenanceR\n" +
 	"provenance\x125\n" +
 	"\x06review\x18\b \x01(\x0e2\x1d.argus.common.v1.ReviewStatusR\x06review\x12\x16\n" +
-	"\x06status\x18\t \x01(\tR\x06status\x12\x18\n" +
-	"\anegated\x18\n" +
-	" \x01(\bR\anegated\x12\x16\n" +
+	"\x06status\x18\t \x01(\tR\x06status\x12)\n" +
+	"\x10assertion_status\x18\x11 \x01(\tR\x0fassertionStatus\x12\x16\n" +
 	"\x06locked\x18\v \x01(\bR\x06locked\x12;\n" +
 	"\vrecorded_at\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"recordedAt\x12=\n" +
 	"\fretracted_at\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\vretractedAt\x12\x1e\n" +
 	"\n" +
 	"supersedes\x18\x0e \x01(\tR\n" +
-	"supersedes\"\xa2\x02\n" +
+	"supersedesJ\x04\b\n" +
+	"\x10\v\"\xa2\x02\n" +
 	"\x11WriteFactsRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x126\n" +
 	"\bentities\x18\x02 \x03(\v2\x1a.argus.knowledge.v1.EntityR\bentities\x12.\n" +
@@ -4428,7 +4432,7 @@ const file_argus_knowledge_v1_knowledge_proto_rawDesc = "" +
 	"\x10RunSparqlRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x18\n" +
 	"\ahistory\x18\x02 \x01(\bR\ahistory\x12\x14\n" +
-	"\x05query\x18\x03 \x01(\tR\x05query\"\xda\x02\n" +
+	"\x05query\x18\x03 \x01(\tR\x05query\"\xf1\x02\n" +
 	"\tFoundFact\x12\x18\n" +
 	"\asubject\x18\x01 \x01(\tR\asubject\x12#\n" +
 	"\rsubject_class\x18\x02 \x01(\tR\fsubjectClass\x12\x1a\n" +
@@ -4439,12 +4443,12 @@ const file_argus_knowledge_v1_knowledge_proto_rawDesc = "" +
 	"\x06doc_id\x18\a \x01(\tR\x05docId\x12\x1d\n" +
 	"\n" +
 	"valid_from\x18\b \x01(\tR\tvalidFrom\x12\x19\n" +
-	"\bvalid_to\x18\t \x01(\tR\avalidTo\x12\x18\n" +
-	"\anegated\x18\n" +
-	" \x01(\bR\anegated\x12\x1e\n" +
+	"\bvalid_to\x18\t \x01(\tR\avalidTo\x12)\n" +
+	"\x10assertion_status\x18\f \x01(\tR\x0fassertionStatus\x12\x1e\n" +
 	"\n" +
 	"confidence\x18\v \x01(\x01R\n" +
-	"confidence2\x9e\x03\n" +
+	"confidenceJ\x04\b\n" +
+	"\x10\v2\x9e\x03\n" +
 	"\x0eSourcesService\x12N\n" +
 	"\vListSources\x12&.argus.knowledge.v1.ListSourcesRequest\x1a\x17.google.protobuf.Struct\x12J\n" +
 	"\tGetSource\x12$.argus.knowledge.v1.GetSourceRequest\x1a\x17.google.protobuf.Struct\x12P\n" +

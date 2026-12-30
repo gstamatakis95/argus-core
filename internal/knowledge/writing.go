@@ -855,6 +855,9 @@ func (w *writer) store(ctx context.Context, status, vt string) (string, error) {
 	if _, ok := feats["support"]; !ok {
 		feats["support"] = 1
 	}
+	if _, ok := feats[ReaderSure]; !ok {
+		feats[ReaderSure] = w.f.Confidence
+	}
 	if len(w.violations) > 0 {
 		feats["violations"] = basic.Anys(w.violations)
 	}
@@ -1045,8 +1048,23 @@ const (
 	maxValue = 10_000
 )
 
+// ReaderSure is the feature of a fact that says how sure whoever read it was. Its confidence starts there, and moves
+// when people review.
+const ReaderSure = "backend_conf"
+
 // Stances are the ways a source can put a statement, the values of an assertion status.
 var Stances = []string{"asserted", "negated", "hypothetical", "requested"}
+
+// StanceNote is what follows a fact in a line of text when its source does not state it as true, else empty.
+func StanceNote(status string) string {
+	switch status {
+	case "", "asserted":
+		return ""
+	case "negated":
+		return " (denied)"
+	}
+	return " (" + status + ", not stated as fact)"
+}
 
 // CheckNames refuses names of things that are too long or hold a character no database takes.
 func CheckNames(names ...string) error {
@@ -2508,14 +2526,29 @@ func (k *Knowledge) Rescore(ctx context.Context, conf map[string]float64, ids []
 		if t := tags[id]; t != "" && t != "UNREVIEWED" {
 			continue
 		}
+		a, err := k.get(ctx, Assertions, id)
+		if err != nil {
+			return n, err
+		}
 		got, err := k.update(ctx, Assertions, expr.And(expr.Eq("id", id), expr.Eq("locked", false),
-			expr.In("status", dedupeLive...)), store.Row{"confidence": conf[id]})
+			expr.In("status", dedupeLive...)), rescored(a, conf[id]))
 		if err != nil {
 			return n, err
 		}
 		n += got
 	}
 	return n, nil
+}
+
+// rescored are the changes that give a fact a new confidence. A fact that does not say how sure its reader was gets
+// the confidence it had until now as that, so that the next score starts from there and not from this one.
+func rescored(a store.Row, conf float64) store.Row {
+	vals := store.Row{"confidence": conf}
+	if feats := store.MapCopy(a, "features"); a != nil && a["confidence"] != nil && feats[ReaderSure] == nil {
+		feats[ReaderSure] = store.Float(a, "confidence")
+		vals["features"] = feats
+	}
+	return vals
 }
 
 // AllFacts reads every fact, in the order they were made.

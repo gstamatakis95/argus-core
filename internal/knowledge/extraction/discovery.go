@@ -4069,7 +4069,8 @@ func NewNearest(ctx context.Context, emb docs.Embedder, texts []string) *Nearest
 	return n
 }
 
-// bagOf counts the words of a text by how they start.
+// bagOf counts the words of a text by how they start. Words such as "of" and "by" count too: a property is often told
+// by them, and without them the suite `picks` finds fewer of the right ones.
 func bagOf(text string) map[string]float64 {
 	out := map[string]float64{}
 	for _, w := range textutil.Words(text) {

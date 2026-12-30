@@ -1676,3 +1676,21 @@ func TestLargeFilesTakeTurns(t *testing.T) {
 		t.Fatalf("a large file did not wait: %v", err)
 	}
 }
+
+// TestPutWithoutAFormat puts content without a format, which still has blocks to read facts from.
+func TestPutWithoutAFormat(t *testing.T) {
+	e := open(t)
+	c := client(t, e)
+	turns := must(structpb.NewValue(map[string]any{"turns": []any{map[string]any{"speaker": "Dana", "text": "Hi."}}}))
+	for ref, m := range map[string]*ingestv1.PutDocumentRequest{
+		"plain": {Content: structpb.NewStringValue("# Plans\nSummit has 26 seats.")},
+		"call": {Content: structpb.NewStringValue("Dana: We renew in March.\nLee: Good."),
+			Kind: ingestv1.DocKind_DOC_KIND_TRANSCRIPT},
+		"turns": {Content: turns}} {
+		m.Ref = ref
+		id := must(c.PutDocument(e.ctx, connect.NewRequest(m))).Msg.GetId()
+		d := must(c.GetDocument(e.ctx, connect.NewRequest(&ingestv1.GetDocumentRequest{Id: id}))).Msg
+		check(t, all(len(d.GetBlocks()) > 0, (d.GetBlocks()[0].GetSpeaker() == "Dana") == (ref != "plain")),
+			"%s, put without a format: %v", ref, d)
+	}
+}

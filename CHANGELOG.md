@@ -42,6 +42,14 @@ What changes from one version to the next. The newest is on top. Read the part U
 - **Calls answer JSON with the names of `proto/`**, such as `created_at` where it was `createdAt`, and also write a field that is zero, false or empty. What you send may use either name.
 - **Every call takes part in the same things.** The headers `x-valid-at` and `x-tx-at` ask a call that reads for a point in time, and a change can be undone with one click.
 
+- **A fact says how its source puts it.** `assertion_status` is `asserted`, `negated`, `hypothetical` or `requested`, and takes the place of `negated` in `WriteFacts`, `Watch`, `AddFacts` and the agent tools `add_facts` and `suggest_fact`. `Preview`, `FindPaths`, the history and the answers to agents have it too. Before, "might grow to 26 seats" looked the same as a plain fact there.
+- **Text without a format gives facts.** `PutDocument` without a `format` and without blocks reads the content as text, or as a conversation when it is one. `Preview` reads a text as it would be read when stored, and takes a `format`. Before, both found no facts without a model and did not say why.
+
+### Facts and names
+
+- **A left out middle name is suggested as a duplicate.** "Christina Koch" and "Christina Hammock Koch" are shown to a person when they have something in common, and are never merged without one.
+- **Accepting facts no longer lowers others.** A fact from a spreadsheet, a record or an agent went from 1.00 to about 0.8 with the first verdicts on other facts. It now stays where its reader put it, until verdicts on facts like it say otherwise.
+
 ### Upgrading
 
 - **Upgrade Argus before the programs that call it.** A program made for a newer version may send a JSON field that an older Argus refuses.

@@ -540,7 +540,7 @@ func (c *conv) factWith(a store.Row, evs []store.Row) *knowledgev1.Fact {
 	f := &knowledgev1.Fact{Id: store.Str(a, "id"), SubjectId: store.Str(a, "subject_id"),
 		PropertyIri: store.Str(a, "property_id"), Object: valueOf(a), Validity: validityOf(a),
 		TimeSource: timeSourceOf(a), Review: reviewOf(ReviewTag(a, c.tags)), Status: store.Str(a, "status"),
-		Negated: store.Str(a, "assertion_status") == "negated", Locked: store.Bool(a, "locked"),
+		AssertionStatus: store.Str(a, "assertion_status"), Locked: store.Bool(a, "locked"),
 		RecordedAt: bitemporal.Stamp(store.Str(a, "created_at")), Supersedes: c.sup[store.Str(a, "id")],
 		Provenance: &commonv1.Provenance{Author: &commonv1.Author{Kind: authorKindOf(origin), Id: origin},
 			Evidence: spans, Confidence: store.Float(a, "confidence"), RunId: store.Str(a, "run_id")}}
@@ -664,6 +664,9 @@ func (k *Knowledge) writeFacts(ctx context.Context, m *knowledgev1.WriteFactsReq
 	}
 	stats := WriteStats{}
 	for _, f := range m.GetFacts() {
+		if err := CheckStance(cmp.Or(f.GetAssertionStatus(), "asserted")); err != nil {
+			return nil, err
+		}
 		id, err := k.WriteFact(ctx, factIn(f, ids, origin, cmp.Or(f.GetProvenance().GetRunId(),
 			m.GetRunId())), stats)
 		if err != nil {
@@ -684,13 +687,10 @@ func (k *Knowledge) writeFacts(ctx context.Context, m *knowledgev1.WriteFactsReq
 func factIn(f *knowledgev1.Fact, ids map[string]string, origin, runID string) FactIn {
 	pick := func(id string) string { return cmp.Or(ids[id], id) }
 	obj, val, _ := valueIn(f.GetObject())
-	st := "asserted"
-	if f.GetNegated() {
-		st = "negated"
-	}
 	in := FactIn{SubjectID: pick(f.GetSubjectId()), PropertyID: f.GetPropertyIri(), ObjectID: pick(obj),
-		Value: val, AssertionStatus: st, ValidFrom: dateOf(f.GetValidity().GetFrom()),
-		ValidTo: dateOf(f.GetValidity().GetTo()), Confidence: f.GetProvenance().GetConfidence(),
+		Value: val, AssertionStatus: cmp.Or(f.GetAssertionStatus(), "asserted"),
+		ValidFrom: dateOf(f.GetValidity().GetFrom()),
+		ValidTo:   dateOf(f.GetValidity().GetTo()), Confidence: f.GetProvenance().GetConfidence(),
 		Status: f.GetStatus(), Origin: origin, Locked: f.GetLocked(), RunID: runID, Features: map[string]any{}}
 	if obj == "" {
 		in.ObjectID = ""

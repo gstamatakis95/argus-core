@@ -48,8 +48,11 @@ export function DuplicateItem({ it, decide, on }) {
       <button class="btn sm" onClick=${() => decide(it.id, "reject", {}, "Kept apart. The agents will not suggest this pair again.")}>Different, keep apart</button></div>`}</div>`
 }
 
+// What stands before the property of a statement that is not simply true.
+const MANNER = { negated: "does not: ", hypothetical: "might: ", requested: "is asked to: " }
+
 const Line = ({ f, label }) => f ? html`<div class="row g1"><span class="faint small" style="width:3.5rem">${label}</span>
-  <b>${f.subject}</b> ${f.assertion_status === "negated" ? "does not: " : ""}${f.property} <b>${String(f.object ?? "")}</b>
+  <b>${f.subject}</b> ${MANNER[f.assertion_status] || ""}${f.property} <b>${String(f.object ?? "")}</b>
   <span class="faint small"> ${f.valid_from ? `from ${f.valid_from}` : "no date"}${f.locked ? ", confirmed by a person" : ""}</span>
   ${(f.quotes || []).slice(0, 1).map(q => html`<div class="quote sg-plain">“${q}”</div>`)}</div>` : null
 

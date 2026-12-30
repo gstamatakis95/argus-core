@@ -21,7 +21,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf8"
 
 	"connectrpc.com/connect"
 
@@ -104,8 +103,13 @@ func (d StoredDocs) Document(ctx context.Context, id string) (*Document, error) 
 	if err != nil {
 		return nil, notRead(id, err)
 	}
-	return &Document{ID: id, Title: r.Title, SourceType: r.SourceType, Body: r.Body, Date: r.Date,
-		Period: r.Period, Revision: r.Revision, Stamp: r.Stamp, About: knowledge.AboutDocument(r)}, nil
+	return documentOf(r), nil
+}
+
+// documentOf is what extraction needs of a document.
+func documentOf(r *documents.Document) *Document {
+	return &Document{ID: r.ID, Title: r.Title, SourceType: r.SourceType, Body: r.Body, Date: r.Date,
+		Period: r.Period, Revision: r.Revision, Stamp: r.Stamp, About: knowledge.AboutDocument(r)}
 }
 
 // Chunks reads a document's passages with their segments, without those that have only fields of a record. For a store
@@ -119,28 +123,34 @@ func (d StoredDocs) Chunks(ctx context.Context, id string) ([]Chunk, error) {
 	if err != nil {
 		return nil, err
 	}
+	if !d.R.Store.Capabilities().Offsets {
+		for i := range ps {
+			ps[i].Start = max(documents.Find(doc.Body, ps[i].Text), 0)
+			ps[i].End = ps[i].Start + len([]rune(ps[i].Text))
+		}
+	}
+	return chunksOf(doc, ps), nil
+}
+
+// chunksOf are the passages of a document as extraction reads them, without those that have only fields of a record.
+func chunksOf(doc *documents.Document, ps []documents.Passage) []Chunk {
 	ps = slices.DeleteFunc(ps, onlyFields)
-	offsets := d.R.Store.Capabilities().Offsets
 	out := make([]Chunk, len(ps))
 	for i, p := range ps {
-		if !offsets {
-			p.Start = max(documents.Find(doc.Body, p.Text), 0)
-			p.End = p.Start + len([]rune(p.Text))
-		}
 		meta := map[string]any{}
 		maps.Copy(meta, doc.Meta)
 		meta["title"], meta["revision"] = doc.Title, int64(doc.Revision)
 		if doc.Date != "" {
 			meta["date"] = doc.Date
 		}
-		out[i] = Chunk{ID: p.ID, DocID: id, Idx: p.Idx, Start: p.Start, End: p.End, Text: p.Text,
+		out[i] = Chunk{ID: p.ID, DocID: doc.ID, Idx: p.Idx, Start: p.Start, End: p.End, Text: p.Text,
 			TableHeader: p.TableHeader, SourceType: doc.SourceType, DocMeta: meta}
 		for _, s := range p.Segments {
 			out[i].Segments = append(out[i].Segments, Segment{Start: s.Start, End: s.End, Kind: s.Kind,
 				Speaker: s.Speaker, Role: s.Role, Heading: s.Heading})
 		}
 	}
-	return out, nil
+	return out
 }
 
 // onlyFields tells whether a passage has nothing but fields of a record. They are not read as text: the mapping of the
@@ -1044,11 +1054,13 @@ func (s *Service) Preview(ctx context.Context, r *connect.Request[extractionv1.P
 	}
 	docs, id := b.docs, m.GetDocumentId()
 	if m.GetText() != "" {
-		mem := newMemDocs()
 		id = "preview"
-		mem.Put(&Document{ID: id, Title: "preview", SourceType: "page", Body: m.GetText(), Revision: 1},
-			[]Chunk{{ID: "preview-0", DocID: id, End: utf8.RuneCountInString(m.GetText()), Text: m.GetText(),
-				SourceType: "page"}})
+		d, ps, err := s.Unstored(ctx, id, m.GetText(), m.GetFormat())
+		if err != nil {
+			return nil, err
+		}
+		mem := newMemDocs()
+		mem.Put(documentOf(d), chunksOf(d, ps))
 		docs = mem
 	} else if id == "" {
 		return nil, fault.Invalid("document_id or text is required")
@@ -1091,7 +1103,7 @@ func previewOf(dx *DocExtraction, be Backend) *extractionv1.PreviewResponse {
 	for _, f := range dx.Facts {
 		t := &extractionv1.Triple{Subject: f.Subject, Predicate: f.Predicate, Object: f.target(),
 			Span:       &commonv1.Span{DocId: dx.DocID, Start: int32(f.Start), End: int32(f.End), Quote: f.Quote},
-			Confidence: f.Confidence}
+			Confidence: f.Confidence, AssertionStatus: cmp.Or(f.Status, "asserted")}
 		if f.ValidFrom != "" || f.ValidTo != "" {
 			t.Validity = &commonv1.Validity{From: bitemporal.Stamp(f.ValidFrom), To: bitemporal.Stamp(f.ValidTo)}
 		}
@@ -1473,6 +1485,8 @@ type Service struct {
 	Read docs.Reader
 	Gen  llmgateway.Generator
 	Docs Docs // in place of Read, for tests
+	// Unstored reads a text in a format as the document store would, and stores nothing.
+	Unstored func(ctx context.Context, id, text, format string) (*documents.Document, []documents.Passage, error)
 	// Meaning, when set, gives the embedding model that finds similar examples and properties for a text.
 	Meaning Meaning
 	// Gone, when set, is told of deleted documents after what was derived from them is settled, so that others who

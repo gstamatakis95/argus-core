@@ -18,7 +18,7 @@
 <p>Agents have the tool <code>sparql</code>.</p>
 
 <h2 id="how-two-things-are-connected">How two things are connected</h2>
-<p>The call <code>KnowledgeService/FindPaths</code> finds the shortest chains of facts between two entities, <code>a</code> and <code>b</code>, each step with its quote. It looks 4 steps far and gives 3 chains, unless you set <code>max_hops</code> (up to 6) or <code>limit</code> (up to 10). Agents call it <code>find_paths</code>.</p>
+<p>The call <code>KnowledgeService/FindPaths</code> finds the shortest chains of facts between two entities, <code>a</code> and <code>b</code>, each step with its quote and its <code>assertion_status</code>. A step can be one that a source denies or only considers, so read that before you call two things connected. It looks 4 steps far and gives 3 chains, unless you set <code>max_hops</code> (up to 6) or <code>limit</code> (up to 10). Agents call it <code>find_paths</code>.</p>
 
 <h2 id="lists-as-files">Lists as files</h2>
 <p><strong>Export</strong> on the screens Entities and Facts saves what the filters show, as CSV for a spreadsheet or as JSON Lines for a program. Each row has its review status, and each fact its quote and source. The glossary comes as Markdown too.</p>

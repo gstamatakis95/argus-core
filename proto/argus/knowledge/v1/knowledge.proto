@@ -109,11 +109,14 @@ message Fact {
   argus.common.v1.Provenance provenance = 7;
   argus.common.v1.ReviewStatus review = 8;
   string status = 9;  // committed, proposed, retracted
-  bool negated = 10;
+  // How the source puts it: asserted, negated, hypothetical (it might be so) or requested (somebody asked for it). Only
+  // an asserted fact is true. Empty in WriteFacts is asserted.
+  string assertion_status = 17;
   bool locked = 11;
   google.protobuf.Timestamp recorded_at = 12;
   google.protobuf.Timestamp retracted_at = 13;
   string supersedes = 14;
+  reserved 10;
 }
 
 message WriteFactsRequest {
@@ -342,6 +345,9 @@ message FoundFact {
   // The day this became true, such as 2026-03-31. Leave it out when the document does not say.
   string valid_from = 8;
   string valid_to = 9;  // the day this stopped being true
-  bool negated = 10;  // true when the document says that this is not so
+  // How the document puts it: asserted, negated (it says that this is not so), hypothetical (it might be so) or
+  // requested (somebody asks for it). Empty is asserted.
+  string assertion_status = 12;
+  reserved 10;
   double confidence = 11;  // how sure you are that the quote says this, between 0 and 1
 }

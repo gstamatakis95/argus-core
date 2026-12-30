@@ -176,7 +176,7 @@ function Strip({ tl, hot, setHot }) {
         ${l.bars.map(b => {
           const x1 = x(ms(b.valid_from) ?? lo), x2 = x(Math.min(ms(b.valid_to) ?? hi, hi)), bw = Math.max(3, x2 - x1 - 1), by = ry + b._k * row, room = Math.floor((bw - 8) / 6.4)
           return html`<g class="ak-bar ${b.cited ? "cited" : ""} ${b.stance !== "asserted" ? "neg" : ""} ${b.valid_to ? "" : "open"}">
-            <title>${b.stance === "negated" ? "Denied: " : ""}${b.value}, ${span(b)}</title>
+            <title>${b.stance === "negated" ? "Denied: " : b.stance && b.stance !== "asserted" ? `Only ${b.stance}: ` : ""}${b.value}, ${span(b)}</title>
             <rect x=${x1} y=${by + 2} width=${bw} height=${row - 6} rx="3"/>
             ${room >= 3 && html`<text x=${x1 + 5} y=${by + 15}>${b.value.length > room ? b.value.slice(0, room - 1) + "…" : b.value}</text>`}</g>`
         })}</g>`)}

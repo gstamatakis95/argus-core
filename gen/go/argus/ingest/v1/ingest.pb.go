@@ -661,8 +661,10 @@ func (x *ParseResponse) GetWarnings() []string {
 
 // A document as text. With a format (text, which may be Markdown, transcript_text, transcript_json, vtt, srt,
 // confluence_storage or json, which is one record) content is parsed. It may be JSON itself, though only a text keeps
-// the order of the fields. Without a format content is kept as it is, with the kind and the blocks given. ref is the
-// caller's own stable id of the source, and the same ref again is a new revision. Either way PII is redacted.
+// the order of the fields. Without a format, content with blocks is kept as it is, with the kind and the blocks given,
+// and content without blocks is read as transcript_text when kind is a transcript, as text when it is a text, and as
+// the JSON it is otherwise. ref is the caller's own stable id of the source, and the same ref again is a new revision.
+// Either way PII is redacted.
 type PutDocumentRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
