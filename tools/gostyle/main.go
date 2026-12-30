@@ -1,8 +1,8 @@
 // Command gostyle enforces the house rules golangci-lint cannot: every Go file starts with a comment, every function
 // and method has a doc comment, no comment sits inside a function body, and no line is longer than 120 characters. It
 // also refuses LISTEN/NOTIFY and triggers in any file with SQL, prompts in Go code, domains that give their errors a
-// code by themselves, and features without telemetry. Generated code (gen/) is skipped. It prints one line per problem and exits 1 when there are
-// any.
+// code by themselves, and features without telemetry. Generated code (gen/) is skipped. It prints one line per problem
+// and exits 1 when there are any.
 package main
 
 import (
