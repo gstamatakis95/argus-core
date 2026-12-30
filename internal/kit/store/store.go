@@ -222,6 +222,14 @@ func WithView(ctx context.Context, p bitemporal.Point) context.Context {
 	return context.WithValue(ctx, viewKey{}, &view{point: p, logs: map[logKey]readLog{}})
 }
 
+// At is WithView for a call that may name a point. One that names none keeps the view of the context.
+func At(ctx context.Context, p bitemporal.Point) context.Context {
+	if p.IsNow() {
+		return ctx
+	}
+	return WithView(ctx, p)
+}
+
 // Live returns a context in which reads see what holds and is known now, whatever point it viewed before.
 func Live(ctx context.Context) context.Context {
 	return WithView(ctx, bitemporal.Point{})

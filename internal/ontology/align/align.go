@@ -34,7 +34,6 @@ import (
 
 	alignv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/align/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/align/v1/alignv1connect"
-	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
@@ -371,8 +370,8 @@ func Vocabularies() (*Registry, error) {
 	return regCache, nil
 }
 
-// The access actions of AlignService: reads are ontology.read. Refreshing, deciding and bulk accepting are
-// schema-level decisions, ontology.edit (the steward role).
+// The access actions of AlignService: reads are ontology.read, the rest are schema-level decisions, ontology.edit (the
+// steward role).
 
 // init registers the actions of the service's procedures.
 func init() {
@@ -383,6 +382,9 @@ func init() {
 		alignv1connect.AlignServiceGetTermProcedure:          r,
 		alignv1connect.AlignServiceListVocabulariesProcedure: r,
 		alignv1connect.AlignServiceMappingsProcedure:         r,
+		alignv1connect.AlignServiceHistoryProcedure:          r,
+		alignv1connect.AlignServiceOffersProcedure:           r,
+		alignv1connect.AlignServiceTakeProcedure:             e,
 		alignv1connect.AlignServiceRefreshProcedure:          e,
 		alignv1connect.AlignServiceDecideProcedure:           e,
 		alignv1connect.AlignServiceBulkAcceptProcedure:       e,
@@ -714,154 +716,50 @@ func (x Offer) op(ctx context.Context, o *registry.Ontology, classID string, t T
 		"domain": classID, "range": holds, "cardinality": "many", "definition": x.Comment}
 }
 
-// Conversions from the domain's values to AlignService messages.
-
-// i32 narrows a count for a message.
-func i32(n int) int32 {
-	return int32(n)
+// Refused is an op that the ontology refused, and why.
+type Refused struct {
+	Op    registry.Op `json:"op"`
+	Error string      `json:"error"`
 }
 
-// vocabMsg converts vocabulary metadata.
-func vocabMsg(m VocabMeta) *alignv1.Vocabulary {
-	return &alignv1.Vocabulary{Id: m.ID, Name: m.Name, Version: m.Version, License: m.License,
-		Homepage: m.Homepage, About: m.About, Classes: i32(m.Classes), Properties: i32(m.Properties)}
+// Taken is what taking terms over did.
+type Taken struct {
+	ChangesetID string     `json:"changeset_id"`
+	Added       []BulkItem `json:"added"`
+	Matched     []BulkItem `json:"matched"`
+	Failed      []Refused  `json:"failed"`
 }
 
-// termMsg converts a term.
-func termMsg(t TermBrief) *alignv1.Term {
-	return &alignv1.Term{Id: t.ID, Iri: t.IRI, Vocab: t.Vocab, Kind: t.Kind, Label: t.Label, Comment: t.Comment}
-}
-
-// slotTermMsg converts a row of a slot, nil stays nil.
-func slotTermMsg(t *SlotTerm) *alignv1.SlotTerm {
-	if t == nil {
-		return nil
+// take adds terms to the ontology and accepts their matches.
+func (a *Aligner) take(ctx context.Context, edits Edits, id, vocab, by string, picks []Take) (*Taken, error) {
+	plan, err := a.Taking(ctx, id, vocab, by, picks)
+	if err != nil {
+		return nil, err
 	}
-	sig := map[string]float64{}
-	for k, v := range t.Signals {
-		if f, ok := v.(float64); ok {
-			sig[k] = f
+	out, added := &Taken{}, []string{}
+	if len(plan.Ops) > 0 {
+		out.ChangesetID, added, out.Failed, err = edits.Edit(ctx, plan.Ops, by, "taken over from "+vocab)
+		if err != nil {
+			return nil, err
 		}
 	}
-	return &alignv1.SlotTerm{Row: t.Row, Term: t.Term, Iri: t.IRI, Label: t.Label, Comment: t.Comment,
-		Vocab: t.Vocab, Relation: t.Relation, Confidence: t.Confidence, Status: t.Status, Origin: t.Origin,
-		Why: t.Why, Signals: sig, DecidedBy: t.DecidedBy, DecidedAt: t.DecidedAt, Note: t.Note}
-}
-
-// slotTermsMsg converts rows of a slot.
-func slotTermsMsg(ts []SlotTerm) []*alignv1.SlotTerm {
-	out := make([]*alignv1.SlotTerm, len(ts))
-	for i := range ts {
-		out[i] = slotTermMsg(&ts[i])
-	}
-	return out
-}
-
-// slotMsg converts a slot.
-func slotMsg(s *Slot) *alignv1.Slot {
-	out := &alignv1.Slot{State: s.State, Accepted: slotTermMsg(s.Accepted), Suggestion: slotTermMsg(s.Suggestion),
-		Alternatives: slotTermsMsg(s.Alternatives), Rejected: slotTermsMsg(s.Rejected)}
-	if s.NoMatch != nil {
-		out.NoMatch = &alignv1.NoMatch{By: s.NoMatch.By, At: s.NoMatch.At, Note: s.NoMatch.Note}
-	}
-	return out
-}
-
-// refMsg converts a reference, nil stays nil.
-func refMsg(r *ref) *alignv1.Ref {
-	if r == nil {
-		return nil
-	}
-	return &alignv1.Ref{Id: r.ID, Label: r.Label}
-}
-
-// baseMsg converts what classes and properties share.
-func baseMsg(e ElementView) *alignv1.Element {
-	out := &alignv1.Element{Id: e.ID, Kind: e.Kind, Label: e.Label, Definition: e.Definition, Aliases: e.Aliases,
-		Locked: e.Locked, Review: e.Review, Unmatched: e.Unmatched, Slots: map[string]*alignv1.Slot{}}
-	for _, k := range e.Slots.Order {
-		out.Slots[k] = slotMsg(e.Slots.ByID[k])
-	}
-	return out
-}
-
-// elementMsg converts a class or property view.
-func elementMsg(el any) *alignv1.Element {
-	switch e := el.(type) {
-	case classView:
-		out := baseMsg(e.ElementView)
-		out.Parent, out.Depth = refMsg(e.Parent), i32(e.Depth)
-		return out
-	case propertyView:
-		out := baseMsg(e.ElementView)
-		out.Domain, out.Range, out.Pkind = refMsg(e.Domain), refMsg(e.Range), e.PKind
-		return out
-	}
-	return nil
-}
-
-// stateMsg converts the state of the last matching run, nil stays nil.
-func stateMsg(s *State) *alignv1.State {
-	if s == nil {
-		return nil
-	}
-	return &alignv1.State{At: s.At, OntologyVersion: s.OntologyVersion, Embedder: s.Embedder,
-		Suggestions: i32(s.Suggestions), Vocabularies: s.Vocabularies}
-}
-
-// viewMsg converts the Standards screen.
-func viewMsg(v *View) *alignv1.ViewResponse {
-	out := &alignv1.ViewResponse{State: stateMsg(v.State), Stale: i32(v.Stale), SuggestAt: v.SuggestAt,
-		Counts: map[string]*alignv1.Counts{}}
-	for _, m := range v.Vocabularies {
-		out.Vocabularies = append(out.Vocabularies, vocabMsg(m))
-	}
-	for _, e := range v.Elements {
-		out.Elements = append(out.Elements, elementMsg(e))
-	}
-	for vid, c := range v.Counts {
-		cs := &alignv1.Counts{States: map[string]int32{}}
-		for k, n := range c {
-			cs.States[k] = i32(n)
+	for _, m := range plan.Matches {
+		planned := slices.ContainsFunc(plan.Ops, func(op registry.Op) bool { return op["id"] == m.ElementID })
+		isNew := slices.Contains(added, m.ElementID)
+		if planned && !isNew {
+			continue
 		}
-		out.Counts[vid] = cs
+		if _, err := a.Decide(ctx, m); err != nil {
+			return nil, err
+		}
+		item := BulkItem{Element: m.ElementID, Term: m.Term}
+		if isNew {
+			out.Added = append(out.Added, item)
+		} else {
+			out.Matched = append(out.Matched, item)
+		}
 	}
-	for _, r := range v.Relations {
-		out.Relations = append(out.Relations, &alignv1.Relation{Id: r.ID, Help: r.Help})
-	}
-	return out
-}
-
-// refsMsg converts term references.
-func refsMsg(rs []TermRef) []*alignv1.TermRef {
-	out := make([]*alignv1.TermRef, len(rs))
-	for i, r := range rs {
-		out[i] = &alignv1.TermRef{Id: r.ID, Label: r.Label}
-	}
-	return out
-}
-
-// optI32 converts an optional count.
-func optI32(n *int) *int32 {
-	if n == nil {
-		return nil
-	}
-	v := i32(*n)
-	return &v
-}
-
-// termDetailMsg converts a term lookup.
-func termDetailMsg(d *TermDetail) *alignv1.GetTermResponse {
-	out := &alignv1.GetTermResponse{Term: termMsg(d.TermBrief), Path: refsMsg(d.Path), Parents: refsMsg(d.Parents),
-		VocabName: d.VocabName, MoreProperties: optI32(d.MoreProperties),
-		InheritedProperties: optI32(d.InheritedProperties), Children: optI32(d.Children)}
-	if d.Properties != nil {
-		out.Properties = refsMsg(*d.Properties)
-	}
-	if d.Domains != nil {
-		out.Domains, out.Ranges = refsMsg(*d.Domains), refsMsg(*d.Ranges)
-	}
-	return out
+	return out, nil
 }
 
 // People's decisions on slots (accept, reject, no_match, reset, note), the bulk accept of strong suggestions, and the
@@ -2137,20 +2035,25 @@ func (e *Extras) ExportData(ctx context.Context, o *registry.Ontology, format, m
 	return jsonldContext(o, rows, rdf.ONT)
 }
 
-// The AlignService handler: every call is bound to the caller's scope. Unknown elements and terms are not found,
-// refused decisions are invalid arguments, and writes under a time-travel view fail a precondition.
+// The AlignService handler. Unknown elements and terms are not found, refused decisions are invalid arguments, and
+// writes under a time-travel view fail a precondition.
+
+// Edits changes the ontology for Take, together with the matches of what it added.
+type Edits interface {
+	// Together keeps all that fn writes, or nothing when it fails.
+	Together(ctx context.Context, fn func(ctx context.Context) error) error
+	// Edit applies ops and names the change set, the elements that were added and the ops that were refused.
+	Edit(ctx context.Context, ops []registry.Op, by, why string) (changeset string, added []string, failed []Refused,
+		err error)
+}
 
 // Service implements AlignService over an aligner.
 type Service struct {
-	Al *Aligner
+	Al    *Aligner
+	Edits Edits
 }
 
 var _ alignv1connect.AlignServiceHandler = (*Service)(nil)
-
-// NewService makes the handler.
-func NewService(al *Aligner) *Service {
-	return &Service{Al: al}
-}
 
 // Mount returns the service's route for rpc.Server.
 func (s *Service) Mount() rpc.Mount {
@@ -2159,86 +2062,65 @@ func (s *Service) Mount() rpc.Mount {
 	}
 }
 
-// bind binds the aligner to the scope of a request. The returned context carries that scope.
-func (s *Service) bind(ctx context.Context, sc *commonv1.Scope) (*Aligner, context.Context, error) {
-	cur, err := rpc.ScopeOf(ctx, sc)
-	if err != nil {
-		return nil, ctx, err
-	}
-	a, err := s.Al.For(ctx, cur)
-	return a, scope.With(ctx, cur), err
+// in is the aligner of the scope of a call.
+func (s *Service) in(ctx context.Context) (*Aligner, error) {
+	return s.Al.For(ctx, scope.Of(ctx))
 }
 
 // reviewer is the reviewer of a request, "reviewer" when unset.
 func reviewer(r string) string {
-	return orStr(r, "reviewer")
+	return cmp.Or(r, "reviewer")
 }
 
 // View returns every class and property with its slots.
 func (s *Service) View(ctx context.Context, req *connect.Request[alignv1.ViewRequest]) (
 	*connect.Response[alignv1.ViewResponse], error) {
-	a, ctx, err := s.bind(ctx, req.Msg.GetScope())
+	a, err := s.in(ctx)
 	if err != nil {
 		return nil, err
 	}
-	v, err := a.View(store.WithView(ctx, registry.Point(req.Msg.GetAt())))
-	if err != nil {
-		return nil, err
-	}
-	return connect.NewResponse(viewMsg(v)), nil
+	v, err := a.View(store.At(ctx, registry.Point(req.Msg.GetAt())))
+	return rpc.As[alignv1.ViewResponse](v, err)
 }
 
 // Refresh runs the matcher again. Decided rows are kept.
 func (s *Service) Refresh(ctx context.Context, req *connect.Request[alignv1.RefreshRequest]) (
 	*connect.Response[alignv1.RefreshResponse], error) {
-	a, ctx, err := s.bind(ctx, req.Msg.GetScope())
+	a, err := s.in(ctx)
 	if err != nil {
 		return nil, err
 	}
 	st, err := a.Refresh(ctx, reviewer(req.Msg.GetReviewer()))
-	if err != nil {
-		return nil, err
-	}
-	return connect.NewResponse(&alignv1.RefreshResponse{State: stateMsg(st)}), nil
+	return rpc.As[alignv1.RefreshResponse](map[string]any{"state": st}, err)
 }
 
 // Decide applies one person's decision on a slot.
 func (s *Service) Decide(ctx context.Context, req *connect.Request[alignv1.DecideRequest]) (
 	*connect.Response[alignv1.DecideResponse], error) {
 	m := req.Msg
-	a, ctx, err := s.bind(ctx, m.GetScope())
+	a, err := s.in(ctx)
 	if err != nil {
 		return nil, err
 	}
 	d, err := a.Decide(ctx, Decision{ElementID: m.GetId(), Vocab: m.GetVocab(), Action: m.GetAction(),
 		Term: m.GetTerm(), Relation: m.GetRelation(), By: reviewer(m.GetReviewer()), Note: m.GetNote()})
-	if err != nil {
-		return nil, err
-	}
-	return connect.NewResponse(&alignv1.DecideResponse{State: d.State, Term: d.Term, Relation: d.Relation}), nil
+	return rpc.As[alignv1.DecideResponse](d, err)
 }
 
 // BulkAccept accepts every strong undecided suggestion.
 func (s *Service) BulkAccept(ctx context.Context, req *connect.Request[alignv1.BulkAcceptRequest]) (
 	*connect.Response[alignv1.BulkAcceptResponse], error) {
 	m := req.Msg
-	a, ctx, err := s.bind(ctx, m.GetScope())
+	a, err := s.in(ctx)
 	if err != nil {
 		return nil, err
 	}
-	minConf := 0.9
+	sure := 0.9
 	if m.MinConfidence != nil {
-		minConf = m.GetMinConfidence()
+		sure = m.GetMinConfidence()
 	}
-	b, err := a.BulkAccept(ctx, minConf, m.GetVocab(), m.GetKind(), reviewer(m.GetReviewer()))
-	if err != nil {
-		return nil, err
-	}
-	out := &alignv1.BulkAcceptResponse{Accepted: i32(b.Accepted)}
-	for _, it := range b.Items {
-		out.Items = append(out.Items, &alignv1.BulkItem{Element: it.Element, Term: it.Term})
-	}
-	return connect.NewResponse(out), nil
+	b, err := a.BulkAccept(ctx, sure, m.GetVocab(), m.GetKind(), reviewer(m.GetReviewer()))
+	return rpc.As[alignv1.BulkAcceptResponse](b, err)
 }
 
 // SearchTerms finds standard terms by name or by words of their definition.
@@ -2249,15 +2131,15 @@ func (s *Service) SearchTerms(_ context.Context, req *connect.Request[alignv1.Se
 	if err != nil {
 		return nil, err
 	}
-	limit := int(m.GetLimit())
-	if m.GetLimit() <= 0 {
-		limit = 12
+	limit := 12
+	if m.GetLimit() > 0 {
+		limit = min(int(m.GetLimit()), 40)
 	}
-	out := &alignv1.SearchTermsResponse{}
-	for _, t := range ix.SearchTerms(m.GetQ(), m.GetKind(), m.GetVocab(), min(limit, 40)) {
-		out.Terms = append(out.Terms, termMsg(t.Brief()))
+	out := []TermBrief{}
+	for _, t := range ix.SearchTerms(m.GetQ(), m.GetKind(), m.GetVocab(), limit) {
+		out = append(out, t.Brief())
 	}
-	return connect.NewResponse(out), nil
+	return rpc.As[alignv1.SearchTermsResponse](map[string]any{"terms": out}, nil)
 }
 
 // GetTerm returns one standard term with where it sits.
@@ -2268,10 +2150,7 @@ func (s *Service) GetTerm(_ context.Context, req *connect.Request[alignv1.GetTer
 		return nil, err
 	}
 	d, err := TermInfo(reg, req.Msg.GetId())
-	if err != nil {
-		return nil, err
-	}
-	return connect.NewResponse(termDetailMsg(d)), nil
+	return rpc.As[alignv1.GetTermResponse](d, err)
 }
 
 // ListVocabularies lists every known vocabulary.
@@ -2281,17 +2160,17 @@ func (s *Service) ListVocabularies(context.Context, *connect.Request[alignv1.Lis
 	if err != nil {
 		return nil, err
 	}
-	out := &alignv1.ListVocabulariesResponse{}
+	out := []VocabMeta{}
 	for _, v := range reg.List() {
-		out.Vocabularies = append(out.Vocabularies, vocabMsg(v.Meta()))
+		out = append(out, v.Meta())
 	}
-	return connect.NewResponse(out), nil
+	return rpc.As[alignv1.ListVocabulariesResponse](map[string]any{"vocabularies": out}, nil)
 }
 
 // Mappings returns the rows an export carries.
 func (s *Service) Mappings(ctx context.Context, req *connect.Request[alignv1.MappingsRequest]) (
 	*connect.Response[alignv1.MappingsResponse], error) {
-	a, ctx, err := s.bind(ctx, req.Msg.GetScope())
+	a, err := s.in(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -2299,16 +2178,59 @@ func (s *Service) Mappings(ctx context.Context, req *connect.Request[alignv1.Map
 	if req.Msg.GetMappings() == "all" {
 		statuses = append(statuses, "suggested")
 	}
-	rows, err := a.Mappings(store.WithView(ctx, registry.Point(req.Msg.GetAt())), statuses...)
+	rows, err := a.Mappings(store.At(ctx, registry.Point(req.Msg.GetAt())), statuses...)
+	return rpc.As[alignv1.MappingsResponse](map[string]any{"mappings": rows}, err)
+}
+
+// History returns the decisions about the match of an element.
+func (s *Service) History(ctx context.Context, req *connect.Request[alignv1.HistoryRequest]) (
+	*connect.Response[alignv1.HistoryResponse], error) {
+	if req.Msg.GetId() == "" {
+		return nil, fault.Invalid("id is required")
+	}
+	a, err := s.in(ctx)
 	if err != nil {
 		return nil, err
 	}
-	out := &alignv1.MappingsResponse{}
-	for _, r := range rows {
-		out.Mappings = append(out.Mappings, &alignv1.Mapping{ElementId: r.ElementID, ElementKind: r.ElementKind,
-			Term: slotTermMsg(&r.SlotTerm)})
+	es, err := a.History(ctx, req.Msg.GetId(), req.Msg.GetVocab())
+	return rpc.As[alignv1.HistoryResponse](map[string]any{"events": es}, err)
+}
+
+// Offers returns what the matched standard class has for one of ours.
+func (s *Service) Offers(ctx context.Context, req *connect.Request[alignv1.OffersRequest]) (
+	*connect.Response[alignv1.OffersResponse], error) {
+	if req.Msg.GetId() == "" || req.Msg.GetVocab() == "" {
+		return nil, fault.Invalid("id and vocab are required")
 	}
-	return connect.NewResponse(out), nil
+	a, err := s.in(ctx)
+	if err != nil {
+		return nil, err
+	}
+	x, err := a.Offers(ctx, req.Msg.GetId(), req.Msg.GetVocab())
+	return rpc.As[alignv1.OffersResponse](x, err)
+}
+
+// Take adds what was picked from the offers to the ontology as one change, each matched to the term it comes from.
+func (s *Service) Take(ctx context.Context, req *connect.Request[alignv1.TakeRequest]) (
+	*connect.Response[alignv1.TakeResponse], error) {
+	m := req.Msg
+	if m.GetId() == "" || m.GetVocab() == "" || len(m.GetTerms()) == 0 {
+		return nil, fault.Invalid("id, vocab and terms are required")
+	}
+	a, err := s.in(ctx)
+	if err != nil {
+		return nil, err
+	}
+	picks := make([]Take, len(m.GetTerms()))
+	for i, t := range m.GetTerms() {
+		picks[i] = Take{Term: t.GetTerm(), Label: t.GetLabel(), Range: t.GetRange()}
+	}
+	var out *Taken
+	err = s.Edits.Together(ctx, func(ctx context.Context) error {
+		out, err = a.take(ctx, s.Edits, m.GetId(), m.GetVocab(), reviewer(m.GetReviewer()), picks)
+		return err
+	})
+	return rpc.As[alignv1.TakeResponse](out, err)
 }
 
 // What people decided on one class or property over time, read from the versions of its rows. What the matcher did is
@@ -3967,15 +3889,20 @@ type RelationView struct {
 	Help string `json:"help"`
 }
 
+// Counts are how many elements are in each state.
+type Counts struct {
+	States map[string]int `json:"states"`
+}
+
 // View is the Standards screen: every element with its slots, and the counts per vocabulary and state.
 type View struct {
-	Vocabularies []VocabMeta               `json:"vocabularies"`
-	Elements     []any                     `json:"elements"`
-	Counts       map[string]map[string]int `json:"counts"`
-	State        *State                    `json:"state"`
-	Stale        int                       `json:"stale"`
-	SuggestAt    float64                   `json:"suggest_at"`
-	Relations    []RelationView            `json:"relations"`
+	Vocabularies []VocabMeta       `json:"vocabularies"`
+	Elements     []any             `json:"elements"`
+	Counts       map[string]Counts `json:"counts"`
+	State        *State            `json:"state"`
+	Stale        int               `json:"stale"`
+	SuggestAt    float64           `json:"suggest_at"`
+	Relations    []RelationView    `json:"relations"`
 }
 
 // refOf names a class of the ontology, nil when it is not one.
@@ -4053,10 +3980,10 @@ func (a *Aligner) View(ctx context.Context) (*View, error) {
 		known = basic.SetOf(st.Elements)
 		st.Elements = nil
 	}
-	v := &View{Elements: []any{}, Counts: map[string]map[string]int{}, State: st, SuggestAt: suggestAt}
+	v := &View{Elements: []any{}, Counts: map[string]Counts{}, State: st, SuggestAt: suggestAt}
 	for _, voc := range reg.List() {
 		v.Vocabularies = append(v.Vocabularies, voc.Meta())
-		v.Counts[voc.ID] = map[string]int{}
+		v.Counts[voc.ID] = Counts{States: map[string]int{}}
 	}
 	for _, el := range elements(o) {
 		_, _, id := elementInfo(el)
@@ -4065,7 +3992,7 @@ func (a *Aligner) View(ctx context.Context) (*View, error) {
 			v.Stale++
 		}
 		for _, vid := range reg.Order {
-			v.Counts[vid][slots[id].ByID[vid].State]++
+			v.Counts[vid].States[slots[id].ByID[vid].State]++
 		}
 	}
 	for _, r := range relations {

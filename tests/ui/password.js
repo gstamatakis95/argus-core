@@ -6,6 +6,7 @@
 //
 // Needs Node 18+ and Playwright.
 const { chromium } = require("playwright")
+const { address } = require("./lib/calls.js")
 const fs = require("fs")
 
 const base = process.argv[2] || "http://127.0.0.1:8766"
@@ -101,7 +102,7 @@ async function main() {
   await admin.fill(".modal input[name=password]", "third")
   await admin.click(".modal .btn.primary")
   await admin.waitForSelector(".modal", { state: "detached" })
-  check("a new password signs her out", await ann.evaluate(() => fetch("/ui/graph").then(r => r.status)) === 401)
+  check("a new password signs her out", await ann.evaluate(at => fetch(at, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }).then(r => r.status), address("OntologyService/GetGraph")) === 401)
 
   // ---- a name that another site may own ----
   const other = await person(browser, foreign)

@@ -1,5 +1,5 @@
 // The agent tools that read across domains: the ontology, one entity, the review queue, the numbers of the service and
-// SPARQL. Each answers with what the matching route serves, cut to what an agent needs. They only read: what an agent
+// SPARQL. Each answers with what the matching call serves, cut to what an agent needs. They only read: what an agent
 // wants to change goes through the tools of internal/knowledge/review. Names, descriptions and input schemas are in
 // agenttools.json.
 
@@ -10,15 +10,15 @@ import (
 	_ "embed"
 	"encoding/json"
 	"errors"
-	"net/http"
-	"net/url"
 	"slices"
-	"strconv"
 
+	reviewv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/review/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rdf"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/tool"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 )
 
 // How much an agent reads at once.
@@ -33,12 +33,12 @@ var agentToolsJSON []byte
 
 var _ tool.Set = graphTools{}
 
-// Tools are the agent tools that answer with what the routes serve, for core.Domains.Views.
+// Tools are the agent tools that answer with what the calls serve, for core.Domains.Views.
 func (g *API) Tools() tool.Set {
 	return graphTools{g}
 }
 
-// graphTools offers what the routes serve to agents.
+// graphTools offers what the calls serve to agents.
 type graphTools struct{ g *API }
 
 // graphArgs are the arguments of every tool here. Each tool reads its own.
@@ -79,32 +79,27 @@ func (t graphTools) Call(ctx context.Context, name string, raw []byte) (any, err
 		ctx = store.WithView(ctx, p)
 	}
 	out, err := run(ctx, in)
-	var he *httpError
-	if errors.As(err, &he) && he.status < http.StatusInternalServerError {
-		return map[string]any{"error": he.msg}, nil
-	}
 	if errors.Is(err, fault.ErrInvalid) {
 		return map[string]any{"error": rdf.QueryMessage(err, 400)}, nil
+	}
+	if fault.KindOf(err) != nil {
+		return map[string]any{"error": err.Error()}, nil
 	}
 	return out, err
 }
 
-// read answers a GET route in process and reads its JSON into v.
-func read(ctx context.Context, route func(*call) (any, error), id string, query url.Values, v any) error {
-	r, err := http.NewRequestWithContext(ctx, http.MethodGet, "/?"+query.Encode(), nil)
-	if err != nil {
-		return err
+// read reads the JSON of what a call answers into v.
+func read(answer any, err error) func(v any) error {
+	return func(v any) error {
+		if err != nil {
+			return err
+		}
+		b, err := json.Marshal(answer)
+		if err != nil {
+			return err
+		}
+		return json.Unmarshal(b, v)
 	}
-	r.SetPathValue("id", id)
-	out, err := route(&call{ctx: ctx, r: r})
-	if err != nil {
-		return err
-	}
-	b, err := json.Marshal(out)
-	if err != nil {
-		return err
-	}
-	return json.Unmarshal(b, v)
 }
 
 // only copies the named keys of an object.
@@ -122,7 +117,7 @@ func (t graphTools) ontology(ctx context.Context, in graphArgs) (any, error) {
 		Version             any
 		Classes, Properties []map[string]any
 	}
-	if err := read(ctx, t.g.getOntology, "", url.Values{"version": {in.Version}}, &v); err != nil {
+	if err := read(t.g.OntologyView(ctx, in.Version))(&v); err != nil {
 		return nil, err
 	}
 	labels := map[any]any{}
@@ -155,7 +150,7 @@ func (t graphTools) ontology(ctx context.Context, in graphArgs) (any, error) {
 	return map[string]any{"version": v.Version, "classes": classes, "properties": props}, nil
 }
 
-// entityDoc is what the entity tool reads of GET /entities/{id}.
+// entityDoc is what the entity tool reads of an entity with its facts.
 type entityDoc struct {
 	ID, Name, Class, Review any
 	Summary                 *struct {
@@ -171,10 +166,48 @@ type entityDoc struct {
 	Assertions []map[string]any
 }
 
+// entityWithFacts is an entity with its facts, their evidence and its summary.
+func (g *API) entityWithFacts(ctx context.Context, eid string) (store.Row, error) {
+	w, err := g.load(ctx)
+	if err != nil {
+		return nil, err
+	}
+	e, err := w.k.Entity(ctx, eid)
+	if err != nil {
+		return nil, err
+	}
+	if e == nil {
+		return nil, fault.NotFound("no such entity")
+	}
+	id := store.Str(e, "id")
+	facts, err := w.rows(knowledge.Assertions, expr.Or(expr.Eq("subject_id", id), expr.Eq("object_id", id)))
+	if err != nil {
+		return nil, err
+	}
+	out, err := w.factsWithEvidence(facts)
+	if err != nil {
+		return nil, err
+	}
+	for _, v := range out {
+		pid := store.Str(v, "property_id")
+		v["property"], v["subject"], v["object"] = pid, w.entName(v["subject_id"]), w.entName(v["object_id"])
+		if p, ok := w.o.Properties[pid]; ok {
+			v["property"] = p.Label
+		}
+	}
+	v := withScope(ctx, e)
+	v["review"], v["class"], v["assertions"] = w.tagOf(e), w.className(store.Str(e, "class_id")), out
+	sum, err := w.k.NewSummaries(ctx, nil).Get(ctx, id)
+	if sum != nil {
+		v["summary"] = sum
+	}
+	return v, err
+}
+
 // entity is one entity: its summary with the quotes behind each sentence, then its facts with theirs.
 func (t graphTools) entity(ctx context.Context, in graphArgs) (any, error) {
 	var e entityDoc
-	if err := read(ctx, t.g.entityView, in.EntityID, nil, &e); err != nil {
+	if err := read(t.g.entityWithFacts(ctx, in.EntityID))(&e); err != nil {
 		return nil, err
 	}
 	facts := []any{}
@@ -230,7 +263,7 @@ func (t graphTools) queue(ctx context.Context, in graphArgs) (any, error) {
 		limit = min(max(*in.Limit, 0), toolRows)
 	}
 	var rows []map[string]any
-	if err := read(ctx, t.g.reviewItems, "", url.Values{"limit": {strconv.Itoa(limit)}}, &rows); err != nil {
+	if err := read(t.g.listItems(ctx, &reviewv1.ListItemsRequest{Limit: int32(limit)}))(&rows); err != nil {
 		return nil, err
 	}
 	out := []any{}
@@ -243,7 +276,7 @@ func (t graphTools) queue(ctx context.Context, in graphArgs) (any, error) {
 // metrics is the counts of the service.
 func (t graphTools) metrics(ctx context.Context, _ graphArgs) (any, error) {
 	var out map[string]any
-	if err := read(ctx, t.g.metricsRoute, "", nil, &out); err != nil {
+	if err := read(t.g.getMetrics(ctx, nil))(&out); err != nil {
 		return nil, err
 	}
 	return out, nil

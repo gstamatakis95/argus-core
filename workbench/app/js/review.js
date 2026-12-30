@@ -1,7 +1,7 @@
 // Review: what is worth a look, the best first, what does not fit together, and the schema changes the agents made.
 // Nothing here blocks anything. It is a to-do list, not a gate.
 import { PairRow } from "./merge.js"
-import { named, html, useState, api, act, reviewer, useData, Loading, Pager, Status, Conf, Quote, ClassSelect, href, go, plural, when, Empty, setStatus, factHref, can, mayReview, once } from "./ui.js"
+import { named, html, useState, act, useData, Loading, Pager, Status, Conf, Quote, ClassSelect, href, go, plural, when, Empty, setStatus, factHref, can, mayReview, once, knowledgeCall, ontologyCall, reviewCall, teamCall, rows } from "./ui.js"
 import { PageHead, KeysButton, useCursor, useKeys } from "./parts.js"
 import { FactBody, Triple } from "./facts.js"
 import { DuplicateItem, ContradictionItem } from "./knowledge.js"
@@ -20,7 +20,7 @@ const KIND_HELP = {
   duplicate: "Two entities that may be the same thing under two names. Strong matches are merged on their own. These need a person.",
   contradiction: "A newer fact seems to end an older one, but the agents could not act on it themselves.",
 }
-const decide = (id, action, extra, done) => act(() => api(`/review/items/${id}/decision`, { method: "POST", body: { action, reviewer: reviewer(), ...extra } }), done)
+const decide = (id, action, extra, done) => act(() => reviewCall("DecideItem", { id, action, ...extra }), done)
 
 // The main button of the current card stands out, those of the others do not.
 const CLS = on => `btn sm ${on ? "primary" : ""}`
@@ -56,8 +56,8 @@ const OP_TAG = { applied: "UNREVIEWED", proposed: "UNREVIEWED", accepted: "ACCEP
 const REJECT = { not_relevant: "Not relevant to us", duplicate: "Duplicates something else", wrong_type: "Wrong kind of thing", other: "Another reason" }
 
 function ChangeSet({ id, graph }) {
-  const state = useData(() => api(`/ui/changesets/${id}`), [id])
-  const post = (body, done) => act(() => api(`/changesets/${id}/decisions`, { method: "POST", body: { reviewer: reviewer(), ...body } })
+  const state = useData(() => ontologyCall("GetChange", { id }), [id])
+  const post = (body, done) => act(() => ontologyCall("DecideChange", { id, ...body })
     .then(r => {
       if (r.failed && r.failed.length) throw new Error(r.failed[0].error)
       return r
@@ -96,7 +96,7 @@ function ChangeSet({ id, graph }) {
 }
 
 function ChangeSets({ id, graph }) {
-  const state = useData(() => api("/ui/changesets"), [])
+  const state = useData(() => rows(ontologyCall("ListChanges")), [])
   return html`<${Loading} state=${state}>${list => {
     const sets = list.filter(c => c.kind === "discovery" || c.kind === "curator")
     const cur = id || (sets[0] && sets[0].id)
@@ -117,7 +117,7 @@ function Score({ it }) {
 }
 
 function NextItem({ it, graph, me, on, pick, rowRef }) {
-  const take = () => act(() => api("/ui/team/assign", { method: "POST", body: { items: [{ kind: it.kind, id: it.id }], assignee: me } }), "It is yours")
+  const take = () => act(() => teamCall("Assign", { items: [{ kind: it.kind, id: it.id }], assignee: me }), "It is yours")
   const thing = it.entity || it.element
   return html`<div class="panel next ${on ? "cur" : ""}" aria-current=${on ? "true" : null} ref=${rowRef} onClick=${pick}>${it.learn ? html`<${ActiveScore} it=${it}/>` : html`<${Score} it=${it}/>`}
     <div class="slim">
@@ -144,7 +144,7 @@ const WHY = {
 function Next({ query, graph }) {
   const t = useTeam()
   const scope = query.scope || "all", kind = query.kind || "", offset = +(query.offset || 0), limit = 15, order = query.order || ""
-  const state = useData(() => api("/ui/team/queue", { params: { scope, kind, offset, limit, order: order || "active" } }), [scope, kind, offset, order, t.me && t.me.name])
+  const state = useData(() => teamCall("ListWork", { whose: scope, kind, offset, limit, order: order || "active" }), [scope, kind, offset, order, t.me && t.me.name])
   const set = patch => go("review", null, { scope, kind, order, ...patch })
   const me = t.me && t.me.member ? t.me.name : ""
   const items = state.data ? state.data.items : [], list = useCursor(items.length, "item"), it = items[list.cur]
@@ -173,8 +173,8 @@ function Next({ query, graph }) {
 
 // ---- conflicts: where the data disagrees with itself ---------------------------------------------------
 function ValueGroup({ g }) {
-  const keep = f => act(() => api("/review/tags/bulk", { method: "POST", body: { items: [{ kind: "fact", id: f.id, review: "ACCEPTED", reviewer: reviewer() },
-    ...g.facts.filter(x => x.id !== f.id).map(x => ({ kind: "fact", id: x.id, review: "REJECTED", reviewer: reviewer() }))] } }), "Kept that one and rejected the rest")
+  const keep = f => act(() => reviewCall("TagMany", { items: [{ kind: "fact", id: f.id, review: "ACCEPTED" },
+    ...g.facts.filter(x => x.id !== f.id).map(x => ({ kind: "fact", id: x.id, review: "REJECTED" }))] }), "Kept that one and rejected the rest")
   return html`<div class="panel body"><div class="row mb1"><a class="name" href=${href("entities", g.subject.id)}>${g.subject.name}</a><span class="dim">${g.property.label}</span><span class="grow"></span><span class="faint small">${g.why}</span></div>
     ${g.facts.map(f => html`<div class="versus"><div class="slim"><${Triple} f=${f}/><div class="row mt1"><${Conf} value=${f.confidence}/><${Marks} kind="fact" id=${f.id} label=${`${g.subject.name}, ${g.property.label}`}/></div>
         ${(f.evidence || []).slice(0, 1).map(ev => html`<${Quote} ev=${ev} factId=${f.id}/>`)}</div>
@@ -198,9 +198,9 @@ function Asks({ asks, total, graph }) {
 }
 
 function Conflicts({ graph }) {
-  const state = useData(() => api("/ui/team/conflicts"), [])
-  const merge = (a, b) => act(() => api("/ui/entities/merge", { method: "POST", body: { target: a.id, sources: [b.id], reviewer: reviewer() } }), `Merged “${b.name}” into “${a.name}”`)
-  const apart = (a, b) => act(() => api("/ui/entities/not-duplicate", { method: "POST", body: { a: a.id, b: b.id, reviewer: reviewer() } }), "Noted. The agents will keep these two apart.")
+  const state = useData(() => teamCall("ListConflicts"), [])
+  const merge = (a, b) => act(() => knowledgeCall("MergeEntities", { target: a.id, sources: [b.id] }), `Merged “${b.name}” into “${a.name}”`)
+  const apart = (a, b) => act(() => knowledgeCall("KeepEntitiesApart", { a: a.id, b: b.id }), "Noted. The agents will keep these two apart.")
   return html`<${Loading} state=${state}>${d => !d.total ? html`<${Empty} title="No conflicts">No value contradicts another, no two entities look like the same thing, and the agents have no questions.<//>` : html`<div class="stack loose">
     ${d.asks.length > 0 && html`<${Asks} asks=${d.asks} total=${d.counts.asks} graph=${graph}/>`}
     ${d.values.length + d.contradictions.length > 0 && html`<section><h2>Facts that cannot all be true <span class="dim num">${d.values.length + d.contradictions.length}</span></h2>

@@ -1,5 +1,5 @@
 // History: every version of the ontology with what changed, and the running log of who did what.
-import { doer, html, useState, api, act, reviewer, useData, useLast, Loading, href, go, plural, when, Empty } from "./ui.js"
+import { doer, html, useState, act, useData, useLast, Loading, href, go, plural, when, Empty, ontologyCall, teamCall, benchCall, rows } from "./ui.js"
 import { PageHead, askFirst } from "./parts.js"
 import { DiffLines } from "./proposals.js"
 import { Person, Avatar, MemberSelect } from "./team.js"
@@ -15,7 +15,7 @@ function show(v, names) {
 }
 
 function Diff({ v, graph }) {
-  const state = useData(() => api("/ontology/diff", { params: { from: v.previous, to: v.version } }), [v.version])
+  const state = useData(() => ontologyCall("CompareVersions", { from: v.previous, to: v.version }), [v.version])
   const names = Object.fromEntries([...graph.classes, ...graph.properties].map(x => [x.id, x.label]))
   const kind = x => ("domain" in x ? "property" : "class")
   const isProp = new Set(graph.properties.map(p => p.id))
@@ -33,8 +33,8 @@ function Diff({ v, graph }) {
 }
 
 function Versions({ id, graph }) {
-  const state = useData(() => api("/ui/versions"), [])
-  const revert = (v, force) => act(() => api(`/changesets/${v.changeset_id}/revert`, { method: "POST", params: { reviewer: reviewer(), force: force || null } }).then(async r => {
+  const state = useData(() => rows(ontologyCall("ListVersions")), [])
+  const revert = (v, force) => act(() => ontologyCall("RevertChange", { id: v.changeset_id, force }).then(async r => {
     if (!r.reverted) {
       if (await askFirst("Undo it with what came after?", `${plural(r.conflicts.length, "later change")} built on this one. The later changes to the same classes and properties are undone with it.`, "Undo them all")) return revert(v, true)
       throw new Error("Nothing was undone.")
@@ -60,9 +60,9 @@ function Log({ query }) {
   const state = useData(() => {
     last()
     setPages([])
-    return api("/ui/history", { params: { layer, humans_only: people || null, limit: 40 } })
+    return benchCall("ListHistory", { layer, humans_only: people, limit: 40 })
   }, [layer, people])
-  const more = before => last(api("/ui/history", { params: { layer, humans_only: people || null, limit: 40, before } }), r => setPages(p => [...p, r]))
+  const more = before => last(benchCall("ListHistory", { layer, humans_only: people, limit: 40, before }), r => setPages(p => [...p, r]))
   const set = patch => go("history", null, { tab: "log", layer, people: people ? "1" : "", ...patch })
   return html`<div>
     <div class="toolbar"><div class="seg">${[["", "Everything"], ["tbox", "Ontology"], ["abox", "Entities and facts"]].map(([k, l]) => html`<button aria-pressed=${layer === k} onClick=${() => set({ layer: k })}>${l}</button>`)}</div>
@@ -88,7 +88,7 @@ const EVENT = { edit: "Corrections", comment: "Comments", assign: "Assignments",
 // What people did: corrections, comments, assignments and proposals, for everybody or one person.
 function Activity({ query }) {
   const who = query.member || "", kind = query.kind || ""
-  const state = useData(() => api("/ui/team/activity", { params: { member: who, kind } }), [who, kind])
+  const state = useData(() => teamCall("ListActivity", { who, kind }), [who, kind])
   const set = patch => go("history", null, { tab: "people", member: who, kind, ...patch })
   return html`<div>
     <div class="toolbar"><${MemberSelect} value=${who} none="Everyone" onChange=${v => set({ member: v || "" })}/>
@@ -100,7 +100,7 @@ function Activity({ query }) {
 }
 
 function Compare({ query, graph }) {
-  const versions = useData(() => api("/ui/versions"), [])
+  const versions = useData(() => rows(ontologyCall("ListVersions")), [])
   return html`<${Loading} state=${versions}>${list => {
     if (!list.length) return html`<${Empty} title="Nothing to compare yet">There is only the empty starting point.<//>`
     const all = [...list.map(v => v.version), "0.0.0"], to = query.to || all[0], from = query.from || all[Math.min(all.length - 1, 1)]
@@ -113,7 +113,7 @@ function Compare({ query, graph }) {
 }
 
 function CompareBody({ from, to }) {
-  const state = useData(() => api("/ui/team/compare", { params: { frm: from, to } }), [from, to])
+  const state = useData(() => ontologyCall("CompareVersions", { from, to }), [from, to])
   return html`<${Loading} state=${state}>${d => {
     const s = d.summary
     return html`<div><div class="tiles mb3">

@@ -1,6 +1,6 @@
 // Proposals: a schema change put up for discussion before anyone applies it. Direct edits stay possible for
 // stewards. A proposal is for the change that deserves a second opinion, and for people who may not edit.
-import { named, html, useState, api, act, useData, Loading, ClassSelect, href, go, plural, when, toast, Empty } from "./ui.js"
+import { named, html, useState, act, useData, Loading, ClassSelect, href, go, plural, when, toast, Empty, teamCall, rows } from "./ui.js"
 import { PageHead, askFirst } from "./parts.js"
 import { useTeam, Avatar, Person, Discussion } from "./team.js"
 import { DATATYPES } from "./ontology.js"
@@ -38,7 +38,7 @@ function Composer({ graph, query }) {
   const isClass = id => graph.classes.some(c => c.id === id)
   const check = async list => {
     if (!list.length) return setPreview(null)
-    const r = await api("/ui/team/proposals/draft", { method: "POST", body: { ops: list } }).catch(e => ({ problems: [e.message], lines: [], ops: [] }))
+    const r = await teamCall("PreviewProposal", { ops: list }).catch(e => ({ problems: [e.message], lines: [], ops: [] }))
     setPreview(r)
     return r
   }
@@ -65,7 +65,7 @@ function Composer({ graph, query }) {
   }
   const fromWords = async () => {
     setBusy(true)
-    const r = await api("/ui/team/proposals/draft", { method: "POST", body: { ops, message: words } }).catch(e => ({ problems: [e.message], ops }))
+    const r = await teamCall("PreviewProposal", { ops, message: words }).catch(e => ({ problems: [e.message], ops }))
     setBusy(false)
     if (r.ops.length > ops.length) {
       setOps(r.ops)
@@ -80,7 +80,7 @@ function Composer({ graph, query }) {
     check(next)
   }
   const submit = async () => {
-    const r = await act(() => api("/ui/team/proposals", { method: "POST", body: { title, rationale: why, ops } }), "Proposed. Editors and the owners of what it touches have been told.")
+    const r = await act(() => teamCall("Propose", { title, rationale: why, ops }), "Proposed. Editors and the owners of what it touches have been told.")
     if (r) go("proposals", r.id)
   }
   const needsTarget = !["add_class", "add_property"].includes(action)
@@ -123,9 +123,10 @@ function Composer({ graph, query }) {
 
 function Detail({ id }) {
   const t = useTeam()
-  const state = useData(() => api(`/ui/team/proposals/${id}`), [id])
+  const state = useData(() => teamCall("GetProposal", { id }), [id])
   const [note, setNote] = useState("")
-  const post = (path, body, done) => act(() => api(`/ui/team/proposals/${id}/${path}`, { method: "POST", body }), done)
+  const vote = (say, done) => act(() => teamCall("Vote", { id, vote: say }), done)
+  const decide = (action, note, done) => act(() => teamCall("DecideProposal", { id, action, note }), done)
   return html`<${Loading} state=${state}>${p => {
     const open = p.status === "open", me = t.me ? t.me.name : "", mine = (p.votes.find(v => v.member === me) || {}).vote
     const broken = open && p.preview.lines.filter(l => !l.applies).length
@@ -143,13 +144,13 @@ function Detail({ id }) {
       <div class="row m0 mt4 mb1"><h3 class="grow">Where people stand</h3></div>
       <div class="row">${p.votes.map(v => html`<span class="vote ${v.vote}"><${Avatar} name=${v.member} size=${20}/>${v.member} ${v.vote === "approve" ? "is in favour" : "asks for changes"}</span>`)}
         ${!p.votes.length && html`<span class="help">Nobody has weighed in yet.</span>`}</div>
-      ${open && html`<div class="row mt2"><div class="seg"><button aria-pressed=${mine === "approve"} onClick=${() => post("vote", { vote: mine === "approve" ? "none" : "approve" }, "Noted")}>In favour</button>
-          <button aria-pressed=${mine === "changes"} onClick=${() => post("vote", { vote: mine === "changes" ? "none" : "changes" }, "Noted. Say what should change in the discussion.")}>Needs changes</button></div>
+      ${open && html`<div class="row mt2"><div class="seg"><button aria-pressed=${mine === "approve"} onClick=${() => vote(mine === "approve" ? "none" : "approve", "Noted")}>In favour</button>
+          <button aria-pressed=${mine === "changes"} onClick=${() => vote(mine === "changes" ? "none" : "changes", "Noted. Say what should change in the discussion.")}>Needs changes</button></div>
         <span class="grow"></span>
-        ${p.author === me && html`<button class="btn" onClick=${async () => await askFirst("Withdraw this proposal?", "It stays on record as withdrawn. You can propose it again.", "Withdraw it") && post("withdraw", {}, "Withdrawn")}>Withdraw</button>`}</div>
+        ${p.author === me && html`<button class="btn" onClick=${async () => await askFirst("Withdraw this proposal?", "It stays on record as withdrawn. You can propose it again.", "Withdraw it") && decide("withdraw", "", "Withdrawn")}>Withdraw</button>`}</div>
         ${t.me && t.me.can.steward && html`<div class="editor mt3"><label>Decision note (optional)<input class="field" value=${note} onInput=${e => setNote(e.target.value)}/></label>
-          <div class="row"><button class="btn primary" onClick=${() => post("apply", { note }, r => `Applied. The ontology is now version ${r.version}.`)}>Apply to the ontology</button>
-            <button class="btn danger" onClick=${() => post("decline", { note }, "Declined")}>Decline</button><span class="help">Applying makes a new version that can be undone from History.</span></div></div>`}`}
+          <div class="row"><button class="btn primary" onClick=${() => decide("apply", note, r => `Applied. The ontology is now version ${r.version}.`)}>Apply to the ontology</button>
+            <button class="btn danger" onClick=${() => decide("decline", note, "Declined")}>Decline</button><span class="help">Applying makes a new version that can be undone from History.</span></div></div>`}`}
       <h3 class="mt6 mb2">Discussion</h3><${Discussion} kind="proposal" id=${id} key=${id}/>
     </div>`
   }}<//>`
@@ -157,7 +158,7 @@ function Detail({ id }) {
 
 export function ProposalsView({ id, query, graph }) {
   const status = query.status || ""
-  const state = useData(() => api("/ui/team/proposals"), [])
+  const state = useData(() => rows(teamCall("ListProposals")), [])
   if (id === "new") return html`<div><${PageHead} title="Propose a change" back=${[["Proposals", href("proposals")]]} lede="Put a change to the ontology in front of the team before it happens. You see exactly what it would do. An editor applies it once people agree."/>
     <${Composer} graph=${graph} query=${query}/></div>`
   return html`<div>

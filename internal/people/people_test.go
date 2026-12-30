@@ -123,7 +123,7 @@ func TestSignIn(t *testing.T) {
 	if code, at := v.signIn("ann", "/#/people"); code != http.StatusSeeOther || at != "/#/people" {
 		t.Fatalf("%d %s", code, at)
 	}
-	for _, ask := range [][2]string{{http.MethodPost, me}, {http.MethodGet, "/ui/graph"}} {
+	for _, ask := range [][2]string{{http.MethodPost, me}, {http.MethodGet, "/ontology/export"}} {
 		if code, _ := v.open(ask[0], ask[1], "{}"); code != http.StatusOK {
 			t.Errorf("Ann asks for %s: %d", ask[1], code)
 		}
@@ -187,11 +187,12 @@ func TestAnotherSiteChangesNothing(t *testing.T) {
 			_, _ = v.open(http.MethodPost, me, "{}", "X-Forwarded-User", "ann")
 			for site, want := range map[string]int{"cross-site": http.StatusForbidden, "same-origin": http.StatusOK,
 				"": http.StatusOK} {
-				head := []string{"X-Forwarded-User", "ann", "Content-Type", "text/plain"}
+				head := []string{"X-Forwarded-User", "ann", "Content-Type", "application/json"}
 				if site != "" {
 					head = append(head, "Origin", "https://evil.example.org", "Sec-Fetch-Site", site)
 				}
-				if code, _ := v.open(http.MethodPost, "/ui/namespaces", `{"name": "planted"}`, head...); code != want {
+				if code, _ := v.open(http.MethodPost, "/argus.namespaces.v1.NamespacesService/Create",
+					`{"name": "planted"}`, head...); code != want {
 					t.Errorf("a change from %q: %d", site, code)
 				}
 			}

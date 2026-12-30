@@ -39,6 +39,8 @@ const (
 const (
 	// AskServiceAskProcedure is the fully-qualified name of the AskService's Ask RPC.
 	AskServiceAskProcedure = "/argus.ask.v1.AskService/Ask"
+	// AskServiceFollowProcedure is the fully-qualified name of the AskService's Follow RPC.
+	AskServiceFollowProcedure = "/argus.ask.v1.AskService/Follow"
 	// AskServiceSuggestProcedure is the fully-qualified name of the AskService's Suggest RPC.
 	AskServiceSuggestProcedure = "/argus.ask.v1.AskService/Suggest"
 	// AskServiceListToolsProcedure is the fully-qualified name of the AskService's ListTools RPC.
@@ -49,7 +51,8 @@ const (
 
 // AskServiceClient is a client for the argus.ask.v1.AskService service.
 type AskServiceClient interface {
-	Ask(context.Context, *connect.Request[v1.AskRequest]) (*connect.ServerStreamForClient[v1.AskEvent], error)
+	Ask(context.Context, *connect.Request[v1.AskRequest]) (*connect.Response[v1.Answer], error)
+	Follow(context.Context, *connect.Request[v1.AskRequest]) (*connect.ServerStreamForClient[v1.AskEvent], error)
 	Suggest(context.Context, *connect.Request[v1.SuggestRequest]) (*connect.Response[v1.SuggestResponse], error)
 	ListTools(context.Context, *connect.Request[v1.ListToolsRequest]) (*connect.Response[v1.ListToolsResponse], error)
 	CallTool(context.Context, *connect.Request[v1.CallToolRequest]) (*connect.Response[v1.CallToolResponse], error)
@@ -66,10 +69,16 @@ func NewAskServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 	baseURL = strings.TrimRight(baseURL, "/")
 	askServiceMethods := v1.File_argus_ask_v1_ask_proto.Services().ByName("AskService").Methods()
 	return &askServiceClient{
-		ask: connect.NewClient[v1.AskRequest, v1.AskEvent](
+		ask: connect.NewClient[v1.AskRequest, v1.Answer](
 			httpClient,
 			baseURL+AskServiceAskProcedure,
 			connect.WithSchema(askServiceMethods.ByName("Ask")),
+			connect.WithClientOptions(opts...),
+		),
+		follow: connect.NewClient[v1.AskRequest, v1.AskEvent](
+			httpClient,
+			baseURL+AskServiceFollowProcedure,
+			connect.WithSchema(askServiceMethods.ByName("Follow")),
 			connect.WithClientOptions(opts...),
 		),
 		suggest: connect.NewClient[v1.SuggestRequest, v1.SuggestResponse](
@@ -95,15 +104,21 @@ func NewAskServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 
 // askServiceClient implements AskServiceClient.
 type askServiceClient struct {
-	ask       *connect.Client[v1.AskRequest, v1.AskEvent]
+	ask       *connect.Client[v1.AskRequest, v1.Answer]
+	follow    *connect.Client[v1.AskRequest, v1.AskEvent]
 	suggest   *connect.Client[v1.SuggestRequest, v1.SuggestResponse]
 	listTools *connect.Client[v1.ListToolsRequest, v1.ListToolsResponse]
 	callTool  *connect.Client[v1.CallToolRequest, v1.CallToolResponse]
 }
 
 // Ask calls argus.ask.v1.AskService.Ask.
-func (c *askServiceClient) Ask(ctx context.Context, req *connect.Request[v1.AskRequest]) (*connect.ServerStreamForClient[v1.AskEvent], error) {
-	return c.ask.CallServerStream(ctx, req)
+func (c *askServiceClient) Ask(ctx context.Context, req *connect.Request[v1.AskRequest]) (*connect.Response[v1.Answer], error) {
+	return c.ask.CallUnary(ctx, req)
+}
+
+// Follow calls argus.ask.v1.AskService.Follow.
+func (c *askServiceClient) Follow(ctx context.Context, req *connect.Request[v1.AskRequest]) (*connect.ServerStreamForClient[v1.AskEvent], error) {
+	return c.follow.CallServerStream(ctx, req)
 }
 
 // Suggest calls argus.ask.v1.AskService.Suggest.
@@ -123,7 +138,8 @@ func (c *askServiceClient) CallTool(ctx context.Context, req *connect.Request[v1
 
 // AskServiceHandler is an implementation of the argus.ask.v1.AskService service.
 type AskServiceHandler interface {
-	Ask(context.Context, *connect.Request[v1.AskRequest], *connect.ServerStream[v1.AskEvent]) error
+	Ask(context.Context, *connect.Request[v1.AskRequest]) (*connect.Response[v1.Answer], error)
+	Follow(context.Context, *connect.Request[v1.AskRequest], *connect.ServerStream[v1.AskEvent]) error
 	Suggest(context.Context, *connect.Request[v1.SuggestRequest]) (*connect.Response[v1.SuggestResponse], error)
 	ListTools(context.Context, *connect.Request[v1.ListToolsRequest]) (*connect.Response[v1.ListToolsResponse], error)
 	CallTool(context.Context, *connect.Request[v1.CallToolRequest]) (*connect.Response[v1.CallToolResponse], error)
@@ -136,10 +152,16 @@ type AskServiceHandler interface {
 // and JSON codecs. They also support gzip compression.
 func NewAskServiceHandler(svc AskServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
 	askServiceMethods := v1.File_argus_ask_v1_ask_proto.Services().ByName("AskService").Methods()
-	askServiceAskHandler := connect.NewServerStreamHandler(
+	askServiceAskHandler := connect.NewUnaryHandler(
 		AskServiceAskProcedure,
 		svc.Ask,
 		connect.WithSchema(askServiceMethods.ByName("Ask")),
+		connect.WithHandlerOptions(opts...),
+	)
+	askServiceFollowHandler := connect.NewServerStreamHandler(
+		AskServiceFollowProcedure,
+		svc.Follow,
+		connect.WithSchema(askServiceMethods.ByName("Follow")),
 		connect.WithHandlerOptions(opts...),
 	)
 	askServiceSuggestHandler := connect.NewUnaryHandler(
@@ -164,6 +186,8 @@ func NewAskServiceHandler(svc AskServiceHandler, opts ...connect.HandlerOption) 
 		switch r.URL.Path {
 		case AskServiceAskProcedure:
 			askServiceAskHandler.ServeHTTP(w, r)
+		case AskServiceFollowProcedure:
+			askServiceFollowHandler.ServeHTTP(w, r)
 		case AskServiceSuggestProcedure:
 			askServiceSuggestHandler.ServeHTTP(w, r)
 		case AskServiceListToolsProcedure:
@@ -179,8 +203,12 @@ func NewAskServiceHandler(svc AskServiceHandler, opts ...connect.HandlerOption) 
 // UnimplementedAskServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedAskServiceHandler struct{}
 
-func (UnimplementedAskServiceHandler) Ask(context.Context, *connect.Request[v1.AskRequest], *connect.ServerStream[v1.AskEvent]) error {
-	return connect.NewError(connect.CodeUnimplemented, errors.New("argus.ask.v1.AskService.Ask is not implemented"))
+func (UnimplementedAskServiceHandler) Ask(context.Context, *connect.Request[v1.AskRequest]) (*connect.Response[v1.Answer], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.ask.v1.AskService.Ask is not implemented"))
+}
+
+func (UnimplementedAskServiceHandler) Follow(context.Context, *connect.Request[v1.AskRequest], *connect.ServerStream[v1.AskEvent]) error {
+	return connect.NewError(connect.CodeUnimplemented, errors.New("argus.ask.v1.AskService.Follow is not implemented"))
 }
 
 func (UnimplementedAskServiceHandler) Suggest(context.Context, *connect.Request[v1.SuggestRequest]) (*connect.Response[v1.SuggestResponse], error) {

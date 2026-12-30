@@ -24,7 +24,7 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 <text class="small" x="14" y="26">From the start to the answer. What a step calls is</text>
 <text class="small" x="14" y="46">inside it.</text>
 <rect class="box plain" x="12" y="64" width="312" height="65" rx="8"/>
-<text class="strong" x="26" y="90">GET /ask</text>
+<text class="strong" x="26" y="90">AskService/Ask</text>
 <text class="body" x="26" y="112">the request, in the trace of its caller</text>
 <rect class="area" x="12" y="157" width="312" height="349" rx="14"/>
 <text class="strong" x="24" y="181">argus.ask</text>

@@ -60,7 +60,7 @@ function Make({ d, onMade }) {
   const save = async e => {
     e.preventDefault()
     const role = may || other, who = name.trim()
-    const r = await act(() => call("AddMember", { tenant: d.tenant, kind: "agent", name: who, tokenExpiresInDays: Number(days),
+    const r = await act(() => call("AddMember", { tenant: d.tenant, kind: "agent", name: who, token_expires_in_days: Number(days),
       ...(space ? { role: "member", grants: [{ namespace: space, role }] } : { role }) }), `Added ${who}`)
     if (r) onMade({ id: r.member.user.id, name: who, role: roleOf(d, role), space, token: r.token })
   }
@@ -83,8 +83,8 @@ function Arrived({ tenant, agent }) {
     const timer = setInterval(async () => {
       if (document.hidden) return
       if (--left < 0) return clearInterval(timer)
-      const r = await call("ListTokens", { tenant, userId: agent.id }).catch(() => ({}))
-      if ((r.tokens || []).some(t => t.lastUsedAt)) {
+      const r = await call("ListTokens", { tenant, user_id: agent.id }).catch(() => ({}))
+      if ((r.tokens || []).some(t => t.last_used_at)) {
         clearInterval(timer)
         setSeen(true)
       }

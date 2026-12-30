@@ -10,6 +10,7 @@ const fs = require("fs")
 const os = require("os")
 const path = require("path")
 const person = require("./lib/person.js")
+const calls = require("./lib/calls.js")
 
 // What customers write about, a few sentences for each reason.
 const LETTERS = {
@@ -30,18 +31,14 @@ const dated = (kind, i) => {
   return `2026-${String(month).padStart(2, "0")}-${String(1 + i % 28).padStart(2, "0")}`
 }
 
-person(async ({ page, here, open, check, snap, press, button, link, field, dialog, says, closes, leads, links, undo, saved, unfold, pretend, calm, reloaded, arrives, post, base }) => {
+person(async ({ page, here, open, check, snap, press, button, link, field, dialog, says, closes, leads, links, undo, saved, unfold, pretend, calm, reloaded, arrives, rpc, base }) => {
   // A namespace of its own, so that the demo's documents are not in the tree.
-  await post("/ui/namespaces", { name: "letters" })
+  await rpc("NamespacesService/Create", { name: "letters" })
   const cookie = [{ name: "argus_ns", value: "letters", url: base }]
   await page.context().addCookies(cookie)
-  const send = async (at, body) => {
-    const r = await fetch(base + at, { method: "POST", headers: { "content-type": "application/json", "argus-namespace": "letters", cookie: "argus_ns=letters", "x-argus-actor": "Maria%20Keller" }, body: JSON.stringify(body) })
-    if (!r.ok) throw new Error(`${at}: ${r.status} ${await r.text()}`)
-    return r.json()
-  }
-  const call = (method, body) => send(`/argus.taxonomies.v1.TaxonomiesService/${method}`, body)
-  const add = (list, kind, n) => Promise.all(Array.from({ length: n }, (_, i) => send("/documents", { format: "text", content: letter(list, i), title: `Letter from ${NAMES[i % NAMES.length]}`, ref: `${kind}-${i}`, meta: { date: dated(kind, i) } })))
+  const send = calls(base, () => ({ "argus-namespace": "letters", "x-argus-actor": "Maria%20Keller" }))
+  const call = (method, body) => send(`TaxonomiesService/${method}`, body)
+  const add = (list, kind, n) => Promise.all(Array.from({ length: n }, (_, i) => send("IngestService/PutDocument", { format: "text", content: letter(list, i), title: `Letter from ${NAMES[i % NAMES.length]}`, ref: `${kind}-${i}`, meta: { date: dated(kind, i) } })))
   for (const [kind, list] of Object.entries(LETTERS)) await add(list, kind, 24)
   const tree = page.locator(".tx-tree"), one = page.locator(".tx-one"), side = page.locator(".tx-side")
   const node = name => tree.getByRole("link", { name }).first()
@@ -176,7 +173,7 @@ person(async ({ page, here, open, check, snap, press, button, link, field, dialo
   // ---- what new documents call for ----
   await add(CARDS, "card", 24)
   const own = here().split("/")[2].split("?")[0]
-  await check("argus looks at the new letters", async () => (await call("ListSuggestions", { taxonomyId: own })).suggestions?.length > 0)
+  await check("argus looks at the new letters", async () => (await call("ListSuggestions", { taxonomy_id: own })).suggestions?.length > 0)
   await page.reload()
   await check("argus suggests a subject for letters that fit nowhere", () => side.getByText(/^Add .*(gift|card)/i).first().isVisible())
   await check("they wait where nothing fits", () => has(/Fits nowhere yet/))
@@ -211,8 +208,8 @@ person(async ({ page, here, open, check, snap, press, button, link, field, dialo
   }
   const idOf = async name => (await call("GetTaxonomy", { id: own })).subjects.find(x => name.test(x.label)).id
   for (const [from, to, n] of [[/^Refunds/, /^Delivery/, 6], [/^Delivery/, /^Sign-in/, 3], [/gift|card|voucher/i, /^Refunds/, 5]]) {
-    const at = { taxonomyId: own, subjectId: await idOf(from) }, { documents } = await call("GetSubject", { ...at, limit: n })
-    for (const d of documents) await call("PlaceDocument", { taxonomyId: own, subjectId: await idOf(to), documentId: d.id, author: { kind: "AUTHOR_KIND_HUMAN", id: "Maria Keller" } })
+    const at = { taxonomy_id: own, subject_id: await idOf(from) }, { documents } = await call("GetSubject", { ...at, limit: n })
+    for (const d of documents) await call("PlaceDocument", { taxonomy_id: own, subject_id: await idOf(to), document_id: d.id, author: { kind: "AUTHOR_KIND_HUMAN", id: "Maria Keller" } })
   }
   await page.reload()
   await node("Refunds").click()
@@ -267,8 +264,8 @@ person(async ({ page, here, open, check, snap, press, button, link, field, dialo
     await r.fulfill({ json: { suggestions: told.length > 1 ? [] : [{ id: "sug_x", title: "Split", steps: [] }] } })
   })
   const { subjects } = await call("GetTaxonomy", { id }), sub = name => subjects.find(s => s.label === name).id
-  const steps = [{ add: { label: "Lost", parentId: sub("Delivery"), learnFrom: ["a", "b"] } }, { add: { label: "Top" } }, { move: { id: sub("Refunds") } }, { move: { id: sub("Refunds"), parentId: "new:Lost" } }, { merge: { ids: [sub("Sign-in")], into: sub("Delivery") } }, { remove: { id: "sbj_gone" } }, { edit: { id: sub("Sign-in"), label: "Login", definition: "Getting in", otherNames: ["2FA"] } }]
-  await page.route("**/*TaxonomiesService/ListSuggestions", async r => r.fulfill({ json: { suggestions: told.length ? [{ id: "sug_x", taxonomyId: id, title: "Split Delivery", reason: "Customers write about two things.", steps, byModel: true }] : [] } }))
+  const steps = [{ add: { label: "Lost", parent_id: sub("Delivery"), learn_from: ["a", "b"] } }, { add: { label: "Top" } }, { move: { id: sub("Refunds") } }, { move: { id: sub("Refunds"), parent_id: "new:Lost" } }, { merge: { ids: [sub("Sign-in")], into: sub("Delivery") } }, { remove: { id: "sbj_gone" } }, { edit: { id: sub("Sign-in"), label: "Login", definition: "Getting in", other_names: ["2FA"] } }]
+  await page.route("**/*TaxonomiesService/ListSuggestions", async r => r.fulfill({ json: { suggestions: told.length ? [{ id: "sug_x", taxonomy_id: id, title: "Split Delivery", reason: "Customers write about two things.", steps, by_model: true }] : [] } }))
   await page.reload()
   await field("Ask for a change").fill("Split Delivery by carrier")
   await snap("07-ask")

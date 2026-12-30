@@ -1,6 +1,6 @@
 // Getting in: a username and password, the other ways to sign in, changing a password, and what somebody sees who is in no
 // workspace yet.
-import { html, useState, useEffect, api, act, bus, useData, setToken, setTenant, forget, Loading, Modal, af, Skeleton } from "./ui.js"
+import { html, useState, useEffect, act, bus, useData, setToken, setTenant, forget, Loading, Modal, af, Skeleton, accessCall } from "./ui.js"
 import { PageHead } from "./parts.js"
 
 // Ends a session and forgets the token of this tab and what it showed.
@@ -10,7 +10,7 @@ export const signOut = () => fetch("/sign-out", { method: "POST" }).catch(() => 
   location.reload()
 })
 
-const call = (name, body = {}) => api(`/argus.access.v1.AccessService/${name}`, { method: "POST", body })
+const call = accessCall
 // Opens a workspace. Its namespaces are its own, so the one that was chosen before is forgotten.
 export const enter = id => {
   setTenant(id)
@@ -74,7 +74,7 @@ export const askPassword = who => bus.emit("password", who || {})
 
 // Says so when others may reach an Argus that still opens with the password every new one starts with.
 export function PasswordBanner({ account }) {
-  if (!account || !account.standardPassword || atHome()) return null
+  if (!account || !account.standard_password || atHome()) return null
   return html`<div class="timebanner" role="status" data-testid="standard-password"><span>Your password is still <b>admin</b>, and everybody who can open this address can guess it.</span>
     <button class="btn sm" onClick=${() => askPassword()}>Change it</button></div>`
 }
@@ -88,7 +88,7 @@ export function PasswordDialog({ tenant, account }) {
   const save = async e => {
     e.preventDefault()
     const { username, old, password } = Object.fromEntries(new FormData(e.target))
-    const body = { tenant, password, ...(mine ? { currentPassword: old } : { userId: who.id }), ...(username && { username }) }
+    const body = { tenant, password, ...(mine ? { current_password: old } : { user_id: who.id }), ...(username && { username }) }
     if (!await act(() => call("SetPassword", body), mine ? "Your password is changed" : `${who.name} signs in with the new password from now on`)) return
     setWho(null)
     bus.emit("account")
@@ -116,7 +116,7 @@ export function Welcome() {
       <button class="btn" onClick=${signOut}>Sign out</button><//>
       ${spaces.length + invites.length > 0 && html`<div class="panel"><table class="list"><tbody>
         ${spaces.map(w => html`<tr key=${w.id}><td><b>${w.name}</b></td><td class="r"><button class="btn sm primary" onClick=${() => enter(w.id)}>Open</button></td></tr>`)}
-        ${invites.map(i => html`<tr key=${i.id}><td><b>${i.workspaceName}</b><div class="faint small">You would be ${i.roleName || i.role}${i.message ? `. “${i.message}”` : ""}</div></td>
+        ${invites.map(i => html`<tr key=${i.id}><td><b>${i.workspace_name}</b><div class="faint small">You would be ${i.role_name || i.role}${i.message ? `. “${i.message}”` : ""}</div></td>
           <td class="r"><button class="btn sm primary" onClick=${() => act(() => call("AcceptInvite", { tenant: i.tenant, id: i.id })).then(r => r && enter(i.tenant))}>Accept</button>
             <button class="btn sm quiet" onClick=${() => act(() => call("RejectInvite", { tenant: i.tenant, id: i.id }), "Declined").then(state.reload)}>Decline</button></td></tr>`)}</tbody></table></div>`}
       ${!spaces.length && html`<form class="editor" onSubmit=${e => {

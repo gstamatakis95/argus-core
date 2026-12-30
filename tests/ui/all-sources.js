@@ -6,8 +6,8 @@
 const person = require("./lib/person.js")
 
 // ---- the list ----
-async function list({ page, here, open, calm, press, field, links, check, get }) {
-  const rows = page.locator("table.list tbody tr"), total = (await get("/ui/documents?limit=1")).total
+async function list({ page, here, open, calm, press, field, links, check, rpc }) {
+  const rows = page.locator("table.list tbody tr"), total = (await rpc("SourcesService/ListSources", { limit: 1 })).total
   await open("sources")
   const search = field("Search the text of every source")
   await search.fill("Juniper")
@@ -19,7 +19,7 @@ async function list({ page, here, open, calm, press, field, links, check, get })
   for (const [name, type] of [["Calls", "transcript"], ["Pages", "page"], ["All", ""]]) {
     await press(name)
     await calm()
-    const want = (await get(`/ui/documents?limit=1&source_type=${type}`)).total
+    const want = (await rpc("SourcesService/ListSources", { limit: 1, source_type: type })).total
     await check(`${name} shows its ${want} sources`, async () => await rows.count() === Math.min(40, want), await rows.count())
   }
   if (total > 40) {
@@ -30,8 +30,8 @@ async function list({ page, here, open, calm, press, field, links, check, get })
 }
 
 // ---- one source ----
-async function reading({ page, here, open, press, field, dialog, says, closes, links, check, get }) {
-  const f = (await get("/ui/facts?limit=200")).items.find(x => x.object && x.evidence.length), doc = f.evidence[0].doc_id, on = page.locator(".reader mark.on")
+async function reading({ page, here, open, press, field, dialog, says, closes, links, check, rpc }) {
+  const f = (await rpc("KnowledgeService/ListFacts", { limit: 200 })).items.find(x => x.object && x.evidence.length), doc = f.evidence[0].doc_id, on = page.locator(".reader mark.on")
   await links(() => open(`sources/${doc}`))
   await open(`sources/${doc}`)
   const marks = page.locator(".reader mark"), names = page.locator(".reader a.m"), facts = page.locator(".mfact"), all = await facts.count()
@@ -58,12 +58,12 @@ async function reading({ page, here, open, press, field, dialog, says, closes, l
   await press("Remove this source")
   await press("Remove the source", dialog)
   await says("Source removed")
-  await check("the source is gone", async () => here() === "#/sources" && !(await get("/ui/documents?limit=200")).items.some(d => d.id === doc))
+  await check("the source is gone", async () => here() === "#/sources" && !(await rpc("SourcesService/ListSources", { limit: 200 })).items.some(d => d.id === doc))
 }
 
 // ---- the drawer ----
-async function drawer({ page, here, open, press, escape, check, get }) {
-  const f = (await get("/ui/facts?limit=200")).items.find(x => x.object && x.evidence.length && x.review === "UNREVIEWED"), box = page.locator(".drawer")
+async function drawer({ page, here, open, press, escape, check, rpc }) {
+  const f = (await rpc("KnowledgeService/ListFacts", { limit: 200 })).items.find(x => x.object && x.evidence.length && x.review === "UNREVIEWED"), box = page.locator(".drawer")
   const show = async () => {
     await open(`item/fact/${f.id}`)
     await page.locator("button.quote").first().click()
@@ -78,13 +78,13 @@ async function drawer({ page, here, open, press, escape, check, get }) {
   await show()
   await box.locator(".status-pick, .menu-wrap").first().locator("button").first().click()
   await page.getByRole("menuitem", { name: /^Accepted/ }).click()
-  await check("a fact is accepted beside its words", async () => (await get(`/ui/facts/${f.id}`)).review === "ACCEPTED")
+  await check("a fact is accepted beside its words", async () => (await rpc("KnowledgeService/GetFact", { id: f.id })).review === "ACCEPTED")
   await box.getByRole("link", { name: "Open the full page" }).click()
   await check("the full page opens at the fact", () => here().startsWith(`#/sources/${f.evidence[0].doc_id}`) && here().includes(f.id))
 }
 
 // ---- files ----
-async function files({ page, here, open, press, links, check, get }) {
+async function files({ page, here, open, press, links, check, rpc }) {
   const tray = page.locator(".tray"), text = "# Rollout notes\n\nJuniper Retail uses Audit Log.\n"
   await open("sources")
   const [chooser] = await Promise.all([page.waitForEvent("filechooser"), press("Add files")])
@@ -100,13 +100,13 @@ async function files({ page, here, open, press, links, check, get }) {
   })
   await open("sources")
   await tray.getByRole("link", { name: "Open" }).click()
-  await check("Open leads to the new source", async () => (await get(`/ui/documents/${here().split("/")[2]}`)).body.includes("Juniper Retail uses Audit Log"))
+  await check("Open leads to the new source", async () => (await rpc("SourcesService/GetSource", { id: here().split("/")[2] })).body.includes("Juniper Retail uses Audit Log"))
   await press("Clear", tray)
   await check("Clear empties the tray", async () => !await tray.count())
 }
 
 // ---- the overview ----
-async function overview({ page, open, press, says, unfold, links, check, get }) {
+async function overview({ page, open, press, says, unfold, links, check, rpc }) {
   await links(() => open("overview"))
   await open("overview")
   await press("Extract facts from new sources")
@@ -119,11 +119,11 @@ async function overview({ page, open, press, says, unfold, links, check, get }) 
   const name = await page.locator('[name="method"]:not(:checked)').first().getAttribute("value")
   await page.locator(`[name="method"][value="${name}"]`).click()
   await says("The next run uses")
-  await check("the way to find classes is kept", async () => (await get("/ui/summary")).discovery.chosen === name)
+  await check("the way to find classes is kept", async () => (await rpc("WorkbenchService/GetOverview")).discovery.chosen === name)
 
   // what only shows when it is there: suggestions of agents, and a change of the schema that waits
-  await page.route("**/ui/summary", async route => {
-    const r = await route.fetch(), d = await r.json(), changes = (await get("/ui/changesets").catch(() => ({ items: [] }))).items || []
+  await page.route("**/*.WorkbenchService/GetOverview", async route => {
+    const r = await route.fetch(), d = await r.json(), changes = (await rpc("OntologyService/ListChanges")).items
     route.fulfill({ response: r, json: { ...d, suggestions: 2, changesets_to_review: d.changesets_to_review.length ? d.changesets_to_review : changes.slice(0, 1) } })
   })
   await links(async () => {
@@ -131,7 +131,7 @@ async function overview({ page, open, press, says, unfold, links, check, get }) 
     await page.reload()
     await page.locator(".todo").first().waitFor()
   })
-  await page.unroute("**/ui/summary")
+  await page.unroute("**/*.WorkbenchService/GetOverview")
 }
 
 person(async all => {

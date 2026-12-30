@@ -5,6 +5,7 @@
 // Nothing here sleeps. A check that takes a function asks again until the answer is yes, or gives up after some seconds.
 const { chromium } = require("playwright")
 const fs = require("fs")
+const calls = require("./calls.js")
 
 const base = process.argv[2] || "http://127.0.0.1:8767"
 const shots = process.argv[3]
@@ -34,16 +35,10 @@ async function check(name, ok, detail = "") {
   return !!last
 }
 
-// The service as one of the team sees it. Writes go through the same routes as the workbench uses.
-function service(name) {
-  const headers = { "x-argus-actor": encodeURIComponent(name), "content-type": "application/json" }
-  const call = async (method, path, body) => {
-    const r = await fetch(base + path, { method, headers, body: body && JSON.stringify(body) })
-    if (!r.ok) throw new Error(`${method} ${path}: ${r.status} ${await r.text()}`)
-    return r.json()
-  }
-  const send = method => (path, body = {}) => call(method, path, body)
-  return { get: p => call("GET", p), post: send("POST"), put: send("PUT"), patch: send("PATCH"), del: p => call("DELETE", p) }
+// The service as one of the team sees it, by the same calls as the workbench makes.
+const service = name => {
+  const rpc = calls(base)
+  return (call, body) => rpc(call, body, name)
 }
 
 // The links that the page shows now, with every part that folds out open. A link is of the same kind as another when the
@@ -211,7 +206,7 @@ module.exports = async (run, { as = "Maria Keller", fine = /status of 4/ } = {})
     if (shots) await p.screenshot({ path: `${shots}/${name}.png` })
   }
   try {
-    await run({ ...me, ...service(as), check, service, arrives, snap, base })
+    await run({ ...me, rpc: service(as), check, service, arrives, snap, base })
   } catch (e) {
     failed++
     console.error(e.stack)

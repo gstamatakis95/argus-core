@@ -18,7 +18,8 @@ const check = (name, ok, detail = "") => {
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : " " + detail}`)
   if (!ok) failed++
 }
-const get = async p => (await fetch(base + p)).json()
+const rpc = require("./lib/calls.js")(base)
+const rule = (method, body, who) => rpc(`RulesService/${method}`, body, who)
 
 async function main() {
   const called = []
@@ -32,7 +33,7 @@ async function main() {
     })
   })
   await new Promise(r => hook.listen(0, "127.0.0.1", r))
-  const facts = (await get("/ui/facts?limit=400")).items.filter(f => f.state === "committed" && f.assertion_status === "asserted" && f.object && f.property.label === "subscribes to")
+  const facts = (await rpc("KnowledgeService/ListFacts", { limit: 400 })).items.filter(f => f.state === "committed" && f.assertion_status === "asserted" && f.object && f.property.label === "subscribes to")
   const fact = facts[0], other = facts.find(f => f.object.id !== fact.object.id).object
 
   const browser = await chromium.launch()
@@ -85,8 +86,8 @@ async function main() {
   await page.fill('.modal [name="secret"]', "s3cret")
   await button("Connect").click()
   await page.waitForSelector('li[data-name="pager"]')
-  check("a connection never shows its key", !JSON.stringify(await get("/ui/automations/connections")).includes("s3cret"))
-  check("a web hook shows its host only", (await get("/ui/automations/connections")).items[0].url === `http://127.0.0.1:${hook.address().port}/…`)
+  check("a connection never shows its key", !JSON.stringify(await rule("ListConnections")).includes("s3cret"))
+  check("a web hook shows its host only", (await rule("ListConnections")).connections[0].url === `http://127.0.0.1:${hook.address().port}/…`)
   await page.locator('li[data-name="pager"]').getByRole("button", { name: "Change" }).click()
   await page.fill('.modal [name="secret"]', "s3cret")
   await button("Save").click()
@@ -149,8 +150,8 @@ async function main() {
   await button("Publish").click()
   await page.locator(".modal .btn.primary").click()
   await page.waitForSelector(".page-head .au-chip.good")
-  check("the rule is live", (await get(`/ui/automations/rules/${id}`)).state === "live")
-  await fetch(`${base}/ui/facts/${fact.id}/edit`, { method: "POST", headers: { "content-type": "application/json", "x-argus-actor": "George" }, body: JSON.stringify({ edit: { object_id: other.id }, reviewer: "George" }) })
+  check("the rule is live", (await rule("GetRule", { id })).state === "live")
+  await rpc("KnowledgeService/EditFact", { id: fact.id, edit: { object_id: other.id } }, "George")
   for (let i = 0; i < 40 && !called.length; i++) await settle(250)
   check("the web hook was called once with the value and the key", called.length === 1 && called[0].key === "Bearer s3cret" && called[0].body.data === `Plan: ${other.name}`, JSON.stringify(called))
   await page.locator(".seg button", { hasText: "Runs" }).click()
@@ -185,11 +186,11 @@ async function main() {
   await settle()
 
   // ---- a run that is held while the rule is paused ----
-  const now = (await get(`/ui/facts?limit=400&entity=${fact.subject.id}`)).items.find(f => f.state === "committed" && f.property.label === "subscribes to" && f.subject.id === fact.subject.id && f.object.id === other.id)
-  await fetch(`${base}/ui/facts/${now.id}/edit`, { method: "POST", headers: { "content-type": "application/json", "x-argus-actor": "George" }, body: JSON.stringify({ edit: { object_id: fact.object.id }, reviewer: "George" }) })
+  const now = (await rpc("KnowledgeService/ListFacts", { limit: 400, entity_id: fact.subject.id })).items.find(f => f.state === "committed" && f.property.label === "subscribes to" && f.subject.id === fact.subject.id && f.object.id === other.id)
+  await rpc("KnowledgeService/EditFact", { id: now.id, edit: { object_id: fact.object.id } }, "George")
   await button("Pause").click()
   await page.waitForSelector(".page-head .au-chip.warn")
-  for (let i = 0; i < 20 && !(await get(`/ui/automations/runs?rule=${id}&state=held`)).items.length; i++) await settle(250)
+  for (let i = 0; i < 20 && !(await rule("ListRuns", { rule: id, state: "held" })).runs.length; i++) await settle(250)
   await page.reload()
   await page.waitForSelector(".au-form")
   await button("Publish").click()
@@ -198,7 +199,7 @@ async function main() {
   await page.locator(".modal .au-held label").last().click()
   await page.locator(".modal .btn.primary").click()
   await page.waitForSelector(".page-head .au-chip.good")
-  const held = (await get(`/ui/automations/runs?rule=${id}`)).items.map(r => r.state)
+  const held = (await rule("ListRuns", { rule: id })).runs.map(r => r.state)
   check("held runs end when the person says so", held.join() === "stopped,finished" && called.length === 1, held.join())
   await page.locator(".seg button", { hasText: "History" }).click()
   await page.waitForSelector(".au-hist li")
@@ -208,17 +209,17 @@ async function main() {
   await button("Bring back").last().click()
   await page.waitForSelector(".au-form")
   await page.waitForFunction(() => document.querySelectorAll(".au-step").length === 1).catch(() => {})
-  check("the first version is back as a draft", await page.locator(".au-step").count() === 1 && (await get(`/ui/automations/rules/${id}`)).changed)
+  check("the first version is back as a draft", await page.locator(".au-step").count() === 1 && (await rule("GetRule", { id })).changed)
 
   // ---- two people at once ----
   await page.fill('[name="title"]', "Mine")
   await clean()
   const theirs = file.replace("Tell the pager about a new plan", "Theirs")
-  await fetch(`${base}/ui/automations/rules/${id}`, { method: "PUT", headers: { "content-type": "application/json", "x-argus-actor": "Mia" }, body: JSON.stringify({ source: theirs }) })
+  await rule("SaveRule", { id, source: theirs }, "Mia")
   await settle()
   await button("Save").click()
   await settle()
-  check("nobody saves over somebody else", (await get(`/ui/automations/rules/${id}`)).draft === theirs && /Mia changed this rule/.test(await text(page.locator(".toasts"))), await text(page.locator(".toasts")))
+  check("nobody saves over somebody else", (await rule("GetRule", { id })).draft === theirs && /Mia changed this rule/.test(await text(page.locator(".toasts"))), await text(page.locator(".toasts")))
 
   await button("Pause").click()
   await page.waitForSelector(".page-head .au-chip.warn")

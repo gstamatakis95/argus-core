@@ -1,12 +1,11 @@
-// Package rest serves the workbench over HTTP: one handler for every REST path. Each names the right it needs, and is
-// reached with the request's scope (the workspace of the caller, and the namespace from the argus_ns cookie, the
-// x-argus-namespace header or ?ns=), its point in time (valid_at, tx_at) and its settings overrides (the Argus-Settings
-// header or a `settings` field in the JSON body). An error is {"detail": ...}. What the routes answer with comes from
+// Package rest serves the workbench: the calls that need several domains, and over plain HTTP the files that
+// go in and out, the page and its guides. A route for a file names the right it needs, and is reached with the
+// request's scope (the workspace of the caller, and the namespace from the argus_ns cookie, the x-argus-namespace
+// header or ?ns=) and its point in time (valid_at, tx_at). Its error is {"detail": ...}. What is answered comes from
 // internal/core.
 package rest
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -17,16 +16,42 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
-	"strconv"
+	"regexp"
+	"slices"
 	"strings"
+	"time"
 
+	"connectrpc.com/connect"
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/types/known/structpb"
+
+	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
+	knowledgev1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/knowledge/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/knowledge/v1/knowledgev1connect"
+	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/namespaces/v1/namespacesv1connect"
+	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/registry/v1/registryv1connect"
+	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/review/v1/reviewv1connect"
+	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/workbench/v1/workbenchv1connect"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/automation/alerts"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/core"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/documents/ingest"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
+	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/review"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/ontology/registry"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/operations"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/people"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
+	"github.com/gstamatakis95/argus-knowledge-base/workbench"
 )
 
 // Options are the choices of a host. Only Guard is needed.
@@ -38,7 +63,7 @@ type Options struct {
 	Head    string        // HTML of the host at the end of the head of the workbench page
 }
 
-// API serves the REST paths of the workbench over the domains.
+// API serves the calls and the files of the workbench over the domains.
 type API struct {
 	Options
 	d   *core.Domains
@@ -48,46 +73,21 @@ type API struct {
 	served map[string]string
 }
 
-// New builds the REST API.
+// New builds the API.
 func New(d *core.Domains, o Options) *API {
 	g := &API{Options: o, d: d, mux: http.NewServeMux(), served: map[string]string{}}
 	g.routes()
 	return g
 }
 
-// routes registers every route group.
+// routes registers what is no call: the page with its files and guides, the health check, and files that go in and out.
 func (g *API) routes() {
 	g.staticRoutes()
-	g.settingsRoutes()
-	g.registryRoutes()
-	g.mergingRoutes()
-	g.sourceRoutes()
-	g.knowledgeRoutes()
-	g.suggestionRoutes()
-	g.agentChangeRoutes()
-	g.workbenchRoutes()
-	g.teamRoutes()
-	g.teamWorkRoutes()
-	g.graphRoutes()
-	g.namespaceRoutes()
-	g.sampleRoutes()
-	g.uploadRoutes()
-	g.kbRoutes()
-	g.alignRoutes()
-	g.temporalRoutes()
-	g.filmRoutes()
-	g.knowledgeAPIRoutes()
-	g.alertRoutes()
-	g.askRoutes()
-	g.automationRoutes()
-	g.searchRoutes()
-	g.serviceRoutes()
-	g.sparqlRoutes()
+	g.handle("GET /ontology/export", access.ExportRun, g.export)
+	g.handle("GET /temporal/export", access.ExportRun, g.exportHistory)
+	g.handle("GET /ui/team/export/{what}", access.ExportRun, g.exportList)
+	g.handle("POST "+uploadsPath, access.SourcesUpload, g.upload)
 }
-
-// noView are the paths that always read the present.
-var noView = []string{"/ui/team/pulse", "/ui/team/me", "/ui/team/notifications", "/temporal/diff", "/app/",
-	"/health", "/ui/namespaces", "/ui/samples"}
 
 // ServeHTTP routes a request. What is around a route is in handle.
 func (g *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -121,16 +121,11 @@ func viewOf(ctx context.Context, r *http.Request) (context.Context, error) {
 	if va == "" && ta == "" {
 		return ctx, nil
 	}
-	for _, p := range noView {
-		if strings.HasPrefix(r.URL.Path, p) {
-			return ctx, nil
-		}
-	}
 	p, err := knownPoint(va, ta)
 	if err != nil {
 		return ctx, fmt.Errorf("valid_at and tx_at must be ISO-8601 dates or instants: %w", err)
 	}
-	if r.Method != http.MethodGet && r.Method != http.MethodHead && !strings.HasPrefix(r.URL.Path, "/temporal/sparql") {
+	if r.Method != http.MethodGet {
 		return ctx, &httpError{status: http.StatusConflict,
 			msg: "this request names a point in time (valid_at / tx_at), the past is read-only"}
 	}
@@ -147,22 +142,9 @@ func knownPoint(validAt, txAt string) (bitemporal.Point, error) {
 	return p, err
 }
 
-// overridesOf binds the request's settings overrides: the Argus-Settings header, else the body's settings field. The
-// body of an upload is a file, whatever is in it.
+// overridesOf binds the settings overrides of the Argus-Settings header.
 func overridesOf(ctx context.Context, r *http.Request) (context.Context, error) {
 	raw := r.Header.Get(rpc.SettingsHeader)
-	if raw == "" && r.URL.Path != uploadsPath && strings.Contains(r.Header.Get("Content-Type"), "json") {
-		body, err := bodyOf(r)
-		if err != nil {
-			return ctx, err
-		}
-		var m struct {
-			Settings json.RawMessage `json:"settings"`
-		}
-		if json.Unmarshal(body, &m) == nil && len(m.Settings) > 0 && string(m.Settings) != "null" {
-			raw = string(m.Settings)
-		}
-	}
 	if raw == "" {
 		return ctx, nil
 	}
@@ -233,40 +215,6 @@ func (c *call) q(name, def string) string {
 	return def
 }
 
-// commas splits a comma-separated parameter, without its empty parts.
-func commas(s string) []string {
-	return strings.FieldsFunc(s, func(r rune) bool { return r == ',' })
-}
-
-// qint reads an integer query parameter, which counts something and so is never negative.
-func (c *call) qint(name string, def int) (int, error) {
-	v := c.q(name, "")
-	if v == "" {
-		return def, nil
-	}
-	n, err := strconv.Atoi(v)
-	if err != nil {
-		return 0, status(http.StatusUnprocessableEntity, "%s must be an integer", name)
-	}
-	if n < 0 {
-		return 0, status(http.StatusUnprocessableEntity, "%s must not be negative", name)
-	}
-	return n, nil
-}
-
-// qnum reads a number from the query, 0 when it is absent. It is never negative.
-func (c *call) qnum(name string) (float64, error) {
-	v := c.q(name, "")
-	if v == "" {
-		return 0, nil
-	}
-	x, err := strconv.ParseFloat(v, 64)
-	if err != nil || !(x >= 0) {
-		return 0, status(http.StatusUnprocessableEntity, "%s must be a number that is not negative", name)
-	}
-	return x, nil
-}
-
 // qbool reads a boolean query parameter, written in any of the usual ways.
 func (c *call) qbool(name string, def bool) bool {
 	switch strings.ToLower(c.q(name, "")) {
@@ -281,58 +229,18 @@ func (c *call) qbool(name string, def bool) bool {
 // actorHeader names the person a request acts for, escaped as encodeURIComponent and url.PathEscape do.
 const actorHeader = "x-argus-actor"
 
-// actorOf is the person a request names, empty when it names none.
-func actorOf(r *http.Request) string {
-	name, _ := url.PathUnescape(r.Header.Get(actorHeader))
+// actorOf is the person that headers name, empty when they name none.
+func actorOf(h http.Header) string {
+	name, _ := url.PathUnescape(h.Get(actorHeader))
 	return name
 }
 
-// actor is the person the request acts for: whoever was found, else the one it names, else reviewer.
-func (c *call) actor() string {
-	return cmp.Or(c.named(), "reviewer")
-}
-
-// named is actor, empty when nobody was named.
-func (c *call) named() string {
-	if c.who.Signed || c.who.Member {
-		return c.who.Name
+// callerName is the person a request acts for: whoever was found, else the one its headers name, empty when nobody is.
+func callerName(who people.Found, h http.Header) string {
+	if who.Signed || who.Member {
+		return who.Name
 	}
-	return cmp.Or(c.who.Name, actorOf(c.r))
-}
-
-// member is the name of the member who acts, empty when whoever runs the program does.
-func (c *call) member() string {
-	if c.who.Member {
-		return c.who.Name
-	}
-	return ""
-}
-
-// reviewer is who a write is recorded under when its route takes a reviewer parameter: the team member who acts, else
-// the one the caller names.
-func (c *call) reviewer() string {
-	if m := c.member(); m != "" {
-		return m
-	}
-	return c.q("reviewer", c.actor())
-}
-
-// decode reads the JSON body into v. An empty body leaves v as it is. The reviewer of a team member's write is the
-// member, whoever the body names and however it spells the key.
-func (c *call) decode(v any) error {
-	if len(bytes.TrimSpace(c.body)) > 0 {
-		if err := json.Unmarshal(c.body, v); err != nil {
-			return status(http.StatusUnprocessableEntity, "invalid body: %v", err)
-		}
-	}
-	if m := c.member(); m != "" {
-		by, err := json.Marshal(map[string]string{"reviewer": m})
-		if err != nil {
-			return err
-		}
-		return json.Unmarshal(by, v)
-	}
-	return nil
+	return cmp.Or(who.Name, actorOf(h))
 }
 
 // route is a route's function.
@@ -342,28 +250,17 @@ type route func(c *call) (any, error)
 func (g *API) handle(pattern, action string, fn route) {
 	g.served[pattern] = action
 	g.mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
-		sw := &statusWriter{ResponseWriter: w, code: http.StatusOK}
-		c, err := g.enter(sw, r, action)
+		c, err := g.enter(w, r, action)
 		if err != nil {
-			writeError(sw, r, err)
-			return
-		}
-		wr := writeOf(c)
-		if stale, err := g.refuseStale(c, wr); stale || err != nil {
-			if err != nil {
-				writeError(sw, r, err)
-			}
+			writeError(w, r, err)
 			return
 		}
 		v, err := fn(c)
 		if err != nil {
-			writeError(sw, r, err)
+			writeError(w, r, err)
 			return
 		}
-		writeAnswer(sw, v)
-		if wr != nil && sw.code < http.StatusMultipleChoices {
-			g.afterWrite(c.ctx, wr.actor, wr.targets)
-		}
+		writeAnswer(w, v)
 	})
 }
 
@@ -403,4 +300,1060 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 		}
 	}
 	writeJSON(w, code, detail(msg))
+}
+
+// What happens around every call over a contract that no contract says: the point in time it looks at, the name of the
+// member who acts, the refusal of a change over something another person changed since the caller last loaded it, the
+// note of what undoes a change, and a word to whoever looks after what changed.
+
+const (
+	nowHeader      = "x-argus-now"      // on an answer: the time of the service when it read
+	seenHeader     = "x-argus-seen"     // on a change: the time at which the caller last read what it changes
+	forceHeader    = "x-argus-force"    // on a change: 1 goes over what somebody else changed since
+	conflictHeader = "x-argus-conflict" // on a refusal: who changed what, and when, as JSON escaped for an address
+)
+
+// nobody is who changes something when the caller names nobody.
+const nobody = "reviewer"
+
+// Mount serves the domains over their contracts, to those whom the guard lets in.
+func (g *API) Mount(srv *rpc.Server) {
+	srv.Authorize(g.Guard)
+	srv.Interceptor.Entered = func(ctx context.Context, procedure string) (context.Context, error) {
+		return g.d.Enter(ctx, looks(procedure))
+	}
+	srv.Interceptor.Around = g.around
+	srv.Mount(g.d.Mounts()...)
+	srv.Mount(g.calls()...)
+}
+
+// calls lists the calls that need more than one domain to answer.
+func (g *API) calls() []rpc.Mount {
+	return slices.Concat(g.sourcesCalls(), g.knowledgeCalls(), g.historyCalls(), g.ontologyCalls(), g.reviewCalls(),
+		g.teamCalls(), g.workbenchCalls(), g.namespacesCalls())
+}
+
+// object serves a call whose answer is an object. Whoever calls it needs the right.
+func object[Q any](procedure, right string, answer func(context.Context, *Q) (any, error)) rpc.Mount {
+	return unary(procedure, right, func(ctx context.Context, m *Q) (*connect.Response[structpb.Struct], error) {
+		return rpc.As[structpb.Struct](answer(ctx, m))
+	})
+}
+
+// list serves a call whose answer is a list of objects.
+func list[Q any](procedure, right string, answer func(context.Context, *Q) (any, error)) rpc.Mount {
+	return unary(procedure, right, func(ctx context.Context, m *Q) (*connect.Response[commonv1.Items], error) {
+		items, err := answer(ctx, m)
+		return rpc.As[commonv1.Items](map[string]any{"items": items}, err)
+	})
+}
+
+// unary serves one call.
+func unary[Q, A any](procedure, right string, do func(context.Context, *Q) (*connect.Response[A], error)) rpc.Mount {
+	access.Register(map[string]string{procedure: right})
+	return func(opts ...connect.HandlerOption) (string, http.Handler) {
+		return procedure, connect.NewUnaryHandler(procedure, func(ctx context.Context, r *connect.Request[Q]) (
+			*connect.Response[A], error) {
+			if err := counts(r.Any()); err != nil {
+				return nil, err
+			}
+			return do(ctx, r.Msg)
+		}, opts...)
+	}
+}
+
+// counts refuses a negative number. A whole number of a request says how many, or where to start.
+func counts(m any) (err error) {
+	m.(proto.Message).ProtoReflect().Range(func(f protoreflect.FieldDescriptor, v protoreflect.Value) bool {
+		if f.Kind() == protoreflect.Int32Kind && !f.IsList() && v.Int() < 0 {
+			err = fault.Invalid("%s must not be negative", f.Name())
+		}
+		return err == nil
+	})
+	return err
+}
+
+// need refuses a call that turns out to need another right than its own.
+func need(ctx context.Context, action string) error {
+	s := scope.Of(ctx)
+	ok, why, err := access.May(ctx, action, access.Resource{Tenant: s.Tenant, Namespace: s.Namespace})
+	if err == nil && !ok {
+		err = fault.Forbidden("%s", why)
+	}
+	return err
+}
+
+// objects are the objects of a list of a request.
+func objects(list []*structpb.Struct) []map[string]any {
+	out := make([]map[string]any, len(list))
+	for i, x := range list {
+		out[i] = x.AsMap()
+	}
+	return out
+}
+
+// present are the calls that read the present whatever point in time they name.
+var present = []string{knowledgev1connect.HistoryServiceComparePointsProcedure,
+	reviewv1connect.TeamServiceGetMeProcedure, reviewv1connect.TeamServicePulseProcedure,
+	reviewv1connect.TeamServiceMarkReadProcedure, namespacesv1connect.NamespacesServiceListSamplesProcedure,
+	namespacesv1connect.NamespacesServiceLoadSampleProcedure,
+	namespacesv1connect.NamespacesServiceRemoveSampleProcedure}
+
+// own are the calls about what belongs to one person: the bell with their notifications, and where they are. Whoever
+// signed in reaches their own and nobody else's, as with their alerts (internal/automation/alerts/alerts.go).
+var own = []string{reviewv1connect.TeamServiceGetInboxProcedure, reviewv1connect.TeamServiceMarkReadProcedure,
+	reviewv1connect.TeamServicePulseProcedure}
+
+// looks tells whether a call changes nothing. The workbench says every few seconds which screen is open, which counts
+// as a look, so that it leaves nothing in a namespace that nobody made.
+func looks(procedure string) bool {
+	return procedure == reviewv1connect.TeamServicePulseProcedure ||
+		operations.OnlyReads(strings.TrimPrefix(procedure, "/"))
+}
+
+// around is what happens around the handler of a call.
+func (g *API) around(next connect.UnaryFunc) connect.UnaryFunc {
+	return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
+		procedure, now := req.Spec().Procedure, store.Now()
+		who, err := g.Guard.Who(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if who.Signed && slices.Contains(own, procedure) {
+			if err := alerts.OwnOnly(who.Name, actorOf(req.Header())); err != nil {
+				return nil, err
+			}
+		}
+		reads := looks(procedure)
+		if !slices.Contains(present, procedure) {
+			if ctx, err = viewOfCall(ctx, req.Header(), reads); err != nil {
+				return nil, err
+			}
+		}
+		if msg, ok := req.Any().(proto.Message); ok {
+			rpc.ActAs(msg, actorOf(req.Header()))
+		}
+		name := callerName(who, req.Header())
+		ctx = rpc.Named(ctx, cmp.Or(name, nobody))
+		if !reads {
+			return g.changes(ctx, next, req, name, who.Member)
+		}
+		res, err := next(ctx, req)
+		if err == nil {
+			res.Header().Set(nowHeader, now)
+		}
+		return res, err
+	}
+}
+
+// viewOfCall binds the point in time that the headers of a call name. The past is read-only.
+func viewOfCall(ctx context.Context, h http.Header, reads bool) (context.Context, error) {
+	va, ta := h.Get("x-valid-at"), h.Get("x-tx-at")
+	if va == "" && ta == "" {
+		return ctx, nil
+	}
+	p, err := knownPoint(va, ta)
+	if err != nil {
+		return ctx, connect.NewError(connect.CodeInvalidArgument, err)
+	}
+	if !reads {
+		return ctx, connect.NewError(connect.CodeFailedPrecondition, errors.New("this call names a point in time "+
+			"(x-valid-at, x-tx-at), the past is read-only"))
+	}
+	return store.WithView(ctx, p), nil
+}
+
+// changes runs a call that changes something, for whoever goes by a name. What the team does among themselves, such as
+// a comment, changes nothing that somebody looks after.
+func (g *API) changes(ctx context.Context, next connect.UnaryFunc, req connect.AnyRequest, name string, member bool) (
+	connect.AnyResponse, error) {
+	at := strings.TrimPrefix(req.Spec().Procedure, "/")
+	msg, ok := req.Any().(proto.Message)
+	if !ok {
+		return next(ctx, req)
+	}
+	rpc.ActFor(msg, rpc.NameOf(ctx), member)
+	if name != "" {
+		rpc.Authored(ctx, msg, name)
+	}
+	if strings.HasPrefix(at, reviewv1connect.TeamServiceName+"/") {
+		return g.kept(ctx, next, req, at, name)
+	}
+	raw, err := protojson.MarshalOptions{UseProtoNames: true}.Marshal(msg)
+	if err != nil {
+		return nil, err
+	}
+	targets := writeTargets(raw)
+	if err := g.refuseClash(ctx, req.Header(), targets, name); err != nil {
+		return nil, err
+	}
+	res, err := g.kept(ctx, next, req, at, name)
+	if err == nil {
+		g.afterWrite(ctx, name, targets)
+	}
+	return res, err
+}
+
+// refuseClash refuses a change of something that another person changed since the caller last loaded it.
+func (g *API) refuseClash(ctx context.Context, h http.Header, targets map[string]bool, name string) error {
+	seen := h.Get(seenHeader)
+	if seen == "" || name == "" || len(targets) == 0 || h.Get(forceHeader) == "1" {
+		return nil
+	}
+	rv, err := g.d.ReviewIn(ctx)
+	if err != nil {
+		return err
+	}
+	clash, err := g.stale(ctx, rv, targets, seen, name)
+	if err != nil || clash == nil {
+		return err
+	}
+	b, err := json.Marshal(clash)
+	if err != nil {
+		return err
+	}
+	out := connect.NewError(connect.CodeAborted, errors.New(store.Str(clash, "by")+
+		" changed this while you had it open."))
+	out.Meta().Set(conflictHeader, url.PathEscape(string(b)))
+	return out
+}
+
+// kept runs a change, and notes what undoes it when the caller asks for that and the change can be undone.
+func (g *API) kept(ctx context.Context, next connect.UnaryFunc, req connect.AnyRequest, at, name string) (
+	res connect.AnyResponse, err error) {
+	if req.Header().Get(undoHeader) == "" || access.ByAgent(ctx) || !operations.Undoable(at) {
+		return next(ctx, req)
+	}
+	id, lost := g.d.KeepChange(ctx, scope.Of(ctx), core.ByPerson, cmp.Or(name, nobody), func(kept context.Context) {
+		res, err = next(kept, req)
+	})
+	if lost != nil {
+		slog.ErrorContext(ctx, "a change was made and not kept for undoing", "call", at, "err", lost)
+	}
+	if id != "" && err == nil {
+		res.Header().Set(undoHeader, id)
+	}
+	return res, err
+}
+
+// sourcesCalls are the calls of SourcesService that this package serves.
+func (g *API) sourcesCalls() []rpc.Mount {
+	read, upload := access.OntologyRead, access.SourcesUpload
+	return []rpc.Mount{
+		object(knowledgev1connect.SourcesServiceListSourcesProcedure, read, g.listSources),
+		object(knowledgev1connect.SourcesServiceGetSourceProcedure, read, g.getSource),
+		object(knowledgev1connect.SourcesServiceDeleteSourceProcedure, access.SourcesDelete, g.deleteSource),
+		object(knowledgev1connect.SourcesServiceListUploadsProcedure, read, g.listUploads),
+		object(knowledgev1connect.SourcesServiceSyncSourcesProcedure, upload, g.syncSources),
+	}
+}
+
+// knowledgeCalls are the calls of KnowledgeService that this package serves.
+func (g *API) knowledgeCalls() []rpc.Mount {
+	read, decide, edit, upload := access.OntologyRead, access.ReviewDecide, access.OntologyEdit, access.SourcesUpload
+	return []rpc.Mount{
+		object(knowledgev1connect.KnowledgeServiceListEntitiesProcedure, read, g.listEntities),
+		object(knowledgev1connect.KnowledgeServiceGetEntityProcedure, read, g.getEntity),
+		object(knowledgev1connect.KnowledgeServiceAddEntityProcedure, upload, g.addEntity),
+		object(knowledgev1connect.KnowledgeServiceEditEntityProcedure, decide, g.editEntity),
+		object(knowledgev1connect.KnowledgeServiceMergeEntitiesProcedure, decide, g.mergeEntities),
+		object(knowledgev1connect.KnowledgeServiceKeepEntitiesApartProcedure, decide, g.keepEntitiesApart),
+		object(knowledgev1connect.KnowledgeServiceRetypeEntitiesProcedure, decide, g.retypeEntities),
+		object(knowledgev1connect.KnowledgeServiceSetEntityValidityProcedure, decide, g.setEntityValidity),
+		object(knowledgev1connect.KnowledgeServiceGetSummaryProcedure, read, g.getSummary),
+		list(knowledgev1connect.KnowledgeServiceListSummariesProcedure, read, g.listSummaries),
+		object(knowledgev1connect.KnowledgeServiceWriteSummaryProcedure, decide, g.writeSummary),
+		object(knowledgev1connect.KnowledgeServiceRefreshSummaryProcedure, decide, g.refreshSummary),
+		object(knowledgev1connect.KnowledgeServiceReleaseSummaryProcedure, decide, g.releaseSummary),
+		object(knowledgev1connect.KnowledgeServiceListFactsProcedure, read, g.listFacts),
+		object(knowledgev1connect.KnowledgeServiceGetFactProcedure, read, g.getFact),
+		object(knowledgev1connect.KnowledgeServiceAddFactProcedure, upload, g.addFact),
+		object(knowledgev1connect.KnowledgeServiceAddFactsProcedure, upload, g.addFacts),
+		object(knowledgev1connect.KnowledgeServiceEditFactProcedure, decide, g.editFact),
+		object(knowledgev1connect.KnowledgeServiceSetFactValidityProcedure, decide, g.setFactValidity),
+		list(knowledgev1connect.KnowledgeServiceListCandidatesProcedure, read, g.listCandidates),
+		list(knowledgev1connect.KnowledgeServiceListMergesProcedure, read, g.listMerges),
+		object(knowledgev1connect.KnowledgeServiceUndoMergeProcedure, decide, g.undoMerge),
+		list(knowledgev1connect.KnowledgeServiceListContradictionsProcedure, read, g.listContradictions),
+		object(knowledgev1connect.KnowledgeServiceUndoContradictionProcedure, decide, g.undoContradiction),
+		list(knowledgev1connect.KnowledgeServiceListDuplicateFactsProcedure, read, g.listDuplicateFacts),
+		object(knowledgev1connect.KnowledgeServiceMergeDuplicateFactsProcedure, decide, g.mergeDuplicateFacts),
+		object(knowledgev1connect.KnowledgeServiceRunPassesProcedure, edit, g.runPasses),
+		object(knowledgev1connect.KnowledgeServiceGetGraphProcedure, read, g.getGraph),
+		list(knowledgev1connect.KnowledgeServiceListFactsBetweenProcedure, read, g.listFactsBetween),
+		object(knowledgev1connect.KnowledgeServiceFindPathsProcedure, read, g.findPaths),
+	}
+}
+
+// historyCalls are the calls of HistoryService that this package serves.
+func (g *API) historyCalls() []rpc.Mount {
+	read := access.OntologyRead
+	return []rpc.Mount{
+		object(knowledgev1connect.HistoryServiceGetAxesProcedure, read, g.getAxes),
+		object(knowledgev1connect.HistoryServiceGetSnapshotProcedure, read, g.getSnapshot),
+		object(knowledgev1connect.HistoryServiceComparePointsProcedure, read, g.comparePoints),
+		object(knowledgev1connect.HistoryServiceListVersionsProcedure, read, g.listVersions),
+		object(knowledgev1connect.HistoryServiceListRangeProcedure, read, g.listRange),
+		object(knowledgev1connect.HistoryServiceListLearnedProcedure, read, g.listLearned),
+		object(knowledgev1connect.HistoryServiceGetPlaneProcedure, read, g.getPlane),
+		object(knowledgev1connect.HistoryServiceGetTimelineProcedure, read, g.getTimeline),
+		object(knowledgev1connect.HistoryServiceGetFilmProcedure, read, g.getFilm),
+		object(knowledgev1connect.HistoryServiceExplainSnapshotProcedure, read, g.explainSnapshot),
+		object(knowledgev1connect.HistoryServiceCheckVersionsProcedure, read, g.checkVersions),
+		object(knowledgev1connect.HistoryServiceRunSparqlProcedure, read, g.runSparql),
+	}
+}
+
+// ontologyCalls are the calls of OntologyService that this package serves.
+func (g *API) ontologyCalls() []rpc.Mount {
+	read, edit := access.OntologyRead, access.OntologyEdit
+	return []rpc.Mount{
+		object(registryv1connect.OntologyServiceGetDocumentProcedure, read, g.getDocument),
+		object(registryv1connect.OntologyServiceGetGraphProcedure, read, g.getOntologyGraph),
+		object(registryv1connect.OntologyServiceGetPageProcedure, read, g.getPage),
+		list(registryv1connect.OntologyServiceListVersionsProcedure, read, g.listOntologyVersions),
+		object(registryv1connect.OntologyServiceCompareVersionsProcedure, read, g.compareVersions),
+		object(registryv1connect.OntologyServiceCheckOntologyProcedure, read, g.checkOntology),
+		object(registryv1connect.OntologyServiceEditOntologyProcedure, edit, g.editOntology),
+		object(registryv1connect.OntologyServicePinElementProcedure, edit, g.pinElement),
+		object(registryv1connect.OntologyServiceCreateDraftProcedure, edit, g.createDraft),
+		object(registryv1connect.OntologyServiceApplyDraftProcedure, edit, g.applyDraft),
+		list(registryv1connect.OntologyServiceListChangesProcedure, read, g.listChanges),
+		object(registryv1connect.OntologyServiceGetChangeProcedure, read, g.getChange),
+		object(registryv1connect.OntologyServiceDecideChangeProcedure, edit, g.decideChange),
+		object(registryv1connect.OntologyServiceRevertChangeProcedure, edit, g.revertChange),
+		object(registryv1connect.OntologyServiceListDuplicatesProcedure, read, g.listDuplicates),
+		object(registryv1connect.OntologyServiceCompareElementsProcedure, read, g.compareElements),
+		object(registryv1connect.OntologyServiceKeepApartProcedure, edit, g.keepApart),
+	}
+}
+
+// reviewCalls are the calls of ReviewService that this package serves.
+func (g *API) reviewCalls() []rpc.Mount {
+	read, decide, edit := access.OntologyRead, access.ReviewDecide, access.OntologyEdit
+	return []rpc.Mount{
+		list(reviewv1connect.ReviewServiceListItemsProcedure, read, g.listItems),
+		object(reviewv1connect.ReviewServiceDecideItemProcedure, decide, g.decideItem),
+		object(reviewv1connect.ReviewServiceTagProcedure, decide, g.tag),
+		object(reviewv1connect.ReviewServiceTagManyProcedure, decide, g.tagMany),
+		object(reviewv1connect.ReviewServiceListSuggestionsProcedure, read, g.listSuggestions),
+		object(reviewv1connect.ReviewServiceDecideSuggestionProcedure, decide, g.decideSuggestion),
+		list(reviewv1connect.ReviewServiceListRulesProcedure, read, g.listRules),
+		object(reviewv1connect.ReviewServiceAddRuleProcedure, edit, g.addRule),
+		object(reviewv1connect.ReviewServiceDeleteRuleProcedure, edit, g.deleteRule),
+		object(reviewv1connect.ReviewServiceGetLearningProcedure, read, g.getLearning),
+		object(reviewv1connect.ReviewServiceCalibrateProcedure, decide, g.calibrate),
+		object(reviewv1connect.ReviewServiceListAgentChangesProcedure, read, g.listAgentChanges),
+		object(reviewv1connect.ReviewServiceUndoAgentChangeProcedure, read, g.undoAgentChange),
+	}
+}
+
+// teamCalls are the calls of TeamService that this package serves.
+func (g *API) teamCalls() []rpc.Mount {
+	read, decide, edit := access.OntologyRead, access.ReviewDecide, access.OntologyEdit
+	return []rpc.Mount{
+		object(reviewv1connect.TeamServiceGetMeProcedure, access.WorkspaceRead, g.getMe),
+		object(reviewv1connect.TeamServicePulseProcedure, read, g.pulse),
+		list(reviewv1connect.TeamServiceListMembersProcedure, read, g.listMembers),
+		object(reviewv1connect.TeamServiceGetInboxProcedure, read, g.getInbox),
+		object(reviewv1connect.TeamServiceMarkReadProcedure, read, g.markRead),
+		object(reviewv1connect.TeamServiceListWorkProcedure, read, g.listWork),
+		object(reviewv1connect.TeamServiceGetMarksProcedure, read, g.getMarks),
+		list(reviewv1connect.TeamServiceListCommentsProcedure, read, g.listComments),
+		object(reviewv1connect.TeamServiceAddCommentProcedure, read, g.addComment),
+		object(reviewv1connect.TeamServiceResolveThreadProcedure, read, g.resolveThread),
+		object(reviewv1connect.TeamServiceListDiscussionsProcedure, read, g.listDiscussions),
+		object(reviewv1connect.TeamServiceAssignProcedure, decide, g.assign),
+		object(reviewv1connect.TeamServiceFinishAssignmentProcedure, decide, g.finishAssignment),
+		object(reviewv1connect.TeamServiceSetOwnerProcedure, edit, g.setOwner),
+		list(reviewv1connect.TeamServiceListProposalsProcedure, read, g.listProposals),
+		object(reviewv1connect.TeamServiceGetProposalProcedure, read, g.getProposal),
+		object(reviewv1connect.TeamServicePreviewProposalProcedure, read, g.previewProposal),
+		object(reviewv1connect.TeamServiceProposeProcedure, read, g.propose),
+		object(reviewv1connect.TeamServiceVoteProcedure, read, g.vote),
+		object(reviewv1connect.TeamServiceDecideProposalProcedure, edit, g.decideProposal),
+		object(reviewv1connect.TeamServiceListConflictsProcedure, read, g.listConflicts),
+		object(reviewv1connect.TeamServiceListActivityProcedure, read, g.listActivity),
+		object(reviewv1connect.TeamServiceGetQualityProcedure, read, g.getQuality),
+		list(reviewv1connect.TeamServiceGetGlossaryProcedure, read, g.getGlossary),
+		list(reviewv1connect.TeamServiceListViewsProcedure, read, g.listViews),
+		object(reviewv1connect.TeamServiceSaveViewProcedure, read, g.saveView),
+		object(reviewv1connect.TeamServiceDeleteViewProcedure, read, g.deleteView),
+	}
+}
+
+// workbenchCalls are the calls of WorkbenchService that this package serves.
+func (g *API) workbenchCalls() []rpc.Mount {
+	read := access.OntologyRead
+	return []rpc.Mount{
+		object(workbenchv1connect.WorkbenchServiceGetOverviewProcedure, read, g.getOverview),
+		object(workbenchv1connect.WorkbenchServiceGetMetricsProcedure, read, g.getMetrics),
+		object(workbenchv1connect.WorkbenchServiceSearchAllProcedure, read, g.searchAll),
+		object(workbenchv1connect.WorkbenchServiceListHistoryProcedure, read, g.listHistory),
+		list(workbenchv1connect.WorkbenchServiceListLogProcedure, read, g.listLog),
+	}
+}
+
+// namespacesCalls are the calls of NamespacesService that this package serves.
+func (g *API) namespacesCalls() []rpc.Mount {
+	edit := access.OntologyEdit
+	return []rpc.Mount{
+		object(namespacesv1connect.NamespacesServiceListSamplesProcedure, access.WorkspaceRead, g.listSamples),
+		object(namespacesv1connect.NamespacesServiceLoadSampleProcedure, edit, g.loadSample),
+		object(namespacesv1connect.NamespacesServiceRemoveSampleProcedure, edit, g.removeSample),
+	}
+}
+
+// What happens around every route: who asks and whether they may (internal/people), a refusal of a write over
+// something another person changed since the caller last loaded it (unless forced), and afterwards a word to the owner
+// and the assignee of what changed. The body is only looked at, in the types the routes read it into, and never
+// rewritten. call.decode puts the member's name on the write.
+
+// enter lets a request in: who makes it, whether they have the right the route names in the namespace they chose, the
+// point in time and the settings it names. The namespace is noted as served before anything is written into it.
+func (g *API) enter(w http.ResponseWriter, r *http.Request, action string) (*call, error) {
+	ctx, who, err := g.Guard.Enter(r.Context(), namespaceOf(r), action)
+	if err != nil {
+		return nil, waits(err)
+	}
+	if ctx, err = g.d.Enter(ctx, r.Method == http.MethodGet); err != nil {
+		return nil, err
+	}
+	limitBody(ctx, w, r)
+	c := &call{who: who, w: w}
+	if ctx, err = viewOf(ctx, r); err != nil {
+		return nil, asked(err)
+	}
+	if ctx, err = overridesOf(ctx, r); err != nil {
+		return nil, asked(err)
+	}
+	c.r = r.WithContext(ctx)
+	c.ctx = ctx
+	c.body, err = bodyOf(c.r)
+	return c, err
+}
+
+// Guarded lets a request through to a handler that is no route of this API, once whoever makes it has the right in the
+// namespace they chose. The handler finds both in the context.
+func (g *API) Guarded(action string, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ctx, _, err := g.Guard.Enter(r.Context(), namespaceOf(r), action)
+		if err != nil {
+			writeError(w, r, waits(err))
+			return
+		}
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+// waits gives somebody who tried too many passwords, or came with too many others, the status that says to try again
+// later. Elsewhere the same code means that something is too large.
+func waits(err error) error {
+	if connect.CodeOf(err) != connect.CodeResourceExhausted {
+		return err
+	}
+	_, says := classify(err)
+	return status(http.StatusTooManyRequests, "%s", says)
+}
+
+// asked gives an error in what a request asks for the status 400, unless it has one of its own.
+func asked(err error) error {
+	if _, ok := errors.AsType[*httpError](err); ok {
+		return err
+	}
+	return status(http.StatusBadRequest, "%s", err.Error())
+}
+
+// writeIn is what the body of any write may name, under the keys the routes read.
+type writeIn struct {
+	ID      any `json:"id"`
+	Target  any `json:"target"`
+	Source  any `json:"source"`
+	A       any `json:"a"`
+	B       any `json:"b"`
+	IDs     any `json:"ids"`
+	Sources any `json:"sources"`
+	Items   []struct {
+		ID any `json:"id"`
+	} `json:"items"`
+	Ops []registry.Op `json:"ops"`
+}
+
+// writeTargets are the ids of the existing things a write is about.
+func writeTargets(raw []byte) map[string]bool {
+	var in writeIn
+	_ = json.Unmarshal(raw, &in)
+	out := map[string]bool{}
+	names := []any{in.ID, in.Target, in.Source, in.A, in.B}
+	for _, xs := range []any{in.IDs, in.Sources} {
+		list, _ := xs.([]any)
+		names = append(names, list...)
+	}
+	for _, it := range in.Items {
+		names = append(names, it.ID)
+	}
+	for _, x := range names {
+		if s, ok := x.(string); ok {
+			out[s] = true
+		}
+	}
+	opTargets(in.Ops, out)
+	return out
+}
+
+// opTargets adds the existing elements the ops of a write name.
+func opTargets(ops []registry.Op, out map[string]bool) {
+	for _, op := range ops {
+		if op["op"] == "add_class" || op["op"] == "add_property" {
+			continue
+		}
+		for _, k := range []string{"target", "source"} {
+			if s, ok := op[k].(string); ok {
+				out[s] = true
+			}
+		}
+	}
+}
+
+// afterWrite tells the owner and the assignee when someone else changes what they look after.
+func (g *API) afterWrite(ctx context.Context, actor string, targets map[string]bool) {
+	if len(targets) == 0 || actor == "" {
+		return
+	}
+	if err := g.tellChange(ctx, actor, targets); err != nil {
+		slog.WarnContext(ctx, "gateway: a change notification was missed", "err", err)
+	}
+}
+
+// tellChange notifies the owners and the assignees of the targets.
+func (g *API) tellChange(ctx context.Context, actor string, targets map[string]bool) error {
+	rv, err := g.d.ReviewIn(ctx)
+	if err != nil {
+		return err
+	}
+	reg, err := g.d.RegistryIn(ctx)
+	if err != nil {
+		return err
+	}
+	o, err := reg.Ontology(ctx, "")
+	if err != nil {
+		return err
+	}
+	own, err := rv.OwnerMap(ctx, o)
+	if err != nil {
+		return err
+	}
+	ids := basic.SortedKeys(targets)
+	for _, tid := range ids[:min(20, len(ids))] {
+		el := o.Get(tid)
+		if el == nil || own[tid] == "" || own[tid] == actor {
+			continue
+		}
+		if err := rv.Notify(ctx, own[tid], "change", actor+" changed “"+elementLabel(el)+"”, which you own",
+			"#/ontology/"+tid, actor); err != nil {
+			return err
+		}
+	}
+	return tellAssignees(ctx, rv, actor, ids)
+}
+
+// tellAssignees notifies the people the targets are assigned to.
+func tellAssignees(ctx context.Context, rv *review.Review, actor string, ids []string) error {
+	as, err := rv.Store().Rows(ctx, review.Assignments, store.Query{Where: expr.And(expr.In("target_id", ids...),
+		expr.Eq("status", "open"))})
+	if err != nil || len(as) == 0 {
+		return err
+	}
+	describe, err := rv.Describer(ctx)
+	if err != nil {
+		return err
+	}
+	for _, a := range as {
+		if store.Str(a, "assignee") == actor {
+			continue
+		}
+		label, link, err := describe(store.Str(a, "target_kind"), store.Str(a, "target_id"))
+		if err != nil {
+			return err
+		}
+		if err := rv.Notify(ctx, store.Str(a, "assignee"), "change", actor+" changed “"+label+
+			"”, which is assigned to you", link, actor); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// staleHit is a change someone made since the caller loaded the thing.
+type staleHit struct {
+	kind, at, by string
+	row          store.Row
+}
+
+// stale tells who else changed one of the targets since seen: nil when nobody did, or the newest change is the
+// caller's own.
+func (g *API) stale(ctx context.Context, rv *review.Review, targets map[string]bool, seen, actor string) (
+	map[string]any, error) {
+	ids := basic.SortedKeys(targets)
+	items, err := rv.Store().Rows(ctx, review.Items, store.Query{Where: expr.In("id", ids...)})
+	if err != nil {
+		return nil, err
+	}
+	for _, it := range items {
+		targets[store.Str(it, "target_id")] = true
+	}
+	ids = basic.SortedKeys(targets)
+	last, err := g.lastOp(ctx, targets, seen)
+	if err != nil {
+		return nil, err
+	}
+	tags, err := rv.Store().Rows(ctx, review.ReviewTags, store.Query{Where: expr.And(expr.In("target_id", ids...),
+		expr.Gt("at", seen))})
+	if err != nil {
+		return nil, err
+	}
+	for _, t := range tags {
+		last = append(last, staleHit{"tag", store.Str(t, "at"), store.Str(t, "by"), t})
+	}
+	if len(last) == 0 {
+		return nil, nil
+	}
+	best := newest(last)
+	if best.by == actor {
+		return nil, nil
+	}
+	text := "Marked it " + strings.ToLower(store.Str(best.row, "tag"))
+	if best.kind == "op" {
+		w, err := g.load(ctx)
+		if err != nil {
+			return nil, err
+		}
+		text = describeOp(store.Map(best.row, "op"), w.label)
+	}
+	return map[string]any{"by": best.by, "at": best.at, "text": text}, nil
+}
+
+// newest is the last of the changes. When the op that leads them is by the same person, it says more than a tag.
+func newest(hits []staleHit) staleHit {
+	best := slices.MaxFunc(hits, func(a, b staleHit) int { return strings.Compare(a.at, b.at) })
+	if best.kind == "tag" && hits[0].kind == "op" && hits[0].by == best.by {
+		return hits[0]
+	}
+	return best
+}
+
+// lastOp is the newest person's op since seen, in either log, that touches one of the targets.
+func (g *API) lastOp(ctx context.Context, targets map[string]bool, seen string) ([]staleHit, error) {
+	k, err := g.d.KnowledgeIn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	reg, err := g.d.RegistryIn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	where := expr.And(expr.Gt("created_at", seen), expr.Eq("author_kind", "human"))
+	q := store.Query{Where: where, Order: []expr.Order{expr.Desc("seq")}, Limit: 400}
+	a, err := k.Store().Rows(ctx, knowledge.Oplog, q)
+	if err != nil {
+		return nil, err
+	}
+	t, err := reg.St.Rows(ctx, registry.OpLog, q)
+	if err != nil {
+		return nil, err
+	}
+	var best store.Row
+	for _, r := range append(a, t...) {
+		op := store.Map(r, "op")
+		hit := false
+		for _, f := range []string{"id", "target", "source"} {
+			if s, ok := op[f].(string); ok && targets[s] {
+				hit = true
+			}
+		}
+		if hit && (best == nil || store.Str(r, "created_at") > store.Str(best, "created_at")) {
+			best = r
+		}
+	}
+	if best == nil {
+		return nil, nil
+	}
+	return []staleHit{{"op", store.Str(best, "created_at"), store.Str(best, "author"), best}}, nil
+}
+
+// How errors become HTTP answers: the kind of a refusal decides the status, and its message is the detail.
+
+// serverFault is all that a caller reads of an error nobody foresaw, which may quote the database. The log has the
+// error, under the id of the request.
+const serverFault = "something went wrong on the server"
+
+// statuses are the statuses of the kinds of refusals.
+var statuses = map[error]int{fault.ErrNotFound: http.StatusNotFound, fault.ErrInvalid: http.StatusBadRequest,
+	fault.ErrForbidden: http.StatusForbidden, fault.ErrConflict: http.StatusConflict,
+	fault.ErrTooLarge: http.StatusRequestEntityTooLarge, fault.ErrUnavailable: http.StatusServiceUnavailable}
+
+// classify maps an error to its status and detail.
+func classify(err error) (int, string) {
+	if he, ok := errors.AsType[*httpError](err); ok {
+		return he.status, he.msg
+	}
+	if ce, ok := errors.AsType[*connect.Error](err); ok {
+		return connectAnswer(ce)
+	}
+	if code, ok := statuses[fault.KindOf(err)]; ok {
+		return code, err.Error()
+	}
+	return http.StatusInternalServerError, serverFault
+}
+
+// connectAnswer maps an error of a domain that answers over Connect.
+func connectAnswer(ce *connect.Error) (int, string) {
+	code := connectStatus(ce.Code())
+	if code == http.StatusInternalServerError {
+		return code, serverFault
+	}
+	return code, ce.Message()
+}
+
+// connectStatus maps a Connect code to HTTP.
+func connectStatus(c connect.Code) int {
+	switch c {
+	case connect.CodeNotFound:
+		return http.StatusNotFound
+	case connect.CodeInvalidArgument:
+		return http.StatusBadRequest
+	case connect.CodePermissionDenied:
+		return http.StatusForbidden
+	case connect.CodeFailedPrecondition, connect.CodeAlreadyExists:
+		return http.StatusConflict
+	case connect.CodeUnauthenticated:
+		return http.StatusUnauthorized
+	case connect.CodeResourceExhausted:
+		return http.StatusRequestEntityTooLarge
+	case connect.CodeUnavailable:
+		return http.StatusServiceUnavailable
+	}
+	return http.StatusInternalServerError
+}
+
+// The body of a request that is no call, which is a file: how large it may be, and reading it.
+
+const (
+	uploadsPath = "/ui/uploads" // the one request with a body: a file
+	megabyte    = 1 << 20
+)
+
+// limitBody bounds what is read of a request's body to the largest file that is taken, uploads.max_mb.
+func limitBody(ctx context.Context, w http.ResponseWriter, r *http.Request) {
+	if r.Body == nil || r.Body == http.NoBody {
+		return
+	}
+	limit := uploadLimit(ctx, r)
+	r.Body = &boundedBody{ReadCloser: http.MaxBytesReader(w, r.Body, limit), limit: limit, says: r.ContentLength}
+}
+
+// uploadLimit is the size of the largest file the stored settings take, or less when the Argus-Settings header says so.
+func uploadLimit(ctx context.Context, r *http.Request) int64 {
+	if o, err := rpc.WithOverrides(ctx, r.Header.Get(rpc.SettingsHeader)); err == nil {
+		ctx = o
+	}
+	return int64(kset.Effective(ctx).GetUploads().GetMaxMb()) * megabyte
+}
+
+// boundedBody is a body that was not read yet, its limit and the length the caller announced.
+type boundedBody struct {
+	io.ReadCloser
+	limit, says int64
+}
+
+// bodyOf reads the body of a request. A body over the limit is a 413, and one that breaks off is a 400.
+func bodyOf(r *http.Request) ([]byte, error) {
+	if r.Body == nil {
+		return nil, nil
+	}
+	if b, ok := r.Body.(*boundedBody); ok && b.says > b.limit {
+		return nil, tooLarge(r, b.limit)
+	}
+	raw, err := io.ReadAll(r.Body)
+	var over *http.MaxBytesError
+	switch {
+	case errors.As(err, &over):
+		return nil, tooLarge(r, over.Limit)
+	case err != nil:
+		return nil, status(http.StatusBadRequest, "the body of the request could not be read: %v", err)
+	}
+	return raw, nil
+}
+
+// tooLarge is the refusal of a body over the limit.
+func tooLarge(r *http.Request, limit int64) error {
+	what := "The request"
+	if r.URL.Path == uploadsPath {
+		what = ingest.CleanName(r.URL.Query().Get("name"))
+	}
+	return status(http.StatusRequestEntityTooLarge, "%s is larger than %d MB.", what, limit/megabyte)
+}
+
+// The workbench page and its files, the guides, and the health check.
+
+// guidesOnline is where the workbench's link to the guides leads in a program that was built without them.
+const guidesOnline = "https://github.com/gstamatakis95/argus-knowledge-base/tree/main/docs/pages"
+
+// PagePolicy is the Content-Security-Policy of every answer.
+const PagePolicy = "base-uri 'self'; frame-ancestors 'self'; object-src 'none'"
+
+// staticRoutes registers the page, its files, the guides and /health.
+func (g *API) staticRoutes() {
+	if g.Static != nil {
+		files := http.StripPrefix("/app/", http.FileServerFS(g.Static))
+		g.mux.Handle("GET /app/", files)
+		g.mux.HandleFunc("GET /{$}", g.index)
+	}
+	if g.Guides != nil {
+		g.mux.Handle("GET /docs/", g.Guides)
+		g.mux.Handle("GET /llms.txt", http.RedirectHandler("/docs/llms.txt", http.StatusFound))
+	} else {
+		g.mux.Handle("GET /docs/", http.RedirectHandler(guidesOnline, http.StatusFound))
+	}
+	g.served[healthPath] = access.Anyone
+	g.mux.HandleFunc(healthPath, g.health)
+}
+
+// index serves the workbench page. It runs no script but its own, unless the host added some.
+func (g *API) index(w http.ResponseWriter, _ *http.Request) {
+	b, err := fs.ReadFile(g.Static, "index.html")
+	if err != nil {
+		http.Error(w, "no workbench page", http.StatusNotFound)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if g.Head == "" {
+		w.Header().Set("Content-Security-Policy", PagePolicy+"; script-src 'self'")
+	}
+	_, _ = w.Write(workbench.WithHead(b, g.Head))
+}
+
+// healthPath is the route a load balancer asks. Anybody may.
+const healthPath = "GET /health"
+
+// health answers GET /health about the default namespace of the default workspace.
+func (g *API) health(w http.ResponseWriter, r *http.Request) {
+	ctx := scope.With(r.Context(), scope.Default)
+	reg, err := g.d.RegistryIn(ctx)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	o, err := reg.Ontology(ctx, "")
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "version": g.Version, "backend": backendName(ctx),
+		"ontology_version": o.VersionString()})
+}
+
+// backendName is the extraction backend the request's settings choose.
+func backendName(ctx context.Context) string {
+	if kset.LLMOn(ctx, "extract") && kset.Effective(ctx).GetExtraction().GetBackend() != "heuristic" {
+		return "model"
+	}
+	return "heuristic"
+}
+
+// Files that people drop: taking one in, and what became of it.
+
+// upload answers POST /ui/uploads: the body is the file. Reading goes on in the background.
+func (g *API) upload(c *call) (any, error) {
+	in, err := g.d.IngestIn(c.ctx)
+	if err != nil {
+		return nil, err
+	}
+	mod := c.q("modified", "")
+	if _, err := time.Parse(time.DateOnly, mod); mod != "" && err != nil {
+		return nil, status(400, "modified must be a day of the calendar, written as YYYY-MM-DD")
+	}
+	v, err := in.Accept(c.ctx, ingest.Drop{Name: c.q("name", ""), Data: c.body,
+		By: callerName(c.who, c.r.Header), Modified: mod})
+	if errors.Is(err, ingest.ErrUnreadKind) {
+		return nil, status(http.StatusUnsupportedMediaType, "%s", err.Error())
+	}
+	if err != nil {
+		return nil, err
+	}
+	views, err := g.d.UploadViews(c.ctx, []ingest.UploadView{v})
+	if err != nil {
+		return nil, err
+	}
+	return &Raw{Status: 202, JSON: views[0]}, nil
+}
+
+// listUploads answers ListUploads.
+func (g *API) listUploads(ctx context.Context, m *knowledgev1.ListUploadsRequest) (any, error) {
+	limit := cmp.Or(int(m.GetLimit()), 30)
+	in, err := g.d.IngestIn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	l, err := in.Uploads(ctx, m.GetIds(), min(limit, 200))
+	if err != nil {
+		return nil, err
+	}
+	views, err := g.d.UploadViews(ctx, l.Items)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"items": views, "accepts": l.Accepts, "max_mb": l.MaxMB, "backend": backendName(ctx)}, nil
+}
+
+// The calls behind the workbench screens: browse, search and correct.
+
+// One plain sentence for each op of the TBox and ABox logs (describe_op), as the history and the change set
+// screens show them.
+
+// labeler names an id.
+type labeler func(any) string
+
+// templates word the simple op kinds: {t} is the target's label, {x} a field, {@x} the label of a field.
+var templates = map[string]string{
+	"rename":           "Renamed “{t}” to “{label}”",
+	"set_definition":   "Rewrote the definition of “{t}”",
+	"add_alias":        "Added alias “{alias}” to “{t}”",
+	"remove_alias":     "Removed alias “{alias}” from “{t}”",
+	"merge":            "Merged “{@source}” into “{@target}”",
+	"deprecate":        "Retired “{t}”",
+	"set_domain_range": "Changed what “{t}” connects",
+	"set_disjoint":     "Declared “{@a}” and “{@b}” mutually exclusive",
+	"set_key":          "Set the identifying property of “{t}”",
+	"lock":             "Locked “{t}”",
+	"unlock":           "Unlocked “{t}”",
+	"_restore":         "Undid an earlier change",
+	"add_entity":       "Added entity “{name}”",
+	"merge_entities":   "Merged entity “{@source}” into “{@target}”",
+	"retype_entity":    "Changed the class of “{t}” from “{@from}” to “{@to}”",
+	"rename_entity":    "Renamed entity “{from}” to “{to}”",
+	"set_aliases":      "Changed the aliases of “{t}”",
+	"approve":          "Accepted a fact",
+	"supersede":        "Replaced an older value with a newer one",
+}
+
+// describers word the op kinds whose sentence depends on their fields.
+var describers = map[string]func(op map[string]any, t string, lab labeler) string{
+	"add_class":       describeAddClass,
+	"add_property":    describeAddProperty,
+	"set_parent":      describeSetParent,
+	"split":           describeSplit,
+	"set_cardinality": describeCardinality,
+	"assert":          describeAssert,
+	"retract":         describeRetract,
+}
+
+var placeholder = regexp.MustCompile(`\{(@?)([a-z]+)\}`)
+
+// fillTemplate writes a template for an op.
+func fillTemplate(tpl string, op map[string]any, t string, lab labeler) string {
+	return placeholder.ReplaceAllStringFunc(tpl, func(m string) string {
+		p := placeholder.FindStringSubmatch(m)
+		switch {
+		case p[2] == "t" && p[1] == "":
+			return t
+		case p[1] == "@":
+			return lab(op[p[2]])
+		}
+		return g(op, p[2])
+	})
+}
+
+// describeOp is the sentence of one op.
+func describeOp(op map[string]any, lab labeler) string {
+	k := basic.String(op["op"])
+	t := lab(firstOf(op, "target", "id", "source"))
+	if f, ok := describers[k]; ok {
+		return f(op, t, lab)
+	}
+	if tpl, ok := templates[k]; ok {
+		return fillTemplate(tpl, op, t, lab)
+	}
+	s := strings.ReplaceAll(k, "_", " ")
+	if s == "" {
+		return ""
+	}
+	return strings.ToUpper(s[:1]) + strings.ToLower(s[1:])
+}
+
+// firstOf is the first truthy value of the keys, else nil.
+func firstOf(op map[string]any, keys ...string) any {
+	for _, k := range keys {
+		if v := op[k]; v != nil && v != "" {
+			return v
+		}
+	}
+	return nil
+}
+
+// g reads a field as a person reads it.
+func g(op map[string]any, k string) string {
+	return basic.Show(op[k])
+}
+
+// describeAddClass words add_class.
+func describeAddClass(op map[string]any, _ string, lab labeler) string {
+	s := "Added class “" + g(op, "label") + "”"
+	if p := op["parent"]; p != nil && p != "" {
+		s += " under “" + lab(p) + "”"
+	}
+	return s
+}
+
+// describeAddProperty words add_property.
+func describeAddProperty(op map[string]any, _ string, lab labeler) string {
+	rng := g(op, "range")
+	if k, ok := op["kind"]; !ok || k == "object" {
+		rng = lab(op["range"])
+	}
+	return "Added property “" + g(op, "label") + "” from “" + lab(op["domain"]) + "” to " + rng
+}
+
+// describeSetParent words set_parent.
+func describeSetParent(op map[string]any, t string, lab labeler) string {
+	if p := op["parent"]; p != nil && p != "" {
+		return "Moved “" + t + "” under “" + lab(p) + "”"
+	}
+	return "Made “" + t + "” a top-level class"
+}
+
+// describeSplit words split.
+func describeSplit(op map[string]any, _ string, lab labeler) string {
+	var parts []string
+	into, _ := op["into"].([]any)
+	for _, p := range into {
+		m, _ := p.(map[string]any)
+		parts = append(parts, "“"+basic.Show(m["label"])+"”")
+	}
+	return "Split “" + lab(op["source"]) + "” into " + strings.Join(parts, ", ")
+}
+
+// describeCardinality words set_cardinality.
+func describeCardinality(op map[string]any, t string, _ labeler) string {
+	if op["cardinality"] == "one" {
+		return "Set “" + t + "” to hold one value"
+	}
+	return "Set “" + t + "” to hold many values"
+}
+
+// describeAssert words assert.
+func describeAssert(op map[string]any, _ string, _ labeler) string {
+	if c := op["corrects"]; c != nil && c != "" && c != false {
+		return "Corrected a fact"
+	}
+	return "Recorded a fact"
+}
+
+// describeRetract words retract.
+func describeRetract(op map[string]any, _ string, _ labeler) string {
+	r := op["reason"]
+	if r == nil || r == "other" {
+		return "Rejected a fact"
+	}
+	return "Rejected a fact (" + strings.ReplaceAll(basic.Show(r), "_", " ") + ")"
 }

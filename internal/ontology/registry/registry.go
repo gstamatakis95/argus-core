@@ -499,7 +499,7 @@ type Dict struct {
 	Properties []*PropertyDef `json:"properties"`
 }
 
-// ToDict returns the ontology as the REST API shows it.
+// ToDict returns the ontology as the calls show it.
 func (o *Ontology) ToDict() Dict {
 	cs := o.ClassList()
 	ps := o.PropertyList()
@@ -1623,7 +1623,7 @@ type DiffResult struct {
 	Changed []Change
 }
 
-// JSON returns the diff as the REST API shows it.
+// JSON returns the diff as the calls show it.
 func (d DiffResult) JSON() map[string]any {
 	added := []any{}
 	for _, el := range d.Added {
@@ -3393,7 +3393,7 @@ func touches(ctx context.Context, st *Store, csID, element string) bool {
 	return false
 }
 
-// Diff compares two versions element by element. from is required, as the REST route requires it, and to defaults to
+// Diff compares two versions element by element. from is required, and to defaults to
 // the latest.
 func (s *Service) Diff(ctx context.Context, req *connect.Request[registryv1.DiffRequest]) (
 	*connect.Response[registryv1.DiffResponse], error) {

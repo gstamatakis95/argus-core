@@ -1,17 +1,17 @@
 // Merging classes and properties: the pairs that may be one, two of them side by side with what the merge would do, and
 // the merges made so far, each with an undo. Everything is previewed first, and nothing is saved until Merge is pressed.
-import { named, html, useState, useEffect, useRef, useOutside, api, act, fitNote, reviewer, useData, Loading, Status, Lock, href, go, plural, when, toast, timeView, Empty, Skeleton } from "./ui.js"
+import { named, html, useState, useEffect, useRef, useOutside, act, fitNote, useData, Loading, Status, Lock, href, go, plural, when, toast, timeView, Empty, Skeleton, ontologyCall, teamCall } from "./ui.js"
 import { PageHead, askFirst } from "./parts.js"
 import { can } from "./team.js"
 
 export const mergeLink = (source, target) => href("merge", null, { source, target })
 
 // Says that two classes or properties are different, so that nobody is asked about them again.
-const keepApart = (a, b) => act(() => api("/ui/ontology/keep-apart", { method: "POST", body: { a: a.id, b: b.id, reviewer: reviewer() } }),
+const keepApart = (a, b) => act(() => ontologyCall("KeepApart", { a: a.id, b: b.id }),
   `Noted. “${a.label}” and “${b.label}” stay apart. Prompts and guidance has the rule if you change your mind.`)
 
 const undo = (m, force) => act(async () => {
-  const r = await api(`/changesets/${m.changeset_id}/revert`, { method: "POST", params: { reviewer: reviewer(), force: force || null } })
+  const r = await ontologyCall("RevertChange", { id: m.changeset_id, force })
   if (r.reverted) return r
   if (await askFirst("Undo it with what came after?", `${plural(r.conflicts.length, "later change")} built on this merge. The later changes to the same classes and properties are undone with it.`, "Undo them all")) return undo(m, true)
   throw new Error("Nothing was undone.")
@@ -78,7 +78,7 @@ export function PairRow({ p }) {
 }
 
 function Start({ query, graph, last }) {
-  const state = useData(() => api("/ui/ontology/duplicates"), [])
+  const state = useData(() => ontologyCall("ListDuplicates"), [])
   const set = patch => go("merge", null, { source: query.source, target: query.target, ...patch })
   const [all, setAll] = useState(false)
   const chosen = query.source && [...graph.classes, ...graph.properties].find(x => x.id === query.source)
@@ -175,7 +175,7 @@ function Compare({ v, onDone }) {
   const checked = async run => {
     setBusy(true)
     try {
-      const d = await api("/ui/team/proposals/draft", { method: "POST", body: { ops: ops() } })
+      const d = await teamCall("PreviewProposal", { ops: ops() })
       const bad = d.problems[0] || (d.lines.some(l => !l.applies) ? "one of the changes does not apply" : "")
       if (bad) toast(`Nothing was merged: ${plainly(bad)}`, true)
       else await run()
@@ -184,7 +184,7 @@ function Compare({ v, onDone }) {
   }
   const merge = () => checked(async () => {
     const list = ops()
-    const r = await act(() => api("/ontology/ops", { method: "POST", body: { ops: list, reviewer: reviewer(), rationale: `Merged ${s.label} into ${t.label}` } }).then(r => {
+    const r = await act(() => ontologyCall("EditOntology", { ops: list, rationale: `Merged ${s.label} into ${t.label}` }).then(r => {
       if (r.failed.length) throw new Error(r.failed[0].error.replace(/^\w+: /, ""))
       return r
     }))
@@ -194,7 +194,7 @@ function Compare({ v, onDone }) {
     go("merge")
   })
   const propose = () => checked(async () => {
-    const r = await act(() => api("/ui/team/proposals", { method: "POST", body: { title: `Merge ${s.label} into ${t.label}`, rationale: "", ops: ops() } }), "Proposed. Editors and the owners of what it touches have been told.")
+    const r = await act(() => teamCall("Propose", { title: `Merge ${s.label} into ${t.label}`, ops: ops() }), "Proposed. Editors and the owners of what it touches have been told.")
     if (r) go("proposals", r.id)
   })
   const apart = async () => { if (await keepApart(s, t)) go("merge") }
@@ -217,7 +217,7 @@ function Compare({ v, onDone }) {
 export function MergeView({ query, graph }) {
   const [last, setLast] = useState(null)
   const both = query.source && query.target && query.source !== query.target
-  const state = useData(() => both ? api("/ui/ontology/merge", { params: { source: query.source, target: query.target } }) : Promise.resolve(null), [query.source, query.target])
+  const state = useData(() => both ? ontologyCall("CompareElements", { source: query.source, target: query.target }) : Promise.resolve(null), [query.source, query.target])
   const fresh = state.data && state.data.source.id === query.source && state.data.target.id === query.target
   if (!both) return html`<${Start} query=${query} graph=${graph} last=${last}/>`
   if (state.error && !fresh) return html`<${Empty} title="Could not compare these two" bad>${state.error.message}<a class="btn" href=${href("merge")}>Choose two others</a><//>`

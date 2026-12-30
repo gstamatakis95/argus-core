@@ -38,7 +38,7 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 <rect class="box plain" x="30" y="162" width="220" height="54" rx="8"/>
 <text class="strong" x="44" y="194">Your program</text>
 <rect class="box plain" x="320" y="162" width="220" height="54" rx="8"/>
-<text class="strong" x="334" y="194">REST and gRPC</text>
+<text class="strong" x="334" y="194">gRPC or JSON</text>
 <path class="flow" d="M250 189L313 189"/>
 <path class="head" d="M0 0L-10 -5.5L-10 5.5Z" transform="translate(320 189) rotate(0)"/>
 <text class="body" x="566" y="194">add files, read facts, follow changes</text>

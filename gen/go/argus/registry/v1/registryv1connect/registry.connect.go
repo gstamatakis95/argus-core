@@ -17,7 +17,9 @@ import (
 	connect "connectrpc.com/connect"
 	context "context"
 	errors "errors"
+	v11 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	v1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/registry/v1"
+	structpb "google.golang.org/protobuf/types/known/structpb"
 	http "net/http"
 	strings "strings"
 )
@@ -32,6 +34,8 @@ const _ = connect.IsAtLeastVersion1_13_0
 const (
 	// RegistryServiceName is the fully-qualified name of the RegistryService service.
 	RegistryServiceName = "argus.registry.v1.RegistryService"
+	// OntologyServiceName is the fully-qualified name of the OntologyService service.
+	OntologyServiceName = "argus.registry.v1.OntologyService"
 )
 
 // These constants are the fully-qualified names of the RPCs defined in this package. They're
@@ -70,6 +74,56 @@ const (
 	RegistryServiceValidateProcedure = "/argus.registry.v1.RegistryService/Validate"
 	// RegistryServiceExportProcedure is the fully-qualified name of the RegistryService's Export RPC.
 	RegistryServiceExportProcedure = "/argus.registry.v1.RegistryService/Export"
+	// OntologyServiceGetDocumentProcedure is the fully-qualified name of the OntologyService's
+	// GetDocument RPC.
+	OntologyServiceGetDocumentProcedure = "/argus.registry.v1.OntologyService/GetDocument"
+	// OntologyServiceGetGraphProcedure is the fully-qualified name of the OntologyService's GetGraph
+	// RPC.
+	OntologyServiceGetGraphProcedure = "/argus.registry.v1.OntologyService/GetGraph"
+	// OntologyServiceGetPageProcedure is the fully-qualified name of the OntologyService's GetPage RPC.
+	OntologyServiceGetPageProcedure = "/argus.registry.v1.OntologyService/GetPage"
+	// OntologyServiceListVersionsProcedure is the fully-qualified name of the OntologyService's
+	// ListVersions RPC.
+	OntologyServiceListVersionsProcedure = "/argus.registry.v1.OntologyService/ListVersions"
+	// OntologyServiceCompareVersionsProcedure is the fully-qualified name of the OntologyService's
+	// CompareVersions RPC.
+	OntologyServiceCompareVersionsProcedure = "/argus.registry.v1.OntologyService/CompareVersions"
+	// OntologyServiceCheckOntologyProcedure is the fully-qualified name of the OntologyService's
+	// CheckOntology RPC.
+	OntologyServiceCheckOntologyProcedure = "/argus.registry.v1.OntologyService/CheckOntology"
+	// OntologyServiceEditOntologyProcedure is the fully-qualified name of the OntologyService's
+	// EditOntology RPC.
+	OntologyServiceEditOntologyProcedure = "/argus.registry.v1.OntologyService/EditOntology"
+	// OntologyServicePinElementProcedure is the fully-qualified name of the OntologyService's
+	// PinElement RPC.
+	OntologyServicePinElementProcedure = "/argus.registry.v1.OntologyService/PinElement"
+	// OntologyServiceCreateDraftProcedure is the fully-qualified name of the OntologyService's
+	// CreateDraft RPC.
+	OntologyServiceCreateDraftProcedure = "/argus.registry.v1.OntologyService/CreateDraft"
+	// OntologyServiceApplyDraftProcedure is the fully-qualified name of the OntologyService's
+	// ApplyDraft RPC.
+	OntologyServiceApplyDraftProcedure = "/argus.registry.v1.OntologyService/ApplyDraft"
+	// OntologyServiceListChangesProcedure is the fully-qualified name of the OntologyService's
+	// ListChanges RPC.
+	OntologyServiceListChangesProcedure = "/argus.registry.v1.OntologyService/ListChanges"
+	// OntologyServiceGetChangeProcedure is the fully-qualified name of the OntologyService's GetChange
+	// RPC.
+	OntologyServiceGetChangeProcedure = "/argus.registry.v1.OntologyService/GetChange"
+	// OntologyServiceDecideChangeProcedure is the fully-qualified name of the OntologyService's
+	// DecideChange RPC.
+	OntologyServiceDecideChangeProcedure = "/argus.registry.v1.OntologyService/DecideChange"
+	// OntologyServiceRevertChangeProcedure is the fully-qualified name of the OntologyService's
+	// RevertChange RPC.
+	OntologyServiceRevertChangeProcedure = "/argus.registry.v1.OntologyService/RevertChange"
+	// OntologyServiceListDuplicatesProcedure is the fully-qualified name of the OntologyService's
+	// ListDuplicates RPC.
+	OntologyServiceListDuplicatesProcedure = "/argus.registry.v1.OntologyService/ListDuplicates"
+	// OntologyServiceCompareElementsProcedure is the fully-qualified name of the OntologyService's
+	// CompareElements RPC.
+	OntologyServiceCompareElementsProcedure = "/argus.registry.v1.OntologyService/CompareElements"
+	// OntologyServiceKeepApartProcedure is the fully-qualified name of the OntologyService's KeepApart
+	// RPC.
+	OntologyServiceKeepApartProcedure = "/argus.registry.v1.OntologyService/KeepApart"
 )
 
 // RegistryServiceClient is a client for the argus.registry.v1.RegistryService service.
@@ -400,4 +454,490 @@ func (UnimplementedRegistryServiceHandler) Validate(context.Context, *connect.Re
 
 func (UnimplementedRegistryServiceHandler) Export(context.Context, *connect.Request[v1.ExportRequest]) (*connect.Response[v1.ExportResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.registry.v1.RegistryService.Export is not implemented"))
+}
+
+// OntologyServiceClient is a client for the argus.registry.v1.OntologyService service.
+type OntologyServiceClient interface {
+	GetDocument(context.Context, *connect.Request[v1.GetDocumentRequest]) (*connect.Response[structpb.Struct], error)
+	GetGraph(context.Context, *connect.Request[v1.GetGraphRequest]) (*connect.Response[structpb.Struct], error)
+	GetPage(context.Context, *connect.Request[v1.GetPageRequest]) (*connect.Response[structpb.Struct], error)
+	ListVersions(context.Context, *connect.Request[v1.ListVersionsRequest]) (*connect.Response[v11.Items], error)
+	CompareVersions(context.Context, *connect.Request[v1.CompareVersionsRequest]) (*connect.Response[structpb.Struct], error)
+	CheckOntology(context.Context, *connect.Request[v1.CheckOntologyRequest]) (*connect.Response[structpb.Struct], error)
+	EditOntology(context.Context, *connect.Request[v1.EditOntologyRequest]) (*connect.Response[structpb.Struct], error)
+	PinElement(context.Context, *connect.Request[v1.PinElementRequest]) (*connect.Response[structpb.Struct], error)
+	CreateDraft(context.Context, *connect.Request[v1.CreateDraftRequest]) (*connect.Response[structpb.Struct], error)
+	ApplyDraft(context.Context, *connect.Request[v1.ApplyDraftRequest]) (*connect.Response[structpb.Struct], error)
+	ListChanges(context.Context, *connect.Request[v1.ListChangesRequest]) (*connect.Response[v11.Items], error)
+	GetChange(context.Context, *connect.Request[v1.GetChangeRequest]) (*connect.Response[structpb.Struct], error)
+	DecideChange(context.Context, *connect.Request[v1.DecideChangeRequest]) (*connect.Response[structpb.Struct], error)
+	RevertChange(context.Context, *connect.Request[v1.RevertChangeRequest]) (*connect.Response[structpb.Struct], error)
+	ListDuplicates(context.Context, *connect.Request[v1.ListDuplicatesRequest]) (*connect.Response[structpb.Struct], error)
+	CompareElements(context.Context, *connect.Request[v1.CompareElementsRequest]) (*connect.Response[structpb.Struct], error)
+	KeepApart(context.Context, *connect.Request[v1.KeepApartRequest]) (*connect.Response[structpb.Struct], error)
+}
+
+// NewOntologyServiceClient constructs a client for the argus.registry.v1.OntologyService service.
+// By default, it uses the Connect protocol with the binary Protobuf Codec, asks for gzipped
+// responses, and sends uncompressed requests. To use the gRPC or gRPC-Web protocols, supply the
+// connect.WithGRPC() or connect.WithGRPCWeb() options.
+//
+// The URL supplied here should be the base URL for the Connect or gRPC server (for example,
+// http://api.acme.com or https://acme.com/grpc).
+func NewOntologyServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) OntologyServiceClient {
+	baseURL = strings.TrimRight(baseURL, "/")
+	ontologyServiceMethods := v1.File_argus_registry_v1_registry_proto.Services().ByName("OntologyService").Methods()
+	return &ontologyServiceClient{
+		getDocument: connect.NewClient[v1.GetDocumentRequest, structpb.Struct](
+			httpClient,
+			baseURL+OntologyServiceGetDocumentProcedure,
+			connect.WithSchema(ontologyServiceMethods.ByName("GetDocument")),
+			connect.WithClientOptions(opts...),
+		),
+		getGraph: connect.NewClient[v1.GetGraphRequest, structpb.Struct](
+			httpClient,
+			baseURL+OntologyServiceGetGraphProcedure,
+			connect.WithSchema(ontologyServiceMethods.ByName("GetGraph")),
+			connect.WithClientOptions(opts...),
+		),
+		getPage: connect.NewClient[v1.GetPageRequest, structpb.Struct](
+			httpClient,
+			baseURL+OntologyServiceGetPageProcedure,
+			connect.WithSchema(ontologyServiceMethods.ByName("GetPage")),
+			connect.WithClientOptions(opts...),
+		),
+		listVersions: connect.NewClient[v1.ListVersionsRequest, v11.Items](
+			httpClient,
+			baseURL+OntologyServiceListVersionsProcedure,
+			connect.WithSchema(ontologyServiceMethods.ByName("ListVersions")),
+			connect.WithClientOptions(opts...),
+		),
+		compareVersions: connect.NewClient[v1.CompareVersionsRequest, structpb.Struct](
+			httpClient,
+			baseURL+OntologyServiceCompareVersionsProcedure,
+			connect.WithSchema(ontologyServiceMethods.ByName("CompareVersions")),
+			connect.WithClientOptions(opts...),
+		),
+		checkOntology: connect.NewClient[v1.CheckOntologyRequest, structpb.Struct](
+			httpClient,
+			baseURL+OntologyServiceCheckOntologyProcedure,
+			connect.WithSchema(ontologyServiceMethods.ByName("CheckOntology")),
+			connect.WithClientOptions(opts...),
+		),
+		editOntology: connect.NewClient[v1.EditOntologyRequest, structpb.Struct](
+			httpClient,
+			baseURL+OntologyServiceEditOntologyProcedure,
+			connect.WithSchema(ontologyServiceMethods.ByName("EditOntology")),
+			connect.WithClientOptions(opts...),
+		),
+		pinElement: connect.NewClient[v1.PinElementRequest, structpb.Struct](
+			httpClient,
+			baseURL+OntologyServicePinElementProcedure,
+			connect.WithSchema(ontologyServiceMethods.ByName("PinElement")),
+			connect.WithClientOptions(opts...),
+		),
+		createDraft: connect.NewClient[v1.CreateDraftRequest, structpb.Struct](
+			httpClient,
+			baseURL+OntologyServiceCreateDraftProcedure,
+			connect.WithSchema(ontologyServiceMethods.ByName("CreateDraft")),
+			connect.WithClientOptions(opts...),
+		),
+		applyDraft: connect.NewClient[v1.ApplyDraftRequest, structpb.Struct](
+			httpClient,
+			baseURL+OntologyServiceApplyDraftProcedure,
+			connect.WithSchema(ontologyServiceMethods.ByName("ApplyDraft")),
+			connect.WithClientOptions(opts...),
+		),
+		listChanges: connect.NewClient[v1.ListChangesRequest, v11.Items](
+			httpClient,
+			baseURL+OntologyServiceListChangesProcedure,
+			connect.WithSchema(ontologyServiceMethods.ByName("ListChanges")),
+			connect.WithClientOptions(opts...),
+		),
+		getChange: connect.NewClient[v1.GetChangeRequest, structpb.Struct](
+			httpClient,
+			baseURL+OntologyServiceGetChangeProcedure,
+			connect.WithSchema(ontologyServiceMethods.ByName("GetChange")),
+			connect.WithClientOptions(opts...),
+		),
+		decideChange: connect.NewClient[v1.DecideChangeRequest, structpb.Struct](
+			httpClient,
+			baseURL+OntologyServiceDecideChangeProcedure,
+			connect.WithSchema(ontologyServiceMethods.ByName("DecideChange")),
+			connect.WithClientOptions(opts...),
+		),
+		revertChange: connect.NewClient[v1.RevertChangeRequest, structpb.Struct](
+			httpClient,
+			baseURL+OntologyServiceRevertChangeProcedure,
+			connect.WithSchema(ontologyServiceMethods.ByName("RevertChange")),
+			connect.WithClientOptions(opts...),
+		),
+		listDuplicates: connect.NewClient[v1.ListDuplicatesRequest, structpb.Struct](
+			httpClient,
+			baseURL+OntologyServiceListDuplicatesProcedure,
+			connect.WithSchema(ontologyServiceMethods.ByName("ListDuplicates")),
+			connect.WithClientOptions(opts...),
+		),
+		compareElements: connect.NewClient[v1.CompareElementsRequest, structpb.Struct](
+			httpClient,
+			baseURL+OntologyServiceCompareElementsProcedure,
+			connect.WithSchema(ontologyServiceMethods.ByName("CompareElements")),
+			connect.WithClientOptions(opts...),
+		),
+		keepApart: connect.NewClient[v1.KeepApartRequest, structpb.Struct](
+			httpClient,
+			baseURL+OntologyServiceKeepApartProcedure,
+			connect.WithSchema(ontologyServiceMethods.ByName("KeepApart")),
+			connect.WithClientOptions(opts...),
+		),
+	}
+}
+
+// ontologyServiceClient implements OntologyServiceClient.
+type ontologyServiceClient struct {
+	getDocument     *connect.Client[v1.GetDocumentRequest, structpb.Struct]
+	getGraph        *connect.Client[v1.GetGraphRequest, structpb.Struct]
+	getPage         *connect.Client[v1.GetPageRequest, structpb.Struct]
+	listVersions    *connect.Client[v1.ListVersionsRequest, v11.Items]
+	compareVersions *connect.Client[v1.CompareVersionsRequest, structpb.Struct]
+	checkOntology   *connect.Client[v1.CheckOntologyRequest, structpb.Struct]
+	editOntology    *connect.Client[v1.EditOntologyRequest, structpb.Struct]
+	pinElement      *connect.Client[v1.PinElementRequest, structpb.Struct]
+	createDraft     *connect.Client[v1.CreateDraftRequest, structpb.Struct]
+	applyDraft      *connect.Client[v1.ApplyDraftRequest, structpb.Struct]
+	listChanges     *connect.Client[v1.ListChangesRequest, v11.Items]
+	getChange       *connect.Client[v1.GetChangeRequest, structpb.Struct]
+	decideChange    *connect.Client[v1.DecideChangeRequest, structpb.Struct]
+	revertChange    *connect.Client[v1.RevertChangeRequest, structpb.Struct]
+	listDuplicates  *connect.Client[v1.ListDuplicatesRequest, structpb.Struct]
+	compareElements *connect.Client[v1.CompareElementsRequest, structpb.Struct]
+	keepApart       *connect.Client[v1.KeepApartRequest, structpb.Struct]
+}
+
+// GetDocument calls argus.registry.v1.OntologyService.GetDocument.
+func (c *ontologyServiceClient) GetDocument(ctx context.Context, req *connect.Request[v1.GetDocumentRequest]) (*connect.Response[structpb.Struct], error) {
+	return c.getDocument.CallUnary(ctx, req)
+}
+
+// GetGraph calls argus.registry.v1.OntologyService.GetGraph.
+func (c *ontologyServiceClient) GetGraph(ctx context.Context, req *connect.Request[v1.GetGraphRequest]) (*connect.Response[structpb.Struct], error) {
+	return c.getGraph.CallUnary(ctx, req)
+}
+
+// GetPage calls argus.registry.v1.OntologyService.GetPage.
+func (c *ontologyServiceClient) GetPage(ctx context.Context, req *connect.Request[v1.GetPageRequest]) (*connect.Response[structpb.Struct], error) {
+	return c.getPage.CallUnary(ctx, req)
+}
+
+// ListVersions calls argus.registry.v1.OntologyService.ListVersions.
+func (c *ontologyServiceClient) ListVersions(ctx context.Context, req *connect.Request[v1.ListVersionsRequest]) (*connect.Response[v11.Items], error) {
+	return c.listVersions.CallUnary(ctx, req)
+}
+
+// CompareVersions calls argus.registry.v1.OntologyService.CompareVersions.
+func (c *ontologyServiceClient) CompareVersions(ctx context.Context, req *connect.Request[v1.CompareVersionsRequest]) (*connect.Response[structpb.Struct], error) {
+	return c.compareVersions.CallUnary(ctx, req)
+}
+
+// CheckOntology calls argus.registry.v1.OntologyService.CheckOntology.
+func (c *ontologyServiceClient) CheckOntology(ctx context.Context, req *connect.Request[v1.CheckOntologyRequest]) (*connect.Response[structpb.Struct], error) {
+	return c.checkOntology.CallUnary(ctx, req)
+}
+
+// EditOntology calls argus.registry.v1.OntologyService.EditOntology.
+func (c *ontologyServiceClient) EditOntology(ctx context.Context, req *connect.Request[v1.EditOntologyRequest]) (*connect.Response[structpb.Struct], error) {
+	return c.editOntology.CallUnary(ctx, req)
+}
+
+// PinElement calls argus.registry.v1.OntologyService.PinElement.
+func (c *ontologyServiceClient) PinElement(ctx context.Context, req *connect.Request[v1.PinElementRequest]) (*connect.Response[structpb.Struct], error) {
+	return c.pinElement.CallUnary(ctx, req)
+}
+
+// CreateDraft calls argus.registry.v1.OntologyService.CreateDraft.
+func (c *ontologyServiceClient) CreateDraft(ctx context.Context, req *connect.Request[v1.CreateDraftRequest]) (*connect.Response[structpb.Struct], error) {
+	return c.createDraft.CallUnary(ctx, req)
+}
+
+// ApplyDraft calls argus.registry.v1.OntologyService.ApplyDraft.
+func (c *ontologyServiceClient) ApplyDraft(ctx context.Context, req *connect.Request[v1.ApplyDraftRequest]) (*connect.Response[structpb.Struct], error) {
+	return c.applyDraft.CallUnary(ctx, req)
+}
+
+// ListChanges calls argus.registry.v1.OntologyService.ListChanges.
+func (c *ontologyServiceClient) ListChanges(ctx context.Context, req *connect.Request[v1.ListChangesRequest]) (*connect.Response[v11.Items], error) {
+	return c.listChanges.CallUnary(ctx, req)
+}
+
+// GetChange calls argus.registry.v1.OntologyService.GetChange.
+func (c *ontologyServiceClient) GetChange(ctx context.Context, req *connect.Request[v1.GetChangeRequest]) (*connect.Response[structpb.Struct], error) {
+	return c.getChange.CallUnary(ctx, req)
+}
+
+// DecideChange calls argus.registry.v1.OntologyService.DecideChange.
+func (c *ontologyServiceClient) DecideChange(ctx context.Context, req *connect.Request[v1.DecideChangeRequest]) (*connect.Response[structpb.Struct], error) {
+	return c.decideChange.CallUnary(ctx, req)
+}
+
+// RevertChange calls argus.registry.v1.OntologyService.RevertChange.
+func (c *ontologyServiceClient) RevertChange(ctx context.Context, req *connect.Request[v1.RevertChangeRequest]) (*connect.Response[structpb.Struct], error) {
+	return c.revertChange.CallUnary(ctx, req)
+}
+
+// ListDuplicates calls argus.registry.v1.OntologyService.ListDuplicates.
+func (c *ontologyServiceClient) ListDuplicates(ctx context.Context, req *connect.Request[v1.ListDuplicatesRequest]) (*connect.Response[structpb.Struct], error) {
+	return c.listDuplicates.CallUnary(ctx, req)
+}
+
+// CompareElements calls argus.registry.v1.OntologyService.CompareElements.
+func (c *ontologyServiceClient) CompareElements(ctx context.Context, req *connect.Request[v1.CompareElementsRequest]) (*connect.Response[structpb.Struct], error) {
+	return c.compareElements.CallUnary(ctx, req)
+}
+
+// KeepApart calls argus.registry.v1.OntologyService.KeepApart.
+func (c *ontologyServiceClient) KeepApart(ctx context.Context, req *connect.Request[v1.KeepApartRequest]) (*connect.Response[structpb.Struct], error) {
+	return c.keepApart.CallUnary(ctx, req)
+}
+
+// OntologyServiceHandler is an implementation of the argus.registry.v1.OntologyService service.
+type OntologyServiceHandler interface {
+	GetDocument(context.Context, *connect.Request[v1.GetDocumentRequest]) (*connect.Response[structpb.Struct], error)
+	GetGraph(context.Context, *connect.Request[v1.GetGraphRequest]) (*connect.Response[structpb.Struct], error)
+	GetPage(context.Context, *connect.Request[v1.GetPageRequest]) (*connect.Response[structpb.Struct], error)
+	ListVersions(context.Context, *connect.Request[v1.ListVersionsRequest]) (*connect.Response[v11.Items], error)
+	CompareVersions(context.Context, *connect.Request[v1.CompareVersionsRequest]) (*connect.Response[structpb.Struct], error)
+	CheckOntology(context.Context, *connect.Request[v1.CheckOntologyRequest]) (*connect.Response[structpb.Struct], error)
+	EditOntology(context.Context, *connect.Request[v1.EditOntologyRequest]) (*connect.Response[structpb.Struct], error)
+	PinElement(context.Context, *connect.Request[v1.PinElementRequest]) (*connect.Response[structpb.Struct], error)
+	CreateDraft(context.Context, *connect.Request[v1.CreateDraftRequest]) (*connect.Response[structpb.Struct], error)
+	ApplyDraft(context.Context, *connect.Request[v1.ApplyDraftRequest]) (*connect.Response[structpb.Struct], error)
+	ListChanges(context.Context, *connect.Request[v1.ListChangesRequest]) (*connect.Response[v11.Items], error)
+	GetChange(context.Context, *connect.Request[v1.GetChangeRequest]) (*connect.Response[structpb.Struct], error)
+	DecideChange(context.Context, *connect.Request[v1.DecideChangeRequest]) (*connect.Response[structpb.Struct], error)
+	RevertChange(context.Context, *connect.Request[v1.RevertChangeRequest]) (*connect.Response[structpb.Struct], error)
+	ListDuplicates(context.Context, *connect.Request[v1.ListDuplicatesRequest]) (*connect.Response[structpb.Struct], error)
+	CompareElements(context.Context, *connect.Request[v1.CompareElementsRequest]) (*connect.Response[structpb.Struct], error)
+	KeepApart(context.Context, *connect.Request[v1.KeepApartRequest]) (*connect.Response[structpb.Struct], error)
+}
+
+// NewOntologyServiceHandler builds an HTTP handler from the service implementation. It returns the
+// path on which to mount the handler and the handler itself.
+//
+// By default, handlers support the Connect, gRPC, and gRPC-Web protocols with the binary Protobuf
+// and JSON codecs. They also support gzip compression.
+func NewOntologyServiceHandler(svc OntologyServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
+	ontologyServiceMethods := v1.File_argus_registry_v1_registry_proto.Services().ByName("OntologyService").Methods()
+	ontologyServiceGetDocumentHandler := connect.NewUnaryHandler(
+		OntologyServiceGetDocumentProcedure,
+		svc.GetDocument,
+		connect.WithSchema(ontologyServiceMethods.ByName("GetDocument")),
+		connect.WithHandlerOptions(opts...),
+	)
+	ontologyServiceGetGraphHandler := connect.NewUnaryHandler(
+		OntologyServiceGetGraphProcedure,
+		svc.GetGraph,
+		connect.WithSchema(ontologyServiceMethods.ByName("GetGraph")),
+		connect.WithHandlerOptions(opts...),
+	)
+	ontologyServiceGetPageHandler := connect.NewUnaryHandler(
+		OntologyServiceGetPageProcedure,
+		svc.GetPage,
+		connect.WithSchema(ontologyServiceMethods.ByName("GetPage")),
+		connect.WithHandlerOptions(opts...),
+	)
+	ontologyServiceListVersionsHandler := connect.NewUnaryHandler(
+		OntologyServiceListVersionsProcedure,
+		svc.ListVersions,
+		connect.WithSchema(ontologyServiceMethods.ByName("ListVersions")),
+		connect.WithHandlerOptions(opts...),
+	)
+	ontologyServiceCompareVersionsHandler := connect.NewUnaryHandler(
+		OntologyServiceCompareVersionsProcedure,
+		svc.CompareVersions,
+		connect.WithSchema(ontologyServiceMethods.ByName("CompareVersions")),
+		connect.WithHandlerOptions(opts...),
+	)
+	ontologyServiceCheckOntologyHandler := connect.NewUnaryHandler(
+		OntologyServiceCheckOntologyProcedure,
+		svc.CheckOntology,
+		connect.WithSchema(ontologyServiceMethods.ByName("CheckOntology")),
+		connect.WithHandlerOptions(opts...),
+	)
+	ontologyServiceEditOntologyHandler := connect.NewUnaryHandler(
+		OntologyServiceEditOntologyProcedure,
+		svc.EditOntology,
+		connect.WithSchema(ontologyServiceMethods.ByName("EditOntology")),
+		connect.WithHandlerOptions(opts...),
+	)
+	ontologyServicePinElementHandler := connect.NewUnaryHandler(
+		OntologyServicePinElementProcedure,
+		svc.PinElement,
+		connect.WithSchema(ontologyServiceMethods.ByName("PinElement")),
+		connect.WithHandlerOptions(opts...),
+	)
+	ontologyServiceCreateDraftHandler := connect.NewUnaryHandler(
+		OntologyServiceCreateDraftProcedure,
+		svc.CreateDraft,
+		connect.WithSchema(ontologyServiceMethods.ByName("CreateDraft")),
+		connect.WithHandlerOptions(opts...),
+	)
+	ontologyServiceApplyDraftHandler := connect.NewUnaryHandler(
+		OntologyServiceApplyDraftProcedure,
+		svc.ApplyDraft,
+		connect.WithSchema(ontologyServiceMethods.ByName("ApplyDraft")),
+		connect.WithHandlerOptions(opts...),
+	)
+	ontologyServiceListChangesHandler := connect.NewUnaryHandler(
+		OntologyServiceListChangesProcedure,
+		svc.ListChanges,
+		connect.WithSchema(ontologyServiceMethods.ByName("ListChanges")),
+		connect.WithHandlerOptions(opts...),
+	)
+	ontologyServiceGetChangeHandler := connect.NewUnaryHandler(
+		OntologyServiceGetChangeProcedure,
+		svc.GetChange,
+		connect.WithSchema(ontologyServiceMethods.ByName("GetChange")),
+		connect.WithHandlerOptions(opts...),
+	)
+	ontologyServiceDecideChangeHandler := connect.NewUnaryHandler(
+		OntologyServiceDecideChangeProcedure,
+		svc.DecideChange,
+		connect.WithSchema(ontologyServiceMethods.ByName("DecideChange")),
+		connect.WithHandlerOptions(opts...),
+	)
+	ontologyServiceRevertChangeHandler := connect.NewUnaryHandler(
+		OntologyServiceRevertChangeProcedure,
+		svc.RevertChange,
+		connect.WithSchema(ontologyServiceMethods.ByName("RevertChange")),
+		connect.WithHandlerOptions(opts...),
+	)
+	ontologyServiceListDuplicatesHandler := connect.NewUnaryHandler(
+		OntologyServiceListDuplicatesProcedure,
+		svc.ListDuplicates,
+		connect.WithSchema(ontologyServiceMethods.ByName("ListDuplicates")),
+		connect.WithHandlerOptions(opts...),
+	)
+	ontologyServiceCompareElementsHandler := connect.NewUnaryHandler(
+		OntologyServiceCompareElementsProcedure,
+		svc.CompareElements,
+		connect.WithSchema(ontologyServiceMethods.ByName("CompareElements")),
+		connect.WithHandlerOptions(opts...),
+	)
+	ontologyServiceKeepApartHandler := connect.NewUnaryHandler(
+		OntologyServiceKeepApartProcedure,
+		svc.KeepApart,
+		connect.WithSchema(ontologyServiceMethods.ByName("KeepApart")),
+		connect.WithHandlerOptions(opts...),
+	)
+	return "/argus.registry.v1.OntologyService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case OntologyServiceGetDocumentProcedure:
+			ontologyServiceGetDocumentHandler.ServeHTTP(w, r)
+		case OntologyServiceGetGraphProcedure:
+			ontologyServiceGetGraphHandler.ServeHTTP(w, r)
+		case OntologyServiceGetPageProcedure:
+			ontologyServiceGetPageHandler.ServeHTTP(w, r)
+		case OntologyServiceListVersionsProcedure:
+			ontologyServiceListVersionsHandler.ServeHTTP(w, r)
+		case OntologyServiceCompareVersionsProcedure:
+			ontologyServiceCompareVersionsHandler.ServeHTTP(w, r)
+		case OntologyServiceCheckOntologyProcedure:
+			ontologyServiceCheckOntologyHandler.ServeHTTP(w, r)
+		case OntologyServiceEditOntologyProcedure:
+			ontologyServiceEditOntologyHandler.ServeHTTP(w, r)
+		case OntologyServicePinElementProcedure:
+			ontologyServicePinElementHandler.ServeHTTP(w, r)
+		case OntologyServiceCreateDraftProcedure:
+			ontologyServiceCreateDraftHandler.ServeHTTP(w, r)
+		case OntologyServiceApplyDraftProcedure:
+			ontologyServiceApplyDraftHandler.ServeHTTP(w, r)
+		case OntologyServiceListChangesProcedure:
+			ontologyServiceListChangesHandler.ServeHTTP(w, r)
+		case OntologyServiceGetChangeProcedure:
+			ontologyServiceGetChangeHandler.ServeHTTP(w, r)
+		case OntologyServiceDecideChangeProcedure:
+			ontologyServiceDecideChangeHandler.ServeHTTP(w, r)
+		case OntologyServiceRevertChangeProcedure:
+			ontologyServiceRevertChangeHandler.ServeHTTP(w, r)
+		case OntologyServiceListDuplicatesProcedure:
+			ontologyServiceListDuplicatesHandler.ServeHTTP(w, r)
+		case OntologyServiceCompareElementsProcedure:
+			ontologyServiceCompareElementsHandler.ServeHTTP(w, r)
+		case OntologyServiceKeepApartProcedure:
+			ontologyServiceKeepApartHandler.ServeHTTP(w, r)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+}
+
+// UnimplementedOntologyServiceHandler returns CodeUnimplemented from all methods.
+type UnimplementedOntologyServiceHandler struct{}
+
+func (UnimplementedOntologyServiceHandler) GetDocument(context.Context, *connect.Request[v1.GetDocumentRequest]) (*connect.Response[structpb.Struct], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.registry.v1.OntologyService.GetDocument is not implemented"))
+}
+
+func (UnimplementedOntologyServiceHandler) GetGraph(context.Context, *connect.Request[v1.GetGraphRequest]) (*connect.Response[structpb.Struct], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.registry.v1.OntologyService.GetGraph is not implemented"))
+}
+
+func (UnimplementedOntologyServiceHandler) GetPage(context.Context, *connect.Request[v1.GetPageRequest]) (*connect.Response[structpb.Struct], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.registry.v1.OntologyService.GetPage is not implemented"))
+}
+
+func (UnimplementedOntologyServiceHandler) ListVersions(context.Context, *connect.Request[v1.ListVersionsRequest]) (*connect.Response[v11.Items], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.registry.v1.OntologyService.ListVersions is not implemented"))
+}
+
+func (UnimplementedOntologyServiceHandler) CompareVersions(context.Context, *connect.Request[v1.CompareVersionsRequest]) (*connect.Response[structpb.Struct], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.registry.v1.OntologyService.CompareVersions is not implemented"))
+}
+
+func (UnimplementedOntologyServiceHandler) CheckOntology(context.Context, *connect.Request[v1.CheckOntologyRequest]) (*connect.Response[structpb.Struct], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.registry.v1.OntologyService.CheckOntology is not implemented"))
+}
+
+func (UnimplementedOntologyServiceHandler) EditOntology(context.Context, *connect.Request[v1.EditOntologyRequest]) (*connect.Response[structpb.Struct], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.registry.v1.OntologyService.EditOntology is not implemented"))
+}
+
+func (UnimplementedOntologyServiceHandler) PinElement(context.Context, *connect.Request[v1.PinElementRequest]) (*connect.Response[structpb.Struct], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.registry.v1.OntologyService.PinElement is not implemented"))
+}
+
+func (UnimplementedOntologyServiceHandler) CreateDraft(context.Context, *connect.Request[v1.CreateDraftRequest]) (*connect.Response[structpb.Struct], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.registry.v1.OntologyService.CreateDraft is not implemented"))
+}
+
+func (UnimplementedOntologyServiceHandler) ApplyDraft(context.Context, *connect.Request[v1.ApplyDraftRequest]) (*connect.Response[structpb.Struct], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.registry.v1.OntologyService.ApplyDraft is not implemented"))
+}
+
+func (UnimplementedOntologyServiceHandler) ListChanges(context.Context, *connect.Request[v1.ListChangesRequest]) (*connect.Response[v11.Items], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.registry.v1.OntologyService.ListChanges is not implemented"))
+}
+
+func (UnimplementedOntologyServiceHandler) GetChange(context.Context, *connect.Request[v1.GetChangeRequest]) (*connect.Response[structpb.Struct], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.registry.v1.OntologyService.GetChange is not implemented"))
+}
+
+func (UnimplementedOntologyServiceHandler) DecideChange(context.Context, *connect.Request[v1.DecideChangeRequest]) (*connect.Response[structpb.Struct], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.registry.v1.OntologyService.DecideChange is not implemented"))
+}
+
+func (UnimplementedOntologyServiceHandler) RevertChange(context.Context, *connect.Request[v1.RevertChangeRequest]) (*connect.Response[structpb.Struct], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.registry.v1.OntologyService.RevertChange is not implemented"))
+}
+
+func (UnimplementedOntologyServiceHandler) ListDuplicates(context.Context, *connect.Request[v1.ListDuplicatesRequest]) (*connect.Response[structpb.Struct], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.registry.v1.OntologyService.ListDuplicates is not implemented"))
+}
+
+func (UnimplementedOntologyServiceHandler) CompareElements(context.Context, *connect.Request[v1.CompareElementsRequest]) (*connect.Response[structpb.Struct], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.registry.v1.OntologyService.CompareElements is not implemented"))
+}
+
+func (UnimplementedOntologyServiceHandler) KeepApart(context.Context, *connect.Request[v1.KeepApartRequest]) (*connect.Response[structpb.Struct], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.registry.v1.OntologyService.KeepApart is not implemented"))
 }

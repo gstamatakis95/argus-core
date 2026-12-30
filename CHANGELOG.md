@@ -6,11 +6,39 @@ What changes from one version to the next. The newest is on top. Read the part U
 
 ### The API
 
-- **One status for one kind of refusal**, over REST and in every call. What cannot be done as things stand now, such as a change while you look at a day in the past or a run without an ontology, is 409 (`failed_precondition`) where it was 400. Work that is too large is 413 (`resource_exhausted`). The text no longer starts with "invalid: ". The guide has [the list](docs/pages/usage.html#the-api-by-task).
-- **One route for one thing.** These are gone, and another route does the same: `GET /entities` (`GET /ui/entities`), `GET /assertions` (`GET /ui/facts`), `GET /documents` (`GET /ui/documents`), `GET /rules` (`GET /ui/rules`), `GET /changesets` (`GET /ui/changesets`), `GET /ontology/versions` (`GET /ui/versions`), `GET /ui/queue` (`GET /ui/team/queue`, or `GET /review/items` for every item), `GET /ui/settings/history` (the call `SettingsService/History`), `POST /entities/merge` (`POST /ui/entities/merge`) and `POST /entities/{id}/retype` (`POST /ui/entities/retype`). The lists answer with `items` and `total`. Routes for one thing, such as `GET /entities/{id}`, stay.
+- **The REST API is gone, and calls take its place.** Every part of Argus is one service in `proto/`, which answers gRPC, gRPC-Web and plain JSON over POST, at `/argus.<package>.v1.<Service>/<Method>`. Plain HTTP stays for files (`POST /ui/uploads`, `GET /ontology/export`, `GET /temporal/export`, `GET /ui/team/export/{what}`), signing in, `/health`, the guides and `/mcp`. The guide has [the API by task](docs/pages/usage.html#the-api-by-task). What each route became:
+
+| It was | Now call |
+|---|---|
+| `/ui/entities`, `/entities`, `/ui/facts`, `/resolution`, `/contradictions`, `/ui/instances`, `/knowledge/run`, `/temporal/duplicates`, `/temporal/.../validity` | `argus.knowledge.v1.KnowledgeService` |
+| `/ui/documents`, `GET /ui/uploads`, `/sources/sync`, `DELETE /documents/{id}` | `argus.knowledge.v1.SourcesService` |
+| `POST /documents`, `GET /documents/{id}` | `argus.ingest.v1.IngestService` |
+| `/temporal/...`, SPARQL too | `argus.knowledge.v1.HistoryService` |
+| `/ontology`, `/ui/graph`, `/ui/elements`, `/ui/versions`, `/ui/changesets`, `/changesets`, `/curator`, `/validate`, `/ui/ontology` | `argus.registry.v1.OntologyService` |
+| `/review`, `/rules`, `/ui/rules`, `/ui/learn`, `/agent-changes` | `argus.review.v1.ReviewService` |
+| `/ui/team` | `argus.review.v1.TeamService` |
+| `/ui/team/alerts` | `argus.alerts.v1.AlertsService` |
+| `/runs` | `argus.extraction.v1.ExtractionService` |
+| `/ui/summary`, `/ui/search`, `/ui/history`, `/log`, `/metrics` | `argus.workbench.v1.WorkbenchService` |
+| `/ui/samples`, `/ui/namespaces` | `argus.namespaces.v1.NamespacesService` |
+| `/ui/settings`, `/ui/guidance` | `argus.settings.v1.SettingsService` |
+| `/ui/automations` | `argus.rules.v1.RulesService` |
+| `/ui/align` | `argus.align.v1.AlignService` |
+| `/search` | `argus.search.v1.SearchService` |
+| `/ask` | `argus.ask.v1.AskService` |
+
+- **What was in the address is in the message.** `GET /ui/facts/{id}` is `GetFact` with `id`, and `?limit=5` is `"limit": 5`. A list answers `{"items": [...]}`, also where a route gave a bare list. `effective` and `reason` have the names they had. Who does it comes from the sign-in or the header `x-argus-actor`, so `reviewer` can be left out.
+- **A run is waited for by itself.** `StartDiscovery` and `StartPopulation` have no `wait`. Their answer is the run, with its `state` and numbers such as `facts_written` in place of `status` and `stats`.
+- **Search and Ask answer in typed fields.** `Follow` streams the steps to an answer. What was `include` and `exclude` is `include` with true or false for each source, the limits are in `limits` and the ranking in `ranking`, `known` is `known_at`, and the mode `claude` is `model`. `result_json` and `by_kind` are gone.
+- **Alerts have fewer calls.** `SetState` also snoozes, and `Watch` also changes a watch. The field `memberId` is `member`, `at` is `created_at`, and `counts` holds `open` by kind and `unread`. The operations `snooze_alert` and `edit_watch` for agents are part of `set_alert_state` and `add_watch`.
+- **One status for one kind of refusal.** What cannot be done as things stand now, such as a change while you look at a day in the past or a run without an ontology, is `failed_precondition`, which is 400 over JSON. A change over something that another person changed since you loaded it is `aborted`, which is 409. Work that is too large is `resource_exhausted`, which is 429, and 413 for a file. The text no longer starts with "invalid: ".
+- **A field that a call does not know is refused** (400), so a name spelled wrong is not lost.
+- **Calls answer JSON with the names of `proto/`**, such as `created_at` where it was `createdAt`, and also write a field that is zero, false or empty. What you send may use either name.
+- **Every call takes part in the same things.** The headers `x-valid-at` and `x-tx-at` ask a call that reads for a point in time, and a change can be undone with one click.
 
 ### Upgrading
 
+- **Move your programs to calls** before you upgrade what they talk to. The table above says which service each route went to, and v0.3.0 answers many of the calls already.
 - **From v0.3.0 there is no way back without a backup.** Make one, and stop v0.3.0 before you start this version. The first start moves the database over by itself: documents, facts, reviews, settings, people and the whole history. The guide has [every step](docs/pages/upgrades.html).
 - **A database from before v0.3.0** is refused and not changed. Start v0.3.0 on it once, and then this version.
 - **Ask first.** `argus migrate --check` says what an upgrade would do and changes nothing.

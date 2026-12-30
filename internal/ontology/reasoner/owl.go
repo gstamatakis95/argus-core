@@ -25,8 +25,8 @@ const (
 
 // The class of everything and the class of nothing, as the engine calls them.
 const (
-	Thing   = "owl:Thing"
-	Nothing = "owl:Nothing"
+	OwlThing = "owl:Thing"
+	Nothing  = "owl:Nothing"
 )
 
 // Enum is the datatype of a data property whose values are listed.
@@ -179,7 +179,7 @@ func builtin(t rdf.Term) bool {
 func (r *reader) term(t rdf.Term, k reasonerv1.TermKind) string {
 	switch t {
 	case owlOwl("Thing"):
-		return Thing
+		return OwlThing
 	case owlOwl("Nothing"):
 		return Nothing
 	}
@@ -854,7 +854,7 @@ func (r *reader) restriction(t, p rdf.Term, depth int) (*reasonerv1.ClassExpr, e
 
 // counted reads a restriction on how many values there are.
 func (r *reader) counted(t rdf.Term, property string, depth int) (*reasonerv1.ClassExpr, error) {
-	filler := Named(Thing)
+	filler := Named(OwlThing)
 	if c, ok := r.g.Value(t, owlOwl("onClass")); ok {
 		var err error
 		if filler, err = r.expr(c, depth+1); err != nil {
@@ -892,7 +892,7 @@ func countExpr(kind string, n int, property string, filler *reasonerv1.ClassExpr
 	case kind == "maxCardinality" || kind == "cardinality" && n == 0:
 		return most, nil
 	case kind == "minCardinality" && n == 0:
-		return Named(Thing), nil
+		return Named(OwlThing), nil
 	case kind == "minCardinality":
 		return some, nil
 	}

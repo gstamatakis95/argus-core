@@ -1,6 +1,6 @@
 // Graph: the entities and the facts that link them, drawn as a network you can filter, walk and read back to the source.
 // Drawn on a canvas with a small force layout of its own, so a few hundred nodes stay smooth and there is still no build step.
-import { html, useState, useEffect, useRef, api, useData, EntityPicker, Status, href, go, plural, openSource, Empty } from "./ui.js"
+import { html, useState, useEffect, useRef, useData, EntityPicker, Status, href, go, plural, openSource, Empty, knowledgeCall, rows } from "./ui.js"
 import { PageHead } from "./parts.js"
 import { FactBody } from "./facts.js"
 import { SavedViews } from "./team.js"
@@ -473,7 +473,7 @@ function engine(canvas, tip, on) {
 }
 
 function NodePanel({ id, node, q, set, pick }) {
-  const state = useData(() => api(`/ui/entities/${id}`), [id])
+  const state = useData(() => knowledgeCall("GetEntity", { id }), [id])
   const focus = csv(q.focus)
   const e = state.data
   const live = e ? e.facts.filter(f => f.state === "committed" || f.state === "pending") : []
@@ -536,7 +536,7 @@ function GroupPanel({ node, d, q, set, pick, name }) {
 const factsOf = edge => ({ entity_id: [edge.source, edge.target].find(id => !id.startsWith(FOLD)) || "", property_id: edge.property_id })
 
 function EdgePanel({ edge, name, graph, pick }) {
-  const state = useData(() => api("/ui/instances/facts", { params: { ids: edge.facts.join(",") } }), [edge.facts.join(",")])
+  const state = useData(() => rows(knowledgeCall("ListFactsBetween", { ids: edge.facts })), [edge.facts.join(",")])
   return html`<div class="gpanel">
     <div class="gp-head"><h2><button class="plain" onClick=${() => pick({ type: "node", id: edge.source })}>${name(edge.source)}</button>
       <span class="faint"> ${edge.label} </span><button class="plain" onClick=${() => pick({ type: "node", id: edge.target })}>${name(edge.target)}</button>
@@ -550,8 +550,8 @@ function EdgePanel({ edge, name, graph, pick }) {
 export function GraphView({ query, graph }) {
   const q = { focus: "", depth: "1", class_id: "", property_id: "", review: "", conf: "", flagged: "", hide: "", unfold: "", limit: "150", ...query }
   const set = patch => go("graph", null, { ...q, ...patch })
-  const params = { focus: q.focus, depth: q.depth, class_id: q.class_id, property_id: q.property_id, review: q.review, min_conf: q.conf || null, flagged: q.flagged || null, hide: q.hide, limit: q.limit, fold: true, unfold: q.unfold }
-  const state = useData(() => api("/ui/instances/graph", { params }), [JSON.stringify(params)])
+  const params = { focus: csv(q.focus), depth: +q.depth, class_id: csv(q.class_id), property_id: csv(q.property_id), review: csv(q.review), min_conf: +q.conf, flagged: q.flagged === "true", hide: csv(q.hide), limit: +q.limit, fold: true, unfold: csv(q.unfold) }
+  const state = useData(() => knowledgeCall("GetGraph", params), [JSON.stringify(params)])
   const [sel, setSel] = useState(null)
   const canvas = useRef(), tip = useRef(), eng = useRef(), latest = useRef({})
   // A class keeps its colour and shape whatever the filters are: slots go to the classes with the most entities overall.

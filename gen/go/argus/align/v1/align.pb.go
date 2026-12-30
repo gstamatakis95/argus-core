@@ -15,6 +15,7 @@ import (
 	v1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	structpb "google.golang.org/protobuf/types/known/structpb"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
@@ -225,7 +226,7 @@ type SlotTerm struct {
 	Status        string                 `protobuf:"bytes,9,opt,name=status,proto3" json:"status,omitempty"`  // suggested | accepted | rejected
 	Origin        string                 `protobuf:"bytes,10,opt,name=origin,proto3" json:"origin,omitempty"` // agent | human
 	Why           []string               `protobuf:"bytes,11,rep,name=why,proto3" json:"why,omitempty"`
-	Signals       map[string]float64     `protobuf:"bytes,12,rep,name=signals,proto3" json:"signals,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"fixed64,2,opt,name=value"`
+	Signals       *structpb.Struct       `protobuf:"bytes,12,opt,name=signals,proto3" json:"signals,omitempty"`
 	DecidedBy     *string                `protobuf:"bytes,13,opt,name=decided_by,json=decidedBy,proto3,oneof" json:"decided_by,omitempty"`
 	DecidedAt     *string                `protobuf:"bytes,14,opt,name=decided_at,json=decidedAt,proto3,oneof" json:"decided_at,omitempty"`
 	Note          *string                `protobuf:"bytes,15,opt,name=note,proto3,oneof" json:"note,omitempty"`
@@ -340,7 +341,7 @@ func (x *SlotTerm) GetWhy() []string {
 	return nil
 }
 
-func (x *SlotTerm) GetSignals() map[string]float64 {
+func (x *SlotTerm) GetSignals() *structpb.Struct {
 	if x != nil {
 		return x.Signals
 	}
@@ -1675,7 +1676,6 @@ func (x *TermRef) GetLabel() string {
 
 type GetTermResponse struct {
 	state               protoimpl.MessageState `protogen:"open.v1"`
-	Term                *Term                  `protobuf:"bytes,1,opt,name=term,proto3" json:"term,omitempty"`
 	Path                []*TermRef             `protobuf:"bytes,2,rep,name=path,proto3" json:"path,omitempty"`
 	Parents             []*TermRef             `protobuf:"bytes,3,rep,name=parents,proto3" json:"parents,omitempty"`
 	VocabName           string                 `protobuf:"bytes,4,opt,name=vocab_name,json=vocabName,proto3" json:"vocab_name,omitempty"`
@@ -1685,6 +1685,12 @@ type GetTermResponse struct {
 	Children            *int32                 `protobuf:"varint,8,opt,name=children,proto3,oneof" json:"children,omitempty"`                                                  // classes
 	Domains             []*TermRef             `protobuf:"bytes,9,rep,name=domains,proto3" json:"domains,omitempty"`                                                           // properties
 	Ranges              []*TermRef             `protobuf:"bytes,10,rep,name=ranges,proto3" json:"ranges,omitempty"`                                                            // properties
+	Id                  string                 `protobuf:"bytes,11,opt,name=id,proto3" json:"id,omitempty"`
+	Iri                 string                 `protobuf:"bytes,12,opt,name=iri,proto3" json:"iri,omitempty"`
+	Vocab               string                 `protobuf:"bytes,13,opt,name=vocab,proto3" json:"vocab,omitempty"`
+	Kind                string                 `protobuf:"bytes,14,opt,name=kind,proto3" json:"kind,omitempty"`
+	Label               string                 `protobuf:"bytes,15,opt,name=label,proto3" json:"label,omitempty"`
+	Comment             string                 `protobuf:"bytes,16,opt,name=comment,proto3" json:"comment,omitempty"`
 	unknownFields       protoimpl.UnknownFields
 	sizeCache           protoimpl.SizeCache
 }
@@ -1717,13 +1723,6 @@ func (x *GetTermResponse) ProtoReflect() protoreflect.Message {
 // Deprecated: Use GetTermResponse.ProtoReflect.Descriptor instead.
 func (*GetTermResponse) Descriptor() ([]byte, []int) {
 	return file_argus_align_v1_align_proto_rawDescGZIP(), []int{23}
-}
-
-func (x *GetTermResponse) GetTerm() *Term {
-	if x != nil {
-		return x.Term
-	}
-	return nil
 }
 
 func (x *GetTermResponse) GetPath() []*TermRef {
@@ -1787,6 +1786,48 @@ func (x *GetTermResponse) GetRanges() []*TermRef {
 		return x.Ranges
 	}
 	return nil
+}
+
+func (x *GetTermResponse) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *GetTermResponse) GetIri() string {
+	if x != nil {
+		return x.Iri
+	}
+	return ""
+}
+
+func (x *GetTermResponse) GetVocab() string {
+	if x != nil {
+		return x.Vocab
+	}
+	return ""
+}
+
+func (x *GetTermResponse) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *GetTermResponse) GetLabel() string {
+	if x != nil {
+		return x.Label
+	}
+	return ""
+}
+
+func (x *GetTermResponse) GetComment() string {
+	if x != nil {
+		return x.Comment
+	}
+	return ""
 }
 
 type ListVocabulariesRequest struct {
@@ -2033,11 +2074,723 @@ func (x *MappingsResponse) GetMappings() []*Mapping {
 	return nil
 }
 
+type HistoryRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
+	Id            string                 `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
+	Vocab         string                 `protobuf:"bytes,3,opt,name=vocab,proto3" json:"vocab,omitempty"` // every vocabulary when empty
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HistoryRequest) Reset() {
+	*x = HistoryRequest{}
+	mi := &file_argus_align_v1_align_proto_msgTypes[29]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HistoryRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HistoryRequest) ProtoMessage() {}
+
+func (x *HistoryRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_align_v1_align_proto_msgTypes[29]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HistoryRequest.ProtoReflect.Descriptor instead.
+func (*HistoryRequest) Descriptor() ([]byte, []int) {
+	return file_argus_align_v1_align_proto_rawDescGZIP(), []int{29}
+}
+
+func (x *HistoryRequest) GetScope() *v1.Scope {
+	if x != nil {
+		return x.Scope
+	}
+	return nil
+}
+
+func (x *HistoryRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *HistoryRequest) GetVocab() string {
+	if x != nil {
+		return x.Vocab
+	}
+	return ""
+}
+
+type Event struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	At            string                 `protobuf:"bytes,1,opt,name=at,proto3" json:"at,omitempty"`
+	By            string                 `protobuf:"bytes,2,opt,name=by,proto3" json:"by,omitempty"`
+	Action        string                 `protobuf:"bytes,3,opt,name=action,proto3" json:"action,omitempty"` // accepted | relation | note | rejected | no_match | taken_back
+	Vocab         string                 `protobuf:"bytes,4,opt,name=vocab,proto3" json:"vocab,omitempty"`
+	Term          string                 `protobuf:"bytes,5,opt,name=term,proto3" json:"term,omitempty"`
+	Label         string                 `protobuf:"bytes,6,opt,name=label,proto3" json:"label,omitempty"`
+	Relation      string                 `protobuf:"bytes,7,opt,name=relation,proto3" json:"relation,omitempty"`
+	Note          string                 `protobuf:"bytes,8,opt,name=note,proto3" json:"note,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Event) Reset() {
+	*x = Event{}
+	mi := &file_argus_align_v1_align_proto_msgTypes[30]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Event) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Event) ProtoMessage() {}
+
+func (x *Event) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_align_v1_align_proto_msgTypes[30]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Event.ProtoReflect.Descriptor instead.
+func (*Event) Descriptor() ([]byte, []int) {
+	return file_argus_align_v1_align_proto_rawDescGZIP(), []int{30}
+}
+
+func (x *Event) GetAt() string {
+	if x != nil {
+		return x.At
+	}
+	return ""
+}
+
+func (x *Event) GetBy() string {
+	if x != nil {
+		return x.By
+	}
+	return ""
+}
+
+func (x *Event) GetAction() string {
+	if x != nil {
+		return x.Action
+	}
+	return ""
+}
+
+func (x *Event) GetVocab() string {
+	if x != nil {
+		return x.Vocab
+	}
+	return ""
+}
+
+func (x *Event) GetTerm() string {
+	if x != nil {
+		return x.Term
+	}
+	return ""
+}
+
+func (x *Event) GetLabel() string {
+	if x != nil {
+		return x.Label
+	}
+	return ""
+}
+
+func (x *Event) GetRelation() string {
+	if x != nil {
+		return x.Relation
+	}
+	return ""
+}
+
+func (x *Event) GetNote() string {
+	if x != nil {
+		return x.Note
+	}
+	return ""
+}
+
+type HistoryResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Events        []*Event               `protobuf:"bytes,1,rep,name=events,proto3" json:"events,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HistoryResponse) Reset() {
+	*x = HistoryResponse{}
+	mi := &file_argus_align_v1_align_proto_msgTypes[31]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HistoryResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HistoryResponse) ProtoMessage() {}
+
+func (x *HistoryResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_align_v1_align_proto_msgTypes[31]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HistoryResponse.ProtoReflect.Descriptor instead.
+func (*HistoryResponse) Descriptor() ([]byte, []int) {
+	return file_argus_align_v1_align_proto_rawDescGZIP(), []int{31}
+}
+
+func (x *HistoryResponse) GetEvents() []*Event {
+	if x != nil {
+		return x.Events
+	}
+	return nil
+}
+
+type OffersRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
+	Id            string                 `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
+	Vocab         string                 `protobuf:"bytes,3,opt,name=vocab,proto3" json:"vocab,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *OffersRequest) Reset() {
+	*x = OffersRequest{}
+	mi := &file_argus_align_v1_align_proto_msgTypes[32]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *OffersRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*OffersRequest) ProtoMessage() {}
+
+func (x *OffersRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_align_v1_align_proto_msgTypes[32]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use OffersRequest.ProtoReflect.Descriptor instead.
+func (*OffersRequest) Descriptor() ([]byte, []int) {
+	return file_argus_align_v1_align_proto_rawDescGZIP(), []int{32}
+}
+
+func (x *OffersRequest) GetScope() *v1.Scope {
+	if x != nil {
+		return x.Scope
+	}
+	return nil
+}
+
+func (x *OffersRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *OffersRequest) GetVocab() string {
+	if x != nil {
+		return x.Vocab
+	}
+	return ""
+}
+
+type Offer struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Iri           string                 `protobuf:"bytes,2,opt,name=iri,proto3" json:"iri,omitempty"`
+	Vocab         string                 `protobuf:"bytes,3,opt,name=vocab,proto3" json:"vocab,omitempty"`
+	Kind          string                 `protobuf:"bytes,4,opt,name=kind,proto3" json:"kind,omitempty"`
+	Label         string                 `protobuf:"bytes,5,opt,name=label,proto3" json:"label,omitempty"`
+	Comment       string                 `protobuf:"bytes,6,opt,name=comment,proto3" json:"comment,omitempty"`
+	Name          string                 `protobuf:"bytes,7,opt,name=name,proto3" json:"name,omitempty"`                                // the label as people say it
+	From          *TermRef               `protobuf:"bytes,8,opt,name=from,proto3" json:"from,omitempty"`                                // the class it is inherited from
+	Range         string                 `protobuf:"bytes,9,opt,name=range,proto3" json:"range,omitempty"`                              // properties
+	RangeLabel    string                 `protobuf:"bytes,10,opt,name=range_label,json=rangeLabel,proto3" json:"range_label,omitempty"` // properties
+	Have          *Ref                   `protobuf:"bytes,11,opt,name=have,proto3" json:"have,omitempty"`                               // ours that is matched to it
+	Like          *Ref                   `protobuf:"bytes,12,opt,name=like,proto3" json:"like,omitempty"`                               // ours that goes by the same name and is not matched
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Offer) Reset() {
+	*x = Offer{}
+	mi := &file_argus_align_v1_align_proto_msgTypes[33]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Offer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Offer) ProtoMessage() {}
+
+func (x *Offer) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_align_v1_align_proto_msgTypes[33]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Offer.ProtoReflect.Descriptor instead.
+func (*Offer) Descriptor() ([]byte, []int) {
+	return file_argus_align_v1_align_proto_rawDescGZIP(), []int{33}
+}
+
+func (x *Offer) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *Offer) GetIri() string {
+	if x != nil {
+		return x.Iri
+	}
+	return ""
+}
+
+func (x *Offer) GetVocab() string {
+	if x != nil {
+		return x.Vocab
+	}
+	return ""
+}
+
+func (x *Offer) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *Offer) GetLabel() string {
+	if x != nil {
+		return x.Label
+	}
+	return ""
+}
+
+func (x *Offer) GetComment() string {
+	if x != nil {
+		return x.Comment
+	}
+	return ""
+}
+
+func (x *Offer) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *Offer) GetFrom() *TermRef {
+	if x != nil {
+		return x.From
+	}
+	return nil
+}
+
+func (x *Offer) GetRange() string {
+	if x != nil {
+		return x.Range
+	}
+	return ""
+}
+
+func (x *Offer) GetRangeLabel() string {
+	if x != nil {
+		return x.RangeLabel
+	}
+	return ""
+}
+
+func (x *Offer) GetHave() *Ref {
+	if x != nil {
+		return x.Have
+	}
+	return nil
+}
+
+func (x *Offer) GetLike() *Ref {
+	if x != nil {
+		return x.Like
+	}
+	return nil
+}
+
+type OffersResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Term          string                 `protobuf:"bytes,1,opt,name=term,proto3" json:"term,omitempty"` // empty when no match is accepted
+	Properties    []*Offer               `protobuf:"bytes,2,rep,name=properties,proto3" json:"properties,omitempty"`
+	Kinds         []*Offer               `protobuf:"bytes,3,rep,name=kinds,proto3" json:"kinds,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *OffersResponse) Reset() {
+	*x = OffersResponse{}
+	mi := &file_argus_align_v1_align_proto_msgTypes[34]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *OffersResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*OffersResponse) ProtoMessage() {}
+
+func (x *OffersResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_align_v1_align_proto_msgTypes[34]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use OffersResponse.ProtoReflect.Descriptor instead.
+func (*OffersResponse) Descriptor() ([]byte, []int) {
+	return file_argus_align_v1_align_proto_rawDescGZIP(), []int{34}
+}
+
+func (x *OffersResponse) GetTerm() string {
+	if x != nil {
+		return x.Term
+	}
+	return ""
+}
+
+func (x *OffersResponse) GetProperties() []*Offer {
+	if x != nil {
+		return x.Properties
+	}
+	return nil
+}
+
+func (x *OffersResponse) GetKinds() []*Offer {
+	if x != nil {
+		return x.Kinds
+	}
+	return nil
+}
+
+type TakeRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
+	Id            string                 `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
+	Vocab         string                 `protobuf:"bytes,3,opt,name=vocab,proto3" json:"vocab,omitempty"`
+	Terms         []*TakeRequest_Pick    `protobuf:"bytes,4,rep,name=terms,proto3" json:"terms,omitempty"`
+	Reviewer      string                 `protobuf:"bytes,5,opt,name=reviewer,proto3" json:"reviewer,omitempty"` // default "reviewer"
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TakeRequest) Reset() {
+	*x = TakeRequest{}
+	mi := &file_argus_align_v1_align_proto_msgTypes[35]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TakeRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TakeRequest) ProtoMessage() {}
+
+func (x *TakeRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_align_v1_align_proto_msgTypes[35]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TakeRequest.ProtoReflect.Descriptor instead.
+func (*TakeRequest) Descriptor() ([]byte, []int) {
+	return file_argus_align_v1_align_proto_rawDescGZIP(), []int{35}
+}
+
+func (x *TakeRequest) GetScope() *v1.Scope {
+	if x != nil {
+		return x.Scope
+	}
+	return nil
+}
+
+func (x *TakeRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *TakeRequest) GetVocab() string {
+	if x != nil {
+		return x.Vocab
+	}
+	return ""
+}
+
+func (x *TakeRequest) GetTerms() []*TakeRequest_Pick {
+	if x != nil {
+		return x.Terms
+	}
+	return nil
+}
+
+func (x *TakeRequest) GetReviewer() string {
+	if x != nil {
+		return x.Reviewer
+	}
+	return ""
+}
+
+type TakeResponse struct {
+	state         protoimpl.MessageState  `protogen:"open.v1"`
+	ChangesetId   string                  `protobuf:"bytes,1,opt,name=changeset_id,json=changesetId,proto3" json:"changeset_id,omitempty"`
+	Added         []*BulkItem             `protobuf:"bytes,2,rep,name=added,proto3" json:"added,omitempty"`
+	Matched       []*BulkItem             `protobuf:"bytes,3,rep,name=matched,proto3" json:"matched,omitempty"`
+	Failed        []*TakeResponse_Refused `protobuf:"bytes,4,rep,name=failed,proto3" json:"failed,omitempty"` // ops that the ontology refused
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TakeResponse) Reset() {
+	*x = TakeResponse{}
+	mi := &file_argus_align_v1_align_proto_msgTypes[36]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TakeResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TakeResponse) ProtoMessage() {}
+
+func (x *TakeResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_align_v1_align_proto_msgTypes[36]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TakeResponse.ProtoReflect.Descriptor instead.
+func (*TakeResponse) Descriptor() ([]byte, []int) {
+	return file_argus_align_v1_align_proto_rawDescGZIP(), []int{36}
+}
+
+func (x *TakeResponse) GetChangesetId() string {
+	if x != nil {
+		return x.ChangesetId
+	}
+	return ""
+}
+
+func (x *TakeResponse) GetAdded() []*BulkItem {
+	if x != nil {
+		return x.Added
+	}
+	return nil
+}
+
+func (x *TakeResponse) GetMatched() []*BulkItem {
+	if x != nil {
+		return x.Matched
+	}
+	return nil
+}
+
+func (x *TakeResponse) GetFailed() []*TakeResponse_Refused {
+	if x != nil {
+		return x.Failed
+	}
+	return nil
+}
+
+type TakeRequest_Pick struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Term          string                 `protobuf:"bytes,1,opt,name=term,proto3" json:"term,omitempty"`
+	Label         string                 `protobuf:"bytes,2,opt,name=label,proto3" json:"label,omitempty"` // the name of the term when empty
+	Range         string                 `protobuf:"bytes,3,opt,name=range,proto3" json:"range,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TakeRequest_Pick) Reset() {
+	*x = TakeRequest_Pick{}
+	mi := &file_argus_align_v1_align_proto_msgTypes[41]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TakeRequest_Pick) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TakeRequest_Pick) ProtoMessage() {}
+
+func (x *TakeRequest_Pick) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_align_v1_align_proto_msgTypes[41]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TakeRequest_Pick.ProtoReflect.Descriptor instead.
+func (*TakeRequest_Pick) Descriptor() ([]byte, []int) {
+	return file_argus_align_v1_align_proto_rawDescGZIP(), []int{35, 0}
+}
+
+func (x *TakeRequest_Pick) GetTerm() string {
+	if x != nil {
+		return x.Term
+	}
+	return ""
+}
+
+func (x *TakeRequest_Pick) GetLabel() string {
+	if x != nil {
+		return x.Label
+	}
+	return ""
+}
+
+func (x *TakeRequest_Pick) GetRange() string {
+	if x != nil {
+		return x.Range
+	}
+	return ""
+}
+
+type TakeResponse_Refused struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Op            *structpb.Struct       `protobuf:"bytes,1,opt,name=op,proto3" json:"op,omitempty"`
+	Error         string                 `protobuf:"bytes,2,opt,name=error,proto3" json:"error,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TakeResponse_Refused) Reset() {
+	*x = TakeResponse_Refused{}
+	mi := &file_argus_align_v1_align_proto_msgTypes[42]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TakeResponse_Refused) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TakeResponse_Refused) ProtoMessage() {}
+
+func (x *TakeResponse_Refused) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_align_v1_align_proto_msgTypes[42]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TakeResponse_Refused.ProtoReflect.Descriptor instead.
+func (*TakeResponse_Refused) Descriptor() ([]byte, []int) {
+	return file_argus_align_v1_align_proto_rawDescGZIP(), []int{36, 0}
+}
+
+func (x *TakeResponse_Refused) GetOp() *structpb.Struct {
+	if x != nil {
+		return x.Op
+	}
+	return nil
+}
+
+func (x *TakeResponse_Refused) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
 var File_argus_align_v1_align_proto protoreflect.FileDescriptor
 
 const file_argus_align_v1_align_proto_rawDesc = "" +
 	"\n" +
-	"\x1aargus/align/v1/align.proto\x12\x0eargus.align.v1\x1a\x1cargus/common/v1/common.proto\"\xd0\x01\n" +
+	"\x1aargus/align/v1/align.proto\x12\x0eargus.align.v1\x1a\x1cargus/common/v1/common.proto\x1a\x1cgoogle/protobuf/struct.proto\"\xd0\x01\n" +
 	"\n" +
 	"Vocabulary\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
@@ -2056,7 +2809,7 @@ const file_argus_align_v1_align_proto_rawDesc = "" +
 	"\x05vocab\x18\x03 \x01(\tR\x05vocab\x12\x12\n" +
 	"\x04kind\x18\x04 \x01(\tR\x04kind\x12\x14\n" +
 	"\x05label\x18\x05 \x01(\tR\x05label\x12\x18\n" +
-	"\acomment\x18\x06 \x01(\tR\acomment\"\x8b\x04\n" +
+	"\acomment\x18\x06 \x01(\tR\acomment\"\xc1\x03\n" +
 	"\bSlotTerm\x12\x10\n" +
 	"\x03row\x18\x01 \x01(\tR\x03row\x12\x12\n" +
 	"\x04term\x18\x02 \x01(\tR\x04term\x12\x10\n" +
@@ -2071,16 +2824,13 @@ const file_argus_align_v1_align_proto_rawDesc = "" +
 	"\x06status\x18\t \x01(\tR\x06status\x12\x16\n" +
 	"\x06origin\x18\n" +
 	" \x01(\tR\x06origin\x12\x10\n" +
-	"\x03why\x18\v \x03(\tR\x03why\x12?\n" +
-	"\asignals\x18\f \x03(\v2%.argus.align.v1.SlotTerm.SignalsEntryR\asignals\x12\"\n" +
+	"\x03why\x18\v \x03(\tR\x03why\x121\n" +
+	"\asignals\x18\f \x01(\v2\x17.google.protobuf.StructR\asignals\x12\"\n" +
 	"\n" +
 	"decided_by\x18\r \x01(\tH\x00R\tdecidedBy\x88\x01\x01\x12\"\n" +
 	"\n" +
 	"decided_at\x18\x0e \x01(\tH\x01R\tdecidedAt\x88\x01\x01\x12\x17\n" +
-	"\x04note\x18\x0f \x01(\tH\x02R\x04note\x88\x01\x01\x1a:\n" +
-	"\fSignalsEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\x01R\x05value:\x028\x01B\r\n" +
+	"\x04note\x18\x0f \x01(\tH\x02R\x04note\x88\x01\x01B\r\n" +
 	"\v_decided_byB\r\n" +
 	"\v_decided_atB\a\n" +
 	"\x05_note\"c\n" +
@@ -2200,9 +2950,8 @@ const file_argus_align_v1_align_proto_rawDesc = "" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"/\n" +
 	"\aTermRef\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
-	"\x05label\x18\x02 \x01(\tR\x05label\"\x98\x04\n" +
-	"\x0fGetTermResponse\x12(\n" +
-	"\x04term\x18\x01 \x01(\v2\x14.argus.align.v1.TermR\x04term\x12+\n" +
+	"\x05label\x18\x02 \x01(\tR\x05label\"\xf0\x04\n" +
+	"\x0fGetTermResponse\x12+\n" +
 	"\x04path\x18\x02 \x03(\v2\x17.argus.align.v1.TermRefR\x04path\x121\n" +
 	"\aparents\x18\x03 \x03(\v2\x17.argus.align.v1.TermRefR\aparents\x12\x1d\n" +
 	"\n" +
@@ -2215,10 +2964,16 @@ const file_argus_align_v1_align_proto_rawDesc = "" +
 	"\bchildren\x18\b \x01(\x05H\x02R\bchildren\x88\x01\x01\x121\n" +
 	"\adomains\x18\t \x03(\v2\x17.argus.align.v1.TermRefR\adomains\x12/\n" +
 	"\x06ranges\x18\n" +
-	" \x03(\v2\x17.argus.align.v1.TermRefR\x06rangesB\x12\n" +
+	" \x03(\v2\x17.argus.align.v1.TermRefR\x06ranges\x12\x0e\n" +
+	"\x02id\x18\v \x01(\tR\x02id\x12\x10\n" +
+	"\x03iri\x18\f \x01(\tR\x03iri\x12\x14\n" +
+	"\x05vocab\x18\r \x01(\tR\x05vocab\x12\x12\n" +
+	"\x04kind\x18\x0e \x01(\tR\x04kind\x12\x14\n" +
+	"\x05label\x18\x0f \x01(\tR\x05label\x12\x18\n" +
+	"\acomment\x18\x10 \x01(\tR\acommentB\x12\n" +
 	"\x10_more_propertiesB\x17\n" +
 	"\x15_inherited_propertiesB\v\n" +
-	"\t_children\"\x19\n" +
+	"\t_childrenJ\x04\b\x01\x10\x02\"\x19\n" +
 	"\x17ListVocabulariesRequest\"Z\n" +
 	"\x18ListVocabulariesResponse\x12>\n" +
 	"\fvocabularies\x18\x01 \x03(\v2\x1a.argus.align.v1.VocabularyR\fvocabularies\"\x87\x01\n" +
@@ -2232,7 +2987,65 @@ const file_argus_align_v1_align_proto_rawDesc = "" +
 	"\felement_kind\x18\x02 \x01(\tR\velementKind\x12,\n" +
 	"\x04term\x18\x03 \x01(\v2\x18.argus.align.v1.SlotTermR\x04term\"G\n" +
 	"\x10MappingsResponse\x123\n" +
-	"\bmappings\x18\x01 \x03(\v2\x17.argus.align.v1.MappingR\bmappings2\x95\x05\n" +
+	"\bmappings\x18\x01 \x03(\v2\x17.argus.align.v1.MappingR\bmappings\"d\n" +
+	"\x0eHistoryRequest\x12,\n" +
+	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x0e\n" +
+	"\x02id\x18\x02 \x01(\tR\x02id\x12\x14\n" +
+	"\x05vocab\x18\x03 \x01(\tR\x05vocab\"\xaf\x01\n" +
+	"\x05Event\x12\x0e\n" +
+	"\x02at\x18\x01 \x01(\tR\x02at\x12\x0e\n" +
+	"\x02by\x18\x02 \x01(\tR\x02by\x12\x16\n" +
+	"\x06action\x18\x03 \x01(\tR\x06action\x12\x14\n" +
+	"\x05vocab\x18\x04 \x01(\tR\x05vocab\x12\x12\n" +
+	"\x04term\x18\x05 \x01(\tR\x04term\x12\x14\n" +
+	"\x05label\x18\x06 \x01(\tR\x05label\x12\x1a\n" +
+	"\brelation\x18\a \x01(\tR\brelation\x12\x12\n" +
+	"\x04note\x18\b \x01(\tR\x04note\"@\n" +
+	"\x0fHistoryResponse\x12-\n" +
+	"\x06events\x18\x01 \x03(\v2\x15.argus.align.v1.EventR\x06events\"c\n" +
+	"\rOffersRequest\x12,\n" +
+	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x0e\n" +
+	"\x02id\x18\x02 \x01(\tR\x02id\x12\x14\n" +
+	"\x05vocab\x18\x03 \x01(\tR\x05vocab\"\xcd\x02\n" +
+	"\x05Offer\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x10\n" +
+	"\x03iri\x18\x02 \x01(\tR\x03iri\x12\x14\n" +
+	"\x05vocab\x18\x03 \x01(\tR\x05vocab\x12\x12\n" +
+	"\x04kind\x18\x04 \x01(\tR\x04kind\x12\x14\n" +
+	"\x05label\x18\x05 \x01(\tR\x05label\x12\x18\n" +
+	"\acomment\x18\x06 \x01(\tR\acomment\x12\x12\n" +
+	"\x04name\x18\a \x01(\tR\x04name\x12+\n" +
+	"\x04from\x18\b \x01(\v2\x17.argus.align.v1.TermRefR\x04from\x12\x14\n" +
+	"\x05range\x18\t \x01(\tR\x05range\x12\x1f\n" +
+	"\vrange_label\x18\n" +
+	" \x01(\tR\n" +
+	"rangeLabel\x12'\n" +
+	"\x04have\x18\v \x01(\v2\x13.argus.align.v1.RefR\x04have\x12'\n" +
+	"\x04like\x18\f \x01(\v2\x13.argus.align.v1.RefR\x04like\"\x88\x01\n" +
+	"\x0eOffersResponse\x12\x12\n" +
+	"\x04term\x18\x01 \x01(\tR\x04term\x125\n" +
+	"\n" +
+	"properties\x18\x02 \x03(\v2\x15.argus.align.v1.OfferR\n" +
+	"properties\x12+\n" +
+	"\x05kinds\x18\x03 \x03(\v2\x15.argus.align.v1.OfferR\x05kinds\"\xfd\x01\n" +
+	"\vTakeRequest\x12,\n" +
+	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x0e\n" +
+	"\x02id\x18\x02 \x01(\tR\x02id\x12\x14\n" +
+	"\x05vocab\x18\x03 \x01(\tR\x05vocab\x126\n" +
+	"\x05terms\x18\x04 \x03(\v2 .argus.align.v1.TakeRequest.PickR\x05terms\x12\x1a\n" +
+	"\breviewer\x18\x05 \x01(\tR\breviewer\x1aF\n" +
+	"\x04Pick\x12\x12\n" +
+	"\x04term\x18\x01 \x01(\tR\x04term\x12\x14\n" +
+	"\x05label\x18\x02 \x01(\tR\x05label\x12\x14\n" +
+	"\x05range\x18\x03 \x01(\tR\x05range\"\x9d\x02\n" +
+	"\fTakeResponse\x12!\n" +
+	"\fchangeset_id\x18\x01 \x01(\tR\vchangesetId\x12.\n" +
+	"\x05added\x18\x02 \x03(\v2\x18.argus.align.v1.BulkItemR\x05added\x122\n" +
+	"\amatched\x18\x03 \x03(\v2\x18.argus.align.v1.BulkItemR\amatched\x12<\n" +
+	"\x06failed\x18\x04 \x03(\v2$.argus.align.v1.TakeResponse.RefusedR\x06failed\x1aH\n" +
+	"\aRefused\x12'\n" +
+	"\x02op\x18\x01 \x01(\v2\x17.google.protobuf.StructR\x02op\x12\x14\n" +
+	"\x05error\x18\x02 \x01(\tR\x05error2\xed\x06\n" +
 	"\fAlignService\x12A\n" +
 	"\x04View\x12\x1b.argus.align.v1.ViewRequest\x1a\x1c.argus.align.v1.ViewResponse\x12J\n" +
 	"\aRefresh\x12\x1e.argus.align.v1.RefreshRequest\x1a\x1f.argus.align.v1.RefreshResponse\x12G\n" +
@@ -2242,7 +3055,10 @@ const file_argus_align_v1_align_proto_rawDesc = "" +
 	"\vSearchTerms\x12\".argus.align.v1.SearchTermsRequest\x1a#.argus.align.v1.SearchTermsResponse\x12J\n" +
 	"\aGetTerm\x12\x1e.argus.align.v1.GetTermRequest\x1a\x1f.argus.align.v1.GetTermResponse\x12e\n" +
 	"\x10ListVocabularies\x12'.argus.align.v1.ListVocabulariesRequest\x1a(.argus.align.v1.ListVocabulariesResponse\x12M\n" +
-	"\bMappings\x12\x1f.argus.align.v1.MappingsRequest\x1a .argus.align.v1.MappingsResponseBMZKgithub.com/gstamatakis95/argus-knowledge-base/gen/go/argus/align/v1;alignv1b\x06proto3"
+	"\bMappings\x12\x1f.argus.align.v1.MappingsRequest\x1a .argus.align.v1.MappingsResponse\x12J\n" +
+	"\aHistory\x12\x1e.argus.align.v1.HistoryRequest\x1a\x1f.argus.align.v1.HistoryResponse\x12G\n" +
+	"\x06Offers\x12\x1d.argus.align.v1.OffersRequest\x1a\x1e.argus.align.v1.OffersResponse\x12A\n" +
+	"\x04Take\x12\x1b.argus.align.v1.TakeRequest\x1a\x1c.argus.align.v1.TakeResponseBMZKgithub.com/gstamatakis95/argus-knowledge-base/gen/go/argus/align/v1;alignv1b\x06proto3"
 
 var (
 	file_argus_align_v1_align_proto_rawDescOnce sync.Once
@@ -2256,7 +3072,7 @@ func file_argus_align_v1_align_proto_rawDescGZIP() []byte {
 	return file_argus_align_v1_align_proto_rawDescData
 }
 
-var file_argus_align_v1_align_proto_msgTypes = make([]protoimpl.MessageInfo, 34)
+var file_argus_align_v1_align_proto_msgTypes = make([]protoimpl.MessageInfo, 43)
 var file_argus_align_v1_align_proto_goTypes = []any{
 	(*Vocabulary)(nil),               // 0: argus.align.v1.Vocabulary
 	(*Term)(nil),                     // 1: argus.align.v1.Term
@@ -2287,74 +3103,103 @@ var file_argus_align_v1_align_proto_goTypes = []any{
 	(*MappingsRequest)(nil),          // 26: argus.align.v1.MappingsRequest
 	(*Mapping)(nil),                  // 27: argus.align.v1.Mapping
 	(*MappingsResponse)(nil),         // 28: argus.align.v1.MappingsResponse
-	nil,                              // 29: argus.align.v1.SlotTerm.SignalsEntry
-	nil,                              // 30: argus.align.v1.Element.SlotsEntry
-	nil,                              // 31: argus.align.v1.State.VocabulariesEntry
-	nil,                              // 32: argus.align.v1.Counts.StatesEntry
-	nil,                              // 33: argus.align.v1.ViewResponse.CountsEntry
-	(*v1.Scope)(nil),                 // 34: argus.common.v1.Scope
-	(*v1.TimePoint)(nil),             // 35: argus.common.v1.TimePoint
+	(*HistoryRequest)(nil),           // 29: argus.align.v1.HistoryRequest
+	(*Event)(nil),                    // 30: argus.align.v1.Event
+	(*HistoryResponse)(nil),          // 31: argus.align.v1.HistoryResponse
+	(*OffersRequest)(nil),            // 32: argus.align.v1.OffersRequest
+	(*Offer)(nil),                    // 33: argus.align.v1.Offer
+	(*OffersResponse)(nil),           // 34: argus.align.v1.OffersResponse
+	(*TakeRequest)(nil),              // 35: argus.align.v1.TakeRequest
+	(*TakeResponse)(nil),             // 36: argus.align.v1.TakeResponse
+	nil,                              // 37: argus.align.v1.Element.SlotsEntry
+	nil,                              // 38: argus.align.v1.State.VocabulariesEntry
+	nil,                              // 39: argus.align.v1.Counts.StatesEntry
+	nil,                              // 40: argus.align.v1.ViewResponse.CountsEntry
+	(*TakeRequest_Pick)(nil),         // 41: argus.align.v1.TakeRequest.Pick
+	(*TakeResponse_Refused)(nil),     // 42: argus.align.v1.TakeResponse.Refused
+	(*structpb.Struct)(nil),          // 43: google.protobuf.Struct
+	(*v1.Scope)(nil),                 // 44: argus.common.v1.Scope
+	(*v1.TimePoint)(nil),             // 45: argus.common.v1.TimePoint
 }
 var file_argus_align_v1_align_proto_depIdxs = []int32{
-	29, // 0: argus.align.v1.SlotTerm.signals:type_name -> argus.align.v1.SlotTerm.SignalsEntry
+	43, // 0: argus.align.v1.SlotTerm.signals:type_name -> google.protobuf.Struct
 	2,  // 1: argus.align.v1.Slot.accepted:type_name -> argus.align.v1.SlotTerm
 	3,  // 2: argus.align.v1.Slot.no_match:type_name -> argus.align.v1.NoMatch
 	2,  // 3: argus.align.v1.Slot.suggestion:type_name -> argus.align.v1.SlotTerm
 	2,  // 4: argus.align.v1.Slot.alternatives:type_name -> argus.align.v1.SlotTerm
 	2,  // 5: argus.align.v1.Slot.rejected:type_name -> argus.align.v1.SlotTerm
-	30, // 6: argus.align.v1.Element.slots:type_name -> argus.align.v1.Element.SlotsEntry
+	37, // 6: argus.align.v1.Element.slots:type_name -> argus.align.v1.Element.SlotsEntry
 	5,  // 7: argus.align.v1.Element.parent:type_name -> argus.align.v1.Ref
 	5,  // 8: argus.align.v1.Element.domain:type_name -> argus.align.v1.Ref
 	5,  // 9: argus.align.v1.Element.range:type_name -> argus.align.v1.Ref
-	31, // 10: argus.align.v1.State.vocabularies:type_name -> argus.align.v1.State.VocabulariesEntry
-	32, // 11: argus.align.v1.Counts.states:type_name -> argus.align.v1.Counts.StatesEntry
-	34, // 12: argus.align.v1.ViewRequest.scope:type_name -> argus.common.v1.Scope
-	35, // 13: argus.align.v1.ViewRequest.at:type_name -> argus.common.v1.TimePoint
+	38, // 10: argus.align.v1.State.vocabularies:type_name -> argus.align.v1.State.VocabulariesEntry
+	39, // 11: argus.align.v1.Counts.states:type_name -> argus.align.v1.Counts.StatesEntry
+	44, // 12: argus.align.v1.ViewRequest.scope:type_name -> argus.common.v1.Scope
+	45, // 13: argus.align.v1.ViewRequest.at:type_name -> argus.common.v1.TimePoint
 	0,  // 14: argus.align.v1.ViewResponse.vocabularies:type_name -> argus.align.v1.Vocabulary
 	6,  // 15: argus.align.v1.ViewResponse.elements:type_name -> argus.align.v1.Element
-	33, // 16: argus.align.v1.ViewResponse.counts:type_name -> argus.align.v1.ViewResponse.CountsEntry
+	40, // 16: argus.align.v1.ViewResponse.counts:type_name -> argus.align.v1.ViewResponse.CountsEntry
 	7,  // 17: argus.align.v1.ViewResponse.state:type_name -> argus.align.v1.State
 	9,  // 18: argus.align.v1.ViewResponse.relations:type_name -> argus.align.v1.Relation
-	34, // 19: argus.align.v1.RefreshRequest.scope:type_name -> argus.common.v1.Scope
+	44, // 19: argus.align.v1.RefreshRequest.scope:type_name -> argus.common.v1.Scope
 	7,  // 20: argus.align.v1.RefreshResponse.state:type_name -> argus.align.v1.State
-	34, // 21: argus.align.v1.DecideRequest.scope:type_name -> argus.common.v1.Scope
-	34, // 22: argus.align.v1.BulkAcceptRequest.scope:type_name -> argus.common.v1.Scope
+	44, // 21: argus.align.v1.DecideRequest.scope:type_name -> argus.common.v1.Scope
+	44, // 22: argus.align.v1.BulkAcceptRequest.scope:type_name -> argus.common.v1.Scope
 	17, // 23: argus.align.v1.BulkAcceptResponse.items:type_name -> argus.align.v1.BulkItem
 	1,  // 24: argus.align.v1.SearchTermsResponse.terms:type_name -> argus.align.v1.Term
-	1,  // 25: argus.align.v1.GetTermResponse.term:type_name -> argus.align.v1.Term
-	22, // 26: argus.align.v1.GetTermResponse.path:type_name -> argus.align.v1.TermRef
-	22, // 27: argus.align.v1.GetTermResponse.parents:type_name -> argus.align.v1.TermRef
-	22, // 28: argus.align.v1.GetTermResponse.properties:type_name -> argus.align.v1.TermRef
-	22, // 29: argus.align.v1.GetTermResponse.domains:type_name -> argus.align.v1.TermRef
-	22, // 30: argus.align.v1.GetTermResponse.ranges:type_name -> argus.align.v1.TermRef
-	0,  // 31: argus.align.v1.ListVocabulariesResponse.vocabularies:type_name -> argus.align.v1.Vocabulary
-	34, // 32: argus.align.v1.MappingsRequest.scope:type_name -> argus.common.v1.Scope
-	35, // 33: argus.align.v1.MappingsRequest.at:type_name -> argus.common.v1.TimePoint
-	2,  // 34: argus.align.v1.Mapping.term:type_name -> argus.align.v1.SlotTerm
-	27, // 35: argus.align.v1.MappingsResponse.mappings:type_name -> argus.align.v1.Mapping
-	4,  // 36: argus.align.v1.Element.SlotsEntry.value:type_name -> argus.align.v1.Slot
-	8,  // 37: argus.align.v1.ViewResponse.CountsEntry.value:type_name -> argus.align.v1.Counts
-	10, // 38: argus.align.v1.AlignService.View:input_type -> argus.align.v1.ViewRequest
-	12, // 39: argus.align.v1.AlignService.Refresh:input_type -> argus.align.v1.RefreshRequest
-	14, // 40: argus.align.v1.AlignService.Decide:input_type -> argus.align.v1.DecideRequest
-	16, // 41: argus.align.v1.AlignService.BulkAccept:input_type -> argus.align.v1.BulkAcceptRequest
-	19, // 42: argus.align.v1.AlignService.SearchTerms:input_type -> argus.align.v1.SearchTermsRequest
-	21, // 43: argus.align.v1.AlignService.GetTerm:input_type -> argus.align.v1.GetTermRequest
-	24, // 44: argus.align.v1.AlignService.ListVocabularies:input_type -> argus.align.v1.ListVocabulariesRequest
-	26, // 45: argus.align.v1.AlignService.Mappings:input_type -> argus.align.v1.MappingsRequest
-	11, // 46: argus.align.v1.AlignService.View:output_type -> argus.align.v1.ViewResponse
-	13, // 47: argus.align.v1.AlignService.Refresh:output_type -> argus.align.v1.RefreshResponse
-	15, // 48: argus.align.v1.AlignService.Decide:output_type -> argus.align.v1.DecideResponse
-	18, // 49: argus.align.v1.AlignService.BulkAccept:output_type -> argus.align.v1.BulkAcceptResponse
-	20, // 50: argus.align.v1.AlignService.SearchTerms:output_type -> argus.align.v1.SearchTermsResponse
-	23, // 51: argus.align.v1.AlignService.GetTerm:output_type -> argus.align.v1.GetTermResponse
-	25, // 52: argus.align.v1.AlignService.ListVocabularies:output_type -> argus.align.v1.ListVocabulariesResponse
-	28, // 53: argus.align.v1.AlignService.Mappings:output_type -> argus.align.v1.MappingsResponse
-	46, // [46:54] is the sub-list for method output_type
-	38, // [38:46] is the sub-list for method input_type
-	38, // [38:38] is the sub-list for extension type_name
-	38, // [38:38] is the sub-list for extension extendee
-	0,  // [0:38] is the sub-list for field type_name
+	22, // 25: argus.align.v1.GetTermResponse.path:type_name -> argus.align.v1.TermRef
+	22, // 26: argus.align.v1.GetTermResponse.parents:type_name -> argus.align.v1.TermRef
+	22, // 27: argus.align.v1.GetTermResponse.properties:type_name -> argus.align.v1.TermRef
+	22, // 28: argus.align.v1.GetTermResponse.domains:type_name -> argus.align.v1.TermRef
+	22, // 29: argus.align.v1.GetTermResponse.ranges:type_name -> argus.align.v1.TermRef
+	0,  // 30: argus.align.v1.ListVocabulariesResponse.vocabularies:type_name -> argus.align.v1.Vocabulary
+	44, // 31: argus.align.v1.MappingsRequest.scope:type_name -> argus.common.v1.Scope
+	45, // 32: argus.align.v1.MappingsRequest.at:type_name -> argus.common.v1.TimePoint
+	2,  // 33: argus.align.v1.Mapping.term:type_name -> argus.align.v1.SlotTerm
+	27, // 34: argus.align.v1.MappingsResponse.mappings:type_name -> argus.align.v1.Mapping
+	44, // 35: argus.align.v1.HistoryRequest.scope:type_name -> argus.common.v1.Scope
+	30, // 36: argus.align.v1.HistoryResponse.events:type_name -> argus.align.v1.Event
+	44, // 37: argus.align.v1.OffersRequest.scope:type_name -> argus.common.v1.Scope
+	22, // 38: argus.align.v1.Offer.from:type_name -> argus.align.v1.TermRef
+	5,  // 39: argus.align.v1.Offer.have:type_name -> argus.align.v1.Ref
+	5,  // 40: argus.align.v1.Offer.like:type_name -> argus.align.v1.Ref
+	33, // 41: argus.align.v1.OffersResponse.properties:type_name -> argus.align.v1.Offer
+	33, // 42: argus.align.v1.OffersResponse.kinds:type_name -> argus.align.v1.Offer
+	44, // 43: argus.align.v1.TakeRequest.scope:type_name -> argus.common.v1.Scope
+	41, // 44: argus.align.v1.TakeRequest.terms:type_name -> argus.align.v1.TakeRequest.Pick
+	17, // 45: argus.align.v1.TakeResponse.added:type_name -> argus.align.v1.BulkItem
+	17, // 46: argus.align.v1.TakeResponse.matched:type_name -> argus.align.v1.BulkItem
+	42, // 47: argus.align.v1.TakeResponse.failed:type_name -> argus.align.v1.TakeResponse.Refused
+	4,  // 48: argus.align.v1.Element.SlotsEntry.value:type_name -> argus.align.v1.Slot
+	8,  // 49: argus.align.v1.ViewResponse.CountsEntry.value:type_name -> argus.align.v1.Counts
+	43, // 50: argus.align.v1.TakeResponse.Refused.op:type_name -> google.protobuf.Struct
+	10, // 51: argus.align.v1.AlignService.View:input_type -> argus.align.v1.ViewRequest
+	12, // 52: argus.align.v1.AlignService.Refresh:input_type -> argus.align.v1.RefreshRequest
+	14, // 53: argus.align.v1.AlignService.Decide:input_type -> argus.align.v1.DecideRequest
+	16, // 54: argus.align.v1.AlignService.BulkAccept:input_type -> argus.align.v1.BulkAcceptRequest
+	19, // 55: argus.align.v1.AlignService.SearchTerms:input_type -> argus.align.v1.SearchTermsRequest
+	21, // 56: argus.align.v1.AlignService.GetTerm:input_type -> argus.align.v1.GetTermRequest
+	24, // 57: argus.align.v1.AlignService.ListVocabularies:input_type -> argus.align.v1.ListVocabulariesRequest
+	26, // 58: argus.align.v1.AlignService.Mappings:input_type -> argus.align.v1.MappingsRequest
+	29, // 59: argus.align.v1.AlignService.History:input_type -> argus.align.v1.HistoryRequest
+	32, // 60: argus.align.v1.AlignService.Offers:input_type -> argus.align.v1.OffersRequest
+	35, // 61: argus.align.v1.AlignService.Take:input_type -> argus.align.v1.TakeRequest
+	11, // 62: argus.align.v1.AlignService.View:output_type -> argus.align.v1.ViewResponse
+	13, // 63: argus.align.v1.AlignService.Refresh:output_type -> argus.align.v1.RefreshResponse
+	15, // 64: argus.align.v1.AlignService.Decide:output_type -> argus.align.v1.DecideResponse
+	18, // 65: argus.align.v1.AlignService.BulkAccept:output_type -> argus.align.v1.BulkAcceptResponse
+	20, // 66: argus.align.v1.AlignService.SearchTerms:output_type -> argus.align.v1.SearchTermsResponse
+	23, // 67: argus.align.v1.AlignService.GetTerm:output_type -> argus.align.v1.GetTermResponse
+	25, // 68: argus.align.v1.AlignService.ListVocabularies:output_type -> argus.align.v1.ListVocabulariesResponse
+	28, // 69: argus.align.v1.AlignService.Mappings:output_type -> argus.align.v1.MappingsResponse
+	31, // 70: argus.align.v1.AlignService.History:output_type -> argus.align.v1.HistoryResponse
+	34, // 71: argus.align.v1.AlignService.Offers:output_type -> argus.align.v1.OffersResponse
+	36, // 72: argus.align.v1.AlignService.Take:output_type -> argus.align.v1.TakeResponse
+	62, // [62:73] is the sub-list for method output_type
+	51, // [51:62] is the sub-list for method input_type
+	51, // [51:51] is the sub-list for extension type_name
+	51, // [51:51] is the sub-list for extension extendee
+	0,  // [0:51] is the sub-list for field type_name
 }
 
 func init() { file_argus_align_v1_align_proto_init() }
@@ -2373,7 +3218,7 @@ func file_argus_align_v1_align_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_argus_align_v1_align_proto_rawDesc), len(file_argus_align_v1_align_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   34,
+			NumMessages:   43,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

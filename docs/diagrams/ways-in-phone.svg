@@ -37,7 +37,7 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 <rect class="box plain" x="12" y="226" width="312" height="105" rx="8"/>
 <text class="strong" x="26" y="252">Your program</text>
 <text class="small" x="26" y="274">comes through</text>
-<text class="body" x="146" y="274">REST and gRPC</text>
+<text class="body" x="146" y="274">gRPC or JSON</text>
 <text class="small" x="26" y="294">to</text>
 <text class="body" x="146" y="294">add files, read facts,</text>
 <text class="body" x="146" y="314">follow changes</text>

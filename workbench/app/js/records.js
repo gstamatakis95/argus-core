@@ -1,9 +1,8 @@
 // Records: documents with many fields, such as JSON objects. Any field filters them, without any setup. Records with
 // about the same fields are of one kind, and the page of a kind says which of its fields go to the graph: argus proposes
 // that, and people change it.
-import { html, useState, act, toast, reviewer, can, doer, useData, useBusy, useWhile, Loading, Pager, href, go, plural, Empty, openSource } from "./ui.js"
+import { html, useState, act, toast, reviewer, can, doer, useData, useBusy, useWhile, Loading, Pager, href, go, plural, Empty, openSource, service } from "./ui.js"
 import { PageHead } from "./parts.js"
-import { service } from "./service.js"
 
 const call = service("argus.records.v1.RecordsService")
 const PER_PAGE = 50
@@ -105,7 +104,7 @@ function KindList({ kinds }) {
 function Found({ query, kinds, fields, set }) {
   const kind = kinds.find(k => k.id === query.kind), offset = +query.offset || 0
   const chosen = listOf(query.cols), cols = query.cols && (chosen.length || query.cols === "[]") && allTexts(chosen) ? chosen : firstColumns(kind, fields)
-  const state = useData(() => call("FindRecords", { filters: asked(filtersOf(query)), kindId: query.kind || "", columns: cols.length ? cols : ["-"], page: { size: PER_PAGE, cursor: offset ? String(offset) : "" } }),
+  const state = useData(() => call("FindRecords", { filters: asked(filtersOf(query)), kind_id: query.kind || "", columns: cols.length ? cols : ["-"], page: { size: PER_PAGE, cursor: offset ? String(offset) : "" } }),
     [query.f, query.kind, offset, cols.join("\n")])
   const setCols = c => set({ cols: JSON.stringify(c), offset })
   return html`<${Loading} state=${state}>${d => d.total ? html`<div aria-busy=${state.loading}>
@@ -121,7 +120,7 @@ const HowItWorks = () => html`<details class="more"><summary>How this works</sum
   <p>Long texts in a record are read like any other document.</p></div></details>`
 
 function List({ query }) {
-  const known = useData(() => call("ListKinds"), []), fields = useData(() => call("GetFields", { kindId: query.kind || "" }), [query.kind])
+  const known = useData(() => call("ListKinds"), []), fields = useData(() => call("GetFields", { kind_id: query.kind || "" }), [query.kind])
   const set = change => go("records", null, { ...query, offset: "", ...change })
   return html`<${PageHead} title="Records" lede="Documents with many fields. Filter them by any field, and choose which fields go to the graph."/>
     <${Loading} state=${known}>${k => k.records ? html`<div class="stack loose">
@@ -143,12 +142,12 @@ function One({ id }) {
     if (r) go("records", r.kind.id)
   }
   return html`<${Loading} state=${state}>${r => {
-    const kind = kinds.data?.kinds?.find(k => k.id === r.kindId), has = find.trim().toLowerCase()
+    const kind = kinds.data?.kinds?.find(k => k.id === r.kind_id), has = find.trim().toLowerCase()
     const shown = (r.values || []).filter(v => !has || `${v.path} ${v.value}`.toLowerCase().includes(has))
     return html`<div class="stack loose"><${PageHead} title=${r.title} back=${back} meta=${html`<p class="dim mt2">${kind ? html`<a class="link" href=${href("records", kind.id)}>${kind.name}</a>` : "A record of no kind"}, ${plural(r.fields || 0, "field")}, ${dayOf(r)}</p>`}>
-        ${r.entityId && html`<a class="btn" href=${href("entities", r.entityId)}>See it in the graph</a>`}
+        ${r.entity_id && html`<a class="btn" href=${href("entities", r.entity_id)}>See it in the graph</a>`}
         <button class="btn" onClick=${() => openSource(r.id)}>Open the document</button>
-        ${!r.kindId && can("steward") && html`<button class="btn primary" disabled=${working} onClick=${make}>Make a kind of it</button>`}<//>
+        ${!r.kind_id && can("steward") && html`<button class="btn primary" disabled=${working} onClick=${make}>Make a kind of it</button>`}<//>
       <div><div class="toolbar"><input class="field" name="find" aria-label="Find in this record" placeholder="Find a field or a value" value=${find} onInput=${e => setFind(e.target.value)}/></div>
       ${shown.length ? html`<div class="panel rec-scroll"><table class="list rec-fields"><thead><tr><th>Field</th><th>Value</th><th><span class="sr">Filter</span></th></tr></thead><tbody>${shown.map(v => {
         const path = v.path.replace(/\[\d+\]/g, "[]"), value = v.value || ""
@@ -159,7 +158,7 @@ function One({ id }) {
 
 // ---- one kind -------------------------------------------------------------------------------------------------------
 // Where a field goes, as one choice: nowhere, a thing, a record of some kind, or a fact about the record or about a thing.
-const goesOf = r => !r ? "" : r.recordKind ? `record ${r.recordKind}` : r.goes === "GOES_THING" ? "thing" : r.about ? `about ${r.about}` : "fact"
+const goesOf = r => !r ? "" : r.record_kind ? `record ${r.record_kind}` : r.goes === "GOES_THING" ? "thing" : r.about ? `about ${r.about}` : "fact"
 const plain = path => (path.replace(/\[\]/g, "").split(".").at(-1) || path).replace(/([a-z\d])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ").toLowerCase()
 const large = s => s.charAt(0).toUpperCase() + s.slice(1)
 
@@ -169,8 +168,8 @@ function changed(rules, field, goes, kinds) {
   // What was said about a thing goes with it.
   const kept = was?.goes === "GOES_THING" && !names ? rest.filter(r => r.about !== field) : rest
   if (!goes) return kept
-  const name = to ? to.name : was && !was.recordKind && (was.goes === "GOES_THING") === (goes === "thing") ? was.name : goes === "thing" ? large(plain(field)) : plain(field)
-  const rule = { field, name, recordKind: to?.id || "", goes: names ? "GOES_THING" : "GOES_FACT", about: goes.startsWith("about ") ? goes.slice(6) : "" }
+  const name = to ? to.name : was && !was.record_kind && (was.goes === "GOES_THING") === (goes === "thing") ? was.name : goes === "thing" ? large(plain(field)) : plain(field)
+  const rule = { field, name, record_kind: to?.id || "", goes: names ? "GOES_THING" : "GOES_FACT", about: goes.startsWith("about ") ? goes.slice(6) : "" }
   const at = rules.indexOf(was)
   return at < 0 ? [...kept, rule] : rules.filter(r => r === was || kept.includes(r)).map(r => r === was ? rule : r)
 }
@@ -182,12 +181,12 @@ function FieldRow({ f, rule, things, kinds, own, may, onGoes, onName }) {
   const goes = goesOf(rule)
   return html`<tr class=${rule ? "on" : ""}><td><b>${path}</b><div class="small dim rec-often">${often}</div></td><td class="dim">${f ? SHAPES[f.shape] : ""}</td><td class="r num dim">${f ? (f.records || 0).toLocaleString() : ""}</td>
     <td>${may ? html`<select class="field" aria-label=${`Where ${path} goes`} value=${goes} onChange=${e => onGoes(e.target.value)}>${choices.map(([id, label]) => html`<option value=${id}>${label}</option>`)}</select>` : choices.find(([id]) => id === goes)?.[1]}</td>
-    <td>${rule?.recordKind ? html`<a class="link" href=${href("records", rule.recordKind)}>${rule.name}</a> <span class="small dim">${rule.recordField ? `by ${rule.recordField}` : "Argus finds the field when you save"}</span>` : rule && (may ? html`<input class="field" aria-label=${`What ${path} is called`} maxlength="100" required value=${rule.name} onInput=${e => onName(e.target.value)}/>` : rule.name)}</td></tr>`
+    <td>${rule?.record_kind ? html`<a class="link" href=${href("records", rule.record_kind)}>${rule.name}</a> <span class="small dim">${rule.record_field ? `by ${rule.record_field}` : "Argus finds the field when you save"}</span>` : rule && (may ? html`<input class="field" aria-label=${`What ${path} is called`} maxlength="100" required value=${rule.name} onInput=${e => onName(e.target.value)}/>` : rule.name)}</td></tr>`
 }
 
 // What a person can change of a kind, to compare two of them.
-const ruleText = r => JSON.stringify(r && [r.name, r.goes, r.about || "", r.recordKind || ""])
-const kindText = k => JSON.stringify([k.name, k.nameField || "", (k.rules || []).map(r => [r.field, ruleText(r)]).sort()])
+const ruleText = r => JSON.stringify(r && [r.name, r.goes, r.about || "", r.record_kind || ""])
+const kindText = k => JSON.stringify([k.name, k.name_field || "", (k.rules || []).map(r => [r.field, ruleText(r)]).sort()])
 
 // The kind as it is `now`, with what a person changed since they saw it as `base`. So neither they nor somebody who
 // saved in between loses anything, but where both changed the same field.
@@ -196,7 +195,7 @@ function rebased({ base, draft }, now) {
   const at = (k, field) => (k.rules || []).find(r => r.field === field)
   const fields = [...new Set([...(now.rules || []), ...(draft.rules || [])].map(r => r.field))]
   const rules = fields.map(f => ruleText(at(draft, f)) !== ruleText(at(base, f)) && ruleText(at(draft, f)) !== ruleText(at(now, f)) ? at(draft, f) : at(now, f)).filter(Boolean)
-  return { ...now, name: own("name"), nameField: own("nameField"), rules }
+  return { ...now, name: own("name"), name_field: own("name_field"), rules }
 }
 
 // The kind as the service has it at this moment, else as it was shown.
@@ -209,7 +208,7 @@ function Mapping({ k, kinds, may }) {
   // A change right after saving starts from what was saved, also while the service has yet to tell it.
   const seen = kindText(k), base = mine?.on !== seen ? k : mine.saved ? draft : mine.base
   const setDraft = draft => setMine({ base, on: seen, draft })
-  const state = useData(() => call("GetFields", { kindId: k.id, search }), [k.id, search])
+  const state = useData(() => call("GetFields", { kind_id: k.id, search }), [k.id, search])
   const rules = draft.rules || [], things = rules.filter(r => r.goes === "GOES_THING")
   const same = kindText(draft) === seen
   const setRules = rules => setDraft({ ...draft, rules })
@@ -223,12 +222,12 @@ function Mapping({ k, kinds, may }) {
   return html`<${Loading} state=${state}>${d => {
     const fields = d.fields || [], by = new Map(fields.map(f => [f.path, f]))
     const ruled = rules.filter(r => !search || r.field.toLowerCase().includes(search.toLowerCase())), rest = fields.filter(f => !rules.some(r => r.field === f.path))
-    const names = [...new Set([draft.nameField, ...fields.filter(f => f.shape !== "SHAPE_PROSE").map(f => f.path)].filter(Boolean))]
+    const names = [...new Set([draft.name_field, ...fields.filter(f => f.shape !== "SHAPE_PROSE").map(f => f.path)].filter(Boolean))]
     const row = (path, f, rule) => html`<${FieldRow} key=${path} f=${f} rule=${rule} things=${things} kinds=${kinds} own=${k.id} may=${may} onGoes=${g => setRules(changed(rules, path, g, kinds))} onName=${name => setRules(rules.map(r => r.field === path ? { ...r, name } : r))}/>`
     return html`<form class="stack loose" data-unsaved=${same ? null : "yes"} onSubmit=${save}>
       ${may && html`<section class="panel body rec-names" aria-label="Names">
         <label>Name of the kind<input class="field" name="name" required maxlength="100" value=${draft.name} onInput=${e => setDraft({ ...draft, name: e.target.value })}/><span class="help">The class that its records have in the graph.</span></label>
-        <label>A record is called by<select class="field" name="name-field" value=${draft.nameField || ""} onChange=${e => setDraft({ ...draft, nameField: e.target.value })}><option value="">Its title</option>${names.map(p => html`<option value=${p}>${p}</option>`)}</select></label></section>`}
+        <label>A record is called by<select class="field" name="name-field" value=${draft.name_field || ""} onChange=${e => setDraft({ ...draft, name_field: e.target.value })}><option value="">Its title</option>${names.map(p => html`<option value=${p}>${p}</option>`)}</select></label></section>`}
       <section><div class="toolbar"><h2 class="grow">What goes to the graph</h2><input class="field" name="search" aria-label="Find a field" placeholder="Find a field" value=${find} onInput=${e => setFind(e.target.value)} onKeyDown=${e => {
         if (e.key !== "Enter") return
         e.preventDefault()
@@ -236,7 +235,7 @@ function Mapping({ k, kinds, may }) {
       }} onBlur=${() => setSearch(find.trim())}/></div>
         <div class="panel rec-scroll"><table class="list rec-map"><thead><tr><th>Field</th><th>Values</th><th class="r">Records</th><th>In the graph</th><th>Called</th></tr></thead>
           <tbody>${ruled.map(r => row(r.field, by.get(r.field), r))}${rest.map(f => row(f.path, f))}</tbody></table></div>
-        ${d.leftOut > 0 && html`<p class="small dim mt2">${plural(d.leftOut, "more field")} not listed. Find one by a part of its name.</p>`}</section>
+        ${d.left_out > 0 && html`<p class="small dim mt2">${plural(d.left_out, "more field")} not listed. Find one by a part of its name.</p>`}</section>
       ${may && html`<div class="row end rec-save"><button type="button" class="btn" disabled=${same} onClick=${() => setMine(null)}>Put it back</button><button class="btn primary" disabled=${working || same}>${k.active ? "Save the kind" : "Save and put it into the graph"}</button></div>`}</form>`
   }}<//>`
 }
@@ -252,11 +251,11 @@ function Kind({ id }) {
   const back = [["Records", href("records")]]
   if (state.data && !k) return html`<${PageHead} title="There is no such kind" back=${back}/><${Empty} title="Its records may be of another kind now">Look for it among the kinds of records.<//>`
   return html`<${Loading} state=${state}>${({ k, kinds }) => html`<div class="stack loose">
-    <${PageHead} title=${k.name} back=${back} meta=${html`<p class="dim mt2">${plural(k.records || 0, "record")}. ${k.ofTexts ? "Read from a pattern of texts. " : ""}${k.author?.id === "argus" ? "Proposed by argus" : `Changed by ${doer(k.author?.id, k.author?.kind === "AUTHOR_KIND_AGENT" ? "agent" : "human")}`}.</p>`}>
+    <${PageHead} title=${k.name} back=${back} meta=${html`<p class="dim mt2">${plural(k.records || 0, "record")}. ${k.of_texts ? "Read from a pattern of texts. " : ""}${k.author?.id === "argus" ? "Proposed by argus" : `Changed by ${doer(k.author?.id, k.author?.kind === "AUTHOR_KIND_AGENT" ? "agent" : "human")}`}.</p>`}>
       <a class="btn" href=${href("records", null, { kind: id })}>See the records</a>
       ${may && html`<button class="btn ${k.active ? "" : "primary"}" disabled=${working} onClick=${() => turn(!k.active)}>${k.active ? "Take it out of the graph" : "Put it into the graph"}</button>`}<//>
     ${k.note ? html`<p class="notice panel" role="status">${k.note} <a class="link" href=${href("ontology")}>Look at the ontology</a></p>` : k.waiting > 0 ? html`<p class="notice panel" role="status">The rules are being applied to ${plural(k.waiting, "record")}.</p>`
-      : !k.active && html`<p class="notice panel" role="status">${k.ofTexts ? "Not in the graph yet. argus read these fields from the places where the documents of a pattern differ. Check them, and then put them into the graph." : "Not in the graph. The records can still be searched and filtered."}</p>`}
+      : !k.active && html`<p class="notice panel" role="status">${k.of_texts ? "Not in the graph yet. argus read these fields from the places where the documents of a pattern differ. Check them, and then put them into the graph." : "Not in the graph. The records can still be searched and filtered."}</p>`}
     <${Mapping} k=${k} kinds=${kinds} may=${may}/></div>`}<//>`
 }
 

@@ -11,6 +11,7 @@ package commonv1
 import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	structpb "google.golang.org/protobuf/types/known/structpb"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	sync "sync"
@@ -740,11 +741,56 @@ func (x *Models) GetSteps() map[string]*ModelSpec {
 	return nil
 }
 
+// Items is an answer that is a list of objects.
+type Items struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Items         []*structpb.Struct     `protobuf:"bytes,1,rep,name=items,proto3" json:"items,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Items) Reset() {
+	*x = Items{}
+	mi := &file_argus_common_v1_common_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Items) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Items) ProtoMessage() {}
+
+func (x *Items) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_common_v1_common_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Items.ProtoReflect.Descriptor instead.
+func (*Items) Descriptor() ([]byte, []int) {
+	return file_argus_common_v1_common_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *Items) GetItems() []*structpb.Struct {
+	if x != nil {
+		return x.Items
+	}
+	return nil
+}
+
 var File_argus_common_v1_common_proto protoreflect.FileDescriptor
 
 const file_argus_common_v1_common_proto_rawDesc = "" +
 	"\n" +
-	"\x1cargus/common/v1/common.proto\x12\x0fargus.common.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"=\n" +
+	"\x1cargus/common/v1/common.proto\x12\x0fargus.common.v1\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"=\n" +
 	"\x05Scope\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x1c\n" +
 	"\tnamespace\x18\x02 \x01(\tR\tnamespace\"y\n" +
@@ -795,7 +841,9 @@ const file_argus_common_v1_common_proto_rawDesc = "" +
 	"\n" +
 	"StepsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x120\n" +
-	"\x05value\x18\x02 \x01(\v2\x1a.argus.common.v1.ModelSpecR\x05value:\x028\x01*\x85\x01\n" +
+	"\x05value\x18\x02 \x01(\v2\x1a.argus.common.v1.ModelSpecR\x05value:\x028\x01\"6\n" +
+	"\x05Items\x12-\n" +
+	"\x05items\x18\x01 \x03(\v2\x17.google.protobuf.StructR\x05items*\x85\x01\n" +
 	"\n" +
 	"AuthorKind\x12\x1b\n" +
 	"\x17AUTHOR_KIND_UNSPECIFIED\x10\x00\x12\x15\n" +
@@ -823,7 +871,7 @@ func file_argus_common_v1_common_proto_rawDescGZIP() []byte {
 }
 
 var file_argus_common_v1_common_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_argus_common_v1_common_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_argus_common_v1_common_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
 var file_argus_common_v1_common_proto_goTypes = []any{
 	(AuthorKind)(0),               // 0: argus.common.v1.AuthorKind
 	(ReviewStatus)(0),             // 1: argus.common.v1.ReviewStatus
@@ -837,27 +885,30 @@ var file_argus_common_v1_common_proto_goTypes = []any{
 	(*PageResponse)(nil),          // 9: argus.common.v1.PageResponse
 	(*ModelSpec)(nil),             // 10: argus.common.v1.ModelSpec
 	(*Models)(nil),                // 11: argus.common.v1.Models
-	nil,                           // 12: argus.common.v1.ModelSpec.OptionsEntry
-	nil,                           // 13: argus.common.v1.Models.StepsEntry
-	(*timestamppb.Timestamp)(nil), // 14: google.protobuf.Timestamp
+	(*Items)(nil),                 // 12: argus.common.v1.Items
+	nil,                           // 13: argus.common.v1.ModelSpec.OptionsEntry
+	nil,                           // 14: argus.common.v1.Models.StepsEntry
+	(*timestamppb.Timestamp)(nil), // 15: google.protobuf.Timestamp
+	(*structpb.Struct)(nil),       // 16: google.protobuf.Struct
 }
 var file_argus_common_v1_common_proto_depIdxs = []int32{
-	14, // 0: argus.common.v1.TimePoint.valid_at:type_name -> google.protobuf.Timestamp
-	14, // 1: argus.common.v1.TimePoint.known_at:type_name -> google.protobuf.Timestamp
-	14, // 2: argus.common.v1.Validity.from:type_name -> google.protobuf.Timestamp
-	14, // 3: argus.common.v1.Validity.to:type_name -> google.protobuf.Timestamp
+	15, // 0: argus.common.v1.TimePoint.valid_at:type_name -> google.protobuf.Timestamp
+	15, // 1: argus.common.v1.TimePoint.known_at:type_name -> google.protobuf.Timestamp
+	15, // 2: argus.common.v1.Validity.from:type_name -> google.protobuf.Timestamp
+	15, // 3: argus.common.v1.Validity.to:type_name -> google.protobuf.Timestamp
 	0,  // 4: argus.common.v1.Author.kind:type_name -> argus.common.v1.AuthorKind
 	5,  // 5: argus.common.v1.Provenance.author:type_name -> argus.common.v1.Author
 	6,  // 6: argus.common.v1.Provenance.evidence:type_name -> argus.common.v1.Span
-	12, // 7: argus.common.v1.ModelSpec.options:type_name -> argus.common.v1.ModelSpec.OptionsEntry
+	13, // 7: argus.common.v1.ModelSpec.options:type_name -> argus.common.v1.ModelSpec.OptionsEntry
 	10, // 8: argus.common.v1.Models.all:type_name -> argus.common.v1.ModelSpec
-	13, // 9: argus.common.v1.Models.steps:type_name -> argus.common.v1.Models.StepsEntry
-	10, // 10: argus.common.v1.Models.StepsEntry.value:type_name -> argus.common.v1.ModelSpec
-	11, // [11:11] is the sub-list for method output_type
-	11, // [11:11] is the sub-list for method input_type
-	11, // [11:11] is the sub-list for extension type_name
-	11, // [11:11] is the sub-list for extension extendee
-	0,  // [0:11] is the sub-list for field type_name
+	14, // 9: argus.common.v1.Models.steps:type_name -> argus.common.v1.Models.StepsEntry
+	16, // 10: argus.common.v1.Items.items:type_name -> google.protobuf.Struct
+	10, // 11: argus.common.v1.Models.StepsEntry.value:type_name -> argus.common.v1.ModelSpec
+	12, // [12:12] is the sub-list for method output_type
+	12, // [12:12] is the sub-list for method input_type
+	12, // [12:12] is the sub-list for extension type_name
+	12, // [12:12] is the sub-list for extension extendee
+	0,  // [0:12] is the sub-list for field type_name
 }
 
 func init() { file_argus_common_v1_common_proto_init() }
@@ -872,7 +923,7 @@ func file_argus_common_v1_common_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_argus_common_v1_common_proto_rawDesc), len(file_argus_common_v1_common_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   12,
+			NumMessages:   13,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

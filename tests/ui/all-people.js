@@ -5,8 +5,8 @@
 //   node tests/ui/all-people.js http://127.0.0.1:8767 [screenshot-dir]
 const person = require("./lib/person.js")
 
-person(async ({ page, open, here, button, link, field, dialog, press, says, leads, closes, settled, check, post, snap }) => {
-  const call = (name, body = {}) => post(`/argus.access.v1.AccessService/${name}`, body)
+person(async ({ page, open, here, button, link, field, dialog, press, says, leads, closes, settled, check, rpc, snap }) => {
+  const call = (name, body = {}) => rpc(`AccessService/${name}`, body)
   const row = name => page.locator("tbody tr", { hasText: name }).first()
   const more = async (name, what) => {
     await press(`More about ${name}`)
