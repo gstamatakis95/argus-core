@@ -88,6 +88,15 @@ person(async ({ page, here, open, check, snap, press, button, link, field, dialo
   await check("the setting is stricter", () => /distance=0.30/.test(here()), here())
   await open("clusters?topics=3&look=check")
   await closes("the dialog to pin two", () => press("Pin the two as one"))
+  const early = page.evaluate(() => new Promise(done => new MutationObserver((_, seen) => {
+    if (!document.querySelector(".modal [name=name]")) return
+    seen.disconnect()
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+    done()
+  }).observe(document.body, { childList: true, subtree: true })))
+  await press("Pin the two as one")
+  await early
+  await check("Escape closes it at the moment the form appears", async () => !await dialog.count())
   await page.route("**/*ClustersService/GetCluster", () => {})   // no answer
   await press("Pin the two as one")
   await dialog.waitFor()

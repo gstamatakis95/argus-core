@@ -64,7 +64,7 @@ func selectSQL(s scope.Scope, t *db.Table, q db.Query, args *[]any) string {
 		}
 	}
 	sql := fmt.Sprintf("SELECT %s FROM %s WHERE %s%s", quoted(cols), quote(t.Name),
-		where(scoped(s, t, q.Where), args), order(q.Order))
+		where(scoped(s, t, q.Where), args), order(q.Order, filled(t.Key, q.Where)))
 	if q.Limit > 0 {
 		sql += fmt.Sprintf(" LIMIT %d", q.Limit)
 	}

@@ -192,8 +192,7 @@ func (c *corpus) choose(ctx context.Context) error {
 func (c *corpus) pull(ctx context.Context, st *store.Store, step int64) error {
 	from, id := c.step, ""
 	for {
-		rows, err := st.Rows(ctx, places, store.Query{Where: expr.And(expr.Le("step", step),
-			expr.Or(expr.Gt("step", from), expr.And(expr.Eq("step", from), expr.Gt("id", id)))),
+		rows, err := st.Rows(ctx, places, store.Query{Where: expr.And(expr.Le("step", step), rowsAfter(from, id)),
 			Order: []expr.Order{expr.Asc("step"), expr.Asc("id")}, Limit: rowsAtOnce})
 		if err != nil {
 			return err
@@ -213,6 +212,13 @@ func (c *corpus) pull(ctx context.Context, st *store.Store, step int64) error {
 		last := rows[len(rows)-1]
 		from, id = store.Int(last, "step"), store.Str(last, "id")
 	}
+}
+
+// rowsAfter are the rows after one, in the order of their step and id. The lower bound of step says nothing new, but
+// with it Postgres starts at the right place of the index. Without it, every page goes over all rows before it again.
+func rowsAfter(step int64, id string) expr.Expr {
+	return expr.And(expr.Ge("step", step),
+		expr.Or(expr.Gt("step", step), expr.And(expr.Eq("step", step), expr.Gt("id", id))))
 }
 
 // unknown reads the wordings of rows that the corpus does not have.

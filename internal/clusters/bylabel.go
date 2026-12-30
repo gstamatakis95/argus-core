@@ -144,8 +144,7 @@ func (b ByLabel) Changed(ctx context.Context, of, after string, limit int) ([]La
 		return nil, "", false, err
 	}
 	c, last, each := cursorOf(after, store.Int(r, "seq")), store.Int(r, "seq"), store.Bool(r, "each")
-	rows, err := st.Rows(ctx, places, store.Query{Where: expr.Or(expr.Gt("step", c.step),
-		expr.And(expr.Eq("step", c.step), expr.Gt("id", c.id))),
+	rows, err := st.Rows(ctx, places, store.Query{Where: rowsAfter(c.step, c.id),
 		Order: []expr.Order{expr.Asc("step"), expr.Asc("id")}, Limit: limit})
 	if err != nil {
 		return nil, "", false, err
