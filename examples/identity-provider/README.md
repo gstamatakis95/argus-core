@@ -34,4 +34,4 @@ PROXY_SECRET=s3 go run ./examples/identity-provider -plugin -addr 127.0.0.1:9100
 argus serve --set 'sign_in.plugins=[http://127.0.0.1:9100]' --set 'sign_in.owners=[ann@example.org]'
 ```
 
-[The guide](../../docs/pages/identity-providers.html) has the rest: a button to sign in, the test suite, invites and teams that follow a group.
+[The guide](../../docs/pages/people-and-access.html#your-own-sign-in) has the rest: a button to sign in, the test suite, invites and teams that follow a group.

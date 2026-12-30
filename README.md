@@ -117,10 +117,10 @@ Each of these is a small Go interface in [`ports/`](ports), handed over when Arg
 | [Model providers](https://argus-docs.argus-wiki.workers.dev/docs/llm-gateway/#a-provider-of-your-own-in-go) | Anthropic, and any server that speaks the OpenAI API | `Options.Models` |
 | Search index | in memory, or OpenSearch with `Config.SearchURL` | `Options.Index` |
 | [Reranker](https://argus-docs.argus-wiki.workers.dev/docs/ask-and-search/) | several, most without a model | `Options.Reranker`, with `search.reranker: service` |
-| [Document store](https://argus-docs.argus-wiki.workers.dev/docs/layers/) | Postgres | `Options.Documents` |
+| [Document store](docs/pages/architecture.html#bring-your-own-document-store) | Postgres | `Options.Documents` |
 | [Queues to listen to](docs/pages/streams.html) | Kafka | `Options.Streams` |
 | Files that were dropped | a folder | `Options.Blobs` |
-| [Sign-in](docs/pages/identity-providers.html) | username and password in `argus serve`, plug-ins | `Options.Providers` |
+| [Sign-in](docs/pages/people-and-access.html#your-own-sign-in) | username and password in `argus serve`, plug-ins | `Options.Providers` |
 | Who may do what | roles and teams | `Options.Engine` |
 | Secrets of connected apps | encrypted in the database | `Options.Secrets` |
 | Your own routes, and what agents can do with them | the REST API and MCP | `Options.Wrap`, `Options.Operations` |
@@ -160,7 +160,7 @@ srv, err := server.Open(ctx, server.Options{
 })
 ```
 
-A few things still need a change in core itself: another database or work queue, a new algorithm for a step, and a new file format. [Swapping a part](https://argus-docs.argus-wiki.workers.dev/docs/swapping-parts/) has the interface of each part and the ready-made tests that tell you whether yours works.
+A few things still need a change in core itself: another database or work queue, a new algorithm for a step, and a new file format. [Swapping a part](docs/pages/architecture.html#swap-a-part) has the interface of each part and the ready-made tests that tell you whether yours works.
 
 See [architecture](https://argus-docs.argus-wiki.workers.dev/docs/architecture/). The hosted service for many teams, with Google sign-in, Cloudflare and AWS, is [argus-platform](https://github.com/gstamatakis95/argus-platform). It is built from this module.
 

@@ -73,7 +73,7 @@
 <p>Argus has no library of a cloud provider in it. Amazon Bedrock is part of <a href="https://github.com/gstamatakis95/argus-platform/blob/main/docs/pages/configuration.html#amazon-bedrock">argus-platform</a>, which adds it the way the next part shows.</p>
 
 <h3 id="a-provider-of-your-own-in-go">A provider of your own in Go</h3>
-<p>A host that uses Argus <a href="swapping-parts.html#add-your-own">as a library</a> hands over its providers when it starts. Each implements <code>llmgateway.Provider</code> and one interface for each thing it can do: <code>Generator</code>, <code>Streamer</code>, <code>Embedder</code>, <code>Decider</code>.</p>
+<p>A host that uses Argus <a href="architecture.html#swap-a-part">as a library</a> hands over its providers when it starts. Each implements <code>llmgateway.Provider</code> and one interface for each thing it can do: <code>Generator</code>, <code>Streamer</code>, <code>Embedder</code>, <code>Decider</code>.</p>
 <pre><code class="language-go">srv, err := server.Open(ctx, server.Options{
 	DatabaseURL: url,
 	Models:      []llmgateway.Provider{mine},

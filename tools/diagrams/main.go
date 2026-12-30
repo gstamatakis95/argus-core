@@ -69,7 +69,6 @@ var book = draw.Book{
 	"trace":                {Wide: oneTrace, Phone: oneTracePhone},
 	"swapping":             {Wide: swapping, Phone: swappingPhone},
 	"golden":               {Wide: golden, Phone: goldenPhone},
-	"pull-request":         {Wide: pullRequest, Phone: pullRequestPhone},
 	"tiers":                {Wide: tiers, Phone: tiersPhone},
 	"readings-agree":       {Wide: readingsAgree, Phone: readingsAgreePhone},
 	"published":            {Wide: published, Phone: publishedPhone},
@@ -899,26 +898,6 @@ func golden() *canvas {
 	return c
 }
 
-// pullRequest shows what Datadog adds to a pull request.
-func pullRequest() *canvas {
-	c := draw.New(960, 330, "What Datadog adds to a pull request")
-	pr := c.Box(30, 125, 180, 80, draw.People, "A pull request", "opened or pushed")
-	c.Area(270, 20, 300, 180, "Datadog's own scans")
-	c.Box(286, 58, 268, 58, draw.Agent, "Code and secrets", "security holes, leaked keys")
-	c.Box(286, 128, 268, 58, draw.Agent, "Dependencies", "known holes, bad licences")
-	c.Area(270, 212, 300, 106, "GitHub Actions")
-	c.Box(286, 246, 268, 60, draw.Agent, "Tests and coverage", "what failed, what is flaky")
-	c.Across("", pr.Right(-15), 270)
-	c.Arrow("", pr.Bottom(0), pt{X: 120, Y: 265}, pt{X: 270, Y: 265})
-	dd := c.Box(630, 40, 300, 80, draw.Plain, "Datadog", "The results, over time")
-	notes := c.Box(630, 200, 300, 90, draw.Source, "Comments on the pull request",
-		"On the lines themselves, and one summary")
-	c.Across("", pt{X: 570, Y: 80}, dd.X)
-	c.Arrow("", pt{X: 570, Y: 265}, pt{X: 600, Y: 265}, pt{X: 600, Y: 102}, pt{X: 630, Y: 102})
-	c.Down("", dd.Bottom(0), notes.Y)
-	return c
-}
-
 // adapters are what a host may put under core.
 var adapters = [][2]string{
 	{"Search", "memory, or OpenSearch"},
@@ -1072,23 +1051,6 @@ func goldenPhone(p *phone) {
 	p.Down("the request")
 	p.Box(draw.Plain, "The real service", "Runs in the test, on an empty database.")
 	p.Back(test)
-}
-
-// pullRequestPhone is pullRequest for a phone.
-func pullRequestPhone(p *phone) {
-	p.Box(draw.People, "A pull request", "opened or pushed")
-	p.Down("")
-	p.Area("Datadog's own scans", func() {
-		p.Box(draw.Agent, "Code and secrets", "security holes, leaked keys")
-		p.Box(draw.Agent, "Dependencies", "known holes, bad licences")
-	})
-	p.Area("GitHub Actions", func() {
-		p.Box(draw.Agent, "Tests and coverage", "what failed, what is flaky")
-	})
-	p.Down("")
-	p.Box(draw.Plain, "Datadog", "The results, over time")
-	p.Down("")
-	p.Box(draw.Source, "Comments on the pull request", "On the lines themselves, and one summary")
 }
 
 // embeddingPhone is embedding for a phone.
@@ -2349,7 +2311,7 @@ func rateLimitsPhone(p *phone) {
 	p.Say(draw.Body, limitsNote)
 }
 
-// The drawings of docs/pages/layers.html: the two layers, and what a new document sets off.
+// The drawings of docs/pages/architecture.html: the two layers, and what a new document sets off.
 
 // layers stacks the knowledge base on a document store, with the one door between them.
 func layers() *canvas {
@@ -3594,7 +3556,7 @@ func recordChangePhone(p *phone) {
 	p.Box(draw.Plain, recordSame)
 }
 
-// The diagrams of docs/pages/references.html: how a name with a number or a code becomes one of many things of a class,
+// The diagrams of docs/pages/entities-and-facts.html: how a name with a number or a code becomes one of many things of a class,
 // and how many of them are shown.
 
 // refKinds sets what a source says beside what the graph makes of it.
@@ -5677,7 +5639,7 @@ func threeRepliesPhone(p *phone) {
 	})
 }
 
-// The diagrams of docs/pages/ontology-versions.html: how an ontology is read and written without replaying its history.
+// The diagrams of docs/pages/ontology.html: how an ontology is read and written without replaying its history.
 
 // ontologyRead follows one read of the ontology, from the usual case to the rarest.
 func ontologyRead() *canvas {

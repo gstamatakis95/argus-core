@@ -7,7 +7,39 @@
 <li>All parts run in one process by default. They can also run apart, because they already talk through their contracts.</li>
 <li>Every row belongs to a tenant and a namespace. Postgres itself enforces this with row-level security, so a mistake in the code cannot leak one customer's data to another.</li>
 </ul>
-<p>The lowest part keeps the documents and knows nothing of facts. <a href="layers.html">Two layers</a> shows why, and how to put another document store there.</p>
+
+<h2 id="two-layers">Two layers</h2>
+<p>Argus is two things, one on top of the other. Below is a <strong>document store</strong>, which keeps files and their text and finds passages in them. Above is the <strong>knowledge base</strong>, which reads those documents and keeps the ontology, the entities and the facts.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/layers-phone.svg">
+<img src="../diagrams/layers.svg" alt="The knowledge base asks through one door, ports/documents. Behind it is the store Argus comes with, one in memory, or your own"></picture>
+<p>The split lets you keep your documents where they already are. The knowledge base only needs something that answers the questions of <code>ports/documents</code>. The linter refuses an import across the line, in either direction: the document layer cannot know a fact or a model, and the knowledge layer cannot reach a table of documents.</p>
+
+<h3 id="from-a-new-document-to-facts">From a new document to facts</h3>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/new-document-phone.svg">
+<img src="../diagrams/new-document.svg" alt="A new document appears in the list of changes, a job reads it and writes facts. When a document is deleted, what was read from it goes too"></picture>
+<p>The setting <code>extraction.read_new</code> says which new documents are read without anyone asking:</p>
+<table>
+<thead><tr><th>Value</th><th>What is read</th></tr></thead>
+<tbody>
+<tr><td><code>uploads</code></td><td>Files that people drop in. This is the default</td></tr>
+<tr><td><code>all</code></td><td>Every new document</td></tr>
+<tr><td><code>none</code></td><td>Nothing, until someone starts a run</td></tr>
+</tbody>
+</table>
+
+<h3 id="bring-your-own-document-store">Bring your own document store</h3>
+<p>Write a Go type for <code>documents.Store</code> and pass it as <code>server.Options.Documents</code>. The least it must have is a stable id, the text and the namespace of each document. For everything else it says what it can do, and Argus works around the rest:</p>
+<table>
+<thead><tr><th>If your store cannot</th><th>Argus</th></tr></thead>
+<tbody>
+<tr><td>Rank passages for a question</td><td>Puts its own search index in front</td></tr>
+<tr><td>List what changed</td><td>Compares what is there now with what it saw before</td></tr>
+<tr><td>Say where a passage lies in the text</td><td>Looks the passage up in the text</td></tr>
+<tr><td>Show older days</td><td>Still answers about facts on an older day, but refuses to show a document as it was then</td></tr>
+</tbody>
+</table>
+<p>Then run the ready-made tests in <code>ports/porttest</code> against it. <code>documents.Memory</code> is a small example to start from.</p>
+<p>A document that only some people may read is left out of the knowledge base, because a fact read from it would be visible to everyone.</p>
 
 <h2 id="what-is-stored">What is stored</h2>
 <picture><source media="(max-width: 1199px)" srcset="../diagrams/records-phone.svg">
@@ -50,27 +82,40 @@
 })
 err = srv.Serve(ctx, ":8000")
 </code></pre>
-<p>Leave an option out and core uses its own default, which needs nothing but a database. To search in OpenSearch without an adapter of your own, set <code>Config.SearchURL</code>. <a href="swapping-parts.html">Swapping a part</a> lists what can be replaced and how to test a replacement. The hosted service, <a href="https://github.com/gstamatakis95/argus-platform">argus-platform</a>, is built this way.</p>
+<p>Leave an option out and core uses its own default, which needs nothing but a database. To search in OpenSearch without an adapter of your own, set <code>Config.SearchURL</code>. The hosted service, <a href="https://github.com/gstamatakis95/argus-platform">argus-platform</a>, is built this way.</p>
 
-<h2 id="settings">Settings</h2>
-<p>Everything can be switched off or tuned: whether models run, which model does which step, how entities are joined, how search ranks.</p>
-<picture><source media="(max-width: 1199px)" srcset="../diagrams/settings-phone.svg">
-<img src="../diagrams/settings.svg" alt="Request, namespace, tenant, deployment, built in. The highest layer that sets a value wins."></picture>
-<ul>
-<li><strong>For one request</strong>, send the <code>Argus-Settings</code> header or the <code>settings</code> field. Whoever may make the request may choose how a search runs, a smaller file size, or to do without models. Anything else, such as models, budgets and the review mode, needs the right to manage settings (<code>settings.manage</code>).</li>
-<li><strong>For a namespace</strong>, use <code>SettingsService</code>. Each save is a new version with its author.</li>
-<li><strong>For the deployment</strong>, use <code>settings</code> in <a href="configuration.html#the-file">argus.yaml</a>.</li>
-</ul>
-<p><code>llm.off</code> turns every model step off, and each part then uses its rules. The contract is <a href="../../proto/argus/settings/v1">proto/argus/settings/v1</a>.</p>
+<h2 id="swap-a-part">Swap a part</h2>
+<p>Argus reaches everything outside itself through an interface. You can change the database, the file store or the model without touching the code that finds facts. To change how facts are found, see <a href="algorithms.html">swapping an algorithm</a>.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/swapping-phone.svg">
+<img src="../diagrams/swapping.svg" alt="Ten parts, each with the version argus-platform uses, one that needs no server, and a place for your own"></picture>
+<p>Core comes with Postgres, OpenSearch, the models and the whole middle column, which needs no server and is what the tests use. S3, the access service and everything about Datadog are adapters in argus-platform.</p>
+<table>
+<thead><tr><th>To replace</th><th>Write a Go type for</th><th>Check it with</th><th>Plug it in</th></tr></thead>
+<tbody>
+<tr><td>Database (inside core only)</td><td><code>db.DB</code> and <code>db.Tx</code>, about ten operations on rows</td><td><code>internal/kit/db/dbtest</code></td><td>Register its address scheme, as <code>internal/kit/db/pg</code> does</td></tr>
+<tr><td>Work queue (inside core only)</td><td><code>jobs.Store</code></td><td><code>internal/kit/db/dbtest</code></td><td>Register its address scheme, as <code>internal/kit/jobs</code> does</td></tr>
+<tr><td>Search index</td><td><code>search.Index</code></td><td><code>ports/porttest</code></td><td><code>server.Options.Index</code></td></tr>
+<tr><td>Reranker</td><td><code>rerank.Reranker</code> in <code>ports/rerank</code></td><td><code>ports/porttest</code></td><td><code>server.Options.Reranker</code>, with <code>search.reranker</code> as <code>service</code></td></tr>
+<tr><td>Document store</td><td><code>documents.Store</code> in <code>ports/documents</code></td><td><code>ports/porttest</code></td><td><code>server.Options.Documents</code></td></tr>
+<tr><td>A <a href="streams.html">queue to listen to</a></td><td><code>stream.Source</code> in <code>ports/stream</code></td><td><code>ports/porttest</code></td><td><code>server.Options.Streams</code></td></tr>
+<tr><td>Guides at <code>/docs</code></td><td>a folder with a <code>site.json</code> menu, the guides as HTML in <code>pages/</code>, and their pictures</td><td>it logs what is wrong and leaves the guides out</td><td><code>server.Options.Guides</code></td></tr>
+<tr><td>Files</td><td><code>blob.Store</code></td><td>the tests in <code>ports/blob</code> show what to expect</td><td><code>server.Options.Blobs</code></td></tr>
+<tr><td>Model provider</td><td><code>llmgateway.Provider</code>, or a <a href="../../examples/llm-plugin/README.md">plug-in in any language</a></td><td></td><td><code>server.Options.Models</code> or <code>models.providers</code>, then <code>models.routes</code> (<a href="llm-gateway.html#choosing-a-provider">the LLM Gateway</a>)</td></tr>
+<tr><td>Who somebody is</td><td><code>identity.Provider</code>, or a <a href="people-and-access.html#your-own-sign-in">plug-in in any language</a></td><td><code>ports/porttest</code></td><td><code>server.Options.Providers</code>, <code>sign_in.plugins</code></td></tr>
+<tr><td>Who decides about <a href="people-and-access.html#how-a-right-is-decided">rights</a></td><td><code>access.Engine</code> in <code>ports/access</code></td><td><code>ports/porttest</code></td><td><code>server.Options.Engine</code></td></tr>
+<tr><td>A copy of the rights somewhere else, such as a policy service</td><td><code>access.Follower</code> in <code>ports/access</code></td><td></td><td><code>server.Options.Follower</code></td></tr>
+<tr><td><a href="telemetry.html">Telemetry</a></td><td><code>telemetry.Sink</code></td><td></td><td><code>telemetry.Register</code>, then <code>telemetry</code></td></tr>
+<tr><td>The head of the workbench page, for a script of your own</td><td>HTML</td><td></td><td><code>server.Options.Head</code></td></tr>
+</tbody>
+</table>
+<p>The interfaces of the database and the queue are in <code>internal</code>, so a new one of these is a change to core. Everything else can come from a program that uses core as a library.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/same-tests-phone.svg">
+<img src="../diagrams/same-tests.svg" alt="The version in memory, the one on a server and yours all have to pass the same tests"></picture>
+<p>These checks are ready-made test suites. Run one against your version: when it passes, the rest of Argus works on it.</p>
+<p>There is no SQL outside the Postgres adapters and the migrations, and the linter keeps it that way. The parts of Argus describe what they want, for example "rows of this table where the status is open", and the adapter turns that into a query. Walking the graph has a fast version for Postgres and a plain one that works on any database, and a test checks that both give the same answer.</p>
 
 <h2 id="background-work">Background work</h2>
 <p>There is no queue service. Jobs are rows in a database table, and files are in the file store. Kafka is only a way in: Argus can <a href="streams.html">take its messages</a> and needs none for itself.</p>
 <picture><source media="(max-width: 1199px)" srcset="../diagrams/jobs-phone.svg">
 <img src="../diagrams/jobs.svg" alt="Waiting, ready, running, done. A failed job goes back to ready, and after too many tries it is parked."></picture>
 <p>A worker holds a job for a limited time and renews its claim while it works. If it dies, the claim runs out and another worker takes over.</p>
-
-<h2 id="read-more">Read more</h2>
-<ul>
-<li><a href="swapping-parts.html">Swapping a part</a>: another database, file store or model</li>
-<li><a href="llm-gateway.html">The LLM Gateway</a>: how models are called</li>
-</ul>

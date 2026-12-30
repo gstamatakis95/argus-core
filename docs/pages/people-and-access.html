@@ -28,7 +28,7 @@
 <p><strong>Before others can reach it, change the password.</strong> With <code>admin</code> as the password, whoever can reach the address of your Argus owns it: they read, change and delete everything. <code>argus serve</code> listens to your own machine only, so nobody else can. Before you change <code>addr</code>, publish the port or put a proxy in front, change the password. Argus warns you in its log and in the workbench until you do.</p>
 <p>The password <code>admin</code> works only where the address of Argus cannot belong to a stranger: at <code>localhost</code>, an IP address, a name without a dot, a name that ends in <code>.local</code>, <code>.internal</code> or <code>.localhost</code>, and the host of <code>sign_in.public_url</code>. At any other name the sign-in is refused, also for <code>curl</code>, until you set another password with <code>argus access password admin</code> and the new one. Otherwise a web site could point its own name at your machine and sign in with the password everybody knows.</p>
 <p>A new Argus that is given an <code>ARGUS_API_TOKEN</code> never opens with <code>admin</code>: the token is the first password of <code>admin</code>.</p>
-<p>To let everybody in without a question, set <code>sign_in.open: true</code> in <a href="configuration.html#the-file"><code>argus.yaml</code></a>. To use the sign-in your company has, <a href="identity-providers.html">plug it in</a>, and passwords are off.</p>
+<p>To let everybody in without a question, set <code>sign_in.open: true</code> in <a href="configuration.html#the-file"><code>argus.yaml</code></a>. To use the sign-in your company has, <a href="#your-own-sign-in">plug it in</a>, and passwords are off.</p>
 <p>You manage all of it in the workbench under <strong>People</strong>, or with <a href="#everything-is-a-call">calls</a>. There you add people and agents, put them in teams, give them roles and read who changed what.</p>
 
 <h2 id="roles">Roles</h2>
@@ -98,6 +98,68 @@ api AddMember '{"tenant": "default", "name": "Support bot", "kind": "agent", "ro
 <li>When you leave, the tokens you made for others go on working. The history names them, so that an owner can end them.</li>
 </ul>
 <p><code>argus access init "Maria"</code> prints a token for the owner of the workspace <code>default</code>. Use it where people sign in with a provider: for the first way in, or when an owner lost theirs. It works on the machine that has the database, and nowhere else.</p>
+
+<h2 id="your-own-sign-in">Your own sign-in</h2>
+<p>When your company has a sign-in service already, bring it. It answers a single question: who is this? People, teams, roles, invites and sessions stay in Argus.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/sign-in-phone.svg">
+<img src="../diagrams/sign-in.svg" alt="A request reaches your provider, which says who it is and in which groups. Argus finds the person, puts them in the teams that follow those groups, and the roles decide"></picture>
+
+<h3 id="write-one">Write one</h3>
+<p>A provider is one Go type with two methods, from <a href="../../ports/identity/identity.go">ports/identity</a>:</p>
+<pre><code class="language-go">func (p mine) Name() string { return "mine" }
+
+func (p mine) Identify(ctx context.Context, h http.Header) (identity.Login, error) {
+	if h.Get("X-Badge") == "" {
+		return identity.Login{}, identity.ErrNotMine // the next provider is asked
+	}
+	person, err := p.read(h.Get("X-Badge"))
+	if err != nil {
+		return identity.Login{}, identity.ErrRefused // nobody else is asked
+	}
+	return identity.Login{Subject: person.ID, Email: person.Email, EmailVerified: true, Groups: person.Groups}, nil
+}
+</code></pre>
+<p><code>Subject</code> is your own id of the person, and never changes. <code>Groups</code> can stay empty.</p>
+<p>To get a "Sign in" button in the workbench, add three methods, and the type is an <code>identity.Browser</code>:</p>
+<table>
+<thead><tr><th>Method</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>Title</code></td><td>Says what the button says</td></tr>
+<tr><td><code>Start</code></td><td>Gives the address of your sign-in page</td></tr>
+<tr><td><code>Finish</code></td><td>Reads what the person comes back with, and says who it is</td></tr>
+</tbody>
+</table>
+<p>Argus sends the person there, checks that the same browser comes back, and keeps them signed in for 12 hours. The session lies in a cookie that no script can read, and a change that another site sends is refused. Only a request with a bearer token of its own is not checked for that, so a proxy in front should not add one to what a browser sends.</p>
+
+<h3 id="plug-it-in">Plug it in</h3>
+<table>
+<thead><tr><th>How</th><th>When</th></tr></thead>
+<tbody>
+<tr><td><code>server.Options{Providers: ...}</code></td><td>You build your own binary with Argus as a library</td></tr>
+<tr><td><code>sign_in.plugins: [http://127.0.0.1:9100]</code> in <a href="configuration.html#the-file"><code>argus.yaml</code></a></td><td>Argus stays as it is, and your provider runs next to it, in any language</td></tr>
+</tbody>
+</table>
+<p>A plug-in serves <code>argus.identity.v1.ProviderService</code> (<a href="../../proto/argus/identity/v1/identity.proto">contract</a>). It is JSON over HTTP, so <a href="../../tests/ui/plugins/identity.js">50 lines of JavaScript</a> do it. Argus asks it about every request, so keep it close, and let nobody else reach it. Argus does not start while a plug-in does not answer.</p>
+<p>With a provider in place, nobody gets in without signing in or a token, and passwords are off.</p>
+
+<h3 id="test-it">Test it</h3>
+<pre><code class="language-go">func TestMine(t *testing.T) {
+	porttest.Identity(t, porttest.IdentityCase{Provider: mine{}, Known: badgeOfAnn, Want: ann,
+		Wrong: map[string]http.Header{"an expired badge": oldBadge}})
+}
+</code></pre>
+<p><a href="../../ports/porttest/porttest.go">The suite</a> checks your provider as it is and as a plug-in. It checks that a request for somebody else is left alone, and that a bad one is refused.</p>
+<p><a href="../../examples/identity-provider/README.md">The example</a> is a whole provider, for an Argus behind a proxy that signs people in.</p>
+
+<h3 id="who-gets-in">Who gets in</h3>
+<ol>
+<li>Name the first owner with <code>sign_in.owners: [ann@example.org]</code>. They own the workspace <code>default</code> once they sign in.</li>
+<li>They invite others by e-mail address under <strong>People</strong>. Argus sends no mail. The invite waits until the person signs in with that address, and your provider has to say that it checked it.</li>
+<li>A team can follow a group of your provider, written as <code>mine:support</code>. Whoever is in the group and in the workspace is in the team, as of their next sign-in.</li>
+</ol>
+<p>Somebody who had an access token before can give it once after signing in, and stays the same person. It has to be a token without an end. If you trust a provider with addresses, name it in <code>sign_in.trust_email</code>. Then a checked address is enough. Leave out any provider where people can pick an address that is not theirs.</p>
+<p>The first sign-in with a provider ends the password and the tokens that were made for that person before, since somebody else may know them. They make new ones under their name.</p>
+<p><code>sign_in.owners</code>, <code>sign_in.creators</code> and invites go by address too, and take a checked address of any provider.</p>
 
 <h2 id="leaving">Leaving</h2>
 <p>A paused workspace keeps everything and lets nobody work in it. A deleted one closes at once, and a background job erases its namespaces, files, people and queued work. Its key is free for a new workspace only after that. What was spent on models stays on the bill. The workspace <code>default</code> cannot be deleted.</p>
