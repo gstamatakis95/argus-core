@@ -151,3 +151,37 @@ func TestRefusals(t *testing.T) {
 		}
 	}
 }
+
+// TestLayout looks at a tree with a README that names one of two packages, and with a short file beside a long one.
+func TestLayout(t *testing.T) {
+	root := t.TempDir()
+	put := func(name, text string) {
+		t.Helper()
+		at := filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(at), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(at, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	long := "package a\n" + strings.Repeat("\n", shortFile)
+	put("internal/kit/README.md", "`kit/fault`")
+	put("internal/kit/fault/fault.go", "package fault\n")
+	put("internal/a/README.md", "`a`")
+	put("internal/a/a.go", long)
+	put("internal/a/b.go", "package a\n")
+	put("internal/a/a_test.go", "package a_test\n")
+	put("internal/a/a_inside_test.go", "package a\n")
+	put("internal/a/below/below.go", "package below\n")
+	put("internal/b/b.go", "package b\n")
+	got := strings.Join(checkLayout(root), "\n")
+	for _, want := range []string{"name the package `a/below`", "b.go: 1 lines are too few", "in a README what it is"} {
+		if strings.Count(got, want) != 1 {
+			t.Errorf("%q is not there once:\n%s", want, got)
+		}
+	}
+	if n := strings.Count(got, "\n") + 1; n != 3 {
+		t.Errorf("%d problems:\n%s", n, got)
+	}
+}

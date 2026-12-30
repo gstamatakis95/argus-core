@@ -1,8 +1,8 @@
 // Command gostyle enforces the house rules golangci-lint cannot: every Go file starts with a comment, every function
 // and method has a doc comment, no comment sits inside a function body, and no line is longer than 120 characters. It
 // also refuses LISTEN/NOTIFY and triggers in any file with SQL, prompts in Go code, domains that give their errors a
-// code by themselves, and features without telemetry. Generated code (gen/) is skipped. It prints one line per problem
-// and exits 1 when there are any.
+// code by themselves, features without telemetry, domains without a README, and short files that belong in another one.
+// Generated code (gen/) is skipped. It prints one line per problem and exits 1 when there are any.
 package main
 
 import (
@@ -38,6 +38,7 @@ func main() {
 	for _, root := range roots {
 		problems = append(problems, walk(root)...)
 		problems = append(problems, checkTelemetry(root, telemetry.Metrics)...)
+		problems = append(problems, checkLayout(root)...)
 	}
 	for _, p := range problems {
 		fmt.Println(p)
@@ -287,6 +288,110 @@ func checkRefusals(path string, fset *token.FileSet, f *ast.File, hasKinds bool)
 	return out
 }
 
+// The check of the layout: every domain says what it is in a README, and code is in a few large files.
+
+// shortFile is the size below which a file belongs in another file of its package.
+const shortFile = 200
+
+// ownLayout are the packages whose files stay apart, because their routes leave one by one.
+var ownLayout = []string{"internal/rest"}
+
+// checkLayout looks at the folders of internal and ports of the tree in the current folder: a README in every folder
+// of internal that names the packages below it, and no short files next to others.
+func checkLayout(root string) []string {
+	var out []string
+	domains, err := os.ReadDir(filepath.Join(root, "internal"))
+	if err != nil || !exists(filepath.Join(root, "internal", "kit", "fault")) {
+		return nil
+	}
+	for _, d := range domains {
+		if d.IsDir() {
+			out = append(out, checkReadme(filepath.Join(root, "internal", d.Name()))...)
+		}
+	}
+	for _, top := range []string{"internal", "ports"} {
+		for dir, files := range codeUnder(filepath.Join(root, top)) {
+			if rel, _ := filepath.Rel(root, dir); !slices.Contains(ownLayout, filepath.ToSlash(rel)) {
+				out = append(out, checkShort(files)...)
+			}
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// exists reports whether a path is there.
+func exists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
+
+// checkReadme reports a domain without a README, and the packages that its README does not name.
+func checkReadme(dir string) []string {
+	name := filepath.Join(dir, "README.md")
+	text, err := os.ReadFile(name)
+	if err != nil {
+		return []string{name + ": a domain says in a README what it is, what its words mean and what it may import"}
+	}
+	var out []string
+	for sub := range codeUnder(dir) {
+		rel, _ := filepath.Rel(filepath.Dir(dir), sub)
+		if !strings.Contains(string(text), "`"+filepath.ToSlash(rel)+"`") {
+			out = append(out, fmt.Sprintf("%s: name the package `%s`", name, filepath.ToSlash(rel)))
+		}
+	}
+	return out
+}
+
+// codeUnder is the Go files of every folder below one, by folder, without those that a build tag picks.
+func codeUnder(top string) map[string][]string {
+	out := map[string][]string{}
+	tree := os.DirFS(top)
+	_ = fs.WalkDir(tree, ".", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") {
+			return err
+		}
+		src, err := fs.ReadFile(tree, path)
+		if err == nil && !bytes.Contains(src, []byte("//go:build")) {
+			full := filepath.Join(top, path)
+			out[filepath.Dir(full)] = append(out[filepath.Dir(full)], full)
+		}
+		return err
+	})
+	return out
+}
+
+// checkShort reports the short files of a package that has another file they fit in: code with code, tests that see
+// the package from inside with each other, and those from outside too.
+func checkShort(files []string) []string {
+	kinds, size := map[string][]string{}, map[string]int{}
+	for _, f := range files {
+		src, err := os.ReadFile(f)
+		if err != nil {
+			return []string{err.Error()}
+		}
+		parsed, err := parser.ParseFile(token.NewFileSet(), f, src, parser.PackageClauseOnly)
+		if err != nil {
+			return []string{err.Error()}
+		}
+		kind := parsed.Name.Name
+		if strings.HasSuffix(f, "_test.go") {
+			kind += " in a test"
+		}
+		kinds[kind], size[f] = append(kinds[kind], f), bytes.Count(src, []byte("\n"))
+	}
+	var out []string
+	for _, fs := range kinds {
+		for _, f := range fs {
+			if len(fs) > 1 && size[f] < shortFile {
+				out = append(out, fmt.Sprintf("%s: %d lines are too few for a file of its own, put them into %s", f,
+					size[f], filepath.Base(slices.MaxFunc(fs, func(a, b string) int { return size[a] - size[b] }))))
+			}
+		}
+	}
+	return out
+}
+
 // Telemetry that nobody can forget: a feature with tables of its own measures its work, a client that calls another
 // service is measured, and the metrics of the code and of the catalogue are the same ones. A host such as argus-
 // platform checks its own code with it too: its metrics are those of core and the ones that it adds.
@@ -368,18 +473,13 @@ func (s *sight) visit(path string, d fs.DirEntry, err error) error {
 		return err
 	}
 	at = filepath.ToSlash(at)
-	parts := strings.Split(at, "/")
-	feature := strings.Join(parts[:min(2, len(parts))], "/")
 	if d.IsDir() {
-		if d.Name() == "migrations" && parts[0] == "internal" {
-			s.owners = append(s.owners, feature)
+		if d.Name() == "migrations" && strings.HasPrefix(at, "internal/") {
+			s.owners = append(s.owners, strings.TrimSuffix(filepath.ToSlash(filepath.Dir(at)), "/store"))
 		}
 		return nil
 	}
-	if at == catalogue {
-		s.owner = true
-		return nil
-	}
+	s.owner = s.owner || at == catalogue
 	if filepath.Ext(path) != ".go" || strings.HasSuffix(path, "_test.go") {
 		return nil
 	}
@@ -388,13 +488,13 @@ func (s *sight) visit(path string, d fs.DirEntry, err error) error {
 	if err != nil {
 		return err
 	}
-	s.read(fset, f, at, feature)
+	s.read(fset, f, at)
 	return nil
 }
 
 // read notes what one file measures.
-func (s *sight) read(fset *token.FileSet, f *ast.File, at, feature string) {
-	r := &reader{sight: s, feature: feature, dir: filepath.Dir(at), free: unmeasured[at] != "",
+func (s *sight) read(fset *token.FileSet, f *ast.File, at string) {
+	r := &reader{sight: s, dir: filepath.ToSlash(filepath.Dir(at)), free: unmeasured[at] != "",
 		wrapped: map[ast.Node]bool{}}
 	r.complain = func(n ast.Node, metric, text string) {
 		s.found = append(s.found, finding{r.dir, metric,
@@ -407,6 +507,9 @@ func (s *sight) read(fset *token.FileSet, f *ast.File, at, feature string) {
 		case *ast.BasicLit:
 			s.names[text(n)] = true
 		case *ast.CompositeLit:
+			if at == catalogue && lists(n) {
+				return false
+			}
 			r.declare(n)
 			if member(n.Type, "http") == "Client" && !r.wrapped[n] && !r.free {
 				r.complain(n, "", "a client that is not measured, wrap it in telemetry.Client")
@@ -423,7 +526,6 @@ func (s *sight) read(fset *token.FileSet, f *ast.File, at, feature string) {
 // reader goes through one file.
 type reader struct {
 	*sight
-	feature  string
 	dir      string
 	free     bool              // the file is one of those that need no telemetry
 	wrapped  map[ast.Node]bool // what stands inside telemetry.Client
@@ -434,9 +536,7 @@ type reader struct {
 func (r *reader) call(n *ast.CallExpr) {
 	switch name := member(n.Fun, "telemetry"); {
 	case name == "Work" || name == "Span":
-		if strings.HasPrefix(r.feature, "internal/") {
-			r.features[r.feature] = true
-		}
+		r.features[r.dir] = true
 	case name == "Register":
 		r.sinks[r.dir] = true
 	case name == "Client":
@@ -458,6 +558,16 @@ func (r *reader) declare(n *ast.CompositeLit) {
 			r.catalog[text(kv.Key)] = telemetry.Metric{Kind: "declared"}
 		}
 	}
+}
+
+// lists reports whether a value in the catalogue's own file is the catalogue.
+func lists(n *ast.CompositeLit) bool {
+	m, ok := n.Type.(*ast.MapType)
+	if !ok {
+		return false
+	}
+	of, ok := m.Value.(*ast.Ident)
+	return ok && of.Name == "Metric"
 }
 
 // member is the name that an expression takes from a package, or nothing.

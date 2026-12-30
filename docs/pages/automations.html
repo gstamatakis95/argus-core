@@ -124,7 +124,7 @@ do:
 <thead><tr><th>Package</th><th>What it does</th></tr></thead>
 <tbody>
 <tr><td><code>internal/kit/flow</code>, <code>internal/kit/flow</code></td><td>Read, check, match and run a rule. They know no database and no network</td></tr>
-<tr><td><code>internal/automation/rules</code></td><td>Keeps rules, runs and connections. <code>Graph</code> in <code>ports.go</code> is all it sees of the graph</td></tr>
+<tr><td><code>internal/automation/rules</code></td><td>Keeps rules, runs and connections. Its interface <code>Graph</code> is all it sees of the graph</td></tr>
 <tr><td><code>internal/automation/rules</code>, <code>internal/automation/rules</code></td><td>The interface of an action, and the built-in ones</td></tr>
 <tr><td><code>internal/knowledge/resolution.go</code></td><td>Finds the rules for a change inside the save</td></tr>
 <tr><td><code>ports/secrets</code></td><td>Where keys are kept. A host can bring its own store</td></tr>

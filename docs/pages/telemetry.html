@@ -86,7 +86,7 @@ make demo ARGS="--set telemetry=otlp"
 <ul>
 <li>a feature has tables and wraps no step</li>
 <li>a client calls another service without <code>telemetry.Client</code></li>
-<li>a metric is sent that <code>catalogue.go</code> does not have, or is there and nobody sends it</li>
+<li>a metric is sent that <code>telemetry.go</code> does not have, or is there and nobody sends it</li>
 <li>a metric is on no dashboard, or a dashboard asks for a metric or a tag that does not exist</li>
 <li>a line of the log is written without the context that is at hand</li>
 </ul>

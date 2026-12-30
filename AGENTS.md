@@ -8,21 +8,24 @@ How to change argus-knowledge-base without breaking it. [README.md](README.md) s
 | --- | --- |
 | `cmd/argus/` | The binary: `serve`, `demo`, `load`, `mcp`, `access`, `migrate` and `version` |
 | `server/` | Core as a library: every domain behind one `http.Handler`. argus-platform builds its binary from it |
-| `ports/` | The public seams a host plugs into: access, blob, documents, entries, identity, jobs, llmgateway, operations, rerank, scope, search, secrets, stream, telemetry |
+| `ports/` | The public seams a host plugs into: access, blob, documents (and dated entries), identity, jobs, llmgateway, operations, porttest (the questions every implementation answers), rerank, scope, search, secrets, stream, telemetry |
 | `ports/search/opensearch/` | The search index in OpenSearch, where `argus serve` searches. In memory (`internal/kit/docs`) it is for `memory://`, the tests and the benchmarks |
 | `ports/stream/kafka/` | Reads a topic of Kafka as a stream of entries, the one place that uses a Kafka library |
 | `prompts/` | Every text that a model is sent, one file each, and what reads them ([prompts/README.md](prompts/README.md)) |
 | `proto/`, `gen/` | One protobuf package per domain, `argus.<domain>.v1`, and the code generated from it (`buf generate`) |
-| `internal/<domain>/` | The domains: registry, reasoner, ingest, extraction, knowledge, review, search, ask, alerts, align, llmgateway, settings, namespaces, answertests, rules, livedocs, clusters, records, taxonomies |
-| `internal/people/` | People, agents, teams, roles, tokens and tenants, and the one check of what somebody may do ([docs/pages/people-and-access.html](docs/pages/people-and-access.html)) |
-| `internal/core/` | Every domain in one process: opens them over one database, wires their ports, and holds what needs several of them (jobs, agent tools, the graph as RDF, clones) |
+| `internal/ontology/` | Classes, properties and their versions (`registry`), what follows from them (`reasoner`), public standards (`align`) |
+| `internal/documents/` | What comes in (`ingest`), and how it is put in order (`records`, `clusters`, `taxonomies`) |
+| `internal/knowledge/` | Facts with their evidence and history, how they are read out of documents (`extraction`) and corrected (`review`) |
+| `internal/answers/` | `search`, `ask`, live documents (`livedocs`) and answer tests (`answertests`) |
+| `internal/automation/` | `alerts` for people, and `rules` that act on changes |
+| `internal/people/` | People, agents, teams, roles, tokens and workspaces, and the one check of what somebody may do ([docs/pages/people-and-access.html](docs/pages/people-and-access.html)) |
+| `internal/namespaces/` | The namespaces of a workspace, their clones and settings |
+| `internal/llmgateway/` | The one way to a model: providers, limits and spending |
+| `internal/core/` | Every domain in one process: opens them over one database, wires their ports, and holds what needs several of them (jobs, agent tools, the graph as RDF, clones, samples, `argus load` and streams) |
 | `internal/rest/` | The REST routes the workbench uses, over `internal/core` |
-| `internal/operations/` | What agents can do over MCP besides the agent tools: `catalogue.json` names every route and call |
-| `internal/core/` | `argus load`: brings a large body of dated entries (`ports/documents`) in, and can go on where it stopped. And the streams (`ports/stream`), which bring entries in for as long as the process runs |
-| `internal/core/` | The samples a person can load in the workbench, one file each, and what loads them |
+| `internal/operations/` | What agents can do over MCP besides the agent tools (`catalogue.json` names every route and call), and the guides at `/docs` of the running program |
 | `internal/demo/` | The sample data of `argus demo` |
-| `internal/kit/algo/` | The registry of swappable algorithms and their parameters |
-| `internal/kit/` | What every domain builds on: the database and queue interfaces with their Postgres and in-memory adapters, the bitemporal store, scope, migrations, settings, RPC, the job queue |
+| `internal/kit/` | What every domain builds on: the database and queue with their Postgres and in-memory adapters, the bitemporal store, algorithms by name, scope, migrations, settings, RPC |
 | `workbench/app/` | The workbench UI: plain ES modules, Preact with htm, vendored, no build step, built into the binary |
 | `tests/ui/` | The browser suites (`tools/ui-suites.sh`), which use every control of the workbench |
 | `contracts/` | The UI's OpenAPI, the agent tools, the source event schema, and `conformance/`, golden HTTP cases |
@@ -30,25 +33,26 @@ How to change argus-knowledge-base without breaking it. [README.md](README.md) s
 | `plugins/`, `.claude-plugin/` | The plugin for Claude Code with the skill that teaches an agent to use Argus, and the list it is installed from |
 | `data/samples/` | Sample files for the upload screens |
 | `docs/` | The guides, one HTML file each in `docs/pages/`, with their diagrams and screenshots. `docs/site.json` is their menu |
-| `internal/operations` | Shows the guides at `/docs` of the running program, offline, and gives them to agents as Markdown |
 | `site/` | The public site: the guides as pages, a landing page, and core in the browser as a live demo ([site/README.md](site/README.md)) |
 | `tools/` | The checks (`gostyle`, `uistyle`, `prose`), the list of controls that no browser suite uses (`uicover`), the guides for agents on the public site (`llmstxt`), the files of a release (`release`) the diagrams (`diagrams`, drawn with `draw`) and the dashboards (`dashboards`) |
 | `dashboards/` | Grafana for this machine: the compose file, and the dashboards that `tools/dashboards` writes |
 
 ## Rules
 
+- **Domains carry the layout.** A folder in `internal/` is a domain, with a README that says what its words mean, which packages it has and what it may import. Code goes into the domain whose words it uses. A new domain needs a reason, and `make check` refuses one without a README.
+- **Few files, large ones.** A package is one file named after it, or a few by topic, and a large file is fine. Do not start a file for a type or a helper. `tools/gostyle` refuses a file of fewer than 200 lines beside another one it fits in. Tests of a package are one file, `x_test.go`, and those that need its private names `x_inside_test.go`.
 - **Domains talk through their services.** A domain reads another's data only through that domain's service, never its tables.
 - **One way to refuse.** A domain refuses with an error of `internal/kit/fault`: `fault.Missing(id)`, `fault.Invalid("why")`, `fault.Conflict("what stands in the way")`. The kind decides the code of a call (`internal/kit/rpc`), the status of a REST answer (`internal/rest`) and what an agent reads, so no domain picks a code. `tools/gostyle` checks it. A handler answers with `rpc.Answer`, which reads the scope of the message.
-- **A helper is written once.** Look in `internal/kit/basic` (numbers, lists, sets), `loose` (JSON values), `textutil`, `bitemporal` (times) and `store` (rows) before you write one, and put a new one there when a second package needs it.
+- **A helper is written once.** Look in `internal/kit/basic` (numbers, lists, sets, loose JSON values), `textutil`, `bitemporal` (times) and `store` (rows) before you write one, and put a new one there when a second package needs it.
 - **Two layers.** `internal/documents/ingest` stores documents, their text and passages and searches them (`internal/kit/docs`), and knows nothing of facts or models. Everything above reads documents through `ports/documents` only, so another document store can take its place. The linter refuses imports across the line in either direction.
-- **Imports go down.** `cmd` and `server` use `rest`, `demo` and `core`. Those use the domains, the domains use `algo` and `kit`, and those use only each other and `ports`. Any of them may use `prompts`, which uses nothing. A domain never imports `core` or `rest`, and only `internal/demo` reads the data of `benchmarks/`. The linter checks it.
+- **Imports go down.** `cmd` and `server` use `rest`, `demo` and `core`. Those use the domains, the domains use `kit`, and those use only each other and `ports`. Any of them may use `prompts`, which uses nothing. A domain never imports `core` or `rest`, and only `internal/demo` reads the data of `benchmarks/`. The linter checks it.
 - **Prompts are files.** Every text for a model is a file in `prompts/`, never a string in the code: `prompts.Text("ask/answer")` reads one, `prompts.Fill` puts values in its `{placeholders}`. Descriptions of agent tools are in the JSON file of their domain. A new prompt gets its line in [prompts/README.md](prompts/README.md). Tests there compare the code, the files and that list, and `tools/gostyle` looks for prompts in Go. Kept model answers are found by their prompt, so a changed word asks the model again.
 - **Algorithms are chosen by name.** Each step that finds or maintains facts is a stage in `internal/kit/algo` with one interface. Code that runs a step builds it from its stage, never from a constructor, and a new algorithm or parameter gets its row in [docs/pages/algorithms.html](docs/pages/algorithms.html).
 - **Rules stand apart.** `internal/automation/rules` keeps and runs the rules on graph changes. It reaches the graph only through `rules.Graph` and the world only through `rules.Action`, and the linter refuses any other domain there. `internal/kit/flow` reads, checks and runs the files and knows no database and no network. A new action is one Go value in `internal/automation/rules`, see [docs/pages/automations.html](docs/pages/automations.html#add-an-action).
 - **Core never imports the platform**, and the platform imports only `server`, `ports/*` and `workbench`.
 - **No vendor in core.** What belongs to one company's service, such as Datadog, lives in argus-platform and reaches core through a port. Core reports to `ports/telemetry`, and only `ports/telemetry/otlp` speaks the protocol of OpenTelemetry, without its libraries. A host adds a script of its own to the workbench page with `server.Options.Head`. The linter refuses the rest.
 - **Every table carries `tenant` and `namespace`**, part of every primary key and unique constraint, with row-level security. The one exception is `internal/people`, whose rows belong to people and tenants: they carry the tenant, with row-level security too. The first file of a domain's `migrations/`, `00100_*.sql`, shows every table of the domain. `kv`, `versions` and `blobs` come from the store, where the tables of the domain need them.
-- **Tables change only through a new numbered file**, in plain SQL. A file on `main` never changes, not even a comment, and a test holds it to `internal/core/testdata/migrations.sum`. Its first line is `-- additive: <why older versions can go on>`, or it is one way and stops them. [How to change the tables](docs/pages/upgrades.html#change-the-tables) has the steps. `internal/kit/db/pg/pg.go` runs all that is missing in one transaction, and `v030.go` brings a database of v0.3.0 over.
+- **Tables change only through a new numbered file**, in plain SQL. A file on `main` never changes, not even a comment, and a test holds it to `internal/core/testdata/migrations.sum`. Its first line is `-- additive: <why older versions can go on>`, or it is one way and stops them. [How to change the tables](docs/pages/upgrades.html#change-the-tables) has the steps. `internal/kit/db/pg/pg.go` runs all that is missing in one transaction, and brings a database of v0.3.0 over.
 - **Copies carry their format.** What Argus can make again from the database, such as search documents (`search.Format`) and copies of the ontology (`snapshotFormat`), has a number that is raised when its form changes, and needs no migration.
 - **No LISTEN/NOTIFY and no Postgres triggers**, ever (`tools/gostyle` refuses both). Code that must react to a write is called by the code that writes. Another process finds the work with a cheap indexed read, as `jobs.Store.Due` does.
 - **Every feature reports what it does.** Wrap each step of a feature in `telemetry.Work`, each client of another service in `telemetry.Client`, and log with the context (`slog.InfoContext`). A new metric gets its entry in `ports/telemetry/telemetry.go` and a panel in `tools/dashboards/main.go`. `make check` refuses what is missing, see [docs/pages/telemetry.html](docs/pages/telemetry.html#a-new-feature-reports-too).

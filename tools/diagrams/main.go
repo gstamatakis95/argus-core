@@ -3168,18 +3168,23 @@ var packages = []struct {
 	tone       draw.Tone
 	parts      [][2]string
 }{
-	{"Start", "the binary and the library", draw.Plain, [][2]string{{"cmd/argus", ""}, {"server", ""}}},
-	{"Put together", "", draw.Plain, [][2]string{{"internal/rest", "only HTTP"},
-		{"internal/demo", "sample data"}, {"internal/core", "opens and wires the parts"}}},
-	{"Parts", "never import what is above", draw.Agent, [][2]string{
-		{"internal/ontology/registry, extraction, knowledge, review, search, ask and the others", "one per subject"}}},
-	{"Tools", "know no part", draw.Store, [][2]string{{"internal/kit/algo", "algorithms by name"},
-		{"internal/kit", "database, jobs, RDF, settings"}, {"ports", "what a host can plug in"}}},
+	{"Start", "the binary, the library", draw.Plain, [][2]string{{"cmd/argus", ""}, {"server", ""}}},
+	{"Put together", "one process of all parts", draw.Plain, [][2]string{{"core", "opens and wires"},
+		{"rest", "only HTTP"}, {"operations", "for agents"}, {"demo", "sample data"}}},
+	{"Use facts", "never change them", draw.Agent, [][2]string{{"answers", "search, ask, live documents"},
+		{"automation", "alerts and rules"}}},
+	{"Hold facts", "", draw.Agent, [][2]string{{"knowledge", "facts, extraction, review"}}},
+	{"Below facts", "do not know each other", draw.Agent, [][2]string{{"ontology", "classes, rules, standards"},
+		{"documents", "sources, records, topics"}}},
+	{"Below all", "for every domain", draw.Store, [][2]string{{"people", "who may do what"},
+		{"namespaces", "and their settings"}, {"llmgateway", "the way to models"}}},
+	{"Tools", "know no domain", draw.Store, [][2]string{{"kit", "database, jobs, algorithms"},
+		{"ports", "what a host can plug in"}}},
 }
 
 // packageLayers shows which package may import which.
 func packageLayers() *canvas {
-	c := draw.New(960, 500, "The packages of core: each layer imports only what is below it")
+	c := draw.New(960, 842, "The packages of core: each layer imports only what is below it")
 	for i, l := range packages {
 		y := 30 + float64(i)*114
 		c.Area(30, y, 900, 98, "")
