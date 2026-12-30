@@ -116,6 +116,7 @@ http_headers = { "X-Argus-Namespace" = "default" }
   "agent": "Hermes"}}
 </code></pre>
 <p>What you wrote under <a href="guidance.html">Guidance</a> holds for your agents too: <code>get_guidance</code> tells them what to look for and what to leave out.</p>
+<p>A fact that the text denies, only considers or asks for says so with <code>assertion_status</code>: <code>negated</code>, <code>hypothetical</code> or <code>requested</code>. "They might grow to 26 seats" is <code>hypothetical</code>. Without it a fact counts as true. Every answer and every export gives the status back.</p>
 <p>Argus looks up every quote in its document, and each fact comes back with what became of it:</p>
 <table>
 <thead><tr><th>Status</th><th>What it means</th></tr></thead>
@@ -127,7 +128,7 @@ http_headers = { "X-Argus-Namespace" = "default" }
 </tbody>
 </table>
 <p>A quote may say "they" or "the company". The document or its title only has to name the subject somewhere. When it never does, the fact waits, and it counts as soon as you add it from a document that names the subject.</p>
-<p>A page that is not there yet goes in first, with the operation <code>add_document</code> and <code>"format": "text"</code>. Or leave the reading to Argus: <code>run_population</code> reads the documents with the model you set up.</p>
+<p>A page that is not there yet goes in first, with the operation <code>add_document</code> and its text. <code>format</code> says how to read it, such as <code>vtt</code> for subtitles, and without one it is read as text. Or leave the reading to Argus: <code>run_population</code> reads the documents with the model you set up.</p>
 
 <h3 id="everything-else">Everything else</h3>
 <p>An agent that adds a class makes two calls:</p>

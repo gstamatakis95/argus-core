@@ -459,6 +459,15 @@ func (e *env) world() []string {
 	return ids
 }
 
+// doubted gives facts a reader that was much less sure than they stand at, so that the learner has them to move.
+func (e *env) doubted(ids []string) {
+	e.t.Helper()
+	st := e.k.Store()
+	must(st.Update(st.Acting(e.ctx, "agent", "population", "", false), knowledge.Assertions,
+		expr.In("id", basic.Anys(ids)...), "",
+		store.Row{"features": map[string]any{"support": 1, "quote_hit": true, knowledge.ReaderSure: 0.2}}))
+}
+
 // roster is a team that stands still.
 type roster []Member
 
@@ -985,6 +994,7 @@ func TestEveryVoteCounts(t *testing.T) {
 func TestTheLearnerLeavesDecidedFactsAlone(t *testing.T) {
 	e := newEnv(t)
 	ids := e.world()
+	e.doubted(ids)
 	e.hook("corrected", func() error {
 		_, err := e.r.Tag(e.ctx, "fact", ids[0], "ACCEPTED", "Maria")
 		return err
@@ -998,6 +1008,7 @@ func TestTheLearnerLeavesDecidedFactsAlone(t *testing.T) {
 func TestTheLearnerReportsOnlyWhatItWrote(t *testing.T) {
 	e := newEnv(t)
 	ids := e.world()
+	e.doubted(ids)
 	before, _ := e.learnerVersions()
 	e.hook("rescore", func() error {
 		_, err := e.r.Tag(e.ctx, "fact", ids[0], "ACCEPTED", "Maria")
@@ -1009,6 +1020,34 @@ func TestTheLearnerReportsOnlyWhatItWrote(t *testing.T) {
 		delta["moved"])
 	for _, m := range delta["top"].([]any) {
 		failIf(t, m.(map[string]any)["id"] == ids[0], "a fact that was left alone is reported: %v", m)
+	}
+}
+
+// TestAcceptedFactsLeaveTheOthersAlone accepts facts and looks at one of another kind that was handed in as certain,
+// without how sure its reader was. It keeps its confidence, however often the learner looks.
+func TestAcceptedFactsLeaveTheOthersAlone(t *testing.T) {
+	e := newEnv(t)
+	ids := e.world()
+	sure := e.fact("Acme Corp", "p_uses", "Audit Log", 1)
+	for _, id := range ids[:6] {
+		must(e.r.Tag(e.ctx, "fact", id, "ACCEPTED", "Maria"))
+		must(e.r.active().Sync(e.ctx, e.r, true))
+	}
+	got := store.Float(e.row(sure), "confidence")
+	failIf(t, got < 0.95, "accepting others took a certain fact to %v", got)
+}
+
+// TestAnOlderFactKeepsWhereItsReaderStood scores a fact that does not say how sure its reader was twice. The second
+// score starts from the same place as the first.
+func TestAnOlderFactKeepsWhereItsReaderStood(t *testing.T) {
+	e := newEnv(t)
+	id := e.world()[0]
+	before := store.Float(e.row(id), "confidence")
+	for _, to := range []float64{0.3, 0.2} {
+		must(e.k.Rescore(e.ctx, map[string]float64{id: to}, []string{id}, learnerAuthor, "test"))
+		f := e.row(id)
+		failIf(t, store.Float(f, "confidence") != to || signals(f)[knowledge.ReaderSure] != before,
+			"scored to %v: %v", to, f)
 	}
 }
 

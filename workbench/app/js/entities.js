@@ -129,7 +129,7 @@ function Ego({ e }) {
     const out = f.subject.id === e.id, other = out ? f.object : f.subject
     if (other.id === e.id || seen.has(other.id + f.property.id)) continue
     seen.add(other.id + f.property.id)
-    links.push({ other, label: f.property.label, out, negated: f.assertion_status === "negated" })
+    links.push({ other, label: f.property.label, out, unsaid: f.assertion_status !== "asserted" })
   }
   const show = links.slice(0, 10)
   if (!show.length) return null
@@ -138,7 +138,7 @@ function Ego({ e }) {
     ${show.map((l, i) => {
       const a = -Math.PI / 2 + (i / show.length) * Math.PI * 2, x = cx + Math.cos(a) * rx, y = cy + Math.sin(a) * ry
       const anchor = Math.abs(Math.cos(a)) < 0.3 ? "middle" : Math.cos(a) > 0 ? "start" : "end"
-      return html`<g><line x1=${cx} y1=${cy} x2=${x} y2=${y} stroke-dasharray=${l.negated ? "3 3" : null}/>
+      return html`<g><line x1=${cx} y1=${cy} x2=${x} y2=${y} stroke-dasharray=${l.unsaid ? "3 3" : null}/>
         <text class="lbl" x=${cx + (x - cx) * 0.6} y=${cy + (y - cy) * 0.6 + 3} text-anchor="middle">${l.label.length > 14 ? l.label.slice(0, 13) + "…" : l.label}</text>
         <a href=${href("entities", l.other.id)}><circle cx=${x} cy=${y} r="4" fill="var(--sheet)" stroke="var(--ink)" stroke-width="1.3"/>
           <text x=${x + (anchor === "start" ? 8 : anchor === "end" ? -8 : 0)} y=${y + (anchor === "middle" ? (Math.sin(a) > 0 ? 17 : -9) : 4)} text-anchor=${anchor}>${l.other.name.length > 13 ? l.other.name.slice(0, 12) + "…" : l.other.name}</text></a></g>`

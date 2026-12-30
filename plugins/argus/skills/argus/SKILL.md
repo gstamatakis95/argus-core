@@ -58,7 +58,7 @@ Do this when the user wants the graph built or filled. Work through it without a
 5. **Read the answer.** Correct what was `refused` and send only those again. `similar` names an entity that may be the same: look, and use its name if it is. Leave what is `waiting` to a person.
 6. **Say what you did:** how many facts were added, and what waits for a person.
 
-Take only what the text says. A guess, a plan or a wish is not a fact. For many long documents, `run_population` lets Argus read them itself.
+Take only what the text says. What it denies, only considers or asks for is not true: leave it out, or add it with `assertion_status` set to `negated`, `hypothetical` or `requested`. Read the same field in every answer before you repeat a fact. For many long documents, `run_population` lets Argus read them itself.
 
 ## What a person confirmed
 

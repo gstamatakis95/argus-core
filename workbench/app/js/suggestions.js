@@ -34,7 +34,7 @@ const Dates = ({ f }) => f.valid_from || f.valid_to ? html` <span class="faint s
 const Proposed = ({ p }) => html`<span class="triple">
   <${End} e=${p.subject}/> <a class="p" href=${href("ontology", p.property.id)} title="Open this property">${p.property.label}</a>
   ${" "}${p.object ? html`<${End} e=${p.object}/>` : html`<span class="v">${String(p.value ?? "")}</span>`}
-  ${p.assertion_status !== "asserted" && html` <span class="tag negated" title="The agent says this is not so">${p.assertion_status}</span>`}<${Dates} f=${p}/></span>`
+  ${p.assertion_status !== "asserted" && html` <span class=${`tag ${p.assertion_status}`} title=${p.assertion_status === "negated" ? "The agent says this is not so" : "The agent does not say this as a fact"}>${p.assertion_status}</span>`}<${Dates} f=${p}/></span>`
 
 const Line = ({ label, children }) => html`<div class="sg-line"><span class="faint small">${label}</span><div>${children}</div></div>`
 

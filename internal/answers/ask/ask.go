@@ -1363,9 +1363,10 @@ type namedFact struct {
 	State           string     `json:"state"`
 }
 
-// String is the fact on one line.
+// String is the fact on one line, with how it was put when that is not as a fact.
 func (f namedFact) String() string {
-	return fmt.Sprintf("%s · %s · %s", basic.Show(basic.OrNil(string(f.Subject))), f.Property, basic.Show(f.Value))
+	return fmt.Sprintf("%s · %s · %s%s", basic.Show(basic.OrNil(string(f.Subject))), f.Property, basic.Show(f.Value),
+		knowledge.StanceNote(f.AssertionStatus))
 }
 
 // fact names the ends, property and value of a version's data.
@@ -5958,6 +5959,7 @@ func (a *Asker) askGraph(ctx context.Context, in args, models *commonv1.Models) 
 		}
 		if f := c.CitedFact; f != nil {
 			x.ValidFrom, x.ValidTo, x.Review, x.Confidence = f.ValidFrom, f.ValidTo, f.Review, f.Confidence
+			x.Stance = f.Stance
 		}
 		out.Citations = append(out.Citations, x)
 	}
@@ -5989,6 +5991,7 @@ type toolCitation struct {
 	Kind       string      `json:"kind,omitempty"` // what it is when it is no fact of a source
 	Fact       string      `json:"fact"`
 	ID         string      `json:"id"`
+	Stance     string      `json:"assertion_status,omitempty"`
 	ValidFrom  basic.Text  `json:"valid_from"`
 	ValidTo    basic.Text  `json:"valid_to"`
 	Review     string      `json:"review,omitempty"`
@@ -6067,7 +6070,8 @@ func (a *Asker) factsAsOf(ctx context.Context, in args, _ *commonv1.Models) (any
 		}
 		out = append(out, map[string]any{"id": f.ID, "subject": basic.Text(f.SubjectName()),
 			"property": f.Property.Label,
-			"object":   f.Says(), "confidence": f.Confidence, "review": f.Review, "valid_from": f.ValidFrom,
+			"object":   f.Says(), "assertion_status": f.AssertionStatus, "confidence": f.Confidence,
+			"review": f.Review, "valid_from": f.ValidFrom,
 			"valid_to": f.ValidTo})
 	}
 	if sid != "" {
@@ -6289,7 +6293,7 @@ func (a *Asker) diffPoints(ctx context.Context, in args, _ *commonv1.Models) (an
 }
 
 // neighbours are the entities linked to one and the facts that link them, folded into one edge per (subject,
-// property, object).
+// property, object and how the sources put it).
 func (a *Asker) neighbours(ctx context.Context, in args, _ *commonv1.Models) (any, error) {
 	ctx, lab, err := a.labelsNow(ctx)
 	if err != nil {
@@ -6307,10 +6311,10 @@ func (a *Asker) neighbours(ctx context.Context, in args, _ *commonv1.Models) (an
 	for _, n := range nodes {
 		shown[store.Str(n, "id")] = true
 	}
-	count := map[[3]string]int{}
-	var keys [][3]string
+	count := map[[4]string]int{}
+	var keys [][4]string
 	for _, e := range edges {
-		k := [3]string{e.From, e.PropertyID, e.To}
+		k := [4]string{e.From, e.PropertyID, e.To, e.Status}
 		if count[k] == 0 {
 			keys = append(keys, k)
 		}
@@ -6320,8 +6324,8 @@ func (a *Asker) neighbours(ctx context.Context, in args, _ *commonv1.Models) (an
 	outE := []any{}
 	for _, k := range keys {
 		outE = append(outE, map[string]any{"subject": basic.NilIfBlank(lab.ent(k[0])), "property": lab.prop(k[1]),
-			"object": basic.NilIfBlank(lab.ent(k[2])),
-			"facts":  count[k]})
+			"object":           basic.NilIfBlank(lab.ent(k[2])),
+			"assertion_status": k[3], "facts": count[k]})
 	}
 	outN := []any{}
 	for _, n := range nodes {

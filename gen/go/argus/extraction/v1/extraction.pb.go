@@ -688,8 +688,9 @@ type PreviewRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
 	DocumentId    string                 `protobuf:"bytes,2,opt,name=document_id,json=documentId,proto3" json:"document_id,omitempty"`
-	Text          string                 `protobuf:"bytes,3,opt,name=text,proto3" json:"text,omitempty"` // instead of a document
+	Text          string                 `protobuf:"bytes,3,opt,name=text,proto3" json:"text,omitempty"` // instead of a document. The spans of the answer count in the text as it would be stored
 	Options       *RunOptions            `protobuf:"bytes,4,opt,name=options,proto3" json:"options,omitempty"`
+	Format        string                 `protobuf:"bytes,5,opt,name=format,proto3" json:"format,omitempty"` // of the text, as in IngestService.PutDocument. Empty finds out whether it is a conversation
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -750,6 +751,13 @@ func (x *PreviewRequest) GetOptions() *RunOptions {
 		return x.Options
 	}
 	return nil
+}
+
+func (x *PreviewRequest) GetFormat() string {
+	if x != nil {
+		return x.Format
+	}
+	return ""
 }
 
 type Mention struct {
@@ -821,15 +829,16 @@ func (x *Mention) GetConfidence() float64 {
 }
 
 type Triple struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Subject       string                 `protobuf:"bytes,1,opt,name=subject,proto3" json:"subject,omitempty"`
-	Predicate     string                 `protobuf:"bytes,2,opt,name=predicate,proto3" json:"predicate,omitempty"`
-	Object        string                 `protobuf:"bytes,3,opt,name=object,proto3" json:"object,omitempty"`
-	Span          *v1.Span               `protobuf:"bytes,4,opt,name=span,proto3" json:"span,omitempty"`
-	Confidence    float64                `protobuf:"fixed64,5,opt,name=confidence,proto3" json:"confidence,omitempty"`
-	Validity      *v1.Validity           `protobuf:"bytes,6,opt,name=validity,proto3" json:"validity,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	Subject         string                 `protobuf:"bytes,1,opt,name=subject,proto3" json:"subject,omitempty"`
+	Predicate       string                 `protobuf:"bytes,2,opt,name=predicate,proto3" json:"predicate,omitempty"`
+	Object          string                 `protobuf:"bytes,3,opt,name=object,proto3" json:"object,omitempty"`
+	Span            *v1.Span               `protobuf:"bytes,4,opt,name=span,proto3" json:"span,omitempty"`
+	Confidence      float64                `protobuf:"fixed64,5,opt,name=confidence,proto3" json:"confidence,omitempty"`
+	Validity        *v1.Validity           `protobuf:"bytes,6,opt,name=validity,proto3" json:"validity,omitempty"`
+	AssertionStatus string                 `protobuf:"bytes,7,opt,name=assertion_status,json=assertionStatus,proto3" json:"assertion_status,omitempty"` // asserted, negated, hypothetical or requested, as the text puts it
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *Triple) Reset() {
@@ -902,6 +911,13 @@ func (x *Triple) GetValidity() *v1.Validity {
 		return x.Validity
 	}
 	return nil
+}
+
+func (x *Triple) GetAssertionStatus() string {
+	if x != nil {
+		return x.AssertionStatus
+	}
+	return ""
 }
 
 type PreviewResponse struct {
@@ -1021,20 +1037,21 @@ const file_argus_extraction_v1_extraction_proto_rawDesc = "" +
 	"\x04done\x18\x02 \x01(\x05R\x04done\x12\x14\n" +
 	"\x05total\x18\x03 \x01(\x05R\x05total\x12\x18\n" +
 	"\amessage\x18\x04 \x01(\tR\amessage\x12*\n" +
-	"\x03run\x18\x05 \x01(\v2\x18.argus.extraction.v1.RunR\x03run\"\xae\x01\n" +
+	"\x03run\x18\x05 \x01(\v2\x18.argus.extraction.v1.RunR\x03run\"\xc6\x01\n" +
 	"\x0ePreviewRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x1f\n" +
 	"\vdocument_id\x18\x02 \x01(\tR\n" +
 	"documentId\x12\x12\n" +
 	"\x04text\x18\x03 \x01(\tR\x04text\x129\n" +
-	"\aoptions\x18\x04 \x01(\v2\x1f.argus.extraction.v1.RunOptionsR\aoptions\"\x85\x01\n" +
+	"\aoptions\x18\x04 \x01(\v2\x1f.argus.extraction.v1.RunOptionsR\aoptions\x12\x16\n" +
+	"\x06format\x18\x05 \x01(\tR\x06format\"\x85\x01\n" +
 	"\aMention\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12\x1b\n" +
 	"\tclass_iri\x18\x02 \x01(\tR\bclassIri\x12)\n" +
 	"\x04span\x18\x03 \x01(\v2\x15.argus.common.v1.SpanR\x04span\x12\x1e\n" +
 	"\n" +
 	"confidence\x18\x04 \x01(\x01R\n" +
-	"confidence\"\xda\x01\n" +
+	"confidence\"\x85\x02\n" +
 	"\x06Triple\x12\x18\n" +
 	"\asubject\x18\x01 \x01(\tR\asubject\x12\x1c\n" +
 	"\tpredicate\x18\x02 \x01(\tR\tpredicate\x12\x16\n" +
@@ -1043,7 +1060,8 @@ const file_argus_extraction_v1_extraction_proto_rawDesc = "" +
 	"\n" +
 	"confidence\x18\x05 \x01(\x01R\n" +
 	"confidence\x125\n" +
-	"\bvalidity\x18\x06 \x01(\v2\x19.argus.common.v1.ValidityR\bvalidity\"\x9f\x01\n" +
+	"\bvalidity\x18\x06 \x01(\v2\x19.argus.common.v1.ValidityR\bvalidity\x12)\n" +
+	"\x10assertion_status\x18\a \x01(\tR\x0fassertionStatus\"\x9f\x01\n" +
 	"\x0fPreviewResponse\x128\n" +
 	"\bmentions\x18\x01 \x03(\v2\x1c.argus.extraction.v1.MentionR\bmentions\x125\n" +
 	"\atriples\x18\x02 \x03(\v2\x1b.argus.extraction.v1.TripleR\atriples\x12\x1b\n" +
