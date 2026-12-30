@@ -15,12 +15,10 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/factview"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/review"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/review"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/ontology/registry"
 )
 
 // histQuery filters the history.
@@ -192,7 +190,7 @@ func (w *wb) fold(rows []store.Row, sets map[string]store.Row, limit int) ([]*hi
 			groups = append(groups, g)
 		}
 		op := store.Map(r, "op")
-		g.kinds.add(loose.String(op["op"]))
+		g.kinds.add(basic.String(op["op"]))
 		if len(g.entries) < 60 {
 			g.entries = append(g.entries, map[string]any{"seq": r["seq"], "text": describeOp(op, w.label),
 				"op": op["op"], "target": firstOf(op, "target", "id", "source"), "author_kind": r["author_kind"]})
@@ -209,7 +207,7 @@ func groupKey(r store.Row) string {
 	case store.Str(r, "author_kind") != "human":
 		k = "agents|" + store.Str(r, "author") + "|" + string(page([]rune(store.Str(r, "created_at")), 0, 16))
 	default:
-		k = "seq" + loose.Show(r["seq"])
+		k = "seq" + basic.Show(r["seq"])
 	}
 	return store.Str(r, "layer") + "|" + k
 }
@@ -258,7 +256,7 @@ func factEntries(groups []*histGroup) ([]map[string]any, map[string]bool) {
 			continue
 		}
 		for _, e := range g.entries {
-			if t := loose.String(e["target"]); factOps[loose.String(e["op"])] && t != "" {
+			if t := basic.String(e["target"]); factOps[basic.String(e["op"])] && t != "" {
 				entries = append(entries, e)
 				ids[t] = true
 			}
@@ -273,17 +271,17 @@ func (w *wb) addFactTexts(entries []map[string]any, ids map[string]bool) error {
 	if err != nil {
 		return err
 	}
-	facts := make(map[string]factview.Fact, len(rows))
+	facts := make(map[string]knowledge.FactView, len(rows))
 	for _, a := range rows {
 		facts[store.Str(a, "id")] = w.c.Fact(a)
 	}
 	for _, e := range entries {
-		f, ok := facts[loose.String(e["target"])]
+		f, ok := facts[basic.String(e["target"])]
 		if !ok || f.Subject == nil {
 			continue
 		}
-		e["text"] = fmt.Sprintf("%s: %s, %s, %s", loose.String(e["text"]), f.Subject.Name, f.Property.Label,
-			loose.Show(f.Says()))
+		e["text"] = fmt.Sprintf("%s: %s, %s, %s", basic.String(e["text"]), f.Subject.Name, f.Property.Label,
+			basic.Show(f.Says()))
 		e["entity"] = f.Subject.ID
 	}
 	return nil
@@ -330,7 +328,7 @@ func (w *wb) ruleText(r store.Row) string {
 		return fillRule(tpl, p, w.label)
 	}
 	if k == "rejected_op" {
-		return "Do not propose again: " + strings.ReplaceAll(loose.Show(firstOr(p["signature"], "")), "|", ", ")
+		return "Do not propose again: " + strings.ReplaceAll(basic.Show(firstOr(p["signature"], "")), "|", ", ")
 	}
 	return strings.ReplaceAll(k, "_", " ") + ": " + payloadText(p)
 }
@@ -350,7 +348,7 @@ func fillRule(tpl string, p map[string]any, lab labeler) string {
 		if s[1] == "@" {
 			return lab(p[s[2]])
 		}
-		return loose.Show(p[s[2]])
+		return basic.Show(p[s[2]])
 	})
 }
 
@@ -363,7 +361,7 @@ func payloadText(p map[string]any) string {
 	sort.Strings(keys)
 	parts := make([]string, 0, len(keys))
 	for _, k := range keys {
-		parts = append(parts, "'"+k+"': "+loose.Literal(p[k]))
+		parts = append(parts, "'"+k+"': "+basic.Literal(p[k]))
 	}
 	return "{" + strings.Join(parts, ", ") + "}"
 }
@@ -389,7 +387,7 @@ func (g *API) uiVersions(c *call) (any, error) {
 	out := make([]map[string]any, 0, len(vs))
 	prev := "0.0.0"
 	for _, v := range vs {
-		m := map[string]any{"version": v.Version, "changeset_id": loose.OrNil(v.ChangesetID), "created_at": v.CreatedAt,
+		m := map[string]any{"version": v.Version, "changeset_id": basic.OrNil(v.ChangesetID), "created_at": v.CreatedAt,
 			"ops": v.Ops, "previous": prev, "author": nil, "kind": nil, "status": nil, "rationale": nil,
 			"method": nil}
 		if cs, ok := byID[v.ChangesetID]; ok {

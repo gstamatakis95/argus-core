@@ -7,14 +7,12 @@ package rest
 import (
 	"net/http"
 
-	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
-
-	"github.com/gstamatakis95/argus-knowledge-base/internal/alerts"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/automation/alerts"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 )
 
 // alertRoutes registers the alert routes.
@@ -265,7 +263,7 @@ func (g *API) alertSnooze(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"id": c.path("id"), "snoozed_until": loose.OrNil(until)}, nil
+	return map[string]any{"id": c.path("id"), "snoozed_until": basic.OrNil(until)}, nil
 }
 
 // alertExtend answers POST /ui/team/alerts/{id}/extend: the fact holds longer, or until a source says otherwise.
@@ -284,7 +282,7 @@ func (g *API) alertExtend(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"fact_id": fid, "valid_to": loose.OrNil(vt)}, nil
+	return map[string]any{"fact_id": fid, "valid_to": basic.OrNil(vt)}, nil
 }
 
 // alertCount answers GET /ui/team/alerts/count: the actor's open and unread alerts, after a scan for new changes.

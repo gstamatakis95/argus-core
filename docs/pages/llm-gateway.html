@@ -79,7 +79,7 @@
 	Models:      []llmgateway.Provider{mine},
 })
 </code></pre>
-<p>The name that its <code>Info</code> gives can stand in <code>models.routes</code>, like that of any other provider. No two may have the same name. The package <code>ports/llmgateway/adapter</code> has what most providers need: model names and their aliases, prices, decisions by way of <code>Generate</code>, and streams that break off. A provider that knows its prices should have a <code>Price</code> method, so that the <a href="#how-the-cap-holds">budget</a> can set money aside before a call.</p>
+<p>The name that its <code>Info</code> gives can stand in <code>models.routes</code>, like that of any other provider. No two may have the same name. The package <code>ports/llmgateway</code> has what most providers need: model names and their aliases, prices, decisions by way of <code>Generate</code>, and streams that break off. A provider that knows its prices should have a <code>Price</code> method, so that the <a href="#how-the-cap-holds">budget</a> can set money aside before a call.</p>
 
 <h3 id="openrouter">OpenRouter</h3>
 <p><a href="https://openrouter.ai">OpenRouter</a> serves the models of many companies with one key. It speaks the same API as OpenAI, so it is a provider of that kind in <a href="configuration.html#the-file"><code>argus.yaml</code></a>:</p>

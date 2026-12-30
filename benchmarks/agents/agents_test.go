@@ -8,9 +8,8 @@ import (
 	"sync"
 	"testing"
 
-	_ "github.com/gstamatakis95/argus-knowledge-base/internal/adapters"
-
 	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
+	_ "github.com/gstamatakis95/argus-knowledge-base/ports/jobs"
 )
 
 // quiet drops the log.

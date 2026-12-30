@@ -7,10 +7,9 @@ import (
 	"slices"
 	"sort"
 
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/factview"
 )
 
 // timelineRoute answers GET /temporal/timeline/{id}.
@@ -43,9 +42,9 @@ func (g *API) timelineRoute(c *call) (any, error) {
 		sl = append(sl, map[string]any{"valid_from": v["valid_from"], "valid_to": v["valid_to"], "name": d["name"],
 			"class_id": d["class_id"], "status": d["status"], "tx_from": v["tx_from"]})
 	}
-	slices.SortStableFunc(sl, loose.By("valid_from"))
+	slices.SortStableFunc(sl, basic.By("valid_from"))
 	return map[string]any{"entity": map[string]any{"id": id, "name": w.label(id), "slices": sl},
-		"tx_at": loose.OrNil(txAt), "lanes": lanes, "tx_marks": marks}, nil
+		"tx_at": basic.OrNil(txAt), "lanes": lanes, "tx_marks": marks}, nil
 }
 
 // holdsAt says whether a version was believed at txAt (the current belief when txAt is empty).
@@ -73,12 +72,12 @@ func (w *wb) lanes(bands []knowledge.Band, id, txAt string) ([]map[string]any, [
 				continue
 			}
 			inverse := d["object_id"] == id && d["subject_id"] != id
-			key := loose.String(d["property_id"])
+			key := basic.String(d["property_id"])
 			if inverse {
 				key += "~"
 			}
 			if lanes[key] == nil {
-				lanes[key] = w.lane(loose.String(d["property_id"]), inverse)
+				lanes[key] = w.lane(basic.String(d["property_id"]), inverse)
 				order = append(order, key)
 			}
 			lanes[key]["bars"] = append(lanes[key]["bars"].([]map[string]any), w.bar(v, d, inverse))
@@ -88,8 +87,8 @@ func (w *wb) lanes(bands []knowledge.Band, id, txAt string) ([]map[string]any, [
 	for _, k := range order {
 		bars := lanes[k]["bars"].([]map[string]any)
 		sort.SliceStable(bars, func(i, j int) bool {
-			a, b := loose.String(bars[i]["valid_from"]), loose.String(bars[j]["valid_from"])
-			return a < b || (a == b && loose.String(bars[i]["tx_from"]) < loose.String(bars[j]["tx_from"]))
+			a, b := basic.String(bars[i]["valid_from"]), basic.String(bars[j]["valid_from"])
+			return a < b || (a == b && basic.String(bars[i]["tx_from"]) < basic.String(bars[j]["tx_from"]))
 		})
 		out = append(out, lanes[k])
 	}
@@ -97,7 +96,7 @@ func (w *wb) lanes(bands []knowledge.Band, id, txAt string) ([]map[string]any, [
 		if out[i]["inverse"] != out[j]["inverse"] {
 			return out[j]["inverse"] == true
 		}
-		return loose.String(out[i]["property"]) < loose.String(out[j]["property"])
+		return basic.String(out[i]["property"]) < basic.String(out[j]["property"])
 	})
 	ms := make([]string, 0, len(marks))
 	for m := range marks {
@@ -119,8 +118,8 @@ func (w *wb) lane(pid string, inverse bool) map[string]any {
 
 // bar is one fact version on a lane.
 func (w *wb) bar(v store.Row, d map[string]any, inverse bool) map[string]any {
-	value := factview.Value(d)
-	if o := loose.String(d["object_id"]); o != "" {
+	value := knowledge.FactValue(d)
+	if o := basic.String(d["object_id"]); o != "" {
 		value = w.label(o)
 	}
 	if inverse {
@@ -129,6 +128,6 @@ func (w *wb) bar(v store.Row, d map[string]any, inverse bool) map[string]any {
 	f, _ := d["features"].(map[string]any)
 	return map[string]any{"id": v["id"], "vid": v["vid"], "valid_from": v["valid_from"], "valid_to": v["valid_to"],
 		"tx_from": v["tx_from"], "value": value, "state": d["status"], "assertion_status": d["assertion_status"],
-		"origin": d["origin"], "locked": loose.Present(d["locked"]), "confidence": d["confidence"],
+		"origin": d["origin"], "locked": basic.Present(d["locked"]), "confidence": d["confidence"],
 		"author_kind": v["author_kind"], "temporal": f["temporal"]}
 }

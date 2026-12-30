@@ -8,13 +8,12 @@ import (
 	"maps"
 	"strings"
 
-	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
-
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/review"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/review"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
 )
 
@@ -54,7 +53,7 @@ func (g *API) removeDocument(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := loose.Object(settled)
+	out := basic.Object(settled)
 	delete(out, "reopened")
 	delete(out, "purged_versions")
 	out["documents"] = del.Documents
@@ -174,11 +173,11 @@ func (g *API) decideItem(c *call) (any, error) {
 	}
 	e := body.Edit
 	v, hv := e["value"]
-	edit := review.EditIn{Fact: knowledge.FactEdit{PropertyID: loose.String(e["property_id"]),
-		ObjectID: loose.String(e["object_id"]), Value: v, HasValue: hv,
-		AssertionStatus: loose.String(e["assertion_status"])},
-		SubjectClass: loose.String(e["subject_class"]), ClassID: loose.String(e["class_id"]),
-		ValidTo: loose.String(e["valid_to"])}
+	edit := review.EditIn{Fact: knowledge.FactEdit{PropertyID: basic.String(e["property_id"]),
+		ObjectID: basic.String(e["object_id"]), Value: v, HasValue: hv,
+		AssertionStatus: basic.String(e["assertion_status"])},
+		SubjectClass: basic.String(e["subject_class"]), ClassID: basic.String(e["class_id"]),
+		ValidTo: basic.String(e["valid_to"])}
 	st, res, err := r.DecideItem(c.ctx, c.path("id"), body.Action, body.Reviewer, body.Reason, edit)
 	if err != nil {
 		return nil, err

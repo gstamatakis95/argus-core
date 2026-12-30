@@ -12,8 +12,8 @@ import (
 	"github.com/twmb/franz-go/pkg/kfake"
 	"github.com/twmb/franz-go/pkg/kgo"
 
+	"github.com/gstamatakis95/argus-knowledge-base/ports/porttest"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/stream"
-	"github.com/gstamatakis95/argus-knowledge-base/ports/stream/streamtest"
 )
 
 // cluster starts a Kafka with one topic and returns its addresses and a call that writes to the topic.
@@ -50,7 +50,7 @@ func topic(t *testing.T, o Options) Topic {
 // TestContract runs core's contract.
 func TestContract(t *testing.T) {
 	at, send := cluster(t, 3)
-	streamtest.Run(t, topic(t, Options{Brokers: at, Topic: "events", Group: "g"}), send)
+	porttest.Stream(t, topic(t, Options{Brokers: at, Topic: "events", Group: "g"}), send)
 }
 
 // TestShared has two members of a group read a topic. Together they get every message once, and each gets some.

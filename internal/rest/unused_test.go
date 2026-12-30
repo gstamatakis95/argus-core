@@ -16,7 +16,7 @@ import (
 	reasonerv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/reasoner/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/reasoner/engine"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/ontology/reasoner"
 )
 
 // kept makes a change as the workbench does, and returns the body of the answer and what undoes the change.
@@ -89,7 +89,7 @@ func TestTheReasonerBuildsOnStatedFactsOnly(t *testing.T) {
 			"class_id": "cls_account"})))
 		l.do(201, "POST", "/ui/facts", nil, map[string]any{"subject_id": a, "property_id": "prp_owns", "object_id": b,
 			"assertion_status": status})
-		r, err := l.d.Reasoner.Ask(t.Context(), connect.NewRequest(&reasonerv1.AskRequest{Statement: engine.Linked(a,
+		r, err := l.d.Reasoner.Ask(t.Context(), connect.NewRequest(&reasonerv1.AskRequest{Statement: reasoner.Linked(a,
 			"prp_owns", b), Scope: &commonv1.Scope{Tenant: scope.Default.Tenant, Namespace: scope.Default.Namespace}}))
 		if err != nil {
 			t.Fatal(err)

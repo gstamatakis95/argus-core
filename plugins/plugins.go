@@ -2,7 +2,9 @@
 // .claude-plugin/marketplace.json, with the skill that other agents can read too.
 package plugins
 
-import _ "embed"
+import (
+	_ "embed"
+)
 
 // Skill is how an agent works with Argus, in the words of the plugin's SKILL.md. The agent test runs with it.
 //

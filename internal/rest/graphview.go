@@ -11,15 +11,11 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
-
-	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/factview"
-
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 )
 
 // maxGraphNodes is the most nodes one answer draws.
@@ -135,7 +131,7 @@ func (b *graphBuild) passes(a store.Row) (string, float64, bool, bool) {
 	if a["confidence"] != nil {
 		conf = store.Float(a, "confidence")
 	}
-	flagged := loose.Present(store.Map(a, "features")["flagged"]) && tag == "UNREVIEWED"
+	flagged := basic.Present(store.Map(a, "features")["flagged"]) && tag == "UNREVIEWED"
 	if (len(b.q.want) > 0 && !b.q.want[tag]) || conf < b.q.minConf || (b.q.flagged && !flagged) {
 		return tag, conf, flagged, false
 	}
@@ -490,7 +486,7 @@ func (w *wb) pathViews(from string, chains [][]string) ([]pathView, error) {
 	if err != nil {
 		return nil, err
 	}
-	facts := make(map[string]factview.Cited, len(cited))
+	facts := make(map[string]knowledge.Cited, len(cited))
 	for _, f := range cited {
 		facts[f.ID] = f
 	}
@@ -518,11 +514,11 @@ type pathStepView struct {
 	Forward    bool       `json:"forward"`
 	Review     string     `json:"review"`
 	Confidence float64    `json:"confidence"`
-	Quote      loose.Text `json:"quote"`
+	Quote      basic.Text `json:"quote"`
 }
 
 // pathSteps describes one chain, false when one of its facts or their ends is gone.
-func pathSteps(at string, chain []string, facts map[string]factview.Cited) ([]pathStepView, bool) {
+func pathSteps(at string, chain []string, facts map[string]knowledge.Cited) ([]pathStepView, bool) {
 	steps := []pathStepView{}
 	for _, id := range chain {
 		f, ok := facts[id]
@@ -535,7 +531,7 @@ func pathSteps(at string, chain []string, facts map[string]factview.Cited) ([]pa
 			at = f.Object.ID
 		}
 		if len(f.Evidence) > 0 {
-			step.Quote = loose.Text(f.Evidence[0].Quote)
+			step.Quote = basic.Text(f.Evidence[0].Quote)
 		}
 		steps = append(steps, step)
 	}

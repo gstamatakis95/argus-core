@@ -6,11 +6,10 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
-
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/namespaces"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 )
 
 // namespaceRoutes registers the routes of the namespace list.
@@ -30,7 +29,7 @@ func (g *API) nsAnswer(ctx context.Context) (any, error) {
 	out := make([]map[string]any, len(list))
 	for i, n := range list {
 		n.Attempt, n.Job = "", 0
-		out[i] = loose.Object(n)
+		out[i] = basic.Object(n)
 	}
 	return map[string]any{"tenant": s.Tenant, "current": s.Namespace, "namespaces": out}, nil
 }
@@ -49,7 +48,7 @@ func (g *API) addNamespace(c *call) (any, error) {
 	if err := c.decode(&in); err != nil {
 		return nil, status(http.StatusBadRequest, "%s", err.Error())
 	}
-	_, err := g.d.Namespaces.Create(c.ctx, scope.Of(c.ctx).Tenant, loose.String(in.Name), loose.String(in.Title),
+	_, err := g.d.Namespaces.Create(c.ctx, scope.Of(c.ctx).Tenant, basic.String(in.Name), basic.String(in.Title),
 		c.actor())
 	if err != nil {
 		return nil, err

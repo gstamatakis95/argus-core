@@ -1,78 +1,115 @@
-// Tests of the wall around documents with a list of readers.
+// The finder in front of stores that do not rank, against the contract of the document port, and two finders over one
+// shared index.
 
-package docs
+package docs_test
 
 import (
 	"context"
+	"sync"
 	"testing"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/docs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/porttest"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/search"
 )
 
-// TestReadersWall checks that a document with readers is left out of the list, the count and the passages alike.
-func TestReadersWall(t *testing.T) {
-	ctx, m := context.Background(), documents.NewMemory()
-	m.Load(scope.Default, []documents.Document{{ID: "open"}, {ID: "closed", Readers: []string{"ana"}}},
-		[]documents.Passage{{ID: "p1", DocID: "open", Text: "for all"}, {ID: "p2", DocID: "closed", Text: "for ana"}})
-	r := Reader{Store: m}
-	listed, err := r.List(ctx, documents.Query{})
+// TestOver runs the contract on a store with a feed and on one that does the least.
+func TestOver(t *testing.T) {
+	for name, caps := range map[string]documents.Capabilities{
+		"full":  {Revisions: true, Offsets: true, Feed: true},
+		"least": {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			porttest.Documents(t, func(*testing.T) porttest.DocumentsHarness {
+				m := documents.NewMemoryWith(caps)
+				return porttest.DocumentsHarness{Store: docs.Over(m, docs.FinderOptions{}),
+					Put: func(_ context.Context, s documents.Scope, ref, title, date, body string) (string, error) {
+						return m.Put(s, documents.Input{SourceRef: ref, SourceType: "page", Title: title, Date: date,
+							Body: body}), nil
+					},
+					Delete: func(_ context.Context, s documents.Scope, id string, purge bool) error {
+						return m.Delete(s, id, purge)
+					}}
+			})
+		})
+	}
+}
+
+// shared is an index that several processes would write. It counts what is written.
+type shared struct {
+	*docs.LocalIndex
+	mu           sync.Mutex
+	kept         map[string]search.State
+	puts, builds int
+}
+
+// Put counts and passes on.
+func (s *shared) Put(ctx context.Context, sc search.Scope, kind string, docs []search.Doc) error {
+	s.puts++
+	return s.LocalIndex.Put(ctx, sc, kind, docs)
+}
+
+// Replace counts and passes on.
+func (s *shared) Replace(ctx context.Context, sc search.Scope, kind string, docs []search.Doc) error {
+	s.builds++
+	return s.LocalIndex.Replace(ctx, sc, kind, docs)
+}
+
+// State reads what was kept.
+func (s *shared) State(_ context.Context, sc search.Scope, layer string) (search.State, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	st, ok := s.kept[sc.Key()+layer]
+	return st, ok, nil
+}
+
+// Keep keeps a state.
+func (s *shared) Keep(_ context.Context, sc search.Scope, layer string, st search.State) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.kept[sc.Key()+layer] = st
+	return nil
+}
+
+// refresh brings a finder up to date.
+func refresh(t *testing.T, f *docs.Finder) int {
+	t.Helper()
+	n, err := f.Refresh(context.Background(), scope.Default)
 	if err != nil {
 		t.Fatal(err)
 	}
-	n, err := r.Count(ctx, documents.Query{Limit: 1})
-	if err != nil || n != 1 || len(listed) != 1 {
-		t.Errorf("counted %d and listed %d documents, want 1 (%v)", n, len(listed), err)
-	}
-	for _, ids := range [][]string{nil, {"open", "closed"}, {"closed"}} {
-		ps, err := r.Passages(ctx, ids, false)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, p := range ps {
-			if p.DocID != "open" {
-				t.Errorf("passages of %v show %q", ids, p.Text)
-			}
-		}
-		if want := map[bool]int{true: 0, false: 1}[len(ids) == 1]; len(ps) != want {
-			t.Errorf("%d passages of %v, want %d", len(ps), ids, want)
-		}
-	}
+	return n
 }
 
-// lists counts how often documents are listed.
-type lists struct {
-	*documents.Memory
-	n int
-}
-
-// List counts.
-func (l *lists) List(ctx context.Context, s documents.Scope, q documents.Query) ([]documents.Document, error) {
-	l.n++
-	return l.Memory.List(ctx, s, q)
-}
-
-// TestCountLetsTheStoreCount counts without listing again while no document has readers, and notices the first
-// one that has.
-func TestCountLetsTheStoreCount(t *testing.T) {
-	ctx, m := context.Background(), &lists{Memory: documents.NewMemory()}
-	r := Reader{Store: m}
-	check := func(ctx context.Context, want, listed int) {
-		t.Helper()
-		before := m.n
-		n, err := r.Count(ctx, documents.Query{})
-		if err != nil || n != want || m.n-before != listed {
-			t.Errorf("counted %d with %d lists, want %d with %d (%v)", n, m.n-before, want, listed, err)
-		}
+// TestTheIndexIsBuiltOnceAndThenFollowed checks that a second process takes over the index of the first, that a new
+// document writes only its own rows, and that a deletion builds the index again.
+func TestTheIndexIsBuiltOnceAndThenFollowed(t *testing.T) {
+	m, ix := documents.NewMemory(), &shared{LocalIndex: docs.NewLocalIndex(), kept: map[string]search.State{}}
+	put := func(ref, body string) string {
+		return m.Put(scope.Default, documents.Input{SourceRef: ref, Title: ref, Body: body})
 	}
-	m.Put(scope.Default, documents.Input{SourceRef: "a", Body: "a"})
-	check(ctx, 1, 1)
-	check(ctx, 1, 0)
-	m.Put(scope.Default, documents.Input{SourceRef: "b", Body: "b"})
-	check(ctx, 2, 1)
-	check(ctx, 2, 0)
-	m.Put(scope.Default, documents.Input{SourceRef: "c", Body: "c", Readers: []string{"ana"}})
-	check(ctx, 2, 2)
-	check(ctx, 2, 1)
-	check(scope.With(ctx, scope.Scope{Tenant: "other", Namespace: "one"}), 0, 1)
+	put("a", "one\n\ntwo")
+	first := docs.NewFinder(m, docs.FinderOptions{Index: ix})
+	second := docs.NewFinder(m, docs.FinderOptions{Index: ix})
+	if n := refresh(t, first); n != 3 || ix.builds != 2 {
+		t.Fatalf("the first build wrote %d rows in %d builds", n, ix.builds)
+	}
+	if n := refresh(t, second); n != 0 || ix.builds != 2 || ix.puts != 0 {
+		t.Fatalf("a second process wrote %d rows", n)
+	}
+	id := put("b", "three")
+	if n := refresh(t, second); n != 2 || ix.builds != 2 {
+		t.Fatalf("a new document wrote %d rows, %d builds", n, ix.builds)
+	}
+	if n := refresh(t, first); n != 0 {
+		t.Fatalf("the first process wrote %d rows again", n)
+	}
+	if err := m.Delete(scope.Default, id, false); err != nil {
+		t.Fatal(err)
+	}
+	if n := refresh(t, first); n != 3 || ix.builds != 4 {
+		t.Fatalf("a deletion left %d rows, %d builds", n, ix.builds)
+	}
 }

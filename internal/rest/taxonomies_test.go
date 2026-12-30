@@ -21,6 +21,7 @@ import (
 	settingsv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/settings/v1"
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/taxonomies/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/core"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/documents/taxonomies"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/config"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/dbtest"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
@@ -28,7 +29,6 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/llmgateway"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/taxonomies"
 )
 
 // sorts calls TaxonomiesService, reads the answer into out and returns the status.

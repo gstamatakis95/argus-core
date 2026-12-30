@@ -19,6 +19,7 @@ What changes from one version to the next. The newest is on top. Read the part U
 - **Fewer tables.** Argus has 150 where it had 181. Each part has one file that shows all of its tables. The table `migrations` of each schema says which files ran and which version ran them, and `goose_db_version` is gone.
 - Gone or merged: the tables for versions, long texts and small notes in schemas that never used them, the unused `review.team_members`, `index_state` and `index_name` of search, `states` and `readings` of clusters, the column `layer` of both logs, and five indexes that others covered. If you query the database yourself, look at these.
 - In Go, `server.Migrate` takes the version of the program, and `server.Look` compares a database with it.
+- In Go, some packages of `ports` have moved. `ports/entries` is in `ports/documents` (`documents.Entry`, `documents.EntrySource`, `documents.NewEntryMapping`), `ports/llmgateway/adapter` is in `ports/llmgateway`, and every package of tests for an adapter is in `ports/porttest` (`porttest.Access`, `porttest.Identity` and so on).
 
 ### The sample
 

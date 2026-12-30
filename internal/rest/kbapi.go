@@ -9,14 +9,12 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
-
-	"github.com/gstamatakis95/argus-knowledge-base/internal/extraction"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/extraction"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 )
 
 // knowledgeAPIRoutes registers the routes.
@@ -107,7 +105,7 @@ func (w *wb) factsWithEvidence(facts []store.Row) ([]store.Row, error) {
 
 // entName is the name of an entity, nil when there is none.
 func (w *wb) entName(id any) any {
-	if e := w.c.Resolve(loose.String(id)); e != nil {
+	if e := w.c.Resolve(basic.String(id)); e != nil {
 		return e["name"]
 	}
 	return nil

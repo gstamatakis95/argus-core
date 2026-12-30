@@ -15,14 +15,15 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/algo"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/algo"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/flow"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
@@ -178,9 +179,9 @@ func (s *Summaries) facts(eid string, c *sumContext) []*SumFact {
 		if e := c.ents[otherID]; otherID != "" && e != nil {
 			other = store.Str(e, "name")
 		} else if a["value"] != nil {
-			other = loose.Show(a["value"])
+			other = basic.Show(a["value"])
 		} else {
-			other = loose.Show(a["value_norm"])
+			other = basic.Show(a["value_norm"])
 		}
 		dir := "in"
 		if isOut {
@@ -511,7 +512,7 @@ func (s *Summaries) sentenceOf(text string, cited []*SumFact) map[string]any {
 	for _, e := range evs[:min(quotesPerSentence, len(evs))] {
 		quotes = append(quotes, map[string]any{"doc_id": store.Str(e, "doc_id"), "start": store.Int(e, "start"),
 			"end": store.Int(e, "end"), "quote": e["quote"], "speaker": e["speaker"],
-			"doc_title": loose.OrNil(s.titles[store.Str(e, "doc_id")])})
+			"doc_title": basic.OrNil(s.titles[store.Str(e, "doc_id")])})
 	}
 	return map[string]any{"text": text, "fact_ids": ids, "proof_count": len(evs), "current": current,
 		"quotes": quotes}
@@ -537,8 +538,8 @@ func slim(facts []*SumFact) []map[string]any {
 			quotes = append(quotes, e["quote"])
 		}
 		out[i] = map[string]any{"id": f.ID, "property": f.Property, "direction": f.Direction, "other": f.Other,
-			"assertion_status": f.AssertionStatus, "ended": f.Ended, "valid_from": loose.OrNil(f.ValidFrom),
-			"valid_to": loose.OrNil(f.ValidTo), "quotes": append([]any{}, quotes...)}
+			"assertion_status": f.AssertionStatus, "ended": f.Ended, "valid_from": basic.OrNil(f.ValidFrom),
+			"valid_to": basic.OrNil(f.ValidTo), "quotes": append([]any{}, quotes...)}
 	}
 	return out
 }
@@ -808,6 +809,678 @@ func (k *Knowledge) ProofCounts(ctx context.Context, ids []string) (map[string]i
 	out := make(map[string]int, len(ids))
 	for _, id := range ids {
 		out[id] = len(seen[id])
+	}
+	return out, nil
+}
+
+// A summary to read at any point in time: the kept one while it is up to date, else one put together on the spot from
+// the facts of that point, without a model and without keeping it.
+
+// Said is a summary of an entity, sentence by sentence.
+type Said struct {
+	EntityID  string
+	Name      string
+	Kept      bool // it is the kept summary, written by the algorithm of the namespace or by a person
+	Sentences []Sentence
+}
+
+// Sentence is one sentence of a summary and the facts it rests on.
+type Sentence struct {
+	Text    string
+	FactIDs []string
+}
+
+// Say gives the summaries of entities at the context's point, without those that nothing is known about.
+func (s *Summaries) Say(ctx context.Context, ids []string) ([]Said, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	c, err := s.context(ctx)
+	if err != nil {
+		return nil, err
+	}
+	kept, err := s.current(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []Said
+	for _, id := range ids {
+		x, err := s.WithMode("template").say(ctx, c, kept[id], id)
+		if err != nil {
+			return nil, err
+		}
+		if len(x.Sentences) > 0 {
+			out = append(out, x)
+		}
+	}
+	return out, nil
+}
+
+// say gives the summary of one entity.
+func (s *Summaries) say(ctx context.Context, c *sumContext, kept store.Row, id string) (Said, error) {
+	e := c.ents[id]
+	if e == nil {
+		return Said{}, nil
+	}
+	name, facts := store.Str(e, "name"), s.facts(id, c)
+	out := Said{EntityID: id, Name: name}
+	if len(facts) == 0 {
+		return out, nil
+	}
+	if kept != nil && !store.Bool(kept, "stale") && upToDate(store.Str(kept, "source_hash"), facts, name) {
+		out.Kept = true
+		out.Sentences = sentencesOf(store.List(kept, "sentences"))
+		return out, nil
+	}
+	ent := map[string]any{"name": name, "class": nil}
+	if cl, ok := c.o.Class(store.Str(e, "class_id")); ok {
+		ent["class"] = cl.Label
+	}
+	b, err := s.Build(ctx, ent, facts)
+	if err != nil {
+		return out, err
+	}
+	for _, x := range b.Sentences {
+		out.Sentences = append(out.Sentences, sentencesOf([]any{x})...)
+	}
+	return out, nil
+}
+
+// sentencesOf reads the sentences of a stored or a built summary.
+func sentencesOf(list []any) []Sentence {
+	var out []Sentence
+	for _, x := range list {
+		m, _ := x.(map[string]any)
+		s := Sentence{Text: basic.String(m["text"])}
+		ids, _ := m["fact_ids"].([]any)
+		for _, id := range ids {
+			s.FactIDs = append(s.FactIDs, basic.String(id))
+		}
+		if s.Text != "" {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// What the clusters domain writes: an entity stands for a cluster of documents, every document of the cluster mentions
+// it, and argus links the entities in those documents to it. All of it can be taken back.
+
+// ClusterFeature is the feature of a fact that was written because of a cluster. It holds the entity the cluster was
+// given at first.
+const ClusterFeature = "cluster"
+
+// mentionLock names the lock of the mentions that are written for a cluster.
+const mentionLock = "cluster mentions"
+
+// Mention records where documents mention an entity. A document that mentions it already is passed over, also when two
+// runs come with the same documents at once.
+func (k *Knowledge) Mention(ctx context.Context, entity, class, author string, at []Span) error {
+	if len(at) == 0 {
+		return nil
+	}
+	ctx = k.acting(ctx, access.Agent, author, "documents of a cluster", true)
+	return k.st.Exclusive(ctx, mentionLock, func(ctx context.Context) error {
+		docs := make([]string, len(at))
+		for i, sp := range at {
+			docs[i] = sp.DocID
+		}
+		have, err := k.st.Distinct(ctx, Mentions, expr.And(expr.Eq("entity_id", entity), expr.In("doc_id", docs...)),
+			"doc_id")
+		if err != nil {
+			return err
+		}
+		var rows []store.Row
+		for _, sp := range at {
+			if !have[sp.DocID] {
+				rows = append(rows, store.Row{"doc_id": sp.DocID, "start": sp.Start, "end": sp.End, "text": sp.Quote,
+					"entity_id": entity, "class_id": class})
+			}
+		}
+		if len(rows) == 0 {
+			return nil
+		}
+		return k.st.InsertMany(k.ctx(ctx), Mentions, rows)
+	})
+}
+
+// WithdrawCluster takes back the entity of a cluster: the facts that argus wrote because of it, its mentions, and the
+// entity itself. What people wrote or confirmed stays, and then the entity stays too. An entity that was merged into
+// another one is only parted from the facts.
+func (k *Knowledge) WithdrawCluster(ctx context.Context, entity, kind, author string) (bool, error) {
+	kept := false
+	ctx = k.acting(ctx, kind, author, "cluster unpinned", true)
+	return kept, k.st.InTx(ctx, func(ctx context.Context) error {
+		e, err := k.Entity(ctx, entity)
+		if err != nil || e == nil {
+			return err
+		}
+		o, err := k.onto(ctx)
+		if err != nil {
+			return err
+		}
+		id := store.Str(e, "id")
+		c := newCascade(k, o, "", kind, author, &Removal{})
+		c.why = "cluster unpinned"
+		if kept, err = c.unlink(ctx, entity, id); err != nil {
+			return err
+		}
+		if err := c.finish(ctx); err != nil {
+			return err
+		}
+		if id != entity || kept || store.Str(e, "status") != "active" {
+			kept = true
+			return nil
+		}
+		if _, err := k.st.Delete(k.ctx(ctx), Mentions, expr.Eq("entity_id", id)); err != nil {
+			return err
+		}
+		if _, err := k.update(ctx, Entities, expr.Eq("id", id), store.Row{"status": "orphaned"}); err != nil {
+			return err
+		}
+		return k.logABox(ctx, map[string]any{"op": "withdraw_entity", "id": id}, kind, author)
+	})
+}
+
+// PartCluster parts documents from the entity of a cluster: they no longer mention it, and no longer stand behind the
+// facts that argus wrote because of it. A fact without another document goes.
+func (k *Knowledge) PartCluster(ctx context.Context, entity, kind, author string, docs []string) error {
+	ctx = k.acting(ctx, kind, author, "documents left the cluster", true)
+	return k.st.InTx(ctx, func(ctx context.Context) error {
+		e, err := k.Entity(ctx, entity)
+		if err != nil || e == nil || len(docs) == 0 {
+			return err
+		}
+		o, err := k.onto(ctx)
+		if err != nil {
+			return err
+		}
+		id := store.Str(e, "id")
+		if _, err := k.st.Delete(k.ctx(ctx), Mentions, expr.And(expr.Eq("entity_id", id),
+			expr.In("doc_id", docs...))); err != nil {
+			return err
+		}
+		c := newCascade(k, o, "", kind, author, &Removal{})
+		c.why = "documents left the cluster"
+		facts, err := k.rows(ctx, Assertions, expr.And(expr.Or(expr.Eq("subject_id", id), expr.Eq("object_id", id)),
+			expr.In("status", "committed", "pending", "superseded")))
+		if err != nil {
+			return err
+		}
+		for _, a := range facts {
+			if store.Str(store.Map(a, "features"), ClusterFeature) != entity || store.Str(a, "origin") != access.Agent {
+				continue
+			}
+			if err := c.part(ctx, store.Str(a, "id"), docs); err != nil {
+				return err
+			}
+		}
+		return c.finish(ctx)
+	})
+}
+
+// part takes documents away from what a fact is based on.
+func (c *cascade) part(ctx context.Context, fact string, docs []string) error {
+	n, err := c.k.st.Delete(c.k.ctx(ctx), Evidence, expr.And(expr.Eq("target_id", fact), expr.In("doc_id", docs...)))
+	if err != nil || n == 0 {
+		return err
+	}
+	return c.fact(ctx, fact)
+}
+
+// unlink retracts the facts that argus wrote because of a cluster. id is the entity that stands for the cluster now. It
+// tells whether that has other facts.
+func (c *cascade) unlink(ctx context.Context, entity, id string) (bool, error) {
+	facts, err := c.k.rows(ctx, Assertions, expr.And(expr.Or(expr.Eq("subject_id", id), expr.Eq("object_id", id)),
+		expr.In("status", "committed", "pending", "superseded")))
+	if err != nil {
+		return false, err
+	}
+	others := false
+	for _, a := range facts {
+		of := store.Str(store.Map(a, "features"), ClusterFeature)
+		if of == "" || id != entity && of != entity || store.Bool(a, "locked") ||
+			store.Str(a, "origin") != access.Agent {
+			others = true
+			continue
+		}
+		if err := c.retract(ctx, a); err != nil {
+			return false, err
+		}
+	}
+	return others, nil
+}
+
+// Walking the graph: live facts between entities, either direction, and how the facts about one entity changed over
+// time.
+
+// LiveFactStates are the statuses of facts in the live view.
+var LiveFactStates = []any{"committed", "pending"}
+
+// Edge is one live fact between two entities. Status is how the source states it, such as asserted or negated.
+type Edge struct {
+	From, To, PropertyID, FactID, Status string
+}
+
+// hop is one step from an entity along a fact.
+type hop struct {
+	fact, other string
+}
+
+// Uses names a live fact or entity that is about an entity, a class or a property, empty when there is none.
+func (k *Knowledge) Uses(ctx context.Context, id string) (string, error) {
+	facts, err := k.st.Rows(ctx, Assertions, store.Query{Limit: 1, Where: expr.And(
+		expr.In("status", LiveFactStates...), expr.Or(expr.Eq("subject_id", id), expr.Eq("object_id", id),
+			expr.Eq("property_id", id)))})
+	if err != nil {
+		return "", err
+	}
+	if len(facts) > 0 {
+		return "the fact " + store.Str(facts[0], "id"), nil
+	}
+	ents, err := k.st.Rows(ctx, Entities, store.Query{Limit: 1, Where: expr.And(expr.Eq("status", "active"),
+		expr.Eq("class_id", id))})
+	if err != nil || len(ents) == 0 {
+		return "", err
+	}
+	return "the entity " + store.Str(ents[0], "id"), nil
+}
+
+// adjacency loads the live facts between entities, indexed both ways.
+func (k *Knowledge) adjacency(ctx context.Context) (map[string][]hop, map[string]store.Row, error) {
+	rows, err := k.rows(ctx, Assertions, expr.And(expr.In("status", LiveFactStates...), expr.NotNull("object_id")))
+	if err != nil {
+		return nil, nil, err
+	}
+	adj, byID := map[string][]hop{}, map[string]store.Row{}
+	for _, f := range rows {
+		s, o, id := store.Str(f, "subject_id"), store.Str(f, "object_id"), store.Str(f, "id")
+		adj[s] = append(adj[s], hop{fact: id, other: o})
+		adj[o] = append(adj[o], hop{fact: id, other: s})
+		byID[id] = f
+	}
+	return adj, byID, nil
+}
+
+// edgeOf is the edge a fact row makes.
+func edgeOf(f store.Row) Edge {
+	return Edge{From: store.Str(f, "subject_id"), To: store.Str(f, "object_id"),
+		PropertyID: store.Str(f, "property_id"), FactID: store.Str(f, "id"),
+		Status: store.Str(f, "assertion_status")}
+}
+
+// Neighbours returns the entities within depth hops of an entity (itself first) and the facts between them, at
+// most limit entities (200 when not positive), depth between 1 and 3.
+func (k *Knowledge) Neighbours(ctx context.Context, id string, depth, limit int) ([]store.Row, []Edge, error) {
+	e, err := k.Entity(ctx, id)
+	if err != nil {
+		return nil, nil, err
+	}
+	if e == nil {
+		return nil, nil, fault.Missing(id)
+	}
+	depth, limit = max(1, min(depth, 3)), basic.LimitOr(limit, 200)
+	adj, byID, err := k.adjacency(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	order, seen := []string{store.Str(e, "id")}, map[string]bool{store.Str(e, "id"): true}
+	frontier := order
+	for d := 0; d < depth && len(order) < limit; d++ {
+		var next []string
+		for _, n := range frontier {
+			for _, h := range adj[n] {
+				if !seen[h.other] && len(order) < limit {
+					seen[h.other] = true
+					order = append(order, h.other)
+					next = append(next, h.other)
+				}
+			}
+		}
+		frontier = next
+	}
+	return k.neighbourhood(ctx, order, seen, byID)
+}
+
+// neighbourhood reads the entities found and the edges among them.
+func (k *Knowledge) neighbourhood(ctx context.Context, order []string, seen map[string]bool,
+	byID map[string]store.Row) ([]store.Row, []Edge, error) {
+	ents := make([]store.Row, 0, len(order))
+	for _, id := range order {
+		e, err := k.get(ctx, Entities, id)
+		if err != nil {
+			return nil, nil, err
+		}
+		if e != nil {
+			ents = append(ents, e)
+		}
+	}
+	ids := make([]string, 0, len(byID))
+	for id, f := range byID {
+		if seen[store.Str(f, "subject_id")] && seen[store.Str(f, "object_id")] {
+			ids = append(ids, id)
+		}
+	}
+	sort.Strings(ids)
+	edges := make([]Edge, 0, len(ids))
+	for _, id := range ids {
+		edges = append(edges, edgeOf(byID[id]))
+	}
+	return ents, edges, nil
+}
+
+// Paths returns the shortest chains of live facts between two entities, either direction, as edges from a to b:
+// at most limit (3 when not positive) of at most maxHops facts (4 when not positive, at most 6).
+func (k *Knowledge) Paths(ctx context.Context, a, b string, maxHops, limit int) ([][]Edge, error) {
+	ea, err := k.Entity(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	eb, err := k.Entity(ctx, b)
+	if err != nil {
+		return nil, err
+	}
+	if ea == nil || eb == nil {
+		return nil, fault.Missing(map[bool]string{true: a, false: b}[ea == nil])
+	}
+	hops, limit := max(1, min(basic.LimitOr(maxHops, 4), 6)), basic.LimitOr(limit, 3)
+	adj, byID, err := k.adjacency(ctx)
+	if err != nil {
+		return nil, err
+	}
+	chains := shortest(adj, store.Str(ea, "id"), store.Str(eb, "id"), hops)
+	if len(chains) > limit {
+		chains = chains[:limit]
+	}
+	out := make([][]Edge, 0, len(chains))
+	for _, c := range chains {
+		p := make([]Edge, 0, len(c))
+		for _, fid := range c {
+			p = append(p, edgeOf(byID[fid]))
+		}
+		out = append(out, p)
+	}
+	return out, nil
+}
+
+// step is a node reached by a walk and the facts that led there.
+type step struct {
+	node string
+	path []string
+}
+
+// shortest is the breadth-first search of graphview.paths: every chain of the first depth that reaches b.
+func shortest(adj map[string][]hop, a, b string, hops int) [][]string {
+	var chains [][]string
+	frontier, seen := []step{{node: a}}, map[string]int{a: 0}
+	for depth := range hops {
+		var next []step
+		for _, s := range frontier {
+			for _, h := range adj[s.node] {
+				path := append(append([]string{}, s.path...), h.fact)
+				if h.other == b {
+					chains = append(chains, path)
+					continue
+				}
+				d, ok := seen[h.other]
+				if (!ok || d >= depth+1) && h.other != a {
+					seen[h.other] = depth + 1
+					next = append(next, step{node: h.other, path: path})
+				}
+			}
+		}
+		if len(chains) > 0 {
+			break
+		}
+		frontier = next
+	}
+	return chains
+}
+
+// Band is how the facts of one property of an entity changed: every version, oldest belief first.
+type Band struct {
+	PropertyID string
+	Versions   []store.Row
+}
+
+// factVersions reads every version of some facts, by fact and oldest belief first.
+func (k *Knowledge) factVersions(ctx context.Context, facts []store.Row) (map[string][]store.Row, error) {
+	out := map[string][]store.Row{}
+	if len(facts) == 0 {
+		return out, nil
+	}
+	ids := make([]string, len(facts))
+	for i, f := range facts {
+		ids[i] = store.Str(f, "id")
+	}
+	all, err := k.st.RawRows(ctx, store.Versions, store.Query{
+		Where: expr.And(expr.Eq("kind", Assertions.Name), expr.In("id", ids...)),
+		Order: []expr.Order{expr.Asc("tx_from"), expr.Asc("valid_from"), expr.Asc("vid")}})
+	for _, v := range all {
+		out[store.Str(v, "id")] = append(out[store.Str(v, "id")], v)
+	}
+	return out, err
+}
+
+// Timeline returns the entity and, per property (in id order), the versions of every fact it is the subject or
+// object of.
+func (k *Knowledge) Timeline(ctx context.Context, id string) (store.Row, []Band, error) {
+	e, err := k.Entity(ctx, id)
+	if err != nil {
+		return nil, nil, err
+	}
+	if e == nil {
+		return nil, nil, fault.Missing(id)
+	}
+	eid := store.Str(e, "id")
+	facts, err := k.rows(ctx, Assertions, expr.Or(expr.Eq("subject_id", eid), expr.Eq("object_id", eid)))
+	if err != nil {
+		return nil, nil, err
+	}
+	versions, err := k.factVersions(ctx, facts)
+	if err != nil {
+		return nil, nil, err
+	}
+	byProp := map[string][]store.Row{}
+	for _, f := range facts {
+		p := store.Str(f, "property_id")
+		byProp[p] = append(byProp[p], versions[store.Str(f, "id")]...)
+	}
+	props := make([]string, 0, len(byProp))
+	for p := range byProp {
+		props = append(props, p)
+	}
+	sort.Strings(props)
+	bands := make([]Band, 0, len(props))
+	for _, p := range props {
+		vs := byProp[p]
+		sort.SliceStable(vs, func(i, j int) bool { return store.Str(vs[i], "tx_from") < store.Str(vs[j], "tx_from") })
+		bands = append(bands, Band{PropertyID: p, Versions: vs})
+	}
+	return e, bands, nil
+}
+
+// The graph as rules see it: things with their class and the classes above, values as JSON has them, and the names
+// rules use in place of ids.
+
+// viewer shows facts and things to rules.
+type viewer struct {
+	k *Knowledge
+	o Ontology
+	n *names
+}
+
+// viewer makes one for the ontology as it is now.
+func (k *Knowledge) viewer(ctx context.Context, o Ontology) (*viewer, error) {
+	n, err := k.words(ctx, o)
+	return &viewer{k: k, o: o, n: n}, err
+}
+
+// thing shows an entity.
+func (v *viewer) thing(ctx context.Context, id string) (map[string]any, error) {
+	e, err := v.k.Entity(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if e == nil {
+		return nil, fault.Missing(id)
+	}
+	class := store.Str(e, "class_id")
+	return map[string]any{"id": e["id"], "name": store.Str(e, "name"), "class": v.n.call(class),
+		"classes": basic.Anys(v.classes(class))}, nil
+}
+
+// classes lists a class and those above it.
+func (v *viewer) classes(class string) []string {
+	return v.n.all(family(class, v.o.Ancestors(class)))
+}
+
+// data is what a rule sees of a change.
+func (v *viewer) data(ctx context.Context, c Change) (map[string]any, error) {
+	subject, err := v.thing(ctx, c.Subject)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]any{"id": c.ID, "kind": c.Kind, "at": c.Due.Format(time.RFC3339), "subject": subject}
+	if c.Kind == flow.EntityAdded {
+		return out, nil
+	}
+	out["property"], out["before"], out["after"] = v.n.call(c.Property), nil, nil
+	for side, r := range map[string]store.Row{"before": c.before, "after": c.after} {
+		if r == nil {
+			continue
+		}
+		x, err := v.value(ctx, r)
+		if err != nil {
+			return nil, err
+		}
+		out[side] = map[string]any{"id": r["id"], "value": x, "from": stamped(store.Str(r, "valid_from")),
+			"until": stamped(store.Str(r, "valid_to"))}
+	}
+	return out, nil
+}
+
+// value shows the value of a fact: a thing, a number, a time, a text and so on.
+func (v *viewer) value(ctx context.Context, r store.Row) (any, error) {
+	if id := store.Str(r, "object_id"); id != "" {
+		return v.thing(ctx, id)
+	}
+	p, _ := v.o.Property(store.Str(r, "property_id"))
+	norm := store.Str(r, "value_norm")
+	switch p.Range {
+	case "integer", "number":
+		if f, ok := parseNumber(norm); ok {
+			return f, nil
+		}
+	case "boolean":
+		return norm == "true", nil
+	case "date":
+		if t := stamped(norm); t != nil {
+			return t, nil
+		}
+	case "money":
+		amount, currency, _ := strings.Cut(norm, " ")
+		if f, ok := parseNumber(amount); ok {
+			return map[string]any{"amount": f, "currency": basic.NilIfBlank(currency)}, nil
+		}
+	case "enum":
+		return norm, nil
+	}
+	if s, ok := r["value"].(string); ok {
+		return s, nil
+	}
+	return norm, nil
+}
+
+// Known are the facts that hold about a thing now, a field per property of its class. Properties that can have
+// several values are lists.
+func (k *Knowledge) Known(ctx context.Context, id string) (map[string]any, error) {
+	o, err := k.onto(ctx)
+	if err != nil {
+		return nil, err
+	}
+	v, err := k.viewer(ctx, o)
+	if err != nil {
+		return nil, err
+	}
+	e, err := k.Entity(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if e == nil {
+		return nil, fault.Missing(id)
+	}
+	class, out := store.Str(e, "class_id"), map[string]any{}
+	for _, p := range o.Properties() {
+		if !o.IsA(class, p.Domain) {
+			continue
+		}
+		out[v.n.call(p.ID)] = nil
+		if p.Cardinality != "one" {
+			out[v.n.call(p.ID)] = []any{}
+		}
+	}
+	rows, err := k.current(ctx, expr.Eq("subject_id", e["id"]))
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range rows {
+		x, err := v.value(ctx, r)
+		if err != nil {
+			return nil, err
+		}
+		name := v.n.call(store.Str(r, "property_id"))
+		if list, many := out[name].([]any); many {
+			out[name] = append(list, x)
+		} else {
+			out[name] = x
+		}
+	}
+	return out, nil
+}
+
+// current lists the facts that hold today.
+func (k *Knowledge) current(ctx context.Context, where expr.Expr) ([]store.Row, error) {
+	rows, err := k.rows(ctx, Assertions, expr.And(where, expr.Eq("status", "committed")))
+	if err != nil {
+		return nil, err
+	}
+	today := bitemporal.Today()
+	return slices.DeleteFunc(rows, func(r store.Row) bool {
+		return !believed(r) || !bitemporal.Contains(store.Str(r, "valid_from"), store.Str(r, "valid_to"), today)
+	}), nil
+}
+
+// Pointing lists the things whose facts lead to a thing now, by one property or by any.
+func (k *Knowledge) Pointing(ctx context.Context, id, property string) ([]any, error) {
+	o, err := k.onto(ctx)
+	if err != nil {
+		return nil, err
+	}
+	v, err := k.viewer(ctx, o)
+	if err != nil {
+		return nil, err
+	}
+	where := expr.Eq("object_id", id)
+	if property != "" {
+		where = expr.And(where, expr.Eq("property_id", v.n.find(property)))
+	}
+	rows, err := k.current(ctx, where)
+	if err != nil {
+		return nil, err
+	}
+	out, seen := []any{}, map[string]bool{}
+	for _, r := range rows {
+		sid := store.Str(r, "subject_id")
+		if seen[sid] {
+			continue
+		}
+		seen[sid] = true
+		t, err := v.thing(ctx, sid)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, t)
 	}
 	return out, nil
 }

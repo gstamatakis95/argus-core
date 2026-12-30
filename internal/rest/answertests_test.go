@@ -10,7 +10,7 @@ import (
 
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/answertests/v1"
 	askv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/ask/v1"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/answertests"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/answers/answertests"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"

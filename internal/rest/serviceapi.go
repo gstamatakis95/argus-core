@@ -8,15 +8,14 @@ import (
 	"slices"
 	"sort"
 
-	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
-
-	"github.com/gstamatakis95/argus-knowledge-base/internal/ingest"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/documents/ingest"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/review"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/review"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/ontology/registry"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 )
 
 // serviceRoutes registers the routes.
@@ -129,7 +128,7 @@ func (w *wb) describeRow(it, fact store.Row) error {
 	payload := store.Map(it, "payload")
 	switch kind {
 	case "retype":
-		it["entity"], it["suggested_class"] = nil, w.className(loose.String(payload["suggested"]))
+		it["entity"], it["suggested_class"] = nil, w.className(basic.String(payload["suggested"]))
 		if e := w.c.Resolve(target); e != nil {
 			it["entity"] = map[string]any{"name": e["name"], "class": w.className(store.Str(e, "class_id"))}
 		}

@@ -6,10 +6,10 @@ package rest
 import (
 	"context"
 
-	"github.com/gstamatakis95/argus-knowledge-base/internal/algo"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/extraction"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/algo"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/extraction"
 )
 
 // discoveryView is what the overview shows of discovery: the method the next run uses, those there are, the standard

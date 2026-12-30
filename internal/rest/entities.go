@@ -11,17 +11,14 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/answers/search"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/factview"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/ontoview"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/review"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/search"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/review"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 )
 
@@ -113,15 +110,15 @@ type entityFacets struct {
 // listedEntity is an entity in a list, with how many live facts and documents name it. About says what one with a
 // number for a name is about.
 type listedEntity struct {
-	factview.Entity
+	knowledge.EntityView
 	Aliases   []string   `json:"aliases"`
 	Status    string     `json:"status"`
 	Review    string     `json:"review"`
 	Locked    bool       `json:"locked"`
-	Origin    loose.Text `json:"origin"`
+	Origin    basic.Text `json:"origin"`
 	Facts     int        `json:"facts"`
 	Documents int        `json:"documents"`
-	CreatedAt loose.Text `json:"created_at"`
+	CreatedAt basic.Text `json:"created_at"`
 	About     string     `json:"about,omitempty"`
 }
 
@@ -147,10 +144,10 @@ func (w *wb) entities(q entityQuery) (*entityListPage, error) {
 		}
 		if inClass && inReview {
 			id := store.Str(e, "id")
-			found = append(found, listedEntity{Entity: *w.c.Entity(e), Aliases: aliases(e),
+			found = append(found, listedEntity{EntityView: *w.c.Entity(e), Aliases: aliases(e),
 				Status: store.Str(e, "status"), Review: tag, Locked: store.Bool(e, "locked"),
-				Origin: loose.Text(store.Str(e, "origin")), Facts: nfacts[id], Documents: len(ndocs[id]),
-				CreatedAt: loose.Text(store.Str(e, "created_at"))})
+				Origin: basic.Text(store.Str(e, "origin")), Facts: nfacts[id], Documents: len(ndocs[id]),
+				CreatedAt: basic.Text(store.Str(e, "created_at"))})
 		}
 	}
 	sortEntities(found, q.sort)
@@ -264,12 +261,12 @@ func (w *wb) mergedFrom(id string) []map[string]any {
 }
 
 // entityFacts are an entity's facts, live first, by property and start.
-func (w *wb) entityFacts(rows []store.Row) ([]factview.Cited, error) {
+func (w *wb) entityFacts(rows []store.Row) ([]knowledge.Cited, error) {
 	facts, err := w.cited(rows)
 	if err != nil {
 		return nil, err
 	}
-	slices.SortStableFunc(facts, func(a, b factview.Cited) int {
+	slices.SortStableFunc(facts, func(a, b knowledge.Cited) int {
 		if a.Live() != b.Live() {
 			return map[bool]int{true: -1, false: 1}[a.Live()]
 		}
@@ -373,7 +370,7 @@ func (w *wb) entityHistory(id string, facts []store.Row) ([]map[string]any, erro
 	out := []map[string]any{}
 	for _, r := range rows {
 		op := store.Map(r, "op")
-		human := store.Str(r, "author_kind") == "human" && ids[loose.String(op["id"])]
+		human := store.Str(r, "author_kind") == "human" && ids[basic.String(op["id"])]
 		if !touches(op, id, "id", "target", "source") && !human {
 			continue
 		}
@@ -561,7 +558,7 @@ func (g *API) addEntity(c *call) (any, error) {
 	if _, ok := w.o.Classes[body.ClassID]; !ok || name == "" {
 		return nil, status(400, "a name and an existing class are required")
 	}
-	if err := cmp.Or(knowledge.CheckClass(ontoview.View{O: w.o}, body.ClassID),
+	if err := cmp.Or(knowledge.CheckClass(knowledge.OntologyView{O: w.o}, body.ClassID),
 		knowledge.CheckNames(append([]string{name}, body.Aliases...)...)); err != nil {
 		return nil, err
 	}

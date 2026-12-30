@@ -1,7 +1,10 @@
 // Tests of the UI style check: what it refuses, and what it leaves alone.
+
 package main
 
-import "testing"
+import (
+	"testing"
+)
 
 // TestFaults looks at one line at a time.
 func TestFaults(t *testing.T) {

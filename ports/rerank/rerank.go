@@ -1,5 +1,5 @@
 // Package rerank is the port of the last step of a search: what the search methods found, already joined into one list,
-// is put in a better order for the question. Core's own rerankers are in internal/search/rerank, and most of them need
+// is put in a better order for the question. Core's own rerankers are in internal/answers/search, and most of them need
 // no model. A host plugs in another one with server.Options.Reranker.
 package rerank
 

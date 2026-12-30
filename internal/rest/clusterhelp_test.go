@@ -10,7 +10,7 @@ import (
 	"time"
 
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/clusters/v1"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/clusters"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/documents/clusters"
 )
 
 // reports adds reports of failed sign-ins and backups, and returns the ids of each.

@@ -10,12 +10,12 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/factview"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/review"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/review"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/ontology/registry"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 )
 
@@ -73,7 +73,7 @@ func opsOf(v []any) []registry.Op {
 	out := []registry.Op{}
 	for _, x := range v {
 		if m, ok := x.(map[string]any); ok {
-			out = append(out, loose.Object(m))
+			out = append(out, basic.Object(m))
 		}
 	}
 	return out
@@ -116,8 +116,8 @@ func (w *wb) impactOf() (func(id string) map[string]any, error) {
 func (w *wb) newNames(ops []registry.Op) labeler {
 	names := map[string]string{}
 	for _, op := range ops {
-		if id := loose.String(op["id"]); id != "" {
-			names[id] = loose.String(op["label"])
+		if id := basic.String(op["id"]); id != "" {
+			names[id] = basic.String(op["label"])
 		}
 	}
 	return func(x any) string {
@@ -138,7 +138,7 @@ func (w *wb) preview(ops []registry.Op) (map[string]any, error) {
 	lab := w.newNames(ops)
 	lines := []any{}
 	for _, op := range ops {
-		_, err := sim.Apply(loose.Object(op), access.Hand(w.ctx))
+		_, err := sim.Apply(basic.Object(op), access.Hand(w.ctx))
 		if err != nil {
 			problems = append(problems, err.Error())
 		}
@@ -364,10 +364,10 @@ func (g *API) compare(c *call) (any, error) {
 		for _, x := range d[grp].([]any) {
 			m := x.(map[string]any)
 			m["kind"] = "property"
-			if _, ok := b.Classes[loose.String(m["id"])]; ok {
+			if _, ok := b.Classes[basic.String(m["id"])]; ok {
 				m["kind"] = "class"
 			}
-			imp := of(loose.String(m["id"]))
+			imp := of(basic.String(m["id"]))
 			m["impact"] = imp
 			if grp != "added" {
 				touched["entities"] += imp["entities"].(int)
@@ -469,10 +469,10 @@ type conflictCounts struct {
 
 // conflictGroup is facts that cannot all be true, and why.
 type conflictGroup struct {
-	Why      string            `json:"why"`
-	Subject  *factview.Entity  `json:"subject"`
-	Property factview.Property `json:"property"`
-	Facts    []factview.Cited  `json:"facts"`
+	Why      string                 `json:"why"`
+	Subject  *knowledge.EntityView  `json:"subject"`
+	Property knowledge.PropertyView `json:"property"`
+	Facts    []knowledge.Cited      `json:"facts"`
 }
 
 // conflictGroups shows each group of facts, the surest first.
@@ -483,7 +483,7 @@ func (w *wb) conflictGroups(groups [][]store.Row, why string) ([]conflictGroup, 
 		if err != nil {
 			return nil, err
 		}
-		slices.SortStableFunc(facts, func(a, b factview.Cited) int { return cmp.Compare(b.Confidence, a.Confidence) })
+		slices.SortStableFunc(facts, func(a, b knowledge.Cited) int { return cmp.Compare(b.Confidence, a.Confidence) })
 		out = append(out, conflictGroup{Why: why, Subject: facts[0].Subject, Property: facts[0].Property, Facts: facts})
 	}
 	return out, nil

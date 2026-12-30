@@ -2,7 +2,9 @@
 
 package labelling
 
-import "testing"
+import (
+	"testing"
+)
 
 // TestMatched pairs each topic with one group: a topic that is split off or left out does not count.
 func TestMatched(t *testing.T) {

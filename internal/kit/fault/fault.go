@@ -8,7 +8,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 )
 
 // The kinds, for errors.Is.
@@ -58,7 +58,7 @@ func Of(kind error, format string, args ...any) error {
 
 // Missing says that there is nothing with an id.
 func Missing(id string) error {
-	return &refusal{kind: ErrNotFound, msg: "not found: " + loose.Quote(id)}
+	return &refusal{kind: ErrNotFound, msg: "not found: " + basic.Quote(id)}
 }
 
 // NotFound says in words what does not exist.

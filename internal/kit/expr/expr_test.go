@@ -2,7 +2,9 @@
 
 package expr
 
-import "testing"
+import (
+	"testing"
+)
 
 // TestMatch checks a compound filter.
 func TestMatch(t *testing.T) {

@@ -9,14 +9,13 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
-
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/review"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/review"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/ontology/registry"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 )
 
 // registryRoutes registers the ontology and change set routes.
@@ -50,11 +49,11 @@ func (g *API) OntologyView(ctx context.Context, version string) (map[string]any,
 	if err != nil {
 		return nil, err
 	}
-	d := loose.Object(o.ToDict())
+	d := basic.Object(o.ToDict())
 	for _, k := range []string{"classes", "properties"} {
 		for _, el := range d[k].([]any) {
 			m := el.(map[string]any)
-			m["review"] = reviewOf(loose.String(m["id"]), loose.String(m["origin"]), tags)
+			m["review"] = reviewOf(basic.String(m["id"]), basic.String(m["origin"]), tags)
 		}
 	}
 	return d, nil

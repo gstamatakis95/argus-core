@@ -1,4 +1,4 @@
-// Package rest (internal/rest). What becomes of a taxonomy while its jobs and people work on it at the same time.
+// Rest (internal/rest). What becomes of a taxonomy while its jobs and people work on it at the same time.
 
 package rest
 
@@ -11,10 +11,10 @@ import (
 	"time"
 
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/taxonomies/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/documents/taxonomies"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/taxonomies"
 )
 
 // worked runs the queued jobs of taxonomies as a worker does, and says how many there were.

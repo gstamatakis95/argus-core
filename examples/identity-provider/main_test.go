@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"github.com/gstamatakis95/argus-knowledge-base/ports/identity"
-	"github.com/gstamatakis95/argus-knowledge-base/ports/identity/identitytest"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/porttest"
 	"github.com/gstamatakis95/argus-knowledge-base/server"
 )
 
@@ -23,7 +23,7 @@ func from(user, groups string) http.Header {
 
 // TestProxy runs the suite of the port against the example.
 func TestProxy(t *testing.T) {
-	identitytest.Run(t, identitytest.Case{Provider: proxy{secret: "s3"}, Known: from("ann", "ops,support"),
+	porttest.Identity(t, porttest.IdentityCase{Provider: proxy{secret: "s3"}, Known: from("ann", "ops,support"),
 		Want: identity.Login{Subject: "ann", Email: "ann@example.org", EmailVerified: true, Name: "ann",
 			Groups: []string{"ops", "support"}},
 		Wrong: map[string]http.Header{

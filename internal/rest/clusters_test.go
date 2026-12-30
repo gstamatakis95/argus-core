@@ -16,9 +16,9 @@ import (
 
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/clusters/v1"
 	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/clusters"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/documents/clusters"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/docs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/index"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
@@ -179,7 +179,7 @@ func TestPinnedClusters(t *testing.T) {
 
 // reader is an embedding model that knows two subjects. It fails when it is told to.
 type reader struct {
-	index.Embedder
+	docs.Embedder
 	broken bool
 	read   int
 }
@@ -209,7 +209,7 @@ func TestClustersByMeaning(t *testing.T) {
 	d, srv := serve(t)
 	l := client{t: t, d: d, srv: srv}
 	m := &reader{broken: true}
-	d.Clusters.Embedder = func(context.Context) (index.Embedder, error) { return m, nil }
+	d.Clusters.Embedder = func(context.Context) (docs.Embedder, error) { return m, nil }
 	for n := 1; n <= 5; n++ {
 		l.report("signin", n)
 		l.report("backup", 100+n)

@@ -34,8 +34,8 @@
 
 <h2 id="the-packages">The packages</h2>
 <picture><source media="(max-width: 1199px)" srcset="../diagrams/packages-phone.svg">
-<img src="../diagrams/packages.svg" alt="Four layers of packages. The binary and the library are on top, then HTTP, sample data and wiring, then the parts, then the tools"></picture>
-<p>A layer imports only what is below it, and the linter refuses the rest. A part reaches another part through its service, never through its tables. A host such as argus-platform uses <code>server</code>, <code>ports</code> and <code>workbench</code> and nothing else.</p>
+<img src="../diagrams/packages.svg" alt="Seven layers of packages. The binary and the library are on top, then what puts the parts together, then answers and automation, knowledge, ontology and documents, then people, namespaces and the LLM Gateway, and the tools at the bottom"></picture>
+<p>Each domain is a folder in <code>internal/</code>, with a README that says what its words mean and what it may import. A layer imports only what is below it, and the linter refuses the rest. A part reaches another part through its service, never through its tables. A host such as argus-platform uses <code>server</code>, <code>ports</code> and <code>workbench</code> and nothing else.</p>
 
 <h2 id="core-as-a-library">Core as a library</h2>
 <p><code>argus serve</code> is a thin wrapper. The package <code>server</code> is the real thing, and your own service can use it the same way.</p>

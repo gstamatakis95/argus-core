@@ -1,20 +1,50 @@
-// Tests of the rules: the six example rules read, checked, matched and run, and a run cut short at every step.
+// Tests of the durations.
 
 package flow
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jq"
 )
+
+// TestLongWaits: a wait of up to 100 years ends when it should, and a longer one is refused. It would overflow and end
+// at once, or end in a year that cannot be written down.
+func TestLongWaits(t *testing.T) {
+	now := time.Date(2026, 12, 27, 0, 0, 0, 0, time.UTC)
+	for _, v := range []any{"PT2562048H", "PT4000000000H", "P9000Y", "P1201M", "P99999999999999999999D", "P99Y400D",
+		map[string]any{"hours": 2562048}, map[string]any{"days": 40000}, map[string]any{"milliseconds": 1e300},
+		map[string]any{"days": 36525, "seconds": 1}} {
+		if d, err := spanOf(v); err == nil {
+			t.Errorf("%v from now ends at %s", v, d.after(now))
+		}
+	}
+	for want, vs := range map[string][]any{
+		`"2126-12-27T00:00:00Z"`:     {"P100Y", "P1200M"},
+		`"2126-12-28T00:00:00Z"`:     {"P36525D", "PT876600H", map[string]any{"hours": 876600}},
+		`"2026-12-28T01:00:00.007Z"`: {"P1DT1H0.007S", map[string]any{"days": 1, "hours": 1, "milliseconds": 7}},
+	} {
+		for _, v := range vs {
+			d, err := spanOf(v)
+			if err != nil {
+				t.Fatal(v, err)
+			}
+			if got, err := json.Marshal(d.after(now)); string(got) != want {
+				t.Errorf("%v ends at %s, %v, want %s", v, got, err, want)
+			}
+		}
+	}
+}
+
+// Tests of the rules: the six example rules read, checked, matched and run, and a run cut short at every step.
 
 // words is the ontology of the tests.
 type words struct{}
@@ -61,8 +91,8 @@ func (words) Above(class string) []string {
 }
 
 // result is a tool result of one type.
-func result(t *jq.Type) func(map[string]*jq.Type) *jq.Type {
-	return func(map[string]*jq.Type) *jq.Type { return t }
+func result(t *Type) func(map[string]*Type) *Type {
+	return func(map[string]*Type) *Type { return t }
 }
 
 // remote is the tool of another server in the tests.
@@ -70,21 +100,21 @@ var remote = RemoteTool("https://tickets.example.com/mcp", "create_ticket")
 
 // world is the ontology with the tools of the tests.
 func world() World {
-	text := jq.StringType
-	in := func(fields map[string]*jq.Type) *jq.Type { return jq.Record(fields) }
-	answer := jq.Record(map[string]*jq.Type{"summary": text, "unsure": jq.BoolType})
+	text := StringType
+	in := func(fields map[string]*Type) *Type { return Record(fields) }
+	answer := Record(map[string]*Type{"summary": text, "unsure": BoolType})
 	return World{Vocabulary: words{}, Tools: []Tool{
-		{Name: "log:1.0.0@default", Input: in(map[string]*jq.Type{"text": text}), Repeatable: true},
-		{Name: "slack-post:1.0.0@default", Input: in(map[string]*jq.Type{"channel": text, "text": text})},
-		{Name: "ask-model:1.0.0@default", Input: in(map[string]*jq.Type{"question": text}), Repeatable: true,
+		{Name: "log:1.0.0@default", Input: in(map[string]*Type{"text": text}), Repeatable: true},
+		{Name: "slack-post:1.0.0@default", Input: in(map[string]*Type{"channel": text, "text": text})},
+		{Name: "ask-model:1.0.0@default", Input: in(map[string]*Type{"question": text}), Repeatable: true,
 			Output: result(answer)},
-		{Name: "investigate:1.0.0@default", Input: in(map[string]*jq.Type{"question": text}), Repeatable: true,
+		{Name: "investigate:1.0.0@default", Input: in(map[string]*Type{"question": text}), Repeatable: true,
 			Output: result(answer)},
-		{Name: "graph-facts:1.0.0@default", Input: in(map[string]*jq.Type{"entity": text}), Repeatable: true,
-			Output: func(with map[string]*jq.Type) *jq.Type { return FactsType(words{}, with["entity"].Of) }},
+		{Name: "graph-facts:1.0.0@default", Input: in(map[string]*Type{"entity": text}), Repeatable: true,
+			Output: func(with map[string]*Type) *Type { return FactsType(words{}, with["entity"].Of) }},
 		{Name: "graph-incoming:1.0.0@default", Repeatable: true, Output: result(ThingsType(words{})),
-			Input: in(map[string]*jq.Type{"entity": text, "property": text.Optional()})},
-		{Name: remote, Input: in(map[string]*jq.Type{"title": text}), Output: result(jq.AnyType)},
+			Input: in(map[string]*Type{"entity": text, "property": text.Optional()})},
+		{Name: remote, Input: in(map[string]*Type{"title": text}), Output: result(AnyType)},
 	}}
 }
 
@@ -527,5 +557,263 @@ func BenchmarkMatch(b *testing.B) {
 		if hits, err := set.Match(context.Background(), c); err != nil || len(hits) != 10 {
 			b.Fatal(len(hits), err)
 		}
+	}
+}
+
+// Tests of forms: files that a form can show come back the same, and all others are left to the text.
+
+// TestFormFiles reads every example of this package and of the rules service as a form.
+func TestFormFiles(t *testing.T) {
+	files, _ := filepath.Glob("../../automation/rules/examples/*.yaml")
+	mine, _ := filepath.Glob("testdata/*.yaml")
+	shown := []string{}
+	for _, f := range slices.Concat(files, mine) {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		form := ReadForm(string(b))
+		if form == nil {
+			continue
+		}
+		shown = append(shown, filepath.Base(f))
+		again, err := WriteForm(*form)
+		if err != nil || !reflect.DeepEqual(ReadForm(again), form) {
+			t.Errorf("%s: %v\n%s", f, err, again)
+		}
+	}
+	if len(files) != 4 || !slices.Equal(shown[:4], []string{"1-ownership.yaml", "2-conflict.yaml", "3-contract.yaml",
+		"4-nobody.yaml"}) {
+		t.Errorf("the examples to start from do not all fit the form: %v", shown)
+	}
+}
+
+// TestWriteForm writes a form with everything in it, and the file is right.
+func TestWriteForm(t *testing.T) {
+	f := Form{Name: "new-owner", Title: "New owner: told", Kinds: []string{EntityAdded, Replaced, Added},
+		Class: "Service", When: " .subject.name != \"x\" ", Steps: []FormStep{{Name: "pause", Wait: "PT5M"},
+			{Name: "look", Tool: "ask-model:1.0.0@default", Keep: "look", With: map[string]any{"question": "Why?"}},
+			{Name: "ticket", Tool: RemoteTool("https://mcp.example.com/", "create"), If: ".look.unsure",
+				With: map[string]any{"title": "${ .subject.name }", "urgent": true, "level": 2}}}}
+	src, err := WriteForm(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"title: 'New owner: told'", "type: argus.(fact.added|fact.replaced|entity.added)",
+		"data: ${ .subject.name != \"x\" }", "endpoint: https://mcp.example.com", "if: ${ .look.unsure }",
+		"wait: PT5M", "level: 2", "urgent: true"} {
+		if !strings.Contains(src, want) {
+			t.Errorf("no %s in\n%s", want, src)
+		}
+	}
+	got := ReadForm(src)
+	if got == nil || got.Class != "Service" || !slices.Equal(got.Kinds, []string{Added, Replaced, EntityAdded}) ||
+		got.Steps[2].Tool != f.Steps[2].Tool || got.Steps[1].Keep != "look" || got.When != `.subject.name != "x"` {
+		t.Errorf("%+v", got)
+	}
+}
+
+// TestNoForm leaves files alone that say more than a form can show, or that are not right.
+func TestNoForm(t *testing.T) {
+	src := read(t, "1-ownership")
+	before, _, _ := strings.Cut(src, "do:")
+	for name, s := range map[string]string{
+		"a comment":       strings.Replace(src, "schedule:", "# why\nschedule:", 1),
+		"another step":    before + "do:\n  - a: { set: { x: 1 } }\n",
+		"a nested value":  before + "do:\n  - a: { call: 'log:1.0.0@default', with: { text: { a: 1 } } }\n",
+		"an own output":   before + "do:\n  - a: { call: 'log:1.0.0@default', output: { as: '${ .x }' } }\n",
+		"another way out": before + "do:\n  - a: { wait: PT5M, then: end }\n",
+		"a wait in parts": before + "do:\n  - a: { wait: { days: 1 } }\n",
+		"another input":   strings.Replace(src, ".[0] }", ".[0].subject }", 1),
+		"no YAML":         "do: [",
+	} {
+		if f := ReadForm(s); f != nil {
+			t.Errorf("%s: %+v", name, f)
+		}
+	}
+}
+
+// Tests of the checked jq: what it gives, the mistakes it finds and what it refuses.
+
+// jqThing is the type of an entity in the tests.
+func jqThing(class string) *Type {
+	return Record(map[string]*Type{"id": {Kind: String, Of: class}, "name": StringType,
+		"classes": List(OneOf("Person", "Service", "Team"))})
+}
+
+// change is the type of a change in the tests.
+func change() *Type {
+	return Record(map[string]*Type{"subject": jqThing("Service"), "seats": NumberType, "tier": OneOf("critical", "low"),
+		"note": StringType.Optional(), "before": Record(map[string]*Type{"value": jqThing("Person")}),
+		"tags": List(StringType), "ends": StringType})
+}
+
+// value is a change in the tests.
+var value = map[string]any{"subject": map[string]any{"id": "s1", "name": "Billing", "classes": []string{"Service"}},
+	"seats": int64(12), "tier": "critical", "note": nil, "tags": []string{"b", "a"}, "ends": "2026-12-31T00:00:00Z",
+	"before": map[string]any{"value": map[string]any{"id": "p1", "name": "George", "classes": []any{"Person"}}}}
+
+// now is the clock of the tests.
+var now = time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+
+// TestRun evaluates expressions that are right.
+func TestRun(t *testing.T) {
+	for src, want := range map[string]any{
+		`.subject.name`:                                                  "Billing",
+		`.seats < 20 * 0.8`:                                              true,
+		`.before.value.classes | index("Person")`:                        0,
+		`.before.value.classes | index("Team") == null`:                  true,
+		`"\(.subject.name) has \(.seats)"`:                               "Billing has 12",
+		`.note // "none"`:                                                "none",
+		`[(.ends | fromdateiso8601) - 7 * 86400 - now | floor, 0] | max`: 23.0 * 86400,
+		`{tier} + {n: 1}`:                                                map[string]any{"tier": "critical", "n": 1},
+		`$context.x + 1`:                                                 3,
+		`.tags | sort | join(", ")`:                                      "a, b",
+		`if .tier == "low" then 1 else 2 end`:                            2,
+		`.tags | map(select(. != "a"))`:                                  []any{"b"},
+		`.tags | any(startswith("a"))`:                                   true,
+		`.subject.name | test("^B")`:                                     true,
+		`.tags[0]`:                                                       "b",
+	} {
+		e, err := Compile(src, change(), Vars{"$context": Record(map[string]*Type{"x": NumberType})})
+		if err != nil {
+			t.Errorf("%s: %v", src, err)
+			continue
+		}
+		got, err := e.Run(context.Background(), value, map[string]any{"$context": map[string]any{"x": 2}}, now)
+		if err != nil || !reflect.DeepEqual(got, want) {
+			t.Errorf("%s = %v (%T) %v, want %v", src, got, got, err, want)
+		}
+	}
+}
+
+// TestJqMistakes refuses expressions with a mistake, and says what it is.
+func TestJqMistakes(t *testing.T) {
+	for src, want := range map[string]string{
+		`.subjct.name`:                           "did you mean .subject",
+		`.before.value.classes | index("Persn")`: `did you mean "Person"`,
+		`.tier == "critcal"`:                     `did you mean "critical"`,
+		`.tier == 3`:                             "never equal",
+		`.seats < "20"`:                          "cannot be compared",
+		`.note < "b"`:                            "may be missing",
+		`"note: \(.note)"`:                       "may be missing",
+		`"\(.subject)"`:                          "name one of its fields",
+		`.seats.name`:                            "cannot be read from a number",
+		`.tags | lengt`:                          "did you mean length",
+		`$contxt.x`:                              "did you mean $context",
+		`$context.y`:                             "there is no field .y",
+		`.subject.name | test("(")`:              "missing closing",
+		`.seats + "a"`:                           "cannot be added",
+		`.seats |`:                               "not a valid jq expression",
+		`.tags | map(.name)`:                     "cannot be read from a text",
+		`.seats, .tier`:                          "comma",
+	} {
+		refused(t, src, want)
+	}
+}
+
+// refused fails the test unless an expression is refused with a message.
+func refused(t *testing.T, src, want string) {
+	t.Helper()
+	_, err := Compile(src, change(), Vars{"$context": Record(map[string]*Type{"x": NumberType})})
+	if err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("%s: %v, want %q", src, err, want)
+	}
+}
+
+// TestLeftOut refuses what could run for long or read something else.
+func TestLeftOut(t *testing.T) {
+	for _, src := range []string{`def f: f; f`, `repeat(.)`, `[range(1000000000)]`, `env`, `$ENV`, `input`, `..`,
+		`recurse`, `reduce .tags[] as $x (0; . + 1)`, `foreach .tags[] as $x (0; . + 1)`, `.tags as $x | $x`,
+		`.seats = 1`,
+		`try error("x")`, `.subject?`, `label $f | break $f`, `@base64`, `until(false; .)`, `limit(3; .tags[])`,
+		`import "a" as a; .`, `.subject["na" + "me"]`, `getpath(["subject"])`, `error`, `halt`, `debug`, `now | . + `} {
+		refused(t, src, "")
+	}
+	refused(t, "."+strings.Repeat(" | [., .]", 13), "too many times")
+	refused(t, `.tags`+strings.Repeat(" | [.] | tostring", 20), "too many times")
+	refused(t, `[.tags[] | {a: ., b: "x"}`+strings.Repeat(` | {a: ., b: .a}`, 40)+`]`, "too many times")
+	refused(t, strings.Repeat(" ", 3000)+".", "characters long")
+}
+
+// TestTooBig refuses to run on more than an expression can handle, and to give back too much.
+func TestTooBig(t *testing.T) {
+	texts := func(n, size int) []any {
+		out := make([]any, n)
+		for i := range out {
+			out[i] = strings.Repeat("a", size)
+		}
+		return out
+	}
+	in := Record(map[string]*Type{"l": List(StringType), "s": StringType})
+	for _, c := range []struct {
+		src     string
+		n, size int
+		fits    bool
+	}{
+		{`.l | map(select(startswith("a"))) | length`, 1000, 100, true},
+		{`.l | map("\(.) \($context.s)") | length`, 100, 100, true},
+		{`.l | map("\(.) \($context.s)") | length`, 20000, 1000, false},
+		{`[.l[] | "\(.) \($context.s)"] | length`, 20000, 1000, false},
+		{`[.l[] + .l[]] | length`, 20, 10, true},
+		{`[.l[] + .l[]] | length`, 5000, 10, false},
+		{`["\(.l[])\(.l[])\(.l[])"] | length`, 300, 10, false},
+		{`. as $x | 1`, 1, 1, false},
+		{`.s | split("") | map($context.s) | join("") | length`, 1, 50000, false},
+		{`.l | join($context.s) | length`, 20000, 1000, false},
+		{`{a: .l, b: .l}`, 600, 1000, false},
+	} {
+		v := map[string]any{"l": texts(c.n, c.size), "s": strings.Repeat("b", c.size)}
+		e, err := Compile(c.src, in, Vars{"$context": in})
+		if err == nil {
+			_, err = e.Run(t.Context(), v, map[string]any{"$context": v}, time.Now())
+		}
+		if (err == nil) != c.fits {
+			t.Errorf("%s on %d texts: %v", c.src, c.n, err)
+		}
+	}
+}
+
+// TestManyPairs: contains, index and minus on two long lists are refused at once, since the interpreter compares all
+// their pairs without a look at the time limit. On short lists they work.
+func TestManyPairs(t *testing.T) {
+	for _, src := range []string{`(.a - .b) == null`, `.a | contains($context.b)`, `(.a | index($context.b)) == null`,
+		`.t | split("") | contains(.)`, `[.a] | map(contains($context.b))`, `{x: (.a - .b)} | .x`} {
+		for n, fits := range map[int]bool{10: true, 50000: false} {
+			in := map[string]any{"t": strings.Repeat("ab", n), "a": make([]any, n), "b": make([]any, n)}
+			for i := range n {
+				in["a"].([]any)[i], in["b"].([]any)[i] = i, i+1
+			}
+			e, err := Compile(src, AnyType, Vars{"$context": AnyType})
+			if err != nil {
+				t.Fatalf("%s: %v", src, err)
+			}
+			start := time.Now()
+			_, err = e.Run(t.Context(), in, map[string]any{"$context": in}, start)
+			if (err == nil) != fits || time.Since(start) > time.Second {
+				t.Errorf("%s on %d items: %v after %s", src, n, err, time.Since(start))
+			}
+		}
+	}
+	e, err := Compile(`.t | contains($context.t)`, AnyType, Vars{"$context": AnyType})
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := map[string]any{"t": strings.Repeat("a", 1<<20)}
+	if v, err := e.Run(t.Context(), in, map[string]any{"$context": in}, time.Now()); v != true {
+		t.Errorf("a long text in a text: %v, %v", v, err)
+	}
+}
+
+// TestUnion joins what is known on two paths.
+func TestUnion(t *testing.T) {
+	u := Union(Record(map[string]*Type{"a": NumberType, "b": OneOf("x")}),
+		Record(map[string]*Type{"a": NumberType, "b": OneOf("y"), "c": StringType}))
+	want := Record(map[string]*Type{"a": NumberType, "b": OneOf("x", "y"), "c": StringType.Optional()})
+	if !u.Equal(want) {
+		t.Errorf("%+v", u)
+	}
+	if Union(NumberType, StringType).Kind != Any || !Union(NullType, NumberType).Maybe {
+		t.Error("kinds")
 	}
 }

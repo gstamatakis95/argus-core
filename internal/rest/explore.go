@@ -7,18 +7,17 @@ import (
 	"context"
 	"sort"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/answers/search"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/core"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/extraction"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/ingest"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/documents/ingest"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/factview"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/review"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/search"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/extraction"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/review"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/ontology/registry"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
 )
 
@@ -109,7 +108,7 @@ func (w *wb) docs() (map[string]store.Row, error) {
 func (w *wb) label(x any) string {
 	s, ok := x.(string)
 	if !ok {
-		return loose.Show(x)
+		return basic.Show(x)
 	}
 	if el := w.o.Get(s); el != nil {
 		return elementLabel(el)
@@ -140,8 +139,8 @@ func (w *wb) className(id string) any {
 }
 
 // cited shows fact rows with their first passages, in the order given.
-func (w *wb) cited(rows []store.Row) ([]factview.Cited, error) {
-	facts := make([]factview.Fact, len(rows))
+func (w *wb) cited(rows []store.Row) ([]knowledge.Cited, error) {
+	facts := make([]knowledge.FactView, len(rows))
 	for i, a := range rows {
 		facts[i] = w.c.Fact(a)
 	}
@@ -229,7 +228,7 @@ func strList(v any) []string {
 	switch x := v.(type) {
 	case []any:
 		for _, s := range x {
-			out = append(out, loose.Show(s))
+			out = append(out, basic.Show(s))
 		}
 	case []string:
 		out = append(out, x...)

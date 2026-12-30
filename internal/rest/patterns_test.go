@@ -16,7 +16,7 @@ import (
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/clusters/v1"
 	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
 	recordsv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/records/v1"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/clusters"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/documents/clusters"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 )
 

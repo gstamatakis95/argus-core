@@ -17,23 +17,20 @@ import (
 	"strings"
 	"testing"
 
-	settingsv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/settings/v1"
-
+	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
-	"connectrpc.com/connect"
-
 	accessv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/access/v1"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/access/guard"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/access/service"
+	settingsv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/settings/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/core"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/review"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/review"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/ontology/registry"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/people"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 )
 
@@ -46,18 +43,18 @@ func guarded(d *core.Domains) (*API, http.Handler) {
 		t := h.Get("Authorization")
 		return t == "" || t == "Bearer "+secret
 	}
-	who := &guard.Guard{Access: d.Access}
+	who := &people.Guard{Access: d.Access}
 	g := New(d, Options{Guard: who})
 	d.Views = g.Tools()
 	return g, who.Wrap(g)
 }
 
 // staff are the people of the tests, with the roles the demo has.
-var staff = []service.Invented{{Name: "Ada", Role: "admin"}, {Name: "Stu", Role: "steward"},
+var staff = []people.Invented{{Name: "Ada", Role: "admin"}, {Name: "Stu", Role: "steward"},
 	{Name: "Ann", Role: "curator"}, {Name: "Vera", Role: "viewer"}}
 
 // team puts an admin, a steward, a curator and a viewer on the team, besides anybody else.
-func (l client) team(more ...service.Invented) {
+func (l client) team(more ...people.Invented) {
 	l.t.Helper()
 	err := l.d.Access.Invent(l.t.Context(), scope.DefaultTenant, scope.DefaultNamespace, append(more, staff...))
 	if err != nil {
@@ -69,7 +66,7 @@ func (l client) team(more ...service.Invented) {
 func (l client) token(name string) string {
 	l.t.Helper()
 	team, err := l.d.Access.Team(l.t.Context(), scope.DefaultTenant, scope.DefaultNamespace)
-	i := slices.IndexFunc(team, func(m service.Teammate) bool { return m.Name == name })
+	i := slices.IndexFunc(team, func(m people.Teammate) bool { return m.Name == name })
 	if err != nil || i < 0 {
 		l.t.Fatalf("%s is not on the team: %v", name, err)
 	}
@@ -266,7 +263,7 @@ func (l client) names() map[string]bool {
 	for _, r := range rows {
 		data := store.Map(r, "data")
 		for _, v := range []any{r["author"], data["by"], data["created_by"], data["author"]} {
-			out[loose.String(v)] = true
+			out[basic.String(v)] = true
 		}
 	}
 	return out
@@ -317,7 +314,7 @@ func TestUploadsStayAsTheyWereSent(t *testing.T) {
 	l.want(code == 202 && out["size"] == float64(len(file)), "%d %v", code, out)
 	for _, day := range []string{"2026-02-30", "2025-02-29", "2026-13-01", "yesterday"} {
 		code, out = l.upload("Ann", "name=a.txt&modified="+day, "text/plain", strings.NewReader("words "+day))
-		l.want(code == 400 && strings.Contains(loose.String(out["detail"]), "calendar"), "%s: %d %v", day, code, out)
+		l.want(code == 400 && strings.Contains(basic.String(out["detail"]), "calendar"), "%s: %d %v", day, code, out)
 	}
 	code, out = l.upload("Ann", "name=a.txt", "text/plain", strings.NewReader("some words"))
 	l.want(code == 202, "without a day: %d %v", code, out)
@@ -394,7 +391,7 @@ func TestARequestDoesNotRaiseTheLimit(t *testing.T) {
 func TestANameWithAPlus(t *testing.T) {
 	d, srv := serve(t)
 	l := client{t: t, d: d, srv: srv}
-	l.team(service.Invented{Name: "A+B 100%", Role: "viewer"}, service.Invented{Name: "C+D", Role: "curator"})
+	l.team(people.Invented{Name: "A+B 100%", Role: "viewer"}, people.Invented{Name: "C+D", Role: "curator"})
 	code, out := l.as("A+B 100%", "POST", "/ui/team/alerts/scan?today=2099-01-01", "")
 	l.want(code == 403, "a viewer moved the clock: %d %v", code, out)
 	for i, who := range []string{"C+D", "E+F %2B"} {

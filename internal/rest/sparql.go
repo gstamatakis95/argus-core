@@ -6,10 +6,9 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
-
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rdf/sparql"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rdf"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 )
 
 // routeRows is how many rows of an answer the route returns.
@@ -34,7 +33,7 @@ func (g *API) sparqlRoute(c *call) (any, error) {
 	}
 	a, err := g.d.SPARQL(c.ctx, *in.Query, in.History)
 	if errors.Is(err, fault.ErrInvalid) {
-		return nil, status(http.StatusBadRequest, "%s", sparql.Message(err, 400))
+		return nil, status(http.StatusBadRequest, "%s", rdf.QueryMessage(err, 400))
 	}
 	if err != nil {
 		return nil, err
@@ -43,7 +42,7 @@ func (g *API) sparqlRoute(c *call) (any, error) {
 }
 
 // answerJSON is an answer as callers read it, with at most limit rows.
-func answerJSON(a *sparql.Answer, limit int) map[string]any {
+func answerJSON(a *rdf.Answer, limit int) map[string]any {
 	if a.Ask {
 		return map[string]any{"ask": a.Yes}
 	}

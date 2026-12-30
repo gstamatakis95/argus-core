@@ -3,6 +3,8 @@
 package main
 
 import (
+	"go/parser"
+	"go/token"
 	"os"
 	"path/filepath"
 	"strings"
@@ -91,5 +93,95 @@ func TestTelemetry(t *testing.T) {
 		if !strings.Contains(got[i], want[i]) {
 			t.Errorf("problem %d is %q, want %q", i, got[i], want[i])
 		}
+	}
+}
+
+// Tests of the rule against LISTEN/NOTIFY and triggers.
+
+// TestCheckPostgres finds every way to use a forbidden feature and passes what only looks like one.
+func TestCheckPostgres(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "x.sql")
+	for line, want := range map[string]int{
+		"SELECT pg_notify('c', 'x');":                        1,
+		"LISTEN jobs;":                                       1,
+		"listen jobs;":                                       1,
+		"NOTIFY jobs, 'x';":                                  1,
+		`conn.Exec(ctx, "LISTEN "+channel)`:                  1,
+		"conn.WaitForNotification(ctx)":                      1,
+		"CREATE TRIGGER t AFTER INSERT ON jobs":              1,
+		"create or replace constraint trigger t":             1,
+		"CREATE EVENT TRIGGER t":                             1,
+		"CREATE FUNCTION f() RETURNS trigger":                1,
+		"DROP TRIGGER IF EXISTS t ON jobs;":                  0,
+		"-- LISTEN/NOTIFY is forbidden":                      0,
+		"address to listen on":                               0,
+		`net.Listen("tcp", addr)`:                            0,
+		"signal.NotifyContext(ctx)":                          0,
+		"The cron trigger creates a run":                     0,
+		"CREATE FUNCTION f() RETURNS void LANGUAGE plpgsql;": 0,
+	} {
+		if err := os.WriteFile(path, []byte(line+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got := checkPostgres(path); len(got) != want {
+			t.Errorf("%q: %v, want %d problems", line, got, want)
+		}
+	}
+}
+
+// Tests of the check of refusals.
+
+// TestRefusals looks for codes in a domain, in a package that may have them, and in a tree without kinds.
+func TestRefusals(t *testing.T) {
+	src := "package x\n\nvar err = connect.NewError(connect.CodeNotFound, nil)\n"
+	for _, c := range []struct {
+		path     string
+		hasKinds bool
+		want     int
+	}{{"internal/knowledge/review/x.go", true, 1}, {"./internal/knowledge/review/x.go", true, 1},
+		{"internal/kit/rpc/x.go", true, 0},
+		{"internal/knowledge/review/x_test.go", true, 0}, {"internal/app/x.go", false, 0}, {"server/x.go", true, 0}} {
+		fset := token.NewFileSet()
+		f, err := parser.ParseFile(fset, c.path, src, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := checkRefusals(c.path, fset, f, c.hasKinds); len(got) != c.want {
+			t.Errorf("%s: %v", c.path, got)
+		}
+	}
+}
+
+// TestLayout looks at a tree with a README that names one of two packages, and with a short file beside a long one.
+func TestLayout(t *testing.T) {
+	root := t.TempDir()
+	put := func(name, text string) {
+		t.Helper()
+		at := filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(at), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(at, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	long := "package a\n" + strings.Repeat("\n", shortFile)
+	put("internal/kit/README.md", "`kit/fault`")
+	put("internal/kit/fault/fault.go", "package fault\n")
+	put("internal/a/README.md", "`a`")
+	put("internal/a/a.go", long)
+	put("internal/a/b.go", "package a\n")
+	put("internal/a/a_test.go", "package a_test\n")
+	put("internal/a/a_inside_test.go", "package a\n")
+	put("internal/a/below/below.go", "package below\n")
+	put("internal/b/b.go", "package b\n")
+	got := strings.Join(checkLayout(root), "\n")
+	for _, want := range []string{"name the package `a/below`", "b.go: 1 lines are too few", "in a README what it is"} {
+		if strings.Count(got, want) != 1 {
+			t.Errorf("%q is not there once:\n%s", want, got)
+		}
+	}
+	if n := strings.Count(got, "\n") + 1; n != 3 {
+		t.Errorf("%d problems:\n%s", n, got)
 	}
 }

@@ -57,7 +57,7 @@ sast:
       rule-configs:
         # A read timeout would cut long uploads and streams. The header timeout is set.
         http-support-timeout:
-          ignore-paths: ["internal/kit/rpc/server.go"]
+          ignore-paths: ["internal/kit/rpc/rpc.go"]
   global-config:
     ignore-paths:
       - "data/**"

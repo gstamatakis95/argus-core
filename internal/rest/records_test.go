@@ -18,16 +18,16 @@ import (
 
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/records/v1"
 	settingsv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/settings/v1"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/ingest"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/core"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/documents/ingest"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/documents/records"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/load"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/records"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
-	"github.com/gstamatakis95/argus-knowledge-base/ports/entries"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/ontology/registry"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
 )
 
 // recorded calls RecordsService, reads the answer into out and returns the status.
@@ -353,14 +353,14 @@ func TestAKindWaitsForAPerson(t *testing.T) {
 }
 
 // told is a source of entries with fields.
-type told []entries.Entry
+type told []documents.Entry
 
 // Name is the name of the source.
 func (told) Name() string { return "sensors" }
 
 // Entries hands them out.
-func (s told) Entries(context.Context, string) iter.Seq2[entries.Entry, error] {
-	return func(yield func(entries.Entry, error) bool) {
+func (s told) Entries(context.Context, string) iter.Seq2[documents.Entry, error] {
+	return func(yield func(documents.Entry, error) bool) {
 		for _, e := range s {
 			if !yield(e, nil) {
 				return
@@ -375,12 +375,12 @@ func TestLoadedEntriesWithData(t *testing.T) {
 	l := client{t: t, d: d, srv: srv}
 	src := told{{ID: "note", Text: "Nothing happened."}}
 	for n := range 5 {
-		src = append(src, entries.Entry{ID: fmt.Sprintf("S-%d", n), HappenedAt: fmt.Sprintf("2026-12-0%d", n+1),
+		src = append(src, documents.Entry{ID: fmt.Sprintf("S-%d", n), HappenedAt: fmt.Sprintf("2026-12-0%d", n+1),
 			Text: "The night shift looked at the sensor and found nothing that would explain the evening reading.",
 			Data: map[string]any{"device_id": fmt.Sprintf("dev-%d", n%2), "status": []string{"ok", "down"}[n%2]}})
 	}
 	ctx := scope.With(t.Context(), scope.Default)
-	got, err := load.Run(ctx, d, src, load.Options{StoreOnly: true})
+	got, err := core.LoadEntries(ctx, d, src, core.LoadOptions{StoreOnly: true})
 	l.want(err == nil && got.Refused == 0, "loaded %+v, %v", got, err)
 	found := l.find(`{"field":"device_id","values":["dev-1"]}`)
 	l.want(found.Total == 2 && found.Records[0].Date[:10] == "2026-12-04", "found %v", found)

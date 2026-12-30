@@ -215,7 +215,8 @@ func TestOnlyThisPackageReadsTheEnvironment(t *testing.T) {
 	for _, dir := range []string{"cmd", "internal", "ports", "server", "workbench"} {
 		err := filepath.WalkDir(filepath.Join(root, dir), func(p string, d os.DirEntry, err error) error {
 			test := strings.HasSuffix(p, "_test.go") || strings.Contains(p, "test"+string(os.PathSeparator))
-			if err != nil || d.IsDir() || !strings.HasSuffix(p, ".go") || test || filepath.Base(p) == "env.go" {
+			if err != nil || d.IsDir() || !strings.HasSuffix(p, ".go") || test ||
+				strings.HasSuffix(p, filepath.Join("kit", "config", "config.go")) {
 				return err
 			}
 			src, err := os.ReadFile(p)

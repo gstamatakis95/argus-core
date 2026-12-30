@@ -4,7 +4,7 @@
 package rest
 
 import (
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 )
 
@@ -53,5 +53,5 @@ func (g *API) decideSuggestion(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"status": status, "fact_id": loose.OrNil(fact)}, nil
+	return map[string]any{"status": status, "fact_id": basic.OrNil(fact)}, nil
 }

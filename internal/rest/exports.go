@@ -14,7 +14,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 )
 
 // exportList answers GET /ui/team/export/{what}.
@@ -103,7 +103,7 @@ func csvCell(v any) string {
 		}
 		return s
 	}
-	return loose.Show(v)
+	return basic.Show(v)
 }
 
 // jsonLines writes one JSON object per row.

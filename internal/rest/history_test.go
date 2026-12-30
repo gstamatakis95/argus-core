@@ -8,7 +8,7 @@ import (
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/ontology/registry"
 )
 
 // history walks the history a page at a time and lists the rows it counts and shows.

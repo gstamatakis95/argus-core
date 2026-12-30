@@ -7,11 +7,10 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
-
+	"github.com/gstamatakis95/argus-knowledge-base/internal/automation/rules"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/flow"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/rules"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 )
 
 // automationRoutes registers the routes.

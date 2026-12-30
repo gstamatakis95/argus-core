@@ -8,8 +8,8 @@ import (
 	"context"
 	"slices"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
 
@@ -97,7 +97,7 @@ func (g *API) planeSources(ctx context.Context, s *store.Store, facts []string) 
 	}
 	var ids []string
 	for _, v := range vs {
-		if id := loose.String(store.Map(v, "data")["doc_id"]); id != "" {
+		if id := basic.String(store.Map(v, "data")["doc_id"]); id != "" {
 			ids = append(ids, id)
 		}
 	}
@@ -109,7 +109,7 @@ func (g *API) planeSources(ctx context.Context, s *store.Store, facts []string) 
 	for _, v := range vs {
 		d := store.Map(v, "data")
 		var title any
-		if doc, ok := docs[loose.String(d["doc_id"])]; ok {
+		if doc, ok := docs[basic.String(d["doc_id"])]; ok {
 			title = doc.Title
 		}
 		out = append(out, map[string]any{"id": v["id"], "fact_id": d["target_id"], "doc_id": d["doc_id"],

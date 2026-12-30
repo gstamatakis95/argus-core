@@ -91,7 +91,7 @@ dashboards: ## Grafana with the dashboards on http://localhost:3000, then: make 
 demo: $(SERVES) ## The workbench with the sample corpus on http://localhost:8080, gone when it stops
 	ARGUS_DATABASE_URL="$(DB)" go run ./cmd/argus demo $(if $(PG),--set "search_url=$(OS_URL)") $(ARGS)
 
-test: $(SERVES) ## Every Go test (ARGS="-short" skips the long ones, P=./internal/review for one package)
+test: $(SERVES) ## Every Go test (ARGS="-short" skips the long ones, P=./internal/knowledge/review for one package)
 	ARGUS_TEST_DATABASE_URL="$(if $(PG),$(DB))" ARGUS_TEST_OS_URL="$(if $(PG),$(OS_URL))" go test $(ARGS) $(or $(P),./...)
 
 race: $(SERVES) ## Every Go test with the race detector

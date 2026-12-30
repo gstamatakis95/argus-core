@@ -9,7 +9,7 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/gstamatakis95/argus-knowledge-base/internal/ingest"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/documents/ingest"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 )

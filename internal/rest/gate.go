@@ -1,4 +1,4 @@
-// What happens around every route: who asks and whether they may (internal/access/guard), a refusal of a write over
+// What happens around every route: who asks and whether they may (internal/people), a refusal of a write over
 // something another person changed since the caller last loaded it (unless forced), and afterwards a word to the owner
 // and the assignee of what changed. The body is only looked at, in the types the routes read it into, and never
 // rewritten. call.decode puts the member's name on the write.
@@ -17,16 +17,15 @@ import (
 
 	"connectrpc.com/connect"
 
-	"github.com/gstamatakis95/argus-knowledge-base/internal/alerts"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/automation/alerts"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/review"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/ontology/registry"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/operations"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/review"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 )
 
@@ -35,7 +34,7 @@ var idSeg = regexp.MustCompile(`^[a-z]{3}_[0-9a-f]{16}$`)
 
 // ownPaths start the paths of what belongs to one person: their alerts, watches and preferences, and the bell with the
 // notifications that alerts send. Whoever signed in reaches their own and nobody else's. The contract's calls have the
-// same rule (internal/alerts/caller.go).
+// same rule (internal/automation/alerts/alerts.go).
 var ownPaths = []string{"/ui/team/alerts", "/ui/team/inbox", "/ui/team/notifications", "/ui/team/pulse"}
 
 // enter lets a request in: who makes it, whether they have the right the route names in the namespace they chose, the
@@ -146,7 +145,7 @@ func (g *API) refuseStale(c *call, wr *write) (bool, error) {
 	if err != nil || clash == nil {
 		return false, err
 	}
-	writeJSON(c.w, http.StatusConflict, map[string]any{"detail": loose.String(clash["by"]) +
+	writeJSON(c.w, http.StatusConflict, map[string]any{"detail": basic.String(clash["by"]) +
 		" changed this while you had it open.", "conflict": clash})
 	return true, nil
 }

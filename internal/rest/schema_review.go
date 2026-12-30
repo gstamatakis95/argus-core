@@ -5,7 +5,7 @@ package rest
 import (
 	"net/http"
 
-	"github.com/gstamatakis95/argus-knowledge-base/internal/review"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/review"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 )
 
