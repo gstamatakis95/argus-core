@@ -3477,8 +3477,8 @@ func recordChangePhone(p *phone) {
 	p.Box(draw.Plain, recordSame)
 }
 
-// The diagrams of docs/pages/entities-and-facts.html: how a name with a number or a code becomes one of many things of a class,
-// and how many of them are shown.
+// The diagrams of docs/pages/entities-and-facts.html: how a name with a number or a code
+// becomes one of many things of a class, and how many of them are shown.
 
 // refKinds sets what a source says beside what the graph makes of it.
 func refKinds() *canvas {
