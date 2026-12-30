@@ -11,10 +11,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gstamatakis95/argus-knowledge-base/internal/access/service"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/alerts"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/automation/alerts"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/people"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 )
 
@@ -84,7 +84,7 @@ func (l client) reachesOwn(token, entity string) {
 			if strings.Contains(r[1], "{A}") {
 				continue
 			}
-			fill := strings.NewReplacer("{E}", entity, "{W}", loose.String(w["id"]))
+			fill := strings.NewReplacer("{E}", entity, "{W}", basic.String(w["id"]))
 			code, out := l.signed(token, name, r[0], fill.Replace(r[1]), fill.Replace(r[2]))
 			l.want(code/100 == 2, "%s %s as %q: %d %v", r[0], r[1], name, code, out)
 		}
@@ -100,7 +100,7 @@ func (l client) crew() (map[string]string, string, string) {
 		tokens[m.Name] = l.token(m.Name)
 	}
 	items := l.obj("GET", "/ui/entities", nil, nil)["items"].([]any)
-	entity := loose.String(items[0].(map[string]any)["id"])
+	entity := basic.String(items[0].(map[string]any)["id"])
 	w, err := l.d.Alerts.Watch(l.t.Context(), "Vera", alerts.WatchIn{Kind: "entity", ID: entity})
 	if err != nil {
 		l.t.Fatal(err)
@@ -150,7 +150,7 @@ func TestAPersonOfAnotherWorkspace(t *testing.T) {
 		t.Fatal(err)
 	}
 	req.Header.Set("Authorization", "Bearer "+l.token("Vera"))
-	req.Header.Set(service.WebTenantHeader, "other")
+	req.Header.Set(people.WebTenantHeader, "other")
 	code, out := l.answer(req)
 	l.want(code == http.StatusForbidden, "%d %v", code, out)
 }
@@ -160,8 +160,8 @@ func TestAPersonOfAnotherWorkspace(t *testing.T) {
 func TestNamesThatDifferByADot(t *testing.T) {
 	d, srv := serve(t)
 	l := client{t: t, d: d, srv: srv}
-	l.team(service.Invented{Name: "Ilker", Role: "curator"}, service.Invented{Name: "\u0130lker", Role: "curator"},
-		service.Invented{Name: " ILKER ", Role: "admin"})
+	l.team(people.Invented{Name: "Ilker", Role: "curator"}, people.Invented{Name: "\u0130lker", Role: "curator"},
+		people.Invented{Name: " ILKER ", Role: "admin"})
 	tokens := map[string]string{"Ilker": l.token("Ilker"), "\u0130lker": l.token("\u0130lker")}
 	days := map[string]float64{"Ilker": 11, "\u0130lker": 12}
 	for name, n := range days {
@@ -217,7 +217,7 @@ func TestOnlyAScreenIsAPlaceToBe(t *testing.T) {
 	}
 	_, out := l.as("Ann", "POST", "/ui/team/pulse", `{"route": "#/facts"}`)
 	for _, p := range out["here"].([]any) {
-		route := loose.String(p.(map[string]any)["route"])
+		route := basic.String(p.(map[string]any)["route"])
 		l.want(route == "" || strings.HasPrefix(route, "#/"), "Vera is shown at %q", route)
 	}
 }

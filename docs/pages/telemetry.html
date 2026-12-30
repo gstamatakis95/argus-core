@@ -73,7 +73,7 @@ make demo ARGS="--set telemetry=otlp"
 </code></pre>
 
 <h2 id="metrics">Metrics</h2>
-<p>Every metric starts with <code>argus.</code>, and <a href="../../ports/telemetry/catalogue.go">catalogue.go</a> lists them all with their units and tags. Metrics go out every 15 seconds, and what has to be counted in the database, such as the number of documents, is counted once a minute. Memory, CPU and goroutines of the process go along under the names of OpenTelemetry, such as <code>go.memory.used</code>.</p>
+<p>Every metric starts with <code>argus.</code>, and <a href="../../ports/telemetry/telemetry.go">telemetry.go</a> lists them all with their units and tags. Metrics go out every 15 seconds, and what has to be counted in the database, such as the number of documents, is counted once a minute. Memory, CPU and goroutines of the process go along under the names of OpenTelemetry, such as <code>go.memory.used</code>.</p>
 <p>Model calls are also reported as <code>gen_ai.client.token.usage</code> and <code>gen_ai.client.operation.duration</code>, with the <code>gen_ai.*</code> names of OpenTelemetry on their spans. Dashboards made for language models find them by those names. OpenTelemetry still calls these names a work in progress, so a later version of Argus may rename them.</p>
 
 <h2 id="a-new-feature-reports-too">A new feature reports too</h2>
@@ -90,7 +90,7 @@ make demo ARGS="--set telemetry=otlp"
 <li>a metric is on no dashboard, or a dashboard asks for a metric or a tag that does not exist</li>
 <li>a line of the log is written without the context that is at hand</li>
 </ul>
-<p>The few exceptions are in <a href="../../tools/gostyle/telemetry.go">tools/gostyle/telemetry.go</a>, each with its reason. The dashboards are tables in <a href="../../tools/dashboards/boards.go">tools/dashboards/boards.go</a>, and <code>go run ./tools/dashboards</code> writes the files. Grafana shows a change after 10 seconds.</p>
+<p>The few exceptions are in <a href="../../tools/gostyle/main.go">tools/gostyle/main.go</a>, each with its reason. The dashboards are tables in <a href="../../tools/dashboards/main.go">tools/dashboards/main.go</a>, and <code>go run ./tools/dashboards</code> writes the files. Grafana shows a change after 10 seconds.</p>
 
 <h2 id="your-own-sink">Your own sink</h2>
 <p>Write a Go type for <code>telemetry.Sink</code>, register it, and name it in <code>telemetry</code>:</p>

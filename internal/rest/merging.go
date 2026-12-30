@@ -13,13 +13,11 @@ import (
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/factview"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/review"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/review"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/ontology/registry"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 )
 
@@ -82,7 +80,7 @@ func (w *wb) madeMerges() ([]madeMerge, error) {
 	out, seen := []madeMerge{}, map[string]bool{}
 	for _, r := range rows {
 		op := store.Map(r, "op")
-		src := loose.String(op["source"])
+		src := basic.String(op["source"])
 		if registry.Kind(op) != "merge" || seen[src] || mergedInto(w.o, src) == "" {
 			continue
 		}
@@ -387,7 +385,7 @@ func (w *wb) compareProperties(v *mergeView, src, dst *registry.PropertyDef) err
 }
 
 // propertySide shows a property.
-func (w *wb) propertySide(p *registry.PropertyDef, facts []factview.Cited) mergeSide {
+func (w *wb) propertySide(p *registry.PropertyDef, facts []knowledge.Cited) mergeSide {
 	s := mergeSide{named: named{p.ID, p.Label}, Definition: p.Definition, Aliases: list0(p.Aliases),
 		Review: w.tag(p.ID, p.Origin), Locked: p.Locked, Status: p.Status, Examples: []string{}, Path: []named{},
 		Children: []named{}, Properties: []mergeProp{}, Domain: w.label(p.Domain), Range: w.label(p.Range),
@@ -404,16 +402,16 @@ func (w *wb) propertySide(p *registry.PropertyDef, facts []factview.Cited) merge
 }
 
 // valueText is what a fact says about its subject.
-func valueText(f factview.Cited) string {
+func valueText(f knowledge.Cited) string {
 	if f.Object != nil {
 		return f.Object.Name
 	}
-	return loose.Show(f.Value)
+	return basic.Show(f.Value)
 }
 
 // meeting counts the facts of src that dst states already, and the subjects that end up with several values where dst
 // takes one.
-func meeting(facts []factview.Cited, src string, dst *registry.PropertyDef) (repeats, clashes int) {
+func meeting(facts []knowledge.Cited, src string, dst *registry.PropertyDef) (repeats, clashes int) {
 	has := map[string]map[string]bool{}
 	for _, f := range facts {
 		if f.Property.ID == dst.ID && f.Subject != nil {

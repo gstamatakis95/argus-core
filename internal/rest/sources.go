@@ -10,12 +10,11 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/factview"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/ontology/registry"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
 )
 
@@ -109,13 +108,13 @@ func opNames(rows []store.Row) map[string]string {
 	names := map[string]string{}
 	for _, r := range rows {
 		op := store.Map(r, "op")
-		if id := loose.String(op["id"]); id != "" {
-			names[id] = loose.String(op["label"])
+		if id := basic.String(op["id"]); id != "" {
+			names[id] = basic.String(op["label"])
 		}
 		into, _ := op["into"].([]any)
 		for _, p := range into {
 			m, _ := p.(map[string]any)
-			names[loose.String(m["id"])] = loose.String(m["label"])
+			names[basic.String(m["id"])] = basic.String(m["label"])
 		}
 	}
 	return names
@@ -200,7 +199,7 @@ type listedDocument struct {
 	Revision   int        `json:"revision"`
 	Date       any        `json:"date"`
 	Length     int        `json:"length"`
-	Snippet    loose.Text `json:"snippet"`
+	Snippet    basic.Text `json:"snippet"`
 	Facts      int        `json:"facts"`
 	Entities   int        `json:"entities"`
 }
@@ -229,7 +228,7 @@ func (w *wb) documents(q, sourceType string, offset, limit int) (*documentPage, 
 		types.add(row.SourceType)
 	}
 	slices.SortStableFunc(rows, func(a, b listedDocument) int {
-		return cmp.Or(cmp.Compare(loose.String(b.Date), loose.String(a.Date)), cmp.Compare(b.Title, a.Title))
+		return cmp.Or(cmp.Compare(basic.String(b.Date), basic.String(a.Date)), cmp.Compare(b.Title, a.Title))
 	})
 	out := &documentPage{Total: len(rows), Items: page(rows, offset, limit)}
 	out.Facets.SourceType = types.dict()
@@ -248,7 +247,7 @@ func docRow(d documents.Document, ql string) (listedDocument, bool) {
 	if pos < 0 {
 		return row, strings.Contains(strings.ToLower(d.Title), ql)
 	}
-	row.Snippet = loose.Text(strings.ReplaceAll(string(body[max(0, pos-60):min(len(body), pos+120)]), "\n", " "))
+	row.Snippet = basic.Text(strings.ReplaceAll(string(body[max(0, pos-60):min(len(body), pos+120)]), "\n", " "))
 	return row, true
 }
 
@@ -303,13 +302,13 @@ func (w *wb) document(d *documents.Document) (map[string]any, error) {
 }
 
 // docEvidence are a document's evidence spans, each with the facts read there, and those facts.
-func (w *wb) docEvidence(id string) ([]map[string]any, map[string]factview.Fact, error) {
+func (w *wb) docEvidence(id string) ([]map[string]any, map[string]knowledge.FactView, error) {
 	evs, err := w.rows(knowledge.Evidence, expr.And(expr.Eq("doc_id", id), expr.Eq("target_kind", "assertion")),
 		expr.Asc("start"))
 	if err != nil {
 		return nil, nil, err
 	}
-	facts := map[string]factview.Fact{}
+	facts := map[string]knowledge.FactView{}
 	spans := []map[string]any{}
 	if len(evs) == 0 {
 		return spans, facts, nil
@@ -398,9 +397,9 @@ func (g *API) uiSearch(c *call) (any, error) {
 	}
 	for _, p := range w.o.ActiveProperties("") {
 		if r := rank(ql, p.Label, p.Aliases); r >= 0 {
-			hint := loose.String(w.className(p.Domain)) + " to " + p.Range
+			hint := basic.String(w.className(p.Domain)) + " to " + p.Range
 			if cl, ok := w.o.Classes[p.Range]; ok {
-				hint = loose.String(w.className(p.Domain)) + " to " + cl.Label
+				hint = basic.String(w.className(p.Domain)) + " to " + cl.Label
 			}
 			prp = append(prp, ranked{r, quickHit{p.ID, p.Label, hint}})
 		}
@@ -411,7 +410,7 @@ func (g *API) uiSearch(c *call) (any, error) {
 		}
 		if r := rank(ql, store.Str(e, "name"), strList(e["aliases"])); r >= 0 {
 			ent = append(ent, ranked{r, quickHit{store.Str(e, "id"), store.Str(e, "name"),
-				loose.String(w.className(store.Str(e, "class_id")))}})
+				basic.String(w.className(store.Str(e, "class_id")))}})
 		}
 	}
 	facts, err := w.facts(factQuery{q: c.q("q", ""), state: "live", sort: "-confidence", limit: 6})

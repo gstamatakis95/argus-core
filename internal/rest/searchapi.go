@@ -6,9 +6,8 @@ package rest
 import (
 	"strings"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/answers/search"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
-
-	"github.com/gstamatakis95/argus-knowledge-base/internal/search"
 )
 
 // searchRoutes registers the routes.

@@ -27,11 +27,11 @@ linters:
           list-mode: lax
           files:
             - "!**/internal/kit/db/pg/*.go"
-            - "!**/internal/kit/jobs/pg/*.go"
-            - "!**/internal/search/graphpg/*.go"
-            - "!**/internal/kit/store/rls_test.go"
-            - "!**/internal/access/store/pg/*.go"
-            - "!**/internal/access/store/storetest/*.go"
+            - "!**/internal/kit/jobs/postgres.go"
+            - "!**/internal/answers/search/graphpg/*.go"
+            - "!**/internal/kit/store/*_test.go"
+            - "!**/internal/people/store/postgres.go"
+            - "!**/internal/people/store/storetest/*.go"
           deny:
             - pkg: github.com/jackc/pgx
               desc: only the Postgres adapters use the driver, everything else uses internal/kit/db
@@ -44,63 +44,270 @@ linters:
               desc: features of one vendor belong in the host, such as argus-platform
             - pkg: github.com/aws
               desc: features of one vendor belong in the host, such as argus-platform
-        document-layer:
+        ingest-layer:
           list-mode: lax
           files:
-            - "**/internal/ingest/*.go"
-            - "**/internal/ingest/**/*.go"
+            - "**/internal/documents/ingest/*.go"
+            - "**/internal/documents/ingest/**/*.go"
             - "**/ports/documents/*.go"
             - "**/ports/documents/**/*.go"
           deny:
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/people
+              desc: the document layer works without any knowledge or model, a change there is followed from above
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/ontology
+              desc: the document layer works without any knowledge or model, a change there is followed from above
             - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/knowledge
               desc: the document layer works without any knowledge or model, a change there is followed from above
-            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/extraction
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/answers
               desc: the document layer works without any knowledge or model, a change there is followed from above
-            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/registry
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/automation
               desc: the document layer works without any knowledge or model, a change there is followed from above
-            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/review
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/documents/records
               desc: the document layer works without any knowledge or model, a change there is followed from above
-            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/search
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/documents/clusters
               desc: the document layer works without any knowledge or model, a change there is followed from above
-            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/ask
-              desc: the document layer works without any knowledge or model, a change there is followed from above
-            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/alerts
-              desc: the document layer works without any knowledge or model, a change there is followed from above
-            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/align
-              desc: the document layer works without any knowledge or model, a change there is followed from above
-            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/reasoner
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/documents/taxonomies
               desc: the document layer works without any knowledge or model, a change there is followed from above
             - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/llmgateway
               desc: the document layer works without any knowledge or model, a change there is followed from above
-            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/core
-              desc: the document layer works without any knowledge or model, a change there is followed from above
-            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/rest
-              desc: the document layer works without any knowledge or model, a change there is followed from above
             - pkg: github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway
               desc: the document layer works without any knowledge or model, a change there is followed from above
-        knowledge-layer:
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/core
+              desc: the document layer works without any knowledge or model, a change there is followed from above
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/rest
+              desc: the document layer works without any knowledge or model, a change there is followed from above
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/operations
+              desc: the document layer works without any knowledge or model, a change there is followed from above
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/demo
+              desc: the document layer works without any knowledge or model, a change there is followed from above
+        documents-domain:
           list-mode: lax
           files:
-            - "**/internal/{knowledge,extraction,registry,review,search,ask,alerts,align,reasoner,rules,clusters,records,taxonomies}/*.go"
-            - "**/internal/{knowledge,extraction,registry,review,search,ask,alerts,align,reasoner,rules,clusters,records,taxonomies}/**/*.go"
+            - "**/internal/documents/{records,clusters,taxonomies}/*.go"
+            - "**/internal/documents/{records,clusters,taxonomies}/**/*.go"
           deny:
-            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/ingest
-              desc: documents are read through ports/documents, so that another store can take the place of this one
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/documents/ingest
+              desc: this domain reads documents through ports/documents, and internal/core hands it what others give
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/ontology
+              desc: this domain reads documents through ports/documents, and internal/core hands it what others give
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/knowledge
+              desc: this domain reads documents through ports/documents, and internal/core hands it what others give
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/answers
+              desc: this domain reads documents through ports/documents, and internal/core hands it what others give
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/automation
+              desc: this domain reads documents through ports/documents, and internal/core hands it what others give
             - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/core
-              desc: a domain does not know the process it runs in, internal/core opens it and gives it its ports
+              desc: this domain reads documents through ports/documents, and internal/core hands it what others give
             - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/rest
-              desc: a domain does not know the process it runs in, internal/core opens it and gives it its ports
-            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/samples
-              desc: samples are loaded through the domains, from internal/core
+              desc: this domain reads documents through ports/documents, and internal/core hands it what others give
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/operations
+              desc: this domain reads documents through ports/documents, and internal/core hands it what others give
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/demo
+              desc: this domain reads documents through ports/documents, and internal/core hands it what others give
+        documents-records:
+          list-mode: lax
+          files:
+            - "**/internal/documents/records/*.go"
+            - "**/internal/documents/records/**/*.go"
+          deny:
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/documents/clusters
+              desc: the parts of this domain do not import each other
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/documents/taxonomies
+              desc: the parts of this domain do not import each other
+        documents-clusters:
+          list-mode: lax
+          files:
+            - "**/internal/documents/clusters/*.go"
+            - "**/internal/documents/clusters/**/*.go"
+          deny:
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/documents/records
+              desc: the parts of this domain do not import each other
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/documents/taxonomies
+              desc: the parts of this domain do not import each other
+        documents-taxonomies:
+          list-mode: lax
+          files:
+            - "**/internal/documents/taxonomies/*.go"
+            - "**/internal/documents/taxonomies/**/*.go"
+          deny:
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/documents/records
+              desc: the parts of this domain do not import each other
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/documents/clusters
+              desc: the parts of this domain do not import each other
+        ontology-domain:
+          list-mode: lax
+          files:
+            - "**/internal/ontology/*.go"
+            - "**/internal/ontology/**/*.go"
+          deny:
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/documents
+              desc: the ontology knows nothing of the facts, documents and answers that use it
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/knowledge
+              desc: the ontology knows nothing of the facts, documents and answers that use it
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/answers
+              desc: the ontology knows nothing of the facts, documents and answers that use it
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/automation
+              desc: the ontology knows nothing of the facts, documents and answers that use it
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/core
+              desc: the ontology knows nothing of the facts, documents and answers that use it
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/rest
+              desc: the ontology knows nothing of the facts, documents and answers that use it
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/operations
+              desc: the ontology knows nothing of the facts, documents and answers that use it
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/demo
+              desc: the ontology knows nothing of the facts, documents and answers that use it
+        knowledge-domain:
+          list-mode: lax
+          files:
+            - "**/internal/knowledge/*.go"
+            - "**/internal/knowledge/**/*.go"
+          deny:
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/documents
+              desc: facts know the ontology and ports/documents, internal/core hands them the rest
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/answers
+              desc: facts know the ontology and ports/documents, internal/core hands them the rest
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/automation
+              desc: facts know the ontology and ports/documents, internal/core hands them the rest
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/core
+              desc: facts know the ontology and ports/documents, internal/core hands them the rest
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/rest
+              desc: facts know the ontology and ports/documents, internal/core hands them the rest
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/operations
+              desc: facts know the ontology and ports/documents, internal/core hands them the rest
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/demo
+              desc: facts know the ontology and ports/documents, internal/core hands them the rest
+        answers-domain:
+          list-mode: lax
+          files:
+            - "**/internal/answers/*.go"
+            - "**/internal/answers/**/*.go"
+          deny:
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/documents
+              desc: answers are found in facts and through ports/documents, internal/core hands them the rest
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/automation
+              desc: answers are found in facts and through ports/documents, internal/core hands them the rest
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/core
+              desc: answers are found in facts and through ports/documents, internal/core hands them the rest
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/rest
+              desc: answers are found in facts and through ports/documents, internal/core hands them the rest
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/operations
+              desc: answers are found in facts and through ports/documents, internal/core hands them the rest
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/demo
+              desc: answers are found in facts and through ports/documents, internal/core hands them the rest
+        alerts-domain:
+          list-mode: lax
+          files:
+            - "**/internal/automation/alerts/*.go"
+            - "**/internal/automation/alerts/**/*.go"
+          deny:
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/documents
+              desc: alerts read facts, internal/core hands them the rest
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/answers
+              desc: alerts read facts, internal/core hands them the rest
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/automation/rules
+              desc: alerts read facts, internal/core hands them the rest
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/core
+              desc: alerts read facts, internal/core hands them the rest
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/rest
+              desc: alerts read facts, internal/core hands them the rest
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/operations
+              desc: alerts read facts, internal/core hands them the rest
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/demo
+              desc: alerts read facts, internal/core hands them the rest
+        rules-domain:
+          list-mode: lax
+          files:
+            - "**/internal/automation/rules/*.go"
+            - "**/internal/automation/rules/**/*.go"
+            - "**/internal/kit/flow/*.go"
+          deny:
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/people
+              desc: rules reach the graph through rules.Graph and act through rules.Action, internal/core joins them
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/ontology
+              desc: rules reach the graph through rules.Graph and act through rules.Action, internal/core joins them
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/documents
+              desc: rules reach the graph through rules.Graph and act through rules.Action, internal/core joins them
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/knowledge
+              desc: rules reach the graph through rules.Graph and act through rules.Action, internal/core joins them
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/answers
+              desc: rules reach the graph through rules.Graph and act through rules.Action, internal/core joins them
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/automation/alerts
+              desc: rules reach the graph through rules.Graph and act through rules.Action, internal/core joins them
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/llmgateway
+              desc: rules reach the graph through rules.Graph and act through rules.Action, internal/core joins them
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/core
+              desc: rules reach the graph through rules.Graph and act through rules.Action, internal/core joins them
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/rest
+              desc: rules reach the graph through rules.Graph and act through rules.Action, internal/core joins them
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/operations
+              desc: rules reach the graph through rules.Graph and act through rules.Action, internal/core joins them
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/demo
+              desc: rules reach the graph through rules.Graph and act through rules.Action, internal/core joins them
+        people-and-namespaces:
+          list-mode: lax
+          files:
+            - "!$test"
+            - "**/internal/{people,namespaces,llmgateway}/*.go"
+            - "**/internal/{people,namespaces,llmgateway}/**/*.go"
+          deny:
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/ontology
+              desc: who may do what, namespaces, settings and models are below every domain
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/documents
+              desc: who may do what, namespaces, settings and models are below every domain
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/knowledge
+              desc: who may do what, namespaces, settings and models are below every domain
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/answers
+              desc: who may do what, namespaces, settings and models are below every domain
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/automation
+              desc: who may do what, namespaces, settings and models are below every domain
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/core
+              desc: who may do what, namespaces, settings and models are below every domain
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/rest
+              desc: who may do what, namespaces, settings and models are below every domain
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/operations
+              desc: who may do what, namespaces, settings and models are below every domain
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/demo
+              desc: who may do what, namespaces, settings and models are below every domain
+        kit-layer:
+          list-mode: lax
+          files:
+            - "**/internal/kit/*.go"
+            - "**/internal/kit/**/*.go"
+          deny:
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/people
+              desc: the kit knows no domain
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/namespaces
+              desc: the kit knows no domain
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/llmgateway
+              desc: the kit knows no domain
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/ontology
+              desc: the kit knows no domain
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/documents
+              desc: the kit knows no domain
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/knowledge
+              desc: the kit knows no domain
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/answers
+              desc: the kit knows no domain
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/automation
+              desc: the kit knows no domain
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/core
+              desc: the kit knows no domain
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/rest
+              desc: the kit knows no domain
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/operations
+              desc: the kit knows no domain
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/demo
+              desc: the kit knows no domain
         core-layer:
           list-mode: lax
           files:
             - "**/internal/core/*.go"
+            - "**/internal/core/**/*.go"
           deny:
             - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/rest
-              desc: internal/core knows no routes, internal/rest and server put it on the network
+              desc: internal/core knows no routes, and sample data goes in from outside
             - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/demo
-              desc: sample data goes in from outside
+              desc: internal/core knows no routes, and sample data goes in from outside
         no-benchmarks:
           list-mode: lax
           files:
@@ -109,37 +316,6 @@ linters:
           deny:
             - pkg: github.com/gstamatakis95/argus-knowledge-base/benchmarks
               desc: only internal/demo reads the data of the benchmarks
-        rules-layer:
-          list-mode: lax
-          files:
-            - "**/internal/rules/*.go"
-            - "**/internal/rules/**/*.go"
-            - "**/internal/kit/flow/*.go"
-          deny:
-            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/knowledge
-              desc: rules reach the graph through rules.Graph and act through action.Action, internal/core joins them
-            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/extraction
-              desc: rules reach the graph through rules.Graph and act through action.Action, internal/core joins them
-            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/registry
-              desc: rules reach the graph through rules.Graph and act through action.Action, internal/core joins them
-            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/review
-              desc: rules reach the graph through rules.Graph and act through action.Action, internal/core joins them
-            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/search
-              desc: rules reach the graph through rules.Graph and act through action.Action, internal/core joins them
-            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/ask
-              desc: rules reach the graph through rules.Graph and act through action.Action, internal/core joins them
-            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/alerts
-              desc: rules reach the graph through rules.Graph and act through action.Action, internal/core joins them
-            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/align
-              desc: rules reach the graph through rules.Graph and act through action.Action, internal/core joins them
-            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/reasoner
-              desc: rules reach the graph through rules.Graph and act through action.Action, internal/core joins them
-            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/llmgateway
-              desc: rules reach the graph through rules.Graph and act through action.Action, internal/core joins them
-            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/core
-              desc: rules reach the graph through rules.Graph and act through action.Action, internal/core joins them
-            - pkg: github.com/gstamatakis95/argus-knowledge-base/internal/rest
-              desc: rules reach the graph through rules.Graph and act through action.Action, internal/core joins them
     cyclop:
       max-complexity: 14
     gocyclo:
@@ -170,16 +346,20 @@ linters:
     rules:
       - path: _test\.go
         linters: [gosec]
-      - path: (ports/blob/file\.go|internal/kit/config/config\.go|tools/|benchmarks/[a-z]+\.go|benchmarks/entries/main\.go|cmd/argus/load\.go)
+      - path: (ports/blob/blob\.go|internal/kit/config/config\.go|tools/|benchmarks/[a-z]+\.go|benchmarks/entries/main\.go|cmd/argus/main\.go)
         text: "G304|G703"
         linters: [gosec]
       # the operator names the address of the search engine
-      - path: ports/search/opensearch/client\.go
+      - path: ports/search/opensearch/opensearch\.go
         text: "G704"
         linters: [gosec]
       # the names of variables, not what they hold
-      - path: internal/kit/config/env\.go
+      - path: internal/kit/config/config\.go
         text: "G101"
+        linters: [gosec]
+      # pages of the guides, written by this repository
+      - path: internal/operations/guides\.go
+        text: "G705"
         linters: [gosec]
 formatters:
   enable:

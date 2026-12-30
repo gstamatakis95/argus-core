@@ -20,8 +20,8 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/replay"
 	testsv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/answertests/v1"
 	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
-	_ "github.com/gstamatakis95/argus-knowledge-base/internal/adapters" // the databases a URL can name
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/config"
+	_ "github.com/gstamatakis95/argus-knowledge-base/ports/jobs"
 	port "github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
 	"github.com/gstamatakis95/argus-knowledge-base/prompts"
 )

@@ -13,20 +13,19 @@ import (
 	"testing"
 
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/taxonomies/v1"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/algo"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/documents/taxonomies"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/algo"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/taxonomies"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/taxonomies/shape"
 )
 
 // init adds the algorithms of this test to the stages.
 func init() {
-	algo.Register(shape.Builders, "listed", "Goes down a list it knows.", struct{}{},
-		func(shape.Tools, struct{}) (shape.Builder, error) { return listed{}, nil })
-	algo.Register(shape.Filers, "votes", "Learns which words documents under a subject have.", votes{Least: 3},
-		func(_ shape.Tools, v votes) (shape.Filer, error) { return &v, nil })
-	algo.Register(shape.Keepers, "mover", "Puts a subject under another.", struct{}{},
-		func(shape.Tools, struct{}) (shape.Keeper, error) { return mover{}, nil })
+	algo.Register(taxonomies.Builders, "listed", "Goes down a list it knows.", struct{}{},
+		func(taxonomies.Tools, struct{}) (taxonomies.Builder, error) { return listed{}, nil })
+	algo.Register(taxonomies.Filers, "votes", "Learns which words documents under a subject have.", votes{Least: 3},
+		func(_ taxonomies.Tools, v votes) (taxonomies.Filer, error) { return &v, nil })
+	algo.Register(taxonomies.Keepers, "mover", "Puts a subject under another.", struct{}{},
+		func(taxonomies.Tools, struct{}) (taxonomies.Keeper, error) { return mover{}, nil })
 }
 
 // listed is a builder that knows its subjects before it reads. It says which texts belong to the narrow ones alone, has
@@ -34,7 +33,7 @@ func init() {
 type listed struct{}
 
 // Build answers with the list.
-func (listed) Build(_ context.Context, c *shape.Corpus, _ shape.Plan) ([]*shape.Node, error) {
+func (listed) Build(_ context.Context, c *taxonomies.Corpus, _ taxonomies.Plan) ([]*taxonomies.Branch, error) {
 	about := func(word string) []int {
 		var out []int
 		for i, t := range c.Texts {
@@ -44,10 +43,10 @@ func (listed) Build(_ context.Context, c *shape.Corpus, _ shape.Plan) ([]*shape.
 		}
 		return out
 	}
-	deep := &shape.Node{Label: "Too deep", Texts: about("refund")}
-	cards := &shape.Node{Label: "Cards", Under: []*shape.Node{deep}}
-	return []*shape.Node{
-		{Label: "Money", Under: []*shape.Node{{Label: "Refunds", Under: []*shape.Node{cards}}}},
+	deep := &taxonomies.Branch{Label: "Too deep", Texts: about("refund")}
+	cards := &taxonomies.Branch{Label: "Cards", Under: []*taxonomies.Branch{deep}}
+	return []*taxonomies.Branch{
+		{Label: "Money", Under: []*taxonomies.Branch{{Label: "Refunds", Under: []*taxonomies.Branch{cards}}}},
 		{Label: "Sign-in", Texts: about("password")},
 		{Label: "Shipping", Texts: about("parcel")},
 		{Label: "Plants"}}, nil
@@ -63,7 +62,7 @@ type votes struct {
 func (*votes) Flat() bool { return true }
 
 // Learn keeps the words of the documents under each subject.
-func (*votes) Learn(ctx context.Context, _ *shape.Tree, from shape.Lessons) (json.RawMessage, error) {
+func (*votes) Learn(ctx context.Context, _ *taxonomies.Tree, from taxonomies.Lessons) (json.RawMessage, error) {
 	out := map[string][]string{}
 	for sub, ids := range from.Filed {
 		ts, err := from.Read(ctx, ids)
@@ -83,8 +82,8 @@ func (*votes) Learn(ctx context.Context, _ *shape.Tree, from shape.Lessons) (jso
 func (v *votes) Recall(learned json.RawMessage) error { return json.Unmarshal(learned, &v.words) }
 
 // File answers with the subject that has the most words of a text, without a quote, and with one that is not there.
-func (v *votes) File(_ context.Context, _ *shape.Tree, ts []shape.Text) ([][]shape.Place, error) {
-	out := make([][]shape.Place, len(ts))
+func (v *votes) File(_ context.Context, _ *taxonomies.Tree, ts []taxonomies.Text) ([][]taxonomies.Place, error) {
+	out := make([][]taxonomies.Place, len(ts))
 	for i, t := range ts {
 		best, most := "", 0
 		for sub, words := range v.words {
@@ -99,7 +98,7 @@ func (v *votes) File(_ context.Context, _ *shape.Tree, ts []shape.Text) ([][]sha
 			}
 		}
 		if most >= v.Least {
-			out[i] = []shape.Place{{Subject: "gone", Score: 1}, {Subject: best, Score: 0.42}}
+			out[i] = []taxonomies.Place{{Subject: "gone", Score: 1}, {Subject: best, Score: 0.42}}
 		}
 	}
 	return out, nil
@@ -109,16 +108,16 @@ func (v *votes) File(_ context.Context, _ *shape.Tree, ts []shape.Text) ([][]sha
 type mover struct{}
 
 // Look has the idea without a key, as long as the subject is at the top.
-func (mover) Look(_ context.Context, f *shape.Findings) ([]shape.Idea, error) {
-	at := map[string]shape.Subject{}
+func (mover) Look(_ context.Context, f *taxonomies.Findings) ([]taxonomies.Idea, error) {
+	at := map[string]taxonomies.Subject{}
 	for _, s := range f.Tree.Subjects {
 		at[s.Label] = s
 	}
 	if at["Shipping"].ID == "" || at["Shipping"].Parent != "" {
 		return nil, nil
 	}
-	return []shape.Idea{{Kind: shape.Other, Title: "Move Shipping", Reason: "It is paid for",
-		Moves: []shape.Move{{Op: "move", Subject: at["Shipping"].ID, Parent: at["Money"].ID}}}}, nil
+	return []taxonomies.Idea{{Kind: taxonomies.Other, Title: "Move Shipping", Reason: "It is paid for",
+		Moves: []taxonomies.Move{{Op: "move", Subject: at["Shipping"].ID, Parent: at["Money"].ID}}}}, nil
 }
 
 // picks saves which algorithms the taxonomies run.

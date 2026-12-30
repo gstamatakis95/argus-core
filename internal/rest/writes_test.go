@@ -11,12 +11,12 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/ontology/registry"
 )
 
 // wb loads the workbench of the default scope.
@@ -247,7 +247,7 @@ func TestFailedCorrectionsLandOnTheirOp(t *testing.T) {
 		map[string]any{"op_id": ids[1], "action": "edit", "op": map[string]any{"label": "account"}}}})
 	l.want(len(out["failed"].([]any)) == 1 && out["applied"] == 1.0, "review %v", out)
 	for i, op := range l.changeSet(cs)["ops"].([]any) {
-		note := loose.String(op.(map[string]any)["note"])
+		note := basic.String(op.(map[string]any)["note"])
 		l.want(strings.HasPrefix(note, "correction failed") == (i == 1), "op %d has the note %q", i, note)
 	}
 }
@@ -257,7 +257,7 @@ func TestCompareNamesWhoChangedWhat(t *testing.T) {
 	d, srv := serve(t)
 	l := client{t: t, d: d, srv: srv}
 	version := func(who string, op map[string]any) string {
-		return loose.String(l.obj("POST", "/ontology/ops", nil,
+		return basic.String(l.obj("POST", "/ontology/ops", nil,
 			map[string]any{"ops": []any{op}, "reviewer": who})["version"])
 	}
 	v := []string{version("zed", map[string]any{"op": "add_class", "id": "cls_a", "label": "a"}),

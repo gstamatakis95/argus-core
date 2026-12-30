@@ -13,10 +13,12 @@ import (
 	"fmt"
 	"io/fs"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 )
@@ -242,4 +244,252 @@ func Normalize(v any) any {
 		return cleanJSON(out)
 	}
 	return out
+}
+
+// Aggregates over rows in memory, for adapters and for reads of the past.
+
+// Aggregate computes one aggregate over rows of a table.
+func Aggregate(t *Table, rows []Row, a Agg) any {
+	switch a.Fn {
+	case "min", "max":
+		return extreme(rows, a)
+	case "sum":
+		return sum(t, rows, a.Col)
+	}
+	n := int64(0)
+	for _, r := range rows {
+		if a.Col == "" || r[a.Col] != nil {
+			n++
+		}
+	}
+	return n
+}
+
+// extreme is the smallest or largest value of a column, nil without one.
+func extreme(rows []Row, a Agg) any {
+	var best any
+	for _, r := range rows {
+		v := r[a.Col]
+		if v == nil {
+			continue
+		}
+		d, ok := expr.Compare(v, best)
+		if best == nil || (ok && ((a.Fn == "max" && d > 0) || (a.Fn == "min" && d < 0))) {
+			best = v
+		}
+	}
+	return best
+}
+
+// sum adds a column up: int64 for a column of whole numbers, else float64.
+func sum(t *Table, rows []Row, col string) any {
+	var whole int64
+	var real float64
+	for _, r := range rows {
+		switch v := r[col].(type) {
+		case int64:
+			whole += v
+		case float64:
+			real += v
+		}
+	}
+	if t.TypeOf(col) == Integer {
+		return whole
+	}
+	return real + float64(whole)
+}
+
+// The first moment a table of a scope knows of.
+
+// Earliest is the oldest value of a time column in a scope, zero when there is no row.
+func Earliest(ctx context.Context, d DB, s scope.Scope, t *Table, col string) (time.Time, error) {
+	var at time.Time
+	err := d.InTx(ctx, s, func(ctx context.Context, tx Tx) error {
+		got, err := tx.Aggregate(ctx, t, nil, nil, Agg{Fn: "min", Col: col})
+		if err == nil && len(got) > 0 {
+			at, _ = got[0].Aggs[0].(time.Time)
+		}
+		return err
+	})
+	return at, err
+}
+
+// Times in rows. A row holds a time as ISO-8601 text in UTC, which compares and prints as it is. A database holds a
+// real timestamp. These helpers give both adapters one written form, so a value reads back the same from either.
+
+// Timed tells whether a kind of column holds a time that rows carry as text.
+func Timed(kind ColType) bool {
+	return kind == Stamp || kind == Moment
+}
+
+// TimeText is a database's timestamp as a row of the kind holds it.
+func TimeText(kind ColType, t time.Time) string {
+	s := bitemporal.Micros(t)
+	if kind == Moment {
+		return bitemporal.Day(s)
+	}
+	return s
+}
+
+// Canon writes a value of a timed column in the one form it reads back in. Empty text is no time. A text
+// is cleaned, and values of other columns pass through.
+func Canon(kind ColType, v any) (any, error) {
+	s, ok := v.(string)
+	if ok && kind == Text {
+		return CleanText(s), nil
+	}
+	if !ok || !Timed(kind) {
+		return v, nil
+	}
+	if s == "" {
+		return nil, nil
+	}
+	c, err := bitemporal.Canon(s)
+	if err != nil {
+		return nil, err
+	}
+	if kind == Moment {
+		return bitemporal.Day(c), nil
+	}
+	return c, nil
+}
+
+// CanonExpr is a filter with the times it compares with in the form the rows have. Empty text comes before every
+// time, so later than nothing means having a time at all.
+func CanonExpr(t *Table, e expr.Expr) (expr.Expr, error) {
+	switch x := e.(type) {
+	case expr.Cmp:
+		if x.Val == "" && Timed(t.TypeOf(x.Col)) && (x.Op == ">" || x.Op == ">=") {
+			return expr.NotNull(x.Col), nil
+		}
+		v, err := Canon(t.TypeOf(x.Col), x.Val)
+		x.Val = v
+		return x, err
+	case expr.OneOf:
+		return canonOneOf(t, x)
+	case expr.Listed:
+		x.Name, x.Vals = CleanText(x.Name), slices.Clone(x.Vals)
+		for i, v := range x.Vals {
+			x.Vals[i] = CleanText(v)
+		}
+		return x, nil
+	case expr.Junction:
+		items := make([]expr.Expr, len(x.Items))
+		for i, it := range x.Items {
+			c, err := CanonExpr(t, it)
+			if err != nil {
+				return nil, err
+			}
+			items[i] = c
+		}
+		x.Items = items
+		return x, nil
+	case expr.Negation:
+		of, err := CanonExpr(t, x.Of)
+		x.Of = of
+		return x, err
+	}
+	return e, nil
+}
+
+// canonOneOf is a membership test with its times and texts in the form the rows have. No row is at no time, so empty
+// text drops out there. A field of a JSON column is compared as text.
+func canonOneOf(t *Table, x expr.OneOf) (expr.Expr, error) {
+	kind := t.TypeOf(x.Col)
+	if x.Field != "" {
+		kind = Text
+	}
+	if kind != Text && !Timed(kind) {
+		return x, nil
+	}
+	vals := make([]any, 0, len(x.Vals))
+	for _, v := range x.Vals {
+		c, err := Canon(kind, v)
+		if err != nil {
+			return nil, err
+		}
+		if c != nil {
+			vals = append(vals, c)
+		}
+	}
+	x.Vals = vals
+	return x, nil
+}
+
+// Upgrades of a whole database. A program names the schemas it needs with the files that make their tables. The adapter
+// of the database tells what is missing, and brings all of it up to date at once or changes nothing.
+
+var (
+	// ErrNewer is wrapped when a newer argus changed the database in a way that this one cannot work with.
+	ErrNewer = errors.New("a newer argus changed this database")
+	// ErrOlder is wrapped when the database is from before the oldest version that can be upgraded.
+	ErrOlder = errors.New("this database is too old")
+)
+
+// Part is one schema and the files that make its tables, as DB.Migrate takes them.
+type Part struct {
+	Schema string
+	Files  []fs.FS
+}
+
+// State is how a database compares with a program.
+type State struct {
+	// Version changed the tables last. It is empty for a new database and for one that kept no note of it.
+	Version string `json:"changed_by"`
+	// New tells that there is nothing in the database yet.
+	New bool `json:"new"`
+	// Pending are the files that an upgrade would run, as schema/file.
+	Pending []string `json:"pending"`
+	// Newer are the files that a newer argus ran and this one does not know.
+	Newer []string `json:"newer"`
+	// OneWay tells that older versions cannot work with the database once Pending has run.
+	OneWay bool `json:"one_way"`
+}
+
+// Upgrader is what an adapter offers whose databases outlive a program.
+type Upgrader interface {
+	// State compares without changing anything. When this program cannot use the database, the error says why.
+	State(ctx context.Context, url string, parts []Part) (State, error)
+	// Upgrade brings every part up to date in one transaction. version is noted beside what it changed.
+	Upgrade(ctx context.Context, url, version string, parts []Part) error
+}
+
+// upgraders are the adapters that offer it, by URL scheme.
+var upgraders = map[string]Upgrader{}
+
+// RegisterUpgrader makes an adapter answer for the databases of a URL scheme.
+func RegisterUpgrader(scheme string, u Upgrader) {
+	openersMu.Lock()
+	defer openersMu.Unlock()
+	upgraders[scheme] = u
+}
+
+// upgraderOf is the one for a URL, nil for a database that starts empty with every program.
+func upgraderOf(url string) Upgrader {
+	scheme, _, _ := strings.Cut(url, ":")
+	openersMu.RLock()
+	defer openersMu.RUnlock()
+	return upgraders[scheme]
+}
+
+// Look compares the database a URL names with the parts of a program.
+func Look(ctx context.Context, url string, parts []Part) (State, error) {
+	if url == "" {
+		return State{}, ErrNoURL
+	}
+	if u := upgraderOf(url); u != nil {
+		return u.State(ctx, url, parts)
+	}
+	return State{New: true}, nil
+}
+
+// Upgrade brings the database a URL names up to date with the parts of a program.
+func Upgrade(ctx context.Context, url, version string, parts []Part) error {
+	if url == "" {
+		return ErrNoURL
+	}
+	if u := upgraderOf(url); u != nil {
+		return u.Upgrade(ctx, url, version, parts)
+	}
+	return nil
 }

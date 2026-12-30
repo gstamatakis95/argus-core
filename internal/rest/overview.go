@@ -10,11 +10,10 @@ import (
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/review"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/review"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/ontology/registry"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
 )
 
@@ -168,7 +167,7 @@ func (w *wb) reviewCounts() (map[string]any, error) {
 	for _, k := range []string{"classes", "properties"} {
 		c := &counter{}
 		for _, el := range view[k].([]any) {
-			c.add(loose.String(el.(map[string]any)["review"]))
+			c.add(basic.String(el.(map[string]any)["review"]))
 		}
 		out[k] = c.dict()
 	}
@@ -201,16 +200,16 @@ func (g *API) graph(c *call) (any, error) {
 	labels := map[string]string{}
 	for _, el := range d["classes"].([]any) {
 		m := el.(map[string]any)
-		m["instances"] = inst[loose.String(m["id"])]
-		labels[loose.String(m["id"])] = loose.String(m["label"])
+		m["instances"] = inst[basic.String(m["id"])]
+		labels[basic.String(m["id"])] = basic.String(m["label"])
 	}
 	for _, el := range d["properties"].([]any) {
 		m := el.(map[string]any)
-		m["facts"] = facts[loose.String(m["id"])]
-		m["domain_label"] = labels[loose.String(m["domain"])]
+		m["facts"] = facts[basic.String(m["id"])]
+		m["domain_label"] = labels[basic.String(m["domain"])]
 		m["range_label"] = m["range"]
 		if m["kind"] == "object" {
-			if l, ok := labels[loose.String(m["range"])]; ok {
+			if l, ok := labels[basic.String(m["range"])]; ok {
 				m["range_label"] = l
 			}
 		}
@@ -252,7 +251,7 @@ func (g *API) element(c *call) (any, error) {
 
 // notFoundErr is the 404 of a missing id.
 func notFoundErr(id string) error {
-	return status(404, "not found: %s", loose.Literal(id))
+	return status(404, "not found: %s", basic.Literal(id))
 }
 
 // elementView is the element as the ontology view shows it.
@@ -330,7 +329,7 @@ func withTitles(v any, docs map[string]store.Row, n int) []any {
 		m := map[string]any{}
 		maps.Copy(m, e.(map[string]any))
 		m["doc_title"] = ""
-		if d, ok := docs[loose.String(m["doc_id"])]; ok {
+		if d, ok := docs[basic.String(m["doc_id"])]; ok {
 			m["doc_title"] = d["title"]
 		}
 		out = append(out, m)

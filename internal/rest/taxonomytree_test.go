@@ -1,4 +1,4 @@
-// Package rest (internal/rest). Changes of the tree of a taxonomy that must not break it.
+// Rest (internal/rest). Changes of the tree of a taxonomy that must not break it.
 
 package rest
 
@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/taxonomies/v1"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/taxonomies"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/documents/taxonomies"
 )
 
 // TestMergesFollowEachOther merges A into B and B into C in one change. What a person decided about a document of A

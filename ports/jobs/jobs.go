@@ -10,9 +10,11 @@ import (
 	"errors"
 	"time"
 
-	_ "github.com/gstamatakis95/argus-knowledge-base/internal/adapters" // the queues a URL can name
+	_ "github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/mem"
+	_ "github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/pg"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
+	_ "github.com/gstamatakis95/argus-knowledge-base/internal/people/store"
 )
 
 // Job is one unit of work.
@@ -177,3 +179,6 @@ func (q *Queue) Run(ctx context.Context, w Worker) error {
 func (q *Queue) RunOnce(ctx context.Context, w Worker) (int, error) {
 	return q.kit(w).RunOnce(ctx)
 }
+
+// Adapters links every database, queue and access store adapter core ships into a program. The URL then decides
+// which one runs: postgres:// needs a server, memory:// needs nothing. A new adapter is one more import here.

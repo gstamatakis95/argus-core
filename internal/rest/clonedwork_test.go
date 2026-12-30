@@ -10,15 +10,15 @@ import (
 
 	clustersv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/clusters/v1"
 	recordsv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/records/v1"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/clusters"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/documents/clusters"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/documents/records"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/documents/taxonomies"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/namespaces"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/records"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/taxonomies"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
 )
 

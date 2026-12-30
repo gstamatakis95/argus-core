@@ -17,7 +17,7 @@ import (
 	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/llmgateway"
-	"github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway/adapter"
+	gateway "github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
 )
 
 // echo is the example provider.
@@ -36,13 +36,13 @@ func lastText(req *gatewayv1.GenerateRequest) string {
 	if len(msgs) == 0 {
 		return ""
 	}
-	return adapter.Text(msgs[len(msgs)-1].GetContent())
+	return gateway.TextOf(msgs[len(msgs)-1].GetContent())
 }
 
 // Generate repeats the last message.
 func (e echo) Generate(_ context.Context, req *gatewayv1.GenerateRequest) (*gatewayv1.GenerateResponse, error) {
 	text := lastText(req)
-	return &gatewayv1.GenerateResponse{Content: []*gatewayv1.ContentPart{adapter.TextPart(text)},
+	return &gatewayv1.GenerateResponse{Content: []*gatewayv1.ContentPart{gateway.TextPart(text)},
 		StopReason: "end_turn",
 		Model:      "echo-1", Provider: "echo",
 		Usage: &gatewayv1.Usage{InputTokens: int32(len(strings.Fields(text)))}}, nil

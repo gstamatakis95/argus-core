@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gstamatakis95/argus-knowledge-base/internal/ask"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/answers/ask"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/tool"
 )
 
@@ -43,7 +43,7 @@ func (l client) sparql(query map[string]string, text string, history bool) []str
 	for _, r := range res["rows"].([]any) {
 		var cells []string
 		for _, v := range r.([]any) {
-			cells = append(cells, loose.String(v))
+			cells = append(cells, basic.String(v))
 		}
 		out = append(out, strings.Join(cells, " | "))
 	}
@@ -80,7 +80,7 @@ func (l client) tool(name, args string) map[string]any {
 	if err != nil {
 		l.t.Fatalf("%s: %v", name, err)
 	}
-	return loose.Object(map[string]any{"out": out})
+	return basic.Object(map[string]any{"out": out})
 }
 
 // TestGraphTools calls the agent tools that read across domains.

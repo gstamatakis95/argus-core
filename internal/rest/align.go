@@ -8,13 +8,12 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
-
-	"github.com/gstamatakis95/argus-knowledge-base/internal/align"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/review"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/review"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/ontology/align"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/ontology/registry"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 )
 
 // alignRoutes registers /ui/align*.

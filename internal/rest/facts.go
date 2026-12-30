@@ -10,17 +10,14 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/factview"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/ontoview"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/search"
-
+	"github.com/gstamatakis95/argus-knowledge-base/internal/answers/search"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/review"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/review"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 )
 
@@ -99,7 +96,7 @@ func (w *wb) factWhere(q factQuery) (expr.Expr, error) {
 }
 
 // keep says whether a fact passes the class, flag, confidence and text filters.
-func (q factQuery) keep(f factview.Fact, classes map[string]bool, text string) bool {
+func (q factQuery) keep(f knowledge.FactView, classes map[string]bool, text string) bool {
 	switch {
 	case !f.TouchesClass(classes), q.flagged != nil && f.Flagged != *q.flagged,
 		q.minConf != nil && f.Confidence < *q.minConf, q.maxConf != nil && f.Confidence > *q.maxConf:
@@ -130,7 +127,7 @@ type facet struct {
 
 // listedFact is a fact in a list, with the open review item about it.
 type listedFact struct {
-	factview.Cited
+	knowledge.Cited
 	OpenItem *openItem `json:"open_item"`
 }
 
@@ -152,7 +149,7 @@ func (w *wb) facts(q factQuery) (*factPage, error) {
 	}
 	tags, classes, text := search.TagSet(q.review), w.c.Schema.Family(q.classID), foldQuery(q.q)
 	states := search.StateSet(q.state, tags)
-	var facts []factview.Fact
+	var facts []knowledge.FactView
 	byReview, byProperty := &counter{}, &counter{}
 	for _, a := range rows {
 		if states != nil && !states[store.Str(a, "status")] {
@@ -183,23 +180,23 @@ func foldQuery(q string) string {
 }
 
 // factOrders are the sort keys of the fact list. A minus before one turns it around.
-var factOrders = map[string]func(a, b factview.Fact) int{
-	"recent":     func(a, b factview.Fact) int { return cmp.Compare(b.CreatedAt, a.CreatedAt) },
-	"confidence": func(a, b factview.Fact) int { return cmp.Compare(a.Confidence, b.Confidence) },
-	"property":   func(a, b factview.Fact) int { return cmp.Compare(a.Property.Label, b.Property.Label) },
-	"subject": func(a, b factview.Fact) int {
+var factOrders = map[string]func(a, b knowledge.FactView) int{
+	"recent":     func(a, b knowledge.FactView) int { return cmp.Compare(b.CreatedAt, a.CreatedAt) },
+	"confidence": func(a, b knowledge.FactView) int { return cmp.Compare(a.Confidence, b.Confidence) },
+	"property":   func(a, b knowledge.FactView) int { return cmp.Compare(a.Property.Label, b.Property.Label) },
+	"subject": func(a, b knowledge.FactView) int {
 		return cmp.Compare(strings.ToLower(a.SubjectName()), strings.ToLower(b.SubjectName()))
 	},
 }
 
 // sortFacts orders the fact list as the sort key asks, the newest first when the key is unknown.
-func sortFacts(facts []factview.Fact, key string) {
+func sortFacts(facts []knowledge.FactView, key string) {
 	name, down := strings.CutPrefix(key, "-")
 	order, ok := factOrders[name]
 	if !ok {
 		order, down = factOrders["recent"], false
 	}
-	slices.SortStableFunc(facts, func(a, b factview.Fact) int {
+	slices.SortStableFunc(facts, func(a, b knowledge.FactView) int {
 		if down {
 			return order(b, a)
 		}
@@ -208,7 +205,7 @@ func sortFacts(facts []factview.Fact, key string) {
 }
 
 // listed adds the evidence and the open review item to each fact of a page.
-func (w *wb) listed(facts []factview.Fact) ([]listedFact, error) {
+func (w *wb) listed(facts []knowledge.FactView) ([]listedFact, error) {
 	out := make([]listedFact, len(facts))
 	if len(facts) == 0 {
 		return out, nil
@@ -301,13 +298,13 @@ func (w *wb) checkEdit(fid string, a store.Row, edit map[string]any) error {
 	}
 	pid := store.Str(a, "property_id")
 	if v, ok := edit["property_id"]; ok {
-		pid = loose.Show(v)
+		pid = basic.Show(v)
 	}
 	p, ok := w.o.Properties[pid]
 	if !ok {
 		return notFoundErr(pid)
 	}
-	oid := loose.String(edit["object_id"])
+	oid := basic.String(edit["object_id"])
 	if p.Kind == "object" && oid == "" && store.Str(a, "object_id") == "" {
 		return status(400, "choose the entity this fact points to")
 	}
@@ -326,7 +323,7 @@ func (w *wb) checkEdit(fid string, a store.Row, edit map[string]any) error {
 // applyEdit is review._edit: retype the subject if asked, then accept the fact as it is or correct it.
 func (w *wb) applyEdit(a store.Row, body factEdit) (map[string]any, error) {
 	e := body.Edit
-	if sc := loose.String(e["subject_class"]); sc != "" {
+	if sc := basic.String(e["subject_class"]); sc != "" {
 		if _, err := w.k.Retype(w.ctx, store.Str(a, "subject_id"), sc, body.Reviewer); err != nil {
 			return nil, err
 		}
@@ -342,9 +339,9 @@ func (w *wb) applyEdit(a store.Row, body factEdit) (map[string]any, error) {
 	if !hp && !ho && !hv && !hs {
 		return map[string]any{"assertion_id": id}, w.k.AcceptFact(w.ctx, id, body.Reviewer, "edit fact")
 	}
-	fe := knowledge.FactEdit{PropertyID: loose.String(e["property_id"]), ObjectID: loose.String(e["object_id"]),
+	fe := knowledge.FactEdit{PropertyID: basic.String(e["property_id"]), ObjectID: basic.String(e["object_id"]),
 		Value:    v,
-		HasValue: hv, AssertionStatus: loose.String(e["assertion_status"])}
+		HasValue: hv, AssertionStatus: basic.String(e["assertion_status"])}
 	nid, err := w.k.EditFact(w.ctx, id, fe, body.Reviewer, body.Reason)
 	return map[string]any{"assertion_id": nid}, err
 }
@@ -416,7 +413,7 @@ func (g *API) addFacts(c *call) (any, error) {
 
 // newFact checks a new fact and builds its row (without its final valid_to and status).
 func (w *wb) newFact(body factNew) (store.Row, error) {
-	if err := cmp.Or(knowledge.CheckProperty(ontoview.View{O: w.o}, body.PropertyID),
+	if err := cmp.Or(knowledge.CheckProperty(knowledge.OntologyView{O: w.o}, body.PropertyID),
 		knowledge.CheckStance(body.AssertionStatus)); err != nil {
 		return nil, err
 	}
@@ -474,22 +471,22 @@ func (w *wb) factTimes(body factNew, row store.Row) error {
 	if err := checkSpan(vf, vt); err != nil {
 		return err
 	}
-	row["valid_from"], row["valid_to"] = vf, loose.OrNil(vt)
+	row["valid_from"], row["valid_to"] = vf, basic.OrNil(vt)
 	return nil
 }
 
 // placeOnTimeline ends the value that held when a one-valued statement starts, and ends the statement where the
 // next known value starts, then it sets the status.
 func (w *wb) placeOnTimeline(ctx context.Context, body factNew, row store.Row) error {
-	vt := loose.String(row["valid_to"])
+	vt := basic.String(row["valid_to"])
 	p := w.o.Properties[body.PropertyID]
 	if p.Cardinality == "one" && body.AssertionStatus == "asserted" {
 		var err error
-		if vt, err = w.fitBetween(ctx, row, p.ID, loose.String(row["valid_from"]), vt); err != nil {
+		if vt, err = w.fitBetween(ctx, row, p.ID, basic.String(row["valid_from"]), vt); err != nil {
 			return err
 		}
 	}
-	row["valid_to"] = loose.OrNil(vt)
+	row["valid_to"] = basic.OrNil(vt)
 	row["status"] = "committed"
 	if vt != "" && vt <= bitemporal.Today()[:min(len(vt), len(bitemporal.Today()))] {
 		row["status"] = "superseded"

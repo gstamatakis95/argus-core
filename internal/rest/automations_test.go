@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/automation/rules"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/rules"
 )
 
 // plan is a rule on another plan of an account.

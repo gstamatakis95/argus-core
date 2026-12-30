@@ -3,26 +3,26 @@
 package rest
 
 import (
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/factview"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/review"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/review"
 )
 
 // queueItem is one open item. Which of its last fields is set depends on its kind: the fact it is about, the entity
 // and the class suggested for it, the text of an operation that was refused, or the two sides of a pair.
 type queueItem struct {
-	ID         string           `json:"id"`
-	Kind       string           `json:"kind"`
-	Confidence any              `json:"confidence"`
-	CreatedAt  string           `json:"created_at"`
-	Payload    map[string]any   `json:"payload"`
-	Fact       *factview.Cited  `json:"fact,omitempty"`
-	Entity     *factview.Entity `json:"entity,omitempty"`
-	Suggested  *labelled        `json:"suggested,omitempty"`
-	Text       string           `json:"text,omitempty"`
-	Detail     any              `json:"detail,omitempty"`
+	ID         string                `json:"id"`
+	Kind       string                `json:"kind"`
+	Confidence any                   `json:"confidence"`
+	CreatedAt  string                `json:"created_at"`
+	Payload    map[string]any        `json:"payload"`
+	Fact       *knowledge.Cited      `json:"fact,omitempty"`
+	Entity     *knowledge.EntityView `json:"entity,omitempty"`
+	Suggested  *labelled             `json:"suggested,omitempty"`
+	Text       string                `json:"text,omitempty"`
+	Detail     any                   `json:"detail,omitempty"`
 }
 
 // duplicatePair is what a duplicate item is about. It is resolved when both names already stand for one entity.
@@ -34,7 +34,7 @@ type duplicatePair struct {
 
 // duplicateSide is one entity of a possible duplicate.
 type duplicateSide struct {
-	factview.Entity
+	knowledge.EntityView
 	Aliases []string `json:"aliases"`
 }
 
@@ -51,12 +51,12 @@ type contradictionPair struct {
 // contradictionSide is one fact of a contradiction with its first quotes.
 type contradictionSide struct {
 	ID              string     `json:"id"`
-	Subject         loose.Text `json:"subject"`
+	Subject         basic.Text `json:"subject"`
 	Property        string     `json:"property"`
 	Object          any        `json:"object"`
 	AssertionStatus string     `json:"assertion_status"`
-	ValidFrom       loose.Text `json:"valid_from"`
-	ValidTo         loose.Text `json:"valid_to"`
+	ValidFrom       basic.Text `json:"valid_from"`
+	ValidTo         basic.Text `json:"valid_to"`
 	Locked          bool       `json:"locked"`
 	Quotes          []string   `json:"quotes"`
 }
@@ -82,7 +82,7 @@ func (w *wb) asks(limit int) ([]*queueItem, error) {
 }
 
 // queueFacts reads the facts that items are about.
-func (w *wb) queueFacts(items []store.Row) (map[string]*factview.Cited, error) {
+func (w *wb) queueFacts(items []store.Row) (map[string]*knowledge.Cited, error) {
 	ids := make([]string, len(items))
 	for i, it := range items {
 		ids[i] = store.Str(it, "target_id")
@@ -95,7 +95,7 @@ func (w *wb) queueFacts(items []store.Row) (map[string]*factview.Cited, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := make(map[string]*factview.Cited, len(cited))
+	out := make(map[string]*knowledge.Cited, len(cited))
 	for i, f := range cited {
 		out[f.ID] = &cited[i]
 	}
@@ -103,7 +103,7 @@ func (w *wb) queueFacts(items []store.Row) (map[string]*factview.Cited, error) {
 }
 
 // queueItem is one open item with what it is about.
-func (w *wb) queueItem(i store.Row, facts map[string]*factview.Cited) (*queueItem, error) {
+func (w *wb) queueItem(i store.Row, facts map[string]*knowledge.Cited) (*queueItem, error) {
 	p := store.MapCopy(i, "payload")
 	out := &queueItem{ID: store.Str(i, "id"), Kind: store.Str(i, "kind"), Confidence: i["confidence"],
 		CreatedAt: store.Str(i, "created_at"), Payload: p}
@@ -134,7 +134,7 @@ func (w *wb) duplicatePair(p map[string]any) *duplicatePair {
 	for _, id := range store.Strings(p, "pair") {
 		if e := w.c.Resolve(id); e != nil {
 			ids[store.Str(e, "id")] = true
-			out.Pair = append(out.Pair, duplicateSide{Entity: *w.c.Entity(e), Aliases: aliases(e)})
+			out.Pair = append(out.Pair, duplicateSide{EntityView: *w.c.Entity(e), Aliases: aliases(e)})
 		}
 	}
 	out.Resolved = len(ids) < 2
@@ -164,7 +164,7 @@ func (w *wb) contradictionSide(id string) (*contradictionSide, error) {
 		return nil, err
 	}
 	f := cited[0]
-	out := &contradictionSide{ID: f.ID, Subject: loose.Text(f.SubjectName()), Property: f.Property.Label,
+	out := &contradictionSide{ID: f.ID, Subject: basic.Text(f.SubjectName()), Property: f.Property.Label,
 		Object: f.Says(), AssertionStatus: f.AssertionStatus, ValidFrom: f.ValidFrom, ValidTo: f.ValidTo,
 		Locked: f.Locked, Quotes: []string{}}
 	for _, e := range page(f.Evidence, 0, 2) {

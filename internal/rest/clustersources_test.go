@@ -10,8 +10,8 @@ import (
 
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/clusters/v1"
 	taxonomiesv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/taxonomies/v1"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/clusters"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/index"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/documents/clusters"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/docs"
 )
 
 // TestClustersByField uploads records and groups them by one of their fields, and by the kind of their source.
@@ -85,7 +85,7 @@ func TestGroupsMeasuredByMeaning(t *testing.T) {
 	d, srv := serve(t)
 	l := client{t: t, d: d, srv: srv}
 	m := &reader{}
-	d.Clusters.Embedder = func(context.Context) (index.Embedder, error) { return m, nil }
+	d.Clusters.Embedder = func(context.Context) (docs.Embedder, error) { return m, nil }
 	for n := 1; n <= 5; n++ {
 		l.report("signin", n)
 		l.report("backup", 100+n)

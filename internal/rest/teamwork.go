@@ -12,15 +12,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
-
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/review"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/review"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/ontology/registry"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 )
 
 // teamWorkRoutes registers the team routes beyond the basics.
@@ -352,8 +350,8 @@ type workItem struct {
 	ID       string             `json:"id"`
 	Score    int                `json:"score"`
 	Reasons  []string           `json:"reasons"`
-	Assignee loose.Text         `json:"assignee"`
-	Owner    loose.Text         `json:"owner"`
+	Assignee basic.Text         `json:"assignee"`
+	Owner    basic.Text         `json:"owner"`
 	Parts    map[string]float64 `json:"parts"`
 	Spot     *bool              `json:"spot,omitempty"`
 	Learn    map[string]float64 `json:"learn,omitempty"`
@@ -363,7 +361,7 @@ type workItem struct {
 // workItemOf is a queue item as the work queue returns it.
 func workItemOf(it *review.QueueItem) workItem {
 	out := workItem{Kind: it.Kind, ID: it.ID, Score: it.Score, Reasons: basic.OrEmpty(it.Reasons),
-		Assignee: loose.Text(it.Assignee), Owner: loose.Text(it.Owner), Parts: it.Parts, Learn: it.Learn,
+		Assignee: basic.Text(it.Assignee), Owner: basic.Text(it.Owner), Parts: it.Parts, Learn: it.Learn,
 		QueueDetail: it.Detail}
 	if it.Learn != nil {
 		out.Spot = &it.Spot
@@ -461,7 +459,7 @@ func (g *API) glossaryTerms(c *call) ([]*term, error) {
 	}
 	out := []*term{}
 	add := func(t *term, origin string) {
-		t.Owner, t.Review = loose.Text(own[t.ID]), w.tag(t.ID, origin)
+		t.Owner, t.Review = basic.Text(own[t.ID]), w.tag(t.ID, origin)
 		if m := marks[t.ID]; m != nil {
 			t.Open = m.Open
 		}
@@ -500,7 +498,7 @@ type term struct {
 	Definition string     `json:"definition"`
 	Aliases    []string   `json:"aliases"`
 	Examples   []string   `json:"examples"`
-	Owner      loose.Text `json:"owner"`
+	Owner      basic.Text `json:"owner"`
 	Locked     bool       `json:"locked"`
 	Review     string     `json:"review"`
 	Uses       int        `json:"uses"`
@@ -576,21 +574,21 @@ func (w *wb) editFeed() ([]feedItem, error) {
 		}
 		first := entries[0]
 		link := "#/history?tab=log&people=1"
-		if e := loose.String(first["entity"]); e != "" {
+		if e := basic.String(first["entity"]); e != "" {
 			link = "#/entities/" + e
-		} else if gr["layer"] == "tbox" && loose.String(gr["version"]) != "" {
-			link = "#/history/" + loose.String(gr["version"])
+		} else if gr["layer"] == "tbox" && basic.String(gr["version"]) != "" {
+			link = "#/history/" + basic.String(gr["version"])
 		}
-		text := []rune(loose.String(first["text"]))
+		text := []rune(basic.String(first["text"]))
 		t := ""
 		if len(text) > 0 {
 			t = strings.ToLower(string(text[:1])) + string(text[1:])
 		}
 		if n, _ := gr["count"].(int); n > 1 {
-			t += " and " + loose.Show(n-1) + " more"
+			t += " and " + basic.Show(n-1) + " more"
 		}
-		out = append(out, feedItem{Kind: feedEdit, Actor: loose.String(gr["author"]), Text: t, Link: link,
-			At: loose.String(gr["at"])})
+		out = append(out, feedItem{Kind: feedEdit, Actor: basic.String(gr["author"]), Text: t, Link: link,
+			At: basic.String(gr["at"])})
 	}
 	return out, nil
 }

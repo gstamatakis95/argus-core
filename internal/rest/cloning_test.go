@@ -17,7 +17,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gstamatakis95/argus-knowledge-base/internal/access/service"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/core"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/demo"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
@@ -26,6 +25,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/namespaces"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/people"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
 )
 
@@ -333,7 +333,7 @@ func cloneLeavesTheStaleBehind(t *testing.T, l *cloneLab) {
 		t.Fatal(err)
 	}
 	at := tick()
-	late := []service.Invented{{Name: "Robin Late", Role: "viewer"}}
+	late := []people.Invented{{Name: "Robin Late", Role: "viewer"}}
 	if err := l.d.Access.Invent(ctx, scope.DefaultTenant, scope.DefaultNamespace, late); err != nil {
 		t.Fatal(err)
 	}
@@ -345,7 +345,7 @@ func cloneLeavesTheStaleBehind(t *testing.T, l *cloneLab) {
 		t.Error("an upload goes on for ever in the clone", r, err)
 	}
 	team, err := l.d.Access.Team(ctx, to.Tenant, to.Namespace)
-	if !slices.ContainsFunc(team, func(m service.Teammate) bool { return m.Name == "Robin Late" }) {
+	if !slices.ContainsFunc(team, func(m people.Teammate) bool { return m.Name == "Robin Late" }) {
 		t.Errorf("the team of the clone is %v, %v", team, err)
 	}
 }

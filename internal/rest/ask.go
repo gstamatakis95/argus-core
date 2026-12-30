@@ -9,14 +9,13 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
-
 	settingsv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/settings/v1"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/ask"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/answers/ask"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/answers/search"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/guidance"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/search"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 	port "github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
 )
 

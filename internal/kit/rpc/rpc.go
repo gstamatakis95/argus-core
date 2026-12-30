@@ -10,14 +10,21 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
+	"net"
 	"net/http"
+	"runtime/debug"
 	"strings"
 	"time"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
 
+	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	settingsv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/settings/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
@@ -272,4 +279,360 @@ func split(procedure string) (string, string) {
 		return procedure, ""
 	}
 	return parts[0], parts[1]
+}
+
+// What the handlers of the domains share: the scope and the author a message names, the answer of a call, and the code
+// of a refusal.
+
+// ScopeOf is the scope a message names, and the context's for the parts it leaves out. The interceptor has checked
+// both for a call from outside. A call in the process may not leave the caller's tenant either.
+func ScopeOf(ctx context.Context, m *commonv1.Scope) (scope.Scope, error) {
+	cur := scope.Of(ctx)
+	sc, err := scope.New(cmp.Or(m.GetTenant(), cur.Tenant), cmp.Or(m.GetNamespace(), cur.Namespace))
+	if err != nil {
+		return sc, fault.As(fault.ErrInvalid, err)
+	}
+	if p, ok := PrincipalOf(ctx); ok && p.Tenant != "" && p.Tenant != sc.Tenant {
+		return sc, fault.As(fault.ErrForbidden, errTenant)
+	}
+	return sc, nil
+}
+
+// By is who a message names, else the caller.
+func By(ctx context.Context, a *commonv1.Author) *commonv1.Author {
+	if a.GetId() != "" {
+		return a
+	}
+	p, _ := PrincipalOf(ctx)
+	kind := commonv1.AuthorKind_AUTHOR_KIND_HUMAN
+	if access.ByAgent(ctx) {
+		kind = commonv1.AuthorKind_AUTHOR_KIND_AGENT
+	}
+	return &commonv1.Author{Kind: kind, Id: p.Subject}
+}
+
+// Answer runs a call in the scope that its message names.
+func Answer[Q any, A any](ctx context.Context, r *connect.Request[Q], m *commonv1.Scope,
+	do func(sc scope.Scope, m *Q) (*A, error)) (*connect.Response[A], error) {
+	sc, err := ScopeOf(ctx, m)
+	if err != nil {
+		return nil, err
+	}
+	return Reply(do(sc, r.Msg))
+}
+
+// Reply wraps a message, unless there is an error.
+func Reply[A any](m *A, err error) (*connect.Response[A], error) {
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(m), nil
+}
+
+// codes are the codes of the kinds of refusals.
+var codes = map[error]connect.Code{fault.ErrNotFound: connect.CodeNotFound,
+	fault.ErrInvalid: connect.CodeInvalidArgument, fault.ErrForbidden: connect.CodePermissionDenied,
+	fault.ErrConflict: connect.CodeFailedPrecondition, fault.ErrTooLarge: connect.CodeResourceExhausted,
+	fault.ErrUnavailable: connect.CodeUnavailable}
+
+// Coded gives a refusal the code of its kind. The interceptor does it for every call, so that no handler has to.
+func Coded(err error) error {
+	if err == nil {
+		return nil
+	}
+	if _, ok := errors.AsType[*connect.Error](err); ok {
+		return err
+	}
+	if code, ok := codes[fault.KindOf(err)]; ok {
+		return connect.NewError(code, err)
+	}
+	return err
+}
+
+// CodeOf is the code that an error of a handler gets.
+func CodeOf(err error) connect.Code { return connect.CodeOf(Coded(err)) }
+
+// The author a request message names. Whoever proved who they are writes under their own name: a message that says
+// somebody else, or nobody, gets the caller's. An agent with an account of its own is an agent, whatever it says.
+
+// The fields of a request that say who acts.
+const (
+	authorField   = "author"
+	reviewerField = "reviewer"
+)
+
+// signed writes the name of a caller who proved who they are over every author a message names.
+func signed(p Principal, msg any) {
+	m, ok := msg.(proto.Message)
+	if !ok || !p.IsPerson() || p.Subject == "" {
+		return
+	}
+	r := m.ProtoReflect()
+	fields := r.Descriptor().Fields()
+	if f := fields.ByName(authorField); f != nil && authorOf(f) && !r.Has(f) {
+		r.Set(f, protoreflect.ValueOfMessage((&commonv1.Author{Kind: kindOf(p)}).ProtoReflect()))
+	}
+	if f := fields.ByName(reviewerField); f != nil && f.Kind() == protoreflect.StringKind && !f.IsList() {
+		r.Set(f, protoreflect.ValueOfString(p.Subject))
+	}
+	rename(r, p)
+}
+
+// kindOf is the kind of author that a caller is.
+func kindOf(p Principal) commonv1.AuthorKind {
+	if p.Kind == access.Agent {
+		return commonv1.AuthorKind_AUTHOR_KIND_AGENT
+	}
+	return commonv1.AuthorKind_AUTHOR_KIND_HUMAN
+}
+
+// authorOf tells whether a field is one author.
+func authorOf(f protoreflect.FieldDescriptor) bool {
+	return f.Message() != nil && !f.IsList() && !f.IsMap() &&
+		f.Message().FullName() == (&commonv1.Author{}).ProtoReflect().Descriptor().FullName()
+}
+
+// rename puts the caller in the place of every author in a message, however deep they are. A person may say that an
+// agent of theirs did it, an agent never that a person did.
+func rename(m protoreflect.Message, p Principal) {
+	if a, ok := m.Interface().(*commonv1.Author); ok {
+		a.Id = p.Subject
+		if p.Kind == access.Agent {
+			a.Kind = kindOf(p)
+		}
+		return
+	}
+	m.Range(func(f protoreflect.FieldDescriptor, v protoreflect.Value) bool {
+		switch {
+		case f.Message() == nil:
+		case f.IsList():
+			for i := range v.List().Len() {
+				rename(v.List().Get(i).Message(), p)
+			}
+		case f.IsMap():
+			if f.MapValue().Message() == nil {
+				return true
+			}
+			v.Map().Range(func(_ protoreflect.MapKey, x protoreflect.Value) bool {
+				rename(x.Message(), p)
+				return true
+			})
+		default:
+			rename(v.Message(), p)
+		}
+		return true
+	})
+}
+
+// The scope a request message names. A message may carry its own scope beside the headers' (a caller that works in
+// many namespaces sets it per call), so it is checked like the headers': it must be of the caller's tenant, and the
+// authorizer is asked about it. The checked scope is written back, so that a handler reading the message and one
+// reading the context see the same.
+
+// scopeDepth is how deep a request may carry a scope: in itself, or in its call context. A test walks every request.
+const scopeDepth = 2
+
+// scopesIn finds the scopes a message carries in its singular fields.
+func scopesIn(m protoreflect.Message, depth int) []*commonv1.Scope {
+	var out []*commonv1.Scope
+	m.Range(func(f protoreflect.FieldDescriptor, v protoreflect.Value) bool {
+		if f.Message() == nil || f.IsList() || f.IsMap() {
+			return true
+		}
+		if s, ok := v.Message().Interface().(*commonv1.Scope); ok {
+			out = append(out, s)
+		} else if depth > 1 {
+			out = append(out, scopesIn(v.Message(), depth-1)...)
+		}
+		return true
+	})
+	return out
+}
+
+// settle checks every scope a message names, puts the caller's name on what they write, and binds the one the call
+// works in to the context: the message's, else cur. Parts the message leaves empty are cur's.
+func (i *Interceptor) settle(ctx context.Context, procedure string, msg any, cur scope.Scope) (context.Context,
+	error) {
+	m, ok := msg.(proto.Message)
+	if !ok {
+		return scope.With(ctx, cur), nil
+	}
+	p, _ := PrincipalOf(ctx)
+	signed(p, msg)
+	out := cur
+	for _, s := range scopesIn(m.ProtoReflect(), scopeDepth) {
+		if s.GetTenant() == "" {
+			s.Tenant = cur.Tenant
+		}
+		if s.GetNamespace() == "" {
+			s.Namespace = cur.Namespace
+		}
+		want, err := scope.New(s.GetTenant(), s.GetNamespace())
+		if err != nil {
+			return ctx, connect.NewError(connect.CodeInvalidArgument, err)
+		}
+		if p.Tenant != "" && want.Tenant != p.Tenant {
+			return ctx, connect.NewError(connect.CodePermissionDenied, errTenant)
+		}
+		if want != cur {
+			if err := i.authorize(ctx, p, procedure, want); err != nil {
+				return ctx, err
+			}
+			if err := mayOverride(scope.With(ctx, want), settings.OverridesOf(ctx)); err != nil {
+				return ctx, connect.NewError(overrideCode(err), err)
+			}
+		}
+		out = want
+	}
+	if ctx = scope.With(ctx, out); i.Entered == nil {
+		return ctx, nil
+	}
+	return i.Entered(ctx, procedure)
+}
+
+// checkedConn checks the scope of every message a streaming handler receives.
+type checkedConn struct {
+	connect.StreamingHandlerConn
+	check func(msg any) error
+}
+
+// Receive reads a message and checks its scope.
+func (c checkedConn) Receive(msg any) error {
+	if err := c.StreamingHandlerConn.Receive(msg); err != nil {
+		return err
+	}
+	return c.check(msg)
+}
+
+// The route of a request, told by the inner mux that matched it to the outer middleware that measures and logs it.
+
+// routeKey is the context key of the route slot.
+type routeKey struct{}
+
+// WithRoute returns a context with a slot for the matched route, and the slot. A context that has one keeps it.
+func WithRoute(ctx context.Context) (context.Context, *string) {
+	if slot, ok := ctx.Value(routeKey{}).(*string); ok {
+		return ctx, slot
+	}
+	slot := new(string)
+	return context.WithValue(ctx, routeKey{}, slot), slot
+}
+
+// SetRoute fills the context's slot, when it has one.
+func SetRoute(ctx context.Context, route string) {
+	if slot, ok := ctx.Value(routeKey{}).(*string); ok {
+		*slot = route
+	}
+}
+
+// RouteOf reads the context's slot. It is empty until a route matched.
+func RouteOf(ctx context.Context) string {
+	if slot, ok := ctx.Value(routeKey{}).(*string); ok {
+		return *slot
+	}
+	return ""
+}
+
+// The process side: one HTTP server, speaking HTTP/1.1 and cleartext HTTP/2, that mounts every domain's handler,
+// a health check and anything else (the REST gateway, the static UI) on one mux.
+
+// Mount builds a domain's handler with the shared interceptor. Pass the generated NewXxxServiceHandler.
+type Mount func(opts ...connect.HandlerOption) (string, http.Handler)
+
+// Server serves every mounted domain on one address.
+type Server struct {
+	Mux         *http.ServeMux
+	Interceptor *Interceptor
+}
+
+// NewServer builds a server whose calls are checked by auth (Local when nil).
+func NewServer(auth Authenticator) *Server {
+	s := &Server{Mux: http.NewServeMux(), Interceptor: newInterceptor(auth)}
+	s.Mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("ok\n"))
+	})
+	return s
+}
+
+// Authorize makes every call ask a before its handler runs (core allows all calls until this is set).
+func (s *Server) Authorize(a access.Authorizer) {
+	s.Interceptor.Authz = a
+}
+
+// MaxMessage is the largest message a call may send, 32 MB. A handler that takes whole files sets its own limit over
+// it, with connect.WithReadMaxBytes after the options it is given.
+const MaxMessage = 32 << 20
+
+// Mount adds domain handlers to the mux.
+func (s *Server) Mount(mounts ...Mount) {
+	for _, m := range mounts {
+		path, h := m(connect.WithInterceptors(s.Interceptor), connect.WithReadMaxBytes(MaxMessage),
+			connect.WithRecover(broken))
+		s.Mux.Handle(path, h)
+	}
+}
+
+// broken answers a call whose handler panicked. What went wrong is in the log, not in the answer.
+func broken(ctx context.Context, spec connect.Spec, _ http.Header, what any) error {
+	slog.ErrorContext(ctx, "a call panicked", "call", spec.Procedure, "panic", what, "stack", string(debug.Stack()))
+	return connect.NewError(connect.CodeInternal, errors.New("something went wrong here, see the log of the server"))
+}
+
+// Drain is how long open requests may take to end once a server stops.
+const Drain = 8 * time.Second
+
+// Serve listens on addr until ctx ends, then waits up to Drain for open requests.
+func (s *Server) Serve(ctx context.Context, addr string) error {
+	return ListenAndServe(ctx, addr, s.Mux)
+}
+
+// ServeListener serves on an open listener until ctx ends.
+func (s *Server) ServeListener(ctx context.Context, ln net.Listener) error {
+	return serveOn(ctx, ln, s.Mux)
+}
+
+// ListenAndServe serves any handler on addr, over HTTP/1.1 and cleartext HTTP/2, until ctx ends.
+func ListenAndServe(ctx context.Context, addr string, h http.Handler) error {
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return err
+	}
+	return serveOn(ctx, ln, h)
+}
+
+// serveOn serves h on ln until ctx ends, then waits up to Drain for open requests.
+func serveOn(ctx context.Context, ln net.Listener, h http.Handler) error {
+	p := new(http.Protocols)
+	p.SetHTTP1(true)
+	p.SetUnencryptedHTTP2(true)
+	srv := &http.Server{Handler: h, Protocols: p, ReadHeaderTimeout: 10 * time.Second}
+	done := make(chan error, 1)
+	go func() { done <- srv.Serve(ln) }()
+	select {
+	case err := <-done:
+		return err
+	case <-ctx.Done():
+	}
+	shut, cancel := context.WithTimeout(context.WithoutCancel(ctx), Drain)
+	defer cancel()
+	err := srv.Shutdown(shut)
+	if e := <-done; !errors.Is(e, http.ErrServerClosed) && err == nil {
+		err = e
+	}
+	return err
+}
+
+// HTTPClient returns a client that speaks cleartext HTTP/2 to other argus processes, as gRPC needs. It follows no
+// redirect, so that what is asked goes to the address that was given and to no other.
+func HTTPClient() *http.Client {
+	p := new(http.Protocols)
+	p.SetUnencryptedHTTP2(true)
+	return telemetry.Client("argus", &http.Client{Transport: &http.Transport{Protocols: p},
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }})
+}
+
+// ClientOptions are the options every domain client is built with: the scope travels as headers and gRPC is used
+// on the wire.
+func ClientOptions() []connect.ClientOption {
+	return []connect.ClientOption{connect.WithGRPC(), connect.WithInterceptors(newInterceptor(nil))}
 }

@@ -9,12 +9,12 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/review"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/review"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/ontology/registry"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 )
 
@@ -162,7 +162,7 @@ func resolveDraft(o *registry.Ontology, ops []registry.Op) ([]registry.Op, []any
 			}
 			id := findElement(o, v)
 			if id == "" {
-				problems = append(problems, "unknown element "+loose.Literal(v))
+				problems = append(problems, "unknown element "+basic.Literal(v))
 				ok = false
 				break
 			}

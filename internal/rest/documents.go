@@ -6,7 +6,7 @@ package rest
 import (
 	"context"
 
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
 )
@@ -39,8 +39,8 @@ func segmentRows(ctx context.Context, d *documents.Document) []map[string]any {
 	out := make([]map[string]any, len(d.Segments))
 	for i, s := range d.Segments {
 		out[i] = withScope(ctx, store.Row{"id": s.ID, "doc_id": d.ID, "idx": s.Idx, "start": s.Start, "end": s.End,
-			"kind": s.Kind, "speaker": loose.OrNil(s.Speaker), "role": loose.OrNil(s.Role),
-			"heading": loose.OrNil(s.Heading), "t_start": loose.OrNil(s.TStart), "meta": s.Meta})
+			"kind": s.Kind, "speaker": basic.OrNil(s.Speaker), "role": basic.OrNil(s.Role),
+			"heading": basic.OrNil(s.Heading), "t_start": basic.OrNil(s.TStart), "meta": s.Meta})
 	}
 	return out
 }

@@ -1,6 +1,6 @@
 // The agent tools that read across domains: the ontology, one entity, the review queue, the numbers of the service and
 // SPARQL. Each answers with what the matching route serves, cut to what an agent needs. They only read: what an agent
-// wants to change goes through the tools of internal/review. Names, descriptions and input schemas are in
+// wants to change goes through the tools of internal/knowledge/review. Names, descriptions and input schemas are in
 // agenttools.json.
 
 package rest
@@ -16,7 +16,7 @@ import (
 	"strconv"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rdf/sparql"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rdf"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/tool"
 )
@@ -84,7 +84,7 @@ func (t graphTools) Call(ctx context.Context, name string, raw []byte) (any, err
 		return map[string]any{"error": he.msg}, nil
 	}
 	if errors.Is(err, fault.ErrInvalid) {
-		return map[string]any{"error": sparql.Message(err, 400)}, nil
+		return map[string]any{"error": rdf.QueryMessage(err, 400)}, nil
 	}
 	return out, err
 }

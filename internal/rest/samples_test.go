@@ -12,13 +12,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gstamatakis95/argus-knowledge-base/internal/access/service"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/alerts"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/automation/alerts"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/namespaces"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/people"
 )
 
 // sampleLab is an empty workspace whose settings ask for a model at every step, with a model that counts its calls.
@@ -194,7 +194,7 @@ func noWorksLeft(t *testing.T, l *cloneLab, sc scope.Scope) {
 		t.Errorf("%d datasets are left, %v", len(sets), err)
 	}
 	if team, err := l.d.Access.Team(ctx, sc.Tenant, sc.Namespace); err != nil ||
-		slices.ContainsFunc(team, func(m service.Teammate) bool { return m.Sample }) {
+		slices.ContainsFunc(team, func(m people.Teammate) bool { return m.Sample }) {
 		t.Errorf("made-up people are left in %+v, %v", team, err)
 	}
 	if _, v := l.call("GET", "/ui/automations", sc.Namespace, nil); strings.Contains(fmt.Sprint(v), "note-new-dates") {

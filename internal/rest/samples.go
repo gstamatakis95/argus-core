@@ -6,11 +6,10 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
-
+	"github.com/gstamatakis95/argus-knowledge-base/internal/core"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/namespaces"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/samples"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 )
 
 // sampleRoutes registers the routes of the samples.
@@ -34,10 +33,10 @@ type sampleOut struct {
 
 // currentSample is the sample that the request's namespace was made from, with its tour.
 type currentSample struct {
-	ID       string         `json:"id"`
-	Title    string         `json:"title"`
-	LoadedAt string         `json:"loaded_at"`
-	Tour     []samples.Step `json:"tour"`
+	ID       string            `json:"id"`
+	Title    string            `json:"title"`
+	LoadedAt string            `json:"loaded_at"`
+	Tour     []core.SampleStep `json:"tour"`
 }
 
 // samplesOut answers what can be loaded and what the namespace of the request is.
@@ -59,7 +58,7 @@ func (g *API) samplesAnswer(ctx context.Context) (*samplesOut, error) {
 		return nil, err
 	}
 	out := &samplesOut{Samples: []sampleOut{}}
-	for _, s := range samples.All() {
+	for _, s := range core.Samples() {
 		x := sampleOut{ID: s.ID, Title: s.Title, Summary: s.Summary, About: s.About, Sources: len(s.Sources)}
 		for _, n := range list {
 			if n.Sample != s.ID {
@@ -86,7 +85,7 @@ func (g *API) loadSample(c *call) (any, error) {
 	if err := c.decode(&in); err != nil {
 		return nil, err
 	}
-	s := samples.Find(in.ID)
+	s := core.FindSample(in.ID)
 	if s == nil {
 		return nil, status(http.StatusNotFound, "there is no sample %q", in.ID)
 	}

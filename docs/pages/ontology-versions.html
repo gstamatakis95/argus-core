@@ -64,6 +64,6 @@
 </table>
 <p>Before, 1,000 changes at 100 requests per second had a p99 of 15 seconds and kept getting worse.</p>
 <p><strong>The limit that is left is writing.</strong> A write stores the whole ontology, and writers of one namespace take turns. That allows about 200 change sets a second for a small ontology and about 17 for one with 7,000 classes and properties. One change set can hold many changes, and namespaces do not wait for each other.</p>
-<pre><code class="language-bash">go test ./internal/registry -run xxx -bench 'Ontology|Apply' -benchtime 200x
-go test ./internal/registry -run xxx -bench Serve -benchtime 1500x
+<pre><code class="language-bash">go test ./internal/ontology/registry -run xxx -bench 'Ontology|Apply' -benchtime 200x
+go test ./internal/ontology/registry -run xxx -bench Serve -benchtime 1500x
 </code></pre>

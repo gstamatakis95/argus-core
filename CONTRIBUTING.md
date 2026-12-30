@@ -23,4 +23,4 @@ Open an [issue](https://github.com/gstamatakis95/argus-knowledge-base/issues) wi
 
 ## Licence
 
-Argus is under the [Apache License 2.0](LICENSE), and what you contribute comes under it too (section 5 of the licence). Contribute only what you wrote or may pass on. If you bring in somebody else's code, font or data, put its licence next to it and add that file to `ownParts` in `tools/release/licences.go`, so that it is in every release.
+Argus is under the [Apache License 2.0](LICENSE), and what you contribute comes under it too (section 5 of the licence). Contribute only what you wrote or may pass on. If you bring in somebody else's code, font or data, put its licence next to it and add that file to `ownParts` in `tools/release/main.go`, so that it is in every release.

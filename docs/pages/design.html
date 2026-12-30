@@ -110,7 +110,7 @@
 <ul>
 <li><code>make ui</code> runs all of them, four at a time. <code>make ui S="all-facts smoke"</code> runs two, and says nothing about unused controls.</li>
 <li>A new suite is a file in <code>tests/ui</code>. Start from <code>person</code> of <code>tests/ui/lib/person.js</code>, which has the hands: <code>press</code>, <code>field</code>, <code>says</code>, <code>closes</code>, <code>undo</code>, <code>links</code>.</li>
-<li><code>make pictures</code> takes every screenshot of the workbench in the guides and the README again, after a change of the look. <code>make pictures P=workbench/entity</code> takes one. A new picture gets a scene in <code>tests/ui/pictures/take.js</code> and its file in <code>docs/embed.go</code>.</li>
+<li><code>make pictures</code> takes every screenshot of the workbench in the guides and the README again, after a change of the look. <code>make pictures P=workbench/entity</code> takes one. A new picture gets a scene in <code>tests/ui/pictures/take.js</code> and its file in <code>docs/docs.go</code>.</li>
 <li>A walk of chance says its seed. <code>UI_SEED=7 UI_STEPS=900 make ui S=all-combined</code> repeats one or makes it longer.</li>
 </ul>
 

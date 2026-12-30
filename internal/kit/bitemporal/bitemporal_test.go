@@ -2,7 +2,9 @@
 
 package bitemporal
 
-import "testing"
+import (
+	"testing"
+)
 
 // TestNormTime checks dates, months, years, instants and the empty spellings.
 func TestNormTime(t *testing.T) {

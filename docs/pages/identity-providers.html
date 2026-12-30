@@ -43,11 +43,11 @@ func (p mine) Identify(ctx context.Context, h http.Header) (identity.Login, erro
 
 <h2 id="test-it">Test it</h2>
 <pre><code class="language-go">func TestMine(t *testing.T) {
-	identitytest.Run(t, identitytest.Case{Provider: mine{}, Known: badgeOfAnn, Want: ann,
+	porttest.Identity(t, porttest.IdentityCase{Provider: mine{}, Known: badgeOfAnn, Want: ann,
 		Wrong: map[string]http.Header{"an expired badge": oldBadge}})
 }
 </code></pre>
-<p><a href="../../ports/identity/identitytest/identitytest.go">The suite</a> checks your provider as it is and as a plug-in. It checks that a request for somebody else is left alone, and that a bad one is refused.</p>
+<p><a href="../../ports/porttest/porttest.go">The suite</a> checks your provider as it is and as a plug-in. It checks that a request for somebody else is left alone, and that a bad one is refused.</p>
 <p><a href="../../examples/identity-provider/README.md">The example</a> is a whole provider, for an Argus behind a proxy that signs people in.</p>
 
 <h2 id="who-gets-in">Who gets in</h2>

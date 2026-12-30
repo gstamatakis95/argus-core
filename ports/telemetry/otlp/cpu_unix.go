@@ -4,7 +4,9 @@
 
 package otlp
 
-import "syscall"
+import (
+	"syscall"
+)
 
 // cpuSeconds is the CPU time the process used, its own and that of the system for it.
 func cpuSeconds() float64 {

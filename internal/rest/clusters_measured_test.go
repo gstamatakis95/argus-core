@@ -5,7 +5,7 @@ package rest
 import (
 	"testing"
 
-	"github.com/gstamatakis95/argus-knowledge-base/internal/clusters"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/documents/clusters"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 

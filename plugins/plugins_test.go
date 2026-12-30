@@ -7,9 +7,9 @@ import (
 	"regexp"
 	"testing"
 
-	_ "github.com/gstamatakis95/argus-knowledge-base/internal/adapters"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/core"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/operations"
+	_ "github.com/gstamatakis95/argus-knowledge-base/ports/jobs"
 	"github.com/gstamatakis95/argus-knowledge-base/server"
 )
 

@@ -10,17 +10,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
-
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/review"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/review"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/ontology/registry"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 )
 
 // pulseRoute is where the workbench says every few seconds which screen is open. In a namespace that nobody made it
@@ -208,8 +206,8 @@ func (g *API) stamp(c *call, r *review.Review) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	t := []rune(loose.String(tag[0]))
-	return loose.Show(cmp.Or(seq[0], any(0))) + "." + loose.Show(ev) + "." + loose.Show(cm) + "." +
+	t := []rune(basic.String(tag[0]))
+	return basic.Show(cmp.Or(seq[0], any(0))) + "." + basic.Show(ev) + "." + basic.Show(cm) + "." +
 		string(t[max(0, len(t)-12):]), nil
 }
 
@@ -382,7 +380,7 @@ func (g *API) threads(c *call) (any, error) {
 	}
 	out := []threadView{}
 	for _, t := range ts {
-		x := threadView{ID: t.ID, Resolved: t.Resolved, ResolvedBy: loose.Text(t.ResolvedBy), Comments: []commentView{}}
+		x := threadView{ID: t.ID, Resolved: t.Resolved, ResolvedBy: basic.Text(t.ResolvedBy), Comments: []commentView{}}
 		for _, cm := range t.Comments {
 			x.Comments = append(x.Comments, commentView{ID: store.Str(cm, "id"), Body: store.Str(cm, "body"),
 				Author: store.Str(cm, "author"), Mentions: basic.OrEmpty(store.Strings(cm, "mentions")),
@@ -397,7 +395,7 @@ func (g *API) threads(c *call) (any, error) {
 type threadView struct {
 	ID         string        `json:"id"`
 	Resolved   bool          `json:"resolved"`
-	ResolvedBy loose.Text    `json:"resolved_by"`
+	ResolvedBy basic.Text    `json:"resolved_by"`
 	Comments   []commentView `json:"comments"`
 }
 

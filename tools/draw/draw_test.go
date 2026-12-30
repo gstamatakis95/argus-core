@@ -1,4 +1,5 @@
 // Tests of the layout check: a drawing with a mistake in it is refused.
+
 package draw
 
 import (

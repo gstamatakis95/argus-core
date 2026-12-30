@@ -11,18 +11,15 @@ import (
 	"net/http"
 	"sort"
 
-	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
-	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
-
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/factview"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/ontology/registry"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
 )
 
 // temporalRoutes registers /temporal/* (the timeline is in timeline.go).
@@ -158,8 +155,8 @@ func (g *API) axes(c *call) (any, error) {
 		}
 		vMax = max(vMax, hi)
 	}
-	return map[string]any{"tx": map[string]any{"min": loose.OrNil(txMin), "max": loose.OrNil(txMax)},
-		"valid": map[string]any{"min": loose.OrNil(vMin), "max": loose.OrNil(vMax)}, "versions": len(vs),
+	return map[string]any{"tx": map[string]any{"min": basic.OrNil(txMin), "max": basic.OrNil(txMax)},
+		"valid": map[string]any{"min": basic.OrNil(vMin), "max": basic.OrNil(vMax)}, "versions": len(vs),
 		"tx_marks": markList(marks), "now": bitemporal.Today()}, nil
 }
 
@@ -174,7 +171,7 @@ func markList(marks map[[2]string]int) []map[string]any {
 	})
 	out := make([]map[string]any, 0, len(keys))
 	for _, k := range keys {
-		out = append(out, map[string]any{"at": k[0], "author_kind": loose.OrNil(k[1]), "n": marks[k]})
+		out = append(out, map[string]any{"at": k[0], "author_kind": basic.OrNil(k[1]), "n": marks[k]})
 	}
 	if len(out) > 400 {
 		out = out[len(out)-400:]
@@ -197,7 +194,7 @@ func (g *API) snapshotRoute(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"kind": kind, "valid_at": loose.OrNil(p.ValidAt), "tx_at": loose.OrNil(p.TxAt),
+	return map[string]any{"kind": kind, "valid_at": basic.OrNil(p.ValidAt), "tx_at": basic.OrNil(p.TxAt),
 		"total": len(vs), "items": lab.versions(page(vs, 0, max(limit, 0)), true)}, nil
 }
 
@@ -290,7 +287,7 @@ func (g *API) learnedRoute(c *call) (any, error) {
 
 // pointJSON is a point as JSON.
 func pointJSON(p bitemporal.Point) map[string]any {
-	return map[string]any{"valid_at": loose.OrNil(p.ValidAt), "tx_at": loose.OrNil(p.TxAt)}
+	return map[string]any{"valid_at": basic.OrNil(p.ValidAt), "tx_at": basic.OrNil(p.TxAt)}
 }
 
 // diffRoute answers GET /temporal/diff: what differs between two points of the plane.
@@ -357,7 +354,7 @@ func (g *API) checkRoute(c *call) (any, error) {
 		}
 		var tables []*store.Table
 		for k := range kinds {
-			if t := s.Table(loose.String(k)); t != nil {
+			if t := s.Table(basic.String(k)); t != nil {
 				tables = append(tables, t)
 			}
 		}
@@ -439,13 +436,13 @@ func (g *API) entityValidity(c *call) (any, error) {
 	ctx := k.Store().Acting(c.ctx, "human", in.Reviewer, why, false)
 	id := store.Str(e, "id")
 	if _, err := k.Store().Update(ctx, knowledge.Entities, expr.Eq("id", id), "", store.Row{
-		"valid_from": loose.OrNil(t[0]), "valid_to": loose.OrNil(t[1]), "locked": !access.ByAgent(c.ctx)}); err != nil {
+		"valid_from": basic.OrNil(t[0]), "valid_to": basic.OrNil(t[1]), "locked": !access.ByAgent(c.ctx)}); err != nil {
 		return nil, err
 	}
 	if err := k.Review().SetTag(ctx, "entity", id, "REVIEWED", in.Reviewer); err != nil {
 		return nil, err
 	}
-	return map[string]any{"id": id, "valid_from": loose.OrNil(t[0]), "valid_to": loose.OrNil(t[1])}, nil
+	return map[string]any{"id": id, "valid_from": basic.OrNil(t[0]), "valid_to": basic.OrNil(t[1])}, nil
 }
 
 // startsBefore tells whether one normalised time is before another. A date is its midnight.
@@ -588,17 +585,17 @@ func (l *tlabels) prop(pid string) string {
 // fact is a fact's state with names.
 func (l *tlabels) fact(d map[string]any) map[string]any {
 	var value any
-	if loose.Present(d["object_id"]) {
+	if basic.Present(d["object_id"]) {
 		value = l.ent(d["object_id"])
 	} else {
-		value = factview.Value(d)
+		value = knowledge.FactValue(d)
 	}
 	f, _ := d["features"].(map[string]any)
 	return map[string]any{"id": d["id"], "subject_id": d["subject_id"], "subject": l.ent(d["subject_id"]),
-		"property_id": d["property_id"], "property": l.prop(loose.String(d["property_id"])),
+		"property_id": d["property_id"], "property": l.prop(basic.String(d["property_id"])),
 		"object_id": d["object_id"],
 		"value":     value, "assertion_status": d["assertion_status"], "state": d["status"],
-		"confidence": d["confidence"], "origin": d["origin"], "locked": loose.Present(d["locked"]),
+		"confidence": d["confidence"], "origin": d["origin"], "locked": basic.Present(d["locked"]),
 		"merged_into": d["merged_into"], "temporal": f["temporal"]}
 }
 
@@ -607,18 +604,18 @@ func (l *tlabels) describe(kind string, d map[string]any) string {
 	switch kind {
 	case "assertions":
 		f := l.fact(d)
-		return loose.Show(f["subject"]) + " · " + loose.Show(f["property"]) + " · " + loose.Show(f["value"])
+		return basic.Show(f["subject"]) + " · " + basic.Show(f["property"]) + " · " + basic.Show(f["value"])
 	case "class", "property":
 		for _, k := range []string{"label", "id"} {
-			if loose.Present(d[k]) {
-				return loose.Show(d[k])
+			if basic.Present(d[k]) {
+				return basic.Show(d[k])
 			}
 		}
 		return ""
 	}
 	for _, k := range []string{"name", "title", "label", "quote", "tag", "text", "id"} {
-		if loose.Present(d[k]) {
-			r := []rune(loose.Show(d[k]))
+		if basic.Present(d[k]) {
+			r := []rune(basic.Show(d[k]))
 			return string(r[:min(140, len(r))])
 		}
 	}

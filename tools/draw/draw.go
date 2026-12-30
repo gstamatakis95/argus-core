@@ -7,9 +7,22 @@
 package draw
 
 import (
+	"bytes"
+	"embed"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"flag"
 	"fmt"
+	"io/fs"
+	"maps"
 	"math"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
+	"unicode"
 )
 
 // Tone is what a box stands for, and so its colour.
@@ -333,4 +346,643 @@ func num(v float64) string {
 // escape makes text safe inside XML.
 func escape(s string) string {
 	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace(s)
+}
+
+// The command line shared by both repositories: write every diagram, or check that the committed ones are current.
+
+// phoneSuffix ends the file name of the phone version of a diagram.
+const phoneSuffix = "-phone"
+
+// Diagram is one picture in its two shapes: Wide for a page on a computer and Phone for a narrow one.
+type Diagram struct {
+	Wide  func() *Canvas
+	Phone func(*Phone)
+}
+
+// Book is a set of diagrams by file name, without the .svg.
+type Book map[string]Diagram
+
+// Main writes the book into dir and checks that the pages under docs show each diagram in both shapes. With
+// -check it writes nothing and fails when a committed file is out of date or belongs to no diagram.
+func (b Book) Main(dir, docs string) {
+	check := flag.Bool("check", false, "fail when a committed diagram is out of date, and write nothing")
+	flag.Parse()
+	problems := append(b.run(dir, *check), b.shown(docs)...)
+	for _, p := range problems {
+		fmt.Fprintln(os.Stderr, p)
+	}
+	if len(problems) > 0 {
+		os.Exit(1)
+	}
+	fmt.Printf("%d diagrams in %s, each for a wide page and for a phone\n", len(b), dir)
+}
+
+// run renders each diagram and writes or compares its files. It returns what went wrong.
+func (b Book) run(dir string, check bool) []string {
+	var problems []string
+	for _, name := range slices.Sorted(maps.Keys(b)) {
+		wide, phone, err := b[name].render()
+		if err == nil {
+			err = save(filepath.Join(dir, name+".svg"), wide, check)
+		}
+		if err == nil {
+			err = save(filepath.Join(dir, name+phoneSuffix+".svg"), phone, check)
+		}
+		if err != nil {
+			problems = append(problems, name+": "+strings.ReplaceAll(err.Error(), "\n", "\n  "))
+		}
+	}
+	return append(problems, b.strays(dir)...)
+}
+
+// render draws both shapes. The phone version has to say everything the wide one does.
+func (d Diagram) render() (wide, phone []byte, err error) {
+	w := d.Wide()
+	p := newPhone(w.title)
+	d.Phone(p)
+	column := p.done()
+	for _, word := range w.missingFrom(column) {
+		w.fail("the phone version leaves out the word %q", word)
+	}
+	if wide, err = w.Render(); err != nil {
+		return nil, nil, err
+	}
+	if phone, err = column.Render(); err != nil {
+		return nil, nil, fmt.Errorf("on a phone: %w", err)
+	}
+	return wide, phone, nil
+}
+
+// save writes the file, or in a check compares it with what is there.
+func save(path string, svg []byte, check bool) error {
+	if !check {
+		return os.WriteFile(path, svg, 0o600)
+	}
+	old, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(old, svg) {
+		return fmt.Errorf("%s is out of date, run `go run ./tools/diagrams`", path)
+	}
+	return nil
+}
+
+// strays lists SVG files in dir that no diagram writes.
+func (b Book) strays(dir string) []string {
+	files, _ := filepath.Glob(filepath.Join(dir, "*.svg"))
+	var out []string
+	for _, f := range files {
+		name := strings.TrimSuffix(filepath.Base(f), ".svg")
+		if _, ok := b[strings.TrimSuffix(name, phoneSuffix)]; !ok {
+			out = append(out, f+" belongs to no diagram, delete it")
+		}
+	}
+	return out
+}
+
+// The layout check: what a careful eye would catch, done on every render so that a diagram cannot rot unseen.
+
+// check looks for words on words, words cut by a box edge or crossed by an arrow, and arrows that run through boxes.
+func (c *Canvas) check() error {
+	c.checkWords()
+	for _, l := range c.lines {
+		c.checkLine(l)
+	}
+	if len(c.problems) == 0 {
+		return nil
+	}
+	return errors.New(strings.Join(c.problems, "\n"))
+}
+
+// checkWords compares every line of text with every other one and with the edges of the boxes.
+func (c *Canvas) checkWords() {
+	for i, a := range c.words {
+		for _, b := range c.words[i+1:] {
+			if a.area.meets(b.area) {
+				c.fail("the texts %q and %q overlap", a.text, b.text)
+			}
+		}
+		for j, r := range c.boxes {
+			if a.area.meets(r) && !r.holds(a.area) {
+				c.fail("the text %q crosses the edge of %q", a.text, c.names[j])
+			}
+		}
+	}
+}
+
+// checkLine follows one arrow. It may run inside the boxes that hold its two ends, and through no other.
+func (c *Canvas) checkLine(pts []Point) {
+	for i := 1; i < len(pts); i++ {
+		seg := segment(pts[i-1], pts[i])
+		for j, r := range c.boxes {
+			inside := Rect{r.X + 2, r.Y + 2, r.W - 4, r.H - 4}
+			if seg.meets(inside) && !inside.has(pts[0]) && !inside.has(pts[len(pts)-1]) {
+				c.fail("an arrow runs through %q", c.names[j])
+			}
+		}
+		for _, w := range c.words {
+			if seg.meets(w.area) {
+				c.fail("an arrow crosses the text %q", w.text)
+			}
+		}
+	}
+}
+
+// segment is the area a straight stretch of a line covers.
+func segment(a, b Point) Rect {
+	x, y := min(a.X, b.X), min(a.Y, b.Y)
+	return Rect{x - 1, y - 1, max(a.X, b.X) - x + 2, max(a.Y, b.Y) - y + 2}
+}
+
+// has says whether the point is inside r.
+func (r Rect) has(p Point) bool { return p.X > r.X && p.X < r.X+r.W && p.Y > r.Y && p.Y < r.Y+r.H }
+
+// missingFrom lists the words of c, small print left out, that are nowhere in o.
+func (c *Canvas) missingFrom(o *Canvas) []string {
+	there := map[string]bool{}
+	for _, w := range o.words {
+		for _, s := range plainWords(w.text) {
+			there[s] = true
+		}
+	}
+	var out []string
+	for _, w := range c.words {
+		for _, s := range plainWords(w.text) {
+			if w.style != Small && !there[s] {
+				there[s] = true
+				out = append(out, s)
+			}
+		}
+	}
+	return out
+}
+
+// plainWords is the words of a text in small letters, without punctuation.
+func plainWords(text string) []string {
+	return strings.FieldsFunc(strings.ToLower(text), func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
+	})
+}
+
+// The phone version of a diagram: one column, as wide as a phone, so that its text is never scaled down.
+
+// Measures of the column, in pixels. PhoneWidth is what a page on a phone leaves for a picture.
+const (
+	PhoneWidth = 336
+	phoneEdge  = 12
+	phoneGap   = 12
+	phoneFlow  = 28
+	branchStep = 26
+)
+
+// Phone is a diagram that is written from top to bottom. Everything takes the full width and as much height as its
+// text needs, so nothing is placed by hand.
+type Phone struct {
+	*Canvas
+	x, y, w float64
+	last    Rect
+	gap     float64
+	flow    *flow
+	trunk   *Point
+}
+
+// flow is an arrow that waits for the box it points at.
+type flow struct {
+	label  string
+	dashed bool
+}
+
+// newPhone starts an empty column. Its height is set when the drawing is done.
+func newPhone(title string) *Phone {
+	return &Phone{Canvas: New(PhoneWidth, 1e5, title), x: phoneEdge, y: phoneEdge, w: PhoneWidth - 2*phoneEdge}
+}
+
+// done cuts the canvas to what was drawn.
+func (p *Phone) done() *Canvas {
+	if p.flow != nil {
+		p.fail("the last arrow points at nothing")
+	}
+	p.h = p.y + phoneEdge
+	return p.Canvas
+}
+
+// Box draws a box under the one before.
+func (p *Phone) Box(tone Tone, title string, lines ...string) Rect {
+	return p.place(boxHeight(p.w, title, lines), func(y, h float64) Rect {
+		return p.Canvas.Box(p.x, y, p.w, h, tone, title, lines...)
+	})
+}
+
+// boxHeight is what a box of width w needs for its text.
+func boxHeight(w float64, title string, lines []string) float64 {
+	heads, rows := boxText(w, title, lines)
+	return textHeight(heads, rows) + 22
+}
+
+// Pair draws two or three small boxes side by side. Each is a title and, after it, its lines.
+func (p *Phone) Pair(tone Tone, items ...[]string) {
+	w := (p.w - float64(len(items)-1)*8) / float64(len(items))
+	h := 0.0
+	for _, it := range items {
+		h = max(h, boxHeight(w, it[0], it[1:]))
+	}
+	p.place(h, func(y, h float64) Rect {
+		for i, it := range items {
+			p.Canvas.Box(p.x+float64(i)*(w+8), y, w, h, tone, it[0], it[1:]...)
+		}
+		return Rect{p.x, y, p.w, h}
+	})
+}
+
+// Card draws a box with a title and a row for each pair: what it is on the left, its value on the right. Without a
+// title the left side is what stands out.
+func (p *Phone) Card(tone Tone, title string, pairs ...[2]string) Rect {
+	const key = 120
+	name := Small
+	if title == "" {
+		name = Strong
+	}
+	h := 22.0
+	if title != "" {
+		h += float64(len(Wrap(title, Strong, p.w-28)))*lineStrong + 3
+	}
+	for _, kv := range pairs {
+		h += float64(max(len(Wrap(kv[0], name, key-8)), len(Wrap(kv[1], Body, p.w-28-key)))) * lineBody
+	}
+	return p.place(h, func(y, h float64) Rect {
+		r := p.Shape(p.x, y, p.w, h, tone, title+pairs[0][0])
+		at := y + 11 + 15
+		for _, l := range Wrap(title, Strong, p.w-28) {
+			p.Text(p.x+14, at, Strong, l)
+			at += lineStrong
+		}
+		if title != "" {
+			at += 3
+		}
+		for _, kv := range pairs {
+			a := p.Note(p.x+14, at-1, key-8, name, kv[0])
+			b := p.Note(p.x+14+key, at-1, p.w-28-key, Body, kv[1])
+			at = max(a, b) + 1
+		}
+		return r
+	})
+}
+
+// Quote draws someone's words in a box, with a small line above and below when there is one. Words between square
+// brackets are marked.
+func (p *Phone) Quote(tone Tone, above, words, below string) Rect {
+	rows := quoteRows(words, p.w-28)
+	h := float64(len(rows))*28 + 20
+	for _, s := range []string{above, below} {
+		h += float64(len(Wrap(s, Small, p.w-28))) * lineBody
+	}
+	return p.place(h, func(y, h float64) Rect {
+		r := p.Shape(p.x, y, p.w, h, tone, words)
+		at := p.Note(p.x+14, y+25, p.w-28, Small, above) + 8
+		for _, row := range rows {
+			p.Canvas.Quote(p.x+14, at, row)
+			at += 28
+		}
+		p.Note(p.x+14, at-4, p.w-28, Small, below)
+		return r
+	})
+}
+
+// quoteRows wraps a quote, and closes and opens the brackets of a mark that runs over the end of a row.
+func quoteRows(text string, w float64) []string {
+	var rows []string
+	open := false
+	for _, row := range Wrap(text, Said, w) {
+		if open {
+			row = "[" + row
+		}
+		open = strings.LastIndex(row, "[") > strings.LastIndex(row, "]")
+		if open {
+			row += "]"
+		}
+		rows = append(rows, row)
+	}
+	return rows
+}
+
+// Say writes a paragraph between the boxes.
+func (p *Phone) Say(style Style, text string) {
+	rows := Wrap(text, style, p.w-4)
+	p.place(float64(len(rows))*lineBody, func(y, h float64) Rect {
+		p.Note(p.x+2, y+14, p.w-4, style, text)
+		return Rect{p.x, y, p.w, h}
+	})
+}
+
+// Down draws an arrow from the last thing drawn to the next one, with a label if there is something to say.
+func (p *Phone) Down(label string) { p.flow = &flow{label: label} }
+
+// Maybe is Down for something that happens only sometimes.
+func (p *Phone) Maybe(label string) { p.flow = &flow{label: label, dashed: true} }
+
+// Area draws a labelled region around what inside draws.
+func (p *Phone) Area(label string, inside func()) Rect {
+	at := p.body.Len()
+	outer := *p
+	head := float64(len(Wrap(label, Strong, p.w-24)))*lineStrong + 8
+	return p.place(0, func(y, _ float64) Rect {
+		p.last, p.flow, p.trunk = Rect{}, nil, nil
+		p.x, p.y, p.w = outer.x+10, y+head+8, outer.w-20
+		p.gap = 0
+		inside()
+		r := Rect{outer.x, y, outer.w, p.y - y + 10}
+		p.x, p.w = outer.x, outer.w
+		drawn := p.body.String()
+		p.body.Reset()
+		p.body.WriteString(drawn[:at])
+		p.region(r)
+		for i, l := range Wrap(label, Strong, p.w-24) {
+			p.put(r.X+12, y+24+float64(i)*lineStrong, Strong, l, "start")
+		}
+		p.body.WriteString(drawn[at:])
+		return r
+	})
+}
+
+// Branch draws what options draws a little to the right, with an arrow to each from the last thing drawn.
+func (p *Phone) Branch(options func()) {
+	from := Point{p.x + 12, p.last.Y + p.last.H}
+	x, w := p.x, p.w
+	p.trunk, p.x, p.w = &from, x+branchStep+6, w-branchStep-6
+	options()
+	p.trunk, p.x, p.w = nil, x, w
+}
+
+// Back draws an arrow along the right side, from the last thing drawn up to the box to. Leave room for it with Narrow.
+func (p *Phone) Back(to Rect) {
+	side := PhoneWidth - phoneEdge
+	p.Arrow("", p.last.Right(0), Point{float64(side), p.last.Y + p.last.H/2}, Point{float64(side), to.Y + to.H/2},
+		to.Right(0))
+}
+
+// Narrow keeps the right side free for the arrow that Back draws.
+func (p *Phone) Narrow() { p.w -= 22 }
+
+// Skip leaves a wider gap before the next thing.
+func (p *Phone) Skip() { p.gap = 2 * phoneGap }
+
+// Reserve makes room for h pixels drawn by hand and returns where they are.
+func (p *Phone) Reserve(h float64) Rect {
+	return p.place(h, func(y, h float64) Rect { return Rect{p.x, y, p.w, h} })
+}
+
+// place finds the next free height, lets draw fill it, and draws the arrow that leads there.
+func (p *Phone) place(h float64, draw func(y, h float64) Rect) Rect {
+	from, fl, trunk := p.last, p.flow, p.trunk
+	y := p.y + p.gap
+	if fl != nil {
+		y = p.y + phoneFlow
+		if fl.label != "" {
+			y += 8
+		}
+	}
+	r := draw(y, h)
+	p.last, p.y, p.gap, p.flow, p.trunk = r, r.Y+r.H, phoneGap, nil, trunk
+	switch {
+	case fl != nil:
+		p.lead(fl, from, r)
+	case trunk != nil:
+		p.Arrow("", *trunk, Point{trunk.X, r.Y + r.H/2}, r.Left(0))
+	}
+	return r
+}
+
+// lead draws a waiting arrow from the box above to the one below.
+func (p *Phone) lead(f *flow, from, to Rect) {
+	a, b := Point{to.X + 40, from.Y + from.H}, Point{to.X + 40, to.Y}
+	if f.dashed {
+		p.Dashed(f.label, a, b)
+		return
+	}
+	p.Arrow(f.label, a, b)
+}
+
+// region draws the background of an area.
+func (c *Canvas) region(r Rect) {
+	fmt.Fprintf(&c.body, `<rect class="area" x="%s" y="%s" width="%s" height="%s" rx="14"/>`+"\n",
+		num(r.X), num(r.Y), num(r.W), num(r.H))
+}
+
+// The finished SVG: the style sheet for light and dark mode, the typefaces, and the drawing.
+
+// fonts holds the workbench's two typefaces cut down to the characters diagrams use, and their letter widths.
+//
+//go:embed fonts/*.woff2 fonts/advances.json
+var fonts embed.FS
+
+// Style is one of the few ways text looks in a diagram.
+type Style struct {
+	class string
+	face  string
+	size  float64
+}
+
+// The styles. Said is for words people said or wrote, and everything else is set in the interface face.
+var (
+	Heading = Style{"heading", "sans600", 19}
+	Strong  = Style{"strong", "sans600", 16.5}
+	Body    = Style{"body", "sans400", 15.5}
+	Small   = Style{"small", "sans400", 14.5}
+	Said    = Style{"said", "serif", 20}
+)
+
+// advances maps a face to the width of each character, in thousandths of the type size.
+var advances = loadAdvances()
+
+// loadAdvances reads the embedded letter widths.
+func loadAdvances() map[string]map[string]float64 {
+	out := map[string]map[string]float64{}
+	raw, err := fonts.ReadFile("fonts/advances.json")
+	if err == nil {
+		err = json.Unmarshal(raw, &out)
+	}
+	if err != nil {
+		panic(err)
+	}
+	return out
+}
+
+// Width is how wide the text is in the style.
+func Width(text string, s Style) float64 {
+	total := 0.0
+	for _, r := range text {
+		w, ok := advances[s.face][string(r)]
+		if !ok {
+			w = 700
+		}
+		total += w
+	}
+	return total * s.size / 1000
+}
+
+// Wrap breaks text into lines no wider than w.
+func Wrap(text string, s Style, w float64) []string {
+	var out []string
+	line := ""
+	for word := range strings.FieldsSeq(text) {
+		next := strings.TrimSpace(line + " " + word)
+		if line != "" && Width(next, s) > w {
+			out = append(out, line)
+			next = word
+		}
+		line = next
+	}
+	if line == "" {
+		return out
+	}
+	return append(out, line)
+}
+
+// light and dark are the workbench's own colours.
+const (
+	light = `--sheet:#f7f9f8;--area:#e7ecea;--ink:#13262c;--ink2:#4c5f64;--plain:#fff;--edge:#c6d0cc;` +
+		`--source:#f4e7c8;--agent:#dfe3f8;--store:#d3ebdd;--people:#f6dbe1;--mark:#f8dc7c;` +
+		`--source-s:#a16400;--agent-s:#2a3fcb;--store-s:#17734d;--people-s:#b02a4c`
+	dark = `--sheet:#142329;--area:#0e191c;--ink:#e3ebe8;--ink2:#a3b4b3;--plain:#22363d;--edge:#3a525a;` +
+		`--source:#44370f;--agent:#28367a;--store:#17452f;--people:#54213a;--mark:#806a14;` +
+		`--source-s:#e2ad4a;--agent-s:#93a5ff;--store-s:#62c99d;--people-s:#f08aa2`
+)
+
+// rules is the style sheet every diagram shares.
+const rules = `.sheet{fill:var(--sheet)}.area{fill:var(--area);stroke:var(--edge)}
+.box.plain{fill:var(--plain);stroke:var(--edge)}.box.quiet{fill:none;stroke:var(--edge);stroke-dasharray:4 4}
+.box.source{fill:var(--source)}
+.box.agent{fill:var(--agent)}.box.store{fill:var(--store)}
+.box.people{fill:var(--people)}
+.mark{fill:var(--mark)}
+.dot,.bar{fill:var(--ink2)}.dot.source,.bar.source{fill:var(--source-s)}.dot.agent,.bar.agent{fill:var(--agent-s)}
+.dot.store,.bar.store{fill:var(--store-s)}.dot.people,.bar.people{fill:var(--people-s)}
+.flow{fill:none;stroke:var(--ink2);stroke-width:1.75}.dash{stroke-dasharray:5 5}.head{fill:var(--ink2)}
+.rule{fill:none;stroke:var(--edge);stroke-width:1.5}
+text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
+.heading{font-size:19px;font-weight:600}.strong{font-size:16.5px;font-weight:600}
+.body{font-size:15.5px;fill:var(--ink2)}.small{font-size:14.5px;fill:var(--ink2)}
+.said{font-family:"Argus Serif",Georgia,serif;font-size:20px}
+`
+
+// Render checks the layout and returns the SVG.
+func (c *Canvas) Render() ([]byte, error) {
+	if err := c.check(); err != nil {
+		return nil, err
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %[1]s %[2]s" `+
+		`width="%[1]s" height="%[2]s" role="img">`+"\n", num(c.w), num(c.h))
+	fmt.Fprintf(&b, "<title>%s</title>\n<style>\n:root{%s}\n@media (prefers-color-scheme:dark){:root{%s}}\n%s",
+		escape(c.title), light, dark, rules)
+	body := c.body.String()
+	for _, f := range []struct{ family, weight, file, sign string }{
+		{"Argus Sans", "400", "sans-400", `class="body"|class="small"`},
+		{"Argus Sans", "600", "sans-600", `class="strong"|class="heading"`},
+		{"Argus Serif", "400", "serif", `class="said"`},
+	} {
+		if used(body, f.sign) {
+			fmt.Fprintf(&b, "@font-face{font-family:%q;font-weight:%s;src:url(data:font/woff2;base64,%s)}\n",
+				f.family, f.weight, face(f.file))
+		}
+	}
+	fmt.Fprintf(&b, "</style>\n<rect class=\"sheet\" width=\"%s\" height=\"%s\" rx=\"16\"/>\n%s</svg>\n",
+		num(c.w), num(c.h), body)
+	return []byte(b.String()), nil
+}
+
+// used says whether the drawing holds any of the signs, which are separated by bars.
+func used(body, signs string) bool {
+	for s := range strings.SplitSeq(signs, "|") {
+		if strings.Contains(body, s) {
+			return true
+		}
+	}
+	return false
+}
+
+// face is one embedded typeface in base64.
+func face(name string) string {
+	raw, err := fonts.ReadFile("fonts/" + name + ".woff2")
+	if err != nil {
+		panic(err)
+	}
+	return base64.StdEncoding.EncodeToString(raw)
+}
+
+// The check of the pages: every diagram is shown somewhere, and each time in both of its shapes.
+
+// Embed is how a page shows a diagram. A page column narrower than about 750 pixels gets the phone version.
+// The fields are the folder of the pictures, the name of the diagram, and the text for people who do not see it.
+// The two tags at the start share a line because GitHub then sets the picture as a paragraph, with space around it.
+const Embed = `<picture><source media="(max-width: 1199px)" srcset="%[1]s/%[2]s-phone.svg">
+<img src="%[1]s/%[2]s.svg" alt="%[3]s"></picture>`
+
+// plainImage matches a Markdown image that shows an SVG, htmlImage one inside a picture element, and loneImage one in
+// HTML with nothing around it.
+var (
+	plainImage = regexp.MustCompile(`!\[([^\]]*)\]\(([^)\s]*)/([\w-]+)\.svg\)`)
+	htmlImage  = regexp.MustCompile(`(?s)<picture>.*?<img src="([^"]*)/([\w-]+)\.svg" alt="([^"]*)">\s*</picture>`)
+	loneImage  = regexp.MustCompile(`(?m)^<img src="[^"]*/([\w-]+)\.svg"[^>]*>$`)
+)
+
+// shown reads every guide and Markdown file under root and says which diagrams are missing or shown in one shape only.
+// Archives are left alone.
+func (b Book) shown(root string) []string {
+	var problems []string
+	seen := map[string]bool{}
+	files := os.DirFS(root)
+	err := fs.WalkDir(files, ".", func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() && slices.Contains([]string{"archive", "node_modules", ".git"}, d.Name()) {
+			return filepath.SkipDir
+		}
+		if ext := filepath.Ext(path); ext != ".md" && ext != ".html" {
+			return nil
+		}
+		text, err := fs.ReadFile(files, path)
+		if err == nil {
+			problems = append(problems, b.page(path, string(text), seen)...)
+		}
+		return err
+	})
+	if err != nil {
+		problems = append(problems, err.Error())
+	}
+	for _, name := range slices.Sorted(maps.Keys(b)) {
+		if !seen[name] {
+			problems = append(problems, name+" is shown on no page")
+		}
+	}
+	return problems
+}
+
+// page checks the diagrams of one file and marks them as seen.
+func (b Book) page(path, text string, seen map[string]bool) []string {
+	var problems []string
+	for _, m := range plainImage.FindAllStringSubmatch(text, -1) {
+		if _, ok := b[m[3]]; ok {
+			seen[m[3]] = true
+			problems = append(problems, fmt.Sprintf("%s: show %s like this:\n"+Embed, path, m[3], m[2], m[3], m[1]))
+		}
+	}
+	for _, m := range loneImage.FindAllStringSubmatch(text, -1) {
+		if _, ok := b[m[1]]; ok {
+			seen[m[1]] = true
+			problems = append(problems, fmt.Sprintf("%s: show %s in a picture element, in both shapes", path, m[1]))
+		}
+	}
+	for _, m := range htmlImage.FindAllStringSubmatch(text, -1) {
+		if _, ok := b[m[2]]; !ok {
+			continue
+		}
+		seen[m[2]] = true
+		if want := fmt.Sprintf(Embed, m[1], m[2], m[3]); !strings.HasSuffix(m[0], want) {
+			problems = append(problems, fmt.Sprintf("%s: show %s like this:\n%s", path, m[2], want))
+		}
+	}
+	return problems
 }

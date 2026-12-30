@@ -61,7 +61,7 @@ do:
 <li>Classes and properties go by a name made from their label: "owned by" becomes <code>ownedBy</code>. The name stays when somebody changes the label.</li>
 <li><code>type</code>, <code>class</code> and <code>property</code> can be patterns, such as <code>argus.fact.(added|replaced)</code>.</li>
 </ul>
-<p>Argus runs a part of the specification itself: <code>call</code>, <code>wait</code>, <code>set</code>, <code>switch</code>, <code>do</code> and <code>try</code>. It refuses the rest when you save, with the line and what to do instead. So a rule never does less than it says. Names, arguments and expressions are checked too, against your ontology and your connections. The four examples are in <a href="../../internal/rules/examples">internal/rules/examples</a>.</p>
+<p>Argus runs a part of the specification itself: <code>call</code>, <code>wait</code>, <code>set</code>, <code>switch</code>, <code>do</code> and <code>try</code>. It refuses the rest when you save, with the line and what to do instead. So a rule never does less than it says. Names, arguments and expressions are checked too, against your ontology and your connections. The four examples are in <a href="../../internal/automation/rules/examples">internal/automation/rules/examples</a>.</p>
 
 <h2 id="what-a-rule-can-do">What a rule can do</h2>
 <table>
@@ -123,14 +123,14 @@ do:
 <table>
 <thead><tr><th>Package</th><th>What it does</th></tr></thead>
 <tbody>
-<tr><td><code>internal/kit/flow</code>, <code>internal/kit/jq</code></td><td>Read, check, match and run a rule. They know no database and no network</td></tr>
-<tr><td><code>internal/rules</code></td><td>Keeps rules, runs and connections. <code>Graph</code> in <code>ports.go</code> is all it sees of the graph</td></tr>
-<tr><td><code>internal/rules/action</code>, <code>internal/rules/builtin</code></td><td>The interface of an action, and the built-in ones</td></tr>
-<tr><td><code>internal/knowledge/matching.go</code></td><td>Finds the rules for a change inside the save</td></tr>
+<tr><td><code>internal/kit/flow</code>, <code>internal/kit/flow</code></td><td>Read, check, match and run a rule. They know no database and no network</td></tr>
+<tr><td><code>internal/automation/rules</code></td><td>Keeps rules, runs and connections. <code>Graph</code> in <code>ports.go</code> is all it sees of the graph</td></tr>
+<tr><td><code>internal/automation/rules</code>, <code>internal/automation/rules</code></td><td>The interface of an action, and the built-in ones</td></tr>
+<tr><td><code>internal/knowledge/resolution.go</code></td><td>Finds the rules for a change inside the save</td></tr>
 <tr><td><code>ports/secrets</code></td><td>Where keys are kept. A host can bring its own store</td></tr>
 </tbody>
 </table>
-<p><code>internal/rules/rulestest</code> has a graph in memory and the contract that every <code>Graph</code> has to pass.</p>
+<p><code>internal/automation/rules/rulestest</code> has a graph in memory and the contract that every <code>Graph</code> has to pass.</p>
 
 <h3 id="add-an-action">Add an action</h3>
-<p>An action is one <code>action.Action</code>: a name with a version, the types of its input and output, whether it may be repeated, and a function. Write it in <code>internal/rules/builtin</code> and add it to <code>ruleActions</code> in <code>internal/core/rules.go</code>. The check, the form and the trial pick it up from there.</p>
+<p>An action is one <code>rules.Action</code>: a name with a version, the types of its input and output, whether it may be repeated, and a function. Write it in <code>internal/automation/rules</code> and add it to <code>ruleActions</code> in <code>internal/core/core.go</code>. The check, the form and the trial pick it up from there.</p>

@@ -20,23 +20,22 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/gstamatakis95/argus-knowledge-base/internal/access/guard"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/access/service"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/core"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/people"
 )
 
 // Options are the choices of a host. Only Guard is needed.
 type Options struct {
-	Guard   *guard.Guard // who asks, and what they may do
-	Static  fs.FS        // the UI files (index.html, js/, ...), none when nil
-	Guides  http.Handler // the guides at /docs, a link to GitHub when nil
-	Version string       // the version the UI reports
-	Head    string       // HTML of the host at the end of the head of the workbench page
+	Guard   *people.Guard // who asks, and what they may do
+	Static  fs.FS         // the UI files (index.html, js/, ...), none when nil
+	Guides  http.Handler  // the guides at /docs, a link to GitHub when nil
+	Version string        // the version the UI reports
+	Head    string        // HTML of the host at the end of the head of the workbench page
 }
 
 // API serves the REST paths of the workbench over the domains.
@@ -195,7 +194,7 @@ func detail(msg string) map[string]any {
 
 // writeJSON writes a JSON body.
 func writeJSON(w http.ResponseWriter, code int, v any) {
-	b, err := loose.Marshal(v)
+	b, err := basic.Marshal(v)
 	if err != nil {
 		code, b = http.StatusInternalServerError, []byte(`{"detail":"cannot encode the answer"}`)
 	}
@@ -215,7 +214,7 @@ type Raw struct {
 // call is one request as a route sees it.
 type call struct {
 	ctx  context.Context
-	who  service.Found
+	who  people.Found
 	r    *http.Request
 	w    http.ResponseWriter
 	body []byte

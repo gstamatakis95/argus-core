@@ -1,8 +1,0 @@
-// Whether the tests run with the race detector: they do in this file.
-
-//go:build race
-
-package parse_test
-
-// racing is true with the race detector, which makes reading a large file ten times slower.
-const racing = true

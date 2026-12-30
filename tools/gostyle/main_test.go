@@ -3,6 +3,8 @@
 package main
 
 import (
+	"go/parser"
+	"go/token"
 	"os"
 	"path/filepath"
 	"strings"
@@ -90,6 +92,62 @@ func TestTelemetry(t *testing.T) {
 	for i := range want {
 		if !strings.Contains(got[i], want[i]) {
 			t.Errorf("problem %d is %q, want %q", i, got[i], want[i])
+		}
+	}
+}
+
+// Tests of the rule against LISTEN/NOTIFY and triggers.
+
+// TestCheckPostgres finds every way to use a forbidden feature and passes what only looks like one.
+func TestCheckPostgres(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "x.sql")
+	for line, want := range map[string]int{
+		"SELECT pg_notify('c', 'x');":                        1,
+		"LISTEN jobs;":                                       1,
+		"listen jobs;":                                       1,
+		"NOTIFY jobs, 'x';":                                  1,
+		`conn.Exec(ctx, "LISTEN "+channel)`:                  1,
+		"conn.WaitForNotification(ctx)":                      1,
+		"CREATE TRIGGER t AFTER INSERT ON jobs":              1,
+		"create or replace constraint trigger t":             1,
+		"CREATE EVENT TRIGGER t":                             1,
+		"CREATE FUNCTION f() RETURNS trigger":                1,
+		"DROP TRIGGER IF EXISTS t ON jobs;":                  0,
+		"-- LISTEN/NOTIFY is forbidden":                      0,
+		"address to listen on":                               0,
+		`net.Listen("tcp", addr)`:                            0,
+		"signal.NotifyContext(ctx)":                          0,
+		"The cron trigger creates a run":                     0,
+		"CREATE FUNCTION f() RETURNS void LANGUAGE plpgsql;": 0,
+	} {
+		if err := os.WriteFile(path, []byte(line+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got := checkPostgres(path); len(got) != want {
+			t.Errorf("%q: %v, want %d problems", line, got, want)
+		}
+	}
+}
+
+// Tests of the check of refusals.
+
+// TestRefusals looks for codes in a domain, in a package that may have them, and in a tree without kinds.
+func TestRefusals(t *testing.T) {
+	src := "package x\n\nvar err = connect.NewError(connect.CodeNotFound, nil)\n"
+	for _, c := range []struct {
+		path     string
+		hasKinds bool
+		want     int
+	}{{"internal/knowledge/review/x.go", true, 1}, {"./internal/knowledge/review/x.go", true, 1},
+		{"internal/kit/rpc/x.go", true, 0},
+		{"internal/knowledge/review/x_test.go", true, 0}, {"internal/app/x.go", false, 0}, {"server/x.go", true, 0}} {
+		fset := token.NewFileSet()
+		f, err := parser.ParseFile(fset, c.path, src, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := checkRefusals(c.path, fset, f, c.hasKinds); len(got) != c.want {
+			t.Errorf("%s: %v", c.path, got)
 		}
 	}
 }

@@ -2,7 +2,9 @@
 
 package rest
 
-import "testing"
+import (
+	"testing"
+)
 
 // waiting reads the summary's count of waiting suggestions.
 func (l client) waiting() float64 {

@@ -43,7 +43,7 @@ settings:
 <pre><code class="language-yaml">    map: "{id, title, text: .description, happened_at: .created, data: .}"
 </code></pre>
 <pre><code class="language-bash">kafka-console-producer.sh --bootstrap-server localhost:9092 --topic photos \
-  &lt; internal/samples/data/artemis/nasa-photos.jsonl
+  &lt; internal/core/data/artemis/nasa-photos.jsonl
 </code></pre>
 
 <h2 id="when-something-goes-wrong">When something goes wrong</h2>
@@ -82,5 +82,5 @@ settings:
 	Streams:     []stream.Subscription{{Source: myQueue, Map: "{id: .key, text: .note}"}},
 })
 </code></pre>
-<p>It gives out messages with <code>Next</code>, and forgets them only at <code>Done</code>. The tests in <code>ports/stream/streamtest</code> tell you whether yours does. <code>Server.Work</code> listens to all streams. A program with a worker of its own calls <code>Server.Listen</code> instead.</p>
+<p>It gives out messages with <code>Next</code>, and forgets them only at <code>Done</code>. The tests in <code>ports/porttest</code> tell you whether yours does. <code>Server.Work</code> listens to all streams. A program with a worker of its own calls <code>Server.Listen</code> instead.</p>
 <p>A service that needs its own way to sign in to Kafka, such as Amazon MSK with IAM, goes the same way: <code>kafka.New</code> takes the options of its client.</p>
