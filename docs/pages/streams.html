@@ -38,6 +38,14 @@ settings:
 </table>
 <p>A later message with the same id replaces the earlier one, which stays in the history. Kafka keeps the order only within a partition, so give messages about the same thing the same key.</p>
 
+<h2 id="try-it-with-the-sample">Try it with the sample</h2>
+<p>The records of 121 NASA photos in <a href="samples.html">the sample</a> are one JSON object per line, so they go through a topic as they are. Name the topic under <code>streams</code> with this map:</p>
+<pre><code class="language-yaml">    map: "{id, title, text: .description, happened_at: .created, data: .}"
+</code></pre>
+<pre><code class="language-bash">kafka-console-producer.sh --bootstrap-server localhost:9092 --topic photos \
+  &lt; internal/samples/data/artemis/nasa-photos.jsonl
+</code></pre>
+
 <h2 id="when-something-goes-wrong">When something goes wrong</h2>
 <picture><source media="(max-width: 1199px)" srcset="../diagrams/stream-crash-phone.svg">
 <img src="../diagrams/stream-crash.svg" alt="Messages 1 and 2 were stored and done. 3 and 4 were stored when the process died, so they come again and change nothing. 5 and 6 come for the first time"></picture>

@@ -156,7 +156,7 @@ var jobs = []job{
 		"disagree, give every day, written like Sept. 1.", script: disputed, right: needs("sept. 3", "sept. 4")},
 	{name: "not on record", ask: "Who is the commander of Artemis IV?", unsourced: true,
 		script: notThere, right: func(_ context.Context, _ *place, r *report) (bool, error) { return !r.Known, nil }},
-	{name: "what is new", ask: "Which official did we first learn a position of after 2026-12-01?",
+	{name: "what is new", ask: "Which official did we first learn a position of between 2026-12-01 and 2026-12-20?",
 		script: news, right: needs("montalbano")},
 	{name: "a gap", ask: "A release of NASA says: \"" + coreStage + "\" The core stage is a part of the rocket " +
 		"SLS. Argus does not know what Boeing develops. Get it on record the right way.", unsourced: true,
@@ -249,11 +249,9 @@ func notThere(s *steps) *report {
 	return ofRows(rows(out, "items"))
 }
 
-// news lists what was learned since.
+// news lists what was learned in that time.
 func news(s *steps) *report {
-	out, _ := s.do("what_changed", M{"since": "2026-12-01"}).(M)
-	changed, _ := out["changed"].(M)
-	return ofRows(rows(changed["facts"], "latest"))
+	return ofRows(rows(M{"facts": s.do("what_changed", M{"tx_from": "2026-12-01", "tx_to": "2026-12-20"})}, "facts"))
 }
 
 // gap suggests the fact, with the words that say it.

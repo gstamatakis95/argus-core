@@ -151,7 +151,7 @@ func Open(ctx context.Context, o Options) (*Domains, error) {
 func (d *Domains) openAll(ctx context.Context, o Options) error {
 	steps := []func(context.Context, Options) error{d.openJobs, d.openSettings, d.openLLM, d.openIndexOf(&o),
 		d.openRegistry, d.openExtraction, d.openSearch, d.openAlerts, d.openReasoner, d.openLiveDocs, d.openClusters,
-		d.openRecords, d.openTaxonomies, d.openNamespaces, d.openAccess, d.openAnswerTests, d.openRules}
+		d.openRecords, d.openTaxonomies, d.openNamespaces, d.openAccess, d.openAnswerTests, d.openRules, d.openSamples}
 	for _, step := range steps {
 		if err := step(ctx, o); err != nil {
 			return err

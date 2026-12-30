@@ -49,6 +49,8 @@ db_url() {
 run_one() {
   local s=$1 port=$2 db="ui_${1//-/_}_$2_$$" env_extra=() flags=() pid rc plugin=
   [ "$s" = team ] && flags=(--alerts=false)
+  # the suites count what is there, so only the one about the sample gets it like a new user does
+  [ "$s" = samples ] || flags+=(--set no_sample=true)
   # nobody signs in and the tests act as people of the demo's team, but for the suites about signing in
   case $s in signin | all-signin | password) ;; *) flags+=(--team --set sign_in.open=true) ;; esac
   # a rule calls a web hook on this machine, and the key of the web hook is stored
@@ -107,6 +109,7 @@ try() {
   if [ "${UI_RETRIES:-1}" -gt 0 ] && run_one "$s" $((port + 1))
   then
     echo "PASS $s (on a second try with a fresh demo: flaky, the first try is below)"
+    grep "^FAIL" "$work/$s.first"
     tail -n 15 "$work/$s.first"
   else
     echo "FAIL $s (log: $work/$s.out, server: $work/$s.log)"

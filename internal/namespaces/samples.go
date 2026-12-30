@@ -35,38 +35,94 @@ type samplePayload struct {
 func (s *Service) LoadSample(ctx context.Context, tenant, id, title, by string) (Namespace, error) {
 	var out Namespace
 	err := s.change(ctx, tenant, by, func(ctx context.Context, all map[string]Namespace) error {
-		name := id + "-" + strings.TrimPrefix(textutil.NewID("x"), "x_")[:6]
-		for _, n := range all {
-			if n.Sample != id || n.State == Leaving {
-				continue
-			}
-			had, err := s.settle(ctx, tenant, n)
-			if err != nil {
-				return err
-			}
-			if had.State != Failed {
-				out = had
-				return nil
-			}
-			name = n.Name
-		}
-		name, title, err := clean(tenant, name, title)
-		if err != nil {
-			return err
-		}
-		raw, err := json.Marshal(samplePayload{Sample: id, By: by})
-		if err != nil {
-			return err
-		}
-		out = Namespace{Name: name, Title: title, CreatedAt: store.Now(), State: Loading, Sample: id}
-		to := scope.Scope{Tenant: tenant, Namespace: name}
-		if out.Job, err = s.Jobs.Enqueue(ctx, to, jobs.Job{Kind: SampleKind, Payload: raw}); err != nil {
-			return err
-		}
-		all[name] = out
-		return nil
+		var err error
+		out, err = s.enter(ctx, tenant, all, samplePayload{Sample: id, By: by}, title)
+		return err
 	})
 	return out, err
+}
+
+// enter puts a sample on the list of a tenant and files the job that loads it.
+func (s *Service) enter(ctx context.Context, tenant string, all map[string]Namespace, p samplePayload, title string) (
+	Namespace, error) {
+	name := p.Sample + "-" + strings.TrimPrefix(textutil.NewID("x"), "x_")[:6]
+	for _, n := range all {
+		if n.Sample != p.Sample || n.State == Leaving {
+			continue
+		}
+		had, err := s.settle(ctx, tenant, n)
+		if err != nil || had.State != Failed {
+			return had, err
+		}
+		name = n.Name
+	}
+	name, title, err := clean(tenant, name, title)
+	if err != nil {
+		return Namespace{}, err
+	}
+	raw, err := json.Marshal(p)
+	if err != nil {
+		return Namespace{}, err
+	}
+	out := Namespace{Name: name, Title: title, CreatedAt: store.Now(), State: Loading, Sample: p.Sample}
+	to := scope.Scope{Tenant: tenant, Namespace: name}
+	if out.Job, err = s.Jobs.Enqueue(ctx, to, jobs.Job{Kind: SampleKind, Payload: raw}); err != nil {
+		return Namespace{}, err
+	}
+	all[name] = out
+	return out, nil
+}
+
+// welcomedKey says in the store of a tenant that Welcome was there.
+const welcomedKey = "namespaces.welcomed"
+
+// Welcome loads a sample for a tenant that is new, so that whoever comes first has something to look at beside their
+// own empty namespace. It does so once: a sample that somebody deleted does not come back, and a tenant that was used
+// before gets none. It tells whether it did.
+func (s *Service) Welcome(ctx context.Context, tenant, id, title, by string) (bool, error) {
+	st, err := s.home(ctx, tenant)
+	if err != nil {
+		return false, err
+	}
+	was, err := st.KVGet(ctx, welcomedKey, nil)
+	if err != nil || was != nil {
+		return false, err
+	}
+	did := false
+	err = s.change(ctx, tenant, by, func(ctx context.Context, all map[string]Namespace) error {
+		if was, err := st.KVGet(ctx, welcomedKey, nil); err != nil || was != nil {
+			return err
+		}
+		used, err := s.used(ctx, st.Scope(), all)
+		if err != nil {
+			return err
+		}
+		if !used {
+			if _, err := s.enter(ctx, tenant, all, samplePayload{Sample: id, By: by}, title); err != nil {
+				return err
+			}
+			did = true
+		}
+		return st.KVSet(ctx, welcomedKey, store.Now())
+	})
+	return did && err == nil, err
+}
+
+// used tells whether a tenant has a namespace of its own or anything in the default one.
+func (s *Service) used(ctx context.Context, sc scope.Scope, all map[string]Namespace) (bool, error) {
+	if len(all) > 0 {
+		return true, nil
+	}
+	parts := slices.Clone(s.Uncloned)
+	for _, l := range s.Layers {
+		parts = append(parts, l.Parts...)
+	}
+	for _, p := range parts {
+		if at, err := p.First(ctx, sc); err != nil || at != "" {
+			return true, err
+		}
+	}
+	return false, nil
 }
 
 // Load is the handler of sample jobs. An attempt starts from an empty namespace, whatever an earlier one left.

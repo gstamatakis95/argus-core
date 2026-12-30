@@ -35,7 +35,7 @@ Who founded Acme Corp?,,,yes
 <p>To try a risky change safely, <a href="cloning.html">clone the namespace</a>, change the clone, and run the same dataset against both.</p>
 
 <h2 id="who-sees-what">Who sees what</h2>
-<p>A dataset belongs to the tenant, not to one namespace. The answers come from a namespace, so they stay with the people who may ask there.</p>
+<p>A dataset belongs to the tenant, not to one namespace. The exception is one with <code>only_in</code>, such as the questions of <a href="samples.html">the sample</a>: it is listed in that namespace only, and deleted with it. The answers come from a namespace, so they stay with the people who may ask there.</p>
 <picture><source media="(max-width: 1199px)" srcset="../diagrams/answer-tests-sight-phone.svg">
 <img src="../diagrams/answer-tests-sight.svg" alt="Everybody in the tenant sees the dataset. A run, its answers and a question about one namespace are seen only by people who may ask in that namespace."></picture>
 <ul>

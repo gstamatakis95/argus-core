@@ -64,6 +64,7 @@ message Dataset {
   google.protobuf.Timestamp created_at = 5;
   argus.common.v1.Author by = 6;
   Run last_run = 7;  // the newest run the caller may see
+  string only_in = 8;  // the namespace it belongs to, which alone lists it. Empty for one that all namespaces share
 }
 
 // Fact is a fact the answer must cite. An empty subject or property matches any.
@@ -200,6 +201,7 @@ message PutDatasetRequest {
   string name = 3;
   string description = 4;
   argus.common.v1.Author author = 5;
+  string only_in = 6;  // for a new one, as in Dataset. It is deleted with that namespace
 }
 message ListDatasetsRequest { argus.common.v1.Scope scope = 1; }
 message ListDatasetsResponse { repeated Dataset datasets = 1; }

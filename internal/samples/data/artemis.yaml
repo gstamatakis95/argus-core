@@ -1,14 +1,15 @@
 # The sample "NASA's Artemis program": 28 press releases and articles of NASA about its flights to the Moon, 2020 to
-# 2026. The texts are in the folder artemis, one file each, as NASA published them.
+# 2026, the records of 121 of its photos, and its list of facilities. All of it is in the folder artemis, the texts as
+# NASA published them.
 #
 # The facts of each text were written down once by Claude Opus 5.6, each with the sentence that says it. A test holds
 # every quote to its text.
 id: artemis
 title: NASA's Artemis program
-summary: 28 NASA press releases from 2020 to 2026 about flying people to the Moon again.
+summary: 28 NASA press releases about flying people to the Moon again, 121 photos and a spreadsheet, with a team at work on them.
 about: >-
-  Real documents. Launch dates slip, a landing moves to another mission, crews are named and offices change hands. NASA
-  has no part in Argus and does not endorse it.
+  Real documents. Launch dates slip, a landing moves to another mission, crews are named and offices change hands. Only
+  the team is made up. NASA has no part in Argus and does not endorse it.
 
 ontology:
   classes:
@@ -330,31 +331,349 @@ sources:
 # Who the person who loads the sample watches, and since when, so that the Alerts screen has something to say.
 watches: {since: 2026-02-01, names: [Artemis II, Artemis III, Lori Glaze]}
 
+# Files that somebody dropped, after the releases: photo records of images.nasa.gov, and rows of the list of facilities
+# that NASA publishes on data.nasa.gov, without the names and phone numbers in it.
+files:
+  - {name: nasa-facilities.csv, url: "https://data.nasa.gov/dataset/nasa-facilities"}
+  - name: nasa-photos.jsonl
+    url: https://images.nasa.gov
+    kind:
+      name: Photo
+      nameField: id
+      rules:
+        - {field: center, goes: GOES_THING, name: NASA center}
+        - {field: created, goes: GOES_FACT, name: taken on}
+        - {field: location, goes: GOES_FACT, name: taken at}
+
+# What a team would have done with it. The people are made up, and shown as such. What they talk about is not.
+team:
+  people:
+    - {name: Maria Keller, role: steward}
+    - {name: Tomás Ortiz, role: curator}
+    - {name: Priya Nair, role: curator}
+    - {name: Lena Fischer, role: viewer}
+  owners: {Mission: Maria Keller, Astronaut: Tomás Ortiz, Company: Priya Nair}
+  checked:
+    - {about: Artemis II, says: commander, what: Reid Wiseman, by: Tomás Ortiz}
+    - {about: Artemis II, says: pilot, what: Victor Glover, by: Tomás Ortiz}
+    - {about: Artemis II, says: distance, what: "695,081 miles", by: Tomás Ortiz}
+    - {about: Artemis III, says: commander, what: Randy Bresnik, by: Priya Nair}
+    - {about: Artemis III, says: pilot, what: Luca Parmitano, by: Priya Nair}
+    - {about: Artemis III, says: suitProvider, what: Axiom Space, by: Priya Nair}
+    - {about: NASA, says: administrator, what: Jared Isaacman, by: Maria Keller}
+    - {about: Artemis I, says: duration, what: 25.5 days, by: Maria Keller}
+  assigned:
+    - on: {about: Artemis III, says: duration, what: 14-day}
+      to: Tomás Ortiz
+      by: Maria Keller
+      note: In June it was about two weeks. Is this the same plan or a new one?
+    - on: {thing: Blue Moon}
+      to: Priya Nair
+      by: Maria Keller
+      note: Please check what it is for since October.
+  talks:
+    - on: {thing: Christina Koch}
+      lines:
+        - {by: Lena Fischer, says: "Is Christina Hammock Koch somebody else? @[Tomás Ortiz]"}
+        - {by: Tomás Ortiz, says: "The same person. NASA wrote the longer name in 2023. The two can be merged."}
+    - on: {class: Mission}
+      settled: Maria Keller
+      lines:
+        - {by: Lena Fischer, says: "Does a test flight without a crew count as a mission here?"}
+        - {by: Maria Keller, says: "It does. Artemis I had no crew, and NASA calls it a mission."}
+  proposal:
+    title: Call a “launch site” a “launch pad”
+    why: The releases speak of Launch Pad 39B. A site has several pads.
+    by: Lena Fischer
+    ops:
+      - {op: rename, target: LaunchPad, label: launch pad}
+      - {op: set_definition, target: LaunchPad, definition: "The pad a rocket starts from, one of several at a launch site."}
+    yes: [Tomás Ortiz]
+    lines:
+      - {by: Priya Nair, says: "Fine with me. Can “launch site” stay as another name, so that saved questions go on working?"}
+  joined:
+    - {from: Nasa photo, into: Photo, by: Maria Keller, why: Argus named the records after their file. They are photos.}
+  views:
+    - {name: What is known about the crews, view: facts, query: {q: astronaut}, by: Maria Keller}
+    - {name: Things with facts to check, view: entities, query: {review: UNREVIEWED, sort: facts}, by: Maria Keller}
+
+# What an agent that read the releases again would add and correct. Both are right, and wait for a yes.
+agents:
+  suggested:
+    - subject: Artemis IV
+      property: rocket
+      object: SLS
+      agent: release-reader
+      why: The release of November 2026 names the rocket of Artemis IV, and the graph has none for it.
+      quote: For the agency’s Artemis IV mission in 2028, astronauts will launch aboard Orion on the SLS rocket from NASA’s Kennedy Space Center in Florida.
+      source: 2026-11-04-faster-return
+  wrong:
+    - on: {about: Catherine Koerner, says: position, what: associate administrator}
+      agent: release-reader
+      why: Lori Glaze speaks for this office since September 2025, so the graph names two people for it.
+      quote: Lori Glaze, acting associate administrator, Exploration Systems Development Mission Directorate
+      source: 2025-09-09-names-on-board
+      ended: 2025-09-09
+
+guidance:
+  about: {text: "The Artemis program of NASA, its flights, its crews and the companies that build for it. Readers are not engineers."}
+  facts: {text: "Plans change often. Take down every date and every assignment, also when it replaces an earlier one."}
+  answers: {text: "Say of a planned date that it is planned, and since when."}
+
+# What everybody knows and no release says. The reasoner draws its conclusions from it.
+statements:
+  - {subPropertyOf: {chain: [commander], sup: crew}}
+  - {subPropertyOf: {chain: [pilot], sup: crew}}
+  - {subPropertyOf: {chain: [mission specialist], sup: crew}}
+  - {subPropertyOf: {chain: [crew, works for], sup: has a crew member from}}
+  - {propertyAssertion: {subject: Launch Pad 39B, property: part_of, individual: Kennedy Space Center}}
+  - {propertyAssertion: {subject: Kennedy Space Center, property: part_of, individual: NASA}}
+
+pages:
+  - name: Artemis III, as planned today
+    prompt: What is known about Artemis III.
+    sections:
+      - {title: The plan, prompt: "The launch date, the destination and the duration of Artemis III."}
+      - {title: The crew, prompt: "Who is the commander, the pilot and the mission specialists of Artemis III?"}
+      - {title: The landers, prompt: "Which companies provide a lander for Artemis III?"}
+  - name: How the date of Artemis II moved
+    prompt: How did the launch date of Artemis II change over time?
+
+taxonomy:
+  name: Artemis by subject
+  purpose: To find a release or a photo by what it is about.
+  depth: 2
+  file: subjects.csv
+
+# A cluster that somebody keeps: the one that most documents with these words in their title are in.
+pinned: {titled: Underway Recovery Test, name: Recovery tests at sea, link_class: Spacecraft}
+
+automations:
+  - live: true
+    rule:
+      name: note-new-dates
+      title: Note each new launch date
+      summary: Writes a line to the log of the server when NASA moves a launch.
+      kinds: [argus.fact.added, argus.fact.replaced, argus.fact.corrected]
+      class: Mission
+      property: launchDate
+      steps:
+        - {name: note, tool: "log:1.0.0@default", with: {text: '${ "\(.subject.name) now launches \(.after.value)" }'}}
+  - rule:
+      name: look-into-conflicts
+      title: Let a model look at a conflict
+      summary: A release says something else than the graph. A draft, since models are off in the sample.
+      kinds: [argus.fact.disputed]
+      steps:
+        - {name: look, tool: "ask-model:1.0.0@default", keep: answer, with: {question: "Do these two values really conflict?", data: "${ . }"}}
+
+tests:
+  name: What everybody asks about Artemis
+  description: The questions of the tour and a few more, with the facts that a right answer rests on.
+  questions:
+    - {text: "Who is the commander of Artemis III?", checks: {facts: [{subject: Artemis III, property: commander, value: Randy Bresnik}]}, tags: [crew]}
+    - {text: "Who is the pilot of Artemis II?", checks: {facts: [{subject: Artemis II, property: pilot, value: Victor Glover}]}, tags: [crew]}
+    - {text: "What was the destination of Artemis III in 2024?", checks: {facts: [{subject: Artemis III, property: destination, value: lunar South Pole}]}, tags: [time]}
+    - {text: "Who is the administrator of NASA?", checks: {facts: [{subject: NASA, property: administrator, value: Jared Isaacman}]}, tags: [people]}
+    - {text: "Who was the administrator of NASA in 2022?", checks: {facts: [{subject: NASA, property: administrator, value: Bill Nelson}]}, tags: [people, time]}
+    - {text: "Who is the president of France?", checks: {unknown: true}, tags: [nothing to find]}
+
+standards:
+  - {element: Person, vocab: schema, term: "schema:Person", by: Maria Keller}
+  - {element: Organization, vocab: schema, term: "schema:Organization", by: Maria Keller}
+
+# The stops go by the headings of the guide to every feature, and "shows" names its features. Each feature of the guide
+# has a stop here or a line in "elsewhere" that says why a sample cannot show it. A test holds this list to the guide.
 tour:
-  - title: Ask what is true now
+  - part: Find answers
+    title: Ask what is true now
     text: The answer names the commander and links to the sentence it was read from.
     ask: Who is the commander of Artemis III?
-  - title: Ask about an earlier day
+    shows: [Ask]
+  - part: Find answers
+    title: Ask about an earlier day
     text: The flight that lands people on the Moon was once Artemis III. Every fact knows from when until when it holds.
     ask: What was the destination of Artemis III in 2024?
-  - title: Ask what was known back then
+    shows: [Ask, Time travel]
+  - part: Find answers
+    title: Ask what was known back then
     text: The same question as somebody in 2021 would have heard it answered, before the dates slipped.
     ask: What did we believe the launch date of Artemis III was in 2021?
-  - title: Follow a change over time
+    shows: [Ask, Time travel]
+  - part: Find answers
+    title: Follow a change over time
     text: The launch of Artemis II moved again and again. Each date has its source.
     ask: How did the launch date of Artemis II change over time?
-  - title: Find everything of a kind
+    shows: [Ask, Time travel]
+  - part: Find answers
+    title: Find everything of a kind
     text: One question over all documents, answered from several of them together.
     ask: Which astronauts work for NASA?
-  - title: Settle a disagreement
-    text: Two releases by NASA name two days for the second try to launch Artemis I. Read both quotes and keep the right one.
-    open: {view: review, query: {tab: conflicts}}
-  - title: Join two names of one person
-    text: The releases write Christina Koch and Christina Hammock Koch. Select both and press Merge.
-    open: {view: entities, query: {q: Koch}}
-  - title: Go back in time
+    shows: [Ask]
+  - part: Find answers
+    title: Go back in time
     text: Play the years on the Timeline, or move the clock in the top bar and every screen follows.
     open: {view: timeline}
-  - title: See what changed
+    shows: [Time travel]
+  - part: Find answers
+    title: Walk through the graph
+    text: Missions, crews, rockets and companies, and how they connect. Click one to see its neighbours.
+    open: {view: graph}
+    shows: ["Entities, facts and the graph"]
+  - part: Find answers
+    title: Read a page that writes itself
+    text: One page about Artemis III and one about the dates of Artemis II. Both are written again when a fact changes.
+    open: {view: live}
+    shows: [Live documents]
+  - part: Find answers
+    title: Get what nobody wrote down
+    text: Nothing here says that Launch Pad 39B is part of NASA. The reasoner says yes, and shows what it follows from.
+    open: {view: reasoner, query: {s: Launch Pad 39B, r: part_of, o: NASA}}
+    shows: [The reasoner]
+  - part: Find answers
+    title: Take it with you
+    text: The knowledge in the words of schema.org, as a file for other systems.
+    open: {view: standards}
+    shows: [Queries and exports, Standards]
+
+  - part: Bring it in
+    title: Look at the files
+    text: 28 press releases, a spreadsheet and the records of 121 photos. Drop a file of your own on any screen to add it here.
+    open: {view: sources}
+    shows: [Drop files]
+  - part: Bring it in
+    title: See a spreadsheet as facts
+    text: Each row of NASA's list of facilities became a thing, and each cell a fact about it.
+    open: {view: entities, query: {q: Test Stand}}
+    shows: [Spreadsheets as facts]
+  - part: Bring it in
+    title: Filter records by any field
+    text: The photo records of NASA. Look for a center, or open the kind to see which fields go to the graph.
+    open: {view: records}
+    shows: [Records]
+
+  - part: Let Argus build
+    title: See the words that the texts use
+    text: The kinds of things in these documents and how they connect. Click one to read what it means.
+    open: {view: ontology}
+    shows: [An ontology from your texts]
+  - part: Let Argus build
+    title: Check where a fact comes from
+    text: Open a fact to read the sentence that says it, and the days it holds.
+    open: {view: facts, query: {q: Reid Wiseman}}
+    shows: [Facts with receipts]
+  - part: Let Argus build
+    title: Open the page of a thing
+    text: Everything known about Artemis III, with what was replaced along the way and a summary that cites its facts.
+    open: {view: entities, query: {q: Artemis III}}
+    shows: [Upkeep, "Entities, facts and the graph"]
+  - part: Let Argus build
+    title: Keep codes out of the way
+    text: The numbers of the photos are one line that opens, so they do not hide the names.
+    open: {view: entities}
+    shows: ["Numbers, codes and ids"]
+  - part: Let Argus build
+    title: Find what belongs together
+    text: The captions of the photos fall into groups. Somebody kept the recovery tests at sea as one group in the graph.
+    open: {view: clusters}
+    shows: [Clusters]
+  - part: Let Argus build
+    title: Look under a subject
+    text: Releases and photos are filed under a tree of twelve subjects. Open one to see why a document is there.
+    open: {view: taxonomies}
+    shows: [Taxonomies]
+
+  - part: Keep it right
+    title: Check the facts that matter most
+    text: Say yes or no to a few. The order learns from every verdict.
+    open: {view: review}
+    shows: [The review queue]
+  - part: Keep it right
+    title: Answer an agent
+    text: An agent read two releases and suggests a new fact and the end of an old one, each with its quote.
+    open: {view: review, query: {tab: suggestions}}
+    shows: [Suggestions]
+  - part: Keep it right
+    title: Settle a disagreement
+    text: Two releases by NASA name two days for the second try to launch Artemis I. Read both quotes and keep the right one.
+    open: {view: review, query: {tab: conflicts}}
+    shows: [Conflicts]
+  - part: Keep it right
+    title: Join two names of one person
+    text: The releases write Christina Koch and Christina Hammock Koch. Select both and press Merge.
+    open: {view: entities, query: {q: Koch}}
+    shows: [Merging, Upkeep]
+  - part: Keep it right
+    title: Undo the merge of two words
+    text: Argus named the records after their file. Maria joined that word with "Photo", and you can take it apart again.
+    open: {view: merge}
+    shows: [Merging]
+  - part: Keep it right
+    title: Vote on a change
+    text: Lena wants to rename a word. See what would change, read what the others say, and vote.
+    open: {view: proposals}
+    shows: [Teamwork, Editing the ontology]
+  - part: Keep it right
+    title: Join a discussion
+    text: The people of this sample are made up, and so is what they say. The documents are real.
+    open: {view: discussions}
+    shows: [Teamwork]
+  - part: Keep it right
+    title: Agree on the words
+    text: What each word means, how often it is used, and who looks after it.
+    open: {view: glossary}
+    shows: [The glossary]
+  - part: Keep it right
+    title: See what changed
     text: You watch Artemis III in this sample. The alerts say what NASA changed since February 2026.
     open: {view: alerts}
+    shows: [Alerts]
+  - part: Keep it right
+    title: Let something happen by itself
+    text: One automation notes each new launch date and ran already. The other one is a draft that asks a model.
+    open: {view: automations}
+    shows: [Automations]
+  - part: Keep it right
+    title: See how much is checked
+    text: How far the review is. The next tab says how far to trust the rest.
+    open: {view: quality}
+    shows: ["Progress, trust and history"]
+  - part: Keep it right
+    title: Test the answers
+    text: Six questions with what is right. Run them again after you changed something.
+    open: {view: tests}
+    shows: [Answer tests]
+  - part: Keep it right
+    title: Say what matters to you
+    text: What the models are told about these documents, in plain words. Nothing is sent here, since models are off.
+    open: {view: guidance}
+    shows: [Guidance]
+
+  - part: Work with agents and people
+    title: Take something back
+    text: Everything that happened here, by whom, with an undo for what you or an agent did.
+    open: {view: history}
+    shows: [Try and undo, "Progress, trust and history"]
+  - part: Work with agents and people
+    title: Connect your agent
+    text: Two lines give an agent the same tools that you have, on this sample or on your own data.
+    open: {view: connect}
+    shows: [Your agents]
+
+elsewhere:
+  Large loads: A command. The guide loads the photo records of this sample with it.
+  Kafka: It needs a queue of yours. The guide sends the photo records of this sample through one.
+  Samples: It is what you are in.
+  Reflect: It takes a model, and models are off in a sample. Turn them on in its settings and choose Reflect on Ask.
+  People and access: People and rights are those of your own workspace, so a sample adds nobody to them.
+  Your own sign-in: A setting of the whole program.
+  Clones: Clone this sample under the namespace menu to try it.
+  One program: You are running it.
+  No model needed: All of this sample was built without one.
+  Any model you like: A setting, with a key of yours.
+  Algorithms to choose from: A setting of a namespace, also of this one.
+  One settings file: A file of the whole program.
+  Parts you can replace: Code of yours.
+  Your own document store: Code of yours.
+  Telemetry: A setting of the whole program.
+  Fast versions: Every change of the ontology here has a version, under History.

@@ -36,6 +36,7 @@ type Config struct {
 	Prompts      string      `yaml:"prompts"`
 	SyncFolders  []string    `yaml:"sync_folders"` // the only folders of this machine that a sync may read
 	ReadMemoryMB int         `yaml:"read_memory_mb"`
+	NoSample     bool        `yaml:"no_sample"` // a new installation and a new workspace start without the sample
 	Settings     Settings    `yaml:"settings"`
 	SignIn       SignIn      `yaml:"sign_in"`
 	Models       Models      `yaml:"models"`

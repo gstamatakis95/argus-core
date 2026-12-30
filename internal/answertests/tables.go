@@ -21,9 +21,10 @@ func Migrations() []fs.FS {
 	return store.Migrations(migrationFiles, Tables...)
 }
 
-// datasets are the named sets of questions.
+// datasets are the named sets of questions. One with only_in belongs to that namespace alone.
 var datasets = &store.Table{Name: "datasets", IDPrefix: "ads", Columns: store.Cols("id", store.Text, "name", store.Text,
-	"description", store.Text, "author_kind", store.Text, "author", store.Text, "created_at", store.Stamp)}
+	"description", store.Text, "author_kind", store.Text, "author", store.Text, "created_at", store.Stamp,
+	"only_in", store.Text)}
 
 // questions are the questions of the datasets. The body is the Question message.
 var questions = &store.Table{Name: "questions", IDPrefix: "aqu", Index: []string{"dataset_id"}, Columns: store.Cols(

@@ -3,6 +3,7 @@
 // deleting it. Loading runs in the background on the service, so this only waits for it and opens the result.
 import { html, useState, useEffect, useRef, api, bus, go, plural, when, Modal } from "./ui.js"
 import { choose, currentNamespace } from "./namespace.js"
+import { titleOf } from "./screens.js"
 
 const POLL = 1000
 
@@ -54,7 +55,7 @@ function SampleList() {
 export function SampleCard() {
   return html`<section class="samples" aria-label="Samples">
     <h2>Or look around in a sample first</h2>
-    <p class="help">It gets a namespace of its own, needs no model, and one click deletes it again.</p>
+    <p class="help">It has a namespace of its own, needs no model, and one click deletes it again.</p>
     <${SampleList}/></section>`
 }
 
@@ -101,7 +102,7 @@ function stored() {
 // What the button of a stop does, and what it says.
 function action(step) {
   if (step.ask) return ["Ask it", () => go("ask", null, { q: step.ask })]
-  if (step.open) return [`Open ${step.open.view.charAt(0).toUpperCase()}${step.open.view.slice(1)}`, () => go(step.open.view, null, step.open.query)]
+  if (step.open) return [`Open ${titleOf(step.open.view) || step.open.view}`, () => go(step.open.view, null, step.open.query)]
   return null
 }
 
@@ -118,6 +119,26 @@ function Stop({ tour, at, done, move, finish }) {
       }}>${act[0]}</button>`}
       ${!last && html`<button class="btn ${done.includes(at) ? "primary" : ""}" data-testid="tour-next" onClick=${() => move(at + 1)}>Next</button>`}
     </div></div>`
+}
+
+// The stops by the part of the tour they are in, each with its place in the whole tour.
+function partsOf(tour) {
+  const out = new Map()
+  tour.forEach((s, i) => out.set(s.part, [...out.get(s.part) || [], i]))
+  return [...out]
+}
+
+// Which part to look at, and the stops of that one.
+function Way({ tour, at, done, move }) {
+  const parts = partsOf(tour), here = tour[at].part
+  return html`<nav class="tour-way" aria-label="Parts of the tour">
+    ${parts.map(([name, stops]) => {
+      const seen = stops.filter(i => done.includes(i)).length
+      return html`<button key=${name} class="tour-part" data-testid="tour-part" aria-current=${name === here ? "true" : null}
+        onClick=${() => move(stops.find(i => !done.includes(i)) ?? stops[0])}>${name} <span class="dim">${seen} of ${stops.length}</span></button>`
+    })}
+    <ol class="tour-stops" aria-label=${`Stops of ${here}`}>${parts.find(([name]) => name === here)[1].map((i, n) => html`<li key=${i}><button aria-label=${`Stop ${n + 1}: ${tour[i].title}`} title=${tour[i].title}
+      aria-current=${i === at ? "step" : null} class=${done.includes(i) ? "done" : ""} onClick=${() => move(i)}>${n + 1}</button></li>`)}</ol></nav>`
 }
 
 // The bar at the top of a sample.
@@ -145,12 +166,11 @@ export function Tour() {
   return html`<section class="tour" ref=${bar} data-testid="tour" aria-label="Sample and guided tour">
     <div class="tour-head">
       <span class="tour-name">Sample</span><b>${cur.title}</b><span class="dim small tour-when">Real documents, loaded ${when(cur.loaded_at)}</span>
-      ${!p.hidden && html`<ol class="tour-stops" aria-label="Stops of the tour">${cur.tour.map((s, i) => html`<li key=${i}><button aria-label=${`Stop ${i + 1}: ${s.title}`} title=${s.title}
-        aria-current=${i === at ? "step" : null} class=${p.done.includes(i) ? "done" : ""} onClick=${() => save({ at: i })}>${i + 1}</button></li>`)}</ol>`}
       <span class="grow"></span>
       <button class="btn sm quiet" data-testid="tour-toggle" aria-expanded=${!p.hidden} onClick=${() => save({ hidden: !p.hidden })}>${p.hidden ? "Show the tour" : "Hide the tour"}</button>
       <button class="btn sm quiet danger" data-testid="sample-delete" onClick=${() => bus.emit("sample-delete", cur.title)}>Delete the sample</button>
     </div>
-    ${!p.hidden && html`<${Stop} tour=${cur.tour} at=${at} done=${p.done} move=${i => save({ at: i })} finish=${i => save({ done: [...new Set([...p.done, i])] })}/>`}
+    ${!p.hidden && html`<${Way} tour=${cur.tour} at=${at} done=${p.done} move=${i => save({ at: i })}/>
+      <${Stop} tour=${cur.tour} at=${at} done=${p.done} move=${i => save({ at: i })} finish=${i => save({ done: [...new Set([...p.done, i])] })}/>`}
   </section>`
 }

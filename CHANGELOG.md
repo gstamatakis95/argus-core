@@ -4,6 +4,13 @@ What changes from one version to the next. The newest is on top. Until 1.0 a new
 
 ## Next
 
+### The sample
+
+- **A new Argus is never empty.** The first start, and each new workspace, comes with the sample in a namespace of its own. Your own namespace starts empty, a sample that you deleted stays away, and an Argus that was in use gets none by itself. `no_sample: true` turns it off.
+- **Every feature has something to show.** Beside the 28 press releases the sample has the records of 121 NASA photos, a spreadsheet of facilities, clusters, a taxonomy, live documents, automations, answer tests, suggestions of an agent, and a made-up team at work. It still loads in seconds and without a model.
+- **The tour goes through all features**, in five parts and 34 stops.
+- A dataset of answer tests can belong to one namespace (`only_in`). It shows there only, and goes with it.
+
 ### The database
 
 - **Fewer tables, and your data stays.** Argus has 150 tables where it had 181. The first start moves a database of v0.3.0 over by itself: documents, facts, reviews, settings, people and the whole history. Make a backup first, because v0.3.0 cannot open the database afterwards. The guide has [what happens](docs/pages/usage.html#update-argus).
