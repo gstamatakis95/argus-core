@@ -63,13 +63,14 @@ run_one() {
     sleep 1
     flags=(--set "sign_in.plugins=[http://127.0.0.1:$((port + 500))]" --set 'sign_in.owners=[ann@example.org]')
   fi
-  # a stand-in for a language model labels documents, and every other step stays without one
-  if [ "$s" = all-clusterlabels ]
+  # a stand-in for a language model, which answers as one of three
+  if [[ $s == all-clusterlabels || $s == all-models ]]
   then
     node tests/ui/plugins/model.js $((port + 700)) >"$work/$s.plugin.log" 2>&1 &
     plugin=$!
-    flags+=(--set "models.providers=[{name: stand-in, kind: openai, url: 'http://127.0.0.1:$((port + 700))'}]"
-      --set 'models.routes={generate: [stand-in]}')
+    flags+=(--set "models.providers=[{name: stand-in, kind: openai, url: 'http://127.0.0.1:$((port + 700))',
+      models: {claude-haiku-5-5: small, claude-opus-5-5: large, claude-fable-5-2: large, medium: medium}}]"
+      --set 'models.routes={generate: [stand-in]}' --set 'models.prices={small: [0.25, 1.25], medium: [3, 15], large: [5, 25]}')
   fi
   [ -z "$os" ] || flags+=(--set "search_url=$os?prefix=$db")
   [[ $base == memory:* ]] || psql "$base" -qc "DROP DATABASE IF EXISTS $db" -c "CREATE DATABASE $db" >"$work/$s.db.log" 2>&1 || {

@@ -4,6 +4,12 @@ What changes from one version to the next. The newest is on top. Read the part U
 
 ## Next
 
+### Models
+
+- **Choose the model on the screen that asks it.** Ask, Clusters, Taxonomies, Live documents, Answer tests, summaries, the runs on the Overview and a change in plain words each have a list of the models on offer, with prices. The answer says which model wrote it. Under Prompts and guidance a namespace sets the model of every step, also for what runs by itself. See [the guide](docs/pages/llm-gateway.html#on-a-screen-of-the-workbench).
+- **One interface says what is on offer.** `llmgateway.Chooser` in Go and `LLMGatewayService/Models` as a call list the models for each step. `settings.llm.choices` narrows them. Everybody who may ask may choose one of these, and another one still takes the right to manage settings. That is now also checked for models that are named in the message of a call.
+- **Each answer names its models** in the header `x-argus-models`. A labelling of documents keeps the model it was started with.
+
 ### The API
 
 - **The REST API is gone, and calls take its place.** Every part of Argus is one service in `proto/`, which answers gRPC, gRPC-Web and plain JSON over POST, at `/argus.<package>.v1.<Service>/<Method>`. Plain HTTP stays for files (`POST /ui/uploads`, `GET /ontology/export`, `GET /temporal/export`, `GET /ui/team/export/{what}`), signing in, `/health`, the guides and `/mcp`. The guide has [the API by task](docs/pages/usage.html#the-api-by-task). What each route became:

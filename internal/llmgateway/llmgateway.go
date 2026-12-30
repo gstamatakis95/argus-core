@@ -111,6 +111,29 @@ func (h *Handler) Providers(context.Context, *connect.Request[gatewayv1.Provider
 	return connect.NewResponse(h.Gateway.Providers()), nil
 }
 
+// Models lists what a person may choose from for each step.
+func (h *Handler) Models(ctx context.Context, r *connect.Request[gatewayv1.ModelsRequest]) (
+	*connect.Response[gatewayv1.ModelsResponse], error) {
+	ctx, _ = withScope(ctx, &gatewayv1.CallContext{Scope: r.Msg.GetScope()})
+	steps, known := r.Msg.GetSteps(), kset.Steps()
+	if len(steps) == 0 {
+		steps = known
+	}
+	out := &gatewayv1.ModelsResponse{}
+	for _, step := range steps {
+		if !slices.Contains(known, step) {
+			return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("unknown step %q (known: %v)", step,
+				known))
+		}
+		x := &gatewayv1.StepModels{Step: step, WhyNone: kset.WhyOff(ctx, step), Choices: kset.Choices(ctx, step)}
+		if len(x.Choices) > 0 {
+			x.Standard = x.Choices[0]
+		}
+		out.Steps = append(out.Steps, x)
+	}
+	return connect.NewResponse(out), nil
+}
+
 // Spend reports the spend of a run, or of the caller's scope when no run is named.
 func (h *Handler) Spend(ctx context.Context, r *connect.Request[gatewayv1.SpendRequest]) (
 	*connect.Response[gatewayv1.SpendResponse], error) {
@@ -173,6 +196,7 @@ func init() {
 		llmgatewayv1connect.LLMGatewayServiceEmbedProcedure:     access.SettingsManage,
 		llmgatewayv1connect.LLMGatewayServiceDecideProcedure:    access.SettingsManage,
 		llmgatewayv1connect.LLMGatewayServiceProvidersProcedure: access.WorkspaceRead,
+		llmgatewayv1connect.LLMGatewayServiceModelsProcedure:    access.WorkspaceRead,
 		llmgatewayv1connect.LLMGatewayServiceSpendProcedure:     access.WorkspaceRead,
 		llmgatewayv1connect.LLMGatewayServiceLimitsProcedure:    access.WorkspaceRead,
 		llmgatewayv1connect.LLMGatewayServiceSetLimitsProcedure: access.SettingsManage,
@@ -1408,8 +1432,10 @@ func NewAnthropic(cfg AnthropicConfig) *Anthropic {
 
 // Info describes the provider.
 func (p *Anthropic) Info() *gatewayv1.ProviderInfo {
-	return &gatewayv1.ProviderInfo{Name: AnthropicName, Version: p.cfg.Version,
-		Models: llmgateway.SortedKeys(p.cfg.Prices),
+	own := slices.DeleteFunc(llmgateway.SortedKeys(p.cfg.Prices), func(m string) bool {
+		return !strings.HasPrefix(m, "claude-")
+	})
+	return &gatewayv1.ProviderInfo{Name: AnthropicName, Version: p.cfg.Version, Models: own,
 		Capabilities: []gatewayv1.Capability{gatewayv1.Capability_CAPABILITY_GENERATE,
 			gatewayv1.Capability_CAPABILITY_DECIDE}}
 }

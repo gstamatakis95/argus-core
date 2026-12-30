@@ -1,7 +1,7 @@
 // Clusters: documents that belong together. A topic holds documents about the same thing, and its patterns hold
 // documents with the same wording that differ in a few places. The settings change only this view. Pinning a cluster
 // keeps it in the graph, where new documents that fit are added to it.
-import { html, useState, useEffect, act, toast, can, useData, Loading, Pager, href, go, goQuietly, useWhile, plural, when, Empty, openSource, setAlgorithm } from "./ui.js"
+import { html, useState, useEffect, act, toast, can, useData, Loading, Pager, href, go, goQuietly, useWhile, plural, when, Empty, openSource, setAlgorithm, ModelPick } from "./ui.js"
 import { PageHead, askFirst } from "./parts.js"
 import { call, author, viewOf, settings, PinForm, MEASURES, number, wordsOf, titleOf, wordOf, given, pinnable, into, outOf, enterable } from "./clusterparts.js"
 import { Pictures, Words, Example, OwnPictures, Scale } from "./clusterpictures.js"
@@ -43,7 +43,8 @@ function Names({ d }) {
   const now = d.names_on ? "model" : "words", names = [["words", "Telling words"], ["model", "Language model"]]
   return html`<div class="cl-field"><span>Topics are named by</span>${d.can_name && can("settings.manage") ? html`<div class="seg" role="group" aria-label="Topics are named by">${names.map(([key, label]) =>
       html`<button aria-pressed=${now === key} disabled=${saving} onClick=${() => now !== key && choose(key)}>${label}</button>`)}</div>`
-    : html`<span class="cl-only">${names.find(([key]) => key === now)[1]}. ${!d.can_name && html`<span class="small dim">A language model could give them a name and a sentence.</span>`}</span>`}</div>`
+    : html`<span class="cl-only">${names.find(([key]) => key === now)[1]}. ${!d.can_name && html`<span class="small dim">A language model could give them a name and a sentence.</span>`}</span>`}
+    ${now === "model" && html`<${ModelPick} saved steps=${["name_topics"]}/>`}</div>`
 }
 
 // What the topics come from. A source that needs something first says what.

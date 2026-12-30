@@ -1,5 +1,6 @@
-// A stand-in for a language model, which speaks as OpenAI does over HTTP. It labels tickets by the words in them, so that
-// the suite all-clusterlabels can have documents labelled without a key and without costs. When it is asked to label
+// A stand-in for a language model, which speaks as OpenAI does over HTTP, so that the suites all-clusterlabels and
+// all-models have one without a key and without costs. It answers as whichever model it is asked for. It labels tickets
+// by the words in them, and words an answer or a document as the first facts it was sent. When it is asked to label
 // slowly, each answer takes seconds, as those of a real model do.
 //
 //   node tests/ui/plugins/model.js 9200
@@ -32,14 +33,32 @@ function tidy(text) {
 function answer(text) {
   if (text.includes("A sample of the documents")) return { labels: labels(["Refunds"]) }
   if (text.includes("The labels there are:")) return sort(text)
-  return text.startsWith("Sorted by") ? tidy(text) : {}
+  if (text.startsWith("Sorted by")) return tidy(text)
+}
+
+// The first facts among the sources of a question or a document, each as a statement with its number.
+const factsIn = text => [...text.matchAll(/^\[(\d+)\] (.+?) \| (.+?) \| (.+?) \| held/gm)].slice(0, 3).map(([, n, ...words]) => ({ text: `${words.join(" ")}.`, sources: [+n], absent: false }))
+
+// An answer of the form that is asked for, for every other step: the first of the choices, one line for a text, and
+// nothing in a list but the statements of a text, which are the facts.
+function plain(form = {}, name = "", facts = []) {
+  const kind = [form.type].flat()[0]
+  if (form.enum) return form.enum[0]
+  if (form.anyOf) return plain(form.anyOf[0], name, facts)
+  if (kind === "object") return Object.fromEntries(Object.entries(form.properties || {}).map(([k, v]) => [k, plain(v, k, facts)]))
+  if (name === "statements" && facts.length) return facts.map(f => ({ ...plain(form.items), ...f }))
+  return { array: [], boolean: true, integer: 1, number: 1, string: `The stand-in wrote this ${name}.` }[kind] ?? null
 }
 
 http.createServer(async (req, res) => {
   let body = ""
   for await (const part of req) body += part
-  const text = JSON.parse(body).messages.at(-1).content
+  const { messages, model, response_format: form, tools = [] } = JSON.parse(body), text = messages.at(-1).content
   if (/by: slowly/i.test(text)) await wait(4000)
+  // Where it may search with tools it answers at once, with the tool that ends the search.
+  const end = tools.find(t => t.function.name === "answer")?.function, facts = factsIn(messages.map(m => m.content).join("\n"))
+  const said = answer(text) || plain(end ? end.parameters : form?.json_schema?.schema, "", facts)
+  const message = end ? { tool_calls: [{ id: "end", type: "function", function: { name: end.name, arguments: JSON.stringify(said) } }] } : { content: JSON.stringify(said) }
   res.setHeader("content-type", "application/json")
-  res.end(JSON.stringify({ model: "stand-in", choices: [{ message: { content: JSON.stringify(answer(text)) }, finish_reason: "stop" }], usage: { prompt_tokens: 100, completion_tokens: 10 } }))
+  res.end(JSON.stringify({ model, choices: [{ message, finish_reason: end ? "tool_calls" : "stop" }], usage: { prompt_tokens: 100, completion_tokens: 10 } }))
 }).listen(port, "127.0.0.1")

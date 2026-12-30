@@ -58,6 +58,9 @@ const (
 	// LLMGatewayServiceProvidersProcedure is the fully-qualified name of the LLMGatewayService's
 	// Providers RPC.
 	LLMGatewayServiceProvidersProcedure = "/argus.llmgateway.v1.LLMGatewayService/Providers"
+	// LLMGatewayServiceModelsProcedure is the fully-qualified name of the LLMGatewayService's Models
+	// RPC.
+	LLMGatewayServiceModelsProcedure = "/argus.llmgateway.v1.LLMGatewayService/Models"
 	// LLMGatewayServiceSpendProcedure is the fully-qualified name of the LLMGatewayService's Spend RPC.
 	LLMGatewayServiceSpendProcedure = "/argus.llmgateway.v1.LLMGatewayService/Spend"
 	// LLMGatewayServiceLimitsProcedure is the fully-qualified name of the LLMGatewayService's Limits
@@ -87,6 +90,8 @@ type LLMGatewayServiceClient interface {
 	Embed(context.Context, *connect.Request[v1.EmbedRequest]) (*connect.Response[v1.EmbedResponse], error)
 	Decide(context.Context, *connect.Request[v1.DecideRequest]) (*connect.Response[v1.DecideResponse], error)
 	Providers(context.Context, *connect.Request[v1.ProvidersRequest]) (*connect.Response[v1.ProvidersResponse], error)
+	// Models lists the models that a person may choose from for some steps, the standard one first.
+	Models(context.Context, *connect.Request[v1.ModelsRequest]) (*connect.Response[v1.ModelsResponse], error)
 	Spend(context.Context, *connect.Request[v1.SpendRequest]) (*connect.Response[v1.SpendResponse], error)
 	// Limits lists the rate limits that hold for the caller's namespace, and the models that pause.
 	Limits(context.Context, *connect.Request[v1.LimitsRequest]) (*connect.Response[v1.LimitsResponse], error)
@@ -135,6 +140,12 @@ func NewLLMGatewayServiceClient(httpClient connect.HTTPClient, baseURL string, o
 			connect.WithSchema(lLMGatewayServiceMethods.ByName("Providers")),
 			connect.WithClientOptions(opts...),
 		),
+		models: connect.NewClient[v1.ModelsRequest, v1.ModelsResponse](
+			httpClient,
+			baseURL+LLMGatewayServiceModelsProcedure,
+			connect.WithSchema(lLMGatewayServiceMethods.ByName("Models")),
+			connect.WithClientOptions(opts...),
+		),
 		spend: connect.NewClient[v1.SpendRequest, v1.SpendResponse](
 			httpClient,
 			baseURL+LLMGatewayServiceSpendProcedure,
@@ -163,6 +174,7 @@ type lLMGatewayServiceClient struct {
 	embed     *connect.Client[v1.EmbedRequest, v1.EmbedResponse]
 	decide    *connect.Client[v1.DecideRequest, v1.DecideResponse]
 	providers *connect.Client[v1.ProvidersRequest, v1.ProvidersResponse]
+	models    *connect.Client[v1.ModelsRequest, v1.ModelsResponse]
 	spend     *connect.Client[v1.SpendRequest, v1.SpendResponse]
 	limits    *connect.Client[v1.LimitsRequest, v1.LimitsResponse]
 	setLimits *connect.Client[v1.SetLimitsRequest, v1.LimitsResponse]
@@ -193,6 +205,11 @@ func (c *lLMGatewayServiceClient) Providers(ctx context.Context, req *connect.Re
 	return c.providers.CallUnary(ctx, req)
 }
 
+// Models calls argus.llmgateway.v1.LLMGatewayService.Models.
+func (c *lLMGatewayServiceClient) Models(ctx context.Context, req *connect.Request[v1.ModelsRequest]) (*connect.Response[v1.ModelsResponse], error) {
+	return c.models.CallUnary(ctx, req)
+}
+
 // Spend calls argus.llmgateway.v1.LLMGatewayService.Spend.
 func (c *lLMGatewayServiceClient) Spend(ctx context.Context, req *connect.Request[v1.SpendRequest]) (*connect.Response[v1.SpendResponse], error) {
 	return c.spend.CallUnary(ctx, req)
@@ -216,6 +233,8 @@ type LLMGatewayServiceHandler interface {
 	Embed(context.Context, *connect.Request[v1.EmbedRequest]) (*connect.Response[v1.EmbedResponse], error)
 	Decide(context.Context, *connect.Request[v1.DecideRequest]) (*connect.Response[v1.DecideResponse], error)
 	Providers(context.Context, *connect.Request[v1.ProvidersRequest]) (*connect.Response[v1.ProvidersResponse], error)
+	// Models lists the models that a person may choose from for some steps, the standard one first.
+	Models(context.Context, *connect.Request[v1.ModelsRequest]) (*connect.Response[v1.ModelsResponse], error)
 	Spend(context.Context, *connect.Request[v1.SpendRequest]) (*connect.Response[v1.SpendResponse], error)
 	// Limits lists the rate limits that hold for the caller's namespace, and the models that pause.
 	Limits(context.Context, *connect.Request[v1.LimitsRequest]) (*connect.Response[v1.LimitsResponse], error)
@@ -260,6 +279,12 @@ func NewLLMGatewayServiceHandler(svc LLMGatewayServiceHandler, opts ...connect.H
 		connect.WithSchema(lLMGatewayServiceMethods.ByName("Providers")),
 		connect.WithHandlerOptions(opts...),
 	)
+	lLMGatewayServiceModelsHandler := connect.NewUnaryHandler(
+		LLMGatewayServiceModelsProcedure,
+		svc.Models,
+		connect.WithSchema(lLMGatewayServiceMethods.ByName("Models")),
+		connect.WithHandlerOptions(opts...),
+	)
 	lLMGatewayServiceSpendHandler := connect.NewUnaryHandler(
 		LLMGatewayServiceSpendProcedure,
 		svc.Spend,
@@ -290,6 +315,8 @@ func NewLLMGatewayServiceHandler(svc LLMGatewayServiceHandler, opts ...connect.H
 			lLMGatewayServiceDecideHandler.ServeHTTP(w, r)
 		case LLMGatewayServiceProvidersProcedure:
 			lLMGatewayServiceProvidersHandler.ServeHTTP(w, r)
+		case LLMGatewayServiceModelsProcedure:
+			lLMGatewayServiceModelsHandler.ServeHTTP(w, r)
 		case LLMGatewayServiceSpendProcedure:
 			lLMGatewayServiceSpendHandler.ServeHTTP(w, r)
 		case LLMGatewayServiceLimitsProcedure:
@@ -323,6 +350,10 @@ func (UnimplementedLLMGatewayServiceHandler) Decide(context.Context, *connect.Re
 
 func (UnimplementedLLMGatewayServiceHandler) Providers(context.Context, *connect.Request[v1.ProvidersRequest]) (*connect.Response[v1.ProvidersResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.llmgateway.v1.LLMGatewayService.Providers is not implemented"))
+}
+
+func (UnimplementedLLMGatewayServiceHandler) Models(context.Context, *connect.Request[v1.ModelsRequest]) (*connect.Response[v1.ModelsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.llmgateway.v1.LLMGatewayService.Models is not implemented"))
 }
 
 func (UnimplementedLLMGatewayServiceHandler) Spend(context.Context, *connect.Request[v1.SpendRequest]) (*connect.Response[v1.SpendResponse], error) {
