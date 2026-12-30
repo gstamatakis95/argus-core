@@ -118,7 +118,7 @@ func className(s string) string {
 		return "IP address"
 	}
 	r, n := utf8.DecodeRuneInString(s)
-	return string(unicode.ToUpper(r)) + s[n:]
+	return fitting(string(unicode.ToUpper(r)) + s[n:])
 }
 
 // kindNames are what the records could be called, the best one first: what their file or source is called, then a type
@@ -332,8 +332,8 @@ func (v *view) aboutRules(t Rule, have []Rule) []Rule {
 		if len(out) == mostAbout {
 			break
 		}
-		if !strings.HasPrefix(f.path, object+".") || taken(have, f.path) || 2*f.in < v.fields[t.Field].in ||
-			!f.short() ||
+		if !f.called() || !strings.HasPrefix(f.path, object+".") || taken(have, f.path) ||
+			2*f.in < v.fields[t.Field].in || !f.short() ||
 			f.listed || f.shape() == pb.Shape_SHAPE_DATE || !v.settled(t.Field, f.path) {
 			continue
 		}
@@ -347,7 +347,15 @@ func (v *view) aboutRules(t Rule, have []Rule) []Rule {
 func aboutName(path string) string {
 	name := split(path)
 	if short := strings.TrimSuffix(name, " name"); strings.Contains(path, ".") {
-		return short
+		return fitting(short)
+	}
+	return fitting(name)
+}
+
+// fitting is a name cut to the length that names may have.
+func fitting(name string) string {
+	if r := []rune(name); len(r) > mostLetters {
+		return strings.TrimSpace(string(r[:mostLetters]))
 	}
 	return name
 }
@@ -399,7 +407,7 @@ func (f *seen) datatype() string {
 func (v *view) factRules(have []Rule) []Rule {
 	var known, sorting []Rule
 	for _, f := range v.sorted() {
-		if taken(have, f.path) || 5*f.in < v.n || f.in < 2 || depth(f.path) > deepest || !f.short() ||
+		if !f.called() || taken(have, f.path) || 5*f.in < v.n || f.in < 2 || depth(f.path) > deepest || !f.short() ||
 			f.shape() == pb.Shape_SHAPE_DATE || v.belongs(have, f.path) {
 			continue
 		}
@@ -433,15 +441,18 @@ func (*view) belongs(have []Rule, path string) bool {
 	})
 }
 
+// called tells whether the name of a field has a letter or a digit, which what it says needs to be called something.
+func (f *seen) called() bool { return split(record.Last(f.path)) != "" }
+
 // factName is what a fact is called: the name of its field, with that of its object in front unless that only wraps
 // the record.
 func factName(path string) string {
 	path = strings.TrimSuffix(path, "[]")
 	name, object := split(record.Last(path)), split(record.Last(record.Parent(path)))
-	if object == "" || wrappers[object] {
-		return name
+	if object != "" && !wrappers[object] {
+		name = object + " " + name
 	}
-	return object + " " + name
+	return fitting(name)
 }
 
 // linkName is what the link from a record to a thing is called: the words of the field without the part that only says

@@ -227,8 +227,12 @@ func (x *sight) names(ctx context.Context) (*given, *pb.Reading, error) {
 	return k, out, x.fileNaming(ctx)
 }
 
-// fileNaming files a job that names the topics of this view, at most one every ten seconds.
+// fileNaming files a job that names the topics of this view, at most one every ten seconds. Nothing is named for
+// somebody who may not ask a model.
 func (x *sight) fileNaming(ctx context.Context) error {
+	if !mayAsk(ctx) {
+		return nil
+	}
 	v, err := protojson.Marshal(x.g.message())
 	if err != nil {
 		return err
@@ -271,7 +275,7 @@ func (s *Service) Name(ctx context.Context, j jobs.Job) (json.RawMessage, error)
 	if mine, err := claim(ctx, st, namesID); err != nil || !mine {
 		return nil, err
 	}
-	w := &naming{st: st, n: n}
+	w := &naming{s: s, st: st, n: n}
 	err = s.see(ctx, j.Scope, v, w.collect)
 	if err == nil {
 		err = w.ask(ctx)
@@ -287,6 +291,7 @@ func (s *Service) Name(ctx context.Context, j jobs.Job) (json.RawMessage, error)
 
 // naming is one run that names topics.
 type naming struct {
+	s      *Service
 	st     *store.Store
 	n      namer
 	source string
@@ -361,6 +366,11 @@ func (w *naming) ask(ctx context.Context) error {
 		if err := w.keep(ctx, got, from, to); err != nil {
 			return err
 		}
+		if err := w.s.lost(ctx, slices.Concat(w.docs[from-1:to]...), func(gone []string) error {
+			return unname(ctx, w.st, gone)
+		}); err != nil {
+			return err
+		}
 	}
 	return w.forget(ctx)
 }
@@ -399,6 +409,25 @@ func (w *naming) forget(ctx context.Context) error {
 	}
 	_, err = w.st.Delete(ctx, names, expr.In("id", old...))
 	return err
+}
+
+// lost hands on those of some documents that were deleted while a model read them. What came of them was written after
+// the deletion was settled, so nobody else takes it back.
+func (s *Service) lost(ctx context.Context, docs []string, undo func(gone []string) error) error {
+	for some := range slices.Chunk(docs, pageSize) {
+		have, err := s.Docs.Documents(ctx, some)
+		if err != nil {
+			return err
+		}
+		gone := slices.DeleteFunc(slices.Clone(some), func(id string) bool { _, ok := have[id]; return ok })
+		if len(gone) == 0 {
+			continue
+		}
+		if err := undo(gone); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // unname drops the names that were made from documents that are gone.

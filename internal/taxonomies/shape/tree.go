@@ -48,7 +48,7 @@ type vote struct {
 // LeastFloor is the floor of a tree that was not drafted from documents.
 const LeastFloor = 0.02
 
-// NewTree makes a tree. A subject whose parent is not there is at the top.
+// NewTree makes a tree. A subject whose parent is not there is at the top, and so is one that would be above itself.
 func NewTree(p Plan, subjects []Subject, c Common, floor float64) *Tree {
 	t := &Tree{Plan: p, Subjects: subjects, Common: c, Floor: max(floor, LeastFloor), at: map[string]int{},
 		under: map[string][]int{}, speaks: map[string][]vote{}}
@@ -56,7 +56,7 @@ func NewTree(p Plan, subjects []Subject, c Common, floor float64) *Tree {
 		t.at[s.ID] = i
 	}
 	for i, s := range subjects {
-		if _, ok := t.at[s.Parent]; !ok {
+		if _, ok := t.at[s.Parent]; !ok || t.circles(s.ID) {
 			subjects[i].Parent = ""
 		}
 		t.under[subjects[i].Parent] = append(t.under[subjects[i].Parent], i)
@@ -65,6 +65,19 @@ func NewTree(p Plan, subjects []Subject, c Common, floor float64) *Tree {
 		t.profile(i)
 	}
 	return t
+}
+
+// circles tells whether a subject is above itself.
+func (t *Tree) circles(id string) bool {
+	up := t.Subjects[t.at[id]].Parent
+	for range t.Subjects {
+		i, ok := t.at[up]
+		if !ok || up == id {
+			return ok
+		}
+		up = t.Subjects[i].Parent
+	}
+	return false
 }
 
 // profile works out what speaks for a subject, which is also what speaks for the subjects under it.

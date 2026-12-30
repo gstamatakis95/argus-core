@@ -29,7 +29,7 @@ func readCSV(l *limits, text, ref, title string) (RawDoc, error) {
 	r := csv.NewReader(strings.NewReader(text))
 	r.Comma, r.FieldsPerRecord, r.LazyQuotes = comma, -1, true
 	var s sheet
-	last := 0
+	last, open := 0, false
 	for {
 		row, err := r.Read()
 		if errors.Is(err, io.EOF) {
@@ -43,8 +43,13 @@ func readCSV(l *limits, text, ref, title string) (RawDoc, error) {
 			s.add(l, nil)
 		}
 		last, _ = r.FieldPos(len(row) - 1)
-		last += strings.Count(row[len(row)-1], "\n")
+		breaks := strings.Count(row[len(row)-1], "\n")
+		last, open = last+breaks, breaks > 0
 		s.add(l, row)
+	}
+	if open && !strings.HasSuffix(strings.TrimSpace(text), `"`) && strings.Count(text, `"`)%2 == 1 {
+		return RawDoc{}, unreadable("A cell of this file starts with a quote that is never closed, so the rows " +
+			"behind it cannot be told apart. Close it and drop the file again.")
 	}
 	return sheetsDoc(l, []sheet{s}, ref, title, nil)
 }

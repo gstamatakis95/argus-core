@@ -34,7 +34,7 @@ func readJSON(l *limits, text, ref, st string) ([]RawDoc, error) {
 	if err != nil {
 		return nil, err
 	}
-	refs := map[string]int{}
+	refs := map[string]bool{}
 	out := make([]RawDoc, 0, len(objects))
 	for i, raw := range objects {
 		one, err := document(l, raw, ref, st)
@@ -44,16 +44,27 @@ func readJSON(l *limits, text, ref, st string) ([]RawDoc, error) {
 		if err != nil {
 			return nil, err
 		}
-		if _, isRecord := record.Of(one.Meta); isRecord && len(objects) > 1 {
-			id := cmp.Or(optStr(one.Meta["id"]), fmt.Sprint(i+1))
-			if refs[id]++; refs[id] > 1 {
-				id += fmt.Sprintf(" (%d)", refs[id])
-			}
-			one.SourceRef = ref + "#" + id
+		if len(objects) > 1 {
+			one.SourceRef = ownRef(one, ref, i+1, refs)
 		}
 		out = append(out, one)
 	}
 	return out, nil
+}
+
+// ownRef gives a document of a file with several a reference of its own: the one that it has already, else that of the
+// file with its id or its place. A second one with the same gets a number.
+func ownRef(one RawDoc, file string, place int, taken map[string]bool) string {
+	name := one.SourceRef
+	if _, isRecord := record.Of(one.Meta); isRecord || name == file {
+		name = file + "#" + cmp.Or(optStr(one.Meta["id"]), fmt.Sprint(place))
+	}
+	free := name
+	for n := 2; taken[free]; n++ {
+		free = fmt.Sprintf("%s (%d)", name, n)
+	}
+	taken[free] = true
+	return free
 }
 
 // objectsIn finds the objects of a JSON text: the values that follow one another, and the items of a list. An object
@@ -116,7 +127,9 @@ func unwrapped(v json.RawMessage) []json.RawMessage {
 // document reads one object as a transcript, a page or a record.
 func document(l *limits, raw json.RawMessage, ref, st string) (RawDoc, error) {
 	var d map[string]any
-	if err := json.Unmarshal(raw, &d); err != nil {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	if err := dec.Decode(&d); err != nil {
 		return RawDoc{}, unreadable("This is not valid JSON (" + err.Error() + ").")
 	}
 	page, isText := d["storage"].(string)
@@ -125,8 +138,17 @@ func document(l *limits, raw json.RawMessage, ref, st string) (RawDoc, error) {
 	if !isPage && !isTalk {
 		return recordOf(l, string(raw), ref, "", titleOf(st), nil)
 	}
-	if id := d["id"]; loose.Present(id) {
-		ref = loose.Show(id)
+	return exported(l, raw, isPage, loose.Show(d["id"]), ref, st)
+}
+
+// exported reads one object as the page or the transcript that another system wrote. id is its id with all digits.
+func exported(l *limits, raw json.RawMessage, isPage bool, id, ref, st string) (RawDoc, error) {
+	var d map[string]any
+	if err := json.Unmarshal(raw, &d); err != nil {
+		return RawDoc{}, unreadable("This is not valid JSON (" + err.Error() + ").")
+	}
+	if loose.Present(d["id"]) {
+		ref = id
 	}
 	if !isPage {
 		return transcriptJSON(l, d, ref), nil

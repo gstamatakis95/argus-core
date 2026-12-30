@@ -4,6 +4,7 @@ package server_test
 
 import (
 	"context"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -16,6 +17,8 @@ import (
 	settingsv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/settings/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/config"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/dbtest"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/scope"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/stream"
 	"github.com/gstamatakis95/argus-knowledge-base/server"
 )
 
@@ -64,4 +67,31 @@ func TestStream(t *testing.T) {
 	if err := broken.Work(t.Context()); err == nil || !strings.Contains(err.Error(), "the stream crm") {
 		t.Errorf("a broken mapping: %v", err)
 	}
+}
+
+// TestStreamWaitsForItsWorkspace listens for a workspace that nobody made. Its messages stay in the queue, so that
+// whoever makes a workspace of that name does not find documents from before.
+func TestStreamWaitsForItsWorkspace(t *testing.T) {
+	queue := stream.NewMemory("crm")
+	s := open(t, dbtest.Database(t), server.Options{Token: "root", Streams: []stream.Subscription{{Source: queue,
+		Scope: scope.Scope{Tenant: "ghost", Namespace: "default"}}}})
+	queue.Send("C-1", `{"id": "C-1", "text": "The old customer pays 40 euros a month."}`)
+	ctx, stop := context.WithTimeout(t.Context(), time.Second)
+	defer stop()
+	if err := s.Listen(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if queue.Left() != 1 {
+		t.Error("the message was taken for a workspace that is not there")
+	}
+	ts := httptest.NewServer(s.Handler())
+	defer ts.Close()
+	if code, b := post(t, ts.URL+"/argus.access.v1.AccessService/CreateWorkspace", "root", "",
+		`{"name": "Ghost"}`); code != http.StatusOK {
+		t.Fatalf("%d %s", code, b)
+	}
+	ctx, stop = context.WithCancel(t.Context())
+	defer stop()
+	go func() { _ = s.Listen(ctx) }()
+	soon(t, "the message is taken once there is a workspace", func() bool { return queue.Left() == 0 })
 }

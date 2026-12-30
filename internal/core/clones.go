@@ -19,7 +19,9 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/livedocs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/namespaces"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/records"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/samples"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/taxonomies"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
 )
@@ -190,15 +192,16 @@ func (d *Domains) openNamespaces(context.Context, Options) error {
 		storePart{name: "review", st: d.Review.Store()},
 		storePart{name: "alerts", st: d.Alerts.Store(), passive: true},
 		storePart{name: "livedocs", st: d.LiveDocs.Home, passive: true, after: livedocs.CloseCloned},
-		storePart{name: "clusters", st: d.Clusters.Home, passive: true, keep: withoutWordings},
-		storePart{name: "records", st: d.Records.Home, passive: true},
-		storePart{name: "taxonomies", st: d.Taxonomies.Home, passive: true},
+		storePart{name: "clusters", st: d.Clusters.Home, passive: true, keep: withoutWordings,
+			after: clusters.CloseCloned},
+		storePart{name: "records", st: d.Records.Home, passive: true, after: records.CloseCloned},
+		storePart{name: "taxonomies", st: d.Taxonomies.Home, passive: true, after: taxonomies.CloseCloned},
 		storePart{name: "align", st: d.Aligner.St, passive: true},
 		timedPart{name: "reasoner", first: d.Reasoner.Store.First, clone: d.Reasoner.Store.Clone,
 			erase: d.Reasoner.Store.Erase},
 		accessPart{d},
 	}}
-	d.Namespaces = &namespaces.Service{Home: d.RegStore, Jobs: d.Jobs, Done: d.filled,
+	d.Namespaces = &namespaces.Service{Home: d.RegStore, Jobs: d.Jobs, Done: d.cloned,
 		Layers: []namespaces.Layer{documents, knowledge}, Uncloned: []namespaces.Part{rulesPart{d}, limitsPart{d}},
 		Leaving: d.leaving, Left: d.left}
 	d.Namespaces.Served = func(ctx context.Context) ([]scope.Scope, error) { return d.Search.Scopes(ctx) }
@@ -308,6 +311,15 @@ func (d *Domains) left(ctx context.Context, s scope.Scope) error {
 		return err
 	}
 	return d.Search.Leave(ctx, s)
+}
+
+// cloned makes a namespace that was copied or filled with a sample known to the rest, and has what is worked out from
+// documents made for it.
+func (d *Domains) cloned(ctx context.Context, s scope.Scope) error {
+	if err := d.filled(ctx, s); err != nil {
+		return err
+	}
+	return d.checkDocuments(ctx, s)
 }
 
 // filled makes a namespace that was filled known to the rest: its search documents are built and its settings read

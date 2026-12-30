@@ -54,6 +54,7 @@ type limits struct {
 	parts    int
 	maxText  int
 	maxParts int
+	ahead    int // bytes that were put together and are not yet counted as text
 	heavy    bool
 }
 
@@ -143,6 +144,25 @@ func (l *limits) wrote(n int) {
 	}
 	l.weigh()
 	l.tick(1 + n/64)
+}
+
+// laidOut counts n bytes that a reader puts together before it writes them, so that a small file which repeats a long
+// text ends here. written starts that count anew.
+func (l *limits) laidOut(n int) {
+	if l == nil {
+		return
+	}
+	if l.ahead += n; l.text+l.ahead > l.maxText {
+		refuse(tooMuch)
+	}
+	l.tick(1 + n/64)
+}
+
+// written forgets what was put together, because it is counted as text from here on.
+func (l *limits) written() {
+	if l != nil {
+		l.ahead = 0
+	}
 }
 
 // made counts n things made.

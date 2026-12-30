@@ -15,7 +15,7 @@
 <h2 id="make-one">Make one</h2>
 <p>Open <strong>Taxonomies</strong> in the workbench and press <strong>New taxonomy</strong>. You can have as many as you like, for example one by reason for contact and one by product. It starts in one of three ways:</p>
 <ul>
-<li><strong>A draft</strong> from your documents, with up to six levels. It needs 10 documents, and waits until they are there.</li>
+<li><strong>A draft</strong> from your documents, with up to six levels. It needs 10 documents, and waits until they are there. Subjects that you add before then are the tree, and no draft is made beside them.</li>
 <li><strong>A file</strong> with subjects you have already, as SKOS or CSV.</li>
 <li><strong>Empty</strong>, and you add the subjects.</li>
 </ul>
@@ -50,7 +50,7 @@
 <li><strong>Merge, split or remove</strong> a subject under <strong>More</strong>.</li>
 <li><strong>Refile</strong> a document. What you decide about a document stays, also when the document changes.</li>
 </ul>
-<p>Every change is in the history of the taxonomy, with who made it, and can be undone.</p>
+<p>Every change is in the history of the taxonomy, with who made it, and can be undone. An undo is refused when a later change is in its way, for example when it would give two subjects in one place the same name.</p>
 
 <h2 id="suggested-changes">Suggested changes</h2>
 <p>As documents arrive, Argus looks for four things: documents that fit nowhere and are alike, a subject with so many documents that it can be divided, two subjects that are really one, and subjects that nothing is filed under.</p>
@@ -151,7 +151,7 @@
 <p>A filer that learns gets the documents under each subject, and which of them people put there. What it learned is kept with the taxonomy. Until there are enough documents, the standard filer works in its place. It learns again when the tree changes, when there are twice the documents, or when people decided about more of them.</p>
 
 <h2 id="who-may-do-what">Who may do what</h2>
-<p>Whoever may read the workspace may look at its taxonomies. Making and changing them needs the right to edit the ontology.</p>
+<p>Whoever may read the graph may look at the taxonomies. Downloading one takes the right to export. Making and changing them needs the right to edit the ontology.</p>
 
 <h2 id="limits">Limits</h2>
 <ul>

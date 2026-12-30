@@ -46,11 +46,13 @@ export function TimeBar() {
   </div>`
 }
 
-export function TimeBanner() {
+// Screens that know no other time than the present.
+const PRESENT = ["clusters", "taxonomies", "records"]
+export function TimeBanner({ view }) {
   const t = useTime()
   if (!t.valid_at && !t.tx_at) return null
   return html`<div class="timebanner" role="status">
-    <span>You are looking at ${t.valid_at ? html`the world on <b>${day(t.valid_at)}</b>` : "the world today"}${t.tx_at ? html`, as we knew it on <b>${moment(t.tx_at)}</b>` : ", with everything we know today"}. Editing is off while you look at another time.</span>
+    <span>You are looking at ${t.valid_at ? html`the world on <b>${day(t.valid_at)}</b>` : "the world today"}${t.tx_at ? html`, as we knew it on <b>${moment(t.tx_at)}</b>` : ", with everything we know today"}. Editing is off while you look at another time.${PRESENT.includes(view) && html` <b>This screen always shows the present.</b>`}</span>
     <button class="btn sm" onClick=${() => timeView.set({})}>Back to now</button></div>`
 }
 

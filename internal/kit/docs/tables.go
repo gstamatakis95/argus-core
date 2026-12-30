@@ -5,33 +5,41 @@ package docs
 
 import (
 	"context"
+	"regexp"
 	"strings"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
 )
 
+// rule is the line below the header row of a table.
+var rule = regexp.MustCompile(`^\|[\s:|-]*-[\s:|-]*$`)
+
 // HeaderAbove is the header row of the table that a position lies in, counted in code points. It is empty outside a
-// table and where one starts.
+// table and where one starts. Two tables may follow each other without a line between them.
 func HeaderAbove(body string, pos int) string {
 	at := bytesOf(body, pos)
 	top := strings.LastIndexByte(body[:at], '\n') + 1
 	if !strings.HasPrefix(body[top:], "|") {
 		return ""
 	}
-	for top > 0 {
+	line, rest, _ := strings.Cut(body[top:], "\n")
+	next, _, _ := strings.Cut(rest, "\n")
+	for !ruled(next) && top > 0 {
 		above := strings.LastIndexByte(body[:top-1], '\n') + 1
 		if body[above] != '|' {
 			break
 		}
-		top = above
+		next, line, top = line, body[above:top-1], above
 	}
 	if top == at {
 		return ""
 	}
-	row, _, _ := strings.Cut(body[top:], "\n")
-	return strings.TrimSpace(row)
+	return strings.TrimSpace(line)
 }
+
+// ruled tells whether a line is the one below a header row.
+func ruled(line string) bool { return rule.MatchString(strings.TrimSpace(line)) }
 
 // bytesOf is where in the bytes of a text its n-th code point starts.
 func bytesOf(text string, n int) int {

@@ -122,9 +122,15 @@ func (s sets) join(a, b int) {
 // chunk is how many small pieces of work a processor takes at a time.
 const chunk = 32
 
-// each runs a piece of work for 0 to n-1 on all processors.
+// each runs a piece of work for 0 to n-1 on all processors. When one panics, so does the caller, who may recover.
 func each(n int, do func(i int)) {
 	var wg sync.WaitGroup
+	var failed atomic.Pointer[any]
+	defer func() {
+		if x := failed.Load(); x != nil {
+			panic(*x)
+		}
+	}()
 	var next atomic.Int64
 	size := 1
 	if n > 100*chunk {
@@ -132,6 +138,11 @@ func each(n int, do func(i int)) {
 	}
 	for range min(n, runtime.GOMAXPROCS(0)) {
 		wg.Go(func() {
+			defer func() {
+				if x := recover(); x != nil {
+					failed.CompareAndSwap(nil, &x)
+				}
+			}()
 			for {
 				end := int(next.Add(int64(size)))
 				for i := end - size; i < min(end, n); i++ {

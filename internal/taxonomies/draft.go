@@ -24,6 +24,9 @@ const fewest = 10
 // errWaits is returned for a draft that needs more documents.
 var errWaits = errors.New("the tree is drafted once there are 10 documents")
 
+// errMade is returned for a draft that came later than the subjects of a person. The next job goes on with those.
+var errMade = errors.New("somebody made subjects while the tree was drafted")
+
 // newest reads the newest documents, as many as a tree is drafted from.
 func (s *Service) newest(ctx context.Context) ([]shape.Text, error) {
 	var ts []shape.Text
@@ -43,10 +46,13 @@ func (s *Service) newest(ctx context.Context) ([]shape.Text, error) {
 	return ts, nil
 }
 
-// draft makes the tree of a taxonomy that has none. An error of a model alone comes with a tree that is made without
-// it.
+// draft makes the tree of a taxonomy that has none. Where people made subjects while it waited for documents, theirs is
+// the tree. An error of a model alone comes with a tree that is made without it.
 func (s *Service) draft(ctx context.Context, st *store.Store, tax store.Row) error {
 	id := store.Str(tax, "id")
+	if n, err := st.Count(ctx, subjects, of(id)); err != nil || n > 0 {
+		return errors.Join(err, note(ctx, st, id, store.Row{"state": filing}))
+	}
 	ts, err := s.newest(ctx)
 	if err != nil {
 		return err
@@ -61,17 +67,8 @@ func (s *Service) draft(ctx context.Context, st *store.Store, tax store.Row) err
 	if err := hold(ctx, st, id); err != nil {
 		return err
 	}
-	sizes := map[string][]int{}
-	if _, err := record(ctx, st, id, "", argus, func(ctx context.Context) (string, error) {
-		e, err := begin(ctx, st, id, argus)
-		if err != nil {
-			return "", err
-		}
-		if err := e.plant(ctx, "", top, sizes); err != nil {
-			return "", err
-		}
-		return fmt.Sprintf("Draft %d subjects from %d documents", len(sizes), len(ts)), e.write(ctx, st)
-	}); err != nil {
+	sizes, err := planted(ctx, st, id, c, top, len(ts))
+	if err != nil {
 		return err
 	}
 	for sub, texts := range sizes {
@@ -82,8 +79,33 @@ func (s *Service) draft(ctx context.Context, st *store.Store, tax store.Row) err
 			return err
 		}
 	}
-	return errors.Join(said, note(ctx, st, id, store.Row{"state": filing, "floor": shape.FloorOf(c, top),
-		"common": store.Normalize(c.Common), "counted": len(ts)}))
+	return said
+}
+
+// planted writes a drafted tree unless there is one by now, and returns the texts under each of its subjects. n is how
+// many texts it was made from.
+func planted(ctx context.Context, st *store.Store, id string, c *shape.Corpus, top []*shape.Node, n int) (
+	map[string][]int, error) {
+	sizes := map[string][]int{}
+	_, err := record(ctx, st, id, "", "", argus, func(ctx context.Context) (string, error) {
+		e, err := begin(ctx, st, id, argus)
+		if err != nil {
+			return "", err
+		}
+		if err := e.plant(ctx, "", top, sizes); err != nil {
+			return "", err
+		}
+		if len(e.gone)+len(e.order) != len(sizes) {
+			return "", errMade
+		}
+		if err := e.write(ctx, st); err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("Draft %d subjects from %d documents", len(sizes), n), note(ctx, st, id,
+			store.Row{"state": filing, "floor": shape.FloorOf(c, top), "common": store.Normalize(c.Common),
+				"counted": n})
+	})
+	return sizes, err
 }
 
 // grown drafts a tree from texts and names it. said is what a model did not do.

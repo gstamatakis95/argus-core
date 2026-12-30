@@ -35,7 +35,7 @@ export function SourcesView({ query }) {
     </div>
     <div class="panel"><${Loading} state=${state}>${d => d.items.length ? html`<table class="list">
       <thead><tr><th>Title</th><th>Type</th><th>Date</th><th class="r">Facts</th><th class="r">Entities</th></tr></thead>
-      <tbody>${d.items.map(x => html`<tr key=${x.id}><td><a class="name" href=${href("sources", x.id, q.q ? { find: q.q } : null)}>${x.title}</a>
+      <tbody>${d.items.map(x => html`<tr key=${x.id}><td class="long"><a class="name" href=${href("sources", x.id, q.q ? { find: q.q } : null)}>${x.title}</a>
           ${x.snippet && html`<div class="dim">…${x.snippet}…</div>`}</td>
         <td class="dim">${typeOf(x)}</td><td class="dim num">${x.date || ""}</td><td class="r num">${x.facts}</td><td class="r num">${x.entities}</td></tr>`)}</tbody></table>`
       : html`<${Empty} title=${q.q ? `No source contains “${q.q}”` : "No sources yet"} inside>${q.q ? "Try a shorter phrase." : "Drop files on this window, or choose them with Add files. They are read and extracted right away."}<//>`}<//></div>
@@ -135,6 +135,7 @@ function partsOf(doc) {
         while (e > s && line[e - 1] === " ") e--
         return [a + s, a + e]
       })
+      if (!cells.length) continue
       if (!table) {
         table = []
         out.push({ table })

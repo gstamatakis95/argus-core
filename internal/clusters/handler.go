@@ -13,6 +13,7 @@ import (
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 )
 
 // Handler serves the domain.
@@ -66,7 +67,11 @@ func by(ctx context.Context, a *commonv1.Author) *commonv1.Author {
 		return a
 	}
 	p, _ := rpc.PrincipalOf(ctx)
-	return &commonv1.Author{Kind: commonv1.AuthorKind_AUTHOR_KIND_HUMAN, Id: p.Subject}
+	kind := commonv1.AuthorKind_AUTHOR_KIND_HUMAN
+	if access.ByAgent(ctx) {
+		kind = commonv1.AuthorKind_AUTHOR_KIND_AGENT
+	}
+	return &commonv1.Author{Kind: kind, Id: p.Subject}
 }
 
 // GetClusters groups the documents.

@@ -5,6 +5,7 @@ package extraction
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"strings"
 
@@ -134,8 +135,20 @@ type quoted struct {
 	facts []string
 }
 
-// confirmedPlaces are the sentences of the facts whose every fact is among them, in a fixed order. Rows of tables are
-// left out, since they say little without their header.
+// within tells whether a place lies in another one of the same text.
+func (p place) within(q place) bool { return p.start >= q.start && p.end <= q.end }
+
+// overlaps tells whether two places of one text share a part.
+func (p place) overlaps(q place) bool { return p.start < q.end && q.start < p.end }
+
+// shows tells whether a quote can be an example. A row of a table says little without its header, and one of several
+// lines could read like a part of the prompt.
+func shows(quote string) bool {
+	return quote != "" && !strings.HasPrefix(quote, "|") && !strings.ContainsAny(quote, "\n\r")
+}
+
+// confirmedPlaces are the sentences of the facts whose every fact is among them, in a fixed order. Two facts of one
+// sentence may quote more or less of it, so a fact counts for every sentence that its quote is a part of.
 func confirmedPlaces(ctx context.Context, k *knowledge.Knowledge, facts map[string]store.Row) ([]place,
 	map[place]*quoted, error) {
 	evs, err := evidenceBy(ctx, k, "target_id", keysOf(facts))
@@ -144,7 +157,7 @@ func confirmedPlaces(ctx context.Context, k *knowledge.Knowledge, facts map[stri
 	}
 	quotes, docs := map[place]*quoted{}, strset{}
 	for _, ev := range evs {
-		if q := strings.TrimSpace(store.Str(ev, "quote")); q != "" && !strings.HasPrefix(q, "|") {
+		if q := strings.TrimSpace(store.Str(ev, "quote")); shows(q) {
 			quotes[placeOf(ev)] = &quoted{text: q}
 			docs[store.Str(ev, "doc_id")] = true
 		}
@@ -152,20 +165,8 @@ func confirmedPlaces(ctx context.Context, k *knowledge.Knowledge, facts map[stri
 	if evs, err = evidenceBy(ctx, k, "doc_id", docs.sorted()); err != nil {
 		return nil, nil, err
 	}
-	open, others := map[string][]place{}, strset{}
-	for _, ev := range evs {
-		p, id := placeOf(ev), store.Str(ev, "target_id")
-		if quotes[p] == nil {
-			continue
-		}
-		if facts[id] != nil {
-			quotes[p].facts = append(quotes[p].facts, id)
-			continue
-		}
-		open[id] = append(open[id], p)
-		others[id] = true
-	}
-	live, err := stillLive(ctx, k, others.sorted())
+	open := sharing(quotes, facts, evs)
+	live, err := stillLive(ctx, k, slices.Sorted(maps.Keys(open)))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -175,6 +176,29 @@ func confirmedPlaces(ctx context.Context, k *knowledge.Knowledge, facts map[stri
 		}
 	}
 	return inOrder(quotes), quotes, nil
+}
+
+// sharing gives every sentence the confirmed facts that quote it or a part of it, and lists the sentences that each
+// other fact shares words with.
+func sharing(quotes map[place]*quoted, facts map[string]store.Row, evs []store.Row) map[string][]place {
+	texts := map[place][]place{}
+	for p := range quotes {
+		text := place{doc: p.doc, revision: p.revision}
+		texts[text] = append(texts[text], p)
+	}
+	open := map[string][]place{}
+	for _, ev := range evs {
+		at, id := placeOf(ev), store.Str(ev, "target_id")
+		for _, p := range texts[place{doc: at.doc, revision: at.revision}] {
+			switch {
+			case facts[id] == nil && at.overlaps(p):
+				open[id] = append(open[id], p)
+			case facts[id] != nil && at.within(p) && !slices.Contains(quotes[p].facts, id):
+				quotes[p].facts = append(quotes[p].facts, id)
+			}
+		}
+	}
+	return open
 }
 
 // inOrder lists places by document and position.

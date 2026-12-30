@@ -191,9 +191,23 @@ func (w *workbook) readShared(raw []byte) error {
 			b.WriteString(text)
 		case name == "si":
 			w.l.made(itemPart)
-			w.shared = append(w.shared, b.String())
+			w.shared = append(w.shared, strings.ReplaceAll(unescaped(b.String()), "|", "/"))
 			b.Reset()
 		}
+	})
+}
+
+// escaped is a character that Excel writes by its number, such as _x000D_ for the end of a line.
+var escaped = regexp.MustCompile(`_x([0-9A-Fa-f]{4})_`)
+
+// unescaped is a text with the characters that Excel wrote by their numbers.
+func unescaped(s string) string {
+	if !strings.Contains(s, "_x") {
+		return s
+	}
+	return escaped.ReplaceAllStringFunc(s, func(e string) string {
+		n, _ := strconv.ParseUint(e[2:6], 16, 16)
+		return string(rune(n))
 	})
 }
 
@@ -212,6 +226,7 @@ const (
 	money
 	day
 	duration
+	minuteClock
 )
 
 var (
@@ -234,6 +249,8 @@ func formatOf(code string) format {
 		return format{kind: duration}
 	case strings.Contains(bare, "general"):
 		return format{}
+	case strings.Contains(bare, "s") && !strings.ContainsAny(bare, "ydh"):
+		return format{kind: minuteClock}
 	case strings.ContainsAny(bare, "ymdhs"):
 		return format{kind: day}
 	case strings.Contains(bare, "%"):
@@ -249,7 +266,9 @@ func builtIn(id int) format {
 	switch {
 	case id == 46:
 		return format{kind: duration}
-	case id >= 14 && id <= 22, id >= 27 && id <= 36, id == 45, id == 47, id >= 50 && id <= 58:
+	case id == 45, id == 47:
+		return format{kind: minuteClock}
+	case id >= 14 && id <= 22, id >= 27 && id <= 36, id >= 50 && id <= 58:
 		return format{kind: day}
 	case id == 9, id == 10:
 		return format{kind: percent}
@@ -435,9 +454,9 @@ func (c *cellReader) shown() string {
 		}
 		return ""
 	case "inlineStr":
-		return c.text.String()
+		return unescaped(c.text.String())
 	case "str":
-		return c.value
+		return unescaped(c.value)
 	case "d":
 		return strings.TrimSuffix(c.value, "T00:00:00")
 	case "b":
@@ -452,6 +471,9 @@ func (c *cellReader) shown() string {
 	return c.w.number(c.value, f)
 }
 
+// whole is a number as a program writes one that counts or names something. Its digits all matter.
+var whole = regexp.MustCompile(`^-?\d+$`)
+
 // number writes a number the way its format means it.
 func (w *workbook) number(value string, f format) string {
 	x, err := strconv.ParseFloat(strip(value), 64)
@@ -465,16 +487,28 @@ func (w *workbook) number(value string, f format) string {
 		return "-" + f.symbol + decimal(-x)
 	case f.kind == money:
 		return f.symbol + decimal(x)
-	case f.kind == duration && x >= 0 && x <= lastDay:
-		minutes := int(math.Round(x * 24 * 60))
-		return strconv.Itoa(minutes/60) + ":" + twoDigits(minutes%60)
-	case f.kind == day && x >= 0 && x <= lastDay:
-		return w.moment(x)
+	case f.kind != plainNumber && x >= 0 && x <= lastDay:
+		return w.timed(x, f.kind)
+	case whole.MatchString(strip(value)):
+		return strip(value)
 	}
 	return decimal(x)
 }
 
-// twoDigits writes a number below 100 with two digits.
+// timed writes the days since the start of the calendar as a format of times means them.
+func (w *workbook) timed(x float64, kind formatKind) string {
+	switch kind {
+	case duration:
+		minutes := int(math.Round(x * 24 * 60))
+		return strconv.Itoa(minutes/60) + ":" + twoDigits(minutes%60)
+	case minuteClock:
+		seconds := int(math.Round(x * 24 * 60 * 60))
+		return twoDigits(seconds/60) + ":" + twoDigits(seconds%60)
+	}
+	return w.moment(x)
+}
+
+// twoDigits writes a number with at least two digits.
 func twoDigits(n int) string {
 	return strconv.Itoa(n/10) + strconv.Itoa(n%10)
 }
@@ -486,13 +520,16 @@ func decimal(x float64) string {
 }
 
 // moment writes the days since the start of the file's calendar as a day, a time, or both. Excel counts a 29 February
-// 1900 that never was, so the days before it are one off.
+// 1900 that never was, so the days before it are one off. Seconds are left out.
 func (w *workbook) moment(x float64) string {
 	days, part := math.Modf(x)
-	minutes := int(math.Round(part * 24 * 60))
+	minutes := int(math.Round(part*24*60*60)) / 60
 	clock := time.Duration(minutes) * time.Minute
 	if days == 0 && minutes > 0 {
 		return w.from.Add(clock).Format("15:04")
+	}
+	if days == 60 && w.from.Year() == 1899 {
+		return strings.TrimSpace("1900-02-29 " + strings.TrimPrefix(w.from.Add(clock).Format("15:04"), "00:00"))
 	}
 	if days < 60 && w.from.Year() == 1899 {
 		days++

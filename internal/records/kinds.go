@@ -55,12 +55,16 @@ func (p *profile) add(fields map[string]any) {
 }
 
 // like is how much of the fields of a kind a record shares: what both have over what either has, where a field of the
-// kind counts as much as the share of its records that have it.
+// kind counts as much as the share of its records that have it. A full profile holds only some of the fields, so no
+// more than that are asked of the record.
 func (p *profile) like(fields map[string]any) float64 {
 	if p.Of == 0 {
 		return 0
 	}
 	both, either := 0.0, float64(len(fields))
+	if len(p.Paths) >= mostPaths {
+		either = min(either, mostPaths)
+	}
 	for path, n := range p.Paths {
 		share := float64(n) / float64(p.Of)
 		if _, ok := fields[path]; ok {
@@ -189,8 +193,8 @@ func (s *Service) sort(ctx context.Context, st *store.Store) error {
 
 // sortSome sorts the newest records without a kind. It tells how many it looked at and how many got one.
 func (s *Service) sortSome(ctx context.Context, st *store.Store) (seen, found int, err error) {
-	loose, err := st.Rows(ctx, rows, store.Query{Where: expr.IsNull("kind_id"),
-		Order: []expr.Order{expr.Desc("created_at"), expr.Asc("id")}, Limit: mostSorted})
+	loose, all, err := bounded(ctx, st, store.Query{Where: expr.IsNull("kind_id"),
+		Order: []expr.Order{expr.Desc("created_at"), expr.Asc("id")}, Limit: mostSorted}, mostFieldsSorted)
 	if err != nil || len(loose) == 0 {
 		return 0, 0, err
 	}
@@ -205,18 +209,28 @@ func (s *Service) sortSome(ctx context.Context, st *store.Store) (seen, found in
 		}
 		found += len(in[k])
 	}
+	if !all {
+		return mostSorted, found, nil
+	}
 	return len(loose), found, nil
 }
 
 // group finds the kind of each record among some kinds, and makes new ones of those that are like none of them. It
-// returns the kinds that got records, and which. A new kind needs enough of them.
+// returns the kinds that got records, and which. A new kind needs enough of them. Of the records that are like nothing
+// yet only the last ones are remembered, so that many odd ones do not stand in the way of those that are alike.
 func group(ks []*kind, loose []store.Row, active bool) ([]*kind, map[*kind][]store.Row) {
 	in := map[*kind][]store.Row{}
+	odd := func(k *kind) bool { return k.id == "" && len(in[k]) < enough }
 	for _, r := range loose {
 		fields := store.Map(r, "fields")
 		k := closest(ks, fields)
-		if k == nil && len(ks) == mostKinds {
-			continue
+		if k == nil && len(ks) >= mostKinds {
+			at := slices.IndexFunc(ks, odd)
+			if at < 0 {
+				continue
+			}
+			delete(in, ks[at])
+			ks = slices.Delete(ks, at, at+1)
 		}
 		if k == nil {
 			k = &kind{active: active, author: argus}
@@ -228,7 +242,7 @@ func group(ks []*kind, loose []store.Row, active bool) ([]*kind, map[*kind][]sto
 		}
 	}
 	return slices.DeleteFunc(ks, func(k *kind) bool {
-		return len(in[k]) == 0 || k.id == "" && len(in[k]) < enough
+		return len(in[k]) == 0 || odd(k)
 	}), in
 }
 

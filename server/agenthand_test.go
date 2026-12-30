@@ -4,6 +4,7 @@
 package server_test
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -11,10 +12,14 @@ import (
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/core"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/records"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/review"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/taxonomies"
 	"github.com/gstamatakis95/argus-knowledge-base/server"
 )
 
@@ -254,5 +259,83 @@ func TestAnAgentThatIsAMemberDecidesNothing(t *testing.T) {
 		"decided_by_person": true})
 	if !bad || !strings.Contains(field(out, "error"), "member of your own") {
 		t.Errorf("an agent says that a person decided, and hears %v", out)
+	}
+}
+
+// TestAnAgentsKindAndTaxonomyAreAnAgents has an agent that is a member make a taxonomy and a kind of records
+// over the contracts. Nothing of it looks like a person's.
+func TestAnAgentsKindAndTaxonomyAreAnAgents(t *testing.T) {
+	u := newUndoing(t)
+	s := server.Of(u.d, server.Options{})
+	ts := httptest.NewServer(s.Handler())
+	defer ts.Close()
+	defer s.Close()
+	added := u.decided("add_person_or_agent", map[string]any{"tenant": "default", "name": "Scout", "kind": "agent",
+		"role": "editor"})
+	token := field(added, "token")
+	for _, n := range []string{"1", "2", "3"} {
+		body, _ := json.Marshal(map[string]any{"format": "json", "ref": "alert-" + n + ".json",
+			"content": `{"id": "A-` + n + `", "host": "web-` + n + `", "severity": "high", "score": ` + n + `}`})
+		if code, b := post(t, ts.URL+"/documents", token, "", string(body)); code != http.StatusCreated {
+			t.Fatalf("%d %s", code, b)
+		}
+	}
+	if _, err := u.d.Run(t.Context(), jobs.Job{Kind: records.FollowKind, Scope: scope.Default}); err != nil {
+		t.Fatal(err)
+	}
+	code, b := post(t, ts.URL+"/argus.records.v1.RecordsService/ListKinds", token, "", `{}`)
+	var listed struct{ Kinds []json.RawMessage }
+	if err := json.Unmarshal([]byte(b), &listed); err != nil || len(listed.Kinds) == 0 {
+		t.Fatalf("no kinds: %d %s", code, b)
+	}
+	before := len(marked(t, u.d))
+	on := strings.NewReplacer(`"name":"Host"`, `"name":"Machine"`, `"name":"score"`, `"name":"risk"`).Replace(
+		string(listed.Kinds[0]))
+	if code, b = post(t, ts.URL+"/argus.records.v1.RecordsService/SetKind", token, "", `{"kind": `+on+`}`); code !=
+		http.StatusOK {
+		t.Fatalf("%d %s", code, b)
+	}
+	if ms := marked(t, u.d); len(ms) > before {
+		t.Errorf("an agent set a kind of records, and this looks like a person's: %v", ms)
+	}
+	code, b = post(t, ts.URL+"/argus.taxonomies.v1.TaxonomiesService/CreateTaxonomy", token, "",
+		`{"name": "Areas", "empty": true}`)
+	if code != http.StatusOK {
+		t.Fatalf("%d %s", code, b)
+	}
+	var made struct{ ID string }
+	_ = json.Unmarshal([]byte(b), &made)
+	code, b = post(t, ts.URL+"/argus.taxonomies.v1.TaxonomiesService/ChangeTaxonomy", token, "",
+		`{"id": "`+made.ID+`", "steps": [{"add": {"label": "Billing"}}]}`)
+	if code != http.StatusOK {
+		t.Fatalf("%d %s", code, b)
+	}
+	nobodysHand(t, u.d)
+}
+
+// nobodysHand fails for every row of records and taxonomies that says a person made it.
+func nobodysHand(t *testing.T, d *core.Domains) {
+	t.Helper()
+	homes := map[*store.Table]*store.Store{}
+	for _, tb := range taxonomies.Tables {
+		homes[tb] = d.Taxonomies.Home
+	}
+	for _, tb := range records.Tables {
+		homes[tb] = d.Records.Home
+	}
+	for tb, home := range homes {
+		if !tb.Has("author_kind") {
+			continue
+		}
+		rows, err := home.Rows(t.Context(), tb, store.Query{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range rows {
+			if store.Str(r, "author_kind") == "human" || store.Bool(r, "by_person") {
+				t.Errorf("an agent made it, and %s %s says a person did: author_kind=%s by_person=%v", tb.Name,
+					store.Str(r, "id"), store.Str(r, "author_kind"), r["by_person"])
+			}
+		}
 	}
 }

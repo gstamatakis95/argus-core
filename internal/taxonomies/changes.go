@@ -17,23 +17,44 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
 )
 
-// record runs a change to a tree in one transaction and keeps it. do returns what it did, in words. The id is empty
-// when nothing changed.
-func record(ctx context.Context, st *store.Store, tax, reason string, by *commonv1.Author,
+// locked runs a change to a tree in one transaction while nobody else changes the same one. What a change was checked
+// against is still so when it is written.
+func locked(ctx context.Context, st *store.Store, tax string, do func(ctx context.Context) error) error {
+	return st.Exclusive(ctx, "tree of "+tax, do)
+}
+
+// record runs a change to a tree in one transaction and keeps it there too. do returns what it did, in words, and doc
+// is the document that it is about, if any. The id is empty when nothing changed.
+func record(ctx context.Context, st *store.Store, tax, reason, doc string, by *commonv1.Author,
 	do func(ctx context.Context) (string, error)) (string, error) {
-	kept, rec := store.Keeping(ctx)
-	var title string
-	err := st.InTx(st.Acting(kept, kindOf(by), by.GetId(), reason, true), func(ctx context.Context) error {
-		var err error
-		title, err = do(ctx)
+	id := ""
+	kept, _ := store.Keeping(ctx)
+	err := locked(st.Acting(kept, kindOf(by), by.GetId(), reason, true), st, tax, func(ctx context.Context) error {
+		title, err := do(ctx)
+		if err != nil {
+			return err
+		}
+		things := st.KeptSoFar(ctx)
+		if len(things) == 0 {
+			return nil
+		}
+		id, err = st.Insert(ctx, changes, store.Row{"taxonomy_id": tax, "title": title, "reason": reason,
+			"things": store.Normalize(things), "author_kind": kindOf(by), "author": by.GetId(),
+			"doc_id": nullable(doc)})
 		return err
 	})
-	things := rec.Changes()
-	if err != nil || len(things) == 0 {
+	if err != nil {
 		return "", err
 	}
-	return st.Insert(ctx, changes, store.Row{"taxonomy_id": tax, "title": title, "reason": reason,
-		"things": store.Normalize(things), "author_kind": kindOf(by), "author": by.GetId()})
+	return id, nil
+}
+
+// nullable is a text for a column, nil for an empty one.
+func nullable(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
 }
 
 // Change changes a tree, or says what it would be.
@@ -67,7 +88,7 @@ func (s *Service) Change(ctx context.Context, sc scope.Scope, m *pb.ChangeTaxono
 func (s *Service) change(ctx context.Context, st *store.Store, tax string, steps []*pb.Step, reason string,
 	by *commonv1.Author) (id, title string, err error) {
 	var e *edit
-	id, err = record(ctx, st, tax, reason, by, func(ctx context.Context) (string, error) {
+	id, err = record(ctx, st, tax, reason, "", by, func(ctx context.Context) (string, error) {
 		if e, err = begin(ctx, st, tax, by); err != nil {
 			return "", err
 		}
@@ -82,7 +103,7 @@ func (s *Service) change(ctx context.Context, st *store.Store, tax string, steps
 	if err := s.learnNew(ctx, st, tax, e.learn); err != nil {
 		return "", "", err
 	}
-	return id, e.title(), s.busy(ctx, st, tax, "changed "+id)
+	return id, e.title(), s.busy(ctx, st, tax, id)
 }
 
 // preview is the tree as steps would make it.
@@ -142,8 +163,8 @@ func (s *Service) Undo(ctx context.Context, sc scope.Scope, id string, by *commo
 	if by := store.Str(r, "undone_by"); by != "" {
 		return refuse(ErrInvalid, "This was undone already, by %s", by)
 	}
-	refs := map[string]bool{}
-	err = st.InTx(st.Acting(ctx, kindOf(by), by.GetId(), "undo "+id, true), func(ctx context.Context) error {
+	refs, tax := map[string]bool{}, store.Str(r, "taxonomy_id")
+	err = locked(st.Acting(ctx, kindOf(by), by.GetId(), "undo "+id, true), st, tax, func(ctx context.Context) error {
 		for _, x := range slices.Backward(store.List(r, "things")) {
 			m, _ := x.(map[string]any)
 			if err := refsOf(ctx, st, m, refs); err != nil {
@@ -158,7 +179,14 @@ func (s *Service) Undo(ctx context.Context, sc scope.Scope, id string, by *commo
 				return err
 			}
 		}
-		_, err := st.Update(ctx, changes, expr.Eq("id", id), "", store.Row{"undone_by": cmp.Or(by.GetId(), "somebody")})
+		e, err := begin(ctx, st, tax, by)
+		if err != nil {
+			return err
+		}
+		if err := e.sound(); err != nil {
+			return err
+		}
+		_, err = st.Update(ctx, changes, expr.Eq("id", id), "", store.Row{"undone_by": cmp.Or(by.GetId(), "somebody")})
 		return err
 	})
 	if later, ok := errors.AsType[*store.MovedOn](err); ok {
@@ -167,10 +195,10 @@ func (s *Service) Undo(ctx context.Context, sc scope.Scope, id string, by *commo
 	if err != nil {
 		return err
 	}
-	if err := s.again(ctx, st, store.Str(r, "taxonomy_id"), refs); err != nil {
+	if err := s.again(ctx, st, tax, refs); err != nil {
 		return err
 	}
-	return s.busy(ctx, st, store.Str(r, "taxonomy_id"), "undone "+id)
+	return s.busy(ctx, st, tax, "undone "+id)
 }
 
 // refsOf adds the source that a decision about a document is for, when a thing that is put back is one.
@@ -250,7 +278,7 @@ func (s *Service) Place(ctx context.Context, sc scope.Scope, m *pb.PlaceDocument
 	if err != nil {
 		return "", err
 	}
-	id, err := record(ctx, st, m.GetTaxonomyId(), "", by, func(ctx context.Context) (string, error) {
+	id, err := record(ctx, st, m.GetTaxonomyId(), "", d.ID, by, func(ctx context.Context) (string, error) {
 		if err := unchosen(ctx, st, m.GetTaxonomyId(), d.SourceRef, m.GetSubjectId(),
 			m.GetFromSubjectId()); err != nil {
 			return "", err
@@ -264,7 +292,7 @@ func (s *Service) Place(ctx context.Context, sc scope.Scope, m *pb.PlaceDocument
 		}
 		choice := func(subject string, out bool) store.Row {
 			return store.Row{"taxonomy_id": m.GetTaxonomyId(), "subject_id": subject, "source_ref": d.SourceRef,
-				"keep_out": out, "author_kind": kindOf(by), "author": by.GetId()}
+				"doc_id": d.ID, "keep_out": out, "author_kind": kindOf(by), "author": by.GetId()}
 		}
 		rows := []store.Row{choice(m.GetSubjectId(), m.GetOut())}
 		if from := m.GetFromSubjectId(); from != "" && from != m.GetSubjectId() {
@@ -286,5 +314,5 @@ func (s *Service) Place(ctx context.Context, sc scope.Scope, m *pb.PlaceDocument
 	if err := w.refile(ctx, []string{d.ID}); err != nil {
 		return "", err
 	}
-	return id, s.busy(ctx, st, m.GetTaxonomyId(), "placed "+id)
+	return id, s.busy(ctx, st, m.GetTaxonomyId(), id)
 }

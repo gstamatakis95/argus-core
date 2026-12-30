@@ -6,9 +6,11 @@ package parse_test
 import (
 	"fmt"
 	"os"
+	"runtime"
 	"strings"
 	"testing"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/ingest/parse"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/ingest/parse/parsetest"
 )
 
@@ -19,6 +21,10 @@ func TestSheets(t *testing.T) {
 		"semicolons and a comma in a cell": {"Name;Paid\nAcme;1,5\n\"Bolt; Co\";2,5\n",
 			"| Name | Paid |\n| Acme | 1,5 |\n| Bolt; Co | 2,5 |\n"},
 		"a separator that Excel names": {"sep=|\nName|Plan\nAcme|Apex\n", "| Name | Plan |\n| Acme | Apex |\n"},
+		"lines that end with a comma": {"Name,Note,\nAlice,,\nBob,likes tea,\n", "| Name | Note |\n| Alice |  |\n" +
+			"| Bob | likes tea |\n"},
+		"columns named by sizes": {"Product,38,40,42\nBoot,5,4,3\nShoe,1,2,3\n",
+			"| Product | 38 | 40 | 42 |\n| Boot | 5 | 4 | 3 |\n| Shoe | 1 | 2 | 3 |\n"},
 		"a title, an empty row and a note": {"Accounts of 2026,\n,\nName,Seats\nAcme,5\n,\nAll prices in EUR,\n",
 			"Accounts of 2026\n| Name | Seats |\n| Acme | 5 |\nAll prices in EUR\n"},
 		"an empty row inside a table": {"Name,Seats\nAcme,5\n,\nBolt,7\n",
@@ -177,5 +183,84 @@ func TestHiddenSheetsAreLeftOut(t *testing.T) {
 		parsetest.Tab{Name: "Notes", State: "hidden", Rows: row("secret")}))
 	if d.Body != "## Open\nshown\n" && d.Body != "shown\n" || d.Meta["hidden_sheets"] != 1 {
 		t.Errorf("%q %v", d.Body, d.Meta)
+	}
+}
+
+// TestCellsReadAsExcelShowsThem reads long ids, times with seconds, the day that never was and a text with
+// a line break.
+func TestCellsReadAsExcelShowsThem(t *testing.T) {
+	styles := []string{"yyyy-mm-dd hh:mm:ss", "mm:ss", "yyyy-mm-dd"}
+	cells := []struct{ cell, want, why string }{
+		{`<c><v>1234567890123456789</v></c>`, "1234567890123456789", "an id of 19 digits that a program wrote"},
+		{`<c><v>9007199254740993</v></c>`, "9007199254740993", "an id of 16 digits"},
+		{`<c s="1"><v>45657.9999</v></c>`, "2024-12-31 23:59", "31 December 2024 23:59:51"},
+		{`<c s="2"><v>0.00104166</v></c>`, "01:30", "one and a half minutes as mm:ss"},
+		{`<c s="3"><v>59</v></c>`, "1900-02-28", "day 59"},
+		{`<c s="3"><v>60</v></c>`, "1900-02-29", "day 60, which Excel shows as 29 February 1900"},
+		{`<c t="s"><v>0</v></c>`, "line one line two", "a text with a line break as Excel writes it"},
+	}
+	rows := `<row r="1"><c r="A1" t="inlineStr"><is><t>Name</t></is></c>` +
+		`<c t="inlineStr"><is><t>Value</t></is></c></row>`
+	for i, c := range cells {
+		rows += fmt.Sprintf(`<row r="%d"><c r="A%d" t="inlineStr"><is><t>thing %c</t></is></c>%s</row>`, i+2, i+2,
+			'a'+i, c.cell)
+	}
+	shared := "<si><t>line one_x000D_\nline two</t></si>"
+	d, err := parse.Bytes(t.Context(), "a.xlsx", parsetest.XLSX(shared, styles, parsetest.Tab{Name: "Sheet1",
+		Rows: rows}), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(d.Body, "\n")
+	for i, c := range cells {
+		if got := lines[i+2]; got != fmt.Sprintf("| thing %c | %s |", 'a'+i, c.want) {
+			t.Errorf("%s: got %s, want %s", c.why, got, c.want)
+		}
+	}
+}
+
+// TestAQuoteThatNeverEndsIsRefused reads a file in which one cell takes in all rows behind it.
+func TestAQuoteThatNeverEndsIsRefused(t *testing.T) {
+	if d, err := parse.Bytes(t.Context(), "a.csv", []byte("id,name\n1,\"Ann\n2,Bob\n3,Cy\n"), ""); err == nil {
+		t.Errorf("read as %q", d.Body)
+	}
+	if _, err := parse.Bytes(t.Context(), "a.csv", []byte("id,size\n1,5\" wide\n2,\"a\nb\"\n"), ""); err != nil {
+		t.Error(err)
+	}
+}
+
+// TestOneTextInManyCellsStaysInTheBudget reads a file of 2 KB whose cells all show one long text.
+func TestOneTextInManyCellsStaysInTheBudget(t *testing.T) {
+	row := "<row>" + strings.Repeat(`<c t="s"><v>0</v></c>`, 30) + "</row>"
+	data := parsetest.XLSX("<si><t>"+strings.Repeat("a", 512<<10)+"|</t></si>", nil,
+		parsetest.Tab{Name: "A", Rows: strings.Repeat(row, 20)})
+	parse.Allow(64)
+	defer parse.Allow(0)
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	_, err := parse.Bytes(t.Context(), "a.xlsx", data, "")
+	runtime.ReadMemStats(&after)
+	if mb := (after.TotalAlloc - before.TotalAlloc) >> 20; err == nil || mb > 64 {
+		t.Errorf("%d MB for %d bytes, %v", mb, len(data), err)
+	}
+}
+
+// TestEveryDocumentOfAFileHasItsOwnReference reads calls and a page out of one list, so that none replaces another.
+func TestEveryDocumentOfAFileHasItsOwnReference(t *testing.T) {
+	raws, err := parse.All(t.Context(), "calls.json", []byte(`[{"turns":[{"speaker":"Ann","text":"We ship."}]},
+		{"turns":[{"speaker":"Bob","text":"The budget is 40k."}]},{"id":7,"turns":[{"speaker":"Cy","text":"Yes."}]},
+		{"id":7,"turns":[{"speaker":"Di","text":"No."}]},{"source_type":"page","storage":"<p>Third</p>"}]`), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for _, r := range raws {
+		if seen[r.SourceRef] {
+			t.Errorf("two have the reference %q", r.SourceRef)
+		}
+		seen[r.SourceRef] = true
+	}
+	if len(raws) != 5 || !seen["7"] {
+		t.Errorf("references %v", seen)
 	}
 }

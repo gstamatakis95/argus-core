@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/index"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
@@ -199,5 +200,40 @@ func TestTheShortlistNamesEveryProperty(t *testing.T) {
 	has(t, user, "- located in (bridge -> city): Where it stands.")
 	if strings.Contains(system+user, "What it feeds on.") {
 		t.Errorf("a far property is described: %s", user)
+	}
+}
+
+// TestAnExampleWaitsForEveryFactOfItsSentence reads two facts whose quotes take more and less of one sentence. It is no
+// example while a person confirmed only one of them, and shows both once the other one is confirmed.
+func TestAnExampleWaitsForEveryFactOfItsSentence(t *testing.T) {
+	w, text := newJobWorld(t), "Alice works for Acme and for Bolt."
+	got := w.read(readsAs(0, saying("Alice", "person", "works for", "Acme", "company", "Alice works for Acme"),
+		saying("Alice", "person", "works for", "Bolt", "company", text)), text, "2026-05-01")
+	if len(got) != 2 {
+		t.Fatalf("read %d facts", len(got))
+	}
+	accept := func(quote string) {
+		for _, f := range got {
+			evs, err := w.k.Store().Rows(w.ctx, knowledge.Evidence, store.Query{Where: expr.Eq("target_id", f["id"])})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if store.Str(evs[0], "quote") != quote {
+				continue
+			}
+			if err := w.k.AcceptFact(w.ctx, store.Str(f, "id"), "ann", ""); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	accept(text)
+	if all := w.examples(); len(all) != 0 {
+		t.Errorf("an open fact is left out of %+v", all)
+	}
+	accept("Alice works for Acme")
+	for _, ex := range w.examples() {
+		if want := map[bool]int{true: 2, false: 1}[ex.Text == text]; len(ex.Facts) != want {
+			t.Errorf("%q shows %d facts, want %d", ex.Text, len(ex.Facts), want)
+		}
 	}
 }

@@ -20,6 +20,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/taxonomies/shape"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
 )
@@ -32,6 +33,8 @@ const (
 	shift    = time.Minute     // one job goes on for this long
 	lease    = 5 * time.Minute // a job that said nothing for this long is lost
 	pageSize = 200             // documents read at a time
+
+	claims = "taxonomies" // the lock over who works on which taxonomy
 
 	versionKey = "taxonomies.version" // the state of the documents that every taxonomy has reached
 )
@@ -80,10 +83,9 @@ func (s *Service) Changed(ctx context.Context, sc scope.Scope) error {
 	return nil
 }
 
-// soon files a job that runs now, at most one a second.
+// soon files a job that runs now. Its key is one that no job had, because that of a finished one stays taken.
 func (s *Service) soon(ctx context.Context, sc scope.Scope) error {
-	now := time.Now()
-	return s.file(ctx, sc, "now "+strconv.FormatInt(now.Unix(), 10), now)
+	return s.file(ctx, sc, textutil.NewID("now"), time.Now())
 }
 
 // Rethink files a job after the settings of a scope changed, because they may name other algorithms.
@@ -98,13 +100,32 @@ func (s *Service) Rethink(ctx context.Context, sc scope.Scope) error {
 	return s.soon(ctx, sc)
 }
 
-// busy says that a changed tree is not up to date, and files the job that brings it there. key names the change.
-func (s *Service) busy(ctx context.Context, st *store.Store, tax, key string) error {
-	if _, err := st.Update(ctx, progress, expr.And(expr.Eq("id", tax), expr.Eq("state", ready)), "",
-		store.Row{"state": filing}); err != nil {
+// busy says that a changed tree is not up to date, and files the job that brings it there. change is its id, empty when
+// nothing changed.
+func (s *Service) busy(ctx context.Context, st *store.Store, tax, change string) error {
+	if change == "" {
+		return nil
+	}
+	if err := ask(ctx, st, tax, store.Row{}); err != nil {
 		return err
 	}
-	return s.file(ctx, st.Scope(), key, time.Now())
+	return s.soon(ctx, st.Scope())
+}
+
+// ask notes that there is new work on a taxonomy, also for a job that is at it. Its end does not say then that the
+// taxonomy is ready.
+func ask(ctx context.Context, st *store.Store, tax string, vals store.Row) error {
+	return st.Exclusive(ctx, claims, func(ctx context.Context) error {
+		p, err := st.Get(ctx, progress, tax)
+		if err != nil || p == nil {
+			return err
+		}
+		vals["asked"] = store.Int(p, "asked") + 1
+		if store.Str(p, "state") == ready {
+			vals["state"] = filing
+		}
+		return note(ctx, st, tax, vals)
+	})
 }
 
 // Follow is the handler of taxonomies.follow jobs.
@@ -118,7 +139,7 @@ func (s *Service) Follow(ctx context.Context, j jobs.Job) (json.RawMessage, erro
 }
 
 // CatchUp works on every taxonomy of a scope until it is up to date or the time is over, and tells whether something is
-// left to do.
+// left to do. One that fails says so and does not keep the others waiting.
 func (s *Service) CatchUp(ctx context.Context, sc scope.Scope, until time.Time) (bool, error) {
 	ctx, st, err := s.in(ctx, sc)
 	if err != nil {
@@ -136,15 +157,19 @@ func (s *Service) CatchUp(ctx context.Context, sc scope.Scope, until time.Time) 
 		return false, err
 	}
 	left := false
+	var failures []error
 	for _, tax := range all {
 		more, err := s.work(ctx, st, tax, version, until)
+		if ctx.Err() != nil {
+			return false, errors.Join(err, ctx.Err())
+		}
 		if err != nil {
-			return false, err
+			failures = append(failures, fmt.Errorf("the taxonomy %s: %w", store.Str(tax, "name"), err))
 		}
 		left = left || more
 	}
-	if left {
-		return true, nil
+	if left || len(failures) > 0 {
+		return left, errors.Join(failures...)
 	}
 	return false, st.KVSet(ctx, versionKey, version)
 }
@@ -152,7 +177,7 @@ func (s *Service) CatchUp(ctx context.Context, sc scope.Scope, until time.Time) 
 // claim takes the right to work on a taxonomy, false when another job is working on it.
 func claim(ctx context.Context, st *store.Store, id string) (store.Row, error) {
 	var out store.Row
-	return out, st.Exclusive(ctx, "taxonomies", func(ctx context.Context) error {
+	return out, st.Exclusive(ctx, claims, func(ctx context.Context) error {
 		p, err := st.Get(ctx, progress, id)
 		if err != nil || p == nil {
 			return err
@@ -188,22 +213,40 @@ func (s *Service) work(ctx context.Context, st *store.Store, tax store.Row, vers
 	vals, left, err := s.bring(ctx, st, tax, p, version, until)
 	if vals == nil {
 		vals = store.Row{}
+		if err != nil && ctx.Err() == nil {
+			vals["note"] = sentence(err)
+		}
 	}
-	vals["held_until"] = nil
-	return left, errors.Join(err, note(context.WithoutCancel(ctx), st, id, vals))
+	return left, errors.Join(err, release(context.WithoutCancel(ctx), st, id, vals, store.Int(p, "asked")))
+}
+
+// release notes what came of the work and lets go of the taxonomy. When its tree changed since asked, it is not ready,
+// whatever the work found: another job counts again.
+func release(ctx context.Context, st *store.Store, id string, vals store.Row, asked int64) error {
+	return st.Exclusive(ctx, claims, func(ctx context.Context) error {
+		p, err := st.Get(ctx, progress, id)
+		if err != nil || p == nil {
+			return err
+		}
+		if vals["state"] == ready && store.Int(p, "asked") != asked {
+			vals["state"] = filing
+		}
+		vals["held_until"] = nil
+		return note(ctx, st, id, vals)
+	})
 }
 
 // bring does the work on a taxonomy that this job holds. It returns what to note at the end.
 func (s *Service) bring(ctx context.Context, st *store.Store, tax, p store.Row, version string, until time.Time) (
 	store.Row, bool, error) {
 	said := ""
-	if store.Str(p, "state") == failed {
-		return nil, false, nil
-	}
-	if store.Str(p, "state") == drafting {
+	if state := store.Str(p, "state"); state == drafting || state == failed {
 		err := s.draft(ctx, st, tax)
-		if stop := undrafted(err); stop != nil {
-			return stop, false, nil
+		if errors.Is(err, errWaits) {
+			return store.Row{"state": drafting, "note": sentence(err)}, false, nil
+		}
+		if err != nil && !errors.Is(err, shape.ErrModel) {
+			return store.Row{"state": failed, "note": sentence(err)}, false, err
 		}
 		if err != nil {
 			said = sentence(err)
@@ -213,6 +256,7 @@ func (s *Service) bring(ctx context.Context, st *store.Store, tax, p store.Row, 
 	if err != nil {
 		return nil, false, err
 	}
+	w.held = true
 	if w.p, err = st.Get(ctx, progress, w.id); err != nil {
 		return nil, false, err
 	}
@@ -239,6 +283,9 @@ func (w *worker) round(ctx context.Context, version string, until time.Time) (bo
 	if err := w.switched(ctx); err != nil {
 		return false, err
 	}
+	if store.Bool(w.p, "relearn") {
+		return true, w.relearn(ctx)
+	}
 	if err := w.reconcile(ctx); err != nil {
 		return false, err
 	}
@@ -247,18 +294,6 @@ func (w *worker) round(ctx context.Context, version string, until time.Time) (bo
 		return true, err
 	}
 	return w.settle(ctx)
-}
-
-// undrafted is what to note when an error leaves a taxonomy without a tree, nil when it has one.
-func undrafted(err error) store.Row {
-	switch {
-	case errors.Is(err, errWaits):
-		return store.Row{"note": sentence(err)}
-	case err != nil && !errors.Is(err, shape.ErrModel):
-		return store.Row{"state": failed, "note": sentence(err)}
-	default:
-		return nil
-	}
 }
 
 // sentence is an error as a person reads it, cut when it is long.
@@ -282,6 +317,7 @@ type worker struct {
 	spec  string        // which algorithm files, with its parameters
 	pupil shape.Learner // the filer when it can learn, also while another one stands in for it
 	said  error         // what a model did not do
+	held  bool          // this job has claimed the taxonomy
 }
 
 // worker reads a tree to file documents under it.
@@ -343,8 +379,20 @@ func (w *worker) refile(ctx context.Context, ids []string) error {
 			return err
 		}
 		countFiled(rows)
+		if err := w.goesOn(ctx); err != nil {
+			return err
+		}
 	}
 	return nil
+}
+
+// goesOn says that the job is still at the taxonomy. Work on one that nobody holds, such as filing a single document
+// for a person, says nothing.
+func (w *worker) goesOn(ctx context.Context) error {
+	if !w.held {
+		return nil
+	}
+	return hold(ctx, w.st, w.id)
 }
 
 // replace puts new rows in the place of those of some documents. They get the next step, under a lock that is held
@@ -682,8 +730,36 @@ func (w *worker) learn(ctx context.Context) (bool, error) {
 			return false, err
 		}
 		first = first || len(x.Words) == 0
+		if err := w.goesOn(ctx); err != nil {
+			return false, err
+		}
 	}
 	return first, nil
+}
+
+// relearn has all subjects learn again from the documents they have now, after one they may have learned from was
+// purged. Words of subjects that are gone go too. Every document is filed again after that.
+func (w *worker) relearn(ctx context.Context) error {
+	docs, err := w.filed(ctx)
+	if err != nil {
+		return err
+	}
+	for _, t := range []*store.Table{profiles, lessons} {
+		if _, err := w.st.Delete(ctx, t, of(w.id)); err != nil {
+			return err
+		}
+	}
+	for _, x := range w.t.Subjects {
+		if ids := under(w.t, docs, x.ID); len(ids) > 0 {
+			if err := w.s.learnOne(ctx, w.st, w.id, x.WordsID, ids, len(ids), w.t.Common); err != nil {
+				return err
+			}
+			if err := w.goesOn(ctx); err != nil {
+				return err
+			}
+		}
+	}
+	return w.afresh(ctx, store.Row{"relearn": false})
 }
 
 // learnNew has new subjects learn from the documents they were made with.

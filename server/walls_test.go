@@ -168,3 +168,56 @@ func TestTheAccessCallsKeepToOneWorkspace(t *testing.T) {
 		t.Errorf("only %d calls were looked at", n)
 	}
 }
+
+// asking are the calls of a service that change nothing.
+func asking(service string) []string {
+	var out []string
+	for at := range calls() {
+		name := at[strings.LastIndex(at, "/")+1:]
+		changes := slices.ContainsFunc([]string{"Set", "Pin", "Unpin", "Change", "Start", "Delete", "Create", "Update",
+			"Place", "Decide", "Undo", "AskFor", "ReadPattern"},
+			func(verb string) bool { return strings.HasPrefix(name, verb) })
+		if strings.HasPrefix(at, "/argus."+service+".") && !changes {
+			out = append(out, at)
+		}
+	}
+	return out
+}
+
+// TestWhatIsMadeOfDocumentsIsReadLikeThem asks for clusters, records and taxonomies as a member who may only open the
+// workspace, and as the owner of a workspace that is paused. Both are refused, as they are for the documents.
+func TestWhatIsMadeOfDocumentsIsReadLikeThem(t *testing.T) {
+	ts := httptest.NewServer(open(t, dbtest.Database(t), server.Options{Token: "root"}).Handler())
+	defer ts.Close()
+	post(t, ts.URL+"/argus.access.v1.AccessService/CreateWorkspace", "root", "", `{"name": "Acme"}`)
+	who := crew(t, ts.URL, "root", "acme", newcomer{"Ada", "owner", ""}, newcomer{"Mia", "member", ""})
+	in := func(name string) map[string]string {
+		return map[string]string{"Authorization": "Bearer " + who[name], "Argus-Tenant": "acme"}
+	}
+	all := []string{"/argus.ingest.v1.IngestService/ListDocuments"}
+	for _, service := range []string{"clusters", "records", "taxonomies"} {
+		some := asking(service)
+		if len(some) < 4 {
+			t.Fatalf("%s has only the reads %v", service, some)
+		}
+		all = append(all, some...)
+	}
+	for _, at := range all {
+		if code, b := send(t, ts.URL+at, `{}`, in("Mia")); code != http.StatusForbidden {
+			t.Errorf("a member who may not read the graph asks %s: %d %.200s", at, code, b)
+		}
+	}
+	if code, b := send(t, ts.URL+"/argus.clusters.v1.ClustersService/GetClusters", `{}`, in("Ada")); code !=
+		http.StatusOK {
+		t.Fatalf("the owner: %d %s", code, b)
+	}
+	if code, b := send(t, ts.URL+"/argus.access.v1.AccessService/PauseWorkspace", `{"tenant": "acme"}`,
+		in("Ada")); code != http.StatusOK {
+		t.Fatalf("%d %s", code, b)
+	}
+	for _, at := range all {
+		if code, b := send(t, ts.URL+at, `{}`, in("Ada")); code != http.StatusForbidden {
+			t.Errorf("%s in a paused workspace: %d %.200s", at, code, b)
+		}
+	}
+}

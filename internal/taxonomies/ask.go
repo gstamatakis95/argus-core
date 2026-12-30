@@ -66,6 +66,15 @@ func (s *Service) tools(ctx context.Context) shape.Tools {
 	return t
 }
 
+// tools are the same for a job at a taxonomy, which says before each call that it goes on.
+func (w *worker) tools(ctx context.Context) shape.Tools {
+	t := w.s.tools(ctx)
+	if t.Ask != nil {
+		t.Ask = holding{Asker: t.Ask, hold: func() error { return w.goesOn(ctx) }}
+	}
+	return t
+}
+
 // whyNot says why no model may take a step, empty when one may.
 func (s *Service) whyNot(ctx context.Context, step string) string {
 	if s.Gen == nil {
@@ -180,7 +189,7 @@ func (s *Service) Look(ctx context.Context, sc scope.Scope, m *pb.AskForChangesR
 			return nil, err
 		}
 		if err := e.steps(ctx, x.steps); err != nil {
-			if err := passed(err); err != nil {
+			if err := unfit(err); err != nil {
 				return nil, err
 			}
 			continue

@@ -70,3 +70,16 @@ func TestPassagesKnowTheirTable(t *testing.T) {
 		}
 	}
 }
+
+// TestHeaderOfTheNearerTable gives the rows of a table that follows another one at once the header of their own.
+func TestHeaderOfTheNearerTable(t *testing.T) {
+	body := "| Customer | Seats |\n|---|---|\n| Northwind | 320 |\n" +
+		"| Employee | Salary |\n|---|---|\n| Ann | 90000 |\n| Bob | 80000 |\n"
+	for words, want := range map[string]string{"| Northwind": "| Customer | Seats |", "| Employee": "",
+		"| Ann": "| Employee | Salary |", "| Bob": "| Employee | Salary |"} {
+		before, _, _ := strings.Cut(body, words)
+		if got := HeaderAbove(body, len([]rune(before))); got != want {
+			t.Errorf("at %q: %q", words, got)
+		}
+	}
+}

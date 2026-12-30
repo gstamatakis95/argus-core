@@ -29,10 +29,13 @@ type edit struct {
 	order   []string
 	fresh   map[string]string // the ids of new subjects by their folded names
 	changed map[string]bool
-	gone    map[string]string // the subject that took over what a removed one had, empty for none
+	gone    []passed // the subjects that went, in their order
 	learn   map[string][]string
 	done    []string // what was done, in words
 }
+
+// passed is a subject that went, and the one that took over what it had, empty for none.
+type passed struct{ from, into string }
 
 // begin reads a tree to change it.
 func begin(ctx context.Context, st *store.Store, tax string, by *commonv1.Author) (*edit, error) {
@@ -41,7 +44,7 @@ func begin(ctx context.Context, st *store.Store, tax string, by *commonv1.Author
 		return nil, err
 	}
 	e := &edit{tax: tax, by: by, rows: map[string]store.Row{}, fresh: map[string]string{}, changed: map[string]bool{},
-		gone: map[string]string{}, learn: map[string][]string{}}
+		learn: map[string][]string{}}
 	for _, r := range rows {
 		id := store.Str(r, "id")
 		e.rows[id], e.order = r, append(e.order, id)
@@ -77,7 +80,7 @@ func (e *edit) steps(ctx context.Context, steps []*pb.Step) error {
 // find is a subject by its id, or by "new:" and its name for one that an earlier step added.
 func (e *edit) find(id string) (string, store.Row, error) {
 	if name, ok := strings.CutPrefix(id, newPrefix); ok {
-		id = e.fresh[textutil.Fold(strings.TrimSpace(name))]
+		id = e.fresh[foldName(name)]
 	}
 	r := e.rows[id]
 	if r == nil {
@@ -85,6 +88,9 @@ func (e *edit) find(id string) (string, store.Row, error) {
 	}
 	return id, r, nil
 }
+
+// foldName is a name as subjects are told apart by: without regard to case, accents and the number of spaces.
+func foldName(name string) string { return textutil.Fold(strings.Join(strings.Fields(name), " ")) }
 
 // parent is the id of a subject that something goes under, empty for the top.
 func (e *edit) parent(id string) (string, error) {
@@ -213,6 +219,25 @@ func (e *edit) above(id, other string) bool {
 	return false
 }
 
+// sound refuses a tree in which a subject is above itself, or two in one place have one name. An undo can make one,
+// because it puts single subjects back while others were changed after them.
+func (e *edit) sound() error {
+	beside := map[[2]string]bool{}
+	for _, id := range e.order {
+		r := e.rows[id]
+		if up := store.Str(r, "parent_id"); e.rows[up] != nil && e.above(id, up) {
+			return refuse(ErrInvalid, "Undo the later changes first: %s would be under itself", store.Str(r, "label"))
+		}
+		at := [2]string{store.Str(r, "parent_id"), foldName(store.Str(r, "label"))}
+		if beside[at] {
+			return refuse(ErrInvalid, "Undo the later changes first, or rename one: there would be two subjects %s in "+
+				"one place", store.Str(r, "label"))
+		}
+		beside[at] = true
+	}
+	return nil
+}
+
 // move puts a subject with all under it somewhere else.
 func (e *edit) move(x *pb.MoveSubject) error {
 	id, r, err := e.find(x.GetId())
@@ -265,7 +290,7 @@ func (e *edit) merge(x *pb.MergeSubjects) error {
 		target["absorbed"] = anys(append(append(store.Strings(target, "absorbed"), from),
 			store.Strings(r, "absorbed")...))
 		e.lift(from, into)
-		e.gone[from] = into
+		e.gone = append(e.gone, passed{from, into})
 		e.touch(into)
 		e.say("Merge %s into %s", label, store.Str(target, "label"))
 	}
@@ -280,7 +305,7 @@ func (e *edit) remove(id string) error {
 	}
 	e.say("Remove %s", store.Str(r, "label"))
 	e.lift(id, store.Str(r, "parent_id"))
-	e.gone[id] = ""
+	e.gone = append(e.gone, passed{id, ""})
 	return nil
 }
 
@@ -336,8 +361,8 @@ func (e *edit) people(ctx context.Context, st *store.Store) (bool, error) {
 	for id := range e.changed {
 		ids = append(ids, id, store.Str(e.rows[id], "parent_id"))
 	}
-	for id := range e.gone {
-		ids = append(ids, id)
+	for _, g := range e.gone {
+		ids = append(ids, g.from)
 	}
 	n, err := st.Count(ctx, subjects, of(e.tax, expr.In("id", ids...), expr.Eq("by_person", true)))
 	return n > 0, err
@@ -345,11 +370,11 @@ func (e *edit) people(ctx context.Context, st *store.Store) (bool, error) {
 
 // write stores the change.
 func (e *edit) write(ctx context.Context, st *store.Store) error {
-	for from, into := range e.gone {
-		if _, err := st.Delete(ctx, subjects, expr.Eq("id", from)); err != nil {
+	for _, g := range e.gone {
+		if _, err := st.Delete(ctx, subjects, expr.Eq("id", g.from)); err != nil {
 			return err
 		}
-		if err := passOn(ctx, st, e.tax, from, into); err != nil {
+		if err := passOn(ctx, st, e.tax, g.from, g.into); err != nil {
 			return err
 		}
 	}

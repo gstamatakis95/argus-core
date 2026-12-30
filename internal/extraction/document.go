@@ -102,7 +102,9 @@ func ExtractDocument(ctx context.Context, docs Docs, be Backend, docID string, s
 		for _, f := range ex.Facts {
 			if k := placeFact(doc, ch, f); !seenF[k] {
 				seenF[k] = true
-				f.Unnamed = !names.Has(f.Subject)
+				if !names.Has(f.Subject) {
+					f.Unnamed = f.Subject
+				}
 				out.Facts = append(out.Facts, f)
 			}
 		}

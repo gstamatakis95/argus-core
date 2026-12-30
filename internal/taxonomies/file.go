@@ -53,10 +53,30 @@ func asCSV(t *pb.Taxonomy) (string, error) {
 	w := csv.NewWriter(&b)
 	rows := [][]string{columns}
 	for _, x := range t.Subjects {
-		rows = append(rows, []string{x.Id, x.Label, x.ParentId, x.Definition, strings.Join(x.OtherNames, between)})
+		rows = append(rows, []string{x.Id, plain(x.Label), x.ParentId, plain(x.Definition),
+			plain(strings.Join(x.OtherNames, between))})
 	}
 	err := w.WriteAll(rows)
 	return b.String(), err
+}
+
+// formula are the characters that make a spreadsheet take a cell for a formula.
+const formula = "=+-@"
+
+// plain keeps a spreadsheet from running a text as a formula, with the mark that it knows for a text.
+func plain(s string) string {
+	if s != "" && strings.ContainsRune(formula, rune(s[0])) {
+		return "'" + s
+	}
+	return s
+}
+
+// unplain takes that mark away.
+func unplain(s string) string {
+	if len(s) > 1 && s[0] == '\'' && strings.ContainsRune(formula, rune(s[1])) {
+		return s[1:]
+	}
+	return s
 }
 
 // asSKOS writes a concept scheme.
@@ -124,13 +144,17 @@ func adding(lines []line) ([]*pb.Step, error) {
 	at, times := map[string]line{}, map[string]int{}
 	for _, l := range lines {
 		at[l.id] = l
-		times[textutil.Fold(l.label)]++
+		times[foldName(l.label)]++
 	}
 	key := func(l line) string {
-		if times[textutil.Fold(l.label)] > 1 {
-			return l.label + " (" + l.id + ")"
+		if times[foldName(l.label)] <= 1 {
+			return l.label
 		}
-		return l.label
+		name := l.label + " (" + l.id + ")"
+		for times[foldName(name)] > 0 {
+			name += "'"
+		}
+		return name
 	}
 	var adds, renames []*pb.Step
 	done := map[string]int{}
@@ -197,7 +221,7 @@ func fromCSV(content string) ([]line, error) {
 		}
 		get := func(col string) string {
 			if i := slices.Index(head, col); i >= 0 && i < len(row) {
-				return strings.TrimSpace(row[i])
+				return unplain(strings.TrimSpace(row[i]))
 			}
 			return ""
 		}

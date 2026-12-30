@@ -23,6 +23,8 @@ const (
 	mostProbed  = 50  // values of a field that are looked for among the ids of a kind
 	fewestAlike = 3   // values that have to be found when the names say nothing
 	shortestID  = 3   // characters of such a value
+	mostPoint   = 500 // fields of a kind that may lead to others, those that most records have
+	mostKeys    = 100 // fields of a kind that others may lead to
 )
 
 var (
@@ -89,20 +91,34 @@ func agree(f string, to *kind, by string) bool {
 		people[singular(lastWord(of))] && people[singular(lastWord(strings.ToLower(to.name)))])
 }
 
-// keys are the fields that tell the records apart: nearly all records have one, each another value.
+// keys are the fields that tell the records apart: nearly all records have one, each another value. Those that are
+// named like an id come first, so that they are among the ones that count when there are many.
 func (v *view) keys() []*seen {
-	return slices.DeleteFunc(v.sorted(), func(f *seen) bool {
+	if v.keyed != nil {
+		return v.keyed
+	}
+	var ids, others []*seen
+	for _, f := range v.sorted() {
 		s := f.shape()
-		return f.listed || 20*f.in < 19*v.n || len(f.values) < min(f.in, mostValues) || f.words > 6 ||
+		switch {
+		case f.listed || 20*f.in < 19*v.n || len(f.values) < min(f.in, mostValues) || f.words > 6 ||
 			strings.Contains(f.path, "[]") || depth(f.path) > 1 || !f.fits() ||
-			s != pb.Shape_SHAPE_TEXT && s != pb.Shape_SHAPE_NUMBER
-	})
+			s != pb.Shape_SHAPE_TEXT && s != pb.Shape_SHAPE_NUMBER:
+		case identifies(f.path):
+			ids = append(ids, f)
+		default:
+			others = append(others, f)
+		}
+	}
+	v.keyed = append(ids, others...)
+	v.keyed = v.keyed[:min(len(v.keyed), mostKeys)]
+	return v.keyed
 }
 
 // points tells whether the values of a field could be ids of other records.
 func (f *seen) points() bool {
 	s := f.shape()
-	return f.in >= 2 && depth(f.path) <= deepest && f.words <= 6 && f.fits() &&
+	return f.called() && f.in >= 2 && depth(f.path) <= deepest && f.words <= 6 && f.fits() &&
 		(s == pb.Shape_SHAPE_TEXT || s == pb.Shape_SHAPE_NUMBER)
 }
 
@@ -131,7 +147,8 @@ func (f *seen) probe() []string {
 // links finds the fields of a kind that lead to records of the kinds in views.
 func (v *view) links(from *kind, to []*kind, views map[*kind]*view, find finder) ([]pointer, error) {
 	var out []pointer
-	for _, f := range v.sorted() {
+	fields := v.sorted()
+	for _, f := range fields[:min(len(fields), mostPoint)] {
 		if !f.points() || calls(noun(f.path), from) && !akin(f.path) {
 			continue
 		}

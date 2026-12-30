@@ -1,6 +1,7 @@
 // Repair: a text is read freely, and a fact that then fits no property, or one made for other kinds of things, gets a
-// second look. Rules turn a relation around that was read backwards. A model picks among the properties that do fit,
-// or says that none means the same, and the fact stays as it was read.
+// second look. A model picks among the properties that do fit, one way or the other, or says that none means the same,
+// and the fact stays as it was read. No rule turns a relation around by the kinds of its two ends alone, because
+// "Acme sued Alice" may just be something that the ontology has no property for.
 
 package extraction
 
@@ -76,15 +77,8 @@ func (pp *population) repairRelation(ctx context.Context, f *RawFact, ref propRe
 		return nil
 	}
 	if found {
-		a, b := pp.sides(ref, s, o)
-		if a && b {
+		if a, b := pp.sides(ref, s, o); a && b {
 			return nil
-		}
-		if x, y := pp.sides(ref, o, s); !a && !b && x && y {
-			pp.inc("facts_turned", 1)
-			g := turned(f)
-			g.ReadAs = f.Predicate
-			return &mended{g, ref, "turned"}
 		}
 	}
 	refs, options := pp.fitting(f, s, o)

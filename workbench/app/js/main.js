@@ -1,5 +1,5 @@
 // Shell: the menu, the search box, which screen is open, and the messages at the bottom.
-import { html, render, useState, useEffect, useRef, api, useData, useLast, useRoute, useOutside, useEscape, bus, href, forget, Empty, Skeleton, Loading } from "./ui.js"
+import { html, render, useState, useEffect, useRef, api, useData, useLast, useRoute, useOutside, useEscape, useErrorBoundary, bus, href, forget, Empty, Skeleton, Loading } from "./ui.js"
 import { MENU, SCREENS, placeOf, titleOf } from "./screens.js"
 import { PageHead, ScreenTabs, Questions, KeysDialog, useKeys } from "./parts.js"
 import { PartsView } from "./gallery.js"
@@ -214,6 +214,14 @@ const startAgain = () => {
   location.reload()
 }
 
+// The screen that is open. One that cannot be shown says so, and the next address is tried anew.
+function Screen({ route, graph }) {
+  const [fault, clear] = useErrorBoundary()
+  useEffect(() => clear(), [route])
+  if (fault) return html`<${Empty} title="Could not show this" bad>The address may be cut off, or argus has a fault here. ${fault.message}<//>`
+  return (VIEWS[route.view] || nowhere)(route, graph)
+}
+
 function App() {
   const route = useRoute()
   const team = useTeam(), alerts = useAlerts()
@@ -245,7 +253,7 @@ function App() {
   }}/>`
   else if (outside) view = html`<${Welcome}/>`
   else if (!g) view = graph.error ? html`<${Empty} title="Could not reach the service" bad>${graph.error.message}<//>` : html`<${Skeleton}/>`
-  else view = html`<${ScreenTabs} ...${route} counts=${{ inbox: team.unread, alerts: alerts.unread }}/>${(VIEWS[route.view] || nowhere)(route, g)}`
+  else view = html`<${ScreenTabs} ...${route} counts=${{ inbox: team.unread, alerts: alerts.unread }}/><${Screen} route=${route} graph=${g}/>`
   if (outside) return html`<div class="gate"><div class="brand"><${Brand}/></div><main>${view}</main><${Toasts}/></div>`
   return html`<div class="shell ${menu ? "nav-open" : ""}">
     <aside class="rail">
@@ -258,7 +266,7 @@ function App() {
     ${menu && html`<button class="nav-back" aria-label="Close the menu" onClick=${() => setMenu(false)}></button>`}
     <div class="main">
       <div class="topbar"><button class="btn nav-toggle" aria-label="Menu" aria-expanded=${menu} onClick=${() => setMenu(true)}><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4h12M2 8h12M2 12h12" stroke="currentColor" stroke-width="1.6"/></svg></button><${Search}/><span class="grow"></span><${TimeBar}/><${Presence}/><${Bell} unread=${unread}/>${g && html`<a class="version" href=${href("history")} title="Ontology version">version ${g.version}</a>`}</div>
-      <div class="bars"><${PasswordBanner} account=${team.account}/><${TimeBanner}/><${Tour}/></div>
+      <div class="bars"><${PasswordBanner} account=${team.account}/><${TimeBanner} view=${route.view}/><${Tour}/></div>
       <main class="page">${view}</main>
     </div>
     ${g && html`<${SourceDrawer} graph=${g}/>`}

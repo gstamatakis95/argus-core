@@ -147,13 +147,16 @@ export function FactsView({ query, graph }) {
   const limit = 40
   const [lo, hi] = CONF_RANGE[q.conf] || [null, null]
   const state = useData(() => api("/ui/facts", { params: { ...q, conf: null, flagged: q.flagged || null, min_conf: lo, max_conf: hi, limit } }), [JSON.stringify(q)])
-  const rows = state.data ? state.data.items : [], list = useCursor(rows.length, "fact")
-  const [sel, setSel] = useState(new Set())
+  // What somebody is correcting stays where it is, also when the list no longer has it on this page.
   const [editing, setEditing] = useState(null)
+  const found = state.data ? state.data.items : [], left = editing && !found.some(f => f.id === editing.id)
+  const rows = left ? [editing, ...found] : found, list = useCursor(rows.length, "fact")
+  const [sel, setSel] = useState(new Set())
   const [text, setText] = useState(q.q)
   useEffect(() => setText(q.q), [q.q])
   useEffect(() => {
     setSel(new Set())
+    setEditing(null)
     list.set(0)
   }, [JSON.stringify(q)])
   const toggle = id => setSel(s => {
@@ -169,7 +172,7 @@ export function FactsView({ query, graph }) {
       [["a"], "Accept", () => mark("ACCEPTED")],
       [["x"], "Reject", () => mark("REJECTED")],
       [["u"], "Mark as unreviewed", () => mark("UNREVIEWED")],
-      [["e"], "Edit", () => f && setEditing(f.id)],
+      [["e"], "Edit", () => f && setEditing(f)],
       [[" "], "Select", () => f && toggle(f.id)],
     ] : [],
     [["Enter"], "Read the source", () => {
@@ -198,14 +201,14 @@ export function FactsView({ query, graph }) {
       <span class="grow"></span>
       <${KeysButton}/>
     </div>
-    <div class="panel"><${Loading} state=${state}>${d => d.items.length ? html`<table class="list">
+    <div class="panel"><${Loading} state=${state}>${() => rows.length ? html`<table class="list">
       <thead><tr><th class="check"><input type="checkbox" aria-label="Select all on this page" checked=${rows.length && rows.every(f => sel.has(f.id))}
           onChange=${e => setSel(e.target.checked ? new Set(rows.map(f => f.id)) : new Set())}/></th>
         <th><button aria-sort=${q.sort === "subject" ? "ascending" : null} onClick=${() => set({ sort: "subject" })}>Fact</button></th>
         <th style="width:44%">Where it comes from</th>
         <th><button aria-sort=${q.sort.includes("confidence") ? "other" : null} onClick=${() => set({ sort: q.sort === "confidence" ? "-confidence" : "confidence" })}>Confidence ${q.sort === "confidence" ? "↑" : q.sort === "-confidence" ? "↓" : ""}</button></th>
         <th>Status</th></tr></thead>
-      <tbody>${d.items.map((f, i) => {
+      <tbody>${rows.map((f, i) => {
         const gone = f.state !== "committed" && f.state !== "pending"
         return html`<tr key=${f.id} ref=${list.ref(i)}
             class="${sel.has(f.id) ? "sel" : ""} ${i === list.cur ? "cur" : ""} ${gone ? "gone" : ""}" onClick=${() => list.set(i)}>
@@ -218,10 +221,10 @@ export function FactsView({ query, graph }) {
               ${f.state === "superseded" && html`<span class="tag">replaced</span>`}
               <${Lock} on=${f.locked}/>
               <${Marks} kind="fact" id=${f.id} label=${`${f.subject ? f.subject.name : "?"}, ${f.property.label}, ${factValue(f)}`}/>
-              ${!gone && editing !== f.id && can("curate") && html`<button class="btn sm quiet" onClick=${() => setEditing(f.id)}>Edit</button>`}
+              ${!gone && editing?.id !== f.id && can("curate") && html`<button class="btn sm quiet" onClick=${() => setEditing(f)}>Edit</button>`}
               <${ChangelogButton} id=${f.id}/>
             </div>
-            ${editing === f.id && html`<${FactEditor} f=${f} properties=${props} onDone=${() => setEditing(null)}/>`}</td>
+            ${editing?.id === f.id && html`<${FactEditor} f=${f} properties=${props} onDone=${() => setEditing(null)}/>`}</td>
           <td>${f.evidence.slice(0, 1).map(ev => html`<${Quote} ev=${ev} factId=${f.id}/>`)}
             ${f.evidence_count > 1 && html`<span class="faint small">and ${plural(f.evidence_count - 1, "more source")}</span>`}
             ${!f.evidence_count && html`<span class="faint small">${f.suggested_by ? "No source quote" : "Entered by a person"}</span>`}</td>

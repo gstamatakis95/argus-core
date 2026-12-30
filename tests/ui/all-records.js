@@ -17,7 +17,7 @@ const alert = n => ({ id: `ALR-${1200 + n}`, title: RULES[n % 3], detected_at: `
 const invoice = n => ({ invoice_no: `INV-${300 + n}`, customer: { name: ["Juniper Foods", "Alder Bank"][n % 2], country: "GR" }, currency: "EUR", total: 120 + n * 40, due: `2027-01-${10 + n}`, paid: n % 2 === 0 })
 const ROW = ".rec-table tbody tr"
 
-person(async ({ page, here, open, check, snap, press, button, link, field, says, leads, links, calm, arrives, pretend, get, post }) => {
+person(async ({ page, here, open, check, snap, press, button, link, field, says, leads, links, calm, reloaded, arrives, pretend, get, post }) => {
   const rpc = (method, body) => post(`/argus.records.v1.RecordsService/${method}`, body)
   const total = async n => (await page.locator(".toolbar b", { hasText: /records?$/ }).innerText()) === `${n} record${n === 1 ? "" : "s"}`
   const add = async (name, objects) => {
@@ -148,6 +148,24 @@ person(async ({ page, here, open, check, snap, press, button, link, field, says,
   await field("Find a field").fill("")
   await page.keyboard.press("Tab")
   await check("all fields are back", async () => await page.locator(".rec-map tbody tr").count() > 10)
+  await page.locator("[name=name]").fill("Alarm")
+  await field("Where sensor.build goes").selectOption("fact")
+  const seen = (await rpc("ListKinds")).kinds.find(k => k.id === alerts.id)
+  await rpc("SetKind", { kind: { ...seen, rules: seen.rules.map(r => r.field === "severity" ? { ...r, name: "urgency" } : r) }, author: { kind: "AUTHOR_KIND_HUMAN", id: "Priya Nair" } })
+  await reloaded()
+  await check("what is typed stays when somebody else saves the kind", async () => await page.locator("[name=name]").inputValue() === "Alarm" && await field("Where sensor.build goes").inputValue() === "fact" && await field("What severity is called").inputValue() === "urgency")
+  await press("Take it out of the graph")
+  await says("Off")
+  await check("also when the kind is switched off", async () => await page.locator("[name=name]").inputValue() === "Alarm")
+  await press("Save and put it into the graph")
+  await says("Saved")
+  await check("both changes are kept", async () => {
+    const k = (await rpc("ListKinds")).kinds.find(k => k.id === alerts.id)
+    return k.name === "Alarm" && k.rules.some(r => r.field === "sensor.build") && k.rules.some(r => r.name === "urgency")
+  })
+  await rpc("SetKind", { kind: seen, author: { kind: "AUTHOR_KIND_HUMAN", id: "Maria Keller" } })
+  await reloaded()
+  await check("the kind is as it was", async () => await page.locator("[name=name]").inputValue() === "Alert" && await button("Put it back").isDisabled())
   await press("Take it out of the graph")
   await says("Off")
   await check("it says so", () => shown(page.getByText("Not in the graph. The records can still")))
@@ -161,6 +179,10 @@ person(async ({ page, here, open, check, snap, press, button, link, field, says,
   await open(`records/${alerts.id}`)
   await leads("the note", link("Look at the ontology"), /^#\/ontology/)
   await note()
+  for (const cut of ["cols=x", "cols=5", "cols=null", "f=[[1,2,3]]", "f=[["]) {
+    await open(`records?${cut}`)
+    await check(`a link with ${cut} still shows the records`, () => page.locator(ROW).count().then(n => n > 10))
+  }
   await open("records/knd_nothing")
   await check("a kind that is not there says so", () => page.getByText("There is no such kind").isVisible())
   await open("records/doc_nothing")

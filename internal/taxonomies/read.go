@@ -377,7 +377,7 @@ func (s *Service) Create(ctx context.Context, sc scope.Scope, m *pb.CreateTaxono
 		_, err = st.Insert(ctx, progress, store.Row{"id": id, "state": state, "note": "", "floor": 0.0,
 			"common": map[string]any{}, "scope": "", "feed": "", "version": "", "tree": map[string]any{},
 			"looked": 0, "counted": 0, "filer": "", "step": 0,
-			"seen": map[string]any{}, "stats": map[string]any{}})
+			"seen": map[string]any{}, "stats": map[string]any{}, "asked": 0, "relearn": false})
 		return err
 	})
 	if err != nil {
@@ -509,12 +509,44 @@ func (*Service) erase(ctx context.Context, st *store.Store, id string) error {
 	})
 }
 
-// Gone drops the documents that were deleted, at once and in every taxonomy, so that none of their words stay.
-func (s *Service) Gone(ctx context.Context, sc scope.Scope, ids []string) error {
+// Gone drops the documents that were deleted, at once and in every taxonomy. After a purge none of their words stay:
+// their names go from the history, and the next job has the subjects learn again without them.
+func (s *Service) Gone(ctx context.Context, sc scope.Scope, ids []string, purged bool) error {
 	ctx, st, err := s.in(ctx, sc)
 	if err != nil {
 		return err
 	}
-	_, err = st.Delete(ctx, filings, expr.In("doc_id", ids...))
+	if _, err = st.Delete(ctx, filings, expr.In("doc_id", ids...)); err != nil || !purged {
+		return err
+	}
+	all, err := st.Rows(ctx, trees, store.Query{Cols: []string{"id"}})
+	if err != nil || len(all) == 0 {
+		return err
+	}
+	if err := unnamed(ctx, st, ids); err != nil {
+		return err
+	}
+	for _, r := range all {
+		if err := ask(ctx, st, store.Str(r, "id"), store.Row{"relearn": true}); err != nil {
+			return err
+		}
+	}
+	return s.soon(ctx, sc)
+}
+
+// unnamed takes the names of purged documents out of what was decided about them, in every version of it.
+func unnamed(ctx context.Context, st *store.Store, ids []string) error {
+	if _, err := st.Delete(ctx, choices, expr.In("doc_id", ids...)); err != nil {
+		return err
+	}
+	if _, err := st.Update(ctx, changes, expr.In("doc_id", ids...), "", store.Row{
+		"title": "Decide about a document that was purged", "reason": ""}); err != nil {
+		return err
+	}
+	_, err := st.Redact(ctx, expr.And(expr.Eq("kind", choices.Name), expr.InField("data", "doc_id", ids...)),
+		func(_ string, data map[string]any) (map[string]any, []string) {
+			data["source_ref"] = "[purged]"
+			return data, nil
+		})
 	return err
 }

@@ -25,8 +25,8 @@ func kindOfID(ks []*kind, id string) *kind {
 
 // sample looks at the newest records of a kind.
 func (k *kind) sample(ctx context.Context, st *store.Store, n int) (*view, error) {
-	some, err := st.Rows(ctx, rows, store.Query{Where: expr.Eq("kind_id", k.id),
-		Order: []expr.Order{expr.Desc("created_at"), expr.Asc("id")}, Limit: n})
+	some, _, err := bounded(ctx, st, store.Query{Where: expr.Eq("kind_id", k.id),
+		Order: []expr.Order{expr.Desc("created_at"), expr.Asc("id")}, Limit: n}, mostFieldsRead)
 	return look(some), err
 }
 
