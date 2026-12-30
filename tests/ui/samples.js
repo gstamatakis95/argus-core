@@ -95,7 +95,7 @@ async function main() {
     if (pictures.includes(stop.title)) await snap(`04-${String(i + 1).padStart(2, "0")}`)
     if (stop.title === "Keep a list closed") {
       await page.getByRole("button", { name: "Another name for Launch Pad 39B" }).click()
-      await page.getByText("is another name for").waitFor()
+      await page.getByText("“Launch Complex 39B” is another name").waitFor()
       const named = (await rpc("KnowledgeService/ListEntities", { q: "39B", class_id: "LaunchPad" }, ns)).items
       check("the launch site has both names", named.length === 1 && named[0].aliases.includes("Launch Complex 39B"), JSON.stringify(named))
     }
