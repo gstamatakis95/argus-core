@@ -6,7 +6,7 @@
 const person = require("./lib/person.js")
 
 person(async ({ page, open, here, button, link, field, dialog, press, says, leads, closes, saved, undo, settled, calm, reloaded, links, check, get, post, snap }) => {
-  const rows = page.locator("table.list tbody tr"), current = page.locator("tr.cur"), pager = page.locator(".pager .num")
+  const rows = page.locator("table.list tbody tr"), pager = page.locator(".pager .num")
   const query = () => Object.fromEntries(new URLSearchParams(here().split("?")[1]))
   const total = async q => (await get(`/ui/facts?limit=1&${q}`)).total
   // The number in the pager is the number the service gives for the same filters.
