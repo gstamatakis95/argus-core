@@ -808,12 +808,22 @@ func (s *sink) Link(ctx context.Context, h http.Header) context.Context {
 // Continue has what comes next in the context belong to the trace of another span.
 func (s *sink) Continue(ctx context.Context, h http.Header) context.Context { return extract(ctx, h) }
 
+// requestName names the span of a request: a call as Protobuf names it, such as argus.ask.v1.AskService/Ask, and any
+// other with its method, such as GET /healthz.
+func requestName(method, route string) string {
+	call := strings.TrimPrefix(route, "/")
+	if service, _, ok := strings.Cut(call, "/"); ok && strings.Contains(service, ".") {
+		return call
+	}
+	return method + " " + route
+}
+
 // Request opens the span of a request, in the trace that the caller sent along. It is named by the route that
 // answered, never by the path.
 func (s *sink) Request(r *http.Request) (context.Context, func(method, route string, code int)) {
 	ctx, sp := s.begin(extract(r.Context(), r.Header), "HTTP", kindServer)
 	return ctx, func(method, route string, code int) {
-		sp.json.Name = method + " " + route
+		sp.json.Name = requestName(method, route)
 		sp.add(text("http.request.method", method), text("http.route", route),
 			number("http.response.status_code", code))
 		if code >= http.StatusInternalServerError {

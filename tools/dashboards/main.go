@@ -120,7 +120,8 @@ func overview(d *drawer) board {
 			traces("Changes and questions", "A click shows all that one of them set off: its jobs in the background, "+
 				"SQL, searches and model calls",
 				`{resource.service.name="argus" && kind=server && nestedSetParent<0 && `+
-					`(name!~"GET .*" || name="GET /ask") && name!~".*unmatched"}`),
+					`name!~"GET .*|.*unmatched|.*/(Get|List|Watch|Stream|View|Preview|Describe|`+
+					`Effective|History|Status|Who).*"}`),
 			logLines("The log", "Every line, that of each request too. Open one to go to its trace",
 				`{service_name="argus"} | drop scope_name, request_id`).sized(12, 9),
 		}},
@@ -574,7 +575,7 @@ func traces(title, about, expr string) panel {
 		"datasource": source("tempo"), "targets": []obj{{"refId": "A", "datasource": source("tempo"), "query": expr,
 			"queryType": "traceql", "tableType": "traces", "limit": 20}},
 		"options": obj{"cellHeight": "sm"}, "fieldConfig": obj{"defaults": obj{}, "overrides": []obj{
-			wide("Trace ID", 110), wide("Start time", 170), wide("Service", 70), wide("Duration", 90)}}}}
+			wide("Trace ID", 100), wide("Start time", 160), wide("Service", 60), wide("Duration", 80)}}}}
 }
 
 // wide sets the width of a column.

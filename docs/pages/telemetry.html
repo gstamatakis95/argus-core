@@ -65,7 +65,7 @@ make demo ARGS="--set telemetry=otlp"
 <table>
 <thead><tr><th>Span</th><th>When</th><th>What it says</th></tr></thead>
 <tbody>
-<tr><td><code>POST /argus.search.v1.SearchService/Search</code> and the like</td><td>every request except health checks</td><td>method, route, status. It goes on with the trace of a caller that sends <code>traceparent</code></td></tr>
+<tr><td><code>argus.search.v1.SearchService/Search</code>, <code>POST /ui/uploads</code> and the like</td><td>every request except health checks</td><td>method, route, status. It goes on with the trace of a caller that sends <code>traceparent</code></td></tr>
 <tr><td><code>argus.run</code>, <code>argus.ask</code>, <code>argus.search</code></td><td>reading documents, answering, searching</td><td>the kind of work</td></tr>
 <tr><td><code>argus.</code> with a feature and a step, such as <code>argus.records read</code></td><td>a step of a feature: ingesting, clustering, matching rules and so on</td><td>how it ended</td></tr>
 <tr><td><code>argus.job</code></td><td>a job in the background</td><td>its kind. It is in the trace of whoever asked for it. One that is planned for later, or is one of many, has a trace of its own with a link</td></tr>

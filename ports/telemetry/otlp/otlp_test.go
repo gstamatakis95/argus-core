@@ -635,3 +635,16 @@ func TestTagsAreBounded(t *testing.T) {
 		t.Errorf("%d series with %v in all", len(m.Sum.Points)/2, total)
 	}
 }
+
+// TestTheNameOfARequest checks that a call has the name that Protobuf gives it, and other requests their method.
+func TestTheNameOfARequest(t *testing.T) {
+	for route, want := range map[string]string{
+		"/argus.ask.v1.AskService/Ask": "argus.ask.v1.AskService/Ask",
+		"/ui/uploads":                  "POST /ui/uploads",
+		"unmatched":                    "POST unmatched",
+	} {
+		if got := requestName("POST", route); got != want {
+			t.Errorf("%s is named %s, want %s", route, got, want)
+		}
+	}
+}
