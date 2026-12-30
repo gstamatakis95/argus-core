@@ -34,7 +34,6 @@
         {"file": "reasoner.html", "live": "reasoner"},
         {"file": "query-and-export.html"},
         {"file": "people-and-access.html", "label": "People and access"},
-        {"file": "cloning.html", "live": "overview"},
         {"file": "without-a-model.html"}
       ]
     },

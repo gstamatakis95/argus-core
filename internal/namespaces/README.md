@@ -28,5 +28,5 @@ A namespace is one knowledge base with its documents, ontology and facts. This d
 
 ## Read more
 
-- [Cloning](../../docs/pages/cloning.html)
+- [Cloning](../../docs/pages/workbench.html#clone-a-namespace)
 - [Configuration](../../docs/pages/configuration.html)

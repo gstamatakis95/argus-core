@@ -46,7 +46,45 @@
 <img src="../img/workbench/source-drawer.png" alt="A quote opened in its source">
 
 <h2 id="namespaces">Namespaces</h2>
-<p>The menu at the top left says which namespace you are in and switches to another. Each one is a graph of its own, with its own documents, facts and settings. A tab stays in its namespace until you switch it there, whatever other tabs show. <strong>Clone</strong> makes a copy to try things in, as it is now or as it was on an earlier day. See <a href="cloning.html">Cloning a namespace</a>. <strong>Explore a sample</strong> opens one that is filled already and comes with a new Argus, see <a href="samples.html">Exploring a sample</a>.</p>
+<p>The menu at the top left says which namespace you are in and switches to another. Each one is a graph of its own, with its own documents, facts and settings. A tab stays in its namespace until you switch it there, whatever other tabs show. <strong>Explore a sample</strong> opens one that is filled already and comes with a new Argus, see <a href="samples.html">Exploring a sample</a>.</p>
+
+<h3 id="clone-a-namespace">Clone a namespace</h3>
+<p>A clone is a copy of a whole namespace under a new name. Use it to try an idea without touching the original, or to go back to what was known on an earlier day and continue from there.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/clone-moments-phone.svg">
+<img src="../diagrams/clone-moments.svg" alt="One namespace on a line of time. The clone from 15 October holds one fact, the clone from 30 November holds two"></picture>
+<p>A clone keeps its history up to its moment, with the same ids and authors. You can still ask it what was known before then.</p>
+<p>In the workbench, press <strong>Clone</strong> under the namespace menu. Pick now or an earlier moment. <strong>Add another moment</strong> makes more clones in one go, up to 20.</p>
+<p>Over the API, the namespace you call from is the one that is cloned:</p>
+<pre><code class="language-bash">curl -u admin:admin -X POST localhost:8080/argus.namespaces.v1.NamespacesService/Clone -H 'content-type: application/json' \
+  -d '{"targets": [{"name": "today"}, {"name": "november", "as_of": "2026-11-30T00:00:00Z"}]}'
+curl -u admin:admin -X POST localhost:8080/argus.namespaces.v1.NamespacesService/List -H 'content-type: application/json' \
+  -d '{}'      # the state of each: cloning, ready or failed
+</code></pre>
+<p>A namespace that was made today, such as the demo, has no November to go back to, so there only the clone of today works.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/clone-steps-phone.svg">
+<img src="../diagrams/clone-steps.svg" alt="You name the clones, a background job copies documents, then knowledge, then builds search, and the clone is ready"></picture>
+<table>
+<thead><tr><th>Copied</th><th>Not copied</th></tr></thead>
+<tbody>
+<tr><td>Sources and their text</td><td>Money spent on models</td></tr>
+<tr><td>Ontology, facts and reviews</td><td>Work that is still queued</td></tr>
+<tr><td>Settings and alerts</td><td>The search index, which is built anew</td></tr>
+<tr><td>All history up to the moment</td><td>Anything recorded after the moment</td></tr>
+</tbody>
+</table>
+<p>The team is the exception. A clone always gets today's team, also when it is a copy of the past.</p>
+
+<p><strong>When a clone is refused.</strong> If one clone in a request is refused, none of them is made.</p>
+<ul>
+<li>There is a namespace with the new name already, also when it is empty. A clone that failed can be made again under its name.</li>
+<li>The moment is in the future, or before the first record.</li>
+<li>The namespace is itself still being cloned, or it is a sample that is being deleted.</li>
+</ul>
+<p>A clone also fails when somebody puts something in the new namespace before the copy begins. What they put there stays. It fails too when the original is empty by then.</p>
+
+<p><strong>Deleting or purging a source does not reach the clones that already exist.</strong> If a text has to go everywhere, delete it in each clone too.</p>
+<p>A clone of the past also brings back sources that were deleted since then. If a source was purged, its words are gone for good and the clone does not have them.</p>
+<p>Records, clusters and the documents of a taxonomy are worked out again from the documents of the clone. That starts when the copy is done and takes a moment. What people decided comes along: kinds of records, pins, taxonomies and where they filed a document. Of kinds and pins the clone gets those that are there today and were there at its moment. A labelling that is running stops in the clone, so a clone spends nothing by itself.</p>
 
 <h2 id="adding-files">Adding files</h2>
 <p>Drag files or folders onto any screen.</p>

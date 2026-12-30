@@ -1067,7 +1067,7 @@ func embeddingPhone(p *phone) {
 	})
 }
 
-// The drawings of docs/pages/cloning.html: what a clone holds and how it is made.
+// The drawings of docs/pages/workbench.html: what a clone holds and how it is made.
 
 // learnings are the three facts of the example, with the day each was learned.
 var learnings = [][2]string{
