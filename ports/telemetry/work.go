@@ -20,7 +20,7 @@ func Work(ctx context.Context, feature, step string) (context.Context, func(err 
 	ctx, end := Span(ctx, "argus."+feature, step, map[string]string{"feature": feature, "step": step})
 	return ctx, func(err error) {
 		tags := map[string]string{"feature": feature, "step": step, "outcome": OutcomeOf(err)}
-		if tags["outcome"] == stopped {
+		if tags["outcome"] != "failed" {
 			err = nil
 		}
 		end(err)
@@ -32,13 +32,17 @@ func Work(ctx context.Context, feature, step string) (context.Context, func(err 
 // stopped is the outcome of work that nobody waits for any more, which is no failure.
 const stopped = "stopped"
 
-// OutcomeOf is how something ended, for a metric: ok, failed, or stopped when whoever wanted it went away.
+// OutcomeOf is how something ended, for a metric: ok, failed, stopped when whoever wanted it went away, or refused for
+// an error that says so with a method Refused, such as a request for something that does not exist.
 func OutcomeOf(err error) string {
+	var no interface{ Refused() bool }
 	switch {
 	case err == nil:
 		return "ok"
 	case errors.Is(err, context.Canceled):
 		return stopped
+	case errors.As(err, &no) && no.Refused():
+		return "refused"
 	}
 	return "failed"
 }
