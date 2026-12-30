@@ -37,7 +37,6 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
-	"google.golang.org/protobuf/types/known/structpb"
 
 	alertsv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/alerts/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/alerts/v1/alertsv1connect"
@@ -265,77 +264,6 @@ func (h *Handler) caller(ctx context.Context, sc *commonv1.Scope, named string) 
 	return a, me, err
 }
 
-// Rows of the alerts schema as messages.
-
-// pageOf reads a page request: its size (200 by default, at most 500) and the offset its cursor holds.
-func pageOf(p *commonv1.PageRequest) (int, int) {
-	size := int(p.GetSize())
-	if size <= 0 {
-		size = 200
-	}
-	off, _ := strconv.Atoi(p.GetCursor())
-	return min(size, 500), max(off, 0)
-}
-
-// watchOf is a watch row as a message.
-func watchOf(w store.Row) *alertsv1.WatchDef {
-	return &alertsv1.WatchDef{Id: store.Str(w, "id"), MemberId: store.Str(w, "member"),
-		TargetKind: store.Str(w, "target_kind"), TargetId: store.Str(w, "target_id"),
-		Kinds: store.Strings(w, "kinds"), Scope: store.Str(w, "scope"), Properties: store.Strings(w, "properties"),
-		CreatedAt: bitemporal.Stamp(store.Str(w, "created_at")), Label: store.Str(w, "label"),
-		Link: store.Str(w, "link"),
-		Hint: store.Str(w, "hint"), PropertyLabels: store.Strings(w, "property_labels"),
-		Alerts: int32(store.Int(w, "alerts"))}
-}
-
-// alertOf is an alert row as a message.
-func alertOf(r store.Row) *alertsv1.Alert {
-	payload := store.Map(r, "payload")
-	pb, _ := structpb.NewStruct(jsonSafe(payload))
-	var facts []string
-	for _, k := range []string{"fact_id", "other_fact_id"} {
-		if v := store.Str(r, k); v != "" {
-			facts = append(facts, v)
-		}
-	}
-	out := &alertsv1.Alert{Id: store.Str(r, "id"), Kind: store.Str(r, "kind"), TargetId: store.Str(r, "entity_id"),
-		Title: store.Str(r, "title"), Detail: strOf(payload, "detail"), State: store.Str(r, "state"),
-		At: bitemporal.Stamp(store.Str(r, "created_at")), SnoozedUntil: bitemporal.Stamp(store.Str(r, "snoozed_until")),
-		FactIds: facts,
-		Event:   store.Str(r, "event"), MemberId: store.Str(r, "member"), FactId: store.Str(r, "fact_id"),
-		OtherFactId: store.Str(r, "other_fact_id"), EntityId: store.Str(r, "entity_id"),
-		PropertyId: store.Str(r, "property_id"), Payload: pb, Dedupe: store.Str(r, "dedupe"),
-		NotificationId: store.Str(r, "notification_id"), Read: store.Bool(r, "read"),
-		Snoozed: store.Bool(r, "snoozed"), EventAt: bitemporal.Stamp(store.Str(r, "event_at")),
-		DoneAt: bitemporal.Stamp(store.Str(r, "done_at"))}
-	for _, w := range store.List(r, "why") {
-		m, _ := w.(map[string]any)
-		out.Why = append(out.Why, &alertsv1.Why{Type: strOf(m, "type"), Text: strOf(m, "text"),
-			WatchId: strOf(m, "watch_id"), TargetKind: strOf(m, "target_kind"), TargetId: strOf(m, "target_id")})
-	}
-	return out
-}
-
-// jsonSafe rounds a map through JSON, so every number is a float and structpb takes it.
-func jsonSafe(m map[string]any) map[string]any {
-	if m == nil {
-		return map[string]any{}
-	}
-	out, _ := store.Normalize(m).(map[string]any)
-	return out
-}
-
-// prefsOf is a person's preferences as a message.
-func prefsOf(p Preferences) *alertsv1.Prefs {
-	return &alertsv1.Prefs{Reviewed: p.Reviewed, Assigned: p.Assigned, Owned: p.Owned, SoonDays: int32(p.SoonDays)}
-}
-
-// strOf reads a text of a map.
-func strOf(m map[string]any, k string) string {
-	s, _ := m[k].(string)
-	return s
-}
-
 // An event: something that happened to a fact or an entity, with its title, its kind and the cards of the facts
 // before and after, ready to tell the people concerned.
 
@@ -523,7 +451,7 @@ const moveNeeds = "Looking for changes as of another moment needs the right to r
 // Watch makes or replaces the caller's watch on a target, or changes one by id.
 func (h *Handler) Watch(ctx context.Context, r *connect.Request[alertsv1.PutWatchRequest]) (
 	*connect.Response[alertsv1.WatchDef], error) {
-	a, actor, err := h.caller(ctx, r.Msg.GetScope(), r.Msg.GetWatch().GetMemberId())
+	a, actor, err := h.caller(ctx, r.Msg.GetScope(), r.Msg.GetMember())
 	if err != nil {
 		return nil, err
 	}
@@ -538,7 +466,7 @@ func (h *Handler) Watch(ctx context.Context, r *connect.Request[alertsv1.PutWatc
 	if err != nil {
 		return nil, err
 	}
-	return rpc.Reply(watchOf(row), nil)
+	return rpc.As[alertsv1.WatchDef](row, nil)
 }
 
 // patchOf reads the fields of a watch change.
@@ -567,7 +495,7 @@ func patchOf(w *alertsv1.WatchDef, fields []string) WatchPatch {
 // Unwatch removes one of the caller's watches.
 func (h *Handler) Unwatch(ctx context.Context, r *connect.Request[alertsv1.UnwatchRequest]) (
 	*connect.Response[alertsv1.UnwatchResponse], error) {
-	a, actor, err := h.caller(ctx, r.Msg.GetScope(), r.Msg.GetMemberId())
+	a, actor, err := h.caller(ctx, r.Msg.GetScope(), r.Msg.GetMember())
 	if err != nil {
 		return nil, err
 	}
@@ -578,44 +506,28 @@ func (h *Handler) Unwatch(ctx context.Context, r *connect.Request[alertsv1.Unwat
 // ListWatches lists the caller's watches, newest first.
 func (h *Handler) ListWatches(ctx context.Context, r *connect.Request[alertsv1.ListWatchesRequest]) (
 	*connect.Response[alertsv1.ListWatchesResponse], error) {
-	a, actor, err := h.caller(ctx, r.Msg.GetScope(), r.Msg.GetMemberId())
+	a, actor, err := h.caller(ctx, r.Msg.GetScope(), r.Msg.GetMember())
 	if err != nil {
 		return nil, err
 	}
 	rows, err := a.MyWatches(ctx, actor)
-	out := &alertsv1.ListWatchesResponse{}
-	for _, w := range rows {
-		out.Watches = append(out.Watches, watchOf(w))
-	}
-	return rpc.Reply(out, err)
+	return rpc.As[alertsv1.ListWatchesResponse](map[string]any{"watches": rows}, err)
 }
 
 // Watching says who watches a target.
 func (h *Handler) Watching(ctx context.Context, r *connect.Request[alertsv1.WatchingRequest]) (
 	*connect.Response[alertsv1.WatchingResponse], error) {
-	a, actor, err := h.caller(ctx, r.Msg.GetScope(), r.Msg.GetMemberId())
+	a, actor, err := h.caller(ctx, r.Msg.GetScope(), r.Msg.GetMember())
 	if err != nil {
 		return nil, err
 	}
-	got, err := a.Watching(ctx, actor, r.Msg.GetKind(), r.Msg.GetId())
-	if err != nil {
-		return nil, err
-	}
-	out := &alertsv1.WatchingResponse{Others: got.Others, Member: got.Member}
-	if got.Watch != nil {
-		out.Watch = watchOf(got.Watch)
-	}
-	for _, p := range got.Properties {
-		out.Properties = append(out.Properties, &alertsv1.KeyProperty{Id: p.ID, Label: p.Label, Key: p.Key,
-			Facts: int32(p.Facts)})
-	}
-	return rpc.Reply(out, nil)
+	return rpc.As[alertsv1.WatchingResponse](a.Watching(ctx, actor, r.Msg.GetKind(), r.Msg.GetId()))
 }
 
 // ListAlerts looks for changes, then returns a page of the caller's alerts with the counts.
 func (h *Handler) ListAlerts(ctx context.Context, r *connect.Request[alertsv1.ListAlertsRequest]) (
 	*connect.Response[alertsv1.ListAlertsResponse], error) {
-	a, actor, err := h.caller(ctx, r.Msg.GetScope(), r.Msg.GetMemberId())
+	a, actor, err := h.caller(ctx, r.Msg.GetScope(), r.Msg.GetMember())
 	if err != nil {
 		return nil, err
 	}
@@ -628,25 +540,30 @@ func (h *Handler) ListAlerts(ctx context.Context, r *connect.Request[alertsv1.Li
 	if err != nil {
 		return nil, err
 	}
-	c := got.Counts
-	out := &alertsv1.ListAlertsResponse{Unread: int32(c.Unread), Watches: int32(got.Watches), Member: got.Member,
-		Counts: &alertsv1.Counts{All: int32(c.Open["all"]), Contradiction: int32(c.Open["contradiction"]),
-			Expiry: int32(c.Open["expiry"]), Change: int32(c.Open["change"]), Done: int32(c.Done),
-			Snoozed: int32(c.Snoozed)},
-		Page: &commonv1.PageResponse{Total: int64(got.Total)}}
-	if next := off + len(got.Items); next < got.Total {
-		out.Page.Next = strconv.Itoa(next)
+	next := ""
+	if to := off + len(got.Items); to < got.Total {
+		next = strconv.Itoa(to)
 	}
-	for _, row := range got.Items {
-		out.Alerts = append(out.Alerts, alertOf(row))
+	return rpc.As[alertsv1.ListAlertsResponse](struct {
+		Listing
+		Page map[string]any `json:"page"`
+	}{got, map[string]any{"total": got.Total, "next": next}}, nil)
+}
+
+// pageOf reads a page request: its size (200 by default, at most 500) and the offset its cursor holds.
+func pageOf(p *commonv1.PageRequest) (int, int) {
+	size := int(p.GetSize())
+	if size <= 0 {
+		size = 200
 	}
-	return rpc.Reply(out, nil)
+	off, _ := strconv.Atoi(p.GetCursor())
+	return min(size, 500), max(off, 0)
 }
 
 // SetState opens, closes, reads or snoozes one of the caller's alerts and returns it.
 func (h *Handler) SetState(ctx context.Context, r *connect.Request[alertsv1.SetStateRequest]) (
 	*connect.Response[alertsv1.Alert], error) {
-	a, actor, err := h.caller(ctx, r.Msg.GetScope(), r.Msg.GetMemberId())
+	a, actor, err := h.caller(ctx, r.Msg.GetScope(), r.Msg.GetMember())
 	if err != nil {
 		return nil, err
 	}
@@ -657,33 +574,18 @@ func (h *Handler) SetState(ctx context.Context, r *connect.Request[alertsv1.SetS
 			_, err = a.MarkRead(ctx, actor, []string{m.GetId()})
 		}
 	case "snoozed":
-		_, err = a.Snooze(ctx, actor, m.GetId(), snoozeDays(m))
+		days := 1
+		if m.SnoozeDays != nil {
+			days = int(m.GetSnoozeDays())
+		}
+		_, err = a.Snooze(ctx, actor, m.GetId(), days)
 	default:
 		err = a.SetState(ctx, actor, m.GetId(), m.GetState())
 	}
 	if err != nil {
 		return nil, err
 	}
-	row, err := a.Get(ctx, actor, m.GetId())
-	if err != nil {
-		return nil, err
-	}
-	return rpc.Reply(alertOf(row), nil)
-}
-
-// snoozeDays is the days of a snooze: snooze_days, else the days until snooze_until rounded up, else one.
-func snoozeDays(m *alertsv1.SetStateRequest) int {
-	if m.SnoozeDays != nil {
-		return int(m.GetSnoozeDays())
-	}
-	if m.GetSnoozeUntil() != nil {
-		d := time.Until(m.GetSnoozeUntil().AsTime())
-		if d <= 0 {
-			return 0
-		}
-		return int((d + 24*time.Hour - time.Nanosecond) / (24 * time.Hour))
-	}
-	return 1
+	return rpc.As[alertsv1.Alert](a.Get(ctx, actor, m.GetId()))
 }
 
 // Stream sends the caller's alerts as they are raised, looking for changes every streamPoll, until the call ends. The
@@ -695,7 +597,7 @@ func (h *Handler) Stream(ctx context.Context, r *connect.Request[alertsv1.Stream
 		return err
 	}
 	ctx = scope.With(ctx, sc)
-	a, actor, err := h.caller(ctx, r.Msg.GetScope(), r.Msg.GetMemberId())
+	a, actor, err := h.caller(ctx, r.Msg.GetScope(), r.Msg.GetMember())
 	if err != nil {
 		return err
 	}
@@ -712,7 +614,11 @@ func (h *Handler) Stream(ctx context.Context, r *connect.Request[alertsv1.Stream
 		for _, row := range slices.Backward(rows) {
 			if id := store.Str(row, "id"); !sent[id] {
 				sent[id] = true
-				if err := st.Send(alertOf(row)); err != nil {
+				msg, err := rpc.As[alertsv1.Alert](row, nil)
+				if err == nil {
+					err = st.Send(msg.Msg)
+				}
+				if err != nil {
 					return err
 				}
 			}
@@ -740,19 +646,13 @@ func (h *Handler) Scan(ctx context.Context, r *connect.Request[alertsv1.ScanRequ
 	if err != nil {
 		return nil, err
 	}
-	got, err := a.Scan(ctx, o)
-	out := &alertsv1.ScanResponse{Events: int32(got.Events), Alerts: int32(got.Alerts), Skipped: got.Skipped,
-		ByKind: map[string]int32{}}
-	for k, v := range got.ByKind {
-		out.ByKind[k] = int32(v)
-	}
-	return rpc.Reply(out, err)
+	return rpc.As[alertsv1.ScanResponse](a.Scan(ctx, o))
 }
 
 // Count looks for changes, then returns the caller's open and unread counts and the newest unread.
 func (h *Handler) Count(ctx context.Context, r *connect.Request[alertsv1.CountRequest]) (
 	*connect.Response[alertsv1.CountResponse], error) {
-	a, actor, err := h.caller(ctx, r.Msg.GetScope(), r.Msg.GetMemberId())
+	a, actor, err := h.caller(ctx, r.Msg.GetScope(), r.Msg.GetMember())
 	if err != nil {
 		return nil, err
 	}
@@ -760,18 +660,13 @@ func (h *Handler) Count(ctx context.Context, r *connect.Request[alertsv1.CountRe
 		return nil, err
 	}
 	open, unread, latest, err := a.Count(ctx, actor)
-	out := &alertsv1.CountResponse{Open: int32(open), Unread: int32(unread)}
-	for _, row := range latest {
-		out.Latest = append(out.Latest, &alertsv1.Alert{Id: store.Str(row, "id"), Kind: store.Str(row, "kind"),
-			Title: store.Str(row, "title"), At: bitemporal.Stamp(store.Str(row, "created_at"))})
-	}
-	return rpc.Reply(out, err)
+	return rpc.As[alertsv1.CountResponse](map[string]any{"open": open, "unread": unread, "latest": latest}, err)
 }
 
 // MarkRead reads the caller's alerts.
 func (h *Handler) MarkRead(ctx context.Context, r *connect.Request[alertsv1.MarkReadRequest]) (
 	*connect.Response[alertsv1.MarkReadResponse], error) {
-	a, actor, err := h.caller(ctx, r.Msg.GetScope(), r.Msg.GetMemberId())
+	a, actor, err := h.caller(ctx, r.Msg.GetScope(), r.Msg.GetMember())
 	if err != nil {
 		return nil, err
 	}
@@ -782,7 +677,7 @@ func (h *Handler) MarkRead(ctx context.Context, r *connect.Request[alertsv1.Mark
 // DoneAll closes the caller's open alerts.
 func (h *Handler) DoneAll(ctx context.Context, r *connect.Request[alertsv1.DoneAllRequest]) (
 	*connect.Response[alertsv1.DoneAllResponse], error) {
-	a, actor, err := h.caller(ctx, r.Msg.GetScope(), r.Msg.GetMemberId())
+	a, actor, err := h.caller(ctx, r.Msg.GetScope(), r.Msg.GetMember())
 	if err != nil {
 		return nil, err
 	}
@@ -793,7 +688,7 @@ func (h *Handler) DoneAll(ctx context.Context, r *connect.Request[alertsv1.DoneA
 // Extend keeps a fact that ended or is about to.
 func (h *Handler) Extend(ctx context.Context, r *connect.Request[alertsv1.ExtendRequest]) (
 	*connect.Response[alertsv1.ExtendResponse], error) {
-	a, actor, err := h.caller(ctx, r.Msg.GetScope(), r.Msg.GetMemberId())
+	a, actor, err := h.caller(ctx, r.Msg.GetScope(), r.Msg.GetMember())
 	if err != nil {
 		return nil, err
 	}
@@ -804,18 +699,17 @@ func (h *Handler) Extend(ctx context.Context, r *connect.Request[alertsv1.Extend
 // GetPrefs returns the caller's preferences.
 func (h *Handler) GetPrefs(ctx context.Context, r *connect.Request[alertsv1.GetPrefsRequest]) (
 	*connect.Response[alertsv1.Prefs], error) {
-	a, actor, err := h.caller(ctx, r.Msg.GetScope(), r.Msg.GetMemberId())
+	a, actor, err := h.caller(ctx, r.Msg.GetScope(), r.Msg.GetMember())
 	if err != nil {
 		return nil, err
 	}
-	p, err := a.GetPrefs(ctx, actor)
-	return rpc.Reply(prefsOf(p), err)
+	return rpc.As[alertsv1.Prefs](a.GetPrefs(ctx, actor))
 }
 
 // PutPrefs changes the caller's preferences.
 func (h *Handler) PutPrefs(ctx context.Context, r *connect.Request[alertsv1.PutPrefsRequest]) (
 	*connect.Response[alertsv1.Prefs], error) {
-	a, actor, err := h.caller(ctx, r.Msg.GetScope(), r.Msg.GetMemberId())
+	a, actor, err := h.caller(ctx, r.Msg.GetScope(), r.Msg.GetMember())
 	if err != nil {
 		return nil, err
 	}
@@ -825,8 +719,7 @@ func (h *Handler) PutPrefs(ctx context.Context, r *connect.Request[alertsv1.PutP
 		d := int(m.GetSoonDays())
 		in.SoonDays = &d
 	}
-	p, err := a.SetPrefs(ctx, actor, in)
-	return rpc.Reply(prefsOf(p), err)
+	return rpc.As[alertsv1.Prefs](a.SetPrefs(ctx, actor, in))
 }
 
 // The lookups one scan shares (ontology, entities, watches, preferences, tags, assignments, owners) and the
@@ -1052,19 +945,19 @@ func dayOf(v string) time.Time {
 
 // Counts are a person's open alerts by kind, unread, done and snoozed.
 type Counts struct {
-	Open    map[string]int
-	Unread  int
-	Done    int
-	Snoozed int
+	Open    map[string]int `json:"open"`
+	Unread  int            `json:"unread"`
+	Done    int            `json:"done"`
+	Snoozed int            `json:"snoozed"`
 }
 
 // Listing is one page of a person's alerts.
 type Listing struct {
-	Items   []store.Row
-	Total   int
-	Counts  Counts
-	Watches int
-	Member  bool
+	Items   []store.Row `json:"alerts"`
+	Total   int         `json:"-"`
+	Counts  Counts      `json:"counts"`
+	Watches int         `json:"watches"`
+	Member  bool        `json:"member"`
 }
 
 // ListQuery selects alerts: by kind, state (open, done, snoozed or all, open by default) and entity.
@@ -1915,10 +1808,10 @@ func (o ScanOptions) moved() bool {
 
 // ScanResult is what a scan did.
 type ScanResult struct {
-	Events  int
-	Alerts  int
-	ByKind  map[string]int
-	Skipped string
+	Events  int            `json:"events"`
+	Alerts  int            `json:"alerts"`
+	ByKind  map[string]int `json:"by_kind"`
+	Skipped string         `json:"skipped"`
 }
 
 // stamp is the newest version, the day, the open contradictions, the watches and the preferences, which say whether
@@ -3313,20 +3206,26 @@ func (a *Alerts) watchCounts(ctx context.Context, actor string) (map[string]int,
 	return n, nil
 }
 
+// strOf reads a text of a map.
+func strOf(m map[string]any, k string) string {
+	s, _ := m[k].(string)
+	return s
+}
+
 // KeyProperty is a property a watch on an entity or class can be narrowed to.
 type KeyProperty struct {
-	ID    string
-	Label string
-	Key   bool
-	Facts int
+	ID    string `json:"id"`
+	Label string `json:"label"`
+	Key   bool   `json:"key"`
+	Facts int    `json:"facts"`
 }
 
 // Watching is who watches a target.
 type Watching struct {
-	Watch      store.Row
-	Others     []string
-	Properties []KeyProperty
-	Member     bool
+	Watch      store.Row     `json:"watch"`
+	Others     []string      `json:"others"`
+	Properties []KeyProperty `json:"properties"`
+	Member     bool          `json:"member"`
 }
 
 // Watching says whether the caller watches a target, who else does and which properties a watch on it can be

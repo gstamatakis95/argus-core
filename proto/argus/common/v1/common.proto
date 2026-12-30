@@ -3,6 +3,7 @@ syntax = "proto3";
 
 package argus.common.v1;
 
+import "google/protobuf/struct.proto";
 import "google/protobuf/timestamp.proto";
 
 option go_package = "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1;commonv1";
@@ -94,3 +95,6 @@ message Models {
   ModelSpec all = 1;
   map<string, ModelSpec> steps = 2;
 }
+
+// Items is an answer that is a list of objects.
+message Items { repeated google.protobuf.Struct items = 1; }

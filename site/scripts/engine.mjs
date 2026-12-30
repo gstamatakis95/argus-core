@@ -14,7 +14,7 @@ export function build() {
   go(["build", "-trimpath", "-ldflags=-s -w", "-o", WASM, "./site/playground"], { GOOS: "js", GOARCH: "wasm" })
 }
 
-// Starts it and returns a function that makes a request and reads the JSON it answers with.
+// Starts it and returns a function that makes a call, such as "/argus.ask.v1.AskService/Ask", and reads its answer.
 export async function start() {
   createRequire(import.meta.url)(support())
   const runtime = new globalThis.Go()
@@ -23,11 +23,11 @@ export async function start() {
     globalThis.argus = { ready, failed: m => failed(new Error(m)) }
     runtime.run(instance)
   })
-  return (method, url, { body, namespace } = {}) => new Promise((resolve, reject) => {
+  return (url, body = {}, namespace) => new Promise((resolve, reject) => {
     const headers = [["content-type", "application/json"], ...(namespace ? [["x-argus-namespace", namespace]] : [])]
-    globalThis.argus.request({ method, url, headers, body: new TextEncoder().encode(body ? JSON.stringify(body) : "") }, (status, _, bytes) => {
+    globalThis.argus.request({ method: "POST", url, headers, body: new TextEncoder().encode(JSON.stringify(body)) }, (status, _, bytes) => {
       const text = new TextDecoder().decode(bytes)
-      if (status >= 300) reject(new Error(`${method} ${url}: ${status} ${text}`))
+      if (status >= 300) reject(new Error(`${url}: ${status} ${text}`))
       else resolve(JSON.parse(text))
     })
   })
@@ -35,9 +35,10 @@ export async function start() {
 
 // Loads the sample and returns the namespace it is in.
 export async function sample(request) {
-  await request("POST", "/ui/samples", { body: { id: "artemis" } })
+  const spaces = "/argus.namespaces.v1.NamespacesService"
+  await request(`${spaces}/LoadSample`, { id: "artemis" })
   for (let i = 0; i < 600; i++) {
-    const s = (await request("GET", "/ui/samples")).samples[0]
+    const s = (await request(`${spaces}/ListSamples`)).samples[0]
     if (s.state === "ready") return s.namespace
     if (s.error) throw new Error(s.error)
     await new Promise(done => setTimeout(done, 200))

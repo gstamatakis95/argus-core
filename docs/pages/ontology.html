@@ -9,7 +9,7 @@
 <li><strong>From a standard.</strong> Match a class with schema.org or FIBO and <a href="query-and-export.html#take-over-what-the-standard-has">take over</a> the properties you want.</li>
 </ul>
 <p>To bring an ontology of your own, send it as one change:</p>
-<pre><code class="language-bash">curl -u admin:admin localhost:8080/ontology/ops -H 'content-type: application/json' -d '{
+<pre><code class="language-bash">curl -u admin:admin localhost:8080/argus.registry.v1.OntologyService/EditOntology -H 'content-type: application/json' -d '{
   "rationale": "Our starting point",
   "ops": [
     {"op": "add_class", "id": "cls_supplier", "label": "Supplier", "definition": "A company we buy from."},
@@ -100,7 +100,7 @@
 
 
 <h2 id="only-over-the-api">Only over the API</h2>
-<p><code>POST /ontology/ops</code> does everything the map does, and a few things more:</p>
+<p>The call <code>OntologyService/EditOntology</code> does everything the map does, and a few things more:</p>
 <table>
 <thead><tr><th>Op</th><th>What it does</th></tr></thead>
 <tbody>

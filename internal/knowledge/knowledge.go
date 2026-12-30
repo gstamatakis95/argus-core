@@ -18,8 +18,6 @@ import (
 	"maps"
 	"reflect"
 	"slices"
-	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -34,7 +32,6 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
@@ -431,33 +428,13 @@ func namesOf(e store.Row) []string {
 	return append([]string{store.Str(e, "name")}, aliasesOf(e)...)
 }
 
-// The access actions of KnowledgeService: reading is ontology.read, deciding what is one entity or what holds is
-// review.decide and writing facts is sources.upload.
+// The access actions of the calls for programs. Those of the screens are beside their handlers in internal/rest.
 
 // init registers the actions of the service's procedures.
 func init() {
-	r, d := access.OntologyRead, access.ReviewDecide
 	access.Register(map[string]string{
-		knowledgev1connect.KnowledgeServiceGetEntityProcedure:       r,
-		knowledgev1connect.KnowledgeServiceListEntitiesProcedure:    r,
-		knowledgev1connect.KnowledgeServiceListFactsProcedure:       r,
-		knowledgev1connect.KnowledgeServiceFactHistoryProcedure:     r,
-		knowledgev1connect.KnowledgeServiceNeighboursProcedure:      r,
-		knowledgev1connect.KnowledgeServicePathsProcedure:           r,
-		knowledgev1connect.KnowledgeServiceMergeCandidatesProcedure: r,
-		knowledgev1connect.KnowledgeServiceContradictionsProcedure:  r,
-		knowledgev1connect.KnowledgeServiceDuplicatesProcedure:      r,
-		knowledgev1connect.KnowledgeServiceSummaryProcedure:         r,
-		knowledgev1connect.KnowledgeServiceSnapshotProcedure:        r,
-		knowledgev1connect.KnowledgeServiceDiffProcedure:            r,
-		knowledgev1connect.KnowledgeServiceTimelineProcedure:        r,
-		knowledgev1connect.KnowledgeServiceWatchProcedure:           r,
-		knowledgev1connect.KnowledgeServiceEditFactProcedure:        d,
-		knowledgev1connect.KnowledgeServiceSetValidityProcedure:     d,
-		knowledgev1connect.KnowledgeServiceRetypeProcedure:          d,
-		knowledgev1connect.KnowledgeServiceMergeProcedure:           d,
-		knowledgev1connect.KnowledgeServiceUndoMergeProcedure:       d,
-		knowledgev1connect.KnowledgeServiceWriteFactsProcedure:      access.SourcesUpload,
+		knowledgev1connect.KnowledgeServiceWatchProcedure:      access.OntologyRead,
+		knowledgev1connect.KnowledgeServiceWriteFactsProcedure: access.SourcesUpload,
 	})
 }
 
@@ -472,22 +449,6 @@ func dateOf(t *timestamppb.Timestamp) string {
 	return t.AsTime().UTC().Format("2006-01-02")
 }
 
-// instantOf writes a timestamp as a store instant, empty for nil.
-func instantOf(t *timestamppb.Timestamp) string {
-	if t == nil {
-		return ""
-	}
-	return bitemporal.Micros(t.AsTime())
-}
-
-// pointOf turns a time point into a point of the plane, nil is now.
-func pointOf(t *commonv1.TimePoint) bitemporal.Point {
-	if t == nil {
-		return bitemporal.Point{}
-	}
-	return bitemporal.Point{ValidAt: instantOf(t.GetValidAt()), TxAt: instantOf(t.GetKnownAt())}
-}
-
 // validityOf is the valid interval of a row.
 func validityOf(r store.Row) *commonv1.Validity {
 	from, to := bitemporal.Stamp(store.Str(r, "valid_from")), bitemporal.Stamp(store.Str(r, "valid_to"))
@@ -500,14 +461,6 @@ func validityOf(r store.Row) *commonv1.Validity {
 // reviewOf maps a review tag to its enum.
 func reviewOf(tag string) commonv1.ReviewStatus {
 	return commonv1.ReviewStatus(commonv1.ReviewStatus_value["REVIEW_STATUS_"+tag])
-}
-
-// tagFromReview maps the enum back to a tag, empty for unspecified.
-func tagFromReview(r commonv1.ReviewStatus) string {
-	if r == commonv1.ReviewStatus_REVIEW_STATUS_UNSPECIFIED {
-		return ""
-	}
-	return strings.TrimPrefix(r.String(), "REVIEW_STATUS_")
 }
 
 // authorKindOf maps an origin to an author kind.
@@ -589,35 +542,6 @@ func (c *conv) factWith(a store.Row, evs []store.Row) *knowledgev1.Fact {
 	return f
 }
 
-// facts converts fact rows.
-func (c *conv) facts(ctx context.Context, rows []store.Row) ([]*knowledgev1.Fact, error) {
-	out := make([]*knowledgev1.Fact, 0, len(rows))
-	for _, r := range rows {
-		f, err := c.fact(ctx, r)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, f)
-	}
-	return out, nil
-}
-
-// version is a version of a fact as a message: its data at that version, with the version's valid interval and
-// the time it was learned as recorded_at, and retracted_at is when the belief ended.
-func (c *conv) version(v store.Row) *knowledgev1.Fact {
-	a := store.Map(v, "data")
-	if a == nil {
-		a = store.Row{}
-	}
-	a = store.Copy(a)
-	a["id"] = v["id"]
-	a["valid_from"], a["valid_to"] = v["valid_from"], v["valid_to"]
-	f := c.factWith(a, nil)
-	f.RecordedAt = bitemporal.Stamp(store.Str(v, "tx_from"))
-	f.RetractedAt = bitemporal.Stamp(store.Str(v, "tx_to"))
-	return f
-}
-
 // timeSourceOf says where a fact's valid time came from: stated in the text, the document's date, or none.
 func timeSourceOf(a store.Row) string {
 	switch {
@@ -685,32 +609,15 @@ func valueIn(v *knowledgev1.Value) (string, any, bool) {
 	return "", nil, false
 }
 
-// pageOf reads a page request as an offset and a size (50 by default).
-func pageOf(p *commonv1.PageRequest) (int, int) {
-	off, _ := strconv.Atoi(p.GetCursor())
-	return max(off, 0), basic.LimitOr(int(p.GetSize()), 50)
-}
-
-// window cuts one page out of n items and says where the next starts.
-func window(n, off, size int) (int, int, *commonv1.PageResponse) {
-	lo, hi := min(off, n), min(off+size, n)
-	next := ""
-	if hi < n {
-		next = strconv.Itoa(hi)
-	}
-	return lo, hi, &commonv1.PageResponse{Next: next, Total: int64(n)}
-}
-
-// The argus.knowledge.v1.KnowledgeService handler: each call is bound to its scope (the request's, else the
-// call's), read at its time point and answered from the domain. Calls that may reach a model take the request's
-// Models.
+// The calls of argus.knowledge.v1.KnowledgeService for programs: WriteFacts puts facts in and Watch follows what
+// changes.
+// Each is bound to its scope (the request's, else the call's). What the screens call is served by internal/rest.
 
 // Handler serves KnowledgeService over a Knowledge.
 type Handler struct {
+	knowledgev1connect.UnimplementedKnowledgeServiceHandler
 	K *Knowledge
 }
-
-var _ knowledgev1connect.KnowledgeServiceHandler = (*Handler)(nil)
 
 // bind returns the domain for the scope of a request.
 func (h *Handler) bind(ctx context.Context, sc *commonv1.Scope) (*Knowledge, error) {
@@ -719,16 +626,6 @@ func (h *Handler) bind(ctx context.Context, sc *commonv1.Scope) (*Knowledge, err
 		return nil, err
 	}
 	return h.K.For(ctx, s)
-}
-
-// at binds the domain and looks at a time point.
-func (h *Handler) at(ctx context.Context, sc *commonv1.Scope, t *commonv1.TimePoint) (*Knowledge, context.Context,
-	error) {
-	k, err := h.bind(ctx, sc)
-	if err != nil {
-		return nil, ctx, err
-	}
-	return k, store.WithView(ctx, pointOf(t)), nil
 }
 
 // WriteFacts resolves the entities, writes the facts and runs the passes after population.
@@ -800,613 +697,8 @@ func factIn(f *knowledgev1.Fact, ids map[string]string, origin, runID string) Fa
 	return in
 }
 
-// GetEntity returns an entity with its facts, the facts pointing at it and its summary.
-func (h *Handler) GetEntity(ctx context.Context, r *connect.Request[knowledgev1.GetEntityRequest]) (
-	*connect.Response[knowledgev1.EntityView], error) {
-	k, ctx, err := h.at(ctx, r.Msg.GetScope(), r.Msg.GetAt())
-	if err != nil {
-		return nil, err
-	}
-	return rpc.Reply(k.entityView(ctx, r.Msg.GetId()))
-}
-
-// entityView carries out GetEntity.
-func (k *Knowledge) entityView(ctx context.Context, id string) (*knowledgev1.EntityView, error) {
-	e, err := k.Entity(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	if e == nil {
-		return nil, fault.Missing(id)
-	}
-	c, err := k.newConv(ctx)
-	if err != nil {
-		return nil, err
-	}
-	eid := store.Str(e, "id")
-	out := &knowledgev1.EntityView{Entity: c.entity(e)}
-	if out.Facts, err = k.liveFacts(ctx, c, expr.Eq("subject_id", eid)); err != nil {
-		return nil, err
-	}
-	if out.Incoming, err = k.liveFacts(ctx, c, expr.Eq("object_id", eid)); err != nil {
-		return nil, err
-	}
-	s, err := k.NewSummaries(ctx, nil).Get(ctx, eid)
-	if err != nil {
-		return nil, err
-	}
-	out.Summary = store.Str(s, "text")
-	return out, nil
-}
-
-// liveFacts reads the live facts matching a filter, true at the viewed valid time.
-func (k *Knowledge) liveFacts(ctx context.Context, c *conv, where expr.Expr) ([]*knowledgev1.Fact, error) {
-	rows, err := k.rows(ctx, Assertions, expr.And(where, expr.In("status", LiveFactStates...)))
-	if err != nil {
-		return nil, err
-	}
-	return c.facts(ctx, holding(ctx, rows))
-}
-
-// holding keeps the rows true at the viewed valid time. All of them when none is viewed.
-func holding(ctx context.Context, rows []store.Row) []store.Row {
-	v := store.ViewOf(ctx)
-	if v == nil || v.ValidAt == "" {
-		return rows
-	}
-	out := rows[:0:0]
-	for _, r := range rows {
-		if store.Holds(ctx, r, "") {
-			out = append(out, r)
-		}
-	}
-	return out
-}
-
-// ListEntities lists the active entities of a class (and its subclasses) whose name or alias contains the query,
-// by name.
-func (h *Handler) ListEntities(ctx context.Context, r *connect.Request[knowledgev1.ListEntitiesRequest]) (
-	*connect.Response[knowledgev1.ListEntitiesResponse], error) {
-	k, ctx, err := h.at(ctx, r.Msg.GetScope(), r.Msg.GetAt())
-	if err != nil {
-		return nil, err
-	}
-	return rpc.Reply(k.listEntities(ctx, r.Msg))
-}
-
-// listEntities carries out ListEntities.
-func (k *Knowledge) listEntities(ctx context.Context, m *knowledgev1.ListEntitiesRequest) (
-	*knowledgev1.ListEntitiesResponse, error) {
-	rows, err := k.rows(ctx, Entities, expr.Ne("status", "merged"))
-	if err != nil {
-		return nil, err
-	}
-	o, err := k.onto(ctx)
-	if err != nil {
-		return nil, err
-	}
-	var classes map[string]bool
-	if m.GetClassIri() != "" {
-		classes = map[string]bool{m.GetClassIri(): true}
-		for _, d := range o.Descendants(m.GetClassIri()) {
-			classes[d] = true
-		}
-	}
-	q := strings.ToLower(strings.TrimSpace(m.GetQuery()))
-	var keep []store.Row
-	for _, e := range rows {
-		if (classes == nil || classes[store.Str(e, "class_id")]) && matchesName(e, q) {
-			keep = append(keep, e)
-		}
-	}
-	sort.SliceStable(keep, func(i, j int) bool {
-		return strings.ToLower(store.Str(keep[i], "name")) < strings.ToLower(store.Str(keep[j], "name"))
-	})
-	c, err := k.newConv(ctx)
-	if err != nil {
-		return nil, err
-	}
-	off, size := pageOf(m.GetPage())
-	lo, hi, page := window(len(keep), off, size)
-	out := &knowledgev1.ListEntitiesResponse{Page: page}
-	for _, e := range keep[lo:hi] {
-		out.Entities = append(out.Entities, c.entity(e))
-	}
-	return out, nil
-}
-
-// matchesName tells whether an entity's name or an alias contains a lower-cased query.
-func matchesName(e store.Row, q string) bool {
-	if q == "" {
-		return true
-	}
-	for _, n := range namesOf(e) {
-		if strings.Contains(strings.ToLower(n), q) {
-			return true
-		}
-	}
-	return false
-}
-
-// ListFacts lists live facts by subject, property and review tag. Asking for REJECTED lists the rejected ones.
-func (h *Handler) ListFacts(ctx context.Context, r *connect.Request[knowledgev1.ListFactsRequest]) (
-	*connect.Response[knowledgev1.ListFactsResponse], error) {
-	k, ctx, err := h.at(ctx, r.Msg.GetScope(), r.Msg.GetAt())
-	if err != nil {
-		return nil, err
-	}
-	w := []expr.Expr{}
-	if s := r.Msg.GetSubjectId(); s != "" {
-		w = append(w, expr.Eq("subject_id", s))
-	}
-	if p := r.Msg.GetPropertyIri(); p != "" {
-		w = append(w, expr.Eq("property_id", p))
-	}
-	tag := tagFromReview(r.Msg.GetReview())
-	if tag != "REJECTED" {
-		w = append(w, expr.In("status", LiveFactStates...))
-	}
-	return rpc.Reply(k.pageFacts(ctx, expr.And(w...), tag, r.Msg.GetPage()))
-}
-
-// pageFacts reads one page of the facts matching a filter and, when given, a review tag.
-func (k *Knowledge) pageFacts(ctx context.Context, where expr.Expr, tag string, p *commonv1.PageRequest) (
-	*knowledgev1.ListFactsResponse, error) {
-	rows, err := k.rows(ctx, Assertions, where)
-	if err != nil {
-		return nil, err
-	}
-	c, err := k.newConv(ctx)
-	if err != nil {
-		return nil, err
-	}
-	var keep []store.Row
-	for _, a := range holding(ctx, rows) {
-		if tag == "" || ReviewTag(a, c.tags) == tag {
-			keep = append(keep, a)
-		}
-	}
-	off, size := pageOf(p)
-	lo, hi, page := window(len(keep), off, size)
-	facts, err := c.facts(ctx, keep[lo:hi])
-	if err != nil {
-		return nil, err
-	}
-	return &knowledgev1.ListFactsResponse{Facts: facts, Page: page}, nil
-}
-
-// FactHistory returns every version of a fact, oldest belief first.
-func (h *Handler) FactHistory(ctx context.Context, r *connect.Request[knowledgev1.FactHistoryRequest]) (
-	*connect.Response[knowledgev1.FactHistoryResponse], error) {
-	k, err := h.bind(ctx, r.Msg.GetScope())
-	if err != nil {
-		return nil, err
-	}
-	vs, err := k.st.VersionsOf(ctx, Assertions.Name, r.Msg.GetFactId())
-	if err != nil {
-		return nil, err
-	}
-	if len(vs) == 0 {
-		return nil, fault.Missing(r.Msg.GetFactId())
-	}
-	c, err := k.newConv(ctx)
-	if err != nil {
-		return nil, err
-	}
-	out := &knowledgev1.FactHistoryResponse{}
-	for _, v := range vs {
-		out.Versions = append(out.Versions, c.version(v))
-	}
-	return connect.NewResponse(out), nil
-}
-
-// EditFact corrects a fact's object on a person's word and returns the fact that replaces it.
-func (h *Handler) EditFact(ctx context.Context, r *connect.Request[knowledgev1.EditFactRequest]) (
-	*connect.Response[knowledgev1.Fact], error) {
-	k, err := h.bind(ctx, r.Msg.GetScope())
-	if err != nil {
-		return nil, err
-	}
-	obj, val, has := valueIn(r.Msg.GetObject())
-	_, who := originOf(r.Msg.GetAuthor(), "human")
-	id, err := k.EditFact(ctx, r.Msg.GetFactId(), FactEdit{ObjectID: obj, Value: val, HasValue: has}, who,
-		r.Msg.GetReason())
-	if err != nil {
-		return nil, err
-	}
-	return rpc.Reply(k.factByID(ctx, id))
-}
-
-// factByID reads one fact as a message.
-func (k *Knowledge) factByID(ctx context.Context, id string) (*knowledgev1.Fact, error) {
-	a, err := k.get(ctx, Assertions, id)
-	if err != nil {
-		return nil, err
-	}
-	if a == nil {
-		return nil, fault.Missing(id)
-	}
-	c, err := k.newConv(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return c.fact(ctx, a)
-}
-
-// SetValidity sets when a fact held, on a person's word.
-func (h *Handler) SetValidity(ctx context.Context, r *connect.Request[knowledgev1.SetValidityRequest]) (
-	*connect.Response[knowledgev1.Fact], error) {
-	k, err := h.bind(ctx, r.Msg.GetScope())
-	if err != nil {
-		return nil, err
-	}
-	_, who := originOf(r.Msg.GetAuthor(), "human")
-	v := r.Msg.GetValidity()
-	if _, err := k.SetValidity(ctx, r.Msg.GetFactId(), dateOf(v.GetFrom()), dateOf(v.GetTo()), who,
-		""); err != nil {
-		return nil, err
-	}
-	return rpc.Reply(k.factByID(ctx, r.Msg.GetFactId()))
-}
-
-// Retype moves an entity to another class on a person's word.
-func (h *Handler) Retype(ctx context.Context, r *connect.Request[knowledgev1.RetypeRequest]) (
-	*connect.Response[knowledgev1.Entity], error) {
-	k, err := h.bind(ctx, r.Msg.GetScope())
-	if err != nil {
-		return nil, err
-	}
-	_, who := originOf(r.Msg.GetAuthor(), "human")
-	e, err := k.Retype(ctx, r.Msg.GetEntityId(), r.Msg.GetClassIri(), who)
-	if err != nil {
-		return nil, err
-	}
-	c, err := k.newConv(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return connect.NewResponse(c.entity(e)), nil
-}
-
-// Neighbours returns the entities around one and the live facts between them.
-func (h *Handler) Neighbours(ctx context.Context, r *connect.Request[knowledgev1.NeighboursRequest]) (
-	*connect.Response[knowledgev1.NeighboursResponse], error) {
-	k, ctx, err := h.at(ctx, r.Msg.GetScope(), r.Msg.GetAt())
-	if err != nil {
-		return nil, err
-	}
-	ents, edges, err := k.Neighbours(ctx, r.Msg.GetEntityId(), int(r.Msg.GetDepth()), int(r.Msg.GetLimit()))
-	if err != nil {
-		return nil, err
-	}
-	c, err := k.newConv(ctx)
-	if err != nil {
-		return nil, err
-	}
-	out := &knowledgev1.NeighboursResponse{Edges: edgesOf(edges)}
-	for _, e := range ents {
-		out.Entities = append(out.Entities, c.entity(e))
-	}
-	return connect.NewResponse(out), nil
-}
-
-// edgesOf converts edges to messages.
-func edgesOf(es []Edge) []*knowledgev1.Edge {
-	out := make([]*knowledgev1.Edge, 0, len(es))
-	for _, e := range es {
-		out = append(out, &knowledgev1.Edge{From: e.From, To: e.To, PropertyIri: e.PropertyID, FactId: e.FactID,
-			AssertionStatus: e.Status})
-	}
-	return out
-}
-
-// Paths returns the shortest chains of live facts between two entities.
-func (h *Handler) Paths(ctx context.Context, r *connect.Request[knowledgev1.PathsRequest]) (
-	*connect.Response[knowledgev1.PathsResponse], error) {
-	k, ctx, err := h.at(ctx, r.Msg.GetScope(), r.Msg.GetAt())
-	if err != nil {
-		return nil, err
-	}
-	ps, err := k.Paths(ctx, r.Msg.GetFrom(), r.Msg.GetTo(), int(r.Msg.GetMaxLength()), 0)
-	if err != nil {
-		return nil, err
-	}
-	out := &knowledgev1.PathsResponse{}
-	for _, p := range ps {
-		out.Paths = append(out.Paths, &knowledgev1.PathsResponse_P{Edges: edgesOf(p)})
-	}
-	return connect.NewResponse(out), nil
-}
-
-// KnowledgeService calls for resolution, the knowledge passes and time: merge candidates and merges,
-// contradictions, near-duplicate facts, summaries, snapshots, diffs, timelines and the stream of ABox changes.
-
 // watchPoll is how often Watch looks for new changes.
 var watchPoll = 500 * time.Millisecond
-
-// MergeCandidates scores the pairs of entities that may be the same, best first. Resolution reads no model.
-// models are accepted for the request's shape.
-func (h *Handler) MergeCandidates(ctx context.Context, r *connect.Request[knowledgev1.MergeCandidatesRequest]) (
-	*connect.Response[knowledgev1.MergeCandidatesResponse], error) {
-	k, err := h.bind(ctx, r.Msg.GetScope())
-	if err != nil {
-		return nil, err
-	}
-	res, err := k.Matcher(ctx)
-	if err != nil {
-		return nil, err
-	}
-	cands, err := res.Candidates(ctx)
-	if err != nil {
-		return nil, err
-	}
-	limit := basic.LimitOr(int(r.Msg.GetLimit()), 50)
-	out := &knowledgev1.MergeCandidatesResponse{}
-	for _, c := range cands {
-		if len(out.Candidates) >= limit {
-			break
-		}
-		if res.Decision(c) == "skip" {
-			continue
-		}
-		reasons := append([]string{}, c.NameReason)
-		reasons = append(reasons, c.Vetoes...)
-		out.Candidates = append(out.Candidates, &knowledgev1.MergeCandidate{A: c.A, B: c.B, Score: c.Score,
-			Reasons: reasons})
-	}
-	return connect.NewResponse(out), nil
-}
-
-// Merge merges entities into a survivor on a person's word. merge_id lists the merges made, comma-separated.
-func (h *Handler) Merge(ctx context.Context, r *connect.Request[knowledgev1.MergeRequest]) (
-	*connect.Response[knowledgev1.MergeResponse], error) {
-	k, err := h.bind(ctx, r.Msg.GetScope())
-	if err != nil {
-		return nil, err
-	}
-	_, who := originOf(r.Msg.GetAuthor(), "human")
-	res, err := k.MergeByPerson(ctx, r.Msg.GetSurvivor(), r.Msg.GetMerged(), who)
-	if err != nil {
-		return nil, err
-	}
-	if _, err := k.RevalidatePart(ctx, Part{Entities: []string{store.Str(res.Survivor, "id")}}); err != nil {
-		return nil, err
-	}
-	c, err := k.newConv(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return connect.NewResponse(&knowledgev1.MergeResponse{MergeId: strings.Join(res.MergeIDs, ","),
-		Survivor: c.entity(res.Survivor), FactsMoved: int32(res.FactsMoved)}), nil
-}
-
-// UndoMerge takes a merge back. The survivor returned is the entity that came back.
-func (h *Handler) UndoMerge(ctx context.Context, r *connect.Request[knowledgev1.UndoMergeRequest]) (
-	*connect.Response[knowledgev1.MergeResponse], error) {
-	k, err := h.bind(ctx, r.Msg.GetScope())
-	if err != nil {
-		return nil, err
-	}
-	_, who := originOf(r.Msg.GetAuthor(), "human")
-	src, dst, err := k.UndoMerge(ctx, r.Msg.GetMergeId(), who)
-	if err != nil {
-		return nil, err
-	}
-	if _, err := k.RevalidatePart(ctx, Part{Entities: []string{src, dst}}); err != nil {
-		return nil, err
-	}
-	m, err := k.get(ctx, EntityMerges, r.Msg.GetMergeId())
-	if err != nil {
-		return nil, err
-	}
-	e, err := k.get(ctx, Entities, src)
-	if err != nil {
-		return nil, err
-	}
-	c, err := k.newConv(ctx)
-	if err != nil {
-		return nil, err
-	}
-	mv := store.Map(m, "moved")
-	return connect.NewResponse(&knowledgev1.MergeResponse{MergeId: r.Msg.GetMergeId(), Survivor: c.entity(e),
-		FactsMoved: int32(len(store.List(mv, "subjects")) + len(store.List(mv, "objects")))}), nil
-}
-
-// Contradictions runs the contradiction pass (in its mode, with the request's models) and lists the
-// contradictions: the retirements it applied, then the ones waiting for a person.
-func (h *Handler) Contradictions(ctx context.Context, r *connect.Request[knowledgev1.ContradictionsRequest]) (
-	*connect.Response[knowledgev1.ContradictionsResponse], error) {
-	k, err := h.bind(ctx, r.Msg.GetScope())
-	if err != nil {
-		return nil, err
-	}
-	if k.modesFor(ctx).Contradiction != "off" {
-		if _, err := k.Contradictions(ctx, r.Msg.GetModels()); err != nil {
-			return nil, err
-		}
-	}
-	return rpc.Reply(k.listContradictions(ctx, r.Msg.GetPage()))
-}
-
-// contradiction is one contradiction to list.
-type contradiction struct {
-	id, a, b, kind, resolution string
-}
-
-// listContradictions lists the links and open items as one page.
-func (k *Knowledge) listContradictions(ctx context.Context, p *commonv1.PageRequest) (
-	*knowledgev1.ContradictionsResponse, error) {
-	links, err := k.Links(ctx, "", "")
-	if err != nil {
-		return nil, err
-	}
-	var all []contradiction
-	for _, l := range links {
-		all = append(all, contradiction{id: store.Str(l, "id"), a: store.Str(l, "a_id"), b: store.Str(l, "b_id"),
-			kind: store.Str(l, "reason"), resolution: store.Str(l, "status")})
-	}
-	items, err := k.review.Items(ctx, "contradiction")
-	if err != nil {
-		return nil, err
-	}
-	for _, it := range items {
-		pair := store.Strings(it.Payload, "pair")
-		if it.Status != "open" || len(pair) != 2 {
-			continue
-		}
-		reason, _ := it.Payload["reason"].(string)
-		all = append(all, contradiction{id: it.ID, a: pair[0], b: pair[1], kind: reason, resolution: "open"})
-	}
-	off, size := pageOf(p)
-	lo, hi, page := window(len(all), off, size)
-	out := &knowledgev1.ContradictionsResponse{Page: page}
-	for _, x := range all[lo:hi] {
-		a, err := k.factByID(ctx, x.a)
-		if err != nil {
-			return nil, err
-		}
-		b, err := k.factByID(ctx, x.b)
-		if err != nil {
-			return nil, err
-		}
-		out.Items = append(out.Items, &knowledgev1.Contradiction{Id: x.id, A: a, B: b, Kind: x.kind,
-			Resolution: x.resolution})
-	}
-	return out, nil
-}
-
-// Duplicates lists the groups of near-duplicate facts, survivor first. The pass reads no model, models are
-// accepted for the request's shape. Every group's score is 1: its facts have the same or a near-identical value.
-func (h *Handler) Duplicates(ctx context.Context, r *connect.Request[knowledgev1.DuplicatesRequest]) (
-	*connect.Response[knowledgev1.DuplicatesResponse], error) {
-	k, err := h.bind(ctx, r.Msg.GetScope())
-	if err != nil {
-		return nil, err
-	}
-	groups, err := k.FindDuplicates(ctx, nil)
-	if err != nil {
-		return nil, err
-	}
-	c, err := k.newConv(ctx)
-	if err != nil {
-		return nil, err
-	}
-	limit := basic.LimitOr(int(r.Msg.GetLimit()), 100)
-	out := &knowledgev1.DuplicatesResponse{}
-	for _, g := range groups[:min(limit, len(groups))] {
-		fs, err := c.facts(ctx, g)
-		if err != nil {
-			return nil, err
-		}
-		out.Groups = append(out.Groups, &knowledgev1.DuplicatesResponse_Group{Facts: fs, Score: 1})
-	}
-	return connect.NewResponse(out), nil
-}
-
-// Summary returns an entity's current summary, written (in the summaries mode, with the request's models) when
-// asked to refresh or when there is none yet.
-func (h *Handler) Summary(ctx context.Context, r *connect.Request[knowledgev1.SummaryRequest]) (
-	*connect.Response[knowledgev1.SummaryResponse], error) {
-	k, err := h.bind(ctx, r.Msg.GetScope())
-	if err != nil {
-		return nil, err
-	}
-	return rpc.Reply(k.summary(ctx, r.Msg.GetEntityId(), r.Msg.GetRefresh(), r.Msg.GetModels()))
-}
-
-// summary carries out Summary.
-func (k *Knowledge) summary(ctx context.Context, eid string, refresh bool, models *commonv1.Models) (
-	*knowledgev1.SummaryResponse, error) {
-	e, err := k.Entity(ctx, eid)
-	if err != nil {
-		return nil, err
-	}
-	if e == nil {
-		return nil, fault.Missing(eid)
-	}
-	s := k.NewSummaries(ctx, models)
-	row, err := s.Get(ctx, store.Str(e, "id"))
-	if err != nil {
-		return nil, err
-	}
-	if refresh || row == nil {
-		if _, err := s.Refresh(ctx, []string{store.Str(e, "id")}, refresh); err != nil {
-			return nil, err
-		}
-		if row, err = s.Get(ctx, store.Str(e, "id")); err != nil {
-			return nil, err
-		}
-	}
-	out := &knowledgev1.SummaryResponse{Text: store.Str(row, "text"),
-		At: bitemporal.Stamp(store.Str(row, "created_at"))}
-	for _, sn := range store.List(row, "sentences") {
-		m, _ := sn.(map[string]any)
-		out.FactIds = append(out.FactIds, store.Strings(m, "fact_ids")...)
-	}
-	return out, nil
-}
-
-// Snapshot lists the live facts believed at a point and true at its valid time.
-func (h *Handler) Snapshot(ctx context.Context, r *connect.Request[knowledgev1.SnapshotRequest]) (
-	*connect.Response[knowledgev1.ListFactsResponse], error) {
-	k, ctx, err := h.at(ctx, r.Msg.GetScope(), r.Msg.GetAt())
-	if err != nil {
-		return nil, err
-	}
-	return rpc.Reply(k.pageFacts(ctx, expr.In("status", LiveFactStates...), "", r.Msg.GetPage()))
-}
-
-// Diff compares the facts at two points: added, removed and changed.
-func (h *Handler) Diff(ctx context.Context, r *connect.Request[knowledgev1.DiffRequest]) (
-	*connect.Response[knowledgev1.DiffResponse], error) {
-	k, err := h.bind(ctx, r.Msg.GetScope())
-	if err != nil {
-		return nil, err
-	}
-	d, err := k.st.DiffPoints(ctx, Assertions.Name, pointOf(r.Msg.GetFrom()), pointOf(r.Msg.GetTo()), true)
-	if err != nil {
-		return nil, err
-	}
-	c, err := k.newConv(ctx)
-	if err != nil {
-		return nil, err
-	}
-	conv := func(vs []store.Row) []*knowledgev1.Fact {
-		out := make([]*knowledgev1.Fact, 0, len(vs))
-		for _, v := range vs {
-			out = append(out, c.version(v))
-		}
-		return out
-	}
-	return connect.NewResponse(&knowledgev1.DiffResponse{Added: conv(d.Added), Removed: conv(d.Removed),
-		Changed: conv(d.Changed)}), nil
-}
-
-// Timeline returns how the facts about an entity changed, one band per property.
-func (h *Handler) Timeline(ctx context.Context, r *connect.Request[knowledgev1.TimelineRequest]) (
-	*connect.Response[knowledgev1.TimelineResponse], error) {
-	k, err := h.bind(ctx, r.Msg.GetScope())
-	if err != nil {
-		return nil, err
-	}
-	e, bands, err := k.Timeline(ctx, r.Msg.GetEntityId())
-	if err != nil {
-		return nil, err
-	}
-	c, err := k.newConv(ctx)
-	if err != nil {
-		return nil, err
-	}
-	out := &knowledgev1.TimelineResponse{Entity: c.entity(e)}
-	for _, b := range bands {
-		band := &knowledgev1.TimelineResponse_Band{PropertyIri: b.PropertyID}
-		for _, v := range b.Versions {
-			band.Versions = append(band.Versions, c.version(v))
-		}
-		out.Bands = append(out.Bands, band)
-	}
-	return connect.NewResponse(out), nil
-}
 
 // Watch streams the ABox log after a sequence number, then every change as it is made, until the call ends.
 // Each event carries the op as its kind and the fact or entity it touched as it is now.
@@ -2007,7 +1299,8 @@ func docValid(ctx context.Context, _ *store.Store, r store.Row, tx string) (stri
 }
 
 // Factview says how a fact, its ends, its property and its evidence read in an answer. Search, review, alerts,
-// ask and the REST API all show facts, and all of them build them here, so a fact looks the same wherever it is read.
+// ask and the calls of the workbench all show facts, and all of them build them here,
+// so a fact looks the same wherever it is read.
 
 // maxShown is how many passages a fact carries in a list. The count beside them covers all.
 const maxShown = 4

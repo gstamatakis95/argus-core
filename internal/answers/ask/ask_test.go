@@ -1252,7 +1252,7 @@ func TestAgentToolsAnswer(t *testing.T) {
 	}
 }
 
-// TestService answers over Connect: the stream ends with the final answer, and the other calls work.
+// TestService answers over Connect: the stream ends with the answer, and the other calls work.
 func TestService(t *testing.T) {
 	env := searchtest.Load(t)
 	svc := search.New(search.Options{Knowledge: env.K, Registry: search.StaticRegistry{S: env.Schema},
@@ -1263,18 +1263,14 @@ func TestService(t *testing.T) {
 	mux := httptest.NewServer(calls.Mux)
 	defer mux.Close()
 	c := askv1connect.NewAskServiceClient(mux.Client(), mux.URL)
-	st, err := c.Ask(env.Ctx, connect.NewRequest(&askv1.AskRequest{Question: "Which plan is Juniper Retail on?",
+	res, err := c.Ask(env.Ctx, connect.NewRequest(&askv1.AskRequest{Question: "Which plan is Juniper Retail on?",
 		Today: "2026-12-17"}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	var final *askv1.Final
-	for st.Receive() {
-		final = st.Msg().GetFinal()
-	}
-	if st.Err() != nil || final == nil || !strings.Contains(final.GetAnswer(), "**Summit**") ||
-		final.GetStatus() != "answered" || len(final.GetCitations()) == 0 || final.GetResultJson() == "" {
-		t.Fatalf("final: %v %v", final, st.Err())
+	if a := res.Msg; !strings.Contains(a.GetAnswer(), "**Summit**") || a.GetStatus() != "answered" ||
+		len(a.GetCitations()) == 0 || a.GetInterpretation().GetEntities()[0].GetName() != "Juniper Retail" {
+		t.Fatalf("answer: %v", a)
 	}
 	checkService(t, env, c)
 	checkReflect(t, env, c)
@@ -1283,7 +1279,7 @@ func TestService(t *testing.T) {
 // checkService checks the refusal of an empty question, the starter questions and the tools over Connect.
 func checkService(t *testing.T, env *searchtest.Env, c askv1connect.AskServiceClient) {
 	t.Helper()
-	st, _ := c.Ask(env.Ctx, connect.NewRequest(&askv1.AskRequest{Question: ""}))
+	st, _ := c.Follow(env.Ctx, connect.NewRequest(&askv1.AskRequest{Question: ""}))
 	for st.Receive() {
 		t.Error("an empty question streamed")
 	}
@@ -1291,7 +1287,7 @@ func checkService(t *testing.T, env *searchtest.Env, c askv1connect.AskServiceCl
 		t.Errorf("empty question: %v", st.Err())
 	}
 	sg, err := c.Suggest(env.Ctx, connect.NewRequest(&askv1.SuggestRequest{}))
-	if err != nil || len(sg.Msg.GetQuestions()) < 6 {
+	if err != nil || len(sg.Msg.GetQuestions()) < 6 || !sg.Msg.GetWriter().GetAvailable() {
 		t.Errorf("suggest: %v %v", sg, err)
 	}
 	tl, err := c.ListTools(env.Ctx, connect.NewRequest(&askv1.ListToolsRequest{}))
@@ -1310,27 +1306,27 @@ func checkService(t *testing.T, env *searchtest.Env, c askv1connect.AskServiceCl
 func checkReflect(t *testing.T, env *searchtest.Env, c askv1connect.AskServiceClient) {
 	t.Helper()
 	off := false
-	st, err := c.Ask(env.Ctx, connect.NewRequest(&askv1.AskRequest{Question: planQ, Today: "2026-12-17",
-		Mode: askv1.AnswerMode_ANSWER_MODE_REFLECT, Include: &askv1.Include{Inferred: &off},
+	st, err := c.Follow(env.Ctx, connect.NewRequest(&askv1.AskRequest{Question: planQ, Today: "2026-12-17",
+		Mode: "reflect", Include: &askv1.Include{Inferred: &off},
 		Limits: &askv1.Limits{Facts: 5, Rounds: 3}, Ranking: &askv1.Ranking{Recipe: "diverse"}}))
 	if err != nil {
 		t.Fatal(err)
 	}
 	var order []string
-	var final *askv1.Final
+	var final *askv1.Answer
 	for st.Receive() {
 		order = append(order, fmt.Sprintf("%T", st.Msg().GetE()))
-		final = st.Msg().GetFinal()
+		final = st.Msg().GetAnswer()
 	}
 	if st.Err() != nil || final == nil {
 		t.Fatalf("no answer: %v", st.Err())
 	}
-	if order[0] != "*askv1.AskEvent_Plan" || order[1] != "*askv1.AskEvent_Tool" {
+	if order[0] != "*askv1.AskEvent_Reading" || order[1] != "*askv1.AskEvent_Read" {
 		t.Errorf("events: %v", order)
 	}
 	if len(final.GetStatements()) != 1 || final.GetRounds() != 1 || final.GetInputTokens() != 100 ||
-		final.GetStatements()[0].GetKind() != askv1.StatementKind_STATEMENT_KIND_STATED ||
-		final.GetStatements()[0].GetCitations()[0] != 1 || final.GetCitations()[0].GetN() != 1 {
+		final.GetStatements()[0].GetKind() != "stated" ||
+		final.GetStatements()[0].GetSources()[0] != 1 || final.GetCitations()[0].GetN() != 1 {
 		t.Errorf("final: %v", final)
 	}
 }

@@ -30,8 +30,6 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
-	knowledgev1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/knowledge/v1"
-	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/knowledge/v1/knowledgev1connect"
 	reasonerv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/reasoner/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/reasoner/v1/reasonerv1connect"
 	registryv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/registry/v1"
@@ -1966,9 +1964,22 @@ func (p *plan) dropFunctional() {
 // The ReasonerService handler: questions. Each one opens a view of the scope at the asked point, finds what the names
 // stand for and asks the engine. No model is called.
 
-// Knowledge is what the reasoner asks the knowledge domain.
+// Thing is an entity as the reasoner reads it.
+type Thing struct {
+	ID, Name, Class string
+	Aliases         []string
+}
+
+// Link is a fact between two entities. Status is asserted, negated, hypothetical or requested.
+type Link struct{ ID, From, Property, To, Status string }
+
+// Knowledge is what the reasoner asks the knowledge domain, in a scope and at a point in time.
 type Knowledge interface {
-	knowledgev1connect.KnowledgeServiceHandler
+	// Things is the entity with the id name, else those whose name or alias contains it.
+	Things(ctx context.Context, sc scope.Scope, at *commonv1.TimePoint, name string) ([]Thing, error)
+	// Around are the entities around one and the facts between them.
+	Around(ctx context.Context, sc scope.Scope, at *commonv1.TimePoint, id string, depth, limit int) ([]Thing, []Link,
+		error)
 }
 
 // Service implements ReasonerService. Registry is the ontology it reasons over. Knowledge may be nil, and then only
@@ -3143,12 +3154,11 @@ func (v *view) nameOf(ctx context.Context, id string) string {
 	if v.s.Knowledge == nil {
 		return ""
 	}
-	r, err := v.s.Knowledge.GetEntity(ctx, connect.NewRequest(&knowledgev1.GetEntityRequest{Scope: v.scope(), Id: id,
-		At: v.at}))
-	if err != nil {
+	things, err := v.s.Knowledge.Things(ctx, v.sc, v.at, id)
+	if err != nil || len(things) != 1 || things[0].ID != id {
 		return ""
 	}
-	return r.Msg.GetEntity().GetName()
+	return things[0].Name
 }
 
 // learn makes the names of a statement known.
@@ -3240,22 +3250,20 @@ func (v *view) around(ctx context.Context, name string) (string, error) {
 		return id, err
 	}
 	v.seen["around:"+id] = true
-	r, err := v.s.Knowledge.Neighbours(ctx, connect.NewRequest(&knowledgev1.NeighboursRequest{Scope: v.scope(),
-		EntityId: id, Depth: graphDepth, Limit: graphLimit, At: v.at}))
+	things, links, err := v.s.Knowledge.Around(ctx, v.sc, v.at, id, graphDepth, graphLimit)
 	if err != nil {
 		return "", err
 	}
-	for _, e := range r.Msg.GetEntities() {
-		v.names.add(nodeTerm, e.GetId(), e.GetName(), e.GetAliases()...)
-		if e.GetClassIri() != "" {
-			v.extra("entity:"+e.GetId(), Typed(e.GetId(), Named(e.GetClassIri())))
+	for _, e := range things {
+		v.names.add(nodeTerm, e.ID, e.Name, e.Aliases...)
+		if e.Class != "" {
+			v.extra("entity:"+e.ID, Typed(e.ID, Named(e.Class)))
 		}
 	}
-	for _, e := range r.Msg.GetEdges() {
-		if cmp.Or(e.GetAssertionStatus(), "asserted") != "asserted" {
-			continue
+	for _, f := range links {
+		if cmp.Or(f.Status, "asserted") == "asserted" {
+			v.extra("fact:"+f.ID, Linked(f.From, f.Property, f.To))
 		}
-		v.extra("fact:"+e.GetFactId(), Linked(e.GetFrom(), e.GetPropertyIri(), e.GetTo()))
 	}
 	return id, nil
 }
@@ -3284,25 +3292,16 @@ func (v *view) entity(ctx context.Context, name string) (string, error) {
 	if v.names.known(nodeTerm, name) && v.seen["entity:"+name] {
 		return name, nil
 	}
-	got, err := v.s.Knowledge.GetEntity(ctx, connect.NewRequest(&knowledgev1.GetEntityRequest{Scope: v.scope(),
-		Id: name, At: v.at}))
-	if err == nil {
-		return got.Msg.GetEntity().GetId(), nil
-	}
-	if !errors.Is(err, fault.ErrNotFound) {
-		return "", err
-	}
-	list, err := v.s.Knowledge.ListEntities(ctx, connect.NewRequest(&knowledgev1.ListEntitiesRequest{Scope: v.scope(),
-		Query: name, At: v.at, Page: &commonv1.PageRequest{Size: 50}}))
+	things, err := v.s.Knowledge.Things(ctx, v.sc, v.at, name)
 	if err != nil {
 		return "", err
 	}
 	var ids []string
-	for _, e := range list.Msg.GetEntities() {
-		if slices.ContainsFunc(append([]string{e.GetName()}, e.GetAliases()...), func(s string) bool {
+	for _, e := range things {
+		if e.ID == name || slices.ContainsFunc(append([]string{e.Name}, e.Aliases...), func(s string) bool {
 			return spoken(s) == spoken(name)
 		}) {
-			ids = append(ids, e.GetId())
+			ids = append(ids, e.ID)
 		}
 	}
 	if len(ids) > 1 {

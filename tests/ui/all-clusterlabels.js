@@ -13,10 +13,10 @@ const TICKETS = ["The refund for order %s did not arrive.", "The courier left pa
 const PLACES = ["Lisbon", "Oslo", "Kyoto", "Quito", "Cairo", "Perth", "Turin", "Lagos", "Hanoi", "Boston", "Dublin", "Tunis"]
 const TOPIC = ".cl-topic", BAR = ".cl-inside"
 
-person(async ({ page, here, open, check, snap, press, button, field, dialog, says, closes, calm, links, post }) => {
+person(async ({ page, here, open, check, snap, press, button, field, dialog, says, closes, calm, links, rpc }) => {
   const topics = () => page.locator(`${TOPIC} > th > a`).allInnerTexts(), told = () => page.locator(BAR).innerText()
   const from = page.getByRole("group", { name: "Topics come from" }), fill = (name, value) => dialog.locator(`input[name=${name}]`).fill(value)
-  const add = async (n, words) => post("/documents", { format: "text", ref: `ticket-${n}`, content: `${TICKETS[n % 3].replace("%s", 1000 + n)} ${words}` })
+  const add = async (n, words) => rpc("IngestService/PutDocument", { format: "text", ref: `ticket-${n}`, content: `${TICKETS[n % 3].replace("%s", 1000 + n)} ${words}` })
   for (let n = 0; n < 36; n++) await add(n, `${PLACES[n % 12]} asks for an answer by ${PLACES[(n * 5 + 1) % 12]} ${"soon again today please ".repeat(1 + n % 4)}`)
 
   await sayYes(page)

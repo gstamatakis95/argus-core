@@ -5,46 +5,46 @@
 //   node tests/ui/all-trouble.js http://127.0.0.1:8767 [screenshot-dir]
 const person = require("./lib/person.js")
 
-const status = async (get, id) => (await get(`/ui/facts/${id}`)).review
+const status = async (rpc, id) => (await rpc("KnowledgeService/GetFact", { id })).review
 // Holds back the answers to some requests until it is told to let them go.
-async function held(page, address, which = () => true) {
+async function held(page, address, which) {
   let go
   const gate = new Promise(done => { go = done })
   await page.route(address, async route => {
-    if (which(decodeURIComponent(route.request().url()))) await gate
+    if (which(route.request().postDataJSON())) await gate
     await route.continue().catch(() => {})
   })
   return go
 }
 
 // ---- two tabs, and two people ----
-async function together({ page, open, press, says, field, dialog, calm, check, get, post, service, base }) {
-  await post("/ui/namespaces", { name: "second" })
+async function together({ page, open, press, says, field, dialog, calm, check, rpc, service, base }) {
+  await rpc("NamespacesService/Create", { name: "second" })
   await open("ontology")
   await page.context().addCookies([{ name: "argus_ns", value: "second", url: base }])
   await press("Add class")
   await field("Name", dialog).fill("made in the first tab")
   await press("Add class", dialog)
   await dialog.waitFor({ state: "detached" })
-  await check("a tab writes where it was opened", async () => (await get("/ui/graph")).classes.some(c => c.label === "made in the first tab"))
+  await check("a tab writes where it was opened", async () => (await rpc("OntologyService/GetGraph")).classes.some(c => c.label === "made in the first tab"))
   await page.context().clearCookies()
   await page.reload()
 
-  const { items: [e] } = await get("/ui/entities?limit=1"), name = page.locator("h1 .editable"), box = page.locator("h1 input")
+  const { items: [e] } = await rpc("KnowledgeService/ListEntities", { limit: 1 }), name = page.locator("h1 .editable"), box = page.locator("h1 input")
   await open(`entities/${e.id}`)
   await name.click()
   await box.fill("Name of George")
-  await service("Priya Nair").patch(`/ui/entities/${e.id}`, { name: "Name of Priya", reviewer: "Priya Nair" })
+  await service("Priya Nair")("KnowledgeService/EditEntity", { id: e.id, name: "Name of Priya" })
   const search = field("Search everything")
-  await page.evaluate(async () => (await import("/app/js/ui.js")).api("/ui/entities", { params: { q: "a", limit: 8 } }))
+  await page.evaluate(async () => (await import("/app/js/ui.js")).knowledgeCall("ListEntities", { q: "a", limit: 8 }))
   await box.press("Enter")
   await check("a save over somebody's change asks first, whatever else was loaded", () => dialog.getByText("Name of Priya").isVisible())
   await press("Show me the latest", dialog)
-  await check("theirs is kept", async () => (await get(`/ui/entities/${e.id}`)).name === "Name of Priya")
+  await check("theirs is kept", async () => (await rpc("KnowledgeService/GetEntity", { id: e.id })).name === "Name of Priya")
   await search.fill("")
   await name.click()
   await box.fill("Name of George")
-  await service("Priya Nair").patch(`/ui/entities/${e.id}`, { name: "Another name of Priya", reviewer: "Priya Nair" })
+  await service("Priya Nair")("KnowledgeService/EditEntity", { id: e.id, name: "Another name of Priya" })
   await page.evaluate(async () => (await import("/app/js/ui.js")).bus.emit("changed"))
   await says("Somebody changed this to “Another name of Priya”")
   await check("what is being typed stays when the list loads again", async () => await box.inputValue() === "Name of George")
@@ -63,16 +63,16 @@ async function together({ page, open, press, says, field, dialog, calm, check, g
 }
 
 // ---- keys ----
-async function keys({ page, open, undo, says, settled, calm, check, get }) {
+async function keys({ page, open, undo, says, settled, calm, check, rpc }) {
   const drawer = page.locator(".drawer")
   await open("facts?review=UNREVIEWED")
-  const { items } = await get("/ui/facts?review=UNREVIEWED&limit=9")
+  const { items } = await rpc("KnowledgeService/ListFacts", { review: "UNREVIEWED", limit: 9 })
   await settled()
   await page.keyboard.press("a")
   await page.keyboard.press("a")
   await says("Accepted")
   await undo()
-  await check("Undo after a key pressed twice takes it back", async () => await status(get, items[0].id) === "UNREVIEWED")
+  await check("Undo after a key pressed twice takes it back", async () => await status(rpc, items[0].id) === "UNREVIEWED")
 
   await page.reload()
   await page.locator("table.list tbody tr").first().waitFor()
@@ -83,7 +83,7 @@ async function keys({ page, open, undo, says, settled, calm, check, get }) {
   await check("the focus is in the drawer", () => page.evaluate(() => !!document.activeElement.closest(".drawer")))
   await page.keyboard.press("x")
   await calm()
-  await check("a key does nothing to the row behind the drawer", async () => await status(get, items[0].id) === "UNREVIEWED")
+  await check("a key does nothing to the row behind the drawer", async () => await status(rpc, items[0].id) === "UNREVIEWED")
   const mark = drawer.locator(".st-btn").first()
   await mark.click()
   await page.locator(".menu button", { hasText: "Accepted" }).click()
@@ -94,10 +94,10 @@ async function keys({ page, open, undo, says, settled, calm, check, get }) {
 }
 
 // ---- answers that come late, or not at all ----
-async function late({ page, open, press, field, calm, check, get }) {
+async function late({ page, open, press, field, calm, check, rpc }) {
   const search = field("Search everything"), hits = page.locator(".search .results")
   await open("overview")
-  let go = await held(page, "**/ui/search?*", url => /q=Jun(&|$)/.test(url))
+  let go = await held(page, "**/*.WorkbenchService/SearchAll", m => m.q === "Jun")
   await search.fill("Jun")
   await page.waitForTimeout(400)
   await search.fill("Northwind")
@@ -105,10 +105,10 @@ async function late({ page, open, press, field, calm, check, get }) {
   go()
   await calm()
   await check("the answer to an earlier search is dropped", async () => /Northwind/.test(await hits.innerText()) && !/Juniper/.test(await hits.innerText()))
-  await page.unroute("**/ui/search?*")
+  await page.unroute("**/*.WorkbenchService/SearchAll")
 
-  const docs = await get("/ui/documents"), [a, b] = docs.items || docs
-  go = await held(page, `**/ui/documents/${a.id}*`)
+  const docs = await rpc("SourcesService/ListSources"), [a, b] = docs.items || docs
+  go = await held(page, "**/*.SourcesService/GetSource", m => m.id === a.id)
   await page.evaluate(async ids => {
     const { openSource } = await import("/app/js/ui.js")
     openSource(ids[0])
@@ -118,39 +118,39 @@ async function late({ page, open, press, field, calm, check, get }) {
   go()
   await calm()
   await check("the drawer shows what was opened last", async () => (await page.locator(".drawer h2").first().innerText()).includes(b.title))
-  await page.unroute(`**/ui/documents/${a.id}*`)
+  await page.unroute("**/*.SourcesService/GetSource")
   await page.keyboard.press("Escape")
 
   await open("facts")
-  await page.route("**/ui/facts?*", route => route.fulfill({ status: 500, json: { detail: "broken" } }))
+  await page.route("**/*.KnowledgeService/ListFacts", route => route.fulfill({ status: 500, json: { detail: "broken" } }))
   await open("facts?q=zzznothing")
   await check("a filter that fails says so and shows no old rows", async () => await page.getByText("broken").first().isVisible() && !await page.locator("table.list tbody tr").count())
-  await page.unroute("**/ui/facts?*")
+  await page.unroute("**/*.KnowledgeService/ListFacts")
 
   // the same list again, which cannot be loaded this time
   const old = page.getByText("This may be out of date")
   await open("facts")
   await page.locator("table.list tbody tr").first().waitFor()
-  await page.route("**/ui/facts?*", route => route.fulfill({ status: 500, json: { detail: "broken" } }))
+  await page.route("**/*.KnowledgeService/ListFacts", route => route.fulfill({ status: 500, json: { detail: "broken" } }))
   await page.evaluate(async () => (await import("/app/js/ui.js")).bus.emit("changed"))
   await check("a list that could not be loaded again says that it may be old", async () => await old.isVisible() && await page.locator("table.list tbody tr").count() > 0)
-  await page.unroute("**/ui/facts?*")
+  await page.unroute("**/*.KnowledgeService/ListFacts")
   await press("Try again")
   await check("Try again brings it up to date", async () => !await old.count())
 }
 
 // ---- a model that is still writing when the reader leaves ----
 async function asking({ page, open, pretend, press, check }) {
-  const end = await pretend("**/ask/suggest*", d => ({ ...d, writer: { ...d.writer, available: true, ready: true, why: "" } }))
-  const plain = await page.evaluate(async () => (await fetch("/ask?q=" + encodeURIComponent("Who works at Northwind Health?"))).json())
+  const end = await pretend("**/argus.ask.v1.AskService/Suggest", d => ({ ...d, writer: { ...d.writer, available: true, ready: true, why: "" } }))
+  const plain = await page.evaluate(async () => (await import("/app/js/ui.js")).askCall("Ask", { question: "Who works at Northwind Health?" }))
   let go
   const gate = new Promise(done => { go = done })
-  await page.route("**/ask?*", async route => {
-    if (/mode=/.test(route.request().url())) await gate
+  await page.route("**/argus.ask.v1.AskService/Ask", async route => {
+    if (route.request().postDataJSON().mode) await gate
     await route.fulfill({ json: plain }).catch(() => {})
   })
   const writing = page.locator(".rewriting")
-  await page.evaluate(() => localStorage.setItem("argus.ask.writer", "claude"))
+  await page.evaluate(() => localStorage.setItem("argus.ask.writer", "model"))
   await open("ask")
   await page.reload()
   await page.locator(".composer textarea").fill("Who works at Northwind Health?")
@@ -161,7 +161,7 @@ async function asking({ page, open, pretend, press, check }) {
   await page.waitForTimeout(200)
   await open("ask")
   await check("the answer arrived while the reader was away", async () => !await writing.count() && await page.locator(".ak-thread").getByText("Who works at Northwind Health?").first().isVisible())
-  await page.unroute("**/ask?*")
+  await page.unroute("**/argus.ask.v1.AskService/Ask")
   await end()
   await page.evaluate(() => localStorage.removeItem("argus.ask.writer"))
 
@@ -179,15 +179,15 @@ async function asking({ page, open, pretend, press, check }) {
 }
 
 // ---- refusals, and addresses that mean nothing ----
-async function refused({ page, open, here, press, field, dialog, says, check, get, post, base }) {
-  const { items: [e] } = await get("/ui/entities?limit=1")
+async function refused({ page, open, here, press, field, dialog, says, check, rpc, base }) {
+  const { items: [e] } = await rpc("KnowledgeService/ListEntities", { limit: 1 })
   await open(`entities/${e.id}`)
-  await page.route("**/ui/entities/retype", route => route.fulfill({ status: 403, json: { detail: "not yours" } }))
+  await page.route("**/*.KnowledgeService/RetypeEntities", route => route.fulfill({ status: 403, json: { detail: "not yours" } }))
   const kind = page.locator("main select[aria-label=Class]").first(), was = await kind.inputValue()
   await kind.selectOption({ index: await kind.evaluate(s => [...s.options].findIndex(o => o.value && o.value !== s.value)) })
   await check("a list goes back when its choice is refused", async () => await kind.inputValue() === was)
   await says("not yours")
-  await page.unroute("**/ui/entities/retype")
+  await page.unroute("**/*.KnowledgeService/RetypeEntities")
 
   await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { value: { writeText: () => Promise.reject(new Error("denied")) }, configurable: true }))
   await page.evaluate(() => { location.hash = "#/people" })
@@ -208,7 +208,7 @@ async function refused({ page, open, here, press, field, dialog, says, check, ge
 
   await open("clusters?within=%25")
   await check("a cut off link to clusters says something", () => page.locator(".page h1").first().isVisible())
-  const lone = await post("/documents", { format: "text", ref: "lone-bar", title: "Lone bar", content: "Minutes\n\n|\n\nThey will call again." })
+  const lone = await rpc("IngestService/PutDocument", { format: "text", ref: "lone-bar", title: "Lone bar", content: "Minutes\n\n|\n\nThey will call again." })
   await open(`sources/${lone.id || lone.document.id}`)
   await check("a text with a lonely bar can be read", () => page.locator(".reader").getByText("They will call again.").isVisible())
   await page.evaluate(() => sessionStorage.setItem("argus.time", JSON.stringify({ valid_at: "2020-01-01" })))

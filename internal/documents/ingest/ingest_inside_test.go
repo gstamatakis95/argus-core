@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/types/known/structpb"
 
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	ingestv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/ingest/v1"
@@ -622,8 +623,7 @@ func TestOnlyNamedFoldersAreRead(t *testing.T) {
 	}
 }
 
-// Tests of the IngestService handler over HTTP: upload as a client stream, parse, put, get, list, delete, the
-// list of uploads and the feed Watch reads.
+// Tests of the IngestService handler over HTTP: upload as a client stream, parse, put, get, and the feed Watch reads.
 
 // client serves the handler and returns a client of it.
 func client(t *testing.T, e *env) ingestv1connect.IngestServiceClient {
@@ -664,12 +664,9 @@ func TestHandlerUploadsAndLists(t *testing.T) {
 		t.Fatal("no upload id")
 	}
 	e.drain(t)
-	list := must(c.ListUploads(e.ctx, connect.NewRequest(&ingestv1.ListUploadsRequest{
-		Ids: []string{resp.Msg.GetUploadId()}})))
-	u := list.Msg.GetUploads()[0]
-	check(t, all(u.GetState() == "done", u.GetBy() == "George", u.GetKind() == "PDF", u.GetPages() == 1,
-		u.GetDocumentId() != "", list.Msg.GetMaxMb() == 50, u.At != nil), "upload %v", u)
-	doc := must(c.GetDocument(e.ctx, connect.NewRequest(&ingestv1.GetDocumentRequest{Id: u.GetDocumentId()})))
+	u := must(e.g.Upload(e.ctx, resp.Msg.GetUploadId()))
+	check(t, all(u.Status == "done", *u.By == "George", *u.Kind == "PDF", *u.Pages == 1), "upload %v", u)
+	doc := must(c.GetDocument(e.ctx, connect.NewRequest(&ingestv1.GetDocumentRequest{Id: *u.DocID})))
 	check(t, all(doc.Msg.GetMetadata()["date"] == "2026-11-30", doc.Msg.GetKind() == ingestv1.DocKind_DOC_KIND_PAGE,
 		len(doc.Msg.GetBlocks()) > 0, doc.Msg.GetStatus() == "chunked", doc.Msg.GetRevision() == 1),
 		"document %v", doc.Msg)
@@ -686,36 +683,35 @@ func TestHandlerUploadsAndLists(t *testing.T) {
 func TestHandlerDocuments(t *testing.T) {
 	e := open(t)
 	c := client(t, e)
-	put := must(c.PutDocument(e.ctx, connect.NewRequest(&ingestv1.PutDocumentRequest{Document: &ingestv1.Document{
-		SourceRef: "call-1", Body: "Dana: We renew in March. Mail dana@acme.com.",
-		Metadata: map[string]string{"format": "transcript_text", "date": "2026-05-01"}}})))
-	check(t, all(put.Msg.GetKind() == ingestv1.DocKind_DOC_KIND_TRANSCRIPT,
-		put.Msg.GetBlocks()[0].GetSpeaker() == "Dana",
-		put.Msg.GetMetadata()["date"] == "2026-05-01", put.Msg.GetAuthoredAt() != nil), "put %v", put.Msg)
-	given := must(c.PutDocument(e.ctx, connect.NewRequest(&ingestv1.PutDocumentRequest{Document: &ingestv1.Document{
-		SourceRef: "page-1", Title: "Plans", Kind: ingestv1.DocKind_DOC_KIND_PAGE, Body: "# Plans\nSummit.\n",
-		Blocks: []*ingestv1.Block{{Kind: "section", Start: 0, End: 16, Heading: "Plans"}}}})))
-	if given.Msg.GetBody() != "# Plans\nSummit.\n" || given.Msg.GetBlocks()[0].GetHeading() != "Plans" {
-		t.Fatalf("as given %v", given.Msg)
+	get := func(id string) *ingestv1.Document {
+		return must(c.GetDocument(e.ctx, connect.NewRequest(&ingestv1.GetDocumentRequest{Id: id}))).Msg
 	}
-	_, err := c.PutDocument(e.ctx, connect.NewRequest(&ingestv1.PutDocumentRequest{Document: &ingestv1.Document{
-		Body: "x", Metadata: map[string]string{"format": "docx"}}}))
-	if !codeIs(err, connect.CodeInvalidArgument) {
-		t.Fatalf("unknown format: %v", err)
+	put := must(c.PutDocument(e.ctx, connect.NewRequest(&ingestv1.PutDocumentRequest{Ref: "call-1",
+		Format: "transcript_text", Content: structpb.NewStringValue("Dana: We renew in March. Mail dana@acme.com."),
+		Meta: must(structpb.NewStruct(map[string]any{"date": "2026-05-01"}))})))
+	call := get(put.Msg.GetId())
+	check(t, all(put.Msg.GetRevision() == 1, call.GetKind() == ingestv1.DocKind_DOC_KIND_TRANSCRIPT,
+		call.GetBlocks()[0].GetSpeaker() == "Dana", call.GetMetadata()["date"] == "2026-05-01",
+		call.GetAuthoredAt() != nil), "put %v", call)
+	given := must(c.PutDocument(e.ctx, connect.NewRequest(&ingestv1.PutDocumentRequest{Ref: "page-1", Title: "Plans",
+		Kind: ingestv1.DocKind_DOC_KIND_PAGE, Content: structpb.NewStringValue("# Plans\nSummit.\n"),
+		Blocks: []*ingestv1.Block{{Kind: "section", Start: 0, End: 16, Heading: "Plans"}}})))
+	if page := get(given.Msg.GetId()); page.GetBody() != "# Plans\nSummit.\n" ||
+		page.GetBlocks()[0].GetHeading() != "Plans" {
+		t.Fatalf("as given %v", page)
+	}
+	for _, m := range []*ingestv1.PutDocumentRequest{{Ref: "x", Format: "docx", Content: structpb.NewStringValue("x")},
+		{Format: "text", Content: structpb.NewStringValue("x")}, {Ref: "x", Format: "text"}} {
+		if _, err := c.PutDocument(e.ctx, connect.NewRequest(m)); !codeIs(err, connect.CodeInvalidArgument) {
+			t.Fatalf("%v: %v", m, err)
+		}
 	}
 	parsed := must(c.Parse(e.ctx, connect.NewRequest(&ingestv1.ParseRequest{Filename: "deck.pptx",
 		Data: PPTX()})))
 	if parsed.Msg.GetDocument().GetTitle() != "Renewal plan" {
 		t.Fatalf("parse %v", parsed.Msg)
 	}
-	list := must(c.ListDocuments(e.ctx, connect.NewRequest(&ingestv1.ListDocumentsRequest{Query: "renew"})))
-	check(t, all(len(list.Msg.GetDocuments()) == 1, list.Msg.GetDocuments()[0].GetBody() == "",
-		list.Msg.GetPage().Total == 1), "list %v", list.Msg)
-	del := must(c.DeleteDocument(e.ctx, connect.NewRequest(&ingestv1.DeleteDocumentRequest{Id: put.Msg.GetId(),
-		Purge: true})))
-	if len(del.Msg.GetDocuments()) != 1 || del.Msg.PurgedVersions == nil {
-		t.Fatalf("delete %v", del.Msg)
-	}
+	must(e.g.DeleteDocument(e.ctx, put.Msg.GetId(), "George", "", true))
 	if _, err := c.GetDocument(e.ctx, connect.NewRequest(&ingestv1.GetDocumentRequest{Id: put.Msg.GetId()})); !codeIs(
 		err, connect.CodeNotFound) {
 		t.Fatalf("gone: %v", err)

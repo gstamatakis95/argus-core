@@ -13,9 +13,9 @@ const agent = async (base, name, args) => {
 }
 
 // ---- the queue ----
-async function queue({ page, open, unfold, settled, here, press, field, says, links, check, get }) {
+async function queue({ page, open, unfold, settled, here, press, field, says, links, check, rpc }) {
   const cards = page.locator(".next"), kinds = page.locator('.seg[aria-label="Kind"] button')
-  const listed = async q => (await get(`/ui/team/queue?limit=15&order=active&${q}`)).items
+  const listed = async q => (await rpc("TeamService/ListWork", { limit: 15, order: "active", ...q })).items
   await open("review")
   await cards.first().waitFor()
   for (const [name, kind] of [["Entities", "entity"], ["Classes", "class"], ["Properties", "property"], ["Facts", "fact"]]) {
@@ -52,17 +52,17 @@ async function queue({ page, open, unfold, settled, here, press, field, says, li
   await page.keyboard.press("j")
   await check("j goes to the next card", async () => /cur/.test(await cards.nth(1).getAttribute("class")))
   await page.keyboard.press("k")
-  let first = (await listed("kind=fact"))[0]
+  let first = (await listed({ kind: "fact" }))[0]
   await page.keyboard.press("a")
   await says("Accepted")
-  await check("a accepts the current card", async () => (await get(`/ui/facts/${first.id}`)).review === "ACCEPTED")
+  await check("a accepts the current card", async () => (await rpc("KnowledgeService/GetFact", { id: first.id })).review === "ACCEPTED")
   await page.reload()
   await cards.first().waitFor()
-  first = (await listed("kind=fact"))[0]
+  first = (await listed({ kind: "fact" }))[0]
   await settled()
   await page.keyboard.press("x")
   await says("Rejected")
-  await check("x rejects it", async () => (await get(`/ui/facts/${first.id}`)).review === "REJECTED")
+  await check("x rejects it", async () => (await rpc("KnowledgeService/GetFact", { id: first.id })).review === "REJECTED")
   await open("review?kind=entity")
   await cards.first().locator(".tag.class", { hasText: "entity" }).first().waitFor()
   await settled()
@@ -80,11 +80,11 @@ async function queue({ page, open, unfold, settled, here, press, field, says, li
 }
 
 // ---- conflicts, with questions of every kind ----
-async function conflicts({ page, open, calm, press, field, says, links, check, get, post, service }) {
-  const g = await get("/ui/graph"), account = g.classes.find(c => c.label === "account"), prop = label => g.properties.find(p => p.label === label)
+async function conflicts({ page, open, calm, press, field, says, links, check, rpc, service }) {
+  const g = await rpc("OntologyService/GetGraph"), account = g.classes.find(c => c.label === "account"), prop = label => g.properties.find(p => p.label === label)
   const twins = []
-  for (const name of ["Borealis Group", "Borealis Grup"]) twins.push(await post("/ui/entities", { class_id: account.id, name }))
-  const fact = (await get("/ui/facts?limit=1&property_id=" + prop("subscribes to").id)).items[0], entity = await get(`/ui/entities/${twins[0].id}`)
+  for (const name of ["Borealis Group", "Borealis Grup"]) twins.push(await rpc("KnowledgeService/AddEntity", { class_id: account.id, name }))
+  const fact = (await rpc("KnowledgeService/ListFacts", { limit: 1, property_id: prop("subscribes to").id })).items[0], entity = await rpc("KnowledgeService/GetEntity", { id: twins[0].id })
   // The agents ask these only when a model reads something odd, so the test puts them on the list itself.
   const asks = [
     { id: "q1", kind: "violation", fact }, { id: "q2", kind: "violation", fact }, { id: "q3", kind: "violation", fact },
@@ -92,10 +92,10 @@ async function conflicts({ page, open, calm, press, field, says, links, check, g
     { id: "q6", kind: "planned_conflict", text: "rename plan to tariff", payload: { error: "It is retired tomorrow" } }, { id: "q7", kind: "planned_conflict", text: "rename plan", payload: { error: "" } },
     { id: "q8", kind: "lock_conflict", text: "rename team to crew" }, { id: "q9", kind: "lock_conflict", text: "retire team" }, { id: "q10", kind: "violation", fact },
     { id: "q11", kind: "violation", fact }, { id: "q12", kind: "violation", fact }].map(x => ({ payload: {}, confidence: 0.5, created_at: new Date().toISOString(), ...x }))
-  const answers = [], facts = (await get("/ui/facts?limit=4&review=UNREVIEWED")).items.slice(2)
+  const answers = [], facts = (await rpc("KnowledgeService/ListFacts", { limit: 4, review: "UNREVIEWED" })).items.slice(2)
   const group = { why: "Only one value is allowed, and the sources give several", subject: facts[0].subject, property: facts[0].property, facts }
   let kept = false
-  await page.route("**/ui/team/conflicts", async route => {
+  await page.route("**/*.TeamService/ListConflicts", async route => {
     const r = await route.fetch(), d = await r.json(), left = asks.filter(a => !answers.some(x => x.id === a.id))
     d.asks = [...left, ...d.asks]
     if (!kept) d.values = [group]
@@ -103,8 +103,10 @@ async function conflicts({ page, open, calm, press, field, says, links, check, g
     d.total += left.length
     route.fulfill({ response: r, json: d })
   })
-  await page.route("**/review/items/q*/decision", route => {
-    answers.push({ id: route.request().url().split("/").at(-2), ...route.request().postDataJSON() })
+  await page.route("**/*.ReviewService/DecideItem", route => {
+    const said = route.request().postDataJSON()
+    if (!said.id.startsWith("q")) return route.continue()
+    answers.push(said)
     route.fulfill({ json: { ok: true } })
   })
   const said = async (id, action, more = () => true) => {
@@ -152,30 +154,30 @@ async function conflicts({ page, open, calm, press, field, says, links, check, g
   kept = true
   await press("Keep this one")
   await says("Kept that one and rejected the rest")
-  await check("one value is kept, the other is not", async () => (await get(`/ui/facts/${facts[0].id}`)).review === "ACCEPTED" && (await get(`/ui/facts/${facts[1].id}`)).review === "REJECTED")
+  await check("one value is kept, the other is not", async () => (await rpc("KnowledgeService/GetFact", { id: facts[0].id })).review === "ACCEPTED" && (await rpc("KnowledgeService/GetFact", { id: facts[1].id })).review === "REJECTED")
   const pair = page.locator("tr", { hasText: "Borealis Grup" })
   await pair.getByRole("button", { name: /^Merge into/ }).click()
   await says("Merged")
-  await check("the two are one", async () => (await get("/ui/entities?q=Borealis")).items.length === 1)
-  await page.unroute("**/ui/team/conflicts")
+  await check("the two are one", async () => (await rpc("KnowledgeService/ListEntities", { q: "Borealis" })).items.length === 1)
+  await page.unroute("**/*.TeamService/ListConflicts")
   // a fact from a document that never says who it is about
-  const vague = await post("/documents", { format: "text", ref: "vague-note", content: "They told us that they moved to the Summit plan." })
-  const added = await post("/ui/facts/read", { facts: [{ subject: "Quillfeather", subject_class: "account", property: "subscribes to", object: "Summit", quote: "they moved to the Summit plan", doc_id: vague.id }] })
+  const vague = await rpc("IngestService/PutDocument", { format: "text", ref: "vague-note", content: "They told us that they moved to the Summit plan." })
+  const added = await rpc("KnowledgeService/AddFacts", { facts: [{ subject: "Quillfeather", subject_class: "account", property: "subscribes to", object: "Summit", quote: "they moved to the Summit plan", doc_id: vague.id }] })
   await check("a fact about somebody the document never names waits", added.facts[0].status === "waiting", JSON.stringify(added))
   const real = page.locator(".doubt")
   await open("review?tab=conflicts")
   const unnamed = real.filter({ hasText: "The document never names Quillfeather" })
   await check("it is asked with the reason", async () => /subject in doubt/i.test(await unnamed.innerText()))
   await press("Accept", unnamed)
-  await check("a person can say that it is right", async () => (await get(`/ui/facts/${added.facts[0].fact_id}`)).review === "ACCEPTED")
+  await check("a person can say that it is right", async () => (await rpc("KnowledgeService/GetFact", { id: added.facts[0].fact_id })).review === "ACCEPTED")
   if (await real.count()) await press("Set aside", real.first())
-  await service("George").get("/ui/team/conflicts")
+  await service("George")("TeamService/ListConflicts")
 }
 
 // ---- schema changes ----
-async function schema({ page, open, press, field, says, links, check, get }) {
-  const cs = (await get("/ui/changesets")).find(c => c.kind === "discovery"), rows = page.locator("table.list tbody tr")
-  const op = async i => (await get(`/ui/changesets/${cs.id}`)).ops[i]
+async function schema({ page, open, press, field, says, links, check, rpc }) {
+  const cs = (await rpc("OntologyService/ListChanges")).items.find(c => c.kind === "discovery"), rows = page.locator("table.list tbody tr")
+  const op = async i => (await rpc("OntologyService/GetChange", { id: cs.id })).ops[i]
   await links(() => open("review?tab=schema"))
   await open("review?tab=schema")
   await page.locator(".versions button").first().click()
@@ -186,7 +188,7 @@ async function schema({ page, open, press, field, says, links, check, get }) {
   await field("New name", rows.nth(0)).fill("customer account")
   await press("Save name", rows.nth(0))
   await says("Renamed to “customer account”")
-  await check("the class has the new name", async () => (await get("/ui/graph")).classes.some(c => c.label === "customer account"))
+  await check("the class has the new name", async () => (await rpc("OntologyService/GetGraph")).classes.some(c => c.label === "customer account"))
   await press("Accept", rows.nth(1))
   await says("Accepted")
   await check("one change is accepted", async () => (await op(1)).status === "accepted")
@@ -196,15 +198,15 @@ async function schema({ page, open, press, field, says, links, check, get }) {
   await check("one is rejected", async () => (await op(last)).status === "rejected")
   await press(/^Accept the remaining \d+/)
   await says("Accepted the remaining")
-  await check("nothing is left to decide", async () => (await get(`/ui/changesets/${cs.id}`)).ops.every(o => o.status !== "applied") && !await page.getByRole("button", { name: /^Accept the remaining/ }).count())
+  await check("nothing is left to decide", async () => (await rpc("OntologyService/GetChange", { id: cs.id })).ops.every(o => o.status !== "applied") && !await page.getByRole("button", { name: /^Accept the remaining/ }).count())
 }
 
 // ---- suggestions, decided with keys ----
-async function suggestions({ page, base, open, calm, press, says, links, check, get }) {
-  const facts = (await get("/ui/facts?limit=60&review=UNREVIEWED")).items.filter(f => f.object)
+async function suggestions({ page, base, open, calm, press, says, links, check, rpc }) {
+  const facts = (await rpc("KnowledgeService/ListFacts", { limit: 60, review: "UNREVIEWED" })).items.filter(f => f.object)
   const sent = []
   for (const f of facts.slice(0, 23)) sent.push(await agent(base, "report_wrong_answer", { fact_id: f.id, agent: "Test agent", why: "It is not so." }))
-  const account = (await get("/ui/entities?limit=1&class_id=" + (await get("/ui/graph")).classes.find(c => c.label === "account").id)).items[0]
+  const account = (await rpc("KnowledgeService/ListEntities", { limit: 1, class_id: (await rpc("OntologyService/GetGraph")).classes.find(c => c.label === "account").id })).items[0]
   await agent(base, "suggest_fact", { subject: account.id, property: "seat count", object: "7070707", agent: "Test agent", why: "Told on the phone." })
   await check("the agent is told to wait", sent.every(s => s.status === "waiting"), JSON.stringify(sent[0]))
   const cards = page.locator(".sg")
@@ -228,12 +230,12 @@ async function suggestions({ page, base, open, calm, press, says, links, check, 
   const id = await page.locator(".sg.cur").getAttribute("data-id")
   await page.keyboard.press("x")
   await says("Rejected. No fact was changed.")
-  await check("x rejects it", async () => (await get("/review/suggestions?state=rejected")).items.some(s => s.id === id))
+  await check("x rejects it", async () => (await rpc("ReviewService/ListSuggestions", { state: "rejected" })).items.some(s => s.id === id))
   await check("the rejected one leaves the list", async () => await page.locator(`.sg[data-id="${id}"]`).count() === 0)
   const next = await page.locator(".sg.cur").getAttribute("data-id")
   await page.keyboard.press("a")
   await says("Accepted")
-  await check("a accepts it", async () => (await get("/review/suggestions?state=accepted")).items.some(s => s.id === next))
+  await check("a accepts it", async () => (await rpc("ReviewService/ListSuggestions", { state: "accepted" })).items.some(s => s.id === next))
   const value = cards.filter({ hasText: "7070707" })
   await turnTo(value)
   await press("Accept", value)
@@ -256,12 +258,12 @@ async function suggestions({ page, base, open, calm, press, says, links, check, 
 }
 
 // ---- proposals: every kind of change in one, votes, and every way it can end ----
-async function proposals({ page, open, here, press, field, link, says, links, check, get, post, service }) {
+async function proposals({ page, open, here, press, field, link, says, links, check, rpc, service }) {
   const change = page.locator(".editor .cols"), choose = (label, value) => field(label, change).selectOption(value)
   const kind = label => field("Change", change).selectOption({ label }), add = () => press("Add this change")
   const lines = page.locator(".row.line")
   // Two classes that nothing uses, for only such a class can go.
-  await post("/ontology/ops", { reviewer: "Maria Keller", rationale: "", ops: ["spare part", "loose end"].map((label, i) => ({ op: "add_class", id: `cls_spare${i}`, label, definition: "", parent: null, aliases: [] })) })
+  await rpc("OntologyService/EditOntology", { ops: ["spare part", "loose end"].map((label, i) => ({ op: "add_class", id: `cls_spare${i}`, label, definition: "", parent: null, aliases: [] })) })
   await open("proposals/new")
   await page.reload()
   await add()
@@ -279,7 +281,7 @@ async function proposals({ page, open, here, press, field, link, says, links, ch
   await added("a definition")
   await kind("Move a class under another")
   await choose("Which one", { label: "region" })
-  await choose("Under", { label: "feature" }).catch(async () => change.locator("select").nth(2).selectOption((await get("/ui/graph")).classes.find(c => c.label === "feature").id))
+  await choose("Under", { label: "feature" }).catch(async () => change.locator("select").nth(2).selectOption((await rpc("OntologyService/GetGraph")).classes.find(c => c.label === "feature").id))
   await add()
   await added("a move")
   await kind("Merge one into another")
@@ -299,7 +301,7 @@ async function proposals({ page, open, here, press, field, link, says, links, ch
   await added("a class")
   await kind("Add a property")
   await field("Name", change).fill("amount")
-  await change.locator("select").nth(1).selectOption((await get("/ui/graph")).classes.find(c => c.label === "plan").id)
+  await change.locator("select").nth(1).selectOption((await rpc("OntologyService/GetGraph")).classes.find(c => c.label === "plan").id)
   await field("Points to or holds", change).selectOption("money")
   await field("Definition").fill("How much it is")
   await add()
@@ -315,7 +317,7 @@ async function proposals({ page, open, here, press, field, link, says, links, ch
   await press("Propose")
   await says("Proposed.")
   await check("the proposal opens", async () => /proposals\/\w+_/.test(here()) && await page.getByText("A clean start").first().isVisible())
-  const id = here().split("/")[2].split("?")[0], at = async () => get(`/ui/team/proposals/${id}`)
+  const id = here().split("/")[2].split("?")[0], at = async () => rpc("TeamService/GetProposal", { id })
   await press("In favour")
   await says("Noted")
   await check("a vote counts", async () => (await at()).votes.length === 1)
@@ -328,13 +330,13 @@ async function proposals({ page, open, here, press, field, link, says, links, ch
   await field("Decision note (optional)").fill("Agreed on Monday")
   await press("Apply to the ontology")
   await says("Applied. The ontology is now version")
-  const graph = await get("/ui/graph")
+  const graph = await rpc("OntologyService/GetGraph")
   await check("all of it is in the ontology", ["crew", "invoice", "tariff"].every(l => graph.classes.some(c => c.label === l && c.status === "accepted")) && graph.properties.some(p => p.label === "amount" && p.range === "money") && graph.classes.find(c => c.label === "region").definition === "A part of the world")
   await check("the note is on record", () => page.getByText("Agreed on Monday").isVisible())
   await links(() => open(`proposals/${id}`))
 
   const target = "cls_spare1"
-  const make = title => service("Maria Keller").post("/ui/team/proposals", { title, rationale: "", ops: [{ op: "deprecate", target }] })
+  const make = title => service("Maria Keller")("TeamService/Propose", { title, ops: [{ op: "deprecate", target }] })
   const one = await make("Not this one"), two = await make("Not mine any more")
   // The preview comes after the page, and what it would retire is a link.
   await links(async () => {
@@ -347,7 +349,7 @@ async function proposals({ page, open, here, press, field, link, says, links, ch
   await open(`proposals/${two.id}`)
   await press("Withdraw")
   await press("Cancel", page.locator(".modal"))
-  await check("Cancel keeps it open", async () => (await get(`/ui/team/proposals/${two.id}`)).status === "open")
+  await check("Cancel keeps it open", async () => (await rpc("TeamService/GetProposal", { id: two.id })).status === "open")
   await press("Withdraw")
   await press("Withdraw it", page.locator(".modal"))
   await says("Withdrawn")
@@ -367,30 +369,30 @@ async function proposals({ page, open, here, press, field, link, says, links, ch
 }
 
 // ---- inbox and discussions ----
-async function inbox({ page, open, press, field, links, check, get, service }) {
-  const george = service("George"), account = (await get("/ui/graph")).classes.find(c => c.status === "accepted" && c.instances)
-  const talk = body => george.post("/ui/team/comments", { target_kind: "class", target_id: account.id, body, thread_id: null })
+async function inbox({ page, open, press, field, links, check, rpc, service }) {
+  const george = service("George"), account = (await rpc("OntologyService/GetGraph")).classes.find(c => c.status === "accepted" && c.instances)
+  const talk = body => george("TeamService/AddComment", { target_kind: "class", target_id: account.id, body })
   await talk("What do you think, @[Maria Keller]?")
   const done = await talk("Settled, @[Maria Keller].")
-  await george.post(`/ui/team/comments/${done.id || done.thread_id}/resolve`, { resolved: true })
+  await george("TeamService/ResolveThread", { id: done.id || done.thread_id, resolved: true })
   await links(() => open("inbox"))
   await open("inbox")
-  const unread = page.locator(".notes a.unread"), n = (await get("/ui/team/inbox")).unread
+  const unread = page.locator(".notes a.unread"), n = (await rpc("TeamService/GetInbox")).unread
   if (n) await unread.first().click()
-  await check("opening a notice marks it as read", async () => (await get("/ui/team/inbox")).unread < Math.max(n, 1))
+  await check("opening a notice marks it as read", async () => (await rpc("TeamService/GetInbox")).unread < Math.max(n, 1))
   await talk("And this, @[Maria Keller]?")
   await open("inbox")
   await press("Mark all read")
-  await check("all are read", async () => (await get("/ui/team/inbox")).unread === 0 && !await unread.count())
+  await check("all are read", async () => (await rpc("TeamService/GetInbox")).unread === 0 && !await unread.count())
 
   await open("discussions")
-  const rows = page.locator("table.list tbody tr"), counts = (await get("/ui/team/discussions?state=open")).counts
+  const rows = page.locator("table.list tbody tr"), counts = (await rpc("TeamService/ListDiscussions", { state: "open" })).counts
   await page.locator(".seg button", { hasText: "Resolved" }).click()
   await check("what is resolved", async () => await rows.count() === counts.resolved)
   await page.locator(".seg button", { hasText: "All" }).click()
   await check("open and resolved", async () => await rows.count() === counts.resolved + counts.open)
   await field("Only ones I am in").check()
-  await check("only mine", async () => await rows.count() === (await get("/ui/team/discussions?state=all&who_=me")).items.length)
+  await check("only mine", async () => await rows.count() === (await rpc("TeamService/ListDiscussions", { state: "all", who: "me" })).items.length)
   await rows.locator("a.name").first().click()
   await check("a discussion opens beside what it is about", () => page.locator(".talk-drawer").isVisible())
 }

@@ -9,7 +9,7 @@ const fs = require("fs")
 
 const base = process.argv[2] || "http://127.0.0.1:8765"
 const shots = process.argv[3]
-const get = async p => (await fetch(base + p)).json()
+const rpc = require("./lib/calls.js")(base, at => at)
 let failed = 0
 const check = (name, ok, detail = "") => {
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : " " + detail}`)
@@ -48,10 +48,10 @@ async function main() {
   }
 
   // the account with the busiest timeline
-  const ents = (await get("/ui/entities?class_id=Account&limit=50")).items
+  const ents = (await rpc("KnowledgeService/ListEntities", { class_id: "Account", limit: 50 })).items
   let best = null, bestN = 0
   for (const e of ents) {
-    const t = await get(`/temporal/timeline/${e.id}`)
+    const t = await rpc("HistoryService/GetTimeline", { entity_id: e.id })
     const n = t.lanes.reduce((a, l) => a + l.bars.length, 0)
     if (n > bestN) {
       bestN = n
@@ -84,10 +84,10 @@ async function main() {
   await page.keyboard.press("Escape")
 
   // the changelog of a value that changed several times, from the list of facts and on its own page
-  const facts = (await get("/ui/facts?limit=200")).items.filter(f => f.property.cardinality === "one")
+  const facts = (await rpc("KnowledgeService/ListFacts", { limit: 200 })).items.filter(f => f.property.cardinality === "one")
   let changed = null, most = 0
   for (const f of facts) {
-    const n = new Set((await get(`/temporal/plane/${f.subject.id}/${f.property.id}`)).rects.map(r => r.id)).size
+    const n = new Set((await rpc("HistoryService/GetPlane", { entity_id: f.subject.id, property_id: f.property.id })).rects.map(r => r.id)).size
     if (n > most) {
       most = n
       changed = f
@@ -138,10 +138,10 @@ async function main() {
   check("banner says editing is off", /Editing is off/.test(await page.textContent(".timebanner")))
   await snap("temporal-timebar")
   await page.click("h1")
-  const then = await get(`/temporal/snapshot/assertions?valid_at=2026-04-15&limit=1`), now = await get(`/temporal/snapshot/assertions?limit=1`)
+  const then = await rpc("HistoryService/GetSnapshot", { kind: "assertions", limit: 1 }, { "x-valid-at": "2026-04-15" }), now = await rpc("HistoryService/GetSnapshot", { kind: "assertions", limit: 1 })
   check("snapshot on an earlier day differs from today", then.total !== now.total, `${then.total} vs ${now.total}`)
-  const w = await fetch(`${base}/ui/entities?valid_at=2026-04-15`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })
-  check("writes are refused at another time", w.status === 409, String(w.status))
+  const w = await rpc("KnowledgeService/AddEntity", {}, { "x-valid-at": "2026-04-15" }).catch(e => e)
+  check("writes are refused at another time", w.status === 400 && /read-only/.test(w.message), String(w))
   await page.goto(`${base}/#/graph?focus=${best.id}`)
   await page.waitForTimeout(1800)
   check("graph keeps the banner", !!(await page.$(".timebanner")))

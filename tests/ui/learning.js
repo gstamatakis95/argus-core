@@ -11,8 +11,8 @@ const fs = require("fs")
 
 const base = process.argv[2] || "http://127.0.0.1:8767"
 const shots = process.argv[3]
-const as = name => ({ "x-argus-actor": encodeURIComponent(name), "content-type": "application/json", "x-onto-sync": "now" })
-const get = async (p, who = "George") => (await fetch(base + p, { headers: as(who) })).json()
+const as = name => ({ "x-argus-actor": encodeURIComponent(name), "content-type": "application/json" })
+const rpc = require("./lib/calls.js")(base, (who = "George") => as(who))
 let failed = 0
 const check = (name, ok, detail = "") => {
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : " " + detail}`)
@@ -43,7 +43,7 @@ async function main() {
   await page.evaluate(() => localStorage.setItem("reviewer", "George"))
 
   // ---- the Trust screen opens with the history the demo team left ----
-  const d0 = await get("/ui/learn")
+  const d0 = await rpc("ReviewService/GetLearning")
   check("the demo has a review history", d0.labels >= 10 && d0.trend.length === d0.labels, JSON.stringify([d0.labels, d0.trend.length]))
   await open("trust")
   check("Trust is a tab of Quality", await page.locator(".tabs a", { hasText: "Trust" }).count() === 1)
@@ -73,7 +73,7 @@ async function main() {
 
   // ---- the queue: learned scores, reasons, the strip ----
   await open("review")
-  const q0 = await get("/ui/team/queue?kind=fact&limit=200")
+  const q0 = await rpc("TeamService/ListWork", { kind: "fact", limit: 200 })
   check("the queue says it is learning, and from how many verdicts", (await page.locator(".lstrip").textContent()).includes(`Learning from ${d0.labels} verdicts`))
   await page.locator(".toolbar .seg button", { hasText: "Facts" }).click()
   await settle()
@@ -90,15 +90,15 @@ async function main() {
   // the last fact of a rejected wording is left for the button that rejects the rest
   const twin = lowered && q0.items.some(i => i.id !== lowered.id && i.fact.property.id === lowered.fact.property.id)
   const target = twin ? lowered : q0.items.find(i => i.id !== lowered?.id)
-  const before = await get("/ui/learn")
+  const before = await rpc("ReviewService/GetLearning")
   const sameKind = q0.items.filter(i => i.id !== target.id && i.fact.property.id === target.fact.property.id)
   const tcard = page.locator(".panel.next", { has: page.locator(`a[href*="${target.fact.subject.id}"]`) }).filter({ hasText: target.fact.property.label }).first()
   await tcard.locator("button", { hasText: /^Reject$/ }).first().click()
   await settle(1500)
-  const after = await get("/ui/learn")
+  const after = await rpc("ReviewService/GetLearning")
   check("the verdict was taken in", after.labels === before.labels + 1 && after.wrong === before.wrong + 1, JSON.stringify([before.labels, after.labels]))
   check("the queue strip counts it", (await page.locator(".lstrip").textContent()).includes(`Learning from ${after.labels} verdicts`), await page.locator(".lstrip").textContent())
-  const q1 = await get("/ui/team/queue?kind=fact&limit=200")
+  const q1 = await rpc("TeamService/ListWork", { kind: "fact", limit: 200 })
   check("the rejected fact left the queue, the rest is still there", !q1.items.some(i => i.id === target.id) && q1.total === q0.total - 1)
   if (sameKind.length) {
     const now = q1.items.find(i => i.id === sameKind[0].id)
@@ -110,7 +110,7 @@ async function main() {
   await page.locator(".more summary", { hasText: "How this order works" }).click()
   await page.locator(".lstrip .seg button", { hasText: "Fixed" }).click()
   await settle()
-  const classic = await get("/ui/team/queue?kind=fact&limit=200&order=classic")
+  const classic = await rpc("TeamService/ListWork", { kind: "fact", limit: 200, order: "classic" })
   check("Fixed shows the old formula", (await page.locator(".lstrip").textContent()).includes("Fixed order") && await page.locator(".lchip").count() === 0 &&
     (await page.locator(".panel.next .score b").first().textContent()) === String(classic.items[0].score))
   await snap("04-queue-fixed")
@@ -121,21 +121,20 @@ async function main() {
   // ---- act on a pattern from the Trust screen ----
   // the demo rejects facts at random, so there may be too few verdicts for a pattern
   const ready = d => d.patterns.find(p => p.unchecked > 0 && p.wrong >= 3 && p.kept === 0 && p.after < 0.35)
-  const reject = id => fetch(`${base}/review/tags/bulk`, { method: "POST", headers: { "content-type": "application/json" },
-    body: JSON.stringify({ items: [{ kind: "fact", id, review: "REJECTED", reviewer: "George" }] }) })
+  const reject = id => rpc("ReviewService/TagMany", { items: [{ kind: "fact", id, review: "REJECTED" }] })
   for (const i of sameKind.slice(0, -1)) {
-    if (ready(await get("/ui/learn"))) break
+    if (ready(await rpc("ReviewService/GetLearning"))) break
     await reject(i.id)
   }
   await open("trust")
   check("the latest verdict is shown with what it moved", (await page.locator(".lastv").textContent()).includes("Rejected"))
   await snap("05-latest-verdict")
-  const d1 = await get("/ui/learn")
+  const d1 = await rpc("ReviewService/GetLearning")
   const bulk = ready(d1)
   check("a pattern has unchecked facts left", !!bulk, JSON.stringify(d1.patterns.map(p => [p.property, p.kept, p.wrong, p.unchecked, p.after])))
   await page.locator(".learn button.danger", { hasText: `Reject the remaining ${bulk.unchecked}` }).first().click()
   await settle(1800)
-  const d2 = await get("/ui/learn")
+  const d2 = await rpc("ReviewService/GetLearning")
   check("rejecting the rest of a pattern in one step", d2.labels === d1.labels + bulk.unchecked && d2.unchecked === d1.unchecked - bulk.unchecked, JSON.stringify([d1.labels, d2.labels, bulk.unchecked]))
   await snap("06-after-bulk")
   const look = page.locator(".learn a.btn", { hasText: "Look at them" })

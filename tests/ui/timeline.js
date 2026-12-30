@@ -9,7 +9,7 @@ const fs = require("fs")
 
 const base = process.argv[2] || "http://127.0.0.1:8765"
 const shots = process.argv[3]
-const get = async p => (await fetch(base + p)).json()
+const rpc = require("./lib/calls.js")(base, at => at)
 let failed = 0
 const check = (name, ok, detail = "") => {
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : " " + detail}`)
@@ -37,7 +37,7 @@ async function main() {
     await page.waitForTimeout(350)
   }
 
-  const film = await get("/temporal/film")
+  const film = await rpc("HistoryService/GetFilm")
   const n = film.steps.length
   check("the film has entities, facts with versions, and steps", film.nodes.length > 5 && film.facts.length > 10 && n > 5 && film.facts.every(f => f.versions.length), `${film.nodes.length}/${film.facts.length}/${n}`)
   check("steps are in order and each changed something", film.steps.every((s, i) => (!i || film.steps[i - 1].at <= s.at) && Object.keys(s.tally).length))
@@ -58,7 +58,7 @@ async function main() {
       const T = window.__timeline, m = T.prepare(f)
       return T.edgesAt(m, T.dms(day), t)
     }, [film, day, t])
-    const srv = await get(`/ui/instances/graph?limit=800&valid_at=${day}${t ? "&tx_at=" + encodeURIComponent(t) : ""}`)
+    const srv = await rpc("KnowledgeService/GetGraph", { limit: 800 }, { "x-valid-at": day, ...t && { "x-tx-at": t } })
     const theirs = srv.edges.filter(e => e.stance === "asserted").map(e => e.id).sort()
     total++
     if (JSON.stringify(mine) === JSON.stringify(theirs)) same++
@@ -67,7 +67,7 @@ async function main() {
   check(`the graph at a point matches the service's time-travel read (${total} points)`, same === total, worst)
 
   const now = await drawn()
-  check("the canvas draws the links that hold today", now.edges.length > 5 && now.edges.length === (await get("/ui/instances/graph?limit=800")).edges.filter(e => e.stance === "asserted").length, String(now.edges.length))
+  check("the canvas draws the links that hold today", now.edges.length > 5 && now.edges.length === (await rpc("KnowledgeService/GetGraph", { limit: 800 })).edges.filter(e => e.stance === "asserted").length, String(now.edges.length))
   await snap("timeline-now")
 
   // step back through what we knew
@@ -153,7 +153,7 @@ async function main() {
   await page.click("text=Focus the timeline on it")
   await page.waitForSelector(".page-head .chip")
   await page.waitForTimeout(900)
-  const own = await get(`/temporal/film?focus=${busy.id}`)
+  const own = await rpc("HistoryService/GetFilm", { focus: busy.id })
   check("focusing follows one entity: its own steps and its story on top", (await page.$$eval(".tl-track.tx .mark", e => e.length)) === own.steps.length && own.steps.length < n && (await page.textContent(".tl-story h2")) === busy.name)
   await page.focus(".tl-track.tx .handle")
   await press("ArrowLeft", Math.max(1, Math.floor(own.steps.length / 3)))
@@ -220,7 +220,7 @@ async function main() {
     const steps = Array.from({ length: 240 }, (_, i) => ({ at: iso(400 + (i + 1) * 91), from: iso(400 + i * 91), kind: "source", by: null, label: "Read source " + i, sources: [], n_sources: 1, tally: { learned: 3 }, why: [], folded: 1 }))
     return { focus: null, nodes, facts, steps, pairs: [], valid: { min: day(0), max: day(800) }, now: new Date().toISOString(), total: { entities: 400, versions: 18000 }, truncated: false, log_cut: false }
   })()
-  await page.route("**/temporal/film**", r => r.fulfill({ json: big }))
+  await page.route("**/*.HistoryService/GetFilm", r => r.fulfill({ json: big }))
   await page.goto(`${base}/#/timeline?big=1`)
   await page.waitForSelector(".tl-stage canvas")
   await page.waitForTimeout(2500)
@@ -235,7 +235,7 @@ async function main() {
     return (performance.now() - t0) / 20
   })
   check(`a slice of 400 entities and 18,000 versions scrubs smoothly (${ms.toFixed(0)} ms a step)`, ms < 120, `${ms.toFixed(0)} ms`)
-  await page.unroute("**/temporal/film**")
+  await page.unroute("**/*.HistoryService/GetFilm")
 
   check("no script errors and no failed requests", !errors.length && !bad.length, [...errors, ...bad].slice(0, 3).join(" | "))
   await browser.close()

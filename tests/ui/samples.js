@@ -15,7 +15,8 @@ const check = (name, ok, detail = "") => {
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : " " + detail}`)
   if (!ok) failed++
 }
-const get = async (p, ns = "default") => (await fetch(base + p, { headers: { cookie: `argus_ns=${ns}` } })).json()
+const rpc = require("./lib/calls.js")(base, (ns = "default") => ({ cookie: `argus_ns=${ns}`, "argus-namespace": ns }))
+const spaces = () => rpc("NamespacesService/List")
 
 async function main() {
   const browser = await chromium.launch()
@@ -42,7 +43,7 @@ async function main() {
   const here = async () => decodeURIComponent((await context.cookies()).find(c => c.name === "argus_ns").value)
 
   // ---- a new user finds a sample beside an empty workspace ----
-  const before = await get("/ui/summary")
+  const before = await rpc("WorkbenchService/GetOverview")
   await page.goto(`${base}/#/overview`)
   await id("sample-card").waitFor()
   check("an empty workspace offers a sample", /Artemis program/.test(await text("sample-card")))
@@ -81,7 +82,7 @@ async function main() {
   }
   const pictures = ["Ask what is true now", "Ask what was known back then", "Find everything of a kind", "Settle a disagreement",
     "Join two names of one person", "Go back in time", "See what changed", "Test the answers"]
-  const tour = (await get("/ui/samples", ns)).current.tour
+  const tour = (await rpc("NamespacesService/ListSamples", {}, ns)).current.tour
   check("every stop is expected to show something", tour.length > 0 && tour.every(s => shows[s.title]) && Object.keys(shows).length === tour.length)
   for (const [i, stop] of tour.entries()) {
     check(`stop ${i + 1} is ${stop.title}`, (await title(stop.title)) === stop.title)
@@ -136,12 +137,12 @@ async function main() {
   await snap("11-delete")
   await id("sample-delete-yes").click()
   await page.waitForFunction(() => /argus_ns=default/.test(document.cookie) && !document.querySelector('[data-testid="tour"]') && document.querySelector(".page-title h1"))
-  const left = await get("/ui/namespaces")
+  const left = await spaces()
   check("the sample is gone from the list", !left.namespaces.some(n => n.name === ns))
-  check("nothing of it is left", (await get("/ui/summary", ns)).counts.documents === 0)
-  const after = await get("/ui/summary")
+  check("nothing of it is left", (await rpc("WorkbenchService/GetOverview", {}, ns)).counts.documents === 0)
+  const after = await rpc("WorkbenchService/GetOverview")
   check("the other data is untouched", JSON.stringify(after.counts) === JSON.stringify(before.counts))
-  check("its answer tests are gone too", !((await (await fetch(`${base}/argus.answertests.v1.AnswerTestsService/ListDatasets`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })).json()).datasets || []).length)
+  check("its answer tests are gone too", !((await rpc("AnswerTestsService/ListDatasets")).datasets || []).length)
 
   // ---- loading it again ----
   await context.addCookies([{ name: "argus_ns", value: "fresh", url: base }])

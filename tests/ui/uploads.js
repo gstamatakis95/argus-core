@@ -13,7 +13,7 @@ const path = require("path")
 const base = process.argv[2] || "http://127.0.0.1:8767"
 const shots = process.argv[3]
 const dir = path.join(__dirname, "..", "..", "data", "samples", "drop")
-const get = async p => (await fetch(base + p, { headers: { "x-onto-sync": "now" } })).json()
+const rpc = require("./lib/calls.js")(base)
 let failed = 0
 const check = (name, ok, detail = "") => {
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : " " + detail}`)
@@ -57,8 +57,8 @@ async function main() {
     return rows.length && rows.every(r => r.dataset.state !== "run")
   }, null, { timeout: 60000 })
 
-  const before = await get("/ui/summary")
-  const people = await get("/ui/team/members")
+  const before = await rpc("WorkbenchService/GetOverview")
+  const people = (await rpc("TeamService/ListMembers")).items
   const me = (people.find(m => m.role === "Steward") || people[0] || {}).name
   if (me) await page.addInitScript(n => localStorage.setItem("argus.reviewer", n), me)
   await page.goto(`${base}/#/sources`)
@@ -84,8 +84,7 @@ async function main() {
 
   // ---- progress, drawn from held-back answers so each stage can be seen ----
   let stage = "reading"
-  await page.route("**/ui/uploads?*", async route => {
-    if (route.request().method() !== "GET") return route.continue()
+  await page.route("**/*.SourcesService/ListUploads", async route => {
     const res = await route.fetch().catch(() => null)
     if (!res) return
     const body = await res.json()
@@ -106,13 +105,13 @@ async function main() {
   await snap("02-progress")
   stage = ""
   await allDone()
-  await page.unroute("**/ui/uploads?*")
+  await page.unroute("**/*.SourcesService/ListUploads")
 
   // ---- the result ----
   await settle(1800)
   const tray = await text(".tray")
   check("every file ends with what was found in it", (tray.match(/\d+ facts? about \d+ entit/g) || []).length === 3 && (await text(".tray header")).includes("3 files added"), tray.replace(/\n/g, " | "))
-  const after = await get("/ui/summary")
+  const after = await rpc("WorkbenchService/GetOverview")
   check("the new sources and their facts are in the knowledge base at once", after.counts.documents === before.counts.documents + 3 && after.counts.entities > before.counts.entities)
   const list = await text("table.list >> nth=-1")
   check("the Sources list reloads by itself and names the kind of file", list.includes("Northwind Robotics account review") && list.includes("PDF") && list.includes("Call transcript (Text)"), list.slice(0, 300))
@@ -148,7 +147,7 @@ async function main() {
   const said = await page.locator(".toasts").innerText()
   check("the summary does not count the file that was already here as new", /1 file read: \d+ facts? added\. 1 already here\. 2 could not be read/.test(said), said)
   check("the header says how many were added and how many were not", (await text(".tray header")).includes("2 files added, 2 not"))
-  const n2 = (await get("/ui/summary")).counts.documents
+  const n2 = (await rpc("WorkbenchService/GetOverview")).counts.documents
   check("only the new file became a source", n2 === before.counts.documents + 4, `${n2}`)
   await snap("05-refused-and-duplicate")
 
@@ -175,7 +174,7 @@ async function main() {
   await page.locator(".tray button:has-text('Hide')").click()
   await snap("07-spreadsheet")
   const open = async (name, query = "") => {
-    const found = (await get(`/ui/documents?q=${name}`)).items.find(d => d.title === name)
+    const found = (await rpc("SourcesService/ListSources", { q: name })).items.find(d => d.title === name)
     await page.goto(`${base}/#/sources/${found.id}${query}`)
     await page.waitForFunction(t => document.querySelector(".page-head h1")?.innerText === t && document.querySelector(".reader table"), name)
     return found.id
@@ -189,7 +188,7 @@ async function main() {
   await page.locator(".margin button:has-text('Show more facts')").click()
   await settle(200)
   check("a long sheet opens with its first rows and facts, and shows more when asked", rows0 === 201 && cards0 === 200 && await rowCount() === 401 && await cardCount() === 400, `${rows0} ${cards0} ${await rowCount()} ${await cardCount()}`)
-  const spans = (await get(`/ui/documents/${depotsId}`)).evidence
+  const spans = (await rpc("SourcesService/GetSource", { id: depotsId })).evidence
   await open("depots", `?fact=${spans[spans.length - 5].facts[0]}`)
   await page.waitForSelector(".reader mark.on")
   await settle()
@@ -201,7 +200,7 @@ async function main() {
   await page.waitForSelector(".dropzone")
 
   // ---- a reload in the middle keeps the tray honest ----
-  await page.route("**/ui/uploads?ids=*", async route => {
+  await page.route("**/*.SourcesService/ListUploads", async route => {
     const res = await route.fetch().catch(() => null)
     if (!res) return
     const body = await res.json()
@@ -211,7 +210,7 @@ async function main() {
   await page.reload()
   await page.waitForSelector(".tray .up[data-state=run]")
   check("after a reload the tray still shows what was being added", (await text(".tray")).includes("Extracting facts"))
-  await page.unroute("**/ui/uploads?ids=*")
+  await page.unroute("**/*.SourcesService/ListUploads")
   await allDone()
 
   // ---- looking at the past: nothing can be added there ----
@@ -227,10 +226,10 @@ async function main() {
   await page.waitForSelector(".dropzone")
 
   // ---- removing a source that was added by mistake ----
-  const docs = await get("/ui/documents?q=Copperfield%20Health%20onboarding")
+  const docs = await rpc("SourcesService/ListSources", { q: "Copperfield Health onboarding" })
   await page.goto(`${base}/#/sources/${docs.items[0].id}`)
   await page.waitForSelector(".reader")
-  const facts = Object.keys((await get(`/ui/documents/${docs.items[0].id}`)).facts)
+  const facts = Object.keys((await rpc("SourcesService/GetSource", { id: docs.items[0].id })).facts)
   await page.locator("button:has-text('Remove this source')").click()
   await page.waitForSelector(".modal")
   check("removing asks first and says what happens to the facts", (await text(".modal")).includes("Facts that rest only on it are retracted"))
@@ -238,8 +237,8 @@ async function main() {
   await page.locator(".modal button:has-text('Remove the source')").click()
   await page.waitForFunction(() => location.hash.startsWith("#/sources") && !location.hash.includes("doc_"))
   await settle(800)
-  const gone = await get("/ui/documents?q=Copperfield%20Health%20onboarding")
-  const left = await Promise.all(facts.slice(0, 5).map(f => get(`/ui/facts/${f}`)))
+  const gone = await rpc("SourcesService/ListSources", { q: "Copperfield Health onboarding" })
+  const left = await Promise.all(facts.slice(0, 5).map(f => rpc("KnowledgeService/GetFact", { id: f })))
   check("the source is gone and facts that had no other source are retracted", gone.total === 0 && facts.length > 0 && left.some(f => f.state === "retracted" || f.status === "retracted" || f.detail), JSON.stringify(left[0]).slice(0, 200))
 
   // ---- narrow screen ----

@@ -43,7 +43,7 @@
 <h2 id="how-a-right-is-decided">How a right is decided</h2>
 <picture><source media="(max-width: 1199px)" srcset="../diagrams/access-check-phone.svg">
 <img src="../diagrams/access-check.svg" alt="A call says who it is from. Their roles and those of their teams decide. No role with the right means that the call is refused"></picture>
-<p>Every way in asks the same question: the workbench, REST, the contracts and the agent tools at <code>/mcp</code>. A request that stays open is asked about again every 30 seconds, so somebody who loses a right is out within that time.</p>
+<p>Every way in asks the same question: the workbench, files, calls and the agent tools at <code>/mcp</code>. A request that stays open is asked about again every 30 seconds, so somebody who loses a right is out within that time.</p>
 <p>A request works in the workspace of its token. It may name one in the <code>Argus-Tenant</code> header, and a token for another workspace is refused.</p>
 <p>Roles add up. Nothing takes a right away again, so somebody who may read everywhere and edit in one namespace does exactly that. <code>Effective</code> lists what somebody may do and which role gives it to them.</p>
 

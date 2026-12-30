@@ -1,7 +1,7 @@
 // The changelog of a fact: what changed about it, when, who did it and why, newest first. It is read from the plane of
 // its property, which has every version of every value. A new value is a new fact, so a list of the versions of one fact
 // alone would miss what came before it.
-import { doer, html, useState, api, useData, href, timeView, Modal, Loading, Quote, act, reviewer, plural, factHref } from "./ui.js"
+import { doer, html, useState, useData, href, timeView, Modal, Loading, Quote, act, plural, factHref, knowledgeCall, historyCall } from "./ui.js"
 
 export const ms = v => (v ? new Date(v.length === 10 ? v + "T00:00:00Z" : v).getTime() : null)
 export const day = v => (v ? new Date(ms(v)).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "")
@@ -131,8 +131,8 @@ function Entry({ e }) {
 
 const STEP = 30
 async function load(id) {
-  const h = await api(`/temporal/history/fact/${id}`), last = h.versions[h.versions.length - 1]
-  const plane = await api(`/temporal/plane/${last.fact.subject_id}/${last.fact.property_id}`)
+  const h = await historyCall("ListVersions", { kind: "fact", id }), last = h.versions[h.versions.length - 1]
+  const plane = await historyCall("GetPlane", { entity_id: last.fact.subject_id, property_id: last.fact.property_id })
   return { last, plane, list: changes(plane) }
 }
 
@@ -166,7 +166,7 @@ export function FactHistory({ id, onClose }) {
       const last = d.last
       const save = e => {
         e.preventDefault()
-        act(() => api(`/temporal/facts/${id}/validity`, { method: "POST", body: { valid_from: edit.f || null, valid_to: edit.t || null, reviewer: reviewer(), reason: "set in the workbench" } }), "Saved when this fact was true. It is locked now.").then(r => r && setEdit(null))
+        act(() => knowledgeCall("SetFactValidity", { id, valid_from: edit.f, valid_to: edit.t, reason: "set in the workbench" }), "Saved when this fact was true. It is locked now.").then(r => r && setEdit(null))
       }
       return html`<p class="dim mt1 mb3">${last.label}</p>
       <${Log} id=${id} d=${d}/>

@@ -17,8 +17,7 @@ const alert = n => ({ id: `ALR-${1200 + n}`, title: RULES[n % 3], detected_at: `
 const invoice = n => ({ invoice_no: `INV-${300 + n}`, customer: { name: ["Juniper Foods", "Alder Bank"][n % 2], country: "GR" }, currency: "EUR", total: 120 + n * 40, due: `2027-01-${10 + n}`, paid: n % 2 === 0 })
 const ROW = ".rec-table tbody tr"
 
-person(async ({ page, here, open, check, snap, press, button, link, field, says, leads, links, calm, reloaded, arrives, pretend, get, post }) => {
-  const rpc = (method, body) => post(`/argus.records.v1.RecordsService/${method}`, body)
+person(async ({ page, here, open, check, snap, press, button, link, field, says, leads, links, calm, reloaded, arrives, pretend, rpc }) => {
   const total = async n => (await page.locator(".toolbar b", { hasText: /records?$/ }).innerText()) === `${n} record${n === 1 ? "" : "s"}`
   const add = async (name, objects) => {
     await page.locator("[data-testid=file-input]").first().setInputFiles({ name, mimeType: "application/json", buffer: Buffer.from(objects.map(o => JSON.stringify(o)).join("\n")) })
@@ -45,7 +44,7 @@ person(async ({ page, here, open, check, snap, press, button, link, field, says,
   await leads("the tray", link("Open", page.locator(".tray .up").first()), /^#\/records/)
   await leads("a file added lately", link("alerts-2026-12.jsonl", page.locator(".recent-uploads")), /^#\/records/)
   for (let i = 0; i < 60; i++) {
-    const d = await rpc("ListKinds")
+    const d = await rpc("RecordsService/ListKinds")
     if (d.records === 32 && d.kinds?.length === 2 && d.kinds.every(k => !k.waiting)) break
     await page.waitForTimeout(500)
   }
@@ -74,7 +73,7 @@ person(async ({ page, here, open, check, snap, press, button, link, field, says,
   await filter("colour", "is", "nothing")
   await check("nothing passes", () => page.getByText("No record passes these filters").isVisible())
   await open("records")
-  const alerts = (await rpc("ListKinds")).kinds.find(k => k.name === "Alert")
+  const alerts = (await rpc("RecordsService/ListKinds")).kinds.find(k => k.name === "Alert")
   await field("Kind").selectOption(alerts.id)
   await check("one kind", async () => here().includes(alerts.id) && await total(24))
   await check("its columns are what goes to the graph", () => page.locator(".rec-table th", { hasText: "host.name" }).isVisible())
@@ -117,7 +116,7 @@ person(async ({ page, here, open, check, snap, press, button, link, field, says,
   await leads("the source", link("See its fields"), /^#\/records\/doc_/)
 
   // ---- a kind ----
-  const facts = async () => (await get("/ui/facts?limit=1&state=all")).total
+  const facts = async () => (await rpc("KnowledgeService/ListFacts", { limit: 1, state: "all" })).total
   await open(`records/${alerts.id}`)
   await check("it says who proposed it", () => page.getByText("24 records. Proposed by argus.").isVisible())
   await check("a host is a thing", async () => await field("Where host.name goes").inputValue() === "thing" && await field("What host.name is called").inputValue() === "Host")
@@ -136,12 +135,12 @@ person(async ({ page, here, open, check, snap, press, button, link, field, says,
   await press("Save the kind")
   await says("Saved")
   await check("the kind has its new name", () => shown(page.locator("h1", { hasText: "Security alert" })))
-  await check("the records follow", async () => (await get("/ui/entities?q=ALR-1205")).items.some(e => e.name === "ALR-1205" && e.status === "active"))
+  await check("the records follow", async () => (await rpc("KnowledgeService/ListEntities", { q: "ALR-1205" })).items.some(e => e.name === "ALR-1205" && e.status === "active"))
   await check("it says who changed it", () => shown(page.getByText("Changed by Maria Keller")))
   await page.locator(".toast button", { hasText: "Undo" }).last().click()
   await says("Undone")
   await check("the old name is back", () => shown(page.locator("h1", { hasText: /^Alert$/ })))
-  await check("and so are its facts", async () => await facts() >= before && !(await get("/ui/entities?q=ALR-1205")).items.some(e => e.name === "ALR-1205" && e.status === "active"))
+  await check("and so are its facts", async () => await facts() >= before && !(await rpc("KnowledgeService/ListEntities", { q: "ALR-1205" })).items.some(e => e.name === "ALR-1205" && e.status === "active"))
   await field("Find a field").fill("sensor")
   await page.keyboard.press("Enter")
   await check("a field is found by its name", async () => await page.locator(".rec-map tbody tr").count() === 2)
@@ -150,8 +149,8 @@ person(async ({ page, here, open, check, snap, press, button, link, field, says,
   await check("all fields are back", async () => await page.locator(".rec-map tbody tr").count() > 10)
   await page.locator("[name=name]").fill("Alarm")
   await field("Where sensor.build goes").selectOption("fact")
-  const seen = (await rpc("ListKinds")).kinds.find(k => k.id === alerts.id)
-  await rpc("SetKind", { kind: { ...seen, rules: seen.rules.map(r => r.field === "severity" ? { ...r, name: "urgency" } : r) }, author: { kind: "AUTHOR_KIND_HUMAN", id: "Priya Nair" } })
+  const seen = (await rpc("RecordsService/ListKinds")).kinds.find(k => k.id === alerts.id)
+  await rpc("RecordsService/SetKind", { kind: { ...seen, rules: seen.rules.map(r => r.field === "severity" ? { ...r, name: "urgency" } : r) }, author: { kind: "AUTHOR_KIND_HUMAN", id: "Priya Nair" } })
   await reloaded()
   await check("what is typed stays when somebody else saves the kind", async () => await page.locator("[name=name]").inputValue() === "Alarm" && await field("Where sensor.build goes").inputValue() === "fact" && await field("What severity is called").inputValue() === "urgency")
   await press("Take it out of the graph")
@@ -160,10 +159,10 @@ person(async ({ page, here, open, check, snap, press, button, link, field, says,
   await press("Save and put it into the graph")
   await says("Saved")
   await check("both changes are kept", async () => {
-    const k = (await rpc("ListKinds")).kinds.find(k => k.id === alerts.id)
+    const k = (await rpc("RecordsService/ListKinds")).kinds.find(k => k.id === alerts.id)
     return k.name === "Alarm" && k.rules.some(r => r.field === "sensor.build") && k.rules.some(r => r.name === "urgency")
   })
-  await rpc("SetKind", { kind: seen, author: { kind: "AUTHOR_KIND_HUMAN", id: "Maria Keller" } })
+  await rpc("RecordsService/SetKind", { kind: seen, author: { kind: "AUTHOR_KIND_HUMAN", id: "Maria Keller" } })
   await reloaded()
   await check("the kind is as it was", async () => await page.locator("[name=name]").inputValue() === "Alert" && await button("Put it back").isDisabled())
   await press("Take it out of the graph")
@@ -194,12 +193,12 @@ person(async ({ page, here, open, check, snap, press, button, link, field, says,
   await add("tickets.jsonl", Array.from({ length: 8 }, (_, n) => ({ ticket_no: `T-${n}`, title: `Question ${n}`, customer_id: `C-${100 + n % 4}`, status: ["open", "closed"][n % 2], escalation: `C-${100 + (n + 1) % 4}` })))
   let tickets
   for (let i = 0; i < 60; i++) {
-    const d = await rpc("ListKinds")
+    const d = await rpc("RecordsService/ListKinds")
     tickets = d.kinds?.find(k => /^ticket$/i.test(k.name))
     if (tickets && d.kinds.length === 4 && d.kinds.every(k => !k.waiting)) break
     await page.waitForTimeout(500)
   }
-  const customer = (await rpc("ListKinds")).kinds.find(k => /^customer$/i.test(k.name))
+  const customer = (await rpc("RecordsService/ListKinds")).kinds.find(k => /^customer$/i.test(k.name))
   await press("Clear", page.locator(".tray"))
   await open(`records/${tickets.id}`)
   await check("the id of a customer leads to the customers", async () => await field("Where customer_id goes").inputValue() === `record ${customer.id}` && await page.locator(".rec-map tr", { hasText: "customer_id" }).getByText("by code").isVisible())

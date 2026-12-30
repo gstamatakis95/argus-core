@@ -1,4 +1,4 @@
-// Operations says what an agent can do in argus besides the tools made for agents. An operation is a REST route
+// Operations says what an agent can do in argus besides the tools made for agents. An operation is a route
 // or a call over a contract, with a name, a sentence on what it does and the JSON schema of its arguments. A catalogue
 // is a JSON file that names the operations by area. It holds no schemas: those come from the OpenAPI document and the
 // protobuf contracts, so they cannot differ from what is served.

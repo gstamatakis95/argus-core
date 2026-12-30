@@ -6,7 +6,7 @@
 const http = require("http")
 const person = require("./lib/person.js")
 
-const AT = "/ui/automations"
+const AT = "RulesService/"
 
 // A server on this machine: a web hook that can be told to refuse or to break, and an MCP server with two tools.
 function neighbour() {
@@ -38,7 +38,7 @@ function neighbour() {
 }
 
 // ---- connections ----
-async function connections({ page, open, press, dialog, says, closes, check, get }, near) {
+async function connections({ page, open, press, dialog, says, closes, check, rpc }, near) {
   await open("automations")
   await press("Connections")
   await closes("a new connection", () => press(/^Connect a web hook/))
@@ -60,7 +60,7 @@ async function connections({ page, open, press, dialog, says, closes, check, get
   await check("one tool is chosen", () => dialog.getByText("1 tool chosen").isVisible())
   await press("Connect", dialog)
   await says("Connected tickets")
-  await check("the tool can be called again without asking", async () => (await get(AT + "/connections")).items.find(c => c.name === "tickets").tools[0].repeatable === true)
+  await check("the tool can be called again without asking", async () => (await rpc(AT + "ListConnections")).connections.find(c => c.name === "tickets").tools[0].repeatable === true)
   await press(/^Connect a web hook/)
   await dialog.locator('[name="name"]').fill("spare")
   await dialog.locator('[name="url"]').fill(near.at + "/in")
@@ -75,7 +75,7 @@ async function connections({ page, open, press, dialog, says, closes, check, get
 }
 
 // ---- the form: every field, both ways to write a condition and a wait, and the order of the steps ----
-async function form({ page, open, here, calm, press, button, field, says, check, get }) {
+async function form({ page, open, here, calm, press, button, field, says, check, rpc }) {
   const steps = page.locator(".au-step"), clean = async () => {
     await calm()
     await page.waitForFunction(() => !/Checking/.test(document.querySelector('.au-edit [role="status"]')?.textContent || ""))
@@ -166,7 +166,7 @@ async function form({ page, open, here, calm, press, button, field, says, check,
 
   // the trial, on one thing and on all
   const trial = page.locator(".au-trial")
-  await trial.locator("input").fill((await get("/ui/entities?limit=1&q=Juniper")).items[0].name)
+  await trial.locator("input").fill((await rpc("KnowledgeService/ListEntities", { limit: 1, q: "Juniper" })).items[0].name)
   await trial.locator(".results a").first().click()
   await press("Try on past changes", trial)
   await trial.getByText(/would (not )?have started/).waitFor()
@@ -182,23 +182,23 @@ async function form({ page, open, here, calm, press, button, field, says, check,
 }
 
 // ---- runs that fail, that ask, that wait, and that are held ----
-async function runs({ page, open, here, calm, press, dialog, says, links, closes, check, get, post, put }, near) {
-  const source = (name, extra, kind = "argus.fact.corrected") => post(AT + "/check", { form: { name, title: `Rule ${name}`, summary: "", kinds: [kind], class: "", property: "", when: "", steps: extra } }).then(r => r.source)
+async function runs({ page, open, here, calm, press, dialog, says, links, closes, check, rpc }, near) {
+  const source = (name, extra, kind = "argus.fact.corrected") => rpc(AT + "CheckRule", { form: { name, title: `Rule ${name}`, summary: "", kinds: [kind], class: "", property: "", when: "", steps: extra } }).then(r => r.source)
   const call = { name: "call", tool: "webhook:1.0.0@default", with: { to: "pager", data: "x" } }
   const make = async (name, steps) => {
-    await post(AT + "/rules", { source: await source(name, steps) })
-    await post(`${AT}/rules/${name}/publish`, {})
+    await rpc(AT + "SaveRule", { source: await source(name, steps) })
+    await rpc(AT + "PublishRule", { id: name })
   }
   const correct = async () => {
-    const f = (await get("/ui/facts?limit=200")).items.filter(x => x.object && x.property.label === "subscribes to" && x.state === "committed"), other = f.find(x => x.object.id !== f[0].object.id)
-    await post(`/ui/facts/${f[0].id}/edit`, { edit: { object_id: other.object.id }, reviewer: "George" })
+    const f = (await rpc("KnowledgeService/ListFacts", { limit: 200 })).items.filter(x => x.object && x.property.label === "subscribes to" && x.state === "committed"), other = f.find(x => x.object.id !== f[0].object.id)
+    await rpc("KnowledgeService/EditFact", { id: f[0].id, edit: { object_id: other.object.id } })
     return f[0]
   }
-  const list = async (rule, state) => (await get(`${AT}/runs?rule=${rule}&state=${state}`)).items
+  const list = async (rule, state) => (await rpc(AT + "ListRuns", { rule, state })).runs
   const until = (what, rule, state) => check(what, async () => (await list(rule, state)).length > 0, rule)
   // A tool that may not be called twice, so that a call that broke has to ask.
-  await put(AT + "/connections/tickets", { name: "tickets", kind: "mcp", url: near.at + "/mcp", tools: { open_ticket: true, list_tickets: false } })
-  const tool = (await get(AT + "/catalog")).actions.find(a => /list_tickets/.test(a.title)).name
+  await rpc(AT + "PutConnection", { name: "tickets", kind: "mcp", url: near.at + "/mcp", tools: { open_ticket: true, list_tickets: false } })
+  const tool = (await rpc(AT + "GetCatalog")).actions.find(a => /list_tickets/.test(a.title)).name
   await make("fails", [call])
   await make("asks", [{ name: "list", tool, with: { title: "x" } }])
   await make("waits", [{ name: "pause", wait: "P2D", with: {} }, call])
@@ -275,17 +275,17 @@ async function runs({ page, open, here, calm, press, dialog, says, links, closes
 
   // more than fit on one page
   await make("many", [{ name: "note", tool: "log:1.0.0@default", with: { text: "x" } }])
-  await post(`${AT}/rules/many/publish`, { now: true }).catch(() => {})
+  await rpc(AT + "PublishRule", { id: "many", now: true }).catch(() => {})
   const one = (await list("fails", "finished"))[0]
-  await page.route("**/ui/automations/runs?*", async route => {
-    const page = new URL(route.request().url()).searchParams.get("before") ? "b" : "a"
-    route.fulfill({ json: { items: Array.from({ length: 50 }, (_, i) => ({ ...one, id: `${one.id}${page}${i}` })) } })
+  await page.route("**/*.RulesService/ListRuns", async route => {
+    const page = route.request().postDataJSON().before ? "b" : "a"
+    route.fulfill({ json: { runs: Array.from({ length: 50 }, (_, i) => ({ ...one, id: `${one.id}${page}${i}` })) } })
   })
   await open("automations?tab=runs")
   await page.reload()
   await press("Show older runs")
   await check("older runs are added", async () => await page.locator(".au-runs > li").count() === 100)
-  await page.unroute("**/ui/automations/runs?*")
+  await page.unroute("**/*.RulesService/ListRuns")
 
   // why
   await open("automations")
@@ -304,8 +304,8 @@ person(async all => {
       await part(all, near)
     }
     // nothing there yet, and nothing connected
-    await Promise.all((await all.get(AT)).items.map(r => all.del(`${AT}/rules/${r.id}`)))
-    await Promise.all(["pager", "tickets"].map(name => all.del(`${AT}/connections/${name}`)))
+    await Promise.all((await all.rpc(AT + "ListRules")).rules.map(r => all.rpc(AT + "DeleteRule", { id: r.id })))
+    await Promise.all(["pager", "tickets"].map(name => all.rpc(AT + "DeleteConnection", { name })))
     await all.links(async () => {
       await all.open("automations/new")
       await all.page.reload()

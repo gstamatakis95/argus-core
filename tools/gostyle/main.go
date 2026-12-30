@@ -293,9 +293,6 @@ func checkRefusals(path string, fset *token.FileSet, f *ast.File, hasKinds bool)
 // shortFile is the size below which a file belongs in another file of its package.
 const shortFile = 200
 
-// ownLayout are the packages whose files stay apart, because their routes leave one by one.
-var ownLayout = []string{"internal/rest"}
-
 // checkLayout looks at the folders of internal and ports of the tree in the current folder: a README in every folder
 // of internal that names the packages below it, and no short files next to others.
 func checkLayout(root string) []string {
@@ -310,10 +307,8 @@ func checkLayout(root string) []string {
 		}
 	}
 	for _, top := range []string{"internal", "ports"} {
-		for dir, files := range codeUnder(filepath.Join(root, top)) {
-			if rel, _ := filepath.Rel(root, dir); !slices.Contains(ownLayout, filepath.ToSlash(rel)) {
-				out = append(out, checkShort(files)...)
-			}
+		for _, files := range codeUnder(filepath.Join(root, top)) {
+			out = append(out, checkShort(files)...)
 		}
 	}
 	slices.Sort(out)

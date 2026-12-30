@@ -1,32 +1,32 @@
 // Automations: rules that react to changes of the graph. The list with what needs a person, one rule as a form or as its
 // file, the trial on changes that happened, runs with their steps, and the apps that rules may reach. The file is what
 // is kept (an Open Workflow file). The form writes it, and shows it as long as it says nothing a form cannot show.
-import { named, html, useState, useEffect, useRef, api, act, useData, af, bus, Loading, Modal, EntityPicker, href, go, plural, when, Empty, can } from "./ui.js"
+import { named, html, useState, useEffect, useRef, act, useData, af, bus, Loading, Modal, EntityPicker, href, go, plural, when, Empty, can, knowledgeCall, service } from "./ui.js"
 import { PageHead, askFirst } from "./parts.js"
 import { KINDS, STATES, RUNS, allOf, startsWhen, changeText, words, toText, toValue, conditionOf, writeCondition, OPERATORS, waitText, valuesFor, plainly, upper } from "./automation-words.js"
 
-const AT = "/ui/automations"
+const ruleCall = service("argus.rules.v1.RulesService")
 const Chip = ({ of, s }) => html`<span class="au-chip ${(of[s] || ["", s])[0]}">${(of[s] || ["", s])[1]}</span>`
 const titleOf = (catalog, tool) => {
   const a = catalog.actions.find(x => x.name === tool)
   return a ? a.title : tool.startsWith("mcp ") ? `Call ${tool.split(" ")[2]}` : tool
 }
 const mayManage = () => can("rules.manage")
-const useCatalog = () => useData(() => api(AT + "/catalog"), [])
+const useCatalog = () => useData(() => ruleCall("GetCatalog"), [])
 
 // ---- the list -------------------------------------------------------------------------------------------------------
 const BACK = [["Automations", href("automations")]]
 const TABS = [["", "Rules"], ["runs", "Runs"], ["connections", "Connections"], ["why", "Why did it start?"]]
 
 function ListView({ query }) {
-  const rules = useData(() => api(AT), []), catalog = useCatalog(), tab = query.tab || ""
-  const asks = (rules.data?.items || []).reduce((n, r) => n + r.asks, 0)
+  const rules = useData(() => ruleCall("ListRules"), []), catalog = useCatalog(), tab = query.tab || ""
+  const asks = (rules.data?.rules || []).reduce((n, r) => n + r.asks, 0)
   return html`<div class="autos">
     <${PageHead} title="Automations" lede="When something changes in the graph, argus can write a message, ask a model, or send an agent to look into it. You say when and what in a rule.">
       ${mayManage() && html`<a class="btn primary" href=${href("automations", "new")}>New rule</a>`}<//>
     <div class="toolbar"><div class="seg" role="group" aria-label="Show">${TABS.map(([k, label]) => html`<button aria-pressed=${tab === k} onClick=${() => go("automations", null, { tab: k })}>${label}${k === "runs" && asks > 0 ? html`<span class="n">${asks} for you</span>` : null}</button>`)}</div></div>
-    ${tab === "runs" ? html`<${Runs} query=${query} rules=${rules.data?.items} catalog=${catalog}/>` : tab === "connections" ? html`<${Connections}/>` : tab === "why" ? html`<${Why} entity=${query.entity}/>`
-      : html`<${Loading} state=${rules}>${d => html`<${Loading} state=${catalog}>${c => html`<${Rules} items=${d.items} catalog=${c}/>`}<//>`}<//>`}
+    ${tab === "runs" ? html`<${Runs} query=${query} rules=${rules.data?.rules} catalog=${catalog}/>` : tab === "connections" ? html`<${Connections}/>` : tab === "why" ? html`<${Why} entity=${query.entity}/>`
+      : html`<${Loading} state=${rules}>${d => html`<${Loading} state=${catalog}>${c => html`<${Rules} items=${d.rules} catalog=${c}/>`}<//>`}<//>`}
   </div>`
 }
 
@@ -49,7 +49,7 @@ const BLANK = { name: "", title: "", summary: "", kinds: ["argus.fact.replaced"]
 function NewView() {
   const catalog = useCatalog(), [from, setFrom] = useState(null)
   if (from) return html`<${Editor} start=${from} catalog=${catalog.data}/>`
-  const pick = async body => setFrom(await api(AT + "/check", { method: "POST", body }))
+  const pick = async body => setFrom(await ruleCall("CheckRule", body))
   return html`<div class="autos"><${PageHead} title="New rule" back=${BACK} lede="Start from an example and change it, or from an empty rule."/>
     <${Loading} state=${catalog}>${c => html`<div class="au-examples">${c.examples.map(x => html`<button class="panel" onClick=${() => pick({ source: x.source })}><b>${x.title}</b><span class="dim">${x.summary}</span></button>`)}
       <button class="panel" onClick=${() => pick({ form: BLANK })}><b>An empty rule</b><span class="dim">Say yourself what it waits for and what follows.</span></button></div>`}<//></div>`
@@ -57,11 +57,11 @@ function NewView() {
 
 // ---- one rule -------------------------------------------------------------------------------------------------------
 function RuleView({ id, query }) {
-  const rule = useData(() => api(`${AT}/rules/${id}`), [id]), catalog = useCatalog()
+  const rule = useData(() => ruleCall("GetRule", { id }), [id]), catalog = useCatalog()
   const start = useData(async () => {
     if (!mayManage()) return null
-    const r = await api(`${AT}/rules/${id}`)
-    return api(AT + "/check", { method: "POST", body: { source: r.changed ? r.draft : r.source } })
+    const r = await ruleCall("GetRule", { id })
+    return ruleCall("CheckRule", { source: r.changed ? r.draft : r.source })
   }, [id])
   const tab = query.tab || ""
   return html`<${Loading} state=${rule}>${r => html`<${Loading} state=${catalog}>${c => tab === "" && mayManage() ? html`<${Loading} state=${start}>${s => html`<${Editor} key=${r.id} rule=${r} start=${s} catalog=${c}/>`}<//>`
@@ -76,10 +76,10 @@ function ReadOnly({ rule, catalog }) {
 }
 
 function RuleHead({ rule, tab, children }) {
-  const remove = async () => { if (await askFirst(`Delete “${rule.title || rule.id}”?`, "It stops at once. Its runs stay for the record.", "Delete the rule") && await act(() => api(`${AT}/rules/${rule.id}`, { method: "DELETE" }), "Rule deleted")) go("automations") }
+  const remove = async () => { if (await askFirst(`Delete “${rule.title || rule.id}”?`, "It stops at once. Its runs stay for the record.", "Delete the rule") && await act(() => ruleCall("DeleteRule", { id: rule.id }), "Rule deleted")) go("automations") }
   return html`<${PageHead} title=${rule.title || rule.id} back=${BACK} meta=${html`<div class="row mt1"><${Chip} of=${STATES} s=${rule.state}/><span class="small dim">${rule.version ? `Version ${rule.version}. ` : ""}Changed ${when(rule.updated_at)} by ${rule.updated_by}.</span></div>`}>
       ${children}
-      ${mayManage() && rule.state === "live" && html`<button class="btn" onClick=${() => act(() => api(`${AT}/rules/${rule.id}/pause`, { method: "POST", body: {} }), "Paused. Runs on their way are held until you publish it again.")}>Pause</button>`}
+      ${mayManage() && rule.state === "live" && html`<button class="btn" onClick=${() => act(() => ruleCall("PauseRule", { id: rule.id }), "Paused. Runs on their way are held until you publish it again.")}>Pause</button>`}
       ${mayManage() && html`<button class="btn danger" onClick=${remove}>Delete</button>`}<//>
     ${rule.note && rule.state === "paused" && html`<p class="panel au-note err">argus paused this rule. ${rule.note}</p>`}
     <div class="toolbar"><div class="seg" role="group" aria-label="Show">${[["", "Rule"], ["runs", "Runs"], ["history", "History"]].map(([k, l]) => html`<button aria-pressed=${tab === k} onClick=${() => go("automations", rule.id, { tab: k })}>${l}</button>`)}</div></div>`
@@ -96,7 +96,7 @@ function Editor({ rule, start, catalog }) {
     clearTimeout(timer.current)
     timer.current = setTimeout(async () => {
       try {
-        const r = await api(AT + "/check", { method: "POST", body })
+        const r = await ruleCall("CheckRule", body)
         if (n !== turn.current) return
         setProblems(r.problems)
         if (body.form) setSrc(r.source)
@@ -124,7 +124,7 @@ function Editor({ rule, start, catalog }) {
   }, [start.source])
   useEffect(() => { if (rule && (rule.changed ? rule.draft : rule.source) === saved) seen.current = rule.updated_at }, [rule?.updated_at, saved])   // a pause changes no text
   const save = async () => {
-    const r = await act(() => rule ? api(`${AT}/rules/${rule.id}`, { method: "PUT", body: { source: src, seen: seen.current } }) : api(AT + "/rules", { method: "POST", body: { source: src } }), rule ? "Saved. It takes effect when you publish it." : "Saved as a draft")
+    const r = await act(() => ruleCall("SaveRule", rule ? { id: rule.id, source: src, seen: seen.current } : { source: src }), rule ? "Saved. It takes effect when you publish it." : "Saved as a draft")
     if (r) {
       seen.current = r.updated_at
       setSaved(src)
@@ -149,7 +149,7 @@ function PublishDialog({ rule, seen, save, onClose }) {
   const [now, setNow] = useState(false), [drop, setDrop] = useState(false)
   const ok = async () => {
     if (save && !await save()) return
-    if (await act(() => api(`${AT}/rules/${rule.id}/publish`, { method: "POST", body: { now, drop, seen: seen.current } }), r => r.started ? `Live. It started ${plural(r.started, "time")} for what the graph holds.` : "Live. It starts with the next change that fits.")) onClose()
+    if (await act(() => ruleCall("PublishRule", { id: rule.id, now, drop, seen: seen.current }), r => r.started ? `Live. It started ${plural(r.started, "time")} for what the graph holds.` : "Live. It starts with the next change that fits.")) onClose()
   }
   return html`<${Modal} title="Publish this rule" onClose=${onClose}><p>From now on it starts with every change that fits.</p>
     <label class="row"><input type="checkbox" name="now" checked=${now} onChange=${e => setNow(e.target.checked)}/> Also start it once for what the graph holds already</label>
@@ -305,7 +305,7 @@ function Trial({ src, ready, catalog }) {
   const run = async () => {
     setBusy(true)
     try {
-      setRes(await api(AT + "/try", { method: "POST", body: { source: src, entity: entity?.id || "" } }))
+      setRes(await ruleCall("TryRule", { source: src, entity: entity?.id || "" }))
       setOf(src)
     } catch (e) { bus.emit("toast", { text: e.message, bad: true, id: Math.random() }) }
     setBusy(false)
@@ -336,7 +336,7 @@ const PAGE = 50
 async function loadRuns(params, pages) {
   const items = []
   for (let i = 0; i < pages && items.length === i * PAGE; i++) {
-    items.push(...(await api(AT + "/runs", { params: { ...params, limit: PAGE, before: items.at(-1)?.id } })).items)
+    items.push(...(await ruleCall("ListRuns", { ...params, limit: PAGE, before: items.at(-1)?.id })).runs)
   }
   return items
 }
@@ -366,8 +366,8 @@ function RunRow({ r, title, catalog }) {
 }
 
 function RunBody({ r, catalog }) {
-  const state = useData(() => api(`${AT}/runs/${r.id}`), [r.id, r.state])
-  const answer = (a, done) => act(() => api(`${AT}/runs/${r.id}/answer`, { method: "POST", body: { answer: a } }), done)
+  const state = useData(() => ruleCall("GetRun", { id: r.id }), [r.id, r.state])
+  const answer = (a, done) => act(() => ruleCall("AnswerRun", { id: r.id, answer: a }), done)
   const S = RUNS[r.state] || ["", r.state, ""], may = mayManage()
   return html`<div class="au-body stack">${S[2] && html`<p class="small dim">${S[2]}</p>`}
     ${r.fault && html`<p class="err">${r.fault.title}. ${r.fault.detail || ""}</p>`}
@@ -382,8 +382,8 @@ function RunBody({ r, catalog }) {
 const DID = { created: "created it", saved: "changed it", published: "published it", paused: "paused it", restored: "brought back an earlier version", deleted: "deleted it", answered: "answered a run" }
 
 function History({ rule }) {
-  const state = useData(() => api(`${AT}/rules/${rule.id}/history`), [rule.id]), [open, setOpen] = useState(null)
-  const restore = async v => { if (await act(() => api(`${AT}/rules/${rule.id}/restore`, { method: "POST", body: { version: v } }), `Version ${v} is back as a draft. Publish it to make it count.`)) go("automations", rule.id) }
+  const state = useData(() => ruleCall("GetHistory", { id: rule.id }), [rule.id]), [open, setOpen] = useState(null)
+  const restore = async v => { if (await act(() => ruleCall("RestoreRule", { id: rule.id, version: v }), `Version ${v} is back as a draft. Publish it to make it count.`)) go("automations", rule.id) }
   return html`<${Loading} state=${state}>${d => html`<div class="au-hist"><section><h2>Versions</h2>${d.versions.length ? html`<ul class="panel au-runs">${d.versions.map(v => html`<li><div class="au-run"><b>Version ${v.version}</b>${v.version === rule.version && html`<span class="tag">the published one</span>`}<span class="grow small dim">${when(v.at)}, ${v.by}</span>
         <button class="btn sm quiet" aria-expanded=${open === v.version} onClick=${() => setOpen(open === v.version ? null : v.version)}>${open === v.version ? "Hide" : "Show"}</button>${mayManage() && (v.version !== rule.version || rule.changed) && html`<button class="btn sm" onClick=${() => restore(v.version)}>Bring back</button>`}</div>
         ${open === v.version && html`<pre class="au-src">${v.source}</pre>`}</li>`)}</ul>` : html`<p class="dim">It was never published.</p>`}</section>
@@ -392,11 +392,11 @@ function History({ rule }) {
 
 // ---- why a rule did or did not start --------------------------------------------------------------------------------
 function Why({ entity }) {
-  const thing = useData(() => entity ? api(`/ui/entities/${entity}`) : Promise.resolve({}), [entity])
-  const state = useData(() => entity ? api(AT + "/why", { params: { entity } }) : Promise.resolve({ items: null }), [entity])
+  const thing = useData(() => entity ? knowledgeCall("GetEntity", { id: entity }) : Promise.resolve({}), [entity])
+  const state = useData(() => entity ? ruleCall("Why", { entity }) : Promise.resolve({ changes: null }), [entity])
   return html`<div class="stack"><div style="width:26rem"><${EntityPicker} value=${thing.data?.id ? { id: thing.data.id, name: thing.data.name } : null} onPick=${e => go("automations", null, { tab: "why", entity: e.id })} placeholder="Find a thing to see its last changes"/></div>
-    <${Loading} state=${state}>${d => !d.items ? html`<p class="dim">Choose a thing. For each of its last changes you see which live rules started, and why the others did not.</p>` : !d.items.length ? html`<p class="dim">Nothing changed here yet.</p>`
-      : html`<ul class="panel au-runs">${d.items.map(x => html`<li><div class="au-run"><span class="grow">${changeText(x.event)}</span><span class="small dim">${when(x.at)}</span></div>
+    <${Loading} state=${state}>${d => !d.changes ? html`<p class="dim">Choose a thing. For each of its last changes you see which live rules started, and why the others did not.</p>` : !d.changes.length ? html`<p class="dim">Nothing changed here yet.</p>`
+      : html`<ul class="panel au-runs">${d.changes.map(x => html`<li><div class="au-run"><span class="grow">${changeText(x.event)}</span><span class="small dim">${when(x.at)}</span></div>
           <ul class="au-why">${x.rules.length ? x.rules.map(r => html`<li><span class="au-chip ${r.starts ? "good" : ""}">${r.starts ? "Fits" : "Does not fit"}</span><a class="name" href=${href("automations", r.rule)}>${r.title || r.rule}</a><span class="small dim">${r.starts ? "" : plainly(r.why)}</span></li>`) : html`<li class="small dim">No rule is live.</li>`}</ul></li>`)}</ul>`}<//></div>`
 }
 
@@ -404,13 +404,13 @@ function Why({ entity }) {
 const SORT = { slack: ["Slack", "Rules post messages as your Slack app."], webhook: ["Web hook", "Rules send data to an address of yours."], mcp: ["MCP server", "Rules call the tools you choose."] }
 
 function Connections() {
-  const state = useData(() => api(AT + "/connections"), []), [edit, setEdit] = useState(null), may = can("settings.manage")
-  const remove = async c => await askFirst(`Disconnect ${c.name}?`, "Rules that use it fail until it is connected again.", "Disconnect") && act(() => api(`${AT}/connections/${c.name}`, { method: "DELETE" }), `Disconnected ${c.name}`)
+  const state = useData(() => ruleCall("ListConnections"), []), [edit, setEdit] = useState(null), may = can("settings.manage")
+  const remove = async c => await askFirst(`Disconnect ${c.name}?`, "Rules that use it fail until it is connected again.", "Disconnect") && act(() => ruleCall("DeleteConnection", { name: c.name }), `Disconnected ${c.name}`)
   return html`<${Loading} state=${state}>${d => html`<div class="stack"><p class="dim">What rules may reach outside argus. Keys are stored encrypted, and nobody can read them back.</p>
-      ${d.items.length > 0 && html`<ul class="panel au-list">${d.items.map(c => html`<li data-name=${c.name}><div class="row"><b>${c.name}</b><span class="tag">${(SORT[c.kind] || [c.kind])[0]}</span><span class="small dim grow">${c.url}</span>${may && html`<button class="btn sm" onClick=${() => setEdit(c)}>Change</button><button class="btn sm quiet" onClick=${() => remove(c)}>Disconnect</button>`}</div>
+      ${d.connections.length > 0 && html`<ul class="panel au-list">${d.connections.map(c => html`<li data-name=${c.name}><div class="row"><b>${c.name}</b><span class="tag">${(SORT[c.kind] || [c.kind])[0]}</span><span class="small dim grow">${c.url}</span>${may && html`<button class="btn sm" onClick=${() => setEdit(c)}>Change</button><button class="btn sm quiet" onClick=${() => remove(c)}>Disconnect</button>`}</div>
         <p class="small dim">${c.kind === "mcp" ? `${plural(c.tools.length, "tool")}: ${c.tools.map(t => t.name).join(", ")}. ` : ""}${c.used_by.length ? `Used by ${c.used_by.join(", ")}.` : "No live rule uses it."} Connected ${when(c.at)} by ${named(c.by)}.</p></li>`)}</ul>`}
-      ${!may && !d.items.length && html`<${Empty} title="Nothing is connected">Somebody who may manage the settings can connect Slack, a web hook or an MCP server.<//>`}
-      ${may && html`<div class="au-examples">${Object.entries(SORT).filter(([k]) => k !== "slack" || !d.items.some(c => c.kind === "slack")).map(([k, [name, about]]) => html`<button class="panel" onClick=${() => setEdit({ kind: k, isNew: true })}><b>Connect ${k === "slack" ? "Slack" : k === "mcp" ? "an MCP server" : "a web hook"}</b><span class="dim">${about}</span></button>`)}</div>`}
+      ${!may && !d.connections.length && html`<${Empty} title="Nothing is connected">Somebody who may manage the settings can connect Slack, a web hook or an MCP server.<//>`}
+      ${may && html`<div class="au-examples">${Object.entries(SORT).filter(([k]) => k !== "slack" || !d.connections.some(c => c.kind === "slack")).map(([k, [name, about]]) => html`<button class="panel" onClick=${() => setEdit({ kind: k, isNew: true })}><b>Connect ${k === "slack" ? "Slack" : k === "mcp" ? "an MCP server" : "a web hook"}</b><span class="dim">${about}</span></button>`)}</div>`}
       ${edit && html`<${ConnectionDialog} c=${edit} onClose=${() => setEdit(null)}/>`}</div>`}<//>`
 }
 
@@ -422,14 +422,14 @@ function ConnectionDialog({ c, onClose }) {
   const input = k => e => set({ ...f, [k]: e.target.value })
   const look = async () => {
     setBusy(true)
-    const r = await act(() => api(AT + "/connections/tools", { method: "POST", body: body() }))
-    if (r) setTools(r.items)
+    const r = await act(() => ruleCall("OfferTools", body()))
+    if (r) setTools(r.tools)
     setBusy(false)
   }
   const save = async e => {
     e.preventDefault()
     setBusy(true)
-    if (await act(() => api(`${AT}/connections/${encodeURIComponent(f.name)}`, { method: "PUT", body: body() }), c.isNew ? `Connected ${f.name}` : `Saved ${f.name}`)) onClose()
+    if (await act(() => ruleCall("PutConnection", body()), c.isNew ? `Connected ${f.name}` : `Saved ${f.name}`)) onClose()
     else setBusy(false)
   }
   const pick = (n, yes) => {

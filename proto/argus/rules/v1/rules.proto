@@ -25,6 +25,8 @@ service RulesService {
   // Restore makes an earlier version the draft.
   rpc RestoreRule(RestoreRuleRequest) returns (Rule);
   rpc GetHistory(GetHistoryRequest) returns (GetHistoryResponse);
+  // Check says what is wrong with a text, or writes a form as a text and checks that. Nothing is kept.
+  rpc CheckRule(CheckRuleRequest) returns (CheckRuleResponse);
   // Try plays a text on changes that happened. Nothing is sent.
   rpc TryRule(TryRuleRequest) returns (TryRuleResponse);
   // Why says for the last changes of an entity which live rules they start, and why the others do not.
@@ -43,7 +45,14 @@ service RulesService {
 
 message Problem { int32 line = 1; string path = 2; string message = 3; }
 // What one filter of a rule waits for. Each part is a name or a pattern.
-message Filter { string type = 1; string class = 2; string property = 3; string when = 4; }
+message Filter {
+  string type = 1;
+  string class = 2;
+  string property = 3;
+  string when = 4;
+  string rule = 5;
+  int32 version = 6;
+}
 message Shape { repeated Filter on = 1; repeated string tools = 2; }
 message Rule {
   string id = 1;
@@ -116,6 +125,41 @@ message Step {
   Fault fault = 6;
   google.protobuf.Timestamp until = 7;
   google.protobuf.Timestamp at = 8;
+}
+// A rule as a screen shows it. namespace and version are carried along. when is a condition on the change, a jq
+// expression without its ${ }.
+message Form {
+  string namespace = 1;
+  string name = 2;
+  string version = 3;
+  string title = 4;
+  string summary = 5;
+  repeated string kinds = 6;  // the kinds of change that start the rule
+  string class = 7;
+  string property = 8;
+  string when = 9;
+  repeated FormStep steps = 10;
+}
+// A wait or a call. keep is the name under which later steps find the answer of the call.
+message FormStep {
+  string name = 1;
+  string wait = 2;
+  string tool = 3;
+  string if = 4;
+  string keep = 5;
+  google.protobuf.Struct with = 6;
+}
+// The form counts when there is one, else the text.
+message CheckRuleRequest { argus.common.v1.Scope scope = 1; string source = 2; Form form = 3; }
+// form is the text as a form, when a form can show all of it.
+message CheckRuleResponse {
+  string id = 1;
+  string title = 2;
+  string summary = 3;
+  string source = 4;
+  repeated Problem problems = 5;
+  Shape shape = 6;
+  Form form = 7;
 }
 message TryRuleRequest { argus.common.v1.Scope scope = 1; string source = 2; string entity = 3; }
 message Play {
@@ -211,8 +255,8 @@ message Connection {
 }
 message ListConnectionsRequest { argus.common.v1.Scope scope = 1; }
 message ListConnectionsResponse { repeated Connection connections = 1; }
-// Without secret the one that is kept stays, an empty one takes it away. Without url the one that is kept stays. tools names the tools of an MCP server that
-// rules may call, and whether each may be repeated.
+// Without secret the one that is kept stays, an empty one takes it away. Without url the one that is kept stays.
+// tools names the tools of an MCP server that rules may call, and whether each may be repeated.
 message PutConnectionRequest {
   argus.common.v1.Scope scope = 1;
   string name = 2;

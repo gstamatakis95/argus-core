@@ -123,7 +123,7 @@ Each of these is a small Go interface in [`ports/`](ports), handed over when Arg
 | [Sign-in](docs/pages/people-and-access.html#your-own-sign-in) | username and password in `argus serve`, plug-ins | `Options.Providers` |
 | Who may do what | roles and teams | `Options.Engine` |
 | Secrets of connected apps | encrypted in the database | `Options.Secrets` |
-| Your own routes, and what agents can do with them | the REST API and MCP | `Options.Wrap`, `Options.Operations` |
+| Your own routes, and what agents can do with them | HTTP and MCP | `Options.Wrap`, `Options.Operations` |
 | The workbench page and the guides | both built in | `Options.Static`, `Options.Head`, `Options.Guides` |
 | [Telemetry](docs/pages/telemetry.html#your-own-sink) | the log, or OpenTelemetry | `telemetry.Use` |
 

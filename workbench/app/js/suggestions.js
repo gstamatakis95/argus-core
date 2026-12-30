@@ -1,6 +1,6 @@
 // Suggested by agents: the facts agents ask for and the wrong answers they report, over MCP or the Ask API. Nothing here
 // is in the graph. A person's Accept puts it there, and Reject keeps it out for good unless a person changes their mind.
-import { named, html, useState, af, api, act, reviewer, useData, Loading, Pager, Quote, href, go, plural, when, Empty, can, once } from "./ui.js"
+import { named, html, useState, af, act, useData, Loading, Pager, Quote, href, go, plural, when, Empty, can, once, reviewCall } from "./ui.js"
 import { KeysButton, useCursor, useKeys } from "./parts.js"
 import { Triple } from "./facts.js"
 import { SaveAsTest } from "./tests.js"
@@ -59,7 +59,7 @@ function Proof({ s }) {
     ${!ev && !s.source && html`<div class="faint small sg-source">The agent gave no quote or source.</div>`}`
 }
 
-const send = (s, action, note = "") => act(() => api(`/review/suggestions/${s.id}/decision`, { method: "POST", body: { action, note, reviewer: reviewer() } }),
+const send = (s, action, note = "") => act(() => reviewCall("DecideSuggestion", { id: s.id, action, note }),
   action === "accept" ? DONE[s.kind] : s.kind === "answer" ? "Report dismissed" : "Rejected. No fact was changed.")
 
 function Suggestion({ s, on, pick, rowRef }) {
@@ -86,7 +86,7 @@ function Suggestion({ s, on, pick, rowRef }) {
 
 export function Suggestions({ query }) {
   const state = STATE[query.state] ? query.state : "open", offset = +(query.offset || 0), limit = 20
-  const page = useData(() => api("/review/suggestions", { params: { state, offset, limit } }), [state, offset])
+  const page = useData(() => reviewCall("ListSuggestions", { state, offset, limit }), [state, offset])
   const items = page.data ? page.data.items : [], list = useCursor(items.length, "suggestion"), s = items[list.cur]
   useKeys([...list.keys, ...can("curate") ? [[["a"], "Accept", () => s && s.status !== "accepted" && once(s, "answered") && send(s, "accept")],
     [["x"], "Reject", () => s && s.status === "open" && once(s, "answered") && send(s, "reject")]] : []])

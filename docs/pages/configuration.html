@@ -172,8 +172,7 @@ argus serve --set 'models.routes={generate: [anthropic, openai]}'
 <thead><tr><th>Request</th><th>Largest body</th></tr></thead>
 <tbody>
 <tr><td>A file for <code>/ui/uploads</code></td><td><code>uploads.max_mb</code> of the namespace</td></tr>
-<tr><td><code>POST /documents</code></td><td>4 MB and twice <code>uploads.max_mb</code></td></tr>
-<tr><td>Any other REST route, <code>/mcp</code></td><td>4 MB</td></tr>
+<tr><td><code>/mcp</code></td><td>4 MB</td></tr>
 <tr><td>A call over a contract</td><td>32 MB a message. For <code>IngestService</code> it is 4 MB and twice <code>uploads.max_mb</code> of the file when that is more. Larger files go through <code>Upload</code>, in chunks.</td></tr>
 </tbody>
 </table>

@@ -1,4 +1,4 @@
-// Package operations says what an agent can do in argus besides the tools made for agents. An operation is a REST route
+// Package operations says what an agent can do in argus besides the tools made for agents. An operation is a route
 // or a call over a contract, with a name, a sentence on what it does and the JSON schema of its arguments. A catalogue
 // is a JSON file that names the operations by area. It holds no schemas: those come from the OpenAPI document and the
 // protobuf contracts, so they cannot differ from what is served.
@@ -40,7 +40,7 @@ type Catalogue struct {
 type Area struct {
 	Name       string       `json:"name"`
 	About      string       `json:"about"`
-	Past       bool         `json:"past"` // its GET routes answer for any point in time
+	Past       bool         `json:"past"` // what only reads answers for any point in time
 	Operations []*Operation `json:"operations"`
 }
 
@@ -59,7 +59,8 @@ type Operation struct {
 	Tries bool `json:"tries"`
 	// Undo says how to undo an operation that Tries does not mark, or that nothing can.
 	Undo string `json:"undo"`
-	// Input is the schema of the arguments. A catalogue gives it where the contract does not say what the body holds.
+	// Input is the schema of the arguments. A catalogue gives it for a route whose contract does not say what the body
+	// holds. For a call it gives only which fields are required, and words on some of them.
 	Input map[string]any `json:"input"`
 	// Handler answers the operation. Without one the server that offers it does.
 	Handler http.Handler `json:"-"`
@@ -76,6 +77,7 @@ const (
 	inBody place = iota
 	inPath
 	inQuery
+	inHeader
 	authorBody
 	authorQuery
 	authorMessage
@@ -135,7 +137,7 @@ func (o *Operation) resolve(doc *document, past bool) error {
 	o.places = map[string]place{}
 	o.method, o.path = Route(o.At)
 	if !strings.Contains(o.At, " ") {
-		return o.fromContract()
+		return o.fromContract(past && o.Reads)
 	}
 	o.Reads = o.Reads || o.method == http.MethodGet
 	return o.fromRoute(doc, past && o.method == http.MethodGet)
@@ -161,7 +163,7 @@ func (o *Operation) Request(ctx context.Context, args []byte, by string) (*http.
 	if err := o.fits(in); err != nil {
 		return nil, err
 	}
-	path, query, body, err := o.spread(in)
+	path, query, head, body, err := o.spread(in)
 	if err != nil {
 		return nil, err
 	}
@@ -177,32 +179,36 @@ func (o *Operation) Request(ctx context.Context, args []byte, by string) (*http.
 	if err != nil {
 		return nil, unfit("%v", err)
 	}
+	r.Header = head
 	if kind != "" {
 		r.Header.Set("Content-Type", kind)
 	}
 	return r, nil
 }
 
-// spread puts each argument where the route takes it: into the path, the query or the body.
-func (o *Operation) spread(in map[string]any) (string, url.Values, map[string]any, error) {
-	path, query, body := o.path, url.Values{}, map[string]any{}
+// spread puts each argument where the route takes it: into the path, the query, the header or
+// the body.
+func (o *Operation) spread(in map[string]any) (string, url.Values, http.Header, map[string]any, error) {
+	path, query, head, body := o.path, url.Values{}, http.Header{}, map[string]any{}
 	for name, v := range in {
 		switch o.places[name] {
 		case inPath:
 			s := text(v)
 			if s == "" || s == "." || s == ".." {
-				return "", nil, nil, unfit("%s must be an id or a name", name)
+				return "", nil, nil, nil, unfit("%s must be an id or a name", name)
 			}
 			path = strings.Replace(path, "{"+name+"}", url.PathEscape(s), 1)
 		case inQuery:
 			if v != nil {
 				query.Set(name, text(v))
 			}
+		case inHeader:
+			head.Set("x-"+strings.ReplaceAll(name, "_", "-"), text(v))
 		default:
 			body[name] = v
 		}
 	}
-	return path, query, body, nil
+	return path, query, head, body, nil
 }
 
 // object reads the arguments, numbers as they are written.
@@ -420,13 +426,8 @@ func (o *Operation) fromRoute(doc *document, past bool) error {
 			return err
 		}
 	}
-	for _, name := range []string{"valid_at", "tx_at"} {
-		if _, ok := in.props[name]; past && !ok {
-			if err := in.add(name, inQuery, map[string]any{"type": "string", "description": pastHelp[name]},
-				false); err != nil {
-				return err
-			}
-		}
+	if past {
+		in.past(inQuery)
 	}
 	if err := in.body(doc, rt); err != nil {
 		return err
@@ -435,10 +436,15 @@ func (o *Operation) fromRoute(doc *document, past bool) error {
 	return in.pathIsKnown()
 }
 
-// pastHelp says what the two points in time mean.
-var pastHelp = map[string]string{
-	"valid_at": "The day or instant in the world to answer for. Now when left out.",
-	"tx_at":    "Answer from what was known at this instant. Now when left out.",
+// past adds the point in time to answer for, unless the operation takes one by itself.
+func (in *input) past(p place) {
+	for name, help := range map[string]string{
+		"valid_at": "The day or instant in the world to answer for. Now when left out.",
+		"tx_at":    "Answer from what was known at this instant. Now when left out."} {
+		if _, ok := in.props[name]; !ok {
+			in.o.places[name], in.props[name] = p, map[string]any{"type": "string", "description": help}
+		}
+	}
 }
 
 // pathIsKnown checks that every part of the path has its argument.
@@ -533,7 +539,7 @@ func (doc *document) copied(v any, defs map[string]any) any {
 }
 
 // fromContract reads the arguments of a call: the fields of its message.
-func (o *Operation) fromContract() error {
+func (o *Operation) fromContract(past bool) error {
 	service, method, _ := strings.Cut(o.At, "/")
 	d, err := protoregistry.GlobalFiles.FindDescriptorByName(protoreflect.FullName(service))
 	if err != nil {
@@ -551,21 +557,62 @@ func (o *Operation) fromContract() error {
 	fields := m.Input().Fields()
 	for i := range fields.Len() {
 		f := fields.Get(i)
-		p := inBody
-		if f.Message() != nil && !f.IsList() && !f.IsMap() {
-			switch f.Message().FullName() {
-			case scopeMessage:
-				continue
-			case authorMsgName:
-				p = authorMessage
-			}
+		if f.Message() != nil && f.Message().FullName() == scopeMessage || ofCaller(f) {
+			continue
 		}
-		if err := in.add(f.JSONName(), p, fieldSchema(f, in.defs), false); err != nil {
+		if err := in.add(string(f.Name()), placeOf(f), fieldSchema(f, in.defs), false); err != nil {
 			return err
 		}
 	}
+	if past {
+		in.past(inHeader)
+	}
+	if err := in.told(o.Input); err != nil {
+		return err
+	}
 	o.Input = in.schema()
 	return nil
+}
+
+// told adds what the catalogue says of the fields of a call, which a contract has no room for: which must be there, and
+// words on how to fill some in.
+func (in *input) told(schema map[string]any) error {
+	props, _ := schema["properties"].(map[string]any)
+	for name, more := range props {
+		s, known := in.props[name].(map[string]any)
+		words, ok := more.(map[string]any)
+		if !known || !ok {
+			return fmt.Errorf("the catalogue speaks of %s, which the call does not take", name)
+		}
+		maps.Copy(s, words)
+	}
+	required, _ := schema["required"].([]any)
+	for _, x := range required {
+		if in.props[text(x)] == nil {
+			return fmt.Errorf("the catalogue asks for %s, which the call does not take", text(x))
+		}
+		in.required = append(in.required, text(x))
+	}
+	return nil
+}
+
+// placeOf is where a field of a call goes. Who acts is not asked for, the server fills it in.
+func placeOf(f protoreflect.FieldDescriptor) place {
+	switch {
+	case f.IsList() || f.IsMap():
+		return inBody
+	case f.Message() != nil && f.Message().FullName() == authorMsgName:
+		return authorMessage
+	case f.Name() == "reviewer" && f.Kind() == protoreflect.StringKind:
+		return authorBody
+	}
+	return inBody
+}
+
+// ofCaller tells whether a field names the person whose things a call is about. An agent reaches those of whoever it
+// came for.
+func ofCaller(f protoreflect.FieldDescriptor) bool {
+	return f.Name() == "member" && f.Kind() == protoreflect.StringKind
 }
 
 // fieldSchema is the schema of a field as protojson reads it.
@@ -623,7 +670,7 @@ func messageSchema(m protoreflect.MessageDescriptor, defs map[string]any) map[st
 		defs[name] = s
 		for i := range m.Fields().Len() {
 			f := m.Fields().Get(i)
-			props[f.JSONName()] = fieldSchema(f, defs)
+			props[string(f.Name())] = fieldSchema(f, defs)
 		}
 		if one := choices(m); one != "" {
 			s["description"] = one
@@ -642,7 +689,7 @@ func choices(m protoreflect.MessageDescriptor) string {
 		}
 		var names []string
 		for j := range one.Fields().Len() {
-			names = append(names, one.Fields().Get(j).JSONName())
+			names = append(names, string(one.Fields().Get(j).Name()))
 		}
 		out = append(out, "Set one of: "+strings.Join(names, ", ")+".")
 	}

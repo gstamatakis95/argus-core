@@ -1,6 +1,6 @@
 """Argus as a memory system of agent-memory-benchmark, https://github.com/vectorize-io/agent-memory-benchmark.
 
-It talks to a running `argus serve` over REST and needs only the standard library. Each conversation gets a namespace
+It talks to a running `argus serve` over its calls and needs only the standard library. Each conversation gets a namespace
 of its own, each session becomes a transcript with its date, and a question gets the passages the search finds, in the
 order of time. No model is asked anything here.
 
@@ -23,6 +23,9 @@ from memory_bench.models import Document
 AT = urllib.parse.urlsplit(os.environ.get("ARGUS_URL", "http://admin:admin@127.0.0.1:8080"))
 URL = f"{AT.scheme}://{AT.netloc.rpartition('@')[2]}{AT.path}"
 LOGIN = base64.b64encode(urllib.parse.unquote(AT.netloc.rpartition("@")[0]).encode()).decode()
+SPACES = "/argus.namespaces.v1.NamespacesService/"
+PUT = "/argus.ingest.v1.IngestService/PutDocument"
+SEARCH = "/argus.search.v1.SearchService/Search"
 PASSAGES = int(os.environ.get("ARGUS_PASSAGES", "20"))
 
 
@@ -87,19 +90,18 @@ class ArgusMemoryProvider(MemoryProvider):
                 self.open(space)
             day = str(doc.timestamp or "")
             content = {"title": title_of(day), "date": day[:10], "turns": turns_of(doc.content)}
-            made = call("POST", "/documents", space, {"format": "transcript_json", "ref": doc.id, "content": content})
+            made = call("POST", PUT, space, {"format": "transcript_json", "ref": doc.id, "content": content})
             self.dates[made["id"]] = day
 
     def open(self, space):
         """Makes a namespace, unless it is there."""
-        names = [n["name"] for n in call("GET", "/ui/namespaces", "default")["namespaces"]]
-        if space not in names:
-            call("POST", "/ui/namespaces", "default", {"name": space})
+        if space not in [n["name"] for n in call("POST", SPACES + "List", "default", {})["namespaces"]]:
+            call("POST", SPACES + "Create", "default", {"name": space})
         self.known.add(space)
 
     def retrieve(self, query, k=10, user_id=None, query_timestamp=None, filters=None):
         """The passages that fit a question best, in the order they were said."""
-        asked = urllib.parse.urlencode({"q": query, "kinds": "chunks", "limit": PASSAGES})
-        rows = call("GET", "/search?" + asked, namespace_of(user_id))["results"]
+        asked = {"query": query, "kinds": ["passage"], "limit": PASSAGES}
+        rows = call("POST", SEARCH, namespace_of(user_id), asked)["results"]
         rows.sort(key=lambda r: (self.dates.get(r["doc_id"], r["label"]), r["doc_id"], r["start"]))
         return [Document(id=r["id"], content=f"{r['label']}\n{r['text']}", user_id=user_id) for r in rows], None

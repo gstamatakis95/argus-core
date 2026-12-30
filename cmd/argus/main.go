@@ -62,7 +62,7 @@ settings: --config <file> reads another file than argus.yaml, --set path=value s
   --set settings.extraction.backend=model. Both go after the command and work with every command but version.
 
 commands:
-  serve     run every domain, the REST gateway and the workbench on one address
+  serve     run every domain, the workbench and the agent tools on one address
   demo      fill a fresh database with the sample corpus, then serve it
   load      store a large body of dated entries and read their facts: argus load entries.jsonl
   mcp       serve the agent tools over MCP on standard input and output
@@ -385,9 +385,9 @@ func (s *setup) options() server.Options {
 }
 
 // The serve subcommand: every domain over one database, wired to each other, their Connect handlers, the
-// REST API with the workbench UI, and the worker that reads dropped files, all in one process.
+// calls and files with the workbench UI, and the worker that reads dropped files, all in one process.
 
-// serve runs every domain, the REST API and the worker on one address until ctx ends.
+// serve runs every domain, the workbench and the worker on one address until ctx ends.
 func serve(ctx context.Context, args []string) error {
 	s, err := parse("serve", args, serving)
 	if err != nil {

@@ -48,10 +48,10 @@ import live from "../../.argus/live.json"
     })
   Object.assign(window, { argusRequest: request })
 
-  const json = async (method: string, url: string, body?: unknown) => {
-    const a = await request({ method, url, headers: [["content-type", "application/json"]], body: new TextEncoder().encode(body ? JSON.stringify(body) : "").buffer as ArrayBuffer })
+  const spaces = async (call: string, body = {}) => {
+    const a = await request({ method: "POST", url: `/argus.namespaces.v1.NamespacesService/${call}`, headers: [["content-type", "application/json"]], body: new TextEncoder().encode(JSON.stringify(body)).buffer as ArrayBuffer })
     const out = JSON.parse(new TextDecoder().decode(a.body))
-    if (a.status >= 300) throw new Error(out.detail || `status ${a.status}`)
+    if (a.status >= 300) throw new Error(out.message || `status ${a.status}`)
     return out
   }
 
@@ -59,11 +59,11 @@ import live from "../../.argus/live.json"
   async function open() {
     step.textContent = "Reading 28 press releases"
     bar.removeAttribute("value")
-    await json("POST", "/ui/samples", { id: "artemis" })
+    await spaces("LoadSample", { id: "artemis" })
     let sample
     do {
       await new Promise(r => setTimeout(r, 250))
-      sample = (await json("GET", "/ui/samples")).samples[0]
+      sample = (await spaces("ListSamples")).samples[0]
       if (sample.error) throw new Error(sample.error)
     } while (sample.state !== "ready")
     document.cookie = `argus_ns=${encodeURIComponent(sample.namespace)}; path=/; SameSite=Lax`

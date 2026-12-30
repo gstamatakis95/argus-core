@@ -16,7 +16,7 @@ const check = (name, ok, detail = "") => {
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : " " + detail}`)
   if (!ok) failed++
 }
-const get = async p => (await fetch(base + p)).json()
+const rpc = require("./lib/calls.js")(base)
 const OWL = `@prefix : <http://x.test/> . @prefix owl: <http://www.w3.org/2002/07/owl#> . @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 :Boat a owl:Class ; rdfs:label "Boat" . :SailBoat a owl:Class ; rdfs:label "Sail boat" ; rdfs:subClassOf :Boat .
 :Trio a owl:Class ; owl:equivalentClass [ a owl:Restriction ; owl:onProperty :mast ; owl:minCardinality 3 ] . :mast a owl:ObjectProperty .`
@@ -69,7 +69,7 @@ async function main() {
     await page.waitForSelector(".rs-two.busy", { state: "detached" })
   }
 
-  const team = await get("/ui/team/members").catch(() => [])
+  const team = (await rpc("TeamService/ListMembers")).items
   const steward = (Array.isArray(team) ? team : team.members || []).find(m => ["Steward", "Admin"].includes(m.role))
   await page.goto(base + "/")
   await page.evaluate(n => localStorage.setItem("argus.reviewer", n), steward ? steward.name : "Dana Okafor")
@@ -118,8 +118,8 @@ async function main() {
   check("adding it changes the answer", /^Yes/.test(await text(".rs-verdict")))
 
   // ---- an entity of the graph, picked from the list ----
-  const graph = await get("/ui/graph"), cls = graph.classes.find(c => c.instances > 0)
-  const entity = (await get(`/ui/entities?class_id=${cls.id}&limit=1`)).items[0]
+  const graph = await rpc("OntologyService/GetGraph"), cls = graph.classes.find(c => c.instances > 0)
+  const entity = (await rpc("KnowledgeService/ListEntities", { class_id: cls.id, limit: 1 })).items[0]
   await page.getByLabel("A class or an entity").fill(entity.name)
   await page.locator(".rs-name .results a", { hasText: entity.name }).first().click()
   await page.getByLabel("Relation").selectOption("is_a")
@@ -164,7 +164,7 @@ async function main() {
   await snap("05-import")
   await page.locator(".rs-plan .btn.primary").click()
   await settle(900)
-  check("the import is written", /^Imported/.test(await text(".rs-plan .rs-verdict")) && (await get("/ui/graph")).classes.some(c => c.label === "Sail boat"))
+  check("the import is written", /^Imported/.test(await text(".rs-plan .rs-verdict")) && (await rpc("OntologyService/GetGraph")).classes.some(c => c.label === "Sail boat"))
   await page.getByText("Look at it").click()
   await settle(900)
   check("a second time adds nothing", /already here/.test(await text(".rs-plan .rs-verdict")))

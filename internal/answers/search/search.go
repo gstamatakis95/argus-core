@@ -11,7 +11,6 @@ import (
 	"context"
 	"crypto/rand"
 	"embed"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -29,7 +28,6 @@ import (
 	"unicode/utf8"
 
 	"connectrpc.com/connect"
-	"google.golang.org/protobuf/types/known/timestamppb"
 
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
@@ -344,7 +342,7 @@ func (b *Bound) search(ctx context.Context, req Request, t0 time.Time) (map[stri
 	tr := map[string]any{"mode": req.Mode, "engine": b.s.o.Index.Name(), "embedder": b.P.Embedder.Name(),
 		"retrievers": []map[string]any{}, "recipe": r.Name}
 	if req.Q == "" {
-		out := map[string]any{"query": req.Q, "results": []map[string]any{}, "by_kind": map[string]any{}}
+		out := map[string]any{"query": req.Q, "results": []map[string]any{}, "recipe": r.Name}
 		if req.Trace {
 			out["trace"] = tr
 		}
@@ -468,7 +466,7 @@ func (b *Bound) fallbackAnchors(ctx context.Context, p *plan) ([]Anchor, error) 
 	return out[:min(3, len(out))], nil
 }
 
-// run finds candidates of every kind, puts all of them in one order and shows the best, together and per kind.
+// run finds candidates of every kind, puts all of them in one order and shows the best.
 func (b *Bound) run(ctx context.Context, p *plan, tr map[string]any, t0 time.Time) (map[string]any, error) {
 	var cands []candidate
 	retrievers := []map[string]any{}
@@ -480,9 +478,8 @@ func (b *Bound) run(ctx context.Context, p *plan, tr map[string]any, t0 time.Tim
 		cands, retrievers = append(cands, got...), append(retrievers, rs...)
 	}
 	cands, used := reorder(ctx, p, cands)
-	merged, byKind := p.rows(cands)
-	out := map[string]any{"query": p.req.Q, "results": merged, "by_kind": byKind, "anchors": anchorList(p.anchors),
-		"recipe": p.r.Name}
+	merged := p.rows(cands)
+	out := map[string]any{"query": p.req.Q, "results": merged, "anchors": anchorList(p.anchors), "recipe": p.r.Name}
 	if p.req.BudgetTokens > 0 {
 		kept, used := budget(merged, p.req.BudgetTokens)
 		out["results"], out["tokens"], out["budget_tokens"] = kept, used, p.req.BudgetTokens
@@ -497,30 +494,18 @@ func (b *Bound) run(ctx context.Context, p *plan, tr map[string]any, t0 time.Tim
 	return out, nil
 }
 
-// rows presents the best candidates: the first of all kinds in one list, and the first of each kind.
-func (p *plan) rows(cands []candidate) ([]map[string]any, map[string]any) {
-	merged, by := []map[string]any{}, map[string][]map[string]any{}
-	for _, c := range cands {
-		if len(merged) == p.req.Limit && len(by[c.kind]) == p.req.Limit {
-			continue
-		}
+// rows presents the best candidates of all kinds.
+func (p *plan) rows(cands []candidate) []map[string]any {
+	out := []map[string]any{}
+	for _, c := range cands[:min(len(cands), p.req.Limit)] {
 		row := present(c.kind, c.doc)
 		row["score"], row["explain"] = c.Score, c.Explain
 		if p.req.Trace {
 			row["ranks"] = c.Ranks
 		}
-		if len(merged) < p.req.Limit {
-			merged = append(merged, row)
-		}
-		if len(by[c.kind]) < p.req.Limit {
-			by[c.kind] = append(by[c.kind], row)
-		}
+		out = append(out, row)
 	}
-	byKind := map[string]any{}
-	for _, k := range p.req.Kinds {
-		byKind[k] = append([]map[string]any{}, by[k]...)
-	}
-	return merged, byKind
+	return out
 }
 
 // anchorList is the anchors as JSON values.
@@ -1904,7 +1889,7 @@ func (r *Reach) Add(node string, depth int, path []string, anchor string) {
 }
 
 // The argus.search.v1.SearchService handler: each call is bound to its scope (the request's, else the call's) and
-// answered from the domain. The whole result travels in result_json so the gateway serves the REST paths unchanged.
+// answered from the domain.
 
 // DBSchema is the name of the search domain's Postgres schema.
 const DBSchema = "search"
@@ -1916,6 +1901,9 @@ var migrationFiles embed.FS
 func Migrations() []fs.FS {
 	return store.Migrations(migrationFiles)
 }
+
+// mostResults is how many results one search shows at most.
+const mostResults = 200
 
 // Handler serves SearchService over a Service.
 type Handler struct {
@@ -1957,30 +1945,6 @@ func kindOf(k string) string {
 	return k
 }
 
-// WhenOf reads a time point: a valid time at midnight UTC is a day, any other an instant.
-func WhenOf(t *commonv1.TimePoint) When {
-	w := When{}
-	if t == nil {
-		return w
-	}
-	if v := t.GetValidAt(); v != nil {
-		w.ValidAt = dayOrInstant(v)
-	}
-	if k := t.GetKnownAt(); k != nil {
-		w.TxAt = bitemporal.Micros(k.AsTime())
-	}
-	return w
-}
-
-// dayOrInstant writes a timestamp as a day when it is midnight UTC.
-func dayOrInstant(t *timestamppb.Timestamp) string {
-	u := t.AsTime().UTC()
-	if u.Hour() == 0 && u.Minute() == 0 && u.Second() == 0 && u.Nanosecond() == 0 {
-		return u.Format("2006-01-02")
-	}
-	return bitemporal.Micros(u)
-}
-
 // Search runs one hybrid search.
 func (h *Handler) Search(ctx context.Context, r *connect.Request[searchv1.SearchRequest]) (
 	*connect.Response[searchv1.SearchResponse], error) {
@@ -1989,9 +1953,10 @@ func (h *Handler) Search(ctx context.Context, r *connect.Request[searchv1.Search
 	if err != nil {
 		return nil, err
 	}
-	req := Request{Q: m.GetQuery(), Mode: m.GetMode(), Limit: int(m.GetLimit()), When: WhenOf(m.GetAt()),
-		Recipe: m.GetRecipe(), Center: m.GetCenter(), Models: m.GetModels(), Trace: true,
-		Reranker: m.GetReranker(), BudgetTokens: int(m.GetBudgetTokens())}
+	req := Request{Q: m.GetQuery(), Mode: m.GetMode(), Limit: min(int(m.GetLimit()), mostResults),
+		Filters: filtersOf(m), Recipe: m.GetRecipe(), Center: m.GetCenter(), Models: m.GetModels(), Trace: m.GetTrace(),
+		Reranker: m.GetReranker(), BudgetTokens: int(m.GetBudgetTokens()), When: When{ValidAt: m.GetValidAt(),
+			TxAt: m.GetTxAt(), ValidFrom: m.GetValidFrom(), ValidTo: m.GetValidTo()}}
 	if req.Limit <= 0 {
 		req.Limit = int(kset.Effective(ctx).GetSearch().GetLimit())
 	}
@@ -2002,73 +1967,26 @@ func (h *Handler) Search(ctx context.Context, r *connect.Request[searchv1.Search
 	for _, k := range m.GetKinds() {
 		req.Kinds = append(req.Kinds, kindOf(k))
 	}
-	out, err := b.Search(ctx, req)
-	if err != nil {
-		return nil, err
-	}
-	return connect.NewResponse(responseOf(out)), nil
+	return rpc.As[searchv1.SearchResponse](b.Search(ctx, req))
 }
 
-// responseOf turns a result into the response message.
-func responseOf(out map[string]any) *searchv1.SearchResponse {
-	rows, _ := out["results"].([]map[string]any)
-	resp := &searchv1.SearchResponse{Total: int64(len(rows)), Recipe: basic.String(out["recipe"])}
-	resp.Anchors = append(resp.Anchors, anchorsOf(out)...)
-	for _, r := range rows {
-		resp.Hits = append(resp.Hits, hitOf(r))
+// filtersOf are the exact matches a request asks for, for each kind that has the field.
+func filtersOf(m *searchv1.SearchRequest) map[string]map[string]any {
+	out := map[string]map[string]any{"entities": {}, "facts": {}, "chunks": {}, "schema": {}}
+	if v := m.GetClassId(); v != "" {
+		out["entities"]["class_path"], out["facts"]["classes"] = v, v
 	}
-	if b, err := json.Marshal(out); err == nil {
-		resp.ResultJson = string(b)
+	if rv := strings.Split(strings.ToUpper(strings.Join(m.GetReview(), ",")), ","); rv[0] != "" {
+		out["entities"]["review"], out["facts"]["review"], out["schema"]["review"] = rv, rv, rv
 	}
-	return resp
-}
-
-// anchorsOf lists the anchor ids of a result.
-func anchorsOf(out map[string]any) []string {
-	as, _ := out["anchors"].([]map[string]any)
-	ids := make([]string, len(as))
-	for i, a := range as {
-		ids[i] = basic.String(a["id"])
+	if v := m.GetPropertyId(); v != "" {
+		out["facts"]["property_id"] = v
 	}
-	return ids
-}
-
-// hitOf turns one result into a hit.
-func hitOf(r map[string]any) *searchv1.Hit {
-	h := &searchv1.Hit{Kind: basic.String(r["kind"]), Id: basic.String(r["id"]), Title: docs.Text(r["label"]),
-		Snippet: docs.Text(r["text"]),
-		Fields:  map[string]string{}}
-	h.Score, _ = r["score"].(float64)
-	ks := make([]string, 0, len(r))
-	for k := range r {
-		ks = append(ks, k)
+	if v := m.GetEntityId(); v != "" {
+		out["facts"]["ends"] = v
 	}
-	sort.Strings(ks)
-	for _, k := range ks {
-		switch k {
-		case "kind", "id", "label", "text", "score", "explain", "ranks":
-			continue
-		}
-		if s, ok := r[k].(string); ok {
-			h.Fields[k] = s
-		} else if r[k] != nil {
-			if b, err := json.Marshal(r[k]); err == nil {
-				h.Fields[k] = string(b)
-			}
-		}
-	}
-	if e, ok := r["explain"].(*Explain); ok && e != nil {
-		h.Explanation = explanationOf(e)
-	}
-	return h
-}
-
-// explanationOf turns an explanation into its message.
-func explanationOf(e *Explain) *searchv1.Explanation {
-	out := &searchv1.Explanation{Methods: map[string]*searchv1.MethodScore{}, Fused: e.Fused, Reranker: e.Reranker,
-		Recipe: e.Recipe, Anchor: e.Anchor, Hops: int32(e.Hops), Path: e.Path, Boosts: e.Boosts, Relevance: e.Relevance}
-	for m, s := range e.Methods {
-		out.Methods[m] = &searchv1.MethodScore{Score: s.Score, Rank: int32(s.Rank)}
+	if v := m.GetDocId(); v != "" {
+		out["facts"]["doc_ids"], out["chunks"]["doc_id"] = v, v
 	}
 	return out
 }
@@ -2085,10 +2003,7 @@ func (h *Handler) Similar(ctx context.Context, r *connect.Request[searchv1.Simil
 		limit = 10
 	}
 	out, err := b.Similar(ctx, r.Msg.GetEntityId(), limit, r.Msg.GetModels())
-	if err != nil {
-		return nil, err
-	}
-	return connect.NewResponse(responseOf(map[string]any{"results": out, "recipe": "flat"})), nil
+	return rpc.As[searchv1.SearchResponse](map[string]any{"results": out, "recipe": "flat"}, err)
 }
 
 // Similar lists the entities that may be the same thing as one, at the time that the context views.
@@ -2123,34 +2038,22 @@ func (h *Handler) Status(ctx context.Context, r *connect.Request[searchv1.Status
 	if err != nil {
 		return nil, err
 	}
-	return h.status(ctx, b)
-}
-
-// status builds the status response.
-func (h *Handler) status(ctx context.Context, b *Bound) (*connect.Response[searchv1.StatusResponse], error) {
-	st, err := b.Status(ctx)
-	if err != nil {
-		return nil, err
-	}
-	resp := &searchv1.StatusResponse{Backend: basic.String(st["engine"]), Embedder: basic.String(st["embedder"]),
-		Lag: map[string]int64{"seconds": int64(st["lag_seconds"].(float64))}}
-	for _, n := range st["documents"].(map[string]int) {
-		resp.Documents += int64(n)
-	}
-	return connect.NewResponse(resp), nil
+	return rpc.As[searchv1.StatusResponse](b.Status(ctx))
 }
 
 // Reindex rebuilds the index from the rows.
 func (h *Handler) Reindex(ctx context.Context, r *connect.Request[searchv1.ReindexRequest]) (
-	*connect.Response[searchv1.StatusResponse], error) {
+	*connect.Response[searchv1.ReindexResponse], error) {
 	ctx, b, err := h.bind(ctx, r.Msg.GetScope())
 	if err != nil {
 		return nil, err
 	}
-	if _, err := b.Reindex(ctx, nil); err != nil {
-		return nil, err
+	var kinds []string
+	for _, k := range r.Msg.GetKinds() {
+		kinds = append(kinds, kindOf(k))
 	}
-	return h.status(ctx, b)
+	built, err := b.Reindex(ctx, kinds)
+	return rpc.As[searchv1.ReindexResponse](map[string]any{"documents": built}, err)
 }
 
 // Embed embeds texts with the hashing embedder, or with the model the spec names through the LLM domain.

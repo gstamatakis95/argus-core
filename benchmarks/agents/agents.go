@@ -9,6 +9,7 @@
 package agents
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -16,7 +17,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -134,12 +134,17 @@ func (p *place) close() {
 	p.server.Close()
 }
 
-// get reads an address of the API, as the workbench does.
-func (p *place) get(ctx context.Context, address string) (any, error) {
-	r, err := http.NewRequestWithContext(ctx, http.MethodGet, p.web.URL+address, nil)
+// get makes a call that reads, as the workbench does.
+func (p *place) get(ctx context.Context, address string, asks M) (any, error) {
+	body, err := json.Marshal(asks)
 	if err != nil {
 		return nil, err
 	}
+	r, err := http.NewRequestWithContext(ctx, http.MethodPost, p.web.URL+"/"+address, bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	r.Header.Set("Content-Type", "application/json")
 	res, err := (&http.Client{Transport: named{}}).Do(r)
 	if err != nil {
 		return nil, err
@@ -439,7 +444,7 @@ func needs(all ...string) func(context.Context, *place, *report) (bool, error) {
 // waiting is a check that a suggestion with all of some texts waits for a person, read as the person reads it.
 func waiting(all ...string) func(context.Context, *place, *report) (bool, error) {
 	return func(ctx context.Context, p *place, _ *report) (bool, error) {
-		out, err := p.get(ctx, "/review/suggestions?state=open")
+		out, err := p.get(ctx, "argus.review.v1.ReviewService/ListSuggestions", M{})
 		if err != nil {
 			return false, err
 		}
@@ -501,7 +506,7 @@ var builders = [][2]string{{"Lockheed Martin", "Orion"}, {"Intuitive Machines", 
 // added is a check that the graph holds what the note says, and does not claim that a person confirmed it.
 func added(ctx context.Context, p *place, _ *report) (bool, error) {
 	for _, b := range builders {
-		out, err := p.get(ctx, "/ui/facts?property_id=develops&q="+url.QueryEscape(b[0]))
+		out, err := p.get(ctx, "argus.knowledge.v1.KnowledgeService/ListFacts", M{"property_id": "develops", "q": b[0]})
 		if err != nil {
 			return false, err
 		}

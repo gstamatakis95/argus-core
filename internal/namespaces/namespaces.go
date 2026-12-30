@@ -22,7 +22,6 @@ import (
 
 	"connectrpc.com/connect"
 
-	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	namespacesv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/namespaces/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/namespaces/v1/namespacesv1connect"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
@@ -565,8 +564,9 @@ func init() {
 
 // The NamespacesService handler.
 
-// Handler serves the domain over RPC.
+// Handler serves the domain over RPC. The calls about samples are served by internal/rest.
 type Handler struct {
+	namespacesv1connect.UnimplementedNamespacesServiceHandler
 	S *Service
 }
 
@@ -577,89 +577,49 @@ func (h *Handler) Mount(opts ...connect.HandlerOption) (string, http.Handler) {
 	return namespacesv1connect.NewNamespacesServiceHandler(h, opts...)
 }
 
-// states names the states on the wire, where a sample that is being loaded is a namespace being filled like a clone,
-// and one that is being deleted is no more to be used than a clone that failed.
-var states = map[State]namespacesv1.State{Ready: namespacesv1.State_STATE_READY,
-	Cloning: namespacesv1.State_STATE_CLONING, Loading: namespacesv1.State_STATE_CLONING,
-	Failed: namespacesv1.State_STATE_FAILED, Leaving: namespacesv1.State_STATE_FAILED}
-
-// message is an entry on the wire.
-func message(n Namespace) *namespacesv1.Namespace {
-	out := &namespacesv1.Namespace{Name: n.Name, Title: n.Title, CreatedAt: bitemporal.Stamp(n.CreatedAt),
-		State: states[n.State],
-		Error: n.Error}
-	if n.ClonedFrom != "" {
-		out.Origin = &namespacesv1.Origin{Namespace: n.ClonedFrom, KnownAt: bitemporal.Stamp(n.AsOf),
-			By: &commonv1.Author{Kind: commonv1.AuthorKind_AUTHOR_KIND_HUMAN, Id: n.ClonedBy}}
+// list is every namespace of the tenant and the one of the call, once what a call did went well.
+func (h *Handler) list(ctx context.Context, sc scope.Scope, err error) (
+	*connect.Response[namespacesv1.ListResponse], error) {
+	if err != nil {
+		return nil, err
 	}
-	return out
-}
-
-// messages are entries on the wire.
-func messages(ns []Namespace) []*namespacesv1.Namespace {
-	out := make([]*namespacesv1.Namespace, len(ns))
-	for i, n := range ns {
-		out[i] = message(n)
+	all, err := h.S.List(ctx, sc.Tenant)
+	for i := range all {
+		all[i].Attempt, all[i].Job = "", 0
 	}
-	return out
-}
-
-// caller is who asks: the author a request names, else the principal.
-func caller(ctx context.Context, by *commonv1.Author) string {
-	if by.GetId() != "" {
-		return by.GetId()
-	}
-	p, _ := rpc.PrincipalOf(ctx)
-	return p.Subject
+	return rpc.As[namespacesv1.ListResponse](map[string]any{"tenant": sc.Tenant, "current": sc.Namespace,
+		"namespaces": all}, err)
 }
 
 // List lists the namespaces of the tenant.
 func (h *Handler) List(ctx context.Context, r *connect.Request[namespacesv1.ListRequest]) (
 	*connect.Response[namespacesv1.ListResponse], error) {
 	sc, err := rpc.ScopeOf(ctx, r.Msg.GetScope())
-	if err != nil {
-		return nil, err
-	}
-	ns, err := h.S.List(ctx, sc.Tenant)
-	if err != nil {
-		return nil, err
-	}
-	return connect.NewResponse(&namespacesv1.ListResponse{Namespaces: messages(ns)}), nil
+	return h.list(ctx, sc, err)
 }
 
 // Create adds an empty namespace.
 func (h *Handler) Create(ctx context.Context, r *connect.Request[namespacesv1.CreateRequest]) (
-	*connect.Response[namespacesv1.Namespace], error) {
+	*connect.Response[namespacesv1.ListResponse], error) {
 	sc, err := rpc.ScopeOf(ctx, r.Msg.GetScope())
-	if err != nil {
-		return nil, err
+	if err == nil {
+		_, err = h.S.Create(ctx, sc.Tenant, r.Msg.GetName(), r.Msg.GetTitle(), rpc.By(ctx, r.Msg.GetAuthor()).GetId())
 	}
-	n, err := h.S.Create(ctx, sc.Tenant, r.Msg.GetName(), r.Msg.GetTitle(), caller(ctx, nil))
-	if err != nil {
-		return nil, err
-	}
-	return connect.NewResponse(message(n)), nil
+	return h.list(ctx, sc, err)
 }
 
 // Clone starts copying the scope's namespace.
 func (h *Handler) Clone(ctx context.Context, r *connect.Request[namespacesv1.CloneRequest]) (
-	*connect.Response[namespacesv1.CloneResponse], error) {
+	*connect.Response[namespacesv1.ListResponse], error) {
 	sc, err := rpc.ScopeOf(ctx, r.Msg.GetScope())
-	if err != nil {
-		return nil, err
-	}
-	targets := make([]Target, len(r.Msg.GetTargets()))
-	for i, t := range r.Msg.GetTargets() {
-		targets[i] = Target{Name: t.GetName(), Title: t.GetTitle()}
-		if t.GetKnownAt() != nil {
-			targets[i].AsOf = bitemporal.Micros(t.GetKnownAt().AsTime())
+	if err == nil {
+		targets := make([]Target, len(r.Msg.GetTargets()))
+		for i, t := range r.Msg.GetTargets() {
+			targets[i] = Target{Name: t.GetName(), Title: t.GetTitle(), AsOf: t.GetAsOf()}
 		}
+		_, err = h.S.Clone(ctx, sc, targets, rpc.By(ctx, r.Msg.GetAuthor()).GetId())
 	}
-	ns, err := h.S.Clone(ctx, sc, targets, caller(ctx, r.Msg.GetAuthor()))
-	if err != nil {
-		return nil, err
-	}
-	return connect.NewResponse(&namespacesv1.CloneResponse{Namespaces: messages(ns)}), nil
+	return h.list(ctx, sc, err)
 }
 
 // Samples: a namespace filled with prepared content by a job, and removed again with everything in it.

@@ -2,7 +2,7 @@
 import { SampleCard } from "./samples.js"
 import { can, useTeam } from "./team.js"
 import { PageHead } from "./parts.js"
-import { named, html, useState, api, act, useData, Loading, Status, STATUSES, STATUS_LABEL, href, plural, when, toast } from "./ui.js"
+import { named, html, useState, act, useData, Loading, Status, STATUSES, STATUS_LABEL, href, plural, when, toast, setAlgorithm, extract, ontologyCall, benchCall } from "./ui.js"
 
 function Progress({ label, counts, to }) {
   const total = STATUSES.reduce((a, s) => a + (counts[s] || 0), 0) || 1
@@ -20,7 +20,7 @@ function Method({ discovery, busy }) {
   const title = m => m.title + (m.experimental ? " (experimental)" : "")
   const choose = async m => {
     setSaving(true)
-    await act(() => api("/ui/settings", { method: "PUT", body: { merge: true, settings: { algorithms: { discovery: { name: m.name } } } } }), `The next run uses ${m.title}. Nothing has changed in the ontology yet.`)
+    await act(() => setAlgorithm("discovery", m.name), `The next run uses ${m.title}. Nothing has changed in the ontology yet.`)
     setSaving(false)
   }
   const may = can("settings.manage"), last = discovery.last
@@ -33,10 +33,10 @@ function Method({ discovery, busy }) {
 
 function Runs({ summary }) {
   const [busy, setBusy] = useState("")
-  const run = async (kind, body, say) => {
+  const run = async (kind, method, body, say) => {
     setBusy(kind)
-    const r = await act(() => api(`/runs/${kind}`, { method: "POST", body: { wait: true, ...body } }).then(r => {
-      if (r.status !== "done") throw new Error((r.error || "The run failed").split("\n")[0])
+    const r = await act(() => extract(method, body).then(r => {
+      if (r.state !== "done") throw new Error((r.error || "The run failed").split("\n")[0])
       return r
     }), say)
     setBusy("")
@@ -44,13 +44,13 @@ function Runs({ summary }) {
   }
   const validate = async () => {
     setBusy("validate")
-    const v = await act(() => api("/validate"))
+    const v = await act(() => ontologyCall("CheckOntology"))
     setBusy("")
     if (v) toast(v.total ? `${plural(v.total, "problem")} found: ${Object.entries(v.counts).filter(([, n]) => n).map(([k, n]) => `${n} ${k.replace(/_/g, " ")}`).join(", ")}` : "Everything is consistent. No problems found.", !!v.total)
   }
   return html`<div class="stack"><div class="row">
-      <button class="btn" disabled=${!!busy} onClick=${() => run("population", { only_new: true }, r => `Read the new sources: ${plural(r.stats.committed || 0, "fact")} recorded, ${r.stats.flagged || 0} flagged for a look`)}>${busy === "population" ? "Reading sources" : "Extract facts from new sources"}</button>
-      <button class="btn" disabled=${!!busy} onClick=${() => run("discovery", {}, r => r.stats.changeset_id ? `Discovery made ${plural(r.stats.applied ?? r.stats.ops, "schema change")}. They are live, see Review.` : "Discovery found nothing new to add")}>${busy === "discovery" ? "Looking for new classes" : "Look for new classes and properties"}</button>
+      <button class="btn" disabled=${!!busy} onClick=${() => run("population", "StartPopulation", { only_new: true }, r => `Read the new sources: ${plural(r.facts_written, "fact")} recorded, ${r.facts_flagged} flagged for a look`)}>${busy === "population" ? "Reading sources" : "Extract facts from new sources"}</button>
+      <button class="btn" disabled=${!!busy} onClick=${() => run("discovery", "StartDiscovery", {}, r => r.registry_changeset_id ? `Discovery made ${plural(r.statements_applied, "schema change")}. They are live, see Review.` : "Discovery found nothing new to add")}>${busy === "discovery" ? "Looking for new classes" : "Look for new classes and properties"}</button>
       <button class="btn" disabled=${!!busy} onClick=${validate}>${busy === "validate" ? "Checking" : "Check consistency"}</button></div>
     <p class="help">Results are live as soon as a run finishes${summary.review_mode === "gated" ? " (this deployment holds low-confidence items for review first)" : ""}. Whatever you have reviewed or locked is left alone.</p>
     <details class="more"><summary>How the agents work</summary><${Method} discovery=${summary.discovery} busy=${!!busy}/><p class="help">Runs use the “${summary.backend}” backend.</p></details>
@@ -86,7 +86,7 @@ const Begin = () => html`<div><${PageHead} title="Nothing has been read yet" led
   <${SampleCard}/></div>`
 
 export function OverviewView() {
-  const state = useData(() => api("/ui/summary"), [])
+  const state = useData(() => benchCall("GetOverview"), [])
   return html`<${Loading} state=${state}>${s => {
     const c = s.counts, r = s.review, facts = (c.assertions.committed || 0) + (c.assertions.pending || 0), unread = r.facts.UNREVIEWED || 0
     if (!c.documents) return html`<div class="stack loose"><${Begin}/><section><h2>Run the agents</h2><${Runs} summary=${s}/></section></div>`

@@ -59,7 +59,7 @@ func annotations(t tool.Tool) *mcp.ToolAnnotations {
 func handler(name string, call Caller, operation Naming) mcp.ToolHandler {
 	return func(ctx context.Context, r *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		start, op := time.Now(), operation(name, r.Params.Arguments)
-		tags := map[string]string{"tool": name, "operation": op, "agent": known(client(r))}
+		tags := map[string]string{"tool": name, "operation": op, "agent": mcpKnown(client(r))}
 		ctx, end := telemetry.Span(ctx, "argus.mcp.tool", cmp.Or(op, name),
 			map[string]string{"tool": name, "operation": op, "client": client(r)})
 		cut, rows, args := asked(name, r.Params.Arguments)
@@ -107,8 +107,8 @@ func outcome(out any, err error) string {
 var agents = []string{"claude", "codex", "chatgpt", "openai", "cursor", "copilot", "vscode", "gemini", "windsurf",
 	"zed", "goose", "cline", "inspector"}
 
-// known is a program by its name in the metrics. Anybody can send any name, so the rest are one: other.
-func known(client string) string {
+// mcpKnown is a program by its name in the metrics. Anybody can send any name, so the rest are one: other.
+func mcpKnown(client string) string {
 	client = strings.ToLower(client)
 	for _, a := range agents {
 		if strings.Contains(client, a) {

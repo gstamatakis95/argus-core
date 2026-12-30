@@ -244,7 +244,7 @@ const (
 )
 
 // inner are fields that say how an answer was found, or say again what another field says.
-var inner = []string{"explain", "by_kind", "anchors", "recipe", "score", "vid", "prev_vid"}
+var inner = []string{"explain", "anchors", "recipe", "score", "vid", "prev_vid"}
 
 // source are the fields of a piece of evidence that an agent needs.
 var source = []string{"quote", "doc_id", "doc_title", "speaker", "url"}

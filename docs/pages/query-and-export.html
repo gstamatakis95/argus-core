@@ -5,20 +5,20 @@
 
 <h2 id="ask-with-sparql">Ask with SPARQL</h2>
 <p><a href="ask-and-search.html">Ask</a> is for questions in plain words. When you need every row that fits, use SPARQL. This lists who is on which plan. Put the id of your own property in place of <code>prp_plan</code>:</p>
-<pre><code class="language-bash">curl -u admin:admin localhost:8080/temporal/sparql -H 'content-type: application/json' -d '{
+<pre><code class="language-bash">curl -u admin:admin localhost:8080/argus.knowledge.v1.HistoryService/RunSparql -H 'content-type: application/json' -d '{
   "query": "PREFIX rdfs: &lt;http://www.w3.org/2000/01/rdf-schema#&gt; PREFIX ont: &lt;https://argus.example/ont/&gt; SELECT ?account ?plan WHERE { ?a ont:prp_plan ?p . ?a rdfs:label ?account . ?p rdfs:label ?plan }"
 }'
 </code></pre>
 <ul>
-<li><strong>Ids.</strong> Classes and properties go by their id, which stays the same when somebody renames them. <code>GET /ontology</code> lists the ids, and they stand in the address of the class or property on the map.</li>
-<li><strong>Another day.</strong> Add <code>?valid_at=2026-03-01</code> for what was true then, or <code>?tx_at=2026-04-01</code> for what was known then. See <a href="time.html">time</a>.</li>
+<li><strong>Ids.</strong> Classes and properties go by their id, which stays the same when somebody renames them. The call <code>OntologyService/GetDocument</code> lists the ids, and they stand in the address of the class or property on the map.</li>
+<li><strong>Another day.</strong> Send the header <code>X-Valid-At: 2026-03-01</code> for what was true then, or <code>X-Tx-At: 2026-04-01</code> for what was known then. See <a href="time.html">time</a>.</li>
 <li><strong>The past as data.</strong> With <code>"history": true</code> beside the query, every version of every fact can be asked for, with its dates.</li>
 <li><strong>It only reads.</strong> <code>SELECT</code> and <code>ASK</code> are answered, everything else is refused. An answer has at most 1,000 rows, so use <code>LIMIT</code> and <code>OFFSET</code> for more.</li>
 </ul>
 <p>Agents have the tool <code>sparql</code>.</p>
 
 <h2 id="how-two-things-are-connected">How two things are connected</h2>
-<p><code>GET /ui/instances/paths?a=...&amp;b=...</code> finds the shortest chains of facts between two entities, each step with its quote. It looks 4 steps far and gives 3 chains, unless you set <code>max_hops</code> (up to 6) or <code>limit</code> (up to 10). Agents call it <code>find_paths</code>.</p>
+<p>The call <code>KnowledgeService/FindPaths</code> finds the shortest chains of facts between two entities, <code>a</code> and <code>b</code>, each step with its quote. It looks 4 steps far and gives 3 chains, unless you set <code>max_hops</code> (up to 6) or <code>limit</code> (up to 10). Agents call it <code>find_paths</code>.</p>
 
 <h2 id="match-with-a-standard">Match with a standard</h2>
 <p>Customers say "account", other systems say <code>Organization</code>. The screen <strong>Standards</strong> suggests matches in schema.org and FIBO, and a person decides.</p>

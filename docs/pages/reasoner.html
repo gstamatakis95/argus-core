@@ -26,9 +26,9 @@
 <h2 id="adding-statements">Adding statements</h2>
 <p>You can state single things, even about words the ontology does not have yet. "Piston is part of engine" is enough.</p>
 <pre><code class="language-bash">curl -u admin:admin -H 'content-type: application/json' localhost:8080/argus.reasoner.v1.ReasonerService/Assert \
-  -d '{"statements": [{"partOf": {"part": "Piston", "whole": "Engine"}}]}'
+  -d '{"statements": [{"part_of": {"part": "Piston", "whole": "Engine"}}]}'
 </code></pre>
-<p>Before anything is saved you see what would follow from it. A statement that causes a contradiction is refused unless you insist. With <code>dryRun</code> nothing is saved at all.</p>
+<p>Before anything is saved you see what would follow from it. A statement that causes a contradiction is refused unless you insist. With <code>dry_run</code> nothing is saved at all.</p>
 <p>Statements can hold for a period. Each is judged at a time when it holds, together with the others that hold then. "Rex is a car" until 2005 and "Rex is a person" from 2005 do not contradict each other, even when nothing can be both at once.</p>
 <p>One request can be judged at up to 20 such times. Statements that hold together share one, so a thousand statements that all hold today are fine. Thirty events that never overlap need two requests. The same limit holds when you retract statements.</p>
 <p>Some rules are fine alone and make no sense together. You get a warning when you add or import them, and <code>Consistency</code> lists them. A warning stops nothing.</p>

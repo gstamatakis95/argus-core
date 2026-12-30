@@ -25,6 +25,7 @@ import (
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/structpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/metrics"
@@ -46,8 +47,11 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/core"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/config"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/extraction"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/llmgateway"
 	port "github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
@@ -308,8 +312,8 @@ func (p *place) close() {
 
 // put stores a session as a transcript.
 func (p *place) put(ctx context.Context, s session) (string, error) {
-	r, err := p.ingest.PutDocument(ctx, connect.NewRequest(&ingestv1.PutDocumentRequest{Document: &ingestv1.Document{
-		Title: s.title, SourceRef: s.ref, Body: s.body, Metadata: map[string]string{"format": "transcript_json"}}}))
+	r, err := p.ingest.PutDocument(ctx, connect.NewRequest(&ingestv1.PutDocumentRequest{Title: s.title,
+		Ref: s.ref, Content: structpb.NewStringValue(s.body), Format: "transcript_json"}))
 	if err != nil {
 		return "", err
 	}
@@ -385,36 +389,43 @@ func (p *place) ontology(ctx context.Context) (*registryv1.Ontology, error) {
 
 // counts is how many entities and facts there are.
 func (p *place) counts(ctx context.Context) (entities, facts int64, err error) {
-	one := &commonv1.PageRequest{Size: 1}
-	e, err := p.knowledge.ListEntities(ctx, connect.NewRequest(&knowledgev1.ListEntitiesRequest{Page: one}))
+	e, err := p.knowledge.ListEntities(ctx, connect.NewRequest(&knowledgev1.ListEntitiesRequest{Limit: 1}))
 	if err != nil {
 		return 0, 0, err
 	}
-	f, err := p.knowledge.ListFacts(ctx, connect.NewRequest(&knowledgev1.ListFactsRequest{Page: one}))
+	f, err := p.knowledge.ListFacts(ctx, connect.NewRequest(&knowledgev1.ListFactsRequest{Limit: 1}))
 	if err != nil {
 		return 0, 0, err
 	}
-	return e.Msg.GetPage().GetTotal(), f.Msg.GetPage().GetTotal(), nil
+	total := func(m *structpb.Struct) int64 { return int64(m.GetFields()["total"].GetNumberValue()) }
+	return total(e.Msg), total(f.Msg), nil
 }
 
-// quotes are the words that facts rest on, by document.
+// quotes are the words that current facts rest on, by document. They come from the store, since a list shows only the
+// first passages of a fact.
 func (p *place) quotes(ctx context.Context) (map[string][]string, error) {
-	out, next := map[string][]string{}, ""
-	for {
-		r, err := p.knowledge.ListFacts(ctx, connect.NewRequest(&knowledgev1.ListFactsRequest{
-			Page: &commonv1.PageRequest{Size: 200, Cursor: next}}))
-		if err != nil {
-			return nil, err
-		}
-		for _, f := range r.Msg.GetFacts() {
-			for _, e := range f.GetProvenance().GetEvidence() {
-				out[e.GetDocId()] = append(out[e.GetDocId()], e.GetQuote())
-			}
-		}
-		if next = r.Msg.GetPage().GetNext(); next == "" {
-			return out, nil
-		}
+	k, err := p.domains.KnowledgeIn(scope.With(ctx, scope.Default))
+	if err != nil {
+		return nil, err
 	}
+	live, err := k.Store().Rows(ctx, knowledge.Assertions,
+		store.Query{Where: expr.In("status", knowledge.LiveFactStates...)})
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, len(live))
+	for i, f := range live {
+		ids[i] = store.Str(f, "id")
+	}
+	said, err := k.Store().Rows(ctx, knowledge.Evidence, store.Query{Where: expr.In("target_id", ids...)})
+	if err != nil {
+		return nil, err
+	}
+	out := map[string][]string{}
+	for _, e := range said {
+		out[store.Str(e, "doc_id")] = append(out[store.Str(e, "doc_id")], store.Str(e, "quote"))
+	}
+	return out, nil
 }
 
 // Asking and judging, with the answer tests that argus has for its users: the questions become a dataset, a run asks

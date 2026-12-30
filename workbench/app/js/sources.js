@@ -1,6 +1,6 @@
 // Sources: the documents the agents read. Evidence is highlighted in place, so a fact can always be
 // checked against the words around it.
-import { named, html, useState, useEffect, useRef, useMemo, api, act, useData, Loading, Pager, Modal, bus, href, go, plural, reviewer, StatusPicker, Empty, Drawer, can } from "./ui.js"
+import { named, html, useState, useEffect, useRef, useMemo, act, useData, Loading, Pager, Modal, bus, href, go, plural, StatusPicker, Empty, Drawer, can, sourceCall } from "./ui.js"
 import { PageHead } from "./parts.js"
 import { AddFiles, RecentUploads, fileKind } from "./uploads.js"
 import { Triple, FactBody } from "./facts.js"
@@ -17,7 +17,7 @@ export function SourcesView({ query }) {
   const q = { q: "", source_type: "", offset: 0, ...query }
   const set = patch => go("sources", null, { ...q, offset: 0, ...patch })
   const limit = 40
-  const state = useData(() => api("/ui/documents", { params: { ...q, limit } }), [JSON.stringify(q)])
+  const state = useData(() => sourceCall("ListSources", { q: q.q, source_type: q.source_type, offset: +q.offset, limit }), [JSON.stringify(q)])
   const [text, setText] = useState(q.q)
   useEffect(() => setText(q.q), [q.q])
   return html`<div>
@@ -178,13 +178,13 @@ function scrollToSpan(root, span, factId) {
 
 const CARDS = 200
 export function DocumentView({ id, query, graph }) {
-  const state = useData(() => api(`/ui/documents/${id}`), [id])
+  const state = useData(() => sourceCall("GetSource", { id }), [id])
   const { hue, roots } = useClassHue(graph)
   const [opts, setOpts] = useState({ facts: true, entities: true })
   const [active, setActive] = useState(new Set(query.fact ? [query.fact] : []))
   const ref = useRef()
   const [removing, setRemoving] = useState(false), [cards, setCards] = useState(CARDS)
-  const remove = () => act(() => api(`/documents/${id}`, { method: "DELETE", params: { reviewer: reviewer() } }), "Source removed. Facts that had no other source were retracted.").then(r => {
+  const remove = () => act(() => sourceCall("DeleteSource", { id }), "Source removed. Facts that had no other source were retracted.").then(r => {
     setRemoving(false)
     if (r) go("sources")
   })
@@ -245,7 +245,7 @@ export function SourceDrawer({ graph }) {
 }
 
 function OpenSource({ req, graph, onClose }) {
-  const state = useData(() => api(`/ui/documents/${req.docId}`), []), doc = state.data
+  const state = useData(() => sourceCall("GetSource", { id: req.docId }), []), doc = state.data
   const { hue } = useClassHue(graph)
   const ref = useRef()
   const active = useMemo(() => {

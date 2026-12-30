@@ -56,6 +56,8 @@ const (
 	RulesServiceRestoreRuleProcedure = "/argus.rules.v1.RulesService/RestoreRule"
 	// RulesServiceGetHistoryProcedure is the fully-qualified name of the RulesService's GetHistory RPC.
 	RulesServiceGetHistoryProcedure = "/argus.rules.v1.RulesService/GetHistory"
+	// RulesServiceCheckRuleProcedure is the fully-qualified name of the RulesService's CheckRule RPC.
+	RulesServiceCheckRuleProcedure = "/argus.rules.v1.RulesService/CheckRule"
 	// RulesServiceTryRuleProcedure is the fully-qualified name of the RulesService's TryRule RPC.
 	RulesServiceTryRuleProcedure = "/argus.rules.v1.RulesService/TryRule"
 	// RulesServiceWhyProcedure is the fully-qualified name of the RulesService's Why RPC.
@@ -95,6 +97,8 @@ type RulesServiceClient interface {
 	// Restore makes an earlier version the draft.
 	RestoreRule(context.Context, *connect.Request[v1.RestoreRuleRequest]) (*connect.Response[v1.Rule], error)
 	GetHistory(context.Context, *connect.Request[v1.GetHistoryRequest]) (*connect.Response[v1.GetHistoryResponse], error)
+	// Check says what is wrong with a text, or writes a form as a text and checks that. Nothing is kept.
+	CheckRule(context.Context, *connect.Request[v1.CheckRuleRequest]) (*connect.Response[v1.CheckRuleResponse], error)
 	// Try plays a text on changes that happened. Nothing is sent.
 	TryRule(context.Context, *connect.Request[v1.TryRuleRequest]) (*connect.Response[v1.TryRuleResponse], error)
 	// Why says for the last changes of an entity which live rules they start, and why the others do not.
@@ -170,6 +174,12 @@ func NewRulesServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(rulesServiceMethods.ByName("GetHistory")),
 			connect.WithClientOptions(opts...),
 		),
+		checkRule: connect.NewClient[v1.CheckRuleRequest, v1.CheckRuleResponse](
+			httpClient,
+			baseURL+RulesServiceCheckRuleProcedure,
+			connect.WithSchema(rulesServiceMethods.ByName("CheckRule")),
+			connect.WithClientOptions(opts...),
+		),
 		tryRule: connect.NewClient[v1.TryRuleRequest, v1.TryRuleResponse](
 			httpClient,
 			baseURL+RulesServiceTryRuleProcedure,
@@ -243,6 +253,7 @@ type rulesServiceClient struct {
 	deleteRule       *connect.Client[v1.DeleteRuleRequest, v1.DeleteRuleResponse]
 	restoreRule      *connect.Client[v1.RestoreRuleRequest, v1.Rule]
 	getHistory       *connect.Client[v1.GetHistoryRequest, v1.GetHistoryResponse]
+	checkRule        *connect.Client[v1.CheckRuleRequest, v1.CheckRuleResponse]
 	tryRule          *connect.Client[v1.TryRuleRequest, v1.TryRuleResponse]
 	why              *connect.Client[v1.WhyRequest, v1.WhyResponse]
 	getCatalog       *connect.Client[v1.GetCatalogRequest, v1.Catalog]
@@ -293,6 +304,11 @@ func (c *rulesServiceClient) RestoreRule(ctx context.Context, req *connect.Reque
 // GetHistory calls argus.rules.v1.RulesService.GetHistory.
 func (c *rulesServiceClient) GetHistory(ctx context.Context, req *connect.Request[v1.GetHistoryRequest]) (*connect.Response[v1.GetHistoryResponse], error) {
 	return c.getHistory.CallUnary(ctx, req)
+}
+
+// CheckRule calls argus.rules.v1.RulesService.CheckRule.
+func (c *rulesServiceClient) CheckRule(ctx context.Context, req *connect.Request[v1.CheckRuleRequest]) (*connect.Response[v1.CheckRuleResponse], error) {
+	return c.checkRule.CallUnary(ctx, req)
 }
 
 // TryRule calls argus.rules.v1.RulesService.TryRule.
@@ -359,6 +375,8 @@ type RulesServiceHandler interface {
 	// Restore makes an earlier version the draft.
 	RestoreRule(context.Context, *connect.Request[v1.RestoreRuleRequest]) (*connect.Response[v1.Rule], error)
 	GetHistory(context.Context, *connect.Request[v1.GetHistoryRequest]) (*connect.Response[v1.GetHistoryResponse], error)
+	// Check says what is wrong with a text, or writes a form as a text and checks that. Nothing is kept.
+	CheckRule(context.Context, *connect.Request[v1.CheckRuleRequest]) (*connect.Response[v1.CheckRuleResponse], error)
 	// Try plays a text on changes that happened. Nothing is sent.
 	TryRule(context.Context, *connect.Request[v1.TryRuleRequest]) (*connect.Response[v1.TryRuleResponse], error)
 	// Why says for the last changes of an entity which live rules they start, and why the others do not.
@@ -428,6 +446,12 @@ func NewRulesServiceHandler(svc RulesServiceHandler, opts ...connect.HandlerOpti
 		RulesServiceGetHistoryProcedure,
 		svc.GetHistory,
 		connect.WithSchema(rulesServiceMethods.ByName("GetHistory")),
+		connect.WithHandlerOptions(opts...),
+	)
+	rulesServiceCheckRuleHandler := connect.NewUnaryHandler(
+		RulesServiceCheckRuleProcedure,
+		svc.CheckRule,
+		connect.WithSchema(rulesServiceMethods.ByName("CheckRule")),
 		connect.WithHandlerOptions(opts...),
 	)
 	rulesServiceTryRuleHandler := connect.NewUnaryHandler(
@@ -508,6 +532,8 @@ func NewRulesServiceHandler(svc RulesServiceHandler, opts ...connect.HandlerOpti
 			rulesServiceRestoreRuleHandler.ServeHTTP(w, r)
 		case RulesServiceGetHistoryProcedure:
 			rulesServiceGetHistoryHandler.ServeHTTP(w, r)
+		case RulesServiceCheckRuleProcedure:
+			rulesServiceCheckRuleHandler.ServeHTTP(w, r)
 		case RulesServiceTryRuleProcedure:
 			rulesServiceTryRuleHandler.ServeHTTP(w, r)
 		case RulesServiceWhyProcedure:
@@ -567,6 +593,10 @@ func (UnimplementedRulesServiceHandler) RestoreRule(context.Context, *connect.Re
 
 func (UnimplementedRulesServiceHandler) GetHistory(context.Context, *connect.Request[v1.GetHistoryRequest]) (*connect.Response[v1.GetHistoryResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.rules.v1.RulesService.GetHistory is not implemented"))
+}
+
+func (UnimplementedRulesServiceHandler) CheckRule(context.Context, *connect.Request[v1.CheckRuleRequest]) (*connect.Response[v1.CheckRuleResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.rules.v1.RulesService.CheckRule is not implemented"))
 }
 
 func (UnimplementedRulesServiceHandler) TryRule(context.Context, *connect.Request[v1.TryRuleRequest]) (*connect.Response[v1.TryRuleResponse], error) {

@@ -1,6 +1,6 @@
 // Prompts and guidance: what people tell the models in their own words, with the whole prompt it goes into, what the
 // service has learned from people, and plain-language edits. GuideButton opens the prompts on any other screen.
-import { named, html, useState, useEffect, useRef, api, act, reviewer, useData, Loading, Modal, bus, when, plural, href, Empty } from "./ui.js"
+import { named, html, useState, useEffect, useRef, act, useData, Loading, Modal, bus, when, plural, href, Empty, settingsCall, ontologyCall, reviewCall, rows } from "./ui.js"
 import { PageHead, askFirst } from "./parts.js"
 import { can, useTeam } from "./team.js"
 
@@ -11,12 +11,12 @@ function Curator() {
   const [msg, setMsg] = useState(""), [draft, setDraft] = useState(null), [busy, setBusy] = useState(false)
   const ask = async () => {
     setBusy(true)
-    const r = await act(() => api("/curator", { method: "POST", body: { message: msg, reviewer: reviewer() } }))
+    const r = await act(() => ontologyCall("CreateDraft", { message: msg }))
     setBusy(false)
     if (r) setDraft(r)
   }
   const apply = async () => {
-    const r = await act(() => api(`/curator/${draft.changeset_id}/apply`, { method: "POST", params: { reviewer: reviewer() } }), r => `Applied ${plural(r.applied, "change")}. The ontology is now version ${r.version}.`)
+    const r = await act(() => ontologyCall("ApplyDraft", { id: draft.changeset_id }), r => `Applied ${plural(r.applied, "change")}. The ontology is now version ${r.version}.`)
     if (r) {
       setDraft(null)
       setMsg("")
@@ -38,7 +38,7 @@ function Curator() {
 }
 
 function Rules() {
-  const state = useData(() => api("/ui/rules"), [])
+  const state = useData(() => rows(reviewCall("ListRules")), [])
   const [open, setOpen] = useState("")
   return html`<section class="panel"><header><h2 class="grow">What the agents have learned from you</h2></header>
     <${Loading} state=${state}>${rules => {
@@ -49,7 +49,7 @@ function Rules() {
           ${list.length > 6 && html`<button class="link small" onClick=${() => setOpen(open === g ? "" : g)}>${open === g ? "Show fewer" : "Show all"}</button>`}</div>
         ${(open === g ? list : list.slice(0, 6)).map(r => html`<div class="row line oneline top-row">
           <span class="grow">${r.text}<span class="faint small"> from ${named(r.by)}, ${when(r.at)}</span></span>
-          <button class="btn sm quiet" onClick=${async () => await askFirst("Forget this rule?", "The agents may repeat the mistake it prevents.", "Forget the rule") && act(() => api(`/rules/${r.id}`, { method: "DELETE" }), "Forgot the rule")}>Forget</button></div>`)}</div>`)}</div>`
+          <button class="btn sm quiet" onClick=${async () => await askFirst("Forget this rule?", "The agents may repeat the mistake it prevents.", "Forget the rule") && act(() => reviewCall("DeleteRule", { id: r.id }), "Forgot the rule")}>Forget</button></div>`)}</div>`)}</div>`
     }}<//></section>`
 }
 
@@ -78,7 +78,7 @@ function WholePrompt({ part, text, replace }) {
     const t = setTimeout(() => setSaid({ text, replace }), 300)
     return () => clearTimeout(t)
   }, [text, replace])
-  const state = useData(() => api(`/ui/guidance/${part}/preview`, { method: "POST", body: said }), [part, said])
+  const state = useData(() => settingsCall("PreviewGuidance", { part, guide: said }), [part, said])
   return html`<div class="guide-whole stack"><${Loading} state=${state}>${d => {
     const p = d.prompts.find(p => p.step === step) || d.prompts[0]
     return html`<div class="stack">
@@ -104,7 +104,7 @@ function PartEditor({ p, id, onSaved }) {
   const mayEdit = can("settings.manage"), said = !!(own.text || own.replace), off = (p.steps_off || []).length === (p.steps || []).length
   const save = async (text, replace, done) => {
     setBusy(true)
-    const r = await act(() => api(`/ui/guidance/${p.part}`, { method: "PUT", body: { text, replace } }), done)
+    const r = await act(() => settingsCall("SetGuidance", { part: p.part, guide: { text, replace } }), done)
     setBusy(false)
     if (r) onSaved(r)
   }
@@ -136,7 +136,7 @@ function Part({ p, open, onOpen, onSaved }) {
 
 // The parts, or some of them by name, one open at a time.
 function Parts({ only, first = "" }) {
-  const state = useData(() => api("/ui/guidance"), [])
+  const state = useData(() => settingsCall("GetGuidance"), [])
   const [open, setOpen] = useState(first), [saved, setSaved] = useState(null)
   return html`<${Loading} state=${state}>${d => {
     const all = (saved || d).parts

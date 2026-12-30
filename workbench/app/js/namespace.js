@@ -2,7 +2,7 @@
 // and history). The choice is a cookie, which a page reads once when it opens (ui.js) and then names in every request. A
 // tab that is open already therefore stays in its namespace when another tab chooses one. On the hosted service the tenant comes from sign-in. Here it is always the default one. A namespace
 // can be cloned from here, and a sample opened (samples.js), as it is now or as it was known at earlier moments, one clone per moment.
-import { html, useState, useEffect, useRef, api, toast, timeView, plural, bus, Modal, namespace, forget, can } from "./ui.js"
+import { html, useState, useEffect, useRef, toast, timeView, plural, bus, Modal, namespace, forget, can, spaceCall, historyCall } from "./ui.js"
 
 const COOKIE = "argus_ns"
 export const currentNamespace = () => namespace
@@ -76,7 +76,7 @@ function CloneDialog({ data, setData, onClose }) {
   const [err, setErr] = useState("")
   const [sent, setSent] = useState(null)
   const [sending, setSending] = useState(false)
-  useEffect(() => { api("/temporal/axes").then(a => setFirst(a.tx.min || ""), () => {}) }, [])
+  useEffect(() => { historyCall("GetAxes").then(a => setFirst(a.tx.min || ""), () => {}) }, [])
   const change = next => {
     setErr("")
     setRows(named(next, source.name, data.namespaces))
@@ -86,7 +86,7 @@ function CloneDialog({ data, setData, onClose }) {
     setSending(true)
     const targets = rows.map(r => ({ name: slug(r.name), title: r.name.trim(), as_of: r.past && r.at ? new Date(r.at).toISOString() : "" }))
     try {
-      setData(await api("/ui/namespaces/clone", { method: "POST", body: { targets } }))
+      setData(await spaceCall("Clone", { targets }))
       setSent(targets.map(t => t.name))
     }
     catch (x) { setErr(x.message || "The clone could not be started.") }
@@ -116,7 +116,7 @@ export function NamespacePicker() {
   const [name, setName] = useState("")
   const [err, setErr] = useState("")
   const before = useRef({})
-  useEffect(() => { api("/ui/namespaces").then(setData).catch(() => setData(null)) }, [])
+  useEffect(() => { spaceCall("List").then(setData).catch(() => setData(null)) }, [])
   useEffect(() => {
     if (!data) return
     for (const n of data.namespaces) {
@@ -125,7 +125,7 @@ export function NamespacePicker() {
     }
     before.current = Object.fromEntries(data.namespaces.map(n => [n.name, n.state]))
     if (!busy(data.namespaces)) return
-    const again = setTimeout(() => api("/ui/namespaces").then(setData, () => setData(d => ({ ...d }))), 1500)
+    const again = setTimeout(() => spaceCall("List").then(setData, () => setData(d => ({ ...d }))), 1500)
     return () => clearTimeout(again)
   }, [data])
   if (!data) return null
@@ -133,7 +133,7 @@ export function NamespacePicker() {
     e.preventDefault()
     const n = name.trim().toLowerCase().replace(/\s+/g, "-")
     try {
-      await api("/ui/namespaces", { method: "POST", body: { name: n, title: name.trim() } })
+      await spaceCall("Create", { name: n, title: name.trim() })
       choose(n)
     }
     catch (x) { setErr(x.message || "That name is not allowed") }
