@@ -6,6 +6,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -53,7 +54,8 @@ commands:
   mcp       serve the agent tools over MCP on standard input and output
   access    set a password, by default that of admin to admin: argus access password [username password]
             or make an access token for the owner: argus access init [name]
-  migrate   apply every pending Postgres migration and exit
+  migrate   bring the database up to date and exit. With --check only say what that would do, and fail when this
+            version cannot use the database
   version   print the version
 
 The benchmarks are apart: make bench, or go run ./benchmarks -h.
@@ -101,7 +103,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	case "access":
 		return accessFor(ctx, args[1:], out)
 	case "migrate":
-		return migrate(ctx, args[1:])
+		return migrate(ctx, args[1:], out)
 	case "version":
 		_, err := fmt.Fprintln(out, version)
 		return err
@@ -113,15 +115,32 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	return fmt.Errorf("unknown command %q", args[0])
 }
 
-// migrate applies the queue's migrations and every domain's, each in its own schema.
-func migrate(ctx context.Context, args []string) error {
-	s, err := parse("migrate", args, nil)
+// migrate brings the database up to date, or says what that would change.
+func migrate(ctx context.Context, args []string, out io.Writer) error {
+	only := false
+	s, err := parse("migrate", args, func(fs *flag.FlagSet, _ *setup) {
+		fs.BoolVar(&only, "check", false, "change nothing and say what would be changed")
+	})
 	if err != nil {
 		return err
 	}
-	if err := server.Migrate(ctx, s.DatabaseURL); err != nil {
+	if only {
+		st, err := server.Look(ctx, s.DatabaseURL)
+		return errors.Join(err, describe(out, st))
+	}
+	if err := server.Migrate(ctx, s.DatabaseURL, version); err != nil {
 		return err
 	}
-	slog.InfoContext(ctx, "migrations applied", "schemas", server.Schemas())
+	slog.InfoContext(ctx, "the database is up to date", "version", version)
 	return nil
+}
+
+// describe prints how a database compares with this program.
+func describe(out io.Writer, st server.Database) error {
+	e := json.NewEncoder(out)
+	e.SetIndent("", "  ")
+	return e.Encode(struct {
+		Program string `json:"program"`
+		server.Database
+	}{version, st})
 }

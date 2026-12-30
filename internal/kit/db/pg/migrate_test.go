@@ -127,8 +127,7 @@ func TestMigrateGivesTheLockBack(t *testing.T) {
 	has(t, d, []int64{1}, "ants")
 }
 
-// TestMigrateBroken leaves nothing of a file that fails, names it, keeps the files before it, and goes on once the
-// file is right.
+// TestMigrateBroken changes nothing when one file fails, names it, and goes on once the file is right.
 func TestMigrateBroken(t *testing.T) {
 	ctx, d := context.Background(), dbtest.Postgres(t)
 	broken := files("00002_bees.sql", "CREATE TABLE bees (id text);\nINSERT INTO nowhere VALUES (1);\n")
@@ -136,7 +135,9 @@ func TestMigrateBroken(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "00002_bees.sql") || !strings.Contains(err.Error(), "nowhere") {
 		t.Errorf("a broken file gave %v", err)
 	}
-	has(t, d, []int64{1}, "ants")
+	if there := one(t, d, "SELECT count(*)::text FROM pg_tables WHERE schemaname = current_schema()"); there != "0" {
+		t.Errorf("%s tables are left", there)
+	}
 	must(t, d.Migrate(ctx, ants, bees, cats))
 	has(t, d, []int64{1, 2, 100}, "ants", "bees", "cats")
 }

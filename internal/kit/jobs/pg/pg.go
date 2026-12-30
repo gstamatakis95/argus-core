@@ -102,7 +102,7 @@ func (q *Store) Find(ctx context.Context, s scope.Scope, kind, dedupe string) (i
 
 // Get reads a job of a tenant, whatever its namespace.
 func (q *Store) Get(ctx context.Context, tenant string, id int64) (jobs.Job, error) {
-	got, err := q.query(ctx, "SELECT * FROM jobs WHERE id = $1 AND tenant = $2", id, tenant)
+	got, err := q.query(ctx, "SELECT "+columns+" FROM jobs WHERE id = $1 AND tenant = $2", id, tenant)
 	if err != nil {
 		return jobs.Job{}, err
 	}
@@ -205,7 +205,7 @@ func (q *Store) Due(ctx context.Context, kinds []string) (bool, error) {
 
 // Claim takes work.
 func (q *Store) Claim(ctx context.Context, c jobs.Claim) ([]jobs.Job, error) {
-	return q.query(ctx, "SELECT * FROM claim_jobs($1, $2, $3, $4, $5)", c.Kinds, c.Worker, max(c.N, 0), c.Cap,
+	return q.query(ctx, "SELECT "+columns+" FROM claim_jobs($1, $2, $3, $4, $5)", c.Kinds, c.Worker, max(c.N, 0), c.Cap,
 		c.Lease)
 }
 
@@ -251,6 +251,10 @@ type row struct {
 	FinishedAt  *time.Time `db:"finished_at"`
 	Trace       *string    `db:"trace"`
 }
+
+// columns are the fields of row by name, so that a job can still be read after a later version added a column.
+const columns = "id, tenant, namespace, kind, state, payload, blob_key, dedupe_key, priority, attempts, " +
+	"max_attempts, run_after, leased_by, lease_until, last_error, result, created_at, updated_at, finished_at, trace"
 
 // query reads jobs.
 func (q *Store) query(ctx context.Context, sql string, args ...any) ([]jobs.Job, error) {

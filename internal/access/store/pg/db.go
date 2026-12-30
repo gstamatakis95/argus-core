@@ -55,13 +55,18 @@ func Open(ctx context.Context, url, schema string) (*DB, error) {
 // Follow keeps every later change of a grant in the outbox.
 func (d *DB) Follow() { d.follow = true }
 
-// Migrate applies the pending migrations.
-func (d *DB) Migrate(ctx context.Context) error {
+// Migrations are the files that make the tables.
+func Migrations() fs.FS {
 	sub, err := fs.Sub(migrations, "migrations")
 	if err != nil {
-		return err
+		panic(err)
 	}
-	return d.DB.Migrate(ctx, sub)
+	return sub
+}
+
+// Migrate applies the pending migrations.
+func (d *DB) Migrate(ctx context.Context) error {
+	return d.DB.Migrate(ctx, Migrations())
 }
 
 // tx is a transaction bound to a tenant and a person.

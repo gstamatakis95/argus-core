@@ -1,15 +1,19 @@
 # Changelog
 
-What changes from one version to the next. The newest is on top. Until 1.0 a new version may change the API, the settings and the Go packages, and its notes say so.
+What changes from one version to the next. The newest is on top. Read the part Upgrading of each version from yours to the new one. [What a version number promises](docs/pages/upgrades.html#what-a-version-number-promises) is in the guide.
 
 ## Next
 
-### The database
+### Upgrading
 
-- **Fewer tables, and your data stays.** Argus has 150 tables where it had 181. The first start moves a database of v0.3.0 over by itself: documents, facts, reviews, settings, people and the whole history. Make a backup first, because v0.3.0 cannot open the database afterwards. The guide has [what happens](docs/pages/usage.html#update-argus).
+- **From v0.3.0 there is no way back without a backup.** Make one, and stop v0.3.0 before you start this version. The first start moves the database over by itself: documents, facts, reviews, settings, people and the whole history. The guide has [every step](docs/pages/upgrades.html).
 - **A database from before v0.3.0** is refused and not changed. Start v0.3.0 on it once, and then this version.
-- Each part of Argus has one file that shows all of its tables, where there were up to eight. The table `migrations` of each schema says which files ran, and `goose_db_version` is gone.
+- **Ask first.** `argus migrate --check` says what an upgrade would do and changes nothing.
+- An upgrade is one transaction for the whole database. When anything fails, the database is as it was.
+- An older version that meets a database of a newer one goes on when the newer one only added something. Else it stops, says which version to start, and writes nothing.
+- **Fewer tables.** Argus has 150 where it had 181. Each part has one file that shows all of its tables. The table `migrations` of each schema says which files ran and which version ran them, and `goose_db_version` is gone.
 - Gone or merged: the tables for versions, long texts and small notes in schemas that never used them, the unused `review.team_members`, `index_state` and `index_name` of search, `states` and `readings` of clusters, the column `layer` of both logs, and five indexes that others covered. If you query the database yourself, look at these.
+- In Go, `server.Migrate` takes the version of the program, and `server.Look` compares a database with it.
 
 ### Clusters
 

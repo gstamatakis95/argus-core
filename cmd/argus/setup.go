@@ -64,7 +64,7 @@ func serving(fs *flag.FlagSet, s *setup) {
 
 // open opens every domain.
 func (s *setup) open(ctx context.Context) (*core.Domains, error) {
-	return core.Open(ctx, core.Options{URL: s.DatabaseURL, Config: s.Config})
+	return core.Open(ctx, core.Options{URL: s.DatabaseURL, Version: version, Config: s.Config})
 }
 
 // options are the server options.
