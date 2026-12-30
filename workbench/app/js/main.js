@@ -168,7 +168,10 @@ function Sections({ view, counts }) {
     ${links.filter(([id]) => id === place || !shut.includes(name)).map(([id, label]) => html`<a href=${href(id)} aria-current=${id === place ? "page" : null}>${label}${count(id)}</a>`)}`)}</nav>`
 }
 
-const Brand = () => html`<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 2a8 8 0 0 1 0 16z" fill="currentColor"/></svg><span>Ontology workbench</span>`
+// The name people see, kept in one place: the title of index.html.
+const NAME = document.title
+
+const Brand = () => html`<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 2a8 8 0 0 1 0 16z" fill="currentColor"/></svg><span>${NAME}</span>`
 
 // An address that no screen answers to.
 const nowhere = () => html`<${Empty} title="There is no such screen">Pick one from the menu, or press <kbd>/</kbd> to search.<//>`
@@ -241,7 +244,7 @@ function App() {
   const g = graph.data, s = summary.data
   const open = s ? Object.values(s.open_items).reduce((a, b) => a + b, 0) + s.changesets_to_review.length + (s.suggestions || 0) : 0
   const unread = team.unread + alerts.unread
-  useEffect(() => { document.title = [titleOf(route.view), "Ontology workbench"].filter(Boolean).join(" · ") }, [route.view])
+  useEffect(() => { document.title = [titleOf(route.view), NAME].filter(Boolean).join(" · ") }, [route.view])
   const outside = needToken || !g && graph.error && /^you are not in the workspace/i.test(graph.error.message)   // nobody is in yet
   let view
   if (needToken) view = html`<${SignIn} onIn=${() => {
