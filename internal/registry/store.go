@@ -21,6 +21,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
 // Schema is the registry's Postgres schema.
@@ -483,7 +484,9 @@ func (s *Store) Change(ctx context.Context, ops []Op, authorKind, author, ration
 }
 
 // change is Change for the one writer of the scope.
-func (s *Store) change(ctx context.Context, ops []Op, authorKind, author, rationale string) (*Result, error) {
+func (s *Store) change(ctx context.Context, ops []Op, authorKind, author, rationale string) (_ *Result, err error) {
+	ctx, done := telemetry.Work(ctx, "registry", "change")
+	defer func() { done(err) }()
 	base, err := s.Ontology(ctx, "")
 	if err != nil {
 		return nil, err

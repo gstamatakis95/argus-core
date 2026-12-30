@@ -23,7 +23,7 @@ func (d *Domains) DocumentsChanged(ctx context.Context, s scope.Scope) {
 		return
 	}
 	if err := d.Catch(ctx, s); err != nil {
-		slog.Warn("following the document store", "scope", s.Key(), "error", err)
+		slog.WarnContext(ctx, "following the document store", "scope", s.Key(), "error", err)
 	}
 }
 
@@ -167,7 +167,7 @@ func (d *Domains) followOther(ctx context.Context) {
 	defer t.Stop()
 	for {
 		if err := d.FollowDocuments(ctx); err != nil && ctx.Err() == nil {
-			slog.Warn("following the document store", "error", err)
+			slog.WarnContext(ctx, "following the document store", "error", err)
 		}
 		select {
 		case <-ctx.Done():

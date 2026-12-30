@@ -21,6 +21,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
 var explicitEnd = []string{"until", "from_to", "ended"}
@@ -52,14 +53,16 @@ type Removal struct {
 // SourcesRemoved settles the deletion of documents (every revision of one source): it
 // removes their mentions and evidence and settles the facts and entities that depended on them, in one transaction
 // time. With purge, the words of the documents are also erased from everything that was made of them (PurgeText).
-func (k *Knowledge) SourcesRemoved(ctx context.Context, docIDs []string, sourceRef, kind, author string,
-	purge bool) (*Removal, error) {
+func (k *Knowledge) SourcesRemoved(ctx context.Context, docIDs []string, sourceRef, kind, author string, purge bool) (
+	_ *Removal, err error) {
+	ctx, done := telemetry.Work(ctx, "knowledge", "sources_removed")
+	defer func() { done(err) }()
 	out := &Removal{}
 	if len(docIDs) == 0 {
 		return out, nil
 	}
 	ctx = k.acting(ctx, kind, author, fmt.Sprintf("source %s deleted", sourceRef), true)
-	err := k.st.InTx(ctx, func(ctx context.Context) error {
+	err = k.st.InTx(ctx, func(ctx context.Context) error {
 		return k.removeSources(ctx, docIDs, sourceRef, kind, author, out)
 	})
 	if err != nil || !purge {

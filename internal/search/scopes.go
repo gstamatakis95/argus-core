@@ -181,9 +181,9 @@ func (s *Service) Relay(ctx context.Context, every time.Duration) error {
 			return nil
 		}
 		if err != nil {
-			slog.Error("relay", "err", err)
+			slog.ErrorContext(ctx, "relay", "err", err)
 		} else if n > 0 {
-			slog.Info("relay applied", "documents", n, "lag_s", lag)
+			slog.InfoContext(ctx, "relay applied", "documents", n, "lag_s", lag)
 		}
 		select {
 		case <-ctx.Done():

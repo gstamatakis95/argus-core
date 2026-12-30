@@ -20,6 +20,7 @@ import (
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
 var dedupeLive = []string{"committed", "pending", "superseded"}
@@ -421,8 +422,10 @@ func endOfUnion(all []store.Row, feats map[string]any, vt string) map[string]any
 
 // MergeDuplicates finds the groups and folds each one. A group is folded in a transaction of its own, so that nobody
 // waits for all of them, unless the caller has one open already.
-func (k *Knowledge) MergeDuplicates(ctx context.Context, entityIDs []string, reason string) (int, []FactMerge,
-	error) {
+func (k *Knowledge) MergeDuplicates(ctx context.Context, entityIDs []string, reason string) (
+	_ int, _ []FactMerge, err error) {
+	ctx, done := telemetry.Work(ctx, "knowledge", "duplicates")
+	defer func() { done(err) }()
 	if reason == "" {
 		reason = "near-duplicate"
 	}

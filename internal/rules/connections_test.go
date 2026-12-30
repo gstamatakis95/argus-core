@@ -65,7 +65,7 @@ func connected(t *testing.T) (*bench, *rules.Rules) {
 		Graphs: func(context.Context, scope.Scope) (rules.Graph, error) { return b.g, nil }, Jobs: b.q,
 		PrivateHosts: true, SecretsKey: base64.StdEncoding.EncodeToString(make([]byte, 32)),
 		Actions: func(cs action.Connections) action.Source {
-			c := outbound.Client(5e9, true)
+			c := outbound.Client("test", 5e9, true)
 			return action.Join(builtin.MCP(cs, c), builtin.Webhook(cs, c), builtin.Slack(cs, c, "http://127.0.0.1:1"))
 		}})
 	if err != nil {

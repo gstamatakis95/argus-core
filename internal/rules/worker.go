@@ -17,6 +17,7 @@ import (
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/rules/action"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
 const (
@@ -162,7 +163,9 @@ func (r *Rules) arrived(ctx context.Context, t ticket) (Run, error) {
 }
 
 // turn takes a run on, unless its rule is paused or its change is not true any more.
-func (r *Rules) turn(ctx context.Context, run Run) error {
+func (r *Rules) turn(ctx context.Context, run Run) (err error) {
+	ctx, done := telemetry.Work(ctx, "rules", "turn")
+	defer func() { done(err) }()
 	rule, err := r.row(ctx, run.Rule)
 	switch {
 	case errors.Is(err, fault.ErrNotFound):

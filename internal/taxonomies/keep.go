@@ -21,6 +21,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/taxonomies/shape"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
 const (
@@ -82,7 +83,9 @@ func (n named) Name(ctx context.Context, c *shape.Corpus, p shape.Plan, top []*s
 
 // keep looks for changes when enough documents are new, makes those it may make and suggests the others. It is true
 // when the tree changed.
-func (w *worker) keep(ctx context.Context) (bool, error) {
+func (w *worker) keep(ctx context.Context) (_ bool, err error) {
+	ctx, done := telemetry.Work(ctx, "taxonomies", "keep")
+	defer func() { done(err) }()
 	docs, err := w.counted(ctx)
 	if err != nil {
 		return false, err

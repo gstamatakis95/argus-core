@@ -34,7 +34,8 @@ func init() {
 			return nil, err
 		}
 		if skips, err := d.SkipsRowSecurity(ctx); err == nil && skips {
-			slog.Info("the database role skips row-level security, a plain role adds a second wall between workspaces")
+			slog.InfoContext(ctx, "the database role skips row-level security, "+
+				"a plain role adds a second wall between workspaces")
 		}
 		return d, nil
 	}

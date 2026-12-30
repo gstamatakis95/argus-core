@@ -25,6 +25,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
 // lately is what may stand between "was" and "replaced".
@@ -155,7 +156,9 @@ type contradictions struct {
 }
 
 // Contradictions runs the pass in the configured mode, models choose the model when it runs in model mode.
-func (k *Knowledge) Contradictions(ctx context.Context, models *commonv1.Models) (map[string]int, error) {
+func (k *Knowledge) Contradictions(ctx context.Context, models *commonv1.Models) (_ map[string]int, err error) {
+	ctx, done := telemetry.Work(ctx, "knowledge", "contradictions")
+	defer func() { done(err) }()
 	mode := k.modesFor(ctx).Contradiction
 	if mode == "off" {
 		return map[string]int{}, nil

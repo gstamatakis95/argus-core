@@ -18,6 +18,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
 // OpDecision is a reviewer's decision on one op of a change set: accept, edit (with the changed fields) or
@@ -66,7 +67,10 @@ type csReview struct {
 // DecideChangeset reviews a change set discovery applied. Ops without a decision are accepted with acceptRest
 // and left alone otherwise. All of it is kept or nothing, and two people cannot decide one change set at once.
 func (r *Review) DecideChangeset(ctx context.Context, reg *registry.Store, csID string, decisions []OpDecision,
-	reviewer string, acceptRest bool) (*Decided, error) {
+	reviewer string, acceptRest bool) (
+	_ *Decided, err error) {
+	ctx, done := telemetry.Work(ctx, "review", "decide_changeset")
+	defer func() { done(err) }()
 	if err := knowledge.OnlyPerson(ctx); err != nil {
 		return nil, err
 	}
@@ -78,7 +82,7 @@ func (r *Review) DecideChangeset(ctx context.Context, reg *registry.Store, csID 
 		by[d.OpID] = d
 	}
 	var out *Decided
-	err := r.whole(ctx, func(ctx context.Context) error {
+	err = r.whole(ctx, func(ctx context.Context) error {
 		return reg.St.Exclusive(ctx, "changeset:"+csID, func(ctx context.Context) error {
 			c := &csReview{r: r, reg: reg, cs: csID, reviewer: reviewer, rest: acceptRest, by: by,
 				outcome: map[string]string{}}

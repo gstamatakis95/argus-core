@@ -10,6 +10,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
 // Document is what extraction needs of a stored document.
@@ -62,8 +63,10 @@ type factKey struct {
 }
 
 // ExtractDocument reads every chunk of a document.
-func ExtractDocument(ctx context.Context, docs Docs, be Backend, docID string, schema *SchemaView) (*DocExtraction,
-	error) {
+func ExtractDocument(ctx context.Context, docs Docs, be Backend, docID string, schema *SchemaView) (
+	_ *DocExtraction, err error) {
+	ctx, done := telemetry.Work(ctx, "extraction", "document")
+	defer func() { done(err) }()
 	if err := cancelled(ctx); err != nil {
 		return nil, err
 	}

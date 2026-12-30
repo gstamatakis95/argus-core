@@ -14,6 +14,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
 // attempts is how often a request is tried when the cluster answers that it is busy or does not answer.
@@ -65,7 +67,7 @@ func parseURL(raw string) (*client, string, error) {
 		}
 	}
 	return &client{base: scheme + "://" + u.Host + strings.TrimRight(u.Path, "/"), user: u.User,
-		http: &http.Client{Timeout: 60 * time.Second}}, q.Get("prefix"), nil
+		http: telemetry.Client("opensearch", &http.Client{Timeout: 60 * time.Second})}, q.Get("prefix"), nil
 }
 
 // call sends a JSON body and reads a JSON answer into out (both may be nil).

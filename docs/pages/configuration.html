@@ -122,6 +122,7 @@ otlp:                       # where telemetry goes when it is otlp
   url: http://localhost:4318 # OTLP over HTTP, such as a Collector or your monitoring service
   headers_env:              # headers to send along, each with the variable that holds its value
     authorization: OTLP_AUTHORIZATION
+  skip_log: false           # true sends traces and metrics only, and keeps the log on this machine
 
 streams:                    # queues whose messages come in as entries, see streams.html (none)
   - kind: kafka             # Kafka, or a server that speaks its protocol

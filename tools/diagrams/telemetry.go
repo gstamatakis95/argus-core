@@ -1,4 +1,4 @@
-// The diagrams of docs/pages/telemetry.html: where telemetry goes, and what one trace holds.
+// The diagrams of docs/pages/telemetry.html: where telemetry goes, what one trace holds, and the dashboards.
 
 package main
 
@@ -6,9 +6,10 @@ import "github.com/gstamatakis95/argus-knowledge-base/tools/draw"
 
 // reports are what core tells about itself.
 var reports = [][2]string{
-	{"Requests", "which route, how long, what came out"},
-	{"Work", "runs, answers, searches, tools of agents"},
-	{"Model calls", "tokens, cost, time, never the text"},
+	{"Requests", "route, time and outcome"},
+	{"Features and jobs", "each step, how it ended"},
+	{"Postgres, other services", "each statement and call"},
+	{"Model calls", "tokens, cost, never the text"},
 }
 
 // sinkRows are the places telemetry can go to: what argus.yaml says, and what happens.
@@ -30,7 +31,7 @@ func telemetryPath() *canvas {
 	c := draw.New(960, 384, "Core reports to one interface, and argus.yaml says where that goes")
 	c.Area(30, 20, 260, 340, "Argus")
 	for i, r := range reports {
-		c.Box(46, 62+float64(i)*96, 228, 82, draw.Agent, r[0], r[1])
+		c.Box(46, 58+float64(i)*75, 228, 66, draw.Agent, r[0], r[1])
 	}
 	port := c.Box(340, 140, 170, 100, draw.Plain, "ports/telemetry", portText)
 	c.Across("", pt{X: 290, Y: 190}, port.X)
@@ -118,4 +119,61 @@ func oneTracePhone(p *phone) {
 		}
 		p.Box(spans[4].tone, spans[4].name, spans[4].text)
 	})
+}
+
+// keepers are the parts that keep what argus sends, inside the one container.
+var keepers = [][2]string{
+	{"Prometheus", "metrics: how often, how long"},
+	{"Tempo", "traces: what called what"},
+	{"Loki", "the log, with its traces"},
+}
+
+// Texts that both shapes of the dashboards diagram share.
+const (
+	boardsText = "seven dashboards, one per part of the work"
+	checkText  = "stops when a metric is on no dashboard"
+)
+
+// dashboards shows what runs on a laptop, and where the dashboards come from.
+func dashboards() *canvas {
+	c := draw.New(960, 400, "Argus sends to one container, and Grafana shows it with dashboards that the code makes")
+	argus := c.Box(30, 118, 150, 84, draw.Agent, "Argus", "OTLP every few seconds")
+	c.Area(240, 20, 690, 262, "One container, on this machine only")
+	in := c.Box(256, 118, 150, 84, draw.Plain, "Collector", "takes port 4318")
+	c.Across("", argus.Right(0), in.X)
+	for i, k := range keepers {
+		b := c.Box(466, 56+float64(i)*74, 220, 60, draw.Store, k[0], k[1])
+		if i == 1 {
+			c.Across("", in.Right(0), b.X)
+			c.Across("", b.Right(0), 746)
+			continue
+		}
+		c.Arrow("", in.Right(0), pt{X: 436, Y: in.Right(0).Y}, pt{X: 436, Y: b.Left(0).Y}, b.Left(0))
+		c.Arrow("", b.Right(0), pt{X: 716, Y: b.Right(0).Y}, pt{X: 716, Y: in.Right(0).Y}, pt{X: 746, Y: in.Right(0).Y})
+	}
+	g := c.Box(746, 118, 168, 84, draw.People, "Grafana", "localhost:3000")
+	made := c.Box(256, 312, 220, 76, draw.Plain, "tools/dashboards", checkText)
+	files := c.Box(610, 312, 304, 76, draw.Source, "dashboards/grafana", boardsText)
+	c.Across("", made.Right(0), files.X)
+	c.Down("", pt{X: g.X + g.W/2, Y: files.Y}, g.Y+g.H)
+	return c
+}
+
+// dashboardsPhone is dashboards for a phone.
+func dashboardsPhone(p *phone) {
+	p.Box(draw.Agent, "Argus", "OTLP every few seconds")
+	p.Down("")
+	p.Area("One container, on this machine only", func() {
+		p.Box(draw.Plain, "Collector", "takes port 4318")
+		p.Down("")
+		for _, k := range keepers {
+			p.Box(draw.Store, k[0], k[1])
+		}
+		p.Down("")
+		p.Box(draw.People, "Grafana", "localhost:3000")
+	})
+	p.Say(draw.Small, "The dashboards come from the code.")
+	p.Box(draw.Plain, "tools/dashboards", checkText)
+	p.Down("")
+	p.Box(draw.Source, "dashboards/grafana", boardsText)
 }

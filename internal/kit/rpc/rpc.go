@@ -239,8 +239,9 @@ func (i *Interceptor) WrapStreamingHandler(next connect.StreamingHandlerFunc) co
 	}
 }
 
-// stamp copies the context's scope and settings overrides onto an outgoing call.
+// stamp copies the context's scope, settings overrides and trace onto an outgoing call.
 func stamp(ctx context.Context, h http.Header) {
+	telemetry.Inject(ctx, h)
 	if s, ok := scope.From(ctx); ok {
 		h.Set(TenantHeader, s.Tenant)
 		h.Set(NamespaceHeader, s.Namespace)

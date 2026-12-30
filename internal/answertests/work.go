@@ -20,6 +20,7 @@ import (
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	port "github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
 // maxTries is how often a question is asked when its verdict differs from the baseline's.
@@ -42,7 +43,9 @@ func failed(why string) *outcome {
 }
 
 // Handle is the handler of answertests.question jobs. It may run twice for one question, and the first result stays.
-func (s *Service) Handle(ctx context.Context, j jobs.Job) (json.RawMessage, error) {
+func (s *Service) Handle(ctx context.Context, j jobs.Job) (_ json.RawMessage, err error) {
+	ctx, done := telemetry.Work(ctx, "answertests", "question")
+	defer func() { done(err) }()
 	var p payload
 	if err := json.Unmarshal(j.Payload, &p); err != nil {
 		return nil, jobs.Fatal(err)
@@ -76,7 +79,7 @@ func (s *Service) Handle(ctx context.Context, j jobs.Job) (json.RawMessage, erro
 		if j.Attempts < j.MaxAttempts {
 			return nil, errors.Join(err, charge(hctx, st, res, got.spend))
 		}
-		slog.Error("an answer test could not be run", "run", p.Run, "result", p.Result, "error", err)
+		slog.ErrorContext(ctx, "an answer test could not be run", "run", p.Run, "result", p.Result, "error", err)
 		spend := got.spend
 		got = failed("the question could not be asked, because something failed on our side")
 		got.spend = spend

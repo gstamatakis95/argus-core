@@ -12,6 +12,7 @@ import (
 
 	"github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
 	port "github.com/gstamatakis95/argus-knowledge-base/ports/rerank"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
 // Service passes the first Top candidates to the reranker that is plugged in.
@@ -41,7 +42,7 @@ type HTTP struct {
 // NewHTTP makes a client for a base URL, to which /rerank is added, with an optional model name and bearer token.
 func NewHTTP(url, model, token string) *HTTP {
 	return &HTTP{model: model, http: llmgateway.HTTP{BaseURL: strings.TrimRight(url, "/"),
-		Client: &http.Client{Timeout: 10 * time.Second},
+		Client: telemetry.Client("reranker", &http.Client{Timeout: 10 * time.Second}),
 		Headers: func(context.Context) (map[string]string, error) {
 			if token == "" {
 				return nil, nil

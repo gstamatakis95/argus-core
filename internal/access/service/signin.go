@@ -91,7 +91,8 @@ func (s *Service) authenticate(ctx context.Context, h http.Header) (caller, erro
 		case errors.Is(err, identity.ErrRefused):
 			return caller{}, unauthenticated(err.Error())
 		case err != nil:
-			s.logger().Error("the identity provider could not tell who calls", "provider", p.Name(), "err", err)
+			s.logger().ErrorContext(ctx, "the identity provider could not tell who calls", "provider", p.Name(),
+				"err", err)
 			return caller{}, connect.NewError(connect.CodeUnavailable, errors.New("signing in does not work right now"))
 		case l.Subject == "":
 			return caller{}, unauthenticated("the identity provider did not say who you are")

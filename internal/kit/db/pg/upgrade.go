@@ -92,7 +92,7 @@ func (upgrader) Upgrade(ctx context.Context, url, version string, parts []db.Par
 		return err
 	}
 	return alone(ctx, conn, parts, func(steps []step, st db.State) error {
-		slog.Info("upgrading the database", "from", st.Version, "to", version, "new", st.New,
+		slog.InfoContext(ctx, "upgrading the database", "from", st.Version, "to", version, "new", st.New,
 			"files", len(st.Pending), "older_versions_can_go_on", !st.OneWay)
 		if err := run(ctx, conn, version, steps); err != nil || !st.OneWay {
 			return err

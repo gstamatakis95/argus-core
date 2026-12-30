@@ -210,7 +210,7 @@ func reasonOf(ctx context.Context, r any) error {
 	s, ok := r.(stop)
 	switch {
 	case !ok:
-		slog.Warn("a reader failed on a file", "err", r)
+		slog.WarnContext(ctx, "a reader failed on a file", "err", r)
 		return unreadable(tooOdd)
 	case ctx.Err() != nil:
 		return ctx.Err()

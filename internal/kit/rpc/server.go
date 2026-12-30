@@ -15,6 +15,7 @@ import (
 	"connectrpc.com/connect"
 
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
 // Mount builds a domain's handler with the shared interceptor. Pass the generated NewXxxServiceHandler.
@@ -108,8 +109,8 @@ func serveOn(ctx context.Context, ln net.Listener, h http.Handler) error {
 func HTTPClient() *http.Client {
 	p := new(http.Protocols)
 	p.SetUnencryptedHTTP2(true)
-	return &http.Client{Transport: &http.Transport{Protocols: p},
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	return telemetry.Client("argus", &http.Client{Transport: &http.Transport{Protocols: p},
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }})
 }
 
 // ClientOptions are the options every domain client is built with: the scope travels as headers and gRPC is used

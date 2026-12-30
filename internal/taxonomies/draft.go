@@ -13,6 +13,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/taxonomies/shape"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
 // sample is how many documents a tree is drafted from, the newest ones.
@@ -48,7 +49,9 @@ func (s *Service) newest(ctx context.Context) ([]shape.Text, error) {
 
 // draft makes the tree of a taxonomy that has none. Where people made subjects while it waited for documents, theirs is
 // the tree. An error of a model alone comes with a tree that is made without it.
-func (s *Service) draft(ctx context.Context, st *store.Store, tax store.Row) error {
+func (s *Service) draft(ctx context.Context, st *store.Store, tax store.Row) (err error) {
+	ctx, done := telemetry.Work(ctx, "taxonomies", "draft")
+	defer func() { done(err) }()
 	id := store.Str(tax, "id")
 	if n, err := st.Count(ctx, subjects, of(id)); err != nil || n > 0 {
 		return errors.Join(err, note(ctx, st, id, store.Row{"state": filing}))

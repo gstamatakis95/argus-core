@@ -33,7 +33,7 @@ func (r Relay) Run(ctx context.Context) {
 	for {
 		n, err := r.Once(ctx)
 		if err != nil && ctx.Err() == nil {
-			slog.Warn("could not send the changes of grants", "err", err)
+			slog.WarnContext(ctx, "could not send the changes of grants", "err", err)
 		}
 		if n > 0 {
 			continue
@@ -61,7 +61,8 @@ func (r Relay) Once(ctx context.Context) (int, error) {
 				arrived++
 				continue
 			}
-			slog.Warn("the change of a grant did not arrive", "tenant", c.Tenant, "grant", c.Grant.ID, "err", err)
+			slog.WarnContext(ctx, "the change of a grant did not arrive", "tenant", c.Tenant, "grant",
+				c.Grant.ID, "err", err)
 			if err := o.Failed(ctx, c, wait(c.Attempts), err.Error()); err != nil {
 				return err
 			}

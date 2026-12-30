@@ -6,11 +6,11 @@ package clusters
 import (
 	"context"
 	"math"
-	"time"
 
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/clusters/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/clusters/grouping"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
 const (
@@ -119,12 +119,13 @@ type grouped struct {
 }
 
 // group groups the corpus. by says what the points are vectors of, which is words while the model is still reading.
-func (x *sight) group(ctx context.Context, v view, by pb.By) (*grouped, error) {
+func (x *sight) group(ctx context.Context, v view, by pb.By) (_ *grouped, err error) {
 	c, key := x.c, seenBy{v, by}
 	if g, ok := c.views[key]; ok {
 		return g, nil
 	}
-	defer timed(stepGroup, time.Now())
+	ctx, done := telemetry.Work(ctx, "clusters", "group")
+	defer func() { done(err) }()
 	g := &grouped{view: v, from: by, lines: map[int]grouping.Line{}}
 	g.points = c.points(by)
 	g.cut(c)

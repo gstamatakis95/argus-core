@@ -13,13 +13,15 @@ import (
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
 // DB is the pool of one domain's schema.
 type DB struct {
-	Pool   *pgxpool.Pool
-	schema string
-	known  atomic.Pointer[[]migration] // the files of this program, once Migrate has run
+	Pool    *pgxpool.Pool
+	schema  string
+	uncount func()                      // stops reporting the connections
+	known   atomic.Pointer[[]migration] // the files of this program, once Migrate has run
 }
 
 var _ db.DB = (*DB)(nil)
@@ -59,6 +61,7 @@ func Open(ctx context.Context, url, schema string) (*DB, error) {
 		return nil, err
 	}
 	d.Pool = pool
+	d.uncount = telemetry.AddGaugeSource(d.connections)
 	return d, nil
 }
 
@@ -91,6 +94,7 @@ func (d *DB) Schema() string {
 
 // Close closes the pool.
 func (d *DB) Close() {
+	d.uncount()
 	d.Pool.Close()
 }
 

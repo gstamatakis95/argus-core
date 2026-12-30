@@ -23,18 +23,18 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 <rect class="sheet" width="960" height="384" rx="16"/>
 <rect class="area" x="30" y="20" width="260" height="340" rx="14"/>
 <text class="strong" x="46" y="45">Argus</text>
-<rect class="box agent" x="46" y="62" width="228" height="82" rx="8"/>
-<text class="strong" x="60" y="86.5">Requests</text>
-<text class="body" x="60" y="108.5">which route, how long, what</text>
-<text class="body" x="60" y="128.5">came out</text>
-<rect class="box agent" x="46" y="158" width="228" height="82" rx="8"/>
-<text class="strong" x="60" y="182.5">Work</text>
-<text class="body" x="60" y="204.5">runs, answers, searches, tools</text>
-<text class="body" x="60" y="224.5">of agents</text>
-<rect class="box agent" x="46" y="254" width="228" height="82" rx="8"/>
-<text class="strong" x="60" y="278.5">Model calls</text>
-<text class="body" x="60" y="300.5">tokens, cost, time, never the</text>
-<text class="body" x="60" y="320.5">text</text>
+<rect class="box agent" x="46" y="58" width="228" height="66" rx="8"/>
+<text class="strong" x="60" y="84.5">Requests</text>
+<text class="body" x="60" y="106.5">route, time and outcome</text>
+<rect class="box agent" x="46" y="133" width="228" height="66" rx="8"/>
+<text class="strong" x="60" y="159.5">Features and jobs</text>
+<text class="body" x="60" y="181.5">each step, how it ended</text>
+<rect class="box agent" x="46" y="208" width="228" height="66" rx="8"/>
+<text class="strong" x="60" y="234.5">Postgres, other services</text>
+<text class="body" x="60" y="256.5">each statement and call</text>
+<rect class="box agent" x="46" y="283" width="228" height="66" rx="8"/>
+<text class="strong" x="60" y="309.5">Model calls</text>
+<text class="body" x="60" y="331.5">tokens, cost, never the text</text>
 <rect class="box plain" x="340" y="140" width="170" height="100" rx="8"/>
 <text class="strong" x="354" y="173.5">ports/telemetry</text>
 <text class="body" x="354" y="195.5">One interface that</text>

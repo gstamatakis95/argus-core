@@ -127,7 +127,7 @@ func (g *Ingest) SyncConfluence(ctx context.Context, c Confluence, since string)
 	if err := outbound.CheckURL(c.BaseURL, g.o.PrivateHosts); err != nil {
 		return nil, fault.Invalid("base_url: %v", err)
 	}
-	c.http = outbound.Client(answerWait, g.o.PrivateHosts)
+	c.http = outbound.Client("confluence", answerWait, g.o.PrivateHosts)
 	refs, err := c.changed(ctx, since)
 	if err != nil {
 		return nil, err

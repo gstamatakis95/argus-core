@@ -16,7 +16,11 @@ linters:
     - misspell
     - unconvert
     - depguard
+    - sloglint
   settings:
+    # A line says in which trace it was written, so it takes the context wherever there is one.
+    sloglint:
+      context: scope
     depguard:
       rules:
         database-driver:

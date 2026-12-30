@@ -87,6 +87,15 @@ What changes from one version to the next. The newest is on top. Read the part U
 - Escape closes a dialog also at the moment its form appears.
 - **What you type stays.** A form that is open keeps its input when the screen reads new data in the background. A field of a kind of records that you put back right after saving stays put back.
 
+### Telemetry
+
+- **Dashboards on your machine.** One more compose file starts Grafana with seven dashboards: overview, requests, background work, documents, models, search, database. See [the guide](docs/pages/telemetry.html#dashboards-on-your-machine).
+- **Every feature reports its work**: each step, job, SQL statement and call of another service has a duration and an outcome, and a job is linked to the request that asked for it. `make check` refuses a feature without it.
+- **The log goes along with `telemetry: otlp`**, each line with its trace. Set `otlp.skip_log` to keep it on the machine.
+- Metrics go out every 15 seconds, where it was once a minute, with memory and CPU of the process.
+- The number of documents that a population run read was always 0. It is right now.
+- `argus.clusters.duration` is gone, `argus.work.duration` with the feature `clusters` has it. `argus.auth.requests`, `argus.edge.rate_limited` and `argus.tap.last_event_age_seconds` were never sent and are gone.
+
 ### Rights
 
 - Reading clusters, records and taxonomies takes the right to read the ontology, and downloading a taxonomy the right to export, as the documents they are made of do. A model is asked only for people who may ask questions.
