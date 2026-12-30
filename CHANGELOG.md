@@ -18,17 +18,20 @@ What changes from one version to the next. The newest is on top. Until 1.0 a new
 - Documents can be taken out of a pinned cluster, and stay out.
 - The parameters of the algorithm `patterns` have new defaults, and there is a new one, `alike`.
 - A pinned cluster follows its documents to their newer texts, and two people who pin the same one at once get one pin.
+- **Clusters stay fast with many documents.** For a pinned cluster Argus looks only at the documents that changed, and it counts what a labelling has not read yet as documents come. Labels count toward the documents that a process keeps in memory.
 
 ### Taxonomies
 
 - **Taxonomies**: trees of subjects that you own. Argus drafts a tree from your documents or takes yours, files each new document under it with the sentence that says why, and suggests changes when the tree no longer fits. Subjects you touched change only when you say so. All of it works without a language model, and each step can use one. The guide has [the whole feature](docs/pages/taxonomies.html).
 - **Taxonomies from the top down** with a language model, off by default: it reads a sample of the documents, divides it into subjects, and divides those again. Every other document is filed without a model. Turn it on with `algorithms.taxonomy_build`.
+- **Taxonomies stay fast with many documents.** Counts and pages come from the database, so a job on 100,000 documents that finds nothing new takes 0.03 seconds instead of 0.6.
 - Subjects that you add before there are enough documents for a draft are the tree. No draft is made beside them.
 - An undo that would put a subject below itself, or give two subjects in one place the same name, is refused.
 
 ### Ways in
 
 - **Argus listens to Kafka.** Name a topic in `argus.yaml`, and its messages come in as entries in the background. A crash loses none of them, and a broken message does not hold up the others. Other queues fit behind the same interface. See [the guide](docs/pages/streams.html).
+- A process that Kafka gave up on no longer replaces a newer message with an older one of the same id (Kafka 3.1 or later).
 - `argus load` refuses an entry that the database can never store and goes on, where it used to stop.
 - **A stream waits for its workspace.** It takes no message while the workspace was not made yet, is paused or is being deleted.
 - Long numbers in the data of an entry, and long ids in Excel files, keep all of their digits.
@@ -46,6 +49,7 @@ What changes from one version to the next. The newest is on top. Until 1.0 a new
 ### Reading texts
 
 - **Four ways to help a model read**, all off by default: sentences like the text whose facts people confirmed, the properties closest to a text when there are many, questions and answers before the facts, and a second look at facts that do not fit the ontology. Long lists of classes can be arranged in blocks. Solved examples raised F1 on Text2KGBench from 0.46 to 0.56. Questions, close properties and blocks brought no gain. See [Help a model read](docs/pages/algorithms.html#help-a-model-read).
+- The vectors for similar examples and properties count toward the budget of the run, and its statistics say when words stood in for them (`ranked_by_words`).
 - **Quotes are checked more strictly.** One that runs from one sentence, paragraph or row into the next without saying so is not found, nor one whose number has another sign.
 - A name counts as named by a document only when more than a common word of it is there.
 
@@ -55,7 +59,7 @@ What changes from one version to the next. The newest is on top. Until 1.0 a new
 - The guides inside the program show all of their pictures. Three were missing.
 - **Long lists are read faster from Postgres.** A list that is read page by page now follows its index, where every page sorted all rows before. The first look at the clusters of a million documents takes 20 seconds in place of 70.
 - Escape closes a dialog also at the moment its form appears.
-- **What you type stays.** A form that is open keeps its input when the screen reads new data in the background.
+- **What you type stays.** A form that is open keeps its input when the screen reads new data in the background. A field of a kind of records that you put back right after saving stays put back.
 
 ### Rights
 

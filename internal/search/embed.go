@@ -24,6 +24,8 @@ type llmEmbedder struct {
 	model *commonv1.ModelSpec
 	name  string
 	dims  atomic.Int64
+	runID string  // the run that pays, empty for the calls of the scope that belong to none
+	most  float64 // what that run may cost, 0 for the usual limit
 }
 
 // newLLMEmbedder settles which model embeds: the one that the request, else the scope and the settings of the process,
@@ -41,6 +43,15 @@ func newLLMEmbedder(ctx context.Context, e llmgateway.Embedder, models *commonv1
 		}
 	}
 	return l
+}
+
+// ForRun is an embedder whose calls count toward the budget of a run. One that asks no model is returned as it is.
+func ForRun(e Embedder, runID string, budgetUSD float64) Embedder {
+	l, ok := e.(*llmEmbedder)
+	if !ok {
+		return e
+	}
+	return &llmEmbedder{e: l.e, model: l.model, name: l.name, runID: runID, most: budgetUSD}
 }
 
 // namer knows which provider and model of its make the vectors when the settings leave that to it. The gateway does.
@@ -75,8 +86,8 @@ func (l *llmEmbedder) Embed(ctx context.Context, texts []string) ([][]float32, e
 
 // embed makes the vectors of the texts of one call.
 func (l *llmEmbedder) embed(ctx context.Context, texts []string) ([][]float32, error) {
-	resp, err := l.e.Embed(ctx, &gatewayv1.EmbedRequest{Context: &gatewayv1.CallContext{Step: "embed"},
-		Model: l.model, Texts: texts})
+	resp, err := l.e.Embed(ctx, &gatewayv1.EmbedRequest{Model: l.model, Texts: texts,
+		Context: &gatewayv1.CallContext{Step: "embed", RunId: l.runID, BudgetUsd: l.most}})
 	if err != nil {
 		return nil, err
 	}

@@ -165,7 +165,7 @@
 <li>It becomes an entity of the class Pattern or Topic, with a name of your choice. Its documents are the evidence.</li>
 <li>Pick a class such as Customer to link all entities of that class that the documents name. The fact says <code>follows pattern</code> or <code>is about topic</code>.</li>
 <li>When most documents of a pinned pattern are in a pinned topic, the pattern is <code>part of topic</code>.</li>
-<li>Argus looks at new documents every half minute, and adds those that are as close as the ones you pinned.</li>
+<li>Argus looks at new documents every half minute, and adds those that are as close as the ones you pinned. It looks at what changed, so a pinned cluster of many thousands costs no more than a small one.</li>
 </ul>
 <p>From then on it is like any other entity. You can ask about it, see it on the timeline, or have <a href="automations.html">a rule</a> act when somebody is linked to it.</p>
 <p>A document that does not fit can be taken out: open the pinned cluster and press <strong>Does not belong</strong> beside it. It stays out, also when new documents come, until you put it back.</p>
@@ -225,6 +225,7 @@
 <ul>
 <li>Argus reads each document once, and after that only what changed. The first reading of many documents goes on in the background, and the screen says how many are still to come.</li>
 <li>The groups are held in memory while somebody looks at them, see <a href="#many-documents">above</a>. A process keeps up to 3 million documents.</li>
+<li>Labels take about half as much room there as documents.</li>
 <li>Pinning writes a line of evidence for each document, so a cluster of many thousands takes a while to show up in the graph.</li>
 <li>Facts from a pattern are written at about 90 documents a second, so 30,000 documents take six minutes and 100,000 about twenty. It goes on in the background, and the kind of record says how many are still to come.</li>
 <li>The values of a field and the subjects of a taxonomy are read the first time somebody groups by them. With many documents the screen says how many are still to come.</li>

@@ -19,13 +19,15 @@ type Measures struct {
 	Levels  int     `json:"levels"`
 }
 
-// Measure measures a tree. docs are the documents filed right under each subject, all how many documents there are.
-func Measure(t *Tree, docs map[string][]string, all int) Measures {
+// Measure measures a tree. docs are the documents filed right under each subject, one counts more
+// documents under each that are filed nowhere else, and all is how many documents there are.
+func Measure(t *Tree, docs map[string][]string, one map[string]int, all int) Measures {
 	tops := map[string]int{}
-	largest, names, single, parents, levels := 0, 0, 0, 0, 0
+	alone, largest, names, single, parents, levels := 0, 0, 0, 0, 0, 0
 	for _, top := range t.Under("") {
-		in := map[string]bool{}
+		in, sole := map[string]bool{}, 0
 		for _, id := range t.Below(top.ID) {
+			sole += one[id]
 			for _, d := range docs[id] {
 				in[d] = true
 			}
@@ -33,7 +35,8 @@ func Measure(t *Tree, docs map[string][]string, all int) Measures {
 		for d := range in {
 			tops[d]++
 		}
-		largest = max(largest, len(in))
+		alone += sole
+		largest = max(largest, len(in)+sole)
 	}
 	many := 0
 	for _, n := range tops {
@@ -53,8 +56,9 @@ func Measure(t *Tree, docs map[string][]string, all int) Measures {
 		}
 		levels = max(levels, t.Level(s.ID))
 	}
-	return Measures{Filed: part(len(tops), all), InMany: part(many, len(tops)), Repeats: part(names, len(t.Subjects)),
-		Single: part(single, parents), Largest: part(largest, len(tops)), Levels: levels}
+	filed := len(tops) + alone
+	return Measures{Filed: part(filed, all), InMany: part(many, filed), Repeats: part(names, len(t.Subjects)),
+		Single: part(single, parents), Largest: part(largest, filed), Levels: levels}
 }
 
 // part is a share, 0 of nothing.

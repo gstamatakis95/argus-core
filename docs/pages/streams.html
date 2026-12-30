@@ -45,7 +45,8 @@ settings:
 <thead><tr><th>What happens</th><th>What Argus does</th></tr></thead>
 <tbody>
 <tr><td>Argus crashes or is stopped</td><td>It goes on after the last batch that was done. Messages of the batch in work come again. After a crash this can take 15 seconds, until Kafka notices</td></tr>
-<tr><td>The same message comes twice</td><td>An entry with the same id and text changes nothing. When several messages of a repeated batch have the same id, they are stored again in their order, so the last one still counts, and the history shows them twice</td></tr>
+<tr><td>The same message comes twice</td><td>An entry with the same id and text changes nothing. When several messages of a repeated batch have the same id, only the last one still counts</td></tr>
+<tr><td>A process loses Kafka while it stores a batch, and another one takes over</td><td>What the first one still stores late does not replace a newer message with the same id. Argus keeps the partition and the offset with each document to know which is newer. This needs Kafka 3.1 or later, and messages with the same id in one partition, which a key gives you</td></tr>
 <tr><td>A message is broken</td><td>It is refused, and the others go on. The log names its partition, its offset and the reason. Argus does not take it again by itself: correct it and send it once more</td></tr>
 <tr><td>A message is empty</td><td>It is passed over. Argus does <strong>not</strong> delete what an earlier message with that key brought</td></tr>
 <tr><td>Kafka or the database does not answer</td><td>Argus works on without the stream, and tries again after 1 second, then 2, up to once a minute. Nothing is refused for this reason</td></tr>

@@ -127,6 +127,7 @@ models:
 <h2 id="keeping-the-cost-down">Keeping the cost down</h2>
 <ul>
 <li><code>models.budget_usd</code> caps the spend of a run. Calls that belong to no run share a cap of their own, which starts again each calendar month (UTC).</li>
+<li>The vectors that find similar examples and properties for a text (<a href="algorithms.html#help-a-model-read">Help a model read</a>) are paid by the run too. When the model for them does not answer, words decide, and <code>ranked_by_words</code> in the statistics of the run says for how many texts.</li>
 <li>Calls that run at the same time cannot pass the cap together, also when they run in different processes on one database. Before a call is made, Argus sets aside the most it can cost: the prompt, and an answer as long as the call allows. When the call ends, its real cost takes the place of that sum. <a href="#how-the-cap-holds">How the cap holds</a> has the details.</li>
 <li>When the cost of an answer cannot be written down, the answer is still returned, and the failure is logged and counted.</li>
 <li>A stream that breaks off is paid as well. It is recorded with the tokens the provider had reported. Where it had reported none, Argus estimates them from the text and uses the price of the model that was asked for. For a model that is neither a Claude model nor in <code>models.prices</code>, only the tokens are recorded.</li>

@@ -159,12 +159,22 @@ func TestSimilarExamplesReachThePrompt(t *testing.T) {
 		t.Error("examples are shown without being asked for")
 	}
 	cfg.Examples = 5
-	cfg.Meaning = func(context.Context) (index.Embedder, error) { return nil, errors.New("no model") }
-	_, user := newModel(nil, cfg).extractPrompts(context.Background(), ch, v, map[string]any{})
+	cfg.RunID, cfg.BudgetUSD = "run_1", 2.5
+	cfg.Meaning = func(_ context.Context, run string, most float64) (index.Embedder, error) {
+		if run != "run_1" || most != 2.5 {
+			t.Errorf("the run %q pays up to %v", run, most)
+		}
+		return nil, errors.New("no model")
+	}
+	be, stats := newModel(nil, cfg), map[string]any{}
+	_, user := be.extractPrompts(context.Background(), ch, v, map[string]any{})
 	rome, paris := strings.Index(user, "in Rome."), strings.Index(user, "Paris opened.")
 	if rome < 0 || paris < rome || !strings.HasSuffix(user, plain) || strings.Contains(user, "Sheep") ||
 		strings.Contains(user, "is old") {
 		t.Errorf("the message is %s", user)
+	}
+	if be.tell(stats); stats["ranked_by_words"] != 1 {
+		t.Errorf("the run does not say that words stood in for the model: %v", stats)
 	}
 }
 

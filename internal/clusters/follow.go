@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"strconv"
 	"time"
@@ -107,16 +108,17 @@ func (s *Service) Follow(ctx context.Context, j jobs.Job) (json.RawMessage, erro
 
 // following is one run over the pins of a scope.
 type following struct {
-	s    *Service
-	st   *store.Store
-	pins []pinned
+	s     *Service
+	st    *store.Store
+	pins  []pinned
+	told  map[seen]*news // by how far pins were current
+	moved bool           // a pin has other documents than before, or may have
 }
 
-// pinned is a pin with its documents.
+// pinned is a pin that is current.
 type pinned struct {
 	Node
-	pin  string
-	docs []string
+	pin string
 }
 
 // settled brings one pin up to date. Connecting many documents takes long, and somebody may unpin the cluster while it
@@ -137,7 +139,6 @@ func (w *following) settled(ctx context.Context, r store.Row) error {
 
 // one brings one pin up to date. A pin whose entity people rejected is dropped.
 func (w *following) one(ctx context.Context, r store.Row) error {
-	id := store.Str(r, "id")
 	entity, _, err := w.s.Graph.Known(ctx, store.Str(r, "entity_id"))
 	if err != nil {
 		return err
@@ -145,36 +146,80 @@ func (w *following) one(ctx context.Context, r store.Row) error {
 	if entity == "" {
 		return w.s.drop(ctx, w.st, r)
 	}
-	if err := w.s.withCorpus(ctx, w.st, func(c *corpus) error { return w.fit(ctx, c, r) }); err != nil {
-		return err
-	}
-	ms, err := w.st.Rows(ctx, members, store.Query{Where: belong(id),
-		Order: []expr.Order{expr.Asc("doc_id")}})
+	n, err := w.news(ctx, r)
 	if err != nil {
 		return err
 	}
-	p := pinned{Node: nodeOf(r), pin: id}
+	moved, waits := false, false
+	err = w.s.withCorpus(ctx, w.st, func(c *corpus) (err error) {
+		moved, waits, err = w.fit(ctx, c, r, n)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	moved = moved || n.all
+	p := pinned{Node: nodeOf(r), pin: store.Str(r, "id")}
 	p.Entity = entity
-	for _, m := range ms {
-		p.docs = append(p.docs, store.Str(m, "doc_id"))
+	w.pins, w.moved = append(w.pins, p), w.moved || moved
+	if err := w.fields(ctx, r, moved); err != nil {
+		return err
 	}
-	w.pins = append(w.pins, p)
-	if kind := store.Str(r, "record_kind"); kind != "" {
-		if err := w.s.Fields.Keep(ctx, w.st.Scope(), kind, p.docs); err != nil {
-			return err
-		}
+	if err := w.connect(ctx, p, n); err != nil || waits {
+		return err
 	}
-	return w.s.Graph.Connect(ctx, p.Node, p.docs, func(docs []string) (out map[string]Place, err error) {
-		err = w.s.withCorpus(ctx, w.st, func(c *corpus) error {
-			var fixed map[int32]bool
-			if p.Kind == pb.Kind_KIND_PATTERN {
-				fixed = c.wordingOf(c.present(p.docs))
+	return w.noted(ctx, r, n.now)
+}
+
+// fields says which documents are of the kind of records that a pin was read as, when that may be others now.
+func (w *following) fields(ctx context.Context, r store.Row, moved bool) error {
+	kind := store.Str(r, "record_kind")
+	if kind == "" || !moved {
+		return nil
+	}
+	docs, err := w.s.membersOf(ctx, w.st, r)
+	if err != nil {
+		return err
+	}
+	return w.s.Fields.Keep(ctx, w.st.Scope(), kind, docs)
+}
+
+// connect brings the graph in line with the documents of a pin that are to be looked at.
+func (w *following) connect(ctx context.Context, p pinned, n *news) error {
+	rows, err := w.rowsOf(ctx, p.pin, n)
+	if err != nil {
+		return err
+	}
+	var fixed map[int32]bool
+	return w.s.Graph.Connect(ctx, p.Node, keptIn(rows), func(docs []string) (out map[string]Place, err error) {
+		if p.Kind == pb.Kind_KIND_PATTERN && fixed == nil {
+			if fixed, err = w.wording(ctx, p); err != nil {
+				return nil, err
 			}
+		}
+		err = w.s.withCorpus(ctx, w.st, func(c *corpus) error {
 			out, err = c.places(ctx, w.s, docs, fixed)
 			return err
 		})
 		return out, err
 	})
+}
+
+// wording is what the documents of a pinned pattern have in common.
+func (w *following) wording(ctx context.Context, p pinned) (out map[int32]bool, err error) {
+	docs, err := w.docsOf(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	return out, w.s.withCorpus(ctx, w.st, func(c *corpus) error {
+		out = c.wordingOf(c.present(docs))
+		return nil
+	})
+}
+
+// docsOf are the documents of a pin.
+func (w *following) docsOf(ctx context.Context, p pinned) ([]string, error) {
+	return w.s.membersOf(ctx, w.st, store.Row{"id": p.pin})
 }
 
 // present are the places of the documents that are in the corpus.
@@ -188,23 +233,25 @@ func (c *corpus) present(ids []string) []int {
 	return out
 }
 
-// fit adds the documents that came after the pin and are close enough to its centre.
-func (w *following) fit(ctx context.Context, c *corpus, r store.Row) error {
-	ms, err := w.st.Rows(ctx, members, store.Query{Where: expr.Eq("pin_id", store.Str(r, "id"))})
+// fit adds the documents that came after the pin and are close enough to its centre. moved tells that the pin has other
+// documents now, and waits that the new ones could not be compared yet.
+func (w *following) fit(ctx context.Context, c *corpus, r store.Row, n *news) (moved, waits bool, err error) {
+	id := store.Str(r, "id")
+	ms, err := w.rowsOf(ctx, id, n)
 	if err != nil {
-		return err
+		return false, false, err
 	}
-	in, first, err := w.stay(ctx, c, store.Str(r, "id"), ms)
+	in, moved, err := w.stay(ctx, c, id, ms)
 	if err != nil {
-		return err
+		return false, false, err
 	}
-	fresh := c.since(r, in)
+	fresh := c.since(r, in, n)
 	if len(fresh) == 0 {
-		return nil
+		return moved, false, nil
 	}
-	far, err := w.distances(ctx, c, r, c.present(first))
+	far, err := w.distances(ctx, c, r)
 	if err != nil || far == nil {
-		return err
+		return moved, true, err
 	}
 	var add []string
 	for _, d := range fresh {
@@ -213,52 +260,50 @@ func (w *following) fit(ctx context.Context, c *corpus, r store.Row) error {
 		}
 	}
 	err = w.st.Exclusive(ctx, lock, func(ctx context.Context) error {
-		if now, err := w.st.Get(ctx, pins, store.Str(r, "id")); err != nil || now == nil {
+		if now, err := w.st.Get(ctx, pins, id); err != nil || now == nil {
 			return cmp.Or(err, errUnpinned)
 		}
-		return addMembers(ctx, w.st, store.Str(r, "id"), add, false)
+		return addMembers(ctx, w.st, id, add, false)
 	})
 	if err != nil {
-		return err
+		return false, false, err
 	}
 	counted(stepFollow, len(add))
-	return nil
+	return moved || len(add) > 0, false, nil
 }
 
-// stay lets go of the members of a pin whose documents are gone or have a newer text. in has the documents of the pin,
-// and first those that it was made with.
-func (w *following) stay(ctx context.Context, c *corpus, pin string, ms []store.Row) (in map[string]bool,
-	first []string, err error) {
+// stay lets go of the members of a pin whose documents are gone or have a newer text. in has the documents of those
+// rows that are of the pin, and moved tells whether some may have left.
+func (w *following) stay(ctx context.Context, c *corpus, pin string, ms []store.Row) (in map[string]bool, moved bool,
+	err error) {
 	in = map[string]bool{}
 	var away, without []string
 	for _, m := range ms {
-		id, out := store.Str(m, "doc_id"), store.Bool(m, "left_out")
+		id := store.Str(m, "doc_id")
 		in[id] = true
-		if _, ok := c.at[id]; !ok {
-			away = append(away, id)
-			if out {
-				without = append(without, id)
-			}
+		if _, ok := c.at[id]; ok {
+			continue
 		}
-		if store.Bool(m, "first") && !out {
-			first = append(first, id)
+		away = append(away, id)
+		if store.Bool(m, "left_out") {
+			without = append(without, id)
 		}
 	}
 	if err := w.replaced(ctx, pin, without, in); err != nil {
-		return nil, nil, err
+		return nil, false, err
 	}
-	return in, first, w.leave(ctx, pin, away)
+	return in, len(away) > 0, w.leave(ctx, pin, away)
 }
 
-// since are the documents that came after a pin, without those that are in already. They are told by the write that
+// since are the documents among the news that came after a pin, without those in it. They are told by the write that
 // brought them here, because the document store may have had them for longer. When everything was started over since,
 // they are told by the date.
-func (c *corpus) since(pin store.Row, in map[string]bool) []int {
+func (c *corpus) since(pin store.Row, in map[string]bool, n *news) []int {
 	var out []int
 	at, step := when(store.Str(pin, "created_at")).UnixMicro(), store.Int(pin, "step")
 	known := store.Str(pin, "epoch") == c.epoch
 	for i, d := range c.docs {
-		if d.id != "" && !in[d.id] && (known && d.step > step || !known && d.taken > at) {
+		if d.id != "" && !in[d.id] && n.about(d.id) && (known && d.step > step || !known && d.taken > at) {
 			out = append(out, i)
 		}
 	}
@@ -316,11 +361,19 @@ func (w *following) leave(ctx context.Context, pin string, away []string) error 
 	return nil
 }
 
-// distances measures how far documents are from the centre of a pin, given the documents it was pinned with. It is nil
-// while that cannot be told: none of those is there any more, or the model has yet to read the new ones.
-func (w *following) distances(ctx context.Context, c *corpus, r store.Row, first []int) (func(doc int) float64, error) {
+// distances measures how far documents are from the centre of a pin, by the documents it was pinned with. It is nil
+// while that cannot be told, because the model has yet to read the new ones. When none of those it was pinned with is
+// there any more, everything is far.
+func (w *following) distances(ctx context.Context, c *corpus, r store.Row) (func(doc int) float64, error) {
+	where := expr.And(belong(store.Str(r, "id")), expr.Eq("first", true))
+	rows, err := w.st.Rows(ctx, members, store.Query{Where: where,
+		Cols: []string{"doc_id"}, Order: []expr.Order{expr.Asc("doc_id")}})
+	if err != nil {
+		return nil, err
+	}
+	first := c.present(keptIn(rows))
 	if len(first) == 0 {
-		return nil, nil
+		return func(int) float64 { return math.Inf(1) }, nil
 	}
 	if kindIn(r) == pb.Kind_KIND_PATTERN {
 		centre, ok := c.at[store.Str(r, "central")]
@@ -349,41 +402,57 @@ func (w *following) distances(ctx context.Context, c *corpus, r store.Row, first
 	return func(doc int) float64 { return 1 - p.Vectors[c.pointOf[c.leaf(doc)]].Dot(centre) }, nil
 }
 
-// join says of every pinned pattern in which pinned topic most of its documents are.
+// join says of every pinned pattern in which pinned topic most of its documents are. That can be another one only after
+// a pin got or lost documents.
 func (w *following) join(ctx context.Context) error {
+	if !w.moved {
+		return nil
+	}
+	docs := map[string][]string{}
+	for _, p := range w.pins {
+		ids, err := w.docsOf(ctx, p)
+		if err != nil {
+			return err
+		}
+		docs[p.pin] = ids
+	}
 	for _, t := range w.pins {
 		if t.Kind != pb.Kind_KIND_TOPIC {
 			continue
 		}
 		in := map[string]bool{}
-		for _, d := range t.docs {
+		for _, d := range docs[t.pin] {
 			in[d] = true
 		}
 		for _, p := range w.pins {
 			if p.Kind != pb.Kind_KIND_PATTERN {
 				continue
 			}
-			both := ""
-			n := 0
-			for _, d := range p.docs {
-				if in[d] {
-					n++
-					both = d
-				}
-			}
-			if 2*n <= len(p.docs) {
-				continue
-			}
-			at, err := w.place(ctx, both)
-			if err != nil {
-				return err
-			}
-			if err := w.s.Graph.Join(ctx, p.Node, t.Node, at); err != nil {
+			if err := w.part(ctx, p, t, docs[p.pin], in); err != nil {
 				return err
 			}
 		}
 	}
 	return nil
+}
+
+// part says that a pattern is part of a topic when most of its documents are in it.
+func (w *following) part(ctx context.Context, p, t pinned, docs []string, in map[string]bool) error {
+	n, both := 0, ""
+	for _, d := range docs {
+		if in[d] {
+			n++
+			both = d
+		}
+	}
+	if 2*n <= len(docs) {
+		return nil
+	}
+	at, err := w.place(ctx, both)
+	if err != nil {
+		return err
+	}
+	return w.s.Graph.Join(ctx, p.Node, t.Node, at)
 }
 
 // place is the beginning of a document.

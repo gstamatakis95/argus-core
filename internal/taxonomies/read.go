@@ -34,40 +34,27 @@ type stats struct {
 
 // stats counts the documents of a tree and measures it.
 func (w *worker) stats(ctx context.Context) (stats, error) {
-	docs, days, err := w.filedOn(ctx)
+	docs, err := w.counted(ctx)
 	if err != nil {
 		return stats{}, err
 	}
-	all, filed := map[string]bool{}, map[string]bool{}
+	all, one := docs.byDay(docs.everywhere(true)), map[string]int{}
 	out := stats{Here: map[string]int{}, Below: map[string]int{}, Growth: map[string][]int{}}
-	c := calendarOf(days)
+	c := calendarOf(all)
 	out.Every, out.Periods = c.every, c.starts()
-	for id, ds := range docs {
-		for _, d := range ds {
-			all[d] = true
-			if id != "" {
-				filed[d] = true
-			}
-		}
-	}
 	for _, x := range w.t.Subjects {
-		in := map[string]bool{}
-		for _, id := range w.t.Below(x.ID) {
-			for _, d := range docs[id] {
-				in[d] = true
-			}
-		}
-		if n := len(docs[x.ID]); n > 0 {
+		one[x.ID] = total(docs.one[x.ID])
+		if n := docs.here(x.ID); n > 0 {
 			out.Here[x.ID] = n
 		}
-		if len(in) > 0 {
-			out.Below[x.ID] = len(in)
-			out.Growth[x.ID] = c.count(in, days)
+		if in := docs.byDay(w.t.Below(x.ID)); len(in) > 0 {
+			out.Below[x.ID] = total(in)
+			out.Growth[x.ID] = c.count(in)
 		}
 	}
-	out.Documents, out.Filed = len(all), len(filed)
-	out.Measures = shape.Measure(w.t, docs, len(all))
-	out.Shared = sharedIn(w.t, docs)
+	out.Documents, out.Filed = total(all), total(docs.byDay(docs.everywhere(false)))
+	out.Measures = shape.Measure(w.t, docs.docs, one, out.Documents)
+	out.Shared = sharedIn(w.t, docs.docs)
 	return out, nil
 }
 
@@ -253,23 +240,53 @@ func (s *Service) Subject(ctx context.Context, sc scope.Scope, m *pb.GetSubjectR
 			}
 		}
 	}
-	rows, err := st.Rows(ctx, filings, store.Query{Where: of(t.Id, expr.In("subject_id", in...)),
-		Cols: []string{"id", "doc_id", "score"}, Order: []expr.Order{expr.Desc("score"), expr.Asc("doc_id")}})
+	where := of(t.Id, expr.In("subject_id", in...))
+	total, err := different(ctx, st, where)
 	if err != nil {
 		return nil, err
 	}
-	seen := map[string]bool{}
-	rows = slices.DeleteFunc(rows, func(r store.Row) bool {
-		id := store.Str(r, "doc_id")
-		again := seen[id]
-		seen[id] = true
-		return again
-	})
-	out.Total = count(len(rows))
-	from := min(int(max(m.GetOffset(), 0)), len(rows))
+	out.Total = count(total)
+	from := min(int(max(m.GetOffset(), 0)), total)
 	limit := min(cmp.Or(int(max(m.GetLimit(), 0)), 50), 200)
-	out.Documents, err = s.listed(ctx, st, rows[from:min(len(rows), from+limit)])
+	rows, err := best(ctx, st, where, min(from+limit, total))
+	if err != nil {
+		return nil, err
+	}
+	out.Documents, err = s.listed(ctx, st, rows[min(from, len(rows)):])
 	return out, err
+}
+
+// different is how many documents some filings are about.
+func different(ctx context.Context, st *store.Store, where expr.Expr) (int, error) {
+	n, err := st.Count(ctx, filings, expr.And(where, expr.Eq("several", false)))
+	if err != nil {
+		return 0, err
+	}
+	more, err := st.Distinct(ctx, filings, expr.And(where, expr.Eq("several", true)), "doc_id")
+	return n + len(more), err
+}
+
+// best are the first n documents of some filings, those that fit best first. One that is there more than once counts
+// once, so more rows are read when some of them repeat a document.
+func best(ctx context.Context, st *store.Store, where expr.Expr, n int) ([]store.Row, error) {
+	for limit := n + 1; ; limit *= 2 {
+		rows, err := st.Rows(ctx, filings, store.Query{Where: where, Cols: []string{"id", "doc_id", "score"},
+			Order: []expr.Order{expr.Desc("score"), expr.Asc("doc_id")}, Limit: limit})
+		if err != nil {
+			return nil, err
+		}
+		end := len(rows) < limit
+		seen := map[string]bool{}
+		rows = slices.DeleteFunc(rows, func(r store.Row) bool {
+			id := store.Str(r, "doc_id")
+			again := seen[id]
+			seen[id] = true
+			return again
+		})
+		if end || len(rows) >= n {
+			return rows[:min(n, len(rows))], nil
+		}
+	}
 }
 
 // listed reads the documents of some filings, in their order.

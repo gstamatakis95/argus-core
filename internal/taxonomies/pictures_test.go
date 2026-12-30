@@ -23,17 +23,18 @@ func TestCalendar(t *testing.T) {
 		{"2010-02-04", "2026-05-04", "year", "2010-01-01", 17},
 		{"1800-02-04", "2026-05-04", "year", "2003-01-01", 24},
 	} {
-		days := map[string]string{"a": c.first, "b": c.last, "c": ""}
+		days := map[string]int{c.last: 1, "": 1}
+		days[c.first]++
 		got := calendarOf(days)
 		if got.every != c.every || len(got.days) != c.n || got.days[0] != c.from {
 			t.Errorf("%s to %s: %v", c.first, c.last, got)
 		}
-		n := got.count(map[string]bool{"a": true, "b": true, "c": true}, days)
+		n := got.count(days)
 		if sum := n[0] + n[len(n)-1]; sum != 2 && len(n) > 1 || n[len(n)-1] == 0 {
 			t.Errorf("%s to %s: counted %v", c.first, c.last, n)
 		}
 	}
-	if got := calendarOf(map[string]string{"a": ""}); len(got.count(map[string]bool{"a": true}, nil)) != 0 {
+	if got := calendarOf(map[string]int{"": 1}); len(got.count(map[string]int{"": 1})) != 0 {
 		t.Error("periods without a day")
 	}
 }
