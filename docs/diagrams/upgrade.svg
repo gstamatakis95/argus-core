@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 400" width="960" height="400" role="img">
-<title>What the first start of a new argus does with the tables of an earlier one</title>
+<title>What the first start of a new argus does with the database</title>
 <style>
 :root{--sheet:#f7f9f8;--area:#e7ecea;--ink:#13262c;--ink2:#4c5f64;--plain:#fff;--edge:#c6d0cc;--source:#f4e7c8;--agent:#dfe3f8;--store:#d3ebdd;--people:#f6dbe1;--mark:#f8dc7c;--source-s:#a16400;--agent-s:#2a3fcb;--store-s:#17734d;--people-s:#b02a4c}
 @media (prefers-color-scheme:dark){:root{--sheet:#142329;--area:#0e191c;--ink:#e3ebe8;--ink2:#a3b4b3;--plain:#22363d;--edge:#3a525a;--source:#44370f;--agent:#28367a;--store:#17452f;--people:#54213a;--mark:#806a14;--source-s:#e2ad4a;--agent-s:#93a5ff;--store-s:#62c99d;--people-s:#f08aa2}}
@@ -22,26 +22,28 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 </style>
 <rect class="sheet" width="960" height="400" rx="16"/>
 <rect class="box store" x="30" y="86" width="150" height="96" rx="8"/>
-<text class="strong" x="44" y="127.5">Before</text>
-<text class="body" x="44" y="149.5">tables of v0.3.0</text>
+<text class="strong" x="44" y="117.5">Before</text>
+<text class="body" x="44" y="139.5">the tables of the</text>
+<text class="body" x="44" y="159.5">version before</text>
 <rect class="area" x="220" y="30" width="500" height="212" rx="14"/>
-<text class="strong" x="236" y="55">One transaction for each schema</text>
+<text class="strong" x="236" y="55">One transaction for the whole database</text>
 <rect class="box plain" x="240" y="86" width="140" height="96" rx="8"/>
-<text class="strong" x="254" y="117.5">1. Move aside</text>
-<text class="body" x="254" y="139.5">nobody can</text>
-<text class="body" x="254" y="159.5">write to it</text>
+<text class="strong" x="254" y="117.5">1. Compare</text>
+<text class="body" x="254" y="139.5">which files did</text>
+<text class="body" x="254" y="159.5">not run here yet</text>
 <rect class="box plain" x="400" y="86" width="140" height="96" rx="8"/>
-<text class="strong" x="414" y="117.5">2. New tables</text>
-<text class="body" x="414" y="139.5">as in an empty</text>
-<text class="body" x="414" y="159.5">database</text>
+<text class="strong" x="414" y="117.5">2. Run them</text>
+<text class="body" x="414" y="139.5">schema after</text>
+<text class="body" x="414" y="159.5">schema, in order</text>
 <rect class="box plain" x="560" y="86" width="140" height="96" rx="8"/>
-<text class="strong" x="574" y="127.5">3. Copy rows</text>
-<text class="body" x="574" y="149.5">history included</text>
-<text class="small" x="470" y="218" text-anchor="middle">Then the old tables go</text>
+<text class="strong" x="574" y="117.5">3. Note them</text>
+<text class="body" x="574" y="139.5">with the version</text>
+<text class="body" x="574" y="159.5">that ran them</text>
+<text class="small" x="470" y="218" text-anchor="middle">Other processes that start meanwhile wait</text>
 <rect class="box store" x="770" y="86" width="160" height="96" rx="8"/>
 <text class="strong" x="784" y="117.5">After</text>
 <text class="body" x="784" y="139.5">the same data in</text>
-<text class="body" x="784" y="159.5">fewer tables</text>
+<text class="body" x="784" y="159.5">the new tables</text>
 <path class="flow" d="M180 134L233 134"/>
 <path class="head" d="M0 0L-10 -5.5L-10 5.5Z" transform="translate(240 134) rotate(0)"/>
 <path class="flow" d="M380 134L393 134"/>

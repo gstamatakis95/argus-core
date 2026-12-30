@@ -6,6 +6,7 @@ package pg
 
 import (
 	"context"
+	"sync/atomic"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -18,6 +19,7 @@ import (
 type DB struct {
 	Pool   *pgxpool.Pool
 	schema string
+	known  atomic.Pointer[[]migration] // the files of this program, once Migrate has run
 }
 
 var _ db.DB = (*DB)(nil)
@@ -33,6 +35,8 @@ func init() {
 	}
 	db.Register("postgres", opener)
 	db.Register("postgresql", opener)
+	db.RegisterUpgrader("postgres", upgrader{})
+	db.RegisterUpgrader("postgresql", upgrader{})
 }
 
 // Open connects to url with search_path set to schema, creating the schema when it is missing.
@@ -42,8 +46,10 @@ func Open(ctx context.Context, url, schema string) (*DB, error) {
 		return nil, err
 	}
 	cfg.ConnConfig.RuntimeParams["search_path"] = schema
-	cfg.ConnConfig.RuntimeParams["timezone"] = "UTC"
+	named(cfg.ConnConfig)
 	cfg.ConnConfig.Tracer = tracer{schema}
+	d := &DB{schema: schema}
+	cfg.AfterConnect = d.fits
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		return nil, err
@@ -52,21 +58,25 @@ func Open(ctx context.Context, url, schema string) (*DB, error) {
 		pool.Close()
 		return nil, err
 	}
-	return &DB{Pool: pool, schema: schema}, nil
+	d.Pool = pool
+	return d, nil
 }
 
-// ensureSchema creates the schema when it is missing, so a role without CREATE rights can open one that exists.
-// Two of these statements at once can fail in Postgres, so it runs under the lock of the migrations.
+// ensureSchema creates the schema when it is missing. Two of these statements at once can fail in Postgres, so it runs
+// under the lock of the upgrades.
 func ensureSchema(ctx context.Context, pool *pgxpool.Pool, schema string) error {
-	var exists bool
-	err := pool.QueryRow(ctx, "SELECT EXISTS (SELECT FROM pg_namespace WHERE nspname = $1)", schema).Scan(&exists)
-	if err != nil || exists {
+	var there bool
+	err := pool.QueryRow(ctx, "SELECT EXISTS (SELECT FROM pg_namespace WHERE nspname = $1)", schema).Scan(&there)
+	if err != nil || there {
 		return err
 	}
-	return alone(ctx, pool, func(conn *pgx.Conn) error {
-		_, err := conn.Exec(ctx, "CREATE SCHEMA IF NOT EXISTS "+quote(schema))
+	pooled, err := pool.Acquire(ctx)
+	if err != nil {
 		return err
-	})
+	}
+	conn := pooled.Hijack()
+	defer func() { _ = conn.Close(context.WithoutCancel(ctx)) }()
+	return locked(ctx, conn, func() error { return makeSchema(ctx, conn, schema) })
 }
 
 // Engine is postgresql.

@@ -128,6 +128,9 @@ func (s *Server) ready(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		code = http.StatusServiceUnavailable
 		out["error"] = "the store or the search index does not answer"
+		if errors.Is(err, ErrNewer) {
+			out["error"] = err.Error()
+		}
 	} else {
 		out["store"], out["search"], out["search_lag_s"] = st["store"], st["engine"], st["lag_seconds"]
 	}
