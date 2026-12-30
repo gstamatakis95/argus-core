@@ -26,7 +26,8 @@ func TestClustersAreMeasured(t *testing.T) {
 		l.want(got == want, "%s: %v documents, want %v", step, got, want)
 	}
 	for _, step := range []string{"take", "load", "group"} {
-		l.want(mem.Total("argus.work.duration", map[string]string{"feature": "clusters", "step": step}) > 0, "%s took no time", step)
+		took := mem.Total("argus.work.duration", map[string]string{"feature": "clusters", "step": step})
+		l.want(took > 0, "%s took no time", step)
 	}
 	held := mem.Total("argus.clusters.held", nil)
 	l.want(held >= 41, "documents in memory: %v", held)
