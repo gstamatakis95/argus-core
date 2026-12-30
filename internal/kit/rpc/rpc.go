@@ -64,6 +64,8 @@ type Interceptor struct {
 	// Entered, when set, is told of every message that is let into the context's scope, before its handler gets it. A
 	// call with one message goes on with the context it returns.
 	Entered func(ctx context.Context, procedure string) (context.Context, error)
+	// Around, when set, goes around the handler of every call with one message, once the caller is let in.
+	Around func(next connect.UnaryFunc) connect.UnaryFunc
 }
 
 // newInterceptor builds the interceptor. A nil authenticator means Local, and every call is allowed until Authz
@@ -191,6 +193,10 @@ func scopeOf(h http.Header, p Principal) (scope.Scope, error) {
 
 // WrapUnary admits and measures a unary call, outgoing calls get the context's scope as headers.
 func (i *Interceptor) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {
+	handler := next
+	if i.Around != nil {
+		handler = i.Around(next)
+	}
 	return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
 		if req.Spec().IsClient {
 			stamp(ctx, req.Header())
@@ -204,7 +210,7 @@ func (i *Interceptor) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {
 		}
 		var resp connect.AnyResponse
 		if err == nil {
-			resp, err = next(ctx, req)
+			resp, err = handler(ctx, req)
 		}
 		measure(req.Spec().Procedure, start, err)
 		return resp, err

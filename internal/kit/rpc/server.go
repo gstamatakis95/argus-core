@@ -48,7 +48,7 @@ const MaxMessage = 32 << 20
 func (s *Server) Mount(mounts ...Mount) {
 	for _, m := range mounts {
 		path, h := m(connect.WithInterceptors(s.Interceptor), connect.WithReadMaxBytes(MaxMessage),
-			connect.WithRecover(broken))
+			connect.WithRecover(broken), speaksJSON())
 		s.Mux.Handle(path, h)
 	}
 }

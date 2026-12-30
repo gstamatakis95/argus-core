@@ -5,10 +5,10 @@
 //   node tests/ui/all-standards.js http://127.0.0.1:8767 [screenshot-dir]
 const person = require("./lib/person.js")
 
-person(async ({ page, open, here, press, button, field, says, saved, settled, calm, escape, links, check, get }) => {
-  const elements = async () => (await get("/ui/align")).elements
+person(async ({ page, open, here, press, button, field, says, saved, settled, calm, escape, links, check, get, post }) => {
+  const elements = async () => (await post("/argus.align.v1.AlignService/View", {})).elements
   const one = async (label, kind = "class") => (await elements()).find(e => e.label === label && e.kind === kind)
-  const rows = page.locator(".al-row"), side = page.locator(".al-detail"), vocabularies = (await get("/ui/align")).vocabularies
+  const rows = page.locator(".al-row"), side = page.locator(".al-detail"), vocabularies = (await post("/argus.align.v1.AlignService/View", {})).vocabularies
   const row = label => rows.filter({ has: page.locator(".el b", { hasText: new RegExp(`^${label}$`) }) }).first()
   const [first, second] = vocabularies.map(v => v.id)
   const state = async (e, v = first) => (await elements()).find(x => x.id === e.id).slots[v].state

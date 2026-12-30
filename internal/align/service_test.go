@@ -42,7 +42,7 @@ func newFixture(t *testing.T) *fixture {
 	}
 	o := demo(t, "saas_support")
 	al := &Aligner{St: st, Onto: staticOntology{O: o}}
-	return &fixture{t: t, ctx: ctx, o: o, al: al, svc: NewService(al)}
+	return &fixture{t: t, ctx: ctx, o: o, al: al, svc: &Service{Al: al}}
 }
 
 // view reads the screen.

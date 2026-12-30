@@ -73,7 +73,6 @@ func (g *API) routes() {
 	g.sampleRoutes()
 	g.uploadRoutes()
 	g.kbRoutes()
-	g.alignRoutes()
 	g.temporalRoutes()
 	g.filmRoutes()
 	g.knowledgeAPIRoutes()

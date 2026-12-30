@@ -988,19 +988,19 @@
     {
      "name": "list_statements",
      "at": "argus.reasoner.v1.ReasonerService/ListStatements",
-     "does": "The statements, and with includeOntology also those the ontology makes.",
+     "does": "The statements, and with include_ontology also those the ontology makes.",
      "reads": true
     },
     {
      "name": "add_statements",
      "at": "argus.reasoner.v1.ReasonerService/Assert",
-     "does": "Add statements, all or none, and see what follows from them. With dryRun nothing is written.",
+     "does": "Add statements, all or none, and see what follows from them. With dry_run nothing is written.",
      "undo": "Undo it with retract_statements."
     },
     {
      "name": "retract_statements",
      "at": "argus.reasoner.v1.ReasonerService/Retract",
-     "does": "Take statements back by id. With dryRun nothing is written.",
+     "does": "Take statements back by id. With dry_run nothing is written.",
      "undo": "Add them again with add_statements."
     },
     {
@@ -1065,57 +1065,63 @@
    "operations": [
     {
      "name": "get_alignment",
-     "at": "GET /ui/align",
-     "does": "Every class and property with its match, or the best candidates."
+     "at": "argus.align.v1.AlignService/View",
+     "does": "Every class and property with its match, or the best candidates.",
+     "reads": true
     },
     {
      "name": "refresh_alignment",
-     "at": "POST /ui/align/refresh",
+     "at": "argus.align.v1.AlignService/Refresh",
      "does": "Look for matches again. What people decided stays.",
      "undo": "There is nothing to undo."
     },
     {
      "name": "decide_alignment",
-     "at": "POST /ui/align/decide",
+     "at": "argus.align.v1.AlignService/Decide",
      "does": "Decide a match. action is accept, reject, no_match, reset or note, which rewrites the note of a decision. relation is exactMatch, closeMatch, broadMatch, narrowMatch or relatedMatch.",
      "tries": true
     },
     {
      "name": "accept_alignments",
-     "at": "POST /ui/align/bulk",
+     "at": "argus.align.v1.AlignService/BulkAccept",
      "does": "Accept every candidate above a confidence.",
      "tries": true
     },
     {
      "name": "get_alignment_history",
-     "at": "GET /ui/align/history",
-     "does": "What people decided about the match of a class or property over time, newest first."
+     "at": "argus.align.v1.AlignService/History",
+     "does": "What people decided about the match of a class or property over time, newest first.",
+     "reads": true
     },
     {
      "name": "list_standard_offers",
-     "at": "GET /ui/align/offers",
-     "does": "The properties and kinds that the matched standard class has, and which of them the ontology has already."
+     "at": "argus.align.v1.AlignService/Offers",
+     "does": "The properties and kinds that the matched standard class has, and which of them the ontology has already.",
+     "reads": true
     },
     {
      "name": "take_from_standard",
-     "at": "POST /ui/align/take",
+     "at": "argus.align.v1.AlignService/Take",
      "does": "Add properties and kinds of the matched standard class to a class, each with its match. Terms come from list_standard_offers.",
      "tries": true
     },
     {
      "name": "search_standard_terms",
-     "at": "GET /ui/align/terms",
-     "does": "Find a term of a standard by name or definition."
+     "at": "argus.align.v1.AlignService/SearchTerms",
+     "does": "Find a term of a standard by name or definition.",
+     "reads": true
     },
     {
      "name": "get_standard_term",
-     "at": "GET /ui/align/term",
-     "does": "One term of a standard."
+     "at": "argus.align.v1.AlignService/GetTerm",
+     "does": "One term of a standard.",
+     "reads": true
     },
     {
      "name": "list_standards",
-     "at": "GET /ui/align/vocabularies",
-     "does": "The standards that can be matched."
+     "at": "argus.align.v1.AlignService/ListVocabularies",
+     "does": "The standards that can be matched.",
+     "reads": true
     }
    ]
   },
@@ -1132,7 +1138,7 @@
     {
      "name": "get_live_document",
      "at": "argus.livedocs.v1.LiveDocsService/GetDocument",
-     "does": "One live document with its text, each statement with its sources. knownAt reads it as it was on a day.",
+     "does": "One live document with its text, each statement with its sources. known_at reads it as it was on a day.",
      "reads": true
     },
     {
@@ -1144,31 +1150,31 @@
     {
      "name": "delete_live_document",
      "at": "argus.livedocs.v1.LiveDocsService/DeleteDocument",
-     "does": "Delete a live document. Its earlier versions can still be read with knownAt.",
+     "does": "Delete a live document. Its earlier versions can still be read with known_at.",
      "undo": "Undo it with save_live_document and the same definition. It is written anew."
     },
     {
      "name": "refresh_live_document",
      "at": "argus.livedocs.v1.LiveDocsService/RefreshDocument",
-     "does": "Have a live document, or one section with sectionId, written again now, in the background. It may ask a model, up to the budget of the document.",
-     "undo": "The text from before can be read with knownAt, see list_live_document_versions."
+     "does": "Have a live document, or one section with section_id, written again now, in the background. It may ask a model, up to the budget of the document.",
+     "undo": "The text from before can be read with known_at, see list_live_document_versions."
     },
     {
      "name": "edit_live_document_section",
      "at": "argus.livedocs.v1.LiveDocsService/EditSection",
-     "does": "Put your own words (ownWords) in the place of a section. argus never overwrites them, it marks the section when its sources change. Empty words give the section back.",
-     "undo": "Undo it with empty ownWords, and argus writes the section again."
+     "does": "Put your own words (own_words) in the place of a section. argus never overwrites them, it marks the section when its sources change. Empty words give the section back.",
+     "undo": "Undo it with empty own_words, and argus writes the section again."
     },
     {
      "name": "list_live_document_versions",
      "at": "argus.livedocs.v1.LiveDocsService/ListVersions",
-     "does": "Every text a live document had, when, why and which sections differ. Read one with get_live_document and knownAt.",
+     "does": "Every text a live document had, when, why and which sections differ. Read one with get_live_document and known_at.",
      "reads": true
     },
     {
      "name": "preview_live_document",
      "at": "argus.livedocs.v1.LiveDocsService/PreviewDocument",
-     "does": "Write a document without keeping it: to try a definition, or to read a saved one as of another day (asOf) or from what was known then (knownAt). It may ask a model, up to the budget.",
+     "does": "Write a document without keeping it: to try a definition, or to read a saved one as of another day (as_of) or from what was known then (known_at). It may ask a model, up to the budget.",
      "reads": true
     },
     {
@@ -1186,7 +1192,7 @@
     {
      "name": "get_clusters",
      "at": "argus.clusters.v1.ClustersService/GetClusters",
-     "does": "Group the documents into topics, each with its patterns, and say how good the groups are. view sets how: topics (their number, 0 for the suggested one), by (BY_MEANING or BY_WORDS), distance (how different the texts of a pattern may be, 0 to 1) and minSize. Nothing is written to the graph. leftOut documents are still to be taken in, so ask again. With the setting algorithms.cluster_names = model, topics also get a name, a summary and sameAsId from a language model.",
+     "does": "Group the documents into topics, each with its patterns, and say how good the groups are. view sets how: topics (their number, 0 for the suggested one), by (BY_MEANING or BY_WORDS), distance (how different the texts of a pattern may be, 0 to 1) and min_size. Nothing is written to the graph. left_out documents are still to be taken in, so ask again. With the setting algorithms.cluster_names = model, topics also get a name, a summary and same_as_id from a language model.",
      "reads": true
     },
     {
@@ -1198,25 +1204,25 @@
     {
      "name": "pin_cluster",
      "at": "argus.clusters.v1.ClustersService/PinCluster",
-     "does": "Keep a cluster in the graph, with the same view it was found with. withIds keeps other clusters of the same kind as one with it, and withoutIds leaves out documents that do not belong. It becomes an entity of the class Pattern or Topic with its documents as sources, new documents that fit are added, and with linkClassId the entities of that class in them are linked to it.",
+     "does": "Keep a cluster in the graph, with the same view it was found with. with_ids keeps other clusters of the same kind as one with it, and without_ids leaves out documents that do not belong. It becomes an entity of the class Pattern or Topic with its documents as sources, new documents that fit are added, and with link_class_id the entities of that class in them are linked to it.",
      "undo": "Undo it with unpin_cluster."
     },
     {
      "name": "unpin_cluster",
      "at": "argus.clusters.v1.ClustersService/UnpinCluster",
-     "does": "Take a pinned cluster out of the graph, with the facts argus wrote about it. The documents and what people wrote stay. pinId is in get_clusters.",
+     "does": "Take a pinned cluster out of the graph, with the facts argus wrote about it. The documents and what people wrote stay. pin_id is in get_clusters.",
      "undo": "Undo it with pin_cluster."
     },
     {
      "name": "change_pin",
      "at": "argus.clusters.v1.ClustersService/ChangePin",
-     "does": "Take documents that do not belong out of a pinned cluster for good (leaveOutIds), or put them back (putBackIds). What argus wrote because of them goes. New documents are still added.",
-     "undo": "Undo it with change_pin and the ids in putBackIds."
+     "does": "Take documents that do not belong out of a pinned cluster for good (leave_out_ids), or put them back (put_back_ids). What argus wrote because of them goes. New documents are still added.",
+     "undo": "Undo it with change_pin and the ids in put_back_ids."
     },
     {
      "name": "read_pattern",
      "at": "argus.clusters.v1.ClustersService/ReadPattern",
-     "does": "Make facts of a pinned pattern: each place where its documents differ becomes a field with a name, and its documents become records. The answer has recordKindId. Nothing goes to the graph until the kind is switched on: look at it with list_record_kinds, correct its rules and send it to set_record_kind with active true. With useModel a language model names the fields, in one call for the whole pattern. again reads it anew and drops what was set.",
+     "does": "Make facts of a pinned pattern: each place where its documents differ becomes a field with a name, and its documents become records. The answer has record_kind_id. Nothing goes to the graph until the kind is switched on: look at it with list_record_kinds, correct its rules and send it to set_record_kind with active true. With use_model a language model names the fields, in one call for the whole pattern. again reads it anew and drops what was set.",
      "undo": "Undo it with set_record_kind and active false, or with unpin_cluster."
     },
     {
@@ -1228,25 +1234,25 @@
     {
      "name": "explain_cluster",
      "at": "argus.clusters.v1.ClustersService/ExplainCluster",
-     "does": "Sum a cluster up, with the same view it was found with: when its documents came, what stands in them most often, what it is made of. With useModel a language model reads a few of them and adds what they are about, the likely cause and what to look at next.",
+     "does": "Sum a cluster up, with the same view it was found with: when its documents came, what stands in them most often, what it is made of. With use_model a language model reads a few of them and adds what they are about, the likely cause and what to look at next.",
      "reads": true
     },
     {
      "name": "check_clusters",
      "at": "argus.clusters.v1.ClustersService/CheckClusters",
-     "does": "Look for what may be wrong with the clusters of a view: documents that do not belong (ADVICE_MISFIT), clusters to split and clusters to join. With useModel a language model reads examples and drops the suggestions that do not hold. To follow one, use pin_cluster with withIds or withoutIds, change_pin, or a view with more topics.",
+     "does": "Look for what may be wrong with the clusters of a view: documents that do not belong (ADVICE_MISFIT), clusters to split and clusters to join. With use_model a language model reads examples and drops the suggestions that do not hold. To follow one, use pin_cluster with with_ids or without_ids, change_pin, or a view with more topics.",
      "reads": true
     },
     {
      "name": "regroup_clusters",
      "at": "argus.clusters.v1.ClustersService/RegroupClusters",
-     "does": "Put the topics of a view into groups that somebody asks for. With useModel, wish is plain words such as: by root cause. Without it, wish is a list of words with commas between them, and each makes a group of the topics whose documents have it. Keep a group with pin_cluster, one of its topics as id and the others in withIds.",
+     "does": "Put the topics of a view into groups that somebody asks for. With use_model, wish is plain words such as: by root cause. Without it, wish is a list of words with commas between them, and each makes a group of the topics whose documents have it. Keep a group with pin_cluster, one of its topics as id and the others in with_ids.",
      "reads": true
     },
     {
      "name": "get_cluster_news",
      "at": "argus.clusters.v1.ClustersService/GetClusterNews",
-     "does": "What came since a moment (seven days ago when since is empty), compared with as much time before it: new, growing and quiet patterns and topics, with a report in words. With useModel a language model writes the report.",
+     "does": "What came since a moment (seven days ago when since is empty), compared with as much time before it: new, growing and quiet patterns and topics, with a report in words. With use_model a language model writes the report.",
      "reads": true
     },
     {
@@ -1324,7 +1330,7 @@
     {
      "name": "get_subject",
      "at": "argus.taxonomies.v1.TaxonomiesService/GetSubject",
-     "does": "One subject with a page of its documents, each with the sentence that placed it. below also counts the documents further down. Without subjectId it lists the documents that fit no subject.",
+     "does": "One subject with a page of its documents, each with the sentence that placed it. below also counts the documents further down. Without subject_id it lists the documents that fit no subject.",
      "reads": true
     },
     {
@@ -1342,7 +1348,7 @@
     {
      "name": "update_taxonomy",
      "at": "argus.taxonomies.v1.TaxonomiesService/UpdateTaxonomy",
-     "does": "Change the name, purpose, most levels or upkeep of a taxonomy. inGraph shows its subjects in the graph as entities of the class Subject.",
+     "does": "Change the name, purpose, most levels or upkeep of a taxonomy. in_graph shows its subjects in the graph as entities of the class Subject.",
      "undo": "Undo it with update_taxonomy and the old values."
     },
     {
@@ -1354,14 +1360,14 @@
     {
      "name": "change_taxonomy",
      "at": "argus.taxonomies.v1.TaxonomiesService/ChangeTaxonomy",
-     "does": "Change the tree with steps, all or none: add, edit, move, merge and remove. Subjects are named by their ids, and one that an earlier step adds by new: and its name. withoutWords of an edit takes wrong words away from a subject. With preview it only says what the tree would be.",
-     "undo": "Undo it with undo_taxonomy_change and the changeId in the answer."
+     "does": "Change the tree with steps, all or none: add, edit, move, merge and remove. Subjects are named by their ids, and one that an earlier step adds by new: and its name. without_words of an edit takes wrong words away from a subject. With preview it only says what the tree would be.",
+     "undo": "Undo it with undo_taxonomy_change and the change_id in the answer."
     },
     {
      "name": "place_document",
      "at": "argus.taxonomies.v1.TaxonomiesService/PlaceDocument",
-     "does": "Put a document under a subject, or keep it out with out. fromSubjectId takes it out of another subject in the same change, and clear lets argus decide again. It holds for later versions of the document.",
-     "undo": "Undo it with undo_taxonomy_change and the changeId in the answer."
+     "does": "Put a document under a subject, or keep it out with out. from_subject_id takes it out of another subject in the same change, and clear lets argus decide again. It holds for later versions of the document.",
+     "undo": "Undo it with undo_taxonomy_change and the change_id in the answer."
     },
     {
      "name": "list_taxonomy_suggestions",
@@ -1373,12 +1379,12 @@
      "name": "decide_taxonomy_suggestion",
      "at": "argus.taxonomies.v1.TaxonomiesService/DecideSuggestion",
      "does": "Make a suggested change with accept, or turn it down so that it is not suggested again.",
-     "undo": "Undo it with undo_taxonomy_change and the changeId in the answer. Turning one down cannot be undone."
+     "undo": "Undo it with undo_taxonomy_change and the change_id in the answer. Turning one down cannot be undone."
     },
     {
      "name": "ask_for_taxonomy_changes",
      "at": "argus.taxonomies.v1.TaxonomiesService/AskForChanges",
-     "does": "Look for changes to a taxonomy now. KIND_COUNTS goes by what the documents say and needs no language model. KIND_CHECK, KIND_NAMES and KIND_REQUEST with a request in words ask one. With subjectId it looks only there. It only suggests, nothing changes.",
+     "does": "Look for changes to a taxonomy now. KIND_COUNTS goes by what the documents say and needs no language model. KIND_CHECK, KIND_NAMES and KIND_REQUEST with a request in words ask one. With subject_id it looks only there. It only suggests, nothing changes.",
      "undo": "Undo it with decide_taxonomy_suggestion, which turns a suggestion down."
     },
     {
@@ -1486,7 +1492,7 @@
     {
      "name": "start_test_run",
      "at": "argus.answertests.v1.AnswerTestsService/StartRun",
-     "does": "Ask every question of a dataset in the background. useModel and grade call a model, up to budgetUsd.",
+     "does": "Ask every question of a dataset in the background. use_model and grade call a model, up to budget_usd.",
      "undo": "Stop it with cancel_test_run."
     },
     {
@@ -1974,7 +1980,6 @@
   "GET /rules": "list_guidance",
   "GET /runs": "list_uploads",
   "GET /runs/{id}": "get_upload",
-  "GET /ui/align/export": "export_ontology",
   "GET /ui/queue": "list_review_work",
   "GET /ui/search": "search_all",
   "GET /ui/guidance": "get_guidance",
@@ -2001,14 +2006,7 @@
   "argus.alerts.v1.AlertsService/Unwatch": "remove_watch",
   "argus.alerts.v1.AlertsService/Watch": "add_watch",
   "argus.alerts.v1.AlertsService/Watching": "list_watchers",
-  "argus.align.v1.AlignService/BulkAccept": "accept_alignments",
-  "argus.align.v1.AlignService/Decide": "decide_alignment",
-  "argus.align.v1.AlignService/GetTerm": "get_standard_term",
-  "argus.align.v1.AlignService/ListVocabularies": "list_standards",
   "argus.align.v1.AlignService/Mappings": "get_alignment",
-  "argus.align.v1.AlignService/Refresh": "refresh_alignment",
-  "argus.align.v1.AlignService/SearchTerms": "search_standard_terms",
-  "argus.align.v1.AlignService/View": "get_alignment",
   "argus.ask.v1.AskService/Ask": "ask_question",
   "argus.ask.v1.AskService/Suggest": "suggest_questions",
   "argus.extraction.v1.ExtractionService/StartDiscovery": "run_discovery",

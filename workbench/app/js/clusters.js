@@ -40,10 +40,10 @@ function Names({ d }) {
       name === "model" ? "A language model names the topics from now on. The groups stay as they are." : "Topics are named by their telling words again.")
     setSaving(false)
   }
-  const now = d.namesOn ? "model" : "words", names = [["words", "Telling words"], ["model", "Language model"]]
-  return html`<div class="cl-field"><span>Topics are named by</span>${d.canName && can("settings.manage") ? html`<div class="seg" role="group" aria-label="Topics are named by">${names.map(([key, label]) =>
+  const now = d.names_on ? "model" : "words", names = [["words", "Telling words"], ["model", "Language model"]]
+  return html`<div class="cl-field"><span>Topics are named by</span>${d.can_name && can("settings.manage") ? html`<div class="seg" role="group" aria-label="Topics are named by">${names.map(([key, label]) =>
       html`<button aria-pressed=${now === key} disabled=${saving} onClick=${() => now !== key && choose(key)}>${label}</button>`)}</div>`
-    : html`<span class="cl-only">${names.find(([key]) => key === now)[1]}. ${!d.canName && html`<span class="small dim">A language model could give them a name and a sentence.</span>`}</span>`}</div>`
+    : html`<span class="cl-only">${names.find(([key]) => key === now)[1]}. ${!d.can_name && html`<span class="small dim">A language model could give them a name and a sentence.</span>`}</span>`}</div>`
 }
 
 // What the topics come from. A source that needs something first says what.
@@ -58,15 +58,15 @@ function Sources({ d, set }) {
   return html`<div class="cl-from"><div class="cl-field"><span>Topics come from</span><div class="seg" role="group" aria-label="Topics come from">${all.filter(s => !s.missing || s.by === used.by).map(s =>
       html`<button type="button" aria-pressed=${used.by === s.by} onClick=${() => change({ by: wordOf(s.by), of: s.choices?.[0]?.of || "" })}>${SOURCES[s.by]}</button>`)}</div></div>
     ${given(used) && html`<label class="cl-field">${CHOICES[used.by][0]}<select class="field" name="of" value=${used.of} onChange=${e => change({ of: e.target.value })}>
-      ${!choices.some(c => c.of === used.of) && html`<option value=${used.of}>${d.ofName}</option>`}${choices.map(c => html`<option value=${c.of} title=${c.about}>${c.name}, ${plural(c.groups || 0, CHOICES[used.by][1])}</option>`)}</select></label>`}
-    ${d.canName && !used.inside && html`<${NewLabels} onStart=${made => change({ by: "label", of: made.id })}>${used.by === "BY_LABEL" ? "Label by something else" : "Label with a language model"}<//>`}
+      ${!choices.some(c => c.of === used.of) && html`<option value=${used.of}>${d.of_name}</option>`}${choices.map(c => html`<option value=${c.of} title=${c.about}>${c.name}, ${plural(c.groups || 0, CHOICES[used.by][1])}</option>`)}</select></label>`}
+    ${d.can_name && !used.inside && html`<${NewLabels} onStart=${made => change({ by: "label", of: made.id })}>${used.by === "BY_LABEL" ? "Label by something else" : "Label with a language model"}<//>`}
     <div class="cl-hints small dim">${used.by === "BY_SUBJECT" && html`<span>Each document counts once here: where a person put it, else where it fits best. <a class="link" href=${href("taxonomies", used.of)}>See the taxonomy</a></span>`}
     ${missing.map(s => html`<span>${SOURCES[s.by]}: <a class="link" ...${LACKS[s.by]}>${s.missing.toLowerCase()}</a>.</span>`)}</div></div>`
 }
 
 // How many topics there are, or how far down the tree of subjects they are taken from.
 function Amount({ d, query, set, slide }) {
-  const used = d.view, most = Math.min(100, Math.max(2, d.documents)), suggested = d.suggestedTopics || 1
+  const used = d.view, most = Math.min(100, Math.max(2, d.documents)), suggested = d.suggested_topics || 1
   if (given(used)) return d.levels > 1 && html`<${Slider} label=${used.by === "BY_LABEL" ? "Labels" : "Subjects"} name="level" value=${Math.min(used.level, d.levels)} min=${1} max=${d.levels} step=${1} show=${n => n === 1 ? "the broadest" : `level ${n}`} ends=${["Broad", "Narrow"]} onSet=${level => slide({ level, on: "", in: "" })}/>`
   return html`<${Slider} label="Topics" name="topics" value=${used.topics || 1} min=${1} max=${most} step=${1} show=${n => n} ends=${["Few, broad", "Many, narrow"]} onSet=${topics => slide({ topics })}>
       ${query.topics && +query.topics !== suggested ? html`<button class="link small" onClick=${() => set({ topics: "" })}>Use the suggested ${suggested}</button>` : html`<span class="small dim">The suggested number</span>`}<//>`
@@ -78,14 +78,14 @@ function Settings({ d, query, set, slide }) {
     <${Sources} d=${d} set=${set}/>
     <${Amount} d=${d} query=${query} set=${set} slide=${slide}/>
     <${Slider} label="Texts of one pattern are" name="distance" value=${used.distance} min=${.05} max=${.9} step=${.05} show=${howAlike} ends=${["More patterns", "Fewer patterns"]} onSet=${distance => slide({ distance })}/>
-    <label class="cl-field">Fewest documents in a pattern<input class="field" type="number" name="min" min="2" max="1000" value=${used.minSize} onChange=${e => set({ min: Math.max(2, Math.min(1000, +e.target.value || 2)) })}/></label>
+    <label class="cl-field">Fewest documents in a pattern<input class="field" type="number" name="min" min="2" max="1000" value=${used.min_size} onChange=${e => set({ min: Math.max(2, Math.min(1000, +e.target.value || 2)) })}/></label>
     ${!given(used) && html`<${Names} d=${d}/>`}</section>`
 }
 
 // Says that only the documents of one group are shown, and leads back.
 function Inside({ d, set }) {
   if (!d.view.inside) return null
-  return html`<p class="notice panel cl-inside" role="status"><span>Only the ${plural(d.documents || 0, "document")} of <b>${d.insideName}</b>, out of ${(d.allDocuments || 0).toLocaleString()}.</span>
+  return html`<p class="notice panel cl-inside" role="status"><span>Only the ${plural(d.documents || 0, "document")} of <b>${d.inside_name}</b>, out of ${(d.all_documents || 0).toLocaleString()}.</span>
     <button type="button" class="btn sm" onClick=${() => set(outOf(d.view))}>Show all documents</button></p>`
 }
 
@@ -93,7 +93,7 @@ function Inside({ d, set }) {
 const Pinned = () => html`<span class="tag open">Pinned</span>`
 
 function Told({ t, topics, query }) {
-  const same = t.sameAsId && topics.find(o => o.id === t.sameAsId)
+  const same = t.same_as_id && topics.find(o => o.id === t.same_as_id)
   if (!t.name && !same) return null
   return html`<div class="cl-told">${t.summary && html`<p>${t.summary}</p>`}<p class="small faint">${wordsOf(t)}</p>
     ${same && html`<p class="small">Looks like the same subject as <a class="link" href=${href("clusters", same.id, settings(query))}>${titleOf(same)}</a></p>`}</div>`
@@ -101,11 +101,11 @@ function Told({ t, topics, query }) {
 
 function TopicRows({ t, topics, query, growth, view, set }) {
   const [all, setAll] = useState(false)
-  const patterns = t.patterns || [], shown = all ? patterns : patterns.slice(0, FIRST_PATTERNS), more = t.morePatterns || 0
+  const patterns = t.patterns || [], shown = all ? patterns : patterns.slice(0, FIRST_PATTERNS), more = t.more_patterns || 0
   const grew = growth?.growth?.find(g => g.id === t.id)
   return html`<tbody>
-    <tr class="cl-topic"><th scope="row"><a href=${href("clusters", t.id, settings(query))}>${titleOf(t)}</a> ${t.pinId && html`<${Pinned}/>`}${enterable(view, t) && html`<button type="button" class="btn sm quiet" aria-label=${`Look inside ${titleOf(t)}`} onClick=${() => set(into(view, t))}>Look inside</button>`}<${Told} t=${t} topics=${topics} query=${query}/></th><td class="r num">${(t.documents || 0).toLocaleString()}</td><td class="cl-grew">${grew && html`<${Spark} counts=${growth.starts.map((_, i) => grew.came?.[i] || 0)} label="Documents over time"/>`}</td><${Measures} of=${t.measures}/></tr>
-    ${shown.map(p => html`<tr key=${p.id}><td class="cl-pattern"><a href=${href("clusters", p.id, settings(query))}>${p.name}</a> ${p.pinId && html`<${Pinned}/>`}</td><td class="r num">${p.documents.toLocaleString()}</td><td></td><${Measures} of=${p.measures}/></tr>`)}
+    <tr class="cl-topic"><th scope="row"><a href=${href("clusters", t.id, settings(query))}>${titleOf(t)}</a> ${t.pin_id && html`<${Pinned}/>`}${enterable(view, t) && html`<button type="button" class="btn sm quiet" aria-label=${`Look inside ${titleOf(t)}`} onClick=${() => set(into(view, t))}>Look inside</button>`}<${Told} t=${t} topics=${topics} query=${query}/></th><td class="r num">${(t.documents || 0).toLocaleString()}</td><td class="cl-grew">${grew && html`<${Spark} counts=${growth.starts.map((_, i) => grew.came?.[i] || 0)} label="Documents over time"/>`}</td><${Measures} of=${t.measures}/></tr>
+    ${shown.map(p => html`<tr key=${p.id}><td class="cl-pattern"><a href=${href("clusters", p.id, settings(query))}>${p.name}</a> ${p.pin_id && html`<${Pinned}/>`}</td><td class="r num">${p.documents.toLocaleString()}</td><td></td><${Measures} of=${p.measures}/></tr>`)}
     ${patterns.length > 0 && (patterns.length > FIRST_PATTERNS || t.loose > 0 || more > 0) && html`<tr class="cl-rest"><td colspan="6" class="small dim">
       ${patterns.length > FIRST_PATTERNS && html`<button class="link" aria-expanded=${all} onClick=${() => setAll(!all)}>${all ? "Show fewer patterns" : `Show all ${patterns.length} patterns`}</button>`}
       ${more > 0 && html`<span>${plural(more, "smaller pattern")} not listed</span>`}
@@ -127,13 +127,13 @@ function Naming({ r }) {
 
 const unpin = async p => {
   const sure = await askFirst("Unpin this cluster?", `“${p.name}” leaves the graph, with the facts argus wrote about it. What people wrote or confirmed about it stays.`, "Unpin the cluster")
-  return sure && act(() => call("UnpinCluster", { pinId: p.id, author: author() }), r => r.entityKept ? "Unpinned. The entity stays, because people worked on it." : "Unpinned")
+  return sure && act(() => call("UnpinCluster", { pin_id: p.id, author: author() }), r => r.entity_kept ? "Unpinned. The entity stays, because people worked on it." : "Unpinned")
 }
 
 function Pins({ pins }) {
   return html`<section><h2>Pinned to the graph</h2><ul class="panel cl-pins">${pins.map(p => html`<li key=${p.id}>
-    <div><a class="link" href=${href("entities", p.entityId)}>${p.name}</a><span class="small dim">${p.kind === "KIND_TOPIC" ? "Topic" : "Pattern"}, ${plural(p.documents || 0, "document")}${p.added ? `, ${p.added.toLocaleString()} of them added since` : ""}. Pinned by ${p.author?.id || "somebody"} ${when(p.pinnedAt)}</span></div>
-    ${p.recordKindId && html`<a class="btn sm" href=${href("records", p.recordKindId)}>See its fields</a>`}
+    <div><a class="link" href=${href("entities", p.entity_id)}>${p.name}</a><span class="small dim">${p.kind === "KIND_TOPIC" ? "Topic" : "Pattern"}, ${plural(p.documents || 0, "document")}${p.added ? `, ${p.added.toLocaleString()} of them added since` : ""}. Pinned by ${p.author?.id || "somebody"} ${when(p.pinned_at)}</span></div>
+    ${p.record_kind_id && html`<a class="btn sm" href=${href("records", p.record_kind_id)}>See its fields</a>`}
     ${can("steward") && html`<button class="btn sm" aria-label=${`Unpin ${p.name}`} onClick=${() => unpin(p)}>Unpin</button>`}</li>`)}</ul></section>`
 }
 
@@ -144,18 +144,18 @@ const HowItWorks = () => html`<details class="more"><summary>How to read this</s
 
 function Summary({ d }) {
   const facts = [[d.documents, "document"], [(d.topics || []).length, "topic"], [d.patterns || 0, "pattern"]].map(([n, one]) => plural(n, one)).join(", ")
-  return html`<p class="dim">${facts}. ${d.loose ? `${plural(d.loose, "document")} in no pattern.` : ""} ${d.leftOut ? `${plural(d.leftOut, "more document")} still to be taken in.` : ""}</p>`
+  return html`<p class="dim">${facts}. ${d.loose ? `${plural(d.loose, "document")} in no pattern.` : ""} ${d.left_out ? `${plural(d.left_out, "more document")} still to be taken in.` : ""}</p>`
 }
 
 function Table({ d, query, set }) {
   const growth = useData(() => call("GetClusterGrowth", { view: viewOf(query) }), [JSON.stringify(settings(query))])
   return html`<div class="panel cl-scroll"><table class="list cl-table"><thead><tr><th>Topic and its patterns</th><th class="r">Documents</th><th>Over time</th>${MEASURES.map(([, name, text]) => html`<th title=${text}>${name}</th>`)}</tr></thead>
     ${d.topics.map(t => html`<${TopicRows} key=${t.id} t=${t} topics=${d.topics} query=${query} growth=${growth.data} view=${d.view} set=${set}/>`)}
-    <tfoot><tr><th scope="row">Mean of the topics</th><td></td><td></td><${Measures} of=${d.topicMeasures}/></tr>${d.patterns > 0 && html`<tr><th scope="row">Mean of the patterns</th><td></td><td></td><${Measures} of=${d.patternMeasures}/></tr>`}</tfoot></table></div>`
+    <tfoot><tr><th scope="row">Mean of the topics</th><td></td><td></td><${Measures} of=${d.topic_measures}/></tr>${d.patterns > 0 && html`<tr><th scope="row">Mean of the patterns</th><td></td><td></td><${Measures} of=${d.pattern_measures}/></tr>`}</tfoot></table></div>`
 }
 
 // Documents are still taken in, read or named.
-const reading = d => !!d && (d.leftOut > 0 || [d.reading, d.naming].some(r => r && !r.note))
+const reading = d => !!d && (d.left_out > 0 || [d.reading, d.naming].some(r => r && !r.note))
 
 // What of the address is about the pictures and the help, and stays when a setting changes.
 const kept = q => ({ look: q.look, show: q.show, on: q.on, in: q.in, tone: q.tone, days: q.days, rows: q.rows })
@@ -167,7 +167,7 @@ function List({ query }) {
   const changed = change => ({ ...settings(query), ...kept(query), ...!change.topics || query.by ? {} : { by: wordOf(state.data?.view.by) }, ...change })
   const set = change => go("clusters", null, changed(change)), slide = change => goQuietly("clusters", null, changed(change))
   return html`<${PageHead} title="Clusters" lede="Documents that belong together: topics about the same thing, and patterns with the same wording."/>
-    <${Loading} state=${state}>${d => d.documents || d.allDocuments ? html`<div class="stack loose" aria-busy=${state.loading}>
+    <${Loading} state=${state}>${d => d.documents || d.all_documents ? html`<div class="stack loose" aria-busy=${state.loading}>
       <${Settings} d=${d} query=${query} set=${set} slide=${slide}/>
       <div><${Inside} d=${d} set=${set}/><${Reading} r=${d.reading} view=${d.view}/>${d.view.by === "BY_LABEL" && html`<${Progress} id=${d.view.of} onMove=${state.reload} onGone=${() => set({ by: "", of: "", level: "", on: "", in: "" })}/>`}<${Naming} r=${d.naming}/><${Summary} d=${d}/><${HowItWorks}/></div>
       ${d.topics?.length > 0 && html`<${Pictures} d=${d} query=${query} set=${set}/>
@@ -179,15 +179,15 @@ function List({ query }) {
 
 // ---- one cluster ----------------------------------------------------------------------------------------------------
 // Takes a document out of the pinned cluster, or puts it back.
-const move = (c, d, out, said) => act(() => call("ChangePin", { pinId: c.pinId, [out ? "leaveOutIds" : "putBackIds"]: [d.id], author: author() }), "").then(r => {
+const move = (c, d, out, said) => act(() => call("ChangePin", { pin_id: c.pin_id, [out ? "leave_out_ids" : "put_back_ids"]: [d.id], author: author() }), "").then(r => {
   if (r) toast(said || (out ? "Taken out of the pinned cluster" : "Put back"), false, said ? undefined : () => move(c, d, !out, "Undone"))
 })
 
 function Row({ c, d }) {
   const name = d.title || "Untitled"
   return html`<li><button type="button" class="cl-doc" onClick=${() => openSource(d.id)}><b>${name}</b><span class="small faint">${d.date || ""}</span><span class="small dim">${d.line}</span></button>
-    ${d.leftOut && html`<span class="tag">Taken out</span>`}
-    ${can("steward") && (d.leftOut ? html`<button class="btn sm" aria-label=${`Put ${name} back`} onClick=${() => move(c, d, false)}>Put it back</button>`
+    ${d.left_out && html`<span class="tag">Taken out</span>`}
+    ${can("steward") && (d.left_out ? html`<button class="btn sm" aria-label=${`Put ${name} back`} onClick=${() => move(c, d, false)}>Put it back</button>`
       : d.pinned && html`<button class="btn sm quiet" aria-label=${`${name} does not belong here`} onClick=${() => move(c, d, true)}>Does not belong</button>`)}</li>`
 }
 
@@ -203,7 +203,7 @@ function One({ id, query }) {
   if (state.error?.code === "not_found") return html`<${PageHead} title="This cluster is gone" back=${back}/><${Empty} title="Its documents are grouped in another way now">A cluster is known by one of its documents and the settings of the view.<//>`
   return html`<${Loading} state=${state}>${c => html`<div class="stack loose">
     <${PageHead} title=${c.name} back=${back} meta=${html`<p class="dim mt2">${c.kind === "KIND_TOPIC" ? "Topic" : "Pattern"} of ${plural(c.documents, "document")}</p>${c.summary && html`<p class="cl-summary">${c.summary}</p>`}`}>
-      ${c.pinId ? html`<${Pinned}/>` : can("steward") && pinnable(c.view, c.kind) && html`<button class="btn primary" onClick=${() => setPinning(true)}>Pin to the graph</button>`}
+      ${c.pin_id ? html`<${Pinned}/>` : can("steward") && pinnable(c.view, c.kind) && html`<button class="btn primary" onClick=${() => setPinning(true)}>Pin to the graph</button>`}
       ${c.kind === "KIND_TOPIC" && enterable(c.view, c) && html`<a class="btn" href=${href("clusters", null, { ...view, ...into(c.view, c) })}>Look inside</a>`}<//>
     <dl class="panel cl-stats">${MEASURES.map(([key, name, text]) => html`<div><dt>${name}</dt><dd class="num">${number(c.measures?.[key])}</dd><${Scale} name=${name} value=${c.measures?.[key]} low=${key === "separation" ? -1 : 0}/><p class="small dim">${text}</p></div>`)}</dl>
     <${Explained} c=${c} query=${query}/>

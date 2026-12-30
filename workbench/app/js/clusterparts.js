@@ -6,7 +6,7 @@ import { service } from "./service.js"
 export const call = service("argus.clusters.v1.ClustersService")
 export const author = () => ({ kind: "AUTHOR_KIND_HUMAN", id: reviewer() })
 // The settings of the view as they stand in the address, and as the service takes them.
-export const viewOf = q => ({ topics: +q.topics || 0, distance: +q.distance || 0, minSize: +q.min || 0, by: BYS[q.by] || "BY_UNSPECIFIED", of: q.of || "", level: +q.level || 0, ...insideOf(q) })
+export const viewOf = q => ({ topics: +q.topics || 0, distance: +q.distance || 0, min_size: +q.min || 0, by: BYS[q.by] || "BY_UNSPECIFIED", of: q.of || "", level: +q.level || 0, ...insideOf(q) })
 export const settings = q => ({ topics: q.topics, distance: q.distance, min: q.min, by: q.by, of: q.of, level: q.level, within: q.within })
 
 // What the topics can come from, as the address and as the service say it. Values and subjects are there already, so
@@ -50,7 +50,7 @@ export function PinForm({ c, query, view, extra, onClose }) {
   const save = async e => {
     e.preventDefault()
     setWorking(true)
-    const pin = await act(() => call("PinCluster", { view: view || viewOf(query), ...extra, id: c.id, name: name.trim(), linkClassId: link, author: author() }), "Pinned. New documents that fit are added.")
+    const pin = await act(() => call("PinCluster", { view: view || viewOf(query), ...extra, id: c.id, name: name.trim(), link_class_id: link, author: author() }), "Pinned. New documents that fit are added.")
     setWorking(false)
     if (pin) onClose()
   }
@@ -76,10 +76,10 @@ export const ByModel = () => html`<span class="tag" title="A language model wrot
 // does not come leaves the one before it on the screen.
 export function useAnswer(method, body, first = true) {
   const [state, setState] = useState({}), at = useRef(0), key = JSON.stringify(body)
-  const ask = async (useModel, wanted = body) => {
+  const ask = async (use_model, wanted = body) => {
     const n = ++at.current
-    setState(s => ({ ...s, busy: useModel ? "model" : "plain" }))
-    const got = await call(method, { ...wanted, useModel }).catch(e => {
+    setState(s => ({ ...s, busy: use_model ? "model" : "plain" }))
+    const got = await call(method, { ...wanted, use_model }).catch(e => {
       toast(e.message, true)
       return null
     })

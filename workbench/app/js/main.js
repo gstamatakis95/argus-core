@@ -236,7 +236,10 @@ function App() {
   const graph = useData(() => api("/ui/graph"), [])
   const summary = useData(() => api("/ui/summary"), [])
   const [needToken, setNeedToken] = useState(false)
-  useEffect(() => bus.on("auth", () => setNeedToken(true)), [])
+  useEffect(() => bus.on("auth", () => {
+    forget()
+    setNeedToken(true)
+  }), [])
   useEffect(() => { window.scrollTo(0, 0) }, [route.view, route.id])
   const [menu, setMenu] = useState(false)   // the sidebar on a phone
   useEffect(() => setMenu(false), [route.view, route.id])

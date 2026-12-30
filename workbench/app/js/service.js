@@ -1,22 +1,14 @@
-// Calls to a gRPC service of argus over its protobuf contract, as JSON. Zero values are left out of an answer, so read a
-// count as `x.count || 0`.
-import { baseHeaders, bus, timeView, PAST } from "./ui.js"
-import { currentNamespace } from "./namespace.js"
+// Calls to a service of argus over its protobuf contract, as JSON. Every field has the name it has in proto/, also when
+// it is zero. One that is optional is left out when it is not set.
+import { api, timeView, PAST } from "./ui.js"
 
 // The calls that change something. A preview of a change does not.
-const WRITES = /^(AskFor|Cancel|Change|Correct|Create|Decide|Delete|Edit|Import|Pin|Place|Put|Read|Refresh|Set|Start|Undo|Unpin|Update)/
+const WRITES = /^(Accept|AskFor|Bulk|Cancel|Change|Correct|Create|Decide|Delete|Edit|Import|Pin|Place|Put|Read|Refresh|Set|Start|Take|Undo|Unpin|Update)/
 
-export const service = name => async (method, body = {}) => {
-  if (timeView.active() && WRITES.test(method) && !body.preview && !body.dryRun) throw new Error(PAST)
-  let res
-  try {
-    res = await fetch(`/${name}/${method}`, { method: "POST", body: JSON.stringify(body),
-      headers: { ...baseHeaders(), "content-type": "application/json", "argus-namespace": currentNamespace() } })
-  } catch {
-    throw new Error("The service did not answer. Check that it is still running.")
-  }
-  const data = await res.json().catch(() => ({}))
-  if (res.status === 401) bus.emit("auth")
-  if (!res.ok) throw Object.assign(new Error(data.message || `Request failed (${res.status})`), { code: data.code })
-  return data
+// The calls of a service. With `past` its reads answer for the point in time that the screens look at.
+export const service = (name, { past } = {}) => async (method, body = {}) => {
+  const reads = !WRITES.test(method) || !!body.preview || !!body.dry_run, t = timeView.get()
+  if (!reads && timeView.active()) throw new Error(PAST)
+  const headers = past && { ...t.valid_at && { "x-valid-at": t.valid_at }, ...t.tx_at && { "x-tx-at": t.tx_at } }
+  return api(`/${name}/${method}`, { method: "POST", body, reads, headers })
 }

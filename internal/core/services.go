@@ -52,7 +52,7 @@ func (d *Domains) Mounts() []rpc.Mount {
 		func(opts ...connect.HandlerOption) (string, http.Handler) {
 			return alertsv1connect.NewAlertsServiceHandler(&alerts.Handler{A: d.Alerts}, opts...)
 		},
-		align.NewService(d.Aligner).Mount(),
+		(&align.Service{Al: d.Aligner, Edits: takenOver{d}}).Mount(),
 		d.Reasoner.Mount(),
 		(&namespaces.Handler{S: d.Namespaces}).Mount,
 		func(opts ...connect.HandlerOption) (string, http.Handler) {

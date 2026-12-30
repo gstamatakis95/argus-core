@@ -74,7 +74,7 @@ export const timeView = {
 }
 // The change behind an answer, when the service kept what it takes to undo it.
 const undoOf = new WeakMap()
-const PRESENT_ONLY = /^\/(argus\.(access|llmgateway)[^/]*|ui\/team(?!\/export)|ui\/uploads|ui\/namespaces|ui\/automations|temporal\/(diff|axes|check|history|plane|film)|app\/)/
+const PRESENT_ONLY = /^\/(argus\.|ui\/team(?!\/export)|ui\/uploads|ui\/namespaces|ui\/automations|temporal\/(diff|axes|check|history|plane|film)|app\/)/
 
 // What is said to somebody who changes something while the clock is set to another time.
 export const PAST = "You are looking at another point in time. Go back to now (the clock in the top bar) to make changes."
@@ -86,11 +86,12 @@ function address(path, params) {
   return path + (q ? (path.includes("?") ? "&" : "?") + q : "")
 }
 
-export async function api(path, { method = "GET", body, params, force } = {}) {
-  if (method !== "GET" && past(path)) throw new Error(PAST)
+// A request to the service. `reads` says that it changes nothing, which a call over a contract cannot say by its method.
+export async function api(path, { method = "GET", body, params, force, reads = method === "GET", headers: more } = {}) {
+  if (!reads && past(path)) throw new Error(PAST)
   const url = address(path, params), sent = body === undefined ? undefined : JSON.stringify(body)
-  const headers = { "content-type": "application/json", ...baseHeaders() }
-  if (method !== "GET") {
+  const headers = { "content-type": "application/json", ...baseHeaders(), ...more }
+  if (!reads) {
     headers["x-argus-seen"] = seenOf(url + (sent || ""))
     headers["x-argus-undo"] = "1"
   }
@@ -101,22 +102,24 @@ export async function api(path, { method = "GET", body, params, force } = {}) {
   } catch {
     throw new Error("The service did not answer. Check that it is still running.")
   }
-  const now = method === "GET" && res.ok && res.headers.get("x-argus-now")
+  const now = reads && res.ok && res.headers.get("x-argus-now")
   if (now) clock = now
   const text = await res.text()
   let data
   try { data = JSON.parse(text) } catch { data = text }
   if (!res.ok) {
+    data = data || {}
     if (res.status === 401) bus.emit("auth")
-    if (res.status === 409 && data && data.conflict && !force)   // someone else got there first: let the person decide
-      return new Promise((resolve, reject) => bus.emit("conflict", { conflict: data.conflict,
-        retry: () => api(path, { method, body, params, force: true }).then(resolve, reject),
+    const conflict = data.conflict || JSON.parse(decodeURIComponent(res.headers.get("x-argus-conflict") || "null"))
+    if (res.status === 409 && conflict && !force)   // someone else got there first: let the person decide
+      return new Promise((resolve, reject) => bus.emit("conflict", { conflict,
+        retry: () => api(path, { method, body, params, force: true, reads, headers: more }).then(resolve, reject),
         cancel: () => {
           bus.emit("changed")
           reject(new Error(""))
         } }))
-    const d = data && (data.detail || data.message)
-    throw new Error(typeof d === "string" ? d : Array.isArray(d) ? d.map(x => x.msg).join(", ") : `Request failed (${res.status})`)
+    const d = data.detail || data.message
+    throw Object.assign(new Error(typeof d === "string" ? d : Array.isArray(d) ? d.map(x => x.msg).join(", ") : `Request failed (${res.status})`), { code: data.code })
   }
   const change = res.headers.get("x-argus-undo")
   if (change && data && typeof data === "object") undoOf.set(data, change)
@@ -124,11 +127,16 @@ export async function api(path, { method = "GET", body, params, force } = {}) {
   return data
 }
 
-// Fetch a file with the same credentials as every other call and hand it to the browser as a download.
+// Fetch a file with the same credentials as every other call.
+export async function exported(path, params) {
+  const res = await fetch(address(path, params), { headers: baseHeaders() })
+  if (!res.ok) throw new Error(`The export failed (${res.status})`)
+  return res
+}
+// Fetch a file and hand it to the browser as a download.
 export async function download(path, params) {
   try {
-    const res = await fetch(address(path, params), { headers: baseHeaders() })
-    if (!res.ok) throw new Error(`The export failed (${res.status})`)
+    const res = await exported(path, params)
     const name = (/filename="([^"]+)"/.exec(res.headers.get("content-disposition") || "") || [])[1] || "export"
     save(name, await res.blob())
   } catch (e) { toast(e.message, true) }

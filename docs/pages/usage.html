@@ -39,7 +39,7 @@ argus version                     # print the version
 <tr><td>File documents under subjects</td><td><code>CreateTaxonomy</code>, see <a href="taxonomies.html#over-the-api">Taxonomies</a></td></tr>
 <tr><td>Export the ontology or the facts</td><td><code>GET /ontology/export?format=owl</code> (also <code>shacl</code>, <code>linkml</code>, <code>jsonschema</code>, <code>json</code>, <code>sssom</code>, <code>jsonld-context</code>, <code>instances</code>)</td></tr>
 <tr><td>Check validity</td><td><code>GET /validate</code></td></tr>
-<tr><td>Match the ontology to schema.org and FIBO</td><td><code>POST /ui/align/refresh</code>, then review at <code>#/standards</code></td></tr>
+<tr><td>Match the ontology to schema.org and FIBO</td><td><code>Refresh</code> of <code>argus.align.v1.AlignService</code>, then review at <code>#/standards</code></td></tr>
 <tr><td>Query with SPARQL</td><td><code>POST /temporal/sparql</code> with <code>{"query": "SELECT ..."}</code></td></tr>
 <tr><td>Load a <a href="samples.html">sample</a> to look around in</td><td><code>POST /ui/samples</code> with <code>{"id": "artemis"}</code>, then follow <code>GET /ui/samples</code></td></tr>
 <tr><td>Clone the namespace you are in, now or as it was known at earlier moments</td><td><code>POST /ui/namespaces/clone</code> with <code>{"targets": [{"name": "today"}, {"name": "november", "as_of": "2026-11-30T00:00:00Z"}]}</code>, then follow <code>GET /ui/namespaces</code></td></tr>

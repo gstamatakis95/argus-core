@@ -1,5 +1,5 @@
-// The access actions of AlignService: reads are ontology.read. Refreshing, deciding and bulk accepting are
-// schema-level decisions, ontology.edit (the steward role).
+// The access actions of AlignService: reads are ontology.read, the rest are schema-level decisions, ontology.edit (the
+// steward role).
 
 package align
 
@@ -17,6 +17,9 @@ func init() {
 		alignv1connect.AlignServiceGetTermProcedure:          r,
 		alignv1connect.AlignServiceListVocabulariesProcedure: r,
 		alignv1connect.AlignServiceMappingsProcedure:         r,
+		alignv1connect.AlignServiceHistoryProcedure:          r,
+		alignv1connect.AlignServiceOffersProcedure:           r,
+		alignv1connect.AlignServiceTakeProcedure:             e,
 		alignv1connect.AlignServiceRefreshProcedure:          e,
 		alignv1connect.AlignServiceDecideProcedure:           e,
 		alignv1connect.AlignServiceBulkAcceptProcedure:       e,

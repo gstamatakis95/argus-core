@@ -12,7 +12,6 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -213,11 +212,7 @@ func (s *Server) Handler() http.Handler {
 // routes serves everything without what a host puts around it. One guard answers for all of it.
 func (s *Server) routes(ops *operations.Set) http.Handler {
 	srv := rpc.NewServer(s.who)
-	srv.Authorize(s.who)
-	srv.Interceptor.Entered = func(ctx context.Context, procedure string) (context.Context, error) {
-		return s.d.Enter(ctx, operations.OnlyReads(strings.TrimPrefix(procedure, "/")))
-	}
-	srv.Mount(s.d.Mounts()...)
+	s.api.Mount(srv)
 	srv.Mux.Handle("/", s.api)
 	tools := http.MaxBytesHandler(operations.Checked(argusmcp.Handler(s.mcp(ops))), maxTool)
 	guarded := s.api.Guarded(access.WorkspaceRead, tools)

@@ -18,7 +18,7 @@ function MapOf({ d, query, set, pick }) {
   if (state.error?.code === "not_found") return html`<div class="cl-tools">${path}</div><p class="dim">With these settings there is no such cluster. Go back to all topics.</p>`
   return html`<${Loading} state=${state}>${m => html`<${ClusterMap} map=${m} on=${query.on} onPick=${pick} onEnter=${enter} tone=${query.tone} onTone=${tone => set({ tone: tone === "size" ? "" : tone })} path=${path}/>
     ${m.dots?.length === 1 && !m.spots?.length && html`<p class="small dim">All ${many(m.dots[0].documents)} documents have the same wording and differ only in the marked places.</p>`}
-    ${m.moreSpots > 0 && html`<p class="small dim">${plural(m.moreSpots, "smaller pattern")} not drawn.</p>`}`}<//>`
+    ${m.more_spots > 0 && html`<p class="small dim">${plural(m.more_spots, "smaller pattern")} not drawn.</p>`}`}<//>`
 }
 
 // ---- over time ------------------------------------------------------------------------------------------------------
@@ -130,7 +130,7 @@ export function Pictures({ d, query, set }) {
 // ---- the pictures of one cluster ------------------------------------------------------------------------------------
 // The words of a topic: how many of its documents have each, and with a line how many of all documents do.
 export const Words = ({ c }) => html`<section><h2>The words that tell it apart</h2><div class="panel body"><p class="small dim cl-text">The bar is the share of its documents that have the word. The line is the share of all documents. The further the bar goes past the line, the more the word says about this topic.</p>
-  <ul class="cl-words">${c.telling.map(w => html`<li><span>${w.text}</span><${Share} share=${w.documents / c.documents} beside=${w.everywhere / c.ofAll} label=${`${w.text}: ${Math.round(w.documents / c.documents * 100)}% here, ${Math.round(w.everywhere / c.ofAll * 100)}% of all`}/><span class="num dim">${Math.round(w.documents / c.documents * 100)}%</span></li>`)}</ul></div></section>`
+  <ul class="cl-words">${c.telling.map(w => html`<li><span>${w.text}</span><${Share} share=${w.documents / c.documents} beside=${w.everywhere / c.of_all} label=${`${w.text}: ${Math.round(w.documents / c.documents * 100)}% here, ${Math.round(w.everywhere / c.of_all * 100)}% of all`}/><span class="num dim">${Math.round(w.documents / c.documents * 100)}%</span></li>`)}</ul></div></section>`
 
 // The usual document of a pattern, with the places marked where the documents differ.
 export function Example({ c }) {

@@ -176,7 +176,7 @@ person(async ({ page, here, open, check, snap, press, button, link, field, dialo
   // ---- what new documents call for ----
   await add(CARDS, "card", 24)
   const own = here().split("/")[2].split("?")[0]
-  await check("argus looks at the new letters", async () => (await call("ListSuggestions", { taxonomyId: own })).suggestions?.length > 0)
+  await check("argus looks at the new letters", async () => (await call("ListSuggestions", { taxonomy_id: own })).suggestions?.length > 0)
   await page.reload()
   await check("argus suggests a subject for letters that fit nowhere", () => side.getByText(/^Add .*(gift|card)/i).first().isVisible())
   await check("they wait where nothing fits", () => has(/Fits nowhere yet/))
@@ -211,8 +211,8 @@ person(async ({ page, here, open, check, snap, press, button, link, field, dialo
   }
   const idOf = async name => (await call("GetTaxonomy", { id: own })).subjects.find(x => name.test(x.label)).id
   for (const [from, to, n] of [[/^Refunds/, /^Delivery/, 6], [/^Delivery/, /^Sign-in/, 3], [/gift|card|voucher/i, /^Refunds/, 5]]) {
-    const at = { taxonomyId: own, subjectId: await idOf(from) }, { documents } = await call("GetSubject", { ...at, limit: n })
-    for (const d of documents) await call("PlaceDocument", { taxonomyId: own, subjectId: await idOf(to), documentId: d.id, author: { kind: "AUTHOR_KIND_HUMAN", id: "Maria Keller" } })
+    const at = { taxonomy_id: own, subject_id: await idOf(from) }, { documents } = await call("GetSubject", { ...at, limit: n })
+    for (const d of documents) await call("PlaceDocument", { taxonomy_id: own, subject_id: await idOf(to), document_id: d.id, author: { kind: "AUTHOR_KIND_HUMAN", id: "Maria Keller" } })
   }
   await page.reload()
   await node("Refunds").click()
@@ -267,8 +267,8 @@ person(async ({ page, here, open, check, snap, press, button, link, field, dialo
     await r.fulfill({ json: { suggestions: told.length > 1 ? [] : [{ id: "sug_x", title: "Split", steps: [] }] } })
   })
   const { subjects } = await call("GetTaxonomy", { id }), sub = name => subjects.find(s => s.label === name).id
-  const steps = [{ add: { label: "Lost", parentId: sub("Delivery"), learnFrom: ["a", "b"] } }, { add: { label: "Top" } }, { move: { id: sub("Refunds") } }, { move: { id: sub("Refunds"), parentId: "new:Lost" } }, { merge: { ids: [sub("Sign-in")], into: sub("Delivery") } }, { remove: { id: "sbj_gone" } }, { edit: { id: sub("Sign-in"), label: "Login", definition: "Getting in", otherNames: ["2FA"] } }]
-  await page.route("**/*TaxonomiesService/ListSuggestions", async r => r.fulfill({ json: { suggestions: told.length ? [{ id: "sug_x", taxonomyId: id, title: "Split Delivery", reason: "Customers write about two things.", steps, byModel: true }] : [] } }))
+  const steps = [{ add: { label: "Lost", parent_id: sub("Delivery"), learn_from: ["a", "b"] } }, { add: { label: "Top" } }, { move: { id: sub("Refunds") } }, { move: { id: sub("Refunds"), parent_id: "new:Lost" } }, { merge: { ids: [sub("Sign-in")], into: sub("Delivery") } }, { remove: { id: "sbj_gone" } }, { edit: { id: sub("Sign-in"), label: "Login", definition: "Getting in", other_names: ["2FA"] } }]
+  await page.route("**/*TaxonomiesService/ListSuggestions", async r => r.fulfill({ json: { suggestions: told.length ? [{ id: "sug_x", taxonomy_id: id, title: "Split Delivery", reason: "Customers write about two things.", steps, by_model: true }] : [] } }))
   await page.reload()
   await field("Ask for a change").fill("Split Delivery by carrier")
   await snap("07-ask")

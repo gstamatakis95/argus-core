@@ -49,7 +49,10 @@ func guarded(d *core.Domains) (*API, http.Handler) {
 	who := &guard.Guard{Access: d.Access}
 	g := New(d, Options{Guard: who})
 	d.Views = g.Tools()
-	return g, who.Wrap(g)
+	srv := rpc.NewServer(who)
+	srv.Mux.Handle("/", g)
+	g.Mount(srv)
+	return g, who.Wrap(srv.Mux)
 }
 
 // staff are the people of the tests, with the roles the demo has.

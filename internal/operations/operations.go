@@ -76,12 +76,12 @@ func Core() *operations.Catalogue {
 	return operations.MustLoad(catalogueJSON, contracts.UI)
 }
 
-// readings are the calls and the routes besides GET that change nothing, by where they are.
-var readings = sync.OnceValue(func() map[string]bool {
-	c, out, by := Core(), map[string]bool{}, map[string]bool{}
+// known are the operations by the routes and the calls that carry them out, those that do the same included.
+var known = sync.OnceValue(func() map[string]*operations.Operation {
+	c, out, by := Core(), map[string]*operations.Operation{}, map[string]*operations.Operation{}
 	for _, a := range c.Areas {
 		for _, o := range a.Operations {
-			out[o.At], by[o.Name] = o.Reads, o.Reads
+			out[o.At], by[o.Name] = o, o
 		}
 	}
 	for at, name := range c.Same {
@@ -93,7 +93,14 @@ var readings = sync.OnceValue(func() map[string]bool {
 // OnlyReads tells whether a route ("GET /ontology") or a call ("argus.search.v1.SearchService/Search") of core changes
 // nothing. One that the catalogue does not say so of counts as a change.
 func OnlyReads(at string) bool {
-	return strings.HasPrefix(at, http.MethodGet+" ") || readings()[at]
+	o := known()[at]
+	return strings.HasPrefix(at, http.MethodGet+" ") || o != nil && o.Reads
+}
+
+// Undoable tells whether what a route or a call of core changes can be undone.
+func Undoable(at string) bool {
+	o := known()[at]
+	return o != nil && o.Tries
 }
 
 // Set offers operations as tools.

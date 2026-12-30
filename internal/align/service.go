@@ -493,15 +493,20 @@ type RelationView struct {
 	Help string `json:"help"`
 }
 
+// Counts are how many elements are in each state.
+type Counts struct {
+	States map[string]int `json:"states"`
+}
+
 // View is the Standards screen: every element with its slots, and the counts per vocabulary and state.
 type View struct {
-	Vocabularies []VocabMeta               `json:"vocabularies"`
-	Elements     []any                     `json:"elements"`
-	Counts       map[string]map[string]int `json:"counts"`
-	State        *State                    `json:"state"`
-	Stale        int                       `json:"stale"`
-	SuggestAt    float64                   `json:"suggest_at"`
-	Relations    []RelationView            `json:"relations"`
+	Vocabularies []VocabMeta       `json:"vocabularies"`
+	Elements     []any             `json:"elements"`
+	Counts       map[string]Counts `json:"counts"`
+	State        *State            `json:"state"`
+	Stale        int               `json:"stale"`
+	SuggestAt    float64           `json:"suggest_at"`
+	Relations    []RelationView    `json:"relations"`
 }
 
 // refOf names a class of the ontology, nil when it is not one.
@@ -579,10 +584,10 @@ func (a *Aligner) View(ctx context.Context) (*View, error) {
 		known = basic.SetOf(st.Elements)
 		st.Elements = nil
 	}
-	v := &View{Elements: []any{}, Counts: map[string]map[string]int{}, State: st, SuggestAt: suggestAt}
+	v := &View{Elements: []any{}, Counts: map[string]Counts{}, State: st, SuggestAt: suggestAt}
 	for _, voc := range reg.List() {
 		v.Vocabularies = append(v.Vocabularies, voc.Meta())
-		v.Counts[voc.ID] = map[string]int{}
+		v.Counts[voc.ID] = Counts{States: map[string]int{}}
 	}
 	for _, el := range elements(o) {
 		_, _, id := elementInfo(el)
@@ -591,7 +596,7 @@ func (a *Aligner) View(ctx context.Context) (*View, error) {
 			v.Stale++
 		}
 		for _, vid := range reg.Order {
-			v.Counts[vid][slots[id].ByID[vid].State]++
+			v.Counts[vid].States[slots[id].ByID[vid].State]++
 		}
 	}
 	for _, r := range relations {

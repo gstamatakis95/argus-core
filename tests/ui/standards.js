@@ -33,7 +33,7 @@ async function main() {
       await page.screenshot({ path: `${shots}/${name}.png` })
     }
   }
-  const view = () => get("/ui/align")
+  const view = async () => (await fetch(base + "/argus.align.v1.AlignService/View", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })).json()
   const slot = async (label, vocab, kind = "class") => (await view()).elements.find(e => e.label === label && e.kind === kind).slots[vocab]
   const row = label => page.locator(".al-row", { has: page.locator(".el b", { hasText: new RegExp(`^${label}$`) }) }).first()
 

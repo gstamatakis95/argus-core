@@ -104,7 +104,7 @@ func TestAdminOpensANewInstallation(t *testing.T) {
 	other := b.another()
 	other.want(204, "/sign-in", signIn("admin", "admin"))
 	me := b.want(200, accessCalls+"Me", "{}")
-	for _, has := range []string{`"username":"admin"`, `"standardPassword":true`, `"myRole":"owner"`} {
+	for _, has := range []string{`"username":"admin"`, `"standard_password":true`, `"my_role":"owner"`} {
 		if !strings.Contains(strings.ReplaceAll(me, " ", ""), has) {
 			t.Errorf("%s is not in %s", has, me)
 		}

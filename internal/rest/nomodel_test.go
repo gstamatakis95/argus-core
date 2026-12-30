@@ -144,7 +144,7 @@ func (l client) keepsUp() {
 	l.obj("POST", "/knowledge/run", nil, map[string]any{"wait": true})
 	sum := string(l.do(200, "GET", "/entities/"+acme+"/summary", nil, nil))
 	l.want(strings.Contains(sum, "Summit"), "summary %s", sum)
-	for _, path := range []string{"/ui/summary", "/ui/queue", "/ui/learn", "/ui/graph", "/ui/align", "/ui/rules",
+	for _, path := range []string{"/ui/summary", "/ui/queue", "/ui/learn", "/ui/graph", "/ui/rules",
 		"/ui/settings", "/ui/settings/effective", "/ui/team/alerts", "/ui/team/quality", "/ontology/export",
 		"/temporal/export", "/validate"} {
 		l.want(len(l.do(200, "GET", path, nil, nil)) > 0, "%s is empty", path)

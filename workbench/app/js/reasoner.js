@@ -13,7 +13,7 @@ async function call(method, body = {}, { write } = {}) {
   const t = timeView.get()
   if (timeView.active()) {
     if (write) throw new Error("You are looking at another point in time. Go back to now (the clock in the top bar) to make changes.")
-    body = { ...body, at: { validAt: instant(t.valid_at), knownAt: instant(t.tx_at) } }
+    body = { ...body, at: { valid_at: instant(t.valid_at), known_at: instant(t.tx_at) } }
   }
   return ask(method, body)
 }
@@ -24,11 +24,11 @@ const FIXED = [["is_a", "is a"], ["part_of", "is part of"]]
 const named = id => ({ named: id })
 
 function statementOf(q, kind) {
-  if (q.r === "same") return { equivalentClasses: { items: [named(q.s), named(q.o)] } }
-  if (q.r === "apart") return { disjointClasses: { items: [named(q.s), named(q.o)] } }
-  if (q.r !== "is_a") return { partOf: { part: q.s, whole: q.o, relation: q.r === "part_of" ? "" : q.r } }
-  return kind === "TERM_KIND_INDIVIDUAL" ? { classAssertion: { individual: q.s, class: named(q.o) } }
-    : { subClassOf: { sub: named(q.s), sup: named(q.o) } }
+  if (q.r === "same") return { equivalent_classes: { items: [named(q.s), named(q.o)] } }
+  if (q.r === "apart") return { disjoint_classes: { items: [named(q.s), named(q.o)] } }
+  if (q.r !== "is_a") return { part_of: { part: q.s, whole: q.o, relation: q.r === "part_of" ? "" : q.r } }
+  return kind === "TERM_KIND_INDIVIDUAL" ? { class_assertion: { individual: q.s, class: named(q.o) } }
+    : { sub_class_of: { sub: named(q.s), sup: named(q.o) } }
 }
 
 // Type a class, an entity or a name of your own.
@@ -113,7 +113,7 @@ function Proof({ p, depth = 0 }) {
   const under = p.premises || [], [open, setOpen] = useState(depth < 4)
   return html`<li class=${under.length ? "" : "leaf"}>
     <div class="rs-step">${under.length ? html`<button class="rs-fold" aria-expanded=${open} aria-label=${open ? "Hide the steps below" : "Show the steps below"} onClick=${() => setOpen(!open)}>${open ? "−" : "+"}</button>` : null}
-      <b>${p.conclusion}</b>${(p.statementIds || []).map(id => html`<${Origin} id=${id}/>`)}${p.reason && under.length ? html`<small>${p.reason}</small>` : null}</div>
+      <b>${p.conclusion}</b>${(p.statement_ids || []).map(id => html`<${Origin} id=${id}/>`)}${p.reason && under.length ? html`<small>${p.reason}</small>` : null}</div>
     ${open && under.length > 0 && html`<ol>${under.map((x, i) => html`<${Proof} p=${x} depth=${depth + 1} key=${i}/>`)}</ol>`}</li>`
 }
 const ProofTree = ({ proof }) => html`<ol class="rs-proof">${html`<${Proof} p=${proof}/>`}</ol>`
@@ -169,7 +169,7 @@ function Answer({ data, onAdd }) {
     ${whyNot && html`<div class="rs-sec"><h3>What would make it so</h3>
       ${repairs.length ? html`<p class="help">Any one of these is enough. None of them brings a contradiction.</p>
         <ul class="rs-repairs">${repairs.map((r, i) => html`<li key=${i}><span>${r.add.text}</span>
-          <small>${r.sideEffects ? `brings ${plural(r.sideEffects, "other conclusion")}` : "nothing else follows"}</small>
+          <small>${r.side_effects ? `brings ${plural(r.side_effects, "other conclusion")}` : "nothing else follows"}</small>
           <button class="btn sm" disabled=${timeView.active()} onClick=${() => onAdd(r.add)}>Add</button></li>`)}</ul>`
         : html`<p class="help">No single statement would do. Something has to be said about the names first.</p>`}</div>`}
   </section>`
@@ -223,7 +223,7 @@ const Warnings = ({ list }) => list?.length ? html`<div class="rs-sec rs-warning
 function Preview({ statement, retract, onClose, onDone }) {
   const [state, set] = useState(null), [err, setErr] = useState(""), [busy, setBusy] = useState(false)
   const method = retract ? "Retract" : "Assert", body = retract ? { ids: [retract.id], author: author() } : { statements: [statement], author: author() }
-  useEffect(() => { call(method, { ...body, dryRun: true }, { write: true }).then(set, e => setErr(e.message)) }, [])
+  useEffect(() => { call(method, { ...body, dry_run: true }, { write: true }).then(set, e => setErr(e.message)) }, [])
   const bad = state && !retract && (state.contradictions || []).length > 0
   const write = async () => {
     setBusy(true)
@@ -238,7 +238,7 @@ function Preview({ statement, retract, onClose, onDone }) {
   return html`<${Modal} title=${retract ? "Take this statement back?" : "Add this statement?"} onClose=${onClose}>
     ${err ? html`<p class="rs-warn">${err}</p>` : !state ? html`<p class="help">Working out what it changes</p>` : html`<div class="rs-preview">
       <p class="rs-said">${text}</p>
-      ${(state.newTerms || []).length > 0 && html`<p class="help">New ${state.newTerms.length === 1 ? "name" : "names"}: <b>${state.newTerms.join(", ")}</b>. Check the spelling: nothing else is called that yet.</p>`}
+      ${(state.new_terms || []).length > 0 && html`<p class="help">New ${state.new_terms.length === 1 ? "name" : "names"}: <b>${state.new_terms.join(", ")}</b>. Check the spelling: nothing else is called that yet.</p>`}
       <${Contradictions} list=${state.contradictions}/><${Warnings} list=${state.warnings}/>
       <${Conclusions} title="Follows from now on" list=${state.gained}/><${Conclusions} title="No longer follows" list=${state.lost} cls="lost"/>
       ${!(state.gained || []).length && !(state.lost || []).length && !bad && html`<p class="help">Nothing else changes.</p>`}</div>`}
@@ -263,7 +263,7 @@ function Statements({ graph }) {
       : html`<div class="panel"><table class="list"><thead><tr><th>Statement</th><th>Added by</th><th>When</th><th></th></tr></thead><tbody>
         ${l.statements.map(s => {
           const by = s.provenance?.author?.id
-          return html`<tr key=${s.id}><td>${s.text}</td><td class="dim">${by || ""}</td><td class="dim num">${when(s.recordedAt)}</td>
+          return html`<tr key=${s.id}><td>${s.text}</td><td class="dim">${by || ""}</td><td class="dim num">${when(s.recorded_at)}</td>
             <td class="r"><button class="btn sm danger" disabled=${timeView.active()} onClick=${() => setGone(s)}>Take back</button></td></tr>`
         })}</tbody></table>
         ${(token.length > 1 || l.page?.nextToken) && html`<div class="pager"><button class="btn sm" disabled=${token.length < 2} onClick=${() => setToken(token.slice(0, -1))}>Previous</button>
@@ -279,7 +279,7 @@ function Check({ graph }) {
   const prop = cls && graph.properties.find(p => p.domain === cls.id)
   const example = cls ? `# Every ${cls.label} needs: ${prop.label}\n[] a sh:NodeShape ;\n  sh:targetClass ont:${slug(cls.label)} ;\n  sh:property [ sh:path ont:${prop.id} ; sh:minCount 1 ] .` : ""
   const [shapes, setShapes] = useState(""), [stated, setStated] = useState(false), [run, setRun] = useState({ n: 0, shapes: "", stated: false })
-  const state = useData(() => call("Validate", { shapes: run.shapes, statedOnly: run.stated, limit: 200 }), [run])
+  const state = useData(() => call("Validate", { shapes: run.shapes, stated_only: run.stated, limit: 200 }), [run])
   const d = state.data
   return html`<div>
     <div class="panel rs-ask"><p>The graph, with everything that follows from it, is checked against the ontology's own rules. Add shapes of your own to check more.</p>
@@ -291,8 +291,8 @@ function Check({ graph }) {
       <div class="rs-verdict small is-${d.conforms ? "yes" : "no"}"><b>${d.conforms ? "All good" : plural(d.total, "problem")}</b>
         <p>${plural(d.shapes || 0, "shape")}, checked ${plural(d.checked || 0, "time")}${d.inferred ? `, with ${plural(d.inferred, "inferred fact")}` : ""}.</p></div>
       ${!d.conforms && html`<div class="panel"><table class="list"><thead><tr><th>Entity</th><th>What is wrong</th><th></th></tr></thead><tbody>
-        ${d.results.map((r, i) => html`<tr key=${i}><td><a class="link" href=${href("entities", r.focus)}>${r.focusLabel || r.focus}</a></td><td>${r.text}</td>
-          <td class="r">${r.afterReasoning && html`<span class="tag spot" title="The stated data alone does not show this">after reasoning</span>`} ${r.severity !== "violation" && html`<span class="tag">${r.severity}</span>`}</td></tr>`)}</tbody></table>
+        ${d.results.map((r, i) => html`<tr key=${i}><td><a class="link" href=${href("entities", r.focus)}>${r.focus_label || r.focus}</a></td><td>${r.text}</td>
+          <td class="r">${r.after_reasoning && html`<span class="tag spot" title="The stated data alone does not show this">after reasoning</span>`} ${r.severity !== "violation" && html`<span class="tag">${r.severity}</span>`}</td></tr>`)}</tbody></table>
         ${d.total > d.results.length && html`<p class="help rs-pad">The first ${d.results.length} of ${d.total}.</p>`}</div>`}</div>`}
   </div>`
 }
@@ -307,7 +307,7 @@ const Listed = ({ title, count, list, children, open }) => count ? html`<details
 function Import() {
   const [doc, setDoc] = useState(null), [plan, setPlan] = useState(null), [busy, setBusy] = useState(false), [err, setErr] = useState("")
   const [paste, setPaste] = useState("")
-  const send = (d, dryRun, anyway) => call("Import", { document: d.text, source: d.name, author: author(), dryRun, ...(anyway ? { policy: "POLICY_ACCEPT_ALL" } : {}) }, { write: true })
+  const send = (d, dry_run, anyway) => call("Import", { document: d.text, source: d.name, author: author(), dry_run, ...(anyway ? { policy: "POLICY_ACCEPT_ALL" } : {}) }, { write: true })
   const look = async d => {
     setDoc(d)
     setPlan(null)
@@ -328,7 +328,7 @@ function Import() {
     setBusy(false)
     if (r) setPlan(r)
   }
-  const p = plan || {}, nothing = plan && !p.committed && !p.addedCount && !p.statementCount
+  const p = plan || {}, nothing = plan && !p.committed && !p.added_count && !p.statement_count
   return html`<div>
     <div class="panel rs-ask"><p>Bring in an ontology written in OWL, as Turtle or RDF/XML. You see what becomes of it before anything is written.</p>
       <div class="row"><label class="btn primary rs-file">Choose a file<input type="file" aria-label="Choose a file" accept=".ttl,.owl,.rdf,.xml,.n3,.nt" onChange=${file}/></label><span class="dim">or paste it</span></div>
@@ -338,12 +338,12 @@ function Import() {
     ${busy && !plan && html`<${Skeleton}>Reading ${doc.name}<//>`}
     ${plan && html`<div class="rs-plan">
       <div class="rs-verdict small is-${bad && !p.committed ? "no" : "yes"}"><b>${p.committed ? "Imported" : bad ? "It contradicts itself, or what is here" : nothing ? "Everything in it is already here" : "Ready to import"}</b>
-        <p>${doc.name}: ${plural(p.termCount || 0, "term")}, ${p.addedCount || 0} ${p.committed ? "added" : "to add"} to the ontology, ${plural(p.statementCount || 0, "statement")}, ${p.skippedCount || 0} left out${p.annotations ? `, ${plural(p.annotations, "annotation")} not read` : ""}.</p>
+        <p>${doc.name}: ${plural(p.term_count || 0, "term")}, ${p.added_count || 0} ${p.committed ? "added" : "to add"} to the ontology, ${plural(p.statement_count || 0, "statement")}, ${p.skipped_count || 0} left out${p.annotations ? `, ${plural(p.annotations, "annotation")} not read` : ""}.</p>
         ${!p.committed && !nothing && html`<button class="btn ${bad ? "danger" : "primary"}" disabled=${busy} onClick=${write}>${busy ? "Importing" : bad ? "Import it anyway" : "Import"}</button>`}</div>
       <${Contradictions} list=${p.contradictions}/><${Warnings} list=${p.warnings}/>
-      <${Listed} title="Left out" count=${p.skippedCount} list=${p.skipped || []} open=${true}><table class="list"><tbody>${(p.skipped || []).map((x, i) => html`<tr key=${i}><td>${x.text}</td><td class="dim">${x.reason}</td></tr>`)}</tbody></table><//>
-      <${Listed} title="Terms" count=${p.termCount} list=${p.terms || []}><table class="list"><tbody>${(p.terms || []).map(x => html`<tr key=${x.iri + x.kind}><td><b>${x.label}</b></td><td class="dim">${KIND[x.kind]}</td><td class="dim">${OUTCOME[x.outcome]}</td><td class="faint small rs-iri">${x.iri}</td></tr>`)}</tbody></table><//>
-      <${Listed} title="Statements" count=${p.statementCount} list=${p.statements || []}><table class="list"><tbody>${(p.statements || []).map((x, i) => html`<tr key=${i}><td>${x.text}</td></tr>`)}</tbody></table><//>
+      <${Listed} title="Left out" count=${p.skipped_count} list=${p.skipped || []} open=${true}><table class="list"><tbody>${(p.skipped || []).map((x, i) => html`<tr key=${i}><td>${x.text}</td><td class="dim">${x.reason}</td></tr>`)}</tbody></table><//>
+      <${Listed} title="Terms" count=${p.term_count} list=${p.terms || []}><table class="list"><tbody>${(p.terms || []).map(x => html`<tr key=${x.iri + x.kind}><td><b>${x.label}</b></td><td class="dim">${KIND[x.kind]}</td><td class="dim">${OUTCOME[x.outcome]}</td><td class="faint small rs-iri">${x.iri}</td></tr>`)}</tbody></table><//>
+      <${Listed} title="Statements" count=${p.statement_count} list=${p.statements || []}><table class="list"><tbody>${(p.statements || []).map((x, i) => html`<tr key=${i}><td>${x.text}</td></tr>`)}</tbody></table><//>
     </div>`}</div>`
 }
 

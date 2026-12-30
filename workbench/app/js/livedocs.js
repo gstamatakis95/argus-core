@@ -18,17 +18,17 @@ const FIRST_SOURCES = 6
 function State({ d }) {
   const s = d.state || {}
   const [kind, text] = s.status === "STATUS_WRITING" ? ["busy", "Being written"]
-    : !s.writtenAt && busy(d) ? ["busy", "Being written"]
+    : !s.written_at && busy(d) ? ["busy", "Being written"]
       : s.status === "STATUS_FAILED" ? ["bad", "Could not be written"]
-        : s.stale ? ["old", "Out of date"] : s.writtenAt ? ["good", "Up to date"] : ["busy", "Not written yet"]
+        : s.stale ? ["old", "Out of date"] : s.written_at ? ["good", "Up to date"] : ["busy", "Not written yet"]
   return html`<span class="ld-state ${kind}">${text}</span>`
 }
 
 // ---- describing a document ------------------------------------------------------------------------------------------
-const BLANK = { name: "", prompt: "", sections: [], refresh: "REFRESH_MODE_ON_CHANGE", minMinutes: "", budgetUsd: "", asOf: "", rulesOnly: false, include: {} }
+const BLANK = { name: "", prompt: "", sections: [], refresh: "REFRESH_MODE_ON_CHANGE", min_minutes: "", budget_usd: "", as_of: "", rules_only: false, include: {} }
 const KINDS = [["facts", "Facts"], ["passages", "Source passages"], ["summaries", "Summaries of things"], ["inferred", "What follows by logic"], ["pending", "Facts held for review"]]
-const toForm = d => ({ ...BLANK, ...d, sections: (d.sections || []).map(s => ({ ...s })), minMinutes: d.minMinutes || "", budgetUsd: d.budgetUsd || "", include: d.include || {} })
-const fromForm = f => ({ ...f, minMinutes: +f.minMinutes || 0, budgetUsd: +f.budgetUsd || 0, include: Object.keys(f.include).length ? f.include : undefined })
+const toForm = d => ({ ...BLANK, ...d, sections: (d.sections || []).map(s => ({ ...s })), min_minutes: d.min_minutes || "", budget_usd: d.budget_usd || "", include: d.include || {} })
+const fromForm = f => ({ ...f, min_minutes: +f.min_minutes || 0, budget_usd: +f.budget_usd || 0, include: Object.keys(f.include).length ? f.include : undefined })
 
 function Sections({ list, set }) {
   const put = (i, k, v) => set(list.map((s, j) => j === i ? { ...s, [k]: v } : s))
@@ -51,18 +51,18 @@ function More({ f, set }) {
   const on = k => e => set({ ...f, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value })
   const include = (k, v) => {
     const next = { ...f.include }
-    if (v == null || v === "" || v === false && k === "reviewedOnly") delete next[k]
+    if (v == null || v === "" || v === false && k === "reviewed_only") delete next[k]
     else next[k] = v
     set({ ...f, include: next })
   }
   return html`<details><summary>When it is written, and from what</summary><div class="stack ld-more">
     <label>When its sources change<select class="field" name="refresh" value=${f.refresh} onChange=${on("refresh")}><option value="REFRESH_MODE_ON_CHANGE">Write the sections it touches again</option><option value="REFRESH_MODE_MANUAL">Only mark it as out of date</option></select></label>
-    <div class="cols"><label>Most dollars for one refresh<input class="field" type="number" name="budget" min="0" max="20" step="0.01" placeholder="0.25" value=${f.budgetUsd} onInput=${on("budgetUsd")}/></label>
-      <label>Least minutes between two refreshes<input class="field" type="number" name="wait" min="0" max="10080" placeholder="30 with a model, 0 without" value=${f.minMinutes} onInput=${on("minMinutes")}/></label></div>
-    <label>The day it is about<input class="field" type="date" name="asOf" value=${f.asOf} onInput=${on("asOf")}/><span class="help">Leave it empty for a document about today.</span></label>
+    <div class="cols"><label>Most dollars for one refresh<input class="field" type="number" name="budget" min="0" max="20" step="0.01" placeholder="0.25" value=${f.budget_usd} onInput=${on("budget_usd")}/></label>
+      <label>Least minutes between two refreshes<input class="field" type="number" name="wait" min="0" max="10080" placeholder="30 with a model, 0 without" value=${f.min_minutes} onInput=${on("min_minutes")}/></label></div>
+    <label>The day it is about<input class="field" type="date" name="as_of" value=${f.as_of} onInput=${on("as_of")}/><span class="help">Leave it empty for a document about today.</span></label>
     <fieldset class="ld-kinds"><legend>It may rest on</legend>${KINDS.map(([k, label]) => html`<label class="tick"><input type="checkbox" name=${k} checked=${f.include[k] !== false} onChange=${e => include(k, e.target.checked ? null : false)}/> ${label}</label>`)}
-      <label class="tick"><input type="checkbox" name="reviewedOnly" checked=${!!f.include.reviewedOnly} onChange=${e => include("reviewedOnly", e.target.checked)}/> Only facts a person reviewed</label></fieldset>
-    <label class="tick"><input type="checkbox" name="rulesOnly" checked=${f.rulesOnly} onChange=${on("rulesOnly")}/> Never ask a model for this document</label></div></details>`
+      <label class="tick"><input type="checkbox" name="reviewed_only" checked=${!!f.include.reviewed_only} onChange=${e => include("reviewed_only", e.target.checked)}/> Only facts a person reviewed</label></fieldset>
+    <label class="tick"><input type="checkbox" name="rules_only" checked=${f.rules_only} onChange=${on("rules_only")}/> Never ask a model for this document</label></div></details>`
 }
 
 function Describe({ id, start }) {
@@ -92,7 +92,7 @@ function Describe({ id, start }) {
       <${More} f=${f} set=${set}/>
       <div class="row"><button type="button" class="btn" disabled=${!!working || !f.name || !f.prompt} onClick=${preview}>${working === "preview" ? "Writing" : "Preview"}</button><${GuideButton} parts=${["documents", "about"]}/><span class="grow"></span>
         <a class="btn" href=${href("live", id)}>Cancel</a><button class="btn primary" disabled=${!!working}>Save</button></div></div></form>
-    <section aria-live="polite">${shown ? html`<p class="small dim">A preview. Nothing of it is kept${shown.spendUsd ? `, and it cost $${shown.spendUsd.toFixed(3)}` : ""}.</p><${Body} text=${shown}/>`
+    <section aria-live="polite">${shown ? html`<p class="small dim">A preview. Nothing of it is kept${shown.spend_usd ? `, and it cost $${shown.spend_usd.toFixed(3)}` : ""}.</p><${Body} text=${shown}/>`
       : html`<${Empty} title=${working === "preview" ? "Writing a preview" : "Preview it before you save"} inside>${working === "preview" ? "With a model this takes up to a minute." : "It is written from what is on record now, and nothing is kept."}<//>`}</section></div>`
 }
 
@@ -105,8 +105,8 @@ function Sources({ list, hot, setHot }) {
     const q = (s.quotes || [])[0], to = s.kind === "fact" ? factHref(s.id) : s.kind === "summary" ? href("entities", s.id) : null
     return html`<li class=${hot === s.n ? "hot" : ""} data-n=${s.n} onMouseEnter=${() => setHot(s.n)} onMouseLeave=${() => setHot(null)}><span class="n">${s.n}</span><div>
       ${to ? html`<a class="name" href=${to}>${s.text}</a>` : html`<span>${s.text}</span>`}
-      <span class="small faint">${[KIND[s.kind], s.validFrom && `since ${day(s.validFrom)}`, s.validTo && `until ${day(s.validTo)}`].filter(Boolean).join(", ")}</span>
-      ${q && html`<${Quote} ev=${{ quote: q.quote, doc_id: q.docId, doc_title: q.docTitle, start: q.start || 0, end: q.end || 0 }} factId=${s.kind === "fact" ? s.id : null}/>`}</div></li>` })}
+      <span class="small faint">${[KIND[s.kind], s.valid_from && `since ${day(s.valid_from)}`, s.valid_to && `until ${day(s.valid_to)}`].filter(Boolean).join(", ")}</span>
+      ${q && html`<${Quote} ev=${{ quote: q.quote, doc_id: q.doc_id, doc_title: q.doc_title, start: q.start || 0, end: q.end || 0 }} factId=${s.kind === "fact" ? s.id : null}/>`}</div></li>` })}
     ${shown.length < list.length && html`<li class="more"><button class="link small" onClick=${() => setAll(true)}>Show all ${list.length} sources</button></li>`}</ol>`
 }
 
@@ -118,7 +118,7 @@ function Said({ s, hot, setHot }) {
 // A section as paragraphs and lists: statements that begin with a dash are items.
 function Words({ x, hot, setHot }) {
   if (x.erased) return html`<p class="dim">The words of this section were erased, because a source it quoted was deleted for good.</p>`
-  if (x.ownWords) return html`<div class="ld-own">${x.ownWords}</div>`
+  if (x.own_words) return html`<div class="ld-own">${x.own_words}</div>`
   const blocks = []
   for (const s of x.statements || []) {
     const item = s.text.startsWith("- "), last = blocks[blocks.length - 1]
@@ -135,19 +135,19 @@ function Section({ x, reasons, tools }) {
       <div class="ld-title">${x.title && html`<h2>${x.title}</h2>`}${reasons.length > 0 && html`<span class="ld-state old">Out of date</span>`}<span class="grow"></span>${tools}</div>
       <${Words} x=${x} hot=${hot} setHot=${setHot}/>
       ${x.note && html`<p class="small dim">${x.note}</p>`}
-      ${x.ownWords && html`<p class="small dim">Worded by <${Person} name=${x.by?.id || "somebody"}/> ${when(x.writtenAt)}. argus does not overwrite it.</p>`}</div>
+      ${x.own_words && html`<p class="small dim">Worded by <${Person} name=${x.by?.id || "somebody"}/> ${when(x.written_at)}. argus does not overwrite it.</p>`}</div>
     ${(x.sources || []).length > 0 && html`<${Sources} list=${x.sources} hot=${hot} setHot=${setHot}/>`}</section>`
 }
 
 function Body({ text, reasons = [], tools }) {
-  return html`<article class="ld-body">${(text.sections || []).map(x => html`<${Section} key=${x.id} x=${x} reasons=${reasons.filter(r => r.sectionId === x.id)} tools=${tools && tools(x)}/>`)}</article>`
+  return html`<article class="ld-body">${(text.sections || []).map(x => html`<${Section} key=${x.id} x=${x} reasons=${reasons.filter(r => r.section_id === x.id)} tools=${tools && tools(x)}/>`)}</article>`
 }
 
 function OwnWords({ d, x, onClose }) {
-  const [words, setWords] = useState(x.ownWords || (x.statements || []).map(s => s.text).join("\n"))
+  const [words, setWords] = useState(x.own_words || (x.statements || []).map(s => s.text).join("\n"))
   const save = async e => {
     e.preventDefault()
-    if (await act(() => call("EditSection", { id: d.id, sectionId: x.id, ownWords: words, author: author() }), "Saved. This section is yours now.")) onClose()
+    if (await act(() => call("EditSection", { id: d.id, section_id: x.id, own_words: words, author: author() }), "Saved. This section is yours now.")) onClose()
   }
   return html`<${Modal} title=${x.title ? `Word “${x.title}” yourself` : "Word it yourself"} onClose=${onClose}><form class="editor tform" onSubmit=${save}>
     <label>Your text<textarea class="field" name="words" rows="10" ref=${af} required maxlength="20000" value=${words} onInput=${e => setWords(e.target.value)}></textarea>
@@ -160,11 +160,11 @@ function Reasons({ d }) {
   const list = d.state?.reasons || []
   if (!list.length) return null
   const name = id => (d.definition.sections || []).find(s => s.id === id)?.title
-  return html`<details class="ld-why"><summary>${list.length >= 20 ? "At least " : ""}${plural(list.length, "source")} changed since it was written</summary><ul>${list.map(r => html`<li><b>${CHANGE[r.change] || r.change}</b> ${r.text || "a source"}${name(r.sectionId) ? html` <span class="faint small">for ${name(r.sectionId)}</span>` : ""}</li>`)}</ul></details>`
+  return html`<details class="ld-why"><summary>${list.length >= 20 ? "At least " : ""}${plural(list.length, "source")} changed since it was written</summary><ul>${list.map(r => html`<li><b>${CHANGE[r.change] || r.change}</b> ${r.text || "a source"}${name(r.section_id) ? html` <span class="faint small">for ${name(r.section_id)}</span>` : ""}</li>`)}</ul></details>`
 }
 
 function Versions({ d, at }) {
-  const state = useData(() => call("ListVersions", { id: d.id }), [d.id, d.state?.writtenAt])
+  const state = useData(() => call("ListVersions", { id: d.id }), [d.id, d.state?.written_at])
   const list = state.data?.versions || []
   if (list.length < 2) return null
   return html`<${Menu} cls="ld-versions" button=${(open, toggle) => html`<button class="btn" aria-haspopup="menu" aria-expanded=${open} onClick=${toggle}>${plural(list.length, "version")}</button>`}>
@@ -177,19 +177,19 @@ function OtherDay({ d, view }) {
   const [text, setText] = useState(null), [working, setWorking] = useState(false)
   const write = async () => {
     setWorking(true)
-    const x = await act(() => call("PreviewDocument", { id: d.id, asOf: view.valid_at, knownAt: view.tx_at || "" }))
+    const x = await act(() => call("PreviewDocument", { id: d.id, as_of: view.valid_at, known_at: view.tx_at || "" }))
     setWorking(false)
     if (x) setText(x)
   }
   if (text) return html`<div class="stack"><p class="small dim">Written for ${day(view.valid_at)} and not kept.</p><${Body} text=${text}/></div>`
-  return html`<${Empty} title=${`This document is about ${d.definition.asOf ? day(d.definition.asOf) : "today"}`}>argus can write it as it would read about ${day(view.valid_at)}. Nothing of that is kept.
+  return html`<${Empty} title=${`This document is about ${d.definition.as_of ? day(d.definition.as_of) : "today"}`}>argus can write it as it would read about ${day(view.valid_at)}. Nothing of that is kept.
     <div class="mt3"><button class="btn primary" disabled=${working} onClick=${write}>${working ? "Writing" : `Write it for ${day(view.valid_at)}`}</button></div><//>`
 }
 
 function Reader({ id, at }) {
   const view = timeView.get(), then = at || view.tx_at || ""
   const gone = useRef(false)   // a deleted document is not read again
-  const state = useData(() => gone.current ? new Promise(() => {}) : call("GetDocument", { id, knownAt: then }), [id, then, view.valid_at])
+  const state = useData(() => gone.current ? new Promise(() => {}) : call("GetDocument", { id, known_at: then }), [id, then, view.valid_at])
   const [own, setOwn] = useState(null), wait = useRef(1500), d = state.data
   useEffect(() => {
     if (!d || then || !busy(d)) {
@@ -201,7 +201,7 @@ function Reader({ id, at }) {
     wait.current = Math.min(wait.current * 1.5, 30000)
     return () => clearTimeout(t)
   }, [d, state.loading])
-  const refresh = sectionId => act(() => call("RefreshDocument", { id, sectionId, author: author() }), "argus writes it again now")
+  const refresh = section_id => act(() => call("RefreshDocument", { id, section_id, author: author() }), "argus writes it again now")
   const remove = async () => {
     if (!await askFirst("Delete this document?", "Its text goes with it, and all its versions.", "Delete the document")) return
     gone.current = true
@@ -209,13 +209,13 @@ function Reader({ id, at }) {
     else gone.current = false
   }
   const tools = x => then ? null : html`<${Menu} button=${(open, toggle) => html`<button class="btn quiet sm" aria-haspopup="menu" aria-expanded=${open} aria-label=${`Change ${x.title || "the text"}`} onClick=${toggle}>Change</button>`}>
-      <button role="menuitem" onClick=${() => setOwn(x)}><b>${x.ownWords ? "Change your words" : "Word it yourself"}</b><small>argus never overwrites your words.</small></button>
-      ${x.ownWords ? html`<button role="menuitem" onClick=${() => act(() => call("EditSection", { id, sectionId: x.id, ownWords: "", author: author() }), "argus writes this section again")}><b>Give it back to argus</b><small>Your words go, and argus writes the section.</small></button>`
+      <button role="menuitem" onClick=${() => setOwn(x)}><b>${x.own_words ? "Change your words" : "Word it yourself"}</b><small>argus never overwrites your words.</small></button>
+      ${x.own_words ? html`<button role="menuitem" onClick=${() => act(() => call("EditSection", { id, section_id: x.id, own_words: "", author: author() }), "argus writes this section again")}><b>Give it back to argus</b><small>Your words go, and argus writes the section.</small></button>`
         : html`<button role="menuitem" onClick=${() => refresh(x.id)}><b>Write it again</b><small>From what is on record now.</small></button>`}<//>`
   return html`<${Loading} state=${state}>${d => html`<div class="stack ld-reader">
     <${PageHead} title=${d.definition.name} back=${BACK} lede=${d.definition.prompt}><${Versions} d=${d} at=${at}/>${then ? html`<a class="btn primary" href=${href("live", id)} onClick=${() => view.tx_at && timeView.set({ ...view, tx_at: "" })}>Back to now</a>`
         : html`<a class="btn" href=${href("live", id, { edit: 1 })}>Describe it differently</a><button class="btn" onClick=${remove}>Delete</button><button class="btn primary" disabled=${d.state?.status === "STATUS_WRITING"} onClick=${() => refresh("")}>Refresh now</button>`}<//>
-    <div class="ld-strip">${then ? html`<span>As it was known ${when(d.knownAt || then)}</span>` : html`<${State} d=${d}/>${d.state?.writtenAt && html`<span class="dim">Written ${when(d.state.writtenAt)} ${WRITER[d.state.writer] || ""}${d.state.spendUsd ? `. The last refresh cost $${d.state.spendUsd.toFixed(3)}` : ""}</span>`}
+    <div class="ld-strip">${then ? html`<span>As it was known ${when(d.known_at || then)}</span>` : html`<${State} d=${d}/>${d.state?.written_at && html`<span class="dim">Written ${when(d.state.written_at)} ${WRITER[d.state.writer] || ""}${d.state.spend_usd ? `. The last refresh cost $${d.state.spend_usd.toFixed(3)}` : ""}</span>`}
         ${busy(d) && d.text && html`<span class="dim">It is written again soon</span>`}<${Reasons} d=${d}/>`}
       ${d.state?.note && html`<p class="small dim">${d.state.note}</p>`}</div>
     ${view.valid_at ? html`<${OtherDay} key=${view.valid_at + then} d=${d} view=${view}/>` : d.text ? html`<${Body} text=${d.text} reasons=${d.state?.reasons || []} tools=${tools}/>`
@@ -234,7 +234,7 @@ function Templates() {
 
 function List() {
   const state = useData(() => call("ListDocuments"), [])
-  const going = (state.data?.documents || []).some(d => busy(d) && !d.state.writtenAt)
+  const going = (state.data?.documents || []).some(d => busy(d) && !d.state.written_at)
   useEffect(() => {
     if (!going || state.loading) return
     const t = setTimeout(state.reload, 3000)
@@ -243,7 +243,7 @@ function List() {
   return html`<${PageHead} title="Live documents" lede="Say what a document is about. argus writes it from what is on record, with its sources, and keeps it current.">
       <div class="row"><${GuideButton} parts=${["documents", "about"]}/>${(state.data?.documents || []).length > 0 && html`<a class="btn primary" href=${href("live", "new")}>New document</a>`}</div><//>
     <${Loading} state=${state}>${({ documents = [] }) => documents.length ? html`<ul class="panel ld-list">${documents.map(d => html`<li key=${d.id}><a href=${href("live", d.id)}><div><b>${d.definition.name}</b><span class="small dim">${d.definition.prompt}</span></div>
-          <${State} d=${d}/><span class="small faint">${d.state?.writtenAt ? `Written ${when(d.state.writtenAt)}` : ""}</span></a></li>`)}</ul>`
+          <${State} d=${d}/><span class="small faint">${d.state?.written_at ? `Written ${when(d.state.written_at)}` : ""}</span></a></li>`)}</ul>`
       : html`<div class="stack"><h2>Start with one of these</h2><${Templates}/></div>`}<//>`
 }
 

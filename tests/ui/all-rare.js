@@ -108,9 +108,9 @@ async function lists({ page, open, press, says, closes, links, pretend, check, g
 
   // the matching with standards before it ran, and after the ontology grew
   for (const [change, name] of [[d => ({ ...d, state: null }), "Find matches"], [d => ({ ...d, stale: 2 }), "Match now"]]) {
-    const end = await pretend("**/ui/align", change)
+    const end = await pretend("**/*AlignService/View", change)
     await show("standards", ".page h1")()
-    const run = page.waitForResponse("**/ui/align/refresh")
+    const run = page.waitForResponse("**/*AlignService/Refresh")
     await press(name)
     await check(`${name} runs the matcher`, async () => (await run).ok())
     await end()

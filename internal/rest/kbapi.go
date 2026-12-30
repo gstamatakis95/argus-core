@@ -283,6 +283,11 @@ func (g *API) summaryWrite(c *call) (any, error) {
 	return withScope(c.ctx, r), nil
 }
 
+// whoIn is a body that only names the reviewer.
+type whoIn struct {
+	Reviewer string `json:"reviewer"`
+}
+
 // summaryRelease answers POST /entities/{id}/summary/release: the summary goes back to the agents.
 func (g *API) summaryRelease(c *call) (any, error) {
 	in := whoIn{Reviewer: "reviewer"}

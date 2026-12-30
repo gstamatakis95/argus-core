@@ -27,6 +27,8 @@ const setTurns = fn => {
   save(turns)
   bus.emit("ask")
 }
+// Whoever signs in next may be another person, also when an answer still arrives after the session has ended.
+bus.on("auth", () => setTurns(() => []))
 const patch = (id, p) => setTurns(ts => ts.map(t => (t.id === id ? { ...t, ...p } : t)))
 const writerPref = { get: () => localStorage.getItem("argus.ask.writer") || "rules", set: v => localStorage.setItem("argus.ask.writer", v) }
 

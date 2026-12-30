@@ -335,3 +335,49 @@ func (x Offer) op(ctx context.Context, o *registry.Ontology, classID string, t T
 	return registry.Op{"op": "add_property", "id": textutil.NewIDIn(ctx, "prp"), "label": name, "kind": kind,
 		"domain": classID, "range": holds, "cardinality": "many", "definition": x.Comment}
 }
+
+// Refused is an op that the ontology refused, and why.
+type Refused struct {
+	Op    registry.Op `json:"op"`
+	Error string      `json:"error"`
+}
+
+// Taken is what taking terms over did.
+type Taken struct {
+	ChangesetID string     `json:"changeset_id"`
+	Added       []BulkItem `json:"added"`
+	Matched     []BulkItem `json:"matched"`
+	Failed      []Refused  `json:"failed"`
+}
+
+// take adds terms to the ontology and accepts their matches.
+func (a *Aligner) take(ctx context.Context, edits Edits, id, vocab, by string, picks []Take) (*Taken, error) {
+	plan, err := a.Taking(ctx, id, vocab, by, picks)
+	if err != nil {
+		return nil, err
+	}
+	out, added := &Taken{}, []string{}
+	if len(plan.Ops) > 0 {
+		out.ChangesetID, added, out.Failed, err = edits.Edit(ctx, plan.Ops, by, "taken over from "+vocab)
+		if err != nil {
+			return nil, err
+		}
+	}
+	for _, m := range plan.Matches {
+		planned := slices.ContainsFunc(plan.Ops, func(op registry.Op) bool { return op["id"] == m.ElementID })
+		isNew := slices.Contains(added, m.ElementID)
+		if planned && !isNew {
+			continue
+		}
+		if _, err := a.Decide(ctx, m); err != nil {
+			return nil, err
+		}
+		item := BulkItem{Element: m.ElementID, Term: m.Term}
+		if isNew {
+			out.Added = append(out.Added, item)
+		} else {
+			out.Matched = append(out.Matched, item)
+		}
+	}
+	return out, nil
+}

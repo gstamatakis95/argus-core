@@ -26,18 +26,18 @@ person(async ({ page, here, open, check, snap, press, button, link, field, dialo
     const all = "**/argus.clusters.v1.ClustersService/*"
     await page.route(all, async route => {
       const method = route.request().url().split("/").at(-1), body = route.request().postDataJSON() || {}
-      if (body.useModel) {
+      if (body.use_model) {
         const said = answers[method]
         return route.fulfill(said ? { json: await said(body) } : { status: 503, json: { message: "The language model did not answer." } })
       }
       const r = await route.fetch(), d = await r.json()
-      if (method === "GetClusters") d.canName = true
-      if (method === "GetCluster") d.canAsk = true
+      if (method === "GetClusters") d.can_name = true
+      if (method === "GetCluster") d.can_ask = true
       await route.fulfill({ response: r, json: d }).catch(() => {})   // the page has gone on
     })
     return () => page.unroute(all)
   }
-  const plain = (method, change) => async ({ useModel, ...body }) => change(await rpc(method, body))
+  const plain = (method, change) => async ({ use_model, ...body }) => change(await rpc(method, body))
 
   // ---- what changed ----
   await open("clusters?topics=3")
@@ -50,7 +50,7 @@ person(async ({ page, here, open, check, snap, press, button, link, field, dialo
   await check("a longer time", () => shown(/documents came in the last 30 days/))
   await snap("01-news")
   await leads("a cluster that changed", page.locator(".cl-closer td a").first(), /^#\/clusters\/(topic|pattern)/)
-  let end = await model({ GetClusterNews: plain("GetClusterNews", d => ({ ...d, byModel: true, report: "Sign-ins fail more often." })) })
+  let end = await model({ GetClusterNews: plain("GetClusterNews", d => ({ ...d, by_model: true, report: "Sign-ins fail more often." })) })
   await page.reload()
   await press("Have a language model report")
   await check("the report of the model says that it is one", async () => await shown("Sign-ins fail more often.") && await shown("By a language model"))
@@ -72,9 +72,9 @@ person(async ({ page, here, open, check, snap, press, button, link, field, dialo
   const all = await rpc("GetClusters", { view: { topics: 3 } }), patterns = all.topics.flatMap(t => t.patterns || []), one = patterns[0], two = patterns[1]
   const papers = (await rpc("GetCluster", { view: { topics: 3 }, id: one.id })).listed
   const about = (advice, more) => ({ advice, id: one.id, name: one.name, kind: "KIND_PATTERN", why: "The model looked at them.", ...more })
-  let advice = [about("ADVICE_SPLIT", { parts: ["one wording", "another wording"] }), about("ADVICE_JOIN", { otherId: two.id, otherName: two.name }), about("ADVICE_MISFIT", { misfits: papers.slice(0, 2) })]
-  end = await model({ CheckClusters: () => ({ suggestions: advice, dropped: 1, byModel: true }) })
-  await page.route("**/*ClustersService/CheckClusters", (route, r) => r.postDataJSON().useModel ? route.fallback() : route.fulfill({ json: { suggestions: advice } }))
+  let advice = [about("ADVICE_SPLIT", { parts: ["one wording", "another wording"] }), about("ADVICE_JOIN", { other_id: two.id, other_name: two.name }), about("ADVICE_MISFIT", { misfits: papers.slice(0, 2) })]
+  end = await model({ CheckClusters: () => ({ suggestions: advice, dropped: 1, by_model: true }) })
+  await page.route("**/*ClustersService/CheckClusters", (route, r) => r.postDataJSON().use_model ? route.fallback() : route.fulfill({ json: { suggestions: advice } }))
   await open("clusters?topics=3&look=check")
   await page.reload()
   await press("Have a language model look at them")
@@ -116,8 +116,8 @@ person(async ({ page, here, open, check, snap, press, button, link, field, dialo
   await press("Pin to the graph", dialog)
   await says("Pinned")
   const pin = async () => (await rpc("GetClusters", {})).pins[0]
-  await check("the pin has two documents less", async () => (await pin()).documents === 7 && (await pin()).leftOut === 2)
-  advice = [about("ADVICE_MISFIT", { misfits: papers.slice(2, 3), pinId: (await pin()).id })]
+  await check("the pin has two documents less", async () => (await pin()).documents === 7 && (await pin()).left_out === 2)
+  advice = [about("ADVICE_MISFIT", { misfits: papers.slice(2, 3), pin_id: (await pin()).id })]
   await page.reload()
   await press("Take them out of the pin")
   await says("Taken out of the pinned cluster")
@@ -127,7 +127,7 @@ person(async ({ page, here, open, check, snap, press, button, link, field, dialo
   await check("nothing wrong is said too", () => shown("Nothing looks wrong"))
   await page.unroute("**/*ClustersService/CheckClusters")
   await end()
-  await rpc("UnpinCluster", { pinId: (await pin()).id })
+  await rpc("UnpinCluster", { pin_id: (await pin()).id })
   let down = true
   await page.route("**/*ClustersService/CheckClusters", route => down ? route.fulfill({ status: 400, json: { message: "Not now." } }) : route.continue())
   await page.reload()
@@ -159,7 +159,7 @@ person(async ({ page, here, open, check, snap, press, button, link, field, dialo
   })
   end = await model({ RegroupClusters: async ({ view }) => {
     const d = await rpc("GetClusters", { view }), part = t => ({ id: t.id, name: t.words[0], documents: t.documents })
-    return { view: d.view, byModel: true, groups: [{ name: "Outside attacks", summary: "Somebody tries to get in.", documents: d.topics[0].documents + d.topics[1].documents, topics: d.topics.slice(0, 2).map(part) }], rest: d.topics.slice(2).map(part) }
+    return { view: d.view, by_model: true, groups: [{ name: "Outside attacks", summary: "Somebody tries to get in.", documents: d.topics[0].documents + d.topics[1].documents, topics: d.topics.slice(0, 2).map(part) }], rest: d.topics.slice(2).map(part) }
   } })
   await open("clusters?topics=12&look=groups")
   await page.reload()
@@ -172,7 +172,7 @@ person(async ({ page, here, open, check, snap, press, button, link, field, dialo
   await says("Pinned")
   await check("a group is one pinned topic", async () => (await pin()).documents > 10 && (await pin()).kind === "KIND_TOPIC")
   await end()
-  await rpc("UnpinCluster", { pinId: (await pin()).id })
+  await rpc("UnpinCluster", { pin_id: (await pin()).id })
 
   // ---- one pattern, summed up ----
   await open("clusters")
@@ -181,7 +181,7 @@ person(async ({ page, here, open, check, snap, press, button, link, field, dialo
   await press("Sum it up")
   await check("it says what can be counted", () => shown(/^9 documents came in/))
   const pattern = here().slice(2)
-  const explained = { byModel: true, about: "People are locked out.", cause: "Wrong passwords.", next: ["Look at the hosts"], read: papers.slice(0, 1), points: ["9 documents came in."] }
+  const explained = { by_model: true, about: "People are locked out.", cause: "Wrong passwords.", next: ["Look at the hosts"], read: papers.slice(0, 1), points: ["9 documents came in."] }
   const answers = { ExplainCluster: () => explained }
   end = await model(answers)
   await page.reload()

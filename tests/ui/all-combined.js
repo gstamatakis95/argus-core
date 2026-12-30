@@ -103,17 +103,17 @@ const offered = page => page.locator(".page").evaluate(el => [...el.querySelecto
 // Makes what the three screens show: a match that is decided, a rule with a failed run, a connection, a run of tests. The run
 // has ended when this returns, since only then a verdict can be corrected.
 async function material({ get, post, put }) {
-  const element = (await get("/ui/align")).elements.find(e => e.kind === "class" && Object.values(e.slots).some(s => s.state === "suggested"))
+  const element = (await post("/argus.align.v1.AlignService/View", {})).elements.find(e => e.kind === "class" && Object.values(e.slots).some(s => s.state === "suggested"))
   const vocab = Object.keys(element.slots).find(v => element.slots[v].state === "suggested"), { term } = element.slots[vocab].suggestion
-  await post("/ui/align/decide", { id: element.id, vocab, action: "accept", term, relation: "", note: "Agreed on the phone", reviewer: "George" })
+  await post("/argus.align.v1.AlignService/Decide", { id: element.id, vocab, action: "accept", term, relation: "", note: "Agreed on the phone", reviewer: "George" })
   await put("/ui/automations/connections/pager", { name: "pager", kind: "webhook", url: "https://example.com/hook" })
   const steps = [{ name: "note", tool: "log:1.0.0@default", with: { text: "It changed" } }, { name: "pause", wait: "P30D", with: {} }]
   const { source } = await post("/ui/automations/check", { form: { name: "looked-at", title: "Looked at", summary: "", kinds: ["argus.fact.added"], class: "", property: "", when: "", steps } })
   await post("/ui/automations/rules", { source })
   await post("/ui/automations/rules/looked-at/publish", { now: true })
   const author = { kind: "AUTHOR_KIND_HUMAN", id: "George" }, set = await post(TESTS + "PutDataset", { name: "Looked at", author })
-  await post(TESTS + "PutQuestions", { datasetId: set.id, author, questions: [{ text: "Who founded nobody?", checks: { unknown: true } }] })
-  const run = await post(TESTS + "StartRun", { datasetId: set.id, namespace: "default", author })
+  await post(TESTS + "PutQuestions", { dataset_id: set.id, author, questions: [{ text: "Who founded nobody?", checks: { unknown: true } }] })
+  const run = await post(TESTS + "StartRun", { dataset_id: set.id, namespace: "default", author })
   const until = Date.now() + 60000
   while ((await post(TESTS + "GetRun", { id: run.id })).state !== "RUN_STATE_DONE" && Date.now() < until) await new Promise(r => setTimeout(r, 200))
   return { element, vocab, set, run }
@@ -153,7 +153,7 @@ async function onlyReads({ arrives, get, post, put, check }) {
   await lena.page.locator(".al-state").waitFor()
   for (const key of ["x", "n", "u", "a"]) await lena.page.keyboard.press(key)
   await lena.calm()
-  const now = (await get("/ui/align")).elements.find(e => e.id === made.element.id).slots[made.vocab]
+  const now = (await post("/argus.align.v1.AlignService/View", {})).elements.find(e => e.id === made.element.id).slots[made.vocab]
   await check("the keys of Standards decide nothing for a viewer", now.state === "accepted" && !await lena.page.locator(".toast").count())
   await lena.open("automations/looked-at")
   await check("a viewer reads the file of a rule", async () => /It changed/.test(await lena.page.locator(".au-src").innerText()))

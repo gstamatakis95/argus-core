@@ -70,7 +70,7 @@ async function main() {
   check("the token is on the clipboard", (await page.evaluate(() => navigator.clipboard.readText())) === secret)
   const asSam = await fetch(base + "/ui/team/me", { headers: { authorization: `Bearer ${secret}` } }).then(r => r.json())
   check("the token says who they are", asSam.name === "Sam Okafor" && asSam.role === "Viewer" && !asSam.can.steward, JSON.stringify(asSam).slice(0, 200))
-  check("a viewer cannot give roles", (await call("SetMemberRole", { tenant: "default", userId: sam.user.id, role: "admin" }, "", secret)).status === 403)
+  check("a viewer cannot give roles", (await call("SetMemberRole", { tenant: "default", user_id: sam.user.id, role: "admin" }, "", secret)).status === 403)
 
   await more("Sam Okafor", "Give a role on a namespace")
   await page.selectOption(".modal select[aria-label=Role]", { label: "Reviewer" })
@@ -114,7 +114,7 @@ async function main() {
   await page.click(".modal .btn.primary")
   await settle()
   const team = (await list("ListTeams", "teams"))[0]
-  check("a team with two members and a role", team.memberIds.length === 2 && (await list("ListGrants", "grants")).some(g => g.subject.id === team.id && g.role === "reviewer"))
+  check("a team with two members and a role", team.member_ids.length === 2 && (await list("ListGrants", "grants")).some(g => g.subject.id === team.id && g.role === "reviewer"))
   await snap("06-teams")
 
   // ---- a role of one's own ----

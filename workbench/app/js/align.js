@@ -2,9 +2,12 @@
 // The matcher proposes, a person decides, edits our side in place and takes over what the standard has and we lack.
 // The export drawer shows exactly what leaves the building.
 // Keyboard: J/K walk the list, left/right switch vocabulary, A accept, X reject, N no equivalent, U undo.
-import { named, html, useState, useEffect, useRef, useMemo, api, act, reviewer, useData, Loading, Menu, download, toast, href, go, plural, when, timeView, Editable, Aliases, ClassSelect, StatusPicker, Lock, Empty, Skeleton, useLast, baseHeaders, Drawer, can } from "./ui.js"
+import { named, html, useState, useEffect, useRef, useMemo, api, act, reviewer, useData, Loading, Menu, download, toast, href, go, plural, when, timeView, Editable, Aliases, ClassSelect, StatusPicker, Lock, Empty, Skeleton, useLast, exported, Drawer, can } from "./ui.js"
 import { KeysButton, PageHead, useKeys } from "./parts.js"
 import { ops, DATATYPES } from "./ontology.js"
+import { service } from "./service.js"
+
+const call = service("argus.align.v1.AlignService", { past: true })
 
 const REL = {
   exactMatch: { sym: "=", verb: "is the same as", short: "Same", help: "Exported as an equivalence a reasoner can use." },
@@ -24,7 +27,7 @@ const ORDER = ["accepted", "suggested", "weak", "no_match", "none"]
 const pct = v => `${Math.round(v * 100)}%`
 const termCache = new Map()
 const loadTerm = id => {
-  if (!termCache.has(id)) termCache.set(id, api("/ui/align/term", { params: { id } }).catch(e => {
+  if (!termCache.has(id)) termCache.set(id, call("GetTerm", { id }).catch(e => {
     termCache.delete(id)
     throw e
   }))
@@ -59,7 +62,7 @@ function Chip({ slot }) {
 function Coverage({ data, onFilter }) {
   const total = data.elements.length
   return html`<div class="al-cov">${data.vocabularies.map(v => {
-    const c = data.counts[v.id] || {}
+    const c = data.counts[v.id]?.states || {}
     return html`<section class="card" key=${v.id} aria-label="Coverage of ${v.name}">
       <header><b>${v.name}</b><span class="dim small num">${(v.classes + v.properties).toLocaleString()} terms · ${v.license}</span><a href=${v.homepage} target="_blank" rel="noopener">${v.homepage.replace(/^https?:\/\//, "").replace(/\/$/, "")} ↗</a></header>
       <div class="al-bar" role="img" aria-label=${ORDER.map(s => `${c[s] || 0} ${STATE[s][0].toLowerCase()}`).join(", ")}>
@@ -164,7 +167,7 @@ function Note({ value, onSave }) {
 
 // The properties and kinds that the matched standard class has, to tick and take over.
 function Offers({ el, vocab, vocName, graph }) {
-  const state = useData(() => api("/ui/align/offers", { params: { id: el.id, vocab } }), [])
+  const state = useData(() => call("Offers", { id: el.id, vocab }), [])
   const [tab, setTab] = useState("properties"), [q, setQ] = useState(""), [all, setAll] = useState(false), [picked, setPicked] = useState({}), [done, setDone] = useState(null), [busy, setBusy] = useState(false)
   if (!state.data || !state.data.term) return null
   const lists = state.data, t = q.trim().toLowerCase(), names = Object.keys(picked)
@@ -175,7 +178,7 @@ function Offers({ el, vocab, vocName, graph }) {
   const change = (o, v) => setPicked(p => ({ ...p, [o.id]: { ...p[o.id], ...v } }))
   const take = () => {
     setBusy(true)
-    return act(() => api("/ui/align/take", { method: "POST", body: { id: el.id, vocab, reviewer: reviewer(), terms: names.map(term => ({ term, ...picked[term] })) } }), r => {
+    return act(() => call("Take", { id: el.id, vocab, reviewer: reviewer(), terms: names.map(term => ({ term, ...picked[term] })) }), r => {
       const said = [r.added.length && `Added ${r.added.length}`, r.matched.length && `matched ${r.matched.length} you had`].filter(Boolean).join(", ")
       return said ? said[0].toUpperCase() + said.slice(1) : "Nothing was added"
     }).then(r => {
@@ -221,9 +224,9 @@ const SAID = {
 
 // Every decision on this match, each earlier term one click away.
 function Past({ el, vocab, now, decide }) {
-  const state = useData(() => api("/ui/align/history", { params: { id: el.id, vocab } }), [])
-  if (!state.data || !state.data.length) return null
-  return html`<section class="al-sec"><h3>History of this match</h3><div class="feed">${state.data.slice(0, 20).map(e => html`<div><time>${when(e.at)}</time><span>${SAID[e.action](e)}${e.by && html` <span class="faint">by ${named(e.by)}</span>`}
+  const state = useData(() => call("History", { id: el.id, vocab }), [])
+  if (!state.data?.events.length) return null
+  return html`<section class="al-sec"><h3>History of this match</h3><div class="feed">${state.data.events.slice(0, 20).map(e => html`<div><time>${when(e.at)}</time><span>${SAID[e.action](e)}${e.by && html` <span class="faint">by ${named(e.by)}</span>`}
     ${e.note && e.action !== "taken_back" && html`<small class="al-said">${e.note}</small>`}
     ${e.action === "accepted" && e.term !== now && mayEdit() && html` <button class="btn sm quiet" onClick=${() => decide(el, vocab, "accept", e.term, e.relation, e.note)}>Use it again</button>`}</span></div>`)}</div></section>`
 }
@@ -241,7 +244,7 @@ function Finder({ el, vocab, vocabName, onPick }) {
     clearTimeout(timer.current)
     last()
     if (!v.trim()) return setRows(null)
-    timer.current = setTimeout(() => last(api("/ui/align/terms", { params: { q: v, kind: el.kind, vocab } }), setRows), 160)
+    timer.current = setTimeout(() => last(call("SearchTerms", { q: v, kind: el.kind, vocab }), r => setRows(r.terms)), 160)
   }
   return html`<div class="al-find"><input class="field" value=${q} placeholder="Search ${vocabName} for another ${el.kind}" aria-label="Search ${vocabName}" onInput=${e => type(e.target.value)}/>
     ${rows && html`<div class="al-cands mt1">${rows.length ? rows.map(t => html`<button class="al-cand" key=${t.id} onClick=${() => {
@@ -261,7 +264,7 @@ function Detail({ data, graph, el, vocab, setVocab, count, byId, decide, pick, s
   const isRejected = shown && slot.rejected.some(r => r.term === shown.term)
   const others = [...(slot.accepted && (!shown || shown.term !== slot.accepted.term) ? [slot.accepted] : []), ...(slot.suggestion ? [slot.suggestion] : []), ...slot.alternatives]
     .filter(c => !shown || c.term !== shown.term)
-  const note = (term, text) => act(() => api("/ui/align/decide", { method: "POST", body: { id: el.id, vocab, action: "note", term, note: text, reviewer: reviewer() } }), text ? "Saved the note" : "Removed the note")
+  const note = (term, text) => act(() => call("Decide", { id: el.id, vocab, action: "note", term, note: text, reviewer: reviewer() }), text ? "Saved the note" : "Removed the note")
   const may = mayDecide(), stateOfShown = isAccepted ? "accepted" : isRejected ? "rejected" : pick ? "picked" : slot.state
   return html`<aside class="al-detail" aria-label="Mapping of ${el.label}">
     <div class="al-tabs" role="tablist">${data.vocabularies.map(v => html`<button role="tab" aria-selected=${v.id === vocab} onClick=${() => setVocab(v.id)}>
@@ -338,15 +341,14 @@ function ExportDrawer({ onClose, accepted }) {
     let live = true
     setText(null)
     setErr("")
-    fetch("/ui/align/export?" + new URLSearchParams({ ...params, preview: "1" }), { headers: baseHeaders() })
-      .then(r => r.ok ? r.text() : Promise.reject(new Error(`The preview failed (${r.status})`))).then(t => live && setText(t), e => live && setErr(e.message))
+    exported("/ontology/export", params).then(r => r.text()).then(t => live && setText(t), e => live && setErr(e.message))
     return () => { live = false }
   }, [fmt, all])
   const lines = text ? text.split("\n").length : 0, big = text && text.length > 220000
   const body = useMemo(() => text == null ? null : mark(big ? text.slice(0, 220000) : text, fmt), [text, fmt])
   const usesMappings = fmt !== "shacl"
   return html`<div class="al-export"><${Drawer} label="Export" onClose=${onClose}>
-      <header><h2 class="grow">Export</h2><button class="btn primary" onClick=${() => download("/ui/align/export", params)}>Download</button>
+      <header><h2 class="grow">Export</h2><button class="btn primary" onClick=${() => download("/ontology/export", params)}>Download</button>
         <button class="btn" onClick=${() => text && navigator.clipboard.writeText(text).then(() => toast("Copied"), () => toast("The browser refused to copy", true))}>Copy</button>
         <button class="btn quiet" onClick=${onClose} aria-label="Close">Close</button></header>
       <div class="body"><div class="cols">
@@ -362,7 +364,7 @@ function ExportDrawer({ onClose, accepted }) {
 }
 
 export function StandardsView({ id, query, graph }) {
-  const state = useData(() => api("/ui/align"), [])
+  const state = useData(() => call("View"), [])
   const [text, setText] = useState(""), [pick, setPick] = useState(null), [rel, setRel] = useState(null), [exporting, setExporting] = useState(false), [busy, setBusy] = useState(false)
   const show = query.show || "all", kind = query.kind || "", only = query.only || ""
   const data = state.data, may = mayDecide()
@@ -420,7 +422,7 @@ export function StandardsView({ id, query, graph }) {
     const said = { accept: `Mapped ${e.label}`, reject: "Rejected. The next candidate moves up", no_match: `${e.label} has no equivalent there`, reset: term ? "Put back among the candidates" : "Undone" }[action]
     const had = e.slots[v].accepted
     const advance = (action === "accept" && !(had && had.term === term)) || action === "no_match" ? nextOpen(e.id, v) : null
-    return act(() => api("/ui/align/decide", { method: "POST", body: { id: e.id, vocab: v, action, term, relation, note, reviewer: reviewer() } }), said)
+    return act(() => call("Decide", { id: e.id, vocab: v, action, term, relation, note, reviewer: reviewer() }), said)
       .then(r => {
         if (r) {
           setPick(null)
@@ -430,9 +432,9 @@ export function StandardsView({ id, query, graph }) {
   }
   const refresh = () => {
     setBusy(true)
-    return act(() => api("/ui/align/refresh", { method: "POST", body: { reviewer: reviewer() } }), r => `Matched again: ${plural(r.suggestions, "candidate")}`).then(() => setBusy(false))
+    return act(() => call("Refresh", { reviewer: reviewer() }), r => `Matched again: ${plural(r.state.suggestions, "candidate")}`).then(() => setBusy(false))
   }
-  const bulk = t => act(() => api("/ui/align/bulk", { method: "POST", body: { min_confidence: t, reviewer: reviewer() } }), r => `Accepted ${plural(r.accepted, "mapping")}`)
+  const bulk = t => act(() => call("BulkAccept", { min_confidence: t, reviewer: reviewer() }), r => `Accepted ${plural(r.accepted, "mapping")}`)
 
   const slot = el && el.slots[vocab]
   const move = d => {

@@ -28,10 +28,18 @@ func signed(p Principal, msg any) {
 	if f := fields.ByName(authorField); f != nil && authorOf(f) && !r.Has(f) {
 		r.Set(f, protoreflect.ValueOfMessage((&commonv1.Author{Kind: kindOf(p)}).ProtoReflect()))
 	}
-	if f := fields.ByName(reviewerField); f != nil && f.Kind() == protoreflect.StringKind && !f.IsList() {
-		r.Set(f, protoreflect.ValueOfString(p.Subject))
-	}
+	ActFor(m, p.Subject, true)
 	rename(r, p)
+}
+
+// ActFor writes a name into the reviewer of a message, when it has one. One that names somebody already keeps them,
+// unless the name is sure.
+func ActFor(m proto.Message, name string, sure bool) {
+	r := m.ProtoReflect()
+	f := r.Descriptor().Fields().ByName(reviewerField)
+	if f != nil && f.Kind() == protoreflect.StringKind && !f.IsList() && (sure || !r.Has(f)) {
+		r.Set(f, protoreflect.ValueOfString(name))
+	}
 }
 
 // kindOf is the kind of author that a caller is.

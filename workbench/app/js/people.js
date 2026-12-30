@@ -18,8 +18,8 @@ export async function load(tenant) {
   const here = (me.workspaces || []).find(w => w.id === tenant) || {}
   const busy = Object.fromEntries(work.map(w => [w.id, w]))
   const people = (members.members || []).map(m => ({ id: m.user.id, name: m.handle || m.user.name || m.user.email || "Owner", email: m.user.email,
-    agent: m.user.kind === "agent", username: m.username, role: m.role, by: m.invitedBy, work: busy[m.user.id] || { owns: [] } })).sort(byName)
-  return { tenant, me, people, here, mine: new Set(here.myActions || []), teams: (teams.teams || []).map(t => ({ ...t, memberIds: t.memberIds || [] })).sort(byName),
+    agent: m.user.kind === "agent", username: m.username, role: m.role, by: m.invited_by, work: busy[m.user.id] || { owns: [] } })).sort(byName)
+  return { tenant, me, people, here, mine: new Set(here.my_actions || []), teams: (teams.teams || []).map(t => ({ ...t, member_ids: t.member_ids || [] })).sort(byName),
     roles: roles.roles || [], actions: roles.actions || [], grants: (grants.grants || []).filter(g => g.namespace), spaces: (spaces.namespaces || []).map(n => n.name) }
 }
 
@@ -69,7 +69,7 @@ function AddPerson({ d, onClose, onToken }) {
   const short = username === null ? name.trim().split(/\s+/)[0].normalize("NFD").toLowerCase().replace(/[^a-z0-9._-]/g, "") : username   // the first name, until somebody types another
   const save = async e => {
     e.preventDefault()
-    const body = { tenant: d.tenant, name: name.trim(), role, ...(d.me.passwords ? { username: short, password } : { tokenExpiresInDays: Number(days) }) }
+    const body = { tenant: d.tenant, name: name.trim(), role, ...(d.me.passwords ? { username: short, password } : { token_expires_in_days: Number(days) }) }
     if (email.trim()) body.email = email.trim()
     if (role === "member" && here) body.grants = [{ namespace: space, role: here }]
     const r = await act(() => call("AddMember", body), `Added ${name.trim()}`)
@@ -110,11 +110,11 @@ function Secret({ token, onClose }) {
 }
 
 function Tokens({ d, who, onClose, onToken }) {
-  const state = useData(() => call("ListTokens", { tenant: d.tenant, userId: who.id }), [who.id])
+  const state = useData(() => call("ListTokens", { tenant: d.tenant, user_id: who.id }), [who.id])
   const [name, setName] = useState(""), [days, setDays] = useState("0")
   const make = async e => {
     e.preventDefault()
-    const r = await act(() => call("CreateToken", { tenant: d.tenant, userId: who.id, name: name.trim(), expiresInDays: Number(days) }))
+    const r = await act(() => call("CreateToken", { tenant: d.tenant, user_id: who.id, name: name.trim(), expires_in_days: Number(days) }))
     if (r) {
       onClose()
       onToken({ name: who.name, secret: r.secret })
@@ -124,7 +124,7 @@ function Tokens({ d, who, onClose, onToken }) {
     act(() => call("RevokeToken", { tenant: d.tenant, id: k.id }), "The token no longer works")
   return html`<${Modal} title=${`Access tokens of ${who.name}`} onClose=${onClose}>
     <${Loading} state=${state}>${({ tokens = [] }) => tokens.length ? html`<table class="list"><tbody>${tokens.map(k => html`<tr key=${k.id}><td><b>${k.name || "Unnamed"}</b>
-        <div class="faint small">Made ${when(k.createdAt)}${k.expiresAt ? `, ends ${when(k.expiresAt)}` : ""}. ${k.lastUsedAt ? `Last used ${when(k.lastUsedAt)}` : "Never used"}</div></td>
+        <div class="faint small">Made ${when(k.created_at)}${k.expires_at ? `, ends ${when(k.expires_at)}` : ""}. ${k.last_used_at ? `Last used ${when(k.last_used_at)}` : "Never used"}</div></td>
         <td class="r"><button class="btn sm quiet" onClick=${() => revoke(k)}>Revoke</button></td></tr>`)}</tbody></table>`
       : html`<p class="faint">No tokens.</p>`}<//>
     <form class="editor" onSubmit=${make}><div class="cols"><label>What it is for<input class="field" value=${name} placeholder="Laptop" onInput=${e => setName(e.target.value)}/></label>
@@ -133,8 +133,8 @@ function Tokens({ d, who, onClose, onToken }) {
 
 // What somebody may do on each namespace, and which role gives it to them.
 function Rights({ d, who, onClose }) {
-  const state = useData(() => call("Effective", { tenant: d.tenant, userId: who.id }), [who.id])
-  const source = cell => (cell.grantIds || []).map(id => (d.grants.find(g => g.id === id) || {})).map(g => g.id ? `${roleOf(d, g.role)} on ${g.namespace}` : "the whole workspace").join(", ")
+  const state = useData(() => call("Effective", { tenant: d.tenant, user_id: who.id }), [who.id])
+  const source = cell => (cell.grant_ids || []).map(id => (d.grants.find(g => g.id === id) || {})).map(g => g.id ? `${roleOf(d, g.role)} on ${g.namespace}` : "the whole workspace").join(", ")
   return html`<${Modal} title=${`What ${who.name} may do`} onClose=${onClose}>
     <${Loading} state=${state}>${({ cells = [] }) => {
       const yes = cells.filter(c => c.allowed), spaces = [...new Set(yes.map(c => c.namespace || ""))]
@@ -149,15 +149,15 @@ function People({ d, open }) {
   const [refused, setRefused] = useState(0)   // counts refusals, so that a select goes back to the role somebody has
   const edit = d.mine.has("members.manage")
   const worksFor = m => (d.people.find(p => p.id === m.by) || {}).name
-  const teamsOf = m => d.teams.filter(t => t.memberIds.includes(m.id))
+  const teamsOf = m => d.teams.filter(t => t.member_ids.includes(m.id))
   const remove = async m => await askFirst(`Take ${m.name} out of ${d.here.name || d.tenant}?`, "Their roles and tokens end now. What they did keeps their name.", `Take ${m.name} out`) &&
-    act(() => call("RemoveMember", { tenant: d.tenant, userId: m.id }), `${m.name} is out`)
+    act(() => call("RemoveMember", { tenant: d.tenant, user_id: m.id }), `${m.name} is out`)
   return html`<div class="panel"><table class="list" data-testid="people"><thead><tr><th>Name</th><th>Role in the workspace</th><th>On single namespaces</th><th>Teams</th><th>Looks after</th><th>Last here</th><th></th></tr></thead><tbody>
     ${d.people.map(m => html`<tr key=${m.id}><td><span class="person"><${Avatar} name=${m.name} size=${24}/><b>${m.name}</b>${m.agent && html`<span class="tag">agent</span>`}</span>
         ${m.agent && worksFor(m) && html`<div class="faint small inset">for ${worksFor(m)}</div>`}
         ${(m.username || m.email) && html`<div class="faint small inset">${[m.username, m.email].filter(Boolean).join(", ")}</div>`}</td>
-      <td>${edit && (m.role !== "owner" || d.here.myRole === "owner") ? html`<${RoleSelect} key=${m.role + refused} d=${d} value=${m.role} label=${`Role of ${m.name}`} agent=${m.agent} onChange=${role =>
-          act(() => call("SetMemberRole", { tenant: d.tenant, userId: m.id, role }), `${m.name} is now ${roleOf(d, role)}`).then(r => r || setRefused(refused + 1))}/>` : roleOf(d, m.role)}</td>
+      <td>${edit && (m.role !== "owner" || d.here.my_role === "owner") ? html`<${RoleSelect} key=${m.role + refused} d=${d} value=${m.role} label=${`Role of ${m.name}`} agent=${m.agent} onChange=${role =>
+          act(() => call("SetMemberRole", { tenant: d.tenant, user_id: m.id, role }), `${m.name} is now ${roleOf(d, role)}`).then(r => r || setRefused(refused + 1))}/>` : roleOf(d, m.role)}</td>
       <td><${Grants} d=${d} kind="user" id=${m.id} name=${m.name} edit=${edit}/></td>
       <td>${teamsOf(m).map(t => html`<span class="tag class">${t.name}</span>`)}${!teamsOf(m).length && html`<span class="faint">none</span>`}</td>
       <td><span class="row g1">${m.work.owns.map(c => html`<a class="tag class" href=${href("ontology", c.id)}>${c.label}</a>`)}${!m.work.owns.length && !m.work.assigned && html`<span class="faint">nothing</span>`}</span>
@@ -174,15 +174,15 @@ function People({ d, open }) {
 
 function TeamDialog({ d, team, onClose }) {
   const [name, setName] = useState(team.name || ""), [text, setText] = useState(team.description || ""), [group, setGroup] = useState(team.group || "")
-  const [ids, setIds] = useState(team.memberIds || [])
+  const [ids, setIds] = useState(team.member_ids || [])
   const flip = id => setIds(ids.includes(id) ? ids.filter(x => x !== id) : [...ids, id])
   const save = async e => {
     e.preventDefault()
     const body = { tenant: d.tenant, name: name.trim(), description: text.trim(), group: group.trim() }
     const done = await act(async () => {
-      if (!team.id) return call("CreateTeam", { ...body, memberIds: ids })
+      if (!team.id) return call("CreateTeam", { ...body, member_ids: ids })
       const t = await call("UpdateTeam", { ...body, id: team.id })
-      const add = ids.filter(x => !team.memberIds.includes(x)), remove = team.memberIds.filter(x => !ids.includes(x))
+      const add = ids.filter(x => !team.member_ids.includes(x)), remove = team.member_ids.filter(x => !ids.includes(x))
       return add.length || remove.length ? call("SetTeamMembers", { tenant: d.tenant, id: team.id, add, remove }) : t
     }, `Saved ${name.trim()}`)
     if (done) onClose()
@@ -198,7 +198,7 @@ function TeamDialog({ d, team, onClose }) {
 
 function Teams({ d, open }) {
   const edit = d.mine.has("members.manage")
-  const names = t => t.memberIds.map(id => (d.people.find(m => m.id === id) || {}).name).filter(Boolean)
+  const names = t => t.member_ids.map(id => (d.people.find(m => m.id === id) || {}).name).filter(Boolean)
   if (!d.teams.length) return html`<${Empty} title="No teams yet">A team gives several people and agents the same roles.<//>`
   return html`<div class="panel"><table class="list" data-testid="teams"><thead><tr><th>Team</th><th>Members</th><th>Roles</th><th></th></tr></thead><tbody>
     ${d.teams.map(t => html`<tr key=${t.id}><td><b>${t.name}</b>${t.description && html`<div class="faint small">${t.description}</div>`}${t.group && html`<div class="faint small">Follows ${t.group}</div>`}</td>
@@ -240,7 +240,7 @@ function InviteDialog({ d, onClose }) {
   const [email, setEmail] = useState(""), [role, setRole] = useState("viewer"), [ids, setIds] = useState([]), [message, setMessage] = useState("")
   const save = async e => {
     e.preventDefault()
-    if (await act(() => call("CreateInvite", { tenant: d.tenant, email: email.trim(), role, teamIds: ids, message: message.trim() }), `Invited ${email.trim()}`)) onClose()
+    if (await act(() => call("CreateInvite", { tenant: d.tenant, email: email.trim(), role, team_ids: ids, message: message.trim() }), `Invited ${email.trim()}`)) onClose()
   }
   return html`<${Modal} title="Invite somebody" onClose=${onClose}><form onSubmit=${save}>
     <div class="editor m0"><label>The e-mail they sign in with<input class="field" type="email" required ref=${af} value=${email} onInput=${e => setEmail(e.target.value)}/></label>
@@ -253,7 +253,7 @@ function InviteDialog({ d, onClose }) {
 }
 
 const STATE = { INVITE_STATE_PENDING: "Waiting", INVITE_STATE_ACCEPTED: "Accepted", INVITE_STATE_REJECTED: "Declined", INVITE_STATE_REVOKED: "Withdrawn", INVITE_STATE_EXPIRED: "Expired" }
-const gives = (i, d) => [i.roleName || roleOf(d, i.role), ...(i.teamNames || [])].join(", ")
+const gives = (i, d) => [i.role_name || roleOf(d, i.role), ...(i.team_names || [])].join(", ")
 
 function Invites({ d }) {
   const edit = d.mine.has("members.manage")
@@ -261,11 +261,11 @@ function Invites({ d }) {
   const sent = useData(() => edit ? call("ListSentInvites", { tenant: d.tenant }) : Promise.resolve({}), [d.tenant, edit])
   const waiting = (mine.data && mine.data.invites) || [], list = (sent.data && sent.data.invites) || []
   const answer = (i, name, done) => act(() => call(name, { tenant: i.tenant, id: i.id }), done)
-  return html`<div>${waiting.length > 0 && html`<h3 class="mb2">For you</h3><div class="panel mb4"><table class="list"><tbody>${waiting.map(i => html`<tr key=${i.id}><td><b>${i.workspaceName}</b>
-        <div class="faint small">${gives(i, d)}${i.message ? `. “${i.message}”` : ""}</div></td><td class="r"><button class="btn sm primary" onClick=${() => answer(i, "AcceptInvite", `You are in ${i.workspaceName}`)}>Accept</button>
+  return html`<div>${waiting.length > 0 && html`<h3 class="mb2">For you</h3><div class="panel mb4"><table class="list"><tbody>${waiting.map(i => html`<tr key=${i.id}><td><b>${i.workspace_name}</b>
+        <div class="faint small">${gives(i, d)}${i.message ? `. “${i.message}”` : ""}</div></td><td class="r"><button class="btn sm primary" onClick=${() => answer(i, "AcceptInvite", `You are in ${i.workspace_name}`)}>Accept</button>
         <button class="btn sm quiet" onClick=${() => answer(i, "RejectInvite", "Declined")}>Decline</button></td></tr>`)}</tbody></table></div>`}
     ${list.length ? html`<div class="panel"><table class="list" data-testid="invites"><thead><tr><th>E-mail</th><th>Gives</th><th>State</th><th>Sent</th><th></th></tr></thead><tbody>
-      ${list.map(i => html`<tr key=${i.id}><td><b>${i.email}</b></td><td>${gives(i, d)}</td><td>${STATE[i.state] || ""}</td><td class="dim small">${when(i.createdAt)}</td>
+      ${list.map(i => html`<tr key=${i.id}><td><b>${i.email}</b></td><td>${gives(i, d)}</td><td>${STATE[i.state] || ""}</td><td class="dim small">${when(i.created_at)}</td>
         <td class="r">${i.state === "INVITE_STATE_PENDING" && html`<button class="btn sm quiet" onClick=${() => answer(i, "RevokeInvite", "Withdrawn")}>Withdraw</button>`}</td></tr>`)}</tbody></table></div>`
       : !waiting.length && html`<${Empty} title="No invites">${d.me.invites ? "Invite somebody by the e-mail they sign in with." : "Invites are for people who sign in with a provider, and none is set up here. Add people under People instead."}<//>`}</div>`
 }
@@ -273,13 +273,13 @@ function Invites({ d }) {
 function Log({ d }) {
   const [before, setBefore] = useState([])
   const at = before[before.length - 1]
-  const state = useData(() => call("ListAudit", { tenant: d.tenant, limit: 50, ...(at ? { beforeId: at } : {}) }), [d.tenant, at])
+  const state = useData(() => call("ListAudit", { tenant: d.tenant, limit: 50, ...(at ? { before_id: at } : {}) }), [d.tenant, at])
   if (!d.mine.has("audit.read")) return html`<${Empty} title="The access log is for admins">It says who gave whom which role, and when.<//>`
-  return html`<${Loading} state=${state}>${({ events = [], nextBeforeId }) => html`<div>${events.length ? html`<div class="panel"><table class="list" data-testid="log"><thead><tr><th>When</th><th>Who</th><th>What</th></tr></thead><tbody>
+  return html`<${Loading} state=${state}>${({ events = [], next_before_id }) => html`<div>${events.length ? html`<div class="panel"><table class="list" data-testid="log"><thead><tr><th>When</th><th>Who</th><th>What</th></tr></thead><tbody>
       ${events.map(e => html`<tr key=${e.id}><td class="dim small nowrap">${when(e.at)}</td><td>${(d.people.find(m => m.id === (e.actor || {}).id) || {}).name || (e.actor || {}).name || "Argus"}</td><td>${e.summary}</td></tr>`)}</tbody></table></div>`
       : html`<${Empty} title="Nothing yet">Changes to people, teams, roles and invites show up here.<//>`}
     <div class="row mt2">${at && html`<button class="btn sm" onClick=${() => setBefore(before.slice(0, -1))}>Newer</button>`}
-      ${nextBeforeId && nextBeforeId !== "0" && html`<button class="btn sm" onClick=${() => setBefore([...before, nextBeforeId])}>Older</button>`}</div></div>`}<//>`
+      ${next_before_id && next_before_id !== "0" && html`<button class="btn sm" onClick=${() => setBefore([...before, next_before_id])}>Older</button>`}</div></div>`}<//>`
 }
 
 function NewWorkspace({ onClose }) {
@@ -303,9 +303,9 @@ function Workspaces({ d, open }) {
     const typed = await askText(`Erase ${w.name}?`, { text: "Everything in it goes, for good.", label: `Type ${w.id} to go on`, must: w.id, yes: "Erase the workspace" })
     if (typed) act(() => call("DeleteWorkspace", { tenant: w.id, confirm: typed }), `${w.name} is being erased`)
   }
-  const can = (w, a) => (w.myActions || []).includes(a)
+  const can = (w, a) => (w.my_actions || []).includes(a)
   return html`<div class="panel"><table class="list" data-testid="workspaces"><thead><tr><th>Workspace</th><th>Your role</th><th class="r">Members</th><th>State</th><th></th></tr></thead><tbody>
-    ${(d.me.workspaces || []).map(w => html`<tr key=${w.id}><td><b>${w.name}</b><div class="faint small">${w.id}</div></td><td>${roleOf(d, w.myRole)}</td><td class="r num">${w.memberCount || 0}</td>
+    ${(d.me.workspaces || []).map(w => html`<tr key=${w.id}><td><b>${w.name}</b><div class="faint small">${w.id}</div></td><td>${roleOf(d, w.my_role)}</td><td class="r num">${w.member_count || 0}</td>
       <td>${w.state === "paused" ? html`<span class="tag flag">Paused</span>` : w.state === "deleting" ? "Being erased" : "Active"}</td>
       <td class="r nowrap">${w.id === d.tenant ? html`<span class="faint">You are here</span>` : html`<button class="btn sm" onClick=${() => enter(w.id)}>Open</button>`}
         ${w.id === d.tenant && can(w, "settings.manage") && html` <button class="btn sm quiet" onClick=${() => open("limits", w)}>Model limits</button>`}
@@ -332,7 +332,7 @@ export function PeopleView() {
     : tab === "teams" && manage ? html`<button class="btn primary" onClick=${() => open("team", {})}>New team</button>`
     : tab === "roles" && d.mine.has("roles.manage") ? html`<button class="btn primary" onClick=${() => open("role", {})}>New role</button>`
     : tab === "invites" && manage && d.me.invites ? html`<button class="btn primary" onClick=${() => open("invite")}>Invite</button>`
-    : tab === "workspaces" && d.me.canCreateWorkspace ? html`<button class="btn primary" onClick=${() => open("workspace")}>New workspace</button>` : null
+    : tab === "workspaces" && d.me.can_create_workspace ? html`<button class="btn primary" onClick=${() => open("workspace")}>New workspace</button>` : null
   return html`<div>
     <${PageHead} title="People" lede=${LEDE[tab]}>${button}<//>
     <div class="toolbar"><div class="seg" role="group" aria-label="What to show">${TABS.map(([k, label]) => html`<button aria-pressed=${tab === k} onClick=${() => go("people", k === "people" ? null : k)}>${label}

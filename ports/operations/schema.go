@@ -241,21 +241,28 @@ func (o *Operation) fromContract() error {
 	fields := m.Input().Fields()
 	for i := range fields.Len() {
 		f := fields.Get(i)
-		p := inBody
-		if f.Message() != nil && !f.IsList() && !f.IsMap() {
-			switch f.Message().FullName() {
-			case scopeMessage:
-				continue
-			case authorMsgName:
-				p = authorMessage
-			}
+		if f.Message() != nil && f.Message().FullName() == scopeMessage {
+			continue
 		}
-		if err := in.add(f.JSONName(), p, fieldSchema(f, in.defs), false); err != nil {
+		if err := in.add(string(f.Name()), placeOf(f), fieldSchema(f, in.defs), false); err != nil {
 			return err
 		}
 	}
 	o.Input = in.schema()
 	return nil
+}
+
+// placeOf is where a field of a call goes. Who acts is not asked for, the server fills it in.
+func placeOf(f protoreflect.FieldDescriptor) place {
+	switch {
+	case f.IsList() || f.IsMap():
+		return inBody
+	case f.Message() != nil && f.Message().FullName() == authorMsgName:
+		return authorMessage
+	case f.Name() == "reviewer" && f.Kind() == protoreflect.StringKind:
+		return authorBody
+	}
+	return inBody
 }
 
 // fieldSchema is the schema of a field as protojson reads it.
@@ -313,7 +320,7 @@ func messageSchema(m protoreflect.MessageDescriptor, defs map[string]any) map[st
 		defs[name] = s
 		for i := range m.Fields().Len() {
 			f := m.Fields().Get(i)
-			props[f.JSONName()] = fieldSchema(f, defs)
+			props[string(f.Name())] = fieldSchema(f, defs)
 		}
 		if one := choices(m); one != "" {
 			s["description"] = one
@@ -332,7 +339,7 @@ func choices(m protoreflect.MessageDescriptor) string {
 		}
 		var names []string
 		for j := range one.Fields().Len() {
-			names = append(names, one.Fields().Get(j).JSONName())
+			names = append(names, string(one.Fields().Get(j).Name()))
 		}
 		out = append(out, "Set one of: "+strings.Join(names, ", ")+".")
 	}
