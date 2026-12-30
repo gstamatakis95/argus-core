@@ -8,11 +8,11 @@ It is in a call from March, on page 14 of a contract, in a ticket that nobody wi
 
 ## Why Argus
 
-**Drop in a file, get a graph.** [PDF, Word, slides, spreadsheets, calls, JSON](https://argus-docs.argus-wiki.workers.dev/docs/workbench/#adding-files): drag them onto the window and watch the facts appear. Bring [a hundred thousand entries](https://argus-docs.argus-wiki.workers.dev/docs/entries/) with one command, or let Argus [listen to Kafka](https://argus-docs.argus-wiki.workers.dev/docs/streams/).
+**Drop in a file, get a graph.** [PDF, Word, slides, spreadsheets, calls, JSON](https://argus-docs.argus-wiki.workers.dev/docs/workbench/#adding-files): drag them onto the window and watch the facts appear. Bring [a hundred thousand entries](docs/pages/entries.html) with one command, or let Argus [listen to Kafka](docs/pages/streams.html).
 
-**The ontology builds itself.** Argus works out [the kinds of things you talk about](https://argus-docs.argus-wiki.workers.dev/docs/ontology/) and how they connect, from your own texts. Already have one? Start with it.
+**The ontology builds itself.** Argus works out [the kinds of things you talk about](docs/pages/ontology.html) and how they connect, from your own texts. Already have one? Start with it.
 
-**Facts with receipts.** Whatever Argus reads keeps [the exact words, who said them, and where](https://argus-docs.argus-wiki.workers.dev/docs/entities-and-facts/). One click opens the source at that sentence.
+**Facts with receipts.** Whatever Argus reads keeps [the exact words, who said them, and where](docs/pages/entities-and-facts.html). One click opens the source at that sentence.
 
 **Ask, and get an answer you can check.** [Ask](https://argus-docs.argus-wiki.workers.dev/docs/ask-and-search/) replies in plain words and cites each sentence. When it does not know, it says so.
 
@@ -20,19 +20,21 @@ It is in a call from March, on page 14 of a contract, in a ticket that nobody wi
 
 **Correct it once.** Results are usable straight away, and people fix them when they have time. [Your correction](https://argus-docs.argus-wiki.workers.dev/docs/review/) is locked against the agents and teaches them. The review queue shows first what your verdict helps most.
 
-**Pages that write themselves.** Describe [a live document](https://argus-docs.argus-wiki.workers.dev/docs/live-documents/) once, such as "all open risks by customer". Argus writes it with sources and keeps it current.
+**Pages that write themselves.** Describe [a live document](docs/pages/live-documents.html) once, such as "all open risks by customer". Argus writes it with sources and keeps it current.
 
-**Order in a large pile.** [Clusters](https://argus-docs.argus-wiki.workers.dev/docs/clusters/) show what up to a million documents and more are about. [Taxonomies](https://argus-docs.argus-wiki.workers.dev/docs/taxonomies/) file each document under subjects that you own. [Records](https://argus-docs.argus-wiki.workers.dev/docs/records/) filter JSON of any shape by any field.
+**Order in a large pile.** [Clusters](docs/pages/clusters.html) show what up to a million documents and more are about. [Taxonomies](docs/pages/taxonomies.html) file each document under subjects that you own. [Records](docs/pages/records.html) filter JSON of any shape by any field.
 
 **Know what nobody wrote down.** [The reasoner](https://argus-docs.argus-wiki.workers.dev/docs/reasoner/) works out what follows from the facts, and proves it step by step.
 
 **Hear about it first.** [Alerts](https://argus-docs.argus-wiki.workers.dev/docs/review/#alerts) tell you when something you watch changes or is contradicted. [Automations](https://argus-docs.argus-wiki.workers.dev/docs/automations/) act on it.
 
-**Give your agents a memory they can trust.** Whatever a person can do, [an agent can do over MCP](https://argus-docs.argus-wiki.workers.dev/docs/agents/), as far as its role allows, and it never overrides [what a person confirmed](https://argus-docs.argus-wiki.workers.dev/docs/agents/#whose-work-it-is). The screen **Connect an agent** gives you the lines to paste into Claude, Cursor or Codex.
+**Give your agents a memory they can trust.** Whatever a person can do, [an agent can do over MCP](docs/pages/agents.html), as far as its role allows, and it never overrides [what a person confirmed](docs/pages/agents.html#whose-work-it-is). The screen **Connect an agent** gives you the lines to paste into Claude, Cursor or Codex.
 
-**Yours to run, and yours to take away.** One program on your own machine, with any model or [with none at all](https://argus-docs.argus-wiki.workers.dev/docs/without-a-model/). [Export everything](https://argus-docs.argus-wiki.workers.dev/docs/query-and-export/) as OWL, SHACL, JSON-LD or CSV, its history included. Apache 2.0.
+**Yours to run, and yours to take away.** One program on your own machine, with any model or [with none at all](https://argus-docs.argus-wiki.workers.dev/docs/without-a-model/). [Export everything](docs/pages/query-and-export.html) as OWL, SHACL, JSON-LD or CSV, its history included. Apache 2.0.
 
-There is more: [every feature on one page](https://argus-docs.argus-wiki.workers.dev/docs/features/).
+There is more: [every feature on one page](docs/pages/features.html).
+
+GitHub shows the links into `docs/pages` as source. The program has the same guides as pages, at [http://localhost:8080/docs/](http://localhost:8080/docs/) once it [runs](#try-it-in-two-minutes).
 
 <table>
 <tr>
@@ -65,7 +67,7 @@ git clone https://github.com/gstamatakis95/argus-knowledge-base && cd argus-know
 docker compose up -d            # Postgres, OpenSearch, then the sample data: http://localhost:8080 after a minute
 ```
 
-Sign in as `admin` with the password `admin`. It is fine while only your machine can reach Argus. [Change it](https://argus-docs.argus-wiki.workers.dev/docs/people-and-access/#sign-in) before anybody else can.
+Sign in as `admin` with the password `admin`. It is fine while only your machine can reach Argus. [Change it](docs/pages/people-and-access.html#sign-in) before anybody else can.
 
 With Go 1.26.12 or newer you need nothing else. This keeps everything in memory, until you stop it:
 
@@ -114,14 +116,14 @@ Each of these is a small Go interface in [`ports/`](ports), handed over when Arg
 | Search index | in memory, or OpenSearch with `Config.SearchURL` | `Options.Index` |
 | [Reranker](https://argus-docs.argus-wiki.workers.dev/docs/ask-and-search/) | several, most without a model | `Options.Reranker`, with `search.reranker: service` |
 | [Document store](https://argus-docs.argus-wiki.workers.dev/docs/layers/) | Postgres | `Options.Documents` |
-| [Queues to listen to](https://argus-docs.argus-wiki.workers.dev/docs/streams/) | Kafka | `Options.Streams` |
+| [Queues to listen to](docs/pages/streams.html) | Kafka | `Options.Streams` |
 | Files that were dropped | a folder | `Options.Blobs` |
-| [Sign-in](https://argus-docs.argus-wiki.workers.dev/docs/identity-providers/) | username and password in `argus serve`, plug-ins | `Options.Providers` |
+| [Sign-in](docs/pages/identity-providers.html) | username and password in `argus serve`, plug-ins | `Options.Providers` |
 | Who may do what | roles and teams | `Options.Engine` |
 | Secrets of connected apps | encrypted in the database | `Options.Secrets` |
 | Your own routes, and what agents can do with them | the REST API and MCP | `Options.Wrap`, `Options.Operations` |
 | The workbench page and the guides | both built in | `Options.Static`, `Options.Head`, `Options.Guides` |
-| [Telemetry](https://argus-docs.argus-wiki.workers.dev/docs/telemetry/#your-own-sink) | the log, or OpenTelemetry | `telemetry.Use` |
+| [Telemetry](docs/pages/telemetry.html#your-own-sink) | the log, or OpenTelemetry | `telemetry.Use` |
 
 Model providers and sign-in can also be plug-ins [in any language](examples/llm-plugin/README.md), which run as a process of their own.
 
@@ -135,7 +137,7 @@ These need no code. They stand in [`argus.yaml`](https://argus-docs.argus-wiki.w
 | Which provider serves it | first your own server, then Anthropic when it fails | the provider, yes. The order to try them in, no |
 | [Cost](https://argus-docs.argus-wiki.workers.dev/docs/llm-gateway/#keeping-the-cost-down) | a budget per run, requests and tokens per minute, prices | the budget, yes. Limits per namespace |
 | [Algorithms](https://argus-docs.argus-wiki.workers.dev/docs/algorithms/) | how entities are joined, from which score, or how results are ranked | yes |
-| [Guidance](https://argus-docs.argus-wiki.workers.dev/docs/guidance/) | "Always note prices and deadlines." | yes. For one request, on how answers read |
+| [Guidance](docs/pages/guidance.html) | "Always note prices and deadlines." | yes. For one request, on how answers read |
 | [Prompts](https://argus-docs.argus-wiki.workers.dev/docs/llm-gateway/#reading-and-changing-the-prompts) | your own version of any prompt file | no |
 | [Review](https://argus-docs.argus-wiki.workers.dev/docs/review/) | whether changes wait for a person, and from which confidence they do not | yes |
 | Models at all | [off for one step, or for everything](https://argus-docs.argus-wiki.workers.dev/docs/without-a-model/) | yes |
@@ -165,7 +167,7 @@ See [architecture](https://argus-docs.argus-wiki.workers.dev/docs/architecture/)
 | | |
 | --- | --- |
 | [How it works](https://argus-docs.argus-wiki.workers.dev/docs/how-it-works/) | From a sentence to a fact, in pictures |
-| [Every feature](https://argus-docs.argus-wiki.workers.dev/docs/features/) | All that Argus can do, and the guide for each |
+| [Every feature](docs/pages/features.html) | All that Argus can do, and the guide for each |
 | [Usage](https://argus-docs.argus-wiki.workers.dev/docs/usage/) | Commands, the API, running with a model |
 | [All docs](https://argus-docs.argus-wiki.workers.dev/docs/) | Time, review, search, the reasoner, architecture and more |
 | [CHANGELOG.md](CHANGELOG.md) | What each version brings |
