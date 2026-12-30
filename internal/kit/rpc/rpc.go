@@ -215,7 +215,7 @@ func (i *Interceptor) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {
 		if err == nil {
 			resp, err = handler(ctx, req)
 		}
-		err = Coded(err)
+		err = told(ctx, req.Spec().Procedure, err)
 		measure(req.Spec().Procedure, start, err)
 		return resp, err
 	}
@@ -247,7 +247,7 @@ func (i *Interceptor) WrapStreamingHandler(next connect.StreamingHandlerFunc) co
 				return err
 			}})
 		}
-		err = Coded(err)
+		err = told(ctx, conn.Spec().Procedure, err)
 		measure(conn.Spec().Procedure, start, err)
 		return err
 	}
@@ -341,6 +341,26 @@ var codes = map[error]connect.Code{fault.ErrNotFound: connect.CodeNotFound,
 	fault.ErrInvalid: connect.CodeInvalidArgument, fault.ErrForbidden: connect.CodePermissionDenied,
 	fault.ErrConflict: connect.CodeFailedPrecondition, fault.ErrTooLarge: connect.CodeResourceExhausted,
 	fault.ErrUnavailable: connect.CodeUnavailable}
+
+// errHidden is all that a caller reads of an error nobody foresaw. The log has the error.
+var errHidden = errors.New("something went wrong on the server")
+
+// told is the error that a caller reads: a refusal with its code, and nothing of an error that nobody foresaw, which
+// may quote the database.
+func told(ctx context.Context, procedure string, err error) error {
+	err = Coded(err)
+	if _, ok := errors.AsType[*connect.Error](err); ok || err == nil {
+		return err
+	}
+	for cause, code := range map[error]connect.Code{context.Canceled: connect.CodeCanceled,
+		context.DeadlineExceeded: connect.CodeDeadlineExceeded} {
+		if errors.Is(err, cause) {
+			return connect.NewError(code, cause)
+		}
+	}
+	slog.ErrorContext(ctx, "a call failed", "call", procedure, "err", err)
+	return connect.NewError(connect.CodeInternal, errHidden)
+}
 
 // Coded gives a refusal the code of its kind. The interceptor does it for every call, so that no handler has to.
 func Coded(err error) error {

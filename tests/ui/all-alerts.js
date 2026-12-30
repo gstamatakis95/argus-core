@@ -139,6 +139,7 @@ async function lists({ page, here, open, press, dialog, says, closes, links, che
   await strip.locator("a.grow").first().click()
   await check("an alert of the strip opens", () => here().startsWith("#/alerts/alr_"))
   await open(`entities/${entity}`)
+  await strip.locator("time").first().waitFor()
   const left = await strip.locator("time").count()
   await press("Done", strip)
   await says("Done")
