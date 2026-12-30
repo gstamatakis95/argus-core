@@ -41,8 +41,10 @@ func TestOldFilingsKnowTheirOtherPlaces(t *testing.T) {
 		var rows []db.Row
 		for _, r := range [][4]string{{"1", "t1", "x", "both"}, {"2", "t1", "y", "both"}, {"3", "t1", "x", "once"},
 			{"4", "t2", "z", "once"}} {
-			rows = append(rows, db.Row{"id": r[0], "taxonomy_id": r[1], "subject_id": r[2], "doc_id": r[3], "score": 1.0,
-				"found_by": byArgus, "quote": "", "from_at": int64(0), "to_at": int64(0), "day": "", "step": int64(1)})
+			rows = append(rows, db.Row{"id": r[0], "taxonomy_id": r[1], "subject_id": r[2], "doc_id": r[3],
+				"score":    1.0,
+				"found_by": byArgus, "quote": "",
+				"from_at": int64(0), "to_at": int64(0), "day": "", "step": int64(1)})
 		}
 		_, err := tx.Insert(ctx, filings.Spec(), cols, rows)
 		return err

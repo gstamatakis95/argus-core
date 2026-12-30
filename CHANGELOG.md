@@ -59,7 +59,7 @@ What changes from one version to the next. The newest is on top. Until 1.0 a new
 - The guides inside the program show all of their pictures. Three were missing.
 - **Long lists are read faster from Postgres.** A list that is read page by page now follows its index, where every page sorted all rows before. The first look at the clusters of a million documents takes 20 seconds in place of 70.
 - Escape closes a dialog also at the moment its form appears.
-- **What you type stays.** A form that is open keeps its input when the screen reads new data in the background.
+- **What you type stays.** A form that is open keeps its input when the screen reads new data in the background. A field of a kind of records that you put back right after saving stays put back.
 
 ### Rights
 

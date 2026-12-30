@@ -205,16 +205,19 @@ const newest = async k => (await call("ListKinds")).kinds?.find(x => x.id === k.
 function Mapping({ k, kinds, may }) {
   const [mine, setMine] = useState(null), [find, setFind] = useState(""), [search, setSearch] = useState(""), [working, run] = useBusy()
   // What was saved is shown until the service tells it, and from then on what the service tells.
-  const draft = !mine || mine.saved && kindText(mine.base) !== kindText(k) ? k : rebased(mine, k), setDraft = draft => setMine({ base: k, draft })
+  const draft = !mine || mine.saved && kindText(mine.base) !== kindText(k) ? k : rebased(mine, k)
+  // A change right after saving starts from what was saved, also while the service has yet to tell it.
+  const seen = kindText(k), base = mine?.on !== seen ? k : mine.saved ? draft : mine.base
+  const setDraft = draft => setMine({ base, on: seen, draft })
   const state = useData(() => call("GetFields", { kindId: k.id, search }), [k.id, search])
   const rules = draft.rules || [], things = rules.filter(r => r.goes === "GOES_THING")
-  const same = kindText(draft) === kindText(k)
+  const same = kindText(draft) === seen
   const setRules = rules => setDraft({ ...draft, rules })
   const save = e => {
     e.preventDefault()
     run(async () => {
-      const saved = await act(async () => rebased({ base: k, draft }, await newest(k)), "")
-      if (saved && await setKind({ ...saved, active: true }, "Saved. The records follow in a moment.")) setMine({ base: k, draft, saved: true })
+      const saved = await act(async () => rebased({ base, draft }, await newest(k)), "")
+      if (saved && await setKind({ ...saved, active: true }, "Saved. The records follow in a moment.")) setMine({ base: k, on: seen, draft, saved: true })
     })
   }
   return html`<${Loading} state=${state}>${d => {
