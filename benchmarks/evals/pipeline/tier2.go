@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/metrics"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
@@ -172,7 +173,7 @@ func instanceMetrics(w *World, o *registry.Ontology, g *Gold, ls *linkState, loc
 				clean++
 			}
 		}
-		conf = M{"relation_level": 1.0, "typed": metrics.Round(float64(clean)/float64(len(live)), 4)}
+		conf = M{"relation_level": 1.0, "typed": basic.Round(float64(clean)/float64(len(live)), 4)}
 	}
 	out["conformance"] = conf
 	out["grounding"] = t.grounding()
@@ -251,7 +252,7 @@ func (t *tier2) countsOf(kind string, gset map[t3]bool, preds []PredFact) metric
 	}
 	inter := 0
 	for x := range gk {
-		inter += metrics.Int(pk[x])
+		inter += basic.Bit(pk[x])
 	}
 	return metrics.Counts{float64(inter), float64(len(pk)), float64(len(gk))}
 }
@@ -304,8 +305,8 @@ func (t *tier2) attributes(v *Located, preds []PredFact) {
 				tol = tol || knowledge.TolerantEqual(p.O, f.O, t.g.Attributes[f.P].Datatype)
 			}
 		}
-		t.attrExact += metrics.Int(exact)
-		t.attrTol += metrics.Int(tol)
+		t.attrExact += basic.Bit(exact)
+		t.attrTol += basic.Bit(tol)
 	}
 }
 
@@ -323,11 +324,11 @@ func (t *tier2) status(v *Located, preds []PredFact) {
 		st := ps[t3{f.S, f.P, f.O}]
 		if len(st) > 0 {
 			t.statusAll++
-			t.statusHit += metrics.Int(st[f.Status])
+			t.statusHit += basic.Bit(st[f.Status])
 		}
 		if f.Status != "asserted" {
 			t.nonasserted++
-			t.falseAssert += metrics.Int(len(st) > 0 && st["asserted"] && !st[f.Status])
+			t.falseAssert += basic.Bit(len(st) > 0 && st["asserted"] && !st[f.Status])
 		}
 	}
 }
@@ -349,7 +350,7 @@ func (t *tier2) grounded(v *Located, preds []PredFact) {
 			}
 		}
 		t.provAll++
-		t.provOK += metrics.Int(ent)
+		t.provOK += basic.Bit(ent)
 		if seen[p.ID] {
 			continue
 		}
@@ -416,7 +417,7 @@ func micro(rows []docRow, kind string, cfg Config) M {
 		for _, f := range f1s {
 			s += f
 		}
-		res["macro_f1"] = metrics.Round(s/float64(len(f1s)), 4)
+		res["macro_f1"] = basic.Round(s/float64(len(f1s)), 4)
 	}
 	res["ci95"] = metrics.BootstrapCI(c, cfg.Bootstrap, uint64(cfg.Seed))
 	return res
@@ -427,7 +428,7 @@ func ratio(a, b int) any {
 	if b == 0 {
 		return nil
 	}
-	return metrics.Round(float64(a)/float64(b), 4)
+	return basic.Round(float64(a)/float64(b), 4)
 }
 
 // summary is the triple, slice, attribute and status metrics.
@@ -493,7 +494,7 @@ func (t *tier2) confidence(thr float64) M {
 	good := func(xs []confRow) int {
 		n := 0
 		for _, x := range xs {
-			n += metrics.Int(x.ok)
+			n += basic.Bit(x.ok)
 		}
 		return n
 	}

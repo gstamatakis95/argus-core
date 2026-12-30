@@ -8,6 +8,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
@@ -326,7 +327,7 @@ func solvedFact(o *registry.Ontology, ents map[string]store.Row, a store.Row, te
 func calledIn(e store.Row, text string) string {
 	best := ""
 	for _, n := range append([]string{store.Str(e, "name")}, store.Strings(e, "aliases")...) {
-		if rlen(n) > rlen(best) && strings.Contains(text, n) {
+		if utf8.RuneCountInString(n) > utf8.RuneCountInString(best) && strings.Contains(text, n) {
 			best = n
 		}
 	}
@@ -346,7 +347,7 @@ func Similar(ctx context.Context, near *Nearest, all []Solved, doc, text string,
 			break
 		}
 		ex := all[i]
-		size, same := rlen(ex.show()), strings.TrimSpace(ex.Text) == strings.TrimSpace(text)
+		size, same := utf8.RuneCountInString(ex.show()), strings.TrimSpace(ex.Text) == strings.TrimSpace(text)
 		if same || (doc != "" && ex.Doc == doc) || size > room {
 			continue
 		}

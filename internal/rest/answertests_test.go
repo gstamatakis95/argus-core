@@ -11,6 +11,7 @@ import (
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/answertests/v1"
 	askv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/ask/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/answertests"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 )
@@ -69,7 +70,7 @@ func TestAnswerTests(t *testing.T) {
 	}
 	l.want(rs[0].Answer.Text != "" && len(rs[0].Answer.Citations) > 0 && rs[0].Answer.Citations[0].Quote != "",
 		"the answer is kept %v", rs[0].Answer)
-	for _, d := range l.list("/documents", nil) {
+	for _, d := range l.items("/ui/documents", nil) {
 		l.do(200, "DELETE", "/documents/"+d["id"].(string), nil, nil)
 	}
 	got, _, err := l.d.Tests.Results(t.Context(), "default", rs[0].RunId)
@@ -96,6 +97,6 @@ func TestAnswerTestsAskOptions(t *testing.T) {
 	for _, o := range []*pb.AskOptions{{Include: &askv1.Include{Facts: no, Passages: no}},
 		{Limits: &askv1.Limits{BudgetUsd: 1}}, {Today: "yesterday"}} {
 		_, err := l.d.Tests.StartRun(t.Context(), scope.Default, &pb.StartRunRequest{DatasetId: "any", Ask: o})
-		l.want(errors.Is(err, answertests.ErrInvalid), "refused %v: %v", o, err)
+		l.want(errors.Is(err, fault.ErrInvalid), "refused %v: %v", o, err)
 	}
 }

@@ -58,17 +58,7 @@ func (t Toolset) Call(ctx context.Context, name string, raw []byte) (any, error)
 			return map[string]any{"error": "the arguments do not fit the tool: " + err.Error()}, nil
 		}
 	}
-	out, err := t.run(ctx, in, run)
-	if ce, ok := errors.AsType[*connect.Error](err); ok {
-		switch ce.Code() {
-		case connect.CodeInvalidArgument, connect.CodeNotFound, connect.CodeResourceExhausted:
-			return map[string]any{"error": ce.Message()}, nil
-		}
-	}
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
+	return tool.Answer(t.run(ctx, in, run))
 }
 
 // run opens the view of a call and runs its tool.

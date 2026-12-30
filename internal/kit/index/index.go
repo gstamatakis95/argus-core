@@ -287,7 +287,7 @@ func (k *kindIndex) bm25(cand []string, query string, size int) ([]string, map[s
 			head := textutil.Words(Head(d))
 			hits := 0
 			for _, t := range qt {
-				if anyPrefix(head, t) {
+				if textutil.AnyPrefix(head, t) {
 					hits++
 				}
 			}
@@ -336,16 +336,6 @@ func Head(d Doc) string {
 		}
 	}
 	return ""
-}
-
-// anyPrefix tells whether any word starts with p.
-func anyPrefix(words []string, p string) bool {
-	for _, w := range words {
-		if strings.HasPrefix(w, p) {
-			return true
-		}
-	}
-	return false
 }
 
 // hasAny tells whether a frequency table has one of the words that start with p. It goes through the shorter of both.

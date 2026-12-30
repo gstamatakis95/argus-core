@@ -16,6 +16,8 @@ import (
 
 	alertsv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/alerts/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
@@ -319,7 +321,7 @@ func TestAnotherMomentChangesNothing(t *testing.T) {
 	if got := w.events("George"); !slices.Contains(got, "added|New: Globex uses Bulk Export") {
 		t.Fatalf("events %v", got)
 	}
-	if _, err := w.al.Scan(w.ctx, ScanOptions{Since: "last week"}); !errors.Is(err, ErrInvalid) {
+	if _, err := w.al.Scan(w.ctx, ScanOptions{Since: "last week"}); !errors.Is(err, fault.ErrInvalid) {
 		t.Fatalf("since: %v", err)
 	}
 }
@@ -350,7 +352,7 @@ func TestWhoMayScanFromAnotherMoment(t *testing.T) {
 		"nobody named":    {w.ctx, &alertsv1.ScanRequest{Since: "2000-01-01"}, true},
 	} {
 		_, err := h.Scan(c.ctx, connect.NewRequest(c.req))
-		if (err == nil) != c.ok || (err != nil && connect.CodeOf(err) != connect.CodePermissionDenied) {
+		if (err == nil) != c.ok || (err != nil && rpc.CodeOf(err) != connect.CodePermissionDenied) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}

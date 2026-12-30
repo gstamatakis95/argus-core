@@ -26,7 +26,9 @@ import (
 	settingsv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/settings/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/ask"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/agentloop"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/guidance"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/search"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/search/searchtest"
@@ -384,7 +386,7 @@ func TestRefusals(t *testing.T) {
 	for q, want := range map[string]string{"  ": "ask a question",
 		strings.Repeat("x", 2001): "the question is too long (2000 characters at most)"} {
 		_, err := a.Ask(env.Ctx, ask.Request{Question: q})
-		if !errors.Is(err, ask.ErrInvalid) || ask.Message(err) != want {
+		if !errors.Is(err, fault.ErrInvalid) || err.Error() != want {
 			t.Errorf("%.10q: %v", q, err)
 		}
 	}
@@ -460,9 +462,10 @@ func TestService(t *testing.T) {
 	env := searchtest.Load(t)
 	svc := search.New(search.Options{Knowledge: env.K, Registry: search.StaticRegistry{S: env.Schema},
 		Docs: env.Library})
-	_, h := (&ask.Handler{S: svc, Loop: agentloop.Loop{Gen: &scripted{turns: []turn{
-		call("answer", says("stated", 1))}}}}).Mount()
-	mux := httptest.NewServer(h)
+	calls := rpc.NewServer(nil)
+	calls.Mount((&ask.Handler{S: svc, Loop: agentloop.Loop{Gen: &scripted{turns: []turn{
+		call("answer", says("stated", 1))}}}}).Mount)
+	mux := httptest.NewServer(calls.Mux)
 	defer mux.Close()
 	c := askv1connect.NewAskServiceClient(mux.Client(), mux.URL)
 	st, err := c.Ask(env.Ctx, connect.NewRequest(&askv1.AskRequest{Question: "Which plan is Juniper Retail on?",
@@ -489,7 +492,7 @@ func checkService(t *testing.T, env *searchtest.Env, c askv1connect.AskServiceCl
 	for st.Receive() {
 		t.Error("an empty question streamed")
 	}
-	if connect.CodeOf(st.Err()) != connect.CodeInvalidArgument {
+	if rpc.CodeOf(st.Err()) != connect.CodeInvalidArgument {
 		t.Errorf("empty question: %v", st.Err())
 	}
 	sg, err := c.Suggest(env.Ctx, connect.NewRequest(&askv1.SuggestRequest{}))

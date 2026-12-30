@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 const (
@@ -57,7 +58,7 @@ func cleanCell(c string) string {
 	if nothing[strings.ToLower(c)] {
 		return ""
 	}
-	if runeLen(c) <= longCell {
+	if utf8.RuneCountInString(c) <= longCell {
 		if s := squash(c); s != c {
 			return s
 		}
@@ -398,7 +399,7 @@ func nameColumn(h string) bool {
 
 // nameLike tells whether a cell can be a name or a code: a few words, and no number or date.
 func nameLike(c string) bool {
-	return kindOf(c) == "" && runeLen(c) <= 60 && strings.Count(c, " ") < 6
+	return kindOf(c) == "" && utf8.RuneCountInString(c) <= 60 && strings.Count(c, " ") < 6
 }
 
 // partName are the columns that hold a part of a name, or the name of something else.
@@ -448,11 +449,11 @@ func (g *grid) takeTexts(l *limits) []string {
 	var out []string
 	for i, r := range g.rows {
 		about := cellAt(r, 0)
-		if about == "" || runeLen(about) > longCell {
+		if about == "" || utf8.RuneCountInString(about) > longCell {
 			about = "Row " + strconv.Itoa(i+1)
 		}
 		for k, c := range r {
-			if runeLen(c) <= longCell {
+			if utf8.RuneCountInString(c) <= longCell {
 				continue
 			}
 			l.laidOut(len(about) + len(g.column(k)) + len(c))
@@ -506,15 +507,15 @@ func (g *grid) widths(l *limits) ([]int, []int) {
 		for i, c := range r {
 			l.tick(1 + len(c)/64)
 			if i >= len(width) {
-				width = append(width, runeLen(g.column(i))+3)
+				width = append(width, utf8.RuneCountInString(g.column(i))+3)
 			}
 			if c != "" {
-				has[i], width[i] = true, max(width[i], runeLen(c)+3)
+				has[i], width[i] = true, max(width[i], utf8.RuneCountInString(c)+3)
 			}
 		}
 	}
 	for i := len(width); i < len(g.header); i++ {
-		width = append(width, runeLen(g.header[i])+3)
+		width = append(width, utf8.RuneCountInString(g.header[i])+3)
 	}
 	var used []int
 	for i := range width {

@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rdf/sparql"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/tool"
@@ -82,7 +83,7 @@ func (t graphTools) Call(ctx context.Context, name string, raw []byte) (any, err
 	if errors.As(err, &he) && he.status < http.StatusInternalServerError {
 		return map[string]any{"error": he.msg}, nil
 	}
-	if errors.Is(err, sparql.ErrInvalid) {
+	if errors.Is(err, fault.ErrInvalid) {
 		return map[string]any{"error": sparql.Message(err, 400)}, nil
 	}
 	return out, err

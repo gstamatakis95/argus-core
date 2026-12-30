@@ -49,7 +49,7 @@ func TestSelectsDoNotGrowWithTheFacts(t *testing.T) {
 			l.do(201, "POST", "/ui/facts", nil, map[string]any{"subject_id": id, "property_id": "prp_tag",
 				"value": fmt.Sprint("v", i)})
 		}
-		for _, p := range []string{"/entities/ID", "/assertions", "/temporal/timeline/ID", "/ui/entities/ID",
+		for _, p := range []string{"/entities/ID", "/temporal/timeline/ID", "/ui/entities/ID",
 			"/ui/facts"} {
 			was := selects.Load()
 			l.do(200, "GET", strings.Replace(p, "ID", id, 1), nil, nil)
@@ -70,15 +70,15 @@ func TestRowsComeInPages(t *testing.T) {
 		l.state(201, id, fmt.Sprint(i), fmt.Sprintf("202%d-01-01", i), "")
 		l.entity(fmt.Sprint("More ", i))
 	}
-	for path, all := range map[string]int{"/assertions": 3, "/entities": 4} {
+	for path, all := range map[string]int{"/ui/facts": 3, "/ui/entities": 4} {
 		seen := map[string]bool{}
 		for offset := range all {
-			rows := l.list(path, map[string]string{"offset": fmt.Sprint(offset), "limit": "1"})
+			rows := l.items(path, map[string]string{"offset": fmt.Sprint(offset), "limit": "1", "state": "all"})
 			l.want(len(rows) == 1, "%s answers %d rows at %d", path, len(rows), offset)
 			seen[rows[0]["id"].(string)] = true
 		}
 		l.want(len(seen) == all, "%s shows %d of %d", path, len(seen), all)
-		n := len(l.list(path, map[string]string{"limit": "100000"}))
+		n := len(l.items(path, map[string]string{"limit": "100000", "state": "all"}))
 		l.want(n == all, "%s answers %d of %d", path, n, all)
 	}
 }

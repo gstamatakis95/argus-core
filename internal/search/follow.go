@@ -11,6 +11,7 @@ package search
 
 import (
 	"context"
+	"strconv"
 	"sync"
 	"time"
 
@@ -382,7 +383,7 @@ func schemaStamp(ctx context.Context, p *Projector) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return o.Version() + "/" + itoa(len(o.Classes())) + "/" + itoa(len(o.Properties())), nil
+	return o.Version() + "/" + strconv.Itoa(len(o.Classes())) + "/" + strconv.Itoa(len(o.Properties())), nil
 }
 
 // write rebuilds named documents of one kind ("*" for all of them) and removes those whose row is gone.

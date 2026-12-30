@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // placed is a word in lower case with the [start, end) where it stands.
@@ -23,7 +24,7 @@ func findQuote(text, quote string) (int, int, bool) {
 		return 0, 0, false
 	}
 	if at := find(text, quote, 0); at >= 0 {
-		return at, at + rlen(quote), true
+		return at, at + utf8.RuneCountInString(quote), true
 	}
 	runes, copied := []rune(text), []rune(quote)
 	words, wanted := wordsIn(runes), wordsIn(copied)
@@ -116,7 +117,7 @@ func agrees(text, quote string, first bool, word string) bool {
 // withSigns widens [start, end) by the signs that touch it, so that a question keeps its question mark and an amount
 // its currency. For a table row it takes the bars around it too.
 func withSigns(text []rune, start, end int, row bool) (int, int) {
-	sign := func(r rune) bool { return !isWordRune(r) && !isSpaceRune(r) }
+	sign := func(r rune) bool { return !isWordRune(r) && !unicode.IsSpace(r) }
 	if row {
 		sign = func(r rune) bool { return r == '|' || r == ' ' }
 	}
@@ -126,10 +127,10 @@ func withSigns(text []rune, start, end int, row bool) (int, int) {
 	for end < len(text) && sign(text[end]) {
 		end++
 	}
-	for start < end && isSpaceRune(text[start]) {
+	for start < end && unicode.IsSpace(text[start]) {
 		start++
 	}
-	for end > start && isSpaceRune(text[end-1]) {
+	for end > start && unicode.IsSpace(text[end-1]) {
 		end--
 	}
 	return start, end

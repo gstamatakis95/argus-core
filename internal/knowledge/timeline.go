@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
 
@@ -48,8 +49,9 @@ func (k *Knowledge) retime(ctx context.Context, subjectID, propertyID string, go
 		if end == store.Str(a, "valid_to") {
 			continue
 		}
-		if _, err := k.update(ctx, Assertions, expr.Eq("id", store.Str(a, "id")), store.Row{"valid_to": nullable(end),
-			"status": statusAt(end), "features": feats}); err != nil {
+		if _, err := k.update(ctx, Assertions, expr.Eq("id", store.Str(a, "id")),
+			store.Row{"valid_to": loose.NilIfBlank(end),
+				"status": statusAt(end), "features": feats}); err != nil {
 			return 0, err
 		}
 		n++
@@ -165,8 +167,9 @@ func (k *Knowledge) settleDenied(ctx context.Context, d store.Row) error {
 			continue
 		}
 		vt, feats := deniedEnd(a, end)
-		if _, err := k.update(ctx, Assertions, expr.Eq("id", store.Str(a, "id")), store.Row{"valid_to": nullable(vt),
-			"status": statusAt(vt), "features": feats}); err != nil {
+		if _, err := k.update(ctx, Assertions, expr.Eq("id", store.Str(a, "id")),
+			store.Row{"valid_to": loose.NilIfBlank(vt),
+				"status": statusAt(vt), "features": feats}); err != nil {
 			return err
 		}
 	}

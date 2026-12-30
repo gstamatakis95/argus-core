@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"testing"
+	"unicode/utf8"
 )
 
 // dxOf is a document that says one thing about each pair of names.
@@ -81,7 +82,8 @@ func TestShortFor(t *testing.T) {
 // TestRulesReadReferences finds the numbered names in a chat without a model, and leaves amounts alone.
 func TestRulesReadReferences(t *testing.T) {
 	text := "#incident-123 affects Checkout. The order 1002 costs 1002 euros. We lost 50 orders in checkout-7f9c4-x2k."
-	ch := Chunk{Text: text, SourceType: "page", Segments: []Segment{{End: rlen(text), Kind: "section"}}}
+	ch := Chunk{Text: text, SourceType: "page",
+		Segments: []Segment{{End: utf8.RuneCountInString(text), Kind: "section"}}}
 	ex, err := NewHeuristic().Extract(context.Background(), ch, &SchemaView{TypeLexicon: []string{"order"}}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -102,7 +104,8 @@ func TestRulesReadReferences(t *testing.T) {
 func TestRulesReadEntries(t *testing.T) {
 	text := "Alice works for Acme."
 	for _, kind := range []string{"page", "entry"} {
-		ch := Chunk{Text: text, SourceType: kind, Segments: []Segment{{End: rlen(text), Kind: "section"}}}
+		ch := Chunk{Text: text, SourceType: kind,
+			Segments: []Segment{{End: utf8.RuneCountInString(text), Kind: "section"}}}
 		ex, err := NewHeuristic().Extract(context.Background(), ch, &SchemaView{}, nil)
 		if err != nil || len(ex.Facts) != 1 || ex.Facts[0].Quote != text {
 			t.Errorf("of the kind %q: %v %v", kind, ex, err)

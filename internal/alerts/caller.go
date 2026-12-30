@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 )
@@ -29,7 +30,7 @@ func (a *Alerts) signedIn(ctx context.Context) (string, bool, error) {
 // empty names nobody.
 func OwnOnly(own, named string) error {
 	if strings.TrimSpace(own) == "" || strings.TrimSpace(named) != "" && !textutil.SameName(own, named) {
-		return forbidden(ownOnly)
+		return fault.Forbidden(ownOnly)
 	}
 	return nil
 }
@@ -56,12 +57,12 @@ func (h *Handler) caller(ctx context.Context, sc *commonv1.Scope, named string) 
 	}
 	me, ok, err := a.signedIn(ctx)
 	if err != nil {
-		return nil, "", codeOf(err)
+		return nil, "", err
 	}
 	if ok {
 		err = OwnOnly(me, named)
 	} else {
 		me, err = a.Person(ctx, who(ctx, named))
 	}
-	return a, me, codeOf(err)
+	return a, me, err
 }

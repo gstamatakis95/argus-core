@@ -12,11 +12,11 @@ import (
 	"slices"
 
 	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals"
-	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/metrics"
 	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/pipeline"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/algo"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/core"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/extraction"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/llmgateway/hash"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/search"
@@ -111,8 +111,8 @@ func contest(ctx context.Context, pe *pipeline.Env, domain string) (result, erro
 // searchGates are the scores of one gold set, and that reranking does not make the order worse.
 func searchGates(domain string, chosen, plain ranking) []M {
 	gate := func(name string, v, thr float64) M {
-		return M{"gate": domain + ": " + name, "value": metrics.Round(v, 4), "threshold": fmt.Sprintf(">= %v", thr),
-			"hard": false, "passed": metrics.Round(v, 4) >= thr}
+		return M{"gate": domain + ": " + name, "value": basic.Round(v, 4), "threshold": fmt.Sprintf(">= %v", thr),
+			"hard": false, "passed": basic.Round(v, 4) >= thr}
 	}
 	return []M{
 		gate("order of the first 10 results (nDCG)", chosen.ndcg, 0.75),
@@ -125,8 +125,8 @@ func searchGates(domain string, chosen, plain ranking) []M {
 
 // json is the scores by name.
 func (r ranking) json() M {
-	return M{"mrr": metrics.Round(r.mrr, 4), "ndcg": metrics.Round(r.ndcg, 4), "first": metrics.Round(r.first, 4),
-		"recall": metrics.Round(r.recall, 4)}
+	return M{"mrr": basic.Round(r.mrr, 4), "ndcg": basic.Round(r.ndcg, 4), "first": basic.Round(r.first, 4),
+		"recall": basic.Round(r.recall, 4)}
 }
 
 // openLibrary reads the documents of a gold set with the rules, under the gold ontology, and opens the search.

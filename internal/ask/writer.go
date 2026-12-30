@@ -16,6 +16,7 @@ import (
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/agentloop"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/guidance"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
@@ -150,7 +151,7 @@ func (r *run) rewrite(out *Answer) {
 		return
 	}
 	out.Answer, out.Citations, out.Writer, out.Model = text, used, writerModel, d.model
-	r.cites.list, out.Status, out.Notes = used, statusAnswered, list(r.unread)
+	r.cites.list, out.Status, out.Notes = used, statusAnswered, basic.OrEmpty(r.unread)
 	if !d.enough || d.partly || len(used) == 0 {
 		out.Status = statusPartial
 	}
@@ -161,7 +162,7 @@ func (r *run) rewrite(out *Answer) {
 func (r *run) unanswered(out *Answer, model string) {
 	out.Answer, out.Status, out.Writer, out.Model = "Nothing on record answers this question.", statusNone,
 		writerModel, model
-	out.WriterNote, out.Citations, out.Notes = "", []Citation{}, list(r.unread)
+	out.WriterNote, out.Citations, out.Notes = "", []Citation{}, basic.OrEmpty(r.unread)
 	out.Compare, out.More = nil, nil
 	r.cites.list = nil
 }
@@ -204,7 +205,7 @@ func (r *run) writerEvidence() int {
 		return r.req.EvidenceTokens
 	}
 	left := max(1, r.req.Tokens-agentloop.Tokens(StepPrompt(r.ctx, "answer").System+r.q)-agentloop.AnswerRoom)
-	return min(left, atMost(r.req.EvidenceTokens, left))
+	return min(left, basic.LimitOr(r.req.EvidenceTokens, left))
 }
 
 // keepToSources returns the wording of a draft with the sources it cites. A model whose draft names none, or some it

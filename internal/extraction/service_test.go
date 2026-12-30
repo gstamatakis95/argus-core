@@ -14,6 +14,7 @@ import (
 	settingsv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/settings/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/algo"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/dbtest"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
@@ -81,7 +82,7 @@ func TestServiceRunsDiscoveryThenPopulation(t *testing.T) {
 	checkRuns(t, s)
 	checkRunMetrics(t, mem)
 	_, err := s.CancelRun(ctx, connect.NewRequest(&extractionv1.GetRunRequest{Id: pID}))
-	if connect.CodeOf(err) != connect.CodeFailedPrecondition {
+	if rpc.CodeOf(err) != connect.CodeFailedPrecondition {
 		t.Fatalf("cancel a finished run: %v", err)
 	}
 	g, err := s.GetRun(ctx, connect.NewRequest(&extractionv1.GetRunRequest{Id: dID}))

@@ -16,6 +16,7 @@ import (
 	settingsv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/settings/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/dbtest"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/flow"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs/jobstest"
@@ -272,7 +273,7 @@ func TestUnsure(t *testing.T) {
 		if b.run(state); b.calls != want {
 			t.Errorf("%s: %d calls", answer, b.calls)
 		}
-		if _, _, err := b.r.Answer(b.ctx, "Mia", run.ID, answer); !errors.Is(err, rules.ErrConflict) {
+		if _, _, err := b.r.Answer(b.ctx, "Mia", run.ID, answer); !errors.Is(err, fault.ErrConflict) {
 			t.Errorf("answered twice: %v", err)
 		}
 	}
@@ -363,7 +364,7 @@ func TestVersions(t *testing.T) {
 	if err != nil || len(rule.Problems) != 1 || !rule.Changed || rule.State != rules.Live {
 		t.Fatalf("%+v %v", rule, err)
 	}
-	if _, _, err := b.r.Publish(b.ctx, "Mia", "owner", rules.Publishing{}); !errors.Is(err, rules.ErrInvalid) {
+	if _, _, err := b.r.Publish(b.ctx, "Mia", "owner", rules.Publishing{}); !errors.Is(err, fault.ErrInvalid) {
 		t.Fatalf("published with a mistake: %v", err)
 	}
 	b.publish(quick)
@@ -389,10 +390,10 @@ func TestVersions(t *testing.T) {
 func TestSaveRefuses(t *testing.T) {
 	b, _ := newBench(t)
 	b.publish(owner)
-	if _, err := b.r.Save(b.ctx, "Mia", "", owner, time.Time{}); !errors.Is(err, rules.ErrConflict) {
+	if _, err := b.r.Save(b.ctx, "Mia", "", owner, time.Time{}); !errors.Is(err, fault.ErrConflict) {
 		t.Errorf("a second rule with the name: %v", err)
 	}
-	if _, err := b.r.Save(b.ctx, "Mia", "", "do: [", time.Time{}); !errors.Is(err, rules.ErrInvalid) {
+	if _, err := b.r.Save(b.ctx, "Mia", "", "do: [", time.Time{}); !errors.Is(err, fault.ErrInvalid) {
 		t.Errorf("a text that is no rule: %v", err)
 	}
 }
@@ -587,7 +588,7 @@ func TestRefusedPublish(t *testing.T) {
 	if rule, err := b.r.Save(b.ctx, "Mia", "owner", people, time.Time{}); err != nil || len(rule.Problems) != 0 {
 		t.Fatalf("%+v %v", rule, err)
 	}
-	if _, _, err := b.r.Publish(b.ctx, "Mia", "owner", rules.Publishing{Now: true}); !errors.Is(err, rules.ErrInvalid) {
+	if _, _, err := b.r.Publish(b.ctx, "Mia", "owner", rules.Publishing{Now: true}); !errors.Is(err, fault.ErrInvalid) {
 		t.Fatalf("started for more than 500 things: %v", err)
 	}
 	b.own("Bob")
@@ -608,11 +609,11 @@ func TestSeen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := b.r.Save(b.ctx, "Mia", "owner", owner, first.UpdatedAt); !errors.Is(err, rules.ErrConflict) {
+	if _, err := b.r.Save(b.ctx, "Mia", "owner", owner, first.UpdatedAt); !errors.Is(err, fault.ErrConflict) {
 		t.Errorf("saved over it: %v", err)
 	}
 	old := rules.Publishing{Seen: first.UpdatedAt}
-	if _, _, err := b.r.Publish(b.ctx, "Mia", "owner", old); !errors.Is(err, rules.ErrConflict) {
+	if _, _, err := b.r.Publish(b.ctx, "Mia", "owner", old); !errors.Is(err, fault.ErrConflict) {
 		t.Errorf("published it unseen: %v", err)
 	}
 	if _, _, err := b.r.Publish(b.ctx, "Mia", "owner", rules.Publishing{Seen: second.UpdatedAt}); err != nil {
@@ -660,7 +661,7 @@ func TestCondition(t *testing.T) {
 		"data: '${ (.after.value.name | tonumber) > 3 }'", 1))
 	b.own("Bob")
 	run := b.run(rules.RunFailed)
-	if _, _, err := b.r.Answer(b.ctx, "Mia", run.ID, rules.AnswerAgain); !errors.Is(err, rules.ErrConflict) {
+	if _, _, err := b.r.Answer(b.ctx, "Mia", run.ID, rules.AnswerAgain); !errors.Is(err, fault.ErrConflict) {
 		t.Errorf("ran again: %v", err)
 	}
 	if b.work(); b.calls != 0 {

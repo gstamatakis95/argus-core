@@ -4,7 +4,6 @@ import { PageHead } from "./parts.js"
 const plain = s => s.replace(/@\[([^\]]+)\]/g, "@$1")
 import { useTeam, Avatar } from "./team.js"
 
-const NOTE = { mention: "mentioned you", assign: "assigned", reply: "reply", comment: "comment", proposal: "proposal", vote: "vote", owner: "owner", change: "change", resolve: "resolved", role: "role" }
 
 export function InboxView() {
   const t = useTeam()

@@ -9,8 +9,8 @@ import (
 	"encoding/json"
 	"strconv"
 	"strings"
-	"time"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -20,22 +20,6 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
-
-// timeLayouts are the forms dates and instants are written in.
-var timeLayouts = []string{time.RFC3339Nano, "2006-01-02T15:04:05.999999999", "2006-01-02"}
-
-// tsOf reads a date or instant column as a timestamp, nil when empty or unreadable.
-func tsOf(s string) *timestamppb.Timestamp {
-	if s == "" {
-		return nil
-	}
-	for _, l := range timeLayouts {
-		if t, err := time.Parse(l, s); err == nil {
-			return timestamppb.New(t)
-		}
-	}
-	return nil
-}
 
 // dateOf writes a timestamp as a day (UTC), empty for nil.
 func dateOf(t *timestamppb.Timestamp) string {
@@ -63,7 +47,7 @@ func pointOf(t *commonv1.TimePoint) bitemporal.Point {
 
 // validityOf is the valid interval of a row.
 func validityOf(r store.Row) *commonv1.Validity {
-	from, to := tsOf(store.Str(r, "valid_from")), tsOf(store.Str(r, "valid_to"))
+	from, to := bitemporal.Stamp(store.Str(r, "valid_from")), bitemporal.Stamp(store.Str(r, "valid_to"))
 	if from == nil && to == nil {
 		return nil
 	}
@@ -132,7 +116,7 @@ func (c *conv) entity(e store.Row) *knowledgev1.Entity {
 	return &knowledgev1.Entity{Id: store.Str(e, "id"), Name: store.Str(e, "name"), ClassIri: store.Str(e, "class_id"),
 		Aliases: aliasesOf(e), Validity: validityOf(e), Review: reviewOf(ReviewTag(e, c.tags)),
 		Locked: store.Bool(e, "locked"), MergedInto: store.Str(e, "merged_into"),
-		RecordedAt: tsOf(store.Str(e, "created_at"))}
+		RecordedAt: bitemporal.Stamp(store.Str(e, "created_at"))}
 }
 
 // fact is a fact row as a message, with its evidence.
@@ -156,7 +140,7 @@ func (c *conv) factWith(a store.Row, evs []store.Row) *knowledgev1.Fact {
 		PropertyIri: store.Str(a, "property_id"), Object: valueOf(a), Validity: validityOf(a),
 		TimeSource: timeSourceOf(a), Review: reviewOf(ReviewTag(a, c.tags)), Status: store.Str(a, "status"),
 		Negated: store.Str(a, "assertion_status") == "negated", Locked: store.Bool(a, "locked"),
-		RecordedAt: tsOf(store.Str(a, "created_at")), Supersedes: c.sup[store.Str(a, "id")],
+		RecordedAt: bitemporal.Stamp(store.Str(a, "created_at")), Supersedes: c.sup[store.Str(a, "id")],
 		Provenance: &commonv1.Provenance{Author: &commonv1.Author{Kind: authorKindOf(origin), Id: origin},
 			Evidence: spans, Confidence: store.Float(a, "confidence"), RunId: store.Str(a, "run_id")}}
 	return f
@@ -186,8 +170,8 @@ func (c *conv) version(v store.Row) *knowledgev1.Fact {
 	a["id"] = v["id"]
 	a["valid_from"], a["valid_to"] = v["valid_from"], v["valid_to"]
 	f := c.factWith(a, nil)
-	f.RecordedAt = tsOf(store.Str(v, "tx_from"))
-	f.RetractedAt = tsOf(store.Str(v, "tx_to"))
+	f.RecordedAt = bitemporal.Stamp(store.Str(v, "tx_from"))
+	f.RetractedAt = bitemporal.Stamp(store.Str(v, "tx_to"))
 	return f
 }
 
@@ -261,7 +245,7 @@ func valueIn(v *knowledgev1.Value) (string, any, bool) {
 // pageOf reads a page request as an offset and a size (50 by default).
 func pageOf(p *commonv1.PageRequest) (int, int) {
 	off, _ := strconv.Atoi(p.GetCursor())
-	return max(off, 0), limitOf(int(p.GetSize()), 50)
+	return max(off, 0), basic.LimitOr(int(p.GetSize()), 50)
 }
 
 // window cuts one page out of n items and says where the next starts.

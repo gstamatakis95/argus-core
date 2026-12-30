@@ -10,13 +10,12 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
-	"strings"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/tool"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 )
 
 //go:embed tools.json
@@ -55,13 +54,8 @@ func (t Toolset) Call(ctx context.Context, name string, raw []byte) (any, error)
 	switch {
 	case errors.As(err, &bad), errors.As(err, &syntax):
 		return map[string]any{"error": "the arguments do not fit the tool: " + err.Error()}, nil
-	case errors.Is(err, ErrInvalid), errors.Is(err, ErrNotFound), errors.Is(err, knowledge.ErrInvalid),
-		errors.Is(err, store.ErrReadOnlyView):
-		return map[string]any{"error": strings.TrimPrefix(err.Error(), ErrInvalid.Error()+": ")}, nil
-	case err != nil:
-		return nil, err
 	}
-	return out, nil
+	return tool.Answer(out, err)
 }
 
 // suggestTool answers suggest_fact.
@@ -118,7 +112,7 @@ func statusTool(ctx context.Context, r *Review, raw []byte) (map[string]any, err
 		return nil, err
 	}
 	if in.ID != "" && len(rows) == 0 {
-		return nil, invalid("no suggestion has the id %q", in.ID)
+		return nil, fault.Invalid("no suggestion has the id %q", in.ID)
 	}
 	slices.Reverse(rows)
 	items := []any{}

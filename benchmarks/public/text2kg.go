@@ -16,6 +16,7 @@ import (
 
 	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/metrics"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/extraction"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 )
 
@@ -281,7 +282,7 @@ func optRatio(a, n float64) any {
 	if n == 0 {
 		return nil
 	}
-	return metrics.Round(a/n, 4)
+	return basic.Round(a/n, 4)
 }
 
 // ScoreText2KG scores one ontology as the benchmark does.
@@ -299,7 +300,7 @@ func ScoreText2KG(preds Preds, gold []SentTriples, relaxed bool) M {
 		}
 	}
 	n := float64(max(1, len(gold)))
-	return M{"p": metrics.Round(ps/n, 4), "r": metrics.Round(rs/n, 4), "f1": metrics.Round(fs/n, 4),
+	return M{"p": basic.Round(ps/n, 4), "r": basic.Round(rs/n, 4), "f1": basic.Round(fs/n, 4),
 		"n_sentences":           len(gold),
 		"subject_hallucination": optRatio(tot.sHall, tot.pred), "object_hallucination": optRatio(tot.oHall, tot.pred),
 		"errors_sample": errs}

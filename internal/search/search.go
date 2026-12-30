@@ -8,7 +8,6 @@ package search
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -21,7 +20,9 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/docs"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/index"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
@@ -30,14 +31,6 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/ports/rerank"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
-
-// ErrInvalid marks a request that cannot be searched as asked.
-var ErrInvalid = errors.New("invalid search")
-
-// invalid wraps ErrInvalid with the message the Python service gives.
-func invalid(format string, args ...any) error {
-	return fmt.Errorf("%w: %s", ErrInvalid, fmt.Sprintf(format, args...))
-}
 
 // searchable are the kinds a search may ask for.
 var searchable = []string{"entities", "facts", "chunks", "schema", "documents"}
@@ -237,12 +230,12 @@ func (r *Request) check(ctx context.Context) error {
 		r.Mode = "hybrid"
 	}
 	if r.Mode != "hybrid" && r.Mode != "lexical" && r.Mode != "vector" {
-		return invalid("mode is one of hybrid, lexical, vector")
+		return fault.Invalid("mode is one of hybrid, lexical, vector")
 	}
 	var kinds []string
 	for _, k := range r.Kinds {
 		if !slices.Contains(searchable, k) {
-			return invalid("unknown kind '%s' (entities, facts, chunks, schema, documents)", k)
+			return fault.Invalid("unknown kind '%s' (entities, facts, chunks, schema, documents)", k)
 		}
 		if !slices.Contains(kinds, k) {
 			kinds = append(kinds, k)
@@ -252,10 +245,10 @@ func (r *Request) check(ctx context.Context) error {
 	r.When = viewed(ctx, r.When)
 	var err error
 	if r.When, err = r.When.Norm(); err != nil {
-		return invalid("%s", err.Error())
+		return fault.Invalid("%s", err.Error())
 	}
 	if r.When.TxFrom != "" || r.When.TxTo != "" {
-		return invalid("transaction time is searched at a point: give tx_at (and optionally valid_at)")
+		return fault.Invalid("transaction time is searched at a point: give tx_at (and optionally valid_at)")
 	}
 	if r.When.TxAt >= bitemporal.Today() {
 		r.When.TxAt = ""
@@ -315,7 +308,7 @@ func (b *Bound) Search(ctx context.Context, req Request) (map[string]any, error)
 func (b *Bound) search(ctx context.Context, req Request, t0 time.Time) (map[string]any, error) {
 	r, err := forCall(ctx, req.Recipe, req.ForAsk)
 	if err != nil {
-		return nil, invalid("%s", err.Error())
+		return nil, fault.Invalid("%s", err.Error())
 	}
 	if len(req.Kinds) == 0 {
 		req.Kinds = r.Scopes
@@ -348,7 +341,7 @@ func (b *Bound) prepare(ctx context.Context, r recipe, req Request) (*plan, erro
 	p := &plan{r: r, req: req, sc: b.K.Store().Scope(), ix: b.s.o.Index}
 	var err error
 	if p.order, err = b.s.reranker(ctx, r, req.Reranker); err != nil {
-		return nil, invalid("%s", err.Error())
+		return nil, fault.Invalid("%s", err.Error())
 	}
 	if req.When.TxAt != "" {
 		if p.past, err = b.pastIndex(ctx, req.When); err != nil {
@@ -520,7 +513,7 @@ func budget(rows []map[string]any, tokens int) ([]map[string]any, int) {
 	used := 0
 	kept := []map[string]any{}
 	for _, r := range rows {
-		cost := max(1, len([]rune(str(r["text"])+str(r["table_header"])+str(r["label"])))/4)
+		cost := max(1, len([]rune(loose.String(r["text"])+loose.String(r["table_header"])+loose.String(r["label"])))/4)
 		if len(kept) > 0 && used+cost > tokens {
 			break
 		}

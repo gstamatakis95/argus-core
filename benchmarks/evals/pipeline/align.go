@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/metrics"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 )
 
@@ -80,7 +81,7 @@ func (a *Alignment) JSON() map[string]any {
 	for k, v := range a.Pairs {
 		m := map[string]any{}
 		for p, x := range v {
-			m[p] = map[string]any{"gold": x.Gold, "sim": metrics.Round(x.Sim, 4), "inverse": x.Inverse}
+			m[p] = map[string]any{"gold": x.Gold, "sim": basic.Round(x.Sim, 4), "inverse": x.Inverse}
 		}
 		pairs[k] = m
 	}

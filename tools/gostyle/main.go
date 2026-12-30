@@ -1,7 +1,8 @@
-// Command gostyle enforces the house rules golangci-lint cannot: every Go file starts with a comment, every
-// function and method has a doc comment, no comment sits inside a function body, and no line is longer than 120
-// characters. It also refuses LISTEN/NOTIFY and triggers in any file with SQL, and prompts in Go code. Generated code
-// (gen/) is skipped. It prints one line per problem and exits 1 when there are any.
+// Command gostyle enforces the house rules golangci-lint cannot: every Go file starts with a comment, every function
+// and method has a doc comment, no comment sits inside a function body, and no line is longer than 120 characters. It
+// also refuses LISTEN/NOTIFY and triggers in any file with SQL, prompts in Go code, and domains that give their errors
+// a code by themselves. Generated code (gen/) is skipped. It prints one line per problem and exits 1 when there are
+// any.
 package main
 
 import (
@@ -94,6 +95,8 @@ func Check(path string) []string {
 			out = append(out, checkFunc(fset, f, fn)...)
 		}
 	}
+	_, err = os.Stat("internal/kit/fault")
+	out = append(out, checkRefusals(path, fset, f, err == nil)...)
 	return append(out, checkPrompts(path, fset, f)...)
 }
 

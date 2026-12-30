@@ -16,6 +16,8 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 )
 
@@ -40,8 +42,8 @@ type Kept struct {
 func FieldsChanged(k Kept) map[string]any {
 	out := changedFields(k.Old, k.New)
 	if k.From != k.To && k.To != [2]string{} {
-		out["valid"] = bitemporal.Change{From: []any{nullable(k.From[0]), nullable(k.From[1])},
-			To: []any{nullable(k.To[0]), nullable(k.To[1])}}
+		out["valid"] = bitemporal.Change{From: []any{loose.NilIfBlank(k.From[0]), loose.NilIfBlank(k.From[1])},
+			To: []any{loose.NilIfBlank(k.To[0]), loose.NilIfBlank(k.To[1])}}
 	}
 	return out
 }
@@ -177,6 +179,9 @@ func (m *MovedOn) Error() string {
 	}
 	return fmt.Sprintf("%s %s was changed again later, by %s", m.Kind, m.ID, m.By)
 }
+
+// Unwrap is the kind of refusal it is.
+func (m *MovedOn) Unwrap() error { return fault.ErrConflict }
 
 // Restore puts a thing back as it was before a change: the versions that were open then are believed again, and its row
 // says what they say. Nothing is lost, as with every write. It returns MovedOn when somebody else changed the thing

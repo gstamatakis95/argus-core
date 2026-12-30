@@ -10,10 +10,12 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 )
 
 // prCand is a candidate alignment of two properties.
@@ -33,7 +35,7 @@ func (m *merger) pr(it pitem) *prop {
 func propKeys(p *prop) map[pkey]bool {
 	out := map[pkey]bool{}
 	for _, x := range append([]string{p.label}, p.aliases...) {
-		out[pkey{PredKey(trimTilde(x)), strings.HasPrefix(x, "~")}] = true
+		out[pkey{knowledge.PredKey(trimTilde(x)), strings.HasPrefix(x, "~")}] = true
 	}
 	return out
 }
@@ -83,7 +85,7 @@ func (m *merger) propGroups() (*groups[pitem], []pitem) {
 	}
 	slices.SortFunc(cands, func(x, y prCand) int {
 		return cmp.Or(cmp.Compare(y.score, x.score), cmp.Compare(x.la, y.la), cmp.Compare(x.lb, y.lb), cmpP(x.a, y.a),
-			cmpP(x.b, y.b), cmp.Compare(b2i(x.flip), b2i(y.flip)))
+			cmpP(x.b, y.b), cmp.Compare(basic.Bit(x.flip), basic.Bit(y.flip)))
 	})
 	for _, c := range cands {
 		g.union(c.a, c.b, c.flip)
@@ -157,7 +159,7 @@ func (m *merger) labelsAgree(a, b pitem, flip bool) (float64, bool) {
 		kb[pkey{k.w, k.inv != flip}] = true
 	}
 	same := 0.0
-	if kb[pkey{PredKey(m.pr(a).label), false}] && m.keys[a][pkey{PredKey(m.pr(b).label), flip}] {
+	if kb[pkey{knowledge.PredKey(m.pr(a).label), false}] && m.keys[a][pkey{knowledge.PredKey(m.pr(b).label), flip}] {
 		same = 1
 	}
 	shared := false
@@ -196,7 +198,7 @@ func (m *merger) properties() []*prop {
 	classWords := strset{}
 	for _, c := range m.cl {
 		for _, w := range append(append([]string{c.label}, c.aliases...), c.members...) {
-			classWords[PredKey(w)] = true
+			classWords[knowledge.PredKey(w)] = true
 		}
 	}
 	used := map[[3]string]bool{}
@@ -289,7 +291,7 @@ func (pl *pooled) wordingOrder(classWords strset) []pkey {
 	}
 	slices.SortFunc(order, func(a, b pkey) int {
 		return cmp.Or(cmp.Compare(len(strings.Fields(a.w)), len(strings.Fields(b.w))),
-			cmp.Compare(rlen(a.w), rlen(b.w)), cmpK(a, b))
+			cmp.Compare(utf8.RuneCountInString(a.w), utf8.RuneCountInString(b.w)), cmpK(a, b))
 	})
 	rest := slices.DeleteFunc(slices.Clone(pl.order), func(kf pkey) bool { return slices.Contains(order, kf) })
 	slices.SortFunc(rest, func(a, b pkey) int { return cmp.Or(cmp.Compare(pl.total[b], pl.total[a]), cmpK(a, b)) })
@@ -463,7 +465,7 @@ func (m *merger) vote(pg pgroup, pl *pooled, ch *chosen) {
 	votes := newCounter[string]()
 	dv, rv := newCounter[string](), newCounter[string]()
 	for _, it := range pg.ms {
-		votes.add(tilde(pkey{PredKey(m.pr(it).label), pg.flip[it]}), 1)
+		votes.add(tilde(pkey{knowledge.PredKey(m.pr(it).label), pg.flip[it]}), 1)
 		d, r := m.dom[it], m.rng[it]
 		if ch.fl[it] {
 			d, r = r, d
@@ -481,7 +483,7 @@ func (m *merger) vote(pg pgroup, pl *pooled, ch *chosen) {
 		pooledVotes[tilde(kf)] = int(pl.total[kf])
 	}
 	m.add("label_votes", map[string]any{"kind": "property", "chosen": ch.label, "domain_chosen": ch.d,
-		"range_chosen": nilIfBlank(ch.r), "labels": votes.asMap(), "pooled": pooledVotes,
+		"range_chosen": loose.NilIfBlank(ch.r), "labels": votes.asMap(), "pooled": pooledVotes,
 		"types": []any{ch.sd.asMap(), ch.so.asMap()}, "domain": dv.asMap(), "range": rv.asMap()})
 }
 
@@ -497,7 +499,7 @@ func (m *merger) build(pg pgroup, ch *chosen, boundM *pitem) *prop {
 	}
 	out := &prop{kind: lead.kind, label: ch.label, pairs: map[pair]strset{}, pairVotes: newCounter[pair](),
 		docs: strset{}, ev: lead.ev, definition: lead.definition, domain: ch.d, rng: ch.r, readings: len(ms)}
-	seen := map[pkey]bool{{PredKey(ch.label), false}: true}
+	seen := map[pkey]bool{{knowledge.PredKey(ch.label), false}: true}
 	al := []string{}
 	ones := 0
 	for _, it := range ms {
@@ -512,7 +514,7 @@ func (m *merger) build(pg pgroup, ch *chosen, boundM *pitem) *prop {
 		}
 		for _, a := range append([]string{p.label}, p.aliases...) {
 			inv := strings.HasPrefix(a, "~") != ch.fl[it]
-			ak := pkey{PredKey(trimTilde(a)), inv}
+			ak := pkey{knowledge.PredKey(trimTilde(a)), inv}
 			if ak.w != "" && !seen[ak] {
 				seen[ak] = true
 				al = append(al, tilde(pkey{trimTilde(a), inv}))
@@ -621,10 +623,10 @@ func (m *merger) relationOf(dp *prop, props []*prop) *prop {
 func fold(dp, rel *prop) {
 	have := strset{}
 	for _, a := range append([]string{rel.label}, rel.aliases...) {
-		have[PredKey(trimTilde(a))] = true
+		have[knowledge.PredKey(trimTilde(a))] = true
 	}
 	for _, a := range append([]string{dp.label}, dp.aliases...) {
-		if !strings.HasPrefix(a, "~") && !have[PredKey(a)] {
+		if !strings.HasPrefix(a, "~") && !have[knowledge.PredKey(a)] {
 			rel.aliases = append(rel.aliases, a)
 		}
 	}

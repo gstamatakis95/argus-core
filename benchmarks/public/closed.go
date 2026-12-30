@@ -14,21 +14,13 @@ import (
 
 	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/pipeline"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/extraction"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
 )
-
-// strs turns strings into a JSON list.
-func strs(xs []string) []any {
-	out := make([]any, len(xs))
-	for i, x := range xs {
-		out[i] = x
-	}
-	return out
-}
 
 // orRoot is a domain or range, the schema's root when empty.
 func orRoot(s, root string) string {
@@ -50,19 +42,19 @@ func schemaOps(s *Schema) ([]registry.Op, map[string]string) {
 			parent = c.Parent
 		}
 		ops = append(ops, registry.Op{"op": "add_class", "id": c.ID, "label": c.Label, "definition": c.Definition,
-			"aliases": strs(c.Aliases), "parent": parent})
+			"aliases": basic.Anys(c.Aliases), "parent": parent})
 	}
 	for i, r := range s.Relations {
 		pid := fmt.Sprintf("p%d", i)
 		back[pid] = r.ID
 		ops = append(ops, registry.Op{"op": "add_property", "id": pid, "kind": "object", "label": r.Label,
 			"domain": orRoot(r.Domain, s.Root), "range": orRoot(r.Range, s.Root), "cardinality": "many",
-			"definition": r.Definition, "aliases": strs(r.Aliases)})
+			"definition": r.Definition, "aliases": basic.Anys(r.Aliases)})
 		if r.Literal {
 			back[pid+"d"] = r.ID
 			ops = append(ops, registry.Op{"op": "add_property", "id": pid + "d", "kind": "data", "label": r.Label,
 				"domain": orRoot(r.Domain, s.Root), "range": "string", "cardinality": "many",
-				"definition": r.Definition, "aliases": strs(r.Aliases)})
+				"definition": r.Definition, "aliases": basic.Anys(r.Aliases)})
 		}
 	}
 	return ops, back
@@ -87,7 +79,7 @@ func seedSchema(w *pipeline.World, s *Schema) (map[string]string, error) {
 func ingestDoc(w *pipeline.World, d *Doc) (string, error) {
 	meta := M{}
 	if len(d.Focus) > 0 {
-		meta["focus_entities"] = strs(d.Focus)
+		meta["focus_entities"] = basic.Anys(d.Focus)
 	}
 	if len(d.FocusPairs) > 0 {
 		pairs := make([]any, len(d.FocusPairs))
@@ -118,18 +110,6 @@ func ingestDoc(w *pipeline.World, d *Doc) (string, error) {
 	return w.Ing.Content(w.Ctx, paras.String(), "confluence_storage", d.ID, title, meta)
 }
 
-// strList reads a JSON list of strings.
-func strList(v any) []string {
-	xs, _ := v.([]any)
-	out := make([]string, 0, len(xs))
-	for _, x := range xs {
-		if s, ok := x.(string); ok {
-			out = append(out, s)
-		}
-	}
-	return out
-}
-
 // filled is a value that is neither None nor empty.
 func filled(v any) bool {
 	return v != nil && v != ""
@@ -152,7 +132,7 @@ func literalArgs(a store.Row) []string {
 
 // names is an entity's name and aliases.
 func names(e store.Row) []string {
-	return append([]string{store.Str(e, "name")}, strList(e["aliases"])...)
+	return append([]string{store.Str(e, "name")}, loose.Strings(e["aliases"])...)
 }
 
 // firstEvidence is the first piece of evidence of a fact.

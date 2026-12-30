@@ -16,6 +16,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rdf"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rdf/sparql"
 )
@@ -148,7 +149,7 @@ func TestRefuses(t *testing.T) {
 		"SELECT (COUNT(*) AS ?n) WHERE { ?a ?b ?c . ?d ?e ?f . ?g ?h ?i FILTER(?a != ?g) }": "narrow it down",
 	} {
 		_, err := d.Query(t.Context(), query)
-		if !errors.Is(err, sparql.ErrInvalid) || !strings.Contains(sparql.Message(err, 400), want) {
+		if !errors.Is(err, fault.ErrInvalid) || !strings.Contains(sparql.Message(err, 400), want) {
 			t.Errorf("%.60q: %v", query, err)
 		}
 	}
@@ -159,7 +160,7 @@ func TestCallerGone(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	_, err := load(t).Query(ctx, "SELECT (COUNT(*) AS ?n) WHERE { ?a ?b ?c . ?d ?e ?f }")
-	if !errors.Is(err, context.Canceled) || errors.Is(err, sparql.ErrInvalid) {
+	if !errors.Is(err, context.Canceled) || errors.Is(err, fault.ErrInvalid) {
 		t.Errorf("got %v", err)
 	}
 }
@@ -240,18 +241,18 @@ func TestLongValues(t *testing.T) {
 			t.Errorf("%s, 4 times: %+v, %v", operation, a, err)
 		}
 		_, err = d.Query(t.Context(), doubling(40, operation))
-		if !errors.Is(err, sparql.ErrInvalid) || !strings.Contains(err.Error(), "MB of text") {
+		if !errors.Is(err, fault.ErrInvalid) || !strings.Contains(err.Error(), "MB of text") {
 			t.Errorf("%s, 40 times: %v", operation, err)
 		}
 	}
 	joined := `SELECT (GROUP_CONCAT(?a; SEPARATOR="` + strings.Repeat("x", 60000) + `") AS ?all) {
 		VALUES ?a { 1 2 3 4 5 6 7 8 9 10 11 12 } VALUES ?b { 1 2 3 4 5 6 7 8 9 10 11 12 }
 		VALUES ?c { 1 2 3 4 5 6 7 8 9 10 11 12 } }`
-	if _, err := d.Query(t.Context(), joined); !errors.Is(err, sparql.ErrInvalid) {
+	if _, err := d.Query(t.Context(), joined); !errors.Is(err, fault.ErrInvalid) {
 		t.Errorf("a long separator: %v", err)
 	}
 	if _, err := d.Query(t.Context(), `SELECT ?x { BIND(REPLACE("a", "a", CONCAT("b", "c")) AS ?x) }`); !errors.Is(err,
-		sparql.ErrInvalid) {
+		fault.ErrInvalid) {
 		t.Errorf("a replacement that is worked out: %v", err)
 	}
 }
@@ -301,7 +302,7 @@ func TestLongTextInManyRows(t *testing.T) {
 		runtime.ReadMemStats(&before)
 		_, err := d.Query(t.Context(), q.text)
 		runtime.ReadMemStats(&after)
-		if !errors.Is(err, sparql.ErrInvalid) || !strings.Contains(err.Error(), "narrow it down") {
+		if !errors.Is(err, fault.ErrInvalid) || !strings.Contains(err.Error(), "narrow it down") {
 			t.Errorf("%s: %v", q.name, err)
 		}
 		if mb := (after.TotalAlloc - before.TotalAlloc) >> 20; mb > 700 {
@@ -341,7 +342,7 @@ func TestLongTextInAFilter(t *testing.T) {
 	}
 	for _, f := range []string{"STRLEN(CONCAT(?b, ?b, ?b, ?b, ?b)) > 5", `REGEX("a", ?a)`,
 		`REPLACE("a", ?a, "") = "a"`} {
-		if _, err := d.Query(t.Context(), "ASK { "+long+"FILTER("+f+") }"); !errors.Is(err, sparql.ErrInvalid) {
+		if _, err := d.Query(t.Context(), "ASK { "+long+"FILTER("+f+") }"); !errors.Is(err, fault.ErrInvalid) {
 			t.Errorf("%s: %v", f, err)
 		}
 	}

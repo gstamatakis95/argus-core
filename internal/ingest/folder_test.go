@@ -12,6 +12,7 @@ import (
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/ingest/parse"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
 )
@@ -104,12 +105,12 @@ func TestOnlyNamedFoldersAreRead(t *testing.T) {
 	if err := os.Symlink(filepath.Join(other, "note.md"), filepath.Join(named, "z.md")); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := e.g.SyncDirectory(e.ctx, named); !errors.Is(err, ErrInvalid) {
+	if _, _, err := e.g.SyncDirectory(e.ctx, named); !errors.Is(err, fault.ErrInvalid) {
 		t.Fatalf("a folder that nobody named was read: %v", err)
 	}
 	e.g.o.Folders = []string{named}
 	for _, path := range []string{other, "/", filepath.Join(named, ".."), filepath.Join(named, "link"), named + "x"} {
-		if ids, _, err := e.g.SyncDirectory(e.ctx, path); !errors.Is(err, ErrInvalid) {
+		if ids, _, err := e.g.SyncDirectory(e.ctx, path); !errors.Is(err, fault.ErrInvalid) {
 			t.Errorf("%s was read: %v %v", path, ids, err)
 		}
 	}

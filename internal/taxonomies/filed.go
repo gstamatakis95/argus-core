@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/taxonomies/shape"
@@ -34,7 +35,7 @@ type FiledPlace struct {
 
 // Tree reads the subjects of a taxonomy, and a version that is another one when they or their words change.
 func (s *Service) Tree(ctx context.Context, sc scope.Scope, id string) (*shape.Tree, string, error) {
-	ctx, st, err := s.in(ctx, sc)
+	ctx, st, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return nil, "", err
 	}
@@ -59,7 +60,7 @@ func (s *Service) Tree(ctx context.Context, sc scope.Scope, id string) (*shape.T
 // comes again, with all its places. One that was deleted does not come, the documents say that themselves.
 func (s *Service) FiledAfter(ctx context.Context, sc scope.Scope, id, after string, limit int) ([]Filed, string,
 	error) {
-	ctx, st, err := s.in(ctx, sc)
+	ctx, st, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return nil, "", err
 	}
@@ -69,7 +70,7 @@ func (s *Service) FiledAfter(ctx context.Context, sc scope.Scope, id, after stri
 	at, doc, _ := strings.Cut(after, " ")
 	step, err := strconv.ParseInt("0"+at, 10, 64)
 	if err != nil {
-		return nil, "", refuse(ErrInvalid, "%q is not a cursor", after)
+		return nil, "", fault.Invalid("%q is not a cursor", after)
 	}
 	next := expr.Or(expr.Gt("step", step), expr.And(expr.Eq("step", step), expr.Gt("doc_id", doc)))
 	size := max(limit, 1)

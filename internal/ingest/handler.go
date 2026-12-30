@@ -6,7 +6,6 @@ package ingest
 import (
 	"bytes"
 	"context"
-	"errors"
 	"strconv"
 	"time"
 
@@ -16,7 +15,8 @@ import (
 	ingestv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/ingest/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/ingest/v1/ingestv1connect"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/ingest/parse"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
 )
@@ -29,46 +29,13 @@ type Handler struct {
 
 var _ ingestv1connect.IngestServiceHandler = (*Handler)(nil)
 
-// codeOf maps domain errors to Connect codes.
-func codeOf(err error) error {
-	var bad *parse.Unreadable
-	switch {
-	case err == nil:
-		return nil
-	case errors.Is(err, ErrNotFound), errors.Is(err, documents.ErrNotFound):
-		return connect.NewError(connect.CodeNotFound, err)
-	case errors.Is(err, ErrInvalid), errors.As(err, &bad):
-		return connect.NewError(connect.CodeInvalidArgument, err)
-	case errors.Is(err, ErrTooLarge):
-		return connect.NewError(connect.CodeResourceExhausted, err)
-	case errors.Is(err, store.ErrReadOnlyView):
-		return connect.NewError(connect.CodeFailedPrecondition, err)
-	}
-	return err
-}
-
-// bind returns the domain for the request's scope, else the call's, else its own.
+// bind returns the domain for the scope of a request.
 func (h *Handler) bind(ctx context.Context, sc *commonv1.Scope) (*Ingest, error) {
-	s, ok := scope.From(ctx)
-	if sc.GetTenant() != "" || sc.GetNamespace() != "" {
-		var err error
-		if s, err = scope.New(sc.GetTenant(), sc.GetNamespace()); err != nil {
-			return nil, connect.NewError(connect.CodeInvalidArgument, err)
-		}
-		ok = true
-	}
-	if !ok {
-		return h.G, nil
+	s, err := rpc.ScopeOf(ctx, sc)
+	if err != nil {
+		return nil, err
 	}
 	return h.G.For(ctx, s)
-}
-
-// reply wraps a message, or maps the error.
-func reply[T any](m *T, err error) (*connect.Response[T], error) {
-	if err != nil {
-		return nil, codeOf(err)
-	}
-	return connect.NewResponse(m), nil
 }
 
 // authorKind names an author kind as the store records it, human when unset.
@@ -95,7 +62,7 @@ func (h *Handler) Upload(ctx context.Context, st *connect.ClientStream[ingestv1.
 			continue
 		}
 		if head == nil {
-			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("the header comes first"))
+			return nil, fault.Invalid("the header comes first")
 		}
 		if int64(data.Len()) <= int64(h.G.maxMB(ctx))*1024*1024 {
 			data.Write(st.Msg().GetData())
@@ -105,7 +72,7 @@ func (h *Handler) Upload(ctx context.Context, st *connect.ClientStream[ingestv1.
 		return nil, err
 	}
 	if head == nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("no header"))
+		return nil, fault.Invalid("no header")
 	}
 	g, err := h.bind(ctx, head.GetScope())
 	if err != nil {
@@ -115,7 +82,7 @@ func (h *Handler) Upload(ctx context.Context, st *connect.ClientStream[ingestv1.
 		Modified: head.GetModified()}
 	v, err := g.Accept(ctx, d)
 	if err != nil {
-		return nil, codeOf(err)
+		return nil, err
 	}
 	return connect.NewResponse(&ingestv1.UploadResponse{UploadId: v.ID, Duplicate: v.Duplicate}), nil
 }
@@ -125,7 +92,7 @@ func (h *Handler) Parse(ctx context.Context, r *connect.Request[ingestv1.ParseRe
 	*connect.Response[ingestv1.ParseResponse], error) {
 	raw, err := parse.Bytes(ctx, CleanName(r.Msg.GetFilename()), r.Msg.GetData(), "")
 	if err != nil {
-		return nil, codeOf(err)
+		return nil, err
 	}
 	return connect.NewResponse(&ingestv1.ParseResponse{Document: rawMessage(raw)}), nil
 }
@@ -148,9 +115,9 @@ func (h *Handler) PutDocument(ctx context.Context, r *connect.Request[ingestv1.P
 		id, err = g.Ingest(ctx, rawOf(d, meta))
 	}
 	if err != nil {
-		return nil, codeOf(err)
+		return nil, err
 	}
-	return reply(g.document(ctx, id))
+	return rpc.Reply(g.document(ctx, id))
 }
 
 // document reads one document with its body and blocks.
@@ -169,7 +136,7 @@ func (h *Handler) GetDocument(ctx context.Context, r *connect.Request[ingestv1.G
 	if err != nil {
 		return nil, err
 	}
-	return reply(g.document(ctx, r.Msg.GetId()))
+	return rpc.Reply(g.document(ctx, r.Msg.GetId()))
 }
 
 // atOf is the time a context looks at.
@@ -207,7 +174,7 @@ func (h *Handler) ListDocuments(ctx context.Context, r *connect.Request[ingestv1
 	rows, err := g.Library().List(ctx, g.st.Scope(), documents.Query{Text: r.Msg.GetQuery(),
 		SourceType: r.Msg.GetSourceType(), Current: true, Order: documents.LatestDate, Body: true, At: atOf(ctx)})
 	if err != nil {
-		return nil, codeOf(err)
+		return nil, err
 	}
 	items, pg := page(rows, r.Msg.GetPage(), 50)
 	out := &ingestv1.ListDocumentsResponse{Page: pg}
@@ -236,7 +203,7 @@ func (h *Handler) Search(ctx context.Context, r *connect.Request[ingestv1.Search
 	}
 	hits, err := g.Library().Search(ctx, g.st.Scope(), q)
 	if err != nil {
-		return nil, codeOf(err)
+		return nil, err
 	}
 	out := &ingestv1.SearchResponse{}
 	for _, x := range hits {
@@ -269,7 +236,7 @@ func (h *Handler) DeleteDocument(ctx context.Context, r *connect.Request[ingestv
 	a := r.Msg.GetAuthor()
 	out, err := g.DeleteDocument(ctx, r.Msg.GetId(), a.GetId(), authorKind(a.GetKind()), r.Msg.GetPurge())
 	if err != nil {
-		return nil, codeOf(err)
+		return nil, err
 	}
 	m := &ingestv1.DeleteDocumentResponse{Documents: out.Documents}
 	if out.PurgedVersions != nil {
@@ -292,7 +259,7 @@ func (h *Handler) ListUploads(ctx context.Context, r *connect.Request[ingestv1.L
 	}
 	list, err := g.Uploads(ctx, r.Msg.GetIds(), min(size, 200))
 	if err != nil {
-		return nil, codeOf(err)
+		return nil, err
 	}
 	out := &ingestv1.ListUploadsResponse{Accepts: list.Accepts, MaxMb: int32(list.MaxMB),
 		Page: &commonv1.PageResponse{Total: -1}}
@@ -317,7 +284,7 @@ func (h *Handler) Watch(ctx context.Context, r *connect.Request[ingestv1.WatchRe
 	for {
 		evs, err := g.settledEvents(ctx, log, after, 500)
 		if err != nil {
-			return codeOf(err)
+			return err
 		}
 		for _, e := range evs {
 			if err := st.Send(g.message(ctx, e)); err != nil {

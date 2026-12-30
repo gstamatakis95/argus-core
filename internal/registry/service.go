@@ -5,7 +5,6 @@ package registry
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"slices"
 	"strconv"
@@ -15,6 +14,7 @@ import (
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	registryv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/registry/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/registry/v1/registryv1connect"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
@@ -51,22 +51,11 @@ func (s *Service) Mount() rpc.Mount {
 	}
 }
 
-// storeFor binds the registry to the scope of a call: the request's when it names one (a caller bound to a
-// tenant may not name another), else the context's.
+// storeFor binds the registry to the scope of a request.
 func (s *Service) storeFor(ctx context.Context, sc *commonv1.Scope) (*Store, error) {
-	cur, ok := scope.From(ctx)
-	if !ok {
-		cur = scope.Default
-	}
-	if sc.GetTenant() != "" || sc.GetNamespace() != "" {
-		want, err := scope.New(sc.GetTenant(), sc.GetNamespace())
-		if err != nil {
-			return nil, connect.NewError(connect.CodeInvalidArgument, err)
-		}
-		if p, ok := rpc.PrincipalOf(ctx); ok && p.Tenant != "" && p.Tenant != want.Tenant {
-			return nil, connect.NewError(connect.CodePermissionDenied, errors.New("tenant is not the caller's"))
-		}
-		cur = want
+	cur, err := rpc.ScopeOf(ctx, sc)
+	if err != nil {
+		return nil, err
 	}
 	st, err := s.St.For(ctx, cur)
 	if err != nil {
@@ -83,24 +72,8 @@ func (s *Service) edits(ctx context.Context, st *Store) (context.Context, Edits)
 	return scope.With(ctx, st.St.Scope()), s.Edits
 }
 
-// rpcErr maps an error to its RPC code: unknown ids and versions are not found, refused ops fail a precondition.
-func rpcErr(err error) error {
-	var ke *KeyError
-	var oe *OpError
-	var used *store.MovedOn
-	var ce *connect.Error
-	switch {
-	case err == nil:
-		return nil
-	case errors.As(err, &ce):
-		return err
-	case errors.As(err, &ke):
-		return connect.NewError(connect.CodeNotFound, err)
-	case errors.As(err, &oe), errors.As(err, &used), errors.Is(err, store.ErrReadOnlyView):
-		return connect.NewError(connect.CodeFailedPrecondition, err)
-	}
-	return connect.NewError(connect.CodeInvalidArgument, err)
-}
+// asked makes every error of a request that has no kind one of what the request asks for.
+func asked(err error) error { return fault.As(fault.ErrInvalid, err) }
 
 // ontologyAt reads the ontology of a call: at a time point and a version (latest when empty).
 func (s *Service) ontologyAt(ctx context.Context, sc *commonv1.Scope, at *commonv1.TimePoint,
@@ -111,7 +84,7 @@ func (s *Service) ontologyAt(ctx context.Context, sc *commonv1.Scope, at *common
 	}
 	ctx = store.WithView(ctx, Point(at))
 	o, err := st.Ontology(ctx, version)
-	return ctx, o, rpcErr(err)
+	return ctx, o, asked(err)
 }
 
 // tags reads the review tags when the review port is set.
@@ -132,7 +105,7 @@ func (s *Service) GetOntology(ctx context.Context, req *connect.Request[registry
 	}
 	tags, err := s.tags(ctx)
 	if err != nil {
-		return nil, rpcErr(err)
+		return nil, asked(err)
 	}
 	out := &registryv1.Ontology{Version: versionMsg(o.VersionString())}
 	d := o.ToDict()
@@ -161,7 +134,7 @@ func (s *Service) OntologyKeys(ctx context.Context, sc *commonv1.Scope, at []*co
 		days[i] = Point(p).ValidAt
 	}
 	keys, err := st.keysOf(ctx, days)
-	return keys, rpcErr(err)
+	return keys, asked(err)
 }
 
 // elementResponse writes one element.
@@ -187,11 +160,11 @@ func (s *Service) GetElement(ctx context.Context, req *connect.Request[registryv
 	id := o.Resolve(m.GetId())
 	el := o.Get(id)
 	if el == nil {
-		return nil, connect.NewError(connect.CodeNotFound, &KeyError{Key: m.GetId()})
+		return nil, fault.Missing(m.GetId())
 	}
 	tags, err := s.tags(ctx)
 	if err != nil {
-		return nil, rpcErr(err)
+		return nil, asked(err)
 	}
 	return connect.NewResponse(elementResponse(el, id, tags)), nil
 }
@@ -220,11 +193,11 @@ func (s *Service) FindElement(ctx context.Context, req *connect.Request[registry
 		}
 	}
 	if el == nil {
-		return nil, connect.NewError(connect.CodeNotFound, &KeyError{Key: m.GetLabel()})
+		return nil, fault.Missing(m.GetLabel())
 	}
 	tags, err := s.tags(ctx)
 	if err != nil {
-		return nil, rpcErr(err)
+		return nil, asked(err)
 	}
 	return connect.NewResponse(elementResponse(el, *el.common().ID, tags)), nil
 }
@@ -239,7 +212,7 @@ func (s *Service) Hierarchy(ctx context.Context, req *connect.Request[registryv1
 	}
 	id := o.Resolve(m.GetId())
 	if _, ok := o.Classes[id]; !ok {
-		return nil, connect.NewError(connect.CodeNotFound, &KeyError{Key: m.GetId()})
+		return nil, fault.Missing(m.GetId())
 	}
 	return connect.NewResponse(&registryv1.HierarchyResponse{Ancestors: o.Ancestors(id), Children: o.Children(id),
 		Descendants: o.Descendants(id), Depth: int32(o.Depth(id))}), nil
@@ -270,7 +243,7 @@ func authorKind(a *commonv1.Author) (string, error) {
 	case commonv1.AuthorKind_AUTHOR_KIND_SEED, commonv1.AuthorKind_AUTHOR_KIND_IMPORT:
 		return "seed", nil
 	}
-	return "", connect.NewError(connect.CodeInvalidArgument, errors.New("author.kind is required"))
+	return "", fault.Invalid("author.kind is required")
 }
 
 // authorID is who wrote: the author's id, else the kind.
@@ -305,13 +278,13 @@ func (s *Service) Apply(ctx context.Context, req *connect.Request[registryv1.App
 	ops := make([]Op, len(m.GetOps()))
 	for i, x := range m.GetOps() {
 		if ops[i], err = opFromProto(x); err != nil {
-			return nil, rpcErr(err)
+			return nil, asked(err)
 		}
 	}
 	if m.GetDryRun() {
 		res, _, err := st.DryRun(ctx, ops, kind)
 		if err != nil {
-			return nil, rpcErr(err)
+			return nil, asked(err)
 		}
 		return connect.NewResponse(&registryv1.ApplyResponse{Version: versionMsg(res.Version),
 			Failures: failures(res.Failed)}), nil
@@ -319,7 +292,7 @@ func (s *Service) Apply(ctx context.Context, req *connect.Request[registryv1.App
 	in, edits := s.edits(ctx, st)
 	res, err := edits.Change(in, ops, kind, authorID(m.GetAuthor(), kind), m.GetReason())
 	if err != nil {
-		return nil, rpcErr(err)
+		return nil, asked(err)
 	}
 	return s.applyResponse(ctx, st, res)
 }
@@ -331,10 +304,10 @@ func (s *Service) applyResponse(ctx context.Context, st *Store, res *Result) (
 	if res.ChangesetID != "" {
 		row, err := st.St.Get(ctx, ChangeSets, res.ChangesetID)
 		if err != nil {
-			return nil, rpcErr(err)
+			return nil, asked(err)
 		}
 		if out.ChangeSet, err = s.changeSetMsg(ctx, st, row); err != nil {
-			return nil, rpcErr(err)
+			return nil, asked(err)
 		}
 	}
 	return connect.NewResponse(out), nil
@@ -378,7 +351,7 @@ func (s *Service) Undo(ctx context.Context, req *connect.Request[registryv1.Undo
 	in, edits := s.edits(ctx, st)
 	res, err := edits.Revert(in, m.GetChangeSetId(), authorID(m.GetAuthor(), "reviewer"), m.GetForce())
 	if err != nil {
-		return nil, rpcErr(err)
+		return nil, asked(err)
 	}
 	if len(res.Conflicts) > 0 {
 		out := &registryv1.ApplyResponse{}
@@ -402,13 +375,13 @@ func (s *Service) ListChangeSets(ctx context.Context, req *connect.Request[regis
 	}
 	rows, err := st.ChangeSetRows(ctx)
 	if err != nil {
-		return nil, rpcErr(err)
+		return nil, asked(err)
 	}
 	var sets []*registryv1.ChangeSet
 	for _, r := range rows {
 		cs, err := s.changeSetMsg(ctx, st, r)
 		if err != nil {
-			return nil, rpcErr(err)
+			return nil, asked(err)
 		}
 		if m.GetElementId() == "" || touches(ctx, st, store.Str(r, "id"), m.GetElementId()) {
 			sets = append(sets, cs)
@@ -448,7 +421,7 @@ func (s *Service) Diff(ctx context.Context, req *connect.Request[registryv1.Diff
 	*connect.Response[registryv1.DiffResponse], error) {
 	m := req.Msg
 	if m.GetFrom() == nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("from is required"))
+		return nil, fault.Invalid("from is required")
 	}
 	st, err := s.storeFor(ctx, m.GetScope())
 	if err != nil {
@@ -456,11 +429,11 @@ func (s *Service) Diff(ctx context.Context, req *connect.Request[registryv1.Diff
 	}
 	a, err := st.Ontology(ctx, versionOf(m.GetFrom()))
 	if err != nil {
-		return nil, rpcErr(err)
+		return nil, asked(err)
 	}
 	b, err := st.Ontology(ctx, versionOf(m.GetTo()))
 	if err != nil {
-		return nil, rpcErr(err)
+		return nil, asked(err)
 	}
 	d := Diff(a, b)
 	out := &registryv1.DiffResponse{}
@@ -508,7 +481,7 @@ func (s *Service) Validate(ctx context.Context, req *connect.Request[registryv1.
 	}
 	v, err := st.Validate(ctx, s.ABox, m.GetShacl())
 	if err != nil {
-		return nil, rpcErr(err)
+		return nil, asked(err)
 	}
 	out := &registryv1.ValidateResponse{Conforms: v.Total == 0, Counts: map[string]int32{},
 		Version: versionMsg(v.Version)}
@@ -538,7 +511,7 @@ func (s *Service) Export(ctx context.Context, req *connect.Request[registryv1.Ex
 	body, err := Export(ctx, o, m.GetFormat(), ExportOptions{Mappings: mappings, Review: review,
 		Point: store.ViewOf(ctx), Store: true, Extras: s.Extras})
 	if err != nil {
-		return nil, rpcErr(err)
+		return nil, asked(err)
 	}
 	format := Formats[m.GetFormat()]
 	return connect.NewResponse(&registryv1.ExportResponse{Filename: format.Filename, MediaType: format.MediaType,

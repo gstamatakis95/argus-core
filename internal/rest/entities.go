@@ -309,7 +309,7 @@ func (w *wb) entityDocs(id string) ([]map[string]any, error) {
 			s = append(s, k)
 		}
 		sort.Strings(s)
-		docs[did]["surface"] = anyList(s)
+		docs[did]["surface"] = basic.Anys(s)
 		out = append(out, docs[did])
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i]["mentions"].(int) > out[j]["mentions"].(int) })
@@ -354,7 +354,7 @@ func bestRatio(a, b []string) float64 {
 	best := 0.0
 	for _, x := range a {
 		for _, y := range b {
-			best = math.Max(best, knowledge.SeqRatio(strings.ToLower(x), strings.ToLower(y)))
+			best = math.Max(best, textutil.Similarity(strings.ToLower(x), strings.ToLower(y)))
 		}
 	}
 	return best
@@ -497,7 +497,7 @@ func renameEdit(e store.Row, body entityPatch) (store.Row, map[string]any, []str
 			keep = append(keep, a)
 		}
 	}
-	return store.Row{"name": name, "norm": textutil.NormName(name), "aliases": anyList(keep)},
+	return store.Row{"name": name, "norm": textutil.NormName(name), "aliases": basic.Anys(keep)},
 		map[string]any{"op": "rename_entity", "id": e["id"], "from": old, "to": name}, []string{name}
 }
 
@@ -513,8 +513,8 @@ func aliasEdit(e store.Row, body entityPatch) (store.Row, map[string]any, []stri
 			clean = append(clean, a)
 		}
 	}
-	return store.Row{"aliases": anyList(clean)}, map[string]any{"op": "set_aliases", "id": e["id"],
-		"aliases": anyList(clean)}, clean
+	return store.Row{"aliases": basic.Anys(clean)}, map[string]any{"op": "set_aliases", "id": e["id"],
+		"aliases": basic.Anys(clean)}, clean
 }
 
 // equalStrings compares two lists.

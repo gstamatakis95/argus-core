@@ -6,6 +6,7 @@ package alerts
 
 import (
 	"context"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -95,8 +96,9 @@ var classOf = map[string]string{"subscribesTo": "Plan", "uses": "Feature"}
 func (w *world) say(date string, ss ...stmt) {
 	w.t.Helper()
 	w.n++
-	did := "doc_" + itoa(w.n)
-	w.docs.Put(knowledge.Document{ID: did, Title: "t-" + itoa(w.n), SourceRef: "t-" + itoa(w.n), Date: date})
+	did := "doc_" + strconv.Itoa(w.n)
+	w.docs.Put(knowledge.Document{ID: did, Title: "t-" + strconv.Itoa(w.n), SourceRef: "t-" + strconv.Itoa(w.n),
+		Date: date})
 	pos := 0
 	for _, s := range ss {
 		w.write(did, date, s, &pos)

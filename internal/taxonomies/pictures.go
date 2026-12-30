@@ -10,6 +10,7 @@ import (
 	"time"
 
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/taxonomies/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/taxonomies/shape"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
@@ -197,7 +198,7 @@ func overlaps(from map[string]any, there map[string]bool) []*pb.Overlap {
 		r, _ := x.(map[string]any)
 		a, b := store.Str(r, "a"), store.Str(r, "b")
 		if there[a] && there[b] {
-			out = append(out, &pb.Overlap{A: a, B: b, Documents: count(int(store.Int(r, "n")))})
+			out = append(out, &pb.Overlap{A: a, B: b, Documents: basic.Int32(int(store.Int(r, "n")))})
 		}
 	}
 	return out
@@ -208,7 +209,7 @@ func counts(v any) []int32 {
 	list, _ := v.([]any)
 	out := make([]int32, len(list))
 	for i, x := range list {
-		out[i] = count(int(store.Int(store.Row{"n": x}, "n")))
+		out[i] = basic.Int32(int(store.Int(store.Row{"n": x}, "n")))
 	}
 	return out
 }

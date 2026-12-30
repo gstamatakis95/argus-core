@@ -224,7 +224,7 @@ func holds(t *testing.T, url string) {
 	ts := httptest.NewServer(open(t, url, server.Options{Token: "root"}).Handler())
 	defer ts.Close()
 	for path, words := range map[string]string{
-		"/ui/documents": "Harbor", "/ui/facts": "Harbor Foods", "/entities": "Ada Lane", "/ontology": "Company",
+		"/ui/documents": "Harbor", "/ui/facts": "Harbor Foods", "/ui/entities": "Ada Lane", "/ontology": "Company",
 		"/log": "add_property", "/temporal/check": `"ok":true`, "/ui/history": "tbox",
 	} {
 		code, b := look(t, ts.URL+path, "root", "default")

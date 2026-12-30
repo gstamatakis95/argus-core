@@ -6,7 +6,7 @@ package extraction
 import (
 	"slices"
 	"strings"
-	"unicode"
+	"unicode/utf8"
 
 	"github.com/dlclark/regexp2"
 
@@ -21,11 +21,6 @@ var (
 	sentStopRx = compile(`[.!?]\s+`, regexp2.None)
 	sentEndRx  = compile(`[.!?](\s|$)`, regexp2.None)
 )
-
-// isSpaceRune is unicode.IsSpace.
-func isSpaceRune(r rune) bool {
-	return unicode.IsSpace(r)
-}
 
 // tableStart is where the table a line belongs to starts, the line itself when it is the first row.
 func tableStart(text string, lineStart int) int {
@@ -73,7 +68,7 @@ func lineAt(text string, pos int) (int, int) {
 	a := rfind(text, "\n", pos) + 1
 	b := find(text, "\n", pos)
 	if b < 0 {
-		b = rlen(text)
+		b = utf8.RuneCountInString(text)
 	}
 	return a, b
 }
@@ -89,7 +84,7 @@ func sentenceAt(text string, pos, end int) string {
 	for _, m := range sentStopRx.finditer(upto(line, pos-a)) {
 		left = max(left, m.end())
 	}
-	right := rlen(line)
+	right := utf8.RuneCountInString(line)
 	if m := sentEndRx.search(from(line, end-a)); m != nil {
 		right = end - a + m.end()
 	}
@@ -119,7 +114,7 @@ func inLabel(doc *Document, start, end int) bool {
 	a, b := lineAt(body, start)
 	line := sl(body, a, b)
 	m := turnRx.match(line)
-	return m != nil && !strings.HasPrefix(line, "|") && end <= a+rlen(m.group(1))
+	return m != nil && !strings.HasPrefix(line, "|") && end <= a+utf8.RuneCountInString(m.group(1))
 }
 
 // citeContext lists the source lines that make a quote readable on its own, each copied verbatim: the header of
@@ -142,7 +137,8 @@ func citeContext(body string, ch Chunk, f *RawFact, transcript bool) string {
 		names = append(names, f.Object)
 	}
 	for _, name := range names {
-		if name == "" || strings.Contains(nq, textutil.NormText(name)) || rlen(textutil.NormText(name)) < 2 {
+		if name == "" || strings.Contains(nq, textutil.NormText(name)) ||
+			utf8.RuneCountInString(textutil.NormText(name)) < 2 {
 			continue
 		}
 		if l := nameContext(body, name, f.Start, nq, lines); l != "" {
@@ -165,7 +161,7 @@ func nameContext(body, name string, start int, nq string, lines []string) string
 			h = m.start()
 		}
 	}
-	s := sentenceAt(body, h, h+rlen(name))
+	s := sentenceAt(body, h, h+utf8.RuneCountInString(name))
 	if s == "" || slices.Contains(lines, s) || textutil.NormText(s) == nq {
 		return ""
 	}

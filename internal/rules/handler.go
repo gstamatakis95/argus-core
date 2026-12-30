@@ -6,7 +6,6 @@ package rules
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"time"
 
 	"connectrpc.com/connect"
@@ -17,7 +16,7 @@ import (
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	rulesv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/rules/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/rules/v1/rulesv1connect"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 )
 
@@ -33,31 +32,11 @@ type scopedMessage interface {
 	GetScope() *commonv1.Scope
 }
 
-// codeOf maps refusals to Connect codes.
-func codeOf(err error) error {
-	switch {
-	case errors.Is(err, ErrNotFound):
-		return connect.NewError(connect.CodeNotFound, err)
-	case errors.Is(err, ErrInvalid):
-		return connect.NewError(connect.CodeInvalidArgument, err)
-	case errors.Is(err, ErrConflict):
-		return connect.NewError(connect.CodeFailedPrecondition, err)
-	}
-	return err
-}
-
-// bind returns the service for the request's scope, else the call's, else its own.
+// bind returns the service for the scope of a request.
 func (h *Handler) bind(ctx context.Context, m scopedMessage) (*Rules, error) {
-	s, ok := scope.From(ctx)
-	if sc := m.GetScope(); sc.GetTenant() != "" || sc.GetNamespace() != "" {
-		var err error
-		if s, err = scope.New(sc.GetTenant(), sc.GetNamespace()); err != nil {
-			return nil, connect.NewError(connect.CodeInvalidArgument, err)
-		}
-		ok = true
-	}
-	if !ok {
-		return h.R, nil
+	s, err := rpc.ScopeOf(ctx, m.GetScope())
+	if err != nil {
+		return nil, err
 	}
 	return h.R.For(ctx, s)
 }
@@ -85,7 +64,7 @@ func answer[Q any, P interface {
 	}
 	v, err := fn(r, P(q.Msg))
 	if err != nil {
-		return nil, codeOf(err)
+		return nil, err
 	}
 	b, err := json.Marshal(v)
 	if err != nil {

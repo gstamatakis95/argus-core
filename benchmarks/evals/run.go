@@ -12,9 +12,9 @@ import (
 	"time"
 
 	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/gold"
-	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/metrics"
 	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/pipeline"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/extraction"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 )
 
@@ -307,7 +307,7 @@ func summary(gates []M, seconds float64, usage any) M {
 		}
 	}
 	return M{"hard_gates_passed": hard, "gates_passed": passed, "gates_total": len(gates), "failed": failed,
-		"seconds": metrics.Round(seconds, 1), "usage": usage}
+		"seconds": basic.Round(seconds, 1), "usage": usage}
 }
 
 // Load reads a results file.

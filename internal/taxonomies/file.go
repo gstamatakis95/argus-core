@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/taxonomies/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rdf"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
@@ -126,13 +127,13 @@ func read(content string, f pb.Format) ([]*pb.Step, error) {
 	case pb.Format_FORMAT_SKOS:
 		lines, err = fromSKOS(content)
 	default:
-		return nil, refuse(ErrInvalid, "Say in which format the file is, SKOS or CSV")
+		return nil, fault.Invalid("Say in which format the file is, SKOS or CSV")
 	}
 	if err != nil {
 		return nil, err
 	}
 	if len(lines) == 0 {
-		return nil, refuse(ErrInvalid, "The file has no subject")
+		return nil, fault.Invalid("The file has no subject")
 	}
 	return adding(lines)
 }
@@ -162,7 +163,7 @@ func adding(lines []line) ([]*pb.Step, error) {
 	add = func(l line) error {
 		switch done[l.id] {
 		case 1:
-			return refuse(ErrInvalid, "%s is above itself", l.label)
+			return fault.Invalid("%s is above itself", l.label)
 		case 2:
 			return nil
 		}
@@ -171,7 +172,7 @@ func adding(lines []line) ([]*pb.Step, error) {
 		if l.broader != "" {
 			up, ok := at[l.broader]
 			if !ok {
-				return refuse(ErrInvalid, "%s is under %s, which the file does not have", l.label, l.broader)
+				return fault.Invalid("%s is under %s, which the file does not have", l.label, l.broader)
 			}
 			if err := add(up); err != nil {
 				return err
@@ -201,14 +202,14 @@ func fromCSV(content string) ([]line, error) {
 	r.FieldsPerRecord, r.TrimLeadingSpace = -1, true
 	head, err := r.Read()
 	if err != nil {
-		return nil, refuse(ErrInvalid, "The file has no line with the names of the columns")
+		return nil, fault.Invalid("The file has no line with the names of the columns")
 	}
 	for i := range head {
 		head[i] = strings.ToLower(strings.TrimSpace(head[i]))
 	}
 	if !slices.Contains(head, "subject") {
-		return nil, refuse(ErrInvalid,
-			"The file needs a column called subject, and one called broader for the subject above")
+		return nil, fault.Invalid("The file needs a column called subject, and one called broader for the subject " +
+			"above")
 	}
 	var out []line
 	for {
@@ -217,7 +218,7 @@ func fromCSV(content string) ([]line, error) {
 			return out, nil
 		}
 		if err != nil {
-			return nil, refuse(ErrInvalid, "The file cannot be read: %s", err.Error())
+			return nil, fault.Invalid("The file cannot be read: %s", err.Error())
 		}
 		get := func(col string) string {
 			if i := slices.Index(head, col); i >= 0 && i < len(row) {
@@ -243,7 +244,7 @@ func fromCSV(content string) ([]line, error) {
 func fromSKOS(content string) ([]line, error) {
 	g, err := rdf.ReadTurtle(content, namespaceIRI)
 	if err != nil {
-		return nil, refuse(ErrInvalid, "The file cannot be read: %s", err.Error())
+		return nil, fault.Invalid("The file cannot be read: %s", err.Error())
 	}
 	first := func(s rdf.Term, name string) string {
 		v, ok := g.Value(s, skos(name))

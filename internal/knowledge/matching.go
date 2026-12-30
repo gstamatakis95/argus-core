@@ -14,6 +14,7 @@ import (
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/flow"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
@@ -261,7 +262,7 @@ func (k *Knowledge) keep(ctx context.Context, v *viewer, set *flow.Set, c Change
 	for _, h := range hits {
 		r := store.Row{"rule_id": h.Rule, "rule_version": h.Version,
 			"change": kept{Change: c, Data: data, Holds: holds},
-			"fault":  nullable(h.Fault), "due": c.Due.Format(time.RFC3339Nano), "created_at": store.Now()}
+			"fault":  loose.NilIfBlank(h.Fault), "due": c.Due.Format(time.RFC3339Nano), "created_at": store.Now()}
 		if _, err := k.st.Insert(ctx, ruleMatches, r); err != nil {
 			return 0, err
 		}

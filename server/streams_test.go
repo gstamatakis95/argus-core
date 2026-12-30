@@ -50,7 +50,7 @@ func TestStream(t *testing.T) {
 	ts := httptest.NewServer(s.Handler())
 	defer ts.Close()
 	soon(t, "the message is a document", func() bool {
-		_, body := look(t, ts.URL+"/documents", "root", "sales")
+		_, body := look(t, ts.URL+"/ui/documents", "root", "sales")
 		return strings.Contains(body, "crm/C-1")
 	})
 	stop()

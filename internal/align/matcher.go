@@ -87,21 +87,11 @@ func newCounter(ws []string) *counter {
 func content(text string) []string {
 	var out []string
 	for _, t := range textutil.Tokens(text) {
-		if !stop[t] && len(t) > 1 && !allDigits(t) {
+		if !stop[t] && len(t) > 1 && !textutil.Digits(t) {
 			out = append(out, textutil.Singular(t))
 		}
 	}
 	return out
-}
-
-// allDigits tells whether a token is a number.
-func allDigits(s string) bool {
-	for _, r := range s {
-		if r < '0' || r > '9' {
-			return false
-		}
-	}
-	return s != ""
 }
 
 // trigrams returns the set of three-character substrings.
@@ -1042,7 +1032,7 @@ func (ix *Index) searchScore(i int, n string, qt map[string]bool) (float64, bool
 	switch {
 	case nm == n:
 		return 3.0, true
-	case strings.HasPrefix(nm, n) || anyPrefix(ix.names[i], n):
+	case strings.HasPrefix(nm, n) || textutil.AnyPrefix(ix.names[i], n):
 		return 2.0, true
 	case common == len(qt) || strings.Contains(nm, n):
 		return 1.5, true
@@ -1059,16 +1049,6 @@ func (ix *Index) searchScore(i int, n string, qt map[string]bool) (float64, bool
 		}
 	}
 	return 0.4, true
-}
-
-// anyPrefix tells whether any name starts with a prefix.
-func anyPrefix(names []string, p string) bool {
-	for _, x := range names {
-		if strings.HasPrefix(x, p) {
-			return true
-		}
-	}
-	return false
 }
 
 // SearchTerms looks standard terms up by name, then by words of their definition (for picking one by hand).

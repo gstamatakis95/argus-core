@@ -5,20 +5,19 @@ package reasoner
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"strings"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/proto"
 
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/knowledge/v1/knowledgev1connect"
 	reasonerv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/reasoner/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/reasoner/v1/reasonerv1connect"
 	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/registry/v1/registryv1connect"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rdf/shacl"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/reasoner/engine"
 )
 
@@ -45,47 +44,17 @@ func (s *Service) Mount() rpc.Mount {
 	}
 }
 
-// scopeFor returns the request's scope when it names one (a caller bound to a tenant may not name another), else the
-// context's.
-func scopeFor(ctx context.Context, sc *commonv1.Scope) (scope.Scope, error) {
-	cur, ok := scope.From(ctx)
-	if !ok {
-		cur = scope.Default
-	}
-	if sc.GetTenant() == "" && sc.GetNamespace() == "" {
-		return cur, nil
-	}
-	want, err := scope.New(sc.GetTenant(), sc.GetNamespace())
-	if err != nil {
-		return want, connect.NewError(connect.CodeInvalidArgument, err)
-	}
-	if p, ok := rpc.PrincipalOf(ctx); ok && p.Tenant != "" && p.Tenant != want.Tenant {
-		return want, connect.NewError(connect.CodePermissionDenied, errors.New("tenant is not the caller's"))
-	}
-	return want, nil
-}
-
 // viewOf opens the view of a request.
 func (s *Service) viewOf(ctx context.Context, m *commonv1.Scope, at *commonv1.TimePoint) (*view, error) {
-	sc, err := scopeFor(ctx, m)
+	sc, err := rpc.ScopeOf(ctx, m)
 	if err != nil {
 		return nil, err
 	}
 	return s.open(ctx, sc, at)
 }
 
-// invalid is the error of a request the caller has to change, errors that have a code keep it.
-func invalid(err error) error {
-	var ce *connect.Error
-	if err == nil || errors.As(err, &ce) || errors.Is(err, context.Canceled) ||
-		errors.Is(err, context.DeadlineExceeded) {
-		return err
-	}
-	if errors.Is(err, engine.ErrTooMuch) || errors.Is(err, shacl.ErrTooMuch) {
-		return connect.NewError(connect.CodeResourceExhausted, err)
-	}
-	return connect.NewError(connect.CodeInvalidArgument, err)
-}
+// invalid makes every error of a request that has no kind one of what the caller has to change.
+func invalid(err error) error { return fault.As(fault.ErrInvalid, err) }
 
 // asked is a question ready for the engine.
 type asked struct {
@@ -108,7 +77,7 @@ func (s *Service) prepare(ctx context.Context, m *commonv1.Scope, at *commonv1.T
 // prepare resolves a question's statement in the view.
 func (v *view) prepare(ctx context.Context, st *reasonerv1.Statement) (*asked, error) {
 	if st == nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("a statement is needed"))
+		return nil, fault.Invalid("a statement is needed")
 	}
 	sts, _, err := v.resolve(ctx, st)
 	if err != nil {
@@ -182,7 +151,7 @@ func (v *view) told(at []int) []*reasonerv1.Statement {
 
 // worded is a copy of a statement with its words.
 func (v *view) worded(st *reasonerv1.Statement) *reasonerv1.Statement {
-	c := cloned(st)
+	c := proto.CloneOf(st)
 	c.Text = v.names.say(engine.StatementWords(st))
 	return c
 }
@@ -194,15 +163,7 @@ func (s *Service) Ask(ctx context.Context, r *connect.Request[reasonerv1.AskRequ
 	if err != nil {
 		return nil, err
 	}
-	return respond(q.answer())
-}
-
-// respond wraps a message.
-func respond[T any](m *T, err error) (*connect.Response[T], error) {
-	if err != nil {
-		return nil, err
-	}
-	return connect.NewResponse(m), nil
+	return rpc.Reply(q.answer())
 }
 
 // IsA says whether every member of a class, or one individual, is in another class.
@@ -220,7 +181,7 @@ func (s *Service) IsA(ctx context.Context, r *connect.Request[reasonerv1.IsARequ
 	if err != nil {
 		return nil, err
 	}
-	return respond(q.answer())
+	return rpc.Reply(q.answer())
 }
 
 // isA states that something is a member of a class, or every member of it when it is a class itself.
@@ -345,7 +306,7 @@ func (s *Service) Describe(ctx context.Context, r *connect.Request[reasonerv1.De
 		return nil, invalid(err)
 	}
 	if kind == anyTerm {
-		return nil, connect.NewError(connect.CodeNotFound, errors.New(r.Msg.GetName()+" is not known"))
+		return nil, fault.NotFound("%s", r.Msg.GetName()+" is not known")
 	}
 	b, err := v.base()
 	if err != nil {

@@ -17,9 +17,9 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/answertests/v1"
-	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
@@ -55,7 +55,7 @@ func (s *Service) StartRun(ctx context.Context, sc scope.Scope, m *pb.StartRunRe
 		return nil, err
 	}
 	if len(qs) == 0 {
-		return nil, refuse(ErrInvalid, "the dataset has no questions yet")
+		return nil, fault.Invalid("the dataset has no questions yet")
 	}
 	run := &pb.Run{DatasetId: m.DatasetId, Namespace: target.Namespace, KnownAt: m.KnownAt, UseModel: m.UseModel,
 		Grade: m.Grade, Models: m.Models, BudgetUsd: m.BudgetUsd, BaselineRunId: m.BaselineRunId, By: m.Author,
@@ -109,18 +109,18 @@ func (s *Service) target(ctx context.Context, sc scope.Scope, m *pb.StartRunRequ
 	}
 	target, err := scope.New(sc.Tenant, name)
 	if err != nil {
-		return target, refuse(ErrInvalid, "%s", err.Error())
+		return target, fault.Invalid("%s", err.Error())
 	}
 	ok, _, err := access.May(ctx, access.AskQuery, access.Resource{Tenant: target.Tenant, Namespace: target.Namespace})
 	switch {
 	case err != nil:
 		return target, err
 	case !ok:
-		return target, refuse(errForbidden, "you may not ask in %s", name)
+		return target, fault.Forbidden("you may not ask in %s", name)
 	case !(m.BudgetUsd >= 0) || math.IsInf(m.BudgetUsd, 1):
-		return target, refuse(ErrInvalid, "a budget is a number of dollars, zero or more")
+		return target, fault.Invalid("a budget is a number of dollars, zero or more")
 	case m.KnownAt != nil && (!m.KnownAt.IsValid() || m.KnownAt.AsTime().After(time.Now())):
-		return target, refuse(ErrInvalid, "known_at must be in the past")
+		return target, fault.Invalid("known_at must be in the past")
 	}
 	return target, s.Answerer.Check(m.Ask)
 }
@@ -135,14 +135,14 @@ func (s *Service) checkBaseline(ctx context.Context, tenant string, run *pb.Run)
 		return err
 	}
 	if base.DatasetId != run.DatasetId {
-		return refuse(ErrInvalid, "the baseline is a run of another dataset")
+		return fault.Invalid("the baseline is a run of another dataset")
 	}
 	return comparable(base, run)
 }
 
 // file writes a run with one open result per question.
 func file(ctx context.Context, st *store.Store, run *pb.Run, qs []*pb.Question) ([]store.Row, error) {
-	body, err := toJSON(run)
+	body, err := store.ToJSON(run)
 	if err != nil {
 		return nil, err
 	}
@@ -155,7 +155,7 @@ func file(ctx context.Context, st *store.Store, run *pb.Run, qs []*pb.Question) 
 		}
 		run.Id = id
 		for i, q := range qs {
-			body, err := toJSON(&pb.Result{Question: q})
+			body, err := store.ToJSON(&pb.Result{Question: q})
 			if err != nil {
 				return err
 			}
@@ -182,7 +182,7 @@ func runRow(ctx context.Context, st *store.Store, v *sight, id string) (store.Ro
 			return r, nil
 		}
 	}
-	return nil, refuse(errNotFound, "there is no run %s", id)
+	return nil, fault.NotFound("there is no run %s", id)
 }
 
 // Run reads a run.
@@ -320,10 +320,10 @@ func counted(ctx context.Context, st *store.Store, rows []store.Row) ([]*pb.Run,
 	out := make([]*pb.Run, len(rows))
 	for i, r := range rows {
 		run := &pb.Run{}
-		if err := fromJSON(r["body"], run); err != nil {
+		if err := store.FromJSON(r["body"], run); err != nil {
 			return nil, err
 		}
-		run.Id, run.DatasetName, run.StartedAt = ids[i], names[sets[i]], stamp(r["created_at"])
+		run.Id, run.DatasetName, run.StartedAt = ids[i], names[sets[i]], bitemporal.Stamp(r["created_at"])
 		tally(run, of[ids[i]])
 		switch {
 		case store.Str(r, "state") == cancelled:
@@ -358,7 +358,7 @@ func tally(run *pb.Run, rows []store.Row) {
 				t.Corrected++
 			}
 		}
-		if at := stamp(r["finished_at"]); at != nil && at.AsTime().After(run.FinishedAt.AsTime()) {
+		if at := bitemporal.Stamp(r["finished_at"]); at != nil && at.AsTime().After(run.FinishedAt.AsTime()) {
 			run.FinishedAt = at
 		}
 	}
@@ -371,11 +371,11 @@ func verdictOf(s string) pb.Verdict { return pb.Verdict(pb.Verdict_value[s]) }
 // resultOf reads a result row.
 func resultOf(r store.Row) (*pb.Result, error) {
 	out := &pb.Result{}
-	if err := fromJSON(r["body"], out); err != nil {
+	if err := store.FromJSON(r["body"], out); err != nil {
 		return nil, err
 	}
 	out.Id, out.RunId, out.Done = store.Str(r, "id"), store.Str(r, "run_id"), store.Bool(r, "done")
-	out.SpendUsd, out.FinishedAt = store.Float(r, "spend"), stamp(r["finished_at"])
+	out.SpendUsd, out.FinishedAt = store.Float(r, "spend"), bitemporal.Stamp(r["finished_at"])
 	if out.Verdict = out.Graded; out.Correction != nil {
 		out.Verdict = out.Correction.Verdict
 	}
@@ -438,10 +438,10 @@ func (s *Service) Cancel(ctx context.Context, tenant, id string) (*pb.Run, error
 // Correct puts a person's verdict on a result, or takes it back when it is unspecified.
 func (s *Service) Correct(ctx context.Context, tenant string, m *pb.CorrectVerdictRequest) (*pb.Result, error) {
 	if utf8.RuneCountInString(m.Note) > maxExpected {
-		return nil, refuse(ErrInvalid, "a note has at most %d characters", maxExpected)
+		return nil, fault.Invalid("a note has at most %d characters", maxExpected)
 	}
 	if _, ok := pb.Verdict_name[int32(m.Verdict)]; !ok || m.Verdict == pb.Verdict_VERDICT_NOT_GRADED {
-		return nil, refuse(ErrInvalid, "a verdict is right, partly or wrong")
+		return nil, fault.Invalid("a verdict is right, partly or wrong")
 	}
 	ctx, st, err := s.home(ctx, tenant)
 	if err != nil {
@@ -458,7 +458,7 @@ func (s *Service) Correct(ctx context.Context, tenant string, m *pb.CorrectVerdi
 		}
 		out = res
 		if !out.Done {
-			return refuse(ErrInvalid, "the question has no result yet")
+			return fault.Invalid("the question has no result yet")
 		}
 		out.Correction, out.Verdict = nil, out.Graded
 		if m.Verdict != pb.Verdict_VERDICT_UNSPECIFIED {
@@ -466,7 +466,7 @@ func (s *Service) Correct(ctx context.Context, tenant string, m *pb.CorrectVerdi
 				At: timestamppb.Now()}
 			out.Verdict = m.Verdict
 		}
-		body, err := toJSON(out)
+		body, err := store.ToJSON(out)
 		if err != nil {
 			return err
 		}
@@ -479,13 +479,13 @@ func (s *Service) Correct(ctx context.Context, tenant string, m *pb.CorrectVerdi
 
 // seen reads one result with the row of its run when the caller may see it.
 func seen(ctx context.Context, st *store.Store, v *sight, id string) (store.Row, *pb.Result, error) {
-	missing := refuse(errNotFound, "there is no result %s", id)
+	missing := fault.NotFound("there is no result %s", id)
 	r, err := st.Get(ctx, results, id)
 	if err != nil || r == nil {
 		return nil, nil, errors.Join(err, missing)
 	}
 	run, err := runRow(ctx, st, v, store.Str(r, "run_id"))
-	if errors.Is(err, errNotFound) {
+	if errors.Is(err, fault.ErrNotFound) {
 		return nil, nil, missing
 	}
 	if err != nil {
@@ -507,8 +507,8 @@ func (s *Service) sweep(ctx context.Context, st *store.Store, tenant string, run
 	if err != nil {
 		return 0, err
 	}
-	at := stamp(run["created_at"])
-	if t := stamp(last[0]); t != nil {
+	at := bitemporal.Stamp(run["created_at"])
+	if t := bitemporal.Stamp(last[0]); t != nil {
 		at = t
 	}
 	if time.Since(at.AsTime()) < quiet || !s.due(id, time.Now()) {
@@ -591,7 +591,7 @@ func closeResult(ctx context.Context, st *store.Store, run *pb.Run, res *pb.Resu
 			wordless(res)
 			got.docs = nil
 		}
-		body, err := toJSON(res)
+		body, err := store.ToJSON(res)
 		if err != nil {
 			return err
 		}
@@ -699,19 +699,11 @@ func eraseResult(ctx context.Context, st *store.Store, id string) error {
 			return err
 		}
 		wordless(res)
-		body, err := toJSON(res)
+		body, err := store.ToJSON(res)
 		if err != nil {
 			return err
 		}
 		_, err = st.Update(ctx, results, expr.Eq("id", id), "", store.Row{"body": body})
 		return err
 	})
-}
-
-// author is who a message names, a person when it does not say.
-func author(by *commonv1.Author, fallback string) *commonv1.Author {
-	if by.GetId() != "" {
-		return by
-	}
-	return &commonv1.Author{Kind: commonv1.AuthorKind_AUTHOR_KIND_HUMAN, Id: fallback}
 }

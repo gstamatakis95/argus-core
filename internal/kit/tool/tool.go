@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 )
@@ -25,10 +26,10 @@ type Tool struct {
 }
 
 // ErrRefused marks a call to a tool that the caller has no right to.
-var ErrRefused = errors.New("not allowed")
+var ErrRefused = fault.Forbidden("not allowed")
 
 // ErrNoTool marks a call to a tool that does not exist.
-var ErrNoTool = errors.New("no such tool")
+var ErrNoTool = fault.NotFound("no such tool")
 
 // Set is the tools of one domain. Call runs a tool with its JSON arguments in the context's scope. A tool that cannot
 // answer as asked returns {"error": ...}, and a name that is not in the set gives ErrNoTool.
@@ -55,6 +56,14 @@ func sorted(ts []Tool) []Tool {
 // Unknown is the error of a call to a tool that does not exist.
 func Unknown(name string) error {
 	return fmt.Errorf("%w: %s", ErrNoTool, name)
+}
+
+// Answer is what an agent gets of a tool: the answer, or the message of a refusal, so that the agent can ask again.
+func Answer(out any, err error) (any, error) {
+	if k := fault.KindOf(err); k != nil {
+		return map[string]any{"error": err.Error()}, nil
+	}
+	return out, err
 }
 
 // All lists some tools and those of the sets, sorted by name.

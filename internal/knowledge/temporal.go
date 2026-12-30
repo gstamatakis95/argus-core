@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"github.com/dlclark/regexp2"
+
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 )
 
 var monthNum = map[string]int{"january": 1, "february": 2, "march": 3, "april": 4, "may": 5, "june": 6, "july": 7,
@@ -141,23 +143,13 @@ func shift(d day, n int, unit string) day {
 // count reads a number word or digits.
 func count(tok string) int {
 	tok = strings.ToLower(tok)
-	if n, err := strconv.Atoi(tok); err == nil && isDigits(tok) {
+	if n, err := strconv.Atoi(tok); err == nil && textutil.Digits(tok) {
 		return n
 	}
 	if n, ok := numWords[tok]; ok {
 		return n
 	}
 	return 1
-}
-
-// isDigits tells whether a string is only digits.
-func isDigits(s string) bool {
-	for _, r := range s {
-		if r < '0' || r > '9' {
-			return false
-		}
-	}
-	return s != ""
 }
 
 // weekday is the day of the week counted from Monday as 0.

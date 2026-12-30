@@ -6,13 +6,15 @@ package taxonomies
 import (
 	"cmp"
 	"context"
-	"math"
 	"slices"
 	"strings"
 
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/taxonomies/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/taxonomies/shape"
@@ -76,13 +78,15 @@ func (s *Service) head(ctx context.Context, st *store.Store, tax store.Row) (*pb
 	counted := store.Map(p, "stats")
 	m := store.Map(counted, "measures")
 	out := &pb.Taxonomy{Id: id, Name: store.Str(tax, "name"), Purpose: store.Str(tax, "purpose"),
-		Depth: count(int(store.Int(tax, "depth"))), InGraph: store.Bool(tax, "in_graph"),
-		State: states[store.Str(p, "state")], Note: store.Str(p, "note"), Author: authorOf(tax),
-		CreatedAt: stamp(store.Str(tax, "created_at")), Suggestions: count(waiting), SubjectCount: count(n),
-		Documents: count(int(store.Int(counted, "documents"))), Filed: count(int(store.Int(counted, "filed"))),
+		Depth: basic.Int32(int(store.Int(tax, "depth"))), InGraph: store.Bool(tax, "in_graph"),
+		State: states[store.Str(p, "state")], Note: store.Str(p, "note"), Author: store.AuthorOf(tax),
+		CreatedAt: bitemporal.Stamp(store.Str(tax, "created_at")), Suggestions: basic.Int32(waiting),
+		SubjectCount: basic.Int32(n),
+		Documents:    basic.Int32(int(store.Int(counted, "documents"))),
+		Filed:        basic.Int32(int(store.Int(counted, "filed"))),
 		Measures: &pb.Measures{Filed: store.Float(m, "filed"), InMany: store.Float(m, "in_many"),
 			Repeats: store.Float(m, "repeats"), SingleChild: store.Float(m, "single"),
-			Largest: store.Float(m, "largest"), Levels: count(int(store.Int(m, "levels")))},
+			Largest: store.Float(m, "largest"), Levels: basic.Int32(int(store.Int(m, "levels")))},
 		Periods: store.Strings(counted, "periods"), Every: lengths[store.Str(counted, "every")]}
 	for k, v := range upkeeps {
 		if v == store.Str(tax, "upkeep") {
@@ -92,12 +96,11 @@ func (s *Service) head(ctx context.Context, st *store.Store, tax store.Row) (*pb
 	return out, p, nil
 }
 
-// count is a number for a message. There are never more than fit.
-func count(n int) int32 { return int32(min(n, math.MaxInt32)) } //nolint:gosec // it is cut to fit
+//nolint:gosec // it is cut to fit
 
 // All lists the taxonomies of a scope.
 func (s *Service) All(ctx context.Context, sc scope.Scope) (*pb.ListTaxonomiesResponse, error) {
-	ctx, st, err := s.in(ctx, sc)
+	ctx, st, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return nil, err
 	}
@@ -119,7 +122,7 @@ func (s *Service) All(ctx context.Context, sc scope.Scope) (*pb.ListTaxonomiesRe
 
 // One reads a taxonomy with its subjects.
 func (s *Service) One(ctx context.Context, sc scope.Scope, id string) (*pb.Taxonomy, error) {
-	ctx, st, err := s.in(ctx, sc)
+	ctx, st, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return nil, err
 	}
@@ -167,14 +170,14 @@ func (s *Service) shown(ctx context.Context, st *store.Store, tax store.Row, row
 			OtherNames: store.Strings(r, "other_names"), Definition: store.Str(r, "definition"),
 			Words:        spoken(top[wordsID(r)], store.Strings(r, "without")),
 			WithoutWords: store.Strings(r, "without"), PerPeriod: counts(growth[id]),
-			Documents: count(int(store.Int(here, id))), DocumentsBelow: count(int(store.Int(below, id))),
-			ByPerson: store.Bool(r, "by_person"), Author: authorOf(r), EntityId: entity[id]}
+			Documents: basic.Int32(int(store.Int(here, id))), DocumentsBelow: basic.Int32(int(store.Int(below, id))),
+			ByPerson: store.Bool(r, "by_person"), Author: store.AuthorOf(r), EntityId: entity[id]}
 		if !there[x.ParentId] {
 			x.ParentId = ""
 		}
 		kids[x.ParentId] = append(kids[x.ParentId], x)
 	}
-	out.SubjectCount = count(len(rows))
+	out.SubjectCount = basic.Int32(len(rows))
 	out.Subjects = inOrder(kids, "")
 	out.Overlaps = overlaps(store.Map(p, "stats"), there)
 	return out, nil
@@ -222,7 +225,7 @@ func (s *Service) Subject(ctx context.Context, sc scope.Scope, m *pb.GetSubjectR
 	if err != nil {
 		return nil, err
 	}
-	ctx, st, err := s.in(ctx, sc)
+	ctx, st, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return nil, err
 	}
@@ -231,7 +234,7 @@ func (s *Service) Subject(ctx context.Context, sc scope.Scope, m *pb.GetSubjectR
 	if m.GetSubjectId() != "" {
 		i := slices.IndexFunc(t.Subjects, func(x *pb.Subject) bool { return x.Id == m.GetSubjectId() })
 		if i < 0 {
-			return nil, refuse(errNotFound, "There is no subject %s in this taxonomy", m.GetSubjectId())
+			return nil, fault.NotFound("There is no subject %s in this taxonomy", m.GetSubjectId())
 		}
 		out.Subject = t.Subjects[i]
 		for _, x := range t.Subjects[i+1:] {
@@ -245,7 +248,7 @@ func (s *Service) Subject(ctx context.Context, sc scope.Scope, m *pb.GetSubjectR
 	if err != nil {
 		return nil, err
 	}
-	out.Total = count(total)
+	out.Total = basic.Int32(total)
 	from := min(int(max(m.GetOffset(), 0)), total)
 	limit := min(cmp.Or(int(max(m.GetLimit(), 0)), 50), 200)
 	rows, err := best(ctx, st, where, min(from+limit, total))
@@ -319,7 +322,7 @@ func (s *Service) listed(ctx context.Context, st *store.Store, rows []store.Row)
 			continue
 		}
 		out = append(out, &pb.Document{Id: d.ID, Title: d.Name(), Date: d.Date, Quote: store.Str(r, "quote"),
-			Start: count(int(store.Int(r, "from_at"))), End: count(int(store.Int(r, "to_at"))),
+			Start: basic.Int32(int(store.Int(r, "from_at"))), End: basic.Int32(int(store.Int(r, "to_at"))),
 			Score: store.Float(r, "score"), By: who[store.Str(r, "found_by")]})
 	}
 	return out, nil
@@ -327,7 +330,7 @@ func (s *Service) listed(ctx context.Context, st *store.Store, rows []store.Row)
 
 // OfDocument lists the subjects of a document in every taxonomy.
 func (s *Service) OfDocument(ctx context.Context, sc scope.Scope, doc string) (*pb.GetDocumentSubjectsResponse, error) {
-	ctx, st, err := s.in(ctx, sc)
+	ctx, st, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return nil, err
 	}
@@ -362,7 +365,7 @@ func (s *Service) OfDocument(ctx context.Context, sc scope.Scope, doc string) (*
 // Create starts a taxonomy.
 func (s *Service) Create(ctx context.Context, sc scope.Scope, m *pb.CreateTaxonomyRequest, by *commonv1.Author) (
 	*pb.Taxonomy, error) {
-	ctx, st, err := s.in(ctx, sc)
+	ctx, st, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return nil, err
 	}
@@ -415,7 +418,7 @@ func (s *Service) Create(ctx context.Context, sc scope.Scope, m *pb.CreateTaxono
 // depthOf checks the number of levels.
 func depthOf(n int) (int, error) {
 	if n < 1 || n > 6 {
-		return 0, refuse(ErrInvalid, "A taxonomy has 1 to 6 levels")
+		return 0, fault.Invalid("A taxonomy has 1 to 6 levels")
 	}
 	return n, nil
 }
@@ -424,7 +427,7 @@ func depthOf(n int) (int, error) {
 func (*Service) freeName(ctx context.Context, st *store.Store, name, self string) (string, error) {
 	name = strings.Join(strings.Fields(name), " ")
 	if name == "" || len([]rune(name)) > labelLong {
-		return "", refuse(ErrInvalid, "A taxonomy needs a name of at most %d characters", labelLong)
+		return "", fault.Invalid("A taxonomy needs a name of at most %d characters", labelLong)
 	}
 	rows, err := st.Rows(ctx, trees, store.Query{})
 	if err != nil {
@@ -432,7 +435,7 @@ func (*Service) freeName(ctx context.Context, st *store.Store, name, self string
 	}
 	for _, r := range rows {
 		if store.Str(r, "id") != self && strings.EqualFold(store.Str(r, "name"), name) {
-			return "", refuse(ErrInvalid, "There is a taxonomy %s already", name)
+			return "", fault.Invalid("There is a taxonomy %s already", name)
 		}
 	}
 	return name, nil
@@ -467,7 +470,7 @@ func (s *Service) updated(ctx context.Context, st *store.Store, m *pb.UpdateTaxo
 // Update changes what a taxonomy is called and how it is kept.
 func (s *Service) Update(ctx context.Context, sc scope.Scope, m *pb.UpdateTaxonomyRequest, by *commonv1.Author) (
 	*pb.Taxonomy, error) {
-	ctx, st, err := s.in(ctx, sc)
+	ctx, st, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return nil, err
 	}
@@ -497,7 +500,7 @@ func (s *Service) Update(ctx context.Context, sc scope.Scope, m *pb.UpdateTaxono
 
 // Delete removes a taxonomy.
 func (s *Service) Delete(ctx context.Context, sc scope.Scope, id string, by *commonv1.Author) error {
-	ctx, st, err := s.in(ctx, sc)
+	ctx, st, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return err
 	}
@@ -529,7 +532,7 @@ func (*Service) erase(ctx context.Context, st *store.Store, id string) error {
 // Gone drops the documents that were deleted, at once and in every taxonomy. After a purge none of their words stay:
 // their names go from the history, and the next job has the subjects learn again without them.
 func (s *Service) Gone(ctx context.Context, sc scope.Scope, ids []string, purged bool) error {
-	ctx, st, err := s.in(ctx, sc)
+	ctx, st, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return err
 	}

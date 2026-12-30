@@ -17,6 +17,7 @@ import (
 	"strings"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/agentloop"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/guidance"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/prompts"
@@ -43,7 +44,7 @@ func (r *run) reflect(out *Answer) error {
 	if r.status == statusNone && r.shown {
 		r.cites = &cites{}
 	}
-	tokens := atMost(r.req.EvidenceTokens, reflectTokens)
+	tokens := basic.LimitOr(r.req.EvidenceTokens, reflectTokens)
 	if r.req.Tokens > 0 {
 		tokens = min(tokens, max(r.req.Tokens/evidenceShare, 2))
 	}
@@ -54,7 +55,7 @@ func (r *run) reflect(out *Answer) error {
 	e.room += tokens - tokens/2
 	e.left = 0
 	t := toolbox{r: r, e: e}
-	limits := agentloop.Limits{Rounds: atMost(r.req.Rounds, reflectRounds), ContextTokens: max(e.room, 1),
+	limits := agentloop.Limits{Rounds: basic.LimitOr(r.req.Rounds, reflectRounds), ContextTokens: max(e.room, 1),
 		Tokens: r.req.Tokens, BudgetUSD: r.req.BudgetUSD}
 	got, err := r.a.Loop.Run(r.ctx, agentloop.Task{Step: reflectStep, RunID: r.req.RunID,
 		System: reflectSystem(r.ctx, cmp.Or(r.req.Guide, guidance.Answers)),
@@ -70,7 +71,7 @@ func (r *run) reflect(out *Answer) error {
 	case err != nil:
 		out.WriterNote = fmt.Sprintf("The model gave no answer (%s), so this one was written by rules.",
 			clip(err.Error(), 140))
-		out.Stats.Reads, out.Stats.TookMS = list(r.rd.reads), r.took()
+		out.Stats.Reads, out.Stats.TookMS = basic.OrEmpty(r.rd.reads), r.took()
 		return nil
 	}
 	out.Model = got.Model()
@@ -107,12 +108,12 @@ func (r *run) firstLook(e *evidence) error {
 		e.others(cs)
 	}
 	if yes(r.req.Passages, true) {
-		if err := r.addPassages(e, r.q, atMost(r.req.MaxPassages, reflectPassages), r.within()); err != nil {
+		if err := r.addPassages(e, r.q, basic.LimitOr(r.req.MaxPassages, reflectPassages), r.within()); err != nil {
 			return err
 		}
 	}
 	if yes(r.req.Facts, true) {
-		fs, err := r.foundFacts(r.q, atMost(r.req.MaxFacts, reflectFacts), nil, r.within())
+		fs, err := r.foundFacts(r.q, basic.LimitOr(r.req.MaxFacts, reflectFacts), nil, r.within())
 		if err != nil {
 			return err
 		}
@@ -292,7 +293,7 @@ func (r *run) settle(out *Answer, v verdict) error {
 	}
 	r.cites = &cites{list: kept}
 	out.Answer, out.Statements, out.Writer, out.WriterNote = text.String(), v.Statements, writerModel, ""
-	out.Compare, out.More, out.Notes = nil, nil, list(r.u.Notes)
+	out.Compare, out.More, out.Notes = nil, nil, basic.OrEmpty(r.u.Notes)
 	switch {
 	case !found:
 		out.Status = statusNone
@@ -306,7 +307,7 @@ func (r *run) settle(out *Answer, v verdict) error {
 			"sure of it.")
 	}
 	stats, err := r.stats()
-	out.Citations, out.Stats = list(kept), stats
+	out.Citations, out.Stats = basic.OrEmpty(kept), stats
 	return err
 }
 

@@ -10,7 +10,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"sort"
 	"strings"
 
 	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/metrics"
@@ -197,7 +196,7 @@ func LoadDialogRE(ctx context.Context, split string, n, seed int, focus bool) ([
 		}
 		gold = append(gold, dp)
 		if focus {
-			d.Focus = sortedSet(args)
+			d.Focus = basic.SortedKeys(args)
 		}
 		docs = append(docs, d)
 	}
@@ -212,17 +211,7 @@ func without(xs []string, drop string) []string {
 			set[x] = true
 		}
 	}
-	return sortedSet(set)
-}
-
-// sortedSet lists a set in order.
-func sortedSet(set map[string]bool) []string {
-	out := make([]string, 0, len(set))
-	for k := range set {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
+	return basic.SortedKeys(set)
 }
 
 // unionFind joins name keys.
@@ -278,7 +267,7 @@ func identityClosure(ps []Pred) []Pred {
 				}
 			}
 		}
-		return sortedSet(out)
+		return basic.SortedKeys(out)
 	}
 	out := make([]Pred, len(ps))
 	for i, p := range ps {
@@ -367,7 +356,8 @@ func ScoreDialogRE(preds Preds, gold []DocPairs, minConf float64) M {
 			tp, np, ng := tally(perRel, got, want)
 			c = metrics.Counts{c[0] + tp, c[1] + np, c[2] + ng}
 			if !sameSet(got, want) && len(errs) < 60 {
-				errs = append(errs, M{"doc": did, "x": g.X, "y": g.Y, "gold": sortedSet(want), "pred": sortedSet(got)})
+				errs = append(errs, M{"doc": did, "x": g.X, "y": g.Y, "gold": basic.SortedKeys(want),
+					"pred": basic.SortedKeys(got)})
 			}
 		}
 		counts = append(counts, c)

@@ -11,6 +11,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/flow"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
@@ -164,7 +165,7 @@ func (r *Rules) arrived(ctx context.Context, t ticket) (Run, error) {
 func (r *Rules) turn(ctx context.Context, run Run) error {
 	rule, err := r.row(ctx, run.Rule)
 	switch {
-	case errors.Is(err, ErrNotFound):
+	case errors.Is(err, fault.ErrNotFound):
 		return r.end(ctx, run, store.Row{"state": RunStopped})
 	case err != nil:
 		return err
@@ -210,7 +211,7 @@ func (r *Rules) may(ctx context.Context, run Run) error {
 	}
 	rule, err := r.row(ctx, run.Rule)
 	switch {
-	case errors.Is(err, ErrNotFound):
+	case errors.Is(err, fault.ErrNotFound):
 		return errOver
 	case err == nil && rule.State != Live:
 		return errHeld

@@ -223,7 +223,7 @@ func TestAnUndoneRetirementLeavesOutWhatLostItsSource(t *testing.T) {
 // TestAPurgeTakesTheQuotesOfDiscovery reads documents, runs discovery and purges them all.
 func TestAPurgeTakesTheQuotesOfDiscovery(t *testing.T) {
 	l := loaded(t)
-	for _, d := range l.list("/documents", nil) {
+	for _, d := range l.items("/ui/documents", nil) {
 		l.do(200, "DELETE", fmt.Sprintf("/documents/%v", d["id"]), map[string]string{"purge": "true"}, nil)
 	}
 	w := l.wb()

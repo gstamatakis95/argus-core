@@ -4,8 +4,6 @@
 package search
 
 import (
-	"strconv"
-
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/index"
 	port "github.com/gstamatakis95/argus-knowledge-base/ports/search"
 )
@@ -27,23 +25,3 @@ type When = port.When
 
 // Embedder turns texts into unit vectors (internal/kit/index).
 type Embedder = index.Embedder
-
-// itoa formats an int.
-func itoa(n int) string {
-	return strconv.Itoa(n)
-}
-
-// Text writes a value of a row, and no value is an empty text.
-func Text(v any) string {
-	return index.Text(v)
-}
-
-// nullable maps the empty string to nil.
-func nullable(s string) any {
-	return index.Nullable(s)
-}
-
-// joinNonEmpty joins the non-empty strings.
-func joinNonEmpty(xs []string, sep string) string {
-	return index.Join(xs, sep)
-}

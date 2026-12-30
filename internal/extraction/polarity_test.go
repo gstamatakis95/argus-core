@@ -11,11 +11,13 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"unicode/utf8"
 
 	"google.golang.org/protobuf/types/known/structpb"
 
 	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
@@ -73,8 +75,9 @@ func (w *jobWorld) readWith(be Backend, text, day string, p PopParams) []store.R
 	id := fmt.Sprintf("d%d", w.n)
 	docs := newMemDocs()
 	docs.Put(&Document{ID: id, SourceType: "page", Body: text, Date: day, Revision: 1}, []Chunk{{ID: id + "-0",
-		DocID: id, End: rlen(text), Text: text, SourceType: "page", DocMeta: map[string]any{"date": day},
-		Segments: []Segment{{End: rlen(text), Kind: "section"}}}})
+		DocID: id, End: utf8.RuneCountInString(text), Text: text, SourceType: "page",
+		DocMeta:  map[string]any{"date": day},
+		Segments: []Segment{{End: utf8.RuneCountInString(text), Kind: "section"}}}})
 	if _, err := newPopulation(docs, w.reg, w.k, be, p).Run(w.ctx, []string{id}, ""); err != nil {
 		w.t.Fatal(err)
 	}
@@ -132,13 +135,14 @@ func TestTheRulesReadEveryDenial(t *testing.T) {
 		{"Alice works for neither Acme.", "negated", "work for"},
 		{"Alice doesn't work for Acme?", "hypothetical", "work for"},
 	} {
-		ch := Chunk{Text: c.text, SourceType: "page", Segments: []Segment{{End: rlen(c.text), Kind: "section"}}}
+		ch := Chunk{Text: c.text, SourceType: "page",
+			Segments: []Segment{{End: utf8.RuneCountInString(c.text), Kind: "section"}}}
 		ex, err := NewHeuristic().Extract(context.Background(), ch, &SchemaView{}, map[string]any{})
 		if err != nil || len(ex.Facts) != 1 {
 			t.Fatalf("%q: %v %v", c.text, ex, err)
 		}
-		if f := ex.Facts[0]; f.Status != c.status || PredKey(f.Predicate) != c.key || f.Quote != c.text {
-			t.Errorf("%q reads as %s %q, quoted %q", c.text, f.Status, PredKey(f.Predicate), f.Quote)
+		if f := ex.Facts[0]; f.Status != c.status || knowledge.PredKey(f.Predicate) != c.key || f.Quote != c.text {
+			t.Errorf("%q reads as %s %q, quoted %q", c.text, f.Status, knowledge.PredKey(f.Predicate), f.Quote)
 		}
 	}
 }
@@ -253,7 +257,7 @@ func TestAStatusThatDoesNotExistIsDropped(t *testing.T) {
 		t.Errorf("stored %v", facts)
 	}
 	stats := map[string]any{}
-	if b.tell(stats); fnum(stats["model_failures"].(map[string]any), "extract: unknown_status", 0) == 0 {
+	if b.tell(stats); loose.Number(stats["model_failures"].(map[string]any), "extract: unknown_status", 0) == 0 {
 		t.Errorf("stats %v", stats)
 	}
 }

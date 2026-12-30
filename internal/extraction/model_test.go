@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"unicode/utf8"
 
 	"google.golang.org/protobuf/types/known/structpb"
 
@@ -72,7 +73,7 @@ func modelAnswers() map[string]any {
 
 // modelChunk is the test chunk.
 func modelChunk(text string) Chunk {
-	return Chunk{ID: "c1", DocID: "d1", End: rlen(text), Text: text, SourceType: "transcript"}
+	return Chunk{ID: "c1", DocID: "d1", End: utf8.RuneCountInString(text), Text: text, SourceType: "transcript"}
 }
 
 // TestModelExtractKeepsOnlyVerbatimQuotes drops a fact with an invented quote and locates the rest.

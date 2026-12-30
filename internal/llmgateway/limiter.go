@@ -12,6 +12,7 @@ import (
 	"time"
 
 	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
@@ -238,7 +239,7 @@ func walk(p place, rows map[string]moment, now time.Time, want port.Want) (port.
 			m.full = g.rate.Book(m.full, at, n)
 			changed[g.name] = m
 		} else if m.paused.After(now) {
-			at = later(m.paused, m.full)
+			at = basic.Later(m.paused, m.full)
 			m.full = at.Add(probe)
 			changed[g.name] = m
 		}
@@ -252,14 +253,6 @@ func walk(p place, rows map[string]moment, now time.Time, want port.Want) (port.
 		}
 	}
 	return port.Turn{Booked: true, State: p}, changed
-}
-
-// later is the later of two moments.
-func later(a, b time.Time) time.Time {
-	if a.After(b) {
-		return a
-	}
-	return b
 }
 
 // moments reads the rows of some gates by name.
@@ -324,7 +317,7 @@ func (l *Limiter) Refused(ctx context.Context, call *port.Call, after time.Durat
 				after = min(firstPause<<min(m.refusals-1, 10), longestPause)
 			}
 		}
-		m.paused = later(m.paused, now.Add(min(after, maxPause)))
+		m.paused = basic.Later(m.paused, now.Add(min(after, maxPause)))
 		return save(ctx, tx, map[string]moment{name: m})
 	})
 }
@@ -360,7 +353,7 @@ func (l *Limiter) Answered(ctx context.Context, call *port.Call, more int) error
 			if g.pause {
 				m.refusals = 0
 			} else {
-				m.full = g.rate.More(later(m.full, call.Started), more)
+				m.full = g.rate.More(basic.Later(m.full, call.Started), more)
 			}
 			changed[g.name] = m
 		}

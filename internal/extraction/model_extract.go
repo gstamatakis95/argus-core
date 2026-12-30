@@ -11,9 +11,11 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 	"github.com/gstamatakis95/argus-knowledge-base/prompts"
@@ -28,7 +30,7 @@ var (
 
 // tEnum is a string schema with fixed values.
 func tEnum(vals ...string) map[string]any {
-	return map[string]any{"type": "string", "enum": strsAny(vals)}
+	return map[string]any{"type": "string", "enum": basic.Anys(vals)}
 }
 
 // tArray is an array schema.
@@ -38,7 +40,7 @@ func tArray(items map[string]any) map[string]any {
 
 // objSchema is a closed object schema whose properties are all required, in sorted order.
 func objSchema(props map[string]any) map[string]any {
-	return map[string]any{"type": "object", "properties": props, "required": strsAny(basic.SortedKeys(props)),
+	return map[string]any{"type": "object", "properties": props, "required": basic.Anys(basic.SortedKeys(props)),
 		"additionalProperties": false}
 }
 
@@ -226,7 +228,7 @@ func factKeyOf(f map[string]any) [3]string {
 
 // Extract reads one chunk. A gleaning pass shows the first answer and asks only for what it missed.
 func (b *Model) Extract(ctx context.Context, ch Chunk, s *SchemaView, docCtx map[string]any) (*Extraction, error) {
-	if !on(ctx, "extract") {
+	if !settings.LLMOn(ctx, "extract") {
 		return b.h.Extract(ctx, ch, s, docCtx)
 	}
 	system, user := b.extractPrompts(ctx, ch, s, docCtx)
@@ -265,7 +267,7 @@ func (b *Model) Extract(ctx context.Context, ch Chunk, s *SchemaView, docCtx map
 		}
 		if gstr(h, "a") != "" && gstr(h, "b") != "" {
 			out.Hints = append(out.Hints, TypeHint{Kind: gstr(h, "kind"), A: gstr(h, "a"), B: gstr(h, "b"), Quote: q,
-				Start: pos, End: pos + rlen(q)})
+				Start: pos, End: pos + utf8.RuneCountInString(q)})
 		}
 	}
 	return out, nil
@@ -316,7 +318,7 @@ func (b *Model) mentions(ch Chunk, data map[string]any, out *Extraction) {
 		if name == "" {
 			continue
 		}
-		n := rlen(name)
+		n := utf8.RuneCountInString(name)
 		for at := find(ch.Text, name, 0); at >= 0; at = find(ch.Text, name, at+n) {
 			if !seen[[2]int{at, at + n}] {
 				seen[[2]int{at, at + n}] = true
@@ -362,7 +364,7 @@ func (b *Model) rawFact(ch Chunk, f map[string]any, start, end int) *RawFact {
 		ObjectType:  strings.ToLower(gstr(f, "object_type")),
 		Status:      status, Quote: sl(ch.Text, start, end), Start: start, End: end, Speaker: gstr(f, "speaker"),
 		Sentence:   strings.TrimSpace(gstr(f, "sentence")),
-		Confidence: max(0, min(1, gnum(f, "confidence", 0.8)))}
+		Confidence: max(0, min(1, loose.Number(f, "confidence", 0.8)))}
 	if obj != "" {
 		rf.Object, rf.HasObject = obj, true
 	} else {
@@ -414,7 +416,7 @@ func isDay(s string) bool {
 
 // CanonTypes is one global pass over every type word: label to canonical label, kind and parent.
 func (b *Model) CanonTypes(ctx context.Context, types []TypeWord, sample int) (map[string]TypeCanon, error) {
-	if !on(ctx, "canon_types") {
+	if !settings.LLMOn(ctx, "canon_types") {
 		return nil, nil
 	}
 	lines := make([]string, len(types))
@@ -431,7 +433,7 @@ func (b *Model) CanonTypes(ctx context.Context, types []TypeWord, sample int) (m
 	}
 	out := map[string]TypeCanon{}
 	for _, t := range glist(data, "types") {
-		id := int(gnum(t, "id", -1))
+		id := int(loose.Number(t, "id", -1))
 		if id < 0 || id >= len(types) {
 			continue
 		}
@@ -446,7 +448,7 @@ func (b *Model) CanonTypes(ctx context.Context, types []TypeWord, sample int) (m
 // CanonPredicates is one global pass over every predicate wording per type signature: key to canonical wording,
 // whether it reads backwards and whether it is single valued.
 func (b *Model) CanonPredicates(ctx context.Context, preds []PredWording, sample int) (map[string]PredCanon, error) {
-	if !on(ctx, "canon_preds") {
+	if !settings.LLMOn(ctx, "canon_preds") {
 		return nil, nil
 	}
 	lines := make([]string, len(preds))
@@ -470,7 +472,7 @@ func (b *Model) CanonPredicates(ctx context.Context, preds []PredWording, sample
 	}
 	out := map[string]PredCanon{}
 	for _, q := range glist(data, "predicates") {
-		id := int(gnum(q, "id", -1))
+		id := int(loose.Number(q, "id", -1))
 		c := strings.ToLower(strings.TrimSpace(gstr(q, "canonical")))
 		if id < 0 || id >= len(preds) || c == "" {
 			continue
@@ -485,7 +487,7 @@ func (b *Model) CanonPredicates(ctx context.Context, preds []PredWording, sample
 // ProposeParents is the taxonomy step on a bare list of type names: each type's direct parents among the others. A list
 // that is longer than a block is arranged block by block.
 func (b *Model) ProposeParents(ctx context.Context, types []string, sample int) (map[string][]string, error) {
-	if !on(ctx, "taxonomy") {
+	if !settings.LLMOn(ctx, "taxonomy") {
 		return map[string][]string{}, nil
 	}
 	if b.cfg.TreeBlock > 0 && len(types) > b.cfg.TreeBlock {
@@ -519,14 +521,14 @@ func parentsSchema() map[string]any {
 func parentsIn(data map[string]any, types []string) map[string][]string {
 	out := map[string][]string{}
 	for _, t := range glist(data, "types") {
-		id := int(gnum(t, "id", -1))
+		id := int(loose.Number(t, "id", -1))
 		if id < 0 || id >= len(types) {
 			continue
 		}
 		var ps []string
 		xs, _ := t["parents"].([]any)
 		for _, x := range xs {
-			if p := int(fnum(map[string]any{"p": x}, "p", -1)); p >= 0 && p < len(types) && p != id {
+			if p := int(loose.Number(map[string]any{"p": x}, "p", -1)); p >= 0 && p < len(types) && p != id {
 				ps = append(ps, types[p])
 			}
 		}
@@ -540,7 +542,7 @@ func parentsIn(data map[string]any, types []string) map[string][]string {
 // Curate turns an ontology edit request into operations that refer to elements by label.
 func (b *Model) Curate(ctx context.Context, message string, classes, props []map[string]any) ([]map[string]any,
 	error) {
-	if !on(ctx, "curate") {
+	if !settings.LLMOn(ctx, "curate") {
 		return nil, nil
 	}
 	cl, pr := curateLists(classes, props)

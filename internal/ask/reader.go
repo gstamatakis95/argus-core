@@ -63,7 +63,7 @@ func (r *reader) facts(ctx context.Context, validAt, txAt, state string, limit i
 	if err != nil {
 		return nil, err
 	}
-	rd := Read{"step": "facts", "valid_at": nullable(validAt), "tx_at": nullable(txAt), "state": state,
+	rd := Read{"step": "facts", "valid_at": loose.NilIfBlank(validAt), "tx_at": loose.NilIfBlank(txAt), "state": state,
 		"found": total, "ms": float64(time.Since(t0).Microseconds()) / 1000}
 	if q.EntityID != "" {
 		rd["entity_id"] = q.EntityID
@@ -82,14 +82,6 @@ func (r *reader) facts(ctx context.Context, validAt, txAt, state string, limit i
 func (r *reader) byIDs(ctx context.Context, ids []string, txAt string) ([]Fact, error) {
 	got, err := r.x.FactsNamed(store.WithView(ctx, bitemporal.Point{TxAt: txAt}), ids)
 	return r.kept(got), err
-}
-
-// nullable is nil for an empty string.
-func nullable(v string) any {
-	if v == "" {
-		return nil
-	}
-	return v
 }
 
 // holdsNow tells whether a fact is live and still true on the day.
@@ -173,7 +165,7 @@ func sameCard(a, b Citation) bool {
 // passage cites a source passage around the first of the words it contains, with the header row of the table that the
 // words lie in.
 func (c *cites) passage(r map[string]any, words []string) int {
-	text := s(r["text"])
+	text := loose.String(r["text"])
 	runes := []rune(text)
 	low := strings.ToLower(text)
 	at := -1
@@ -194,9 +186,9 @@ func (c *cites) passage(r map[string]any, words []string) int {
 	if a+300 < len(runes) {
 		snip += "…"
 	}
-	start, title := intOf(r["start"]), s(r["label"])
-	c.list = append(c.list, Citation{N: len(c.list) + 1, Kind: "passage", Role: "context", ID: s(r["id"]),
-		Text: orStr(title, "source"), Evidence: []Quote{{Quote: snip, DocID: s(r["doc_id"]),
+	start, title := intOf(r["start"]), loose.String(r["label"])
+	c.list = append(c.list, Citation{N: len(c.list) + 1, Kind: "passage", Role: "context", ID: loose.String(r["id"]),
+		Text: orStr(title, "source"), Evidence: []Quote{{Quote: snip, DocID: loose.String(r["doc_id"]),
 			DocTitle: loose.Text(title),
 			Start:    start + a, End: start + min(len(runes), a+300), Context: loose.Text(columnsAt(r, a))}},
 		EvidenceCount: 1})
@@ -206,11 +198,11 @@ func (c *cites) passage(r map[string]any, words []string) int {
 // columnsAt is the header row of the table that a place in a passage lies in, also when the table began before the
 // passage did.
 func columnsAt(r map[string]any, at int) string {
-	above := s(r["table_header"])
+	above := loose.String(r["table_header"])
 	if above != "" {
 		above += "\n"
 	}
-	return docs.HeaderAbove(above+s(r["text"]), len([]rune(above))+at)
+	return docs.HeaderAbove(above+loose.String(r["text"]), len([]rune(above))+at)
 }
 
 // intOf reads a number as an int.

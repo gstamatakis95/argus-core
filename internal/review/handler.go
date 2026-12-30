@@ -6,7 +6,6 @@ package review
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"net/http"
 
 	"connectrpc.com/connect"
@@ -14,9 +13,8 @@ import (
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	reviewv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/review/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/review/v1/reviewv1connect"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
 )
@@ -35,56 +33,17 @@ func (h *Handler) Mount() rpc.Mount {
 	}
 }
 
-// codeOf maps domain errors to Connect codes.
-func codeOf(err error) error {
-	var ce *connect.Error
-	var ke *registry.KeyError
-	switch {
-	case err == nil:
-		return nil
-	case errors.As(err, &ce):
-		return err
-	case errors.Is(err, ErrNotFound), errors.Is(err, knowledge.ErrNotFound), errors.As(err, &ke):
-		return connect.NewError(connect.CodeNotFound, err)
-	case errors.Is(err, ErrForbidden):
-		return connect.NewError(connect.CodePermissionDenied, err)
-	case errors.Is(err, store.ErrReadOnlyView):
-		return connect.NewError(connect.CodeFailedPrecondition, err)
-	case isUserError(err):
-		return connect.NewError(connect.CodeInvalidArgument, err)
-	}
-	return err
-}
-
-// bind returns the domain for the request's scope, else the call's, else its own, with the scope on the context.
+// bind returns the domain for the scope of a request, with the scope on the context.
 func (h *Handler) bind(ctx context.Context, sc *commonv1.Scope) (*Review, context.Context, error) {
-	s, ok := scope.From(ctx)
-	if sc.GetTenant() != "" || sc.GetNamespace() != "" {
-		var err error
-		if s, err = scope.New(sc.GetTenant(), sc.GetNamespace()); err != nil {
-			return nil, ctx, connect.NewError(connect.CodeInvalidArgument, err)
-		}
-		if p, pok := rpc.PrincipalOf(ctx); pok && p.Tenant != "" && p.Tenant != s.Tenant {
-			return nil, ctx, connect.NewError(connect.CodePermissionDenied, errors.New("tenant is not the caller's"))
-		}
-		ok = true
-	}
-	if !ok {
-		return h.R, h.R.bound(ctx), nil
+	s, err := rpc.ScopeOf(ctx, sc)
+	if err != nil {
+		return nil, ctx, err
 	}
 	r, err := h.R.For(ctx, s)
 	if err != nil {
 		return nil, ctx, err
 	}
 	return r, r.bound(ctx), nil
-}
-
-// reply wraps a message, or maps the error.
-func reply[T any](m *T, err error) (*connect.Response[T], error) {
-	if err != nil {
-		return nil, codeOf(err)
-	}
-	return connect.NewResponse(m), nil
 }
 
 // who is the person acting: the author's id, else "reviewer".
@@ -107,7 +66,7 @@ func (h *Handler) Queue(ctx context.Context, req *connect.Request[reviewv1.Queue
 		Limit: int(m.GetLimit()), Order: m.GetOrder()}
 	res, err := r.WorkQueue(ctx, q)
 	if err != nil {
-		return nil, codeOf(err)
+		return nil, err
 	}
 	out := &reviewv1.QueueResponse{ExpectedErrorsLeft: res.WrongLeft, Total: int32(res.Total), Order: res.Order,
 		Facets: map[string]int32{}, Learned: toStruct(res.Learned)}
@@ -141,18 +100,18 @@ func (h *Handler) Decide(ctx context.Context, req *connect.Request[reviewv1.Deci
 	}
 	action, ok := actions[m.GetVerdict()]
 	if !ok {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("a verdict is required"))
+		return nil, fault.Invalid("a verdict is required")
 	}
 	status, result, err := r.DecideItem(ctx, m.GetItemId(), action, who(m.GetAuthor()), m.GetReason(),
 		editOf(m.GetEdit()))
 	if err != nil {
-		return nil, codeOf(err)
+		return nil, err
 	}
 	out := &reviewv1.DecideResponse{Status: status, Result: toStruct(result)}
 	if r.graph != nil {
 		delta, err := r.active().Sync(ctx, r, false)
 		if err != nil {
-			return nil, codeOf(err)
+			return nil, err
 		}
 		if n, ok := delta["moved"].(int); ok {
 			out.Rescored = int32(n)
@@ -160,7 +119,7 @@ func (h *Handler) Decide(ctx context.Context, req *connect.Request[reviewv1.Deci
 	}
 	it, err := r.Item(ctx, m.GetItemId())
 	out.Item = reviewItemMsg(it)
-	return reply(out, err)
+	return rpc.Reply(out, err)
 }
 
 // Tag tags targets. Each succeeds or fails on its own.
@@ -173,7 +132,7 @@ func (h *Handler) Tag(ctx context.Context, req *connect.Request[reviewv1.TagRequ
 	}
 	tag, ok := tagNames[m.GetStatus()]
 	if !ok {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("a review status is required"))
+		return nil, fault.Invalid("a review status is required")
 	}
 	ts := make([]TagTarget, 0, len(m.GetTargets()))
 	for _, t := range m.GetTargets() {
@@ -184,7 +143,7 @@ func (h *Handler) Tag(ctx context.Context, req *connect.Request[reviewv1.TagRequ
 	for _, f := range failed {
 		out.Failed = append(out.Failed, &reviewv1.TagFailure{Target: targetMsg(f.Kind, f.ID), Error: f.Error})
 	}
-	return reply(out, err)
+	return rpc.Reply(out, err)
 }
 
 // Calibrate refits the calibrator on the decided review items.
@@ -196,7 +155,7 @@ func (h *Handler) Calibrate(ctx context.Context, req *connect.Request[reviewv1.C
 	}
 	res, err := r.Calibrate(ctx)
 	if err != nil {
-		return nil, codeOf(err)
+		return nil, err
 	}
 	out := &reviewv1.CalibrateResponse{Verdicts: int32(res["verdicts"].(int)), Fitted: res["fitted"].(bool)}
 	if p, ok := res["ece_before"].(*float64); ok && p != nil {
@@ -219,11 +178,11 @@ func (h *Handler) Learning(ctx context.Context, req *connect.Request[reviewv1.Le
 		return nil, err
 	}
 	if err := r.needGraph(); err != nil {
-		return nil, codeOf(err)
+		return nil, err
 	}
 	ov, err := r.Overview(ctx)
 	if err != nil {
-		return nil, codeOf(err)
+		return nil, err
 	}
 	lessons, rates := Lessons(ov)
 	n, _ := ov["labels"].(int)
@@ -242,7 +201,7 @@ func (h *Handler) AddComment(ctx context.Context, req *connect.Request[reviewv1.
 	c, err := r.Comment(ctx, kindNames[m.GetTarget().GetKind()], m.GetTarget().GetId(), m.GetBody(),
 		m.GetThreadId(), who(m.GetAuthor()))
 	if err != nil {
-		return nil, codeOf(err)
+		return nil, err
 	}
 	return connect.NewResponse(commentMsg(c)), nil
 }
@@ -265,7 +224,7 @@ func (h *Handler) ListComments(ctx context.Context, req *connect.Request[reviewv
 			out.Comments = append(out.Comments, commentMsg(c))
 		}
 	}
-	return reply(out, err)
+	return rpc.Reply(out, err)
 }
 
 // Propose opens a schema change proposal, registry_statements are the ops as JSON.
@@ -279,12 +238,12 @@ func (h *Handler) Propose(ctx context.Context, req *connect.Request[reviewv1.Pro
 	var ops []registry.Op
 	if b := m.GetRegistryStatements(); len(b) > 0 {
 		if err := json.Unmarshal(b, &ops); err != nil {
-			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("registry_statements: "+err.Error()))
+			return nil, fault.Invalid("%s", "registry_statements: "+err.Error())
 		}
 	}
 	p, problems, err := r.Propose(ctx, m.GetTitle(), m.GetBody(), ops, who(m.GetAuthor()))
 	if err != nil {
-		return nil, codeOf(err)
+		return nil, err
 	}
 	return connect.NewResponse(proposalMsg(p, problems)), nil
 }
@@ -299,7 +258,7 @@ func (h *Handler) Vote(ctx context.Context, req *connect.Request[reviewv1.VoteRe
 	}
 	p, err := r.Vote(ctx, m.GetProposalId(), m.GetVote(), who(m.GetAuthor()))
 	if err != nil {
-		return nil, codeOf(err)
+		return nil, err
 	}
 	return connect.NewResponse(proposalMsg(p, nil)), nil
 }
@@ -317,7 +276,7 @@ func (h *Handler) ListProposals(ctx context.Context, req *connect.Request[review
 	for _, p := range rows {
 		out.Proposals = append(out.Proposals, proposalMsg(p, nil))
 	}
-	return reply(out, err)
+	return rpc.Reply(out, err)
 }
 
 // Assign hands targets to a member.
@@ -333,7 +292,7 @@ func (h *Handler) Assign(ctx context.Context, req *connect.Request[reviewv1.Assi
 		ts = append(ts, TagTarget{Kind: kindNames[t.GetKind()], ID: t.GetId()})
 	}
 	n, err := r.Assign(ctx, ts, m.GetMemberId(), m.GetNote(), who(m.GetAuthor()))
-	return reply(&reviewv1.AssignResponse{Assigned: int32(n)}, err)
+	return rpc.Reply(&reviewv1.AssignResponse{Assigned: int32(n)}, err)
 }
 
 // Quality returns the quality report.
@@ -345,7 +304,7 @@ func (h *Handler) Quality(ctx context.Context, req *connect.Request[reviewv1.Qua
 	}
 	q, err := r.Quality(ctx)
 	if err != nil {
-		return nil, codeOf(err)
+		return nil, err
 	}
 	return connect.NewResponse(&reviewv1.QualityResponse{Metrics: qualityMetrics(q), Report: toStruct(q)}), nil
 }
@@ -360,7 +319,7 @@ func (h *Handler) ResolveThread(ctx context.Context, req *connect.Request[review
 	}
 	c, err := r.Resolve(ctx, m.GetThreadId(), m.GetResolved(), who(m.GetAuthor()))
 	if err != nil {
-		return nil, codeOf(err)
+		return nil, err
 	}
 	return connect.NewResponse(commentMsg(c)), nil
 }
@@ -375,7 +334,7 @@ func (h *Handler) DecideProposal(ctx context.Context, req *connect.Request[revie
 	}
 	p, res, err := r.DecideProposal(ctx, m.GetProposalId(), m.GetAction(), m.GetNote(), who(m.GetAuthor()))
 	if err != nil {
-		return nil, codeOf(err)
+		return nil, err
 	}
 	var refused []string
 	if res != nil {

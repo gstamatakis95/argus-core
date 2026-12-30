@@ -15,6 +15,7 @@ import (
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/answertests/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
@@ -177,7 +178,7 @@ func (s *Service) once(ctx context.Context, run *pb.Run, q *pb.Question, spent f
 		in := Asked{Text: q.Text, AsOf: q.AsOf, UseModel: run.UseModel && !broke, Models: run.Models,
 			KnownAt: knownAt(run), Run: run.Id, Budget: run.BudgetUsd, Options: run.Ask}
 		r, err := s.Answerer.Answer(ctx, in)
-		if errors.Is(err, ErrInvalid) {
+		if errors.Is(err, fault.ErrInvalid) {
 			return failed(err.Error()), nil
 		}
 		if err != nil {

@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
@@ -111,9 +112,9 @@ func (s *Service) RemoveSample(ctx context.Context, sc scope.Scope, by string) e
 		case err != nil:
 			return err
 		case n.Sample == "" || sc.Namespace == scope.DefaultNamespace:
-			return refuse(ErrInvalid, "%s is not a sample: only a sample can be deleted", sc.Namespace)
+			return fault.Invalid("%s is not a sample: only a sample can be deleted", sc.Namespace)
 		case n.State == Loading:
-			return refuse(ErrTaken, "%s is still being loaded", sc.Namespace)
+			return fault.Conflict("%s is still being loaded", sc.Namespace)
 		}
 		if err := s.uncloned(ctx, sc, all); err != nil {
 			return err
@@ -145,7 +146,7 @@ func (s *Service) uncloned(ctx context.Context, sc scope.Scope, all map[string]N
 			return err
 		}
 		if clone.State == Cloning {
-			return refuse(ErrTaken, "%s is still being cloned into %s", sc.Namespace, n.Name)
+			return fault.Conflict("%s is still being cloned into %s", sc.Namespace, n.Name)
 		}
 	}
 	return nil

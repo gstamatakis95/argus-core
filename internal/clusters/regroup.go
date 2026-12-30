@@ -13,6 +13,8 @@ import (
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/clusters/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/algo"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/clusters/grouping"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/form"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
@@ -71,7 +73,7 @@ func (s *Service) Regroup(ctx context.Context, sc scope.Scope, m *pb.RegroupClus
 	*pb.RegroupClustersResponse, error) {
 	wish := strings.Join(strings.Fields(m.Wish), " ")
 	if wish == "" || len([]rune(wish)) > mostWish {
-		return nil, refuse(ErrInvalid, "say how to group the topics, in at most %d characters", mostWish)
+		return nil, fault.Invalid("say how to group the topics, in at most %d characters", mostWish)
 	}
 	out := &pb.RegroupClustersResponse{}
 	var how regrouper
@@ -87,14 +89,14 @@ func (s *Service) Regroup(ctx context.Context, sc scope.Scope, m *pb.RegroupClus
 			return err
 		}
 		for t, p := range all {
-			parts = append(parts, &pb.Part{Id: x.topicID(t), Name: p.Name, Documents: count(p.Documents)})
+			parts = append(parts, &pb.Part{Id: x.topicID(t), Name: p.Name, Documents: basic.Int32(p.Documents)})
 		}
 		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	if ctx, _, err = s.in(ctx, sc); err != nil {
+	if ctx, _, err = s.Home.In(ctx, sc); err != nil {
 		return nil, err
 	}
 	piles, err := how.Regroup(ctx, wish, all)

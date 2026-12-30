@@ -9,7 +9,6 @@ import (
 	"io/fs"
 	"time"
 
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
 
@@ -52,11 +51,6 @@ var (
 // Tables lists the tables.
 func Tables() []*store.Table {
 	return []*store.Table{rulesTable, versionsTable, eventsTable, runsTable, stepsTable, connectionsTable, secretsTable}
-}
-
-// stamp writes a time as the store keeps it.
-func stamp(t time.Time) string {
-	return bitemporal.Micros(t)
 }
 
 // timeOf reads a time of a row.

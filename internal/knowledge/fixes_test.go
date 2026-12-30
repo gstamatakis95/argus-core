@@ -14,6 +14,8 @@ import (
 	"testing"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 )
@@ -31,7 +33,8 @@ func (e *env) put(f raw) string {
 	n := len(e.all(Assertions))
 	r := store.Row{"subject_id": e.ids[f.s], "property_id": f.p, "object_id": e.ids[f.o],
 		"assertion_status": map[bool]string{false: "asserted", true: "negated"}[f.negated], "confidence": 0.9,
-		"status": cmp.Or(f.status, "committed"), "valid_from": nullable(f.from), "valid_to": nullable(f.to),
+		"status": cmp.Or(f.status, "committed"), "valid_from": loose.NilIfBlank(f.from),
+		"valid_to":         loose.NilIfBlank(f.to),
 		"ontology_version": ov.Version(), "origin": "agent", "locked": f.locked,
 		"features": map[string]any{"support": 1}}
 	id := must(e.k.insert(e.ctx, Assertions, r))
@@ -396,9 +399,9 @@ func TestMergeOfAMergedEntity(t *testing.T) {
 	again := must(e.k.MergeByPerson(e.ctx, b, []string{a}, "rev"))
 	failIf(t, len(again.MergeIDs) != 0 || len(must(e.k.Merges(e.ctx, "applied"))) != 1, "a repeated merge was recorded")
 	_, err := e.k.MergeByPerson(e.ctx, c, []string{a}, "rev")
-	errIf(t, !errors.Is(err, ErrInvalid), "merging an entity that is part of another: %v", err)
+	errIf(t, !errors.Is(err, fault.ErrInvalid), "merging an entity that is part of another: %v", err)
 	err = e.k.MergeEntities(e.ctx, a, c, "human", "rev")
-	errIf(t, !errors.Is(err, ErrInvalid), "the same without a record: %v", err)
+	errIf(t, !errors.Is(err, fault.ErrInvalid), "the same without a record: %v", err)
 	errIf(t, e.row(Entities, a)["merged_into"] != b || len(e.live(b)) != 1, "the redirect moved")
 }
 
@@ -483,7 +486,7 @@ func TestDecisionThatCannotEndTheFact(t *testing.T) {
 	n := e.put(raw{s: "Acme", p: "p_uses", o: "API", from: "2024-02-01"})
 	it := Item{Payload: map[string]any{"pair": []any{n, o}}}
 	id, _, err := e.k.DecideContradiction(e.ctx, it, "accept", "rev", "2023-01-01")
-	failIf(t, id != "" || !errors.Is(err, ErrInvalid) || len(e.all(FactLinks)) != 0, "retired %q, %v", id, err)
+	failIf(t, id != "" || !errors.Is(err, fault.ErrInvalid) || len(e.all(FactLinks)) != 0, "retired %q, %v", id, err)
 	e.wantSpan("the older fact", o, "2024-01-01.. committed")
 }
 
@@ -566,8 +569,8 @@ func TestMergedFactCannotBeDecided(t *testing.T) {
 	lost := e.put(raw{s: "Acme", p: "p_uses", o: "SSO", from: "2024-01-01"})
 	must(e.k.MergeFacts(e.ctx, keep, []string{lost}, "x"))
 	_, err := e.k.EditFact(e.ctx, lost, FactEdit{ObjectID: e.ids["API"]}, "rev", "")
-	errIf(t, !errors.Is(err, ErrInvalid), "edit: %v", err)
-	errIf(t, !errors.Is(e.k.AcceptFact(e.ctx, lost, "rev", ""), ErrInvalid), "a merged fact was accepted")
+	errIf(t, !errors.Is(err, fault.ErrInvalid), "edit: %v", err)
+	errIf(t, !errors.Is(e.k.AcceptFact(e.ctx, lost, "rev", ""), fault.ErrInvalid), "a merged fact was accepted")
 }
 
 // TestReopenAFutureEnd takes back a link that ended a fact on a day still to come.

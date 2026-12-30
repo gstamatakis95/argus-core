@@ -18,7 +18,9 @@ import (
 
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/clusters/v1"
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
@@ -52,7 +54,7 @@ func (s *Service) Changed(ctx context.Context, sc scope.Scope) error {
 	if done {
 		return nil
 	}
-	c, st, err := s.in(ctx, sc)
+	c, st, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return err
 	}
@@ -82,7 +84,7 @@ func (s *Service) follow(ctx context.Context, sc scope.Scope) error {
 
 // Follow is the handler of clusters.follow jobs.
 func (s *Service) Follow(ctx context.Context, j jobs.Job) (json.RawMessage, error) {
-	ctx, st, err := s.in(ctx, j.Scope)
+	ctx, st, err := s.Home.In(ctx, j.Scope)
 	if err != nil {
 		return nil, err
 	}
@@ -300,7 +302,7 @@ func (w *following) stay(ctx context.Context, c *corpus, pin string, ms []store.
 // they are told by the date.
 func (c *corpus) since(pin store.Row, in map[string]bool, n *news) []int {
 	var out []int
-	at, step := when(store.Str(pin, "created_at")).UnixMicro(), store.Int(pin, "step")
+	at, step := bitemporal.Moment(store.Str(pin, "created_at")).UnixMicro(), store.Int(pin, "step")
 	known := store.Str(pin, "epoch") == c.epoch
 	for i, d := range c.docs {
 		if d.id != "" && !in[d.id] && n.about(d.id) && (known && d.step > step || !known && d.taken > at) {
@@ -467,7 +469,7 @@ func (w *following) place(ctx context.Context, doc string) (Place, error) {
 // Gone settles the deletion of documents: what the model made of them goes, and they leave the pinned clusters. A
 // cluster that has none left is taken out of the graph.
 func (s *Service) Gone(ctx context.Context, sc scope.Scope, docs []string) error {
-	ctx, st, err := s.in(ctx, sc)
+	ctx, st, err := s.Home.In(ctx, sc)
 	if err != nil || len(docs) == 0 {
 		return err
 	}
@@ -493,7 +495,7 @@ func (s *Service) Gone(ctx context.Context, sc scope.Scope, docs []string) error
 		if n > 0 {
 			continue
 		}
-		if _, err := s.Unpin(ctx, sc, pin, argus); err != nil && !errors.Is(err, errNotFound) {
+		if _, err := s.Unpin(ctx, sc, pin, argus); err != nil && !errors.Is(err, fault.ErrNotFound) {
 			return err
 		}
 	}

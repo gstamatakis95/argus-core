@@ -13,6 +13,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/factview"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/search"
@@ -154,7 +155,7 @@ func TestTheNewestChangesAreRead(t *testing.T) {
 		}
 	}
 	first := store.Map(log[0], "data")
-	r.u.Entities = []factview.Entity{{ID: s(first["subject_id"])}}
+	r.u.Entities = []factview.Entity{{ID: loose.String(first["subject_id"])}}
 	if got, _, err := r.learned(env.Ctx, st, "", "", 0); err != nil || got[0]["vid"] != log[0]["vid"] {
 		t.Errorf("the oldest change of a name was not found: %v", err)
 	}
@@ -177,7 +178,7 @@ func TestOnlyTheChangesOfANameAreRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	first := store.Map(log[0], "data")
-	subject, property := s(first["subject_id"]), s(first["property_id"])
+	subject, property := loose.String(first["subject_id"]), loose.String(first["property_id"])
 	for id, r := range map[string]*run{
 		subject:  {a: a, u: &understood{Entities: []factview.Entity{{ID: subject}}}},
 		property: {a: a, u: &understood{}, pids: map[string]bool{property: true}},
@@ -185,7 +186,8 @@ func TestOnlyTheChangesOfANameAreRead(t *testing.T) {
 		want := 0
 		for _, v := range log {
 			d := store.Map(v, "data")
-			if slices.Contains([]string{s(d["subject_id"]), s(d["object_id"]), s(d["property_id"])}, id) {
+			if slices.Contains([]string{loose.String(d["subject_id"]), loose.String(d["object_id"]),
+				loose.String(d["property_id"])}, id) {
 				want++
 			}
 		}

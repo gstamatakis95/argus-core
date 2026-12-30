@@ -14,6 +14,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/docs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
@@ -95,7 +96,7 @@ func TestSearchRefusesDatesOffTheCalendar(t *testing.T) {
 	_, b := open(t)
 	for _, at := range []string{"2026-13", "2026-02-30", "0000-01-01"} {
 		_, err := b.Search(context.Background(), search.Request{Q: "x", When: search.When{ValidAt: at}})
-		if !errors.Is(err, search.ErrInvalid) {
+		if !errors.Is(err, fault.ErrInvalid) {
 			t.Errorf("%s: %v", at, err)
 		}
 	}

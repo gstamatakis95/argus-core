@@ -13,11 +13,8 @@ package clusters
 
 import (
 	"context"
-	"errors"
 	"sync"
 	"time"
-
-	"google.golang.org/protobuf/types/known/timestamppb"
 
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/clusters/v1"
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
@@ -117,24 +114,9 @@ type Service struct {
 	filed map[scope.Scope]int64 // the last window that following was filed for
 }
 
-// in is the store of a scope, and a context in it that reads the present.
-func (s *Service) in(ctx context.Context, sc scope.Scope) (context.Context, *store.Store, error) {
-	st, err := s.Home.For(ctx, sc)
-	return store.Live(scope.With(ctx, sc)), st, err
-}
-
 // file queues a job, unless the scope has one of its kind with the key.
 func (s *Service) file(ctx context.Context, sc scope.Scope, kind, key string, at time.Time) error {
-	return s.enqueue(ctx, sc, jobs.Job{Kind: kind, DedupeKey: key, RunAfter: at})
-}
-
-// enqueue queues a job as file does.
-func (s *Service) enqueue(ctx context.Context, sc scope.Scope, j jobs.Job) error {
-	_, err := s.Jobs.Enqueue(ctx, sc, j)
-	if errors.Is(err, jobs.ErrDuplicate) {
-		return nil
-	}
-	return err
+	return jobs.Once(ctx, s.Jobs, sc, jobs.Job{Kind: kind, DedupeKey: key, RunAfter: at})
 }
 
 // model is the embedding model of the scope and its name, empty when none is set up.
@@ -147,38 +129,4 @@ func (s *Service) model(ctx context.Context) (index.Embedder, string, error) {
 		return nil, "", err
 	}
 	return e, e.Name(), nil
-}
-
-// kindOf is the kind of an author as rows hold it.
-func kindOf(by *commonv1.Author) string {
-	if by.GetKind() == commonv1.AuthorKind_AUTHOR_KIND_AGENT {
-		return "agent"
-	}
-	return "human"
-}
-
-// authorOf reads an author from a row.
-func authorOf(r store.Row) *commonv1.Author {
-	kind := commonv1.AuthorKind_AUTHOR_KIND_HUMAN
-	if store.Str(r, "author_kind") == "agent" {
-		kind = commonv1.AuthorKind_AUTHOR_KIND_AGENT
-	}
-	return &commonv1.Author{Kind: kind, Id: store.Str(r, "author")}
-}
-
-// when reads an instant from a row or a document, zero when there is none.
-func when(s string) time.Time {
-	t, err := time.Parse(time.RFC3339Nano, s)
-	if err != nil {
-		return time.Time{}
-	}
-	return t
-}
-
-// stamp is an instant of a row for a message.
-func stamp(s string) *timestamppb.Timestamp {
-	if t := when(s); !t.IsZero() {
-		return timestamppb.New(t)
-	}
-	return nil
 }

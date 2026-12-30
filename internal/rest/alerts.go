@@ -5,7 +5,6 @@
 package rest
 
 import (
-	"errors"
 	"net/http"
 
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
@@ -20,6 +19,7 @@ import (
 
 // alertRoutes registers the alert routes.
 func (g *API) alertRoutes() {
+	g.handle("GET /ui/team/alerts/count", access.OntologyRead, g.alertCount)
 	g.handle("POST /ui/team/alerts/scan", access.OntologyRead, g.alertScan)
 	g.handle("POST /ui/team/alerts/read", access.OntologyRead, g.alertRead)
 	g.handle("POST /ui/team/alerts/done", access.OntologyRead, g.alertDone)
@@ -39,14 +39,6 @@ func (g *API) alertsOf(c *call) (*alerts.Alerts, error) {
 	return g.d.Alerts.For(c.ctx, scope.Of(c.ctx))
 }
 
-// alertErr maps the alerts domain's refusals to 403, the rest go through classify.
-func alertErr(err error) error {
-	if errors.Is(err, alerts.ErrForbidden) {
-		return status(http.StatusForbidden, "%s", err.Error())
-	}
-	return err
-}
-
 // alertScan answers POST /ui/team/alerts/scan, today moves the clock for end dates, for a curator.
 func (g *API) alertScan(c *call) (any, error) {
 	today := c.q("today", "")
@@ -63,7 +55,7 @@ func (g *API) alertScan(c *call) (any, error) {
 	}
 	if today != "" {
 		if err := a.MayMove(c.ctx); err != nil {
-			return nil, alertErr(err)
+			return nil, err
 		}
 	}
 	if store.ViewOf(c.ctx) != nil {
@@ -71,7 +63,7 @@ func (g *API) alertScan(c *call) (any, error) {
 	}
 	r, err := a.Scan(c.ctx, alerts.ScanOptions{Today: today})
 	if err != nil {
-		return nil, alertErr(err)
+		return nil, err
 	}
 	if r.Skipped != "" {
 		return map[string]any{"skipped": r.Skipped}, nil
@@ -100,7 +92,7 @@ func (g *API) alertRead(c *call) (any, error) {
 	}
 	n, err := a.MarkRead(c.ctx, c.actor(), in.IDs)
 	if err != nil {
-		return nil, alertErr(err)
+		return nil, err
 	}
 	return map[string]any{"read": n}, nil
 }
@@ -117,7 +109,7 @@ func (g *API) alertDone(c *call) (any, error) {
 	}
 	n, err := a.DoneAll(c.ctx, c.actor(), in.IDs)
 	if err != nil {
-		return nil, alertErr(err)
+		return nil, err
 	}
 	return map[string]any{"done": n}, nil
 }
@@ -130,7 +122,7 @@ func (g *API) myWatches(c *call) (any, error) {
 	}
 	rows, err := a.MyWatches(c.ctx, c.actor())
 	if err != nil {
-		return nil, alertErr(err)
+		return nil, err
 	}
 	return scopedRows(c.ctx, rows), nil
 }
@@ -160,7 +152,7 @@ func (g *API) watch(c *call) (any, error) {
 	w, err := a.Watch(c.ctx, c.actor(), alerts.WatchIn{Kind: *in.Kind, ID: *in.ID, Scope: in.Scope,
 		Properties: in.Properties, Kinds: in.Kinds})
 	if err != nil {
-		return nil, alertErr(err)
+		return nil, err
 	}
 	return &Raw{Status: http.StatusCreated, JSON: withScope(c.ctx, w)}, nil
 }
@@ -185,7 +177,7 @@ func (g *API) patchWatch(c *call) (any, error) {
 	w, err := a.PatchWatch(c.ctx, c.actor(), c.path("id"), alerts.WatchPatch{Scope: in.Scope,
 		Properties: in.Properties, Kinds: in.Kinds})
 	if err != nil {
-		return nil, alertErr(err)
+		return nil, err
 	}
 	return withScope(c.ctx, w), nil
 }
@@ -197,7 +189,7 @@ func (g *API) unwatch(c *call) (any, error) {
 		return nil, err
 	}
 	if err := a.Unwatch(c.ctx, c.actor(), c.path("id")); err != nil {
-		return nil, alertErr(err)
+		return nil, err
 	}
 	return map[string]any{"removed": c.path("id")}, nil
 }
@@ -249,7 +241,7 @@ func (g *API) alertState(c *call) (any, error) {
 		return nil, err
 	}
 	if err := a.SetState(c.ctx, c.actor(), c.path("id"), *in.State); err != nil {
-		return nil, alertErr(err)
+		return nil, err
 	}
 	return map[string]any{"id": c.path("id"), "state": *in.State}, nil
 }
@@ -271,7 +263,7 @@ func (g *API) alertSnooze(c *call) (any, error) {
 	}
 	until, err := a.Snooze(c.ctx, c.actor(), c.path("id"), in.Days)
 	if err != nil {
-		return nil, alertErr(err)
+		return nil, err
 	}
 	return map[string]any{"id": c.path("id"), "snoozed_until": loose.OrNil(until)}, nil
 }
@@ -290,7 +282,26 @@ func (g *API) alertExtend(c *call) (any, error) {
 	}
 	fid, vt, err := a.Extend(c.ctx, c.actor(), c.path("id"), basic.Deref(in.ValidTo))
 	if err != nil {
-		return nil, alertErr(err)
+		return nil, err
 	}
 	return map[string]any{"fact_id": fid, "valid_to": loose.OrNil(vt)}, nil
+}
+
+// alertCount answers GET /ui/team/alerts/count: the actor's open and unread alerts, after a scan for new changes.
+func (g *API) alertCount(c *call) (any, error) {
+	a, err := g.d.Alerts.For(c.ctx, scope.Of(c.ctx))
+	if err != nil {
+		return nil, err
+	}
+	if store.ViewOf(c.ctx) == nil {
+		if _, err := a.Scan(c.ctx, alerts.ScanOptions{IfChanged: true}); err != nil {
+			return nil, err
+		}
+	}
+	open, unread, latest, err := a.Count(c.ctx, c.actor())
+	if err != nil {
+		return nil, err
+	}
+	l := pickAll(latest, "id", "kind", "title", "created_at")
+	return map[string]any{"open": open, "unread": unread, "latest": l}, nil
 }

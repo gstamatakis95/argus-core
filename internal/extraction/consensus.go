@@ -19,8 +19,10 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
 )
@@ -71,7 +73,7 @@ func cmpK(a, b pkey) int {
 	if a.w != b.w {
 		return cmp.Compare(a.w, b.w)
 	}
-	return cmp.Compare(b2i(a.inv), b2i(b.inv))
+	return cmp.Compare(basic.Bit(a.inv), basic.Bit(b.inv))
 }
 
 // jaccard is the Jaccard similarity of two sets.
@@ -739,7 +741,8 @@ func wording(fc *counter[string]) string {
 	}
 	sort.Slice(cands, func(i, j int) bool {
 		a, b := cands[i], cands[j]
-		return cmp.Or(cmp.Compare(len(strings.Fields(a)), len(strings.Fields(b))), cmp.Compare(rlen(a), rlen(b)),
+		return cmp.Or(cmp.Compare(len(strings.Fields(a)), len(strings.Fields(b))),
+			cmp.Compare(utf8.RuneCountInString(a), utf8.RuneCountInString(b)),
 			cmp.Compare(a, b)) < 0
 	})
 	return cands[0]
@@ -754,22 +757,14 @@ func (m *merger) summary(props []*prop) {
 	m.report["classes"] = classes
 	var ps []any
 	for _, p := range props {
-		r := nilIfBlank(p.rng)
+		r := loose.NilIfBlank(p.rng)
 		if p.rng == "" {
-			r = nilIfBlank(p.datatype)
+			r = loose.NilIfBlank(p.datatype)
 		}
-		ps = append(ps, map[string]any{"label": p.label, "domain": nilIfBlank(p.domain), "range": r,
+		ps = append(ps, map[string]any{"label": p.label, "domain": loose.NilIfBlank(p.domain), "range": r,
 			"readings": p.readings})
 	}
 	m.report["properties"] = ps
-}
-
-// nilIfBlank maps the empty string to nil.
-func nilIfBlank(s string) any {
-	if s == "" {
-		return nil
-	}
-	return s
 }
 
 // consensus makes K independent readings of the same documents and merges them by majority vote. Each reading

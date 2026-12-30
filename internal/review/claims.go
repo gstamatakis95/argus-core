@@ -13,6 +13,7 @@ import (
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
 
@@ -133,7 +134,7 @@ func shownAll(rows []store.Row) []store.Row {
 // takenError is the error for a decision about something that is decided already, or is being decided.
 func takenError(what, status string) error {
 	if status == deciding {
-		return invalid("someone else is deciding %s right now", what)
+		return fault.Invalid("someone else is deciding %s right now", what)
 	}
-	return invalid("%s is already %s", what, status)
+	return fault.Invalid("%s is already %s", what, status)
 }

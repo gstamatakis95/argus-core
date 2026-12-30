@@ -15,6 +15,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
@@ -409,7 +410,7 @@ func (lx *lexicon) partial(free []*word, u *understood) {
 	var raws []string
 	fuzzy := false
 	for _, c := range cs {
-		if overlaps(c.ids, ids) {
+		if basic.Overlap(c.ids, ids) {
 			c.w.used = "entity"
 			raws = append(raws, c.w.raw)
 			fuzzy = fuzzy || c.fuzzy
@@ -473,16 +474,6 @@ func (lx *lexicon) readPartial(u *understood, ids map[string]bool, text string, 
 		}
 		u.several(text, opts)
 	}
-}
-
-// overlaps tells whether two sets share a member.
-func overlaps(a, b map[string]bool) bool {
-	for k := range a {
-		if b[k] {
-			return true
-		}
-	}
-	return false
 }
 
 // dedupe keeps the first of each entity.

@@ -16,6 +16,8 @@ import (
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/clusters/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/algo"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/clusters/grouping"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
 	"github.com/gstamatakis95/argus-knowledge-base/prompts"
@@ -79,7 +81,7 @@ func (s *Service) News(ctx context.Context, sc scope.Scope, m *pb.GetClusterNews
 		since = m.Since.AsTime()
 	}
 	if !since.Before(now) || since.Unix() <= 0 {
-		return nil, refuse(ErrInvalid, "since must be a moment in the past")
+		return nil, fault.Invalid("since must be a moment in the past")
 	}
 	out := &pb.ClusterNews{Since: timestamppb.New(since), Before: timestamppb.New(since.Add(since.Sub(now)))}
 	var all []change
@@ -98,7 +100,7 @@ func (s *Service) News(ctx context.Context, sc scope.Scope, m *pb.GetClusterNews
 	if err != nil {
 		return nil, err
 	}
-	ctx, _, err = s.in(ctx, sc)
+	ctx, _, err = s.Home.In(ctx, sc)
 	if err != nil {
 		return nil, err
 	}
@@ -154,7 +156,7 @@ func (x *sight) news(ctx context.Context, since, now time.Time, out *pb.ClusterN
 			t.add(d.taken, from, start)
 		}
 	}
-	out.Came, out.CameBefore = count(total.came), count(total.before)
+	out.Came, out.CameBefore = basic.Int32(total.came), basic.Int32(total.before)
 	var found []moved
 	whole := map[tally]bool{}
 	for i, t := range patterns {
@@ -182,8 +184,9 @@ func (x *sight) tellNews(ctx context.Context, found []moved, out *pb.ClusterNews
 		if err != nil {
 			return err
 		}
-		n := &pb.News{Trend: m.trend(), Kind: m.kind, Name: name, Came: count(m.came), CameBefore: count(m.before),
-			Documents: count(m.all), Id: x.idOf(m.kind, m.i)}
+		n := &pb.News{Trend: m.trend(), Kind: m.kind, Name: name, Came: basic.Int32(m.came),
+			CameBefore: basic.Int32(m.before),
+			Documents:  basic.Int32(m.all), Id: x.idOf(m.kind, m.i)}
 		out.News = append(out.News, n)
 	}
 	return nil

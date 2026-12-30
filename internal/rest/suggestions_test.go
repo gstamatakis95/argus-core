@@ -17,7 +17,7 @@ func TestSuggestionRoutes(t *testing.T) {
 		"why": "their order form says Launch", "agent": "Scout"}`
 	made := l.tool("suggest_fact", args)["out"].(map[string]any)
 	l.want(made["status"] == "waiting", "made %v", made)
-	id := l.list("/entities", map[string]string{"q": "Borealis"})[0]["id"].(string)
+	id := l.items("/ui/entities", map[string]string{"q": "Borealis"})[0]["id"].(string)
 	e := l.tool("get_entity", `{"entity_id": "`+id+`"}`)["out"].(map[string]any)
 	fact := e["facts"].([]any)[0].(map[string]any)["id"].(string)
 	wrong := l.tool("report_wrong_answer", `{"fact_id": "`+fact+`", "why": "never so"}`)["out"].(map[string]any)

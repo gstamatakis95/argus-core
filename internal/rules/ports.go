@@ -6,8 +6,6 @@ package rules
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"fmt"
 	"time"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/flow"
@@ -60,27 +58,3 @@ type Event struct {
 
 // Graphs gives the graph of a scope.
 type Graphs func(ctx context.Context, s scope.Scope) (Graph, error)
-
-// The kinds of refusal. Every error of the service that a person can do something about is one of them.
-var (
-	ErrNotFound = errors.New("not found")
-	ErrInvalid  = errors.New("invalid")
-	ErrConflict = errors.New("conflict")
-)
-
-// refused is a refusal with its message.
-type refused struct {
-	kind error
-	msg  string
-}
-
-// Error is the message.
-func (r *refused) Error() string { return r.msg }
-
-// Unwrap is the kind.
-func (r *refused) Unwrap() error { return r.kind }
-
-// refuse makes a refusal.
-func refuse(kind error, format string, a ...any) error {
-	return &refused{kind: kind, msg: fmt.Sprintf(format, a...)}
-}

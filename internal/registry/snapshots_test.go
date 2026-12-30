@@ -16,6 +16,7 @@ import (
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
@@ -39,7 +40,7 @@ func replayed(ctx context.Context, s *Store, version string, p bitemporal.Point)
 	}
 	o, found, err := foldLog(log, version, day)
 	if err == nil && !found {
-		err = &KeyError{Key: "unknown ontology version " + version}
+		err = fault.NotFound("unknown ontology version %s", version)
 	}
 	if err == nil && p.ValidAt != "" {
 		retireAt(o, p.ValidAt)
@@ -58,8 +59,7 @@ func agree(ctx context.Context, t *testing.T, s *Store, version string, p bitemp
 	t.Helper()
 	got, gotErr := s.Ontology(store.WithView(ctx, p), version)
 	want, wantErr := replayed(ctx, s, version, p)
-	var errUnknown *KeyError
-	if fmt.Sprint(gotErr) != fmt.Sprint(wantErr) || wantErr != nil && !errors.As(wantErr, &errUnknown) {
+	if fmt.Sprint(gotErr) != fmt.Sprint(wantErr) || wantErr != nil && !errors.Is(wantErr, fault.ErrNotFound) {
 		t.Fatalf("version %q at %+v: error %v, want %v", version, p, gotErr, wantErr)
 	}
 	if gotErr == nil && !sameOntology(got, want) {

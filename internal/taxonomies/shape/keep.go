@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 )
 
 // The kinds of idea.
@@ -137,7 +139,7 @@ func (k Counts) grow(ctx context.Context, f *Findings) ([]Idea, error) {
 
 // fresh finds subjects in some documents: groups of them that hold together.
 func (k Counts) fresh(ctx context.Context, f *Findings, parent string, docs []string) ([]*Fresh, error) {
-	ts, err := f.Read(ctx, some(docs, k.Read))
+	ts, err := f.Read(ctx, basic.Spread(docs, k.Read))
 	if err != nil || len(ts) < k.Least {
 		return nil, err
 	}
@@ -258,18 +260,6 @@ func (f *Findings) below(id string) []string {
 				out = append(out, d)
 			}
 		}
-	}
-	return out
-}
-
-// some are at most n of a list, evenly taken.
-func some(ids []string, n int) []string {
-	if len(ids) <= n {
-		return ids
-	}
-	out := make([]string, n)
-	for i := range out {
-		out[i] = ids[i*len(ids)/n]
 	}
 	return out
 }
