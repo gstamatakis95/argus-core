@@ -288,7 +288,7 @@ type NewEntity struct {
 	ID        string
 }
 
-// AddEntity adds an entity and logs it.
+// AddEntity adds an entity and logs it. One that an agent would add to a fixed list waits for a person instead.
 func (k *Knowledge) AddEntity(ctx context.Context, e NewEntity) (string, error) {
 	if e.Origin == "" {
 		e.Origin = "agent"
@@ -304,8 +304,13 @@ func (k *Knowledge) AddEntity(ctx context.Context, e NewEntity) (string, error) 
 	for _, a := range e.Aliases {
 		aliases = append(aliases, a)
 	}
+	op := map[string]any{"op": "add_entity", "class": e.ClassID, "name": e.Name}
+	status := "active"
+	if list := Joins(o, "", e.ClassID); list != "" && access.HandOf(ctx, e.Origin) == access.Agent {
+		op["op"], op["list"], status = "hold_entity", list, Waiting
+	}
 	r := store.Row{"class_id": e.ClassID, "name": e.Name, "norm": textutil.NormName(e.Name), "aliases": aliases,
-		"status": "active", "origin": e.Origin, "locked": e.Origin == "human", "ontology_version": o.Version(),
+		"status": status, "origin": e.Origin, "locked": e.Origin == "human", "ontology_version": o.Version(),
 		"valid_from": basic.NilIfBlank(e.ValidFrom), "valid_to": basic.NilIfBlank(e.ValidTo)}
 	if e.ID != "" {
 		r["id"] = e.ID
@@ -314,8 +319,8 @@ func (k *Knowledge) AddEntity(ctx context.Context, e NewEntity) (string, error) 
 	if err != nil {
 		return "", err
 	}
-	return id, k.logABox(ctx, map[string]any{"op": "add_entity", "id": id, "class": e.ClassID, "name": e.Name},
-		e.Origin, e.Author)
+	op["id"] = id
+	return id, k.logABox(ctx, op, e.Origin, e.Author)
 }
 
 // Span is a piece of evidence: where in which document a statement was read.
@@ -1104,6 +1109,7 @@ type Class struct {
 	Origin     string
 	Locked     bool
 	MergedInto string
+	Fixed      bool // a fixed list: only a person adds an entity
 }
 
 // Property is one property of the ontology.
@@ -1657,7 +1663,7 @@ func ClassList(o *registry.Ontology) []Class {
 func classOf(c *registry.ClassDef) Class {
 	return Class{ID: c.ID, Label: c.Label, Definition: c.Definition, Aliases: c.Aliases,
 		Parent: basic.Deref(c.Parent), Key: basic.Deref(c.Key), Status: c.Status, Origin: c.Origin, Locked: c.Locked,
-		MergedInto: basic.Deref(c.MergedInto)}
+		MergedInto: basic.Deref(c.MergedInto), Fixed: c.Fixed}
 }
 
 // propertyOf converts a registry property.

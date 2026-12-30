@@ -1589,3 +1589,39 @@ func TestPreviewSaved(t *testing.T) {
 		return strings.Contains(fmt.Sprint(p["system"]), "Note prices.")
 	}), "the preview changed what is saved")
 }
+
+// TestAnswersSayWhatIsUnread asks about something that no fact answers while a document waits, one was never asked for,
+// one failed and a file did not come in.
+func TestAnswersSayWhatIsUnread(t *testing.T) {
+	l := loaded(t)
+	ask := func(q string) string {
+		t.Helper()
+		a := l.obj(asking+"Ask", map[string]any{"question": q})
+		return fmt.Sprint(a["status"], a["notes"])
+	}
+	const nowhere = "Who owns the lighthouse?"
+	l.want(!strings.Contains(ask(nowhere), "read"), "all is read: %s", ask(nowhere))
+
+	l.do(200, "IngestService/PutDocument", map[string]any{"format": "text", "ref": "notes", "content": "Zenith."})
+	w := l.wb()
+	_, err := l.d.Extraction.Follow(w.ctx)
+	l.want(err == nil, "follow: %v", err)
+	got := ask(nowhere)
+	l.want(strings.HasPrefix(got, "none") && strings.Contains(got, "1 document is in the sources but never read"),
+		"never read: %s", got)
+	in, err := l.d.IngestIn(w.ctx)
+	l.want(err == nil, "ingest: %v", err)
+	runs := &store.Table{Name: "runs", Columns: store.Cols("id", store.Text, "kind", store.Text, "status", store.Text,
+		"params", store.JSON, "stats", store.JSON, "error", store.Text, "started_at", store.Stamp, "finished_at",
+		store.Stamp)}
+	for _, f := range []struct{ name, status string }{{"a.pdf", "failed"}, {"b.pdf", "failed"}, {"b.pdf", "done"},
+		{"c.pdf", "queued"}} {
+		_, err = in.Store().Insert(w.ctx, runs, store.Row{"kind": "upload", "status": f.status,
+			"started_at": store.Now(), "params": map[string]any{"name": f.name}, "stats": map[string]any{}})
+		l.want(err == nil, "%s: %v", f.name, err)
+	}
+	got = ask(nowhere)
+	l.want(strings.Contains(got, "1 document is still waiting") && strings.Contains(got, "1 uploaded file is not in"),
+		"uploads: %s", got)
+	l.want(!strings.Contains(ask("Which plan does Acme Corp subscribe to?"), "waiting"), "said beside a full answer")
+}

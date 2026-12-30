@@ -1865,10 +1865,10 @@ func (g clusterGraph) Add(ctx context.Context, n clusters.Node) (string, error) 
 	return k.AddEntity(ctx, knowledge.NewEntity{ClassID: class, Name: name, Origin: origin, Author: n.Author.GetId()})
 }
 
-// freeName is a name that no active entity of a class has.
+// freeName is a name that no entity of a class has.
 func freeName(ctx context.Context, k *knowledge.Knowledge, class, name string) (string, error) {
 	es, err := k.Store().Rows(ctx, knowledge.Entities, store.Query{Where: expr.And(expr.Eq("class_id", class),
-		expr.Eq("status", "active"))})
+		knowledge.Present)})
 	if err != nil {
 		return "", err
 	}
@@ -1938,7 +1938,7 @@ func (g clusterGraph) Known(ctx context.Context, entity string) (string, string,
 		return "", "", err
 	}
 	e, err := k.Entity(ctx, entity)
-	if err != nil || e == nil || store.Str(e, "status") != "active" {
+	if err != nil || e == nil || !knowledge.IsPresent(e) {
 		return "", "", err
 	}
 	return store.Str(e, "id"), store.Str(e, "name"), nil
@@ -1952,7 +1952,7 @@ func (g clusterGraph) Connect(ctx context.Context, n clusters.Node, docs []strin
 		return err
 	}
 	e, err := k.Entity(ctx, n.Entity)
-	if err != nil || len(docs) == 0 || store.Str(e, "status") != "active" {
+	if err != nil || len(docs) == 0 || !knowledge.IsPresent(e) {
 		return err
 	}
 	missing, err := unnamedIn(ctx, k, n.Entity, docs)
@@ -3065,6 +3065,23 @@ func (w writings) Sections(ctx context.Context, knownAt string) ([]ask.WrittenSe
 	return out, nil
 }
 
+// readings is Ask's port to how far the reading of the sources got.
+type readings struct{ d *Domains }
+
+// Unread counts the documents without facts and the files that did not come in.
+func (r readings) Unread(ctx context.Context) (ask.Unread, error) {
+	n, err := r.d.Extraction.Unread(ctx)
+	if err != nil {
+		return ask.Unread{}, err
+	}
+	in, err := r.d.IngestIn(ctx)
+	if err != nil {
+		return ask.Unread{}, err
+	}
+	coming, lost, err := in.Unsettled(ctx)
+	return ask.Unread{Waiting: n.Waiting + coming, Never: n.Never, More: n.More, Failed: n.Failed, Lost: lost}, err
+}
+
 // lineOf is a statement with the facts it rests on.
 func lineOf(l *askv1.Statement, sources []*livedocspb.Source) ask.WrittenLine {
 	out := ask.WrittenLine{Text: l.Text}
@@ -3449,7 +3466,7 @@ func (d *Domains) Asker(ctx context.Context) (*ask.Asker, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &ask.Asker{B: b, Gen: d.Gen, Loop: d.loop(), Infer: logic{d: d}, Docs: writings{d}}, nil
+	return &ask.Asker{B: b, Gen: d.Gen, Loop: d.loop(), Infer: logic{d: d}, Docs: writings{d}, Reads: readings{d}}, nil
 }
 
 // loop runs models that work with tools, nil when there is no gateway to ask.
@@ -4150,7 +4167,7 @@ func (d *Domains) Mounts() []rpc.Mount {
 		d.Extraction.Mount(),
 		(&search.Handler{S: d.Search}).Mount,
 		(&ask.Handler{S: d.Search, Gen: d.Gen, Loop: d.loop(), Infer: logic{d: d}, Docs: writings{d},
-			Extra: d.toolsets()}).Mount,
+			Reads: readings{d}, Extra: d.toolsets()}).Mount,
 		func(opts ...connect.HandlerOption) (string, http.Handler) {
 			return alertsv1connect.NewAlertsServiceHandler(&alerts.Handler{A: d.Alerts}, opts...)
 		},
@@ -4393,7 +4410,7 @@ func (subjectGraph) entity(ctx context.Context, k *knowledge.Knowledge, class st
 			return "", err
 		}
 	}
-	there := e != nil && store.Str(e, "status") == "active"
+	there := e != nil && knowledge.IsPresent(e)
 	name := store.Str(e, "name")
 	if !there || name != n.Label && !strings.HasPrefix(name, n.Label+" (") {
 		if name, err = freeName(ctx, k, class, n.Label); err != nil {

@@ -24,7 +24,7 @@ ontology:
     - {id: Rocket, label: rocket, parent: Vehicle, definition: A vehicle that leaves the ground.}
     - {id: Spacecraft, label: spacecraft, parent: Vehicle, definition: A vehicle that carries a crew through space.}
     - {id: Lander, label: lander, parent: Vehicle, definition: A vehicle that takes people down to the Moon and up again., aliases: [human landing system]}
-    - {id: LaunchPad, label: launch site, definition: The place a rocket starts from.}
+    - {id: LaunchPad, label: launch site, definition: The place a rocket starts from., fixed: [Launch Pad 39B]}
   relations:
     - {id: commander, label: commander, domain: Mission, range: Astronaut, cardinality: one, definition: The astronaut in command of a mission., aliases: [is commanded by, commands]}
     - {id: pilot, label: pilot, domain: Mission, range: Astronaut, cardinality: one, definition: The astronaut who flies the spacecraft of a mission., aliases: [is flown by]}
@@ -57,7 +57,7 @@ things:
   Rocket: [SLS]
   Spacecraft: [Orion]
   Lander: [Starship, Blue Moon, Integrated Lander Vehicle, Dynetics Human Landing System]
-  LaunchPad: [Launch Pad 39B]
+  LaunchPad: [Launch Pad 39B, Launch Complex 39B]
   Astronaut:
     [Reid Wiseman, Victor Glover, Christina Koch, Christina Hammock Koch, Jeremy Hansen, Andre Douglas, Jenni Gibbons,
      Randy Bresnik, Luca Parmitano, Frank Rubio, Bob Hines]
@@ -133,6 +133,7 @@ sources:
       - {about: Artemis I, says: rocket, what: SLS, quote: "SLS lifted off for its flight test debut"}
       - {about: Artemis I, says: launchDate, what: "Nov. 16, 2022", quote: "launches on the Artemis I flight test, Wednesday, Nov. 16, 2022, from Launch Complex 39B"}
       - {about: Artemis I, says: launchedFrom, what: Launch Pad 39B, quote: "SLS lifted off for its flight test debut at 1:47 a.m. EST Wednesday from Launch Pad 39B"}
+      - {about: Artemis I, says: launchedFrom, what: Launch Complex 39B, quote: "launches on the Artemis I flight test, Wednesday, Nov. 16, 2022, from Launch Complex 39B"}
       - {about: Artemis I, says: duration, what: 25.5 days, quote: "return to Earth over the course of 25.5 days"}
       - {about: NASA, says: administrator, what: Bill Nelson, quote: "said NASA Administrator Bill Nelson"}
       - {about: Jim Free, says: position, what: deputy associate administrator, quote: "said Jim Free, NASA deputy associate administrator for the Exploration Systems Development Mission Directorate"}
@@ -588,6 +589,11 @@ tour:
     text: Say yes or no to a few. The order learns from every verdict.
     open: {view: review}
     shows: [The review queue]
+  - part: Keep it right
+    title: Keep a list closed
+    text: The launch sites are a fixed list. A caption writes Launch Complex 39B, which is not on it. Say that it is another name for Launch Pad 39B.
+    open: {view: review, query: {kind: entity}}
+    shows: [Fixed lists]
   - part: Keep it right
     title: Answer an agent
     text: An agent read two releases and suggests a new fact and the end of an old one, each with its quote.

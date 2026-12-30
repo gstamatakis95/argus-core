@@ -834,11 +834,12 @@ func together(a, b store.Row) bool {
 }
 
 // valueConflicts groups the live facts that cannot all be true: several current values of a property that takes
-// one, and the same statement both asserted and denied.
+// one, and the same statement both asserted and denied. A fact that waits for an entity to join its fixed list is left
+// out, because the answer about the entity may settle it.
 func valueConflicts(ctx context.Context, rows []store.Row, o *registry.Ontology) ([][]store.Row, [][]store.Row) {
 	var one, same groups
 	for _, a := range rows {
-		if !live(a) || !store.Holds(ctx, a, "") {
+		if !live(a) || !store.Holds(ctx, a, "") || heldByList(a) {
 			continue
 		}
 		pid := store.Str(a, "property_id")

@@ -66,6 +66,7 @@ type Asker struct {
 	Loop  agentloop.Runner // runs Reflect, nil when no model can be asked
 	Infer Inferrer         // nil when nothing is worked out by logic
 	Docs  Documents        // the live documents, nil when there are none
+	Reads Reads            // how far the reading of the sources got, nil when that is not known
 }
 
 // Request is one question and the point it is asked at.
@@ -169,7 +170,71 @@ func (a *Asker) ask(ctx context.Context, req Request) (*Answer, error) {
 	if req.Watch.Plan != nil {
 		req.Watch.Plan(r.interp)
 	}
-	return r.answer()
+	out, err := r.answer()
+	if err == nil && r.lacks(out) {
+		out.Notes = append(r.unreadNotes(), out.Notes...)
+	}
+	return out, err
+}
+
+// lacks tells whether an answer leaves the question open for want of facts. One about past knowledge or without facts
+// is left alone, because what is unread today says nothing about it.
+func (r *run) lacks(out *Answer) bool {
+	return r.a.Reads != nil && r.tx == "" && yes(r.req.Facts, true) &&
+		(out.Status == statusNone || out.Status == statusPartial)
+}
+
+// unreadNotes say which sources no fact could come from yet, so that "nothing on record" is not taken for "it is not
+// so". An answer does not fail over them.
+func (r *run) unreadNotes() []string {
+	n, err := r.a.Reads.Unread(r.ctx)
+	if err != nil {
+		slog.WarnContext(r.ctx, "how far the reading of the documents got is not known", "error", err)
+		return nil
+	}
+	var out []string
+	for _, x := range []struct {
+		n    int
+		few  bool
+		tail string
+	}{{n.Waiting, false, "still waiting to be read, so what is in there is not in this answer yet."},
+		{n.Never, n.More, "in the sources but never read into facts, because nobody asked for it."},
+		{n.Failed, false, "not read into facts, because reading failed. The Sources screen says why."}} {
+		if x.n > 0 {
+			out = append(out, counted(x.n, x.few, "document")+" "+x.tail)
+		}
+	}
+	if n.Lost > 0 {
+		out = append(out, counted(n.Lost, false, "uploaded file")+" not in the sources at all, because the upload "+
+			"failed. The Sources screen says why.")
+	}
+	return out
+}
+
+// counted is a number of things with its verb, such as "2 documents are".
+func counted(n int, atLeast bool, thing string) string {
+	text := fmt.Sprintf("%d %ss are", n, thing)
+	if n == 1 {
+		text = "1 " + thing + " is"
+	}
+	if atLeast {
+		return "At least " + text
+	}
+	return text
+}
+
+// Reads tells how far the reading of the sources of the context's scope got.
+type Reads interface {
+	Unread(ctx context.Context) (Unread, error)
+}
+
+// Unread counts the sources that no fact could come from yet.
+type Unread struct {
+	Waiting int  // documents to be read, and files on their way in
+	Never   int  // documents that are only read when somebody asks
+	More    bool // there may be more than Never says
+	Failed  int  // documents that could not be read
+	Lost    int  // files whose last upload failed
 }
 
 // start checks a question and reads what it is about and at which time.
@@ -3134,13 +3199,14 @@ func axesOf(ctx context.Context, st *store.Store) (*Axes, error) {
 // server.
 
 // Handler serves AskService over the search domain. Gen, when set, is the model writer, Loop runs Reflect, Infer
-// adds what follows by logic and Docs are the live documents.
+// adds what follows by logic, Docs are the live documents and Reads tells what was not read yet.
 type Handler struct {
 	S     *search.Service
 	Gen   llmgateway.Generator
 	Loop  agentloop.Runner
 	Infer Inferrer
 	Docs  Documents
+	Reads Reads
 	Extra []tool.Set
 }
 
@@ -3162,7 +3228,7 @@ func (h *Handler) bind(ctx context.Context, sc *commonv1.Scope) (context.Context
 	if err != nil {
 		return ctx, nil, err
 	}
-	return ctx, &Asker{B: b, Gen: h.Gen, Loop: h.Loop, Infer: h.Infer, Docs: h.Docs}, nil
+	return ctx, &Asker{B: b, Gen: h.Gen, Loop: h.Loop, Infer: h.Infer, Docs: h.Docs, Reads: h.Reads}, nil
 }
 
 // requestOf reads an AskRequest, at the point in time that the call views.

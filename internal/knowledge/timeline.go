@@ -3279,7 +3279,7 @@ func (r *reading) all(ctx context.Context) error {
 		}
 		switch c.Kind {
 		case Entities.Name:
-			if c.Old == nil && store.Str(c.New, "status") == "active" {
+			if (c.Old == nil || store.Str(c.Old, "status") == Waiting) && store.Str(c.New, "status") == "active" {
 				r.add(flow.EntityAdded, c.New, nil, c.New, store.Str(c.New, "valid_from"))
 			}
 		case Assertions.Name:

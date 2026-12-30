@@ -33,6 +33,7 @@
 <tr><td>Move a class under another</td><td>It inherits the properties of its new parent</td></tr>
 <tr><td>Change what a property belongs to or points to</td><td>Facts that no longer fit <a href="review.html#what-a-change-breaks">wait for a look</a></td></tr>
 <tr><td>Say how many values it has</td><td>With one at a time, a new value ends the one before it</td></tr>
+<tr><td>Make a class a fixed list</td><td>Agents link to what is in it and add nothing, see <a href="#fixed-lists">fixed lists</a></td></tr>
 <tr><td>Merge into another</td><td>Entities and facts move over, see <a href="review.html#merging-classes-and-properties">merging</a></td></tr>
 <tr><td>Retire</td><td>It stays in the history, and agents do not propose it again</td></tr>
 <tr><td>Lock or unlock</td><td>Agents cannot change what is locked. Whatever you edit is locked by itself</td></tr>
@@ -40,6 +41,17 @@
 </table>
 <p><strong>In plain words.</strong> Under <strong>Prompts and guidance</strong>, or in a proposal, write "merge client into account, then rename region to territory". You see what it would do before you apply it.</p>
 <p><strong>As a proposal.</strong> For a change that deserves a second opinion, press <strong>Propose a change</strong>. The page shows how many entities and facts it touches, people vote and discuss, and somebody who may edit the ontology applies or declines it.</p>
+
+<h2 id="fixed-lists">Fixed lists</h2>
+<p>Some things you already know in full: your services, your customers, your offices. Add them, or let a spreadsheet do it, and then choose <strong>Fixed list</strong> on the class. From then on agents link what they read to the names and other names on the list, and never add to it.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/fixed-list-phone.svg">
+<img src="../diagrams/fixed-list.svg" alt="A name in a text that is on the list is linked. A name that is not on it waits with its facts for a person, who says that it is another name for something on the list, puts it on the list, or rejects it."></picture>
+<p>A name that is not on the list is not lost, since it may be a real one that somebody wrote differently. It waits in <a href="review.html#names-that-are-not-on-the-list">Review</a> with its facts. Until you decide, none of that shows up in answers, in search or in the graph.</p>
+<ul>
+<li>The kinds under a class with a fixed list are fixed too.</li>
+<li>People can go on adding to the list, by hand or from a spreadsheet of theirs.</li>
+<li>Choose <strong>Agents add them</strong> to open the list again. All that waited for it counts from then on.</li>
+</ul>
 
 <h2 id="the-glossary">The glossary</h2>
 <p>The same ontology as a dictionary: every class and property with its meaning, its other names and an example, from A to Z. Click a definition to rewrite it. <strong>Without a definition</strong> shows what still needs one, and <strong>Export glossary</strong> gives you Markdown, CSV or JSON Lines.</p>
@@ -64,6 +76,7 @@
 <tbody>
 <tr><td><code>split</code></td><td>Divides a class into several</td></tr>
 <tr><td><code>set_disjoint</code></td><td>Says that nothing can be both, such as a person and a company</td></tr>
+<tr><td><code>set_fixed</code></td><td>Makes a class a <a href="#fixed-lists">fixed list</a>, or with <code>"value": false</code> opens it again</td></tr>
 <tr><td><code>set_key</code></td><td>Names the property that identifies a thing, such as an email address. It helps Argus to see that two entities are one, and the consistency check lists those that share a value</td></tr>
 <tr><td><code>effective</code>, a field of most ops</td><td>The day on which the change happens in the world</td></tr>
 </tbody>

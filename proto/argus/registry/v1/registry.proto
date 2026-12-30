@@ -93,6 +93,7 @@ message ClassDef {
   string merged_into = 12;
   argus.common.v1.Validity validity = 13;
   argus.common.v1.ReviewStatus review = 14;
+  bool fixed = 15;  // a fixed list: agents link to the entities it has, and only a person adds one
 }
 
 message PropertyDef {
@@ -225,6 +226,13 @@ message SetKey {
   string property = 2;
 }
 
+// SetFixed says whether the entities of a class, and of those below it, are a fixed list. Agents link to the ones that
+// are on it. A name that is not on it waits for a person.
+message SetFixed {
+  string target = 1;
+  bool value = 2;
+}
+
 message Lock {
   string target = 1;
   bool locked = 2;
@@ -259,6 +267,7 @@ message Op {
     Lock lock = 16;
     Restore restore = 17;
     Noop noop = 18;
+    SetFixed set_fixed = 20;
   }
   // effective is the day the change happens in the world (any op). Without it the change is a correction.
   string effective = 19;
