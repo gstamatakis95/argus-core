@@ -1,0 +1,75 @@
+<h1>Entities, facts and the graph</h1>
+<p>An <strong>entity</strong> is a thing: an account, a person, a product. A <strong>fact</strong> says something about it. Three screens show them, as lists and as a picture, and on each you can correct what is wrong.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/correct-fact-phone.svg">
+<img src="../diagrams/correct-fact.svg" alt="A fact with a wrong value is corrected by a person. The right fact counts and is locked, the wrong one is kept as rejected, and the wording is read the new way next time."></picture>
+
+<h2 id="find-what-you-need">Find what you need</h2>
+<p><strong>Entities</strong> and <strong>Facts</strong> are lists with filters: words, kind, property, status, confidence, and "needs a look" for what the agents were unsure about. The filters are part of the address, so a link shows a colleague the same list.</p>
+<ul>
+<li><strong>Save view</strong> keeps your filters under a name, for you alone or for the team.</li>
+<li>Tick several rows to accept, reject, mark or hand over all of them at once.</li>
+<li>In Facts you can work with the keys alone: <code>a</code> accepts, <code>x</code> rejects, <code>e</code> edits, <code>Enter</code> opens the source at the sentence. <code>?</code> shows the rest.</li>
+<li>Things that only have a number for a name, such as tickets, are <a href="references.html">one row for each class</a>.</li>
+</ul>
+
+<h2 id="the-page-of-an-entity">The page of an entity</h2>
+<img src="../img/workbench/entity.png" alt="The page of an account: its facts with their quotes, its neighbours, and an entity that could be the same">
+<table>
+<thead><tr><th>Part</th><th>What it is for</th></tr></thead>
+<tbody>
+<tr><td>Summary</td><td>What is known, in a few sentences. Select a sentence to see the quotes behind it. You can write your own, which agents leave alone. It is marked as out of date when the facts change, and <strong>Use generated</strong> goes back</td></tr>
+<tr><td>Timeline</td><td>When each fact was true, as bars</td></tr>
+<tr><td>Facts</td><td>By property, each with its quotes, its confidence and its <a href="time.html#the-changelog-of-a-fact">changelog</a></td></tr>
+<tr><td>Could be the same as</td><td>Entities with a similar name. Merge them, or say they are different</td></tr>
+<tr><td>Done by the agents</td><td>What they joined or ended here on their own, each with <strong>Undo</strong></td></tr>
+<tr><td>Beside the facts</td><td>Who it is assigned to, the discussion, its neighbours, its sources and its history</td></tr>
+</tbody>
+</table>
+<p><strong>Watch</strong> at the top tells you when anything here changes, see <a href="review.html#alerts">alerts</a>.</p>
+
+<h2 id="correct-a-fact">Correct a fact</h2>
+<p>Press <strong>Edit</strong> next to it. Change the property, the value or how the source says it, and say what was wrong. Your version counts at once and is locked against the agents. The old one is kept as rejected, and the same wording is not read the old way again.</p>
+<p>A fact can carry a mark:</p>
+<table>
+<thead><tr><th>Mark</th><th>What it means</th></tr></thead>
+<tbody>
+<tr><td>needs a look</td><td>The agents were not sure. It counts all the same</td></tr>
+<tr><td>held back</td><td>It would break a rule of the ontology, or its document never names its subject. It waits for a person</td></tr>
+<tr><td>negated, hypothetical, requested</td><td>The source denies it, considers it or asks for it. It is kept as that, and never as true</td></tr>
+<tr><td>replaced</td><td>A newer value took its place, on the day shown</td></tr>
+<tr><td>withdrawn</td><td>Its only source was deleted, or its property was retired</td></tr>
+<tr><td>merged into another fact</td><td>The same thing was said more than once, and the sources are together on one fact</td></tr>
+<tr><td>suggested by</td><td>An agent suggested it and a person said yes</td></tr>
+</tbody>
+</table>
+<p><strong>Add fact</strong> on the page of an entity writes one by hand. It has no quote, and says that a person entered it.</p>
+
+<h2 id="merge-and-keep-apart">Merge and keep apart</h2>
+<p>Two entries for one company? Tick both and press <strong>Merge</strong>, and choose the name to keep. The other names become aliases, so the next document that uses one still finds the right entity. Facts and mentions move over.</p>
+<p>When two only look alike, press <strong>Different</strong>, and the agents never join them. A merge can be undone, and then the two are kept apart as well.</p>
+<p>Wrong kind of thing? Change the class of one entity on its page, or of many from the list. Facts that no longer fit <a href="review.html#what-a-change-breaks">wait for a look</a> and are not deleted.</p>
+
+<h2 id="the-graph">The graph</h2>
+<img src="../img/workbench/graph-whole.png" alt="The graph of a sample, with classes told apart by colour and shape">
+<ul>
+<li><strong>Click</strong> an entity or a link to read what is behind it, down to the quote.</li>
+<li><strong>Double-click</strong> an entity to bring in its neighbours.</li>
+<li><strong>Focus here</strong> shows one entity with what is one or two steps away.</li>
+<li>Filter by class, relation, status and confidence. Up to 600 entities are drawn, the most connected first.</li>
+<li>A dashed link was denied, asked for or only considered. A link in amber is one the agents were unsure about.</li>
+</ul>
+<p>To see the graph on another day, use the clock at the top or the <a href="time.html">Timeline</a>.</p>
+
+<h2 id="over-the-api">Over the API</h2>
+<table>
+<thead><tr><th>You want to</th><th>Call</th></tr></thead>
+<tbody>
+<tr><td>List entities or facts</td><td><code>GET /ui/entities</code>, <code>GET /ui/facts</code></td></tr>
+<tr><td>Read all about one entity</td><td><code>GET /ui/entities/{id}</code></td></tr>
+<tr><td>Correct a fact</td><td><code>POST /ui/facts/{id}/edit</code></td></tr>
+<tr><td>Merge entities</td><td><code>POST /ui/entities/merge</code> with <code>target</code> and <code>sources</code></td></tr>
+<tr><td>Keep two apart</td><td><code>POST /ui/entities/not-duplicate</code> with <code>a</code> and <code>b</code></td></tr>
+<tr><td>Take a merge back</td><td><code>POST /resolution/merges/{id}/undo</code></td></tr>
+</tbody>
+</table>
+<p>To take a list with you as a file, see <a href="query-and-export.html#lists-as-files">lists as files</a>. Agents find the same under the areas <code>entities</code> and <code>facts</code>.</p>

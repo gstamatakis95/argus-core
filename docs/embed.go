@@ -12,6 +12,8 @@ import "embed"
 //go:embed img/timeline/timeline-world.png img/timeline/changelog.png img/workbench/discovery-method.png
 //go:embed img/workbench/connect-agent.png img/workbench/whole-prompt.png img/workbench/merge.png
 //go:embed img/workbench/sign-in.png img/workbench/take-over.png img/workbench/graph-folded.png
+//go:embed img/workbench/entity.png img/workbench/graph-whole.png img/workbench/glossary.png
+//go:embed img/checks/01-progress.png img/checks/02-trust.png img/checks/03-history.png
 //go:embed img/clusters/01-topics.png img/clusters/02-pattern.png img/clusters/03-over-time.png
 //go:embed img/clusters/04-number.png
 //go:embed img/taxonomies/01-tree.png img/taxonomies/02-subject.png img/taxonomies/03-preview.png

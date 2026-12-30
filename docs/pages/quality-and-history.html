@@ -1,0 +1,59 @@
+<h1>Progress, trust and history</h1>
+<p>Three questions come up as soon as others rely on your graph. How much of it has been checked? How far can I trust the rest? Who changed this, and can I take it back?</p>
+
+<h2 id="progress">Progress</h2>
+<p><strong>Quality</strong> opens on what people have looked at, class by class. Every number is a link to the rows behind it.</p>
+<img src="../img/checks/01-progress.png" alt="The Quality screen: how many facts were checked, how many were right, and the coverage of each class">
+<ul>
+<li><strong>Facts checked by a person</strong>, and how many of the checked ones were right.</li>
+<li><strong>Coverage by class</strong>, with who looks after it. An empty bar is a class that nobody has opened.</li>
+<li><strong>Gaps worth closing</strong>, such as terms without a definition or classes without an owner.</li>
+<li><strong>Corrections of the last 14 days</strong>, by day and by person.</li>
+</ul>
+
+<h2 id="trust">Trust</h2>
+<p>Every fact that Argus reads comes with a confidence. The tab <strong>Trust</strong> shows whether that number deserves its name. It fills up from your first verdict on.</p>
+<img src="../img/checks/02-trust.png" alt="The Trust tab: the last verdict and what it changed, verdicts foreseen, and wrong facts that are probably left">
+<table>
+<thead><tr><th>It shows</th><th>Which tells you</th></tr></thead>
+<tbody>
+<tr><td>Verdicts the service saw coming</td><td>How often it was right about being right</td></tr>
+<tr><td>Wrong facts still unchecked, estimated</td><td>Whether more review is worth the time</td></tr>
+<tr><td>Random spot checks kept</td><td>How good the average fact is, not only the suspects that the queue shows you</td></tr>
+<tr><td>When it says 0.9, do people keep 90%?</td><td>How honest the confidence is, before and after it learned from you</td></tr>
+<tr><td>What the reviews taught it</td><td>Which wordings it trusts less now. When a wording was always wrong, you can reject the rest of it at once</td></tr>
+<tr><td>Properties the agents get wrong most</td><td>Where a better definition or some <a href="guidance.html">guidance</a> helps</td></tr>
+</tbody>
+</table>
+<p>How the queue uses this is in <a href="review.html#what-to-look-at-next">what to look at next</a>.</p>
+
+<h2 id="check-consistency">Check consistency</h2>
+<p><strong>Check consistency</strong> on the Overview compares every fact with the rules of the ontology and lists what does not fit, such as two values where only one is allowed. Over the API it is <code>GET /validate</code>. To check your own rules, written in SHACL, use <a href="reasoner.html#checking-and-importing">the reasoner</a>.</p>
+
+<h2 id="history">History</h2>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/history-views-phone.svg">
+<img src="../diagrams/history-views.svg" alt="Every change is written down with who made it, when and why. Four views read that record, and undo adds a new version to it."></picture>
+<img src="../img/checks/03-history.png" alt="Three versions of an ontology, and what changed in the last one">
+<table>
+<thead><tr><th>View</th><th>What it answers</th></tr></thead>
+<tbody>
+<tr><td>Ontology versions</td><td>What did each version change, who made it and why? Open it, or undo it</td></tr>
+<tr><td>Compare two versions</td><td>What is different between them, who did that, and how many entities and facts does it touch?</td></tr>
+<tr><td>All changes</td><td>What happened to the ontology, the entities and the facts, by agents and by people?</td></tr>
+<tr><td>What people did</td><td>Corrections, comments, assignments and proposals, for everybody or one person</td></tr>
+</tbody>
+</table>
+<p>The life of a single fact is in its <a href="time.html#the-changelog-of-a-fact">changelog</a>.</p>
+
+<h2 id="take-something-back">Take something back</h2>
+<table>
+<thead><tr><th>What</th><th>How</th></tr></thead>
+<tbody>
+<tr><td>What you just did</td><td><strong>Undo</strong> in the message, for ten seconds</td></tr>
+<tr><td>A version of the ontology</td><td><strong>Undo this version</strong> in History. When later changes build on it, you are asked first</td></tr>
+<tr><td>Entities the agents joined, or a fact they ended</td><td><strong>Undo</strong> on the page of the entity</td></tr>
+<tr><td>What an agent of yours changed</td><td><code>list_agent_changes</code>, then <code>undo_change</code>, see <a href="agents.html#try-a-change-and-undo-it">try a change and undo it</a></td></tr>
+<tr><td>Much at once</td><td><a href="cloning.html">Clone the namespace</a> as it was on an earlier day, and go on from there</td></tr>
+</tbody>
+</table>
+<p>An undo erases nothing. It adds a version, so an undo can be undone too. The one thing that cannot be taken back is <a href="time.html#deleting-a-source">deleting a source for good</a>.</p>
