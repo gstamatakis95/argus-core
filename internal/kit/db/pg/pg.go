@@ -1,6 +1,6 @@
 // Package pg is the Postgres adapter of kit/db, on pgx. Each domain owns a Postgres schema: its pool has search_path
 // set to it, so a statement names its own tables only, and its migrations (plain SQL files embedded in the binary) run
-// in it with their own version table. Every transaction sets the caller's scope as session settings
+// in it and are noted in its table migrations. Every transaction sets the caller's scope as session settings
 // that row-level security checks, and every statement names the scope too.
 package pg
 

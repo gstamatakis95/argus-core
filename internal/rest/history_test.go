@@ -65,7 +65,7 @@ func TestTiesInTheHistory(t *testing.T) {
 			"version": "", "created_at": at}
 		for tb, layer := range map[*store.Table]string{knowledge.Oplog: "abox", registry.OpLog: "tbox"} {
 			r, st := store.Copy(row), w.k.Store()
-			if r["layer"] = layer; layer == "tbox" {
+			if layer == "tbox" {
 				r["version"], st = "9.0.0", w.reg.St
 			}
 			if _, err := st.Insert(w.ctx, tb, r); err != nil {

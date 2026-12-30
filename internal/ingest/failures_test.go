@@ -248,7 +248,7 @@ func TestAValueTheDatabaseRefusesFailsTheUpload(t *testing.T) {
 // TestAPurgeThatFailsCanBeAskedForAgain checks that a deletion without its purge does not happen.
 func TestAPurgeThatFailsCanBeAskedForAgain(t *testing.T) {
 	ctx := context.Background()
-	d := &unerasing{DB: dbtest.Schema(t, store.Migrations(), Migrations())}
+	d := &unerasing{DB: dbtest.Schema(t, Migrations()...)}
 	g := must(Open(ctx, d, scope.Default, Options{}))
 	id := must(g.Content(ctx, "Dana: Halcyon uses Audit Log.", "transcript_text", "c", "", nil))
 	d.on = true

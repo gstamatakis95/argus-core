@@ -27,7 +27,7 @@ func withRegistry(t *testing.T) *Service {
 	t.Helper()
 	s := newService(t)
 	s.Knowledge = nil
-	d := dbtest.Schema(t, store.Migrations(), registry.Migrations())
+	d := dbtest.Schema(t, registry.Migrations()...)
 	st, err := store.Open(context.Background(), d, scope.Default, registry.Tables()...)
 	if err != nil {
 		t.Fatal(err)
@@ -271,7 +271,7 @@ func TestOddIDsComeBack(t *testing.T) {
 	}
 	for i, id := range []string{"a b", "a%20b", "50%"} {
 		op := map[string]any{"op": "add_class", "id": id, "label": fmt.Sprint("l", i)}
-		row := store.Row{"layer": "tbox", "op": op, "author_kind": "seed", "version": "0.1.0"}
+		row := store.Row{"op": op, "author_kind": "seed", "version": "0.1.0"}
 		if err := st.InsertMany(ctx, registry.OpLog, []store.Row{row}); err != nil {
 			t.Fatal(err)
 		}

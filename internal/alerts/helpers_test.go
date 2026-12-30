@@ -54,8 +54,8 @@ func dayN(n int) string {
 // newWorld opens both domains and adds the team of the first version's tests.
 func newWorld(t *testing.T) *world {
 	t.Helper()
-	kd := dbtest.Schema(t, store.Migrations(), knowledge.Migrations())
-	ad := dbtest.Schema(t, store.Migrations(), Migrations())
+	kd := dbtest.Schema(t, knowledge.Migrations()...)
+	ad := dbtest.Schema(t, Migrations()...)
 	w := &world{t: t, ctx: context.Background(), onto: ontology(), review: knowledge.NewMemReview(),
 		docs: knowledge.NewMemDocs(), team: newMemTeam()}
 	modes := knowledge.Modes{Resolution: "off", Contradiction: "rules", Summaries: "off"}

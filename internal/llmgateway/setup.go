@@ -20,7 +20,6 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/llmgateway/anthropic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/llmgateway/hash"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/llmgateway/httpjson"
@@ -60,7 +59,7 @@ func Build(ctx context.Context, o Options) (*Domain, error) {
 	var ledger Ledger = &memoryLedger{}
 	limiter := &Limiter{DB: o.DB, Fixed: fixed}
 	if o.DB != nil {
-		if err := o.DB.Migrate(ctx, store.Migrations(), Migrations()); err != nil {
+		if err := o.DB.Migrate(ctx, Migrations()...); err != nil {
 			return nil, err
 		}
 		ledger = dbLedger{DB: o.DB, Lease: max(lease, port.Timeout+lease/3)}

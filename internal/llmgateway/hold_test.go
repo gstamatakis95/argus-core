@@ -15,7 +15,6 @@ import (
 	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/dbtest"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/llmgateway/anthropic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/llmgateway/openai"
 	port "github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
@@ -40,7 +39,7 @@ func (*slow) Price(_ gatewayv1.Capability, _ string, u *gatewayv1.Usage) { u.Cos
 
 // TestTheCapHoldsAcrossProcesses runs calls of one run through two gateways that share only the ledger's data.
 func TestTheCapHoldsAcrossProcesses(t *testing.T) {
-	database, memory := dbLedger{DB: dbtest.Schema(t, store.Migrations(), Migrations())}, &memoryLedger{}
+	database, memory := dbLedger{DB: dbtest.Schema(t, Migrations()...)}, &memoryLedger{}
 	for name, ledgers := range map[string][2]Ledger{"database": {database, dbLedger{DB: database.DB}},
 		"memory": {memory, memory}} {
 		p := &slow{}
@@ -78,7 +77,7 @@ func TestHoldsAreKeptApart(t *testing.T) {
 	}
 	ctx := context.Background()
 	for name, l := range map[string]Ledger{"memory": &memoryLedger{},
-		"database": dbLedger{DB: dbtest.Schema(t, store.Migrations(), Migrations())}} {
+		"database": dbLedger{DB: dbtest.Schema(t, Migrations()...)}} {
 		take := func(ctx context.Context, run string) (*port.Call, port.Room) {
 			call := &port.Call{Context: &gatewayv1.CallContext{RunId: run}}
 			room, err := l.Reserve(ctx, call, 0.7, 1)
@@ -113,7 +112,7 @@ func TestHoldsAreKeptApart(t *testing.T) {
 
 // TestAHoldOfADeadProcessEnds never settles a call. Its money is free once the lease is over.
 func TestAHoldOfADeadProcessEnds(t *testing.T) {
-	l := dbLedger{DB: dbtest.Schema(t, store.Migrations(), Migrations()), Lease: 200 * time.Millisecond}
+	l := dbLedger{DB: dbtest.Schema(t, Migrations()...), Lease: 200 * time.Millisecond}
 	ctx, cc := context.Background(), &gatewayv1.CallContext{RunId: "r"}
 	if room, err := l.Reserve(ctx, &port.Call{Context: cc}, 0.7, 1); err != nil || !room.OK {
 		t.Fatal(room, err)
@@ -132,7 +131,7 @@ func TestNoCallWithoutItsHold(t *testing.T) {
 	p, s := &slow{}, port.New(nil)
 	s.Register(p)
 	s.Use(port.Budget{Ledger: &softLedger{Ledger: dbLedger{
-		DB: brokenDB{dbtest.Schema(t, store.Migrations(), Migrations()), hold}}}, DefaultCap: 1})
+		DB: brokenDB{dbtest.Schema(t, Migrations()...), hold}}}, DefaultCap: 1})
 	if _, err := s.Generate(context.Background(), &gatewayv1.GenerateRequest{}); err == nil || p.calls.Load() != 0 {
 		t.Fatalf("got %v after %d calls", err, p.calls.Load())
 	}

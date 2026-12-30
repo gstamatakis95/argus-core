@@ -9,7 +9,6 @@ import (
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/dbtest"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/rules"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/rules/rulestest"
@@ -41,7 +40,7 @@ func TestRulesGraph(t *testing.T) {
 		o := knowledge.NewMemOntology().AddClass(knowledge.Class{ID: "cls_service", Label: "service"}).
 			AddClass(knowledge.Class{ID: "cls_person", Label: "person"}).AddProperty(knowledge.Property{ID: "prp_owner",
 			Kind: "object", Domain: "cls_service", Range: "cls_person", Label: "owned by", Cardinality: "one"})
-		k, err := knowledge.Open(context.Background(), dbtest.Schema(t, store.Migrations(), knowledge.Migrations()),
+		k, err := knowledge.Open(context.Background(), dbtest.Schema(t, knowledge.Migrations()...),
 			scope.Default, knowledge.Options{Registry: o, Matched: func(context.Context, scope.Scope) {},
 				Modes: &knowledge.Modes{Resolution: "off", Contradiction: "rules", Summaries: "off"}})
 		if err != nil {

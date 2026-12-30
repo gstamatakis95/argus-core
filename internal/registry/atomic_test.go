@@ -88,7 +88,7 @@ func TestFoldLeavesNoResidue(t *testing.T) {
 	for i, op := range append(baseOps(),
 		Op{"op": "rename", "target": "c_org", "label": "firm", "effective": "2026-02-01"},
 		splitPlan(true, "x1", "tier", "x2", "firm")) {
-		rows = append(rows, store.Row{"layer": "tbox", "op": op, "author_kind": "agent",
+		rows = append(rows, store.Row{"op": op, "author_kind": "agent",
 			"version": fmt.Sprintf("0.%d.0", i+1)})
 	}
 	require(t, s.St.InsertMany(ctx, OpLog, rows) == nil, "log", rows)

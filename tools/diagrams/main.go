@@ -48,6 +48,8 @@ var book = draw.Book{
 	"extending":          {Wide: extending, Phone: extendingPhone},
 	"embedding":          {Wide: embedding, Phone: embeddingPhone},
 	"llm-gateway":        {Wide: gatewayPath, Phone: gatewayPathPhone},
+	"schema-tables":      {Wide: schemaTables, Phone: schemaTablesPhone},
+	"upgrade":            {Wide: upgradeSteps, Phone: upgradeStepsPhone},
 	"on-one-machine":     {Wide: oneMachine, Phone: oneMachinePhone},
 	"telemetry":          {Wide: telemetryPath, Phone: telemetryPathPhone},
 	"trace":              {Wide: oneTrace, Phone: oneTracePhone},

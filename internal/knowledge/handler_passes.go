@@ -364,7 +364,7 @@ func (k *Knowledge) Changes(ctx context.Context, log *store.Patience, after int6
 
 // logged reads at most limit rows of the ABox log after a sequence number.
 func (k *Knowledge) logged(ctx context.Context, after int64, limit int) ([]store.Row, error) {
-	return k.st.Rows(ctx, Oplog, store.Query{Where: expr.And(expr.Eq("layer", "abox"), expr.Gt("seq", after)),
+	return k.st.Rows(ctx, Oplog, store.Query{Where: expr.Gt("seq", after),
 		Order: []expr.Order{expr.Asc("seq")}, Limit: limit})
 }
 

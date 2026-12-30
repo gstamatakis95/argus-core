@@ -333,7 +333,7 @@ func TestClocksThatDisagree(t *testing.T) {
 	s, ctx := openStore(t)
 	for i, at := range []string{"2026-01-01", "2026-01-03", "2026-01-02", "2026-01-04"} {
 		id := fmt.Sprintf("c%d", i)
-		row := store.Row{"layer": "tbox", "op": Op{"op": "add_class", "id": id, "label": id}, "author_kind": "agent",
+		row := store.Row{"op": Op{"op": "add_class", "id": id, "label": id}, "author_kind": "agent",
 			"version": fmt.Sprintf("0.%d.0", i+1), "created_at": at + "T00:00:00.000000+00:00"}
 		if err := s.St.InsertMany(ctx, OpLog, []store.Row{row}); err != nil {
 			t.Fatal(err)

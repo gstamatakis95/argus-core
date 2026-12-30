@@ -406,7 +406,7 @@ func (g *API) logRoute(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows = append(rows, abox...)
+	rows = append(inLayer("tbox", rows), inLayer("abox", abox)...)
 	sort.SliceStable(rows, func(i, j int) bool { return logBefore(rows[i], rows[j]) })
 	for i, r := range rows {
 		r["layer_seq"], r["seq"] = r["seq"], i+1

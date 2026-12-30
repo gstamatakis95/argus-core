@@ -1,8 +1,8 @@
--- The ingest schema: documents (one row per revision of a source), their segments, chunks and PII map, the
--- uploads (runs of kind upload, as in the Python store) and the feed of document events Watch reads. Table and
--- column names are the ones of the Python store (store.py), so snapshots and history read the same.
+-- Documents (schema "ingest"): one row per revision of a source, what is cut from it (segments, chunks) and the values
+-- that were taken out of it (pii_map), the uploads (runs), and the feed of what was put and deleted (doc_events).
 
--- +goose Up
+-- ended_at is the earliest day on which another source ends the document, and voided says that another source takes it
+-- back. Both follow from doc_cancels. What a document says about its own period is in its meta.
 CREATE TABLE documents (
   tenant      text NOT NULL,
   namespace   text NOT NULL,
@@ -14,11 +14,12 @@ CREATE TABLE documents (
   body        text,
   meta        jsonb,
   status      text DEFAULT 'chunked',
-  created_at  text,
+  created_at  timestamptz,
+  ended_at    text,
+  voided      boolean,
   PRIMARY KEY (tenant, namespace, id),
   UNIQUE (tenant, namespace, source_ref, revision)
 );
-CREATE INDEX documents_ref ON documents (tenant, namespace, source_ref);
 SELECT scope_wall('documents');
 
 CREATE TABLE segments (
@@ -76,28 +77,43 @@ CREATE TABLE runs (
   params      jsonb,
   stats       jsonb,
   error       text,
-  started_at  text,
-  finished_at text,
+  started_at  timestamptz,
+  finished_at timestamptz,
   PRIMARY KEY (tenant, namespace, id)
 );
 CREATE INDEX runs_kind ON runs (tenant, namespace, kind, started_at);
 SELECT scope_wall('runs');
 
+-- An event says enough for a reader above to follow the feed alone: which source, which revision a document replaces,
+-- who did it, and whether the words must go too.
 CREATE TABLE doc_events (
   tenant     text NOT NULL,
   namespace  text NOT NULL,
   seq        bigserial,
   kind       text,
   doc_id     text,
-  created_at text,
+  created_at timestamptz,
+  source_ref text,
+  previous   text,
+  purged     boolean NOT NULL DEFAULT false,
+  author     text,
+  author_kind text,
   PRIMARY KEY (tenant, namespace, seq)
 );
 SELECT scope_wall('doc_events');
 
--- +goose Down
-DROP TABLE doc_events;
-DROP TABLE runs;
-DROP TABLE pii_map;
-DROP TABLE chunks;
-DROP TABLE segments;
-DROP TABLE documents;
+-- What the newest revision of each source cancels.
+CREATE TABLE doc_cancels (
+  tenant     text NOT NULL,
+  namespace  text NOT NULL,
+  id         text NOT NULL,
+  doc_id     text,
+  source_ref text,
+  target_ref text,
+  at         text,
+  void       boolean,
+  PRIMARY KEY (tenant, namespace, id)
+);
+CREATE INDEX doc_cancels_target ON doc_cancels (tenant, namespace, target_ref);
+CREATE INDEX doc_cancels_source ON doc_cancels (tenant, namespace, source_ref);
+SELECT scope_wall('doc_cancels');

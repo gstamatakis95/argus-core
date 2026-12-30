@@ -1,7 +1,6 @@
 -- The reasoner's table (schema "reasoner"): the statements people and agents added beside the ontology. A row is never
 -- changed except to say when it was retracted, so what was known at any earlier moment can be read back.
 
--- +goose Up
 CREATE TABLE statements (
   tenant        text NOT NULL,
   namespace     text NOT NULL,
@@ -19,6 +18,3 @@ CREATE TABLE statements (
 );
 CREATE INDEX statements_live ON statements (tenant, namespace, seq) WHERE retracted_at IS NULL;
 SELECT scope_wall('statements');
-
--- +goose Down
-DROP TABLE statements;

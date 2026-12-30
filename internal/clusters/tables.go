@@ -17,13 +17,9 @@ var migrationFiles embed.FS
 // Schema is the Postgres schema of the domain.
 const Schema = "clusters"
 
-// Migrations returns the schema's SQL migrations. The store's own come first.
-func Migrations() fs.FS {
-	sub, err := fs.Sub(migrationFiles, "migrations")
-	if err != nil {
-		panic(err)
-	}
-	return sub
+// Migrations returns what makes the tables of the schema.
+func Migrations() []fs.FS {
+	return store.Migrations(migrationFiles, Tables...)
 }
 
 // vectors are what an embedding model made of documents, under the document ids. The vector is text, base64 of its
@@ -43,10 +39,6 @@ var members = &store.Table{Name: "members", Unversioned: true, Index: []string{"
 	Columns: store.Cols("id", store.Text, "pin_id", store.Text, "doc_id", store.Text, "first", store.Boolean,
 		"left_out", store.Boolean, "created_at", store.Stamp)}
 
-// readings say which model is reading documents now, or why it does not go on.
-var readings = &store.Table{Name: "readings", Unversioned: true, Columns: store.Cols("id", store.Text,
-	"note", store.Text, "at", store.Stamp)}
-
 // places are the wordings of the documents, under the document ids. An empty one is that of a document that is gone.
 var places = &store.Table{Name: "places", Unversioned: true, Index: []string{"step", "wording"},
 	Columns: store.Cols("id", store.Text, "stamp", store.Text, "wording", store.Text, "taken", store.Stamp,
@@ -55,10 +47,6 @@ var places = &store.Table{Name: "places", Unversioned: true, Index: []string{"st
 // wordings are the words of texts, under the hash of them.
 var wordings = &store.Table{Name: "wordings", Unversioned: true, Columns: store.Cols("id", store.Text,
 	"words", store.Text)}
-
-// states has one row that says how far the documents were taken in.
-var states = &store.Table{Name: "states", Unversioned: true, Columns: store.Cols("id", store.Text, "shape", store.Text,
-	"epoch", store.Text, "cursor", store.Text, "version", store.Text, "step", store.Integer)}
 
 // fits are the centres of topics, under what they were found by and how many were asked for.
 var fits = &store.Table{Name: "fits", Unversioned: true, Columns: store.Cols("id", store.Text, "centres", store.Text,
@@ -87,11 +75,10 @@ var tagged = &store.Table{Name: "labelled", Index: []string{"labelling", "seq"},
 		"seq", store.Integer)}
 
 // ClonedTables tells whether the rows of a table go into a copy of a namespace. What can be made again from the
-// documents does not, because the copy has another change feed.
+// documents does not, because the copy has another change feed, and neither does what was under way.
 func ClonedTables(name string) bool {
-	return !slices.Contains([]string{places.Name, wordings.Name, states.Name, fits.Name, names.Name}, name)
+	return !slices.Contains([]string{store.KV.Name, places.Name, wordings.Name, fits.Name, names.Name}, name)
 }
 
 // Tables lists every table of the schema.
-var Tables = []*store.Table{vectors, pins, members, readings, places, wordings, states, fits, names, labellings,
-	tags, tagged}
+var Tables = []*store.Table{vectors, pins, members, places, wordings, fits, names, labellings, tags, tagged}

@@ -144,8 +144,8 @@ func (c *csReview) load(ctx context.Context) error {
 		Order: []expr.Order{expr.Asc("idx")}}); err != nil {
 		return err
 	}
-	c.log, err = c.reg.St.Rows(ctx, registry.OpLog, store.Query{Where: expr.And(expr.Eq("changeset_id", c.cs),
-		expr.Eq("layer", "tbox")), Order: []expr.Order{expr.Asc("seq")}})
+	c.log, err = c.reg.St.Rows(ctx, registry.OpLog, store.Query{Where: expr.Eq("changeset_id", c.cs),
+		Order: []expr.Order{expr.Asc("seq")}})
 	return err
 }
 

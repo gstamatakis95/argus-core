@@ -23,7 +23,7 @@ import (
 // openStore makes a registry over a fresh schema.
 func openStore(t *testing.T) (*Store, context.Context) {
 	t.Helper()
-	d := dbtest.Schema(t, store.Migrations(), Migrations())
+	d := dbtest.Schema(t, Migrations()...)
 	ctx := context.Background()
 	st, err := store.Open(ctx, d, scope.Default, Tables()...)
 	if err != nil {
@@ -296,7 +296,7 @@ func TestChangeOpsSayWhatHappened(t *testing.T) {
 // that is in the log.
 func TestNewIDsMustFitAnIRI(t *testing.T) {
 	s, ctx := openStore(t)
-	row := store.Row{"layer": "tbox", "op": Op{"op": "add_class", "id": "my class", "label": "old"},
+	row := store.Row{"op": Op{"op": "add_class", "id": "my class", "label": "old"},
 		"author_kind": "seed", "version": "0.1.0"}
 	require(t, s.St.InsertMany(ctx, OpLog, []store.Row{row}) == nil, "log", row)
 	must(s.Change(ctx, baseOps(), "seed", "test", ""))

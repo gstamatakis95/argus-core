@@ -13,6 +13,24 @@
 <picture><source media="(max-width: 1199px)" srcset="../diagrams/records-phone.svg">
 <img src="../diagrams/records.svg" alt="A fact joins two entities, fits a property of the ontology, and points at a quote in a passage of a document"></picture>
 <p>Every one of these records keeps all its earlier versions, each with the time it was true in the world and the time Argus knew it. See <a href="time.html">Time</a>.</p>
+<h3 id="the-tables">The tables</h3>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/schema-tables-phone.svg">
+<img src="../diagrams/schema-tables.svg" alt="A schema has the tables of its own part, and as far as it needs them a table for small things to remember, one for every version of every row, and one for long texts. Row-level security is around all of them."></picture>
+<p>Each part of Argus has a Postgres schema of its own. The ones with the most in them:</p>
+<table>
+<thead><tr><th>Schema</th><th>Tables</th></tr></thead>
+<tbody>
+<tr><td><code>ingest</code></td><td>documents, their passages and what was changed in them</td></tr>
+<tr><td><code>knowledge</code></td><td>entities, mentions, facts, evidence, merges and the log of changes</td></tr>
+<tr><td><code>registry</code></td><td>the ontology: its log of changes, change sets and a copy for each version</td></tr>
+<tr><td><code>review</code></td><td>the review queue, tags, and the work of the team</td></tr>
+<tr><td><code>taxonomies</code>, <code>clusters</code>, <code>records</code></td><td>how documents are sorted, grouped and read as entries</td></tr>
+<tr><td><code>rules</code></td><td>automations, their runs and connections</td></tr>
+<tr><td><code>access</code></td><td>people, teams, roles and tokens</td></tr>
+<tr><td><code>argus_ops</code></td><td>one table, the job queue</td></tr>
+</tbody>
+</table>
+<p>The files in the folder <code>migrations</code> of a part make its tables. The first one shows them all, and a later change is a new file. <a href="usage.html#update-argus">Update Argus</a> tells what happens to a database that is there.</p>
 
 <h2 id="the-packages">The packages</h2>
 <picture><source media="(max-width: 1199px)" srcset="../diagrams/packages-phone.svg">

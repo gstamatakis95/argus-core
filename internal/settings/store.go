@@ -31,13 +31,9 @@ const Schema = "settings"
 //go:embed migrations/*.sql
 var migrationFiles embed.FS
 
-// Migrations returns the store base migrations (for scope_wall) and the settings table.
+// Migrations returns what makes the tables of the schema, with scope_wall() before them.
 func Migrations() []fs.FS {
-	sub, err := fs.Sub(migrationFiles, "migrations")
-	if err != nil {
-		panic(err)
-	}
-	return []fs.FS{store.Migrations(), sub}
+	return []fs.FS{store.Wall(), store.Files(migrationFiles)}
 }
 
 // Open connects to the settings schema and applies its migrations.

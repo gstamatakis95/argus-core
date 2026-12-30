@@ -1,8 +1,7 @@
--- Taxonomies (schema "taxonomies"): trees of subjects (taxonomies, subjects), what people decided about single documents
--- (choices), and the documents under each subject (filings). The trees and the decisions keep versions, so a change can
--- be taken back. Filings are worked out from the documents and hold today only.
+-- Taxonomies (schema "taxonomies"): trees of subjects (taxonomies, subjects), what people decided about single
+-- documents (choices), and the documents under each subject (filings). The trees and the decisions keep versions, so a
+-- change can be taken back. Filings are worked out from the documents and hold today only.
 
--- +goose Up
 CREATE TABLE taxonomies (
   tenant      text NOT NULL,
   namespace   text NOT NULL,
@@ -19,8 +18,8 @@ CREATE TABLE taxonomies (
 );
 SELECT scope_wall('taxonomies');
 
--- absorbed are the ids of the subjects that were merged into this one, whose words speak for it too. without are the words
--- that say nothing about it, whatever was learned. by_person says that a person made the subject or changed it.
+-- absorbed are the ids of the subjects that were merged into this one, whose words speak for it too. without are the
+-- words that say nothing about it, whatever was learned. by_person says that a person made the subject or changed it.
 CREATE TABLE subjects (
   tenant      text NOT NULL,
   namespace   text NOT NULL,
@@ -41,7 +40,8 @@ CREATE TABLE subjects (
 CREATE INDEX subjects_taxonomy ON subjects (tenant, namespace, taxonomy_id);
 SELECT scope_wall('subjects');
 
--- A person put a source under a subject, or keeps it out. It holds for every revision of the source.
+-- A person put a source under a subject, or keeps it out. It holds for every revision of the source. doc_id is the
+-- document that a decision is about, so that its name goes when the document is purged.
 CREATE TABLE choices (
   tenant      text NOT NULL,
   namespace   text NOT NULL,
@@ -53,13 +53,15 @@ CREATE TABLE choices (
   author_kind text,
   author      text,
   created_at  timestamptz,
+  doc_id      text,
   PRIMARY KEY (tenant, namespace, id)
 );
 CREATE INDEX choices_source ON choices (tenant, namespace, taxonomy_id, source_ref);
 SELECT scope_wall('choices');
 
--- The words that speak for a subject, learned from docs documents. They stay when a subject goes, for when it comes back.
--- One that absorbed others learns under an id of its own, so that taking the merge back brings its old words back.
+-- The words that speak for a subject, learned from docs documents. They stay when a subject goes, for when it comes
+-- back. One that absorbed others learns under an id of its own, so that taking the merge back brings its old words
+-- back.
 CREATE TABLE profiles (
   tenant      text NOT NULL,
   namespace   text NOT NULL,
@@ -73,8 +75,9 @@ CREATE TABLE profiles (
 CREATE INDEX profiles_taxonomy ON profiles (tenant, namespace, taxonomy_id);
 SELECT scope_wall('profiles');
 
--- One row per document and subject, and one without a subject for a document that fits none. day is the one the document
--- is about, or came in on. step counts the times that documents of the taxonomy were filed, for who reads what is new.
+-- One row per document and subject, and one without a subject for a document that fits none. day is the one the
+-- document is about, or came in on. step counts the times that documents of the taxonomy were filed, for who reads what
+-- is new.
 CREATE TABLE filings (
   tenant      text NOT NULL,
   namespace   text NOT NULL,
@@ -129,16 +132,20 @@ CREATE TABLE changes (
   author      text,
   undone_by   text,
   created_at  timestamptz,
+  doc_id      text,
   PRIMARY KEY (tenant, namespace, id)
 );
 CREATE INDEX changes_taxonomy ON changes (tenant, namespace, taxonomy_id, created_at);
 SELECT scope_wall('changes');
 
--- How far the work on a taxonomy is, under its id. held_until keeps two jobs from working on it at once. floor and common
--- are what was learned of the documents: the least score that counts, and how many of them have the usual words. feed is
--- the place in the change feed of the documents, version the state of the documents that was reached, tree the parent of
--- each subject when documents were last filed, looked the documents there were when changes were last looked for,
--- counted those that common was counted in, filer the algorithm that filed, step the last one of the filings, and stats the counts and measures.
+-- How far the work on a taxonomy is, under its id. held_until keeps two jobs from working on it at once. floor and
+-- common are what was learned of the documents: the least score that counts, and how many of them have the usual words.
+-- feed is the place in the change feed of the documents, version the state of the documents that was reached, tree the
+-- parent of each subject when documents were last filed, looked the documents there were when changes were last looked
+-- for, counted those that common was counted in, filer the algorithm that filed, step the last one of the filings, and
+-- stats the counts and measures. asked counts the changes of a tree, so that a job knows whether one came while it
+-- worked. relearn asks for the words of all subjects to be learned again, after a document they were learned from was
+-- purged.
 CREATE TABLE progress (
   tenant     text NOT NULL,
   namespace  text NOT NULL,
@@ -159,12 +166,15 @@ CREATE TABLE progress (
   seen       jsonb NOT NULL,
   stats      jsonb NOT NULL,
   created_at timestamptz,
+  asked      bigint NOT NULL DEFAULT 0,
+  relearn    boolean NOT NULL DEFAULT false,
   PRIMARY KEY (tenant, namespace, id)
 );
 SELECT scope_wall('progress');
 
 -- What the algorithm that files has learned, under the id of the taxonomy, for one that learns. filer names it with its
--- parameters. tree, docs and sure are what it learned from: the subjects, the documents, and those people decided about.
+-- parameters. tree, docs and sure are what it learned from: the subjects, the documents, and those people decided
+-- about.
 CREATE TABLE lessons (
   tenant      text NOT NULL,
   namespace   text NOT NULL,
@@ -193,15 +203,3 @@ CREATE TABLE entities (
   PRIMARY KEY (tenant, namespace, id)
 );
 SELECT scope_wall('entities');
-
--- +goose Down
-DROP TABLE entities;
-DROP TABLE lessons;
-DROP TABLE progress;
-DROP TABLE changes;
-DROP TABLE suggestions;
-DROP TABLE filings;
-DROP TABLE profiles;
-DROP TABLE choices;
-DROP TABLE subjects;
-DROP TABLE taxonomies;

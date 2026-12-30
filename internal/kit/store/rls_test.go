@@ -13,7 +13,6 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/dbtest"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/pg"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
 
 // appRole creates a login role without superuser or BYPASSRLS rights and opens the schema as that role.
@@ -47,7 +46,7 @@ func appRole(t *testing.T, owner *pg.DB) *pg.DB {
 // TestRowLevelSecurity writes rows for two tenants and reads and writes as a plain role with raw SQL.
 func TestRowLevelSecurity(t *testing.T) {
 	ctx := context.Background()
-	owner := dbtest.Postgres(t, store.Migrations(), testMigrations)
+	owner := dbtest.Postgres(t, testMigrations...)
 	app := appRole(t, owner)
 	a, b := scope.Scope{Tenant: "a", Namespace: "default"}, scope.Scope{Tenant: "b", Namespace: "default"}
 	for _, s := range []scope.Scope{a, b} {

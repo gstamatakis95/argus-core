@@ -25,22 +25,18 @@ var things = &store.Table{Name: "things", World: true, Hashed: []string{"body"},
 var log = &store.Table{Name: "log", Key: "seq", Serial: true, Unversioned: true, Columns: store.Cols(
 	"seq", store.Integer, "what", store.Text, "created_at", store.Stamp)}
 
-var testMigrations = fstest.MapFS{"00100_things.sql": {Data: []byte(`
--- +goose Up
+var testMigrations = store.Migrations(fstest.MapFS{"migrations/00100_things.sql": {Data: []byte(`
 CREATE TABLE things (tenant text NOT NULL, namespace text NOT NULL, id text NOT NULL, name text, n bigint,
   body text, meta jsonb, valid_from text, valid_to text, created_at text, PRIMARY KEY (tenant, namespace, id));
 SELECT scope_wall('things');
 CREATE TABLE log (tenant text NOT NULL, namespace text NOT NULL, seq bigserial, what text, created_at text,
   PRIMARY KEY (tenant, namespace, seq));
 SELECT scope_wall('log');
--- +goose Down
-DROP TABLE log;
-DROP TABLE things;
-`)}}
+`)}}, things, log)
 
 // open makes a store over a fresh schema.
 func open(t *testing.T) (*store.Store, context.Context) {
-	d := dbtest.Schema(t, store.Migrations(), testMigrations)
+	d := dbtest.Schema(t, testMigrations...)
 	ctx := context.Background()
 	s, err := store.Open(ctx, d, scope.Default, things, log)
 	if err != nil {

@@ -1,16 +1,13 @@
 // Tests of what a slot holds: a replaced hand-picked term goes away, decisions made at once leave one accepted term, an
-// export reads the ontology it is given, and the migration cleans up slots that were broken before.
+// export reads the ontology it is given.
 
 package align
 
 import (
 	"context"
-	"io/fs"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
-	"testing/fstest"
 	"time"
 
 	"connectrpc.com/connect"
@@ -95,7 +92,7 @@ func (x meetingTx) Select(ctx context.Context, t *db.Table, q db.Query) ([]db.Ro
 func atOnce(t *testing.T, changes ...func(a *Aligner, id string) error) ([]store.Row, []error) {
 	t.Helper()
 	ctx := context.Background()
-	d := &meeting{DB: dbtest.Schema(t, store.Migrations(), Migrations()), both: make(chan struct{})}
+	d := &meeting{DB: dbtest.Schema(t, Migrations()...), both: make(chan struct{})}
 	st, err := store.Open(ctx, d, scope.Default, Tables()...)
 	if err != nil {
 		t.Fatal(err)
@@ -189,109 +186,5 @@ func TestExportOfAnOlderVersion(t *testing.T) {
 	f.al.Onto, f.o = staticOntology{O: f.o}, latest
 	if s := f.export("sssom", "accepted"); strings.Contains(s, "schema:Person\t") {
 		t.Errorf("a mapping of an element that this version lacks:\n%s", s)
-	}
-}
-
-// before is the align migrations up to the one that makes the rows unique.
-func before(t *testing.T) fs.FS {
-	t.Helper()
-	out := fstest.MapFS{}
-	for _, n := range []string{"00100_align.sql", "00101_timestamps.sql"} {
-		b, err := fs.ReadFile(Migrations(), n)
-		if err != nil {
-			t.Fatal(err)
-		}
-		out[n] = &fstest.MapFile{Data: b}
-	}
-	return out
-}
-
-// unindexed is the table as it was before its rows were unique.
-var unindexed = func() *store.Table {
-	t := *alignments
-	t.Unique = nil
-	return &t
-}()
-
-// migrateBehindAReader applies all migrations while a reader holds the versions for a moment, and returns when it let
-// go.
-func migrateBehindAReader(ctx context.Context, t *testing.T, d db.DB) time.Time {
-	t.Helper()
-	var until time.Time
-	done := make(chan error, 1)
-	err := d.InTx(ctx, scope.Default, func(in context.Context, tx db.Tx) error {
-		_, err := tx.Select(in, store.Versions.Spec(), db.Query{Limit: 1})
-		go func() { done <- d.Migrate(ctx, store.Migrations(), Migrations()) }()
-		time.Sleep(300 * time.Millisecond)
-		until = time.Now()
-		return err
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := <-done; err != nil {
-		t.Fatal(err)
-	}
-	return until
-}
-
-// TestMigrationCleansUpSlots applies the unique indexes to slots that hold too much.
-func TestMigrationCleansUpSlots(t *testing.T) {
-	d, ctx := dbtest.Postgres(t, store.Migrations(), before(t)), context.Background()
-	st, err := store.Open(ctx, d, scope.Default, unindexed)
-	if err != nil {
-		t.Fatal(err)
-	}
-	row := func(id, element, term, status, origin, decided string) store.Row {
-		r := store.Row{"id": id, "element_id": element, "vocab": "schema", "term": term, "status": status,
-			"origin": origin, "decided_at": nil}
-		if decided != "" {
-			r["decided_at"] = "2026-01-0" + decided + "T00:00:00.000000+00:00"
-		}
-		return r
-	}
-	if err := st.InsertMany(ctx, unindexed, []store.Row{
-		row("a1", "a", "schema:A", "accepted", "human", "1"), row("a2", "a", "schema:B", "accepted", "human", "2"),
-		row("b1", "b", "schema:A", "accepted", "human", "1"), row("b2", "b", "schema:A", "accepted", "human", "2"),
-		row("c1", "c", "schema:A", "rejected", "human", "1"), row("c2", "c", "schema:A", "suggested", "agent", ""),
-		row("d1", "d", "schema:A", "suggested", "human", ""), row("d2", "d", "schema:B", "suggested", "agent", ""),
-		row("e1", "e", "schema:A", "suggested", "human", "1"), row("e2", "e", "schema:A", "suggested", "agent", ""),
-	}); err != nil {
-		t.Fatal(err)
-	}
-	waited := migrateBehindAReader(ctx, t, d)
-	want := []string{"a2", "b2", "c1", "d2", "e2"}
-	rows, err := st.Rows(ctx, alignments, store.Query{Order: []expr.Order{expr.Asc("id")}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var live []string
-	for _, r := range rows {
-		live = append(live, store.Str(r, "id"))
-	}
-	if !slices.Equal(live, want) {
-		t.Errorf("rows %v, want %v", live, want)
-	}
-	var open []string
-	err = d.InTx(ctx, scope.Default, func(ctx context.Context, tx db.Tx) error {
-		vs, err := tx.Select(ctx, store.Versions.Spec(), db.Query{Order: []expr.Order{expr.Asc("id")},
-			Where: expr.And(expr.Eq("kind", alignments.Name), expr.IsNull("tx_to"))})
-		for _, v := range vs {
-			open = append(open, store.Str(v, "id"))
-		}
-		if err != nil {
-			return err
-		}
-		early, err := tx.Select(ctx, store.Versions.Spec(), db.Query{Where: expr.Lt("tx_to", waited)})
-		if len(early) > 0 {
-			t.Errorf("%d versions were closed before the migration had its locks", len(early))
-		}
-		return err
-	})
-	if err != nil || !slices.Equal(open, want) {
-		t.Errorf("open versions %v %v, want %v", open, err, want)
-	}
-	if _, err := st.Insert(ctx, unindexed, row("a3", "a", "schema:C", "accepted", "human", "3")); err == nil {
-		t.Error("a slot took a second accepted term")
 	}
 }

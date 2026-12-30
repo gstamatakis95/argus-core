@@ -216,7 +216,7 @@ func actorOf(ctx context.Context, kind, author string) (string, string) {
 
 // logABox appends an op to the ABox log.
 func (k *Knowledge) logABox(ctx context.Context, op map[string]any, kind, author string) error {
-	_, err := k.st.Insert(ctx, Oplog, store.Row{"layer": "abox", "op": op, "author_kind": handOf(ctx, kind),
+	_, err := k.st.Insert(ctx, Oplog, store.Row{"op": op, "author_kind": handOf(ctx, kind),
 		"author": author, "version": "", "created_at": store.NowOf(ctx)})
 	return err
 }

@@ -83,6 +83,9 @@ func (s *Store) Clear(ctx context.Context) error {
 
 // FirstKnown is the transaction time of the oldest version in the scope, empty when there is none.
 func (s *Store) FirstKnown(ctx context.Context) (string, error) {
+	if !s.Logs() {
+		return "", nil
+	}
 	got, err := s.liveAggregate(ctx, Versions, nil, []Agg{{Fn: "min", Col: "tx_from"}})
 	if err != nil || len(got) == 0 {
 		return "", err

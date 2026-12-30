@@ -4,7 +4,6 @@
 -- and tokens and the invites to their verified address ('argus.user', 'argus.email'), and whoever presents an access
 -- token its one row ('argus.token'), because nobody knows the tenant before it is read.
 
--- +goose Up
 CREATE TABLE users (
     id           text PRIMARY KEY,
     email        text NOT NULL,
@@ -27,6 +26,16 @@ CREATE TABLE logins (
     PRIMARY KEY (provider, subject)
 );
 CREATE INDEX logins_user ON logins (user_id);
+
+-- The usernames and passwords of people who sign in without an identity provider. Only a slow hash of a password is
+-- kept. standard says that it is still the one every new installation starts with.
+CREATE TABLE passwords (
+    user_id    text PRIMARY KEY REFERENCES users,
+    username   text NOT NULL UNIQUE CHECK (username = lower(username) AND username <> ''),
+    hash       text NOT NULL,
+    standard   boolean NOT NULL DEFAULT false,
+    changed_at timestamptz NOT NULL DEFAULT now()
+);
 
 CREATE TABLE tokens (
     id         text PRIMARY KEY,
@@ -145,7 +154,6 @@ CREATE TABLE audit (
     details     jsonb NOT NULL DEFAULT '{}',
     PRIMARY KEY (tenant, id)
 );
-CREATE INDEX audit_recent ON audit (tenant, id DESC);
 
 CREATE TABLE grant_changes (
     id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -226,7 +234,3 @@ ALTER TABLE grant_changes ENABLE ROW LEVEL SECURITY;
 CREATE POLICY argus_scope ON grant_changes USING (tenant = current_setting('argus.tenant', true));
 ALTER TABLE followed_grants ENABLE ROW LEVEL SECURITY;
 CREATE POLICY argus_scope ON followed_grants USING (tenant = current_setting('argus.tenant', true));
-
--- +goose Down
-DROP TABLE followed_grants, grant_changes, audit, invites, grants, roles, team_members, teams, handles, members, workspaces,
-    tokens, logins, users;

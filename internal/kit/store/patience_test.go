@@ -25,7 +25,7 @@ func twoServers(t *testing.T) (here, there *store.Store) {
 	for i := range stores {
 		d := must(db.Open(ctx, url, "two"))
 		t.Cleanup(d.Close)
-		if err := d.Migrate(ctx, store.Migrations(), testMigrations); err != nil {
+		if err := d.Migrate(ctx, testMigrations...); err != nil {
 			t.Fatal(err)
 		}
 		stores[i] = must(store.Open(ctx, d, scope.Default, things, log))

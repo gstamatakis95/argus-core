@@ -16,7 +16,7 @@ import (
 // openRegistry makes a registry over a fresh schema.
 func openRegistry(t *testing.T) *registry.Store {
 	t.Helper()
-	d := dbtest.Schema(t, store.Migrations(), registry.Migrations())
+	d := dbtest.Schema(t, registry.Migrations()...)
 	st, err := store.Open(context.Background(), d, scope.Default, registry.Tables()...)
 	if err != nil {
 		t.Fatal(err)

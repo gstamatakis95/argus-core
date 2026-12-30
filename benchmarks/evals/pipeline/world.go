@@ -54,14 +54,14 @@ func OpenEnv(ctx context.Context, url string) (*Env, error) {
 	for _, x := range []struct {
 		d   *db.DB
 		dom string
-		fs  fs.FS
+		fs  []fs.FS
 	}{{&e.reg, "registry", registry.Migrations()}, {&e.ing, "ingest", ingest.Migrations()},
 		{&e.kn, "knowledge", knowledge.Migrations()}, {&e.rv, "review", review.Migrations()}} {
 		if *x.d, err = db.Open(ctx, url, scratchName(x.dom)); err != nil {
 			e.Close()
 			return nil, err
 		}
-		if err = (*x.d).Migrate(ctx, store.Migrations(), x.fs); err != nil {
+		if err = (*x.d).Migrate(ctx, x.fs...); err != nil {
 			e.Close()
 			return nil, err
 		}

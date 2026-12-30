@@ -1,6 +1,5 @@
 -- The rules, their versions, who did what, the runs with what each step did, and the connections to places outside.
 
--- +goose Up
 CREATE TABLE rules (
   tenant     text NOT NULL,
   namespace  text NOT NULL,
@@ -107,12 +106,3 @@ CREATE TABLE rule_secrets (
   PRIMARY KEY (tenant, namespace, id)
 );
 SELECT scope_wall('rule_secrets');
-
--- +goose Down
-DROP TABLE rule_secrets;
-DROP TABLE rule_connections;
-DROP TABLE rule_steps;
-DROP TABLE rule_runs;
-DROP TABLE rule_events;
-DROP TABLE rule_versions;
-DROP TABLE rules;

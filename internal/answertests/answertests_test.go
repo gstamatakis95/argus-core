@@ -114,7 +114,7 @@ func verdicts(v pb.Verdict, cost float64) func(Sheet) (*Marks, error) {
 func newLab(t *testing.T) *lab {
 	t.Helper()
 	ctx := t.Context()
-	st, err := store.Open(ctx, dbtest.Schema(t, store.Migrations(), Migrations()), scope.Default, Tables...)
+	st, err := store.Open(ctx, dbtest.Schema(t, Migrations()...), scope.Default, Tables...)
 	if err != nil {
 		t.Fatal(err)
 	}

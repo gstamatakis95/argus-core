@@ -34,6 +34,9 @@ const (
 	readChars = 6000             // of a document
 	silent    = 2 * time.Minute  // a job that said nothing for this long is lost
 	pause     = 10 * time.Minute // after a model did not answer
+
+	// readingKey is where it says that a model is reading, or why it is not, with the name of the model behind it.
+	readingKey = "clusters.reading "
 )
 
 // know loads what the model has read from the store. A corpus that was asked before has most of it already.
@@ -93,11 +96,11 @@ func (s *Service) ready(ctx context.Context, st *store.Store, c *corpus, model s
 		return nil, nil
 	}
 	out := &pb.Reading{Done: count(len(c.base) - left), Total: count(len(c.base))}
-	row, err := st.Get(ctx, readings, model)
+	note, at, err := heard(ctx, st, model)
 	if err != nil {
 		return nil, err
 	}
-	if note := store.Str(row, "note"); note != "" && time.Since(when(store.Str(row, "at"))) < pause {
+	if note != "" && time.Since(at) < pause {
 		out.Note = note
 		return out, nil
 	}
@@ -117,11 +120,11 @@ func (s *Service) fileReading(ctx context.Context, st *store.Store) error {
 func claim(ctx context.Context, st *store.Store, model string) (bool, error) {
 	mine := false
 	err := st.Exclusive(ctx, "clusters.read", func(ctx context.Context) error {
-		row, err := st.Get(ctx, readings, model)
+		note, at, err := heard(ctx, st, model)
 		if err != nil {
 			return err
 		}
-		if row != nil && store.Str(row, "note") == "" && time.Since(when(store.Str(row, "at"))) < silent {
+		if note == "" && time.Since(at) < silent {
 			return nil
 		}
 		mine = true
@@ -132,11 +135,14 @@ func claim(ctx context.Context, st *store.Store, model string) (bool, error) {
 
 // say writes that a model is reading, or why it is not.
 func say(ctx context.Context, st *store.Store, model, note string) error {
-	if _, err := st.Delete(ctx, readings, expr.Eq("id", model)); err != nil {
-		return err
-	}
-	_, err := st.Insert(ctx, readings, store.Row{"id": model, "note": note, "at": store.Now()})
-	return err
+	return st.KVSet(ctx, readingKey+model, map[string]any{"note": note, "at": store.Now()})
+}
+
+// heard is what say wrote last about a model and when, long ago when it is not reading.
+func heard(ctx context.Context, st *store.Store, model string) (note string, at time.Time, err error) {
+	v, err := st.KVGet(ctx, readingKey+model, nil)
+	r, _ := v.(map[string]any)
+	return store.Str(r, "note"), when(store.Str(r, "at")), err
 }
 
 // Read is the handler of clusters.read jobs. It reads a slice of the documents and files the next one.
@@ -161,7 +167,7 @@ func (s *Service) Read(ctx context.Context, j jobs.Job) (json.RawMessage, error)
 		return nil, say(context.WithoutCancel(ctx), st, model, "The embedding model did not answer: "+
 			grouping.Short(err.Error(), 200))
 	}
-	if _, err := st.Delete(ctx, readings, expr.Eq("id", model)); err != nil {
+	if err := st.KVSet(ctx, readingKey+model, nil); err != nil {
 		return nil, err
 	}
 	if more {

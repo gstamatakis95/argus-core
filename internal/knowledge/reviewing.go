@@ -495,7 +495,7 @@ func (k *Knowledge) EvidenceCounts(ctx context.Context) (map[string]int, error) 
 
 // Corrected returns the ids of the facts a person corrected with an edit (an assert op that corrects one).
 func (k *Knowledge) Corrected(ctx context.Context) (map[string]bool, error) {
-	log, err := k.st.Rows(ctx, Oplog, store.Query{Where: expr.Eq("layer", "abox")})
+	log, err := k.st.Rows(ctx, Oplog, store.Query{})
 	if err != nil {
 		return nil, err
 	}

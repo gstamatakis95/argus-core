@@ -243,7 +243,7 @@ func (c countingTx) Aggregate(ctx context.Context, t *db.Table, where expr.Expr,
 
 // TestTheLogIsLookedAtOncePerView reads many times under one view, writes, and reads again.
 func TestTheLogIsLookedAtOncePerView(t *testing.T) {
-	d, ctx := &counting{DB: dbtest.Schema(t, store.Migrations(), testMigrations)}, context.Background()
+	d, ctx := &counting{DB: dbtest.Schema(t, testMigrations...)}, context.Background()
 	s := must(store.Open(ctx, d, scope.Default, things, log))
 	view := store.WithView(ctx, bitemporal.Point{ValidAt: "2024-01-01"})
 	for want := 1; want <= 2; want++ {

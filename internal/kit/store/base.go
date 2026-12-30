@@ -4,6 +4,7 @@ package store
 
 import (
 	"maps"
+	"slices"
 	"strconv"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db"
@@ -17,8 +18,33 @@ var Versions = &Table{Name: "versions", Key: "vid", Unversioned: true, Index: []
 // Blobs is content-addressed text: large immutable columns are versioned by hash and kept here once.
 var Blobs = &Table{Name: "blobs", Key: "sha", Unversioned: true, Columns: Cols("sha", Text, "text", Text)}
 
-// KV is a small key-value table, versioned like any other.
+// KV is a small key-value table. It keeps versions in a store whose tables do.
 var KV = &Table{Name: "kv", Key: "key", Columns: Cols("key", Text, "value", JSON)}
+
+// PlainKV is KV where nothing keeps versions.
+var PlainKV = &Table{Name: "kv", Key: "key", Unversioned: true, Columns: KV.Columns}
+
+// base lists the store's own tables that some tables of a domain need.
+func base(tables []*Table) []*Table {
+	out := []*Table{PlainKV}
+	if logs(tables) {
+		out = []*Table{KV, Versions}
+	}
+	if hashes(tables) {
+		out = append(out, Blobs)
+	}
+	return out
+}
+
+// logs tells whether any of some tables keeps versions, so that its store needs a version log.
+func logs(tables []*Table) bool {
+	return slices.ContainsFunc(tables, (*Table).Versioned)
+}
+
+// hashes tells whether any of some tables keeps text by its hash.
+func hashes(tables []*Table) bool {
+	return slices.ContainsFunc(tables, func(t *Table) bool { return len(t.Hashed) > 0 })
+}
 
 // Str reads a text value, empty when missing or not text.
 func Str(r Row, k string) string {

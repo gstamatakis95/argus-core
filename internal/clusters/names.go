@@ -216,11 +216,11 @@ func (x *sight) names(ctx context.Context) (*given, *pb.Reading, error) {
 		return k, nil, nil
 	}
 	out := &pb.Reading{Done: count(len(k.rows) - left), Total: count(len(k.rows))}
-	row, err := x.st.Get(ctx, readings, namesID)
+	note, at, err := heard(ctx, x.st, namesID)
 	if err != nil {
 		return nil, nil, err
 	}
-	if note := store.Str(row, "note"); note != "" && time.Since(when(store.Str(row, "at"))) < pause {
+	if note != "" && time.Since(at) < pause {
 		out.Note = note
 		return k, out, nil
 	}
@@ -285,8 +285,7 @@ func (s *Service) Name(ctx context.Context, j jobs.Job) (json.RawMessage, error)
 		return nil, say(context.WithoutCancel(ctx), st, namesID, "The language model gave no names: "+
 			grouping.Short(err.Error(), 200))
 	}
-	_, err = st.Delete(ctx, readings, expr.Eq("id", namesID))
-	return nil, err
+	return nil, st.KVSet(ctx, readingKey+namesID, nil)
 }
 
 // naming is one run that names topics.

@@ -14,13 +14,9 @@ import (
 //go:embed migrations/*.sql
 var migrationFiles embed.FS
 
-// Migrations returns the knowledge schema's SQL migrations. The store's own come first.
-func Migrations() fs.FS {
-	sub, err := fs.Sub(migrationFiles, "migrations")
-	if err != nil {
-		panic(err)
-	}
-	return sub
+// Migrations returns what makes the tables of the schema.
+func Migrations() []fs.FS {
+	return store.Migrations(migrationFiles, tables...)
 }
 
 // Entities are the things the knowledge base knows about.
@@ -80,7 +76,7 @@ var EntitySummaries = &store.Table{Name: "entity_summaries", IDPrefix: "ent",
 
 // Oplog is the append-only ABox log: every change to entities and facts, in order.
 var Oplog = &store.Table{Name: "oplog", Key: "seq", Serial: true, Unversioned: true, Columns: store.Cols(
-	"seq", store.Integer, "layer", store.Text, "changeset_id", store.Text, "op", store.JSON, "inverse", store.JSON,
+	"seq", store.Integer, "changeset_id", store.Text, "op", store.JSON, "inverse", store.JSON,
 	"author_kind", store.Text, "author", store.Text, "version", store.Text, "created_at", store.Stamp)}
 
 // factFolds records what each fold of duplicate facts did, in order, so it can be taken apart.

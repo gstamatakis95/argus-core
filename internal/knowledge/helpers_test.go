@@ -55,7 +55,7 @@ func scenarioOntology() *MemOntology {
 // newEnv opens a knowledge domain over a fresh schema.
 func newEnv(t *testing.T, o *MemOntology, opts ...func(*Options)) *env {
 	t.Helper()
-	d := dbtest.Schema(t, store.Migrations(), Migrations())
+	d := dbtest.Schema(t, Migrations()...)
 	if o == nil {
 		o = scenarioOntology()
 	}

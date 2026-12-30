@@ -60,7 +60,7 @@ func ticketServer(t *testing.T, made *[]string) *httptest.Server {
 func connected(t *testing.T) (*bench, *rules.Rules) {
 	t.Helper()
 	b := &bench{t: t, ctx: context.Background(), g: rulestest.New(), q: jobstest.Store(t)}
-	r, err := rules.Open(b.ctx, dbtest.Schema(t, store.Migrations(), rules.Migrations()), scope.Default, rules.Options{
+	r, err := rules.Open(b.ctx, dbtest.Schema(t, rules.Migrations()...), scope.Default, rules.Options{
 		Graphs: func(context.Context, scope.Scope) (rules.Graph, error) { return b.g, nil }, Jobs: b.q,
 		PrivateHosts: true, SecretsKey: base64.StdEncoding.EncodeToString(make([]byte, 32)),
 		Actions: func(cs action.Connections) action.Source {
@@ -184,7 +184,7 @@ func TestConnections(t *testing.T) {
 // TestVault keeps a secret sealed, and opens it only for its scope and name and with its key.
 func TestVault(t *testing.T) {
 	ctx := context.Background()
-	st, err := store.Open(ctx, dbtest.Schema(t, store.Migrations(), rules.Migrations()), scope.Default,
+	st, err := store.Open(ctx, dbtest.Schema(t, rules.Migrations()...), scope.Default,
 		rules.Tables()...)
 	if err != nil {
 		t.Fatal(err)

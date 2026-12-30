@@ -378,8 +378,7 @@ func (s RegistrySchema) Retirements(ctx context.Context, changeset string) (stri
 	if err != nil {
 		return "", nil, err
 	}
-	rows, err := r.St.Rows(ctx, registry.OpLog, store.Query{Where: expr.Eq("layer", "tbox"),
-		Order: []expr.Order{expr.Asc("seq")}})
+	rows, err := r.St.Rows(ctx, registry.OpLog, store.Query{Order: []expr.Order{expr.Asc("seq")}})
 	if err != nil {
 		return "", nil, err
 	}

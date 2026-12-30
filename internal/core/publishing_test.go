@@ -15,7 +15,6 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/flow"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs/jobstest"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/rules"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/rules/action"
@@ -47,13 +46,13 @@ func (g late) StartNow(ctx context.Context, defs []flow.Def, limit int) (int, er
 // another save come before the start. The rule starts once for each owner, the one that was there before included.
 func TestPublishingBesideSaves(t *testing.T) {
 	ctx, url := context.Background(), dbtest.Database(t)
-	schema := func(name string, own fs.FS) db.DB {
+	schema := func(name string, own []fs.FS) db.DB {
 		d, err := db.Open(ctx, url, name)
 		if err != nil {
 			t.Fatal(err)
 		}
 		t.Cleanup(d.Close)
-		if err := d.Migrate(ctx, store.Migrations(), own); err != nil {
+		if err := d.Migrate(ctx, own...); err != nil {
 			t.Fatal(err)
 		}
 		return d

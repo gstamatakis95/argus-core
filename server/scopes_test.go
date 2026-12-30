@@ -178,7 +178,7 @@ func TestReadingLeavesNoRows(t *testing.T) {
 		}
 	}
 	hidden := scope.Scope{Tenant: "default", Namespace: "hidden"}
-	for schema, tables := range map[string][]string{"alerts": {"kv", "versions"}, "search": {"index_state"}} {
+	for schema, tables := range map[string][]string{"alerts": {"kv", "versions"}, "search": {"kv"}} {
 		d, err := db.Open(t.Context(), url, schema)
 		if err != nil {
 			t.Fatal(err)

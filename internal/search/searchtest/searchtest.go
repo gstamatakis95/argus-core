@@ -71,7 +71,7 @@ func Load(t testing.TB) *Env {
 	t.Helper()
 	var w World
 	ReadJSON(t, "world.json", &w)
-	d := dbtest.Schema(t, store.Migrations(), knowledge.Migrations())
+	d := dbtest.Schema(t, knowledge.Migrations()...)
 	ctx := context.Background()
 	err := d.InTx(ctx, scope.Default, func(ctx context.Context, tx db.Tx) error {
 		for _, t := range []struct {

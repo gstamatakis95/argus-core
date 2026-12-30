@@ -17,15 +17,11 @@ import (
 const Schema = "rules"
 
 //go:embed migrations/*.sql
-var migrations embed.FS
+var migrationFiles embed.FS
 
-// Migrations are the migrations of the rules service.
-func Migrations() fs.FS {
-	f, err := fs.Sub(migrations, "migrations")
-	if err != nil {
-		panic(err)
-	}
-	return f
+// Migrations returns what makes the tables of the schema.
+func Migrations() []fs.FS {
+	return store.Migrations(migrationFiles, Tables()...)
 }
 
 var (

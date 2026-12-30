@@ -139,7 +139,7 @@ func (s *Store) believed(ctx context.Context, txAt string) (limit int64, ordered
 
 // edge returns the lowest or highest seq of the matching TBox ops, 0 when there are none.
 func (s *Store) edge(ctx context.Context, fn string, where expr.Expr) (int64, error) {
-	got, err := s.St.Aggregate(ctx, OpLog, expr.And(expr.Eq("layer", "tbox"), where), store.Agg{Fn: fn, Col: "seq"})
+	got, err := s.St.Aggregate(ctx, OpLog, where, store.Agg{Fn: fn, Col: "seq"})
 	if err != nil || len(got) == 0 {
 		return 0, err
 	}
@@ -155,7 +155,7 @@ func (s *Store) endOf(ctx context.Context, version string, limit int64) (int64, 
 	if first == 0 || first > limit {
 		return 0, &KeyError{Key: "unknown ontology version " + version}
 	}
-	next, err := s.St.Rows(ctx, OpLog, store.Query{Where: expr.And(expr.Eq("layer", "tbox"), expr.Gt("seq", first),
+	next, err := s.St.Rows(ctx, OpLog, store.Query{Where: expr.And(expr.Gt("seq", first),
 		expr.Ne("version", version)), Order: []expr.Order{expr.Asc("seq")}, Limit: 1, Cols: []string{"seq"}})
 	if err != nil || len(next) == 0 {
 		return noLimit, err
@@ -182,7 +182,7 @@ func (s *Store) replay(ctx context.Context, version, txAt, day string) (*state, 
 // after returns the ops that follow a state up to limit. It is false when the op the state ends with is not in the
 // log, because the log was replaced or the transaction the state was read in did not commit.
 func (s *Store) after(ctx context.Context, st *state, limit int64) ([]store.Row, bool, error) {
-	where := expr.And(expr.Eq("layer", "tbox"), expr.Ge("seq", st.seq))
+	where := expr.Ge("seq", st.seq)
 	if limit != noLimit {
 		where = expr.And(where, expr.Le("seq", limit))
 	}

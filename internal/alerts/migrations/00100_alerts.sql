@@ -1,7 +1,5 @@
--- The alerts schema: watches, the alerts raised for each person and their alert preferences. Table and column
--- names are the ones of the Python store (alerts.py).
+-- The alerts schema: watches, the alerts raised for each person and their alert preferences.
 
--- +goose Up
 CREATE TABLE alert_watches (
   tenant      text NOT NULL,
   namespace   text NOT NULL,
@@ -12,11 +10,10 @@ CREATE TABLE alert_watches (
   scope       text,
   properties  jsonb,
   kinds       jsonb,
-  created_at  text,
+  created_at  timestamptz,
   PRIMARY KEY (tenant, namespace, id),
   UNIQUE (tenant, namespace, member, target_id)
 );
-CREATE INDEX alert_watches_member ON alert_watches (tenant, namespace, member);
 CREATE INDEX alert_watches_target ON alert_watches (tenant, namespace, target_id);
 SELECT scope_wall('alert_watches');
 
@@ -37,14 +34,13 @@ CREATE TABLE alerts (
   dedupe          text,
   notification_id text,
   state           text,
-  snoozed_until   text,
-  event_at        text,
-  created_at      text,
-  done_at         text,
+  snoozed_until   timestamptz,
+  event_at        timestamptz,
+  created_at      timestamptz,
+  done_at         timestamptz,
   PRIMARY KEY (tenant, namespace, id),
   UNIQUE (tenant, namespace, member, dedupe)
 );
-CREATE INDEX alerts_member ON alerts (tenant, namespace, member);
 CREATE INDEX alerts_dedupe ON alerts (tenant, namespace, dedupe);
 SELECT scope_wall('alerts');
 
@@ -56,12 +52,7 @@ CREATE TABLE alert_prefs (
   assigned   boolean,
   owned      boolean,
   soon_days  integer,
-  updated_at text,
+  updated_at timestamptz,
   PRIMARY KEY (tenant, namespace, member)
 );
 SELECT scope_wall('alert_prefs');
-
--- +goose Down
-DROP TABLE alert_prefs;
-DROP TABLE alerts;
-DROP TABLE alert_watches;

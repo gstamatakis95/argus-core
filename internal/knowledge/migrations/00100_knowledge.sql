@@ -1,8 +1,7 @@
--- The knowledge schema: entities, mentions, assertions (facts) and evidence, the merges and contradiction links the
--- knowledge passes record, entity summaries and the ABox op log. Table and column names are the ones of the Python
--- store (store.py, resolution.py, contradiction.py, summaries.py), so snapshots and history read the same.
+-- Knowledge (schema "knowledge"): the entities with where they are named (mentions), the facts (assertions) with their
+-- quotes (evidence), which entities were merged and which fact ended which other one, the summaries, and the log of
+-- every change (oplog).
 
--- +goose Up
 CREATE TABLE entities (
   tenant           text NOT NULL,
   namespace        text NOT NULL,
@@ -16,9 +15,9 @@ CREATE TABLE entities (
   origin           text,
   locked           boolean DEFAULT false,
   ontology_version text,
-  created_at       text,
-  valid_from       text,
-  valid_to         text,
+  created_at       timestamptz,
+  valid_from       timestamptz,
+  valid_to         timestamptz,
   PRIMARY KEY (tenant, namespace, id)
 );
 CREATE INDEX entities_class ON entities (tenant, namespace, class_id);
@@ -55,14 +54,14 @@ CREATE TABLE assertions (
   confidence       double precision,
   status           text,
   speaker          text,
-  valid_from       text,
-  valid_to         text,
+  valid_from       timestamptz,
+  valid_to         timestamptz,
   ontology_version text,
   origin           text,
   locked           boolean DEFAULT false,
   features         jsonb,
   run_id           text,
-  created_at       text,
+  created_at       timestamptz,
   merged_into      text,
   PRIMARY KEY (tenant, namespace, id)
 );
@@ -72,6 +71,8 @@ CREATE INDEX assertions_object ON assertions (tenant, namespace, object_id);
 CREATE INDEX assertions_status ON assertions (tenant, namespace, status);
 SELECT scope_wall('assertions');
 
+-- says_from and says_to are the start and the end that the quote itself states, empty where it states none and the fact
+-- takes the period of the document. dated is null for a quote that was read before this was kept.
 CREATE TABLE evidence (
   tenant      text NOT NULL,
   namespace   text NOT NULL,
@@ -85,6 +86,9 @@ CREATE TABLE evidence (
   quote       text,
   speaker     text,
   context     text,
+  says_from   text,
+  says_to     text,
+  dated       boolean,
   PRIMARY KEY (tenant, namespace, id)
 );
 CREATE INDEX evidence_target ON evidence (tenant, namespace, target_id);
@@ -104,8 +108,8 @@ CREATE TABLE entity_merges (
   author_kind text,
   author      text,
   undone_by   text,
-  undone_at   text,
-  created_at  text,
+  undone_at   timestamptz,
+  created_at  timestamptz,
   PRIMARY KEY (tenant, namespace, id)
 );
 CREATE INDEX entity_merges_source ON entity_merges (tenant, namespace, source_id);
@@ -123,13 +127,13 @@ CREATE TABLE fact_links (
   reason      text,
   detail      text,
   confidence  double precision,
-  ended_at    text,
+  ended_at    timestamptz,
   status      text,
   author_kind text,
   author      text,
   undone_by   text,
-  undone_at   text,
-  created_at  text,
+  undone_at   timestamptz,
+  created_at  timestamptz,
   PRIMARY KEY (tenant, namespace, id)
 );
 CREATE INDEX fact_links_kind ON fact_links (tenant, namespace, kind);
@@ -155,7 +159,7 @@ CREATE TABLE entity_summaries (
   origin      text,
   author      text,
   dropped     bigint DEFAULT 0,
-  created_at  text,
+  created_at  timestamptz,
   PRIMARY KEY (tenant, namespace, id)
 );
 CREATE INDEX entity_summaries_entity ON entity_summaries (tenant, namespace, entity_id);
@@ -166,25 +170,62 @@ CREATE TABLE oplog (
   tenant       text NOT NULL,
   namespace    text NOT NULL,
   seq          bigserial,
-  layer        text,
   changeset_id text,
   op           jsonb,
   inverse      jsonb,
   author_kind  text,
   author       text,
   version      text,
-  created_at   text,
+  created_at   timestamptz,
   PRIMARY KEY (tenant, namespace, seq)
 );
-CREATE INDEX oplog_layer ON oplog (tenant, namespace, layer);
 SELECT scope_wall('oplog');
 
--- +goose Down
-DROP TABLE oplog;
-DROP TABLE entity_summaries;
-DROP TABLE fact_links;
-DROP TABLE entity_merges;
-DROP TABLE evidence;
-DROP TABLE assertions;
-DROP TABLE mentions;
-DROP TABLE entities;
+-- What a save needs to match a change against the rules: a copy of the published rules, and the matches it found. A
+-- match is written in the transaction of the change and is gone once the rules service has taken it.
+CREATE TABLE rule_sets (
+  tenant    text NOT NULL,
+  namespace text NOT NULL,
+  id        text NOT NULL,
+  revision  bigint NOT NULL,
+  defs      jsonb,
+  PRIMARY KEY (tenant, namespace, id)
+);
+SELECT scope_wall('rule_sets');
+
+CREATE TABLE rule_matches (
+  tenant     text NOT NULL,
+  namespace  text NOT NULL,
+  id         text NOT NULL,
+  rule_id    text NOT NULL,
+  rule_version bigint NOT NULL,
+  change     jsonb NOT NULL,
+  fault      text,
+  due        timestamptz NOT NULL,
+  created_at timestamptz NOT NULL,
+  PRIMARY KEY (tenant, namespace, id)
+);
+SELECT scope_wall('rule_matches');
+
+-- What each fold of duplicate facts did to the facts in it, in the order they were made. Undoing an entity merge takes
+-- apart every fold across the line between the two entities, also one that the duplicate pass made later.
+CREATE TABLE fact_folds (
+  tenant      text NOT NULL,
+  namespace   text NOT NULL,
+  seq         bigserial,
+  survivor_id text,
+  undo        jsonb,
+  created_at  timestamptz,
+  PRIMARY KEY (tenant, namespace, seq)
+);
+CREATE INDEX fact_folds_survivor_id ON fact_folds (tenant, namespace, survivor_id);
+SELECT scope_wall('fact_folds');
+
+-- Reads of the past by the thing a fact is about, and of the quotes of a fact, go to their versions instead of
+-- rebuilding every fact of the namespace.
+CREATE INDEX versions_subject ON versions (tenant, namespace, kind, (data->>'subject_id'))
+    WHERE (data->>'subject_id') IS NOT NULL;
+CREATE INDEX versions_object ON versions (tenant, namespace, kind, (data->>'object_id'))
+    WHERE (data->>'object_id') IS NOT NULL;
+CREATE INDEX versions_target ON versions (tenant, namespace, kind, (data->>'target_id'))
+    WHERE (data->>'target_id') IS NOT NULL;

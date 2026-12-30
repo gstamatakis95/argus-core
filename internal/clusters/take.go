@@ -35,8 +35,8 @@ const (
 	shift = time.Minute
 	// taking keeps two processes from taking in the documents of a scope at once.
 	taking = "clusters.places"
-	// stateID is the id of the one row of states.
-	stateID = "documents"
+	// stateKey is where the state of a scope is kept.
+	stateKey = "clusters.state"
 )
 
 // state is how far the documents of a scope were taken in.
@@ -50,7 +50,8 @@ type state struct {
 
 // stateOf reads the state of a scope, nil before anything was taken in.
 func stateOf(ctx context.Context, st *store.Store) (*state, error) {
-	r, err := st.Get(ctx, states, stateID)
+	v, err := st.KVGet(ctx, stateKey, nil)
+	r, _ := v.(map[string]any)
 	if err != nil || r == nil {
 		return nil, err
 	}
@@ -60,14 +61,8 @@ func stateOf(ctx context.Context, st *store.Store) (*state, error) {
 
 // save writes the state.
 func (x *state) save(ctx context.Context, st *store.Store) error {
-	vals := store.Row{"shape": x.shape, "epoch": x.epoch, "cursor": x.cursor, "version": x.version, "step": x.step}
-	n, err := st.Update(ctx, states, expr.Eq("id", stateID), "", vals)
-	if err != nil || n > 0 {
-		return err
-	}
-	vals["id"] = stateID
-	_, err = st.Insert(ctx, states, vals)
-	return err
+	return st.KVSet(ctx, stateKey, map[string]any{"shape": x.shape, "epoch": x.epoch, "cursor": x.cursor,
+		"version": x.version, "step": x.step})
 }
 
 // patterner is the algorithm that the context's scope has for wordings, and its choice as text.

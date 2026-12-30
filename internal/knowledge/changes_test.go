@@ -15,7 +15,6 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/dbtest"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/flow"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
 
 // dayN is the day some days from now.
@@ -44,7 +43,7 @@ func newServices(t *testing.T, defs ...flow.Def) *services {
 	o.AddProperty(Property{ID: "ends", Kind: "data", Domain: "Service", Range: "date", Cardinality: "one"})
 	s := &services{t: t, ctx: context.Background()}
 	modes := Modes{Resolution: "off", Contradiction: "rules", Summaries: "off"}
-	k, err := Open(s.ctx, dbtest.Schema(t, store.Migrations(), Migrations()), scope.Default, Options{Registry: o,
+	k, err := Open(s.ctx, dbtest.Schema(t, Migrations()...), scope.Default, Options{Registry: o,
 		Modes: &modes, Matched: func(context.Context, scope.Scope) { s.calls++ }})
 	if err != nil {
 		t.Fatal(err)
@@ -314,7 +313,7 @@ func unnamed(t *testing.T) (*Knowledge, *MemOntology) {
 	o.AddClass(Class{ID: "cls_1", Label: "customer account"}).AddClass(Class{ID: "cls_2", Label: "Customer Account"})
 	o.AddProperty(Property{ID: "prp_1", Kind: "data", Domain: "cls_1", Range: "integer", Label: "number of seats",
 		Cardinality: "one"})
-	k, err := Open(t.Context(), dbtest.Schema(t, store.Migrations(), Migrations()), scope.Default, Options{Registry: o,
+	k, err := Open(t.Context(), dbtest.Schema(t, Migrations()...), scope.Default, Options{Registry: o,
 		Modes:   &Modes{Resolution: "off", Contradiction: "rules", Summaries: "off"},
 		Matched: func(context.Context, scope.Scope) {}})
 	if err != nil {

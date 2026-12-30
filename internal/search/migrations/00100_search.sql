@@ -1,16 +1,11 @@
--- The search schema: where the index of each tenant and namespace stands in the knowledge domain's version log.
--- The documents themselves live in the index (in process in core, OpenSearch on the platform).
+-- Search (schema "search"). The documents themselves live in the index: in the process, or in OpenSearch. How far the
+-- index of a scope is and the name of this database in a shared index are in kv.
 
--- +goose Up
-CREATE TABLE index_state (
+-- The scopes this database has served, so that a process that keeps a shared index current (the relay) knows which to
+-- follow. It holds names only and no data of a tenant, so it is the one table without the scope wall.
+CREATE TABLE scopes (
   tenant    text NOT NULL,
   namespace text NOT NULL,
-  cursor    text,
-  built_at  text,
-  engine    text,
+  seen_at   timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (tenant, namespace)
 );
-SELECT scope_wall('index_state');
-
--- +goose Down
-DROP TABLE index_state;

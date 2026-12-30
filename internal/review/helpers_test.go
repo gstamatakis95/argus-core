@@ -63,9 +63,9 @@ func seedOps() []registry.Op {
 func newEnv(t *testing.T) *env {
 	t.Helper()
 	ctx := context.Background()
-	rd := dbtest.Schema(t, store.Migrations(), Migrations())
-	kd := dbtest.Schema(t, store.Migrations(), knowledge.Migrations())
-	gd := dbtest.Schema(t, store.Migrations(), registry.Migrations())
+	rd := dbtest.Schema(t, Migrations()...)
+	kd := dbtest.Schema(t, knowledge.Migrations()...)
+	gd := dbtest.Schema(t, registry.Migrations()...)
 	gst := must(store.Open(ctx, gd, scope.Default, registry.Tables()...))
 	reg := registry.NewStore(gst)
 	if _, failed, _, err := reg.ApplyOps(ctx, seedOps(), "agent", "discovery", ""); err != nil || len(failed) > 0 {
