@@ -44,6 +44,7 @@ async function main() {
   await page.goto(base + "/")
   await page.waitForSelector(".page-title h1")
   await page.selectOption(".rail .foot select", "George")   // the demo seeds a team, and George is its admin
+  check("the name is in the menu and in the title of the tab", (await page.title()).endsWith("Argus Workbench") && await page.getByText("Argus Workbench", { exact: true }).isVisible())
   check("overview loads", (await page.textContent(".page-title h1")).includes("facts"))
   await snap("01-overview")
 

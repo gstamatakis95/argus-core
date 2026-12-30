@@ -67,6 +67,7 @@ What changes from one version to the next. The newest is on top. Until 1.0 a new
 
 ### Workbench and guides
 
+- **The web UI is called Argus Workbench**, where it said Ontology workbench. Addresses stay as they are.
 - **A more formal look for the workbench**: IBM Plex Sans, white sheets on cool grey with one dark blue, a light menu, and tighter tables. Screens and addresses stay as they are.
 - **[Every feature on one page](docs/pages/features.html)**, with what it does for you, where to find it and the guide that explains it. New guides cover [entities, facts and the graph](docs/pages/entities-and-facts.html), [the ontology](docs/pages/ontology.html), [progress, trust and history](docs/pages/quality-and-history.html), and [queries and exports](docs/pages/query-and-export.html).
 - The guides inside the program show all of their pictures. Three were missing.
