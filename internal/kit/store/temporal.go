@@ -380,9 +380,23 @@ func (s *Store) checkProjection(ctx context.Context, t *Table, bad map[string][]
 		ids[k] = true
 	}
 	for _, id := range basic.SortedKeys(ids) {
-		if !reflect.DeepEqual(cur[id], base[id]) {
+		if !agree(cur[id], base[id]) {
 			bad["projection"] = append(bad["projection"], t.Name+"/"+id)
 		}
 	}
 	return nil
+}
+
+// agree tells whether a version says what the live row says. A version from before a column was added has no value for
+// it, which counts as null, and one from before a column was dropped may still have it.
+func agree(version, live map[string]any) bool {
+	if version == nil || live == nil {
+		return false
+	}
+	for col, v := range live {
+		if !reflect.DeepEqual(version[col], v) {
+			return false
+		}
+	}
+	return true
 }

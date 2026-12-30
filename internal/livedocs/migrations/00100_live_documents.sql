@@ -1,7 +1,6 @@
 -- Live documents (schema "livedocs"): what people describe (documents), what argus wrote (texts) and how far both are
 -- apart (states). Documents and texts are versioned, so a document can be read as it was on any day.
 
--- +goose Up
 CREATE TABLE documents (
   tenant      text NOT NULL,
   namespace   text NOT NULL,
@@ -25,8 +24,8 @@ CREATE TABLE texts (
 );
 SELECT scope_wall('texts');
 
--- turn names the job that may write the document now, again says that it changed meanwhile. sections holds, per section,
--- the sources that were read for it, which is what a check compares with.
+-- turn names the job that may write the document now, again says that it changed meanwhile. sections holds, per
+-- section, the sources that were read for it, which is what a check compares with.
 CREATE TABLE states (
   tenant     text NOT NULL,
   namespace  text NOT NULL,
@@ -55,9 +54,3 @@ CREATE TABLE removed_sources (
   PRIMARY KEY (tenant, namespace, id)
 );
 SELECT scope_wall('removed_sources');
-
--- +goose Down
-DROP TABLE removed_sources;
-DROP TABLE states;
-DROP TABLE texts;
-DROP TABLE documents;

@@ -15,13 +15,9 @@ var migrationFiles embed.FS
 // Schema is the Postgres schema of the domain.
 const Schema = "livedocs"
 
-// Migrations returns the schema's SQL migrations. The store's own come first.
-func Migrations() fs.FS {
-	sub, err := fs.Sub(migrationFiles, "migrations")
-	if err != nil {
-		panic(err)
-	}
-	return sub
+// Migrations returns what makes the tables of the schema.
+func Migrations() []fs.FS {
+	return store.Migrations(migrationFiles, Tables...)
 }
 
 // documents are what people describe. The body is the Definition message.

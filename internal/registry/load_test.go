@@ -62,7 +62,7 @@ func seedLog(tb testing.TB, s *Store, n int) {
 	rows := make([]store.Row, n)
 	for i, op := range syntheticOps(n) {
 		cs := i/opsPerChange + 1
-		rows[i] = store.Row{"layer": "tbox", "changeset_id": fmt.Sprintf("cha_%d", cs), "op": op,
+		rows[i] = store.Row{"changeset_id": fmt.Sprintf("cha_%d", cs), "op": op,
 			"inverse": Op{"op": "_noop"}, "author_kind": "agent", "author": "bench",
 			"version":    fmt.Sprintf("0.%d.0", cs),
 			"created_at": bitemporal.Micros(start.Add(time.Duration(cs) * time.Second))}
@@ -75,7 +75,7 @@ func seedLog(tb testing.TB, s *Store, n int) {
 // benchStore opens a registry over a fresh schema with a log of n ops.
 func benchStore(tb testing.TB, n int) *Store {
 	tb.Helper()
-	d := dbtest.Schema(tb, store.Migrations(), Migrations())
+	d := dbtest.Schema(tb, Migrations()...)
 	st, err := store.Open(context.Background(), d, scope.Default, Tables()...)
 	if err != nil {
 		tb.Fatal(err)

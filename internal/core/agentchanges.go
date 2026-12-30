@@ -361,7 +361,7 @@ func (d *Domains) logUndo(ctx context.Context, id, by string) error {
 	if err != nil {
 		return err
 	}
-	_, err = k.Store().Insert(ctx, knowledge.Oplog, store.Row{"layer": "abox", "op": map[string]any{"op": "undo_change",
+	_, err = k.Store().Insert(ctx, knowledge.Oplog, store.Row{"op": map[string]any{"op": "undo_change",
 		"change": id}, "author_kind": access.Hand(ctx), "author": by, "version": "", "created_at": store.NowOf(ctx)})
 	return err
 }

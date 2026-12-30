@@ -15,6 +15,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs/mem"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
 )
 
 // notes is a domain that holds one text per namespace.
@@ -65,7 +66,8 @@ func entryOf(t *testing.T, s *Service, name string) Namespace {
 // when it is asked for again, while what a failed clone left is replaced.
 func TestACloneReplacesNothingOfPeople(t *testing.T) {
 	ctx := context.Background()
-	st, err := store.Open(ctx, dbtest.Schema(t, store.Migrations()), scope.Default)
+	st, err := store.Open(ctx, dbtest.Schema(t, registry.Migrations()...), scope.Default,
+		registry.Tables()...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +115,8 @@ func TestACloneReplacesNothingOfPeople(t *testing.T) {
 // it starts and the next delete ends it. A clone whose source is empty by the time it runs fails.
 func TestASampleThatIsBeingDeletedIsNotCloned(t *testing.T) {
 	ctx := context.Background()
-	st, err := store.Open(ctx, dbtest.Schema(t, store.Migrations()), scope.Default)
+	st, err := store.Open(ctx, dbtest.Schema(t, registry.Migrations()...), scope.Default,
+		registry.Tables()...)
 	if err != nil {
 		t.Fatal(err)
 	}

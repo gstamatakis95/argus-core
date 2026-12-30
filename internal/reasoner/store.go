@@ -19,6 +19,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
 
 // Schema is the reasoner's Postgres schema.
@@ -27,13 +28,9 @@ const Schema = "reasoner"
 //go:embed migrations/*.sql
 var migrationFiles embed.FS
 
-// Migrations returns the reasoner's own migrations, to apply after the store's base.
-func Migrations() fs.FS {
-	sub, err := fs.Sub(migrationFiles, "migrations")
-	if err != nil {
-		panic(err)
-	}
-	return sub
+// Migrations returns what makes the tables of the schema, with scope_wall() before them.
+func Migrations() []fs.FS {
+	return []fs.FS{store.Wall(), store.Files(migrationFiles)}
 }
 
 // statements is the table: seq numbers the rows in the order they were written.

@@ -102,7 +102,7 @@ type lab struct {
 // newLab opens a service.
 func newLab(t *testing.T) *lab {
 	t.Helper()
-	st, err := store.Open(t.Context(), dbtest.Schema(t, store.Migrations(), Migrations()), scope.Default, Tables...)
+	st, err := store.Open(t.Context(), dbtest.Schema(t, Migrations()...), scope.Default, Tables...)
 	if err != nil {
 		t.Fatal(err)
 	}

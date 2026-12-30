@@ -389,7 +389,7 @@ func (g *API) compare(c *call) (any, error) {
 
 // versionPeople counts the TBox ops after one version up to another by who made them (agents as one).
 func (w *wb) versionPeople(frm, to string) (map[string]int, error) {
-	rows, err := w.regRows(registry.OpLog, expr.Eq("layer", "tbox"), expr.Asc("seq"))
+	rows, err := w.regRows(registry.OpLog, nil, expr.Asc("seq"))
 	if err != nil {
 		return nil, err
 	}

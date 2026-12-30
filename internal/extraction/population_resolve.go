@@ -328,7 +328,7 @@ func (pp *population) retype(e *pent, cls, why string) {
 		if err != nil || n == 0 {
 			return err
 		}
-		_, err = pp.k.Store().Insert(ctx, knowledge.Oplog, store.Row{"layer": "abox", "op": op,
+		_, err = pp.k.Store().Insert(ctx, knowledge.Oplog, store.Row{"op": op,
 			"author_kind": "agent", "author": "population", "version": "", "created_at": store.NowOf(ctx)})
 		return err
 	})

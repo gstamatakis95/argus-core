@@ -4,6 +4,13 @@ What changes from one version to the next. The newest is on top. Until 1.0 a new
 
 ## Next
 
+### The database
+
+- **Fewer tables, and your data stays.** Argus has 150 tables where it had 181. The first start moves a database of v0.3.0 over by itself: documents, facts, reviews, settings, people and the whole history. Make a backup first, because v0.3.0 cannot open the database afterwards. The guide has [what happens](docs/pages/usage.html#update-argus).
+- **A database from before v0.3.0** is refused and not changed. Start v0.3.0 on it once, and then this version.
+- Each part of Argus has one file that shows all of its tables, where there were up to eight. The table `migrations` of each schema says which files ran, and `goose_db_version` is gone.
+- Gone or merged: the tables for versions, long texts and small notes in schemas that never used them, the unused `review.team_members`, `index_state` and `index_name` of search, `states` and `readings` of clusters, the column `layer` of both logs, and five indexes that others covered. If you query the database yourself, look at these.
+
 ### Clusters
 
 - **Clusters of up to a million documents and more.** The limit of 20,000 is gone. Each document is read once, new ones join the groups that are there, and topics stay the same topics while documents come. The guide has [times and memory](docs/pages/clusters.html#many-documents).

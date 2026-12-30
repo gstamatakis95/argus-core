@@ -117,7 +117,7 @@ func newBench(t *testing.T, change ...func(*rules.Options)) (*bench, *[]time.Tim
 	for _, fn := range change {
 		fn(&o)
 	}
-	b.db = dbtest.Schema(t, store.Migrations(), rules.Migrations())
+	b.db = dbtest.Schema(t, rules.Migrations()...)
 	r, err := rules.Open(b.ctx, b.db, scope.Default, o)
 	if err != nil {
 		t.Fatal(err)

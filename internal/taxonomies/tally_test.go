@@ -26,7 +26,7 @@ func filedAtRandom(t *testing.T) (*worker, []store.Row) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := x.Migrate(t.Context(), store.Migrations(), Migrations()); err != nil {
+	if err := x.Migrate(t.Context(), Migrations()...); err != nil {
 		t.Fatal(err)
 	}
 	st, err := store.Open(t.Context(), x, scope.Scope{Tenant: "filed", Namespace: strings.ToLower(t.Name())}, Tables...)

@@ -272,7 +272,7 @@ func (w *wb) elementView(eid string) (map[string]any, error) {
 
 // elementHistory is the TBox log entries about an element, newest first.
 func (w *wb) elementHistory(eid string) ([]map[string]any, error) {
-	rows, err := w.regRows(registry.OpLog, expr.Eq("layer", "tbox"), expr.Desc("seq"))
+	rows, err := w.regRows(registry.OpLog, nil, expr.Desc("seq"))
 	if err != nil {
 		return nil, err
 	}

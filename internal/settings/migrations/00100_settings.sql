@@ -1,7 +1,6 @@
 -- The settings domain's table (schema "settings"): every saved version of a namespace's settings, newest last. The
 -- latest row is the namespace layer. The older rows are its history.
 
--- +goose Up
 CREATE TABLE namespace_settings (
   tenant          text NOT NULL,
   namespace       text NOT NULL,
@@ -13,6 +12,3 @@ CREATE TABLE namespace_settings (
   PRIMARY KEY (tenant, namespace, seq)
 );
 SELECT scope_wall('namespace_settings');
-
--- +goose Down
-DROP TABLE namespace_settings;

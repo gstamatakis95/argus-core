@@ -148,7 +148,7 @@ func (s *Store) Delete(ctx context.Context, t *Table, where expr.Expr) (int, err
 
 // KVGet reads a value of the key-value table, def when it is missing.
 func (s *Store) KVGet(ctx context.Context, key string, def any) (any, error) {
-	rows, err := s.Rows(ctx, KV, Query{Where: expr.Eq("key", key)})
+	rows, err := s.Rows(ctx, s.tables[KV.Name], Query{Where: expr.Eq("key", key)})
 	if err != nil || len(rows) == 0 {
 		return def, err
 	}
@@ -161,13 +161,14 @@ func (s *Store) KVSet(ctx context.Context, key string, value any) error {
 	if err := writable(ctx); err != nil {
 		return err
 	}
+	kv := s.tables[KV.Name]
 	return s.writing(ctx, func(ctx context.Context, tx db.Tx) error {
-		set := func() (int, error) { return s.Update(ctx, KV, expr.Eq("key", key), "", Row{"value": value}) }
+		set := func() (int, error) { return s.Update(ctx, kv, expr.Eq("key", key), "", Row{"value": value}) }
 		if n, err := set(); err != nil || n > 0 {
 			return err
 		}
 		row := Row{"key": key, "value": value}
-		n, err := tx.InsertNew(ctx, KV.Spec(), KV.names(), []Row{row})
+		n, err := tx.InsertNew(ctx, kv.Spec(), kv.names(), []Row{row})
 		if err != nil {
 			return err
 		}
@@ -175,6 +176,9 @@ func (s *Store) KVSet(ctx context.Context, key string, value any) error {
 			_, err = set()
 			return err
 		}
-		return s.record(ctx, tx, KV, []Row{row}, nil, true, "")
+		if !kv.Versioned() {
+			return nil
+		}
+		return s.record(ctx, tx, kv, []Row{row}, nil, true, "")
 	})
 }

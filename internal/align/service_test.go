@@ -34,7 +34,7 @@ type fixture struct {
 // newFixture opens the domain.
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
-	d := dbtest.Schema(t, store.Migrations(), Migrations())
+	d := dbtest.Schema(t, Migrations()...)
 	ctx := context.Background()
 	st, err := store.Open(ctx, d, scope.Default, Tables()...)
 	if err != nil {

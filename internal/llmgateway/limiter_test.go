@@ -19,7 +19,6 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/dbtest"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 	port "github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
 )
@@ -27,7 +26,7 @@ import (
 // scratch is an empty database with the domain's tables.
 func scratch(t *testing.T) db.DB {
 	t.Helper()
-	return dbtest.Schema(t, store.Migrations(), Migrations())
+	return dbtest.Schema(t, Migrations()...)
 }
 
 // fixed makes the limits of an operator.

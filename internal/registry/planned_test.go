@@ -82,7 +82,7 @@ func TestLogWithAClashStaysReadable(t *testing.T) {
 	for i, op := range []Op{{"op": "add_class", "id": "a", "label": "a"},
 		{"op": "rename", "target": "a", "label": "b", "effective": "2026-02-01"},
 		{"op": "add_class", "id": "b", "label": "b"}, {"op": "add_class", "id": "c", "label": "c"}} {
-		rows = append(rows, store.Row{"layer": "tbox", "op": op, "author_kind": "agent",
+		rows = append(rows, store.Row{"op": op, "author_kind": "agent",
 			"version": fmt.Sprintf("0.%d.0", i+1)})
 	}
 	if err := s.St.InsertMany(ctx, OpLog, rows); err != nil {

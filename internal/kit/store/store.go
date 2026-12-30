@@ -45,11 +45,11 @@ type shared struct {
 	kept  map[string]any
 }
 
-// Open makes a store over a domain's database for one scope. The tables are the domain's own, besides the
-// store's versions, blobs and kv.
+// Open makes a store over a domain's database for one scope. The tables are the domain's own, the same ones that its
+// Migrations got. The store adds kv, and versions and blobs where these tables need them.
 func Open(ctx context.Context, d db.DB, s scope.Scope, tables ...*Table) (*Store, error) {
 	st := &Store{db: d, scope: s, tables: map[string]*Table{}, shared: &shared{snaps: newSnapCache(8)}}
-	for _, t := range append(tables, Versions, Blobs, KV) {
+	for _, t := range append(base(tables), tables...) {
 		st.tables[t.Name] = t
 	}
 	return st, st.loadClock(ctx)
@@ -74,6 +74,11 @@ func (s *Store) DB() db.DB {
 // Table returns a table by name.
 func (s *Store) Table(name string) *Table {
 	return s.tables[name]
+}
+
+// Logs tells whether the store has a version log, which it has when one of its tables keeps versions.
+func (s *Store) Logs() bool {
+	return s.tables[Versions.Name] != nil
 }
 
 // Shared returns what is kept under a name by every store made from the same Open, making it the first time.

@@ -10,7 +10,6 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs/jobstest"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/blob"
 )
 
@@ -26,7 +25,7 @@ type env struct {
 func open(t *testing.T) *env {
 	t.Helper()
 	ctx := context.Background()
-	d := dbtest.Schema(t, store.Migrations(), Migrations())
+	d := dbtest.Schema(t, Migrations()...)
 	q := jobstest.Store(t)
 	b, err := blob.NewFile(t.TempDir())
 	if err != nil {

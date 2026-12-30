@@ -1,7 +1,7 @@
--- The review schema: review items, rules and review tags (Python's store.py), the team's tables (team.py) and
--- the learner's log (active.py). Table and column names are the Python ones.
+-- Review (schema "review"): what waits for a person (review_items), what people taught the agents (rules), the state of
+-- each thing a person tagged (review_tags), the work of the team (team_*), what the learner believed before each
+-- verdict (learn_*), and what agents suggest and change.
 
--- +goose Up
 CREATE TABLE review_items (
   tenant     text NOT NULL,
   namespace  text NOT NULL,
@@ -14,8 +14,8 @@ CREATE TABLE review_items (
   confidence double precision,
   reason     text,
   decided_by text,
-  created_at text,
-  decided_at text,
+  created_at timestamptz,
+  decided_at timestamptz,
   PRIMARY KEY (tenant, namespace, id)
 );
 CREATE INDEX review_items_kind ON review_items (tenant, namespace, kind);
@@ -32,7 +32,7 @@ CREATE TABLE rules (
   active     boolean DEFAULT true,
   created_by text,
   source     text,
-  created_at text,
+  created_at timestamptz,
   PRIMARY KEY (tenant, namespace, id)
 );
 CREATE INDEX rules_kind ON rules (tenant, namespace, kind);
@@ -45,27 +45,11 @@ CREATE TABLE review_tags (
   target_kind text,
   tag         text,
   "by"        text,
-  at          text,
+  at          timestamptz,
   PRIMARY KEY (tenant, namespace, target_id)
 );
 CREATE INDEX review_tags_tag ON review_tags (tenant, namespace, tag);
 SELECT scope_wall('review_tags');
-
-CREATE TABLE team_members (
-  tenant     text NOT NULL,
-  namespace  text NOT NULL,
-  id         text NOT NULL,
-  name       text,
-  email      text,
-  role       text,
-  token_hash text,
-  active     boolean DEFAULT true,
-  last_seen  text,
-  last_route text,
-  created_at text,
-  PRIMARY KEY (tenant, namespace, id)
-);
-SELECT scope_wall('team_members');
 
 CREATE TABLE team_comments (
   tenant      text NOT NULL,
@@ -79,7 +63,7 @@ CREATE TABLE team_comments (
   mentions    jsonb,
   resolved    boolean DEFAULT false,
   resolved_by text,
-  created_at  text,
+  created_at  timestamptz,
   PRIMARY KEY (tenant, namespace, id)
 );
 CREATE INDEX team_comments_target_id ON team_comments (tenant, namespace, target_id);
@@ -96,8 +80,8 @@ CREATE TABLE team_assignments (
   assigned_by text,
   note        text,
   status      text,
-  created_at  text,
-  done_at     text,
+  created_at  timestamptz,
+  done_at     timestamptz,
   PRIMARY KEY (tenant, namespace, id)
 );
 CREATE INDEX team_assignments_target_id ON team_assignments (tenant, namespace, target_id);
@@ -111,7 +95,7 @@ CREATE TABLE team_owners (
   target_id text NOT NULL,
   owner     text,
   set_by    text,
-  at        text,
+  at        timestamptz,
   PRIMARY KEY (tenant, namespace, target_id)
 );
 CREATE INDEX team_owners_owner ON team_owners (tenant, namespace, owner);
@@ -127,7 +111,7 @@ CREATE TABLE team_notifications (
   link       text,
   actor      text,
   read       boolean DEFAULT false,
-  created_at text,
+  created_at timestamptz,
   PRIMARY KEY (tenant, namespace, id)
 );
 CREATE INDEX team_notifications_member ON team_notifications (tenant, namespace, member);
@@ -148,8 +132,8 @@ CREATE TABLE team_proposals (
   decided_by    text,
   decision_note text,
   votes         jsonb,
-  created_at    text,
-  decided_at    text,
+  created_at    timestamptz,
+  decided_at    timestamptz,
   PRIMARY KEY (tenant, namespace, id)
 );
 CREATE INDEX team_proposals_status ON team_proposals (tenant, namespace, status);
@@ -164,7 +148,7 @@ CREATE TABLE team_events (
   text       text,
   link       text,
   target_id  text,
-  created_at text,
+  created_at timestamptz,
   PRIMARY KEY (tenant, namespace, id)
 );
 CREATE INDEX team_events_kind ON team_events (tenant, namespace, kind);
@@ -183,8 +167,8 @@ CREATE TABLE learn_events (
   property_id text,
   reviewer    text,
   audit       boolean,
-  decided_at  text,
-  created_at  text,
+  decided_at  timestamptz,
+  created_at  timestamptz,
   PRIMARY KEY (tenant, namespace, id)
 );
 CREATE INDEX learn_events_fact_id ON learn_events (tenant, namespace, fact_id);
@@ -195,21 +179,76 @@ CREATE TABLE learn_state (
   namespace  text NOT NULL,
   key        text NOT NULL,
   value      jsonb,
-  created_at text,
+  created_at timestamptz,
   PRIMARY KEY (tenant, namespace, key)
 );
 SELECT scope_wall('learn_state');
 
--- +goose Down
-DROP TABLE learn_state;
-DROP TABLE learn_events;
-DROP TABLE team_events;
-DROP TABLE team_proposals;
-DROP TABLE team_notifications;
-DROP TABLE team_owners;
-DROP TABLE team_assignments;
-DROP TABLE team_comments;
-DROP TABLE team_members;
-DROP TABLE review_tags;
-DROP TABLE rules;
-DROP TABLE review_items;
+-- The saved views of the workbench: the filters of a list under a name, for one person or shared with the team.
+CREATE TABLE team_views (
+  tenant     text NOT NULL,
+  namespace  text NOT NULL,
+  id         text NOT NULL,
+  name       text,
+  "view"     text,
+  query      jsonb,
+  owner      text,
+  shared     boolean DEFAULT false,
+  created_at timestamptz,
+  PRIMARY KEY (tenant, namespace, id)
+);
+SELECT scope_wall('team_views');
+
+-- What agents suggest over the agent tools: a fact to add, or a fact or answer that is wrong. A suggestion stays here,
+-- apart from the facts, until a person accepts or rejects it.
+CREATE TABLE fact_suggestions (
+  tenant     text NOT NULL,
+  namespace  text NOT NULL,
+  id         text NOT NULL,
+  kind       text,
+  status     text,
+  agent      text,
+  why        text,
+  payload    jsonb,
+  fact_id    text,
+  result_id  text,
+  signature  text,
+  times      bigint DEFAULT 1,
+  decided_by text,
+  note       text,
+  created_at timestamptz,
+  decided_at timestamptz,
+  PRIMARY KEY (tenant, namespace, id)
+);
+CREATE INDEX fact_suggestions_status ON fact_suggestions (tenant, namespace, status);
+CREATE INDEX fact_suggestions_signature ON fact_suggestions (tenant, namespace, signature);
+SELECT scope_wall('fact_suggestions');
+
+-- What agents changed over MCP, so that each change can be shown and taken back: the things it touched, with the
+-- versions that were open before and the ones it wrote.
+CREATE TABLE agent_changes (
+  tenant     text NOT NULL,
+  namespace  text NOT NULL,
+  id         text NOT NULL,
+  operation  text,
+  actor      text,
+  things     jsonb,
+  summary    jsonb,
+  undone_by  text,
+  undone_at  timestamptz,
+  created_at timestamptz,
+  PRIMARY KEY (tenant, namespace, id)
+);
+CREATE INDEX agent_changes_created ON agent_changes (tenant, namespace, created_at);
+SELECT scope_wall('agent_changes');
+
+-- When and where each member of the team was last seen. Who is on the team is known to the access domain.
+CREATE TABLE team_presence (
+  tenant    text NOT NULL,
+  namespace text NOT NULL,
+  name      text NOT NULL,
+  at        timestamptz,
+  route     text,
+  PRIMARY KEY (tenant, namespace, name)
+);
+SELECT scope_wall('team_presence');

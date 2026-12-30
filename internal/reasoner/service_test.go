@@ -21,7 +21,6 @@ import (
 	registryv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/registry/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/registry/v1/registryv1connect"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/dbtest"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/reasoner/engine"
 )
 
@@ -98,7 +97,7 @@ func (garage) Neighbours(context.Context, *connect.Request[knowledgev1.Neighbour
 // newService opens a fresh schema.
 func newService(t *testing.T) *Service {
 	t.Helper()
-	return &Service{Store: &Store{DB: dbtest.Schema(t, store.Migrations(), Migrations())}, Registry: cars{},
+	return &Service{Store: &Store{DB: dbtest.Schema(t, Migrations()...)}, Registry: cars{},
 		Knowledge: garage{}}
 }
 

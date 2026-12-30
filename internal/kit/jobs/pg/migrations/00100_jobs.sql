@@ -1,10 +1,9 @@
--- The job queue, in its own schema (argus_ops). Change it only by a new numbered migration. Bytes never sit in a job, blob_key names
--- them in blob storage (S3 on the platform, a folder locally). A job is waiting (its blob is not uploaded yet),
--- ready, running under a lease, done, or dead after its last attempt. claim_jobs() is the one way to take work:
--- claims are serialised by an advisory lock, oldest first, at most one job per tenant per claim and never more
--- than a cap running per tenant, so one busy tenant cannot starve the rest.
+-- The job queue, in its own schema (argus_ops). Bytes never sit in a job, blob_key names them in blob storage (S3 on
+-- the platform, a folder locally). A job is waiting (its blob is not uploaded yet), ready, running under a lease, done,
+-- or dead after its last attempt. claim_jobs() is the one way to take work: claims are serialised by an advisory lock,
+-- oldest first, at most one job per tenant per claim and never more than a cap running per tenant, so one busy tenant
+-- cannot starve the rest.
 
--- +goose Up
 CREATE TABLE jobs (
   id           bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   tenant       text NOT NULL,
@@ -28,6 +27,7 @@ CREATE TABLE jobs (
 );
 CREATE UNIQUE INDEX jobs_dedupe ON jobs (tenant, namespace, kind, dedupe_key) WHERE dedupe_key IS NOT NULL;
 CREATE INDEX jobs_ready ON jobs (kind, run_after, id) WHERE state = 'ready';
+CREATE INDEX jobs_first ON jobs (tenant, priority DESC, run_after, id) WHERE state = 'ready';
 CREATE INDEX jobs_running ON jobs (tenant, kind) WHERE state = 'running';
 CREATE INDEX jobs_scope ON jobs (tenant, namespace, state);
 ALTER TABLE jobs ENABLE ROW LEVEL SECURITY;
@@ -35,7 +35,8 @@ CREATE POLICY scope_wall ON jobs
   USING (tenant = current_setting('argus.tenant', true) AND namespace = current_setting('argus.namespace', true))
   WITH CHECK (tenant = current_setting('argus.tenant', true) AND namespace = current_setting('argus.namespace', true));
 
--- +goose StatementBegin
+-- It goes from tenant to tenant along jobs_first and reads only the first job of each, so a backlog does not slow it
+-- down.
 CREATE FUNCTION claim_jobs(kinds text[], worker text, n integer, running_cap integer, lease interval)
 RETURNS SETOF jobs LANGUAGE plpgsql SECURITY DEFINER SET search_path FROM CURRENT AS $$
 BEGIN
@@ -45,27 +46,28 @@ BEGIN
          last_error = coalesce(last_error, 'lease expired'), leased_by = NULL, lease_until = NULL, updated_at = now()
    WHERE state = 'running' AND lease_until < now() AND kind = ANY (kinds);
   RETURN QUERY
-  WITH busy AS (
-    SELECT tenant, count(*) AS running FROM jobs WHERE state = 'running' AND kind = ANY (kinds) GROUP BY tenant
-  ), firsts AS (
-    SELECT DISTINCT ON (j.tenant) j.id, j.priority, j.run_after
-      FROM jobs j LEFT JOIN busy b USING (tenant)
-     WHERE j.state = 'ready' AND j.kind = ANY (kinds) AND j.run_after <= now()
-       AND coalesce(b.running, 0) < running_cap
-     ORDER BY j.tenant, j.priority DESC, j.run_after, j.id
+  WITH RECURSIVE tenants AS (
+    (SELECT j.tenant FROM jobs j WHERE j.state = 'ready' ORDER BY j.tenant LIMIT 1)
+    UNION ALL
+    SELECT (SELECT j.tenant FROM jobs j WHERE j.state = 'ready' AND j.tenant > t.tenant ORDER BY j.tenant LIMIT 1)
+      FROM tenants t WHERE t.tenant IS NOT NULL
+  ), busy AS (
+    SELECT j.tenant, count(*) AS running FROM jobs j WHERE j.state = 'running' AND j.kind = ANY (kinds)
+     GROUP BY j.tenant
   ), picked AS (
-    SELECT j.id FROM jobs j JOIN (SELECT id FROM firsts ORDER BY priority DESC, run_after, id LIMIT n) f USING (id)
-     WHERE j.state = 'ready'
-     FOR UPDATE OF j SKIP LOCKED
+    SELECT f.id FROM tenants t LEFT JOIN busy b USING (tenant) CROSS JOIN LATERAL (
+      SELECT j.id, j.priority, j.run_after FROM jobs j
+       WHERE j.tenant = t.tenant AND j.state = 'ready' AND j.kind = ANY (kinds) AND j.run_after <= now()
+       ORDER BY j.priority DESC, j.run_after, j.id LIMIT 1) f
+     WHERE coalesce(b.running, 0) < running_cap
+     ORDER BY f.priority DESC, f.run_after, f.id LIMIT n
   )
   UPDATE jobs j SET state = 'running', attempts = j.attempts + 1, leased_by = worker, lease_until = now() + lease,
          updated_at = now()
-    FROM picked p WHERE j.id = p.id
+    FROM picked p WHERE j.id = p.id AND j.state = 'ready'
   RETURNING j.*;
 END $$;
--- +goose StatementEnd
 
--- +goose StatementBegin
 CREATE FUNCTION finish_job(job bigint, worker text, outcome text, err text, res jsonb, retry_in interval)
 RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path FROM CURRENT AS $$
 DECLARE new_state text;
@@ -81,18 +83,14 @@ BEGIN
   RETURNING state INTO new_state;
   RETURN new_state;
 END $$;
--- +goose StatementEnd
 
--- +goose StatementBegin
 CREATE FUNCTION extend_lease(job bigint, worker text, lease interval)
 RETURNS boolean LANGUAGE sql SECURITY DEFINER SET search_path FROM CURRENT AS $$
   UPDATE jobs SET lease_until = now() + lease, updated_at = now()
    WHERE id = job AND leased_by = worker AND state = 'running'
   RETURNING true;
 $$;
--- +goose StatementEnd
 
--- +goose StatementBegin
 CREATE FUNCTION reap_jobs(waiting_ttl interval, keep_done interval) RETURNS integer
 LANGUAGE plpgsql SECURITY DEFINER SET search_path FROM CURRENT AS $$
 DECLARE touched integer; more integer;
@@ -110,11 +108,3 @@ BEGIN
   GET DIAGNOSTICS more = ROW_COUNT;
   RETURN touched + more;
 END $$;
--- +goose StatementEnd
-
--- +goose Down
-DROP FUNCTION reap_jobs(interval, interval);
-DROP FUNCTION extend_lease(bigint, text, interval);
-DROP FUNCTION finish_job(bigint, text, text, text, jsonb, interval);
-DROP FUNCTION claim_jobs(text[], text, integer, integer, interval);
-DROP TABLE jobs;

@@ -17,7 +17,6 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
 	jobspg "github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs/pg"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/livedocs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/llmgateway"
@@ -37,29 +36,27 @@ type schema struct {
 	fs   []fs.FS
 }
 
-// schemas lists every schema but that of the access domain, whose store migrates itself. A domain's own migrations come
-// after the store's base.
+// schemas lists every schema but that of the access domain, whose store migrates itself.
 func schemas() []schema {
-	base := store.Migrations()
 	return []schema{
 		{jobs.Schema, []fs.FS{jobspg.Migrations()}},
 		{settings.Schema, settings.Migrations()},
-		{registry.Schema, []fs.FS{base, registry.Migrations()}},
-		{"ingest", []fs.FS{base, ingest.Migrations()}},
-		{"knowledge", []fs.FS{base, knowledge.Migrations()}},
-		{"extraction", []fs.FS{base, extraction.Migrations()}},
-		{llmgateway.Schema, []fs.FS{base, llmgateway.Migrations()}},
-		{review.DBSchema, []fs.FS{base, review.Migrations()}},
-		{search.DBSchema, []fs.FS{base, search.Migrations()}},
-		{alerts.Schema, []fs.FS{base, alerts.Migrations()}},
-		{align.Schema, []fs.FS{base, align.Migrations()}},
-		{reasoner.Schema, []fs.FS{base, reasoner.Migrations()}},
-		{rules.Schema, []fs.FS{base, rules.Migrations()}},
-		{answertests.Schema, []fs.FS{base, answertests.Migrations()}},
-		{livedocs.Schema, []fs.FS{base, livedocs.Migrations()}},
-		{clusters.Schema, []fs.FS{base, clusters.Migrations()}},
-		{records.Schema, []fs.FS{base, records.Migrations()}},
-		{taxonomies.Schema, []fs.FS{base, taxonomies.Migrations()}},
+		{registry.Schema, registry.Migrations()},
+		{"ingest", ingest.Migrations()},
+		{"knowledge", knowledge.Migrations()},
+		{"extraction", extraction.Migrations()},
+		{llmgateway.Schema, llmgateway.Migrations()},
+		{review.DBSchema, review.Migrations()},
+		{search.DBSchema, search.Migrations()},
+		{alerts.Schema, alerts.Migrations()},
+		{align.Schema, align.Migrations()},
+		{reasoner.Schema, reasoner.Migrations()},
+		{rules.Schema, rules.Migrations()},
+		{answertests.Schema, answertests.Migrations()},
+		{livedocs.Schema, livedocs.Migrations()},
+		{clusters.Schema, clusters.Migrations()},
+		{records.Schema, records.Migrations()},
+		{taxonomies.Schema, taxonomies.Migrations()},
 	}
 }
 

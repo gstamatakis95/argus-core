@@ -102,14 +102,17 @@ func (s *Store) loadClock(ctx context.Context) error {
 func (s *Store) newest(ctx context.Context) (string, error) {
 	out := ""
 	err := s.tx(ctx, func(ctx context.Context, tx db.Tx) (err error) {
-		out, err = newestIn(ctx, tx)
+		out, err = s.newestIn(ctx, tx)
 		return err
 	})
 	return out, err
 }
 
 // newestIn is newest inside a transaction. Both columns are indexed, so it reads two index entries.
-func newestIn(ctx context.Context, tx db.Tx) (string, error) {
+func (s *Store) newestIn(ctx context.Context, tx db.Tx) (string, error) {
+	if !s.Logs() {
+		return "", nil
+	}
 	got, err := tx.Aggregate(ctx, Versions.Spec(), nil, nil, Agg{Fn: "max", Col: "tx_from"},
 		Agg{Fn: "max", Col: "tx_to"})
 	if err != nil {
@@ -266,7 +269,7 @@ func (s *Store) tick(ctx context.Context, tx db.Tx, kind string, ids []string) (
 func (s *Store) fresh(ctx context.Context, tx db.Tx) (string, error) {
 	floor := int64(0)
 	if s.db.Engine() != memory {
-		newest, err := newestIn(ctx, tx)
+		newest, err := s.newestIn(ctx, tx)
 		if err != nil {
 			return "", err
 		}
@@ -282,7 +285,7 @@ func (s *Store) passed(ctx context.Context, tx db.Tx, at, kind string, ids []str
 		if s.clock().last() <= microsOf(at) {
 			return false, nil
 		}
-	} else if newest, err := newestIn(ctx, tx); err != nil || newest <= at {
+	} else if newest, err := s.newestIn(ctx, tx); err != nil || newest <= at {
 		return false, err
 	}
 	for start := 0; start < len(ids); start += 400 {

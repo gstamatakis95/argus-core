@@ -160,13 +160,13 @@ func (d *Domains) openAll(ctx context.Context, o Options) error {
 	return nil
 }
 
-// migrated opens a schema and applies the store's base migrations and the domain's own.
-func (d *Domains) migrated(ctx context.Context, url, schema string, own fs.FS) (db.DB, error) {
+// migrated opens a schema and applies its migrations.
+func (d *Domains) migrated(ctx context.Context, url, schema string, own []fs.FS) (db.DB, error) {
 	x, err := d.open(ctx, url, schema)
 	if err != nil {
 		return nil, err
 	}
-	if err := x.Migrate(ctx, store.Migrations(), own); err != nil {
+	if err := x.Migrate(ctx, own...); err != nil {
 		return nil, err
 	}
 	return x, nil

@@ -366,7 +366,7 @@ func (w *wb) entityHistory(id string, facts []store.Row) ([]map[string]any, erro
 	for _, a := range facts {
 		ids[store.Str(a, "id")] = true
 	}
-	rows, err := w.rows(knowledge.Oplog, expr.Eq("layer", "abox"), expr.Desc("seq"))
+	rows, err := w.rows(knowledge.Oplog, nil, expr.Desc("seq"))
 	if err != nil {
 		return nil, err
 	}
@@ -532,7 +532,7 @@ func equalStrings(a, b []string) bool {
 
 // logABox appends a person's op to the ABox log.
 func (w *wb) logABox(ctx context.Context, op map[string]any, author string) error {
-	_, err := w.k.Store().Insert(ctx, knowledge.Oplog, store.Row{"layer": "abox", "op": op,
+	_, err := w.k.Store().Insert(ctx, knowledge.Oplog, store.Row{"op": op,
 		"author_kind": access.Hand(ctx), "author": author, "version": "", "created_at": store.NowOf(ctx)})
 	return err
 }

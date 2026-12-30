@@ -29,19 +29,15 @@ const Schema = "registry"
 //go:embed migrations/*.sql
 var migrationFiles embed.FS
 
-// Migrations returns the registry's own migrations (apply after store.Migrations).
-func Migrations() fs.FS {
-	sub, err := fs.Sub(migrationFiles, "migrations")
-	if err != nil {
-		panic(err)
-	}
-	return sub
+// Migrations returns what makes the tables of the schema.
+func Migrations() []fs.FS {
+	return store.Migrations(migrationFiles, Tables()...)
 }
 
 // Tables of the registry.
 var (
 	OpLog = &store.Table{Name: "oplog", Key: "seq", Serial: true, Unversioned: true, Columns: store.Cols(
-		"seq", store.Integer, "layer", store.Text, "changeset_id", store.Text, "op", store.JSON, "inverse", store.JSON,
+		"seq", store.Integer, "changeset_id", store.Text, "op", store.JSON, "inverse", store.JSON,
 		"author_kind", store.Text, "author", store.Text, "version", store.Text, "created_at", store.Stamp)}
 	ChangeSets = &store.Table{Name: "change_sets", Columns: store.Cols(
 		"id", store.Text, "status", store.Text, "kind", store.Text, "author", store.Text, "base_version", store.Text,
@@ -78,7 +74,7 @@ func Tables() []*store.Table {
 
 // tboxLog reads the TBox op log in order.
 func (s *Store) tboxLog(ctx context.Context, where expr.Expr) ([]store.Row, error) {
-	return s.St.Rows(ctx, OpLog, store.Query{Where: expr.And(expr.Eq("layer", "tbox"), where),
+	return s.St.Rows(ctx, OpLog, store.Query{Where: where,
 		Order: []expr.Order{expr.Asc("seq")}})
 }
 
@@ -172,7 +168,7 @@ func retireAt(o *Ontology, at string) {
 
 // MaxSeq is the newest sequence number of the TBox log.
 func (s *Store) MaxSeq(ctx context.Context) (int64, error) {
-	got, err := s.St.Aggregate(ctx, OpLog, expr.Eq("layer", "tbox"), store.Agg{Fn: "max", Col: "seq"})
+	got, err := s.St.Aggregate(ctx, OpLog, nil, store.Agg{Fn: "max", Col: "seq"})
 	if err != nil || len(got) == 0 {
 		return 0, err
 	}
@@ -189,7 +185,7 @@ type VersionInfo struct {
 
 // Versions lists every version in order.
 func (s *Store) Versions(ctx context.Context) ([]VersionInfo, error) {
-	log, err := s.St.Rows(ctx, OpLog, store.Query{Where: expr.Eq("layer", "tbox"), Order: []expr.Order{expr.Asc("seq")},
+	log, err := s.St.Rows(ctx, OpLog, store.Query{Order: []expr.Order{expr.Asc("seq")},
 		Cols: []string{"seq", "version", "changeset_id", "created_at"}})
 	if err != nil {
 		return nil, err
@@ -357,7 +353,7 @@ func (r *applyRun) one(i int, op Op, kind, changesetID, author string) error {
 		r.steps = append(r.steps, step{before: r.before, after: r.o.Copy(), effective: eff})
 		r.before = r.o.Copy()
 	}
-	r.rows = append(r.rows, store.Row{"layer": "tbox", "changeset_id": nullable(changesetID), "op": op,
+	r.rows = append(r.rows, store.Row{"changeset_id": nullable(changesetID), "op": op,
 		"inverse": inv, "author_kind": kind, "author": author})
 	return nil
 }

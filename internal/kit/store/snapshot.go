@@ -85,7 +85,7 @@ func (s *Store) logState(ctx context.Context, moving bool) (logState, error) {
 		if out.redacted, err = s.Redacted(ctx); err != nil || !moving {
 			return err
 		}
-		if out.newest, err = newestIn(ctx, tx); err != nil || out.newest == "" {
+		if out.newest, err = s.newestIn(ctx, tx); err != nil || out.newest == "" {
 			return err
 		}
 		low := bitemporal.Micros(time.UnixMicro(microsOf(out.newest)).Add(-inFlight))

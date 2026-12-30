@@ -38,7 +38,7 @@ func newLab(t *testing.T, can documents.Capabilities) *lab {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := x.Migrate(t.Context(), store.Migrations(), Migrations()); err != nil {
+	if err := x.Migrate(t.Context(), Migrations()...); err != nil {
 		t.Fatal(err)
 	}
 	space := strings.NewReplacer("/", "-", "_", "-").Replace(strings.ToLower(t.Name()))

@@ -564,8 +564,7 @@ func (a *arm) moved(before, after *registry.Ontology, entsBefore map[string]stri
 	for _, x := range rejected {
 		reasserted += metrics.Int(live[factKey(x)])
 	}
-	log, err := w.Reg.St.Rows(w.Ctx, registry.OpLog, store.Query{Where: expr.Eq("layer", "tbox"),
-		Order: []expr.Order{expr.Asc("seq")}})
+	log, err := w.Reg.St.Rows(w.Ctx, registry.OpLog, store.Query{Order: []expr.Order{expr.Asc("seq")}})
 	if err != nil {
 		return nil, err
 	}

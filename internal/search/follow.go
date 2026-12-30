@@ -4,7 +4,7 @@
 // way have ended (store.Patience), so a slow transaction is never missed. When one takes too long the cursor stays and
 // the index is behind until a later refresh. The schema carries a stamp, and a new stamp rebuilds the kinds that name
 // its elements. Passages are the document store's to follow. The state is kept per scope: in memory, in the search
-// schema's index_state table when a database is given, and beside the documents when the index is shared by processes
+// schema's kv table when a database is given, and beside the documents when the index is shared by processes
 // (ports/search.Keeper), which then take turns through a database lock.
 
 package search
@@ -26,10 +26,6 @@ import (
 
 // logPage is how many versions are read from the log at a time.
 const logPage = 2000
-
-// indexState is the table of cursors, one row per scope.
-var indexState = &db.Table{Name: "index_state", Unique: [][]string{{"tenant", "namespace"}}, Columns: []db.Column{
-	{Name: "cursor"}, {Name: "built_at", Type: db.Stamp}, {Name: "engine"}}}
 
 // follower keeps an index current with the version log.
 type follower struct {
@@ -433,11 +429,12 @@ func (f *follower) save(ctx context.Context, s scope.Scope, st *followState) err
 		return nil
 	}
 	return f.DB.InTx(ctx, s, func(ctx context.Context, tx db.Tx) error {
-		row := db.Row{"cursor": st.Cursor, "built_at": st.BuiltAt, "engine": f.Index.Name()}
-		if n, err := tx.InsertNew(ctx, indexState, indexState.Names(), []db.Row{row}); err != nil || n == 1 {
+		at := map[string]any{"cursor": st.Cursor, "built_at": st.BuiltAt, "engine": f.Index.Name()}
+		row := db.Row{"key": stateKey, "value": at}
+		if n, err := tx.InsertNew(ctx, kv, kv.Names(), []db.Row{row}); err != nil || n == 1 {
 			return err
 		}
-		_, err := tx.Set(ctx, indexState, nil, row)
+		_, err := tx.Set(ctx, kv, expr.Eq("key", stateKey), db.Row{"value": at})
 		return err
 	})
 }

@@ -23,7 +23,7 @@ import (
 // openKnowledge makes a knowledge domain over a fresh schema that reads the registry's ontology.
 func openKnowledge(t *testing.T, reg *registry.Store, review knowledge.Review) *knowledge.Knowledge {
 	t.Helper()
-	d := dbtest.Schema(t, store.Migrations(), knowledge.Migrations())
+	d := dbtest.Schema(t, knowledge.Migrations()...)
 	modes := knowledge.Modes{Resolution: "off", Contradiction: "off", Summaries: "off"}
 	opts := knowledge.Options{Registry: ontoview.Source{Reg: reg}, Review: review, Modes: &modes}
 	k, err := knowledge.Open(context.Background(), d, scope.Default, opts)

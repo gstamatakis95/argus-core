@@ -58,7 +58,7 @@ func TestChangesWaitForLowerNumbers(t *testing.T) {
 		t.Skip("writers take turns in memory")
 	}
 	entry := func(ctx context.Context, op string) error {
-		_, err := st.Insert(ctx, Oplog, store.Row{"layer": "abox", "op": map[string]any{"op": op},
+		_, err := st.Insert(ctx, Oplog, store.Row{"op": map[string]any{"op": op},
 			"author_kind": "human", "author": "ana"})
 		return err
 	}

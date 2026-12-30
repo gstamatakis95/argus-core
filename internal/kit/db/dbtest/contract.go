@@ -32,7 +32,6 @@ var shared = &db.Table{Name: "shared", Global: true, Columns: []db.Column{{Name:
 
 // Migrations create the contract's tables, for adapters that need them.
 var Migrations = fstest.MapFS{"00001_contract.sql": {Data: []byte(`
--- +goose Up
 CREATE TABLE things (tenant text NOT NULL, namespace text NOT NULL, id text NOT NULL, name text, n bigint,
   x double precision, ok boolean, meta jsonb, at timestamptz, seen timestamptz,
   since timestamptz, PRIMARY KEY (tenant, namespace, id),
@@ -40,10 +39,6 @@ CREATE TABLE things (tenant text NOT NULL, namespace text NOT NULL, id text NOT 
 CREATE TABLE counted (tenant text NOT NULL, namespace text NOT NULL, seq bigserial, what text,
   PRIMARY KEY (tenant, namespace, seq));
 CREATE TABLE shared (tenant text NOT NULL, namespace text NOT NULL, seen text, PRIMARY KEY (tenant, namespace));
--- +goose Down
-DROP TABLE shared;
-DROP TABLE counted;
-DROP TABLE things;
 `)}}
 
 var (

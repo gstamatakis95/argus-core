@@ -26,7 +26,6 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/dbtest"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/llmgateway/anthropic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/llmgateway/hash"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/llmgateway/httpjson"
@@ -332,7 +331,7 @@ func TestProviderServerPlugin(t *testing.T) {
 
 // TestDBLedger keeps spend in Postgres per scope and run.
 func TestDBLedger(t *testing.T) {
-	d := dbtest.Schema(t, store.Migrations(), Migrations())
+	d := dbtest.Schema(t, Migrations()...)
 	l := dbLedger{DB: d}
 	a := scope.With(context.Background(), scope.Scope{Tenant: "acme", Namespace: "default"})
 	b := scope.With(context.Background(), scope.Scope{Tenant: "globex", Namespace: "default"})
@@ -368,7 +367,7 @@ func TestDBLedger(t *testing.T) {
 // and that the report for the scope still counts everything.
 func TestCallsWithoutARunHaveTheirOwnCap(t *testing.T) {
 	ledgers := map[string]Ledger{"memory": &memoryLedger{},
-		"database": dbLedger{DB: dbtest.Schema(t, store.Migrations(), Migrations())}}
+		"database": dbLedger{DB: dbtest.Schema(t, Migrations()...)}}
 	for name, ledger := range ledgers {
 		up := &upstream{answer: claudeAnswer}
 		s := port.New(nil)
@@ -429,7 +428,7 @@ var toEcho = config.Models{Routes: map[string][]string{"generate": {"echo"}}}
 
 // TestAPaidAnswerOutlivesTheLedger returns the answer when its cost cannot be written down.
 func TestAPaidAnswerOutlivesTheLedger(t *testing.T) {
-	noSpend := brokenDB{dbtest.Schema(t, store.Migrations(), Migrations()), spend}
+	noSpend := brokenDB{dbtest.Schema(t, Migrations()...), spend}
 	d, err := Build(context.Background(), Options{DB: noSpend, Models: toEcho})
 	if err != nil {
 		t.Fatal(err)
@@ -442,7 +441,7 @@ func TestAPaidAnswerOutlivesTheLedger(t *testing.T) {
 	mem := &telemetry.Memory{}
 	telemetry.Use(mem)
 	defer telemetry.Use(telemetry.Null{})
-	l := &softLedger{Ledger: dbLedger{DB: brokenDB{dbtest.Schema(t, store.Migrations(), Migrations()), spend}}}
+	l := &softLedger{Ledger: dbLedger{DB: brokenDB{dbtest.Schema(t, Migrations()...), spend}}}
 	if err := l.Add(context.Background(), &port.Call{}); err != nil || l.failed.Load() != 1 {
 		t.Fatalf("%v, %d failures counted", err, l.failed.Load())
 	}
@@ -455,7 +454,7 @@ func TestAPaidAnswerOutlivesTheLedger(t *testing.T) {
 func TestACallerThatLeftIsStillCharged(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	raw := dbLedger{DB: dbtest.Schema(t, store.Migrations(), Migrations())}
+	raw := dbLedger{DB: dbtest.Schema(t, Migrations()...)}
 	call := &port.Call{Context: &gatewayv1.CallContext{RunId: "r"}, Usage: &gatewayv1.Usage{CostUsd: 2}}
 	mem := &telemetry.Memory{}
 	telemetry.Use(mem)
@@ -561,7 +560,7 @@ func TestTheCapWithoutARunIsMonthly(t *testing.T) {
 		t.Fatalf("the month starts at %v", got)
 	}
 	ctx, old := context.Background(), capStart("", time.Now()).Add(-time.Second)
-	memory, database := &memoryLedger{}, dbLedger{DB: dbtest.Schema(t, store.Migrations(), Migrations())}
+	memory, database := &memoryLedger{}, dbLedger{DB: dbtest.Schema(t, Migrations()...)}
 	for _, run := range []string{"", "r"} {
 		memory.entries = append(memory.entries, entry{at: old, scope: scope.Default, run: run, cost: 4})
 		err := database.DB.InTx(ctx, scope.Default, func(ctx context.Context, tx db.Tx) error {

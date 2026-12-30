@@ -20,6 +20,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	port "github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
@@ -30,13 +31,9 @@ const Schema = "llm"
 //go:embed migrations/*.sql
 var migrationFiles embed.FS
 
-// Migrations returns the domain's SQL migrations, apply store.Migrations() with them, for scope_wall.
-func Migrations() fs.FS {
-	sub, err := fs.Sub(migrationFiles, "migrations")
-	if err != nil {
-		panic(err)
-	}
-	return sub
+// Migrations returns what makes the tables of the schema, with scope_wall() before them.
+func Migrations() []fs.FS {
+	return []fs.FS{store.Wall(), store.Files(migrationFiles)}
 }
 
 // Ledger is a spend ledger that can also report spend.

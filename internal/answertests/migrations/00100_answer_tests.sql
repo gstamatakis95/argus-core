@@ -2,7 +2,6 @@
 -- run. All of it belongs to a tenant, so every row is in the tenant's default namespace. The namespace that a run
 -- tested is its column target.
 
--- +goose Up
 CREATE TABLE datasets (
   tenant      text NOT NULL,
   namespace   text NOT NULL,
@@ -80,9 +79,16 @@ CREATE INDEX quotes_doc ON quotes (tenant, namespace, target, doc_id);
 CREATE INDEX quotes_run ON quotes (tenant, namespace, run_id);
 SELECT scope_wall('quotes');
 
--- +goose Down
-DROP TABLE quotes;
-DROP TABLE results;
-DROP TABLE runs;
-DROP TABLE questions;
-DROP TABLE datasets;
+-- The sources that were deleted from a namespace. An answer that was under way at that moment is stored without its
+-- words when it quotes one of them.
+CREATE TABLE removed_sources (
+  tenant     text NOT NULL,
+  namespace  text NOT NULL,
+  id         text NOT NULL,
+  target     text NOT NULL,
+  doc_id     text NOT NULL,
+  created_at timestamptz,
+  PRIMARY KEY (tenant, namespace, id)
+);
+CREATE INDEX removed_sources_doc ON removed_sources (tenant, namespace, target, doc_id);
+SELECT scope_wall('removed_sources');

@@ -47,6 +47,14 @@ func (p logPlace) row() store.Row {
 	return store.Row{"created_at": p.at, "layer": p.layer, "seq": p.seq}
 }
 
+// inLayer marks the rows of a log: tbox for that of the ontology, abox for that of the facts.
+func inLayer(layer string, rows []store.Row) []store.Row {
+	for _, r := range rows {
+		r["layer"] = layer
+	}
+	return rows
+}
+
 // String writes the place as next_before gives it.
 func (p logPlace) String() string {
 	return base64.RawURLEncoding.EncodeToString([]byte(p.at + "|" + p.layer + "|" + strconv.FormatInt(p.seq, 10)))
@@ -109,18 +117,18 @@ func (w *wb) logRows(q histQuery) ([]store.Row, error) {
 	}
 	var out []store.Row
 	if q.layer != "abox" {
-		t, err := w.regRows(registry.OpLog, expr.And(append(where, expr.Eq("layer", "tbox"))...))
+		t, err := w.regRows(registry.OpLog, expr.And(where...))
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, t...)
+		out = append(out, inLayer("tbox", t)...)
 	}
 	if q.layer != "tbox" {
 		a, err := w.rows(knowledge.Oplog, expr.And(where...))
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, a...)
+		out = append(out, inLayer("abox", a)...)
 	}
 	sort.Slice(out, func(i, j int) bool { return logBefore(out[j], out[i]) })
 	if q.before != nil {

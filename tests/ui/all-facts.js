@@ -6,7 +6,7 @@
 const person = require("./lib/person.js")
 
 person(async ({ page, open, here, button, link, field, dialog, press, says, leads, closes, saved, undo, settled, calm, reloaded, links, check, get, post, snap }) => {
-  const rows = page.locator("table.list tbody tr"), current = page.locator("tr.cur"), pager = page.locator(".pager .num")
+  const rows = page.locator("table.list tbody tr"), pager = page.locator(".pager .num")
   const query = () => Object.fromEntries(new URLSearchParams(here().split("?")[1]))
   const total = async q => (await get(`/ui/facts?limit=1&${q}`)).total
   // The number in the pager is the number the service gives for the same filters.
@@ -151,7 +151,7 @@ person(async ({ page, open, here, button, link, field, dialog, press, says, lead
   await check("a accepts the current one", async () => (await fact(second)).review === "ACCEPTED")
   await open("facts?review=ACCEPTED&sort=recent")
   const first = (await get("/ui/facts?review=ACCEPTED&state=live&limit=40&sort=recent")).items[0].id
-  await current.waitFor()
+  await calm()
   await page.keyboard.press("u")
   await says("Marked unreviewed")
   await check("u makes it unreviewed again", async () => (await fact(first)).review === "UNREVIEWED")

@@ -26,7 +26,7 @@ func openService(t *testing.T) (*Service, *fixture) {
 	t.Helper()
 	fx, docs := loadFixture(t)
 	reg := openRegistry(t)
-	d := dbtest.Schema(t, store.Migrations(), Migrations())
+	d := dbtest.Schema(t, Migrations()...)
 	st, err := store.Open(context.Background(), d, scope.Default, Tables...)
 	if err != nil {
 		t.Fatal(err)
