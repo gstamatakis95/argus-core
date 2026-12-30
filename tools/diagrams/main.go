@@ -17,6 +17,11 @@ type (
 // book lists every diagram by file name.
 var book = draw.Book{
 	"overview":           {Wide: overview, Phone: overviewPhone},
+	"features-map":       {Wide: featuresMap, Phone: featuresMapPhone},
+	"correct-fact":       {Wide: correctFact, Phone: correctFactPhone},
+	"ontology-ways":      {Wide: ontologyWays, Phone: ontologyWaysPhone},
+	"history-views":      {Wide: historyViews, Phone: historyViewsPhone},
+	"take-away":          {Wide: takeAway, Phone: takeAwayPhone},
 	"ontology-and-facts": {Wide: ontologyAndFacts, Phone: ontologyAndFactsPhone},
 	"pipeline":           {Wide: pipeline, Phone: pipelinePhone},
 	"three-readings":     {Wide: threeReadings, Phone: threeReadingsPhone},
