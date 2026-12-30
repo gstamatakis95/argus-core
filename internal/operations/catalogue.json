@@ -1973,6 +1973,7 @@
   "GET /ui/guidance": "get_guidance",
   "GET /ui/settings": "get_settings",
   "GET /ui/settings/effective": "get_effective_settings",
+  "GET /ui/team/alerts/count": "list_alerts",
   "POST /runs/{kind}": "run_discovery",
   "POST /ui/guidance/{part}/preview": "preview_guidance",
   "PUT /ui/guidance/{part}": "set_guidance",
