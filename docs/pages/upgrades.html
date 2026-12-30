@@ -57,6 +57,9 @@ curl -X DELETE "http://localhost:9200/argus-*"
 </ul>
 <p>This works from the version after v0.3.0 on. Stop v0.3.0 yourself before you upgrade it.</p>
 
+<h3 id="programs-that-call-argus">Programs that call Argus</h3>
+<p>Upgrade Argus first, then the programs that call it. A call in JSON with a field that this version does not know is refused with 400, and the error names the field. So a program made for a newer version can be refused by an older Argus until that is upgraded too. An older program can go on with a newer Argus, unless the changelog names what is gone. gRPC and binary Protobuf ignore fields that they do not know.</p>
+
 <h2 id="what-else-is-kept">What else is kept</h2>
 <picture><source media="(max-width: 1199px)" srcset="../diagrams/upgrade-touches-phone.svg">
 <img src="../diagrams/upgrade-touches.svg" alt="Postgres is upgraded in place. Search documents are built again when their form changed. argus.yaml is read first, and a setting that is gone is named. Files and vocabularies stay."></picture>

@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"strings"
@@ -333,6 +334,34 @@ func TestUnforeseenErrorsAreHidden(t *testing.T) {
 		if got := new(connect.Error); !errors.As(told(t.Context(), "/a/B", c.err), &got) || got.Code() != c.code ||
 			got.Message() != c.says {
 			t.Errorf("%v is told as %v", c.err, got)
+		}
+	}
+}
+
+// TestMisspelledFieldsAreNamed sends JSON with fields that the message lacks, to a plain call and to one that streams,
+// and expects a refusal that names the field and the right one.
+func TestMisspelledFieldsAreNamed(t *testing.T) {
+	url := serveEcho(t.Context(), t) + "/argus.knowledge.v1.KnowledgeService/"
+	for _, c := range []struct{ method, kind, body, says string }{
+		{"GetEntity", "application/json", `{"idd": "e"}`, `GetEntityRequest has no field "idd"`},
+		{"GetEntity", "application/json;charset=UTF-8", `{"txAt": "x"}`, `It has scope, id`},
+		{"GetEntity", "application/json", `{"scope": {"tennant": "acme"}}`,
+			`a part of GetEntityRequest has no field "tennant"`},
+		{"Watch", "application/connect+json", "\x00\x00\x00\x00\x0a" + `{"nope":1}`,
+			`WatchRequest has no field "nope"`},
+	} {
+		req, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, url+c.method, strings.NewReader(c.body))
+		req.Header.Set("content-type", c.kind)
+		req.Header.Set(NamespaceHeader, "kb1")
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := io.ReadAll(res.Body)
+		_ = res.Body.Close()
+		said := strings.ReplaceAll(string(b), `\"`, `"`)
+		if !strings.Contains(said, c.says) || !strings.Contains(said, "invalid_argument") {
+			t.Errorf("%s with %s: %d %s", c.method, c.body, res.StatusCode, b)
 		}
 	}
 }
