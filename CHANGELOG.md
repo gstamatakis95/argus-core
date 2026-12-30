@@ -32,12 +32,13 @@ What changes from one version to the next. The newest is on top. Read the part U
 - **Search and Ask answer in typed fields.** `Follow` streams the steps to an answer. What was `include` and `exclude` is `include` with true or false for each source, the limits are in `limits` and the ranking in `ranking`, `known` is `known_at`, and the mode `claude` is `model`. `result_json` and `by_kind` are gone.
 - **Alerts have fewer calls.** `SetState` also snoozes, and `Watch` also changes a watch. The field `memberId` is `member`, `at` is `created_at`, and `counts` holds `open` by kind and `unread`. The operations `snooze_alert` and `edit_watch` for agents are part of `set_alert_state` and `add_watch`.
 - **One status for one kind of refusal.** What cannot be done as things stand now, such as a change while you look at a day in the past or a run without an ontology, is `failed_precondition`, which is 400 over JSON. A change over something that another person changed since you loaded it is `aborted`, which is 409. Work that is too large is `resource_exhausted`, which is 429, and 413 for a file. The text no longer starts with "invalid: ".
-- **A field that a call does not know is refused** (400), so a name spelled wrong is not lost.
+- **A field that a call does not know is refused** in JSON (400). The error names the field and the ones there are. v0.3.0 ignored it, so a question with `txAt` in place of `knownAt` got the answer of today. gRPC and binary Protobuf still ignore fields that they do not know.
 - **Calls answer JSON with the names of `proto/`**, such as `created_at` where it was `createdAt`, and also write a field that is zero, false or empty. What you send may use either name.
 - **Every call takes part in the same things.** The headers `x-valid-at` and `x-tx-at` ask a call that reads for a point in time, and a change can be undone with one click.
 
 ### Upgrading
 
+- **Upgrade Argus before the programs that call it.** A program made for a newer version may send a JSON field that an older Argus refuses.
 - **Move your programs to calls** before you upgrade what they talk to. The table above says which service each route went to, and v0.3.0 answers many of the calls already.
 - **From v0.3.0 there is no way back without a backup.** Make one, and stop v0.3.0 before you start this version. The first start moves the database over by itself: documents, facts, reviews, settings, people and the whole history. The guide has [every step](docs/pages/upgrades.html).
 - **A database from before v0.3.0** is refused and not changed. Start v0.3.0 on it once, and then this version.

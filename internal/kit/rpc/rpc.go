@@ -14,6 +14,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"regexp"
 	"runtime/debug"
 	"strings"
 	"time"
@@ -28,6 +29,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
@@ -528,7 +530,31 @@ func (codec) Unmarshal(b []byte, v any) error {
 	if !ok {
 		return fmt.Errorf("%T is no message", v)
 	}
-	return protojson.Unmarshal(b, m)
+	return misspelled(m, b, protojson.Unmarshal(b, m))
+}
+
+// noField finds the name in the error about a field that a message lacks.
+var noField = regexp.MustCompile(`\((line [0-9:]+)\): unknown field "([^"]+)"`)
+
+// misspelled names a field that a message lacks, and says which one may be meant or which there are. Other errors stay.
+func misspelled(m proto.Message, raw []byte, err error) error {
+	if err == nil {
+		return nil
+	}
+	found := noField.FindStringSubmatch(err.Error())
+	if found == nil {
+		return err
+	}
+	of, own := m.ProtoReflect().Descriptor(), map[string]json.RawMessage{}
+	if _ = json.Unmarshal(raw, &own); own[found[2]] == nil {
+		return fmt.Errorf("a part of %s has no field %q (%s)", of.Name(), found[2], found[1])
+	}
+	names := []string{}
+	for i := range of.Fields().Len() {
+		names = append(names, string(of.Fields().Get(i).Name()))
+	}
+	return fmt.Errorf("%s has no field %q. %s", of.Name(), found[2], cmp.Or(
+		textutil.Meant(found[2], textutil.Names(names)), "It has "+strings.Join(names, ", ")+"."))
 }
 
 // As is the answer of a call: a value of the domain as a message. An error goes through as it is.
