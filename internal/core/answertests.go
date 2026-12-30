@@ -14,11 +14,11 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/answertests"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/ask"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rdf/sparql"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/search"
 )
 
 // openAnswerTests opens the answer tests over Ask, the graph and the LLM Gateway.
@@ -72,7 +72,7 @@ func (t testAnswerer) Answer(ctx context.Context, q answertests.Asked) (*answert
 	}
 	today, err := ask.DayOf(q.Options.GetToday())
 	if err != nil {
-		return nil, unaskable(ask.Message(err))
+		return nil, fault.As(fault.ErrInvalid, err)
 	}
 	req := ask.Request{Options: optionsOf(q.Options), Today: today,
 		Question: q.Text, World: q.AsOf, KnownAt: q.KnownAt, Mode: "rules", Models: q.Models,
@@ -81,9 +81,6 @@ func (t testAnswerer) Answer(ctx context.Context, q answertests.Asked) (*answert
 		req.Mode = "model"
 	}
 	out, err := a.Ask(store.Live(ctx), req)
-	if errors.Is(err, ask.ErrInvalid) || errors.Is(err, search.ErrInvalid) {
-		return nil, unaskable(ask.Message(err))
-	}
 	if err != nil {
 		return nil, err
 	}
@@ -93,11 +90,11 @@ func (t testAnswerer) Answer(ctx context.Context, q answertests.Asked) (*answert
 // Check refuses options that no question can be asked with.
 func (testAnswerer) Check(o *pb.AskOptions) error {
 	if o.GetLimits().GetBudgetUsd() != 0 {
-		return unaskable("a run has one budget for all its questions, budget_usd beside the options")
+		return fault.Invalid("a run has one budget for all its questions, budget_usd beside the options")
 	}
 	_, err := ask.DayOf(o.GetToday())
 	if err := errors.Join(err, optionsOf(o).Check()); err != nil {
-		return unaskable(ask.Message(err))
+		return fault.As(fault.ErrInvalid, err)
 	}
 	return nil
 }
@@ -107,20 +104,6 @@ func optionsOf(o *pb.AskOptions) ask.Options {
 	return ask.OptionsOf(&askv1.AskRequest{Mode: o.GetMode(), Include: o.GetInclude(), Limits: o.GetLimits(),
 		Ranking: o.GetRanking()})
 }
-
-// unaskable is a refusal of the answer tests.
-func unaskable(msg string) error {
-	return &invalidQuestion{msg}
-}
-
-// invalidQuestion is a question or query that can never be asked as it stands.
-type invalidQuestion struct{ msg string }
-
-// Error is the message.
-func (e *invalidQuestion) Error() string { return e.msg }
-
-// Unwrap is the kind the answer tests know.
-func (e *invalidQuestion) Unwrap() error { return answertests.ErrInvalid }
 
 // replyOf is the part of an answer a test keeps, with every document its citations rest on.
 func replyOf(a *ask.Answer) *answertests.Reply {
@@ -155,11 +138,11 @@ type testQuerier struct{ d *Domains }
 func (t testQuerier) Rows(ctx context.Context, query, asOf, knownAt string) ([]string, error) {
 	at, err := bitemporal.PointOf(asOf, knownAt)
 	if err != nil {
-		return nil, unaskable(err.Error())
+		return nil, fault.As(fault.ErrInvalid, err)
 	}
 	a, err := t.d.SPARQL(store.WithView(ctx, at), query, false)
-	if errors.Is(err, sparql.ErrInvalid) {
-		return nil, unaskable(sparql.Message(err, 300))
+	if errors.Is(err, fault.ErrInvalid) {
+		return nil, fault.Invalid("%s", sparql.Message(err, 300))
 	}
 	if err != nil {
 		return nil, err

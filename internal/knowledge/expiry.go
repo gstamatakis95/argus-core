@@ -7,6 +7,8 @@ import (
 	"context"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 )
@@ -18,7 +20,8 @@ func (k *Knowledge) Expire(ctx context.Context, id, validTo, author, reason stri
 	if _, err := k.update(wctx, Assertions, expr.Eq("id", id), store.Row{"status": "superseded"}); err != nil {
 		return err
 	}
-	op := map[string]any{"op": "supersede", "id": id, "valid_to": nullable(validTo), "by": nil, "reason": "expired"}
+	op := map[string]any{"op": "supersede", "id": id, "valid_to": loose.NilIfBlank(validTo), "by": nil,
+		"reason": "expired"}
 	return k.logABox(ctx, op, "agent", author)
 }
 
@@ -30,7 +33,7 @@ func (k *Knowledge) KeepHolding(ctx context.Context, id, validTo, reviewer, reas
 		return err
 	}
 	if a == nil {
-		return notFound(id)
+		return fault.Missing(id)
 	}
 	if err := Yields(ctx, a); err != nil {
 		return err
@@ -40,7 +43,7 @@ func (k *Knowledge) KeepHolding(ctx context.Context, id, validTo, reviewer, reas
 	if validTo != "" {
 		source = endPerson
 	}
-	vals := store.Row{"status": "committed", "valid_to": nullable(validTo), "locked": !access.ByAgent(ctx),
+	vals := store.Row{"status": "committed", "valid_to": loose.NilIfBlank(validTo), "locked": !access.ByAgent(ctx),
 		"features": stampEnd(store.Map(a, "features"), source, "")}
 	if _, err := k.update(wctx, Assertions, expr.Eq("id", id), vals); err != nil {
 		return err
@@ -49,7 +52,7 @@ func (k *Knowledge) KeepHolding(ctx context.Context, id, validTo, reviewer, reas
 	if store.Str(a, "status") == "superseded" {
 		kind = "reopen"
 	}
-	op := map[string]any{"op": kind, "id": id, "valid_to": nullable(validTo), "was": a["valid_to"]}
+	op := map[string]any{"op": kind, "id": id, "valid_to": loose.NilIfBlank(validTo), "was": a["valid_to"]}
 	if err := k.logABox(ctx, op, "human", reviewer); err != nil {
 		return err
 	}

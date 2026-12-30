@@ -11,6 +11,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/clusters/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 )
 
@@ -54,7 +55,7 @@ func (s *Service) Growth(ctx context.Context, sc scope.Scope, m *pb.GetClusterGr
 		from, to := spanOf(at)
 		if m.Since != nil {
 			from = m.Since.AsTime().UTC()
-			to = later(from, to)
+			to = basic.Later(from, to)
 		}
 		out.Step = stepFor(from, to, days)
 		starts := stepsOf(out.Step, from, to)
@@ -124,7 +125,7 @@ func (x *sight) growing(ctx context.Context, kind pb.Kind, all []int) ([]*pb.Gro
 		} else {
 			n = x.g.topics[i].Texts
 		}
-		out = append(out, &pb.Growth{Id: x.idOf(kind, i), Kind: kind, Name: name, Documents: count(n)})
+		out = append(out, &pb.Growth{Id: x.idOf(kind, i), Kind: kind, Name: name, Documents: basic.Int32(n)})
 	}
 	return out, nil
 }
@@ -137,14 +138,6 @@ func spanOf(at []int64) (from, to time.Time) {
 		first = most
 	}
 	return time.UnixMicro(first).UTC(), time.UnixMicro(last).UTC()
-}
-
-// later is the later one of two moments.
-func later(a, b time.Time) time.Time {
-	if a.After(b) {
-		return a
-	}
-	return b
 }
 
 // stepFor is the step that shows a time in a few dozen parts. Documents that only name a day are not counted by hours.

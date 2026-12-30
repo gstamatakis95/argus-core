@@ -40,8 +40,6 @@ func TestDecidingIsOpen(t *testing.T) {
 	}
 	rows := l.list("/review/items", nil)
 	l.want(rows[0]["id"] == item && rows[0]["status"] == review.StateOpen, "items %v", rows[0])
-	first := l.obj("GET", "/ui/queue", nil, nil)["items"].([]any)[0].(map[string]any)
-	l.want(first["id"] == item, "queue %v", first)
 	says := l.obj("GET", "/review/suggestions", map[string]string{"state": ""}, nil)
 	one := says["items"].([]any)[0].(map[string]any)
 	counts := says["counts"].(map[string]any)

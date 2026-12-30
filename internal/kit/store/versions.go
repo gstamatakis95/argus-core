@@ -20,6 +20,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 )
 
@@ -241,8 +242,9 @@ func (e *emitter) item(ctx context.Context, tx db.Tx, it Item, mine []Row) error
 	}
 	if Str(o, "tx_from") == e.tx {
 		_, err := tx.Set(ctx, Versions.Spec(), expr.Eq("vid", Str(o, "vid")), Row{"data": it.Data,
-			"valid_from": nullable(it.ValidFrom), "valid_to": nullable(it.ValidTo)})
-		o["data"], o["valid_from"], o["valid_to"] = it.Data, nullable(it.ValidFrom), nullable(it.ValidTo)
+			"valid_from": loose.NilIfBlank(it.ValidFrom), "valid_to": loose.NilIfBlank(it.ValidTo)})
+		o["data"], o["valid_from"], o["valid_to"] = it.Data, loose.NilIfBlank(it.ValidFrom),
+			loose.NilIfBlank(it.ValidTo)
 		return err
 	}
 	e.close = append(e.close, Str(o, "vid"))
@@ -291,9 +293,10 @@ func (e *emitter) newVersion(ctx context.Context, id string, data map[string]any
 	if len(reason) > 200 {
 		reason = strings.ToValidUTF8(reason[:200], "")
 	}
-	r := Row{"vid": textutil.NewIDIn(ctx, "v"), "kind": e.kind, "id": id, "valid_from": nullable(from),
-		"valid_to": nullable(to), "tx_from": e.tx, "tx_to": nil, "data": data, "author_kind": kind, "author": author,
-		"reason": nullable(reason), "prev_vid": nil}
+	r := Row{"vid": textutil.NewIDIn(ctx, "v"), "kind": e.kind, "id": id, "valid_from": loose.NilIfBlank(from),
+		"valid_to": loose.NilIfBlank(to), "tx_from": e.tx, "tx_to": nil, "data": data, "author_kind": kind,
+		"author": author,
+		"reason": loose.NilIfBlank(reason), "prev_vid": nil}
 	if prev != nil {
 		r["prev_vid"] = prev["vid"]
 	}
@@ -317,14 +320,6 @@ func (e *emitter) flush(ctx context.Context, tx db.Tx) error {
 		err = db.ErrDuplicate
 	}
 	return err
-}
-
-// nullable maps the empty string to NULL.
-func nullable(s string) any {
-	if s == "" {
-		return nil
-	}
-	return s
 }
 
 // toString formats a key value.

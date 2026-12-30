@@ -19,6 +19,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/algo"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/docs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
@@ -167,8 +168,8 @@ func TestADocumentWithAFailedPartIsReadAgain(t *testing.T) {
 			t.Fatalf("runs %v %v", rows, err)
 		}
 		stats := store.Map(rows[0], "stats")
-		refused := fnum(store.Map(stats, "model_failures"), "extract: refusal", 0)
-		if fnum(stats, "chunks_failed", 0) == 0 || refused == 0 {
+		refused := loose.Number(store.Map(stats, "model_failures"), "extract: refusal", 0)
+		if loose.Number(stats, "chunks_failed", 0) == 0 || refused == 0 {
 			t.Errorf("the run does not say what failed: %v", stats)
 		}
 		refusing = false

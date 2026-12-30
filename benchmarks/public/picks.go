@@ -12,6 +12,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/metrics"
 	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/pipeline"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/extraction"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 )
 
@@ -27,7 +28,7 @@ type share struct{ sum, n float64 }
 func (s *share) add(v float64) { s.sum, s.n = s.sum+v, s.n+1 }
 
 // mean is the mean so far.
-func (s *share) mean() float64 { return metrics.Round(metrics.Div(s.sum, s.n), 4) }
+func (s *share) mean() float64 { return basic.Round(metrics.Div(s.sum, s.n), 4) }
 
 // covered is the share of the wanted things that are there.
 func covered(want, there map[string]bool) float64 {

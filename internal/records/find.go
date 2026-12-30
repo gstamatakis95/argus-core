@@ -12,8 +12,11 @@ import (
 
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/records/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/form"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/record"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
@@ -49,21 +52,21 @@ var tests = map[pb.Test]struct {
 func condition(f *pb.Filter) (expr.Expr, error) {
 	t, ok := tests[f.Test]
 	if !ok {
-		return nil, refuse(ErrInvalid, "there is no test %d", f.Test)
+		return nil, fault.Invalid("there is no test %d", f.Test)
 	}
 	x := expr.Listed{Col: "fields", Name: record.Key(strings.TrimSpace(f.Field)), Test: t.test, Vals: f.Values}
 	switch {
 	case t.test == expr.Has && x.Name == "":
-		return nil, refuse(ErrInvalid, "name the field that should or should not be there")
+		return nil, fault.Invalid("name the field that should or should not be there")
 	case t.test != expr.Has && len(f.Values) == 0:
-		return nil, refuse(ErrInvalid, "the filter on %s has no value", cmp.Or(x.Name, "any field"))
+		return nil, fault.Invalid("the filter on %s has no value", cmp.Or(x.Name, "any field"))
 	case len(f.Values) > mostWanted:
-		return nil, refuse(ErrInvalid, "a filter has at most %d values", mostWanted)
+		return nil, fault.Invalid("a filter has at most %d values", mostWanted)
 	}
 	if t.test == expr.From || t.test == expr.UpTo {
 		for _, v := range f.Values {
 			if !expr.IsNumber(v) && !expr.IsDate(v) {
-				return nil, refuse(ErrInvalid, "%q is neither a number nor a date like 2026-12-31", shortened(v))
+				return nil, fault.Invalid("%q is neither a number nor a date like 2026-12-31", shortened(v))
 			}
 		}
 	}
@@ -88,7 +91,7 @@ func ofKind(id string) expr.Expr {
 func (s *Service) Find(ctx context.Context, sc scope.Scope, m *pb.FindRecordsRequest) (*pb.FindRecordsResponse,
 	error) {
 	if len(m.Filters) > mostFilters || len(m.Columns) > mostColumns {
-		return nil, refuse(ErrInvalid, "at most %d filters and %d columns", mostFilters, mostColumns)
+		return nil, fault.Invalid("at most %d filters and %d columns", mostFilters, mostColumns)
 	}
 	parts := []expr.Expr{ofKind(m.KindId)}
 	for _, f := range m.Filters {
@@ -102,7 +105,7 @@ func (s *Service) Find(ctx context.Context, sc scope.Scope, m *pb.FindRecordsReq
 	if err != nil {
 		return nil, err
 	}
-	ctx, st, err := s.in(ctx, sc)
+	ctx, st, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return nil, err
 	}
@@ -112,14 +115,14 @@ func (s *Service) Find(ctx context.Context, sc scope.Scope, m *pb.FindRecordsReq
 		return nil, err
 	}
 	if from >= total {
-		return &pb.FindRecordsResponse{Total: count(total), Page: &commonv1.PageResponse{}}, nil
+		return &pb.FindRecordsResponse{Total: basic.Int32(total), Page: &commonv1.PageResponse{}}, nil
 	}
 	got, err := st.Rows(ctx, rows, store.Query{Where: where, Limit: from + size,
 		Order: []expr.Order{expr.Desc("date"), expr.Asc("id")}, Cols: []string{"id", "size"}})
 	if err != nil {
 		return nil, err
 	}
-	out := &pb.FindRecordsResponse{Total: count(total), Page: &commonv1.PageResponse{}}
+	out := &pb.FindRecordsResponse{Total: basic.Int32(total), Page: &commonv1.PageResponse{}}
 	if out.Records, err = s.shown(ctx, st, got[min(from, len(got)):], m.Columns); err != nil {
 		return nil, err
 	}
@@ -134,11 +137,11 @@ func pageOf(p *commonv1.PageRequest) (from, size int, err error) {
 	size = min(cmp.Or(int(p.GetSize()), pageUsual), pageMost)
 	if c := p.GetCursor(); c != "" {
 		if from, err = strconv.Atoi(c); err != nil || from < 0 {
-			return 0, 0, refuse(ErrInvalid, "%q is no cursor of an answer", c)
+			return 0, 0, fault.Invalid("%q is no cursor of an answer", c)
 		}
 	}
 	if size < 0 {
-		return 0, 0, refuse(ErrInvalid, "a page cannot have %d records", size)
+		return 0, 0, fault.Invalid("a page cannot have %d records", size)
 	}
 	return from, size, nil
 }
@@ -232,10 +235,11 @@ func messageOf(r store.Row, columns []string) *pb.Record {
 		columns = columns[:min(fewFields, len(columns))]
 	}
 	out := &pb.Record{Id: store.Str(r, "id"), Title: store.Str(r, "title"), Date: store.Str(r, "date"),
-		KindId: store.Str(r, "kind_id"), EntityId: store.Str(r, "entity_id"), Fields: count(int(store.Int(r, "size")))}
+		KindId: store.Str(r, "kind_id"), EntityId: store.Str(r, "entity_id"),
+		Fields: basic.Int32(int(store.Int(r, "size")))}
 	for _, c := range columns {
 		c = record.Key(c)
-		for _, v := range textsOf(fields[c]) {
+		for _, v := range loose.Strings(fields[c]) {
 			out.Values = append(out.Values, &pb.Value{Path: c, Value: shortened(v)})
 		}
 	}
@@ -244,7 +248,7 @@ func messageOf(r store.Row, columns []string) *pb.Record {
 
 // Get reads one record with all of its fields, in the order they have in it.
 func (s *Service) Get(ctx context.Context, sc scope.Scope, id string) (*pb.Record, error) {
-	ctx, st, err := s.in(ctx, sc)
+	ctx, st, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return nil, err
 	}
@@ -257,7 +261,7 @@ func (s *Service) Get(ctx context.Context, sc scope.Scope, id string) (*pb.Recor
 		return nil, err
 	}
 	if r == nil || len(ds) == 0 {
-		return nil, refuse(errNotFound, "there is no record %s", id)
+		return nil, fault.NotFound("there is no record %s", id)
 	}
 	out := messageOf(r, nil)
 	out.Values = nil
@@ -280,7 +284,7 @@ func (s *Service) Get(ctx context.Context, sc scope.Scope, id string) (*pb.Recor
 // have it.
 func (s *Service) Fields(ctx context.Context, sc scope.Scope, m *pb.GetFieldsRequest) (*pb.GetFieldsResponse,
 	error) {
-	ctx, st, err := s.in(ctx, sc)
+	ctx, st, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return nil, err
 	}
@@ -289,7 +293,7 @@ func (s *Service) Fields(ctx context.Context, sc scope.Scope, m *pb.GetFieldsReq
 	if err != nil {
 		return nil, err
 	}
-	out := &pb.GetFieldsResponse{LookedAt: count(len(some))}
+	out := &pb.GetFieldsResponse{LookedAt: basic.Int32(len(some))}
 	for _, f := range look(some).sorted() {
 		if !strings.Contains(strings.ToLower(f.path), strings.ToLower(strings.TrimSpace(m.Search))) {
 			continue
@@ -298,8 +302,8 @@ func (s *Service) Fields(ctx context.Context, sc scope.Scope, m *pb.GetFieldsReq
 			out.LeftOut++
 			continue
 		}
-		out.Fields = append(out.Fields, &pb.Field{Path: f.path, Shape: f.shape(), Records: count(f.in),
-			Values: count(len(f.values)), Often: f.often(mostOften)})
+		out.Fields = append(out.Fields, &pb.Field{Path: f.path, Shape: f.shape(), Records: basic.Int32(f.in),
+			Values: basic.Int32(len(f.values)), Often: f.often(mostOften)})
 	}
 	return out, nil
 }

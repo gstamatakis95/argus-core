@@ -13,6 +13,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/gold"
 	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/metrics"
 	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/seeded"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
@@ -268,8 +269,8 @@ func competency(w *World, o *registry.Ontology, g *Gold, ls *linkState, loc *Loc
 				continue
 			}
 			results = append(results, r)
-			correct += metrics.Int(r["correct"].(bool))
-			rewritable += metrics.Int(r["rewritable"].(bool))
+			correct += basic.Bit(r["correct"].(bool))
+			rewritable += basic.Bit(r["rewritable"].(bool))
 			f1sum += r["answer_f1"].(float64)
 		}
 	}
@@ -277,7 +278,7 @@ func competency(w *World, o *registry.Ontology, g *Gold, ls *linkState, loc *Loc
 	out := M{"coverage": ratio(correct, n), "n_questions": n, "rewritable": ratio(rewritable, n),
 		"mean_answer_f1": nil, "questions": results}
 	if n > 0 {
-		out["mean_answer_f1"] = metrics.Round(f1sum/float64(n), 4)
+		out["mean_answer_f1"] = basic.Round(f1sum/float64(n), 4)
 	}
 	return out, nil
 }
@@ -312,7 +313,7 @@ func answer(q gold.Question, b string, gg, pg graph, g *Gold, ls *linkState, rev
 	}
 	inter := 0
 	for v := range want {
-		inter += metrics.Int(got[v])
+		inter += basic.Bit(got[v])
 	}
 	p := 0.0
 	if len(got) > 0 {
@@ -324,7 +325,7 @@ func answer(q gold.Question, b string, gg, pg graph, g *Gold, ls *linkState, rev
 		bound = b
 	}
 	return M{"question": q.Text, "bound": bound, "rewritable": pp != nil, "correct": setEq(want, got),
-		"answer_f1": metrics.Round(metrics.HMean(p, r), 4), "n_expected": len(want), "n_returned": len(got)}
+		"answer_f1": basic.Round(metrics.HMean(p, r), 4), "n_expected": len(want), "n_returned": len(got)}
 }
 
 // isEntity tells whether a term is an instance of the predicted graph (typed), not a literal.

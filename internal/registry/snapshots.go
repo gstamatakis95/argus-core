@@ -13,6 +13,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
@@ -153,7 +154,7 @@ func (s *Store) endOf(ctx context.Context, version string, limit int64) (int64, 
 		return 0, err
 	}
 	if first == 0 || first > limit {
-		return 0, &KeyError{Key: "unknown ontology version " + version}
+		return 0, fault.NotFound("unknown ontology version %s", version)
 	}
 	next, err := s.St.Rows(ctx, OpLog, store.Query{Where: expr.And(expr.Gt("seq", first),
 		expr.Ne("version", version)), Order: []expr.Order{expr.Asc("seq")}, Limit: 1, Cols: []string{"seq"}})
@@ -174,7 +175,7 @@ func (s *Store) replay(ctx context.Context, version, txAt, day string) (*state, 
 		return nil, err
 	}
 	if !found {
-		return nil, &KeyError{Key: "unknown ontology version " + version}
+		return nil, fault.NotFound("unknown ontology version %s", version)
 	}
 	return &state{o: o}, nil
 }

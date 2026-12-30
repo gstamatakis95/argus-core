@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/flow"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
@@ -32,7 +33,7 @@ func unseen(rule Rule, seen time.Time) error {
 	if seen.IsZero() || rule.UpdatedAt.Equal(seen.Truncate(time.Microsecond)) {
 		return nil
 	}
-	return refuse(ErrConflict, "%s changed this rule in the meantime, load it again", rule.UpdatedBy)
+	return fault.Conflict("%s changed this rule in the meantime, load it again", rule.UpdatedBy)
 }
 
 // Save keeps a text as the draft of a rule. Without an id it makes a new rule, named as the text says. Seen is when
@@ -40,10 +41,10 @@ func unseen(rule Rule, seen time.Time) error {
 func (r *Rules) Save(ctx context.Context, by, id, src string, seen time.Time) (Rule, error) {
 	head, err := flow.Head(src)
 	if err != nil {
-		return Rule{}, refuse(ErrInvalid, "%s", err.Error())
+		return Rule{}, fault.Invalid("%s", err.Error())
 	}
 	if id != "" && head.Name != id {
-		return Rule{}, refuse(ErrInvalid, "the name of a saved rule stays %s, make a new rule for another name", id)
+		return Rule{}, fault.Invalid("the name of a saved rule stays %s, make a new rule for another name", id)
 	}
 	err = r.change(ctx, func(ctx context.Context) error { return r.save(ctx, by, id, src, head, seen) })
 	if err != nil {
@@ -61,9 +62,9 @@ func (r *Rules) save(ctx context.Context, by, id, src string, head *flow.Rule, s
 	there := row != nil && store.Str(row, "state") != Deleted
 	switch {
 	case id == "" && there:
-		return refuse(ErrConflict, "there is a rule %s already, choose another name", head.Name)
+		return fault.Conflict("there is a rule %s already, choose another name", head.Name)
 	case id != "" && !there:
-		return refuse(ErrNotFound, "there is no rule %s", id)
+		return fault.NotFound("there is no rule %s", id)
 	}
 	if there {
 		if err := unseen(ruleOf(row), seen); err != nil {
@@ -159,7 +160,7 @@ func (r *Rules) goLive(ctx context.Context, g Graph, w flow.World, by, id string
 	}
 	checked, problems := inspect(rule.newest(), w)
 	if len(problems) > 0 {
-		return nil, refuse(ErrInvalid, "%s", problems.Error())
+		return nil, fault.Invalid("%s", problems.Error())
 	}
 	if o.Now {
 		n, err := g.WouldStart(ctx, checked.Defs(id, rule.Version))
@@ -167,7 +168,7 @@ func (r *Rules) goLive(ctx context.Context, g Graph, w flow.World, by, id string
 			return nil, err
 		}
 		if n > maxStart {
-			return nil, refuse(ErrInvalid, "the rule would start for %d things that are already in the graph, "+
+			return nil, fault.Invalid("the rule would start for %d things that are already in the graph, "+
 				"the most is %d", n, maxStart)
 		}
 	}
@@ -261,7 +262,7 @@ func (r *Rules) Sync(ctx context.Context) error {
 func (r *Rules) Pause(ctx context.Context, by, id, why string) (Rule, error) {
 	return r.leave(ctx, id, func(ctx context.Context, rule Rule) error {
 		if rule.State != Live {
-			return refuse(ErrConflict, "the rule is not live")
+			return fault.Conflict("the rule is not live")
 		}
 		return r.stop(ctx, id, by, why)
 	})
@@ -318,7 +319,7 @@ func (r *Rules) Restore(ctx context.Context, by, id string, version int) (Rule, 
 		return Rule{}, err
 	}
 	if row == nil {
-		return Rule{}, refuse(ErrNotFound, "rule %s has no version %d", id, version)
+		return Rule{}, fault.NotFound("rule %s has no version %d", id, version)
 	}
 	return r.Save(ctx, by, id, store.Str(row, "source"), time.Time{})
 }
@@ -365,7 +366,7 @@ type Checked struct {
 func (r *Rules) CheckForm(ctx context.Context, f flow.Form) (Checked, error) {
 	src, err := flow.WriteForm(f)
 	if err != nil {
-		return Checked{}, refuse(ErrInvalid, "%v", err)
+		return Checked{}, fault.Invalid("%v", err)
 	}
 	out, err := r.Check(ctx, src)
 	out.Form = &f

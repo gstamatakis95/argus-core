@@ -12,6 +12,7 @@ import (
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 )
@@ -184,10 +185,10 @@ func TestEndDatesWarnAheadThenCloseTheFact(t *testing.T) {
 	eq(t, "expiry", []string{store.Str(got[0], "event"), store.Str(got[1], "event")}, []string{"expired", "expiring"})
 	w.watch("Lena", "Globex", "")
 	aid := store.Str(got[0], "id")
-	if _, _, err := w.al.Extend(w.ctx, "Lena", aid, ""); !errors.Is(err, ErrNotFound) {
+	if _, _, err := w.al.Extend(w.ctx, "Lena", aid, ""); !errors.Is(err, fault.ErrNotFound) {
 		t.Fatalf("Lena: %v", err)
 	}
-	if _, _, err := w.al.Extend(w.ctx, "George", aid, dayN(-5)); !errors.Is(err, ErrInvalid) {
+	if _, _, err := w.al.Extend(w.ctx, "George", aid, dayN(-5)); !errors.Is(err, fault.ErrInvalid) {
 		t.Fatalf("past: %v", err)
 	}
 	if _, _, err := w.al.Extend(w.ctx, "George", aid, dayN(90)); err != nil {
@@ -257,7 +258,7 @@ func TestReadDoneSnoozeAndCounts(t *testing.T) {
 	}
 	got := w.mine("George", ListQuery{})
 	eq(t, "after", []int{len(got.Items), got.Counts.Done, got.Counts.Snoozed, got.Counts.Unread}, []int{0, 1, 1, 0})
-	if err := w.al.SetState(w.ctx, "Maria", store.Str(a, "id"), "done"); !errors.Is(err, ErrNotFound) {
+	if err := w.al.SetState(w.ctx, "Maria", store.Str(a, "id"), "done"); !errors.Is(err, fault.ErrNotFound) {
 		t.Fatalf("Maria: %v", err)
 	}
 }
@@ -280,11 +281,11 @@ func TestWatchesOnAClassAPropertyAndAFact(t *testing.T) {
 	must(w.al.Watch(w.ctx, "George", WatchIn{Kind: "class", ID: "Organization", Scope: "key"}))
 	must(w.al.Watch(w.ctx, "Maria", WatchIn{Kind: "property", ID: "uses"}))
 	must(w.al.Watch(w.ctx, "Tom", WatchIn{Kind: "fact", ID: store.Str(seat, "id")}))
-	if _, err := w.al.Watch(w.ctx, "Tom", WatchIn{Kind: "entity", ID: "ent_nope"}); !errors.Is(err, ErrNotFound) {
+	if _, err := w.al.Watch(w.ctx, "Tom", WatchIn{Kind: "entity", ID: "ent_nope"}); !errors.Is(err, fault.ErrNotFound) {
 		t.Fatalf("nope: %v", err)
 	}
 	if _, err := w.al.Watch(w.ctx, "Somebody Else", WatchIn{Kind: "entity",
-		ID: store.Str(w.ent("Globex"), "id")}); !errors.Is(err, ErrForbidden) {
+		ID: store.Str(w.ent("Globex"), "id")}); !errors.Is(err, fault.ErrForbidden) {
 		t.Fatalf("stranger: %v", err)
 	}
 	w.scan(ScanOptions{})
@@ -297,7 +298,7 @@ func TestWatchesOnAClassAPropertyAndAFact(t *testing.T) {
 	mine := must(w.al.MyWatches(w.ctx, "George"))
 	eq(t, "mine", len(mine), 1)
 	eq(t, "listed", []any{mine[0]["label"], mine[0]["scope"], mine[0]["alerts"]}, []any{"organization", "key", 1})
-	if err := w.al.Unwatch(w.ctx, "Maria", store.Str(mine[0], "id")); !errors.Is(err, ErrNotFound) {
+	if err := w.al.Unwatch(w.ctx, "Maria", store.Str(mine[0], "id")); !errors.Is(err, fault.ErrNotFound) {
 		t.Fatalf("Maria: %v", err)
 	}
 	if err := w.al.Unwatch(w.ctx, "George", store.Str(mine[0], "id")); err != nil {

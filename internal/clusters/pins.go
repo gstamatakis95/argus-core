@@ -12,7 +12,10 @@ import (
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/clusters/v1"
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/clusters/grouping"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
@@ -44,7 +47,7 @@ func (s *Service) Pin(ctx context.Context, sc scope.Scope, m *pb.PinClusterReque
 	error) {
 	name := strings.Join(strings.Fields(m.Name), " ")
 	if len([]rune(name)) > mostName {
-		return nil, refuse(ErrInvalid, "a name has at most %d characters", mostName)
+		return nil, fault.Invalid("a name has at most %d characters", mostName)
 	}
 	v, err := pinnable(m)
 	if err != nil {
@@ -67,15 +70,16 @@ func (s *Service) Pin(ctx context.Context, sc scope.Scope, m *pb.PinClusterReque
 		centrals, reach := x.reach(kind, all)
 		row = store.Row{"kind": kindWord(kind), "name": name, "central": centrals[0], "reach": reach,
 			"also":     strings.Join(centrals[1:], " "),
-			"found_by": foundBy(x.g.by), "link_class": m.LinkClassId, "author_kind": kindOf(by), "author": by.GetId(),
-			"epoch": x.c.epoch, "step": x.c.step}
+			"found_by": foundBy(x.g.by), "link_class": m.LinkClassId, "author_kind": store.AuthorKind(by),
+			"author": by.GetId(),
+			"epoch":  x.c.epoch, "step": x.c.step}
 		docs = x.ids(x.within(kind, all...))
 		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	ctx, st, err := s.in(ctx, sc)
+	ctx, st, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return nil, err
 	}
@@ -103,11 +107,11 @@ func (s *Service) Pin(ctx context.Context, sc scope.Scope, m *pb.PinClusterReque
 // pinsAs refuses clusters that cannot be pinned now: a topic that will still change, and one that is pinned already.
 func (x *sight) pinsAs(kind pb.Kind, all []int) error {
 	if !enough(x.reading) && kind == pb.Kind_KIND_TOPIC {
-		return refuse(ErrInvalid, "the documents are still being read for their meaning, so the topics will "+
+		return fault.Invalid("the documents are still being read for their meaning, so the topics will " +
 			"change. Pin the topic when that is done, or group by words")
 	}
 	if slices.ContainsFunc(all, func(i int) bool { return x.pinOf(kind, i) != "" }) {
-		return refuse(ErrInvalid, "this cluster is pinned already")
+		return fault.Invalid("this cluster is pinned already")
 	}
 	return nil
 }
@@ -129,7 +133,7 @@ func pinnable(m *pb.PinClusterRequest) (*pb.View, error) {
 		return m.View, nil
 	}
 	if strings.HasPrefix(m.Id, topicID) {
-		return nil, refuse(ErrInvalid, "only topics that were found among all documents can be pinned. Pin a pattern "+
+		return nil, fault.Invalid("only topics that were found among all documents can be pinned. Pin a pattern " +
 			"of it, or show the subjects of the taxonomy in the graph")
 	}
 	return &pb.View{Distance: m.View.Distance, MinSize: m.View.MinSize}, nil
@@ -154,7 +158,7 @@ func (s *Service) added(ctx context.Context, st *store.Store, row store.Row, doc
 		return "", err
 	}
 	if n > 0 {
-		return "", refuse(ErrInvalid, "this cluster is pinned already")
+		return "", fault.Invalid("this cluster is pinned already")
 	}
 	node := nodeOf(row)
 	node.Author = by
@@ -188,7 +192,7 @@ func foundBy(by pb.By) string {
 // nodeOf is a pin as the graph knows it.
 func nodeOf(r store.Row) Node {
 	return Node{Kind: kindIn(r), Entity: store.Str(r, "entity_id"), Name: store.Str(r, "name"),
-		LinkClass: store.Str(r, "link_class"), Author: authorOf(r)}
+		LinkClass: store.Str(r, "link_class"), Author: store.AuthorOf(r)}
 }
 
 // belong are the documents of a pin without those that somebody took out.
@@ -260,7 +264,7 @@ func (x *sight) together(id string, with []string) (pb.Kind, []int, error) {
 			return kind, nil, err
 		}
 		if k != kind {
-			return kind, nil, refuse(ErrInvalid, "a pattern and a topic cannot be kept as one")
+			return kind, nil, fault.Invalid("a pattern and a topic cannot be kept as one")
 		}
 		if !slices.Contains(all, j) {
 			all = append(all, j)
@@ -280,7 +284,7 @@ func allIn(ids, docs []string) error {
 	}
 	for _, id := range ids {
 		if !in[id] {
-			return refuse(ErrInvalid, "the document %s is not in this cluster", id)
+			return fault.Invalid("the document %s is not in this cluster", id)
 		}
 	}
 	return nil
@@ -300,7 +304,7 @@ func leaveOut(ctx context.Context, st *store.Store, pin string, docs []string, o
 // Change takes documents out of a pin, or puts them back.
 func (s *Service) Change(ctx context.Context, sc scope.Scope, m *pb.ChangePinRequest, by *commonv1.Author) (*pb.Pin,
 	error) {
-	ctx, st, err := s.in(ctx, sc)
+	ctx, st, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return nil, err
 	}
@@ -314,7 +318,7 @@ func (s *Service) Change(ctx context.Context, sc scope.Scope, m *pb.ChangePinReq
 	}
 	for _, id := range slices.Concat(m.LeaveOutIds, m.PutBackIds) {
 		if !have[id] {
-			return nil, refuse(ErrInvalid, "the document %s is not in this cluster", id)
+			return nil, fault.Invalid("the document %s is not in this cluster", id)
 		}
 	}
 	err = st.Exclusive(ctx, lock, func(ctx context.Context) error {
@@ -343,14 +347,14 @@ func (s *Service) Change(ctx context.Context, sc scope.Scope, m *pb.ChangePinReq
 func pinNamed(ctx context.Context, st *store.Store, id string) (store.Row, error) {
 	r, err := st.Get(ctx, pins, id)
 	if err == nil && r == nil {
-		err = refuse(errNotFound, "there is no pin %s", id)
+		err = fault.NotFound("there is no pin %s", id)
 	}
 	return r, err
 }
 
 // Unpin takes a pinned cluster out of the graph. It tells whether its entity stays.
 func (s *Service) Unpin(ctx context.Context, sc scope.Scope, id string, by *commonv1.Author) (bool, error) {
-	ctx, st, err := s.in(ctx, sc)
+	ctx, st, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return false, err
 	}
@@ -409,9 +413,10 @@ func (s *Service) pinsOf(ctx context.Context, st *store.Store, rows []store.Row)
 			entity, name = store.Str(r, "entity_id"), store.Str(r, "name")
 		}
 		out = append(out, &pb.Pin{Id: id, Kind: kindIn(r), Name: name, EntityId: entity,
-			LinkClassId: store.Str(r, "link_class"), Documents: count(n), Added: count(added), Author: authorOf(r),
-			PinnedAt: stamp(store.Str(r, "created_at")), RecordKindId: store.Str(r, "record_kind"),
-			LeftOut: count(away)})
+			LinkClassId: store.Str(r, "link_class"), Documents: basic.Int32(n), Added: basic.Int32(added),
+			Author:   store.AuthorOf(r),
+			PinnedAt: bitemporal.Stamp(store.Str(r, "created_at")), RecordKindId: store.Str(r, "record_kind"),
+			LeftOut: basic.Int32(away)})
 	}
 	return out, nil
 }

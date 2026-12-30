@@ -233,7 +233,7 @@ func TestWritesAreTheMembersOwn(t *testing.T) {
 		{"Stu", "POST", "/ontology/pin/" + cls + "?reviewer=Bob", ``},
 		{"Stu", "POST", "/temporal/duplicates/merge?reviewer=Bob", ``},
 		{"Stu", "POST", "/temporal/duplicates/merge", ``},
-		{"Ann", "POST", "/entities/" + id(0) + "/retype?reviewer=Bob&class_id=" + cls, ``},
+		{"Ann", "POST", "/ui/entities/retype", `{"ids":["` + id(0) + `"],"class_id":"` + cls + `",` + by + `}`},
 		{"Stu", "DELETE", "/documents/" + docs[0].(map[string]any)["id"].(string), ``},
 	} {
 		code, out := l.as(w[0], w[1], w[2], w[3])
@@ -439,7 +439,7 @@ func TestOntologyExportsAreFiles(t *testing.T) {
 func TestNegativeCountsAreRefused(t *testing.T) {
 	d, srv := serve(t)
 	l := client{t: t, d: d, srv: srv}
-	for _, path := range []string{"/ui/entities", "/ui/facts", "/ui/documents", "/ui/queue", "/ui/team/queue",
+	for _, path := range []string{"/ui/entities", "/ui/facts", "/ui/documents", "/ui/team/queue",
 		"/review/suggestions"} {
 		for _, q := range []string{"offset", "limit"} {
 			l.do(422, "GET", path, map[string]string{q: "-1"}, nil)

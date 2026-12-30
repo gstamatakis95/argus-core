@@ -47,7 +47,7 @@ var piiTable = &store.Table{Name: "pii_map", Dropped: []string{"original"}, Vali
 	"id", store.Text, "doc_id", store.Text, "token", store.Text, "original", store.Text, "kind", store.Text)}
 
 // runTable holds the uploads (kind upload): what was dropped, by whom, and how far its reading got.
-var runTable = &store.Table{Name: "runs", ValidOf: runValid, Columns: store.Cols(
+var runTable = &store.Table{Name: "runs", ValidOf: store.WhileRun, Columns: store.Cols(
 	"id", store.Text, "kind", store.Text, "status", store.Text, "params", store.JSON, "stats", store.JSON,
 	"error", store.Text, "started_at", store.Stamp, "finished_at", store.Stamp)}
 
@@ -90,13 +90,4 @@ func docValid(ctx context.Context, s *store.Store, r store.Row, tx string) (stri
 	}
 	from, _ := docOwnValid(ctx, s, d, tx)
 	return from, ""
-}
-
-// runValid makes an upload valid for as long as it ran.
-func runValid(_ context.Context, _ *store.Store, r store.Row, tx string) (string, string) {
-	from := store.Str(r, "started_at")
-	if from == "" {
-		from = tx
-	}
-	return from, store.Str(r, "finished_at")
 }

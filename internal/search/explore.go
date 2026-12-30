@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/index"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/factview"
 
@@ -232,7 +233,7 @@ func Mentions(f factview.Fact, folded string) bool {
 	if folded == "" {
 		return true
 	}
-	says := joinNonEmpty([]string{f.SubjectName(), f.Property.Label, f.ObjectName(), Text(f.Value)}, " ")
+	says := index.Join([]string{f.SubjectName(), f.Property.Label, f.ObjectName(), index.Text(f.Value)}, " ")
 	return strings.Contains(textutil.Fold(says), folded)
 }
 
@@ -321,10 +322,4 @@ func (x *Explorer) Entities(ctx context.Context, classID string, at When, limit 
 		out = out[:limit]
 	}
 	return out, total, undated, nil
-}
-
-// str reads a value as a string, nil is empty.
-func str(v any) string {
-	s, _ := v.(string)
-	return s
 }

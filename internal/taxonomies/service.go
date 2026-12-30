@@ -10,17 +10,15 @@ package taxonomies
 
 import (
 	"context"
-	"errors"
 	"strings"
 	"sync"
 	"time"
-
-	"google.golang.org/protobuf/types/known/timestamppb"
 
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/taxonomies/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/docs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
@@ -67,26 +65,16 @@ type Service struct {
 	filed map[scope.Scope]int64 // the last window that following was filed for
 }
 
-// in is the store of a scope, and a context in it that reads the present.
-func (s *Service) in(ctx context.Context, sc scope.Scope) (context.Context, *store.Store, error) {
-	st, err := s.Home.For(ctx, sc)
-	return store.Live(scope.With(ctx, sc)), st, err
-}
-
 // file queues a job, unless the scope has one with the key.
 func (s *Service) file(ctx context.Context, sc scope.Scope, key string, at time.Time) error {
-	_, err := s.Jobs.Enqueue(ctx, sc, jobs.Job{Kind: FollowKind, DedupeKey: key, RunAfter: at})
-	if errors.Is(err, jobs.ErrDuplicate) {
-		return nil
-	}
-	return err
+	return jobs.Once(ctx, s.Jobs, sc, jobs.Job{Kind: FollowKind, DedupeKey: key, RunAfter: at})
 }
 
 // tree reads the row of a taxonomy.
 func tree(ctx context.Context, st *store.Store, id string) (store.Row, error) {
 	r, err := st.Get(ctx, trees, id)
 	if err == nil && r == nil {
-		err = refuse(errNotFound, "There is no taxonomy %s", id)
+		err = fault.NotFound("There is no taxonomy %s", id)
 	}
 	return r, err
 }
@@ -198,24 +186,6 @@ func kindOf(by *commonv1.Author) string {
 
 // argus is the author of what the service does on its own.
 var argus = &commonv1.Author{Kind: commonv1.AuthorKind_AUTHOR_KIND_AGENT, Id: "argus"}
-
-// authorOf reads an author from a row.
-func authorOf(r store.Row) *commonv1.Author {
-	kind := commonv1.AuthorKind_AUTHOR_KIND_HUMAN
-	if store.Str(r, "author_kind") == "agent" {
-		kind = commonv1.AuthorKind_AUTHOR_KIND_AGENT
-	}
-	return &commonv1.Author{Kind: kind, Id: store.Str(r, "author")}
-}
-
-// stamp is an instant of a row for a message.
-func stamp(s string) *timestamppb.Timestamp {
-	t, err := time.Parse(time.RFC3339Nano, s)
-	if err != nil {
-		return nil
-	}
-	return timestamppb.New(t)
-}
 
 // upkeeps are the ways of upkeep as rows hold them.
 var upkeeps = map[pb.Upkeep]string{pb.Upkeep_UPKEEP_AUTO: "auto", pb.Upkeep_UPKEEP_ASK: "ask",

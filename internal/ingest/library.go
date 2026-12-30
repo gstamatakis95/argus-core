@@ -11,6 +11,7 @@ import (
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
@@ -55,7 +56,7 @@ func (l Library) at(ctx context.Context, s scope.Scope, at documents.At) (*Inges
 	}
 	p, err := bitemporal.PointOf(at.Valid, at.Recorded)
 	if err != nil {
-		return nil, nil, invalid("%v", err)
+		return nil, nil, fault.Invalid("%v", err)
 	}
 	return g, store.WithView(ctx, p), nil
 }
@@ -249,7 +250,7 @@ func (l Library) Changes(ctx context.Context, s scope.Scope, after string, limit
 	if after != "" {
 		var err error
 		if seq, err = strconv.ParseInt(after, 10, 64); err != nil {
-			return nil, invalid("not a cursor: %s", after)
+			return nil, fault.Invalid("not a cursor: %s", after)
 		}
 	}
 	g, ctx, err := l.at(ctx, s, documents.At{})

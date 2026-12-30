@@ -7,6 +7,7 @@ package extraction
 import (
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 )
@@ -150,7 +151,8 @@ func (t *refTidier) word(r textutil.Ref) string {
 		}
 	}
 	s := t.of(r.Word)
-	if s.plain && rlen(r.Word) >= refWord && last == r.Word && len(s.members) >= refMembers && len(s.docs) >= refDocs {
+	if s.plain && utf8.RuneCountInString(r.Word) >= refWord && last == r.Word && len(s.members) >= refMembers &&
+		len(s.docs) >= refDocs {
 		return r.Word
 	}
 	return ""
@@ -211,7 +213,7 @@ func refKey(name string) string {
 // "#48213" are the incident known as "incident 48213". Two that would fit mean neither.
 func (pp *population) sameRef(name, cls string) *pent {
 	r, ok := textutil.ParseRef(name)
-	if !ok || cls == "" || rlen(strings.Join(r.Codes, "")) < refDigits {
+	if !ok || cls == "" || utf8.RuneCountInString(strings.Join(r.Codes, "")) < refDigits {
 		return nil
 	}
 	var found *pent

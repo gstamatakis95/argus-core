@@ -219,7 +219,7 @@ func (p *pairer) pair(a, b string) (DupPair, bool) {
 	score := 0.0
 	for _, x := range p.names[a] {
 		for _, y := range p.names[b] {
-			score = max(score, knowledge.SeqRatio(x, y))
+			score = max(score, textutil.Similarity(x, y))
 		}
 	}
 	limit := 0.93

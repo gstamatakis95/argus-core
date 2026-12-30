@@ -15,7 +15,6 @@ import (
 	"strings"
 	"testing"
 
-	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
 	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
@@ -35,17 +34,8 @@ import (
 // sorts calls TaxonomiesService, reads the answer into out and returns the status.
 func (l client) sorts(method, body string, out proto.Message) int {
 	l.t.Helper()
-	path, h := (&taxonomies.Handler{S: l.d.Taxonomies}).Mount()
-	r := httptest.NewRequestWithContext(l.t.Context(), http.MethodPost, path+method, strings.NewReader(body))
-	r.Header.Set("Content-Type", "application/json")
-	w := httptest.NewRecorder()
-	h.ServeHTTP(w, r)
-	if w.Code != http.StatusOK {
-		l.t.Log(method, w.Body.String())
-	} else if err := protojson.Unmarshal(w.Body.Bytes(), out); err != nil {
-		l.t.Fatal(err)
-	}
-	return w.Code
+	w := l.rpc((&taxonomies.Handler{S: l.d.Taxonomies}).Mount, method, body)
+	return l.answered(method, w, out)
 }
 
 // sorted is sorts for a call that must work.

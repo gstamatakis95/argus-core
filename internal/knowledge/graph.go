@@ -7,7 +7,9 @@ import (
 	"context"
 	"sort"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
 
@@ -74,9 +76,9 @@ func (k *Knowledge) Neighbours(ctx context.Context, id string, depth, limit int)
 		return nil, nil, err
 	}
 	if e == nil {
-		return nil, nil, notFound(id)
+		return nil, nil, fault.Missing(id)
 	}
-	depth, limit = max(1, min(depth, 3)), limitOf(limit, 200)
+	depth, limit = max(1, min(depth, 3)), basic.LimitOr(limit, 200)
 	adj, byID, err := k.adjacency(ctx)
 	if err != nil {
 		return nil, nil, err
@@ -126,14 +128,6 @@ func (k *Knowledge) neighbourhood(ctx context.Context, order []string, seen map[
 	return ents, edges, nil
 }
 
-// limitOf returns n, or def when n is not positive.
-func limitOf(n, def int) int {
-	if n > 0 {
-		return n
-	}
-	return def
-}
-
 // Paths returns the shortest chains of live facts between two entities, either direction, as edges from a to b:
 // at most limit (3 when not positive) of at most maxHops facts (4 when not positive, at most 6).
 func (k *Knowledge) Paths(ctx context.Context, a, b string, maxHops, limit int) ([][]Edge, error) {
@@ -146,9 +140,9 @@ func (k *Knowledge) Paths(ctx context.Context, a, b string, maxHops, limit int) 
 		return nil, err
 	}
 	if ea == nil || eb == nil {
-		return nil, notFound(map[bool]string{true: a, false: b}[ea == nil])
+		return nil, fault.Missing(map[bool]string{true: a, false: b}[ea == nil])
 	}
-	hops, limit := max(1, min(limitOf(maxHops, 4), 6)), limitOf(limit, 3)
+	hops, limit := max(1, min(basic.LimitOr(maxHops, 4), 6)), basic.LimitOr(limit, 3)
 	adj, byID, err := k.adjacency(ctx)
 	if err != nil {
 		return nil, err
@@ -235,7 +229,7 @@ func (k *Knowledge) Timeline(ctx context.Context, id string) (store.Row, []Band,
 		return nil, nil, err
 	}
 	if e == nil {
-		return nil, nil, notFound(id)
+		return nil, nil, fault.Missing(id)
 	}
 	eid := store.Str(e, "id")
 	facts, err := k.rows(ctx, Assertions, expr.Or(expr.Eq("subject_id", eid), expr.Eq("object_id", eid)))

@@ -349,7 +349,7 @@ func (r *Resolver) score(a, b store.Row) *Candidate {
 		return nil
 	}
 	ka, kb := r.keyval[aid], r.keyval[bid]
-	keyEqual := intersects(ka, kb)
+	keyEqual := basic.Overlap(ka, kb)
 	vetoes := r.vetoes(a, b, ka, kb, keyEqual)
 	name, why := 0.0, ""
 	for _, x := range namesOf(a) {
@@ -401,7 +401,7 @@ func (r *Resolver) vetoes(a, b store.Row, ka, kb map[string]bool, keyEqual bool)
 	}
 	var clash []string
 	for p, va := range r.single[aid] {
-		if vb := r.single[bid][p]; len(vb) > 0 && !intersects(va, vb) {
+		if vb := r.single[bid][p]; len(vb) > 0 && !basic.Overlap(va, vb) {
 			pr, _ := r.o.Property(p)
 			clash = append(clash, pr.Label)
 		}
@@ -481,16 +481,6 @@ func (r *Resolver) say(n neighbour) string {
 	return other + " " + p.Label
 }
 
-// intersects tells whether two sets share a member.
-func intersects(a, b map[string]bool) bool {
-	for x := range a {
-		if b[x] {
-			return true
-		}
-	}
-	return false
-}
-
 // Candidates scores every pair that shares a blocking token, best first.
 func (r *Resolver) Candidates(ctx context.Context) ([]*Candidate, error) {
 	if err := r.load(ctx); err != nil {
@@ -559,7 +549,7 @@ func (r *Resolver) blockTokens(e store.Row) []string {
 	for v := range r.keyval[store.Str(e, "id")] {
 		toks["key:"+v] = true
 	}
-	return sortedStrings(toks)
+	return basic.SortedKeys(toks)
 }
 
 // Decision says what to do with a scored pair: merge, suggest or skip.

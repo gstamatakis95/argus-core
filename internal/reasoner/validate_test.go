@@ -11,6 +11,7 @@ import (
 
 	reasonerv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/reasoner/v1"
 	registryv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/registry/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/reasoner/engine"
 )
 
@@ -100,7 +101,7 @@ func TestValidateRefuses(t *testing.T) {
 	} {
 		_, err := s.Validate(context.Background(), connect.NewRequest(&reasonerv1.ValidateRequest{Scope: acme,
 			Shapes: shapes}))
-		if err == nil || connect.CodeOf(err) != connect.CodeInvalidArgument || !strings.Contains(err.Error(), want) {
+		if err == nil || rpc.CodeOf(err) != connect.CodeInvalidArgument || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v", shapes, err)
 		}
 	}

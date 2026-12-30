@@ -9,6 +9,7 @@ import (
 	"slices"
 	"sync/atomic"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
@@ -77,9 +78,9 @@ func (d *heldDocs) pages(texts ...string) []string {
 	for i, text := range texts {
 		ids[i] = fmt.Sprint("d", i)
 		d.Put(&Document{ID: ids[i], SourceType: "page", Body: text, Date: "2026-05-01", Revision: 1}, []Chunk{{
-			ID: ids[i] + "-0", DocID: ids[i], End: rlen(text), Text: text, SourceType: "page",
+			ID: ids[i] + "-0", DocID: ids[i], End: utf8.RuneCountInString(text), Text: text, SourceType: "page",
 			DocMeta:  map[string]any{"date": "2026-05-01"},
-			Segments: []Segment{{End: rlen(text), Kind: "section"}}}})
+			Segments: []Segment{{End: utf8.RuneCountInString(text), Kind: "section"}}}})
 	}
 	return ids
 }

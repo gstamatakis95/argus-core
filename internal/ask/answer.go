@@ -19,7 +19,9 @@ import (
 
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/agentloop"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/guidance"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
@@ -28,19 +30,6 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
-
-// ErrInvalid marks a question that cannot be asked as given.
-var ErrInvalid = errors.New("invalid question")
-
-// invalid wraps ErrInvalid with a message for the caller.
-func invalid(format string, args ...any) error {
-	return fmt.Errorf("%w: %s", ErrInvalid, fmt.Sprintf(format, args...))
-}
-
-// Message is the text of an error without the ErrInvalid prefix.
-func Message(err error) string {
-	return strings.TrimPrefix(err.Error(), ErrInvalid.Error()+": ")
-}
 
 // Asker answers questions over the scope of a bound search domain.
 type Asker struct {
@@ -130,7 +119,7 @@ func (a *Asker) Ask(ctx context.Context, req Request) (*Answer, error) {
 	end(err)
 	outcome := "error"
 	switch {
-	case errors.Is(err, ErrInvalid):
+	case errors.Is(err, fault.ErrInvalid):
 		outcome = "rejected"
 	case err == nil:
 		outcome = out.Status
@@ -162,10 +151,10 @@ func (a *Asker) start(ctx context.Context, req Request) (*run, error) {
 		status: statusAnswered}
 	r.q = strings.TrimSpace(req.Question)
 	if r.q == "" {
-		return nil, invalid("ask a question")
+		return nil, fault.Invalid("ask a question")
 	}
 	if utf8.RuneCountInString(r.q) > maxQuestion {
-		return nil, invalid("the question is too long (%d characters at most)", maxQuestion)
+		return nil, fault.Invalid("the question is too long (%d characters at most)", maxQuestion)
 	}
 	if err := req.Check(); err != nil {
 		return nil, err
@@ -216,7 +205,7 @@ func (r *run) worldOf() error {
 		if r.req.World != "now" {
 			n, err := bitemporal.NormTime(r.req.World)
 			if err != nil {
-				return invalid("%s", err.Error())
+				return fault.Invalid("%s", err.Error())
 			}
 			w = isoDate(n)
 		}
@@ -228,7 +217,7 @@ func (r *run) worldOf() error {
 	case r.valid == nil && r.req.ValidAt != "":
 		n, err := bitemporal.NormTime(r.req.ValidAt)
 		if err != nil {
-			return invalid("%s", err.Error())
+			return fault.Invalid("%s", err.Error())
 		}
 		r.valid = &TimeScope{At: loose.Text(isoDate(n)), Label: nice(n), Source: sourceTimeBar}
 	}
@@ -247,7 +236,7 @@ func (r *run) knownOf() error {
 			}
 			n, err := bitemporal.NormTime(v)
 			if err != nil {
-				return invalid("%s", err.Error())
+				return fault.Invalid("%s", err.Error())
 			}
 			k = n
 		}
@@ -262,7 +251,7 @@ func (r *run) knownOf() error {
 	case r.known == nil && r.req.TxAt != "":
 		n, err := bitemporal.NormTime(r.req.TxAt)
 		if err != nil {
-			return invalid("%s", err.Error())
+			return fault.Invalid("%s", err.Error())
 		}
 		r.known = &TimeScope{At: loose.Text(n), Label: "on " + moment(n), Source: sourceTimeBar}
 	}
@@ -286,7 +275,7 @@ func (r *run) understand(tm QuestionTime) error {
 	r.u.Notes = append(r.u.Notes, r.unread...)
 	r.notes = append([]string{}, r.u.Notes...)
 	r.pids = map[string]bool{}
-	r.interp = Interpretation{Intent: r.intent, Entities: list(r.u.Entities), Properties: []PropertyName{},
+	r.interp = Interpretation{Intent: r.intent, Entities: basic.OrEmpty(r.u.Entities), Properties: []PropertyName{},
 		Classes: []Name{}, Filter: r.u.Filter, Carried: r.u.Carried, Valid: shown(r.valid), Known: shown(r.known)}
 	for _, p := range r.u.Properties {
 		r.pids[p.ID] = true
@@ -318,14 +307,6 @@ func firstTx(ctx context.Context, st *store.Store) (string, error) {
 		return bitemporal.Micros(v), nil
 	}
 	return "", nil
-}
-
-// list is a list that is never nil, so it is written as [].
-func list[T any](xs []T) []T {
-	if xs == nil {
-		return []T{}
-	}
-	return xs
 }
 
 // shown is a time scope as the answer shows it, now when the question set none.
@@ -471,9 +452,10 @@ func (r *run) finish() (*Answer, error) {
 		next.PropertyIDs = append(next.PropertyIDs, p.ID)
 	}
 	out := &Answer{Question: r.q, Answer: strings.TrimSpace(strings.Join(r.lines, "\n")), Writer: writerRules,
-		Status: r.status, Interpretation: r.interp, Citations: list(r.cites.list), Compare: r.compare,
-		Timeline: r.timeline, Ambiguous: list(r.u.Ambiguous), Notes: list(r.notes), More: r.more,
-		Followups: list(followups(r.u, r.interp, r.status, r.first, r.tday, r.lead)), Context: next, Stats: stats,
+		Status: r.status, Interpretation: r.interp, Citations: basic.OrEmpty(r.cites.list), Compare: r.compare,
+		Timeline: r.timeline, Ambiguous: basic.OrEmpty(r.u.Ambiguous), Notes: basic.OrEmpty(r.notes), More: r.more,
+		Followups: basic.OrEmpty(followups(r.u, r.interp, r.status, r.first, r.tday, r.lead)), Context: next,
+		Stats: stats,
 		today: r.tday}
 	switch {
 	case reflects:
@@ -494,7 +476,7 @@ func (r *run) took() float64 {
 
 // stats counts the cited facts, quotes, sources and reviewed facts, dating each fact from its first version.
 func (r *run) stats() (Stats, error) {
-	out := Stats{Engine: "postgres", Reads: list(r.rd.reads)}
+	out := Stats{Engine: "postgres", Reads: basic.OrEmpty(r.rd.reads)}
 	docs := map[string]bool{}
 	for _, c := range r.cites.list {
 		if c.CitedFact != nil {

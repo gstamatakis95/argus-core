@@ -11,6 +11,7 @@ import (
 	"unicode"
 
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/answertests/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 )
 
@@ -129,7 +130,7 @@ func (s *Service) sparql(ctx context.Context, run *pb.Run, q *pb.Question) (*pb.
 	want := spaced(q.Checks.Sparql.Rows)
 	out := &pb.CheckResult{Check: checkSparql, Expected: strings.Join(want, "\n")}
 	got, err := s.Querier.Rows(ctx, q.Checks.Sparql.Query, q.AsOf, knownAt(run))
-	if errors.Is(err, ErrInvalid) {
+	if errors.Is(err, fault.ErrInvalid) {
 		out.Verdict, out.Reason = pb.Verdict_VERDICT_NOT_GRADED, "the query cannot be run: "+err.Error()
 		return out, nil
 	}

@@ -8,6 +8,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
@@ -48,7 +50,7 @@ func (r *reader) sentence(s string, off int, speaker, role string) {
 		return
 	}
 	raw := s
-	s = straight(s)
+	s = knowledge.Straight(s)
 	st := &sent{r: r, s: s, raw: raw, off: off, speaker: speaker, values: findValues(s), usedVals: map[int]bool{},
 		dead: map[int]bool{}}
 	st.names()
@@ -97,7 +99,7 @@ func (r *reader) hint(s string, off int) bool {
 		m := h.re.search(s)
 		if alsoSub := h.kind == "subclass" && m != nil && strings.Contains(m.text(), "also"); m != nil && !alsoSub {
 			r.out.Hints = append(r.out.Hints, TypeHint{Kind: h.kind, A: strings.ToLower(m.group(1)),
-				B: strings.ToLower(m.group(2)), Quote: s, Start: off, End: off + rlen(s)})
+				B: strings.ToLower(m.group(2)), Quote: s, Start: off, End: off + utf8.RuneCountInString(s)})
 			return true
 		}
 	}
@@ -132,7 +134,7 @@ func (st *sent) names() {
 	for _, m := range nameRx.finditer(s) {
 		words, a := strings.Split(m.text(), " "), m.start()
 		for len(words) > 0 && (common[words[0]] || (a == 0 && st.r.low[strings.ToLower(words[0])] && len(words) == 1)) {
-			a += rlen(words[0]) + 1
+			a += utf8.RuneCountInString(words[0]) + 1
 			words = words[1:]
 		}
 		for len(words) > 0 && (words[len(words)-1] == "of" || words[len(words)-1] == "&") {
@@ -142,7 +144,7 @@ func (st *sent) names() {
 			continue
 		}
 		text := strings.Join(words, " ")
-		e := a + rlen(text)
+		e := a + utf8.RuneCountInString(text)
 		if st.overlapsValue(a, e) || st.overlapsName(a, e) {
 			continue
 		}
@@ -214,7 +216,7 @@ func oneOf(s string, opts ...string) bool {
 
 // pronoun adds the subject pronoun before the first entity or value, resolved by speaker, company or recency.
 func (st *sent) pronoun(role string) {
-	first := rlen(st.s)
+	first := utf8.RuneCountInString(st.s)
 	for _, x := range st.ents {
 		first = min(first, x.bs)
 	}
@@ -272,7 +274,7 @@ func (st *sent) valueAt(p int) *lit {
 // fact records one fact of the sentence.
 func (st *sent) fact(subj *ent, pred string, obj *ent, val *lit, conf float64) {
 	f := &RawFact{Subject: subj.text, SubjectType: subj.typ, Predicate: pred, Status: st.status, Quote: st.raw,
-		Start: st.off, End: st.off + rlen(st.s), Speaker: st.speaker, Confidence: conf}
+		Start: st.off, End: st.off + utf8.RuneCountInString(st.s), Speaker: st.speaker, Confidence: conf}
 	if subj.pron {
 		f.Confidence = conf - 0.15
 	}
@@ -398,7 +400,7 @@ func (st *sent) relations(live []*ent) {
 			continue
 		}
 		if i == 0 && st.status == "requested" {
-			head := strings.TrimRightFunc(strings.ToLower(upto(s, x.bs)), isSpaceRune) + " "
+			head := strings.TrimRightFunc(strings.ToLower(upto(s, x.bs)), unicode.IsSpace) + " "
 			if vm := askVerbRx.search(head); vm != nil && !function[vm.group(1)] {
 				pred = vm.group(1) + " " + pred
 			}

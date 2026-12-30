@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
@@ -36,7 +37,7 @@ func (g *Ingest) DeleteDocument(ctx context.Context, docID, author, kind string,
 		return nil, err
 	}
 	if doc == nil {
-		return nil, notFound(docID)
+		return nil, fault.Missing(docID)
 	}
 	ref := store.Str(doc, "source_ref")
 	out := &Deletion{SourceRef: ref}
@@ -60,7 +61,7 @@ func (g *Ingest) deleteSource(ctx context.Context, docID string, out *Deletion, 
 		return err
 	}
 	if len(docs) == 0 {
-		return notFound(docID)
+		return fault.Missing(docID)
 	}
 	out.Documents = make([]string, len(docs))
 	for i, d := range docs {

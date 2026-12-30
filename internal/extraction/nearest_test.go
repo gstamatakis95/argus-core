@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/index"
@@ -109,7 +110,8 @@ func TestConfirmedSentencesBecomeExamples(t *testing.T) {
 	}
 	in := knowledge.FactIn{SubjectID: store.Str(fact, "subject_id"), PropertyID: "p_works", ObjectID: bolt,
 		AssertionStatus: "asserted", Confidence: 0.9, Origin: "agent",
-		Evidence: []knowledge.Span{{DocID: "d1", Revision: 1, Start: 0, End: rlen(text), Quote: text}}}
+		Evidence: []knowledge.Span{{DocID: "d1", Revision: 1, Start: 0, End: utf8.RuneCountInString(text),
+			Quote: text}}}
 	open, err := w.k.WriteFact(w.ctx, in, knowledge.WriteStats{})
 	if err != nil {
 		t.Fatal(err)

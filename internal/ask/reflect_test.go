@@ -17,6 +17,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/ask"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/agentloop"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/guidance"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/search/searchtest"
@@ -283,7 +284,7 @@ func TestOptionsRefused(t *testing.T) {
 			t.Errorf("%s: %v", want, err)
 		}
 	}
-	if err := new(ask.Options).Choose([]string{"rumours"}, true); !errors.Is(err, ask.ErrInvalid) {
+	if err := new(ask.Options).Choose([]string{"rumours"}, true); !errors.Is(err, fault.ErrInvalid) {
 		t.Errorf("unknown source: %v", err)
 	}
 }

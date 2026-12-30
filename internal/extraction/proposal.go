@@ -14,6 +14,7 @@ import (
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
@@ -194,7 +195,7 @@ func (p *proposer) record(ctx context.Context, o *registry.Ontology, good []prop
 	st := p.reg.St
 	cs, err := st.Insert(ctx, registry.ChangeSets, store.Row{"status": "proposed", "kind": "discovery",
 		"author": by.author, "base_version": o.VersionString(), "rationale": fmt.Sprintf("Discovery over %d documents",
-			by.documents), "run_id": nullable(by.runID), "stats": stats})
+			by.documents), "run_id": loose.NilIfBlank(by.runID), "stats": stats})
 	if err != nil {
 		return "", err
 	}
@@ -252,12 +253,4 @@ func (p *proposer) apply(ctx context.Context, cs string, good []proposed, author
 		return 0, "", err
 	}
 	return len(applied), version, nil
-}
-
-// nullable maps the empty string to nil.
-func nullable(s string) any {
-	if s == "" {
-		return nil
-	}
-	return s
 }

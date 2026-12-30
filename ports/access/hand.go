@@ -52,3 +52,12 @@ func Hand(ctx context.Context) string {
 	}
 	return "human"
 }
+
+// HandOf is the kind of author of a change that says it is of a kind. A person's edit is an agent's when an agent makes
+// the call: it locks nothing and is refused where a person locked something.
+func HandOf(ctx context.Context, kind string) string {
+	if kind == "human" {
+		return Hand(ctx)
+	}
+	return kind
+}

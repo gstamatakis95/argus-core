@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	port "github.com/gstamatakis95/argus-knowledge-base/ports/search"
 )
 
@@ -67,16 +68,9 @@ func Times(r Doc) Doc {
 		txFrom = r["at"]
 	}
 	txTo := r["tx_to"]
-	return Doc{"valid_from": Nullable(port.ISO(r["valid_from"])), "valid_to": Nullable(port.ISO(r["valid_to"])),
-		"tx_from": Nullable(port.ISO(txFrom)), "tx_to": Nullable(port.ISO(txTo)),
+	return Doc{"valid_from": loose.NilIfBlank(port.ISO(r["valid_from"])),
+		"valid_to": loose.NilIfBlank(port.ISO(r["valid_to"])),
+		"tx_from":  loose.NilIfBlank(port.ISO(txFrom)), "tx_to": loose.NilIfBlank(port.ISO(txTo)),
 		"valid": Span(r["valid_from"], r["valid_to"]),
 		"tx":    Span(txFrom, txTo), "current": txTo == nil || txTo == ""}
-}
-
-// Nullable maps the empty string to nil.
-func Nullable(s string) any {
-	if s == "" {
-		return nil
-	}
-	return s
 }

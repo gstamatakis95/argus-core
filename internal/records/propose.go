@@ -16,6 +16,7 @@ import (
 	"unicode/utf8"
 
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/records/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/record"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
@@ -366,7 +367,7 @@ func (v *view) settled(name, path string) bool {
 	of, again := map[string]string{}, false
 	for _, r := range v.some {
 		fields := store.Map(r, "fields")
-		names, values := textsOf(fields[name]), textsOf(fields[path])
+		names, values := loose.Strings(fields[name]), loose.Strings(fields[path])
 		if len(names) != 1 || len(values) != 1 {
 			continue
 		}

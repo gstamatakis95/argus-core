@@ -16,6 +16,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
@@ -119,7 +120,7 @@ func (l Limits) BeforeRequest(ctx context.Context, call *Call) error {
 			return nil
 		}
 		countWait(call, "waited", turn.Wait)
-		if err := sleep(ctx, turn.Wait); err != nil {
+		if err := basic.Sleep(ctx, turn.Wait); err != nil {
 			return err
 		}
 		want.After = &turn

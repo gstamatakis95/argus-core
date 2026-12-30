@@ -100,7 +100,7 @@ func TestTheSameEntityAtOnce(t *testing.T) {
 		})
 	}
 	all.Wait()
-	n := len(l.list("/entities", map[string]string{"q": "Dup Inc"}))
+	n := len(l.items("/ui/entities", map[string]string{"q": "Dup Inc"}))
 	l.want(n == 1, "%d entities called Dup Inc", n)
 }
 
@@ -110,7 +110,7 @@ func TestRetypeManyIsWholeOrNothing(t *testing.T) {
 	l.ops(map[string]any{"op": "add_class", "id": "cls_customer", "label": "customer"})
 	l.do(404, "POST", "/ui/entities/retype", nil, map[string]any{"ids": []any{id, "ent_nope"},
 		"class_id": "cls_customer"})
-	got := l.list("/entities", map[string]string{"q": "Acme"})[0]["class_id"]
+	got := l.items("/ui/entities", map[string]string{"q": "Acme"})[0]["class_id"]
 	l.want(got == "cls_account", "refused, and the entity is a %v", got)
 }
 
@@ -118,7 +118,7 @@ func TestRetypeManyIsWholeOrNothing(t *testing.T) {
 func TestForgettingARule(t *testing.T) {
 	l, _ := seats(t)
 	l.do(404, "DELETE", "/rules/rul_nope", nil, nil)
-	l.do(200, "DELETE", "/rules/"+l.list("/rules", nil)[0]["id"].(string)+"?reviewer=Ada", nil, nil)
+	l.do(200, "DELETE", "/rules/"+l.list("/ui/rules", nil)[0]["id"].(string)+"?reviewer=Ada", nil, nil)
 	r, err := l.d.ReviewIn(t.Context())
 	if err != nil {
 		t.Fatal(err)

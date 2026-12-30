@@ -3,6 +3,7 @@
 package loose
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -130,4 +131,62 @@ func QuoteList(xs []string) string {
 		parts[i] = Quote(x)
 	}
 	return "[" + strings.Join(parts, ", ") + "]"
+}
+
+// NilIfBlank is a text as a column that may be empty holds it.
+func NilIfBlank(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
+}
+
+// Strings are the texts of a list, without its other values.
+func Strings(v any) []string {
+	list, _ := v.([]any)
+	out := make([]string, 0, len(list))
+	for _, x := range list {
+		if s, ok := x.(string); ok {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// Number is a field that is a number or a yes or no, def when it is neither.
+func Number(m map[string]any, k string, def float64) float64 {
+	switch x := m[k].(type) {
+	case float64:
+		return x
+	case int:
+		return float64(x)
+	case int64:
+		return float64(x)
+	case bool:
+		if x {
+			return 1
+		}
+		return 0
+	}
+	return def
+}
+
+// Object is a value as the JSON object it is written as, empty when it is none.
+func Object(v any) map[string]any {
+	out := map[string]any{}
+	if raw, err := json.Marshal(v); err == nil {
+		_ = json.Unmarshal(raw, &out)
+	}
+	return out
+}
+
+// Marshal writes JSON for people and models to read: < > and & stay as they are.
+func Marshal(v any) ([]byte, error) {
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(v); err != nil {
+		return nil, err
+	}
+	return bytes.TrimRight(b.Bytes(), "\n"), nil
 }

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/taxonomies/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/taxonomies"
@@ -127,7 +128,7 @@ type refusing struct{ taxonomies.Graph }
 
 // Show refuses.
 func (refusing) Show(context.Context, taxonomies.Node) (string, error) {
-	return "", taxonomies.Refused("The ontology does not take the words for subjects")
+	return "", fault.Invalid("The ontology does not take the words for subjects")
 }
 
 // TestOneTaxonomyDoesNotStopTheOthers puts one taxonomy in a graph that refuses it and makes a second one.

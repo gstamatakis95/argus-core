@@ -9,7 +9,9 @@ import (
 	"slices"
 
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/clusters/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
@@ -22,13 +24,13 @@ const mostAsked = 1000
 func (s *Service) Find(ctx context.Context, sc scope.Scope, m *pb.FindClustersRequest) (*pb.FindClustersResponse,
 	error) {
 	if len(m.DocumentIds) > mostAsked {
-		return nil, refuse(ErrInvalid, "ask about at most %d documents at once", mostAsked)
+		return nil, fault.Invalid("ask about at most %d documents at once", mostAsked)
 	}
-	ctx, st, err := s.in(ctx, sc)
+	ctx, st, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return nil, err
 	}
-	out := &pb.FindClustersResponse{Unknown: count(len(m.DocumentIds))}
+	out := &pb.FindClustersResponse{Unknown: basic.Int32(len(m.DocumentIds))}
 	known, err := stateOf(ctx, st)
 	if err != nil || known == nil || len(m.DocumentIds) == 0 {
 		return out, err
@@ -82,7 +84,7 @@ func (x *sight) follows(ctx context.Context, docs []string, out *pb.FindClusters
 			}
 		}
 		out.Patterns = append(out.Patterns, &pb.Follows{Id: x.patternID(p), Name: name, PinId: pin,
-			Documents: count(x.g.patterns[p].Texts), DocumentIds: in[p]})
+			Documents: basic.Int32(x.g.patterns[p].Texts), DocumentIds: in[p]})
 	}
 	slices.SortStableFunc(out.Patterns, func(a, b *pb.Follows) int {
 		return cmp.Compare(len(b.DocumentIds), len(a.DocumentIds))

@@ -4,6 +4,11 @@ What changes from one version to the next. The newest is on top. Read the part U
 
 ## Next
 
+### The API
+
+- **One status for one kind of refusal**, over REST and in every call. What cannot be done as things stand now, such as a change while you look at a day in the past or a run without an ontology, is 409 (`failed_precondition`) where it was 400. Work that is too large is 413 (`resource_exhausted`). The text no longer starts with "invalid: ". The guide has [the list](docs/pages/usage.html#the-api-by-task).
+- **One route for one thing.** These are gone, and another route does the same: `GET /entities` (`GET /ui/entities`), `GET /assertions` (`GET /ui/facts`), `GET /documents` (`GET /ui/documents`), `GET /rules` (`GET /ui/rules`), `GET /changesets` (`GET /ui/changesets`), `GET /ontology/versions` (`GET /ui/versions`), `GET /ui/queue` (`GET /ui/team/queue`, or `GET /review/items` for every item), `GET /ui/settings/history` (the call `SettingsService/History`), `POST /entities/merge` (`POST /ui/entities/merge`) and `POST /entities/{id}/retype` (`POST /ui/entities/retype`). The lists answer with `items` and `total`. Routes for one thing, such as `GET /entities/{id}`, stay.
+
 ### Upgrading
 
 - **From v0.3.0 there is no way back without a backup.** Make one, and stop v0.3.0 before you start this version. The first start moves the database over by itself: documents, facts, reviews, settings, people and the whole history. The guide has [every step](docs/pages/upgrades.html).

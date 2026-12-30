@@ -19,6 +19,7 @@ import (
 	knowledgev1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/knowledge/v1"
 	reasonerv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/reasoner/v1"
 	registryv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/registry/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/reasoner/engine"
 )
@@ -215,8 +216,7 @@ func (v *view) entity(ctx context.Context, name string) (string, error) {
 	if err == nil {
 		return got.Msg.GetEntity().GetId(), nil
 	}
-	var ce *connect.Error
-	if !errors.As(err, &ce) || ce.Code() != connect.CodeNotFound {
+	if !errors.Is(err, fault.ErrNotFound) {
 		return "", err
 	}
 	list, err := v.s.Knowledge.ListEntities(ctx, connect.NewRequest(&knowledgev1.ListEntitiesRequest{Scope: v.scope(),

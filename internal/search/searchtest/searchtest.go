@@ -16,6 +16,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/dbtest"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/docs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/docsearch"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
@@ -105,8 +106,9 @@ func Load(t testing.TB) *Env {
 			CreatedAt: doc.CreatedAt})
 	}
 	for _, r := range w.Chunks {
-		ps = append(ps, documents.Passage{ID: s(r["id"]), DocID: s(r["doc_id"]), Idx: n(r["idx"]), Start: n(r["start"]),
-			End: n(r["end"]), Text: s(r["text"])})
+		ps = append(ps, documents.Passage{ID: loose.String(r["id"]), DocID: loose.String(r["doc_id"]), Idx: n(r["idx"]),
+			Start: n(r["start"]),
+			End:   n(r["end"]), Text: loose.String(r["text"])})
 	}
 	lib := documents.NewMemory()
 	lib.Load(scope.Default, ds, ps)
@@ -138,15 +140,20 @@ func clean(r map[string]any) map[string]any {
 func schemaOf(w *World) *search.Schema {
 	var cs []knowledge.Class
 	for _, c := range w.Classes {
-		cs = append(cs, knowledge.Class{ID: s(c["id"]), Label: s(c["label"]), Definition: s(c["definition"]),
-			Aliases: strs(c["aliases"]), Parent: s(c["parent"]), Status: s(c["status"]), Origin: s(c["origin"]),
+		cs = append(cs, knowledge.Class{ID: loose.String(c["id"]), Label: loose.String(c["label"]),
+			Definition: loose.String(c["definition"]),
+			Aliases:    strs(c["aliases"]), Parent: loose.String(c["parent"]), Status: loose.String(c["status"]),
+			Origin: loose.String(c["origin"]),
 			Locked: c["locked"] == true})
 	}
 	var ps []knowledge.Property
 	for _, p := range w.Properties {
-		ps = append(ps, knowledge.Property{ID: s(p["id"]), Label: s(p["label"]), Definition: s(p["definition"]),
-			Aliases: strs(p["aliases"]), Kind: s(p["kind"]), Domain: s(p["domain"]), Range: s(p["range"]),
-			Cardinality: s(p["cardinality"]), Status: s(p["status"]), Origin: s(p["origin"]),
+		ps = append(ps, knowledge.Property{ID: loose.String(p["id"]), Label: loose.String(p["label"]),
+			Definition: loose.String(p["definition"]),
+			Aliases:    strs(p["aliases"]), Kind: loose.String(p["kind"]), Domain: loose.String(p["domain"]),
+			Range:       loose.String(p["range"]),
+			Cardinality: loose.String(p["cardinality"]), Status: loose.String(p["status"]),
+			Origin: loose.String(p["origin"]),
 			Locked: p["locked"] == true})
 	}
 	return search.NewSchema(w.Version, cs, ps)
@@ -168,16 +175,11 @@ func memOntology(sch *search.Schema) *knowledge.MemOntology {
 // documentOf reads a fixture document.
 func documentOf(r map[string]any) documents.Document {
 	meta, _ := r["meta"].(map[string]any)
-	return documents.Document{ID: s(r["id"]), Title: s(r["title"]), SourceRef: s(r["source_ref"]),
-		SourceType: s(r["source_type"]), Body: s(r["body"]), Date: s(meta["date"]),
-		Superseded: s(r["status"]) == "superseded",
-		Revision:   n(r["revision"]), CreatedAt: s(r["created_at"])}
-}
-
-// s reads a string.
-func s(v any) string {
-	x, _ := v.(string)
-	return x
+	return documents.Document{ID: loose.String(r["id"]), Title: loose.String(r["title"]),
+		SourceRef:  loose.String(r["source_ref"]),
+		SourceType: loose.String(r["source_type"]), Body: loose.String(r["body"]), Date: loose.String(meta["date"]),
+		Superseded: loose.String(r["status"]) == "superseded",
+		Revision:   n(r["revision"]), CreatedAt: loose.String(r["created_at"])}
 }
 
 // n reads a number.
@@ -191,7 +193,7 @@ func strs(v any) []string {
 	xs, _ := v.([]any)
 	out := make([]string, 0, len(xs))
 	for _, x := range xs {
-		out = append(out, s(x))
+		out = append(out, loose.String(x))
 	}
 	return out
 }

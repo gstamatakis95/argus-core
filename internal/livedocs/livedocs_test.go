@@ -21,6 +21,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/dbtest"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
@@ -268,7 +269,7 @@ func TestVersions(t *testing.T) {
 		"[Plan People] by argus, first written"}) {
 		t.Fatalf("versions %q", got)
 	}
-	if _, err := l.s.Get(l.ctx, scope.Default, id, "2001-01-01"); !errors.Is(err, errNotFound) {
+	if _, err := l.s.Get(l.ctx, scope.Default, id, "2001-01-01"); !errors.Is(err, fault.ErrNotFound) {
 		t.Errorf("before it was made: %v", err)
 	}
 }
@@ -306,7 +307,7 @@ func TestOwnWordsStay(t *testing.T) {
 	if !d.State.Stale || d.State.Writer != byMixed || d.Text.Sections[0].By.Id != "Dana" {
 		t.Fatalf("state %v", d.State)
 	}
-	if _, err := l.s.Refresh(l.ctx, scope.Default, id, "a"); !errors.Is(err, ErrInvalid) {
+	if _, err := l.s.Refresh(l.ctx, scope.Default, id, "a"); !errors.Is(err, fault.ErrInvalid) {
 		t.Errorf("refreshing a person's words: %v", err)
 	}
 	_, err = l.s.Edit(l.ctx, scope.Default, id, "a", "", dana)
@@ -548,7 +549,7 @@ func TestAPurgeErasesReasonsAndMarks(t *testing.T) {
 		t.Fatalf("reasons %v", rs)
 	}
 	l.ok(l.s.Gone(l.ctx, scope.Default, []string{"doc_p1", "doc_p2"}, true))
-	ctx, st, err := l.s.in(l.ctx, scope.Default)
+	ctx, st, err := l.s.Home.In(l.ctx, scope.Default)
 	l.ok(err)
 	r, err := st.Get(ctx, states, id)
 	l.ok(err)
@@ -574,7 +575,7 @@ func TestPreview(t *testing.T) {
 	if vs, err := l.s.Versions(l.ctx, scope.Default, id); err != nil || len(vs) != 1 {
 		t.Fatalf("%d versions, %v", len(vs), err)
 	}
-	if _, err := l.s.Preview(l.ctx, scope.Default, &pb.PreviewDocumentRequest{}); !errors.Is(err, ErrInvalid) {
+	if _, err := l.s.Preview(l.ctx, scope.Default, &pb.PreviewDocumentRequest{}); !errors.Is(err, fault.ErrInvalid) {
 		t.Errorf("a preview of nothing: %v", err)
 	}
 }
@@ -591,7 +592,7 @@ func TestDeleting(t *testing.T) {
 	if len(ds) != 1 || ds[0].Id != id || ds[0].Text != nil || ds[0].State.Writer != byRules || len(l.w.tasks) != 0 {
 		t.Fatalf("documents %v", ds)
 	}
-	if err := l.s.Delete(l.ctx, scope.Default, other, dana); !errors.Is(err, errNotFound) {
+	if err := l.s.Delete(l.ctx, scope.Default, other, dana); !errors.Is(err, fault.ErrNotFound) {
 		t.Errorf("deleting twice: %v", err)
 	}
 }
@@ -621,7 +622,7 @@ func TestChangedFilesOneCheck(t *testing.T) {
 func TestANewDayIsChecked(t *testing.T) {
 	l := newLab(t)
 	id := l.written()
-	_, st, err := l.s.in(l.ctx, scope.Default)
+	_, st, err := l.s.Home.In(l.ctx, scope.Default)
 	l.ok(err)
 	yesterday := time.Now().UTC().AddDate(0, 0, -1).Format(time.RFC3339Nano)
 	_, err = st.Update(l.ctx, states, expr.Eq("id", id), "", store.Row{"checked_at": yesterday,
@@ -681,14 +682,14 @@ func TestRefusals(t *testing.T) {
 	} {
 		d := brief()
 		change(d)
-		if _, err := l.s.Put(l.ctx, scope.Default, "", d, dana); !errors.Is(err, ErrInvalid) {
+		if _, err := l.s.Put(l.ctx, scope.Default, "", d, dana); !errors.Is(err, fault.ErrInvalid) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	if _, err := l.s.Put(l.ctx, scope.Default, "ldo_x", brief(), dana); !errors.Is(err, errNotFound) {
+	if _, err := l.s.Put(l.ctx, scope.Default, "ldo_x", brief(), dana); !errors.Is(err, fault.ErrNotFound) {
 		t.Errorf("changing nothing: %v", err)
 	}
-	if _, err := l.s.Edit(l.ctx, scope.Default, l.written(), "x", "y", dana); !errors.Is(err, errNotFound) {
+	if _, err := l.s.Edit(l.ctx, scope.Default, l.written(), "x", "y", dana); !errors.Is(err, fault.ErrNotFound) {
 		t.Errorf("no such section: %v", err)
 	}
 }

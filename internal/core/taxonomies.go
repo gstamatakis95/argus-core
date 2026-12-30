@@ -11,6 +11,7 @@ import (
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/clusters/grouping"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
@@ -247,7 +248,7 @@ func (g subjectGraph) words(ctx context.Context) (class, property string, err er
 		p = linkOf(o, narrowerLabel, class, class)
 	}
 	if p == nil {
-		return "", "", taxonomies.Refused("The ontology does not take the words for subjects")
+		return "", "", fault.Invalid("The ontology does not take the words for subjects")
 	}
 	return class, p.ID, nil
 }
@@ -263,7 +264,7 @@ func (g subjectGraph) edit(ctx context.Context, op registry.Op) (*registry.Ontol
 		return nil, err
 	}
 	if len(got.Failed) > 0 {
-		return nil, taxonomies.Refused("The ontology does not take the words for subjects: " + got.Failed[0].Error)
+		return nil, fault.Invalid("The ontology does not take the words for subjects: %s", got.Failed[0].Error)
 	}
 	return clusterGraph(g).ontology(ctx)
 }

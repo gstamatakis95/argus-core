@@ -26,7 +26,7 @@ const DAY = 24 * 60 * 60 * 1000
 const SPANS = [["", "All time"], ["90", "90 days"], ["30", "30 days"], ["7", "7 days"]]
 const sinceOf = days => days ? { since: new Date(Math.floor(Date.now() / DAY - +days) * DAY).toISOString() } : {}
 
-export function Growth({ query, id, on, pick, own, set }) {
+function Growth({ query, id, on, pick, own, set }) {
   const state = usePicture("GetClusterGrowth", query, id, sinceOf(query.days))
   return html`<div class="cl-tools"><div class="seg" role="group" aria-label="Time">${SPANS.map(([days, label]) => html`<button type="button" aria-pressed=${(query.days || "") === days} onClick=${() => set({ days })}>${label}</button>`)}</div>
       ${pick && html`<div class="seg" role="group" aria-label="Height of the rows">${[["", "One scale"], ["own", "Each its own"]].map(([v, label]) => html`<button type="button" aria-pressed=${(own || "") === v} onClick=${() => set({ rows: v })}>${label}</button>`)}</div>`}</div>

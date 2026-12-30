@@ -21,6 +21,7 @@ import (
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/ingest/parse"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/record"
@@ -99,7 +100,7 @@ func (g *Ingest) take(ctx context.Context, d Drop, then next) (UploadView, error
 		format = "unsupported"
 	}
 	out, err := g.accept(ctx, d, then)
-	if errors.Is(err, ErrInvalid) || errors.Is(err, ErrTooLarge) {
+	if errors.Is(err, fault.ErrInvalid) || errors.Is(err, fault.ErrTooLarge) {
 		telemetry.Count("argus.uploads.files", 1, map[string]string{"format": format, "outcome": "refused"})
 	}
 	if err != nil {
@@ -113,14 +114,14 @@ func (g *Ingest) take(ctx context.Context, d Drop, then next) (UploadView, error
 // accept checks the file, records the upload, stores the bytes and passes the upload on.
 func (g *Ingest) accept(ctx context.Context, d Drop, then next) (UploadView, error) {
 	if parse.KindOf(d.Name) == "" {
-		return UploadView{}, invalid("%s: this kind of file is not read. Drop %s.", d.Name,
+		return UploadView{}, fault.Of(ErrUnreadKind, "%s: this kind of file is not read. Drop %s.", d.Name,
 			strings.Join(parse.Supported(), ", "))
 	}
 	if len(d.Data) == 0 {
-		return UploadView{}, invalid("%s is empty.", d.Name)
+		return UploadView{}, fault.Invalid("%s is empty.", d.Name)
 	}
 	if limit := g.maxMB(ctx); len(d.Data) > limit*1024*1024 {
-		return UploadView{}, &refused{ErrTooLarge, fmt.Sprintf("%s is larger than %d MB.", d.Name, limit)}
+		return UploadView{}, fault.TooLarge("%s is larger than %d MB.", d.Name, limit)
 	}
 	if g.o.Blobs == nil || g.o.Jobs == nil {
 		return UploadView{}, errors.New("uploads need a blob store and a job queue")
@@ -131,7 +132,7 @@ func (g *Ingest) accept(ctx context.Context, d Drop, then next) (UploadView, err
 	}
 	sum := sha256.Sum256(d.Data)
 	params := map[string]any{"name": d.Name, "size": len(d.Data), "sha256": hex.EncodeToString(sum[:]), "by": by,
-		"ref": "upload:" + d.Name, "modified": nullable(d.Modified)}
+		"ref": "upload:" + d.Name, "modified": loose.NilIfBlank(d.Modified)}
 	actx := g.Acting(ctx, "human", by, "dropped "+d.Name, false)
 	rid, err := g.st.Insert(actx, runTable, store.Row{"kind": "upload", "status": "queued", "params": params,
 		"stats": map[string]any{"stage": "queued"}, "started_at": store.Now()})
@@ -198,7 +199,7 @@ func (g *Ingest) end(ctx context.Context, rid, status, reason string, stats map[
 	s := merged(store.Map(r, "stats"), stats)
 	s["stage"] = status
 	_, err = g.st.Update(ctx, runTable, expr.Eq("id", rid), "", store.Row{"status": status,
-		"error": nullable(reason), "finished_at": store.Now(), "stats": s})
+		"error": loose.NilIfBlank(reason), "finished_at": store.Now(), "stats": s})
 	return err
 }
 
@@ -265,7 +266,7 @@ func Permanent(err error) bool {
 	if errors.As(err, &state) {
 		return strings.HasPrefix(state.SQLState(), "22") || strings.HasPrefix(state.SQLState(), "54")
 	}
-	return errors.Is(err, ErrInvalid)
+	return errors.Is(err, fault.ErrInvalid)
 }
 
 // waits tells whether an upload is still to be read.
@@ -364,7 +365,7 @@ func dated(raw parse.RawDoc, run store.Row) map[string]any {
 	}
 	meta := merged(raw.Meta, map[string]any{"date": date, "date_source": source, metaUpload: map[string]any{
 		"name": p["name"], "size": p["size"], "sha256": p["sha256"], "by": p["by"], "at": run["started_at"],
-		"kind": nullable(parse.KindOf(store.Str(p, "name")))}})
+		"kind": loose.NilIfBlank(parse.KindOf(store.Str(p, "name")))}})
 	return meta
 }
 
@@ -383,7 +384,7 @@ func (g *Ingest) store1(ctx context.Context, run store.Row, raw parse.RawDoc) (s
 	}
 	doc, err := g.st.Get(ctx, docTable, docID)
 	if err != nil || doc == nil {
-		return "", errors.Join(err, notFound(docID))
+		return "", errors.Join(err, fault.Missing(docID))
 	}
 	pages := raw.Meta["pages"]
 	if !loose.Present(pages) {

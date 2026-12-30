@@ -223,14 +223,6 @@ func page[T any](xs []T, offset, limit int) []T {
 	return xs[offset:end]
 }
 
-// list is a list that is never nil, so that JSON writes an empty one as [].
-func list[T any](xs []T) []T {
-	if xs == nil {
-		return []T{}
-	}
-	return xs
-}
-
 // strList reads a JSON list of strings.
 func strList(v any) []string {
 	var out []string
@@ -241,15 +233,6 @@ func strList(v any) []string {
 		}
 	case []string:
 		out = append(out, x...)
-	}
-	return out
-}
-
-// anyList turns strings into a JSON list.
-func anyList(xs []string) []any {
-	out := make([]any, 0, len(xs))
-	for _, x := range xs {
-		out = append(out, x)
 	}
 	return out
 }

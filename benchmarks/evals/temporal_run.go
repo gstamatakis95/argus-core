@@ -10,9 +10,9 @@ import (
 	"slices"
 	"sort"
 
-	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/metrics"
 	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/pipeline"
 	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/seeded"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
@@ -137,11 +137,11 @@ func (t *temporal) intervals() error {
 	got, ws := factSet(t.final), factSet(want)
 	exact := 0
 	for f := range got {
-		exact += metrics.Int(ws[f])
+		exact += basic.Bit(ws[f])
 	}
 	t.res["intervals"] = M{"gold": len(ws), "predicted": len(got), "exact": exact,
-		"precision": metrics.Round(float64(exact)/float64(max(1, len(got))), 4),
-		"recall":    metrics.Round(float64(exact)/float64(max(1, len(ws))), 4),
+		"precision": basic.Round(float64(exact)/float64(max(1, len(got))), 4),
+		"recall":    basic.Round(float64(exact)/float64(max(1, len(ws))), 4),
 		"missed":    factList(ws, got, 10), "spurious": factList(got, ws, 10)}
 	closedGold, closedPred := map[[3]string]bool{}, map[[3]string]bool{}
 	for _, f := range want {
@@ -156,10 +156,10 @@ func (t *temporal) intervals() error {
 	}
 	both := 0
 	for k := range closedGold {
-		both += metrics.Int(closedPred[k])
+		both += basic.Bit(closedPred[k])
 	}
-	t.res["closure"] = M{"precision": metrics.Round(float64(both)/float64(max(1, len(closedPred))), 4),
-		"recall":      metrics.Round(float64(both)/float64(max(1, len(closedGold))), 4),
+	t.res["closure"] = M{"precision": basic.Round(float64(both)/float64(max(1, len(closedPred))), 4),
+		"recall":      basic.Round(float64(both)/float64(max(1, len(closedGold))), 4),
 		"gold_closed": len(closedGold)}
 	return nil
 }
@@ -247,10 +247,10 @@ func (t *temporal) asOfValid() error {
 			return err
 		}
 		vals := valuesOf(datasOf(rows), t.ids[p[0]], p[1], nm, false)
-		ok += metrics.Int(sameSet(vals, valueAt(t.gold[[2]string{p[0], p[1]}], p[2])))
-		multi += metrics.Int(p[1] != "uses" && len(vals) > 1)
+		ok += basic.Bit(sameSet(vals, valueAt(t.gold[[2]string{p[0], p[1]}], p[2])))
+		multi += basic.Bit(p[1] != "uses" && len(vals) > 1)
 	}
-	t.res["as_of_valid"] = M{"probes": len(t.probes), "accuracy": metrics.Round(float64(ok)/float64(max(1,
+	t.res["as_of_valid"] = M{"probes": len(t.probes), "accuracy": basic.Round(float64(ok)/float64(max(1,
 		len(t.probes))), 4)}
 	t.res["one_value_at_a_time"] = M{"violations": multi}
 	return nil
@@ -277,7 +277,7 @@ func (t *temporal) bothAxes() error {
 		if err != nil {
 			return err
 		}
-		repro += metrics.Int(!sameFacts(fs, s.facts))
+		repro += basic.Bit(!sameFacts(fs, s.facts))
 		if s.n%4 != 0 && s.n != len(t.calls) {
 			continue
 		}
@@ -289,11 +289,11 @@ func (t *temporal) bothAxes() error {
 				return err
 			}
 			vals := valuesOf(datas(vs), t.ids[p[0]], p[1], t.nm, true)
-			ok += metrics.Int(sameSet(vals, valueAt(gk[[2]string{p[0], p[1]}], p[2])))
+			ok += basic.Bit(sameSet(vals, valueAt(gk[[2]string{p[0], p[1]}], p[2])))
 			n++
 		}
 	}
-	t.res["as_of_both_axes"] = M{"probes": n, "accuracy": metrics.Round(float64(ok)/float64(max(1, n)), 4)}
+	t.res["as_of_both_axes"] = M{"probes": n, "accuracy": basic.Round(float64(ok)/float64(max(1, n)), 4)}
 	t.res["past_reproducible"] = M{"steps": len(t.steps), "mismatches": repro}
 	return nil
 }
@@ -332,8 +332,8 @@ func (t *temporal) diffs() error {
 		for _, c := range d.Changed {
 			s1[store.Str(c, "id")] = store.Str(c, "to_vid")
 		}
-		pairs += metrics.Int(len(s2) > 0)
-		bad += metrics.Int(!sameMap(s1, s2))
+		pairs += basic.Bit(len(s2) > 0)
+		bad += basic.Bit(!sameMap(s1, s2))
 	}
 	t.res["diff_consistent"] = M{"pairs": pairs, "mismatches": bad}
 	return nil
@@ -534,7 +534,7 @@ func (t *temporal) merge(h *trun) error {
 	}
 	var accs []string
 	for _, e := range ents {
-		if containsName(t.accs, store.Str(e, "name")) && len(accs) < 2 {
+		if slices.Contains(t.accs, store.Str(e, "name")) && len(accs) < 2 {
 			accs = append(accs, store.Str(e, "id"))
 		}
 	}
@@ -558,11 +558,6 @@ func (t *temporal) merge(h *trun) error {
 	t.res["duplicates"] = M{"accounts": len(accs), "left_after_merge": len(dup), "evidence_before": evBefore,
 		"evidence_after": evAfter, "merged_facts": merged}
 	return nil
-}
-
-// containsName tells whether a name is listed.
-func containsName(xs []string, s string) bool {
-	return slices.Contains(xs, s)
 }
 
 // deletion deletes the first call's source: nothing derived only from it stays believed, and the belief before
@@ -631,7 +626,7 @@ func afterDeletion(h *trun, did string) (int, int, error) {
 		if err != nil {
 			return 0, 0, err
 		}
-		orphans += metrics.Int(len(ev) == 0)
+		orphans += basic.Bit(len(ev) == 0)
 	}
 	docs, err := h.w.Library.Documents(h.w.Ctx, []string{did})
 	if err != nil {
@@ -690,7 +685,7 @@ func (t *temporal) invariants(h *trun) error {
 	if err != nil {
 		return err
 	}
-	t.res["versions"] = M{"date_order": len(t.lastLog), "per_fact": metrics.Round(float64(len(vs))/float64(max(1,
+	t.res["versions"] = M{"date_order": len(t.lastLog), "per_fact": basic.Round(float64(len(vs))/float64(max(1,
 		n)), 2)}
 	return nil
 }
@@ -760,7 +755,7 @@ func temporalGates(r M) []M {
 		{"B9 Duplicate facts are merged with all evidence kept", "hard",
 			measured(n("duplicates", "accounts") == 2, n("duplicates", "left_after_merge")+lost), "<=", 0},
 		{"B10 An effective-dated change shows the old state before its day", "hard",
-			measured(tried, float64(metrics.Int(!dated))), "<=", 0},
+			measured(tried, float64(basic.Bit(!dated))), "<=", 0},
 		{"B11 Valid intervals exactly right, precision", "soft", path(r, "intervals", "precision"), ">=", 0.95},
 		{"B12 Valid intervals exactly right, recall", "soft", path(r, "intervals", "recall"), ">=", 0.95},
 		{"B13 As-of accuracy along valid time", "soft", path(r, "as_of_valid", "accuracy"), ">=", 0.97},

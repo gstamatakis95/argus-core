@@ -8,27 +8,20 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"slices"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 )
 
-// ErrInvalid is returned for a request that cannot be carried out as asked.
-var ErrInvalid = errors.New("invalid")
-
 // lockMerges is the name merges and undos take turns under. Two of them at once would each go by what the entities
 // were before the other: a pair merged both ways would be gone, and a merge taken back twice would come apart twice.
 const lockMerges = "merges"
-
-// invalid wraps ErrInvalid with a message.
-func invalid(format string, a ...any) error {
-	return fmt.Errorf("%w: %s", ErrInvalid, fmt.Sprintf(format, a...))
-}
 
 // mergeable reads the two entities of a merge, following the target through earlier merges. It returns nil for both
 // when there is nothing to merge: one does not exist, or the source is part of the target already. An entity that was
@@ -47,12 +40,12 @@ func (k *Knowledge) mergeable(ctx context.Context, src, dst string) (store.Row, 
 		return nil, nil, err
 	}
 	if store.Str(s, "status") == "merged" {
-		return nil, nil, invalid("%s was already merged into %s: merge that entity, or undo that merge first",
+		return nil, nil, fault.Invalid("%s was already merged into %s: merge that entity, or undo that merge first",
 			store.Str(s, "name"), cmp.Or(store.Str(at, "name"), "another entity"))
 	}
 	for _, e := range []store.Row{s, d} {
 		if st := store.Str(e, "status"); st == "rejected" || st == "orphaned" {
-			return nil, nil, invalid("%s is %s and cannot be merged", store.Str(e, "name"), st)
+			return nil, nil, fault.Invalid("%s is %s and cannot be merged", store.Str(e, "name"), st)
 		}
 	}
 	return s, d, nil
@@ -87,7 +80,7 @@ func (k *Knowledge) repoint(ctx context.Context, s, d store.Row, kind, author st
 		where expr.Expr
 		vals  store.Row
 	}{
-		{Entities, expr.Eq("id", dst), store.Row{"aliases": anyList(aliases),
+		{Entities, expr.Eq("id", dst), store.Row{"aliases": basic.Anys(aliases),
 			"locked": store.Bool(d, "locked") || kind == "human"}},
 		{Entities, expr.Eq("id", src), store.Row{"status": "merged", "merged_into": dst}},
 		{Mentions, expr.Eq("entity_id", src), store.Row{"entity_id": dst}},
@@ -125,7 +118,7 @@ func (k *Knowledge) merge(ctx context.Context, src, dst, kind, author string, ev
 // recorded merges two entities and writes the record of it.
 func (k *Knowledge) recorded(ctx context.Context, s, d store.Row, kind, author string, ev *Candidate) (string, error) {
 	src := store.Str(s, "id")
-	moved := map[string]any{"target_aliases": anyList(aliasesOf(d)), "target_locked": store.Bool(d, "locked"),
+	moved := map[string]any{"target_aliases": basic.Anys(aliasesOf(d)), "target_locked": store.Bool(d, "locked"),
 		"source_status": s["status"]}
 	for key, q := range map[string][2]any{"mentions": {Mentions, "entity_id"}, "subjects": {Assertions, "subject_id"},
 		"objects": {Assertions, "object_id"}} {
@@ -133,7 +126,7 @@ func (k *Knowledge) recorded(ctx context.Context, s, d store.Row, kind, author s
 		if err != nil {
 			return "", err
 		}
-		moved[key] = anyList(idsOf(rows))
+		moved[key] = basic.Anys(idsOf(rows))
 	}
 	done, err := k.repoint(ctx, s, d, kind, author)
 	if err != nil {
@@ -169,7 +162,7 @@ func (k *Knowledge) MergeByPerson(ctx context.Context, survivor string, merged [
 		return nil, err
 	}
 	if dst == nil {
-		return nil, notFound(survivor)
+		return nil, fault.Missing(survivor)
 	}
 	out := &MergeResult{}
 	srcs := make([]store.Row, len(merged))
@@ -178,7 +171,7 @@ func (k *Knowledge) MergeByPerson(ctx context.Context, survivor string, merged [
 			return nil, err
 		}
 		if srcs[i] == nil {
-			return nil, notFound(m)
+			return nil, fault.Missing(m)
 		}
 		if _, _, err := k.mergeable(ctx, m, store.Str(dst, "id")); err != nil {
 			return nil, err

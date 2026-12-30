@@ -5,6 +5,7 @@
 package review
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -12,6 +13,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/factview"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
@@ -43,7 +45,7 @@ func (r *Review) OpenSuggestions(ctx context.Context) (int, error) {
 // open and the latest decision first after that.
 func (r *Review) SuggestionsList(ctx context.Context, state string, offset, limit int) (*SuggestionList, error) {
 	if state != "" && !slices.Contains(suggestionStates, state) {
-		return nil, invalid("unknown state %s", state)
+		return nil, fault.Invalid("unknown state %s", state)
 	}
 	ctx = r.bound(ctx)
 	if err := r.reopen(ctx, Suggestions); err != nil {
@@ -270,9 +272,9 @@ func (v *view) rivals(facts []store.Row, pl map[string]any) []store.Row {
 // returns the suggestion's new state and the id of the fact that came of it.
 func (r *Review) DecideSuggestion(ctx context.Context, id, action, note, reviewer string) (string, string, error) {
 	if action != "accept" && action != "reject" {
-		return "", "", invalid("unknown action %s", action)
+		return "", "", fault.Invalid("unknown action %s", action)
 	}
-	if err := onlyPerson(ctx); err != nil {
+	if err := knowledge.OnlyPerson(ctx); err != nil {
 		return "", "", err
 	}
 	ctx = r.bound(ctx)
@@ -282,19 +284,20 @@ func (r *Review) DecideSuggestion(ctx context.Context, id, action, note, reviewe
 	}
 	ctx = r.acting(ctx, reviewer, "decide suggestion")
 	status, result := "rejected", ""
-	vals := store.Row{"status": status, "decided_by": reviewer, "decided_at": store.Now(), "note": nullable(note)}
+	vals := store.Row{"status": status, "decided_by": reviewer, "decided_at": store.Now(),
+		"note": loose.NilIfBlank(note)}
 	if action == "accept" {
 		status, vals["status"] = "accepted", deciding
 	}
 	if won, err := r.claim(ctx, Suggestions, s, vals); err != nil || !won {
-		return "", "", firstErr(err, invalid("someone else decided this suggestion just now"))
+		return "", "", cmp.Or(err, fault.Invalid("someone else decided this suggestion just now"))
 	}
 	if action == "accept" {
 		if result, err = r.carryOut(ctx, s, reviewer); err != nil {
 			return "", "", r.release(ctx, Suggestions, s, vals, err)
 		}
 		if err := r.finish(ctx, Suggestions, s, vals,
-			store.Row{"status": status, "result_id": nullable(result)}); err != nil {
+			store.Row{"status": status, "result_id": loose.NilIfBlank(result)}); err != nil {
 			return "", "", err
 		}
 	}
@@ -313,7 +316,7 @@ func (r *Review) undecided(ctx context.Context, id, action string) (store.Row, e
 		return nil, err
 	}
 	if s == nil {
-		return nil, notFound(id)
+		return nil, fault.Missing(id)
 	}
 	was := store.Str(s, "status")
 	if was == "accepted" || was == deciding || was == "rejected" && action == "reject" {
@@ -379,7 +382,7 @@ func (r *Review) factOf(ctx context.Context, pl map[string]any) (knowledge.Sugge
 			return in, err
 		}
 		if e == nil {
-			return in, invalid("an entity this suggestion names is gone")
+			return in, fault.Invalid("an entity this suggestion names is gone")
 		}
 		*id = store.Str(e, "id")
 	}
@@ -391,7 +394,7 @@ func (r *Review) factOf(ctx context.Context, pl map[string]any) (knowledge.Sugge
 		return in, nil
 	}
 	sp, _, err := r.find(ctx, doc, store.Str(pl, "quote"))
-	if err != nil && !errors.Is(err, ErrNoText) && !errors.Is(err, ErrNotFound) {
+	if err != nil && !errors.Is(err, ErrNoText) && !errors.Is(err, fault.ErrNotFound) {
 		return in, err
 	}
 	if sp != nil {
@@ -419,7 +422,7 @@ func (r *Review) renamed(ctx context.Context, in *knowledge.SuggestedFact) error
 	for _, id := range ids {
 		if *id = o.Resolve(*id); *id != "" && !inUse(o, *id) {
 			_, label, _ := elementOf(o, *id)
-			return invalid("“%s” is no longer part of the ontology, so this suggestion cannot be accepted", label)
+			return fault.Invalid("“%s” is no longer part of the ontology, so this suggestion cannot be accepted", label)
 		}
 	}
 	return nil

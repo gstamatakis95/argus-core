@@ -7,6 +7,8 @@ import (
 	"os"
 	"reflect"
 	"testing"
+
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 )
 
 // TestAssignMatchesScipy maximises each matrix and compares the pairs.
@@ -43,7 +45,7 @@ func TestRoundHalfEven(t *testing.T) {
 		want float64
 	}{{2.675, 2, 2.67}, {0.125, 2, 0.12}, {0.375, 2, 0.38}, {1.0 / 3, 4, 0.3333}, {0.99995, 4, 1.0}}
 	for _, c := range cases {
-		if got := Round(c.x, c.n); got != c.want {
+		if got := basic.Round(c.x, c.n); got != c.want {
 			t.Errorf("round(%v, %d) = %v, want %v", c.x, c.n, got, c.want)
 		}
 	}

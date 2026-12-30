@@ -82,7 +82,7 @@ func (s *Service) Check(ctx context.Context, sc scope.Scope, m *pb.CheckClusters
 	if err != nil {
 		return nil, err
 	}
-	if ctx, _, err = s.in(ctx, sc); err != nil {
+	if ctx, _, err = s.Home.In(ctx, sc); err != nil {
 		return nil, err
 	}
 	said, err := how.Check(ctx, told)

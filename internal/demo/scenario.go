@@ -4,6 +4,7 @@
 package demo
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -33,7 +34,7 @@ func (d seeder) knowledge(ctx context.Context) error {
 	}
 	if _, failed, _, err := reg.ApplyOps(ctx, evals.KnowledgeOntology(), "seed", "eval", ""); err != nil ||
 		len(failed) > 0 {
-		return firstErr(err, fmt.Errorf("scenario ontology did not apply: %v", failed))
+		return cmp.Or(err, fmt.Errorf("scenario ontology did not apply: %v", failed))
 	}
 	onto, err := reg.Ontology(ctx, "")
 	if err != nil {
@@ -68,14 +69,6 @@ func (d seeder) knowledge(ctx context.Context) error {
 	b, _ := json.Marshal(got)
 	d.o.Log("%s", b)
 	return nil
-}
-
-// firstErr returns err when set, else other.
-func firstErr(err, other error) error {
-	if err != nil {
-		return err
-	}
-	return other
 }
 
 // scenarioKey is the document key of a fact's date.

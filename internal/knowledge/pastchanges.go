@@ -8,7 +8,9 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/flow"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
@@ -96,7 +98,7 @@ func (k *Knowledge) steps(ctx context.Context, vs []store.Row) ([]written, error
 	for _, v := range vs {
 		ids[store.Str(v, "id")] = true
 	}
-	all, err := k.st.Rows(ctx, store.Versions, store.Query{Where: expr.In("id", sortedStrings(ids)...),
+	all, err := k.st.Rows(ctx, store.Versions, store.Query{Where: expr.In("id", basic.SortedKeys(ids)...),
 		Order: []expr.Order{expr.Asc("tx_from"), expr.Asc("valid_from"), expr.Asc("vid")}})
 	if err != nil {
 		return nil, err
@@ -204,7 +206,8 @@ func (k *Knowledge) StartNow(ctx context.Context, defs []flow.Def, limit int) (i
 				return err
 			}
 			if total += n; total > limit {
-				return invalid("the rule would start for more than %d things that are already in the graph", limit)
+				return fault.Invalid("the rule would start for more than %d things that are already in the graph",
+					limit)
 			}
 		}
 		return nil

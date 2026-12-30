@@ -72,7 +72,7 @@ func checkStoreReads(ctx context.Context, t *testing.T, s *Store, res *Result) {
 	if v.Total != 0 {
 		t.Errorf("validate: %+v", v)
 	}
-	if _, err := s.Ontology(ctx, "9.9.9"); err == nil || err.Error() != "'unknown ontology version 9.9.9'" {
+	if _, err := s.Ontology(ctx, "9.9.9"); err == nil || err.Error() != "unknown ontology version 9.9.9" {
 		t.Errorf("unknown version: %v", err)
 	}
 	vs := must(s.Versions(ctx))

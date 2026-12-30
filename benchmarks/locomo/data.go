@@ -10,8 +10,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/metrics"
 	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/public"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 )
 
 // session is one chat, as it is stored.
@@ -90,7 +90,7 @@ func conversationOf(t *public.LoCoMoTalk) (*conversation, error) {
 		out.questions = append(out.questions, x)
 	}
 	slices.SortStableFunc(out.questions, func(a, b question) int {
-		return metrics.Int(a.kind == public.Unsaid) - metrics.Int(b.kind == public.Unsaid)
+		return basic.Bit(a.kind == public.Unsaid) - basic.Bit(b.kind == public.Unsaid)
 	})
 	return out, nil
 }

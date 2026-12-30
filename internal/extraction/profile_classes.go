@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
 )
 
@@ -246,7 +247,7 @@ func (d *Discovery) bindSplit(c *prop, o *registry.Ontology) {
 			continue
 		}
 		for _, lab := range append([]string{p.Label}, p.Aliases...) {
-			if PredKey(lab) == PredKey(c.label) {
+			if knowledge.PredKey(lab) == knowledge.PredKey(c.label) {
 				c.bound = p.ID
 				return
 			}

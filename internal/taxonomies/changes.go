@@ -11,7 +11,10 @@ import (
 
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/taxonomies/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
@@ -40,7 +43,7 @@ func record(ctx context.Context, st *store.Store, tax, reason, doc string, by *c
 		}
 		id, err = st.Insert(ctx, changes, store.Row{"taxonomy_id": tax, "title": title, "reason": reason,
 			"things": store.Normalize(things), "author_kind": kindOf(by), "author": by.GetId(),
-			"doc_id": nullable(doc)})
+			"doc_id": loose.NilIfBlank(doc)})
 		return err
 	})
 	if err != nil {
@@ -49,18 +52,10 @@ func record(ctx context.Context, st *store.Store, tax, reason, doc string, by *c
 	return id, nil
 }
 
-// nullable is a text for a column, nil for an empty one.
-func nullable(s string) any {
-	if s == "" {
-		return nil
-	}
-	return s
-}
-
 // Change changes a tree, or says what it would be.
 func (s *Service) Change(ctx context.Context, sc scope.Scope, m *pb.ChangeTaxonomyRequest, by *commonv1.Author) (
 	*pb.ChangeTaxonomyResponse, error) {
-	ctx, st, err := s.in(ctx, sc)
+	ctx, st, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return nil, err
 	}
@@ -68,7 +63,7 @@ func (s *Service) Change(ctx context.Context, sc scope.Scope, m *pb.ChangeTaxono
 		return nil, err
 	}
 	if len(m.GetSteps()) == 0 {
-		return nil, refuse(ErrInvalid, "A change needs at least one step")
+		return nil, fault.Invalid("A change needs at least one step")
 	}
 	if m.GetPreview() {
 		return s.preview(ctx, st, m, by)
@@ -130,7 +125,7 @@ func (s *Service) preview(ctx context.Context, st *store.Store, m *pb.ChangeTaxo
 
 // Changes lists what was done to a tree, the last first.
 func (s *Service) Changes(ctx context.Context, sc scope.Scope, tax string, limit int) ([]*pb.Change, error) {
-	ctx, st, err := s.in(ctx, sc)
+	ctx, st, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return nil, err
 	}
@@ -142,14 +137,15 @@ func (s *Service) Changes(ctx context.Context, sc scope.Scope, tax string, limit
 	out := make([]*pb.Change, len(rows))
 	for i, r := range rows {
 		out[i] = &pb.Change{Id: store.Str(r, "id"), Title: store.Str(r, "title"), Reason: store.Str(r, "reason"),
-			Author: authorOf(r), CreatedAt: stamp(store.Str(r, "created_at")), UndoneBy: store.Str(r, "undone_by")}
+			Author: store.AuthorOf(r), CreatedAt: bitemporal.Stamp(store.Str(r, "created_at")),
+			UndoneBy: store.Str(r, "undone_by")}
 	}
 	return out, nil
 }
 
 // Undo takes a change back, all of it or nothing.
 func (s *Service) Undo(ctx context.Context, sc scope.Scope, id string, by *commonv1.Author) error {
-	ctx, st, err := s.in(ctx, sc)
+	ctx, st, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return err
 	}
@@ -158,10 +154,10 @@ func (s *Service) Undo(ctx context.Context, sc scope.Scope, id string, by *commo
 		return err
 	}
 	if r == nil {
-		return refuse(errNotFound, "There is no change %s", id)
+		return fault.NotFound("There is no change %s", id)
 	}
 	if by := store.Str(r, "undone_by"); by != "" {
-		return refuse(ErrInvalid, "This was undone already, by %s", by)
+		return fault.Invalid("This was undone already, by %s", by)
 	}
 	refs, tax := map[string]bool{}, store.Str(r, "taxonomy_id")
 	err = locked(st.Acting(ctx, kindOf(by), by.GetId(), "undo "+id, true), st, tax, func(ctx context.Context) error {
@@ -190,7 +186,7 @@ func (s *Service) Undo(ctx context.Context, sc scope.Scope, id string, by *commo
 		return err
 	})
 	if later, ok := errors.AsType[*store.MovedOn](err); ok {
-		return refuse(ErrInvalid, "Undo the later changes to the same subjects first: %s", later.Error())
+		return fault.Invalid("Undo the later changes to the same subjects first: %s", later.Error())
 	}
 	if err != nil {
 		return err
@@ -255,14 +251,14 @@ func (s *Service) placed(ctx context.Context, st *store.Store, m *pb.PlaceDocume
 		return nil, none, err
 	}
 	if x == nil || store.Str(x, "taxonomy_id") != m.GetTaxonomyId() {
-		return nil, none, refuse(errNotFound, "There is no subject %s in this taxonomy", m.GetSubjectId())
+		return nil, none, fault.NotFound("There is no subject %s in this taxonomy", m.GetSubjectId())
 	}
 	ds, err := s.current(ctx, []string{m.GetDocumentId()})
 	if err != nil {
 		return nil, none, err
 	}
 	if len(ds) == 0 {
-		return nil, none, refuse(errNotFound, "There is no document %s", m.GetDocumentId())
+		return nil, none, fault.NotFound("There is no document %s", m.GetDocumentId())
 	}
 	return x, ds[0], nil
 }
@@ -270,7 +266,7 @@ func (s *Service) placed(ctx context.Context, st *store.Store, m *pb.PlaceDocume
 // Place puts a document under a subject, keeps it out, or lets argus decide again.
 func (s *Service) Place(ctx context.Context, sc scope.Scope, m *pb.PlaceDocumentRequest, by *commonv1.Author) (string,
 	error) {
-	ctx, st, err := s.in(ctx, sc)
+	ctx, st, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return "", err
 	}

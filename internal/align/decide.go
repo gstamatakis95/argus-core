@@ -13,6 +13,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
@@ -62,13 +63,13 @@ func (a *Aligner) checkDecision(ctx context.Context, d Decision) (*decideCtx, *R
 	}
 	el := o.Get(d.ElementID)
 	if el == nil || elementStatus(el) != "accepted" {
-		return nil, nil, &KeyError{Key: d.ElementID}
+		return nil, nil, fault.Missing(d.ElementID)
 	}
 	if _, ok := reg.ByID[d.Vocab]; !ok {
-		return nil, nil, &ValueError{Msg: "unknown vocabulary " + loose.Quote(d.Vocab)}
+		return nil, nil, fault.Invalid("%s", "unknown vocabulary "+loose.Quote(d.Vocab))
 	}
 	if d.Relation != "" && !slices.Contains(relations, d.Relation) {
-		return nil, nil, &ValueError{Msg: "relation must be one of " + strings.Join(relations, ", ")}
+		return nil, nil, fault.Invalid("%s", "relation must be one of "+strings.Join(relations, ", "))
 	}
 	kind, label, _ := elementInfo(el)
 	dc := &decideCtx{d: d, kind: kind, label: label, rows: map[string]store.Row{},
@@ -127,7 +128,7 @@ func (a *Aligner) Decide(ctx context.Context, d Decision) (*Decided, error) {
 // check says no.
 func (a *Aligner) decideWhen(ctx context.Context, d Decision, check func(*decideCtx) bool) (*Decided, error) {
 	if access.ByAgent(ctx) {
-		return nil, &ValueError{Msg: access.OnlyPerson}
+		return nil, fault.Invalid("%s", access.OnlyPerson)
 	}
 	dc, reg, err := a.checkDecision(ctx, d)
 	if err != nil {
@@ -175,7 +176,7 @@ func (a *Aligner) reset(ctx context.Context, dc *decideCtx) (*Decided, error) {
 	if dc.d.Term != "" {
 		row, ok := dc.rows[dc.d.Term]
 		if !ok {
-			return nil, &KeyError{Key: dc.d.Term}
+			return nil, fault.Missing(dc.d.Term)
 		}
 		id := expr.Eq("id", store.Str(row, "id"))
 		var err error
@@ -234,7 +235,7 @@ func (a *Aligner) annotate(ctx context.Context, dc *decideCtx) (*Decided, error)
 		}
 		return out, a.update(ctx, expr.Eq("id", store.Str(row, "id")), store.Row{"note": note})
 	}
-	return nil, &ValueError{Msg: "nobody has decided this yet, and a note belongs to a decision"}
+	return nil, fault.Invalid("%s", "nobody has decided this yet, and a note belongs to a decision")
 }
 
 // orStr is a text, or another when it is empty.
@@ -250,10 +251,10 @@ func (a *Aligner) decideTerm(ctx context.Context, dc *decideCtx, reg *Registry) 
 	d := dc.d
 	t := reg.Find(d.Term)
 	if t == nil || t.Vocab != d.Vocab {
-		return nil, &ValueError{Msg: loose.Quote(d.Term) + " is not a term of " + d.Vocab}
+		return nil, fault.Invalid("%s", loose.Quote(d.Term)+" is not a term of "+d.Vocab)
 	}
 	if t.Kind != dc.kind {
-		return nil, &ValueError{Msg: t.ID + " is a " + t.Kind + ", " + dc.label + " is a " + dc.kind}
+		return nil, fault.Invalid("%s", t.ID+" is a "+t.Kind+", "+dc.label+" is a "+dc.kind)
 	}
 	row, ok := dc.rows[d.Term]
 	switch d.Action {
@@ -261,7 +262,7 @@ func (a *Aligner) decideTerm(ctx context.Context, dc *decideCtx, reg *Registry) 
 		return &Decided{State: "rejected", Term: d.Term}, a.reject(ctx, dc, row, ok)
 	case "accept":
 	default:
-		return nil, &ValueError{Msg: "action must be accept, reject, no_match, reset or note"}
+		return nil, fault.Invalid("%s", "action must be accept, reject, no_match, reset or note")
 	}
 	if _, err := a.St.Delete(ctx, alignments, expr.And(dc.slot, expr.Eq("status", "no_match"))); err != nil {
 		return nil, err
@@ -432,7 +433,7 @@ func classDetail(voc *Vocabulary, t *Term, d *TermDetail) {
 func TermInfo(reg *Registry, id string) (*TermDetail, error) {
 	t := reg.Find(id)
 	if t == nil {
-		return nil, &KeyError{Key: id}
+		return nil, fault.Missing(id)
 	}
 	voc := reg.ByID[t.Vocab]
 	d := &TermDetail{TermBrief: t.Brief(), Path: refs(voc, voc.Path(t.ID)), Parents: refs(voc, t.Parents),

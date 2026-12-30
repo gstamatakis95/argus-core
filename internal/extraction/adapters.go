@@ -7,11 +7,11 @@ import (
 	"cmp"
 	"context"
 	"errors"
-	"fmt"
 	"maps"
 	"slices"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/docs"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/record"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
@@ -42,7 +42,7 @@ var _ Docs = StoredDocs{}
 // notRead wraps the store's answer for a missing document in this domain's error.
 func notRead(id string, err error) error {
 	if errors.Is(err, documents.ErrNotFound) {
-		return fmt.Errorf("%w: document %s", ErrNotFound, id)
+		return fault.NotFound("document %s", id)
 	}
 	return err
 }

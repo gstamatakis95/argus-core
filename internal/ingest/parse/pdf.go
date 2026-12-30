@@ -19,6 +19,9 @@ import (
 	"unicode/utf8"
 
 	"github.com/ledongthuc/pdf"
+
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 )
 
 var (
@@ -67,16 +70,6 @@ func hasAnyPrefix(s string, ps ...string) bool {
 	return false
 }
 
-// hasAnySuffix tells whether s ends with one of the suffixes.
-func hasAnySuffix(s string, ps ...string) bool {
-	for _, p := range ps {
-		if strings.HasSuffix(s, p) {
-			return true
-		}
-	}
-	return false
-}
-
 // hyphenated tells whether a line ends in a word broken by a hyphen that the next line finishes.
 func hyphenated(prev, next string) bool {
 	word, broken := strings.CutSuffix(prev, "-")
@@ -90,7 +83,8 @@ func hyphenated(prev, next string) bool {
 // startsParagraph tells whether a printed line starts a new paragraph rather than continuing the one before.
 func startsParagraph(prev, ln string, last, width float64) bool {
 	return prev == "" || bulletRe.MatchString(ln) || hasAnyPrefix(ln, "|", "#") || hasAnyPrefix(prev, "|", "#") ||
-		(hasAnySuffix(prev, sentenceEn...) && last < 0.75*width) || (last < 0.55*width && !hasAnySuffix(prev, ",", "-"))
+		(textutil.HasAnySuffix(prev, sentenceEn...) && last < 0.75*width) ||
+		(last < 0.55*width && !textutil.HasAnySuffix(prev, ",", "-"))
 }
 
 // unwrap joins the printed lines of each paragraph back together, so that a sentence is not cut where the page
@@ -98,7 +92,7 @@ func startsParagraph(prev, ln string, last, width float64) bool {
 func unwrap(l *limits, lines []string) []string {
 	var full []int
 	for _, ln := range lines {
-		if n := runeLen(ln); n > 20 {
+		if n := utf8.RuneCountInString(ln); n > 20 {
 			full = append(full, n)
 		}
 	}
@@ -126,7 +120,7 @@ func unwrap(l *limits, lines []string) []string {
 		default:
 			out[len(out)-1] = prev + " " + ln
 		}
-		last = float64(runeLen(ln))
+		last = float64(utf8.RuneCountInString(ln))
 	}
 	return out
 }
@@ -141,7 +135,7 @@ type cell struct {
 func layoutCells(line string) []cell {
 	var out []cell
 	for _, loc := range cellRe.FindAllStringIndex(line, -1) {
-		out = append(out, cell{start: runeLen(line[:loc[0]]), text: line[loc[0]:loc[1]]})
+		out = append(out, cell{start: utf8.RuneCountInString(line[:loc[0]]), text: line[loc[0]:loc[1]]})
 	}
 	return out
 }
@@ -150,19 +144,11 @@ func layoutCells(line string) []cell {
 func nearest(starts []int, pos int) int {
 	best := 0
 	for k, s := range starts {
-		if abs(s-pos) < abs(starts[best]-pos) {
+		if basic.Abs(s-pos) < basic.Abs(starts[best]-pos) {
 			best = k
 		}
 	}
 	return best
-}
-
-// abs is the absolute value of an int.
-func abs(x int) int {
-	if x < 0 {
-		return -x
-	}
-	return x
 }
 
 // tableAt reads the table whose header is line i, returning its rows and the line after it.
@@ -185,7 +171,7 @@ func tableAt(lines []string, i int, head []cell) ([][]string, int) {
 		ok := true
 		for n, c := range cs {
 			cols[n] = nearest(starts, c.start)
-			ok = ok && !seen[cols[n]] && abs(starts[cols[n]]-c.start) <= 3
+			ok = ok && !seen[cols[n]] && basic.Abs(starts[cols[n]]-c.start) <= 3
 			seen[cols[n]] = true
 		}
 		if !ok {
@@ -384,7 +370,7 @@ func paragraphs(l *limits, lines []pdfLine, bodySize float64, levels map[float64
 // paragraphLine adds one printed line: a heading, the start of a paragraph, or more of the one before.
 func paragraphLine(out []string, prev *pdfLine, ln pdfLine, step float64, levels map[float64]int) []string {
 	last := len(out) - 1
-	if lv, ok := levels[ln.size]; ok && runeLen(ln.text) <= 150 {
+	if lv, ok := levels[ln.size]; ok && utf8.RuneCountInString(ln.text) <= 150 {
 		return headingLine(out, prev, ln, lv)
 	}
 	if prev == nil || prev.size != ln.size || !(prev.y-ln.y > 0 && prev.y-ln.y <= 1.35*step) ||
@@ -433,7 +419,7 @@ func tableSegments(text string, start int, heading string) []Segment {
 				Meta: map[string]any{"header": h, "n_rows": n - 1}})
 			t0 = -1
 		}
-		pos += runeLen(line) + 1
+		pos += utf8.RuneCountInString(line) + 1
 	}
 	return out
 }
@@ -514,7 +500,7 @@ func printed(pages [][]pdfLine) int {
 	n := 0
 	for _, p := range pages {
 		for _, ln := range p {
-			n += runeLen(ln.text)
+			n += utf8.RuneCountInString(ln.text)
 		}
 	}
 	return n
@@ -604,7 +590,7 @@ func pdfBody(l *limits, pages [][]pdfLine, tables [][][][]string) ([]string, []i
 			if _, ok := sizes[ln.size]; !ok {
 				order = append(order, ln.size)
 			}
-			sizes[ln.size] += runeLen(ln.text)
+			sizes[ln.size] += utf8.RuneCountInString(ln.text)
 		}
 	}
 	if len(order) > 0 {

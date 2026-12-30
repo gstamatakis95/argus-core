@@ -13,6 +13,7 @@ import (
 	"slices"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/algo"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	core "github.com/gstamatakis95/argus-knowledge-base/internal/search/rerank"
 )
@@ -124,12 +125,12 @@ func Rankings() (recipeNames, rerankers []string) {
 func CheckRanking(recipe, reranker string) error {
 	if recipe != "" {
 		if _, err := lookup(recipe); err != nil {
-			return invalid("%s", err.Error())
+			return fault.Invalid("%s", err.Error())
 		}
 	}
 	if reranker != "" {
 		if _, err := core.Stage.Build(core.Input{}, algo.Spec{Name: reranker}, nil); err != nil {
-			return invalid("%s", err.Error())
+			return fault.Invalid("%s", err.Error())
 		}
 	}
 	return nil

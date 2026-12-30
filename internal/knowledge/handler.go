@@ -7,7 +7,6 @@ package knowledge
 import (
 	"cmp"
 	"context"
-	"errors"
 	"sort"
 	"strings"
 
@@ -17,8 +16,10 @@ import (
 	knowledgev1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/knowledge/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/knowledge/v1/knowledgev1connect"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 )
 
 // Handler serves KnowledgeService over a Knowledge.
@@ -28,33 +29,11 @@ type Handler struct {
 
 var _ knowledgev1connect.KnowledgeServiceHandler = (*Handler)(nil)
 
-// codeOf maps domain errors to Connect codes.
-func codeOf(err error) error {
-	switch {
-	case err == nil:
-		return nil
-	case errors.Is(err, ErrNotFound):
-		return connect.NewError(connect.CodeNotFound, err)
-	case errors.Is(err, ErrInvalid):
-		return connect.NewError(connect.CodeInvalidArgument, err)
-	case errors.Is(err, store.ErrReadOnlyView):
-		return connect.NewError(connect.CodeFailedPrecondition, err)
-	}
-	return err
-}
-
-// bind returns the domain for the request's scope, else the call's, else its own.
+// bind returns the domain for the scope of a request.
 func (h *Handler) bind(ctx context.Context, sc *commonv1.Scope) (*Knowledge, error) {
-	s, ok := scope.From(ctx)
-	if sc.GetTenant() != "" || sc.GetNamespace() != "" {
-		var err error
-		if s, err = scope.New(sc.GetTenant(), sc.GetNamespace()); err != nil {
-			return nil, connect.NewError(connect.CodeInvalidArgument, err)
-		}
-		ok = true
-	}
-	if !ok {
-		return h.K, nil
+	s, err := rpc.ScopeOf(ctx, sc)
+	if err != nil {
+		return nil, err
 	}
 	return h.K.For(ctx, s)
 }
@@ -69,14 +48,6 @@ func (h *Handler) at(ctx context.Context, sc *commonv1.Scope, t *commonv1.TimePo
 	return k, store.WithView(ctx, pointOf(t)), nil
 }
 
-// reply wraps a message, or maps the error.
-func reply[T any](m *T, err error) (*connect.Response[T], error) {
-	if err != nil {
-		return nil, codeOf(err)
-	}
-	return connect.NewResponse(m), nil
-}
-
 // WriteFacts resolves the entities, writes the facts and runs the passes after population.
 func (h *Handler) WriteFacts(ctx context.Context, r *connect.Request[knowledgev1.WriteFactsRequest]) (
 	*connect.Response[knowledgev1.WriteFactsResponse], error) {
@@ -84,14 +55,14 @@ func (h *Handler) WriteFacts(ctx context.Context, r *connect.Request[knowledgev1
 	if err != nil {
 		return nil, err
 	}
-	return reply(k.writeFacts(ctx, r.Msg))
+	return rpc.Reply(k.writeFacts(ctx, r.Msg))
 }
 
 // writeFacts carries out WriteFacts.
 func (k *Knowledge) writeFacts(ctx context.Context, m *knowledgev1.WriteFactsRequest) (
 	*knowledgev1.WriteFactsResponse, error) {
 	origin, author := originOf(m.GetAuthor(), "pipeline")
-	origin = handOf(ctx, origin)
+	origin = access.HandOf(ctx, origin)
 	out := &knowledgev1.WriteFactsResponse{}
 	ids := map[string]string{}
 	for _, e := range m.GetEntities() {
@@ -153,7 +124,7 @@ func (h *Handler) GetEntity(ctx context.Context, r *connect.Request[knowledgev1.
 	if err != nil {
 		return nil, err
 	}
-	return reply(k.entityView(ctx, r.Msg.GetId()))
+	return rpc.Reply(k.entityView(ctx, r.Msg.GetId()))
 }
 
 // entityView carries out GetEntity.
@@ -163,7 +134,7 @@ func (k *Knowledge) entityView(ctx context.Context, id string) (*knowledgev1.Ent
 		return nil, err
 	}
 	if e == nil {
-		return nil, notFound(id)
+		return nil, fault.Missing(id)
 	}
 	c, err := k.newConv(ctx)
 	if err != nil {
@@ -217,7 +188,7 @@ func (h *Handler) ListEntities(ctx context.Context, r *connect.Request[knowledge
 	if err != nil {
 		return nil, err
 	}
-	return reply(k.listEntities(ctx, r.Msg))
+	return rpc.Reply(k.listEntities(ctx, r.Msg))
 }
 
 // listEntities carries out ListEntities.
@@ -292,7 +263,7 @@ func (h *Handler) ListFacts(ctx context.Context, r *connect.Request[knowledgev1.
 	if tag != "REJECTED" {
 		w = append(w, expr.In("status", LiveFactStates...))
 	}
-	return reply(k.pageFacts(ctx, expr.And(w...), tag, r.Msg.GetPage()))
+	return rpc.Reply(k.pageFacts(ctx, expr.And(w...), tag, r.Msg.GetPage()))
 }
 
 // pageFacts reads one page of the facts matching a filter and, when given, a review tag.
@@ -333,7 +304,7 @@ func (h *Handler) FactHistory(ctx context.Context, r *connect.Request[knowledgev
 		return nil, err
 	}
 	if len(vs) == 0 {
-		return nil, codeOf(notFound(r.Msg.GetFactId()))
+		return nil, fault.Missing(r.Msg.GetFactId())
 	}
 	c, err := k.newConv(ctx)
 	if err != nil {
@@ -358,9 +329,9 @@ func (h *Handler) EditFact(ctx context.Context, r *connect.Request[knowledgev1.E
 	id, err := k.EditFact(ctx, r.Msg.GetFactId(), FactEdit{ObjectID: obj, Value: val, HasValue: has}, who,
 		r.Msg.GetReason())
 	if err != nil {
-		return nil, codeOf(err)
+		return nil, err
 	}
-	return reply(k.factByID(ctx, id))
+	return rpc.Reply(k.factByID(ctx, id))
 }
 
 // factByID reads one fact as a message.
@@ -370,7 +341,7 @@ func (k *Knowledge) factByID(ctx context.Context, id string) (*knowledgev1.Fact,
 		return nil, err
 	}
 	if a == nil {
-		return nil, notFound(id)
+		return nil, fault.Missing(id)
 	}
 	c, err := k.newConv(ctx)
 	if err != nil {
@@ -390,9 +361,9 @@ func (h *Handler) SetValidity(ctx context.Context, r *connect.Request[knowledgev
 	v := r.Msg.GetValidity()
 	if _, err := k.SetValidity(ctx, r.Msg.GetFactId(), dateOf(v.GetFrom()), dateOf(v.GetTo()), who,
 		""); err != nil {
-		return nil, codeOf(err)
+		return nil, err
 	}
-	return reply(k.factByID(ctx, r.Msg.GetFactId()))
+	return rpc.Reply(k.factByID(ctx, r.Msg.GetFactId()))
 }
 
 // Retype moves an entity to another class on a person's word.
@@ -405,7 +376,7 @@ func (h *Handler) Retype(ctx context.Context, r *connect.Request[knowledgev1.Ret
 	_, who := originOf(r.Msg.GetAuthor(), "human")
 	e, err := k.Retype(ctx, r.Msg.GetEntityId(), r.Msg.GetClassIri(), who)
 	if err != nil {
-		return nil, codeOf(err)
+		return nil, err
 	}
 	c, err := k.newConv(ctx)
 	if err != nil {
@@ -423,7 +394,7 @@ func (h *Handler) Neighbours(ctx context.Context, r *connect.Request[knowledgev1
 	}
 	ents, edges, err := k.Neighbours(ctx, r.Msg.GetEntityId(), int(r.Msg.GetDepth()), int(r.Msg.GetLimit()))
 	if err != nil {
-		return nil, codeOf(err)
+		return nil, err
 	}
 	c, err := k.newConv(ctx)
 	if err != nil {
@@ -455,7 +426,7 @@ func (h *Handler) Paths(ctx context.Context, r *connect.Request[knowledgev1.Path
 	}
 	ps, err := k.Paths(ctx, r.Msg.GetFrom(), r.Msg.GetTo(), int(r.Msg.GetMaxLength()), 0)
 	if err != nil {
-		return nil, codeOf(err)
+		return nil, err
 	}
 	out := &knowledgev1.PathsResponse{}
 	for _, p := range ps {

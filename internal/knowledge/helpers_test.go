@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/dbtest"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
@@ -117,7 +118,7 @@ func (e *env) fact(f planted) string {
 	start := len([]rune(e.body[doc]))
 	e.body[doc] += f.quote + "\n"
 	r := store.Row{"subject_id": e.ids[f.s], "property_id": f.p, "assertion_status": f.status, "confidence": 0.9,
-		"status": "committed", "valid_from": nullable(f.date), "valid_to": nil, "ontology_version": o.Version(),
+		"status": "committed", "valid_from": loose.NilIfBlank(f.date), "valid_to": nil, "ontology_version": o.Version(),
 		"origin": "agent", "locked": f.locked, "features": map[string]any{"support": 1}}
 	if prop.Kind == "object" {
 		r["object_id"] = e.ids[f.o]

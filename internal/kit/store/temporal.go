@@ -5,6 +5,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"reflect"
@@ -155,7 +156,7 @@ func (s *Store) Range(ctx context.Context, w Window) ([]Row, error) {
 		parts = append(parts, expr.Or(expr.IsNull("tx_to"), expr.Gt("tx_to", w.TxFrom)))
 	}
 	order := []expr.Order{expr.Asc("tx_from"), expr.Asc("vid")}
-	return s.versions(ctx, expr.And(parts...), order, limitOr(w.Limit, 5000))
+	return s.versions(ctx, expr.And(parts...), order, basic.LimitOr(w.Limit, 5000))
 }
 
 // Learned returns the versions that began in a window of transaction time: what was discovered or corrected. It returns
@@ -176,15 +177,8 @@ func (s *Store) LearnedAfter(ctx context.Context, after Mark, kind, txFrom, txTo
 	if txTo != "" {
 		parts = append(parts, expr.Lt("tx_from", txTo))
 	}
-	return s.versions(ctx, expr.And(parts...), []expr.Order{expr.Asc("tx_from"), expr.Asc("vid")}, limitOr(limit, 2000))
-}
-
-// limitOr returns n, or def when n is not positive.
-func limitOr(n, def int) int {
-	if n > 0 {
-		return n
-	}
-	return def
+	return s.versions(ctx, expr.And(parts...), []expr.Order{expr.Asc("tx_from"), expr.Asc("vid")},
+		basic.LimitOr(limit, 2000))
 }
 
 // Diff is what differs between two points: things added, removed and changed (with the changed fields).
@@ -399,4 +393,9 @@ func agree(version, live map[string]any) bool {
 		}
 	}
 	return true
+}
+
+// WhileRun makes a run valid for as long as it ran, by its columns started_at and finished_at.
+func WhileRun(_ context.Context, _ *Store, r Row, tx string) (from, to string) {
+	return cmp.Or(Str(r, "started_at"), tx), Str(r, "finished_at")
 }

@@ -18,11 +18,12 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/ask/v1/askv1connect"
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/agentloop"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/guidance"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/tool"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/search"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
 )
@@ -45,28 +46,13 @@ func (h *Handler) Mount(opts ...connect.HandlerOption) (string, http.Handler) {
 	return askv1connect.NewAskServiceHandler(h, opts...)
 }
 
-// codeOf maps domain errors to Connect codes.
-func codeOf(err error) error {
-	switch {
-	case err == nil:
-		return nil
-	case errors.Is(err, ErrInvalid), errors.Is(err, search.ErrInvalid):
-		return connect.NewError(connect.CodeInvalidArgument, errors.New(Message(err)))
-	case errors.Is(err, ErrNoTool), errors.Is(err, knowledge.ErrNotFound):
-		return connect.NewError(connect.CodeNotFound, err)
-	}
-	return err
-}
-
 // bind returns an asker for the request's scope, else the call's.
 func (h *Handler) bind(ctx context.Context, sc *commonv1.Scope) (context.Context, *Asker, error) {
-	if sc.GetTenant() != "" || sc.GetNamespace() != "" {
-		s, err := scope.New(sc.GetTenant(), sc.GetNamespace())
-		if err != nil {
-			return ctx, nil, connect.NewError(connect.CodeInvalidArgument, err)
-		}
-		ctx = scope.With(ctx, s)
+	s, err := rpc.ScopeOf(ctx, sc)
+	if err != nil {
+		return ctx, nil, err
 	}
+	ctx = scope.With(ctx, s)
 	b, err := h.S.For(ctx)
 	if err != nil {
 		return ctx, nil, err
@@ -95,7 +81,7 @@ func DayOf(today string) (time.Time, error) {
 	}
 	d, err := time.Parse(time.DateOnly, today)
 	if err != nil {
-		return d, invalid("today is not a day: '%s'", today)
+		return d, fault.Invalid("today is not a day: '%s'", today)
 	}
 	return d, nil
 }
@@ -125,14 +111,14 @@ func (h *Handler) Ask(ctx context.Context, r *connect.Request[askv1.AskRequest],
 	st *connect.ServerStream[askv1.AskEvent]) error {
 	ctx, a, err := h.bind(ctx, r.Msg.GetScope())
 	if err != nil {
-		return codeOf(err)
+		return err
 	}
 	req, err := requestOf(r.Msg)
 	if err != nil {
-		return codeOf(err)
+		return err
 	}
 	if err := kset.Validate(guidance.OfAnswer(r.Msg.GetGuidance())); err != nil {
-		return connect.NewError(connect.CodeInvalidArgument, err)
+		return fault.As(fault.ErrInvalid, err)
 	}
 	ctx, stop := context.WithCancel(guidance.ForAnswer(ctx, r.Msg.GetGuidance()))
 	defer stop()
@@ -149,7 +135,7 @@ func (h *Handler) Ask(ctx context.Context, r *connect.Request[askv1.AskRequest],
 		}}
 	out, err := a.Ask(ctx, req)
 	if err != nil {
-		return codeOf(err)
+		return err
 	}
 	return conclude(st, out)
 }
@@ -213,11 +199,11 @@ func (h *Handler) Suggest(ctx context.Context, r *connect.Request[askv1.SuggestR
 	*connect.Response[askv1.SuggestResponse], error) {
 	ctx, a, err := h.bind(ctx, r.Msg.GetScope())
 	if err != nil {
-		return nil, codeOf(err)
+		return nil, err
 	}
 	out, err := a.Suggestions(ctx)
 	if err != nil {
-		return nil, codeOf(err)
+		return nil, err
 	}
 	var qs []string
 	for _, q := range out.Questions {
@@ -247,14 +233,7 @@ func (h *Handler) ListTools(_ context.Context, _ *connect.Request[askv1.ListTool
 
 // allowed refuses a tool that the caller has no right to.
 func allowed(ctx context.Context, extra []tool.Set, name string) error {
-	err := tool.Allow(ctx, tool.All(Tools(), extra), name)
-	if errors.Is(err, tool.ErrRefused) {
-		return connect.NewError(connect.CodePermissionDenied, err)
-	}
-	if err != nil {
-		return connect.NewError(connect.CodeUnavailable, err)
-	}
-	return nil
+	return fault.As(fault.ErrUnavailable, tool.Allow(ctx, tool.All(Tools(), extra), name))
 }
 
 // CallTool runs one agent tool. A tool that cannot answer as asked says so in its result.
@@ -262,7 +241,7 @@ func (h *Handler) CallTool(ctx context.Context, r *connect.Request[askv1.CallToo
 	*connect.Response[askv1.CallToolResponse], error) {
 	ctx, a, err := h.bind(ctx, r.Msg.GetScope())
 	if err != nil {
-		return nil, codeOf(err)
+		return nil, err
 	}
 	name, args := r.Msg.GetName(), []byte(r.Msg.GetArgumentsJson())
 	if err := allowed(ctx, h.Extra, name); err != nil {
@@ -273,7 +252,7 @@ func (h *Handler) CallTool(ctx context.Context, r *connect.Request[askv1.CallToo
 		out, err = tool.CallIn(ctx, h.Extra, name, args)
 	}
 	if err != nil {
-		return nil, codeOf(err)
+		return nil, err
 	}
 	b, err := json.Marshal(out)
 	if err != nil {

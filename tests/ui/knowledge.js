@@ -37,7 +37,7 @@ async function main() {
     }
   }
   const settle = () => page.waitForTimeout(700)
-  const ent = async name => (await get(`/entities?q=${encodeURIComponent(name)}`)).find(e => e.name === name)
+  const ent = async name => (await get(`/ui/entities?q=${encodeURIComponent(name)}`)).items.find(e => e.name === name)
 
   // ---- summary on the entity page ----
   const globex = await ent("Globex")
@@ -85,10 +85,10 @@ async function main() {
   await open(`entities/${acme.id}`)
   check("an automatic merge is shown on the entity", (await page.textContent("body")).includes("Merged Acme Corp into Acme Corporation") || (await page.textContent("body")).includes("Merged Acme Corporation into Acme Corp"))
   await snap("04-merged-by-agents")
-  const n0 = (await get("/entities")).length
+  const n0 = (await get("/ui/entities?limit=1")).total
   await page.locator("section", { hasText: "Done by the agents" }).getByRole("button", { name: "Undo" }).first().click()
   await settle()
-  check("undoing a merge brings the entity back", (await get("/entities")).length === n0 + 1)
+  check("undoing a merge brings the entity back", (await get("/ui/entities?limit=1")).total === n0 + 1)
   check("and the pair is not suggested again", !(await get("/resolution/candidates")).some(c => c.names.includes("Acme Corp") && c.names.includes("Acme Corporation")))
 
   // ---- what the agents ask: possible duplicates ----
@@ -121,7 +121,7 @@ async function main() {
   check("ending the older fact keeps it as history at the chosen date", j.status === "superseded" && j.valid_to === "2026-07-15")
   await page.locator(".panel", { hasText: "Bulk Export" }).getByRole("button", { name: "Both still hold" }).click()
   await settle()
-  check("the queue is empty afterwards", (await get("/ui/queue")).total === 0)
+  check("the queue is empty afterwards", (await get("/review/items")).length === 0)
   const again = await (await fetch(base + "/knowledge/run", { method: "POST" })).json()
   check("a new run raises nothing that was decided", !again.resolution.merged && !again.resolution.suggested && !again.contradiction.retired && !again.contradiction.asked, JSON.stringify(again))
 

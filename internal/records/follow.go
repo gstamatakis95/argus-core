@@ -51,7 +51,7 @@ func (s *Service) Changed(ctx context.Context, sc scope.Scope) error {
 	if done {
 		return nil
 	}
-	c, st, err := s.in(ctx, sc)
+	c, st, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return err
 	}
@@ -92,7 +92,7 @@ func (s *Service) Follow(ctx context.Context, j jobs.Job) (json.RawMessage, erro
 // CatchUp brings the records of a scope and what they say in the graph up to date. It stops at a deadline, unless that
 // is zero, and tells whether something is left to do.
 func (s *Service) CatchUp(ctx context.Context, sc scope.Scope, until time.Time) (bool, error) {
-	ctx, st, err := s.in(ctx, sc)
+	ctx, st, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return false, err
 	}
@@ -368,7 +368,7 @@ func rawOf(v any) json.RawMessage {
 // Gone lets go of the records of deleted documents. What they said in the graph went with the documents, save for what
 // a job wrote while they were deleted, which goes now. Records that point to them are written again by the next job.
 func (s *Service) Gone(ctx context.Context, sc scope.Scope, ids []string) error {
-	c, st, err := s.in(ctx, sc)
+	c, st, err := s.Home.In(ctx, sc)
 	if err != nil || len(ids) == 0 {
 		return err
 	}

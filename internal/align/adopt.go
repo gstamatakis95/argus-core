@@ -11,6 +11,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
 )
@@ -73,11 +74,11 @@ func (a *Aligner) offering(ctx context.Context, id, vocab string) (*offering, er
 	}
 	voc := reg.ByID[vocab]
 	if voc == nil {
-		return nil, &ValueError{Msg: "unknown vocabulary " + vocab}
+		return nil, fault.Invalid("%s", "unknown vocabulary "+vocab)
 	}
 	c := o.Classes[id]
 	if c == nil || c.Status != "accepted" {
-		return nil, &KeyError{Key: id}
+		return nil, fault.Missing(id)
 	}
 	slots, err := a.slots(ctx, o, reg)
 	if err != nil {
@@ -284,7 +285,7 @@ func (a *Aligner) Taking(ctx context.Context, id, vocab, by string, takes []Take
 		return nil, err
 	}
 	if offers.Term == "" {
-		return nil, &ValueError{Msg: "accept a match in " + vocab + " first, what can be taken over depends on it"}
+		return nil, fault.Invalid("%s", "accept a match in "+vocab+" first, what can be taken over depends on it")
 	}
 	o, err := a.Onto.Ontology(ctx)
 	if err != nil {
@@ -298,7 +299,7 @@ func (a *Aligner) Taking(ctx context.Context, id, vocab, by string, takes []Take
 	for _, t := range takes {
 		x, ok := all[t.Term]
 		if !ok {
-			return nil, &ValueError{Msg: t.Term + " is not a property or kind of " + offers.Term}
+			return nil, fault.Invalid("%s", t.Term+" is not a property or kind of "+offers.Term)
 		}
 		delete(all, t.Term)
 		if x.Have != nil {

@@ -5,7 +5,6 @@ package align
 
 import (
 	"context"
-	"errors"
 	"net/http"
 
 	"connectrpc.com/connect"
@@ -38,45 +37,14 @@ func (s *Service) Mount() rpc.Mount {
 	}
 }
 
-// bind binds the aligner to the scope of a call: the request's when it names one (a caller bound to a tenant may
-// not name another), else the context's. The returned context carries that scope.
+// bind binds the aligner to the scope of a request. The returned context carries that scope.
 func (s *Service) bind(ctx context.Context, sc *commonv1.Scope) (*Aligner, context.Context, error) {
-	cur, ok := scope.From(ctx)
-	if !ok {
-		cur = scope.Default
-	}
-	if sc.GetTenant() != "" || sc.GetNamespace() != "" {
-		want, err := scope.New(sc.GetTenant(), sc.GetNamespace())
-		if err != nil {
-			return nil, ctx, connect.NewError(connect.CodeInvalidArgument, err)
-		}
-		if p, ok := rpc.PrincipalOf(ctx); ok && p.Tenant != "" && p.Tenant != want.Tenant {
-			return nil, ctx, connect.NewError(connect.CodePermissionDenied, errors.New("tenant is not the caller's"))
-		}
-		cur = want
+	cur, err := rpc.ScopeOf(ctx, sc)
+	if err != nil {
+		return nil, ctx, err
 	}
 	a, err := s.Al.For(ctx, cur)
 	return a, scope.With(ctx, cur), err
-}
-
-// rpcErr maps an error to its RPC code.
-func rpcErr(err error) error {
-	var ke *KeyError
-	var ve *ValueError
-	var ce *connect.Error
-	switch {
-	case err == nil:
-		return nil
-	case errors.As(err, &ce):
-		return err
-	case errors.As(err, &ke):
-		return connect.NewError(connect.CodeNotFound, err)
-	case errors.As(err, &ve):
-		return connect.NewError(connect.CodeInvalidArgument, err)
-	case errors.Is(err, store.ErrReadOnlyView):
-		return connect.NewError(connect.CodeFailedPrecondition, err)
-	}
-	return connect.NewError(connect.CodeInternal, err)
 }
 
 // reviewer is the reviewer of a request, "reviewer" when unset.
@@ -93,7 +61,7 @@ func (s *Service) View(ctx context.Context, req *connect.Request[alignv1.ViewReq
 	}
 	v, err := a.View(store.WithView(ctx, registry.Point(req.Msg.GetAt())))
 	if err != nil {
-		return nil, rpcErr(err)
+		return nil, err
 	}
 	return connect.NewResponse(viewMsg(v)), nil
 }
@@ -107,7 +75,7 @@ func (s *Service) Refresh(ctx context.Context, req *connect.Request[alignv1.Refr
 	}
 	st, err := a.Refresh(ctx, reviewer(req.Msg.GetReviewer()))
 	if err != nil {
-		return nil, rpcErr(err)
+		return nil, err
 	}
 	return connect.NewResponse(&alignv1.RefreshResponse{State: stateMsg(st)}), nil
 }
@@ -123,7 +91,7 @@ func (s *Service) Decide(ctx context.Context, req *connect.Request[alignv1.Decid
 	d, err := a.Decide(ctx, Decision{ElementID: m.GetId(), Vocab: m.GetVocab(), Action: m.GetAction(),
 		Term: m.GetTerm(), Relation: m.GetRelation(), By: reviewer(m.GetReviewer()), Note: m.GetNote()})
 	if err != nil {
-		return nil, rpcErr(err)
+		return nil, err
 	}
 	return connect.NewResponse(&alignv1.DecideResponse{State: d.State, Term: d.Term, Relation: d.Relation}), nil
 }
@@ -142,7 +110,7 @@ func (s *Service) BulkAccept(ctx context.Context, req *connect.Request[alignv1.B
 	}
 	b, err := a.BulkAccept(ctx, minConf, m.GetVocab(), m.GetKind(), reviewer(m.GetReviewer()))
 	if err != nil {
-		return nil, rpcErr(err)
+		return nil, err
 	}
 	out := &alignv1.BulkAcceptResponse{Accepted: i32(b.Accepted)}
 	for _, it := range b.Items {
@@ -157,7 +125,7 @@ func (s *Service) SearchTerms(_ context.Context, req *connect.Request[alignv1.Se
 	m := req.Msg
 	ix, err := GetIndex("none")
 	if err != nil {
-		return nil, rpcErr(err)
+		return nil, err
 	}
 	limit := int(m.GetLimit())
 	if m.GetLimit() <= 0 {
@@ -175,11 +143,11 @@ func (s *Service) GetTerm(_ context.Context, req *connect.Request[alignv1.GetTer
 	*connect.Response[alignv1.GetTermResponse], error) {
 	reg, err := Vocabularies()
 	if err != nil {
-		return nil, rpcErr(err)
+		return nil, err
 	}
 	d, err := TermInfo(reg, req.Msg.GetId())
 	if err != nil {
-		return nil, rpcErr(err)
+		return nil, err
 	}
 	return connect.NewResponse(termDetailMsg(d)), nil
 }
@@ -189,7 +157,7 @@ func (s *Service) ListVocabularies(context.Context, *connect.Request[alignv1.Lis
 	*connect.Response[alignv1.ListVocabulariesResponse], error) {
 	reg, err := Vocabularies()
 	if err != nil {
-		return nil, rpcErr(err)
+		return nil, err
 	}
 	out := &alignv1.ListVocabulariesResponse{}
 	for _, v := range reg.List() {
@@ -211,7 +179,7 @@ func (s *Service) Mappings(ctx context.Context, req *connect.Request[alignv1.Map
 	}
 	rows, err := a.Mappings(store.WithView(ctx, registry.Point(req.Msg.GetAt())), statuses...)
 	if err != nil {
-		return nil, rpcErr(err)
+		return nil, err
 	}
 	out := &alignv1.MappingsResponse{}
 	for _, r := range rows {

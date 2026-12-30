@@ -8,12 +8,13 @@ package sparql
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 	"sync/atomic"
 
 	rdflib "github.com/tggo/goRDFlib"
 	engine "github.com/tggo/goRDFlib/sparql"
+
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 )
 
 // The bounds of the texts, in bytes.
@@ -33,12 +34,11 @@ const rowVar = ".row"
 
 var (
 	// errGrown is the answer to a question that makes more.
-	errGrown = fmt.Errorf("%w: the query makes more than %d MB of text, or one text of more than %d MB, narrow it down",
-		ErrInvalid, maxGrown>>20, maxText>>20)
+	errGrown = fault.Invalid("the query makes more than %d MB of text, or one text of more than %d MB, narrow it down",
+		maxGrown>>20, maxText>>20)
 	// errReplacement is the answer to a REPLACE whose replacement is worked out inside the call. It is read twice, once
 	// to count it, which would double the work with each call inside another.
-	errReplacement = fmt.Errorf("%w: the replacement in REPLACE must be a text or a variable, use BIND before it",
-		ErrInvalid)
+	errReplacement = fault.Invalid("the replacement in REPLACE must be a text or a variable, use BIND before it")
 	// errNoValue makes an expression end without a value.
 	errNoValue = errors.New("there is no value")
 )

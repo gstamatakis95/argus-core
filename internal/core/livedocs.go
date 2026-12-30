@@ -16,7 +16,6 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/livedocs"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/search"
 )
 
 // openLiveDocs opens the live documents over Ask.
@@ -64,7 +63,7 @@ func (w sectionWriter) Write(ctx context.Context, t livedocs.Task) (*livedocs.Dr
 	}
 	got, err := a.Write(store.Live(ctx), requestOf(t), partOf(t))
 	if err != nil {
-		return nil, unwritable(err)
+		return nil, err
 	}
 	x := &pb.Section{Statements: ask.StatementsOf(got.Statements), Writer: got.Writer, Model: got.Model}
 	for _, n := range got.Notes {
@@ -90,7 +89,7 @@ func (w sectionWriter) Look(ctx context.Context, t livedocs.Task) ([]livedocs.Ma
 		return nil, err
 	}
 	got, err := a.Look(store.Live(ctx), requestOf(t), partOf(t))
-	return marksOf(got), unwritable(err)
+	return marksOf(got), err
 }
 
 // Standing returns the cited sources that are still there.
@@ -104,7 +103,7 @@ func (w sectionWriter) Standing(ctx context.Context, t livedocs.Task, cited []li
 		ms[i] = ask.Mark(m)
 	}
 	got, err := a.Standing(store.Live(ctx), requestOf(t), ms)
-	return marksOf(got), unwritable(err)
+	return marksOf(got), err
 }
 
 // requestOf is what a task sets of a question.
@@ -143,14 +142,6 @@ func sourceOf(c ask.Citation) *pb.Source {
 			Start: int32(q.Start), End: int32(q.End)})
 	}
 	return out
-}
-
-// unwritable gives a refusal of Ask the kind that the live documents know.
-func unwritable(err error) error {
-	if errors.Is(err, ask.ErrInvalid) || errors.Is(err, search.ErrInvalid) {
-		return livedocs.Refused(ask.Message(err))
-	}
-	return err
 }
 
 // writings are the live documents as a source of answers.

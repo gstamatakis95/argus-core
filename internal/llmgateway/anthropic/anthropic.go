@@ -298,18 +298,13 @@ func (p *Provider) response(req *gatewayv1.GenerateRequest, m *message) *gateway
 		case "text":
 			out.Content = append(out.Content, adapter.TextPart(b.Text))
 		case "tool_use":
-			out.Content = append(out.Content, adapter.ToolUsePart(b.ID, b.Name, inputStruct(b.Input)))
+			out.Content = append(out.Content, adapter.ToolUsePart(b.ID, b.Name, adapter.JSONStruct(b.Input)))
 		}
 	}
 	if req.GetOutputSchema() != nil && m.StopReason != "refusal" && m.StopReason != "max_tokens" {
 		out.Structured = firstJSON(m.Content)
 	}
 	return out
-}
-
-// inputStruct parses a tool use's input.
-func inputStruct(raw json.RawMessage) *structpb.Struct {
-	return adapter.JSONStruct(raw)
 }
 
 // firstJSON parses the first text block as the structured answer. An answer that is not JSON gives nil.

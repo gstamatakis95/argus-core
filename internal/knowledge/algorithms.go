@@ -13,6 +13,7 @@ import (
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/algo"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
@@ -205,7 +206,7 @@ func (k *Knowledge) mergeRound(ctx context.Context, m Matcher, cands []*Candidat
 			return 0, err
 		}
 		id, err := k.merge(ctx, store.Str(src, "id"), store.Str(dst, "id"), "agent", author, ev)
-		if errors.Is(err, ErrInvalid) {
+		if errors.Is(err, fault.ErrInvalid) {
 			continue
 		}
 		if err != nil {

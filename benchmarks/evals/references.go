@@ -9,9 +9,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/metrics"
 	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/pipeline"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/extraction"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
 
@@ -79,11 +79,11 @@ func (c *refChat) score(w *pipeline.World) (M, error) {
 	for _, cl := range o.ActiveClasses() {
 		labels[cl.ID] = cl.Label
 		found[cl.Label] = true
-		coded += metrics.Int(strings.ContainsAny(cl.Label, "0123456789"))
+		coded += basic.Bit(strings.ContainsAny(cl.Label, "0123456789"))
 	}
 	kinds := 0
 	for _, k := range refKinds {
-		kinds += metrics.Int(found[k])
+		kinds += basic.Bit(found[k])
 	}
 	m := M{"id_classes": float64(coded), "kinds_found": float64(kinds) / float64(len(refKinds)),
 		"classes": len(labels)}
@@ -108,18 +108,18 @@ func (c *refChat) entities(ents []store.Row, labels map[string]string, m M) {
 				of[t] = true
 			}
 		}
-		idle += metrics.Int(c.idle[store.Str(e, "name")])
-		single += metrics.Int(len(of) == 1)
+		idle += basic.Bit(c.idle[store.Str(e, "name")])
+		single += basic.Bit(len(of) == 1)
 		for t := range of {
 			homes[t]++
-			right += metrics.Int(len(of) == 1 && labels[store.Str(e, "class_id")] == t.kind)
+			right += basic.Bit(len(of) == 1 && labels[store.Str(e, "class_id")] == t.kind)
 		}
 	}
 	whole, things := 0, map[*refThing]bool{}
 	for _, t := range c.means {
 		if !things[t] {
 			things[t] = true
-			whole += metrics.Int(homes[t] == 1)
+			whole += basic.Bit(homes[t] == 1)
 		}
 	}
 	n := float64(max(1, len(ents)-idle))

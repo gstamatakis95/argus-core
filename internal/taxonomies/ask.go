@@ -16,6 +16,7 @@ import (
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/taxonomies/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/taxonomies/shape"
@@ -159,7 +160,7 @@ func answered(resp *gatewayv1.GenerateResponse) ([]byte, error) {
 
 // Look looks for changes now and stores what it finds as suggestions. It returns the open ones.
 func (s *Service) Look(ctx context.Context, sc scope.Scope, m *pb.AskForChangesRequest) ([]*pb.Suggestion, error) {
-	ctx, st, err := s.in(ctx, sc)
+	ctx, st, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return nil, err
 	}
@@ -177,7 +178,7 @@ func (s *Service) Look(ctx context.Context, sc scope.Scope, m *pb.AskForChangesR
 	}
 	f.Within = m.GetSubjectId()
 	if _, ok := f.Tree.Get(f.Within); f.Within != "" && !ok {
-		return nil, refuse(errNotFound, "There is no subject %s in this taxonomy", f.Within)
+		return nil, fault.NotFound("There is no subject %s in this taxonomy", f.Within)
 	}
 	found, err := w.asked(ctx, f, m)
 	if err != nil {
@@ -209,7 +210,7 @@ func (w *worker) asked(ctx context.Context, f *shape.Findings, m *pb.AskForChang
 		return w.look(ctx, f)
 	}
 	if why := w.s.whyNot(ctx, Step); why != "" {
-		return nil, refuse(errNoModel, "This needs a language model. %s", why)
+		return nil, fault.Conflict("This needs a language model. %s", why)
 	}
 	ask := asker{w.s, m.GetModels()}
 	request := strings.TrimSpace(m.GetRequest())
@@ -217,13 +218,13 @@ func (w *worker) asked(ctx context.Context, f *shape.Findings, m *pb.AskForChang
 	case kind == pb.AskForChangesRequest_KIND_NAMES:
 		return w.names(ctx, ask, f)
 	case kind == pb.AskForChangesRequest_KIND_REQUEST && request == "":
-		return nil, refuse(ErrInvalid, "Say in the request what to change")
+		return nil, fault.Invalid("Say in the request what to change")
 	case kind == pb.AskForChangesRequest_KIND_CHECK:
 		request = ""
 	}
 	got, err := shape.Consult(ctx, ask, f, request)
 	if errors.Is(err, shape.ErrModel) || errors.Is(err, shape.ErrTooMany) {
-		return nil, refuse(ErrInvalid, "%s", sentence(err))
+		return nil, fault.Invalid("%s", sentence(err))
 	}
 	if err != nil {
 		return nil, err
@@ -317,7 +318,7 @@ func (w *worker) names(ctx context.Context, ask shape.Asker, f *shape.Findings) 
 	c := shape.NewCorpus(ts, f.Tree.Common, w.s.Group)
 	err = shape.BetterNames(ctx, ask, c, f.Tree.Plan, above, top)
 	if errors.Is(err, shape.ErrModel) {
-		return nil, refuse(ErrInvalid, "%s", sentence(err))
+		return nil, fault.Invalid("%s", sentence(err))
 	}
 	if err != nil {
 		return nil, err

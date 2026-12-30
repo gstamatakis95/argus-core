@@ -4,10 +4,10 @@ package gold
 
 import (
 	"fmt"
-	"sort"
 	"strings"
 
 	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/seeded"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 )
 
 // counterfactual is a statement that is not true in the KB, for negated, hypothetical and requested turns.
@@ -49,7 +49,7 @@ func neighbourhood(kb *KB, focus, date string, rng *seeded.Rand, n int) []*Fact 
 		}
 	}
 	var second []*Fact
-	for _, e := range sortedSet(hop) {
+	for _, e := range basic.SortedKeys(hop) {
 		for _, f := range kb.about(e, date) {
 			if f.S != focus && f.O != focus {
 				second = append(second, f)
@@ -60,16 +60,6 @@ func neighbourhood(kb *KB, focus, date string, rng *seeded.Rand, n int) []*Fact 
 	picked := append(append([]*Fact{}, first...), second[:min(len(second), max(0, n-len(first)))]...)
 	seeded.Shuffle(rng, picked)
 	return picked[:min(n, len(picked))]
-}
-
-// sortedSet lists a set in order.
-func sortedSet(m map[string]bool) []string {
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
 }
 
 // turn is one speaker's turn of a call.
