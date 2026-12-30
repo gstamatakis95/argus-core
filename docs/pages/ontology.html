@@ -1,0 +1,72 @@
+<h1>The ontology</h1>
+<p>The ontology is the shared language of your graph: which kinds of things there are (<strong>classes</strong>), and what is said about them and how they connect (<strong>properties</strong>). Argus finds it in your texts. You can also start with your own, and change it at any time.</p>
+<img src="../img/workbench/ontology-map.png" alt="The ontology as a map, with the class account selected and its details beside it">
+
+<h2 id="where-it-comes-from">Where it comes from</h2>
+<ul>
+<li><strong>From your documents.</strong> Every file you add is searched for new kinds of things. <strong>Look for new classes and properties</strong> on the Overview does it again over all of them. Each find shows how often it was seen and the sentences that speak for it.</li>
+<li><strong>From you.</strong> Add classes and properties before or after the first file. The agents then file what they read under yours, and add only what is missing.</li>
+<li><strong>From a standard.</strong> Match a class with schema.org or FIBO and <a href="workbench.html#take-over-what-the-standard-has">take over</a> the properties you want.</li>
+</ul>
+<p>To bring an ontology of your own, send it as one change:</p>
+<pre><code class="language-bash">curl -u admin:admin localhost:8080/ontology/ops -H 'content-type: application/json' -d '{
+  "rationale": "Our starting point",
+  "ops": [
+    {"op": "add_class", "id": "cls_supplier", "label": "Supplier", "definition": "A company we buy from."},
+    {"op": "add_class", "id": "cls_part", "label": "Part", "definition": "Something we buy."},
+    {"op": "add_property", "kind": "object", "label": "supplies", "domain": "cls_supplier", "range": "cls_part"},
+    {"op": "add_property", "kind": "data", "label": "contract ends", "domain": "cls_supplier", "range": "date",
+     "cardinality": "one"}
+  ]}'
+</code></pre>
+<p>There are <a href="algorithms.html#two-ways-to-find-the-ontology">two ways to find the ontology</a> in texts. Pick one on the Overview under <strong>How the agents work</strong>.</p>
+
+<h2 id="three-ways-to-change-it">Three ways to change it</h2>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/ontology-ways-phone.svg">
+<img src="../diagrams/ontology-ways.svg" alt="Agents find new kinds, you edit directly, or the team decides on a proposal. Each makes a new version, the data follows, and it can be undone."></picture>
+<p><strong>On the map.</strong> Select a class or a property and edit it in place:</p>
+<table>
+<thead><tr><th>You can</th><th>What happens</th></tr></thead>
+<tbody>
+<tr><td>Rename</td><td>The old name still finds it, in search and when agents read</td></tr>
+<tr><td>Change what it means, or add other names</td><td>Agents read the new words from the next run on</td></tr>
+<tr><td>Move a class under another</td><td>It inherits the properties of its new parent</td></tr>
+<tr><td>Change what a property belongs to or points to</td><td>Facts that no longer fit <a href="review.html#what-a-change-breaks">wait for a look</a></td></tr>
+<tr><td>Say how many values it has</td><td>With one at a time, a new value ends the one before it</td></tr>
+<tr><td>Merge into another</td><td>Entities and facts move over, see <a href="review.html#merging-classes-and-properties">merging</a></td></tr>
+<tr><td>Retire</td><td>It stays in the history, and agents do not propose it again</td></tr>
+<tr><td>Lock or unlock</td><td>Agents cannot change what is locked. Whatever you edit is locked by itself</td></tr>
+</tbody>
+</table>
+<p><strong>In plain words.</strong> Under <strong>Prompts and guidance</strong>, or in a proposal, write "merge client into account, then rename region to territory". You see what it would do before you apply it.</p>
+<p><strong>As a proposal.</strong> For a change that deserves a second opinion, press <strong>Propose a change</strong>. The page shows how many entities and facts it touches, people vote and discuss, and somebody who may edit the ontology applies or declines it.</p>
+
+<h2 id="the-glossary">The glossary</h2>
+<p>The same ontology as a dictionary: every class and property with its meaning, its other names and an example, from A to Z. Click a definition to rewrite it. <strong>Without a definition</strong> shows what still needs one, and <strong>Export glossary</strong> gives you Markdown, CSV or JSON Lines.</p>
+<img src="../img/workbench/glossary.png" alt="The glossary, with definitions, other names and owners">
+
+<h2 id="versions">Versions</h2>
+<p>Every change makes a version. The number says how big it was:</p>
+<table>
+<thead><tr><th>From 1.4.2 to</th><th>For example</th></tr></thead>
+<tbody>
+<tr><td>2.0.0</td><td>A class was merged, split or retired, or a property connects other things now</td></tr>
+<tr><td>1.5.0</td><td>A class or property was added, or a class was moved</td></tr>
+<tr><td>1.4.3</td><td>A name or a definition changed</td></tr>
+</tbody>
+</table>
+<p>Choose an older version at the top of the map to look at it. <a href="quality-and-history.html#history">History</a> compares any two and undoes one. A change can also be <a href="ontology-versions.html#past-dates-and-planned-changes">planned for a later day</a>.</p>
+
+<h2 id="only-over-the-api">Only over the API</h2>
+<p><code>POST /ontology/ops</code> does everything the map does, and a few things more:</p>
+<table>
+<thead><tr><th>Op</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>split</code></td><td>Divides a class into several</td></tr>
+<tr><td><code>set_disjoint</code></td><td>Says that nothing can be both, such as a person and a company</td></tr>
+<tr><td><code>set_key</code></td><td>Names the property that identifies a thing, such as an email address. It helps Argus to see that two entities are one, and the consistency check lists those that share a value</td></tr>
+<tr><td><code>effective</code>, a field of most ops</td><td>The day on which the change happens in the world</td></tr>
+</tbody>
+</table>
+<p>The answer says which ops failed and why, and counts the facts that no longer fit. Agents call the same thing <code>edit_ontology</code>.</p>
+<p>To use the ontology elsewhere, see <a href="query-and-export.html#files-for-other-systems">files for other systems</a>.</p>

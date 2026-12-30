@@ -1,0 +1,48 @@
+<h1>Queries and exports</h1>
+<p>What is in Argus is yours. Ask it exact questions in a standard language, or take all of it with you in formats that other systems read.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/take-away-phone.svg">
+<img src="../diagrams/take-away.svg" alt="Which file fits which need: a spreadsheet, a graph database, a check of data, a program, a public standard, or the whole history"></picture>
+
+<h2 id="ask-with-sparql">Ask with SPARQL</h2>
+<p><a href="ask-and-search.html">Ask</a> is for questions in plain words. When you need every row that fits, use SPARQL. This lists who is on which plan, when <code>prp_plan</code> is the id of that property:</p>
+<pre><code class="language-bash">curl -u admin:admin localhost:8080/temporal/sparql -H 'content-type: application/json' -d '{"query":
+  "PREFIX rdfs: &lt;http://www.w3.org/2000/01/rdf-schema#&gt;
+   PREFIX ont: &lt;https://argus.example/ont/&gt;
+   SELECT ?account ?plan WHERE {
+     ?a ont:prp_plan ?p . ?a rdfs:label ?account . ?p rdfs:label ?plan }"}'
+</code></pre>
+<ul>
+<li><strong>Ids.</strong> Classes and properties go by their id, which stays the same when somebody renames them. <code>GET /ontology</code> lists the ids, and they stand in the address of the class or property on the map.</li>
+<li><strong>Another day.</strong> Add <code>?valid_at=2026-03-01</code> for what was true then, or <code>?tx_at=2026-04-01</code> for what was known then. See <a href="time.html">time</a>.</li>
+<li><strong>The past as data.</strong> With <code>"history": true</code> beside the query, every version of every fact can be asked for, with its dates.</li>
+<li><strong>It only reads.</strong> <code>SELECT</code> and <code>ASK</code> are answered, everything else is refused. An answer has at most 1,000 rows, so use <code>LIMIT</code> and <code>OFFSET</code> for more.</li>
+</ul>
+<p>Agents have the tool <code>sparql</code>.</p>
+
+<h2 id="how-two-things-are-connected">How two things are connected</h2>
+<p><code>GET /ui/instances/paths?a=...&amp;b=...</code> finds the shortest chains of facts between two entities, each step with its quote. It looks 4 steps far and gives 3 chains, unless you set <code>max_hops</code> (up to 6) or <code>limit</code> (up to 10). Agents call it <code>find_paths</code>.</p>
+
+<h2 id="lists-as-files">Lists as files</h2>
+<p><strong>Export</strong> on the screens Entities and Facts saves what the filters show, as CSV for a spreadsheet or as JSON Lines for a program. Each row has its review status, and each fact its quote and source. The glossary comes as Markdown too.</p>
+<p>Over the API it is <code>GET /ui/team/export/facts?format=csv</code>, with <code>entities</code> or <code>glossary</code> in the same place and the filters of the screen.</p>
+
+<h2 id="files-for-other-systems">Files for other systems</h2>
+<p><strong>Export</strong> on the Ontology and Standards screens, or <code>GET /ontology/export?format=owl</code>:</p>
+<table>
+<thead><tr><th>Format</th><th>What is in it</th><th>Take it for</th></tr></thead>
+<tbody>
+<tr><td><code>owl</code></td><td>The ontology, with accepted and suggested matches to standards</td><td>Protégé, reasoners and other ontology tools</td></tr>
+<tr><td><code>shacl</code></td><td>Its rules as shapes</td><td>Checking data that comes from elsewhere</td></tr>
+<tr><td><code>linkml</code></td><td>The ontology as a LinkML schema</td><td>Generating code and documentation</td></tr>
+<tr><td><code>jsonschema</code></td><td>What an entity and its fields may look like</td><td>Structured output of a language model, checks in a program</td></tr>
+<tr><td><code>json</code></td><td>The ontology as Argus keeps it</td><td>Your own scripts</td></tr>
+<tr><td><code>sssom</code></td><td>The table of matches to schema.org and FIBO, with who decided and why</td><td>Sharing mappings</td></tr>
+<tr><td><code>jsonld-context</code></td><td>Your words and the addresses they stand for</td><td>Giving plain JSON a meaning</td></tr>
+<tr><td><code>instances</code>, <code>instances-jsonld</code></td><td>Entities and facts, as Turtle or JSON-LD</td><td>Filling a graph database or a triple store</td></tr>
+</tbody>
+</table>
+<p>The files say which parts a person has reviewed. Entities that were rejected are left out.</p>
+
+<h2 id="the-whole-history">The whole history</h2>
+<p><code>GET /temporal/export</code> gives everything at once in Turtle: every version of every entity, fact, class and property, when it was true, when it was known, and who wrote it. Nothing is lost if you ever leave.</p>
+<p>All the other ways to reach Argus from a program are in <a href="usage.html#ways-in">ways in</a>.</p>

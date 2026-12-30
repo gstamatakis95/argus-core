@@ -4,6 +4,7 @@
 package guides
 
 import (
+	"encoding/json"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
@@ -185,5 +186,54 @@ func TestSearch(t *testing.T) {
 	}
 	if hits := h.search("budget"); len(hits) == 0 || hits[0].Text == "" {
 		t.Error("budget was not found in core's guides")
+	}
+}
+
+// screenName matches a name in the menu or on a tab of the workbench, in the first part of screens.js.
+var screenName = regexp.MustCompile(`\["[a-z]+", "([^"]+)"[\],]`)
+
+// TestTheFeaturePageHasEverything keeps "Every feature" complete: it leads to each guide, and names each screen of the
+// workbench and each area of what agents can do.
+func TestTheFeaturePageHasEverything(t *testing.T) {
+	read := func(file string) string {
+		text, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(text)
+	}
+	page := read("../../docs/pages/features.html")
+	var menu struct {
+		Groups []struct{ Pages []struct{ File string } }
+	}
+	var catalogue struct{ Areas []struct{ Name string } }
+	if err := json.Unmarshal([]byte(read("../../docs/site.json")), &menu); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal([]byte(read("../operations/catalogue.json")), &catalogue); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{}
+	for _, group := range menu.Groups {
+		for _, p := range group.Pages {
+			want[p.File] = `href="` + p.File
+		}
+	}
+	delete(want, "features.html")
+	delete(want, "datadog-on-pull-requests.html")
+	for _, area := range catalogue.Areas {
+		want["the area "+area.Name] = "<code>" + area.Name + "</code>"
+	}
+	screens, _, _ := strings.Cut(read("../../workbench/app/js/screens.js"), "const LINKS")
+	for _, m := range screenName.FindAllStringSubmatch(screens, -1) {
+		want["the screen "+m[1]] = m[1]
+	}
+	if len(want) < 80 {
+		t.Errorf("only %d things to look for were found", len(want))
+	}
+	for name, words := range want {
+		if !strings.Contains(page, words) {
+			t.Errorf("features.html does not mention %s", name)
+		}
 	}
 }

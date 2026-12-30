@@ -4,6 +4,7 @@
       "label": "Start here",
       "pages": [
         {"file": "how-it-works.html", "live": "graph"},
+        {"file": "features.html", "live": "overview"},
         {"file": "samples.html", "live": "ask"},
         {"file": "usage.html", "label": "Install and use"},
         {"file": "quality.html", "label": "How good it is", "live": "quality"}
@@ -13,6 +14,8 @@
       "label": "What you can do",
       "pages": [
         {"file": "ask-and-search.html", "live": "ask"},
+        {"file": "entities-and-facts.html", "live": "entities"},
+        {"file": "ontology.html", "live": "ontology"},
         {"file": "live-documents.html", "live": "live"},
         {"file": "records.html", "live": "records"},
         {"file": "clusters.html", "live": "clusters"},
@@ -23,11 +26,13 @@
         {"file": "references.html", "live": "graph"},
         {"file": "agents.html", "live": "ask"},
         {"file": "review.html", "label": "Review and correct", "live": "review"},
+        {"file": "quality-and-history.html", "live": "quality"},
         {"file": "guidance.html", "label": "Guidance in your words"},
         {"file": "workbench.html", "live": "overview"},
         {"file": "automations.html", "live": "automations"},
         {"file": "answer-tests.html", "live": "tests"},
         {"file": "reasoner.html", "live": "reasoner"},
+        {"file": "query-and-export.html"},
         {"file": "people-and-access.html", "label": "People and access"},
         {"file": "cloning.html", "live": "overview"},
         {"file": "without-a-model.html"}
