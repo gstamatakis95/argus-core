@@ -72,17 +72,17 @@ make bench ALGO="discovery=:min_docs=3,min_pairs=4,dedupe=:typos=false"
 <p>The older settings still work. <code>extraction.backend</code>, <code>knowledge.contradiction</code> and <code>knowledge.summaries</code> pick an algorithm when <code>algorithms</code> names none, and <code>knowledge.resolution</code> as <code>suggest</code> or <code>off</code> holds whichever algorithm runs. With models off, or with none set up, the <code>model</code> algorithms give way to the standard ones. The setting <code>search.reranker</code> picks the reranker in the same way.</p>
 
 <h2 id="help-a-model-read">Help a model read</h2>
-<p>Five parameters give a language model more to go by, or take a second look at what it says. They follow ideas from papers of 2026. All of them are off, because nobody has measured yet what they do to the scores of Argus with a real model. Try them on your own texts first. Without a model nothing here is needed, and only the first rule of <code>repair</code> does anything.</p>
+<p>Five parameters give a language model more to go by, or take a second look at what it says. They follow ideas from papers of 2026. All of them are off. Of the ones we could measure, <a href="#what-the-parameters-do-to-the-scores">solved examples help clearly and the others do not</a>. Turn <code>examples</code> on once people have reviewed facts, and try the others on your own texts first. Without a model nothing here is needed, and only the first rule of <code>repair</code> does anything.</p>
 <picture><source media="(max-width: 1199px)" srcset="../diagrams/reading-help-phone.svg">
 <img src="../diagrams/reading-help.svg" alt="A text goes to the model with similar examples, the closest properties and answered questions, and a fact that does not fit is repaired"></picture>
-<pre><code class="language-bash">go run ./cmd/argus demo --set 'settings.algorithms.reader={name: model, params: {examples: 6, relations: 20}}' \
+<pre><code class="language-bash">go run ./cmd/argus demo --set 'settings.algorithms.reader={name: model, params: {examples: 6}}' \
   --set 'settings.algorithms.population={name: mapping, params: {repair: true}}'
 </code></pre>
 <table>
 <thead><tr><th>Parameter</th><th>What it does</th><th>What it costs</th><th>The idea is from</th></tr></thead>
 <tbody>
 <tr><td><code>examples=6</code> of the reader</td><td>Shows up to six sentences that are like the text, each with its facts. They are sentences whose facts people confirmed or corrected in the <a href="review.html">review</a>, so every decision there also teaches how the next text is read. A sentence counts once all of its facts are decided, and a document never sees its own.</td><td>A longer prompt</td><td><a href="https://arxiv.org/abs/2612.04731">NEF</a> and <a href="https://arxiv.org/abs/2612.21402">LaboroAI</a></td></tr>
-<tr><td><code>relations=20</code> of the reader</td><td>For an ontology with more properties than that. The prompt names all of them and describes the 20 that are closest to the text. The model may use any.</td><td>Nothing, the prompt gets shorter</td><td><a href="https://aclanthology.org/2026.findings-emnlp.1867/">Better Later Than Sooner</a></td></tr>
+<tr><td><code>relations=20</code> of the reader</td><td>For an ontology with more properties than that. The prompt names all of them and describes the 20 that are closest to the text. The model may use any.</td><td>About the same, the prompt gets a little shorter</td><td><a href="https://aclanthology.org/2026.findings-emnlp.1867/">Better Later Than Sooner</a></td></tr>
 <tr><td><code>questions=true</code> of the reader</td><td>The model first writes down who, what, when, where, why and how, with the answers, and reads the facts with that list in hand. Quotes still come from the text.</td><td>One more call for each piece of text</td><td><a href="https://aclanthology.org/2026.findings-acl.1951/">SocraticKG</a></td></tr>
 <tr><td><code>repair=true</code> of the population</td><td>Looks again at a fact that has no property, or one made for other kinds of things. A relation that was read backwards is turned around by a rule. For the rest a model picks among the properties that fit both ends, or says that none does. Then the fact stays as it was read. The words that were read are kept with the fact.</td><td>A short call for each such fact</td><td>Better Later Than Sooner</td></tr>
 <tr><td><code>tree_block=60</code> of the reader, with <code>propose_tree=true</code> of the discovery</td><td>The model proposes a hierarchy for all classes at once, and each parent is still confirmed by itself. With <code>tree_block</code> a longer list is arranged in blocks.</td><td>One call, or one for each block and a few to join them</td><td><a href="https://aclanthology.org/2026.emnlp-main.1502/">SPARROW</a></td></tr>
@@ -91,6 +91,29 @@ make bench ALGO="discovery=:min_docs=3,min_pairs=4,dedupe=:typos=false"
 <picture><source media="(max-width: 1199px)" srcset="../diagrams/tree-blocks-phone.svg">
 <img src="../diagrams/tree-blocks.svg" alt="Names are sorted into blocks, each block becomes a tree, and the trees are joined"></picture>
 <p>What is close to a text is decided by the <a href="ask-and-search.html">embedding model</a> when search uses one, else by shared words, rare ones first.</p>
+<h3 id="what-the-parameters-do-to-the-scores">What the parameters do to the scores</h3>
+<p>Each was compared with the standard reader on public texts, with Mistral 5 Flash reading and Claude Haiku 5.5 for all other steps, on 29 December 2026.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/reading-scores-phone.svg">
+<img src="../diagrams/reading-scores.svg" alt="Solved examples raise the score on Text2KGBench from 0.46 to 0.56. Questions and the closest relations change nothing, and trees in blocks lower it on both lists"></picture>
+<table>
+<thead><tr><th>Parameter</th><th>Tried on</th><th>F1 without</th><th>F1 with</th><th>Better, worse, equal</th><th>Cost of the calls</th></tr></thead>
+<tbody>
+<tr><td><code>examples=6</code></td><td>Text2KGBench test, 469 sentences</td><td>0.458</td><td>0.557</td><td>19, 0, 0 ontologies</td><td>13% more</td></tr>
+<tr><td><code>questions=true</code></td><td>Text2KGBench dev, 475 sentences</td><td>0.535</td><td>0.538</td><td>10, 9, 0 ontologies</td><td>22% more</td></tr>
+<tr><td><code>relations=20</code></td><td>Re-DocRED dev, 40 documents</td><td>0.188</td><td>0.189</td><td>17, 21, 2 documents</td><td>3% more</td></tr>
+<tr><td><code>relations=40</code></td><td>The same</td><td>0.188</td><td>0.182</td><td>16, 21, 3 documents</td><td>2% more</td></tr>
+<tr><td><code>tree_block=40</code></td><td>LLMs4OL dev, 412 types of SchemaOrg</td><td>0.838</td><td>0.688</td><td>worse</td><td rowspan="2">4.6 times as much for both</td></tr>
+<tr><td><code>tree_block=40</code></td><td>LLMs4OL dev, 369 types of MatOnto</td><td>0.582</td><td>0.497</td><td>worse</td></tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Solved examples</strong> also help where they hold none of the facts to find: from 0.470 to 0.556 on 402 of the sentences. They came from the benchmark's training part. In your workspace they come from reviewed facts, so the gain depends on how many there are.</li>
+<li>With examples, 2.7% of the subjects are not in the sentence word for word, before 0.7%. Most are a fuller name, such as "Arlington, Texas" for "Arlington".</li>
+<li><strong>Trees in blocks</strong> are for lists that are too long for one question. A few hundred classes still fit in one, and that works better. Give the step <code>taxonomy</code> enough <code>max_tokens</code>, else a long answer is cut off.</li>
+<li><strong>Repair</strong> is not measured. In a small trial every fact already had a property that fits, so it had nothing to do.</li>
+</ul>
+<p>The scores of Text2KGBench with examples are not comparable with those in <a href="quality.html">Quality</a>, which used none and other models.</p>
+<h3 id="what-a-prompt-shows">What a prompt shows</h3>
 <p>What can be checked without a model is what a prompt shows. <code>make bench-public S=picks</code> does that on public texts, by words:</p>
 <table>
 <thead><tr><th>How many of the right relations are shown</th><th>Closest</th><th>Picked blindly</th></tr></thead>
