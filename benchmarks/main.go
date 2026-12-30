@@ -1059,17 +1059,37 @@ func saveBaselines(o *options, picked []*suite, r *record, out io.Writer) error 
 		if x.Error != "" {
 			return fmt.Errorf("%s did not finish, nothing saved for it: %s", s.name, x.Error)
 		}
-		raw := x.raw
-		if s.public {
-			raw = public.Slim(raw, 12).(M)
-		}
 		file := filepath.Join(o.results, s.baseline(o))
-		if err := writeJSON(file, raw); err != nil {
+		if err := writeJSON(file, kept(x.raw)); err != nil {
 			return err
 		}
 		_, _ = fmt.Fprintln(out, "saved", file)
 	}
 	return nil
+}
+
+// details are the parts of a result that no later run is compared with: single answers, worlds, trees and tables.
+var details = map[string]bool{"end_to_end": true, "gate_inputs": true, "gold_schema": true, "jobs": true,
+	"labels": true, "review_sim": true, "rows": true, "runs": true, "scores": true, "stability": true, "trees": true,
+	"worlds": true}
+
+// kept is a result without its details, which is all that is committed. The whole result stays in the run's folder.
+func kept(raw M) M {
+	out := M{}
+	for k, v := range raw {
+		if details[k] {
+			continue
+		}
+		if sets, ok := v.([]any); ok && k == "results" {
+			slim := make([]any, len(sets))
+			for i, set := range sets {
+				slim[i] = kept(set.(M))
+			}
+			v = slim
+		}
+		out[k] = v
+	}
+	return out
 }
 
 // audit has the judge model read a sample of a public run's false positives and of its cited evidence.
