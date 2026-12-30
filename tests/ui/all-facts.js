@@ -151,7 +151,7 @@ person(async ({ page, open, here, button, link, field, dialog, press, says, lead
   await check("a accepts the current one", async () => (await fact(second)).review === "ACCEPTED")
   await open("facts?review=ACCEPTED&sort=recent")
   const first = (await get("/ui/facts?review=ACCEPTED&state=live&limit=40&sort=recent")).items[0].id
-  await current.waitFor()
+  await calm()
   await page.keyboard.press("u")
   await says("Marked unreviewed")
   await check("u makes it unreviewed again", async () => (await fact(first)).review === "UNREVIEWED")

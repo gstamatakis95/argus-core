@@ -58,7 +58,8 @@ func TestExplainedByModel(t *testing.T) {
 	l.want(ask(top.Id, `,"useModel":true`) == 503, "a model that does not answer")
 }
 
-// TestClusterNews compares two stretches of time.
+// TestClusterNews compares two stretches of time. The later one gets twice as many reports as there were, so that
+// it counts as growth however long the test takes and however much of the first stretch it looks back on.
 func TestClusterNews(t *testing.T) {
 	d, srv := serve(t)
 	l := client{t: t, d: d, srv: srv}
@@ -69,12 +70,12 @@ func TestClusterNews(t *testing.T) {
 		strings.HasPrefix(news.Report, "8 documents came in the last 7 days"), "%v", news)
 	time.Sleep(20 * time.Millisecond)
 	since := time.Now().UTC().Format(time.RFC3339Nano)
-	for i := range 5 {
+	for i := range 8 {
 		l.report("signin", 50+i)
 	}
 	ask := fmt.Sprintf(`{"view":{"topics":2},"since":%q`, since)
-	l.want(l.grouped("GetClusterNews", ask+`}`, news) == 200 && news.Came == 5, "%v", news)
-	l.want(len(news.News) >= 1 && news.News[0].Trend == pb.Trend_TREND_GROWING && news.News[0].Came == 5, "%v", news)
+	l.want(l.grouped("GetClusterNews", ask+`}`, news) == 200 && news.Came == 8, "%v", news)
+	l.want(len(news.News) >= 1 && news.News[0].Trend == pb.Trend_TREND_GROWING && news.News[0].Came == 8, "%v", news)
 	m := l.scripts(map[string]string{"report_clusters": `{"report":"More sign-ins fail."}`})
 	l.want(l.grouped("GetClusterNews", ask+`,"useModel":true}`, news) == 200 && news.ByModel &&
 		news.Report == "More sign-ins fail." && strings.Contains(m.asked["report_clusters"], "growing"), "%v", news)
