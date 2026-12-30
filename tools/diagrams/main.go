@@ -2987,8 +2987,7 @@ func publishedPhone(p *phone) {
 	p.Say(draw.Small, "F1 score, where 1.00 is perfect. Test methods differ, so read these as rough sizes.")
 }
 
-// agreements is how much two runs of discovery agree on the links between kinds, by the number of readings per run
-// (benchmarks/results/stability).
+// agreements is how much two runs of discovery agree on the links between kinds, by the number of readings per run.
 var agreements = []struct {
 	name          string
 	saas, insurer float64
