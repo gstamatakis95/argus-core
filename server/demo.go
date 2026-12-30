@@ -33,3 +33,10 @@ func (s *Server) Seed(ctx context.Context, d Demo) error {
 	return demo.Seed(ctx, s.d, demo.Options{Domain: d.Domain, Backdate: d.Backdate,
 		Alerts: !d.NoAlerts, Team: d.Team, Log: d.Log})
 }
+
+// Welcome loads the sample for whoever comes first, by the name of by, beside the empty default namespace. It does so
+// once, and only where nobody did anything yet, so call it before Seed. A new workspace gets its sample by itself.
+func (s *Server) Welcome(ctx context.Context, by string) error {
+	_, err := s.d.Welcome(ctx, scope.Of(ctx).Tenant, by)
+	return err
+}
