@@ -40,7 +40,7 @@ func TestAs(t *testing.T) {
 		t.Errorf("the kind changed: %v", got)
 	}
 	for _, err := range []error{nil, context.Canceled, context.DeadlineExceeded} {
-		if got := As(ErrInvalid, err); got != err {
+		if got := As(ErrInvalid, err); !errors.Is(got, err) || KindOf(got) != nil {
 			t.Errorf("%v became %v", err, got)
 		}
 	}

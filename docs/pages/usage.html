@@ -56,11 +56,24 @@ argus version                     # print the version
 <tr><td>Read what agents suggest</td><td><code>GET /review/suggestions</code></td></tr>
 <tr><td>Accept or reject a suggestion</td><td><code>POST /review/suggestions/{id}/decision</code></td></tr>
 <tr><td>Tag any fact, entity, class or property</td><td><code>POST /review/tags</code>, or <code>POST /review/tags/bulk</code> for many</td></tr>
-<tr><td>Read only what people have confirmed</td><td><code>GET /assertions?review=ACCEPTED</code></td></tr>
+<tr><td>Read only what people have confirmed</td><td><code>GET /ui/facts?review=ACCEPTED</code></td></tr>
 </tbody>
 </table>
-<p><code>GET /assertions</code> and <code>GET /entities</code> answer with 200 rows, or as many as <code>limit</code> asks for, up to 500. <code>offset</code> leads to the next ones.</p>
-<p>A person can write names of up to 300 characters and values of up to 10,000. A class or property that was retired takes nothing new. An error on the server is answered with 500 and the id of the request (<code>X-Request-Id</code>), and the log says under that id what went wrong. 503 means that the same request may work in a moment.</p>
+<p><code>GET /ui/facts</code> and <code>GET /ui/entities</code> answer with 50 rows, or as many as <code>limit</code> asks for, up to 500. <code>offset</code> leads to the next ones.</p>
+<p>A person can write names of up to 300 characters and values of up to 10,000. A class or property that was retired takes nothing new.</p>
+<p>A refusal says why in <code>detail</code>, and its status says what to do:</p>
+<table>
+<thead><tr><th>Status</th><th>What it means</th></tr></thead>
+<tbody>
+<tr><td>400, 422</td><td>The request cannot be done as asked. Change it</td></tr>
+<tr><td>403</td><td>You have no right to it</td></tr>
+<tr><td>404</td><td>There is no such thing, or you may not know of it</td></tr>
+<tr><td>409</td><td>It cannot be done as things stand now: somebody else was faster, a person locked it, or you are looking at a day in the past</td></tr>
+<tr><td>413</td><td>It is larger than allowed, or takes too much work</td></tr>
+<tr><td>503</td><td>Something does not answer. The same request may work in a moment</td></tr>
+<tr><td>500</td><td>An error on the server. The log says what went wrong under the id of the request (<code>X-Request-Id</code>)</td></tr>
+</tbody>
+</table>
 <p>Facts under the confidence threshold are available and get a review item. Only facts that would break the ontology's rules, or whose document never names their subject, are held. To hold everything for review instead, set <code>review.mode</code> to <code>gated</code>.</p>
 <p>What a clone holds, and what deleting means for it, is in <a href="cloning.html">Cloning a namespace</a>.</p>
 

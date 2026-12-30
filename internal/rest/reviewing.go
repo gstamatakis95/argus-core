@@ -23,7 +23,6 @@ func (g *API) knowledgeRoutes() {
 	g.handle("POST "+tagsPath, access.ReviewDecide, g.undoable(g.tag))
 	g.handle("POST "+tagsPath+"/bulk", access.ReviewDecide, g.undoable(g.tagBulk))
 	g.handle("POST /review/items/{id}/decision", access.ReviewDecide, g.undoable(g.decideItem))
-	g.handle("GET /rules", access.OntologyRead, g.ruleRows)
 	g.handle("DELETE /rules/{id}", access.OntologyEdit, g.deleteRule)
 	g.handle("POST /curator", access.OntologyEdit, g.curatorRoute)
 	g.handle("POST /curator/{id}/apply", access.OntologyEdit, g.curatorApply)
@@ -186,28 +185,6 @@ func (g *API) decideItem(c *call) (any, error) {
 	}
 	out := map[string]any{"status": st}
 	maps.Copy(out, res)
-	return out, nil
-}
-
-// ruleRows answers GET /rules: the active rules, oldest first.
-func (g *API) ruleRows(c *call) (any, error) {
-	r, err := g.d.ReviewIn(c.ctx)
-	if err != nil {
-		return nil, err
-	}
-	where := []expr.Expr{expr.Eq("active", true)}
-	if k := c.q("kind", ""); k != "" {
-		where = append(where, expr.Eq("kind", k))
-	}
-	rows, err := r.Store().Rows(c.ctx, review.Rules, store.Query{Where: expr.And(where...),
-		Order: []expr.Order{expr.Asc("created_at"), expr.Asc("id")}})
-	if err != nil {
-		return nil, err
-	}
-	out := make([]map[string]any, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, withScope(c.ctx, row))
-	}
 	return out, nil
 }
 

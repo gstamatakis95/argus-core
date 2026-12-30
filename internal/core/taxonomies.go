@@ -264,7 +264,7 @@ func (g subjectGraph) edit(ctx context.Context, op registry.Op) (*registry.Ontol
 		return nil, err
 	}
 	if len(got.Failed) > 0 {
-		return nil, fault.Invalid("The ontology does not take the words for subjects: " + got.Failed[0].Error)
+		return nil, fault.Invalid("The ontology does not take the words for subjects: %s", got.Failed[0].Error)
 	}
 	return clusterGraph(g).ontology(ctx)
 }

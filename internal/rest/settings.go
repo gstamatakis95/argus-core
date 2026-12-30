@@ -1,8 +1,8 @@
-// The namespace's settings over REST: GET and PUT /ui/settings (the stored record), GET /ui/settings/effective
-// (every layer resolved, with the request's overrides on top and the layer each field came from) and
-// GET /ui/settings/history. GET /ui/guidance and PUT /ui/guidance/{part} are the part of them that people write in
-// their own words, and POST /ui/guidance/{part}/preview shows the prompts that they go into. Bodies
-// are the protojson of argus.settings.v1.
+// The namespace's settings over REST: GET and PUT /ui/settings (the stored record) and GET /ui/settings/effective
+// (every layer resolved, with the request's overrides on top and the layer each field came from). GET /ui/guidance
+// and PUT /ui/guidance/{part} are the part of them that people write in their own words, and
+// POST /ui/guidance/{part}/preview shows the prompts that they go into. Bodies are the protojson of
+// argus.settings.v1.
 
 package rest
 
@@ -29,7 +29,6 @@ func (g *API) settingsRoutes() {
 	g.handle("GET /ui/guidance", access.WorkspaceRead, g.getGuidance)
 	g.handle("POST /ui/guidance/{part}/preview", access.WorkspaceRead, g.previewGuidance)
 	g.handle("PUT /ui/guidance/{part}", access.SettingsManage, g.setGuidance)
-	g.handle("GET /ui/settings/history", access.WorkspaceRead, g.settingsHistory)
 }
 
 // protoAnswer writes a message as protojson.
@@ -77,19 +76,6 @@ func (g *API) putSettings(c *call) (any, error) {
 func (g *API) effectiveSettings(c *call) (any, error) {
 	r, err := g.d.Settings.Effective(c.ctx, connect.NewRequest(&settingsv1.EffectiveRequest{
 		Overrides: kset.OverridesOf(c.ctx)}))
-	if err != nil {
-		return nil, err
-	}
-	return protoAnswer(r.Msg)
-}
-
-// settingsHistory answers GET /ui/settings/history.
-func (g *API) settingsHistory(c *call) (any, error) {
-	n, err := c.qint("limit", 20)
-	if err != nil {
-		return nil, err
-	}
-	r, err := g.d.Settings.History(c.ctx, connect.NewRequest(&settingsv1.HistoryRequest{Limit: int32(n)}))
 	if err != nil {
 		return nil, err
 	}

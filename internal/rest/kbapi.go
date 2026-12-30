@@ -1,6 +1,5 @@
-// The knowledge base API beside the workbench (app.py and lab/http/knowledge.py): entities and facts as rows, one
-// entity with its facts, running the knowledge passes, the summary writes, the scored duplicate pairs, and undoing
-// what the agents merged or ended.
+// The knowledge base API beside the workbench: one entity with its facts, running the knowledge passes, the summary
+// writes, the scored duplicate pairs, and undoing what the agents merged or ended.
 
 package rest
 
@@ -8,7 +7,6 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"slices"
 	"strings"
 
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
@@ -23,9 +21,7 @@ import (
 
 // knowledgeAPIRoutes registers the routes.
 func (g *API) knowledgeAPIRoutes() {
-	g.handle("GET /entities", access.OntologyRead, g.entityRows)
 	g.handle("GET /entities/{id}", access.OntologyRead, g.entityView)
-	g.handle("GET /assertions", access.OntologyRead, g.assertionRows)
 	g.handle("POST /knowledge/run", access.OntologyEdit, g.knowledgeRun)
 	g.handle("GET /entities/{id}/summary/history", access.OntologyRead, g.summaryHistory)
 	g.handle("POST /entities/{id}/summary/refresh", access.ReviewDecide, g.summaryRefresh)
@@ -40,48 +36,6 @@ func (g *API) knowledgeAPIRoutes() {
 
 // mostRows is the most rows that a list answers with, whatever limit is asked for.
 const mostRows = 500
-
-// window reads offset and limit, which is 200 when nobody says.
-func (c *call) window() (offset, limit int, err error) {
-	if offset, err = c.qint("offset", 0); err != nil {
-		return 0, 0, err
-	}
-	limit, err = c.qint("limit", 200)
-	return offset, min(limit, mostRows), err
-}
-
-// entityRows answers GET /entities: active entities by name, with their review tags.
-func (g *API) entityRows(c *call) (any, error) {
-	offset, limit, err := c.window()
-	if err != nil {
-		return nil, err
-	}
-	w, err := g.load(c.ctx)
-	if err != nil {
-		return nil, err
-	}
-	where := []expr.Expr{expr.Eq("status", "active")}
-	if cls := c.q("class_id", ""); cls != "" {
-		where = append(where, expr.In("class_id", append([]string{cls}, w.o.Descendants(cls)...)...))
-	}
-	rows, err := w.rows(knowledge.Entities, expr.And(where...), expr.Asc("name"), expr.Asc("id"))
-	if err != nil {
-		return nil, err
-	}
-	q, review := strings.ToLower(c.q("q", "")), strings.ToUpper(c.q("review", ""))
-	out := []store.Row{}
-	for _, e := range rows {
-		if q != "" && !strings.Contains(strings.ToLower(store.Str(e, "name")), q) {
-			continue
-		}
-		e["review"] = w.tagOf(e)
-		if review != "" && e["review"] != review {
-			continue
-		}
-		out = append(out, withScope(c.ctx, e))
-	}
-	return page(out, offset, limit), nil
-}
 
 // entityView answers GET /entities/{id}: the entity with its facts, their evidence and its summary.
 func (g *API) entityView(c *call) (any, error) {
@@ -157,32 +111,6 @@ func (w *wb) entName(id any) any {
 		return e["name"]
 	}
 	return nil
-}
-
-// assertionRows answers GET /assertions: facts with their review tags and evidence.
-func (g *API) assertionRows(c *call) (any, error) {
-	offset, limit, err := c.window()
-	if err != nil {
-		return nil, err
-	}
-	w, err := g.load(c.ctx)
-	if err != nil {
-		return nil, err
-	}
-	var where []expr.Expr
-	for _, k := range []string{"subject_id", "property_id", "status"} {
-		if v := c.q(k, ""); v != "" {
-			where = append(where, expr.Eq(k, v))
-		}
-	}
-	rows, err := w.rows(knowledge.Assertions, expr.And(where...), expr.Asc("created_at"), expr.Asc("id"))
-	if err != nil {
-		return nil, err
-	}
-	if review := strings.ToUpper(c.q("review", "")); review != "" {
-		rows = slices.DeleteFunc(rows, func(a store.Row) bool { return w.tagOf(a) != review })
-	}
-	return w.factsWithEvidence(page(rows, offset, limit))
 }
 
 // scopedRows adds the scope to every row.

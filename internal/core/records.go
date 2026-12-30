@@ -233,7 +233,7 @@ func (w *wording) edit(ctx context.Context, op registry.Op) error {
 		return err
 	}
 	if len(got.Failed) > 0 {
-		return fault.Invalid("The ontology does not take " + store.Str(op, "label") + ": " + got.Failed[0].Error)
+		return fault.Invalid("The ontology does not take %s: %s", store.Str(op, "label"), got.Failed[0].Error)
 	}
 	reg, err := w.g.d.RegistryIn(ctx)
 	if err != nil {

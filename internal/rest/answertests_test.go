@@ -70,7 +70,7 @@ func TestAnswerTests(t *testing.T) {
 	}
 	l.want(rs[0].Answer.Text != "" && len(rs[0].Answer.Citations) > 0 && rs[0].Answer.Citations[0].Quote != "",
 		"the answer is kept %v", rs[0].Answer)
-	for _, d := range l.list("/documents", nil) {
+	for _, d := range l.items("/ui/documents", nil) {
 		l.do(200, "DELETE", "/documents/"+d["id"].(string), nil, nil)
 	}
 	got, _, err := l.d.Tests.Results(t.Context(), "default", rs[0].RunId)

@@ -37,4 +37,4 @@ ARGUS_UPDATE_CONTRACTS=1 go test ./internal/rest -run TestConformance   # record
 
 | Domain | Routes | Steps |
 | --- | --- | --- |
-| `registry` | `/ontology`, `/ontology/ops`, `/ontology/versions`, `/ontology/diff`, `/ontology/export` (all nine formats), `/ontology/pin`, `/changesets`, `/changesets/{id}/revert`, `/validate` | 44, including rejected ops (duplicate id and label, cycle, unknown datatype or target, non-data key), an unknown version and export format, a revert refused for conflicts and one that succeeds |
+| `registry` | `/ontology`, `/ontology/ops`, `/ui/versions`, `/ontology/diff`, `/ontology/export` (all nine formats), `/ontology/pin`, `/ui/changesets`, `/changesets/{id}/revert`, `/validate` | 44, including rejected ops (duplicate id and label, cycle, unknown datatype or target, non-data key), an unknown version and export format, a revert refused for conflicts and one that succeeds |

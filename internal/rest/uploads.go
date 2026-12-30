@@ -10,10 +10,7 @@ import (
 
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 
-	"github.com/gstamatakis95/argus-knowledge-base/internal/alerts"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/ingest"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
 
 // uploadRoutes registers the upload and alert badge routes.
@@ -21,7 +18,6 @@ func (g *API) uploadRoutes() {
 	g.handle("POST "+uploadsPath, access.SourcesUpload, g.upload)
 	g.handle("GET "+uploadsPath, access.OntologyRead, g.uploads)
 	g.handle("GET /ui/uploads/{id}", access.OntologyRead, g.oneUpload)
-	g.handle("GET /ui/team/alerts/count", access.OntologyRead, g.alertCount)
 }
 
 // upload answers POST /ui/uploads: the body is the file. Reading goes on in the background.
@@ -91,23 +87,4 @@ func (g *API) oneUpload(c *call) (any, error) {
 		return nil, err
 	}
 	return views[0], nil
-}
-
-// alertCount answers GET /ui/team/alerts/count: the actor's open and unread alerts, after a scan for new changes.
-func (g *API) alertCount(c *call) (any, error) {
-	a, err := g.d.Alerts.For(c.ctx, scope.Of(c.ctx))
-	if err != nil {
-		return nil, err
-	}
-	if store.ViewOf(c.ctx) == nil {
-		if _, err := a.Scan(c.ctx, alerts.ScanOptions{IfChanged: true}); err != nil {
-			return nil, err
-		}
-	}
-	open, unread, latest, err := a.Count(c.ctx, c.actor())
-	if err != nil {
-		return nil, err
-	}
-	l := pickAll(latest, "id", "kind", "title", "created_at")
-	return map[string]any{"open": open, "unread": unread, "latest": l}, nil
 }

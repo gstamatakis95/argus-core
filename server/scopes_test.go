@@ -166,7 +166,7 @@ func TestReadingLeavesNoRows(t *testing.T) {
 	ts := httptest.NewServer(open(t, url, server.Options{Token: "root"}).Handler())
 	defer ts.Close()
 	eve := crew(t, ts.URL, "root", "default", newcomer{"Eve", "editor", ""})["Eve"]
-	for _, path := range []string{"/ui/team/alerts", "/ui/team/alerts/count", "/search?q=Acme"} {
+	for _, path := range []string{"/ui/team/alerts", "/search?q=Acme"} {
 		if code, b := look(t, ts.URL+path, eve, "hidden"); code != http.StatusOK {
 			t.Fatal(path, code, b)
 		}

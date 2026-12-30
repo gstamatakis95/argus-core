@@ -1,6 +1,5 @@
-// The rest of the lab API (app.py) that no screen calls but scripts do: the document list, syncing a source, the
-// review queue as rows, refitting the calibrator, merging and retyping one entity, adding a rule, the competency
-// questions, the metrics and the operation log.
+// What no screen calls but scripts do: syncing a source, the review queue as rows, refitting the calibrator, adding a
+// rule, the metrics and the operation log.
 
 package rest
 
@@ -18,45 +17,16 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/review"
-	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
 )
 
 // serviceRoutes registers the routes.
 func (g *API) serviceRoutes() {
-	g.handle("GET /documents", access.OntologyRead, g.documentRows)
 	g.handle("POST /sources/sync", access.SourcesUpload, g.syncSource)
 	g.handle("GET /review/items", access.OntologyRead, g.reviewItems)
 	g.handle("POST /review/calibrate", access.ReviewDecide, g.calibrate)
-	g.handle("POST /entities/merge", access.ReviewDecide, g.mergeOne)
-	g.handle("POST /entities/{id}/retype", access.ReviewDecide, g.retypeEntity)
 	g.handle("POST /rules", access.OntologyEdit, g.addRule)
 	g.handle("GET /metrics", access.OntologyRead, g.metricsRoute)
 	g.handle("GET /log", access.OntologyRead, g.logRoute)
-}
-
-// documentRows answers GET /documents: every revision, newest first.
-func (g *API) documentRows(c *call) (any, error) {
-	limit, err := c.qint("limit", 200)
-	if err != nil {
-		return nil, err
-	}
-	if limit <= 0 {
-		return []any{}, nil
-	}
-	docs, err := g.d.Docs.List(c.ctx, documents.Query{Order: documents.Newest, Limit: limit})
-	if err != nil {
-		return nil, err
-	}
-	read, err := g.d.Extraction.Extracted(c.ctx)
-	if err != nil {
-		return nil, err
-	}
-	rows := make([]store.Row, len(docs))
-	for i, d := range docs {
-		rows[i] = statedRow(d, read)
-	}
-	return pickAll(rows, "id", "source_type", "source_ref", "title", "revision", "status",
-		"created_at"), nil
 }
 
 // syncIn is the body of POST /sources/sync.
@@ -208,46 +178,6 @@ func (g *API) calibrate(c *call) (any, error) {
 		return nil, err
 	}
 	return map[string]any{"fitted": out["fitted"], "weights": out["weights"]}, nil
-}
-
-// mergeOne answers POST /entities/merge.
-func (g *API) mergeOne(c *call) (any, error) {
-	var in struct {
-		Source   string `json:"source"`
-		Target   string `json:"target"`
-		Reviewer string `json:"reviewer"`
-	}
-	in.Reviewer = "reviewer"
-	if err := c.decode(&in); err != nil {
-		return nil, err
-	}
-	if in.Source == "" || in.Target == "" {
-		return nil, status(http.StatusUnprocessableEntity, "source and target are required")
-	}
-	fit, err := g.mergeInto(c.ctx, in.Target, []string{in.Source}, in.Reviewer)
-	if err != nil {
-		return nil, err
-	}
-	return map[string]any{"merged": in.Source, "into": in.Target, "revalidation": fit}, nil
-}
-
-// retypeEntity answers POST /entities/{id}/retype.
-func (g *API) retypeEntity(c *call) (any, error) {
-	cls := c.q("class_id", "")
-	if cls == "" {
-		return nil, status(http.StatusUnprocessableEntity, "class_id is required")
-	}
-	k, err := g.d.KnowledgeIn(c.ctx)
-	if err != nil {
-		return nil, err
-	}
-	if _, err := k.Retype(c.ctx, c.path("id"), cls, c.reviewer()); err != nil {
-		return nil, err
-	}
-	if _, err := k.Revalidate(c.ctx); err != nil {
-		return nil, err
-	}
-	return map[string]any{"id": c.path("id"), "class_id": cls}, nil
 }
 
 // addRule answers POST /rules (201).

@@ -253,7 +253,7 @@ func (g clusterGraph) prepare(ctx context.Context, n clusters.Node) (string, err
 	}
 	label, means, property, says := clusterWords(n.Kind)
 	if c, ok := o.Get(n.LinkClass).(*registry.ClassDef); n.LinkClass != "" && (!ok || c.Status != "accepted") {
-		return "", fault.Invalid("there is no class " + n.LinkClass + " to link")
+		return "", fault.Invalid("there is no class %s to link", n.LinkClass)
 	}
 	class := classOf(o, n.Kind)
 	if class == nil {
@@ -261,7 +261,7 @@ func (g clusterGraph) prepare(ctx context.Context, n clusters.Node) (string, err
 			return "", err
 		}
 		if class = classOf(o, n.Kind); class == nil {
-			return "", fault.Invalid("the class " + label + " could not be added")
+			return "", fault.Invalid("the class %s could not be added", label)
 		}
 	}
 	if n.LinkClass != "" && linkOf(o, property, n.LinkClass, class.ID) == nil {
@@ -288,7 +288,7 @@ func (g clusterGraph) edit(ctx context.Context, n clusters.Node, op registry.Op)
 		return nil, err
 	}
 	if len(got.Failed) > 0 {
-		return nil, fault.Invalid("the ontology does not take the words for clusters: " + got.Failed[0].Error)
+		return nil, fault.Invalid("the ontology does not take the words for clusters: %s", got.Failed[0].Error)
 	}
 	return g.ontology(ctx)
 }
@@ -579,7 +579,7 @@ func (l subjectLabels) Tree(ctx context.Context, of string) (*clusters.Tree, err
 		}
 		return out, nil
 	}
-	return nil, fault.Invalid("there is no taxonomy " + of + " any more")
+	return nil, fault.Invalid("there is no taxonomy %s any more", of)
 }
 
 // Changed reads the documents that were filed. A document counts under one subject: where a person put it, else where
