@@ -20,6 +20,7 @@ import (
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
@@ -491,7 +492,7 @@ func (c *contradictions) apply(ctx context.Context, newF, oldF store.Row, reason
 			"a person confirmed or edited the fact that would be retired")
 	}
 	err := c.k.closeFact(ctx, oldF, newF, reason, detail, conf, "agent", c.author, "")
-	if errors.Is(err, ErrInvalid) {
+	if errors.Is(err, fault.ErrInvalid) {
 		return nil
 	}
 	if err != nil {
@@ -503,7 +504,7 @@ func (c *contradictions) apply(ctx context.Context, newF, oldF store.Row, reason
 	return nil
 }
 
-// closeFact ends the older fact where the newer begins (or at when) and links the two. It returns ErrInvalid and links
+// closeFact ends the older fact where the newer begins (or at when) and links the two. It refuses and links
 // nothing when the fact cannot end then.
 func (k *Knowledge) closeFact(ctx context.Context, oldF, newF store.Row, reason, detail string, conf float64,
 	kind, author, when string) error {
@@ -521,7 +522,7 @@ func (k *Knowledge) closeFact(ctx context.Context, oldF, newF store.Row, reason,
 		return err
 	}
 	if !closed {
-		return invalid("this fact starts on %s, so it cannot end on %s", store.Str(oldF, "valid_from"), when)
+		return fault.Invalid("this fact starts on %s, so it cannot end on %s", store.Str(oldF, "valid_from"), when)
 	}
 	_, err = k.insert(ctx, FactLinks, store.Row{"kind": "contradicts", "a_id": store.Str(newF, "id"),
 		"b_id": store.Str(oldF, "id"), "reason": reason, "detail": detail, "confidence": conf,
@@ -564,10 +565,10 @@ func (k *Knowledge) UndoLink(ctx context.Context, linkID, reviewer string) (stri
 		return "", err
 	}
 	if l == nil {
-		return "", notFound(linkID)
+		return "", fault.Missing(linkID)
 	}
 	if st := store.Str(l, "status"); st != "applied" {
-		return "", invalid("link is already %s", st)
+		return "", fault.Invalid("link is already %s", st)
 	}
 	b, err := k.factNow(ctx, store.Str(l, "b_id"))
 	if err == nil {
@@ -621,7 +622,7 @@ func (k *Knowledge) DecideContradiction(ctx context.Context, it Item, action, re
 	string, error) {
 	p := store.Strings(it.Payload, "pair")
 	if len(p) != 2 {
-		return "", "", invalid("not a contradiction item")
+		return "", "", fault.Invalid("not a contradiction item")
 	}
 	if err := onlyPerson(ctx); err != nil {
 		return "", "", err
@@ -632,7 +633,7 @@ func (k *Knowledge) DecideContradiction(ctx context.Context, it Item, action, re
 	}
 	validTo, err := bitemporal.NormTime(validTo)
 	if err != nil {
-		return "", "", invalid("%v", err)
+		return "", "", fault.Invalid("%v", err)
 	}
 	old, err := k.factNow(ctx, p[1])
 	if err != nil || old == nil || store.Str(old, "valid_to") != "" {

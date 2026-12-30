@@ -15,6 +15,7 @@ import (
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/clusters/v1"
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
@@ -117,7 +118,7 @@ func (s *Service) StartLabels(ctx context.Context, sc scope.Scope, m *pb.StartLa
 	}
 	if n, err := st.Count(ctx, labellings, nil); err != nil || n >= mostLabellings {
 		if err == nil {
-			err = refuse(ErrInvalid, "there are %d labellings already. Delete one that you no longer need", n)
+			err = fault.Invalid("there are %d labellings already. Delete one that you no longer need", n)
 		}
 		return nil, err
 	}
@@ -146,16 +147,16 @@ func (s *Service) checked(ctx context.Context, m *pb.StartLabellingRequest) (str
 	criterion := strings.Join(strings.Fields(m.Criterion), " ")
 	switch {
 	case !s.canLabel(ctx):
-		return "", nil, refuse(ErrInvalid, "no language model is set up for this here. Set one up in the settings")
+		return "", nil, fault.Invalid("no language model is set up for this here. Set one up in the settings")
 	case len([]rune(criterion)) > mostCriterion:
-		return "", nil, refuse(ErrInvalid, "criterion can have at most %d characters", mostCriterion)
+		return "", nil, fault.Invalid("criterion can have at most %d characters", mostCriterion)
 	case m.Groups < 0 || m.Groups > mostTopics:
-		return "", nil, refuse(ErrInvalid, "groups must be from 1 to %d, or 0 for as many as fit", mostTopics)
+		return "", nil, fault.Invalid("groups must be from 1 to %d, or 0 for as many as fit", mostTopics)
 	case m.MaxCalls < 1 || m.MaxCalls > mostCalls:
-		return "", nil, refuse(ErrInvalid, "max_calls must be from 1 to %d. PlanLabelling says how many it takes",
+		return "", nil, fault.Invalid("max_calls must be from 1 to %d. PlanLabelling says how many it takes",
 			mostCalls)
 	case len(m.Labels) > mostStart:
-		return "", nil, refuse(ErrInvalid, "start with at most %d labels", mostStart)
+		return "", nil, fault.Invalid("start with at most %d labels", mostStart)
 	}
 	var start []tag
 	seen := map[string]bool{"": true}
@@ -202,17 +203,17 @@ func (s *Service) ChangeLabels(ctx context.Context, sc scope.Scope, m *pb.Change
 		return nil, err
 	}
 	if r == nil {
-		return nil, refuse(errNotFound, "there is no labelling %s", m.Id)
+		return nil, fault.NotFound("there is no labelling %s", m.Id)
 	}
 	set := store.Row{"state": stopped, "note": ""}
 	if !m.Stop {
 		most := store.Int(r, "calls") + int64(m.MoreCalls)
 		if m.MoreCalls < 1 || most > mostCalls {
-			return nil, refuse(ErrInvalid, "more_calls must be at least 1, and all calls together at most %d",
+			return nil, fault.Invalid("more_calls must be at least 1, and all calls together at most %d",
 				mostCalls)
 		}
 		if !s.canLabel(ctx) {
-			return nil, refuse(ErrInvalid, "no language model is set up for this here. Set one up in the settings")
+			return nil, fault.Invalid("no language model is set up for this here. Set one up in the settings")
 		}
 		set = store.Row{"state": running, "note": "", "max_calls": most}
 	}
@@ -239,7 +240,7 @@ func (s *Service) DeleteLabels(ctx context.Context, sc scope.Scope, id string) e
 			return err
 		}
 		if n == 0 {
-			return refuse(errNotFound, "there is no labelling %s", id)
+			return fault.NotFound("there is no labelling %s", id)
 		}
 		if _, err := st.Delete(ctx, tags, expr.Eq("labelling", id)); err != nil {
 			return err
@@ -256,7 +257,7 @@ func (s *Service) labelling(ctx context.Context, st *store.Store, id string) (*p
 		return nil, err
 	}
 	if r == nil {
-		return nil, refuse(errNotFound, "there is no labelling %s", id)
+		return nil, fault.NotFound("there is no labelling %s", id)
 	}
 	n, err := st.Count(ctx, tags, expr.And(expr.Eq("labelling", id), expr.Eq("parent", "")))
 	return labellingOf(r, n), err

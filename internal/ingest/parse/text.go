@@ -9,6 +9,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 )
 
@@ -47,6 +48,9 @@ type Unreadable struct {
 func (u *Unreadable) Error() string {
 	return u.Msg
 }
+
+// Unwrap is the kind of refusal it is.
+func (u *Unreadable) Unwrap() error { return fault.ErrInvalid }
 
 // unreadable builds an Unreadable error.
 func unreadable(msg string) error {

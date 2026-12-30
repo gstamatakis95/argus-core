@@ -12,6 +12,7 @@ import (
 
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/clusters/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
@@ -84,7 +85,7 @@ func (b ByLabel) read(ctx context.Context, of string) (context.Context, *store.S
 	}
 	r, err := st.Get(ctx, labellings, of)
 	if err == nil && r == nil {
-		err = refuse(errNotFound, "there is no labelling %q. ListClusterSources names them", of)
+		err = fault.NotFound("there is no labelling %q. ListClusterSources names them", of)
 	}
 	return ctx, st, r, err
 }

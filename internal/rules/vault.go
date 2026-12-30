@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/secrets"
@@ -54,7 +55,7 @@ func bound(s scope.Scope, name string) []byte {
 // Put seals and keeps a secret.
 func (v *Vault) Put(ctx context.Context, s scope.Scope, name, value string) error {
 	if v.aead == nil {
-		return refuse(ErrInvalid, "%s", errNoKey.Error())
+		return fault.Invalid("%s", errNoKey.Error())
 	}
 	st, err := v.st.For(ctx, s)
 	if err != nil {

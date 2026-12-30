@@ -5,12 +5,14 @@ package taxonomies
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/taxonomies/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 )
@@ -68,7 +70,7 @@ func (e *edit) steps(ctx context.Context, steps []*pb.Step) error {
 		case *pb.Step_Remove:
 			err = e.remove(x.Remove.GetId())
 		default:
-			err = refuse(ErrInvalid, "A step must be one of add, edit, move, merge and remove")
+			err = fault.Invalid("A step must be one of add, edit, move, merge and remove")
 		}
 		if err != nil {
 			return err
@@ -84,7 +86,7 @@ func (e *edit) find(id string) (string, store.Row, error) {
 	}
 	r := e.rows[id]
 	if r == nil {
-		return "", nil, refuse(errNotFound, "There is no subject %s in this taxonomy", id)
+		return "", nil, fault.NotFound("There is no subject %s in this taxonomy", id)
 	}
 	return id, r, nil
 }
@@ -105,16 +107,16 @@ func (e *edit) parent(id string) (string, error) {
 func (e *edit) free(label, parent, self string) (string, error) {
 	label = strings.Join(strings.Fields(label), " ")
 	if label == "" {
-		return "", refuse(ErrInvalid, "A subject needs a name")
+		return "", fault.Invalid("A subject needs a name")
 	}
 	if len([]rune(label)) > labelLong {
-		return "", refuse(ErrInvalid, "The name of a subject has at most %d characters", labelLong)
+		return "", fault.Invalid("The name of a subject has at most %d characters", labelLong)
 	}
 	for _, id := range e.order {
 		r := e.rows[id]
 		if r != nil && id != self && store.Str(r, "parent_id") == parent &&
 			textutil.Fold(store.Str(r, "label")) == textutil.Fold(label) {
-			return "", refuse(ErrInvalid, "There is a subject %s in this place already", label)
+			return "", fault.Invalid("There is a subject %s in this place already", label)
 		}
 	}
 	return label, nil
@@ -139,7 +141,7 @@ func (e *edit) add(ctx context.Context, x *pb.AddSubject) error {
 		return err
 	}
 	if len(e.rows) >= mostSubjects {
-		return refuse(ErrInvalid, "A taxonomy has at most %d subjects", mostSubjects)
+		return fault.Invalid("A taxonomy has at most %d subjects", mostSubjects)
 	}
 	id := textutil.NewIDIn(ctx, "sbj")
 	e.rows[id] = store.Row{"id": id, "taxonomy_id": e.tax, "parent_id": parent, "label": label,
@@ -226,11 +228,11 @@ func (e *edit) sound() error {
 	for _, id := range e.order {
 		r := e.rows[id]
 		if up := store.Str(r, "parent_id"); e.rows[up] != nil && e.above(id, up) {
-			return refuse(ErrInvalid, "Undo the later changes first: %s would be under itself", store.Str(r, "label"))
+			return fault.Invalid("Undo the later changes first: %s would be under itself", store.Str(r, "label"))
 		}
 		at := [2]string{store.Str(r, "parent_id"), foldName(store.Str(r, "label"))}
 		if beside[at] {
-			return refuse(ErrInvalid, "Undo the later changes first, or rename one: there would be two subjects %s in "+
+			return fault.Invalid("Undo the later changes first, or rename one: there would be two subjects %s in "+
 				"one place", store.Str(r, "label"))
 		}
 		beside[at] = true
@@ -249,7 +251,7 @@ func (e *edit) move(x *pb.MoveSubject) error {
 		return err
 	}
 	if e.above(id, parent) {
-		return refuse(ErrInvalid, "%s cannot be moved under itself", store.Str(r, "label"))
+		return fault.Invalid("%s cannot be moved under itself", store.Str(r, "label"))
 	}
 	if _, err := e.free(store.Str(r, "label"), parent, id); err != nil {
 		return err
@@ -271,7 +273,7 @@ func (e *edit) merge(x *pb.MergeSubjects) error {
 		return err
 	}
 	if len(x.GetIds()) == 0 {
-		return refuse(ErrInvalid, "A merge needs the subjects to merge")
+		return fault.Invalid("A merge needs the subjects to merge")
 	}
 	for _, from := range x.GetIds() {
 		from, r, err := e.find(from)
@@ -344,7 +346,7 @@ func (e *edit) path(id string) string {
 
 // say notes what a step did.
 func (e *edit) say(format string, args ...any) {
-	e.done = append(e.done, refuse(nil, format, args...).Error())
+	e.done = append(e.done, fmt.Sprintf(format, args...))
 }
 
 // title is what the change did, in a sentence.

@@ -1313,7 +1313,7 @@
    },
    "expect": {
     "json": {
-     "detail": "not found: 'unknown ontology version 9.9.9'"
+     "detail": "unknown ontology version 9.9.9"
     },
     "media_type": "application/json",
     "status": 404

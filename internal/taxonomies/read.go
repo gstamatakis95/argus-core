@@ -13,6 +13,7 @@ import (
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/taxonomies/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/taxonomies/shape"
@@ -231,7 +232,7 @@ func (s *Service) Subject(ctx context.Context, sc scope.Scope, m *pb.GetSubjectR
 	if m.GetSubjectId() != "" {
 		i := slices.IndexFunc(t.Subjects, func(x *pb.Subject) bool { return x.Id == m.GetSubjectId() })
 		if i < 0 {
-			return nil, refuse(errNotFound, "There is no subject %s in this taxonomy", m.GetSubjectId())
+			return nil, fault.NotFound("There is no subject %s in this taxonomy", m.GetSubjectId())
 		}
 		out.Subject = t.Subjects[i]
 		for _, x := range t.Subjects[i+1:] {
@@ -415,7 +416,7 @@ func (s *Service) Create(ctx context.Context, sc scope.Scope, m *pb.CreateTaxono
 // depthOf checks the number of levels.
 func depthOf(n int) (int, error) {
 	if n < 1 || n > 6 {
-		return 0, refuse(ErrInvalid, "A taxonomy has 1 to 6 levels")
+		return 0, fault.Invalid("A taxonomy has 1 to 6 levels")
 	}
 	return n, nil
 }
@@ -424,7 +425,7 @@ func depthOf(n int) (int, error) {
 func (*Service) freeName(ctx context.Context, st *store.Store, name, self string) (string, error) {
 	name = strings.Join(strings.Fields(name), " ")
 	if name == "" || len([]rune(name)) > labelLong {
-		return "", refuse(ErrInvalid, "A taxonomy needs a name of at most %d characters", labelLong)
+		return "", fault.Invalid("A taxonomy needs a name of at most %d characters", labelLong)
 	}
 	rows, err := st.Rows(ctx, trees, store.Query{})
 	if err != nil {
@@ -432,7 +433,7 @@ func (*Service) freeName(ctx context.Context, st *store.Store, name, self string
 	}
 	for _, r := range rows {
 		if store.Str(r, "id") != self && strings.EqualFold(store.Str(r, "name"), name) {
-			return "", refuse(ErrInvalid, "There is a taxonomy %s already", name)
+			return "", fault.Invalid("There is a taxonomy %s already", name)
 		}
 	}
 	return name, nil

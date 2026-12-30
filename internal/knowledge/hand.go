@@ -6,6 +6,7 @@ package knowledge
 import (
 	"context"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
@@ -38,7 +39,7 @@ func Yields(ctx context.Context, rows ...store.Row) error {
 	}
 	for _, r := range rows {
 		if store.Bool(r, "locked") {
-			return invalid("%s", access.Yields)
+			return fault.Invalid("%s", access.Yields)
 		}
 	}
 	return nil
@@ -47,7 +48,7 @@ func Yields(ctx context.Context, rows ...store.Row) error {
 // onlyPerson refuses a confirmation by an agent.
 func onlyPerson(ctx context.Context) error {
 	if access.ByAgent(ctx) {
-		return invalid("%s", access.OnlyPerson)
+		return fault.Invalid("%s", access.OnlyPerson)
 	}
 	return nil
 }
@@ -68,7 +69,7 @@ func (k *Knowledge) mayMerge(ctx context.Context, s, d store.Row) error {
 	for _, p := range [][2]store.Row{{s, d}, {d, s}} {
 		for _, n := range namesOf(p[0]) {
 			if apart[[2]string{textutil.EntityKey(n), store.Str(p[1], "id")}] {
-				return invalid("%s and %s were kept apart before. %s", store.Str(s, "name"), store.Str(d, "name"),
+				return fault.Invalid("%s and %s were kept apart before. %s", store.Str(s, "name"), store.Str(d, "name"),
 					access.Yields)
 			}
 		}

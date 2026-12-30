@@ -19,6 +19,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
@@ -118,7 +119,7 @@ func (k *Knowledge) WriteFact(ctx context.Context, f FactIn, stats WriteStats) (
 	}
 	p, ok := o.Property(f.PropertyID)
 	if !ok {
-		return "", invalid("unknown property %s", f.PropertyID)
+		return "", fault.Invalid("unknown property %s", f.PropertyID)
 	}
 	if f.AssertionStatus == "" {
 		f.AssertionStatus = "asserted"
@@ -174,7 +175,7 @@ func (w *writer) check(ctx context.Context) error {
 		return err
 	}
 	if s == nil {
-		return notFound(w.f.SubjectID)
+		return fault.Missing(w.f.SubjectID)
 	}
 	w.f.SubjectID = store.Str(s, "id")
 	if cls := store.Str(s, "class_id"); !w.o.IsA(cls, w.p.Domain) {
@@ -187,7 +188,7 @@ func (w *writer) check(ctx context.Context) error {
 			return err
 		}
 		if ob == nil {
-			return notFound(w.f.ObjectID)
+			return fault.Missing(w.f.ObjectID)
 		}
 		w.f.ObjectID = store.Str(ob, "id")
 		if cls := store.Str(ob, "class_id"); !w.o.IsA(cls, w.p.Range) {

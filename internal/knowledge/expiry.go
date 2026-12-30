@@ -7,6 +7,7 @@ import (
 	"context"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 )
@@ -30,7 +31,7 @@ func (k *Knowledge) KeepHolding(ctx context.Context, id, validTo, reviewer, reas
 		return err
 	}
 	if a == nil {
-		return notFound(id)
+		return fault.Missing(id)
 	}
 	if err := Yields(ctx, a); err != nil {
 		return err

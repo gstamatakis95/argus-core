@@ -21,6 +21,7 @@ import (
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/ingest/parse"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/record"
@@ -99,7 +100,7 @@ func (g *Ingest) take(ctx context.Context, d Drop, then next) (UploadView, error
 		format = "unsupported"
 	}
 	out, err := g.accept(ctx, d, then)
-	if errors.Is(err, ErrInvalid) || errors.Is(err, ErrTooLarge) {
+	if errors.Is(err, fault.ErrInvalid) || errors.Is(err, fault.ErrTooLarge) {
 		telemetry.Count("argus.uploads.files", 1, map[string]string{"format": format, "outcome": "refused"})
 	}
 	if err != nil {
@@ -113,14 +114,14 @@ func (g *Ingest) take(ctx context.Context, d Drop, then next) (UploadView, error
 // accept checks the file, records the upload, stores the bytes and passes the upload on.
 func (g *Ingest) accept(ctx context.Context, d Drop, then next) (UploadView, error) {
 	if parse.KindOf(d.Name) == "" {
-		return UploadView{}, invalid("%s: this kind of file is not read. Drop %s.", d.Name,
-			strings.Join(parse.Supported(), ", "))
+		return UploadView{}, fault.As(ErrUnreadKind, fmt.Errorf("%s: this kind of file is not read. Drop %s.", d.Name,
+			strings.Join(parse.Supported(), ", ")))
 	}
 	if len(d.Data) == 0 {
-		return UploadView{}, invalid("%s is empty.", d.Name)
+		return UploadView{}, fault.Invalid("%s is empty.", d.Name)
 	}
 	if limit := g.maxMB(ctx); len(d.Data) > limit*1024*1024 {
-		return UploadView{}, &refused{ErrTooLarge, fmt.Sprintf("%s is larger than %d MB.", d.Name, limit)}
+		return UploadView{}, fault.TooLarge("%s is larger than %d MB.", d.Name, limit)
 	}
 	if g.o.Blobs == nil || g.o.Jobs == nil {
 		return UploadView{}, errors.New("uploads need a blob store and a job queue")
@@ -265,7 +266,7 @@ func Permanent(err error) bool {
 	if errors.As(err, &state) {
 		return strings.HasPrefix(state.SQLState(), "22") || strings.HasPrefix(state.SQLState(), "54")
 	}
-	return errors.Is(err, ErrInvalid)
+	return errors.Is(err, fault.ErrInvalid)
 }
 
 // waits tells whether an upload is still to be read.
@@ -383,7 +384,7 @@ func (g *Ingest) store1(ctx context.Context, run store.Row, raw parse.RawDoc) (s
 	}
 	doc, err := g.st.Get(ctx, docTable, docID)
 	if err != nil || doc == nil {
-		return "", errors.Join(err, notFound(docID))
+		return "", errors.Join(err, fault.Missing(docID))
 	}
 	pages := raw.Meta["pages"]
 	if !loose.Present(pages) {

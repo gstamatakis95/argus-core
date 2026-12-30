@@ -11,6 +11,7 @@ import (
 	"sort"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
@@ -99,7 +100,7 @@ func (a *Alerts) target(ctx context.Context, kind, tid string, l *look) (string,
 		ok = f != nil
 	}
 	if !ok {
-		return "", "", notFound(tid)
+		return "", "", fault.Missing(tid)
 	}
 	return a.describe(ctx, kind, tid, l)
 }
@@ -136,7 +137,7 @@ func (a *Alerts) requireMember(ctx context.Context, actor string) (string, error
 		return "", err
 	}
 	if m == nil {
-		return "", forbidden("Choose who you are first: alerts are sent to a person on the team.")
+		return "", fault.Forbidden("Choose who you are first: alerts are sent to a person on the team.")
 	}
 	return m.Name, nil
 }
@@ -183,7 +184,7 @@ func (a *Alerts) WatchFor(ctx context.Context, actor string, in WatchIn) (store.
 		in.Scope = "all"
 	}
 	if !slices.Contains([]string{"entity", "class", "property", "fact"}, in.Kind) || !validScope(in.Scope) {
-		return nil, invalid("kind is entity, class, property or fact. scope is all, key or custom")
+		return nil, fault.Invalid("kind is entity, class, property or fact. scope is all, key or custom")
 	}
 	l, err := a.base(ctx)
 	if err != nil {
@@ -234,7 +235,7 @@ func (a *Alerts) mineWatch(ctx context.Context, actor, wid string) (store.Row, e
 		return nil, err
 	}
 	if w == nil || store.Str(w, "member") != actor {
-		return nil, notFound(wid)
+		return nil, fault.Missing(wid)
 	}
 	return w, nil
 }
@@ -249,7 +250,7 @@ func (a *Alerts) PatchWatch(ctx context.Context, actor, wid string, p WatchPatch
 	scope := store.Str(w, "scope")
 	if p.Scope != nil {
 		if !validScope(*p.Scope) {
-			return nil, invalid("scope is all, key or custom")
+			return nil, fault.Invalid("scope is all, key or custom")
 		}
 		scope = *p.Scope
 		vals["scope"] = scope

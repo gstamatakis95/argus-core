@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 )
 
@@ -275,12 +276,12 @@ func parseVersion(s string) ([3]int, error) {
 	var v [3]int
 	parts := strings.Split(s, ".")
 	if len(parts) != 3 {
-		return v, &KeyError{Key: "unknown ontology version " + s}
+		return v, fault.NotFound("unknown ontology version %s", s)
 	}
 	for i, p := range parts {
 		n, err := strconv.Atoi(p)
 		if err != nil {
-			return v, &KeyError{Key: "unknown ontology version " + s}
+			return v, fault.NotFound("unknown ontology version %s", s)
 		}
 		v[i] = n
 	}

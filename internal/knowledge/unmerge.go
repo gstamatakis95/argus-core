@@ -12,6 +12,7 @@ import (
 	"slices"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
@@ -27,7 +28,7 @@ func (k *Knowledge) UndoMerge(ctx context.Context, mergeID, reviewer string) (st
 			return err
 		}
 		if store.Str(m, "author_kind") == "human" && access.ByAgent(ctx) {
-			return invalid("%s", access.Yields)
+			return fault.Invalid("%s", access.Yields)
 		}
 		src, dst = store.Str(m, "source_id"), store.Str(m, "target_id")
 		ctx = k.acting(ctx, "human", reviewer, "undo the merge of "+src+" into "+dst, true)
@@ -57,10 +58,10 @@ func (k *Knowledge) undoable(ctx context.Context, mergeID string) (store.Row, st
 		return nil, nil, err
 	}
 	if m == nil {
-		return nil, nil, notFound(mergeID)
+		return nil, nil, fault.Missing(mergeID)
 	}
 	if st := store.Str(m, "status"); st != "applied" {
-		return nil, nil, invalid("merge is already %s", st)
+		return nil, nil, fault.Invalid("merge is already %s", st)
 	}
 	later, err := k.rows(ctx, EntityMerges, expr.And(expr.Eq("source_id", m["target_id"]),
 		expr.Eq("status", "applied")))
@@ -68,7 +69,8 @@ func (k *Knowledge) undoable(ctx context.Context, mergeID string) (store.Row, st
 		return nil, nil, err
 	}
 	if len(later) > 0 {
-		return nil, nil, invalid("the entity this was merged into has itself been merged since: undo that merge first")
+		return nil, nil, fault.Invalid("the entity this was merged into has itself been merged since: undo that "+
+			"merge first")
 	}
 	s, err := k.get(ctx, Entities, store.Str(m, "source_id"))
 	return m, s, err

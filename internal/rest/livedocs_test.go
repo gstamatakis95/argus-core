@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -30,11 +29,7 @@ func (l client) live(method, body string) map[string]any {
 // calls is a call that may fail.
 func (l client) calls(method, body string) (int, map[string]any) {
 	l.t.Helper()
-	path, h := (&livedocs.Handler{S: l.d.LiveDocs}).Mount()
-	r := httptest.NewRequestWithContext(l.t.Context(), http.MethodPost, path+method, strings.NewReader(body))
-	r.Header.Set("Content-Type", "application/json")
-	w := httptest.NewRecorder()
-	h.ServeHTTP(w, r)
+	w := l.rpc((&livedocs.Handler{S: l.d.LiveDocs}).Mount, method, body)
 	var out map[string]any
 	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
 		l.t.Fatal(err)

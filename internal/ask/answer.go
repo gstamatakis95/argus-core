@@ -20,6 +20,7 @@ import (
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/agentloop"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/guidance"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
@@ -28,19 +29,6 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
-
-// ErrInvalid marks a question that cannot be asked as given.
-var ErrInvalid = errors.New("invalid question")
-
-// invalid wraps ErrInvalid with a message for the caller.
-func invalid(format string, args ...any) error {
-	return fmt.Errorf("%w: %s", ErrInvalid, fmt.Sprintf(format, args...))
-}
-
-// Message is the text of an error without the ErrInvalid prefix.
-func Message(err error) string {
-	return strings.TrimPrefix(err.Error(), ErrInvalid.Error()+": ")
-}
 
 // Asker answers questions over the scope of a bound search domain.
 type Asker struct {
@@ -130,7 +118,7 @@ func (a *Asker) Ask(ctx context.Context, req Request) (*Answer, error) {
 	end(err)
 	outcome := "error"
 	switch {
-	case errors.Is(err, ErrInvalid):
+	case errors.Is(err, fault.ErrInvalid):
 		outcome = "rejected"
 	case err == nil:
 		outcome = out.Status
@@ -162,10 +150,10 @@ func (a *Asker) start(ctx context.Context, req Request) (*run, error) {
 		status: statusAnswered}
 	r.q = strings.TrimSpace(req.Question)
 	if r.q == "" {
-		return nil, invalid("ask a question")
+		return nil, fault.Invalid("ask a question")
 	}
 	if utf8.RuneCountInString(r.q) > maxQuestion {
-		return nil, invalid("the question is too long (%d characters at most)", maxQuestion)
+		return nil, fault.Invalid("the question is too long (%d characters at most)", maxQuestion)
 	}
 	if err := req.Check(); err != nil {
 		return nil, err
@@ -216,7 +204,7 @@ func (r *run) worldOf() error {
 		if r.req.World != "now" {
 			n, err := bitemporal.NormTime(r.req.World)
 			if err != nil {
-				return invalid("%s", err.Error())
+				return fault.Invalid("%s", err.Error())
 			}
 			w = isoDate(n)
 		}
@@ -228,7 +216,7 @@ func (r *run) worldOf() error {
 	case r.valid == nil && r.req.ValidAt != "":
 		n, err := bitemporal.NormTime(r.req.ValidAt)
 		if err != nil {
-			return invalid("%s", err.Error())
+			return fault.Invalid("%s", err.Error())
 		}
 		r.valid = &TimeScope{At: loose.Text(isoDate(n)), Label: nice(n), Source: sourceTimeBar}
 	}
@@ -247,7 +235,7 @@ func (r *run) knownOf() error {
 			}
 			n, err := bitemporal.NormTime(v)
 			if err != nil {
-				return invalid("%s", err.Error())
+				return fault.Invalid("%s", err.Error())
 			}
 			k = n
 		}
@@ -262,7 +250,7 @@ func (r *run) knownOf() error {
 	case r.known == nil && r.req.TxAt != "":
 		n, err := bitemporal.NormTime(r.req.TxAt)
 		if err != nil {
-			return invalid("%s", err.Error())
+			return fault.Invalid("%s", err.Error())
 		}
 		r.known = &TimeScope{At: loose.Text(n), Label: "on " + moment(n), Source: sourceTimeBar}
 	}

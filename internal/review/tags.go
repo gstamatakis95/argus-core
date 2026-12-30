@@ -11,6 +11,7 @@ import (
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
@@ -56,7 +57,7 @@ func (r *Review) Tag(ctx context.Context, kind, id, tag, reviewer string) (map[s
 			return res, err
 		}
 	default:
-		return nil, invalid("unknown kind '%s' (fact, entity, class, property)", kind)
+		return nil, fault.Invalid("unknown kind '%s' (fact, entity, class, property)", kind)
 	}
 	if err != nil {
 		return nil, err
@@ -67,7 +68,7 @@ func (r *Review) Tag(ctx context.Context, kind, id, tag, reviewer string) (map[s
 // tagEntity tags an entity after checking the tag.
 func (r *Review) tagEntity(ctx context.Context, id, tag, reviewer string) error {
 	if !validTag(tag) {
-		return invalid("unknown review tag '%s'", tag)
+		return fault.Invalid("unknown review tag '%s'", tag)
 	}
 	return r.graph.ReviewEntity(ctx, id, tag, reviewer, "tag")
 }
@@ -87,7 +88,7 @@ func (r *Review) tagFact(ctx context.Context, id, tag, reviewer string) error {
 		return err
 	}
 	if a == nil {
-		return notFound(id)
+		return fault.Missing(id)
 	}
 	switch tag {
 	case "ACCEPTED":
@@ -119,10 +120,10 @@ func (r *Review) tagElement(ctx context.Context, kind, id, tag, reviewer string)
 		return nil, err
 	}
 	if o.Get(id) == nil {
-		return nil, notFound(id)
+		return nil, fault.Missing(id)
 	}
 	if !validTag(tag) {
-		return nil, invalid("unknown review tag '%s'", tag)
+		return nil, fault.Invalid("unknown review tag '%s'", tag)
 	}
 	switch tag {
 	case "REJECTED":
@@ -157,7 +158,7 @@ func (r *Review) TagMany(ctx context.Context, targets []TagTarget, tag, reviewer
 	var failed []TagFailed
 	for _, t := range targets {
 		if _, err := r.Tag(ctx, t.Kind, t.ID, tag, reviewer); err != nil {
-			if !isUserError(err) {
+			if fault.KindOf(err) == nil {
 				return done, failed, err
 			}
 			failed = append(failed, TagFailed{t, err.Error()})
@@ -266,7 +267,8 @@ func MovesLater(op registry.Op) error {
 	if err != nil || !movesData(op) || day <= bitemporal.Today() {
 		return nil
 	}
-	return invalid("a %s cannot be planned for %s, because its entities and facts move at once. Make it on the day, "+
+	return fault.Invalid("a %s cannot be planned for %s, because its entities and facts move at once. Make it on the "+
+		"day, "+
 		"or give the element an end with set_validity", registry.Kind(op), day)
 }
 

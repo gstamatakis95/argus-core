@@ -22,6 +22,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/algo"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/clusters/grouping"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/form"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/record"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
@@ -89,11 +90,11 @@ func (s *Service) ReadPattern(ctx context.Context, sc scope.Scope, m *pb.ReadPat
 	}
 	was := store.Str(r, "record_kind")
 	if kindIn(r) != pb.Kind_KIND_PATTERN {
-		return nil, refuse(ErrInvalid, "only a pattern can be read as fields. The documents of a topic have no "+
+		return nil, fault.Invalid("only a pattern can be read as fields. The documents of a topic have no " +
 			"wording in common")
 	}
 	if was != "" && !m.Again {
-		return nil, refuse(ErrInvalid, "this pattern was read already")
+		return nil, fault.Invalid("this pattern was read already")
 	}
 	how, _, err := choose(ctx, s, readers, FieldStep, m.UseModel)
 	if err != nil {
@@ -158,7 +159,7 @@ func (s *Service) read(ctx context.Context, how fieldReader, name string, docs [
 	for _, id := range some {
 		d, ok := body[id]
 		if _, is := record.Of(d.Meta); is {
-			return Reading{}, refuse(ErrInvalid, "these documents are records with fields already. Open Records to "+
+			return Reading{}, fault.Invalid("these documents are records with fields already. Open Records to " +
 				"choose which fields go to the graph")
 		}
 		if ok {
@@ -167,7 +168,7 @@ func (s *Service) read(ctx context.Context, how fieldReader, name string, docs [
 	}
 	f, ds := form.Learn(all)
 	if len(ds) == 0 {
-		return Reading{}, refuse(ErrInvalid, "the documents of this pattern do not differ, so there are no "+
+		return Reading{}, fault.Invalid("the documents of this pattern do not differ, so there are no " +
 			"fields to read")
 	}
 	f, ds = largest(f, ds)
@@ -242,7 +243,7 @@ func readingOf(name string, f form.Form, fields []Field) (Reading, error) {
 		}
 	}
 	if len(out.Form.Gaps) == 0 {
-		return out, refuse(ErrInvalid, "nothing in this pattern is worth reading as a field")
+		return out, fault.Invalid("nothing in this pattern is worth reading as a field")
 	}
 	return out, nil
 }

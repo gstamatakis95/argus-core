@@ -7,7 +7,6 @@ package extraction
 
 import (
 	"context"
-	"errors"
 	"maps"
 	"net/http"
 	"slices"
@@ -22,6 +21,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/algo"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/docs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
@@ -68,29 +68,9 @@ type bound struct {
 	docs Docs
 }
 
-// scopeOf is the request's scope when it names one (a caller bound to a tenant may not name another), else the
-// context's.
-func scopeOf(ctx context.Context, sc *commonv1.Scope) (scope.Scope, error) {
-	cur, ok := scope.From(ctx)
-	if !ok {
-		cur = scope.Default
-	}
-	if sc.GetTenant() == "" && sc.GetNamespace() == "" {
-		return cur, nil
-	}
-	want, err := scope.New(sc.GetTenant(), sc.GetNamespace())
-	if err != nil {
-		return cur, connect.NewError(connect.CodeInvalidArgument, err)
-	}
-	if p, ok := rpc.PrincipalOf(ctx); ok && p.Tenant != "" && p.Tenant != want.Tenant {
-		return cur, connect.NewError(connect.CodePermissionDenied, errors.New("tenant is not the caller's"))
-	}
-	return want, nil
-}
-
 // bind binds every domain the service uses to the call's scope.
 func (s *Service) bind(ctx context.Context, sc *commonv1.Scope) (*bound, error) {
-	sp, err := scopeOf(ctx, sc)
+	sp, err := rpc.ScopeOf(ctx, sc)
 	if err != nil {
 		return nil, err
 	}
@@ -198,13 +178,13 @@ const mostNamed = 1000
 func (s *Service) Run(ctx context.Context, sc *commonv1.Scope, kind string, docIDs []string, p *RunParams) (
 	store.Row, error) {
 	if kind != "discovery" && kind != "population" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("unknown run kind "+kind))
+		return nil, fault.Invalid("%s", "unknown run kind "+kind)
 	}
 	b, err := s.bind(ctx, sc)
 	if err != nil {
 		return nil, err
 	}
-	if sp, err := scopeOf(ctx, sc); err == nil {
+	if sp, err := rpc.ScopeOf(ctx, sc); err == nil {
 		ctx = scope.With(ctx, sp)
 	}
 	if len(docIDs) == 0 {

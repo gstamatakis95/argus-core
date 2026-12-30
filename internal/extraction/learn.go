@@ -13,6 +13,7 @@ import (
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
@@ -74,7 +75,7 @@ func (s *Service) Handle(ctx context.Context, j jobs.Job) (json.RawMessage, erro
 // failure of a store is returned. One document of a scope is learned from at a time, because a run also reads the
 // others that wait.
 func (s *Service) Learn(ctx context.Context, docID string) error {
-	sc, err := scopeOf(ctx, nil)
+	sc, err := rpc.ScopeOf(ctx, nil)
 	if err != nil {
 		return err
 	}

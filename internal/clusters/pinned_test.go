@@ -16,6 +16,7 @@ import (
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/docs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
@@ -316,7 +317,7 @@ func TestAskingTakesTheRightToAsk(t *testing.T) {
 	id, _ := onlyPattern(l)
 	ctx := access.WithAuthorizer(l.Context(), reader{})
 	ask := &pb.ExplainClusterRequest{Id: id, View: &pb.View{MinSize: 1}, UseModel: true}
-	if _, err := l.s.Explain(ctx, l.in, ask); !errors.Is(err, errDenied) {
+	if _, err := l.s.Explain(ctx, l.in, ask); !errors.Is(err, fault.ErrForbidden) {
 		t.Errorf("a reader has a model asked: %v", err)
 	}
 	ask.UseModel = false

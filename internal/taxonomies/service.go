@@ -21,6 +21,7 @@ import (
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/taxonomies/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/docs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
@@ -86,7 +87,7 @@ func (s *Service) file(ctx context.Context, sc scope.Scope, key string, at time.
 func tree(ctx context.Context, st *store.Store, id string) (store.Row, error) {
 	r, err := st.Get(ctx, trees, id)
 	if err == nil && r == nil {
-		err = refuse(errNotFound, "There is no taxonomy %s", id)
+		err = fault.NotFound("There is no taxonomy %s", id)
 	}
 	return r, err
 }

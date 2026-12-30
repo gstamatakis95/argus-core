@@ -12,6 +12,7 @@ import (
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/taxonomies/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
@@ -68,7 +69,7 @@ func (s *Service) Change(ctx context.Context, sc scope.Scope, m *pb.ChangeTaxono
 		return nil, err
 	}
 	if len(m.GetSteps()) == 0 {
-		return nil, refuse(ErrInvalid, "A change needs at least one step")
+		return nil, fault.Invalid("A change needs at least one step")
 	}
 	if m.GetPreview() {
 		return s.preview(ctx, st, m, by)
@@ -158,10 +159,10 @@ func (s *Service) Undo(ctx context.Context, sc scope.Scope, id string, by *commo
 		return err
 	}
 	if r == nil {
-		return refuse(errNotFound, "There is no change %s", id)
+		return fault.NotFound("There is no change %s", id)
 	}
 	if by := store.Str(r, "undone_by"); by != "" {
-		return refuse(ErrInvalid, "This was undone already, by %s", by)
+		return fault.Invalid("This was undone already, by %s", by)
 	}
 	refs, tax := map[string]bool{}, store.Str(r, "taxonomy_id")
 	err = locked(st.Acting(ctx, kindOf(by), by.GetId(), "undo "+id, true), st, tax, func(ctx context.Context) error {
@@ -190,7 +191,7 @@ func (s *Service) Undo(ctx context.Context, sc scope.Scope, id string, by *commo
 		return err
 	})
 	if later, ok := errors.AsType[*store.MovedOn](err); ok {
-		return refuse(ErrInvalid, "Undo the later changes to the same subjects first: %s", later.Error())
+		return fault.Invalid("Undo the later changes to the same subjects first: %s", later.Error())
 	}
 	if err != nil {
 		return err
@@ -255,14 +256,14 @@ func (s *Service) placed(ctx context.Context, st *store.Store, m *pb.PlaceDocume
 		return nil, none, err
 	}
 	if x == nil || store.Str(x, "taxonomy_id") != m.GetTaxonomyId() {
-		return nil, none, refuse(errNotFound, "There is no subject %s in this taxonomy", m.GetSubjectId())
+		return nil, none, fault.NotFound("There is no subject %s in this taxonomy", m.GetSubjectId())
 	}
 	ds, err := s.current(ctx, []string{m.GetDocumentId()})
 	if err != nil {
 		return nil, none, err
 	}
 	if len(ds) == 0 {
-		return nil, none, refuse(errNotFound, "There is no document %s", m.GetDocumentId())
+		return nil, none, fault.NotFound("There is no document %s", m.GetDocumentId())
 	}
 	return x, ds[0], nil
 }

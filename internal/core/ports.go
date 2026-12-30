@@ -13,6 +13,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/ingest"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/agentloop"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
@@ -102,7 +103,7 @@ var _ review.Sources = sourceText{}
 func (x sourceText) Source(ctx context.Context, id string) (review.Source, error) {
 	doc, err := x.d.Docs.Get(ctx, id)
 	if errors.Is(err, documents.ErrNotFound) {
-		return review.Source{}, fmt.Errorf("%w: %s", review.ErrNotFound, id)
+		return review.Source{}, fmt.Errorf("%w: %s", fault.ErrNotFound, id)
 	}
 	if err != nil {
 		return review.Source{}, err

@@ -4,6 +4,7 @@ package rest
 
 import (
 	"errors"
+	"net/http"
 	"strings"
 	"time"
 
@@ -35,16 +36,10 @@ func (g *API) upload(c *call) (any, error) {
 	}
 	v, err := in.Accept(c.ctx, ingest.Drop{Name: c.q("name", ""), Data: c.body,
 		By: c.named(), Modified: mod})
-	switch {
-	case errors.Is(err, ingest.ErrTooLarge):
-		return nil, status(413, "%s", err.Error())
-	case errors.Is(err, ingest.ErrInvalid):
-		code := 400
-		if strings.Contains(err.Error(), "kind of file") {
-			code = 415
-		}
-		return nil, status(code, "%s", strings.TrimPrefix(err.Error(), "invalid: "))
-	case err != nil:
+	if errors.Is(err, ingest.ErrUnreadKind) {
+		return nil, status(http.StatusUnsupportedMediaType, "%s", err.Error())
+	}
+	if err != nil {
 		return nil, err
 	}
 	views, err := g.d.UploadViews(c.ctx, []ingest.UploadView{v})
@@ -88,9 +83,6 @@ func (g *API) oneUpload(c *call) (any, error) {
 		return nil, err
 	}
 	v, err := in.Upload(c.ctx, c.path("id"))
-	if errors.Is(err, ingest.ErrNotFound) {
-		return nil, status(404, "no such upload")
-	}
 	if err != nil {
 		return nil, err
 	}

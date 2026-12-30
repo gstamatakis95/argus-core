@@ -16,6 +16,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 )
 
@@ -177,6 +178,9 @@ func (m *MovedOn) Error() string {
 	}
 	return fmt.Sprintf("%s %s was changed again later, by %s", m.Kind, m.ID, m.By)
 }
+
+// Unwrap is the kind of refusal it is.
+func (m *MovedOn) Unwrap() error { return fault.ErrConflict }
 
 // Restore puts a thing back as it was before a change: the versions that were open then are believed again, and its row
 // says what they say. Nothing is lost, as with every write. It returns MovedOn when somebody else changed the thing

@@ -10,8 +10,6 @@ package knowledge
 
 import (
 	"context"
-	"errors"
-	"fmt"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db"
@@ -25,14 +23,6 @@ import (
 
 // Tags are the review tags, in order.
 var Tags = []string{"UNREVIEWED", "REVIEWED", "ACCEPTED", "REJECTED"}
-
-// ErrNotFound is returned for an entity, fact or merge that does not exist.
-var ErrNotFound = errors.New("not found")
-
-// notFound wraps ErrNotFound with the id that was looked for.
-func notFound(id string) error {
-	return fmt.Errorf("%w: %s", ErrNotFound, id)
-}
 
 // Modes say how each pass runs.
 type Modes struct {

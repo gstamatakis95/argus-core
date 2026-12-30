@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/taxonomies/shape"
@@ -69,7 +70,7 @@ func (s *Service) FiledAfter(ctx context.Context, sc scope.Scope, id, after stri
 	at, doc, _ := strings.Cut(after, " ")
 	step, err := strconv.ParseInt("0"+at, 10, 64)
 	if err != nil {
-		return nil, "", refuse(ErrInvalid, "%q is not a cursor", after)
+		return nil, "", fault.Invalid("%q is not a cursor", after)
 	}
 	next := expr.Or(expr.Gt("step", step), expr.And(expr.Eq("step", step), expr.Gt("doc_id", doc)))
 	size := max(limit, 1)

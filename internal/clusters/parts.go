@@ -12,6 +12,7 @@ import (
 
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/clusters/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/clusters/grouping"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 )
 
 // mostParts is how many ways to split a corpus are kept.
@@ -53,7 +54,7 @@ func (x *sight) divided(ctx context.Context, v view, given bool) (*corpus, *pb.R
 			return nil, nil, err
 		}
 		if v.inside.label != "" && len(in.path(v.inside.label)) == 0 {
-			return nil, nil, refuse(errNotFound, "there is no group %s any more", v.inside.label)
+			return nil, nil, fault.NotFound("there is no group %s any more", v.inside.label)
 		}
 		key = fmt.Sprintf("%v %s", v.inside, in.version())
 	}

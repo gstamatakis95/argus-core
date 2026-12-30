@@ -94,7 +94,7 @@ func editCalls(t *testing.T, c knowledgev1connect.KnowledgeServiceClient, w *kno
 	failIf(t, len(h.Versions) != 2 || h.Versions[1].GetStatus() != "rejected", "history %v", h.Versions)
 	_, err := c.EditFact(context.Background(), connect.NewRequest(&knowledgev1.EditFactRequest{FactId: email,
 		Author: human, Object: &knowledgev1.Value{V: &knowledgev1.Value_Text{Text: "x"}}}))
-	failIf(t, connect.CodeOf(err) != connect.CodeInvalidArgument ||
+	failIf(t, rpc.CodeOf(err) != connect.CodeInvalidArgument ||
 		!strings.Contains(err.Error(), "this fact is rejected and can no longer be edited"),
 		"edit of a rejected fact: %v", err)
 	sv := call(t, c.SetValidity, &knowledgev1.SetValidityRequest{FactId: w.FactIds[0], Author: human,
@@ -103,14 +103,14 @@ func editCalls(t *testing.T, c knowledgev1connect.KnowledgeServiceClient, w *kno
 		"validity %v", sv)
 	_, err = c.SetValidity(context.Background(), connect.NewRequest(&knowledgev1.SetValidityRequest{
 		FactId: w.FactIds[0], Validity: &commonv1.Validity{From: day("2026-05-01"), To: day("2026-04-01")}}))
-	failIf(t, connect.CodeOf(err) != connect.CodeInvalidArgument || !strings.Contains(err.Error(),
+	failIf(t, rpc.CodeOf(err) != connect.CodeInvalidArgument || !strings.Contains(err.Error(),
 		"valid_from must be before valid_to"), "bad interval: %v", err)
 	rt := call(t, c.Retype, &knowledgev1.RetypeRequest{EntityId: "x1", ClassIri: "c_org", Author: human})
 	failIf(t, rt.GetClassIri() != "c_org" || !rt.GetLocked() ||
 		rt.GetReview() != commonv1.ReviewStatus_REVIEW_STATUS_REVIEWED,
 		"retyped %v", rt)
 	_, err = c.GetEntity(context.Background(), connect.NewRequest(&knowledgev1.GetEntityRequest{Id: "nope"}))
-	failIf(t, connect.CodeOf(err) != connect.CodeNotFound, "missing entity: %v", err)
+	failIf(t, rpc.CodeOf(err) != connect.CodeNotFound, "missing entity: %v", err)
 }
 
 // graphCalls checks neighbours, paths, timeline, snapshot and diff on what TestHandlerWriteAndRead wrote.
@@ -148,7 +148,7 @@ func TestHandlerPasses(t *testing.T) {
 	failIf(t, u.Survivor.GetId() != e.ids["Acme Corp"] || u.GetFactsMoved() != m.GetFactsMoved(), "undo %v", u)
 	_, err := c.UndoMerge(context.Background(), connect.NewRequest(&knowledgev1.UndoMergeRequest{
 		MergeId: m.GetMergeId()}))
-	failIf(t, connect.CodeOf(err) != connect.CodeInvalidArgument ||
+	failIf(t, rpc.CodeOf(err) != connect.CodeInvalidArgument ||
 		!strings.Contains(err.Error(), "merge is already undone"),
 		"second undo: %v", err)
 	con := call(t, c.Contradictions, &knowledgev1.ContradictionsRequest{})
@@ -189,7 +189,7 @@ func watch(t *testing.T, c knowledgev1connect.KnowledgeServiceClient) {
 		n++
 	}
 	if err := st.Err(); err != nil && !errors.Is(err, context.DeadlineExceeded) &&
-		connect.CodeOf(err) != connect.CodeDeadlineExceeded {
+		rpc.CodeOf(err) != connect.CodeDeadlineExceeded {
 		t.Fatal(err)
 	}
 	failIf(t, n < 34, "%d events", n)

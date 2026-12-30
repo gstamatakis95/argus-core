@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/flow"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
@@ -204,7 +205,8 @@ func (k *Knowledge) StartNow(ctx context.Context, defs []flow.Def, limit int) (i
 				return err
 			}
 			if total += n; total > limit {
-				return invalid("the rule would start for more than %d things that are already in the graph", limit)
+				return fault.Invalid("the rule would start for more than %d things that are already in the graph",
+					limit)
 			}
 		}
 		return nil

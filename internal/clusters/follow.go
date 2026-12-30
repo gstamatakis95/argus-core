@@ -19,6 +19,7 @@ import (
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/clusters/v1"
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
@@ -493,7 +494,7 @@ func (s *Service) Gone(ctx context.Context, sc scope.Scope, docs []string) error
 		if n > 0 {
 			continue
 		}
-		if _, err := s.Unpin(ctx, sc, pin, argus); err != nil && !errors.Is(err, errNotFound) {
+		if _, err := s.Unpin(ctx, sc, pin, argus); err != nil && !errors.Is(err, fault.ErrNotFound) {
 			return err
 		}
 	}

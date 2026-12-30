@@ -4,10 +4,10 @@ package extraction
 
 import (
 	"context"
-	"fmt"
 	"maps"
 	"sync"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
 )
 
@@ -36,7 +36,7 @@ func (m *memDocs) Put(d *Document, chunks []Chunk) {
 func (m *memDocs) Document(_ context.Context, id string) (*Document, error) {
 	d, ok := m.Docs[id]
 	if !ok {
-		return nil, fmt.Errorf("%w: document %s", ErrNotFound, id)
+		return nil, fault.NotFound("document %s", id)
 	}
 	return d, nil
 }
@@ -44,7 +44,7 @@ func (m *memDocs) Document(_ context.Context, id string) (*Document, error) {
 // Chunks returns a document's chunks.
 func (m *memDocs) Chunks(_ context.Context, id string) ([]Chunk, error) {
 	if _, ok := m.Docs[id]; !ok {
-		return nil, fmt.Errorf("%w: document %s", ErrNotFound, id)
+		return nil, fault.NotFound("document %s", id)
 	}
 	return m.Parts[id], nil
 }

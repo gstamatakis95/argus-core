@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
@@ -106,7 +107,7 @@ func (r *Review) teamName(ctx context.Context, name string) (string, error) {
 func (r *Review) onTeam(ctx context.Context, name string) (string, error) {
 	m, err := r.Member(ctx, name)
 	if err != nil || m == nil {
-		return "", firstErr(err, invalid("“%s” is not on the team", name))
+		return "", firstErr(err, fault.Invalid("“%s” is not on the team", name))
 	}
 	return m.Name, nil
 }

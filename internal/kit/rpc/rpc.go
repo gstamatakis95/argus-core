@@ -206,6 +206,7 @@ func (i *Interceptor) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {
 		if err == nil {
 			resp, err = next(ctx, req)
 		}
+		err = Coded(err)
 		measure(req.Spec().Procedure, start, err)
 		return resp, err
 	}
@@ -237,6 +238,7 @@ func (i *Interceptor) WrapStreamingHandler(next connect.StreamingHandlerFunc) co
 				return err
 			}})
 		}
+		err = Coded(err)
 		measure(conn.Spec().Procedure, start, err)
 		return err
 	}

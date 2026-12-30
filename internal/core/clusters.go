@@ -15,6 +15,7 @@ import (
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/clusters"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/index"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
@@ -252,7 +253,7 @@ func (g clusterGraph) prepare(ctx context.Context, n clusters.Node) (string, err
 	}
 	label, means, property, says := clusterWords(n.Kind)
 	if c, ok := o.Get(n.LinkClass).(*registry.ClassDef); n.LinkClass != "" && (!ok || c.Status != "accepted") {
-		return "", clusters.Refused("there is no class " + n.LinkClass + " to link")
+		return "", fault.Invalid("there is no class " + n.LinkClass + " to link")
 	}
 	class := classOf(o, n.Kind)
 	if class == nil {
@@ -260,7 +261,7 @@ func (g clusterGraph) prepare(ctx context.Context, n clusters.Node) (string, err
 			return "", err
 		}
 		if class = classOf(o, n.Kind); class == nil {
-			return "", clusters.Refused("the class " + label + " could not be added")
+			return "", fault.Invalid("the class " + label + " could not be added")
 		}
 	}
 	if n.LinkClass != "" && linkOf(o, property, n.LinkClass, class.ID) == nil {
@@ -287,7 +288,7 @@ func (g clusterGraph) edit(ctx context.Context, n clusters.Node, op registry.Op)
 		return nil, err
 	}
 	if len(got.Failed) > 0 {
-		return nil, clusters.Refused("the ontology does not take the words for clusters: " + got.Failed[0].Error)
+		return nil, fault.Invalid("the ontology does not take the words for clusters: " + got.Failed[0].Error)
 	}
 	return g.ontology(ctx)
 }
@@ -578,7 +579,7 @@ func (l subjectLabels) Tree(ctx context.Context, of string) (*clusters.Tree, err
 		}
 		return out, nil
 	}
-	return nil, clusters.Refused("there is no taxonomy " + of + " any more")
+	return nil, fault.Invalid("there is no taxonomy " + of + " any more")
 }
 
 // Changed reads the documents that were filed. A document counts under one subject: where a person put it, else where

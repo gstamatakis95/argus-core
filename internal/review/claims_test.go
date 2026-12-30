@@ -12,6 +12,7 @@ import (
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
 )
@@ -102,9 +103,9 @@ func TestARunningDecisionIsShownAsOpen(t *testing.T) {
 	failIf(t, must(e.r.OpenSuggestions(e.ctx)) != 1, "the count of waiting suggestions")
 	failIf(t, e.waiting("suggest_fact", args) != sug, "the same suggestion was stored twice")
 	_, _, err := e.r.DecideSuggestion(e.ctx, sug, "reject", "", "Maria")
-	failIf(t, !errors.Is(err, ErrInvalid), "a second decision on the suggestion: %v", err)
+	failIf(t, !errors.Is(err, fault.ErrInvalid), "a second decision on the suggestion: %v", err)
 	_, _, err = e.r.DecideProposal(e.ctx, prop, "decline", "", "George")
-	failIf(t, !errors.Is(err, ErrInvalid), "a second decision on the proposal: %v", err)
+	failIf(t, !errors.Is(err, fault.ErrInvalid), "a second decision on the proposal: %v", err)
 }
 
 // TestADecisionLeavesItsMarkFirst looks at each row while its effect is under way.

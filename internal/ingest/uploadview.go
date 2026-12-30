@@ -7,6 +7,7 @@ import (
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/ingest/parse"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
 
@@ -96,7 +97,7 @@ func (g *Ingest) Upload(ctx context.Context, id string) (UploadView, error) {
 		return UploadView{}, err
 	}
 	if r == nil || store.Str(r, "kind") != "upload" {
-		return UploadView{}, notFound(id)
+		return UploadView{}, fault.Missing(id)
 	}
 	return viewOf(r), nil
 }

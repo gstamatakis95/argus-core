@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
@@ -103,7 +104,7 @@ func (r *Review) SetOwner(ctx context.Context, target, owner, actor string) erro
 	}
 	_, label, ok := elementOf(o, target)
 	if !ok {
-		return notFound(target)
+		return fault.Missing(target)
 	}
 	if owner != "" {
 		if owner, err = r.onTeam(ctx, owner); err != nil {
@@ -309,7 +310,7 @@ func (r *Review) Threads(ctx context.Context, target string) ([]Thread, error) {
 func (r *Review) Comment(ctx context.Context, kind, target, body, thread, actor string) (store.Row, error) {
 	text := strings.TrimSpace(body)
 	if text == "" || !slices.Contains(Kinds, kind) {
-		return nil, invalid("write something first")
+		return nil, fault.Invalid("write something first")
 	}
 	root, err := r.rootOf(ctx, thread, target)
 	if err != nil {
@@ -361,7 +362,7 @@ func (r *Review) rootOf(ctx context.Context, thread, target string) (store.Row, 
 		}
 	}
 	if root == nil || store.Str(root, "target_id") != target {
-		return nil, notFound(thread)
+		return nil, fault.Missing(thread)
 	}
 	return root, nil
 }
@@ -518,7 +519,7 @@ func (r *Review) Resolve(ctx context.Context, thread string, resolved bool, acto
 		return nil, err
 	}
 	if root == nil || store.Str(root, "id") != store.Str(root, "thread_id") {
-		return nil, notFound(thread)
+		return nil, fault.Missing(thread)
 	}
 	ctx = r.acting(ctx, actor, "resolve")
 	var by any

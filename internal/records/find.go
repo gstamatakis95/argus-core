@@ -13,6 +13,7 @@ import (
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/records/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/form"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/record"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
@@ -49,21 +50,21 @@ var tests = map[pb.Test]struct {
 func condition(f *pb.Filter) (expr.Expr, error) {
 	t, ok := tests[f.Test]
 	if !ok {
-		return nil, refuse(ErrInvalid, "there is no test %d", f.Test)
+		return nil, fault.Invalid("there is no test %d", f.Test)
 	}
 	x := expr.Listed{Col: "fields", Name: record.Key(strings.TrimSpace(f.Field)), Test: t.test, Vals: f.Values}
 	switch {
 	case t.test == expr.Has && x.Name == "":
-		return nil, refuse(ErrInvalid, "name the field that should or should not be there")
+		return nil, fault.Invalid("name the field that should or should not be there")
 	case t.test != expr.Has && len(f.Values) == 0:
-		return nil, refuse(ErrInvalid, "the filter on %s has no value", cmp.Or(x.Name, "any field"))
+		return nil, fault.Invalid("the filter on %s has no value", cmp.Or(x.Name, "any field"))
 	case len(f.Values) > mostWanted:
-		return nil, refuse(ErrInvalid, "a filter has at most %d values", mostWanted)
+		return nil, fault.Invalid("a filter has at most %d values", mostWanted)
 	}
 	if t.test == expr.From || t.test == expr.UpTo {
 		for _, v := range f.Values {
 			if !expr.IsNumber(v) && !expr.IsDate(v) {
-				return nil, refuse(ErrInvalid, "%q is neither a number nor a date like 2026-12-31", shortened(v))
+				return nil, fault.Invalid("%q is neither a number nor a date like 2026-12-31", shortened(v))
 			}
 		}
 	}
@@ -88,7 +89,7 @@ func ofKind(id string) expr.Expr {
 func (s *Service) Find(ctx context.Context, sc scope.Scope, m *pb.FindRecordsRequest) (*pb.FindRecordsResponse,
 	error) {
 	if len(m.Filters) > mostFilters || len(m.Columns) > mostColumns {
-		return nil, refuse(ErrInvalid, "at most %d filters and %d columns", mostFilters, mostColumns)
+		return nil, fault.Invalid("at most %d filters and %d columns", mostFilters, mostColumns)
 	}
 	parts := []expr.Expr{ofKind(m.KindId)}
 	for _, f := range m.Filters {
@@ -134,11 +135,11 @@ func pageOf(p *commonv1.PageRequest) (from, size int, err error) {
 	size = min(cmp.Or(int(p.GetSize()), pageUsual), pageMost)
 	if c := p.GetCursor(); c != "" {
 		if from, err = strconv.Atoi(c); err != nil || from < 0 {
-			return 0, 0, refuse(ErrInvalid, "%q is no cursor of an answer", c)
+			return 0, 0, fault.Invalid("%q is no cursor of an answer", c)
 		}
 	}
 	if size < 0 {
-		return 0, 0, refuse(ErrInvalid, "a page cannot have %d records", size)
+		return 0, 0, fault.Invalid("a page cannot have %d records", size)
 	}
 	return from, size, nil
 }
@@ -257,7 +258,7 @@ func (s *Service) Get(ctx context.Context, sc scope.Scope, id string) (*pb.Recor
 		return nil, err
 	}
 	if r == nil || len(ds) == 0 {
-		return nil, refuse(errNotFound, "there is no record %s", id)
+		return nil, fault.NotFound("there is no record %s", id)
 	}
 	out := messageOf(r, nil)
 	out.Values = nil

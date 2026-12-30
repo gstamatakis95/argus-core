@@ -7,7 +7,6 @@ import (
 	"context"
 	"embed"
 	"errors"
-	"fmt"
 	"io/fs"
 	"reflect"
 	"slices"
@@ -16,6 +15,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rdf"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
@@ -674,7 +674,7 @@ func (s *Store) undoLog(ctx context.Context, csID string) ([]store.Row, error) {
 		return nil, err
 	}
 	if len(log) == 0 {
-		return nil, &KeyError{Key: fmt.Sprintf("change set %s has no applied ops", csID)}
+		return nil, fault.NotFound("change set %s has no applied ops", csID)
 	}
 	for _, l := range log {
 		op := store.Map(l, "op")

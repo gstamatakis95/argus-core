@@ -11,6 +11,7 @@ import (
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/flow"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
@@ -35,7 +36,7 @@ func (v *viewer) thing(ctx context.Context, id string) (map[string]any, error) {
 		return nil, err
 	}
 	if e == nil {
-		return nil, notFound(id)
+		return nil, fault.Missing(id)
 	}
 	class := store.Str(e, "class_id")
 	return map[string]any{"id": e["id"], "name": store.Str(e, "name"), "class": v.n.call(class),
@@ -120,7 +121,7 @@ func (k *Knowledge) Known(ctx context.Context, id string) (map[string]any, error
 		return nil, err
 	}
 	if e == nil {
-		return nil, notFound(id)
+		return nil, fault.Missing(id)
 	}
 	class, out := store.Str(e, "class_id"), map[string]any{}
 	for _, p := range o.Properties() {

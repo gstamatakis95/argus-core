@@ -20,6 +20,7 @@ import (
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
@@ -55,7 +56,7 @@ func (s *Service) StartRun(ctx context.Context, sc scope.Scope, m *pb.StartRunRe
 		return nil, err
 	}
 	if len(qs) == 0 {
-		return nil, refuse(ErrInvalid, "the dataset has no questions yet")
+		return nil, fault.Invalid("the dataset has no questions yet")
 	}
 	run := &pb.Run{DatasetId: m.DatasetId, Namespace: target.Namespace, KnownAt: m.KnownAt, UseModel: m.UseModel,
 		Grade: m.Grade, Models: m.Models, BudgetUsd: m.BudgetUsd, BaselineRunId: m.BaselineRunId, By: m.Author,
@@ -109,18 +110,18 @@ func (s *Service) target(ctx context.Context, sc scope.Scope, m *pb.StartRunRequ
 	}
 	target, err := scope.New(sc.Tenant, name)
 	if err != nil {
-		return target, refuse(ErrInvalid, "%s", err.Error())
+		return target, fault.Invalid("%s", err.Error())
 	}
 	ok, _, err := access.May(ctx, access.AskQuery, access.Resource{Tenant: target.Tenant, Namespace: target.Namespace})
 	switch {
 	case err != nil:
 		return target, err
 	case !ok:
-		return target, refuse(errForbidden, "you may not ask in %s", name)
+		return target, fault.Forbidden("you may not ask in %s", name)
 	case !(m.BudgetUsd >= 0) || math.IsInf(m.BudgetUsd, 1):
-		return target, refuse(ErrInvalid, "a budget is a number of dollars, zero or more")
+		return target, fault.Invalid("a budget is a number of dollars, zero or more")
 	case m.KnownAt != nil && (!m.KnownAt.IsValid() || m.KnownAt.AsTime().After(time.Now())):
-		return target, refuse(ErrInvalid, "known_at must be in the past")
+		return target, fault.Invalid("known_at must be in the past")
 	}
 	return target, s.Answerer.Check(m.Ask)
 }
@@ -135,7 +136,7 @@ func (s *Service) checkBaseline(ctx context.Context, tenant string, run *pb.Run)
 		return err
 	}
 	if base.DatasetId != run.DatasetId {
-		return refuse(ErrInvalid, "the baseline is a run of another dataset")
+		return fault.Invalid("the baseline is a run of another dataset")
 	}
 	return comparable(base, run)
 }
@@ -182,7 +183,7 @@ func runRow(ctx context.Context, st *store.Store, v *sight, id string) (store.Ro
 			return r, nil
 		}
 	}
-	return nil, refuse(errNotFound, "there is no run %s", id)
+	return nil, fault.NotFound("there is no run %s", id)
 }
 
 // Run reads a run.
@@ -438,10 +439,10 @@ func (s *Service) Cancel(ctx context.Context, tenant, id string) (*pb.Run, error
 // Correct puts a person's verdict on a result, or takes it back when it is unspecified.
 func (s *Service) Correct(ctx context.Context, tenant string, m *pb.CorrectVerdictRequest) (*pb.Result, error) {
 	if utf8.RuneCountInString(m.Note) > maxExpected {
-		return nil, refuse(ErrInvalid, "a note has at most %d characters", maxExpected)
+		return nil, fault.Invalid("a note has at most %d characters", maxExpected)
 	}
 	if _, ok := pb.Verdict_name[int32(m.Verdict)]; !ok || m.Verdict == pb.Verdict_VERDICT_NOT_GRADED {
-		return nil, refuse(ErrInvalid, "a verdict is right, partly or wrong")
+		return nil, fault.Invalid("a verdict is right, partly or wrong")
 	}
 	ctx, st, err := s.home(ctx, tenant)
 	if err != nil {
@@ -458,7 +459,7 @@ func (s *Service) Correct(ctx context.Context, tenant string, m *pb.CorrectVerdi
 		}
 		out = res
 		if !out.Done {
-			return refuse(ErrInvalid, "the question has no result yet")
+			return fault.Invalid("the question has no result yet")
 		}
 		out.Correction, out.Verdict = nil, out.Graded
 		if m.Verdict != pb.Verdict_VERDICT_UNSPECIFIED {
@@ -479,13 +480,13 @@ func (s *Service) Correct(ctx context.Context, tenant string, m *pb.CorrectVerdi
 
 // seen reads one result with the row of its run when the caller may see it.
 func seen(ctx context.Context, st *store.Store, v *sight, id string) (store.Row, *pb.Result, error) {
-	missing := refuse(errNotFound, "there is no result %s", id)
+	missing := fault.NotFound("there is no result %s", id)
 	r, err := st.Get(ctx, results, id)
 	if err != nil || r == nil {
 		return nil, nil, errors.Join(err, missing)
 	}
 	run, err := runRow(ctx, st, v, store.Str(r, "run_id"))
-	if errors.Is(err, errNotFound) {
+	if errors.Is(err, fault.ErrNotFound) {
 		return nil, nil, missing
 	}
 	if err != nil {

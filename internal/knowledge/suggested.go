@@ -11,6 +11,7 @@ import (
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 )
@@ -218,13 +219,13 @@ func (k *Knowledge) EndSuggested(ctx context.Context, s Suggested, id, endedOn, 
 		return err
 	}
 	if a == nil {
-		return notFound(id)
+		return fault.Missing(id)
 	}
 	if st := store.Str(a, "status"); st != "committed" && st != "pending" {
-		return invalid("this fact is %s and no longer holds", st)
+		return fault.Invalid("this fact is %s and no longer holds", st)
 	}
 	if vf := store.Str(a, "valid_from"); vf != "" && endedOn <= vf {
-		return invalid("this fact starts on %s, so it cannot end on %s", vf, endedOn)
+		return fault.Invalid("this fact starts on %s, so it cannot end on %s", vf, endedOn)
 	}
 	ctx = k.acting(ctx, "human", reviewer, s.reason(), true)
 	return k.st.InTx(ctx, func(ctx context.Context) error {

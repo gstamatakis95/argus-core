@@ -4,7 +4,6 @@ package rest
 
 import (
 	"context"
-	"errors"
 	"net/http"
 
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
@@ -53,7 +52,7 @@ func (g *API) addNamespace(c *call) (any, error) {
 	_, err := g.d.Namespaces.Create(c.ctx, scope.Of(c.ctx).Tenant, loose.String(in.Name), loose.String(in.Title),
 		c.actor())
 	if err != nil {
-		return nil, nsError(err)
+		return nil, err
 	}
 	return g.nsAnswer(c.ctx)
 }
@@ -76,19 +75,8 @@ func (g *API) cloneNamespace(c *call) (any, error) {
 		targets[i] = namespaces.Target{Name: t.Name, Title: t.Title, AsOf: t.AsOf}
 	}
 	if _, err := g.d.Namespaces.Clone(c.ctx, scope.Of(c.ctx), targets, c.actor()); err != nil {
-		return nil, nsError(err)
+		return nil, err
 	}
 	v, err := g.nsAnswer(c.ctx)
 	return &Raw{Status: http.StatusAccepted, JSON: v}, err
-}
-
-// nsError gives a refusal its status.
-func nsError(err error) error {
-	switch {
-	case errors.Is(err, namespaces.ErrInvalid):
-		return status(http.StatusBadRequest, "%s", err.Error())
-	case errors.Is(err, namespaces.ErrTaken):
-		return status(http.StatusConflict, "%s", err.Error())
-	}
-	return err
 }

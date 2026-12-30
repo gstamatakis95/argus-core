@@ -9,14 +9,13 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
-	"fmt"
 	"strings"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/ingest/parse"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/docsearch"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/index"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
@@ -28,36 +27,8 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
-// ErrNotFound is returned for a document or upload that does not exist.
-var ErrNotFound = errors.New("not found")
-
-// ErrInvalid is returned for a request that cannot be served as asked.
-var ErrInvalid = errors.New("invalid")
-
-// ErrTooLarge is returned for a file over the upload limit.
-var ErrTooLarge = errors.New("too large")
-
-// refused wraps a sentinel with the message a person reads.
-type refused struct {
-	kind error
-	msg  string
-}
-
-// Error returns the message.
-func (r *refused) Error() string { return r.msg }
-
-// Unwrap returns the sentinel.
-func (r *refused) Unwrap() error { return r.kind }
-
-// invalid makes an ErrInvalid with a message.
-func invalid(format string, args ...any) error {
-	return &refused{ErrInvalid, fmt.Sprintf(format, args...)}
-}
-
-// notFound makes an ErrNotFound naming the id.
-func notFound(id string) error {
-	return &refused{ErrNotFound, id}
-}
+// ErrUnreadKind is the kind of refusal of a file whose format nothing here reads. It is an invalid request too.
+var ErrUnreadKind = fault.Invalid("this kind of file is not read")
 
 // Options are the ports and settings of the domain. Every one may be left out.
 type Options struct {
@@ -295,7 +266,7 @@ func (g *Ingest) Content(ctx context.Context, content, format, ref, title string
 		return "", ctx.Err()
 	}
 	if err != nil {
-		return "", invalid("%v", err)
+		return "", fault.Invalid("%v", err)
 	}
 	id, err := g.Ingest(ctx, raw)
 	if err != nil {

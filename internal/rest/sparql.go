@@ -8,6 +8,7 @@ import (
 
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rdf/sparql"
 )
 
@@ -32,7 +33,7 @@ func (g *API) sparqlRoute(c *call) (any, error) {
 		return nil, status(http.StatusUnprocessableEntity, "query is required")
 	}
 	a, err := g.d.SPARQL(c.ctx, *in.Query, in.History)
-	if errors.Is(err, sparql.ErrInvalid) {
+	if errors.Is(err, fault.ErrInvalid) {
 		return nil, status(http.StatusBadRequest, "%s", sparql.Message(err, 400))
 	}
 	if err != nil {

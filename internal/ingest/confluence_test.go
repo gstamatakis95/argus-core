@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
 
@@ -57,7 +58,7 @@ func TestConfluence(t *testing.T) {
 		t.Fatalf("only page 3 changed since: %v", again)
 	}
 	c.APIToken = "wrong"
-	if _, err := e.g.SyncConfluence(e.ctx, c, ""); !errors.Is(err, ErrInvalid) {
+	if _, err := e.g.SyncConfluence(e.ctx, c, ""); !errors.Is(err, fault.ErrInvalid) {
 		t.Fatalf("a refused sign-in is the caller's to fix: %v", err)
 	}
 }
@@ -71,7 +72,7 @@ func TestConfluenceStaysOnItsSite(t *testing.T) {
 	defer other.Close()
 	srv := site(t, other.URL+"/steal")
 	c := Confluence{BaseURL: srv.URL, Email: "dana@example.com", APIToken: "tok", SpaceID: "S1"}
-	if _, err := e.g.SyncConfluence(e.ctx, c, ""); !errors.Is(err, ErrInvalid) || called {
+	if _, err := e.g.SyncConfluence(e.ctx, c, ""); !errors.Is(err, fault.ErrInvalid) || called {
 		t.Fatalf("followed a link to another site: %v %v", err, called)
 	}
 }
@@ -84,7 +85,7 @@ func TestConfluenceIsOutside(t *testing.T) {
 	defer inside.Close()
 	for _, base := range []string{inside.URL, "http://example.com", "example.com"} {
 		c := Confluence{BaseURL: base, Email: "dana@example.com", APIToken: "tok", SpaceID: "S1"}
-		if _, err := e.g.SyncConfluence(e.ctx, c, ""); !errors.Is(err, ErrInvalid) || called {
+		if _, err := e.g.SyncConfluence(e.ctx, c, ""); !errors.Is(err, fault.ErrInvalid) || called {
 			t.Errorf("%s: called %v, error %v", base, called, err)
 		}
 	}

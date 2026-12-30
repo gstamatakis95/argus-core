@@ -8,11 +8,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
-	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/structpb"
 
@@ -31,19 +29,8 @@ import (
 // grouped calls ClustersService, reads the answer into out and returns the status.
 func (l client) grouped(method, body string, out proto.Message) int {
 	l.t.Helper()
-	path, h := (&clusters.Handler{S: l.d.Clusters}).Mount()
-	r := httptest.NewRequestWithContext(l.t.Context(), http.MethodPost, path+method, strings.NewReader(body))
-	r.Header.Set("Content-Type", "application/json")
-	w := httptest.NewRecorder()
-	h.ServeHTTP(w, r)
-	if w.Code != http.StatusOK {
-		l.t.Log(method, w.Body.String())
-	} else {
-		if err := protojson.Unmarshal(w.Body.Bytes(), out); err != nil {
-			l.t.Fatal(err)
-		}
-	}
-	return w.Code
+	w := l.rpc((&clusters.Handler{S: l.d.Clusters}).Mount, method, body)
+	return l.answered(method, w, out)
 }
 
 // clusters groups the documents.

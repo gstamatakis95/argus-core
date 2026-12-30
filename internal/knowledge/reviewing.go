@@ -13,6 +13,7 @@ import (
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
@@ -31,13 +32,13 @@ func (k *Knowledge) AcceptFact(ctx context.Context, id, reviewer, reason string)
 		return err
 	}
 	if a == nil {
-		return notFound(id)
+		return fault.Missing(id)
 	}
 	if err := onlyPerson(ctx); err != nil {
 		return err
 	}
 	if store.Str(a, "status") == "merged" {
-		return invalid("this fact was merged into %s", store.Str(a, "merged_into"))
+		return fault.Invalid("this fact was merged into %s", store.Str(a, "merged_into"))
 	}
 	ctx = k.acting(ctx, "human", reviewer, reason, true)
 	return k.st.InTx(ctx, func(ctx context.Context) error { return k.commit(ctx, a, reviewer) })
@@ -50,7 +51,7 @@ func (k *Knowledge) RejectFact(ctx context.Context, id, reviewer, why, reason st
 		return err
 	}
 	if a == nil {
-		return notFound(id)
+		return fault.Missing(id)
 	}
 	if err := Yields(ctx, a); err != nil {
 		return err
@@ -78,7 +79,7 @@ func (k *Knowledge) ReviewEntity(ctx context.Context, id, tag, reviewer, reason 
 		return err
 	}
 	if e == nil {
-		return notFound(id)
+		return fault.Missing(id)
 	}
 	if err := Yields(ctx, e); err != nil {
 		return err
@@ -119,7 +120,7 @@ func (k *Knowledge) DecideDuplicate(ctx context.Context, it Item, accept bool, r
 	error) {
 	pair := store.Strings(it.Payload, "pair")
 	if len(pair) != 2 {
-		return nil, invalid("not a duplicate item")
+		return nil, fault.Invalid("not a duplicate item")
 	}
 	if err := onlyPerson(ctx); err != nil {
 		return nil, err

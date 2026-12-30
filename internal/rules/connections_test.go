@@ -15,6 +15,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/dbtest"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs/jobstest"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/outbound"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
@@ -87,7 +88,7 @@ func TestMCP(t *testing.T) {
 	key, wrong := "key", "wrong"
 	in := rules.ConnectionIn{Name: "tickets", Kind: action.MCP, URL: srv.URL, Secret: &wrong,
 		Tools: map[string]bool{"create": false}}
-	if _, err := r.Connect(b.ctx, "Mia", in); !errors.Is(err, rules.ErrInvalid) {
+	if _, err := r.Connect(b.ctx, "Mia", in); !errors.Is(err, fault.ErrInvalid) {
 		t.Fatalf("a wrong token: %v", err)
 	}
 	in.Secret = &key
@@ -114,7 +115,7 @@ func (b *bench) usedThenGone(made *[]string) {
 	if b.run(rules.RunFinished); len(*made) != 1 || (*made)[0] != "Billing" {
 		t.Errorf("%v", *made)
 	}
-	if err := r.Disconnect(b.ctx, "Mia", "tickets"); !errors.Is(err, rules.ErrConflict) {
+	if err := r.Disconnect(b.ctx, "Mia", "tickets"); !errors.Is(err, fault.ErrConflict) {
 		t.Errorf("a connection in use: %v", err)
 	}
 	if err := r.Delete(b.ctx, "Mia", "owner"); err != nil {
@@ -156,7 +157,7 @@ func TestConnections(t *testing.T) {
 		"another kind":          {Name: "mail", Kind: "mail"},
 		"Slack without a token": {Name: "slack", Kind: action.Slack, Secret: &empty},
 	} {
-		if _, err := r.Connect(b.ctx, "Mia", in); !errors.Is(err, rules.ErrInvalid) {
+		if _, err := r.Connect(b.ctx, "Mia", in); !errors.Is(err, fault.ErrInvalid) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
@@ -167,7 +168,7 @@ func TestConnections(t *testing.T) {
 		}
 	}
 	if _, err := r.Connect(b.ctx, "Mia", rules.ConnectionIn{Name: "two", Kind: action.Slack,
-		Secret: &token}); !errors.Is(err, rules.ErrConflict) {
+		Secret: &token}); !errors.Is(err, fault.ErrConflict) {
 		t.Errorf("a second Slack app: %v", err)
 	}
 	moved, err := r.Connect(b.ctx, "Mia", rules.ConnectionIn{Name: "hook", Kind: action.Webhook,
@@ -209,7 +210,7 @@ func TestVault(t *testing.T) {
 		t.Error("another key opens it")
 	}
 	none, _ := rules.NewVault(st, "")
-	if err := none.Put(ctx, scope.Default, "x", "y"); !errors.Is(err, rules.ErrInvalid) {
+	if err := none.Put(ctx, scope.Default, "x", "y"); !errors.Is(err, fault.ErrInvalid) {
 		t.Errorf("without a key: %v", err)
 	}
 	if _, err := rules.NewVault(st, "short"); err == nil {

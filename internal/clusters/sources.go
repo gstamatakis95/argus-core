@@ -10,6 +10,7 @@ import (
 
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/clusters/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
@@ -22,7 +23,7 @@ const mostAsked = 1000
 func (s *Service) Find(ctx context.Context, sc scope.Scope, m *pb.FindClustersRequest) (*pb.FindClustersResponse,
 	error) {
 	if len(m.DocumentIds) > mostAsked {
-		return nil, refuse(ErrInvalid, "ask about at most %d documents at once", mostAsked)
+		return nil, fault.Invalid("ask about at most %d documents at once", mostAsked)
 	}
 	ctx, st, err := s.in(ctx, sc)
 	if err != nil {

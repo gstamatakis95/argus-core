@@ -11,6 +11,7 @@ import (
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/answertests/v1"
 	askv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/ask/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/answertests"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 )
@@ -96,6 +97,6 @@ func TestAnswerTestsAskOptions(t *testing.T) {
 	for _, o := range []*pb.AskOptions{{Include: &askv1.Include{Facts: no, Passages: no}},
 		{Limits: &askv1.Limits{BudgetUsd: 1}}, {Today: "yesterday"}} {
 		_, err := l.d.Tests.StartRun(t.Context(), scope.Default, &pb.StartRunRequest{DatasetId: "any", Ask: o})
-		l.want(errors.Is(err, answertests.ErrInvalid), "refused %v: %v", o, err)
+		l.want(errors.Is(err, fault.ErrInvalid), "refused %v: %v", o, err)
 	}
 }

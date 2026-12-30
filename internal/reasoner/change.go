@@ -17,6 +17,7 @@ import (
 
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	reasonerv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/reasoner/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
@@ -33,14 +34,6 @@ func cloned(st *reasonerv1.Statement) *reasonerv1.Statement {
 	return proto.CloneOf(st)
 }
 
-// authorOf is the author a request names, else the caller.
-func authorOf(ctx context.Context, by *commonv1.Author) *commonv1.Author {
-	if p, ok := rpc.PrincipalOf(ctx); ok && by.GetId() == "" {
-		return &commonv1.Author{Kind: commonv1.AuthorKind_AUTHOR_KIND_HUMAN, Id: p.Subject}
-	}
-	return by
-}
-
 // checkValidity refuses an interval that ends before it starts.
 func checkValidity(v *commonv1.Validity) error {
 	if v.GetFrom() != nil && v.GetTo() != nil && !v.GetTo().AsTime().After(v.GetFrom().AsTime()) {
@@ -54,10 +47,9 @@ func (s *Service) Assert(ctx context.Context, r *connect.Request[reasonerv1.Asse
 	*connect.Response[reasonerv1.ChangeResponse], error) {
 	m := r.Msg
 	if n := len(m.GetStatements()); n == 0 || n > maxStatements {
-		return nil, connect.NewError(connect.CodeInvalidArgument,
-			fmt.Errorf("between 1 and %d statements are needed, not %d", maxStatements, n))
+		return nil, fault.Invalid("between 1 and %d statements are needed, not %d", maxStatements, n)
 	}
-	sc, err := scopeFor(ctx, m.GetScope())
+	sc, err := rpc.ScopeOf(ctx, m.GetScope())
 	if err != nil {
 		return nil, err
 	}
@@ -66,7 +58,7 @@ func (s *Service) Assert(ctx context.Context, r *connect.Request[reasonerv1.Asse
 		out, err = s.assert(ctx, sc, m)
 		return err
 	})
-	return respond(out, err)
+	return rpc.Reply(out, err)
 }
 
 // assert judges the statements and writes them when they may be. Each is judged at a moment at which it holds, together
@@ -100,7 +92,7 @@ func (s *Service) assert(ctx context.Context, sc scope.Scope, m *reasonerv1.Asse
 	}
 	refused := len(out.GetContradictions()) > 0 && m.GetPolicy() != reasonerv1.Policy_POLICY_ACCEPT_ALL
 	if !m.GetDryRun() && !refused {
-		if err := s.Store.Add(ctx, sc, c.fresh(), authorOf(ctx, m.GetAuthor())); err != nil {
+		if err := s.Store.Add(ctx, sc, c.fresh(), rpc.By(ctx, m.GetAuthor())); err != nil {
 			return nil, err
 		}
 		out.Committed = true
@@ -251,7 +243,7 @@ func (v *view) changes(listed []*reasonerv1.Entailment, facts []engine.Fact) ([]
 // Retract ends statements that were added here.
 func (s *Service) Retract(ctx context.Context, r *connect.Request[reasonerv1.RetractRequest]) (
 	*connect.Response[reasonerv1.ChangeResponse], error) {
-	sc, err := scopeFor(ctx, r.Msg.GetScope())
+	sc, err := rpc.ScopeOf(ctx, r.Msg.GetScope())
 	if err != nil {
 		return nil, err
 	}
@@ -260,7 +252,7 @@ func (s *Service) Retract(ctx context.Context, r *connect.Request[reasonerv1.Ret
 		out, err = s.retract(ctx, sc, r.Msg)
 		return err
 	})
-	return respond(out, err)
+	return rpc.Reply(out, err)
 }
 
 // retract judges the loss of the statements and ends them.
@@ -295,7 +287,7 @@ func (s *Service) retract(ctx context.Context, sc scope.Scope, m *reasonerv1.Ret
 		}
 	}
 	if !m.GetDryRun() {
-		if _, err := s.Store.Retract(ctx, sc, m.GetIds(), authorOf(ctx, m.GetAuthor())); err != nil {
+		if _, err := s.Store.Retract(ctx, sc, m.GetIds(), rpc.By(ctx, m.GetAuthor())); err != nil {
 			return nil, err
 		}
 		out.Committed = true
@@ -313,11 +305,11 @@ func (s *Service) retract(ctx context.Context, sc scope.Scope, m *reasonerv1.Ret
 // allThere says what is wrong with the ids of statements to retract, given those that were found.
 func allThere(live []*reasonerv1.Statement, ids []string) error {
 	if len(ids) == 0 {
-		return connect.NewError(connect.CodeInvalidArgument, errors.New("ids are needed"))
+		return fault.Invalid("ids are needed")
 	}
 	for _, id := range ids {
 		if !slices.ContainsFunc(live, func(st *reasonerv1.Statement) bool { return st.GetId() == id }) {
-			return connect.NewError(connect.CodeNotFound, errors.New(missing(id)))
+			return fault.NotFound("%s", missing(id))
 		}
 	}
 	return nil
@@ -347,7 +339,7 @@ func (s *Service) ListStatements(ctx context.Context, r *connect.Request[reasone
 	}
 	start, err := strconv.Atoi(cmp.Or(m.GetPage().GetCursor(), "0"))
 	if err != nil || start < 0 {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("bad cursor"))
+		return nil, fault.Invalid("bad cursor")
 	}
 	about, err := v.idsOf(m.GetAbout())
 	if err != nil {

@@ -16,6 +16,7 @@ import (
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
@@ -307,21 +308,21 @@ func (k *Knowledge) SetValidity(ctx context.Context, id, validFrom, validTo, rev
 		return nil, err
 	}
 	if a == nil {
-		return nil, notFound(id)
+		return nil, fault.Missing(id)
 	}
 	if err := Yields(ctx, a); err != nil {
 		return nil, err
 	}
 	vf, err := bitemporal.NormTime(validFrom)
 	if err != nil {
-		return nil, invalid("%v", err)
+		return nil, fault.Invalid("%v", err)
 	}
 	vt, err := bitemporal.NormTime(validTo)
 	if err != nil {
-		return nil, invalid("%v", err)
+		return nil, fault.Invalid("%v", err)
 	}
 	if vf != "" && vt != "" && vf >= vt {
-		return nil, invalid("valid_from must be before valid_to")
+		return nil, fault.Invalid("valid_from must be before valid_to")
 	}
 	why := reason
 	if why == "" {

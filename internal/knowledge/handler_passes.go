@@ -13,6 +13,8 @@ import (
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	knowledgev1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/knowledge/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
 
@@ -29,11 +31,11 @@ func (h *Handler) MergeCandidates(ctx context.Context, r *connect.Request[knowle
 	}
 	res, err := k.Matcher(ctx)
 	if err != nil {
-		return nil, codeOf(err)
+		return nil, err
 	}
 	cands, err := res.Candidates(ctx)
 	if err != nil {
-		return nil, codeOf(err)
+		return nil, err
 	}
 	limit := limitOf(int(r.Msg.GetLimit()), 50)
 	out := &knowledgev1.MergeCandidatesResponse{}
@@ -62,7 +64,7 @@ func (h *Handler) Merge(ctx context.Context, r *connect.Request[knowledgev1.Merg
 	_, who := originOf(r.Msg.GetAuthor(), "human")
 	res, err := k.MergeByPerson(ctx, r.Msg.GetSurvivor(), r.Msg.GetMerged(), who)
 	if err != nil {
-		return nil, codeOf(err)
+		return nil, err
 	}
 	if _, err := k.RevalidatePart(ctx, Part{Entities: []string{store.Str(res.Survivor, "id")}}); err != nil {
 		return nil, err
@@ -85,7 +87,7 @@ func (h *Handler) UndoMerge(ctx context.Context, r *connect.Request[knowledgev1.
 	_, who := originOf(r.Msg.GetAuthor(), "human")
 	src, dst, err := k.UndoMerge(ctx, r.Msg.GetMergeId(), who)
 	if err != nil {
-		return nil, codeOf(err)
+		return nil, err
 	}
 	if _, err := k.RevalidatePart(ctx, Part{Entities: []string{src, dst}}); err != nil {
 		return nil, err
@@ -117,10 +119,10 @@ func (h *Handler) Contradictions(ctx context.Context, r *connect.Request[knowled
 	}
 	if k.modesFor(ctx).Contradiction != "off" {
 		if _, err := k.Contradictions(ctx, r.Msg.GetModels()); err != nil {
-			return nil, codeOf(err)
+			return nil, err
 		}
 	}
-	return reply(k.listContradictions(ctx, r.Msg.GetPage()))
+	return rpc.Reply(k.listContradictions(ctx, r.Msg.GetPage()))
 }
 
 // contradiction is one contradiction to list.
@@ -180,7 +182,7 @@ func (h *Handler) Duplicates(ctx context.Context, r *connect.Request[knowledgev1
 	}
 	groups, err := k.FindDuplicates(ctx, nil)
 	if err != nil {
-		return nil, codeOf(err)
+		return nil, err
 	}
 	c, err := k.newConv(ctx)
 	if err != nil {
@@ -206,7 +208,7 @@ func (h *Handler) Summary(ctx context.Context, r *connect.Request[knowledgev1.Su
 	if err != nil {
 		return nil, err
 	}
-	return reply(k.summary(ctx, r.Msg.GetEntityId(), r.Msg.GetRefresh(), r.Msg.GetModels()))
+	return rpc.Reply(k.summary(ctx, r.Msg.GetEntityId(), r.Msg.GetRefresh(), r.Msg.GetModels()))
 }
 
 // summary carries out Summary.
@@ -217,7 +219,7 @@ func (k *Knowledge) summary(ctx context.Context, eid string, refresh bool, model
 		return nil, err
 	}
 	if e == nil {
-		return nil, notFound(eid)
+		return nil, fault.Missing(eid)
 	}
 	s := k.NewSummaries(ctx, models)
 	row, err := s.Get(ctx, store.Str(e, "id"))
@@ -247,7 +249,7 @@ func (h *Handler) Snapshot(ctx context.Context, r *connect.Request[knowledgev1.S
 	if err != nil {
 		return nil, err
 	}
-	return reply(k.pageFacts(ctx, expr.In("status", LiveFactStates...), "", r.Msg.GetPage()))
+	return rpc.Reply(k.pageFacts(ctx, expr.In("status", LiveFactStates...), "", r.Msg.GetPage()))
 }
 
 // Diff compares the facts at two points: added, removed and changed.
@@ -259,7 +261,7 @@ func (h *Handler) Diff(ctx context.Context, r *connect.Request[knowledgev1.DiffR
 	}
 	d, err := k.st.DiffPoints(ctx, Assertions.Name, pointOf(r.Msg.GetFrom()), pointOf(r.Msg.GetTo()), true)
 	if err != nil {
-		return nil, codeOf(err)
+		return nil, err
 	}
 	c, err := k.newConv(ctx)
 	if err != nil {
@@ -285,7 +287,7 @@ func (h *Handler) Timeline(ctx context.Context, r *connect.Request[knowledgev1.T
 	}
 	e, bands, err := k.Timeline(ctx, r.Msg.GetEntityId())
 	if err != nil {
-		return nil, codeOf(err)
+		return nil, err
 	}
 	c, err := k.newConv(ctx)
 	if err != nil {
@@ -314,7 +316,7 @@ func (h *Handler) Watch(ctx context.Context, r *connect.Request[knowledgev1.Watc
 	for {
 		evs, err := k.Changes(ctx, log, after, 500)
 		if err != nil {
-			return codeOf(err)
+			return err
 		}
 		for _, ev := range evs {
 			if err := st.Send(ev); err != nil {

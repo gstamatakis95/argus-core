@@ -15,6 +15,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
@@ -405,7 +406,7 @@ func (a *Alerts) Scan(ctx context.Context, o ScanOptions) (ScanResult, error) {
 	for _, at := range []*string{&o.Today, &o.Since} {
 		t, err := bitemporal.NormTime(*at)
 		if err != nil {
-			return ScanResult{}, invalid("%v", err)
+			return ScanResult{}, fault.Invalid("%v", err)
 		}
 		*at = t
 	}

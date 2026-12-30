@@ -8,6 +8,7 @@ import (
 	"connectrpc.com/connect"
 
 	reviewv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/review/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 )
 
 // suggestionPage is how many suggestions a page holds when the caller names no limit.
@@ -27,7 +28,7 @@ func (h *Handler) ListSuggestions(ctx context.Context, req *connect.Request[revi
 	}
 	l, err := r.SuggestionsList(ctx, m.GetState(), int(m.GetOffset()), limit)
 	if err != nil {
-		return nil, codeOf(err)
+		return nil, err
 	}
 	out := &reviewv1.ListSuggestionsResponse{Total: int32(l.Total), Counts: map[string]int32{}}
 	for k, n := range l.Counts {
@@ -51,5 +52,5 @@ func (h *Handler) DecideSuggestion(ctx context.Context, req *connect.Request[rev
 		return nil, err
 	}
 	status, fact, err := r.DecideSuggestion(ctx, m.GetSuggestionId(), m.GetAction(), m.GetNote(), who(m.GetAuthor()))
-	return reply(&reviewv1.DecideSuggestionResponse{Status: status, FactId: fact}, err)
+	return rpc.Reply(&reviewv1.DecideSuggestionResponse{Status: status, FactId: fact}, err)
 }

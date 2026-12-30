@@ -15,6 +15,7 @@ import (
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	reasonerv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/reasoner/v1"
 	registryv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/registry/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/reasoner/engine"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
@@ -155,7 +156,7 @@ func TestMomentsShareWhatIsTheSame(t *testing.T) {
 	}
 	_, err := s.Assert(ctx, connect.NewRequest(&reasonerv1.AssertRequest{Scope: acme,
 		Statements: events(maxMoments + 1)}))
-	if connect.CodeOf(err) != connect.CodeInvalidArgument || !strings.Contains(err.Error(), "split it") {
+	if rpc.CodeOf(err) != connect.CodeInvalidArgument || !strings.Contains(err.Error(), "split it") {
 		t.Fatalf("too many moments: %v", err)
 	}
 	more := assert(t, s, during(engine.Typed("Tom", engine.Named("Car")), 1880, 1881))
@@ -165,7 +166,7 @@ func TestMomentsShareWhatIsTheSame(t *testing.T) {
 		ids = append(ids, st.GetId())
 	}
 	_, err = s.Retract(ctx, connect.NewRequest(&reasonerv1.RetractRequest{Scope: acme, Ids: ids}))
-	if connect.CodeOf(err) != connect.CodeInvalidArgument || reg.reads != 0 {
+	if rpc.CodeOf(err) != connect.CodeInvalidArgument || reg.reads != 0 {
 		t.Fatalf("retracting at too many moments: %v after %d reads", err, reg.reads)
 	}
 	gone, err := s.Retract(ctx, connect.NewRequest(&reasonerv1.RetractRequest{Scope: acme, Ids: ids[1:]}))

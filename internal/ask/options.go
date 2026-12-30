@@ -7,6 +7,7 @@ import (
 	"context"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/search"
 )
 
@@ -43,18 +44,19 @@ func (o Options) Check() error {
 		n, most int
 	}{{"facts", o.MaxFacts, mostFacts}, {"passages", o.MaxPassages, mostPassages}, {"rounds", o.Rounds, mostRounds}} {
 		if x.n < 0 || x.n > x.most {
-			return invalid("the limit of %s goes up to %d", x.name, x.most)
+			return fault.Invalid("the limit of %s goes up to %d", x.name, x.most)
 		}
 	}
 	if o.EvidenceTokens < 0 || o.Tokens < 0 {
-		return invalid("a limit of tokens cannot be below 0")
+		return fault.Invalid("a limit of tokens cannot be below 0")
 	}
 	if !(o.MinConfidence >= 0 && o.MinConfidence <= 1) {
-		return invalid("the lowest confidence is between 0 and 1")
+		return fault.Invalid("the lowest confidence is between 0 and 1")
 	}
 	if !yes(o.Facts, true) && !yes(o.Passages, true) && !yes(o.Summaries, o.Reflect) && !yes(o.Inferred, o.Reflect) &&
 		!yes(o.Documents, o.Reflect) {
-		return invalid("an answer needs something to rest on: facts, passages, summaries, inferred facts or documents")
+		return fault.Invalid("an answer needs something to rest on: facts, passages, summaries, inferred facts or " +
+			"documents")
 	}
 	return search.CheckRanking(o.Recipe, o.Reranker)
 }
@@ -116,7 +118,7 @@ func (o *Options) Choose(kinds []string, on bool) error {
 		case "pending":
 			o.Pending = &on
 		default:
-			return invalid("unknown source '%s' (facts, passages, summaries, inferred, documents, pending)", k)
+			return fault.Invalid("unknown source '%s' (facts, passages, summaries, inferred, documents, pending)", k)
 		}
 	}
 	return nil
@@ -130,7 +132,7 @@ func (r *Request) ReadMode(mode string) error {
 	case "model", "claude":
 		r.Mode = "model"
 	default:
-		return invalid("mode is rules, model or reflect")
+		return fault.Invalid("mode is rules, model or reflect")
 	}
 	return nil
 }

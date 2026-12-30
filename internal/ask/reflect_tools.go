@@ -15,6 +15,7 @@ import (
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/agentloop"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/factview"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/search"
@@ -102,8 +103,8 @@ func (t *toolbox) reading(name string, find func(asked) ([]int, error)) agentloo
 		t.e.left, t.searched = 0, true
 		ns, err := find(in)
 		var no sorry
-		if errors.As(err, &no) || errors.Is(err, ErrInvalid) || errors.Is(err, search.ErrInvalid) {
-			return agentloop.Result{Text: Message(err), Failed: true}, nil
+		if errors.As(err, &no) || errors.Is(err, fault.ErrInvalid) {
+			return agentloop.Result{Text: err.Error(), Failed: true}, nil
 		}
 		if err != nil {
 			return agentloop.Result{}, err

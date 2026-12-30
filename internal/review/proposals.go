@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
@@ -95,7 +96,7 @@ func (r *Review) ResolveOps(ctx context.Context, ops []registry.Op) ([]registry.
 			continue
 		}
 		if err := MovesLater(op); err != nil {
-			problems = append(problems, strings.TrimPrefix(err.Error(), "invalid: "))
+			problems = append(problems, err.Error())
 			continue
 		}
 		fixIDs(op)
@@ -129,9 +130,9 @@ func (r *Review) Propose(ctx context.Context, title, rationale string, ops []reg
 	title = strings.TrimSpace(title)
 	if title == "" || len(valid) == 0 {
 		if len(problems) > 0 {
-			return nil, nil, invalid("%s", problems[0])
+			return nil, nil, fault.Invalid("%s", problems[0])
 		}
-		return nil, nil, invalid("a proposal needs a title and at least one change")
+		return nil, nil, fault.Invalid("a proposal needs a title and at least one change")
 	}
 	o, err := r.schema.Ontology(ctx)
 	if err != nil {
@@ -234,7 +235,7 @@ func (r *Review) castVote(ctx context.Context, pid, vote, actor string) (store.R
 			return err
 		}
 		if p == nil {
-			return notFound(pid)
+			return fault.Missing(pid)
 		}
 		votes := map[string]any{}
 		for k, v := range store.Map(p, "votes") {
@@ -248,7 +249,7 @@ func (r *Review) castVote(ctx context.Context, pid, vote, actor string) (store.R
 		n, err := r.update(ctx, Proposals, expr.And(expr.Eq("id", pid), expr.Eq("status", "open")),
 			store.Row{"votes": votes})
 		if err == nil && n == 0 {
-			return invalid("this proposal is closed")
+			return fault.Invalid("this proposal is closed")
 		}
 		return err
 	})
@@ -258,7 +259,7 @@ func (r *Review) castVote(ctx context.Context, pid, vote, actor string) (store.R
 // Vote records a member's vote on an open proposal: approve, changes or none (taking a vote back).
 func (r *Review) Vote(ctx context.Context, pid, vote, actor string) (store.Row, error) {
 	if vote != "approve" && vote != "changes" && vote != "none" {
-		return nil, invalid("vote approve, changes or none")
+		return nil, fault.Invalid("vote approve, changes or none")
 	}
 	actor, err := r.teamName(ctx, actor)
 	if err != nil {
@@ -297,7 +298,7 @@ func (r *Review) DecideProposal(ctx context.Context, pid, action, note, actor st
 		return nil, nil, err
 	}
 	if p == nil {
-		return nil, nil, notFound(pid)
+		return nil, nil, fault.Missing(pid)
 	}
 	if s := store.Str(p, "status"); s != "open" {
 		return nil, nil, takenError("this proposal", s)
@@ -318,7 +319,7 @@ func (r *Review) DecideProposal(ctx context.Context, pid, action, note, actor st
 	case "apply":
 		return r.applyProposal(ctx, p, note, actor)
 	}
-	return nil, nil, invalid("unknown action %s", action)
+	return nil, nil, fault.Invalid("unknown action %s", action)
 }
 
 // claimProposal gives an open proposal its next status, unless someone else decided it first. It returns what it set.
@@ -388,7 +389,7 @@ func (r *Review) proposedOps(ctx context.Context, p store.Row, actor string) (*E
 	res, err := r.HumanOps(ctx, deepCopy(ops), actor, "Proposal “"+store.Str(p, "title")+"” by "+
 		store.Str(p, "author"))
 	if err == nil && res.Applied == 0 {
-		err = invalid("none of the changes apply any more: %s", reasons(res.Failed))
+		err = fault.Invalid("none of the changes apply any more: %s", reasons(res.Failed))
 	}
 	return res, err
 }
@@ -400,7 +401,7 @@ func (r *Review) closeProposal(ctx context.Context, p store.Row, action, note, a
 	status := "declined"
 	if action == "withdraw" {
 		if !textutil.SameName(author, actor) {
-			return nil, fmt.Errorf("%w: only its author can withdraw a proposal", ErrForbidden)
+			return nil, fault.Forbidden("only its author can withdraw a proposal")
 		}
 		status = "withdrawn"
 	}

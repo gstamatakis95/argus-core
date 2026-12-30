@@ -11,6 +11,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
@@ -55,7 +56,7 @@ type AddedFacts struct {
 // AddFacts adds facts that somebody read in documents of the knowledge base.
 func (r *Review) AddFacts(ctx context.Context, facts []FoundFact, by string) (*AddedFacts, error) {
 	if len(facts) == 0 || len(facts) > maxFound {
-		return nil, invalid("give between 1 and %d facts", maxFound)
+		return nil, fault.Invalid("give between 1 and %d facts", maxFound)
 	}
 	ctx, v, err := r.suggesting(ctx)
 	if err != nil {
@@ -74,11 +75,11 @@ func (r *Review) AddFacts(ctx context.Context, facts []FoundFact, by string) (*A
 	out := &AddedFacts{Facts: make([]*Added, len(facts)), Counts: map[string]int{}}
 	for i, x := range facts {
 		a, err := f.add(ctx, x)
-		if err != nil && !isUserError(err) {
+		if err != nil && fault.KindOf(err) == nil {
 			return nil, err
 		}
 		if err != nil {
-			a = &Added{Status: "refused", Note: strings.TrimPrefix(err.Error(), ErrInvalid.Error()+": ")}
+			a = &Added{Status: "refused", Note: err.Error()}
 		}
 		out.Facts[i] = a
 		out.Counts[a.Status]++
@@ -103,7 +104,7 @@ func (f *finder) add(ctx context.Context, x FoundFact) (*Added, error) {
 		return nil, err
 	}
 	if x.Confidence < 0 || x.Confidence > 1 {
-		return nil, invalid("confidence is between 0 and 1")
+		return nil, fault.Invalid("confidence is between 0 and 1")
 	}
 	pl, err := f.statement(x)
 	if err != nil {
@@ -143,21 +144,21 @@ func (f *finder) add(ctx context.Context, x FoundFact) (*Added, error) {
 // span finds a quote in its document. Every document is read once.
 func (f *finder) span(ctx context.Context, docID, quote string) (*knowledge.Span, error) {
 	if docID == "" || quote == "" {
-		return nil, invalid("give the quote and the doc_id of the document that holds it. add_document adds a source " +
+		return nil, fault.Invalid("give the quote and the doc_id of the document that holds it. add_document adds a source " +
 			"that is not there yet")
 	}
 	d, ok := f.docs[docID]
 	if !ok {
 		if f.r.sources == nil {
-			return nil, invalid("the text of this document cannot be read now")
+			return nil, fault.Invalid("the text of this document cannot be read now")
 		}
 		var err error
 		d, err = f.r.sources.Source(ctx, docID)
 		switch {
 		case errors.Is(err, ErrNoText):
-			return nil, invalid("the text of this document cannot be read now")
-		case errors.Is(err, ErrNotFound):
-			return nil, invalid("no document has the id %q", docID)
+			return nil, fault.Invalid("the text of this document cannot be read now")
+		case errors.Is(err, fault.ErrNotFound):
+			return nil, fault.Invalid("no document has the id %q", docID)
 		case err != nil:
 			return nil, err
 		}
@@ -165,7 +166,8 @@ func (f *finder) span(ctx context.Context, docID, quote string) (*knowledge.Span
 	}
 	at := strings.Index(d.Body, quote)
 	if at < 0 {
-		return nil, invalid("the quote is not in that document. Copy it word for word from what get_document gives")
+		return nil, fault.Invalid("the quote is not in that document. Copy it word for word from what get_document " +
+			"gives")
 	}
 	start := utf8.RuneCountInString(d.Body[:at])
 	return &knowledge.Span{DocID: docID, Revision: d.Revision, Start: start, Quote: quote,
@@ -204,7 +206,7 @@ func (f *finder) statement(x FoundFact) (map[string]any, error) {
 	}
 	for _, e := range []map[string]any{s, store.Map(pl, "object")} {
 		if n := store.Str(e, "name"); store.Bool(e, "new") && f.forbidden[textutil.EntityKey(n)] {
-			return nil, invalid("a person said that %q is not something to keep", n)
+			return nil, fault.Invalid("a person said that %q is not something to keep", n)
 		}
 	}
 	return pl, setPeriod(pl, x.ValidFrom, x.ValidTo)

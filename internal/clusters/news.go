@@ -16,6 +16,7 @@ import (
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/clusters/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/algo"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/clusters/grouping"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
 	"github.com/gstamatakis95/argus-knowledge-base/prompts"
@@ -79,7 +80,7 @@ func (s *Service) News(ctx context.Context, sc scope.Scope, m *pb.GetClusterNews
 		since = m.Since.AsTime()
 	}
 	if !since.Before(now) || since.Unix() <= 0 {
-		return nil, refuse(ErrInvalid, "since must be a moment in the past")
+		return nil, fault.Invalid("since must be a moment in the past")
 	}
 	out := &pb.ClusterNews{Since: timestamppb.New(since), Before: timestamppb.New(since.Add(since.Sub(now)))}
 	var all []change

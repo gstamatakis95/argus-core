@@ -9,6 +9,7 @@ import (
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
 
@@ -163,7 +164,7 @@ func (a *Alerts) one(ctx context.Context, actor, aid string) (store.Row, error) 
 		return nil, err
 	}
 	if r == nil || store.Str(r, "member") != actor {
-		return nil, notFound(aid)
+		return nil, fault.Missing(aid)
 	}
 	return r, nil
 }
@@ -206,7 +207,7 @@ func (a *Alerts) MarkRead(ctx context.Context, actor string, ids []string) (int,
 // SetState opens or closes one of the caller's alerts, done also reads it.
 func (a *Alerts) SetState(ctx context.Context, actor, aid, state string) error {
 	if state != "open" && state != "done" {
-		return invalid("state is open or done")
+		return fault.Invalid("state is open or done")
 	}
 	if _, err := a.one(ctx, actor, aid); err != nil {
 		return err
@@ -240,7 +241,7 @@ func (a *Alerts) DoneAll(ctx context.Context, actor string, ids []string) (int, 
 // Snooze hides one of the caller's alerts for days (0 wakes it up, at most 90) and returns until when.
 func (a *Alerts) Snooze(ctx context.Context, actor, aid string, days int) (string, error) {
 	if days < 0 || days > 90 {
-		return "", invalid("days is 0 to 90")
+		return "", fault.Invalid("days is 0 to 90")
 	}
 	if _, err := a.one(ctx, actor, aid); err != nil {
 		return "", err
@@ -269,14 +270,14 @@ func (a *Alerts) extendable(ctx context.Context, actor, aid string) (store.Row, 
 	}
 	ev, fid := store.Str(al, "event"), store.Str(al, "fact_id")
 	if (ev != "expired" && ev != "expiring" && ev != "ended") || fid == "" {
-		return nil, invalid("only a fact that ended or is about to end can be extended")
+		return nil, fault.Invalid("only a fact that ended or is about to end can be extended")
 	}
 	f, err := a.fact(ctx, fid)
 	if err != nil {
 		return nil, err
 	}
 	if st := store.Str(f, "status"); f == nil || (st != "committed" && st != "superseded") {
-		return nil, invalid("this fact is no longer on record as it was")
+		return nil, fault.Invalid("this fact is no longer on record as it was")
 	}
 	return f, nil
 }
@@ -291,10 +292,10 @@ func (a *Alerts) Extend(ctx context.Context, actor, aid, validTo string) (string
 	fid := store.Str(f, "id")
 	vt, err := bitemporal.NormTime(validTo)
 	if err != nil {
-		return "", "", invalid("%v", err)
+		return "", "", fault.Invalid("%v", err)
 	}
 	if vf := store.Str(f, "valid_from"); vt != "" && (vt <= bitemporal.Today() || (vf != "" && vt <= vf)) {
-		return "", "", invalid("the new end must be a day in the future")
+		return "", "", fault.Invalid("the new end must be a day in the future")
 	}
 	why := "still holds: end removed"
 	if vt != "" {
@@ -326,7 +327,7 @@ func (a *Alerts) GetPrefs(ctx context.Context, actor string) (Preferences, error
 // SetPrefs changes a person's preferences and returns them.
 func (a *Alerts) SetPrefs(ctx context.Context, actor string, in PrefsIn) (Preferences, error) {
 	if in.SoonDays != nil && (*in.SoonDays < 0 || *in.SoonDays > maxSoon) {
-		return Preferences{}, invalid("soon_days is 0 to %d", maxSoon)
+		return Preferences{}, fault.Invalid("soon_days is 0 to %d", maxSoon)
 	}
 	vals := store.Row{"updated_at": store.Now()}
 	for k, v := range map[string]*bool{"reviewed": in.Reviewed, "assigned": in.Assigned, "owned": in.Owned} {

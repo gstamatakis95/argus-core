@@ -18,6 +18,7 @@ import (
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/livedocs/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
@@ -116,11 +117,11 @@ func writerOf(t *pb.Text) string {
 	return who
 }
 
-// row reads the row of a document, or errNotFound.
+// row reads the row of a document, or fault.ErrNotFound.
 func row(ctx context.Context, st *store.Store, id string) (store.Row, error) {
 	r, err := st.Get(ctx, documents, id)
 	if err == nil && r == nil {
-		err = refuse(errNotFound, "there is no live document %s", id)
+		err = fault.NotFound("there is no live document %s", id)
 	}
 	return r, err
 }
@@ -176,7 +177,7 @@ func create(ctx context.Context, st *store.Store, r store.Row) (string, error) {
 		return "", err
 	}
 	if n >= maxDocuments {
-		return "", refuse(ErrInvalid, "a namespace has at most %d live documents", maxDocuments)
+		return "", fault.Invalid("a namespace has at most %d live documents", maxDocuments)
 	}
 	id, err := st.Insert(ctx, documents, r)
 	if err != nil {
@@ -259,7 +260,7 @@ func moment(v string) (string, error) {
 	}
 	at, err := bitemporal.NormTime(v)
 	if err != nil {
-		return "", refuse(ErrInvalid, "%s", err.Error())
+		return "", fault.Invalid("%s", err.Error())
 	}
 	return at, nil
 }
@@ -302,7 +303,7 @@ func past(ctx context.Context, st *store.Store, id, at string) (*pb.Document, er
 		return nil, err
 	}
 	if v == nil {
-		return nil, refuse(errNotFound, "there was no live document %s then", id)
+		return nil, fault.NotFound("there was no live document %s then", id)
 	}
 	r := store.MapCopy(v, "data")
 	r["id"] = id
@@ -443,7 +444,7 @@ func (s *Service) Refresh(ctx context.Context, sc scope.Scope, id, sectionID str
 			return nil, err
 		}
 		if section(d.Text, sectionID).GetOwnWords() != "" {
-			return nil, refuse(ErrInvalid, "a person worded this section. Give it back to argus first")
+			return nil, fault.Invalid("a person worded this section. Give it back to argus first")
 		}
 	}
 	ctx, st, err := s.in(ctx, sc)
@@ -459,7 +460,7 @@ func (s *Service) Refresh(ctx context.Context, sc scope.Scope, id, sectionID str
 // has refuses a section that a document does not have.
 func has(d *pb.Definition, sectionID string) error {
 	if part(d, sectionID) == nil {
-		return refuse(errNotFound, "the document has no section %s", sectionID)
+		return fault.NotFound("the document has no section %s", sectionID)
 	}
 	return nil
 }
@@ -480,7 +481,7 @@ func (s *Service) Edit(ctx context.Context, sc scope.Scope, id, sectionID, words
 	*pb.Document, error) {
 	words = strings.TrimSpace(words)
 	if tooLong(words, maxOwnWords) {
-		return nil, refuse(ErrInvalid, "a section has at most %d characters", maxOwnWords)
+		return nil, fault.Invalid("a section has at most %d characters", maxOwnWords)
 	}
 	ctx, st, err := s.in(ctx, sc)
 	if err != nil {
@@ -679,7 +680,7 @@ func (s *Service) Preview(ctx context.Context, sc scope.Scope, m *pb.PreviewDocu
 	d := m.Definition
 	if d == nil {
 		if m.Id == "" {
-			return nil, refuse(ErrInvalid, "name a document or describe one")
+			return nil, fault.Invalid("name a document or describe one")
 		}
 		saved, err := s.Get(ctx, sc, m.Id, "")
 		if err != nil {
@@ -697,7 +698,7 @@ func (s *Service) Preview(ctx context.Context, sc scope.Scope, m *pb.PreviewDocu
 	}
 	if m.AsOf != "" {
 		if d.AsOf, err = bitemporal.NormTime(m.AsOf); err != nil {
-			return nil, refuse(ErrInvalid, "%s", err.Error())
+			return nil, fault.Invalid("%s", err.Error())
 		}
 	}
 	ctx = store.Live(scope.With(ctx, sc))

@@ -5,7 +5,6 @@ package alerts
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"time"
 
@@ -15,6 +14,8 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/alerts/v1/alertsv1connect"
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
@@ -30,46 +31,13 @@ type Handler struct {
 
 var _ alertsv1connect.AlertsServiceHandler = (*Handler)(nil)
 
-// codeOf maps domain errors to Connect codes.
-func codeOf(err error) error {
-	switch {
-	case err == nil:
-		return nil
-	case errors.Is(err, ErrNotFound):
-		return connect.NewError(connect.CodeNotFound, err)
-	case errors.Is(err, ErrInvalid):
-		return connect.NewError(connect.CodeInvalidArgument, err)
-	case errors.Is(err, ErrForbidden):
-		return connect.NewError(connect.CodePermissionDenied, err)
-	case errors.Is(err, store.ErrReadOnlyView):
-		return connect.NewError(connect.CodeFailedPrecondition, err)
-	}
-	return err
-}
-
-// bind returns the domain for the request's scope, else the call's, else its own.
+// bind returns the domain for the scope of a request.
 func (h *Handler) bind(ctx context.Context, sc *commonv1.Scope) (*Alerts, error) {
-	ctx, err := within(ctx, sc)
+	s, err := rpc.ScopeOf(ctx, sc)
 	if err != nil {
 		return nil, err
 	}
-	s, ok := scope.From(ctx)
-	if !ok {
-		return h.A, nil
-	}
 	return h.A.For(ctx, s)
-}
-
-// within returns the context of a call with the scope its message names, when it names one.
-func within(ctx context.Context, sc *commonv1.Scope) (context.Context, error) {
-	if sc.GetTenant() == "" && sc.GetNamespace() == "" {
-		return ctx, nil
-	}
-	s, err := scope.New(sc.GetTenant(), sc.GetNamespace())
-	if err != nil {
-		return ctx, connect.NewError(connect.CodeInvalidArgument, err)
-	}
-	return scope.With(ctx, s), nil
 }
 
 // MayMove refuses a scan from another moment to a caller who may not change the graph: it can raise alerts for
@@ -78,24 +46,16 @@ func (a *Alerts) MayMove(ctx context.Context) error {
 	s := a.st.Scope()
 	ok, _, err := access.May(ctx, access.ReviewDecide, access.Resource{Tenant: s.Tenant, Namespace: s.Namespace})
 	if err != nil {
-		return connect.NewError(connect.CodeUnavailable, err)
+		return fault.As(fault.ErrUnavailable, err)
 	}
 	if !ok {
-		return forbidden(moveNeeds)
+		return fault.Forbidden(moveNeeds)
 	}
 	return nil
 }
 
 // moveNeeds is the refusal of a scan from another moment.
 const moveNeeds = "Looking for changes as of another moment needs the right to review."
-
-// reply wraps a message, or maps the error.
-func reply[T any](m *T, err error) (*connect.Response[T], error) {
-	if err != nil {
-		return nil, codeOf(err)
-	}
-	return connect.NewResponse(m), nil
-}
 
 // Watch makes or replaces the caller's watch on a target, or changes one by id.
 func (h *Handler) Watch(ctx context.Context, r *connect.Request[alertsv1.PutWatchRequest]) (
@@ -113,9 +73,9 @@ func (h *Handler) Watch(ctx context.Context, r *connect.Request[alertsv1.PutWatc
 			Properties: w.GetProperties(), Kinds: w.GetKinds()})
 	}
 	if err != nil {
-		return nil, codeOf(err)
+		return nil, err
 	}
-	return reply(watchOf(row), nil)
+	return rpc.Reply(watchOf(row), nil)
 }
 
 // patchOf reads the fields of a watch change.
@@ -149,7 +109,7 @@ func (h *Handler) Unwatch(ctx context.Context, r *connect.Request[alertsv1.Unwat
 		return nil, err
 	}
 	err = a.Unwatch(ctx, actor, r.Msg.GetId())
-	return reply(&alertsv1.UnwatchResponse{Removed: r.Msg.GetId()}, err)
+	return rpc.Reply(&alertsv1.UnwatchResponse{Removed: r.Msg.GetId()}, err)
 }
 
 // ListWatches lists the caller's watches, newest first.
@@ -164,7 +124,7 @@ func (h *Handler) ListWatches(ctx context.Context, r *connect.Request[alertsv1.L
 	for _, w := range rows {
 		out.Watches = append(out.Watches, watchOf(w))
 	}
-	return reply(out, err)
+	return rpc.Reply(out, err)
 }
 
 // Watching says who watches a target.
@@ -176,7 +136,7 @@ func (h *Handler) Watching(ctx context.Context, r *connect.Request[alertsv1.Watc
 	}
 	got, err := a.Watching(ctx, actor, r.Msg.GetKind(), r.Msg.GetId())
 	if err != nil {
-		return nil, codeOf(err)
+		return nil, err
 	}
 	out := &alertsv1.WatchingResponse{Others: got.Others, Member: got.Member}
 	if got.Watch != nil {
@@ -186,7 +146,7 @@ func (h *Handler) Watching(ctx context.Context, r *connect.Request[alertsv1.Watc
 		out.Properties = append(out.Properties, &alertsv1.KeyProperty{Id: p.ID, Label: p.Label, Key: p.Key,
 			Facts: int32(p.Facts)})
 	}
-	return reply(out, nil)
+	return rpc.Reply(out, nil)
 }
 
 // ListAlerts looks for changes, then returns a page of the caller's alerts with the counts.
@@ -197,13 +157,13 @@ func (h *Handler) ListAlerts(ctx context.Context, r *connect.Request[alertsv1.Li
 		return nil, err
 	}
 	if _, err := a.Scan(ctx, ScanOptions{IfChanged: true}); err != nil {
-		return nil, codeOf(err)
+		return nil, err
 	}
 	size, off := pageOf(r.Msg.GetPage())
 	got, err := a.List(ctx, actor, ListQuery{Kind: r.Msg.GetKind(), State: r.Msg.GetState(),
 		EntityID: r.Msg.GetEntityId(), Limit: size, Offset: off})
 	if err != nil {
-		return nil, codeOf(err)
+		return nil, err
 	}
 	c := got.Counts
 	out := &alertsv1.ListAlertsResponse{Unread: int32(c.Unread), Watches: int32(got.Watches), Member: got.Member,
@@ -217,7 +177,7 @@ func (h *Handler) ListAlerts(ctx context.Context, r *connect.Request[alertsv1.Li
 	for _, row := range got.Items {
 		out.Alerts = append(out.Alerts, alertOf(row))
 	}
-	return reply(out, nil)
+	return rpc.Reply(out, nil)
 }
 
 // SetState opens, closes, reads or snoozes one of the caller's alerts and returns it.
@@ -239,13 +199,13 @@ func (h *Handler) SetState(ctx context.Context, r *connect.Request[alertsv1.SetS
 		err = a.SetState(ctx, actor, m.GetId(), m.GetState())
 	}
 	if err != nil {
-		return nil, codeOf(err)
+		return nil, err
 	}
 	row, err := a.Get(ctx, actor, m.GetId())
 	if err != nil {
-		return nil, codeOf(err)
+		return nil, err
 	}
-	return reply(alertOf(row), nil)
+	return rpc.Reply(alertOf(row), nil)
 }
 
 // snoozeDays is the days of a snooze: snooze_days, else the days until snooze_until rounded up, else one.
@@ -267,10 +227,11 @@ func snoozeDays(m *alertsv1.SetStateRequest) int {
 // interceptor binds the scope of a message only for calls with one message, so the stream does it for the team.
 func (h *Handler) Stream(ctx context.Context, r *connect.Request[alertsv1.StreamRequest],
 	st *connect.ServerStream[alertsv1.Alert]) error {
-	ctx, err := within(ctx, r.Msg.GetScope())
+	sc, err := rpc.ScopeOf(ctx, r.Msg.GetScope())
 	if err != nil {
 		return err
 	}
+	ctx = scope.With(ctx, sc)
 	a, actor, err := h.caller(ctx, r.Msg.GetScope(), r.Msg.GetMemberId())
 	if err != nil {
 		return err
@@ -279,11 +240,11 @@ func (h *Handler) Stream(ctx context.Context, r *connect.Request[alertsv1.Stream
 	sent := map[string]bool{}
 	for {
 		if _, err := a.Scan(ctx, ScanOptions{IfChanged: true}); err != nil {
-			return codeOf(err)
+			return err
 		}
 		rows, err := a.mine(ctx, actor, expr.Ge("created_at", since))
 		if err != nil {
-			return codeOf(err)
+			return err
 		}
 		for _, row := range slices.Backward(rows) {
 			if id := store.Str(row, "id"); !sent[id] {
@@ -314,7 +275,7 @@ func (h *Handler) Scan(ctx context.Context, r *connect.Request[alertsv1.ScanRequ
 		err = a.MayMove(ctx)
 	}
 	if err != nil {
-		return nil, codeOf(err)
+		return nil, err
 	}
 	got, err := a.Scan(ctx, o)
 	out := &alertsv1.ScanResponse{Events: int32(got.Events), Alerts: int32(got.Alerts), Skipped: got.Skipped,
@@ -322,7 +283,7 @@ func (h *Handler) Scan(ctx context.Context, r *connect.Request[alertsv1.ScanRequ
 	for k, v := range got.ByKind {
 		out.ByKind[k] = int32(v)
 	}
-	return reply(out, err)
+	return rpc.Reply(out, err)
 }
 
 // Count looks for changes, then returns the caller's open and unread counts and the newest unread.
@@ -333,7 +294,7 @@ func (h *Handler) Count(ctx context.Context, r *connect.Request[alertsv1.CountRe
 		return nil, err
 	}
 	if _, err := a.Scan(ctx, ScanOptions{IfChanged: true}); err != nil {
-		return nil, codeOf(err)
+		return nil, err
 	}
 	open, unread, latest, err := a.Count(ctx, actor)
 	out := &alertsv1.CountResponse{Open: int32(open), Unread: int32(unread)}
@@ -341,7 +302,7 @@ func (h *Handler) Count(ctx context.Context, r *connect.Request[alertsv1.CountRe
 		out.Latest = append(out.Latest, &alertsv1.Alert{Id: store.Str(row, "id"), Kind: store.Str(row, "kind"),
 			Title: store.Str(row, "title"), At: tsOf(store.Str(row, "created_at"))})
 	}
-	return reply(out, err)
+	return rpc.Reply(out, err)
 }
 
 // MarkRead reads the caller's alerts.
@@ -352,7 +313,7 @@ func (h *Handler) MarkRead(ctx context.Context, r *connect.Request[alertsv1.Mark
 		return nil, err
 	}
 	n, err := a.MarkRead(ctx, actor, r.Msg.GetIds())
-	return reply(&alertsv1.MarkReadResponse{Read: int32(n)}, err)
+	return rpc.Reply(&alertsv1.MarkReadResponse{Read: int32(n)}, err)
 }
 
 // DoneAll closes the caller's open alerts.
@@ -363,7 +324,7 @@ func (h *Handler) DoneAll(ctx context.Context, r *connect.Request[alertsv1.DoneA
 		return nil, err
 	}
 	n, err := a.DoneAll(ctx, actor, r.Msg.GetIds())
-	return reply(&alertsv1.DoneAllResponse{Done: int32(n)}, err)
+	return rpc.Reply(&alertsv1.DoneAllResponse{Done: int32(n)}, err)
 }
 
 // Extend keeps a fact that ended or is about to.
@@ -374,7 +335,7 @@ func (h *Handler) Extend(ctx context.Context, r *connect.Request[alertsv1.Extend
 		return nil, err
 	}
 	fid, vt, err := a.Extend(ctx, actor, r.Msg.GetId(), r.Msg.GetValidTo())
-	return reply(&alertsv1.ExtendResponse{FactId: fid, ValidTo: vt}, err)
+	return rpc.Reply(&alertsv1.ExtendResponse{FactId: fid, ValidTo: vt}, err)
 }
 
 // GetPrefs returns the caller's preferences.
@@ -385,7 +346,7 @@ func (h *Handler) GetPrefs(ctx context.Context, r *connect.Request[alertsv1.GetP
 		return nil, err
 	}
 	p, err := a.GetPrefs(ctx, actor)
-	return reply(prefsOf(p), err)
+	return rpc.Reply(prefsOf(p), err)
 }
 
 // PutPrefs changes the caller's preferences.
@@ -402,5 +363,5 @@ func (h *Handler) PutPrefs(ctx context.Context, r *connect.Request[alertsv1.PutP
 		in.SoonDays = &d
 	}
 	p, err := a.SetPrefs(ctx, actor, in)
-	return reply(prefsOf(p), err)
+	return rpc.Reply(prefsOf(p), err)
 }

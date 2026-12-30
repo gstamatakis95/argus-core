@@ -5,13 +5,12 @@ package extraction
 import (
 	"context"
 	"errors"
+
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 )
 
-// ErrNotFound is returned for a document or run that does not exist.
-var ErrNotFound = errors.New("not found")
-
 // ErrNoOntology is returned when population runs before any class was accepted.
-var ErrNoOntology = errors.New("no accepted ontology version yet: accept a discovery change set first (cold start)")
+var ErrNoOntology = fault.Conflict("no accepted ontology version yet: accept a discovery change set first (cold start)")
 
 // errCancelled ends the work of a run that somebody cancelled.
 var errCancelled = errors.New("the run was cancelled")

@@ -20,6 +20,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/algo"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
@@ -708,10 +709,10 @@ func (s *Summaries) Write(ctx context.Context, eid, text, reviewer string) (stor
 		return nil, err
 	}
 	if e == nil {
-		return nil, notFound(eid)
+		return nil, fault.Missing(eid)
 	}
 	if strings.TrimSpace(text) == "" {
-		return nil, invalid("the summary text is empty")
+		return nil, fault.Invalid("the summary text is empty")
 	}
 	c, err := s.context(ctx)
 	if err != nil {
@@ -753,7 +754,7 @@ func (s *Summaries) Release(ctx context.Context, eid, reviewer string) (store.Ro
 		return nil, err
 	}
 	if e == nil {
-		return nil, notFound(eid)
+		return nil, fault.Missing(eid)
 	}
 	if err := onlyPerson(ctx); err != nil {
 		return nil, err

@@ -5,13 +5,13 @@ package records
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/record"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
@@ -129,9 +129,8 @@ func (s *Service) ready(ctx context.Context, st *store.Store, k *kind, ks []*kin
 		}
 	}
 	spec, err := s.Graph.Words(ctx, Spec{Name: k.name, Class: k.class, Rules: k.rules, Author: k.author})
-	var no *refused
-	if errors.As(err, &no) {
-		k.note = no.msg
+	if fault.KindOf(err) != nil {
+		k.note = err.Error()
 		return false, k.keep(ctx, st, was)
 	}
 	if err != nil {

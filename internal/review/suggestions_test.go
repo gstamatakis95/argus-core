@@ -12,6 +12,7 @@ import (
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/tool"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
@@ -26,7 +27,7 @@ func (m memSources) Source(_ context.Context, id string) (Source, error) {
 	body, ok := m[id]
 	switch {
 	case !ok:
-		return Source{}, notFound(id)
+		return Source{}, fault.Missing(id)
 	case body == "":
 		return Source{}, ErrNoText
 	}
@@ -138,7 +139,7 @@ func (e *env) settled(id, args string, f store.Row) {
 	if out := e.call("suggest_fact", args); out["status"] != "already_known" || out["fact_id"] != f["id"] {
 		t.Errorf("again: %v", out)
 	}
-	if _, _, err := e.r.DecideSuggestion(e.ctx, id, "reject", "", "Dana"); !errors.Is(err, ErrInvalid) {
+	if _, _, err := e.r.DecideSuggestion(e.ctx, id, "reject", "", "Dana"); !errors.Is(err, fault.ErrInvalid) {
 		t.Errorf("a decided suggestion was decided again: %v", err)
 	}
 }
@@ -159,7 +160,7 @@ func TestASuggestionFollowsTheOntology(t *testing.T) {
 	}
 	must(e.r.HumanOps(e.ctx, []registry.Op{{"op": "deprecate", "target": "p_runs"}}, "Ada", ""))
 	_, _, err := e.r.DecideSuggestion(e.ctx, second, "accept", "", "Dana")
-	if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "runs") {
+	if !errors.Is(err, fault.ErrInvalid) || !strings.Contains(err.Error(), "runs") {
 		t.Errorf("onto a retired property: %v", err)
 	}
 }

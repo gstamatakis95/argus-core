@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 )
@@ -32,14 +33,14 @@ func (k *Knowledge) EditFact(ctx context.Context, id string, e FactEdit, reviewe
 		return "", err
 	}
 	if a == nil {
-		return "", notFound(id)
+		return "", fault.Missing(id)
 	}
 	if err := Yields(ctx, a); err != nil {
 		return "", err
 	}
 	switch store.Str(a, "status") {
 	case "rejected", "retracted", "superseded", "merged":
-		return "", invalid("this fact is %s and can no longer be edited", store.Str(a, "status"))
+		return "", fault.Invalid("this fact is %s and can no longer be edited", store.Str(a, "status"))
 	}
 	o, err := k.onto(ctx)
 	if err != nil {
@@ -52,7 +53,7 @@ func (k *Knowledge) EditFact(ctx context.Context, id string, e FactEdit, reviewe
 	if e.ObjectID != "" {
 		got, err := k.Entity(ctx, e.ObjectID)
 		if err != nil || got == nil {
-			return "", firstErr(err, notFound(e.ObjectID))
+			return "", firstErr(err, fault.Missing(e.ObjectID))
 		}
 		e.ObjectID = store.Str(got, "id")
 	}
@@ -84,7 +85,7 @@ func checkEdit(o Ontology, a store.Row, e FactEdit) (Property, error) {
 	}
 	switch {
 	case p.Kind == "object" && e.ObjectID == "" && store.Str(a, "object_id") == "":
-		return p, invalid("choose the entity this fact points to")
+		return p, fault.Invalid("choose the entity this fact points to")
 	case p.Kind == "data" && e.HasValue:
 		return p, CheckValue(e.Value)
 	case p.Kind == "data" && e.PropertyID != "":
@@ -334,7 +335,7 @@ func (k *Knowledge) Retype(ctx context.Context, id, classID, reviewer string) (s
 		return nil, err
 	}
 	if e == nil {
-		return nil, notFound(id)
+		return nil, fault.Missing(id)
 	}
 	if err := CheckClass(o, classID); err != nil {
 		return nil, err

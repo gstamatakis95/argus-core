@@ -14,6 +14,7 @@ import (
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/clusters/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/clusters/grouping"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/form"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
@@ -278,7 +279,7 @@ func (x *sight) find(id string) (pb.Kind, int, error) {
 	}
 	at, ok := x.c.doc(doc)
 	if doc == id || !ok {
-		return 0, 0, refuse(errNotFound, "there is no cluster %s. Clusters change with the documents, so look again",
+		return 0, 0, fault.NotFound("there is no cluster %s. Clusters change with the documents, so look again",
 			id)
 	}
 	return kind, x.holding(kind, at), nil
@@ -385,7 +386,7 @@ func (s *Service) One(ctx context.Context, sc scope.Scope, m *pb.GetClusterReque
 		limit = fewListed
 	}
 	if limit < 0 || limit > mostListed || m.Offset < 0 {
-		return nil, refuse(ErrInvalid, "limit must be from 1 to %d, and offset not negative", mostListed)
+		return nil, fault.Invalid("limit must be from 1 to %d, and offset not negative", mostListed)
 	}
 	var out *pb.Cluster
 	err := s.see(ctx, sc, m.View, func(ctx context.Context, x *sight) error {

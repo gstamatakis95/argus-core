@@ -14,6 +14,7 @@ import (
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/taxonomies/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
@@ -192,7 +193,7 @@ func (w *worker) offer(ctx context.Context, x idea) (bool, error) {
 
 // unfit drops an error that says that a change does not fit.
 func unfit(err error) error {
-	if errors.Is(err, errNotFound) || errors.Is(err, ErrInvalid) {
+	if errors.Is(err, fault.ErrNotFound) || errors.Is(err, fault.ErrInvalid) {
 		return nil
 	}
 	return err
@@ -286,10 +287,10 @@ func (s *Service) Decide(ctx context.Context, sc scope.Scope, id string, accept 
 		return "", err
 	}
 	if r == nil {
-		return "", refuse(errNotFound, "There is no suggestion %s", id)
+		return "", fault.NotFound("There is no suggestion %s", id)
 	}
 	if store.Str(r, "status") != open {
-		return "", refuse(ErrInvalid, "This suggestion was decided already, by %s", store.Str(r, "decided_by"))
+		return "", fault.Invalid("This suggestion was decided already, by %s", store.Str(r, "decided_by"))
 	}
 	status, change := rejected, ""
 	if accept {

@@ -13,6 +13,7 @@ import (
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/clusters/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/docs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/record"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
 )
@@ -46,7 +47,7 @@ func (ByField) Tree(_ context.Context, of string) (*Tree, error) {
 			return &Tree{Name: name}, nil
 		}
 	}
-	return nil, refuse(errNotFound, "there is no field %q. ListClusterSources names the fields", of)
+	return nil, fault.NotFound("there is no field %q. ListClusterSources names the fields", of)
 }
 
 // Changed reads the values of the documents that changed. A document store without a change feed is read again as a

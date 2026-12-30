@@ -17,6 +17,7 @@ import (
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/tool"
@@ -90,11 +91,7 @@ func (a *Asker) Call(ctx context.Context, name string, raw []byte, models *commo
 	if !ok {
 		return nil, tool.Unknown(name)
 	}
-	out, err := fn(ctx, in, models)
-	if errors.Is(err, ErrInvalid) || errors.Is(err, search.ErrInvalid) || errors.Is(err, knowledge.ErrNotFound) {
-		return map[string]any{"error": strings.TrimPrefix(Message(err), search.ErrInvalid.Error()+": ")}, nil
-	}
-	return out, err
+	return tool.Answer(fn(ctx, in, models))
 }
 
 // toolFn runs one tool.
@@ -213,7 +210,7 @@ func (a *Asker) searchFacts(ctx context.Context, in args, models *commonv1.Model
 func at(ctx context.Context, in args) (context.Context, error) {
 	p, err := bitemporal.PointOf(in.str("valid_at"), in.str("tx_at"))
 	if err != nil {
-		return nil, invalid("%s", err.Error())
+		return nil, fault.Invalid("%s", err.Error())
 	}
 	return store.WithView(ctx, p), nil
 }
@@ -356,7 +353,7 @@ func (a *Asker) entityTimeline(ctx context.Context, in args, _ *commonv1.Models)
 	}
 	tx, err := bitemporal.NormTime(in.str("tx_at"))
 	if err != nil {
-		return nil, invalid("%s", err.Error())
+		return nil, fault.Invalid("%s", err.Error())
 	}
 	id := in.str("entity_id")
 	r := &run{a: a, ctx: ctx, tx: tx}
@@ -391,7 +388,7 @@ func (a *Asker) whatChanged(ctx context.Context, in args, _ *commonv1.Models) (a
 	from, err1 := bitemporal.NormTime(in.str("tx_from"))
 	to, err2 := bitemporal.NormTime(in.str("tx_to"))
 	if err := errors.Join(err1, err2); err != nil {
-		return nil, invalid("%s", err.Error())
+		return nil, fault.Invalid("%s", err.Error())
 	}
 	kind := "assertions"
 	if v, ok := in["kind"]; ok {
@@ -420,7 +417,7 @@ func (a *Asker) factsInRange(ctx context.Context, in args, _ *commonv1.Models) (
 		*f.p, errs = v, append(errs, err)
 	}
 	if err := errors.Join(errs...); err != nil {
-		return nil, invalid("%s", err.Error())
+		return nil, fault.Invalid("%s", err.Error())
 	}
 	vs, err := a.B.K.Store().Range(ctx, w)
 	if err != nil {

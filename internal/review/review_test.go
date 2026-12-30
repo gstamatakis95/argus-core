@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
@@ -43,7 +44,7 @@ func TestTagsFollowWhatPeopleDo(t *testing.T) {
 	_, err := e.r.Tag(e.ctx, "fact", facts[2], "MAYBE", "Tom")
 	failIf(t, err == nil, "an unknown tag is refused")
 	_, err = e.r.Tag(e.ctx, "widget", facts[2], "ACCEPTED", "Tom")
-	failIf(t, !errors.Is(err, ErrInvalid), "an unknown kind is refused: %v", err)
+	failIf(t, !errors.Is(err, fault.ErrInvalid), "an unknown kind is refused: %v", err)
 }
 
 // TestBulkTagsFailOneByOne tags many targets. An unknown id fails alone.
@@ -67,7 +68,7 @@ func TestARejectedItemBlocksTheFactAndHumanEditsHold(t *testing.T) {
 	e.decide(rej, "reject", "Tom", "wrong plan", EditIn{})
 	failIf(t, store.Str(e.row(facts[0]), "status") != "rejected", "the rejected fact is blocked")
 	_, _, err := e.r.DecideItem(e.ctx, rej, "accept", "Tom", "", EditIn{})
-	failIf(t, !errors.Is(err, ErrInvalid) || !strings.HasSuffix(err.Error(), "item is already rejected"),
+	failIf(t, !errors.Is(err, fault.ErrInvalid) || !strings.HasSuffix(err.Error(), "item is already rejected"),
 		"a decided item stays decided: %v", err)
 	e.decide(ed, "edit", "Tom", "", EditIn{Fact: knowledge.FactEdit{Value: "125", HasValue: true}})
 	edited := must(e.k.Store().Rows(e.ctx, knowledge.Assertions, store.Query{Where: expr.And(
@@ -99,7 +100,7 @@ func TestAnEditThatClashesWithAPlanWaits(t *testing.T) {
 	}
 	clash, free := add("patron"), add("harbour")
 	_, _, err := e.r.DecideItem(e.ctx, clash, "accept", "Tom", "", EditIn{})
-	failIf(t, !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "planned for 2099-01-01"),
+	failIf(t, !errors.Is(err, fault.ErrInvalid) || !strings.Contains(err.Error(), "planned for 2099-01-01"),
 		"accept: %v", err)
 	it := must(e.r.Item(e.ctx, clash))
 	failIf(t, store.Str(it, "status") != "open", "the item stays open: %v", it)

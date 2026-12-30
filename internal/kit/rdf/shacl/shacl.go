@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rdf"
 )
 
@@ -26,7 +27,7 @@ const (
 var errShapes = errors.New("shapes")
 
 // ErrTooMuch marks a validation that was stopped because it needs too many checks.
-var ErrTooMuch = errors.New("the validation needs too many checks, use fewer targets or simpler shapes")
+var ErrTooMuch = fault.TooLarge("the validation needs too many checks, use fewer targets or simpler shapes")
 
 // maxChecks bounds the constraint checks of one validation.
 const maxChecks = 5_000_000

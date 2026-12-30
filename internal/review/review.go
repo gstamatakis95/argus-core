@@ -11,13 +11,13 @@ package review
 import (
 	"context"
 	"errors"
-	"fmt"
 	"sync"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/factview"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
@@ -29,27 +29,8 @@ import (
 // TagNames are the review tags, in order.
 var TagNames = []string{"UNREVIEWED", "REVIEWED", "ACCEPTED", "REJECTED"}
 
-// ErrNotFound is returned for an item, target or member that does not exist.
-var ErrNotFound = errors.New("not found")
-
-// ErrInvalid is returned for a request that cannot be carried out as asked.
-var ErrInvalid = errors.New("invalid")
-
 // ErrNoText is returned for a source document whose text cannot be read.
 var ErrNoText = errors.New("the text of this document cannot be read")
-
-// ErrForbidden is returned when the caller may not take the action.
-var ErrForbidden = errors.New("forbidden")
-
-// notFound wraps ErrNotFound with the id that was looked for.
-func notFound(id string) error {
-	return fmt.Errorf("%w: %s", ErrNotFound, id)
-}
-
-// invalid wraps ErrInvalid with a message.
-func invalid(format string, a ...any) error {
-	return fmt.Errorf("%w: %s", ErrInvalid, fmt.Sprintf(format, a...))
-}
 
 // Graph is what review needs of the knowledge domain. Every call works in the scope the context carries.
 type Graph interface {
@@ -92,7 +73,7 @@ type Source struct {
 	About    string // its title, its speakers and what else is known about it
 }
 
-// Sources reads source documents, to check the quote an agent gives. An unknown id gives ErrNotFound, and
+// Sources reads source documents, to check the quote an agent gives. An unknown id gives fault.ErrNotFound, and
 // ErrNoText says that the document is known but its text cannot be read now.
 type Sources interface {
 	Source(ctx context.Context, id string) (Source, error)
@@ -224,7 +205,7 @@ func (r *Review) update(ctx context.Context, t *store.Table, where expr.Expr, va
 // onlyPerson refuses a decision by an agent.
 func onlyPerson(ctx context.Context) error {
 	if access.ByAgent(ctx) {
-		return invalid("%s", access.OnlyPerson)
+		return fault.Invalid("%s", access.OnlyPerson)
 	}
 	return nil
 }

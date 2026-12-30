@@ -13,6 +13,7 @@ import (
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/records/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/record"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
@@ -140,7 +141,7 @@ func (s *Service) changed(ctx context.Context, st *store.Store, m *pb.Kind, by *
 		return nil, err
 	}
 	if r == nil {
-		return nil, refuse(errNotFound, "there is no kind %q", m.GetId())
+		return nil, fault.NotFound("there is no kind %q", m.GetId())
 	}
 	k := kindIn(r)
 	before, err := s.messages(ctx, st, []*kind{k})
@@ -222,7 +223,7 @@ func (k *kind) joined(ctx context.Context, st *store.Store, rules []Rule, ks []*
 		}
 		to := kindOfID(ks, r.Of)
 		if to == nil {
-			return refuse(ErrInvalid, "%s leads to records of the kind %q, which is not there", r.Field, r.Of)
+			return fault.Invalid("%s leads to records of the kind %q, which is not there", r.Field, r.Of)
 		}
 		r.Name = to.name
 		if r.By == "" {
@@ -233,7 +234,7 @@ func (k *kind) joined(ctx context.Context, st *store.Store, rules []Rule, ks []*
 			r.By = by
 		}
 		if to.id == k.id && r.By == r.Field {
-			return refuse(ErrInvalid, "%s cannot lead to itself", r.Field)
+			return fault.Invalid("%s cannot lead to itself", r.Field)
 		}
 	}
 	return nil
@@ -265,7 +266,7 @@ func (k *kind) match(ctx context.Context, st *store.Store, field string, to *kin
 		}
 	}
 	if best == "" {
-		return "", refuse(ErrInvalid, "no field of %s has the values of %s, so it leads to none of them", to.name,
+		return "", fault.Invalid("no field of %s has the values of %s, so it leads to none of them", to.name,
 			field)
 	}
 	return best, nil
@@ -321,7 +322,7 @@ func (k *kind) ranged(ctx context.Context, st *store.Store) error {
 func named(what, name string) (string, error) {
 	name = strings.Join(strings.Fields(name), " ")
 	if name == "" || len([]rune(name)) > mostLetters {
-		return "", refuse(ErrInvalid, "%s needs a name of at most %d characters", what, mostLetters)
+		return "", fault.Invalid("%s needs a name of at most %d characters", what, mostLetters)
 	}
 	return name, nil
 }
@@ -330,7 +331,7 @@ func named(what, name string) (string, error) {
 // set it.
 func rulesOf(ms []*pb.Rule, was []Rule, shown []*pb.Rule) ([]Rule, error) {
 	if len(ms) > mostRules {
-		return nil, refuse(ErrInvalid, "a kind has at most %d rules", mostRules)
+		return nil, fault.Invalid("a kind has at most %d rules", mostRules)
 	}
 	out := make([]Rule, 0, len(ms))
 	thingAt := map[string]bool{}
@@ -343,9 +344,9 @@ func rulesOf(ms []*pb.Rule, was []Rule, shown []*pb.Rule) ([]Rule, error) {
 		case err != nil:
 			return nil, err
 		case r.Field == "" || taken(out, r.Field):
-			return nil, refuse(ErrInvalid, "every rule names a field of its own")
+			return nil, fault.Invalid("every rule names a field of its own")
 		case r.About != "" && !thingAt[r.About]:
-			return nil, refuse(ErrInvalid, "%s is about %s, which names no thing", r.Field, r.About)
+			return nil, fault.Invalid("%s is about %s, which names no thing", r.Field, r.About)
 		}
 		out = append(out, r.kept(was, shown))
 	}
@@ -377,7 +378,7 @@ func ruleOf(m *pb.Rule) (Rule, error) {
 			return r, nil
 		}
 	default:
-		return r, refuse(ErrInvalid, "say whether %s names a thing or is a fact, or leave its rule out", r.Field)
+		return r, fault.Invalid("say whether %s names a thing or is a fact, or leave its rule out", r.Field)
 	}
 	var err error
 	r.Name, err = named("the field "+r.Field, m.Name)
@@ -391,10 +392,10 @@ func (s *Service) found(ctx context.Context, st *store.Store, like string) (*kin
 		return nil, err
 	}
 	if r == nil {
-		return nil, refuse(errNotFound, "there is no record %s", like)
+		return nil, fault.NotFound("there is no record %s", like)
 	}
 	if store.Str(r, "kind_id") != "" {
-		return nil, refuse(ErrInvalid, "this record is of a kind already")
+		return nil, fault.Invalid("this record is of a kind already")
 	}
 	k := &kind{active: true}
 	k.profile.add(store.Map(r, "fields"))

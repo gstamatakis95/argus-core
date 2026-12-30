@@ -5,14 +5,15 @@ package settings
 
 import (
 	"context"
-	"fmt"
 	"slices"
 	"strings"
 
 	"connectrpc.com/connect"
 
 	settingsv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/settings/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/guidance"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 )
@@ -20,7 +21,7 @@ import (
 // GetGuidance shows every part that people can guide in the scope.
 func (s *Service) GetGuidance(ctx context.Context, req *connect.Request[settingsv1.GetGuidanceRequest]) (
 	*connect.Response[settingsv1.GetGuidanceResponse], error) {
-	sc, err := scopeFor(ctx, req.Msg.GetScope())
+	sc, err := rpc.ScopeOf(ctx, req.Msg.GetScope())
 	if err != nil {
 		return nil, err
 	}
@@ -58,7 +59,7 @@ func partCalled(name string) (guidance.Part, error) {
 		}
 		names[i] = p.Name
 	}
-	return guidance.Part{}, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("part must be one of %v", names))
+	return guidance.Part{}, fault.Invalid("part must be one of %v", names)
 }
 
 // guideFor checks a guide for a part and returns it the way it is saved. One with no text that replaces nothing is
@@ -71,7 +72,7 @@ func guideFor(part guidance.Part, g *settingsv1.Guide) (*settingsv1.Guide, error
 	guide, said := &settingsv1.Guide{Text: &text, Replace: new(g.GetReplace())}, &settingsv1.Guidance{}
 	part.Put(said, guide)
 	if err := kset.Validate(&settingsv1.Settings{Guidance: said}); err != nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+		return nil, fault.As(fault.ErrInvalid, err)
 	}
 	return guide, nil
 }
@@ -89,7 +90,7 @@ func putting(part guidance.Part, guide *settingsv1.Guide) func(*settingsv1.Setti
 // SetGuidance saves what the namespace says about one part, and answers with all of them.
 func (s *Service) SetGuidance(ctx context.Context, req *connect.Request[settingsv1.SetGuidanceRequest]) (
 	*connect.Response[settingsv1.GetGuidanceResponse], error) {
-	sc, err := scopeFor(ctx, req.Msg.GetScope())
+	sc, err := rpc.ScopeOf(ctx, req.Msg.GetScope())
 	if err != nil {
 		return nil, err
 	}
@@ -101,7 +102,7 @@ func (s *Service) SetGuidance(ctx context.Context, req *connect.Request[settings
 	if err != nil {
 		return nil, err
 	}
-	if _, err := s.Store.Change(ctx, sc, authorOf(ctx, req.Msg.GetAuthor()), putting(part, guide)); err != nil {
+	if _, err := s.Store.Change(ctx, sc, rpc.By(ctx, req.Msg.GetAuthor()), putting(part, guide)); err != nil {
 		return nil, err
 	}
 	s.Resolver.Forget(sc)
@@ -112,7 +113,7 @@ func (s *Service) SetGuidance(ctx context.Context, req *connect.Request[settings
 // request holds one.
 func (s *Service) PreviewGuidance(ctx context.Context, req *connect.Request[settingsv1.PreviewGuidanceRequest]) (
 	*connect.Response[settingsv1.PreviewGuidanceResponse], error) {
-	sc, err := scopeFor(ctx, req.Msg.GetScope())
+	sc, err := rpc.ScopeOf(ctx, req.Msg.GetScope())
 	if err != nil {
 		return nil, err
 	}

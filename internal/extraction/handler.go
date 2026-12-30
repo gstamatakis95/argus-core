@@ -15,6 +15,8 @@ import (
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	extractionv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/extraction/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
@@ -62,7 +64,7 @@ func reply(r store.Row, err error) (*connect.Response[extractionv1.Run], error) 
 		return nil, err
 	}
 	if r == nil {
-		return nil, connect.NewError(connect.CodeNotFound, ErrNotFound)
+		return nil, fault.ErrNotFound
 	}
 	return connect.NewResponse(runOf(r)), nil
 }
@@ -135,7 +137,7 @@ func (s *Service) CancelRun(ctx context.Context, r *connect.Request[extractionv1
 		return reply(row, err)
 	}
 	if st := store.Str(row, "status"); st == "done" || st == "failed" || st == "cancelled" {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("run already "+st))
+		return nil, fault.Conflict("%s", "run already "+st)
 	}
 	n, err := b.st.Update(ctx, Runs, expr.And(expr.Eq("id", r.Msg.GetId()), expr.In("status", "queued", "running")), "",
 		store.Row{"status": "cancelled", "finished_at": store.Now()})
@@ -143,7 +145,7 @@ func (s *Service) CancelRun(ctx context.Context, r *connect.Request[extractionv1
 		return nil, err
 	}
 	if n == 0 {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("run already finished"))
+		return nil, fault.Conflict("run already finished")
 	}
 	return reply(b.st.Get(ctx, Runs, r.Msg.GetId()))
 }
@@ -156,7 +158,7 @@ func (s *Service) WatchRun(ctx context.Context, r *connect.Request[extractionv1.
 		return err
 	}
 	if row == nil {
-		return connect.NewError(connect.CodeNotFound, ErrNotFound)
+		return fault.ErrNotFound
 	}
 	run := runOf(row)
 	return stream.Send(&extractionv1.RunEvent{Stage: "commit", Done: run.GetDocuments(), Total: run.GetDocuments(),
@@ -171,7 +173,7 @@ func (s *Service) Preview(ctx context.Context, r *connect.Request[extractionv1.P
 	if err != nil {
 		return nil, err
 	}
-	if sp, err := scopeOf(ctx, m.GetScope()); err == nil {
+	if sp, err := rpc.ScopeOf(ctx, m.GetScope()); err == nil {
 		ctx = scope.With(ctx, sp)
 	}
 	docs, id := b.docs, m.GetDocumentId()
@@ -182,7 +184,7 @@ func (s *Service) Preview(ctx context.Context, r *connect.Request[extractionv1.P
 			[]Chunk{{ID: "preview-0", DocID: id, End: rlen(m.GetText()), Text: m.GetText(), SourceType: "page"}})
 		docs = mem
 	} else if id == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("document_id or text is required"))
+		return nil, fault.Invalid("document_id or text is required")
 	}
 	o, err := b.reg.Ontology(ctx, "")
 	if err != nil {
@@ -202,8 +204,8 @@ func (s *Service) Preview(ctx context.Context, r *connect.Request[extractionv1.P
 		}
 	}
 	dx, err := ExtractDocument(ctx, docs, be, id, view)
-	if errors.Is(err, ErrNotFound) {
-		return nil, connect.NewError(connect.CodeNotFound, err)
+	if errors.Is(err, fault.ErrNotFound) {
+		return nil, fault.As(fault.ErrNotFound, err)
 	}
 	if err != nil {
 		return nil, err

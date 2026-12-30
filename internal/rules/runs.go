@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/flow"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
@@ -125,7 +126,7 @@ func (r *Rules) Run(ctx context.Context, id string) (Run, []flow.Entry, error) {
 		return Run{}, nil, err
 	}
 	if row == nil {
-		return Run{}, nil, refuse(ErrNotFound, "there is no run %s", id)
+		return Run{}, nil, fault.NotFound("there is no run %s", id)
 	}
 	run, err := runOf(row)
 	if err != nil {
@@ -220,7 +221,7 @@ func (r *Rules) begin(ctx context.Context, m Match) error {
 		return r.enqueue(ctx, id, 1, m.Due)
 	}
 	rule, err := r.row(ctx, m.Rule)
-	if errors.Is(err, ErrNotFound) {
+	if errors.Is(err, fault.ErrNotFound) {
 		return nil
 	}
 	if err != nil {
@@ -252,7 +253,7 @@ func (r *Rules) begin(ctx context.Context, m Match) error {
 // recheck releases what was just held when the rule went live in the meantime.
 func (r *Rules) recheck(ctx context.Context, rule string) error {
 	now, err := r.row(ctx, rule)
-	if errors.Is(err, ErrNotFound) || err == nil && now.State != Live {
+	if errors.Is(err, fault.ErrNotFound) || err == nil && now.State != Live {
 		return nil
 	}
 	if err != nil {
@@ -310,7 +311,7 @@ func (r *Rules) calm(ctx context.Context, rule Rule, m Match) (bool, error) {
 // halt pauses a rule that is live, on the service's own account.
 func (r *Rules) halt(ctx context.Context, id, why string) error {
 	_, err := r.Pause(ctx, itself, id, why)
-	if errors.Is(err, ErrConflict) || errors.Is(err, ErrNotFound) {
+	if errors.Is(err, fault.ErrConflict) || errors.Is(err, fault.ErrNotFound) {
 		return nil
 	}
 	return err
@@ -488,12 +489,12 @@ func (r *Rules) answer(ctx context.Context, run Run, es []flow.Entry, answer str
 	case answer == AnswerAgain && run.repeatable():
 		ok, err = r.after(ctx, run, j.Drop(ctx, run.Step))
 	case answer == AnswerAgain && run.State == RunFailed:
-		return refuse(ErrConflict, "the condition of this run could not be worked out, there is nothing to run again")
+		return fault.Conflict("the condition of this run could not be worked out, there is nothing to run again")
 	default:
-		return refuse(ErrConflict, "a run that is %s cannot be answered with %s", run.State, answer)
+		return fault.Conflict("a run that is %s cannot be answered with %s", run.State, answer)
 	}
 	if err == nil && !ok {
-		return refuse(ErrConflict, "the run went on in the meantime, look at it again")
+		return fault.Conflict("the run went on in the meantime, look at it again")
 	}
 	return err
 }

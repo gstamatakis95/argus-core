@@ -18,6 +18,7 @@ import (
 
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/answertests/v1"
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
@@ -47,12 +48,12 @@ type Reply struct {
 // Answerer answers questions the way a user of the namespace gets them answered.
 type Answerer interface {
 	Answer(ctx context.Context, q Asked) (*Reply, error)
-	// Check refuses options that no question can be asked with. The error is ErrInvalid.
+	// Check refuses options that no question can be asked with. The error is fault.ErrInvalid.
 	Check(o *pb.AskOptions) error
 }
 
 // Querier runs a SPARQL query over the graph of the context's scope and returns its rows as text, sorted. A query that
-// does not parse is ErrInvalid.
+// does not parse is fault.ErrInvalid.
 type Querier interface {
 	Rows(ctx context.Context, query, asOf, knownAt string) ([]string, error)
 }
@@ -98,7 +99,7 @@ type Service struct {
 func (s *Service) home(ctx context.Context, tenant string) (context.Context, *store.Store, error) {
 	sc, err := scope.New(tenant, scope.DefaultNamespace)
 	if err != nil {
-		return ctx, nil, refuse(ErrInvalid, "%s", err.Error())
+		return ctx, nil, fault.Invalid("%s", err.Error())
 	}
 	st, err := s.Home.For(ctx, sc)
 	return store.Live(ctx), st, err
@@ -140,7 +141,7 @@ func (v *sight) may(ctx context.Context, namespace string) (bool, error) {
 func decides(ctx context.Context, tenant, namespace string) error {
 	ok, _, err := access.May(ctx, access.ReviewDecide, access.Resource{Tenant: tenant, Namespace: namespace})
 	if err == nil && !ok {
-		err = refuse(errForbidden, "you may not review in %s, where this run asked its questions", namespace)
+		err = fault.Forbidden("you may not review in %s, where this run asked its questions", namespace)
 	}
 	return err
 }

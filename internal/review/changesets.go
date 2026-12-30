@@ -12,6 +12,7 @@ import (
 	"slices"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
@@ -72,7 +73,7 @@ func (r *Review) DecideChangeset(ctx context.Context, reg *registry.Store, csID 
 	by := map[string]OpDecision{}
 	for _, d := range decisions {
 		if !slices.Contains([]string{"accept", "edit", "reject"}, d.Action) {
-			return nil, invalid("unknown action %s", d.Action)
+			return nil, fault.Invalid("unknown action %s", d.Action)
 		}
 		by[d.OpID] = d
 	}
@@ -128,14 +129,14 @@ func (c *csReview) load(ctx context.Context) error {
 		return err
 	}
 	if cs == nil {
-		return notFound(c.cs)
+		return fault.Missing(c.cs)
 	}
 	switch s := store.Str(cs, "status"); s {
 	case "applied", "partially_reviewed":
 	case "proposed":
-		return invalid("change set is only proposed, apply it first")
+		return fault.Invalid("change set is only proposed, apply it first")
 	default:
-		return invalid("change set is already %s", s)
+		return fault.Invalid("change set is already %s", s)
 	}
 	if c.onto, err = c.reg.Ontology(ctx, ""); err != nil {
 		return err
