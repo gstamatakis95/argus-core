@@ -115,11 +115,6 @@ type Connections interface {
 // model, an agent that looks into something, two reads of the graph, and the tools of connected MCP servers. Each is
 // an rules.Source of its own, so any of them can be left out or replaced.
 
-// named is the full name of a built-in action.
-func named(name string) string {
-	return name + ":1.0.0@default"
-}
-
 // gives says that an action always gives the same type.
 func gives(t *flow.Type) func(map[string]*flow.Type) *flow.Type {
 	return func(map[string]*flow.Type) *flow.Type { return t }
@@ -141,7 +136,7 @@ func text(with map[string]any, name string) string {
 // Log writes a line to the log of the process.
 func Log(l *slog.Logger) Source {
 	return only(Action{Title: "Write a log line", About: "Writes a line to the log of the server.",
-		Tool: flow.Tool{Name: named("log"), Repeatable: true, Output: gives(flow.NullType),
+		Tool: flow.Tool{Name: "log", Repeatable: true, Output: gives(flow.NullType),
 			Input: flow.Record(map[string]*flow.Type{"text": flow.StringType, "data": flow.AnyType})},
 		Do: func(ctx context.Context, r flow.Request) (any, error) {
 			s, _ := scope.From(ctx)
@@ -157,7 +152,7 @@ func Reads(graph func(ctx context.Context) (Facts, error)) Source {
 	return Func(func(_ context.Context, v flow.Vocabulary) ([]Action, error) {
 		facts := Action{Title: "Read the facts of a thing", Reads: true,
 			About: "Gives the facts that hold about a thing now, one field per property.",
-			Tool: flow.Tool{Name: named("graph-facts"), Repeatable: true,
+			Tool: flow.Tool{Name: "graph-facts", Repeatable: true,
 				Input:  flow.Record(map[string]*flow.Type{"entity": flow.StringType}),
 				Output: func(with map[string]*flow.Type) *flow.Type { return factsType(v, with["entity"]) }},
 			Do: func(ctx context.Context, r flow.Request) (any, error) {
@@ -169,7 +164,7 @@ func Reads(graph func(ctx context.Context) (Facts, error)) Source {
 			}}
 		incoming := Action{Title: "List what points to a thing", Reads: true,
 			About: "Lists the things whose facts lead to a thing now, by one property or by any.",
-			Tool: flow.Tool{Name: named("graph-incoming"), Repeatable: true, Output: gives(flow.ThingsType(v)),
+			Tool: flow.Tool{Name: "graph-incoming", Repeatable: true, Output: gives(flow.ThingsType),
 				Input: flow.Record(map[string]*flow.Type{"entity": flow.StringType,
 					"property": propertyType(v).Optional()})},
 			Do: func(ctx context.Context, r flow.Request) (any, error) {
@@ -474,7 +469,7 @@ func modelFault(err error) error {
 // AskModel asks a model one question and gives back a summary, an answer and whether it is unsure.
 func AskModel(m Models) Source {
 	return only(Action{Title: "Ask a model", About: "Asks a model one question about data you give it.",
-		Tool: flow.Tool{Name: named("ask-model"), Repeatable: true, Input: questionType(), Output: gives(verdictType)},
+		Tool: flow.Tool{Name: "ask-model", Repeatable: true, Input: questionType(), Output: gives(verdictType)},
 		Do: func(ctx context.Context, r flow.Request) (any, error) {
 			q, err := m.request(ctx, "ask_model", r.Run, prompts.Text("automations/ask_model"), r.With)
 			if err != nil {
@@ -514,7 +509,7 @@ var maySuggest = []string{"suggest_fact", "report_wrong_answer", "suggestion_sta
 func Investigate(m Models, tools tool.Set) Source {
 	return only(Action{Title: "Let an agent look into it",
 		About: "An agent searches the graph and the documents for the answer. It may leave suggestions for a person.",
-		Tool: flow.Tool{Name: named("investigate"), Repeatable: true, Input: questionType(),
+		Tool: flow.Tool{Name: "investigate", Repeatable: true, Input: questionType(),
 			Output: gives(verdictType)},
 		Do: func(ctx context.Context, r flow.Request) (any, error) {
 			q, err := m.request(ctx, "investigate", r.Run, prompts.Text("automations/investigate"), r.With)
@@ -663,7 +658,7 @@ func Webhook(cs Connections, c *http.Client) Source {
 		}
 		return []Action{{Title: "Call a web hook",
 			About: "Sends data to a connected web hook as a CloudEvent, and gives back what it answers.",
-			Tool: flow.Tool{Name: named("webhook"), Repeatable: true, Output: gives(flow.AnyType),
+			Tool: flow.Tool{Name: "webhook", Repeatable: true, Output: gives(flow.AnyType),
 				Input: flow.Record(map[string]*flow.Type{"to": to, "data": flow.AnyType})},
 			Do: func(ctx context.Context, r flow.Request) (any, error) {
 				return hook(ctx, cs, c, hooks, r)
@@ -718,7 +713,7 @@ func Slack(cs Connections, c *http.Client, url string) Source {
 		}
 		return []Action{{Title: "Post a Slack message",
 			About: "Posts a message to a channel as the connected app.",
-			Tool: flow.Tool{Name: named("slack-post"), Input: flow.Record(map[string]*flow.Type{"channel": channel,
+			Tool: flow.Tool{Name: "slack-post", Input: flow.Record(map[string]*flow.Type{"channel": channel,
 				"text": str, "thread": str.Optional()}),
 				Output: gives(flow.Record(map[string]*flow.Type{"channel": str, "ts": str}))},
 			Do: func(ctx context.Context, r flow.Request) (any, error) {

@@ -543,7 +543,7 @@ func literal(v, rng string) rdf.Term {
 	return rdf.L(v)
 }
 
-// The explicit alignment of evals/align.py between a predicted and a gold artefact. Schema elements are matched
+// The explicit alignment between a predicted and a gold artefact. Schema elements are matched
 // one to one by a maximum-weight assignment over alpha x lexical + (1 - alpha) x Jaccard of their gold-linked
 // extensions (the lexical term alone when both are empty). Relations may match backwards. Predicted entities
 // are linked to gold ones by mention-span overlap, whatever their types.
@@ -1629,7 +1629,7 @@ func (l *LocatedSet) All() []*Located {
 	return l.all()
 }
 
-// The orchestration of harness.py: the end-to-end setting (discover on train, accept everything unreviewed,
+// The orchestration: the end-to-end setting (discover on train, accept everything unreviewed,
 // populate train then the evaluation split, score every tier), the gold-schema setting, and seed stability.
 
 // BackendFactory makes a fresh backend for each run.
@@ -2064,23 +2064,6 @@ func (l setList) lists() []any {
 		out = append(out, M{"classes": basic.SortedKeys(s.classes), "edges": edgeLists(s.edges)})
 	}
 	return out
-}
-
-// DemoOntology is the ontology discovery learns from every document of a gold set (what the demo shows).
-func DemoOntology(ctx context.Context, e *Env, g *Gold, be extraction.Backend) (*registry.Ontology, error) {
-	w, err := e.NewWorld(ctx)
-	if err != nil {
-		return nil, err
-	}
-	docs := g.Docs()
-	loc, err := ingestGold(w, g, docs)
-	if err != nil {
-		return nil, err
-	}
-	if _, err := w.Discover(be, extraction.DefaultParams(), docIDs(loc, docs)); err != nil {
-		return nil, err
-	}
-	return w.Ontology()
 }
 
 // Mentions, entity resolution and entity linking over the evaluated documents (the rest of instance_metrics).

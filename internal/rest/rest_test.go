@@ -16,7 +16,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -90,106 +89,13 @@ func (l client) answered(method string, w *httptest.ResponseRecorder, out proto.
 	return w.Code
 }
 
-// The language-neutral conformance cases (contracts/conformance/<domain>/cases.json), run against the calls on a
-// fresh database: ids become <id:N> by first appearance, timestamps <ts>, JSON compares as maps and every other body
-// byte for byte. With ARGUS_UPDATE_CONTRACTS=1 the answers are recorded instead, review the diff.
+// idRe is an id that the service made.
+var idRe = regexp.MustCompile(`\b[a-z]{3}_[0-9a-f]{16}\b`)
 
-var (
-	idRe   = regexp.MustCompile(`\b[a-z]{3}_[0-9a-f]{16}\b`)
-	tsRe   = regexp.MustCompile(`\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})?`)
-	varRe  = regexp.MustCompile(`\{\{(\w+)\}\}`)
-	dateRe = regexp.MustCompile(`mapping_date: "\d{4}-\d{2}-\d{2}"`)
-)
-
-// step is one recorded exchange.
+// step is one request: a call, such as KnowledgeService/ListFacts, with JSON as its request, or the path of a file.
 type step struct {
-	Name    string            `json:"name"`
-	Call    string            `json:"call,omitempty"` // such as KnowledgeService/ListFacts, with JSON as its request
-	Path    string            `json:"path,omitempty"` // the address of a file, for what is no call
-	JSON    any               `json:"json,omitempty"`
-	Capture map[string]string `json:"capture,omitempty"`
-	Expect  map[string]any    `json:"expect"`
-}
-
-// normaliser numbers generated ids by first appearance.
-type normaliser struct {
-	ids map[string]string
-}
-
-// text normalises one string.
-func (n *normaliser) text(s string) string {
-	s = dateRe.ReplaceAllString(tsRe.ReplaceAllString(s, "<ts>"), `mapping_date: "<date>"`)
-	return idRe.ReplaceAllStringFunc(s, func(id string) string {
-		if v, ok := n.ids[id]; ok {
-			return v
-		}
-		n.ids[id] = fmt.Sprintf("<id:%d>", len(n.ids)+1)
-		return n.ids[id]
-	})
-}
-
-// value normalises a decoded JSON value.
-func (n *normaliser) value(v any) any {
-	switch x := v.(type) {
-	case string:
-		return n.text(x)
-	case []any:
-		out := make([]any, len(x))
-		for i, e := range x {
-			out[i] = n.value(e)
-		}
-		return out
-	case map[string]any:
-		out := map[string]any{}
-		for k, e := range x {
-			out[n.text(k)] = n.value(e)
-		}
-		return out
-	}
-	return v
-}
-
-// fill replaces {{var}} with captured values.
-func fill(v any, vars map[string]any) any {
-	switch x := v.(type) {
-	case string:
-		return varRe.ReplaceAllStringFunc(x, func(m string) string { return fmt.Sprint(vars[m[2:len(m)-2]]) })
-	case []any:
-		out := make([]any, len(x))
-		for i, e := range x {
-			out[i] = fill(e, vars)
-		}
-		return out
-	case map[string]any:
-		out := map[string]any{}
-		for k, e := range x {
-			out[k] = fill(e, vars)
-		}
-		return out
-	}
-	return v
-}
-
-// pick reads a dotted path.
-func pick(v any, path string) any {
-	for p := range strings.SplitSeq(path, ".") {
-		switch x := v.(type) {
-		case map[string]any:
-			v = x[p]
-		case []any:
-			var i int
-			_, _ = fmt.Sscan(p, &i)
-			v = x[i]
-		}
-	}
-	return v
-}
-
-// newServer opens every domain on a fresh database and serves the calls.
-func newServer(t *testing.T) *httptest.Server {
-	t.Helper()
-	_, srv := serve(t)
-	return srv
+	Call, Path string
+	JSON       any
 }
 
 // serve opens the domains on a fresh database, with settings for every namespace, and serves the calls over them.
@@ -227,13 +133,13 @@ func procedure(call string) string {
 }
 
 // send runs one request.
-func send(t *testing.T, base string, s step, vars map[string]any) (int, string, []byte) {
+func send(t *testing.T, base string, s step) (int, string, []byte) {
 	t.Helper()
-	req, _ := http.NewRequest(http.MethodGet, base+fill(s.Path, vars).(string), nil)
+	req, _ := http.NewRequest(http.MethodGet, base+s.Path, nil)
 	if s.Call != "" {
-		b := []byte("{}")
-		if s.JSON != nil {
-			b, _ = json.Marshal(fill(s.JSON, vars))
+		b, _ := json.Marshal(s.JSON)
+		if string(b) == "null" {
+			b = []byte("{}")
 		}
 		req, _ = http.NewRequest(http.MethodPost, base+procedure(s.Call), bytes.NewReader(b))
 		req.Header.Set("Content-Type", "application/json")
@@ -248,178 +154,6 @@ func send(t *testing.T, base string, s step, vars map[string]any) (int, string, 
 	return res.StatusCode, media, raw
 }
 
-// check compares one step's answer with its expectation.
-func check(t *testing.T, s step, n *normaliser, code int, media string, raw []byte) {
-	t.Helper()
-	if want := int(s.Expect["status"].(float64)); code != want {
-		t.Errorf("%s: status %d, want %d: %s", s.Name, code, want, truncate(string(raw)))
-	}
-	if want := s.Expect["media_type"]; media != want {
-		t.Errorf("%s: media type %q, want %q", s.Name, media, want)
-	}
-	if want, ok := s.Expect["text"].(string); ok {
-		got := n.text(string(raw))
-		if got != want {
-			t.Errorf("%s: text differs\n got  %s\n want %s", s.Name, truncate(got), truncate(want))
-		}
-		return
-	}
-	var body any
-	if err := json.Unmarshal(raw, &body); err != nil {
-		t.Errorf("%s: not JSON: %s", s.Name, truncate(string(raw)))
-		return
-	}
-	if got := n.value(body); !reflect.DeepEqual(got, s.Expect["json"]) {
-		gb, _ := json.Marshal(got)
-		wb, _ := json.Marshal(s.Expect["json"])
-		t.Errorf("%s: json differs\n got  %s\n want %s", s.Name, truncate(string(gb)), truncate(string(wb)))
-	}
-}
-
-// truncate shortens a body for a failure message.
-func truncate(s string) string {
-	if len(s) > 1500 {
-		return s[:1500] + "..."
-	}
-	return s
-}
-
-// TestConformance runs every domain's recorded cases against the calls.
-func TestConformance(t *testing.T) {
-	dirs, err := filepath.Glob("../../contracts/conformance/*/cases.json")
-	if err != nil || len(dirs) == 0 {
-		t.Fatalf("no cases: %v", err)
-	}
-	for _, path := range dirs {
-		t.Run(filepath.Base(filepath.Dir(path)), func(t *testing.T) {
-			doc := readCases(t, path)
-			srv := newServer(t)
-			n, vars := &normaliser{ids: map[string]string{}}, map[string]any{}
-			for i, s := range doc.Steps {
-				code, media, body := send(t, srv.URL, s, vars)
-				var decoded any
-				_ = json.Unmarshal(body, &decoded)
-				for name, p := range s.Capture {
-					vars[name] = pick(decoded, p)
-				}
-				if os.Getenv("ARGUS_UPDATE_CONTRACTS") == "1" {
-					doc.Steps[i].Expect = n.answer(code, media, body)
-					continue
-				}
-				check(t, s, n, code, media, body)
-			}
-			if os.Getenv("ARGUS_UPDATE_CONTRACTS") == "1" {
-				doc.write(t, path)
-			}
-		})
-	}
-}
-
-// caseFile is one domain's recorded cases.
-type caseFile struct {
-	Domain string `json:"domain"`
-	About  string `json:"about"`
-	Steps  []step `json:"steps"`
-}
-
-// readCases reads a domain's cases.
-func readCases(t *testing.T, path string) *caseFile {
-	t.Helper()
-	raw, err := os.ReadFile(filepath.Clean(path))
-	if err != nil {
-		t.Fatal(err)
-	}
-	doc := &caseFile{}
-	if err := json.Unmarshal(raw, doc); err != nil {
-		t.Fatal(err)
-	}
-	return doc
-}
-
-// write records the cases.
-func (c *caseFile) write(t *testing.T, path string) {
-	t.Helper()
-	var b bytes.Buffer
-	enc := json.NewEncoder(&b)
-	enc.SetEscapeHTML(false)
-	enc.SetIndent("", " ")
-	if err := enc.Encode(c); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Clean(path), b.Bytes(), 0o600); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// answer is a response as an expectation.
-func (n *normaliser) answer(code int, media string, raw []byte) map[string]any {
-	out := map[string]any{"status": code, "media_type": media}
-	var body any
-	if json.Unmarshal(raw, &body) != nil {
-		out["text"] = n.text(string(raw))
-		return out
-	}
-	out["json"] = n.value(body)
-	return out
-}
-
-// The UI's API contract: every route of contracts/ui-api.openapi.json is served.
-
-// TestTheContractNamesTheRefusals looks for the answers of requests that are too large, not allowed or make no sense.
-func TestTheContractNamesTheRefusals(t *testing.T) {
-	raw, err := os.ReadFile("../../contracts/ui-api.openapi.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var doc struct {
-		Paths map[string]map[string]struct {
-			Body      json.RawMessage            `json:"requestBody"`
-			Responses map[string]json.RawMessage `json:"responses"`
-		} `json:"paths"`
-	}
-	if err := json.Unmarshal(raw, &doc); err != nil {
-		t.Fatal(err)
-	}
-	for path, methods := range doc.Paths {
-		for method, op := range methods {
-			if (op.Body != nil || method == "post") && op.Responses["413"] == nil {
-				t.Errorf("%s %s does not say 413", method, path)
-			}
-		}
-	}
-}
-
-// TestEveryContractRouteIsServed looks each method and path of the contract up in the API's routes.
-func TestEveryContractRouteIsServed(t *testing.T) {
-	raw, err := os.ReadFile("../../contracts/ui-api.openapi.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var doc struct {
-		Paths map[string]map[string]json.RawMessage `json:"paths"`
-	}
-	if err := json.Unmarshal(raw, &doc); err != nil {
-		t.Fatal(err)
-	}
-	g, n := New(&core.Domains{}, Options{}), 0
-	for path, methods := range doc.Paths {
-		for method := range methods {
-			n++
-			target := strings.NewReplacer("{", "", "}", "").Replace(path)
-			req, err := http.NewRequest(strings.ToUpper(method), target, nil)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if _, pattern := g.mux.Handler(req); pattern == "" {
-				t.Errorf("%s %s is not served", strings.ToUpper(method), path)
-			}
-		}
-	}
-	if n == 0 {
-		t.Error("the contract lists no route")
-	}
-}
-
 // Agents can do what people can: every route and every call over a contract is an operation of the catalogue, does the
 // same as one, or is left out for a reason that is written down.
 
@@ -431,7 +165,7 @@ func plain(at string) string {
 	return paramRe.ReplaceAllString(at, "{}")
 }
 
-// servedByCore lists every route of the API and of the contract, and every call of the mounted services.
+// servedByCore lists every route of the API and every call of the mounted services.
 func servedByCore(t *testing.T) map[string]bool {
 	t.Helper()
 	d, err := core.Open(t.Context(), core.Options{URL: dbtest.Database(t)})
@@ -442,21 +176,6 @@ func servedByCore(t *testing.T) map[string]bool {
 	out := map[string]bool{}
 	for p := range New(d, Options{}).served {
 		out[plain(p)] = true
-	}
-	raw, err := os.ReadFile("../../contracts/ui-api.openapi.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var doc struct {
-		Paths map[string]map[string]json.RawMessage `json:"paths"`
-	}
-	if err := json.Unmarshal(raw, &doc); err != nil {
-		t.Fatal(err)
-	}
-	for path, methods := range doc.Paths {
-		for m := range methods {
-			out[plain(strings.ToUpper(m)+" "+path)] = true
-		}
 	}
 	for _, mount := range slices.Concat(d.Mounts(), New(d, Options{}).calls()) {
 		path, _ := mount()
@@ -933,7 +652,7 @@ func TestBodiesAreBounded(t *testing.T) {
 		{"/ui/uploads?name=c.txt", "", cut{strings.NewReader("half a file")}, 400},
 	} {
 		code, says := send(c.path, c.settings, c.body)
-		l.want(code == c.want, "%s %s: %d, want %d: %s", c.path, c.settings, code, c.want, truncate(says))
+		l.want(code == c.want, "%s %s: %d, want %d: %s", c.path, c.settings, code, c.want, says)
 	}
 	_, says := send("/ui/uploads?name=a.txt", one, big(megabyte+1))
 	l.want(strings.Contains(says, "a.txt is larger than 1 MB."), "says %s", says)
@@ -950,7 +669,7 @@ func TestARequestDoesNotRaiseTheLimit(t *testing.T) {
 		r.Header.Set(rpc.SettingsHeader, `{"uploads":{"max_mb":2048}}`)
 		w := httptest.NewRecorder()
 		srv.Config.Handler.ServeHTTP(w, r)
-		l.want(w.Code == c.want, "%s: %d %s", path, w.Code, truncate(w.Body.String()))
+		l.want(w.Code == c.want, "%s: %d %s", path, w.Code, w.Body.String())
 	}
 }
 
@@ -1324,8 +1043,7 @@ func TestWhoMayChooseAModel(t *testing.T) {
 	l.want(got == http.StatusForbidden, "a viewer sets the effort: %d", got)
 }
 
-// The lab API routes that no browser suite covers, over the four calls the first version's tests used (test_api.py,
-// test_search.py, test_bitemporal.py, test_align.py).
+// The lab API routes that no browser suite covers, over the four calls the first version's tests used.
 
 // calls are the transcripts of the first version's tests.
 var calls = map[string]string{
@@ -1349,9 +1067,9 @@ type client struct {
 // do makes a call, checks its status and returns the body.
 func (l client) do(want int, call string, body any) []byte {
 	l.t.Helper()
-	code, _, raw := send(l.t, l.srv.URL, step{Call: call, JSON: body}, nil)
+	code, _, raw := send(l.t, l.srv.URL, step{Call: call, JSON: body})
 	if code != want {
-		l.t.Fatalf("%s %v: status %d, want %d: %s", call, truncate(fmt.Sprint(body)), code, want, truncate(string(raw)))
+		l.t.Fatalf("%s %v: status %d, want %d: %s", call, fmt.Sprint(body), code, want, string(raw))
 	}
 	return raw
 }
@@ -1359,7 +1077,7 @@ func (l client) do(want int, call string, body any) []byte {
 // file reads what is no call.
 func (l client) file(path string) string {
 	l.t.Helper()
-	code, _, raw := send(l.t, l.srv.URL, step{Path: path}, nil)
+	code, _, raw := send(l.t, l.srv.URL, step{Path: path})
 	l.want(code == http.StatusOK, "%s: status %d", path, code)
 	return string(raw)
 }
@@ -1597,7 +1315,7 @@ func wantModels(off bool) *settingsv1.Settings {
 	llm, model := proto.String("llm"), proto.String("model")
 	return &settingsv1.Settings{Llm: &settingsv1.LLM{Off: &off}, Extraction: &settingsv1.Extraction{Backend: llm},
 		Knowledge: &settingsv1.Knowledge{Contradiction: model, Summaries: model},
-		Search:    &settingsv1.Search{Embedder: llm, Reranker: model}, Align: &settingsv1.Align{Embedder: llm},
+		Search:    &settingsv1.Search{Embedder: llm, Reranker: model},
 		Algorithms: map[string]*settingsv1.Algorithm{"taxonomy_build": {Name: model}, "taxonomy_names": {Name: model},
 			"taxonomy_filing": {Name: model}, "taxonomy_upkeep": {Name: model}}}
 }
@@ -2005,7 +1723,7 @@ func TestFactsAddedAtOnce(t *testing.T) {
 		all.Go(func() {
 			fact := map[string]any{"subject_id": id, "property_id": "prp_seats", "value": fmt.Sprint(i),
 				"valid_from": fmt.Sprintf("2026-01-0%d", i+1)}
-			send(t, l.srv.URL, step{Call: "KnowledgeService/AddFact", JSON: fact}, nil)
+			send(t, l.srv.URL, step{Call: "KnowledgeService/AddFact", JSON: fact})
 		})
 	}
 	all.Wait()
@@ -2104,7 +1822,7 @@ func TestDraftsApplyOnce(t *testing.T) {
 	next, all := draft("add class partner"), sync.WaitGroup{}
 	for i := range codes {
 		all.Go(func() {
-			codes[i], _, _ = send(t, l.srv.URL, step{Call: apply, JSON: map[string]any{"id": next}}, nil)
+			codes[i], _, _ = send(t, l.srv.URL, step{Call: apply, JSON: map[string]any{"id": next}})
 		})
 	}
 	all.Wait()
@@ -2237,7 +1955,7 @@ func TestWhatPeopleWriteIsChecked(t *testing.T) {
 		"a long new name": {"KnowledgeService/EditEntity", map[string]any{"id": id, "name": long}},
 		"a zero byte":     {"KnowledgeService/AddEntity", map[string]any{"name": "a\x00b", "class_id": "cls_account"}},
 	} {
-		if code, _, b := send(t, l.srv.URL, step{Call: c.call, JSON: c.body}, nil); code != 400 {
+		if code, _, b := send(t, l.srv.URL, step{Call: c.call, JSON: c.body}); code != 400 {
 			t.Errorf("%s was answered with %d %.200s", name, code, b)
 		}
 	}
@@ -2280,7 +1998,7 @@ func TestTheSameEntityAtOnce(t *testing.T) {
 	for range 4 {
 		all.Go(func() {
 			send(t, l.srv.URL, step{Call: "KnowledgeService/AddEntity", JSON: map[string]any{"name": "Dup Inc",
-				"class_id": "cls_account"}}, nil)
+				"class_id": "cls_account"}})
 		})
 	}
 	all.Wait()

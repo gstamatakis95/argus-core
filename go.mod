@@ -5,7 +5,6 @@ go 1.26.12
 require (
 	connectrpc.com/connect v1.21.1
 	github.com/dlclark/regexp2 v1.12.0
-	github.com/google/jsonschema-go v0.4.3
 	github.com/itchyny/gojq v0.12.19
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/ledongthuc/pdf v0.0.0-20261209143936-5d80f2d4399e
@@ -21,6 +20,7 @@ require (
 )
 
 require (
+	github.com/google/jsonschema-go v0.4.3 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/itchyny/timefmt-go v0.1.8 // indirect
 	github.com/jackc/pgpassfile v1.0.0 // indirect

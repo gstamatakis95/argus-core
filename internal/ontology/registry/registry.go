@@ -1031,9 +1031,6 @@ func propertyMsg(p *PropertyDef, tags map[string]ReviewTag) *registryv1.Property
 // Export formats. The internal model is typed records. OWL 2, SHACL, JSON Schema, LinkML and JSON are views of it.
 // Formats that need the knowledge or alignment domains go through the Extras port.
 
-// ALIGN is the alignment vocabulary's namespace, whose annotation properties every OWL export declares.
-const ALIGN = "https://argus.example/align#"
-
 // DATATYPE is the namespace of the datatypes of our own in an OWL export: money, and an enum without values.
 const DATATYPE = "https://argus.example/datatype#"
 
@@ -1056,8 +1053,7 @@ type Format struct {
 var Formats = map[string]Format{"owl": {"ontology.ttl", "text/turtle"}, "shacl": {"shapes.ttl", "text/turtle"},
 	"jsonschema": {"extraction.schema.json", "application/json"},
 	"linkml":     {"ontology.linkml.yaml", "application/yaml"}, "json": {"ontology.json", "application/json"},
-	"sssom":          {"mappings.sssom.tsv", "text/tab-separated-values"},
-	"jsonld-context": {"context.jsonld", "application/ld+json"}, "instances": {"instances.ttl", "text/turtle"},
+	"instances":        {"instances.ttl", "text/turtle"},
 	"instances-jsonld": {"instances.jsonld", "application/ld+json"}}
 
 // ErrFormat says that an export format does not exist, or what it needs.
@@ -1345,14 +1341,6 @@ func ReviewVocabulary(g *rdf.Graph) {
 	}
 }
 
-// noMappings is what add_mappings writes with no mapping rows: the alignment annotation properties.
-func noMappings(g *rdf.Graph) {
-	g.Bind("align", ALIGN)
-	for _, p := range []string{"confidence", "status", "decidedBy", "decidedAt", "evidence"} {
-		g.Add(rdf.I(ALIGN+p), rdfType, owlAnn)
-	}
-}
-
 // jsonObj is a JSON object that keeps its key order.
 type jsonObj []jsonKV
 
@@ -1532,41 +1520,37 @@ func toLinkML(o *Ontology) (string, error) {
 	return out.String(), enc.Close()
 }
 
-// Extras is what the formats that need other domains' data plug into: the review tags of the review domain, the
-// mappings of the alignment domain and the instance formats of the knowledge domain. Every method may be absent.
+// Extras is what the formats that need other domains' data plug into: the review tags of the review domain and
+// the instances of the knowledge domain.
 type Extras interface {
 	// ReviewTags returns the review rows of classes and properties by id.
 	ReviewTags(ctx context.Context) (map[string]ReviewTag, error)
-	// AddMappings writes the mappings to standard vocabularies into an OWL graph (mappings: accepted, all, none).
-	AddMappings(ctx context.Context, g *rdf.Graph, o *Ontology, mappings string) error
-	// ExportData serialises a format that needs the knowledge or alignment data (sssom, jsonld-context,
-	// instances, instances-jsonld).
-	ExportData(ctx context.Context, o *Ontology, format, mappings string, review bool) (string, error)
+	// Instances writes the entities and facts, as the format instances or instances-jsonld.
+	Instances(ctx context.Context, o *Ontology, format string, review bool) (string, error)
 }
 
 // ExportOptions are the choices of one export.
 type ExportOptions struct {
-	Mappings string
-	Review   bool
-	Point    *bitemporal.Point
-	Store    bool
-	Extras   Extras
+	Review bool
+	Point  *bitemporal.Point
+	Store  bool
+	Extras Extras
 }
 
 // Export serialises the ontology in a format as text. Formats tells its media type. With Store set (the export is
 // made from the database, as every API export is) the OWL export also carries the review status of every class
-// and property and the alignment annotations.
+// and property.
 func Export(ctx context.Context, o *Ontology, format string, opt ExportOptions) (_ string, err error) {
 	ctx, done := telemetry.Work(ctx, "registry", "export")
 	defer func() { done(err) }()
 	switch format {
 	case "owl":
 		return exportOWL(ctx, o, opt)
-	case "sssom", "jsonld-context", "instances", "instances-jsonld":
+	case "instances", "instances-jsonld":
 		if !opt.Store || opt.Extras == nil {
 			return "", ErrFormat{Format: format, Needs: "the database, not only an ontology version"}
 		}
-		return opt.Extras.ExportData(ctx, o, format, opt.Mappings, opt.Review)
+		return opt.Extras.Instances(ctx, o, format, opt.Review)
 	case "shacl":
 		return ToSHACL(o).Turtle(), nil
 	case "jsonschema":
@@ -1579,7 +1563,7 @@ func Export(ctx context.Context, o *Ontology, format string, opt ExportOptions) 
 	return "", ErrFormat{Format: format}
 }
 
-// exportOWL writes the OWL export, with review status and mappings when made from the database.
+// exportOWL writes the OWL export, with review status when made from the database.
 func exportOWL(ctx context.Context, o *Ontology, opt ExportOptions) (string, error) {
 	g := ToOWL(o, opt.Point)
 	if opt.Store {
@@ -1593,13 +1577,6 @@ func exportOWL(ctx context.Context, o *Ontology, opt ExportOptions) (string, err
 		}
 		if opt.Review {
 			schemaReview(g, o, tags)
-		}
-		if opt.Extras != nil && opt.Mappings != "none" {
-			if err := opt.Extras.AddMappings(ctx, g, o, opt.Mappings); err != nil {
-				return "", err
-			}
-		} else {
-			noMappings(g)
 		}
 	}
 	return g.Turtle(), nil
@@ -3505,12 +3482,8 @@ func (s *Service) Export(ctx context.Context, req *connect.Request[registryv1.Ex
 	if err != nil {
 		return nil, err
 	}
-	mappings := m.GetMappings()
-	if mappings == "" {
-		mappings = "accepted"
-	}
 	review := m.Review == nil || m.GetReview()
-	body, err := Export(ctx, o, m.GetFormat(), ExportOptions{Mappings: mappings, Review: review,
+	body, err := Export(ctx, o, m.GetFormat(), ExportOptions{Review: review,
 		Point: store.ViewOf(ctx), Store: true, Extras: s.Extras})
 	if err != nil {
 		return nil, asked(err)

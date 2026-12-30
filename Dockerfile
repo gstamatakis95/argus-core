@@ -19,7 +19,6 @@ RUN --mount=type=secret,id=ca,required=false --mount=type=cache,target=/go/pkg/m
     if [ -s /run/secrets/ca ]; then export SSL_CERT_FILE=/run/secrets/ca GIT_SSL_CAINFO=/run/secrets/ca; fi; \
     go mod download
 COPY cmd cmd
-COPY contracts contracts
 COPY docs docs
 COPY gen gen
 COPY internal internal
@@ -38,7 +37,6 @@ COPY --from=build --chown=65532:65532 /out/data /data
 COPY <<YAML argus.yaml
 addr: ":8080"
 files: /data/files
-vocabularies: /data/vocab
 YAML
 VOLUME /data
 EXPOSE 8080

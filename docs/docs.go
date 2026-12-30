@@ -11,9 +11,9 @@ import (
 //go:embed pages/*.html site.json diagrams/*.svg
 //go:embed img/active/03-queue.png img/active/04-suggestions.png img/automations/form.png img/automations/why.png
 //go:embed img/drop/02-progress.png img/drop/spreadsheet.png
-//go:embed img/timeline/timeline-world.png img/timeline/changelog.png img/workbench/discovery-method.png
+//go:embed img/timeline/timeline-world.png img/timeline/changelog.png
 //go:embed img/workbench/connect-agent.png img/workbench/whole-prompt.png img/workbench/merge.png
-//go:embed img/workbench/sign-in.png img/workbench/take-over.png img/workbench/graph-folded.png
+//go:embed img/workbench/sign-in.png img/workbench/graph-folded.png
 //go:embed img/workbench/entity.png img/workbench/graph-whole.png img/workbench/glossary.png
 //go:embed img/checks/01-progress.png img/checks/02-trust.png img/checks/03-history.png
 //go:embed img/clusters/01-topics.png img/clusters/02-pattern.png img/clusters/03-over-time.png

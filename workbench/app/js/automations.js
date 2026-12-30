@@ -1,15 +1,15 @@
-// Automations: rules that react to changes of the graph. The list with what needs a person, one rule as a form or as its
-// file, the trial on changes that happened, runs with their steps, and the apps that rules may reach. The file is what
-// is kept (an Open Workflow file). The form writes it, and shows it as long as it says nothing a form cannot show.
+// Automations: rules that react to changes of the graph. The list with what needs a person, one rule as a form, the trial
+// on changes that happened, runs with their steps, and the apps that rules may reach.
 import { named, html, useState, useEffect, useRef, act, useData, af, bus, Loading, Modal, EntityPicker, href, go, plural, when, Empty, can, knowledgeCall, service } from "./ui.js"
 import { PageHead, askFirst } from "./parts.js"
-import { KINDS, STATES, RUNS, allOf, startsWhen, changeText, words, toText, toValue, conditionOf, writeCondition, OPERATORS, waitText, valuesFor, plainly, upper } from "./automation-words.js"
+import { KINDS, STATES, RUNS, allOf, startsWhen, changeText, words, OPERATORS, stepText, waitText, valuesFor, plainly, upper } from "./automation-words.js"
 
 const ruleCall = service("argus.rules.v1.RulesService")
 const Chip = ({ of, s }) => html`<span class="au-chip ${(of[s] || ["", s])[0]}">${(of[s] || ["", s])[1]}</span>`
+const shape = r => r.draft || r.form || { kinds: [], steps: [] }
 const titleOf = (catalog, tool) => {
   const a = catalog.actions.find(x => x.name === tool)
-  return a ? a.title : tool.startsWith("mcp ") ? `Call ${tool.split(" ")[2]}` : tool
+  return a ? a.title : tool.startsWith("mcp ") ? `Call ${tool.split(" ")[2]}` : tool.replace(/:.*/, "")
 }
 const mayManage = () => can("rules.manage")
 const useCatalog = () => useData(() => ruleCall("GetCatalog"), [])
@@ -39,40 +39,35 @@ function Rules({ items, catalog }) {
       ${r.asks > 0 && html`<a class="tag flag" href=${href("automations", r.id, { tab: "runs", state: "asks" })}>${plural(r.asks, "run")} ${r.asks === 1 ? "needs" : "need"} you</a>`}
       ${r.failed > 0 && html`<a class="tag negated" href=${href("automations", r.id, { tab: "runs", state: "failed" })}>${r.failed} failed</a>`}
       <a class="small dim" href=${href("automations", r.id, { tab: "runs" })}>${plural(r.runs, "run")}</a></div>
-    <p class="dim">${r.problems.length ? html`<span class="err">${plural(r.problems.length, "thing")} to fix before it can be published.</span>` : html`${startsWhen(r.shape.on)}${r.shape.tools?.length ? html` <span class="au-then">Then:</span> ${r.shape.tools.map(t => titleOf(catalog, t).toLowerCase()).join(", ")}.` : ""}`}</p>
+    <p class="dim">${r.problems.length ? html`<span class="err">${plural(r.problems.length, "thing")} to fix before it can be published.</span>` : html`${startsWhen(shape(r))} <span class="au-then">Then:</span> ${[...new Set(shape(r).steps.filter(x => x.tool).map(x => titleOf(catalog, x.tool).toLowerCase()))].join(", ")}.`}</p>
     ${r.note && r.state === "paused" && html`<p class="small err">Paused: ${r.note}</p>`}</li>`)}</ul>`
 }
 
 // ---- a new rule -----------------------------------------------------------------------------------------------------
-const BLANK = { name: "", title: "", summary: "", kinds: ["argus.fact.replaced"], class: "", property: "", when: "", steps: [{ name: "note", tool: "log:1.0.0@default", with: { text: '${ "\\(.subject.name) changed" }' } }] }
+const BLANK = { name: "", title: "", summary: "", kinds: ["argus.fact.replaced"], class: "", property: "", conditions: [], steps: [{ name: "note", tool: "log", with: { text: "{subject.name} changed" } }] }
 
 function NewView() {
   const catalog = useCatalog(), [from, setFrom] = useState(null)
   if (from) return html`<${Editor} start=${from} catalog=${catalog.data}/>`
-  const pick = async body => setFrom(await ruleCall("CheckRule", body))
+  const pick = async form => setFrom({ form, problems: (await ruleCall("CheckRule", { form })).problems })
   return html`<div class="autos"><${PageHead} title="New rule" back=${BACK} lede="Start from an example and change it, or from an empty rule."/>
-    <${Loading} state=${catalog}>${c => html`<div class="au-examples">${c.examples.map(x => html`<button class="panel" onClick=${() => pick({ source: x.source })}><b>${x.title}</b><span class="dim">${x.summary}</span></button>`)}
-      <button class="panel" onClick=${() => pick({ form: BLANK })}><b>An empty rule</b><span class="dim">Say yourself what it waits for and what follows.</span></button></div>`}<//></div>`
+    <${Loading} state=${catalog}>${c => html`<div class="au-examples">${c.examples.map(x => html`<button class="panel" onClick=${() => pick(x)}><b>${x.title}</b><span class="dim">${x.summary}</span></button>`)}
+      <button class="panel" onClick=${() => pick(BLANK)}><b>An empty rule</b><span class="dim">Say yourself what it waits for and what follows.</span></button></div>`}<//></div>`
 }
 
 // ---- one rule -------------------------------------------------------------------------------------------------------
 function RuleView({ id, query }) {
-  const rule = useData(() => ruleCall("GetRule", { id }), [id]), catalog = useCatalog()
-  const start = useData(async () => {
-    if (!mayManage()) return null
-    const r = await ruleCall("GetRule", { id })
-    return ruleCall("CheckRule", { source: r.changed ? r.draft : r.source })
-  }, [id])
-  const tab = query.tab || ""
-  return html`<${Loading} state=${rule}>${r => html`<${Loading} state=${catalog}>${c => tab === "" && mayManage() ? html`<${Loading} state=${start}>${s => html`<${Editor} key=${r.id} rule=${r} start=${s} catalog=${c}/>`}<//>`
-    : html`<div class="autos"><${RuleHead} rule=${r} tab=${tab}/>${tab === "runs" ? html`<${Runs} query=${{ ...query, rule: r.id }} rules=${[r]} catalog=${catalog} one=${r.id}/>` : tab === "history" ? html`<${History} rule=${r}/>` : html`<${ReadOnly} rule=${r} catalog=${c}/>`}</div>`}<//>`}<//>`
+  const rule = useData(() => ruleCall("GetRule", { id }), [id]), catalog = useCatalog(), tab = query.tab || ""
+  const start = r => ({ form: r.draft || r.form || { ...BLANK, name: r.id, title: r.title, summary: r.summary }, problems: r.problems })
+  return html`<${Loading} state=${rule}>${r => html`<${Loading} state=${catalog}>${c => tab === "" && mayManage() ? html`<${Editor} key=${r.id} rule=${r} start=${start(r)} catalog=${c}/>`
+    : html`<div class="autos"><${RuleHead} rule=${r} tab=${tab}/>${tab === "runs" ? html`<${Runs} query=${{ ...query, rule: r.id }} rules=${[r]} catalog=${catalog} one=${r.id}/>` : tab === "history" ? html`<${History} rule=${r} catalog=${c}/>` : html`<section class="panel"><div class="body stack">
+        ${!r.form && html`<p class="small dim">A draft. It does nothing until somebody publishes it.</p>`}<${InWords} form=${r.form || r.draft} unread=${r.unread} catalog=${c}/></div></section>`}</div>`}<//>`}<//>`
 }
 
-// A rule for those who may not change it: what it does in words, and its file.
-function ReadOnly({ rule, catalog }) {
-  const source = rule.source || rule.draft
-  return html`<section class="panel"><div class="body stack"><p>${startsWhen(rule.shape.on)}${rule.shape.tools?.length ? ` Then: ${rule.shape.tools.map(t => titleOf(catalog, t).toLowerCase()).join(", ")}.` : ""}</p>
-    ${!rule.source && html`<p class="small dim">A draft. It does nothing until somebody publishes it.</p>`}<pre class="au-src">${source}</pre></div></section>`
+// A rule in words, or the old text of one that could not be carried over from version 0.3.0.
+function InWords({ form, unread, catalog }) {
+  if (!form) return html`<pre class="au-src">${unread}</pre>`
+  return html`<p>${startsWhen(form)}</p><ol class="au-steps">${form.steps.map(s => html`<li>${stepText(s, titleOf(catalog, s.tool || ""))}.</li>`)}</ol>`
 }
 
 function RuleHead({ rule, tab, children }) {
@@ -85,63 +80,51 @@ function RuleHead({ rule, tab, children }) {
     <div class="toolbar"><div class="seg" role="group" aria-label="Show">${[["", "Rule"], ["runs", "Runs"], ["history", "History"]].map(([k, l]) => html`<button aria-pressed=${tab === k} onClick=${() => go("automations", rule.id, { tab: k })}>${l}</button>`)}</div></div>`
 }
 
-// The editor keeps the file. Changing the form asks the service to write the file, changing the file asks it for the form.
+// The parts of a form that count, always in the same order, to see whether two say the same.
+const sameText = f => JSON.stringify([f.name, f.title, f.summary, f.kinds, f.class, f.property, conditionsOf(f), f.steps.map(s => [s.name, s.wait || "", s.before || "", s.tool || "", s.keep || "", s.with || {}, conditionsOf(s)])].map(x => x ?? ""))
+const conditionsOf = x => (x.conditions || []).map(c => [c.path, c.is, String(c.value ?? "")])
+
+// The editor keeps the form. Every change asks the service what is wrong with it.
 function Editor({ rule, start, catalog }) {
-  const [src, setSrc] = useState(start.source), [form, setForm] = useState(start.form), [problems, setProblems] = useState(start.problems)
-  const [asText, setAsText] = useState(!start.form), [saved, setSaved] = useState(rule ? start.source : null), [busy, setBusy] = useState(false), [publish, setPublish] = useState(false)
-  const turn = useRef(0), timer = useRef(), seen = useRef(rule?.updated_at)
-  const check = (body, wait = 350) => {
-    const n = ++turn.current
+  const [form, setForm] = useState(start.form), [problems, setProblems] = useState(start.problems)
+  const given = sameText(start.form), [saved, setSaved] = useState(rule && !rule.unread ? given : null), [busy, setBusy] = useState(false), [publish, setPublish] = useState(false)
+  const turn = useRef(0), timer = useRef(), seen = useRef(rule?.updated_at), text = sameText(form), dirty = text !== saved
+  const edit = patch => {
+    const f = { ...form, ...patch }, n = ++turn.current
+    setForm(f)
     setBusy(true)
     clearTimeout(timer.current)
     timer.current = setTimeout(async () => {
       try {
-        const r = await ruleCall("CheckRule", body)
-        if (n !== turn.current) return
-        setProblems(r.problems)
-        if (body.form) setSrc(r.source)
-        else setForm(r.form)
-      } catch (e) { if (n === turn.current) setProblems([{ line: 1, path: "", message: e.message }]) } finally { if (n === turn.current) setBusy(false) }
-    }, wait)
+        const r = await ruleCall("CheckRule", { form: f })
+        if (n === turn.current) setProblems(r.problems)
+      } catch (e) { if (n === turn.current) setProblems([{ path: "", message: e.message }]) } finally { if (n === turn.current) setBusy(false) }
+    }, 350)
   }
-  const edit = patch => {
-    const f = { ...form, ...patch }
-    setForm(f)
-    check({ form: f })
-  }
-  const type = v => {
-    setSrc(v)
-    check({ source: v })
-  }
-  const dirty = src !== saved
   useEffect(() => {
-    if (!rule || start.source === saved || dirty) return   // another version came back, or someone else saved
-    setSrc(start.source)
-    setSaved(start.source)
+    if (!rule || given === saved || dirty) return   // another version came back, or someone else saved
     setForm(start.form)
+    setSaved(given)
     setProblems(start.problems)
-    setAsText(!start.form)
-  }, [start.source])
-  useEffect(() => { if (rule && (rule.changed ? rule.draft : rule.source) === saved) seen.current = rule.updated_at }, [rule?.updated_at, saved])   // a pause changes no text
+  }, [given])
+  useEffect(() => { if (rule && given === saved) seen.current = rule.updated_at }, [rule?.updated_at, saved])   // a pause changes no text
   const save = async () => {
-    const r = await act(() => ruleCall("SaveRule", rule ? { id: rule.id, source: src, seen: seen.current } : { source: src }), rule ? "Saved. It takes effect when you publish it." : "Saved as a draft")
+    const r = await act(() => ruleCall("SaveRule", rule ? { id: rule.id, form, seen: seen.current } : { form }), rule ? "Saved. It takes effect when you publish it." : "Saved as a draft")
     if (r) {
       seen.current = r.updated_at
-      setSaved(src)
+      setSaved(text)
       if (!rule) go("automations", r.id)
     }
     return r
   }
-  const named = !!(form ? form.name : true)
-  const buttons = html`<button class="btn" disabled=${busy || !dirty || !named} onClick=${save}>${rule ? "Save" : "Save draft"}</button>
+  const buttons = html`<button class="btn" disabled=${busy || !dirty || !form.name} onClick=${save}>${rule ? "Save" : "Save draft"}</button>
     ${rule && html`<button class="btn primary" disabled=${busy || problems.length > 0 || (!dirty && !rule.changed && rule.state === "live")} title=${problems.length ? "Fix what is listed first" : null} onClick=${() => setPublish(true)}>Publish</button>`}`
   return html`<div class="autos">
     ${rule ? html`<${RuleHead} rule=${rule} tab="">${buttons}<//>` : html`<${PageHead} title="New rule" back=${BACK}>${buttons}<//>`}
-    <div class="au-edit"><div class="stack">
-      <div class="row"><div class="seg" role="group" aria-label="Edit as"><button aria-pressed=${!asText} disabled=${!form} title=${form ? null : "This rule says more than the form can show, or its text has a mistake"} onClick=${() => setAsText(false)}>Form</button><button aria-pressed=${asText} onClick=${() => setAsText(true)}>File</button></div>
-        <span class="small dim">${asText && !form ? "Only the file shows all of this rule." : asText ? "An Open Workflow file, version 1.1.0." : ""}</span><span class="grow"></span><span class="small dim" role="status">${busy ? "Checking" : problems.length ? "" : "No mistakes found"}</span></div>
-      ${asText || !form ? html`<${FileEditor} src=${src} problems=${problems} onInput=${type}/>` : html`<${RuleForm} f=${form} edit=${edit} catalog=${catalog} problems=${problems} isNew=${!rule}/>`}
-    </div><${Trial} src=${src} ready=${!busy && !problems.length} catalog=${catalog}/></div>
+    ${rule?.unread && html`<details class="panel au-note" open><summary>This automation was written in the workflow language of version 0.3.0, which argus no longer runs. Write it again below. This is what it was:</summary><${InWords} unread=${rule.unread}/></details>`}
+    <div class="au-edit"><div class="stack"><p class="small dim" role="status">${busy ? "Checking" : problems.length ? `${plural(problems.length, "thing")} to fix` : "No mistakes found"}</p>
+      <${RuleForm} f=${form} edit=${edit} catalog=${catalog} problems=${problems} isNew=${!rule}/>
+    </div><${Trial} form=${form} ready=${!busy && !problems.length} catalog=${catalog}/></div>
     ${publish && html`<${PublishDialog} rule=${rule} seen=${seen} save=${dirty ? save : null} onClose=${() => setPublish(false)}/>`}</div>`
 }
 
@@ -160,27 +143,6 @@ function PublishDialog({ rule, seen, save, onClose }) {
     <div class="row"><button class="btn primary" onClick=${ok}>Publish</button><button class="btn quiet" onClick=${onClose}>Cancel</button></div><//>`
 }
 
-// ---- the file -------------------------------------------------------------------------------------------------------
-function FileEditor({ src, problems, onInput }) {
-  const area = useRef(), lines = src.split("\n")
-  const show = n => {
-    const from = lines.slice(0, n - 1).join("\n").length + (n > 1 ? 1 : 0), el = area.current
-    el.focus()
-    el.setSelectionRange(from, from + (lines[n - 1] || "").length)
-  }
-  const bad = new Set(problems.map(p => p.line))
-  const keys = e => {
-    if (e.key !== "Tab" || e.shiftKey) return
-    e.preventDefault()
-    const el = e.target, at = el.selectionStart
-    el.setRangeText("  ", at, el.selectionEnd, "end")
-    onInput(el.value)
-  }
-  return html`<div class="stack"><div class="au-file"><pre aria-hidden="true">${lines.map((_, i) => html`<i class=${bad.has(i + 1) ? "bad" : ""}>${i + 1}</i>`)}</pre>
-      <textarea ref=${area} name="source" aria-label="The rule as a file" spellcheck="false" wrap="off" rows=${lines.length + 1} value=${src} onKeyDown=${keys} onInput=${e => onInput(e.target.value)}></textarea></div>
-    ${problems.length > 0 && html`<ul class="au-problems">${problems.map(p => html`<li><button class="link" onClick=${() => show(p.line)}>Line ${p.line}</button> ${upper(p.message)}</li>`)}</ul>`}</div>`
-}
-
 // ---- the form -------------------------------------------------------------------------------------------------------
 const slug = s => s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 63)
 const Wrong = ({ list }) => list.length ? html`<ul class="au-problems">${list.map(p => html`<li>${upper(p.message)}</li>`)}</ul>` : null
@@ -188,7 +150,7 @@ const Wrong = ({ list }) => list.length ? html`<ul class="au-problems">${list.ma
 function RuleForm({ f, edit, catalog, problems, isNew }) {
   const at = p => {
     const m = /^\/do\/(\d+)(\/|$)/.exec(p.path)
-    return m ? +m[1] : p.path.startsWith("/schedule") ? "when" : "top"
+    return m ? +m[1] : p.path === "/when" ? "when" : "top"
   }
   const [own, setOwn] = useState(!isNew || (!!f.name && f.name !== slug(f.title)))
   const title = v => edit(own ? { title: v } : { title: v, name: slug(v) })
@@ -198,7 +160,7 @@ function RuleForm({ f, edit, catalog, problems, isNew }) {
     l.splice(i + d, 0, l.splice(i, 1)[0])
     edit({ steps: l })
   }
-  const props = catalog.properties.filter(p => !f.class || !p.domain || p.domain === f.class || p.id === f.property), property = catalog.properties.find(p => p.id === f.property)
+  const props = catalog.properties.filter(p => !f.class || !p.domain || p.domain === f.class || p.id === f.property)
   const entity = f.kinds.every(k => k === "argus.entity.added")
   const add = s => edit({ steps: [...f.steps, s] })
   const fresh = base => {
@@ -216,52 +178,47 @@ function RuleForm({ f, edit, catalog, problems, isNew }) {
       <div class="au-kinds" role="group" aria-label="What happens">${KINDS.map(([k, label, help]) => html`<label title=${help}><input type="checkbox" checked=${f.kinds.includes(k)} onChange=${e => edit({ kinds: allOf(e.target.checked ? [...f.kinds, k] : f.kinds.filter(x => x !== k)) })}/><span>${label}</span></label>`)}</div>
       <div class="cols"><label>Of a<select class="field" name="class" value=${f.class} onChange=${e => edit({ class: e.target.value })}><option value="">Thing of any class</option>${withOwn(catalog.classes, f.class).map(c => html`<option value=${c}>${words(c)}</option>`)}</select></label>
         ${!entity && html`<label>Property<select class="field" name="property" value=${f.property} onChange=${e => edit({ property: e.target.value })}><option value="">Any property</option>${withOwn(props.map(p => p.id), f.property).map(p => html`<option value=${p}>${words(p)}</option>`)}</select></label>`}</div>
-      <${Condition} f=${f} property=${property} edit=${edit}/>
+      <${Conditions} list=${f.conditions} set=${l => edit({ conditions: l })} values=${valuesFor(f, 0, catalog)}/>
       <${Wrong} list=${problems.filter(p => at(p) === "when")}/></div></section>
-    ${f.steps.map((s, i) => html`<${StepCard} key=${i} s=${s} i=${i} f=${f} last=${i === f.steps.length - 1} property=${property} catalog=${catalog} set=${x => steps(i, x)} move=${d => move(i, d)} remove=${() => edit({ steps: f.steps.filter((_, k) => k !== i) })} problems=${problems.filter(p => at(p) === i)}/>`)}
-    <div class="row"><button class="btn" onClick=${() => add({ name: fresh("tell"), tool: "log:1.0.0@default", with: { text: "" } })}>Add an action</button><button class="btn" onClick=${() => add({ name: fresh("pause"), wait: "PT5M", with: {} })}>Add a wait</button></div></div>`
+    ${f.steps.map((s, i) => html`<${StepCard} key=${i} s=${s} i=${i} f=${f} last=${i === f.steps.length - 1} catalog=${catalog} set=${x => steps(i, x)} move=${d => move(i, d)} remove=${() => edit({ steps: f.steps.filter((_, k) => k !== i) })} problems=${problems.filter(p => at(p) === i)}/>`)}
+    <div class="row"><button class="btn" onClick=${() => add({ name: fresh("tell"), tool: "log", with: { text: "" } })}>Add an action</button><button class="btn" onClick=${() => add({ name: fresh("pause"), wait: "PT5M", with: {} })}>Add a wait</button></div></div>`
 }
 const withOwn = (list, v) => v && !list.includes(v) ? [...list, v] : list
 
-// A condition is one comparison, or an expression that a person writes.
-function Condition({ f, property, edit }) {
-  const c = conditionOf(f.when), [own, setOwn] = useState(!!f.when && !c)
-  const op = own ? "own" : c ? c.op : "", list = property?.words || []
-  const pick = v => {
-    setOwn(v === "own")
-    if (v === "") edit({ when: "" })
-    else if (v !== "own") edit({ when: writeCondition(v, c ? c.value : "", property) })
-  }
-  const sides = f.kinds.some(k => ["argus.fact.ended", "argus.fact.withdrawn"].includes(k)) ? "before" : f.kinds.includes("argus.fact.added") ? "after" : "both"
-  const ops = OPERATORS.filter(o => (sides === "both" || o.side === sides) && (!o.number || !property || ["number", "money"].includes(property.value)))
-  return html`<div class="cols"><label>Only when<select class="field" name="only" value=${op} onChange=${e => pick(e.target.value)}><option value="">Always</option>${property && ops.map(o => html`<option value=${o.op}>${o.label}</option>`)}<option value="own">A condition I write</option></select></label>
-    ${own ? html`<label>Condition, in jq<input class="field mono" name="when" value=${f.when} placeholder=".after.value > 100" onInput=${e => edit({ when: e.target.value })}/></label>`
-      : c && html`<label>Value${list.length ? html`<select class="field" name="value" value=${c.value} onChange=${e => edit({ when: writeCondition(c.op, e.target.value, property) })}><option value="">Choose one</option>${withOwn(list, c.value).map(w => html`<option value=${w}>${w}</option>`)}</select>` : html`<input class="field" name="value" value=${c.value} onInput=${e => edit({ when: writeCondition(c.op, e.target.value, property) })}/>`}</label>`}</div>`
+// Conditions compare one value each, and all of them have to hold.
+function Conditions({ list, set, values, only = "Only when" }) {
+  const all = list || [], put = (i, patch) => set(all.map((c, k) => k === i ? { ...c, ...patch } : c))
+  return html`<div class="stack g1 au-conditions">${all.map((c, i) => {
+    const of = values.find(v => v[0] === c.path)?.[2], options = of?.value === "bool" ? ["true", "false"] : of?.words || [], value = String(c.value ?? "")
+    const ops = OPERATORS.filter(([op]) => !/over|under/.test(op) || op === c.is || !of || ["number", "money"].includes(of.value))
+    return html`<div class="row"><span class="small dim">${i ? "and" : only}</span><select class="field" name="path" aria-label="Which value" value=${c.path} onChange=${e => put(i, { path: e.target.value, value: "" })}>${values.map(([v, name]) => html`<option value=${v}>${name}</option>`)}${!values.some(v => v[0] === c.path) && html`<option value=${c.path}>${c.path}</option>`}</select>
+      <select class="field" name="is" aria-label="How it compares" value=${c.is} onChange=${e => put(i, { is: e.target.value })}>${ops.map(([op, name]) => html`<option value=${op}>${name}</option>`)}</select>
+      ${!/empty/.test(c.is) && (options.length ? html`<select class="field" name="value" aria-label="Value" value=${value} onChange=${e => put(i, { value: e.target.value })}><option value="">Choose one</option>${withOwn(options, value).map(w => html`<option value=${w}>${of.value === "bool" ? { true: "yes", false: "no" }[w] || w : w}</option>`)}</select>` : html`<input class="field" name="value" aria-label="Value" value=${value} onInput=${e => put(i, { value: e.target.value })}/>`)}
+      <button class="btn sm quiet" aria-label="Remove the condition" onClick=${() => set(all.filter((_, k) => k !== i))}>Remove</button></div>`
+  })}<div><button class="link small" onClick=${() => set([...all, { path: values[0][0], is: "is", value: "" }])}>${all.length ? "Add another condition" : "Add a condition"}</button></div></div>`
 }
 
 const UNITS = [["S", "seconds", "PT"], ["M", "minutes", "PT"], ["H", "hours", "PT"], ["D", "days", "P"]]
-function WaitField({ value, set }) {
-  const m = /^P(T?)(\d+)([SMHD])$/.exec(value || ""), known = m && UNITS.find(u => u[0] === m[3] && u[2] === "P" + m[1])
-  const [own, setOwn] = useState(!known)
-  if (own || !known) return html`<div class="cols"><label>Wait, as a duration or an expression<input class="field mono" name="wait" value=${value} onInput=${e => set(e.target.value)}/></label>${known && html`<button class="link" onClick=${() => setOwn(false)}>Use numbers</button>`}</div>`
-  const put = (n, u) => set(u[2] + Math.max(0, Math.round(+n) || 0) + u[0])
-  return html`<div class="row"><input class="field" style="width:5.625rem" type="number" min="0" name="wait" aria-label="How long" value=${m[2]} onInput=${e => put(e.target.value, known)}/>
-    <select class="field" name="unit" aria-label="Unit" value=${known[1]} onChange=${e => put(m[2], UNITS.find(u => u[1] === e.target.value))}>${UNITS.map(u => html`<option value=${u[1]}>${u[1]}</option>`)}</select>
-    <button class="link small" onClick=${() => setOwn(true)}>Work it out from the change</button></div>`
+function WaitField({ s, set, dates }) {
+  const m = /^P(T?)(\d+)([SMHD])$/.exec(s.wait || "") || ["", "T", "", "M"], unit = UNITS.find(u => u[0] === m[3] && u[2] === "P" + m[1]) || UNITS[1]
+  const put = (n, u) => set({ ...s, wait: u[2] + Math.max(0, Math.round(+n) || 0) + u[0] })
+  return html`<div class="row"><input class="field" style="width:5.625rem" type="number" min="0" name="wait" aria-label="How long" value=${m[2]} onInput=${e => put(e.target.value, unit)}/>
+    <select class="field" name="unit" aria-label="Unit" value=${unit[1]} onChange=${e => put(m[2], UNITS.find(u => u[1] === e.target.value))}>${UNITS.map(u => html`<option value=${u[1]}>${u[1]}</option>`)}</select>
+    ${(dates.length > 0 || s.before) && html`<select class="field" name="before" aria-label="From when" value=${s.before || ""} onChange=${e => set({ ...s, before: e.target.value })}><option value="">from then on</option>${withOwn(dates.map(d => d[0]), s.before).map(p => html`<option value=${p}>before the ${dates.find(d => d[0] === p)?.[1] || p}</option>`)}</select>`}</div>`
 }
 
 const LABEL = { text: "Text", data: "Data to send along", to: "Web hook", channel: "Channel", thread: "Answer in the thread", question: "Question", entity: "Thing", property: "Property" }
-const READS = { "graph-facts:1.0.0@default": "facts", "graph-incoming:1.0.0@default": "incoming", "ask-model:1.0.0@default": "answer", "investigate:1.0.0@default": "report" }
+const KEEPS = { "graph-facts": "facts", "graph-incoming": "incoming", "ask-model": "answer", investigate: "report" }
 
-function StepCard({ s, i, f, last, property, catalog, set, move, remove, problems }) {
-  const action = catalog.actions.find(a => a.name === s.tool), wait = !s.tool, [more, setMore] = useState(!!s.if)
-  const values = valuesFor(f, i, property)
+function StepCard({ s, i, f, last, catalog, set, move, remove, problems }) {
+  const action = catalog.actions.find(a => a.name === s.tool), wait = !s.tool, [more, setMore] = useState(!!s.keep)
+  const values = valuesFor(f, i, catalog)
   const choose = name => {
     const a = catalog.actions.find(x => x.name === name), w = {}
     for (const x of a.input) if (s.with?.[x.name] !== undefined) w[x.name] = s.with[x.name]
-    else if (x.required) w[x.name] = x.name === "entity" ? "${ .subject.id }" : x.kind === "true or false" ? false : ""
-    else if (x.name === "data" && /ask-model|investigate/.test(name)) w.data = "${ . }"
-    set({ ...s, tool: name, with: w, keep: READS[name] || "" })
+    else if (x.required) w[x.name] = x.name === "entity" ? "{subject.id}" : x.kind === "true or false" ? false : ""
+    else if (x.name === "data" && /ask-model|investigate/.test(name)) w.data = "{change}"
+    set({ ...s, tool: name, with: w, keep: KEEPS[name] || "" })
   }
   const put = (k, v) => {
     const w = { ...s.with }
@@ -271,11 +228,11 @@ function StepCard({ s, i, f, last, property, catalog, set, move, remove, problem
   }
   return html`<section class="panel au-step" data-step=${s.name}><header><h2>${i === 0 ? "Then" : "And then"}</h2>${wait ? html`<span>wait</span>` : html`<select class="field" name="tool" aria-label="What to do" value=${s.tool} onChange=${e => choose(e.target.value)}>${!action && html`<option value=${s.tool}>${s.tool}, which is not connected</option>`}${catalog.actions.map(a => html`<option value=${a.name}>${a.title}</option>`)}</select>`}
       <span class="grow"></span><button class="btn sm quiet" aria-label="Move up" disabled=${i === 0} onClick=${() => move(-1)}>↑</button><button class="btn sm quiet" aria-label="Move down" disabled=${last} onClick=${() => move(1)}>↓</button><button class="btn sm quiet" onClick=${remove}>Remove</button></header>
-    <div class="body editor">${wait ? html`<${WaitField} value=${s.wait} set=${v => set({ ...s, wait: v })}/><span class="help">When the wait is over the rule looks again. If the change is not true any more, it ends there.</span>` : html`
+    <div class="body editor">${wait ? html`<${WaitField} s=${s} set=${set} dates=${values.filter(v => v[2]?.value === "time")}/><span class="help">When the wait is over the rule looks again. If the change is not true any more, it ends there.</span>` : html`
       ${action && html`<p class="small dim">${action.about}${action.repeatable ? "" : " After a lost connection it asks you before it tries again, so nothing is sent twice."}</p>`}
       ${(action?.input || []).slice().sort((a, b) => b.required - a.required).map(x => html`<${StepField} key=${x.name} x=${x} value=${s.with?.[x.name]} values=${values} catalog=${catalog} put=${v => put(x.name, v)}/>`)}
-      ${(more || s.if || s.keep) ? html`<div class="cols"><label>Only when, in jq<input class="field mono" name="if" value=${s.if || ""} placeholder=".answer.unsure" onInput=${e => set({ ...s, if: e.target.value })}/></label>
-        <label>Keep the answer as<input class="field mono" name="keep" value=${s.keep || ""} onInput=${e => set({ ...s, keep: e.target.value.replace(/\W/g, "") })}/></label></div>` : html`<div><button class="link small" onClick=${() => setMore(true)}>Add a condition, or keep the answer for later steps</button></div>`}`}
+      ${more ? html`<label>Keep the answer as<input class="field mono" name="keep" value=${s.keep || ""} onInput=${e => set({ ...s, keep: e.target.value.replace(/\W/g, "") })}/></label>` : html`<div><button class="link small" onClick=${() => setMore(true)}>Keep the answer for later steps</button></div>`}`}
+      <${Conditions} list=${s.conditions} set=${l => set({ ...s, conditions: l })} values=${values}/>
       <${Wrong} list=${problems}/></div></section>`
 }
 
@@ -283,9 +240,9 @@ function StepField({ x, value, values, catalog, put }) {
   const label = LABEL[x.name] || words(x.name), list = x.words || [], none = list.length === 1 && list[0].startsWith("("), box = useRef()
   if (none) return html`<p class="small">${label}: nothing is connected yet. <a class="link" href=${href("automations", null, { tab: "connections" })}>Connect one</a></p>`
   if (x.kind === "true or false") return html`<label class="row"><input type="checkbox" checked=${value === true} onChange=${e => put(e.target.checked)}/> ${label}</label>`
-  if (list.length && !String(value ?? "").startsWith("${")) return html`<label>${label}<select class="field" name=${x.name} value=${value || ""} onChange=${e => put(e.target.value)}><option value="">${x.required ? "Choose one" : "Any"}</option>${withOwn(list, value).map(w => html`<option value=${w}>${x.name === "property" ? words(w) : w}</option>`)}</select></label>`
-  const text = toText(value), long = ["text", "question"].includes(x.name)
-  const type = v => put(["a number", "a whole number"].includes(x.kind) && v.trim() !== "" && !isNaN(v) ? +v : toValue(v))
+  if (list.length && !String(value ?? "").startsWith("{")) return html`<label>${label}<select class="field" name=${x.name} value=${value || ""} onChange=${e => put(e.target.value)}><option value="">${x.required ? "Choose one" : "Any"}</option>${withOwn(list, value).map(w => html`<option value=${w}>${x.name === "property" ? words(w) : w}</option>`)}</select></label>`
+  const text = typeof value === "object" ? JSON.stringify(value) : String(value ?? ""), long = ["text", "question"].includes(x.name)
+  const type = v => put(["a number", "a whole number"].includes(x.kind) && v.trim() !== "" && !isNaN(v) ? +v : v)
   const insert = v => {
     const el = box.current, at = el.selectionStart ?? text.length, add = `{${v}}`
     type(text.slice(0, at) + add + text.slice(el.selectionEnd ?? at))
@@ -300,12 +257,12 @@ function StepField({ x, value, values, catalog, put }) {
 }
 
 // ---- trying it ------------------------------------------------------------------------------------------------------
-function Trial({ src, ready, catalog }) {
-  const [entity, setEntity] = useState(null), [res, setRes] = useState(null), [busy, setBusy] = useState(false), [of, setOf] = useState("")
+function Trial({ form, ready, catalog }) {
+  const [entity, setEntity] = useState(null), [res, setRes] = useState(null), [busy, setBusy] = useState(false), [of, setOf] = useState(""), src = sameText(form)
   const run = async () => {
     setBusy(true)
     try {
-      setRes(await ruleCall("TryRule", { source: src, entity: entity?.id || "" }))
+      setRes(await ruleCall("TryRule", { form, entity: entity?.id || "" }))
       setOf(src)
     } catch (e) { bus.emit("toast", { text: e.message, bad: true, id: Math.random() }) }
     setBusy(false)
@@ -381,12 +338,12 @@ function RunBody({ r, catalog }) {
 // ---- history of a rule ----------------------------------------------------------------------------------------------
 const DID = { created: "created it", saved: "changed it", published: "published it", paused: "paused it", restored: "brought back an earlier version", deleted: "deleted it", answered: "answered a run" }
 
-function History({ rule }) {
+function History({ rule, catalog }) {
   const state = useData(() => ruleCall("GetHistory", { id: rule.id }), [rule.id]), [open, setOpen] = useState(null)
   const restore = async v => { if (await act(() => ruleCall("RestoreRule", { id: rule.id, version: v }), `Version ${v} is back as a draft. Publish it to make it count.`)) go("automations", rule.id) }
   return html`<${Loading} state=${state}>${d => html`<div class="au-hist"><section><h2>Versions</h2>${d.versions.length ? html`<ul class="panel au-runs">${d.versions.map(v => html`<li><div class="au-run"><b>Version ${v.version}</b>${v.version === rule.version && html`<span class="tag">the published one</span>`}<span class="grow small dim">${when(v.at)}, ${v.by}</span>
         <button class="btn sm quiet" aria-expanded=${open === v.version} onClick=${() => setOpen(open === v.version ? null : v.version)}>${open === v.version ? "Hide" : "Show"}</button>${mayManage() && (v.version !== rule.version || rule.changed) && html`<button class="btn sm" onClick=${() => restore(v.version)}>Bring back</button>`}</div>
-        ${open === v.version && html`<pre class="au-src">${v.source}</pre>`}</li>`)}</ul>` : html`<p class="dim">It was never published.</p>`}</section>
+        ${open === v.version && html`<div class="au-body"><${InWords} form=${v.form} unread=${v.unread} catalog=${catalog}/></div>`}</li>`)}</ul>` : html`<p class="dim">It was never published.</p>`}</section>
     <section><h2>What happened</h2><div class="feed">${d.entries.map(e => html`<div><time>${when(e.at)}</time><span>${named(e.by)} ${DID[e.kind] || e.kind}${e.detail ? html`<span class="dim">: ${e.detail}</span>` : ""}</span></div>`)}</div></section></div>`}<//>`
 }
 

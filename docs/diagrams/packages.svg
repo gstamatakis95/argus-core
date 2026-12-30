@@ -69,7 +69,7 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 <text class="small" x="46" y="544">do not know each other</text>
 <rect class="box agent" x="254" y="497" width="324" height="76" rx="8"/>
 <text class="strong" x="268" y="528.5">ontology</text>
-<text class="body" x="268" y="550.5">classes, rules, standards</text>
+<text class="body" x="268" y="550.5">classes and their rules</text>
 <rect class="box agent" x="590" y="497" width="324" height="76" rx="8"/>
 <text class="strong" x="604" y="528.5">documents</text>
 <text class="body" x="604" y="550.5">sources, records, topics</text>

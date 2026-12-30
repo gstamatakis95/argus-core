@@ -1195,8 +1195,6 @@ var suites = append([]*suite{
 		quick: true, run: runRecords, baseline: fixed("records.json")},
 	{name: "search", about: "what answers a question is at the top, with and without a reranker", quick: true,
 		run: runSearch, baseline: fixed("search.json")},
-	{name: "alignment", about: "matching the ontology to schema.org and FIBO", quick: true, run: runAlignment,
-		baseline: fixed("alignment.json")},
 	{name: "temporal", about: "both time axes: what was true when, and what was believed when", model: true,
 		run: runTemporal, baseline: func(o *options) string { return "temporal-" + o.reader() + ".json" }},
 	{name: "dates", about: "when a fact held, as the model reads it from talk (--model only)", quick: true, model: true,
@@ -1283,18 +1281,6 @@ func runRecords(_ context.Context, _ *job) (M, error) {
 // runSearch asks the questions of both gold sets.
 func runSearch(ctx context.Context, j *job) (M, error) {
 	return retrieval.Run(ctx, j.env, j.log)
-}
-
-// runAlignment scores the matcher on the labelled set.
-func runAlignment(ctx context.Context, j *job) (M, error) {
-	r, err := evals.RunAlign(ctx, j.env, "none")
-	if err != nil {
-		return nil, err
-	}
-	if len(r.MissingTerms) > 0 {
-		return nil, fmt.Errorf("labelled terms missing from the vocabularies: %v", r.MissingTerms)
-	}
-	return evals.Plain(r)
 }
 
 // runTemporal runs the temporal gates.

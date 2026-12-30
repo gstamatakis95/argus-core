@@ -2210,7 +2210,7 @@ func (g *API) listAgentChanges(ctx context.Context, m *reviewv1.ListAgentChanges
 // undoRights is the right that undoing a change to a kind of thing needs. Any other kind needs review.decide.
 var undoRights = map[string]string{"class": access.OntologyEdit, "property": access.OntologyEdit,
 	"change_sets": access.OntologyEdit, "change_ops": access.OntologyEdit, "team_owners": access.OntologyEdit,
-	"alignments": access.OntologyEdit, ruleKind: access.OntologyEdit,
+	ruleKind:        access.OntologyEdit,
 	"team_comments": access.OntologyRead, "team_views": access.OntologyRead,
 	"team_proposals": access.OntologyRead, "watches": access.OntologyRead}
 

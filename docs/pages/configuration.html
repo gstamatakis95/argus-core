@@ -33,7 +33,6 @@
 <pre><code class="language-yaml">addr: 127.0.0.1:8080        # where serve and demo listen, --addr wins
 files: /var/lib/argus/files # where dropped files wait until they are read (a folder under the temp dir)
 prompts: /etc/argus/prompts # a folder with your own version of any prompt, see llm-gateway.html (none)
-vocabularies: /etc/argus/vocab # a folder with more standard vocabularies, in the format of the shipped ones (none)
 sync_folders: [/srv/documents] # folders of this machine that sync_source may read, see below (none)
 read_memory_mb: 3000        # about how much memory reading one file may take, 64 to 3000
 no_sample: false            # true: a new installation and a new workspace start without the sample, see samples.html
@@ -70,8 +69,6 @@ settings:
     commit_threshold: 0.75  # from here on a change is applied without a flag
   uploads:
     max_mb: 50              # the largest file
-  align:
-    embedder: none
   algorithms:               # see algorithms.html
     resolution: {name: weighted, params: {merge_name: 0.85}}
 
@@ -178,6 +175,5 @@ argus serve --set 'models.routes={generate: [anthropic, openai]}'
 <tbody>
 <tr><td><code>ARGUS_TEST_DATABASE_URL</code></td><td>A Postgres server where each test makes and drops its own schema. Without it the tests run in memory, and the few that check Postgres itself are skipped.</td></tr>
 <tr><td><code>ARGUS_TEST_OS_URL</code></td><td>An OpenSearch for the tests of search, such as <code>opensearch+http://localhost:59201</code> (<code>make search</code>). Without it they are skipped.</td></tr>
-<tr><td><code>ARGUS_UPDATE_CONTRACTS</code></td><td><code>1</code> records the golden HTTP cases of <code>contracts/conformance</code> again after an intended change.</td></tr>
 </tbody>
 </table>

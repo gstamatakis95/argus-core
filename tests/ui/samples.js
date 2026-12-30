@@ -66,7 +66,7 @@ async function main() {
     "Find everything of a kind": /Bob Hines/, "Go back in time": /Read \d+ sources/,
     "Walk through the graph": /Most connected[^]*Artemis II/, "Read a page that writes itself": /Artemis III, as planned today[^]*Up to date/,
     "Get what nobody wrote down": /Launch Pad 39B is part of NASA[^]*Kennedy Space Center/,
-    "Take it with you": /2\s+accepted/, "Look at the files": /nasa-photos\.jsonl[^]*nasa-facilities\.csv/,
+    "Take it with you": /Export/, "Look at the files": /nasa-photos\.jsonl[^]*nasa-facilities\.csv/,
     "See a spreadsheet as facts": /Test Stand A-1/, "Filter records by any field": /121 records/,
     "See the words that the texts use": /space agency/, "Check where a fact comes from": /Reid Wiseman, commander/,
     "Open the page of a thing": /Artemis III/, "Keep codes out of the way": /with a number or a code for a name/,

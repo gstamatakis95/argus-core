@@ -44,9 +44,9 @@ function Versions({ id, graph }) {
     if (!list.length) return html`<${Empty} title="No versions yet">The first discovery run, or your first edit, creates version 0.1.0.<//>`
     const cur = list.find(v => v.version === id) || list[0]
     return html`<div class="hist"><div class="versions">${list.map(v => html`<button aria-pressed=${v.version === cur.version} onClick=${() => go("history", v.version)}>
-        <b>${v.version}</b><small>${v.kind === "discovery" ? `Agents: discovery${v.method ? `, ${v.method}` : ""}` : v.kind === "revert" ? `Undo by ${doer(v.author)}` : v.kind === "curator" ? `${doer(v.author)}, by request` : doer(v.author) || "edit"}</small>
+        <b>${v.version}</b><small>${v.kind === "discovery" ? "Agents: discovery" : v.kind === "revert" ? `Undo by ${doer(v.author)}` : v.kind === "curator" ? `${doer(v.author)}, by request` : doer(v.author) || "edit"}</small>
         <small>${plural(v.ops, "change")}, ${when(v.created_at)}</small></button>`)}</div>
-      <div><div class="row mb3"><div class="grow"><h2>Version ${cur.version}</h2><span class="dim small">${(cur.rationale || "").replace(/ ?\bcha_\w+/, "")}${cur.method ? ` with ${cur.method}` : ""}${cur.rationale ? ". " : ""}Compared with ${cur.previous}.</span></div>
+      <div><div class="row mb3"><div class="grow"><h2>Version ${cur.version}</h2><span class="dim small">${(cur.rationale || "").replace(/ ?\bcha_\w+/, "")}${cur.rationale ? ". " : ""}Compared with ${cur.previous}.</span></div>
           <a class="btn sm" href=${href("ontology", null, cur.version === graph.version ? null : { version: cur.version })}>Open this version</a>
           ${cur.changeset_id && cur.status !== "reverted" && cur.kind !== "revert" && html`<button class="btn sm danger" onClick=${async () => await askFirst(`Undo version ${cur.version}?`, "Everything it changed is taken back. This adds a new version and erases nothing.", "Undo this version") && revert(cur)}>Undo this version</button>`}
           ${cur.status === "reverted" && html`<span class="tag">undone later</span>`}</div>

@@ -20,59 +20,6 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/docs"
 )
 
-// linked matches a link in Markdown.
-var linked = regexp.MustCompile(`\]\((/docs/[^)#]+)(?:#[^)]*)?\)`)
-
-// TestAgentsReadMarkdown follows the links of llms.txt and of every guide it leads to.
-func TestAgentsReadMarkdown(t *testing.T) {
-	h := open(t)
-	seen, next := map[string]bool{}, []string{"/docs/llms.txt"}
-	for len(next) > 0 {
-		at := next[0]
-		next = next[1:]
-		w := get(h, at)
-		body := w.Body.String()
-		if w.Code != http.StatusOK || strings.Contains(body, "<!doctype") {
-			t.Fatalf("%s answers %d, or with a page", at, w.Code)
-		}
-		if strings.Contains(body, "<picture>") || strings.Contains(body, "<argus-") {
-			t.Errorf("%s has a picture or a mark of the site in it", at)
-		}
-		for _, m := range linked.FindAllStringSubmatch(body, -1) {
-			if !seen[m[1]] {
-				seen[m[1]] = true
-				next = append(next, m[1])
-			}
-		}
-	}
-	for _, g := range h.groups {
-		for _, p := range g.Pages {
-			if !seen[here(p.set, p.File)] {
-				t.Errorf("llms.txt does not lead to %s", p.File)
-			}
-		}
-	}
-}
-
-// TestWhoGetsMarkdown checks that a program that prefers Markdown gets it, and a browser the page that names it.
-func TestWhoGetsMarkdown(t *testing.T) {
-	h := open(t)
-	r := httptest.NewRequest(http.MethodGet, "/docs/time.html", nil)
-	r.Header.Set("Accept", "text/markdown, text/html, */*")
-	w := httptest.NewRecorder()
-	h.ServeHTTP(w, r)
-	if kind := w.Header().Get("Content-Type"); !strings.HasPrefix(kind, "text/markdown") {
-		t.Errorf("an agent got %s", kind)
-	}
-	if !strings.HasPrefix(w.Body.String(), "# ") || !strings.Contains(w.Body.String(), "Diagram: ") {
-		t.Error("the Markdown has no title, or no words for its diagrams")
-	}
-	if body := get(h, "/docs/time.html").Body.String(); !strings.Contains(body,
-		`<link rel="alternate" type="text/markdown" href="/docs/time.md">`) {
-		t.Error("the page does not name its Markdown")
-	}
-}
-
 // TestEveryGuideHasASummary checks that each line of llms.txt says something.
 func TestEveryGuideHasASummary(t *testing.T) {
 	for line := range strings.Lines(get(open(t), "/docs/llms.txt").Body.String()) {
@@ -104,39 +51,6 @@ func TestWrite(t *testing.T) {
 				t.Errorf("%s names %s, which was not written", name, m[1])
 			}
 		}
-	}
-}
-
-// TestMarkdown checks how each kind of element of a guide reads as Markdown.
-func TestMarkdown(t *testing.T) {
-	nodes, err := parse([]byte(`<h1>One</h1>
-<p>Set <code>a</code> to <strong>b</strong>, see <a href="time.html#x">time</a>.</p>
-<ol start="3">
-<li>First
-<ul>
-<li>Under it</li>
-</ul></li>
-<li>Second</li>
-</ol>
-<pre><code class="language-yaml">a: &lt;b&gt;
-  c: 1
-</code></pre>
-<table>
-<thead><tr><th>A</th></tr></thead>
-<tbody>
-<tr><td><code>x|y</code></td></tr>
-</tbody>
-</table>
-<argus-clocks></argus-clocks>
-`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	h := open(t)
-	want := "# One\n\nSet `a` to **b**, see [time](/docs/time.md#x).\n\n3. First\n   \n   - Under it\n4. Second\n\n" +
-		"```yaml\na: <b>\n  c: 1\n```\n\n| A |\n| --- |\n| `x\\|y` |\n"
-	if got := h.markdown(h.sets[0], nodes, here); got != want {
-		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}
 }
 
@@ -280,21 +194,6 @@ func TestEveryGuideIsInTheMenu(t *testing.T) {
 	slices.Sort(listed)
 	if !slices.Equal(listed, there) {
 		t.Errorf("docs/site.json has %v, docs/pages has %v", listed, there)
-	}
-}
-
-// TestLinks checks where the links of a second folder lead: to core's guides here, and to GitHub for the rest.
-func TestLinks(t *testing.T) {
-	body := get(open(t), "/docs/platform/jobs.html").Body.String()
-	for _, want := range []string{`href="/docs/time.html"`, `aria-current="page"`,
-		`href="https://github.com/gstamatakis95/argus-platform/blob/main/cmd"`,
-		`href="https://github.com/gstamatakis95/argus-platform/blob/main/docs/archive/x.md#a"`} {
-		if !strings.Contains(body, want) {
-			t.Errorf("the page has no %s", want)
-		}
-	}
-	if w := get(open(t), "/docs/nothing.html"); w.Code != http.StatusNotFound {
-		t.Errorf("a wrong address answers %d", w.Code)
 	}
 }
 

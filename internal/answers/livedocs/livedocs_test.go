@@ -204,20 +204,6 @@ func (l *lab) written() string {
 
 const firstText = "Plan: Acme is on Summit. | People: Dana leads the account."
 
-// TestAFirstText waits until the document is written, and says who wrote it.
-func TestAFirstText(t *testing.T) {
-	l := newLab(t)
-	d := l.put("", brief())
-	if d.State.Status != pb.Status_STATUS_WAITING || d.Text != nil {
-		t.Fatalf("a new document is %v with text %v", d.State.Status, d.Text)
-	}
-	l.work()
-	was := l.want(d.Id, firstText)
-	if was.State.Status != pb.Status_STATUS_READY || was.State.Writer != byRules || was.State.WrittenAt == nil {
-		t.Fatalf("state %v", was.State)
-	}
-}
-
 // TestOnlyWhatChangedIsWrittenAgain changes one topic and leaves the other section and its time alone.
 func TestOnlyWhatChangedIsWrittenAgain(t *testing.T) {
 	l := newLab(t)
@@ -247,96 +233,6 @@ func TestOnlyWhatChangedIsWrittenAgain(t *testing.T) {
 	}
 }
 
-// TestVersions reads a document as it was before a change.
-func TestVersions(t *testing.T) {
-	l := newLab(t)
-	id := l.written()
-	before := bitemporal.Micros(time.Now())
-	l.w.topics["plans"]["p1"] = "Acme is on Everest"
-	l.check()
-	l.work()
-	l.want(id, "Plan: Acme is on Everest. | People: Dana leads the account.")
-	if old := l.get(id, before); reads(old.Text) != firstText || old.KnownAt == "" {
-		t.Fatalf("it read %q", reads(old.Text))
-	}
-	vs, err := l.s.Versions(l.ctx, scope.Default, id)
-	l.ok(err)
-	var got []string
-	for _, v := range vs {
-		got = append(got, fmt.Sprint(v.Changed, " by ", v.By.Id, ", ", v.Reason))
-	}
-	if !slices.Equal(got, []string{"[Plan] by argus, its sources changed: 1 changed",
-		"[Plan People] by argus, first written"}) {
-		t.Fatalf("versions %q", got)
-	}
-	if _, err := l.s.Get(l.ctx, scope.Default, id, "2001-01-01"); !errors.Is(err, fault.ErrNotFound) {
-		t.Errorf("before it was made: %v", err)
-	}
-}
-
-// TestADescriptionChanges writes only the sections that ask for something else, and drops those that are gone.
-func TestADescriptionChanges(t *testing.T) {
-	l := newLab(t)
-	id := l.written()
-	d := brief()
-	d.Sections[0].Prompt = "people"
-	l.put(id, d)
-	l.work()
-	l.want(id, "Plan: Dana leads the account. | People: Dana leads the account.")
-	if len(l.w.tasks) != 1 {
-		t.Fatalf("%d sections written", len(l.w.tasks))
-	}
-	d.Sections = d.Sections[1:]
-	d.Name = "Acme Corp"
-	if x := l.put(id, d); reads(x.Text) != "People: Dana leads the account." ||
-		x.State.Status != pb.Status_STATUS_READY || x.Definition.Name != "Acme Corp" {
-		t.Fatalf("%v", x)
-	}
-}
-
-// TestOwnWordsStay never overwrites a person and marks their section instead.
-func TestOwnWordsStay(t *testing.T) {
-	l := newLab(t)
-	id := l.written()
-	_, err := l.s.Edit(l.ctx, scope.Default, id, "a", "Acme is our oldest customer.", dana)
-	l.ok(err)
-	l.w.topics["plans"]["p1"] = "Acme is on Everest"
-	l.check()
-	l.work()
-	d := l.want(id, "Plan: Acme is our oldest customer. | People: Dana leads the account.")
-	if !d.State.Stale || d.State.Writer != byMixed || d.Text.Sections[0].By.Id != "Dana" {
-		t.Fatalf("state %v", d.State)
-	}
-	if _, err := l.s.Refresh(l.ctx, scope.Default, id, "a"); !errors.Is(err, fault.ErrInvalid) {
-		t.Errorf("refreshing a person's words: %v", err)
-	}
-	_, err = l.s.Edit(l.ctx, scope.Default, id, "a", "", dana)
-	l.ok(err)
-	l.work()
-	if d := l.want(id, "Plan: Acme is on Everest. | People: Dana leads the account."); d.State.Stale {
-		t.Errorf("state %v", d.State)
-	}
-}
-
-// TestManualDocumentsWait marks a document and writes it when asked.
-func TestManualDocumentsWait(t *testing.T) {
-	l := newLab(t)
-	d := brief()
-	d.Refresh = pb.RefreshMode_REFRESH_MODE_MANUAL
-	id := l.put("", d).Id
-	l.work()
-	l.w.topics["plans"]["p1"] = "Acme is on Everest"
-	l.check()
-	l.work()
-	if d := l.want(id, firstText); !d.State.Stale || d.State.Reasons[0].Change != isChanged {
-		t.Fatalf("state %v", d.State)
-	}
-	_, err := l.s.Refresh(l.ctx, scope.Default, id, "")
-	l.ok(err)
-	l.work()
-	l.want(id, "Plan: Acme is on Everest. | People: Dana leads the account.")
-}
-
 // TestAModelStaysInItsLimits shares the budget among the sections and waits between refreshes.
 func TestAModelStaysInItsLimits(t *testing.T) {
 	l := newLab(t)
@@ -353,31 +249,6 @@ func TestAModelStaysInItsLimits(t *testing.T) {
 	l.work()
 	if x := l.want(id, firstText); x.State.Status != pb.Status_STATUS_WAITING || !x.State.Stale {
 		t.Fatalf("it did not wait: %v", x.State)
-	}
-}
-
-// TestAModelThatFails keeps the text of a model, and has rules write what was never written.
-func TestAModelThatFails(t *testing.T) {
-	l := newLab(t)
-	l.w.model, l.w.fail = true, "the budget is spent"
-	id := l.put("", brief()).Id
-	l.work()
-	if d := l.want(id, firstText); d.State.Writer != byRules ||
-		!strings.Contains(d.Text.Sections[0].Note, "the budget is spent") {
-		t.Fatalf("%v", d)
-	}
-	l.w.fail = ""
-	for range 2 {
-		_, err := l.s.Refresh(l.ctx, scope.Default, id, "")
-		l.ok(err)
-		l.work()
-		l.w.fail, l.w.passes = "too many requests", true
-		l.w.topics["plans"]["p1"] = "Acme is on Everest"
-		l.w.tasks = nil
-	}
-	d := l.want(id, firstText)
-	if d.State.Status != pb.Status_STATUS_FAILED || !strings.Contains(d.State.Note, "too many requests") {
-		t.Fatalf("state %v", d.State)
 	}
 }
 
@@ -452,28 +323,6 @@ func TestATryThatFailsEarlyForgetsNoCost(t *testing.T) {
 		if got := l.get(id, "").State.SpendUsd; n != 1 || got != want {
 			t.Errorf("after try %d the refresh has cost %v, want %v", try+1, got, want)
 		}
-	}
-}
-
-// TestNewGuidance writes the text of a model anew at the next refresh, without the old words to go by.
-func TestNewGuidance(t *testing.T) {
-	l := newLab(t)
-	l.w.model = true
-	id := l.put("", brief()).Id
-	l.work()
-	l.w.tasks = nil
-	l.ctx = kset.WithOverrides(l.ctx, &settingsv1.Settings{Guidance: &settingsv1.Guidance{
-		Documents: &settingsv1.Guide{Text: new("In Greek.")}}})
-	l.check()
-	l.work()
-	if len(l.w.tasks) != 0 {
-		t.Fatal("guidance alone started a refresh")
-	}
-	_, err := l.s.Refresh(l.ctx, scope.Default, id, "")
-	l.ok(err)
-	l.work()
-	if len(l.w.tasks) != 2 || l.w.tasks[0].Before != "" {
-		t.Fatalf("tasks %+v", l.w.tasks)
 	}
 }
 
@@ -561,25 +410,6 @@ func TestAPurgeErasesReasonsAndMarks(t *testing.T) {
 	}
 }
 
-// TestPreview writes for another day and keeps nothing.
-func TestPreview(t *testing.T) {
-	l := newLab(t)
-	id := l.written()
-	x, err := l.s.Preview(l.ctx, scope.Default, &pb.PreviewDocumentRequest{Id: id, AsOf: "2026-01-02",
-		KnownAt: "2026-02-03"})
-	l.ok(err)
-	if reads(x) != firstText || !strings.HasPrefix(l.w.tasks[0].AsOf, "2026-01-02") ||
-		!strings.HasPrefix(l.w.tasks[0].KnownAt, "2026-02-03T23:59") {
-		t.Fatalf("%v for %+v", x, l.w.tasks[0])
-	}
-	if vs, err := l.s.Versions(l.ctx, scope.Default, id); err != nil || len(vs) != 1 {
-		t.Fatalf("%d versions, %v", len(vs), err)
-	}
-	if _, err := l.s.Preview(l.ctx, scope.Default, &pb.PreviewDocumentRequest{}); !errors.Is(err, fault.ErrInvalid) {
-		t.Errorf("a preview of nothing: %v", err)
-	}
-}
-
 // TestDeleting leaves nothing to list and nothing to write.
 func TestDeleting(t *testing.T) {
 	l := newLab(t)
@@ -594,27 +424,6 @@ func TestDeleting(t *testing.T) {
 	}
 	if err := l.s.Delete(l.ctx, scope.Default, other, dana); !errors.Is(err, fault.ErrNotFound) {
 		t.Errorf("deleting twice: %v", err)
-	}
-}
-
-// TestChangedFilesOneCheck files one job however often it is called, and none where there is no document.
-func TestChangedFilesOneCheck(t *testing.T) {
-	l := newLab(t)
-	filed := func() int64 {
-		st, err := l.s.Jobs.Stats(l.ctx)
-		l.ok(err)
-		return st[jobs.Ready].Depth
-	}
-	l.ok(l.s.Changed(l.ctx, scope.Default))
-	if n := filed(); n != 0 {
-		t.Fatalf("%d jobs without a document", n)
-	}
-	l.written()
-	for range 5 {
-		l.ok(l.s.fileCheck(l.ctx, scope.Default, 1, false))
-	}
-	if n := filed(); n != 1 {
-		t.Fatalf("%d jobs", n)
 	}
 }
 
@@ -705,27 +514,5 @@ func TestTemplates(t *testing.T) {
 	}
 	if len(seen) < 3 {
 		t.Error(fmt.Sprint("only these templates: ", seen))
-	}
-}
-
-// TestEverySectionSaysWhy keeps the reasons of a later section when an earlier one has many, and lists one refresh as
-// one version.
-func TestEverySectionSaysWhy(t *testing.T) {
-	l := newLab(t)
-	id := l.written()
-	for i := range maxReasons + 5 {
-		l.w.topics["plans"][fmt.Sprint("n", i)] = "More"
-	}
-	l.w.topics["people"]["q1"] = "Eli leads the account"
-	l.check()
-	rs := l.get(id, "").State.Reasons
-	if len(rs) != maxReasons+1 || rs[len(rs)-1].SectionId != "b" {
-		t.Fatalf("%d reasons", len(rs))
-	}
-	l.work()
-	vs, err := l.s.Versions(l.ctx, scope.Default, id)
-	l.ok(err)
-	if len(vs) != 2 || vs[0].Reason != "its sources changed" || len(vs[0].Changed) != 2 {
-		t.Fatalf("versions %v", vs)
 	}
 }

@@ -25,17 +25,15 @@
 <p>Over the API it is <code>GET /ui/team/export/facts?format=csv</code>, with <code>entities</code> or <code>glossary</code> in the same place and the filters of the screen.</p>
 
 <h2 id="files-for-other-systems">Files for other systems</h2>
-<p><strong>Export</strong> on the Ontology and Standards screens, or <code>GET /ontology/export?format=owl</code>:</p>
+<p><strong>Export</strong> on the Ontology screen, or <code>GET /ontology/export?format=owl</code>:</p>
 <table>
 <thead><tr><th>Format</th><th>What is in it</th><th>Take it for</th></tr></thead>
 <tbody>
-<tr><td><code>owl</code></td><td>The ontology, with accepted and suggested matches to standards</td><td>Protégé, reasoners and other ontology tools</td></tr>
+<tr><td><code>owl</code></td><td>The ontology</td><td>Protégé, reasoners and other ontology tools</td></tr>
 <tr><td><code>shacl</code></td><td>Its rules as shapes</td><td>Checking data that comes from elsewhere</td></tr>
 <tr><td><code>linkml</code></td><td>The ontology as a LinkML schema</td><td>Generating code and documentation</td></tr>
 <tr><td><code>jsonschema</code></td><td>What an entity and its fields may look like</td><td>Structured output of a language model, checks in a program</td></tr>
 <tr><td><code>json</code></td><td>The ontology as Argus keeps it</td><td>Your own scripts</td></tr>
-<tr><td><code>sssom</code></td><td>The table of matches to schema.org and FIBO, with who decided and why</td><td>Sharing mappings</td></tr>
-<tr><td><code>jsonld-context</code></td><td>Your words and the addresses they stand for</td><td>Giving plain JSON a meaning</td></tr>
 <tr><td><code>instances</code>, <code>instances-jsonld</code></td><td>Entities and facts, as Turtle or JSON-LD</td><td>Filling a graph database or a triple store</td></tr>
 </tbody>
 </table>

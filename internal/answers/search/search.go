@@ -1,4 +1,4 @@
-// Package search is hybrid search over the knowledge graph and its sources (the port of Python's search). Retrieval
+// Package search is hybrid search over the knowledge graph and its sources. Retrieval
 // runs in this order: anchor in Postgres (ids, names, aliases, trigrams), fall back to
 // the index for anchors only when nothing anchors, expand in Postgres with a bitemporal recursive CTE at the
 // question's point, rank inside the expanded subgraph (BM25, vectors and graph distance, fused by reciprocal
@@ -244,7 +244,7 @@ type Request struct {
 	VectorWeight *float64
 }
 
-// check validates a request the way the Python service does, and writes its times the way stored ones are written. What
+// check validates a request, and writes its times the way stored ones are written. What
 // will be believed later cannot be told, so a transaction time that is not over yet is the latest belief, which the
 // live index answers. A request without a time on an axis looks at the time that the context views.
 func (r *Request) check(ctx context.Context) error {

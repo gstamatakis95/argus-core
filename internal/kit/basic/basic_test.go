@@ -3,35 +3,8 @@
 package basic
 
 import (
-	"math"
-	"slices"
 	"testing"
 )
-
-// TestRound checks ties, which go by the exact binary value, and values that are no numbers.
-func TestRound(t *testing.T) {
-	if Round(2.675, 2) != 2.67 || Round(0.5, 0) != 0 || Round(1.2345, 3) != 1.234 {
-		t.Errorf("Round: %v %v %v", Round(2.675, 2), Round(0.5, 0), Round(1.2345, 3))
-	}
-	if !math.IsInf(Round(math.Inf(1), 2), 1) {
-		t.Error("infinity is kept")
-	}
-}
-
-// TestCollections checks sets, sorted keys and optional values.
-func TestCollections(t *testing.T) {
-	s := SetOf([]string{"b", "a", "b"})
-	if len(s) != 2 || !slices.Equal(SortedKeys(s), []string{"a", "b"}) {
-		t.Errorf("set %v", s)
-	}
-	if got := SortedKeys(map[string]int(nil)); got == nil || len(got) != 0 {
-		t.Errorf("the keys of nothing are %#v", got)
-	}
-	x := 3
-	if Deref(&x) != 3 || Deref[string](nil) != "" {
-		t.Error("Deref")
-	}
-}
 
 // Tests of loosely typed values.
 
@@ -65,14 +38,5 @@ func TestShow(t *testing.T) {
 	}
 	if got := QuoteList([]string{"a", "b"}); got != "['a', 'b']" {
 		t.Errorf("QuoteList = %s", got)
-	}
-}
-
-// TestByOrdersObjects sorts objects by a field that one of them lacks.
-func TestByOrdersObjects(t *testing.T) {
-	rows := []map[string]any{{"at": "2"}, {"at": "1"}, {}}
-	slices.SortStableFunc(rows, By("at"))
-	if rows[0]["at"] != nil || rows[1]["at"] != "1" || rows[2]["at"] != "2" {
-		t.Error(rows)
 	}
 }

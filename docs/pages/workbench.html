@@ -8,7 +8,7 @@
 <table>
 <thead><tr><th>Screen</th><th>What it is for</th></tr></thead>
 <tbody>
-<tr><td><strong>Overview</strong></td><td>What needs a look, what to do next, counts, and running the agents, <a href="algorithms.html#two-ways-to-find-the-ontology">how they find the ontology</a></td></tr>
+<tr><td><strong>Overview</strong></td><td>What needs a look, what to do next, counts, and running the agents</td></tr>
 <tr><td><strong>Ask</strong></td><td>Questions in plain words</td></tr>
 <tr><td><strong>Entities</strong>, <strong>Facts</strong></td><td><a href="entities-and-facts.html">Browse, filter, correct</a>, accept or reject, one by one or in bulk. Things with a number for a name are <a href="references.html">one row per class</a></td></tr>
 <tr><td><strong>Graph</strong></td><td>The facts as <a href="entities-and-facts.html#the-graph">a picture you can expand</a></td></tr>
@@ -21,7 +21,6 @@
 <tr><td><strong>Ontology</strong></td><td><a href="ontology.html">The map of kinds and links</a>: rename, move, lock, add</td></tr>
 <tr><td>Glossary</td><td><a href="ontology.html#the-glossary">Every kind and link</a> with its meaning in plain words</td></tr>
 <tr><td>Merge</td><td>Classes and properties that may be the same, <a href="review.html#merging-classes-and-properties">compared before they are merged</a>, and undone</td></tr>
-<tr><td>Standards</td><td>Links to schema.org and FIBO, exports</td></tr>
 <tr><td>Reasoner</td><td>Questions that need a proof</td></tr>
 <tr><td><strong>Inbox</strong></td><td>What waits for you: handed to you, yours to look after, or a talk you are in</td></tr>
 <tr><td>Alerts</td><td>What changed among the things you watch</td></tr>
@@ -82,26 +81,6 @@
 </ul>
 <p>Hidden sheets are left out, and the page of the source says so. Hidden rows and columns are read. Charts, comments and colors are not. When no row names the columns, they are called <em>Column 1</em>, <em>Column 2</em> and so on, so it pays to add the names first. Save an old <code>.xls</code> as <code>.xlsx</code>. For more rows than fit, split the file, or <a href="entries.html">load them as entries</a>.</p>
 <img src="../img/drop/spreadsheet.png" alt="A spreadsheet as a source, with its rows as a table and the facts beside them">
-
-<h2 id="standards-and-exports">Standards and exports</h2>
-<p>Customers say "account", other systems say <code>Organization</code>. The Standards screen suggests matches in schema.org and FIBO, and a person decides.</p>
-<picture><source media="(max-width: 1199px)" srcset="../diagrams/standards-phone.svg">
-<img src="../diagrams/standards.svg" alt="The learned word Account matches Organization, and not FIBO's Account, which means something else."></picture>
-<p>You say how close the match is, and the OWL export carries it. "The same thing" becomes an equivalence and "a narrower kind of it" a subclass. Anything weaker is only noted, so no other tool takes it for a fact. Matches that nobody has decided are marked as suggestions.</p>
-<p>On a small test set of our own (59 kinds and links, labelled by us) the right term comes first in 80% of the cases, and 86% of the suggestions are right. The shown confidence is only a rough guide, which is why a person decides.</p>
-
-<h3 id="edit-while-you-match">Edit while you match</h3>
-<p>Everything about your side can be changed right there: its name, what it means, its other names, what it is a kind of, and for a link what it connects. One click takes the definition or the name of the standard over. Add a note to say why you decided as you did. The mapping table of the export carries it. <strong>History of this match</strong> lists every decision, and an earlier term is one click away.</p>
-
-<h3 id="take-over-what-the-standard-has">Take over what the standard has</h3>
-<p>Once a match is accepted, the screen lists the properties and kinds that the standard has there. Tick the ones you want.</p>
-<picture><source media="(max-width: 1199px)" srcset="../diagrams/take-over-phone.svg">
-<img src="../diagrams/take-over.svg" alt="schema.org has legalName, email and NGO. You tick them, and your Account gets a new legal name, a match for the email it had, and a new kind called NGO."></picture>
-<p>All of it is one version of the ontology, so one click takes the additions out again. A match with something you had already stays.</p>
-<img src="../img/workbench/take-over.png" alt="Properties of schema.org to take over">
-
-<h3 id="export">Export</h3>
-<p>The ontology exports as OWL, SHACL, LinkML, JSON Schema, SSSOM and JSON-LD, with the review status of each part.</p>
 
 <h2 id="the-timeline">The timeline</h2>
 <p>Two sliders, one for the world and one for our knowledge. Move either and the graph follows. See <a href="time.html">Time</a>.</p>

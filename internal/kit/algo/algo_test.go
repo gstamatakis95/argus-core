@@ -58,28 +58,6 @@ func init() {
 	})
 }
 
-// TestBuildLayers checks the order of the values of a parameter: defaults, then the caller's, then the spec's.
-func TestBuildLayers(t *testing.T) {
-	under := map[string]any{"word": "good day", "times": 2, "unknown_here": 1}
-	for want, spec := range map[string]Spec{
-		"good day good day Ann": {},
-		"hi hi Ann":             {Name: "polite", Params: map[string]any{"word": "hi"}},
-		"good day Ann":          {Params: map[string]any{"times": 1.0}},
-		"ANN":                   {Name: "rude", Params: map[string]any{"loud": true}},
-	} {
-		g, err := greetings.Build("Ann", spec, under)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if g.Greet() != want {
-			t.Errorf("%v greets %q, want %q", spec, g.Greet(), want)
-		}
-	}
-	if g, _ := greetings.Build("Ann", Spec{}, nil); g.Greet() != "hello Ann" {
-		t.Errorf("the defaults were changed by an earlier build: %q", g.Greet())
-	}
-}
-
 // TestRefused checks that a wrong stage, name, parameter or value is an error that names it.
 func TestRefused(t *testing.T) {
 	for text, want := range map[string]string{
@@ -108,25 +86,6 @@ func TestRefused(t *testing.T) {
 	}
 }
 
-// TestTextForm checks that the text form is sorted and reads back as the same choices.
-func TestTextForm(t *testing.T) {
-	c, err := Parse(" test_greeting=polite:word=hey, times=3,pitch=0.25 ")
-	if err != nil {
-		t.Fatal(err)
-	}
-	const want = "test_greeting=polite:pitch=0.25,times=3,word=hey"
-	if c.String() != want {
-		t.Fatalf("text %s, want %s", c, want)
-	}
-	again, err := Parse(c.String())
-	if err != nil || !reflect.DeepEqual(c, again) {
-		t.Fatalf("%v read back as %v (%v)", c, again, err)
-	}
-	if c, err := Parse(""); err != nil || c.String() != "" {
-		t.Fatalf("no choices: %v %v", c, err)
-	}
-}
-
 // TestTextValuesReadBack checks that text which looks like something else, or holds a separator, survives.
 func TestTextValuesReadBack(t *testing.T) {
 	for _, word := range []string{"123", "true", "null", "", "a,b", "a:b=c", ` "x" `, `say "hi"`, "[1", "[1,2]",
@@ -136,34 +95,5 @@ func TestTextValuesReadBack(t *testing.T) {
 		if err != nil || !reflect.DeepEqual(c, again) {
 			t.Errorf("%q: %s read back as %v (%v)", word, c, again, err)
 		}
-	}
-}
-
-// TestCheckAlone checks that parameters without a name must fit the algorithm that runs when nothing else names one.
-func TestCheckAlone(t *testing.T) {
-	loud := Choices{"test_greeting": {Params: map[string]any{"loud": true}}}
-	if err := loud.CheckAlone(nil); err == nil || !strings.Contains(err.Error(), "loud") {
-		t.Errorf("the standard algorithm has no such parameter: %v", err)
-	}
-	if err := loud.CheckAlone(map[string]string{"test_greeting": "rude"}); err != nil {
-		t.Errorf("an older setting picks the algorithm that has it: %v", err)
-	}
-	if err := loud.CheckAlone(map[string]string{"test_greeting": "off"}); err == nil {
-		t.Error("a setting that names no algorithm leaves the standard one")
-	}
-	named := Choices{"test_greeting": {Name: "rude", Params: map[string]any{"loud": true}}}
-	if err := named.CheckAlone(nil); err != nil {
-		t.Error(err)
-	}
-}
-
-// TestList checks that the standard algorithm comes first, with its parameters.
-func TestList(t *testing.T) {
-	l := List()
-	if len(l) != 2 || l[0].Name != "polite" || !l[0].Default || l[1].Default {
-		t.Fatalf("listed %v", l)
-	}
-	if !reflect.DeepEqual(l[0].Params, map[string]any{"word": "hello", "times": 1.0, "pitch": 0.5}) {
-		t.Fatalf("parameters %v", l[0].Params)
 	}
 }

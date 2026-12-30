@@ -1,4 +1,4 @@
-// Package evals runs Argus's evaluations (evals/run.py and the eval commands): all five tiers of the gold-set
+// Package evals runs Argus's evaluations: all five tiers of the gold-set
 // evaluation with the release gates, ablations and the regression test against a previous results file, plus the
 // knowledge, temporal, active-review and alignment evaluations. No model is called.
 package evals
@@ -47,7 +47,6 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/extraction"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/review"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/ontology/align"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/ontology/registry"
 	port "github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
 )
@@ -1205,60 +1204,6 @@ func RunActive(ctx context.Context, pe *pipeline.Env, seeds []int, log func(stri
 		"worlds": ws, "summary": M{"natural": summarise(nat, Strategies), "noisy": summarise(noi, Strategies)}}
 	res["gates"] = activeGates(res["summary"].(M))
 	return res, nil
-}
-
-// The alignment matcher scored on the labelled set of the two demo
-// domains, whose ontologies are what the heuristic agents learn from each synthetic corpus.
-
-// alignDomains are the demo domains of the labelled set, in a fixed order.
-var alignDomains = []string{"saas_support", "insurance_claims"}
-
-// demoOntology is the ontology discovery learns from every document of a domain's synthetic corpus.
-func demoOntology(ctx context.Context, pe *pipeline.Env, domain string) (*registry.Ontology, error) {
-	g, err := LoadGold(domain, "")
-	if err != nil {
-		return nil, err
-	}
-	return pipeline.DemoOntology(ctx, pe, g, extraction.NewHeuristic())
-}
-
-// AlignResult is the labelled-set evaluation.
-type AlignResult struct {
-	Embedder     string                   `json:"embedder"`
-	MissingTerms []string                 `json:"missing_terms"`
-	Domains      map[string]align.Metrics `json:"domains"`
-	All          align.Metrics            `json:"all"`
-	Gates        []align.Gate             `json:"gates"`
-	Rows         []align.EvalRow          `json:"-"`
-}
-
-// RunAlign scores the matcher on both demo domains.
-func RunAlign(ctx context.Context, pe *pipeline.Env, embedder string) (*AlignResult, error) {
-	ix, err := align.GetIndex(embedder)
-	if err != nil {
-		return nil, err
-	}
-	reg, err := align.Vocabularies()
-	if err != nil {
-		return nil, err
-	}
-	out := &AlignResult{Embedder: ix.Embedder.Name, MissingTerms: align.CheckGold(reg),
-		Domains: map[string]align.Metrics{}}
-	if out.MissingTerms == nil {
-		out.MissingTerms = []string{}
-	}
-	for _, dom := range alignDomains {
-		o, err := demoOntology(ctx, pe, dom)
-		if err != nil {
-			return nil, err
-		}
-		rows := align.EvalSlots(o, dom, ix)
-		out.Rows = append(out.Rows, rows...)
-		out.Domains[dom] = align.EvalMetrics(rows)
-	}
-	out.All = align.EvalMetrics(out.Rows)
-	out.Gates = align.Gates(out.All)
-	return out, nil
 }
 
 // What reads the documents of an evaluation: the rules, which cost nothing, or a model.
@@ -2486,7 +2431,7 @@ func (inventing) Summarize(_ context.Context, _ *commonv1.Models, entity map[str
 		FactIDs: []string{"asr_does_not_exist"}}), nil
 }
 
-// The planted knowledge scenario of evals/knowledge.py: entities with true groups, the pairs resolution should
+// The planted knowledge scenario: entities with true groups, the pairs resolution should
 // merge, find or keep apart, and facts with the fate contradiction handling should give each.
 
 // scenarioFact is one planted fact.

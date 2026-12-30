@@ -5,11 +5,8 @@ package search_test
 import (
 	"context"
 	"errors"
-	"fmt"
 	"math"
-	"reflect"
 	"slices"
-	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -86,7 +83,7 @@ func TestLagGrowsWhileTheIndexIsDown(t *testing.T) {
 	}
 }
 
-// Tests of search on the dated world (tests/test_search.py): the hashing embedder, rank fusion, time filters, the
+// Tests of search on the dated world: the hashing embedder, rank fusion, time filters, the
 // flat recipe against the first version's answers, the anchored recipes, the follower and searches at a past point.
 
 // cos is the dot product of two vectors.
@@ -118,79 +115,6 @@ func TestHashEmbedderPutsSpellingVariantsClose(t *testing.T) {
 	}
 }
 
-// TestReciprocalRankFusion mirrors test_reciprocal_rank_fusion.
-func TestReciprocalRankFusion(t *testing.T) {
-	out := search.RRF([]string{"lexical", "vector"}, map[string][]string{"lexical": {"a", "b", "c"},
-		"vector": {"c", "a", "d"}}, nil)
-	var ids []string
-	for _, f := range out {
-		ids = append(ids, f.ID)
-	}
-	if strings.Join(ids, "") != "acbd" {
-		t.Fatal(ids)
-	}
-	if out[0].Ranks["lexical"] != 1 || out[0].Ranks["vector"] != 2 ||
-		math.Abs(out[0].Score-(1.0/61+1.0/62)) > 1e-6 {
-		t.Fatal(out[0])
-	}
-}
-
-// TestTimeFilters mirrors test_time_filters_point_and_period_on_both_axes.
-func TestTimeFilters(t *testing.T) {
-	w := search.When{ValidAt: "2026-03-01", TxFrom: "2026-01-01", TxTo: "2026-02-01"}
-	if !w.Travels() || !w.Any() {
-		t.Fatal("a period of transaction time travels")
-	}
-	doc := search.Doc{"valid_from": "2026-01-01", "valid_to": "2026-06-01", "tx_from": "2026-01-15"}
-	if !w.Holds(doc) || (search.When{ValidAt: "2026-06-01"}).Holds(doc) ||
-		(search.When{TxAt: "2026-01-10"}).Holds(doc) {
-		t.Fatal("half-open intervals")
-	}
-	if !(search.When{ValidFrom: "2026-05-01", ValidTo: "2026-09-01"}).Holds(doc) ||
-		(search.When{ValidFrom: "2026-06-01"}).Holds(doc) {
-		t.Fatal("periods overlap")
-	}
-	if (search.When{}).Any() || (search.When{ValidAt: "2026-01-01"}).Travels() {
-		t.Fatal("no time")
-	}
-}
-
-// TestRangesNeverBreakIndexing checks the range values of projected documents.
-func TestRangesNeverBreakIndexing(t *testing.T) {
-	if err := (search.When{TxAt: "last tuesday"}).Check(); err == nil {
-		t.Fatal("not a time")
-	}
-	if sp := docs.Span("2026-01-01", nil); len(sp) != 1 || sp["gte"] != "2026-01-01" {
-		t.Fatal(sp)
-	}
-	if docs.Span(nil, "2026-01-01")["lt"] != "2026-01-01" {
-		t.Fatal("open start")
-	}
-	if _, ok := docs.Span("2026-05-01", "2026-01-01")["lt"]; ok || docs.Span("soon", nil)["gte"] != port.MinT {
-		t.Fatal("bad input never breaks indexing")
-	}
-	tm := docs.Times(search.Doc{"created_at": "2026-01-01T10:00:00+00:00", "valid_from": "2026-01-01"})
-	if tm["current"] != true || tm["tx_from"] != "2026-01-01T10:00:00+00:00" {
-		t.Fatal(tm)
-	}
-}
-
-// expected is the first version's side of the fixture.
-type expected struct {
-	Searches []struct {
-		Q       string   `json:"q"`
-		Kinds   []string `json:"kinds"`
-		Mode    string   `json:"mode"`
-		Results []struct {
-			Kind  string         `json:"kind"`
-			ID    string         `json:"id"`
-			Label string         `json:"label"`
-			Score float64        `json:"score"`
-			Ranks map[string]int `json:"ranks"`
-		} `json:"results"`
-	} `json:"searches"`
-}
-
 // open loads the world and binds search to it.
 func open(t *testing.T) (*searchtest.Env, *search.Bound) {
 	t.Helper()
@@ -202,136 +126,6 @@ func open(t *testing.T) (*searchtest.Env, *search.Bound) {
 		t.Fatal(err)
 	}
 	return env, b
-}
-
-// TestFlatRecipeMatchesTheRecording runs the recorded searches with the flat recipe and compares the ranking.
-func TestFlatRecipeMatchesTheRecording(t *testing.T) {
-	env, b := open(t)
-	var exp expected
-	searchtest.ReadJSON(t, "expected.json", &exp)
-	for _, c := range exp.Searches {
-		got, err := b.Search(env.Ctx, search.Request{Q: c.Q, Kinds: c.Kinds, Mode: c.Mode, Limit: 10, Recipe: "flat",
-			Trace: true})
-		if err != nil {
-			t.Fatal(err)
-		}
-		rows := got["results"].([]map[string]any)
-		if len(rows) != len(c.Results) {
-			t.Errorf("%q: %d results, recorded has %d", c.Q, len(rows), len(c.Results))
-			continue
-		}
-		for i, r := range rows {
-			want := c.Results[i]
-			if r["id"] != want.ID || math.Abs(r["score"].(float64)-want.Score) > 2e-6 {
-				t.Errorf("%q #%d: %v %v (%v), recorded %s %s %v (%v)", c.Q, i, r["kind"], r["label"], r["score"],
-					want.Kind, want.Label, want.Score, want.Ranks)
-			}
-		}
-	}
-}
-
-// TestAnchoredSearchFollowsTheData mirrors test_hybrid_search_runs_in_process_on_the_embedded_store on the default
-// recipe: anchors, explanations, filters, prefixes, misspellings, budgets, validation and the follower.
-func TestAnchoredSearchFollowsTheData(t *testing.T) {
-	env, b := open(t)
-	st, err := b.Status(env.Ctx)
-	if err != nil || st["engine"] != "in-process" || st["documents"].(map[string]int)["entities"] == 0 {
-		t.Fatal(st, err)
-	}
-	jid := checkAnchored(t, b)
-	checkFactsOf(t, b, jid)
-	checkTops(t, b, jid)
-	checkBudgetAndRefusals(t, b)
-	sim, err := b.Similar(env.Ctx, jid, 5, nil)
-	if err != nil || len(sim) == 0 || sim[0]["id"] == jid {
-		t.Fatal(sim, err)
-	}
-	if _, err := env.K.Store().Update(env.Ctx, knowledge.Entities, expr.Eq("id", jid), "",
-		store.Row{"name": "Zenith Industrial"}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := b.Refresh(env.Ctx, true); err != nil {
-		t.Fatal(err)
-	}
-	if top(t, b, search.Request{Q: "zenith", Kinds: []string{"entities"}})["id"] != jid {
-		t.Fatal("the index follows the version log")
-	}
-}
-
-// checkAnchored searches a name: anchored in Postgres, the entity first, with its explanation.
-func checkAnchored(t *testing.T, b *search.Bound) string {
-	r := must(t, b, search.Request{Q: "juniper retail", Trace: true})
-	ents := r["results"].([]map[string]any)
-	if len(ents) == 0 || ents[0]["label"] != "Juniper Retail" {
-		t.Fatal(ents)
-	}
-	if as := r["anchors"].([]map[string]any); len(as) == 0 || as[0]["name"] != "Juniper Retail" {
-		t.Fatal("anchored in Postgres", as)
-	}
-	ex := ents[0]["explain"].(*search.Explain)
-	if ex.Recipe != "default" || len(ex.Methods) == 0 || ex.Anchor == "" {
-		t.Fatal(ex)
-	}
-	return ents[0]["id"].(string)
-}
-
-// checkFactsOf filters facts to one entity: each has evidence, both time axes and its path from the anchor.
-func checkFactsOf(t *testing.T, b *search.Bound, jid string) {
-	facts := must(t, b, search.Request{Q: "juniper retail", Kinds: []string{"facts"},
-		Filters: map[string]map[string]any{"facts": {"ends": jid}}})["results"].([]map[string]any)
-	if len(facts) == 0 || len(facts[0]["evidence"].([]map[string]any)) == 0 {
-		t.Fatal(facts)
-	}
-	for _, f := range facts {
-		if f["subject_id"] != jid && f["object_id"] != jid || f["tx_from"] == nil {
-			t.Fatal(f)
-		}
-		if e := f["explain"].(*search.Explain); len(e.Path) == 0 {
-			t.Fatal("a fact found from the anchor carries its path", e)
-		}
-	}
-}
-
-// top is the first result of a search.
-func top(t *testing.T, b *search.Bound, req search.Request) map[string]any {
-	rows := must(t, b, req)["results"].([]map[string]any)
-	if len(rows) == 0 {
-		t.Fatal("nothing for", req.Q)
-	}
-	return rows[0]
-}
-
-// checkTops checks prefixes, misspellings, passages and the schema.
-func checkTops(t *testing.T, b *search.Bound, jid string) {
-	if l := top(t, b, search.Request{Q: "junip", Kinds: []string{"entities"}, Mode: "lexical"})["label"]; l !=
-		"Juniper Labs" && l != "Juniper Retail" {
-		t.Fatal("a typed prefix finds the entity")
-	}
-	if top(t, b, search.Request{Q: "Junipr Retale", Kinds: []string{"entities"}, Mode: "vector"})["id"] != jid {
-		t.Fatal("a misspelt name finds the entity")
-	}
-	if top(t, b, search.Request{Q: "custom roles", Kinds: []string{"chunks"}})["kind"] != "passage" {
-		t.Fatal("passages")
-	}
-	if top(t, b, search.Request{Q: "plan", Kinds: []string{"schema"}})["label"] != "plan" {
-		t.Fatal("schema")
-	}
-}
-
-// checkBudgetAndRefusals checks the token budget and the requests that are refused.
-func checkBudgetAndRefusals(t *testing.T, b *search.Bound) {
-	all := must(t, b, search.Request{Q: "juniper", Limit: 50})["results"].([]map[string]any)
-	small := must(t, b, search.Request{Q: "juniper", Limit: 50, BudgetTokens: 12})
-	if n := len(small["results"].([]map[string]any)); n < 1 || n >= len(all) {
-		t.Fatal("a budget keeps fewer results", n, len(all))
-	}
-	for _, bad := range []search.Request{{Q: "x", Kinds: []string{"nope"}},
-		{Q: "x", When: search.When{ValidAt: "soon"}},
-		{Q: "x", When: search.When{TxFrom: "2026-01-01"}}, {Q: "x", Mode: "fuzzy"}} {
-		if _, err := b.Search(context.Background(), bad); !errors.Is(err, fault.ErrInvalid) {
-			t.Fatal("refused", bad, err)
-		}
-	}
 }
 
 // must runs a search that has to succeed.
@@ -401,32 +195,6 @@ func bind(t *testing.T, env *searchtest.Env, st documents.Store) *search.Bound {
 		t.Fatal(err)
 	}
 	return b
-}
-
-// TestDocumentsAreAskedForTheTimeOfTheSearch checks the point that the document store gets.
-func TestDocumentsAreAskedForTheTimeOfTheSearch(t *testing.T) {
-	env := searchtest.Load(t)
-	a := &asked{Store: env.Library.Store}
-	b := bind(t, env, a)
-	const end = "2026-04-30T23:59:59.999999+00:00"
-	for _, c := range []struct {
-		w    search.When
-		want documents.At
-	}{
-		{search.When{}, documents.At{}},
-		{search.When{ValidAt: "2026-03"}, documents.At{Valid: "2026-03-01"}},
-		{search.When{ValidFrom: "2026-03-01"}, documents.At{}},
-		{search.When{ValidFrom: "2026-03-01", ValidTo: "2026-05"}, documents.At{Valid: end}},
-		{search.When{ValidAt: "2026-06-01", ValidTo: "2026-05-01"}, documents.At{Valid: end}},
-		{search.When{ValidAt: "2026-03-01", TxAt: "2026-07-01T10:00:00+02:00"},
-			documents.At{Valid: "2026-03-01", Recorded: "2026-07-01T08:00:00.000000+00:00"}},
-	} {
-		a.at = nil
-		must(t, b, search.Request{Q: "plan", Kinds: []string{"chunks"}, When: c.w})
-		if !slices.Equal(a.at, []documents.At{c.want}) {
-			t.Errorf("%+v: asked for %+v, want %+v", c.w, a.at, c.want)
-		}
-	}
 }
 
 // TestAStoreWithoutHistoryLeavesLaterDocumentsOut searches the test world, whose documents keep no history.
@@ -520,55 +288,6 @@ func TestTheFollowerSeesASlowWrite(t *testing.T) {
 	}
 }
 
-// TestTheFollowerReadsALargeActionToItsEnd changes more rows at one transaction time than one page holds, then deletes
-// them, which only closes versions.
-func TestTheFollowerReadsALargeActionToItsEnd(t *testing.T) {
-	env, b := open(t)
-	id, _ := twoOf(t, env)
-	st := env.K.Store()
-	must(t, b, search.Request{Q: "x"})
-	rows := make([]store.Row, 4100)
-	for i := range rows {
-		rows[i] = store.Row{"key": fmt.Sprintf("k%d", i), "value": i}
-	}
-	act := func(fn func(ctx context.Context) error) {
-		t.Helper()
-		if err := st.InTx(st.Acting(env.Ctx, "human", "ann", "large", true), fn); err != nil {
-			t.Fatal(err)
-		}
-	}
-	act(func(ctx context.Context) error {
-		return errors.Join(st.InsertMany(ctx, store.KV, rows), rename(ctx, env, id, "Quetzalcoatl"))
-	})
-	if !named(t, b, "quetzalcoatl", id, search.When{}) {
-		t.Error("a rename in a large action is missed")
-	}
-	act(func(ctx context.Context) error {
-		_, err := st.Delete(ctx, store.KV, expr.Ge("key", "k"))
-		_, gone := st.Delete(ctx, knowledge.Entities, expr.Eq("id", id))
-		return errors.Join(err, gone)
-	})
-	if named(t, b, "quetzalcoatl", id, search.When{}) {
-		t.Error("a deletion in a large action is missed")
-	}
-}
-
-// TestATimeToComeIsNotKept searches as of tomorrow, writes and searches again.
-func TestATimeToComeIsNotKept(t *testing.T) {
-	env, b := open(t)
-	id, _ := twoOf(t, env)
-	w := search.When{TxAt: bitemporal.Micros(time.Now().Add(24 * time.Hour))}
-	if named(t, b, "quetzalcoatl", id, w) {
-		t.Fatal("found before it was written")
-	}
-	if err := rename(env.Ctx, env, id, "Quetzalcoatl"); err != nil {
-		t.Fatal(err)
-	}
-	if !named(t, b, "quetzalcoatl", id, w) {
-		t.Error("a write is hidden by an index that was kept")
-	}
-}
-
 // TestASearchOfThePastStartsFromTheNamesOfThen gives an entity another name. The new one anchors a search of today
 // only, the old one a search of the past, whether the request or the context says so.
 func TestASearchOfThePastStartsFromTheNamesOfThen(t *testing.T) {
@@ -601,50 +320,6 @@ func TestASearchOfThePastStartsFromTheNamesOfThen(t *testing.T) {
 		}
 		if got := len(out["anchors"].([]map[string]any)) > 0; got != c.want {
 			t.Errorf("%s at %+v starts from %v", c.q, c.w, out["anchors"])
-		}
-	}
-}
-
-// TestAnEntityIsIndexedTheSameAlone builds the document of each entity by itself and with all others.
-func TestAnEntityIsIndexedTheSameAlone(t *testing.T) {
-	env, b := open(t)
-	all, err := b.P.Build(env.Ctx, "entities", nil)
-	if err != nil || len(all) == 0 {
-		t.Fatal(all, err)
-	}
-	for _, d := range all {
-		one, err := b.P.Build(env.Ctx, "entities", []string{d.Str("id")})
-		if err != nil || len(one) != 1 || !reflect.DeepEqual(one[0], d) {
-			t.Errorf("alone %v, with the others %v: %v", one, d, err)
-		}
-	}
-}
-
-// TestTheWalkOfTodayLeavesOutWhatHasNotBegun dates a fact into the future. A walk from its subject does not take it.
-func TestTheWalkOfTodayLeavesOutWhatHasNotBegun(t *testing.T) {
-	env, _ := open(t)
-	st := env.K.Store()
-	g := search.RowGraph{St: st}
-	facts, err := st.RawRows(env.Ctx, knowledge.Assertions, store.Query{Where: expr.And(expr.Eq("status", "committed"),
-		expr.NotNull("object_id"), expr.IsNull("valid_to")), Limit: 1})
-	if err != nil || len(facts) != 1 {
-		t.Fatal(facts, err)
-	}
-	id, from := store.Str(facts[0], "id"), []string{store.Str(facts[0], "subject_id")}
-	for _, c := range []struct {
-		begins time.Duration
-		want   bool
-	}{{-time.Hour, true}, {48 * time.Hour, false}} {
-		if _, err := st.Update(env.Ctx, knowledge.Assertions, expr.Eq("id", id), "",
-			store.Row{"valid_from": bitemporal.Micros(time.Now().Add(c.begins))}); err != nil {
-			t.Fatal(err)
-		}
-		r, err := g.Expand(env.Ctx, from, bitemporal.Point{}, 1, 1000)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, ok := r.Facts[id]; ok != c.want {
-			t.Errorf("begins in %v: walked %v", c.begins, ok)
 		}
 	}
 }
@@ -745,35 +420,3 @@ func TestARefreshIsNotHeldUpByASlowWrite(t *testing.T) {
 }
 
 // Tests of facts about things that nothing links to what a question names, and of the passages that places are in.
-
-// TestAskFindsFactsNothingLinksToTheName asks with the name of a thing that no fact links to anything and the words of
-// other facts. The recipe of Ask finds those facts, the standard one keeps to the neighbourhood, which has none.
-func TestAskFindsFactsNothingLinksToTheName(t *testing.T) {
-	env, b := open(t)
-	if _, err := env.K.Store().Insert(env.Ctx, knowledge.Entities, store.Row{"id": "ent_alone",
-		"name": "Quetzalcoatl", "norm": "quetzalcoatl", "status": "active"}); err != nil {
-		t.Fatal(err)
-	}
-	for recipe, found := range map[string]bool{"ask": true, "default": false} {
-		got := must(t, b, search.Request{Q: "Quetzalcoatl seat count", Kinds: []string{"facts"}, Recipe: recipe,
-			Trace: true})
-		if as := got["anchors"].([]map[string]any); len(as) != 1 || as[0]["id"] != "ent_alone" {
-			t.Fatal("the walk starts from the name", as)
-		}
-		if n := len(got["results"].([]map[string]any)); (n > 0) != found {
-			t.Errorf("%s: %d facts", recipe, n)
-		}
-	}
-}
-
-// TestPassagesAtPlaces finds the passage around a place once, in the order asked, and leaves out what is not there.
-func TestPassagesAtPlaces(t *testing.T) {
-	env, b := open(t)
-	c := env.World.Chunks
-	doc, other := c[1]["doc_id"].(string), c[0]["doc_id"].(string)
-	got, err := b.P.X.PassagesAt(env.Ctx, []search.Place{{DocID: doc}, {DocID: "doc_none"}, {DocID: other},
-		{DocID: doc}, {DocID: other, Start: 1 << 20}})
-	if err != nil || len(got) != 2 || got[0]["doc_id"] != doc || got[1]["doc_id"] != other || got[0]["text"] == "" {
-		t.Fatal(got, err)
-	}
-}

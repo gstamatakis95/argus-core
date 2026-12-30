@@ -905,18 +905,6 @@ func LearnForm(texts []string) (Form, []Difference) {
 	return out, ds
 }
 
-// Differences lists the places where texts differ, the ones with the most different values first, at most `most` places
-// and values.
-func Differences(texts []string, most int) []Difference {
-	_, out := LearnForm(texts)
-	slices.SortStableFunc(out, func(a, b Difference) int { return cmp.Compare(b.Different, a.Different) })
-	out = out[:min(len(out), most)]
-	for i := range out {
-		out[i].Values = out[i].Values[:min(len(out[i].Values), most)]
-	}
-	return out
-}
-
 // sides are texts set side by side with the first one.
 type sides struct {
 	texts   []string

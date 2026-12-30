@@ -11,7 +11,7 @@ What happens by itself when the graph changes: people are told, and rules act.
 | --- | --- |
 | Watch | What a person wants to be told about |
 | Alert | What one person is told, and why |
-| Automation | A rule in the form of an Open Workflow file. The code calls it a rule |
+| Automation | What starts it, its conditions and its steps. The code calls it a rule |
 | Match | A change that a published rule fits |
 | Connection | A place outside that rules may reach, such as a web hook |
 

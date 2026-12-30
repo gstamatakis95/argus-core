@@ -40,7 +40,6 @@ What the data itself looks like, such as one line per fact, is made in the code.
 | [concept_group](extraction/concept_group.txt) | Part: how a class with several names is shown when it shares its instances with another |
 | [concept](extraction/concept.txt) | Part: how one class or property is shown in the messages above |
 | [taxonomy](extraction/taxonomy.txt), [message](extraction/taxonomy_message.txt) | Arranges a list of classes under each other |
-| [graft](extraction/graft.txt), [message](extraction/graft_message.txt) | Joins two parts of a hierarchy that was built in blocks. Only with `tree_block` |
 | [curate](extraction/curate.txt), [message](extraction/curate_message.txt) | Turns a request in plain words into changes of the ontology |
 
 ## Taxonomies

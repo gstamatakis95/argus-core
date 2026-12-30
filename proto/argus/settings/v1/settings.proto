@@ -85,11 +85,6 @@ message Uploads {
   optional int32 max_mb = 1;
 }
 
-// Align: the embedder used by the standards matcher (none by default).
-message Align {
-  optional string embedder = 1;
-}
-
 // Algorithm: the algorithm a stage runs and its parameters. Parameters left out keep the algorithm's defaults. A layer
 // that sets the name starts afresh: parameters set in the layers below it are dropped.
 message Algorithm {
@@ -125,7 +120,7 @@ message Settings {
   Ask ask = 5;
   Review review = 6;
   Uploads uploads = 7;
-  Align align = 8;
+  reserved 8;
   // Stage to algorithm, such as reader, resolution, topics or taxonomy_build. The guide "Algorithms" lists them all.
   map<string, Algorithm> algorithms = 9;
   Guidance guidance = 10;

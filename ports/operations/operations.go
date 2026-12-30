@@ -1,7 +1,7 @@
 // Package operations says what an agent can do in argus besides the tools made for agents. An operation is a route
 // or a call over a contract, with a name, a sentence on what it does and the JSON schema of its arguments. A catalogue
-// is a JSON file that names the operations by area. It holds no schemas: those come from the OpenAPI document and the
-// protobuf contracts, so they cannot differ from what is served.
+// is a JSON file that names the operations by area. The schema of a call comes from its protobuf contract, so it cannot
+// differ from what is served. The few routes for files say in the catalogue what they take.
 //
 // Core's catalogue is in internal/operations. A host adds its own with server.Options.Operations.
 package operations
@@ -59,8 +59,8 @@ type Operation struct {
 	Tries bool `json:"tries"`
 	// Undo says how to undo an operation that Tries does not mark, or that nothing can.
 	Undo string `json:"undo"`
-	// Input is the schema of the arguments. A catalogue gives it for a route whose contract does not say what the body
-	// holds. For a call it gives only which fields are required, and words on some of them.
+	// Input is the schema of the arguments. A catalogue gives it for a route. For a call it gives only which fields are
+	// required, and words on some of them.
 	Input map[string]any `json:"input"`
 	// Handler answers the operation. Without one the server that offers it does.
 	Handler http.Handler `json:"-"`
@@ -86,17 +86,11 @@ const (
 // nameRe is what an operation may be called.
 var nameRe = regexp.MustCompile(`^[a-z][a-z0-9_]{2,60}$`)
 
-// Load reads a catalogue. The routes are looked up in an OpenAPI document (none when nil) and the calls among the
-// contracts linked into the program.
-func Load(raw, openAPI []byte) (*Catalogue, error) {
-	c, doc := &Catalogue{}, &document{}
+// Load reads a catalogue. The calls are looked up among the contracts linked into the program.
+func Load(raw []byte) (*Catalogue, error) {
+	c := &Catalogue{}
 	if err := json.Unmarshal(raw, c); err != nil {
 		return nil, fmt.Errorf("the catalogue: %w", err)
-	}
-	if openAPI != nil {
-		if err := json.Unmarshal(openAPI, doc); err != nil {
-			return nil, fmt.Errorf("the contract: %w", err)
-		}
 	}
 	seen := map[string]bool{}
 	for _, a := range c.Areas {
@@ -105,7 +99,7 @@ func Load(raw, openAPI []byte) (*Catalogue, error) {
 				return nil, fmt.Errorf("operation %q needs a name of its own and a description", o.Name)
 			}
 			seen[o.Name] = true
-			if err := o.resolve(doc, a.Past); err != nil {
+			if err := o.resolve(a.Past); err != nil {
 				return nil, fmt.Errorf("operation %s: %w", o.Name, err)
 			}
 		}
@@ -114,8 +108,8 @@ func Load(raw, openAPI []byte) (*Catalogue, error) {
 }
 
 // MustLoad is Load for a catalogue that is part of the program.
-func MustLoad(raw, openAPI []byte) *Catalogue {
-	c, err := Load(raw, openAPI)
+func MustLoad(raw []byte) *Catalogue {
+	c, err := Load(raw)
 	if err != nil {
 		panic(err)
 	}
@@ -133,14 +127,14 @@ func (c *Catalogue) HandledBy(h http.Handler) *Catalogue {
 }
 
 // resolve finds out how the operation is called and what it takes.
-func (o *Operation) resolve(doc *document, past bool) error {
+func (o *Operation) resolve(past bool) error {
 	o.places = map[string]place{}
 	o.method, o.path = Route(o.At)
 	if !strings.Contains(o.At, " ") {
 		return o.fromContract(past && o.Reads)
 	}
 	o.Reads = o.Reads || o.method == http.MethodGet
-	return o.fromRoute(doc, past && o.method == http.MethodGet)
+	return o.fromRoute(past && o.method == http.MethodGet)
 }
 
 // From the arguments of an agent to the request that carries out an operation.
@@ -328,7 +322,7 @@ func text(v any) string {
 	return fmt.Sprint(v)
 }
 
-// The arguments of an operation as a JSON schema, read from the OpenAPI document or the protobuf contract.
+// The arguments of an operation as a JSON schema, from the catalogue or the protobuf contract.
 
 // The arguments of an operation that takes a file.
 const (
@@ -341,30 +335,6 @@ const (
 	scopeMessage  = "argus.common.v1.Scope"
 	authorMsgName = "argus.common.v1.Author"
 )
-
-// document is what is read of an OpenAPI document.
-type document struct {
-	Paths      map[string]map[string]routeDoc `json:"paths"`
-	Components struct {
-		Schemas map[string]any `json:"schemas"`
-	} `json:"components"`
-}
-
-// routeDoc is one route of the document.
-type routeDoc struct {
-	Parameters []struct {
-		In          string         `json:"in"`
-		Name        string         `json:"name"`
-		Description string         `json:"description"`
-		Required    bool           `json:"required"`
-		Schema      map[string]any `json:"schema"`
-	} `json:"parameters"`
-	Body struct {
-		Content map[string]struct {
-			Schema map[string]any `json:"schema"`
-		} `json:"content"`
-	} `json:"requestBody"`
-}
 
 // input is a schema of arguments in the making.
 type input struct {
@@ -403,34 +373,40 @@ func (in *input) schema() map[string]any {
 	return out
 }
 
-// fromRoute reads the arguments of a route: those in its path and query, and the fields of its body.
-func (o *Operation) fromRoute(doc *document, past bool) error {
-	rt, ok := doc.Paths[o.path][strings.ToLower(o.method)]
-	if !ok && o.Input == nil {
-		return errors.New("the contract has no such route, and the catalogue does not say what it takes")
+// fromRoute reads the arguments of a route from the catalogue. Those named in its path go there. Those of a route that
+// reads or takes a file go in the query, and all others in the body.
+func (o *Operation) fromRoute(past bool) error {
+	if o.Input == nil {
+		return errors.New("the catalogue does not say what the route takes")
 	}
 	in := &input{o: o, props: map[string]any{}, defs: map[string]any{}}
-	for _, p := range rt.Parameters {
-		where := map[string]place{"path": inPath, "query": inQuery}[p.In]
-		if where == 0 {
-			continue
+	rest, author := inBody, authorBody
+	if o.method == http.MethodGet || o.File {
+		rest, author = inQuery, authorQuery
+	}
+	required, _ := o.Input["required"].([]any)
+	props, _ := o.Input["properties"].(map[string]any)
+	for _, name := range slices.Sorted(maps.Keys(props)) {
+		p := rest
+		switch {
+		case name == "reviewer":
+			p = author
+		case strings.Contains(o.path, "{"+name+"}"):
+			p = inPath
 		}
-		if p.Name == "reviewer" {
-			where = authorQuery
-		}
-		s := doc.tidy(p.Schema, in.defs)
-		if p.Description != "" {
-			s["description"] = p.Description
-		}
-		if err := in.add(p.Name, where, s, p.Required); err != nil {
+		s, _ := props[name].(map[string]any)
+		if err := in.add(name, p, s, slices.Contains(required, any(name))); err != nil {
 			return err
+		}
+	}
+	if o.File {
+		for name, about := range map[string]string{
+			fileText: "The file, when it is text.", fileBase64: "The file in base64, when it is not text."} {
+			in.props[name] = map[string]any{"type": "string", "description": about}
 		}
 	}
 	if past {
 		in.past(inQuery)
-	}
-	if err := in.body(doc, rt); err != nil {
-		return err
 	}
 	o.Input = in.schema()
 	return in.pathIsKnown()
@@ -456,86 +432,6 @@ func (in *input) pathIsKnown() error {
 		}
 	}
 	return nil
-}
-
-// body adds the fields of a route's body: a file, what the catalogue says, or what the contract says.
-func (in *input) body(doc *document, rt routeDoc) error {
-	schema := in.o.Input
-	switch {
-	case in.o.File:
-		schema = map[string]any{"properties": map[string]any{
-			fileText:   map[string]any{"type": "string", "description": "The file, when it is text."},
-			fileBase64: map[string]any{"type": "string", "description": "The file in base64, when it is not text."}}}
-	case schema == nil:
-		schema = rt.Body.Content["application/json"].Schema
-		if ref, ok := schema["$ref"].(string); ok {
-			schema, _ = doc.Components.Schemas[refName(ref)].(map[string]any)
-		}
-		if schema != nil && schema["properties"] == nil {
-			return errors.New("the contract does not say what the body holds, so the catalogue must")
-		}
-	}
-	required, _ := schema["required"].([]any)
-	props, _ := schema["properties"].(map[string]any)
-	for _, name := range slices.Sorted(maps.Keys(props)) {
-		p, s := inBody, doc.tidy(props[name], in.defs)
-		switch {
-		case name == "reviewer":
-			p = authorBody
-		case strings.Contains(in.o.path, "{"+name+"}"):
-			p = inPath
-		}
-		if err := in.add(name, p, s, slices.Contains(required, any(name))); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// refName is the last part of a reference.
-func refName(ref string) string {
-	return ref[strings.LastIndex(ref, "/")+1:]
-}
-
-// tidy copies a schema without its titles, and moves what it refers to into defs.
-func (doc *document) tidy(v any, defs map[string]any) map[string]any {
-	out, _ := doc.copied(v, defs).(map[string]any)
-	if out == nil {
-		out = map[string]any{}
-	}
-	return out
-}
-
-// copied is tidy for any part of a schema.
-func (doc *document) copied(v any, defs map[string]any) any {
-	switch x := v.(type) {
-	case []any:
-		out := make([]any, len(x))
-		for i, e := range x {
-			out[i] = doc.copied(e, defs)
-		}
-		return out
-	case map[string]any:
-		out := map[string]any{}
-		for k, e := range x {
-			if _, isText := e.(string); k == "title" && isText {
-				continue
-			}
-			ref, isRef := e.(string)
-			if k != "$ref" || !isRef {
-				out[k] = doc.copied(e, defs)
-				continue
-			}
-			name := refName(ref)
-			out[k] = "#/$defs/" + name
-			if _, done := defs[name]; !done {
-				defs[name] = nil
-				defs[name] = doc.copied(doc.Components.Schemas[name], defs)
-			}
-		}
-		return out
-	}
-	return v
 }
 
 // fromContract reads the arguments of a call: the fields of its message.

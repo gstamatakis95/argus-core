@@ -25,9 +25,8 @@ make bench ALGO="discovery=:min_docs=3,min_pairs=4,dedupe=:typos=false"
 <thead><tr><th>Step</th><th>Algorithm</th><th>What it does</th><th>Parameters</th></tr></thead>
 <tbody>
 <tr><td><code>reader</code></td><td><code>heuristic</code></td><td>Reads text with patterns and word lists. Calls no model.</td><td></td></tr>
-<tr><td><code>reader</code></td><td><code>model</code></td><td>Reads text with a language model, several times when <code>readings</code> is above 1. The last four are off, see <a href="#help-a-model-read">Help a model read</a>.</td><td><code>readings=3</code> <code>gleanings=1</code> <code>workers=8</code> <code>read_valid_time=true</code> <code>examples=0</code> <code>relations=0</code> <code>questions=false</code> <code>tree_block=0</code></td></tr>
+<tr><td><code>reader</code></td><td><code>model</code></td><td>Reads text with a language model, several times when <code>readings</code> is above 1. The last three are off, see <a href="#help-a-model-read">Help a model read</a>.</td><td><code>readings=3</code> <code>gleanings=1</code> <code>workers=8</code> <code>read_valid_time=true</code> <code>examples=0</code> <code>relations=0</code> <code>questions=false</code></td></tr>
 <tr><td><code>discovery</code></td><td><code>evidence</code></td><td>Proposes a class or property once enough documents support it. A table with <code>min_pairs</code> rows is enough by itself. A relation that is the only link between two classes needs just <code>link_pairs</code> examples. With several readings the majority decides.</td><td><code>min_docs=2</code> <code>min_instances=2</code> <code>min_pairs=3</code> <code>link_pairs=2</code> <code>cover_share=0.8</code> <code>syn_containment=0.8</code> <code>pair_overlap=0.5</code> <code>functional_share=0.95</code> <code>embed_neighbours=0.7</code> <code>max_passes=3</code> <code>propose_tree=false</code> <code>readings=0</code> (as many as the reader wants)</td></tr>
-<tr><td><code>discovery</code></td><td><code>profile</code></td><td>Groups words by the relations they take part in, then reads again with the draft ontology to catch what was missed. See <a href="#two-ways-to-find-the-ontology">Two ways to find the ontology</a>.</td><td><code>min_docs=2</code> <code>min_instances=2</code> <code>min_pairs=3</code> <code>link_pairs=2</code> <code>cover_share=0.8</code> <code>syn_containment=0.8</code> <code>pair_overlap=0.5</code> <code>functional_share=0.95</code> <code>embed_neighbours=0.7</code> <code>max_passes=3</code> <code>same_profile=0.7</code> <code>ask_profile=0.4</code> <code>shared_instances=0.2</code> <code>min_relations=2</code> <code>min_uses=3</code> <code>split_sides=true</code> <code>second_reading=true</code> <code>propose_tree=false</code></td></tr>
 <tr><td><code>population</code></td><td><code>mapping</code></td><td>Maps each fact to the closest class and property, scores it, and keeps it as committed or pending.</td><td><code>commit_threshold=0.75</code> <code>audit_rate=0.02</code> <code>audit_rate_cold=0.25</code> <code>embed_map=0.8</code> <code>fuzzy_names=true</code> <code>use_rules=true</code> <code>temporal=true</code> <code>time_source=backend</code> <code>repair=false</code></td></tr>
 <tr><td><code>resolution</code></td><td><code>weighted</code></td><td>Scores pairs of entities by their names, the facts and the company they share. Merges the strong ones and suggests the rest.</td><td><code>merge_name=0.85</code> <code>merge_context=0.5</code> <code>suggest=0.55</code> <code>max_block=40</code></td></tr>
 <tr><td><code>contradiction</code></td><td><code>rules</code></td><td>Looks for wording such as "moved from" or "no longer uses". Calls no model.</td><td></td></tr>
@@ -72,7 +71,7 @@ make bench ALGO="discovery=:min_docs=3,min_pairs=4,dedupe=:typos=false"
 <p>The older settings still work. <code>extraction.backend</code>, <code>knowledge.contradiction</code> and <code>knowledge.summaries</code> pick an algorithm when <code>algorithms</code> names none, and <code>knowledge.resolution</code> as <code>suggest</code> or <code>off</code> holds whichever algorithm runs. With models off, or with none set up, the <code>model</code> algorithms give way to the standard ones. The setting <code>search.reranker</code> picks the reranker in the same way.</p>
 
 <h2 id="help-a-model-read">Help a model read</h2>
-<p>Five parameters give a language model more to go by, or take a second look at what it says. They follow ideas from papers of 2026. All of them are off. Of the ones we could measure, <a href="#what-the-parameters-do-to-the-scores">solved examples help clearly and the others do not</a>. Turn <code>examples</code> on once people have reviewed facts, and try the others on your own texts first. Without a model nothing here is needed.</p>
+<p>Four parameters give a language model more to go by, or take a second look at what it says. They follow ideas from papers of 2026. All of them are off. Of the ones we could measure, <a href="#what-the-parameters-do-to-the-scores">solved examples help clearly and the others do not</a>. Turn <code>examples</code> on once people have reviewed facts, and try the others on your own texts first. Without a model nothing here is needed.</p>
 <picture><source media="(max-width: 1199px)" srcset="../diagrams/reading-help-phone.svg">
 <img src="../diagrams/reading-help.svg" alt="A text goes to the model with similar examples, the closest properties and answered questions, and a fact that does not fit is repaired"></picture>
 <pre><code class="language-bash">go run ./cmd/argus demo --set 'settings.algorithms.reader={name: model, params: {examples: 6}}' \
@@ -85,16 +84,14 @@ make bench ALGO="discovery=:min_docs=3,min_pairs=4,dedupe=:typos=false"
 <tr><td><code>relations=20</code> of the reader</td><td>For an ontology with more properties than that. The prompt names all of them and describes the 20 that are closest to the text. The model may use any.</td><td>About the same, the prompt gets a little shorter</td><td><a href="https://aclanthology.org/2026.findings-emnlp.1867/">Better Later Than Sooner</a></td></tr>
 <tr><td><code>questions=true</code> of the reader</td><td>The model first writes down who, what, when, where, why and how, with the answers, and reads the facts with that list in hand. Quotes still come from the text.</td><td>One more call for each piece of text</td><td><a href="https://aclanthology.org/2026.findings-acl.1951/">SocraticKG</a></td></tr>
 <tr><td><code>repair=true</code> of the population</td><td>Looks again at a fact that has no property, or one made for other kinds of things. A model picks among the properties that fit both ends, one way or the other, or says that none does. So "Acme employs Alice" can become a fact about where Alice works, while "Acme sued Alice" waits for a person when only people sue in your ontology. The words that were read are kept with the fact.</td><td>A short call for each such fact</td><td>Better Later Than Sooner</td></tr>
-<tr><td><code>tree_block=60</code> of the reader, with <code>propose_tree=true</code> of the discovery</td><td>The model proposes a hierarchy for all classes at once, and each parent is still confirmed by itself. With <code>tree_block</code> a longer list is arranged in blocks.</td><td>One call, or one for each block and a few to join them</td><td><a href="https://aclanthology.org/2026.emnlp-main.1502/">SPARROW</a></td></tr>
+<tr><td><code>propose_tree=true</code> of the discovery</td><td>The model proposes a hierarchy for all classes at once, and each parent is still confirmed by itself.</td><td>One call</td><td><a href="https://aclanthology.org/2026.emnlp-main.1502/">SPARROW</a></td></tr>
 </tbody>
 </table>
-<picture><source media="(max-width: 1199px)" srcset="../diagrams/tree-blocks-phone.svg">
-<img src="../diagrams/tree-blocks.svg" alt="Names are sorted into blocks, each block becomes a tree, and the trees are joined"></picture>
 <p>What is close to a text is decided by the <a href="ask-and-search.html">embedding model</a> when search uses one, else by shared words, rare ones first.</p>
 <h3 id="what-the-parameters-do-to-the-scores">What the parameters do to the scores</h3>
 <p>Each was compared with the standard reader on public texts, with Mistral 5 Flash reading and Claude Haiku 5.5 for all other steps, on 29 December 2026.</p>
 <picture><source media="(max-width: 1199px)" srcset="../diagrams/reading-scores-phone.svg">
-<img src="../diagrams/reading-scores.svg" alt="Solved examples raise the score on Text2KGBench from 0.46 to 0.56. Questions and the closest relations change nothing, and trees in blocks lower it on both lists"></picture>
+<img src="../diagrams/reading-scores.svg" alt="Solved examples raise the score on Text2KGBench from 0.46 to 0.56. Questions and the closest relations change nothing"></picture>
 <table>
 <thead><tr><th>Parameter</th><th>Tried on</th><th>F1 without</th><th>F1 with</th><th>Better, worse, equal</th><th>Cost of the calls</th></tr></thead>
 <tbody>
@@ -102,14 +99,12 @@ make bench ALGO="discovery=:min_docs=3,min_pairs=4,dedupe=:typos=false"
 <tr><td><code>questions=true</code></td><td>Text2KGBench dev, 475 sentences</td><td>0.535</td><td>0.538</td><td>10, 9, 0 ontologies</td><td>22% more</td></tr>
 <tr><td><code>relations=20</code></td><td>Re-DocRED dev, 40 documents</td><td>0.188</td><td>0.189</td><td>17, 21, 2 documents</td><td>3% more</td></tr>
 <tr><td><code>relations=40</code></td><td>The same</td><td>0.188</td><td>0.182</td><td>16, 21, 3 documents</td><td>2% more</td></tr>
-<tr><td><code>tree_block=40</code></td><td>LLMs4OL dev, 412 types of SchemaOrg</td><td>0.838</td><td>0.688</td><td>worse</td><td rowspan="2">4.6 times as much for both</td></tr>
-<tr><td><code>tree_block=40</code></td><td>LLMs4OL dev, 369 types of MatOnto</td><td>0.582</td><td>0.497</td><td>worse</td></tr>
 </tbody>
 </table>
 <ul>
 <li><strong>Solved examples</strong> also help where they hold none of the facts to find: from 0.470 to 0.556 on 402 of the sentences. They came from the benchmark's training part. In your workspace they come from reviewed facts, so the gain depends on how many there are.</li>
 <li>With examples, 2.7% of the subjects are not in the sentence word for word, before 0.7%. Most are a fuller name, such as "Arlington, Texas" for "Arlington".</li>
-<li><strong>Trees in blocks</strong> are for lists that are too long for one question. A few hundred classes still fit in one, and that works better. Give the step <code>taxonomy</code> enough <code>max_tokens</code>, else a long answer is cut off.</li>
+<li><strong>The hierarchy at once</strong> needs enough <code>max_tokens</code> for the step <code>taxonomy</code> when there are hundreds of classes, else a long answer is cut off.</li>
 <li><strong>Repair</strong> is not measured. In a small trial every fact already had a property that fits, so it had nothing to do.</li>
 </ul>
 <p>The scores of Text2KGBench with examples are not comparable with those in <a href="quality.html">Quality</a>, which used none and other models.</p>
@@ -125,46 +120,6 @@ make bench ALGO="discovery=:min_docs=3,min_pairs=4,dedupe=:typos=false"
 </tbody>
 </table>
 <p>So words alone miss many relations in long texts. That is why the prompt still names every property.</p>
-
-<h2 id="two-ways-to-find-the-ontology">Two ways to find the ontology</h2>
-<p><code>evidence</code> is the standard, and the workbench calls it Standard. <code>profile</code> is an option to try next to it, most of all without a model.</p>
-<p>Pick one for a namespace on the Overview, under <strong>Run the agents</strong>. It takes the right to manage settings (<code>settings.manage</code>), which an admin has. The next search for classes uses it, and what is there already stays as it is. History and Review say which one made each version.</p>
-<img src="../img/workbench/discovery-method.png" alt="Standard and Profile on the Overview">
-<p>To pick it for a whole deployment:</p>
-<pre><code class="language-bash">go run ./cmd/argus demo --set settings.algorithms.discovery.name=profile
-</code></pre>
-<picture><source media="(max-width: 1199px)" srcset="../diagrams/profile-phone.svg">
-<img src="../diagrams/profile.svg" alt="Profile reads twice and decides from counts in between"></picture>
-<p>It differs in three ways:</p>
-<ul>
-<li><strong>Words that do the same are one class.</strong> <code>evidence</code> joins two words when they name the same things. "Client" and "customer" often never name the same company, so <code>profile</code> compares what they do: which relations they take part in, and on which side. Two words that end alike, such as "auto policy" and "home policy", stay apart.</li>
-<li><strong>One relation can connect different kinds.</strong> Buildings and companies are both "located in" a region. <code>profile</code> makes one relation for each, where <code>evidence</code> keeps the most common one.</li>
-<li><strong>The second reading knows the draft.</strong> Once "office" is a class, "office: Graz" in a table is a link to an office and no longer a piece of text.</li>
-</ul>
-<p>Both hand their changes to the same code, so what a person locked or rejected is respected either way. Switching deletes nothing.</p>
-<p>With patterns only and no model, on texts not used for tuning, except where noted:</p>
-<table>
-<thead><tr><th>What is scored</th><th><code>evidence</code></th><th><code>profile</code></th></tr></thead>
-<tbody>
-<tr><td>Insurance: test questions the ontology can answer (floor 0.80)</td><td>0.76</td><td>0.95</td></tr>
-<tr><td>Insurance: relations with the right types, F1</td><td>0.77</td><td>0.86</td></tr>
-<tr><td>Support calls: the same two</td><td>0.81 and 0.90</td><td>0.81 and 0.90</td></tr>
-<tr><td>Public texts, labelled facts given: facts that fit the ontology</td><td>0.92</td><td>0.98</td></tr>
-<tr><td>Public texts, with two words for each type: facts that fit</td><td>0.31</td><td>0.87</td></tr>
-</tbody>
-</table>
-<p>The insurance ontology is built from the training texts, which were also used for tuning. The two words for each type are ours, made to test this case.</p>
-<p>With Claude reading, <code>profile</code> has shown no gain. Both decided from the same Claude answers, one reading each, and <code>profile</code> had its second reading on top:</p>
-<table>
-<thead><tr><th>Unseen test texts, read by Claude</th><th><code>evidence</code></th><th><code>profile</code></th></tr></thead>
-<tbody>
-<tr><td>Insurance: test questions the ontology can answer</td><td>1.00</td><td>1.00</td></tr>
-<tr><td>Insurance: relations with the right types, F1</td><td>1.00</td><td>1.00</td></tr>
-<tr><td>Insurance: classes, F1</td><td>0.96</td><td>0.89</td></tr>
-<tr><td>Support calls: the same three</td><td>0.82, 0.90 and 1.00</td><td>0.82, 0.90 and 1.00</td></tr>
-</tbody>
-</table>
-<p>So try <code>profile</code> when no model reads, and stay with <code>evidence</code> when one does. This was one run on two small sets. Claude answered many texts in one sitting, so do not compare these numbers with the committed results.</p>
 
 <h2 id="add-your-own">Add your own</h2>
 <ol>

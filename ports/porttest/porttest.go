@@ -117,7 +117,7 @@ func Documents(t *testing.T, open func(t *testing.T) DocumentsHarness) {
 		run  func(t *testing.T, h DocumentsHarness)
 	}{{"get", testGet}, {"list", testList}, {"passages", testPassages}, {"revisions", testRevisions},
 		{"scopes", testScopes}, {"changes", testChanges}, {"compare", testCompare}, {"history", testHistory},
-		{"check", testCheck}, {"search", testSearch}} {
+		{"search", testSearch}} {
 		t.Run(c.name, func(t *testing.T) { c.run(t, open(t)) })
 	}
 }
@@ -398,31 +398,6 @@ func testHistory(t *testing.T, h DocumentsHarness) {
 	}
 }
 
-// testCheck checks quotes against the store.
-func testCheck(t *testing.T, h DocumentsHarness) {
-	ctx := context.Background()
-	id := h.put(t, here, "call-1", "First call", "", first)
-	caps := h.Store.Capabilities()
-	at := documents.Find(first, "due in März")
-	for _, c := range []struct {
-		name  string
-		doc   string
-		quote string
-		start int
-		want  documents.Verdict
-	}{
-		{"where it says", id, "due in März", at, documents.Holds},
-		{"somewhere else", id, "due in März", 0, pick(caps.Offsets, documents.Moved, documents.Holds)},
-		{"never said", id, "Launch", 0, pick(caps.Revisions, documents.Missing, documents.CannotCheck)},
-		{"no such document", "gone", "Launch", 0, documents.CannotCheck},
-	} {
-		got, err := documents.Check(ctx, h.Store, here, c.doc, c.quote, c.start)
-		if must(t, got, err) != c.want {
-			t.Errorf("%s: %s, want %s", c.name, got, c.want)
-		}
-	}
-}
-
 // find searches and returns the ids of the documents found, the best first and each once.
 func (h DocumentsHarness) find(t *testing.T, s documents.Scope, q documents.SearchQuery) []string {
 	t.Helper()
@@ -484,14 +459,6 @@ func testSearch(t *testing.T, h DocumentsHarness) {
 	if got := h.find(t, here, words("Launch")); len(got) != 0 {
 		t.Errorf("purged words find %v", got)
 	}
-}
-
-// pick is a when the condition holds, else b.
-func pick[T any](cond bool, a, b T) T {
-	if cond {
-		return a
-	}
-	return b
 }
 
 // Identitytest is the contract of an identity provider (ports/identity) as tests. Every provider passes Run,

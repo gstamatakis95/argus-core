@@ -33,7 +33,7 @@ person(async ({ page, base, check, rpc, service, open, links }) => {
   const { cls, prop, entity, facts, proposal, applied, child } = await busyTeam({ rpc, service })
   const docs = (await rpc("SourcesService/ListSources", { limit: 5 })).items, relation = facts.find(f => f.object)
   const screens = ["overview", "entities", `entities/${entity.id}`, "facts?state=all", `item/fact/${facts[0].id}`, "sources", `sources/${docs[0].id}`, "records", "clusters", "taxonomies", "live", "live/new",
-    "ontology", `ontology/${cls.id}`, `ontology/${child.id}`, `ontology/${prop.id}`, "ontology?version=0.1.0", "glossary", "merge", `merge?source=${cls.id}`, `merge?source=${cls.id}&target=${child.id}`, "standards", "reasoner", "inbox", "alerts",
+    "ontology", `ontology/${cls.id}`, `ontology/${child.id}`, `ontology/${prop.id}`, "ontology?version=0.1.0", "glossary", "merge", `merge?source=${cls.id}`, `merge?source=${cls.id}&target=${child.id}`, "reasoner", "inbox", "alerts",
     "discussions", "review", "review?kind=entity", "review?kind=class", "review?tab=suggestions", "review?tab=conflicts", "review?tab=schema", "proposals", `proposals/${proposal}`, `proposals/${applied}`, "proposals/new",
     "automations", "automations/new", "automations?tab=runs", "quality", "trust", "tests", "history", "history?tab=compare&from=0.0.0", "history?tab=log", "history?tab=people",
     "people", "connect", "guidance", "timeline", `timeline/${entity.id}`, "graph", `graph?focus=${(relation.subject || entity).id}`]

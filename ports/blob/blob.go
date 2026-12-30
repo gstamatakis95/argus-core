@@ -1,5 +1,5 @@
 // Package blob is the port for document bytes. Jobs and rows name a key. The bytes live in a Store: a folder on a
-// laptop, memory in a browser, S3 on the platform (registered by the platform module). Keys are always
+// laptop, memory in a browser, S3 on the platform. Keys are always
 // "<tenant>/<namespace>/<name>", so a tenant's prefix can carry its own limits and lifecycle rules.
 package blob
 
@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -47,39 +46,6 @@ type Presigner interface {
 	PresignGet(ctx context.Context, key string, ttl time.Duration) (string, error)
 }
 
-// Opener builds a store from a URL whose scheme it was registered under.
-type Opener func(ctx context.Context, u *url.URL) (Store, error)
-
-var (
-	mu      sync.RWMutex
-	openers = map[string]Opener{}
-)
-
-// Register adds an opener for a URL scheme, the platform registers "s3".
-func Register(scheme string, o Opener) {
-	mu.Lock()
-	defer mu.Unlock()
-	openers[scheme] = o
-}
-
-// Open builds the store a URL names: file:///path (or a bare path) locally, s3://bucket/prefix on the platform.
-func Open(ctx context.Context, raw string) (Store, error) {
-	u, err := url.Parse(raw)
-	if err != nil {
-		return nil, err
-	}
-	if u.Scheme == "" {
-		u = &url.URL{Scheme: "file", Path: raw}
-	}
-	mu.RLock()
-	o, ok := openers[u.Scheme]
-	mu.RUnlock()
-	if !ok {
-		return nil, fmt.Errorf("no blob store for scheme %q", u.Scheme)
-	}
-	return o(ctx, u)
-}
-
 // Key builds the key of a named blob in a scope, refusing names that would leave the scope's prefix.
 func Key(s scope.Scope, name string) (string, error) {
 	if name == "" || strings.HasPrefix(name, "/") || strings.Contains(name, "\\") {
@@ -98,13 +64,6 @@ func Key(s scope.Scope, name string) (string, error) {
 
 // typeSuffix marks the sidecar file that holds a blob's content type.
 const typeSuffix = ".content-type"
-
-// init registers the file store under the "file" scheme.
-func init() {
-	Register("file", func(_ context.Context, u *url.URL) (Store, error) {
-		return NewFile(u.Path)
-	})
-}
 
 // File is a Store on the local file system.
 type File struct {
@@ -247,13 +206,6 @@ func notFound(err error) error {
 }
 
 // The blob store in memory, for a process without a disk (argus in a browser) and for tests.
-
-// init registers the memory store under the "memory" scheme.
-func init() {
-	Register("memory", func(context.Context, *url.URL) (Store, error) {
-		return NewMemory(), nil
-	})
-}
 
 // Memory is a Store that lives as long as the process.
 type Memory struct {

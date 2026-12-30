@@ -1,5 +1,5 @@
-// Package rules is the service that keeps the rules on graph changes and runs them. People write a rule as an Open
-// Workflow file, try it on changes that happened, and publish it. The graph matches every change against the published
+// Package rules is the service that keeps the rules on graph changes and runs them. People write a rule, try it on
+// changes that happened, and publish it. The graph matches every change against the published
 // rules while it saves the change. The service takes the matches, makes a run of each and takes the run from step to
 // step. What a rule does goes through Action.
 package rules
@@ -19,7 +19,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
-	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -145,19 +144,20 @@ type Rule struct {
 	Summary string `json:"summary"`
 	State   string `json:"state"`
 	// Note says why the rule is paused, when it was not a person who did it.
-	Note      string    `json:"note"`
-	Version   int       `json:"version"`
-	Source    string    `json:"source"`
-	Draft     string    `json:"draft"`
+	Note    string `json:"note"`
+	Version int    `json:"version"`
+	// Form is the rule that is live, or was before it was paused. Draft is what is not published yet.
+	Form  *flow.Rule `json:"form"`
+	Draft *flow.Rule `json:"draft"`
+	// Unread is the newest text of a rule that version 0.3.0 kept and that cannot be carried over.
+	Unread    string    `json:"unread"`
 	Changed   bool      `json:"changed"`
 	CreatedAt time.Time `json:"created_at"`
 	CreatedBy string    `json:"created_by"`
 	UpdatedAt time.Time `json:"updated_at"`
 	UpdatedBy string    `json:"updated_by"`
-	// Problems are what is wrong with the newest text of the rule as the ontology and the connections are now.
+	// Problems are what is wrong with the newest form of the rule as the ontology and the connections are now.
 	Problems flow.Problems `json:"problems"`
-	// Shape is what the rule waits for and does, for a list.
-	Shape Shape `json:"shape"`
 	// Asks and Failed count the runs that wait for a person or failed.
 	Asks   int `json:"asks"`
 	Failed int `json:"failed"`
@@ -166,30 +166,31 @@ type Rule struct {
 	Held int `json:"held"`
 
 	since time.Time
-}
-
-// Shape says in short what a rule waits for and what it does.
-type Shape struct {
-	On    []flow.Def `json:"on"`
-	Tools []string   `json:"tools"`
+	text  string
 }
 
 // ruleOf reads a row.
 func ruleOf(row store.Row) Rule {
-	return Rule{ID: store.Str(row, "id"), Title: store.Str(row, "title"), Summary: store.Str(row, "summary"),
+	out := Rule{ID: store.Str(row, "id"), Title: store.Str(row, "title"), Summary: store.Str(row, "summary"),
 		State: store.Str(row, "state"), Note: store.Str(row, "note"), Version: int(store.Int(row, "version")),
-		Source: store.Str(row, "source"), Draft: store.Str(row, "draft"), Changed: row["draft"] != nil,
-		CreatedAt: timeOf(row, "created_at"), CreatedBy: store.Str(row, "created_by"),
+		Changed: row["draft"] != nil, CreatedAt: timeOf(row, "created_at"), CreatedBy: store.Str(row, "created_by"),
 		UpdatedAt: timeOf(row, "updated_at"), UpdatedBy: store.Str(row, "updated_by"),
-		since: timeOf(row, "live_since")}
+		since: timeOf(row, "live_since"), text: store.Str(row, "source")}
+	out.Form, out.Unread = formOf(out.text)
+	if out.Changed {
+		out.text = store.Str(row, "draft")
+		out.Draft, out.Unread = formOf(out.text)
+	}
+	return out
 }
 
-// newest is the text a person last wrote.
-func (r Rule) newest() string {
-	if r.Changed {
-		return r.Draft
+// formOf reads a kept text as a form, or else gives it back unread.
+func formOf(text string) (*flow.Rule, string) {
+	form, err := flow.Read(text)
+	if text == "" || err != nil {
+		return nil, text
 	}
-	return r.Source
+	return &form, ""
 }
 
 // world is what rules are checked against now.
@@ -213,25 +214,18 @@ func (r *Rules) world(ctx context.Context) (flow.World, []Action, error) {
 	return w, as, nil
 }
 
-// look checks the newest text of a rule and fills in what it says.
+// look checks the newest form of a rule.
 func look(rule *Rule, w flow.World) {
-	checked, problems := inspect(rule.newest(), w)
-	rule.Problems = problems
-	if checked != nil {
-		rule.Shape = Shape{On: checked.Defs(rule.ID, rule.Version), Tools: checked.Tools()}
-	}
+	_, rule.Problems = inspect(rule.text, w)
 }
 
-// inspect checks a text. The problems are never nil, so that they are written as a list.
-func inspect(src string, w flow.World) (*flow.Rule, flow.Problems) {
-	rule, err := flow.Check(src, w)
-	if err == nil {
-		return rule, flow.Problems{}
+// inspect reads and checks a kept text. The problems are never nil, so that they are written as a list.
+func inspect(text string, w flow.World) (flow.Rule, flow.Problems) {
+	rule, err := flow.Read(text)
+	if err != nil {
+		return rule, flow.Problems{{Path: "/name", Message: err.Error()}}
 	}
-	if ps, ok := err.(flow.Problems); ok { //nolint:errorlint // Check returns its problems as they are
-		return nil, ps
-	}
-	return nil, flow.Problems{{Line: 1, Message: err.Error()}}
+	return rule, flow.Check(rule, w)
 }
 
 // List lists the rules by name.
@@ -306,10 +300,11 @@ func (r *Rules) Get(ctx context.Context, id string) (Rule, error) {
 
 // Version is a published version of a rule.
 type Version struct {
-	Version int       `json:"version"`
-	Source  string    `json:"source"`
-	At      time.Time `json:"at"`
-	By      string    `json:"by"`
+	Version int        `json:"version"`
+	Form    *flow.Rule `json:"form"`
+	Unread  string     `json:"unread"`
+	At      time.Time  `json:"at"`
+	By      string     `json:"by"`
 }
 
 // Entry is one line of the history: what a person, or the service itself, did.
@@ -332,8 +327,9 @@ func (r *Rules) History(ctx context.Context, id string) ([]Version, []Entry, err
 	}
 	vs := make([]Version, len(rows))
 	for i, x := range rows {
-		vs[i] = Version{Version: int(store.Int(x, "version")), Source: store.Str(x, "source"),
-			At: timeOf(x, "published_at"), By: store.Str(x, "published_by")}
+		vs[i] = Version{Version: int(store.Int(x, "version")), At: timeOf(x, "published_at"),
+			By: store.Str(x, "published_by")}
+		vs[i].Form, vs[i].Unread = formOf(store.Str(x, "source"))
 	}
 	es, err := r.entries(ctx, "rule:"+id)
 	return vs, es, err
@@ -385,7 +381,7 @@ type Catalog struct {
 	Classes    []string        `json:"classes"`
 	Properties []flow.Property `json:"properties"`
 	Kinds      []string        `json:"kinds"`
-	Examples   []Example       `json:"examples"`
+	Examples   []flow.Rule     `json:"examples"`
 }
 
 // Catalog lists the actions, the words of the ontology, the kinds of change and the examples.
@@ -395,7 +391,7 @@ func (r *Rules) Catalog(ctx context.Context) (Catalog, error) {
 		return Catalog{}, err
 	}
 	out := Catalog{Actions: make([]ActionInfo, len(as)), Classes: w.Vocabulary.Classes(),
-		Properties: w.Vocabulary.Properties(), Kinds: flow.Kinds, Examples: examples()}
+		Properties: w.Vocabulary.Properties(), Kinds: flow.Kinds, Examples: examples}
 	for i, a := range as {
 		x := ActionInfo{Name: a.Name, Title: a.Title, About: a.About, Repeatable: a.Repeatable, Reads: a.Reads,
 			Input: []Field{}}
@@ -541,12 +537,8 @@ func (r *Rules) Connections(ctx context.Context) ([]Connection, error) {
 	if err != nil {
 		return nil, err
 	}
-	w, _, err := r.world(ctx)
-	if err != nil {
-		return nil, err
-	}
 	for i, c := range out {
-		used, err := r.usedBy(ctx, w, c)
+		used, err := r.usedBy(ctx, c)
 		if err != nil {
 			return nil, err
 		}
@@ -568,31 +560,17 @@ func shown(c Connection) string {
 	return u.Scheme + "://" + u.Host + "/…"
 }
 
-// usedBy lists the live rules that use a connection. A web hook is named in an argument, so every rule that calls web
-// hooks and names it counts.
-func (r *Rules) usedBy(ctx context.Context, w flow.World, c Connection) ([]string, error) {
-	switch c.Kind {
-	case MCPKind:
-		prefix := flow.RemoteTool(c.URL, "")
-		return r.uses(ctx, w, func(name string) bool { return strings.HasPrefix(name, prefix) })
-	case SlackKind:
-		return r.uses(ctx, w, func(name string) bool { return strings.HasPrefix(name, "slack-post:") })
-	}
-	used, err := r.uses(ctx, w, func(name string) bool { return strings.HasPrefix(name, "webhook:") })
-	if err != nil {
-		return nil, err
-	}
-	var out []string
-	for _, id := range used {
-		rule, err := r.row(ctx, id)
-		if err != nil {
-			return nil, err
+// usedBy lists the live rules that use a connection. A web hook is named in an argument.
+func (r *Rules) usedBy(ctx context.Context, c Connection) ([]string, error) {
+	return r.uses(ctx, func(s flow.Step) bool {
+		switch c.Kind {
+		case MCPKind:
+			return strings.HasPrefix(s.Tool, flow.RemoteTool(c.URL, ""))
+		case SlackKind:
+			return s.Tool == "slack-post"
 		}
-		if strings.Contains(rule.Source, c.Name) {
-			out = append(out, id)
-		}
-	}
-	return out, nil
+		return s.Tool == "webhook" && s.With["to"] == c.Name
+	})
 }
 
 // find reads one connection.
@@ -748,11 +726,7 @@ func (r *Rules) Disconnect(ctx context.Context, by, name string) error {
 	if !ok {
 		return fault.NotFound("there is no connection %s", name)
 	}
-	w, _, err := r.world(ctx)
-	if err != nil {
-		return err
-	}
-	used, err := r.usedBy(ctx, w, c)
+	used, err := r.usedBy(ctx, c)
 	if err != nil {
 		return err
 	}
@@ -793,33 +767,31 @@ func unseen(rule Rule, seen time.Time) error {
 	return fault.Conflict("%s changed this rule in the meantime, load it again", rule.UpdatedBy)
 }
 
-// Save keeps a text as the draft of a rule. Without an id it makes a new rule, named as the text says. Seen is when
-// the rule was last changed as far as the person knows.
-func (r *Rules) Save(ctx context.Context, by, id, src string, seen time.Time) (Rule, error) {
-	head, err := flow.Head(src)
-	if err != nil {
+// Save keeps the draft of a rule. Without an id it makes a new rule, named as the form says. Seen is when the rule was
+// last changed as far as the person knows.
+func (r *Rules) Save(ctx context.Context, by, id string, form flow.Rule, seen time.Time) (Rule, error) {
+	if err := form.Named(); err != nil {
 		return Rule{}, fault.Invalid("%s", err.Error())
 	}
-	if id != "" && head.Name != id {
+	if id != "" && form.Name != id {
 		return Rule{}, fault.Invalid("the name of a saved rule stays %s, make a new rule for another name", id)
 	}
-	err = r.change(ctx, func(ctx context.Context) error { return r.save(ctx, by, id, src, head, seen) })
-	if err != nil {
+	if err := r.change(ctx, func(ctx context.Context) error { return r.save(ctx, by, id, form, seen) }); err != nil {
 		return Rule{}, err
 	}
-	return r.Get(ctx, head.Name)
+	return r.Get(ctx, form.Name)
 }
 
 // save writes the draft.
-func (r *Rules) save(ctx context.Context, by, id, src string, head *flow.Rule, seen time.Time) error {
-	row, err := r.st.Get(ctx, rulesTable, head.Name)
+func (r *Rules) save(ctx context.Context, by, id string, form flow.Rule, seen time.Time) error {
+	row, err := r.st.Get(ctx, rulesTable, form.Name)
 	if err != nil {
 		return err
 	}
 	there := row != nil && store.Str(row, "state") != Deleted
 	switch {
 	case id == "" && there:
-		return fault.Conflict("there is a rule %s already, choose another name", head.Name)
+		return fault.Conflict("there is a rule %s already, choose another name", form.Name)
 	case id != "" && !there:
 		return fault.NotFound("there is no rule %s", id)
 	}
@@ -829,9 +801,9 @@ func (r *Rules) save(ctx context.Context, by, id, src string, head *flow.Rule, s
 		}
 	}
 	now := store.Now()
-	vals := store.Row{"title": cmp.Or(head.Title, head.Name), "summary": head.Summary, "draft": src, "updated_at": now,
-		"updated_by": by}
-	if there && store.Str(row, "source") == src {
+	vals := store.Row{"title": cmp.Or(form.Title, form.Name), "summary": form.Summary, "draft": form.Text(),
+		"updated_at": now, "updated_by": by}
+	if there && store.Str(row, "source") == form.Text() {
 		vals["draft"] = nil
 	}
 	kind := "saved"
@@ -843,10 +815,10 @@ func (r *Rules) save(ctx context.Context, by, id, src string, head *flow.Rule, s
 			vals["version"] = 0
 		}
 	}
-	if err := put(ctx, r.st, rulesTable, head.Name, vals); err != nil {
+	if err := put(ctx, r.st, rulesTable, form.Name, vals); err != nil {
 		return err
 	}
-	return r.note(ctx, "rule:"+head.Name, kind, by, "")
+	return r.note(ctx, "rule:"+form.Name, kind, by, "")
 }
 
 // set changes a rule.
@@ -877,10 +849,10 @@ func (r *Rules) Publish(ctx context.Context, by, id string, o Publishing) (Rule,
 	if err != nil {
 		return Rule{}, 0, err
 	}
-	var defs []flow.Def
+	var def flow.Def
 	err = r.change(ctx, func(ctx context.Context) error {
 		var err error
-		defs, err = r.goLive(ctx, g, w, by, id, o)
+		def, err = r.goLive(ctx, g, w, by, id, o)
 		return err
 	})
 	if err != nil {
@@ -894,7 +866,7 @@ func (r *Rules) Publish(ctx context.Context, by, id string, o Publishing) (Rule,
 	}
 	started := 0
 	if o.Now {
-		if started, err = g.StartNow(ctx, defs, 2*maxStart); err != nil {
+		if started, err = g.StartNow(ctx, def, 2*maxStart); err != nil {
 			return Rule{}, 0, fmt.Errorf("the rule is live, but it did not start for what holds: %w", err)
 		}
 	}
@@ -907,38 +879,41 @@ func (r *Rules) Publish(ctx context.Context, by, id string, o Publishing) (Rule,
 }
 
 // goLive writes that the newest text of a rule is live, and gives what the rule waits for.
-func (r *Rules) goLive(ctx context.Context, g Graph, w flow.World, by, id string, o Publishing) ([]flow.Def, error) {
+func (r *Rules) goLive(ctx context.Context, g Graph, w flow.World, by, id string, o Publishing) (flow.Def, error) {
 	rule, err := r.row(ctx, id)
 	if err != nil {
-		return nil, err
+		return flow.Def{}, err
 	}
 	if err := unseen(rule, o.Seen); err != nil {
-		return nil, err
+		return flow.Def{}, err
 	}
-	checked, problems := inspect(rule.newest(), w)
+	checked, problems := inspect(rule.text, w)
 	if len(problems) > 0 {
-		return nil, fault.Invalid("%s", problems.Error())
+		return flow.Def{}, fault.Invalid("%s", problems.Error())
 	}
 	if o.Now {
-		n, err := g.WouldStart(ctx, checked.Defs(id, rule.Version))
+		n, err := g.WouldStart(ctx, checked.Def(rule.Version))
 		if err != nil {
-			return nil, err
+			return flow.Def{}, err
 		}
 		if n > maxStart {
-			return nil, fault.Invalid("the rule would start for %d things that are already in the graph, "+
+			return flow.Def{}, fault.Invalid("the rule would start for %d things that are already in the graph, "+
 				"the most is %d", n, maxStart)
 		}
 	}
 	if rule.Changed || rule.Version == 0 {
-		if err := r.keepVersion(ctx, by, &rule); err != nil {
-			return nil, err
+		rule.Version++
+		if _, err := r.st.Insert(ctx, versionsTable, store.Row{"id": versionID(id, rule.Version), "rule_id": id,
+			"version": rule.Version, "source": checked.Text(), "published_at": store.Now(),
+			"published_by": by}); err != nil {
+			return flow.Def{}, err
 		}
 	}
 	if err := r.set(ctx, id, by, store.Row{"state": Live, "note": "", "version": rule.Version,
-		"source": rule.newest(), "draft": nil}); err != nil {
-		return nil, err
+		"source": checked.Text(), "draft": nil}); err != nil {
+		return flow.Def{}, err
 	}
-	return checked.Defs(id, rule.Version), r.note(ctx, "rule:"+id, "published", by,
+	return checked.Def(rule.Version), r.note(ctx, "rule:"+id, "published", by,
 		fmt.Sprintf("version %d", rule.Version))
 }
 
@@ -951,14 +926,6 @@ func (r *Rules) hand(ctx context.Context, w flow.World) error {
 	}
 	r.behind.Delete(r.st.Scope())
 	return nil
-}
-
-// keepVersion writes the next version of a rule.
-func (r *Rules) keepVersion(ctx context.Context, by string, rule *Rule) error {
-	rule.Version++
-	_, err := r.st.Insert(ctx, versionsTable, store.Row{"id": versionID(rule.ID, rule.Version), "rule_id": rule.ID,
-		"version": rule.Version, "source": rule.newest(), "published_at": store.Now(), "published_by": by})
-	return err
 }
 
 // versionID names a version.
@@ -977,14 +944,14 @@ func (r *Rules) publishSet(ctx context.Context, w flow.World) error {
 	defs := []flow.Def{}
 	for _, row := range rows {
 		rule := ruleOf(row)
-		checked, problems := inspect(rule.Source, w)
+		checked, problems := inspect(store.Str(row, "source"), w)
 		if len(problems) > 0 {
 			if err := r.stop(ctx, rule.ID, itself, "It no longer fits: "+problems.Error()); err != nil {
 				return err
 			}
 			continue
 		}
-		defs = append(defs, checked.Defs(rule.ID, rule.Version)...)
+		defs = append(defs, checked.Def(rule.Version))
 	}
 	g, err := r.graph(ctx)
 	if err != nil {
@@ -1078,18 +1045,22 @@ func (r *Rules) Restore(ctx context.Context, by, id string, version int) (Rule, 
 	if row == nil {
 		return Rule{}, fault.NotFound("rule %s has no version %d", id, version)
 	}
-	return r.Save(ctx, by, id, store.Str(row, "source"), time.Time{})
+	form, err := flow.Read(store.Str(row, "source"))
+	if err != nil {
+		return Rule{}, fault.Invalid("%s", err.Error())
+	}
+	return r.Save(ctx, by, id, form, time.Time{})
 }
 
-// uses lists the live rules that call a tool.
-func (r *Rules) uses(ctx context.Context, w flow.World, tool func(name string) bool) ([]string, error) {
+// uses lists the live rules that have such a step.
+func (r *Rules) uses(ctx context.Context, such func(flow.Step) bool) ([]string, error) {
 	rows, err := r.st.Rows(ctx, rulesTable, store.Query{Where: expr.Eq("state", Live)})
 	if err != nil {
 		return nil, err
 	}
 	var out []string
 	for _, row := range rows {
-		if rule, _ := inspect(store.Str(row, "source"), w); rule != nil && slices.ContainsFunc(rule.Tools(), tool) {
+		if rule, err := flow.Read(store.Str(row, "source")); err == nil && slices.ContainsFunc(rule.Steps, such) {
 			out = append(out, store.Str(row, "id"))
 		}
 	}
@@ -1113,35 +1084,13 @@ func (r *Rules) Resume(ctx context.Context) error {
 	return err
 }
 
-// Checked is a text with what is wrong with it. Form is the text as a form, when a form can show all of it.
-type Checked struct {
-	Rule
-	Form *flow.Form `json:"form"`
-}
-
-// CheckForm writes a form as a text and checks it. A form that is not complete yet stays a form.
-func (r *Rules) CheckForm(ctx context.Context, f flow.Form) (Checked, error) {
-	src, err := flow.WriteForm(f)
-	if err != nil {
-		return Checked{}, fault.Invalid("%v", err)
-	}
-	out, err := r.Check(ctx, src)
-	out.Form = &f
-	return out, err
-}
-
-// Check says what is wrong with a text, and what it waits for and does.
-func (r *Rules) Check(ctx context.Context, src string) (Checked, error) {
+// Check says what is wrong with a rule. Nothing is kept.
+func (r *Rules) Check(ctx context.Context, rule flow.Rule) (flow.Problems, error) {
 	w, _, err := r.world(ctx)
 	if err != nil {
-		return Checked{}, err
+		return nil, err
 	}
-	rule := Rule{Source: src}
-	if head, err := flow.Head(src); err == nil {
-		rule.ID, rule.Title, rule.Summary = head.Name, head.Title, head.Summary
-	}
-	look(&rule, w)
-	return Checked{Rule: rule, Form: flow.ReadForm(src)}, nil
+	return flow.Check(rule, w), nil
 }
 
 // Erasing a namespace: its rules, their runs and its connections, with the secrets that are kept elsewhere.
@@ -1163,38 +1112,16 @@ func (r *Rules) Erase(ctx context.Context) error {
 	return r.st.Clear(ctx)
 }
 
-// Example rules, to start a new rule from.
-
-//go:embed examples/*.yaml
-var exampleFiles embed.FS
-
-// Example is a rule to start from.
-type Example struct {
-	Title   string `json:"title"`
-	Summary string `json:"summary"`
-	Source  string `json:"source"`
-}
-
-// examples lists the examples in the order of their files.
-func examples() []Example {
-	names, err := fs.Glob(exampleFiles, "examples/*.yaml")
-	if err != nil {
+// examples are the rules to start a new one from.
+var examples = func() (out []flow.Rule) {
+	if err := json.Unmarshal(exampleFile, &out); err != nil {
 		panic(err)
 	}
-	out := make([]Example, len(names))
-	for i, n := range names {
-		b, err := exampleFiles.ReadFile(path.Clean(n))
-		if err != nil {
-			panic(err)
-		}
-		head, err := flow.Head(string(b))
-		if err != nil {
-			panic(err)
-		}
-		out[i] = Example{Title: head.Title, Summary: head.Summary, Source: string(b)}
-	}
 	return out
-}
+}()
+
+//go:embed examples.json
+var exampleFile []byte
 
 // The argus.rules.v1.RulesService handler. The messages have the fields of the types of this package under the same
 // names, so each is carried over as JSON.
@@ -1269,7 +1196,11 @@ func seenAt(t *timestamppb.Timestamp) time.Time {
 func (h *Handler) SaveRule(ctx context.Context, q *connectrpccomconnect.Request[rulesv1.SaveRuleRequest]) (
 	*connectrpccomconnect.Response[rulesv1.Rule], error) {
 	return answer[rulesv1.Rule](ctx, h, q.Msg, func(r *Rules) (any, error) {
-		return r.Save(ctx, who(ctx), q.Msg.GetId(), q.Msg.GetSource(), seenAt(q.Msg.GetSeen()))
+		form, err := formIn(q.Msg.GetForm())
+		if err != nil {
+			return nil, err
+		}
+		return r.Save(ctx, who(ctx), q.Msg.GetId(), form, seenAt(q.Msg.GetSeen()))
 	})
 }
 
@@ -1316,37 +1247,38 @@ func (h *Handler) GetHistory(ctx context.Context, q *connectrpccomconnect.Reques
 	})
 }
 
-// checked checks the form of a request, or else its text.
-func (r *Rules) checked(ctx context.Context, m *rulesv1.CheckRuleRequest) (Checked, error) {
-	if m.GetForm() == nil {
-		return r.Check(ctx, m.GetSource())
-	}
-	b, err := protojson.MarshalOptions{UseProtoNames: true}.Marshal(m.GetForm())
+// formIn reads the form of a request.
+func formIn(m *rulesv1.Form) (flow.Rule, error) {
+	var out flow.Rule
+	b, err := protojson.MarshalOptions{UseProtoNames: true}.Marshal(m)
 	if err != nil {
-		return Checked{}, err
+		return out, err
 	}
-	var f flow.Form
-	if err := json.Unmarshal(b, &f); err != nil {
-		return Checked{}, err
-	}
-	return r.CheckForm(ctx, f)
+	return out, json.Unmarshal(b, &out)
 }
 
-// CheckRule says what is wrong with a text, or writes a form as one.
+// CheckRule says what is wrong with a form.
 func (h *Handler) CheckRule(ctx context.Context, q *connectrpccomconnect.Request[rulesv1.CheckRuleRequest]) (
 	*connectrpccomconnect.Response[rulesv1.CheckRuleResponse], error) {
 	return answer[rulesv1.CheckRuleResponse](ctx, h, q.Msg, func(r *Rules) (any, error) {
-		c, err := r.checked(ctx, q.Msg)
-		return fields{"id": c.ID, "title": c.Title, "summary": c.Summary, "source": c.Source, "problems": c.Problems,
-			"shape": c.Shape, "form": c.Form}, err
+		form, err := formIn(q.Msg.GetForm())
+		if err != nil {
+			return nil, err
+		}
+		problems, err := r.Check(ctx, form)
+		return fields{"problems": problems}, err
 	})
 }
 
-// TryRule plays a text on past changes.
+// TryRule plays a form on past changes.
 func (h *Handler) TryRule(ctx context.Context, q *connectrpccomconnect.Request[rulesv1.TryRuleRequest]) (
 	*connectrpccomconnect.Response[rulesv1.TryRuleResponse], error) {
 	return answer[rulesv1.TryRuleResponse](ctx, h, q.Msg, func(r *Rules) (any, error) {
-		return r.Try(ctx, q.Msg.GetSource(), q.Msg.GetEntity())
+		form, err := formIn(q.Msg.GetForm())
+		if err != nil {
+			return nil, err
+		}
+		return r.Try(ctx, form, q.Msg.GetEntity())
 	})
 }
 
@@ -1436,17 +1368,13 @@ func (h *Handler) DeleteConnection(ctx context.Context,
 
 // What automations report to telemetry.
 
-// ownActions are the actions that come with Argus. The tool of a connected server has a name somebody else chose, with
+// actionName is the name of an action for a metric. The tool of a connected server has a name somebody else chose, with
 // an address in it, so all of those are reported as one.
-var ownActions = map[string]bool{"log": true, "graph-facts": true, "graph-incoming": true, "ask-model": true,
-	"investigate": true, "webhook": true, "slack-post": true}
-
-// actionName is the name of an action for a metric.
 func actionName(tool string) string {
-	if name, _, ok := strings.Cut(tool, ":"); ok && ownActions[name] {
-		return name
+	if strings.HasPrefix(tool, "mcp ") {
+		return "connected-tool"
 	}
-	return "connected-tool"
+	return tool
 }
 
 // acted reports a call that a run made.
@@ -1487,10 +1415,10 @@ type Graph interface {
 	Stands(ctx context.Context, change json.RawMessage) (bool, error)
 	// Past lists the last changes, of one entity or of the whole graph, the newest first.
 	Past(ctx context.Context, entity string, limit int) ([]Event, error)
-	// WouldStart counts what already holds and fits some rules.
-	WouldStart(ctx context.Context, defs []flow.Def) (int, error)
-	// StartNow matches what already holds against some rules, and fails when that gives more than limit matches.
-	StartNow(ctx context.Context, defs []flow.Def, limit int) (int, error)
+	// WouldStart counts what already holds and fits a rule.
+	WouldStart(ctx context.Context, def flow.Def) (int, error)
+	// StartNow matches what already holds against a rule, and fails when that gives more than limit matches.
+	StartNow(ctx context.Context, def flow.Def, limit int) (int, error)
 }
 
 // Match is a rule that a change started. Change is only read by the graph again. Data is what the rule sees.
@@ -1500,9 +1428,7 @@ type Match struct {
 	Version int
 	Change  json.RawMessage
 	Data    map[string]any
-	// Fault says why the condition of the rule could not be worked out.
-	Fault string
-	Due   time.Time
+	Due     time.Time
 	// Holds is set for a match of what held already when the rule was published.
 	Holds bool
 }
@@ -1736,9 +1662,6 @@ func (r *Rules) begin(ctx context.Context, m Match) error {
 	} else if !calm {
 		state = RunHeld
 	}
-	if m.Fault != "" {
-		state = RunFailed
-	}
 	if err := r.insertRun(ctx, id, state, m); err != nil {
 		return err
 	}
@@ -1763,7 +1686,8 @@ func (r *Rules) recheck(ctx context.Context, rule string) error {
 	return r.release(ctx, rule, false)
 }
 
-// atFilter is where a run stopped whose condition could not be worked out.
+// atFilter is where a run of version 0.3.0 stopped when the condition of its rule could not be worked out. It has
+// nothing that could run again.
 const atFilter = "/schedule/on"
 
 // insertRun writes a new run. Its clock begins when its change is due. When somebody else took the match at the same
@@ -1776,10 +1700,6 @@ func (r *Rules) insertRun(ctx context.Context, id, state string, m Match) error 
 		"change": m.Change, "event": m.Data, "turn": 1, "tries": 0, "step": "", "fault": nil,
 		"due":    bitemporal.Micros(m.Due),
 		"begins": max(now, bitemporal.Micros(m.Due)), "created_at": now, "updated_at": now}
-	if m.Fault != "" {
-		row["step"] = atFilter
-		row["fault"] = flow.Fault("expression", 400, "The condition could not be worked out", m.Fault)
-	}
 	_, err := r.st.Insert(ctx, runsTable, row)
 	if err == nil {
 		came(state, 1)
@@ -2129,7 +2049,7 @@ func ChangeOf(e Event) flow.Change {
 	subject, _ := e.Data["subject"].(map[string]any)
 	kind, _ := e.Data["kind"].(string)
 	property, _ := e.Data["property"].(string)
-	c := flow.Change{Kind: kind, Property: property, At: e.At,
+	c := flow.Change{Kind: kind, Property: property,
 		Data: func(context.Context) (map[string]any, error) { return e.Data, nil }}
 	list, _ := subject["classes"].([]any)
 	for _, x := range list {
@@ -2140,20 +2060,15 @@ func ChangeOf(e Event) flow.Change {
 	return c
 }
 
-// Try plays a text on the last changes of the graph, or of one entity.
-func (r *Rules) Try(ctx context.Context, src, entity string) (Trial, error) {
+// Try plays a rule on the last changes of the graph, or of one entity.
+func (r *Rules) Try(ctx context.Context, rule flow.Rule, entity string) (Trial, error) {
 	out := Trial{Problems: flow.Problems{}, Plays: []Play{}, Misses: []Missed{}}
 	w, as, err := r.world(ctx)
 	if err != nil {
 		return out, err
 	}
-	rule, problems := inspect(src, w)
-	if out.Problems = problems; rule == nil {
+	if out.Problems = flow.Check(rule, w); len(out.Problems) > 0 {
 		return out, nil
-	}
-	set, err := flow.NewSet(rule.Defs(rule.Name, 0))
-	if err != nil {
-		return out, err
 	}
 	g, err := r.graph(ctx)
 	if err != nil {
@@ -2165,11 +2080,11 @@ func (r *Rules) Try(ctx context.Context, src, entity string) (Trial, error) {
 	}
 	out.Looked = len(past)
 	for _, e := range past {
-		starts, why, err := explain(ctx, set, e)
+		why, err := rule.Misfit(ctx, ChangeOf(e))
 		if err != nil {
 			return out, err
 		}
-		if !starts {
+		if why != "" {
 			if len(out.Misses) < maxPlayed {
 				out.Misses = append(out.Misses, Missed{At: e.At, Event: e.Data, Why: why})
 			}
@@ -2187,21 +2102,8 @@ func (r *Rules) Try(ctx context.Context, src, entity string) (Trial, error) {
 	return out, nil
 }
 
-// explain tells whether one of the filters of a rule fits, else why the last one does not.
-func explain(ctx context.Context, set *flow.Set, e Event) (bool, string, error) {
-	reasons, err := set.Explain(ctx, ChangeOf(e))
-	why := ""
-	for _, x := range reasons {
-		if x.Starts {
-			return true, "", nil
-		}
-		why = x.Why
-	}
-	return false, why, err
-}
-
 // play runs a rule on one change with a clock that jumps over every wait.
-func play(ctx context.Context, rule *flow.Rule, as []Action, e Event) (Play, error) {
+func play(ctx context.Context, rule flow.Rule, as []Action, e Event) (Play, error) {
 	now := e.At
 	j, h := &flow.MemJournal{}, &host{actions: as, dry: true}
 	out := Play{At: e.At, Event: e.Data, Steps: []flow.Entry{}}
@@ -2243,10 +2145,6 @@ func (r *Rules) Why(ctx context.Context, entity string) ([]Reasons, error) {
 	if err != nil {
 		return nil, err
 	}
-	w, _, err := r.world(ctx)
-	if err != nil {
-		return nil, err
-	}
 	g, err := r.graph(ctx)
 	if err != nil {
 		return nil, err
@@ -2260,20 +2158,15 @@ func (r *Rules) Why(ctx context.Context, entity string) ([]Reasons, error) {
 		out[i] = Reasons{At: e.At, Event: e.Data, Rules: []Why{}}
 	}
 	for _, rule := range all {
-		checked, _ := inspect(rule.Source, w)
-		if rule.State != Live || checked == nil {
+		if rule.State != Live || rule.Form == nil {
 			continue
 		}
-		set, err := flow.NewSet(checked.Defs(rule.ID, rule.Version))
-		if err != nil {
-			return nil, err
-		}
 		for i, e := range past {
-			starts, why, err := explain(ctx, set, e)
+			why, err := rule.Form.Misfit(ctx, ChangeOf(e))
 			if err != nil {
 				return nil, err
 			}
-			out[i].Rules = append(out[i].Rules, Why{Rule: rule.ID, Title: rule.Title, Starts: starts, Why: why})
+			out[i].Rules = append(out[i].Rules, Why{Rule: rule.ID, Title: rule.Title, Starts: why == "", Why: why})
 		}
 	}
 	return out, nil
@@ -2427,10 +2320,12 @@ func (h *host) Ready(ctx context.Context) error {
 	return h.ready(ctx)
 }
 
-// Repeatable tells whether an action may be carried out twice.
-func (h *host) Repeatable(name string) bool {
-	a, ok := h.find(name)
-	return ok && a.Repeatable
+// Tool finds what the run has to know of an action.
+func (h *host) Tool(name string) flow.Tool {
+	if a, ok := h.find(name); ok {
+		return a.Tool
+	}
+	return flow.Tool{Name: name, Input: flow.AnyType}
 }
 
 // Call carries an action out. The real arguments are checked right before, so nothing is sent that does not fit.

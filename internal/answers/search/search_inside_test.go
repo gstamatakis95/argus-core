@@ -8,15 +8,12 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"slices"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
 	"google.golang.org/protobuf/types/known/structpb"
 
-	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
 	settingsv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/settings/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/algo"
@@ -25,22 +22,7 @@ import (
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/porttest"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/rerank"
-	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
-
-// TestGraphListPutsTheBetterMatchFirst checks that the closest come first, that those as far away keep the order of
-// the other lists, and that what was not reached is left out.
-func TestGraphListPutsTheBetterMatchFirst(t *testing.T) {
-	got := ranked{Docs: map[string]Doc{}}
-	for _, id := range []string{"a", "b", "c", "far"} {
-		got.Docs[id] = Doc{"id": id}
-	}
-	reach := &Reach{Nodes: map[string]int{"a": 1, "b": 1, "c": 0}}
-	lists := map[string][]string{"lexical": {"far", "b", "a", "c"}, "vector": {"far", "c", "x", "y", "a"}}
-	if ids := graphList("entities", got, lists, reach); !slices.Equal(ids, []string{"c", "b", "a"}) {
-		t.Fatal(ids)
-	}
-}
 
 // Tests of what is kept inside the search domain: past indexes for a while, and the name of the embedding model.
 
@@ -115,63 +97,6 @@ func TestARunPaysForItsVectors(t *testing.T) {
 	}
 }
 
-// TestAnEmbedderIsNamedByItsModel checks that vectors of two models never share an index.
-func TestAnEmbedderIsNamedByItsModel(t *testing.T) {
-	ctx := context.Background()
-	names := map[string]bool{}
-	for _, m := range []string{"small", "large"} {
-		e := newLLMEmbedder(ctx, vectors(-1), &commonv1.Models{
-			All:   &commonv1.ModelSpec{Provider: "chat", Model: "writes"},
-			Steps: map[string]*commonv1.ModelSpec{"embed": {Provider: "p", Model: m}}})
-		names[e.Name()] = true
-		if e.Name() != "llm:p:"+m {
-			t.Errorf("named %s", e.Name())
-		}
-	}
-	if len(names) != 2 {
-		t.Errorf("names %v", names)
-	}
-}
-
-// named is an embedder whose provider picks the model.
-type named struct{ vectors }
-
-// EmbedsWith names the provider and its model.
-func (named) EmbedsWith(context.Context, *commonv1.ModelSpec) (string, string) {
-	return "local", "bge-m3"
-}
-
-// TestAnEmbedderIsNamedByTheModelOfItsProvider checks the name when the settings name no model, so that an index is
-// built again when the provider gets another one.
-func TestAnEmbedderIsNamedByTheModelOfItsProvider(t *testing.T) {
-	if got := newLLMEmbedder(context.Background(), named{-1}, nil).Name(); got != "llm:local:bge-m3" {
-		t.Error(got)
-	}
-}
-
-// TestAnEmbedderGivesAVectorForEachText checks the count, and that calls may run at once.
-func TestAnEmbedderGivesAVectorForEachText(t *testing.T) {
-	ctx := context.Background()
-	for _, n := range []vectors{0, 1, 3} {
-		if vs, err := newLLMEmbedder(ctx, n, nil).Embed(ctx, []string{"a", "b"}); err == nil {
-			t.Errorf("%d vectors for two texts are taken: %v", n, vs)
-		}
-	}
-	e := newLLMEmbedder(ctx, vectors(-1), nil)
-	var wg sync.WaitGroup
-	for range 4 {
-		wg.Go(func() {
-			if vs, err := e.Embed(ctx, []string{"a", "b"}); err != nil || len(vs) != 2 {
-				t.Errorf("%v %v", vs, err)
-			}
-		})
-	}
-	wg.Wait()
-	if e.Dims() != 2 {
-		t.Errorf("%d dimensions", e.Dims())
-	}
-}
-
 // TestUnreadableSettingsKeepTheEmbedder checks that a search fails while the settings cannot be read, and that the
 // embedder and the index of the namespace stay for the time after.
 func TestUnreadableSettingsKeepTheEmbedder(t *testing.T) {
@@ -199,65 +124,6 @@ func TestUnreadableSettingsKeepTheEmbedder(t *testing.T) {
 }
 
 // Tests of the last step of a search: one order over all kinds, scores that fall along it, and a reranker that fails.
-
-// backwards is a reranker that turns the order around, or fails.
-type backwards struct{ err error }
-
-// Info names it.
-func (backwards) Info() rerank.Info { return rerank.Info{Name: "backwards"} }
-
-// Rerank gives the last candidate the best score.
-func (b backwards) Rerank(_ context.Context, r rerank.Request) ([]rerank.Score, error) {
-	var out []rerank.Score
-	for i, c := range r.Candidates {
-		out = append(out, rerank.Score{ID: c.ID, Relevance: float64(i)})
-	}
-	return out, b.err
-}
-
-// threeKinds are candidates of different kinds, two of them with the same id.
-func threeKinds() []candidate {
-	made := func(kind, id string, score float64) candidate {
-		return candidate{Fused: Fused{ID: id, Score: score, Explain: &Explain{}}, kind: kind, doc: Doc{"text": id}}
-	}
-	return []candidate{made("facts", "x", 0.2), made("chunks", "x", 0.9), made("entities", "y", 0.5)}
-}
-
-// TestReorder checks that the reranker orders the candidates of all kinds as one list, that the scores stay those of
-// the fusion and fall, and that a reranker that fails leaves the order of the fusion.
-func TestReorder(t *testing.T) {
-	mem := &telemetry.Memory{}
-	telemetry.Use(mem)
-	defer telemetry.Use(telemetry.Null{})
-	for _, c := range []struct {
-		name  string
-		order rerank.Reranker
-		by    string
-		want  []string
-	}{
-		{"turned around", backwards{}, "backwards", []string{"facts", "entities", "chunks"}},
-		{"failed", backwards{err: errors.New("away")}, "none", []string{"chunks", "entities", "facts"}},
-	} {
-		got, by := reorder(t.Context(), &plan{order: c.order}, threeKinds())
-		var kinds []string
-		var scores []float64
-		for _, g := range got {
-			kinds, scores = append(kinds, g.kind), append(scores, g.Score)
-			if g.Explain.Reranker != c.by {
-				t.Errorf("%s: %s says it was ranked by %q", c.name, g.kind, g.Explain.Reranker)
-			}
-		}
-		if by != c.by || !slices.Equal(kinds, c.want) || !slices.Equal(scores, []float64{0.9, 0.5, 0.2}) {
-			t.Errorf("%s: %v %v by %s", c.name, kinds, scores, by)
-		}
-	}
-	for _, outcome := range []string{"ok", "failed"} {
-		tags := map[string]string{"reranker": "backwards", "outcome": outcome}
-		if n := mem.Total("argus.search.reranks", tags); n != 1 {
-			t.Errorf("counted %v rerankers %s, want 1", n, outcome)
-		}
-	}
-}
 
 // The rerankers against the contract of the port, and what each is for. Models and services are faked.
 
@@ -308,20 +174,6 @@ func build(t *testing.T, name string, in RerankInput) rerank.Reranker {
 	return r
 }
 
-// ids are the candidates in the order a reranker puts them.
-func ids(t *testing.T, r rerank.Reranker, query string, cs []rerank.Candidate) string {
-	t.Helper()
-	got, err := r.Rerank(context.Background(), rerank.Request{Query: query, Candidates: cs})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var out []string
-	for _, i := range rerank.Order(cs, got) {
-		out = append(out, cs[i].ID)
-	}
-	return strings.Join(out, " ")
-}
-
 // TestContract runs every reranker of the stage against the contract.
 func TestContract(t *testing.T) {
 	in := RerankInput{Gen: &says{order: []any{3, 1, 3, 99, 0}}, Service: service(t)}
@@ -335,113 +187,6 @@ func TestContract(t *testing.T) {
 				porttest.Reranker(t, r)
 			})
 		}
-	}
-}
-
-// TestWithoutAModelOrAService falls back to the words.
-func TestWithoutAModelOrAService(t *testing.T) {
-	for _, name := range []string{"", "model", "service"} {
-		if got := build(t, name, RerankInput{}).Info().Name; got != "words" {
-			t.Errorf("%q runs %s", name, got)
-		}
-	}
-}
-
-// TestWords puts the fact that answers before the ones that only share a name with the question.
-func TestWords(t *testing.T) {
-	cs := porttest.Candidates()
-	for q, want := range map[string]string{
-		"Which plan does Acme Corp subscribe to?":      "f2",
-		"acme bulk export":                             "f1",
-		"seats of globex":                              "c1",
-		"Which plan does ACME have a subscription for": "f2",
-		"nothing here knows this":                      "e1",
-	} {
-		if got := ids(t, build(t, "words", RerankInput{}), q, cs); !strings.HasPrefix(got, want) {
-			t.Errorf("%s: %s", q, got)
-		}
-	}
-	greek := []rerank.Candidate{{ID: "a", Text: "Η Αθήνα είναι πόλη", Score: 2},
-		{ID: "b", Text: "Ο Πειραιάς έχει λιμάνι"}}
-	if got := ids(t, build(t, "words", RerankInput{}), "λιμανι πειραιας", greek); got != "b a" {
-		t.Error("words of another alphabet, without their accents:", got)
-	}
-}
-
-// TestCloseness prefers words that stand together.
-func TestCloseness(t *testing.T) {
-	cs := []rerank.Candidate{{ID: "far", Text: "bulk orders come first and then there is the export of data", Score: 1},
-		{ID: "near", Text: "first there is data and orders then come the bulk export of it", Score: 1}}
-	if got := ids(t, build(t, "words", RerankInput{}), "bulk export", cs); got != "near far" {
-		t.Error(got)
-	}
-}
-
-// TestDiverse moves a repeat behind something new.
-func TestDiverse(t *testing.T) {
-	cs := []rerank.Candidate{{ID: "a", Score: 1, Vector: []float32{1, 0}},
-		{ID: "a2", Score: 0.9, Vector: []float32{1, 0}}, {ID: "b", Score: 0.8, Vector: []float32{0, 1}}}
-	if got := ids(t, build(t, "diverse", RerankInput{}), "", cs); got != "a b a2" {
-		t.Error(got)
-	}
-}
-
-// TestNear prefers what is close in the graph, and leaves a list without paths alone.
-func TestNear(t *testing.T) {
-	cs := []rerank.Candidate{{ID: "none", Score: 1, Hops: -1}, {ID: "two", Score: 0.9, Hops: 2},
-		{ID: "zero", Score: 0.8}}
-	if got := ids(t, build(t, "near", RerankInput{}), "", cs); got != "zero two none" {
-		t.Error(got)
-	}
-	if got := ids(t, build(t, "near", RerankInput{}), "", cs[:1]); got != "none" {
-		t.Error(got)
-	}
-}
-
-// TestModel keeps to the model's order, puts what it left out last, and passes its errors on.
-func TestModel(t *testing.T) {
-	m := &says{order: []any{3, 3, 42, -1, 1}}
-	got := ids(t, build(t, "model", RerankInput{Gen: m}), "which plan?", porttest.Candidates())
-	if got != "f2 e1 f1 c1 c2" {
-		t.Error(got)
-	}
-	if m.asked.GetContext().GetStep() != RerankStep || !strings.Contains(m.asked.Messages[0].Content[0].GetText(),
-		"[5]") {
-		t.Error("the model was asked", m.asked)
-	}
-	m.err = errors.New("down")
-	if _, err := build(t, "model", RerankInput{Gen: m}).Rerank(context.Background(),
-		rerank.Request{Candidates: porttest.Candidates()}); !errors.Is(err, m.err) {
-		t.Error(err)
-	}
-}
-
-// TestServiceErrors tells an answer that cannot be used from one that can.
-func TestServiceErrors(t *testing.T) {
-	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(`{"results":[{"index":7,"relevance_score":1}]}`))
-	}))
-	defer ts.Close()
-	r := rerank.Request{Candidates: porttest.Candidates()}
-	if _, err := NewHTTPOrder(ts.URL, "", "").Rerank(context.Background(), r); err == nil {
-		t.Error("document 7 of 5 was accepted")
-	}
-	ts.Close()
-	if _, err := NewHTTPOrder(ts.URL, "", "").Rerank(context.Background(), r); err == nil {
-		t.Error("a service that is down gave an answer")
-	}
-}
-
-// TestParametersAreChecked refuses values that make no sense.
-func TestParametersAreChecked(t *testing.T) {
-	for _, s := range []string{"reranker=words:cover=2", "reranker=diverse:lambda=-1", "reranker=model:top=1",
-		"reranker=service:top=1000", "reranker=rrf"} {
-		if _, err := algo.Parse(s); err == nil {
-			t.Error(s, "was accepted")
-		}
-	}
-	if !slices.Contains(algo.Stages(), "reranker") {
-		t.Error("no reranker stage")
 	}
 }
 

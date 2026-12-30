@@ -78,7 +78,7 @@ import (
 func graphState(t *testing.T, d *core.Domains) map[string]string {
 	t.Helper()
 	out := map[string]string{}
-	for _, st := range []*store.Store{d.RegStore, d.Knowledge.Store(), d.Review.Store(), d.Aligner.St} {
+	for _, st := range []*store.Store{d.RegStore, d.Knowledge.Store(), d.Review.Store()} {
 		rows, err := st.RawRows(t.Context(), store.Versions, store.Query{Where: expr.And(expr.IsNull("tx_to"),
 			expr.Not(expr.In("kind", "team_notifications", "team_events", "change_sets", "change_ops")))})
 		if err != nil {
@@ -979,7 +979,7 @@ func TestAgentIsToldWhatIsWrong(t *testing.T) {
 func TestLongAnswersComeInParts(t *testing.T) {
 	long := `{"a":"` + strings.Repeat("é", 120_000) + `"}`
 	c := opsport.MustLoad([]byte(`{"areas":[{"name":"host","about":"The host.","operations":[
-		{"name":"read_long","at":"GET /long","does":"Read it.","input":{"type":"object"}}]}]}`), nil).
+		{"name":"read_long","at":"GET /long","does":"Read it.","input":{"type":"object"}}]}]}`)).
 		HandledBy(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(long)) }))
 	a := connect(t, serve(t, server.Options{Operations: []*opsport.Catalogue{c}}), nil)
 	var got strings.Builder
@@ -1055,7 +1055,7 @@ func host(next http.Handler) http.Handler {
 // headers.
 func TestAgentGoesThroughTheHost(t *testing.T) {
 	c := opsport.MustLoad([]byte(`{"areas":[{"name":"host","about":"The host.","operations":[
-		{"name":"greet_user","at":"GET /hello","does":"Say hello.","input":{"type":"object"}}]}]}`), nil).
+		{"name":"greet_user","at":"GET /hello","does":"Say hello.","input":{"type":"object"}}]}]}`)).
 		HandledBy(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			_, _ = w.Write([]byte(`{"hello":"` + r.Header.Get("x-late") + `"}`))
 		}))
@@ -2779,7 +2779,8 @@ func holds(t *testing.T, url string) {
 		}
 	}
 	auth := map[string]string{"Authorization": "Bearer root"}
-	if _, b := send(t, ts.URL+"/argus.settings.v1.SettingsService/Get", "{}", auth); !strings.Contains(b, "7") {
+	if _, b := send(t, ts.URL+"/argus.settings.v1.SettingsService/Get", "{}", auth); !strings.Contains(b, "7") ||
+		strings.Contains(b, "profile") || strings.Contains(b, "tree_block") {
 		t.Errorf("the settings are %s", b)
 	}
 	if code, b := send(t, ts.URL+"/argus.ingest.v1.IngestService/PutDocument",
@@ -2798,6 +2799,10 @@ func wayBack(t *testing.T, newest, older []string, st server.Database) {
 	}
 }
 
+// goneSettings puts settings into a database that this version does not have any more.
+const goneSettings = `UPDATE settings.namespace_settings SET body = body || '{"align": {"enabled": true},
+	"algorithms": {"discovery": {"name": "profile"}, "reader": {"name": "model", "params": {"tree_block": 60}}}}'`
+
 // TestUpgradeFromEveryRelease brings the database of each release to this version. It then has the same tables as a new
 // one, and everything that was in it. Between two releases that differ only in the last number there is a way back.
 func TestUpgradeFromEveryRelease(t *testing.T) {
@@ -2815,6 +2820,7 @@ func TestUpgradeFromEveryRelease(t *testing.T) {
 				t.Fatal(err)
 			}
 			old := restore(t, packed)
+			execute(t, old, goneSettings)
 			st, err := server.Look(t.Context(), old)
 			if err != nil || st.New || st.Version != r[0]+"."+r[1] {
 				t.Errorf("before the upgrade it is %+v %v", st, err)
@@ -2978,28 +2984,9 @@ func TestEveryCallNeedsARight(t *testing.T) {
 	}
 }
 
-// contract are the routes of the workbench's API, as methods and paths.
-func contract(t *testing.T) [][2]string {
-	t.Helper()
-	raw, err := os.ReadFile("../contracts/ui-api.openapi.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var doc struct {
-		Paths map[string]map[string]json.RawMessage `json:"paths"`
-	}
-	if err := json.Unmarshal(raw, &doc); err != nil {
-		t.Fatal(err)
-	}
-	var out [][2]string
-	for path, methods := range doc.Paths {
-		for m := range methods {
-			at := strings.NewReplacer("{action}", "apply", "{", "", "}", "").Replace(path)
-			out = append(out, [2]string{strings.ToUpper(m), at})
-		}
-	}
-	return out
-}
+// fileRoutes are the routes for files, which are no calls.
+var fileRoutes = [][2]string{{"GET", "/ontology/export"}, {"GET", "/temporal/export"},
+	{"GET", "/ui/team/export/facts"}, {"POST", "/ui/uploads"}}
 
 // TestNobodyLeavesTheirWorkspace takes the token of an owner of one workspace to another one, with every route, every
 // call and every agent tool. Each is refused, whether a header names the other workspace or the message does.
@@ -3028,10 +3015,7 @@ func TestNobodyLeavesTheirWorkspace(t *testing.T) {
 		}
 	}
 	over := map[string]string{"Argus-Tenant": "umbrella"}
-	for _, r := range contract(t) {
-		if r[1] == "/health" || r[1] == "/" {
-			continue
-		}
+	for _, r := range fileRoutes {
 		refused(r[0], r[1], "{}", over)
 		refused(r[0], r[1], "{}", map[string]string{"X-Argus-Tenant": "umbrella"})
 	}

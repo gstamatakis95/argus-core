@@ -67,7 +67,6 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/review"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/llmgateway"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/namespaces"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/ontology/align"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/ontology/reasoner"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/ontology/registry"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/people"
@@ -115,7 +114,6 @@ type Domains struct {
 	Extraction *extraction.Service
 	Search     *search.Service
 	Alerts     *alerts.Alerts
-	Aligner    *align.Aligner
 	Tests      *answertests.Service
 	Rules      *rules.Rules
 	Access     *people.Service
@@ -403,20 +401,7 @@ func (d *Domains) openAlerts(ctx context.Context, o Options) error {
 		Team: reviewTeam{R: d.Review}}); err != nil {
 		return err
 	}
-	ldb, err := d.migrated(ctx, o.URL, align.Schema, align.Migrations())
-	if err != nil {
-		return err
-	}
-	lst, err := store.Open(ctx, ldb, scope.Default, align.Tables()...)
-	if err != nil {
-		return err
-	}
-	align.UseFolder(o.Config.Vocabularies)
-	tags := review.RegistryExtras{Review: d.Review}
-	d.Aligner = &align.Aligner{St: lst, Onto: align.RegistryOntologies{St: d.RegStore}, Tags: tags}
-	extras := review.RegistryExtras{Review: d.Review, Extras: &align.Extras{Al: d.Aligner,
-		Next: &instances{d: d}}}
-	d.Registry = &registry.Service{St: d.RegStore, ABox: &abox{d: d}, Extras: extras, Edits: schemaEdits{d: d}}
+	d.Registry = &registry.Service{St: d.RegStore, ABox: &abox{d: d}, Extras: &exports{d: d}, Edits: schemaEdits{d: d}}
 	return nil
 }
 
@@ -569,14 +554,14 @@ var shownKinds = map[string]string{"assertions": "fact", "entities": "entity", "
 	"property": "property", "review_tags": "review status", "review_items": "review item", "rules": "guidance",
 	"fact_suggestions": "suggestion", "team_comments": "comment", "team_assignments": "assignment",
 	"team_owners": "owner", "team_proposals": "proposal", "team_views": "view",
-	"alignments": "match", "entity_summaries": "summary"}
+	"entity_summaries": "summary"}
 
 // passing are the kinds that tell people what happened. They stay when a change is undone.
 var passing = []string{review.Notifications.Name, review.Events.Name}
 
 // changeable are the stores that a change can be tried in and taken back from, bound to a scope.
 func (d *Domains) changeable(ctx context.Context, sc scope.Scope) ([]*store.Store, error) {
-	all := []*store.Store{d.RegStore, d.Knowledge.Store(), d.Review.Store(), d.Extraction.St, d.Aligner.St,
+	all := []*store.Store{d.RegStore, d.Knowledge.Store(), d.Review.Store(), d.Extraction.St,
 		d.Alerts.Store()}
 	for i, st := range all {
 		b, err := st.For(ctx, sc)
@@ -1521,7 +1506,6 @@ func (d *Domains) openNamespaces(context.Context, Options) error {
 			after: clusters.CloseCloned},
 		storePart{name: "records", st: d.Records.Home, passive: true, after: records.CloseCloned},
 		storePart{name: "taxonomies", st: d.Taxonomies.Home, passive: true, after: taxonomies.CloseCloned},
-		storePart{name: "align", st: d.Aligner.St, passive: true},
 		timedPart{name: "reasoner", first: d.Reasoner.Store.First, clone: d.Reasoner.Store.Clone,
 			erase: d.Reasoner.Store.Erase},
 		accessPart{d},
@@ -2246,41 +2230,31 @@ func (l subjectLabels) Changed(ctx context.Context, of, after string, limit int)
 	return out, next, len(filed) > 0, nil
 }
 
-// What the registry's exports say besides the ontology: the instances in standard terms, with their review state.
+// What the registry's exports say besides the ontology: the instances, with their review state.
 
-// instances is the export extras behind alignment: the instance formats.
-type instances struct {
+// exports is what an export says besides the ontology.
+type exports struct {
 	d *Domains
 }
 
-var _ registry.Extras = (*instances)(nil)
+var _ registry.Extras = (*exports)(nil)
 
 // ReviewTags returns the review tags of classes and properties.
-func (x *instances) ReviewTags(ctx context.Context) (map[string]registry.ReviewTag, error) {
-	return review.RegistryExtras{Review: x.d.Review}.ReviewTags(ctx)
+func (x *exports) ReviewTags(ctx context.Context) (map[string]registry.ReviewTag, error) {
+	r, err := x.d.ReviewIn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return r.SchemaTags(ctx)
 }
 
-// AddMappings writes nothing: alignment writes the mappings.
-func (x *instances) AddMappings(context.Context, *rdf.Graph, *registry.Ontology, string) error {
-	return nil
-}
-
-// ExportData writes the instance graph restated in standard terms, as Turtle or JSON-LD.
-func (x *instances) ExportData(ctx context.Context, o *registry.Ontology, format, mappings string,
-	withReview bool) (string, error) {
-	kb, err := (&abox{d: x.d}).Graph(ctx, o)
+// Instances writes the instance graph, as Turtle or JSON-LD.
+func (x *exports) Instances(ctx context.Context, o *registry.Ontology, format string, withReview bool) (string,
+	error) {
+	g, err := (&abox{d: x.d}).Graph(ctx, o)
 	if err != nil {
 		return "", err
 	}
-	rows, err := x.mappings(ctx, mappings)
-	if err != nil {
-		return "", err
-	}
-	reg, err := align.Vocabularies()
-	if err != nil {
-		return "", err
-	}
-	g := align.Restate(kb, reg, rows)
 	if withReview {
 		if err := x.review(ctx, g); err != nil {
 			return "", err
@@ -2292,23 +2266,8 @@ func (x *instances) ExportData(ctx context.Context, o *registry.Ontology, format
 	return rdf.JSONLD(g)
 }
 
-// mappings reads the mapping rows an export carries.
-func (x *instances) mappings(ctx context.Context, mappings string) ([]align.Mapping, error) {
-	if mappings == "none" {
-		return nil, nil
-	}
-	a, err := x.d.Aligner.For(ctx, scope.Of(ctx))
-	if err != nil {
-		return nil, err
-	}
-	if mappings == "all" {
-		return a.Mappings(ctx, "accepted", "suggested")
-	}
-	return a.Mappings(ctx, "accepted")
-}
-
 // review says on every entity of the graph what review state it is in (instance_review).
-func (x *instances) review(ctx context.Context, g *rdf.Graph) error {
+func (x *exports) review(ctx context.Context, g *rdf.Graph) error {
 	k, err := x.d.KnowledgeIn(ctx)
 	if err != nil {
 		return err
@@ -2331,7 +2290,7 @@ func (x *instances) review(ctx context.Context, g *rdf.Graph) error {
 }
 
 // tags reads the review tag rows by their target.
-func (x *instances) tags(ctx context.Context) (map[string]store.Row, error) {
+func (x *exports) tags(ctx context.Context) (map[string]store.Row, error) {
 	r, err := x.d.ReviewIn(ctx)
 	if err != nil {
 		return nil, err
@@ -3427,7 +3386,6 @@ func Parts() []db.Part {
 		{Schema: review.DBSchema, Files: review.Migrations()},
 		{Schema: search.DBSchema, Files: search.Migrations()},
 		{Schema: alerts.Schema, Files: alerts.Migrations()},
-		{Schema: align.Schema, Files: align.Migrations()},
 		{Schema: reasoner.Schema, Files: reasoner.Migrations()},
 		{Schema: rules.Schema, Files: rules.Migrations()},
 		{Schema: answertests.Schema, Files: answertests.Migrations()},
@@ -3941,8 +3899,8 @@ func (g rulesGraph) Matches(ctx context.Context, limit int) ([]rules.Match, erro
 		if err != nil {
 			return nil, err
 		}
-		out[i] = rules.Match{ID: m.ID, Rule: m.Rule, Version: m.Version, Change: b, Data: m.Data, Fault: m.Fault,
-			Due: m.Due, Holds: m.Holds}
+		out[i] = rules.Match{ID: m.ID, Rule: m.Rule, Version: m.Version, Change: b, Data: m.Data, Due: m.Due,
+			Holds: m.Holds}
 	}
 	return out, nil
 }
@@ -3975,13 +3933,13 @@ func (g rulesGraph) Past(ctx context.Context, entity string, limit int) ([]rules
 }
 
 // WouldStart counts what already holds.
-func (g rulesGraph) WouldStart(ctx context.Context, defs []flow.Def) (int, error) {
-	return g.k.WouldStart(ctx, defs)
+func (g rulesGraph) WouldStart(ctx context.Context, def flow.Def) (int, error) {
+	return g.k.WouldStart(ctx, def)
 }
 
 // StartNow matches what already holds.
-func (g rulesGraph) StartNow(ctx context.Context, defs []flow.Def, limit int) (int, error) {
-	return g.k.StartNow(ctx, defs, limit)
+func (g rulesGraph) StartNow(ctx context.Context, def flow.Def, limit int) (int, error) {
+	return g.k.StartNow(ctx, def, limit)
 }
 
 // Facts are the facts of a thing.
@@ -4065,7 +4023,7 @@ func (d *Domains) ResumeRules(ctx context.Context) error {
 // openSamples opens what fills a namespace with a sample, which goes through every other domain.
 func (d *Domains) openSamples(_ context.Context, o Options) error {
 	load := (&SampleLoader{Settings: d.Settings, Registry: d.RegStore, Ingest: d.Ingest,
-		Knowledge: d.Knowledge, Extraction: d.Extraction, Alerts: d.Alerts, Aligner: d.Aligner, Docs: d.Docs,
+		Knowledge: d.Knowledge, Extraction: d.Extraction, Alerts: d.Alerts, Docs: d.Docs,
 		Review: d.Review, Access: d.Access, Records: d.Records, Clusters: d.Clusters, Taxonomies: d.Taxonomies,
 		LiveDocs: d.LiveDocs, Reasoner: d.Reasoner, Rules: d.Rules, Tests: d.Tests}).Load
 	if !o.Config.NoSample {
@@ -4178,7 +4136,6 @@ func (d *Domains) Mounts() []rpc.Mount {
 		func(opts ...connect.HandlerOption) (string, http.Handler) {
 			return alertsv1connect.NewAlertsServiceHandler(&alerts.Handler{A: d.Alerts}, opts...)
 		},
-		(&align.Service{Al: d.Aligner, Edits: takenOver{d}}).Mount(),
 		d.Reasoner.Mount(),
 		(&namespaces.Handler{S: d.Namespaces}).Mount,
 		func(opts ...connect.HandlerOption) (string, http.Handler) {
@@ -4205,33 +4162,6 @@ func maxDocument() int {
 	st := kset.Defaults()
 	kset.Merge(st, kset.Current().Deployment, kset.LayerDeployment, nil)
 	return max(rpc.MaxMessage, besideFile+2*int(st.GetUploads().GetMaxMb())<<20)
-}
-
-// How the align domain changes the ontology when a person takes parts of a standard over.
-
-// takenOver is align.Edits over the review domain.
-type takenOver struct{ *Domains }
-
-// Edit applies ops as a person's.
-func (t takenOver) Edit(ctx context.Context, ops []registry.Op, by, why string) (string, []string, []align.Refused,
-	error) {
-	r, err := t.ReviewIn(ctx)
-	if err != nil {
-		return "", nil, nil, err
-	}
-	res, err := r.HumanOps(ctx, ops, by, why)
-	if err != nil {
-		return "", nil, nil, err
-	}
-	var added []string
-	for _, op := range res.Result.Applied {
-		added = append(added, store.Str(op, "id"))
-	}
-	failed := make([]align.Refused, len(res.Failed))
-	for i, f := range res.Failed {
-		failed[i] = align.Refused(f)
-	}
-	return res.ChangesetID, added, failed, nil
 }
 
 // Taxonomies over the other domains: the documents come from the document store, texts are compared with the algorithms
@@ -4987,7 +4917,7 @@ func (d *Domains) History(ctx context.Context) (*rdf.Graph, error) {
 	if err != nil {
 		return nil, err
 	}
-	tags, err := (&instances{d: d}).tags(ctx)
+	tags, err := (&exports{d: d}).tags(ctx)
 	if err != nil {
 		return nil, err
 	}

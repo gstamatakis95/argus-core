@@ -794,7 +794,7 @@ func (r *Review) decideFact(ctx context.Context, it knowledge.Item, action, revi
 	return map[string]any{"assertion_id": nid}, nil
 }
 
-// The part of active.py that lives in the service (Active): it reads the verdicts given since the last look,
+// The part that follows the verdicts: it reads the verdicts given since the last look,
 // records what the service believed about each just before it was given, refits, writes the new confidence on
 // the unchecked agent facts the refit moved, and re-scores the fact items of the work queue. Nothing here blocks
 // anything: facts are live from the start, a verdict only changes what is shown first and how sure the service
@@ -1364,7 +1364,7 @@ func (a *Active) raiseProperty(it *QueueItem) {
 		kept+wrong)}, it.Reasons...)
 }
 
-// The review order of active.py (acquisition): each unchecked fact is scored by the chance it is wrong times what
+// The review order: each unchecked fact is scored by the chance it is wrong times what
 // hangs on it, by how much one verdict on it would teach the model about the other unchecked facts (the expected
 // reduction of their predictive variance) and by trouble already known. The first page is picked greedily, each
 // pick treated as answered, so a page is not fifteen copies of one question. Every n-th place is a spot check
@@ -1638,7 +1638,7 @@ func anyTrue(xs []bool) bool {
 	return false
 }
 
-// The learner of active.py: a Bayesian logistic model of "would a reviewer keep this fact", fitted by Newton steps
+// The learner: a Bayesian logistic model of "would a reviewer keep this fact", fitted by Newton steps
 // with a Gaussian prior and the Laplace covariance, and the scores that check its predictions (Brier, ECE, AUROC).
 // Before any verdict it repeats the out-of-the-box confidence. One effect per property, per wording of a property
 // and per class, shrunk towards zero, lets three rejections of one wording lower every other fact with it.
@@ -2386,26 +2386,6 @@ func (r *Review) taught(ctx context.Context) (map[string]any, error) {
 	}
 	return map[string]any{"blocked_facts": n["block_fact"], "examples": n["fact_example"] + n["type_example"],
 		"wordings": n["predicate_status"], "names": n["forbid_entity"] + n["cannot_link"] + n["must_link"]}, nil
-}
-
-// Lessons are the overview's patterns in words, and the share of checked facts rejected per property.
-func Lessons(ov map[string]any) ([]string, map[string]float64) {
-	var lessons []string
-	rates := map[string]float64{}
-	pats, _ := ov["patterns"].([]any)
-	for _, p := range pats {
-		m, _ := p.(map[string]any)
-		kept, wrong := m["kept"].(int), m["wrong"].(int)
-		what := fmt.Sprintf("facts of %v", m["property"])
-		if m["kind"] == "wording" {
-			what = fmt.Sprintf("facts of %v worded “%v”", m["property"], m["wording"])
-		}
-		lessons = append(lessons, fmt.Sprintf("people rejected %d of %d checked %s", wrong, kept+wrong, what))
-		if m["kind"] == "property" && kept+wrong > 0 {
-			rates[fmt.Sprint(m["property_id"])] = float64(wrong) / float64(kept+wrong)
-		}
-	}
-	return lessons, rates
 }
 
 // fitCalibrator is population.Calibrator.fit: nil weights under 15 verdicts, else a penalised logistic fit by

@@ -331,7 +331,7 @@ export function OntologyView({ id, query, graph }) {
       <label class="row small dim">Version<select class="field" value=${version} onChange=${e => go("ontology", id, e.target.value ? { version: e.target.value } : null)}>
         <option value="">${graph.version} (latest)</option>${(versions.data || []).filter(v => v.version !== graph.version).map(v => html`<option value=${v.version}>${v.version}</option>`)}</select></label>
       <${Menu} button=${(o, t) => html`<button class="btn" aria-expanded=${o} onClick=${t}>Export</button>`}>
-        ${[["owl", "OWL (Turtle)"], ["shacl", "SHACL shapes"], ["linkml", "LinkML"], ["jsonschema", "JSON Schema"], ["json", "JSON"]].map(([f, l]) => html`<button class="plain" onClick=${() => download("/ontology/export", { format: f, version })}>${l}</button>`)}<//>
+        ${[["owl", "OWL (Turtle)"], ["shacl", "SHACL shapes"], ["linkml", "LinkML"], ["jsonschema", "JSON Schema"], ["json", "JSON"], ["instances", "Entities and facts (Turtle)"], ["instances-jsonld", "Entities and facts (JSON-LD)"]].map(([f, l]) => html`<button class="plain" onClick=${() => download("/ontology/export", { format: f, version })}>${l}</button>`)}<//>
       <${GuideButton} parts=${["ontology", "entities"]}/>
       ${!version && can("steward") && html`<button class="btn primary" onClick=${() => setAdding(true)}>Add class</button>`}<//>
     ${version && html`<p class="panel notice">You are looking at version ${version}. Editing is off here. <a class="link" href=${href("ontology", id)}>Go to the latest version</a></p>`}
