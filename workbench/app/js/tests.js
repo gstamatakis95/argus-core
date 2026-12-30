@@ -1,7 +1,7 @@
 // Answer tests: datasets of questions with what a right answer looks like. Run one against a namespace, see which
 // answers are right, and compare two runs before and after a change. Datasets belong to the workspace, not to one
 // namespace, but for that of a sample.
-import { html, useState, useEffect, act, reviewer, useData, af, Loading, Modal, toast, href, go, plural, when, Empty, can, askCall, spaceCall, service } from "./ui.js"
+import { html, useState, useEffect, act, reviewer, useData, af, Loading, Modal, toast, href, go, plural, when, Empty, can, askCall, spaceCall, service, ModelPick } from "./ui.js"
 import { PageHead, askFirst, askText } from "./parts.js"
 import { currentNamespace } from "./namespace.js"
 
@@ -100,20 +100,24 @@ export function SaveAsTest({ question, answer = "", facts = [], unknown, right, 
 function RunDialog({ dataset, runs, onClose }) {
   const spaces = useData(() => spaceCall("List"), []), ask = useData(() => askCall("Suggest"), [])
   const model = ask.data?.writer?.available, past = runs.filter(r => r.state === "RUN_STATE_DONE")
-  const [f, set] = useState({ namespace: currentNamespace(), use_model: false, grade: true, budget: "1", baseline: past[0]?.id || "" })
+  const [f, set] = useState({ namespace: currentNamespace(), use_model: false, grade: true, budget: "1", models: {}, baseline: past[0]?.id || "" })
   const start = async e => {
     e.preventDefault()
-    const r = await act(() => call("StartRun", { dataset_id: dataset.id, namespace: f.namespace, use_model: !!model && f.use_model, grade: !!model && f.grade, budget_usd: +f.budget || 0, baseline_run_id: f.baseline, author: author() }))
+    const r = await act(() => call("StartRun", { dataset_id: dataset.id, namespace: f.namespace, use_model: !!model && f.use_model, grade: !!model && f.grade, budget_usd: +f.budget || 0, baseline_run_id: f.baseline, models: { steps: f.models }, author: author() }))
     if (r) {
       onClose()
       go("tests", dataset.id, { run: r.id })
     }
   }
+  const pick = (step, label) => html`<${ModelPick} steps=${[step]} label=${label} value=${f.models[step]} onChange=${m => {
+    const { [step]: _, ...models } = f.models
+    set({ ...f, models: m ? { ...models, [step]: m } : models })
+  }}/>`
   return html`<${Modal} title=${`Run ${dataset.name}`} onClose=${onClose}><form class="editor tform" onSubmit=${start}>
     <label>Namespace to test<select class="field" name="namespace" value=${f.namespace} onChange=${e => set({ ...f, namespace: e.target.value })}>${(spaces.data?.namespaces || [{ name: f.namespace }]).filter(n => !n.state || n.state === "ready").map(n => html`<option value=${n.name}>${n.title || n.name}</option>`)}</select></label>
     <label>Compare with<select class="field" name="baseline" value=${f.baseline} onChange=${e => set({ ...f, baseline: e.target.value })}><option value="">No earlier run</option>${past.map(r => html`<option value=${r.id}>${r.namespace}, ${when(r.started_at)}</option>`)}</select></label>
-    ${model ? html`<label class="tick"><input type="checkbox" name="grade" checked=${f.grade} onChange=${e => set({ ...f, grade: e.target.checked })}/> Let a model grade the expected answers</label>
-      <label class="tick"><input type="checkbox" name="use_model" checked=${f.use_model} onChange=${e => set({ ...f, use_model: e.target.checked })}/> Let a model word the answers of argus</label>
+    ${model ? html`<label class="tick"><input type="checkbox" name="grade" checked=${f.grade} onChange=${e => set({ ...f, grade: e.target.checked })}/> Let a model grade the expected answers</label>${f.grade && pick("grade", "Model that grades")}
+      <label class="tick"><input type="checkbox" name="use_model" checked=${f.use_model} onChange=${e => set({ ...f, use_model: e.target.checked })}/> Let a model word the answers of argus</label>${f.use_model && pick("answer", "Model that answers")}
       <label>Spend at most, in dollars<input class="field" type="number" name="budget" min="0.01" step="0.01" value=${f.budget} onInput=${e => set({ ...f, budget: e.target.value })}/></label>`
       : html`<p class="small dim">No model is set up, so this run is free. Expected facts, queries and “should not know” are checked. Expected answers stay not graded.</p>`}
     <div class="row"><span class="grow"></span><button type="button" class="btn" onClick=${onClose}>Cancel</button><button class="btn primary" disabled=${ask.loading && !ask.data}>Start the run</button></div></form><//>`

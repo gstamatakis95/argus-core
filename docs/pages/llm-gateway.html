@@ -14,6 +14,38 @@
 <p>The narrowest one wins, field by field. A request that sets only the effort keeps the model.</p>
 <p>Models differ in how long they think. When extraction or discovery gets an answer that was cut off, it asks once more with four times the room.</p>
 
+<h3 id="on-a-screen-of-the-workbench">On a screen of the workbench</h3>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/model-choice-phone.svg">
+<img src="../diagrams/model-choice.svg" alt="The gateway says which models are on offer. A person picks one on a screen, the call carries the choice, and the gateway checks it. Budget, limits and keys hold, and the answer says which model wrote it."></picture>
+<p>Each screen that asks a model has a list with the models to choose from and what a million tokens cost. The first entry is the standard one. The list is not there when no model is set up, or when there is only one.</p>
+<img src="../img/models/ask.png" alt="The box for a question, with a list of models next to the button Model">
+<table>
+<thead><tr><th>Where you choose</th><th>For whom it counts</th></tr></thead>
+<tbody>
+<tr><td>Ask, Clusters, Taxonomies, a summary, the runs on the Overview, a change in plain words</td><td>You, in this browser and namespace, until you choose another one</td></tr>
+<tr><td>A live document</td><td>The document. It is written with this model from then on, also by itself</td></tr>
+<tr><td>A run of answer tests, a labelling of documents</td><td>That run</td></tr>
+<tr><td>Prompts and guidance, under “Which model does what”, the names of topics, and the tray of uploads</td><td>Everybody in the namespace, and what runs by itself. It takes the right to manage settings</td></tr>
+</tbody>
+</table>
+<img src="../img/models/everybody.png" alt="The panel Which model does what, with a list of models for each step">
+<p>The answer says which model wrote it. A chosen model is asked in the same way as any other: the <a href="#how-the-cap-holds">budget</a>, the <a href="#limits">limits</a>, the steps that are off and the key of the workspace all hold. When its provider fails, the call fails too. Argus does not ask another model without telling you.</p>
+<p>Without a setting, everything that the providers of a step name is on offer. To offer less, or a model that no provider names, list them in <code>settings.llm.choices</code>:</p>
+<pre><code class="language-yaml">settings:
+  llm:
+    choices:                # the standard model of each step is always there too
+      - {model: claude-haiku-5-5}
+      - {model: claude-opus-5-6}
+      - {provider: local, model: my-model}
+</code></pre>
+<p>Whoever may ask may choose a model on this list, but nothing else about it, such as the effort. Another model takes the right to manage settings. A live document keeps a model that you take off the list later, until somebody changes the document.</p>
+<p>A program does the same. <code>LLMGatewayService/Models</code> lists the choices for each step, and the header <code>Argus-Settings</code> carries one:</p>
+<pre><code class="language-sh">curl http://localhost:8000/argus.ask.v1.AskService/Ask -H 'Content-Type: application/json' \
+  -H 'Argus-Settings: {"llm":{"models":{"steps":{"answer":{"provider":"anthropic","model":"claude-opus-5-6"}}}}}' \
+  -d '{"question": "Who is on the Summit plan?", "mode": "model"}'
+</code></pre>
+<p>The header <code>x-argus-models</code> of the answer says which model took each step, such as <code>answer=claude-opus-5-6</code>. In Go, the interface is <code>llmgateway.Chooser</code>. The gateway implements it, and a host can put its own list there.</p>
+
 <h3 id="the-steps">The steps</h3>
 <p>These names go under <code>steps</code>. Most of them ask a model only when you turn that on, see <a href="algorithms.html">Swapping an algorithm</a>.</p>
 <table>

@@ -18,6 +18,8 @@ const ROOT = path.join(__dirname, "../../..")
 const IMG = path.join(ROOT, "docs/img")
 // Pictures by the suite and the screenshot they come from. `wide` is their width, 1800 when it says nothing.
 const SUITES = {
+  "models/ask": { from: "all-models/01-ask" },
+  "models/everybody": { from: "all-models/06-everybody" },
   "active/03-queue": { from: "learning/03-queue" },
   "active/04-suggestions": { from: "suggestions/01-waiting" },
   "automations/form": { from: "automations/trial", wide: 1600 },

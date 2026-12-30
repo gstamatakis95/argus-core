@@ -1,6 +1,6 @@
 // What the screens about clusters share: the calls, the settings of a view, the dialog to pin a cluster, and asking the
 // service with or without a language model.
-import { html, useState, useEffect, useRef, act, toast, reviewer, useData, af, decoded, Loading, Modal, plural, service } from "./ui.js"
+import { html, useState, useEffect, useRef, act, toast, reviewer, useData, af, decoded, Loading, Modal, plural, service, ModelPick, modelOf, stepsOf } from "./ui.js"
 
 export const call = service("argus.clusters.v1.ClustersService")
 export const author = () => ({ kind: "AUTHOR_KIND_HUMAN", id: reviewer() })
@@ -69,7 +69,7 @@ export function PinSoon({ id, name, query, view, extra, onClose }) {
 }
 
 // Says that a language model wrote something, and that it can be wrong.
-export const ByModel = () => html`<span class="tag" title="A language model wrote this from a few documents. It may be wrong.">By a language model</span>`
+export const ByModel = ({ of }) => html`<span class="tag" title="A language model wrote this from a few documents. It may be wrong.">By ${modelOf(of) || "a language model"}</span>`
 
 // Asks the service, first without a language model and then with one when somebody presses the button. An answer that
 // does not come leaves the one before it on the screen.
@@ -87,7 +87,7 @@ export function useAnswer(method, body, first = true) {
   useEffect(() => {
     if (first) ask(false)
   }, [key])
-  return { ...state, ask }
+  return { ...state, ask, steps: stepsOf(method) }
 }
 
-export const AskModel = ({ on, state, onAsk, children = "Ask the language model" }) => on && html`<button type="button" class="btn" disabled=${!!state.busy} onClick=${onAsk || (() => state.ask(true))}>${state.busy === "model" ? "The model is reading" : children}</button>`
+export const AskModel = ({ on, state, onAsk, children = "Ask the language model" }) => on && html`<button type="button" class="btn" disabled=${!!state.busy} onClick=${onAsk || (() => state.ask(true))}>${state.busy === "model" ? "The model is reading" : children}</button><${ModelPick} steps=${state.steps}/>`

@@ -1,6 +1,6 @@
 // Labels that a language model gives the documents, on the screen Clusters: the dialog that starts it, with the number of
 // calls first, and how far each of them is.
-import { html, useState, useEffect, useRef, act, can, useData, Loading, Modal, af, plural, when } from "./ui.js"
+import { html, useState, useEffect, useRef, act, can, useData, Loading, Modal, af, plural, when, ModelPick, stepsOf } from "./ui.js"
 import { askFirst } from "./parts.js"
 import { call, author } from "./clusterparts.js"
 
@@ -29,6 +29,7 @@ function StartForm({ onStart, onClose }) {
     <label>About how many<input class="field" type="number" name="groups" min="1" max="100" placeholder="As many as fit" value=${groups} onInput=${e => setGroups(e.target.value)}/></label>
     <label class="tick"><input type="checkbox" name="every" checked=${every} onChange=${e => setEvery(e.target.checked)}/> Read every document</label>
     <p class="help dim small">Else one of each wording is read, and those that differ only in names and numbers get the same label. Tick it when a name or a number decides, such as a country.</p>
+    <${ModelPick} steps=${stepsOf("StartLabelling")} label="Model that reads them"/>
     <${Loading} state=${state}>${p => p.missing ? html`<p class="notice">${p.missing}.</p>` : html`<p class="notice" role="status">That is about <b>${plural(p.calls || 0, "call")}</b> to the language model, for ${plural(p.texts || 0, "text")} of ${plural(p.documents || 0, "document")}.</p>
       <label>Most calls<input class="field" type="number" name="most" required min="1" max="10000" value=${most || suggested} onInput=${e => setMost(e.target.value)}/>
         <span class="help">It stops there and keeps what it has.</span></label>`}<//>
@@ -70,7 +71,7 @@ export function Progress({ id, atOnce = 15, onMove, onGone }) {
   const remove = async () => {
     if (await askFirst("Delete these labels?", "The documents stay as they are. To get the labels back, the language model has to read the documents again.", "Delete the labels") && await act(() => call("DeleteLabelling", { id }), "Deleted")) onGone()
   }
-  return html`<div class="notice panel cl-inside" role="status"><span>${told(l)} ${l.note} <span class="small dim">${plural(l.calls || 0, "call")} so far${runs ? `, at most ${n(l.max_calls)}` : ""}. Started by ${l.author?.id || "somebody"}, ${when(l.created_at)}.</span></span>
+  return html`<div class="notice panel cl-inside" role="status"><span>${told(l)} ${l.note} <span class="small dim">${plural(l.calls || 0, "call")} so far${runs ? `, at most ${n(l.max_calls)}` : ""}. ${l.model && `Labelled by ${l.model}. `}Started by ${l.author?.id || "somebody"}, ${when(l.created_at)}.</span></span>
     ${can("steward") && html`${runs ? html`<button type="button" class="btn sm" onClick=${() => change({ stop: true }, "Stopped")}>Stop</button>` : l.left > 0 && html`<button type="button" class="btn sm" onClick=${goOn}>Go on</button>`}
       <button type="button" class="btn sm quiet" onClick=${remove}>Delete the labels</button>`}</div>`
 }

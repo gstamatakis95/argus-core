@@ -408,7 +408,10 @@ func (s *Service) StartLabels(ctx context.Context, sc scope.Scope, m *pb.StartLa
 		if err != nil {
 			return err
 		}
-		return st.InsertMany(ctx, tags, tagRows(id, start))
+		if err := st.InsertMany(ctx, tags, tagRows(id, start)); err != nil {
+			return err
+		}
+		return modelsOf{Picked: kset.Picked(ctx).GetSteps()}.save(ctx, st, id)
 	})
 	if err != nil {
 		return nil, err
@@ -417,6 +420,56 @@ func (s *Service) StartLabels(ctx context.Context, sc scope.Scope, m *pb.StartLa
 		return nil, err
 	}
 	return s.labelling(ctx, st, id)
+}
+
+// modelsOf is what is kept about the models of a labelling: those that somebody chose for it, by step, and the one that
+// gave the last labels. It goes on for longer than the request that chose them.
+type modelsOf struct {
+	Picked map[string]*commonv1.ModelSpec `json:"picked"`
+	Used   string                         `json:"used"`
+}
+
+// modelsKey is where they are kept.
+func modelsKey(labelling string) string { return "clusters.labelling " + labelling }
+
+// save keeps them.
+func (m modelsOf) save(ctx context.Context, st *store.Store, labelling string) error {
+	raw, err := json.Marshal(m)
+	if err != nil {
+		return err
+	}
+	var plain map[string]any
+	if err := json.Unmarshal(raw, &plain); err != nil {
+		return err
+	}
+	return st.KVSet(ctx, modelsKey(labelling), plain)
+}
+
+// readModels reads them.
+func readModels(ctx context.Context, st *store.Store, labelling string) (modelsOf, error) {
+	var out modelsOf
+	v, err := st.KVGet(ctx, modelsKey(labelling), nil)
+	if err != nil || v == nil {
+		return out, err
+	}
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return out, err
+	}
+	return out, json.Unmarshal(raw, &out)
+}
+
+// noteModel writes down which model gave labels. Somebody may have chosen another one while it did.
+func noteModel(ctx context.Context, st *store.Store, labelling, model string) error {
+	if model == "" {
+		return nil
+	}
+	now, err := readModels(ctx, st, labelling)
+	if err != nil || now.Used == model {
+		return err
+	}
+	now.Used = model
+	return now.save(ctx, st, labelling)
 }
 
 // checked reads what somebody asks for.
@@ -498,6 +551,15 @@ func (s *Service) ChangeLabels(ctx context.Context, sc scope.Scope, m *pb.Change
 		return nil, err
 	}
 	if !m.Stop {
+		if picked := kset.Picked(ctx).GetSteps(); picked != nil {
+			had, err := readModels(ctx, st, m.Id)
+			if err == nil {
+				err = modelsOf{Picked: picked, Used: had.Used}.save(ctx, st, m.Id)
+			}
+			if err != nil {
+				return nil, err
+			}
+		}
 		if err := s.fileLabels(ctx, sc, m.Id, strconv.FormatInt(time.Now().UnixNano(), 10)); err != nil {
 			return nil, err
 		}
@@ -522,6 +584,9 @@ func (s *Service) DeleteLabels(ctx context.Context, sc scope.Scope, id string) e
 		if _, err := st.Delete(ctx, tags, expr.Eq("labelling", id)); err != nil {
 			return err
 		}
+		if err := st.KVSet(ctx, modelsKey(id), nil); err != nil {
+			return err
+		}
 		_, err = st.Delete(ctx, tagged, expr.Eq("labelling", id))
 		return err
 	})
@@ -537,7 +602,13 @@ func (s *Service) labelling(ctx context.Context, st *store.Store, id string) (*p
 		return nil, fault.NotFound("there is no labelling %s", id)
 	}
 	n, err := st.Count(ctx, tags, expr.And(expr.Eq("labelling", id), expr.Eq("parent", "")))
-	return labellingOf(r, n), err
+	if err != nil {
+		return nil, err
+	}
+	out := labellingOf(r, n)
+	models, err := readModels(ctx, st, id)
+	out.Model = models.Used
+	return out, err
 }
 
 // labellingOf writes a row as a message.
@@ -718,9 +789,17 @@ func (s *Service) Label(ctx context.Context, j jobs.Job) (json.RawMessage, error
 	x := &labelRun{s: s, st: st, id: in.ID, job: j.ID, calls: store.Int(r, "calls"), most: store.Int(r, "max_calls"),
 		texts: store.Int(r, "texts"), seq: store.Int(r, "seq"), grown: store.Bool(r, "grown"),
 		w: wanted{store.Str(r, "criterion"), int(store.Int(r, "many"))}}
+	models, err := readModels(ctx, st, in.ID)
+	if err != nil {
+		return nil, err
+	}
+	ctx, used := llmgateway.Noting(kset.WithPicked(ctx, &commonv1.Models{Steps: models.Picked}))
 	quiet := x.beat(ctx)
 	more, err := x.run(ctx, r)
 	quiet()
+	if err := noteModel(context.WithoutCancel(ctx), st, in.ID, used()[LabelStep]); err != nil {
+		slog.WarnContext(ctx, "the model of a labelling was not written down", "labelling", in.ID, "error", err)
+	}
 	return nil, x.finish(context.WithoutCancel(ctx), more, err)
 }
 

@@ -12,10 +12,13 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
+	"net/url"
 	"regexp"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"time"
 
@@ -31,6 +34,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
@@ -112,7 +116,7 @@ func coded(code connect.Code, err error) error {
 
 // overrideCode is the code of a call whose overrides were refused.
 func overrideCode(err error) connect.Code {
-	if errors.Is(err, ErrOverride) {
+	if errors.Is(err, ErrOverride) || errors.Is(err, ErrModel) {
 		return connect.CodePermissionDenied
 	}
 	return connect.CodeInvalidArgument
@@ -148,16 +152,35 @@ var ErrOverride = errors.New("these settings can be changed for one request only
 // choice, and so is to do without models. Everything else decides what may leave the namespace, what it costs or what
 // waits for a person.
 func mayOverride(ctx context.Context, o *settingsv1.Settings) error {
-	if o == nil || settings.Harmless(o) {
+	if o == nil || settings.Harmless(ctx, o) {
 		return nil
 	}
+	return mayManage(ctx, ErrOverride)
+}
+
+// ErrModel refuses a model that is not on offer to somebody who does not manage the settings.
+var ErrModel = errors.New("this model is not one of those to choose from here, naming another one takes the right to " +
+	"manage settings")
+
+// mayName asks whether the caller may name the models that a message carries.
+func mayName(ctx context.Context, m protoreflect.Message) error {
+	for _, models := range partsIn[*commonv1.Models](m, scopeDepth) {
+		if !settings.OnOffer(ctx, models) {
+			return mayManage(ctx, ErrModel)
+		}
+	}
+	return nil
+}
+
+// mayManage returns no when the caller has no right to manage the settings of the context's scope.
+func mayManage(ctx context.Context, no error) error {
 	s := scope.Of(ctx)
 	ok, _, err := access.May(ctx, access.SettingsManage, access.Resource{Tenant: s.Tenant, Namespace: s.Namespace})
 	if err != nil {
 		return err
 	}
 	if !ok {
-		return ErrOverride
+		return no
 	}
 	return nil
 }
@@ -215,11 +238,28 @@ func (i *Interceptor) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {
 		}
 		var resp connect.AnyResponse
 		if err == nil {
-			resp, err = handler(ctx, req)
+			ctx, models := llmgateway.Noting(ctx)
+			if resp, err = handler(ctx, req); err == nil {
+				tellModels(resp.Header(), models())
+			}
 		}
 		err = told(ctx, req.Spec().Procedure, err)
 		measure(ctx, req.Spec().Procedure, start, err)
 		return resp, err
+	}
+}
+
+// ModelsHeader names the models that took part in an answer, each as step=model, with commas between them.
+const ModelsHeader = "x-argus-models"
+
+// tellModels says on an answer which model took each step.
+func tellModels(h http.Header, models map[string]string) {
+	var out []string
+	for _, step := range slices.Sorted(maps.Keys(models)) {
+		out = append(out, url.QueryEscape(step)+"="+url.QueryEscape(models[step]))
+	}
+	if len(out) > 0 {
+		h.Set(ModelsHeader, strings.Join(out, ","))
 	}
 }
 
@@ -597,17 +637,17 @@ func Message[M any, P interface {
 // scopeDepth is how deep a request may carry a scope: in itself, or in its call context. A test walks every request.
 const scopeDepth = 2
 
-// scopesIn finds the scopes a message carries in its singular fields.
-func scopesIn(m protoreflect.Message, depth int) []*commonv1.Scope {
-	var out []*commonv1.Scope
+// partsIn finds the messages of one kind that a message carries in its singular fields.
+func partsIn[M proto.Message](m protoreflect.Message, depth int) []M {
+	var out []M
 	m.Range(func(f protoreflect.FieldDescriptor, v protoreflect.Value) bool {
 		if f.Message() == nil || f.IsList() || f.IsMap() {
 			return true
 		}
-		if s, ok := v.Message().Interface().(*commonv1.Scope); ok {
+		if s, ok := v.Message().Interface().(M); ok {
 			out = append(out, s)
 		} else if depth > 1 {
-			out = append(out, scopesIn(v.Message(), depth-1)...)
+			out = append(out, partsIn[M](v.Message(), depth-1)...)
 		}
 		return true
 	})
@@ -625,7 +665,7 @@ func (i *Interceptor) settle(ctx context.Context, procedure string, msg any, cur
 	p, _ := PrincipalOf(ctx)
 	signed(p, msg)
 	out := cur
-	for _, s := range scopesIn(m.ProtoReflect(), scopeDepth) {
+	for _, s := range partsIn[*commonv1.Scope](m.ProtoReflect(), scopeDepth) {
 		if s.GetTenant() == "" {
 			s.Tenant = cur.Tenant
 		}
@@ -649,7 +689,11 @@ func (i *Interceptor) settle(ctx context.Context, procedure string, msg any, cur
 		}
 		out = want
 	}
-	if ctx = scope.With(ctx, out); i.Entered == nil {
+	ctx = scope.With(ctx, out)
+	if err := mayName(ctx, m.ProtoReflect()); err != nil {
+		return ctx, connect.NewError(overrideCode(err), err)
+	}
+	if i.Entered == nil {
 		return ctx, nil
 	}
 	return i.Entered(ctx, procedure)

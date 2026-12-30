@@ -57,6 +57,7 @@ var book = draw.Book{
 	"extending":            {Wide: extending, Phone: extendingPhone},
 	"embedding":            {Wide: embedding, Phone: embeddingPhone},
 	"llm-gateway":          {Wide: gatewayPath, Phone: gatewayPathPhone},
+	"model-choice":         {Wide: modelChoice, Phone: modelChoicePhone},
 	"schema-tables":        {Wide: schemaTables, Phone: schemaTablesPhone},
 	"upgrade":              {Wide: upgradeSteps, Phone: upgradeStepsPhone},
 	"upgrade-way":          {Wide: upgradeWay, Phone: upgradeWayPhone},
@@ -885,6 +886,40 @@ func gatewayPath() *canvas {
 	c.Box(495, 320, 435, 80, draw.Plain, "In tests a stand-in answers",
 		"It implements the same interface, so no test ever calls a model.")
 	return c
+}
+
+// modelChoice shows how a model that a person chose on a screen gets to the step.
+func modelChoice() *canvas {
+	c := draw.New(960, 330, "A person chooses the model for a step")
+	list := c.Box(30, 40, 240, 90, draw.Store, "What is on offer",
+		"The models of the providers on the route, or those you list")
+	pick := c.Box(360, 40, 240, 90, draw.People, "The picker on a screen", "Name and price, the standard first")
+	call := c.Box(690, 40, 240, 90, draw.Agent, "The call", "Carries the choice for its steps, and no other call does")
+	c.Across("", list.Right(0), pick.X)
+	c.Across("", pick.Right(0), call.X)
+	check := c.Box(690, 200, 240, 90, draw.Plain, "Is it on offer?", "If not, it takes the right to manage settings")
+	same := c.Box(360, 200, 240, 90, draw.Plain, "The same gateway", "Budget, limits and the key of the workspace hold")
+	said := c.Box(30, 200, 240, 90, draw.Source, "The answer", "Says which model wrote it")
+	c.Down("", call.Bottom(0), check.Y)
+	c.Across("", check.Left(0), same.X+same.W)
+	c.Across("", same.Left(0), said.X+said.W)
+	return c
+}
+
+// modelChoicePhone is modelChoice for a phone.
+func modelChoicePhone(p *phone) {
+	p.Narrow()
+	p.Box(draw.Store, "What is on offer", "The models of the providers on the route, or those you list")
+	p.Down("")
+	p.Box(draw.People, "The picker on a screen", "Name and price, the standard first")
+	p.Down("")
+	p.Box(draw.Agent, "The call", "Carries the choice for its steps, and no other call does")
+	p.Down("")
+	p.Box(draw.Plain, "Is it on offer?", "If not, it takes the right to manage settings")
+	p.Down("")
+	p.Box(draw.Plain, "The same gateway", "Budget, limits and the key of the workspace hold")
+	p.Down("")
+	p.Box(draw.Source, "The answer", "Says which model wrote it")
 }
 
 // golden shows how the recorded HTTP cases guard the API.

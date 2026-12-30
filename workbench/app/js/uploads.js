@@ -1,7 +1,7 @@
 // Adding sources by hand: drop files anywhere on the window (or choose them), watch them being read.
 // Nothing here waits for a person: a file is sent, read and extracted in the background, and what comes out
 // is live as soon as it exists. The tray only reports what stage each file is at.
-import { named, html, useState, useEffect, useRef, bus, href, plural, toast, timeView, baseHeaders, when, can, sourceCall } from "./ui.js"
+import { named, html, useState, useEffect, useRef, bus, href, plural, toast, timeView, baseHeaders, when, can, sourceCall, ModelPick } from "./ui.js"
 
 const FALLBACK = ["pdf", "docx", "pptx", "xlsx", "xlsm", "csv", "tsv", "md", "markdown", "txt", "text", "html", "htm", "xhtml", "vtt", "srt", "json", "jsonl", "ndjson"]
 const KIND = { pdf: "PDF", docx: "Word", pptx: "Slides", xlsx: "Excel", xlsm: "Excel", csv: "CSV", tsv: "TSV", md: "Markdown", markdown: "Markdown", txt: "Text", text: "Text", html: "Web page", htm: "Web page", xhtml: "Web page", vtt: "Subtitles", srt: "Subtitles", json: "JSON", jsonl: "JSON", ndjson: "JSON" }
@@ -304,7 +304,7 @@ export function UploadTray() {
         bus.emit("uploads")
       }}>${s.open ? "Hide" : "Show"}</button></header>
     ${s.open && html`<ul>${[...s.items].reverse().map(it => html`<${UploadRow} it=${it} key=${it.key}/>`)}</ul>`}
-    ${s.open && s.backend && html`<footer>Read with the “${s.backend}” backend. Everything it adds starts as unreviewed.</footer>`}
+    ${s.open && s.backend && html`<footer>Read with the “${s.backend}” backend. Everything it adds starts as unreviewed.${s.backend === "model" && html`<${ModelPick} saved steps=${["extract"]}/>`}</footer>`}
   </section>`
 }
 

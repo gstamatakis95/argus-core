@@ -1,6 +1,6 @@
 // Entity summaries with their proof, and the two review items that come from the knowledge passes:
 // possible duplicate entities and facts that a newer fact may have ended.
-import { html, useState, act, useData, Quote, href, plural, when, can, knowledgeCall, rows } from "./ui.js"
+import { html, useState, act, useData, Quote, href, plural, when, can, knowledgeCall, rows, ModelPick, stepsOf } from "./ui.js"
 import { GuideButton } from "./guidance.js"
 
 export function SummaryPanel({ entityId }) {
@@ -17,7 +17,7 @@ export function SummaryPanel({ entityId }) {
       <span class="grow"></span>
       ${edit === null && html`<${GuideButton} parts=${["summaries"]} small/>`}
       ${edit === null && can("curate") && html`<button class="btn sm quiet" onClick=${() => setEdit(s.text)}>Edit</button>`}
-      ${edit === null && !s.locked && s.stale && can("curate") && html`<button class="btn sm quiet" onClick=${() => act(() => knowledgeCall("RefreshSummary", { id: entityId }), "Summary brought up to date")}>Refresh</button>`}
+      ${edit === null && !s.locked && s.stale && can("curate") && html`<button class="btn sm quiet" onClick=${() => act(() => knowledgeCall("RefreshSummary", { id: entityId }), "Summary brought up to date")}>Refresh</button><${ModelPick} steps=${stepsOf("RefreshSummary")}/>`}
       ${edit === null && s.locked && can("curate") && html`<button class="btn sm quiet" title="Go back to a summary generated from the facts" onClick=${() => act(() => knowledgeCall("ReleaseSummary", { id: entityId }), "Summary is generated from the facts again")}>Use generated</button>`}</div>
     ${edit !== null ? html`<div><textarea class="field wide" value=${edit} onInput=${e => setEdit(e.target.value)}></textarea>
         <div class="row mt2"><button class="btn primary sm" disabled=${!edit.trim()} onClick=${save}>Save</button><button class="btn sm" onClick=${() => setEdit(null)}>Cancel</button>

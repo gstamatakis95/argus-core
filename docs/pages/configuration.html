@@ -141,6 +141,8 @@ streams:                    # queues whose messages come in as entries, see stre
 <p>Every setting of a namespace can stand under <code>settings</code>, with the names of <a href="../../proto/argus/settings/v1">proto/argus/settings/v1</a>.</p>
 <p>A provider with a <code>url</code> gets the key that <code>key_env</code> names and no other. So the key of your Anthropic or OpenAI account never goes to another server by accident.</p>
 
+<p>Which models people can choose from on the screens is <code>settings.llm.choices</code>, see <a href="llm-gateway.html#on-a-screen-of-the-workbench">the LLM Gateway</a>.</p>
+
 <h3 id="folders-and-sites-that-can-be-read">Folders and sites that can be read</h3>
 <p>People who may add sources can also ask Argus to read a whole folder or a Confluence space (<code>sync_source</code>). They can only name a folder that is in <code>sync_folders</code>, or one inside it. Without that setting no folder can be read. Links that lead out of the folder are not followed.</p>
 <p>Each file becomes a source of its own, named by its path below the folder. Before December 2026 the name was only that of the file. When a file is read again, Argus gives its old source the new name, as long as no other file in the folder has the same file name. If several have it, the old source stays beside the new ones, and you can delete it under <strong>Sources</strong>. A file that cannot be read does not stop the others: the answer lists it under <code>failed</code>.</p>

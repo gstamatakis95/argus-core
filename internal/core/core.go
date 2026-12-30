@@ -256,7 +256,7 @@ func (d *Domains) openLLM(ctx context.Context, o Options) error {
 		}
 	}
 	d.Gen = d.LLM.Gateway
-	kset.InstallLLM(d.LLM.Gateway.Serves)
+	kset.InstallLLM(d.LLM.Gateway)
 	return nil
 }
 

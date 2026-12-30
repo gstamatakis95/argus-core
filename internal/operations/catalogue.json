@@ -2092,6 +2092,12 @@
      "reads": true
     },
     {
+     "name": "list_models",
+     "at": "argus.llmgateway.v1.LLMGatewayService/Models",
+     "does": "The models to choose from for each step, with their prices and the standard one. Name one of them in the models of a request.",
+     "reads": true
+    },
+    {
      "name": "get_model_spend",
      "at": "argus.llmgateway.v1.LLMGatewayService/Spend",
      "does": "What models cost, by step and model, and the cap.",
