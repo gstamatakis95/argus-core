@@ -89,8 +89,13 @@ async function main() {
     await id("tour-do").click()
     const said = shows[stop.title] || /./
     const all = () => page.evaluate(() => [document.querySelector("main.page").innerText, ...[...document.querySelectorAll("main.page input, main.page textarea")].map(x => x.value)].join("\n"))
-    for (let n = 0; n < 60 && !said.test(await all()); n++) await page.waitForTimeout(250)
-    const seen = await all()
+    // two looks in a row, because the first may still see the screen of the stop before
+    let seen = ""
+    for (let n = 0, hits = 0; n < 60 && hits < 2; n++) {
+      await page.waitForTimeout(250)
+      seen = await all()
+      hits = said.test(seen) ? hits + 1 : 0
+    }
     check(`${stop.title}: it has something to show`, said.test(seen), seen.replace(/\s+/g, " ").slice(0, 700))
     if (pictures.includes(stop.title)) await snap(`04-${String(i + 1).padStart(2, "0")}`)
     if (stop.title === "Keep a list closed") {
