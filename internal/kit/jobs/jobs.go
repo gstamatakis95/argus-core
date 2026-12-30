@@ -63,13 +63,12 @@ type Job struct {
 	Result      json.RawMessage
 	CreatedAt   time.Time
 	FinishedAt  time.Time
-	Trace       string // the span it was asked for in (telemetry.Mark), empty when nothing was traced
+	Trace       string // the span it was asked for in (telemetry.Mark), after later when it was planned ahead
 }
 
 // Fill sets what a new job leaves open: an empty payload, five attempts, ready to run now. It takes out of the payload
 // what Postgres cannot hold, and notes the span of the context.
 func (j *Job) Fill(ctx context.Context) {
-	j.Trace = telemetry.Mark(ctx)
 	j.Payload = storable(j.Payload)
 	if len(j.Payload) == 0 {
 		j.Payload = json.RawMessage("{}")
@@ -83,6 +82,31 @@ func (j *Job) Fill(ctx context.Context) {
 	if j.State == "" {
 		j.State = Ready
 	}
+	if j.Trace = telemetry.Mark(ctx); j.Trace != "" && (time.Until(j.RunAfter) > soon || ctx.Value(apart{}) != nil) {
+		j.Trace = later + j.Trace
+	}
+}
+
+// apart marks a context whose jobs get traces of their own.
+type apart struct{}
+
+// Apart is a context for a caller that asks for many jobs at once: each gets a trace of its own that points to the one
+// of the caller. Any other job that starts soon goes on in the trace of whoever asked for it.
+func Apart(ctx context.Context) context.Context { return context.WithValue(ctx, apart{}, true) }
+
+// later stands in front of the trace of a job that only points to it, since it was planned for more than soon after it
+// was asked for, or is one of many.
+const (
+	later = "later "
+	soon  = time.Minute
+)
+
+// traced has a job report into the trace it belongs to.
+func (j *Job) traced(ctx context.Context) context.Context {
+	if mark, ok := strings.CutPrefix(j.Trace, later); ok {
+		return telemetry.Link(ctx, mark)
+	}
+	return telemetry.Continue(ctx, j.Trace)
 }
 
 // Stat is how many jobs are in a state and the age of the oldest (of a ready job: since it could be claimed).
@@ -418,7 +442,7 @@ func (w *Worker) run(ctx context.Context, j Job, holder string, until time.Time)
 		w.heartbeat(held, j, holder, until)
 	}()
 	start := time.Now()
-	in, end := telemetry.Span(telemetry.Link(scope.With(held, j.Scope), j.Trace), "argus.job", j.Kind,
+	in, end := telemetry.Span(j.traced(scope.With(held, j.Scope)), "argus.job", j.Kind,
 		map[string]string{"kind": j.Kind})
 	res, err := w.call(in, j)
 	end(err)
@@ -426,7 +450,7 @@ func (w *Worker) run(ctx context.Context, j Job, holder string, until time.Time)
 	outcome := w.finish(context.WithoutCancel(in), j, holder, res, err)
 	lost()
 	<-beat
-	report(j, outcome, start, took)
+	report(in, j, outcome, start, took)
 	if w.OnFinish != nil {
 		w.OnFinish(j, outcome, took)
 	}
@@ -434,12 +458,12 @@ func (w *Worker) run(ctx context.Context, j Job, holder string, until time.Time)
 
 // report measures one run of a job. How long it waited is known of the first run only, since a later one also waited
 // for its turn to be tried again.
-func report(j Job, outcome string, start time.Time, took time.Duration) {
+func report(ctx context.Context, j Job, outcome string, start time.Time, took time.Duration) {
 	kind := map[string]string{"kind": j.Kind}
 	telemetry.Count("argus.jobs.finished", 1, map[string]string{"kind": j.Kind, "outcome": outcome})
-	telemetry.Histogram("argus.jobs.duration", took.Seconds(), kind)
+	telemetry.Histogram(ctx, "argus.jobs.duration", took.Seconds(), kind)
 	if j.Attempts <= 1 {
-		telemetry.Histogram("argus.jobs.wait", max(0, start.Sub(j.RunAfter).Seconds()), kind)
+		telemetry.Histogram(ctx, "argus.jobs.wait", max(0, start.Sub(j.RunAfter).Seconds()), kind)
 	}
 }
 

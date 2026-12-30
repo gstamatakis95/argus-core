@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -16,6 +17,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/dbtest"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
 // ok is a handler that finishes every job with no result.
@@ -248,6 +250,50 @@ func TestRunDrainsWithoutWaiting(t *testing.T) {
 		case <-done:
 		case <-ctx.Done():
 			t.Fatalf("%d of %d jobs ran", i, n)
+		}
+	}
+}
+
+// traces is a sink whose only span has a name. It notes how jobs refer to it.
+type traces struct {
+	telemetry.Null
+	seen chan string
+}
+
+// Inject names the span.
+func (s traces) Inject(_ context.Context, h http.Header) { h.Set("traceparent", "asked") }
+
+// Continue notes a job that goes on with a trace.
+func (s traces) Continue(ctx context.Context, h http.Header) context.Context {
+	s.seen <- "goes on with " + h.Get("traceparent")
+	return ctx
+}
+
+// Link notes a job that points to a trace.
+func (s traces) Link(ctx context.Context, h http.Header) context.Context {
+	s.seen <- "points to " + h.Get("traceparent")
+	return ctx
+}
+
+// TestTheTraceOfAJob runs a job that starts soon, which belongs to the trace of who asked, and one of many, which has a
+// trace of its own.
+func TestTheTraceOfAJob(t *testing.T) {
+	s := traces{seen: make(chan string, 1)}
+	telemetry.Use(s)
+	defer telemetry.Use(telemetry.Null{})
+	q := jobs.NewMemory()
+	w := &jobs.Worker{Store: q, Kinds: []string{"read"}, Lease: time.Minute,
+		Handler: func(context.Context, jobs.Job) (json.RawMessage, error) { return nil, nil }}
+	for want, ctx := range map[string]context.Context{"goes on with asked": t.Context(),
+		"points to asked": jobs.Apart(t.Context())} {
+		if _, err := q.Enqueue(ctx, scope.Scope{Tenant: "t", Namespace: "n"}, jobs.Job{Kind: "read"}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.RunOnce(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if got := <-s.seen; got != want {
+			t.Errorf("the job %s, want %s", got, want)
 		}
 	}
 }

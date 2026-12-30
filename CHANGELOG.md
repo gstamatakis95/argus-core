@@ -4,6 +4,12 @@ What changes from one version to the next. The newest is on top. Read the part U
 
 ## Next
 
+### Models
+
+- **Choose the model on the screen that asks it.** Ask, Clusters, Taxonomies, Live documents, Answer tests, summaries, the runs on the Overview and a change in plain words each have a list of the models on offer, with prices. The answer says which model wrote it. Under Prompts and guidance a namespace sets the model of every step, also for what runs by itself. See [the guide](docs/pages/llm-gateway.html#on-a-screen-of-the-workbench).
+- **One interface says what is on offer.** `llmgateway.Chooser` in Go and `LLMGatewayService/Models` as a call list the models for each step. `settings.llm.choices` narrows them. Everybody who may ask may choose one of these, and another one still takes the right to manage settings. That is now also checked for models that are named in the message of a call.
+- **Each answer names its models** in the header `x-argus-models`. A labelling of documents keeps the model it was started with.
+
 ### The API
 
 - **The REST API is gone, and calls take its place.** Every part of Argus is one service in `proto/`, which answers gRPC, gRPC-Web and plain JSON over POST, at `/argus.<package>.v1.<Service>/<Method>`. Plain HTTP stays for files (`POST /ui/uploads`, `GET /ontology/export`, `GET /temporal/export`, `GET /ui/team/export/{what}`), signing in, `/health`, the guides and `/mcp`. The guide has [the API by task](docs/pages/usage.html#the-api-by-task). What each route became:
@@ -32,12 +38,13 @@ What changes from one version to the next. The newest is on top. Read the part U
 - **Search and Ask answer in typed fields.** `Follow` streams the steps to an answer. What was `include` and `exclude` is `include` with true or false for each source, the limits are in `limits` and the ranking in `ranking`, `known` is `known_at`, and the mode `claude` is `model`. `result_json` and `by_kind` are gone.
 - **Alerts have fewer calls.** `SetState` also snoozes, and `Watch` also changes a watch. The field `memberId` is `member`, `at` is `created_at`, and `counts` holds `open` by kind and `unread`. The operations `snooze_alert` and `edit_watch` for agents are part of `set_alert_state` and `add_watch`.
 - **One status for one kind of refusal.** What cannot be done as things stand now, such as a change while you look at a day in the past or a run without an ontology, is `failed_precondition`, which is 400 over JSON. A change over something that another person changed since you loaded it is `aborted`, which is 409. Work that is too large is `resource_exhausted`, which is 429, and 413 for a file. The text no longer starts with "invalid: ".
-- **A field that a call does not know is refused** (400), so a name spelled wrong is not lost.
+- **A field that a call does not know is refused** in JSON (400). The error names the field and the ones there are. v0.3.0 ignored it, so a question with `txAt` in place of `knownAt` got the answer of today. gRPC and binary Protobuf still ignore fields that they do not know.
 - **Calls answer JSON with the names of `proto/`**, such as `created_at` where it was `createdAt`, and also write a field that is zero, false or empty. What you send may use either name.
 - **Every call takes part in the same things.** The headers `x-valid-at` and `x-tx-at` ask a call that reads for a point in time, and a change can be undone with one click.
 
 ### Upgrading
 
+- **Upgrade Argus before the programs that call it.** A program made for a newer version may send a JSON field that an older Argus refuses.
 - **Move your programs to calls** before you upgrade what they talk to. The table above says which service each route went to, and v0.3.0 answers many of the calls already.
 - **From v0.3.0 there is no way back without a backup.** Make one, and stop v0.3.0 before you start this version. The first start moves the database over by itself: documents, facts, reviews, settings, people and the whole history. The guide has [every step](docs/pages/upgrades.html).
 - **A database from before v0.3.0** is refused and not changed. Start v0.3.0 on it once, and then this version.
@@ -124,8 +131,11 @@ What changes from one version to the next. The newest is on top. Read the part U
 ### Telemetry
 
 - **Dashboards on your machine.** One more compose file starts Grafana with seven dashboards: overview, requests, background work, documents, models, search, database. See [the guide](docs/pages/telemetry.html#dashboards-on-your-machine).
-- **Every feature reports its work**: each step, job, SQL statement and call of another service has a duration and an outcome, and a job is linked to the request that asked for it. `make check` refuses a feature without it.
-- **The log goes along with `telemetry: otlp`**, each line with its trace. Set `otlp.skip_log` to keep it on the machine.
+- **Every feature reports its work**: each step, job, SQL statement and call of another service has a duration and an outcome. `make check` refuses a feature without it.
+- **One action is one trace**: what a request sets off in the background is in its trace, with every statement, search and model call. A chart leads to its traces, a trace to its log and to a chart of steps like it. See [Follow one action](docs/pages/telemetry.html#follow-one-action).
+- **Postgres and OpenSearch report too**: their numbers and logs are on the dashboard of the database.
+- `telemetry.Timed`, `telemetry.Histogram` and `Sink.Metric` take a context, and `telemetry.Linker` has `Continue`. A sink of your own needs both.
+- **The log goes along with `telemetry: otlp`**, each line with its trace, and one line for each request. Set `otlp.skip_log` to keep it on the machine.
 - Metrics go out every 15 seconds, where it was once a minute, with memory and CPU of the process.
 - The number of documents that a population run read was always 0. It is right now.
 - `argus.clusters.duration` is gone, `argus.work.duration` with the feature `clusters` has it. `argus.auth.requests`, `argus.edge.rate_limited` and `argus.tap.last_event_age_seconds` were never sent and are gone.

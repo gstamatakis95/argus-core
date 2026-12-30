@@ -1,7 +1,7 @@
 // Help with clusters: what changed, what may be wrong with the groups, groups by somebody's own words, a cluster summed
 // up, and facts from a pattern. All of it is counted and measured without a language model. Where one is set up, each
 // part has a second button that asks it. Nothing here moves a document by itself.
-import { html, useState, act, can, useData, href, go, plural, openSource } from "./ui.js"
+import { html, useState, act, can, useData, href, go, plural, openSource, ModelPick, stepsOf } from "./ui.js"
 import { askFirst } from "./parts.js"
 import { call, author, viewOf, settings, PinSoon, ByModel, AskModel, useAnswer, given, pinnable, into, enterable } from "./clusterparts.js"
 
@@ -22,7 +22,7 @@ function News({ d, query }) {
   }
   return html`<div class="cl-tools"><div class="seg" role="group" aria-label="Since when">${SPANS.map(([v, label]) => html`<button type="button" aria-pressed=${v === days} onClick=${() => choose(v)}>${label}</button>`)}</div>
       <${AskModel} on=${d.can_name} state=${state}>Have a language model report<//></div>
-    ${!n ? html`<${Working} state=${state}/>` : html`<p class="cl-text">${n.report} ${n.by_model && html`<${ByModel}/>`}</p>
+    ${!n ? html`<${Working} state=${state}/>` : html`<p class="cl-text">${n.report} ${n.by_model && html`<${ByModel} of=${n}/>`}</p>
       ${n.news?.length > 0 && html`<div class="cl-scroll"><table class="list"><thead><tr><th>Cluster</th><th>Change</th><th class="r">Came since</th><th class="r">In the time before</th><th class="r">All documents</th></tr></thead>
         <tbody>${n.news.map(x => html`<tr key=${x.id}><td class="cl-place"><a class="link" href=${at(x.id, query)}>${x.name}</a></td><td><span class="tag">${TRENDS[x.trend]}</span></td>
           <td class="r num">${(x.came || 0).toLocaleString()}</td><td class="r num">${(x.came_before || 0).toLocaleString()}</td><td class="r num">${(x.documents || 0).toLocaleString()}</td></tr>`)}</tbody></table></div>`}`}`
@@ -61,7 +61,7 @@ function Check({ d, query, set, onPin }) {
   const state = useAnswer("CheckClusters", { view: viewOf(query) }), c = state.data, list = c?.suggestions || []
   return html`<div class="cl-tools"><${AskModel} on=${d.can_name && list.length > 0} state=${state}>Have a language model look at them<//></div>
     ${!c ? html`<${Working} state=${state}/>` : html`<p class="cl-text">${list.length ? `${plural(list.length, "suggestion")}. Nothing changes until you follow one.` : "Nothing looks wrong. Every document is close to its cluster, and the clusters are apart."}
-      ${c.dropped > 0 && ` The model did not agree with ${plural(c.dropped, "more suggestion")}.`} ${c.by_model && html`<${ByModel}/>`}</p>
+      ${c.dropped > 0 && ` The model did not agree with ${plural(c.dropped, "more suggestion")}.`} ${c.by_model && html`<${ByModel} of=${c}/>`}</p>
       ${list.length > 0 && html`<ul class="cl-list">${list.map(x => html`<${Suggestion} key=${x.advice + x.id} x=${x} d=${d} query=${query} set=${set} onPin=${onPin}/>`)}</ul>`}`}`
 }
 
@@ -80,7 +80,7 @@ function Groups({ d, query, onPin }) {
       <button class="btn" disabled=${!!state.busy || !wish.trim()}>Group by these words</button>
       ${wish.trim() && html`<${AskModel} on=${d.can_name} state=${state} onAsk=${() => state.ask(true, body)}>Let a language model group them<//>`}</form>
     <p class="small dim cl-text">Words with commas between them: each makes a group of the topics whose documents have it.${d.can_name ? " A language model takes any wish, such as “by the team that has to act”." : ""}</p>
-    ${state.busy ? html`<${Working} state=${state}/>` : r && html`<p class="cl-text">${plural(r.groups?.length || 0, "group")}. ${r.by_model && html`<${ByModel}/>`}</p>
+    ${state.busy ? html`<${Working} state=${state}/>` : r && html`<p class="cl-text">${plural(r.groups?.length || 0, "group")}. ${r.by_model && html`<${ByModel} of=${r}/>`}</p>
       <ul class="cl-list">${(r.groups || []).map(g => html`<li key=${g.name}><div class="cl-advice"><b>${g.name}</b><span class="small dim">${plural(g.documents || 0, "document")}. ${g.summary || ""}</span><${Parts} list=${g.topics || []} query=${shown}/></div>
         ${can("steward") && pinnable(d.view, "KIND_TOPIC") && html`<button type="button" class="btn sm" aria-label=${`Pin the group ${g.name}`} onClick=${() => onPin({ id: g.topics[0].id, name: g.name, view: r.view, extra: { with_ids: g.topics.slice(1).map(t => t.id) } })}>Pin the group</button>`}</li>`)}
         ${r.rest?.length > 0 && html`<li><div class="cl-advice"><b>In no group</b><${Parts} list=${r.rest} query=${shown}/></div></li>`}</ul>`}`
@@ -102,7 +102,7 @@ export function Explained({ c, query }) {
   return html`<section><div class="cl-tools"><h2>In short</h2>${!x && html`<button class="btn" disabled=${!!state.busy} onClick=${() => state.ask(false)}>Sum it up</button>`}
       <${AskModel} on=${c.can_ask} state=${state}>Have a language model explain it<//></div>
     ${x && html`<div class="panel body cl-explained">
-      ${x.by_model && html`<p>${x.about} <${ByModel}/></p>${x.cause && html`<p><b>Likely cause.</b> ${x.cause}</p>`}
+      ${x.by_model && html`<p>${x.about} <${ByModel} of=${x}/></p>${x.cause && html`<p><b>Likely cause.</b> ${x.cause}</p>`}
         ${x.next?.length > 0 && html`<div><b>What to look at next</b><ul>${x.next.map(n => html`<li>${n}</li>`)}</ul></div>`}`}
       <ul>${(x.points || []).map(p => html`<li>${p}</li>`)}</ul>
       ${x.read?.length > 0 && html`<div><span class="small dim">The model read</span><div class="cl-values">${x.read.map(r => html`<button type="button" class="btn sm quiet" onClick=${() => openSource(r.id)}>${r.title || r.line || "Untitled"}</button>`)}</div></div>`}</div>`}</section>`
@@ -124,7 +124,7 @@ export function FactsOf({ c, onPin }) {
     ${!may ? null : !pin ? html`<div class="row"><button class="btn" onClick=${onPin}>Pin it first</button><span class="small dim">A pinned pattern keeps up with new documents.</span></div>`
       : html`<div class="row">${kind ? html`<a class="btn primary" href=${href("records", kind)}>See the fields</a>` : html`<button class="btn primary" disabled=${busy} onClick=${() => read(false, false)}>Read the pattern</button>`}
         ${kind && html`<button class="btn" disabled=${busy} onClick=${() => read(false, true)}>Read it again</button>`}
-        ${c.can_ask && html`<button class="btn" disabled=${busy} onClick=${() => read(true, !!kind)}>${busy ? "Reading" : "Let a language model name the fields"}</button>`}</div>`}
+        ${c.can_ask && html`<button class="btn" disabled=${busy} onClick=${() => read(true, !!kind)}>${busy ? "Reading" : "Let a language model name the fields"}</button><${ModelPick} steps=${stepsOf("ReadPattern")}/>`}</div>`}
     ${may && c.can_ask && pin && html`<p class="small dim">That is one call to the model, however many documents there are.</p>`}</div></section>`
 }
 

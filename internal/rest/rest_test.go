@@ -49,6 +49,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
+	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/review"
@@ -1287,6 +1288,40 @@ func TestWhoMayOverrideSettings(t *testing.T) {
 		l.want(l.override(reader, own) == want, "a viewer sends %s, want %d", own, want)
 		l.want(l.override(manager, own) == http.StatusOK, "a steward sends %s", own)
 	}
+}
+
+// onOffer is a gateway that offers one model besides the standard one.
+type onOffer struct{}
+
+// Serves says yes to every step.
+func (onOffer) Serves(context.Context, string) bool { return true }
+
+// Choices are not asked for here.
+func (onOffer) Choices(context.Context, string) []*gatewayv1.ModelChoice { return nil }
+
+// Offers knows the model medium.
+func (onOffer) Offers(_ context.Context, _ string, spec *commonv1.ModelSpec) bool {
+	return spec.GetModel() == "medium"
+}
+
+// TestWhoMayChooseAModel names a model in the header and in the message of a call.
+func TestWhoMayChooseAModel(t *testing.T) {
+	l, _ := seats(t)
+	l.team()
+	kset.InstallLLM(onOffer{})
+	t.Cleanup(func() { kset.InstallLLM(nil) })
+	for model, want := range map[string]int{"medium": http.StatusOK, "other": http.StatusForbidden} {
+		models := fmt.Sprintf(`{"steps":{"answer":{"model":%q}}}`, model)
+		got := l.override(l.token("Vera"), `{"llm":{"models":`+models+`}}`)
+		l.want(got == want, "a viewer sends %s in the header: %d", model, got)
+		asks := `{"question":"Who is on the Summit plan?","mode":"rules","models":` + models + `}`
+		code, out := l.as("Vera", "AskService/Ask", asks)
+		l.want(code == want, "a viewer sends %s in the message: %d %v", model, code, out)
+		code, out = l.as("Stu", "AskService/Ask", asks)
+		l.want(code == http.StatusOK, "a steward sends %s: %d %v", model, code, out)
+	}
+	got := l.override(l.token("Vera"), `{"llm":{"models":{"steps":{"answer":{"model":"medium","effort":"high"}}}}}`)
+	l.want(got == http.StatusForbidden, "a viewer sets the effort: %d", got)
 }
 
 // The lab API routes that no browser suite covers, over the four calls the first version's tests used (test_api.py,

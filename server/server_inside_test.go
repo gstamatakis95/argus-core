@@ -28,7 +28,7 @@ func TestTheLogLeavesOutProbesThatPassed(t *testing.T) {
 		{"/search", http.StatusOK, 1},
 	} {
 		out.Reset()
-		finish(http.MethodGet, c.route, "id", c.code, time.Now(), true)
+		finish(t.Context(), http.MethodGet, c.route, "id", c.code, time.Now(), true)
 		if got := strings.Count(out.String(), "msg=request"); got != c.lines {
 			t.Errorf("%s with %d wrote %d lines, want %d", c.route, c.code, got, c.lines)
 		}

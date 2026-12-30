@@ -766,8 +766,8 @@ func TestResolveLayers(t *testing.T) {
 			return &commonv1.ModelSpec{Model: strong, Effort: "high"}
 		}
 		return nil
-	})
-	defer SetScopeModels(nil)
+	}, nil)
+	defer SetScopeModels(nil, nil)
 	ctx := scope.With(context.Background(), scope.Scope{Tenant: "acme", Namespace: "default"})
 	m := Resolve(ctx, "extract", nil)
 	if m.GetModel() != strong || m.GetEffort() != "high" || m.GetMaxTokens() != 16000 {

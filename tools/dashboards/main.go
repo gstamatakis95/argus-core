@@ -116,6 +116,15 @@ func overview(d *drawer) board {
 			lines("Facts per minute", "short", "Facts that reading documents proposed",
 				d.perMinute("argus.extraction.facts", "", "outcome")),
 		}},
+		{"What people and programs did", []panel{
+			traces("Changes and questions", "A click shows all that one of them set off: its jobs in the background, "+
+				"SQL, searches and model calls",
+				`{resource.service.name="argus" && kind=server && nestedSetParent<0 && `+
+					`name!~"GET .*|.*unmatched|.*/(Get|List|Watch|Stream|View|Preview|Describe|`+
+					`Effective|History|Status|Who).*"}`),
+			logLines("The log", "Every line, that of each request too. Open one to go to its trace",
+				`{service_name="argus"} | drop scope_name, request_id`).sized(12, 9),
+		}},
 		{"What went wrong", []panel{
 			logLines("Warnings and errors", "Open a line to go to the trace it was written in",
 				`{service_name="argus"} | severity_number >= 13`),
@@ -371,6 +380,34 @@ func system(d *drawer) board {
 					column{"Broken", "short", d.total("argus.outbound.requests", broken, peer...)},
 					column{"95%", "s", d.quantileNow(0.95, "argus.outbound.latency", peer...)}).sized(12, 8),
 			}},
+			{"Postgres, as it sees itself", []panel{
+				lines("Connections", "short", "Of everybody", plain(`sum(postgresql_backends)`, "all")).sized(6, 8),
+				lines("Transactions per minute", "short", "",
+					plain(`60 * sum(rate(postgresql_commits_total[$__rate_interval]))`, "done"),
+					plain(`60 * sum(rate(postgresql_rollbacks_total[$__rate_interval]))`, "taken back")).sized(6, 8),
+				lines("Blocks read per minute", "short", "From memory, or from the disk when they were not there",
+					plain(`60 * sum(rate(postgresql_blocks_read_total{source=~".*_hit"}[$__rate_interval]))`,
+						"memory"),
+					plain(`60 * sum(rate(postgresql_blocks_read_total{source=~".*_read"}[$__rate_interval]))`,
+						"disk")).sized(6, 8),
+				lines("Largest tables", "bytes", "", plain(
+					`topk(8, sum by (postgresql_table_name) (postgresql_table_size_bytes))`,
+					"{{postgresql_table_name}}")).sized(6, 8),
+			}},
+			{"OpenSearch, as it sees itself", []panel{
+				lines("Work per minute", "short", "", plain(`60 * sum by (operation) (rate(`+
+					`elasticsearch_node_operations_completed_total{operation=~"index|delete|query|fetch|get"}`+
+					`[$__rate_interval]))`, "{{operation}}")).sized(6, 8),
+				lines("Memory of Java", "bytes", "", plain(`sum(jvm_memory_heap_used_bytes)`, "used"),
+					plain(`sum(jvm_memory_heap_max_bytes)`, "the most it may use")).sized(6, 8),
+				lines("Size of the indexes", "bytes", "",
+					plain(`sum(elasticsearch_node_shards_size_bytes)`, "all")).sized(6, 8),
+				lines("Tasks that wait", "short", "", plain(
+					`sum(elasticsearch_node_thread_pool_tasks_queued)`, "all")).sized(6, 8),
+			}},
+			{"What they write to their logs", []panel{
+				logLines("Postgres and OpenSearch", "", `{service_name=~"postgres|opensearch"}`),
+			}},
 			{"The process", []panel{
 				lines("CPU", "short", "Cores in use", plain(
 					`sum(rate(process_cpu_time_seconds_total{service_name="argus"}[$__rate_interval]))`,
@@ -422,11 +459,11 @@ const (
 
 // meaning are the colours of series whose names say what they are. Others get theirs from Grafana, by name.
 var meaning = colours(map[string]string{
-	blue:   "ok done 2xx stored accepted allow finished answered committed used 50%",
-	violet: "95% running pending",
+	blue:   "ok done 2xx stored accepted allow finished answered committed used 50% in memory",
+	violet: "95% running pending out",
 	green:  "3xx ready",
 	grey:   "waiting stopped empty idle superseded none",
-	amber:  "4xx retry refused deny lost invalid flagged rejected",
+	amber:  "4xx retry refused deny lost invalid flagged rejected disk",
 	red:    "failed dead error 5xx",
 })
 
@@ -444,12 +481,14 @@ func colours(of map[string]string) map[string]string {
 // source names where a panel gets its data from.
 func source(kind string) obj { return obj{"type": kind, "uid": kind} }
 
-// targets are the queries of a panel as Grafana wants them.
+// targets are the queries of a panel as Grafana wants them. A line of a histogram has dots, single values that lead to
+// their traces.
 func targets(qs []query, table bool) []obj {
 	out := make([]obj, len(qs))
 	for i, q := range qs {
 		out[i] = obj{"refId": string(rune('A' + i)), "datasource": source("prometheus"), "expr": q.expr,
-			"legendFormat": q.legend, "interval": "15s", "instant": q.now, "range": !q.now}
+			"legendFormat": q.legend, "interval": "15s", "instant": q.now, "range": !q.now,
+			"exemplar": !q.now && strings.HasPrefix(q.expr, "histogram_quantile")}
 		if table {
 			out[i]["format"] = "table"
 		}
@@ -535,7 +574,14 @@ func traces(title, about, expr string) panel {
 	return panel{title: title, about: about, width: 12, height: 9, body: obj{"type": "table",
 		"datasource": source("tempo"), "targets": []obj{{"refId": "A", "datasource": source("tempo"), "query": expr,
 			"queryType": "traceql", "tableType": "traces", "limit": 20}},
-		"options": obj{"cellHeight": "sm"}}}
+		"options": obj{"cellHeight": "sm"}, "fieldConfig": obj{"defaults": obj{}, "overrides": []obj{
+			wide("Trace ID", 100), wide("Start time", 160), wide("Service", 60), wide("Duration", 80)}}}}
+}
+
+// wide sets the width of a column.
+func wide(column string, width int) obj {
+	return obj{"matcher": obj{"id": "byName", "options": column},
+		"properties": []obj{{"id": "custom.width", "value": width}}}
 }
 
 // sized is a panel of another width and height.

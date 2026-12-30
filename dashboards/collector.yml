@@ -1,0 +1,35 @@
+# What the Collector of the dashboards takes in beside its own setting: the numbers and the logs of Postgres and
+# OpenSearch, as docker-compose.yml starts them. While one of them is away, its panels stay empty.
+receivers:
+  postgresql:
+    endpoint: postgres:5432
+    username: argus
+    password: argus
+    databases: [argus]
+    collection_interval: 15s
+    tls: {insecure: true}
+  elasticsearch:
+    endpoint: http://opensearch:9200
+    collection_interval: 15s
+    skip_cluster_metrics: true
+  fluent_forward:
+    endpoint: 0.0.0.0:24224
+
+processors:
+  # Docker sends each line with the name of the container it is from. The service of the Compose file is what one looks for.
+  transform/services:
+    log_statements:
+      - context: log
+        statements:
+          - set(resource.attributes["service.name"], attributes["fluent.tag"])
+
+service:
+  pipelines:
+    metrics/services:
+      receivers: [postgresql, elasticsearch]
+      processors: [batch]
+      exporters: [otlp_http/metrics]
+    logs/services:
+      receivers: [fluent_forward]
+      processors: [transform/services, batch]
+      exporters: [otlp_http/logs]

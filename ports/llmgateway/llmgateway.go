@@ -87,6 +87,17 @@ type Offerer interface {
 	Offers(c gatewayv1.Capability) bool
 }
 
+// Chooser says which models are there to choose from. The gateway is one. Whoever lets a person pick a model asks it,
+// and so does whoever has to refuse a model that is not on offer.
+type Chooser interface {
+	// Serves tells whether a model is set up for a step in the scope of the context.
+	Serves(ctx context.Context, step string) bool
+	// Choices are the models that a request may name for a step there, the standard one first.
+	Choices(ctx context.Context, step string) []*gatewayv1.ModelChoice
+	// Offers tells whether what a request names for a step is one of the choices.
+	Offers(ctx context.Context, step string, spec *commonv1.ModelSpec) bool
+}
+
 // Supports tells whether a provider offers a capability.
 func Supports(p Provider, c gatewayv1.Capability) bool {
 	if o, ok := p.(Offerer); ok {
@@ -861,6 +872,96 @@ func (s *Gateway) Serves(ctx context.Context, step string) bool {
 	})
 }
 
+// Choices are the models that a request may name for a step in the scope of the context, the standard one first: those
+// that the settings of the scope list, or else every model that the providers on the route of the step name. It calls
+// nobody. A vector fits only others of the same model, so the step that makes them has no more than its standard.
+func (s *Gateway) Choices(ctx context.Context, step string) []*gatewayv1.ModelChoice {
+	spec, route := Resolve(ctx, step, nil), s.serving(ctx, step, nil)
+	first := s.serving(ctx, step, spec)
+	var out []*gatewayv1.ModelChoice
+	add := func(p Provider, model string) {
+		c := s.choiceOf(p, step, model)
+		if c.Provider != HashProvider && !slices.ContainsFunc(out, func(o *gatewayv1.ModelChoice) bool {
+			return o.Provider == c.Provider && o.Id == c.Id
+		}) {
+			out = append(out, c)
+		}
+	}
+	if len(first) > 0 {
+		add(first[0], spec.GetModel())
+	}
+	if len(out) == 0 || step == EmbedStep {
+		return out
+	}
+	listed := offered(ctx)
+	for _, c := range listed {
+		on := route
+		if c.GetProvider() != "" {
+			on = s.serving(ctx, step, c)
+		}
+		if len(on) > 0 {
+			add(on[0], c.GetModel())
+		}
+	}
+	if len(listed) > 0 {
+		return out
+	}
+	for _, p := range route {
+		for _, m := range writers(p) {
+			add(p, m)
+		}
+	}
+	return out
+}
+
+// writers are the models a provider names that write text: no aliases, and not the one it makes vectors with.
+func writers(p Provider) []string {
+	vectors := ""
+	if own := namerOf(p); own != nil {
+		vectors = own(gatewayv1.Capability_CAPABILITY_EMBED, "")
+	}
+	return slices.DeleteFunc(slices.Clone(p.Info().GetModels()), func(m string) bool {
+		return m == "" || m == "*" || m == vectors || isAlias(m)
+	})
+}
+
+// choiceOf describes a model of a provider.
+func (s *Gateway) choiceOf(p Provider, step, model string) *gatewayv1.ModelChoice {
+	c := gatewayv1.Capability_CAPABILITY_GENERATE
+	if step == EmbedStep {
+		c = gatewayv1.Capability_CAPABILITY_EMBED
+	}
+	out := &gatewayv1.ModelChoice{Provider: p.Info().GetName(), Model: model, Id: model}
+	if own := namerOf(p); own != nil {
+		out.Id = own(c, model)
+	}
+	if price := s.priceOf(p, c); price != nil {
+		in, answer := &gatewayv1.Usage{InputTokens: 1000}, &gatewayv1.Usage{OutputTokens: 1000}
+		price(model, in)
+		price(model, answer)
+		out.InputUsd, out.OutputUsd = in.CostUsd*1000, answer.CostUsd*1000
+	}
+	return out
+}
+
+// Offers tells whether what a request names for a step is one of its choices. What the request leaves out is that of
+// the standard.
+func (s *Gateway) Offers(ctx context.Context, step string, spec *commonv1.ModelSpec) bool {
+	all := s.Choices(ctx, step)
+	if len(all) == 0 {
+		return false
+	}
+	name, model := cmp.Or(spec.GetProvider(), all[0].Provider), cmp.Or(spec.GetModel(), all[0].Model)
+	s.mu.RLock()
+	p := s.providers[name]
+	s.mu.RUnlock()
+	if p == nil {
+		return false
+	}
+	want := s.choiceOf(p, step, model).Id
+	return slices.ContainsFunc(all, func(c *gatewayv1.ModelChoice) bool { return c.Provider == name && c.Id == want })
+}
+
 // EmbedsWith names the provider that makes vectors for a scope first, and its own name for the model, as far as they
 // are known without a call.
 func (s *Gateway) EmbedsWith(ctx context.Context, spec *commonv1.ModelSpec) (provider, model string) {
@@ -923,8 +1024,43 @@ func (s *Gateway) after(ctx context.Context, call *Call) error {
 	return s.answered(ctx, call)
 }
 
-// answered runs the AfterResponse hooks.
+// notesKey is the context key of the notes about which models answered.
+type notesKey struct{}
+
+// notes are the models that answered in a context, by the step they took.
+type notes struct {
+	mu sync.Mutex
+	by map[string]string
+}
+
+// Noting returns a context in which the gateway notes which model took each step, and what reads the notes.
+func Noting(ctx context.Context) (context.Context, func() map[string]string) {
+	n := &notes{by: map[string]string{}}
+	return context.WithValue(ctx, notesKey{}, n), func() map[string]string {
+		n.mu.Lock()
+		defer n.mu.Unlock()
+		return maps.Clone(n.by)
+	}
+}
+
+// note writes down the model behind an answer: the one the provider says it was, else the one that was asked for.
+func note(ctx context.Context, call *Call) {
+	n, ok := ctx.Value(notesKey{}).(*notes)
+	if !ok || call.Capability == gatewayv1.Capability_CAPABILITY_EMBED {
+		return
+	}
+	model := call.ModelID()
+	if g, ok := call.Response.(*gatewayv1.GenerateResponse); ok {
+		model = cmp.Or(g.GetModel(), model)
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.by[call.Context.GetStep()] = model
+}
+
+// answered notes the model and runs the AfterResponse hooks.
 func (s *Gateway) answered(ctx context.Context, call *Call) error {
+	note(ctx, call)
 	for _, h := range s.chain() {
 		if a, ok := h.(AfterResponse); ok {
 			if err := a.AfterResponse(ctx, call); err != nil {
@@ -1521,16 +1657,32 @@ var Defaults = map[string]*commonv1.ModelSpec{
 // settings overrides, already layered), or nil, internal/kit/settings installs one.
 type ScopeModels func(ctx context.Context, s scope.Scope, step string) *commonv1.ModelSpec
 
+// ScopeChoices returns the models that the settings of the context's scope offer to choose from, none when they do not
+// say.
+type ScopeChoices func(ctx context.Context) []*commonv1.ModelSpec
+
 var (
-	scopeMu sync.RWMutex
-	scopeFn ScopeModels
+	scopeMu   sync.RWMutex
+	scopeFn   ScopeModels
+	choicesFn ScopeChoices
 )
 
-// SetScopeModels installs the source of per-scope settings.
-func SetScopeModels(fn ScopeModels) {
+// SetScopeModels installs the source of per-scope settings, and that of the models a scope offers.
+func SetScopeModels(fn ScopeModels, choices ScopeChoices) {
 	scopeMu.Lock()
 	defer scopeMu.Unlock()
-	scopeFn = fn
+	scopeFn, choicesFn = fn, choices
+}
+
+// offered are the models that the settings list for the scope of the context.
+func offered(ctx context.Context) []*commonv1.ModelSpec {
+	scopeMu.RLock()
+	fn := choicesFn
+	scopeMu.RUnlock()
+	if fn == nil {
+		return nil
+	}
+	return fn(ctx)
 }
 
 // Resolve gives the settings for one step: built-in defaults, then the scope's settings (deployment, tenant, namespace,

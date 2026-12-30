@@ -256,7 +256,7 @@ func (d *Domains) openLLM(ctx context.Context, o Options) error {
 		}
 	}
 	d.Gen = d.LLM.Gateway
-	kset.InstallLLM(d.LLM.Gateway.Serves)
+	kset.InstallLLM(d.LLM.Gateway)
 	return nil
 }
 
@@ -2754,6 +2754,10 @@ func (d *Domains) DocumentsChanged(ctx context.Context, s scope.Scope) {
 	}
 }
 
+// manyAtOnce is how many documents may be read in the trace of one request. The reading of more would make a trace that
+// nobody can open.
+const manyAtOnce = 20
+
 // Catch follows the document store of a scope after it changed, and queues the documents that facts are read from
 // without being asked. Live documents are checked too, since they rest on passages as well.
 func (d *Domains) Catch(ctx context.Context, s scope.Scope) error {
@@ -2762,6 +2766,9 @@ func (d *Domains) Catch(ctx context.Context, s scope.Scope) error {
 	waiting, err := d.Extraction.Follow(ctx)
 	if ctx.Value(learnHere{}) != nil {
 		waiting = nil
+	}
+	if len(waiting) > manyAtOnce {
+		ctx = jobs.Apart(ctx)
 	}
 	for _, id := range waiting {
 		err = errors.Join(err, d.learnFrom(ctx, id, ""))

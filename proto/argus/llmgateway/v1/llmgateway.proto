@@ -22,6 +22,8 @@ service LLMGatewayService {
   rpc Embed(EmbedRequest) returns (EmbedResponse);
   rpc Decide(DecideRequest) returns (DecideResponse);
   rpc Providers(ProvidersRequest) returns (ProvidersResponse);
+  // Models lists the models that a person may choose from for some steps, the standard one first.
+  rpc Models(ModelsRequest) returns (ModelsResponse);
   rpc Spend(SpendRequest) returns (SpendResponse);
   // Limits lists the rate limits that hold for the caller's namespace, and the models that pause.
   rpc Limits(LimitsRequest) returns (LimitsResponse);
@@ -174,6 +176,29 @@ message ProvidersResponse {
   repeated ProviderInfo providers = 1;
   map<string, string> routes = 2;  // capability or step -> provider, for this scope
 }
+
+// ModelChoice is a model that a request may name for a step.
+message ModelChoice {
+  string provider = 1;
+  string model = 2;       // what a request calls it
+  string id = 3;          // what the provider calls it
+  double input_usd = 4;   // what the budget counts for a million tokens of the prompt, 0 when no price is known
+  double output_usd = 5;  // and of the answer
+}
+
+// StepModels are the choices for one step. choices is empty when no model may take the step here.
+message StepModels {
+  string step = 1;
+  ModelChoice standard = 2;  // what takes the step when a request names nothing
+  repeated ModelChoice choices = 3;  // the standard one is among them, and first
+  string why_none = 4;
+}
+
+message ModelsRequest {
+  argus.common.v1.Scope scope = 1;
+  repeated string steps = 2;  // such as answer or extract, all of them when left out
+}
+message ModelsResponse { repeated StepModels steps = 1; }
 
 message SpendRequest { argus.common.v1.Scope scope = 1; string run_id = 2; }
 message SpendResponse {
