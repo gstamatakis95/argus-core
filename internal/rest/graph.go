@@ -561,20 +561,24 @@ func (g *API) addEntity(ctx context.Context, m *knowledgev1.AddEntityRequest) (a
 }
 
 // addNew adds an entity unless its class has one of that name. Whoever adds the same name at the same time waits, and
-// is told that it is there.
+// is told that it is there. One that waits for its fixed list is put on it when a person adds the name.
 func (w *wb) addNew(e knowledge.NewEntity) (string, error) {
 	var id string
 	key, st := textutil.EntityKey(e.Name), w.k.Store()
 	err := st.Exclusive(w.ctx, "add entity:"+e.ClassID+":"+key, func(ctx context.Context) error {
 		there, err := st.Rows(ctx, knowledge.Entities, store.Query{Where: expr.And(expr.Eq("class_id", e.ClassID),
-			expr.Eq("status", "active"))})
+			knowledge.Present)})
 		if err != nil {
 			return err
 		}
 		for _, x := range there {
-			if textutil.EntityKey(store.Str(x, "name")) == key {
-				return fault.Invalid("“%s” already exists in this class", store.Str(x, "name"))
+			if textutil.EntityKey(store.Str(x, "name")) != key {
+				continue
 			}
+			if id = store.Str(x, "id"); store.Str(x, "status") == knowledge.Waiting && !access.ByAgent(w.ctx) {
+				return w.k.ReviewEntity(ctx, id, "ACCEPTED", e.Author, "added by a person")
+			}
+			return fault.Invalid("“%s” already exists in this class", store.Str(x, "name"))
 		}
 		id, err = w.k.AddEntity(ctx, e)
 		return err
@@ -1005,7 +1009,8 @@ func (g *API) addFacts(ctx context.Context, m *knowledgev1.AddFactsRequest) (any
 	for _, f := range m.GetFacts() {
 		facts = append(facts, review.FoundFact{Subject: f.GetSubject(), SubjectClass: f.GetSubjectClass(),
 			Property: f.GetProperty(), Object: f.GetObject().AsInterface(), ObjectClass: f.GetObjectClass(),
-			ValidFrom: f.GetValidFrom(), ValidTo: f.GetValidTo(), Negated: f.GetNegated(), Quote: f.GetQuote(),
+			ValidFrom: f.GetValidFrom(), ValidTo: f.GetValidTo(), AssertionStatus: f.GetAssertionStatus(),
+			Quote: f.GetQuote(),
 			DocID: f.GetDocId(), Confidence: f.GetConfidence()})
 	}
 	return r.AddFacts(ctx, facts, m.GetReviewer())
@@ -2152,6 +2157,7 @@ type pathStepView struct {
 	Property   string     `json:"property"`
 	Object     string     `json:"object"`
 	Forward    bool       `json:"forward"`
+	Stance     string     `json:"assertion_status"`
 	Review     string     `json:"review"`
 	Confidence float64    `json:"confidence"`
 	Quote      basic.Text `json:"quote"`
@@ -2166,7 +2172,7 @@ func pathSteps(at string, chain []string, facts map[string]knowledge.Cited) ([]p
 			return nil, false
 		}
 		step := pathStepView{Fact: id, Subject: f.Subject.Name, Property: f.Property.Label, Object: f.Object.Name,
-			Forward: f.Subject.ID == at, Review: f.Review, Confidence: f.Confidence}
+			Forward: f.Subject.ID == at, Stance: f.AssertionStatus, Review: f.Review, Confidence: f.Confidence}
 		if at = f.Subject.ID; step.Forward {
 			at = f.Object.ID
 		}
@@ -2440,7 +2446,7 @@ func (g *API) listChanges(ctx context.Context, _ *registryv1.ListChangesRequest)
 		for _, v := range cnt.n {
 			n += v
 		}
-		m["ops"], m["op_count"], m["method"] = cnt.dict(), n, methodOf(cs)
+		m["ops"], m["op_count"] = cnt.dict(), n
 		out = append(out, m)
 	}
 	return out, nil
@@ -2483,7 +2489,7 @@ func (g *API) getChange(ctx context.Context, m *registryv1.GetChangeRequest) (an
 		ops = append(ops, w.changeOp(r, lab, docs))
 	}
 	out := withScope(ctx, cs)
-	out["ops"], out["method"] = ops, methodOf(cs)
+	out["ops"] = ops
 	return out, nil
 }
 

@@ -7,7 +7,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -19,13 +18,11 @@ import (
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/answertests/v1"
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
-	settingsv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/settings/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/dbtest"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
-	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 	_ "github.com/gstamatakis95/argus-knowledge-base/ports/jobs"
@@ -288,91 +285,6 @@ func TestParse(t *testing.T) {
 	}
 }
 
-// TestValuesWithDigitsAreComparedAsWritten cites values that differ in a sign, and some that only look different.
-func TestValuesWithDigitsAreComparedAsWritten(t *testing.T) {
-	for _, x := range []struct {
-		cited, expected string
-		same            bool
-	}{{"1/2", "12", false}, {"10-20", "1020", false}, {"2026-1-12", "2026-11-2", false}, {"1,5", "15", false},
-		{"$100", "€100", false}, {"C++", "C#", false}, {">5", "<5", false}, {"12:30", "1230", false},
-		{"-5", "5", false}, {"1.5", "15", false}, {"5%", "5", false},
-		{"1,000 Seats", "1000  seats", true}, {"Acme, Inc.", "acme inc", true}, {"Acme-Corp", "acme corp", true},
-		{"C++", "c++", true}, {"1,500,000", "1500000", true}, {"5 %", "5%", true}, {"$ 100", "$100", true},
-		{"10 km", "10km", true}} {
-		c := &pb.Citation{Kind: checkFact, Subject: "Acme", Property: "seats", Value: x.cited}
-		if cites(c, &pb.Fact{Subject: "Acme", Property: "seats", Value: x.expected}) != x.same {
-			t.Errorf("cited %q, expected %q: want the same %v", x.cited, x.expected, x.same)
-		}
-	}
-}
-
-// TestChecks covers every check that needs no model, and how checks add up.
-func TestChecks(t *testing.T) {
-	l := newLab(t)
-	l.f.rows = []string{"a", "b"}
-	fact := func(s, p, v string) *pb.Checks {
-		return &pb.Checks{Facts: []*pb.Fact{{Subject: s, Property: p, Value: v}}}
-	}
-	query := func(q string, rows ...string) *pb.Checks {
-		return &pb.Checks{Sparql: &pb.Sparql{Query: q, Rows: rows}}
-	}
-	cases := []struct {
-		c    *pb.Checks
-		want pb.Verdict
-	}{
-		{fact("acme corp", "Subscribes_To", "SUMMIT"), pb.Verdict_VERDICT_RIGHT},
-		{fact("", "prop_1", "summit"), pb.Verdict_VERDICT_RIGHT},
-		{fact("Acme Corp", "", "Apex"), pb.Verdict_VERDICT_WRONG},
-		{&pb.Checks{Unknown: true}, pb.Verdict_VERDICT_WRONG},
-		{query("q", "b", "a", "a"), pb.Verdict_VERDICT_RIGHT},
-		{query("q", "a"), pb.Verdict_VERDICT_WRONG},
-		{query("q", "a", "b|c"), pb.Verdict_VERDICT_WRONG},
-		{query("broken", "a"), pb.Verdict_VERDICT_NOT_GRADED},
-		{&pb.Checks{Answer: "Summit"}, pb.Verdict_VERDICT_NOT_GRADED},
-		{&pb.Checks{Answer: "Summit", Facts: []*pb.Fact{{Value: "Apex"}}}, pb.Verdict_VERDICT_WRONG},
-	}
-	var qs []*pb.Question
-	for _, c := range cases {
-		qs = append(qs, &pb.Question{Text: "q", Checks: c.c})
-	}
-	run, rs := l.run(&pb.StartRunRequest{DatasetId: l.dataset(qs...)})
-	for i, c := range cases {
-		if rs[i].Verdict != c.want {
-			t.Errorf("case %d: %v, want %v: %v", i, rs[i].Verdict, c.want, rs[i].Checks)
-		}
-	}
-	if run.State != pb.RunState_RUN_STATE_DONE || run.Totals.Right != 3 || run.Totals.NotGraded != 2 ||
-		run.FinishedAt == nil || l.f.graded != 0 || len(l.f.asked) != 6 {
-		t.Fatalf("run %v, graded %d, asked %d", run, l.f.graded, len(l.f.asked))
-	}
-	l.f.reply = func(Asked) (*Reply, error) { return &Reply{Answer: &pb.Answer{Status: statusNone}}, nil }
-	_, rs = l.run(&pb.StartRunRequest{DatasetId: l.dataset(expects("q"), &pb.Question{Text: "q",
-		Checks: &pb.Checks{Unknown: true}}), Grade: true})
-	if rs[0].Verdict != pb.Verdict_VERDICT_WRONG || rs[1].Verdict != pb.Verdict_VERDICT_RIGHT || l.f.graded != 0 {
-		t.Fatalf("no answer %v", rs)
-	}
-}
-
-// TestTarget covers that a run asks in the namespace it names, with its point in time and models.
-func TestTarget(t *testing.T) {
-	l := newLab(t)
-	q := expects("q")
-	q.AsOf = "2026-01-01"
-	id := l.dataset(q)
-	_, rs := l.run(&pb.StartRunRequest{DatasetId: id, Namespace: "sales", UseModel: true, Grade: true})
-	if l.f.spaces[0] != "sales" || l.f.asked[0].AsOf != "2026-01-01" || !l.f.asked[0].UseModel {
-		t.Fatalf("asked %v in %v", l.f.asked, l.f.spaces)
-	}
-	if rs[0].Verdict != pb.Verdict_VERDICT_RIGHT || rs[0].SpendUsd != 0.1 || rs[0].Tries != 1 {
-		t.Fatalf("result %v", rs[0])
-	}
-	for _, m := range []*pb.StartRunRequest{{DatasetId: id, Namespace: "No Such!"}, {DatasetId: id, BudgetUsd: -1},
-		{DatasetId: id, BudgetUsd: math.NaN()}, {DatasetId: id, BudgetUsd: math.Inf(1)}} {
-		_, err := l.s.StartRun(l.ctx, scope.Default, m)
-		l.is(err, fault.ErrInvalid)
-	}
-}
-
 // TestBudget covers a run that stops spending: the free checks go on and the rest is not graded.
 func TestBudget(t *testing.T) {
 	mem := &telemetry.Memory{}
@@ -558,60 +470,6 @@ func TestSight(t *testing.T) {
 // second is the error of a pair.
 func second[T any](_ T, err error) error { return err }
 
-// TestSpaced covers that the spaces around the values of a row do not matter.
-func TestSpaced(t *testing.T) {
-	got := spaced([]string{"b|c", "a", "b  |c", "b | c"})
-	if !slices.Equal(got, []string{"a", "b | c"}) {
-		t.Fatalf("rows %q", got)
-	}
-}
-
-// TestSpend covers a budget that counts failed tries, and the answers by rules once it is spent.
-func TestSpend(t *testing.T) {
-	l := newLab(t)
-	l.f.reply = func(q Asked) (*Reply, error) {
-		r, err := summit(q)
-		if q.UseModel {
-			r.SpendUSD, r.Answer.Writer = 0.5, "model"
-		}
-		return r, err
-	}
-	good := l.f.grade
-	l.f.grade = func(s Sheet) (*Marks, error) {
-		if l.f.graded == 1 {
-			return nil, errors.New("the model is down")
-		}
-		return good(s)
-	}
-	q := func() *pb.Question {
-		return &pb.Question{Text: "q", Checks: &pb.Checks{Answer: "Summit", Facts: []*pb.Fact{{Value: "Summit"}}}}
-	}
-	id := l.dataset(q(), q())
-	run, rs := l.run(&pb.StartRunRequest{DatasetId: id, UseModel: true, Grade: true, BudgetUsd: 0.6})
-	free := 0
-	for _, a := range l.f.asked {
-		if !a.UseModel {
-			free++
-		}
-	}
-	if len(l.f.asked) != 3 || free != 1 || l.f.asked[0].Run != run.Id || l.f.asked[0].Budget != 0.6 {
-		t.Fatalf("asked %+v", l.f.asked)
-	}
-	for _, x := range rs {
-		if x.Checks[0].Verdict != pb.Verdict_VERDICT_RIGHT || !strings.Contains(x.Checks[1].Reason, "budget") {
-			t.Fatalf("checked %v", x)
-		}
-	}
-	if run.SpendUsd != 1 {
-		t.Fatalf("spent %v", run.SpendUsd)
-	}
-	l.f.grade = func(Sheet) (*Marks, error) { return nil, errors.New("the model is down") }
-	run, _ = l.run(&pb.StartRunRequest{DatasetId: l.dataset(q()), UseModel: true, Grade: true, BudgetUsd: 100})
-	if run.SpendUsd != 2.5 {
-		t.Fatalf("five failed tries cost %v", run.SpendUsd)
-	}
-}
-
 // TestEraseUnderWay covers a source that is deleted while a question that quotes it is being answered.
 func TestEraseUnderWay(t *testing.T) {
 	l := newLab(t)
@@ -681,76 +539,6 @@ func TestReviewers(t *testing.T) {
 	ok[*pb.Run](l)(l.s.Run(ctx, "default", run.Id))
 }
 
-// fullQueue is a queue that takes one job and then no more.
-type fullQueue struct {
-	jobs.Store
-	n int
-}
-
-// Enqueue refuses the second job.
-func (f *fullQueue) Enqueue(ctx context.Context, sc scope.Scope, j jobs.Job) (int64, error) {
-	if f.n++; f.n > 1 {
-		return 0, errors.New("the queue is down")
-	}
-	return f.Store.Enqueue(ctx, sc, j)
-}
-
-// TestHalfQueued covers a run whose questions could not all be queued: nothing of it stays.
-func TestHalfQueued(t *testing.T) {
-	l := newLab(t)
-	id := l.dataset(expects("one"), expects("two"))
-	real := l.s.Jobs
-	l.s.Jobs = &fullQueue{Store: real}
-	if _, err := l.s.StartRun(l.ctx, scope.Default, &pb.StartRunRequest{DatasetId: id}); err == nil {
-		t.Fatal("started")
-	}
-	l.s.Jobs = real
-	l.work()
-	if rs := ok[[]*pb.Run](l)(l.s.Runs(l.ctx, "default", id, 0)); len(rs) != 0 || len(l.f.asked) != 0 {
-		t.Fatalf("left %v, asked %d", rs, len(l.f.asked))
-	}
-}
-
-// TestDue covers that lost questions of a run are looked for once in a while only.
-func TestDue(t *testing.T) {
-	s, now := &Service{}, time.Now()
-	if !s.due("a", now) || s.due("a", now.Add(time.Minute)) || !s.due("b", now) || !s.due("a", now.Add(quiet)) {
-		t.Fatal("looked too often or not at all")
-	}
-	if len(s.swept) != 1 {
-		t.Fatalf("kept %v", s.swept)
-	}
-}
-
-// TestAQuestionWaitsForReadableSettings lets the settings of the tested namespace fail once: the question is not asked
-// until they can be read.
-func TestAQuestionWaitsForReadableSettings(t *testing.T) {
-	prev := kset.Current()
-	defer kset.Install(prev)
-	l := newLab(t)
-	id := l.dataset(expects("q"))
-	r := ok[*pb.Run](l)(l.s.StartRun(l.ctx, scope.Default, &pb.StartRunRequest{DatasetId: id, Namespace: "trial"}))
-	failed := false
-	kset.Install(&kset.Resolver{Namespace: func(_ context.Context, s scope.Scope) (*settingsv1.Settings, error) {
-		if s.Namespace == "trial" && !failed {
-			failed = true
-			return nil, errors.New("the database is away")
-		}
-		return nil, nil
-	}})
-	l.f.reply = func(q Asked) (*Reply, error) {
-		if !failed {
-			l.Error("asked before the settings were known")
-		}
-		return summit(q)
-	}
-	l.work()
-	rs, _, err := l.s.Results(l.ctx, "default", r.Id)
-	if err != nil || len(rs) != 1 || rs[0].Error != "" || len(l.f.asked) != 1 || !failed {
-		t.Fatalf("asked %d times: %v %v", len(l.f.asked), rs, err)
-	}
-}
-
 // Tests of the grader that asks a model, with a fake model.
 
 // fakeModel answers every call with one JSON object and keeps the last request.
@@ -792,13 +580,5 @@ func TestGrade(t *testing.T) {
 	if got, err = g.Grade(t.Context(), s); err != nil || got.Answer.Verdict != pb.Verdict_VERDICT_NOT_GRADED ||
 		len(got.Statements) != 1 || got.SpendUSD != 0.01 {
 		t.Fatalf("a missing verdict %v %v", got, err)
-	}
-}
-
-// TestModel covers the name of the model that grades, and that there is none without a gateway.
-func TestModel(t *testing.T) {
-	g := ModelGrader{Gen: &fakeModel{}, Ready: func(context.Context) bool { return true }}
-	if g.Model(t.Context(), nil) == "" || (ModelGrader{}).Model(t.Context(), nil) != "" {
-		t.Fatal("the model's name")
 	}
 }

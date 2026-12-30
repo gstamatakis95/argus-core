@@ -21,7 +21,7 @@ What every domain builds on. The kit knows no domain.
 | `kit/docs` | Documents and passages as search sees them, and the index in memory |
 | `kit/expr` | Conditions on rows, for both databases |
 | `kit/fault` | The one way to refuse |
-| `kit/flow` | Open Workflow files and jq |
+| `kit/flow` | The rules of automations: read, checked, matched and run |
 | `kit/guidance` | What people tell the models in their own words |
 | `kit/jobs` | The queue, in Postgres and in memory |
 | `kit/outbound` | Requests to places outside, and which are allowed |

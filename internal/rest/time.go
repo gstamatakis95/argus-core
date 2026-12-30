@@ -558,7 +558,8 @@ func (l *tlabels) describe(kind string, d map[string]any) string {
 	switch kind {
 	case "assertions":
 		f := l.fact(d)
-		return basic.Show(f["subject"]) + " · " + basic.Show(f["property"]) + " · " + basic.Show(f["value"])
+		return basic.Show(f["subject"]) + " · " + basic.Show(f["property"]) + " · " + basic.Show(f["value"]) +
+			knowledge.StanceNote(basic.String(d["assertion_status"]))
 	case "class", "property":
 		for _, k := range []string{"label", "id"} {
 			if basic.Present(d[k]) {
@@ -2021,13 +2022,11 @@ func (g *API) listOntologyVersions(ctx context.Context, _ *registryv1.ListVersio
 	prev := "0.0.0"
 	for _, v := range vs {
 		m := map[string]any{"version": v.Version, "changeset_id": basic.OrNil(v.ChangesetID), "created_at": v.CreatedAt,
-			"ops": v.Ops, "previous": prev, "author": nil, "kind": nil, "status": nil, "rationale": nil,
-			"method": nil}
+			"ops": v.Ops, "previous": prev, "author": nil, "kind": nil, "status": nil, "rationale": nil}
 		if cs, ok := byID[v.ChangesetID]; ok {
 			for _, k := range []string{"author", "kind", "status", "rationale"} {
 				m[k] = cs[k]
 			}
-			m["method"] = methodOf(cs)
 		}
 		prev = v.Version
 		out = append([]map[string]any{m}, out...)

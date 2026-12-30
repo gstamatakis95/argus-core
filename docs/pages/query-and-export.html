@@ -18,41 +18,22 @@
 <p>Agents have the tool <code>sparql</code>.</p>
 
 <h2 id="how-two-things-are-connected">How two things are connected</h2>
-<p>The call <code>KnowledgeService/FindPaths</code> finds the shortest chains of facts between two entities, <code>a</code> and <code>b</code>, each step with its quote. It looks 4 steps far and gives 3 chains, unless you set <code>max_hops</code> (up to 6) or <code>limit</code> (up to 10). Agents call it <code>find_paths</code>.</p>
-
-<h2 id="match-with-a-standard">Match with a standard</h2>
-<p>Customers say "account", other systems say <code>Organization</code>. The screen <strong>Standards</strong> suggests matches in schema.org and FIBO, and a person decides.</p>
-<picture><source media="(max-width: 1199px)" srcset="../diagrams/standards-phone.svg">
-<img src="../diagrams/standards.svg" alt="The learned word Account matches Organization, and not FIBO's Account, which means something else."></picture>
-<p>You say how close the match is, and the OWL export carries it. "The same thing" becomes an equivalence and "a narrower kind of it" a subclass. Anything weaker is only noted, so no other tool takes it for a fact. Matches that nobody has decided are marked as suggestions.</p>
-<p>On a small test set of our own (59 kinds and links, labelled by us) the right term comes first in 80% of the cases, and 86% of the suggestions are right. The shown confidence is only a rough guide, which is why a person decides.</p>
-
-<h3 id="edit-while-you-match">Edit while you match</h3>
-<p>Everything about your side can be changed right there: its name, what it means, its other names, what it is a kind of, and for a link what it connects. One click takes the definition or the name of the standard over. Add a note to say why you decided as you did. The mapping table of the export carries it. <strong>History of this match</strong> lists every decision, and an earlier term is one click away.</p>
-
-<h3 id="take-over-what-the-standard-has">Take over what the standard has</h3>
-<p>Once a match is accepted, the screen lists the properties and kinds that the standard has there. Tick the ones you want.</p>
-<picture><source media="(max-width: 1199px)" srcset="../diagrams/take-over-phone.svg">
-<img src="../diagrams/take-over.svg" alt="schema.org has legalName, email and NGO. You tick them, and your Account gets a new legal name, a match for the email it had, and a new kind called NGO."></picture>
-<p>All of it is one version of the ontology, so one click takes the additions out again. A match with something you had already stays.</p>
-<img src="../img/workbench/take-over.png" alt="Properties of schema.org to take over">
+<p>The call <code>KnowledgeService/FindPaths</code> finds the shortest chains of facts between two entities, <code>a</code> and <code>b</code>, each step with its quote and its <code>assertion_status</code>. A step can be one that a source denies or only considers, so read that before you call two things connected. It looks 4 steps far and gives 3 chains, unless you set <code>max_hops</code> (up to 6) or <code>limit</code> (up to 10). Agents call it <code>find_paths</code>.</p>
 
 <h2 id="lists-as-files">Lists as files</h2>
 <p><strong>Export</strong> on the screens Entities and Facts saves what the filters show, as CSV for a spreadsheet or as JSON Lines for a program. Each row has its review status, and each fact its quote and source. The glossary comes as Markdown too.</p>
 <p>Over the API it is <code>GET /ui/team/export/facts?format=csv</code>, with <code>entities</code> or <code>glossary</code> in the same place and the filters of the screen.</p>
 
 <h2 id="files-for-other-systems">Files for other systems</h2>
-<p><strong>Export</strong> on the Ontology and Standards screens, or <code>GET /ontology/export?format=owl</code>:</p>
+<p><strong>Export</strong> on the Ontology screen, or <code>GET /ontology/export?format=owl</code>:</p>
 <table>
 <thead><tr><th>Format</th><th>What is in it</th><th>Take it for</th></tr></thead>
 <tbody>
-<tr><td><code>owl</code></td><td>The ontology, with accepted and suggested matches to standards</td><td>Protégé, reasoners and other ontology tools</td></tr>
+<tr><td><code>owl</code></td><td>The ontology</td><td>Protégé, reasoners and other ontology tools</td></tr>
 <tr><td><code>shacl</code></td><td>Its rules as shapes</td><td>Checking data that comes from elsewhere</td></tr>
 <tr><td><code>linkml</code></td><td>The ontology as a LinkML schema</td><td>Generating code and documentation</td></tr>
 <tr><td><code>jsonschema</code></td><td>What an entity and its fields may look like</td><td>Structured output of a language model, checks in a program</td></tr>
 <tr><td><code>json</code></td><td>The ontology as Argus keeps it</td><td>Your own scripts</td></tr>
-<tr><td><code>sssom</code></td><td>The table of matches to schema.org and FIBO, with who decided and why</td><td>Sharing mappings</td></tr>
-<tr><td><code>jsonld-context</code></td><td>Your words and the addresses they stand for</td><td>Giving plain JSON a meaning</td></tr>
 <tr><td><code>instances</code>, <code>instances-jsonld</code></td><td>Entities and facts, as Turtle or JSON-LD</td><td>Filling a graph database or a triple store</td></tr>
 </tbody>
 </table>

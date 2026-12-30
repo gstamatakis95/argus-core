@@ -11,6 +11,7 @@ The one way to a language model. It picks the provider and the model for each st
 | --- | --- |
 | Provider | A company or program that runs models |
 | Route | Which provider and model a step uses |
+| Choice | A model that a person may pick for a step. The gateway lists them (`llmgateway.Chooser`) |
 | Plug-in | A provider in a process of its own |
 | Budget | The most that a day or a month may cost |
 

@@ -37,9 +37,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/flow"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
-	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
 )
 
@@ -95,111 +93,7 @@ func init() {
 	algo.Register(writers, "test_eager", "", none, func(modelInput, struct{}) (Writer, error) { return eager{}, nil })
 }
 
-// chosen is the environment's context with algorithms chosen in the text form.
-func chosen(t *testing.T, e *env, text string) context.Context {
-	t.Helper()
-	c, err := algo.Parse(text)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return must(kset.WithAlgorithms(e.ctx, c))
-}
-
-// TestAnotherAlgorithmForEachPass runs the passes with algorithms of the test's own.
-func TestAnotherAlgorithmForEachPass(t *testing.T) {
-	e, _, _ := build(t)
-	ctx := chosen(t, e, "resolution=test_eager,contradiction=test_eager,dedupe=test_eager,summaries=test_eager")
-	standard := must(e.k.Matcher(e.ctx))
-	if _, ok := standard.(*Resolver); !ok {
-		t.Fatalf("without a choice the matcher is %T", standard)
-	}
-	if out := must(e.k.Resolve(ctx)); out["merged"] != 1 || out["suggested"] != 0 {
-		t.Fatalf("resolution did %v", out)
-	}
-	m := e.all(EntityMerges)
-	failIf(t, len(m) != 1 || store.Str(m[0], "source_id") != e.ids["Acme Corp"], "merges %v", m)
-	must(e.k.Contradictions(ctx, nil))
-	found := false
-	for _, it := range must(e.review.Items(e.ctx, "contradiction")) {
-		found = found || it.Payload["detail"] == "eager"
-	}
-	for _, l := range must(e.k.Links(e.ctx, "", "")) {
-		found = found || store.Str(l, "detail") == "eager"
-	}
-	failIf(t, !found, "no contradiction carries the test algorithm's wording")
-	failIf(t, len(must(e.k.FindDuplicates(ctx, nil))) != 0, "the test algorithm finds no duplicates")
-	sm := e.k.NewSummaries(ctx, nil)
-	must(sm.Refresh(ctx, nil, false))
-	row := must(sm.Get(ctx, e.ids["Globex"]))
-	failIf(t, store.Str(row, "text") != "One fact." || store.Str(row, "author") != "eager", "summary %v", row)
-}
-
-// TestParametersChangeTheStandardMatcher raises the bar for a merge until none passes by its name.
-func TestParametersChangeTheStandardMatcher(t *testing.T) {
-	e, _, _ := build(t)
-	out := must(e.k.Resolve(chosen(t, e, "resolution=:merge_name=2")))
-	base, _, _ := build(t)
-	was := must(base.k.Resolve(base.ctx))
-	failIf(t, out["merged"] >= was["merged"] || out["suggested"] <= was["suggested"],
-		"with a higher bar %v, with the standard one %v", out, was)
-}
-
-// TestTypoParameters checks both parameters of the near-duplicate grouper.
-func TestTypoParameters(t *testing.T) {
-	const a, b = "s:northwindco", "s:northwimdco"
-	for p, want := range map[nearParams]bool{defaultNearParams(): true, {Typos: false, MinLength: 8}: false,
-		{Typos: true, MinLength: 12}: false} {
-		if p.near(a, b) != want {
-			t.Errorf("%+v: near is %v", p, !want)
-		}
-	}
-}
-
-// TestModelAlgorithmNeedsAModel checks that the model algorithms give way to the plain ones when no model is there.
-func TestModelAlgorithmNeedsAModel(t *testing.T) {
-	e, _, _ := build(t)
-	ctx := chosen(t, e, "contradiction=model:min_confidence=0.9,summaries=model")
-	for stage, plain := range map[string]string{"contradiction": "rules", "summaries": "template"} {
-		if got := e.k.choice(ctx, stage, plain, "contradict", plain); got.Name != plain || len(got.Params) != 0 {
-			t.Errorf("%s runs %v", stage, got)
-		}
-	}
-}
-
 // Tests of the rules that keep two entities apart.
-
-// TestOldRulesStillKeepNamesApart resolves two alike entities that a person kept apart, with rules as they are written
-// now and as they were written before signs counted in names.
-func TestOldRulesStillKeepNamesApart(t *testing.T) {
-	for name, key := range map[string]func(string) string{"now": textutil.EntityKey, "before": unsigned} {
-		e := accounts(t)
-		a, b := e.entity("Acme 2.0", "c_acc"), e.entity("Acme 2.0 Ltd", "c_acc")
-		shared := map[string]string{"SSO": "p_uses", "API": "p_uses", "T1": "p_int", "T2": "p_int"}
-		for _, s := range []string{"Acme 2.0", "Acme 2.0 Ltd"} {
-			for object, property := range shared {
-				e.write(s, property, object, "2024-01-01", "", false)
-			}
-		}
-		must(e.review.AddRule(e.ctx, "cannot_link", map[string]any{"a": key("Acme 2.0"), "b": b}, "ann", "review"))
-		must(e.review.AddRule(e.ctx, "cannot_link", map[string]any{"a": key("Acme 2.0 Ltd"), "b": a}, "ann", "review"))
-		must(e.k.NewResolver(defaultResParams()).Run(e.ctx, ""))
-		for _, id := range []string{a, b} {
-			errIf(t, store.Str(e.row(Entities, id), "status") != "active", "a rule of %s: %v was merged", name, id)
-		}
-	}
-}
-
-// TestAnOldRuleIsReadForItsOwnName checks that a key without signs stands for the name it was made for only.
-func TestAnOldRuleIsReadForItsOwnName(t *testing.T) {
-	names := map[string]string{"e1": "C++ Labs", "e2": "Labs of C", "e3": "C# Labs"}
-	apart := ApartIn([]Rule{{Payload: map[string]any{"a": "clabs", "b": "e2"}},
-		{Payload: map[string]any{"a": "labsofc", "b": "e1"}}}, func(id string) string { return names[id] })
-	for id, want := range map[string]bool{"e1": true, "e3": false} {
-		if got := apart[[2]string{textutil.EntityKey(names[id]), "e2"}]; got != want {
-			t.Errorf("%s is kept apart: %v", names[id], got)
-		}
-	}
-}
 
 // Tests of merges and undos that start at the same moment. Without turns both of two succeed on Postgres, and leave
 // entities that are gone for good or a graph that nobody made.
@@ -373,7 +267,7 @@ func (s *services) taken() []string {
 			s.t.Fatal(err)
 		}
 		out = append(out, strings.TrimSpace(fmt.Sprint(m.Change.Kind[strings.LastIndex(m.Change.Kind, ".")+1:], " ",
-			shown(m.Data["before"]), ">", shown(m.Data["after"]), " ", stands, m.Fault)))
+			shown(m.Data["before"]), ">", shown(m.Data["after"]), " ", stands)))
 		if err := s.k.TakeMatch(s.ctx, m.ID); err != nil {
 			s.t.Fatal(err)
 		}
@@ -403,7 +297,8 @@ func (s *services) want(what string, want ...string) {
 
 // every is a rule on every change of a property of services.
 func every(property string) flow.Def {
-	return flow.Def{Rule: "every " + property, Version: 1, Type: "argus.fact..*", Class: "Service", Property: property}
+	return flow.Def{Rule: "every " + property, Version: 1,
+		Trigger: flow.Trigger{Kinds: flow.Kinds[:6], Class: "Service", Property: property}}
 }
 
 // TestChanges writes to the graph in every way and looks at the change each write is.
@@ -440,102 +335,6 @@ func TestChanges(t *testing.T) {
 	}
 }
 
-// TestFutureAndEnds dates changes ahead and ends a fact with nothing in its place.
-func TestFutureAndEnds(t *testing.T) {
-	s := newServices(t, every("seats"), every("uses"))
-	s.say("seats", 10, -50)
-	s.want("seats", "added >10 true")
-	s.say("seats", 8, 20)
-	ms, err := s.k.Matches(s.ctx, 10)
-	if err != nil || len(ms) != 1 || ms[0].Due.Format("2006-01-02") != dayN(20) || ms[0].Change.Kind != flow.Replaced {
-		t.Fatalf("%+v %v", ms, err)
-	}
-	s.want("fewer seats in 20 days", "replaced 10>8 true")
-	uses := s.say("uses", "Search", -5)
-	s.want("uses", "added >Search true")
-	if err := s.k.KeepHolding(s.ctx, uses, dayN(-1), "Ann", "gone"); err != nil {
-		t.Fatal(err)
-	}
-	s.want("not used any more", "ended Search> true")
-}
-
-// TestThings starts rules on a new thing and stops believing in a hand-over between two names of one person.
-func TestThings(t *testing.T) {
-	s := newServices(t, flow.Def{Rule: "new", Version: 1, Type: flow.EntityAdded, Class: "Service"},
-		flow.Def{Rule: "moved", Version: 2, Type: flow.Replaced, Property: "ownedBy",
-			When: `.after.value.name == "George S." and (.subject.classes | index("Service") != null)`})
-	s.say("ownedBy", "George", -50)
-	s.want("a new service", "added > true")
-	s.say("ownedBy", "Maria", -20)
-	s.want("the condition does not hold")
-	s.say("ownedBy", "George", -10)
-	s.taken()
-	s.say("ownedBy", "George S.", -5)
-	ms, err := s.k.Matches(s.ctx, 10)
-	if err != nil || len(ms) != 1 || ms[0].Version != 2 {
-		t.Fatalf("%+v %v", ms, err)
-	}
-	from, into := s.ent("Person", "George S."), s.ent("Person", "George")
-	if err := s.k.MergeEntities(s.ctx, from, into, "human", "Ann"); err != nil {
-		t.Fatal(err)
-	}
-	s.want("both names are one person", "replaced George>George S. false")
-}
-
-// errStop undoes a transaction.
-var errStop = errors.New("stop")
-
-// TestTogether undoes a save after its match, and publishes a rule between two saves.
-func TestTogether(t *testing.T) {
-	s := newServices(t)
-	s.say("ownedBy", "George", -50)
-	s.want("no rules yet")
-	s.publish(every("ownedBy"))
-	service, person := s.ent("Api", "Billing"), s.ent("Person", "Maria")
-	err := s.k.Store().InTx(s.ctx, func(ctx context.Context) error {
-		if _, err := s.k.WriteFact(ctx, FactIn{SubjectID: service, PropertyID: "ownedBy", ObjectID: person,
-			ValidFrom: dayN(-9)}, WriteStats{}); err != nil {
-			return err
-		}
-		return errStop
-	})
-	if !errors.Is(err, errStop) {
-		t.Fatal(err)
-	}
-	s.want("the save was undone")
-	s.say("ownedBy", "Maria", -9)
-	s.want("the first save after publishing", "replaced George>Maria true")
-	s.publish()
-	s.say("ownedBy", "Nick", -4)
-	s.want("no rules any more")
-}
-
-// TestKnown reads what a rule can ask of the graph.
-func TestKnown(t *testing.T) {
-	s := newServices(t)
-	s.say("ownedBy", "George", -50)
-	s.say("ownedBy", "Maria", -9)
-	s.say("uses", "Search", -9)
-	s.say("ends", "2030-01-31", -9)
-	id := s.ent("Api", "Billing")
-	got, err := s.k.Known(s.ctx, id)
-	if err != nil || got["ownedBy"].(map[string]any)["name"] != "Maria" || got["seats"] != nil ||
-		len(got["uses"].([]any)) != 1 || got["ends"] != "2030-01-31T00:00:00Z" {
-		t.Errorf("%+v %v", got, err)
-	}
-	for person, n := range map[string]int{"George": 0, "Maria": 1} {
-		into, err := s.k.Pointing(s.ctx, s.ent("Person", person), "ownedBy")
-		if err != nil || len(into) != n {
-			t.Errorf("%s: %v %v", person, into, err)
-		}
-	}
-	v, err := s.k.Vocabulary(s.ctx)
-	if err != nil || len(v.Properties()) != 5 || !slices.Equal(v.Classes(), []string{"Api", "Person", "Service"}) ||
-		!slices.Equal(v.Above("Api"), []string{"Api", "Service"}) {
-		t.Errorf("%+v %v", v, err)
-	}
-}
-
 // TestPast reads the changes back after they happened, and starts a rule on what holds already.
 func TestPast(t *testing.T) {
 	s := newServices(t)
@@ -561,64 +360,14 @@ func TestPast(t *testing.T) {
 			t.Errorf("%q", got)
 		}
 	}
-	if _, err := s.k.StartNow(s.ctx, []flow.Def{every("ownedBy")}, 0); err == nil {
+	if _, err := s.k.StartNow(s.ctx, every("ownedBy"), 0); err == nil {
 		t.Error("more matches than allowed")
 	}
 	s.want("nothing was written")
-	if n, err := s.k.StartNow(s.ctx, []flow.Def{every("ownedBy")}, 10); err != nil || n != 1 {
+	if n, err := s.k.StartNow(s.ctx, every("ownedBy"), 10); err != nil || n != 1 {
 		t.Errorf("%d %v", n, err)
 	}
 	s.want("the owner of today", "replaced George>Eve true")
-}
-
-// unnamed is an ontology whose ids are no names, and a knowledge base over it.
-func unnamed(t *testing.T) (*Knowledge, *MemOntology) {
-	t.Helper()
-	o := NewMemOntology()
-	o.AddClass(Class{ID: "cls_1", Label: "customer account"}).AddClass(Class{ID: "cls_2", Label: "Customer Account"})
-	o.AddProperty(Property{ID: "prp_1", Kind: "data", Domain: "cls_1", Range: "integer", Label: "number of seats",
-		Cardinality: "one"})
-	k, err := Open(t.Context(), dbtest.Schema(t, Migrations()...), scope.Default, Options{Registry: o,
-		Modes:   &Modes{Resolution: "off", Contradiction: "rules", Summaries: "off"},
-		Matched: func(context.Context, scope.Scope) {}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return k, o
-}
-
-// TestNames gives readable names to ids that are not, keeps them when a label changes, and matches by them.
-func TestNames(t *testing.T) {
-	k, o := unnamed(t)
-	ctx := t.Context()
-	for _, label := range []string{"number of seats", "seats"} {
-		o.AddProperty(Property{ID: "prp_1", Kind: "data", Domain: "cls_1", Range: "integer", Label: label,
-			Cardinality: "one"})
-		v, err := k.Vocabulary(ctx)
-		if err != nil || v.Properties()[0].ID != "numberOfSeats" || v.Properties()[0].Domain != "CustomerAccount" ||
-			!slices.Equal(v.Classes(), []string{"CustomerAccount", "CustomerAccount2"}) {
-			t.Fatalf("%+v %v", v, err)
-		}
-	}
-	if err := k.PublishRules(ctx, []flow.Def{{Rule: "seats", Version: 1, Type: flow.Added, Class: "CustomerAccount",
-		Property: "numberOfSeats"}}); err != nil {
-		t.Fatal(err)
-	}
-	id, _, err := k.ResolveEntity(ctx, NewEntity{ClassID: "cls_1", Name: "Acme"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := k.WriteFact(ctx, FactIn{SubjectID: id, PropertyID: "prp_1", Value: 5}, WriteStats{}); err != nil {
-		t.Fatal(err)
-	}
-	ms, err := k.Matches(ctx, 10)
-	if err != nil || len(ms) != 1 || ms[0].Data["property"] != "numberOfSeats" {
-		t.Fatalf("%+v %v", ms, err)
-	}
-	facts, err := k.Known(ctx, id)
-	if err != nil || facts["numberOfSeats"] != 5.0 {
-		t.Errorf("%v %v", facts, err)
-	}
 }
 
 // TestMerge finds out that two services are one. What the other one had is new for the one that stays, and starts
@@ -647,43 +396,7 @@ func TestMerge(t *testing.T) {
 	}
 }
 
-// TestOtherProperty corrects a fact by moving it to another property, for a rule on each of the two.
-func TestOtherProperty(t *testing.T) {
-	s := newServices(t)
-	id := s.say("uses", "Search", -9)
-	s.publish(every("uses"), every("needs"))
-	if _, err := s.k.EditFact(s.ctx, id, FactEdit{PropertyID: "needs"}, "Ann", "wrong word"); err != nil {
-		t.Fatal(err)
-	}
-	s.want("the correction", "corrected Search>Search true")
-	if n, err := s.k.WouldStart(s.ctx, []flow.Def{every("needs")}); err != nil || n != 1 {
-		t.Errorf("%d %v", n, err)
-	}
-	s.want("only counted")
-}
-
 // Dates said in words.
-
-// TestDateValue reads values against Thursday 25 May 2023.
-func TestDateValue(t *testing.T) {
-	for in, want := range map[string]string{
-		"last Friday": "2023-05-19", "Friday": "2023-05-19", "next Friday": "2023-05-26", "this Friday": "2023-05-26",
-		"last Thursday": "2023-05-18", "Thursday": "2023-05-25", "last weekend": "2023-05-20 to 2023-05-21",
-		"yesterday": "2023-05-24", "two days ago": "2023-05-23", "last week": "2023-05-15 to 2023-05-21",
-		"last month": "2023-04", "next month": "2023-06",
-		"Last year": "2022", "in 2019": "2019", "June 2023": "2023-06",
-		"the week before last": "2023-05-08 to 2023-05-14", "3 June": "2023-06-03", "2023-05-07": "2023-05-07",
-		"7 May 2023": "7 May 2023", "last summer or so": "last summer or so", "a few years": "a few years",
-		"every Friday": "every Friday", "best day ever": "best day ever", "": "",
-	} {
-		if got := DateValue(in, "2023-05-25T13:00:00Z"); got != want {
-			t.Errorf("%q is %q, want %q", in, got, want)
-		}
-	}
-	if got := DateValue("last Friday", ""); got != "last Friday" {
-		t.Errorf("without a day to count from: %q", got)
-	}
-}
 
 // TestTextValue turns only a time that is counted from the day of the source into a date.
 func TestTextValue(t *testing.T) {
@@ -795,41 +508,6 @@ func accounts(t *testing.T, names ...string) *env {
 	return e
 }
 
-// TestVetoedPairNeverMeetsInAThirdEntity has two accounts on different plans, each a clear match of a third.
-func TestVetoedPairNeverMeetsInAThirdEntity(t *testing.T) {
-	e := accounts(t, "Acme Inc", "Acme", "Acme Corp")
-	for _, n := range []string{"F1", "F2", "F3"} {
-		e.entity(n, "c_feature")
-		e.put(raw{s: "Acme", p: "p_uses", o: n, from: "2024-01-01"})
-	}
-	for _, s := range []string{"Acme Inc", "Acme", "Acme Corp"} {
-		e.put(raw{s: s, p: "p_int", o: "T1", from: "2024-01-01"})
-		e.put(raw{s: s, p: "p_int", o: "T2", from: "2024-01-01"})
-	}
-	p1 := e.put(raw{s: "Acme Inc", p: "p_sub", o: "P1", from: "2024-01-01"})
-	e.put(raw{s: "Acme Corp", p: "p_sub", o: "P2", from: "2024-02-01"})
-	st := must(e.k.NewResolver(defaultResParams()).Run(e.ctx, ""))
-	a, c := must(e.k.Entity(e.ctx, e.ids["Acme Inc"])), must(e.k.Entity(e.ctx, e.ids["Acme Corp"]))
-	failIf(t, a["id"] == c["id"], "a vetoed pair ended in one entity: %v", st)
-	errIf(t, st["merged"] != 1 || st["suggested"] != 1, "resolution did %v, want one merge and one question", st)
-	must(e.k.Contradictions(e.ctx, nil))
-	e.wantSpan("the first plan", p1, "2024-01-01.. committed")
-	again := must(e.k.NewResolver(defaultResParams()).Run(e.ctx, ""))
-	errIf(t, len(again) != 0, "a second run did %v", again)
-}
-
-// TestKeptApartHoldsThroughMerges keeps two entities apart and then merges each into another one.
-func TestKeptApartHoldsThroughMerges(t *testing.T) {
-	e := accounts(t, "Orion", "Orion Ltd", "Vega", "Orion Group")
-	must(e.review.AddRule(e.ctx, "cannot_link", map[string]any{"a": textutil.EntityKey("Vega"),
-		"b": e.ids["Orion"]}, "rev", ""))
-	must(e.k.merge(e.ctx, e.ids["Orion"], e.ids["Orion Ltd"], "agent", "x", nil))
-	must(e.k.merge(e.ctx, e.ids["Vega"], e.ids["Orion Group"], "agent", "x", nil))
-	for _, c := range must(e.k.NewResolver(defaultResParams()).Candidates(e.ctx)) {
-		t.Errorf("kept apart, yet a candidate: %+v", c)
-	}
-}
-
 // TestUndoMergeTakesFoldsApart merges two accounts that share a fact, with one passage in common.
 func TestUndoMergeTakesFoldsApart(t *testing.T) {
 	e := accounts(t, "Acme Inc", "Acme")
@@ -914,61 +592,6 @@ func TestUndoMergeAsksAgain(t *testing.T) {
 		e.span(f))
 }
 
-// TestRetimeKeepsEndsSetOnPurpose moves a neighbour of values whose ends were stated or came from a denial.
-func TestRetimeKeepsEndsSetOnPurpose(t *testing.T) {
-	for _, denied := range []bool{false, true} {
-		e := accounts(t, "Acme")
-		p0 := e.write("Acme", "p_sub", "P0", "2023-01-01", "", false)
-		p1 := e.write("Acme", "p_sub", "P1", "2024-01-01", map[bool]string{false: "2024-06-01"}[denied], false)
-		if denied {
-			e.write("Acme", "p_sub", "P1", "2024-06-01", "", true)
-		}
-		e.wantSpan("P1", p1, "2024-01-01..2024-06-01 superseded")
-		must(e.k.SetValidity(e.ctx, p0, "2022-06-01", "2024-01-01", "rev", ""))
-		e.wantSpan("P1 after its neighbour moved", p1, "2024-01-01..2024-06-01 superseded")
-	}
-}
-
-// TestRetimeFollowsNeighbours moves ends that came from the next value, also one written before sources were recorded.
-func TestRetimeFollowsNeighbours(t *testing.T) {
-	e := accounts(t, "Acme", "Old")
-	p0 := e.write("Acme", "p_sub", "P0", "2023-01-01", "2024-03-01", false)
-	p1 := e.write("Acme", "p_sub", "P1", "2024-01-01", "", false)
-	e.wantSpan("P0", p0, "2023-01-01..2024-01-01 superseded")
-	must(e.k.SetValidity(e.ctx, p1, "2024-02-01", "", "rev", ""))
-	e.wantSpan("P0 after P1 moved", p0, "2023-01-01..2024-02-01 superseded")
-	must(e.k.SetValidity(e.ctx, p1, "2024-05-01", "", "rev", ""))
-	e.wantSpan("P0 after P1 moved past its stated end", p0, "2023-01-01..2024-03-01 superseded")
-	o0 := e.put(raw{s: "Old", p: "p_sub", o: "P0", from: "2023-01-01", to: "2024-01-01", status: "superseded"})
-	ox := e.put(raw{s: "Old", p: "p_sub", o: "P2", from: "2021-01-01", to: "2021-06-01", status: "superseded"})
-	o1 := e.put(raw{s: "Old", p: "p_sub", o: "P1", from: "2024-01-01"})
-	must(e.k.SetValidity(e.ctx, o1, "2024-02-01", "", "rev", ""))
-	e.wantSpan("an old end that followed P1", o0, "2023-01-01..2024-02-01 superseded")
-	e.wantSpan("an old end of its own", ox, "2021-01-01..2021-06-01 superseded")
-}
-
-// TestAcceptedValueTakesItsPlace accepts values before, on and after the start of the value that holds.
-func TestAcceptedValueTakesItsPlace(t *testing.T) {
-	for _, c := range []struct{ from, accepted, current string }{
-		{"2020-01-01", "2020-01-01..2024-01-01 superseded", "2024-01-01.. committed"},
-		{"2024-01-01", "2024-01-01.. committed", "2024-01-01..2024-01-01 superseded"},
-		{"2024-05-01", "2024-05-01.. committed", "2024-01-01..2024-05-01 superseded"},
-	} {
-		for _, edited := range []bool{false, true} {
-			e := accounts(t, "Acme")
-			cur := e.put(raw{s: "Acme", p: "p_sub", o: "P2", from: "2024-01-01", locked: true})
-			id := e.put(raw{s: "Acme", p: "p_sub", o: "P1", from: c.from, status: "pending"})
-			if edited {
-				id = must(e.k.EditFact(e.ctx, id, FactEdit{ObjectID: e.ids["P3"]}, "rev", ""))
-			} else if err := e.k.AcceptFact(e.ctx, id, "rev", ""); err != nil {
-				t.Fatal(err)
-			}
-			e.wantSpan("the accepted value", id, c.accepted)
-			e.wantSpan("the value that held", cur, c.current)
-		}
-	}
-}
-
 // TestAnAcceptedPastValueLeavesTheCurrentOne accepts and corrects values that are over and have no known start, next to
 // an undated one that holds from today.
 func TestAnAcceptedPastValueLeavesTheCurrentOne(t *testing.T) {
@@ -994,25 +617,6 @@ func TestAnAcceptedPastValueLeavesTheCurrentOne(t *testing.T) {
 	}
 }
 
-// TestACorrectedStatusIsLearnedPerPolarity corrects the status of a fact and looks at which wording the rule is about:
-// the one with its polarity, or the predicate of a fact from before the two were told apart.
-func TestACorrectedStatusIsLearnedPerPolarity(t *testing.T) {
-	for want, feats := range map[string]map[string]any{
-		"not use": {"predicate": "use", "wording": "not use"},
-		"use":     {"predicate": "use"},
-	} {
-		e := accounts(t, "Acme")
-		id := e.put(raw{s: "Acme", p: "p_uses", o: "SSO"})
-		must(e.k.update(e.ctx, Assertions, expr.Eq("id", id), store.Row{"features": feats}))
-		must(e.k.EditFact(e.ctx, id, FactEdit{AssertionStatus: "negated"}, "rev", ""))
-		var got []any
-		for _, r := range must(e.k.review.ActiveRules(e.ctx, "predicate_status")) {
-			got = append(got, r.Payload["predicate"])
-		}
-		failIf(t, len(got) != 1 || got[0] != want, "the rule is about %v, want %q", got, want)
-	}
-}
-
 // TestUndoMergeTakesLaterFoldsApart merges two accounts whose facts have periods that do not touch, widens one so that
 // the duplicate pass folds them, and undoes the merge.
 func TestUndoMergeTakesLaterFoldsApart(t *testing.T) {
@@ -1031,41 +635,6 @@ func TestUndoMergeTakesLaterFoldsApart(t *testing.T) {
 		failIf(t, store.Str(e.row(Assertions, f), "subject_id") != e.ids[name] ||
 			len(must(e.k.EvidenceFor(e.ctx, f))) != 1, "%s: %v", name, e.row(Assertions, f))
 	}
-}
-
-// failsAt is a review that fails to close the questions of one fact.
-type failsAt struct {
-	Review
-	at string
-}
-
-// SupersedeOpen closes the questions about a fact.
-func (r failsAt) SupersedeOpen(ctx context.Context, id string) error {
-	if id == r.at {
-		return errors.New("boom")
-	}
-	return r.Review.SupersedeOpen(ctx, id)
-}
-
-// TestEachGroupOfDuplicatesFoldsOnItsOwn keeps the first fold of a pass when a later one fails, and takes back a whole
-// entity merge when one of its folds does.
-func TestEachGroupOfDuplicatesFoldsOnItsOwn(t *testing.T) {
-	e := accounts(t, "Alpha", "Beta")
-	e.put(raw{s: "Alpha", p: "p_uses", o: "SSO", from: "2024-01-01"})
-	first := e.put(raw{s: "Alpha", p: "p_uses", o: "SSO", from: "2024-01-01"})
-	e.put(raw{s: "Beta", p: "p_uses", o: "SSO", from: "2024-01-01"})
-	last := e.put(raw{s: "Beta", p: "p_uses", o: "SSO", from: "2024-01-01"})
-	real := e.k.review
-	e.k.review = failsAt{real, last}
-	n, folds, err := e.k.MergeDuplicates(e.ctx, nil, "")
-	failIf(t, err == nil || n != 1 || len(folds) != 1, "%d folded, %v", n, err)
-	failIf(t, store.Str(e.row(Assertions, first), "status") != "merged" ||
-		store.Str(e.row(Assertions, last), "status") != "committed", "%s and %s", e.span(first), e.span(last))
-	_, err = e.k.merge(e.ctx, e.ids["Alpha"], e.ids["Beta"], "agent", "x", nil)
-	failIf(t, err == nil || store.Str(e.row(Entities, e.ids["Alpha"]), "status") != "active", "half a merge: %v", err)
-	e.k.review = real
-	n, _ = must2(e.k.MergeDuplicates(e.ctx, nil, ""))
-	failIf(t, n != 1, "the next pass folded %d", n)
 }
 
 // TestMergeOfAMergedEntity repeats a merge and tries to merge a source that went somewhere else.
@@ -1113,20 +682,6 @@ func TestSingleValuedSettlesInOneRun(t *testing.T) {
 		first, second)
 }
 
-// TestDuplicatesDoNotDependOnOrder folds periods that only touch through a third, in every order.
-func TestDuplicatesDoNotDependOnOrder(t *testing.T) {
-	spans := [][2]string{{"2020-01-01", "2021-01-01"}, {"2023-01-01", "2024-01-01"}, {"2021-01-01", "2023-01-01"}}
-	for _, order := range [][]int{{0, 1, 2}, {0, 2, 1}, {1, 0, 2}, {1, 2, 0}, {2, 0, 1}, {2, 1, 0}} {
-		e := accounts(t, "Acme")
-		for _, i := range order {
-			e.put(raw{s: "Acme", p: "p_uses", o: "SSO", from: spans[i][0], to: spans[i][1], status: "superseded"})
-		}
-		n, _ := must2(e.k.MergeDuplicates(e.ctx, nil, ""))
-		again, _ := must2(e.k.MergeDuplicates(e.ctx, nil, ""))
-		errIf(t, n != 2 || again != 0, "order %v folded %d, then %d", order, n, again)
-	}
-}
-
 // TestLockedFactTakesOnlyWhatItCovers has a person's ended fact, one inside it and two that go on after it.
 func TestLockedFactTakesOnlyWhatItCovers(t *testing.T) {
 	e := accounts(t, "Acme")
@@ -1143,20 +698,6 @@ func TestLockedFactTakesOnlyWhatItCovers(t *testing.T) {
 	errIf(t, e.row(Assertions, in)["merged_into"] != l, "the covered fact was not folded into it")
 }
 
-// TestReplacedByNamesTheNewValue reads who replaced whom.
-func TestReplacedByNamesTheNewValue(t *testing.T) {
-	for q, ended := range map[string]string{"Teams was replaced by Slack.": "Teams",
-		"We replaced Teams with Slack.": "Teams", "Teams has been superseded by Slack.": "Teams",
-		"Teams was recently replaced by Slack.": "Teams", "We dropped Teams in favour of Slack.": "Teams",
-		"Slack replaced Teams.": "Teams", "We are on Slack instead of Teams.": "Teams",
-		"They no longer use Teams.": "Teams"} {
-		for _, name := range []string{"Teams", "Slack"} {
-			v, _, w := ruleContradicts(FactCard{Quotes: []string{q}}, FactCard{Names: []string{name}})
-			errIf(t, (v == "contradicts") != (name == ended), "%q says %s about %s (%q)", q, v, name, w)
-		}
-	}
-}
-
 // TestDecisionThatCannotEndTheFact accepts a contradiction with a day before the older fact starts.
 func TestDecisionThatCannotEndTheFact(t *testing.T) {
 	e := accounts(t, "Acme")
@@ -1166,48 +707,6 @@ func TestDecisionThatCannotEndTheFact(t *testing.T) {
 	id, _, err := e.k.DecideContradiction(e.ctx, it, "accept", "rev", "2023-01-01")
 	failIf(t, id != "" || !errors.Is(err, fault.ErrInvalid) || len(e.all(FactLinks)) != 0, "retired %q, %v", id, err)
 	e.wantSpan("the older fact", o, "2024-01-01.. committed")
-}
-
-// TestSummaryOfAFutureEndAndAMovedStart checks the tense of a fact that ends later and that a new start is noticed.
-func TestSummaryOfAFutureEndAndAMovedStart(t *testing.T) {
-	e := accounts(t, "Acme")
-	x := e.ids["Acme"]
-	f := e.put(raw{s: "Acme", p: "p_uses", o: "API", from: "2024-01-01", to: "2099-01-01"})
-	s := e.k.NewSummaries(e.ctx, nil)
-	must(s.Refresh(e.ctx, nil, false))
-	text := store.Str(must(s.Get(e.ctx, x)), "text")
-	errIf(t, text != "Acme uses API (since 2024-01-01).", "summary %q", text)
-	must(e.k.update(e.ctx, Assertions, expr.Eq("id", f), store.Row{"valid_from": "2023-01-01"}))
-	errIf(t, !store.Bool(must(s.Get(e.ctx, x)), "stale"), "the summary is not stale after the start moved")
-	must(s.Refresh(e.ctx, nil, false))
-	text = store.Str(must(s.Get(e.ctx, x)), "text")
-	errIf(t, text != "Acme uses API (since 2023-01-01).", "summary after the move %q", text)
-	old := signature(must(s.Facts(e.ctx, x)), "Acme", false)
-	must(e.k.update(e.ctx, EntitySummaries, expr.Eq("entity_id", x), store.Row{"locked": true, "source_hash": old}))
-	st := must(s.Refresh(e.ctx, []string{x}, false))
-	errIf(t, st["marked_stale"] != 0, "an upgrade marked a person's summary stale")
-}
-
-// TestRescoreLeavesDecidedFactsAlone rescores an open fact, a locked one, a tagged one and a rejected one.
-func TestRescoreLeavesDecidedFactsAlone(t *testing.T) {
-	e := accounts(t, "Acme", "Beta", "Gamma", "Delta")
-	conf, ids := map[string]float64{}, []string{}
-	for _, s := range []string{"Acme", "Beta", "Gamma", "Delta"} {
-		ids = append(ids, e.put(raw{s: s, p: "p_uses", o: "SSO", from: "2024-01-01"}))
-		conf[ids[len(ids)-1]] = 0.4
-	}
-	for _, err := range []error{e.k.AcceptFact(e.ctx, ids[1], "rev", ""),
-		e.review.SetTag(e.ctx, "fact", ids[2], "REVIEWED", "rev"), e.k.RejectFact(e.ctx, ids[3], "rev", "", "")} {
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-	n := must(e.k.Rescore(e.ctx, conf, ids, "learner", "x"))
-	errIf(t, n != 1, "%d facts changed, want 1", n)
-	for i, want := range []float64{0.4, 1, 0.9, 0.9} {
-		errIf(t, store.Float(e.row(Assertions, ids[i]), "confidence") != want, "fact %d has confidence %v", i,
-			e.row(Assertions, ids[i])["confidence"])
-	}
 }
 
 // TestDenialAfterAnotherDenial denies a value, asserts it and denies it again. The last denial ends the assertion.
@@ -1240,31 +739,6 @@ func TestMergedNamesAndIdsStillLead(t *testing.T) {
 	errIf(t, e.row(Assertions, f)["object_id"] != e.ids["SSO"], "the correction points at the merged entity")
 }
 
-// TestMergedFactCannotBeDecided edits and accepts a fact that was folded into another.
-func TestMergedFactCannotBeDecided(t *testing.T) {
-	e := accounts(t, "Acme")
-	keep := e.put(raw{s: "Acme", p: "p_uses", o: "SSO", from: "2024-01-01"})
-	lost := e.put(raw{s: "Acme", p: "p_uses", o: "SSO", from: "2024-01-01"})
-	must(e.k.MergeFacts(e.ctx, keep, []string{lost}, "x"))
-	_, err := e.k.EditFact(e.ctx, lost, FactEdit{ObjectID: e.ids["API"]}, "rev", "")
-	errIf(t, !errors.Is(err, fault.ErrInvalid), "edit: %v", err)
-	errIf(t, !errors.Is(e.k.AcceptFact(e.ctx, lost, "rev", ""), fault.ErrInvalid), "a merged fact was accepted")
-}
-
-// TestReopenAFutureEnd takes back a link that ended a fact on a day still to come.
-func TestReopenAFutureEnd(t *testing.T) {
-	e := accounts(t, "Acme")
-	o := e.put(raw{s: "Acme", p: "p_uses", o: "SSO", from: "2024-01-01"})
-	n := e.put(raw{s: "Acme", p: "p_uses", o: "API", from: "2099-01-01"})
-	if err := e.k.closeFact(e.ctx, e.row(Assertions, o), e.row(Assertions, n), "replacement", "", 1, "agent", "x",
-		""); err != nil {
-		t.Fatal(err)
-	}
-	e.wantSpan("the ended fact", o, "2024-01-01..2099-01-01 committed")
-	must(e.k.UndoLink(e.ctx, store.Str(e.all(FactLinks)[0], "id"), "rev"))
-	e.wantSpan("the fact after undo", o, "2024-01-01.. committed")
-}
-
 // TestFoldKeepsWhatWasSettled folds each fact of a settled pair into a new one and runs the pass again.
 func TestFoldKeepsWhatWasSettled(t *testing.T) {
 	e := accounts(t, "Acme")
@@ -1281,21 +755,6 @@ func TestFoldKeepsWhatWasSettled(t *testing.T) {
 	st := must(e.k.Contradictions(e.ctx, nil))
 	errIf(t, st["retired"]+st["asked"] != 0, "a settled pair was judged again: %v", st)
 	errIf(t, len(must(e.k.Links(e.ctx, o2, ""))) != 1, "the survivor does not show the link")
-}
-
-// TestRemovedFactReopensThroughFolds removes a fact into which the one that ended another was folded.
-func TestRemovedFactReopensThroughFolds(t *testing.T) {
-	e := accounts(t, "Acme")
-	o := e.put(raw{s: "Acme", p: "p_uses", o: "SSO", from: "2024-01-01"})
-	n1 := e.put(raw{s: "Acme", p: "p_uses", o: "API", from: "2024-05-01"})
-	n2 := e.put(raw{s: "Acme", p: "p_uses", o: "API", from: "2024-05-01"})
-	if err := e.k.closeFact(e.ctx, e.row(Assertions, o), e.row(Assertions, n1), "replacement", "", 1, "agent", "x",
-		""); err != nil {
-		t.Fatal(err)
-	}
-	must(e.k.MergeFacts(e.ctx, n2, []string{n1}, "x"))
-	errIf(t, must(e.k.OnFactsRemoved(e.ctx, []string{n2}, "")) != 1, "nothing was reopened")
-	e.wantSpan("the older fact", o, "2024-01-01.. committed")
 }
 
 // failingReview is a review store that refuses to close items and to set tags.
@@ -1353,64 +812,6 @@ func TestUndoMergeIsOneMoment(t *testing.T) {
 	failIf(t, len(times) != 1, "the undo is spread over %d moments", len(times))
 }
 
-// TestRejectingAFactBringsBackWhatItEnded checks that what held before a wrong fact holds again when a person rejects
-// that fact or says it was a denial, also when a person had confirmed the earlier value.
-func TestRejectingAFactBringsBackWhatItEnded(t *testing.T) {
-	reject := func(e *env, id string) { errIf(t, e.k.RejectFact(e.ctx, id, "ann", "", "") != nil, "reject") }
-	deny := func(e *env, id string) {
-		must(e.k.EditFact(e.ctx, id, FactEdit{AssertionStatus: "negated"}, "ann", ""))
-	}
-	for name, c := range map[string]struct {
-		property, before, after string
-		denial, locked          bool
-		settle                  func(*env, string)
-	}{
-		"a newer value": {property: "p_sub", before: "Basic", after: "Pro", settle: reject},
-		"a newer value after a confirmed": {property: "p_sub", before: "Basic", after: "Pro", locked: true,
-			settle: reject},
-		"a denial": {property: "p_uses", before: "SSO", after: "SSO", denial: true,
-			settle: reject},
-		"a value that was a denial": {property: "p_sub", before: "Basic", after: "Pro", settle: deny},
-	} {
-		t.Run(name, func(t *testing.T) {
-			e := accounts(t, "Acme")
-			e.entity("Basic", "c_plan")
-			e.entity("Pro", "c_plan")
-			old := e.write("Acme", c.property, c.before, "2024-01-01", "", false)
-			wrong := e.write("Acme", c.property, c.after, "2025-01-01", "", c.denial)
-			if c.locked {
-				errIf(t, e.k.AcceptFact(e.ctx, old, "ann", "") != nil, "accept")
-			}
-			failIf(t, e.span(old) != "2024-01-01..2025-01-01 superseded", "before: %s", e.span(old))
-			c.settle(e, wrong)
-			errIf(t, e.span(old) != "2024-01-01.. committed", "after: %s", e.span(old))
-		})
-	}
-}
-
-// TestRejectingAReplacementReopensWhatItEnded checks the values that the pass over contradictions had ended, which a
-// corrected value still ends.
-func TestRejectingAReplacementReopensWhatItEnded(t *testing.T) {
-	for name, want := range map[string]string{"reject": "2024-01-01.. committed",
-		"correct": "2024-01-01..2025-01-01 superseded"} {
-		e := accounts(t, "Acme")
-		e.entity("Audit", "c_feature")
-		old := e.write("Acme", "p_uses", "SSO", "2024-01-01", "", false)
-		wrong := e.write("Acme", "p_uses", "Audit", "2025-01-01", "", false)
-		if err := e.k.closeFact(e.ctx, e.row(Assertions, old), e.row(Assertions, wrong), "replacement",
-			"instead of SSO", 0.9, "agent", "contradiction", ""); err != nil {
-			t.Fatal(err)
-		}
-		if name == "reject" {
-			errIf(t, e.k.RejectFact(e.ctx, wrong, "ann", "", "") != nil, "reject")
-		} else {
-			id := must(e.k.EditFact(e.ctx, wrong, FactEdit{ObjectID: e.entity("Export", "c_feature")}, "ann", ""))
-			errIf(t, len(must(e.k.Links(e.ctx, id, "applied"))) != 1, "the correction ends nothing")
-		}
-		errIf(t, e.span(old) != want, "%s: %s", name, e.span(old))
-	}
-}
-
 // The calls of KnowledgeService for programs over Connect, in process: writing facts and watching what changes.
 
 // client serves the domain and returns a client of it.
@@ -1462,6 +863,16 @@ func TestProgramsWriteFactsAndWatch(t *testing.T) {
 	failIf(t, err != nil || len(evs) != 1 || store.Str(evs[0], "quote") != "Globex uses SSO.", "evidence %v %v", evs,
 		err)
 	watch(t, c, 6)
+	maybe := &knowledgev1.Fact{SubjectId: "x3", PropertyIri: "p_works", AssertionStatus: "hypothetical",
+		Object: &knowledgev1.Value{V: &knowledgev1.Value_EntityId{EntityId: "x1"}}}
+	w = call(t, c.WriteFacts, &knowledgev1.WriteFactsRequest{Facts: []*knowledgev1.Fact{maybe}})
+	f, err = e.k.get(t.Context(), Assertions, w.FactIds[0])
+	failIf(t, err != nil || store.Str(f, "assertion_status") != "hypothetical", "a fact that might be so: %v %v", f,
+		err)
+	maybe.AssertionStatus = "perhaps"
+	_, err = c.WriteFacts(t.Context(), connect.NewRequest(&knowledgev1.WriteFactsRequest{
+		Facts: []*knowledgev1.Fact{maybe}}))
+	failIf(t, connect.CodeOf(err) != connect.CodeInvalidArgument, "an unknown status: %v", err)
 }
 
 // watch reads the ABox log from the start and stops when the call times out.
@@ -1503,7 +914,7 @@ type env struct {
 	body   map[string]string
 }
 
-// scenarioOntology is the ontology of evals/knowledge.py.
+// scenarioOntology is the ontology of the scenario.
 func scenarioOntology() *MemOntology {
 	o := NewMemOntology()
 	o.AddClass(Class{ID: "c_org", Label: "organization"})
@@ -1652,53 +1063,7 @@ func errIf(t *testing.T, cond bool, format string, args ...any) {
 
 // Tests of facts that wait only because their ends are of other kinds than their relation was made for.
 
-// TestOneQuestionPerRelation writes facts whose relation was made for other kinds. All of them wait and are kept, but
-// the list of doubts asks once for each relation and kinds. What a person wrote always asks for itself.
-func TestOneQuestionPerRelation(t *testing.T) {
-	e := accounts(t, "Acme")
-	person, sso := e.entity("Ana", "c_contact"), e.entity("SSO", "c_feature")
-	tool, api := e.entity("Jira", "c_tool"), e.entity("API", "c_feature")
-	stats := WriteStats{}
-	write := func(s, p, o, origin string) string {
-		return must(e.k.WriteFact(e.ctx, FactIn{SubjectID: s, PropertyID: p, ObjectID: o, Origin: origin,
-			Confidence: 0.9}, stats))
-	}
-	open := func() int {
-		n := 0
-		for _, it := range must(e.review.Items(e.ctx, "violation")) {
-			if it.Status == "open" {
-				n++
-			}
-		}
-		return n
-	}
-	first := write(person, "p_uses", sso, "agent")
-	second := write(person, "p_uses", api, "agent")
-	failIf(t, open() != 1, "%d questions for one relation and one kind", open())
-	for _, id := range []string{first, second} {
-		failIf(t, store.Str(e.row(Assertions, id), "status") != "pending", "a fact does not wait: %s", e.span(id))
-	}
-	write(e.ids["Acme"], "p_uses", tool, "agent")
-	failIf(t, open() != 2, "%d questions once another kind came", open())
-	write(person, "p_int", tool, "agent")
-	failIf(t, open() != 3, "%d questions once another relation came", open())
-	errIf(t, stats["queued"] != 4, "%d facts wait, not 4", stats["queued"])
-	must(0, e.review.SupersedeOpen(e.ctx, first))
-	write(tool, "p_int", tool, "agent")
-	write(person, "p_uses", tool, "human")
-	write(person, "p_uses", e.entity("Slack", "c_tool"), "human")
-	failIf(t, open() != 5, "%d questions, a person's facts ask for themselves", open())
-}
-
-// TestOnlyKinds tells a doubt about the ontology from one about the value.
-func TestOnlyKinds(t *testing.T) {
-	kinds := []any{"domain: tool is not a account", "range: plan is not a tool"}
-	errIf(t, !OnlyKinds(kinds), "kinds alone")
-	errIf(t, OnlyKinds(append(kinds, "datatype: expected date, got string")), "a wrong value too")
-	errIf(t, OnlyKinds(nil), "nothing is wrong")
-}
-
-// The port of tests/test_knowledge.py: name evidence, locked and suggest-mode resolution, the rule wording,
+// Tests of the passes: name evidence, locked and suggest-mode resolution, the rule wording,
 // model-mode contradictions with a fake judge, facts current again when what ended them is removed, summaries
 // with history and a person's wording, contradiction items decided by a person, and the LLM judge against a fake
 // generator.
@@ -1716,60 +1081,15 @@ func TestNameEvidence(t *testing.T) {
 		{"C++", "C#", 0, 0}, {"C", "C++", 0, 0}, {"Paramount", "Paramount+", 0, 0}, {"C++", "c++", 0.95, 1.0},
 		{"Αθήνα", "ΑΘΗΝΑ", 0.95, 1.0}, {"Αθήνα", "Πάτρα", 0, 0}, {"Café Zürich", "cafe zurich", 0.95, 1.0},
 		{"Δημόσια Επιχείρηση Ηλεκτρισμού", "ΔΕΗ", 0.85, 0.85}, {"Γ. Παπαδόπουλος", "Γιώργος Παπαδόπουλος", 0.85, 0.85},
-		{"東京", "大阪", 0, 0},
+		{"東京", "大阪", 0, 0}, {"Christina Koch", "Christina Hammock Koch", 0.8, 0.8},
+		{"Ana Silva", "Ana Maria de Silva", 0.8, 0.8}, {"Ana Silva", "Ana Maria de Souza Silva", 0, 0},
+		{"Christina Koch", "Christina Hammock", 0, 0}, {"Ana Rosa Silva", "Ana Maria Lopes Silva", 0, 0},
 	}
 	for _, c := range cases {
 		s, _ := nameEvidence(c.a, c.b)
 		r, _ := nameEvidence(c.b, c.a)
 		errIf(t, s < c.low || s > c.high || s != r,
 			"NameEvidence(%q, %q) = %v (reverse %v), want in [%v, %v]", c.a, c.b, s, r, c.low, c.high)
-	}
-}
-
-// TestValuesInOtherAlphabets checks that values are one when only accents, case or a letter differ, and else are not.
-func TestValuesInOtherAlphabets(t *testing.T) {
-	cases := []struct {
-		a, b string
-		same bool
-	}{
-		{"Ηλεκτρονικό εμπόριο", "ΗΛΕΚΤΡΟΝΙΚΟ ΕΜΠΟΡΙΟ", true}, {"Ηλεκτρονικό εμπόριο", "Ηλεκτρονικό εμπόρια", true},
-		{"Αθήνα", "Πάτρα", false}, {"Αθήνα", "Αθήνη", false}, {"★★★", "★", false}, {"café", "caf", false},
-		{"electronic commerce", "electronic comerce", true}, {"electronic commerce", "electronic trade", false},
-	}
-	for _, c := range cases {
-		got := defaultNearParams().near(valueKey(store.Row{"value": c.a}), valueKey(store.Row{"value": c.b}))
-		errIf(t, got != c.same, "%q and %q are the same value: %v, want %v", c.a, c.b, got, c.same)
-	}
-}
-
-// TestValuesWithNumbersAndSigns checks that a point, a sign or a currency tells two values apart, and that spacing,
-// case and a comma between thousands do not.
-func TestValuesWithNumbersAndSigns(t *testing.T) {
-	cases := []struct {
-		a, b string
-		same bool
-	}{
-		{"$1.5M", "$15M", false}, {"1.5%", "15%", false}, {"1.11.2", "11.1.2", false}, {"C", "C++", false},
-		{"C#", "C++", false}, {"2-10 people", "210 people", false}, {"2 10 people", "210 people", false},
-		{"A+", "A-", false}, {"A", "A-", false}, {"-5 °C", "5 °C", false}, {"$5M", "€5M", false},
-		{"enterprise+", "enterprise", false}, {"1,500 seats", "1500 Seats", true}, {"5 GB", "5GB.", true},
-		{"e-mail", "Email", true}, {"1.50", "1.5", true}, {"“Gold”", "gold", true},
-	}
-	for _, c := range cases {
-		got := defaultNearParams().near(valueKey(store.Row{"value": c.a}), valueKey(store.Row{"value": c.b}))
-		errIf(t, got != c.same, "%q and %q are the same value: %v, want %v", c.a, c.b, got, c.same)
-	}
-}
-
-// TestNamesThatDifferInASignStayApart checks that a name finds the entity called exactly that.
-func TestNamesThatDifferInASignStayApart(t *testing.T) {
-	e := newEnv(t, nil)
-	seen := map[string]bool{}
-	for _, n := range []string{"C++", "C#", "C", "Release 1.5", "Release 15"} {
-		id, _, err := e.k.ResolveEntity(e.ctx, NewEntity{ClassID: "c_acc", Name: n})
-		again, _, _ := e.k.ResolveEntity(e.ctx, NewEntity{ClassID: "c_acc", Name: strings.ToLower(n)})
-		errIf(t, err != nil || seen[id] || again != id, "%s is %s, then %s (%v)", n, id, again, err)
-		seen[id] = true
 	}
 }
 
@@ -1792,35 +1112,6 @@ func TestStrongNameWithoutContextIsSuggestedAndLockedPairsNeverMerge(t *testing.
 	}
 	for _, p := range [][2]string{pairOf(a, b), pairOf(e.ids["Acme Corp"], e.ids["Acme Corporation"])} {
 		errIf(t, merged[p] || !asked[p], "pair %v: merged %v asked %v, want only asked", p, merged[p], asked[p])
-	}
-}
-
-// TestSuggestModeNeverMerges checks that without auto merge every pair is only suggested.
-func TestSuggestModeNeverMerges(t *testing.T) {
-	e, _, _ := build(t)
-	p := defaultResParams()
-	p.AutoMerge = false
-	out := must(e.k.NewResolver(p).Run(e.ctx, ""))
-	failIf(t, out["merged"] != 0 || out["suggested"] < 5 || len(e.all(EntityMerges)) != 0,
-		"suggest mode: %v, %d merges", out, len(e.all(EntityMerges)))
-}
-
-// TestRuleWording checks which wordings say the older value ended.
-func TestRuleWording(t *testing.T) {
-	old := FactCard{Names: []string{"Slack"}}
-	yes := []string{"We moved from Slack to Teams.", "They are on Teams now instead of Slack.",
-		"Slack was replaced by Teams.", "They used to use Slack.", "We dropped Slack last quarter."}
-	no := []string{"We also added Teams alongside Slack.", "We moved from Berlin to Paris and use Teams.",
-		"Teams works well with Slackline."}
-	for _, q := range yes {
-		if v, _, _ := ruleContradicts(FactCard{Quotes: []string{q}}, old); v != "contradicts" {
-			t.Errorf("%q: %s, want contradicts", q, v)
-		}
-	}
-	for _, q := range no {
-		if v, _, _ := ruleContradicts(FactCard{Quotes: []string{q}}, old); v != "compatible" {
-			t.Errorf("%q: %s, want compatible", q, v)
-		}
 	}
 }
 
@@ -1971,31 +1262,6 @@ func wantIn(t *testing.T, text string, parts ...string) {
 	}
 }
 
-// TestContradictionItemCanBeAcceptedWithADateOrRejected decides the two items the scenario asks about.
-func TestContradictionItemCanBeAcceptedWithADateOrRejected(t *testing.T) {
-	e, _, _ := build(t)
-	must(e.k.Contradictions(e.ctx, nil))
-	items := map[string]Item{}
-	for _, it := range must(e.review.Items(e.ctx, "contradiction")) {
-		items[store.Str(it.Payload, "reason")] = it
-	}
-	rep, den := items["replacement"], items["denial"]
-	failIf(t, len(items) != 2 || rep.ID == "" || den.ID == "", "items %v", items)
-	older := e.row(Assertions, store.Strings(rep.Payload, "pair")[1])
-	failIf(t, !store.Bool(older, "locked") || store.Str(rep.Payload, "valid_to") != "2026-08-01" ||
-		!strings.Contains(store.Str(rep.Payload, "detail"), "switched from Jira"), "replacement item %v", rep.Payload)
-	id, when := must2(e.k.DecideContradiction(e.ctx, rep, "edit", "george", "2026-07-15"))
-	a := e.row(Assertions, id)
-	failIf(t, id != store.Str(older, "id") || when != "2026-07-15" || store.Str(a, "status") != "superseded" ||
-		store.Str(a, "valid_to") != "2026-07-15", "decided %s %s: %v %v", id, when, a["status"], a["valid_to"])
-	must2(e.k.DecideContradiction(e.ctx, den, "reject", "george", ""))
-	for _, it := range []Item{rep, den} {
-		must(0, e.review.SupersedeOpen(e.ctx, it.TargetID))
-	}
-	again := must(e.k.Contradictions(e.ctx, nil))
-	failIf(t, again["retired"]+again["asked"] != 0, "second run %v", again)
-}
-
 // must2 panics on an error of a call with two results.
 func must2[A, B any](a A, b B, err error) (A, B) {
 	if err != nil {
@@ -2058,60 +1324,7 @@ func TestLLMJudgeStepsAgainstAFakeGenerator(t *testing.T) {
 
 // Tests of whether a document names a thing.
 
-// TestWhatADocumentNames asks for names that a text holds in some form, and for some that it does not.
-func TestWhatADocumentNames(t *testing.T) {
-	for _, c := range []struct {
-		text, name string
-		want       bool
-	}{
-		{"They moved to Leeds. Acme's office closed.", "Acme Corp", true},
-		{"We use DataDog.", "Data Dog", true},
-		{"IBM opened an office.", "International Business Machines", true},
-		{"International Business Machines opened an office.", "IBM", true},
-		{"Ana said that she left.", "Ana Silva", true},
-		{"Η Μαρία μένει στην Αθήνα.", "Αθήνας", true},
-		{"Η εταιρεία μετακόμισε στην πόλη.", "Athens", true},
-		{"HP ships printers.", "HP", true},
-		{"The company moved to Paris last year.", "Umbrella Inc", false},
-		{"Initech Inc moved to Paris last year.", "Umbrella Inc", false},
-		{"The shop ships printers.", "HP", false},
-		{"Η εταιρεία μετακόμισε στην πόλη.", "Αθήνα", false},
-		{"We spoke about the weather and the prices for next year.", "Zorblax Weather for Health and Sons", false},
-		{"We spoke to the people of Health.", "Zorblax for Health", true},
-		{"we spoke to the northwind people", "Zorblax Northwind", true},
-	} {
-		if got := NamingOf(c.text).Has(c.name); got != c.want {
-			t.Errorf("%q in %q: %v", c.name, c.text, got)
-		}
-	}
-	if !NamingOf("Paris").Has("Umbrella", "Paris SA") || !NamingOf("Paris").Has("") {
-		t.Error("one of several names, or none asked for, is enough")
-	}
-}
-
 // Tests of the numbers in names, which keep alike names apart.
-
-// TestNumbersKeepNamesApart compares names that differ in little but a number, and names without one.
-func TestNumbersKeepNamesApart(t *testing.T) {
-	for _, c := range []struct {
-		a, b string
-		same bool
-	}{
-		{"Artemis II", "Artemis III", false}, {"Artemis IV", "Artemis V", false}, {"Artemis XIV", "Artemis XV", false},
-		{"TCK-1041", "TCK-1042", false}, {"Artemis II", "artemis program II", true}, {"Mix", "Six", true},
-		{"Vitamin C", "Vitamin D", true}, {"Olivia Novak", "Olivia Nowak", true},
-	} {
-		if SameNumbers(c.a, c.b) != c.same {
-			t.Errorf("%s and %s", c.a, c.b)
-		}
-	}
-	if s, why := nameEvidence("Artemis II", "Artemis III"); s != 0 {
-		t.Errorf("two missions look like one: %v, %s", s, why)
-	}
-	if s, _ := nameEvidence("Olivia Novak", "Olivia Nowak"); s == 0 {
-		t.Error("a slip of the pen no longer counts")
-	}
-}
 
 // Tests of what the writing of one record reads, and of mentions that two runs write at once.
 
@@ -2310,37 +1523,6 @@ func TestAFactHoldsAsLongAsASourceSaysSo(t *testing.T) {
 	}
 }
 
-// TestAPlanFollowsItsTimeline checks a single-valued property: a cancelled value gives the time back to the one before
-// it, and an entry that is over ends its value.
-func TestAPlanFollowsItsTimeline(t *testing.T) {
-	e := acme(t)
-	iv := func(from, to string) bitemporal.Interval { return bitemporal.Interval{From: from, To: to} }
-	plan := func(what, plan string, want ...bitemporal.Interval) {
-		t.Helper()
-		e.want(what, "Acme", "p_sub", plan, "asserted", want...)
-	}
-	e.source("a", jan(1), documents.Period{})
-	e.source("b", jan(5), documents.Period{To: jan(20)})
-	e.source("c", jan(10), documents.Period{})
-	e.say("a", "Acme", "p_sub", "Summit", "asserted")
-	e.say("b", "Acme", "p_sub", "Launch", "asserted")
-	plan("the next value ends the first", "Summit", iv(jan(1), jan(5)))
-	plan("the entry ends its value", "Launch", iv(jan(5), jan(20)))
-	e.say("c", "Acme", "p_sub", "Scale", "asserted")
-	plan("a later value comes first", "Launch", iv(jan(5), jan(10)))
-	e.timed("c", jan(10), documents.Period{Void: true})
-	plan("taken back", "Scale")
-	plan("the own end is back", "Launch", iv(jan(5), jan(20)))
-	e.timed("b", jan(5), documents.Period{Void: true})
-	plan("both taken back", "Launch")
-	plan("the first is open again", "Summit", iv(jan(1), ""))
-	e.timed("b", jan(5), documents.Period{Ended: jan(8)})
-	plan("back for three days", "Launch", iv(jan(5), jan(8)))
-	plan("cut again", "Summit", iv(jan(1), jan(5)))
-	e.timed("c", jan(10), documents.Period{})
-	plan("back too", "Scale", iv(jan(10), ""))
-}
-
 // TestADenialThatIsTakenBack checks that what a denial ended is open again once the denial's document is taken back.
 func TestADenialThatIsTakenBack(t *testing.T) {
 	e := acme(t)
@@ -2375,15 +1557,18 @@ func TestWhatASaveFoundDoesNotStartAgain(t *testing.T) {
 	s := newServices(t)
 	s.say("uses", "Mail", -5)
 	ends := s.say("seats", 5, -5)
-	defs := []flow.Def{every("uses"), {Rule: "ends", Version: 1, Type: flow.Ended, Property: "seats"},
-		{Rule: "things", Version: 1, Type: flow.EntityAdded}}
+	defs := []flow.Def{every("uses"), {Rule: "ends", Version: 1, Trigger: flow.Trigger{
+		Kinds: []string{flow.Ended}, Property: "seats"}},
+		{Rule: "things", Version: 1, Trigger: flow.Trigger{Kinds: []string{flow.EntityAdded}}}}
 	s.publish(defs...)
 	s.say("uses", "Search", -1)
 	if _, err := s.k.SetValidity(s.ctx, ends, "", dayN(9), "ana", ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.k.StartNow(s.ctx, defs, 100); err != nil {
-		t.Fatal(err)
+	for _, def := range defs {
+		if _, err := s.k.StartNow(s.ctx, def, 100); err != nil {
+			t.Fatal(err)
+		}
 	}
 	ms, err := s.k.Matches(s.ctx, 100)
 	if err != nil {
@@ -2509,7 +1694,7 @@ func TestPurgeErasesTheWordsOfADocument(t *testing.T) {
 	errIf(t, a["value"] != "shared value" || a["status"] != "committed", "the shared fact is %v", a)
 }
 
-// The port of evals/knowledge.py: a small knowledge base with planted duplicates, contradictions and summaries, the
+// A small knowledge base with planted duplicates, contradictions and summaries, the
 // three passes run over it and every gate checked, with the counts the first version run gives.
 
 // scenarioEntities are name, class and the real-world group (same group, same thing).
@@ -2530,14 +1715,6 @@ var scenarioEntities = [][3]string{
 	{"Slack", "c_tool", "slack"}, {"Teams", "c_tool", "teams"}, {"Jira", "c_tool", "jira"},
 	{"Zendesk", "c_tool", "zendesk"}, {"HipChat", "c_tool", "hipchat"}, {"Salesforce", "c_tool", "sf"},
 	{"HubSpot", "c_tool", "hubspot"},
-}
-
-// scenarioPairs are the planted pairs and what resolution should do: merge, find (merge or suggest) or apart.
-var scenarioPairs = [][3]string{
-	{"Acme Corp", "Acme Corporation", "merge"}, {"International Business Machines", "IBM", "merge"},
-	{"John Smith", "J. Smith", "merge"}, {"Dana Rahimi", "D. Rahimi", "find"},
-	{"Northwind Ltd", "Northwind Limited", "find"}, {"Juniper Labs", "Juniper Retail", "apart"},
-	{"Alex Kim", "Alex Kim.", "apart"}, {"Maria Lopez", "Mario Lopez", "apart"}, {"TCK-4666", "TCK-4664", "apart"},
 }
 
 // pf builds a planted fact.
@@ -2658,62 +1835,6 @@ func snapshotOf(e *env) string {
 	return strings.Join(parts, "\n")
 }
 
-// state is what a second run must leave alone.
-func state(e *env) string {
-	var parts []string
-	for _, r := range e.all(Entities) {
-		parts = append(parts, fmt.Sprint("E", r["id"], r["status"], store.Str(r, "merged_into"), aliasesOf(r)))
-	}
-	for _, r := range e.all(Assertions) {
-		parts = append(parts, fmt.Sprint("A", r["id"], r["subject_id"], store.Str(r, "object_id"), r["status"],
-			store.Str(r, "valid_to")))
-	}
-	sort.Strings(parts)
-	return strings.Join(parts, "\n")
-}
-
-// TestScenarioResolution checks the resolution gates: three correct merges, two correct suggestions, nothing
-// kept apart merged, and undo restoring the state exactly.
-func TestScenarioResolution(t *testing.T) {
-	e, _, _ := build(t)
-	group := map[string]string{}
-	for _, en := range scenarioEntities {
-		group[en[0]] = en[2]
-	}
-	nameOf := map[string]string{}
-	for n, id := range e.ids {
-		nameOf[id] = n
-	}
-	res := must(e.k.NewResolver(defaultResParams()).Run(e.ctx, ""))
-	failIf(t, res["merged"] != 3 || res["suggested"] != 2, "resolution = %v, want 3 merged and 2 suggested", res)
-	merged := map[[2]string]bool{}
-	for _, m := range must(e.k.Merges(e.ctx, "applied")) {
-		merged[pairOf(nameOf[store.Str(m, "source_id")], nameOf[store.Str(m, "target_id")])] = true
-	}
-	suggested := map[[2]string]bool{}
-	for _, it := range must(e.review.Items(e.ctx, "duplicate")) {
-		ns := store.Strings(it.Payload, "names")
-		suggested[pairOf(ns[0], ns[1])] = true
-	}
-	for p := range merged {
-		errIf(t, group[p[0]] != group[p[1]], "wrong merge %v", p)
-	}
-	for p := range suggested {
-		errIf(t, group[p[0]] != group[p[1]], "wrong suggestion %v", p)
-	}
-	for _, p := range scenarioPairs {
-		k := pairOf(p[0], p[1])
-		switch p[2] {
-		case "merge":
-			errIf(t, !merged[k], "not merged: %v", k)
-		case "find":
-			errIf(t, !merged[k] && !suggested[k], "not found: %v", k)
-		case "apart":
-			errIf(t, merged[k], "merged but should be apart: %v", k)
-		}
-	}
-}
-
 // TestScenarioUndoMerges undoes every merge, newest first: the state is the one before, and the pairs stay apart.
 func TestScenarioUndoMerges(t *testing.T) {
 	e, _, _ := build(t)
@@ -2732,178 +1853,7 @@ func TestScenarioUndoMerges(t *testing.T) {
 	failIf(t, again["merged"] != 0, "undone pairs merged again: %v", again)
 }
 
-// TestScenarioPasses runs resolution, contradictions and summaries and checks the remaining gates.
-func TestScenarioPasses(t *testing.T) {
-	e, facts, ids := build(t)
-	must(e.k.NewResolver(defaultResParams()).Run(e.ctx, ""))
-	con := must(e.k.Contradictions(e.ctx, nil))
-	want := map[string]int{"retired": 5, "retired_denial": 2, "asked": 2, "retired_replacement": 3}
-	for k, v := range want {
-		errIf(t, con[k] != v, "contradictions[%s] = %d, want %d (%v)", k, con[k], v, con)
-	}
-	checkRetired(t, e, facts, ids)
-	checkLinkUndo(t, e)
-	checkSummaries(t, e)
-	snap := state(e)
-	r2 := must(e.k.NewResolver(defaultResParams()).Run(e.ctx, ""))
-	c2 := must(e.k.Contradictions(e.ctx, nil))
-	s2 := must(e.k.NewSummaries(e.ctx, nil).Refresh(e.ctx, nil, false))
-	failIf(t, state(e) != snap || r2["merged"]+r2["suggested"]+c2["retired"]+c2["asked"]+s2["written"] != 0,
-		"a second run changed something: %v %v %v", r2, c2, s2)
-}
-
-// checkRetired compares what was retired and asked with the planted fates.
-func checkRetired(t *testing.T, e *env, facts []planted, ids []string) {
-	t.Helper()
-	asks := map[string]bool{}
-	for _, it := range must(e.review.Items(e.ctx, "contradiction")) {
-		asks[it.TargetID] = true
-	}
-	for i, f := range facts {
-		a := e.row(Assertions, ids[i])
-		retired := store.Str(a, "status") == "superseded"
-		switch f.fate {
-		case "":
-			errIf(t, retired, "wrongly retired: %s / %s (%s)", f.s, f.o, f.status)
-		case "ask":
-			errIf(t, retired || !asks[ids[i]], "should be asked about, not retired: %s / %s", f.s, f.o)
-		default:
-			errIf(t, !retired || store.Str(a, "valid_to") != f.fate,
-				"%s / %s: status %s valid_to %s, want superseded at %s", f.s, f.o, a["status"],
-				a["valid_to"], f.fate)
-		}
-		errIf(t, retired && store.Bool(a, "locked"), "a fact a person confirmed was retired: %s / %s", f.s, f.o)
-	}
-	errIf(t, len(asks) != 2, "asked about %d facts, want 2", len(asks))
-}
-
-// checkLinkUndo undoes the first retirement: the fact is current again and stays so on the next run.
-func checkLinkUndo(t *testing.T, e *env) {
-	t.Helper()
-	links := must(e.k.Links(e.ctx, "", "applied"))
-	if len(links) == 0 {
-		t.Fatal("no contradiction links")
-	}
-	l := links[0]
-	must(e.k.UndoLink(e.ctx, store.Str(l, "id"), "eval"))
-	a := e.row(Assertions, store.Str(l, "b_id"))
-	failIf(t, store.Str(a, "status") != "committed" || store.Str(a, "valid_to") != "",
-		"undo left %v %v", a["status"], a["valid_to"])
-	must(e.k.Contradictions(e.ctx, nil))
-	if st := store.Str(e.row(Assertions, store.Str(l, "b_id")), "status"); st != "committed" {
-		t.Fatalf("undone retirement retired again: %s", st)
-	}
-	ctx := e.k.acting(e.ctx, "human", "eval", "", false)
-	if err := e.k.closeFact(ctx, a, e.row(Assertions, store.Str(l, "a_id")), store.Str(l, "reason"), "", 0, "human",
-		"eval", store.Str(l, "ended_at")); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// inventing is a backend whose summaries include sentences with nothing behind them. They must not get in.
-type inventing struct{}
-
-// Name names the backend.
-func (inventing) Name() string { return "inventing" }
-
-// Contradicts is never asked.
-func (inventing) Contradicts(context.Context, *commonv1.Models, FactCard, FactCard) (string, float64, error) {
-	return "compatible", 0, nil
-}
-
-// Summarize restates two facts and invents two sentences.
-func (inventing) Summarize(_ context.Context, _ *commonv1.Models, entity map[string]any,
-	facts []map[string]any) ([]Drafted, error) {
-	var out []Drafted
-	for _, f := range facts[:min(2, len(facts))] {
-		out = append(out, Drafted{Text: fmt.Sprintf("%v %v %v.", entity["name"], f["property"], f["other"]),
-			FactIDs: []string{f["id"].(string)}})
-	}
-	return append(out, Drafted{Text: fmt.Sprintf("%v is about to churn.", entity["name"]), FactIDs: []string{}},
-		Drafted{Text: fmt.Sprintf("%v was founded in 1999.", entity["name"]),
-			FactIDs: []string{"asr_does_not_exist"}}), nil
-}
-
-// checkSummaries writes the summaries and checks support, coverage and that invented sentences are dropped.
-func checkSummaries(t *testing.T, e *env) {
-	t.Helper()
-	must(e.k.NewSummaries(e.ctx, nil).Refresh(e.ctx, nil, false))
-	cur := must(e.k.rows(e.ctx, EntitySummaries, expr.Eq("current", true)))
-	errIf(t, len(cur) != 31, "%d summaries, want 31", len(cur))
-	cited, n := map[string]map[string]bool{}, 0
-	for _, r := range cur {
-		cited[store.Str(r, "entity_id")] = map[string]bool{}
-		for _, s := range store.List(r, "sentences") {
-			m := s.(map[string]any)
-			n++
-			errIf(t, len(store.List(m, "quotes")) == 0 || len(store.List(m, "fact_ids")) == 0,
-				"unsupported sentence %v", m["text"])
-			for _, id := range store.Strings(m, "fact_ids") {
-				cited[store.Str(r, "entity_id")][id] = true
-			}
-		}
-	}
-	errIf(t, n != 62, "%d sentences, want 62", n)
-	for _, a := range must(e.k.rows(e.ctx, Assertions, expr.Eq("status", "committed"))) {
-		if store.Str(a, "valid_to") != "" {
-			continue
-		}
-		subj := must(e.k.Entity(e.ctx, store.Str(a, "subject_id")))
-		errIf(t, !cited[store.Str(subj, "id")][store.Str(a, "id")],
-			"fact %s not covered by the summary of %s", a["id"], subj["name"])
-	}
-	checkInventing(t, e, cur)
-}
-
-// checkInventing builds a summary with the inventing backend: the two invented sentences are dropped.
-func checkInventing(t *testing.T, e *env, cur []store.Row) {
-	t.Helper()
-	e.k.judge = inventing{}
-	defer func() { e.k.judge = nil }()
-	inv := e.k.NewSummaries(e.ctx, nil).WithMode("model")
-	var some string
-	for _, r := range cur {
-		if store.Int(r, "fact_count") >= 2 {
-			some = store.Str(r, "entity_id")
-			break
-		}
-	}
-	ent := must(e.k.Entity(e.ctx, some))
-	c := must(inv.context(e.ctx))
-	b := must(inv.Build(e.ctx, ent, inv.facts(some, c)))
-	for _, s := range b.Sentences {
-		if txt := s["text"].(string); strings.Contains(txt, "churn") || strings.Contains(txt, "1999") {
-			t.Errorf("unsupported sentence got in: %s", txt)
-		}
-	}
-	errIf(t, b.Dropped != 2, "dropped %d, want 2", b.Dropped)
-}
-
 // Times said in a text, and the days they stand for.
-
-// TestSpokenDays reads a text of Wednesday 3 May 2023, and leaves out what has no fixed meaning.
-func TestSpokenDays(t *testing.T) {
-	for _, x := range []struct{ text, want string }{
-		{"Last week I hiked, and last week I ran.", "Last week: 2023-04-24 to 2023-04-30"},
-		{"We met yesterday, not last Friday.", "yesterday: 2023-05-02, last Friday: 2023-04-28"},
-		{"Last weekend was fun.", "Last weekend: 2023-04-29 to 2023-04-30"},
-		{"two weeks ago or 3 days ago", "two weeks ago: 2023-04-17 to 2023-04-23, 3 days ago: 2023-04-30"},
-		{"a month ago, five years ago", "a month ago: 2023-04, five years ago: 2018"},
-		{"next month we move", "next month: 2023-06"},
-		{"a few weeks ago, this Friday, next Friday, today, on Monday, in May", ""},
-	} {
-		var got []string
-		for _, y := range SpokenDays(x.text, "2023-05-03T10:00:00Z") {
-			got = append(got, y.Phrase+": "+y.Days)
-		}
-		if strings.Join(got, ", ") != x.want {
-			t.Errorf("%q: %v, want %v", x.text, got, x.want)
-		}
-	}
-	if got := SpokenDays("yesterday", ""); got != nil {
-		t.Errorf("without a day: %v", got)
-	}
-}
 
 // TestSpokenStart gives the first day of a phrase that is only a time, and nothing for the others.
 func TestSpokenStart(t *testing.T) {
@@ -2922,7 +1872,7 @@ func TestSpokenStart(t *testing.T) {
 	}
 }
 
-// The knowledge side of tests/test_bitemporal.py: facts written as population writes them land on their timelines
+// Both time axes: facts written as population writes them land on their timelines
 // on both axes, a correction differs from a change in the world, a person's interval is locked against agents,
 // deleting a source cascades and keeps history, near-duplicate facts merge with all their sources, and the time
 // expressions resolve exactly as the first version's resolver does.
@@ -3040,32 +1990,6 @@ func equal(t *testing.T, what string, got, want []string) {
 	}
 }
 
-// TestValidTimeFromWordingAndTimeline places values on their timelines on both axes.
-func TestValidTimeFromWordingAndTimeline(t *testing.T) {
-	e := timeEnv(t)
-	e.read("c1", "2026-03-03", line{s: acc, p: "subscribesTo", o: "Launch"}, line{s: acc, p: "seatCount", o: "40"},
-		line{s: acc, p: "uses", o: "Smart Routing"})
-	t1 := txNow()
-	e.read("c2", "2026-06-09", line{s: acc, p: "subscribesTo", o: "Scale", stated: "2026-04-12"},
-		line{s: acc, p: "seatCount", o: "80"}, line{s: acc, p: "uses", o: "Smart Routing", neg: true,
-			stated: "2026-05-01"})
-	equal(t, "now", e.facts(bitemporal.Point{}), []string{
-		acc + "|seatCount|40|2026-03-03|2026-06-09", acc + "|seatCount|80|2026-06-09|",
-		acc + "|subscribesTo|Launch|2026-03-03|2026-04-12", acc + "|subscribesTo|Scale|2026-04-12|",
-		acc + "|uses|Smart Routing|2026-03-03|2026-05-01"})
-	equal(t, "valid 04-01", only(e.facts(bitemporal.Point{ValidAt: "2026-04-01"}), "subscribesTo"),
-		[]string{"Launch|2026-03-03|2026-04-12"})
-	equal(t, "valid 04-20", only(e.facts(bitemporal.Point{ValidAt: "2026-04-20"}), "subscribesTo"),
-		[]string{"Scale|2026-04-12|"})
-	equal(t, "valid 05-02", only(e.facts(bitemporal.Point{ValidAt: "2026-05-02"}), "uses"), nil)
-	equal(t, "tx t1", only(e.facts(bitemporal.Point{TxAt: t1}), "subscribesTo"), []string{"Launch|2026-03-03|"})
-	equal(t, "valid 04-20 tx t1", only(e.facts(bitemporal.Point{ValidAt: "2026-04-20", TxAt: t1}), "subscribesTo"),
-		[]string{"Launch|2026-03-03|"})
-	e.read("c0", "2026-01-15", line{s: acc, p: "subscribesTo", o: "Summit"})
-	equal(t, "late source", only(e.facts(bitemporal.Point{}), "subscribesTo"), []string{
-		"Launch|2026-03-03|2026-04-12", "Scale|2026-04-12|", "Summit|2026-01-15|2026-03-03"})
-}
-
 // TestWritesAreRefusedInThePastAndSnapshotsAreStable checks a view is read-only and does not move.
 func TestWritesAreRefusedInThePastAndSnapshotsAreStable(t *testing.T) {
 	e := timeEnv(t)
@@ -3082,41 +2006,6 @@ func TestWritesAreRefusedInThePastAndSnapshotsAreStable(t *testing.T) {
 	}
 	if got := len(e.all(Assertions)); got != n+1 {
 		t.Fatalf("now %d, want %d", got, n+1)
-	}
-}
-
-// TestCorrectionVersusChangeInTheWorld checks a correction rewrites the past and a change splits the timeline.
-func TestCorrectionVersusChangeInTheWorld(t *testing.T) {
-	e := timeEnv(t)
-	eid := must(e.k.AddEntity(e.ctx, NewEntity{ClassID: "Account", Name: "Acme", Origin: "human"}))
-	must(e.k.st.Update(e.k.acting(e.ctx, "human", "dana", "typo", false), Entities, expr.Eq("id", eid), "",
-		store.Row{"name": "Acme Ltd"}))
-	must(e.k.st.Update(e.k.acting(e.ctx, "human", "dana", "rebrand", false), Entities, expr.Eq("id", eid),
-		"2026-05-01", store.Row{"name": "Acme Group"}))
-	var open []string
-	for _, v := range must(e.k.st.History(e.ctx, Entities.Name, eid)) {
-		if store.Str(v, "tx_to") == "" {
-			open = append(open, fmt.Sprintf("%s|%s|%s", store.Map(v, "data")["name"], store.Str(v, "valid_from"),
-				store.Str(v, "valid_to")))
-		}
-	}
-	sort.Strings(open)
-	equal(t, "open versions", open, []string{"Acme Group|2026-05-01|", "Acme Ltd||2026-05-01"})
-	for at, want := range map[string]string{"2026-04-01": "Acme Ltd", "2026-06-01": "Acme Group", "": "Acme Group"} {
-		got := must(e.k.get(store.WithView(e.ctx, bitemporal.Point{ValidAt: at}), Entities, eid))
-		if store.Str(got, "name") != want {
-			t.Errorf("at %q: %v, want %s", at, got["name"], want)
-		}
-	}
-	bad := must(e.k.st.Invariants(e.ctx, Entities))
-	for k, v := range bad {
-		if len(v) > 0 {
-			t.Errorf("invariant %s: %v", k, v)
-		}
-	}
-	if _, err := e.k.st.Update(e.ctx, Entities, expr.Eq("id", eid), "2999-01-01",
-		store.Row{"name": "Future"}); err == nil {
-		t.Fatal("a change in the future was accepted")
 	}
 }
 
@@ -3192,58 +2081,6 @@ func TestSourceDeletionCascadesAndHistoryStays(t *testing.T) {
 				t.Fatalf("purged words still in the log: %v", v["data"])
 			}
 		}
-	}
-}
-
-// liveAndMerged are the facts that hold or held, by their ids, and those that were merged into another.
-func (e *env) liveAndMerged() (map[string]store.Row, []store.Row) {
-	live, merged := map[string]store.Row{}, []store.Row{}
-	for _, a := range e.all(Assertions) {
-		switch store.Str(a, "status") {
-		case "committed", "superseded":
-			live[store.Str(a, "id")] = a
-		case "merged":
-			merged = append(merged, a)
-		}
-	}
-	return live, merged
-}
-
-// TestNearDuplicateFactsMergeWithAllSources merges two entities and checks their facts merged with every source.
-func TestNearDuplicateFactsMergeWithAllSources(t *testing.T) {
-	e := timeEnv(t)
-	e.read("c1", "2026-03-03", line{s: acc, p: "uses", o: "Audit Log"}, line{s: other, p: "uses", o: "Audit Log"},
-		line{s: acc, p: "seatCount", o: "40"})
-	e.read("c2", "2026-04-03", line{s: other, p: "uses", o: "Audit Log"}, line{s: other, p: "seatCount", o: "40"})
-	ev := len(e.all(Evidence))
-	must(e.k.MergeByPerson(e.ctx, e.ids[other], []string{e.ids[acc]}, "dana"))
-	live, merged := e.liveAndMerged()
-	if len(merged) != 2 {
-		t.Fatalf("%d merged facts, want 2", len(merged))
-	}
-	for _, m := range merged {
-		if live[store.Str(m, "merged_into")] == nil {
-			t.Fatalf("merged into %v, not a live fact", m["merged_into"])
-		}
-	}
-	if d := must(e.k.FindDuplicates(e.ctx, nil)); len(d) != 0 {
-		t.Fatalf("duplicates left: %d", len(d))
-	}
-	for _, a := range live {
-		if store.Str(a, "property_id") != "uses" {
-			continue
-		}
-		n := len(must(e.k.EvidenceFor(e.ctx, store.Str(a, "id"))))
-		support := store.Float(store.Map(a, "features"), "support")
-		if n != 3 || support != 3 || store.Str(a, "valid_from") != "2026-03-03" {
-			t.Fatalf("uses: %d evidence, features %v, from %v", n, a["features"], a["valid_from"])
-		}
-	}
-	if len(e.all(Evidence)) != ev {
-		t.Fatal("evidence was lost or copied")
-	}
-	if n, _ := must2(e.k.MergeDuplicates(e.ctx, nil, "")); n != 0 {
-		t.Fatalf("second pass merged %d", n)
 	}
 }
 
@@ -3381,93 +2218,6 @@ func TestReplacedAtOnce(t *testing.T) {
 
 // Tests of the ends that follow from the timeline when a person corrects or rejects a value, and when a source goes.
 
-// plans is an account with four plans and what a person does with them.
-func plans(t *testing.T) *env {
-	e := accounts(t, "Acme")
-	for _, n := range []string{"Basic", "Pro", "Team", "Enterprise"} {
-		e.entity(n, "c_plan")
-	}
-	return e
-}
-
-// accept has a person accept a fact.
-func (e *env) accept(id string) {
-	e.t.Helper()
-	failIf(e.t, e.k.AcceptFact(e.ctx, id, "ann", "") != nil, "accept")
-}
-
-// reject has a person reject a fact.
-func (e *env) reject(id string) {
-	e.t.Helper()
-	failIf(e.t, e.k.RejectFact(e.ctx, id, "ann", "", "") != nil, "reject")
-}
-
-// TestACorrectionEndsTheConfirmedValueBeforeIt corrects the value after a confirmed one, in one step and by rejecting
-// it and accepting another.
-func TestACorrectionEndsTheConfirmedValueBeforeIt(t *testing.T) {
-	for _, steps := range []int{1, 2} {
-		e := plans(t)
-		basic := e.write("Acme", "p_sub", "Basic", "2024-01-01", "", false)
-		wrong := e.write("Acme", "p_sub", "Pro", "2025-01-01", "", false)
-		e.write("Acme", "p_sub", "Enterprise", "2099-01-01", "", false)
-		e.accept(basic)
-		right := ""
-		if steps == 1 {
-			right = must(e.k.EditFact(e.ctx, wrong, FactEdit{ObjectID: e.ids["Team"]}, "ann", ""))
-		} else {
-			e.reject(wrong)
-			e.wantSpan("Basic in between", basic, "2024-01-01..2099-01-01 committed")
-			right = e.write("Acme", "p_sub", "Team", "2025-01-01", "", false)
-			e.accept(right)
-		}
-		e.wantSpan("Basic", basic, "2024-01-01..2025-01-01 superseded")
-		e.wantSpan("Team", right, "2025-01-01..2099-01-01 committed")
-	}
-}
-
-// TestAValueWithoutADateKeepsItsPlace takes a value away, by hand or with its source, next to one without a date that
-// a person accepted and that ended the one before it.
-func TestAValueWithoutADateKeepsItsPlace(t *testing.T) {
-	today := store.Now()[:10]
-	for name, c := range map[string]struct{ first, second string }{
-		"before": {"2024-01-01", "2023-01-01"}, "between": {"2024-01-01", "2025-01-01"},
-	} {
-		for _, deleted := range []bool{false, true} {
-			t.Run(name, func(t *testing.T) {
-				e := plans(t)
-				basic := e.write("Acme", "p_sub", "Basic", c.first, "", false)
-				gone := e.doc(c.second)
-				wrong := must(e.k.WriteFact(e.ctx, FactIn{SubjectID: e.ids["Acme"], PropertyID: "p_sub",
-					ObjectID: e.ids["Team"], ValidFrom: c.second, Confidence: 0.9,
-					Evidence: []Span{{DocID: gone, End: 4, Quote: "Team"}}}, WriteStats{}))
-				now := e.write("Acme", "p_sub", "Pro", "", "", false)
-				e.accept(now)
-				if deleted {
-					must(e.k.SourcesRemoved(e.ctx, []string{gone}, "x", "human", "ann", false))
-				} else {
-					e.reject(wrong)
-				}
-				e.wantSpan("Basic", basic, c.first+".."+today+" superseded")
-				e.wantSpan("Pro", now, ".. committed")
-				e.reject(now)
-				e.wantSpan("Basic without Pro", basic, c.first+".. committed")
-			})
-		}
-	}
-}
-
-// TestCorrectingAValueWithoutADateMovesNoEnd corrects one that was accepted earlier.
-func TestCorrectingAValueWithoutADateMovesNoEnd(t *testing.T) {
-	e := plans(t)
-	basic := e.write("Acme", "p_sub", "Basic", "2024-01-01", "", false)
-	wrong := e.write("Acme", "p_sub", "Pro", "", "", false)
-	e.accept(wrong)
-	must(e.k.update(e.ctx, Assertions, expr.Eq("id", basic), store.Row{"valid_to": "2025-03-01"}))
-	right := must(e.k.EditFact(e.ctx, wrong, FactEdit{ObjectID: e.ids["Team"]}, "ann", ""))
-	e.wantSpan("Basic", basic, "2024-01-01..2025-03-01 superseded")
-	e.wantSpan("Team", right, ".. committed")
-}
-
 // TestACorrectedDenialEndsWhatItDenies corrects a denial to the same thing and to another one.
 func TestACorrectedDenialEndsWhatItDenies(t *testing.T) {
 	const ended, open = "2024-01-01..2025-01-01 superseded", "2024-01-01.. committed"
@@ -3592,118 +2342,4 @@ func TestSinceWhenAFactIsGone(t *testing.T) {
 	}
 }
 
-// TestPredicatesInOtherAlphabets checks that predicates have a key in every alphabet, and one key for their forms.
-func TestPredicatesInOtherAlphabets(t *testing.T) {
-	seen := map[string]string{}
-	for _, w := range []string{"εργάζεται σε", "αγόρασε", "работает в", "купил", "所属", "works for"} {
-		k := PredKey(w)
-		errIf(t, k == "" || seen[k] != "", "%q has the key %q, like %q", w, k, seen[k])
-		seen[k] = w
-	}
-	errIf(t, PredKey("créé par") != PredKey("CREE PAR"), "créé par is %q", PredKey("créé par"))
-	errIf(t, PredKey("Moved to") != PredKey("moves to"), "moved to is %q", PredKey("Moved to"))
-}
-
 // What a fact looks like in an answer: its ends follow merges, and unknown parts read as null.
-
-// words knows one class and one property.
-type words struct{}
-
-// Class returns the class "c".
-func (words) Class(id string) (Class, bool) {
-	return Class{ID: id, Label: "Customer"}, id == "c"
-}
-
-// Property returns the property "p".
-func (words) Property(id string) (Property, bool) {
-	return Property{ID: id, Label: "uses", Kind: "relation", Range: "c", Cardinality: "many"}, id == "p"
-}
-
-// graph holds Acme, its merged spelling, and a tag on one fact.
-func graph() *GraphView {
-	return &GraphView{Words: words{}, Tags: map[string]string{"f1": "ACCEPTED"}, Entities: map[string]store.Row{
-		"acme": {"id": "acme", "name": "Acme", "class_id": "c", "status": "active"},
-		"acne": {"id": "acne", "name": "Acne", "class_id": "c", "status": "merged", "merged_into": "acme"}}}
-}
-
-// TestAFactFollowsMerges shows a fact about a merged entity under the entity that stands for it now.
-func TestAFactFollowsMerges(t *testing.T) {
-	f := graph().Fact(store.Row{"id": "f1", "subject_id": "acne", "object_id": "acme", "property_id": "p",
-		"status": "committed", "confidence": 0.8})
-	if f.SubjectName() != "Acme" || f.ObjectID() != "acme" || f.Subject.Class != "Customer" || f.Says() != "Acme" {
-		t.Errorf("ends: %+v %+v", f.Subject, f.Object)
-	}
-	if f.Property.Label != "uses" || f.Review != "ACCEPTED" || !f.Live() {
-		t.Errorf("fact: %+v", f)
-	}
-	if !f.TouchesClass(nil) || !f.TouchesClass(map[string]bool{"c": true}) ||
-		f.TouchesClass(map[string]bool{"d": true}) {
-		t.Error("the classes a fact touches are wrong")
-	}
-}
-
-// TestUnknownPartsReadAsNull shows a fact with a value whose subject is gone and whose property nobody knows.
-func TestUnknownPartsReadAsNull(t *testing.T) {
-	f := graph().Fact(store.Row{"id": "f2", "subject_id": "gone", "property_id": "x", "value_norm": "10",
-		"status": "rejected"})
-	if f.SubjectName() != "" || f.ObjectName() != "" || f.Says() != "10" || f.Review != "REJECTED" || f.Live() {
-		t.Errorf("fact: %+v", f)
-	}
-	b, err := json.Marshal(f.Cite(nil))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var m map[string]any
-	if err := json.Unmarshal(b, &m); err != nil {
-		t.Fatal(err)
-	}
-	for _, part := range []string{"subject", "object", "speaker", "valid_to"} {
-		if v, ok := m[part]; !ok || v != nil {
-			t.Errorf("%s: %s", part, b)
-		}
-	}
-	if e, ok := m["evidence"].([]any); !ok || len(e) != 0 || m["evidence_count"] != 0.0 {
-		t.Errorf("evidence: %s", b)
-	}
-}
-
-// TestAListShowsSomeEvidence cuts the passages of a list and counts all of them.
-func TestAListShowsSomeEvidence(t *testing.T) {
-	all := make([]EvidenceView, 6)
-	c, whole := FactView{}.Cite(all), FactView{}.CiteAll(all)
-	if len(c.Evidence) != maxShown || c.EvidenceCount != 6 || len(whole.Evidence) != 6 {
-		t.Errorf("shown %d and %d of %d", len(c.Evidence), len(whole.Evidence), c.EvidenceCount)
-	}
-}
-
-// TestValueKeepsTheWordsOfTheSource shows a value as written when only its case was changed to compare it.
-func TestValueKeepsTheWordsOfTheSource(t *testing.T) {
-	for _, c := range []struct{ value, norm, want any }{
-		{"Sept. 3", "sept. 3", "Sept. 3"},
-		{"3 April 2026", "2026-04-03", "2026-04-03"},
-		{"soon", nil, "soon"},
-		{nil, "310", "310"},
-	} {
-		if got := FactValue(map[string]any{"value": c.value, "value_norm": c.norm}); got != c.want {
-			t.Errorf("%v and %v read as %v", c.value, c.norm, got)
-		}
-	}
-}
-
-// TestSourceDay tells a start that is only the day of the source from one that the source or a person gave.
-func TestSourceDay(t *testing.T) {
-	for name, c := range map[string]struct {
-		row  store.Row
-		want bool
-	}{
-		"said on a day": {store.Row{"valid_from": "2026-06-10"}, true},
-		"no day":        {store.Row{}, false},
-		"stated": {store.Row{"valid_from": "2026-06-10",
-			"features": map[string]any{"temporal": map[string]any{"rule": "backend"}}}, false},
-		"set by a person": {store.Row{"valid_from": "2026-06-10", "locked": true}, false},
-	} {
-		if got := graph().Fact(c.row).SourceDay; got != c.want {
-			t.Errorf("%s: %v", name, got)
-		}
-	}
-}

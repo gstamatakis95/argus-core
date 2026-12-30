@@ -99,6 +99,12 @@ person(async ({ page, open, here, button, link, field, dialog, press, says, lead
   await kind.selectOption("")
   await says("Moved")
   await check("it stands at the top now", async () => !(await cls("partner")).parent)
+  await press("Fixed list", inspector)
+  await says("A fixed list now")
+  await check("agents add no more partners", async () => (await cls("partner")).fixed === true)
+  await press("Agents add them", inspector)
+  await says("Agents add what they find again")
+  await check("they do again", async () => !(await cls("partner")).fixed)
   await inspector.getByLabel("Person").selectOption({ label: "Lena Fischer" })
   await says("Lena Fischer now owns this")
   await inspector.getByLabel("Person").selectOption({ label: "No owner" })
@@ -111,6 +117,16 @@ person(async ({ page, open, here, button, link, field, dialog, press, says, lead
   await inspector.locator(".st-btn").first().click()
   await page.getByRole("menuitem", { name: /^Accepted/ }).click()
   await says("Marked accepted")
+
+  // ---- a kind of a class whose list is fixed ----
+  const account = (await cls("account")).id
+  await rpc("OntologyService/EditOntology", { ops: [{ op: "set_fixed", target: account, value: true }, { op: "set_parent", target: partner, parent: account }] })
+  await open("overview")
+  await open(`ontology/${partner}`)
+  const why = inspector.locator("dd", { hasText: "A fixed list, because" })
+  await why.waitFor()
+  await leads("the list it follows", why.locator("a"), new RegExp(account))
+  await rpc("OntologyService/EditOntology", { ops: [{ op: "set_parent", target: partner, parent: null }, { op: "set_fixed", target: account, value: false }] })
 
   // ---- watching a class, with every choice ----
   const watch = page.locator(".watch-pop")
@@ -217,10 +233,15 @@ person(async ({ page, open, here, button, link, field, dialog, press, says, lead
   await leads("the latest version", link("Go to the latest version"), /ontology\/cls_[^?]*$/)
   await field("Version").selectOption("")
   await check("the latest version is back", () => button("Add class").isVisible())
-  for (const [what, ext] of [["LinkML", /\.ya?ml$/], ["JSON Schema", /\.json$/], ["JSON", /\.json$/], ["SHACL", /\.ttl$/]]) {
+  for (const [what, ext] of [["LinkML", /\.ya?ml$/], ["JSON Schema", /\.json$/], ["JSON", /\.json$/], ["SHACL shapes", /\.ttl$/]]) {
     await press("Export")
-    const file = await saved(page.locator(".menu button", { hasText: what }).last())
+    const file = await saved(page.locator(".menu").getByRole("button", { name: what, exact: true }))
     await check(`${what} is saved as a file and has the new class`, ext.test(file.name) && /partner/i.test(file.text), file.name)
+  }
+  for (const [what, name] of [["Turtle", "instances.ttl"], ["JSON-LD", "instances.jsonld"]]) {
+    await press("Export")
+    const file = await saved(page.locator(".menu").getByRole("button", { name: `Entities and facts (${what})` }))
+    await check(`entities and facts are saved as ${what}`, file.name === name && /Ironclad Retail/.test(file.text), file.name)
   }
 
   // ---- the glossary ----

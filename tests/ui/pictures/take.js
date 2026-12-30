@@ -18,6 +18,8 @@ const ROOT = path.join(__dirname, "../../..")
 const IMG = path.join(ROOT, "docs/img")
 // Pictures by the suite and the screenshot they come from. `wide` is their width, 1800 when it says nothing.
 const SUITES = {
+  "models/ask": { from: "all-models/01-ask" },
+  "models/everybody": { from: "all-models/06-everybody" },
   "active/03-queue": { from: "learning/03-queue" },
   "active/04-suggestions": { from: "suggestions/01-waiting" },
   "automations/form": { from: "automations/trial", wide: 1600 },
@@ -30,7 +32,6 @@ const SUITES = {
   "taxonomies/02-subject": { from: "all-taxonomies/02-subject" },
   "taxonomies/03-preview": { from: "all-taxonomies/03-preview" },
   "workbench/connect-agent": { from: "connect/01-choose" },
-  "workbench/discovery-method": { from: "methods/03-picker" },
   "workbench/graph-folded": { from: "graph/graph-folded-panel" },
   "workbench/merge": { from: "merge/02-compare" },
 }
@@ -127,14 +128,6 @@ const SCENES = {
     await open("entities/" + await thing(call, "Artemis III"))
     await page.locator(".quote").first().click()
     await calm()
-  },
-  "workbench/take-over": async ({ page, open }) => {
-    await page.setViewportSize({ width: 1440, height: 2400 })
-    await open("standards")
-    await page.locator(".al-row", { hasText: "organization" }).locator(".cell").first().click()
-    await page.locator(".al-offer-tools input").fill("identif")
-    await page.locator(".al-offer > label input").first().check()
-    return framed(page, ".al-offers")
   },
   "workbench/whole-prompt": async ({ page, open, calm }) => {
     await page.setViewportSize({ width: 1300, height: 2600 })

@@ -62,7 +62,7 @@ curl -X DELETE "http://localhost:9200/argus-*"
 
 <h2 id="what-else-is-kept">What else is kept</h2>
 <picture><source media="(max-width: 1199px)" srcset="../diagrams/upgrade-touches-phone.svg">
-<img src="../diagrams/upgrade-touches.svg" alt="Postgres is upgraded in place. Search documents are built again when their form changed. argus.yaml is read first, and a setting that is gone is named. Files and vocabularies stay."></picture>
+<img src="../diagrams/upgrade-touches.svg" alt="Postgres is upgraded in place. Search documents are built again when their form changed. argus.yaml is read first, and a setting that is gone is named. Files stay."></picture>
 <p>When the form of the search documents changes, the new version writes its own beside the old ones, and the version before still finds its own. The old ones go with the version after that.</p>
 
 <h2 id="what-a-version-number-promises">What a version number promises</h2>

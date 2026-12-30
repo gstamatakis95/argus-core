@@ -21,7 +21,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf8"
 
 	"connectrpc.com/connect"
 
@@ -104,8 +103,13 @@ func (d StoredDocs) Document(ctx context.Context, id string) (*Document, error) 
 	if err != nil {
 		return nil, notRead(id, err)
 	}
-	return &Document{ID: id, Title: r.Title, SourceType: r.SourceType, Body: r.Body, Date: r.Date,
-		Period: r.Period, Revision: r.Revision, Stamp: r.Stamp, About: knowledge.AboutDocument(r)}, nil
+	return documentOf(r), nil
+}
+
+// documentOf is what extraction needs of a document.
+func documentOf(r *documents.Document) *Document {
+	return &Document{ID: r.ID, Title: r.Title, SourceType: r.SourceType, Body: r.Body, Date: r.Date,
+		Period: r.Period, Revision: r.Revision, Stamp: r.Stamp, About: knowledge.AboutDocument(r)}
 }
 
 // Chunks reads a document's passages with their segments, without those that have only fields of a record. For a store
@@ -119,28 +123,34 @@ func (d StoredDocs) Chunks(ctx context.Context, id string) ([]Chunk, error) {
 	if err != nil {
 		return nil, err
 	}
+	if !d.R.Store.Capabilities().Offsets {
+		for i := range ps {
+			ps[i].Start = max(documents.Find(doc.Body, ps[i].Text), 0)
+			ps[i].End = ps[i].Start + len([]rune(ps[i].Text))
+		}
+	}
+	return chunksOf(doc, ps), nil
+}
+
+// chunksOf are the passages of a document as extraction reads them, without those that have only fields of a record.
+func chunksOf(doc *documents.Document, ps []documents.Passage) []Chunk {
 	ps = slices.DeleteFunc(ps, onlyFields)
-	offsets := d.R.Store.Capabilities().Offsets
 	out := make([]Chunk, len(ps))
 	for i, p := range ps {
-		if !offsets {
-			p.Start = max(documents.Find(doc.Body, p.Text), 0)
-			p.End = p.Start + len([]rune(p.Text))
-		}
 		meta := map[string]any{}
 		maps.Copy(meta, doc.Meta)
 		meta["title"], meta["revision"] = doc.Title, int64(doc.Revision)
 		if doc.Date != "" {
 			meta["date"] = doc.Date
 		}
-		out[i] = Chunk{ID: p.ID, DocID: id, Idx: p.Idx, Start: p.Start, End: p.End, Text: p.Text,
+		out[i] = Chunk{ID: p.ID, DocID: doc.ID, Idx: p.Idx, Start: p.Start, End: p.End, Text: p.Text,
 			TableHeader: p.TableHeader, SourceType: doc.SourceType, DocMeta: meta}
 		for _, s := range p.Segments {
 			out[i].Segments = append(out[i].Segments, Segment{Start: s.Start, End: s.End, Kind: s.Kind,
 				Speaker: s.Speaker, Role: s.Role, Heading: s.Heading})
 		}
 	}
-	return out, nil
+	return out
 }
 
 // onlyFields tells whether a passage has nothing but fields of a record. They are not read as text: the mapping of the
@@ -355,10 +365,15 @@ func (m marks) Marked(ctx context.Context) (map[string]string, error) {
 	return out, nil
 }
 
-// wants tells whether facts are read from a new document without being asked. A record without prose has nothing to
-// read.
+// readable tells whether a document has a text to read facts from. A record without prose has none.
+func readable(d documents.Document) bool {
+	about, ok := record.Of(d.Meta)
+	return !ok || len(about.Prose) > 0
+}
+
+// wants tells whether facts are read from a new document without being asked.
 func wants(ctx context.Context, d documents.Document) bool {
-	if about, ok := record.Of(d.Meta); ok && len(about.Prose) == 0 {
+	if !readable(d) {
 		return false
 	}
 	switch kset.Effective(ctx).GetExtraction().GetReadNew() {
@@ -412,6 +427,54 @@ func (m marks) waiting(ctx context.Context) ([]string, error) {
 			out = append(out, store.Str(r, "id"))
 		}
 	}
+	return out, nil
+}
+
+// Unread counts the documents of a scope that no facts were read from: those that will be read, those that are only
+// read when somebody asks, and those that could not be read.
+type Unread struct {
+	Waiting, Never, Failed int
+	More                   bool // there may be more than Never says
+}
+
+// looked is how many documents that nobody asked to read are looked at one by one.
+const looked = 200
+
+// Unread counts what was not read yet, as far as Follow knows. Of the documents that are only read when somebody asks,
+// those count that hold today and have a text to read.
+func (s *Service) Unread(ctx context.Context) (Unread, error) {
+	var out Unread
+	b, err := s.bind(ctx, nil)
+	if err != nil {
+		return out, err
+	}
+	never := expr.Or(expr.IsNull("extracted"), expr.Eq("extracted", ""))
+	if out.Waiting, err = b.st.Count(ctx, docReads, expr.And(never, expr.In("state", stateWaiting, stateReading,
+		stateHeld))); err != nil {
+		return out, err
+	}
+	if out.Failed, err = b.st.Count(ctx, docReads, expr.And(never, expr.Eq("state", stateFailed))); err != nil {
+		return out, err
+	}
+	rows, err := b.st.Rows(ctx, docReads, store.Query{Where: expr.And(never, expr.Eq("state", stateSeen)),
+		Order: []expr.Order{expr.Desc("updated_at"), expr.Desc("id")}, Limit: looked})
+	if err != nil || len(rows) == 0 {
+		return out, err
+	}
+	ids := make([]string, len(rows))
+	for i, r := range rows {
+		ids[i] = store.Str(r, "id")
+	}
+	ds, err := s.Read.List(ctx, documents.Query{IDs: ids, Current: true})
+	if err != nil {
+		return out, err
+	}
+	for _, d := range ds {
+		if !d.Period.Void && readable(d) {
+			out.Never++
+		}
+	}
+	out.More = len(rows) == looked
 	return out, nil
 }
 
@@ -991,11 +1054,13 @@ func (s *Service) Preview(ctx context.Context, r *connect.Request[extractionv1.P
 	}
 	docs, id := b.docs, m.GetDocumentId()
 	if m.GetText() != "" {
-		mem := newMemDocs()
 		id = "preview"
-		mem.Put(&Document{ID: id, Title: "preview", SourceType: "page", Body: m.GetText(), Revision: 1},
-			[]Chunk{{ID: "preview-0", DocID: id, End: utf8.RuneCountInString(m.GetText()), Text: m.GetText(),
-				SourceType: "page"}})
+		d, ps, err := s.Unstored(ctx, id, m.GetText(), m.GetFormat())
+		if err != nil {
+			return nil, err
+		}
+		mem := newMemDocs()
+		mem.Put(documentOf(d), chunksOf(d, ps))
 		docs = mem
 	} else if id == "" {
 		return nil, fault.Invalid("document_id or text is required")
@@ -1038,7 +1103,7 @@ func previewOf(dx *DocExtraction, be Backend) *extractionv1.PreviewResponse {
 	for _, f := range dx.Facts {
 		t := &extractionv1.Triple{Subject: f.Subject, Predicate: f.Predicate, Object: f.target(),
 			Span:       &commonv1.Span{DocId: dx.DocID, Start: int32(f.Start), End: int32(f.End), Quote: f.Quote},
-			Confidence: f.Confidence}
+			Confidence: f.Confidence, AssertionStatus: cmp.Or(f.Status, "asserted")}
 		if f.ValidFrom != "" || f.ValidTo != "" {
 			t.Validity = &commonv1.Validity{From: bitemporal.Stamp(f.ValidFrom), To: bitemporal.Stamp(f.ValidTo)}
 		}
@@ -1389,7 +1454,7 @@ func report(ctx context.Context, kind string, start time.Time, docs int, stats m
 		outcome = "failed"
 	}
 	tags := map[string]string{"kind": kind, "algorithm": algorithm(ctx, kind), "outcome": outcome}
-	telemetry.Timed("argus.run.duration", start, tags)
+	telemetry.Timed(ctx, "argus.run.duration", start, tags)
 	telemetry.Count("argus.runs", 1, tags)
 	if runErr != nil {
 		return
@@ -1420,6 +1485,8 @@ type Service struct {
 	Read docs.Reader
 	Gen  llmgateway.Generator
 	Docs Docs // in place of Read, for tests
+	// Unstored reads a text in a format as the document store would, and stores nothing.
+	Unstored func(ctx context.Context, id, text, format string) (*documents.Document, []documents.Passage, error)
 	// Meaning, when set, gives the embedding model that finds similar examples and properties for a text.
 	Meaning Meaning
 	// Gone, when set, is told of deleted documents after what was derived from them is settled, so that others who
@@ -1602,20 +1669,6 @@ func (s *Service) Run(ctx context.Context, sc *commonv1.Scope, kind string, docI
 		return nil, err
 	}
 	return b.st.Get(ctx, Runs, id)
-}
-
-// LastRun is the newest run of a kind in the context's scope, nil when there was none.
-func (s *Service) LastRun(ctx context.Context, kind string) (store.Row, error) {
-	b, err := s.bind(ctx, nil)
-	if err != nil {
-		return nil, err
-	}
-	rows, err := b.st.Rows(ctx, Runs, store.Query{Where: expr.Eq("kind", kind),
-		Order: []expr.Order{expr.Desc("started_at"), expr.Desc("id")}, Limit: 1})
-	if err != nil || len(rows) == 0 {
-		return nil, err
-	}
-	return rows[0], nil
 }
 
 // stillWanted is the check a run makes between documents: it ends when its row was cancelled.

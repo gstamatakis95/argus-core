@@ -62,12 +62,14 @@ func TestTheLogKnowsItsTrace(t *testing.T) {
 	}
 }
 
-// TestAJobPointsToItsRequest marks a span and links another trace to it.
+// TestAJobPointsToItsRequest marks a span, goes on with its trace, and links another trace to it.
 func TestAJobPointsToItsRequest(t *testing.T) {
 	c := opened(t)
 	ctx, asked := telemetry.Span(t.Context(), "argus.asked", "", nil)
 	mark := telemetry.Mark(ctx)
 	asked(nil)
+	_, went := telemetry.Span(telemetry.Continue(t.Context(), mark), "argus.job", "store", nil)
+	went(nil)
 	ctx, ran := telemetry.Span(telemetry.Link(t.Context(), mark), "argus.job", "read", nil)
 	_, inner := telemetry.Work(ctx, "ingest", "store")
 	inner(nil)
@@ -77,6 +79,9 @@ func TestAJobPointsToItsRequest(t *testing.T) {
 	if len(job.Links) != 1 || job.Links[0].TraceID != from.TraceID || job.Links[0].SpanID != from.SpanID ||
 		job.TraceID == from.TraceID || job.Kind != kindConsumer {
 		t.Errorf("the job points to %+v", job.Links)
+	}
+	if on := c.spans["argus.job store"]; on.TraceID != from.TraceID || on.Parent != from.SpanID || on.Links != nil {
+		t.Errorf("the job that goes on is %+v", on)
 	}
 	if len(in.Links) != 0 || in.TraceID != job.TraceID {
 		t.Errorf("the work in the job is %+v", in)
@@ -103,14 +108,15 @@ func TestTheProcess(t *testing.T) {
 // TestCallsToOthers sends a request through a client that is reported.
 func TestCallsToOthers(t *testing.T) {
 	c := opened(t)
-	req, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, "http://hook.example/secret", http.NoBody)
+	req, _ := http.NewRequestWithContext(telemetry.Calling(t.Context(), "send"), http.MethodPost,
+		"http://hook.example/secret", http.NoBody)
 	res, err := telemetry.Client("webhook", &http.Client{Transport: refusing{}}).Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
 	_ = res.Body.Close()
 	telemetry.Current().Close()
-	if s := c.spans["argus.outbound webhook"]; s.Kind != kindClient || len(s.Attributes) != 2 {
+	if s := c.spans["argus.outbound webhook send"]; s.Kind != kindClient || len(s.Attributes) != 2 {
 		t.Errorf("the span is %+v", s)
 	}
 	points := c.metrics["argus.outbound.requests"].Sum.Points
@@ -273,7 +279,7 @@ func report(t *testing.T, url string) {
 func TestATrace(t *testing.T) {
 	c, url := newCollector(t)
 	report(t, url+"/")
-	names := []string{"POST /ask/{id}", "argus.ask model", "postgres.query", "chat m", "embeddings e"}
+	names := []string{"POST /ask/{id}", "argus.ask model", "SELECT ask", "chat m", "embeddings e"}
 	for _, n := range names {
 		if c.spans[n].Name == "" {
 			t.Fatalf("no span %q among %v", n, c.spans)
@@ -311,7 +317,7 @@ func tree(t *testing.T, c *collector) {
 	if root.Kind != kindServer || ask.Kind != kindInternal {
 		t.Error("the spans are of the wrong kinds")
 	}
-	for _, n := range []string{"postgres.query", "chat m", "embeddings e"} {
+	for _, n := range []string{"SELECT ask", "chat m", "embeddings e"} {
 		if s := c.spans[n]; s.Parent != ask.SpanID || s.TraceID != root.TraceID || s.Kind != kindClient {
 			t.Errorf("%s is not part of the answer: %+v", n, s)
 		}
@@ -329,7 +335,7 @@ func outcomes(t *testing.T, c *collector) {
 	}
 	for name, want := range map[string]string{
 		"POST /ask/{id}": "map[http.request.method:POST http.response.status_code:500 http.route:/ask/{id}]",
-		"postgres.query": "map[argus.schema:ask db.query.text:SELECT $1 db.system.name:postgresql]",
+		"SELECT ask":     "map[argus.schema:ask db.query.text:SELECT $1 db.system.name:postgresql]",
 		"chat m": "map[argus.cost_usd:0.01 argus.step:answer gen_ai.operation.name:chat " +
 			"gen_ai.provider.name:aws.bedrock gen_ai.request.model:m " +
 			"gen_ai.usage.cache_creation.input_tokens:0 gen_ai.usage.cache_read.input_tokens:5 " +
@@ -510,7 +516,7 @@ func TestASlowReceiverHoldsNobodyUp(t *testing.T) {
 	for range 3 * (waiting + batch) {
 		_, end := s.Span(t.Context(), "argus.run", "", nil)
 		end(nil)
-		s.Metric("argus.runs", "count", 1, nil)
+		s.Metric(t.Context(), "argus.runs", "count", 1, nil)
 	}
 	if took := time.Since(start); took > 2*time.Second {
 		t.Errorf("reporting took %s", took)
@@ -575,11 +581,11 @@ func TestMetricsCountFromTheStart(t *testing.T) {
 	tags := map[string]string{"mode": "hybrid"}
 	var starts [2]string
 	for i := range starts {
-		in.Metric("argus.search.queries", "", 2, tags)
+		in.Metric(t.Context(), "argus.search.queries", "", 2, tags)
 		for _, v := range []float64{0, 1, 3, 5000, math.NaN(), math.Inf(1)} {
-			in.Metric("argus.search.results", "", v, tags)
+			in.Metric(t.Context(), "argus.search.results", "", v, tags)
 		}
-		in.Metric("argus.search.queries", "", -1, tags)
+		in.Metric(t.Context(), "argus.search.queries", "", -1, tags)
 		n, _ := in.byName["argus.search.queries"].json(time.Now())
 		h, _ := in.byName["argus.search.results"].json(time.Now())
 		if zeros := []int{1, 0}[i]; len(n.Sum.Points) != 1+zeros || len(h.Histogram.Points) != 1+zeros ||
@@ -599,11 +605,26 @@ func TestMetricsCountFromTheStart(t *testing.T) {
 	}
 }
 
+// TestAValueNamesItsTrace measures in a span and outside of one. A value is an example
+// once, for the time it was sent in.
+func TestAValueNamesItsTrace(t *testing.T) {
+	in, ctx := newInstruments(), context.WithValue(t.Context(), placeKey{}, place{}.child())
+	in.Metric(t.Context(), "argus.http.latency", "", 0.2, nil)
+	in.Metric(ctx, "argus.http.latency", "", 3, nil)
+	for i := range 2 {
+		m, _ := in.byName["argus.http.latency"].json(time.Now())
+		got := m.Histogram.Points[len(m.Histogram.Points)-1].Examples
+		if len(got) != 1-i || i == 0 && (got[0].Value != 3 || got[0].TraceID != placeOf(ctx).trace) {
+			t.Errorf("the examples are %+v", got)
+		}
+	}
+}
+
 // TestTagsAreBounded gives one metric far more tags than it keeps apart, and loses no count.
 func TestTagsAreBounded(t *testing.T) {
 	in := newInstruments()
 	for i := range 3 * mostSeries {
-		in.Metric("argus.search.queries", "", 1, map[string]string{"mode": fmt.Sprint(i)})
+		in.Metric(t.Context(), "argus.search.queries", "", 1, map[string]string{"mode": fmt.Sprint(i)})
 	}
 	m, _ := in.byName["argus.search.queries"].json(time.Now())
 	total := 0.0
@@ -612,5 +633,18 @@ func TestTagsAreBounded(t *testing.T) {
 	}
 	if len(m.Sum.Points) != 2*mostSeries || total != 3*mostSeries {
 		t.Errorf("%d series with %v in all", len(m.Sum.Points)/2, total)
+	}
+}
+
+// TestTheNameOfARequest checks that a call has the name that Protobuf gives it, and other requests their method.
+func TestTheNameOfARequest(t *testing.T) {
+	for route, want := range map[string]string{
+		"/argus.ask.v1.AskService/Ask": "argus.ask.v1.AskService/Ask",
+		"/ui/uploads":                  "POST /ui/uploads",
+		"unmatched":                    "POST unmatched",
+	} {
+		if got := requestName("POST", route); got != want {
+			t.Errorf("%s is named %s, want %s", route, got, want)
+		}
 	}
 }

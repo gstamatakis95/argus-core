@@ -193,29 +193,11 @@ var catalogue = []Action{
 
 // Catalogue is every action.
 func Catalogue() []Action {
-	actionsMu.RLock()
-	defer actionsMu.RUnlock()
 	return slices.Clone(catalogue)
-}
-
-// AddActions puts a host's own actions in the catalogue, so that custom roles can hold them. The built-in roles do not
-// change, except that an owner may do everything. One that is there already is replaced.
-func AddActions(more ...Action) {
-	actionsMu.Lock()
-	defer actionsMu.Unlock()
-	for _, a := range more {
-		if i := slices.IndexFunc(catalogue, func(b Action) bool { return a.ID == b.ID }); i >= 0 {
-			catalogue[i] = a
-			continue
-		}
-		catalogue = append(catalogue, a)
-	}
 }
 
 // ActionByID finds an action of the catalogue.
 func ActionByID(id string) (Action, bool) {
-	actionsMu.RLock()
-	defer actionsMu.RUnlock()
 	i := slices.IndexFunc(catalogue, func(a Action) bool { return a.ID == id })
 	if i < 0 {
 		return Action{}, false

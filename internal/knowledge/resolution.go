@@ -113,6 +113,15 @@ func nameEvidence(a, b string) (float64, string) {
 	return 0, ""
 }
 
+// Alike says from 0 to 1 how much two names look like names of one thing. With other numbers in them they do not.
+func Alike(a, b string) float64 {
+	if !SameNumbers(a, b) {
+		return 0
+	}
+	evidence, _ := nameEvidence(a, b)
+	return max(evidence, textutil.Similarity(textutil.NormName(a), textutil.NormName(b)))
+}
+
 // shapeEvidence is the evidence of the shorter name's words against the longer's: an acronym, an initial, or one
 // name inside the other.
 func shapeEvidence(short, long []string) (float64, string) {
@@ -127,7 +136,26 @@ func shapeEvidence(short, long []string) (float64, string) {
 		short)) && utf8.RuneCountInString(strings.Join(short, "")) >= 4 {
 		return 0.8, "one name contains the other"
 	}
+	if leavesOut(short, long) {
+		return 0.8, "same first and last word, and one leaves out a word between them"
+	}
 	return 0, ""
+}
+
+// leavesOut tells whether two names of several words start and end alike, and the shorter one only lacks one or two
+// words between: "Christina Koch" and "Christina Hammock Koch".
+func leavesOut(short, long []string) bool {
+	if n := len(long) - len(short); len(short) < 2 || n < 1 || n > 2 || short[0] != long[0] ||
+		short[len(short)-1] != long[len(long)-1] {
+		return false
+	}
+	at := 0
+	for _, w := range long {
+		if at < len(short) && w == short[at] {
+			at++
+		}
+	}
+	return at == len(short)
 }
 
 // initials joins the first letters of words.
@@ -719,7 +747,6 @@ type Match struct {
 	Version int
 	Change  Change
 	Data    map[string]any
-	Fault   string
 	Due     time.Time
 	Holds   bool
 }
@@ -741,7 +768,7 @@ type setCache struct {
 // numbered is a set with its number and the names it uses.
 type numbered struct {
 	n     int64
-	set   *flow.Set
+	defs  []flow.Def
 	names map[string]string
 }
 
@@ -750,9 +777,6 @@ type numbered struct {
 // or matched against the new set. Do not call it inside a transaction of the knowledge store. One of another store is
 // fine.
 func (k *Knowledge) PublishRules(ctx context.Context, defs []flow.Def) error {
-	if _, err := flow.NewSet(defs); err != nil {
-		return err
-	}
 	return k.st.Settled(ctx, func(ctx context.Context) error {
 		got, err := k.st.Aggregate(ctx, store.Versions, nil, store.Agg{Fn: "max", Col: "tx_from"},
 			store.Agg{Fn: "max", Col: "tx_to"})
@@ -820,18 +844,14 @@ func (k *Knowledge) published(ctx context.Context) (numbered, error) {
 	if err != nil {
 		return numbered{}, err
 	}
-	var defs []flow.Def
 	if len(rows) > 0 {
 		b, err := json.Marshal(rows[0]["defs"])
 		if err != nil {
 			return numbered{}, err
 		}
-		if err := json.Unmarshal(b, &defs); err != nil {
+		if err := json.Unmarshal(b, &have.defs); err != nil {
 			return numbered{}, err
 		}
-	}
-	if have.set, err = flow.NewSet(defs); err != nil {
-		return numbered{}, err
 	}
 	names, err := k.readNames(ctx)
 	if err != nil {
@@ -872,7 +892,7 @@ func (k *Knowledge) watcher(matched, saved func(ctx context.Context, s scope.Sco
 // match writes a row for every rule a change starts, and says how many.
 func (k *Knowledge) match(ctx context.Context, changed []store.Changed) (int, error) {
 	have, err := k.published(ctx)
-	if err != nil || have.set.Empty() {
+	if err != nil || len(have.defs) == 0 {
 		return 0, err
 	}
 	o, err := k.onto(ctx)
@@ -889,7 +909,7 @@ func (k *Knowledge) match(ctx context.Context, changed []store.Changed) (int, er
 	}
 	total := 0
 	for _, c := range r.out {
-		n, err := k.keep(ctx, v, have.set, c, false)
+		n, err := k.keep(ctx, v, have.defs, c, false)
 		if err != nil {
 			return 0, err
 		}
@@ -920,8 +940,8 @@ func (k *Knowledge) foundBefore(ctx context.Context, c Change) (bool, error) {
 
 // keep writes a row for every rule that one change starts. What holds already is left out when the save that brought it
 // was matched against the same rules, so that a rule does not start twice for one thing.
-func (k *Knowledge) keep(ctx context.Context, v *viewer, set *flow.Set, c Change, holds bool) (int, error) {
-	hits, data, err := k.hits(ctx, v, set, c)
+func (k *Knowledge) keep(ctx context.Context, v *viewer, defs []flow.Def, c Change, holds bool) (int, error) {
+	hits, data, err := k.hits(ctx, v, defs, c)
 	if err != nil {
 		return 0, err
 	}
@@ -933,7 +953,7 @@ func (k *Knowledge) keep(ctx context.Context, v *viewer, set *flow.Set, c Change
 	for _, h := range hits {
 		r := store.Row{"rule_id": h.Rule, "rule_version": h.Version,
 			"change": kept{Change: c, Data: data, Holds: holds},
-			"fault":  basic.NilIfBlank(h.Fault), "due": c.Due.Format(time.RFC3339Nano), "created_at": store.Now()}
+			"due":    c.Due.Format(time.RFC3339Nano), "created_at": store.Now()}
 		if _, err := k.st.Insert(ctx, ruleMatches, r); err != nil {
 			return 0, err
 		}
@@ -942,7 +962,7 @@ func (k *Knowledge) keep(ctx context.Context, v *viewer, set *flow.Set, c Change
 }
 
 // hits lists the rules a change starts, with what they see of it.
-func (k *Knowledge) hits(ctx context.Context, v *viewer, set *flow.Set, c Change) ([]flow.Hit, map[string]any,
+func (k *Knowledge) hits(ctx context.Context, v *viewer, defs []flow.Def, c Change) ([]flow.Def, map[string]any,
 	error) {
 	e, err := k.Entity(ctx, c.Subject)
 	if err != nil || e == nil {
@@ -955,8 +975,8 @@ func (k *Knowledge) hits(ctx context.Context, v *viewer, set *flow.Set, c Change
 		}
 		return data, err
 	}
-	hits, err := set.Match(ctx, flow.Change{Kind: c.Kind, Classes: v.classes(store.Str(e, "class_id")),
-		Property: v.n.call(c.Property), At: c.Due, Data: read})
+	hits, err := flow.Match(ctx, defs, flow.Change{Kind: c.Kind, Classes: v.classes(store.Str(e, "class_id")),
+		Property: v.n.call(c.Property), Data: read})
 	if err != nil || len(hits) == 0 {
 		return nil, nil, err
 	}
@@ -966,7 +986,8 @@ func (k *Knowledge) hits(ctx context.Context, v *viewer, set *flow.Set, c Change
 
 // Matches lists matches that were not taken yet, the oldest first.
 func (k *Knowledge) Matches(ctx context.Context, limit int) ([]Match, error) {
-	rows, err := k.st.Rows(ctx, ruleMatches, store.Query{Order: []expr.Order{expr.Asc("created_at"), expr.Asc("id")},
+	rows, err := k.st.Rows(ctx, ruleMatches, store.Query{Where: expr.IsNull("fault"),
+		Order: []expr.Order{expr.Asc("created_at"), expr.Asc("id")},
 		Limit: limit})
 	if err != nil {
 		return nil, err
@@ -984,7 +1005,7 @@ func (k *Knowledge) Matches(ctx context.Context, limit int) ([]Match, error) {
 		due, _ := momentOf(store.Str(r, "due"))
 		out[i] = Match{ID: store.Str(r, "id"), Rule: store.Str(r, "rule_id"),
 			Version: int(store.Int(r, "rule_version")),
-			Change:  x.Change, Data: x.Data, Fault: store.Str(r, "fault"), Due: due, Holds: x.Holds}
+			Change:  x.Change, Data: x.Data, Due: due, Holds: x.Holds}
 	}
 	return out, nil
 }
@@ -1699,6 +1720,10 @@ func (k *Knowledge) mergeable(ctx context.Context, src, dst string) (store.Row, 
 			return nil, nil, fault.Invalid("%s is %s and cannot be merged", store.Str(e, "name"), st)
 		}
 	}
+	if store.Str(d, "status") == Waiting && access.ByAgent(ctx) {
+		return nil, nil, fault.Invalid("%s is not on the fixed list of its class, and only a person puts it there",
+			store.Str(d, "name"))
+	}
 	return s, d, nil
 }
 
@@ -1714,7 +1739,8 @@ func (k *Knowledge) MergeEntities(ctx context.Context, src, dst, kind, author st
 	})
 }
 
-// repoint does the work of MergeEntities on the two rows and returns the facts it folded.
+// repoint does the work of MergeEntities on the two rows and returns the facts it folded. A target that waited is on
+// its list from then on, because only a person merges into one.
 func (k *Knowledge) repoint(ctx context.Context, s, d store.Row, kind, author string) ([]FactMerge, error) {
 	src, dst := store.Str(s, "id"), store.Str(d, "id")
 	ctx = k.acting(ctx, kind, author, fmt.Sprintf("merge entity %s into %s", src, dst), true)
@@ -1726,12 +1752,16 @@ func (k *Knowledge) repoint(ctx context.Context, s, d store.Row, kind, author st
 			aliases = append(aliases, a)
 		}
 	}
+	status := store.Str(d, "status")
+	if status == Waiting {
+		status = "active"
+	}
 	steps := []struct {
 		t     *store.Table
 		where expr.Expr
 		vals  store.Row
 	}{
-		{Entities, expr.Eq("id", dst), store.Row{"aliases": basic.Anys(aliases),
+		{Entities, expr.Eq("id", dst), store.Row{"aliases": basic.Anys(aliases), "status": status,
 			"locked": store.Bool(d, "locked") || kind == "human"}},
 		{Entities, expr.Eq("id", src), store.Row{"status": "merged", "merged_into": dst}},
 		{Mentions, expr.Eq("entity_id", src), store.Row{"entity_id": dst}},

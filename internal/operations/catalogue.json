@@ -64,7 +64,14 @@
      "at": "POST /ui/uploads",
      "does": "Add a file (PDF, Word, slides, Excel, CSV, Markdown, text, HTML, calls). It is read, and facts are taken from it, in the background. Follow it with list_uploads and its id in ids.",
      "file": true,
-     "undo": "Undo it with delete_document, once list_uploads names the document."
+     "undo": "Undo it with delete_document, once list_uploads names the document.",
+     "input": {
+      "required": ["name"],
+      "properties": {
+       "name": {"type": "string", "description": "File name with its extension. The extension decides how the file is read."},
+       "modified": {"type": "string", "description": "Last-modified day of the file (YYYY-MM-DD). Dates the source when the file itself carries no date."}
+      }
+     }
     },
     {
      "name": "list_uploads",
@@ -194,7 +201,7 @@
     {
      "name": "edit_ontology",
      "at": "argus.registry.v1.OntologyService/EditOntology",
-     "does": "Change the ontology at once. What it touches is locked against extraction. An op is an object with \"op\" and its fields, and elements are named by id. add_class {id, label, parent, definition, aliases}. add_property {id, kind: object or data, label, domain, range, cardinality: one or many, definition, enum_values, unit}. rename {target, label}. set_definition {target, definition}. add_alias and remove_alias {target, alias}. set_parent {target, parent}. merge {source, target}. split {source, into: [{id, label}], keep_source}. deprecate {target}. set_validity {target, valid_from, valid_to}. set_domain_range {target, domain, range, enum_values}. set_cardinality {target, cardinality}. set_disjoint {a, b, value}. set_key {target, property}. lock and unlock {target}. Any op but merge, split and deprecate may have \"effective\", the day the change happens in the world. In the answer, revalidation counts the facts that no longer fit (held for a person, or confirmed and left as they are) and the groups that cannot all be true now (disagree).",
+     "does": "Change the ontology at once. What it touches is locked against extraction. An op is an object with \"op\" and its fields, and elements are named by id. add_class {id, label, parent, definition, aliases}. add_property {id, kind: object or data, label, domain, range, cardinality: one or many, definition, enum_values, unit}. rename {target, label}. set_definition {target, definition}. add_alias and remove_alias {target, alias}. set_parent {target, parent}. merge {source, target}. split {source, into: [{id, label}], keep_source}. deprecate {target}. set_validity {target, valid_from, valid_to}. set_domain_range {target, domain, range, enum_values}. set_cardinality {target, cardinality}. set_disjoint {a, b, value}. set_key {target, property}. set_fixed {target, value}: with value true the entities of the class and of those below it are a fixed list, which agents link to and only a person adds to. lock and unlock {target}. Any op but merge, split and deprecate may have \"effective\", the day the change happens in the world. In the answer, revalidation counts the facts that no longer fit (held for a person, or confirmed and left as they are) and the groups that cannot all be true now (disagree).",
      "tries": true,
      "input": {
       "required": [
@@ -261,7 +268,14 @@
     {
      "name": "export_ontology",
      "at": "GET /ontology/export",
-     "does": "The ontology or the instances as a file. format is owl, shacl, linkml, jsonschema, json, sssom, jsonld-context, instances or instances-jsonld."
+     "does": "The ontology or the instances as a file. format is owl, shacl, linkml, jsonschema, json, instances or instances-jsonld.",
+     "input": {
+      "properties": {
+       "format": {"type": "string", "default": "owl"},
+       "version": {"type": "string"},
+       "review": {"type": "boolean", "default": true}
+      }
+     }
     },
     {
      "name": "get_glossary",
@@ -743,7 +757,10 @@
     {
      "name": "export_history",
      "at": "GET /temporal/export",
-     "does": "The whole graph with its history as RDF."
+     "does": "The whole graph with its history as RDF.",
+     "input": {
+      "properties": {"format": {"type": "string", "default": "turtle"}}
+     }
     }
    ]
   },
@@ -1238,7 +1255,14 @@
     {
      "name": "export_list",
      "at": "GET /ui/team/export/{what}",
-     "does": "The glossary, entities or facts as a file. what is glossary, entities or facts. format is csv, jsonl, or md for the glossary."
+     "does": "The glossary, entities or facts as a file. what is glossary, entities or facts. format is csv, jsonl, or md for the glossary.",
+     "input": {
+      "required": ["what"],
+      "properties": {
+       "what": {"type": "string"},
+       "format": {"type": "string", "default": "csv"}
+      }
+     }
     }
    ]
   },
@@ -1351,7 +1375,7 @@
     {
      "name": "check_automation",
      "at": "argus.rules.v1.RulesService/CheckRule",
-     "does": "Check the text of a rule, or turn a form into one.",
+     "does": "Check the form of a rule: what is wrong with it, and where.",
      "reads": true
     },
     {
@@ -1515,72 +1539,6 @@
      "at": "argus.reasoner.v1.ReasonerService/Import",
      "does": "Add an OWL ontology. All of it is written or none.",
      "undo": "Undo it with retract_statements."
-    }
-   ]
-  },
-  {
-   "name": "standards",
-   "about": "Matching the ontology to schema.org and FIBO.",
-   "operations": [
-    {
-     "name": "get_alignment",
-     "at": "argus.align.v1.AlignService/View",
-     "does": "Every class and property with its match, or the best candidates.",
-     "reads": true
-    },
-    {
-     "name": "refresh_alignment",
-     "at": "argus.align.v1.AlignService/Refresh",
-     "does": "Look for matches again. What people decided stays.",
-     "undo": "There is nothing to undo."
-    },
-    {
-     "name": "decide_alignment",
-     "at": "argus.align.v1.AlignService/Decide",
-     "does": "Decide a match. action is accept, reject, no_match, reset or note, which rewrites the note of a decision. relation is exactMatch, closeMatch, broadMatch, narrowMatch or relatedMatch.",
-     "tries": true
-    },
-    {
-     "name": "accept_alignments",
-     "at": "argus.align.v1.AlignService/BulkAccept",
-     "does": "Accept every candidate above a confidence.",
-     "tries": true
-    },
-    {
-     "name": "get_alignment_history",
-     "at": "argus.align.v1.AlignService/History",
-     "does": "What people decided about the match of a class or property over time, newest first.",
-     "reads": true
-    },
-    {
-     "name": "list_standard_offers",
-     "at": "argus.align.v1.AlignService/Offers",
-     "does": "The properties and kinds that the matched standard class has, and which of them the ontology has already.",
-     "reads": true
-    },
-    {
-     "name": "take_from_standard",
-     "at": "argus.align.v1.AlignService/Take",
-     "does": "Add properties and kinds of the matched standard class to a class, each with its match. Terms come from list_standard_offers.",
-     "tries": true
-    },
-    {
-     "name": "search_standard_terms",
-     "at": "argus.align.v1.AlignService/SearchTerms",
-     "does": "Find a term of a standard by name or definition.",
-     "reads": true
-    },
-    {
-     "name": "get_standard_term",
-     "at": "argus.align.v1.AlignService/GetTerm",
-     "does": "One term of a standard.",
-     "reads": true
-    },
-    {
-     "name": "list_standards",
-     "at": "argus.align.v1.AlignService/ListVocabularies",
-     "does": "The standards that can be matched.",
-     "reads": true
     }
    ]
   },
@@ -2092,6 +2050,12 @@
      "reads": true
     },
     {
+     "name": "list_models",
+     "at": "argus.llmgateway.v1.LLMGatewayService/Models",
+     "does": "The models to choose from for each step, with their prices and the standard one. Name one of them in the models of a request.",
+     "reads": true
+    },
+    {
      "name": "get_model_spend",
      "at": "argus.llmgateway.v1.LLMGatewayService/Spend",
      "does": "What models cost, by step and model, and the cap.",
@@ -2384,7 +2348,6 @@
  ],
  "same": {
   "argus.alerts.v1.AlertsService/Count": "list_alerts",
-  "argus.align.v1.AlignService/Mappings": "get_alignment",
   "argus.ingest.v1.IngestService/Upload": "upload_file",
   "argus.registry.v1.RegistryService/Apply": "edit_ontology",
   "argus.registry.v1.RegistryService/Diff": "compare_ontology_versions",

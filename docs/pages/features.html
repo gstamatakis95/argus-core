@@ -37,13 +37,13 @@
 <table>
 <thead><tr><th>Feature</th><th>What it does for you</th><th>Where</th></tr></thead>
 <tbody>
-<tr><td><a href="ask-and-search.html">Ask</a></td><td>Answers a question in plain words, with the source of each sentence. It says so when it does not know</td><td>Ask</td></tr>
+<tr><td><a href="ask-and-search.html">Ask</a></td><td>Answers a question in plain words, with the source of each sentence. It says so when it does not know, and when documents are still unread</td><td>Ask</td></tr>
 <tr><td><a href="ask-and-search.html#reflect">Reflect</a></td><td>Looks longer, in several rounds, for questions that one look cannot answer</td><td>Ask</td></tr>
 <tr><td><a href="entities-and-facts.html">Entities, facts and the graph</a></td><td>Lists you can filter, a page for each thing, and a picture you can walk through</td><td>Entities, Facts, Graph</td></tr>
 <tr><td><a href="time.html">Time travel</a></td><td>What was true in March, and what did we believe on 1 April? Each fact knows both dates</td><td>Timeline, and the clock on every screen</td></tr>
 <tr><td><a href="live-documents.html">Live documents</a></td><td>Describe a page once. Argus writes it with sources and keeps it current</td><td>Live documents</td></tr>
 <tr><td><a href="reasoner.html">The reasoner</a></td><td>Answers what is written nowhere but follows from the rest, each time with a proof</td><td>Ontology, Reasoner</td></tr>
-<tr><td><a href="query-and-export.html">Queries and exports</a></td><td>SPARQL on any day, the path between two things, and files other systems understand</td><td>Ontology, Standards</td></tr>
+<tr><td><a href="query-and-export.html">Queries and exports</a></td><td>SPARQL on any day, the path between two things, and files other systems understand</td><td>Ontology</td></tr>
 </tbody>
 </table>
 
@@ -56,9 +56,9 @@
 <tr><td><a href="review.html#facts-your-agents-suggest">Suggestions</a></td><td>What agents would add or correct waits here for your yes</td><td>Review, Suggested by agents</td></tr>
 <tr><td><a href="review.html#working-as-a-team">Conflicts</a></td><td>What cannot all be true, in one list with the ways to settle it</td><td>Review, Conflicts</td></tr>
 <tr><td><a href="ontology.html#three-ways-to-change-it">Editing the ontology</a></td><td>Rename, move, merge and lock on a map. The data follows</td><td>Ontology, Review, Schema changes</td></tr>
+<tr><td><a href="ontology.html#fixed-lists">Fixed lists</a></td><td>Your services or customers, complete as they are. Agents link to them and add none, and a name they do not know waits for you</td><td>Ontology, Map, and Review, Next</td></tr>
 <tr><td><a href="review.html#merging-classes-and-properties">Merging</a></td><td>"Subscriber" and "account" become one, and undo takes them apart again</td><td>Ontology, Merge</td></tr>
 <tr><td><a href="ontology.html#the-glossary">The glossary</a></td><td>What every word means, in sentences the whole team can read and improve</td><td>Ontology, Glossary</td></tr>
-<tr><td><a href="query-and-export.html#match-with-a-standard">Standards</a></td><td>Matches your words with schema.org and FIBO, and takes over what they have</td><td>Ontology, Standards</td></tr>
 <tr><td><a href="review.html#working-as-a-team">Teamwork</a></td><td>Hand things over, talk about them, and vote on a change before it happens</td><td>Inbox, For you, Discussions, Proposals</td></tr>
 <tr><td><a href="review.html#alerts">Alerts</a></td><td>Tells you when something you watch changes, ends or is contradicted</td><td>Inbox, Alerts</td></tr>
 <tr><td><a href="automations.html">Automations</a></td><td>When this changes, do that: tell the team, call a service, ask an agent</td><td>Automations</td></tr>
@@ -81,7 +81,7 @@
 </table>
 
 <h3 id="areas-for-agents">Areas for agents</h3>
-<p>An agent asks <code>find_operations</code> what it can do, by words or by area. These are the areas: <code>documents</code>, <code>extraction</code>, <code>ontology</code>, <code>entities</code>, <code>facts</code>, <code>search</code>, <code>time</code>, <code>review</code>, <code>team</code>, <code>alerts</code>, <code>automations</code>, <code>reasoner</code>, <code>standards</code>, <code>live_documents</code>, <code>clusters</code>, <code>taxonomies</code>, <code>records</code>, <code>answer_tests</code>, <code>namespaces</code>, <code>settings</code> and <code>people</code>. See <a href="agents.html#what-it-can-call">what it can call</a>.</p>
+<p>An agent asks <code>find_operations</code> what it can do, by words or by area. These are the areas: <code>documents</code>, <code>extraction</code>, <code>ontology</code>, <code>entities</code>, <code>facts</code>, <code>search</code>, <code>time</code>, <code>review</code>, <code>team</code>, <code>alerts</code>, <code>automations</code>, <code>reasoner</code>, <code>live_documents</code>, <code>clusters</code>, <code>taxonomies</code>, <code>records</code>, <code>answer_tests</code>, <code>namespaces</code>, <code>settings</code> and <code>people</code>. See <a href="agents.html#what-it-can-call">what it can call</a>.</p>
 
 <h2 id="run-it-your-way">Run it your way</h2>
 <table>
@@ -91,6 +91,7 @@
 <tr><td><a href="upgrades.html">Upgrades in one step</a></td><td>A new version brings your database along when it starts, all of it or nothing. A check tells you beforehand whether there is a way back</td></tr>
 <tr><td><a href="without-a-model.html">No model needed</a></td><td>From a file to an answer with rules only. No key, no cost, and no text leaves your machine</td></tr>
 <tr><td><a href="llm-gateway.html">Any model you like</a></td><td>Claude, any server that speaks the OpenAI API, or your own. Pick one for each step, under a budget that holds</td></tr>
+<tr><td><a href="llm-gateway.html#on-a-screen-of-the-workbench">Choose the model on a screen</a></td><td>Each screen that asks a model lists those on offer with their prices, and says which one answered</td></tr>
 <tr><td><a href="algorithms.html">Algorithms to choose from</a></td><td>Swap how a step works by its name, and see at once what that does to the scores</td></tr>
 <tr><td><a href="configuration.html">One settings file</a></td><td>All choices in <code>argus.yaml</code>, and many of them for one namespace or one request as well</td></tr>
 <tr><td><a href="architecture.html#swap-a-part">Parts you can replace</a></td><td>Search, files, queues, secrets, rights and more are small Go interfaces with tests ready for yours</td></tr>

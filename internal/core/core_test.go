@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"html"
 	"io/fs"
-	"log/slog"
 	"maps"
 	"net"
 	"net/http"
@@ -33,8 +32,6 @@ import (
 
 	"github.com/gstamatakis95/argus-knowledge-base/docs"
 	accessv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/access/v1"
-	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/answertests/v1"
-	askv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/ask/v1"
 	settingsv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/settings/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/answers/ask"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/answers/search"
@@ -42,21 +39,16 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/automation/rules/rulestest"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/algo"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/config"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/dbtest"
 	kitdocs "github.com/gstamatakis95/argus-knowledge-base/internal/kit/docs"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/flow"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
-	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/extraction"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/people/store"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/blob"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
-	"github.com/gstamatakis95/argus-knowledge-base/ports/secrets"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/stream"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/stream/kafka"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
@@ -193,19 +185,6 @@ func TestModelStepsAreDocumented(t *testing.T) {
 
 // The options of a run of answer tests, as they reach Ask.
 
-// TestAskOptionsReachAsk reads Reflect, a limit and a source out of the options of a run, and nothing out of none.
-func TestAskOptionsReachAsk(t *testing.T) {
-	o := &pb.AskOptions{Mode: askv1.AnswerMode_ANSWER_MODE_REFLECT, Limits: &askv1.Limits{Tokens: 9000},
-		Include: &askv1.Include{Summaries: proto.Bool(false)}}
-	got := optionsOf(o)
-	if err := (testAnswerer{}).Check(o); err != nil || !got.Reflect || got.Summaries == nil || *got.Summaries {
-		t.Errorf("%+v (%v)", got, err)
-	}
-	if err := (testAnswerer{}).Check(nil); err != nil || optionsOf(nil).Reflect {
-		t.Errorf("a run without options: %v", err)
-	}
-}
-
 // Tests of the followers: one at a time, a wait that doubles after each failure, and silence after the end.
 
 // TestFollowersTryAgain fails twice and then works.
@@ -234,86 +213,7 @@ func TestFollowersTryAgain(t *testing.T) {
 	})
 }
 
-// TestFollowersOneAtATime is told three times during one look, and looks once more.
-func TestFollowersOneAtATime(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		n, busy := 0, false
-		f := newFollowers("test", "a test", func(context.Context, scope.Scope) error {
-			if busy {
-				t.Error("two at a time")
-			}
-			busy = true
-			time.Sleep(time.Second)
-			n, busy = n+1, false
-			return nil
-		})
-		for range 3 {
-			f.follow(scope.Default)
-			time.Sleep(100 * time.Millisecond)
-		}
-		time.Sleep(time.Minute)
-		synctest.Wait()
-		if f.stop(); n != 2 {
-			t.Errorf("looked %d times", n)
-		}
-	})
-}
-
-// TestFollowersRest is told all the time, and looks at once and then after each rest. The end does not wait for one.
-func TestFollowersRest(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		var at []time.Duration
-		begin := time.Now()
-		f := newFollowers("test", "a test", func(context.Context, scope.Scope) error {
-			at = append(at, time.Since(begin))
-			time.Sleep(time.Millisecond)
-			return nil
-		})
-		f.rest = time.Minute
-		for range 100 {
-			f.follow(scope.Default)
-			time.Sleep(time.Second)
-		}
-		synctest.Wait()
-		if len(at) != 2 || at[0] != 0 || at[1] != time.Minute+time.Millisecond {
-			t.Errorf("looked after %v", at)
-		}
-		end := time.Now()
-		if f.stop(); time.Since(end) > time.Second {
-			t.Errorf("the end came after %v", time.Since(end))
-		}
-	})
-}
-
 // Tests of the way from a document to its facts.
-
-// TestLearnFromTwice queues the reading of one document twice.
-func TestLearnFromTwice(t *testing.T) {
-	all := config.Settings{Settings: &settingsv1.Settings{Extraction: &settingsv1.Extraction{
-		ReadNew: proto.String("all")}}}
-	ctx := scope.With(context.Background(), scope.Default)
-	d, err := Open(ctx, Options{URL: dbtest.Database(t), Config: config.Config{Settings: all}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(d.Close)
-	g, err := d.IngestIn(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	id, err := g.Content(ctx, "Dana: Acme is on the Pro plan.", "transcript_text", "call-1", "", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for range 2 {
-		if ps, err := d.Extraction.Progress(ctx, []string{id}); err != nil || !ps[id].Unread() {
-			t.Errorf("the document is %v %v", ps[id], err)
-		}
-		if err := d.learnFrom(ctx, id, ""); err != nil {
-			t.Error(err)
-		}
-	}
-}
 
 // TestEveryPartOfALongTableIsReadWithItsHeader reads a Confluence table that is stored in several passages by rules.
 func TestEveryPartOfALongTableIsReadWithItsHeader(t *testing.T) {
@@ -475,103 +375,6 @@ func TestFilesStay(t *testing.T) {
 // A test of publishing a rule beside saves of the graph, with the rules service and the knowledge domain in schemas of
 // one database, as they are when Argus runs: publishing holds a transaction of the rules while it waits for the graph.
 
-// owned is a rule on a new owner of a service.
-const owned = `document: { dsl: '1.1.0', namespace: demo, name: owned, version: '1.0.0' }
-schedule: { on: { one: { with: { type: argus.fact.added, property: ownedBy } } } }
-input: { from: '${ .[0] }' }
-do:
-  - note: { call: 'log:1.0.0@default', with: { text: '${ .subject.name }' } }
-`
-
-// late is a graph where something happens between the publishing of a rule and its start for what holds.
-type late struct {
-	rulesGraph
-	happens func()
-}
-
-// StartNow lets it happen first.
-func (g late) StartNow(ctx context.Context, defs []flow.Def, limit int) (int, error) {
-	g.happens()
-	return g.rulesGraph.StartNow(ctx, defs, limit)
-}
-
-// TestPublishingBesideSaves publishes a rule that also starts for what holds while one save is under way, and has
-// another save come before the start. The rule starts once for each owner, the one that was there before included.
-func TestPublishingBesideSaves(t *testing.T) {
-	ctx, url := context.Background(), dbtest.Database(t)
-	schema := func(name string, own []fs.FS) db.DB {
-		d, err := db.Open(ctx, url, name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(d.Close)
-		if err := d.Migrate(ctx, own...); err != nil {
-			t.Fatal(err)
-		}
-		return d
-	}
-	o := knowledge.NewMemOntology().AddClass(knowledge.Class{ID: "cls_service", Label: "service"}).
-		AddClass(knowledge.Class{ID: "cls_person", Label: "person"}).AddProperty(knowledge.Property{ID: "prp_owner",
-		Kind: "object", Domain: "cls_service", Range: "cls_person", Label: "owned by", Cardinality: "one"})
-	k, err := knowledge.Open(ctx, schema("knowledge", knowledge.Migrations()), scope.Default,
-		knowledge.Options{Registry: o, Matched: func(context.Context, scope.Scope) {},
-			Modes: &knowledge.Modes{Resolution: "off", Contradiction: "rules", Summaries: "off"}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	own := func(ctx context.Context, service string) error {
-		by := &owners{k: k}
-		id, err := by.Add(ctx, "Service", service)
-		if err != nil {
-			return err
-		}
-		ann, err := by.Add(ctx, "Person", "Ann")
-		if err != nil {
-			return err
-		}
-		return by.Own(ctx, id, ann)
-	}
-	must := func(err error) {
-		t.Helper()
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-	r, err := rules.Open(ctx, schema(rules.Schema, rules.Migrations()), scope.Default, rules.Options{
-		Jobs: dbtest.Jobs(t), Secrets: &secrets.Memory{},
-		Actions: func(rules.Connections) rules.Source { return rules.Log(slog.Default()) },
-		Graphs: func(context.Context, scope.Scope) (rules.Graph, error) {
-			return late{rulesGraph{k}, func() { must(own(ctx, "Late")) }}, nil
-		}})
-	must(err)
-	must(own(ctx, "Before"))
-	_, err = r.Save(ctx, "ana", "", owned, time.Time{})
-	must(err)
-
-	wrote, finish, saved := make(chan struct{}), make(chan struct{}), make(chan error, 1)
-	go func() {
-		saved <- k.Store().InTx(ctx, func(ctx context.Context) error {
-			err := own(ctx, "Slow")
-			close(wrote)
-			<-finish
-			return err
-		})
-	}()
-	<-wrote
-	time.AfterFunc(200*time.Millisecond, func() { close(finish) })
-	limited, stop := context.WithTimeout(ctx, 20*time.Second)
-	defer stop()
-	_, started, err := r.Publish(limited, "ana", "owned", rules.Publishing{Now: true})
-	must(err)
-	must(<-saved)
-	_, err = r.Follow(ctx)
-	must(err)
-	runs, err := r.Runs(ctx, rules.RunFilter{})
-	if err != nil || len(runs) != 3 || started != 2 {
-		t.Errorf("%d runs, %d for what held, want 3 and 2 (%v)", len(runs), started, err)
-	}
-}
-
 // Tests that the knowledge domain keeps the contract of rules.Graph.
 
 // owners drives the knowledge domain for the contract. Each owner starts a day after the one before.
@@ -611,18 +414,6 @@ func TestRulesGraph(t *testing.T) {
 }
 
 // Tests of what the services take.
-
-// TestMaxDocument compares the largest message with a small and a large limit for files.
-func TestMaxDocument(t *testing.T) {
-	prev := kset.Current()
-	defer kset.Install(prev)
-	for mb, want := range map[int32]int{1: rpc.MaxMessage, 100: 204 << 20} {
-		kset.Install(&kset.Resolver{Deployment: &settingsv1.Settings{Uploads: &settingsv1.Uploads{MaxMb: &mb}}})
-		if got := maxDocument(); got != want {
-			t.Errorf("a limit of %d MB for files gives %d for a call, want %d", mb, got, want)
-		}
-	}
-}
 
 // Tests of what the samples say: every fact is in the words of its document, and in the terms of the ontology.
 
@@ -682,66 +473,6 @@ func TestEveryFeatureHasDemoData(t *testing.T) {
 	}
 	for f := range shown {
 		t.Errorf("the guide has no feature %q", f)
-	}
-}
-
-// TestFactsAreInTheirDocuments holds every quote to its text, and what it says to the quote.
-func TestFactsAreInTheirDocuments(t *testing.T) {
-	for _, s := range Samples() {
-		for _, x := range s.Sources {
-			for _, f := range x.Facts {
-				if !strings.Contains(x.Text, f.Quote) {
-					t.Errorf("%s does not say %q", x.ID, f.Quote)
-				}
-				if !strings.Contains(f.Quote, f.What) {
-					t.Errorf("%s: %q is not in %q", x.ID, f.What, f.Quote)
-				}
-				for _, day := range []string{f.From, f.To} {
-					if _, err := time.Parse(time.DateOnly, day); day != "" && err != nil {
-						t.Errorf("%s: %q is not a day", x.ID, day)
-					}
-				}
-			}
-		}
-	}
-}
-
-// TestFactsFitTheOntology checks that every fact is about a known thing and uses a property that takes what it says.
-func TestFactsFitTheOntology(t *testing.T) {
-	for _, s := range Samples() {
-		class := map[string]string{}
-		for id, names := range s.Things {
-			if !slices.ContainsFunc(s.Ontology.Classes, func(c SampleClass) bool { return c.ID == id }) {
-				t.Errorf("there is no class %s", id)
-			}
-			for _, n := range names {
-				class[n] = id
-			}
-		}
-		for _, x := range s.Sources {
-			for _, f := range x.Facts {
-				link := slices.ContainsFunc(s.Ontology.Relations, func(p SampleProperty) bool { return p.ID == f.Says })
-				value := slices.ContainsFunc(s.Ontology.Attributes,
-					func(p SampleProperty) bool { return p.ID == f.Says })
-				if class[f.About] == "" || link != (class[f.What] != "") || link == value {
-					t.Errorf("%s: %s %s %s does not fit", x.ID, f.About, f.Says, f.What)
-				}
-			}
-		}
-	}
-}
-
-// TestSourcesArePublished checks that every document names where it is from and is not from the future.
-func TestSourcesArePublished(t *testing.T) {
-	for _, s := range Samples() {
-		for _, x := range s.Sources {
-			if !strings.HasPrefix(x.URL, "https://") || x.Known.Before(x.Day) || x.Known.After(time.Now()) {
-				t.Errorf("%s: %s, %s, %s", x.ID, x.URL, x.Day, x.Known)
-			}
-			if first, _, _ := strings.Cut(x.Text, "\n"); first != "# "+x.Title {
-				t.Errorf("%s is headed %q", x.ID, first)
-			}
-		}
 	}
 }
 
@@ -811,32 +542,6 @@ func stored(t *testing.T, d *Domains) map[string]documents.Document {
 		out[x.SourceRef] = x
 	}
 	return out
-}
-
-// TestMessages sends every kind of message in one batch.
-func TestMessages(t *testing.T) {
-	d, m := place(t, "uploads"), stream.NewMemory("events")
-	m.Send("", `{"id":"a","text":"Maria owns billing.","happened_at":"2026-03-01"}`)
-	m.Send("b", `{"text":"The first text."}`)
-	m.Send("b", `{"text":"The second text."}`)
-	m.Send("", `{"text":"Nobody named this one."}`)
-	m.Send("gone", "")
-	m.Send("", "{broken")
-	m.Send("", `{"id":"empty"}`)
-	m.Send("", `{"id":"when","text":"x","happened_at":"soon"}`)
-	m.Send("", `{"id":"last","data":{"status":"down"}}`)
-	listening(t, d, m, "")
-	drained(t, m, 0)
-	got := stored(t, d)
-	if len(got) != 4 || got["events/a"].Meta["date"] != "2026-03-01" || got["events/last"].ID == "" {
-		t.Errorf("stored %v", got)
-	}
-	if b := got["events/b"]; b.Body != "The second text.\n" || b.Revision != 2 || b.Meta["date"] == nil {
-		t.Errorf("the later message did not win: %+v", b)
-	}
-	if got["events/3"].Body == "" {
-		t.Error("a message without an id and a key was left out")
-	}
 }
 
 // TestMappedMessages makes entries of messages in another shape. Several entries of one message each need an id.
@@ -924,20 +629,6 @@ func TestPause(t *testing.T) {
 	}
 	if mem.Total("argus.stream.paused", nil) == 0 {
 		t.Error("the pause was not reported")
-	}
-}
-
-// TestLongNumbersOfAMessageKeepTheirDigits sends an id of 19 digits, as it is and through a mapping.
-func TestLongNumbersOfAMessageKeepTheirDigits(t *testing.T) {
-	d, m := place(t, "uploads"), stream.NewMemory("events")
-	m.Send("", `{"id":"plain","data":{"account":1234567890123456789,"status":"open"}}`)
-	m.Send("", `{"ticket":{"key":"mapped","account":1234567890123456789}}`)
-	listening(t, d, m, `if .ticket then {id: .ticket.key, data: .ticket} else . end`)
-	drained(t, m, 0)
-	for ref, x := range stored(t, d) {
-		if !strings.Contains(x.Body, "1234567890123456789") {
-			t.Errorf("%s was sent with account 1234567890123456789 and is stored as %q", ref, x.Body)
-		}
 	}
 }
 

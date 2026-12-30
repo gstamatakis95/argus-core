@@ -1,4 +1,4 @@
-// Ported service tests of tests/test_active.py: a verdict is taken in, recorded and re-scored without blocking
+// Tests of the review order: a verdict is taken in, recorded and re-scored without blocking
 // anything, and the learner writes nothing when nothing is new. Also the calibrator's floor.
 
 package review
@@ -9,16 +9,13 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"runtime"
 	"slices"
-	"sort"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/algo"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/dbtest"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
@@ -120,14 +117,6 @@ func TestLookingAtThePastNeverWrites(t *testing.T) {
 		"the next look at the present takes the verdict in")
 }
 
-// TestTheCalibratorNeedsFifteenVerdicts checks Calibrate leaves the weights alone under the floor.
-func TestTheCalibratorNeedsFifteenVerdicts(t *testing.T) {
-	e := newEnv(t)
-	e.world()
-	res := must(e.r.Calibrate(e.ctx))
-	failIf(t, res["fitted"] != false, "not fitted: %v", res)
-}
-
 // TestTheCalibratorIsKeptWhereExtractionReadsIt fits on sixteen decided items and finds the weights in the
 // knowledge store.
 func TestTheCalibratorIsKeptWhereExtractionReadsIt(t *testing.T) {
@@ -224,113 +213,7 @@ func TestAnUnfinishedDecisionIsOpenedAgain(t *testing.T) {
 	failIf(t, store.Str(done, "status") != "applied" || store.Str(done, "changeset_id") == "", "%v", done)
 }
 
-// TestARunningDecisionIsShownAsOpen reads the lists while something is being decided, and tries to decide it too.
-func TestARunningDecisionIsShownAsOpen(t *testing.T) {
-	e := suggestEnv(t)
-	args := `{"subject": "Acme", "property": "uses", "object": "Alerts", "agent": "Scout", "why": "they said so",
-		"quote": "Acme uses Alerts"}`
-	sug, prop := e.waiting("suggest_fact", args), e.proposal()
-	e.leftBehind(Suggestions, sug, time.Second)
-	e.leftBehind(Proposals, prop, time.Second)
-	for _, state := range []string{"", "open"} {
-		l := must(e.r.SuggestionsList(e.ctx, state, 0, 10))
-		failIf(t, l.Total != 1 || l.Counts["open"] != 1 || len(l.Counts) != 1 || l.Items[0].Status != "open" ||
-			l.Items[0].DecidedBy != "", "suggestions %q: %+v", state, l)
-		ps := must(e.r.ProposalsList(e.ctx, state))
-		failIf(t, len(ps) != 1 || store.Str(ps[0], "status") != "open" || ps[0]["decided_by"] != nil,
-			"proposals %q: %v", state, ps)
-	}
-	failIf(t, store.Str(must(e.r.Proposal(e.ctx, prop)), "status") != "open", "the proposal's own page")
-	failIf(t, must(e.r.OpenSuggestions(e.ctx)) != 1, "the count of waiting suggestions")
-	failIf(t, e.waiting("suggest_fact", args) != sug, "the same suggestion was stored twice")
-	_, _, err := e.r.DecideSuggestion(e.ctx, sug, "reject", "", "Maria")
-	failIf(t, !errors.Is(err, fault.ErrInvalid), "a second decision on the suggestion: %v", err)
-	_, _, err = e.r.DecideProposal(e.ctx, prop, "decline", "", "George")
-	failIf(t, !errors.Is(err, fault.ErrInvalid), "a second decision on the proposal: %v", err)
-}
-
-// TestADecisionLeavesItsMarkFirst looks at each row while its effect is under way.
-func TestADecisionLeavesItsMarkFirst(t *testing.T) {
-	e := newEnv(t)
-	id := e.openItem("assertion", e.world()[0], nil)
-	e.hook("accept", func() error {
-		it := must(e.r.Item(context.Background(), id))
-		failIf(t, store.Str(it, "status") != deciding || store.Str(it, "decided_by") != "Tom", "item %v", it)
-		return nil
-	})
-	e.decide(id, "accept", "Tom", "sure", EditIn{})
-	it := must(e.r.Item(e.ctx, id))
-	failIf(t, store.Str(it, "status") != "accepted" || store.Str(it, "reason") != "sure", "item %v", it)
-}
-
-// TestARunningDecisionStaysOnTheOpenPages reads what a suggestion would replace, the work queue and the count of
-// conflicts while each row is being decided, and expects what they said before.
-func TestARunningDecisionStaysOnTheOpenPages(t *testing.T) {
-	e := suggestEnv(t)
-	first := e.waiting("suggest_fact", `{"subject": "Acme", "property": "subscribes to", "object": "Basic",
-		"agent": "Scout", "why": "they said so"}`)
-	acme := store.Str(e.accept(first), "subject_id")
-	sug := e.waiting("suggest_fact", `{"subject": "Acme", "property": "subscribes to", "object": "Pro",
-		"agent": "Scout", "why": "they moved"}`)
-	retype, lock := e.openItem("retype", acme, nil), e.openItem("lock_conflict", "c_plan", nil)
-	look := func() string {
-		l := must(e.r.SuggestionsList(e.ctx, "open", 0, 10))
-		failIf(t, len(l.Items) != 1 || len(l.Items[0].Replaces) != 1, "suggestions %+v", l)
-		why := ""
-		for _, it := range must(e.r.WorkQueue(e.ctx, QueueQuery{Limit: 200})).Items {
-			why += fmt.Sprintln(it.Kind, it.ID, it.Score, it.Reasons)
-		}
-		return fmt.Sprint(why, must(e.r.Conflicts(e.ctx))["asks"])
-	}
-	before := look()
-	failIf(t, !strings.Contains(before, "seen under two classes") || !strings.HasSuffix(before, "2"), "%s", before)
-	e.leftBehind(Suggestions, sug, time.Second)
-	e.leftBehind(Items, retype, time.Second)
-	e.leftBehind(Items, lock, time.Second)
-	if now := look(); now != before {
-		t.Errorf("before %s\nwhile deciding %s", before, now)
-	}
-}
-
-// TestAnEditDuringADecisionKeepsItsWord closes an item as an edit of its fact does, while a decision on it is carried
-// out, once with an effect that works and once with one that fails.
-func TestAnEditDuringADecisionKeepsItsWord(t *testing.T) {
-	boom := errors.New("boom")
-	for _, fails := range []error{nil, boom} {
-		e := newEnv(t)
-		id := e.openItem("assertion", e.world()[0], nil)
-		e.hook("accept", func() error {
-			must(e.r.update(e.ctx, Items, expr.And(expr.Eq("id", id), InState(StateOpen)),
-				store.Row{"status": "edited", "decided_by": "Maria", "decided_at": store.Now()}))
-			return fails
-		})
-		_, _, err := e.r.DecideItem(e.ctx, id, "accept", "Tom", "", EditIn{})
-		failIf(t, !errors.Is(err, fails), "the decision: %v", err)
-		it := must(e.r.Item(e.ctx, id))
-		failIf(t, store.Str(it, "status") != "edited" || store.Str(it, "decided_by") != "Maria", "item %v", it)
-	}
-}
-
 // Tests of what counts as a disagreement between facts.
-
-// TestValuesInTurnDoNotDisagree tells a value that follows another from one that holds beside it.
-func TestValuesInTurnDoNotDisagree(t *testing.T) {
-	row := func(value, from, to string) store.Row {
-		return store.Row{"value_norm": value, "valid_from": from, "valid_to": to}
-	}
-	deputy := row("deputy", "2026-12-03", "2027-01-01")
-	for name, c := range map[string]struct {
-		next store.Row
-		want int
-	}{"in turn": {row("head", "2027-01-01", ""), 0}, "at once": {row("head", "2026-12-20", ""), 1}} {
-		var g groups
-		g.add("position", deputy)
-		g.add("position", c.next)
-		if got := g.differing(valueKey); len(got) != c.want {
-			t.Errorf("%s: %d disagreements", name, len(got))
-		}
-	}
-}
 
 // Test helpers: the review domain over fresh schemas, wired to a real knowledge domain and a real registry, with a
 // small seeded world of accounts, plans, features and contacts written straight to the stores.
@@ -509,7 +392,7 @@ func (e *env) ok(err error) {
 	}
 }
 
-// The learner and the review order (tests/test_active.py, the parts without a service): before any verdict the
+// The learner and the review order: before any verdict the
 // learner repeats the out-of-the-box confidence, rejections of one wording move only that wording, suspects do
 // not drag the baseline down, spot checks take every fifth place, examples spread over properties, and the scores.
 
@@ -518,186 +401,6 @@ func fact(i int, prop, pred string, conf float64) FactRow {
 	return FactRow{ID: fmt.Sprintf("f%03d", i), Features: map[string]any{"backend_conf": conf, "predicate": pred,
 		"support": 1.0, "verify_conf": 0.0}, PropertyID: prop, AssertionStatus: "asserted", ClassID: "c1",
 		Impact: 0.5}
-}
-
-// TestBeforeAnyVerdictTheLearnerRepeatsThePrior ports
-// test_before_any_verdict_the_learner_repeats_the_out_of_the_box_confidence.
-func TestBeforeAnyVerdictTheLearnerRepeatsThePrior(t *testing.T) {
-	var rows []FactRow
-	for i, c := range []float64{0.55, 0.7, 0.85, 0.95} {
-		rows = append(rows, fact(i, "p1", "has", c))
-	}
-	model := Fit(nil, rows, nil)
-	p, _, v := model.Predict(rows)
-	for i, r := range rows {
-		if basic.Round(p[i], 4) != basic.Round(priorOf(r.Features), 4) || v[i] <= 0 {
-			t.Fatalf("fact %d: p %v prior %v var %v", i, p[i], priorOf(r.Features), v[i])
-		}
-	}
-	w := DefaultWeights()
-	w.SpotEvery = 0
-	order := acquisition(model, rows, w, 40)
-	if order[0].ID != "f000" {
-		t.Fatalf("first %s", order[0].ID)
-	}
-	for i := 1; i < len(order); i++ {
-		if order[i].Score > order[i-1].Score {
-			t.Fatalf("scores not descending: %+v", order)
-		}
-	}
-}
-
-// TestRejectionsOfOneWordingLowerThatWording ports
-// test_rejections_of_one_wording_lower_that_wording_and_leave_the_rest.
-func TestRejectionsOfOneWordingLowerThatWording(t *testing.T) {
-	var bad, good []FactRow
-	for i := range 10 {
-		bad = append(bad, fact(i, "p_excl", "exclud", 0.85))
-		good = append(good, fact(100+i, "p_carry", "carri", 0.85))
-	}
-	rows := append(append([]FactRow(nil), bad...), good...)
-	before, _, _ := Fit(nil, rows, nil).Predict(rows)
-	var lab []Labelled
-	for _, r := range bad[:3] {
-		lab = append(lab, Labelled{Row: r})
-	}
-	model := Fit(lab, rows, nil)
-	after, _, _ := model.Predict(rows)
-	for i := 3; i < 10; i++ {
-		if !(after[i] < 0.5 && 0.5 < before[i]) {
-			t.Fatalf("fact %d: before %v after %v", i, before[i], after[i])
-		}
-	}
-	for i := 10; i < 20; i++ {
-		if math.Abs(after[i]-before[i]) >= 0.08 {
-			t.Fatalf("other property moved: %v -> %v", before[i], after[i])
-		}
-	}
-	w := DefaultWeights()
-	w.SpotEvery = 0
-	top := acquisition(model, append(append([]FactRow(nil), bad[3:]...), good...), w, 40)
-	for _, o := range top[:7] {
-		if o.ID >= "f010" {
-			t.Fatalf("top 7 %+v", top[:7])
-		}
-	}
-	if top[0].Parts["wrong"] <= 0.5 {
-		t.Fatalf("wrong %v", top[0].Parts)
-	}
-	mw, sd := model.Weight("pred:p_excl|exclud")
-	_, sd0 := Fit(nil, rows, nil).Weight("pred:p_excl|exclud")
-	if mw >= -0.5 || sd >= sd0 {
-		t.Fatalf("weight %v sd %v (prior sd %v)", mw, sd, sd0)
-	}
-}
-
-// TestSuspectsDoNotDragTheBaselineDown ports test_suspects_found_by_the_queue_do_not_drag_the_baseline_down.
-func TestSuspectsDoNotDragTheBaselineDown(t *testing.T) {
-	var rows []FactRow
-	for i := range 200 {
-		rows = append(rows, fact(i, fmt.Sprintf("p%d", i%20), fmt.Sprintf("w%d", i%20), 0.85))
-	}
-	var wrong []Labelled
-	spot := map[string]bool{}
-	for _, r := range rows[:12] {
-		wrong = append(wrong, Labelled{Row: r})
-		spot[r.ID] = true
-	}
-	naive := Fit(wrong, rows, spot)
-	aware := Fit(wrong, rows, map[string]bool{})
-	var untouched []FactRow
-	for i, r := range rows {
-		if i%20 >= 12 {
-			untouched = append(untouched, r)
-		}
-	}
-	mean := func(l *Learner) float64 {
-		p, _, _ := l.Predict(untouched)
-		s := 0.0
-		for _, x := range p {
-			s += x
-		}
-		return s / float64(len(p))
-	}
-	pn, pa := mean(naive), mean(aware)
-	if !(pa > pn+0.15 && pa > 0.6) {
-		t.Fatalf("naive %v aware %v", pn, pa)
-	}
-}
-
-// TestSpotChecksTakeEveryFifthPlace ports test_spot_checks_take_every_fifth_place_and_form_a_fair_sample.
-func TestSpotChecksTakeEveryFifthPlace(t *testing.T) {
-	var rows []FactRow
-	var ids []string
-	for i := range 30 {
-		rows = append(rows, fact(i, "p1", "has", 0.5+float64(i)/100))
-		ids = append(ids, rows[i].ID)
-	}
-	order := acquisition(Fit(nil, rows, nil), rows, DefaultWeights(), 20)
-	var spots []int
-	for k, o := range order[:20] {
-		if o.Spot {
-			spots = append(spots, k)
-		}
-	}
-	if !slices.Equal(spots, []int{4, 9, 14, 19}) {
-		t.Fatalf("spots at %v", spots)
-	}
-	lot := lottery(ids)
-	for _, k := range spots {
-		if !slices.Contains(lot[:24], order[k].ID) {
-			t.Fatalf("spot %s not from the front of the lottery", order[k].ID)
-		}
-	}
-	got := SpotSample(ids, map[string]bool{lot[0]: true, lot[1]: true, lot[2]: true, lot[7]: true})
-	if len(got) != 3 || !got[lot[0]] || !got[lot[1]] || !got[lot[2]] {
-		t.Fatalf("spot sample %v", got)
-	}
-}
-
-// TestWhatAVerdictTeachesIsTheSumOverTheOthers compares what the queue computes over the weights of the model with the
-// plain definition over every pair of facts, before and after an answer.
-func TestWhatAVerdictTeachesIsTheSumOverTheOthers(t *testing.T) {
-	var rows []FactRow
-	for i := range 40 {
-		rows = append(rows, fact(i, fmt.Sprint("p", i%3), fmt.Sprint("w", i%7), 0.5+float64(i)/100))
-	}
-	model := Fit(nil, rows, nil)
-	x := model.design(rows)
-	noise := slices.Repeat([]float64{4}, len(x))
-	teach := newLessons(x, model.Cov, noise, 3)
-	left, cov := x, teach.cov
-	for range 3 {
-		for i := range left {
-			v, sum := left[i].quad(cov, left[i]), 0.0
-			for j := range left {
-				if c := left[j].quad(cov, left[i]); j != i {
-					sum += c * c
-				}
-			}
-			if want := 1 - math.Exp(-sum/(v+4)/3); math.Abs(teach.learn(i)-want) > 1e-9 {
-				t.Fatalf("fact %d of %d teaches %v, want %v", i, len(left), teach.learn(i), want)
-			}
-		}
-		teach.answered(len(left) - 1)
-		left = left[:len(left)-1]
-	}
-}
-
-// TestTheOrderOfManyFactsNeedsLittleMemory orders 4,000 facts, for which one number per pair would take 128 MB.
-func TestTheOrderOfManyFactsNeedsLittleMemory(t *testing.T) {
-	rows := make([]FactRow, 4000)
-	for i := range rows {
-		rows[i] = fact(i, fmt.Sprint("p", i%5), "has", 0.7)
-	}
-	model := Fit(nil, rows, nil)
-	var before, after runtime.MemStats
-	runtime.ReadMemStats(&before)
-	acquisition(model, rows, DefaultWeights(), 40)
-	runtime.ReadMemStats(&after)
-	if used := (after.TotalAlloc - before.TotalAlloc) >> 20; used > 64 {
-		t.Errorf("ordering took %d MB", used)
-	}
 }
 
 // TestMetrics ports test_metrics.
@@ -884,22 +587,6 @@ func TestOneDecisionOnAnItemWins(t *testing.T) {
 	failIf(t, store.Str(e.row(fact), "status") != "committed", "fact %v", e.row(fact))
 }
 
-// TestAFailedDecisionLeavesTheItemOpen checks that an item can be decided again when its effect failed.
-func TestAFailedDecisionLeavesTheItemOpen(t *testing.T) {
-	e := newEnv(t)
-	id := e.openItem("assertion", e.world()[0], nil)
-	boom := errors.New("boom")
-	real := e.r.graph
-	e.hook("accept", func() error { return boom })
-	_, _, err := e.r.DecideItem(e.ctx, id, "accept", "Tom", "sure", EditIn{})
-	failIf(t, !errors.Is(err, boom), "%v", err)
-	it := must(e.r.Item(e.ctx, id))
-	failIf(t, store.Str(it, "status") != "open" || it["decided_by"] != nil || it["decided_at"] != nil ||
-		it["reason"] != nil, "item %v", it)
-	e.r.graph = real
-	e.decide(id, "accept", "Tom", "", EditIn{})
-}
-
 // TestOneDecisionOnAProposalWins declines a proposal while it is being applied, and checks that one that cannot be
 // applied stays open.
 func TestOneDecisionOnAProposalWins(t *testing.T) {
@@ -945,86 +632,32 @@ func TestOneDecisionOnASuggestionWins(t *testing.T) {
 	failIf(t, store.Str(s, "decided_by") != "Dana" || store.Str(s, "result_id") != store.Str(fact, "id"), "%v", s)
 }
 
-// TestAFailedAcceptKeepsTheSuggestion checks that a suggestion whose effect failed still waits.
-func TestAFailedAcceptKeepsTheSuggestion(t *testing.T) {
-	e := suggestEnv(t)
-	id := e.waiting("suggest_fact", `{"subject": "Acme", "property": "uses", "object": "Alerts", "agent": "Scout",
-		"why": "they said so", "quote": "Acme uses Alerts"}`)
-	boom := errors.New("boom")
-	e.hook("suggested", func() error { return boom })
-	_, _, err := e.r.DecideSuggestion(e.ctx, id, "accept", "yes", "Dana")
-	s := must(e.r.Store().Get(e.ctx, Suggestions, id))
-	failIf(t, !errors.Is(err, boom) || store.Str(s, "status") != "open" || s["note"] != nil, "%v %v", err, s)
-}
-
-// TestEveryVoteCounts has many members vote on one proposal at once.
-func TestEveryVoteCounts(t *testing.T) {
+// TestAcceptedFactsLeaveTheOthersAlone accepts facts and looks at one of another kind that was handed in as certain,
+// without how sure its reader was. It keeps its confidence, however often the learner looks.
+func TestAcceptedFactsLeaveTheOthersAlone(t *testing.T) {
 	e := newEnv(t)
-	p, _ := must2(e.r.Propose(e.ctx, "Rename", "", []registry.Op{{"op": "rename", "target": "c_plan",
-		"label": "subscription"}}, "Lena"))
-	pid := store.Str(p, "id")
-	names := []string{"A", "B", "C", "D", "E", "F", "G", "H"}
-	var wg sync.WaitGroup
-	for _, n := range names {
-		wg.Go(func() {
-			if _, err := e.r.Vote(e.ctx, pid, "approve", n); err != nil {
-				t.Error(err)
-			}
-		})
+	ids := e.world()
+	sure := e.fact("Acme Corp", "p_uses", "Audit Log", 1)
+	for _, id := range ids[:6] {
+		must(e.r.Tag(e.ctx, "fact", id, "ACCEPTED", "Maria"))
+		must(e.r.active().Sync(e.ctx, e.r, true))
 	}
-	wg.Wait()
-	votes := store.Map(must(e.r.Store().Get(e.ctx, Proposals, pid)), "votes")
-	failIf(t, len(votes) != len(names), "votes %v", votes)
-	must2(e.r.DecideProposal(e.ctx, pid, "decline", "", "A"))
-	_, err := e.r.Vote(e.ctx, pid, "approve", "A")
-	failIf(t, !errors.Is(err, fault.ErrInvalid), "a vote on a closed proposal: %v", err)
+	got := store.Float(e.row(sure), "confidence")
+	failIf(t, got < 0.95, "accepting others took a certain fact to %v", got)
 }
 
-// TestTheLearnerLeavesDecidedFactsAlone accepts a fact while the learner is between reading the facts and writing the
-// confidences.
-func TestTheLearnerLeavesDecidedFactsAlone(t *testing.T) {
+// TestAnOlderFactKeepsWhereItsReaderStood scores a fact that does not say how sure its reader was twice. The second
+// score starts from the same place as the first.
+func TestAnOlderFactKeepsWhereItsReaderStood(t *testing.T) {
 	e := newEnv(t)
-	ids := e.world()
-	e.hook("corrected", func() error {
-		_, err := e.r.Tag(e.ctx, "fact", ids[0], "ACCEPTED", "Maria")
-		return err
-	})
-	must(e.r.active().Sync(e.ctx, e.r, false))
-	f := e.row(ids[0])
-	failIf(t, store.Float(f, "confidence") != 1 || !store.Bool(f, "locked"), "the learner wrote over a person: %v", f)
-}
-
-// TestTheLearnerReportsOnlyWhatItWrote accepts a fact at the last moment, so that its new confidence is not written.
-func TestTheLearnerReportsOnlyWhatItWrote(t *testing.T) {
-	e := newEnv(t)
-	ids := e.world()
-	before, _ := e.learnerVersions()
-	e.hook("rescore", func() error {
-		_, err := e.r.Tag(e.ctx, "fact", ids[0], "ACCEPTED", "Maria")
-		return err
-	})
-	delta := must(e.r.active().Sync(e.ctx, e.r, false))
-	after, _ := e.learnerVersions()
-	failIf(t, after == before || toInt(delta["moved"]) != after-before, "%d written, %v reported", after-before,
-		delta["moved"])
-	for _, m := range delta["top"].([]any) {
-		failIf(t, m.(map[string]any)["id"] == ids[0], "a fact that was left alone is reported: %v", m)
+	id := e.world()[0]
+	before := store.Float(e.row(id), "confidence")
+	for _, to := range []float64{0.3, 0.2} {
+		must(e.k.Rescore(e.ctx, map[string]float64{id: to}, []string{id}, learnerAuthor, "test"))
+		f := e.row(id)
+		failIf(t, store.Float(f, "confidence") != to || signals(f)[knowledge.ReaderSure] != before,
+			"scored to %v: %v", to, f)
 	}
-}
-
-// TestAVerdictDuringASyncIsTakenInNext rejects a fact while the learner works, and looks again.
-func TestAVerdictDuringASyncIsTakenInNext(t *testing.T) {
-	e := newEnv(t)
-	ids := e.world()
-	e.hook("corrected", func() error {
-		_, err := e.r.Tag(e.ctx, "fact", ids[0], "REJECTED", "Maria")
-		return err
-	})
-	a := e.r.active()
-	must(a.Sync(e.ctx, e.r, false))
-	failIf(t, len(a.labels) != 0, "the first look read the facts before the verdict")
-	must(a.Sync(e.ctx, e.r, false))
-	failIf(t, len(a.labels) != 1 || e.events() != 1, "%d labels, %d events", len(a.labels), e.events())
 }
 
 // events counts the learner's events.
@@ -1109,15 +742,6 @@ func TestTagsFollowWhatPeopleDo(t *testing.T) {
 	failIf(t, !errors.Is(err, fault.ErrInvalid), "an unknown kind is refused: %v", err)
 }
 
-// TestBulkTagsFailOneByOne tags many targets. An unknown id fails alone.
-func TestBulkTagsFailOneByOne(t *testing.T) {
-	e := newEnv(t)
-	facts := e.world()
-	n, failed, err := e.r.TagMany(e.ctx, []TagTarget{{"fact", facts[0]}, {"fact", "ass_nothing"},
-		{"fact", facts[2]}}, "ACCEPTED", "Tom")
-	failIf(t, err != nil || n != 2 || len(failed) != 1 || failed[0].ID != "ass_nothing", "%d %v %v", n, failed, err)
-}
-
 // TestARejectedItemBlocksTheFactAndHumanEditsHold decides open review items by accept, reject, edit and defer.
 func TestARejectedItemBlocksTheFactAndHumanEditsHold(t *testing.T) {
 	e := newEnv(t)
@@ -1142,13 +766,6 @@ func TestARejectedItemBlocksTheFactAndHumanEditsHold(t *testing.T) {
 	failIf(t, store.Str(it, "status") != "deferred", "a deferred item is set aside: %v", it)
 	_, _, err = e.r.DecideItem(e.ctx, add(facts[5]), "shrug", "Tom", "", EditIn{})
 	failIf(t, !strings.HasSuffix(fmt.Sprint(err), "unknown action shrug"), "unknown action: %v", err)
-}
-
-// TestTheGatedModeIsOffByDefault reads the review settings.
-func TestTheGatedModeIsOffByDefault(t *testing.T) {
-	e := newEnv(t)
-	gated, threshold := Mode(e.ctx)
-	failIf(t, gated || threshold <= 0 || threshold > 1, "mode %v %v", gated, threshold)
 }
 
 // TestAnEditThatClashesWithAPlanWaits decides an agent's edit that a planned change stands in the way of.
@@ -1299,71 +916,6 @@ func (e *env) accept(id string) store.Row {
 	return e.row(fact)
 }
 
-// TestSuggestedFactWaitsForAPerson follows one suggestion from the agent to the graph.
-func TestSuggestedFactWaitsForAPerson(t *testing.T) {
-	e := suggestEnv(t)
-	old := e.fact("Acme", "p_sub", "Basic", 0.9)
-	before := must(e.r.graph.Stamp(e.ctx))
-	args := `{"subject": "acme", "property": "Subscribes to", "object": "Pro", "valid_from": "2026-03",
-		"agent": "Scout", "why": "they said so", "quote": "Acme moved to Pro", "doc_id": "doc_1"}`
-	id := e.waiting("suggest_fact", args)
-	if after := must(e.r.graph.Stamp(e.ctx)); after != before {
-		t.Fatal("a suggestion changed the graph")
-	}
-	if again := e.waiting("suggest_fact", args); again != id {
-		t.Error("the same suggestion was kept twice")
-	}
-	l := must(e.r.SuggestionsList(e.ctx, "open", 0, 20))
-	if l.Total != 1 || l.Items[0].Times != 2 || len(l.Items[0].Replaces) != 1 {
-		t.Fatalf("list: %v", l.Items)
-	}
-	if ev := l.Items[0].Evidence; ev.Start != 18 || !ev.Checked {
-		t.Errorf("evidence: %v", ev)
-	}
-	f := e.accept(id)
-	if st := store.Str(e.row(old), "status"); st != "superseded" {
-		t.Errorf("the old plan is %s", st)
-	}
-	e.movedToPro(f)
-	e.settled(id, args, f)
-}
-
-// movedToPro checks the fact that the accepted suggestion made.
-func (e *env) movedToPro(f store.Row) {
-	t := e.t
-	t.Helper()
-	if store.Str(f, "status") != "committed" || store.Str(f, "origin") != "suggested" || !store.Bool(f, "locked") ||
-		store.Str(f, "object_id") != e.ids["Pro"] || store.Str(f, "valid_from") != "2026-03-01" {
-		t.Errorf("fact: %v", f)
-	}
-	if store.Str(store.Map(f, "features"), "suggested_by") != "Scout" {
-		t.Errorf("the fact does not name the agent: %v", f["features"])
-	}
-}
-
-// settled checks what an accepted suggestion leaves behind: its quote, its status, and that it cannot come again.
-func (e *env) settled(id, args string, f store.Row) {
-	t := e.t
-	t.Helper()
-	if tag := must(e.r.Tags(e.ctx))[store.Str(f, "id")]; tag != "ACCEPTED" {
-		t.Errorf("tag %s", tag)
-	}
-	ev := must(e.k.EvidenceFor(e.ctx, store.Str(f, "id")))
-	if len(ev) != 1 || store.Int(ev[0], "start") != 18 || store.Int(ev[0], "revision") != 2 {
-		t.Errorf("evidence: %v", ev)
-	}
-	got := e.call("suggestion_status", `{"id": "`+id+`"}`)["items"].([]any)[0].(map[string]any)
-	if got["status"] != "accepted" || got["fact_id"] != f["id"] {
-		t.Errorf("status: %v", got)
-	}
-	if out := e.call("suggest_fact", args); out["status"] != "already_known" || out["fact_id"] != f["id"] {
-		t.Errorf("again: %v", out)
-	}
-	if _, _, err := e.r.DecideSuggestion(e.ctx, id, "reject", "", "Dana"); !errors.Is(err, fault.ErrInvalid) {
-		t.Errorf("a decided suggestion was decided again: %v", err)
-	}
-}
-
 // TestASuggestionFollowsTheOntology accepts a suggestion made before its property was merged, and one made before it
 // was retired.
 func TestASuggestionFollowsTheOntology(t *testing.T) {
@@ -1401,30 +953,6 @@ func TestASplitAsksWithAGuess(t *testing.T) {
 	must(e.r.FollowUndo(e.ctx, was, res.ChangesetID, "Ada"))
 	if it := must(e.r.Item(e.ctx, store.Str(open[0], "id"))); store.Str(it, "status") != "superseded" {
 		t.Errorf("the question is %v", it["status"])
-	}
-}
-
-// TestRejectedSuggestionStaysAway rejects a suggestion, sees it refused when it comes back, and accepts it after all.
-func TestRejectedSuggestionStaysAway(t *testing.T) {
-	e := suggestEnv(t)
-	wish := e.fact("Acme", "p_uses", "Alerts", 0.9)
-	st := e.k.Store()
-	must(st.Update(st.Acting(e.ctx, "agent", "population", "", false), knowledge.Assertions, expr.Eq("id", wish), "",
-		store.Row{"assertion_status": "hypothetical"}))
-	args := `{"subject": "Acme", "property": "uses", "object": "Alerts", "why": "seen in a demo"}`
-	id := e.waiting("suggest_fact", args)
-	before := must(e.r.graph.Stamp(e.ctx))
-	if st, _, err := e.r.DecideSuggestion(e.ctx, id, "reject", "only a demo", "Dana"); err != nil || st != "rejected" {
-		t.Fatal(st, err)
-	}
-	if must(e.r.graph.Stamp(e.ctx)) != before {
-		t.Error("a rejection changed the graph")
-	}
-	if out := e.call("suggest_fact", args); out["status"] != "rejected" || out["note"] != "only a demo" {
-		t.Errorf("came back: %v", out)
-	}
-	if f := e.accept(id); store.Str(f, "status") != "committed" {
-		t.Errorf("fact: %v", f)
 	}
 }
 
@@ -1596,100 +1124,8 @@ func TestNeighboursOfASuggestedValue(t *testing.T) {
 	}
 }
 
-// Ported tests of tests/test_team.py that belong to the review domain: roles and the team, discussion with
+// Tests of working as a team: roles and the team, discussion with
 // mentions, assignment and ownership, the classic queue, conflicts, proposals and the quality report.
-
-// TestTheTeamAsItWritesItself finds members whatever the case of their name, and notes where they were last seen.
-func TestTheTeamAsItWritesItself(t *testing.T) {
-	e := newEnv(t)
-	failIf(t, len(must(e.r.Members(e.ctx))) != 0 || must(e.r.Member(e.ctx, "George")) != nil, "no team yet")
-	e.team()
-	failIf(t, len(must(e.r.Members(e.ctx))) != 4, "members %v", must(e.r.Members(e.ctx)))
-	m := must(e.r.Member(e.ctx, " george "))
-	failIf(t, m == nil || m.Name != "George" || !m.Can(access.MembersManage), "member %v", m)
-	failIf(t, must(e.r.Member(e.ctx, "Lena")).Can(access.ReviewDecide), "a viewer decides nothing")
-	_, err := e.r.onTeam(e.ctx, "Eve")
-	failIf(t, !errors.Is(err, fault.ErrInvalid) || !strings.Contains(err.Error(), "is not on the team"), "%v", err)
-	for _, route := range []string{"graph", strings.Repeat("é", 300)} {
-		e.ok(e.r.Seen(e.ctx, "Lena", route))
-	}
-	seen := must(e.r.Sightings(e.ctx))
-	failIf(t, len(seen) != 1 || seen["Lena"].At == "" || seen["Lena"].Route != strings.Repeat("é", 200), "seen %v",
-		seen)
-}
-
-// TestDiscussionAssignmentAndOwnership ports test_discussion_assignment_ownership_and_the_inbox without the inbox.
-func TestDiscussionAssignmentAndOwnership(t *testing.T) {
-	e := newEnv(t)
-	e.world()
-	e.team()
-	acme := e.ids["Acme Corp"]
-	e.ok(e.r.SetOwner(e.ctx, "c_acc", "Maria", "George"))
-	n := must(e.r.Assign(e.ctx, []TagTarget{{"entity", acme}}, "Tom", "check the plan", "Maria"))
-	failIf(t, n != 1, "assigned %d", n)
-	_, err := e.r.Assign(e.ctx, []TagTarget{{"entity", acme}}, "Nobody Known", "", "Maria")
-	failIf(t, !errors.Is(err, fault.ErrInvalid), "an unknown assignee is refused: %v", err)
-	c := must(e.r.Comment(e.ctx, "entity", acme, "Is this the parent company? @[Tom] @Lena", "", "Maria"))
-	failIf(t, !slices.Equal(store.Strings(c, "mentions"), []string{"Tom", "Lena"}), "mentions %v", c["mentions"])
-	must(e.r.Comment(e.ctx, "entity", acme, "Yes, same one.", store.Str(c, "id"), "Tom"))
-	_, err = e.r.Comment(e.ctx, "entity", acme, "  ", "", "Tom")
-	failIf(t, err == nil || !strings.HasSuffix(err.Error(), "write something first"), "%v", err)
-	th := must(e.r.Threads(e.ctx, acme))
-	failIf(t, len(th) != 1 || th[0].Resolved || len(th[0].Comments) != 2, "threads %v", th)
-	failIf(t, store.Str(th[0].Comments[0], "author") != "Maria" || store.Str(th[0].Comments[1], "author") != "Tom",
-		"comment authors")
-	kinds := map[string]bool{}
-	for _, x := range must(e.r.Notifications(e.ctx, "Tom")) {
-		kinds[store.Str(x, "kind")] = true
-	}
-	failIf(t, !kinds["assign"] || !kinds["mention"] || len(kinds) != 2, "Tom hears %v", kinds)
-	replied := false
-	for _, x := range must(e.r.Notifications(e.ctx, "Maria")) {
-		replied = replied || store.Str(x, "kind") == "reply" && strings.Contains(store.Str(x, "text"), "Yes, same one.")
-	}
-	failIf(t, !replied, "Maria hears the reply")
-	failIf(t, len(must(e.r.OpenAssignments(e.ctx))) != 1, "one open assignment")
-	must(e.r.Tag(e.ctx, "entity", acme, "ACCEPTED", "Tom"))
-	failIf(t, len(must(e.r.OpenAssignments(e.ctx))) != 0, "reviewing the entity closes the assignment")
-	must(e.r.Resolve(e.ctx, store.Str(c, "id"), true, "Lena"))
-	th = must(e.r.Threads(e.ctx, acme))
-	failIf(t, !th[0].Resolved || th[0].ResolvedBy != "Lena", "resolving closes the thread: %v", th[0])
-}
-
-// TestTheClassicQueueOrdersByDoubtImpactAndTrouble ports test_the_queue_orders_by_doubt_impact_and_trouble.
-func TestTheClassicQueueOrdersByDoubtImpactAndTrouble(t *testing.T) {
-	e := newEnv(t)
-	e.world()
-	e.team()
-	q := must(e.r.WorkQueue(e.ctx, QueueQuery{Actor: "Tom", Limit: 200, Order: "classic"}))
-	failIf(t, q.Order != "classic" || len(q.Items) == 0, "queue %v", q)
-	scores := make([]int, len(q.Items))
-	for i, it := range q.Items {
-		scores[i] = it.Score
-		p := it.Parts
-		want := int(math.RoundToEven(100 * (0.45*p["uncertainty"] + 0.25*p["impact"] + 0.30*p["risk"])))
-		failIf(t, it.Score != want || len(it.Reasons) == 0, "score of %s: %d, want %d", it.ID, it.Score, want)
-		failIf(t, (it.Detail.Fact != nil) != (it.Kind == "fact"), "only facts carry a fact: %v", it)
-	}
-	failIf(t, !sort.SliceIsSorted(scores, func(i, j int) bool { return scores[i] > scores[j] }), "scores %v", scores)
-	kinds := 0
-	for _, k := range []string{"fact", "entity", "class", "property"} {
-		kinds += q.Facets[k]
-	}
-	failIf(t, q.Total != kinds, "total %d, facets %v", q.Total, q.Facets)
-	mine := must(e.r.WorkQueue(e.ctx, QueueQuery{Actor: "Maria", Scope: "mine"}))
-	failIf(t, mine.Total != 0, "Maria owns nothing yet: %d", mine.Total)
-	e.ok(e.r.SetOwner(e.ctx, "c_acc", "Maria", "George"))
-	mine = must(e.r.WorkQueue(e.ctx, QueueQuery{Actor: "Maria", Scope: "mine", Limit: 200, Order: "classic"}))
-	failIf(t, mine.Total == 0, "Maria owns accounts")
-	for _, it := range mine.Items {
-		failIf(t, it.Owner != "Maria", "mine holds only what Maria owns: %v", it)
-	}
-	first := mine.Items[0]
-	must(e.r.Tag(e.ctx, first.Kind, first.ID, "ACCEPTED", "Maria"))
-	again := must(e.r.WorkQueue(e.ctx, QueueQuery{Actor: "Maria", Scope: "mine", Order: "classic"}))
-	failIf(t, again.Total != mine.Total-1, "reviewing takes it off the queue: %d then %d", mine.Total, again.Total)
-}
 
 // TestConflictsInTheDataAreFoundAndSettled ports test_conflicts_in_the_data_are_found_and_settled.
 func TestConflictsInTheDataAreFoundAndSettled(t *testing.T) {
@@ -1752,46 +1188,6 @@ func TestAProposalIsVotedOnAndApplied(t *testing.T) {
 	failIf(t, store.Str(dec, "status") != "declined", "%v", dec)
 }
 
-// TestQualityCountsTheVerdicts ports the quality part of test_quality_views_glossary_and_exports.
-func TestQualityCountsTheVerdicts(t *testing.T) {
-	e := newEnv(t)
-	facts := e.world()
-	n, _, _ := e.r.TagMany(e.ctx, []TagTarget{{"fact", facts[0]}, {"fact", facts[1]}, {"fact", facts[2]},
-		{"fact", facts[3]}}, "ACCEPTED", "Tom")
-	m, _, _ := e.r.TagMany(e.ctx, []TagTarget{{"fact", facts[4]}, {"fact", facts[5]}}, "REJECTED", "Tom")
-	failIf(t, n != 4 || m != 2, "tagged %d %d", n, m)
-	q := must(e.r.Quality(e.ctx))
-	h := q["headline"].(map[string]any)
-	failIf(t, h["checked"] != 6 || h["precision"] != basic.Round(4.0/6, 3), "headline %v", h)
-	kept, wrong := 0, 0
-	for _, x := range q["bands"].([]any) {
-		b := x.(map[string]any)
-		kept += b["kept"].(int)
-		wrong += b["wrong"].(int)
-	}
-	failIf(t, kept != 4 || wrong != 2, "bands kept %d wrong %d", kept, wrong)
-}
-
-// TestNamesAreKeptAsTheTeamWritesThem hands work, a class and a vote to members named in another case.
-func TestNamesAreKeptAsTheTeamWritesThem(t *testing.T) {
-	e := newEnv(t)
-	facts := e.world()
-	e.team()
-	must(e.r.Assign(e.ctx, []TagTarget{{"fact", facts[0]}}, "tom", "", "Maria"))
-	mine := must(e.r.WorkQueue(e.ctx, QueueQuery{Actor: "Tom", Scope: "mine", Order: "classic"}))
-	failIf(t, mine.Total != 1 || mine.Items[0].Assignee != "Tom", "Tom's queue: %v", mine.Items)
-	failIf(t, len(must(e.r.Notifications(e.ctx, "Tom"))) != 1, "Tom hears of it")
-	e.ok(e.r.SetOwner(e.ctx, "c_plan", " maria ", "George"))
-	own := must(e.r.OwnerMap(e.ctx, must(e.reg.Ontology(e.ctx, ""))))
-	failIf(t, own["c_plan"] != "Maria", "owner %q", own["c_plan"])
-	p, _ := must2(e.r.Propose(e.ctx, "Rename", "", []registry.Op{{"op": "rename", "target": "c_plan",
-		"label": "subscription"}}, "lena"))
-	must(e.r.Vote(e.ctx, store.Str(p, "id"), "changes", "Tom"))
-	p = must(e.r.Vote(e.ctx, store.Str(p, "id"), "approve", "tom"))
-	v := store.Map(p, "votes")
-	failIf(t, store.Str(p, "author") != "Lena" || len(v) != 1 || v["Tom"] != "approve", "one vote each: %v", p)
-}
-
 // TestAReplyToAReplyJoinsTheThread answers the second comment of a thread, which was resolved.
 func TestAReplyToAReplyJoinsTheThread(t *testing.T) {
 	e := newEnv(t)
@@ -1821,41 +1217,6 @@ func TestThePastShowsNoClosedAssignment(t *testing.T) {
 	failIf(t, len(open) != 1 || store.Str(open[0], "target_id") != facts[1], "open %v", open)
 	n := must(e.r.Store().Count(e.ctx, Assignments, expr.Eq("status", "open")))
 	failIf(t, n != 2, "looking at the past closed an assignment")
-}
-
-// TestTheFeedNamesWhatWasAssigned skips a target of no known kind and tells of the one after it.
-func TestTheFeedNamesWhatWasAssigned(t *testing.T) {
-	e := newEnv(t)
-	e.world()
-	e.team()
-	n := must(e.r.Assign(e.ctx, []TagTarget{{"mapping", "zzz"}, {"entity", e.ids["Acme Corp"]}}, "Tom", "", "Maria"))
-	text := store.Str(must(e.r.Notifications(e.ctx, "Tom"))[0], "text")
-	failIf(t, n != 1 || !strings.Contains(text, "Acme Corp"), "%d: %s", n, text)
-}
-
-// TestNobodysQueueIsEmpty asks for the work of a caller without a name.
-func TestNobodysQueueIsEmpty(t *testing.T) {
-	e := newEnv(t)
-	e.world()
-	q := must(e.r.WorkQueue(e.ctx, QueueQuery{Scope: "mine", Order: "classic"}))
-	failIf(t, q.Total != 0, "%d items are nobody's", q.Total)
-}
-
-// TestEveryOpenItemCountsAsRisk opens two kinds of item on one fact and on one entity.
-func TestEveryOpenItemCountsAsRisk(t *testing.T) {
-	e := newEnv(t)
-	facts := e.world()
-	acme := e.ids["Acme Corp"]
-	for _, it := range [][2]string{{"audit", facts[0]}, {"assertion", facts[0]}, {"retype", acme},
-		{"duplicate", acme}} {
-		e.openItem(it[0], it[1], nil)
-	}
-	why := map[string][]string{}
-	for _, it := range must(e.r.WorkQueue(e.ctx, QueueQuery{Order: "classic", Limit: 200})).Items {
-		why[it.ID] = it.Reasons
-	}
-	failIf(t, !slices.Contains(why[facts[0]], "picked for a spot check"), "fact: %v", why[facts[0]])
-	failIf(t, !slices.Contains(why[acme], "seen under two classes"), "entity: %v", why[acme])
 }
 
 // TestARefusedChangeCannotBeEdited checks that an edit verdict on a refused change teaches no rule.

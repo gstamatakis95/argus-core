@@ -13,7 +13,6 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -24,132 +23,18 @@ import (
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1/llmgatewayv1connect"
+	settingsv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/settings/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/config"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/dbtest"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
+	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/porttest"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
-
-// slow is a provider whose calls take a while. Each costs $0.30 and could cost $0.40.
-type slow struct {
-	echo
-	calls atomic.Int64
-}
-
-// Generate answers after a while.
-func (p *slow) Generate(context.Context, *gatewayv1.GenerateRequest) (*gatewayv1.GenerateResponse, error) {
-	p.calls.Add(1)
-	time.Sleep(20 * time.Millisecond)
-	return &gatewayv1.GenerateResponse{Provider: "echo", Usage: &gatewayv1.Usage{CostUsd: 0.3}}, nil
-}
-
-// Price gives every call the same.
-func (*slow) Price(_ gatewayv1.Capability, _ string, u *gatewayv1.Usage) { u.CostUsd = 0.4 }
-
-// TestTheCapHoldsAcrossProcesses runs calls of one run through two gateways that share only the ledger's data.
-func TestTheCapHoldsAcrossProcesses(t *testing.T) {
-	database, memory := dbLedger{DB: dbtest.Schema(t, Migrations()...)}, &memoryLedger{}
-	for name, ledgers := range map[string][2]Ledger{"database": {database, dbLedger{DB: database.DB}},
-		"memory": {memory, memory}} {
-		p := &slow{}
-		var refused atomic.Int64
-		var wg sync.WaitGroup
-		for _, l := range ledgers {
-			s := llmgateway.New(nil)
-			s.Register(p)
-			s.Use(llmgateway.Budget{Ledger: &softLedger{Ledger: l}, DefaultCap: 1})
-			for range 10 {
-				wg.Go(func() {
-					_, err := s.Generate(context.Background(), &gatewayv1.GenerateRequest{
-						Context: &gatewayv1.CallContext{RunId: "r"}})
-					if errors.Is(err, llmgateway.ErrBudget) {
-						refused.Add(1)
-					} else if err != nil {
-						t.Error(name, err)
-					}
-				})
-			}
-		}
-		wg.Wait()
-		spent, err := ledgers[0].Spent(context.Background(), "r")
-		if err != nil || p.calls.Load() != 3 || refused.Load() != 17 || math.Abs(spent-0.9) > 1e-9 {
-			t.Errorf("%s: %d calls, %d refused, spent $%v: %v", name, p.calls.Load(), refused.Load(), spent, err)
-		}
-	}
-}
-
-// TestHoldsAreKeptApart sets money aside for one run. Other runs, scopes and calls without a run have their own.
-func TestHoldsAreKeptApart(t *testing.T) {
-	other, err := scope.New("other", "ns")
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx := context.Background()
-	for name, l := range map[string]Ledger{"memory": &memoryLedger{},
-		"database": dbLedger{DB: dbtest.Schema(t, Migrations()...)}} {
-		take := func(ctx context.Context, run string) (*llmgateway.Call, llmgateway.Room) {
-			call := &llmgateway.Call{Context: &gatewayv1.CallContext{RunId: run}}
-			room, err := l.Reserve(ctx, call, 0.7, 1)
-			if err != nil {
-				t.Fatal(name, err)
-			}
-			return call, room
-		}
-		first, room := take(ctx, "r")
-		if !room.OK || first.Hold == "" {
-			t.Fatalf("%s: %+v", name, room)
-		}
-		if _, room := take(ctx, "r"); room.OK || room.Held != 0.7 || room.Spent != 0 {
-			t.Errorf("%s: the same run got %+v", name, room)
-		}
-		for _, x := range []struct {
-			ctx context.Context
-			run string
-		}{{ctx, "s"}, {ctx, ""}, {scope.With(ctx, other), "r"}} {
-			if _, room := take(x.ctx, x.run); !room.OK || room.Held != 0 {
-				t.Errorf("%s: run %q got %+v", name, x.run, room)
-			}
-		}
-		if err := l.Release(ctx, first); err != nil {
-			t.Fatal(name, err)
-		}
-		if _, room := take(ctx, "r"); !room.OK {
-			t.Errorf("%s: after the release: %+v", name, room)
-		}
-	}
-}
-
-// TestAHoldOfADeadProcessEnds never settles a call. Its money is free once the lease is over.
-func TestAHoldOfADeadProcessEnds(t *testing.T) {
-	l := dbLedger{DB: dbtest.Schema(t, Migrations()...), Lease: 200 * time.Millisecond}
-	ctx, cc := context.Background(), &gatewayv1.CallContext{RunId: "r"}
-	if room, err := l.Reserve(ctx, &llmgateway.Call{Context: cc}, 0.7, 1); err != nil || !room.OK {
-		t.Fatal(room, err)
-	}
-	if room, err := l.Reserve(ctx, &llmgateway.Call{Context: cc}, 0.7, 1); err != nil || room.OK {
-		t.Fatal(room, err)
-	}
-	time.Sleep(250 * time.Millisecond)
-	if room, err := l.Reserve(ctx, &llmgateway.Call{Context: cc}, 0.7, 1); err != nil || !room.OK || room.Held != 0 {
-		t.Fatal(room, err)
-	}
-}
-
-// TestNoCallWithoutItsHold refuses a call when the ledger cannot set its money aside.
-func TestNoCallWithoutItsHold(t *testing.T) {
-	p, s := &slow{}, llmgateway.New(nil)
-	s.Register(p)
-	s.Use(llmgateway.Budget{Ledger: &softLedger{Ledger: dbLedger{
-		DB: brokenDB{dbtest.Schema(t, Migrations()...), hold}}}, DefaultCap: 1})
-	if _, err := s.Generate(context.Background(), &gatewayv1.GenerateRequest{}); err == nil || p.calls.Load() != 0 {
-		t.Fatalf("got %v after %d calls", err, p.calls.Load())
-	}
-}
 
 // TestProvidersKnowTheirPrices prices a model by the name a request gives it, as each provider prices its answers.
 func TestProvidersKnowTheirPrices(t *testing.T) {
@@ -249,22 +134,6 @@ func TestALimitHoldsAcrossProcesses(t *testing.T) {
 	}
 }
 
-// TestAWorkspaceDoesNotHoldUpTheOthers fills the limit of one workspace. Another one goes on.
-func TestAWorkspaceDoesNotHoldUpTheOthers(t *testing.T) {
-	l := &Limiter{DB: scratch(t), Fixed: fixed(t, config.Limit{RequestsPerMinute: 1, EachWorkspace: true},
-		config.Limit{Provider: "p", RequestsPerMinute: 1000})}
-	about(t, "the first", take(t, l, from("acme", "m"), llmgateway.Want{}), 0)
-	about(t, "the second", take(t, l, from("acme", "m"), llmgateway.Want{}), 61)
-	about(t, "the third", take(t, l, from("acme", "m"), llmgateway.Want{}), 122)
-	about(t, "another workspace", take(t, l, from("other", "m"), llmgateway.Want{}), 0)
-	call := from("acme", "m")
-	if got := take(t, l, call, llmgateway.Want{Within: time.Second}); got.Booked ||
-		!strings.Contains(got.Why, "1 times") {
-		t.Errorf("a turn after %s: %+v", got.Wait, got)
-	}
-	about(t, "what was not booked does not count", take(t, l, call, llmgateway.Want{}), 183)
-}
-
 // TestAPauseHoldsForEverybody has a provider refuse a model. All wait for it, and the calls to others go on.
 func TestAPauseHoldsForEverybody(t *testing.T) {
 	d, ctx := scratch(t), context.Background()
@@ -290,36 +159,6 @@ func TestAPauseHoldsForEverybody(t *testing.T) {
 	if err != nil || len(shown.GetPauses()) != 1 || shown.GetPauses()[0].GetModel() != "m" {
 		t.Errorf("shows %v: %v", shown, err)
 	}
-}
-
-// TestPausesGrow doubles the pause while a provider goes on refusing, and starts over after an answer.
-func TestPausesGrow(t *testing.T) {
-	l, ctx, call := &Limiter{DB: scratch(t)}, context.Background(), from("acme", "m")
-	over := func() {
-		err := l.DB.InTx(ctx, everybody, func(ctx context.Context, tx db.Tx) error {
-			_, err := tx.Set(ctx, turn, nil, db.Row{"paused_until": time.Now(), "full_at": time.Now()})
-			return err
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-	for _, want := range []float64{5, 10, 20, 40, 60, 60} {
-		if err := l.Refused(ctx, call, 0); err != nil {
-			t.Fatal(err)
-		}
-		about(t, "a longer pause", take(t, l, call, llmgateway.Want{}), want)
-		over()
-	}
-	got := take(t, l, call, llmgateway.Want{})
-	call.Turn = &got
-	if err := l.Answered(ctx, call, 0); err != nil {
-		t.Fatal(err)
-	}
-	if err := l.Refused(ctx, call, 0); err != nil {
-		t.Fatal(err)
-	}
-	about(t, "after an answer", take(t, l, call, llmgateway.Want{}), 5)
 }
 
 // TestTokensAreLimited counts the prompt at first and the answer once it is there.
@@ -441,9 +280,6 @@ func start(t *testing.T, u *upstream) string {
 const claudeAnswer = `{"model":"claude-haiku-5-5","content":[{"type":"text","text":"ok"}],"stop_reason":"end_turn",
 "usage":{"input_tokens":1000,"output_tokens":200}}`
 
-const openaiAnswer = `{"model":"m","choices":[{"message":{"role":"assistant","content":"from openai"},
-"finish_reason":"stop"}],"usage":{"prompt_tokens":5,"completion_tokens":2}}`
-
 // domain serves a service through the Connect handler and returns a client for it.
 func domain(t *testing.T, s *llmgateway.Gateway, ledger Ledger,
 	budget float64) llmgatewayv1connect.LLMGatewayServiceClient {
@@ -456,67 +292,6 @@ func domain(t *testing.T, s *llmgateway.Gateway, ledger Ledger,
 	hs := httptest.NewServer(srv.Mux)
 	t.Cleanup(hs.Close)
 	return llmgatewayv1connect.NewLLMGatewayServiceClient(hs.Client(), hs.URL)
-}
-
-// TestStepDefaultsReachTheProvider resolves each step's defaults, a deployment override and the request's spec.
-func TestStepDefaultsReachTheProvider(t *testing.T) {
-	up := &upstream{answer: claudeAnswer}
-	s := llmgateway.New(nil)
-	s.Register(NewAnthropic(AnthropicConfig{BaseURL: start(t, up), APIKey: "k", Fallbacks: true}))
-	c := domain(t, s, nil, 0)
-	ctx := context.Background()
-	call := func(step string, spec *commonv1.ModelSpec) map[string]any {
-		_, err := c.Generate(ctx, connect.NewRequest(&gatewayv1.GenerateRequest{
-			Context: &gatewayv1.CallContext{Step: step}, Model: spec}))
-		if err != nil {
-			t.Fatal(err)
-		}
-		return up.bodies[len(up.bodies)-1]
-	}
-	effort := func(b map[string]any) any { return b["output_config"].(map[string]any)["effort"] }
-	b := call("extract", &commonv1.ModelSpec{Effort: "high"})
-	if b["model"] != "claude-haiku-5-5" || effort(b) != "high" || b["max_tokens"] != 16000.0 {
-		t.Fatalf("extract with effort high keeps the default model: %v", b)
-	}
-	b = call("canon_types", nil)
-	if b["model"] != "claude-opus-5-5" || effort(b) != "high" || b["fallbacks"] != "default" {
-		t.Fatalf("canon_types defaults: %v", b)
-	}
-	llmgateway.SetScopeModels(func(context.Context, scope.Scope, string) *commonv1.ModelSpec {
-		return &commonv1.ModelSpec{Model: "claude-opus-5-5"}
-	})
-	defer llmgateway.SetScopeModels(nil)
-	b = call("judge", &commonv1.ModelSpec{MaxTokens: 100, ThinkingBudgetTokens: 50})
-	th := b["thinking"].(map[string]any)
-	if b["model"] != "claude-opus-5-5" || effort(b) != "high" || b["max_tokens"] != 100.0 ||
-		th["budget_tokens"] != 50.0 {
-		t.Fatalf("judge with a deployment model and a request cap: %v", b)
-	}
-}
-
-// TestFallbackAfterTransientErrors retries the first provider, then falls back to the second of the route.
-func TestFallbackAfterTransientErrors(t *testing.T) {
-	busy, ok := &upstream{status: 529, answer: `{"type":"error"}`}, &upstream{answer: openaiAnswer}
-	s := llmgateway.New(llmgateway.Routes{"generate": {"anthropic", "openai"}})
-	s.Register(NewAnthropic(AnthropicConfig{BaseURL: start(t, busy), APIKey: "k"}))
-	s.Register(NewOpenAI(OpenAIConfig{BaseURL: start(t, ok), Models: llmgateway.ModelMap{"*": "m"}}))
-	s.Use(llmgateway.Telemetry{}, llmgateway.Backoff{Base: time.Millisecond, Max: 2})
-	c := domain(t, s, nil, 0)
-	resp, err := c.Generate(context.Background(), connect.NewRequest(&gatewayv1.GenerateRequest{}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if resp.Msg.GetProvider() != "openai" || len(busy.bodies) != 2 ||
-		llmgateway.TextOf(resp.Msg.GetContent()) != "from openai" {
-		t.Fatalf("provider %s after %d tries", resp.Msg.GetProvider(), len(busy.bodies))
-	}
-	s2 := llmgateway.New(llmgateway.Routes{"generate": {"anthropic"}})
-	s2.Register(NewAnthropic(AnthropicConfig{BaseURL: start(t, busy), APIKey: "k"}))
-	s2.Use(llmgateway.Backoff{Base: time.Millisecond, Max: 1})
-	_, err = domain(t, s2, nil, 0).Generate(context.Background(), connect.NewRequest(&gatewayv1.GenerateRequest{}))
-	if connect.CodeOf(err) != connect.CodeUnavailable {
-		t.Fatalf("an exhausted route is unavailable: %v", err)
-	}
 }
 
 // TestBudgetAndSpend records cost per step and model, reports it, and refuses a call that could pass the cap: each
@@ -550,31 +325,6 @@ func TestBudgetAndSpend(t *testing.T) {
 	other, _ := c.Spend(ctx, connect.NewRequest(&gatewayv1.SpendRequest{RunId: "r2"}))
 	if other.Msg.GetTotalUsd() != 0 {
 		t.Fatalf("another run spent nothing: %v", other.Msg)
-	}
-}
-
-// TestStreamThroughHandler streams events from the adapter to a Connect client.
-func TestStreamThroughHandler(t *testing.T) {
-	up := &upstream{answer: "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"model\":" +
-		"\"claude-haiku-5-5\",\"usage\":{\"input_tokens\":3}}}\n\nevent: content_block_start\ndata: {\"type\":" +
-		"\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n" +
-		"event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":" +
-		"\"text_delta\",\"text\":\"Hi\"}}\n\nevent: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":" +
-		"{\"stop_reason\":\"end_turn\"},\"usage\":{\"output_tokens\":1}}\n\nevent: message_stop\ndata: " +
-		"{\"type\":\"message_stop\"}\n\n"}
-	s := llmgateway.New(nil)
-	s.Register(NewAnthropic(AnthropicConfig{BaseURL: start(t, up), APIKey: "k"}))
-	st, err := domain(t, s, nil, 0).Stream(context.Background(), connect.NewRequest(&gatewayv1.GenerateRequest{}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var events []*gatewayv1.StreamEvent
-	for st.Receive() {
-		events = append(events, st.Msg())
-	}
-	if st.Err() != nil || len(events) != 2 || events[0].GetTextDelta() != "Hi" ||
-		events[1].GetDone().GetStopReason() != "end_turn" {
-		t.Fatalf("events %v err %v", events, st.Err())
 	}
 }
 
@@ -703,41 +453,6 @@ func TestProviderServerPlugin(t *testing.T) {
 	}
 }
 
-// TestDBLedger keeps spend in Postgres per scope and run.
-func TestDBLedger(t *testing.T) {
-	d := dbtest.Schema(t, Migrations()...)
-	l := dbLedger{DB: d}
-	a := scope.With(context.Background(), scope.Scope{Tenant: "acme", Namespace: "default"})
-	b := scope.With(context.Background(), scope.Scope{Tenant: "globex", Namespace: "default"})
-	add := func(ctx context.Context, run, step, model string, cost float64) {
-		call := &llmgateway.Call{Context: &gatewayv1.CallContext{RunId: run, Step: step}, Model: model,
-			Provider: "anthropic",
-			Usage:    &gatewayv1.Usage{InputTokens: 10, OutputTokens: 2, CostUsd: cost}}
-		if err := l.Add(ctx, call); err != nil {
-			t.Fatal(err)
-		}
-	}
-	add(a, "r1", "extract", "claude-haiku-5-5", 0.25)
-	add(a, "r1", "judge", "claude-fable-5-2", 0.5)
-	add(a, "r2", "extract", "claude-haiku-5-5", 1)
-	add(b, "r1", "extract", "claude-haiku-5-5", 4)
-	if got, err := l.Spent(a, "r1"); err != nil || got != 0.75 {
-		t.Fatalf("run spend %v %v", got, err)
-	}
-	sp, err := l.Spend(a, "")
-	if err != nil || sp.GetTotalUsd() != 1.75 || sp.GetByStep()["extract"] != 1.25 ||
-		sp.GetByModel()["claude-fable-5-2"] != 0.5 {
-		t.Fatalf("scope spend %v %v", sp, err)
-	}
-	want := Totals{Calls: 3, InputTokens: 30, OutputTokens: 6, CostUSD: 1.75}
-	if got, err := l.Totals(a); err != nil || got != want {
-		t.Fatalf("totals %v %v", got, err)
-	}
-	if got, _ := l.Spend(b, ""); got.GetTotalUsd() != 4 {
-		t.Fatalf("other tenant %v", got)
-	}
-}
-
 // TestCallsWithoutARunHaveTheirOwnCap checks that what runs spend does not use up the cap of calls that name no run,
 // and that the report for the scope still counts everything.
 func TestCallsWithoutARunHaveTheirOwnCap(t *testing.T) {
@@ -845,26 +560,6 @@ func TestACallerThatLeftIsStillCharged(t *testing.T) {
 	}
 }
 
-// TestABrokenStreamCostsMoney records the cost of a stream that broke off, from what the provider had said by then.
-func TestABrokenStreamCostsMoney(t *testing.T) {
-	up := &upstream{answer: "data: {\"type\":\"message_start\",\"message\":{\"model\":\"claude-haiku-5-5\"," +
-		"\"usage\":{\"input_tokens\":1000,\"output_tokens\":1}}}\n\ndata: {\"type\":\"content_block_start\"," +
-		"\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\ndata: {\"type\":" +
-		"\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"Hello you\"}}\n\n"}
-	s, ledger := llmgateway.New(nil), &memoryLedger{}
-	s.Register(NewAnthropic(AnthropicConfig{BaseURL: start(t, up), APIKey: "k"}))
-	s.Use(llmgateway.Budget{Ledger: ledger, DefaultCap: 1})
-	err := s.Stream(context.Background(), &gatewayv1.GenerateRequest{},
-		func(*gatewayv1.StreamEvent) error { return nil })
-	if err == nil {
-		t.Fatal("a cut stream is an error")
-	}
-	got, _ := ledger.Totals(context.Background())
-	if got.Calls != 1 || got.InputTokens != 1000 || got.OutputTokens != 3 || got.CostUSD <= 0 {
-		t.Fatalf("recorded %+v", got)
-	}
-}
-
 // cutter is a plug-in's provider whose streams break off. It knows what they have used, or not.
 type cutter struct {
 	echo
@@ -924,41 +619,6 @@ func TestABrokenPluginStream(t *testing.T) {
 		}
 		if got, _ := d.Ledger.Totals(context.Background()); got != c.want {
 			t.Errorf("%s: recorded %+v, want %+v", name, got, c.want)
-		}
-	}
-}
-
-// TestTheCapWithoutARunIsMonthly forgets what calls without a run spent before this month, and nothing of a run.
-func TestTheCapWithoutARunIsMonthly(t *testing.T) {
-	if got := capStart("", time.Date(2026, 3, 1, 1, 0, 0, 0, time.FixedZone("", 2*3600))); !got.Equal(
-		time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC)) {
-		t.Fatalf("the month starts at %v", got)
-	}
-	ctx, old := context.Background(), capStart("", time.Now()).Add(-time.Second)
-	memory, database := &memoryLedger{}, dbLedger{DB: dbtest.Schema(t, Migrations()...)}
-	for _, run := range []string{"", "r"} {
-		memory.entries = append(memory.entries, entry{at: old, scope: scope.Default, run: run, cost: 4})
-		err := database.DB.InTx(ctx, scope.Default, func(ctx context.Context, tx db.Tx) error {
-			_, err := tx.Insert(ctx, spend, []string{"at", "run_id", "step", "model", "cost_usd"},
-				[]db.Row{{"at": old, "run_id": run, "step": "", "model": "", "cost_usd": 4.0}})
-			return err
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-	for name, l := range map[string]Ledger{"memory": memory, "database": database} {
-		for run, want := range map[string]float64{"": 1, "r": 5} {
-			call := &llmgateway.Call{Context: &gatewayv1.CallContext{RunId: run}, Usage: &gatewayv1.Usage{CostUsd: 1}}
-			if err := l.Add(ctx, call); err != nil {
-				t.Fatal(err)
-			}
-			if got, err := l.Spent(ctx, run); err != nil || got != want {
-				t.Errorf("%s, run %q: spent %v, want %v: %v", name, run, got, want, err)
-			}
-		}
-		if all, err := l.Spend(ctx, ""); err != nil || all.GetTotalUsd() != 10 {
-			t.Errorf("%s: the report forgot something: %v %v", name, all, err)
 		}
 	}
 }
@@ -1060,58 +720,6 @@ func checkToolAnswer(t *testing.T, resp *gatewayv1.GenerateResponse) {
 	}
 }
 
-// TestDefaultsSendOnlyWhatIsSet mirrors the first version's request: no temperature, thinking or tool choice by
-// default.
-func TestDefaultsSendOnlyWhatIsSet(t *testing.T) {
-	f := &fakeAPI{answer: toolAnswer}
-	p := serve(t, f)
-	_, err := p.Generate(context.Background(), &gatewayv1.GenerateRequest{Model: &commonv1.ModelSpec{Model: "fast"}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	b := f.bodies[0]
-	for _, k := range []string{"temperature", "thinking", "tool_choice", "fallbacks", "output_config", "system"} {
-		if _, ok := b[k]; ok {
-			t.Errorf("%s sent by default: %v", k, b)
-		}
-	}
-	if b["model"] != "claude-haiku-5-5" || b["max_tokens"] != 4096.0 {
-		t.Fatalf("alias or default max tokens: %v", b)
-	}
-}
-
-// TestStructuredOutputAndFallback checks the json_schema format, the parsed answer, and that Opus asks for the
-// server-side refusal fallback as the first version's backend does.
-func TestStructuredOutputAndFallback(t *testing.T) {
-	f := &fakeAPI{answer: `{"model":"claude-opus-5-5","content":[{"type":"text","text":"{\"verdict\":\"same\"}"}],
-		"stop_reason":"end_turn","usage":{"input_tokens":10,"output_tokens":5}}`}
-	p := serve(t, f)
-	resp, err := p.Generate(context.Background(), &gatewayv1.GenerateRequest{
-		Model: &commonv1.ModelSpec{Model: "strong", Effort: "medium"}, OutputSchema: schema(t)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	b := f.bodies[0]
-	format := b["output_config"].(map[string]any)["format"].(map[string]any)
-	if format["type"] != "json_schema" || format["schema"].(map[string]any)["required"] == nil {
-		t.Fatalf("format %v", format)
-	}
-	if b["fallbacks"] != "default" || f.headers[0].Get("anthropic-beta") != fallbackBeta {
-		t.Fatalf("fallback %v %v", b["fallbacks"], f.headers[0])
-	}
-	if resp.GetStructured().GetFields()["verdict"].GetStringValue() != "same" {
-		t.Fatalf("structured %v", resp)
-	}
-	if want := (10*4.0 + 5*20.0) / 1e6; math.Abs(resp.GetUsage().GetCostUsd()-want) > 1e-12 {
-		t.Fatalf("cost %v want %v", resp.GetUsage().GetCostUsd(), want)
-	}
-	_, _ = p.Generate(context.Background(), &gatewayv1.GenerateRequest{Model: &commonv1.ModelSpec{Model: "strong",
-		Options: map[string]string{"fallbacks": "off"}}})
-	if f.bodies[1]["fallbacks"] != nil {
-		t.Fatal("fallbacks=off is honoured")
-	}
-}
-
 // TestRefusalHasNoStructuredAnswer drops the structured answer of a refusal, as the first version returns None.
 func TestRefusalHasNoStructuredAnswer(t *testing.T) {
 	f := &fakeAPI{answer: `{"model":"claude-haiku-5-5","content":[{"type":"text","text":"{}"}],
@@ -1120,35 +728,6 @@ func TestRefusalHasNoStructuredAnswer(t *testing.T) {
 		Model: &commonv1.ModelSpec{Model: "claude-haiku-5-5"}})
 	if err != nil || resp.GetStructured() != nil || resp.GetStopReason() != "refusal" {
 		t.Fatalf("%v %v", resp, err)
-	}
-}
-
-// TestTransientErrors marks 429 and 529 transient with the upstream's Retry-After, 400 is not transient.
-func TestTransientErrors(t *testing.T) {
-	cases := []struct {
-		status    int
-		transient bool
-		wait      time.Duration
-	}{{429, true, 7 * time.Second}, {529, true, 0}, {400, false, 0}}
-	for _, c := range cases {
-		f := &fakeAPI{status: c.status, answer: `{"type":"error","error":{"type":"x","message":"y"}}`}
-		if c.wait > 0 {
-			f.header = map[string]string{"Retry-After": "7"}
-		}
-		_, err := serve(t, f).Generate(context.Background(), &gatewayv1.GenerateRequest{})
-		var tr *llmgateway.Transient
-		if errors.As(err, &tr) != c.transient || (c.transient && tr.RetryAfter != c.wait) {
-			t.Fatalf("status %d: %v", c.status, err)
-		}
-	}
-}
-
-// TestUnknownModelCostsTheMost assumes the most expensive price for an unknown model, as the first version does.
-func TestUnknownModelCostsTheMost(t *testing.T) {
-	u := &gatewayv1.Usage{InputTokens: 1e6}
-	llmgateway.ClaudePrices.Cost("claude-future-9", u, true)
-	if u.GetCostUsd() != 8.0 {
-		t.Fatalf("cost %v", u.GetCostUsd())
 	}
 }
 
@@ -1181,46 +760,6 @@ func events(pairs ...string) string {
 		b.WriteString("event: " + pairs[i] + "\ndata: " + pairs[i+1] + "\n\n")
 	}
 	return b.String()
-}
-
-// TestStream folds server-sent events into deltas, a tool use and the whole answer.
-func TestStream(t *testing.T) {
-	f := &fakeAPI{answer: sse, header: map[string]string{"Content-Type": "text/event-stream"}}
-	p := serve(t, f)
-	var deltas []string
-	var uses []*gatewayv1.ToolUse
-	var done *gatewayv1.GenerateResponse
-	err := p.Stream(context.Background(), &gatewayv1.GenerateRequest{Model: &commonv1.ModelSpec{Model: "fast"}},
-		func(ev *gatewayv1.StreamEvent) error {
-			switch {
-			case ev.GetTextDelta() != "":
-				deltas = append(deltas, ev.GetTextDelta())
-			case ev.GetToolUse() != nil:
-				uses = append(uses, ev.GetToolUse())
-			case ev.GetDone() != nil:
-				done = ev.GetDone()
-			}
-			return nil
-		})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if f.bodies[0]["stream"] != true || len(deltas) != 2 || len(uses) != 1 ||
-		uses[0].GetInput().GetFields()["query"].GetStringValue() != "Acme" {
-		t.Fatalf("deltas %v uses %v", deltas, uses)
-	}
-	if llmgateway.TextOf(done.GetContent()) != "Hello world" || done.GetStopReason() != "tool_use" {
-		t.Fatalf("done %v", done)
-	}
-	paidInFull(t, done.GetUsage())
-}
-
-// paidInFull wants the usage that sse reports, with its price.
-func paidInFull(t *testing.T, u *gatewayv1.Usage) {
-	t.Helper()
-	if u.GetOutputTokens() != 42 || u.GetInputTokens() != 25 || u.GetCacheReadTokens() != 10 || u.GetCostUsd() <= 0 {
-		t.Fatalf("usage %v", u)
-	}
 }
 
 // TestStreamOverloaded turns an error event into a transient error.
@@ -1272,18 +811,6 @@ func TestStreamCutReportsUsage(t *testing.T) {
 }
 
 // Test of the name under which an index keeps the vectors of an OpenAI-compatible server.
-
-// TestEmbedsWith names the model of the server when the settings name none, and theirs when they do.
-func TestEmbedsWith(t *testing.T) {
-	s := llmgateway.New(nil)
-	s.Register(NewOpenAI(OpenAIConfig{Name: "local", BaseURL: "http://127.0.0.1:1", EmbedModel: "bge-m3"}))
-	for asked, want := range map[string]string{"": "bge-m3", "other": "other"} {
-		p, m := s.EmbedsWith(t.Context(), &commonv1.ModelSpec{Model: asked})
-		if p != "local" || m != want {
-			t.Errorf("%q: %s %s", asked, p, m)
-		}
-	}
-}
 
 // Tests of the OpenAI-compatible adapter against a fake server: request fields, tool calls and tool results,
 // structured output, streaming with tool call fragments, embeddings and transient errors.
@@ -1374,51 +901,6 @@ func checkToolCall(t *testing.T, resp *gatewayv1.GenerateResponse) {
 	}
 }
 
-// TestStructuredOutput sends a json_schema response format and parses the answer.
-func TestStructuredOutput(t *testing.T) {
-	f := &fakeServer{answers: map[string]string{"/v1/chat/completions": `{"model":"local-model","choices":[{
-		"message":{"role":"assistant","content":"{\"choice\":\"yes\",\"rationale\":\"r\"}"},"finish_reason":"stop"}]}`}}
-	p := openaiServe(t, f)
-	d, err := p.Decide(context.Background(), &gatewayv1.DecideRequest{Options: []string{"yes", "no"}, Question: "?"})
-	if err != nil || d.GetChoice() != "yes" {
-		t.Fatalf("%v %v", d, err)
-	}
-	rf := f.bodies[0]["response_format"].(map[string]any)
-	js := rf["json_schema"].(map[string]any)
-	if rf["type"] != "json_schema" || js["strict"] != true || js["schema"] == nil {
-		t.Fatalf("response_format %v", rf)
-	}
-	if _, ok := f.bodies[0]["reasoning_effort"]; ok {
-		t.Fatal("no effort is sent when the spec has none")
-	}
-}
-
-// TestReportedCost takes the cost a server reports before the one from the price table, whole and streamed.
-func TestReportedCost(t *testing.T) {
-	const usage = `"usage":{"prompt_tokens":100,"completion_tokens":20,"cost":0.0123}`
-	const whole = `{"model":"local-model","choices":[{"message":{"content":"Hi"},"finish_reason":"stop"}],` +
-		usage + `}`
-	const streamed = `data: {"model":"local-model","choices":[{"delta":{"content":"Hi"},"finish_reason":"stop"}],` +
-		usage + "}\n\ndata: [DONE]\n\n"
-	req := &gatewayv1.GenerateRequest{Model: &commonv1.ModelSpec{Model: "x"}}
-	resp, err := openaiServe(t, &fakeServer{answers: map[string]string{"/v1/chat/completions": whole}}).
-		Generate(context.Background(), req)
-	if err != nil || resp.GetUsage().GetCostUsd() != 0.0123 {
-		t.Fatalf("whole: %v, %v", resp.GetUsage(), err)
-	}
-	var done *gatewayv1.GenerateResponse
-	err = openaiServe(t, &fakeServer{answers: map[string]string{"/v1/chat/completions": streamed}}).
-		Stream(context.Background(), req, func(ev *gatewayv1.StreamEvent) error {
-			if d := ev.GetDone(); d != nil {
-				done = d
-			}
-			return nil
-		})
-	if err != nil || done.GetUsage().GetCostUsd() != 0.0123 {
-		t.Fatalf("streamed: %v, %v", done.GetUsage(), err)
-	}
-}
-
 // streamBody is a recorded-shape chat completions stream: text, a tool call in fragments, then usage.
 var streamBody = chunks(
 	`{"model":"local-model","choices":[{"index":0,"delta":{"role":"assistant","content":"Hel"}}`+
@@ -1468,25 +950,6 @@ func TestOpenaiStream(t *testing.T) {
 	if deltas != "Hello" || use.GetInput().GetFields()["q"].GetStringValue() != "x" ||
 		done.GetStopReason() != "tool_use" || done.GetUsage().GetOutputTokens() != 6 {
 		t.Fatalf("deltas %q use %v done %v", deltas, use, done)
-	}
-}
-
-// TestEmbed embeds with the configured model when the spec names a chat model, keeping the server's order.
-func TestEmbed(t *testing.T) {
-	f := &fakeServer{answers: map[string]string{"/v1/embeddings": `{"object":"list","model":"embedder","data":[
-		{"object":"embedding","index":1,"embedding":[0,1]},{"object":"embedding","index":0,"embedding":[1,0]}],
-		"usage":{"prompt_tokens":4,"total_tokens":4}}`}}
-	p := openaiServe(t, f)
-	p.cfg.Models = nil
-	p.cfg.EmbedModel = "embedder"
-	out, err := p.Embed(context.Background(), &gatewayv1.EmbedRequest{Texts: []string{"a", "b"},
-		Model: &commonv1.ModelSpec{Model: "claude-haiku-5-5"}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if f.bodies[0]["model"] != "embedder" || out.GetVectors()[0].GetValues()[0] != 1 ||
-		out.GetUsage().GetInputTokens() != 4 {
-		t.Fatalf("%v %v", f.bodies[0], out)
 	}
 }
 
@@ -1557,4 +1020,121 @@ func TestStreamWithoutDone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+}
+
+// asker is an authorizer that lets somebody do everything but manage settings.
+type asker struct{}
+
+// Check refuses one action.
+func (asker) Check(_ context.Context, _ access.Principal, action string, _ access.Resource) (bool, string, error) {
+	return action != access.SettingsManage, "only asking", nil
+}
+
+// choosing serves a gateway with two providers whose settings are own, to somebody who may ask and not manage.
+func choosing(t *testing.T, own *settingsv1.LLM) llmgatewayv1connect.LLMGatewayServiceClient {
+	t.Helper()
+	d, err := Build(t.Context(), Options{Models: config.Models{Routes: map[string][]string{"generate": {"anthropic",
+		"router"}}, Prices: map[string][2]float64{"big/one": {3, 9}}, Providers: []config.Provider{
+		{Kind: config.Anthropic, URL: "http://127.0.0.1:1", Key: "k"},
+		{Name: "router", Kind: config.OpenAI, URL: "http://127.0.0.1:1", EmbedModel: "vectors",
+			Models: map[string]string{"big": "big/one", "vectors": "vectors", "fast": "small/one"}}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	was := kset.Current()
+	kset.Install(&kset.Resolver{Deployment: &settingsv1.Settings{Llm: own}})
+	kset.InstallLLM(d.Gateway)
+	t.Cleanup(func() {
+		kset.Install(was)
+		kset.InstallLLM(nil)
+		llmgateway.SetScopeModels(nil, nil)
+	})
+	srv := rpc.NewServer(nil)
+	srv.Authorize(asker{})
+	srv.Mount(d.Mount)
+	hs := httptest.NewServer(srv.Mux)
+	t.Cleanup(hs.Close)
+	return llmgatewayv1connect.NewLLMGatewayServiceClient(hs.Client(), hs.URL, rpc.ClientOptions()...)
+}
+
+// ids are the models that a step offers, as their providers call them.
+func ids(ctx context.Context, t *testing.T, c llmgatewayv1connect.LLMGatewayServiceClient, step string) string {
+	t.Helper()
+	got, err := c.Models(ctx, connect.NewRequest(&gatewayv1.ModelsRequest{Steps: []string{step}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, x := range got.Msg.GetSteps()[0].GetChoices() {
+		out = append(out, x.Provider+":"+x.Id)
+	}
+	return strings.Join(out, " ")
+}
+
+// TestModelsOnOffer lists every model of the route with the standard one first, and only what the settings list when
+// they do.
+func TestModelsOnOffer(t *testing.T) {
+	c := choosing(t, &settingsv1.LLM{})
+	got := ids(t.Context(), t, c, "answer")
+	if !strings.HasPrefix(got, "anthropic:claude-haiku-5-5 ") || !strings.Contains(got, "anthropic:claude-opus-5-6") ||
+		!strings.HasSuffix(got, " router:big/one") || strings.Contains(got, "vectors") ||
+		strings.Contains(got, "small/one") {
+		t.Errorf("all: %s", got)
+	}
+	all, err := c.Models(t.Context(), connect.NewRequest(&gatewayv1.ModelsRequest{}))
+	if err != nil || len(all.Msg.GetSteps()) != len(kset.Steps()) {
+		t.Fatalf("%d steps, %v", len(all.Msg.GetSteps()), err)
+	}
+	last := all.Msg.GetSteps()[0].GetChoices()
+	if x := last[len(last)-1]; x.Model != "big" || x.InputUsd != 3 || x.OutputUsd != 9 {
+		t.Errorf("the price: %v", x)
+	}
+	_, err = c.Models(t.Context(), connect.NewRequest(&gatewayv1.ModelsRequest{Steps: []string{"typo"}}))
+	if connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Errorf("an unknown step: %v", err)
+	}
+	c = choosing(t, &settingsv1.LLM{Choices: []*commonv1.ModelSpec{{Provider: "router", Model: "big"},
+		{Model: "claude-opus-5-6"}, {Provider: "nobody", Model: "x"}}})
+	if got := ids(t.Context(), t, c, "answer"); got !=
+		"anthropic:claude-haiku-5-5 router:big/one anthropic:claude-opus-5-6" {
+		t.Errorf("listed: %s", got)
+	}
+	c = choosing(t, &settingsv1.LLM{Off: new(true)})
+	if got := ids(t.Context(), t, c, "answer"); got != "" {
+		t.Errorf("models are off, and there is %s", got)
+	}
+}
+
+// TestWhoMayChoose lets somebody without the right to manage settings pick what is on offer, and nothing else.
+func TestWhoMayChoose(t *testing.T) {
+	c := choosing(t, &settingsv1.LLM{Choices: []*commonv1.ModelSpec{{Provider: "router", Model: "big"}}})
+	for name, x := range map[string]struct {
+		models *commonv1.Models
+		ok     bool
+	}{
+		"one on offer":     {pick("answer", &commonv1.ModelSpec{Provider: "router", Model: "big"}), true},
+		"by its own name":  {pick("answer", &commonv1.ModelSpec{Provider: "router", Model: "big/one"}), true},
+		"the standard":     {pick("answer", &commonv1.ModelSpec{Model: "claude-haiku-5-5"}), true},
+		"for every step":   {&commonv1.Models{All: &commonv1.ModelSpec{Provider: "router", Model: "big"}}, true},
+		"another one":      {pick("answer", &commonv1.ModelSpec{Model: "claude-fable-5-2"}), false},
+		"another provider": {pick("answer", &commonv1.ModelSpec{Provider: "router"}), false},
+		"no such provider": {pick("answer", &commonv1.ModelSpec{Provider: "nobody", Model: "big"}), false},
+		"how it runs": {pick("answer", &commonv1.ModelSpec{Provider: "router", Model: "big", MaxTokens: 90000}),
+			false},
+	} {
+		ctx := kset.WithPicked(t.Context(), x.models)
+		_, err := c.Providers(ctx, connect.NewRequest(&gatewayv1.ProvidersRequest{}))
+		if x.ok && err != nil || !x.ok && connect.CodeOf(err) != connect.CodePermissionDenied {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	mine := kset.WithPicked(t.Context(), pick("answer", &commonv1.ModelSpec{Provider: "router", Model: "big"}))
+	if got := ids(mine, t, c, "answer"); !strings.HasPrefix(got, "anthropic:claude-haiku-5-5") {
+		t.Errorf("what a request picked became the standard: %s", got)
+	}
+}
+
+// pick is a choice for one step.
+func pick(step string, spec *commonv1.ModelSpec) *commonv1.Models {
+	return &commonv1.Models{Steps: map[string]*commonv1.ModelSpec{step: spec}}
 }

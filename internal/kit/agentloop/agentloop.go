@@ -182,7 +182,7 @@ func (l Loop) Run(ctx context.Context, t Task) (*Outcome, error) {
 		err = s.round(ctx)
 	}
 	end(err)
-	telemetry.Histogram("argus.agent.rounds", float64(len(s.out.Rounds)), map[string]string{"step": t.Step,
+	telemetry.Histogram(ctx, "argus.agent.rounds", float64(len(s.out.Rounds)), map[string]string{"step": t.Step,
 		"outcome": outcomeOf(err != nil)})
 	return s.out, err
 }

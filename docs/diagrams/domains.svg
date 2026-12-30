@@ -75,18 +75,15 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 <text class="strong" x="706.7" y="393.5">livedocs</text>
 <text class="body" x="706.7" y="415.5">texts that stay current</text>
 <text class="strong" x="30" y="484">Use it</text>
-<rect class="box plain" x="190" y="446" width="174.5" height="64" rx="8"/>
+<rect class="box plain" x="190" y="446" width="237.3" height="64" rx="8"/>
 <text class="strong" x="204" y="471.5">search</text>
 <text class="body" x="204" y="493.5">words and vectors</text>
-<rect class="box plain" x="378.5" y="446" width="174.5" height="64" rx="8"/>
-<text class="strong" x="392.5" y="471.5">ask</text>
-<text class="body" x="392.5" y="493.5">cited answers</text>
-<rect class="box plain" x="567" y="446" width="174.5" height="64" rx="8"/>
-<text class="strong" x="581" y="471.5">reasoner</text>
-<text class="body" x="581" y="493.5">what follows</text>
-<rect class="box plain" x="755.5" y="446" width="174.5" height="64" rx="8"/>
-<text class="strong" x="769.5" y="471.5">align</text>
-<text class="body" x="769.5" y="493.5">standards</text>
+<rect class="box plain" x="441.3" y="446" width="237.3" height="64" rx="8"/>
+<text class="strong" x="455.3" y="471.5">ask</text>
+<text class="body" x="455.3" y="493.5">cited answers</text>
+<rect class="box plain" x="692.7" y="446" width="237.3" height="64" rx="8"/>
+<text class="strong" x="706.7" y="471.5">reasoner</text>
+<text class="body" x="706.7" y="493.5">what follows</text>
 <text class="strong" x="30" y="562">Keep the text</text>
 <rect class="box store" x="190" y="524" width="740" height="64" rx="8"/>
 <text class="strong" x="204" y="549.5">ingest</text>

@@ -74,6 +74,9 @@ export const timeView = {
 }
 // The change behind an answer, when the service kept what it takes to undo it.
 const undoOf = new WeakMap()
+// The models behind an answer, by the step each took, and their names in words.
+const modelsOf = new WeakMap()
+export const modelOf = data => [...new Set(Object.values(modelsOf.get(data) || {}))].join(" and ")
 // What is said to somebody who changes something while the clock is set to another time.
 export const PAST = "You are looking at another point in time. Go back to now (the clock in the top bar) to make changes."
 
@@ -108,12 +111,15 @@ async function api(url, { body, force, reads, headers: more }) {
           bus.emit("changed")
           reject(new Error(""))
         } }))
+    if (res.status === 403 && more?.["argus-settings"]) forgetPicks()   // the next try goes to the standard model
     const d = data.detail || data.message
     throw Object.assign(new Error(typeof d === "string" ? d : Array.isArray(d) ? d.map(x => x.msg).join(", ") : `Request failed (${res.status})`), { code: data.code })
   }
   const change = res.headers.get("x-argus-undo")
   if (change && data && typeof data === "object") undoOf.set(data, change)
   if (now && data && typeof data === "object") loadedAt.set(data, now)
+  const models = res.headers.get("x-argus-models")
+  if (models && data && typeof data === "object") modelsOf.set(data, Object.fromEntries(new URLSearchParams(models.replaceAll(",", "&"))))
   return data
 }
 
@@ -122,16 +128,38 @@ async function api(url, { body, force, reads, headers: more }) {
 // The calls that change something. A preview of a change does not, and neither does a query in SPARQL.
 const WRITES = /^(Accept|Add|Answer|Apply|AskFor|Assign|Bulk|Calibrate|Cancel|Change|Clone|Correct|Create|Decide|Delete|Done|Edit|Extend|Finish|Import|Keep|Load|Mark|Merge|Pause|Pin|Place|Propose|Publish|Pulse|Put|Read|Refresh|Release|Remove|Resolve|Restore|Retype|Revert|Run(?!Sparql)|Save|Scan|Set|Start|Sync|Tag|Take|Undo|Unpin|Unwatch|Update|Vote|Watch(?!ing)|Write)/
 
+// The steps that the models of a call take, for the calls that a person waits for. ModelPick chooses the model of a step.
+const DISCOVER = ["extract", "canon_types", "canon_preds", "taxonomy", "same_concept", "choose_parent", "define"]
+const STEPS_OF = { Ask: ["answer", "reflect"], CreateDraft: ["curate"], RefreshSummary: ["summarize"], AskForChanges: ["subjects"], StartPopulation: ["extract"], StartDiscovery: DISCOVER,
+  GetClusterNews: ["report_clusters"], CheckClusters: ["check_clusters"], RegroupClusters: ["regroup_clusters"], ExplainCluster: ["explain_cluster"], ReadPattern: ["read_pattern"],
+  StartLabelling: ["label_documents", "draft_labels"], ChangeLabelling: ["label_documents"] }
+export const stepsOf = method => STEPS_OF[method]
+
+// The models that the person here chose for the steps, in this workspace and namespace. Each is a provider and a model.
+const picksKey = () => `argus.models ${tenant} ${namespace}`
+const picks = () => { try { return JSON.parse(localStorage.getItem(picksKey()) || "{}") } catch { return {} } }
+const setPicks = all => {
+  localStorage.setItem(picksKey(), JSON.stringify(all))
+  bus.emit("models")
+}
+const forgetPicks = () => setPicks({})
+// A header that says what was chosen for the steps of a call, and nothing when that is the standard.
+const picked = method => {
+  const steps = Object.fromEntries(Object.entries(picks()).filter(([step]) => STEPS_OF[method]?.includes(step)))
+  return Object.keys(steps).length ? { "argus-settings": JSON.stringify({ llm: { models: { steps } } }) } : null
+}
+
 // The calls of a service. With `past` its reads answer for the point in time that the screens look at. With `present` it
 // is about now whatever they look at, so its changes are never refused. `at` is a point in time of the caller's own.
 export const service = (name, { past, present } = {}) => async (method, body = {}, at) => {
   const reads = !WRITES.test(method) || !!body.preview || !!body.dry_run, t = at || past && timeView.get() || {}
   if (!reads && !present && timeView.active()) throw new Error(PAST)
-  const headers = { ...t.valid_at && { "x-valid-at": t.valid_at }, ...t.tx_at && { "x-tx-at": t.tx_at } }
+  const headers = { ...t.valid_at && { "x-valid-at": t.valid_at }, ...t.tx_at && { "x-tx-at": t.tx_at }, ...picked(method) }
   return api(`/${name}/${method}`, { body, reads, headers })
 }
 
 // The settings of the namespace, a change of the algorithm of a stage, questions, and the namespaces.
+export const gatewayCall = service("argus.llmgateway.v1.LLMGatewayService", { present: true })
 export const settingsCall = service("argus.settings.v1.SettingsService")
 export const setAlgorithm = (stage, name) => settingsCall("Put", { merge: true, settings: { algorithms: { [stage]: { name } } } })
 export const askCall = service("argus.ask.v1.AskService", { past: true })
@@ -612,3 +640,52 @@ export const Quote = ({ ev, factId }) => html`<button class="quote" onClick=${e 
   openSource(ev.doc_id, [ev.start, ev.end], factId)
 }} title="Read this in its source">
   ${ev.context && html`<span class="faint small block prewrap mb1">${ev.context}</span>`}“${ev.quote}”<cite>${ev.speaker ? ev.speaker + ", " : ""}${ev.doc_title || "source"}</cite></button>`
+
+// ---- which model does it ------------------------------------------------------------------------------------------------
+const isModel = (c, spec) => !!spec && c.provider === spec.provider && [c.model, c.id].includes(spec.model)
+
+// What the LLM Gateway offers for each step, and what this namespace has set. A choice of the person here that is no
+// longer on offer goes. All the pickers of a screen ask once.
+let offered = null
+bus.on("changed", () => { offered = null })
+const loadOffered = () => offered ||= Promise.all([gatewayCall("Models"), settingsCall("Get")])
+  .then(([d, own]) => {
+    const steps = Object.fromEntries(d.steps.map(s => [s.step, s])), all = Object.entries(picks()), good = all.filter(([step, spec]) => steps[step]?.choices.some(c => isModel(c, spec)))
+    if (good.length < all.length) setPicks(Object.fromEntries(good))
+    return { steps, own: own.settings?.llm?.models?.steps || {} }
+  }, () => ({ steps: {}, own: {} }))
+const dollars = n => `$${n.toFixed(2).replace(".00", "")}`
+const choiceText = (c, all) => `${c.id}${all.some(o => o.provider !== c.provider) ? ` on ${c.provider}` : ""}${c.input_usd || c.output_usd ? `, ${dollars(c.input_usd)} in, ${dollars(c.output_usd)} out` : ""}`
+
+// Sets a model for steps of the whole namespace. Without one they go back to the standard.
+async function saveModels(steps, choice, own) {
+  if (choice) return settingsCall("Put", { merge: true, settings: { llm: { models: { steps: Object.fromEntries(steps.map(s => [s, { ...own[s], ...choice }])) } } } })
+  const { settings } = await settingsCall("Get")
+  steps.forEach(s => delete settings.llm.models.steps[s])
+  return settingsCall("Put", { settings })
+}
+
+// Lets a person choose the model for `steps`, which one call takes together, out of what the LLM Gateway offers. The
+// choice is that of the person, and goes with each call of STEPS_OF. With `saved` it is a setting of the namespace, for
+// work that nobody waits for. With `onChange` the form around it keeps it. It shows nothing when there is no choice.
+export function ModelPick({ steps, label = "Model", bare, saved, value, onChange }) {
+  const { data } = useData(loadOffered, []), [, redraw] = useState(0)
+  useEffect(() => bus.on("models", () => redraw(n => n + 1)), [])
+  const [first, ...rest] = steps.map(s => data?.steps[s] || { choices: [] })
+  const choices = first.choices.filter(c => rest.every(s => s.choices.some(o => o.provider === c.provider && o.id === c.id))), may = !saved || can("settings.manage")
+  if (choices.length < 2) return null
+  const now = onChange ? value : (saved ? data.own : picks())[steps[0]], at = choices.findIndex(c => isModel(c, now)), gone = at < 0 && onChange && now
+  const plain = [first, ...rest].every(s => s.standard.id === first.standard.id) && (!saved || !now) ? `Standard: ${first.standard.id}` : "Standard"
+  const pick = async e => {
+    const c = choices[e.target.value], spec = c && { provider: c.provider, model: c.model }
+    if (onChange) return onChange(spec)
+    if (saved) return act(() => saveModels(steps, spec, data.own), c ? `${c.id} does this from now on` : "The standard model does this again")
+    const all = picks()
+    steps.forEach(s => spec ? all[s] = spec : delete all[s])
+    setPicks(all)
+  }
+  return html`<label class="model-pick"><span class=${bare ? "sr" : ""}>${label}</span><select class="field" disabled=${!may} value=${gone ? "gone" : at < 0 ? "" : at} onChange=${pick}
+      title=${may ? "Prices are for a million tokens" : "People who manage the settings can change this"}>
+    <option value="">${plain}</option>${gone && html`<option value="gone" disabled>${now.model}, no longer on offer</option>`}
+    ${choices.map((c, i) => html`<option value=${i}>${choiceText(c, choices)}</option>`)}</select></label>`
+}

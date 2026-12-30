@@ -5,7 +5,7 @@ import { DiffLines } from "./proposals.js"
 import { Person, Avatar, MemberSelect } from "./team.js"
 
 const FIELD = { label: "name", definition: "definition", parent: "parent class", aliases: "other names", domain: "belongs to", range: "points to", cardinality: "how many values",
-  status: "status", locked: "lock", disjoint_with: "mutually exclusive with", key: "identifying property", merged_into: "merged into", enum_values: "allowed values", examples: "examples", origin: "author" }
+  status: "status", locked: "lock", disjoint_with: "mutually exclusive with", key: "identifying property", fixed: "fixed list", merged_into: "merged into", enum_values: "allowed values", examples: "examples", origin: "author" }
 
 function show(v, names) {
   if (v == null || v === "") return "nothing"
@@ -25,7 +25,7 @@ function Diff({ v, graph }) {
     return html`<div class="diff">
       ${d.added.map(x => html`<div class="add"><b>+</b><span><a class="name" href=${href("ontology", x.id)}>${x.label}</a> <span class="dim">new ${kind(x)}${x.parent ? `, a kind of ${names[x.parent] || x.parent}` : ""}${"domain" in x ? `, from ${names[x.domain] || x.domain} to ${names[x.range] || x.range}` : ""}</span></span></div>`)}
       ${d.changed.map(x => html`<div class="chg"><b>~</b><span><a class="name" href=${href("ontology", x.id)}>${x.label}</a>
-        ${Object.entries(x.fields).filter(([f]) => quiet(f)).map(([f, c]) => html`<div class="small">${FIELD[f] || f}: <s>${show(c.from, names)}</s> to <ins>${show(c.to, names)}</ins></div>`)}</span></div>`)}
+        ${Object.entries(x.fields).filter(([f]) => quiet(f)).map(([f, c]) => html`<div class="small">${FIELD[f] || f}: <s>${show(f === "fixed" ? !!c.from : c.from, names)}</s> to <ins>${show(f === "fixed" ? !!c.to : c.to, names)}</ins></div>`)}</span></div>`)}
       ${d.removed.map(x => html`<div class="del"><b>−</b><span><a class="name" href=${href("ontology", x.id)}>${x.label}</a> <span class="dim">${isProp.has(x.id) ? "property" : "class"} retired${x.fields.merged_into && x.fields.merged_into.to ? `, merged into ${names[x.fields.merged_into.to] || ""}` : ""}</span></span></div>`)}
       ${!d.added.length && !d.changed.length && !d.removed.length && html`<p class="help">Nothing differs between these two versions.</p>`}
     </div>`
@@ -44,9 +44,9 @@ function Versions({ id, graph }) {
     if (!list.length) return html`<${Empty} title="No versions yet">The first discovery run, or your first edit, creates version 0.1.0.<//>`
     const cur = list.find(v => v.version === id) || list[0]
     return html`<div class="hist"><div class="versions">${list.map(v => html`<button aria-pressed=${v.version === cur.version} onClick=${() => go("history", v.version)}>
-        <b>${v.version}</b><small>${v.kind === "discovery" ? `Agents: discovery${v.method ? `, ${v.method}` : ""}` : v.kind === "revert" ? `Undo by ${doer(v.author)}` : v.kind === "curator" ? `${doer(v.author)}, by request` : doer(v.author) || "edit"}</small>
+        <b>${v.version}</b><small>${v.kind === "discovery" ? "Agents: discovery" : v.kind === "revert" ? `Undo by ${doer(v.author)}` : v.kind === "curator" ? `${doer(v.author)}, by request` : doer(v.author) || "edit"}</small>
         <small>${plural(v.ops, "change")}, ${when(v.created_at)}</small></button>`)}</div>
-      <div><div class="row mb3"><div class="grow"><h2>Version ${cur.version}</h2><span class="dim small">${(cur.rationale || "").replace(/ ?\bcha_\w+/, "")}${cur.method ? ` with ${cur.method}` : ""}${cur.rationale ? ". " : ""}Compared with ${cur.previous}.</span></div>
+      <div><div class="row mb3"><div class="grow"><h2>Version ${cur.version}</h2><span class="dim small">${(cur.rationale || "").replace(/ ?\bcha_\w+/, "")}${cur.rationale ? ". " : ""}Compared with ${cur.previous}.</span></div>
           <a class="btn sm" href=${href("ontology", null, cur.version === graph.version ? null : { version: cur.version })}>Open this version</a>
           ${cur.changeset_id && cur.status !== "reverted" && cur.kind !== "revert" && html`<button class="btn sm danger" onClick=${async () => await askFirst(`Undo version ${cur.version}?`, "Everything it changed is taken back. This adds a new version and erases nothing.", "Undo this version") && revert(cur)}>Undo this version</button>`}
           ${cur.status === "reverted" && html`<span class="tag">undone later</span>`}</div>

@@ -1,7 +1,7 @@
 // Ask the graph: a question in plain words, an answer whose every sentence points at numbered facts, and beside
 // it those facts with the words of their sources. The answer also says how the question was read (which
 // entities, which property, which day in the world, which moment of our knowledge) and lets a person change it.
-import { html, useState, useEffect, useRef, useCallback, bus, useData, useOutside, href, timeView, Status, Conf, Quote, toast, Empty, factHref, can, askCall } from "./ui.js"
+import { html, useState, useEffect, useRef, useCallback, bus, useData, useOutside, href, timeView, Status, Conf, Quote, toast, Empty, factHref, can, askCall, ModelPick } from "./ui.js"
 import { PageHead } from "./parts.js"
 import { FactHistory } from "./changelog.js"
 import { SaveAsTest } from "./tests.js"
@@ -176,7 +176,7 @@ function Strip({ tl, hot, setHot }) {
         ${l.bars.map(b => {
           const x1 = x(ms(b.valid_from) ?? lo), x2 = x(Math.min(ms(b.valid_to) ?? hi, hi)), bw = Math.max(3, x2 - x1 - 1), by = ry + b._k * row, room = Math.floor((bw - 8) / 6.4)
           return html`<g class="ak-bar ${b.cited ? "cited" : ""} ${b.stance !== "asserted" ? "neg" : ""} ${b.valid_to ? "" : "open"}">
-            <title>${b.stance === "negated" ? "Denied: " : ""}${b.value}, ${span(b)}</title>
+            <title>${b.stance === "negated" ? "Denied: " : b.stance && b.stance !== "asserted" ? `Only ${b.stance}: ` : ""}${b.value}, ${span(b)}</title>
             <rect x=${x1} y=${by + 2} width=${bw} height=${row - 6} rx="3"/>
             ${room >= 3 && html`<text x=${x1 + 5} y=${by + 15}>${b.value.length > room ? b.value.slice(0, room - 1) + "…" : b.value}</text>`}</g>`
         })}</g>`)}
@@ -452,9 +452,10 @@ export function AskView({ query }) {
         <div class="seg sm" role="group" aria-label="Who words the answer">
           <button type="button" aria-pressed=${writer === "rules"} onClick=${() => pickWriter("rules")} title="Sentences are assembled from the facts by rules. No model, no cost, the same answer every time.">Rules, free</button>
           <button type="button" aria-pressed=${writer === "model"} class=${noModel ? "off" : ""} onClick=${() => pickWriter("model")}
-            title=${llm && llm.available ? `${llm.model} answers from the facts and passages on record.` : (llm && llm.why) || "A model answers from the facts and passages on record."}>Claude</button>
+            title=${llm && llm.available ? `${llm.model} answers from the facts and passages on record.` : (llm && llm.why) || "A model answers from the facts and passages on record."}>Model</button>
           <button type="button" aria-pressed=${writer === "reflect"} onClick=${() => pickWriter("reflect")}
             title=${noModel ? "One look at every kind of source: facts, passages, summaries and what follows by logic. With a model it would search several times." : "A model searches several times, puts together what it finds, and marks what it concluded and what is missing. Slower, and it costs more."}>Reflect</button></div>
+        ${!noModel && writer !== "rules" && html`<${ModelPick} bare key=${writer} steps=${[writer === "reflect" ? "reflect" : "answer"]}/>`}
         <button type="button" class="btn sm" aria-expanded=${openOpts} aria-controls="ask-options" onClick=${() => setOpenOpts(!openOpts)}>Options${Object.keys(opts).length ? ` (${Object.keys(opts).length})` : ""}</button>
         <span class="faint small ak-hint">${timeView.active() ? "Following the time bar unless your question names a time. " : ""}Enter to ask, Shift+Enter for a new line</span>
         <span class="grow"></span>

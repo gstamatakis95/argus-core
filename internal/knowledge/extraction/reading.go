@@ -264,7 +264,7 @@ func parallel(w, n int, fn func(i int)) {
 	wg.Wait()
 }
 
-// Instance population (population.py): closed extraction against the latest accepted ontology, grounding,
+// Instance population: closed extraction against the latest accepted ontology, grounding,
 // schema mapping, entity resolution, validation and calibrated confidence, then the fact is written through the
 // knowledge domain. Confident, valid, asserted facts are live at once, a low score only flags a fact for a look,
 // and what breaks the schema waits for review. Nothing is silently dropped except what a human rule blocks.
@@ -283,7 +283,7 @@ type PopParams struct {
 	HoldLowConfidence bool    `json:"-"`
 }
 
-// DefaultPopParams are population.py's defaults (time read by the backend).
+// DefaultPopParams are the defaults (time read by the backend).
 func DefaultPopParams() PopParams {
 	return PopParams{CommitThreshold: 0.75, AuditRate: 0.02, AuditRateCold: 0.25, EmbedMap: 0.8, FuzzyNames: true,
 		UseRules: true, Temporal: true, TimeSource: "backend"}
@@ -297,10 +297,10 @@ type propRef struct {
 
 // pent is an entity as population tracks it during a run.
 type pent struct {
-	id, name, class, status string
-	aliases                 []string
-	locked                  bool
-	said                    map[string]int // in how many documents of this run the text itself gives it a class
+	id, name, class string
+	aliases         []string
+	locked          bool
+	said            map[string]int // in how many documents of this run the text itself gives it a class
 }
 
 // classVec is a class's label embedding.
@@ -727,18 +727,18 @@ func (pp *population) attributeCalled(pred, s, dtype string) string {
 	return cmp.Or(fits, named)
 }
 
-// loadEntities indexes the active entities by name and alias and reads the human rules.
+// loadEntities indexes the entities that a name can mean by name and alias and reads the human rules.
 func (pp *population) loadEntities(ctx context.Context) error {
 	pp.ents, pp.entIx, pp.entKeys = map[string]*pent{}, map[string][]*pent{}, nil
 	pp.refIx = map[string][]*pent{}
-	rows, err := pp.k.Store().Rows(ctx, knowledge.Entities, store.Query{Where: expr.Eq("status", "active"),
+	rows, err := pp.k.Store().Rows(ctx, knowledge.Entities, store.Query{Where: knowledge.Present,
 		Order: []expr.Order{expr.Asc("created_at"), expr.Asc("id")}})
 	if err != nil {
 		return err
 	}
 	for _, r := range rows {
 		pp.indexEntity(&pent{id: store.Str(r, "id"), name: store.Str(r, "name"), class: store.Str(r, "class_id"),
-			status: store.Str(r, "status"), aliases: store.Strings(r, "aliases"), locked: store.Bool(r, "locked"),
+			aliases: store.Strings(r, "aliases"), locked: store.Bool(r, "locked"),
 			said: map[string]int{store.Str(r, "class_id"): 1}})
 	}
 	pp.cannotLink, pp.mustLink, pp.noEntity = map[[2]string]bool{}, map[string]string{}, map[string]bool{}
@@ -841,10 +841,8 @@ type docState struct {
 func (s *docState) docType(k string) string {
 	c := s.types[k]
 	if len(c) == 0 {
-		for _, e := range s.pp.entIx[k] {
-			if e.status == "active" {
-				return e.class
-			}
+		if known := s.pp.entIx[k]; len(known) > 0 {
+			return known[0].class
 		}
 		return ""
 	}
@@ -1341,7 +1339,7 @@ func (pp *population) resolve(ctx context.Context, name, cls string, said bool) 
 func (pp *population) disagree(e *pent, shown, cls string, said bool) {
 	e.heard(cls, said)
 	current := e.class
-	if said && !e.locked && pp.support(e, cls) > pp.support(e, current) {
+	if said && !e.locked && pp.support(e, cls) > pp.support(e, current) && !pp.joins(e, cls) {
 		pp.retype(e, cls, "more sources say so")
 		pp.inc("reclassed", 1)
 		return
@@ -1408,18 +1406,22 @@ func (pp *population) add(ctx context.Context, name, bare, cls string) string {
 			Origin: "agent"})
 		return err
 	})
-	pp.indexEntity(&pent{id: id, name: name, class: cls, status: "active", aliases: slices.Clone(aliases)})
+	pp.indexEntity(&pent{id: id, name: name, class: cls, aliases: slices.Clone(aliases)})
+	if knowledge.Joins(knowledge.OntologyView{O: pp.o}, "", cls) != "" {
+		pp.inc("entities_waiting", 1)
+		return id
+	}
 	pp.inc("entities_created", 1)
 	return id
 }
 
-// candidates are the active entities with one of the keys, those with the first one first. A reference nobody has gets
+// candidates are the entities with one of the keys, those with the first one first. A reference nobody has gets
 // the thing of its class with the same number, and another long name the near misses the backend clusters with it.
 func (pp *population) candidates(ctx context.Context, name string, keys []string, cls string) ([]*pent, error) {
 	var cands []*pent
 	for _, k := range keys {
 		for _, e := range pp.entIx[k] {
-			if e.status == "active" && !containsEnt(cands, e) {
+			if !containsEnt(cands, e) {
 				cands = append(cands, e)
 			}
 		}
@@ -1469,7 +1471,11 @@ func (pp *population) nearMisses(ctx context.Context, name, k string) ([]*pent, 
 // wording of its name becomes an alias.
 func (pp *population) join(e *pent, name, k, cls string) {
 	if cls != "" && cls != e.class && pp.o.IsA(cls, e.class) && !e.locked {
-		pp.retype(e, cls, "")
+		if current := e.class; pp.joins(e, cls) {
+			pp.later(func(ctx context.Context) error { return pp.typeConflict(ctx, e.id, name, current, cls) })
+		} else {
+			pp.retype(e, cls, "")
+		}
 	}
 	if textutil.EntityKey(e.name) == k || slices.Contains(e.aliases, name) {
 		return
@@ -1477,6 +1483,12 @@ func (pp *population) join(e *pent, name, k, cls string) {
 	e.aliases = append(e.aliases, name)
 	pp.later(func(ctx context.Context) error { return pp.alias(ctx, e.id, name) })
 	pp.indexEntity(e)
+}
+
+// joins tells whether an entity would come onto a fixed list with another class. Only a person can do that, so agents
+// leave its class as it is.
+func (pp *population) joins(e *pent, cls string) bool {
+	return knowledge.Joins(knowledge.OntologyView{O: pp.o}, e.class, cls) != ""
 }
 
 // alias adds a wording to the names an entity has by now.
@@ -1650,7 +1662,7 @@ func (pp *population) narrow(p *registry.PropertyDef, sid, oid string) bool {
 	did := false
 	for _, pr := range pairs {
 		e := pp.ents[pr[0]]
-		if e == nil || e.locked || e.class == pr[1] || !pp.o.IsA(pr[1], e.class) {
+		if e == nil || e.locked || e.class == pr[1] || !pp.o.IsA(pr[1], e.class) || pp.joins(e, pr[1]) {
 			continue
 		}
 		pp.retype(e, pr[1], "implied by "+p.Label)
@@ -1760,7 +1772,7 @@ func (pp *population) features(ctx context.Context, f *RawFact, how string, viol
 	if independent(pp.be) {
 		vc = basic.Round(vconf, 3)
 	}
-	feats := map[string]any{"backend_conf": f.Confidence, "verified": verified, "verify_conf": vc, "support": 1,
+	feats := map[string]any{knowledge.ReaderSure: f.Confidence, "verified": verified, "verify_conf": vc, "support": 1,
 		"mapped_by": how, "pronoun": f.Confidence < 0.75, "type_inferred": typeInferred,
 		"table": strings.HasPrefix(f.Quote, "|"), "predicate": wordsOf(f.asRead()), "wording": wordingOf(f.asRead()),
 		"violations": basic.Anys(violations)}
@@ -2339,7 +2351,7 @@ func (pp *population) sameRef(name, cls string) *pent {
 	}
 	var found *pent
 	for _, e := range pp.refIx[refKey(name)] {
-		if e.status != "active" || !pp.o.IsA(cls, e.class) && !pp.o.IsA(e.class, cls) {
+		if !pp.o.IsA(cls, e.class) && !pp.o.IsA(e.class, cls) {
 			continue
 		}
 		w, _ := textutil.ParseRef(e.name)
@@ -2966,7 +2978,7 @@ func escape(s string) string {
 	return regexp2.Escape(s)
 }
 
-// The calibrator (population.py's Calibrator): maps pipeline signals to the probability that a reviewer would
+// The calibrator: maps pipeline signals to the probability that a reviewer would
 // accept a fact. Until reviewers decided enough facts it falls back to a fixed rule. The backend's stated
 // confidence is one input, the verifier's verdict and cross-document support carry weight.
 
@@ -2996,7 +3008,7 @@ func fbool(f map[string]any, k string, def bool) bool {
 
 // prior is the fixed rule used until a calibrator is fitted.
 func prior(f map[string]any) float64 {
-	p := basic.Number(f, "backend_conf", 0.8)
+	p := basic.Number(f, knowledge.ReaderSure, 0.8)
 	if f["mapped_by"] == "signature" {
 		p *= 0.7
 	}
@@ -3326,6 +3338,9 @@ func (h *Heuristic) Extract(_ context.Context, ch Chunk, schema *SchemaView, doc
 	for _, m := range lowWordRx.finditer(ch.Text) {
 		r.low[m.text()] = true
 	}
+	if len(ch.Segments) == 0 {
+		r.section(ch.Text, 0)
+	}
 	for _, seg := range ch.Segments {
 		a, b := seg.Start, seg.End
 		switch seg.Kind {
@@ -3335,7 +3350,7 @@ func (h *Heuristic) Extract(_ context.Context, ch Chunk, schema *SchemaView, doc
 				header = ch.TableHeader
 			}
 			readTable(sl(ch.Text, a, b), a, header, seg.Heading, r.out)
-		case "section":
+		case "section", "paragraph", "list_item", "slide":
 			r.section(sl(ch.Text, a, b), a)
 		case "turn":
 			r.line(sl(ch.Text, a, b), a, seg.Speaker, seg.Role)

@@ -24,6 +24,7 @@ var book = draw.Book{
 	"features-map":         {Wide: featuresMap, Phone: featuresMapPhone},
 	"correct-fact":         {Wide: correctFact, Phone: correctFactPhone},
 	"ontology-ways":        {Wide: ontologyWays, Phone: ontologyWaysPhone},
+	"fixed-list":           {Wide: fixedList, Phone: fixedListPhone},
 	"history-views":        {Wide: historyViews, Phone: historyViewsPhone},
 	"take-away":            {Wide: takeAway, Phone: takeAwayPhone},
 	"ontology-and-facts":   {Wide: ontologyAndFacts, Phone: ontologyAndFactsPhone},
@@ -49,14 +50,13 @@ var book = draw.Book{
 	"proof":                {Wide: proof, Phone: proofPhone},
 	"files":                {Wide: files, Phone: filesPhone},
 	"sheet":                {Wide: sheetToFacts, Phone: sheetToFactsPhone},
-	"standards":            {Wide: standards, Phone: standardsPhone},
-	"take-over":            {Wide: takeOver, Phone: takeOverPhone},
 	"domains":              {Wide: domains, Phone: domainsPhone},
 	"settings":             {Wide: settings, Phone: settingsPhone},
 	"jobs":                 {Wide: jobs, Phone: jobsPhone},
 	"extending":            {Wide: extending, Phone: extendingPhone},
 	"embedding":            {Wide: embedding, Phone: embeddingPhone},
 	"llm-gateway":          {Wide: gatewayPath, Phone: gatewayPathPhone},
+	"model-choice":         {Wide: modelChoice, Phone: modelChoicePhone},
 	"schema-tables":        {Wide: schemaTables, Phone: schemaTablesPhone},
 	"upgrade":              {Wide: upgradeSteps, Phone: upgradeStepsPhone},
 	"upgrade-way":          {Wide: upgradeWay, Phone: upgradeWayPhone},
@@ -68,7 +68,6 @@ var book = draw.Book{
 	"dashboards":           {Wide: dashboards, Phone: dashboardsPhone},
 	"trace":                {Wide: oneTrace, Phone: oneTracePhone},
 	"swapping":             {Wide: swapping, Phone: swappingPhone},
-	"golden":               {Wide: golden, Phone: goldenPhone},
 	"tiers":                {Wide: tiers, Phone: tiersPhone},
 	"readings-agree":       {Wide: readingsAgree, Phone: readingsAgreePhone},
 	"published":            {Wide: published, Phone: publishedPhone},
@@ -78,10 +77,8 @@ var book = draw.Book{
 	"planned-change":       {Wide: plannedChange, Phone: plannedChangePhone},
 	"algorithm-steps":      {Wide: algorithmSteps, Phone: algorithmStepsPhone},
 	"algorithm-decides":    {Wide: algorithmDecides, Phone: algorithmDecidesPhone},
-	"profile":              {Wide: profileDiagram, Phone: profileDiagramPhone},
 	"reading-help":         {Wide: readingDiagram, Phone: readingDiagramPhone},
 	"reading-scores":       {Wide: readingScores, Phone: readingScoresPhone},
-	"tree-blocks":          {Wide: blocksDiagram, Phone: blocksDiagramPhone},
 	"layers":               {Wide: layers, Phone: layersPhone},
 	"entries-load":         {Wide: entriesLoad, Phone: entriesLoadPhone},
 	"ref-kinds":            {Wide: refKinds, Phone: refKindsPhone},
@@ -123,7 +120,6 @@ var book = draw.Book{
 	"sample-parts":         {Wide: sampleParts, Phone: samplePartsPhone},
 	"sample-story":         {Wide: sampleStory, Phone: sampleStoryPhone},
 	"rules-path":           {Wide: rulesPath, Phone: rulesPathPhone},
-	"rules-file":           {Wide: rulesFile, Phone: rulesFilePhone},
 	"rules-safe":           {Wide: rulesSafe, Phone: rulesSafePhone},
 	"rules-borders":        {Wide: rulesBorders, Phone: rulesBordersPhone},
 	"getting-in":           {Wide: gettingIn, Phone: gettingInPhone},
@@ -439,13 +435,13 @@ func agentUndoPhone(p *phone) {
 	p.Box(draw.Store, "Argus keeps", "What was before")
 }
 
-// The drawings of docs/pages/algorithms.html: the twenty-three steps with what can fill them, what an algorithm may do,
-// and how the profile discovery works.
+// The drawings of docs/pages/algorithms.html: the twenty-three steps with what can fill them, and what an algorithm
+// may do.
 
 // algorithmRows are the steps, the question each answers, and its algorithms.
 var algorithmRows = [][4]string{
 	{"reader", "What does this text say?", "heuristic", "model"},
-	{"discovery", "Which kinds and links are there?", "evidence", "profile"},
+	{"discovery", "Which kinds and links are there?", "evidence", ""},
 	{"population", "Which facts fit the ontology?", "mapping", ""},
 	{"resolution", "Are these two the same thing?", "weighted", ""},
 	{"contradiction", "Does this end an older fact?", "rules", "model"},
@@ -535,75 +531,6 @@ func algorithmDecidesPhone(p *phone) {
 		p.Pair(draw.Plain, []string{"Save it", "with its history"}, []string{"Ask a person", "when it is unsure"})
 		p.Pair(draw.Plain, []string{"Respect people", "what they fixed stays"},
 			[]string{"Undo", "any change, any time"})
-	})
-}
-
-// profileSteps are the steps of the profile discovery, each with what it does.
-var profileSteps = [][2]string{
-	{"Read once", "things, their types and what they do"},
-	{"Count", "which relations each word takes part in"},
-	{"Group", "words that do the same are one class"},
-	{"Connect", "one relation for each pair of kinds"},
-	{"Read again", "with the draft ontology in hand"},
-	{"Propose", "shared checks, then saved for review"},
-}
-
-// profileSides are what two words that mean the same and one that does not take part in.
-var profileSides = [][2]string{
-	{"client", "subscribes to a plan, reports a defect"},
-	{"customer", "subscribes to a plan, reports a defect"},
-	{"reseller", "sells a plan, operates a store"},
-}
-
-// profileDiagram lines up the steps, with the way back from the second reading, over an example of the grouping.
-func profileDiagram() *canvas {
-	c := draw.New(960, 470, "Profile reads twice and decides from counts in between")
-	for i, s := range profileSteps {
-		tone := draw.Agent
-		if i == len(profileSteps)-1 {
-			tone = draw.Store
-		}
-		b := c.Box(24+float64(i)*155, 40, 135, 112, tone, s[0], s[1])
-		if i < len(profileSteps)-1 {
-			c.Across("", b.Right(0), b.X+155)
-		}
-	}
-	c.Arrow("what it adds goes through the counts again", pt{X: 711, Y: 152}, pt{X: 711, Y: 204}, pt{X: 246, Y: 204},
-		pt{X: 246, Y: 152})
-	c.Area(24, 244, 912, 200, "Grouping, by example")
-	for i, s := range profileSides {
-		c.Box(44, 284+float64(i)*50, 150, 40, draw.Source, s[0])
-		c.Text(214, 309+float64(i)*50, draw.Small, s[1])
-	}
-	c.Box(640, 284, 276, 90, draw.Store, "One class", "client, also called customer")
-	c.Box(640, 384, 276, 40, draw.Store, "A class of its own: reseller")
-	c.Across("", pt{X: 480, Y: 329}, 640)
-	c.Across("", pt{X: 480, Y: 404}, 640)
-	return c
-}
-
-// profileDiagramPhone is profileDiagram for a phone.
-func profileDiagramPhone(p *phone) {
-	for i, s := range profileSteps {
-		tone := draw.Agent
-		if i == len(profileSteps)-1 {
-			tone = draw.Store
-		}
-		p.Box(tone, s[0], s[1])
-		if s[0] == "Read again" {
-			p.Say(draw.Small, "what it adds goes through the counts again")
-		}
-		if i < len(profileSteps)-1 {
-			p.Down("")
-		}
-	}
-	p.Area("Grouping, by example", func() {
-		for _, s := range profileSides {
-			p.Box(draw.Source, s[0], s[1])
-		}
-		p.Down("")
-		p.Box(draw.Store, "One class", "client, also called customer")
-		p.Box(draw.Store, "A class of its own: reseller")
 	})
 }
 
@@ -738,8 +665,7 @@ var domainRows = []struct {
 		{"alerts", "who should know"}, {"rules", "what should happen next"},
 		{"livedocs", "texts that stay current"}}},
 	{"Use it", draw.Plain, [][2]string{
-		{"search", "words and vectors"}, {"ask", "cited answers"}, {"reasoner", "what follows"},
-		{"align", "standards"}}},
+		{"search", "words and vectors"}, {"ask", "cited answers"}, {"reasoner", "what follows"}}},
 	{"Keep the text", draw.Store, [][2]string{
 		{"ingest", "the document layer: files, passages and search over them, without any model"}}},
 }
@@ -886,16 +812,38 @@ func gatewayPath() *canvas {
 	return c
 }
 
-// golden shows how the recorded HTTP cases guard the API.
-func golden() *canvas {
-	c := draw.New(960, 180, "Recorded requests and answers are replayed on every pull request")
-	a := c.Box(30, 40, 260, 100, draw.Store, "Recorded cases", "Each has a request and the answer it should get.")
-	b := c.Box(350, 40, 260, 100, draw.Agent, "The test", "Replaces ids and times, then compares the rest exactly.")
-	d := c.Box(670, 40, 260, 100, draw.Plain, "The real service", "Runs in the test, on an empty database.")
-	c.Across("", a.Right(0), b.X)
-	c.Across("", b.Right(-20), d.X)
-	c.Across("", d.Left(20), b.X+b.W)
+// modelChoice shows how a model that a person chose on a screen gets to the step.
+func modelChoice() *canvas {
+	c := draw.New(960, 330, "A person chooses the model for a step")
+	list := c.Box(30, 40, 240, 90, draw.Store, "What is on offer",
+		"The models of the providers on the route, or those you list")
+	pick := c.Box(360, 40, 240, 90, draw.People, "The picker on a screen", "Name and price, the standard first")
+	call := c.Box(690, 40, 240, 90, draw.Agent, "The call", "Carries the choice for its steps, and no other call does")
+	c.Across("", list.Right(0), pick.X)
+	c.Across("", pick.Right(0), call.X)
+	check := c.Box(690, 200, 240, 90, draw.Plain, "Is it on offer?", "If not, it takes the right to manage settings")
+	same := c.Box(360, 200, 240, 90, draw.Plain, "The same gateway", "Budget, limits and the key of the workspace hold")
+	said := c.Box(30, 200, 240, 90, draw.Source, "The answer", "Says which model wrote it")
+	c.Down("", call.Bottom(0), check.Y)
+	c.Across("", check.Left(0), same.X+same.W)
+	c.Across("", same.Left(0), said.X+said.W)
 	return c
+}
+
+// modelChoicePhone is modelChoice for a phone.
+func modelChoicePhone(p *phone) {
+	p.Narrow()
+	p.Box(draw.Store, "What is on offer", "The models of the providers on the route, or those you list")
+	p.Down("")
+	p.Box(draw.People, "The picker on a screen", "Name and price, the standard first")
+	p.Down("")
+	p.Box(draw.Agent, "The call", "Carries the choice for its steps, and no other call does")
+	p.Down("")
+	p.Box(draw.Plain, "Is it on offer?", "If not, it takes the right to manage settings")
+	p.Down("")
+	p.Box(draw.Plain, "The same gateway", "Budget, limits and the key of the workspace hold")
+	p.Down("")
+	p.Box(draw.Source, "The answer", "Says which model wrote it")
 }
 
 // adapters are what a host may put under core.
@@ -1040,17 +988,6 @@ func gatewayPathPhone(p *phone) {
 		"So a model can be changed in one place, for everyone or for one request.")
 	p.Box(draw.Plain, "In tests a stand-in answers",
 		"It implements the same interface, so no test ever calls a model.")
-}
-
-// goldenPhone is golden for a phone.
-func goldenPhone(p *phone) {
-	p.Box(draw.Store, "Recorded cases", "Each has a request and the answer it should get.")
-	p.Down("")
-	p.Narrow()
-	test := p.Box(draw.Agent, "The test", "Replaces ids and times, then compares the rest exactly.")
-	p.Down("the request")
-	p.Box(draw.Plain, "The real service", "Runs in the test, on an empty database.")
-	p.Back(test)
 }
 
 // embeddingPhone is embedding for a phone.
@@ -1542,7 +1479,7 @@ var screenJobs = []struct {
 		{"Graph, Timeline", "in pictures"}, {"Clusters, Taxonomies", "groups and subjects"}}},
 	{"Shape the ontology", draw.Store, [][2]string{
 		{"Map, Glossary", "the kinds and links"}, {"Merge", "two that are one"},
-		{"Standards", "words of others"}, {"Proposals", "talked over first"}}},
+		{"Reasoner", "what follows from it"}, {"Proposals", "talked over first"}}},
 	{"Set up the team", draw.Plain, [][2]string{
 		{"People", "who looks after what"}, {"Teams and roles", "what each may do"},
 		{"Guidance", "what models are told"}, {"Discussions", "what was said"}}},
@@ -2005,6 +1942,51 @@ func ontologyWaysPhone(p *phone) {
 	p.Say(draw.Small, "Undo makes one more version, and the data goes back with it.")
 }
 
+// listParts are a name in a text, what is asked about it, and what becomes of it when it is on the list and when not.
+var listParts = []part{
+	{draw.Agent, "A name in a text", "Agents read “Launch Complex 39B”"},
+	{draw.Plain, "On the fixed list?", "By its name or one of its other names"},
+	{draw.Store, "Linked", "Its facts count at once"},
+	{draw.Plain, "Waits in Review", "with its facts, beside the closest names"},
+}
+
+// listAnswers are what a person can say about a name that waits.
+var listAnswers = []part{
+	{draw.People, "Another name", "The two are one"},
+	{draw.People, "Accept", "It joins the list"},
+	{draw.People, "Reject", "It is set aside"},
+}
+
+// fixedList shows what happens to a name when its class is a fixed list.
+func fixedList() *canvas {
+	c := draw.New(960, 350, "A class whose list is fixed")
+	box := func(x, y, w float64, p part) draw.Rect { return c.Box(x, y, w, 80, p.tone, p.name, p.text) }
+	name, ask := box(30, 130, 230, listParts[0]), box(310, 130, 220, listParts[1])
+	linked, waits := box(610, 30, 320, listParts[2]), box(610, 130, 320, listParts[3])
+	c.Across("", name.Right(0), ask.X)
+	c.Arrow("yes", ask.Top(0), pt{X: ask.Top(0).X, Y: linked.Left(0).Y}, linked.Left(0))
+	c.Across("no", ask.Right(0), waits.X)
+	for i, p := range listAnswers {
+		b := box(310+float64(i)*210, 250, 200, p)
+		c.Arrow("", pt{X: 770, Y: 210}, pt{X: 770, Y: 230}, pt{X: b.Top(0).X, Y: 230}, b.Top(0))
+	}
+	return c
+}
+
+// fixedListPhone is fixedList for a phone.
+func fixedListPhone(p *phone) {
+	for i, s := range listParts {
+		if i > 0 {
+			p.Down([]string{"", "", "yes", "no"}[i])
+		}
+		p.Box(s.tone, s.name, s.text)
+	}
+	p.Down("")
+	for _, s := range listAnswers {
+		p.Box(s.tone, s.name, s.text)
+	}
+}
+
 // logViews are the views of the History screen.
 var logViews = []part{
 	{draw.Plain, "Ontology versions", "What did each version change?"},
@@ -2060,7 +2042,7 @@ var takeAways = [][2]part{
 	},
 	{{draw.People, "Fill a graph database", ""}, {draw.Plain, "Turtle, JSON-LD", "entities and facts"}},
 	{{draw.People, "Check data from elsewhere", ""}, {draw.Plain, "SHACL, JSON Schema", "the rules of the ontology"}},
-	{{draw.People, "Share the ontology", ""}, {draw.Plain, "OWL, LinkML, SSSOM", "with its matches to standards"}},
+	{{draw.People, "Share the ontology", ""}, {draw.Plain, "OWL, LinkML", "with its review status"}},
 	{{draw.People, "Keep everything", ""}, {draw.Plain, "Turtle with history", "every version, with its dates"}},
 }
 
@@ -3135,7 +3117,7 @@ var packages = []struct {
 	{"Use facts", "never change them", draw.Agent, [][2]string{{"answers", "search, ask, live documents"},
 		{"automation", "alerts and rules"}}},
 	{"Hold facts", "", draw.Agent, [][2]string{{"knowledge", "facts, extraction, review"}}},
-	{"Below facts", "do not know each other", draw.Agent, [][2]string{{"ontology", "classes, rules, standards"},
+	{"Below facts", "do not know each other", draw.Agent, [][2]string{{"ontology", "classes and their rules"},
 		{"documents", "sources, records, topics"}}},
 	{"Below all", "for every domain", draw.Store, [][2]string{{"people", "who may do what"},
 		{"namespaces", "and their settings"}, {"llmgateway", "the way to models"}}},
@@ -3236,84 +3218,24 @@ func readingDiagramPhone(p *phone) {
 	p.Box(draw.Store, "The graph")
 }
 
-// blockSteps are the steps of a hierarchy that is built in blocks.
-var blockSteps = [][2]string{
-	{"Sort", "names that end alike stand together"},
-	{"Arrange", "each block by itself"},
-	{"Join", "two trees at a time, until one is left"},
-}
-
-// blocksDiagram shows two blocks, their trees and the joined tree.
-func blocksDiagram() *canvas {
-	c := draw.New(960, 412, "A long list of classes becomes a tree block by block")
-	for i, s := range blockSteps {
-		c.Text(30+float64(i)*320, 44, draw.Heading, s[0])
-		c.Text(30+float64(i)*320, 66, draw.Small, s[1])
-	}
-	for i, b := range [][3]string{{"station", "bus station", "gas station"}, {"building", "library", "museum"}} {
-		y := 84 + float64(i)*160
-		c.Area(30, y, 230, 148, "Block")
-		for j, n := range b {
-			c.Box(44, y+36+float64(j)*36, 202, 33, draw.Source, n)
-		}
-		c.Across("", pt{X: 260, Y: y + 74}, 350)
-		top := c.Box(420, y+10, 100, 40, draw.Agent, b[0])
-		for j, n := range b[1:] {
-			c.Box(350+float64(j)*130, y+84, 118, 40, draw.Agent, n)
-			c.Arrow("", pt{X: 409 + float64(j)*130, Y: y + 84}, pt{X: 409 + float64(j)*130, Y: y + 67},
-				pt{X: top.X + 35 + float64(j)*30, Y: y + 67}, pt{X: top.X + 35 + float64(j)*30, Y: y + 50})
-		}
-	}
-	c.Across("", pt{X: 610, Y: 230}, 670)
-	c.Box(670, 90, 260, 40, draw.Store, "building")
-	for i, r := range []string{"building > library", "building > museum", "building > station",
-		"building > station > bus station", "building > station > gas station"} {
-		c.Box(670, 144+float64(i)*46, 260, 38, draw.Store, r)
-	}
-	return c
-}
-
-// blocksDiagramPhone is blocksDiagram for a phone.
-func blocksDiagramPhone(p *phone) {
-	p.Area(blockSteps[0][0], func() {
-		p.Say(draw.Small, blockSteps[0][1])
-		p.Pair(draw.Source, []string{"Block", "station, bus station, gas station"},
-			[]string{"Block", "building, library, museum"})
-	})
-	p.Down("")
-	p.Area(blockSteps[1][0], func() {
-		p.Say(draw.Small, blockSteps[1][1])
-		p.Pair(draw.Agent, []string{"station", "over bus station and gas station"},
-			[]string{"building", "over library and museum"})
-	})
-	p.Down("")
-	p.Area(blockSteps[2][0], func() {
-		p.Say(draw.Small, blockSteps[2][1])
-		p.Box(draw.Store, "building", "building > library", "building > museum", "building > station",
-			"building > station > bus station", "building > station > gas station")
-	})
-}
-
 // The drawing of what the ways to help a model read do to the scores of public benchmarks. It is in
 // docs/pages/algorithms.html.
 
 // helped are the scores without and with one parameter: the parameter, the texts it was tried on, then both scores.
-var helped = [5]struct {
+var helped = [3]struct {
 	name, what    string
 	without, with float64
 }{
 	{"examples=6", "Text2KGBench, test", 0.458, 0.557},
 	{"questions=true", "Text2KGBench, dev", 0.535, 0.538},
 	{"relations=20", "Re-DocRED, dev", 0.188, 0.189},
-	{"tree_block=40", "SchemaOrg, dev", 0.838, 0.688},
-	{"tree_block=40", "MatOnto, dev", 0.582, 0.497},
 }
 
 const helpedNote = "F1, where 1.00 is every right answer and no wrong one. One run each."
 
 // readingScores compares the scores without and with each parameter.
 func readingScores() *canvas {
-	c := draw.New(960, 424, "Solved examples raise the score, the other parameters do not")
+	c := draw.New(960, 296, "Solved examples raise the score, the other parameters do not")
 	c.Bar(30, 34, 14, 14, draw.Plain)
 	c.Text(52, 46, draw.Body, "without the parameter")
 	c.Bar(250, 34, 14, 14, draw.Agent)
@@ -3327,7 +3249,7 @@ func readingScores() *canvas {
 			c.Text(238+v*640, y+14+float64(j)*22, draw.Small, fmt.Sprintf("%.2f", v))
 		}
 	}
-	c.Text(230, 408, draw.Small, helpedNote)
+	c.Text(230, 280, draw.Small, helpedNote)
 	return c
 }
 
@@ -3783,31 +3705,6 @@ func rulesPath() *canvas {
 	return c
 }
 
-// ruleParts are the parts of a rule file and what they mean.
-var ruleParts = []struct {
-	tone             draw.Tone
-	name, file, says string
-}{
-	{draw.Store, "When", "schedule: on: one: with:",
-		"The kind of change, the class and the property. A condition if you like."},
-	{draw.Agent, "Wait", "- pause: wait: PT5M", "Five minutes, thirty days, or a time worked out from the change."},
-	{draw.Agent, "Act", "- tell: call: slack-post",
-		"One action with its arguments. Values of the change go in with ${ }."},
-	{draw.Agent, "Choose", "if: ${ .answer.unsure }", "A step can depend on what an earlier one found."},
-}
-
-// rulesFile sets the parts of a rule next to what they mean.
-func rulesFile() *canvas {
-	c := draw.New(960, 330, "A rule is a small file: when, and then what")
-	for i, p := range ruleParts {
-		y := 30 + float64(i)*70
-		c.Box(30, y, 130, 56, p.tone, p.name)
-		c.Box(180, y, 270, 56, draw.People, p.file)
-		c.Note(480, y+33, 440, draw.Body, p.says)
-	}
-	return c
-}
-
 // deaths are the three points where a process can die, and what happens then.
 var deaths = [][2]string{
 	{"Dies before the end?", "Neither was saved. Nothing to do."},
@@ -3837,7 +3734,7 @@ func rulesBorders() *canvas {
 	c := draw.New(960, 370, "The rules service touches the graph and the world through two small interfaces")
 	graph := c.Box(30, 126, 200, 118, draw.Store, "The graph", "facts, things and the words of the ontology")
 	c.Area(330, 30, 300, 310, "The rules service")
-	c.Box(350, 74, 260, 76, draw.Agent, "Rules", "text, versions, who changed what")
+	c.Box(350, 74, 260, 76, draw.Agent, "Rules", "versions, who changed what")
 	c.Box(350, 162, 260, 76, draw.Agent, "Runs", "steps, waits, questions for you")
 	c.Box(350, 250, 260, 76, draw.Store, "Connections", "addresses, and keys kept encrypted")
 	acts := c.Area(730, 30, 200, 310, "Actions")
@@ -3887,16 +3784,6 @@ func rulesPathPhone(p *phone) {
 	}
 }
 
-// rulesFilePhone is rulesFile for a phone.
-func rulesFilePhone(p *phone) {
-	for _, part := range ruleParts {
-		p.Area(part.name, func() {
-			p.Box(draw.People, part.file)
-			p.Say(draw.Body, part.says)
-		})
-	}
-}
-
 // rulesSafePhone is rulesSafe for a phone.
 func rulesSafePhone(p *phone) {
 	p.Area("One transaction", func() {
@@ -3914,7 +3801,7 @@ func rulesSafePhone(p *phone) {
 // rulesBordersPhone is rulesBorders for a phone.
 func rulesBordersPhone(p *phone) {
 	p.Area("The rules service", func() {
-		p.Box(draw.Agent, "Rules", "text, versions, who changed what")
+		p.Box(draw.Agent, "Rules", "versions, who changed what")
 		p.Box(draw.Agent, "Runs", "steps, waits, questions for you")
 		p.Box(draw.Store, "Connections", "addresses, and keys kept encrypted")
 	})
@@ -4860,18 +4747,18 @@ type span struct {
 	tone       draw.Tone
 }
 
-// spans are a question that a model answers.
+// spans are a file that somebody drops, and what becomes of it.
 var spans = []span{
-	{"AskService/Ask", "the request, in the trace of its caller", 0, 1, draw.Plain},
-	{"argus.ask", "finding the answer", 0.04, 0.97, draw.Agent},
-	{"argus.search", "looking for passages and facts", 0.08, 0.34, draw.Agent},
-	{"postgres.query", "each statement, with $1 for a value", 0.12, 0.28, draw.Store},
-	{"chat", "the model call: which model, tokens, cost", 0.38, 0.93, draw.Source},
+	{"POST /ui/uploads", "somebody drops a file, and may go on", 0, 0.08, draw.Plain},
+	{"argus.job ingest.parse", "a worker reads the text of the file", 0.1, 0.32, draw.Agent},
+	{"INSERT ingest", "each statement, with $1 for a value", 0.16, 0.28, draw.Store},
+	{"argus.job extraction.learn", "the next job finds the facts in it", 0.34, 1, draw.Agent},
+	{"chat", "the model call: which model, tokens, cost", 0.4, 0.86, draw.Source},
 }
 
-// oneTrace shows the spans of a question over time.
+// oneTrace shows the spans of an upload over time.
 func oneTrace() *canvas {
-	c := draw.New(960, 330, "One question as a trace: every step under the one that started it")
+	c := draw.New(960, 330, "One upload as a trace: the request, and the work in the background that it set off")
 	for i, s := range spans {
 		y := 30 + float64(i)*52
 		c.Text(30, y+16, draw.Strong, s.name)
@@ -4879,23 +4766,21 @@ func oneTrace() *canvas {
 		c.Bar(350+580*s.from, y+4, 580*(s.to-s.from), 30, s.tone)
 	}
 	c.Text(350, 312, draw.Small, "start")
-	c.Text(890, 312, draw.Small, "answer")
+	c.Text(850, 312, draw.Small, "facts are there")
 	return c
 }
 
 // oneTracePhone is oneTrace for a phone.
 func oneTracePhone(p *phone) {
-	p.Say(draw.Small, "From the start to the answer. What a step calls is inside it.")
+	p.Say(draw.Small, "From the start until the facts are there. What a step calls is inside it.")
 	p.Box(spans[0].tone, spans[0].name, spans[0].text)
-	p.Down("")
-	p.Area(spans[1].name, func() {
-		p.Say(draw.Small, spans[1].text)
-		for _, s := range spans[2:4] {
-			p.Box(s.tone, s.name, s.text)
-			p.Down("")
-		}
-		p.Box(spans[4].tone, spans[4].name, spans[4].text)
-	})
+	for i := 1; i < len(spans); i += 2 {
+		p.Down("")
+		p.Area(spans[i].name, func() {
+			p.Say(draw.Small, spans[i].text)
+			p.Box(spans[i+1].tone, spans[i+1].name, spans[i+1].text)
+		})
+	}
 }
 
 // keepers are the parts that keep what argus sends, inside the one container.
@@ -5331,7 +5216,7 @@ var keptThings = [][]string{
 	{"Postgres", "upgraded in place,", "all of it or nothing"},
 	{"Search documents", "built again from Postgres", "when their form changed"},
 	{"argus.yaml", "read before anything else,", "a gone setting is named"},
-	{"Files and vocabularies", "stay as they are"},
+	{"Files", "stay as they are"},
 }
 
 // upgradeTouches shows what an upgrade does with everything that outlives a process.
@@ -5365,7 +5250,7 @@ func upgradeTouchesPhone(p *phone) {
 	})
 }
 
-// The diagrams about using the graph: asking, reasoning, adding files, and standards.
+// The diagrams about using the graph: asking, reasoning, and adding files.
 
 // askSteps are the five steps from a question to its facts.
 var askSteps = [][2]string{
@@ -5448,57 +5333,6 @@ func files() *canvas {
 	return c
 }
 
-// standards shows how a word of the customer is tied to public vocabularies.
-func standards() *canvas {
-	c := draw.New(960, 330, "Tying the words of a customer to public standards")
-	own := c.Box(30, 118, 260, 96, draw.Store, "Account", "“an organisation that pays for a subscription”")
-	sig := c.Box(350, 118, 220, 96, draw.Agent, "The matcher", "compares names, definitions and neighbours")
-	c.Across("", own.Right(0), sig.X)
-	good := c.Box(650, 30, 280, 74, draw.Plain, "Organization", "schema.org and FIBO: a good match")
-	c.Box(650, 129, 280, 74, draw.Quiet, "Account", "FIBO: same name, other meaning")
-	c.Arrow("", sig.Right(-14), pt{X: 610, Y: 152}, pt{X: 610, Y: 67}, good.Left(0))
-	c.Across("", pt{X: 570, Y: 166}, 650)
-	p := c.Box(350, 254, 580, 46, draw.People, "A person accepts, changes or rules out each suggestion")
-	c.Dashed("", pt{X: 880, Y: p.Y}, pt{X: 880, Y: 203})
-	c.Text(30, 274, draw.Small, "Only accepted matches")
-	c.Text(30, 292, draw.Small, "are exported.")
-	return c
-}
-
-// takeOver shows what a matched class can get from the standard, and that it is one change.
-func takeOver() *canvas {
-	c := draw.New(960, 330, "Taking properties and kinds over from a standard")
-	std := c.Area(30, 30, 270, 270, "schema.org has")
-	name := c.Box(50, 72, 230, 60, draw.Plain, "legalName", "of Organization")
-	mail := c.Box(50, 146, 230, 60, draw.Plain, "email", "of Organization")
-	ngo := c.Box(50, 220, 230, 60, draw.Plain, "NGO", "a kind of Organization")
-	you := c.Box(370, 72, 180, 208, draw.People, "You tick them", "and may change the name and what it holds")
-	c.Area(620, std.Y, 310, 270, "Your Account gets")
-	for i, b := range []draw.Rect{name, mail, ngo} {
-		c.Across("", b.Right(0), you.X)
-		s := [][2]string{{"legal name", "new, matched to legalName"}, {"email", "yours already, now matched"},
-			{"NGO", "a new kind, matched to NGO"}}[i]
-		c.Box(640, b.Y, 270, 60, draw.Store, s[0], s[1])
-		c.Across("", pt{X: 550, Y: b.Right(0).Y}, 640)
-	}
-	return c
-}
-
-// takeOverPhone is takeOver for a phone.
-func takeOverPhone(p *phone) {
-	p.Say(draw.Small, "schema.org has")
-	p.Box(draw.Plain, "legalName", "of Organization")
-	p.Box(draw.Plain, "email", "of Organization")
-	p.Box(draw.Plain, "NGO", "a kind of Organization")
-	p.Down("")
-	p.Box(draw.People, "You tick them", "and may change the name and what it holds")
-	p.Down("")
-	p.Say(draw.Small, "Your Account gets")
-	p.Box(draw.Store, "legal name", "new, matched to legalName")
-	p.Box(draw.Store, "email", "yours already, now matched")
-	p.Box(draw.Store, "NGO", "a new kind, matched to NGO")
-}
-
 // askTone is green for a step that reads Postgres and blue for one that uses the search index.
 func askTone(step int) draw.Tone {
 	if step == 1 || step == 3 {
@@ -5549,20 +5383,6 @@ func filesPhone(p *phone) {
 	p.Say(draw.Small, "Some files go no further than Read:")
 	p.Box(draw.Quiet, "Refused, with the reason", "A scan without text, a password, an old .doc file")
 	p.Box(draw.Quiet, "Recognised", "The same file adds nothing. A changed one is a new revision.")
-}
-
-// standardsPhone is standards for a phone.
-func standardsPhone(p *phone) {
-	p.Box(draw.Store, "Account", "“an organisation that pays for a subscription”")
-	p.Down("")
-	p.Box(draw.Agent, "The matcher", "compares names, definitions and neighbours")
-	p.Branch(func() {
-		p.Box(draw.Plain, "Organization", "schema.org and FIBO: a good match")
-		p.Box(draw.Quiet, "Account", "FIBO: same name, other meaning")
-	})
-	p.Down("each of them")
-	p.Box(draw.People, "A person accepts, changes or rules out each suggestion")
-	p.Say(draw.Small, "Only accepted matches are exported.")
 }
 
 // doors are the ways into Argus: who comes, through what, and what for.

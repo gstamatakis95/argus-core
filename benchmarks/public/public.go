@@ -2231,9 +2231,6 @@ func suffix(tag string) string {
 	return "-" + tag
 }
 
-// HeuristicFactory is the backend the command line runs: the heuristic one, never a model.
-func HeuristicFactory() extraction.Backend { return extraction.NewHeuristic() }
-
 // SCOPE (Wang et al., ICML 2026): texts with typed relations and the schema behind them, here its three English
 // sources that name a type for both sides: CoNLL04, GIDS and InstructIE. The other English relation sources name none,
 // and the event sources do not fit. Discovery runs over the texts and its typed relations are scored against those the

@@ -648,13 +648,6 @@ i.k.said { width: 2px; height: .75rem; background: var(--ink); } i.k.main.dot { 
 .sg-decide { margin-top: .75rem; }
 @media (max-width: 600px) { .sg-line { grid-template-columns: minmax(0, 1fr); gap: 0; } }
 
-/* overview: how the agents find classes and properties */
-.methods { border: 1px solid var(--line); border-radius: var(--r); background: var(--sheet); padding: .5rem .875rem .75rem; margin: 2px 0; display: grid; gap: .5rem; min-width: 0; }
-.methods legend { font-weight: 600; padding: 0 .375rem; margin-left: -.375rem; }
-.methods label { display: grid; grid-template-columns: auto 1fr; gap: .625rem; align-items: start; cursor: pointer; }
-.methods input { margin: .25rem 0 0; accent-color: var(--blue); } .methods label .help { display: block; }
-.methods:disabled label { cursor: default; }
-
 /* Guidance: the parts of the work that people guide in their own words. */
 .guide { border-top: 1px solid var(--line-2) }
 .guide-lede { padding: .75rem 1.25rem }
@@ -683,3 +676,8 @@ i.k.said { width: 2px; height: .75rem; background: var(--ink); } i.k.main.dot { 
 .nowrap { white-space: nowrap; } .prewrap { white-space: pre-wrap; } .sentence { text-align: left; color: inherit; text-decoration-color: var(--line); } .sentence:hover { text-decoration-color: currentColor; } .gap-items { padding: 0 0 .625rem 3.25rem; } .plain-editor { margin: 0; background: none; }
 .todo a b.t-base { flex: 1; font-size: var(--t-base); } .slim > h2 { overflow: hidden; text-overflow: ellipsis; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Choosing a model. */
+.model-pick { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .5rem; font-size: var(--t-sm); color: var(--ink-2); } .model-pick .field { max-width: 100%; }
+.model-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); gap: .5rem 2rem; } .model-steps > * { display: grid; grid-template-columns: minmax(0, 1fr) 14rem; align-items: center; margin: 0; min-height: var(--control); font-size: var(--t-sm); } .model-steps .field { width: 100%; }
+@media (max-width: 640px) { .model-steps > * { grid-template-columns: minmax(0, 1fr); } }

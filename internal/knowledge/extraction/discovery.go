@@ -34,7 +34,6 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/ontology/registry"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
-	"github.com/gstamatakis95/argus-knowledge-base/prompts"
 )
 
 // Params tune discovery, DefaultParams are the tuned ones.
@@ -137,7 +136,6 @@ type Discovery struct {
 	droppedTypes strset
 	predCanon    map[string]predCanon
 	predSingle   map[string]bool
-	split        map[string]strset
 
 	types   map[string]*typeObs
 	surface map[string]*counter[string]
@@ -698,16 +696,12 @@ type readerParams struct {
 	Examples  int  `json:"examples"`
 	Relations int  `json:"relations"`
 	Questions bool `json:"questions"`
-	TreeBlock int  `json:"tree_block"`
 }
 
 // Check refuses numbers that the reader cannot work with.
 func (p readerParams) Check() error {
-	if p.Examples < 0 || p.Relations < 0 || p.TreeBlock < 0 {
-		return errors.New("examples, relations and tree_block must not be negative")
-	}
-	if p.TreeBlock > 0 && p.TreeBlock < 5 {
-		return errors.New("tree_block must be 0 or at least 5")
+	if p.Examples < 0 || p.Relations < 0 {
+		return errors.New("examples and relations must not be negative")
 	}
 	return nil
 }
@@ -763,10 +757,6 @@ func init() {
 			p.AutoApply = in.AutoApply
 			return newDiscovery(in.Docs, in.Registry, in.Review, in.Reader, p), nil
 		}, algo.Label{Title: "Standard"})
-	algo.Register(Discoveries, "profile", "Groups words by the relations they take part in, then reads again with "+
-		"the draft ontology to catch what was missed.", DefaultProfileParams(),
-		func(in DiscoveryInput, p ProfileParams) (Discoverer, error) { return newProfiler(in, p), nil },
-		algo.Label{Title: "Profile", Experimental: true})
 	algo.Register(Populations, "mapping", "Maps each fact to the closest class and property, scores it and keeps it "+
 		"as committed or pending.", DefaultPopParams(),
 		func(in PopulationInput, p PopParams) (Populator, error) {
@@ -784,468 +774,8 @@ func newReader(in readerInput, p readerParams) (Backend, error) {
 	}
 	cfg := in.Config
 	cfg.Gleanings, cfg.Views, cfg.Workers, cfg.ValidTime = p.Gleanings, p.Readings, p.Workers, p.ValidTime
-	cfg.Examples, cfg.Relations, cfg.Questions, cfg.TreeBlock = p.Examples, p.Relations, p.Questions, p.TreeBlock
+	cfg.Examples, cfg.Relations, cfg.Questions = p.Examples, p.Relations, p.Questions
 	return newModel(in.Gen, cfg), nil
-}
-
-// The profile discovery. It reads the documents openly once, counts in which relations and attributes each type word
-// takes part, and joins and places the words by those profiles. Then it reads again with the
-// draft ontology in hand, adds what the first reading missed, and builds the ontology from both. How it observes,
-// names and proposes is shared with the evidence discovery, and it runs without a model.
-
-// ProfileParams tune the profile discovery. The first ones mean what they mean in Params.
-type ProfileParams struct {
-	MinInstances    int     `json:"min_instances"`
-	MinDocs         int     `json:"min_docs"`
-	MinPairs        int     `json:"min_pairs"`
-	LinkPairs       int     `json:"link_pairs"`
-	SynContainment  float64 `json:"syn_containment"`
-	CoverShare      float64 `json:"cover_share"`
-	PairOverlap     float64 `json:"pair_overlap"`
-	FunctionalShare float64 `json:"functional_share"`
-	MaxPasses       int     `json:"max_passes"`
-	EmbedNeighbours float64 `json:"embed_neighbours"`
-	SameProfile     float64 `json:"same_profile"`
-	AskProfile      float64 `json:"ask_profile"`
-	SharedInstances float64 `json:"shared_instances"`
-	MinRelations    int     `json:"min_relations"`
-	MinUses         int     `json:"min_uses"`
-	SplitSides      bool    `json:"split_sides"`
-	SecondReading   bool    `json:"second_reading"`
-	WholeTree       bool    `json:"propose_tree"`
-}
-
-// DefaultProfileParams are the tuned ones.
-func DefaultProfileParams() ProfileParams {
-	d := DefaultParams()
-	return ProfileParams{MinInstances: d.MinInstances, MinDocs: d.MinDocs, MinPairs: d.MinPairs,
-		LinkPairs: d.LinkPairs, SynContainment: d.SynContainment, CoverShare: d.CoverShare, PairOverlap: d.PairOverlap,
-		FunctionalShare: d.FunctionalShare, MaxPasses: d.MaxPasses, EmbedNeighbours: d.EmbedNeighbours,
-		SameProfile: 0.7, AskProfile: 0.4, SharedInstances: 0.2, MinRelations: 2, MinUses: 3, SplitSides: true,
-		SecondReading: true}
-}
-
-// Check refuses the shares and counts that the algorithm cannot work with.
-func (p ProfileParams) Check() error {
-	if p.SameProfile <= 0 || p.SameProfile > 1 || p.AskProfile < 0 || p.AskProfile > p.SameProfile {
-		return errors.New("same_profile must be above 0 and at most 1, and ask_profile between 0 and same_profile")
-	}
-	if p.SharedInstances < 0 || p.SharedInstances > 1 {
-		return errors.New("shared_instances must be between 0 and 1")
-	}
-	if p.MinRelations < 1 || p.MinUses < 1 {
-		return errors.New("min_relations and min_uses must be at least 1")
-	}
-	return nil
-}
-
-// draftSeed seeds the ids of the draft, which is thrown away, so that they do not depend on the ids of the proposal.
-const draftSeed = 1
-
-// profiler is one profile discovery over a set of documents.
-type profiler struct {
-	*Discovery
-	pp ProfileParams
-}
-
-// newProfiler prepares a profile discovery.
-func newProfiler(in DiscoveryInput, pp ProfileParams) *profiler {
-	return &profiler{pp: pp, Discovery: newDiscovery(in.Docs, in.Registry, in.Review, in.Reader, Params{
-		MinInstances: pp.MinInstances, MinDocs: pp.MinDocs, MinPairs: pp.MinPairs, LinkPairs: pp.LinkPairs,
-		SynContainment: pp.SynContainment, CoverShare: pp.CoverShare,
-		PairOverlap: pp.PairOverlap, FunctionalShare: pp.FunctionalShare,
-		MaxPasses: pp.MaxPasses, EmbedNeighbours: pp.EmbedNeighbours, WholeTree: pp.WholeTree,
-		AutoApply: in.AutoApply, Views: 1})}
-}
-
-// Run reads the documents twice, proposes the change set and, with auto-apply, applies it.
-func (p *profiler) Run(ctx context.Context, docIDs []string, runID, author string) (*Result, error) {
-	if author == "" {
-		author = "discovery"
-	}
-	o, err := p.reg.Ontology(ctx, "")
-	if err != nil {
-		return nil, err
-	}
-	if err := p.loadRules(ctx); err != nil {
-		return nil, err
-	}
-	dxs, err := p.Gather(ctx, p.backend, docIDs, o)
-	if err != nil {
-		return nil, err
-	}
-	p.build(ctx, dxs, o)
-	added := 0
-	if p.pp.SecondReading && p.err == nil {
-		if added, err = p.readAgain(ctx, dxs, docIDs, o); err != nil {
-			return nil, err
-		}
-		if added > 0 {
-			p.build(ctx, dxs, o)
-		}
-	}
-	if p.err != nil {
-		return nil, p.err
-	}
-	stats := p.stats()
-	stats["second_reading"] = added
-	return p.proposer().propose(ctx, o, p.Ops(ctx, o), proposal{algorithm: "profile", documents: len(docIDs),
-		runID: runID, author: author, stats: stats})
-}
-
-// build makes the classes, their hierarchy and the properties from what was read.
-func (p *profiler) build(ctx context.Context, dxs []*DocExtraction, o *registry.Ontology) {
-	p.dxs, p.split = dxs, nil
-	p.observe(dxs)
-	p.profileClasses(ctx, o)
-	p.hierarchy(ctx)
-	if p.pp.SplitSides {
-		p.splitSides()
-		p.observe(dxs)
-	}
-	p.properties(ctx, o)
-}
-
-// readAgain reads the documents with the draft ontology and adds what is new to the first reading. It returns how many
-// facts and mentions that was.
-func (p *profiler) readAgain(ctx context.Context, dxs []*DocExtraction, docIDs []string, o *registry.Ontology) (int,
-	error) {
-	draft := o.Copy()
-	for _, it := range p.Ops(textutil.WithIDs(ctx, draftSeed), o) {
-		_, err := draft.Apply(store.Normalize(it.op).(map[string]any), "agent")
-		var oe *registry.OpError
-		if err != nil && !errors.As(err, &oe) {
-			return 0, err
-		}
-	}
-	view, err := SchemaViewOf(ctx, draft, p.review, false, lexiconOf(dxs))
-	if err != nil {
-		return 0, err
-	}
-	prefetch(ctx, p.docs, p.backend, docIDs, view, false)
-	added := 0
-	for i, id := range docIDs {
-		dx, err := ExtractDocument(ctx, p.docs, p.backend, id, view)
-		if err != nil {
-			return 0, err
-		}
-		added += dxs[i].add(dx) + p.link(dxs[i])
-	}
-	return added, nil
-}
-
-// link gives a thing its type where the draft has a class named like the fact. When "office" is a class, "office: Graz"
-// says that Graz is an office, so the fact is a relation to it and no longer a text about its subject. It returns how
-// many facts it changed.
-func (p *profiler) link(dx *DocExtraction) int {
-	n := 0
-	for i, f := range dx.Facts {
-		word, name := textutil.NormLabel(f.Predicate), f.target()
-		if (f.HasObject && f.ObjectType != "") || p.t2c[word] == "" || !properName(name) {
-			continue
-		}
-		if dtype, _ := knowledge.Normalize(name, f.Datatype); dtype != "string" {
-			continue
-		}
-		c := *f
-		c.Object, c.HasObject, c.ObjectType, c.Value, c.HasValue, c.Datatype = name, true, word, "", false, ""
-		dx.Facts[i] = &c
-		n++
-	}
-	return n
-}
-
-// properName tells whether a value reads as a name: it starts with a capital letter and says more than a word in
-// capitals, which is a code.
-func properName(v string) bool {
-	r, _ := utf8.DecodeRuneInString(v)
-	return unicode.IsUpper(r) && strings.ToUpper(v) != v
-}
-
-// readKey identifies a fact of a document whichever reading it comes from: two readings may quote it differently.
-type readKey struct{ subject, pred, target, status string }
-
-// readKeyOf is a fact's key.
-func readKeyOf(f *RawFact) readKey {
-	return readKey{textutil.EntityKey(f.Subject), knowledge.PredKey(f.Predicate), textutil.EntityKey(f.target()),
-		f.Status}
-}
-
-// add takes over the facts and mentions of another reading of the same document that this one lacks, and the types it
-// gives to mentions that had none. It returns how many there were.
-func (dx *DocExtraction) add(o *DocExtraction) int {
-	n := 0
-	facts := map[readKey]bool{}
-	for _, f := range dx.Facts {
-		facts[readKeyOf(f)] = true
-	}
-	for _, f := range o.Facts {
-		if !facts[readKeyOf(f)] {
-			facts[readKeyOf(f)] = true
-			dx.Facts = append(dx.Facts, f)
-			n++
-		}
-	}
-	at := map[[2]int]int{}
-	for i, m := range dx.Mentions {
-		at[[2]int{m.Start, m.End}] = i
-	}
-	for _, m := range o.Mentions {
-		i, ok := at[[2]int{m.Start, m.End}]
-		switch {
-		case !ok:
-			dx.Mentions = append(dx.Mentions, m)
-			n++
-		case dx.Mentions[i].TypeLabel == "" && m.TypeLabel != "":
-			dx.Mentions[i].TypeLabel = m.TypeLabel
-			n++
-		}
-	}
-	return n
-}
-
-// Relation profiles. A type word's profile is the set of relations and attributes its instances take part in, and on
-// which side, each weighted by how much more often than chance the two go together (positive pointwise mutual
-// information). The share of one word's profile that another also has (Weeds precision) says how well the first fits
-// under the second. High in both directions means one class, even when the two words never name the same thing.
-
-// profile is the weight of each relation side a type word takes part in.
-type profile map[string]float64
-
-// within is the share of a's profile that b also has, 0 for an empty profile.
-func (a profile) within(b profile) float64 {
-	var both, all float64
-	for _, f := range basic.SortedKeys(a) {
-		all += a[f]
-		if b[f] > 0 {
-			both += a[f]
-		}
-	}
-	if all == 0 {
-		return 0
-	}
-	return both / all
-}
-
-// profiles are the profiles of some type words. A side counts once an instance, and only from two instances on.
-func (p *profiler) profiles(words strset) map[string]profile {
-	uses := map[string]map[string]strset{}
-	see := func(ek, side string) {
-		et := p.entType[ek]
-		if et == nil {
-			return
-		}
-		for _, w := range et.keys {
-			if !words[w] {
-				continue
-			}
-			if uses[w] == nil {
-				uses[w] = map[string]strset{}
-			}
-			if uses[w][side] == nil {
-				uses[w][side] = strset{}
-			}
-			uses[w][side][ek] = true
-		}
-	}
-	for k, o := range p.rels {
-		for q := range o.anyPairs {
-			see(q[0], baseKey(k)+" >")
-			see(q[1], "> "+baseKey(k))
-		}
-	}
-	for k, o := range p.atts {
-		for q := range o.anyPairs {
-			see(q[0], baseKey(k)+" =")
-		}
-	}
-	return weigh(uses)
-}
-
-// weigh turns the uses of each word into its profile.
-func weigh(uses map[string]map[string]strset) map[string]profile {
-	byWord, bySide, all := map[string]float64{}, map[string]float64{}, 0.0
-	for w, sides := range uses {
-		for s, inst := range sides {
-			n := float64(len(inst))
-			byWord[w], bySide[s], all = byWord[w]+n, bySide[s]+n, all+n
-		}
-	}
-	out := map[string]profile{}
-	for w, sides := range uses {
-		out[w] = profile{}
-		for s, inst := range sides {
-			n := float64(len(inst))
-			if v := math.Log(n * all / (byWord[w] * bySide[s])); n >= 2 && v > 0 {
-				out[w][s] = v
-			}
-		}
-	}
-	return out
-}
-
-// likePair is two type words and how alike their profiles are: the smaller of the two shares.
-type likePair struct {
-	a, b string
-	like float64
-}
-
-// profileClasses clusters the candidate type words into classes: by what the sources state, by the instances they
-// share, and by their profiles.
-func (p *profiler) profileClasses(ctx context.Context, o *registry.Ontology) {
-	g := p.groupWords(ctx, o)
-	p.joinProfiles(ctx, g)
-	g.finish(ctx)
-}
-
-// joinProfiles joins the words with like profiles, the most alike first. A group stays together only when each of its
-// words is like each word of the other.
-func (p *profiler) joinProfiles(ctx context.Context, g *wordGroups) {
-	profs := p.profiles(g.cand)
-	like := map[[2]string]float64{}
-	var pairs []likePair
-	words := basic.SortedKeys(profs)
-	for i, a := range words {
-		for _, b := range words[i+1:] {
-			v := 0.0
-			if !p.told(a, b) {
-				if !p.comparable(a, b, profs) {
-					continue
-				}
-				v = min(profs[a].within(profs[b]), profs[b].within(profs[a]))
-			}
-			like[[2]string{a, b}], like[[2]string{b, a}] = v, v
-			if v >= p.pp.AskProfile && !g.hinted[[2]string{a, b}] && p.mayMerge(a, b) {
-				pairs = append(pairs, likePair{a, b, v})
-			}
-		}
-	}
-	sort.SliceStable(pairs, func(i, j int) bool { return pairs[i].like > pairs[j].like })
-	for _, q := range pairs {
-		if !g.same(q.a, q.b) && p.linked(g, q, like) && p.one(ctx, q) {
-			g.union(q.a, q.b, false)
-		}
-	}
-}
-
-// told tells whether two words are known to be two kinds, however alike their profiles are. "auto policy" and "home
-// policy" differ in what sets them apart from other policies. And words that share a good part of their instances were
-// already compared by those, so if they are still apart, one is broader than the other.
-func (p *profiler) told(a, b string) bool {
-	wa, wb := strings.Fields(a), strings.Fields(b)
-	if len(wa) > 0 && len(wb) > 0 && wa[len(wa)-1] == wb[len(wb)-1] {
-		return true
-	}
-	ia, ib := p.types[a].inst, p.types[b].inst
-	return float64(ia.inter(ib)) > p.pp.SharedInstances*float64(min(len(ia), len(ib)))
-}
-
-// comparable tells whether two words have profiles with enough in them to be compared.
-func (p *profiler) comparable(a, b string, profs map[string]profile) bool {
-	return min(len(profs[a]), len(profs[b])) >= p.pp.MinRelations &&
-		min(len(p.types[a].inst), len(p.types[b].inst)) >= p.pp.MinUses
-}
-
-// linked tells whether every word of a's group is like every word of b's.
-func (p *profiler) linked(g *wordGroups, q likePair, like map[[2]string]float64) bool {
-	for _, a := range g.membersOf(q.a) {
-		for _, b := range g.membersOf(q.b) {
-			if v, ok := like[[2]string{a, b}]; (ok && v < p.pp.AskProfile) || !p.mayMerge(a, b) {
-				return false
-			}
-		}
-	}
-	return true
-}
-
-// one asks the backend whether two words are one class. A clear likeness needs no yes, only no clear no.
-func (p *profiler) one(ctx context.Context, q likePair) bool {
-	v, c := p.same(ctx, p.card(q.a), p.card(q.b))
-	if v == "same" && c >= 0.8 {
-		return true
-	}
-	return q.like >= p.pp.SameProfile && v == "different" && c < 0.8
-}
-
-// rootOf is the topmost class over an entity's, "?" when it has none.
-func (d *Discovery) rootOf(ek string) string {
-	c := d.etype(ek)
-	if c == "" {
-		return "?"
-	}
-	if up := d.anc(c); len(up) > 0 {
-		return up[len(up)-1]
-	}
-	return c
-}
-
-// sidesKey names the topmost classes a pair connects.
-func (d *Discovery) sidesKey(p pair) string {
-	return d.rootOf(p[0]) + ">" + d.rootOf(p[1])
-}
-
-// splitSides finds the relations that connect kinds with no common parent, such as "located in" for buildings and for
-// companies. Each such pair of kinds with enough support becomes a relation of its own, and the rest stays together.
-func (p *profiler) splitSides() {
-	split := map[string]strset{}
-	for k, o := range p.rels {
-		n, docs := map[string]int{}, map[string]strset{}
-		for q, ds := range o.pairs {
-			s := p.sidesKey(q)
-			if docs[s] == nil {
-				docs[s] = strset{}
-			}
-			n[s]++
-			docs[s].union(ds)
-		}
-		own := strset{}
-		for s := range n {
-			if !strings.Contains(s, "?") && n[s] >= p.pp.MinPairs && len(docs[s]) >= p.pp.MinDocs {
-				own[s] = true
-			}
-		}
-		if len(own) > 1 {
-			split[k] = own
-		}
-	}
-	p.split = split
-}
-
-// splitKey is the key a pair of a relation is counted under: the relation's own, or one for the kinds the pair connects
-// when the relation was split and they have a part of their own.
-func (d *Discovery) splitKey(key string, p pair) string {
-	own := d.split[key]
-	if own == nil {
-		return key
-	}
-	if s := d.sidesKey(p); own[s] {
-		return key + "#" + s
-	}
-	return key
-}
-
-// bindSplit ties a relation that was split by what it connects to the existing one of that name between the same
-// classes, or to none. The name alone would tie all of them to one property.
-func (d *Discovery) bindSplit(c *prop, o *registry.Ontology) {
-	if c.kind != "object" || d.split[strings.SplitN(c.members[0], "#", 2)[0]] == nil {
-		return
-	}
-	c.bound, c.boundInv = "", false
-	dom, rng := d.cl[c.domain], d.cl[c.rng]
-	if dom == nil || rng == nil || dom.bound == "" || rng.bound == "" {
-		return
-	}
-	for _, p := range o.ActiveProperties("") {
-		if p.Kind != "object" || p.Domain != dom.bound || p.Range != rng.bound {
-			continue
-		}
-		for _, lab := range append([]string{p.Label}, p.Aliases...) {
-			if knowledge.PredKey(lab) == knowledge.PredKey(c.label) {
-				c.bound = p.ID
-				return
-			}
-		}
-	}
 }
 
 // The predicate pass over a long list. A model answers for every row, so an answer grows with the corpus until it no
@@ -1496,9 +1026,6 @@ func (d *Discovery) observeFact(dx *DocExtraction, f *RawFact, typed, subjects s
 	key := d.pkey(f)
 	if key == "" {
 		return
-	}
-	if isRel {
-		key = d.splitKey(key, pair{sk, ok})
 	}
 	asserted := f.Status == "asserted"
 	var o *predObs
@@ -3127,7 +2654,6 @@ func (d *Discovery) properties(ctx context.Context, o *registry.Ontology) {
 		if c.kind == "object" && c.sigO.size() > 0 {
 			c.rng = d.lca(c.sigO)
 		}
-		d.bindSplit(c, o)
 		if d.supported(c) || c.bound != "" {
 			strong = append(strong, c)
 		} else {
@@ -3781,208 +3307,9 @@ func genus(definition string, cands []ConceptCard) int {
 	return best
 }
 
-// The hierarchy of a long list of classes, built in blocks: related names go into one block, each block is arranged by
-// itself, and the trees are then joined two by two, with the way from the top to every class in view. No question holds
-// more than a few blocks, however long the list is.
-
 // treeProposer is a backend that can arrange a bare list of classes under each other.
 type treeProposer interface {
 	ProposeParents(ctx context.Context, types []string, sample int) (map[string][]string, error)
-}
-
-// classTree is some classes and the parents they have so far, without a cycle.
-type classTree struct {
-	names   []string
-	parents map[string][]string
-}
-
-// newTree makes a tree of classes from answered parents, leaving out those that would close a cycle.
-func newTree(names []string, answered map[string][]string) *classTree {
-	t := &classTree{names: names, parents: map[string][]string{}}
-	for _, n := range names {
-		for _, p := range answered[n] {
-			t.put(n, p)
-		}
-	}
-	return t
-}
-
-// put places a class under a parent, unless it is there already or above it.
-func (t *classTree) put(child, parent string) {
-	if child != parent && !slices.Contains(t.parents[child], parent) && !t.under(parent, child, map[string]bool{}) {
-		t.parents[child] = append(t.parents[child], parent)
-	}
-}
-
-// under tells whether a class is another one or somewhere below it.
-func (t *classTree) under(class, top string, seen map[string]bool) bool {
-	if class == top {
-		return true
-	}
-	if seen[class] {
-		return false
-	}
-	seen[class] = true
-	return slices.ContainsFunc(t.parents[class], func(p string) bool { return t.under(p, top, seen) })
-}
-
-// tops are the classes without a parent.
-func (t *classTree) tops() []string {
-	var out []string
-	for _, n := range t.names {
-		if len(t.parents[n]) == 0 {
-			out = append(out, n)
-		}
-	}
-	return out
-}
-
-// path is the way from the top to a class, through the first parent of each.
-func (t *classTree) path(class string) string {
-	out := []string{class}
-	for len(t.parents[class]) > 0 {
-		class = t.parents[class][0]
-		out = append(out, class)
-	}
-	slices.Reverse(out)
-	return strings.Join(out, " > ")
-}
-
-// joined is two trees next to each other.
-func joined(a, b *classTree) *classTree {
-	out := &classTree{names: slices.Concat(a.names, b.names), parents: map[string][]string{}}
-	for _, t := range []*classTree{a, b} {
-		for n, ps := range t.parents {
-			out.parents[n] = slices.Clone(ps)
-		}
-	}
-	return out
-}
-
-// newWord finds where a word written in one piece starts anew, as in LocalBusiness.
-var newWord = regexp.MustCompile(`([\p{Ll}\p{Nd}])(\p{Lu})`)
-
-// blocksOf cuts a list into blocks of at most size names. Names that end alike, such as "gas station" and "bus
-// station", stand next to each other, since the last word mostly says what kind of thing it is.
-func blocksOf(names []string, size int) [][]string {
-	key := func(n string) string {
-		ws := strings.Fields(textutil.NormLabel(apart([]string{n})[0]))
-		slices.Reverse(ws)
-		return strings.Join(ws, " ")
-	}
-	sorted := slices.Clone(names)
-	slices.SortStableFunc(sorted, func(a, b string) int {
-		if c := strings.Compare(key(a), key(b)); c != 0 {
-			return c
-		}
-		return strings.Compare(a, b)
-	})
-	return slices.Collect(slices.Chunk(sorted, size))
-}
-
-// inBlocks arranges a long list of classes block by block and joins the trees.
-func (b *Model) inBlocks(ctx context.Context, types []string, sample int) (map[string][]string, error) {
-	blocks := blocksOf(types, b.cfg.TreeBlock)
-	trees, err := each(b.cfg.Workers, len(blocks), func(i int) (*classTree, error) {
-		got, err := b.arrange(ctx, blocks[i], sample)
-		return newTree(blocks[i], got), err
-	})
-	for err == nil && len(trees) > 1 {
-		trees, err = each(b.cfg.Workers, (len(trees)+1)/2, func(i int) (*classTree, error) {
-			if 2*i+1 == len(trees) {
-				return trees[2*i], nil
-			}
-			return b.graft(ctx, joined(trees[2*i], trees[2*i+1]), sample)
-		})
-	}
-	if err != nil || len(trees) == 0 {
-		return nil, err
-	}
-	return trees[0].parents, nil
-}
-
-// each makes n things at once on a few goroutines and returns them in order, or the first error.
-func each[T any](workers, n int, mk func(i int) (T, error)) ([]T, error) {
-	out, errs := make([]T, n), make([]error, n)
-	parallel(max(1, workers), n, func(i int) { out[i], errs[i] = mk(i) })
-	for _, err := range errs {
-		if err != nil {
-			return nil, err
-		}
-	}
-	return out, nil
-}
-
-// graft has the model place the top classes of two trees that stand next to each other, a block of them at a time.
-func (b *Model) graft(ctx context.Context, t *classTree, sample int) (*classTree, error) {
-	near := NewNearest(ctx, nil, apart(t.names))
-	for some := range slices.Chunk(t.tops(), b.cfg.TreeBlock) {
-		shown := t.inView(ctx, near, some, 3*b.cfg.TreeBlock)
-		lines, ids := make([]string, len(shown)), []string{}
-		for i, n := range shown {
-			lines[i] = fmt.Sprintf("T%d | %s", i, t.path(n))
-			if slices.Contains(some, n) {
-				ids = append(ids, fmt.Sprintf("T%d", i))
-			}
-		}
-		data, err := b.call(ctx, "taxonomy", stepPrompt(ctx, "graft").System, prompts.Fill("extraction/graft_message",
-			"classes", strings.Join(lines, "\n"), "tops", strings.Join(ids, ", ")), sample, parentsSchema())
-		if err != nil {
-			return nil, err
-		}
-		got := parentsIn(data, shown)
-		for _, n := range some {
-			for _, p := range got[n] {
-				t.put(n, p)
-			}
-		}
-	}
-	return t, nil
-}
-
-// apart writes names with a space where a word written in one piece starts anew.
-func apart(names []string) []string {
-	out := make([]string, len(names))
-	for i, n := range names {
-		out[i] = newWord.ReplaceAllString(n, "$1 $2")
-	}
-	return out
-}
-
-// inView are the classes that a question about some of the tops shows: all of a small tree, else these tops, the
-// classes whose names are closest to theirs with what is above them, and the broadest of the others, up to most.
-func (t *classTree) inView(ctx context.Context, near *Nearest, tops []string, most int) []string {
-	if len(t.names) <= most {
-		return t.names
-	}
-	in := strset{}
-	for _, n := range tops {
-		in[n] = true
-	}
-	add := func(n string) {
-		if len(in) < most {
-			in[n] = true
-		}
-	}
-	for _, n := range apart(tops) {
-		order := near.Order(ctx, n)
-		for _, i := range order[:min(4, len(order))] {
-			add(t.names[i])
-			for up := t.parents[t.names[i]]; len(up) > 0; up = t.parents[up[0]] {
-				add(up[0])
-			}
-		}
-	}
-	above := newCounter[string]()
-	for _, n := range t.names {
-		for _, p := range t.parents[n] {
-			above.add(p, 1)
-		}
-	}
-	for _, n := range byCount(above) {
-		add(n)
-	}
-	return slices.DeleteFunc(slices.Clone(t.names), func(n string) bool { return !in[n] })
 }
 
 // proposedTree adds the parents that a backend proposes for all classes at once to the candidates for each. The backend
@@ -4069,7 +3396,8 @@ func NewNearest(ctx context.Context, emb docs.Embedder, texts []string) *Nearest
 	return n
 }
 
-// bagOf counts the words of a text by how they start.
+// bagOf counts the words of a text by how they start. Words such as "of" and "by" count too: a property is often told
+// by them, and without them the suite `picks` finds fewer of the right ones.
 func bagOf(text string) map[string]float64 {
 	out := map[string]float64{}
 	for _, w := range textutil.Words(text) {

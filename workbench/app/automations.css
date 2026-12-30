@@ -1,7 +1,7 @@
 /* Automations. Loaded by js/automations.js. A state is always a word, and its colour only repeats it. */
 .autos ul, .autos ol { list-style: none; margin: 0; padding: 0; }
 .autos .crumbs { margin-bottom: 2px; }
-.autos .mono, .au-file, .au-src { font-family: ui-monospace, monospace; font-size: var(--t-sm); }
+.autos .mono, .au-src { font-family: ui-monospace, monospace; font-size: var(--t-sm); }
 .au-chip { flex: none; display: inline-block; font-size: var(--t-sm); font-weight: 600; padding: 1px .5rem; border-radius: var(--r); background: var(--sunk); color: var(--ink-2); }
 .au-chip.good { background: var(--green-wash); color: var(--green); }
 .au-chip.warn { background: var(--amber-wash); color: var(--amber); }
@@ -29,11 +29,6 @@
 .au-insert .chip { border: 0; padding: 1px .625rem; cursor: pointer; font-size: var(--t-sm); }
 .au-insert .chip:hover { background: var(--blue-wash); color: var(--blue); }
 .autos .au-problems { background: var(--rose-wash); border-radius: var(--r); padding: .625rem .875rem; display: grid; gap: .25rem; font-size: var(--t-sm); }
-.au-file { display: grid; grid-template-columns: auto minmax(0, 1fr); border: 1px solid var(--line); border-radius: var(--r); background: var(--sheet); overflow: hidden; line-height: 1.25rem; }
-.au-file pre { margin: 0; padding: .625rem .5rem; font: inherit; color: var(--ink-3); background: var(--sunk); text-align: right; user-select: none; }
-.au-file pre i { display: block; font-style: normal; }
-.au-file pre i.bad { color: var(--rose); font-weight: 700; }
-.au-file textarea { border: 0; padding: .625rem .75rem; font: inherit; line-height: inherit; background: none; resize: none; white-space: pre; overflow-x: auto; overflow-y: hidden; outline-offset: -2px; }
 
 /* ---- runs ---- */
 .au-runs > li { border-bottom: 1px solid var(--line-2); }

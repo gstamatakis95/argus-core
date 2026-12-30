@@ -262,6 +262,7 @@ function Inspector({ g, id, readonly }) {
   }
   return html`<${Loading} state=${state}>${d => {
     const el = d.element, isClass = d.kind === "class", kind = d.kind, retired = el.status !== "accepted", may = can("steward")
+    const above = isClass && g.classes.find(c => c.fixed && d.ancestors.some(a => a.id === c.id))
     return html`<div>
       ${isClass ? html`<div class="crumbs">${d.ancestors.map(a => html`<a href=${href("ontology", a.id)}>${a.label}</a><i>›</i>`)}<span>class</span></div>`
         : html`<div class="crumbs"><a href=${href("ontology", el.domain)}>${d.domain_label}</a><i>›</i><span>property</span></div>`}
@@ -275,6 +276,9 @@ function Inspector({ g, id, readonly }) {
       ${!retired && html`<section><h3>Also called</h3><${Aliases} list=${el.aliases} may=${may} onAdd=${a => ops([{ op: "add_alias", target: id, alias: a }], `Added “${a}”`)} onRemove=${a => ops([{ op: "remove_alias", target: id, alias: a }], `Removed “${a}”`)}/></section>`}
       ${isClass && !retired && html`<section><dl class="kv"><dt>Kind of</dt><dd><${ClassSelect} classes=${g.classes.filter(c => c.id !== id)} value=${el.parent || ""} any="Nothing (top level)" may=${may}
           onChange=${v => ops([{ op: "set_parent", target: id, parent: v || null }], "Moved")}/></dd>
+        <dt>New ones</dt><dd>${above ? html`<span class="dim">A fixed list, because <a class="link" href=${href("ontology", above.id)}>${above.label}</a> is one</span>`
+          : html`<div class="seg" role="group" aria-label="New ones"><button aria-pressed=${!el.fixed} disabled=${!may} title="What the agents find in the sources is added" onClick=${() => el.fixed && ops([{ op: "set_fixed", target: id, value: false }], "Agents add what they find again. What waited counts now.")}>Agents add them</button>
+          <button aria-pressed=${!!el.fixed} disabled=${!may} title="Agents link to what is here. Any other name waits for a person." onClick=${() => !el.fixed && ops([{ op: "set_fixed", target: id, value: true }], "A fixed list now. A name that is not on it waits for you.")}>Fixed list</button></div>`}</dd>
         ${d.children.length > 0 && html`<dt>Kinds</dt><dd class="row g1">${d.children.map(c => html`<a class="tag class" href=${href("ontology", c.id)}>${c.label}</a>`)}</dd>`}</dl></section>`}
       ${!isClass && !retired && html`<section><dl class="kv">
         <dt>Belongs to</dt><dd><${ClassSelect} classes=${g.classes} value=${el.domain} any=${null} may=${may} onChange=${v => ops([{ op: "set_domain_range", target: id, domain: v }], "Changed what it belongs to")}/></dd>
@@ -327,7 +331,7 @@ export function OntologyView({ id, query, graph }) {
       <label class="row small dim">Version<select class="field" value=${version} onChange=${e => go("ontology", id, e.target.value ? { version: e.target.value } : null)}>
         <option value="">${graph.version} (latest)</option>${(versions.data || []).filter(v => v.version !== graph.version).map(v => html`<option value=${v.version}>${v.version}</option>`)}</select></label>
       <${Menu} button=${(o, t) => html`<button class="btn" aria-expanded=${o} onClick=${t}>Export</button>`}>
-        ${[["owl", "OWL (Turtle)"], ["shacl", "SHACL shapes"], ["linkml", "LinkML"], ["jsonschema", "JSON Schema"], ["json", "JSON"]].map(([f, l]) => html`<button class="plain" onClick=${() => download("/ontology/export", { format: f, version })}>${l}</button>`)}<//>
+        ${[["owl", "OWL (Turtle)"], ["shacl", "SHACL shapes"], ["linkml", "LinkML"], ["jsonschema", "JSON Schema"], ["json", "JSON"], ["instances", "Entities and facts (Turtle)"], ["instances-jsonld", "Entities and facts (JSON-LD)"]].map(([f, l]) => html`<button class="plain" onClick=${() => download("/ontology/export", { format: f, version })}>${l}</button>`)}<//>
       <${GuideButton} parts=${["ontology", "entities"]}/>
       ${!version && can("steward") && html`<button class="btn primary" onClick=${() => setAdding(true)}>Add class</button>`}<//>
     ${version && html`<p class="panel notice">You are looking at version ${version}. Editing is off here. <a class="link" href=${href("ontology", id)}>Go to the latest version</a></p>`}

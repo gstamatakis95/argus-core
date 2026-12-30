@@ -38,9 +38,8 @@ argus version                     # print the version
 <tr><td>Find records by their fields</td><td><code>FindRecords</code>, see <a href="records.html#over-the-api">Documents with many fields</a></td></tr>
 <tr><td>See which documents are alike</td><td><code>GetClusters</code>, see <a href="clusters.html#over-the-api">Clusters</a></td></tr>
 <tr><td>File documents under subjects</td><td><code>CreateTaxonomy</code>, see <a href="taxonomies.html#over-the-api">Taxonomies</a></td></tr>
-<tr><td>Export the ontology or the facts</td><td><code>GET /ontology/export?format=owl</code> (also <code>shacl</code>, <code>linkml</code>, <code>jsonschema</code>, <code>json</code>, <code>sssom</code>, <code>jsonld-context</code>, <code>instances</code>)</td></tr>
+<tr><td>Export the ontology or the facts</td><td><code>GET /ontology/export?format=owl</code> (also <code>shacl</code>, <code>linkml</code>, <code>jsonschema</code>, <code>json</code>, <code>instances</code>)</td></tr>
 <tr><td>Check validity</td><td><code>OntologyService/CheckOntology</code></td></tr>
-<tr><td>Match the ontology to schema.org and FIBO</td><td><code>Refresh</code> of <code>argus.align.v1.AlignService</code>, then review at <code>#/standards</code></td></tr>
 <tr><td>Query with SPARQL</td><td><code>HistoryService/RunSparql</code> with <code>{"query": "SELECT ..."}</code></td></tr>
 <tr><td>Load a <a href="samples.html">sample</a> to look around in</td><td><code>NamespacesService/LoadSample</code> with <code>{"id": "artemis"}</code>, then follow <code>ListSamples</code></td></tr>
 <tr><td>Clone the namespace you are in, now or as it was known at earlier moments</td><td><code>Clone</code> of <code>argus.namespaces.v1.NamespacesService</code> with <code>{"targets": [{"name": "today"}, {"name": "november", "as_of": "2026-11-30T00:00:00Z"}]}</code>, then follow <code>List</code></td></tr>
@@ -49,7 +48,7 @@ argus version                     # print the version
 <p>A call has one address, whichever way you make it: gRPC, gRPC-Web, or a POST with JSON. With <code>curl</code> it takes the package in front of the service, as <code>proto/</code> names it:</p>
 <pre><code class="language-bash">curl -u admin:admin localhost:8080/argus.knowledge.v1.KnowledgeService/ListFacts \
   -H 'content-type: application/json' -H 'argus-namespace: default' -d '{"q": "Acme", "limit": 5}'</code></pre>
-<p>The header <code>Argus-Namespace</code> names the namespace a request works in, and <code>X-Argus-Namespace</code> means the same. <code>X-Valid-At</code> and <code>X-Tx-At</code> ask for another point in time. Only files, signing in, <code>/health</code>, the guides and <code>/mcp</code> are plain HTTP: <code>contracts/ui-api.openapi.json</code> lists the routes for files.</p>
+<p>The header <code>Argus-Namespace</code> names the namespace a request works in, and <code>X-Argus-Namespace</code> means the same. <code>X-Valid-At</code> and <code>X-Tx-At</code> ask for another point in time. Only files, signing in, <code>/health</code>, the guides and <code>/mcp</code> are plain HTTP.</p>
 <table>
 <thead><tr><th>Service</th><th>Package</th><th>What it is about</th></tr></thead>
 <tbody>

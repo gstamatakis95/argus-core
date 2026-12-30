@@ -1,4 +1,4 @@
-// Browser test for the automations: a rule is written in the form and as its file, tried on past changes, published,
+// Browser test for the automations: a rule is written in the form, tried on past changes, published,
 // started by a person's correction, paused, brought back from an older version and deleted. A web hook is connected and
 // called.
 //
@@ -110,25 +110,13 @@ async function main() {
   await step.locator('[name="data"]').fill("Plan: ")
   await step.locator(".chip", { hasText: "new value" }).click()
   await clean()
-  check("values are put into a text", await step.locator('[name="data"]').inputValue() === "Plan: {.after.value.name}", await step.locator('[name="data"]').inputValue())
+  check("values are put into a text", await step.locator('[name="data"]').inputValue() === "Plan: {after.value}", await step.locator('[name="data"]').inputValue())
   await snap("form")
-  await button("File").click()
-  const file = await page.inputValue('[name="source"]')
-  check("the form writes an Open Workflow file", file.includes("type: argus.fact.corrected") && file.includes("call: webhook:1.0.0@default") && file.includes('${ "Plan: \\(.after.value.name)" }'), file)
-
-  // ---- the file ----
-  await page.fill('[name="source"]', file.replace("subscribesTo", "subscribesToo"))
-  await page.waitForSelector(".au-problems")
-  check("a mistake is named with its line", /Line 13.*subscribesTo/.test(await text(page.locator(".au-problems"))), await text(page.locator(".au-problems")))
-  await snap("file")
-  await page.fill('[name="source"]', file.replace("document:", "# the pager\ndocument:"))
+  await page.locator(".au-kinds label", { hasText: "A person corrects" }).click()
+  await page.waitForFunction(() => /to fix/.test(document.querySelector('.au-edit [role="status"]')?.textContent || ""))
+  check("a rule that nothing starts is refused", /to fix/.test(await text(page.locator('.au-edit [role="status"]'))) && await button("Try on past changes").isDisabled())
+  await page.locator(".au-kinds label", { hasText: "A person corrects" }).click()
   await clean()
-  check("a comment keeps the rule in the file", await button("Form").isDisabled())
-  await page.fill('[name="source"]', file)
-  await clean()
-  await button("Form").click()
-  await page.waitForSelector(".au-form")
-  check("the form reads the file back", await page.inputValue('[name="property"]') === "subscribesTo" && await step.locator('[name="data"]').inputValue() === "Plan: {.after.value.name}")
 
   // ---- the trial ----
   await page.locator(".au-kinds label", { hasText: "A fact is new" }).click()
@@ -214,12 +202,12 @@ async function main() {
   // ---- two people at once ----
   await page.fill('[name="title"]', "Mine")
   await clean()
-  const theirs = file.replace("Tell the pager about a new plan", "Theirs")
-  await rule("SaveRule", { id, source: theirs }, "Mia")
+  const kept = await rule("GetRule", { id })
+  await rule("SaveRule", { id, form: { ...(kept.draft || kept.form), title: "Theirs" } }, "Mia")
   await settle()
   await button("Save").click()
   await settle()
-  check("nobody saves over somebody else", (await rule("GetRule", { id })).draft === theirs && /Mia changed this rule/.test(await text(page.locator(".toasts"))), await text(page.locator(".toasts")))
+  check("nobody saves over somebody else", (await rule("GetRule", { id })).draft.title === "Theirs" && /Mia changed this rule/.test(await text(page.locator(".toasts"))), await text(page.locator(".toasts")))
 
   await button("Pause").click()
   await page.waitForSelector(".page-head .au-chip.warn")

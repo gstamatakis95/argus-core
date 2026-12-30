@@ -66,6 +66,7 @@ type Asker struct {
 	Loop  agentloop.Runner // runs Reflect, nil when no model can be asked
 	Infer Inferrer         // nil when nothing is worked out by logic
 	Docs  Documents        // the live documents, nil when there are none
+	Reads Reads            // how far the reading of the sources got, nil when that is not known
 }
 
 // Request is one question and the point it is asked at.
@@ -153,7 +154,7 @@ func (a *Asker) Ask(ctx context.Context, req Request) (*Answer, error) {
 		outcome = out.Status
 	}
 	telemetry.Count("argus.ask.questions", 1, map[string]string{"outcome": outcome})
-	telemetry.Timed("argus.ask.latency", t0, map[string]string{"outcome": outcome})
+	telemetry.Timed(ctx, "argus.ask.latency", t0, map[string]string{"outcome": outcome})
 	return out, err
 }
 
@@ -169,7 +170,71 @@ func (a *Asker) ask(ctx context.Context, req Request) (*Answer, error) {
 	if req.Watch.Plan != nil {
 		req.Watch.Plan(r.interp)
 	}
-	return r.answer()
+	out, err := r.answer()
+	if err == nil && r.lacks(out) {
+		out.Notes = append(r.unreadNotes(), out.Notes...)
+	}
+	return out, err
+}
+
+// lacks tells whether an answer leaves the question open for want of facts. One about past knowledge or without facts
+// is left alone, because what is unread today says nothing about it.
+func (r *run) lacks(out *Answer) bool {
+	return r.a.Reads != nil && r.tx == "" && yes(r.req.Facts, true) &&
+		(out.Status == statusNone || out.Status == statusPartial)
+}
+
+// unreadNotes say which sources no fact could come from yet, so that "nothing on record" is not taken for "it is not
+// so". An answer does not fail over them.
+func (r *run) unreadNotes() []string {
+	n, err := r.a.Reads.Unread(r.ctx)
+	if err != nil {
+		slog.WarnContext(r.ctx, "how far the reading of the documents got is not known", "error", err)
+		return nil
+	}
+	var out []string
+	for _, x := range []struct {
+		n    int
+		few  bool
+		tail string
+	}{{n.Waiting, false, "still waiting to be read, so what is in there is not in this answer yet."},
+		{n.Never, n.More, "in the sources but never read into facts, because nobody asked for it."},
+		{n.Failed, false, "not read into facts, because reading failed. The Sources screen says why."}} {
+		if x.n > 0 {
+			out = append(out, counted(x.n, x.few, "document")+" "+x.tail)
+		}
+	}
+	if n.Lost > 0 {
+		out = append(out, counted(n.Lost, false, "uploaded file")+" not in the sources at all, because the upload "+
+			"failed. The Sources screen says why.")
+	}
+	return out
+}
+
+// counted is a number of things with its verb, such as "2 documents are".
+func counted(n int, atLeast bool, thing string) string {
+	text := fmt.Sprintf("%d %ss are", n, thing)
+	if n == 1 {
+		text = "1 " + thing + " is"
+	}
+	if atLeast {
+		return "At least " + text
+	}
+	return text
+}
+
+// Reads tells how far the reading of the sources of the context's scope got.
+type Reads interface {
+	Unread(ctx context.Context) (Unread, error)
+}
+
+// Unread counts the sources that no fact could come from yet.
+type Unread struct {
+	Waiting int  // documents to be read, and files on their way in
+	Never   int  // documents that are only read when somebody asks
+	More    bool // there may be more than Never says
+	Failed  int  // documents that could not be read
+	Lost    int  // files whose last upload failed
 }
 
 // start checks a question and reads what it is about and at which time.
@@ -1363,9 +1428,10 @@ type namedFact struct {
 	State           string     `json:"state"`
 }
 
-// String is the fact on one line.
+// String is the fact on one line, with how it was put when that is not as a fact.
 func (f namedFact) String() string {
-	return fmt.Sprintf("%s · %s · %s", basic.Show(basic.OrNil(string(f.Subject))), f.Property, basic.Show(f.Value))
+	return fmt.Sprintf("%s · %s · %s%s", basic.Show(basic.OrNil(string(f.Subject))), f.Property, basic.Show(f.Value),
+		knowledge.StanceNote(f.AssertionStatus))
 }
 
 // fact names the ends, property and value of a version's data.
@@ -3134,13 +3200,14 @@ func axesOf(ctx context.Context, st *store.Store) (*Axes, error) {
 // server.
 
 // Handler serves AskService over the search domain. Gen, when set, is the model writer, Loop runs Reflect, Infer
-// adds what follows by logic and Docs are the live documents.
+// adds what follows by logic, Docs are the live documents and Reads tells what was not read yet.
 type Handler struct {
 	S     *search.Service
 	Gen   llmgateway.Generator
 	Loop  agentloop.Runner
 	Infer Inferrer
 	Docs  Documents
+	Reads Reads
 	Extra []tool.Set
 }
 
@@ -3162,7 +3229,7 @@ func (h *Handler) bind(ctx context.Context, sc *commonv1.Scope) (context.Context
 	if err != nil {
 		return ctx, nil, err
 	}
-	return ctx, &Asker{B: b, Gen: h.Gen, Loop: h.Loop, Infer: h.Infer, Docs: h.Docs}, nil
+	return ctx, &Asker{B: b, Gen: h.Gen, Loop: h.Loop, Infer: h.Infer, Docs: h.Docs, Reads: h.Reads}, nil
 }
 
 // requestOf reads an AskRequest, at the point in time that the call views.
@@ -5852,8 +5919,7 @@ func unreadTimes(question string, read []timeRef) []string {
 }
 
 // The agent tools outside agents call over MCP: read tools only, each answering at the (valid_at, tx_at) point it is
-// called with. The names, descriptions and input schemas are a contract with the agents that call them
-// (contracts/agent-tools.json).
+// called with. The names, descriptions and input schemas are a contract with the agents that call them.
 
 //go:embed tools.json
 var toolsJSON []byte
@@ -5958,6 +6024,7 @@ func (a *Asker) askGraph(ctx context.Context, in args, models *commonv1.Models) 
 		}
 		if f := c.CitedFact; f != nil {
 			x.ValidFrom, x.ValidTo, x.Review, x.Confidence = f.ValidFrom, f.ValidTo, f.Review, f.Confidence
+			x.Stance = f.Stance
 		}
 		out.Citations = append(out.Citations, x)
 	}
@@ -5989,6 +6056,7 @@ type toolCitation struct {
 	Kind       string      `json:"kind,omitempty"` // what it is when it is no fact of a source
 	Fact       string      `json:"fact"`
 	ID         string      `json:"id"`
+	Stance     string      `json:"assertion_status,omitempty"`
 	ValidFrom  basic.Text  `json:"valid_from"`
 	ValidTo    basic.Text  `json:"valid_to"`
 	Review     string      `json:"review,omitempty"`
@@ -6067,7 +6135,8 @@ func (a *Asker) factsAsOf(ctx context.Context, in args, _ *commonv1.Models) (any
 		}
 		out = append(out, map[string]any{"id": f.ID, "subject": basic.Text(f.SubjectName()),
 			"property": f.Property.Label,
-			"object":   f.Says(), "confidence": f.Confidence, "review": f.Review, "valid_from": f.ValidFrom,
+			"object":   f.Says(), "assertion_status": f.AssertionStatus, "confidence": f.Confidence,
+			"review": f.Review, "valid_from": f.ValidFrom,
 			"valid_to": f.ValidTo})
 	}
 	if sid != "" {
@@ -6289,7 +6358,7 @@ func (a *Asker) diffPoints(ctx context.Context, in args, _ *commonv1.Models) (an
 }
 
 // neighbours are the entities linked to one and the facts that link them, folded into one edge per (subject,
-// property, object).
+// property, object and how the sources put it).
 func (a *Asker) neighbours(ctx context.Context, in args, _ *commonv1.Models) (any, error) {
 	ctx, lab, err := a.labelsNow(ctx)
 	if err != nil {
@@ -6307,10 +6376,10 @@ func (a *Asker) neighbours(ctx context.Context, in args, _ *commonv1.Models) (an
 	for _, n := range nodes {
 		shown[store.Str(n, "id")] = true
 	}
-	count := map[[3]string]int{}
-	var keys [][3]string
+	count := map[[4]string]int{}
+	var keys [][4]string
 	for _, e := range edges {
-		k := [3]string{e.From, e.PropertyID, e.To}
+		k := [4]string{e.From, e.PropertyID, e.To, e.Status}
 		if count[k] == 0 {
 			keys = append(keys, k)
 		}
@@ -6320,8 +6389,8 @@ func (a *Asker) neighbours(ctx context.Context, in args, _ *commonv1.Models) (an
 	outE := []any{}
 	for _, k := range keys {
 		outE = append(outE, map[string]any{"subject": basic.NilIfBlank(lab.ent(k[0])), "property": lab.prop(k[1]),
-			"object": basic.NilIfBlank(lab.ent(k[2])),
-			"facts":  count[k]})
+			"object":           basic.NilIfBlank(lab.ent(k[2])),
+			"assertion_status": k[3], "facts": count[k]})
 	}
 	outN := []any{}
 	for _, n := range nodes {

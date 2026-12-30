@@ -66,7 +66,6 @@ The first column is what the others are compared with, and only scores that diff
 | `records` | Are JSON records sorted into the right kinds by their fields, and does argus propose the right fields for the graph, and does it find those that hold the id of another record? | Yes |
 | `references` | Do numbers and codes such as `#incident-123` become one thing each, of the right class, and never a class? | Yes |
 | `search` | Is what answers a question at the top, and does the reranker help? The questions use the words of the ontology, so people who word things differently will see lower scores | Yes |
-| `alignment` | Is the ontology matched to the right schema.org and FIBO terms? | Yes |
 | `agents` | Does an agent get everyday jobs done over MCP, with sources, in few calls and tokens? | Yes, with a script in place of a model |
 | `temporal` | Does the graph answer what was true when, and what was believed when? | No |
 | `review` | How fast does the review queue find the wrong facts? | No |

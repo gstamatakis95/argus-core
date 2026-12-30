@@ -7,7 +7,6 @@ import (
 	"context"
 	"fmt"
 	"regexp"
-	"strings"
 )
 
 const (
@@ -52,12 +51,6 @@ func New(tenant, namespace string) (Scope, error) {
 		return Scope{}, err
 	}
 	return Scope{Tenant: tenant, Namespace: namespace}, nil
-}
-
-// parse reads "tenant/namespace", "tenant" (default namespace) or "" (the default scope).
-func parse(key string) (Scope, error) {
-	t, ns, _ := strings.Cut(key, "/")
-	return New(t, ns)
 }
 
 // Key names the scope as tenant/namespace.

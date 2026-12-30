@@ -1,6 +1,5 @@
 // Parsetest makes small files by hand for tests, so the tests need no office suite: PDFs with one text
-// object per line, Office files, and a call transcript. They are the files tests/test_uploads.py
-// makes, byte for byte where the format allows.
+// object per line, Office files, and a call transcript.
 
 package ingest
 

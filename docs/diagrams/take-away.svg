@@ -55,8 +55,8 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 <path class="flow" d="M560 217L623 217"/>
 <path class="head" d="M0 0L-10 -5.5L-10 5.5Z" transform="translate(630 217) rotate(0)"/>
 <rect class="box plain" x="270" y="262" width="290" height="58" rx="8"/>
-<text class="strong" x="284" y="284.5">OWL, LinkML, SSSOM</text>
-<text class="body" x="284" y="306.5">with its matches to standards</text>
+<text class="strong" x="284" y="284.5">OWL, LinkML</text>
+<text class="body" x="284" y="306.5">with its review status</text>
 <rect class="box people" x="630" y="262" width="300" height="58" rx="8"/>
 <text class="strong" x="644" y="296">Share the ontology</text>
 <path class="flow" d="M200 291L263 291"/>

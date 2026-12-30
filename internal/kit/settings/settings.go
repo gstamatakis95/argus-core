@@ -280,19 +280,49 @@ func validateGuidance(g *settingsv1.Guidance) []error {
 // ErrLLMOff is returned for a model call the effective settings turn off. Callers fall back to rules.
 var ErrLLMOff = errors.New("model calls are off for this namespace or request")
 
-// serves is the installed answer to whether a model is set up for a step.
-var serves atomic.Pointer[func(ctx context.Context, step string) bool]
+// installed is what InstallLLM was given.
+type installed struct{ llmgateway.Chooser }
+
+// chooser is the installed answer to which models are set up.
+var chooser atomic.Pointer[installed]
 
 // served tells whether a model is set up for a step. Without InstallLLM nothing is known against it.
 func served(ctx context.Context, step string) bool {
-	fn := serves.Load()
-	return fn == nil || *fn == nil || (*fn)(ctx, step)
+	c := chooser.Load()
+	return c == nil || c.Chooser == nil || c.Serves(ctx, step)
 }
 
-// InstallLLM makes ports/llmgateway read each step's model choice from the effective settings, and LLMOn ask can
-// whether a model is set up for a step (nil: always).
-func InstallLLM(can func(ctx context.Context, step string) bool) {
-	serves.Store(&can)
+// Choices are the models that a request may name for a step in the context's scope, the standard one first. There are
+// none when no model may take the step. What the request itself overrides does not count.
+func Choices(ctx context.Context, step string) []*gatewayv1.ModelChoice {
+	c := chooser.Load()
+	if c == nil || c.Chooser == nil || !LLMOn(ctx, step) {
+		return nil
+	}
+	return c.Choices(withoutOverrides(ctx), step)
+}
+
+// OnOffer tells whether everything that models names is there to choose from in the context's scope, so that whoever
+// may ask may also choose it. Only the provider and the model count. A model for every step has to be on offer for the
+// steps that nothing else is said about.
+func OnOffer(ctx context.Context, models *commonv1.Models) bool {
+	c := chooser.Load()
+	ok := func(step string, spec *commonv1.ModelSpec) bool {
+		return spec.GetProvider() == "" && spec.GetModel() == "" ||
+			c != nil && c.Chooser != nil && c.Offers(withoutOverrides(ctx), step, spec)
+	}
+	for step, spec := range models.GetSteps() {
+		if !ok(step, spec) {
+			return false
+		}
+	}
+	return ok("default", models.GetAll())
+}
+
+// InstallLLM makes ports/llmgateway read each step's model choice from the effective settings, and everything here ask
+// from which models are set up for a step (nil: nothing is known, and LLMOn takes it that they are).
+func InstallLLM(from llmgateway.Chooser) {
+	chooser.Store(&installed{from})
 	llmgateway.SetScopeModels(func(ctx context.Context, _ scope.Scope, step string) *commonv1.ModelSpec {
 		m := Effective(ctx).GetLlm().GetModels()
 		if m == nil {
@@ -304,7 +334,7 @@ func InstallLLM(can func(ctx context.Context, step string) bool) {
 		}
 		Merge(out, m.GetSteps()[step], "", nil)
 		return out
-	})
+	}, func(ctx context.Context) []*commonv1.ModelSpec { return Effective(ctx).GetLlm().GetChoices() })
 }
 
 // Guard is the hook that refuses model calls the settings turn off.
@@ -346,7 +376,7 @@ const (
 	LayerRequest    = "request"
 )
 
-// Defaults are the built-in settings: the ones the Python service shipped with.
+// Defaults are the built-in settings.
 func Defaults() *settingsv1.Settings {
 	return &settingsv1.Settings{
 		Llm: &settingsv1.LLM{Off: proto.Bool(false)},
@@ -362,7 +392,6 @@ func Defaults() *settingsv1.Settings {
 			Passages: proto.Int32(10)},
 		Review:  &settingsv1.Review{Mode: proto.String("incremental"), CommitThreshold: proto.Float64(0.75)},
 		Uploads: &settingsv1.Uploads{MaxMb: proto.Int32(50)},
-		Align:   &settingsv1.Align{Embedder: proto.String("none")},
 	}
 }
 
@@ -421,6 +450,23 @@ func WithOverrides(ctx context.Context, o *settingsv1.Settings) context.Context 
 	return context.WithValue(ctx, overridesKey{}, merged)
 }
 
+// Picked are the models that a request chose, nil when it chose none. WithPicked has work that outlives the request go
+// on with them.
+func Picked(ctx context.Context) *commonv1.Models { return OverridesOf(ctx).GetLlm().GetModels() }
+
+// WithPicked returns a context whose work runs with the models that somebody chose for it.
+func WithPicked(ctx context.Context, models *commonv1.Models) context.Context {
+	if models == nil {
+		return ctx
+	}
+	return WithOverrides(ctx, &settingsv1.Settings{Llm: &settingsv1.LLM{Models: models}})
+}
+
+// withoutOverrides returns a context in which the settings are as they are without what the request overrides.
+func withoutOverrides(ctx context.Context) context.Context {
+	return context.WithValue(ctx, overridesKey{}, (*settingsv1.Settings)(nil))
+}
+
 // draftKey is the context key of a change to the namespace's settings that is not saved.
 type draftKey struct{}
 
@@ -444,10 +490,10 @@ func drafted(ctx context.Context, namespace *settingsv1.Settings) *settingsv1.Se
 	return out
 }
 
-// Harmless tells whether a request's overrides only choose how a search runs, how an answer reads, how large a file
-// may be, or to do without models. Whoever may make the request may choose these. A field added to the settings is not
-// harmless until it is listed here.
-func Harmless(o *settingsv1.Settings) bool {
+// Harmless tells whether a request's overrides only choose how a search runs, how an answer reads, how large a file may
+// be, to do without models, or one of the models on offer. Whoever may make the request may choose these. A field added
+// to the settings is not harmless until it is listed here.
+func Harmless(ctx context.Context, o *settingsv1.Settings) bool {
 	rest := proto.Clone(o).(*settingsv1.Settings)
 	rest.Search, rest.Uploads = nil, nil
 	if g := rest.GetGuidance(); g != nil {
@@ -464,6 +510,9 @@ func Harmless(o *settingsv1.Settings) bool {
 		if l.GetOff() {
 			l.Off = nil
 		}
+		if picksOnly(l.GetModels()) && OnOffer(ctx, l.GetModels()) {
+			l.Models = nil
+		}
 	}
 	for _, part := range []proto.Message{rest.GetAsk(), rest.GetLlm()} {
 		if part.ProtoReflect().IsValid() && proto.Size(part) > 0 {
@@ -472,6 +521,17 @@ func Harmless(o *settingsv1.Settings) bool {
 	}
 	rest.Ask, rest.Llm = nil, nil
 	return proto.Size(rest) == 0
+}
+
+// picksOnly tells whether models name a provider and a model at most, and nothing about how it runs.
+func picksOnly(models *commonv1.Models) bool {
+	for _, spec := range append(slices.Collect(maps.Values(models.GetSteps())), models.GetAll()) {
+		rest := &commonv1.ModelSpec{Provider: spec.GetProvider(), Model: spec.GetModel()}
+		if spec != nil && !proto.Equal(rest, spec) {
+			return false
+		}
+	}
+	return true
 }
 
 // OverridesOf returns the request's overrides, or nil.
@@ -689,6 +749,11 @@ func validateLLM(l *settingsv1.LLM) []error {
 	for s := range l.GetModels().GetSteps() {
 		if !slices.Contains(known, s) {
 			errs = append(errs, fmt.Errorf("llm.models: unknown step %q", s))
+		}
+	}
+	for i, c := range l.GetChoices() {
+		if c.GetModel() == "" {
+			errs = append(errs, fmt.Errorf("llm.choices: number %d names no model", i+1))
 		}
 	}
 	if b := l.GetBudgetUsd(); b < 0 || math.IsNaN(b) {

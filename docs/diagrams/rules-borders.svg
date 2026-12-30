@@ -29,7 +29,7 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 <text class="strong" x="346" y="55">The rules service</text>
 <rect class="box agent" x="350" y="74" width="260" height="76" rx="8"/>
 <text class="strong" x="364" y="105.5">Rules</text>
-<text class="body" x="364" y="127.5">text, versions, who changed what</text>
+<text class="body" x="364" y="127.5">versions, who changed what</text>
 <rect class="box agent" x="350" y="162" width="260" height="76" rx="8"/>
 <text class="strong" x="364" y="193.5">Runs</text>
 <text class="body" x="364" y="215.5">steps, waits, questions for you</text>

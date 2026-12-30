@@ -67,7 +67,7 @@ function ChangeSet({ id, graph }) {
     const open = can("steward") && ["applied", "partially_reviewed", "proposed", "partially_decided"].includes(cs.status)
     const todo = cs.ops.filter(o => o.status === "applied" || o.status === "proposed")
     return html`<div>
-      <div class="row mb2"><div class="grow"><h2>${cs.rationale || cs.kind}${cs.method ? ` with ${cs.method}` : ""}</h2>
+      <div class="row mb2"><div class="grow"><h2>${cs.rationale || cs.kind}</h2>
         <span class="dim small">${SET_STATUS[cs.status] || cs.status}, by ${named(cs.author)} ${when(cs.created_at)}${cs.version_after ? `, made version ${cs.version_after}` : ""}</span></div>
         ${open && todo.length > 0 && html`<button class="btn primary" onClick=${() => post({ accept_rest: true }, `Accepted the remaining ${plural(todo.length, "change")}`)}>Accept the remaining ${todo.length}</button>`}</div>
       <div class="panel"><table class="list"><thead><tr><th>Change</th><th style="width:38%">Seen in</th><th>Confidence</th><th>Decision</th></tr></thead><tbody>
@@ -116,6 +116,11 @@ function Score({ it }) {
     <b class="num">${it.score}</b><i><u style="width:${45 * p.uncertainty}%" class="s-u"></u><u style="width:${25 * p.impact}%" class="s-i"></u><u style="width:${30 * p.risk}%" class="s-r"></u></i></div>`
 }
 
+// A name that is not on the fixed list of its class: another name for something there, or a new one.
+const OffList = ({ e, near = e.nearest || [] }) => html`<p class="help">The class ${e.list} is a fixed list, so nothing about ${e.name} counts until you decide. Accept puts it on the list.</p>
+  ${can("curate") && near.length > 0 && html`<div class="row mt1">${near.map(n => html`<button class="btn sm" key=${n.id} title=${`Merge the two. The sources may go on writing ${e.name}.`}
+    onClick=${() => once(e, "answered") && act(() => knowledgeCall("MergeEntities", { target: n.id, sources: [e.id] }), `“${e.name}” is another name for “${n.name}”`)}>Another name for ${n.name}</button>`)}</div>`}`
+
 function NextItem({ it, graph, me, on, pick, rowRef }) {
   const take = () => act(() => teamCall("Assign", { items: [{ kind: it.kind, id: it.id }], assignee: me }), "It is yours")
   const thing = it.entity || it.element
@@ -126,7 +131,8 @@ function NextItem({ it, graph, me, on, pick, rowRef }) {
         ${me && can("curate") && it.assignee !== me && html`<button class="btn sm quiet" onClick=${take}>Take it</button>`}</div>
       ${it.fact && html`<${FactBody} f=${it.fact} properties=${graph.properties}/>`}
       ${it.entity && html`<div><a class="name" href=${href("entities", it.entity.id)}>${it.entity.name}</a> <a class="tag class" href=${href("ontology", it.entity.class_id)}>${it.entity.class}</a>
-        <span class="dim small"> ${plural(it.entity.facts, "fact")}${it.entity.aliases.length ? `, also called ${it.entity.aliases.slice(0, 3).join(", ")}` : ""}</span></div>`}
+        <span class="dim small"> ${plural(it.entity.facts, "fact")}${it.entity.aliases.length ? `, also called ${it.entity.aliases.slice(0, 3).join(", ")}` : ""}</span></div>
+        ${it.entity.list && html`<${OffList} e=${it.entity}/>`}`}
       ${it.element && html`<div><a class="name" href=${href("ontology", it.element.id)}>${it.element.label}</a> <span class="dim small">${it.element.hint}</span>
         <div class="def">${it.element.definition || html`<span class="faint">No definition yet.</span>`}</div></div>`}
       <div class="row decide-row">${mayReview(it.kind) && html`<button class=${CLS(on)} onClick=${() => verdict(it, "ACCEPTED")}>Accept</button>

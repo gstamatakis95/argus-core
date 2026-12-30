@@ -6,6 +6,7 @@ package core
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"embed"
 	"encoding/json"
@@ -49,7 +50,6 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/extraction"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/review"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/namespaces"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/ontology/align"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/ontology/reasoner"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/ontology/registry"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/people"
@@ -59,13 +59,14 @@ import (
 //go:embed data
 var files embed.FS
 
-// SampleClass is one class of a sample's ontology.
+// SampleClass is one class of a sample's ontology. Fixed are the names on its list, when agents may not add to it.
 type SampleClass struct {
 	ID         string   `yaml:"id"`
 	Label      string   `yaml:"label"`
 	Parent     string   `yaml:"parent"`
 	Definition string   `yaml:"definition"`
 	Aliases    []string `yaml:"aliases"`
+	Fixed      []string `yaml:"fixed"`
 }
 
 // SampleProperty is one relation or attribute of a sample's ontology. A relation has a range, an attribute a datatype.
@@ -249,7 +250,6 @@ type SampleLoader struct {
 	Knowledge  *knowledge.Knowledge
 	Extraction *extraction.Service
 	Alerts     *alerts.Alerts
-	Aligner    *align.Aligner
 	Docs       docs.Reader
 	Review     *review.Review
 	Access     *people.Service
@@ -367,6 +367,9 @@ func (r *replay) ontology(ctx context.Context) error {
 			op["parent"] = c.Parent
 		}
 		ops = append(ops, op)
+		if len(c.Fixed) > 0 {
+			ops = append(ops, registry.Op{"op": "set_fixed", "target": c.ID, "value": true})
+		}
 	}
 	for _, p := range r.s.Ontology.Relations {
 		ops = append(ops, property(p, "object", p.Range, p.Cardinality))
@@ -386,7 +389,20 @@ func (r *replay) ontology(ctx context.Context) error {
 	if err == nil && len(failed) > 0 {
 		err = fmt.Errorf("the ontology did not apply: %v", failed)
 	}
-	return err
+	return cmp.Or(err, r.lists(ctx))
+}
+
+// lists fills the fixed lists, before any document is read.
+func (r *replay) lists(ctx context.Context) error {
+	for _, c := range r.s.Ontology.Classes {
+		for _, name := range c.Fixed {
+			if _, err := r.k.AddEntity(ctx, knowledge.NewEntity{ClassID: c.ID, Name: name, Origin: "human",
+				Author: SampleAuthor}); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // property is the op that adds a property.
@@ -499,7 +515,7 @@ func (r *replay) setUp(ctx context.Context) error {
 		what string
 		do   func(ctx context.Context) error
 	}{{"files", r.drop}, {"team", r.team}, {"agents", r.agents}, {"statements", r.assert}, {"taxonomy", r.file},
-		{"cluster", r.pin}, {"standards", r.match}, {"automations", r.automate}, {"pages", r.describe},
+		{"cluster", r.pin}, {"automations", r.automate}, {"pages", r.describe},
 		{"tests", r.test}} {
 		if err := step.do(ctx); err != nil {
 			return fmt.Errorf("%s: %w", step.what, err)
@@ -631,24 +647,6 @@ func (r *replay) assert(ctx context.Context) error {
 	return err
 }
 
-// match looks for the terms of the standards, and accepts some of them.
-func (r *replay) match(ctx context.Context) error {
-	a, err := r.Aligner.For(ctx, r.sc)
-	if err != nil {
-		return err
-	}
-	if _, err := a.Refresh(ctx, SampleAuthor); err != nil {
-		return err
-	}
-	for _, x := range r.s.Standards {
-		if _, err := a.Decide(ctx, align.Decision{ElementID: x.Element, Vocab: x.Vocab, Action: "accept", Term: x.Term,
-			Relation: "closeMatch", By: x.By}); err != nil {
-			return fmt.Errorf("%s: %w", x.Element, err)
-		}
-	}
-	return nil
-}
-
 // file makes the taxonomy and files the documents under it.
 func (r *replay) file(ctx context.Context) error {
 	t := r.s.Taxonomy
@@ -707,11 +705,7 @@ func (r *replay) automate(ctx context.Context) error {
 	}
 	for _, a := range r.s.Automations {
 		f := a.Rule.New()
-		src, err := flow.WriteForm(*f)
-		if err != nil {
-			return err
-		}
-		if _, err := x.Save(ctx, SampleAuthor, "", src, time.Time{}); err != nil {
+		if _, err := x.Save(ctx, SampleAuthor, "", *f, time.Time{}); err != nil {
 			return err
 		}
 		if !a.Live {
@@ -1006,7 +1000,6 @@ type Works struct {
 	Pinned      Pinned                          `yaml:"pinned"`
 	Automations []Automation                    `yaml:"automations"`
 	Tests       Tests                           `yaml:"tests"`
-	Standards   []Standard                      `yaml:"standards"`
 }
 
 // File is a file in the folder of the sample that is read as if somebody had dropped it. Kind says what its records
@@ -1130,7 +1123,7 @@ type Pinned struct {
 // Automation is a rule on changes, a draft unless it is live.
 type Automation struct {
 	Live bool              `yaml:"live"`
-	Rule asJSON[flow.Form] `yaml:"rule"`
+	Rule asJSON[flow.Rule] `yaml:"rule"`
 }
 
 // Tests are questions with what is right.
@@ -1138,14 +1131,6 @@ type Tests struct {
 	Name        string                           `yaml:"name"`
 	Description string                           `yaml:"description"`
 	Questions   []asJSON[answertestsv1.Question] `yaml:"questions"`
-}
-
-// Standard says which term of a standard a class or property is the same as.
-type Standard struct {
-	Element string `yaml:"element"`
-	Vocab   string `yaml:"vocab"`
-	Term    string `yaml:"term"`
-	By      string `yaml:"by"`
 }
 
 // open reads the files that the rest of the sample names, from its folder.

@@ -1,6 +1,6 @@
 // Entity summaries with their proof, and the two review items that come from the knowledge passes:
 // possible duplicate entities and facts that a newer fact may have ended.
-import { html, useState, act, useData, Quote, href, plural, when, can, knowledgeCall, rows } from "./ui.js"
+import { html, useState, act, useData, Quote, href, plural, when, can, knowledgeCall, rows, ModelPick, stepsOf } from "./ui.js"
 import { GuideButton } from "./guidance.js"
 
 export function SummaryPanel({ entityId }) {
@@ -17,7 +17,7 @@ export function SummaryPanel({ entityId }) {
       <span class="grow"></span>
       ${edit === null && html`<${GuideButton} parts=${["summaries"]} small/>`}
       ${edit === null && can("curate") && html`<button class="btn sm quiet" onClick=${() => setEdit(s.text)}>Edit</button>`}
-      ${edit === null && !s.locked && s.stale && can("curate") && html`<button class="btn sm quiet" onClick=${() => act(() => knowledgeCall("RefreshSummary", { id: entityId }), "Summary brought up to date")}>Refresh</button>`}
+      ${edit === null && !s.locked && s.stale && can("curate") && html`<button class="btn sm quiet" onClick=${() => act(() => knowledgeCall("RefreshSummary", { id: entityId }), "Summary brought up to date")}>Refresh</button><${ModelPick} steps=${stepsOf("RefreshSummary")}/>`}
       ${edit === null && s.locked && can("curate") && html`<button class="btn sm quiet" title="Go back to a summary generated from the facts" onClick=${() => act(() => knowledgeCall("ReleaseSummary", { id: entityId }), "Summary is generated from the facts again")}>Use generated</button>`}</div>
     ${edit !== null ? html`<div><textarea class="field wide" value=${edit} onInput=${e => setEdit(e.target.value)}></textarea>
         <div class="row mt2"><button class="btn primary sm" disabled=${!edit.trim()} onClick=${save}>Save</button><button class="btn sm" onClick=${() => setEdit(null)}>Cancel</button>
@@ -48,8 +48,11 @@ export function DuplicateItem({ it, decide, on }) {
       <button class="btn sm" onClick=${() => decide(it.id, "reject", {}, "Kept apart. The agents will not suggest this pair again.")}>Different, keep apart</button></div>`}</div>`
 }
 
+// What stands before the property of a statement that is not simply true.
+const MANNER = { negated: "does not: ", hypothetical: "might: ", requested: "is asked to: " }
+
 const Line = ({ f, label }) => f ? html`<div class="row g1"><span class="faint small" style="width:3.5rem">${label}</span>
-  <b>${f.subject}</b> ${f.assertion_status === "negated" ? "does not: " : ""}${f.property} <b>${String(f.object ?? "")}</b>
+  <b>${f.subject}</b> ${MANNER[f.assertion_status] || ""}${f.property} <b>${String(f.object ?? "")}</b>
   <span class="faint small"> ${f.valid_from ? `from ${f.valid_from}` : "no date"}${f.locked ? ", confirmed by a person" : ""}</span>
   ${(f.quotes || []).slice(0, 1).map(q => html`<div class="quote sg-plain">“${q}”</div>`)}</div>` : null
 

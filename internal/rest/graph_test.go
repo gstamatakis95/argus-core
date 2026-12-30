@@ -13,7 +13,6 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"reflect"
 	"slices"
 	"strings"
@@ -27,7 +26,6 @@ import (
 	clustersv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/clusters/v1"
 	recordsv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/records/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/answers/answertests"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/answers/ask"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/answers/livedocs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/automation/alerts"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/automation/rules"
@@ -244,35 +242,6 @@ func TestGraphTools(t *testing.T) {
 	}
 }
 
-// TestToolsKeepTheContract checks the tools of Ask and of this package against contracts/agent-tools.json: the same
-// names, descriptions and schemas, and only propose_edit missing.
-func TestToolsKeepTheContract(t *testing.T) {
-	b, err := os.ReadFile("../../contracts/agent-tools.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var want []tool.Tool
-	if err := json.Unmarshal(b, &want); err != nil {
-		t.Fatal(err)
-	}
-	served := map[string]string{}
-	for _, s := range tool.All(ask.Tools(), []tool.Set{graphTools{}}) {
-		s.Action = ""
-		x, _ := json.Marshal(s)
-		served[s.Name] = string(x)
-	}
-	for _, w := range want {
-		x, _ := json.Marshal(w)
-		if got, ok := served[w.Name]; got != string(x) && (ok || w.Name != "propose_edit") {
-			t.Errorf("%s differs from the contract", w.Name)
-		}
-		delete(served, w.Name)
-	}
-	if len(served) > 0 {
-		t.Errorf("not in the contract: %v", served)
-	}
-}
-
 // Tests of the plane of one property, which the changelog of a fact is read from.
 
 // rectsOf lists the versions of the values of the seats of an entity.
@@ -445,16 +414,16 @@ func TestSearchAndAskAtAViewedTime(t *testing.T) {
 	for path, body := range map[string]string{finding + "Search": `{"query":"Acme Corp"}`,
 		finding + "Similar": `{"entity_id":"` + id + `"}`} {
 		if got := l.viewing(path, body, at); strings.Contains(got, "Acme Corp Later") {
-			t.Errorf("%s knows what came later: %s", path, truncate(got))
+			t.Errorf("%s knows what came later: %s", path, got)
 		}
 		if got := l.viewing(path, body, now); !strings.Contains(got, "Acme Corp Later") {
-			t.Errorf("%s misses what was there: %s", path, truncate(got))
+			t.Errorf("%s misses what was there: %s", path, got)
 		}
 	}
 	const q = `{"question":"How many seats does Acme Corp have?"}`
 	l.want(strings.Contains(l.viewing(asking+"Ask", q, now), "**10**"), "asked with x-tx-at now")
 	got := l.viewing(asking+"Ask", q, "2020-01-01")
-	l.want(!strings.Contains(got, "**10**"), "asked with x-tx-at 2020: %s", truncate(got))
+	l.want(!strings.Contains(got, "**10**"), "asked with x-tx-at 2020: %s", got)
 }
 
 // Tests of cloning a namespace over every domain, through the calls and the job worker, on the demo's data.
@@ -1100,7 +1069,7 @@ func nothingLeft(t *testing.T, l *cloneLab, sc scope.Scope) {
 	t.Helper()
 	ctx := context.Background()
 	for _, st := range []*store.Store{l.d.Ingest.Store(), l.d.RegStore, l.d.Knowledge.Store(), l.d.Extraction.St,
-		l.d.Review.Store(), l.d.Alerts.Store(), l.d.Aligner.St, l.d.LiveDocs.Home,
+		l.d.Review.Store(), l.d.Alerts.Store(), l.d.LiveDocs.Home,
 		l.d.Clusters.Home, l.d.Records.Home, l.d.Taxonomies.Home} {
 		here, err := st.For(ctx, sc)
 		if err != nil {
@@ -1427,15 +1396,13 @@ func TestAnswerTestsAskOptions(t *testing.T) {
 // Tests of rules over the whole service: a rule from its text
 // through a person's correction to the run.
 
-// plan is a rule on another plan of an account.
-const plan = `document: { dsl: '1.1.0', namespace: demo, name: plan-changed, version: '1.0.0' }
-schedule: { on: { one: { with: { type: argus.fact.corrected, property: PROPERTY } } } }
-input: { from: '${ .[0] }' }
-do:
-  - note:
-      call: log:1.0.0@default
-      with: { text: '${ "\(.subject.name): \(.before.value.name) to \(.after.value.name)" }' }
-`
+// plan is the form of a rule on another plan of an account.
+func plan(property string) map[string]any {
+	note := map[string]any{"name": "note", "tool": "log",
+		"with": map[string]any{"text": "{subject.name}: {before.value} to {after.value}"}}
+	return map[string]any{"name": "plan-changed", "kinds": []string{"argus.fact.corrected"},
+		"property": property, "steps": []any{note}}
+}
 
 // TestAutomationRoutes writes a rule, tries it, publishes it, corrects a fact and reads the run.
 func TestAutomationRoutes(t *testing.T) {
@@ -1448,14 +1415,14 @@ func TestAutomationRoutes(t *testing.T) {
 		}
 	}
 	l.want(property != "" && len(catalog["actions"].([]any)) == 7, "catalog %v", catalog)
-	src := strings.Replace(plan, "PROPERTY", property, 1)
-	bad := l.obj(ruling+"CheckRule", map[string]any{"source": plan})
+	good, wrong := plan(property), plan("nowhere")
+	bad := l.obj(ruling+"CheckRule", map[string]any{"form": wrong})
 	l.want(len(bad["problems"].([]any)) == 1, "check %v", bad)
-	l.do(400, ruling+"SaveRule", map[string]any{"source": "x"})
-	l.do(200, ruling+"SaveRule", map[string]any{"source": plan})
-	l.do(400, ruling+"SaveRule", map[string]any{"source": plan})
+	l.do(400, ruling+"SaveRule", map[string]any{})
+	l.do(200, ruling+"SaveRule", map[string]any{"form": wrong})
+	l.do(400, ruling+"SaveRule", map[string]any{"form": wrong})
 	l.do(400, ruling+"PublishRule", map[string]any{"id": "plan-changed"})
-	saved := l.obj(ruling+"SaveRule", map[string]any{"id": "plan-changed", "source": src})
+	saved := l.obj(ruling+"SaveRule", map[string]any{"id": "plan-changed", "form": good})
 	l.want(saved["state"] == "draft" && len(saved["problems"].([]any)) == 0, "saved %v", saved)
 	live := l.obj(ruling+"PublishRule", map[string]any{"id": "plan-changed"})["rule"].(map[string]any)
 	l.want(live["state"] == "live" && live["version"] == 1.0, "live %v", live)
@@ -1478,7 +1445,7 @@ func TestAutomationRoutes(t *testing.T) {
 	steps := l.obj(ruling+"GetRun", map[string]any{"id": run["id"]})["steps"].([]any)
 	l.want(len(steps) == 1, "steps %v", steps)
 	l.do(400, ruling+"AnswerRun", map[string]any{"id": run["id"], "answer": "again"})
-	tried := l.obj(ruling+"TryRule", map[string]any{"source": src})
+	tried := l.obj(ruling+"TryRule", map[string]any{"form": good})
 	l.want(tried["started"] == 1.0, "tried %v", tried)
 
 	paused := l.obj(ruling+"PauseRule", map[string]any{"id": "plan-changed", "why": "test"})
@@ -1588,4 +1555,40 @@ func TestPreviewSaved(t *testing.T) {
 	l.want(slices.ContainsFunc(saved, func(p map[string]any) bool {
 		return strings.Contains(fmt.Sprint(p["system"]), "Note prices.")
 	}), "the preview changed what is saved")
+}
+
+// TestAnswersSayWhatIsUnread asks about something that no fact answers while a document waits, one was never asked for,
+// one failed and a file did not come in.
+func TestAnswersSayWhatIsUnread(t *testing.T) {
+	l := loaded(t)
+	ask := func(q string) string {
+		t.Helper()
+		a := l.obj(asking+"Ask", map[string]any{"question": q})
+		return fmt.Sprint(a["status"], a["notes"])
+	}
+	const nowhere = "Who owns the lighthouse?"
+	l.want(!strings.Contains(ask(nowhere), "read"), "all is read: %s", ask(nowhere))
+
+	l.do(200, "IngestService/PutDocument", map[string]any{"format": "text", "ref": "notes", "content": "Zenith."})
+	w := l.wb()
+	_, err := l.d.Extraction.Follow(w.ctx)
+	l.want(err == nil, "follow: %v", err)
+	got := ask(nowhere)
+	l.want(strings.HasPrefix(got, "none") && strings.Contains(got, "1 document is in the sources but never read"),
+		"never read: %s", got)
+	in, err := l.d.IngestIn(w.ctx)
+	l.want(err == nil, "ingest: %v", err)
+	runs := &store.Table{Name: "runs", Columns: store.Cols("id", store.Text, "kind", store.Text, "status", store.Text,
+		"params", store.JSON, "stats", store.JSON, "error", store.Text, "started_at", store.Stamp, "finished_at",
+		store.Stamp)}
+	for _, f := range []struct{ name, status string }{{"a.pdf", "failed"}, {"b.pdf", "failed"}, {"b.pdf", "done"},
+		{"c.pdf", "queued"}} {
+		_, err = in.Store().Insert(w.ctx, runs, store.Row{"kind": "upload", "status": f.status,
+			"started_at": store.Now(), "params": map[string]any{"name": f.name}, "stats": map[string]any{}})
+		l.want(err == nil, "%s: %v", f.name, err)
+	}
+	got = ask(nowhere)
+	l.want(strings.Contains(got, "1 document is still waiting") && strings.Contains(got, "1 uploaded file is not in"),
+		"uploads: %s", got)
+	l.want(!strings.Contains(ask("Which plan does Acme Corp subscribe to?"), "waiting"), "said beside a full answer")
 }

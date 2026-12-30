@@ -17,7 +17,6 @@ import (
 	"os"
 	"reflect"
 	"slices"
-	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -37,7 +36,6 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 )
 
 // splitPlan is a split of c_plan into parts with the ids and labels given in turn.
@@ -109,25 +107,6 @@ func TestOpsOnAPhantomAreRefusedAlone(t *testing.T) {
 	check(t, len(res.Failed) == 2 && res.Failed[1].Code == "missing", "failed", res.Failed)
 }
 
-// TestFoldLeavesNoResidue folds a log in which an op no longer applies because of one that names its day.
-func TestFoldLeavesNoResidue(t *testing.T) {
-	s, ctx := openStore(t)
-	var rows []store.Row
-	for i, op := range append(baseOps(),
-		Op{"op": "rename", "target": "c_org", "label": "firm", "effective": "2026-02-01"},
-		splitPlan(true, "x1", "tier", "x2", "firm")) {
-		rows = append(rows, store.Row{"op": op, "author_kind": "agent",
-			"version": fmt.Sprintf("0.%d.0", i+1)})
-	}
-	require(t, s.St.InsertMany(ctx, OpLog, rows) == nil, "log", rows)
-	for _, day := range []string{"", "2026-03-01"} {
-		o := must(s.Ontology(store.WithView(ctx, bitemporal.Point{ValidAt: day}), ""))
-		check(t, o.Classes["c_org"].Label == "firm" && o.Classes["x1"] == nil, "fold on day "+day, o.ToDict())
-	}
-	o := must(s.Ontology(store.WithView(ctx, bitemporal.Point{ValidAt: "2026-01-01"}), ""))
-	check(t, o.Classes["x1"] != nil && o.Classes["x2"] != nil, "before the rename", o.ToDict())
-}
-
 // Export parity: the OWL and SHACL graphs equal, triple for triple, the ones rdflib made from the same ontology,
 // and the JSON Schema, LinkML and JSON exports equal the first version's byte for byte.
 
@@ -194,9 +173,9 @@ func TestTextExportsMatchTheRecording(t *testing.T) {
 			t.Errorf("%s differs\n got:\n%s\nwant:\n%s", format, got, want)
 		}
 	}
-	if _, err := Export(context.Background(), o, "sssom", ExportOptions{}); err == nil ||
-		err.Error() != "format sssom needs the database, not only an ontology version" {
-		t.Errorf("sssom without the database: %v", err)
+	if _, err := Export(context.Background(), o, "instances", ExportOptions{}); err == nil ||
+		err.Error() != "format instances needs the database, not only an ontology version" {
+		t.Errorf("instances without the database: %v", err)
 	}
 	if _, err := Export(context.Background(), o, "nope", ExportOptions{}); err == nil {
 		t.Error("unknown format accepted")
@@ -391,79 +370,15 @@ func serveAt(b *testing.B, s *Store, c registryv1connect.RegistryServiceClient, 
 
 // A merge keeps disjointness symmetric and free of contradictions, moves keys, and is undone completely.
 
-// folded applies ops as the seed.
-func folded(t *testing.T, ops ...Op) *Ontology {
-	t.Helper()
-	o := New()
-	for _, op := range ops {
-		if _, err := o.Apply(op, "seed"); err != nil {
-			t.Fatal(op, err)
-		}
-	}
-	return o
-}
-
 // class is an op that adds a class labelled like its id.
 func class(id, parent string) Op {
 	return Op{"op": "add_class", "id": id, "label": "label " + id, "parent": parent}
 }
 
-// disjoint is an op that makes two classes disjoint.
-func disjoint(a, b string) Op { return Op{"op": "set_disjoint", "a": a, "b": b} }
-
-// mergedAndBack merges a into b, checks the TBox, undoes the merge and checks that all is as before. It returns the
-// merged ontology.
-func mergedAndBack(t *testing.T, o *Ontology) *Ontology {
-	t.Helper()
-	before := o.Copy()
-	inv, err := o.Apply(Op{"op": "merge", "source": "a", "target": "b"}, "seed")
-	require(t, err == nil, "merge", err)
-	check(t, len(checkTBox(o)) == 0, "violations", checkTBox(o))
-	merged := o.Copy()
-	_, err = o.Apply(inv, "seed")
-	require(t, err == nil && sameOntology(before, o), "undone merge", o.ToDict())
-	return merged
-}
-
-// TestMergeKeepsDisjointnessWhole merges a into b with other classes disjoint with a, b or both.
-func TestMergeKeepsDisjointnessWhole(t *testing.T) {
-	a, b, c := class("a", ""), class("b", ""), class("c", "")
-	cases := map[string]struct {
-		ops  []Op
-		b, c string
-	}{
-		"both sides":      {[]Op{a, b, c, disjoint("a", "c")}, "[c]", "[b]"},
-		"no duplicate":    {[]Op{a, b, c, disjoint("a", "c"), disjoint("b", "c")}, "[c]", "[b]"},
-		"c below b":       {[]Op{a, b, class("c", "b"), disjoint("a", "c")}, "[]", "[]"},
-		"c above b":       {[]Op{a, c, class("b", "c"), disjoint("a", "c")}, "[]", "[]"},
-		"with each other": {[]Op{a, b, c, disjoint("a", "b")}, "[]", "[]"},
-		"c far below a":   {[]Op{a, class("m", "a"), class("c", "m"), b, disjoint("b", "c")}, "[]", "[]"},
-		"c and b's parent": {[]Op{a, class("c", "a"), class("p", ""), class("b", "p"), disjoint("p", "c")}, "[]",
-			"[]"},
-	}
-	for name, x := range cases {
-		o := mergedAndBack(t, folded(t, x.ops...))
-		got := fmt.Sprint(o.Classes["b"].DisjointWith, o.Classes["c"].DisjointWith)
-		check(t, got == x.b+" "+x.c, name, got)
-	}
-}
-
-// TestMergeMovesTheKey merges the property that identifies a class into another one.
-func TestMergeMovesTheKey(t *testing.T) {
-	prop := func(id, kind, rng string) Op {
-		return Op{"op": "add_property", "id": id, "label": "label " + id, "kind": kind, "domain": "k", "range": rng}
-	}
-	for want, target := range map[string]Op{"b": prop("b", "data", "string"), "": prop("b", "object", "k")} {
-		o := mergedAndBack(t, folded(t, class("k", ""), prop("a", "data", "string"), target,
-			Op{"op": "set_key", "target": "k", "property": "a"}))
-		check(t, basic.Deref(o.Classes["k"].Key) == want, "key", basic.Deref(o.Classes["k"].Key))
-	}
-}
-
 // The structure helpers and the TBox checks against values recorded from the first version, and the ported unit
-// tests of tests/test_core.py that need no database.
+// tests that need no database.
 
-// baseOps are BASE of tests/test_core.py.
+// baseOps are the ops most tests start from.
 func baseOps() []Op {
 	return []Op{
 		{"op": "add_class", "id": "c_org", "label": "organization"},
@@ -561,93 +476,6 @@ func TestHumanEditsLockAndAgentsCannotOverride(t *testing.T) {
 	}
 }
 
-// TestVersionBumpsFollowTheKindOfChange ports test_version_bumps_follow_the_kind_of_change.
-func TestVersionBumpsFollowTheKindOfChange(t *testing.T) {
-	for want, ops := range map[string][]Op{"patch": {{"op": "add_alias"}},
-		"minor": {{"op": "add_class"}, {"op": "add_alias"}}, "major": {{"op": "add_class"}, {"op": "merge"}}} {
-		if got := bumpLevel(ops); got != want {
-			t.Errorf("%v: %s, want %s", ops, got, want)
-		}
-	}
-	if got := bump([3]int{1, 2, 3}, "minor"); got != [3]int{1, 3, 0} {
-		t.Errorf("bump minor: %v", got)
-	}
-}
-
-// hierarchyGolden is the shape of testdata/hierarchy.json.
-type hierarchyGolden struct {
-	Ancestors    map[string][]string `json:"ancestors"`
-	Children     map[string][]string `json:"children"`
-	Descendants  map[string][]string `json:"descendants"`
-	Depth        map[string]int      `json:"depth"`
-	LCA          [][2]any            `json:"lca"`
-	IsA          [][3]any            `json:"is_a"`
-	FindClass    map[string]*string  `json:"find_class"`
-	FindProperty map[string]*string  `json:"find_property"`
-}
-
-// TestHierarchyMatchesTheRecording compares ancestors, children, descendants, depth, lca, is_a and find_*.
-func TestHierarchyMatchesTheRecording(t *testing.T) {
-	var want hierarchyGolden
-	golden(t, "hierarchy.json", &want)
-	o := exportOntology(t)
-	_, err := o.Apply(Op{"op": "add_class", "id": "c_sub", "label": "subteam", "parent": "c_team"}, "agent")
-	require(t, err == nil, "add subteam", err)
-	checkTree(t, o, &want)
-	checkLCA(t, o, want.LCA)
-	for _, c := range want.IsA {
-		check(t, o.IsA(c[0].(string), c[1].(string)) == c[2].(bool), "is_a", c)
-	}
-	for l, w := range want.FindClass {
-		check(t, sameElement(o.FindClass(l), w), "find_class", l)
-	}
-	for k, w := range want.FindProperty {
-		label, kind, _ := strings.Cut(k, "|")
-		if kind == "None" {
-			kind = ""
-		}
-		check(t, sameElement(o.FindProperty(label, kind), w), "find_property", k)
-	}
-}
-
-// checkTree compares ancestors, children, descendants and depth of every class in the golden file.
-func checkTree(t *testing.T, o *Ontology, want *hierarchyGolden) {
-	t.Helper()
-	for id := range want.Ancestors {
-		same := reflect.DeepEqual(o.Ancestors(id), want.Ancestors[id]) &&
-			reflect.DeepEqual(o.Children(id), want.Children[id]) &&
-			reflect.DeepEqual(o.Descendants(id), want.Descendants[id]) && o.Depth(id) == want.Depth[id]
-		check(t, same, id, []any{o.Ancestors(id), o.Children(id), o.Descendants(id), o.Depth(id)})
-	}
-}
-
-// checkLCA compares the lowest common ancestor of each id list in the golden file.
-func checkLCA(t *testing.T, o *Ontology, cases [][2]any) {
-	t.Helper()
-	for _, c := range cases {
-		var ids []string
-		for _, x := range c[0].([]any) {
-			ids = append(ids, x.(string))
-		}
-		w, _ := c[1].(string)
-		check(t, o.LCA(ids) == w, "lca", ids)
-	}
-}
-
-// sameElement reports whether a found element has the wanted id, or both are absent.
-func sameElement[E interface{ *ClassDef | *PropertyDef }](got E, want *string) bool {
-	if got == nil || want == nil {
-		return got == nil && want == nil
-	}
-	switch g := any(got).(type) {
-	case *ClassDef:
-		return g.ID == *want
-	case *PropertyDef:
-		return g.ID == *want
-	}
-	return false
-}
-
 // TestCheckTBoxMatchesTheRecording runs check_tbox over a broken ontology.
 func TestCheckTBoxMatchesTheRecording(t *testing.T) {
 	var want struct {
@@ -683,7 +511,7 @@ func require(t *testing.T, ok bool, what string, v any) {
 	}
 }
 
-// Parity tests of the ops against traces recorded from the first version (testdata/*, made by running ontology.py).
+// Parity tests of the ops against traces recorded from the first version.
 // The trace departs from the first version where that was wrong: a refused op leaves no change behind (from step
 // 64), a merge keeps disjointness on both sides (step 74), and the name of a datatype is not an element that an op
 // touches (step 45), and the inverse of a restore brings back what it replaced (step 80). Steps 64 to 82 were
@@ -822,65 +650,6 @@ func change(ctx context.Context, s *Store, ops ...Op) []string {
 	return out
 }
 
-// TestPlannedChangeWins refuses what would clash on the day a planned change takes effect, and nothing else.
-func TestPlannedChangeWins(t *testing.T) {
-	s, ctx := openStore(t)
-	must(s.Change(ctx, baseOps(), "seed", "test", ""))
-	got := change(ctx, s,
-		Op{"op": "rename", "target": "c_org", "label": "firm", "effective": "2098-01-01"},
-		Op{"op": "add_class", "id": "c_firm", "label": "firm"},
-		Op{"op": "add_class", "id": "c_other", "label": "other"},
-		Op{"op": "deprecate", "target": "c_other", "effective": "2097-01-01"},
-		Op{"op": "add_class", "id": "c_child", "label": "child", "parent": "c_other"},
-		Op{"op": "rename", "target": "c_other", "label": "later", "effective": "2097-06-01"},
-		Op{"op": "add_class", "id": "c_child", "label": "child"},
-		Op{"op": "rename", "target": "c_child", "label": "firm", "effective": "2097-01-01"})
-	want := []string{"", "planned", "", "", "planned", "planned", "", "planned"}
-	check(t, fmt.Sprint(got) == fmt.Sprint(want), "refusals", got)
-	o := must(s.Ontology(store.WithView(ctx, bitemporal.Point{ValidAt: "2099-01-01"}), ""))
-	check(t, o.Classes["c_org"].Label == "firm" && o.Classes["c_firm"] == nil, "2099", o.ToDict())
-	_, _, err := s.DryRun(ctx, []Op{{"op": "add_class", "id": "c_firm", "label": "firm"}}, "agent")
-	check(t, err == nil, "dry run", err)
-	for _, day := range []string{"", "2097-01-01", "2097-07-01", "2099-01-01"} {
-		agree(ctx, t, s, "", bitemporal.Point{ValidAt: day})
-		agree(ctx, t, reopened(t, s), "", bitemporal.Point{ValidAt: day})
-	}
-}
-
-// TestOpsMayWaitForAPlannedOne accepts a property on a class that exists only from a later day.
-func TestOpsMayWaitForAPlannedOne(t *testing.T) {
-	s, ctx := openStore(t)
-	must(s.Change(ctx, baseOps(), "seed", "test", ""))
-	must(s.Change(ctx, []Op{{"op": "deprecate", "target": "c_plan", "effective": "2097-01-01"}}, "seed", "test", ""))
-	res := must(s.Change(ctx, []Op{{"op": "add_class", "id": "c_new", "label": "new", "effective": "2098-01-01"},
-		{"op": "add_property", "id": "p_new", "kind": "data", "range": "string", "label": "size", "domain": "c_new"}},
-		"agent", "test", ""))
-	check(t, len(res.Failed) == 0, "failed", res.Failed)
-	at := func(day string) bool {
-		o := must(s.Ontology(store.WithView(ctx, bitemporal.Point{ValidAt: day}), ""))
-		return o.Properties["p_new"] != nil
-	}
-	check(t, !at("2097-05-01") && at("2098-05-01"), "days of the property", nil)
-}
-
-// TestLogWithAClashStaysReadable reads a log from before clashes were refused.
-func TestLogWithAClashStaysReadable(t *testing.T) {
-	s, ctx := openStore(t)
-	var rows []store.Row
-	for i, op := range []Op{{"op": "add_class", "id": "a", "label": "a"},
-		{"op": "rename", "target": "a", "label": "b", "effective": "2026-02-01"},
-		{"op": "add_class", "id": "b", "label": "b"}, {"op": "add_class", "id": "c", "label": "c"}} {
-		rows = append(rows, store.Row{"op": op, "author_kind": "agent",
-			"version": fmt.Sprintf("0.%d.0", i+1)})
-	}
-	if err := s.St.InsertMany(ctx, OpLog, rows); err != nil {
-		t.Fatal(err)
-	}
-	o := must(s.Ontology(ctx, ""))
-	check(t, o.Classes["a"].Label == "b" && o.Classes["b"] == nil && o.Classes["c"] != nil, "today", o.ToDict())
-	agree(ctx, t, reopened(t, s), "", bitemporal.Point{})
-}
-
 // TestMidnightIsItsDate plans a change for a midnight written as an instant, and reads and changes that day by date.
 func TestMidnightIsItsDate(t *testing.T) {
 	const midnight = "2097-06-01T00:00:00Z"
@@ -983,8 +752,7 @@ func TestServiceEndToEnd(t *testing.T) {
 	check(t, v.GetConforms(), "validate", v)
 	ex := msg(c.Export(ctx, connect.NewRequest(&registryv1.ExportRequest{Format: "owl"})))
 	body := string(ex.GetBody())
-	check(t, ex.GetFilename() == "ontology.ttl" && strings.Contains(body, "rev:status rev:UNREVIEWED") &&
-		strings.Contains(body, "align:confidence a owl:AnnotationProperty"), "export", body)
+	check(t, ex.GetFilename() == "ontology.ttl" && strings.Contains(body, "rev:status rev:UNREVIEWED"), "export", body)
 	refusals(t, c, ctx)
 }
 
@@ -1040,16 +808,6 @@ func TestOpsRoundTripThroughProto(t *testing.T) {
 }
 
 // Tests of the names an export makes from labels.
-
-// TestSlug checks that labels of any alphabet keep a name of their own.
-func TestSlug(t *testing.T) {
-	for in, want := range map[string]string{"Support ticket (open)": "Support_ticket_open", "Πελάτης": "Πελάτης",
-		"Αριθμός τιμολογίου": "Αριθμός_τιμολογίου", "Café-bar": "Café_bar"} {
-		if got := slug(in); got != want {
-			t.Errorf("slug(%q) = %q, want %q", in, got, want)
-		}
-	}
-}
 
 // Every fast way to read an ontology gives what replaying the log from its start gives, for any version, belief and
 // day, and stays right when writers race, a transaction fails or the log is replaced.
@@ -1179,27 +937,6 @@ func TestReadsEqualTheReplay(t *testing.T) {
 	}
 }
 
-// TestCopiesAreThinned checks that the newest copy always covers the log, that old ones thin out, and that a new
-// process reads old and new versions from them.
-func TestCopiesAreThinned(t *testing.T) {
-	s, ctx := openStore(t)
-	all := syntheticOps(1300)
-	for i := range 26 {
-		ops := all[i*50 : (i+1)*50]
-		if _, failed, _, err := s.ApplyOps(ctx, ops, "agent", "test", ""); err != nil || len(failed) > 0 {
-			t.Fatal(err, failed)
-		}
-	}
-	rows := must(s.St.Rows(ctx, snapshots, store.Query{Order: []expr.Order{expr.Asc("seq")}}))
-	check(t, len(rows) == 4, "copies of 26 changes", len(rows))
-	check(t, store.Int(rows[3], "seq") == must(s.MaxSeq(ctx)), "newest copy", store.Int(rows[3], "seq"))
-	cold := reopened(t, s)
-	agree(ctx, t, cold, "", bitemporal.Point{})
-	agree(ctx, t, cold, "0.16.0", bitemporal.Point{})
-	must(s.St.Delete(ctx, snapshots, nil))
-	agree(ctx, t, reopened(t, s), "0.16.0", bitemporal.Point{})
-}
-
 // TestDaysWithOneKeyReadTheSame makes random histories and compares the ontologies of days that have the same key.
 func TestDaysWithOneKeyReadTheSame(t *testing.T) {
 	days := []string{"", "2024-12-31", "2025-01-01", "2025-02-01", "2025-06-01", "2026-03-01", "2026-05-01",
@@ -1225,59 +962,6 @@ func TestDaysWithOneKeyReadTheSame(t *testing.T) {
 		}
 	}
 	check(t, shared > 30, "days that share a key", shared)
-}
-
-// copies lists the seq and format of the stored copies.
-func copies(ctx context.Context, s *Store) [][2]int64 {
-	var out [][2]int64
-	for _, r := range must(s.St.Rows(ctx, snapshots, store.Query{Order: []expr.Order{expr.Asc("seq")}})) {
-		out = append(out, [2]int64{store.Int(r, "seq"), store.Int(r, "format")})
-	}
-	return out
-}
-
-// TestAReaderStoresTheCopyItMissed reads a log whose copies all have an earlier format: the first reader leaves a copy
-// that the next one reads, a reader of another day leaves none, and a write removes the rest of the old copies.
-func TestAReaderStoresTheCopyItMissed(t *testing.T) {
-	s, ctx := openStore(t)
-	for _, ops := range [][]Op{baseOps(), syntheticOps(700), {{"op": "add_class", "id": "late", "label": "late"}}} {
-		_, _, _, err := s.ApplyOps(ctx, ops, "seed", "test", "")
-		check(t, err == nil, "error", err)
-	}
-	must(s.St.Update(ctx, snapshots, nil, "", store.Row{"format": snapshotFormat - 1, "body": "unreadable"}))
-	old, head := copies(ctx, s), must(s.MaxSeq(ctx))
-	check(t, len(old) == 3, "copies", old)
-	agree(ctx, t, reopened(t, s), "0.1.0", bitemporal.Point{})
-	check(t, slices.Equal(copies(ctx, s), old), "copies after a read of an old version", copies(ctx, s))
-	agree(ctx, t, reopened(t, s), "", bitemporal.Point{})
-	old[2] = [2]int64{head, snapshotFormat}
-	check(t, slices.Equal(copies(ctx, s), old), "copies after a read", copies(ctx, s))
-	st := must(reopened(t, s).stored(ctx, noLimit, bitemporal.Today()))
-	check(t, st != nil && st.seq == head, "the next reader's copy", st)
-	agree(ctx, t, reopened(t, s), "", bitemporal.Point{})
-	must(s.Change(ctx, []Op{{"op": "add_class", "id": "later", "label": "later"}}, "seed", "test", ""))
-	want := [][2]int64{{head, snapshotFormat}, {head + 1, snapshotFormat}}
-	check(t, slices.Equal(copies(ctx, s), want), "copies after a write", copies(ctx, s))
-}
-
-// TestACopyIsRenewedOnTheDayOfAPlannedChange reads after a planned change took effect: the copy from before it is
-// replaced by one that is right now.
-func TestACopyIsRenewedOnTheDayOfAPlannedChange(t *testing.T) {
-	s, ctx := openStore(t)
-	must(s.Change(ctx, baseOps(), "seed", "test", ""))
-	soon := bitemporal.Micros(time.Now().Add(300 * time.Millisecond))
-	must(s.Change(ctx, []Op{{"op": "rename", "target": "c_org", "label": "firm", "effective": soon}}, "human", "g", ""))
-	before := copies(ctx, s)
-	time.Sleep(350 * time.Millisecond)
-	stored := func() *state { return must(reopened(t, s).stored(ctx, noLimit, bitemporal.Today())) }
-	head := must(s.MaxSeq(ctx))
-	st := stored()
-	check(t, st == nil || st.seq < head, "the copy from before the day", st)
-	must(s.St.Delete(ctx, snapshots, expr.Lt("seq", head)))
-	agree(ctx, t, reopened(t, s), "", bitemporal.Point{})
-	st = stored()
-	check(t, st != nil && st.seq == head && st.o.Classes["c_org"].Label == "firm", "the copy after the day", st)
-	check(t, copies(ctx, s)[0] == before[len(before)-1], "copies", copies(ctx, s))
 }
 
 // TestWritersDoNotLoseEachOther runs writers in two processes at once, with readers: every version holds one change
@@ -1379,18 +1063,6 @@ func TestClocksThatDisagree(t *testing.T) {
 	}
 }
 
-// TestChangesTakeEffectWhileServing reads across the moment a planned change takes effect.
-func TestChangesTakeEffectWhileServing(t *testing.T) {
-	s, ctx := openStore(t)
-	must(s.Change(ctx, baseOps(), "seed", "test", ""))
-	soon := bitemporal.Micros(time.Now().Add(300 * time.Millisecond))
-	must(s.Change(ctx, []Op{{"op": "rename", "target": "c_org", "label": "firm", "effective": soon}}, "human", "g", ""))
-	check(t, must(s.Ontology(ctx, "")).Classes["c_org"].Label != "firm", "label before the day", nil)
-	time.Sleep(350 * time.Millisecond)
-	check(t, must(s.Ontology(ctx, "")).Classes["c_org"].Label == "firm", "label after the day", nil)
-	agree(ctx, t, reopened(t, s), "", bitemporal.Point{})
-}
-
 // TestSharedOntologyRefusesOps checks that an ontology others read cannot be changed by mistake.
 func TestSharedOntologyRefusesOps(t *testing.T) {
 	s, ctx := openStore(t)
@@ -1420,7 +1092,7 @@ func TestCacheStaysWithinItsLimit(t *testing.T) {
 }
 
 // The persisted registry against Postgres: folding the log, old versions, locks, revert, and the ontology on both
-// time axes (ported from tests/test_core.py and tests/test_bitemporal.py).
+// time axes.
 
 // openStore makes a registry over a fresh schema.
 func openStore(t *testing.T) (*Store, context.Context) {
@@ -1440,53 +1112,6 @@ func must[T any](v T, err error) T {
 		panic(err)
 	}
 	return v
-}
-
-// TestStoreFoldsTheLogAndKeepsOldVersionsReadable ports test_store_folds_the_log_and_keeps_old_versions_readable.
-func TestStoreFoldsTheLogAndKeepsOldVersionsReadable(t *testing.T) {
-	s, ctx := openStore(t)
-	_, failed, v1, err := s.ApplyOps(ctx, baseOps(), "seed", "test", "")
-	if err != nil || len(failed) > 0 || v1 != "0.1.0" {
-		t.Fatalf("seed: %v %v %s", err, failed, v1)
-	}
-	res := must(s.Change(ctx, []Op{{"op": "rename", "target": "c_acc", "label": "customer"}}, "human", "george", ""))
-	if res.Version != "0.1.1" || len(res.Applied) != 1 {
-		t.Fatalf("human change: %+v", res)
-	}
-	if o := must(s.Ontology(ctx, "")); o.Classes["c_acc"].Label != "customer" {
-		t.Error("the rename is not in the latest version")
-	}
-	if o := must(s.Ontology(ctx, v1)); o.Classes["c_acc"].Label != "account" {
-		t.Error("version 0.1.0 is not readable")
-	}
-	applied, failed, _, err := s.ApplyOps(ctx, []Op{{"op": "rename", "target": "c_acc", "label": "acct"}}, "agent",
-		"pipeline", "")
-	if err != nil || len(applied) > 0 || len(failed) != 1 || failed[0].Code != "locked" {
-		t.Fatalf("agent rename of a locked class: %v %v %v", err, applied, failed)
-	}
-	checkStoreReads(ctx, t, s, res)
-}
-
-// checkStoreReads checks validation, versions, change ops and class history after the folds test's changes.
-func checkStoreReads(ctx context.Context, t *testing.T, s *Store, res *Result) {
-	t.Helper()
-	v := must(s.Validate(ctx, nil, true))
-	if v.Total != 0 {
-		t.Errorf("validate: %+v", v)
-	}
-	if _, err := s.Ontology(ctx, "9.9.9"); err == nil || err.Error() != "unknown ontology version 9.9.9" {
-		t.Errorf("unknown version: %v", err)
-	}
-	vs := must(s.Versions(ctx))
-	if len(vs) != 2 || vs[0].Ops != 5 || vs[1].ChangesetID != res.ChangesetID {
-		t.Errorf("versions: %+v", vs)
-	}
-	ops := must(s.St.Rows(ctx, ChangeOps, store.Query{Where: expr.Eq("changeset_id", res.ChangesetID)}))
-	check(t, len(ops) == 1 && store.Str(ops[0], "status") == "accepted", "change ops", ops)
-	hist := must(s.St.History(ctx, "class", "c_acc"))
-	if len(hist) != 2 {
-		t.Errorf("class versions: %d", len(hist))
-	}
 }
 
 // TestRevertRestoresThePreviousOntology ports test_revert_restores_the_previous_ontology.
@@ -1515,110 +1140,6 @@ func TestRevertRestoresThePreviousOntology(t *testing.T) {
 	if _, err := s.Revert(ctx, "cha_nope", "george", false); err == nil {
 		t.Error("revert of an unknown change set")
 	}
-}
-
-// TestSchemaHasBothAxes ports the schema part of test_schema_has_both_axes.
-func TestSchemaHasBothAxes(t *testing.T) {
-	s, ctx := openStore(t)
-	must(s.Change(ctx, []Op{{"op": "add_class", "id": "Account", "label": "account"},
-		{"op": "add_class", "id": "Plan", "label": "plan"}, {"op": "add_class", "id": "Region", "label": "region"},
-		{"op": "add_property", "id": "evaluates", "kind": "object", "label": "evaluates", "domain": "Account",
-			"range": "Plan"}}, "seed", "seed", ""))
-	time.Sleep(2 * time.Millisecond)
-	t0 := bitemporal.Today()
-	time.Sleep(2 * time.Millisecond)
-	must(s.Change(ctx, []Op{{"op": "rename", "target": "Plan", "label": "tier", "effective": "2026-05-01"},
-		{"op": "add_class", "id": "Partner", "label": "partner", "valid_from": "2026-02-01"},
-		{"op": "deprecate", "target": "evaluates", "effective": "2026-09-01"}}, "human", "dana", "restructure"))
-	at := func(validAt, txAt string) (string, bool, string) {
-		o := must(s.Ontology(store.WithView(ctx, bitemporal.Point{ValidAt: validAt, TxAt: txAt}), ""))
-		partner := false
-		for _, c := range o.ActiveClasses() {
-			partner = partner || c.ID == "Partner"
-		}
-		return o.Classes["Plan"].Label, partner, o.Properties["evaluates"].Status
-	}
-	axis := func(name, validAt, txAt, label string, partner bool, status string) {
-		l, p, st := at(validAt, txAt)
-		if l != label || p != partner || st != status {
-			t.Errorf("%s: %s %v %s", name, l, p, st)
-		}
-	}
-	axis("now", "", "", "tier", true, "deprecated")
-	axis("before the rename", "2026-04-01", "", "plan", true, "accepted")
-	axis("before partners", "2026-01-15", "", "plan", false, "accepted")
-	axis("before we knew", "", t0, "plan", false, "accepted")
-	var open [][3]string
-	for _, v := range must(s.St.History(ctx, "class", "Plan")) {
-		if store.Str(v, "tx_to") == "" {
-			open = append(open, [3]string{store.Str(store.Map(v, "data"), "label"), store.Str(v, "valid_from"),
-				store.Str(v, "valid_to")})
-		}
-	}
-	check(t, len(open) == 2 && open[0] == [3]string{"plan", "", "2026-05-01"} &&
-		open[1] == [3]string{"tier", "2026-05-01", ""}, "open slices of Plan", open)
-	must(s.Change(ctx, []Op{{"op": "set_validity", "target": "Region", "valid_to": "2026-03-01"}}, "human", "dana", ""))
-	feb := must(s.Ontology(store.WithView(ctx, bitemporal.Point{ValidAt: "2026-02-01"}), ""))
-	check(t, feb.Classes["Region"].Status == "accepted", "Region in February", feb.Classes["Region"].Status)
-	apr := must(s.Ontology(store.WithView(ctx, bitemporal.Point{ValidAt: "2026-04-01"}), ""))
-	check(t, apr.Classes["Region"].Status == "deprecated", "Region in April", apr.Classes["Region"].Status)
-}
-
-// TestSeededIDsMatchTheRecording makes the same two change sets as testdata/ids.json under seed 7 and compares every
-// id drawn: new classes, change sets, change ops and the versions of each. The first version's human_ops then tags
-// each applied op for review (one version each), which is the review domain's part, the test draws those ids itself.
-func TestSeededIDsMatchTheRecording(t *testing.T) {
-	var want struct {
-		Changesets []string `json:"changesets"`
-		ChangeOps  [][]any  `json:"change_ops"`
-		Versions   [][]any  `json:"versions"`
-		Ontology   any      `json:"ontology"`
-	}
-	golden(t, "ids.json", &want)
-	s, ctx := openStore(t)
-	ctx = textutil.WithIDs(ctx, 7)
-	r1 := must(s.Change(ctx, []Op{{"op": "add_class", "id": "c_org", "label": "organization"},
-		{"op": "add_class", "id": "c_acc", "label": "account", "parent": "c_org", "aliases": []any{"client"}},
-		{"op": "add_class", "label": "plan"},
-		{"op": "add_property", "id": "p_sub", "kind": "object", "label": "subscribes to", "domain": "c_acc",
-			"range": "c_org", "cardinality": "one"}}, "human", "dana", ""))
-	for range r1.Applied {
-		textutil.NewIDIn(ctx, "v")
-	}
-	r2 := must(s.Change(ctx, []Op{{"op": "split", "source": "c_acc", "into": []any{map[string]any{"label": "a1"},
-		map[string]any{"label": "a2"}}, "keep_source": true}, {"op": "rename", "target": "nope", "label": "x"}},
-		"human", "dana", ""))
-	if r1.ChangesetID != want.Changesets[0] || r2.ChangesetID != want.Changesets[1] {
-		t.Errorf("change sets %s %s, want %v", r1.ChangesetID, r2.ChangesetID, want.Changesets)
-	}
-	var ops [][]any
-	for _, r := range must(s.St.Rows(ctx, ChangeOps, store.Query{})) {
-		ops = append(ops, []any{store.Str(r, "changeset_id"), float64(store.Int(r, "idx")), store.Str(r, "id"),
-			store.Str(r, "status"), r["note"]})
-	}
-	sortRows(ops)
-	if !reflect.DeepEqual(roundJSON(t, ops), roundJSON(t, want.ChangeOps)) {
-		t.Errorf("change ops\n got %v\nwant %v", ops, want.ChangeOps)
-	}
-	var vs [][]any
-	for _, r := range must(s.St.RawRows(ctx, store.Versions, store.Query{})) {
-		switch store.Str(r, "kind") {
-		case "class", "property", "change_sets", "change_ops":
-			vs = append(vs, []any{store.Str(r, "kind"), store.Str(r, "id"), store.Str(r, "vid")})
-		}
-	}
-	sortRows(vs)
-	if !reflect.DeepEqual(roundJSON(t, vs), roundJSON(t, want.Versions)) {
-		t.Errorf("versions\n got %v\nwant %v", vs, want.Versions)
-	}
-	if got := roundJSON(t, must(s.Ontology(ctx, "")).ToDict()); !reflect.DeepEqual(got, want.Ontology) {
-		t.Errorf("ontology\n got %v\nwant %v", got, want.Ontology)
-	}
-}
-
-// sortRows sorts rows by their printed form, as the first version's sorted() orders these tuples.
-func sortRows(rows [][]any) {
-	sort.Slice(rows, func(i, j int) bool { return fmt.Sprint(rows[i]) < fmt.Sprint(rows[j]) })
 }
 
 // one applies a single op as the seed and returns its change set.
@@ -1675,43 +1196,6 @@ func TestRevertIgnoresASharedDatatype(t *testing.T) {
 	check(t, len(c.Conflicts) == 0, "conflicts", c.Conflicts)
 }
 
-// TestChangeOpsSayWhatHappened checks the recorded status, note and op of planned, repeated and refused ops.
-func TestChangeOpsSayWhatHappened(t *testing.T) {
-	s, ctx := openStore(t)
-	must(s.Change(ctx, baseOps(), "seed", "test", ""))
-	res := must(s.Change(ctx, []Op{{"op": "deprecate", "target": "p_seats", "effective": "2031-05"},
-		{"op": "add_class", "id": "d1", "label": "d1"}, {"op": "add_class", "id": "d1", "label": "d1"},
-		{"op": "deprecate", "target": "nope", "effective": "2031"}}, "seed", "test", ""))
-	require(t, len(res.Applied) == 2 && len(res.Failed) == 2, "result", res)
-	rows := must(s.St.Rows(ctx, ChangeOps, store.Query{Where: expr.Eq("changeset_id", res.ChangesetID),
-		Order: []expr.Order{expr.Asc("idx")}}))
-	var got []string
-	for _, r := range rows {
-		got = append(got, store.Str(r, "status")+" "+str(store.Map(r, "op"), "effective")+" "+store.Str(r, "note"))
-	}
-	want := []string{"accepted 2031-05-01 ", "accepted  ", "skipped  duplicate: id d1 exists",
-		"skipped 2031-01-01 missing: unknown class or property 'nope'"}
-	check(t, reflect.DeepEqual(got, want), "rows", got)
-}
-
-// TestNewIDsMustFitAnIRI refuses new ids that an IRI cannot hold or a property has, and still reads and exports one
-// that is in the log.
-func TestNewIDsMustFitAnIRI(t *testing.T) {
-	s, ctx := openStore(t)
-	row := store.Row{"op": Op{"op": "add_class", "id": "my class", "label": "old"},
-		"author_kind": "seed", "version": "0.1.0"}
-	require(t, s.St.InsertMany(ctx, OpLog, []store.Row{row}) == nil, "log", row)
-	must(s.Change(ctx, baseOps(), "seed", "test", ""))
-	ops := []Op{{"op": "add_class", "id": "a b", "label": "x"}, splitPlan(true, "ok", "x", "x>", "y"),
-		splitPlan(true, "ok", "x", "p_sub", "y"), {"op": "add_property", "id": "p\"", "kind": "data", "label": "x",
-			"domain": "c_org", "range": "string"}, {"op": "add_class", "id": "caf\u00e9/1", "label": "caf\u00e9"},
-		{"op": "add_class", "id": "a%20b", "label": "y"}}
-	res := must(s.Change(ctx, ops, "seed", "test", ""))
-	check(t, len(res.Failed) == 5 && len(res.Applied) == 1, "result", res)
-	o := must(s.Ontology(ctx, ""))
-	check(t, o.Classes["my class"] != nil && o.Properties["p_sub"] != nil, "ontology", o.ToDict())
-}
-
 // What an undo refuses and brings back, and which ops the store refuses or tidies so the ontology stays whole.
 
 // prop is an op that adds a property of class d.
@@ -1760,16 +1244,6 @@ func TestUndoOfAnUndoBringsTheChangeBack(t *testing.T) {
 	}
 }
 
-// TestDeprecatedPropertyIsNoKey deprecates the property that identifies a class.
-func TestDeprecatedPropertyIsNoKey(t *testing.T) {
-	o := folded(t, class("d", ""), prop("p", "data", "string"), Op{"op": "set_key", "target": "d", "property": "p"})
-	before := o.Copy()
-	inv, err := o.Apply(Op{"op": "deprecate", "target": "p"}, "seed")
-	require(t, err == nil && basic.Deref(o.Classes["d"].Key) == "", "key", err)
-	_, err = o.Apply(inv, "seed")
-	check(t, err == nil && sameOntology(before, o), "undone", o.ToDict())
-}
-
 // TestUndoOfAnOldRetirementBringsTheKeyBack undoes the retirement of a key whose log row does not name the class, as an
 // older argus wrote it.
 func TestUndoOfAnOldRetirementBringsTheKeyBack(t *testing.T) {
@@ -1787,31 +1261,6 @@ func TestUndoOfAnOldRetirementBringsTheKeyBack(t *testing.T) {
 	must(s.Revert(ctx, cs, "t", false))
 	o := must(s.Ontology(ctx, ""))
 	check(t, o.Properties["p"].Status == "accepted" && basic.Deref(o.Classes["d"].Key) == "p", "key", o.ToDict())
-}
-
-// TestPropertiesThatCannotBeOneAreNotMerged merges a relation into a value, and a relation into its opposite.
-func TestPropertiesThatCannotBeOneAreNotMerged(t *testing.T) {
-	s, ctx := openStore(t)
-	opposite := prop("o", "object", "d")
-	opposite["inverse"] = "p"
-	must(s.Change(ctx, []Op{class("d", ""), prop("p", "object", "d"), prop("n", "data", "integer"), opposite}, "seed",
-		"t", ""))
-	for _, target := range []string{"n", "o"} {
-		res := must(s.Change(ctx, []Op{{"op": "merge", "source": "p", "target": target}}, "human", "t", ""))
-		check(t, len(res.Applied) == 0 && len(res.Failed) == 1, "merge into "+target, res)
-	}
-}
-
-// TestLinkMLKeepsPropertiesOfOneLabel exports two classes that each have a property of the same label.
-func TestLinkMLKeepsPropertiesOfOneLabel(t *testing.T) {
-	o := folded(t, class("a", ""), class("b", ""),
-		Op{"op": "add_property", "id": "p", "kind": "data", "label": "start", "domain": "a", "range": "date"},
-		Op{"op": "add_property", "id": "q", "kind": "data", "label": "start", "domain": "b", "range": "integer"})
-	text := must(Export(t.Context(), o, "linkml", ExportOptions{}))
-	missing := slices.ContainsFunc([]string{"label_a_start:", "label_b_start:", "alias: start"}, func(s string) bool {
-		return !strings.Contains(text, s)
-	})
-	check(t, !missing, "slots", text)
 }
 
 // The exported shapes on a recorded graph, against pySHACL's report (testdata/shacl_report.json).

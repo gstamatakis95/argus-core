@@ -43,7 +43,7 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 <path class="flow" d="M24 77L24 319Q24 325.5 30.5 325.5L37 325.5"/>
 <path class="head" d="M0 0L-10 -5.5L-10 5.5Z" transform="translate(44 325.5) rotate(0)"/>
 <rect class="box store" x="44" y="380" width="280" height="65" rx="8"/>
-<text class="strong" x="58" y="406">Files and vocabularies</text>
+<text class="strong" x="58" y="406">Files</text>
 <text class="body" x="58" y="428">stay as they are</text>
 <path class="flow" d="M24 77L24 406Q24 412.5 30.5 412.5L37 412.5"/>
 <path class="head" d="M0 0L-10 -5.5L-10 5.5Z" transform="translate(44 412.5) rotate(0)"/>

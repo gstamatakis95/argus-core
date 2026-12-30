@@ -288,7 +288,7 @@ type NewEntity struct {
 	ID        string
 }
 
-// AddEntity adds an entity and logs it.
+// AddEntity adds an entity and logs it. One that an agent would add to a fixed list waits for a person instead.
 func (k *Knowledge) AddEntity(ctx context.Context, e NewEntity) (string, error) {
 	if e.Origin == "" {
 		e.Origin = "agent"
@@ -304,8 +304,13 @@ func (k *Knowledge) AddEntity(ctx context.Context, e NewEntity) (string, error) 
 	for _, a := range e.Aliases {
 		aliases = append(aliases, a)
 	}
+	op := map[string]any{"op": "add_entity", "class": e.ClassID, "name": e.Name}
+	status := "active"
+	if list := Joins(o, "", e.ClassID); list != "" && access.HandOf(ctx, e.Origin) == access.Agent {
+		op["op"], op["list"], status = "hold_entity", list, Waiting
+	}
 	r := store.Row{"class_id": e.ClassID, "name": e.Name, "norm": textutil.NormName(e.Name), "aliases": aliases,
-		"status": "active", "origin": e.Origin, "locked": e.Origin == "human", "ontology_version": o.Version(),
+		"status": status, "origin": e.Origin, "locked": e.Origin == "human", "ontology_version": o.Version(),
 		"valid_from": basic.NilIfBlank(e.ValidFrom), "valid_to": basic.NilIfBlank(e.ValidTo)}
 	if e.ID != "" {
 		r["id"] = e.ID
@@ -314,8 +319,8 @@ func (k *Knowledge) AddEntity(ctx context.Context, e NewEntity) (string, error) 
 	if err != nil {
 		return "", err
 	}
-	return id, k.logABox(ctx, map[string]any{"op": "add_entity", "id": id, "class": e.ClassID, "name": e.Name},
-		e.Origin, e.Author)
+	op["id"] = id
+	return id, k.logABox(ctx, op, e.Origin, e.Author)
 }
 
 // Span is a piece of evidence: where in which document a statement was read.
@@ -535,7 +540,7 @@ func (c *conv) factWith(a store.Row, evs []store.Row) *knowledgev1.Fact {
 	f := &knowledgev1.Fact{Id: store.Str(a, "id"), SubjectId: store.Str(a, "subject_id"),
 		PropertyIri: store.Str(a, "property_id"), Object: valueOf(a), Validity: validityOf(a),
 		TimeSource: timeSourceOf(a), Review: reviewOf(ReviewTag(a, c.tags)), Status: store.Str(a, "status"),
-		Negated: store.Str(a, "assertion_status") == "negated", Locked: store.Bool(a, "locked"),
+		AssertionStatus: store.Str(a, "assertion_status"), Locked: store.Bool(a, "locked"),
 		RecordedAt: bitemporal.Stamp(store.Str(a, "created_at")), Supersedes: c.sup[store.Str(a, "id")],
 		Provenance: &commonv1.Provenance{Author: &commonv1.Author{Kind: authorKindOf(origin), Id: origin},
 			Evidence: spans, Confidence: store.Float(a, "confidence"), RunId: store.Str(a, "run_id")}}
@@ -659,6 +664,9 @@ func (k *Knowledge) writeFacts(ctx context.Context, m *knowledgev1.WriteFactsReq
 	}
 	stats := WriteStats{}
 	for _, f := range m.GetFacts() {
+		if err := CheckStance(cmp.Or(f.GetAssertionStatus(), "asserted")); err != nil {
+			return nil, err
+		}
 		id, err := k.WriteFact(ctx, factIn(f, ids, origin, cmp.Or(f.GetProvenance().GetRunId(),
 			m.GetRunId())), stats)
 		if err != nil {
@@ -679,13 +687,10 @@ func (k *Knowledge) writeFacts(ctx context.Context, m *knowledgev1.WriteFactsReq
 func factIn(f *knowledgev1.Fact, ids map[string]string, origin, runID string) FactIn {
 	pick := func(id string) string { return cmp.Or(ids[id], id) }
 	obj, val, _ := valueIn(f.GetObject())
-	st := "asserted"
-	if f.GetNegated() {
-		st = "negated"
-	}
 	in := FactIn{SubjectID: pick(f.GetSubjectId()), PropertyID: f.GetPropertyIri(), ObjectID: pick(obj),
-		Value: val, AssertionStatus: st, ValidFrom: dateOf(f.GetValidity().GetFrom()),
-		ValidTo: dateOf(f.GetValidity().GetTo()), Confidence: f.GetProvenance().GetConfidence(),
+		Value: val, AssertionStatus: cmp.Or(f.GetAssertionStatus(), "asserted"),
+		ValidFrom: dateOf(f.GetValidity().GetFrom()),
+		ValidTo:   dateOf(f.GetValidity().GetTo()), Confidence: f.GetProvenance().GetConfidence(),
 		Status: f.GetStatus(), Origin: origin, Locked: f.GetLocked(), RunID: runID, Features: map[string]any{}}
 	if obj == "" {
 		in.ObjectID = ""
@@ -1104,6 +1109,7 @@ type Class struct {
 	Origin     string
 	Locked     bool
 	MergedInto string
+	Fixed      bool // a fixed list: only a person adds an entity
 }
 
 // Property is one property of the ontology.
@@ -1657,7 +1663,7 @@ func ClassList(o *registry.Ontology) []Class {
 func classOf(c *registry.ClassDef) Class {
 	return Class{ID: c.ID, Label: c.Label, Definition: c.Definition, Aliases: c.Aliases,
 		Parent: basic.Deref(c.Parent), Key: basic.Deref(c.Key), Status: c.Status, Origin: c.Origin, Locked: c.Locked,
-		MergedInto: basic.Deref(c.MergedInto)}
+		MergedInto: basic.Deref(c.MergedInto), Fixed: c.Fixed}
 }
 
 // propertyOf converts a registry property.

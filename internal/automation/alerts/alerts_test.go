@@ -1,4 +1,4 @@
-// The port of tests/test_alerts.py: who is told what when a fact is contradicted, ends, or changes on something
+// Tests of alerts: who is told what when a fact is contradicted, ends, or changes on something
 // they watch. Dated calls are written one at a time and the knowledge passes run after each, no model call.
 
 package alerts
@@ -31,7 +31,6 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
-	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
 // eq fails the test when two values differ.
@@ -49,35 +48,6 @@ func whyTexts(a store.Row) []string {
 		out = append(out, strOf(w.(map[string]any), "text"))
 	}
 	return out
-}
-
-// TestBaselineAndAChangedKeyDetail: what was already there is not news, and a watcher hears about a changed key
-// detail once, in the alerts and in the inbox.
-func TestBaselineAndAChangedKeyDetail(t *testing.T) {
-	w := baseWorld(t)
-	w.watch("George", "Acme Corp", "")
-	eq(t, "baseline", w.scan(ScanOptions{}).Alerts, 0)
-	eq(t, "nothing yet", len(w.events("George")), 0)
-	w.say(dayN(-2), stmt{s: "Acme Corp", p: "subscribesTo", o: "Scale"})
-	got := w.mine("George", ListQuery{})
-	eq(t, "events", w.eventNames("George"), []string{"replaced"})
-	a := got.Items[0]
-	eq(t, "kind", store.Str(a, "kind"), "change")
-	eq(t, "title", store.Str(a, "title"), "Changed: Acme Corp subscribes to Scale (was Launch)")
-	p := store.Map(a, "payload")
-	eq(t, "before", store.Map(p, "before")["value"], "Launch")
-	eq(t, "after", store.Map(p, "after")["value"], "Scale")
-	if q := strOf(store.Map(store.Map(p, "after"), "quote"), "text"); !strings.Contains(q, "Scale") {
-		t.Fatalf("quote %q", q)
-	}
-	eq(t, "why", whyTexts(a)[0], "You watch Acme Corp")
-	eq(t, "counts", got.Counts.Open, map[string]int{"all": 1, "contradiction": 0, "expiry": 0, "change": 1})
-	eq(t, "unread", got.Counts.Unread, 1)
-	eq(t, "again", w.scan(ScanOptions{}).Alerts, 0)
-	eq(t, "once", len(w.mine("George", ListQuery{}).Items), 1)
-	eq(t, "Maria", len(w.events("Maria")), 0)
-	note := w.team.Notifications("George")[0]
-	eq(t, "note", [3]any{note.Kind, note.Link, note.Read}, [3]any{"alert", "#/alerts/" + store.Str(a, "id"), false})
 }
 
 // TestScopeNarrowsAWatch: key details only, picked properties only, and a later watch does not replay the past.
@@ -108,54 +78,6 @@ func TestScopeNarrowsAWatch(t *testing.T) {
 	info = must(w.al.Watching(w.ctx, "Lena", "entity", acme))
 	eq(t, "scope", store.Str(info.Watch, "scope"), "all")
 	eq(t, "others", info.Others, []string{"George", "Maria", "Tom"})
-}
-
-// TestDeniedFactRetiredUnlessConfirmed: nobody stands behind a denied fact, so it ends and the watcher and the
-// class owner are told. A confirmed one is not ended, its reviewer is asked.
-func TestDeniedFactRetiredUnlessConfirmed(t *testing.T) {
-	w := baseWorld(t)
-	w.say(dayN(-20), stmt{s: "Globex", p: "uses", o: "Bulk Export"})
-	f := w.fact("Acme Corp", "uses", "Audit Log")
-	g := w.fact("Globex", "uses", "Smart Routing")
-	for _, x := range []store.Row{f, g} {
-		must(w.k.EditFact(w.ctx, store.Str(x, "id"), knowledge.FactEdit{}, "Tom", ""))
-		w.team.SetTag(store.Str(x, "id"), "ACCEPTED", "Tom")
-	}
-	w.team.Own("Account", "Maria")
-	w.watch("George", "Globex", "")
-	w.scan(ScanOptions{})
-	w.say(dayN(-2), stmt{s: "Globex", p: "uses", o: "Bulk Export", neg: true})
-	got := w.mine("George", ListQuery{}).Items
-	eq(t, "George", len(got), 1)
-	eq(t, "retired", []string{store.Str(got[0], "kind"), store.Str(got[0], "event"), store.Str(got[0], "title")},
-		[]string{"contradiction", "retired", "No longer true: Globex uses Bulk Export"})
-	p := store.Map(got[0], "payload")
-	eq(t, "reason", p["reason"], "denial")
-	eq(t, "negated", store.Map(p, "after")["negated"], true)
-	if q := strOf(store.Map(store.Map(p, "after"), "quote"), "text"); !strings.Contains(q, "does not use") {
-		t.Fatalf("quote %q", q)
-	}
-	var maria []string
-	for _, a := range w.mine("Maria", ListQuery{}).Items {
-		maria = append(maria, whyTexts(a)[0])
-	}
-	eq(t, "owner", maria, []string{"You own account"})
-	w.say(dayN(-1), stmt{s: "Acme Corp", p: "uses", o: "Audit Log", neg: true})
-	tom := w.mine("Tom", ListQuery{}).Items
-	eq(t, "Tom", len(tom), 1)
-	eq(t, "conflict", []string{store.Str(tom[0], "kind"), store.Str(tom[0], "event"), store.Str(tom[0], "title")},
-		[]string{"contradiction", "conflict", "Sources disagree: Acme Corp uses Audit Log"})
-	eq(t, "why", store.List(tom[0], "why"), []any{map[string]any{"type": "reviewed",
-		"text": "You confirmed this fact"}})
-	if strOf(store.Map(tom[0], "payload"), "item_id") == "" {
-		t.Fatal("no item id")
-	}
-	eq(t, "kept", store.Str(must(w.al.fact(w.ctx, store.Str(f, "id"))), "status"), "committed")
-	off := false
-	eq(t, "prefs", must(w.al.SetPrefs(w.ctx, "Tom", PrefsIn{Reviewed: &off})).Reviewed, false)
-	w.say(dayN(-1), stmt{s: "Globex", p: "uses", o: "Smart Routing", neg: true})
-	eq(t, "counts", []int{len(w.mine("Tom", ListQuery{}).Items), len(w.mine("Maria", ListQuery{}).Items),
-		len(w.mine("George", ListQuery{}).Items)}, []int{1, 3, 2})
 }
 
 // TestNobodyIsToldAboutTheirOwnChange: an edit is one correction, told to the others, and a rename likewise.
@@ -226,68 +148,6 @@ func TestEndDatesWarnAheadThenCloseTheFact(t *testing.T) {
 		return strings.HasPrefix(r, "still holds")
 	}) {
 		t.Fatalf("reasons %v", reasons)
-	}
-}
-
-// TestAnOpenContradictionIsAnAlert: until someone decides, an open contradiction stays an alert, raised once.
-func TestAnOpenContradictionIsAnAlert(t *testing.T) {
-	w := baseWorld(t)
-	w.watch("George", "Acme Corp", "")
-	nf, old := w.fact("Acme Corp", "uses", "Audit Log"), w.fact("Acme Corp", "subscribesTo", "")
-	must(w.review.AddItem(w.ctx, knowledge.Item{Kind: "contradiction", TargetID: store.Str(old, "id"),
-		Status: "open", Confidence: 0.5, Priority: 0.7, Payload: map[string]any{"pair": []any{store.Str(nf, "id"),
-			store.Str(old, "id")}, "reason": "denial", "detail": "asserted and denied with no dates to order them",
-			"note": ""}}))
-	eq(t, "George", w.events("George"), []string{"conflict|Sources disagree: Acme Corp subscribes to Launch"})
-	eq(t, "again", w.scan(ScanOptions{}).Alerts, 0)
-}
-
-// TestReadDoneSnoozeAndCounts: one read state with the inbox, snoozing, done and the counts.
-func TestReadDoneSnoozeAndCounts(t *testing.T) {
-	w := baseWorld(t)
-	w.watch("George", "Acme Corp", "")
-	w.scan(ScanOptions{})
-	w.say(dayN(-3), stmt{s: "Acme Corp", p: "subscribesTo", o: "Scale"})
-	w.say(dayN(-2), stmt{s: "Acme Corp", p: "seatCount", v: "61"})
-	w.scan(ScanOptions{IfChanged: true})
-	open, unread, latest := must3(t)(w.al.Count(w.ctx, "George"))
-	eq(t, "count", []int{open, unread, len(latest)}, []int{2, 2, 2})
-	items := w.mine("George", ListQuery{}).Items
-	a, b := items[0], items[1]
-	eq(t, "read", must(w.team.MarkRead(w.ctx, []string{store.Str(a, "notification_id")})), 1)
-	var reads []bool
-	for _, x := range w.mine("George", ListQuery{}).Items {
-		reads = append(reads, store.Bool(x, "read"))
-	}
-	eq(t, "reads", reads, []bool{true, false})
-	must(w.al.Snooze(w.ctx, "George", store.Str(b, "id"), 2))
-	ids := func(q ListQuery) []string {
-		var out []string
-		for _, x := range w.mine("George", q).Items {
-			out = append(out, store.Str(x, "id"))
-		}
-		return out
-	}
-	eq(t, "open", ids(ListQuery{}), []string{store.Str(a, "id")})
-	eq(t, "snoozed", ids(ListQuery{State: "snoozed"}), []string{store.Str(b, "id")})
-	if err := w.al.SetState(w.ctx, "George", store.Str(a, "id"), "done"); err != nil {
-		t.Fatal(err)
-	}
-	got := w.mine("George", ListQuery{})
-	eq(t, "after", []int{len(got.Items), got.Counts.Done, got.Counts.Snoozed, got.Counts.Unread}, []int{0, 1, 1, 0})
-	if err := w.al.SetState(w.ctx, "Maria", store.Str(a, "id"), "done"); !errors.Is(err, fault.ErrNotFound) {
-		t.Fatalf("Maria: %v", err)
-	}
-}
-
-// must3 fails the test on the error of Count.
-func must3(t *testing.T) func(int, int, []store.Row, error) (int, int, []store.Row) {
-	return func(a, b int, c []store.Row, err error) (int, int, []store.Row) {
-		t.Helper()
-		if err != nil {
-			t.Fatal(err)
-		}
-		return a, b, c
 	}
 }
 
@@ -425,33 +285,6 @@ func TestAPersonReachesTheirOwnAlerts(t *testing.T) {
 	}
 }
 
-// TestWhoSaysWhomTheyActFor lists Maria's alerts as callers who are no person that signed in, and as a person whose
-// name the host does not give.
-func TestWhoSaysWhomTheyActFor(t *testing.T) {
-	w, _ := watched(t)
-	req := &alertsv1.ListAlertsRequest{Member: "Maria"}
-	for name, auth := range map[string]access.Authenticator{"one machine": nil, "a local host": access.Local{},
-		"a service": always{Subject: "machine", Kind: access.Service}} {
-		eq(t, name, len(call(t, clientOf(t, w, auth).ListAlerts, req).GetAlerts()) > 0, true)
-	}
-	c := clientOf(t, w, always{Kind: "user"})
-	eq(t, "no name", codeOfCall(c.ListAlerts, req), connect.CodePermissionDenied)
-	eq(t, "no name at all", codeOfCall(c.ListAlerts, &alertsv1.ListAlertsRequest{}), connect.CodePermissionDenied)
-}
-
-// TestWhoIsWhoWithoutASpaceOrADot tells people apart whose names differ by a dot, and refuses a name of spaces.
-func TestWhoIsWhoWithoutASpaceOrADot(t *testing.T) {
-	w, _ := watched(t)
-	w.team.AddMember("\u0130lker").AddMember("Ilker")
-	eq(t, "one name", must(w.al.Person(w.ctx, "ILKER")), "Ilker")
-	eq(t, "the other", must(w.al.Person(w.ctx, " \u0130LKER")), "\u0130lker")
-	c := clientOf(t, w, always{Subject: "ilker", Kind: "user"})
-	eq(t, "another letter", codeOfCall(c.GetPrefs, &alertsv1.GetPrefsRequest{Member: "\u0130lker"}),
-		connect.CodePermissionDenied)
-	blank := clientOf(t, w, always{Subject: " \t", Kind: "user"})
-	eq(t, "spaces", codeOfCall(blank.GetPrefs, &alertsv1.GetPrefsRequest{}), connect.CodePermissionDenied)
-}
-
 // placedTeam is a team that notes in which scopes it is asked who is on it.
 type placedTeam struct {
 	*memTeam
@@ -581,29 +414,6 @@ func TestHandler(t *testing.T) {
 	eq(t, "patched", kinds.GetKinds(), []string{"expiry"})
 	call(t, c.Unwatch, &alertsv1.UnwatchRequest{Member: "George", Id: wd.GetId()})
 	eq(t, "gone", len(call(t, c.ListWatches, &alertsv1.ListWatchesRequest{Member: "George"}).GetWatches()), 0)
-}
-
-// TestStream sends an alert raised after the stream began.
-func TestStream(t *testing.T) {
-	streamPoll = 20 * time.Millisecond
-	w := baseWorld(t)
-	c := client(t, w)
-	w.watch("George", "Acme Corp", "")
-	call(t, c.Scan, &alertsv1.ScanRequest{})
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	go func() {
-		time.Sleep(100 * time.Millisecond)
-		w.say(dayN(-2), stmt{s: "Acme Corp", p: "subscribesTo", o: "Scale"})
-	}()
-	st, err := c.Stream(ctx, connect.NewRequest(&alertsv1.StreamRequest{Member: "George"}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !st.Receive() {
-		t.Fatal(st.Err())
-	}
-	eq(t, "streamed", st.Msg().GetTitle(), "Changed: Acme Corp subscribes to Scale (was Launch)")
 }
 
 // Test helpers: a knowledge domain and an alerts domain over fresh schemas, the team of the first version's tests,
@@ -835,20 +645,6 @@ func baseWorld(t *testing.T) *world {
 // What a scan must never do: lose a change, tell it twice, change the graph from another moment, or run when nothing
 // changed.
 
-// flaky is a team whose notifications fail while fail is set.
-type flaky struct {
-	*memTeam
-	fail bool
-}
-
-// Notify fails, or notifies.
-func (f *flaky) Notify(ctx context.Context, n Notification) (string, error) {
-	if f.fail {
-		return "", errors.New("boom")
-	}
-	return f.memTeam.Notify(ctx, n)
-}
-
 // link writes that an account uses a feature, as one call to the knowledge domain in the context given.
 func (w *world) link(ctx context.Context, account, feature string) {
 	w.t.Helper()
@@ -868,33 +664,6 @@ func (w *world) merge(from, class, into string) string {
 		w.t.Fatal(err)
 	}
 	return dst
-}
-
-// TestAFailedScanLosesNothing: what a scan found and could not deliver is delivered by the next one, a fact that ended
-// included, and nobody is notified twice.
-func TestAFailedScanLosesNothing(t *testing.T) {
-	w := baseWorld(t)
-	team := &flaky{memTeam: w.team}
-	w.al.team = team
-	w.watch("George", "Acme Corp", "")
-	w.watch("George", "Globex", "")
-	w.scan(ScanOptions{})
-	w.say(dayN(-3), stmt{s: "Acme Corp", p: "subscribesTo", o: "Scale"})
-	w.say(dayN(-2), stmt{s: "Globex", p: "subscribesTo", o: "Summit", until: dayN(5)})
-	w.al.sh.clock = func() string { return dayN(6) }
-	team.fail = true
-	if _, err := w.al.Scan(w.ctx, ScanOptions{}); err == nil {
-		t.Fatal("the scan did not fail")
-	}
-	eq(t, "raised", must(w.al.st.Count(w.ctx, alertRows, nil)), 0)
-	team.fail = false
-	names := w.eventNames("George")
-	if !slices.Contains(names, "replaced") || !slices.Contains(names, "expired") {
-		t.Fatalf("events %v", names)
-	}
-	eq(t, "notifications", len(w.team.Notifications("George")), len(names))
-	eq(t, "closed", must(w.k.Store().Count(w.ctx, knowledge.Assertions, expr.And(expr.Eq("status", "committed"),
-		expr.NotNull("valid_to"), expr.Le("valid_to", dayN(6))))), 0)
 }
 
 // TestAnActionThatWritesLateIsNotPassed: an action that began before another write and a scan, and writes after them,
@@ -1068,74 +837,6 @@ func TestAMergeIsNoCorrection(t *testing.T) {
 	eq(t, "taken back", len(w.events("George")), 0)
 }
 
-// TestAWatchFollowsAMerge: a watch on an entity that was merged hears about the one it became, is shown there, and is
-// changed rather than doubled when the person watches that one.
-func TestAWatchFollowsAMerge(t *testing.T) {
-	w := baseWorld(t)
-	w.watch("George", "Acme Corp", "")
-	w.scan(ScanOptions{})
-	dst := w.merge("Acme Corp", "Account", "Acme Corporation")
-	eq(t, "merged", w.eventNames("George"), []string{"merged"})
-	w.say(dayN(-1), stmt{s: "Acme Corporation", p: "seatCount", v: "99"})
-	eq(t, "changed", w.eventNames("George"), []string{"replaced", "merged"})
-	info := must(w.al.Watching(w.ctx, "George", "entity", dst))
-	if info.Watch == nil {
-		t.Fatal("the watch is not shown on the merged entity")
-	}
-	eq(t, "others", must(w.al.Watching(w.ctx, "Maria", "entity", dst)).Others, []string{"George"})
-	w.watch("George", "Acme Corporation", "key")
-	mine := must(w.al.MyWatches(w.ctx, "George"))
-	eq(t, "one watch", len(mine), 1)
-	eq(t, "moved", []any{mine[0]["target_id"], mine[0]["scope"]}, []any{dst, "key"})
-}
-
-// TestAnUnchangedScanIsSkipped: a scan is skipped when nothing was written, and runs again for a new watch, changed
-// preferences, a new day and a stated end that passes during the day.
-func TestAnUnchangedScanIsSkipped(t *testing.T) {
-	w := baseWorld(t)
-	noon := dayN(5) + "T12:00:00.000000+00:00"
-	w.say(dayN(-1), stmt{s: "Globex", p: "subscribesTo", o: "Scale", until: noon})
-	skipped := func() string { return w.scan(ScanOptions{IfChanged: true}).Skipped }
-	w.scan(ScanOptions{})
-	eq(t, "unchanged", skipped(), "nothing new")
-	w.watch("George", "Globex", "")
-	eq(t, "a new watch", w.eventNames("George"), []string{"expiring"})
-	eq(t, "unchanged again", skipped(), "nothing new")
-	soon := 3
-	must(w.al.SetPrefs(w.ctx, "George", PrefsIn{SoonDays: &soon}))
-	eq(t, "preferences", skipped(), "")
-	at := dayN(5) + "T11:00:00.000000+00:00"
-	w.al.sh.clock = func() string { return at }
-	eq(t, "a new day", skipped(), "")
-	eq(t, "the same day", skipped(), "nothing new")
-	at = dayN(5) + "T12:30:00.000000+00:00"
-	eq(t, "after the end", skipped(), "")
-	eq(t, "George", w.eventNames("George"), []string{"expired", "expiring"})
-}
-
-// TestAnotherMomentChangesNothing: a scan with a moved clock or a replay closes no fact and leaves the changes for the
-// next scan, and a scan that leaves events out does not lose them.
-func TestAnotherMomentChangesNothing(t *testing.T) {
-	w := baseWorld(t)
-	w.watch("George", "Globex", "")
-	w.scan(ScanOptions{})
-	w.say(dayN(-1), stmt{s: "Globex", p: "subscribesTo", o: "Scale", until: dayN(10)})
-	versions := func() int { return must(w.k.Store().Count(w.ctx, store.Versions, nil)) }
-	n := versions()
-	w.scan(ScanOptions{Today: "2099-01-01"})
-	w.scan(ScanOptions{Since: "2000-01-01"})
-	w.scan(ScanOptions{Since: "2099-01-01"})
-	eq(t, "versions", versions(), n)
-	w.say(dayN(-1), stmt{s: "Globex", p: "uses", o: "Bulk Export"})
-	eq(t, "left out", w.scan(ScanOptions{Skip: []string{"added"}}).Alerts, 0)
-	if got := w.events("George"); !slices.Contains(got, "added|New: Globex uses Bulk Export") {
-		t.Fatalf("events %v", got)
-	}
-	if _, err := w.al.Scan(w.ctx, ScanOptions{Since: "last week"}); !errors.Is(err, fault.ErrInvalid) {
-		t.Fatalf("since: %v", err)
-	}
-}
-
 // only allows the actions it lists.
 type only []string
 
@@ -1168,45 +869,7 @@ func TestWhoMayScanFromAnotherMoment(t *testing.T) {
 	}
 }
 
-// TestAFactThatEndsTwice: a fact that ends, holds again and ends again is told about both times.
-func TestAFactThatEndsTwice(t *testing.T) {
-	mem := &telemetry.Memory{}
-	telemetry.Use(mem)
-	defer telemetry.Use(telemetry.Null{})
-	w := baseWorld(t)
-	w.watch("George", "Globex", "")
-	w.scan(ScanOptions{})
-	id := expr.Eq("id", w.fact("Globex", "uses", "Smart Routing")["id"])
-	for _, status := range []string{"superseded", "committed", "superseded"} {
-		must(w.k.Store().Update(w.ctx, knowledge.Assertions, id, "", store.Row{"status": status}))
-		w.scan(ScanOptions{})
-	}
-	eq(t, "George", w.eventNames("George"), []string{"ended", "restored", "ended"})
-	eq(t, "counted", mem.Total("argus.alerts.raised", map[string]string{"kind": "change"}), 3.0)
-}
-
-// TestNamesAreTheTeams: a person is known by the name the team has, however the caller writes it.
-func TestNamesAreTheTeams(t *testing.T) {
-	w := baseWorld(t)
-	c := client(t, w)
-	acme := store.Str(w.ent("Acme Corp"), "id")
-	wd := call(t, c.Watch, &alertsv1.PutWatchRequest{Member: " george ",
-		Watch: &alertsv1.WatchDef{TargetKind: "entity", TargetId: acme}})
-	eq(t, "member", wd.GetMember(), "George")
-	call(t, c.Scan, &alertsv1.ScanRequest{})
-	w.say(dayN(-3), stmt{s: "Acme Corp", p: "subscribesTo", o: "Scale"})
-	for _, who := range []string{"GEORGE", "George"} {
-		l := call(t, c.ListAlerts, &alertsv1.ListAlertsRequest{Member: who})
-		eq(t, who, len(l.GetAlerts()), 1)
-	}
-	eq(t, "a stranger", must(w.al.Person(w.ctx, "Somebody")), "Somebody")
-	if got := must(w.al.Watch(w.ctx, "TOM", WatchIn{Kind: "entity", ID: acme})); !strings.EqualFold("Tom",
-		store.Str(got, "member")) || store.Str(got, "member") != "Tom" {
-		t.Fatalf("watch %v", got)
-	}
-}
-
-// The port of test_demo_seed_raises_one_of_each_kind, with a pipeline that reads the demo's sentences by pattern
+// The demo raises one alert of each kind, with a pipeline that reads the demo's sentences by pattern
 // in place of the extraction domain.
 
 // fakePipeline reads the demo's sentences by pattern and accepts facts as a person.

@@ -1277,6 +1277,7 @@ type Labelling struct {
 	Note          string                 `protobuf:"bytes,11,opt,name=note,proto3" json:"note,omitempty"` // why it does not go on, when something went wrong
 	Author        *v1.Author             `protobuf:"bytes,12,opt,name=author,proto3" json:"author,omitempty"`
 	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	Model         string                 `protobuf:"bytes,14,opt,name=model,proto3" json:"model,omitempty"` // the one that gave the last labels, empty before the first
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1400,6 +1401,13 @@ func (x *Labelling) GetCreatedAt() *timestamppb.Timestamp {
 		return x.CreatedAt
 	}
 	return nil
+}
+
+func (x *Labelling) GetModel() string {
+	if x != nil {
+		return x.Model
+	}
+	return ""
 }
 
 // Measures say how good a cluster is. All distances go from 0, the same, to 1, nothing in common. Those of patterns are
@@ -5177,7 +5185,7 @@ const file_argus_clusters_v1_clusters_proto_rawDesc = "" +
 	"\x16ListLabellingsResponse\x12<\n" +
 	"\n" +
 	"labellings\x18\x01 \x03(\v2\x1c.argus.clusters.v1.LabellingR\n" +
-	"labellings\"\xa6\x03\n" +
+	"labellings\"\xbc\x03\n" +
 	"\tLabelling\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1c\n" +
 	"\tcriterion\x18\x02 \x01(\tR\tcriterion\x12\x16\n" +
@@ -5193,7 +5201,8 @@ const file_argus_clusters_v1_clusters_proto_rawDesc = "" +
 	"\x04note\x18\v \x01(\tR\x04note\x12/\n" +
 	"\x06author\x18\f \x01(\v2\x17.argus.common.v1.AuthorR\x06author\x129\n" +
 	"\n" +
-	"created_at\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"T\n" +
+	"created_at\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12\x14\n" +
+	"\x05model\x18\x0e \x01(\tR\x05model\"T\n" +
 	"\bMeasures\x12\x16\n" +
 	"\x06spread\x18\x01 \x01(\x01R\x06spread\x12\x10\n" +
 	"\x03gap\x18\x02 \x01(\x01R\x03gap\x12\x1e\n" +

@@ -36,7 +36,7 @@ func TestLicences(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"SIL OPEN FONT LICENSE", "Preact", "EDM Council", "The Go Authors",
+	for _, want := range []string{"SIL OPEN FONT LICENSE", "Preact", "The Go Authors",
 		"github.com/jackc/pgx/v5 v", "go.yaml.in/yaml/v3 v"} {
 		if !strings.Contains(string(text), want) {
 			t.Errorf("%s is missing", want)

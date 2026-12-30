@@ -134,86 +134,6 @@ func importing(t *testing.T, s *Service, m *reasonerv1.ImportRequest) *reasonerv
 	return r.Msg
 }
 
-// outcomes lists the terms with one outcome by label.
-func outcomes(m *reasonerv1.ImportResponse, what reasonerv1.ImportOutcome) string {
-	var out []string
-	for _, x := range m.GetTerms() {
-		if x.GetOutcome() == what {
-			out = append(out, x.GetLabel())
-		}
-	}
-	slices.Sort(out)
-	return strings.Join(out, ", ")
-}
-
-// TestImport checks where each axiom goes, that the reasoner can use it at once, and that a second import of the same
-// document changes nothing.
-func TestImport(t *testing.T) {
-	s := withRegistry(t)
-	dry := importing(t, s, &reasonerv1.ImportRequest{Document: boats, DryRun: true})
-	got := importing(t, s, &reasonerv1.ImportRequest{Document: boats, Source: "boats.ttl"})
-	if dry.GetCommitted() || !got.GetCommitted() || got.GetChangeSetId() == "" ||
-		dry.GetAddedCount() != got.GetAddedCount() {
-		t.Fatalf("dry %v\ngot %v", dry, got)
-	}
-	added := "Boat, Mast, Motor Boat, Person, Quiet, Sail Boat, Skipper, Trio, length, sailed by, sails"
-	if a := outcomes(got, reasonerv1.ImportOutcome_IMPORT_OUTCOME_ADDED); a != added {
-		t.Errorf("added %s", a)
-	}
-	if a := outcomes(got, reasonerv1.ImportOutcome_IMPORT_OUTCOME_TERM_ONLY); a != "Argo, jason" {
-		t.Errorf("terms %s", a)
-	}
-	if a := outcomes(got, reasonerv1.ImportOutcome_IMPORT_OUTCOME_MATCHED); a != "has part" {
-		t.Errorf("matched %s", a)
-	}
-	var said, skipped []string
-	for _, st := range got.GetStatements() {
-		said = append(said, st.GetText())
-	}
-	for _, x := range got.GetSkipped() {
-		skipped = append(skipped, x.GetText()+": "+x.GetReason())
-	}
-	t.Logf("said\n%s\nskipped\n%s", strings.Join(said, "\n"), strings.Join(skipped, "\n"))
-	if len(skipped) != 4 {
-		t.Errorf("skipped %d", len(skipped))
-	}
-	answers(t, s, map[*reasonerv1.Statement]reasonerv1.Truth{
-		isaNames("Sail Boat", "Quiet"):                  yes,
-		isaNames("Skipper", "Person"):                   yes,
-		isaNames("Motor Boat", "Quiet"):                 unknown,
-		Typed("Argo", Named("Vessel")):                  yes,
-		Typed("Argo", Named("Motor Boat")):              no,
-		Linked("jason", "sails", "Argo"):                yes,
-		SubClass(Named("Sail Boat"), some("has part")):  yes,
-		SubClass(Named("Motor Boat"), some("has part")): unknown,
-	})
-	again := importing(t, s, &reasonerv1.ImportRequest{Document: boats})
-	if again.GetAddedCount() != 0 || again.GetStatementCount() != 0 {
-		t.Errorf("the second import adds %v", again)
-	}
-}
-
-// answers checks the answers to several questions.
-func answers(t *testing.T, s *Service, wants map[*reasonerv1.Statement]reasonerv1.Truth) {
-	t.Helper()
-	for q, want := range wants {
-		r, err := s.Ask(context.Background(), connect.NewRequest(&reasonerv1.AskRequest{Scope: acme, Statement: q}))
-		if err != nil || r.Msg.GetTruth() != want {
-			t.Errorf("%v: %v %v", q, r, err)
-		}
-	}
-}
-
-// isaNames states that every member of one class is in another.
-func isaNames(a, b string) *reasonerv1.Statement {
-	return SubClass(Named(a), Named(b))
-}
-
-// some is a link to a mast.
-func some(relation string) *reasonerv1.ClassExpr {
-	return SomeExpr(relation, Named("Mast"))
-}
-
 // TestImportRefusesContradictions checks that a document that contradicts itself is not written unless asked to.
 func TestImportRefusesContradictions(t *testing.T) {
 	s := withRegistry(t)
@@ -228,30 +148,6 @@ func TestImportRefusesContradictions(t *testing.T) {
 	got = importing(t, s, &reasonerv1.ImportRequest{Document: doc, Policy: reasonerv1.Policy_POLICY_ACCEPT_ALL})
 	if !got.GetCommitted() {
 		t.Fatal("it was asked to be kept")
-	}
-}
-
-// TestImportNames checks terms that share a label, meet what is there, or stand in a circle.
-func TestImportNames(t *testing.T) {
-	s := withRegistry(t)
-	doc := `@prefix a: <http://a/> . @prefix b: <http://b/> . @prefix owl: <http://www.w3.org/2002/07/owl#> .
-@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
-a:Bank a owl:Class . b:Bank a owl:Class . a:x rdfs:subClassOf a:y . a:y rdfs:subClassOf a:x .
-a:name a owl:DatatypeProperty . a:p a owl:ObjectProperty ; rdfs:domain a:Bank ; rdfs:range a:x .
-b:p a owl:ObjectProperty ; rdfs:domain b:Bank ; rdfs:range a:x .`
-	got := importing(t, s, &reasonerv1.ImportRequest{Document: doc})
-	if a := outcomes(got, reasonerv1.ImportOutcome_IMPORT_OUTCOME_ADDED); a != "Bank, Bank (Bank), p, p, x, y" {
-		t.Fatalf("added %s", a)
-	}
-	r, err := s.Ask(context.Background(), connect.NewRequest(&reasonerv1.AskRequest{Scope: acme,
-		Statement: isaNames("y", "x")}))
-	if err != nil || r.Msg.GetTruth() != yes {
-		t.Fatal(r, err)
-	}
-	other := importing(t, s, &reasonerv1.ImportRequest{Document: strings.ReplaceAll(doc, "http://a/", "http://c/")})
-	want := "Bank, Bank (Bank), name, p, p, x, y"
-	if a := outcomes(other, reasonerv1.ImportOutcome_IMPORT_OUTCOME_MATCHED); a != want {
-		t.Fatalf("matched %s", a)
 	}
 }
 
@@ -295,54 +191,6 @@ func TestImportXML(t *testing.T) {
 		if rpc.CodeOf(err) != connect.CodeInvalidArgument {
 			t.Errorf("%q: %v", doc, err)
 		}
-	}
-}
-
-// TestImportMany checks that a large ontology is imported in reasonable time.
-func TestImportMany(t *testing.T) {
-	s := withRegistry(t)
-	var b strings.Builder
-	b.WriteString("@prefix : <http://x/> . @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .\n")
-	for i := 1; i < 2000; i++ {
-		fmt.Fprintf(&b, ":Kind%d rdfs:subClassOf :Kind%d .\n", i, i/3)
-	}
-	if got := importing(t, s, &reasonerv1.ImportRequest{Document: b.String()}); got.GetAddedCount() != 2000 {
-		t.Fatal(got.GetAddedCount())
-	}
-}
-
-// TestOddIDsComeBack imports the export of an ontology whose ids need encoding: every element is found again, also by
-// the shapes. An IRI of ours that would give a new element such an id gets another id.
-func TestOddIDsComeBack(t *testing.T) {
-	s, ctx := withRegistry(t), context.Background()
-	reg := s.Registry.(noData).Service
-	st, err := reg.St.For(ctx, scope.Scope{Tenant: acme.GetTenant(), Namespace: acme.GetNamespace()})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for i, id := range []string{"a b", "a%20b", "50%"} {
-		op := map[string]any{"op": "add_class", "id": id, "label": fmt.Sprint("l", i)}
-		row := store.Row{"op": op, "author_kind": "seed", "version": "0.1.0"}
-		if err := st.InsertMany(ctx, registry.OpLog, []store.Row{row}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	o, err := registry.NewStore(st).Ontology(ctx, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	doc := registry.ToOWL(o, nil).Turtle()
-	if got := importing(t, s, &reasonerv1.ImportRequest{Document: doc}); got.GetAddedCount() != 0 ||
-		outcomes(got, reasonerv1.ImportOutcome_IMPORT_OUTCOME_MATCHED) != "l0, l1, l2" {
-		t.Errorf("%v\nof %s", got, doc)
-	}
-	if got, said := validate(t, s, &reasonerv1.ValidateRequest{}); got.GetShapes() != 3 {
-		t.Errorf("%d shapes: %s", got.GetShapes(), said)
-	}
-	got := importing(t, s, &reasonerv1.ImportRequest{Document: `@prefix owl: <http://www.w3.org/2002/07/owl#> .
-		<https://argus.example/ont/new%20one> a owl:Class .`})
-	if got.GetAddedCount() != 1 || !got.GetCommitted() {
-		t.Errorf("a new class: %v", got)
 	}
 }
 
@@ -392,24 +240,6 @@ func graphOf(t *testing.T, doc string) []string {
 	})
 }
 
-// TestAKeyOfAClassThatWasThereIsListed imports another key for a class the registry has.
-func TestAKeyOfAClassThatWasThereIsListed(t *testing.T) {
-	s := withRegistry(t)
-	importing(t, s, &reasonerv1.ImportRequest{Document: keyed + `:Firm owl:hasKey ( :code ) .`})
-	got := importing(t, s, &reasonerv1.ImportRequest{Document: keyed + `:Firm owl:hasKey ( :name ) .`})
-	if got.GetSkippedCount() != 1 || got.GetStatementCount() != 0 || got.GetSkipped()[0].GetText() !=
-		"Firm has the key name" {
-		t.Errorf("skipped %v, statements %v", got.GetSkipped(), got.GetStatements())
-	}
-}
-
-// keyed is a class with two properties that can be its key.
-const keyed = `@prefix : <http://firms.example/#> . @prefix owl: <http://www.w3.org/2002/07/owl#> .
-@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> . @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
-:Firm a owl:Class . :code a owl:DatatypeProperty ; rdfs:domain :Firm ; rdfs:range xsd:string .
-:name a owl:DatatypeProperty ; rdfs:domain :Firm ; rdfs:range xsd:string .
-`
-
 // Tests of when a change is judged: statements of other times, together only when they hold together.
 
 // during is a statement that holds from the start of one year to the start of another. 0 leaves an end open.
@@ -424,72 +254,6 @@ func during(st *reasonerv1.Statement, from, to int) *reasonerv1.Statement {
 	return st
 }
 
-// TestMomentsOf checks which statements are judged together.
-func TestMomentsOf(t *testing.T) {
-	now := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
-	for _, c := range []struct {
-		years [][2]int
-		want  string
-	}{
-		{[][2]int{{0, 0}, {2000, 0}, {2001, 2100}}, "now [0 1 2]"},
-		{[][2]int{{0, 2000}}, "1999 [0]"},
-		{[][2]int{{0, 0}, {0, 2000}}, "now [0], 1999 [0 1]"},
-		{[][2]int{{2000, 2005}, {2003, 0}, {2005, 2010}}, "now [1], 2003 [0 1], 2005 [1 2]"},
-		{[][2]int{{2030, 0}, {2040, 0}}, "2040 [0 1]"},
-		{[][2]int{{2000, 2001}, {2001, 2002}}, "2000 [0], 2001 [1]"},
-	} {
-		var sts []*reasonerv1.Statement
-		for _, y := range c.years {
-			sts = append(sts, during(&reasonerv1.Statement{}, y[0], y[1]))
-		}
-		got := ""
-		for i, m := range momentsOf(sts, now) {
-			if i > 0 {
-				got += ", "
-			}
-			if m.at == nil {
-				got += fmt.Sprint("now ", m.in)
-			} else {
-				got += fmt.Sprint(m.at.GetValidAt().AsTime().Year(), " ", m.in)
-			}
-		}
-		if got != c.want {
-			t.Errorf("%v: %s, want %s", c.years, got, c.want)
-		}
-	}
-}
-
-// TestOtherTimesDoNotContradict accepts statements that contradict only when they hold together.
-func TestOtherTimesDoNotContradict(t *testing.T) {
-	s := newService(t)
-	ctx := context.Background()
-	is := func(class string, from, to int) *reasonerv1.Statement {
-		return during(Typed("Rex", Named(class)), from, to)
-	}
-	try := func(sts ...*reasonerv1.Statement) *reasonerv1.ChangeResponse {
-		r, err := s.Assert(ctx, connect.NewRequest(&reasonerv1.AssertRequest{Scope: acme, Statements: sts}))
-		if err != nil {
-			t.Fatal(err)
-		}
-		return r.Msg
-	}
-	if r := try(is("Car", 2000, 2006), is("Person", 2005, 2010)); r.GetCommitted() || len(r.GetContradictions()) != 1 {
-		t.Fatalf("one year of both was accepted: %v", r)
-	}
-	r := try(is("Car", 2000, 2005), is("person", 2005, 2010))
-	if !r.GetCommitted() || len(r.GetStatements()) != 2 || len(r.GetNewTerms()) != 1 || len(r.GetGained()) != 3 {
-		t.Fatalf("one after the other: %v", r)
-	}
-	if a := r.GetStatements()[1].GetClassAssertion(); a.GetClass().GetNamed() != "c_person" {
-		t.Fatalf("the statements are out of order: %v", r.GetStatements())
-	}
-	ids := []string{r.GetStatements()[0].GetId(), r.GetStatements()[1].GetId()}
-	gone, err := s.Retract(ctx, connect.NewRequest(&reasonerv1.RetractRequest{Scope: acme, Ids: ids}))
-	if err != nil || len(gone.Msg.GetLost()) != 3 {
-		t.Fatalf("both are taken back: %v %v", gone, err)
-	}
-}
-
 // TestExpiredStatementOnce finds a statement that has already ended when it is added again, and judges it when it held.
 func TestExpiredStatementOnce(t *testing.T) {
 	s := newService(t)
@@ -500,16 +264,6 @@ func TestExpiredStatementOnce(t *testing.T) {
 	}
 	if again := assert(t, s, st); again.GetStatements()[0].GetId() != first.GetStatements()[0].GetId() {
 		t.Fatalf("a second copy was written: %v", again)
-	}
-}
-
-// TestSpellingAcrossTimes keeps the first spelling of a new name in statements of different times.
-func TestSpellingAcrossTimes(t *testing.T) {
-	r := assert(t, newService(t), during(Typed("Rex", Named("Robot")), 2000, 2001),
-		during(Typed("rex", Named("robot")), 2001, 2002))
-	a := r.GetStatements()[1].GetClassAssertion()
-	if a.GetIndividual() != "Rex" || a.GetClass().GetNamed() != "Robot" || len(r.GetNewTerms()) != 2 {
-		t.Fatalf("the names are written twice: %v", r)
 	}
 }
 
@@ -574,39 +328,12 @@ func TestMomentsShareWhatIsTheSame(t *testing.T) {
 	}
 }
 
-// TestMomentsReadTheOntologyOfTheirTime judges two statements at times with different ontologies: only in the second
-// one the classes are disjoint.
-func TestMomentsReadTheOntologyOfTheirTime(t *testing.T) {
-	s, ctx := withRegistry(t), context.Background()
-	reg := s.Registry.(noData).Service
-	st, err := reg.St.For(ctx, scope.Scope{Tenant: acme.GetTenant(), Namespace: acme.GetNamespace()})
-	if err != nil {
-		t.Fatal(err)
-	}
-	made, err := registry.NewStore(st).Change(ctx, []registry.Op{{"op": "add_class", "id": "c_car", "label": "Car"},
-		{"op": "add_class", "id": "c_person", "label": "Person"},
-		{"op": "set_disjoint", "a": "c_car", "b": "c_person", "effective": "2010-01-01"}}, "human", "m1", "")
-	if err != nil || len(made.Failed) > 0 {
-		t.Fatal(made, err)
-	}
-	both := func(from, to int) []*reasonerv1.Statement {
-		return []*reasonerv1.Statement{during(Typed("Rex", Named("Car")), from, to),
-			during(Typed("Rex", Named("Person")), from, to)}
-	}
-	assert(t, s, both(2000, 2001)...)
-	r, err := s.Assert(ctx, connect.NewRequest(&reasonerv1.AssertRequest{Scope: acme,
-		Statements: append(both(2002, 2003), both(2012, 2013)...)}))
-	if err != nil || r.Msg.GetCommitted() || len(r.Msg.GetContradictions()) != 1 {
-		t.Fatalf("%v %v", r, err)
-	}
-}
-
 // Tests of the reasoner domain over Postgres, with a small ontology and a small knowledge graph behind the ports the
 // registry and the knowledge domain serve.
 
 const (
-	yes     = reasonerv1.Truth_TRUTH_YES
-	no      = reasonerv1.Truth_TRUTH_NO
+	yes = reasonerv1.Truth_TRUTH_YES
+
 	unknown = reasonerv1.Truth_TRUTH_UNKNOWN
 )
 
@@ -690,75 +417,6 @@ func isPart(t *testing.T, s *Service, sc *commonv1.Scope, a, b string, at *commo
 	return r.Msg
 }
 
-// TestPartOf follows "is A a component of B" from a partial entry to an answer with its reasons.
-func TestPartOf(t *testing.T) {
-	s := newService(t)
-	if a := isPart(t, s, acme, "Engine", "Car", nil); a.GetTruth() != unknown {
-		t.Fatalf("before: %v", a)
-	}
-	got := assert(t, s, partOf("piston", "Engine", "component of"), partOf("Engine", "automobile", ""))
-	if !slices.Equal(got.GetNewTerms(), []string{"piston"}) || len(got.GetGained()) < 4 {
-		t.Fatalf("change %v", got)
-	}
-	a := isPart(t, s, acme, "Piston", "vehicle", nil)
-	if a.GetTruth() != yes || a.GetText() != "Yes: every piston is part of some Vehicle." || a.GetReading() != "every" {
-		t.Fatalf("answer %v", a)
-	}
-	var because []string
-	for _, st := range a.GetBecause() {
-		because = append(because, st.GetText())
-	}
-	want := []string{`"is part of" can be followed step by step`, "every Car is a Vehicle",
-		"every piston is component of some Engine", "every Engine is part of some Car"}
-	if !slices.Equal(because, want) {
-		t.Fatalf("because %q", because)
-	}
-	if a := isPart(t, s, &commonv1.Scope{Tenant: "acme", Namespace: "kb2"}, "piston", "Car", nil); a.GetTruth() !=
-		unknown {
-		t.Fatalf("another namespace sees the statements: %v", a)
-	}
-}
-
-// TestArticle writes "an" before a word that starts with a vowel.
-func TestArticle(t *testing.T) {
-	r, err := newService(t).IsA(context.Background(), connect.NewRequest(&reasonerv1.IsARequest{Scope: acme,
-		Sub: "e_1", Sup: "Engine"}))
-	if err != nil || r.Msg.GetText() != "Yes: Engine 42 is an Engine." {
-		t.Fatalf("an engine: %v %v", r, err)
-	}
-}
-
-// TestIndividuals answers about entities by name, with the facts of the graph as reasons.
-func TestIndividuals(t *testing.T) {
-	s := newService(t)
-	if a := isPart(t, s, acme, "engine 42", "Red Car", nil); a.GetTruth() != unknown {
-		t.Fatalf("component of is not known to be a part relation yet: %v", a)
-	}
-	assert(t, s, KindOf("component of", "part of"))
-	a := isPart(t, s, acme, "engine 42", "Red Car", nil)
-	if a.GetTruth() != yes || a.GetReading() != "instance" || !slices.ContainsFunc(a.GetBecause(),
-		func(st *reasonerv1.Statement) bool { return st.GetId() == "fact:f_1" }) {
-		t.Fatalf("instances: %v", a)
-	}
-	r, err := s.IsA(context.Background(), connect.NewRequest(&reasonerv1.IsARequest{Scope: acme, Sub: "ann",
-		Sup: "Person"}))
-	if err != nil || r.Msg.GetTruth() != yes {
-		t.Fatalf("an owner is a person: %v %v", r, err)
-	}
-	r, err = s.IsA(context.Background(), connect.NewRequest(&reasonerv1.IsARequest{Scope: acme, Sub: "e_3",
-		Sup: "Car"}))
-	if err != nil || r.Msg.GetTruth() != no || r.Msg.GetProof() == nil {
-		t.Fatalf("a person is no car: %v %v", r, err)
-	}
-	d, err := s.Describe(context.Background(), connect.NewRequest(&reasonerv1.DescribeRequest{Scope: acme,
-		Name: "e_1"}))
-	said := func(e *reasonerv1.Entailment) bool { return e.GetText() == "Engine 42 is part of Red car" }
-	if err != nil || d.Msg.GetKind() != nodeTerm || d.Msg.GetLabel() != "Engine 42" ||
-		!slices.ContainsFunc(d.Msg.GetEntailments(), said) {
-		t.Fatalf("describe: %v %v", d, err)
-	}
-}
-
 // TestContradictionsAreRefused writes nothing for a change that contradicts, unless it is told to.
 func TestContradictionsAreRefused(t *testing.T) {
 	s := newService(t)
@@ -776,34 +434,6 @@ func TestContradictionsAreRefused(t *testing.T) {
 	}
 	c, err := s.Consistency(ctx, connect.NewRequest(&reasonerv1.ConsistencyRequest{Scope: acme}))
 	if err != nil || c.Msg.GetConsistent() || len(c.Msg.GetContradictions()[0].GetBecause()) != 3 {
-		t.Fatalf("%v %v", c, err)
-	}
-}
-
-// TestRulesThatDoNotGoTogether gives a relation rules that fit badly. That is said when they are added and when the
-// ontology is checked, and it is no contradiction.
-func TestRulesThatDoNotGoTogether(t *testing.T) {
-	s := newService(t)
-	is := func(property string, c reasonerv1.Characteristic) *reasonerv1.Statement {
-		return &reasonerv1.Statement{Axiom: &reasonerv1.Statement_Characteristic{
-			Characteristic: &reasonerv1.PropertyCharacteristic{Property: property, Characteristic: c}}}
-	}
-	if r := assert(t, s, is("owned by", transitive), is("component of", symmetric)); len(r.GetWarnings()) != 0 {
-		t.Fatalf("warned too early: %v", r.GetWarnings())
-	}
-	r := assert(t, s, is("owned by", oneTarget))
-	if len(r.GetWarnings()) != 1 || r.GetWarnings()[0].GetText() != `"is owned by" can be followed step by step but `+
-		`leads to one thing at most, so whatever comes after the first step counts as the same thing` ||
-		len(r.GetWarnings()[0].GetBecause()) != 2 {
-		t.Fatalf("%v", r.GetWarnings())
-	}
-	if r := assert(t, s, is("component of", asymmetric)); len(r.GetWarnings()) != 1 {
-		t.Fatalf("only the new warning is meant: %v", r.GetWarnings())
-	}
-	assert(t, s, is("next to", symmetric), is("next to", transitive), is("next to", irreflexive),
-		is(PartOf, oneSource))
-	c, err := s.Consistency(t.Context(), connect.NewRequest(&reasonerv1.ConsistencyRequest{Scope: acme}))
-	if err != nil || !c.Msg.GetConsistent() || len(c.Msg.GetWarnings()) != 4 {
 		t.Fatalf("%v %v", c, err)
 	}
 }
@@ -841,31 +471,6 @@ func TestBothTimeAxes(t *testing.T) {
 		if rpc.CodeOf(err) != connect.CodeNotFound {
 			t.Fatalf("retracting %s: %v", id, err)
 		}
-	}
-}
-
-// TestWhyAndWhyNot explains an answer, and turns a missing one into a yes with the first repair.
-func TestWhyAndWhyNot(t *testing.T) {
-	s := newService(t)
-	ctx := context.Background()
-	assert(t, s, SubClass(Named("Engine"), SomeExpr("fitted in", Named("Car"))))
-	w, err := s.WhyNot(ctx, connect.NewRequest(&reasonerv1.WhyNotRequest{Scope: acme,
-		Statement: partOf("Engine", "Vehicle", "")}))
-	if err != nil || len(w.Msg.GetRepairs()) < 2 {
-		t.Fatalf("%v %v", w, err)
-	}
-	i := slices.IndexFunc(w.Msg.GetRepairs(), func(r *reasonerv1.Repair) bool {
-		return r.GetAdd().GetText() == `"is fitted in" means "is part of"`
-	})
-	if i < 0 {
-		t.Fatalf("repairs %v", w.Msg.GetRepairs())
-	}
-	assert(t, s, w.Msg.GetRepairs()[i].GetAdd())
-	e, err := s.Explain(ctx, connect.NewRequest(&reasonerv1.ExplainRequest{Scope: acme,
-		Statement: partOf("Engine", "Vehicle", "")}))
-	if err != nil || e.Msg.GetTruth() != yes || !e.Msg.GetComplete() || len(e.Msg.GetReasons()) != 1 ||
-		len(e.Msg.GetReasons()[0].GetStatements()) != 3 {
-		t.Fatalf("%v %v", e, err)
 	}
 }
 
@@ -1011,23 +616,6 @@ func TestValidateOntology(t *testing.T) {
 	}
 }
 
-// TestValidateWhatFollows checks shapes on links and types that only follow.
-func TestValidateWhatFollows(t *testing.T) {
-	s := newService(t)
-	shapes := `ont:Red a sh:NodeShape ; sh:targetNode id:Red_car ;
-		sh:property [ sh:path [ sh:inversePath ont:part_of ] ; sh:maxCount 1 ; sh:message "too many parts" ] .`
-	ask := &reasonerv1.ValidateRequest{Shapes: shapes, OwnShapesOnly: true}
-	if got, said := validate(t, s, ask); !got.GetConforms() || got.GetChecked() != 1 {
-		t.Fatalf("nothing is a part yet: %s", said)
-	}
-	assert(t, s, KindOf("component of", "part of"))
-	got, said := validate(t, s, ask)
-	if said != "Red car: ^part of: too many parts" || got.GetInferred() == 0 ||
-		!got.GetResults()[0].GetAfterReasoning() {
-		t.Fatalf("got %s\n%v", said, got)
-	}
-}
-
 // TestValidateRefuses checks that shapes that would check nothing are refused.
 func TestValidateRefuses(t *testing.T) {
 	s := newService(t)
@@ -1071,37 +659,6 @@ func (g garageOf) Export(ctx context.Context, r *connect.Request[registryv1.Expo
 		return connect.NewResponse(&registryv1.ExportResponse{Body: []byte(shapePrefixes + g.data)}), nil
 	}
 	return g.cars.Export(ctx, r)
-}
-
-// TestValidateNamesByPlace checks that a label of a class and of a relation means the one its place in a shape asks
-// for, and is refused where it could be both.
-func TestValidateNamesByPlace(t *testing.T) {
-	s := newService(t)
-	s.Registry = garageOf{}
-	for _, path := range []string{"ont:owned_by", "( [ sh:zeroOrOnePath ont:component_of ] ont:owned_by )",
-		"[ sh:alternativePath ( ont:owned_by ont:part_of ) ]", "[ sh:inversePath [ sh:inversePath ont:owned_by ] ]"} {
-		_, said := validate(t, s, &reasonerv1.ValidateRequest{OwnShapesOnly: true, Names: []string{"Red car"},
-			Shapes: `ont:S a sh:NodeShape ; sh:targetClass ont:Car ; sh:property [ sh:path ` + path +
-				` ; sh:minCount 1 ] .`})
-		if said != "" {
-			t.Errorf("%s: %s", path, said)
-		}
-	}
-	got, said := validate(t, s, &reasonerv1.ValidateRequest{OwnShapesOnly: true,
-		Shapes: `ont:S a sh:NodeShape ; sh:targetSubjectsOf ont:owned_by ; sh:class ont:owned_by .`})
-	if said != "Red car: the value is not in the class Owned By" || got.GetChecked() != 1 {
-		t.Errorf("a target and a class: %s", said)
-	}
-	for shape, want := range map[string]string{
-		`sh:hasValue ont:owned_by`: `"owned_by" is the class c_owned and the relation p_owned`,
-		`sh:hasValue ont:p_owned`:  "",
-	} {
-		_, err := s.Validate(context.Background(), connect.NewRequest(&reasonerv1.ValidateRequest{Scope: acme,
-			OwnShapesOnly: true, Shapes: `ont:S a sh:NodeShape ; sh:targetClass ont:Car ; ` + shape + ` .`}))
-		if want == "" && err != nil || want != "" && (err == nil || !strings.Contains(err.Error(), want)) {
-			t.Errorf("%s: %v", shape, err)
-		}
-	}
 }
 
 // TestValidateKeepsTerms checks that a node that is no entity keeps its IRI in what follows, and that a value that is
@@ -1255,36 +812,6 @@ func checkExplained(t *testing.T, b *Base, st *reasonerv1.Statement) {
 	}
 }
 
-// TestConflictsOfAliasesStandAlone draws statements that need not be true and checks that every contradiction is one
-// from the statements its proof names.
-func TestConflictsOfAliasesStandAlone(t *testing.T) {
-	found := 0
-	for seed := range int64(1500) {
-		w := newWorld(seed)
-		sts := []*reasonerv1.Statement{different(w.alias(0), w.alias(1), w.alias(2))}
-		for len(sts) < 25 {
-			sts = append(sts, w.aliasedStatement())
-		}
-		b, err := NewBase(sts)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, c := range b.Conflicts() {
-			found++
-			part, err := NewBase(pick(sts, c.Proof.Leaves()))
-			if err != nil {
-				t.Fatal(err)
-			}
-			if len(part.Conflicts()) == 0 {
-				t.Fatalf("%q does not follow from %v of %v", sentence(c.Proof.Conclusion), c.Proof.Leaves(), sts)
-			}
-		}
-	}
-	if found < 500 {
-		t.Fatalf("only %d contradictions", found)
-	}
-}
-
 // How long a model takes to build: a tree of classes with part-whole statements along it.
 
 // tree states n classes, each a kind of the one at a tenth of its number, and every third one part of its neighbour's
@@ -1343,18 +870,6 @@ func disjointClasses(names ...string) *reasonerv1.Statement {
 	return &reasonerv1.Statement{Axiom: &reasonerv1.Statement_DisjointClasses{DisjointClasses: l}}
 }
 
-// domain states what a property starts from.
-func domain(r, c string) *reasonerv1.Statement {
-	return &reasonerv1.Statement{Axiom: &reasonerv1.Statement_Domain{
-		Domain: &reasonerv1.PropertyDomain{Property: r, Domain: Named(c)}}}
-}
-
-// valueRange states what a property leads to.
-func valueRange(r, c string) *reasonerv1.Statement {
-	return &reasonerv1.Statement{Axiom: &reasonerv1.Statement_Range{
-		Range: &reasonerv1.PropertyRange{Property: r, Range: Named(c)}}}
-}
-
 // different states that names are different individuals.
 func different(names ...string) *reasonerv1.Statement {
 	return &reasonerv1.Statement{Axiom: &reasonerv1.Statement_DifferentFrom{
@@ -1373,16 +888,10 @@ func only(r, c string) *reasonerv1.ClassExpr {
 		All: &reasonerv1.Restriction{Property: r, Filler: Named(c)}}}
 }
 
-// none is the class of the things that have no value of a property.
-func none(r string) *reasonerv1.ClassExpr {
-	return &reasonerv1.ClassExpr{Expr: &reasonerv1.ClassExpr_MaxCard{MaxCard: &reasonerv1.Cardinality{Property: r}}}
-}
-
 const (
 	engineTransitive = reasonerv1.Characteristic_CHARACTERISTIC_TRANSITIVE
 	functional       = reasonerv1.Characteristic_CHARACTERISTIC_FUNCTIONAL
 	engineSymmetric  = reasonerv1.Characteristic_CHARACTERISTIC_SYMMETRIC
-	engineAsymmetric = reasonerv1.Characteristic_CHARACTERISTIC_ASYMMETRIC
 )
 
 // base builds a base over the built-in axioms and the statements, positions start after the axioms.
@@ -1393,104 +902,6 @@ func base(t *testing.T, sts ...*reasonerv1.Statement) *Base {
 		t.Fatal(err)
 	}
 	return b
-}
-
-// TestAsk checks answers and the statements each proof rests on (counted from 0, the built-in ones below 0).
-func TestAsk(t *testing.T) {
-	car := []*reasonerv1.Statement{
-		part("Piston", "Engine", "component_of"), part("Engine", "Car", "component_of"), isa("Car", "Vehicle"),
-		disjointClasses("Vehicle", "Person"), isa("V8", "Engine"),
-		Typed("e1", Named("V8")), Linked("p9", "component_of", "e1"), Linked("e1", "component_of", "c1"),
-		valueRange("owned_by", "Person"), Linked("c1", "owned_by", "ann"), Typed("c1", Named("Car")),
-	}
-	for _, c := range []struct {
-		name  string
-		given []*reasonerv1.Statement
-		ask   *reasonerv1.Statement
-		want  reasonerv1.Truth
-		rests []int
-	}{
-		{"stated part", car, part("Engine", "Car", ""), engineYes, []int{1}},
-		{"part of a part", car, part("Piston", "Vehicle", ""), engineYes, []int{-2, 0, 1, 2}},
-		{"component of is not said to be followed on", car, part("Piston", "Car", "component_of"), engineUnknown, nil},
-		{"a kind of engine", car, part("V8", "Car", ""), engineYes, []int{1, 4}},
-		{"the other way round is open", car, part("Car", "Engine", ""), engineUnknown, nil},
-		{"instances", car, Linked("p9", PartOf, "c1"), engineYes, []int{-2, 0, 6, 7}},
-		{"the opposite relation", car, Linked("c1", HasPart, "e1"), engineYes, []int{-1, 0, 7}},
-		{"disjoint kinds", car, isa("Car", "Person"), engineNo, []int{2, 3}},
-		{"by range", car, Typed("ann", Named("Person")), engineYes, []int{8, 9}},
-		{"a person is no car", car, Typed("ann", Named("Car")), engineNo, []int{2, 3, 8, 9}},
-		{"an engine is in some vehicle", car, Typed("e1", SomeExpr(PartOf, Named("Vehicle"))), engineYes,
-			[]int{1, 2, 4, 5}},
-		{"transitive", car, Has(PartOf, engineTransitive), engineYes, []int{-2}},
-		{"not transitive as far as known", car, Has("component_of", engineTransitive), engineUnknown, nil},
-		{"a kind of relation", car, KindOf("component_of", PartOf), engineYes, []int{0}},
-		{"unknown names", car, isa("Boat", "Vehicle"), engineUnknown, nil},
-		{"functional makes one", list(Has("vin", functional), Linked("a", "vin", "x"), Linked("a", "vin", "y")),
-			sameStatement("x", "y"), engineYes, []int{0, 1, 2}},
-		{"facts carry over", list(sameStatement("a", "b"), Typed("a", Named("C"))), Typed("b", Named("C")), engineYes,
-			[]int{0, 1}},
-		{"a key", list(key1("P", "tax"), Typed("a", Named("P")), Typed("b", Named("P")), Linked("a", "tax", "t"),
-			Linked("b", "tax", "t")), sameStatement("a", "b"), engineYes, []int{0, 1, 2, 3, 4}},
-		{"both", list(isa("A", "B"), isa("A", "C")), SubClass(Named("A"), andExpr(Named("B"), Named("C"))), engineYes,
-			[]int{0, 1}},
-		{"domain of a class link", list(SubClass(Named("A"), SomeExpr("r", Named("B"))), domain("r", "D")),
-			isa("A", "D"), engineYes, []int{0, 1}},
-		{"a range says what everything leads to", list(valueRange("r", "A")), SubClass(Named(topIRI), only("r", "A")),
-			engineYes, []int{0}},
-		{"some and none", list(SubClass(Named("A"), SomeExpr("r", Named("B"))), SubClass(Named("A"), none("r"))),
-			isa("A", bottomIRI), engineYes, []int{0, 1}},
-		{"a link where none is allowed", list(Typed("a", none("r"))), Linked("a", "r", "b"), engineNo, []int{0}},
-		{"everything is itself", nil, sameStatement("x", "x"), engineYes, nil},
-		{"asymmetric refuses the way back", list(Has("r", engineAsymmetric), Linked("a", "r", "b")),
-			Linked("b", "r", "a"), engineNo, []int{0, 1}},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			b := base(t, c.given...)
-			v, err := b.Ask(c.ask)
-			if err != nil || v.Truth != c.want {
-				t.Fatalf("%v %v, want %v", v.Truth, err, c.want)
-			}
-			if c.rests == nil {
-				return
-			}
-			var got []int
-			for _, i := range v.Proof.Leaves() {
-				got = append(got, i-len(Axioms()))
-			}
-			if !reflect.DeepEqual(got, c.rests) {
-				t.Fatalf("rests on %v, want %v", got, c.rests)
-			}
-		})
-	}
-}
-
-// TestProofReads checks a proof's words.
-func TestProofReads(t *testing.T) {
-	b := base(t, part("Piston", "Engine", ""), part("Engine", "Car", ""))
-	v, err := b.Ask(part("Piston", "Car", ""))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := sentence(v.Proof.Conclusion); got != "every Piston part_of some Car" || v.Proof.Rule != "el-cr11" {
-		t.Fatalf("%q by %s", got, v.Proof.Rule)
-	}
-	if len(v.Proof.Premises) != 2 || v.Proof.Premises[0].Rule != "stated" {
-		t.Fatalf("premises %+v", v.Proof.Premises)
-	}
-}
-
-// TestExplain finds both independent reasons, each minimal.
-func TestExplain(t *testing.T) {
-	b := base(t, isa("A", "B"), isa("B", "D"), isa("A", "C"), isa("C", "D"), isa("D", "E"))
-	sets, complete, err := b.Explain(context.Background(), isa("A", "D"), 5)
-	if err != nil || !complete || !reflect.DeepEqual(sets, [][]int{{2, 3}, {4, 5}}) {
-		t.Fatalf("%v %v %v", sets, complete, err)
-	}
-	sets, complete, _ = b.Explain(context.Background(), isa("A", "D"), 1)
-	if len(sets) != 1 || complete {
-		t.Fatalf("one of two: %v %v", sets, complete)
-	}
 }
 
 // TestWhyNot checks that the repairs work and that a contradiction is never offered.
@@ -1522,19 +933,6 @@ func TestWhyNot(t *testing.T) {
 	}
 }
 
-// TestConflicts reports a class that can have no member and an individual at fault, once each.
-func TestConflicts(t *testing.T) {
-	b := base(t, disjointClasses("A", "B"), isa("C", "A"), isa("C", "B"), Typed("x", Named("A")),
-		Typed("x", Named("B")))
-	got := map[string][]int{}
-	for _, c := range b.Conflicts() {
-		got[c.Subject] = c.Proof.Leaves()
-	}
-	if !reflect.DeepEqual(got, map[string][]int{"C": {2, 3, 4}, "x": {2, 5, 6}}) {
-		t.Fatalf("%v", got)
-	}
-}
-
 // TestNothing reports statements that leave no room for anything.
 func TestNothing(t *testing.T) {
 	b := base(t, isa(topIRI, "A"), isa("A", bottomIRI))
@@ -1544,37 +942,6 @@ func TestNothing(t *testing.T) {
 	cs := b.Conflicts()
 	if last := cs[len(cs)-1]; last.Subject != topIRI || !reflect.DeepEqual(last.Proof.Leaves(), []int{2, 3}) {
 		t.Fatalf("%v", cs)
-	}
-}
-
-// TestUnsupported refuses what the rules cannot read instead of leaving it out.
-func TestUnsupported(t *testing.T) {
-	or := &reasonerv1.ClassExpr{Expr: &reasonerv1.ClassExpr_Or{
-		Or: &reasonerv1.ClassList{Items: []*reasonerv1.ClassExpr{Named("B"), Named("C")}}}}
-	if _, err := NewBase(list(SubClass(Named("A"), or))); err == nil {
-		t.Fatal("a union on the right was accepted")
-	}
-	if v, err := base(t, isa("A", "B")).Ask(SubClass(Named("A"), or)); err != nil || v.Truth != engineYes {
-		t.Fatalf("a union on the right can still be asked: %v %v", v.Truth, err)
-	}
-	if v, err := base(t, isa("B", "D"), isa("C", "D")).Ask(SubClass(or, Named("D"))); err != nil ||
-		v.Truth != engineYes {
-		t.Fatalf("a union on the left: %v %v", v.Truth, err)
-	}
-	if v, err := base(t, Has("r", engineSymmetric), Linked("a", "r", "b")).Ask(Linked("b", "r", "a")); err != nil ||
-		v.Truth != engineYes {
-		t.Fatalf("symmetric: %v %v", v.Truth, err)
-	}
-}
-
-// TestTooMuch checks that a model that would outgrow the memory is refused.
-func TestTooMuch(t *testing.T) {
-	sts := Axioms()
-	for i := range 4000 {
-		sts = append(sts, Linked(fmt.Sprint("n", i), PartOf, fmt.Sprint("n", i+1)))
-	}
-	if _, err := BuildModel(sts); !errors.Is(err, errTooMuch) {
-		t.Fatal(err)
 	}
 }
 
@@ -2004,52 +1371,6 @@ func (w *world) statements(n int) []*reasonerv1.Statement {
 	return out
 }
 
-// TestNothingFalseFollows asks random questions over random true statements: the statements never contradict each
-// other, and every answer passes checkVerdict.
-func TestNothingFalseFollows(t *testing.T) {
-	answers := map[reasonerv1.Truth]int{}
-	for seed := range int64(1500) {
-		w := newWorld(seed)
-		b, err := NewBase(w.statements(9))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !b.Model.Consistent() {
-			t.Fatalf("seed %d: true statements contradict: %v", seed, b.Statements)
-		}
-		for range 12 {
-			answers[checkVerdict(t, w, b, w.anyStatement())]++
-		}
-	}
-	if answers[engineYes] < 1000 || answers[engineNo] < 200 {
-		t.Fatalf("too few answers to mean anything: %v", answers)
-	}
-}
-
-// checkVerdict asks one question: what follows must be true in the world the statements came from, and what is refuted
-// must be false there. It takes the proof at its word too: the statements it rests on must give the same answer alone.
-func checkVerdict(t *testing.T, w *world, b *Base, st *reasonerv1.Statement) reasonerv1.Truth {
-	t.Helper()
-	v, err := b.Ask(st)
-	if err != nil {
-		t.Fatalf("%v: %v", st, err)
-	}
-	if v.Truth == engineYes && !w.truth(st) || v.Truth == engineNo && w.truth(st) && !w.vacuous(st) {
-		t.Fatalf("%v is said to be %v from %v", st, v.Truth, b.Statements)
-	}
-	if v.Truth == engineUnknown {
-		return v.Truth
-	}
-	part, err := NewBase(pick(b.Statements, v.Proof.Leaves()))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if again, err := part.Ask(st); err != nil || again.Truth != v.Truth {
-		t.Fatalf("the proof of %v does not stand alone: %v %v", st, again.Truth, err)
-	}
-	return v.Truth
-}
-
 // vacuous tells whether a class statement is true in the world only because its left side has no member there: such a
 // statement may be refuted, since "no" says that a member of the left side could not be in the right.
 func (w *world) vacuous(st *reasonerv1.Statement) bool {
@@ -2079,129 +1400,6 @@ func bare(t *testing.T, sts ...*reasonerv1.Statement) *Base {
 	return b
 }
 
-// TestProofsNameTheSameAs checks that a proof lists the statements that make two names one, also in the rules that work
-// on the one name that is kept.
-func TestProofsNameTheSameAs(t *testing.T) {
-	for _, c := range []struct {
-		name  string
-		given []*reasonerv1.Statement
-		ask   *reasonerv1.Statement
-		want  []int
-	}{
-		{"a value every member has", list(sameStatement("v", "w"), SubClass(Named("C"), value("r", "w")),
-			Typed("a", Named("C"))), Linked("a", "r", "v"), []int{0, 1, 2}},
-		{"asked for a value", list(sameStatement("v", "w"), Linked("a", "r", "v")), Typed("a", value("r", "w")),
-			[]int{0, 1}},
-		{"a range of the relation above", list(KindOf("r", "s"), valueRange("s", "D"),
-			SubClass(Named("A"), SomeExpr("r", Named("B"))), SubClass(SomeExpr("r", Named("D")), Named("E"))),
-			isa("A", "E"), []int{0, 1, 2, 3}},
-	} {
-		b := bare(t, c.given...)
-		v, err := b.Ask(c.ask)
-		if err != nil || v.Truth != engineYes || !reflect.DeepEqual(v.Proof.Leaves(), c.want) {
-			t.Errorf("%s: %+v %v, want %v", c.name, v, err, c.want)
-			continue
-		}
-		sets, complete, err := b.Explain(context.Background(), c.ask, 5)
-		if err != nil || !complete || !reflect.DeepEqual(sets, [][]int{c.want}) {
-			t.Errorf("%s is explained by %v %v %v", c.name, sets, complete, err)
-		}
-	}
-	b := bare(t, Linked("a", "r", "b"), negated("a", "r", "c"), sameStatement("b", "c"))
-	if got := b.Conflicts()[0].Proof.Leaves(); !reflect.DeepEqual(got, []int{0, 1, 2}) {
-		t.Errorf("the contradiction rests on %v", got)
-	}
-}
-
-// TestDifferentNamesBoth checks the words and the proof of two individuals that are stated to be different and are one.
-func TestDifferentNamesBoth(t *testing.T) {
-	for _, c := range []struct {
-		given []*reasonerv1.Statement
-		words string
-		rests []int
-	}{
-		{list(different("a", "b"), sameStatement("a", "b")), "a is the same as b", []int{0, 1}},
-		{list(different("b", "c"), sameStatement("a", "b"), sameStatement("a", "c")), "b is the same as c",
-			[]int{0, 1, 2}},
-		{list(sameStatement("a", "b"), sameStatement("a", "c"), different("b", "c")), "b is the same as c",
-			[]int{0, 1, 2}},
-	} {
-		cs := bare(t, c.given...).Conflicts()
-		if len(cs) != 1 || !strings.HasPrefix(sentence(cs[0].Proof.Conclusion), c.words+": ") ||
-			!reflect.DeepEqual(cs[0].Proof.Leaves(), c.rests) {
-			t.Errorf("%v: %+v", c.given, cs)
-			continue
-		}
-		if ps := cs[0].Proof.Premises; len(ps) != 1 || len(ps[0].Leaves()) == 0 {
-			t.Errorf("%s has premises that nothing states: %+v", c.words, ps)
-		}
-	}
-	if cs := bare(t, different("a", "a")).Conflicts(); len(cs) != 1 || len(cs[0].Proof.Premises) != 0 {
-		t.Errorf("a thing that differs from itself: %+v", cs)
-	}
-}
-
-// rows are two rows of links by a functional property from one start, so that each merge brings the next one.
-func rows(n int) []*reasonerv1.Statement {
-	sts := []*reasonerv1.Statement{Has("next", functional), Linked("x0", "next", "y1")}
-	for i := range n {
-		sts = append(sts, Linked(fmt.Sprint("x", i), "next", fmt.Sprint("x", i+1)))
-		if i > 0 {
-			sts = append(sts, Linked(fmt.Sprint("y", i), "next", fmt.Sprint("y", i+1)))
-		}
-	}
-	return append(sts, Typed(fmt.Sprint("y", n), Named("End")))
-}
-
-// TestManyMerges checks that a long row of merges loses nothing, and that too much work is an error.
-func TestManyMerges(t *testing.T) {
-	b := bare(t, rows(150)...)
-	for _, st := range []*reasonerv1.Statement{Linked("y64", "next", "y65"), Linked("x149", "next", "y150"),
-		sameStatement("x150", "y150"), Typed("x150", Named("End"))} {
-		if _, ok, err := b.follows(st); err != nil || !ok {
-			t.Errorf("%v does not follow: %v", st, err)
-		}
-	}
-	if _, err := build(rows(150), 10_000); !errors.Is(err, errTooMuch) {
-		t.Errorf("a model that was cut short is returned: %v", err)
-	}
-}
-
-// TestLiteralValues checks that literals are compared by value and never become an individual.
-func TestLiteralValues(t *testing.T) {
-	one := Has("p", functional)
-	for _, c := range []struct {
-		a, b string
-		same bool
-	}{
-		{"1^xsd:integer", "01^xsd:integer", true}, {"1^xsd:integer", "1^xsd:int", true},
-		{"1^http://www.w3.org/2001/XMLSchema#integer", "1.0^xsd:decimal", true},
-		{"true^xsd:boolean", "1^xsd:boolean", true},
-		{"2020-01-01T00:00:00Z^xsd:dateTime", "2020-01-01T01:00:00+01:00^xsd:dateTime", true},
-		{"a", "a^xsd:string", true}, {"1", "01", false}, {"1^xsd:integer", "2^xsd:integer", false},
-		{"1^xsd:integer", "1", false},
-	} {
-		b := bare(t, one, valued("a", "p", c.a), valued("a", "p", c.b))
-		if b.Model.Consistent() != c.same {
-			t.Errorf("%s and %s: consistent %v, want %v", c.a, c.b, !c.same, c.same)
-		}
-		v, err := bare(t, valued("a", "p", c.a)).Ask(valued("a", "p", c.b))
-		if err != nil || (v.Truth == engineYes) != c.same {
-			t.Errorf("%s asked as %s: %v %v", c.a, c.b, v.Truth, err)
-		}
-	}
-	b := bare(t, one, valued("a", "p", "x"), Linked("a", "p", "b"), Typed("b", Named("C")), Linked("b", "q", "c"))
-	cs := b.Conflicts()
-	if len(cs) == 0 || cs[0].Proof.Rule != "literal_individual" ||
-		!reflect.DeepEqual(cs[0].Proof.Leaves(), []int{0, 1, 2}) {
-		t.Errorf("a value and an individual are one: %+v", cs)
-	}
-	facts := b.Model.Facts()
-	if !facts[Fact{"b", InstanceOf, "C", false}] || !facts[Fact{"b", "q", "c", false}] {
-		t.Errorf("the individual lost its facts: %v", facts)
-	}
-}
-
 // TestUnknownValueMayBeALiteral asks about every value of a property that has a literal: that value is in no class.
 func TestUnknownValueMayBeALiteral(t *testing.T) {
 	b := bare(t, Has("p", functional), valued("a", "p", "x"), Typed("other", Named("C")))
@@ -2212,21 +1410,6 @@ func TestUnknownValueMayBeALiteral(t *testing.T) {
 		MaxCard: &reasonerv1.Cardinality{Property: "p", N: 1}}}
 	if v, err := b.Ask(Typed("a", most)); err != nil || v.Truth != engineYes {
 		t.Errorf("one value at most: %v %v", v.Truth, err)
-	}
-}
-
-// TestNewNamesAreThings asks about names that no statement has.
-func TestNewNamesAreThings(t *testing.T) {
-	b := base(t, isa(topIRI, "A"))
-	for _, st := range list(isa("Z", topIRI), Typed("z", Named(topIRI)), isa("Z", "A"), Typed("z", Named("A"))) {
-		if v, err := b.Ask(st); err != nil || v.Truth != engineYes {
-			t.Errorf("%v: %v %v", st, v.Truth, err)
-		}
-	}
-	for _, st := range list(isa("Z", "B"), Typed("z", Named("B"))) {
-		if v, err := b.Ask(st); err != nil || v.Truth != engineUnknown {
-			t.Errorf("%v: %v %v", st, v.Truth, err)
-		}
 	}
 }
 

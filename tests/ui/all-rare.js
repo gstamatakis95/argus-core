@@ -106,16 +106,6 @@ async function lists({ page, open, press, says, closes, links, pretend, check, r
     await end()
   }
 
-  // the matching with standards before it ran, and after the ontology grew
-  for (const [change, name] of [[d => ({ ...d, state: null }), "Find matches"], [d => ({ ...d, stale: 2 }), "Match now"]]) {
-    const end = await pretend("**/*AlignService/View", change)
-    await show("standards", ".page h1")()
-    const run = page.waitForResponse("**/*AlignService/Refresh")
-    await press(name)
-    await check(`${name} runs the matcher`, async () => (await run).ok())
-    await end()
-  }
-
   // two that may be the same, and a summary that is out of date
   const pair = (await rpc("KnowledgeService/ListEntities", { limit: 2 })).items.map(e => ({ id: e.id, name: e.name, class: e.class }))
   const asks = await pretend("**/*.TeamService/ListConflicts", d => ({ ...d, asks: [{ id: "itm_x", kind: "duplicate", title: "The same?", detail: { pair, evidence: {} } }], counts: { ...d.counts, asks: 1 } }))

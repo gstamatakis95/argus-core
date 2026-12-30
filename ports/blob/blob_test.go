@@ -14,19 +14,19 @@ import (
 
 // TestStores runs the same checks on the file store and on the one in memory.
 func TestStores(t *testing.T) {
-	for name, url := range map[string]string{"file": "file://" + t.TempDir(), "memory": "memory://"} {
-		t.Run(name, func(t *testing.T) { checkStore(t, url) })
+	file, err := NewFile(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, st := range map[string]Store{"file": file, "memory": NewMemory()} {
+		t.Run(name, func(t *testing.T) { checkStore(t, st) })
 	}
 }
 
 // checkStore writes, reads, lists and deletes blobs, and tries a key that escapes the root.
-func checkStore(t *testing.T, url string) {
+func checkStore(t *testing.T, st Store) {
 	t.Helper()
 	ctx := context.Background()
-	st, err := Open(ctx, url)
-	if err != nil {
-		t.Fatal(err)
-	}
 	key, err := Key(scope.Default, "uploads/a.txt")
 	if err != nil {
 		t.Fatal(err)

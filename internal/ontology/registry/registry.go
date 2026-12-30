@@ -65,6 +65,7 @@ type ClassDef struct {
 	MergedInto   *string  `json:"merged_into"`
 	ValidFrom    *string  `json:"valid_from"`
 	ValidTo      *string  `json:"valid_to"`
+	Fixed        bool     `json:"fixed,omitempty"` // a fixed list: only a person adds an entity
 }
 
 // PropertyDef is one object or data property. Range is a class id for object properties, a datatype otherwise.
@@ -542,7 +543,7 @@ func FromDict(b []byte) (*Ontology, error) {
 // classFields and propertyFields are the orders of the fields.
 var (
 	classFields = []string{"id", "label", "definition", "aliases", "parent", "status", "origin", "locked",
-		"disjoint_with", "key", "examples", "merged_into", "valid_from", "valid_to"}
+		"disjoint_with", "key", "examples", "merged_into", "valid_from", "valid_to", "fixed"}
 	propertyFields = []string{"id", "kind", "label", "domain", "range", "definition", "aliases", "cardinality",
 		"inverse", "enum_values", "unit", "status", "origin", "locked", "merged_into", "valid_from", "valid_to"}
 )
@@ -787,6 +788,8 @@ func detailOp(m *registryv1.Op) Op {
 		op := Op{"op": "set_key", "target": x.SetKey.GetTarget()}
 		setStr(op, "property", x.SetKey.GetProperty())
 		return op
+	case *registryv1.Op_SetFixed:
+		return Op{"op": "set_fixed", "target": x.SetFixed.GetTarget(), "value": x.SetFixed.GetValue()}
 	case *registryv1.Op_Lock:
 		if x.Lock.GetLocked() {
 			return Op{"op": "lock", "target": x.Lock.GetTarget()}
@@ -869,13 +872,16 @@ func init() {
 				Cardinality: cardMsg(str(op, "cardinality"))}}
 		},
 		"set_disjoint": func(op Op, m *registryv1.Op) {
-			_, has := op["value"]
 			m.Op = &registryv1.Op_SetDisjoint{SetDisjoint: &registryv1.SetDisjoint{A: str(op, "a"), B: str(op, "b"),
-				Value: !has || truthy(op, "value")}}
+				Value: ValueOf(op)}}
 		},
 		"set_key": func(op Op, m *registryv1.Op) {
 			m.Op = &registryv1.Op_SetKey{SetKey: &registryv1.SetKey{Target: str(op, "target"),
 				Property: str(op, "property")}}
+		},
+		"set_fixed": func(op Op, m *registryv1.Op) {
+			m.Op = &registryv1.Op_SetFixed{SetFixed: &registryv1.SetFixed{Target: str(op, "target"),
+				Value: ValueOf(op)}}
 		},
 		"lock":     lockMsg(true),
 		"unlock":   lockMsg(false),
@@ -1004,8 +1010,8 @@ func classMsg(c *ClassDef, tags map[string]ReviewTag) *registryv1.ClassDef {
 	return &registryv1.ClassDef{Id: c.ID, Label: c.Label, Definition: c.Definition, Aliases: c.Aliases,
 		Parent: basic.Deref(c.Parent), Status: statusMsg(c.Status), Origin: originMsg(c.Origin), Locked: c.Locked,
 		DisjointWith: c.DisjointWith, Key: basic.Deref(c.Key), Examples: c.Examples,
-		MergedInto: basic.Deref(c.MergedInto),
-		Validity:   validityMsg(c.ValidFrom, c.ValidTo), Review: ontologyReview(c.ID, c.Origin, tags)}
+		MergedInto: basic.Deref(c.MergedInto), Fixed: c.Fixed,
+		Validity: validityMsg(c.ValidFrom, c.ValidTo), Review: ontologyReview(c.ID, c.Origin, tags)}
 }
 
 // propertyMsg writes a property.
@@ -1024,9 +1030,6 @@ func propertyMsg(p *PropertyDef, tags map[string]ReviewTag) *registryv1.Property
 
 // Export formats. The internal model is typed records. OWL 2, SHACL, JSON Schema, LinkML and JSON are views of it.
 // Formats that need the knowledge or alignment domains go through the Extras port.
-
-// ALIGN is the alignment vocabulary's namespace, whose annotation properties every OWL export declares.
-const ALIGN = "https://argus.example/align#"
 
 // DATATYPE is the namespace of the datatypes of our own in an OWL export: money, and an enum without values.
 const DATATYPE = "https://argus.example/datatype#"
@@ -1050,8 +1053,7 @@ type Format struct {
 var Formats = map[string]Format{"owl": {"ontology.ttl", "text/turtle"}, "shacl": {"shapes.ttl", "text/turtle"},
 	"jsonschema": {"extraction.schema.json", "application/json"},
 	"linkml":     {"ontology.linkml.yaml", "application/yaml"}, "json": {"ontology.json", "application/json"},
-	"sssom":          {"mappings.sssom.tsv", "text/tab-separated-values"},
-	"jsonld-context": {"context.jsonld", "application/ld+json"}, "instances": {"instances.ttl", "text/turtle"},
+	"instances":        {"instances.ttl", "text/turtle"},
 	"instances-jsonld": {"instances.jsonld", "application/ld+json"}}
 
 // ErrFormat says that an export format does not exist, or what it needs.
@@ -1339,14 +1341,6 @@ func ReviewVocabulary(g *rdf.Graph) {
 	}
 }
 
-// noMappings is what add_mappings writes with no mapping rows: the alignment annotation properties.
-func noMappings(g *rdf.Graph) {
-	g.Bind("align", ALIGN)
-	for _, p := range []string{"confidence", "status", "decidedBy", "decidedAt", "evidence"} {
-		g.Add(rdf.I(ALIGN+p), rdfType, owlAnn)
-	}
-}
-
 // jsonObj is a JSON object that keeps its key order.
 type jsonObj []jsonKV
 
@@ -1526,41 +1520,37 @@ func toLinkML(o *Ontology) (string, error) {
 	return out.String(), enc.Close()
 }
 
-// Extras is what the formats that need other domains' data plug into: the review tags of the review domain, the
-// mappings of the alignment domain and the instance formats of the knowledge domain. Every method may be absent.
+// Extras is what the formats that need other domains' data plug into: the review tags of the review domain and
+// the instances of the knowledge domain.
 type Extras interface {
 	// ReviewTags returns the review rows of classes and properties by id.
 	ReviewTags(ctx context.Context) (map[string]ReviewTag, error)
-	// AddMappings writes the mappings to standard vocabularies into an OWL graph (mappings: accepted, all, none).
-	AddMappings(ctx context.Context, g *rdf.Graph, o *Ontology, mappings string) error
-	// ExportData serialises a format that needs the knowledge or alignment data (sssom, jsonld-context,
-	// instances, instances-jsonld).
-	ExportData(ctx context.Context, o *Ontology, format, mappings string, review bool) (string, error)
+	// Instances writes the entities and facts, as the format instances or instances-jsonld.
+	Instances(ctx context.Context, o *Ontology, format string, review bool) (string, error)
 }
 
 // ExportOptions are the choices of one export.
 type ExportOptions struct {
-	Mappings string
-	Review   bool
-	Point    *bitemporal.Point
-	Store    bool
-	Extras   Extras
+	Review bool
+	Point  *bitemporal.Point
+	Store  bool
+	Extras Extras
 }
 
 // Export serialises the ontology in a format as text. Formats tells its media type. With Store set (the export is
 // made from the database, as every API export is) the OWL export also carries the review status of every class
-// and property and the alignment annotations.
+// and property.
 func Export(ctx context.Context, o *Ontology, format string, opt ExportOptions) (_ string, err error) {
 	ctx, done := telemetry.Work(ctx, "registry", "export")
 	defer func() { done(err) }()
 	switch format {
 	case "owl":
 		return exportOWL(ctx, o, opt)
-	case "sssom", "jsonld-context", "instances", "instances-jsonld":
+	case "instances", "instances-jsonld":
 		if !opt.Store || opt.Extras == nil {
 			return "", ErrFormat{Format: format, Needs: "the database, not only an ontology version"}
 		}
-		return opt.Extras.ExportData(ctx, o, format, opt.Mappings, opt.Review)
+		return opt.Extras.Instances(ctx, o, format, opt.Review)
 	case "shacl":
 		return ToSHACL(o).Turtle(), nil
 	case "jsonschema":
@@ -1573,7 +1563,7 @@ func Export(ctx context.Context, o *Ontology, format string, opt ExportOptions) 
 	return "", ErrFormat{Format: format}
 }
 
-// exportOWL writes the OWL export, with review status and mappings when made from the database.
+// exportOWL writes the OWL export, with review status when made from the database.
 func exportOWL(ctx context.Context, o *Ontology, opt ExportOptions) (string, error) {
 	g := ToOWL(o, opt.Point)
 	if opt.Store {
@@ -1587,13 +1577,6 @@ func exportOWL(ctx context.Context, o *Ontology, opt ExportOptions) (string, err
 		}
 		if opt.Review {
 			schemaReview(g, o, tags)
-		}
-		if opt.Extras != nil && opt.Mappings != "none" {
-			if err := opt.Extras.AddMappings(ctx, g, o, opt.Mappings); err != nil {
-				return "", err
-			}
-		} else {
-			noMappings(g)
 		}
 	}
 	return g.Turtle(), nil
@@ -1778,13 +1761,14 @@ type Op = map[string]any
 var (
 	majorOps = map[string]bool{"merge": true, "split": true, "deprecate": true, "set_domain_range": true}
 	minorOps = map[string]bool{"add_class": true, "add_property": true, "set_parent": true, "set_cardinality": true,
-		"set_disjoint": true, "set_key": true}
+		"set_disjoint": true, "set_key": true, "set_fixed": true}
 )
 
 // guarded names, per op an agent may not apply to a locked element, the field that names that element.
 var guarded = map[string]string{"rename": "target", "set_definition": "target", "set_parent": "target",
 	"merge": "source", "split": "source", "deprecate": "target", "set_domain_range": "target",
-	"set_cardinality": "target", "remove_alias": "target", "unlock": "target", "set_validity": "target"}
+	"set_cardinality": "target", "remove_alias": "target", "unlock": "target", "set_validity": "target",
+	"set_fixed": "target"}
 
 // OpError is a refused op: a code and a message, printed as "code: message".
 type OpError struct {
@@ -2051,7 +2035,8 @@ func init() {
 		"set_definition": opSetDefinition, "add_alias": opAddAlias, "remove_alias": opRemoveAlias,
 		"set_parent": opSetParent, "merge": opMerge, "split": opSplit, "deprecate": opDeprecate,
 		"set_validity": opSetValidity, "set_domain_range": opSetDomainRange, "set_cardinality": opSetCardinality,
-		"set_disjoint": opSetDisjoint, "set_key": opSetKey, "lock": opLock, "unlock": opUnlock}
+		"set_disjoint": opSetDisjoint, "set_key": opSetKey, "set_fixed": opSetFixed, "lock": opLock,
+		"unlock": opUnlock}
 }
 
 // Apply applies one op in place and returns its inverse (a _restore op). author is agent, human or seed. Agents
@@ -2610,7 +2595,7 @@ func (o *Ontology) addPart(c *opCtx, src *ClassDef, part map[string]any, keep bo
 	}
 	o.setClass(&ClassDef{ID: id, Label: label, Definition: strOr(part, "definition", ""), Aliases: []string{},
 		Parent: parent, Status: "accepted", Origin: c.author, Locked: c.human, DisjointWith: []string{},
-		Examples: []string{}})
+		Examples: []string{}, Fixed: src.Fixed})
 	c.added = append(c.added, id)
 	return nil
 }
@@ -2802,6 +2787,22 @@ func opSetKey(o *Ontology, c *opCtx) error {
 	}
 	cls.Key = optStr(c.op, "property")
 	return nil
+}
+
+// opSetFixed says whether the entities of a class are a fixed list.
+func opSetFixed(o *Ontology, c *opCtx) error {
+	cls, err := o.needClass(c.op["target"])
+	if err != nil {
+		return err
+	}
+	cls.Fixed = ValueOf(c.op)
+	return nil
+}
+
+// ValueOf is the value of an op that turns something on or off. Without one it turns it on.
+func ValueOf(op Op) bool {
+	_, has := op["value"]
+	return !has || truthy(op, "value")
 }
 
 // opLock locks an element against agents.
@@ -3481,12 +3482,8 @@ func (s *Service) Export(ctx context.Context, req *connect.Request[registryv1.Ex
 	if err != nil {
 		return nil, err
 	}
-	mappings := m.GetMappings()
-	if mappings == "" {
-		mappings = "accepted"
-	}
 	review := m.Review == nil || m.GetReview()
-	body, err := Export(ctx, o, m.GetFormat(), ExportOptions{Mappings: mappings, Review: review,
+	body, err := Export(ctx, o, m.GetFormat(), ExportOptions{Review: review,
 		Point: store.ViewOf(ctx), Store: true, Extras: s.Extras})
 	if err != nil {
 		return nil, asked(err)

@@ -65,8 +65,8 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 <text class="body" x="156" y="633">the kinds and links</text>
 <text class="strong" x="36" y="653">Merge</text>
 <text class="body" x="156" y="653">two that are one</text>
-<text class="strong" x="36" y="673">Standards</text>
-<text class="body" x="156" y="673">words of others</text>
+<text class="strong" x="36" y="673">Reasoner</text>
+<text class="body" x="156" y="673">what follows from it</text>
 <text class="strong" x="36" y="693">Proposals</text>
 <text class="body" x="156" y="693">talked over first</text>
 <rect class="area" x="12" y="732" width="312" height="168" rx="14"/>

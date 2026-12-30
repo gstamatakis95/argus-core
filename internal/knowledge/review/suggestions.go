@@ -59,14 +59,14 @@ type Claim struct {
 // FactClaim is a fact an agent suggests. Subject and Object are names or ids, Property a label or an id.
 type FactClaim struct {
 	Claim
-	Subject      string `json:"subject"`
-	SubjectClass string `json:"subject_class"`
-	Property     string `json:"property"`
-	Object       any    `json:"object"`
-	ObjectClass  string `json:"object_class"`
-	ValidFrom    string `json:"valid_from"`
-	ValidTo      string `json:"valid_to"`
-	Negated      bool   `json:"negated"`
+	Subject         string `json:"subject"`
+	SubjectClass    string `json:"subject_class"`
+	Property        string `json:"property"`
+	Object          any    `json:"object"`
+	ObjectClass     string `json:"object_class"`
+	ValidFrom       string `json:"valid_from"`
+	ValidTo         string `json:"valid_to"`
+	AssertionStatus string `json:"assertion_status"`
 }
 
 // WrongClaim is a fact or an answer an agent reports as wrong.
@@ -138,7 +138,10 @@ func (r *Review) SuggestFact(ctx context.Context, c FactClaim) (*Received, error
 	if err != nil {
 		return nil, err
 	}
-	pl := map[string]any{"subject": s, "property_id": p.ID, "negated": c.Negated}
+	pl := map[string]any{"subject": s, "property_id": p.ID}
+	if err := setStance(pl, c.AssertionStatus); err != nil {
+		return nil, err
+	}
 	if err := v.setObject(pl, p, c.Object, c.ObjectClass); err != nil {
 		return nil, err
 	}
@@ -220,7 +223,7 @@ func (v *view) wrongKind(pl map[string]any, a store.Row, c WrongClaim) (string, 
 		return "", fault.Invalid("the property of this fact is gone, so it cannot be corrected")
 	}
 	pl["subject"], pl["property_id"] = v.known(v.Resolve(store.Str(a, "subject_id"))), p.ID
-	pl["negated"] = store.Str(a, "assertion_status") == "negated"
+	pl["assertion_status"] = store.Str(a, "assertion_status")
 	if err := v.setObject(pl, p, c.CorrectTo, ""); err != nil {
 		return "", err
 	}
@@ -258,7 +261,7 @@ func (v *view) entityFor(role, name, class string, fits func(class string) bool)
 	if utf8.RuneCountInString(name) > maxName {
 		return nil, fault.Invalid("keep the %s under %d characters", role, maxName)
 	}
-	if e := v.Resolve(name); e != nil && store.Str(e, "status") == "active" {
+	if e := v.Resolve(name); e != nil && knowledge.IsPresent(e) {
 		return v.known(e), nil
 	}
 	var cls *registry.ClassDef
@@ -490,12 +493,18 @@ func (v *view) sameObject(a store.Row, pl map[string]any) bool {
 	return store.Str(a, "value_norm") == objectKey(pl)
 }
 
-// stanceOf is how a payload states its fact: as true or as not so.
+// setStance keeps in a payload how its fact is put, asserted when nobody says.
+func setStance(pl map[string]any, status string) error {
+	pl["assertion_status"] = cmp.Or(status, "asserted")
+	return knowledge.CheckStance(store.Str(pl, "assertion_status"))
+}
+
+// stanceOf is how a payload puts its fact. One that was kept before v0.4.0 only tells whether it is denied.
 func stanceOf(pl map[string]any) string {
 	if store.Bool(pl, "negated") {
 		return "negated"
 	}
-	return "asserted"
+	return cmp.Or(store.Str(pl, "assertion_status"), "asserted")
 }
 
 // alreadyKnown is the id of the live fact that says what a payload says, empty when there is none. A plan or a wish in
@@ -532,6 +541,18 @@ func (v *view) sameSlot(facts []store.Row, pl map[string]any) []store.Row {
 	return out
 }
 
+// signedStance is how a payload puts its fact, in the words that the signatures of kept claims were made with.
+func signedStance(pl map[string]any) string {
+	switch s := stanceOf(pl); s {
+	case "asserted":
+		return "false"
+	case "negated":
+		return "true"
+	default:
+		return s
+	}
+}
+
 // claimSignature is the same for claims that ask for the same thing, whoever makes them.
 func claimSignature(kind, factID string, pl map[string]any) string {
 	s := store.Map(pl, "subject")
@@ -540,7 +561,7 @@ func claimSignature(kind, factID string, pl map[string]any) string {
 		subject = "new:" + store.Str(s, "class_id") + ":" + textutil.EntityKey(store.Str(s, "name"))
 	}
 	parts := []string{kind, factID, subject, store.Str(pl, "property_id"), objectKey(pl),
-		fmt.Sprint(store.Bool(pl, "negated")), store.Str(pl, "valid_from"), store.Str(pl, "valid_to"),
+		signedStance(pl), store.Str(pl, "valid_from"), store.Str(pl, "valid_to"),
 		store.Str(pl, "ended_on")}
 	if kind == suggestAnswer {
 		parts = append(parts, textutil.NormText(store.Str(pl, "question")))
@@ -896,7 +917,7 @@ func (v *view) neighbours(facts []store.Row, pl map[string]any) ([]knowledge.Fac
 // rivals lists the live values that cannot be true at the same time as a suggested one.
 func (v *view) rivals(facts []store.Row, pl map[string]any) []store.Row {
 	p, ok := v.o.Properties[store.Str(pl, "property_id")]
-	if !ok || p.Cardinality != "one" || store.Bool(pl, "negated") {
+	if !ok || p.Cardinality != "one" || stanceOf(pl) != "asserted" {
 		return nil
 	}
 	return slices.DeleteFunc(v.sameSlot(facts, pl), func(a store.Row) bool {
@@ -1081,17 +1102,17 @@ const maxFound = 100
 
 // FoundFact is a fact an agent read in a document. Confidence is between 0 and 1, and 0 leaves it to the graph.
 type FoundFact struct {
-	Subject      string  `json:"subject"`
-	SubjectClass string  `json:"subject_class"`
-	Property     string  `json:"property"`
-	Object       any     `json:"object"`
-	ObjectClass  string  `json:"object_class"`
-	ValidFrom    string  `json:"valid_from"`
-	ValidTo      string  `json:"valid_to"`
-	Negated      bool    `json:"negated"`
-	Quote        string  `json:"quote"`
-	DocID        string  `json:"doc_id"`
-	Confidence   float64 `json:"confidence"`
+	Subject         string  `json:"subject"`
+	SubjectClass    string  `json:"subject_class"`
+	Property        string  `json:"property"`
+	Object          any     `json:"object"`
+	ObjectClass     string  `json:"object_class"`
+	ValidFrom       string  `json:"valid_from"`
+	ValidTo         string  `json:"valid_to"`
+	AssertionStatus string  `json:"assertion_status"`
+	Quote           string  `json:"quote"`
+	DocID           string  `json:"doc_id"`
+	Confidence      float64 `json:"confidence"`
 }
 
 // Added is what became of one fact. Status is added, already_known, waiting or refused. SubjectID and ObjectID are the
@@ -1259,7 +1280,10 @@ func (f *finder) statement(x FoundFact) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	pl := map[string]any{"subject": s, "property_id": p.ID, "negated": x.Negated}
+	pl := map[string]any{"subject": s, "property_id": p.ID}
+	if err := setStance(pl, x.AssertionStatus); err != nil {
+		return nil, err
+	}
 	if err := f.v.setObject(pl, p, x.Object, x.ObjectClass); err != nil {
 		return nil, err
 	}
@@ -1278,6 +1302,9 @@ func outcome(s knowledge.WriteStats) (string, string) {
 		return "refused", "this fact was rejected before. If that was wrong, suggest it with suggest_fact"
 	case s["support_added"] > 0:
 		return "already_known", "the graph has this fact, and your quote now backs it too"
+	case s["unlisted"] > 0:
+		return "waiting", "it does not count yet: it names something that is not on the fixed list of its class. A " +
+			"person decides whether it belongs there. If it is another name of something on the list, use that name"
 	case s["queued"] > 0:
 		return "waiting", "it does not count yet: it is at odds with what the graph holds, or not sure enough for " +
 			"the rules here. A person decides"
@@ -2174,6 +2201,11 @@ func undoOps(op registry.Op, inverse map[string]any, o *registry.Ontology, merge
 		return []registry.Op{{"op": "remove_alias", "target": op["target"], "alias": op["alias"]}}
 	case "set_disjoint":
 		return []registry.Op{with(op, registry.Op{"value": false})}
+	case "set_fixed":
+		if c := o.Classes[store.Str(op, "target")]; c == nil || c.Fixed != registry.ValueOf(op) {
+			return nil
+		}
+		return []registry.Op{with(op, registry.Op{"value": !registry.ValueOf(op)})}
 	}
 	return undoSet(op, inverse, o)
 }
@@ -2649,7 +2681,7 @@ func (m *migrator) migrate(ctx context.Context, id string, op registry.Op) (err 
 			expr.In("status", "committed", "pending")), store.Row{"status": "retracted"}, &m.out.Retracted)
 	}
 	ents, err := m.k.Store().Rows(ctx, knowledge.Entities, store.Query{Where: expr.And(expr.Eq("class_id", id),
-		expr.Eq("status", "active"))})
+		knowledge.Present)})
 	if err != nil {
 		return err
 	}
@@ -2769,7 +2801,7 @@ func (m *migrator) returnEntities(ctx context.Context, id string, op registry.Op
 			store.Row{"class_id": id}, &m.out.Retyped); err != nil {
 			return err
 		}
-		if status != "active" {
+		if status != "active" && status != knowledge.Waiting {
 			continue
 		}
 		m.back = append(m.back, ids...)
@@ -2919,8 +2951,8 @@ func (r *Review) closeRetypes(ctx context.Context, back map[string]registry.Op) 
 
 // movesFit tells whether an op can change which facts fit the ontology or go together.
 func movesFit(op registry.Op) bool {
-	return movesData(op) || slices.Contains([]string{"set_parent", "set_domain_range", "set_cardinality"},
-		registry.Kind(op))
+	return movesData(op) || slices.Contains([]string{"set_parent", "set_domain_range", "set_cardinality",
+		"set_fixed"}, registry.Kind(op))
 }
 
 // partOfOps is the part of the facts that ops can touch: those of the properties, or all once a class changes.

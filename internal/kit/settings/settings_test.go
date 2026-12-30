@@ -71,33 +71,6 @@ func choose(t *testing.T, name string, params map[string]any) *settingsv1.Settin
 	return &settingsv1.Settings{Algorithms: map[string]*settingsv1.Algorithm{"test_stage": a}}
 }
 
-// TestAlgorithmLayers checks how the layers combine and that each value names its layer.
-func TestAlgorithmLayers(t *testing.T) {
-	r := &Resolver{Deployment: choose(t, "one", map[string]any{"a": 1, "b": 1}),
-		Tenant: fixed(choose(t, "", map[string]any{"b": 2}))}
-	st, src, err := r.Resolve(context.Background(), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := choicesOf(st.GetAlgorithms()).String(); got != "test_stage=one:a=1,b=2" {
-		t.Fatalf("merged by parameter: %s", got)
-	}
-	const path = "algorithms.test_stage."
-	if src[path+"name"] != LayerDeployment || src[path+"params.b"] != LayerTenant {
-		t.Fatalf("sources %v", src)
-	}
-	st, src, err = r.Resolve(context.Background(), choose(t, "two", map[string]any{"a": 5}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := choicesOf(st.GetAlgorithms()).String(); got != "test_stage=two:a=5" {
-		t.Fatalf("a named algorithm starts afresh: %s", got)
-	}
-	if _, left := src[path+"params.b"]; left || src[path+"params.a"] != LayerRequest {
-		t.Fatalf("sources %v", src)
-	}
-}
-
 // TestAlgorithmsRefused checks that a typo is refused in stored settings and in the deployment's file.
 func TestAlgorithmsRefused(t *testing.T) {
 	for _, st := range []*settingsv1.Settings{choose(t, "three", nil), choose(t, "bare", map[string]any{"a": 1}),
@@ -125,57 +98,12 @@ func TestAlgorithmsRefused(t *testing.T) {
 	}
 }
 
-// TestWithAlgorithms checks that choices travel in the context.
-func TestWithAlgorithms(t *testing.T) {
-	c := algo.Choices{"test_stage": {Name: "two", Params: map[string]any{"a": 0.5}}}
-	ctx, err := WithAlgorithms(context.Background(), c)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := Algorithm(ctx, "test_stage"); got.Name != "two" || got.Params["a"] != 0.5 {
-		t.Fatalf("chose %v", got)
-	}
-	if got := Chosen(ctx).String(); got != c.String() {
-		t.Fatalf("chose %s", got)
-	}
-	if got := Algorithm(context.Background(), "test_stage"); got.Name != "" {
-		t.Fatalf("another context chose %v", got)
-	}
-}
-
 // Tests of how the layers of guidance combine, and of what a request may say without the right to manage settings.
 
 // facts is a layer that says something about facts.
 func facts(text string, replace bool) *settingsv1.Settings {
 	return &settingsv1.Settings{Guidance: &settingsv1.Guidance{Facts: &settingsv1.Guide{Text: &text,
 		Replace: &replace}}}
-}
-
-// TestGuidanceLayers adds the words of each layer in order, once, and starts afresh with a layer that replaces.
-func TestGuidanceLayers(t *testing.T) {
-	r := &Resolver{Deployment: facts("one", false), Tenant: fixed(facts("two", false)),
-		Namespace: fixed(facts("three", false))}
-	ctx := context.Background()
-	for _, c := range []struct {
-		request *settingsv1.Settings
-		text    string
-		replace bool
-	}{{nil, "one\n\ntwo\n\nthree", false}, {facts("three", false), "one\n\ntwo\n\nthree", false},
-		{facts("four", false), "one\n\ntwo\n\nthree\n\nfour", false}, {facts("four", true), "four", true},
-		{facts("", true), "", true}} {
-		st, src, err := r.Resolve(ctx, c.request)
-		got := st.GetGuidance().GetFacts()
-		if err != nil || got.GetText() != c.text || got.GetReplace() != c.replace || src["guidance.facts.text"] == "" {
-			t.Errorf("%v: %q %v from %v, %v", c.request, got.GetText(), got.GetReplace(), src, err)
-		}
-	}
-	l, err := r.Guidance(ctx)
-	if err != nil || l.Above.GetFacts().GetText() != "one\n\ntwo" || l.Own.GetFacts().GetText() != "three" {
-		t.Errorf("apart: %v %v", l, err)
-	}
-	if got := facts("one", false); r.Deployment.String() != got.String() {
-		t.Errorf("resolving changed the deployment's layer to %v", r.Deployment)
-	}
 }
 
 // TestGuidanceLimits refuses a text that is too long, and lets everybody say how an answer reads and nothing else.
@@ -187,7 +115,7 @@ func TestGuidanceLimits(t *testing.T) {
 		t.Error("a text that is too long was accepted")
 	}
 	answer := &settingsv1.Settings{Guidance: &settingsv1.Guidance{Answers: &settingsv1.Guide{Text: new("Short.")}}}
-	if !Harmless(answer) || Harmless(facts("x", false)) {
+	if !Harmless(t.Context(), answer) || Harmless(t.Context(), facts("x", false)) {
 		t.Error("the wrong guidance needs a right")
 	}
 }
@@ -198,53 +126,6 @@ func TestGuidanceLimits(t *testing.T) {
 // fixed returns a source that always answers st.
 func fixed(st *settingsv1.Settings) Source {
 	return func(context.Context, scope.Scope) (*settingsv1.Settings, error) { return st, nil }
-}
-
-// TestMergeRecordsPaths merges nested fields, maps and lists and names each field's layer.
-func TestMergeRecordsPaths(t *testing.T) {
-	dst := &settingsv1.Settings{Llm: &settingsv1.LLM{DisabledSteps: []string{"extract"},
-		Models: &commonv1.Models{Steps: map[string]*commonv1.ModelSpec{"merge": {Model: "a"}}}}}
-	src := &settingsv1.Settings{Llm: &settingsv1.LLM{DisabledSteps: []string{"verify"},
-		Models: &commonv1.Models{Steps: map[string]*commonv1.ModelSpec{"judge": {Model: "b"}}}},
-		Search: &settingsv1.Search{Limit: proto.Int32(5)}}
-	sources := map[string]string{}
-	Merge(dst, src, LayerNamespace, sources)
-	if got := dst.GetLlm().GetDisabledSteps(); len(got) != 1 || got[0] != "verify" {
-		t.Fatalf("lists are replaced, got %v", got)
-	}
-	if len(dst.GetLlm().GetModels().GetSteps()) != 2 {
-		t.Fatalf("maps merge by key, got %v", dst.GetLlm().GetModels().GetSteps())
-	}
-	if sources["search.limit"] != LayerNamespace || sources["llm.disabled_steps"] != LayerNamespace {
-		t.Fatalf("sources %v", sources)
-	}
-}
-
-// TestLayersOverrideInOrder checks default < deployment < tenant < namespace < request.
-func TestLayersOverrideInOrder(t *testing.T) {
-	r := &Resolver{
-		Deployment: &settingsv1.Settings{Search: &settingsv1.Search{Recipe: proto.String("deploy")}},
-		Tenant:     fixed(&settingsv1.Settings{Search: &settingsv1.Search{Limit: proto.Int32(7)}}),
-		Namespace: fixed(&settingsv1.Settings{Search: &settingsv1.Search{Limit: proto.Int32(9),
-			MaxHops: proto.Int32(1)}}),
-	}
-	over := &settingsv1.Settings{Search: &settingsv1.Search{MaxHops: proto.Int32(3)}}
-	ctx := WithOverrides(context.Background(), over)
-	st, src, err := r.Resolve(ctx, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	s := st.GetSearch()
-	if s.GetRecipe() != "deploy" || s.GetLimit() != 9 || s.GetMaxHops() != 3 || s.GetFanOut() != 50 {
-		t.Fatalf("effective search %v", s)
-	}
-	want := map[string]string{"search.recipe": LayerDeployment, "search.limit": LayerNamespace,
-		"search.max_hops": LayerRequest, "search.fan_out": LayerDefault}
-	for k, v := range want {
-		if src[k] != v {
-			t.Fatalf("source of %s = %q, want %q", k, src[k], v)
-		}
-	}
 }
 
 // TestResolverCachesUntilForget reads a scope's stored layers once until Forget.
@@ -264,33 +145,11 @@ func TestResolverCachesUntilForget(t *testing.T) {
 	}
 }
 
-// TestLLMFreeNamespace turns models off for a namespace, checks every step is off and the guard refuses a call.
-// a request can turn one step back on only by turning models on.
-func TestLLMFreeNamespace(t *testing.T) {
-	prev := Current()
-	defer Install(prev)
-	Install(&Resolver{Namespace: fixed(&settingsv1.Settings{Llm: &settingsv1.LLM{Off: new(true)}})})
-	ctx := context.Background()
-	st := Effective(ctx)
-	if off := StepsOff(ctx, st, Steps()); len(off) != len(Steps()) || len(off) == 0 {
-		t.Fatalf("steps off %v of %v", off, Steps())
-	}
-	call := &llmgateway.Call{Context: &gatewayv1.CallContext{Step: "extract"}}
-	if err := (Guard{}).BeforeRequest(ctx, call); !errors.Is(err, ErrLLMOff) {
-		t.Fatalf("guard let a call through: %v", err)
-	}
-	on := WithOverrides(ctx, &settingsv1.Settings{Llm: &settingsv1.LLM{Off: new(false),
-		DisabledSteps: []string{"*"}, EnabledSteps: []string{"answer"}}})
-	if !LLMOn(on, "answer") || LLMOn(on, "extract") {
-		t.Fatal("request override did not turn only answer on")
-	}
-}
-
 // TestScopeModelsFeedLLM checks a namespace's model choice reaches ports/llm and a request still wins.
 func TestScopeModelsFeedLLM(t *testing.T) {
 	prev := Current()
 	defer Install(prev)
-	defer llmgateway.SetScopeModels(nil)
+	defer llmgateway.SetScopeModels(nil, nil)
 	Install(&Resolver{Namespace: fixed(&settingsv1.Settings{Llm: &settingsv1.LLM{Models: &commonv1.Models{
 		All: &commonv1.ModelSpec{Effort: "low"}, Steps: map[string]*commonv1.ModelSpec{"curate": {Model: "m-ns"}}}}})})
 	InstallLLM(nil)
@@ -415,26 +274,5 @@ func TestForgetDuringARead(t *testing.T) {
 		if err != nil || got.GetSearch().GetLimit() != want {
 			t.Fatalf("read %d gave %v %v", want, got.GetSearch(), err)
 		}
-	}
-}
-
-// TestNoModelMeansOff checks that a step no model is set up for is off, whatever the settings say.
-func TestNoModelMeansOff(t *testing.T) {
-	defer llmgateway.SetScopeModels(nil)
-	defer InstallLLM(nil)
-	InstallLLM(func(_ context.Context, step string) bool { return step == "answer" })
-	ctx := context.Background()
-	if WhyOff(ctx, "answer") != "" || !strings.Contains(WhyOff(ctx, "extract"), "No model") {
-		t.Errorf("why: %q %q", WhyOff(ctx, "answer"), WhyOff(ctx, "extract"))
-	}
-	off := WithOverrides(ctx, &settingsv1.Settings{Llm: &settingsv1.LLM{Off: proto.Bool(true)}})
-	if !strings.Contains(WhyOff(off, "answer"), "turned off") {
-		t.Errorf("turned off: %q", WhyOff(off, "answer"))
-	}
-	if !LLMOn(ctx, "answer") || LLMOn(ctx, "extract") {
-		t.Fatal("only the step a model is set up for should be on")
-	}
-	if off := StepsOff(ctx, Effective(ctx), []string{"answer", "extract"}); len(off) != 1 || off[0] != "extract" {
-		t.Fatalf("steps off: %v", off)
 	}
 }

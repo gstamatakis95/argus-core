@@ -18,7 +18,7 @@ import (
 // Graph is a small graph in memory: things that belong to a class, and one value per property.
 type Graph struct {
 	mu      sync.Mutex
-	set     *flow.Set
+	defs    []flow.Def
 	things  map[string]map[string]any
 	facts   map[string]map[string]any
 	matches []rules.Match
@@ -93,7 +93,7 @@ func (g *Graph) changed(ctx context.Context, data map[string]any) error {
 	data["id"], data["at"] = fmt.Sprintf("chg_%d", g.n), now.Format(time.RFC3339)
 	e := rules.Event{At: now, Data: data}
 	g.past = append([]rules.Event{e}, g.past...)
-	n, err := g.match(ctx, g.set, e)
+	n, err := g.match(ctx, g.defs, e)
 	g.mu.Unlock()
 	if n > 0 && g.Matched != nil {
 		g.Matched()
@@ -102,8 +102,8 @@ func (g *Graph) changed(ctx context.Context, data map[string]any) error {
 }
 
 // match keeps a match for every rule a change starts.
-func (g *Graph) match(ctx context.Context, set *flow.Set, e rules.Event) (int, error) {
-	hits, err := set.Match(ctx, rules.ChangeOf(e))
+func (g *Graph) match(ctx context.Context, defs []flow.Def, e rules.Event) (int, error) {
+	hits, err := flow.Match(ctx, defs, rules.ChangeOf(e))
 	if err != nil {
 		return 0, err
 	}
@@ -114,20 +114,16 @@ func (g *Graph) match(ctx context.Context, set *flow.Set, e rules.Event) (int, e
 			return 0, err
 		}
 		g.matches = append(g.matches, rules.Match{ID: fmt.Sprintf("mat_%d", g.n), Rule: h.Rule, Version: h.Version,
-			Change: b, Data: e.Data, Fault: h.Fault, Due: e.At})
+			Change: b, Data: e.Data, Due: e.At})
 	}
 	return len(hits), nil
 }
 
 // Publish keeps the rules.
 func (g *Graph) Publish(_ context.Context, defs []flow.Def) error {
-	set, err := flow.NewSet(defs)
-	if err != nil {
-		return err
-	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	g.set = set
+	g.defs = defs
 	return nil
 }
 
@@ -179,11 +175,11 @@ func (g *Graph) Past(_ context.Context, entity string, limit int) ([]rules.Event
 }
 
 // WouldStart counts what StartNow would match.
-func (g *Graph) WouldStart(ctx context.Context, defs []flow.Def) (int, error) {
+func (g *Graph) WouldStart(ctx context.Context, def flow.Def) (int, error) {
 	g.mu.Lock()
 	had := slices.Clone(g.matches)
 	g.mu.Unlock()
-	n, err := g.StartNow(ctx, defs, len(g.past))
+	n, err := g.StartNow(ctx, def, len(g.past))
 	g.mu.Lock()
 	g.matches = had
 	g.mu.Unlock()
@@ -191,11 +187,7 @@ func (g *Graph) WouldStart(ctx context.Context, defs []flow.Def) (int, error) {
 }
 
 // StartNow matches the last change of every property and thing again.
-func (g *Graph) StartNow(ctx context.Context, defs []flow.Def, limit int) (int, error) {
-	set, err := flow.NewSet(defs)
-	if err != nil {
-		return 0, err
-	}
+func (g *Graph) StartNow(ctx context.Context, def flow.Def, limit int) (int, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	total, had, seen := 0, len(g.matches), map[string]bool{}
@@ -206,7 +198,7 @@ func (g *Graph) StartNow(ctx context.Context, defs []flow.Def, limit int) (int, 
 			continue
 		}
 		seen[key] = true
-		n, err := g.match(ctx, set, e)
+		n, err := g.match(ctx, []flow.Def{def}, e)
 		if total += n; err != nil || total > limit {
 			g.matches = g.matches[:had]
 			return 0, fmt.Errorf("more than %d matches: %w", limit, err)
@@ -300,12 +292,13 @@ func (w *world) own(person string) {
 }
 
 // watch publishes a rule on every new owner.
-func (w *world) watch() []flow.Def {
+func (w *world) watch() flow.Def {
 	w.t.Helper()
-	defs := []flow.Def{{Rule: "owner", Version: 3, Type: "argus.fact.(added|replaced)", Class: "Service",
-		Property: "ownedBy", When: `.after.value.name != "nobody"`}}
-	w.ok(w.g.Publish(w.ctx, defs))
-	return defs
+	def := flow.Def{Rule: "owner", Version: 3, Trigger: flow.Trigger{Kinds: []string{flow.Added, flow.Replaced},
+		Class: "Service", Property: "ownedBy", Conditions: []flow.Condition{{Path: "after.value", Is: flow.IsNot,
+			Value: "nobody"}}}}
+	w.ok(w.g.Publish(w.ctx, []flow.Def{def}))
+	return def
 }
 
 // all lists the matches.
@@ -378,14 +371,14 @@ func past(t *testing.T, w *world) {
 func now(t *testing.T, w *world) {
 	w.own(w.ann)
 	w.own(w.bob)
-	defs := w.watch()
-	if _, err := w.g.StartNow(w.ctx, defs, 0); err == nil || len(w.all()) != 0 {
+	def := w.watch()
+	if _, err := w.g.StartNow(w.ctx, def, 0); err == nil || len(w.all()) != 0 {
 		t.Errorf("more than allowed: %v", err)
 	}
-	if n, err := w.g.WouldStart(w.ctx, defs); err != nil || n != 1 || len(w.all()) != 0 {
+	if n, err := w.g.WouldStart(w.ctx, def); err != nil || n != 1 || len(w.all()) != 0 {
 		t.Errorf("counted %d, %v", n, err)
 	}
-	if n, err := w.g.StartNow(w.ctx, defs, 5); err != nil || n != 1 || len(w.all()) != 1 || !w.all()[0].Holds {
+	if n, err := w.g.StartNow(w.ctx, def, 5); err != nil || n != 1 || len(w.all()) != 1 || !w.all()[0].Holds {
 		t.Errorf("%d %v", n, err)
 	}
 }

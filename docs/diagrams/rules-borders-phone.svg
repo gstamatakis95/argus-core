@@ -25,7 +25,7 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 <text class="strong" x="24" y="36">The rules service</text>
 <rect class="box agent" x="22" y="48" width="292" height="65" rx="8"/>
 <text class="strong" x="36" y="74">Rules</text>
-<text class="body" x="36" y="96">text, versions, who changed what</text>
+<text class="body" x="36" y="96">versions, who changed what</text>
 <rect class="box agent" x="22" y="125" width="292" height="65" rx="8"/>
 <text class="strong" x="36" y="151">Runs</text>
 <text class="body" x="36" y="173">steps, waits, questions for you</text>

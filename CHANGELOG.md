@@ -4,6 +4,12 @@ What changes from one version to the next. The newest is on top. Read the part U
 
 ## Next
 
+### Models
+
+- **Choose the model on the screen that asks it.** Ask, Clusters, Taxonomies, Live documents, Answer tests, summaries, the runs on the Overview and a change in plain words each have a list of the models on offer, with prices. The answer says which model wrote it. Under Prompts and guidance a namespace sets the model of every step, also for what runs by itself. See [the guide](docs/pages/llm-gateway.html#on-a-screen-of-the-workbench).
+- **One interface says what is on offer.** `llmgateway.Chooser` in Go and `LLMGatewayService/Models` as a call list the models for each step. `settings.llm.choices` narrows them. Everybody who may ask may choose one of these, and another one still takes the right to manage settings. That is now also checked for models that are named in the message of a call.
+- **Each answer names its models** in the header `x-argus-models`. A labelling of documents keeps the model it was started with.
+
 ### The API
 
 - **The REST API is gone, and calls take its place.** Every part of Argus is one service in `proto/`, which answers gRPC, gRPC-Web and plain JSON over POST, at `/argus.<package>.v1.<Service>/<Method>`. Plain HTTP stays for files (`POST /ui/uploads`, `GET /ontology/export`, `GET /temporal/export`, `GET /ui/team/export/{what}`), signing in, `/health`, the guides and `/mcp`. The guide has [the API by task](docs/pages/usage.html#the-api-by-task). What each route became:
@@ -23,7 +29,6 @@ What changes from one version to the next. The newest is on top. Read the part U
 | `/ui/samples`, `/ui/namespaces` | `argus.namespaces.v1.NamespacesService` |
 | `/ui/settings`, `/ui/guidance` | `argus.settings.v1.SettingsService` |
 | `/ui/automations` | `argus.rules.v1.RulesService` |
-| `/ui/align` | `argus.align.v1.AlignService` |
 | `/search` | `argus.search.v1.SearchService` |
 | `/ask` | `argus.ask.v1.AskService` |
 
@@ -35,9 +40,27 @@ What changes from one version to the next. The newest is on top. Read the part U
 - **A field that a call does not know is refused** in JSON (400). The error names the field and the ones there are. v0.3.0 ignored it, so a question with `txAt` in place of `knownAt` got the answer of today. gRPC and binary Protobuf still ignore fields that they do not know.
 - **Calls answer JSON with the names of `proto/`**, such as `created_at` where it was `createdAt`, and also write a field that is zero, false or empty. What you send may use either name.
 - **Every call takes part in the same things.** The headers `x-valid-at` and `x-tx-at` ask a call that reads for a point in time, and a change can be undone with one click.
+- **A fact says how its source puts it.** `assertion_status` is `asserted`, `negated`, `hypothetical` or `requested`, and takes the place of `negated` in `WriteFacts`, `Watch`, `AddFacts` and the agent tools `add_facts` and `suggest_fact`. `Preview`, `FindPaths`, the history and the answers to agents have it too. Before, "might grow to 26 seats" looked the same as a plain fact there.
+- **Text without a format gives facts.** `PutDocument` without a `format` and without blocks reads the content as text, or as a conversation when it is one. `Preview` reads a text as it would be read when stored, and takes a `format`. Before, both found no facts without a model and did not say why.
+
+### Facts and names
+
+- **A left out middle name is suggested as a duplicate.** "Christina Koch" and "Christina Hammock Koch" are shown to a person when they have something in common, and are never merged without one.
+- **Accepting facts no longer lowers others.** A fact from a spreadsheet, a record or an agent went from 1.00 to about 0.8 with the first verdicts on other facts. It now stays where its reader put it, until verdicts on facts like it say otherwise.
+
+### Removed
+
+- **The alignment to schema.org and FIBO**, with its screen Standards, its exports and the vocabularies that came along. The exports of the ontology as OWL and SHACL stay.
+- **The workflow language of automations.** A rule is a form now: what starts it, conditions, waits and actions, with values such as `{subject.name}` in its texts. The editor for the file and the expressions in jq are gone. The guide has [conditions, waits and values](docs/pages/automations.html#conditions-waits-and-values).
+- **The second way to find an ontology**, `discovery: profile`, and the choice on the Overview. The parameter `tree_block` of the reader is gone too, which arranged classes in blocks and scored worse.
+- The folder `contracts`.
+- In Go: `access.AddActions`, `blob.Open` and `blob.Register`, `documents.Check`, and `Server.DocumentsChanged`. Nothing used them.
 
 ### Upgrading
 
+- **Automations are carried over** when they say what the form can say: kinds of change, one class and property, simple conditions, waits, and calls with values in their texts. Any other is paused with a note, and the workbench shows its old text so that you can write it again. Look at the list of automations after the upgrade. The actions have shorter names, `log` in place of `log:1.0.0@default`.
+- **Alignments are not carried over.** Export them as SSSOM from v0.3.0 first when you need them. Argus leaves the schema `align` in the database, but does not read it, and does not empty it when a namespace is deleted. `DROP SCHEMA align CASCADE` removes it.
+- **Take `vocabularies`, `settings.align`, `discovery: {name: profile}` and `tree_block` out of `argus.yaml`.** The start names what it does not know. In the settings of namespaces they go by themselves.
 - **Upgrade Argus before the programs that call it.** A program made for a newer version may send a JSON field that an older Argus refuses.
 - **Move your programs to calls** before you upgrade what they talk to. The table above says which service each route went to, and v0.3.0 answers many of the calls already.
 - **From v0.3.0 there is no way back without a backup.** Make one, and stop v0.3.0 before you start this version. The first start moves the database over by itself: documents, facts, reviews, settings, people and the whole history. The guide has [every step](docs/pages/upgrades.html).
@@ -54,7 +77,7 @@ What changes from one version to the next. The newest is on top. Read the part U
 
 - **A new Argus is never empty.** The first start, and each new workspace, comes with the sample in a namespace of its own. Your own namespace starts empty, a sample that you deleted stays away, and an Argus that was in use gets none by itself. `no_sample: true` turns it off.
 - **Every feature has something to show.** Beside the 28 press releases the sample has the records of 121 NASA photos, a spreadsheet of facilities, clusters, a taxonomy, live documents, automations, answer tests, suggestions of an agent, and a made-up team at work. It still loads in seconds and without a model.
-- **The tour goes through all features**, in five parts and 34 stops.
+- **The tour goes through all features**, in five parts and 35 stops.
 - A dataset of answer tests can belong to one namespace (`only_in`). It shows there only, and goes with it.
 - The Reasoner no longer shows an id in place of a name for things that only an added statement speaks of.
 - In Go, `Server.Welcome` loads the sample on a first start, for programs that hold Argus in themselves.
@@ -103,16 +126,20 @@ What changes from one version to the next. The newest is on top. Read the part U
 
 ### Reading texts
 
-- **Four ways to help a model read**, all off by default: sentences like the text whose facts people confirmed, the properties closest to a text when there are many, questions and answers before the facts, and a second look at facts that do not fit the ontology. Long lists of classes can be arranged in blocks. Solved examples raised F1 on Text2KGBench from 0.46 to 0.56. Questions, close properties and blocks brought no gain. See [Help a model read](docs/pages/algorithms.html#help-a-model-read).
+- **Fixed lists.** A person can say that a class is complete, such as the services or the customers. Agents then link to what is on the list and never add to it. A name that is not on it waits in Review with its facts, beside the closest names on the list, so a real one that is spelled differently is not lost. It is a switch on the class, and the op `set_fixed`. The guide has [the details](docs/pages/ontology.html#fixed-lists).
+- **An entity that was rejected can be brought back.** Accepting it also lets agents name it again. Before, its name stayed forbidden.
+- **Four ways to help a model read**, all off by default: sentences like the text whose facts people confirmed, the properties closest to a text when there are many, questions and answers before the facts, and a second look at facts that do not fit the ontology. Solved examples raised F1 on Text2KGBench from 0.46 to 0.56. Questions and close properties brought no gain. See [Help a model read](docs/pages/algorithms.html#help-a-model-read).
 - The vectors for similar examples and properties count toward the budget of the run, and its statistics say when words stood in for them (`ranked_by_words`).
 - **Quotes are checked more strictly.** One that runs from one sentence, paragraph or row into the next without saying so is not found, nor one whose number has another sign.
 - A name counts as named by a document only when more than a common word of it is there.
 
 ### Workbench and guides
 
+- **Ask says "not read yet" in place of only "nothing on record".** An answer that finds nothing, or only a part, names how many documents wait, were never read or failed.
 - Every screenshot of the guides and the README is new, most of them from the sample of NASA's Artemis program that each new user finds. `make pictures` takes them again.
 - **The web UI is called Argus Workbench**, where it said Ontology workbench. Addresses stay as they are.
 - **A more formal look for the workbench**: IBM Plex Sans, white sheets on cool grey with one dark blue, a light menu, and tighter tables. Screens and addresses stay as they are.
+- **Seven fewer guides.** Two layers and swapping parts are in [architecture](docs/pages/architecture.html), your own sign-in in [people and access](docs/pages/people-and-access.html#your-own-sign-in), numbers and codes in [entities and facts](docs/pages/entities-and-facts.html#numbers-codes-and-ids), versions in [the ontology](docs/pages/ontology.html), and clones in [the workbench](docs/pages/workbench.html#clone-a-namespace). The one on Datadog belongs to argus-platform.
 - **[Every feature on one page](docs/pages/features.html)**, with what it does for you, where to find it and the guide that explains it. New guides cover [entities, facts and the graph](docs/pages/entities-and-facts.html), [the ontology](docs/pages/ontology.html), [progress, trust and history](docs/pages/quality-and-history.html), and [queries and exports](docs/pages/query-and-export.html).
 - The guides inside the program show all of their pictures. Three were missing.
 - **Long lists are read faster from Postgres.** A list that is read page by page now follows its index, where every page sorted all rows before. The first look at the clusters of a million documents takes 20 seconds in place of 70.
@@ -122,8 +149,11 @@ What changes from one version to the next. The newest is on top. Read the part U
 ### Telemetry
 
 - **Dashboards on your machine.** One more compose file starts Grafana with seven dashboards: overview, requests, background work, documents, models, search, database. See [the guide](docs/pages/telemetry.html#dashboards-on-your-machine).
-- **Every feature reports its work**: each step, job, SQL statement and call of another service has a duration and an outcome, and a job is linked to the request that asked for it. `make check` refuses a feature without it.
-- **The log goes along with `telemetry: otlp`**, each line with its trace. Set `otlp.skip_log` to keep it on the machine.
+- **Every feature reports its work**: each step, job, SQL statement and call of another service has a duration and an outcome. `make check` refuses a feature without it.
+- **One action is one trace**: what a request sets off in the background is in its trace, with every statement, search and model call. A chart leads to its traces, a trace to its log and to a chart of steps like it. See [Follow one action](docs/pages/telemetry.html#follow-one-action).
+- **Postgres and OpenSearch report too**: their numbers and logs are on the dashboard of the database.
+- `telemetry.Timed`, `telemetry.Histogram` and `Sink.Metric` take a context, and `telemetry.Linker` has `Continue`. A sink of your own needs both.
+- **The log goes along with `telemetry: otlp`**, each line with its trace, and one line for each request. Set `otlp.skip_log` to keep it on the machine.
 - Metrics go out every 15 seconds, where it was once a minute, with memory and CPU of the process.
 - The number of documents that a population run read was always 0. It is right now.
 - `argus.clusters.duration` is gone, `argus.work.duration` with the feature `clusters` has it. `argus.auth.requests`, `argus.edge.rate_limited` and `argus.tap.last_event_age_seconds` were never sent and are gone.

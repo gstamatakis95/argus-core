@@ -2647,7 +2647,7 @@ func (s *Service) Validate(ctx context.Context, r *connect.Request[reasonerv1.Va
 func (v *view) export(ctx context.Context, format string) (*rdf.Graph, error) {
 	plain := false
 	r, err := v.s.Registry.Export(ctx, connect.NewRequest(&registryv1.ExportRequest{Scope: v.scope(), At: v.at,
-		Format: format, Mappings: "none", Review: &plain}))
+		Format: format, Review: &plain}))
 	if err != nil {
 		return nil, err
 	}

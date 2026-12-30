@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"math"
 	"math/rand/v2"
 	"net"
@@ -242,7 +243,8 @@ type series struct {
 	n        uint64
 	min, max float64
 	buckets  []uint64
-	sent     bool // a receiver saw it before
+	examples map[int]exampleJSON // by bucket, the last value of each that has a trace, until it is sent
+	sent     bool                // a receiver saw it before
 }
 
 // metric is one metric with all its series.
@@ -255,8 +257,9 @@ type metric struct {
 	series map[string]*series
 }
 
-// record takes one value. What is no number, and a count that would go down, is left out.
-func (m *metric) record(v float64, tags []attribute) {
+// record takes one value, and for a histogram the span it was measured in. What is no number, and a count that would go
+// down, is left out.
+func (m *metric) record(v float64, tags []attribute, in place) {
 	if math.IsNaN(v) || math.IsInf(v, 0) || m.kind == "count" && v < 0 {
 		return
 	}
@@ -270,10 +273,13 @@ func (m *metric) record(v float64, tags []attribute) {
 		s.sum = v
 	default:
 		if s.n == 0 {
-			s.min, s.max, s.buckets = v, v, make([]uint64, len(m.steps)+1)
+			s.min, s.max, s.buckets, s.examples = v, v, make([]uint64, len(m.steps)+1), map[int]exampleJSON{}
 		}
 		at, _ := slices.BinarySearch(m.steps, v)
 		s.buckets[at]++
+		if in.flags&flagSampled != 0 {
+			s.examples[at] = exampleJSON{Time: nanos(time.Now()), Value: v, TraceID: in.trace, SpanID: in.span}
+		}
 		s.n++
 		s.sum, s.min, s.max = s.sum+v, min(s.min, v), max(s.max, v)
 	}
@@ -330,7 +336,9 @@ func (m *metric) json(now time.Time) (metricJSON, bool) {
 				Counts: slices.Repeat([]string{"0"}, len(s.buckets))})
 		}
 		hist = append(hist, bucketsJSON{Attributes: s.tags, Start: start, Time: nanos(now), Count: s.n,
-			Sum: s.sum, Min: s.min, Max: s.max, Counts: counts, Bounds: m.steps})
+			Sum: s.sum, Min: s.min, Max: s.max, Counts: counts, Bounds: m.steps,
+			Examples: slices.Collect(maps.Values(s.examples))})
+		clear(s.examples)
 	}
 	switch m.kind {
 	case "count", "total":
@@ -376,18 +384,18 @@ func newMetric(name, unit, description, kind string, steps []float64) *metric {
 }
 
 // Metric records one value. A metric that came into the catalogue after the start is left out.
-func (in *instruments) Metric(name, _ string, v float64, tags map[string]string) {
+func (in *instruments) Metric(ctx context.Context, name, _ string, v float64, tags map[string]string) {
 	if m, ok := in.byName[name]; ok {
-		m.record(v, attributes("", tags))
+		m.record(v, attributes("", tags), placeOf(ctx))
 	}
 }
 
 // called records the two metrics of a model call.
-func (in *instruments) called(c telemetry.LLMCall, call []attribute) {
-	in.durations.record(c.LatencyS, call)
+func (in *instruments) called(c telemetry.LLMCall, call []attribute, at place) {
+	in.durations.record(c.LatencyS, call, at)
 	for kind, n := range map[string]int{"input": allInput(c), "output": c.OutputTokens} {
 		if n > 0 {
-			in.usage.record(float64(n), append(slices.Clone(call), text("gen_ai.token.type", kind)))
+			in.usage.record(float64(n), append(slices.Clone(call), text("gen_ai.token.type", kind)), at)
 		}
 	}
 }
@@ -572,7 +580,7 @@ func (in *instruments) process() {
 		}
 	}
 	for i, now := range []float64{v[0], v[1] - v[2], v[3], v[4], cpuSeconds()} {
-		in.own[i].record(now, nil)
+		in.own[i].record(now, nil, place{})
 	}
 }
 
@@ -797,12 +805,25 @@ func (s *sink) Link(ctx context.Context, h http.Header) context.Context {
 	return context.WithValue(ctx, linkKey{}, to)
 }
 
+// Continue has what comes next in the context belong to the trace of another span.
+func (s *sink) Continue(ctx context.Context, h http.Header) context.Context { return extract(ctx, h) }
+
+// requestName names the span of a request: a call as Protobuf names it, such as argus.ask.v1.AskService/Ask, and any
+// other with its method, such as GET /healthz.
+func requestName(method, route string) string {
+	call := strings.TrimPrefix(route, "/")
+	if service, _, ok := strings.Cut(call, "/"); ok && strings.Contains(service, ".") {
+		return call
+	}
+	return method + " " + route
+}
+
 // Request opens the span of a request, in the trace that the caller sent along. It is named by the route that
 // answered, never by the path.
 func (s *sink) Request(r *http.Request) (context.Context, func(method, route string, code int)) {
 	ctx, sp := s.begin(extract(r.Context(), r.Header), "HTTP", kindServer)
 	return ctx, func(method, route string, code int) {
-		sp.json.Name = method + " " + route
+		sp.json.Name = requestName(method, route)
 		sp.add(text("http.request.method", method), text("http.route", route),
 			number("http.response.status_code", code))
 		if code >= http.StatusInternalServerError {
@@ -822,6 +843,7 @@ func (s *sink) Span(ctx context.Context, name, res string, tags map[string]strin
 		}
 		kind = kindClient
 		attrs = append(attrs, text("db.system.name", "postgresql"), text("db.query.text", res))
+		name = statement(res, tags["schema"])
 	} else if res != "" {
 		name += " " + res
 	}
@@ -843,6 +865,12 @@ func (s *sink) Span(ctx context.Context, name, res string, tags map[string]strin
 	}
 }
 
+// statement names the span of SQL by what it does and in which schema, such as SELECT knowledge.
+func statement(sql, schema string) string {
+	words := append(strings.Fields(sql), "SQL")
+	return strings.TrimSpace(strings.ToUpper(words[0]) + " " + schema)
+}
+
 // LLM records a model call that just ended, inside the span of the work that made it. It carries the numbers, never
 // the prompt or the answer.
 func (s *sink) LLM(ctx context.Context, c telemetry.LLMCall) {
@@ -861,7 +889,7 @@ func (s *sink) LLM(ctx context.Context, c telemetry.LLMCall) {
 		sp.fail("the model call failed")
 	}
 	sp.end(end)
-	s.called(c, call)
+	s.called(c, call, sp.at)
 }
 
 // described says which call it was: the operation first, then the provider and the model.
@@ -1084,13 +1112,22 @@ type histogramJSON struct {
 }
 
 type bucketsJSON struct {
-	Attributes []attribute `json:"attributes"`
-	Start      string      `json:"startTimeUnixNano"`
-	Time       string      `json:"timeUnixNano"`
-	Count      uint64      `json:"count,string"`
-	Sum        float64     `json:"sum"`
-	Min        float64     `json:"min"`
-	Max        float64     `json:"max"`
-	Counts     []string    `json:"bucketCounts"`
-	Bounds     []float64   `json:"explicitBounds"`
+	Attributes []attribute   `json:"attributes"`
+	Start      string        `json:"startTimeUnixNano"`
+	Time       string        `json:"timeUnixNano"`
+	Count      uint64        `json:"count,string"`
+	Sum        float64       `json:"sum"`
+	Min        float64       `json:"min"`
+	Max        float64       `json:"max"`
+	Counts     []string      `json:"bucketCounts"`
+	Bounds     []float64     `json:"explicitBounds"`
+	Examples   []exampleJSON `json:"exemplars,omitempty"`
+}
+
+// exampleJSON is a value with the span it was measured in, which OpenTelemetry calls an exemplar.
+type exampleJSON struct {
+	Time    string  `json:"timeUnixNano"`
+	Value   float64 `json:"asDouble"`
+	TraceID string  `json:"traceId"`
+	SpanID  string  `json:"spanId"`
 }

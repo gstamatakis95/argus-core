@@ -502,7 +502,7 @@ func TestExamplesAreASettingOfTheirOwn(t *testing.T) {
 	}
 	defer env.Close()
 	dir := t.TempDir()
-	res, _, err := Run(ctx, env, "text2kg", HeuristicFactory, "heuristic", Options{Split: "dev", N: 1, Seed: 13,
+	res, _, err := Run(ctx, env, "text2kg", heuristic, "heuristic", Options{Split: "dev", N: 1, Seed: 13,
 		Setting: "ontology_and_examples"}, dir, dir, "")
 	if err != nil || res["setting"] != "ontology_and_examples" {
 		t.Fatalf("%v, %v", res["setting"], err)
@@ -522,7 +522,7 @@ func TestRunHeuristic(t *testing.T) {
 	dir := t.TempDir()
 	for _, b := range Benchmarks {
 		o := Options{Split: "dev", N: b.DefaultN["dev"], Seed: 13, Log: func(s string) { t.Log(s) }}
-		res, path, err := Run(ctx, env, b.Name, HeuristicFactory, "heuristic", o, filepath.Join(dir, "out"),
+		res, path, err := Run(ctx, env, b.Name, heuristic, "heuristic", o, filepath.Join(dir, "out"),
 			filepath.Join(dir, "full"), "")
 		if b.Name == "llms4ol" {
 			if err == nil {
@@ -654,3 +654,6 @@ func TestPosts(t *testing.T) {
 		t.Errorf("got %+v, %v", got, err)
 	}
 }
+
+// heuristic is the reader without a model.
+func heuristic() extraction.Backend { return extraction.NewHeuristic() }

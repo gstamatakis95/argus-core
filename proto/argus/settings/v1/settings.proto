@@ -23,13 +23,16 @@ service SettingsService {
 }
 
 // LLM: off turns every model step off (text, vector and graph search and the rule-based passes remain),
-// disabled_steps turns single steps off, models picks models for all steps or per step.
+// disabled_steps turns single steps off, models picks models for all steps or per step. choices are the models that
+// anybody who may ask can pick for one request, each with a model and its provider. Without them it is every model that
+// the providers of a step name.
 message LLM {
   optional bool off = 1;
   repeated string disabled_steps = 2;
   repeated string enabled_steps = 3;
   argus.common.v1.Models models = 4;
   optional double budget_usd = 5;
+  repeated argus.common.v1.ModelSpec choices = 6;
 }
 
 // Extraction: backend is heuristic (rules, no model) or model. read_new says which new documents facts are read from
@@ -82,11 +85,6 @@ message Uploads {
   optional int32 max_mb = 1;
 }
 
-// Align: the embedder used by the standards matcher (none by default).
-message Align {
-  optional string embedder = 1;
-}
-
 // Algorithm: the algorithm a stage runs and its parameters. Parameters left out keep the algorithm's defaults. A layer
 // that sets the name starts afresh: parameters set in the layers below it are dropped.
 message Algorithm {
@@ -122,7 +120,7 @@ message Settings {
   Ask ask = 5;
   Review review = 6;
   Uploads uploads = 7;
-  Align align = 8;
+  reserved 8;
   // Stage to algorithm, such as reader, resolution, topics or taxonomy_build. The guide "Algorithms" lists them all.
   map<string, Algorithm> algorithms = 9;
   Guidance guidance = 10;

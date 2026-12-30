@@ -28,40 +28,31 @@
 </table>
 <p>A change that lies in the future starts the rule on that day. Plans, wishes and denials in a source are not facts, so they start nothing.</p>
 
-<h2 id="the-file-behind-the-form">The file behind the form</h2>
-<p>What is kept is a file in a public format, the <a href="https://open-workflow-specification.org">Open Workflow specification</a> (version 1.1.0). You can edit it on the same screen, keep it in Git, or send it over the API.</p>
-<picture><source media="(max-width: 1199px)" srcset="../diagrams/rules-file-phone.svg">
-<img src="../diagrams/rules-file.svg" alt="The parts of a rule file: when, wait, act and choose, with what each one means."></picture>
-<pre><code class="language-yaml">document:
-  dsl: '1.1.0'
-  namespace: default
-  name: ownership-change
-  version: '1.0.0'
-  title: Tell the team when a service gets a new owner
-schedule:
-  on:
-    one:
-      with:
-        type: argus.fact.replaced
-        class: Service
-        property: ownedBy
-input: { from: '${ .[0] }' }
-do:
-  - pause:
-      wait: PT5M
-  - tell:
-      call: slack-post:1.0.0@default
-      with:
-        channel: '#ops'
-        text: ${ "\(.subject.name) moved from \(.before.value.name) to \(.after.value.name)" }
+<h2 id="conditions-waits-and-values">Conditions, waits and values</h2>
+<table>
+<thead><tr><th>Part</th><th>What it says</th><th>Example</th></tr></thead>
+<tbody>
+<tr><td>Condition</td><td>One value and how it compares: is, is not, is more than, is less than, is missing, is there. All conditions have to hold. The rule can have some, and so can each step</td><td>The new value is more than 100</td></tr>
+<tr><td>Wait</td><td>From then on, or before a date of the change. Afterwards argus looks whether the change is still true</td><td>30 days before the date it begins</td></tr>
+<tr><td>Value</td><td>Stands in braces in a text, and is filled in when the step runs</td><td><code>{subject.name} moved from {before.value} to {after.value}</code></td></tr>
+<tr><td>Kept answer</td><td>Gives the answer of a step a name, so that later steps can use it</td><td><code>{report.summary}</code></td></tr>
+</tbody>
+</table>
+<p>The form offers the values that fit, and names what is wrong when you save. It checks names and arguments against your ontology and your connections. Over the API a rule is the same form as JSON:</p>
+<pre><code class="language-json">{"name": "ownership-change",
+ "title": "Tell the team when a service gets a new owner",
+ "kinds": ["argus.fact.replaced"], "class": "Service", "property": "ownedBy",
+ "steps": [
+   {"name": "pause", "wait": "PT5M"},
+   {"name": "tell", "tool": "slack-post",
+    "with": {"channel": "#ops", "text": "{subject.name} moved to {after.value}"}}]}
 </code></pre>
 <ul>
-<li><code>input</code> is always this line. The specification gives a rule a list of changes, and this takes the first.</li>
-<li>Expressions stand in <code>${ }</code> and are written in <a href="https://jqlang.org">jq</a>. They see <code>subject</code>, <code>property</code>, <code>before</code>, <code>after</code> and <code>at</code>.</li>
 <li>Classes and properties go by a name made from their label: "owned by" becomes <code>ownedBy</code>. The name stays when somebody changes the label.</li>
-<li><code>type</code>, <code>class</code> and <code>property</code> can be patterns, such as <code>argus.fact.(added|replaced)</code>.</li>
+<li>A thing is shown by its name, money as "100 EUR", and <code>{change}</code> is everything a step can see.</li>
+<li>A wait is a length of time such as <code>PT5M</code>, <code>PT2H</code> or <code>P30D</code>.</li>
 </ul>
-<p>Argus runs a part of the specification itself: <code>call</code>, <code>wait</code>, <code>set</code>, <code>switch</code>, <code>do</code> and <code>try</code>. It refuses the rest when you save, with the line and what to do instead. So a rule never does less than it says. Names, arguments and expressions are checked too, against your ontology and your connections. The four examples are in <a href="../../internal/automation/rules/examples">internal/automation/rules/examples</a>.</p>
+<p>The four examples are in <a href="../../internal/automation/rules/examples.json">examples.json</a>.</p>
 
 <h2 id="what-a-rule-can-do">What a rule can do</h2>
 <table>
@@ -91,7 +82,7 @@ do:
 <li><strong>Two people at once.</strong> When somebody else changed the rule after you opened it, your save is refused and nothing is lost.</li>
 <li><strong>History</strong> keeps every version and who published it. You can bring an old one back.</li>
 <li>A rule that starts more than 500 times in an hour pauses itself, and its runs are held. So does a rule that no longer fits, for example because a class is gone.</li>
-<li>A step can hand on about 1 MB. An expression that would go through more than it can handle fails the run with that message.</li>
+<li>A step can hand on about 1 MB.</li>
 <li>A wait can last 100 years at most.</li>
 <li>Runs are kept for 90 days. Until then they also show what a source said that was deleted since.</li>
 </ul>
@@ -107,8 +98,8 @@ do:
 <table>
 <thead><tr><th>To</th><th>Call</th></tr></thead>
 <tbody>
-<tr><td>List the rules</td><td><code>ListRules</code>, and one with its text <code>GetRule</code></td></tr>
-<tr><td>Check a text</td><td><code>CheckRule</code></td></tr>
+<tr><td>List the rules</td><td><code>ListRules</code>, and one with its form <code>GetRule</code></td></tr>
+<tr><td>Check a form</td><td><code>CheckRule</code></td></tr>
 <tr><td>Try it on past changes</td><td><code>TryRule</code></td></tr>
 <tr><td>Create, change, delete</td><td><code>SaveRule</code>, with the <code>id</code> of a rule to change it, and <code>DeleteRule</code></td></tr>
 <tr><td>Publish, pause</td><td><code>PublishRule</code>, <code>PauseRule</code></td></tr>
@@ -124,7 +115,7 @@ do:
 <thead><tr><th>Package</th><th>What it does</th></tr></thead>
 <tbody>
 <tr><td><code>internal/kit/flow</code></td><td>Reads, checks, matches and runs a rule. It knows no database and no network</td></tr>
-<tr><td><code>internal/automation/rules</code></td><td>Keeps rules, runs and connections. Its interface <code>Graph</code> is all it sees of the graph, and <code>Action</code> all it can do outside. The built-in actions are here too</td></tr>
+<tr><td><code>internal/automation/rules</code></td><td>Keeps rules, runs and connections, and has the built-in actions. Its interface <code>Graph</code> is all it sees of the graph</td></tr>
 <tr><td><code>internal/knowledge/resolution.go</code></td><td>Finds the rules for a change inside the save</td></tr>
 <tr><td><code>ports/secrets</code></td><td>Where keys are kept. A host can bring its own store</td></tr>
 </tbody>
@@ -132,4 +123,4 @@ do:
 <p><code>internal/automation/rules/rulestest</code> has a graph in memory and the contract that every <code>Graph</code> has to pass.</p>
 
 <h3 id="add-an-action">Add an action</h3>
-<p>An action is one <code>rules.Action</code>: a name with a version, the types of its input and output, whether it may be repeated, and a function. Write it in <code>internal/automation/rules</code> and add it to <code>ruleActions</code> in <code>internal/core/core.go</code>. The check, the form and the trial pick it up from there.</p>
+<p>An action is one <code>rules.Action</code>: a name, the types of its input and output, whether it may be repeated, and a function. Write it in <code>internal/automation/rules</code> and add it to <code>ruleActions</code> in <code>internal/core/core.go</code>. The check, the form and the trial pick it up from there.</p>

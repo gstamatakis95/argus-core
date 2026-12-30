@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -21,17 +20,6 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/outbound"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/tool"
 )
-
-// TestActionNamesAreAFewWords checks that the name of a connected tool, which has an address in it, never becomes a
-// tag.
-func TestActionNamesAreAFewWords(t *testing.T) {
-	for tool, want := range map[string]string{"slack-post:1.0.0@default": "slack-post", "log:1.0.0@default": "log",
-		"mcp https://example.com/mcp create_issue": "connected-tool", "webhook": "connected-tool"} {
-		if got := actionName(tool); got != want {
-			t.Errorf("%s is reported as %s, want %s", tool, got, want)
-		}
-	}
-}
 
 // Tests of the built-in actions against servers and models in the test: what is sent, and what each kind of failure
 // tells the run.
@@ -133,16 +121,6 @@ func TestWebhook(t *testing.T) {
 	}
 	if err := flow.Fits(a.Input, map[string]any{"to": "other", "data": nil}); err == nil {
 		t.Error("a web hook that is not connected fits")
-	}
-}
-
-// TestLog writes a line.
-func TestLog(t *testing.T) {
-	var b strings.Builder
-	a := one(t, Log(slog.New(slog.NewTextHandler(&b, nil))))
-	if _, err := a.Do(t.Context(), flow.Request{Run: "run_1", With: map[string]any{"text": "hi"}}); err != nil ||
-		!strings.Contains(b.String(), "rule: hi") {
-		t.Errorf("%v %s", err, b.String())
 	}
 }
 

@@ -26,7 +26,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/gstamatakis95/argus-knowledge-base/contracts"
 	_ "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/access/v1"
 	_ "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/answertests/v1"
 	_ "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/clusters/v1"
@@ -78,7 +77,7 @@ const (
 
 // Core is the catalogue of core's own operations. It is read when a server starts.
 func Core() *operations.Catalogue {
-	return operations.MustLoad(catalogueJSON, contracts.UI)
+	return operations.MustLoad(catalogueJSON)
 }
 
 // known are the operations by the routes and the calls that carry them out, those that do the same included.

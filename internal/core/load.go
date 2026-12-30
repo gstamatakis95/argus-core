@@ -618,7 +618,7 @@ func (l *Listener) take(ctx context.Context, some []stream.Message) error {
 	l.count(wasStored, len(all)-int(unfit.Load()))
 	for _, m := range some {
 		if !m.At.IsZero() {
-			telemetry.Histogram("argus.stream.delay", max(0, time.Since(m.At).Seconds()),
+			telemetry.Histogram(ctx, "argus.stream.delay", max(0, time.Since(m.At).Seconds()),
 				map[string]string{"stream": l.s.Source.Name()})
 		}
 	}

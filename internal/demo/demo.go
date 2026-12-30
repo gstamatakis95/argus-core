@@ -1,5 +1,5 @@
 // Package demo fills an empty database with sample data (argus demo): the synthetic corpus of a gold set, the planted
-// scenario or the dated calls of a benchmark, a small team with work in flight, alerts, rules and mappings. It goes
+// scenario or the dated calls of a benchmark, a small team with work in flight, alerts and rules. It goes
 // through the domains as a person or a source would. It is the only package outside benchmarks that reads their data.
 package demo
 
@@ -73,21 +73,7 @@ func Seed(ctx context.Context, all *core.Domains, o Options) error {
 		b, _ := json.Marshal(got)
 		d.o.Log("alerts: %s", b)
 	}
-	if err := d.rules(ctx); err != nil {
-		return err
-	}
-	a, err := d.Aligner.For(ctx, scope.Of(ctx))
-	if err != nil {
-		return err
-	}
-	if st, err := a.State(ctx); err != nil || st != nil {
-		return err
-	}
-	st, err := a.Refresh(ctx, "demo")
-	if err == nil {
-		d.o.Log("alignment: %d candidate mappings", st.Suggestions)
-	}
-	return err
+	return d.rules(ctx)
 }
 
 // data seeds the domain's data and its team.
@@ -568,20 +554,17 @@ func (d seeder) rules(ctx context.Context) error {
 		return nil
 	}
 	p := c.Properties[at]
-	note := flow.Form{Name: "note-changes", Title: "Note each new value of " + p.ID,
-		Summary: "Writes a line to the log of the server.", Kinds: []string{flow.Added, flow.Replaced, flow.Corrected},
-		Class: p.Domain, Property: p.ID, Steps: []flow.FormStep{{Name: "note", Tool: "log:1.0.0@default",
-			With: map[string]any{"text": `${ "\(.subject.name) now has \(.after.value.name)" }`}}}}
-	dig := flow.Form{Name: "look-into-conflicts", Title: "Let a model look at a conflict",
-		Summary: "A source says something else than the graph.", Kinds: []string{flow.Disputed},
-		Steps: []flow.FormStep{{Name: "look", Tool: "ask-model:1.0.0@default", Keep: "answer",
-			With: map[string]any{"question": "Do these two values really conflict?", "data": "${ . }"}}}}
-	for _, f := range []flow.Form{note, dig} {
-		src, err := flow.WriteForm(f)
-		if err != nil {
-			return err
-		}
-		if _, err := r.Save(ctx, "demo", "", src, time.Time{}); err != nil {
+	note := flow.Rule{Name: "note-changes", Title: "Note each new value of " + p.ID,
+		Summary: "Writes a line to the log of the server.", Trigger: flow.Trigger{Class: p.Domain, Property: p.ID,
+			Kinds: []string{flow.Added, flow.Replaced, flow.Corrected}},
+		Steps: []flow.Step{{Name: "note", Tool: "log",
+			With: map[string]any{"text": "{subject.name} now has {after.value}"}}}}
+	dig := flow.Rule{Name: "look-into-conflicts", Title: "Let a model look at a conflict",
+		Summary: "A source says something else than the graph.", Trigger: flow.Trigger{Kinds: []string{flow.Disputed}},
+		Steps: []flow.Step{{Name: "look", Tool: "ask-model", Keep: "answer",
+			With: map[string]any{"question": "Do these two values really conflict?", "data": "{change}"}}}}
+	for _, f := range []flow.Rule{note, dig} {
+		if _, err := r.Save(ctx, "demo", "", f, time.Time{}); err != nil {
 			return err
 		}
 	}
