@@ -377,7 +377,8 @@ func (s *setup) open(ctx context.Context) (*core.Domains, error) {
 // options are the server options.
 func (s *setup) options() server.Options {
 	o := server.Options{DatabaseURL: s.DatabaseURL, Config: s.Config, Version: version, Token: s.APIToken,
-		Guides: []server.Guides{{Repository: "argus-knowledge-base", Files: docs.Files}}}
+		AccessLog: s.Telemetry == otlp.Name && !s.OTLP.SkipLog,
+		Guides:    []server.Guides{{Repository: "argus-knowledge-base", Files: docs.Files}}}
 	if s.static != "" {
 		o.Static = os.DirFS(s.static)
 	}

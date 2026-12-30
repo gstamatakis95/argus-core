@@ -209,7 +209,7 @@ func (i *Interceptor) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {
 			resp, err = next(ctx, req)
 		}
 		err = Coded(err)
-		measure(req.Spec().Procedure, start, err)
+		measure(ctx, req.Spec().Procedure, start, err)
 		return resp, err
 	}
 }
@@ -241,7 +241,7 @@ func (i *Interceptor) WrapStreamingHandler(next connect.StreamingHandlerFunc) co
 			}})
 		}
 		err = Coded(err)
-		measure(conn.Spec().Procedure, start, err)
+		measure(ctx, conn.Spec().Procedure, start, err)
 		return err
 	}
 }
@@ -261,7 +261,7 @@ func stamp(ctx context.Context, h http.Header) {
 }
 
 // measure records one call's count and latency.
-func measure(procedure string, start time.Time, err error) {
+func measure(ctx context.Context, procedure string, start time.Time, err error) {
 	service, method := split(procedure)
 	code := "ok"
 	if err != nil {
@@ -269,7 +269,7 @@ func measure(procedure string, start time.Time, err error) {
 	}
 	tags := map[string]string{"rpc_service": service, "method": method, "code": code}
 	telemetry.Count("argus.rpc.requests", 1, tags)
-	telemetry.Histogram("argus.rpc.latency", time.Since(start).Seconds(), tags)
+	telemetry.Histogram(ctx, "argus.rpc.latency", time.Since(start).Seconds(), tags)
 }
 
 // split turns "/argus.registry.v1.RegistryService/Get" into service and method.

@@ -69,7 +69,7 @@ func handler(name string, call Caller, operation Naming) mcp.ToolHandler {
 		}
 		tags["outcome"] = outcome(out, err)
 		telemetry.Count("argus.mcp.calls", 1, tags)
-		telemetry.Timed("argus.mcp.latency", start, tags)
+		telemetry.Timed(ctx, "argus.mcp.latency", start, tags)
 		end(err)
 		if err != nil {
 			return nil, err

@@ -542,7 +542,8 @@ func (r *reader) call(n *ast.CallExpr) {
 	case name == "Client":
 		ast.Inspect(n, func(in ast.Node) bool { r.wrapped[in] = true; return true })
 	case slices.Contains(senders, name) && len(n.Args) > 0:
-		if metric := text(n.Args[0]); metric != "" {
+		at := min(len(n.Args)-1, map[string]int{"Histogram": 1, "Timed": 1}[name])
+		if metric := text(n.Args[at]); metric != "" {
 			r.complain(n, metric, metric+" is not in "+catalogue)
 		}
 	}

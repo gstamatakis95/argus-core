@@ -642,7 +642,7 @@ func (t tracer) TraceQueryStart(ctx context.Context, _ *pgx.Conn, d pgx.TraceQue
 			err = nil
 		}
 		end(err)
-		telemetry.Timed("argus.db.latency", start, map[string]string{"schema": t.schema,
+		telemetry.Timed(ctx, "argus.db.latency", start, map[string]string{"schema": t.schema,
 			"operation": operation(d.SQL), "outcome": telemetry.OutcomeOf(err)})
 	})
 }

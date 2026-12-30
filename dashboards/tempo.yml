@@ -1,0 +1,38 @@
+# The traces for Grafana, in place of what the image sets up: from a trace to its lines of the log, and to the numbers of
+# requests, steps, jobs, statements and calls like it.
+apiVersion: 1
+datasources:
+  - name: Tempo
+    type: tempo
+    uid: tempo
+    url: http://127.0.0.1:3200
+    editable: true
+    jsonData:
+      tracesToLogsV2:
+        datasourceUid: loki
+        customQuery: true
+        query: '{service_name="argus"} | trace_id = "$${__trace.traceId}"'
+      tracesToMetrics:
+        datasourceUid: prometheus
+        spanStartTimeShift: -30m
+        spanEndTimeShift: 5m
+        tags:
+          - {key: http.route, value: route}
+          - {key: argus.feature, value: feature}
+          - {key: argus.step, value: step}
+          - {key: argus.kind, value: kind}
+          - {key: argus.schema, value: schema}
+          - {key: argus.peer, value: peer}
+        queries:
+          - name: Time of requests like this one
+            query: histogram_quantile(0.95, sum by (le) (rate(argus_http_latency_seconds_bucket{$$__tags}[1m])))
+          - name: Time of steps like this one
+            query: histogram_quantile(0.95, sum by (le) (rate(argus_work_duration_seconds_bucket{$$__tags}[1m])))
+          - name: Time of jobs like this one
+            query: histogram_quantile(0.95, sum by (le) (rate(argus_jobs_duration_seconds_bucket{$$__tags}[1m])))
+          - name: Time of statements in this schema
+            query: histogram_quantile(0.95, sum by (le) (rate(argus_db_latency_seconds_bucket{$$__tags}[1m])))
+          - name: Time of calls to this service
+            query: histogram_quantile(0.95, sum by (le) (rate(argus_outbound_latency_seconds_bucket{$$__tags}[1m])))
+      serviceMap: {datasourceUid: prometheus}
+      nodeGraph: {enabled: true}

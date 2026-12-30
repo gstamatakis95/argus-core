@@ -1459,13 +1459,13 @@ func actionName(tool string) string {
 }
 
 // acted reports a call that a run made.
-func acted(tool string, start time.Time, err error) {
+func acted(ctx context.Context, tool string, start time.Time, err error) {
 	tags := map[string]string{"action": actionName(tool), "outcome": "ok"}
 	if err != nil {
 		tags["outcome"] = "failed"
 	}
 	telemetry.Count("argus.rules.actions", 1, tags)
-	telemetry.Timed("argus.rules.action.latency", start, tags)
+	telemetry.Timed(ctx, "argus.rules.action.latency", start, tags)
 }
 
 // came reports runs that came to a state. One that goes on by itself has no outcome yet.
@@ -2462,7 +2462,7 @@ func (h *host) Call(ctx context.Context, q flow.Request) (any, error) {
 	}
 	start := time.Now()
 	out, err := a.Do(ctx, q)
-	acted(q.Tool, start, err)
+	acted(ctx, q.Tool, start, err)
 	return out, err
 }
 

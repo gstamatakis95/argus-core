@@ -38,28 +38,40 @@ make demo ARGS="--set telemetry=otlp"
 <tr><td>Documents and knowledge</td><td>What comes in, what is read from it, what waits for a person</td></tr>
 <tr><td>Models</td><td>Which step asks which model, with tokens and cost</td></tr>
 <tr><td>Search and answers</td><td>How fast search and Ask are, and how often there was no answer</td></tr>
-<tr><td>Database and process</td><td>Which statements are slow, whether other services answer, memory and CPU</td></tr>
+<tr><td>Database and process</td><td>Which statements are slow, whether other services answer, memory and CPU, and what Postgres and OpenSearch say of themselves</td></tr>
 </tbody>
 </table>
 <img src="../img/telemetry/background.png" alt="The dashboard Background work: the queue, the kinds of jobs, and a table with every step of every feature">
-<p>A line of the log leads to its trace, and a trace to its lines. The data stays in a Docker volume. <code>docker compose -f docker-compose.yml -f dashboards/compose.yml down</code> stops everything, and with <code>-v</code> it deletes the data too, that of Argus included.</p>
+<h3 id="follow-one-action">Follow one action</h3>
+<p>Open the dashboard Overview and look at <strong>What people and programs did</strong>. A click on an upload shows all that it set off, from the request to the last job in the background, with every statement, search and model call. The three kinds of data lead to each other:</p>
+<table>
+<thead><tr><th>From</th><th>To</th><th>How</th></tr></thead>
+<tbody>
+<tr><td>a chart of times</td><td>a trace</td><td>The dots on it are single values. Point at one and open its trace</td></tr>
+<tr><td>a trace</td><td>its lines of the log</td><td><strong>Related logs</strong></td></tr>
+<tr><td>a step of a trace</td><td>a chart of all steps like it</td><td>Open the step, then <strong>Links</strong></td></tr>
+<tr><td>a line of the log</td><td>its trace</td><td>Open the line, then <strong>Trace</strong>. Every request has a line</td></tr>
+</tbody>
+</table>
+<p>With the first command, Postgres and OpenSearch report too: their own numbers and logs are on the dashboard Database and process. Docker hands their logs over at port 24224 of this machine.</p>
+<p>The data stays in a Docker volume. <code>docker compose -f docker-compose.yml -f dashboards/compose.yml down</code> stops everything, and with <code>-v</code> it deletes the data too, that of Argus included.</p>
 <picture><source media="(max-width: 1199px)" srcset="../diagrams/dashboards-phone.svg">
 <img src="../diagrams/dashboards.svg" alt="Argus sends OTLP to a Collector. Prometheus keeps metrics, Tempo traces and Loki the log, and Grafana shows them with dashboards that tools/dashboards writes."></picture>
 <p>The container is made for a laptop. In production, send the same data to what you have, and import the files of <a href="../../dashboards/grafana"><code>dashboards/grafana</code></a> into your Grafana. They expect data sources with the ids <code>prometheus</code>, <code>tempo</code> and <code>loki</code>.</p>
 
 <h2 id="what-is-in-a-trace">What is in a trace</h2>
 <picture><source media="(max-width: 1199px)" srcset="../diagrams/trace-phone.svg">
-<img src="../diagrams/trace.svg" alt="A question: the request, in it the work on the answer, in that a search with its SQL, and the call to the model"></picture>
+<img src="../diagrams/trace.svg" alt="An upload: the request, then the job that reads the file with its SQL, and the job that finds facts with its call to the model"></picture>
 <table>
 <thead><tr><th>Span</th><th>When</th><th>What it says</th></tr></thead>
 <tbody>
 <tr><td><code>GET /search</code> and the like</td><td>every request except health checks</td><td>method, route, status. It goes on with the trace of a caller that sends <code>traceparent</code></td></tr>
 <tr><td><code>argus.run</code>, <code>argus.ask</code>, <code>argus.search</code></td><td>reading documents, answering, searching</td><td>the kind of work</td></tr>
 <tr><td><code>argus.</code> with a feature and a step, such as <code>argus.records read</code></td><td>a step of a feature: ingesting, clustering, matching rules and so on</td><td>how it ended</td></tr>
-<tr><td><code>argus.job</code></td><td>a job in the background</td><td>its kind, and a link to the request that asked for it</td></tr>
-<tr><td><code>argus.outbound</code></td><td>a call to another service, such as the search engine or a web hook</td><td>which service, never the address</td></tr>
+<tr><td><code>argus.job</code></td><td>a job in the background</td><td>its kind. It is in the trace of whoever asked for it. One that is planned for later, or is one of many, has a trace of its own with a link</td></tr>
+<tr><td><code>argus.outbound</code>, such as <code>argus.outbound opensearch _search</code></td><td>a call to another service, such as the search engine or a web hook</td><td>which service, never the address</td></tr>
 <tr><td><code>argus.mcp.tool</code></td><td>an agent uses a tool</td><td>the tool or operation</td></tr>
-<tr><td><code>postgres.query</code></td><td>SQL inside one of the others</td><td>the statement, with placeholders</td></tr>
+<tr><td><code>SELECT</code> and the like, with the schema</td><td>SQL inside one of the others</td><td>the statement, with placeholders</td></tr>
 <tr><td><code>chat</code> or <code>embeddings</code>, and the model</td><td>each model call</td><td>provider, tokens, cost, the step it was for</td></tr>
 </tbody>
 </table>
@@ -67,7 +79,7 @@ make demo ARGS="--set telemetry=otlp"
 <p>All requests are traced. To keep fewer of them, let a Collector choose.</p>
 
 <h2 id="the-log">The log</h2>
-<p>With <code>otlp</code> the lines of the log go out as well, to <code>/v1/logs</code>. Each says which trace it was written in. They are the same lines that Argus prints, and these can name things of your data: an <a href="automations.html">automation</a> that writes to the log writes what you told it to, such as the name of a customer. To keep the log on the machine, turn this part off:</p>
+<p>With <code>otlp</code> the lines of the log go out as well, to <code>/v1/logs</code>. Each says which trace it was written in, and <code>argus serve</code> writes one for every request. They are the same lines that Argus prints, and these can name things of your data: an <a href="automations.html">automation</a> that writes to the log writes what you told it to, such as the name of a customer. To keep the log on the machine, turn this part off:</p>
 <pre><code class="language-yaml">otlp:
   skip_log: true
 </code></pre>
@@ -97,6 +109,6 @@ make demo ARGS="--set telemetry=otlp"
 <pre><code class="language-go">telemetry.Register("mine", func() (telemetry.Sink, error) { return newSink() })
 telemetry.Configure(cfg.Telemetry)
 </code></pre>
-<p>More interfaces are optional. <code>telemetry.Requests</code> traces requests, <code>telemetry.Tracer</code> hands a trace on to another request, <code>telemetry.Linker</code> links a job to the request that asked for it, and <code>telemetry.Logger</code> takes the lines of the log. A host that wants OpenTelemetry calls <code>otlp.Register</code> from <code>ports/telemetry/otlp</code>.</p>
+<p>More interfaces are optional. <code>telemetry.Requests</code> traces requests, <code>telemetry.Tracer</code> hands a trace on to another request, <code>telemetry.Linker</code> has a job go on with the trace of the request that asked for it, and <code>telemetry.Logger</code> takes the lines of the log. A host that wants OpenTelemetry calls <code>otlp.Register</code> from <code>ports/telemetry/otlp</code>.</p>
 <p>To monitor the browser as well, pass the script of your service as <code>server.Options.Head</code>. Core puts it into the head of the workbench page. A host that serves the files itself calls <code>workbench.WithHead</code>. Without <code>Head</code> the page tells the browser to run no script but its own. With it that rule is left out, so pass only scripts you trust.</p>
 <p><a href="https://github.com/gstamatakis95/argus-platform">argus-platform</a> does both of these for Datadog, with dashboards and alerts.</p>
