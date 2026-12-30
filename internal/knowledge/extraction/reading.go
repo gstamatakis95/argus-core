@@ -1760,7 +1760,7 @@ func (pp *population) features(ctx context.Context, f *RawFact, how string, viol
 	if independent(pp.be) {
 		vc = basic.Round(vconf, 3)
 	}
-	feats := map[string]any{"backend_conf": f.Confidence, "verified": verified, "verify_conf": vc, "support": 1,
+	feats := map[string]any{knowledge.ReaderSure: f.Confidence, "verified": verified, "verify_conf": vc, "support": 1,
 		"mapped_by": how, "pronoun": f.Confidence < 0.75, "type_inferred": typeInferred,
 		"table": strings.HasPrefix(f.Quote, "|"), "predicate": wordsOf(f.asRead()), "wording": wordingOf(f.asRead()),
 		"violations": basic.Anys(violations)}
@@ -2996,7 +2996,7 @@ func fbool(f map[string]any, k string, def bool) bool {
 
 // prior is the fixed rule used until a calibrator is fitted.
 func prior(f map[string]any) float64 {
-	p := basic.Number(f, "backend_conf", 0.8)
+	p := basic.Number(f, knowledge.ReaderSure, 0.8)
 	if f["mapped_by"] == "signature" {
 		p *= 0.7
 	}
@@ -3326,6 +3326,9 @@ func (h *Heuristic) Extract(_ context.Context, ch Chunk, schema *SchemaView, doc
 	for _, m := range lowWordRx.finditer(ch.Text) {
 		r.low[m.text()] = true
 	}
+	if len(ch.Segments) == 0 {
+		r.section(ch.Text, 0)
+	}
 	for _, seg := range ch.Segments {
 		a, b := seg.Start, seg.End
 		switch seg.Kind {
@@ -3335,7 +3338,7 @@ func (h *Heuristic) Extract(_ context.Context, ch Chunk, schema *SchemaView, doc
 				header = ch.TableHeader
 			}
 			readTable(sl(ch.Text, a, b), a, header, seg.Heading, r.out)
-		case "section":
+		case "section", "paragraph", "list_item", "slide":
 			r.section(sl(ch.Text, a, b), a)
 		case "turn":
 			r.line(sl(ch.Text, a, b), a, seg.Speaker, seg.Role)

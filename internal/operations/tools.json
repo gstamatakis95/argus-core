@@ -113,7 +113,7 @@
        "doc_id": {"type": "string", "description": "The id of the document that holds the quote."},
        "valid_from": {"type": "string", "description": "The day this became true, such as 2026-03-31. Leave it out when the document does not say."},
        "valid_to": {"type": "string", "description": "The day this stopped being true."},
-       "negated": {"type": "boolean", "default": false, "description": "True when the document says that this is not so."},
+       "assertion_status": {"type": "string", "enum": ["asserted", "negated", "hypothetical", "requested"], "default": "asserted", "description": "negated: it is not so. hypothetical: it only might be. requested: asked for."},
        "confidence": {"type": "number", "description": "How sure you are that the quote says this, between 0 and 1."}
       },
       "required": ["subject", "property", "object", "quote", "doc_id"]

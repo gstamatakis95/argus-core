@@ -558,7 +558,8 @@ func (l *tlabels) describe(kind string, d map[string]any) string {
 	switch kind {
 	case "assertions":
 		f := l.fact(d)
-		return basic.Show(f["subject"]) + " · " + basic.Show(f["property"]) + " · " + basic.Show(f["value"])
+		return basic.Show(f["subject"]) + " · " + basic.Show(f["property"]) + " · " + basic.Show(f["value"]) +
+			knowledge.StanceNote(basic.String(d["assertion_status"]))
 	case "class", "property":
 		for _, k := range []string{"label", "id"} {
 			if basic.Present(d[k]) {

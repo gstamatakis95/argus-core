@@ -1462,6 +1462,16 @@ func TestProgramsWriteFactsAndWatch(t *testing.T) {
 	failIf(t, err != nil || len(evs) != 1 || store.Str(evs[0], "quote") != "Globex uses SSO.", "evidence %v %v", evs,
 		err)
 	watch(t, c, 6)
+	maybe := &knowledgev1.Fact{SubjectId: "x3", PropertyIri: "p_works", AssertionStatus: "hypothetical",
+		Object: &knowledgev1.Value{V: &knowledgev1.Value_EntityId{EntityId: "x1"}}}
+	w = call(t, c.WriteFacts, &knowledgev1.WriteFactsRequest{Facts: []*knowledgev1.Fact{maybe}})
+	f, err = e.k.get(t.Context(), Assertions, w.FactIds[0])
+	failIf(t, err != nil || store.Str(f, "assertion_status") != "hypothetical", "a fact that might be so: %v %v", f,
+		err)
+	maybe.AssertionStatus = "perhaps"
+	_, err = c.WriteFacts(t.Context(), connect.NewRequest(&knowledgev1.WriteFactsRequest{
+		Facts: []*knowledgev1.Fact{maybe}}))
+	failIf(t, connect.CodeOf(err) != connect.CodeInvalidArgument, "an unknown status: %v", err)
 }
 
 // watch reads the ABox log from the start and stops when the call times out.
@@ -1716,7 +1726,9 @@ func TestNameEvidence(t *testing.T) {
 		{"C++", "C#", 0, 0}, {"C", "C++", 0, 0}, {"Paramount", "Paramount+", 0, 0}, {"C++", "c++", 0.95, 1.0},
 		{"Αθήνα", "ΑΘΗΝΑ", 0.95, 1.0}, {"Αθήνα", "Πάτρα", 0, 0}, {"Café Zürich", "cafe zurich", 0.95, 1.0},
 		{"Δημόσια Επιχείρηση Ηλεκτρισμού", "ΔΕΗ", 0.85, 0.85}, {"Γ. Παπαδόπουλος", "Γιώργος Παπαδόπουλος", 0.85, 0.85},
-		{"東京", "大阪", 0, 0},
+		{"東京", "大阪", 0, 0}, {"Christina Koch", "Christina Hammock Koch", 0.8, 0.8},
+		{"Ana Silva", "Ana Maria de Silva", 0.8, 0.8}, {"Ana Silva", "Ana Maria de Souza Silva", 0, 0},
+		{"Christina Koch", "Christina Hammock", 0, 0}, {"Ana Rosa Silva", "Ana Maria Lopes Silva", 0, 0},
 	}
 	for _, c := range cases {
 		s, _ := nameEvidence(c.a, c.b)

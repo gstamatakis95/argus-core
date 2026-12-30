@@ -34,6 +34,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/dbtest"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/docs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
@@ -4149,6 +4150,35 @@ func TestServiceRunsDiscoveryThenPopulation(t *testing.T) {
 	pr, err := s.Preview(ctx, connect.NewRequest(&extractionv1.PreviewRequest{DocumentId: fx.Test[0]}))
 	if err != nil || len(pr.Msg.GetTriples()) == 0 {
 		t.Fatalf("preview %v %v", pr, err)
+	}
+}
+
+// TestPreviewReadsAText previews a text that is not stored, as a page and as a conversation.
+func TestPreviewReadsAText(t *testing.T) {
+	s, fx := openService(t)
+	discover(t, s, fx)
+	s.Unstored = func(_ context.Context, id, text, format string) (*documents.Document, []documents.Passage, error) {
+		if format == "docx" {
+			return nil, nil, fault.Invalid("no text")
+		}
+		return &documents.Document{ID: id, SourceType: "page", Body: text}, []documents.Passage{{ID: id + "-0",
+			DocID: id, End: utf8.RuneCountInString(text), Text: text}}, nil
+	}
+	got, err := s.Preview(t.Context(), connect.NewRequest(&extractionv1.PreviewRequest{
+		Text: "Acme Corp uses Slack. Acme Corp does not use Jira."}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	stances := map[string]bool{}
+	for _, x := range got.Msg.GetTriples() {
+		stances[x.GetAssertionStatus()] = true
+	}
+	if !stances["asserted"] {
+		t.Errorf("read %v", got.Msg)
+	}
+	_, err = s.Preview(t.Context(), connect.NewRequest(&extractionv1.PreviewRequest{Text: "x", Format: "docx"}))
+	if rpc.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Errorf("a format that is no text: %v", err)
 	}
 }
 

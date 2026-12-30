@@ -46,10 +46,16 @@
           "type": "string",
           "description": "The day this stopped being true."
         },
-        "negated": {
-          "type": "boolean",
-          "default": false,
-          "description": "True when the fact says that this is not so."
+        "assertion_status": {
+          "type": "string",
+          "enum": [
+            "asserted",
+            "negated",
+            "hypothetical",
+            "requested"
+          ],
+          "default": "asserted",
+          "description": "negated: it is not so. hypothetical: it only might be. requested: asked for."
         },
         "why": {
           "type": "string",

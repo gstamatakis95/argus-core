@@ -127,7 +127,26 @@ func shapeEvidence(short, long []string) (float64, string) {
 		short)) && utf8.RuneCountInString(strings.Join(short, "")) >= 4 {
 		return 0.8, "one name contains the other"
 	}
+	if leavesOut(short, long) {
+		return 0.8, "same first and last word, and one leaves out a word between them"
+	}
 	return 0, ""
+}
+
+// leavesOut tells whether two names of several words start and end alike, and the shorter one only lacks one or two
+// words between: "Christina Koch" and "Christina Hammock Koch".
+func leavesOut(short, long []string) bool {
+	if n := len(long) - len(short); len(short) < 2 || n < 1 || n > 2 || short[0] != long[0] ||
+		short[len(short)-1] != long[len(long)-1] {
+		return false
+	}
+	at := 0
+	for _, w := range long {
+		if at < len(short) && w == short[at] {
+			at++
+		}
+	}
+	return at == len(short)
 }
 
 // initials joins the first letters of words.
