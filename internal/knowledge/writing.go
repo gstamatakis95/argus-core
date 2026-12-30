@@ -1,4 +1,4 @@
-// Writing facts (the knowledge side of population.py). Extraction maps what it read to the ontology. Here a fact
+// Writing facts. Extraction maps what it read to the ontology. Here a fact
 // takes its place in the store: the same statement again adds support to the fact already there, a value of a
 // single-valued property takes its place on the timeline (it ends the value that held when it starts and ends
 // itself where the next known value starts, so sources can arrive in any order), a denial ends the statement it

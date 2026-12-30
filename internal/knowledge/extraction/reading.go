@@ -264,7 +264,7 @@ func parallel(w, n int, fn func(i int)) {
 	wg.Wait()
 }
 
-// Instance population (population.py): closed extraction against the latest accepted ontology, grounding,
+// Instance population: closed extraction against the latest accepted ontology, grounding,
 // schema mapping, entity resolution, validation and calibrated confidence, then the fact is written through the
 // knowledge domain. Confident, valid, asserted facts are live at once, a low score only flags a fact for a look,
 // and what breaks the schema waits for review. Nothing is silently dropped except what a human rule blocks.
@@ -283,7 +283,7 @@ type PopParams struct {
 	HoldLowConfidence bool    `json:"-"`
 }
 
-// DefaultPopParams are population.py's defaults (time read by the backend).
+// DefaultPopParams are the defaults (time read by the backend).
 func DefaultPopParams() PopParams {
 	return PopParams{CommitThreshold: 0.75, AuditRate: 0.02, AuditRateCold: 0.25, EmbedMap: 0.8, FuzzyNames: true,
 		UseRules: true, Temporal: true, TimeSource: "backend"}
@@ -2978,7 +2978,7 @@ func escape(s string) string {
 	return regexp2.Escape(s)
 }
 
-// The calibrator (population.py's Calibrator): maps pipeline signals to the probability that a reviewer would
+// The calibrator: maps pipeline signals to the probability that a reviewer would
 // accept a fact. Until reviewers decided enough facts it falls back to a fixed rule. The backend's stated
 // confidence is one input, the verifier's verdict and cross-document support carry weight.
 

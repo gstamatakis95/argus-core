@@ -1365,7 +1365,7 @@ func (k *Knowledge) place(ctx context.Context, a store.Row) (string, map[string]
 }
 
 // The two writes the alerts domain makes on facts: closing a fact whose stated end has passed, and a person saying
-// that a fact which ended, or is about to, still holds (alerts.py's expiry sweep and extend).
+// that a fact which ended, or is about to, still holds.
 
 // Expire marks a committed fact whose end has passed as superseded, as an agent named author with the reason
 // given, and logs it as a supersede.
@@ -3135,17 +3135,12 @@ func (k *Knowledge) steps(ctx context.Context, vs []store.Row) ([]written, error
 
 // present is what holds today, read as if it had just been learned.
 type present struct {
-	set     *flow.Set
 	v       *viewer
 	changes []Change
 }
 
-// holds reads what holds today for some rules.
-func (k *Knowledge) holds(ctx context.Context, defs []flow.Def) (*present, error) {
-	set, err := flow.NewSet(defs)
-	if err != nil {
-		return nil, err
-	}
+// holds reads what holds today for a rule.
+func (k *Knowledge) holds(ctx context.Context, def flow.Def) (*present, error) {
 	o, err := k.onto(ctx)
 	if err != nil {
 		return nil, err
@@ -3155,7 +3150,7 @@ func (k *Knowledge) holds(ctx context.Context, defs []flow.Def) (*present, error
 		return nil, err
 	}
 	r := k.reading(o, nil)
-	if slices.ContainsFunc(defs, func(d flow.Def) bool { return strings.Contains(d.Type, "entity") }) {
+	if slices.Contains(def.Kinds, flow.EntityAdded) {
 		things, err := k.rows(ctx, Entities, expr.Eq("status", "active"))
 		if err != nil {
 			return nil, err
@@ -3173,18 +3168,18 @@ func (k *Knowledge) holds(ctx context.Context, defs []flow.Def) (*present, error
 			return nil, err
 		}
 	}
-	return &present{set: set, v: v, changes: r.out}, nil
+	return &present{v: v, changes: r.out}, nil
 }
 
 // WouldStart counts the matches that StartNow would write.
-func (k *Knowledge) WouldStart(ctx context.Context, defs []flow.Def) (int, error) {
-	h, err := k.holds(ctx, defs)
+func (k *Knowledge) WouldStart(ctx context.Context, def flow.Def) (int, error) {
+	h, err := k.holds(ctx, def)
 	if err != nil {
 		return 0, err
 	}
 	total := 0
 	for _, c := range h.changes {
-		hits, _, err := k.hits(ctx, h.v, h.set, c)
+		hits, _, err := k.hits(ctx, h.v, []flow.Def{def}, c)
 		if err != nil {
 			return 0, err
 		}
@@ -3195,15 +3190,15 @@ func (k *Knowledge) WouldStart(ctx context.Context, defs []flow.Def) (int, error
 
 // StartNow matches what holds today as if it had just been learned, writes the matches like any other and says how
 // many there are. It serves a rule that should also start for what was known before the rule.
-func (k *Knowledge) StartNow(ctx context.Context, defs []flow.Def, limit int) (int, error) {
-	h, err := k.holds(ctx, defs)
+func (k *Knowledge) StartNow(ctx context.Context, def flow.Def, limit int) (int, error) {
+	h, err := k.holds(ctx, def)
 	if err != nil {
 		return 0, err
 	}
 	total := 0
 	err = k.st.InTx(ctx, func(ctx context.Context) error {
 		for _, c := range h.changes {
-			n, err := k.keep(ctx, h.v, h.set, c, true)
+			n, err := k.keep(ctx, h.v, []flow.Def{def}, c, true)
 			if err != nil {
 				return err
 			}

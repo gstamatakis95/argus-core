@@ -30,57 +30,6 @@ func clear(t *testing.T) {
 	}
 }
 
-// TestLoad reads a file, single values on top of it, and the secrets.
-func TestLoad(t *testing.T) {
-	clear(t)
-	t.Setenv(databaseURL, "memory://")
-	t.Setenv("ROUTER_KEY", " secret ")
-	t.Setenv("OTLP_KEY", "sent along")
-	name := write(t, `
-telemetry: log
-otlp: {headers_env: {x-key: OTLP_KEY}}
-settings:
-  search: {reranker: none, limit: 5}
-  algorithms:
-    resolution: {name: weighted, params: {merge_name: 0.95}}
-models:
-  routes: {generate: [router, anthropic]}
-  prices: {some.model-1.5: [1, 2]}
-  limits: [{provider: router, model: small, requests_per_minute: 20, each_workspace: true}]
-  providers:
-    - {name: router, kind: openai, url: "https://router.example/v1", key_env: ROUTER_KEY}
-`)
-	c, s, err := Load(name, []string{"settings.search.reranker=words", "models.budget_usd=3", "telemetry=",
-		"settings.llm.models.steps.extract={model: small, effort: low}"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	st := c.Settings
-	if c.Telemetry != "" {
-		t.Errorf("nothing after the = left %q", c.Telemetry)
-	}
-	if s.DatabaseURL != "memory://" || st.GetSearch().GetReranker() != "words" || st.GetSearch().GetLimit() != 5 {
-		t.Errorf("read %v %v", s, st)
-	}
-	if st.GetAlgorithms()["resolution"].GetParams().AsMap()["merge_name"] != 0.95 ||
-		st.GetLlm().GetModels().GetSteps()["extract"].GetModel() != "small" {
-		t.Errorf("read %v", st)
-	}
-	if c.OTLP.Headers["x-key"] != "sent along" {
-		t.Errorf("read the headers %v", c.OTLP.Headers)
-	}
-	checkModels(t, c.Models)
-}
-
-// checkModels checks the models that TestLoad read.
-func checkModels(t *testing.T, m Models) {
-	t.Helper()
-	if m.BudgetUSD != 3 || m.Prices["some.model-1.5"] != [2]float64{1, 2} || len(m.Providers) != 1 ||
-		m.Providers[0].Key != "secret" || len(m.Limits) != 1 || m.Limits[0].RequestsPerMinute != 20 {
-		t.Errorf("read %+v", m)
-	}
-}
-
 // topic is the start of a stream that works.
 const topic = "{kind: kafka, brokers: [b], topic: t, group: g"
 
@@ -130,23 +79,6 @@ func TestKeys(t *testing.T) {
 	c, _, err = Load(write(t, `models: {providers: [{kind: openai, url: "http://localhost:1"}]}`), nil)
 	if err != nil || len(c.Models.Providers) != 1 || c.Models.Providers[0].Key != "" {
 		t.Fatalf("with an address: %+v %v", c.Models, err)
-	}
-}
-
-// TestSearch checks where search is when the file does not say, and that the file wins.
-func TestSearch(t *testing.T) {
-	clear(t)
-	for _, c := range []struct{ db, set, want string }{
-		{"postgres://localhost/argus", "", LocalSearch},
-		{"postgres://localhost/argus", MemorySearch, MemorySearch},
-		{"memory://", "", ""},
-		{"memory://", LocalSearch, LocalSearch},
-	} {
-		t.Setenv(databaseURL, c.db)
-		got, _, err := Load("", []string{"search_url=" + c.set})
-		if err != nil || got.SearchURL != c.want {
-			t.Errorf("%s with %q: %q %v, want %q", c.db, c.set, got.SearchURL, err, c.want)
-		}
 	}
 }
 

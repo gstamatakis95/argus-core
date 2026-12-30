@@ -2,7 +2,7 @@ __pycache__/
 *.db
 .cache/
 runs/
-# Local state of runs (vocabulary caches, uploads)
+# Local state of runs (uploads)
 .argus
 # Test reports (make check REPORT=1)
 junit.xml

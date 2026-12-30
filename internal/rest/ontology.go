@@ -25,16 +25,13 @@ import (
 	reviewv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/review/v1"
 	workbenchv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/workbench/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/documents/ingest"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/algo"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
-	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/extraction"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/review"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/ontology/registry"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
@@ -114,7 +111,7 @@ func (g *API) exported(c *call, format, version string) (*Raw, error) {
 		return nil, err
 	}
 	text, err := registry.Export(c.ctx, o, format, registry.ExportOptions{
-		Mappings: c.q("mappings", "accepted"), Review: c.qbool("review", true), Point: store.ViewOf(c.ctx),
+		Review: c.qbool("review", true), Point: store.ViewOf(c.ctx),
 		Store: true, Extras: g.d.Registry.Extras})
 	if refused := (registry.ErrFormat{}); errors.As(err, &refused) {
 		return nil, status(http.StatusBadRequest, "%s", refused.Error())
@@ -529,17 +526,10 @@ func (g *API) getOverview(ctx context.Context, _ *workbenchv1.GetOverviewRequest
 	if err != nil {
 		return nil, err
 	}
-	found, err := g.discovery(ctx)
-	if err != nil {
-		return nil, err
-	}
 	waiting := pickAll(page(sets, 0, 5), "id", "status", "kind", "author", "version_after", "rationale", "created_at")
-	for i := range waiting {
-		waiting[i]["method"] = methodOf(sets[i])
-	}
 	mode, _ := review.Mode(ctx)
 	return map[string]any{"ontology_version": w.o.VersionString(), "backend": backendName(ctx),
-		"discovery": found, "counts": m["counts"], "review": m["review"], "open_items": open.dict(),
+		"counts": m["counts"], "review": m["review"], "open_items": open.dict(),
 		"suggestions":          suggested,
 		"changesets_to_review": waiting, "review_mode": modeName(mode), "recent": recent["items"],
 		"runs": pickAll(runs, "id", "kind", "status", "started_at", "finished_at")}, nil
@@ -1326,67 +1316,6 @@ func (g *API) decideChange(ctx context.Context, m *registryv1.DecideChangeReques
 			Reason: d.GetReason(), Note: d.GetNote(), MergeInto: d.GetMergeInto()})
 	}
 	return r.DecideChangeset(ctx, reg, m.GetId(), decisions, m.GetReviewer(), m.GetAcceptRest())
-}
-
-// How the workbench shows the ways to find the ontology: which one the namespace uses, what else there is, and which
-// one a run or a change set came from.
-
-// discoveryView is what the overview shows of discovery: the method the next run uses, those there are, the standard
-// one first, and the last run.
-type discoveryView struct {
-	Chosen  string         `json:"chosen"`
-	Methods []discoveryWay `json:"methods"`
-	Last    *discoveryLast `json:"last"`
-}
-
-// discoveryWay is one method a person can pick.
-type discoveryWay struct {
-	Name string `json:"name"`
-	algo.Label
-	Doc string `json:"doc"`
-}
-
-// discoveryLast is the last discovery run. Method is nil for a run that failed before it was done.
-type discoveryLast struct {
-	Status string `json:"status"`
-	At     string `json:"at"`
-	Method any    `json:"method"`
-}
-
-// discovery describes discovery in the context's namespace.
-func (g *API) discovery(ctx context.Context) (*discoveryView, error) {
-	out := &discoveryView{Chosen: kset.Algorithm(ctx, extraction.Discoveries.Name()).Name}
-	for _, a := range extraction.Discoveries.Algorithms() {
-		out.Methods = append(out.Methods, discoveryWay{Name: a.Name, Label: a.Label, Doc: a.Doc})
-		if a.Default && out.Chosen == "" {
-			out.Chosen = a.Name
-		}
-	}
-	run, err := g.d.Extraction.LastRun(ctx, "discovery")
-	if err != nil || run == nil {
-		return out, err
-	}
-	at := store.Str(run, "finished_at")
-	if at == "" {
-		at = store.Str(run, "started_at")
-	}
-	out.Last = &discoveryLast{Status: store.Str(run, "status"), At: at, Method: methodOf(run)}
-	return out, nil
-}
-
-// methodOf is the title of the discovery method that made a run or a change set, nil when it is not known: a person's
-// change has none, and neither has what was found before the method was recorded.
-func methodOf(r store.Row) any {
-	name, _ := store.Map(r, "stats")["algorithm"].(string)
-	if name == "" {
-		return nil
-	}
-	for _, a := range extraction.Discoveries.Algorithms() {
-		if a.Name == name {
-			return a.Title
-		}
-	}
-	return name
 }
 
 // The lists of the workbench as files: the glossary, the entities and the facts as CSV, JSON lines or Markdown.

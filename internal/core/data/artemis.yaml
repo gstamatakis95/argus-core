@@ -459,14 +459,14 @@ automations:
       class: Mission
       property: launchDate
       steps:
-        - {name: note, tool: "log:1.0.0@default", with: {text: '${ "\(.subject.name) now launches \(.after.value)" }'}}
+        - {name: note, tool: log, with: {text: "{subject.name} now launches {after.value}"}}
   - rule:
       name: look-into-conflicts
       title: Let a model look at a conflict
       summary: A release says something else than the graph. A draft, since models are off in the sample.
       kinds: [argus.fact.disputed]
       steps:
-        - {name: look, tool: "ask-model:1.0.0@default", keep: answer, with: {question: "Do these two values really conflict?", data: "${ . }"}}
+        - {name: look, tool: ask-model, keep: answer, with: {question: "Do these two values really conflict?", data: "{change}"}}
 
 tests:
   name: What everybody asks about Artemis
@@ -479,9 +479,6 @@ tests:
     - {text: "Who was the administrator of NASA in 2022?", checks: {facts: [{subject: NASA, property: administrator, value: Bill Nelson}]}, tags: [people, time]}
     - {text: "Who is the president of France?", checks: {unknown: true}, tags: [nothing to find]}
 
-standards:
-  - {element: Person, vocab: schema, term: "schema:Person", by: Maria Keller}
-  - {element: Organization, vocab: schema, term: "schema:Organization", by: Maria Keller}
 
 # The stops go by the headings of the guide to every feature, and "shows" names its features. Each feature of the guide
 # has a stop here or a line in "elsewhere" that says why a sample cannot show it. A test holds this list to the guide.
@@ -533,9 +530,9 @@ tour:
     shows: [The reasoner]
   - part: Find answers
     title: Take it with you
-    text: The knowledge in the words of schema.org, as a file for other systems.
-    open: {view: standards}
-    shows: [Queries and exports, Standards]
+    text: The ontology, or every entity and fact, as a file for other systems. Press Export.
+    open: {view: ontology}
+    shows: [Queries and exports]
 
   - part: Bring it in
     title: Look at the files

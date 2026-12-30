@@ -747,7 +747,6 @@ type Match struct {
 	Version int
 	Change  Change
 	Data    map[string]any
-	Fault   string
 	Due     time.Time
 	Holds   bool
 }
@@ -769,7 +768,7 @@ type setCache struct {
 // numbered is a set with its number and the names it uses.
 type numbered struct {
 	n     int64
-	set   *flow.Set
+	defs  []flow.Def
 	names map[string]string
 }
 
@@ -778,9 +777,6 @@ type numbered struct {
 // or matched against the new set. Do not call it inside a transaction of the knowledge store. One of another store is
 // fine.
 func (k *Knowledge) PublishRules(ctx context.Context, defs []flow.Def) error {
-	if _, err := flow.NewSet(defs); err != nil {
-		return err
-	}
 	return k.st.Settled(ctx, func(ctx context.Context) error {
 		got, err := k.st.Aggregate(ctx, store.Versions, nil, store.Agg{Fn: "max", Col: "tx_from"},
 			store.Agg{Fn: "max", Col: "tx_to"})
@@ -848,18 +844,14 @@ func (k *Knowledge) published(ctx context.Context) (numbered, error) {
 	if err != nil {
 		return numbered{}, err
 	}
-	var defs []flow.Def
 	if len(rows) > 0 {
 		b, err := json.Marshal(rows[0]["defs"])
 		if err != nil {
 			return numbered{}, err
 		}
-		if err := json.Unmarshal(b, &defs); err != nil {
+		if err := json.Unmarshal(b, &have.defs); err != nil {
 			return numbered{}, err
 		}
-	}
-	if have.set, err = flow.NewSet(defs); err != nil {
-		return numbered{}, err
 	}
 	names, err := k.readNames(ctx)
 	if err != nil {
@@ -900,7 +892,7 @@ func (k *Knowledge) watcher(matched, saved func(ctx context.Context, s scope.Sco
 // match writes a row for every rule a change starts, and says how many.
 func (k *Knowledge) match(ctx context.Context, changed []store.Changed) (int, error) {
 	have, err := k.published(ctx)
-	if err != nil || have.set.Empty() {
+	if err != nil || len(have.defs) == 0 {
 		return 0, err
 	}
 	o, err := k.onto(ctx)
@@ -917,7 +909,7 @@ func (k *Knowledge) match(ctx context.Context, changed []store.Changed) (int, er
 	}
 	total := 0
 	for _, c := range r.out {
-		n, err := k.keep(ctx, v, have.set, c, false)
+		n, err := k.keep(ctx, v, have.defs, c, false)
 		if err != nil {
 			return 0, err
 		}
@@ -948,8 +940,8 @@ func (k *Knowledge) foundBefore(ctx context.Context, c Change) (bool, error) {
 
 // keep writes a row for every rule that one change starts. What holds already is left out when the save that brought it
 // was matched against the same rules, so that a rule does not start twice for one thing.
-func (k *Knowledge) keep(ctx context.Context, v *viewer, set *flow.Set, c Change, holds bool) (int, error) {
-	hits, data, err := k.hits(ctx, v, set, c)
+func (k *Knowledge) keep(ctx context.Context, v *viewer, defs []flow.Def, c Change, holds bool) (int, error) {
+	hits, data, err := k.hits(ctx, v, defs, c)
 	if err != nil {
 		return 0, err
 	}
@@ -961,7 +953,7 @@ func (k *Knowledge) keep(ctx context.Context, v *viewer, set *flow.Set, c Change
 	for _, h := range hits {
 		r := store.Row{"rule_id": h.Rule, "rule_version": h.Version,
 			"change": kept{Change: c, Data: data, Holds: holds},
-			"fault":  basic.NilIfBlank(h.Fault), "due": c.Due.Format(time.RFC3339Nano), "created_at": store.Now()}
+			"due":    c.Due.Format(time.RFC3339Nano), "created_at": store.Now()}
 		if _, err := k.st.Insert(ctx, ruleMatches, r); err != nil {
 			return 0, err
 		}
@@ -970,7 +962,7 @@ func (k *Knowledge) keep(ctx context.Context, v *viewer, set *flow.Set, c Change
 }
 
 // hits lists the rules a change starts, with what they see of it.
-func (k *Knowledge) hits(ctx context.Context, v *viewer, set *flow.Set, c Change) ([]flow.Hit, map[string]any,
+func (k *Knowledge) hits(ctx context.Context, v *viewer, defs []flow.Def, c Change) ([]flow.Def, map[string]any,
 	error) {
 	e, err := k.Entity(ctx, c.Subject)
 	if err != nil || e == nil {
@@ -983,8 +975,8 @@ func (k *Knowledge) hits(ctx context.Context, v *viewer, set *flow.Set, c Change
 		}
 		return data, err
 	}
-	hits, err := set.Match(ctx, flow.Change{Kind: c.Kind, Classes: v.classes(store.Str(e, "class_id")),
-		Property: v.n.call(c.Property), At: c.Due, Data: read})
+	hits, err := flow.Match(ctx, defs, flow.Change{Kind: c.Kind, Classes: v.classes(store.Str(e, "class_id")),
+		Property: v.n.call(c.Property), Data: read})
 	if err != nil || len(hits) == 0 {
 		return nil, nil, err
 	}
@@ -994,7 +986,8 @@ func (k *Knowledge) hits(ctx context.Context, v *viewer, set *flow.Set, c Change
 
 // Matches lists matches that were not taken yet, the oldest first.
 func (k *Knowledge) Matches(ctx context.Context, limit int) ([]Match, error) {
-	rows, err := k.st.Rows(ctx, ruleMatches, store.Query{Order: []expr.Order{expr.Asc("created_at"), expr.Asc("id")},
+	rows, err := k.st.Rows(ctx, ruleMatches, store.Query{Where: expr.IsNull("fault"),
+		Order: []expr.Order{expr.Asc("created_at"), expr.Asc("id")},
 		Limit: limit})
 	if err != nil {
 		return nil, err
@@ -1012,7 +1005,7 @@ func (k *Knowledge) Matches(ctx context.Context, limit int) ([]Match, error) {
 		due, _ := momentOf(store.Str(r, "due"))
 		out[i] = Match{ID: store.Str(r, "id"), Rule: store.Str(r, "rule_id"),
 			Version: int(store.Int(r, "rule_version")),
-			Change:  x.Change, Data: x.Data, Fault: store.Str(r, "fault"), Due: due, Holds: x.Holds}
+			Change:  x.Change, Data: x.Data, Due: due, Holds: x.Holds}
 	}
 	return out, nil
 }

@@ -1,4 +1,4 @@
-// Package gold is the synthetic known-answer gold set of evals/gold.py and evals/domains.py: a KB sampled from a
+// Package gold is the synthetic known-answer gold set of the benchmarks: a KB sampled from a
 // hand-written seed ontology, transcripts and Confluence-style pages that mention a known subset of it with every
 // mention tagged, and the split into train, test and holdout. A seed gives the same set, byte for byte in its JSON.
 package gold
@@ -20,7 +20,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 )
 
-// domainsJSON is evals/domains.py as data (FIRST, LAST and DOMAINS).
+// domainsJSON has the names and the domains of the gold sets.
 //
 //go:embed domains.json
 var domainsJSON []byte
@@ -139,15 +139,6 @@ func loadSeeds() *seeds {
 	return &s
 }
 
-// Domains lists the seed domains by name, in a fixed order.
-func Domains() []string {
-	var out []string
-	for _, d := range loadSeeds().Domains {
-		out = append(out, d.Name)
-	}
-	return out
-}
-
 // Value is an attribute value: an integer or a string.
 type Value struct {
 	S     string
@@ -186,7 +177,7 @@ func (v *Value) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// The documents of gold.py: call transcripts around a focus entity, reference table pages, glossaries and briefs.
+// The documents: call transcripts around a focus entity, reference table pages, glossaries and briefs.
 
 // counterfactual is a statement that is not true in the KB, for negated, hypothetical and requested turns.
 func counterfactual(kb *KB, f *Fact, rng *seeded.Rand) *Fact {
@@ -783,7 +774,7 @@ func ontologyOf(d *Domain) Ontology {
 	return o
 }
 
-// The sampled KB of gold.py: named instances of the seed classes, relation facts (with planted changes over time
+// The sampled knowledge base: named instances of the seed classes, relation facts (with planted changes over time
 // for temporal relations) and attribute values.
 
 // KB is the sampled knowledge base.
@@ -1122,7 +1113,7 @@ func Load(path string) (*Set, error) {
 	return &s, nil
 }
 
-// The Writer of gold.py: facts realised as sentences, with mention offsets, pronouns, type words, ASR name variants,
+// The writer: facts realised as sentences, with mention offsets, pronouns, type words, ASR name variants,
 // fillers and tails.
 
 // fillers, tails and smallTalk are the noise of spoken calls.

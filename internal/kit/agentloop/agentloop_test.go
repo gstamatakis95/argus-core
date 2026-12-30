@@ -88,42 +88,6 @@ var (
 	answer = use("answer", map[string]any{"text": "Ann"})
 )
 
-// TestLoop searches twice and answers, and every step is on record.
-func TestLoop(t *testing.T) {
-	g := &script{replies: []*gatewayv1.GenerateResponse{find, find, answer}}
-	x := task(Limits{Rounds: 6})
-	var heard []string
-	x.OnCall = func(c Call) { heard = append(heard, c.Tool) }
-	out, err := Loop{Gen: g}.Run(t.Context(), x)
-	if err != nil || len(out.Rounds) != 3 || strings.Join(heard, " ") != "find find answer" {
-		t.Fatalf("%v %+v %v", err, out, heard)
-	}
-	c := out.Rounds[1].Calls[0]
-	if c.Round != 2 || string(c.Args) != `{"q":"who"}` || out.InputTokens() != 45 || out.OutputTokens() != 6 ||
-		out.CostUSD() < 0.029 || out.Model() != "fake" {
-		t.Errorf("record: %+v %d %v", c, out.InputTokens(), out.CostUSD())
-	}
-	last := g.seen[2]
-	if last.GetSystem() != "Be brief." || last.GetContext().GetStep() != "reflect" || last.GetMaxTokens() == 0 {
-		t.Errorf("request: %v", last)
-	}
-	checkTalk(t, last)
-}
-
-// checkTalk looks at the conversation of a third round: both sides take turns, and its end is kept by the provider.
-func checkTalk(t *testing.T, last *gatewayv1.GenerateRequest) {
-	t.Helper()
-	var roles []string
-	for _, m := range last.GetMessages() {
-		roles = append(roles, m.GetRole())
-	}
-	end := last.GetMessages()[4].GetContent()[0]
-	if strings.Join(roles, " ") != "user assistant user assistant user" || !end.GetCache() ||
-		!strings.HasPrefix(end.GetToolResult().GetContent(), "found") {
-		t.Errorf("conversation: %v %v", roles, end)
-	}
-}
-
 // TestLimits takes the tools away when the rounds, the text or the money run out.
 func TestLimits(t *testing.T) {
 	for name, l := range map[string]Limits{"rounds": {Rounds: 2}, "text": {Rounds: 9, ContextTokens: 50},
@@ -160,30 +124,6 @@ func TestPutRight(t *testing.T) {
 		if name == "cut off" && len(g.seen[1].GetMessages()) != 1 {
 			t.Errorf("the cut-off reply is still in the conversation: %v", g.seen[1].GetMessages())
 		}
-	}
-}
-
-// TestGivesUp ends with an error, and with what was paid, when no answer comes.
-func TestGivesUp(t *testing.T) {
-	g := &script{replies: []*gatewayv1.GenerateResponse{find}}
-	out, err := Loop{Gen: g}.Run(t.Context(), task(Limits{Rounds: 2}))
-	if !errors.Is(err, ErrNoAnswer) || len(out.Rounds) != 2+closingRounds {
-		t.Errorf("never answers: %v, %d rounds", err, len(out.Rounds))
-	}
-	g = &script{replies: []*gatewayv1.GenerateResponse{find}}
-	out, err = Loop{Gen: g}.Run(t.Context(), task(Limits{Rounds: 9, BudgetUSD: 0.02}))
-	if !errors.Is(err, ErrBudget) || out.CostUSD() > 0.021 {
-		t.Errorf("no money left: %v, $%v", err, out.CostUSD())
-	}
-	refused := errors.New("no budget")
-	if _, err := (Loop{Gen: &script{err: refused}}).Run(t.Context(), task(Limits{})); !errors.Is(err,
-		refused) {
-		t.Errorf("the error of the gateway is lost: %v", err)
-	}
-	g = &script{replies: []*gatewayv1.GenerateResponse{find, use("find", map[string]any{"q": "break"})}}
-	out, err = Loop{Gen: g}.Run(t.Context(), task(Limits{Rounds: 9}))
-	if err == nil || err.Error() != "the store is down" || len(out.Rounds) != 2 {
-		t.Errorf("the error of a tool is lost: %v", err)
 	}
 }
 

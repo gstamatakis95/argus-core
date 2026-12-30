@@ -662,12 +662,6 @@ func (s *Server) followed() people.Relay {
 	return people.Relay{DB: s.d.Access.DB, To: s.o.Follower}
 }
 
-// DocumentsChanged tells the knowledge layer that a document store other than core's own has news in a scope. Without
-// the call the news is found by looking for it twice a minute.
-func (s *Server) DocumentsChanged(ctx context.Context, sc search.Scope) {
-	s.d.DocumentsChanged(ctx, sc)
-}
-
 // ReadFile stores a file as a source of a scope, extracts from it and returns the upload as the workbench shows it
 // (id, status, doc_id, facts, entities, error). A file that could be stored but not read is an upload whose status
 // is failed, not an error.

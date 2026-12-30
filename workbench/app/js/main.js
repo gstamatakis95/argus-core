@@ -26,7 +26,6 @@ import { TimeBar, TimeBanner } from "./temporal.js"
 import { AlertsView, useAlerts, WatchButton } from "./alerts.js"
 import { AskView } from "./ask.js"
 import { DropLayer, UploadTray, restoreUploads } from "./uploads.js"
-import { StandardsView } from "./align.js"
 import { ReasonerView } from "./reasoner.js"
 import { TimelineView } from "./timeline.js"
 import { TestsView } from "./tests.js"
@@ -193,7 +192,6 @@ const VIEWS = {
   ontology: ({ id, query }, g) => html`<${OntologyView} id=${id} query=${query} graph=${g}/>`,
   glossary: ({ query }) => html`<${GlossaryView} query=${query}/>`,
   merge: ({ query }, g) => html`<${MergeView} query=${query} graph=${g}/>`,
-  standards: ({ id, query }, g) => html`<${StandardsView} id=${id} query=${query} graph=${g}/>`,
   reasoner: ({ id, query }, g) => html`<${ReasonerView} id=${id || ""} query=${query} graph=${g}/>`,
   inbox: () => html`<${InboxView}/>`,
   alerts: ({ id, query }) => html`<${AlertsView} id=${id} query=${query}/>`,

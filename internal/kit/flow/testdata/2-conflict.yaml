@@ -1,25 +1,26 @@
-document: { dsl: '1.1.0', namespace: demo, name: critical-conflict, version: '1.0.0' }
+document:
+  dsl: '1.1.0'
+  namespace: default
+  name: look-into-conflicts
+  version: '1.0.0'
+  title: Let an agent look into a conflict
+  summary: A source says something else than the graph. A model looks first, and an agent digs when it is unsure.
 schedule:
-  on: { one: { with: { type: argus.fact.disputed, class: Service } } }
+  on:
+    one:
+      with:
+        type: argus.fact.disputed
 input: { from: '${ .[0] }' }
 do:
-  - pause:
-      wait: PT5M
-  - facts:
-      call: graph-facts:1.0.0@default
-      with: { entity: '${ .subject.id }' }
-      export: { as: '${ { facts: . } }' }
-  - act:
-      if: ${ $context.facts.tier == "critical" }
-      do:
-        - look:
-            call: ask-model:1.0.0@default
-            with: { question: 'Do these two values really conflict?' }
-            export: { as: '${ $context + { look: . } }' }
-        - dig:
-            if: ${ $context.look.unsure }
-            call: investigate:1.0.0@default
-            with: { question: '${ "Which value is right for \($workflow.input[0].subject.name)?" }' }
-        - tell:
-            call: slack-post:1.0.0@default
-            with: { channel: '#ops', text: '${ "\($workflow.input[0].subject.name): \($context.look.summary)" }' }
+  - look:
+      call: ask-model:1.0.0@default
+      with:
+        question: Do these two values really conflict, or do they say the same in other words?
+        data: ${ . }
+      output: { as: '${ $input + { look: . } }' }
+  - dig:
+      if: ${ .look.unsure }
+      call: investigate:1.0.0@default
+      with:
+        question: ${ "Which value of \(.property) is right for \(.subject.name)?" }
+        data: ${ { before, after } }

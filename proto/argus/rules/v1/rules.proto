@@ -1,5 +1,4 @@
-// Rules on graph changes: a rule is an Open Workflow file (DSL 1.1.0) that says which change it waits for and what
-// happens then. The service keeps the rules with their versions and their history, runs them, and holds the
+// Rules on graph changes: a rule says which change it waits for and what happens then. The service keeps the rules with their versions and their history, runs them, and holds the
 // connections through which they reach places outside. The graph matches every change against the published rules
 // while it saves the change.
 syntax = "proto3";
@@ -15,7 +14,7 @@ option go_package = "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/
 service RulesService {
   rpc ListRules(ListRulesRequest) returns (ListRulesResponse);
   rpc GetRule(GetRuleRequest) returns (Rule);
-  // Save keeps a text as the draft of a rule, also with mistakes, which come back as problems.
+  // Save keeps a form as the draft of a rule, also with mistakes, which come back as problems.
   rpc SaveRule(SaveRuleRequest) returns (Rule);
   // Publish makes the draft live, for every change saved from then on.
   rpc PublishRule(PublishRuleRequest) returns (PublishRuleResponse);
@@ -25,9 +24,9 @@ service RulesService {
   // Restore makes an earlier version the draft.
   rpc RestoreRule(RestoreRuleRequest) returns (Rule);
   rpc GetHistory(GetHistoryRequest) returns (GetHistoryResponse);
-  // Check says what is wrong with a text, or writes a form as a text and checks that. Nothing is kept.
+  // Check says what is wrong with a form. Nothing is kept.
   rpc CheckRule(CheckRuleRequest) returns (CheckRuleResponse);
-  // Try plays a text on changes that happened. Nothing is sent.
+  // Try plays a form on changes that happened. Nothing is sent.
   rpc TryRule(TryRuleRequest) returns (TryRuleResponse);
   // Why says for the last changes of an entity which live rules they start, and why the others do not.
   rpc Why(WhyRequest) returns (WhyResponse);
@@ -43,17 +42,43 @@ service RulesService {
   rpc DeleteConnection(DeleteConnectionRequest) returns (DeleteConnectionResponse);
 }
 
-message Problem { int32 line = 1; string path = 2; string message = 3; }
-// What one filter of a rule waits for. Each part is a name or a pattern.
-message Filter {
-  string type = 1;
-  string class = 2;
-  string property = 3;
-  string when = 4;
-  string rule = 5;
-  int32 version = 6;
+// path is the part a mistake is in: /name, /when, or /do/ and the number of a step.
+message Problem {
+  reserved 1;
+  reserved "line";
+  string path = 2;
+  string message = 3;
 }
-message Shape { repeated Filter on = 1; repeated string tools = 2; }
+// One comparison. path leads to a value, such as subject.name, after.value or the name of an answer that was kept. is
+// says how it is compared: is, is_not, over, under, empty or not_empty. The last two need no value.
+message Condition { string path = 1; string is = 2; google.protobuf.Value value = 3; }
+// A wait or, with a tool, a call. It is left out unless every condition holds. A value goes into an argument as
+// {subject.name}, and {change} is all a step can see. keep is the name under which later steps find the answer. A wait
+// is a duration such as P7D or PT5M. With before, the path of a date, it ends that long before the date.
+message FormStep {
+  reserved 4;
+  reserved "if";
+  string name = 1;
+  string wait = 2;
+  string tool = 3;
+  string keep = 5;
+  google.protobuf.Struct with = 6;
+  repeated Condition conditions = 7;
+  string before = 8;
+}
+// What a rule waits for and does. A rule on a class also covers the classes below it.
+message Form {
+  reserved 1, 3, 9;
+  reserved "namespace", "version", "when";
+  string name = 2;
+  string title = 4;
+  string summary = 5;
+  repeated string kinds = 6;  // the kinds of change that start the rule
+  string class = 7;
+  string property = 8;
+  repeated FormStep steps = 10;
+  repeated Condition conditions = 11;
+}
 message Rule {
   string id = 1;
   string title = 2;
@@ -61,30 +86,35 @@ message Rule {
   string state = 4;  // draft, live, paused
   string note = 5;   // why it is paused, when it was not a person who did it
   int32 version = 6;
-  string source = 7;  // the live text
-  string draft = 8;   // the text that is not published yet, when changed is set
+  reserved 7, 8, 15;
+  reserved "source", "shape";
   bool changed = 9;
   google.protobuf.Timestamp created_at = 10;
   string created_by = 11;
   google.protobuf.Timestamp updated_at = 12;
   string updated_by = 13;
   repeated Problem problems = 14;
-  Shape shape = 15;
   int32 asks = 16;  // runs that wait for a person
   int32 failed = 17;
   int32 runs = 18;
   int32 held = 19;  // runs that wait until the rule is published again
+  Form form = 20;   // the live form
+  Form draft = 21;  // the form that is not published yet, when changed is set
+  // The newest text of a rule that version 0.3.0 kept in its workflow language and that no form can show.
+  string unread = 22;
 }
 message ListRulesRequest { argus.common.v1.Scope scope = 1; }
 message ListRulesResponse { repeated Rule rules = 1; }
 message GetRuleRequest { argus.common.v1.Scope scope = 1; string id = 2; }
-// Without an id a new rule is made, named as the text says.
+// Without an id a new rule is made, named as the form says.
 // seen is updated_at of the rule as the person knows it. When it was changed after that, the call is refused.
 message SaveRuleRequest {
   argus.common.v1.Scope scope = 1;
+  reserved 3;
+  reserved "source";
   string id = 2;
-  string source = 3;
   google.protobuf.Timestamp seen = 4;
+  Form form = 5;
 }
 // now also starts the rule for what the graph holds already. drop ends the runs that were held while it was paused, else
 // they go on. seen is as in SaveRuleRequest.
@@ -100,12 +130,20 @@ message PauseRuleRequest { argus.common.v1.Scope scope = 1; string id = 2; strin
 message DeleteRuleRequest { argus.common.v1.Scope scope = 1; string id = 2; }
 message DeleteRuleResponse { string removed = 1; }
 message RestoreRuleRequest { argus.common.v1.Scope scope = 1; string id = 2; int32 version = 3; }
-message Version { int32 version = 1; string source = 2; google.protobuf.Timestamp at = 3; string by = 4; }
+message Version {
+  reserved 2;
+  reserved "source";
+  int32 version = 1;
+  google.protobuf.Timestamp at = 3;
+  string by = 4;
+  Form form = 5;
+  string unread = 6;  // as in Rule
+}
 message Entry { string kind = 1; string by = 2; google.protobuf.Timestamp at = 3; string detail = 4; }
 message GetHistoryRequest { argus.common.v1.Scope scope = 1; string id = 2; }
 message GetHistoryResponse { repeated Version versions = 1; repeated Entry entries = 2; }
 
-// An error as the Open Workflow specification describes it (RFC 7807).
+// Why a step failed. type is communication, configuration, validation, authentication, authorization, timeout or runtime.
 message Fault {
   string type = 1;
   int32 status = 2;
@@ -126,42 +164,24 @@ message Step {
   google.protobuf.Timestamp until = 7;
   google.protobuf.Timestamp at = 8;
 }
-// A rule as a screen shows it. namespace and version are carried along. when is a condition on the change, a jq
-// expression without its ${ }.
-message Form {
-  string namespace = 1;
-  string name = 2;
-  string version = 3;
-  string title = 4;
-  string summary = 5;
-  repeated string kinds = 6;  // the kinds of change that start the rule
-  string class = 7;
-  string property = 8;
-  string when = 9;
-  repeated FormStep steps = 10;
+message CheckRuleRequest {
+  reserved 2;
+  reserved "source";
+  argus.common.v1.Scope scope = 1;
+  Form form = 3;
 }
-// A wait or a call. keep is the name under which later steps find the answer of the call.
-message FormStep {
-  string name = 1;
-  string wait = 2;
-  string tool = 3;
-  string if = 4;
-  string keep = 5;
-  google.protobuf.Struct with = 6;
-}
-// The form counts when there is one, else the text.
-message CheckRuleRequest { argus.common.v1.Scope scope = 1; string source = 2; Form form = 3; }
-// form is the text as a form, when a form can show all of it.
 message CheckRuleResponse {
-  string id = 1;
-  string title = 2;
-  string summary = 3;
-  string source = 4;
+  reserved 1 to 4, 6, 7;
+  reserved "id", "title", "summary", "source", "shape", "form";
   repeated Problem problems = 5;
-  Shape shape = 6;
-  Form form = 7;
 }
-message TryRuleRequest { argus.common.v1.Scope scope = 1; string source = 2; string entity = 3; }
+message TryRuleRequest {
+  reserved 2;
+  reserved "source";
+  argus.common.v1.Scope scope = 1;
+  string entity = 3;
+  Form form = 4;
+}
 message Play {
   google.protobuf.Timestamp at = 1;
   google.protobuf.Struct event = 2;
@@ -199,14 +219,14 @@ message Property {
   repeated string words = 5;
   bool many = 6;
 }
-message Example { string title = 1; string summary = 2; string source = 3; }
 message GetCatalogRequest { argus.common.v1.Scope scope = 1; }
 message Catalog {
   repeated Action actions = 1;
   repeated string classes = 2;
   repeated Property properties = 3;
   repeated string kinds = 4;
-  repeated Example examples = 5;
+  reserved 5;
+  repeated Form examples = 6;
 }
 
 message Run {

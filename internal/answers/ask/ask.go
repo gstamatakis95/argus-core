@@ -5919,8 +5919,7 @@ func unreadTimes(question string, read []timeRef) []string {
 }
 
 // The agent tools outside agents call over MCP: read tools only, each answering at the (valid_at, tx_at) point it is
-// called with. The names, descriptions and input schemas are a contract with the agents that call them
-// (contracts/agent-tools.json).
+// called with. The names, descriptions and input schemas are a contract with the agents that call them.
 
 //go:embed tools.json
 var toolsJSON []byte

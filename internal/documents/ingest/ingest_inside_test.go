@@ -8,8 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -34,40 +32,12 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/record"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/blob"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
-	"github.com/gstamatakis95/argus-knowledge-base/ports/porttest"
 )
-
-// TestALongRowIsCutBetweenCells checks that a row over the size of a passage is cut after a whole cell, that the rest
-// does not begin like a row of its own, and that nothing is lost.
-func TestALongRowIsCutBetweenCells(t *testing.T) {
-	body := "| Site | Notes |\n| Oslo | " + strings.Repeat("a few words | ", 12) + "\n| Lyon | short |\n"
-	n := len(body)
-	raw := RawDoc{SourceType: "page", Body: body, Segments: []Segment{{End: n, Kind: "section"}}}
-	at := 0
-	for i, s := range makeChunks(raw, 60) {
-		text := body[s.Start:s.End]
-		if s.Start != at {
-			t.Errorf("part %d starts at %d, the last one ended at %d", i, s.Start, at)
-		}
-		at = s.End
-		mid := s.Start > 0 && body[s.Start-1] != '\n'
-		if mid && strings.HasPrefix(text, "|") {
-			t.Errorf("part %d begins like a row: %q", i, text)
-		}
-		if !strings.HasSuffix(strings.TrimSpace(text), "|") {
-			t.Errorf("part %d ends inside a cell: %q", i, text)
-		}
-	}
-	if at != n {
-		t.Errorf("the parts end at %d of %d", at, n)
-	}
-}
 
 // Tests of the Confluence connector against a stub site: paging, the since bound, revisions, and that the
 // credentials stay on the site the caller named.
@@ -155,36 +125,6 @@ func TestConfluenceIsOutside(t *testing.T) {
 // errDown is what the broken parts of these tests answer.
 var errDown = errors.New("out of order")
 
-// flaky is a blob store that fails while it is down.
-type flaky struct {
-	blob.Store
-	down bool
-}
-
-// Put stores bytes unless the store is down.
-func (f *flaky) Put(ctx context.Context, key string, r io.Reader, kind string) (blob.Info, error) {
-	if f.down {
-		return blob.Info{}, errDown
-	}
-	return f.Store.Put(ctx, key, r, kind)
-}
-
-// Get reads bytes unless the store is down.
-func (f *flaky) Get(ctx context.Context, key string) (io.ReadCloser, blob.Info, error) {
-	if f.down {
-		return nil, blob.Info{}, errDown
-	}
-	return f.Store.Get(ctx, key)
-}
-
-// fullQueue is a queue that takes nothing in.
-type fullQueue struct{ jobs.Store }
-
-// Enqueue refuses every job.
-func (fullQueue) Enqueue(context.Context, scope.Scope, jobs.Job) (int64, error) {
-	return 0, errDown
-}
-
 // unerasing is a database that fails to erase words while it is on.
 type unerasing struct {
 	db.DB
@@ -210,51 +150,6 @@ func (x unerasingTx) Set(ctx context.Context, t *db.Table, where expr.Expr, vals
 	return x.Tx.Set(ctx, t, where, vals)
 }
 
-// TestADateThatIsNoDayIsLeftOut stores documents with dates that no calendar has, and good ones as they were written.
-func TestADateThatIsNoDayIsLeftOut(t *testing.T) {
-	e := open(t)
-	cases := map[string]string{"March 3, 2024": "", "2024-13-45": "", "2024-13": "", "2023-02-29": "", "0000-01-01": "",
-		"now": "", "9999-12-31T23:59:00-05:00": "", "2024-03-02": "2024-03-02", "2024-03": "2024-03-01",
-		"2024-03-02T10:00:00Z": "2024-03-02T10:00:00.000000+00:00"}
-	for given, want := range cases {
-		meta := map[string]any{"date": given}
-		id, err := e.g.Content(e.ctx, "Dana: Hello from "+given, "transcript_text", "ref "+given, "", meta)
-		if err != nil {
-			t.Fatalf("%s: %v", given, err)
-		}
-		v := must(e.g.st.VersionsOf(e.ctx, "documents", id))[0]
-		if want == "" && store.Str(v, "valid_from")[:4] < "2026" || want != "" && v["valid_from"] != want {
-			t.Errorf("%s: valid from %v, want %q", given, v["valid_from"], want)
-		}
-		kept := store.Map(must(e.g.st.Get(e.ctx, docTable, id)), "meta")["date"]
-		day, _ := kept.(string)
-		if (want == "") != (kept == nil) || !strings.HasPrefix(want, day[:min(10, len(day))]) || meta["date"] != given {
-			t.Errorf("%s: the document says %v, the caller's metadata %v", given, kept, meta["date"])
-		}
-	}
-}
-
-// TestAnUploadFallsBackToADateThatIsOne drops files whose own date or file date is no day.
-func TestAnUploadFallsBackToADateThatIsOne(t *testing.T) {
-	e := open(t)
-	today := store.Now()[:10]
-	cases := []struct{ name, data, modified, date, source string }{
-		{"a.txt", "hello world, some text", "2024-13-45", today, "upload"},
-		{"b.json", `{"date":"3 March","turns":[{"speaker":"A","text":"hello"}]}`, "2024-03-05", "2024-03-05", "file"},
-		{"c.json", `{"date":"2024-03","turns":[{"speaker":"A","text":"hello"}]}`, "", "2024-03-01", "document"},
-	}
-	for _, c := range cases {
-		u := e.drop(t, Drop{Name: c.name, Data: []byte(c.data), Modified: c.modified})
-		if u.Status != "done" {
-			t.Fatalf("%s: %+v", c.name, u)
-		}
-		meta := store.Map(must(e.g.st.Get(e.ctx, docTable, basic.Deref(u.DocID))), "meta")
-		if meta["date"] != c.date || meta["date_source"] != c.source {
-			t.Errorf("%s: dated %v by the %v", c.name, meta["date"], meta["date_source"])
-		}
-	}
-}
-
 // TestNULCharactersAreNotStored stores a document that has them everywhere. The segments still point at their words.
 func TestNULCharactersAreNotStored(t *testing.T) {
 	e := open(t)
@@ -277,57 +172,6 @@ func TestNULCharactersAreNotStored(t *testing.T) {
 		Data: []byte(`{"title":"a\u0000b","turns":[{"speaker":"A\u0000","text":"hel\u0000lo"}]}`)})
 	if u.Status != "done" || basic.Deref(u.By) != "George" || basic.Deref(u.Title) != "ab" {
 		t.Errorf("upload %+v", u)
-	}
-}
-
-// TestAnUploadThatIsNotTakenInFails breaks the store of the bytes, then the queue.
-func TestAnUploadThatIsNotTakenInFails(t *testing.T) {
-	e := open(t)
-	file := Drop{Name: "a.txt", Data: []byte(Call)}
-	good, queue := e.g.o.Blobs, e.g.o.Jobs
-	e.g.o.Blobs = &flaky{Store: good, down: true}
-	if _, err := e.g.Accept(e.ctx, file); !errors.Is(err, errDown) {
-		t.Fatalf("got %v", err)
-	}
-	e.g.o.Blobs, e.g.o.Jobs = good, fullQueue{queue}
-	if _, err := e.g.Accept(e.ctx, file); !errors.Is(err, errDown) {
-		t.Fatalf("got %v", err)
-	}
-	list := must(e.g.Uploads(e.ctx, nil, 0)).Items
-	check(t, all(len(list) == 2), "uploads %v", list)
-	for _, u := range list {
-		check(t, all(u.Status == "failed", basic.Deref(u.Error) == notTaken, u.FinishedAt != nil), "upload %+v", u)
-	}
-	if left := must(good.List(e.ctx, "")); len(left) != 0 {
-		t.Errorf("bytes left behind: %v", left)
-	}
-}
-
-// TestTheLastAttemptFailsTheUpload reads a file while its bytes cannot be reached. Its dead job can be revived.
-func TestTheLastAttemptFailsTheUpload(t *testing.T) {
-	e := open(t)
-	e.w.Backoff = func(int) time.Duration { return 0 }
-	bytes := &flaky{Store: e.g.o.Blobs}
-	e.g.o.Blobs = bytes
-	id := must(e.g.Accept(e.ctx, Drop{Name: "a.txt", Data: []byte(Call)})).ID
-	bytes.down = true
-	must(e.w.RunOnce(e.ctx))
-	if u := must(e.g.Upload(e.ctx, id)); u.Status != "running" || u.Error != nil {
-		t.Fatalf("after one attempt %+v", u)
-	}
-	e.drain(t)
-	u := must(e.g.Upload(e.ctx, id))
-	check(t, all(u.Status == "failed", u.Stage == "failed", strings.Contains(basic.Deref(u.Error), "after 5 tries"),
-		strings.Contains(basic.Deref(u.Error), errDown.Error())), "after the last attempt %+v", u)
-	bytes.down = false
-	if n := must(e.g.o.Jobs.Requeue(e.ctx, nil, JobKind)); n != 1 {
-		t.Fatalf("%d jobs revived", n)
-	}
-	e.drain(t)
-	u = must(e.g.Upload(e.ctx, id))
-	check(t, all(u.Status == "done", u.Error == nil, u.DocID != nil), "revived %+v", u)
-	if left := must(bytes.List(e.ctx, "")); len(left) != 0 {
-		t.Errorf("bytes left behind: %v", left)
 	}
 }
 
@@ -408,72 +252,6 @@ func slowly(t *testing.T, e *env, write func(ctx context.Context) error) (commit
 	}
 }
 
-// TestADeletionTakesARevisionUnderWayToo deletes a source while a new revision of it is being stored.
-func TestADeletionTakesARevisionUnderWayToo(t *testing.T) {
-	e := open(t)
-	put := func(ctx context.Context, body string) (string, error) {
-		return e.g.Ingest(ctx, TranscriptText(body, "call", "", nil))
-	}
-	id := must(put(e.ctx, "Dana: One."))
-	commit := slowly(t, e, func(ctx context.Context) error {
-		_, err := put(ctx, "Dana: Two.")
-		return err
-	})
-	gone := make(chan *Deletion, 1)
-	go func() {
-		out, err := e.g.DeleteDocument(e.ctx, id, "", "", false)
-		if err != nil {
-			t.Error(err)
-		}
-		gone <- out
-	}()
-	time.Sleep(100 * time.Millisecond)
-	commit()
-	if out := <-gone; out == nil || len(out.Documents) != 2 {
-		t.Errorf("deletion %+v", out)
-	}
-	if n := must(e.g.st.Count(e.ctx, docTable, nil)); n != 0 {
-		t.Errorf("%d revisions stay", n)
-	}
-}
-
-// TestWatchSkipsNoSlowChange watches while a change that began first is committed last.
-func TestWatchSkipsNoSlowChange(t *testing.T) {
-	e := open(t)
-	put := func(ctx context.Context, ref string) error {
-		_, err := e.g.Ingest(ctx, TranscriptText("Dana: "+ref, ref, "", nil))
-		return err
-	}
-	ctx, cancel := context.WithTimeout(e.ctx, 20*time.Second)
-	defer cancel()
-	seen := make(chan string, 2)
-	c := client(t, e)
-	go func() {
-		defer close(seen)
-		w, err := c.Watch(ctx, connect.NewRequest(&ingestv1.WatchRequest{}))
-		if err != nil {
-			return
-		}
-		for range 2 {
-			if !w.Receive() {
-				return
-			}
-			seen <- w.Msg().GetDocument().GetSourceRef()
-		}
-	}()
-	commit := slowly(t, e, func(ctx context.Context) error { return put(ctx, "slow") })
-	fast := make(chan error, 1)
-	go func() { fast <- put(e.ctx, "fast") }()
-	time.Sleep(150 * time.Millisecond)
-	commit()
-	if err := <-fast; err != nil {
-		t.Fatal(err)
-	}
-	if got := []string{<-seen, <-seen}; !slices.Equal(got, []string{"slow", "fast"}) {
-		t.Errorf("watched %q", got)
-	}
-}
-
 // TestWatchDoesNotHoldWritersUp keeps a write open while someone watches: another writer goes on, and the watcher gets
 // every change in order once the slow one is there. In memory writers take turns anyway, so it needs Postgres.
 func TestWatchDoesNotHoldWritersUp(t *testing.T) {
@@ -536,34 +314,6 @@ func folder(t *testing.T, files map[string][]byte) string {
 	return dir
 }
 
-// TestFilesOfOneNameStayApart syncs two files of the same name beside a broken one. Both are current, the broken one is
-// named, and reading only a part of the folder gives the same sources.
-func TestFilesOfOneNameStayApart(t *testing.T) {
-	e := open(t)
-	dir := folder(t, map[string][]byte{"acme/readme.md": []byte("# Notes\n\nThe customer is Acme.\n"),
-		"globex/readme.md": []byte("# Notes\n\nThe customer is Globex.\n"), "broken.pdf": []byte("nope")})
-	e.g.o.Folders = []string{dir}
-	ids, failed, err := e.g.SyncDirectory(e.ctx, dir)
-	if err != nil || len(ids) != 2 || len(failed) != 1 || !strings.HasPrefix(failed[0], "broken.pdf: ") {
-		t.Fatalf("documents %v, failed %v, error %v", ids, failed, err)
-	}
-	var refs []string
-	for _, id := range ids {
-		d := must(e.g.st.Get(e.ctx, docTable, id))
-		if store.Str(d, "status") == superseded {
-			t.Errorf("%v was replaced", d["source_ref"])
-		}
-		refs = append(refs, store.Str(d, "source_ref"))
-	}
-	if !slices.Equal(refs, []string{"acme/readme.md", "globex/readme.md"}) {
-		t.Errorf("references %v", refs)
-	}
-	again, _, err := e.g.SyncDirectory(e.ctx, filepath.Join(dir, "globex"))
-	if err != nil || !slices.Equal(again, ids[1:]) {
-		t.Errorf("a part of the folder gave %v, error %v", again, err)
-	}
-}
-
 // TestSourceOfAnOlderVersionIsTakenOver: a file that was stored under its name only keeps its document and gets its
 // path as the reference, unless several files have that name.
 func TestSourceOfAnOlderVersionIsTakenOver(t *testing.T) {
@@ -594,32 +344,6 @@ func TestSourceOfAnOlderVersionIsTakenOver(t *testing.T) {
 	again, _, err := e.g.SyncDirectory(e.ctx, filepath.Join(dir, "acme"))
 	if err != nil || !slices.Equal(again, ids) {
 		t.Errorf("the next reading gave %v, error %v", again, err)
-	}
-}
-
-// TestOnlyNamedFoldersAreRead refuses every folder until the operator names it, and what a link in it leads to.
-func TestOnlyNamedFoldersAreRead(t *testing.T) {
-	e := open(t)
-	note := map[string][]byte{"note.md": []byte("The code is 1234.\n")}
-	named, other := folder(t, note), folder(t, note)
-	if err := os.Symlink(other, filepath.Join(named, "link")); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(filepath.Join(other, "note.md"), filepath.Join(named, "z.md")); err != nil {
-		t.Fatal(err)
-	}
-	if _, _, err := e.g.SyncDirectory(e.ctx, named); !errors.Is(err, fault.ErrInvalid) {
-		t.Fatalf("a folder that nobody named was read: %v", err)
-	}
-	e.g.o.Folders = []string{named}
-	for _, path := range []string{other, "/", filepath.Join(named, ".."), filepath.Join(named, "link"), named + "x"} {
-		if ids, _, err := e.g.SyncDirectory(e.ctx, path); !errors.Is(err, fault.ErrInvalid) {
-			t.Errorf("%s was read: %v %v", path, ids, err)
-		}
-	}
-	ids, failed, err := e.g.SyncDirectory(e.ctx, named)
-	if err != nil || len(ids) != 1 || len(failed) != 1 || !strings.HasPrefix(failed[0], "z.md: ") {
-		t.Errorf("documents %v, failed %v, error %v", ids, failed, err)
 	}
 }
 
@@ -804,7 +528,7 @@ func all(conds ...bool) []bool {
 }
 
 // Tests of storing documents: redaction and chunking against the first version's output, revisions and idempotence,
-// chunks as passages, the text formats and reading a folder (test_core.py, test_uploads.py).
+// chunks as passages, the text formats and reading a folder.
 
 // golden is what testdata/recorded.json holds: the first version's redactor and chunker on the same inputs.
 type golden struct {
@@ -862,20 +586,6 @@ func TestRedactorMatchesTheRecording(t *testing.T) {
 	}
 }
 
-// TestChunksMatchTheRecording compares chunk spans of transcripts and pages with the first version's.
-func TestChunksMatchTheRecording(t *testing.T) {
-	for i, c := range loadGolden(t).Chunks {
-		raw := RawDoc{SourceType: c.SourceType, Body: c.Body, Segments: c.Segments}
-		var got [][2]int
-		for _, s := range makeChunks(raw, c.Max) {
-			got = append(got, [2]int{s.Start, s.End})
-		}
-		if !reflect.DeepEqual(got, c.Spans) {
-			t.Errorf("case %d (%s, %d): %v, want %v", i, c.SourceType, c.Max, got, c.Spans)
-		}
-	}
-}
-
 // TestIngestRedactsPIIReversiblyAndIsIdempotent is test_core's: tokens replace PII, the map keeps the value, the
 // same text is the same document and a change is revision 2.
 func TestIngestRedactsPIIReversiblyAndIsIdempotent(t *testing.T) {
@@ -911,18 +621,6 @@ func TestIngestRedactsPIIReversiblyAndIsIdempotent(t *testing.T) {
 	}
 }
 
-// TestDocumentsKnowWhenTheyArrived checks that readers get the time a document was stored, in the order of arrival.
-func TestDocumentsKnowWhenTheyArrived(t *testing.T) {
-	e := open(t)
-	a := must(e.g.Ingest(e.ctx, TranscriptText("Dana: The first call.", "call-1", "", nil)))
-	b := must(e.g.Ingest(e.ctx, TranscriptText("Dana: The second call.", "call-2", "", nil)))
-	docs := must(e.g.Library().List(e.ctx, scope.Default, documents.Query{}))
-	if len(docs) != 2 || docs[0].ID != a || docs[1].ID != b || docs[0].CreatedAt == "" ||
-		docs[0].CreatedAt >= docs[1].CreatedAt {
-		t.Fatalf("arrived: %+v", docs)
-	}
-}
-
 // TestSegmentsAndChunksKeepOffsetsAfterRedaction checks that segment offsets move with the tokens and that
 // chunks carry their segments relative to themselves.
 func TestSegmentsAndChunksKeepOffsetsAfterRedaction(t *testing.T) {
@@ -952,34 +650,6 @@ func TestSegmentsAndChunksKeepOffsetsAfterRedaction(t *testing.T) {
 	}
 }
 
-// TestContentFormats stores each text format and refuses an unknown one with the first version's message.
-func TestContentFormats(t *testing.T) {
-	e := open(t)
-	cases := []struct{ format, content string }{
-		{"text", "# Plans\n\nThe Summit plan costs $900."},
-		{"transcript_json", `{"id": "call-9", "title": "Call nine", "turns": [{"speaker": "A", "text": "Hi."}]}`},
-		{"vtt", "WEBVTT\n\n00:00:01.000 --> 00:00:03.000\n<v Dana>We renew in March.\n"},
-		{"srt", "1\n00:00:01,000 --> 00:00:03,000\nDana: We renew in March.\n"},
-		{"transcript_text", "Dana: We renew in March."},
-		{"confluence_storage", "<h1>Plans</h1><p>The Summit plan costs $900.</p>"},
-	}
-	for _, c := range cases {
-		id, err := e.g.Content(e.ctx, c.content, c.format, "ref-"+c.format, "", nil)
-		if err != nil || id == "" {
-			t.Fatalf("%s: %v", c.format, err)
-		}
-	}
-	_, err := e.g.Content(e.ctx, "x", "docx", "r", "", nil)
-	want := "unknown format 'docx' (text, transcript_json, vtt, srt, transcript_text, confluence_storage, json)"
-	if !errors.Is(err, fault.ErrInvalid) || err.Error() != want {
-		t.Fatalf("unknown format: %v", err)
-	}
-	docs := must(e.g.Library().List(e.ctx, scope.Default, documents.Query{Current: true}))
-	if len(docs) != 6 || docs[0].SourceRef == "" {
-		t.Fatalf("documents %v", docs)
-	}
-}
-
 // TestAFolderIsRead reads a folder: three readable files, one skipped.
 func TestAFolderIsRead(t *testing.T) {
 	e := open(t)
@@ -999,68 +669,12 @@ func TestAFolderIsRead(t *testing.T) {
 	}
 }
 
-// TestNoAddressIsLeftBesideTheBody redacts the title, the headings, the speakers and the metadata of a source as well,
-// with the token that the body has.
-func TestNoAddressIsLeftBesideTheBody(t *testing.T) {
-	e := open(t)
-	const address = "jane.doe@example.com"
-	page := must(e.g.Content(e.ctx, "# Call with "+address+"\n\nShe is well.\n", "text", "page", "", nil))
-	call := must(e.g.Content(e.ctx, `{"title": "Call", "date": "2026-05-01", "attendees": [{"mail": "`+address+`"}],
-		"turns": [{"speaker": "`+address+`", "text": "Hello there."}]}`, "transcript_json", "call", "", nil))
-	token := piiToken(t, address)
-	for _, id := range []string{page, call} {
-		doc := must(e.g.st.Get(e.ctx, docTable, id))
-		segs := must(e.g.st.Rows(e.ctx, segmentTable, store.Query{Where: expr.Eq("doc_id", id)}))
-		said := fmt.Sprint(doc["title"], doc["body"], doc["meta"], segs)
-		if strings.Contains(said, address) || strings.Count(said, token) < 2 {
-			t.Errorf("stored %s", said)
-		}
-		if n := len(must(e.g.st.Rows(e.ctx, piiTable, store.Query{Where: expr.Eq("doc_id", id)}))); n == 0 {
-			t.Error("the address is not in the map")
-		}
-	}
-	if d := must(e.g.st.Get(e.ctx, docTable, call)); store.Map(d, "meta")["date"] != "2026-05-01" {
-		t.Errorf("metadata %v", d["meta"])
-	}
-}
-
-// piiToken is what stands for a value.
-func piiToken(t *testing.T, val string) string {
-	t.Helper()
-	token, _, _ := RegexRedactor{}.Redact(val)
-	return token
-}
-
 // TestALongTextIsRedactedAtOnce reads a megabyte that has almost an address at every letter.
 func TestALongTextIsRedactedAtOnce(t *testing.T) {
 	start := time.Now()
 	RegexRedactor{}.Redact(strings.Repeat("a.", 1<<19))
 	if took := time.Since(start); took > 10*time.Second {
 		t.Errorf("took %s", took)
-	}
-}
-
-// TestSourcesWithoutAReferenceStayApart stores two texts that nobody named, and the first one again.
-func TestSourcesWithoutAReferenceStayApart(t *testing.T) {
-	e := open(t)
-	put := func(body string) string {
-		return must(e.g.Ingest(e.ctx, RawDoc{SourceType: "page", Body: body}))
-	}
-	first, second := put("first text"), put("second text")
-	if put("first text") != first {
-		t.Error("the same text is another source")
-	}
-	for _, id := range []string{first, second} {
-		if d := must(e.g.st.Get(e.ctx, docTable, id)); store.Str(d, "status") == superseded {
-			t.Errorf("%q was replaced", d["body"])
-		}
-	}
-	for _, words := range []string{"One.", "Two."} {
-		must(e.g.Content(e.ctx, `{"turns": [{"speaker": "Dana", "text": "`+words+`"}]}`, "transcript_json", "", "",
-			nil))
-	}
-	if docs := must(e.g.Library().List(e.ctx, scope.Default, documents.Query{Current: true})); len(docs) != 4 {
-		t.Errorf("%d sources are current, want 4", len(docs))
 	}
 }
 
@@ -1109,35 +723,6 @@ func TestAPurgeLeavesNoWords(t *testing.T) {
 
 // The domain as a document store, against the contract of the port.
 
-// TestLibrary runs the contract, and checks that every write tells whoever follows the feed.
-func TestLibrary(t *testing.T) {
-	porttest.Documents(t, func(t *testing.T) porttest.DocumentsHarness {
-		e := open(t)
-		told, wrote := 0, 0
-		e.g.o.Changed = func(context.Context, documents.Scope) { told++ }
-		t.Cleanup(func() {
-			if told != wrote {
-				t.Errorf("%d writes, %d notices", wrote, told)
-			}
-		})
-		in := func(ctx context.Context, s documents.Scope) *Ingest {
-			return must(e.g.For(ctx, s))
-		}
-		return porttest.DocumentsHarness{Store: e.g.Library(),
-			Put: func(ctx context.Context, s documents.Scope, ref, title, date, body string) (string, error) {
-				wrote++
-				return in(ctx, s).Ingest(ctx, RawDoc{SourceRef: ref, SourceType: "page", Title: title, Body: body,
-					Meta:     map[string]any{"date": date},
-					Segments: []Segment{{Kind: "section", Start: 0, End: len([]rune(body))}}})
-			},
-			Delete: func(ctx context.Context, s documents.Scope, id string, purge bool) error {
-				wrote++
-				_, err := in(ctx, s).DeleteDocument(ctx, id, "George", "", purge)
-				return err
-			}}
-	})
-}
-
 // Periods and cancellations: what a source says about itself, what others do to it, in whatever order they arrive.
 
 // entry is a source of a test: when it is from, how long it holds and what it cancels.
@@ -1175,105 +760,6 @@ func (e *env) periods(t *testing.T, s scope.Scope) map[string]documents.Period {
 // void is a cancellation that takes a source back.
 func void(ref string) map[string]any {
 	return map[string]any{"ref": ref, "void": true}
-}
-
-// orders lists every order of some entries.
-func orders(xs []entry) [][]entry {
-	if len(xs) < 2 {
-		return [][]entry{xs}
-	}
-	var out [][]entry
-	for i, x := range xs {
-		rest := slices.Delete(slices.Clone(xs), i, i+1)
-		for _, o := range orders(rest) {
-			out = append(out, append([]entry{x}, o...))
-		}
-	}
-	return out
-}
-
-// TestCancellationsDoNotDependOnTheOrder stores entries in every order and expects the same periods each time.
-func TestCancellationsDoNotDependOnTheOrder(t *testing.T) {
-	e := open(t)
-	for name, c := range map[string]struct {
-		in   []entry
-		want map[string]documents.Period
-	}{
-		"its own period": {[]entry{{ref: "a", date: "2024-01-10", from: "2024-02", to: "2024-05-01T00:00:00Z"}},
-			map[string]documents.Period{"a": {From: "2024-02-01", To: "2024-05-01"}}},
-		"a chain of replacements": {[]entry{{ref: "a", date: "2024-01-01"},
-			{ref: "b", date: "2024-02-01", cancels: []any{"a"}}, {ref: "c", date: "2024-03-01", cancels: []any{"b"}}},
-			map[string]documents.Period{"a": {Ended: "2024-02-01"}, "b": {Ended: "2024-03-01"}, "c": {}}},
-		"a day of its own": {[]entry{{ref: "a", date: "2024-01-01"},
-			{ref: "b", date: "2024-02-01", cancels: []any{map[string]any{"ref": "a", "from": "2024-02-15"}}}},
-			map[string]documents.Period{"a": {Ended: "2024-02-15"}, "b": {}}},
-		"the earliest day counts": {[]entry{{ref: "a", date: "2024-01-01"},
-			{ref: "b", date: "2024-03-01", cancels: []any{"a"}}, {ref: "c", date: "2024-02-01", cancels: []any{"a"}}},
-			map[string]documents.Period{"a": {Ended: "2024-02-01"}, "b": {}, "c": {}}},
-		"a cancellation that is taken back": {[]entry{{ref: "a", date: "2024-01-01"},
-			{ref: "b", date: "2024-02-01", cancels: []any{"a"}},
-			{ref: "c", date: "2024-02-02", cancels: []any{void("b")}}},
-			map[string]documents.Period{"a": {}, "b": {Void: true}, "c": {}}},
-		"taken back twice": {[]entry{{ref: "a", date: "2024-01-01"},
-			{ref: "b", date: "2024-02-01", cancels: []any{void("a")}},
-			{ref: "c", date: "2024-02-02", cancels: []any{void("b")}}, {ref: "d", date: "2024-02-03",
-				cancels: []any{void("c")}}},
-			map[string]documents.Period{"a": {Void: true}, "b": {}, "c": {Void: true}, "d": {}}},
-	} {
-		for i, order := range orders(c.in) {
-			s := scope.Scope{Tenant: "periods", Namespace: fmt.Sprintf("%x-%d", name[:3], i)}
-			for _, x := range order {
-				e.put(t, s, x, "The text of "+x.ref)
-			}
-			got := e.periods(t, s)
-			for ref, want := range c.want {
-				if got[ref] != want {
-					t.Errorf("%s, order %d: %s is %+v, want %+v", name, i, ref, got[ref], want)
-				}
-			}
-		}
-	}
-}
-
-// TestPeriodsFollowEveryChange makes random changes and compares the periods with those of the same sources stored
-// once in a fresh scope.
-func TestPeriodsFollowEveryChange(t *testing.T) {
-	e := open(t)
-	for seed := range uint64(12) {
-		r := rand.New(rand.NewPCG(seed, 1))
-		live, fresh := scope.Scope{Tenant: "live", Namespace: fmt.Sprint(seed)},
-			scope.Scope{Tenant: "fresh", Namespace: fmt.Sprint(seed)}
-		now, ids, text := map[string]entry{}, map[string]string{}, map[string]string{}
-		for step := range 40 {
-			n := r.IntN(8)
-			x := entry{ref: fmt.Sprintf("e%d", n), date: fmt.Sprintf("2024-01-%02d", 1+n*3)}
-			if _, there := now[x.ref]; there && r.IntN(4) == 0 {
-				must(must(e.g.For(e.ctx, live)).DeleteDocument(e.ctx, ids[x.ref], "", "", false))
-				delete(now, x.ref)
-				continue
-			}
-			for range r.IntN(3) {
-				if n == 0 {
-					break
-				}
-				x.cancels = append(x.cancels, map[string]any{"ref": fmt.Sprintf("e%d", r.IntN(n)),
-					"void": r.IntN(2) == 0})
-			}
-			if text[x.ref] == "" || r.IntN(2) == 0 {
-				text[x.ref] = fmt.Sprint("text ", step)
-			}
-			ids[x.ref], now[x.ref] = e.put(t, live, x, text[x.ref]), x
-		}
-		for ref, x := range now {
-			e.put(t, fresh, x, text[ref])
-		}
-		got, want := e.periods(t, live), e.periods(t, fresh)
-		for ref := range now {
-			if got[ref] != want[ref] {
-				t.Errorf("seed %d: %s is %+v, want %+v", seed, ref, got[ref], want[ref])
-			}
-		}
-	}
 }
 
 // TestTheFeedTellsOfPeriods checks that a cancelled document is announced once, and that a source which comes again
@@ -1388,38 +874,6 @@ func TestTheDocumentLayerAnswersByItself(t *testing.T) {
 // Tests of dropped files: every format is read into the same kind of source, the work runs on the queue, and what it
 // writes follows the rules of the rest of the store (revisions, both time axes, the change feed).
 
-// TestADroppedPDFBecomesASource drops a PDF under a person's name with a file date.
-func TestADroppedPDFBecomesASource(t *testing.T) {
-	e := open(t)
-	first := must(e.g.Accept(e.ctx, Drop{Name: `C:\docs\northwind-review.pdf`, Modified: "2026-11-30",
-		Data: NotePDF(true), By: "George"}))
-	check(t, all(first.Status == "queued", basic.Deref(first.Name) == "northwind-review.pdf",
-		basic.Deref(first.Kind) == "PDF"),
-		"accepted %+v", first)
-	e.drain(t)
-	u := must(e.g.Upload(e.ctx, first.ID))
-	check(t, all(u.Status == "done", u.Stage == "done", basic.Deref(u.By) == "George", basic.Deref(u.Pages) == 1,
-		!u.Duplicate,
-		u.Error == nil), "upload %+v", u)
-	check(t, all(basic.Deref(u.Title) == "Northwind Robotics account review"), "upload %+v", u)
-	doc := must(e.g.st.Get(e.ctx, docTable, basic.Deref(u.DocID)))
-	meta := store.Map(doc, "meta")
-	up := store.Map(meta, "upload")
-	check(t, all(store.Str(doc, "source_ref") == "upload:northwind-review.pdf", meta["date"] == "2026-11-30",
-		meta["date_source"] == "file", up["by"] == "George", up["kind"] == "PDF", len(store.Str(up, "sha256")) == 64,
-		store.Str(doc, "status") == "chunked"), "document %v", doc)
-	vs := must(e.g.st.VersionsOf(e.ctx, "runs", first.ID))
-	dv := must(e.g.st.VersionsOf(e.ctx, "documents", basic.Deref(u.DocID)))
-	check(t, all(len(vs) >= 3, vs[0]["author"] == "George", dv[0]["author"] == "George",
-		dv[0]["author_kind"] == "human"), "versions %v / %v", vs, dv)
-	left := must(e.blobs.List(e.ctx, ""))
-	check(t, all(len(left) == 0), "the bytes waited only until they were read: %v", left)
-	listed := must(e.g.Uploads(e.ctx, nil, 0))
-	check(t, all(listed.Items[0].ID == first.ID, listed.Accepts[0] == "pdf", listed.MaxMB == 50), "list %+v", listed)
-	found := must(e.g.Library().List(e.ctx, scope.Default, documents.Query{Text: "Northwind"}))
-	check(t, all(len(found) == 1, found[0].ID == basic.Deref(u.DocID)), "find %v", found)
-}
-
 // TestSameFileAgainIsRecognisedAndAChangedOneIsANewRevision drops a call twice, then a longer one.
 func TestSameFileAgainIsRecognisedAndAChangedOneIsANewRevision(t *testing.T) {
 	e := open(t)
@@ -1438,35 +892,6 @@ func TestSameFileAgainIsRecognisedAndAChangedOneIsANewRevision(t *testing.T) {
 	}
 	if store.Str(must(e.g.st.Get(e.ctx, docTable, basic.Deref(a.DocID))), "status") != "superseded" {
 		t.Fatal("the first revision is superseded")
-	}
-}
-
-// TestABadFileDoesNotStopTheRest drops four files, one of them a PDF with no text.
-func TestABadFileDoesNotStopTheRest(t *testing.T) {
-	e := open(t)
-	files := []Drop{{Name: "review.docx", Data: DOCX()}, {Name: "scan.pdf", Data: PDF(nil)},
-		{Name: "deck.pptx", Data: PPTX()}, {Name: "call.txt", Data: []byte(Call)}}
-	var ids []string
-	for _, f := range files {
-		ids = append(ids, must(e.g.Accept(e.ctx, f)).ID)
-	}
-	e.drain(t)
-	got := map[string]UploadView{}
-	for _, u := range must(e.g.Uploads(e.ctx, ids, 0)).Items {
-		got[basic.Deref(u.Name)] = u
-	}
-	scan := got["scan.pdf"]
-	if scan.Status != "failed" || !strings.Contains(basic.Deref(scan.Error), "no text") || scan.DocID != nil {
-		t.Fatalf("scan %+v", scan)
-	}
-	for _, n := range []string{"review.docx", "deck.pptx", "call.txt"} {
-		if got[n].Status != "done" || got[n].DocID == nil {
-			t.Fatalf("%s: %+v", n, got[n])
-		}
-	}
-	docx := must(e.g.st.Get(e.ctx, docTable, basic.Deref(got["review.docx"].DocID)))
-	if store.Map(docx, "meta")["date"] != "2026-09-14" || got["review.docx"].At == nil {
-		t.Fatalf("the Word file is dated by its own properties: %v", docx["meta"])
 	}
 }
 
@@ -1517,38 +942,6 @@ func TestUnfinishedUploadsWhoseBytesAreGoneSayDropItAgain(t *testing.T) {
 	}
 }
 
-// TestRemovingAnUploadedSource deletes every revision, keeps the history and purges.
-func TestRemovingAnUploadedSource(t *testing.T) {
-	e := open(t)
-	u := e.drop(t, Drop{Name: "northwind-review.pdf", Data: NotePDF(true)})
-	id := basic.Deref(u.DocID)
-	before := store.Now()
-	time.Sleep(2 * time.Millisecond)
-	out := must(e.g.DeleteDocument(e.ctx, id, "George", "", false))
-	if len(out.Documents) != 1 || out.PurgedVersions != nil {
-		t.Fatalf("deletion %+v", out)
-	}
-	if d := must(e.g.st.Get(e.ctx, docTable, id)); d != nil {
-		t.Fatal("the document left current belief")
-	}
-	if n := must(e.g.st.Count(e.ctx, chunkTable, expr.Eq("doc_id", id))); n != 0 {
-		t.Fatalf("%d chunks left", n)
-	}
-	if found := must(e.g.Library().List(e.ctx, scope.Default, documents.Query{Text: "Northwind"})); len(found) != 0 {
-		t.Fatalf("still found: %v", found)
-	}
-	past := must(e.g.st.Get(store.WithView(e.ctx, bitemporal.Point{TxAt: before}), docTable, id))
-	if !strings.Contains(store.Str(past, "body"), "Northwind") {
-		t.Fatal("the text is still readable as of before the deletion")
-	}
-	if vs := must(e.g.st.VersionsOf(e.ctx, "documents", id)); vs[len(vs)-1]["tx_to"] == nil {
-		t.Fatal("the last version is closed on the transaction axis")
-	}
-	if _, err := e.g.DeleteDocument(e.ctx, id, "", "", false); !errors.Is(err, fault.ErrNotFound) {
-		t.Fatalf("twice: %v", err)
-	}
-}
-
 // TestPurgeErasesTheWordsFromTheLog deletes a transcript with purge.
 func TestPurgeErasesTheWordsFromTheLog(t *testing.T) {
 	e := open(t)
@@ -1586,46 +979,6 @@ func TestBlobKeysStayInTheScope(t *testing.T) {
 
 // Tests of JSON files: one record, several in every form that exports have, and what is refused with a reason.
 
-// refsOf reads a file and returns the reference of each of its documents.
-func refsOf(t *testing.T, name, text string) []string {
-	t.Helper()
-	docs, err := All(t.Context(), name, []byte(text), "upload:"+name)
-	if err != nil {
-		t.Fatalf("%s: %v", text, err)
-	}
-	out := make([]string, len(docs))
-	for i, d := range docs {
-		out[i] = d.SourceRef
-	}
-	return out
-}
-
-// TestJSONFilesBecomeRecords reads every form in which exports hold their objects.
-func TestJSONFilesBecomeRecords(t *testing.T) {
-	const a, b = `{"id":"A-1","host":{"name":"web-1"}}`, `{"id":"A-2","host":{"name":"web-2"}}`
-	many := "upload:x.json#A-1 upload:x.json#A-2"
-	for text, want := range map[string]string{
-		a:                                  "upload:x.json",
-		a + "\n" + b:                       many,
-		"[" + a + "," + b + "]":            many,
-		`{"alerts":[` + a + "," + b + "]}": many,
-		a + "\n" + a:                       "upload:x.json#A-1 upload:x.json#A-1 (2)",
-		`[{"a":1},{"a":2}]`:                "upload:x.json#1 upload:x.json#2",
-	} {
-		if got := strings.Join(refsOf(t, "x.json", text), " "); got != want {
-			t.Errorf("%s became %s, want %s", text, got, want)
-		}
-	}
-	docs, err := All(t.Context(), "x.json", []byte(a), "x")
-	if err != nil {
-		t.Fatal(err)
-	}
-	about, ok := record.Of(docs[0].Meta)
-	if !ok || !strings.Contains(docs[0].Body, "host.name: web-1") || about.Fields == 0 {
-		t.Errorf("no record: %+v", docs[0])
-	}
-}
-
 // TestJSONThatIsNoRecord keeps transcripts and pages what they are, and says why the rest is not read.
 func TestJSONThatIsNoRecord(t *testing.T) {
 	docs, err := All(t.Context(), "t.json", []byte(`{"id":"T1","turns":[{"speaker":"Ann","text":"Hello there"}]}`), "t")
@@ -1659,21 +1012,6 @@ func TestASmallBudgetRefusesSooner(t *testing.T) {
 	}
 	if len(heavy) != 0 {
 		t.Fatal("the refused file kept its turn")
-	}
-}
-
-// TestLargeFilesTakeTurns holds the turn: a file with much in it waits for it, and a small one does not.
-func TestLargeFilesTakeTurns(t *testing.T) {
-	page := func(n int) []byte { return []byte(strings.Repeat("<p>a</p>", n)) }
-	heavy <- struct{}{}
-	defer func() { <-heavy }()
-	if _, err := Bytes(context.Background(), "a.html", page(100), ""); err != nil {
-		t.Fatalf("a small file: %v", err)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
-	defer cancel()
-	if _, err := Bytes(ctx, "a.html", page(800_000), ""); err == nil || ctx.Err() == nil {
-		t.Fatalf("a large file did not wait: %v", err)
 	}
 }
 

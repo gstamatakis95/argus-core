@@ -1,5 +1,4 @@
-// Rules on graph changes: a rule is an Open Workflow file (DSL 1.1.0) that says which change it waits for and what
-// happens then. The service keeps the rules with their versions and their history, runs them, and holds the
+// Rules on graph changes: a rule says which change it waits for and what happens then. The service keeps the rules with their versions and their history, runs them, and holds the
 // connections through which they reach places outside. The graph matches every change against the published rules
 // while it saves the change.
 
@@ -87,7 +86,7 @@ const (
 type RulesServiceClient interface {
 	ListRules(context.Context, *connect.Request[v1.ListRulesRequest]) (*connect.Response[v1.ListRulesResponse], error)
 	GetRule(context.Context, *connect.Request[v1.GetRuleRequest]) (*connect.Response[v1.Rule], error)
-	// Save keeps a text as the draft of a rule, also with mistakes, which come back as problems.
+	// Save keeps a form as the draft of a rule, also with mistakes, which come back as problems.
 	SaveRule(context.Context, *connect.Request[v1.SaveRuleRequest]) (*connect.Response[v1.Rule], error)
 	// Publish makes the draft live, for every change saved from then on.
 	PublishRule(context.Context, *connect.Request[v1.PublishRuleRequest]) (*connect.Response[v1.PublishRuleResponse], error)
@@ -97,9 +96,9 @@ type RulesServiceClient interface {
 	// Restore makes an earlier version the draft.
 	RestoreRule(context.Context, *connect.Request[v1.RestoreRuleRequest]) (*connect.Response[v1.Rule], error)
 	GetHistory(context.Context, *connect.Request[v1.GetHistoryRequest]) (*connect.Response[v1.GetHistoryResponse], error)
-	// Check says what is wrong with a text, or writes a form as a text and checks that. Nothing is kept.
+	// Check says what is wrong with a form. Nothing is kept.
 	CheckRule(context.Context, *connect.Request[v1.CheckRuleRequest]) (*connect.Response[v1.CheckRuleResponse], error)
-	// Try plays a text on changes that happened. Nothing is sent.
+	// Try plays a form on changes that happened. Nothing is sent.
 	TryRule(context.Context, *connect.Request[v1.TryRuleRequest]) (*connect.Response[v1.TryRuleResponse], error)
 	// Why says for the last changes of an entity which live rules they start, and why the others do not.
 	Why(context.Context, *connect.Request[v1.WhyRequest]) (*connect.Response[v1.WhyResponse], error)
@@ -365,7 +364,7 @@ func (c *rulesServiceClient) DeleteConnection(ctx context.Context, req *connect.
 type RulesServiceHandler interface {
 	ListRules(context.Context, *connect.Request[v1.ListRulesRequest]) (*connect.Response[v1.ListRulesResponse], error)
 	GetRule(context.Context, *connect.Request[v1.GetRuleRequest]) (*connect.Response[v1.Rule], error)
-	// Save keeps a text as the draft of a rule, also with mistakes, which come back as problems.
+	// Save keeps a form as the draft of a rule, also with mistakes, which come back as problems.
 	SaveRule(context.Context, *connect.Request[v1.SaveRuleRequest]) (*connect.Response[v1.Rule], error)
 	// Publish makes the draft live, for every change saved from then on.
 	PublishRule(context.Context, *connect.Request[v1.PublishRuleRequest]) (*connect.Response[v1.PublishRuleResponse], error)
@@ -375,9 +374,9 @@ type RulesServiceHandler interface {
 	// Restore makes an earlier version the draft.
 	RestoreRule(context.Context, *connect.Request[v1.RestoreRuleRequest]) (*connect.Response[v1.Rule], error)
 	GetHistory(context.Context, *connect.Request[v1.GetHistoryRequest]) (*connect.Response[v1.GetHistoryResponse], error)
-	// Check says what is wrong with a text, or writes a form as a text and checks that. Nothing is kept.
+	// Check says what is wrong with a form. Nothing is kept.
 	CheckRule(context.Context, *connect.Request[v1.CheckRuleRequest]) (*connect.Response[v1.CheckRuleResponse], error)
-	// Try plays a text on changes that happened. Nothing is sent.
+	// Try plays a form on changes that happened. Nothing is sent.
 	TryRule(context.Context, *connect.Request[v1.TryRuleRequest]) (*connect.Response[v1.TryRuleResponse], error)
 	// Why says for the last changes of an entity which live rules they start, and why the others do not.
 	Why(context.Context, *connect.Request[v1.WhyRequest]) (*connect.Response[v1.WhyResponse], error)

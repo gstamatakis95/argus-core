@@ -1,4 +1,4 @@
-// Tests of the ontology over the calls: how it is found, merging, edits and what they break, standards, and what agents
+// Tests of the ontology over the calls: how it is found, merging, edits and what they break, and what agents
 // suggest or change.
 
 package rest
@@ -31,64 +31,6 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/ontology/registry"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 )
-
-// discoveryOf is the discovery part of the overview.
-func (l client) discoveryOf() map[string]any {
-	l.t.Helper()
-	return l.obj("WorkbenchService/GetOverview", nil)["discovery"].(map[string]any)
-}
-
-// picked is the body that picks a discovery method.
-func picked(name string) map[string]any {
-	return map[string]any{"merge": true, "settings": map[string]any{"algorithms": map[string]any{
-		"discovery": map[string]any{"name": name}}}}
-}
-
-// TestPickingADiscoveryMethod picks Profile, runs it, and goes back.
-func TestPickingADiscoveryMethod(t *testing.T) {
-	l := loaded(t)
-	was := l.discoveryOf()
-	ways := was["methods"].([]any)
-	first, second := ways[0].(map[string]any), ways[1].(map[string]any)
-	l.want(was["chosen"] == "evidence" && first["title"] == "Standard" && first["experimental"] == false,
-		"at the start: %v", was)
-	l.want(second["name"] == "profile" && second["title"] == "Profile" && second["experimental"] == true,
-		"the second method: %v", second)
-	l.want(was["last"].(map[string]any)["method"] == "Standard", "the last run: %v", was["last"])
-
-	l.do(http.StatusOK, settings+"Put", picked("profile"))
-	l.want(l.discoveryOf()["chosen"] == "profile", "the choice was not kept: %v", l.discoveryOf())
-	l.want(l.discoveryOf()["last"].(map[string]any)["method"] == "Standard", "a choice changed an old run")
-	var run map[string]any
-	body := l.do(200, "ExtractionService/StartDiscovery", nil)
-	if err := json.Unmarshal(body, &run); err != nil {
-		t.Fatal(err)
-	}
-	l.want(run["state"] == "done" && run["algorithm"] == "profile", "the run: %v", run)
-	l.want(l.discoveryOf()["last"].(map[string]any)["method"] == "Profile", "the last run: %v", l.discoveryOf())
-
-	for _, v := range l.items("OntologyService/ListVersions", nil) {
-		l.want(v["kind"] != "discovery" || v["method"] != nil, "a version does not say its method: %v", v)
-	}
-	for _, cs := range l.items("OntologyService/ListChanges", nil) {
-		one := l.obj("OntologyService/GetChange", map[string]any{"id": cs["id"].(string)})
-		l.want(cs["method"] == one["method"], "a change set has two methods: %v and %v", cs, one["method"])
-	}
-	l.do(http.StatusBadRequest, settings+"Put", picked("guess"))
-	l.do(http.StatusOK, settings+"Put", picked("evidence"))
-	l.want(l.discoveryOf()["chosen"] == "evidence", "going back: %v", l.discoveryOf())
-}
-
-// TestWhoMayPickADiscoveryMethod asks a steward and a curator of the team.
-func TestWhoMayPickADiscoveryMethod(t *testing.T) {
-	l := loaded(t)
-	l.team()
-	const body = `{"merge":true,"settings":{"algorithms":{"discovery":{"name":"profile"}}}}`
-	code, out := l.as("Ann", settings+"Put", body)
-	l.want(code == http.StatusForbidden, "a curator: %d %v", code, out)
-	code, out = l.as("Stu", settings+"Put", body)
-	l.want(code == http.StatusOK, "a steward: %d %v", code, out)
-}
 
 // Tests of the merge screen: the pairs it offers and those kept apart, what the preview counts, and that an undone or a
 // proposed merge moves the entities and facts too.
@@ -540,8 +482,7 @@ func TestOneChangeSetIsDecidedOnce(t *testing.T) {
 	for _, action := range []string{"accept", "reject"} {
 		all.Go(func() {
 			code, _, _ := send(t, l.srv.URL, step{Call: "OntologyService/DecideChange",
-				JSON: map[string]any{"id": cs, "decisions": []any{map[string]any{"op_id": row, "action": action}}}},
-				nil)
+				JSON: map[string]any{"id": cs, "decisions": []any{map[string]any{"op_id": row, "action": action}}}})
 			if code == 200 {
 				done.Add(1)
 			}
@@ -551,12 +492,10 @@ func TestOneChangeSetIsDecidedOnce(t *testing.T) {
 	l.want(done.Load() == 1, "%d decisions succeeded", done.Load())
 }
 
-// Taking properties and kinds of a standard over, over the contract: one change of the ontology, each part matched, and
-// undone as one. Then what holds around every call: rights, names, points in time, Undo and stale changes.
+// What holds around every call: rights, names, points in time, Undo and stale changes.
 
 // Where the calls of some services are.
 const (
-	standards  = "/argus.align.v1.AlignService/"
 	alertCalls = "/argus.alerts.v1.AlertsService/"
 	settings   = "/argus.settings.v1.SettingsService/"
 	finding    = "/argus.search.v1.SearchService/"
@@ -565,47 +504,11 @@ const (
 	spaces     = "/argus.namespaces.v1.NamespacesService/"
 )
 
-// TestTakingOverFromAStandard adds a property and a kind of schema.org's Organization to a class.
-func TestTakingOverFromAStandard(t *testing.T) {
-	l, _ := seats(t)
-	account := map[string]any{"id": "cls_account", "vocab": "schema"}
-	l.obj(standards+"Decide", map[string]any{"id": "cls_account", "vocab": "schema", "action": "accept",
-		"term": "schema:Organization"})
-	body := map[string]any{"id": "cls_account", "vocab": "schema", "reviewer": "dana", "terms": []any{
-		map[string]any{"term": "schema:legalName"}, map[string]any{"term": "schema:NGO"},
-		map[string]any{"term": "schema:taxID", "label": "seats", "range": "string"}}}
-	out := l.obj(standards+"Take", body)
-	l.want(len(out["added"].([]any)) == 2 && len(out["matched"].([]any)) == 0, "added: %v", out)
-	l.want(len(out["failed"].([]any)) == 1, "a second property called seats: %v", out["failed"])
-	var id string
-	for _, x := range out["added"].([]any) {
-		if m := x.(map[string]any); m["term"] == "schema:legalName" {
-			id = m["element"].(string)
-		}
-	}
-	l.want(strings.HasPrefix(id, "prp"), "legal name is %q", id)
-	el := l.obj("OntologyService/GetPage", map[string]any{"id": id})["element"].(map[string]any)
-	l.want(el["label"] == "legal name" && el["domain"] == "cls_account" && el["definition"] != "", "it is %v", el)
-	hist := string(l.do(200, standards+"History", map[string]any{"id": id}))
-	l.want(strings.Contains(hist, `"accepted"`) && strings.Contains(hist, `"dana"`), "history: %s", hist)
-	offers := string(l.do(200, standards+"Offers", account))
-	l.want(strings.Contains(offers, `"label":"legal name"`), "legal name is not known to be there")
-
-	l.do(200, "OntologyService/RevertChange", map[string]any{"id": out["changeset_id"].(string)})
-	offers = string(l.do(200, standards+"Offers", account))
-	l.want(!strings.Contains(offers, `"label":"legal name"`), "legal name is still there after the undo")
-	body["terms"] = []any{map[string]any{"term": "schema:legalName"}, map[string]any{"term": "schema:Ticket"}}
-	l.do(400, standards+"Take", body)
-	offers = string(l.do(200, standards+"Offers", account))
-	l.want(!strings.Contains(offers, `"label":"legal name"`), "a refused call left something behind")
-	l.do(400, standards+"Take", map[string]any{"id": "cls_account"})
-}
-
-// decides sends a decision about the class of accounts with more headers, and returns the answer.
+// decides sends a verdict on the class of accounts with more headers, and returns the answer.
 func (l client) decides(who, action string, head map[string]string) (int, http.Header) {
 	l.t.Helper()
-	req, err := http.NewRequestWithContext(l.t.Context(), "POST", l.srv.URL+standards+"Decide", strings.NewReader(
-		`{"id":"cls_account","vocab":"schema","term":"schema:Organization","action":"`+action+`","reviewer":"Bob"}`))
+	req, err := http.NewRequestWithContext(l.t.Context(), "POST", l.srv.URL+procedure("ReviewService/Tag"),
+		strings.NewReader(`{"kind":"class","id":"cls_account","review":"`+action+`","reviewer":"Bob"}`))
 	if err != nil {
 		l.t.Fatal(err)
 	}
@@ -622,27 +525,27 @@ func (l client) decides(who, action string, head map[string]string) (int, http.H
 	return res.StatusCode, res.Header
 }
 
-// TestWhatHoldsAroundACall decides on a match as people with and without the right to, over a change that somebody
+// TestWhatHoldsAroundACall judges a class as people with and without the right to, over a change that somebody
 // else made, and at a point in time.
 func TestWhatHoldsAroundACall(t *testing.T) {
 	l, _ := seats(t)
 	l.team()
-	code, _ := l.decides("Vera", "accept", nil)
+	code, _ := l.decides("Vera", "ACCEPTED", nil)
 	l.want(code == http.StatusForbidden, "a viewer decides: %d", code)
 	before := tick()
-	code, h := l.decides("Stu", "accept", map[string]string{undoHeader: "1"})
+	code, h := l.decides("Stu", "ACCEPTED", map[string]string{undoHeader: "1"})
 	l.want(code == http.StatusOK && h.Get(undoHeader) != "", "a steward decides: %d %v", code, h)
-	hist := string(l.do(200, standards+"History", map[string]any{"id": "cls_account"}))
-	l.want(strings.Contains(hist, `"Stu"`) && !strings.Contains(hist, "Bob"), "it was Stu: %s", hist)
+	page := string(l.do(200, "OntologyService/GetPage", map[string]any{"id": "cls_account"}))
+	l.want(strings.Contains(page, `"Stu"`) && !strings.Contains(page, "Bob"), "it was Stu: %s", page)
 
-	code, _ = l.as("Stu", "ReviewService/Tag", `{"kind":"class","id":"cls_account","review":"ACCEPTED"}`)
+	code, _ = l.as("Stu", "ReviewService/Tag", `{"kind":"class","id":"cls_account","review":"REVIEWED"}`)
 	l.want(code == http.StatusOK, "tag: %d", code)
-	code, conflict := l.decides("Ada", "no_match", map[string]string{seenHeader: before})
+	code, conflict := l.decides("Ada", "REVIEWED", map[string]string{seenHeader: before})
 	said, err := url.PathUnescape(conflict.Get(conflictHeader))
 	l.want(code == http.StatusConflict && err == nil && strings.Contains(said, "Stu"), "stale: %d %q", code, said)
-	code, _ = l.decides("Ada", "no_match", map[string]string{"x-tx-at": before})
+	code, _ = l.decides("Ada", "REVIEWED", map[string]string{"x-tx-at": before})
 	l.want(code == http.StatusBadRequest, "the past is changed: %d", code)
-	code, _ = l.decides("Ada", "no_match", map[string]string{seenHeader: before, forceHeader: "1"})
+	code, _ = l.decides("Ada", "REVIEWED", map[string]string{seenHeader: before, forceHeader: "1"})
 	l.want(code == http.StatusOK, "forced: %d", code)
 
 	code, _ = l.as("Stu", "ReviewService/UndoAgentChange", `{"id":"`+h.Get(undoHeader)+`"}`)

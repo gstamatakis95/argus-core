@@ -233,10 +233,15 @@ person(async ({ page, open, here, button, link, field, dialog, press, says, lead
   await leads("the latest version", link("Go to the latest version"), /ontology\/cls_[^?]*$/)
   await field("Version").selectOption("")
   await check("the latest version is back", () => button("Add class").isVisible())
-  for (const [what, ext] of [["LinkML", /\.ya?ml$/], ["JSON Schema", /\.json$/], ["JSON", /\.json$/], ["SHACL", /\.ttl$/]]) {
+  for (const [what, ext] of [["LinkML", /\.ya?ml$/], ["JSON Schema", /\.json$/], ["JSON", /\.json$/], ["SHACL shapes", /\.ttl$/]]) {
     await press("Export")
-    const file = await saved(page.locator(".menu button", { hasText: what }).last())
+    const file = await saved(page.locator(".menu").getByRole("button", { name: what, exact: true }))
     await check(`${what} is saved as a file and has the new class`, ext.test(file.name) && /partner/i.test(file.text), file.name)
+  }
+  for (const [what, name] of [["Turtle", "instances.ttl"], ["JSON-LD", "instances.jsonld"]]) {
+    await press("Export")
+    const file = await saved(page.locator(".menu").getByRole("button", { name: `Entities and facts (${what})` }))
+    await check(`entities and facts are saved as ${what}`, file.name === name && /Ironclad Retail/.test(file.text), file.name)
   }
 
   // ---- the glossary ----

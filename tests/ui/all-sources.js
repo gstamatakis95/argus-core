@@ -115,11 +115,6 @@ async function overview({ page, open, press, says, unfold, links, check, rpc }) 
   await says("Discovery")
   await press("Check consistency")
   await says(/consistent|problem/)
-  await unfold(page.locator("summary", { hasText: "How the agents work" }))
-  const name = await page.locator('[name="method"]:not(:checked)').first().getAttribute("value")
-  await page.locator(`[name="method"][value="${name}"]`).click()
-  await says("The next run uses")
-  await check("the way to find classes is kept", async () => (await rpc("WorkbenchService/GetOverview")).discovery.chosen === name)
 
   // what only shows when it is there: suggestions of agents, and a change of the schema that waits
   await page.route("**/*.WorkbenchService/GetOverview", async route => {

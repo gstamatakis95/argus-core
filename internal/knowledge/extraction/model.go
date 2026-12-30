@@ -302,7 +302,7 @@ func workers(b Backend) int {
 	return t.Workers()
 }
 
-// The model backend (backends/claude.py): the same narrow steps as the heuristic backend, answered by a model
+// The model backend: the same narrow steps as the heuristic backend, answered by a model
 // through the LLM port. Every call resolves its model, effort and token limit for its step (extract, verify,
 // cluster, define, same_concept, choose_parent, curate, canon_types, canon_preds, taxonomy, questions, repair) from
 // the request's Models, and a step the settings turn off falls back to the rule-based answer. Spend caps, provider
@@ -326,7 +326,6 @@ type modelConfig struct {
 	Examples    int  // how many solved examples a prompt shows
 	Relations   int  // how many properties a prompt describes in full, all when 0
 	Questions   bool // whether the questions that a text answers are read before its facts
-	TreeBlock   int  // how many classes are arranged at once, all when 0
 	Meaning     Meaning
 	BudgetUSD   float64
 	RunID       string
@@ -1340,20 +1339,11 @@ func (b *Model) CanonPredicates(ctx context.Context, preds []PredWording, sample
 	return out, nil
 }
 
-// ProposeParents is the taxonomy step on a bare list of type names: each type's direct parents among the others. A list
-// that is longer than a block is arranged block by block.
+// ProposeParents is the taxonomy step on a bare list of type names: each type's direct parents among the others.
 func (b *Model) ProposeParents(ctx context.Context, types []string, sample int) (map[string][]string, error) {
 	if !settings.LLMOn(ctx, "taxonomy") {
 		return map[string][]string{}, nil
 	}
-	if b.cfg.TreeBlock > 0 && len(types) > b.cfg.TreeBlock {
-		return b.inBlocks(ctx, types, sample)
-	}
-	return b.arrange(ctx, types, sample)
-}
-
-// arrange has the model arrange a list of types that it sees at once.
-func (b *Model) arrange(ctx context.Context, types []string, sample int) (map[string][]string, error) {
 	lines := make([]string, len(types))
 	for i, t := range types {
 		lines[i] = fmt.Sprintf("T%d | %s", i, t)
@@ -1494,8 +1484,6 @@ func stepPrompt(ctx context.Context, step string) guidance.Prompt {
 		p.System, p.Message = prompts.Text("extraction/choose_parent"), prompts.Form("extraction/choose_parent_message")
 	case "taxonomy":
 		p.System, p.Message = prompts.Text("extraction/taxonomy"), prompts.Form("extraction/taxonomy_message")
-	case "graft":
-		p.System, p.Message = prompts.Text("extraction/graft"), prompts.Form("extraction/graft_message")
 	case "questions":
 		p.System, p.Message = prompts.Text("extraction/questions"), prompts.Form("extraction/questions_message")
 		part = guidance.Facts

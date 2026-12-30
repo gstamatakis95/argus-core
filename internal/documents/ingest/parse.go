@@ -4585,13 +4585,8 @@ func jsonValues(data string) int {
 	return n
 }
 
-// VTTSRT reads WebVTT and SRT, which share the cue shape. Speakers come from <v Name> tags or a "Name:" prefix,
-// and a cue with no new speaker continues the turn before it.
-func VTTSRT(text, ref, title string, meta map[string]any) RawDoc {
-	return vttsrt(nil, text, ref, title, meta)
-}
-
-// vttsrt is VTTSRT inside the budgets of a file.
+// vttsrt reads WebVTT and SRT, which share the cue shape, inside the budgets of a file. Speakers come from <v Name>
+// tags or a "Name:" prefix.
 func vttsrt(l *limits, text, ref, title string, meta map[string]any) RawDoc {
 	l.made(itemPart * strings.Count(text, "\n"))
 	t := &turnList{l: l}

@@ -29,7 +29,6 @@ What changes from one version to the next. The newest is on top. Read the part U
 | `/ui/samples`, `/ui/namespaces` | `argus.namespaces.v1.NamespacesService` |
 | `/ui/settings`, `/ui/guidance` | `argus.settings.v1.SettingsService` |
 | `/ui/automations` | `argus.rules.v1.RulesService` |
-| `/ui/align` | `argus.align.v1.AlignService` |
 | `/search` | `argus.search.v1.SearchService` |
 | `/ask` | `argus.ask.v1.AskService` |
 
@@ -41,7 +40,6 @@ What changes from one version to the next. The newest is on top. Read the part U
 - **A field that a call does not know is refused** in JSON (400). The error names the field and the ones there are. v0.3.0 ignored it, so a question with `txAt` in place of `knownAt` got the answer of today. gRPC and binary Protobuf still ignore fields that they do not know.
 - **Calls answer JSON with the names of `proto/`**, such as `created_at` where it was `createdAt`, and also write a field that is zero, false or empty. What you send may use either name.
 - **Every call takes part in the same things.** The headers `x-valid-at` and `x-tx-at` ask a call that reads for a point in time, and a change can be undone with one click.
-
 - **A fact says how its source puts it.** `assertion_status` is `asserted`, `negated`, `hypothetical` or `requested`, and takes the place of `negated` in `WriteFacts`, `Watch`, `AddFacts` and the agent tools `add_facts` and `suggest_fact`. `Preview`, `FindPaths`, the history and the answers to agents have it too. Before, "might grow to 26 seats" looked the same as a plain fact there.
 - **Text without a format gives facts.** `PutDocument` without a `format` and without blocks reads the content as text, or as a conversation when it is one. `Preview` reads a text as it would be read when stored, and takes a `format`. Before, both found no facts without a model and did not say why.
 
@@ -50,8 +48,19 @@ What changes from one version to the next. The newest is on top. Read the part U
 - **A left out middle name is suggested as a duplicate.** "Christina Koch" and "Christina Hammock Koch" are shown to a person when they have something in common, and are never merged without one.
 - **Accepting facts no longer lowers others.** A fact from a spreadsheet, a record or an agent went from 1.00 to about 0.8 with the first verdicts on other facts. It now stays where its reader put it, until verdicts on facts like it say otherwise.
 
+### Removed
+
+- **The alignment to schema.org and FIBO**, with its screen Standards, its exports and the vocabularies that came along. The exports of the ontology as OWL and SHACL stay.
+- **The workflow language of automations.** A rule is a form now: what starts it, conditions, waits and actions, with values such as `{subject.name}` in its texts. The editor for the file and the expressions in jq are gone. The guide has [conditions, waits and values](docs/pages/automations.html#conditions-waits-and-values).
+- **The second way to find an ontology**, `discovery: profile`, and the choice on the Overview. The parameter `tree_block` of the reader is gone too, which arranged classes in blocks and scored worse.
+- The folder `contracts`.
+- In Go: `access.AddActions`, `blob.Open` and `blob.Register`, `documents.Check`, and `Server.DocumentsChanged`. Nothing used them.
+
 ### Upgrading
 
+- **Automations are carried over** when they say what the form can say: kinds of change, one class and property, simple conditions, waits, and calls with values in their texts. Any other is paused with a note, and the workbench shows its old text so that you can write it again. Look at the list of automations after the upgrade. The actions have shorter names, `log` in place of `log:1.0.0@default`.
+- **Alignments are not carried over.** Export them as SSSOM from v0.3.0 first when you need them. Argus leaves the schema `align` in the database, but does not read it, and does not empty it when a namespace is deleted. `DROP SCHEMA align CASCADE` removes it.
+- **Take `vocabularies`, `settings.align`, `discovery: {name: profile}` and `tree_block` out of `argus.yaml`.** The start names what it does not know. In the settings of namespaces they go by themselves.
 - **Upgrade Argus before the programs that call it.** A program made for a newer version may send a JSON field that an older Argus refuses.
 - **Move your programs to calls** before you upgrade what they talk to. The table above says which service each route went to, and v0.3.0 answers many of the calls already.
 - **From v0.3.0 there is no way back without a backup.** Make one, and stop v0.3.0 before you start this version. The first start moves the database over by itself: documents, facts, reviews, settings, people and the whole history. The guide has [every step](docs/pages/upgrades.html).
@@ -119,7 +128,7 @@ What changes from one version to the next. The newest is on top. Read the part U
 
 - **Fixed lists.** A person can say that a class is complete, such as the services or the customers. Agents then link to what is on the list and never add to it. A name that is not on it waits in Review with its facts, beside the closest names on the list, so a real one that is spelled differently is not lost. It is a switch on the class, and the op `set_fixed`. The guide has [the details](docs/pages/ontology.html#fixed-lists).
 - **An entity that was rejected can be brought back.** Accepting it also lets agents name it again. Before, its name stayed forbidden.
-- **Four ways to help a model read**, all off by default: sentences like the text whose facts people confirmed, the properties closest to a text when there are many, questions and answers before the facts, and a second look at facts that do not fit the ontology. Long lists of classes can be arranged in blocks. Solved examples raised F1 on Text2KGBench from 0.46 to 0.56. Questions, close properties and blocks brought no gain. See [Help a model read](docs/pages/algorithms.html#help-a-model-read).
+- **Four ways to help a model read**, all off by default: sentences like the text whose facts people confirmed, the properties closest to a text when there are many, questions and answers before the facts, and a second look at facts that do not fit the ontology. Solved examples raised F1 on Text2KGBench from 0.46 to 0.56. Questions and close properties brought no gain. See [Help a model read](docs/pages/algorithms.html#help-a-model-read).
 - The vectors for similar examples and properties count toward the budget of the run, and its statistics say when words stood in for them (`ranked_by_words`).
 - **Quotes are checked more strictly.** One that runs from one sentence, paragraph or row into the next without saying so is not found, nor one whose number has another sign.
 - A name counts as named by a document only when more than a common word of it is there.

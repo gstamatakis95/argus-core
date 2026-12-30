@@ -648,13 +648,6 @@ i.k.said { width: 2px; height: .75rem; background: var(--ink); } i.k.main.dot { 
 .sg-decide { margin-top: .75rem; }
 @media (max-width: 600px) { .sg-line { grid-template-columns: minmax(0, 1fr); gap: 0; } }
 
-/* overview: how the agents find classes and properties */
-.methods { border: 1px solid var(--line); border-radius: var(--r); background: var(--sheet); padding: .5rem .875rem .75rem; margin: 2px 0; display: grid; gap: .5rem; min-width: 0; }
-.methods legend { font-weight: 600; padding: 0 .375rem; margin-left: -.375rem; }
-.methods label { display: grid; grid-template-columns: auto 1fr; gap: .625rem; align-items: start; cursor: pointer; }
-.methods input { margin: .25rem 0 0; accent-color: var(--blue); } .methods label .help { display: block; }
-.methods:disabled label { cursor: default; }
-
 /* Guidance: the parts of the work that people guide in their own words. */
 .guide { border-top: 1px solid var(--line-2) }
 .guide-lede { padding: .75rem 1.25rem }

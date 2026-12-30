@@ -32,7 +32,6 @@ const SUITES = {
   "taxonomies/02-subject": { from: "all-taxonomies/02-subject" },
   "taxonomies/03-preview": { from: "all-taxonomies/03-preview" },
   "workbench/connect-agent": { from: "connect/01-choose" },
-  "workbench/discovery-method": { from: "methods/03-picker" },
   "workbench/graph-folded": { from: "graph/graph-folded-panel" },
   "workbench/merge": { from: "merge/02-compare" },
 }
@@ -129,14 +128,6 @@ const SCENES = {
     await open("entities/" + await thing(call, "Artemis III"))
     await page.locator(".quote").first().click()
     await calm()
-  },
-  "workbench/take-over": async ({ page, open }) => {
-    await page.setViewportSize({ width: 1440, height: 2400 })
-    await open("standards")
-    await page.locator(".al-row", { hasText: "organization" }).locator(".cell").first().click()
-    await page.locator(".al-offer-tools input").fill("identif")
-    await page.locator(".al-offer > label input").first().check()
-    return framed(page, ".al-offers")
   },
   "workbench/whole-prompt": async ({ page, open, calm }) => {
     await page.setViewportSize({ width: 1300, height: 2600 })

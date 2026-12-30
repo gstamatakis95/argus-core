@@ -20,7 +20,6 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 
 	_ "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/alerts/v1"
-	_ "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/align/v1"
 	_ "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/ask/v1"
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	_ "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/extraction/v1"
@@ -275,47 +274,6 @@ func checkOverrides(ctx context.Context, t *testing.T, client llmgatewayv1connec
 	_, err = client.Providers(bad, connect.NewRequest(&gatewayv1.ProvidersRequest{}))
 	if connect.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Fatalf("bad overrides: %v", err)
-	}
-}
-
-// denyWrites refuses every action named "llm.write" and records what it was asked.
-type denyWrites struct{ seen []string }
-
-// Check refuses llm.write.
-func (d *denyWrites) Check(_ context.Context, _ access.Principal, action string, r access.Resource) (bool,
-	string, error) {
-	d.seen = append(d.seen, action+"@"+r.Tenant+"/"+r.Namespace)
-	return action != "llm.write", "writes are not allowed", nil
-}
-
-// TestAuthorizerSeesActionAndResource checks the interceptor asks the authorizer with the registered action.
-func TestAuthorizerSeesActionAndResource(t *testing.T) {
-	ctx := t.Context()
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	authz := &denyWrites{}
-	srv := NewServer(tenantBound{})
-	srv.Authorize(authz)
-	srv.Mount(func(opts ...connect.HandlerOption) (string, http.Handler) {
-		return llmgatewayv1connect.NewLLMGatewayServiceHandler(fakeLLM{}, opts...)
-	})
-	go func() { _ = srv.ServeListener(ctx, ln) }()
-	access.Register(map[string]string{llmgatewayv1connect.LLMGatewayServiceSpendProcedure: "llm.write"})
-	client := llmgatewayv1connect.NewLLMGatewayServiceClient(HTTPClient(), "http://"+ln.Addr().String(),
-		ClientOptions()...)
-	callCtx := scope.With(ctx, scope.Scope{Tenant: "acme", Namespace: "kb1"})
-	if _, err := client.Providers(callCtx, connect.NewRequest(&gatewayv1.ProvidersRequest{})); err != nil {
-		t.Fatal(err)
-	}
-	_, err = client.Spend(callCtx, connect.NewRequest(&gatewayv1.SpendRequest{}))
-	if connect.CodeOf(err) != connect.CodePermissionDenied {
-		t.Fatalf("refused action: %v", err)
-	}
-	want := llmgatewayv1connect.LLMGatewayServiceProvidersProcedure + "@acme/kb1"
-	if len(authz.seen) != 2 || authz.seen[0] != want {
-		t.Fatalf("authorizer saw %v", authz.seen)
 	}
 }
 

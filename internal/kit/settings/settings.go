@@ -376,7 +376,7 @@ const (
 	LayerRequest    = "request"
 )
 
-// Defaults are the built-in settings: the ones the Python service shipped with.
+// Defaults are the built-in settings.
 func Defaults() *settingsv1.Settings {
 	return &settingsv1.Settings{
 		Llm: &settingsv1.LLM{Off: proto.Bool(false)},
@@ -392,7 +392,6 @@ func Defaults() *settingsv1.Settings {
 			Passages: proto.Int32(10)},
 		Review:  &settingsv1.Review{Mode: proto.String("incremental"), CommitThreshold: proto.Float64(0.75)},
 		Uploads: &settingsv1.Uploads{MaxMb: proto.Int32(50)},
-		Align:   &settingsv1.Align{Embedder: proto.String("none")},
 	}
 }
 

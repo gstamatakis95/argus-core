@@ -427,7 +427,7 @@ message ValidateResponse {
 message ExportRequest {
   argus.common.v1.Scope scope = 1;
   string format = 2;
-  string mappings = 3;
+  reserved 3;
   optional bool review = 4;  // unset means true: the OWL export carries review status
   argus.common.v1.TimePoint at = 5;
   Version version = 6;  // unset means the latest

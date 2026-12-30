@@ -1,4 +1,4 @@
-// Browser test: every control of Automations that its own suite leaves out: the form step by step, the file, the trial, a run
+// Browser test: every control of Automations that its own suite leaves out: the form step by step, the trial, a run
 // that fails and one that asks, the connections, and why a rule started.
 //
 //   ARGUS_DATABASE_URL=memory:// argus demo --team --set sign_in.open=true --set automations.private_hosts=true --addr 127.0.0.1:8767 &
@@ -74,18 +74,18 @@ async function connections({ page, open, press, dialog, says, closes, check, rpc
   await check("it is gone", async () => !await spare.count())
 }
 
-// ---- the form: every field, both ways to write a condition and a wait, and the order of the steps ----
+// ---- the form: every field, conditions, waits, and the order of the steps ----
 async function form({ page, open, here, calm, press, button, field, says, check, rpc }) {
   const steps = page.locator(".au-step"), clean = async () => {
     await calm()
     await page.waitForFunction(() => !/Checking/.test(document.querySelector('.au-edit [role="status"]')?.textContent || ""))
   }
-  const source = async () => {
+  // What the service is asked to check is what the form says. Every change of the form asks once.
+  let asked
+  page.on("request", r => { if (/RulesService\/CheckRule/.test(r.url())) asked = r.postDataJSON().form })
+  const written = async () => {
     await clean()
-    await press("File")
-    const text = await page.locator('[name="source"]').inputValue()
-    await press("Form")
-    return text
+    return asked
   }
   const input = name => page.locator(`[name="${name}"]`).first()
   await open("automations/new")
@@ -95,30 +95,35 @@ async function form({ page, open, here, calm, press, button, field, says, check,
   await input("summary").fill("For the test")
   await field("Of a").selectOption({ label: "ticket" })
   await field("Property").selectOption({ label: "priority" })
-  await field("Only when").selectOption({ index: 1 })
+  const when = page.locator(".au-conditions").first(), said = c => JSON.stringify(c)
+  await press("Add a condition", when)
   await input("value").selectOption("urgent")
-  await check("a word of the ontology is chosen from its list", async () => /urgent/.test(await source()))
+  await check("a word of the ontology is chosen from its list", async () => said((await written()).conditions) === said([{ path: "after.value", is: "is", value: "urgent" }]))
   await field("Of a").selectOption({ label: "account" })
   await field("Property").selectOption({ label: "seat count" })
-  await field("Only when").selectOption({ index: 1 })
+  await input("is").selectOption("over")
   await input("value").fill("50")
-  await check("a comparison is written as an expression", async () => /50/.test(await source()))
-  await field("Only when").selectOption("own")
-  await input("when").fill(".after.value > 100")
-  await check("an expression of one's own is kept", async () => (await source()).includes(".after.value > 100"))
-  await field("Only when").selectOption("")
-  await check("without a condition it starts always", async () => !(await source()).includes(".after.value > 100"))
+  await press("Add another condition", when)
+  await when.locator('[name="path"]').nth(1).selectOption("subject.name")
+  await when.locator('[name="is"]').nth(1).selectOption("not_empty")
+  await check("two conditions hold together", async () => /after.value","is":"over","value":"50".*subject.name","is":"not_empty"/.test(said((await written()).conditions)))
+  await press("Remove the condition", when)
+  await press("Remove the condition", when)
+  await check("without a condition it starts always", async () => !(await written()).conditions.length)
   await field("Property").selectOption("")
 
   const first = steps.first()
-  await press("Add a condition, or keep the answer for later steps", first)
-  await first.locator('[name="if"]').fill(".subject")
+  await press("Add a condition", first)
+  await first.locator('[name="path"]').selectOption("subject.name")
+  await first.locator('[name="is"]').selectOption("is_not")
+  await first.locator('[name="value"]').fill("Nobody")
+  await press("Keep the answer for later steps", first)
   await first.locator('[name="keep"]').fill("said!")
   await check("a step can have a condition, and its answer a name", async () => {
-    const text = await source()
-    return /if: .*subject/.test(text) && /said/.test(text)
+    const [s] = (await written()).steps
+    return s.keep === "said" && s.conditions[0].is === "is_not" && s.conditions[0].value === "Nobody"
   })
-  await first.locator('[name="if"]').fill("")
+  await press("Remove the condition", first)
   await first.locator('[name="keep"]').fill("")
   await press("Add an action")
   await steps.nth(1).locator('[name="text"]').fill("second")
@@ -132,10 +137,8 @@ async function form({ page, open, here, calm, press, button, field, says, check,
   const wait = steps.nth(1)
   await field("How long", wait).fill("3")
   await field("Unit", wait).selectOption("hours")
-  await press("Work it out from the change", wait)
-  await wait.locator('[name="wait"]').fill("PT2H")
-  await press("Use numbers", wait)
-  await check("a wait can be written both ways", async () => await field("How long", wait).inputValue() === "2" && await field("Unit", wait).inputValue() === "hours")
+  await wait.locator('[name="before"]').selectOption("after.from")
+  await check("a wait can end before a date of the change", async () => (({ wait, before }) => wait === "PT3H" && before === "after.from")((await written()).steps[1]))
   await press("Remove", wait)
 
   // an app of the MCP server, with a truth value and a list
@@ -144,24 +147,11 @@ async function form({ page, open, here, calm, press, button, field, says, check,
   await first.locator("label", { hasText: "urgent" }).locator("input[type=checkbox]").check()
   await first.locator('[name="team"]').selectOption("blue")
   await check("the fields of the tool are written", async () => {
-    const text = await source()
-    return /urgent: true/.test(text) && /team: blue/.test(text)
+    const { urgent, team } = (await written()).steps[0].with
+    return urgent === true && team === "blue"
   })
   await first.locator('[name="tool"]').selectOption({ label: "Call a web hook" })
   await first.locator('[name="to"]').selectOption("pager")
-  await clean()
-
-  // the file: a mistake leads to its line, and the tabulator indents
-  await press("File")
-  const area = page.locator('[name="source"]'), good = await area.inputValue()
-  await area.fill(good.replace("webhook:1.0.0@default", "webbook:1.0.0@default"))
-  await button(/^Line \d+/).click()
-  await check("a mistake leads to its line", async () => /webbook|call/.test(await area.evaluate(a => a.value.slice(a.selectionStart, a.selectionEnd))))
-  await area.fill(good)
-  await area.evaluate(a => a.setSelectionRange(0, 0))
-  await area.press("Tab")
-  await check("the tabulator indents", async () => (await area.inputValue()).startsWith("  "))
-  await area.fill(good)
   await clean()
 
   // the trial, on one thing and on all
@@ -183,10 +173,9 @@ async function form({ page, open, here, calm, press, button, field, says, check,
 
 // ---- runs that fail, that ask, that wait, and that are held ----
 async function runs({ page, open, here, calm, press, dialog, says, links, closes, check, rpc }, near) {
-  const source = (name, extra, kind = "argus.fact.corrected") => rpc(AT + "CheckRule", { form: { name, title: `Rule ${name}`, summary: "", kinds: [kind], class: "", property: "", when: "", steps: extra } }).then(r => r.source)
-  const call = { name: "call", tool: "webhook:1.0.0@default", with: { to: "pager", data: "x" } }
+  const call = { name: "call", tool: "webhook", with: { to: "pager", data: "x" } }
   const make = async (name, steps) => {
-    await rpc(AT + "SaveRule", { source: await source(name, steps) })
+    await rpc(AT + "SaveRule", { form: { name, title: `Rule ${name}`, kinds: ["argus.fact.corrected"], steps } })
     await rpc(AT + "PublishRule", { id: name })
   }
   const correct = async () => {
@@ -274,7 +263,7 @@ async function runs({ page, open, here, calm, press, dialog, says, links, closes
   await closes("deleting a rule", () => press("Delete"))
 
   // more than fit on one page
-  await make("many", [{ name: "note", tool: "log:1.0.0@default", with: { text: "x" } }])
+  await make("many", [{ name: "note", tool: "log", with: { text: "x" } }])
   await rpc(AT + "PublishRule", { id: "many", now: true }).catch(() => {})
   const one = (await list("fails", "finished"))[0]
   await page.route("**/*.RulesService/ListRuns", async route => {
@@ -310,7 +299,7 @@ person(async all => {
       await all.open("automations/new")
       await all.page.reload()
       await all.press(/^An empty rule/)
-      await all.page.locator(".au-step select").first().selectOption("webhook:1.0.0@default")
+      await all.page.locator(".au-step select").first().selectOption("webhook")
     })
     await all.open("automations")
     await all.page.reload()

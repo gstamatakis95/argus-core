@@ -3747,7 +3747,6 @@ type ExportRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
 	Format        string                 `protobuf:"bytes,2,opt,name=format,proto3" json:"format,omitempty"`
-	Mappings      string                 `protobuf:"bytes,3,opt,name=mappings,proto3" json:"mappings,omitempty"`
 	Review        *bool                  `protobuf:"varint,4,opt,name=review,proto3,oneof" json:"review,omitempty"` // unset means true: the OWL export carries review status
 	At            *v1.TimePoint          `protobuf:"bytes,5,opt,name=at,proto3" json:"at,omitempty"`
 	Version       *Version               `protobuf:"bytes,6,opt,name=version,proto3" json:"version,omitempty"` // unset means the latest
@@ -3795,13 +3794,6 @@ func (x *ExportRequest) GetScope() *v1.Scope {
 func (x *ExportRequest) GetFormat() string {
 	if x != nil {
 		return x.Format
-	}
-	return ""
-}
-
-func (x *ExportRequest) GetMappings() string {
-	if x != nil {
-		return x.Mappings
 	}
 	return ""
 }
@@ -5244,15 +5236,14 @@ const file_argus_registry_v1_registry_proto_rawDesc = "" +
 	"\aversion\x18\x04 \x01(\v2\x1a.argus.registry.v1.VersionR\aversion\x1a9\n" +
 	"\vCountsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\x05R\x05value:\x028\x01\"\xfb\x01\n" +
+	"\x05value\x18\x02 \x01(\x05R\x05value:\x028\x01\"\xe5\x01\n" +
 	"\rExportRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x16\n" +
-	"\x06format\x18\x02 \x01(\tR\x06format\x12\x1a\n" +
-	"\bmappings\x18\x03 \x01(\tR\bmappings\x12\x1b\n" +
+	"\x06format\x18\x02 \x01(\tR\x06format\x12\x1b\n" +
 	"\x06review\x18\x04 \x01(\bH\x00R\x06review\x88\x01\x01\x12*\n" +
 	"\x02at\x18\x05 \x01(\v2\x1a.argus.common.v1.TimePointR\x02at\x124\n" +
 	"\aversion\x18\x06 \x01(\v2\x1a.argus.registry.v1.VersionR\aversionB\t\n" +
-	"\a_review\"_\n" +
+	"\a_reviewJ\x04\b\x03\x10\x04\"_\n" +
 	"\x0eExportResponse\x12\x1a\n" +
 	"\bfilename\x18\x01 \x01(\tR\bfilename\x12\x1d\n" +
 	"\n" +

@@ -1,0 +1,53 @@
+[
+  {
+    "name": "ownership-change",
+    "title": "Tell the team when a service gets a new owner",
+    "summary": "Waits five minutes in case the change is taken back, then posts a message.",
+    "kinds": ["argus.fact.replaced"],
+    "class": "Service",
+    "property": "ownedBy",
+    "steps": [
+      {"name": "pause", "wait": "PT5M"},
+      {"name": "tell", "tool": "slack-post", "with": {
+        "channel": "#ops", "text": "{subject.name} moved from {before.value} to {after.value}"}}
+    ]
+  },
+  {
+    "name": "look-into-conflicts",
+    "title": "Let an agent look into a conflict",
+    "summary": "A source says something else than the graph. A model looks first, and an agent digs when it is unsure.",
+    "kinds": ["argus.fact.disputed"],
+    "steps": [
+      {"name": "look", "tool": "ask-model", "keep": "look", "with": {
+        "question": "Do these two values really conflict, or do they say the same in other words?", "data": "{change}"}},
+      {"name": "dig", "tool": "investigate", "conditions": [{"path": "look.unsure", "is": "is", "value": true}], "with": {
+        "question": "Which value of {property} is right for {subject.name}?", "data": "{change}"}}
+    ]
+  },
+  {
+    "name": "contract-ends",
+    "title": "Remind the team 30 days before a contract ends",
+    "summary": "Waits until 30 days before the date, and looks at the graph again before it posts.",
+    "kinds": ["argus.fact.added", "argus.fact.replaced"],
+    "class": "Contract",
+    "property": "endDate",
+    "steps": [
+      {"name": "pause", "wait": "P30D", "before": "after.value"},
+      {"name": "tell", "tool": "slack-post", "with": {
+        "channel": "#sales", "text": "{subject.name} ends on {after.value}"}}
+    ]
+  },
+  {
+    "name": "nobody-owns",
+    "title": "Find services nobody owns",
+    "summary": "Looks at a new service a week later and writes a log line when it still has no owner.",
+    "kinds": ["argus.entity.added"],
+    "class": "Service",
+    "steps": [
+      {"name": "pause", "wait": "P7D"},
+      {"name": "facts", "tool": "graph-facts", "keep": "facts", "with": {"entity": "{subject.id}"}},
+      {"name": "note", "tool": "log", "conditions": [{"path": "facts.ownedBy", "is": "empty"}], "with": {
+        "text": "Nobody owns {subject.name}"}}
+    ]
+  }
+]

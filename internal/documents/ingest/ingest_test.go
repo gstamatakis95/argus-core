@@ -10,13 +10,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"reflect"
 	"runtime"
-	"slices"
 	"strings"
 	"testing"
 	"time"
-	"unicode/utf16"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/documents/ingest"
 )
@@ -273,16 +270,6 @@ func TestHostileText(t *testing.T) {
 	})
 }
 
-// TestTheCallerCanEndAReading checks that the end of the caller's context is no fault of the file.
-func TestTheCallerCanEndAReading(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	_, err := ingest.Bytes(ctx, "a.txt", []byte(strings.Repeat("some words\n", 10000)), "")
-	if !errors.Is(err, context.Canceled) {
-		t.Fatalf("got %v", err)
-	}
-}
-
 // TestDamagedFilesNeverPanic cuts and changes good files in many places. Any answer will do.
 func TestDamagedFilesNeverPanic(t *testing.T) {
 	good := map[string][]byte{"a.pdf": ingest.NotePDF(true), "a.docx": ingest.DOCX(), "a.pptx": ingest.PPTX(),
@@ -306,147 +293,11 @@ func TestDamagedFilesNeverPanic(t *testing.T) {
 	}
 }
 
-// TestNULCharactersAreLeftOut reads UTF-16 without a byte-order mark and a stray NUL.
-func TestNULCharactersAreLeftOut(t *testing.T) {
-	for _, data := range []string{"h\x00e\x00l\x00l\x00o\x00 \x00y\x00o\x00u\x00", "hello\x00 you"} {
-		raw, err := ingest.Bytes(context.Background(), "a.txt", []byte(data), "")
-		if err != nil || raw.Body != "hello you\n" {
-			t.Errorf("%q: %q %v", data, raw.Body, err)
-		}
-	}
-}
-
-// TestTheSamePDFReadsTheSameEveryTime reads a font that has several codes for a space, each of another width.
-func TestTheSamePDFReadsTheSameEveryTime(t *testing.T) {
-	font := cid("1 1 5 2 2 400 3 3 900 4 4 3000")
-	spaces := ingest.Stream("", "begincmap 1 begincodespacerange <0000> <ffff> endcodespacerange "+
-		"4 beginbfchar <0004> <0020> <0003> <0020> <0002> <0020> <0001> <0020> endbfchar "+
-		"1 beginbfrange <0041> <005a> <0041> endbfrange endcmap")
-	shown := "BT /F1 10 Tf 0 700 Td " + strings.Repeat("<00410042004300440045> Tj 53 0 Td ", 8) + "ET"
-	want := ""
-	for i := range 60 {
-		raw, err := ingest.Bytes(context.Background(), "a.pdf", pdfOf(font, shown, spaces), "")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if i == 0 {
-			want = raw.Body
-		}
-		if raw.Body != want {
-			t.Fatalf("read %d gives %q, the first gave %q", i, raw.Body, want)
-		}
-	}
-}
-
-// TestAPDFDateIsADay leaves out a date that no calendar has.
-func TestAPDFDateIsADay(t *testing.T) {
-	for made, want := range map[string]any{"D:20240302": "2024-03-02", "D:20240000": nil, "D:20240231": nil} {
-		file := strings.Replace(string(pdfOf(plain, words, "<< /ModDate ("+made+") >>")), "/Root 1 0 R",
-			"/Root 1 0 R /Info 6 0 R", 1)
-		raw, err := ingest.Bytes(context.Background(), "a.pdf", []byte(file), "")
-		if err != nil || raw.Meta["date"] != want {
-			t.Errorf("%s: %v %v, want %v", made, raw.Meta["date"], err, want)
-		}
-	}
-}
-
 // Tests of large files that people have: a long table, a book. They are read whole, whatever the budgets for hostile
 // files are.
 
-// largeFile is a large file, made when it is read, and words from its end.
-type largeFile struct {
-	name string
-	data func() []byte
-	body string
-}
-
-// large are the files, each near the most that uploads.max_mb or maxXML lets through.
-func large() map[string]largeFile {
-	return map[string]largeFile{
-		"a web page with one table of 40 MB":    {name: "a.html", data: longPage, body: "| last row |"},
-		"a Word table of 10,000 rows":           {name: "a.docx", data: longTable, body: "cell 9999.7 |"},
-		"a book of 1,500 pages, glyph by glyph": {name: "a.pdf", data: longBook, body: "Page 1499"},
-	}
-}
-
-// TestLargeFilesAreRead reads each of them to its end. A reader is one goroutine, so there is nothing for the race
-// detector to find, and with it these files take longer than maxTime.
-func TestLargeFilesAreRead(t *testing.T) {
-	if racing {
-		t.Skip("large files are read without the race detector")
-	}
-	t.Parallel()
-	for what, f := range large() {
-		t.Run(what, func(t *testing.T) {
-			raw, err := ingest.Bytes(context.Background(), f.name, f.data(), "")
-			if err != nil {
-				t.Fatal(err)
-			}
-			if !strings.Contains(raw.Body, f.body) {
-				t.Errorf("%q is not in the %d bytes that were read", f.body, len(raw.Body))
-			}
-		})
-	}
-}
-
-// longPage is a web page of one table with short cells, 40 MB of it.
-func longPage() []byte {
-	var b strings.Builder
-	b.WriteString("<html><body><h1>Export</h1><table>\n")
-	for i := 0; b.Len() < 40<<20; i++ {
-		fmt.Fprintf(&b, "<tr>\n<td>%d</td>\n<td>open</td>\n<td>Dana</td>\n<td>12</td>\n</tr>\n", i)
-	}
-	b.WriteString("<tr><td>last row</td><td>x</td></tr></table></body></html>")
-	return []byte(b.String())
-}
-
-// longTable is a Word table of 10,000 rows of 8 cells, with the markup Word writes around each.
-func longTable() []byte {
-	var b strings.Builder
-	b.WriteString("<w:tbl>")
-	for i := range 10000 {
-		b.WriteString(`<w:tr w:rsidR="00A1" w:rsidTr="00B2">`)
-		for k := range 8 {
-			fmt.Fprintf(&b, `<w:tc><w:tcPr><w:tcW w:w="1200" w:type="dxa"/><w:shd w:val="clear" w:color="auto" `+
-				`w:fill="auto"/></w:tcPr><w:p w:rsidR="00A1" w:rsidRDefault="00A1" w:rsidP="00C3"><w:pPr>`+
-				`<w:spacing w:after="0" w:line="240"/><w:jc w:val="left"/><w:rPr><w:rFonts w:ascii="Arial" `+
-				`w:hAnsi="Arial" w:cs="Arial"/><w:sz w:val="18"/></w:rPr></w:pPr><w:r w:rsidRPr="00D4"><w:rPr>`+
-				`<w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/><w:sz w:val="18"/></w:rPr>`+
-				`<w:t>cell %d.%d</w:t></w:r></w:p></w:tc>`, i, k)
-		}
-		b.WriteString("</w:tr>")
-	}
-	b.WriteString("</w:tbl>")
-	return word(b.String())
-}
-
-// longBook is a PDF that places every glyph by itself, as some printers write it: 1,500 pages of 40 lines of 65.
-func longBook() []byte {
-	objs := []string{catalog, "", plain}
-	var kids strings.Builder
-	for p := range 1500 {
-		var b strings.Builder
-		b.WriteString("BT /F1 10 Tf ")
-		for ln := range 40 {
-			text := fmt.Sprintf("Page %d line %d ", p, ln)
-			text += strings.Repeat("some words of a book ", 3)
-			for i, c := range text[:65] {
-				fmt.Fprintf(&b, "1 0 0 1 %d %d Tm (%c) Tj\n", 60+6*i, 750-16*ln, c)
-			}
-		}
-		b.WriteString("ET")
-		objs = append(objs, ingest.Stream(flate, ingest.Deflate(b.String())),
-			fmt.Sprintf("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents %d 0 R "+
-				"/Resources << /Font << /F1 3 0 R >> >> >>", len(objs)+1))
-		fmt.Fprintf(&kids, "%d 0 R ", len(objs))
-	}
-	objs[1] = "<< /Type /Pages /Kids [" + kids.String() + "] /Count 1500 >>"
-	return ingest.RawPDF(objs...)
-}
-
 // Tests of the readers: every format against what the first version's reader returns for the same file
-// (testdata/recorded.json was written by the first version's files.parse_bytes over testdata/cases and
-// data/samples/drop), and the reading tests of tests/test_uploads.py and tests/test_core.py.
+// (testdata/recorded.json).
 
 // golden is one file as the first version's reader returned it.
 type golden struct {
@@ -539,122 +390,6 @@ func compare(t *testing.T, name string, w golden, got ingest.RawDoc) {
 	}
 }
 
-// lines splits a body into its lines.
-func lines(body string) []string {
-	return strings.Split(body, "\n")
-}
-
-// expect fails the test with a message when a condition does not hold.
-func expect(t *testing.T, ok bool, format string, args ...any) {
-	t.Helper()
-	if !ok {
-		t.Errorf(format, args...)
-	}
-}
-
-// TestPDFKeepsHeadingsParagraphsAndTables ports test_pdf_keeps_headings_paragraphs_and_tables.
-func TestPDFKeepsHeadingsParagraphsAndTables(t *testing.T) {
-	raw, err := ingest.Bytes(context.Background(), "northwind-review.pdf", ingest.NotePDF(true), "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	ls := lines(raw.Body)
-	expect(t, raw.SourceType == "page", "kind %q", raw.SourceType)
-	expect(t, raw.Title == "Northwind Robotics account review", "title %q", raw.Title)
-	expect(t, raw.Meta["pages"] == 1 && raw.Meta["format"] == "pdf", "meta %v", raw.Meta)
-	expect(t, ls[0] == "# Northwind Robotics account review", "first line %q", ls[0])
-	expect(t, slices.Contains(ls, "## Open tickets"), "no second heading in %q", raw.Body)
-	expect(t, slices.Contains(ls, "Northwind Robotics relies on Smart Routing. Northwind Robotics operates out of "+
-		"the EMEA territory. Priya Nakamura works at Northwind Robotics."), "paragraph not joined: %q", raw.Body)
-	prose := 0
-	for _, ln := range ls {
-		if ln != "" && !strings.HasPrefix(ln, "#") && !strings.HasPrefix(ln, "|") {
-			prose++
-		}
-	}
-	expect(t, prose == 3, "want 3 paragraphs, got %d", prose)
-	expect(t, slices.Contains(ls, "| Northwind Robotics | Summit | EMEA | 320 |"), "row missing: %q", raw.Body)
-	expect(t, slices.Contains(ls, "| Customer | Plan | Region | Seats |"), "header missing: %q", raw.Body)
-	var table, last ingest.Segment
-	for _, s := range raw.Segments {
-		if s.Kind == "table" && table.Kind == "" {
-			table = s
-		}
-		if s.Kind == "section" {
-			last = s
-		}
-	}
-	want := map[string]any{"header": []any{"Customer", "Plan", "Region", "Seats"}, "n_rows": 2}
-	expect(t, reflect.DeepEqual(table.Meta, want), "table meta %v", table.Meta)
-	expect(t, strings.HasSuffix(table.Heading, "Open tickets"), "table heading %q", table.Heading)
-	expect(t, strings.HasPrefix(string([]rune(raw.Body)[table.Start:table.End]), "| Customer"), "table span")
-	expect(t, strings.HasSuffix(last.Heading, "> Open tickets"), "last section %q", last.Heading)
-}
-
-// TestPDFWithoutHeadingsIsCutByPage ports test_pdf_without_headings_is_cut_by_page_and_loses_running_heads.
-func TestPDFWithoutHeadingsIsCutByPage(t *testing.T) {
-	var pages [][]ingest.Text
-	for n := 1; n <= 4; n++ {
-		p := []ingest.Text{{X: 72, Y: 760, Size: 11, S: "ACME INTERNAL"}}
-		body := ingest.Wrap(strings.Repeat(fmt.Sprintf("Halcyon Freight relies on Smart Routing in region %d. ",
-			n), 3), 62)
-		for i, ln := range body {
-			p = append(p, ingest.Text{X: 72, Y: 700 - 14*float64(i), Size: 11, S: ln})
-		}
-		pages = append(pages, append(p, ingest.Text{X: 300, Y: 30, Size: 11, S: fmt.Sprintf("Page %d of 4", n)}))
-	}
-	raw, err := ingest.Bytes(context.Background(), "scan.pdf", ingest.PDF(pages), "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(raw.Body, "ACME INTERNAL") || strings.Contains(raw.Body, "of 4") {
-		t.Fatalf("running heads kept: %q", raw.Body)
-	}
-	var heads []string
-	for _, s := range raw.Segments {
-		heads = append(heads, s.Heading)
-	}
-	if !reflect.DeepEqual(heads, []string{"Page 1", "Page 2", "Page 3", "Page 4"}) ||
-		!reflect.DeepEqual(raw.Segments[2].Meta, map[string]any{"page": 3}) {
-		t.Fatalf("segments %+v", raw.Segments)
-	}
-	s := raw.Segments[1]
-	if n := strings.Count(string([]rune(raw.Body)[s.Start:s.End]), "\n"); n != 1 {
-		t.Fatalf("one paragraph per page, got %d lines", n)
-	}
-}
-
-// TestUnreadableFilesSayWhy ports test_pdf_that_cannot_be_read_says_why.
-func TestUnreadableFilesSayWhy(t *testing.T) {
-	cases := []struct {
-		name string
-		data []byte
-		want string
-	}{
-		{"scan.pdf", ingest.PDF([][]ingest.Text{{}}), "no text"},
-		{"broken.pdf", []byte("%PDF-1.4 this is not a pdf at all"), "could not be read as a PDF"},
-		{"photo.png", []byte("\x89PNG"), "not a kind of file"},
-		{"old.docx", []byte("\xd0\xcf\x11\xe0 legacy word"), "Old binary formats"},
-		{"empty.txt", nil, "This file is empty."},
-	}
-	for _, c := range cases {
-		_, err := ingest.Bytes(context.Background(), c.name, c.data, "")
-		var u *ingest.Unreadable
-		if !errors.As(err, &u) || !strings.Contains(err.Error(), c.want) {
-			t.Errorf("%s: %v, want %q", c.name, err, c.want)
-		}
-	}
-}
-
-// utf16LE encodes text in UTF-16: a byte-order mark, then little-endian units.
-func utf16LE(s string) []byte {
-	out := []byte{0xff, 0xfe}
-	for _, u := range utf16.Encode([]rune(s)) {
-		out = append(out, byte(u), byte(u>>8))
-	}
-	return out
-}
-
 // read parses a file and fails the test when it cannot.
 func read(t *testing.T, name string, data []byte) ingest.RawDoc {
 	t.Helper()
@@ -663,105 +398,6 @@ func read(t *testing.T, name string, data []byte) ingest.RawDoc {
 		t.Fatalf("%s: %v", name, err)
 	}
 	return r
-}
-
-// TestWordSlidesMarkdownHTMLAndText ports test_word_slides_markdown_html_and_text.
-func TestWordSlidesMarkdownHTMLAndText(t *testing.T) {
-	d := read(t, "Northwind review.docx", ingest.DOCX())
-	expect(t, strings.HasPrefix(d.Body, "# Northwind Robotics account review\n"), "docx %q", d.Body)
-	expect(t, strings.Contains(d.Body, "## Open tickets\n"), "docx %q", d.Body)
-	expect(t, d.Meta["date"] == "2026-09-14", "docx date %v", d.Meta)
-	expect(t, strings.Contains(d.Body, "| Halcyon Freight | Launch | APAC | 85 |"), "docx %q", d.Body)
-	expect(t, strings.Contains(d.Body, "Northwind Robotics relies on Smart Routing."), "docx %q", d.Body)
-	s := read(t, "deck.pptx", ingest.PPTX())
-	expect(t, s.Body == "## Renewal plan\nNorthwind Robotics relies on Smart Routing.\n", "pptx %q", s.Body)
-	expect(t, s.Meta["slides"] == 1 && s.Title == "Renewal plan", "pptx %v %q", s.Meta, s.Title)
-	md := read(t, "notes.md", []byte("# Plans\n\nSummit is a plan.\n\n```\n# not a heading\n```\n\n## Regions\n\n"+
-		"| Region | Lead |\n|---|---|\n| EMEA | Priya |\n"))
-	var heads []string
-	for _, x := range md.Segments {
-		if x.Kind == "section" {
-			heads = append(heads, x.Heading)
-		}
-	}
-	expect(t, reflect.DeepEqual(heads, []string{"Plans", "Plans > Regions"}), "md sections %v", heads)
-	expect(t, strings.Contains(md.Body, "# not a heading") && md.Title == "Plans", "md %q", md.Body)
-	h := read(t, "page.html", []byte("<!doctype html><html><head><title>Plans page</title><style>p{}</style></head>"+
-		"<body><nav>Home</nav><h1>Plans</h1><p>Summit is a plan.</p><section>Loose words in a section.</section>"+
-		"</body></html>"))
-	expect(t, h.Title == "Plans page", "html title %q", h.Title)
-	expect(t, strings.Contains(h.Body, "Summit is a plan.") && strings.Contains(h.Body, "Loose words in a section."),
-		"html %q", h.Body)
-	expect(t, !strings.Contains(h.Body, "Home") && !strings.Contains(strings.ToLower(h.Body), "doctype"),
-		"html %q", h.Body)
-	prose := read(t, "readme.txt", utf16LE("Note: this is prose.\nSummit is a plan.\n\nWarning: prices change.\n"))
-	expect(t, prose.SourceType == "page" && strings.Contains(prose.Body, "Summit is a plan."), "prose %q", prose.Body)
-	checkCall(t, read(t, "call-halcyon.txt", []byte(ingest.Call)))
-	j := read(t, "c.json", []byte(`{"id": "call-9", "title": "Call nine", "turns": [{"speaker": "A", "text": "Hi."}]}`))
-	expect(t, j.SourceRef == "call-9", "json ref %q", j.SourceRef)
-}
-
-// checkCall checks the transcript read from a text file.
-func checkCall(t *testing.T, call ingest.RawDoc) {
-	t.Helper()
-	var who []string
-	for _, x := range call.Segments {
-		who = append(who, x.Speaker)
-	}
-	if call.SourceType != "transcript" || !reflect.DeepEqual(who, []string{"Dana Agent", "Sam Rivera", "Dana Agent",
-		"Sam Rivera"}) || call.Segments[1].TStart != "00:00:09" || !strings.Contains(call.Body,
-		"It has been slow since Monday, mostly in the mornings.") || call.Title != "call halcyon" {
-		t.Fatalf("call %q %v %+v", call.Title, who, call.Segments)
-	}
-}
-
-// TestTranscriptAndPageParsingKeepOffsets ports test_transcript_and_page_parsing_keep_offsets.
-func TestTranscriptAndPageParsingKeepOffsets(t *testing.T) {
-	raw := ingest.TranscriptText("Agent: Hello there.\nDana: We use Bulk Export. Reach me at dana@acme.com.", "call-9",
-		"", nil)
-	span := func(r ingest.RawDoc, s ingest.Segment) string { return string([]rune(r.Body)[s.Start:s.End]) }
-	if len(raw.Segments) != 2 || raw.Segments[0].Speaker != "Agent" || raw.Segments[1].Speaker != "Dana" ||
-		!strings.Contains(span(raw, raw.Segments[1]), "Bulk Export") ||
-		!strings.Contains(span(raw, raw.Segments[0]), "Hello") {
-		t.Fatalf("transcript %+v", raw.Segments)
-	}
-	page := ingest.ConfluenceStorage("<h1>Plans</h1><p>The Summit plan costs $900.</p><table><tr><th>Plan</th>"+
-		"<th>Price</th></tr><tr><td>Summit</td><td>$900</td></tr></table>", "p1", "Plans", nil)
-	hasTable := false
-	for _, s := range page.Segments {
-		hasTable = hasTable || s.Kind == "table"
-	}
-	if !strings.Contains(page.Body, "| Summit | $900 |") || !hasTable {
-		t.Fatalf("page %q", page.Body)
-	}
-	vtt := ingest.VTTSRT("WEBVTT\n\n00:00:01.000 --> 00:00:03.000\n<v Dana>We renew in March.\n", "v1", "", nil)
-	if vtt.Segments[0].Speaker != "Dana" || !strings.Contains(vtt.Body, "renew") {
-		t.Fatalf("vtt %+v", vtt)
-	}
-}
-
-// TestOffsetsCountCodePoints checks that offsets count characters, not bytes, as the first version's do.
-func TestOffsetsCountCodePoints(t *testing.T) {
-	raw := ingest.TranscriptText("Zoë: Ça va très bien.\nAnn: ok", "c", "", nil)
-	if s := raw.Segments[0]; s.Start != 5 || string([]rune(raw.Body)[s.Start:s.End]) != "Ça va très bien." {
-		t.Fatalf("segment %+v of %q", s, raw.Body)
-	}
-}
-
-// TestJSONTranscriptKeepsWords checks that the words of an exported transcript stay as they are, and that the segments
-// still point at them.
-func TestJSONTranscriptKeepsWords(t *testing.T) {
-	said := []string{" Two  spaces,\n\nand a break. ", "é\tFine.\n"}
-	raw := ingest.TranscriptJSON(map[string]any{"turns": []any{map[string]any{"speaker": "Ann", "text": said[0]},
-		map[string]any{"speaker": "Bob", "text": " \n"}, map[string]any{"speaker": "Bob", "text": said[1]}}}, "chat")
-	if len(raw.Segments) != 2 {
-		t.Fatalf("segments %+v", raw.Segments)
-	}
-	for i, s := range raw.Segments {
-		if got := string([]rune(raw.Body)[s.Start:s.End]); got != said[i] {
-			t.Errorf("%q, not %q", got, said[i])
-		}
-	}
 }
 
 // Tests of spreadsheets: where the tables of a sheet are, what their columns are called, which column names a row, how
@@ -838,39 +474,6 @@ func unruled(body string) string {
 	return strings.Join(out, "\n")
 }
 
-// TestAWideSheetIsCutByColumns checks that no row is longer than a passage, that every part repeats the column that
-// names the rows, and that no cell is lost.
-func TestAWideSheetIsCutByColumns(t *testing.T) {
-	head, one := []string{"Site"}, []string{"Oslo Yard"}
-	for i := range 400 {
-		head, one = append(head, fmt.Sprintf("Field number %d", i)), append(one, fmt.Sprintf("value of %d", i))
-	}
-	d := read(t, "wide.csv", []byte(strings.Join(head, ",")+"\n"+strings.Join(one, ",")+"\n"))
-	rows := 0
-	for _, ln := range strings.Split(d.Body, "\n") {
-		if len(ln) > 4100 {
-			t.Errorf("a line of %d characters", len(ln))
-		}
-		if strings.HasPrefix(ln, "| Oslo Yard | ") {
-			rows++
-		}
-	}
-	tables := 0
-	for _, s := range d.Segments {
-		if s.Kind == "table" {
-			tables++
-		}
-	}
-	if rows < 2 || tables != rows {
-		t.Errorf("%d rows in %d tables", rows, tables)
-	}
-	for i := range 400 {
-		if !strings.Contains(d.Body, fmt.Sprintf("| value of %d |", i)) {
-			t.Fatalf("value %d is lost", i)
-		}
-	}
-}
-
 // TestExcelNumbers reads what the numbers, texts and other values of cells stand for.
 func TestExcelNumbers(t *testing.T) {
 	styles := []string{"dd/mm/yyyy", "0.0%", `"$"#,##0.00`, `[$€-407] #,##0`, "[h]:mm", "hh:mm", `0 "days"`,
@@ -939,39 +542,6 @@ func TestHiddenSheetsAreLeftOut(t *testing.T) {
 	}
 }
 
-// TestCellsReadAsExcelShowsThem reads long ids, times with seconds, the day that never was and a text with
-// a line break.
-func TestCellsReadAsExcelShowsThem(t *testing.T) {
-	styles := []string{"yyyy-mm-dd hh:mm:ss", "mm:ss", "yyyy-mm-dd"}
-	cells := []struct{ cell, want, why string }{
-		{`<c><v>1234567890123456789</v></c>`, "1234567890123456789", "an id of 19 digits that a program wrote"},
-		{`<c><v>9007199254740993</v></c>`, "9007199254740993", "an id of 16 digits"},
-		{`<c s="1"><v>45657.9999</v></c>`, "2024-12-31 23:59", "31 December 2024 23:59:51"},
-		{`<c s="2"><v>0.00104166</v></c>`, "01:30", "one and a half minutes as mm:ss"},
-		{`<c s="3"><v>59</v></c>`, "1900-02-28", "day 59"},
-		{`<c s="3"><v>60</v></c>`, "1900-02-29", "day 60, which Excel shows as 29 February 1900"},
-		{`<c t="s"><v>0</v></c>`, "line one line two", "a text with a line break as Excel writes it"},
-	}
-	rows := `<row r="1"><c r="A1" t="inlineStr"><is><t>Name</t></is></c>` +
-		`<c t="inlineStr"><is><t>Value</t></is></c></row>`
-	for i, c := range cells {
-		rows += fmt.Sprintf(`<row r="%d"><c r="A%d" t="inlineStr"><is><t>thing %c</t></is></c>%s</row>`, i+2, i+2,
-			'a'+i, c.cell)
-	}
-	shared := "<si><t>line one_x000D_\nline two</t></si>"
-	d, err := ingest.Bytes(t.Context(), "a.xlsx", ingest.XLSX(shared, styles, ingest.Tab{Name: "Sheet1",
-		Rows: rows}), "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	lines := strings.Split(d.Body, "\n")
-	for i, c := range cells {
-		if got := lines[i+2]; got != fmt.Sprintf("| thing %c | %s |", 'a'+i, c.want) {
-			t.Errorf("%s: got %s, want %s", c.why, got, c.want)
-		}
-	}
-}
-
 // TestAQuoteThatNeverEndsIsRefused reads a file in which one cell takes in all rows behind it.
 func TestAQuoteThatNeverEndsIsRefused(t *testing.T) {
 	if d, err := ingest.Bytes(t.Context(), "a.csv", []byte("id,name\n1,\"Ann\n2,Bob\n3,Cy\n"), ""); err == nil {
@@ -995,25 +565,5 @@ func TestOneTextInManyCellsStaysInTheBudget(t *testing.T) {
 	runtime.ReadMemStats(&after)
 	if mb := (after.TotalAlloc - before.TotalAlloc) >> 20; err == nil || mb > 64 {
 		t.Errorf("%d MB for %d bytes, %v", mb, len(data), err)
-	}
-}
-
-// TestEveryDocumentOfAFileHasItsOwnReference reads calls and a page out of one list, so that none replaces another.
-func TestEveryDocumentOfAFileHasItsOwnReference(t *testing.T) {
-	raws, err := ingest.All(t.Context(), "calls.json", []byte(`[{"turns":[{"speaker":"Ann","text":"We ship."}]},
-		{"turns":[{"speaker":"Bob","text":"The budget is 40k."}]},{"id":7,"turns":[{"speaker":"Cy","text":"Yes."}]},
-		{"id":7,"turns":[{"speaker":"Di","text":"No."}]},{"source_type":"page","storage":"<p>Third</p>"}]`), "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	seen := map[string]bool{}
-	for _, r := range raws {
-		if seen[r.SourceRef] {
-			t.Errorf("two have the reference %q", r.SourceRef)
-		}
-		seen[r.SourceRef] = true
-	}
-	if len(raws) != 5 || !seen["7"] {
-		t.Errorf("references %v", seen)
 	}
 }

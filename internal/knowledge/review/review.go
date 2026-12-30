@@ -32,7 +32,6 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rdf"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
@@ -615,43 +614,6 @@ func (s RegistrySchema) Retirements(ctx context.Context, changeset string) (stri
 		}
 	}
 	return at, out, nil
-}
-
-// RegistryExtras adds the review tags to another set of registry extras (which may be nil).
-type RegistryExtras struct {
-	registry.Extras
-	Review *Review
-}
-
-var _ registry.Extras = RegistryExtras{}
-
-// ReviewTags returns the review rows of classes and properties by id.
-func (x RegistryExtras) ReviewTags(ctx context.Context) (map[string]registry.ReviewTag, error) {
-	r := x.Review
-	if s, ok := scope.From(ctx); ok {
-		var err error
-		if r, err = r.For(ctx, s); err != nil {
-			return nil, err
-		}
-	}
-	return r.SchemaTags(ctx)
-}
-
-// AddMappings defers to the other extras.
-func (x RegistryExtras) AddMappings(ctx context.Context, g *rdf.Graph, o *registry.Ontology, mappings string) error {
-	if x.Extras == nil {
-		return nil
-	}
-	return x.Extras.AddMappings(ctx, g, o, mappings)
-}
-
-// ExportData defers to the other extras.
-func (x RegistryExtras) ExportData(ctx context.Context, o *registry.Ontology, format, mappings string,
-	review bool) (string, error) {
-	if x.Extras == nil {
-		return "", registry.ErrFormat{Format: format, Needs: "the knowledge or alignment domain"}
-	}
-	return x.Extras.ExportData(ctx, o, format, mappings, review)
 }
 
 // How a decision takes a row before it changes anything else, so that of two decisions at once only one has an effect.
@@ -2922,7 +2884,7 @@ func (r *Review) describeFact(ctx context.Context, v *view, id string) (string, 
 	return fmt.Sprintf("%s, %s, %s", cmp.Or(f.SubjectName(), "?"), f.Property.Label, basic.Show(f.Says())), link, nil
 }
 
-// What the workbench's team screens read beside the queue and the threads (team.py): saved views, the label and
+// What the workbench's team screens read beside the queue and the threads: saved views, the label and
 // link of any target, the conflict groups behind the conflicts screen, and a notification on someone's behalf.
 
 // savedViews are the saved views: a screen's filters under a name, for their owner or for the whole team.

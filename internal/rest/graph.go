@@ -2446,7 +2446,7 @@ func (g *API) listChanges(ctx context.Context, _ *registryv1.ListChangesRequest)
 		for _, v := range cnt.n {
 			n += v
 		}
-		m["ops"], m["op_count"], m["method"] = cnt.dict(), n, methodOf(cs)
+		m["ops"], m["op_count"] = cnt.dict(), n
 		out = append(out, m)
 	}
 	return out, nil
@@ -2489,7 +2489,7 @@ func (g *API) getChange(ctx context.Context, m *registryv1.GetChangeRequest) (an
 		ops = append(ops, w.changeOp(r, lab, docs))
 	}
 	out := withScope(ctx, cs)
-	out["ops"], out["method"] = ops, methodOf(cs)
+	out["ops"] = ops
 	return out, nil
 }
 

@@ -1085,7 +1085,7 @@ const (
 )
 
 // oldest is the last file of each schema in v0.3.0. Schemas that came later have none.
-var oldest = map[string]int64{"access": 2, "alerts": 101, "align": 103, "answertests": 110, "argus_ops": 3,
+var oldest = map[string]int64{"access": 2, "alerts": 101, "answertests": 110, "argus_ops": 3,
 	"clusters": 100, "extraction": 103, "ingest": 104, "knowledge": 105, "livedocs": 100, "llm": 6, "reasoner": 100,
 	"records": 100, "registry": 102, "review": 170, "rules": 100, "search": 130, "settings": 100}
 

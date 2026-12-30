@@ -7,7 +7,7 @@
 // UI_SEED repeats a walk, and UI_STEPS makes it longer. The seed of a walk is in its output.
 const person = require("./lib/person.js")
 
-const SCREENS = ["overview", "ask", "entities", "facts", "graph", "timeline", "sources", "records", "clusters", "taxonomies", "live", "ontology", "glossary", "merge", "standards", "reasoner",
+const SCREENS = ["overview", "ask", "entities", "facts", "graph", "timeline", "sources", "records", "clusters", "taxonomies", "live", "ontology", "glossary", "merge", "reasoner",
   "inbox", "alerts", "discussions", "review", "review?tab=suggestions", "review?tab=conflicts", "review?tab=schema", "proposals", "automations", "quality",
   "trust", "tests", "history", "people", "connect", "guidance"]
 
@@ -100,29 +100,24 @@ const offered = page => page.locator(".page").evaluate(el => [...el.querySelecto
   .filter(x => x.getClientRects().length && !x.disabled)
   .map(x => (x.getAttribute("aria-label") || x.innerText || x.placeholder || x.title || "").trim()))
 
-// Makes what the three screens show: a match that is decided, a rule with a failed run, a connection, a run of tests. The run
+// Makes what the screens show: a rule with a failed run, a connection, a run of tests. The run
 // has ended when this returns, since only then a verdict can be corrected.
 async function material({ rpc }) {
-  const element = (await rpc("AlignService/View", {})).elements.find(e => e.kind === "class" && Object.values(e.slots).some(s => s.state === "suggested"))
-  const vocab = Object.keys(element.slots).find(v => element.slots[v].state === "suggested"), { term } = element.slots[vocab].suggestion
-  await rpc("AlignService/Decide", { id: element.id, vocab, action: "accept", term, relation: "", note: "Agreed on the phone", reviewer: "George" })
   await rpc("RulesService/PutConnection", { name: "pager", kind: "webhook", url: "https://example.com/hook" })
-  const steps = [{ name: "note", tool: "log:1.0.0@default", with: { text: "It changed" } }, { name: "pause", wait: "P30D", with: {} }]
-  const { source } = await rpc("RulesService/CheckRule", { form: { name: "looked-at", title: "Looked at", summary: "", kinds: ["argus.fact.added"], class: "", property: "", when: "", steps } })
-  await rpc("RulesService/SaveRule", { source })
+  const steps = [{ name: "note", tool: "log", with: { text: "It changed" } }, { name: "pause", wait: "P30D", with: {} }]
+  await rpc("RulesService/SaveRule", { form: { name: "looked-at", title: "Looked at", kinds: ["argus.fact.added"], steps } })
   await rpc("RulesService/PublishRule", { id: "looked-at", now: true })
   const author = { kind: "AUTHOR_KIND_HUMAN", id: "George" }, set = await rpc(TESTS + "PutDataset", { name: "Looked at", author })
   await rpc(TESTS + "PutQuestions", { dataset_id: set.id, author, questions: [{ text: "Who founded nobody?", checks: { unknown: true } }] })
   const run = await rpc(TESTS + "StartRun", { dataset_id: set.id, namespace: "default", author })
   const until = Date.now() + 60000
   while ((await rpc(TESTS + "GetRun", { id: run.id })).state !== "RUN_STATE_DONE" && Date.now() < until) await new Promise(r => setTimeout(r, 200))
-  return { element, vocab, set, run }
+  return { set, run }
 }
 
 // Each place, how a person who may change it knows it, and what a viewer must not find there. The first list has to be
 // there for George, or the test would pass on an empty page.
-const places = ({ element, vocab, set, run }) => [
-  ["Standards", `standards/${element.id}?vocab=${vocab}`, element.label, ["Match again", /^Reject instead/, /^No equivalent in/, /^Accept .* for /, /^Search (?!argus)/, /^Add a note|^Agreed/]],
+const places = ({ set, run }) => [
   ["Automations", "automations", "Looked at", ["New rule"]],
   ["one rule", "automations/looked-at", "Looked at", ["Pause", "Delete", "Try on past changes", "Add an action"]],
   ["the runs of a rule", "automations/looked-at?tab=runs", "Waiting", ["Pause", "Delete", "Stop this run"], ".au-run"],
@@ -149,14 +144,8 @@ async function onlyReads({ arrives, rpc, check }) {
     await check(`${name}: George can change it`, !absent.length, `he does not find ${absent.join(", ")}`)
     await check(`${name}: a viewer reads it and is offered no change`, !left.length, `she finds ${left.join(", ")}`)
   }
-  await lena.open(`standards/${made.element.id}?vocab=${made.vocab}`)
-  await lena.page.locator(".al-state").waitFor()
-  for (const key of ["x", "n", "u", "a"]) await lena.page.keyboard.press(key)
-  await lena.calm()
-  const now = (await rpc("AlignService/View", {})).elements.find(e => e.id === made.element.id).slots[made.vocab]
-  await check("the keys of Standards decide nothing for a viewer", now.state === "accepted" && !await lena.page.locator(".toast").count())
   await lena.open("automations/looked-at")
-  await check("a viewer reads the file of a rule", async () => /It changed/.test(await lena.page.locator(".au-src").innerText()))
+  await check("a viewer reads a rule in words", async () => /Wait 30 days/.test(await lena.page.locator(".au-steps").innerText()))
   const picker = p => p.getByTestId("namespace-picker").innerText()
   await check("a viewer is not offered a new namespace or a clone", async () => !/Clone|New namespace/.test(await picker(lena.page)))
   await check("George is", async () => /New namespace[^]*Clone/.test(await picker(george.page)))

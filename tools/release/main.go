@@ -217,10 +217,8 @@ func pack(folder string, at time.Time, files []file) ([]byte, error) {
 
 // The licences of what is built into the binary: Go, the modules it uses, and the parts of others in this repository.
 
-// ownParts are the notices of what this repository holds of others and builds in: the workbench's library and font,
-// and the vocabularies.
-var ownParts = []string{"workbench/app/vendor/LICENSES.txt", "workbench/app/fonts/OFL-IBMPlexSans.txt",
-	"internal/ontology/align/data/NOTICE.md"}
+// ownParts are the notices of what this repository holds of others and builds in: the workbench's library and font.
+var ownParts = []string{"workbench/app/vendor/LICENSES.txt", "workbench/app/fonts/OFL-IBMPlexSans.txt"}
 
 // legal is what files with a licence, or with what a licence asks to pass on, are called.
 var legal = regexp.MustCompile(`(?i)^(licen[sc]e|notice|copying|patents|attrib)`)
