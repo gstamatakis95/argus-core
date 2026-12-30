@@ -1,7 +1,7 @@
-// Bringing a schema of v0.3.0 over to the tables of today. Those schemas grew over many files, whose numbers
-// are in the table goose_db_version. The old schema is moved aside, the first migrations make the tables as in a new
-// database, the rows are copied, and the old schema goes. All of it is one transaction, so when anything fails the old
-// schema is as it was.
+// Bringing tables up to date. Everything that a program needs is compared with what the database noted, and what is
+// missing runs in one transaction, so a database is wholly at one version or at the other. A program whose files are
+// older than the database goes on when all that it does not know was additive. Else it is refused, and those that run
+// already lose their connections.
 
 package pg
 
@@ -10,210 +10,404 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"strings"
+	"log/slog"
+	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db"
 )
 
+// lockID is the advisory lock of the upgrades. Every version of argus takes the same one.
+const lockID int64 = 4097083626
+
+// How long an upgrade waits for another one, how long it tries to give the lock back, and how long it tries to get the
+// tables that others use. It asks for a table only for a moment, then lets go of all it has and starts over after a
+// pause. Else a program that holds one table while it wants the next would wait for the upgrade, and the upgrade for
+// the program.
 const (
-	// firstTables is the number of the file that makes the first tables of a schema. What a later file changes is not
-	// in the rows of an old schema yet, so it runs after they were copied.
-	firstTables = 100
-	// upgradeFile holds what a domain does to its rows after they were copied. {old} stands for the old schema.
-	upgradeFile = "upgrade.sql"
+	lockWait   = 5 * time.Minute
+	unlockWait = 5 * time.Second
+	tablesWait = time.Minute
+	tableWait  = "SET LOCAL lock_timeout = '1s'"
+	pause      = 200 * time.Millisecond
 )
 
-// oldest is the last file of each schema in v0.3.0. Schemas that came later have none.
-var oldest = map[string]int64{"access": 2, "alerts": 101, "align": 103, "answertests": 110, "argus_ops": 3,
-	"clusters": 100, "extraction": 103, "ingest": 104, "knowledge": 105, "livedocs": 100, "llm": 6, "reasoner": 100,
-	"records": 100, "registry": 102, "review": 170, "rules": 100, "search": 130, "settings": 100}
+// program is the name that the connections of argus have in Postgres, or start with.
+const program = "argus"
 
-// sharedColumns lists the tables of a new schema in the order they were made, so that a table comes after those it
-// refers to, each with the columns that the table of the same name in the old schema has too.
-const sharedColumns = `SELECT c.relname, array_agg(quote_ident(a.attname) ORDER BY a.attnum)
-	FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
-	JOIN pg_class o ON o.relname = c.relname AND o.relkind = 'r' AND o.relnamespace = $2::regnamespace
-	JOIN pg_attribute b ON b.attrelid = o.oid AND b.attname = a.attname AND NOT b.attisdropped
-	WHERE c.relkind = 'r' AND c.relnamespace = $1::regnamespace GROUP BY c.oid ORDER BY c.oid`
+// stopOthers ends the connections of every other argus of this role. One that waits for the lock of the upgrades is a
+// new one that starts.
+const stopOthers = `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = current_database()
+	AND usename = current_user AND pid <> pg_backend_pid() AND application_name LIKE '` + program + `%'
+	AND wait_event IS DISTINCT FROM 'advisory'`
 
-// numbered lists the sequences of a new schema, each with the one of the same column in the old schema.
-const numbered = `SELECT ARRAY[s.new, s.old] FROM (
-	SELECT pg_get_serial_sequence(format('%I.%I', $1::text, c.relname), a.attname) AS new,
-		CASE WHEN to_regclass(format('%I.%I', $2::text, c.relname)) IS NOT NULL
-			THEN pg_get_serial_sequence(format('%I.%I', $2::text, c.relname), a.attname) END AS old
-	FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
-	WHERE c.relkind = 'r' AND c.relnamespace = quote_ident($1)::regnamespace) s
-	WHERE s.new IS NOT NULL AND s.old IS NOT NULL`
-
-// copied is a table to copy.
-type copied struct {
-	name string
-	cols []string
+// runner is a connection or a transaction.
+type runner interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
-// bringOver replaces the schema of an earlier argus. It does nothing to a new one.
-func (d *DB) bringOver(ctx context.Context, conn *pgx.Conn, all []migration, fsys []fs.FS) error {
-	if there, err := exists(ctx, conn, quote(d.schema)+".goose_db_version"); err != nil || !there {
-		return err
+// note is what a schema remembers of a file that ran. Notes of before v0.4.0 know neither the program nor whether older
+// ones can go on.
+type note struct {
+	Version int64
+	Name    string
+	At      time.Time
+	Program string
+	OneWay  bool
+}
+
+// step is what one schema lacks.
+type step struct {
+	schema string
+	files  []fs.FS
+	todo   []migration
+	notes  []note
+	newer  []note
+	fresh  bool // the schema has no tables yet
+	old    bool // the schema is one of v0.3.0
+}
+
+// upgrader answers for the databases on Postgres.
+type upgrader struct{}
+
+// State compares a database with a program.
+func (upgrader) State(ctx context.Context, url string, parts []db.Part) (db.State, error) {
+	conn, err := connect(ctx, url)
+	if err != nil {
+		return db.State{}, err
 	}
-	if err := recent(ctx, conn); err != nil {
-		return err
-	}
-	after, err := readUpgrades(fsys)
+	defer func() { _ = conn.Close(context.WithoutCancel(ctx)) }()
+	_, st, err := look(ctx, conn, parts)
+	return st, err
+}
+
+// Upgrade brings a database up to date and ends the connections of programs that cannot work with it any more.
+func (upgrader) Upgrade(ctx context.Context, url, version string, parts []db.Part) error {
+	conn, err := connect(ctx, url)
 	if err != nil {
 		return err
 	}
-	old := d.schema + "_before"
-	return pgx.BeginFunc(ctx, conn, func(tx pgx.Tx) error {
-		if err := aside(ctx, tx, d.schema, old); err != nil {
+	return alone(ctx, conn, parts, func(steps []step, st db.State) error {
+		slog.Info("upgrading the database", "from", st.Version, "to", version, "new", st.New,
+			"files", len(st.Pending), "older_versions_can_go_on", !st.OneWay)
+		if err := run(ctx, conn, version, steps); err != nil || !st.OneWay {
 			return err
 		}
-		table := quote(d.schema) + ".migrations"
-		if err := noted(ctx, tx, table); err != nil {
-			return err
-		}
-		for _, m := range all {
-			if m.version > firstTables {
-				continue
-			}
-			if err := m.apply(ctx, tx, table); err != nil {
-				return err
-			}
-		}
-		if err := copyRows(ctx, tx, d.schema, old, strings.ReplaceAll(after, "{old}", quote(old))); err != nil {
-			return err
-		}
-		_, err := tx.Exec(ctx, "DROP SCHEMA "+quote(old)+" CASCADE")
+		_, err := conn.Exec(ctx, stopOthers)
 		return err
 	})
 }
 
-// recent refuses a database from before v0.3.0. It looks at every schema, so that none was changed when one is refused.
-func recent(ctx context.Context, conn *pgx.Conn) error {
-	for schema, want := range oldest {
-		table := quote(schema) + ".goose_db_version"
-		if there, err := exists(ctx, conn, table); err != nil {
-			return err
-		} else if !there {
-			continue
-		}
-		var last int64
-		if err := conn.QueryRow(ctx, "SELECT coalesce(max(version_id), 0) FROM "+table).Scan(&last); err != nil {
-			return err
-		}
-		if last < want {
-			return errors.New("it is from before v0.3.0. Start argus v0.3.0 on it once, and then this one")
-		}
-	}
-	return nil
-}
-
-// readUpgrades joins the upgrade files.
-func readUpgrades(fsys []fs.FS) (string, error) {
-	var out strings.Builder
-	for _, f := range fsys {
-		text, err := fs.ReadFile(f, upgradeFile)
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return "", err
-		}
-		out.Write(text)
-	}
-	return out.String(), nil
-}
-
-// aside renames a schema and makes an empty one in its place. It locks the tables first, so that an argus that still
-// runs on them writes nothing that is not copied.
-func aside(ctx context.Context, tx pgx.Tx, schema, old string) error {
-	var tables string
-	err := tx.QueryRow(ctx, `SELECT string_agg(format('%I.%I', schemaname, tablename), ', ') FROM pg_tables
-		WHERE schemaname = $1`, schema).Scan(&tables)
+// Migrate applies every pending migration of the given file systems to this schema alone.
+func (d *DB) Migrate(ctx context.Context, fsys ...fs.FS) error {
+	all, err := readMigrations(fsys...)
 	if err != nil {
 		return err
 	}
-	_, err = tx.Exec(ctx, "LOCK TABLE "+tables+" IN ACCESS EXCLUSIVE MODE; ALTER SCHEMA "+quote(schema)+" RENAME TO "+
-		quote(old)+"; CREATE SCHEMA "+quote(schema))
+	pooled, err := d.Pool.Acquire(ctx)
+	if err != nil {
+		return err
+	}
+	conn := pooled.Hijack()
+	err = alone(ctx, conn, []db.Part{{Schema: d.schema, Files: fsys}}, func(steps []step, _ db.State) error {
+		return run(ctx, conn, "", steps)
+	})
+	if err == nil && len(all) > 0 {
+		d.known.Store(&all)
+	}
 	return err
 }
 
-// copyRows copies the columns that both schemas have, runs what the domain does to them, and lets the numbers that
-// Postgres gives go on where they were. Row-level security holds for the owner of a table too, so it is lifted for the
-// owner meanwhile.
-func copyRows(ctx context.Context, tx pgx.Tx, schema, old, after string) error {
-	rows, err := tx.Query(ctx, sharedColumns, quote(schema), quote(old))
+// fits refuses a new connection to a schema that a newer argus changed since this one started.
+func (d *DB) fits(ctx context.Context, conn *pgx.Conn) error {
+	known := d.known.Load()
+	if known == nil {
+		return nil
+	}
+	notes, err := noted(ctx, conn, d.schema)
 	if err != nil {
 		return err
 	}
-	tables, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (c copied, err error) {
-		return c, r.Scan(&c.name, &c.cols)
+	return refused(unknown(notes, *known))
+}
+
+// connect opens one connection.
+func connect(ctx context.Context, url string) (*pgx.Conn, error) {
+	cfg, err := pgx.ParseConfig(url)
+	if err != nil {
+		return nil, err
+	}
+	named(cfg)
+	return pgx.ConnectConfig(ctx, cfg)
+}
+
+// named sets what every connection of argus has.
+func named(cfg *pgx.ConnConfig) {
+	cfg.RuntimeParams["timezone"] = "UTC"
+	if cfg.RuntimeParams["application_name"] == "" {
+		cfg.RuntimeParams["application_name"] = program
+	}
+}
+
+// alone runs fn with what the database lacks, if anything, while no other process upgrades it, and closes the
+// connection. It looks before it asks for the lock, since most starts find nothing to do.
+func alone(ctx context.Context, conn *pgx.Conn, parts []db.Part, fn func(steps []step, st db.State) error) error {
+	defer func() { _ = conn.Close(context.WithoutCancel(ctx)) }()
+	if _, st, err := look(ctx, conn, parts); err != nil || len(st.Pending) == 0 {
+		return err
+	}
+	return locked(ctx, conn, func() error {
+		steps, st, err := look(ctx, conn, parts)
+		if err != nil || len(st.Pending) == 0 {
+			return err
+		}
+		return fn(steps, st)
 	})
-	if err != nil {
-		return err
+}
+
+// locked runs fn under the lock of the upgrades. It gives the lock back by itself, since a pooler between argus and
+// Postgres may keep its own connection open.
+func locked(ctx context.Context, conn *pgx.Conn, fn func() error) error {
+	defer func() {
+		last, cancel := context.WithTimeout(context.WithoutCancel(ctx), unlockWait)
+		defer cancel()
+		_, _ = conn.Exec(last, "SELECT pg_advisory_unlock($1)", lockID)
+	}()
+	wait, cancel := context.WithTimeout(ctx, lockWait)
+	defer cancel()
+	if _, err := conn.Exec(wait, "SELECT pg_advisory_lock($1)", lockID); err != nil {
+		return fmt.Errorf("wait for another process that is upgrading this database: %w", err)
 	}
-	if _, err := lift(ctx, tx, old); err != nil {
-		return err
-	}
-	walled, err := lift(ctx, tx, schema)
-	if err != nil {
-		return err
-	}
-	for _, t := range tables {
-		cols := strings.Join(t.cols, ", ")
-		name := "." + quote(t.name)
-		_, err := tx.Exec(ctx, "INSERT INTO "+quote(schema)+name+" ("+cols+
-			") OVERRIDING SYSTEM VALUE SELECT "+cols+" FROM "+quote(old)+name)
+	return fn()
+}
+
+// look finds out what each part lacks. It fails when this program cannot use the database, and tells its state also
+// then.
+func look(ctx context.Context, on runner, parts []db.Part) ([]step, db.State, error) {
+	st := db.State{New: true, Pending: []string{}, Newer: []string{}}
+	steps := make([]step, len(parts))
+	var last time.Time
+	var newer []note
+	old := false
+	for i, p := range parts {
+		s, err := lacks(ctx, on, p)
 		if err != nil {
-			return fmt.Errorf("copy %s: %w", t.name, err)
+			return nil, st, fmt.Errorf("schema %s: %w", p.Schema, err)
+		}
+		steps[i], old = s, old || s.old
+		newer = append(newer, s.newer...)
+		s.add(&st)
+		for _, n := range s.notes {
+			if n.At.After(last) {
+				last, st.Version = n.At, n.Program
+			}
 		}
 	}
-	if _, err := tx.Exec(ctx, after); err != nil {
+	if old {
+		st.Version = "v0.3.0"
+		if err := recent(ctx, on); err != nil {
+			st.Version = ""
+			return nil, st, err
+		}
+	}
+	return steps, st, refused(newer)
+}
+
+// add counts a step into the state of the database.
+func (s step) add(st *db.State) {
+	st.New = st.New && s.fresh
+	for _, m := range s.todo {
+		st.Pending = append(st.Pending, s.schema+"/"+m.name)
+		st.OneWay = st.OneWay || s.old || !s.fresh && !m.additive
+	}
+	for _, n := range s.newer {
+		st.Newer = append(st.Newer, s.schema+"/"+n.Name)
+	}
+}
+
+// lacks compares one schema with its files.
+func lacks(ctx context.Context, on runner, p db.Part) (step, error) {
+	all, err := readMigrations(p.Files...)
+	if err != nil {
+		return step{}, err
+	}
+	s := step{schema: p.Schema, files: p.Files, todo: all}
+	there, err := exists(ctx, on, quote(p.Schema)+".migrations")
+	if err != nil {
+		return s, err
+	}
+	if !there {
+		s.old, err = exists(ctx, on, quote(p.Schema)+".goose_db_version")
+		s.fresh = !s.old
+		return s, err
+	}
+	if s.notes, err = noted(ctx, on, p.Schema); err != nil {
+		return s, err
+	}
+	s.todo, s.newer = nil, unknown(s.notes, all)
+	names := map[int64]string{}
+	for _, n := range s.notes {
+		names[n.Version] = n.Name
+	}
+	for _, m := range all {
+		ran, ok := names[m.version]
+		if ok && ran != m.name {
+			return s, fmt.Errorf("the database ran %s, and this argus has %s in its place", ran, m.name)
+		}
+		if !ok {
+			s.todo = append(s.todo, m)
+		}
+	}
+	return s, nil
+}
+
+// unknown are the notes of files that a program does not have.
+func unknown(notes []note, all []migration) []note {
+	known := map[int64]bool{}
+	for _, m := range all {
+		known[m.version] = true
+	}
+	var out []note
+	for _, n := range notes {
+		if !known[n.Version] {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// refused is the error for files of a newer argus, nil when this program can go on without knowing them.
+func refused(newer []note) error {
+	for _, n := range newer {
+		if n.OneWay {
+			start := "the newest version"
+			if n.Program != "" {
+				start = n.Program + " or a later one"
+			}
+			return fmt.Errorf("%w: it ran %s, and this version cannot work with what that did. Start %s, "+
+				"or restore the backup from before", db.ErrNewer, n.Name, start)
+		}
+	}
+	return nil
+}
+
+// run brings the schemas up to date in one transaction, and tries again while others use the tables.
+func run(ctx context.Context, conn *pgx.Conn, version string, steps []step) error {
+	end := time.Now().Add(tablesWait)
+	err := once(ctx, conn, version, steps)
+	for inUse(err) && time.Now().Before(end) && ctx.Err() == nil {
+		time.Sleep(pause)
+		err = once(ctx, conn, version, steps)
+	}
+	if inUse(err) {
+		return fmt.Errorf("nothing was changed, because another program uses a table. Stop every argus on this "+
+			"database and try again: %w", err)
+	}
+	if err != nil {
+		return fmt.Errorf("nothing was changed: %w", err)
+	}
+	return nil
+}
+
+// inUse tells whether a statement did not get a table. It waited too long (55P03), or two waited for each other
+// (40P01).
+func inUse(err error) bool {
+	var said *pgconn.PgError
+	return errors.As(err, &said) && (said.Code == "55P03" || said.Code == "40P01")
+}
+
+// once is one try of run.
+func once(ctx context.Context, conn *pgx.Conn, version string, steps []step) error {
+	return pgx.BeginFunc(ctx, conn, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, tableWait); err != nil {
+			return err
+		}
+		for _, s := range steps {
+			if err := s.run(ctx, tx, version); err != nil {
+				return fmt.Errorf("upgrade the schema %s: %w", s.schema, err)
+			}
+		}
+		return nil
+	})
+}
+
+// run brings one schema up to date.
+func (s step) run(ctx context.Context, tx pgx.Tx, version string) error {
+	if len(s.todo) == 0 {
+		return nil
+	}
+	if s.fresh {
+		if err := makeSchema(ctx, tx, s.schema); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.Exec(ctx, "SET LOCAL search_path TO "+quote(s.schema)); err != nil {
 		return err
 	}
-	if err := goOn(ctx, tx, schema, old); err != nil {
+	if s.old {
+		return s.bringOver(ctx, tx, version)
+	}
+	if err := makeNotes(ctx, tx, s.schema); err != nil {
 		return err
 	}
-	for _, name := range walled {
-		_, err := tx.Exec(ctx, "ALTER TABLE "+quote(schema)+"."+quote(name)+" FORCE ROW LEVEL SECURITY")
-		if err != nil {
+	for _, m := range s.todo {
+		if err := m.apply(ctx, tx, s.schema, version); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// lift lets the owner of the tables of a schema see all of their rows, and names the tables where that was not so.
-func lift(ctx context.Context, tx pgx.Tx, schema string) ([]string, error) {
-	rows, err := tx.Query(ctx, `SELECT relname FROM pg_class WHERE relnamespace = $1::regnamespace AND relkind = 'r'
-		AND relforcerowsecurity`, quote(schema))
-	if err != nil {
-		return nil, err
+// makeSchema makes a schema that is not there. A role without CREATE rights can use one that is.
+func makeSchema(ctx context.Context, on runner, schema string) error {
+	var there bool
+	err := on.QueryRow(ctx, "SELECT EXISTS (SELECT FROM pg_namespace WHERE nspname = $1)", schema).Scan(&there)
+	if err == nil && !there {
+		_, err = on.Exec(ctx, "CREATE SCHEMA "+quote(schema))
 	}
-	names, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil {
-		return nil, err
-	}
-	for _, name := range names {
-		_, err := tx.Exec(ctx, "ALTER TABLE "+quote(schema)+"."+quote(name)+" NO FORCE ROW LEVEL SECURITY")
-		if err != nil {
-			return nil, err
-		}
-	}
-	return names, nil
+	return err
 }
 
-// goOn sets the sequences of a schema to where those of the old one were, which may be past every row that is left.
-func goOn(ctx context.Context, tx pgx.Tx, schema, old string) error {
-	rows, err := tx.Query(ctx, numbered, schema, old)
+// exists tells whether there is a table with this name.
+func exists(ctx context.Context, on runner, table string) (bool, error) {
+	var there bool
+	err := on.QueryRow(ctx, "SELECT to_regclass($1) IS NOT NULL", table).Scan(&there)
+	return there, err
+}
+
+// makeNotes makes the table migrations, or adds what it did not have before v0.4.0.
+func makeNotes(ctx context.Context, on runner, schema string) error {
+	table := quote(schema) + ".migrations"
+	_, err := on.Exec(ctx, "CREATE TABLE IF NOT EXISTS "+table+" (version bigint PRIMARY KEY, name text NOT NULL, "+
+		"applied_at timestamptz NOT NULL DEFAULT now()); ALTER TABLE "+table+
+		" ADD COLUMN IF NOT EXISTS program text NOT NULL DEFAULT '', "+
+		"ADD COLUMN IF NOT EXISTS one_way boolean NOT NULL DEFAULT true")
+	return err
+}
+
+// noted reads the notes of a schema.
+func noted(ctx context.Context, on runner, schema string) ([]note, error) {
+	rows, err := on.Query(ctx, `SELECT version, name, applied_at, coalesce(to_jsonb(m) ->> 'program', ''),
+		coalesce((to_jsonb(m) ->> 'one_way')::boolean, true) FROM `+quote(schema)+`.migrations m ORDER BY version`)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	pairs, err := pgx.CollectRows(rows, pgx.RowTo[[]string])
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[note])
+}
+
+// apply runs a migration and notes it.
+func (m migration) apply(ctx context.Context, tx pgx.Tx, schema, version string) error {
+	_, err := tx.Exec(ctx, m.sql)
+	if err == nil {
+		_, err = tx.Exec(ctx, "INSERT INTO "+quote(schema)+".migrations (version, name, applied_at, program, one_way) "+
+			"VALUES ($1, $2, clock_timestamp(), $3, $4)", m.version, m.name, version, !m.additive)
+	}
 	if err != nil {
-		return err
-	}
-	for _, p := range pairs {
-		if _, err := tx.Exec(ctx, "SELECT setval($1::regclass, last_value, is_called) FROM "+p[1], p[0]); err != nil {
-			return err
-		}
+		return fmt.Errorf("migration %s: %w", m.name, err)
 	}
 	return nil
 }

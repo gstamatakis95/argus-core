@@ -16,13 +16,16 @@ import (
 
 // TestNotesOf finds a version's section and refuses one that is not there.
 func TestNotesOf(t *testing.T) {
-	const changes = "# Changelog\n\n## v0.3.0-rc.1\n\nTry it.\n\n## v0.3.0 (2027-01-01)\n\nFirst.\n\n### Known\n\n" +
+	const changes = "# Changelog\n\n## v0.3.0-rc.1\n\nTry it.\n\n## v0.3.0 (2027-01-01)\n\nFirst.\n\n" +
+		"### Upgrading\n\n" +
 		"More.\n\n## v0.2.0\n\nOld.\n"
-	if got, err := notesOf(changes, "v0.3.0"); err != nil || got != "First.\n\n### Known\n\nMore.\n" {
+	if got, err := notesOf(changes, "v0.3.0"); err != nil || got != "First.\n\n### Upgrading\n\nMore.\n" {
 		t.Errorf("%q %v", got, err)
 	}
-	if got, err := notesOf(changes, "v0.3"); err == nil {
-		t.Errorf("v0.3 has the notes %q", got)
+	for _, version := range []string{"v0.3", "v0.2.0"} {
+		if got, err := notesOf(changes, version); err == nil {
+			t.Errorf("%s has the notes %q", version, got)
+		}
 	}
 }
 

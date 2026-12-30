@@ -181,6 +181,12 @@ func (x *tx) Aggregate(ctx context.Context, t *db.Table, w expr.Expr, by []strin
 	return out, nil
 }
 
+// whole lists every column that this program knows by name. A later version may add others while this one runs, and
+// a statement with * that was prepared before then fails.
+func whole(t *db.Table) string {
+	return quoted(append([]string{"tenant", "namespace"}, t.Names()...))
+}
+
 // insertSQL builds an INSERT of rows that share the same columns.
 func (x *tx) insertSQL(t *db.Table, cols []string, rows []db.Row, args *[]any) string {
 	groups := make([]string, len(rows))
@@ -205,7 +211,7 @@ func (x *tx) Insert(ctx context.Context, t *db.Table, cols []string, rows []db.R
 	var out []db.Row
 	for start := 0; start < len(rows); start += batch {
 		var args []any
-		sql := x.insertSQL(t, cols, rows[start:min(len(rows), start+batch)], &args) + " RETURNING *"
+		sql := x.insertSQL(t, cols, rows[start:min(len(rows), start+batch)], &args) + " RETURNING " + whole(t)
 		got, err := x.rows(ctx, sql, args, t.TypeOf)
 		if err != nil {
 			return nil, fmt.Errorf("insert into %s: %w", t.Name, plain(err))
@@ -249,7 +255,7 @@ func (x *tx) updateSQL(t *db.Table, w expr.Expr, vals db.Row, args *[]any) strin
 // Update sets values on the matching rows and returns them.
 func (x *tx) Update(ctx context.Context, t *db.Table, w expr.Expr, vals db.Row) ([]db.Row, error) {
 	var args []any
-	sql := x.updateSQL(t, w, vals, &args) + " RETURNING *"
+	sql := x.updateSQL(t, w, vals, &args) + " RETURNING " + whole(t)
 	rows, err := x.rows(ctx, sql, args, t.TypeOf)
 	if err != nil {
 		return nil, fmt.Errorf("update %s: %w", t.Name, plain(err))

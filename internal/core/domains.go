@@ -60,6 +60,7 @@ import (
 // Options are the choices of one process.
 type Options struct {
 	URL         string             // the Postgres URL every schema lives in
+	Version     string             // the version of the program, noted beside what it changes in the tables
 	Config      config.Config      // what the operator decided, the standard setup without a model when zero
 	SettingsTTL time.Duration      // how long a namespace's settings are cached
 	Blobs       blob.Store         // where dropped files wait, the folder of Config or one under the temp dir when nil
@@ -131,7 +132,7 @@ func (d *Domains) open(ctx context.Context, url, schema string) (db.DB, error) {
 	return x, nil
 }
 
-// Open opens every domain over one database, migrating each schema first, and wires their ports.
+// Open brings the database up to date, opens every domain over it and wires their ports.
 func Open(ctx context.Context, o Options) (*Domains, error) {
 	if o.URL == "" {
 		return nil, db.ErrNoURL
@@ -140,6 +141,9 @@ func Open(ctx context.Context, o Options) (*Domains, error) {
 	d.followers = newFollowers("starting rules", d.followRules)
 	d.checkers = newFollowers("checking live documents, pinned clusters, records and taxonomies", d.checkDocuments)
 	d.checkers.rest = checkRest
+	if err := db.Upgrade(ctx, o.URL, o.Version, Parts()); err != nil {
+		return nil, err
+	}
 	if err := d.openAll(ctx, o); err != nil {
 		d.Close()
 		return nil, err
