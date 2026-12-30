@@ -4,12 +4,10 @@
 <img src="../diagrams/take-away.svg" alt="Which file fits which need: a spreadsheet, a graph database, a check of data, a program, a public standard, or the whole history"></picture>
 
 <h2 id="ask-with-sparql">Ask with SPARQL</h2>
-<p><a href="ask-and-search.html">Ask</a> is for questions in plain words. When you need every row that fits, use SPARQL. This lists who is on which plan, when <code>prp_plan</code> is the id of that property:</p>
-<pre><code class="language-bash">curl -u admin:admin localhost:8080/temporal/sparql -H 'content-type: application/json' -d '{"query":
-  "PREFIX rdfs: &lt;http://www.w3.org/2000/01/rdf-schema#&gt;
-   PREFIX ont: &lt;https://argus.example/ont/&gt;
-   SELECT ?account ?plan WHERE {
-     ?a ont:prp_plan ?p . ?a rdfs:label ?account . ?p rdfs:label ?plan }"}'
+<p><a href="ask-and-search.html">Ask</a> is for questions in plain words. When you need every row that fits, use SPARQL. This lists who is on which plan. Put the id of your own property in place of <code>prp_plan</code>:</p>
+<pre><code class="language-bash">curl -u admin:admin localhost:8080/temporal/sparql -H 'content-type: application/json' -d '{
+  "query": "PREFIX rdfs: &lt;http://www.w3.org/2000/01/rdf-schema#&gt; PREFIX ont: &lt;https://argus.example/ont/&gt; SELECT ?account ?plan WHERE { ?a ont:prp_plan ?p . ?a rdfs:label ?account . ?p rdfs:label ?plan }"
+}'
 </code></pre>
 <ul>
 <li><strong>Ids.</strong> Classes and properties go by their id, which stays the same when somebody renames them. <code>GET /ontology</code> lists the ids, and they stand in the address of the class or property on the map.</li>
