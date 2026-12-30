@@ -118,6 +118,9 @@ diagrams: ## Draw the pictures of the docs again and check the writing
 	go run ./tools/diagrams
 	@go run ./tools/prose $(PROSE)
 
+pictures: ## Take the screenshots of the guides and the README again (P="workbench/entity" for one, needs Node and Playwright)
+	node tests/ui/pictures/take.js $(P)
+
 check: generated lint docs ## The short check, a few minutes with nothing but Go: what GitHub runs on a pull request
 	$(UNIT) -short ./...
 	$(MAKE) bench
