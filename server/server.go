@@ -48,7 +48,7 @@ import (
 type Options struct {
 	// DatabaseURL is the Postgres database every domain has a schema in (required).
 	DatabaseURL string
-	// Version is reported by /health, /readyz and MCP.
+	// Version is reported by /health, /readyz and MCP, and noted in the database when it changes the tables.
 	Version string
 	// Config is what the operator decided (the standard setup without a model).
 	Config Config
@@ -108,11 +108,11 @@ type Server struct {
 	who *guard.Guard
 }
 
-// Open opens every domain, applying pending migrations.
+// Open brings the database up to date and opens every domain.
 func Open(ctx context.Context, o Options) (*Server, error) {
-	d, err := core.Open(ctx, core.Options{URL: o.DatabaseURL, Config: o.Config, SettingsTTL: o.SettingsTTL,
-		Blobs: o.Blobs, Documents: o.Documents, Index: o.Index, Secrets: o.Secrets, Reranker: o.Reranker,
-		Models: o.Models})
+	d, err := core.Open(ctx, core.Options{URL: o.DatabaseURL, Version: o.Version, Config: o.Config,
+		SettingsTTL: o.SettingsTTL, Blobs: o.Blobs, Documents: o.Documents, Index: o.Index, Secrets: o.Secrets,
+		Reranker: o.Reranker, Models: o.Models})
 	if err != nil {
 		return nil, err
 	}

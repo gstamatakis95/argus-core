@@ -1,0 +1,96 @@
+<h1>Upgrades</h1>
+<p>A new version of Argus brings its database up to date when it starts. It does all of it or nothing, and you can ask it first what it would do. Every release since v0.3.0 can go straight to the newest one.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/upgrade-way-phone.svg">
+<img src="../diagrams/upgrade-way.svg" alt="Read the notes, check, back up, stop the old version and start the new one, and look at /readyz. The way back is the backup, or only the old version when the upgrade just added something."></picture>
+
+<h2 id="upgrade-step-by-step">Upgrade, step by step</h2>
+<ol>
+<li>Read the part <strong>Upgrading</strong> of each version in <a href="../../CHANGELOG.md">the changelog</a>, from yours to the new one. It says what you have to do, and nothing else needs your hand.</li>
+<li>Ask the new version what it would do. This changes nothing, and it fails with the reason when this version cannot use your database or your <code>argus.yaml</code>.
+<pre><code class="language-bash">argus migrate --check
+</code></pre>
+<p><code>one_way</code> tells whether the versions before can work with the database afterwards.</p></li>
+<li>Make a backup, as a role that sees all rows, such as the owner of the server.
+<pre><code class="language-bash">pg_dump "$ARGUS_DATABASE_URL" > before-the-upgrade.sql
+</code></pre></li>
+<li>Stop every Argus on the database and start the new one. To bring the database up to date without starting anything, run <code>argus migrate</code>.</li>
+<li>Look at <code>/readyz</code>. It answers 200 with the new version once the database and the search answer. The start page is no proof, since it also opens when the database is down.
+<pre><code class="language-bash">curl -fsS http://localhost:8080/readyz
+</code></pre></li>
+</ol>
+
+<h2 id="the-way-back">The way back</h2>
+<table>
+<thead><tr><th><code>one_way</code> was</th><th>To go back</th></tr></thead>
+<tbody>
+<tr><td><code>false</code></td><td>Stop the new version and start the old one. Your data stays, with everything since the upgrade</td></tr>
+<tr><td><code>true</code></td><td>Restore the backup into an empty database, then start the old version. What was added since the upgrade is lost</td></tr>
+</tbody>
+</table>
+<p>After you restored a backup, delete the search documents too, because they know of things that the backup does not. Argus builds them again from the database.</p>
+<pre><code class="language-bash">createdb argus-restored
+psql argus-restored < before-the-upgrade.sql
+curl -X DELETE "http://localhost:9200/argus-*"
+</code></pre>
+
+<h2 id="what-happens-to-the-database">What happens to the database</h2>
+<p>Each part of Argus has numbered files that make its tables. The database notes which ones ran, when, and by which version. An upgrade runs the ones that are missing.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/upgrade-phone.svg">
+<img src="../diagrams/upgrade.svg" alt="In one transaction for the whole database Argus compares the files, runs those that are missing and notes them. When a step fails, everything is as before."></picture>
+<ul>
+<li>When any file fails, nothing of the upgrade stays, and the error names the file.</li>
+<li>Several processes may start at once. One upgrades, and the others wait for it.</li>
+<li>When another program uses a table that has to change, the upgrade tries again for a minute, then gives up and says so.</li>
+<li>A database from before v0.3.0 is refused and not changed. Start v0.3.0 on it once.</li>
+</ul>
+
+<h3 id="from-v030">From v0.3.0</h3>
+<p>The version after v0.3.0 has fewer tables, so it copies the rows of a database of v0.3.0 into new ones. Documents, facts, reviews, settings, people and the whole history stay. For a moment the copy needs as much free space as the database has. The first look at the clusters goes through the documents again, and pinned clusters and names stay.</p>
+
+<h2 id="old-and-new-side-by-side">Old and new side by side</h2>
+<p>An Argus that runs on several machines is replaced one process at a time, so an old one meets the new database.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/upgrade-older-phone.svg">
+<img src="../diagrams/upgrade-older.svg" alt="An older argus that finds files it does not know goes on when they only added something. Else it stops and says which version to start."></picture>
+<ul>
+<li><strong>Only additions:</strong> replace the processes one by one. Nobody notices.</li>
+<li><strong>Anything else:</strong> the upgrade closes the connections of the old processes, and they get no new ones. They answer with errors until they are replaced, and <code>/readyz</code> gives 503 with the reason. So nothing old writes into tables that it does not understand. Stop them first when you can.</li>
+</ul>
+<p>This works from the version after v0.3.0 on. Stop v0.3.0 yourself before you upgrade it.</p>
+
+<h2 id="what-else-is-kept">What else is kept</h2>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/upgrade-touches-phone.svg">
+<img src="../diagrams/upgrade-touches.svg" alt="Postgres is upgraded in place. Search documents are built again when their form changed. argus.yaml is read first, and a setting that is gone is named. Files and vocabularies stay."></picture>
+<p>When the form of the search documents changes, the new version writes its own beside the old ones, and the version before still finds its own. The old ones go with the version after that.</p>
+
+<h2 id="what-a-version-number-promises">What a version number promises</h2>
+<table>
+<thead><tr><th>Step</th><th>Your data</th><th>Way back without a backup</th><th>API, settings, Go packages</th></tr></thead>
+<tbody>
+<tr><td>Last number, 0.4.0 to 0.4.1</td><td>stays</td><td>yes</td><td>stay the same</td></tr>
+<tr><td>Middle number, 0.4 to 0.5</td><td>stays</td><td>the notes say so</td><td>may change until 1.0, and the notes say how</td></tr>
+<tr><td>First number, 1 to 2</td><td>stays</td><td>the notes say so</td><td>may change, and the notes say how</td></tr>
+</tbody>
+</table>
+<ul>
+<li>You can skip versions. Every release upgrades straight from v0.3.0 or anything later.</li>
+<li>If that oldest version ever moves up, only a new middle or first number does it. The program then refuses an older database unchanged and names the version to start on it once.</li>
+<li>A build of <code>main</code> between two releases can be upgraded like a release.</li>
+</ul>
+
+<h2 id="change-the-tables">Change the tables</h2>
+<p>This part is for people who work on Argus itself.</p>
+<ol>
+<li>Add a file with the next number to the folder <code>migrations</code> of the domain. A file that is on <code>main</code> never changes, because databases ran it already. A test compares each one with <code>internal/core/testdata/migrations.sum</code>.
+<pre><code class="language-bash">go test ./internal/core -run TestFilesStay -args -add    # adds the new file to the list
+</code></pre></li>
+<li>When older versions can go on after it, say why in its first line. Argus then refuses the file if it does more than add tables, indexes and columns. A file without this line is one way. Statements in the code name their columns and never use <code>SELECT *</code>, so that a version goes on when a later one adds a column.
+<pre><code class="language-sql">-- additive: older versions do not read this column
+ALTER TABLE documents ADD COLUMN language text;
+</code></pre></li>
+<li>Write under <strong>Upgrading</strong> in the changelog what a person has to do or know.</li>
+</ol>
+<p>To replace something, take two releases when you can. The first adds the new and fills both, the second takes the old away. There is a way back from the first.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/upgrade-two-releases-phone.svg">
+<img src="../diagrams/upgrade-two-releases.svg" alt="Version 1 has the column name. Version 2 adds label and writes both, and version 1 still runs on it. Version 3 drops name, which stops version 1."></picture>
+<p>When a version puts something else into the search documents, raise <code>search.Format</code>. When it changes how the ontology is folded, raise <code>snapshotFormat</code>. Both are copies that Argus makes again.</p>
+<p>Each release keeps a small database in <code>server/testdata</code>, and <code>make full</code> upgrades every one of them to the version you are working on. It checks that the tables are those of a new database and that the data is still there. The steps of a release are in <a href="../../AGENTS.md#releases">AGENTS.md</a>.</p>

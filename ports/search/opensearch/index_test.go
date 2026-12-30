@@ -130,7 +130,7 @@ func TestLostIndex(t *testing.T) {
 	if err := x.Keep(ctx, s, search.KnowledgeLayer, search.State{Cursor: "c"}); err != nil {
 		t.Fatal(err)
 	}
-	other := &Index{c: x.c, prefix: x.prefix}
+	other := &Index{c: x.c, prefix: x.prefix, format: x.format}
 	if err := other.Drop(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -144,6 +144,39 @@ func TestLostIndex(t *testing.T) {
 	got, err := x.Rank(ctx, s, search.Query{Kind: "facts", Vec: []float32{1, 0}, Size: 5})
 	if err != nil || len(got.Lists["vector"]) != 1 {
 		t.Fatalf("after the loss: %v %v", got.Lists, err)
+	}
+}
+
+// TestFormats checks that two versions with documents of their own format do not see each other's, and that the one
+// after them takes the oldest away.
+func TestFormats(t *testing.T) {
+	x, ctx, s := open(t), context.Background(), search.Scope{Tenant: "a", Namespace: "n"}
+	next := func(format int) *Index {
+		out := &Index{c: x.c, prefix: x.prefix, format: format, fields: map[string]map[int]bool{}}
+		t.Cleanup(func() { _ = out.Drop(context.Background()) })
+		return out
+	}
+	kept := func(x *Index) bool {
+		_, ok, err := x.State(ctx, s, search.KnowledgeLayer)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+	second, third := next(2), next(3)
+	for _, v := range []*Index{x, second, third} {
+		if kept(v) {
+			t.Fatalf("format %d finds documents before it wrote any", v.format)
+		}
+		if err := v.Keep(ctx, s, search.KnowledgeLayer, search.State{Cursor: "c"}); err != nil {
+			t.Fatal(err)
+		}
+		if v == second && !kept(x) {
+			t.Error("the format before is gone while its version may still run")
+		}
+	}
+	if kept(x) || !kept(second) || !kept(third) {
+		t.Error("the third format keeps the second and no other")
 	}
 }
 

@@ -7,6 +7,7 @@
         {"file": "features.html", "live": "overview"},
         {"file": "samples.html", "live": "ask"},
         {"file": "usage.html", "label": "Install and use"},
+        {"file": "upgrades.html"},
         {"file": "quality.html", "label": "How good it is", "live": "quality"}
       ]
     },
