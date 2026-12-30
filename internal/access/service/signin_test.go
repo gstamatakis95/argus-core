@@ -5,6 +5,7 @@ package service
 import (
 	"context"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -248,4 +249,22 @@ func TestPauseAndDelete(t *testing.T) {
 			t.Errorf("the next workspace of that key has %v", ms.GetMembers())
 		}
 	})
+}
+
+// TestANewWorkspaceIsAnnounced checks that the first owner of the default workspace is announced once, by the name they
+// go by, and so is whoever makes a workspace.
+func TestANewWorkspaceIsAnnounced(t *testing.T) { onEach(t, testANewWorkspaceIsAnnounced) }
+
+// testANewWorkspaceIsAnnounced is TestANewWorkspaceIsAnnounced on one store.
+func testANewWorkspaceIsAnnounced(t *testing.T, h *harness) {
+	ctx, told := context.Background(), []string{}
+	h.svc.Cfg.BootstrapOwners = []string{"ann@example.org"}
+	h.svc.Opened = func(_ context.Context, tenant, by string) { told = append(told, tenant+" "+by) }
+	for _, who := range []string{"bob@example.org", "ann@example.org", "ann@example.org"} {
+		must(h.client.Me(ctx, as(h, who, &accessv1.MeRequest{})))
+	}
+	must(h.client.CreateWorkspace(ctx, as(h, "bob@example.org", &accessv1.CreateWorkspaceRequest{Name: "Acme"})))
+	if len(told) != 2 || !strings.HasPrefix(told[0], "default ann") || !strings.HasPrefix(told[1], "acme bob") {
+		t.Errorf("announced %q", told)
+	}
 }

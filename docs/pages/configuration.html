@@ -36,6 +36,7 @@ prompts: /etc/argus/prompts # a folder with your own version of any prompt, see 
 vocabularies: /etc/argus/vocab # a folder with more standard vocabularies, in the format of the shipped ones (none)
 sync_folders: [/srv/documents] # folders of this machine that sync_source may read, see below (none)
 read_memory_mb: 3000        # about how much memory reading one file may take, 64 to 3000
+no_sample: false            # true: a new installation and a new workspace start without the sample, see samples.html
 search_url: opensearch+http://localhost:9200 # OpenSearch, or memory:// to search inside the process
 telemetry: none             # none, log, otlp (OpenTelemetry), or a sink of the host, see telemetry.html
 

@@ -72,7 +72,8 @@ func stillThere(ctx context.Context, t *testing.T, d *Domains, files blob.Store,
 	}
 }
 
-// TestADeletedWorkspaceIsErased deletes one of two workspaces that hold the same.
+// TestADeletedWorkspaceIsErased deletes one of two workspaces that hold the same. The jobs of the other one stay: the
+// two that furnish files, and the one that loads its sample.
 func TestADeletedWorkspaceIsErased(t *testing.T) {
 	ctx, files := context.Background(), blob.NewMemory()
 	d, err := Open(ctx, Options{URL: dbtest.Database(t), Blobs: files})
@@ -97,7 +98,7 @@ func TestADeletedWorkspaceIsErased(t *testing.T) {
 	for tenant, kept := range map[string]bool{"acme": false, "globex": true} {
 		stillThere(ctx, t, d, files, tenant, kept)
 	}
-	if stats, err := d.Jobs.Stats(ctx); err != nil || stats[jobs.Ready].Depth != 2 {
+	if stats, err := d.Jobs.Stats(ctx); err != nil || stats[jobs.Ready].Depth != 3 {
 		t.Errorf("%+v jobs are left, %v", stats, err)
 	}
 }

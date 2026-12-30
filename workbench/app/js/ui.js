@@ -420,9 +420,9 @@ export function Loading({ state, children }) {
   return html`${state.error && html`<p class="notice err" role="alert">This may be out of date, it could not be loaded again. ${state.error.message} <button class="btn sm" onClick=${state.reload}>Try again</button></p>`}${children(state.data)}`
 }
 
-export function Pager({ total, offset, limit, onChange, noun = "row" }) {
+export function Pager({ total, offset, limit, onChange, noun = "row", nouns }) {
   if (!total) return null
-  return html`<div class="pager"><span class="num">${offset + 1} to ${Math.min(total, offset + limit)} of ${plural(total, noun)}</span>
+  return html`<div class="pager"><span class="num">${offset + 1} to ${Math.min(total, offset + limit)} of ${plural(total, noun, nouns)}</span>
     <button class="btn sm" disabled=${offset === 0} onClick=${() => onChange(Math.max(0, offset - limit))}>Previous</button>
     <button class="btn sm" disabled=${offset + limit >= total} onClick=${() => onChange(offset + limit)}>Next</button></div>`
 }

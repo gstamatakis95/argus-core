@@ -185,6 +185,25 @@ func expects(text string) *pb.Question {
 	return &pb.Question{Text: text, Checks: &pb.Checks{Answer: "Summit"}}
 }
 
+// TestADatasetOfOneNamespace is listed there alone and leaves with it, unlike one that all share.
+func TestADatasetOfOneNamespace(t *testing.T) {
+	l := newLab(t)
+	mine, theirs := scope.Scope{Tenant: "default", Namespace: "mine"}, scope.Scope{Tenant: "default", Namespace: "x"}
+	own := ok[*pb.Dataset](l)(l.s.PutDataset(l.ctx, "default", &pb.Dataset{Name: "Own", OnlyIn: "mine"}))
+	ok[[]*pb.Question](l)(l.s.PutQuestions(l.ctx, "default", own.Id, []*pb.Question{expects("one")}, nil))
+	l.dataset(expects("one"))
+	count := func(sc scope.Scope) int { return len(ok[[]*pb.Dataset](l)(l.s.Datasets(l.ctx, sc))) }
+	if a, b := count(mine), count(theirs); a != 2 || b != 1 {
+		t.Fatalf("%d datasets in the namespace, %d beside it", a, b)
+	}
+	if err := errors.Join(l.s.Leave(l.ctx, theirs), l.s.Leave(l.ctx, mine)); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(mine); n != 1 {
+		t.Errorf("%d datasets are left", n)
+	}
+}
+
 // TestDatasets covers renaming, replacing, deleting and what is refused. A question keeps the text it was written with.
 func TestDatasets(t *testing.T) {
 	l := newLab(t)
@@ -198,11 +217,12 @@ func TestDatasets(t *testing.T) {
 		t.Fatalf("questions %v", qs)
 	}
 	ok[*pb.Dataset](l)(l.s.PutDataset(l.ctx, "default", &pb.Dataset{Id: id, Name: "Renamed"}))
-	ds := ok[[]*pb.Dataset](l)(l.s.Datasets(l.ctx, "default"))
+	ds := ok[[]*pb.Dataset](l)(l.s.Datasets(l.ctx, scope.Scope{Tenant: "default", Namespace: "default"}))
 	if len(ds) != 1 || ds[0].Name != "Renamed" || ds[0].Questions != 3 || ds[0].By.Id != "Dana" {
 		t.Fatalf("datasets %v", ds)
 	}
-	if other := ok[[]*pb.Dataset](l)(l.s.Datasets(l.ctx, "acme")); len(other) != 0 {
+	acme := scope.Scope{Tenant: "acme", Namespace: "default"}
+	if other := ok[[]*pb.Dataset](l)(l.s.Datasets(l.ctx, acme)); len(other) != 0 {
 		t.Fatal("another tenant sees the dataset")
 	}
 	if n := ok[int](l)(l.s.DeleteQuestions(l.ctx, "default", id, []string{qs[1].Id}, nil)); n != 1 {
@@ -522,7 +542,7 @@ func TestSight(t *testing.T) {
 	l.is(second(l.s.PutQuestions(ctx, "default", id, []*pb.Question{{Text: "x", About: "deals",
 		Checks: &pb.Checks{Answer: "x"}}}, nil)), fault.ErrForbidden)
 	rows := ok[[]*pb.Run](l)(l.s.Runs(ctx, "default", id, 0))
-	ds := ok[[]*pb.Dataset](l)(l.s.Datasets(ctx, "default"))
+	ds := ok[[]*pb.Dataset](l)(l.s.Datasets(ctx, scope.Scope{Tenant: "default", Namespace: "default"}))
 	if len(rows) != 1 || rows[0].Id != run.Id || ds[0].LastRun.GetId() != run.Id || ds[0].Questions != 2 {
 		t.Fatalf("runs %v, datasets %v", rows, ds)
 	}

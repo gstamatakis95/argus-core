@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 330" width="960" height="330" role="img">
-<title>What happens when you explore a sample</title>
+<title>What happens to the sample</title>
 <style>
 :root{--sheet:#f7f9f8;--area:#e7ecea;--ink:#13262c;--ink2:#4c5f64;--plain:#fff;--edge:#c6d0cc;--source:#f4e7c8;--agent:#dfe3f8;--store:#d3ebdd;--people:#f6dbe1;--mark:#f8dc7c;--source-s:#a16400;--agent-s:#2a3fcb;--store-s:#17734d;--people-s:#b02a4c}
 @media (prefers-color-scheme:dark){:root{--sheet:#142329;--area:#0e191c;--ink:#e3ebe8;--ink2:#a3b4b3;--plain:#22363d;--edge:#3a525a;--source:#44370f;--agent:#28367a;--store:#17452f;--people:#54213a;--mark:#806a14;--source-s:#e2ad4a;--agent-s:#93a5ff;--store-s:#62c99d;--people-s:#f08aa2}}
@@ -22,21 +22,21 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 </style>
 <rect class="sheet" width="960" height="330" rx="16"/>
 <rect class="box people" x="30" y="80" width="150" height="96" rx="8"/>
-<text class="strong" x="44" y="111.5">You</text>
-<text class="body" x="44" y="133.5">press Explore this</text>
-<text class="body" x="44" y="153.5">sample</text>
+<text class="strong" x="44" y="111.5">Something new</text>
+<text class="body" x="44" y="133.5">Argus, or a</text>
+<text class="body" x="44" y="153.5">workspace</text>
 <rect class="area" x="220" y="30" width="440" height="176" rx="14"/>
 <text class="strong" x="236" y="55">A namespace of its own</text>
 <rect class="box agent" x="240" y="80" width="180" height="96" rx="8"/>
-<text class="strong" x="254" y="121.5">Read, day by day</text>
-<text class="body" x="254" y="143.5">28 releases, no model</text>
+<text class="strong" x="254" y="111.5">Read, day by day</text>
+<text class="body" x="254" y="133.5">releases, photos and a</text>
+<text class="body" x="254" y="153.5">spreadsheet, no model</text>
 <rect class="box store" x="460" y="80" width="180" height="96" rx="8"/>
-<text class="strong" x="474" y="121.5">Six years of facts</text>
-<text class="body" x="474" y="143.5">with history and alerts</text>
+<text class="strong" x="474" y="121.5">Every feature</text>
+<text class="body" x="474" y="143.5">has something to show</text>
 <rect class="box people" x="720" y="80" width="210" height="96" rx="8"/>
-<text class="strong" x="734" y="111.5">The tour</text>
-<text class="body" x="734" y="133.5">nine stops, from a question</text>
-<text class="body" x="734" y="153.5">to the alerts</text>
+<text class="strong" x="734" y="121.5">The tour</text>
+<text class="body" x="734" y="143.5">34 stops in five parts</text>
 <path class="flow" d="M180 128L233 128"/>
 <path class="head" d="M0 0L-10 -5.5L-10 5.5Z" transform="translate(240 128) rotate(0)"/>
 <path class="flow" d="M420 128L453 128"/>
@@ -44,11 +44,11 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 <path class="flow" d="M640 128L713 128"/>
 <path class="head" d="M0 0L-10 -5.5L-10 5.5Z" transform="translate(720 128) rotate(0)"/>
 <rect class="box plain" x="30" y="244" width="390" height="60" rx="8"/>
-<text class="strong" x="44" y="267.5">Your own data</text>
-<text class="body" x="44" y="289.5">is in other namespaces and never touched</text>
+<text class="strong" x="44" y="267.5">Your own namespace</text>
+<text class="body" x="44" y="289.5">starts empty and is never touched</text>
 <rect class="box quiet" x="720" y="244" width="210" height="60" rx="8"/>
 <text class="strong" x="734" y="267.5">Deleted</text>
-<text class="body" x="734" y="289.5">with everything in it</text>
+<text class="body" x="734" y="289.5">and stays away</text>
 <path class="flow dash" d="M550 206L550 264Q550 274 560 274L713 274"/>
 <path class="head" d="M0 0L-10 -5.5L-10 5.5Z" transform="translate(720 274) rotate(0)"/>
 <text class="small" x="635" y="265" text-anchor="middle">one click</text>

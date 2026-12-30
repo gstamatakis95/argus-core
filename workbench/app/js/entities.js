@@ -104,7 +104,7 @@ export function EntitiesView({ query, graph }) {
         <td><${StatusPicker} kind="entity" id=${e.id} status=${e.review}/></td></tr>`)}</tbody></table>`
       : folded.length ? html`<${Empty} title="Every entity here has a number or a code for a name" inside>Open a class above to see them.<//>`
       : html`<${Empty} title="No entities match these filters" inside>Clear a filter, or add the entity yourself.<//>`}<//></div>
-    ${state.data && html`<${Pager} total=${state.data.total} offset=${+q.offset} limit=${limit} noun="entity" onChange=${o => go("entities", null, { ...q, offset: o })}/>`}
+    ${state.data && html`<${Pager} total=${state.data.total} offset=${+q.offset} limit=${limit} noun="entity" nouns="entities" onChange=${o => go("entities", null, { ...q, offset: o })}/>`}
     <${BulkBar} kind="entity" ids=${[...sel.keys()]} clear=${() => setSel(new Map())}>
       <button class="btn" onClick=${() => setDialog("retype")}>Change class</button>
       <button class="btn" disabled=${sel.size < 2} title=${sel.size < 2 ? "Select two or more to merge" : ""} onClick=${() => setDialog("merge")}>Merge</button><//>

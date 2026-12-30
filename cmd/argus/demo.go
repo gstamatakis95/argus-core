@@ -11,7 +11,8 @@ import (
 	demos "github.com/gstamatakis95/argus-knowledge-base/internal/demo"
 )
 
-// demo seeds the demo data and serves the result unless --serve=false.
+// demo seeds the demo data and serves the result unless --serve=false. The sample goes first, since the demo data makes
+// the installation one that is used.
 func demo(ctx context.Context, args []string, out io.Writer) error {
 	var domain string
 	var serveAfter, backdate, withAlerts, team bool
@@ -33,6 +34,9 @@ func demo(ctx context.Context, args []string, out io.Writer) error {
 		return err
 	}
 	defer d.Close()
+	if err := s.greet(ctx, d); err != nil {
+		return err
+	}
 	logf := func(format string, a ...any) { _, _ = fmt.Fprintf(out, format+"\n", a...) }
 	if err := demos.Seed(ctx, d, demos.Options{Domain: domain, Alerts: withAlerts,
 		Backdate: backdate, Team: team, Log: logf}); err != nil {

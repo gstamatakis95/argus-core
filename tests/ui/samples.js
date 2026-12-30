@@ -1,5 +1,5 @@
-// Browser test for the samples: the offer on an empty Overview, loading one into a namespace of its own, every stop of
-// the guided tour, the offer under the namespace picker, and deleting the sample again.
+// Browser test for the samples: the one that a new user finds, every stop of its guided tour with something to see at
+// each, the offer under the namespace picker, deleting the sample, and loading it again from an empty Overview.
 //
 //   ARGUS_DATABASE_URL=postgres://localhost/samples argus demo --team --set sign_in.open=true --addr 127.0.0.1:8767 &
 //   node tests/ui/samples.js http://127.0.0.1:8767 [screenshot-dir]
@@ -33,61 +33,82 @@ async function main() {
     }
   }
   const id = v => page.locator(`[data-testid="${v}"]`)
+  // the title of the tour once it is the wanted one, else the one it stays at
+  const title = async want => {
+    await page.locator(".tour-title").getByText(want, { exact: true }).waitFor({ timeout: 5000 }).catch(() => {})
+    return page.locator(".tour-title").innerText()
+  }
   const text = async v => (await id(v).innerText()).replace(/\s+/g, " ")
   const here = async () => decodeURIComponent((await context.cookies()).find(c => c.name === "argus_ns").value)
 
-  // ---- an empty workspace offers a sample ----
+  // ---- a new user finds a sample beside an empty workspace ----
   const before = await get("/ui/summary")
   await page.goto(`${base}/#/overview`)
   await id("sample-card").waitFor()
   check("an empty workspace offers a sample", /Artemis program/.test(await text("sample-card")))
   check("a workspace that is no sample has no tour", await id("tour").count() === 0)
+  await page.locator('[data-testid="sample-card"][data-state="ready"]').waitFor({ timeout: 60000 })
+  check("nobody had to load it", /Open the sample/.test(await text("sample-card")), await text("sample-card"))
   await snap("01-offer")
   await id("sample-load").click()
-  await page.waitForTimeout(150)
-  await snap("02-loading")
-  await id("tour").waitFor({ timeout: 60000 })
+  await id("tour").waitFor()
   const ns = await here()
-  check("it opens by itself, in a namespace of its own", /^artemis-/.test(ns), ns)
+  check("it opens in a namespace of its own", /^artemis-/.test(ns), ns)
   await page.locator(".page-title h1 a").first().waitFor()
-  check("it is full of facts", /\d{2} facts? about/.test(await page.locator(".page-title h1").innerText()))
+  check("it is full of facts", /\d{3} facts? about/.test(await page.locator(".page-title h1").innerText()))
   await snap("03-overview")
 
-  // ---- the tour ----
-  const said = [/Randy Bresnik/, /lunar South Pole/, /no earlier than 2025/, /April 1, 2026/, /Bob Hines/]
-  for (let i = 0; i < said.length; i++) {
-    await id("tour-do").click()
-    await page.waitForFunction(re => new RegExp(re).test(document.querySelector("main.page").innerText), said[i].source, { timeout: 15000 }).catch(() => {})
-    const seen = await page.locator("main.page").innerText()
-    check(`question ${i + 1} is answered`, said[i].test(seen), seen.slice(-300))
-    if (i === 0 || i === 2 || i === 4) await snap(`04-question-${i + 1}`)
-    const box = await id("tour").boundingBox()
-    check(`the tour stays in view at question ${i + 1}`, box && box.y >= 0 && box.y < 100, JSON.stringify(box))
-    await id("tour-next").click()
+  // ---- the tour: what each stop has to show, by its title ----
+  const shows = {
+    "Ask what is true now": /Randy Bresnik/, "Ask about an earlier day": /lunar South Pole/,
+    "Ask what was known back then": /no earlier than 2025/, "Follow a change over time": /April 1, 2026/,
+    "Find everything of a kind": /Bob Hines/, "Go back in time": /Read \d+ sources/,
+    "Walk through the graph": /Most connected[^]*Artemis II/, "Read a page that writes itself": /Artemis III, as planned today[^]*Up to date/,
+    "Get what nobody wrote down": /Launch Pad 39B is part of NASA[^]*Kennedy Space Center/,
+    "Take it with you": /2\s+accepted/, "Look at the files": /nasa-photos\.jsonl[^]*nasa-facilities\.csv/,
+    "See a spreadsheet as facts": /Test Stand A-1/, "Filter records by any field": /121 records/,
+    "See the words that the texts use": /space agency/, "Check where a fact comes from": /Reid Wiseman, commander/,
+    "Open the page of a thing": /Artemis III/, "Keep codes out of the way": /with a number or a code for a name/,
+    "Find what belongs together": /\d+ patterns/, "Look under a subject": /Artemis by subject/,
+    "Check the facts that matter most": /likely wrong/, "Answer an agent": /release-reader/,
+    "Settle a disagreement": /sept\. 3[^]*sept\. 4/i, "Join two names of one person": /Christina Hammock Koch/,
+    "Undo the merge of two words": /Nasa photo into Photo/, "Vote on a change": /Lena Fischer/,
+    "Join a discussion": /Tomás Ortiz/, "Agree on the words": /The person at the head of a space agency/,
+    "See what changed": /low Earth orbit/, "Let something happen by itself": /Note each new launch date[^]*[1-9]\d* runs?/,
+    "See how much is checked": /facts checked by a person/, "Test the answers": /6 right/,
+    "Say what matters to you": /What this is about[^]*yours added/, "Take something back": /Maria Keller/,
+    "Connect your agent": /Where does it run/,
   }
-  await id("tour-do").click()
-  await page.waitForFunction(() => /second launch attempt/.test(document.querySelector("main.page").innerText), null, { timeout: 15000 })
-  await snap("05-disagreement")
-  const both = await page.locator("main.page").innerText()
-  check("the disagreement shows both days", /sept\. 3/i.test(both) && /sept\. 4/i.test(both), both.slice(0, 600))
-  await id("tour-next").click()
-  await id("tour-do").click()
-  await page.waitForFunction(() => /Christina Koch/.test(document.querySelector("main.page").innerText), null, { timeout: 15000 })
-  check("both names of one person are listed", /Christina Hammock Koch/.test(await page.locator("main.page").innerText()))
-  await snap("06-two-names")
-  await id("tour-next").click()
-  await id("tour-do").click()
-  await page.waitForURL(/#\/timeline/)
-  await page.waitForTimeout(800)
-  await snap("07-timeline")
-  await id("tour-next").click()
-  await id("tour-do").click()
-  await page.waitForFunction(() => /low Earth orbit/.test(document.querySelector("main.page").innerText), null, { timeout: 15000 })
-  await snap("08-alerts")
-  check("every stop is marked as done", await page.locator(".tour-stops button.done").count() === 9)
+  const pictures = ["Ask what is true now", "Ask what was known back then", "Find everything of a kind", "Settle a disagreement",
+    "Join two names of one person", "Go back in time", "See what changed", "Test the answers"]
+  const tour = (await get("/ui/samples", ns)).current.tour
+  check("every stop is expected to show something", tour.length > 0 && tour.every(s => shows[s.title]) && Object.keys(shows).length === tour.length)
+  for (const [i, stop] of tour.entries()) {
+    check(`stop ${i + 1} is ${stop.title}`, (await title(stop.title)) === stop.title)
+    await id("tour-do").click()
+    const said = shows[stop.title] || /./
+    const all = () => page.evaluate(() => [document.querySelector("main.page").innerText, ...[...document.querySelectorAll("main.page input, main.page textarea")].map(x => x.value)].join("\n"))
+    for (let n = 0; n < 60 && !said.test(await all()); n++) await page.waitForTimeout(250)
+    const seen = await all()
+    check(`${stop.title}: it has something to show`, said.test(seen), seen.replace(/\s+/g, " ").slice(0, 700))
+    if (pictures.includes(stop.title)) await snap(`04-${String(i + 1).padStart(2, "0")}`)
+    if (stop.ask) {
+      const box = await id("tour").boundingBox()
+      check("the tour stays in view beside an answer", box && box.y >= 0 && box.y < 100, JSON.stringify(box))
+    }
+    if (i < tour.length - 1) await id("tour-next").click()
+  }
+  const parts = await id("tour-part").allInnerTexts()
+  check("every part is done", parts.length === 5 && parts.every(p => /(\d+) of \1$/.test(p.trim())), parts.join(", "))
   await page.reload()
   await id("tour").waitFor()
-  check("the tour is remembered", await page.locator(".tour-stops button.done").count() === 9)
+  check("the tour is remembered", (await id("tour-part").allInnerTexts()).join() === parts.join())
+  await id("tour-part").nth(1).click()
+  check("a part starts at its first stop", (await title("Look at the files")) === "Look at the files")
+  await page.locator(".tour-stops button").nth(2).click()
+  check("a stop can be picked", (await title("Filter records by any field")) === "Filter records by any field")
+  await page.locator(".tour-go").getByText("Back", { exact: true }).click()
+  check("the way goes back too", (await title("See a spreadsheet as facts")) === "See a spreadsheet as facts")
   await id("tour-toggle").click()
   check("the tour can be hidden", await id("tour-stop").count() === 0)
   await page.setViewportSize({ width: 390, height: 844 })
@@ -120,6 +141,17 @@ async function main() {
   check("nothing of it is left", (await get("/ui/summary", ns)).counts.documents === 0)
   const after = await get("/ui/summary")
   check("the other data is untouched", JSON.stringify(after.counts) === JSON.stringify(before.counts))
+  check("its answer tests are gone too", !((await (await fetch(`${base}/argus.answertests.v1.AnswerTestsService/ListDatasets`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })).json()).datasets || []).length)
+
+  // ---- loading it again ----
+  await context.addCookies([{ name: "argus_ns", value: "fresh", url: base }])
+  await page.goto(`${base}/#/overview`)
+  await page.reload()
+  await id("sample-card").waitFor()
+  check("one that was deleted is only offered", /Explore this sample/.test(await text("sample-card")))
+  await id("sample-load").click()
+  await id("tour").waitFor({ timeout: 60000 })
+  check("it opens by itself once it is loaded", /^artemis-/.test(await here()) && await here() !== ns)
 
   check("no errors on the page", !errors.length, errors.join(" | "))
   await browser.close()

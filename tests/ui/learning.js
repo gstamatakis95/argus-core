@@ -87,7 +87,9 @@ async function main() {
   await snap("03-queue")
 
   // ---- one verdict in the UI: the rest is re-scored at once ----
-  const target = lowered || top
+  // the last fact of a rejected wording is left for the button that rejects the rest
+  const twin = lowered && q0.items.some(i => i.id !== lowered.id && i.fact.property.id === lowered.fact.property.id)
+  const target = twin ? lowered : q0.items.find(i => i.id !== lowered?.id)
   const before = await get("/ui/learn")
   const sameKind = q0.items.filter(i => i.id !== target.id && i.fact.property.id === target.fact.property.id)
   const tcard = page.locator(".panel.next", { has: page.locator(`a[href*="${target.fact.subject.id}"]`) }).filter({ hasText: target.fact.property.label }).first()
@@ -117,17 +119,24 @@ async function main() {
   check("and back", await page.locator(".lchip").count() > 0)
 
   // ---- act on a pattern from the Trust screen ----
+  // the demo rejects facts at random, so there may be too few verdicts for a pattern
+  const ready = d => d.patterns.find(p => p.unchecked > 0 && p.wrong >= 3 && p.kept === 0 && p.after < 0.35)
+  const reject = id => fetch(`${base}/review/tags/bulk`, { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ items: [{ kind: "fact", id, review: "REJECTED", reviewer: "George" }] }) })
+  for (const i of sameKind.slice(0, -1)) {
+    if (ready(await get("/ui/learn"))) break
+    await reject(i.id)
+  }
   await open("trust")
   check("the latest verdict is shown with what it moved", (await page.locator(".lastv").textContent()).includes("Rejected"))
   await snap("05-latest-verdict")
   const d1 = await get("/ui/learn")
-  const bulk = d1.patterns.find(p => p.unchecked > 0 && p.wrong >= 3 && p.kept === 0 && p.after < 0.35)
-  if (bulk) {
-    await page.locator(".learn button.danger", { hasText: `Reject the remaining ${bulk.unchecked}` }).first().click()
-    await settle(1800)
-    const d2 = await get("/ui/learn")
-    check("rejecting the rest of a pattern in one step", d2.labels === d1.labels + bulk.unchecked && d2.unchecked === d1.unchecked - bulk.unchecked, JSON.stringify([d1.labels, d2.labels, bulk.unchecked]))
-  } else check("a pattern with unchecked facts left offers to reject them (none in this corpus state)", true)
+  const bulk = ready(d1)
+  check("a pattern has unchecked facts left", !!bulk, JSON.stringify(d1.patterns.map(p => [p.property, p.kept, p.wrong, p.unchecked, p.after])))
+  await page.locator(".learn button.danger", { hasText: `Reject the remaining ${bulk.unchecked}` }).first().click()
+  await settle(1800)
+  const d2 = await get("/ui/learn")
+  check("rejecting the rest of a pattern in one step", d2.labels === d1.labels + bulk.unchecked && d2.unchecked === d1.unchecked - bulk.unchecked, JSON.stringify([d1.labels, d2.labels, bulk.unchecked]))
   await snap("06-after-bulk")
   const look = page.locator(".learn a.btn", { hasText: "Look at them" })
   if (await look.count()) {  // only patterns with unchecked facts left have the link
