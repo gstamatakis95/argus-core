@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/dbtest"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
@@ -181,5 +182,21 @@ func TestAReasonIsCutBetweenCharacters(t *testing.T) {
 	}
 	if r := store.Str(vs[0], "reason"); !utf8.ValidString(r) || len(r) < 198 || len(r) > 200 {
 		t.Errorf("the reason has %d bytes and ends in %q", len(r), r[len(r)-3:])
+	}
+}
+
+// TestInvariantsSeeWhatNobodyVersioned changes a live row behind the store's back.
+func TestInvariantsSeeWhatNobodyVersioned(t *testing.T) {
+	s, ctx := open(t)
+	id := must(s.Insert(ctx, things, store.Row{"name": "Acme"}))
+	err := s.DB().InTx(ctx, scope.Default, func(ctx context.Context, tx db.Tx) error {
+		_, err := tx.Set(ctx, things.Spec(), expr.Eq("id", id), db.Row{"n": 5})
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := must(s.Invariants(ctx, things))["projection"]; len(got) != 1 || got[0] != "things/"+id {
+		t.Errorf("the check found %v", got)
 	}
 }

@@ -93,11 +93,13 @@ CREATE TABLE filings (
   day         text NOT NULL,
   step        bigint NOT NULL,
   created_at  timestamptz,
+  several     boolean NOT NULL DEFAULT false,
   PRIMARY KEY (tenant, namespace, id)
 );
 CREATE INDEX filings_subject ON filings (tenant, namespace, taxonomy_id, subject_id, score);
 CREATE INDEX filings_step ON filings (tenant, namespace, taxonomy_id, step, doc_id);
 CREATE INDEX filings_doc ON filings (tenant, namespace, doc_id);
+CREATE INDEX filings_several ON filings (tenant, namespace, taxonomy_id) WHERE several;
 SELECT scope_wall('filings');
 
 -- key names what a suggestion is about, so that one that was turned down is not made again.

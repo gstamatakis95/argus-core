@@ -2,7 +2,9 @@
 -- that were taken out of it (pii_map), the uploads (runs), and the feed of what was put and deleted (doc_events).
 
 -- ended_at is the earliest day on which another source ends the document, and voided says that another source takes it
--- back. Both follow from doc_cancels. What a document says about its own period is in its meta.
+-- back. Both follow from doc_cancels. What a document says about its own period is in its meta. For a revision from a
+-- queue, line is the part of the queue that keeps its messages in order, and rank the place in it. A message that comes
+-- after a newer one of its line changes nothing.
 CREATE TABLE documents (
   tenant      text NOT NULL,
   namespace   text NOT NULL,
@@ -17,6 +19,8 @@ CREATE TABLE documents (
   created_at  timestamptz,
   ended_at    text,
   voided      boolean,
+  line        text,
+  rank        text,
   PRIMARY KEY (tenant, namespace, id),
   UNIQUE (tenant, namespace, source_ref, revision)
 );

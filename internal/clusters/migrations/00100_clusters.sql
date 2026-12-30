@@ -18,7 +18,8 @@ SELECT scope_wall('vectors');
 -- kind of records that the documents of a pattern are of once it was read. also has the central documents of the
 -- clusters that were pinned together with it. epoch and step are how far the documents were taken in when the cluster
 -- was pinned. What was taken in later is new for the pin, also when the document store has had it for longer. Pins from
--- before have none, and go by the date.
+-- before have none, and go by the date. seen is up to where the documents and the graph were looked at for the pin, so
+-- that the next job looks only at what came after. Anything else has it look at every document of the pin.
 CREATE TABLE pins (
   tenant      text NOT NULL,
   namespace   text NOT NULL,
@@ -37,6 +38,7 @@ CREATE TABLE pins (
   also        text,
   epoch       text,
   step        bigint,
+  seen        text NOT NULL DEFAULT '',
   PRIMARY KEY (tenant, namespace, id)
 );
 SELECT scope_wall('pins');
