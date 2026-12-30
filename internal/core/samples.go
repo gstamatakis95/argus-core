@@ -36,6 +36,6 @@ func (d *Domains) Welcome(ctx context.Context, tenant, by string) (bool, error) 
 // is only logged.
 func (d *Domains) greet(ctx context.Context, tenant, by string) {
 	if _, err := d.Welcome(ctx, tenant, by); err != nil {
-		slog.Warn("a new workspace has no sample", "error", err)
+		slog.WarnContext(ctx, "a new workspace has no sample", "error", err)
 	}
 }
