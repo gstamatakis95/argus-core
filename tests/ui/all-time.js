@@ -44,8 +44,8 @@ async function timeline({ page, escape, calm, open, here, press, button, dialog,
   }
   await press("Today", world).catch(() => {})
   await moves("play walks through the world", world, async () => {
-    await press("Previous change in the world")
-    await press("Previous change in the world")
+    // further back than play comes in the time it gets
+    for (let i = 0; i < 4; i++) await press("Previous change in the world")
     await press("Play through every change in the world")
     await page.waitForTimeout(1500)
     await press("Pause")

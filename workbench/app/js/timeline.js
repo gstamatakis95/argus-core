@@ -923,9 +923,9 @@ function Player({ m, query, graph }) {
     setPlaying(ax)
   }
 
-  // the address keeps the point, so a link opens the same moment
+  // the address keeps the point, so a link opens the same moment. Who has just gone elsewhere is not brought back
   useEffect(() => {
-    const h = setTimeout(() => history.replaceState(null, "", href("timeline", focus ? focus.id : null, { on: v === m.today ? "" : iso(v), known: k >= n ? "" : k === 0 ? "1970-01-01T00:00:00Z" : m.steps[k - 1].at })), 250)
+    const h = setTimeout(() => location.hash.startsWith("#/timeline") && history.replaceState(null, "", href("timeline", focus ? focus.id : null, { on: v === m.today ? "" : iso(v), known: k >= n ? "" : k === 0 ? "1970-01-01T00:00:00Z" : m.steps[k - 1].at })), 250)
     return () => clearTimeout(h)
   }, [v, k])
   const step1 = e => {
