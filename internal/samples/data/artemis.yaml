@@ -673,6 +673,7 @@ elsewhere:
   Any model you like: A setting, with a key of yours.
   Algorithms to choose from: A setting of a namespace, also of this one.
   One settings file: A file of the whole program.
+  Upgrades in one step: It is about a next version. Try argus migrate --check.
   Parts you can replace: Code of yours.
   Your own document store: Code of yours.
   Telemetry: A setting of the whole program.
