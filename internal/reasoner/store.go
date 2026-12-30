@@ -16,8 +16,10 @@ import (
 
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	reasonerv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/reasoner/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
@@ -107,21 +109,6 @@ func instant(ts *timestamppb.Timestamp) any {
 	return ts.AsTime()
 }
 
-// stamp is a time column's value as a message, nil when unset.
-func stamp(v any) *timestamppb.Timestamp {
-	t, ok := v.(time.Time)
-	if !ok {
-		return nil
-	}
-	return timestamppb.New(t)
-}
-
-// text is a text column's value, empty when unset.
-func text(v any) string {
-	s, _ := v.(string)
-	return s
-}
-
 // fromRow reads one row of statements.
 func fromRow(r db.Row) (*reasonerv1.Statement, error) {
 	body, err := json.Marshal(r["body"])
@@ -132,15 +119,16 @@ func fromRow(r db.Row) (*reasonerv1.Statement, error) {
 	if err := protojson.Unmarshal(body, st); err != nil {
 		return nil, err
 	}
-	st.Id, st.RecordedAt, st.RetractedAt = text(r["id"]), stamp(r["recorded_at"]), stamp(r["retracted_at"])
+	st.Id, st.RecordedAt, st.RetractedAt = loose.String(r["id"]), bitemporal.Stamp(r["recorded_at"]),
+		bitemporal.Stamp(r["retracted_at"])
 	if r["valid_from"] != nil || r["valid_to"] != nil {
-		st.Validity = &commonv1.Validity{From: stamp(r["valid_from"]), To: stamp(r["valid_to"])}
+		st.Validity = &commonv1.Validity{From: bitemporal.Stamp(r["valid_from"]), To: bitemporal.Stamp(r["valid_to"])}
 	}
 	if st.Provenance == nil {
 		st.Provenance = &commonv1.Provenance{}
 	}
 	st.Provenance.Author = &commonv1.Author{Kind: commonv1.AuthorKind(
-		commonv1.AuthorKind_value[text(r["author_kind"])]), Id: text(r["author"])}
+		commonv1.AuthorKind_value[loose.String(r["author_kind"])]), Id: loose.String(r["author"])}
 	return st, nil
 }
 
@@ -196,7 +184,7 @@ func (s *Store) Retract(ctx context.Context, sc scope.Scope, ids []string, by *c
 		rows, err := tx.Update(ctx, statements, expr.And(expr.In("id", ids...), expr.IsNull("retracted_at")),
 			db.Row{"retracted_at": time.Now().UTC().Truncate(time.Microsecond), "retracted_by": by.GetId()})
 		for _, r := range rows {
-			out = append(out, text(r["id"]))
+			out = append(out, loose.String(r["id"]))
 		}
 		return err
 	})

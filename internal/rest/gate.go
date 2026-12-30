@@ -52,7 +52,7 @@ func (g *API) enter(w http.ResponseWriter, r *http.Request, action string) (*cal
 	c := &call{who: who, w: w}
 	if who.Signed && hasAnyPrefix(r.URL.Path, ownPaths) {
 		if err := alerts.OwnOnly(who.Name, actorOf(r)); err != nil {
-			return nil, alertErr(err)
+			return nil, err
 		}
 	}
 	if ctx, err = viewOf(ctx, r); err != nil {

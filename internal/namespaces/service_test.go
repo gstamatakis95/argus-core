@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/dbtest"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs/mem"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
@@ -93,7 +94,7 @@ func TestACloneReplacesNothingOfPeople(t *testing.T) {
 	if e := entry("copy"); e.State != Failed || !strings.Contains(e.Error, "already has content") {
 		t.Errorf("the clone is %+v", e)
 	}
-	if err := clone("copy"); !errors.Is(err, ErrTaken) || part.held["copy"] != "written meanwhile" {
+	if err := clone("copy"); !errors.Is(err, fault.ErrConflict) || part.held["copy"] != "written meanwhile" {
 		t.Errorf("asked again: %v, it holds %q", err, part.held["copy"])
 	}
 	part.fail = jobs.Fatal(errors.New("disk on fire"))
@@ -148,7 +149,7 @@ func TestASampleThatIsBeingDeletedIsNotCloned(t *testing.T) {
 	if err := s.RemoveSample(ctx, sc, "Ana"); !errors.Is(err, broken) {
 		t.Fatal(err)
 	}
-	if _, err := s.Clone(ctx, sc, []Target{{Name: "copy"}}, "Ana"); !errors.Is(err, ErrInvalid) {
+	if _, err := s.Clone(ctx, sc, []Target{{Name: "copy"}}, "Ana"); !errors.Is(err, fault.ErrInvalid) {
 		t.Errorf("cloning a sample that is being deleted gave %v", err)
 	}
 	if next, err := s.LoadSample(ctx, scope.DefaultTenant, "moon", "Moon", "Ana"); err != nil ||

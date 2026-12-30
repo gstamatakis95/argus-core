@@ -8,7 +8,7 @@ const DATES = {
   STEP_MONTH: { month: "short", year: "numeric" },
   STEP_YEAR: { year: "numeric" },
 }
-export const stepDay = (at, step) => (step === "STEP_WEEK" ? "Week of " : "") + new Date(at).toLocaleString([], { ...DATES[step] || { day: "numeric", month: "short", year: "numeric" }, timeZone: "UTC" })
+const stepDay = (at, step) => (step === "STEP_WEEK" ? "Week of " : "") + new Date(at).toLocaleString([], { ...DATES[step] || { day: "numeric", month: "short", year: "numeric" }, timeZone: "UTC" })
 export const STEPS = { STEP_HOUR: "hour", STEP_DAY: "day", STEP_WEEK: "week", STEP_MONTH: "month", STEP_YEAR: "year" }
 export const many = n => (n || 0).toLocaleString()
 

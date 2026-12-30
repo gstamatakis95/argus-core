@@ -11,8 +11,10 @@ import (
 	"strconv"
 
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/form"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
 
@@ -96,7 +98,7 @@ type kind struct {
 func kindIn(r store.Row) *kind {
 	k := &kind{id: store.Str(r, "id"), name: store.Str(r, "name"), class: store.Str(r, "class_id"),
 		nameField: store.Str(r, "name_field"), active: store.Bool(r, "active"), version: store.Int(r, "version"),
-		learned: store.Int(r, "learned"), note: store.Str(r, "note"), author: authorOf(r)}
+		learned: store.Int(r, "learned"), note: store.Str(r, "note"), author: store.AuthorOf(r)}
 	convert(r["rules"], &k.rules)
 	convert(r["base"], &k.base)
 	if r["base"] == nil {
@@ -116,22 +118,15 @@ func convert(from, to any) {
 
 // row is what the table holds of a kind.
 func (k *kind) row() store.Row {
-	r := store.Row{"name": k.name, "class_id": nullable(k.class), "name_field": nullable(k.nameField),
-		"rules": orEmpty(k.rules), "base": orEmpty(k.base), "active": k.active, "version": k.version,
-		"profile": k.profile, "learned": k.learned, "note": nullable(k.note), "author_kind": kindOf(k.author),
-		"author": k.author.GetId(), "form": nil}
+	r := store.Row{"name": k.name, "class_id": loose.NilIfBlank(k.class), "name_field": loose.NilIfBlank(k.nameField),
+		"rules": basic.OrEmpty(k.rules), "base": basic.OrEmpty(k.base), "active": k.active, "version": k.version,
+		"profile": k.profile, "learned": k.learned, "note": loose.NilIfBlank(k.note),
+		"author_kind": store.AuthorKind(k.author),
+		"author":      k.author.GetId(), "form": nil}
 	if k.form != nil {
 		r["form"] = k.form
 	}
 	return r
-}
-
-// orEmpty is a list that is never null in JSON.
-func orEmpty[T any](xs []T) []T {
-	if xs == nil {
-		return []T{}
-	}
-	return xs
 }
 
 // save writes a kind, a new one under an id of its own.

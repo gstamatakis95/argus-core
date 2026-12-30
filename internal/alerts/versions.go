@@ -13,6 +13,7 @@ import (
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 )
@@ -125,11 +126,11 @@ func following(at string) (string, error) {
 	}
 	c, err := bitemporal.Canon(at)
 	if err != nil {
-		return "", invalid("%v", err)
+		return "", fault.Invalid("%v", err)
 	}
 	t, err := time.Parse(time.RFC3339Nano, c)
 	if err != nil {
-		return "", invalid("%v", err)
+		return "", fault.Invalid("%v", err)
 	}
 	return bitemporal.Micros(t.Add(time.Microsecond)), nil
 }

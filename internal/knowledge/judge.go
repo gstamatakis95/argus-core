@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/guidance"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 
@@ -67,7 +68,7 @@ func (j llmJudge) Contradicts(ctx context.Context, models *commonv1.Models, newF
 	error) {
 	show := func(f FactCard) string {
 		return promptObject([]kv{{"subject", f.Subject}, {"property", f.Property}, {"value", f.Value},
-			{"date", loose.OrNil(f.Date)}, {"quotes", stringsAny(f.Quotes)}})
+			{"date", loose.OrNil(f.Date)}, {"quotes", basic.Anys(f.Quotes)}})
 	}
 	schema := objSchema(map[string]any{"verdict": map[string]any{"type": "string",
 		"enum": []any{"contradicts", "compatible"}}, "confidence": map[string]any{"type": "number"}},
@@ -140,7 +141,7 @@ func (j llmJudge) call(ctx context.Context, models *commonv1.Models, step, syste
 
 // objSchema is a closed JSON Schema object whose listed properties are all required.
 func objSchema(props map[string]any, required ...string) map[string]any {
-	return map[string]any{"type": "object", "properties": props, "required": stringsAny(required),
+	return map[string]any{"type": "object", "properties": props, "required": basic.Anys(required),
 		"additionalProperties": false}
 }
 
@@ -171,7 +172,7 @@ func promptJSON(v any) string {
 		}
 		return "[" + strings.Join(parts, ", ") + "]"
 	case []string:
-		return promptJSON(stringsAny(x))
+		return promptJSON(basic.Anys(x))
 	case float64:
 		if x == float64(int64(x)) {
 			return strconv.FormatFloat(x, 'f', 1, 64)
@@ -185,13 +186,4 @@ func promptJSON(v any) string {
 		return "null"
 	}
 	return strings.TrimRight(b.String(), "\n")
-}
-
-// stringsAny turns strings into a list of values.
-func stringsAny(xs []string) []any {
-	out := make([]any, len(xs))
-	for i, x := range xs {
-		out[i] = x
-	}
-	return out
 }

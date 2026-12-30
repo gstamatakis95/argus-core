@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/flow"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/outbound"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
@@ -171,7 +172,7 @@ func (r *Rules) find(ctx context.Context, name string) (Connection, bool, error)
 // Offer asks an MCP server for its tools before it is connected. A nil secret uses the one that is kept for the name.
 func (r *Rules) Offer(ctx context.Context, in ConnectionIn) ([]action.RemoteTool, error) {
 	if err := outbound.CheckURL(in.URL, r.o.PrivateHosts); err != nil {
-		return nil, refuse(ErrInvalid, "%s", err.Error())
+		return nil, fault.Invalid("%s", err.Error())
 	}
 	token := ""
 	if in.Secret != nil {
@@ -189,7 +190,7 @@ func (r *Rules) Offer(ctx context.Context, in ConnectionIn) ([]action.RemoteTool
 	}
 	out, err := builtin.ListTools(ctx, r.o.Client, in.URL, token)
 	if err != nil {
-		return nil, refuse(ErrInvalid, "%s", err.Error())
+		return nil, fault.Invalid("%s", err.Error())
 	}
 	return out, nil
 }
@@ -251,16 +252,16 @@ func (r *Rules) keepSecret(ctx context.Context, in ConnectionIn, had Connection)
 func (r *Rules) checkConnection(ctx context.Context, in ConnectionIn, had Connection, there bool) error {
 	switch {
 	case !connectionName.MatchString(in.Name):
-		return refuse(ErrInvalid, "the name is made of small letters, digits and dashes, 40 at most")
+		return fault.Invalid("the name is made of small letters, digits and dashes, 40 at most")
 	case there && had.Kind != in.Kind:
-		return refuse(ErrConflict, "%s is connected as %s already, choose another name", in.Name, had.Kind)
+		return fault.Conflict("%s is connected as %s already, choose another name", in.Name, had.Kind)
 	case in.Kind == action.Slack:
 		return r.checkSlack(ctx, in, there)
 	case in.Kind != action.Webhook && in.Kind != action.MCP:
-		return refuse(ErrInvalid, "the kind is slack, webhook or mcp")
+		return fault.Invalid("the kind is slack, webhook or mcp")
 	}
 	if err := outbound.CheckURL(in.URL, r.o.PrivateHosts); err != nil {
-		return refuse(ErrInvalid, "%s", err.Error())
+		return fault.Invalid("%s", err.Error())
 	}
 	return nil
 }
@@ -268,17 +269,17 @@ func (r *Rules) checkConnection(ctx context.Context, in ConnectionIn, had Connec
 // checkSlack allows one Slack app per namespace, with a bot token.
 func (r *Rules) checkSlack(ctx context.Context, in ConnectionIn, there bool) error {
 	if in.URL != "" {
-		return refuse(ErrInvalid, "Slack needs no address")
+		return fault.Invalid("Slack needs no address")
 	}
 	if !there && (in.Secret == nil || !strings.HasPrefix(*in.Secret, "xoxb-")) {
-		return refuse(ErrInvalid, "give the bot token of the Slack app, it starts with xoxb-")
+		return fault.Invalid("give the bot token of the Slack app, it starts with xoxb-")
 	}
 	all, err := r.connections(ctx)
 	if err != nil {
 		return err
 	}
 	if slices.ContainsFunc(all, func(c Connection) bool { return c.Kind == action.Slack && c.Name != in.Name }) {
-		return refuse(ErrConflict, "a Slack app is connected already")
+		return fault.Conflict("a Slack app is connected already")
 	}
 	return nil
 }
@@ -297,7 +298,7 @@ func (r *Rules) picked(ctx context.Context, in ConnectionIn) ([]action.RemoteToo
 		}
 	}
 	if len(out) != len(in.Tools) || len(out) == 0 {
-		return nil, refuse(ErrInvalid, "choose at least one tool, and only tools that the server offers")
+		return nil, fault.Invalid("choose at least one tool, and only tools that the server offers")
 	}
 	return out, nil
 }
@@ -309,7 +310,7 @@ func (r *Rules) Disconnect(ctx context.Context, by, name string) error {
 		return err
 	}
 	if !ok {
-		return refuse(ErrNotFound, "there is no connection %s", name)
+		return fault.NotFound("there is no connection %s", name)
 	}
 	w, _, err := r.world(ctx)
 	if err != nil {
@@ -320,7 +321,7 @@ func (r *Rules) Disconnect(ctx context.Context, by, name string) error {
 		return err
 	}
 	if len(used) > 0 {
-		return refuse(ErrConflict, "%s is used by %s", name, strings.Join(used, ", "))
+		return fault.Conflict("%s is used by %s", name, strings.Join(used, ", "))
 	}
 	if err := r.o.Secrets.Delete(ctx, r.st.Scope(), name); err != nil {
 		return err

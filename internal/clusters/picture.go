@@ -11,6 +11,7 @@ import (
 
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/clusters/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/clusters/grouping"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 )
@@ -105,8 +106,8 @@ func (p *picture) spots(patterns []int, at []grouping.At) []*pb.Spot {
 	for k, i := range patterns {
 		x := p.g.patterns[i]
 		out[k] = &pb.Spot{Id: p.patternID(i), Kind: pb.Kind_KIND_PATTERN, Name: p.g.lines[i].Name,
-			Documents: count(x.Texts), X: at[k].X, Y: at[k].Y, Measures: measures(x.Measures),
-			PinId: p.pinOf(pb.Kind_KIND_PATTERN, i), Lately: count(p.lately[i])}
+			Documents: basic.Int32(x.Texts), X: at[k].X, Y: at[k].Y, Measures: measures(x.Measures),
+			PinId: p.pinOf(pb.Kind_KIND_PATTERN, i), Lately: basic.Int32(p.lately[i])}
 	}
 	return out
 }
@@ -139,8 +140,8 @@ func (p *picture) topics(ctx context.Context, out *pb.ClusterMap) error {
 			return err
 		}
 		out.Spots = append(out.Spots, &pb.Spot{Id: p.topicID(t), Kind: pb.Kind_KIND_TOPIC, Name: name,
-			Documents: count(x.Texts), X: at[t].X, Y: at[t].Y, Measures: measures(x.Measures),
-			PinId: p.pinOf(pb.Kind_KIND_TOPIC, t), Lately: count(lately[t]), Patterns: p.spots(listed[t],
+			Documents: basic.Int32(x.Texts), X: at[t].X, Y: at[t].Y, Measures: measures(x.Measures),
+			PinId: p.pinOf(pb.Kind_KIND_TOPIC, t), Lately: basic.Int32(lately[t]), Patterns: p.spots(listed[t],
 				p.place(listed[t]))})
 	}
 	return nil
@@ -159,7 +160,7 @@ func halfOf(apart [][]float64) []float64 {
 func (p *picture) topic(ctx context.Context, t int, out *pb.ClusterMap) error {
 	all, others := p.inTopics()
 	listed, loose := all[t], evenly(others[t], mostLoose)
-	out.MoreSpots = count(max(0, len(listed)-mostSpots))
+	out.MoreSpots = basic.Int32(max(0, len(listed)-mostSpots))
 	listed = listed[:min(len(listed), mostSpots)]
 	if _, err := p.lines(ctx, listed); err != nil {
 		return err
@@ -177,7 +178,7 @@ func (p *picture) topic(ctx context.Context, t int, out *pb.ClusterMap) error {
 	for k, i := range loose {
 		a := at[len(listed)+k]
 		out.Dots = append(out.Dots, &pb.Dot{Id: p.c.central(p.g.patterns[i]), X: a.X, Y: a.Y,
-			Far: max(0, 1-vectors[k].Dot(p.g.topics[t].Centre)), Documents: count(p.g.patterns[i].Texts)})
+			Far: max(0, 1-vectors[k].Dot(p.g.topics[t].Centre)), Documents: basic.Int32(p.g.patterns[i].Texts)})
 	}
 	return p.titled(ctx, out.Dots)
 }
@@ -197,7 +198,7 @@ func (p *picture) pattern(ctx context.Context, i int, out *pb.ClusterMap) error 
 	at := p.placer.Place(apart)
 	for k, l := range leaves {
 		out.Dots = append(out.Dots, &pb.Dot{Id: p.c.docs[p.c.newest[l]].id, X: at[k].X, Y: at[k].Y,
-			Far: p.c.forest.Between(x.Medoid, l), Documents: count(p.c.forest.Leaves[l].Texts)})
+			Far: p.c.forest.Between(x.Medoid, l), Documents: basic.Int32(p.c.forest.Leaves[l].Texts)})
 	}
 	return p.titled(ctx, out.Dots)
 }

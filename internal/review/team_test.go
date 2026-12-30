@@ -14,6 +14,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
@@ -29,7 +30,7 @@ func TestTheTeamAsItWritesItself(t *testing.T) {
 	failIf(t, m == nil || m.Name != "George" || !m.Can(access.MembersManage), "member %v", m)
 	failIf(t, must(e.r.Member(e.ctx, "Lena")).Can(access.ReviewDecide), "a viewer decides nothing")
 	_, err := e.r.onTeam(e.ctx, "Eve")
-	failIf(t, !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "is not on the team"), "%v", err)
+	failIf(t, !errors.Is(err, fault.ErrInvalid) || !strings.Contains(err.Error(), "is not on the team"), "%v", err)
 	for _, route := range []string{"graph", strings.Repeat("é", 300)} {
 		e.ok(e.r.Seen(e.ctx, "Lena", route))
 	}
@@ -48,7 +49,7 @@ func TestDiscussionAssignmentAndOwnership(t *testing.T) {
 	n := must(e.r.Assign(e.ctx, []TagTarget{{"entity", acme}}, "Tom", "check the plan", "Maria"))
 	failIf(t, n != 1, "assigned %d", n)
 	_, err := e.r.Assign(e.ctx, []TagTarget{{"entity", acme}}, "Nobody Known", "", "Maria")
-	failIf(t, !errors.Is(err, ErrInvalid), "an unknown assignee is refused: %v", err)
+	failIf(t, !errors.Is(err, fault.ErrInvalid), "an unknown assignee is refused: %v", err)
 	c := must(e.r.Comment(e.ctx, "entity", acme, "Is this the parent company? @[Tom] @Lena", "", "Maria"))
 	failIf(t, !slices.Equal(store.Strings(c, "mentions"), []string{"Tom", "Lena"}), "mentions %v", c["mentions"])
 	must(e.r.Comment(e.ctx, "entity", acme, "Yes, same one.", store.Str(c, "id"), "Tom"))
@@ -140,7 +141,7 @@ func TestAProposalIsVotedOnAndApplied(t *testing.T) {
 	p, _ := must2(e.r.Propose(e.ctx, "Clearer plan name, and partners", "Sales asked.", ops, "Lena"))
 	pid := store.Str(p, "id")
 	_, _, err := e.r.Propose(e.ctx, "", "", ops, "Lena")
-	failIf(t, !errors.Is(err, ErrInvalid), "a proposal needs a title: %v", err)
+	failIf(t, !errors.Is(err, fault.ErrInvalid), "a proposal needs a title: %v", err)
 	failIf(t, must(e.reg.Ontology(e.ctx, "")).VersionString() != before, "nothing changed yet")
 	added := store.List(p, "ops")[1].(map[string]any)
 	failIf(t, added["parent"] != "c_acc" || !strings.HasPrefix(store.Str(added, "id"), "cls_"),
@@ -151,7 +152,7 @@ func TestAProposalIsVotedOnAndApplied(t *testing.T) {
 	must(e.r.Vote(e.ctx, pid, "approve", "Tom"))
 	must(e.r.Vote(e.ctx, pid, "changes", "George"))
 	_, _, err = e.r.DecideProposal(e.ctx, pid, "withdraw", "", "Tom")
-	failIf(t, !errors.Is(err, ErrForbidden), "only its author can withdraw: %v", err)
+	failIf(t, !errors.Is(err, fault.ErrForbidden), "only its author can withdraw: %v", err)
 	done, _ := must2(e.r.DecideProposal(e.ctx, pid, "apply", "agreed in standup", "Maria"))
 	failIf(t, store.Str(done, "status") != "applied" || store.Str(done, "decided_by") != "Maria", "%v", done)
 	o := must(e.reg.Ontology(e.ctx, ""))
@@ -225,7 +226,7 @@ func TestAReplyToAReplyJoinsTheThread(t *testing.T) {
 	th := must(e.r.Threads(e.ctx, acme))
 	failIf(t, len(th) != 1 || len(th[0].Comments) != 3 || th[0].Resolved, "threads %v", th)
 	_, err := e.r.Comment(e.ctx, "entity", e.ids["Globex"], "Elsewhere", store.Str(reply, "id"), "George")
-	failIf(t, !errors.Is(err, ErrNotFound), "a thread of another target: %v", err)
+	failIf(t, !errors.Is(err, fault.ErrNotFound), "a thread of another target: %v", err)
 }
 
 // TestThePastShowsNoClosedAssignment reads the queue at a past point while an assignment is waiting to be closed.
@@ -285,7 +286,7 @@ func TestARefusedChangeCannotBeEdited(t *testing.T) {
 		id := e.openItem(kind, "c_plan", map[string]any{"op": map[string]any{"op": "rename", "target": "c_plan",
 			"label": "tier"}})
 		_, _, err := e.r.DecideItem(e.ctx, id, "edit", "Maria", "", EditIn{})
-		failIf(t, !errors.Is(err, ErrInvalid), "%s: %v", kind, err)
+		failIf(t, !errors.Is(err, fault.ErrInvalid), "%s: %v", kind, err)
 		failIf(t, store.Str(must(e.r.Item(e.ctx, id)), "status") != "open", "%s stays open", kind)
 	}
 	failIf(t, len(must(e.r.ActiveRules(e.ctx, "rejected_op"))) != 0, "a rule was taught")

@@ -11,7 +11,6 @@ package records
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"sync"
 	"time"
 
@@ -120,45 +119,10 @@ type Service struct {
 	filed map[scope.Scope]int64 // the last window that following was filed for
 }
 
-// in is the store of a scope, and a context in it that reads the present.
-func (s *Service) in(ctx context.Context, sc scope.Scope) (context.Context, *store.Store, error) {
-	st, err := s.Home.For(ctx, sc)
-	return store.Live(scope.With(ctx, sc)), st, err
-}
-
 // file queues a job, unless the scope has one with the key.
 func (s *Service) file(ctx context.Context, sc scope.Scope, key string, at time.Time) error {
-	_, err := s.Jobs.Enqueue(ctx, sc, jobs.Job{Kind: FollowKind, DedupeKey: key, RunAfter: at})
-	if errors.Is(err, jobs.ErrDuplicate) {
-		return nil
-	}
-	return err
+	return jobs.Once(ctx, s.Jobs, sc, jobs.Job{Kind: FollowKind, DedupeKey: key, RunAfter: at})
 }
 
 // argus is the author of what the service does on its own.
 var argus = &commonv1.Author{Kind: commonv1.AuthorKind_AUTHOR_KIND_AGENT, Id: "argus"}
-
-// kindOf is the kind of an author as rows hold it.
-func kindOf(by *commonv1.Author) string {
-	if by.GetKind() == commonv1.AuthorKind_AUTHOR_KIND_AGENT {
-		return "agent"
-	}
-	return "human"
-}
-
-// authorOf reads an author from a row.
-func authorOf(r store.Row) *commonv1.Author {
-	kind := commonv1.AuthorKind_AUTHOR_KIND_HUMAN
-	if store.Str(r, "author_kind") == "agent" {
-		kind = commonv1.AuthorKind_AUTHOR_KIND_AGENT
-	}
-	return &commonv1.Author{Kind: kind, Id: store.Str(r, "author")}
-}
-
-// nullable stores an empty string as NULL.
-func nullable(s string) any {
-	if s == "" {
-		return nil
-	}
-	return s
-}

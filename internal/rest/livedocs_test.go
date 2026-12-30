@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -30,11 +29,7 @@ func (l client) live(method, body string) map[string]any {
 // calls is a call that may fail.
 func (l client) calls(method, body string) (int, map[string]any) {
 	l.t.Helper()
-	path, h := (&livedocs.Handler{S: l.d.LiveDocs}).Mount()
-	r := httptest.NewRequestWithContext(l.t.Context(), http.MethodPost, path+method, strings.NewReader(body))
-	r.Header.Set("Content-Type", "application/json")
-	w := httptest.NewRecorder()
-	h.ServeHTTP(w, r)
+	w := l.rpc((&livedocs.Handler{S: l.d.LiveDocs}).Mount, method, body)
 	var out map[string]any
 	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
 		l.t.Fatal(err)
@@ -86,11 +81,11 @@ func TestLiveDocuments(t *testing.T) {
 	id := d["id"].(string)
 	get := func(at string) string {
 		t.Helper()
-		return fmt.Sprint(l.live("GetDocument", fmt.Sprintf(`{"id":%q,"knownAt":%q}`, id, at))["text"])
+		return fmt.Sprint(l.live("GetDocument", fmt.Sprintf(`{"id":%q,"known_at":%q}`, id, at))["text"])
 	}
 	l.writes()
 	first := get("")
-	l.want(strings.Contains(first, "Summit") && strings.Contains(first, "docId") &&
+	l.want(strings.Contains(first, "Summit") && strings.Contains(first, "doc_id") &&
 		strings.Contains(first, "writer:rules"), "first text %s", first)
 	before := bitemporal.Micros(time.Now())
 	acme := l.hits(map[string]string{"q": "Acme Corp", "kinds": "entities"})[0]["id"].(string)
@@ -100,7 +95,7 @@ func TestLiveDocuments(t *testing.T) {
 	l.want(!strings.Contains(get(before), "Acme Corporation"), "as it was %s", get(before))
 	vs := l.live("ListVersions", fmt.Sprintf(`{"id":%q}`, id))["versions"].([]any)
 	l.want(len(vs) == 2 && strings.Contains(fmt.Sprint(vs[0]), "sources changed"), "versions %v", vs)
-	preview := fmt.Sprint(l.live("PreviewDocument", fmt.Sprintf(`{"id":%q,"asOf":"1990-01-01"}`, id)))
+	preview := fmt.Sprint(l.live("PreviewDocument", fmt.Sprintf(`{"id":%q,"as_of":"1990-01-01"}`, id)))
 	l.want(!strings.Contains(preview, "Summit"), "before any fact held %s", preview)
 	a := l.obj("GET", "/ask", map[string]string{"q": "Which plan does Acme Corporation subscribe to?",
 		"include": "documents"}, nil)

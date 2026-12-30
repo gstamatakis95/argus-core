@@ -6,9 +6,11 @@
 package review
 
 import (
+	"cmp"
 	"context"
-	"errors"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
@@ -26,14 +28,6 @@ type EditIn struct {
 // statusOf is the item status a decision leaves.
 var statusOf = map[string]string{"accept": "accepted", "reject": "rejected", "edit": "edited", "defer": "deferred"}
 
-// isUserError tells whether an error is the caller's (an unknown id, a refused op or a bad value).
-func isUserError(err error) bool {
-	var ke *registry.KeyError
-	var oe *registry.OpError
-	return errors.Is(err, ErrNotFound) || errors.Is(err, ErrInvalid) || errors.Is(err, knowledge.ErrNotFound) ||
-		errors.Is(err, knowledge.ErrInvalid) || errors.As(err, &ke) || errors.As(err, &oe)
-}
-
 // Item reads one review item, nil when there is none.
 func (r *Review) Item(ctx context.Context, id string) (store.Row, error) {
 	return r.st.Get(ctx, Items, id)
@@ -49,7 +43,7 @@ func (r *Review) openItem(ctx context.Context, id string) (store.Row, error) {
 		return nil, err
 	}
 	if it == nil {
-		return nil, notFound(id)
+		return nil, fault.Missing(id)
 	}
 	if s := store.Str(it, "status"); s != "open" {
 		return nil, takenError("this item", s)
@@ -66,23 +60,23 @@ func (r *Review) DecideItem(ctx context.Context, id, action, reviewer, reason st
 	}
 	status, ok := statusOf[action]
 	if !ok {
-		return "", nil, invalid("unknown action %s", action)
+		return "", nil, fault.Invalid("unknown action %s", action)
 	}
 	if action == "edit" && refusedKind(store.Str(it, "kind")) {
-		return "", nil, invalid("this change can only be accepted or rejected")
+		return "", nil, fault.Invalid("this change can only be accepted or rejected")
 	}
 	if action != "defer" {
-		if err := onlyPerson(ctx); err != nil {
+		if err := knowledge.OnlyPerson(ctx); err != nil {
 			return "", nil, err
 		}
 	}
 	ctx = r.acting(ctx, reviewer, "decide item")
 	vals := store.Row{"status": status, "decided_by": reviewer, "decided_at": store.NowOf(ctx)}
 	if action != "defer" {
-		vals["status"], vals["reason"] = deciding, nullable(reason)
+		vals["status"], vals["reason"] = deciding, loose.NilIfBlank(reason)
 	}
 	if won, err := r.claim(ctx, Items, it, vals); err != nil || !won {
-		return "", nil, firstErr(err, r.decidedAlready(ctx, id))
+		return "", nil, cmp.Or(err, r.decidedAlready(ctx, id))
 	}
 	telemetry.Count("argus.review.decisions", 1, map[string]string{"kind": store.Str(it, "kind"), "action": action})
 	if action == "defer" {
@@ -109,14 +103,6 @@ func refusedKind(kind string) bool {
 	return kind == "lock_conflict" || kind == "planned_conflict"
 }
 
-// nullable is nil for an empty string.
-func nullable(s string) any {
-	if s == "" {
-		return nil
-	}
-	return s
-}
-
 // decideKind carries out a decision on an item of its kind.
 func (r *Review) decideKind(ctx context.Context, it knowledge.Item, action, reviewer, reason string, edit EditIn) (
 	map[string]any, error) {
@@ -137,7 +123,7 @@ func (r *Review) decideKind(ctx context.Context, it knowledge.Item, action, revi
 			cls = store.Str(it.Payload, "suggested")
 		}
 		if cls == "" {
-			return nil, invalid("a class_id is required")
+			return nil, fault.Invalid("a class_id is required")
 		}
 		return map[string]any{}, r.graph.Retype(ctx, it.TargetID, cls, reviewer)
 	case "duplicate":
@@ -208,7 +194,7 @@ func (r *Review) fitsPlans(ctx context.Context, kind string, op registry.Op) err
 	if err != nil || len(failed) == 0 {
 		return err
 	}
-	return invalid("%s", failed[0].Err)
+	return fault.Invalid("%s", failed[0].Err)
 }
 
 // decideFact accepts, rejects or corrects the fact an item is about.
@@ -219,7 +205,7 @@ func (r *Review) decideFact(ctx context.Context, it knowledge.Item, action, revi
 		return nil, err
 	}
 	if a == nil {
-		return nil, notFound(it.TargetID)
+		return nil, fault.Missing(it.TargetID)
 	}
 	switch action {
 	case "accept":

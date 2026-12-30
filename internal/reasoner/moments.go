@@ -9,12 +9,12 @@ import (
 	"slices"
 	"time"
 
-	"connectrpc.com/connect"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	reasonerv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/reasoner/v1"
 	registryv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/registry/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 )
 
@@ -114,8 +114,8 @@ func (s *Service) judging(ctx context.Context, sc scope.Scope, sts []*reasonerv1
 	j := &judging{s: s, sc: sc, now: time.Now(), keys: map[*moment]string{}, ontos: map[string]*registryv1.Ontology{}}
 	ms := momentsOf(sts, j.now)
 	if len(ms) > maxMoments {
-		return nil, nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("the statements hold at %d times "+
-			"that have to be looked at one by one, and one request may have %d: split it", len(ms), maxMoments))
+		return nil, nil, fault.Invalid("the statements hold at %d times "+
+			"that have to be looked at one by one, and one request may have %d: split it", len(ms), maxMoments)
 	}
 	times, points := make([]time.Time, len(ms)), make([]*commonv1.TimePoint, len(ms))
 	for i, m := range ms {

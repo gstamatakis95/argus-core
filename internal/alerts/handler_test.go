@@ -50,7 +50,7 @@ func call[Req, Res any](t *testing.T, fn func(context.Context, *connect.Request[
 func codeOfCall[Req, Res any](fn func(context.Context, *connect.Request[Req]) (*connect.Response[Res], error),
 	req *Req) connect.Code {
 	_, err := fn(context.Background(), connect.NewRequest(req))
-	return connect.CodeOf(err)
+	return rpc.CodeOf(err)
 }
 
 // TestHandler watches, lists, reads, snoozes and closes alerts over the service.

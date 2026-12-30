@@ -1,9 +1,10 @@
 // Package opensearch keeps the search documents in OpenSearch, behind the index port (ports/search).
 //
 // There is one index per kind of document (<prefix>-entities, -facts, -documents, -chunks, -schema) and a small one
-// for where the documents of each scope and layer stand (<prefix>-state). A document carries head and body for the
-// words, a vector field per vector size, every scalar or list as a keyword f_<field> for filters, and the projected
-// document itself, stored but not indexed.
+// for where the documents of each scope and layer stand (<prefix>-state). From search.Format 2 on the names have the
+// format in them (<prefix>-f2-entities). A document carries head and body for the words, a vector field per vector
+// size, every scalar or list as a keyword f_<field> for filters, and the projected document itself, stored but not
+// indexed.
 //
 // The indexes are shared by every tenant, which keeps the shard count flat. A document's id starts with its scope, it
 // is routed by tenant, it carries f_tenant and f_namespace, and every read, count and delete filters on both. The
@@ -38,6 +39,7 @@ const batchBytes = 4 << 20
 type Index struct {
 	c      *client
 	prefix string
+	format int
 	mu     sync.Mutex
 	ready  bool
 	fields map[string]map[int]bool
@@ -64,7 +66,8 @@ func Open(raw string, o Options) (*Index, error) {
 		return nil, err
 	}
 	c.sign = o.Sign
-	return &Index{c: c, prefix: cmp.Or(prefix, o.Prefix, "argus"), fields: map[string]map[int]bool{}}, nil
+	return &Index{c: c, prefix: cmp.Or(prefix, o.Prefix, "argus"), format: search.Format,
+		fields: map[string]map[int]bool{}}, nil
 }
 
 // Name is opensearch.
@@ -74,7 +77,15 @@ func (x *Index) Name() string {
 
 // name is the index of a kind.
 func (x *Index) name(kind string) string {
-	return x.prefix + "-" + kind
+	return x.nameIn(x.format, kind)
+}
+
+// nameIn is the index of a kind in one format of the documents.
+func (x *Index) nameIn(format int, kind string) string {
+	if format == 1 {
+		return x.prefix + "-" + kind
+	}
+	return fmt.Sprintf("%s-f%d-%s", x.prefix, format, kind)
 }
 
 // Setup creates the indexes that are missing. Processes may race to do it.
@@ -94,7 +105,23 @@ func (x *Index) Setup(ctx context.Context) error {
 	if err := x.create(ctx, "state", state); err != nil {
 		return err
 	}
+	if err := x.forget(ctx); err != nil {
+		return err
+	}
 	x.ready, x.fields = true, map[string]map[int]bool{}
+	return nil
+}
+
+// forget deletes the indexes of formats that nobody goes back to: all but the one before this one.
+func (x *Index) forget(ctx context.Context) error {
+	for format := 1; format < x.format-1; format++ {
+		for _, kind := range append([]string{"state"}, search.Kinds...) {
+			err := x.c.call(ctx, http.MethodDelete, "/"+x.nameIn(format, kind), nil, nil)
+			if err != nil && !is(err, http.StatusNotFound, "") {
+				return err
+			}
+		}
+	}
 	return nil
 }
 

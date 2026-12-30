@@ -12,11 +12,12 @@ import (
 	"context"
 	"errors"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 )
 
 // ErrNotFound marks a document that the store does not hold in the scope, or did not hold at the time asked about.
-var ErrNotFound = errors.New("document not found")
+var ErrNotFound = fault.NotFound("document not found")
 
 // ErrUnsupported marks a call that the store cannot answer, as its Capabilities say.
 var ErrUnsupported = errors.New("not supported by this document store")

@@ -3,6 +3,8 @@
 
 package metrics
 
+import "github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
+
 // single is the cluster of a mention the prediction does not place.
 func single(m string) string {
 	return "\x00single|" + m
@@ -52,7 +54,7 @@ func BCubed(pred, gold map[string]string, order []string) M {
 	if len(ps) > 0 {
 		p, r = Mean(ps), Mean(rs)
 	}
-	return M{"p": Round(p, 4), "r": Round(r, 4), "f1": Round(HMean(p, r), 4)}
+	return M{"p": basic.Round(p, 4), "r": basic.Round(r, 4), "f1": basic.Round(HMean(p, r), 4)}
 }
 
 // mucSide is one direction of MUC.
@@ -79,7 +81,7 @@ func MUC(pred, gold map[string]string, order []string) M {
 	g := func(m string) string { return gold[m] }
 	p := func(m string) string { return clusterOf(pred, m) }
 	r, pr := mucSide(order, g, p), mucSide(order, p, g)
-	return M{"p": Round(pr, 4), "r": Round(r, 4), "f1": Round(HMean(pr, r), 4)}
+	return M{"p": basic.Round(pr, 4), "r": basic.Round(r, 4), "f1": basic.Round(HMean(pr, r), 4)}
 }
 
 // CEAFe is the entity-based CEAF with the Dice similarity, by an optimal assignment.
@@ -109,11 +111,11 @@ func CEAFe(pred, gold map[string]string, order []string) M {
 		score += phi[rc[0]][rc[1]]
 	}
 	p, r := score/float64(len(pn)), score/float64(len(gn))
-	return M{"p": Round(p, 4), "r": Round(r, 4), "f1": Round(HMean(p, r), 4)}
+	return M{"p": basic.Round(p, 4), "r": basic.Round(r, 4), "f1": basic.Round(HMean(p, r), 4)}
 }
 
 // CoNLL is the three scores and their mean F1.
 func CoNLL(pred, gold map[string]string, order []string) M {
 	b, m, c := BCubed(pred, gold, order), MUC(pred, gold, order), CEAFe(pred, gold, order)
-	return M{"b_cubed": b, "muc": m, "ceaf_e": c, "conll_f1": Round((F1Of(b)+F1Of(m)+F1Of(c))/3, 4)}
+	return M{"b_cubed": b, "muc": m, "ceaf_e": c, "conll_f1": basic.Round((F1Of(b)+F1Of(m)+F1Of(c))/3, 4)}
 }

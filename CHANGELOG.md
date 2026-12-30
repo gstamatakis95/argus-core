@@ -1,15 +1,28 @@
 # Changelog
 
-What changes from one version to the next. The newest is on top. Until 1.0 a new version may change the API, the settings and the Go packages, and its notes say so.
+What changes from one version to the next. The newest is on top. Read the part Upgrading of each version from yours to the new one. [What a version number promises](docs/pages/upgrades.html#what-a-version-number-promises) is in the guide.
 
 ## Next
 
-### The database
+### The API
 
-- **Fewer tables, and your data stays.** Argus has 150 tables where it had 181. The first start moves a database of v0.3.0 over by itself: documents, facts, reviews, settings, people and the whole history. Make a backup first, because v0.3.0 cannot open the database afterwards. The guide has [what happens](docs/pages/usage.html#update-argus).
+- **One status for one kind of refusal**, over REST and in every call. What cannot be done as things stand now, such as a change while you look at a day in the past or a run without an ontology, is 409 (`failed_precondition`) where it was 400. Work that is too large is 413 (`resource_exhausted`). The text no longer starts with "invalid: ". The guide has [the list](docs/pages/usage.html#the-api-by-task).
+- **One route for one thing.** These are gone, and another route does the same: `GET /entities` (`GET /ui/entities`), `GET /assertions` (`GET /ui/facts`), `GET /documents` (`GET /ui/documents`), `GET /rules` (`GET /ui/rules`), `GET /changesets` (`GET /ui/changesets`), `GET /ontology/versions` (`GET /ui/versions`), `GET /ui/queue` (`GET /ui/team/queue`, or `GET /review/items` for every item), `GET /ui/settings/history` (the call `SettingsService/History`), `POST /entities/merge` (`POST /ui/entities/merge`) and `POST /entities/{id}/retype` (`POST /ui/entities/retype`). The lists answer with `items` and `total`. Routes for one thing, such as `GET /entities/{id}`, stay.
+
+- **The REST routes are going, and calls take their place.** Every part of Argus is one service in `proto/`, which answers gRPC, gRPC-Web and plain JSON over POST. The first routes to go are those of Standards: call `argus.align.v1.AlignService` instead of `/ui/align`. Its methods are `View`, `Refresh`, `Decide`, `BulkAccept`, `History`, `Offers`, `Take`, `SearchTerms`, `GetTerm` and `ListVocabularies`. For `GET /ui/align/export` use `GET /ontology/export`.
+- **Calls answer JSON with the names of `proto/`**, such as `created_at` where it was `createdAt`, and also write a field that is zero, false or empty. What you send may use either name.
+- **Calls do what only routes did.** The headers `x-valid-at` and `x-tx-at` ask a call that reads for a point in time, a change can be undone with one click, and a change over something that another person changed since you loaded it is refused (409).
+
+### Upgrading
+
+- **From v0.3.0 there is no way back without a backup.** Make one, and stop v0.3.0 before you start this version. The first start moves the database over by itself: documents, facts, reviews, settings, people and the whole history. The guide has [every step](docs/pages/upgrades.html).
 - **A database from before v0.3.0** is refused and not changed. Start v0.3.0 on it once, and then this version.
-- Each part of Argus has one file that shows all of its tables, where there were up to eight. The table `migrations` of each schema says which files ran, and `goose_db_version` is gone.
+- **Ask first.** `argus migrate --check` says what an upgrade would do and changes nothing.
+- An upgrade is one transaction for the whole database. When anything fails, the database is as it was.
+- An older version that meets a database of a newer one goes on when the newer one only added something. Else it stops, says which version to start, and writes nothing.
+- **Fewer tables.** Argus has 150 where it had 181. Each part has one file that shows all of its tables. The table `migrations` of each schema says which files ran and which version ran them, and `goose_db_version` is gone.
 - Gone or merged: the tables for versions, long texts and small notes in schemas that never used them, the unused `review.team_members`, `index_state` and `index_name` of search, `states` and `readings` of clusters, the column `layer` of both logs, and five indexes that others covered. If you query the database yourself, look at these.
+- In Go, `server.Migrate` takes the version of the program, and `server.Look` compares a database with it.
 
 ### Clusters
 

@@ -20,7 +20,7 @@ import (
 	"strings"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
@@ -107,26 +107,6 @@ type Aligner struct {
 	Tags Tags
 }
 
-// KeyError is an unknown element, term or decision, the API answers 404 with "not found: <repr>".
-type KeyError struct {
-	Key string
-}
-
-// Error is the message the API gives.
-func (e *KeyError) Error() string {
-	return "not found: " + loose.Quote(e.Key)
-}
-
-// ValueError is a request the domain refuses, the API answers 400 with its message.
-type ValueError struct {
-	Msg string
-}
-
-// Error is the message.
-func (e *ValueError) Error() string {
-	return e.Msg
-}
-
 // For returns the aligner bound to another scope.
 func (a *Aligner) For(ctx context.Context, sc scope.Scope) (*Aligner, error) {
 	st, err := a.St.For(ctx, sc)
@@ -188,7 +168,7 @@ func (a *Aligner) Refresh(ctx context.Context, by string) (*State, error) {
 	}
 	ix, err := GetIndex(kset.Effective(ctx).GetAlign().GetEmbedder())
 	if err != nil {
-		return nil, &ValueError{Msg: err.Error()}
+		return nil, fault.Invalid("%s", err.Error())
 	}
 	res := newMatcher(o, ix, nil, 5).Run()
 	var rows []store.Row

@@ -10,11 +10,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/index"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/factview"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/search"
 )
 
 // Fact is a fact with its evidence, as search reads it.
@@ -177,12 +177,6 @@ func periodTail(f Fact) string {
 	return tailOf(f.ValidFrom, f.ValidTo)
 }
 
-// s reads a string.
-func s(v any) string {
-	x, _ := v.(string)
-	return x
-}
-
 // m reads a map.
 func m(v any) map[string]any {
 	x, _ := v.(map[string]any)
@@ -191,7 +185,7 @@ func m(v any) map[string]any {
 
 // value is the object's name or the value of a fact, as text.
 func value(f Fact) string {
-	return search.Text(f.Says())
+	return index.Text(f.Says())
 }
 
 // num reads the first number in a text.

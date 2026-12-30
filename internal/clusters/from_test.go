@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/clusters/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
 )
 
@@ -33,7 +34,7 @@ func (s *shelfTree) Choices(context.Context) ([]*pb.Choice, error) {
 // Tree is the tree.
 func (s *shelfTree) Tree(_ context.Context, of string) (*Tree, error) {
 	if of != "t" {
-		return nil, refuse(errNotFound, "there is no tree %s", of)
+		return nil, fault.NotFound("there is no tree %s", of)
 	}
 	return &s.tree, nil
 }

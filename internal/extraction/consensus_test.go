@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 )
 
 // tcls is a test class of one reading.
@@ -140,7 +141,8 @@ func TestSubclassBeatsSynonymAndStatedClassNeedsOneReading(t *testing.T) {
 	}
 	ok := false
 	for _, p := range o.ActiveProperties("object") {
-		ok = ok || (PredKey(p.Label) == "open" && p.Domain == byLabel["account"] && p.Range == byLabel["ticket"])
+		ok = ok || (knowledge.PredKey(p.Label) == "open" && p.Domain == byLabel["account"] &&
+			p.Range == byLabel["ticket"])
 	}
 	if !ok {
 		t.Fatal("no account open ticket property")

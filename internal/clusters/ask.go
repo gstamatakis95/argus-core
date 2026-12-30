@@ -17,6 +17,7 @@ import (
 	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/algo"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/clusters/grouping"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/guidance"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
@@ -50,10 +51,10 @@ func choose[A any](ctx context.Context, s *Service, st *algo.Stage[llmgateway.Ge
 	switch {
 	case wanted && !may:
 		var none A
-		return none, false, refuse(errDenied, "asking the language model takes the right to ask questions here")
+		return none, false, fault.Forbidden("asking the language model takes the right to ask questions here")
 	case wanted && !can:
 		var none A
-		return none, false, refuse(ErrInvalid, "no language model is set up for this here. Ask without use_model, or "+
+		return none, false, fault.Invalid("no language model is set up for this here. Ask without use_model, or " +
 			"set one up in the settings")
 	case wanted && spec.Name != byAModel:
 		spec = algo.Spec{Name: byAModel}
@@ -117,7 +118,7 @@ func ask(ctx context.Context, gen llmgateway.Generator, q question, out any) err
 		Messages: []*gatewayv1.Message{{Role: "user", Content: []*gatewayv1.ContentPart{{
 			Part: &gatewayv1.ContentPart_Text{Text: q.text}}}}}})
 	if err != nil {
-		return refuse(errModel, "the language model did not answer: %s", grouping.Short(err.Error(), 200))
+		return fault.Unavailable("the language model did not answer: %s", grouping.Short(err.Error(), 200))
 	}
 	if resp.GetStructured() == nil {
 		unusable(q.step)

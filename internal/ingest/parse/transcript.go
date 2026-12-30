@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"regexp"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 )
@@ -98,11 +99,12 @@ func buildTranscript(l *limits, ref, title string, turns []turn, meta map[string
 		}
 		speaker := strip(loose.Show(or(t.Speaker, "Unknown")))
 		prefix := speaker + ": "
-		start := body.Len() + runeLen(prefix)
+		start := body.Len() + utf8.RuneCountInString(prefix)
 		body.add(prefix, text, "\n")
 		l.made(segmentPart)
-		segs = append(segs, Segment{Start: start, End: start + runeLen(text), Kind: "turn", Speaker: speaker,
-			Role: optStr(or(t.Role, roles[speaker])), TStart: optStr(t.T), Meta: map[string]any{}})
+		segs = append(segs, Segment{Start: start, End: start + utf8.RuneCountInString(text), Kind: "turn",
+			Speaker: speaker,
+			Role:    optStr(or(t.Role, roles[speaker])), TStart: optStr(t.T), Meta: map[string]any{}})
 	}
 	if meta == nil {
 		meta = map[string]any{}

@@ -18,6 +18,7 @@ import (
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/livedocs/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 )
@@ -56,7 +57,7 @@ func basesOf(r store.Row) (map[string]basis, error) {
 // definitionOf reads the definition of a document row.
 func definitionOf(r store.Row) (*pb.Definition, error) {
 	d := &pb.Definition{}
-	return d, fromJSON(r["body"], d)
+	return d, store.FromJSON(r["body"], d)
 }
 
 // textOf reads the text of a document, an empty one when it was never written.
@@ -65,17 +66,17 @@ func textOf(r store.Row) (*pb.Text, error) {
 	if r == nil {
 		return t, nil
 	}
-	return t, fromJSON(r["body"], t)
+	return t, store.FromJSON(r["body"], t)
 }
 
 // stateOf reads the state of a document.
 func stateOf(r store.Row) (*pb.State, error) {
 	s := &pb.State{Status: pb.Status(pb.Status_value["STATUS_"+strings.ToUpper(store.Str(r, "status"))]),
-		Stale: store.Bool(r, "stale"), Note: store.Str(r, "note"), CheckedAt: stamp(r["checked_at"]),
-		WrittenAt: stamp(r["written_at"]), SpendUsd: store.Float(r, "spend_usd")}
+		Stale: store.Bool(r, "stale"), Note: store.Str(r, "note"), CheckedAt: bitemporal.Stamp(r["checked_at"]),
+		WrittenAt: bitemporal.Stamp(r["written_at"]), SpendUsd: store.Float(r, "spend_usd")}
 	for _, x := range store.List(r, "reasons") {
 		reason := &pb.Reason{}
-		if err := fromJSON(x, reason); err != nil {
+		if err := store.FromJSON(x, reason); err != nil {
 			return nil, err
 		}
 		s.Reasons = append(s.Reasons, reason)
@@ -89,8 +90,8 @@ func documentOf(row, state, text store.Row) (*pb.Document, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := &pb.Document{Id: store.Str(row, "id"), Definition: d, CreatedAt: stamp(row["created_at"]),
-		By: authorOf(row)}
+	out := &pb.Document{Id: store.Str(row, "id"), Definition: d, CreatedAt: bitemporal.Stamp(row["created_at"]),
+		By: store.AuthorOf(row)}
 	if out.State, err = stateOf(state); err != nil {
 		return nil, err
 	}
@@ -116,11 +117,11 @@ func writerOf(t *pb.Text) string {
 	return who
 }
 
-// row reads the row of a document, or errNotFound.
+// row reads the row of a document, or fault.ErrNotFound.
 func row(ctx context.Context, st *store.Store, id string) (store.Row, error) {
 	r, err := st.Get(ctx, documents, id)
 	if err == nil && r == nil {
-		err = refuse(errNotFound, "there is no live document %s", id)
+		err = fault.NotFound("there is no live document %s", id)
 	}
 	return r, err
 }
@@ -132,11 +133,11 @@ func (s *Service) Put(ctx context.Context, sc scope.Scope, id string, d *pb.Defi
 	if err != nil {
 		return nil, err
 	}
-	ctx, st, err := s.in(ctx, sc)
+	ctx, st, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return nil, err
 	}
-	body, err := toJSON(d)
+	body, err := store.ToJSON(d)
 	if err != nil {
 		return nil, err
 	}
@@ -144,7 +145,7 @@ func (s *Service) Put(ctx context.Context, sc scope.Scope, id string, d *pb.Defi
 	err = st.Exclusive(acting(ctx, st, by, "described"), lock, func(ctx context.Context) error {
 		if id == "" {
 			write = true
-			id, err = create(ctx, st, store.Row{"name": d.Name, "body": body, "author_kind": kindOf(by),
+			id, err = create(ctx, st, store.Row{"name": d.Name, "body": body, "author_kind": store.AuthorKind(by),
 				"author": by.GetId()})
 			return err
 		}
@@ -176,7 +177,7 @@ func create(ctx context.Context, st *store.Store, r store.Row) (string, error) {
 		return "", err
 	}
 	if n >= maxDocuments {
-		return "", refuse(ErrInvalid, "a namespace has at most %d live documents", maxDocuments)
+		return "", fault.Invalid("a namespace has at most %d live documents", maxDocuments)
 	}
 	id, err := st.Insert(ctx, documents, r)
 	if err != nil {
@@ -237,7 +238,7 @@ func section(t *pb.Text, id string) *pb.Section {
 
 // keepText stores the text of a document.
 func keepText(ctx context.Context, st *store.Store, id string, t *pb.Text) error {
-	body, err := toJSON(t)
+	body, err := store.ToJSON(t)
 	if err != nil {
 		return err
 	}
@@ -259,7 +260,7 @@ func moment(v string) (string, error) {
 	}
 	at, err := bitemporal.NormTime(v)
 	if err != nil {
-		return "", refuse(ErrInvalid, "%s", err.Error())
+		return "", fault.Invalid("%s", err.Error())
 	}
 	return at, nil
 }
@@ -270,7 +271,7 @@ func (s *Service) Get(ctx context.Context, sc scope.Scope, id, knownAt string) (
 	if err != nil {
 		return nil, err
 	}
-	ctx, st, err := s.in(ctx, sc)
+	ctx, st, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return nil, err
 	}
@@ -302,7 +303,7 @@ func past(ctx context.Context, st *store.Store, id, at string) (*pb.Document, er
 		return nil, err
 	}
 	if v == nil {
-		return nil, refuse(errNotFound, "there was no live document %s then", id)
+		return nil, fault.NotFound("there was no live document %s then", id)
 	}
 	r := store.MapCopy(v, "data")
 	r["id"] = id
@@ -323,7 +324,7 @@ func past(ctx context.Context, st *store.Store, id, at string) (*pb.Document, er
 
 // List lists the documents by name, without their text.
 func (s *Service) List(ctx context.Context, sc scope.Scope) ([]*pb.Document, error) {
-	ctx, st, err := s.in(ctx, sc)
+	ctx, st, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return nil, err
 	}
@@ -364,7 +365,7 @@ func (s *Service) Current(ctx context.Context, sc scope.Scope, knownAt string) (
 	if err != nil {
 		return nil, err
 	}
-	ctx, st, err := s.in(ctx, sc)
+	ctx, st, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return nil, err
 	}
@@ -415,7 +416,7 @@ func byID(ctx context.Context, st *store.Store, t *store.Table) (map[string]stor
 
 // Delete deletes a document. A job that is still queued for it finds nothing to do.
 func (s *Service) Delete(ctx context.Context, sc scope.Scope, id string, by *commonv1.Author) error {
-	ctx, st, err := s.in(ctx, sc)
+	ctx, st, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return err
 	}
@@ -443,10 +444,10 @@ func (s *Service) Refresh(ctx context.Context, sc scope.Scope, id, sectionID str
 			return nil, err
 		}
 		if section(d.Text, sectionID).GetOwnWords() != "" {
-			return nil, refuse(ErrInvalid, "a person worded this section. Give it back to argus first")
+			return nil, fault.Invalid("a person worded this section. Give it back to argus first")
 		}
 	}
-	ctx, st, err := s.in(ctx, sc)
+	ctx, st, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return nil, err
 	}
@@ -459,7 +460,7 @@ func (s *Service) Refresh(ctx context.Context, sc scope.Scope, id, sectionID str
 // has refuses a section that a document does not have.
 func has(d *pb.Definition, sectionID string) error {
 	if part(d, sectionID) == nil {
-		return refuse(errNotFound, "the document has no section %s", sectionID)
+		return fault.NotFound("the document has no section %s", sectionID)
 	}
 	return nil
 }
@@ -480,9 +481,9 @@ func (s *Service) Edit(ctx context.Context, sc scope.Scope, id, sectionID, words
 	*pb.Document, error) {
 	words = strings.TrimSpace(words)
 	if tooLong(words, maxOwnWords) {
-		return nil, refuse(ErrInvalid, "a section has at most %d characters", maxOwnWords)
+		return nil, fault.Invalid("a section has at most %d characters", maxOwnWords)
 	}
-	ctx, st, err := s.in(ctx, sc)
+	ctx, st, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return nil, err
 	}
@@ -624,7 +625,7 @@ func saysSame(a, b *pb.Section) bool {
 
 // Versions lists every text of a document, newest first. What one refresh wrote section by section is one version.
 func (s *Service) Versions(ctx context.Context, sc scope.Scope, id string) ([]*pb.Version, error) {
-	ctx, st, err := s.in(ctx, sc)
+	ctx, st, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return nil, err
 	}
@@ -643,7 +644,7 @@ func (s *Service) Versions(ctx context.Context, sc scope.Scope, id string) ([]*p
 		if err != nil {
 			return nil, err
 		}
-		v := &pb.Version{At: stamp(r["tx_from"]), Reason: store.Str(r, "reason"), By: authorOf(r)}
+		v := &pb.Version{At: bitemporal.Stamp(r["tx_from"]), Reason: store.Str(r, "reason"), By: store.AuthorOf(r)}
 		if n := len(out) - 1; n >= 0 && t.RefreshId != "" && t.RefreshId == last.RefreshId {
 			v.Reason = bothReasons(out[n].Reason, v.Reason)
 			out = out[:n]
@@ -679,7 +680,7 @@ func (s *Service) Preview(ctx context.Context, sc scope.Scope, m *pb.PreviewDocu
 	d := m.Definition
 	if d == nil {
 		if m.Id == "" {
-			return nil, refuse(ErrInvalid, "name a document or describe one")
+			return nil, fault.Invalid("name a document or describe one")
 		}
 		saved, err := s.Get(ctx, sc, m.Id, "")
 		if err != nil {
@@ -697,7 +698,7 @@ func (s *Service) Preview(ctx context.Context, sc scope.Scope, m *pb.PreviewDocu
 	}
 	if m.AsOf != "" {
 		if d.AsOf, err = bitemporal.NormTime(m.AsOf); err != nil {
-			return nil, refuse(ErrInvalid, "%s", err.Error())
+			return nil, fault.Invalid("%s", err.Error())
 		}
 	}
 	ctx = store.Live(scope.With(ctx, sc))

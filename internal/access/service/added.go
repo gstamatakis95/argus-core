@@ -156,7 +156,7 @@ func (s *Service) FirstOwner(ctx context.Context, name string) (string, error) {
 		} else if had == "" {
 			ok, err := tx.TakeHandle(ctx, scope.DefaultTenant, c.ID, c.Name)
 			if err != nil || !ok {
-				return orErr(err, errString("“"+c.Name+"” is the name of somebody else, choose another"))
+				return cmp.Or[error](err, errString("“"+c.Name+"” is the name of somebody else, choose another"))
 			}
 		}
 		_, raw, err = newToken(ctx, tx, store.Token{User: c.ID, Name: "argus access init", CreatedBy: c.ID})

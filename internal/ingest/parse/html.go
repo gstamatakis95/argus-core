@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"golang.org/x/net/html"
 )
@@ -339,11 +340,11 @@ func readHTML(l *limits, text, ref, title string) (RawDoc, error) {
 	for ln := range strings.SplitSeq(strings.Join(root.strings(nil), "\n"), "\n") {
 		if ln = squash(ln); ln != "" {
 			plain = append(plain, ln)
-			total += runeLen(ln)
+			total += utf8.RuneCountInString(ln)
 		}
 	}
 	raw := storageDoc(l, reparse(l, root), ref, cmp.Or(title, docTitle, ref), nil)
-	if float64(runeLen(raw.Body)) < 0.6*float64(total) {
+	if float64(utf8.RuneCountInString(raw.Body)) < 0.6*float64(total) {
 		lines := make([]string, 0, 2*len(plain))
 		for _, ln := range plain {
 			lines = append(lines, ln, "")

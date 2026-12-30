@@ -231,7 +231,7 @@ func sameName(a, b *schemaEl) (sign, bool) {
 	if n, m := utf8.RuneCountInString(x), utf8.RuneCountInString(y); float64(2*min(n, m)) < nearName*float64(n+m) {
 		return sign{}, false
 	}
-	s := knowledge.SeqRatio(x, y)
+	s := textutil.Similarity(x, y)
 	return sign{s, "have nearly the same name"}, s >= nearName
 }
 

@@ -6,7 +6,6 @@ package metrics
 import (
 	"math"
 	"sort"
-	"strconv"
 
 	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/seeded"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
@@ -14,15 +13,6 @@ import (
 
 // M is a JSON object.
 type M = map[string]any
-
-// Round rounds to the nearest decimal of the exact binary value, ties to even.
-func Round(x float64, n int) float64 {
-	if math.IsNaN(x) || math.IsInf(x, 0) {
-		return x
-	}
-	v, _ := strconv.ParseFloat(strconv.FormatFloat(x, 'f', n, 64), 64)
-	return v
-}
 
 // Div is a / b, or zero when b is zero.
 func Div(a, b float64) float64 {
@@ -37,9 +27,9 @@ func PRF(tp, nPred, nGold float64) M {
 	p, r := Div(tp, nPred), Div(tp, nGold)
 	f1 := 0.0
 	if p+r > 0 {
-		f1 = Round(2*p*r/(p+r), 4)
+		f1 = basic.Round(2*p*r/(p+r), 4)
 	}
-	return M{"p": Round(p, 4), "r": Round(r, 4), "f1": f1, "tp": tp, "n_pred": nPred, "n_gold": nGold}
+	return M{"p": basic.Round(p, 4), "r": basic.Round(r, 4), "f1": f1, "tp": tp, "n_pred": nPred, "n_gold": nGold}
 }
 
 // F1Of is the f1 of a PRF result.
@@ -68,16 +58,8 @@ func Mean(xs []float64) float64 {
 	return sum / float64(len(xs))
 }
 
-// Int is 1 for true.
-func Int(b bool) int {
-	if b {
-		return 1
-	}
-	return 0
-}
-
 // Float is 1 for true.
-func Float(b bool) float64 { return float64(Int(b)) }
+func Float(b bool) float64 { return float64(basic.Bit(b)) }
 
 // Parents maps each class to its parent ("" for none).
 type Parents = map[string]string
@@ -144,7 +126,7 @@ func TaxonomicF1(pred, gold Parents, m map[string]string) M {
 		trs = append(trs, ratioOr1(common, len(cg)))
 	}
 	tp, tr := sum(tps)/float64(len(tps)), sum(trs)/float64(len(trs))
-	return M{"tp": Round(tp, 4), "tr": Round(tr, 4), "tf": Round(HMean(tp, tr), 4)}
+	return M{"tp": basic.Round(tp, 4), "tr": basic.Round(tr, 4), "tf": basic.Round(HMean(tp, tr), 4)}
 }
 
 // ratioOr1 is a / b, one when b is zero.
@@ -217,7 +199,7 @@ func motifs(parent Parents) (float64, float64) {
 func MotifDistance(pred, gold Parents) float64 {
 	a1, a2 := motifs(pred)
 	b1, b2 := motifs(gold)
-	return Round(0.5*(math.Abs(a1-b1)+math.Abs(a2-b2)), 4)
+	return basic.Round(0.5*(math.Abs(a1-b1)+math.Abs(a2-b2)), 4)
 }
 
 // Shape is the mean depth and mean branching of a hierarchy.
@@ -239,10 +221,10 @@ func Shape(parent Parents) M {
 	}
 	md, mb := 0.0, 0.0
 	if len(depths) > 0 {
-		md = Round(Mean(depths), 3)
+		md = basic.Round(Mean(depths), 3)
 	}
 	if len(br) > 0 {
-		mb = Round(Mean(br), 3)
+		mb = basic.Round(Mean(br), 3)
 	}
 	return M{"mean_depth": md, "mean_branching": mb}
 }
@@ -255,7 +237,7 @@ func Wilson(successes, n int) any {
 	z := 1.96
 	p := float64(successes) / float64(n)
 	nf := float64(n)
-	return Round((p+z*z/(2*nf)-z*math.Sqrt(p*(1-p)/nf+z*z/(4*nf*nf)))/(1+z*z/nf), 4)
+	return basic.Round((p+z*z/(2*nf)-z*math.Sqrt(p*(1-p)/nf+z*z/(4*nf*nf)))/(1+z*z/nf), 4)
 }
 
 // ECE is the expected calibration error over ten bins, with the bins.
@@ -284,9 +266,10 @@ func ECE(conf []float64, correct []bool) M {
 		}
 		acc, avg := Mean(ok), Mean(cs)
 		total += float64(len(cs)) / float64(len(conf)) * math.Abs(acc-avg)
-		out = append(out, M{"lo": lo, "hi": hi, "n": len(cs), "confidence": Round(avg, 4), "accuracy": Round(acc, 4)})
+		out = append(out, M{"lo": lo, "hi": hi, "n": len(cs), "confidence": basic.Round(avg, 4),
+			"accuracy": basic.Round(acc, 4)})
 	}
-	return M{"ece": Round(total, 4), "bins": out}
+	return M{"ece": basic.Round(total, 4), "bins": out}
 }
 
 // Counts are one document's true positives, predictions and gold items.
@@ -318,7 +301,7 @@ func BootstrapCI(perDoc []Counts, n int, seed uint64) any {
 		vals[k] = MicroF1(s)
 	}
 	sort.Float64s(vals)
-	return []float64{Round(vals[int(0.025*float64(n))], 4), Round(vals[int(0.975*float64(n))-1], 4)}
+	return []float64{basic.Round(vals[int(0.025*float64(n))], 4), basic.Round(vals[int(0.975*float64(n))-1], 4)}
 }
 
 // JaccardSets is the mean Jaccard over every pair of sets.
@@ -332,7 +315,7 @@ func JaccardSets(sets []map[string]bool) float64 {
 	if len(js) == 0 {
 		return 1
 	}
-	return Round(Mean(js), 4)
+	return basic.Round(Mean(js), 4)
 }
 
 // Jaccard is |a & b| / |a | b|, one for two empty sets.

@@ -6,12 +6,13 @@ import (
 	"context"
 
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/answertests/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 )
 
 // comparable refuses two runs whose verdicts do not mean the same, because different models graded them.
 func comparable(a, b *pb.Run) error {
 	if a.GraderModel != "" && b.GraderModel != "" && a.GraderModel != b.GraderModel {
-		return refuse(ErrInvalid, "the runs were graded by different models (%s and %s), so their verdicts cannot be "+
+		return fault.Invalid("the runs were graded by different models (%s and %s), so their verdicts cannot be "+
 			"compared", a.GraderModel, b.GraderModel)
 	}
 	return nil
@@ -28,7 +29,7 @@ func (s *Service) Compare(ctx context.Context, tenant, beforeID, afterID string)
 		return nil, err
 	}
 	if out.Before.DatasetId != out.After.DatasetId {
-		return nil, refuse(ErrInvalid, "the runs are of different datasets")
+		return nil, fault.Invalid("the runs are of different datasets")
 	}
 	if err := comparable(out.Before, out.After); err != nil {
 		return nil, err

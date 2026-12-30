@@ -12,6 +12,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/gold"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/ingest"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/ingest/parse"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
@@ -206,17 +207,17 @@ func seedGoldOntology(w *World, g *Gold) error {
 			parent = *c.Parent
 		}
 		ops = append(ops, registry.Op{"op": "add_class", "id": c.ID, "label": c.Label, "definition": c.Definition,
-			"aliases": strs(c.Aliases), "parent": parent})
+			"aliases": basic.Anys(c.Aliases), "parent": parent})
 	}
 	for _, r := range g.Data.Ontology.Relations {
 		ops = append(ops, registry.Op{"op": "add_property", "id": r.ID, "kind": "object", "label": r.Label,
 			"domain": r.Domain, "range": r.Range, "cardinality": r.Cardinality, "definition": r.Definition,
-			"aliases": strs(r.Aliases)})
+			"aliases": basic.Anys(r.Aliases)})
 	}
 	for _, a := range g.Data.Ontology.Attributes {
 		ops = append(ops, registry.Op{"op": "add_property", "id": a.ID, "kind": "data", "label": a.Label,
 			"domain": a.Domain, "range": a.Datatype, "cardinality": "one", "definition": a.Definition,
-			"aliases": strs(a.Aliases), "enum_values": strs(a.EnumValues)})
+			"aliases": basic.Anys(a.Aliases), "enum_values": basic.Anys(a.EnumValues)})
 		if a.Key {
 			ops = append(ops, registry.Op{"op": "set_key", "target": a.Domain, "property": a.ID})
 		}
@@ -234,15 +235,6 @@ func seedGoldOntology(w *World, g *Gold) error {
 		err = fmt.Errorf("gold ontology did not apply: %v", failed)
 	}
 	return err
-}
-
-// strs turns strings into a JSON list.
-func strs(xs []string) []any {
-	out := make([]any, len(xs))
-	for i, x := range xs {
-		out[i] = x
-	}
-	return out
 }
 
 // IngestGold ingests gold documents and locates every tagged piece in the stored bodies.

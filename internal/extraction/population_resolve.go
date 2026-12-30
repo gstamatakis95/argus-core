@@ -10,6 +10,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
@@ -95,7 +96,7 @@ func (pp *population) typeWord(text, cls string) bool {
 // nameless tells whether a text a reader gave as a name is none: a pronoun, or the word for the kind of thing itself,
 // such as "Account" for an account.
 func (pp *population) nameless(name, cls string) bool {
-	if rlen(name) > 1 && strings.ToUpper(name) == name {
+	if utf8.RuneCountInString(name) > 1 && strings.ToUpper(name) == name {
 		return false
 	}
 	return slices.Contains(pronouns, strings.ToLower(name)) || cls != "" && pp.typeWord(name, cls)
@@ -248,7 +249,7 @@ func (pp *population) candidates(ctx context.Context, name string, keys []string
 		return []*pent{e}, nil
 	}
 	k := textutil.EntityKey(name)
-	if rlen(k) < 8 {
+	if utf8.RuneCountInString(k) < 8 {
 		return nil, nil
 	}
 	return pp.nearMisses(ctx, name, k)
@@ -270,7 +271,7 @@ func (pp *population) nearMisses(ctx context.Context, name, k string) ([]*pent, 
 		return nil, err
 	}
 	for _, g := range groups {
-		if !containsInt(g, 0) {
+		if !slices.Contains(g, 0) {
 			continue
 		}
 		for _, i := range g {
@@ -280,11 +281,6 @@ func (pp *population) nearMisses(ctx context.Context, name, k string) ([]*pent, 
 		}
 	}
 	return cands, nil
-}
-
-// containsInt tells whether a list holds a number.
-func containsInt(xs []int, x int) bool {
-	return slices.Contains(xs, x)
 }
 
 // join links a name to an entity: a more specific class retypes it (unless a person fixed its type) and a new
@@ -312,7 +308,7 @@ func (pp *population) alias(ctx context.Context, id, name string) error {
 		return nil
 	}
 	_, err = pp.k.Store().Update(ctx, knowledge.Entities, expr.Eq("id", id), "",
-		store.Row{"aliases": anyStrings(append(had, name))})
+		store.Row{"aliases": basic.Anys(append(had, name))})
 	return err
 }
 
@@ -417,13 +413,4 @@ func oneEditApart(a, b string) bool {
 		end++
 	}
 	return start+end >= long-utf8.UTFMax
-}
-
-// anyStrings turns strings into a JSON array value.
-func anyStrings(xs []string) []any {
-	out := make([]any, len(xs))
-	for i, x := range xs {
-		out[i] = x
-	}
-	return out
 }

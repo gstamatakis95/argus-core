@@ -11,6 +11,7 @@ import (
 
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	settingsv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/settings/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 )
 
 // guide saves what a namespace says about a part and returns the part as it is then.
@@ -52,7 +53,7 @@ func TestGuidance(t *testing.T) {
 		t.Fatalf("the other settings: %v %v", st, err)
 	}
 	_, err = s.SetGuidance(ctx, connect.NewRequest(&settingsv1.SetGuidanceRequest{Scope: sc, Part: "weather"}))
-	if connect.CodeOf(err) != connect.CodeInvalidArgument {
+	if rpc.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Fatalf("an unknown part: %v", err)
 	}
 }

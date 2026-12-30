@@ -13,6 +13,7 @@ import (
 
 	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/metrics"
 	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/seeded"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 )
 
@@ -90,7 +91,7 @@ func PRFCounts(counts []metrics.Counts, bootstrap int, seed uint64) M {
 	}
 	sort.Float64s(f1s)
 	lo, hi := int(0.025*float64(len(f1s))), int(0.975*float64(len(f1s)))-1
-	out["f1_ci95"] = []float64{metrics.Round(f1s[lo], 4), metrics.Round(f1s[hi], 4)}
+	out["f1_ci95"] = []float64{basic.Round(f1s[lo], 4), basic.Round(f1s[hi], 4)}
 	return out
 }
 

@@ -7,7 +7,6 @@ import (
 	"context"
 	"embed"
 	"encoding/json"
-	"errors"
 	"io/fs"
 	"net/http"
 	"sort"
@@ -20,11 +19,13 @@ import (
 	searchv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/search/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/search/v1/searchv1connect"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/index"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 )
 
 // DBSchema is the name of the search domain's Postgres schema.
@@ -50,28 +51,13 @@ func (h *Handler) Mount(opts ...connect.HandlerOption) (string, http.Handler) {
 	return searchv1connect.NewSearchServiceHandler(h, opts...)
 }
 
-// codeOf maps domain errors to Connect codes.
-func codeOf(err error) error {
-	switch {
-	case err == nil:
-		return nil
-	case errors.Is(err, ErrInvalid):
-		return connect.NewError(connect.CodeInvalidArgument, err)
-	case errors.Is(err, knowledge.ErrNotFound):
-		return connect.NewError(connect.CodeNotFound, err)
-	}
-	return err
-}
-
-// bind returns the domain for the request's scope, else the call's.
+// bind returns the domain for the scope of a request.
 func (h *Handler) bind(ctx context.Context, sc *commonv1.Scope) (context.Context, *Bound, error) {
-	if sc.GetTenant() != "" || sc.GetNamespace() != "" {
-		s, err := scope.New(sc.GetTenant(), sc.GetNamespace())
-		if err != nil {
-			return ctx, nil, connect.NewError(connect.CodeInvalidArgument, err)
-		}
-		ctx = scope.With(ctx, s)
+	s, err := rpc.ScopeOf(ctx, sc)
+	if err != nil {
+		return ctx, nil, err
 	}
+	ctx = scope.With(ctx, s)
 	b, err := h.S.For(ctx)
 	return ctx, b, err
 }
@@ -123,7 +109,7 @@ func (h *Handler) Search(ctx context.Context, r *connect.Request[searchv1.Search
 	m := r.Msg
 	ctx, b, err := h.bind(ctx, m.GetScope())
 	if err != nil {
-		return nil, codeOf(err)
+		return nil, err
 	}
 	req := Request{Q: m.GetQuery(), Mode: m.GetMode(), Limit: int(m.GetLimit()), When: WhenOf(m.GetAt()),
 		Recipe: m.GetRecipe(), Center: m.GetCenter(), Models: m.GetModels(), Trace: true,
@@ -140,7 +126,7 @@ func (h *Handler) Search(ctx context.Context, r *connect.Request[searchv1.Search
 	}
 	out, err := b.Search(ctx, req)
 	if err != nil {
-		return nil, codeOf(err)
+		return nil, err
 	}
 	return connect.NewResponse(responseOf(out)), nil
 }
@@ -171,8 +157,8 @@ func anchorsOf(out map[string]any) []string {
 
 // hitOf turns one result into a hit.
 func hitOf(r map[string]any) *searchv1.Hit {
-	h := &searchv1.Hit{Kind: loose.String(r["kind"]), Id: loose.String(r["id"]), Title: Text(r["label"]),
-		Snippet: Text(r["text"]),
+	h := &searchv1.Hit{Kind: loose.String(r["kind"]), Id: loose.String(r["id"]), Title: index.Text(r["label"]),
+		Snippet: index.Text(r["text"]),
 		Fields:  map[string]string{}}
 	h.Score, _ = r["score"].(float64)
 	ks := make([]string, 0, len(r))
@@ -214,7 +200,7 @@ func (h *Handler) Similar(ctx context.Context, r *connect.Request[searchv1.Simil
 	*connect.Response[searchv1.SearchResponse], error) {
 	ctx, b, err := h.bind(ctx, r.Msg.GetScope())
 	if err != nil {
-		return nil, codeOf(err)
+		return nil, err
 	}
 	limit := int(r.Msg.GetLimit())
 	if limit <= 0 {
@@ -222,7 +208,7 @@ func (h *Handler) Similar(ctx context.Context, r *connect.Request[searchv1.Simil
 	}
 	out, err := b.Similar(ctx, r.Msg.GetEntityId(), limit, r.Msg.GetModels())
 	if err != nil {
-		return nil, codeOf(err)
+		return nil, err
 	}
 	return connect.NewResponse(responseOf(map[string]any{"results": out, "recipe": "flat"})), nil
 }
@@ -235,7 +221,7 @@ func (b *Bound) Similar(ctx context.Context, id string, limit int, models *commo
 		return nil, err
 	}
 	if e == nil {
-		return nil, knowledge.ErrNotFound
+		return nil, fault.ErrNotFound
 	}
 	q := strings.Join(append([]string{store.Str(e, "name")}, store.Strings(e, "aliases")...), " ")
 	res, err := b.Search(ctx, Request{Q: q, Kinds: []string{"entities"}, Mode: "hybrid", Limit: limit + 1,
@@ -257,7 +243,7 @@ func (h *Handler) Status(ctx context.Context, r *connect.Request[searchv1.Status
 	*connect.Response[searchv1.StatusResponse], error) {
 	ctx, b, err := h.bind(ctx, r.Msg.GetScope())
 	if err != nil {
-		return nil, codeOf(err)
+		return nil, err
 	}
 	return h.status(ctx, b)
 }
@@ -266,7 +252,7 @@ func (h *Handler) Status(ctx context.Context, r *connect.Request[searchv1.Status
 func (h *Handler) status(ctx context.Context, b *Bound) (*connect.Response[searchv1.StatusResponse], error) {
 	st, err := b.Status(ctx)
 	if err != nil {
-		return nil, codeOf(err)
+		return nil, err
 	}
 	resp := &searchv1.StatusResponse{Backend: loose.String(st["engine"]), Embedder: loose.String(st["embedder"]),
 		Lag: map[string]int64{"seconds": int64(st["lag_seconds"].(float64))}}
@@ -281,10 +267,10 @@ func (h *Handler) Reindex(ctx context.Context, r *connect.Request[searchv1.Reind
 	*connect.Response[searchv1.StatusResponse], error) {
 	ctx, b, err := h.bind(ctx, r.Msg.GetScope())
 	if err != nil {
-		return nil, codeOf(err)
+		return nil, err
 	}
 	if _, err := b.Reindex(ctx, nil); err != nil {
-		return nil, codeOf(err)
+		return nil, err
 	}
 	return h.status(ctx, b)
 }
@@ -302,7 +288,7 @@ func (h *Handler) Embed(ctx context.Context, r *connect.Request[searchv1.EmbedRe
 	}
 	e, err := MakeEmbedder(ctx, spec, h.S.o.Embed, models)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+		return nil, fault.As(fault.ErrInvalid, err)
 	}
 	vs, err := e.Embed(ctx, r.Msg.GetTexts())
 	if err != nil {

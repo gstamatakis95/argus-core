@@ -200,10 +200,10 @@ func (b *batchState) report(n, missing int) M {
 	if n > 0 {
 		acc := 0
 		for _, ok := range b.oks {
-			acc += metrics.Int(ok)
+			acc += basic.Bit(ok)
 		}
-		out["wec_at_100"] = metrics.Round(100*float64(b.cost)/float64(n), 2)
-		out["acceptance_rate"] = metrics.Round(float64(acc)/float64(n), 4)
+		out["wec_at_100"] = basic.Round(100*float64(b.cost)/float64(n), 2)
+		out["acceptance_rate"] = basic.Round(float64(acc)/float64(n), 4)
 	}
 	return out
 }
@@ -237,7 +237,7 @@ func churn(before, after *registry.Ontology) M {
 	}
 	out := M{"elements_before": len(pre), "changed": len(touched), "added": len(d.Added), "churn": 0.0}
 	if len(pre) > 0 {
-		out["churn"] = metrics.Round(float64(len(touched))/float64(len(pre)), 4)
+		out["churn"] = basic.Round(float64(len(touched))/float64(len(pre)), 4)
 	}
 	return out
 }
@@ -386,7 +386,7 @@ func (a *arm) addBuckets(bs map[string][]bool) {
 		x := a.agg[k]
 		x[0] += len(v)
 		for _, ok := range v {
-			x[1] += metrics.Int(ok)
+			x[1] += basic.Bit(ok)
 		}
 		a.agg[k] = x
 	}
@@ -405,7 +405,7 @@ func (a *arm) summary() M {
 		v := a.agg[k]
 		tn, tok = tn+v[0], tok+v[1]
 		if v[0] > 0 {
-			byConf[k] = M{"n": v[0], "accepted": metrics.Round(float64(v[1])/float64(v[0]), 4)}
+			byConf[k] = M{"n": v[0], "accepted": basic.Round(float64(v[1])/float64(v[0]), 4)}
 		}
 	}
 	var confs []float64
@@ -414,11 +414,11 @@ func (a *arm) summary() M {
 		confs, oks = append(confs, a.later[0][i].(float64)), append(oks, a.later[1][i].(bool))
 	}
 	out := M{"schema_review": a.schema, "curve": a.curve, "wec_at_100": nil,
-		"instance_acceptance_rate": metrics.Round(float64(tok)/float64(max(1, tn)), 4),
+		"instance_acceptance_rate": basic.Round(float64(tok)/float64(max(1, tn)), 4),
 		"acceptance_by_confidence": byConf, "repeat_errors_blocked_by_rules": a.blocked,
 		"calibration_after_first_batch": metrics.ECE(confs, oks)}
 	if n > 0 {
-		out["wec_at_100"] = metrics.Round(100*float64(cost)/float64(n), 2)
+		out["wec_at_100"] = basic.Round(100*float64(cost)/float64(n), 2)
 	}
 	return out
 }
@@ -562,7 +562,7 @@ func (a *arm) moved(before, after *registry.Ontology, entsBefore map[string]stri
 	}
 	reasserted := 0
 	for _, x := range rejected {
-		reasserted += metrics.Int(live[factKey(x)])
+		reasserted += basic.Bit(live[factKey(x)])
 	}
 	log, err := w.Reg.St.Rows(w.Ctx, registry.OpLog, store.Query{Order: []expr.Order{expr.Asc("seq")}})
 	if err != nil {
@@ -573,7 +573,7 @@ func (a *arm) moved(before, after *registry.Ontology, entsBefore map[string]stri
 		"rejected_facts": len(rejected), "rejected_facts_reasserted": reasserted, "instance_retyping_rate": 0.0,
 		"backward_compatible_ids": compatibleIDs(before, after)}
 	if len(entsBefore) > 0 {
-		out["instance_retyping_rate"] = metrics.Round(float64(retyped)/float64(len(entsBefore)), 4)
+		out["instance_retyping_rate"] = basic.Round(float64(retyped)/float64(len(entsBefore)), 4)
 	}
 	return out, nil
 }
@@ -589,7 +589,7 @@ func durability(locked map[string]lockSnap, after *registry.Ontology) any {
 			kept++
 		}
 	}
-	return metrics.Round(float64(kept)/float64(len(locked)), 4)
+	return basic.Round(float64(kept)/float64(len(locked)), 4)
 }
 
 // compatibleIDs is the share of the elements before that still stand, not deprecated or merged.
@@ -608,12 +608,12 @@ func compatibleIDs(before, after *registry.Ontology) any {
 	for _, id := range ids {
 		switch e := after.Get(id).(type) {
 		case *registry.ClassDef:
-			ok += metrics.Int(e.Status != "deprecated" && basic.Deref(e.MergedInto) == "")
+			ok += basic.Bit(e.Status != "deprecated" && basic.Deref(e.MergedInto) == "")
 		case *registry.PropertyDef:
-			ok += metrics.Int(e.Status != "deprecated" && basic.Deref(e.MergedInto) == "")
+			ok += basic.Bit(e.Status != "deprecated" && basic.Deref(e.MergedInto) == "")
 		}
 	}
-	return metrics.Round(float64(ok)/float64(len(ids)), 4)
+	return basic.Round(float64(ok)/float64(len(ids)), 4)
 }
 
 // growth is the churn of an unreviewed schema on a growing corpus: half of train by date, then all of it.
@@ -718,12 +718,12 @@ func headline(arms M, grow []M) M {
 	}
 	repeat := 0.0
 	if wrong > 0 {
-		repeat = metrics.Round(float64(tst["rejected_facts_reasserted"].(int))/float64(wrong), 4)
+		repeat = basic.Round(float64(tst["rejected_facts_reasserted"].(int))/float64(wrong), 4)
 	}
 	return M{"wec_at_100_no_human": c["wec_at_100"], "wec_at_100_with_review": t["wec_at_100"],
 		"wec_per_10_schema_ops": ts["wec_per_10_schema_ops"], "schema_acceptance_rate": ts["acceptance_rate"],
 		"instance_acceptance_rate":         t["instance_acceptance_rate"],
-		"learning_curve_slope":             metrics.Round(slope(xs, ys), 3),
+		"learning_curve_slope":             basic.Round(slope(xs, ys), 3),
 		"ece_no_human":                     c["calibration_after_first_batch"].(M)["ece"],
 		"ece_with_review":                  t["calibration_after_first_batch"].(M)["ece"],
 		"repeat_error_rate":                repeat,

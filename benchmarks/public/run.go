@@ -15,6 +15,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/metrics"
 	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/pipeline"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/extraction"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 )
 
 // Options are one benchmark run's choices.
@@ -134,7 +135,7 @@ func avgOf(per M, kind, m string) float64 {
 			n++
 		}
 	}
-	return metrics.Round(metrics.Div(sum, float64(n)), 4)
+	return basic.Round(metrics.Div(sum, float64(n)), 4)
 }
 
 // runText2KG runs Text2KGBench over every ontology.
@@ -197,8 +198,8 @@ func runSGD(ctx context.Context, env *pipeline.Env, be pipeline.BackendFactory, 
 			value["f1"]))
 	}
 	n := float64(max(1, len(services)))
-	head := M{"slot_f1": metrics.Round(sf/n, 4), "slot_p": metrics.Round(sp/n, 4), "slot_r": metrics.Round(sr/n, 4),
-		"value_f1": metrics.Round(vf/n, 4), "services": names}
+	head := M{"slot_f1": basic.Round(sf/n, 4), "slot_p": basic.Round(sp/n, 4), "slot_r": basic.Round(sr/n, 4),
+		"value_f1": basic.Round(vf/n, 4), "services": names}
 	return M{"scores": per, "headline": head, "induced": induced}, nil
 }
 
@@ -262,7 +263,7 @@ func Run(ctx context.Context, env *pipeline.Env, name string, be pipeline.Backen
 	b := be()
 	res["benchmark"], res["split"], res["setting"], res["backend"] = name, o.Split, o.Setting, b.Name()
 	res["seed"], res["code"], res["license"] = o.Seed, gitHead(ctx), spec.License
-	res["seconds"], res["usage"], res["failures"] = metrics.Round(time.Since(t0).Seconds(), 1), b.Usage(), []any{}
+	res["seconds"], res["usage"], res["failures"] = basic.Round(time.Since(t0).Seconds(), 1), b.Usage(), []any{}
 	unusable.Into(res)
 	fname := fmt.Sprintf("%s-%s-%s%s-%s.json", name, o.Setting, o.Split, suffix(tag), backend)
 	if err := Dump(filepath.Join(fullDir, fname), res); err != nil {

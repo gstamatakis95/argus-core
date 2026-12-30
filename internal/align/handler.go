@@ -6,13 +6,13 @@ package align
 import (
 	"cmp"
 	"context"
-	"errors"
 	"net/http"
 
 	"connectrpc.com/connect"
 
 	alignv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/align/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/align/v1/alignv1connect"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
@@ -48,26 +48,6 @@ func (s *Service) in(ctx context.Context) (*Aligner, error) {
 	return s.Al.For(ctx, scope.Of(ctx))
 }
 
-// rpcErr maps an error to its RPC code.
-func rpcErr(err error) error {
-	var ke *KeyError
-	var ve *ValueError
-	var ce *connect.Error
-	switch {
-	case err == nil:
-		return nil
-	case errors.As(err, &ce):
-		return err
-	case errors.As(err, &ke):
-		return connect.NewError(connect.CodeNotFound, err)
-	case errors.As(err, &ve):
-		return connect.NewError(connect.CodeInvalidArgument, err)
-	case errors.Is(err, store.ErrReadOnlyView):
-		return connect.NewError(connect.CodeFailedPrecondition, err)
-	}
-	return connect.NewError(connect.CodeInternal, err)
-}
-
 // reviewer is the reviewer of a request, "reviewer" when unset.
 func reviewer(r string) string {
 	return cmp.Or(r, "reviewer")
@@ -81,7 +61,7 @@ func (s *Service) View(ctx context.Context, req *connect.Request[alignv1.ViewReq
 		return nil, err
 	}
 	v, err := a.View(store.At(ctx, registry.Point(req.Msg.GetAt())))
-	return rpc.As[alignv1.ViewResponse](v, rpcErr(err))
+	return rpc.As[alignv1.ViewResponse](v, err)
 }
 
 // Refresh runs the matcher again. Decided rows are kept.
@@ -92,7 +72,7 @@ func (s *Service) Refresh(ctx context.Context, req *connect.Request[alignv1.Refr
 		return nil, err
 	}
 	st, err := a.Refresh(ctx, reviewer(req.Msg.GetReviewer()))
-	return rpc.As[alignv1.RefreshResponse](map[string]any{"state": st}, rpcErr(err))
+	return rpc.As[alignv1.RefreshResponse](map[string]any{"state": st}, err)
 }
 
 // Decide applies one person's decision on a slot.
@@ -105,7 +85,7 @@ func (s *Service) Decide(ctx context.Context, req *connect.Request[alignv1.Decid
 	}
 	d, err := a.Decide(ctx, Decision{ElementID: m.GetId(), Vocab: m.GetVocab(), Action: m.GetAction(),
 		Term: m.GetTerm(), Relation: m.GetRelation(), By: reviewer(m.GetReviewer()), Note: m.GetNote()})
-	return rpc.As[alignv1.DecideResponse](d, rpcErr(err))
+	return rpc.As[alignv1.DecideResponse](d, err)
 }
 
 // BulkAccept accepts every strong undecided suggestion.
@@ -121,7 +101,7 @@ func (s *Service) BulkAccept(ctx context.Context, req *connect.Request[alignv1.B
 		sure = m.GetMinConfidence()
 	}
 	b, err := a.BulkAccept(ctx, sure, m.GetVocab(), m.GetKind(), reviewer(m.GetReviewer()))
-	return rpc.As[alignv1.BulkAcceptResponse](b, rpcErr(err))
+	return rpc.As[alignv1.BulkAcceptResponse](b, err)
 }
 
 // SearchTerms finds standard terms by name or by words of their definition.
@@ -130,7 +110,7 @@ func (s *Service) SearchTerms(_ context.Context, req *connect.Request[alignv1.Se
 	m := req.Msg
 	ix, err := GetIndex("none")
 	if err != nil {
-		return nil, rpcErr(err)
+		return nil, err
 	}
 	limit := 12
 	if m.GetLimit() > 0 {
@@ -148,10 +128,10 @@ func (s *Service) GetTerm(_ context.Context, req *connect.Request[alignv1.GetTer
 	*connect.Response[alignv1.GetTermResponse], error) {
 	reg, err := Vocabularies()
 	if err != nil {
-		return nil, rpcErr(err)
+		return nil, err
 	}
 	d, err := TermInfo(reg, req.Msg.GetId())
-	return rpc.As[alignv1.GetTermResponse](d, rpcErr(err))
+	return rpc.As[alignv1.GetTermResponse](d, err)
 }
 
 // ListVocabularies lists every known vocabulary.
@@ -159,7 +139,7 @@ func (s *Service) ListVocabularies(context.Context, *connect.Request[alignv1.Lis
 	*connect.Response[alignv1.ListVocabulariesResponse], error) {
 	reg, err := Vocabularies()
 	if err != nil {
-		return nil, rpcErr(err)
+		return nil, err
 	}
 	out := []VocabMeta{}
 	for _, v := range reg.List() {
@@ -180,35 +160,35 @@ func (s *Service) Mappings(ctx context.Context, req *connect.Request[alignv1.Map
 		statuses = append(statuses, "suggested")
 	}
 	rows, err := a.Mappings(store.At(ctx, registry.Point(req.Msg.GetAt())), statuses...)
-	return rpc.As[alignv1.MappingsResponse](map[string]any{"mappings": rows}, rpcErr(err))
+	return rpc.As[alignv1.MappingsResponse](map[string]any{"mappings": rows}, err)
 }
 
 // History returns the decisions about the match of an element.
 func (s *Service) History(ctx context.Context, req *connect.Request[alignv1.HistoryRequest]) (
 	*connect.Response[alignv1.HistoryResponse], error) {
 	if req.Msg.GetId() == "" {
-		return nil, rpcErr(&ValueError{Msg: "id is required"})
+		return nil, fault.Invalid("id is required")
 	}
 	a, err := s.in(ctx)
 	if err != nil {
 		return nil, err
 	}
 	es, err := a.History(ctx, req.Msg.GetId(), req.Msg.GetVocab())
-	return rpc.As[alignv1.HistoryResponse](map[string]any{"events": es}, rpcErr(err))
+	return rpc.As[alignv1.HistoryResponse](map[string]any{"events": es}, err)
 }
 
 // Offers returns what the matched standard class has for one of ours.
 func (s *Service) Offers(ctx context.Context, req *connect.Request[alignv1.OffersRequest]) (
 	*connect.Response[alignv1.OffersResponse], error) {
 	if req.Msg.GetId() == "" || req.Msg.GetVocab() == "" {
-		return nil, rpcErr(&ValueError{Msg: "id and vocab are required"})
+		return nil, fault.Invalid("id and vocab are required")
 	}
 	a, err := s.in(ctx)
 	if err != nil {
 		return nil, err
 	}
 	x, err := a.Offers(ctx, req.Msg.GetId(), req.Msg.GetVocab())
-	return rpc.As[alignv1.OffersResponse](x, rpcErr(err))
+	return rpc.As[alignv1.OffersResponse](x, err)
 }
 
 // Take adds what was picked from the offers to the ontology as one change, each matched to the term it comes from.
@@ -216,7 +196,7 @@ func (s *Service) Take(ctx context.Context, req *connect.Request[alignv1.TakeReq
 	*connect.Response[alignv1.TakeResponse], error) {
 	m := req.Msg
 	if m.GetId() == "" || m.GetVocab() == "" || len(m.GetTerms()) == 0 {
-		return nil, rpcErr(&ValueError{Msg: "id, vocab and terms are required"})
+		return nil, fault.Invalid("id, vocab and terms are required")
 	}
 	a, err := s.in(ctx)
 	if err != nil {
@@ -231,5 +211,5 @@ func (s *Service) Take(ctx context.Context, req *connect.Request[alignv1.TakeReq
 		out, err = a.take(ctx, s.Edits, m.GetId(), m.GetVocab(), reviewer(m.GetReviewer()), picks)
 		return err
 	})
-	return rpc.As[alignv1.TakeResponse](out, rpcErr(err))
+	return rpc.As[alignv1.TakeResponse](out, err)
 }

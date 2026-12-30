@@ -11,7 +11,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/search"
 )
@@ -164,7 +166,7 @@ func (a *Asker) Suggestions(ctx context.Context) (*Suggestions, error) {
 	}
 	out := moving(facts, first)
 	out = append(out, whoAndWhich(facts, out)...)
-	return &Suggestions{Questions: list(out), Axes: *axes}, nil
+	return &Suggestions{Questions: basic.OrEmpty(out), Axes: *axes}, nil
 }
 
 // group is facts that share a key, in the order the key was first seen.
@@ -321,6 +323,7 @@ func axesOf(ctx context.Context, st *store.Store) (*Axes, error) {
 	}
 	until, _ := valid[1].(string)
 	since, _ := last[0].(string)
-	return &Axes{Tx: Extent{Min: tx[0], Max: tx[1]}, Valid: Extent{Min: valid[0], Max: nullable(max(until, since))}},
+	return &Axes{Tx: Extent{Min: tx[0], Max: tx[1]}, Valid: Extent{Min: valid[0],
+			Max: loose.NilIfBlank(max(until, since))}},
 		nil
 }

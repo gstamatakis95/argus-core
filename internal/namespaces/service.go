@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
@@ -34,30 +35,6 @@ const ListKey = "namespaces"
 const MaxTargets = 20
 
 const maxTitle = 200
-
-var (
-	// ErrInvalid is returned for a request that cannot be served as asked.
-	ErrInvalid = errors.New("invalid")
-	// ErrTaken is returned when a target already holds something.
-	ErrTaken = errors.New("taken")
-)
-
-// refused is a refusal a person can read.
-type refused struct {
-	kind error
-	msg  string
-}
-
-// Error returns the message.
-func (r *refused) Error() string { return r.msg }
-
-// Unwrap returns the kind of refusal.
-func (r *refused) Unwrap() error { return r.kind }
-
-// refuse makes a refusal.
-func refuse(kind error, format string, args ...any) error {
-	return &refused{kind, fmt.Sprintf(format, args...)}
-}
 
 // Part is what one domain holds in a namespace.
 type Part interface {
@@ -159,7 +136,7 @@ type Service struct {
 func (s *Service) home(ctx context.Context, tenant string) (*store.Store, error) {
 	sc, err := scope.New(tenant, scope.DefaultNamespace)
 	if err != nil {
-		return nil, refuse(ErrInvalid, "%s", err.Error())
+		return nil, fault.Invalid("%s", err.Error())
 	}
 	return s.Home.For(ctx, sc)
 }
@@ -277,10 +254,10 @@ func (s *Service) settle(ctx context.Context, tenant string, n Namespace) (Names
 func clean(tenant, name, title string) (string, string, error) {
 	name, title = strings.ToLower(strings.TrimSpace(name)), strings.TrimSpace(title)
 	if name == "" {
-		return "", "", refuse(ErrInvalid, "a namespace needs a name")
+		return "", "", fault.Invalid("a namespace needs a name")
 	}
 	if _, err := scope.New(tenant, name); err != nil {
-		return "", "", refuse(ErrInvalid, "%s", err.Error())
+		return "", "", fault.Invalid("%s", err.Error())
 	}
 	if title == "" {
 		title = name
@@ -311,7 +288,7 @@ func (s *Service) Create(ctx context.Context, tenant, name, title, by string) (N
 // Clone starts copying a namespace into every target and returns the entries. All targets are accepted or none.
 func (s *Service) Clone(ctx context.Context, from scope.Scope, targets []Target, by string) ([]Namespace, error) {
 	if len(targets) == 0 || len(targets) > MaxTargets {
-		return nil, refuse(ErrInvalid, "name 1 to %d new namespaces", MaxTargets)
+		return nil, fault.Invalid("name 1 to %d new namespaces", MaxTargets)
 	}
 	ctx = store.Live(ctx)
 	first, err := s.first(ctx, from)
@@ -319,7 +296,7 @@ func (s *Service) Clone(ctx context.Context, from scope.Scope, targets []Target,
 		return nil, err
 	}
 	if first == "" {
-		return nil, refuse(ErrInvalid, "%s has nothing in it to clone", from.Namespace)
+		return nil, fault.Invalid("%s has nothing in it to clone", from.Namespace)
 	}
 	now, seen := bitemporal.Today(), map[string]bool{}
 	for i, t := range targets {
@@ -327,7 +304,7 @@ func (s *Service) Clone(ctx context.Context, from scope.Scope, targets []Target,
 			return nil, err
 		}
 		if seen[targets[i].Name] {
-			return nil, refuse(ErrInvalid, "%s is named twice", targets[i].Name)
+			return nil, fault.Invalid("%s is named twice", targets[i].Name)
 		}
 		seen[targets[i].Name] = true
 		if err := s.vacant(ctx, scope.Scope{Tenant: from.Tenant, Namespace: targets[i].Name}); err != nil {
@@ -344,11 +321,11 @@ func check(from scope.Scope, t Target, first, now string) (Target, error) {
 		return t, err
 	}
 	if name == scope.DefaultNamespace || name == from.Namespace {
-		return t, refuse(ErrInvalid, "%s cannot be replaced by a clone: choose a new name", name)
+		return t, fault.Invalid("%s cannot be replaced by a clone: choose a new name", name)
 	}
 	at, err := bitemporal.NormTime(t.AsOf)
 	if err != nil {
-		return t, refuse(ErrInvalid, "%s", err.Error())
+		return t, fault.Invalid("%s", err.Error())
 	}
 	switch {
 	case at == "":
@@ -357,10 +334,10 @@ func check(from scope.Scope, t Target, first, now string) (Target, error) {
 		at += "T00:00:00.000000+00:00"
 	}
 	if at > now {
-		return t, refuse(ErrInvalid, "%s is in the future", t.AsOf)
+		return t, fault.Invalid("%s is in the future", t.AsOf)
 	}
 	if at < first {
-		return t, refuse(ErrInvalid, "%s had nothing in it at %s: its first record is from %s", from.Namespace, t.AsOf,
+		return t, fault.Invalid("%s had nothing in it at %s: its first record is from %s", from.Namespace, t.AsOf,
 			first)
 	}
 	return Target{Name: name, Title: title, AsOf: at}, nil
@@ -407,7 +384,7 @@ func (n Namespace) leftover() bool {
 func (s *Service) unused(ctx context.Context, sc scope.Scope) error {
 	at, err := s.first(ctx, sc)
 	if err == nil && at != "" {
-		err = refuse(ErrTaken, "%s already has content: choose a new name", sc.Namespace)
+		err = fault.Conflict("%s already has content: choose a new name", sc.Namespace)
 	}
 	return err
 }
@@ -420,9 +397,9 @@ func (s *Service) reserve(ctx context.Context, from scope.Scope, targets []Targe
 		out = make([]Namespace, len(targets))
 		switch src := all[from.Namespace].State; {
 		case src.filling():
-			return refuse(ErrInvalid, "%s is still being filled itself", from.Namespace)
+			return fault.Invalid("%s is still being filled itself", from.Namespace)
 		case src == Leaving:
-			return refuse(ErrInvalid, "%s is being deleted", from.Namespace)
+			return fault.Invalid("%s is being deleted", from.Namespace)
 		}
 		for i, t := range targets {
 			old, err := s.settle(ctx, from.Tenant, all[t.Name])
@@ -430,10 +407,10 @@ func (s *Service) reserve(ctx context.Context, from scope.Scope, targets []Targe
 				return err
 			}
 			if old.State.filling() {
-				return refuse(ErrTaken, "%s is being filled already", t.Name)
+				return fault.Conflict("%s is being filled already", t.Name)
 			}
 			if old.Name != "" && (old.State != Failed || old.Sample != "") {
-				return refuse(ErrTaken, "there is a namespace %s already: choose a new name", t.Name)
+				return fault.Conflict("there is a namespace %s already: choose a new name", t.Name)
 			}
 			out[i] = Namespace{Name: t.Name, Title: t.Title, CreatedAt: store.Now(), State: Cloning,
 				ClonedFrom: from.Namespace, AsOf: t.AsOf, ClonedBy: by}
@@ -469,7 +446,7 @@ func (s *Service) untouched(ctx context.Context, j jobs.Job) error {
 			continue
 		}
 		err := s.unused(ctx, j.Scope)
-		if errors.Is(err, ErrTaken) {
+		if errors.Is(err, fault.ErrConflict) {
 			return jobs.Fatal(err)
 		}
 		return err

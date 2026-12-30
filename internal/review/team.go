@@ -9,10 +9,13 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
@@ -103,7 +106,7 @@ func (r *Review) SetOwner(ctx context.Context, target, owner, actor string) erro
 	}
 	_, label, ok := elementOf(o, target)
 	if !ok {
-		return notFound(target)
+		return fault.Missing(target)
 	}
 	if owner != "" {
 		if owner, err = r.onTeam(ctx, owner); err != nil {
@@ -129,16 +132,6 @@ func (r *Review) SetOwner(ctx context.Context, target, owner, actor string) erro
 		return err
 	}
 	return r.notify(ctx, owner, "owner", actor+" made you the owner of “"+label+"”", link, actor)
-}
-
-// firstErr returns the first non-nil error.
-func firstErr(errs ...error) error {
-	for _, e := range errs {
-		if e != nil {
-			return e
-		}
-	}
-	return nil
 }
 
 // OpenAssignments lists the open assignments, newest first. One closes itself once its fact or entity has been
@@ -246,7 +239,7 @@ func (r *Review) toldAssigned(ctx context.Context, first TagTarget, done int, as
 	}
 	what := "“" + label + "”"
 	if done > 1 {
-		what, link = itoa(done)+" items", "#/inbox"
+		what, link = strconv.Itoa(done)+" items", "#/inbox"
 	}
 	if err := r.event(ctx, "assign", actor, "assigned "+what+" to "+assignee, link, first.ID); err != nil {
 		return err
@@ -309,7 +302,7 @@ func (r *Review) Threads(ctx context.Context, target string) ([]Thread, error) {
 func (r *Review) Comment(ctx context.Context, kind, target, body, thread, actor string) (store.Row, error) {
 	text := strings.TrimSpace(body)
 	if text == "" || !slices.Contains(Kinds, kind) {
-		return nil, invalid("write something first")
+		return nil, fault.Invalid("write something first")
 	}
 	root, err := r.rootOf(ctx, thread, target)
 	if err != nil {
@@ -329,7 +322,7 @@ func (r *Review) Comment(ctx context.Context, kind, target, body, thread, actor 
 	}
 	ctx = r.acting(ctx, actor, "comment")
 	row := store.Row{"id": cid, "target_kind": kind, "target_id": target, "thread_id": tid, "body": text,
-		"author": actor, "mentions": anyStrings(mentioned), "resolved": false}
+		"author": actor, "mentions": basic.Anys(mentioned), "resolved": false}
 	if _, err := r.st.Insert(ctx, Comments, row); err != nil {
 		return nil, err
 	}
@@ -361,7 +354,7 @@ func (r *Review) rootOf(ctx context.Context, thread, target string) (store.Row, 
 		}
 	}
 	if root == nil || store.Str(root, "target_id") != target {
-		return nil, notFound(thread)
+		return nil, fault.Missing(thread)
 	}
 	return root, nil
 }
@@ -387,15 +380,6 @@ func (r *Review) mentions(ctx context.Context, text string) ([]string, error) {
 		}
 	}
 	return out, nil
-}
-
-// anyStrings turns strings into a JSON list.
-func anyStrings(xs []string) []any {
-	out := make([]any, 0, len(xs))
-	for _, x := range xs {
-		out = append(out, x)
-	}
-	return out
 }
 
 // tellComment records a comment in the feed and notifies the mentioned and the target's followers.
@@ -518,7 +502,7 @@ func (r *Review) Resolve(ctx context.Context, thread string, resolved bool, acto
 		return nil, err
 	}
 	if root == nil || store.Str(root, "id") != store.Str(root, "thread_id") {
-		return nil, notFound(thread)
+		return nil, fault.Missing(thread)
 	}
 	ctx = r.acting(ctx, actor, "resolve")
 	var by any

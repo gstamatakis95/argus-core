@@ -16,6 +16,7 @@ import (
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rdf"
 )
 
@@ -359,7 +360,7 @@ func (o jsonObj) MarshalJSON() ([]byte, error) {
 			b.WriteByte(',')
 		}
 		k, _ := json.Marshal(kv.K)
-		v, err := marshalNoEscape(kv.V)
+		v, err := loose.Marshal(kv.V)
 		if err != nil {
 			return nil, err
 		}
@@ -371,20 +372,9 @@ func (o jsonObj) MarshalJSON() ([]byte, error) {
 	return b.Bytes(), nil
 }
 
-// marshalNoEscape marshals without HTML escaping.
-func marshalNoEscape(v any) ([]byte, error) {
-	var b bytes.Buffer
-	enc := json.NewEncoder(&b)
-	enc.SetEscapeHTML(false)
-	if err := enc.Encode(v); err != nil {
-		return nil, err
-	}
-	return bytes.TrimRight(b.Bytes(), "\n"), nil
-}
-
 // indentedJSON writes a value as JSON with two spaces of indent and everything beyond ASCII escaped.
 func indentedJSON(v any) (string, error) {
-	raw, err := marshalNoEscape(v)
+	raw, err := loose.Marshal(v)
 	if err != nil {
 		return "", err
 	}

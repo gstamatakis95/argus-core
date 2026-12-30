@@ -4,7 +4,6 @@
 package rest
 
 import (
-	"errors"
 	"net/http"
 	"time"
 
@@ -65,24 +64,14 @@ func (g *API) automationRoutes() {
 	}))
 }
 
-// withRules binds the rules service to the scope of a call, and gives its refusals their status.
+// withRules binds the rules service to the scope of a call.
 func (g *API) withRules(fn func(c *call, r *rules.Rules) (any, error)) route {
 	return func(c *call) (any, error) {
 		r, err := g.d.Rules.For(c.ctx, scope.Of(c.ctx))
 		if err != nil {
 			return nil, err
 		}
-		v, err := fn(c, r)
-		for kind, code := range map[error]int{rules.ErrNotFound: http.StatusNotFound,
-			rules.ErrInvalid: http.StatusBadRequest, rules.ErrConflict: http.StatusConflict} {
-			if errors.Is(err, kind) {
-				return nil, status(code, "%s", err.Error())
-			}
-		}
-		if err != nil {
-			return nil, err
-		}
-		return v, nil
+		return fn(c, r)
 	}
 }
 

@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 )
 
 // Compare orders two values, ok is false when they are of kinds that do not compare.
@@ -37,7 +39,7 @@ func Compare(a, b any) (int, bool) {
 		if !ok {
 			return 0, false
 		}
-		return boolInt(x) - boolInt(y), true
+		return basic.Bit(x) - basic.Bit(y), true
 	case time.Time:
 		y, ok := b.(time.Time)
 		if !ok {
@@ -84,14 +86,6 @@ func sign(d float64) int {
 	case d < 0:
 		return -1
 	case d > 0:
-		return 1
-	}
-	return 0
-}
-
-// boolInt is 0 for false and 1 for true.
-func boolInt(b bool) int {
-	if b {
 		return 1
 	}
 	return 0

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 )
 
@@ -32,10 +33,10 @@ func CheckNames(names ...string) error {
 // checkText refuses a text that is too long or holds a zero byte.
 func checkText(what, s string, most int) error {
 	if utf8.RuneCountInString(s) > most {
-		return invalid("a %s has at most %d characters", what, most)
+		return fault.Invalid("a %s has at most %d characters", what, most)
 	}
 	if strings.ContainsRune(s, 0) {
-		return invalid("a %s holds no zero byte", what)
+		return fault.Invalid("a %s holds no zero byte", what)
 	}
 	return nil
 }
@@ -43,7 +44,7 @@ func checkText(what, s string, most int) error {
 // CheckValue refuses a value that is missing or too long.
 func CheckValue(v any) error {
 	if v == nil || v == "" {
-		return invalid("a value is required")
+		return fault.Invalid("a value is required")
 	}
 	return checkText("value", loose.Show(v), maxValue)
 }
@@ -51,7 +52,7 @@ func CheckValue(v any) error {
 // CheckStance refuses an assertion status that does not exist.
 func CheckStance(s string) error {
 	if !slices.Contains(Stances, s) {
-		return invalid("an assertion status is one of %s, not %q", strings.Join(Stances, ", "), s)
+		return fault.Invalid("an assertion status is one of %s, not %q", strings.Join(Stances, ", "), s)
 	}
 	return nil
 }
@@ -59,7 +60,7 @@ func CheckStance(s string) error {
 // checkInUse refuses a class or property that was retired.
 func checkInUse(label, status string) error {
 	if status == "deprecated" {
-		return invalid("“%s” is retired, choose one that is in use", label)
+		return fault.Invalid("“%s” is retired, choose one that is in use", label)
 	}
 	return nil
 }
@@ -68,7 +69,7 @@ func checkInUse(label, status string) error {
 func CheckClass(o Ontology, id string) error {
 	c, ok := o.Class(id)
 	if !ok {
-		return notFound(id)
+		return fault.Missing(id)
 	}
 	return checkInUse(c.Label, c.Status)
 }
@@ -77,7 +78,7 @@ func CheckClass(o Ontology, id string) error {
 func CheckProperty(o Ontology, id string) error {
 	p, ok := o.Property(id)
 	if !ok {
-		return notFound(id)
+		return fault.Missing(id)
 	}
 	return checkInUse(p.Label, p.Status)
 }

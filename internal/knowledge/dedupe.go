@@ -13,6 +13,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
@@ -219,10 +220,10 @@ func touchesAny(g []store.Row, b store.Row) bool {
 
 // survivorLess compares two facts by the survivor rank.
 func survivorLess(a, b store.Row) bool {
-	ka := []int{boolInt(!store.Bool(a, "locked")), boolInt(store.Str(a, "origin") != "human"),
-		boolInt(store.Str(a, "status") == "pending")}
-	kb := []int{boolInt(!store.Bool(b, "locked")), boolInt(store.Str(b, "origin") != "human"),
-		boolInt(store.Str(b, "status") == "pending")}
+	ka := []int{basic.Bit(!store.Bool(a, "locked")), basic.Bit(store.Str(a, "origin") != "human"),
+		basic.Bit(store.Str(a, "status") == "pending")}
+	kb := []int{basic.Bit(!store.Bool(b, "locked")), basic.Bit(store.Str(b, "origin") != "human"),
+		basic.Bit(store.Str(b, "status") == "pending")}
 	for i := range ka {
 		if ka[i] != kb[i] {
 			return ka[i] < kb[i]
@@ -241,14 +242,6 @@ func supportOf(a store.Row) float64 {
 		return store.Float(store.Row{"v": v}, "v")
 	}
 	return 1
-}
-
-// boolInt is 1 for true.
-func boolInt(b bool) int {
-	if b {
-		return 1
-	}
-	return 0
 }
 
 // FactMerge is what one fold did.
@@ -308,7 +301,7 @@ func (k *Knowledge) fold(ctx context.Context, survivorID string, loserIDs []stri
 	if err != nil {
 		return nil, err
 	}
-	err = k.logABox(ctx, map[string]any{"op": "merge_facts", "id": survivorID, "merged": anyList(ids),
+	err = k.logABox(ctx, map[string]any{"op": "merge_facts", "id": survivorID, "merged": basic.Anys(ids),
 		"reason": reason}, kind, author)
 	return &FactMerge{Survivor: survivorID, Merged: ids, EvidenceMoved: moved, fold: seq}, err
 }
@@ -377,7 +370,7 @@ func (k *Knowledge) updateSurvivor(ctx context.Context, sv store.Row, losers []s
 	for _, x := range losers {
 		from[store.Str(x, "id")] = true
 	}
-	feats["merged_from"] = anyList(sortedStrings(from))
+	feats["merged_from"] = basic.Anys(basic.SortedKeys(from))
 	vals := store.Row{"features": feats}
 	if !store.Bool(sv, "locked") {
 		unionInterval(sv, losers, feats, vals)
@@ -404,7 +397,7 @@ func unionInterval(sv store.Row, losers []store.Row, feats map[string]any, vals 
 		vf, vt = u[0].From, u[0].To
 		vals["features"] = endOfUnion(all, feats, vt)
 	}
-	vals["valid_from"], vals["valid_to"], vals["confidence"] = nullable(vf), nullable(vt), conf
+	vals["valid_from"], vals["valid_to"], vals["confidence"] = loose.NilIfBlank(vf), loose.NilIfBlank(vt), conf
 	if store.Str(sv, "status") != "pending" || (committed && len(store.List(store.Row{"v": feats["violations"]},
 		"v")) == 0) {
 		vals["status"] = statusAt(vt)

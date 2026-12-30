@@ -5,7 +5,6 @@ package rest
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -23,13 +22,11 @@ import (
 // registryRoutes registers the ontology and change set routes.
 func (g *API) registryRoutes() {
 	g.handle("GET /ontology", access.OntologyRead, g.getOntology)
-	g.handle("GET /ontology/versions", access.OntologyRead, g.versions)
 	g.handle("GET /ontology/diff", access.OntologyRead, g.diff)
 	g.handle("GET /ontology/export", access.ExportRun, g.export)
 	g.handle("POST /ontology/ops", access.OntologyEdit, g.undoable(g.ops))
 	g.handle("POST /ontology/pin/{target}", access.OntologyEdit, g.pin)
 	g.handle("GET /validate", access.OntologyRead, g.validate)
-	g.handle("GET /changesets", access.OntologyRead, g.changesets)
 	g.handle("GET /changesets/{id}", access.OntologyRead, g.changeset)
 	g.handle("POST /changesets/{id}/revert", access.OntologyEdit, g.revert)
 	g.handle("POST /changesets/{id}/decisions", access.OntologyEdit, g.decide)
@@ -53,7 +50,7 @@ func (g *API) OntologyView(ctx context.Context, version string) (map[string]any,
 	if err != nil {
 		return nil, err
 	}
-	d := toMap(o.ToDict())
+	d := loose.Object(o.ToDict())
 	for _, k := range []string{"classes", "properties"} {
 		for _, el := range d[k].([]any) {
 			m := el.(map[string]any)
@@ -77,19 +74,6 @@ func reviewOf(id, origin string, tags map[string]string) string {
 // getOntology answers GET /ontology.
 func (g *API) getOntology(c *call) (any, error) {
 	return g.OntologyView(c.ctx, c.q("version", ""))
-}
-
-// versions answers GET /ontology/versions.
-func (g *API) versions(c *call) (any, error) {
-	reg, err := g.d.RegistryIn(c.ctx)
-	if err != nil {
-		return nil, err
-	}
-	vs, err := reg.Versions(c.ctx)
-	if vs == nil {
-		vs = []registry.VersionInfo{}
-	}
-	return vs, err
 }
 
 // diff answers GET /ontology/diff.
@@ -212,28 +196,6 @@ func withScope(ctx context.Context, r store.Row) store.Row {
 	return r
 }
 
-// changesets answers GET /changesets.
-func (g *API) changesets(c *call) (any, error) {
-	reg, err := g.d.RegistryIn(c.ctx)
-	if err != nil {
-		return nil, err
-	}
-	var where expr.Expr
-	if s := c.q("status", ""); s != "" {
-		where = expr.Eq("status", s)
-	}
-	rows, err := reg.St.Rows(c.ctx, registry.ChangeSets, store.Query{Where: where,
-		Order: []expr.Order{expr.Desc("created_at")}, Limit: 200})
-	if err != nil {
-		return nil, err
-	}
-	out := make([]store.Row, 0, len(rows))
-	for _, r := range rows {
-		out = append(out, withScope(c.ctx, r))
-	}
-	return out, nil
-}
-
 // changeset answers GET /changesets/{id}.
 func (g *API) changeset(c *call) (any, error) {
 	reg, err := g.d.RegistryIn(c.ctx)
@@ -281,12 +243,4 @@ func (g *API) revert(c *call) (any, error) {
 	}
 	return map[string]any{"reverted": true, "changeset_id": res.ChangesetID, "version": res.Version,
 		"failed": len(res.Failed), "migration": back}, nil
-}
-
-// toMap round-trips a value through JSON into plain maps and lists.
-func toMap(v any) map[string]any {
-	b, _ := json.Marshal(v)
-	var m map[string]any
-	_ = json.Unmarshal(b, &m)
-	return m
 }

@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/gold"
-	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/metrics"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/extraction"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
@@ -498,7 +497,7 @@ func (s *schemaReview) missingOps(o *registry.Ontology, have map[string]map[stri
 		if _, ok := have["relation"][r.ID]; !ok {
 			adds = append(adds, registry.Op{"op": "add_property", "id": "prp_h_" + strings.ToLower(r.ID),
 				"kind": "object", "label": r.Label, "definition": r.Definition, "domain": have["class"][r.Domain],
-				"range": have["class"][r.Range], "cardinality": r.Cardinality, "aliases": strs(r.Aliases)})
+				"range": have["class"][r.Range], "cardinality": r.Cardinality, "aliases": basic.Anys(r.Aliases)})
 			s.charge("add")
 		}
 	}
@@ -506,8 +505,8 @@ func (s *schemaReview) missingOps(o *registry.Ontology, have map[string]map[stri
 		if _, ok := have["attribute"][a.ID]; !ok {
 			adds = append(adds, registry.Op{"op": "add_property", "id": "prp_h_" + strings.ToLower(a.ID),
 				"kind": "data", "label": a.Label, "definition": a.Definition, "domain": have["class"][a.Domain],
-				"range": a.Datatype, "cardinality": "one", "aliases": strs(a.Aliases),
-				"enum_values": strs(a.EnumValues)})
+				"range": a.Datatype, "cardinality": "one", "aliases": basic.Anys(a.Aliases),
+				"enum_values": basic.Anys(a.EnumValues)})
 			s.charge("add")
 		}
 	}
@@ -537,7 +536,7 @@ func (s *schemaReview) result(w *World, n, failed int) (M, error) {
 	for _, k := range keys {
 		ok := 0
 		for _, x := range s.buckets[k] {
-			ok += metrics.Int(x)
+			ok += basic.Bit(x)
 		}
 		unchanged += ok
 		byConf[k] = M{"n": len(s.buckets[k]), "accepted": ratio(ok, len(s.buckets[k]))}
@@ -549,7 +548,7 @@ func (s *schemaReview) result(w *World, n, failed int) (M, error) {
 	out := M{"proposed_ops": n, "cost": s.cost, "wec_per_10_schema_ops": nil, "acceptance_rate": ratio(unchanged, n),
 		"edits_by_type": edits, "acceptance_by_confidence": byConf, "failed_ops": failed, "version": o.VersionString()}
 	if n > 0 {
-		out["wec_per_10_schema_ops"] = metrics.Round(10*float64(s.cost)/float64(n), 2)
+		out["wec_per_10_schema_ops"] = basic.Round(10*float64(s.cost)/float64(n), 2)
 	}
 	return out, nil
 }

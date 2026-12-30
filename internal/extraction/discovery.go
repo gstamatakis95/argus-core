@@ -13,6 +13,7 @@ import (
 	"context"
 	"strings"
 	"sync"
+	"unicode/utf8"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
@@ -314,7 +315,7 @@ func (d *Discovery) loadRules(ctx context.Context) error {
 		case "forbid_type", "forbid_term":
 			d.forbidType[textutil.NormLabel(s("label"))] = true
 		case "forbid_property":
-			d.forbidProp[PredKey(s("label"))] = true
+			d.forbidProp[knowledge.PredKey(s("label"))] = true
 		case "cannot_merge":
 			if s("kind") == "property" {
 				continue
@@ -372,8 +373,8 @@ func wordingLess(a, b string) bool {
 	if la != lb {
 		return la < lb
 	}
-	if rlen(a) != rlen(b) {
-		return rlen(a) < rlen(b)
+	if utf8.RuneCountInString(a) != utf8.RuneCountInString(b) {
+		return utf8.RuneCountInString(a) < utf8.RuneCountInString(b)
 	}
 	return a < b
 }

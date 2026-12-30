@@ -12,11 +12,6 @@ import (
 	"github.com/dlclark/regexp2"
 )
 
-// rlen is the length of a string in code points.
-func rlen(s string) int {
-	return utf8.RuneCountInString(s)
-}
-
 // ascii tells whether a string has only one-byte code points, so byte offsets are code-point offsets.
 func ascii(s string) bool {
 	for i := 0; i < len(s); i++ {
@@ -62,7 +57,7 @@ func sl(s string, a, b int) string {
 
 // from is s[a:] in code points.
 func from(s string, a int) string {
-	return sl(s, a, rlen(s))
+	return sl(s, a, utf8.RuneCountInString(s))
 }
 
 // upto is s[:b] in code points.
@@ -80,7 +75,7 @@ func byteToRune(s string, b int) int {
 
 // find is s.find(sub, start) in code points.
 func find(s, sub string, start int) int {
-	n := rlen(s)
+	n := utf8.RuneCountInString(s)
 	start = clamp(start, n)
 	rest := from(s, start)
 	i := strings.Index(rest, sub)

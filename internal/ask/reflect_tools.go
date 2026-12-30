@@ -14,7 +14,10 @@ import (
 	"strings"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/agentloop"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/factview"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/search"
@@ -102,8 +105,8 @@ func (t *toolbox) reading(name string, find func(asked) ([]int, error)) agentloo
 		t.e.left, t.searched = 0, true
 		ns, err := find(in)
 		var no sorry
-		if errors.As(err, &no) || errors.Is(err, ErrInvalid) || errors.Is(err, search.ErrInvalid) {
-			return agentloop.Result{Text: Message(err), Failed: true}, nil
+		if errors.As(err, &no) || errors.Is(err, fault.ErrInvalid) {
+			return agentloop.Result{Text: err.Error(), Failed: true}, nil
 		}
 		if err != nil {
 			return agentloop.Result{}, err
@@ -180,7 +183,7 @@ func (t *toolbox) searchFacts(in asked) ([]int, error) {
 		}
 		filters["ends"] = x.ID
 	}
-	most := atMost(t.r.req.MaxFacts, reflectFacts)
+	most := basic.LimitOr(t.r.req.MaxFacts, reflectFacts)
 	limit := most
 	if from != "" || to != "" {
 		limit *= inPeriod
@@ -199,7 +202,7 @@ func (t *toolbox) searchPassages(in asked) ([]int, error) {
 	if err != nil {
 		return nil, err
 	}
-	most := atMost(t.r.req.MaxPassages, reflectPassages)
+	most := basic.LimitOr(t.r.req.MaxPassages, reflectPassages)
 	limit := most
 	if from != "" || to != "" {
 		limit *= inPeriod
@@ -210,7 +213,7 @@ func (t *toolbox) searchPassages(in asked) ([]int, error) {
 	}
 	if from != "" || to != "" {
 		hits = slices.DeleteFunc(hits, func(x map[string]any) bool {
-			day := isoDate(dates[s(x["doc_id"])])
+			day := isoDate(dates[loose.String(x["doc_id"])])
 			return day == "" || day < from || to != "" && day >= to
 		})
 	}
@@ -251,7 +254,7 @@ func (t *toolbox) readEntity(in asked) ([]int, error) {
 	}
 	fs = uniq(fs, usable)
 	sortFacts(fs, func(a, b Fact) bool { return score(a, t.r.u, t.r.kw) > score(b, t.r.u, t.r.kw) })
-	most := atMost(t.r.req.MaxFacts, entityFacts)
+	most := basic.LimitOr(t.r.req.MaxFacts, entityFacts)
 	t.e.left += max(0, len(fs)-most)
 	fs = fs[:min(most, len(fs))]
 	sortFacts(fs, func(a, b Fact) bool { return a.ValidFrom < b.ValidFrom })

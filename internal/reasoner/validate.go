@@ -15,8 +15,10 @@ import (
 
 	reasonerv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/reasoner/v1"
 	registryv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/registry/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rdf"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rdf/shacl"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/reasoner/engine"
 )
 
@@ -46,12 +48,13 @@ func (s *Service) Validate(ctx context.Context, r *connect.Request[reasonerv1.Va
 		return nil, err
 	}
 	if stated.Len() > maxTriples {
-		return nil, connect.NewError(connect.CodeResourceExhausted, fmt.Errorf(
-			"the namespace has %d triples, and at most %d can be validated at once", stated.Len(), maxTriples))
+		return nil, fault.TooLarge("the namespace has %d triples, and at most %d can be validated at once",
+			stated.Len(),
+			maxTriples)
 	}
 	v.meet(stated)
 	c := &checking{v: v, m: r.Msg, stated: stated}
-	return respond(c.run(ctx))
+	return rpc.Reply(c.run(ctx))
 }
 
 // export reads one of the registry's exports as a graph.
@@ -110,7 +113,7 @@ func (c *checking) run(ctx context.Context) (*reasonerv1.ValidateResponse, error
 			return nil, invalid(err)
 		}
 		for _, r := range old.Results {
-			before[fault(r)] = true
+			before[faultOf(r)] = true
 		}
 	}
 	out := &reasonerv1.ValidateResponse{Conforms: rep.Conforms(), Total: int32(len(rep.Results)),
@@ -119,14 +122,14 @@ func (c *checking) run(ctx context.Context) (*reasonerv1.ValidateResponse, error
 	limit := min(limitOf(c.m.GetLimit(), 200), maxResults)
 	for _, r := range rep.Results[:min(limit, len(rep.Results))] {
 		w := c.result(r)
-		w.AfterReasoning = !c.m.GetStatedOnly() && !before[fault(r)]
+		w.AfterReasoning = !c.m.GetStatedOnly() && !before[faultOf(r)]
 		out.Results = append(out.Results, w)
 	}
 	return out, nil
 }
 
-// fault says what a result is about, to find the same one in another report.
-func fault(r shacl.Result) string {
+// faultOf says what a result is about, to find the same one in another report.
+func faultOf(r shacl.Result) string {
 	value := ""
 	if r.Value != nil {
 		value = fmt.Sprint(*r.Value)

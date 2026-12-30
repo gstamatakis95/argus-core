@@ -18,6 +18,7 @@ import (
 
 	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/metrics"
 	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/public"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 )
 
 // answersFile keeps every answer of the last run, reportFile is what people read.
@@ -101,7 +102,7 @@ func (r *report) spread() spread {
 			out.unsteady++
 		}
 	}
-	out.mean = metrics.Round(metrics.Div(float64(sum), float64(r.rounds()*len(r.answers()))), 4)
+	out.mean = basic.Round(metrics.Div(float64(sum), float64(r.rounds()*len(r.answers()))), 4)
 	return out
 }
 
@@ -142,7 +143,7 @@ func counted(as []answer) (tally, map[string]*tally) {
 
 // share is the share of right answers.
 func (t tally) share() float64 {
-	return metrics.Round(metrics.Div(float64(t.right), float64(t.asked)), 4)
+	return basic.Round(metrics.Div(float64(t.right), float64(t.asked)), 4)
 }
 
 // margin is Wilson's 95% interval of a share p of n questions.
@@ -188,8 +189,8 @@ func (r *report) scores() M {
 		"questions": all.asked, "right": all.right, "partly": all.partly,
 		"worded_by_model": worded(r.answers()), "kinds": kinds,
 		"refused_rightly": M{"questions": no.asked, "right": no.right},
-		"margin_95":       []float64{metrics.Round(low, 4), metrics.Round(high, 4)}, "after_sessions": r.after,
-		"growth": growth, "cost_usd": M{"loading": metrics.Round(loading, 4), "asking": metrics.Round(asking, 4)}}
+		"margin_95":       []float64{basic.Round(low, 4), basic.Round(high, 4)}, "after_sessions": r.after,
+		"growth": growth, "cost_usd": M{"loading": basic.Round(loading, 4), "asking": basic.Round(asking, 4)}}
 }
 
 // write puts the report and every answer in a folder, and compares with the answers that are there. It returns what

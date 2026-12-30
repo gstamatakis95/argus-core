@@ -6,6 +6,7 @@ import (
 	"maps"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/index"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/search"
 )
@@ -36,8 +37,8 @@ func about(d documents.Document) search.Doc {
 		status = "superseded"
 	}
 	out := search.Doc{"title": d.Name(), "source_type": d.SourceType, "source_ref": d.SourceRef, "status": status,
-		"revision": d.Revision, "date": index.Nullable(d.Date),
-		"created_at": index.Nullable(search.ISO(d.CreatedAt))}
+		"revision": d.Revision, "date": loose.NilIfBlank(d.Date),
+		"created_at": loose.NilIfBlank(search.ISO(d.CreatedAt))}
 	if len(d.Readers) > 0 {
 		out["readers"] = d.Readers
 	}

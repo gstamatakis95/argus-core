@@ -8,6 +8,8 @@ import (
 	"connectrpc.com/connect"
 
 	reviewv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/review/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 )
 
 // suggestionPage is how many suggestions a page holds when the caller names no limit.
@@ -27,7 +29,7 @@ func (h *Handler) ListSuggestions(ctx context.Context, req *connect.Request[revi
 	}
 	l, err := r.SuggestionsList(ctx, m.GetState(), int(m.GetOffset()), limit)
 	if err != nil {
-		return nil, codeOf(err)
+		return nil, err
 	}
 	out := &reviewv1.ListSuggestionsResponse{Total: int32(l.Total), Counts: map[string]int32{}}
 	for k, n := range l.Counts {
@@ -37,7 +39,7 @@ func (h *Handler) ListSuggestions(ctx context.Context, req *connect.Request[revi
 		out.Suggestions = append(out.Suggestions, &reviewv1.Suggestion{Id: s.ID, Kind: s.Kind, Status: s.Status,
 			Agent: string(s.Agent), Why: string(s.Why), Times: int32(s.Times), FactId: string(s.FactID),
 			ResultId: string(s.ResultID), DecidedBy: string(s.DecidedBy), Note: string(s.Note),
-			CreatedAt: tsOf(s.CreatedAt), Detail: toStruct(s)})
+			CreatedAt: bitemporal.Stamp(s.CreatedAt), Detail: toStruct(s)})
 	}
 	return connect.NewResponse(out), nil
 }
@@ -51,5 +53,5 @@ func (h *Handler) DecideSuggestion(ctx context.Context, req *connect.Request[rev
 		return nil, err
 	}
 	status, fact, err := r.DecideSuggestion(ctx, m.GetSuggestionId(), m.GetAction(), m.GetNote(), who(m.GetAuthor()))
-	return reply(&reviewv1.DecideSuggestionResponse{Status: status, FactId: fact}, err)
+	return rpc.Reply(&reviewv1.DecideSuggestionResponse{Status: status, FactId: fact}, err)
 }

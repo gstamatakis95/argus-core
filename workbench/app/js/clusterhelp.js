@@ -1,7 +1,7 @@
 // Help with clusters: what changed, what may be wrong with the groups, groups by somebody's own words, a cluster summed
 // up, and facts from a pattern. All of it is counted and measured without a language model. Where one is set up, each
 // part has a second button that asks it. Nothing here moves a document by itself.
-import { html, useState, act, can, useData, Loading, href, go, plural, openSource } from "./ui.js"
+import { html, useState, act, can, useData, href, go, plural, openSource } from "./ui.js"
 import { askFirst } from "./parts.js"
 import { call, author, viewOf, settings, PinSoon, ByModel, AskModel, useAnswer, given, pinnable, into, enterable } from "./clusterparts.js"
 

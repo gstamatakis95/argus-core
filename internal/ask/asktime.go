@@ -15,6 +15,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 )
 
@@ -643,20 +644,12 @@ func txRef(refs []timeRef, belief, changes []int) int {
 		if r.Now {
 			continue
 		}
-		d := min(abs(r.Span[0]-cue[0]), abs(r.Span[1]-cue[0]))
+		d := min(basic.Abs(r.Span[0]-cue[0]), basic.Abs(r.Span[1]-cue[0]))
 		if best < 0 || d < bestD || (d == bestD && r.Span[0] < refs[best].Span[0]) {
 			best, bestD = i, d
 		}
 	}
 	return best
-}
-
-// abs is the absolute value.
-func abs(x int) int {
-	if x < 0 {
-		return -x
-	}
-	return x
 }
 
 // knownOf is the moment of knowledge an expression names.

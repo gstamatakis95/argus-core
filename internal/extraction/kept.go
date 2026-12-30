@@ -9,6 +9,7 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"unicode/utf8"
 )
 
 // Kept is what was written down about one text: its facts, and the names of the ontology's things in it, each with
@@ -35,7 +36,7 @@ func (r *keptReader) Extract(_ context.Context, ch Chunk, _ *SchemaView, _ map[s
 		if at < 0 {
 			continue
 		}
-		f.Start, f.End = at, at+rlen(f.Quote)
+		f.Start, f.End = at, at+utf8.RuneCountInString(f.Quote)
 		out.Facts = append(out.Facts, &f)
 	}
 	return out, nil
@@ -51,7 +52,9 @@ func (r *keptReader) mentions(text string) []Mention {
 	if len(names) == 0 {
 		return nil
 	}
-	slices.SortFunc(names, func(a, b string) int { return cmp.Or(rlen(b)-rlen(a), strings.Compare(a, b)) })
+	slices.SortFunc(names, func(a, b string) int {
+		return cmp.Or(utf8.RuneCountInString(b)-utf8.RuneCountInString(a), strings.Compare(a, b))
+	})
 	for i, n := range names {
 		names[i] = escape(n)
 	}

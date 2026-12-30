@@ -12,6 +12,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/registry"
@@ -29,7 +31,7 @@ type Repairer interface {
 
 // Repair has the model pick among the options.
 func (b *Model) Repair(ctx context.Context, f *RawFact, options []string) (int, error) {
-	if len(options) == 0 || !on(ctx, "repair") {
+	if len(options) == 0 || !settings.LLMOn(ctx, "repair") {
 		return -1, nil
 	}
 	lines := make([]string, len(options))
@@ -42,7 +44,7 @@ func (b *Model) Repair(ctx context.Context, f *RawFact, options []string) (int, 
 	if err != nil || data == nil {
 		return -1, err
 	}
-	i := int(gnum(data, "index", -1))
+	i := int(loose.Number(data, "index", -1))
 	if i < 0 || i >= len(options) {
 		return -1, nil
 	}

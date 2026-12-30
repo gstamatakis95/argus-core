@@ -18,6 +18,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/ingest/parse"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
 )
@@ -172,7 +173,7 @@ func (g *Ingest) standing(ctx context.Context, doc store.Row) error {
 			}
 		}
 	}
-	doc["ended_at"], doc["voided"] = nullable(ended), void
+	doc["ended_at"], doc["voided"] = loose.NilIfBlank(ended), void
 	return nil
 }
 
@@ -306,8 +307,8 @@ func (g *Ingest) restate(ctx context.Context, doc store.Row, raw parse.RawDoc) e
 		}
 	}
 	doc["meta"] = now
-	if err := g.timed(ctx, doc, store.Row{"meta": now, "line": nullable(raw.Line),
-		"rank": nullable(raw.Rank)}); err != nil {
+	if err := g.timed(ctx, doc, store.Row{"meta": now, "line": loose.NilIfBlank(raw.Line),
+		"rank": loose.NilIfBlank(raw.Rank)}); err != nil {
 		return err
 	}
 	return g.cancel(ctx, doc, doc)

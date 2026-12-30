@@ -50,7 +50,7 @@ async function main() {
   const answer = await tool("report_wrong_answer", { question: "Which account is the largest?", answer: "None of them.", agent: "Support agent", why: "Seat counts are known, so this can be answered." })
   check("every call is told to wait", [add, old, contact, wrong, gone, answer].every(r => r.status === "waiting"), JSON.stringify([add, old, contact, wrong, gone, answer]))
   check("the summary counts them", before === 0 && (await get("/ui/summary")).suggestions === 6)
-  check("nothing changed in the graph", (await get(`/ui/facts?limit=400`)).items.every(f => !f.suggested_by) && (await get("/entities?q=Nora%20Example")).length === 0)
+  check("nothing changed in the graph", (await get(`/ui/facts?limit=400`)).items.every(f => !f.suggested_by) && (await get("/ui/entities?q=Nora%20Example")).items.length === 0)
 
   const browser = await chromium.launch()
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: shots ? 2 : 1 })
@@ -103,7 +103,7 @@ async function main() {
   const live = (await get(`/ui/facts?limit=400&q=${encodeURIComponent(plan.subject.name)}`)).items.find(f => f.suggested_by === "Billing agent")
   check("accepting puts the fact in the graph, locked", !!live && live.state === "committed" && live.object.name === newPlan && live.locked && live.review === "ACCEPTED", JSON.stringify(live))
   await press(contact, "Accept")
-  check("accepting makes the new entity", (await get("/entities?q=Nora%20Example")).length === 1)
+  check("accepting makes the new entity", (await get("/ui/entities?q=Nora%20Example")).items.length === 1)
   await press(wrong, "Accept")
   const seat = (await get(`/ui/facts?limit=400&q=${encodeURIComponent(seats.subject.name)}`)).items.filter(f => f.state === "committed" && f.assertion_status === "asserted" && f.property.label === "seat count" && f.subject.id === seats.subject.id)
   check("accepting a correction changes the value", seat.length === 1 && String(seat[0].value) === "12345", JSON.stringify(seat.map(f => f.value)))

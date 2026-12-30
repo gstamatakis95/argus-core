@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
+
 	"connectrpc.com/connect"
 
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
@@ -22,9 +24,11 @@ import (
 
 // client serves the handler and returns a client of it.
 func client(t *testing.T, e *env) ingestv1connect.IngestServiceClient {
-	mux := http.NewServeMux()
-	mux.Handle(ingestv1connect.NewIngestServiceHandler(&Handler{G: e.g, Poll: 10 * time.Millisecond}))
-	srv := httptest.NewUnstartedServer(mux)
+	calls := rpc.NewServer(nil)
+	calls.Mount(func(opts ...connect.HandlerOption) (string, http.Handler) {
+		return ingestv1connect.NewIngestServiceHandler(&Handler{G: e.g, Poll: 10 * time.Millisecond}, opts...)
+	})
+	srv := httptest.NewUnstartedServer(calls.Mux)
 	srv.EnableHTTP2 = true
 	srv.StartTLS()
 	t.Cleanup(srv.Close)

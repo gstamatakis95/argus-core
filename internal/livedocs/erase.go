@@ -55,7 +55,7 @@ func strip(x *pb.Section, gone map[string]bool) bool {
 
 // Gone settles the deletion of sources in a scope, and remembers them for the sections that are being written.
 func (s *Service) Gone(ctx context.Context, sc scope.Scope, docs []string, purged bool) error {
-	ctx, st, err := s.in(ctx, sc)
+	ctx, st, err := s.Home.In(ctx, sc)
 	if err != nil || len(docs) == 0 {
 		return err
 	}
@@ -167,7 +167,7 @@ func erasePast(ctx context.Context, st *store.Store, gone map[string]bool) error
 	_, err := st.Redact(ctx, expr.Eq("kind", texts.Name), func(_ string, data map[string]any) (map[string]any,
 		[]string) {
 		t := &pb.Text{}
-		if err := fromJSON(data["body"], t); err != nil {
+		if err := store.FromJSON(data["body"], t); err != nil {
 			broken = err
 			return data, nil
 		}
@@ -181,7 +181,7 @@ func erasePast(ctx context.Context, st *store.Store, gone map[string]bool) error
 				WrittenAt: x.WrittenAt, Erased: true, OwnWords: x.OwnWords, By: x.By}
 		}
 		if found {
-			body, err := toJSON(t)
+			body, err := store.ToJSON(t)
 			if err != nil {
 				broken = err
 				return data, nil
@@ -198,7 +198,7 @@ func erasePast(ctx context.Context, st *store.Store, gone map[string]bool) error
 
 // Returned forgets that sources were deleted, because they are there again.
 func (s *Service) Returned(ctx context.Context, sc scope.Scope, docs []string) error {
-	ctx, st, err := s.in(ctx, sc)
+	ctx, st, err := s.Home.In(ctx, sc)
 	if err != nil || len(docs) == 0 {
 		return err
 	}

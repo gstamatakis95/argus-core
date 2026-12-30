@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/ingest/parse"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/outbound"
 )
 
@@ -55,11 +56,11 @@ type confluencePage struct {
 func (c Confluence) get(ctx context.Context, path string, out any) error {
 	base, err := url.Parse(strings.TrimRight(c.BaseURL, "/"))
 	if err != nil {
-		return invalid("base_url: %v", err)
+		return fault.Invalid("base_url: %v", err)
 	}
 	u, err := base.Parse(path)
 	if err != nil || u.Host != base.Host || u.Scheme != base.Scheme {
-		return invalid("confluence linked to another site")
+		return fault.Invalid("confluence linked to another site")
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
@@ -68,11 +69,11 @@ func (c Confluence) get(ctx context.Context, path string, out any) error {
 	req.SetBasicAuth(c.Email, c.APIToken)
 	res, err := c.http.Do(req)
 	if err != nil {
-		return invalid("cannot reach confluence: %v", err)
+		return fault.Invalid("cannot reach confluence: %v", err)
 	}
 	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode != http.StatusOK {
-		return invalid("confluence answered %s", res.Status)
+		return fault.Invalid("confluence answered %s", res.Status)
 	}
 	if err := json.NewDecoder(res.Body).Decode(out); err != nil {
 		return fmt.Errorf("confluence: %w", err)
@@ -124,7 +125,7 @@ func (c Confluence) fetch(ctx context.Context, ref string) (parse.RawDoc, error)
 // SyncConfluence stores the pages of a space changed after since and returns the document ids.
 func (g *Ingest) SyncConfluence(ctx context.Context, c Confluence, since string) ([]string, error) {
 	if err := outbound.CheckURL(c.BaseURL, g.o.PrivateHosts); err != nil {
-		return nil, invalid("base_url: %v", err)
+		return nil, fault.Invalid("base_url: %v", err)
 	}
 	c.http = outbound.Client(answerWait, g.o.PrivateHosts)
 	refs, err := c.changed(ctx, since)

@@ -120,7 +120,8 @@ async function tests({ page, open, here, calm, press, button, field, dialog, say
   let stopped = false
   await page.route("**/argus.*.v1.*/GetRun", async route => {
     const r = await route.fetch(), d = await r.json()
-    await route.fulfill({ response: r, json: stopped ? d : { ...d, state: "RUN_STATE_RUNNING" } }).catch(() => {})   // the page has gone on
+    // the last answer may come after the page is given back below
+    await route.fulfill({ response: r, json: stopped ? d : { ...d, state: "RUN_STATE_RUNNING" } }).catch(() => {})
   })
   await page.route("**/argus.*.v1.*/CancelRun", route => {
     stopped = true

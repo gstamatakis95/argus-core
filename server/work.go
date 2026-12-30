@@ -13,6 +13,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/access/follow"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/core"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/ingest"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/jobs"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/search"
@@ -79,7 +80,7 @@ func (s *Server) ReadFile(ctx context.Context, sc search.Scope, f File) (map[str
 		return nil, err
 	}
 	v, err := in.Read(core.LearnHere(ctx), ingest.Drop{Name: f.Name, Data: f.Data, By: f.By, Modified: f.Modified})
-	if errors.Is(err, ingest.ErrInvalid) || errors.Is(err, ingest.ErrTooLarge) {
+	if fault.KindOf(err) != nil {
 		return nil, fmt.Errorf("%w: %w", ErrRefused, err)
 	}
 	if err != nil {
@@ -127,6 +128,9 @@ func (s *Server) ready(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		code = http.StatusServiceUnavailable
 		out["error"] = "the store or the search index does not answer"
+		if errors.Is(err, ErrNewer) {
+			out["error"] = err.Error()
+		}
 	} else {
 		out["store"], out["search"], out["search_lag_s"] = st["store"], st["engine"], st["lag_seconds"]
 	}

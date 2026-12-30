@@ -21,6 +21,7 @@ import (
 	_ "github.com/gstamatakis95/argus-knowledge-base/internal/adapters"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/dbtest"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
@@ -43,7 +44,7 @@ type fakes struct {
 // Check refuses rounds below zero.
 func (f *fakes) Check(o *pb.AskOptions) error {
 	if o.GetLimits().GetRounds() < 0 {
-		return ErrInvalid
+		return fault.ErrInvalid
 	}
 	return nil
 }
@@ -58,7 +59,7 @@ func (f *fakes) Answer(ctx context.Context, q Asked) (*Reply, error) {
 // Rows returns the set rows, and refuses the query "broken".
 func (f *fakes) Rows(_ context.Context, query, _, _ string) ([]string, error) {
 	if query == "broken" {
-		return nil, refuse(ErrInvalid, "no such verb")
+		return nil, fault.Invalid("no such verb")
 	}
 	return f.rows, nil
 }
@@ -214,7 +215,7 @@ func TestDatasets(t *testing.T) {
 		t.Fatalf("deleted %d questions, %d runs, %v", n, runs, err)
 	}
 	_, _, err = l.s.Questions(l.ctx, "default", id)
-	l.is(err, errNotFound)
+	l.is(err, fault.ErrNotFound)
 }
 
 // refusesBad puts questions into a dataset that it must not take.
@@ -225,11 +226,11 @@ func (l *lab) refusesBad(id string) {
 			Answer: "x"}}, {Text: "fact", Checks: &pb.Checks{Facts: []*pb.Fact{{Subject: "x"}}}},
 		{Text: strings.Repeat("x", 601), Checks: &pb.Checks{Answer: "x"}}} {
 		_, err := l.s.PutQuestions(l.ctx, "default", id, []*pb.Question{expects("good"), bad}, nil)
-		l.is(err, ErrInvalid)
+		l.is(err, fault.ErrInvalid)
 	}
 	_, err := l.s.PutQuestions(l.ctx, "default", id, []*pb.Question{{Id: "aqu_nope", Text: "x",
 		Checks: &pb.Checks{Answer: "x"}}}, nil)
-	l.is(err, errNotFound)
+	l.is(err, fault.ErrNotFound)
 }
 
 // TestParse covers both kinds of file and what is refused.
@@ -260,7 +261,7 @@ func TestParse(t *testing.T) {
 		"d.csv": "question,unknown\nx,maybe", "e.csv": "question,facts\nx,Acme", "f.json": "{",
 		"g.json": `[{"txt": 1}]`} {
 		_, err := parse(name, []byte(data))
-		l.is(err, ErrInvalid)
+		l.is(err, fault.ErrInvalid)
 	}
 }
 
@@ -345,7 +346,7 @@ func TestTarget(t *testing.T) {
 	for _, m := range []*pb.StartRunRequest{{DatasetId: id, Namespace: "No Such!"}, {DatasetId: id, BudgetUsd: -1},
 		{DatasetId: id, BudgetUsd: math.NaN()}, {DatasetId: id, BudgetUsd: math.Inf(1)}} {
 		_, err := l.s.StartRun(l.ctx, scope.Default, m)
-		l.is(err, ErrInvalid)
+		l.is(err, fault.ErrInvalid)
 	}
 }
 
@@ -405,7 +406,7 @@ func TestBaseline(t *testing.T) {
 	l.f.model = "judge-2"
 	_, err := l.s.StartRun(l.ctx, scope.Default, &pb.StartRunRequest{DatasetId: id, Grade: true,
 		BaselineRunId: base.Id})
-	l.is(err, ErrInvalid)
+	l.is(err, fault.ErrInvalid)
 }
 
 // TestFailures covers a question that keeps failing, one that cannot be asked, a lost job and a cancelled run.
@@ -418,7 +419,7 @@ func TestFailures(t *testing.T) {
 		rs[0].Error == "" || strings.Contains(rs[0].Error, "secret") || len(l.f.asked) != 5 {
 		t.Fatalf("failed %v after %d", rs[0], len(l.f.asked))
 	}
-	l.f.reply = func(Asked) (*Reply, error) { return nil, refuse(ErrInvalid, "too vague") }
+	l.f.reply = func(Asked) (*Reply, error) { return nil, fault.Invalid("too vague") }
 	if _, rs = l.run(&pb.StartRunRequest{DatasetId: id}); rs[0].Error != "too vague" {
 		t.Fatalf("refused %v", rs[0])
 	}
@@ -465,7 +466,7 @@ func TestCorrect(t *testing.T) {
 	}
 	fix.Verdict = pb.Verdict_VERDICT_NOT_GRADED
 	_, err := l.s.Correct(l.ctx, "default", fix)
-	l.is(err, ErrInvalid)
+	l.is(err, fault.ErrInvalid)
 }
 
 // TestErase covers that the words of a deleted source leave the results of its namespace, and only those.
@@ -512,13 +513,14 @@ func TestSight(t *testing.T) {
 		second(l.s.PutQuestions(ctx, "default", id, []*pb.Question{{Id: rs[1].Question.Id, Text: "x",
 			Checks: &pb.Checks{Answer: "x"}}}, nil)),
 		second(l.s.DeleteQuestions(ctx, "default", id, []string{rs[1].Question.Id}, nil))} {
-		l.is(err, errNotFound)
+		l.is(err, fault.ErrNotFound)
 	}
 	_, _, err = l.s.DeleteDataset(ctx, "default", id, nil)
-	l.is(err, errForbidden)
-	l.is(second(l.s.StartRun(ctx, scope.Default, &pb.StartRunRequest{DatasetId: id, Namespace: "deals"})), errForbidden)
+	l.is(err, fault.ErrForbidden)
+	l.is(second(l.s.StartRun(ctx, scope.Default, &pb.StartRunRequest{DatasetId: id, Namespace: "deals"})),
+		fault.ErrForbidden)
 	l.is(second(l.s.PutQuestions(ctx, "default", id, []*pb.Question{{Text: "x", About: "deals",
-		Checks: &pb.Checks{Answer: "x"}}}, nil)), errForbidden)
+		Checks: &pb.Checks{Answer: "x"}}}, nil)), fault.ErrForbidden)
 	rows := ok[[]*pb.Run](l)(l.s.Runs(ctx, "default", id, 0))
 	ds := ok[[]*pb.Dataset](l)(l.s.Datasets(ctx, "default"))
 	if len(rows) != 1 || rows[0].Id != run.Id || ds[0].LastRun.GetId() != run.Id || ds[0].Questions != 2 {
@@ -631,7 +633,7 @@ func TestHiddenResult(t *testing.T) {
 	_, rs := l.run(&pb.StartRunRequest{DatasetId: id})
 	ok[int](l)(l.s.DeleteQuestions(l.ctx, "default", id, []string{rs[1].Question.Id}, nil))
 	_, _, err := l.s.DeleteDataset(access.WithAuthorizer(l.ctx, only{"default"}), "default", id, nil)
-	l.is(err, errForbidden)
+	l.is(err, fault.ErrForbidden)
 	if _, _, err := l.s.DeleteDataset(l.ctx, "default", id, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -650,9 +652,9 @@ func TestReviewers(t *testing.T) {
 	l := newLab(t)
 	run, rs := l.run(&pb.StartRunRequest{DatasetId: l.dataset(expects("q")), Namespace: "sales"})
 	ctx := access.WithAuthorizer(l.ctx, reader("sales"))
-	l.is(second(l.s.Cancel(ctx, "default", run.Id)), errForbidden)
+	l.is(second(l.s.Cancel(ctx, "default", run.Id)), fault.ErrForbidden)
 	l.is(second(l.s.Correct(ctx, "default", &pb.CorrectVerdictRequest{ResultId: rs[0].Id,
-		Verdict: pb.Verdict_VERDICT_RIGHT})), errForbidden)
+		Verdict: pb.Verdict_VERDICT_RIGHT})), fault.ErrForbidden)
 	ok[*pb.Run](l)(l.s.Run(ctx, "default", run.Id))
 }
 

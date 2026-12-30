@@ -8,12 +8,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	rdflib "github.com/tggo/goRDFlib"
 	engine "github.com/tggo/goRDFlib/sparql"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rdf"
 )
 
@@ -29,19 +29,15 @@ const (
 	maxAnswer = 64 << 20
 )
 
-// ErrInvalid marks a question that cannot be answered as asked: it does not parse, is not SELECT or ASK, or costs too
-// much.
-var ErrInvalid = errors.New("invalid query")
-
 // errNotRead is the answer to anything but SELECT and ASK.
-var errNotRead = fmt.Errorf("%w: only SELECT and ASK queries are allowed", ErrInvalid)
+var errNotRead = fault.Invalid("only SELECT and ASK queries are allowed")
 
 // errAnswer is the answer to a question whose answer is too long.
-var errAnswer = fmt.Errorf("%w: the answer is larger than %d MB, narrow it down", ErrInvalid, maxAnswer>>20)
+var errAnswer = fault.Invalid("the answer is larger than %d MB, narrow it down", maxAnswer>>20)
 
-// Message is what a person is told about an error: without the marker, cut to n characters.
+// Message is what a person is told about an error, cut to n characters.
 func Message(err error, n int) string {
-	r := []rune(strings.TrimPrefix(err.Error(), ErrInvalid.Error()+": "))
+	r := []rune(err.Error())
 	return string(r[:min(n, len(r))])
 }
 
@@ -103,7 +99,7 @@ func term(t rdf.Term) rdflib.Term {
 // Query answers one question. An error of the question itself matches ErrInvalid.
 func (d *Data) Query(ctx context.Context, text string) (*Answer, error) {
 	if len(text) > maxQuery {
-		return nil, fmt.Errorf("%w: the query is longer than %d bytes", ErrInvalid, maxQuery)
+		return nil, fault.Invalid("the query is longer than %d bytes", maxQuery)
 	}
 	q, err := parse(text)
 	if err != nil {
@@ -135,13 +131,13 @@ func parse(text string) (*engine.ParsedQuery, error) {
 		if _, bad := engine.ParseUpdate(text); bad == nil {
 			return nil, errNotRead
 		}
-		return nil, fmt.Errorf("%w: %s", ErrInvalid, err.Error())
+		return nil, fault.Invalid("%s", err.Error())
 	}
 	if q.Type != "SELECT" && q.Type != "ASK" {
 		return nil, errNotRead
 	}
 	if len(q.DatasetClause) > 0 {
-		return nil, fmt.Errorf("%w: FROM is not allowed, a query reads the knowledge base", ErrInvalid)
+		return nil, fault.Invalid("FROM is not allowed, a query reads the knowledge base")
 	}
 	return q, nil
 }
@@ -152,14 +148,14 @@ func refusal(ctx context.Context, err error) error {
 	case ctx.Err() != nil:
 		return ctx.Err()
 	case errors.Is(err, engine.ErrTooManySolutions):
-		return fmt.Errorf("%w: the query needs more than %d intermediate results, narrow it down", ErrInvalid,
+		return fault.Invalid("the query needs more than %d intermediate results, narrow it down",
 			maxSolutions)
 	case errors.Is(err, engine.ErrQueryCancelled), errors.Is(err, context.DeadlineExceeded):
-		return fmt.Errorf("%w: the query took longer than %s, narrow it down", ErrInvalid, maxTime)
+		return fault.Invalid("the query took longer than %s, narrow it down", maxTime)
 	case errors.Is(err, engine.ErrServiceUnsupported):
-		return fmt.Errorf("%w: SERVICE is not allowed, a query reads the knowledge base", ErrInvalid)
+		return fault.Invalid("SERVICE is not allowed, a query reads the knowledge base")
 	}
-	return fmt.Errorf("%w: %s", ErrInvalid, err.Error())
+	return fault.Invalid("%s", err.Error())
 }
 
 // rows writes the solutions as rows, in the order of the variables.

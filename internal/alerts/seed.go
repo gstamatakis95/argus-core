@@ -163,7 +163,7 @@ func (d *demo) pick(plan, uses *knowledge.Property) ([]string, []string) {
 	}
 	top = append(top, full...)
 	for _, e := range busy {
-		if !containsStr(full, e) {
+		if !slices.Contains(full, e) {
 			top = append(top, e)
 		}
 	}
@@ -184,11 +184,6 @@ func (a *Alerts) newDemo(ctx context.Context) (*demo, error) {
 	ents, err := a.k.Store().Rows(ctx, knowledge.Entities, store.Query{Order: []expr.Order{expr.Asc("created_at"),
 		expr.Asc("id")}})
 	return &demo{a: a, l: l, live: live, ents: ents}, err
-}
-
-// containsStr tells whether a list holds a string.
-func containsStr(xs []string, x string) bool {
-	return slices.Contains(xs, x)
 }
 
 // demoWatches has the demo team watch the busiest entities.

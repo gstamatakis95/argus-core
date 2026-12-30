@@ -6,11 +6,14 @@
 package knowledge
 
 import (
+	"cmp"
 	"context"
 	"maps"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/loose"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 )
@@ -125,7 +128,7 @@ func (k *Knowledge) settle(ctx context.Context, id string, f FactIn, reviewer st
 		err = k.takeBack(ctx, a, f, reviewer)
 	case st == "pending" && !again:
 		_, err = k.update(ctx, Assertions, expr.Eq("id", id), store.Row{"status": "superseded"})
-		err = firstErr(err, k.confirm(ctx, id, reviewer))
+		err = cmp.Or(err, k.confirm(ctx, id, reviewer))
 	case st == "pending":
 		err = k.commit(ctx, a, reviewer)
 	case st == "superseded" && !mine && again:
@@ -145,8 +148,8 @@ func (k *Knowledge) takeBack(ctx context.Context, a store.Row, f FactIn, reviewe
 	if err := k.addMissing(ctx, id, f.Evidence); err != nil {
 		return err
 	}
-	vals := store.Row{"origin": originSuggested, "features": f.Features, "valid_from": nullable(f.ValidFrom),
-		"valid_to": nullable(f.ValidTo)}
+	vals := store.Row{"origin": originSuggested, "features": f.Features, "valid_from": loose.NilIfBlank(f.ValidFrom),
+		"valid_to": loose.NilIfBlank(f.ValidTo)}
 	if _, err := k.update(ctx, Assertions, expr.Eq("id", id), vals); err != nil {
 		return err
 	}
@@ -218,13 +221,13 @@ func (k *Knowledge) EndSuggested(ctx context.Context, s Suggested, id, endedOn, 
 		return err
 	}
 	if a == nil {
-		return notFound(id)
+		return fault.Missing(id)
 	}
 	if st := store.Str(a, "status"); st != "committed" && st != "pending" {
-		return invalid("this fact is %s and no longer holds", st)
+		return fault.Invalid("this fact is %s and no longer holds", st)
 	}
 	if vf := store.Str(a, "valid_from"); vf != "" && endedOn <= vf {
-		return invalid("this fact starts on %s, so it cannot end on %s", vf, endedOn)
+		return fault.Invalid("this fact starts on %s, so it cannot end on %s", vf, endedOn)
 	}
 	ctx = k.acting(ctx, "human", reviewer, s.reason(), true)
 	return k.st.InTx(ctx, func(ctx context.Context) error {

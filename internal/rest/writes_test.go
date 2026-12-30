@@ -147,7 +147,7 @@ func TestValidityOfAnEntity(t *testing.T) {
 	l.do(404, "POST", "/temporal/entities/ent_nope/validity", nil, map[string]any{})
 }
 
-// TestMergesCanBeUndone merges over both routes and takes the merges back.
+// TestMergesCanBeUndone merges twice and takes the merges back.
 func TestMergesCanBeUndone(t *testing.T) {
 	l, a := seats(t)
 	b, c := l.entity("Beta"), l.entity("Gamma")
@@ -155,7 +155,7 @@ func TestMergesCanBeUndone(t *testing.T) {
 	l.want(l.wb().label(b) == "Beta" && len(l.list("/resolution/merges", nil)) == 0, "half a merge")
 	out := l.obj("POST", "/ui/entities/merge", nil, map[string]any{"target": a, "sources": []string{a, b}})
 	l.want(fmt.Sprint(out["merged"]) == "["+b+"]" && out["into"] == a, "merged %v", out)
-	l.do(200, "POST", "/entities/merge", nil, map[string]any{"target": a, "source": c})
+	l.do(200, "POST", "/ui/entities/merge", nil, map[string]any{"target": a, "sources": []string{c}})
 	ms := l.list("/resolution/merges", nil)
 	l.want(len(ms) == 2, "merges %v", ms)
 	for _, m := range slices.Backward(ms) {
@@ -188,7 +188,7 @@ func TestDraftsApplyOnce(t *testing.T) {
 	l.do(409, "POST", apply, nil, nil)
 	l.want(fmt.Sprint(l.changeSet(id)) == fmt.Sprint(before), "changed to %v", l.changeSet(id))
 	l.do(404, "POST", "/curator/cha_0000000000000000/apply", nil, nil)
-	sets := l.list("/changesets", nil)
+	sets := l.list("/ui/changesets", nil)
 	for _, cs := range sets {
 		if cs["kind"] != "curator" {
 			l.do(409, "POST", "/curator/"+cs["id"].(string)+"/apply", nil, nil)

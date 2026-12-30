@@ -47,11 +47,6 @@ type Authenticator = access.Authenticator
 // local accepts every caller as the local user (ports/access).
 type local = access.Local
 
-// withPrincipal returns a context that carries the caller.
-func withPrincipal(ctx context.Context, p Principal) context.Context {
-	return access.WithPrincipal(ctx, p)
-}
-
 // PrincipalOf returns the caller bound to ctx.
 func PrincipalOf(ctx context.Context) (Principal, bool) {
 	return access.PrincipalOf(ctx)
@@ -90,7 +85,7 @@ func (i *Interceptor) admit(ctx context.Context, procedure string, h http.Header
 	if err := i.authorize(ctx, p, procedure, s); err != nil {
 		return ctx, err
 	}
-	ctx = scope.With(access.WithAuthorizer(withPrincipal(ctx, p), i.Authz), s)
+	ctx = scope.With(access.WithAuthorizer(access.WithPrincipal(ctx, p), i.Authz), s)
 	if ctx, err = WithOverrides(ctx, h.Get(SettingsHeader)); err != nil {
 		return ctx, connect.NewError(overrideCode(err), err)
 	}
@@ -212,6 +207,7 @@ func (i *Interceptor) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {
 		if err == nil {
 			resp, err = handler(ctx, req)
 		}
+		err = Coded(err)
 		measure(req.Spec().Procedure, start, err)
 		return resp, err
 	}
@@ -243,6 +239,7 @@ func (i *Interceptor) WrapStreamingHandler(next connect.StreamingHandlerFunc) co
 				return err
 			}})
 		}
+		err = Coded(err)
 		measure(conn.Spec().Procedure, start, err)
 		return err
 	}

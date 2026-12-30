@@ -12,9 +12,9 @@ import (
 	"strings"
 
 	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/gold"
-	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/metrics"
 	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/pipeline"
 	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/evals/seeded"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/review"
 )
 
@@ -189,11 +189,11 @@ func measure(rows []*ARow, s sessionOut, learned bool) M {
 	wrong := 0
 	for _, r := range rows {
 		byID[r.ID] = r
-		wrong += metrics.Int(!r.OK)
+		wrong += basic.Bit(!r.OK)
 	}
 	found := 0
 	for _, id := range s.order {
-		found += metrics.Int(!byID[id].OK)
+		found += basic.Bit(!byID[id].OK)
 	}
 	p := s.pStatic
 	if learned {
@@ -209,7 +209,7 @@ func measure(rows []*ARow, s sessionOut, learned bool) M {
 	}
 	return M{"reviewed": len(s.order), "wrong": wrong, "found": found, "left_wrong": wrong - found,
 		"brier": fptr(review.Brier(p, y)), "ece": fptr(review.ECE(p, y, 10)), "auroc": fptr(review.AUROC(p, y)),
-		"est_left_wrong": metrics.Round(est, 2)}
+		"est_left_wrong": basic.Round(est, 2)}
 }
 
 // roundHalf rounds to an integer, half to even.
@@ -222,7 +222,7 @@ func runWorld(w *AWorld, strategies []string, wts review.Orderer, repeats int) M
 	rows, n := w.Rows, len(w.Rows)
 	wrong := 0
 	for _, r := range rows {
-		wrong += metrics.Int(!r.OK)
+		wrong += basic.Bit(!r.OK)
 	}
 	out := M{"domain": w.Domain, "seed": w.Seed, "noisy": w.Noisy, "facts": n, "wrong": wrong}
 	perStrategy := M{}
@@ -292,7 +292,7 @@ func addCurve(acc []float64, order []string, rows []*ARow) []float64 {
 func scaleCurve(c []float64, reps int) []any {
 	out := []any{}
 	for _, x := range c {
-		out = append(out, metrics.Round(x/float64(reps), 2))
+		out = append(out, basic.Round(x/float64(reps), 2))
 	}
 	return out
 }
@@ -314,7 +314,7 @@ func aggregate(per map[string][]M) M {
 			}
 			a[k] = nil
 			if ok {
-				a[k] = metrics.Round(sum/float64(len(ms)), 4)
+				a[k] = basic.Round(sum/float64(len(ms)), 4)
 			}
 		}
 		agg[b] = a
@@ -365,7 +365,7 @@ func pooled(ms []M) M {
 		for _, v := range vals {
 			s += v
 		}
-		return metrics.Round(s/float64(len(vals)), 4)
+		return basic.Round(s/float64(len(vals)), 4)
 	}
 	cerr := 0.0
 	for _, m := range ms {
@@ -375,11 +375,11 @@ func pooled(ms []M) M {
 	}
 	var share any
 	if w := sum("wrong"); w > 0 {
-		share = metrics.Round(sum("found")/w, 4)
+		share = basic.Round(sum("found")/w, 4)
 	}
-	return M{"found_share": share, "hit_rate": metrics.Round(sum("found")/math.Max(1, sum("reviewed")), 4),
+	return M{"found_share": share, "hit_rate": basic.Round(sum("found")/math.Max(1, sum("reviewed")), 4),
 		"brier_left": mean("brier"), "ece_left": mean("ece"), "auroc_left": mean("auroc"),
-		"count_error": metrics.Round(cerr/math.Max(1, float64(len(ms))), 2)}
+		"count_error": basic.Round(cerr/math.Max(1, float64(len(ms))), 2)}
 }
 
 // agate is one gate of the active-review evaluation.
@@ -441,7 +441,7 @@ func activeGates(summary M) []M {
 		ok := false
 		var val any
 		if !math.IsNaN(v) {
-			val = metrics.Round(v, 4)
+			val = basic.Round(v, 4)
 			ok = passes(g.op, v, g.thr) || (g.op == ">" && v > g.thr)
 			if g.op == ">" {
 				ok = v > g.thr

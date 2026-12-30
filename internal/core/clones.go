@@ -4,17 +4,15 @@ package core
 
 import (
 	"context"
-	"fmt"
 	"maps"
 	"slices"
 	"time"
-
-	"connectrpc.com/connect"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/clusters"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/extraction"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/ingest"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/livedocs"
@@ -278,8 +276,8 @@ func mayMake(ctx context.Context, sc scope.Scope) error {
 	if err != nil || ok {
 		return err
 	}
-	return connect.NewError(connect.CodeNotFound, fmt.Errorf("there is no namespace %q, and making one needs the "+
-		"right to edit the ontology", sc.Namespace))
+	return fault.NotFound("there is no namespace %q, and making one needs the "+
+		"right to edit the ontology", sc.Namespace)
 }
 
 // used tells whether a scope is on its tenant's list, was written into before, or has documents, which another document
