@@ -84,7 +84,7 @@ argus version                     # print the version
 <table>
 <thead><tr><th>Status</th><th>What it means</th></tr></thead>
 <tbody>
-<tr><td>400</td><td>The request cannot be done as asked, or not as things stand now: a person locked it, or you are looking at a day in the past. The <code>code</code> tells which: <code>invalid_argument</code> or <code>failed_precondition</code></td></tr>
+<tr><td>400</td><td>A field is spelled wrong or is not known, and the error names it. Or the request cannot be done as asked, or not as things stand now: a person locked it, or you are looking at a day in the past. The <code>code</code> tells which: <code>invalid_argument</code> or <code>failed_precondition</code></td></tr>
 <tr><td>403</td><td>You have no right to it</td></tr>
 <tr><td>404</td><td>There is no such thing, or you may not know of it</td></tr>
 <tr><td>409</td><td>Somebody else was faster. Load it again, or send <code>X-Argus-Force: 1</code></td></tr>
