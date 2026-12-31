@@ -4,6 +4,7 @@
 //   ARGUS_DATABASE_URL=memory:// argus demo --team --set sign_in.open=true --addr 127.0.0.1:8767 &
 //   node tests/ui/all-rare.js http://127.0.0.1:8767 [screenshot-dir]
 const person = require("./lib/person.js")
+const { bar } = person
 
 const many = (one, n) => Array.from({ length: n }, () => one)
 
@@ -209,7 +210,8 @@ async function small({ page, open, press, button, field, dialog, says, escape, l
   await page.locator(".drawer").getByRole("button", { name: "Close" }).click()
 
   // a copy of the namespace that is being made, closed before it is done
-  await press("Clone")
+  await bar.namespace(page)
+  await page.getByTestId("namespace-clone").click()
   await page.getByTestId("clone-start").click()
   await page.getByText(/^Cloning/).first().waitFor()
   await escape()
@@ -223,6 +225,7 @@ async function others({ page, here, arrives, pretend, check }) {
   await lena.page.context().close()
   const end = await pretend("**/*.TeamService/GetMe", d => ({ ...d, member: false, members: [] }))
   await page.reload()
+  await bar.you(page)
   await page.getByLabel(/^Your name, recorded/).fill("Nobody Yet")
   await check("a name is enough without a team", () => page.evaluate(() => localStorage.getItem("argus.reviewer") === "Nobody Yet"))
   await page.getByRole("link", { name: "Add your colleagues" }).click()

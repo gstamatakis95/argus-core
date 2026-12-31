@@ -1,6 +1,6 @@
 // Facts: one row component shared by every screen that shows a fact, its inline editor, and the fact explorer.
 import { html, useState, useEffect, act, useData, Loading, Pager, StatusFilter, StatusPicker, Status, Lock, Conf, Quote, EntityPicker, ClassSelect, Modal, href, go, plural, toast, factValue, STATUS_LABEL, af, openSource, Empty, setStatus, can, once, knowledgeCall, reviewCall } from "./ui.js"
-import { PageHead, KeysButton, useKeys, useCursor } from "./parts.js"
+import { PageHead, KeysButton, useKeys, useCursor, Pane } from "./parts.js"
 
 import { Marks, AssignMenu, SavedViews, ExportMenu } from "./team.js"
 import { ChangelogButton } from "./changelog.js"
@@ -107,6 +107,11 @@ export function FactBody({ f, why = true, properties, quotes = 2, showTriple = t
   </div>`
 }
 
+// A fact with a pane to itself.
+export const FactInFull = ({ f, ...rest }) => html`<div><h2><a href=${f.object ? href("entities", f.object.id) : null}>${factValue(f)}</a></h2>
+  <p class="dim">${f.subject ? html`<a class="link" href=${href("entities", f.subject.id)}>${f.subject.name}</a>` : "unknown"}${" "}${f.property.label}${f.subject && html` <span class="tag class">${f.subject.class}</span>`}</p>
+  <${FactBody} f=${f} quotes=${6} showTriple=${false} ...${rest}/></div>`
+
 async function bulkTag(kind, ids, review) {
   const r = await act(() => reviewCall("TagMany", { items: ids.map(id => ({ kind, id, review })) }),
     r => r.failed.length ? `${r.tagged} marked ${STATUS_LABEL[review].toLowerCase()}, ${r.failed.length} could not be changed: ${r.failed[0].error}` : `Marked ${plural(r.tagged, kind, kind === "entity" ? "entities" : null)} ${STATUS_LABEL[review].toLowerCase()}`)
@@ -153,6 +158,9 @@ export function AddFact({ subject, properties, onClose }) {
     <div class="row"><button class="btn primary" onClick=${save}>Add fact</button><button class="btn quiet" onClick=${onClose}>Cancel</button></div><//>`
 }
 
+// The state of a fact when it is not simply true now, in a word or two.
+const GONE = { superseded: ["replaced", "A newer value replaced this one"], merged: ["merged", "The same fact was stated more than once. Its sources were moved to the fact that was kept"], retracted: ["withdrawn", "Its only source was deleted, or its property was retired"], rejected: ["rejected", ""] }
+
 const CONF = { "": "Any confidence", low: "Under 0.75", mid: "0.75 to 0.9", high: "Over 0.9" }
 const CONF_RANGE = { low: [null, 0.7499], mid: [0.75, 0.9], high: [0.9001, null] }
 
@@ -181,6 +189,10 @@ export function FactsView({ query, graph }) {
     return n
   })
   const f = rows[list.cur]
+  const pick = i => {
+    if (i !== list.cur) setEditing(null)
+    list.pick(i)
+  }
   const mark = s => f && once(f, s) && setStatus("fact", f.id, s)
   useKeys([
     ...list.keys,
@@ -197,6 +209,7 @@ export function FactsView({ query, graph }) {
     }],
   ])
   const props = graph.properties
+  const pager = state.data && html`<${Pager} total=${state.data.total} offset=${+q.offset} limit=${limit} noun="fact" onChange=${o => go("facts", null, { ...q, offset: o })}/>`
   return html`<div>
     <${PageHead} title="Facts" lede="Every statement the agents extracted, with the words it came from. All of it is usable now. Correct what is wrong when you see it.">
       <${GuideButton} parts=${["facts", "changes"]}/><${SavedViews} view="facts" query=${q}/><${ExportMenu} what="facts" params=${{ ...q, conf: null, offset: null, min_conf: lo, max_conf: hi }}/><//>
@@ -204,53 +217,43 @@ export function FactsView({ query, graph }) {
       <form onSubmit=${e => {
         e.preventDefault()
         set({ q: text })
-      }}><input class="field" style="width:14.375rem" placeholder="Filter by name or value" value=${text} onInput=${e => setText(e.target.value)} onBlur=${() => text !== q.q && set({ q: text })}/></form>
+      }}><input class="field" style="width:11.5rem" placeholder="Filter by name or value" value=${text} onInput=${e => setText(e.target.value)} onBlur=${() => text !== q.q && set({ q: text })}/></form>
       <select class="field" value=${q.property_id} onChange=${e => set({ property_id: e.target.value })} aria-label="Property"><option value="">Any property</option>
         ${props.filter(p => p.status === "accepted").map(p => html`<option value=${p.id}>${p.label} (${p.facts})</option>`)}</select>
       <${ClassSelect} classes=${graph.classes} value=${q.class_id} onChange=${v => set({ class_id: v })}/>
       <select class="field" value=${q.conf} onChange=${e => set({ conf: e.target.value })} aria-label="Confidence">${Object.entries(CONF).map(([k, v]) => html`<option value=${k}>${v}</option>`)}</select>
       <select class="field" value=${q.state} onChange=${e => set({ state: e.target.value })} aria-label="Which facts"><option value="live">Current facts</option><option value="all">Include replaced and rejected</option><option value="superseded">Replaced only</option></select>
-      <label class="row g1"><input type="checkbox" checked=${q.flagged === "true"} onChange=${e => set({ flagged: e.target.checked ? "true" : "" })}/>Needs a look</label>
-    </div>
-    <div class="toolbar">
       <${StatusFilter} value=${q.review} counts=${state.data ? state.data.facets.review : {}} onChange=${v => set({ review: v })}/>
+      <label class="row g1"><input type="checkbox" checked=${q.flagged === "true"} onChange=${e => set({ flagged: e.target.checked ? "true" : "" })}/>Needs a look</label>
       <span class="grow"></span>
       <${KeysButton}/>
     </div>
-    <div class="panel"><${Loading} state=${state}>${() => rows.length ? html`<table class="list">
+    <${Loading} state=${state}>${() => rows.length ? html`<div class="beside"><div class="slim">
+      <div class="panel"><table class="list facts">
       <thead><tr><th class="check"><input type="checkbox" disabled=${state.old} aria-label="Select all on this page" checked=${rows.length && rows.every(f => sel.has(f.id))}
           onChange=${e => setSel(e.target.checked ? new Set(rows.map(f => f.id)) : new Set())}/></th>
-        <th><button aria-sort=${q.sort === "subject" ? "ascending" : null} onClick=${() => set({ sort: "subject" })}>Fact</button></th>
-        <th style="width:44%">Where it comes from</th>
+        <th><button aria-sort=${q.sort === "subject" ? "ascending" : null} onClick=${() => set({ sort: q.sort === "subject" ? "recent" : "subject" })}>Subject</button></th><th>Property</th><th>Value</th><th class="since">Since</th><th class="r">Sources</th>
         <th><button aria-sort=${q.sort.includes("confidence") ? "other" : null} onClick=${() => set({ sort: q.sort === "confidence" ? "-confidence" : "confidence" })}>Confidence ${q.sort === "confidence" ? "↑" : q.sort === "-confidence" ? "↓" : ""}</button></th>
         <th>Status</th></tr></thead>
       <tbody>${rows.map((f, i) => {
-        const gone = f.state !== "committed" && f.state !== "pending"
-        return html`<tr key=${f.id} ref=${list.ref(i)}
-            class="${sel.has(f.id) ? "sel" : ""} ${i === list.cur ? "cur" : ""} ${gone ? "gone" : ""}" onClick=${() => list.set(i)}>
+        const gone = f.state !== "committed" && f.state !== "pending", [word, help] = GONE[f.state] || []
+        return html`<tr key=${f.id} ref=${list.ref(i)} aria-current=${i === list.cur ? "true" : null}
+            class="${sel.has(f.id) ? "sel" : ""} ${i === list.cur ? "cur" : ""} ${gone ? "gone" : ""}" onClick=${e => !e.target.closest("a, input") && pick(i)}>
           <td class="check"><input type="checkbox" disabled=${state.old} aria-label="Select this fact" checked=${sel.has(f.id)} onChange=${() => toggle(f.id)}/></td>
-          <td><${Triple} f=${f}/>
-            <div class="fact-meta">
-              ${f.subject && html`<span class="tag class">${f.subject.class}</span>`}
-              <${SuggestedBy} f=${f}/>
-              ${f.flagged && !gone && f.review === "UNREVIEWED" && html`<span class="tag flag">needs a look</span>`}
-              ${f.state === "superseded" && html`<span class="tag">replaced</span>`}
-              <${Held} f=${f}/>
-              <${Lock} on=${f.locked}/>
-              <${Marks} kind="fact" id=${f.id} label=${`${f.subject ? f.subject.name : "?"}, ${f.property.label}, ${factValue(f)}`}/>
-              ${!gone && editing?.id !== f.id && can("curate") && html`<button class="btn sm quiet" onClick=${() => setEditing(f)}>Edit</button>`}
-              <${ChangelogButton} id=${f.id}/>
-            </div>
-            <${WhyHeld} f=${f}/>
-            ${editing?.id === f.id && html`<${FactEditor} f=${f} properties=${props} onDone=${() => setEditing(null)}/>`}</td>
-          <td>${f.evidence.slice(0, 1).map(ev => html`<${Quote} ev=${ev} factId=${f.id}/>`)}
-            ${f.evidence_count > 1 && html`<span class="faint small">and ${plural(f.evidence_count - 1, "more source")}</span>`}
-            ${!f.evidence_count && html`<span class="faint small">${f.suggested_by ? "No source quote" : "Entered by a person"}</span>`}</td>
+          <td class="cut">${f.subject ? html`<a class="name" href=${href("entities", f.subject.id)} title=${`${f.subject.name}, ${f.subject.class}`}>${f.subject.name}</a>` : html`<span class="faint">unknown</span>`}</td>
+          <td class="cut"><a class="p" href=${href("ontology", f.property.id)} title="Open this property">${f.property.label}</a></td>
+          <td class="cut wide-cut">${f.object ? html`<a class="v" href=${href("entities", f.object.id)}>${f.object.name}</a>` : html`<span class="v" title=${factValue(f)}>${String(f.value ?? "")}</span>`}
+            ${f.assertion_status !== "asserted" && html` <span class="tag ${f.assertion_status}" title=${STANCE[f.assertion_status]}>${f.assertion_status}</span>`}
+            ${f.flagged && !gone && f.review === "UNREVIEWED" && html` <span class="tag flag" title="The agents were not sure about this one">needs a look</span>`}
+            ${word && html` <span class="tag" title=${help}>${word}</span>`} <${Held} f=${f}/></td>
+          <td class="num dim since">${f.valid_from ? f.valid_from.slice(0, 10) : ""}</td>
+          <td class="r num" title=${f.evidence_count ? null : f.suggested_by ? "No source quote" : "Entered by a person"}>${f.evidence_count || ""}</td>
           <td>${f.origin === "agent" ? html`<${Conf} value=${f.confidence}/>` : html`<span class="faint small">${f.origin === "suggested" ? "accepted" : "by hand"}</span>`}</td>
-          <td><${StatusPicker} kind="fact" id=${f.id} status=${f.review}/></td></tr>`
-      })}</tbody></table>`
-      : html`<${Empty} title="No facts match these filters" inside>Clear a filter, or run the agents from the overview to extract more.<//>`}<//></div>
-    ${state.data && html`<${Pager} total=${state.data.total} offset=${+q.offset} limit=${limit} noun="fact" onChange=${o => go("facts", null, { ...q, offset: o })}/>`}
+          <td class="oneline"><${StatusPicker} kind="fact" id=${f.id} status=${f.review}/><${Lock} on=${f.locked}/><${Marks} kind="fact" id=${f.id} label=${`${f.subject ? f.subject.name : "?"}, ${f.property.label}, ${factValue(f)}`}/></td></tr>`
+      })}</tbody></table></div>
+      ${pager}</div>
+      <${Pane} label="The picked fact" ...${list.pane}>${f && html`<${FactInFull} key=${f.id} f=${f} properties=${props} editing=${editing?.id === f.id} setEditing=${on => setEditing(on ? f : null)}/>`}<//></div>`
+      : html`<div class="panel"><${Empty} title="No facts match these filters" inside>Clear a filter, or run the agents from the overview to extract more.<//></div>${pager}`}<//>
     <${BulkBar} kind="fact" ids=${[...sel]} clear=${() => setSel(new Set())}/>
   </div>`
 }

@@ -15,18 +15,21 @@
 <tr><td>Set up the team</td><td>Add people and agents, say who looks after what, register models, tell them how you speak</td><td><code>#/people</code>, <code>#/models</code>, <code>#/guidance</code>, <code>#/discussions</code></td></tr>
 </tbody>
 </table>
-<p>The menu follows the order of the work and has 19 places. Screens that people go back and forth between share one place and are tabs there. Both are lists in <code>workbench/app/js/screens.js</code>, and so is the name of each screen. The search box reads the same list. One screen does one thing, and no other screen does it too. An address that no screen answers to says so.</p>
+<p>One slim bar is on every screen. It has a menu with all 24 places, in six groups. Screens that people go back and forth between share one place, and a second list in the bar, <strong>In this place</strong>, goes from one to the next. Both are lists in <code>workbench/app/js/screens.js</code>, and so is the name of each screen. The search box reads the same list. One screen does one thing, and no other screen does it too. An address that no screen answers to says so.</p>
 
 <h2 id="what-a-screen-is-made-of">What a screen is made of</h2>
 <picture><source media="(max-width: 1199px)" srcset="../diagrams/screen-parts-phone.svg">
-<img src="../diagrams/screen-parts.svg" alt="The menu at the left. Tabs, header, filters and content below each other. A drawer for one thing, and a message about what just happened."></picture>
+<img src="../diagrams/screen-parts.svg" alt="The bar over the whole width. Filters and content below it, a pane for the picked row or a drawer beside them, and a message about what just happened."></picture>
 <table>
 <thead><tr><th>Part</th><th>Rule</th><th>In the code</th></tr></thead>
 <tbody>
-<tr><td>Header</td><td>One title, at most one sentence, the main action last</td><td><code>PageHead</code></td></tr>
+<tr><td>Bar</td><td>Where you are, which namespace, which day, search, and who you are. What a screen is for is behind <strong>?</strong></td><td><code>Shell</code>, <code>Drop</code></td></tr>
+<tr><td>Header</td><td>The title of a place is in the bar already, so only its actions show. The page of one thing has its name on top</td><td><code>PageHead</code></td></tr>
 <tr><td>Main button</td><td>One in a view. In a list only the current row has it</td><td><code>btn primary</code></td></tr>
-<tr><td>Filters</td><td>One row above the list, kept in the address</td><td><code>StatusFilter</code>, <code>seg</code></td></tr>
+<tr><td>Filters</td><td>One row above the list, kept in the address. A choice of more than two is a list that opens, never a row of buttons</td><td><code>Choice</code>, <code>StatusFilter</code></td></tr>
 <tr><td>Status</td><td>The same four marks everywhere, with a word beside them</td><td><code>Status</code>, <code>StatusPicker</code></td></tr>
+<tr><td>Table</td><td>One line for each thing, with rules between. What does not fit is in the pane</td><td><code>table class="list"</code></td></tr>
+<tr><td>Pane</td><td>All about the picked row, beside the list. On a phone it comes up from the bottom</td><td><code>Pane</code>, <code>useCursor</code></td></tr>
 <tr><td>Nothing here</td><td>Says what is missing, how it gets here, and has the button that does it</td><td><code>Empty</code></td></tr>
 <tr><td>Loading</td><td>Grey lines where the text will be. Nothing jumps when it arrives</td><td><code>Loading</code>, <code>Skeleton</code></td></tr>
 <tr><td>Notice</td><td>A line above the content about something special right now</td><td><code>panel notice</code></td></tr>
@@ -75,8 +78,8 @@
 <h2 id="look">Look</h2>
 <ul>
 <li>Colours, type sizes, corners and shadows are tokens at the top of <code>workbench/app/app.css</code>, each with its dark value. Colour means something: green is accepted, rose is rejected or wrong, amber needs a look, blue can be pressed.</li>
-<li>One typeface, IBM Plex Sans.</li>
-<li>It looks like a tool for work: white sheets on cool grey, one dark blue, corners almost square. Only dots, faces and bars are round. Every block of a screen is a <code>panel</code> with a frame, and the head of a table is shaded.</li>
+<li>One typeface, Instrument Sans. It has no Greek letters, those come from IBM Plex Sans.</li>
+<li>It looks like the register of an office: a white page, a navy bar, thin rules between the lines, corners almost square. Much fits on one screen, and nothing on it is only decoration.</li>
 <li>Text is in rem, so it grows with the settings of the browser. Text inside a picture is 12 px or more.</li>
 <li>Every screen fits a phone of 390 px without scrolling sideways, and works with the keyboard alone.</li>
 <li>An inline <code>style</code> holds a width or a value that the code computes. All else is a class.</li>
@@ -85,7 +88,7 @@
 <h2 id="add-a-screen">Add a screen</h2>
 <ol>
 <li>Say which of the five jobs it serves, and add it to the table above.</li>
-<li>Put it in <code>screens.js</code>: a tab of a place that exists, or, rarely, a new place.</li>
+<li>Put it in <code>screens.js</code>: a screen of a place that exists, or, rarely, a new place.</li>
 <li>Write the view with <code>PageHead</code> and the parts of <code>#/parts</code>, and name it in <code>VIEWS</code> of <code>main.js</code>.</li>
 <li>Give its changes <code>tries</code> in the catalogue, or ask first.</li>
 <li>Offer a change only to those who may make it, with <code>can()</code> of <code>ui.js</code>. Everyone else reads the same thing as text.</li>
@@ -117,6 +120,6 @@
 <h2 id="what-checks-this">What checks this</h2>
 <ul>
 <li><code>go run ./tools/uistyle</code>, a part of <code>make check</code>, refuses questions of the browser itself, headers and dialogs made by hand, static inline styles, colours and type sizes that are no tokens, and a screen that this page does not name.</li>
-<li>The browser suite <code>screens</code> opens every screen on a laptop and on a phone. It looks for one title, one main button, nothing that scrolls sideways, tabs and menu that point to the right place, and dialogs that keep the focus.</li>
+<li>The browser suite <code>screens</code> opens every screen on a laptop and on a phone. It looks for one title, one main button, nothing that scrolls sideways, a menu that points to the right place, and dialogs that keep the focus.</li>
 <li><code>tools/uicover</code>, at the end of <code>make ui</code>, refuses a control that no suite uses.</li>
 </ul>

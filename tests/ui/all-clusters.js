@@ -60,7 +60,7 @@ person(async ({ page, here, open, check, snap, press, button, link, field, dialo
 
   // ---- the pictures ----
   const map = page.locator(".cmap-frame"), picked = page.locator(".cl-picked"), circles = page.locator(".cmap-topic")
-  const place = () => map.locator("svg > g").getAttribute("transform"), pressed = name => button(name).getAttribute("aria-pressed")
+  const place = () => map.locator("svg > g").getAttribute("transform"), now = label => page.locator(`.choice[aria-label="${label}"] .now`).innerText()
   await open("clusters?topics=3")
   await page.reload()
   await check("the map has a circle for each topic, with its patterns inside", async () => await circles.count() === 3 && await count(".cmap-pattern") >= 4)
@@ -119,11 +119,11 @@ person(async ({ page, here, open, check, snap, press, button, link, field, dialo
   await loose()
   await open("clusters?topics=3&show=time")
   await press("Each its own")
-  await check("each row has its own scale", async () => /rows=own/.test(here()) && await pressed("Each its own") === "true")
+  await check("each row has its own scale", async () => /rows=own/.test(here()) && await button("Each its own").getAttribute("aria-pressed") === "true")
   await press("One scale")
   for (const name of ["90 days", "7 days", "All time"]) {
     await press(name)
-    await check(`the time is ${name}`, async () => await pressed(name) === "true" && await count(".cl-picture .pic-row") === 3)
+    await check(`the time is ${name}`, async () => await now("Time") === name && await count(".cl-picture .pic-row") === 3)
   }
   await page.locator(".cl-picture .pic-row").nth(1).click()
   await check("a row can be picked", async () => await count(".pic-row.on") === 1 && /on=topic/.test(here()))

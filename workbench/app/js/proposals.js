@@ -1,6 +1,6 @@
 // Proposals: a schema change put up for discussion before anyone applies it. Direct edits stay possible for
 // stewards. A proposal is for the change that deserves a second opinion, and for people who may not edit.
-import { named, html, useState, act, useData, Loading, ClassSelect, href, go, plural, when, toast, Empty, teamCall, rows } from "./ui.js"
+import { named, html, Choice, useState, act, useData, Loading, ClassSelect, href, go, plural, when, toast, Empty, teamCall, rows } from "./ui.js"
 import { PageHead, askFirst } from "./parts.js"
 import { useTeam, Avatar, Person, Discussion } from "./team.js"
 import { DATATYPES } from "./ontology.js"
@@ -166,8 +166,8 @@ export function ProposalsView({ id, query, graph }) {
       <a class="btn primary" href=${href("proposals", "new")}>Propose a change</a><//>
     <${Loading} state=${state}>${all => {
       const list = all.filter(p => !status || p.status === status), cur = id || (list[0] && list[0].id), n = s => all.filter(p => p.status === s).length
-      return html`<div><div class="toolbar"><div class="seg"><button aria-pressed=${!status} onClick=${() => go("proposals")}>All<span class="n">${all.length}</span></button>
-        ${Object.entries(STATUS).map(([k, l]) => html`<button aria-pressed=${status === k} onClick=${() => go("proposals", null, { status: k })}>${l}<span class="n">${n(k)}</span></button>`)}</div></div>
+      return html`<div><div class="toolbar"><${Choice} label="Status"><button aria-pressed=${!status} onClick=${() => go("proposals")}>All<span class="n">${all.length}</span></button>
+        ${Object.entries(STATUS).map(([k, l]) => html`<button aria-pressed=${status === k} onClick=${() => go("proposals", null, { status: k })}>${l}<span class="n">${n(k)}</span></button>`)}<//></div>
       ${!list.length ? html`<${Empty} title=${`No proposals${status ? " with this status" : " yet"}`}>Use a proposal when a change deserves a second opinion: merging two classes, renaming something many people use, retiring a property. Small fixes can be made directly.<//>`
         : html`<div class="hist"><div class="plist2">${list.map(p => html`<a href=${href("proposals", p.id, status ? { status } : null)} aria-current=${p.id === cur ? "true" : null}><b>${p.title}</b>
             <small><span class="tag ${p.status}">${STATUS[p.status]}</span> ${p.author}, ${when(p.created_at)}</small>

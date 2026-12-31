@@ -3,7 +3,7 @@
 // tab that is open already therefore stays in its namespace when another tab chooses one. On the hosted service the tenant comes from sign-in. Here it is always the default one. A namespace
 // can be cloned from here, and a sample opened (samples.js), as it is now or as it was known at earlier moments, one clone per moment. An
 // owner deletes one from here. Whoever stands in a namespace that is gone lands in another one, with a word about it.
-import { html, useState, useEffect, useRef, toast, timeView, plural, bus, Modal, GONE, namespace, cookieNamespace, forget, can, spaceCall, historyCall, service, setTenant, chosenTenant, chosenLast } from "./ui.js"
+import { html, useState, useEffect, useRef, Menu, toast, timeView, plural, bus, Modal, GONE, namespace, cookieNamespace, forget, can, spaceCall, historyCall, service, setTenant, chosenTenant, chosenLast } from "./ui.js"
 import { askText } from "./parts.js"
 
 const COOKIE = "argus_ns"
@@ -221,10 +221,11 @@ export function NamespacePicker() {
           ${shown.map(n => html`<option value=${n.name} disabled=${!!CLOSED[n.state]}>${n.title}${suffix(n)}</option>`)}
           ${can("steward") && html`<option value="+">New namespace…</option>`}
         </select>
-        ${can("steward") && html`<button class="plain ns-clone" type="button" data-testid="namespace-clone" onClick=${() => setCloning(true)} title="Copy this namespace, as it is now or as it was">Clone</button>`}
-        ${deletable(here) && html`<button class="plain ns-clone" type="button" data-testid="namespace-delete" onClick=${() => remove(here)} title="Erase this namespace with everything in it">Delete</button>`}
-        <button class="plain ns-clone" type="button" data-testid="samples-open" onClick=${() => bus.emit("samples")} title="A ready made namespace to look around in">Explore a sample</button>`}
-    ${here?.cloned_from && html`<span class="ns-origin" data-testid="namespace-origin">Cloned from ${here.cloned_from} as known ${moment(here.as_of)}</span>`}
+        <${Menu} left button=${(open, toggle) => html`<button class="btn quiet ns-more" type="button" aria-label="More about this namespace" title="Copy this namespace, delete it, or look at a sample" aria-expanded=${open} onClick=${toggle}>…</button>`}>
+          ${here?.cloned_from && html`<span class="ns-origin" data-testid="namespace-origin">Cloned from ${here.cloned_from} as known ${moment(here.as_of)}</span>`}
+          ${can("steward") && html`<button class="plain" role="menuitem" type="button" data-testid="namespace-clone" onClick=${() => setCloning(true)}>Clone<small>Copy this namespace, as it is now or as it was</small></button>`}
+          <button class="plain" role="menuitem" type="button" data-testid="samples-open" onClick=${() => bus.emit("samples")}>Explore a sample<small>A ready made namespace to look around in</small></button>
+          ${deletable(here) && html`<button class="plain" role="menuitem" type="button" data-testid="namespace-delete" onClick=${() => remove(here)}>Delete<small>Erase this namespace with everything in it</small></button>`}<//>`}
   </div>
   ${cloning && html`<${CloneDialog} data=${data} setData=${setData} onClose=${() => setCloning(false)}/>`}`
 }

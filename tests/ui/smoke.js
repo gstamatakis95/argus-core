@@ -6,6 +6,7 @@
 //
 // Needs Node 18+ and Playwright (npm i playwright). It is not part of the pytest run.
 const { chromium } = require("playwright")
+const { bar } = require("./lib/person.js")
 const sayYes = require("./lib/yes.js")
 const fs = require("fs")
 
@@ -42,8 +43,8 @@ async function main() {
 
   await page.goto(base + "/")
   await page.waitForSelector(".page-title h1")
-  await page.selectOption(".rail .foot select", "George")   // the demo seeds a team, and George is its admin
-  check("the name is in the menu and in the title of the tab", (await page.title()).endsWith("Argus Workbench") && await page.getByText("Argus Workbench", { exact: true }).isVisible())
+  await bar.become(page, "George")   // the demo seeds a team, and George is its admin
+  check("the name is in the bar and in the title of the tab", (await page.title()).endsWith("Argus Workbench") && await page.getByRole("link", { name: "Argus Workbench", exact: true }).isVisible())
   check("overview loads", (await page.textContent(".page-title h1")).includes("facts"))
   await snap("01-overview")
 
@@ -91,6 +92,7 @@ async function main() {
   await page.click(".bulk >> text=Merge")
   await snap("04-merge-dialog")
   await page.click(".modal .btn.primary")
+  await page.waitForSelector(".modal", { state: "detached" })
   await settle()
   ents = (await rpc("KnowledgeService/ListEntities", { q: "Juniper" })).items
   check("merge two entities", ents.length === 3 && ents.some(e => e.aliases.some(a => a.startsWith("Juniper"))), JSON.stringify(ents.map(e => [e.name, e.aliases])))

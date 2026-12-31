@@ -1,5 +1,5 @@
 // Inbox: what is waiting for me. And Discussions: what the team is talking about.
-import { named, short, html, act, bus, useData, Loading, Status, href, go, plural, when, Empty, teamCall } from "./ui.js"
+import { named, short, html, Choice, act, bus, useData, Loading, Status, href, go, plural, when, Empty, teamCall } from "./ui.js"
 import { PageHead } from "./parts.js"
 const plain = s => s.replace(/@\[([^\]]+)\]/g, "@$1")
 import { useTeam, Avatar } from "./team.js"
@@ -12,7 +12,7 @@ export function InboxView() {
   return html`<div>
     <${PageHead} title="Inbox" lede="What is waiting for you: things handed to you, the classes you look after, and conversations you are part of. None of it holds the data back."/>
     ${t.me && !t.me.member && html`<p class="panel notice">${t.me.setup ? html`There is no team yet. <a class="link" href=${href("people")}>Add the people who curate this ontology</a> to assign work, mention each other and get notifications.`
-      : "Choose who you are at the bottom left to see your own inbox."}</p>`}
+      : "Choose who you are at the top right to see your own inbox."}</p>`}
     <${Loading} state=${state}>${d => html`<div class="ov">
       <div>
         <div class="row mb1"><h2 class="grow">Assigned to you <span class="dim num">${d.assigned.length}</span></h2></div>
@@ -51,7 +51,7 @@ export function DiscussionsView({ query }) {
   return html`<div>
     <${PageHead} title="Discussions" lede="Every conversation about a class, an entity, a fact or a proposal, in one place. Open ones are questions nobody has settled yet."/>
     <${Loading} state=${state}>${d => html`<div>
-      <div class="toolbar"><div class="seg">${[["open", "Open"], ["resolved", "Resolved"], ["all", "All"]].map(([k, l]) => html`<button aria-pressed=${stateQ === k} onClick=${() => set({ state: k })}>${l}${k !== "all" ? html`<span class="n">${d.counts[k] || 0}</span>` : null}</button>`)}</div>
+      <div class="toolbar"><${Choice} label="State">${[["open", "Open"], ["resolved", "Resolved"], ["all", "All"]].map(([k, l]) => html`<button aria-pressed=${stateQ === k} onClick=${() => set({ state: k })}>${l}${k !== "all" ? html`<span class="n">${d.counts[k] || 0}</span>` : null}</button>`)}<//>
         <label class="row g1"><input type="checkbox" checked=${who === "me"} onChange=${e => set({ who: e.target.checked ? "me" : "" })}/>Only ones I am in</label></div>
       ${d.items.length ? html`<div class="panel"><table class="list"><thead><tr><th>About</th><th style="width:52%">Started with</th><th>People</th><th>Last word</th></tr></thead><tbody>
         ${d.items.map(x => html`<tr class=${x.resolved ? "gone" : ""}><td><span class="tag class">${x.target_kind}</span> <a class="name" href=${x.link} onClick=${() => setTimeout(() => bus.emit("talk", { kind: x.target_kind, id: x.target_id, label: x.label }), 60)}>${x.label}</a></td>

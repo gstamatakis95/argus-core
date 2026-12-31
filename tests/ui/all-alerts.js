@@ -38,12 +38,13 @@ async function keys({ page, here, open, calm, check, rpc }) {
 }
 
 // ---- the buttons of a card ----
-async function cards({ page, here, open, calm, escape, press, says, check, rpc, service }) {
+async function cards({ page, here, open, links, calm, escape, press, says, check, rpc, service }) {
   const card = event => page.locator(".alert", { has: page.locator(".ev", { hasText: event }) }).first()
   await Promise.all((await list(rpc, "done")).map(a => rpc(`${A}SetState`, { id: a.id, state: "open" })))
   await open("alerts")
   await page.reload()
   const soon = card("Ends soon"), id = await soon.getAttribute("data-alert"), fact = (await list(rpc)).find(a => a.id === id).fact_id
+  await person.bar.alert(soon)
   await press("It still holds", soon)
   await press("Cancel", soon)
   await check("Cancel leaves the end as it is", async () => !await soon.locator(".extend").count())
@@ -66,9 +67,17 @@ async function cards({ page, here, open, calm, escape, press, says, check, rpc, 
   await rpc(`${A}Scan`, {})
   const wrong = (await list(rpc)).find(a => a.event === "retired" && a.payload.link_id), late = page.locator(`[data-alert="${wrong.id}"]`)
   await page.reload()
+  await person.bar.alert(late)
   await press("It is still true", late)
   await says("The fact is current again")
   await check("the ended fact is current again", async () => (await rpc("KnowledgeService/GetFact", { id: wrong.fact_id })).state === "committed")
+
+  // where each button of an alert leads
+  const about = page.locator(".alert", { has: page.locator("footer", { hasText: "Decide which is right" }) }).first()
+  await links(async () => {
+    await open("alerts")
+    await person.bar.alert(about)
+  }, about.locator("footer"))
 
   // a colleague gives a watched account another name
   const account = wrong.payload.entity.id, name = `${wrong.payload.entity.name} Group`
@@ -80,11 +89,13 @@ async function cards({ page, here, open, calm, escape, press, says, check, rpc, 
   await renamed.getByRole("link", { name }).first().click()
   await check("the new name leads to the account", () => here() === `#/entities/${account}`)
   await open("alerts")
-  await page.locator(".alert button.quote").first().click()
+  await person.bar.alert(page.locator(".alert:has(button.quote)").first())
+  await page.locator(".alert.current button.quote").click()
   await check("the words open in their source", () => page.locator(".drawer").isVisible())
   await escape()
 
   const other = page.locator(".alert").first(), hidden = await other.getAttribute("data-alert")
+  await person.bar.alert(other)
   await press("Snooze", other)
   await says("Hidden for 1 day")
   await check("it is gone until tomorrow", async () => (await list(rpc, "snoozed")).some(a => a.id === hidden))

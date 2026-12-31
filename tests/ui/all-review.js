@@ -13,33 +13,33 @@ const agent = async (base, name, args) => {
 }
 
 // ---- the queue ----
-async function queue({ page, open, unfold, settled, here, press, field, says, links, check, rpc }) {
-  const cards = page.locator(".next"), kinds = page.locator('.seg[aria-label="Kind"] button')
-  const listed = async q => (await rpc("TeamService/ListWork", { limit: 15, order: "active", ...q })).items
+async function queue({ page, choose, pane, pick, open, unfold, settled, here, press, field, says, links, check, rpc }) {
+  const cards = page.locator(".next")
+  const listed = async q => (await rpc("TeamService/ListWork", { limit: 40, order: "active", ...q })).items
   await open("review")
   await cards.first().waitFor()
   for (const [name, kind] of [["Entities", "entity"], ["Classes", "class"], ["Properties", "property"], ["Facts", "fact"]]) {
-    await kinds.filter({ hasText: name }).click()
-    await check(`only ${name.toLowerCase()}`, async () => (await cards.locator(".tag.class:first-child").allInnerTexts()).every(t => t === kind) && here().includes(`kind=${kind}`))
+    await choose(name, "Kind")
+    await check(`only ${name.toLowerCase()}`, async () => (await cards.locator("td:nth-child(2)").allInnerTexts()).every(t => t === kind) && here().includes(`kind=${kind}`))
     await links(() => open(`review?kind=${kind}`))
     await open(`review?kind=${kind}`)
   }
-  await kinds.first().click()
+  await choose("All", "Kind")
   await check("all kinds again", async () => !/kind=/.test(here()))
   await press("Next")
-  await check("the next page", async () => /offset=15/.test(here()) && /^16 to 30/.test(await page.locator(".pager .num").innerText()))
+  await check("the next page", async () => /offset=40/.test(here()) && /^41 to /.test(await page.locator(".pager .num").innerText()))
   await press("Previous")
   await field("Whose").selectOption("unassigned")
   await check("what nobody has", async () => /scope=unassigned/.test(here()) && await cards.count() > 0)
-  await press("Take it", cards.first())
+  await press("Take it", await pick(cards.first()))
   await says("It is yours")
   await field("Whose").selectOption("mine")
   await check("what is mine", async () => await cards.count() > 0)
   await field("Whose").selectOption("all")
-  await check("everybody's again", async () => await cards.count() === 15)
+  await check("everybody's again", async () => await cards.count() > 1)
   await unfold(page.locator("details.more summary"))
   await press("Fixed")
-  await check("the fixed order", async () => /order=classic/.test(here()) && await cards.locator(".lchip").count() === 0)
+  await check("the fixed order", async () => /order=classic/.test(here()) && await pane.locator(".lchip").count() === 0)
   await unfold(page.locator("details.more summary"))
   await press("Learning")
   await check("the order that learns", async () => !/order=/.test(here()))
@@ -64,7 +64,7 @@ async function queue({ page, open, unfold, settled, here, press, field, says, li
   await says("Rejected")
   await check("x rejects it", async () => (await rpc("KnowledgeService/GetFact", { id: first.id })).review === "REJECTED")
   await open("review?kind=entity")
-  await cards.first().locator(".tag.class", { hasText: "entity" }).first().waitFor()
+  await cards.first().locator("td", { hasText: "entity" }).first().waitFor()
   await settled()
   await page.keyboard.press("o")
   await check("o opens it", async () => /entities\/ent_/.test(here()))
@@ -258,8 +258,8 @@ async function suggestions({ page, base, open, calm, press, says, links, check, 
 }
 
 // ---- proposals: every kind of change in one, votes, and every way it can end ----
-async function proposals({ page, open, here, press, field, link, says, links, check, rpc, service }) {
-  const change = page.locator(".editor .cols"), choose = (label, value) => field(label, change).selectOption(value)
+async function proposals({ page, choose, open, here, press, field, link, says, links, check, rpc, service }) {
+  const change = page.locator(".editor .cols"), fill = (label, value) => field(label, change).selectOption(value)
   const kind = label => field("Change", change).selectOption({ label }), add = () => press("Add this change")
   const lines = page.locator(".row.line")
   // Two classes that nothing uses, for only such a class can go.
@@ -270,27 +270,27 @@ async function proposals({ page, open, here, press, field, link, says, links, ch
   await says("Fill in the change first")
   let n = 0
   const added = async what => check(`${what} is in the proposal`, async () => await lines.count() === n + 1).then(() => { n++ })
-  await choose("Which one", { label: "team" })
+  await fill("Which one", { label: "team" })
   await field("New name", change).fill("crew")
   await add()
   await added("a new name")
   await kind("Rewrite the definition of")
-  await choose("Which one", { label: "region" })
+  await fill("Which one", { label: "region" })
   await field("New definition").fill("A part of the world")
   await add()
   await added("a definition")
   await kind("Move a class under another")
-  await choose("Which one", { label: "region" })
-  await choose("Under", { label: "feature" }).catch(async () => change.locator("select").nth(2).selectOption((await rpc("OntologyService/GetGraph")).classes.find(c => c.label === "feature").id))
+  await fill("Which one", { label: "region" })
+  await fill("Under", { label: "feature" }).catch(async () => change.locator("select").nth(2).selectOption((await rpc("OntologyService/GetGraph")).classes.find(c => c.label === "feature").id))
   await add()
   await added("a move")
   await kind("Merge one into another")
-  await choose("Merge this", { label: "bug" })
-  await choose("Into", { label: "feature request" })
+  await fill("Merge this", { label: "bug" })
+  await fill("Into", { label: "feature request" })
   await add()
   await added("a merge")
   await kind("Retire")
-  await choose("Which one", { label: "spare part" })
+  await fill("Which one", { label: "spare part" })
   await add()
   await added("a class that goes")
   await kind("Add a class")
@@ -356,10 +356,10 @@ async function proposals({ page, open, here, press, field, link, says, links, ch
   await open("proposals")
   const list = page.locator(".plist2 a")
   for (const status of ["Applied", "Declined", "Withdrawn"]) {
-    await page.locator(".seg button", { hasText: status }).first().click()
+    await choose(status, "Status")
     await check(`only what is ${status.toLowerCase()}`, async () => await list.count() > 0 && (await list.locator(".tag").allInnerTexts()).every(t => t === status))
   }
-  await page.locator(".seg button", { hasText: "All" }).first().click()
+  await choose("All", "Status")
   await check("all of them", async () => await list.count() >= 3)
   await list.last().click()
   await check("a click opens one", async () => /proposals\/\w+/.test(here()))
@@ -369,7 +369,7 @@ async function proposals({ page, open, here, press, field, link, says, links, ch
 }
 
 // ---- inbox and discussions ----
-async function inbox({ page, open, press, field, links, check, rpc, service }) {
+async function inbox({ page, choose, open, press, field, links, check, rpc, service }) {
   const george = service("George"), account = (await rpc("OntologyService/GetGraph")).classes.find(c => c.status === "accepted" && c.instances)
   const talk = body => george("TeamService/AddComment", { target_kind: "class", target_id: account.id, body })
   await talk("What do you think, @[Maria Keller]?")
@@ -387,9 +387,9 @@ async function inbox({ page, open, press, field, links, check, rpc, service }) {
 
   await open("discussions")
   const rows = page.locator("table.list tbody tr"), counts = (await rpc("TeamService/ListDiscussions", { state: "open" })).counts
-  await page.locator(".seg button", { hasText: "Resolved" }).click()
+  await choose("Resolved", "State")
   await check("what is resolved", async () => await rows.count() === counts.resolved)
-  await page.locator(".seg button", { hasText: "All" }).click()
+  await choose("All", "State")
   await check("open and resolved", async () => await rows.count() === counts.resolved + counts.open)
   await field("Only ones I am in").check()
   await check("only mine", async () => await rows.count() === (await rpc("TeamService/ListDiscussions", { state: "all", who: "me" })).items.length)

@@ -1,7 +1,7 @@
 // Answer tests: datasets of questions with what a right answer looks like. Run one against a namespace, see which
 // answers are right, and compare two runs before and after a change. Datasets belong to the workspace, not to one
 // namespace, but for that of a sample.
-import { inWords, cost, html, useState, useEffect, act, reviewer, useData, af, Loading, Modal, toast, href, go, plural, when, Empty, can, askCall, spaceCall, service, ModelPick } from "./ui.js"
+import { inWords, cost, html, Choice, useState, useEffect, act, reviewer, useData, af, Loading, Modal, toast, href, go, plural, when, Empty, can, askCall, spaceCall, service, ModelPick } from "./ui.js"
 import { PageHead, askFirst, askText } from "./parts.js"
 import { currentNamespace } from "./namespace.js"
 
@@ -186,8 +186,8 @@ function RunView({ dataset, runs, id, only }) {
         <${Score} run=${run}/><${Trouble} results=${results} live=${live}/>
         <p class="small dim">Started ${when(run.started_at)} by ${run.by?.id || "someone"}. ${run.state === "RUN_STATE_CANCELLED" ? "Stopped early. " : ""}${t.by_model ? html`Graded by ${run.grader_model}.` : live ? "" : "No model graded it."} It cost ${cost(run.spend_usd)} of ${cost(run.budget_usd)}.${t.by_model ? ` People changed ${t.corrected || 0} of the ${plural(t.by_model, "verdict")} a model gave.` : ""}</p>
         ${run.baseline_run_id && !live && html`<p><a class="link" href=${href("tests", dataset.id, { before: run.baseline_run_id, after: id })}>See what changed since the run it is compared with</a></p>`}</div></section>
-      <div class="toolbar"><div class="seg" role="group" aria-label="Which results"><button aria-pressed=${!only} onClick=${() => go("tests", dataset.id, { run: id })}>All<span class="n">${results.length}</span></button>
-        ${COUNTS.map(([v]) => html`<button aria-pressed=${only === v} onClick=${() => go("tests", dataset.id, { run: id, only: v })}>${VERDICT[v][1]}<span class="n">${results.filter(r => r.done && r.verdict === v).length}</span></button>`)}</div></div>
+      <div class="toolbar"><${Choice} label="Results"><button aria-pressed=${!only} onClick=${() => go("tests", dataset.id, { run: id })}>All<span class="n">${results.length}</span></button>
+        ${COUNTS.map(([v]) => html`<button aria-pressed=${only === v} onClick=${() => go("tests", dataset.id, { run: id, only: v })}>${VERDICT[v][1]}<span class="n">${results.filter(r => r.done && r.verdict === v).length}</span></button>`)}<//></div>
       ${shown.length ? html`<ul class="panel results-list">${shown.map(r => html`<${Row} key=${r.id} r=${r}/>`)}</ul>` : html`<${Empty} title="None here">No question of this run has this verdict.<//>`}
       <${Hidden} n=${hidden}/></div>` }}<//>`
 }

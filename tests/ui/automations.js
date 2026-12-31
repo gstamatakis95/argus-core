@@ -7,6 +7,7 @@
 //
 // Needs Node 18+ and Playwright, and a fresh demo database (the test changes a fact).
 const { chromium } = require("playwright")
+const { bar } = require("./lib/person.js")
 const sayYes = require("./lib/yes.js")
 const fs = require("fs")
 const http = require("http")
@@ -142,7 +143,7 @@ async function main() {
   await rpc("KnowledgeService/EditFact", { id: fact.id, edit: { object_id: other.id } }, "George")
   for (let i = 0; i < 40 && !called.length; i++) await settle(250)
   check("the web hook was called once with the value and the key", called.length === 1 && called[0].key === "Bearer s3cret" && called[0].body.data === `Plan: ${other.name}`, JSON.stringify(called))
-  await page.locator(".seg button", { hasText: "Runs" }).click()
+  await bar.choose(page, "Runs", "Show")
   await page.waitForSelector('li[data-state="finished"]')
   await page.locator('li[data-state="finished"] button.au-run').click()
   await page.waitForSelector(".au-steps li")
@@ -189,7 +190,7 @@ async function main() {
   await page.waitForSelector(".page-head .au-chip.good")
   const held = (await rule("ListRuns", { rule: id })).runs.map(r => r.state)
   check("held runs end when the person says so", held.join() === "stopped,finished" && called.length === 1, held.join())
-  await page.locator(".seg button", { hasText: "History" }).click()
+  await bar.choose(page, "History", "Show")
   await page.waitForSelector(".au-hist li")
   check("both versions are kept", await page.locator(".au-hist li").count() === 2)
   await button("Show").last().click()

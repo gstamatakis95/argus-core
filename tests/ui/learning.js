@@ -6,6 +6,7 @@
 //
 // Needs Node 18+ and Playwright. It is not part of the pytest run.
 const { chromium } = require("playwright")
+const { bar } = require("./lib/person.js")
 const sayYes = require("./lib/yes.js")
 const fs = require("fs")
 
@@ -46,7 +47,7 @@ async function main() {
   const d0 = await rpc("ReviewService/GetLearning")
   check("the demo has a review history", d0.labels >= 10 && d0.trend.length === d0.labels, JSON.stringify([d0.labels, d0.trend.length]))
   await open("trust")
-  check("Trust is a tab of Quality", await page.locator(".tabs a", { hasText: "Trust" }).count() === 1)
+  check("Trust is a tab of Quality", await (await bar.tabs(page)).locator("a", { hasText: "Trust" }).count() === 1)
   const tiles = await page.locator(".learn .tile b").allTextContents()
   check("tiles: verdicts taken in", tiles[0] === String(d0.labels), tiles[0])
   check("tiles: verdicts foreseen, against out of the box", tiles[1] === `${d0.skill.all.foreseen} of ${d0.skill.all.n}` &&
@@ -75,12 +76,12 @@ async function main() {
   await open("review")
   const q0 = await rpc("TeamService/ListWork", { kind: "fact", limit: 200 })
   check("the queue says it is learning, and from how many verdicts", (await page.locator(".lstrip").textContent()).includes(`Learning from ${d0.labels} verdicts`))
-  await page.locator(".toolbar .seg button", { hasText: "Facts" }).click()
+  await bar.choose(page, "Facts", "Kind")
   await settle()
   const top = q0.items[0]
-  const card = page.locator(".panel.next").first()
+  const card = page.locator(".next").first(), pane = page.locator(".pane")
   check("the first card is the API's first fact, with its score", (await card.locator(".score b").textContent()) === String(top.score))
-  check("the card says how likely the fact is wrong", (await card.locator(".lchip").textContent()).includes(`${Math.round((1 - top.learn.p) * 100)}% likely wrong`), await card.locator(".lchip").textContent())
+  check("the card says how likely the fact is wrong", (await pane.locator(".lchip").textContent()).includes(`${Math.round((1 - top.learn.p) * 100)}% likely wrong`), await pane.locator(".lchip").textContent())
   const lowered = q0.items.find(i => i.reasons.some(r => r.startsWith("people rejected")))
   check("a fact of a rejected wording carries the reason and a lowered confidence", !!lowered && lowered.learn.p < lowered.learn.p0 - 0.1, JSON.stringify(lowered && lowered.learn))
   check("spot checks are in the first page of the API order", q0.items.slice(0, 20).filter(i => i.spot).length >= 2)
@@ -92,8 +93,12 @@ async function main() {
   const target = twin ? lowered : q0.items.find(i => i.id !== lowered?.id)
   const before = await rpc("ReviewService/GetLearning")
   const sameKind = q0.items.filter(i => i.id !== target.id && i.fact.property.id === target.fact.property.id)
-  const tcard = page.locator(".panel.next", { has: page.locator(`a[href*="${target.fact.subject.id}"]`) }).filter({ hasText: target.fact.property.label }).first()
-  await tcard.locator("button", { hasText: /^Reject$/ }).first().click()
+  const tcard = page.locator(".next", { hasText: target.fact.subject.name }).filter({ hasText: target.fact.property.label })
+  for (let i = 0; i < await tcard.count(); i++) {
+    await tcard.nth(i).locator("td").nth(2).click()
+    if (await pane.locator(`[data-id="${target.id}"]`).count()) break
+  }
+  await pane.locator("button", { hasText: /^Reject/ }).first().click()
   await settle(1500)
   const after = await rpc("ReviewService/GetLearning")
   check("the verdict was taken in", after.labels === before.labels + 1 && after.wrong === before.wrong + 1, JSON.stringify([before.labels, after.labels]))
@@ -112,7 +117,7 @@ async function main() {
   await settle()
   const classic = await rpc("TeamService/ListWork", { kind: "fact", limit: 200, order: "classic" })
   check("Fixed shows the old formula", (await page.locator(".lstrip").textContent()).includes("Fixed order") && await page.locator(".lchip").count() === 0 &&
-    (await page.locator(".panel.next .score b").first().textContent()) === String(classic.items[0].score))
+    (await page.locator(".next .score b").first().textContent()) === String(classic.items[0].score))
   await snap("04-queue-fixed")
   await page.locator(".lstrip .seg button", { hasText: "Learning" }).click()
   await settle()

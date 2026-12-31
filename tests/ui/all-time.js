@@ -4,6 +4,7 @@
 //   ARGUS_DATABASE_URL=memory:// argus demo --team --set sign_in.open=true --domain temporal --backdate --addr 127.0.0.1:8767 &
 //   node tests/ui/all-time.js http://127.0.0.1:8767 [screenshot-dir]
 const person = require("./lib/person.js")
+const { bar } = person
 
 // Draws a line with the mouse button down.
 async function drag(page, from, to) {
@@ -50,7 +51,7 @@ async function timeline({ page, escape, calm, open, here, press, button, dialog,
     await page.waitForTimeout(1500)
     await press("Pause")
   })
-  await page.locator(".tl-page h1").click()
+  await bar.away(page)
   await page.keyboard.press("Space")
   await check("space plays", () => button("Pause").isVisible())
   await page.keyboard.press("Space")
@@ -88,7 +89,7 @@ async function timeline({ page, escape, calm, open, here, press, button, dialog,
   await page.mouse.click(...await at(busy.id))
   const story = page.locator(".tl-story")
   await check("a click on an entity shows its story", async () => await story.locator("h2").innerText() === busy.name)
-  await page.locator(".tl-page h1").click()
+  await bar.away(page)
   await escape()
   await check("Escape puts the story away", async () => !await story.count())
   await canvas.scrollIntoViewIfNeeded()
@@ -250,7 +251,7 @@ async function graph({ page, open, here, press, button, field, check, rpc }) {
 
 // ---- history ----
 async function history({ page, open, calm, here, press, field, check, rpc }) {
-  const versions = (await rpc("OntologyService/ListVersions")).items, tabs = page.locator('.seg[aria-label="What to show"]')
+  const versions = (await rpc("OntologyService/ListVersions")).items, tabs = page.locator('.choice[aria-label="What to show"]')
   await open("history")
   await page.locator(".versions button").last().click()
   await check("a version has its own address", async () => here() === `#/history/${versions.at(-1).version}`)

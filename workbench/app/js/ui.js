@@ -547,16 +547,35 @@ export function Pager({ total, offset, limit, onChange, noun = "row", nouns }) {
     <button class="btn sm" disabled=${at + limit >= total} onClick=${() => onChange(at + limit)}>Next</button></div>`
 }
 
+const flat = children => [children].flat(Infinity).filter(Boolean)
+export const Caret = () => html`<svg class="caret" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>`
+
+// One choice of several, folded into a button that says what is chosen. The children are the buttons to choose from, the
+// chosen ones with `aria-pressed`. With `many` it stays open for the next one, and `none` stands for no choice at all.
+// `bare` leaves out the label, where what is chosen says enough by itself.
+export function Choice({ label, bare, many, none, children }) {
+  const [open, setOpen] = useState(false), ref = useRef()
+  useOutside(ref, open, () => setOpen(false))
+  const chosen = flat(children).filter(b => b.props["aria-pressed"])
+  const pick = e => {
+    if (many || !e.target.closest("button")) return
+    setOpen(false)
+    ref.current.querySelector("button").focus()
+  }
+  return html`<div class="choice" role="group" aria-label=${label} ref=${ref}>
+    <button type="button" class="now" aria-expanded=${open} onClick=${() => setOpen(!open)}>${!bare && html`<span class="dim">${label}</span>`}${chosen.length ? chosen.map(b => html`<span class="is">${b.props.children}</span>`) : html`<span class="is">${none}</span>`}<${Caret}/></button>
+    ${open && html`<div class="options" onClick=${pick}>${children}</div>`}</div>`
+}
+
 export function StatusFilter({ value, counts = {}, onChange }) {
   const on = new Set((value || "").split(",").filter(Boolean))
   const toggle = s => {
     on.has(s) ? on.delete(s) : on.add(s)
     onChange(STATUSES.filter(x => on.has(x)).join(","))
   }
-  return html`<div class="seg" role="group" aria-label="Filter by review status">
+  return html`<${Choice} label="Status" none="Any" many>
     ${STATUSES.map(s => html`<button aria-pressed=${on.has(s)} onClick=${() => toggle(s)} title=${STATUS_HELP[s]}>
-      <span class="st ${on.has(s) ? "" : s}"><${Glyph} status=${s}/></span>${STATUS_LABEL[s]}<span class="n">${(counts[s] || 0).toLocaleString()}</span></button>`)}
-  </div>`
+      <span class="st ${s}"><${Glyph} status=${s}/></span>${STATUS_LABEL[s]}<span class="n">${(counts[s] || 0).toLocaleString()}</span></button>`)}<//>`
 }
 
 // A dialog takes the focus, keeps it while it is open, and gives it back. What this returns goes on its box.

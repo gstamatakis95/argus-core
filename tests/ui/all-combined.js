@@ -6,6 +6,7 @@
 //
 // UI_SEED repeats a walk, and UI_STEPS makes it longer. The seed of a walk is in its output.
 const person = require("./lib/person.js")
+const { bar } = person
 
 const SCREENS = ["overview", "ask", "entities", "facts", "graph", "timeline", "sources", "records", "clusters", "taxonomies", "live", "ontology", "glossary", "merge", "reasoner",
   "inbox", "alerts", "discussions", "review", "review?tab=suggestions", "review?tab=conflicts", "review?tab=schema", "proposals", "automations", "quality",
@@ -39,7 +40,7 @@ async function keyboard({ page, here, open, settled, says, check, rpc }) {
   for (const [k, said, verdict] of [["a", "Accepted", "ACCEPTED"], ["x", "Rejected", "REJECTED"], ["a", "Accepted", "ACCEPTED"]]) {
     await page.reload()
     await cards.first().waitFor()
-    const { items } = await rpc("TeamService/ListWork", { limit: 15, order: "active", kind: "fact" })
+    const { items } = await rpc("TeamService/ListWork", { limit: 40, order: "active", kind: "fact" })
     await key("j")
     await key(k)
     await says(said)
@@ -169,7 +170,12 @@ async function onlyReads({ arrives, rpc, check, service }) {
   await lena.page.getByText("The draft failed").first().waitFor()
   const told = await lena.page.locator(".page").innerText()
   await check("a viewer is not shown the address of the provider of the models", /did not answer\. Try again later/.test(told) && !/10\.1\.2\.3/.test(told), told)
-  const picker = p => p.getByTestId("namespace-picker").innerText()
+  const picker = async p => {
+    await bar.namespace(p)
+    const text = await p.getByTestId("namespace-picker").innerText()
+    await bar.shut(p)
+    return text
+  }
   await check("a viewer is not offered a new namespace or a clone", async () => !/Clone|New namespace/.test(await picker(lena.page)))
   await check("George is", async () => /New namespace[^]*Clone/.test(await picker(george.page)))
   for (const who of [george, lena, runs]) {
@@ -199,12 +205,15 @@ async function phone({ arrives, check, rpc }) {
   }
   await her.open("review?kind=fact")
   await page.locator(".next").first().waitFor()
-  const [first] = (await rpc("TeamService/ListWork", { limit: 15, order: "active", kind: "fact" })).items
-  await page.locator(".next").first().getByRole("button", { name: "Accept" }).tap()
+  const [first] = (await rpc("TeamService/ListWork", { limit: 40, order: "active", kind: "fact" })).items
+  await page.locator(".next").first().locator("td").nth(2).tap()
+  await page.locator(".pane").getByRole("button", { name: "Accept" }).tap()
   await her.says("Accepted")
   await check("a tap accepts", async () => (await rpc("KnowledgeService/GetFact", { id: first.id })).review === "ACCEPTED")
   await her.undo()
   await check("and a tap takes it back", async () => (await rpc("KnowledgeService/GetFact", { id: first.id })).review === "UNREVIEWED")
+  await page.locator(".pane").getByRole("button", { name: "Close" }).tap()
+  await check("Close puts the pane away", async () => !await page.locator(".pane.open").count())
   await her.open("entities")
   await her.button("Add entity").tap()
   await her.dialog.waitFor()

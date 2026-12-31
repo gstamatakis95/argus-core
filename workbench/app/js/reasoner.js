@@ -1,7 +1,7 @@
 // Reasoner: ask what follows from the ontology, the added statements and the graph, and read the proof. Four tabs:
 // a question, the statements people added, the SHACL check, and the import of an OWL document. Every change is shown
 // with its consequences before it is written.
-import { html, useState, useEffect, useRef, act, reviewer, useData, useOutside, Loading, Modal, toast, href, go, plural, when, timeView, Empty, Skeleton, factHref, knowledgeCall, service } from "./ui.js"
+import { html, Choice, useState, useEffect, useRef, act, reviewer, useData, useOutside, Loading, Modal, toast, href, go, plural, when, timeView, Empty, Skeleton, factHref, knowledgeCall, service } from "./ui.js"
 import { PageHead } from "./parts.js"
 
 const instant = v => v && (v.length === 10 ? `${v}T00:00:00Z` : v)
@@ -351,7 +351,7 @@ export function ReasonerView({ id, query, graph }) {
   const tab = TABS.some(t => t[0] === id) ? id : ""
   return html`<div class="rs">
     <${PageHead} title="Reasoner" lede="What follows from your ontology, the statements you add and the graph, and why.">
-      <nav class="seg" aria-label="Reasoner">${TABS.map(([v, l]) => html`<button aria-pressed=${tab === v} onClick=${() => go("reasoner", v)}>${l}</button>`)}</nav><//>
+      <${Choice} label="Reasoner" bare>${TABS.map(([v, l]) => html`<button aria-pressed=${tab === v} onClick=${() => go("reasoner", v)}>${l}</button>`)}<//><//>
     ${tab === "statements" ? html`<${Statements} graph=${graph}/>` : tab === "check" ? html`<${Check} graph=${graph}/>` : tab === "import" ? html`<${Import}/>`
       : html`<${Question} query=${query} graph=${graph}/>`}</div>`
 }

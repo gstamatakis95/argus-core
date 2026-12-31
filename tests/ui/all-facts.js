@@ -5,7 +5,7 @@
 //   node tests/ui/all-facts.js http://127.0.0.1:8767 [screenshot-dir]
 const person = require("./lib/person.js")
 
-person(async ({ page, open, here, button, link, field, dialog, press, says, leads, closes, saved, undo, settled, calm, reloaded, links, check, rpc, snap }) => {
+person(async ({ page, choose, pane, pick: row, open, here, button, link, field, dialog, press, says, leads, closes, saved, undo, settled, calm, reloaded, links, check, rpc, snap }) => {
   const rows = page.locator("table.list tbody tr"), pager = page.locator(".pager .num")
   const query = () => Object.fromEntries(new URLSearchParams(here().split("?")[1]))
   const total = async q => (await rpc("KnowledgeService/ListFacts", { limit: 1, ...q })).total
@@ -56,9 +56,9 @@ person(async ({ page, open, here, button, link, field, dialog, press, says, lead
   await shows("what was replaced", { state: "superseded" })
   await field("Which facts").selectOption("live")
   await shows("the current ones again", { state: "live" })
-  await page.locator(".toolbar .seg button", { hasText: "Accepted" }).click()
+  await choose("Accepted", "Status")
   await shows("what was accepted", { state: "live", review: "ACCEPTED" })
-  await page.locator(".toolbar .seg button", { hasText: "Accepted" }).click()
+  await choose("Accepted", "Status")
   await shows("accepted or not", { state: "live" })
   await field("Filter by name or value").fill("Juniper")
   await field("Filter by name or value").press("Enter")
@@ -69,9 +69,9 @@ person(async ({ page, open, here, button, link, field, dialog, press, says, lead
   await open("facts")
 
   // ---- order and pages ----
-  await press("Fact", page.locator("thead"))
+  await press("Subject", page.locator("thead"))
   await check("the facts stand by name", async () => {
-    const names = await rows.locator(".triple > .name:first-child").allInnerTexts()
+    const names = await rows.locator("td:nth-child(2) .name").allInnerTexts()
     return names.length > 5 && names.every((n, i) => !i || names[i - 1].localeCompare(n, "en", { sensitivity: "base" }) <= 0)
   })
   const sure = async () => (await rows.locator(".conf").allInnerTexts()).map(Number)
@@ -167,7 +167,7 @@ person(async ({ page, open, here, button, link, field, dialog, press, says, lead
   await open(`facts?property_id=${prop("comparing us with")}`)
   const before = (await rpc("KnowledgeService/ListFacts", { property_id: prop("comparing us with"), state: "live", limit: 1, sort: "recent" })).items[0]
   const editor = page.locator(".editor")
-  await press("Edit", rows.first())
+  await press("Edit", await row(rows.first()))
   await field("Property", editor).selectOption(prop("subscribes to"))
   await press("Save correction", editor)
   await says("Choose the entity this fact points to")
@@ -183,7 +183,7 @@ person(async ({ page, open, here, button, link, field, dialog, press, says, lead
   })
   await open(`facts?property_id=${prop("seat count")}&review=UNREVIEWED`)
   const mine = (await rpc("KnowledgeService/ListFacts", { property_id: prop("seat count"), review: "UNREVIEWED", state: "live", limit: 1, sort: "recent" })).items[0]
-  await press("Edit", rows.first())
+  await press("Edit", await row(rows.first()))
   await field("Value", editor).fill("4711")
   await rpc("ReviewService/Tag", { kind: "fact", id: mine.id, review: "REVIEWED" })
   await reloaded()
@@ -192,7 +192,7 @@ person(async ({ page, open, here, button, link, field, dialog, press, says, lead
   await calm()
   await rpc("ReviewService/Tag", { kind: "fact", id: mine.id, review: "UNREVIEWED" })
   await open(`facts?property_id=${prop("seat count")}`)
-  await press("Edit", rows.first())
+  await press("Edit", await row(rows.first()))
   await press("Save correction", editor)
   await check("saving without a change closes the editor", async () => !await editor.count())
 
@@ -260,8 +260,8 @@ person(async ({ page, open, here, button, link, field, dialog, press, says, lead
 
   // ---- the changelog ----
   const log = dialog.locator(".clog")
-  await closes("the changelog", () => press("Changelog", rows.first()), "Close")
-  await press("Changelog", rows.first())
+  await closes("the changelog", () => press("Changelog", pane), "Close")
+  await press("Changelog", pane)
   await press("Set when it was true", dialog)
   await press("Cancel", dialog)
   await press("Set when it was true", dialog)

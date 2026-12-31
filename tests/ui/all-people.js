@@ -4,6 +4,7 @@
 //   ARGUS_DATABASE_URL=memory:// argus demo --team --set sign_in.open=true --addr 127.0.0.1:8767 &
 //   node tests/ui/all-people.js http://127.0.0.1:8767 [screenshot-dir]
 const person = require("./lib/person.js")
+const { bar } = person
 
 person(async ({ page, open, here, button, link, field, dialog, press, says, leads, closes, settled, check, rpc, snap, service, arrives }) => {
   const call = (name, body = {}) => rpc(`AccessService/${name}`, body)
@@ -147,6 +148,8 @@ person(async ({ page, open, here, button, link, field, dialog, press, says, lead
   await check("Newer comes back", async () => /Team 59\b/.test(await page.locator("[data-testid=log]").innerText()))
 
   // ---- namespaces ----
+  // what is done with a namespace is behind the button beside its list
+  const spaces = async (what, on = page) => (await bar.namespace(on)).getByTestId(`namespace-${what}`)
   const picker = page.locator("[data-testid=namespace-picker]"), choice = page.locator("#ns-select")
   await open("overview")
   await choice.selectOption("+")
@@ -168,9 +171,9 @@ person(async ({ page, open, here, button, link, field, dialog, press, says, lead
   await page.keyboard.press("Escape")
   await check("an arrow key opens the list and chooses nothing yet", async () => await choice.inputValue() === "claims" && loads === 0)
   await choice.selectOption("default")
-  await check("and the old one again", async () => await choice.inputValue() === "default" && await page.locator(".version").isVisible())
-  await closes("cloning", () => press("Clone", picker))
-  await press("Clone", picker)
+  await check("and the old one again", async () => await choice.inputValue() === "default" && await picker.isVisible())
+  await closes("cloning", async () => (await spaces("clone")).click())
+  await (await spaces("clone")).click()
   const clones = dialog.locator("[data-testid=clone-row]")
   await press("Add another moment", dialog)
   await press("Add another moment", dialog)
@@ -190,28 +193,31 @@ person(async ({ page, open, here, button, link, field, dialog, press, says, lead
   await dialog.locator("[data-testid=clone-status][data-state=ready]").nth(1).waitFor({ timeout: 30000 })
   await check("both are copied", async () => await dialog.locator('[data-testid=clone-status][data-state=ready]').count() === 2)
   await press("Close", dialog)
-  await press("Clone", picker)
+  await (await spaces("clone")).click()
   await clones.locator("[data-testid=clone-name]").fill("third")
   await press("Clone", dialog)
   await dialog.locator("[data-testid=clone-status][data-state=ready]").waitFor()
   await press("Open", dialog)
-  await check("a clone says where it is from", () => page.locator("[data-testid=namespace-origin]", { hasText: "Cloned from default" }).isVisible())
-  await check("an admin is not offered to delete a namespace", async () => !await picker.getByRole("button", { name: "Delete" }).count())
+  await check("a clone says where it is from", async () => /Cloned from default/.test(await (await spaces("origin")).innerText()))
+  await check("an admin is not offered to delete a namespace", async () => !await (await spaces("delete")).count())
+  await bar.shut(page)
 
   // ---- deleting a namespace, of an owner, while others are in it ----
   await service()("AccessService/AddMember", { tenant: "default", name: "Olga Owner", role: "owner" })
   const olga = await arrives("Olga Owner"), hers = olga.page.locator("[data-testid=namespace-picker]"), pick = olga.page.locator("#ns-select")
   await olga.open("overview")
-  await hers.getByRole("button", { name: "Clone" }).waitFor()
-  await check("nobody is offered to delete the default namespace", async () => !await hers.getByRole("button", { name: "Delete" }).count())
+  await (await spaces("clone", olga.page)).waitFor()
+  await check("nobody is offered to delete the default namespace", async () => !await hers.getByTestId("namespace-delete").count())
+  await bar.shut(olga.page)
   await pick.selectOption("third")
-  await hers.getByRole("button", { name: "Delete" }).waitFor()
+  await (await spaces("delete", olga.page)).waitFor()
+  await bar.shut(olga.page)
   const other = await olga.page.context().newPage(), moved = p => p.locator(".toast", { hasText: "The namespace third was deleted. You are in default now." }).waitFor({ timeout: 20000 })
   await other.goto(`${page.url().split("#")[0]}#/facts`)
   await check("her second tab is in it too", async () => await other.locator("#ns-select").inputValue() === "third")
   const everybody = Promise.all([moved(page), moved(other)])
-  await olga.closes("deleting a namespace", () => olga.press("Delete", hers))
-  await olga.press("Delete", hers)
+  await olga.closes("deleting a namespace", async () => (await spaces("delete", olga.page)).click())
+  await (await spaces("delete", olga.page)).click()
   await check("the dialog says how much goes", async () => /[1-9][\d,.]* documents? and [1-9][\d,.]* facts?/.test(await olga.dialog.innerText()))
   await olga.field("Type third to go on", olga.dialog).fill("thrid")
   await check("another name deletes nothing", () => olga.button("Delete the namespace", olga.dialog).isDisabled())
@@ -221,7 +227,7 @@ person(async ({ page, open, here, button, link, field, dialog, press, says, lead
   await olga.says("The namespace third was deleted. You are in default now.")
   await check("she lands in the default namespace", async () => await pick.inputValue() === "default" && /overview/.test(olga.here()))
   await everybody
-  await check("so do her other tab and everybody else in it", async () => await other.locator("#ns-select").inputValue() === "default" && await choice.inputValue() === "default" && await page.locator(".version").isVisible())
+  await check("so do her other tab and everybody else in it", async () => await other.locator("#ns-select").inputValue() === "default" && await choice.inputValue() === "default" && await picker.isVisible())
   await check("the list no longer has it", async () => !(await rpc("NamespacesService/List")).namespaces.some(n => n.name === "third") && !await pick.locator("option[value=third]").count())
   await check("the access log says who deleted it", async () => (await call("ListAudit", { tenant: "default", limit: 5 })).events.some(e => /deleted the namespace third/.test(e.summary) && e.actor.name === "Olga Owner"))
   await pick.selectOption("+")

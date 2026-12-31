@@ -8,6 +8,7 @@
 //
 // Needs Node 18+ and Playwright.
 const { chromium } = require("playwright")
+const { bar } = require("./lib/person.js")
 const { address } = require("./lib/calls.js")
 const fs = require("fs")
 
@@ -52,7 +53,7 @@ async function main() {
   check("Ann goes straight in", !(await ann.locator("[data-testid=welcome]").count()))
   await ann.goto(`${base}/#/people/teams`)
   await ann.waitForSelector("text=New team")
-  check("Ann owns the workspace", (await ann.textContent(".rail .ident")).includes("Owner"))
+  check("Ann owns the workspace", (await bar.who(ann)).includes("Owner"))
   await ann.click("text=New team")
   await ann.fill(".modal input.field", "Staff")
   await ann.fill(".modal input[placeholder='provider:group']", "campus:staff")
@@ -75,10 +76,10 @@ async function main() {
   await bob.waitForSelector("[data-testid=welcome]")
   await bob.snap("03-welcome")
   await bob.click("text=Accept")
-  await bob.waitForSelector(".rail .ident")
-  check("Bob's group makes him a reviewer", (await bob.textContent(".rail .ident")).includes("Reviewer"), await bob.textContent(".rail .ident"))
+  await bob.waitForSelector(".topbar .me")
+  check("Bob's group makes him a reviewer", (await bar.who(bob)).includes("Reviewer"), await bar.who(bob))
   await bob.snap("04-in")
-  await bob.click(".rail .ident >> text=Sign out")
+  await (await bar.you(bob)).getByText("Sign out").click()
   await bob.waitForSelector("[data-testid=sign-in]")
   check("Bob is out", (await bob.evaluate(at => fetch(at, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }).then(r => r.status), address("OntologyService/GetGraph"))) === 401)
   check("no errors in the pages", !ann.errors.length && !bob.errors.length, [...ann.errors, ...bob.errors].join("; "))

@@ -105,7 +105,7 @@ async function main() {
   await page.click(".clog .seg button")
   check("changelog of one value is shorter", (await kinds()).length < every.length)
   await page.goto(`${base}/#/facts`)
-  await page.click("table.list button:text('Changelog')")
+  await page.click(".pane button:text('Changelog')")
   await page.waitForSelector(".modal .clog li")
   await page.keyboard.press("j")
   check("changelog opens over the list of facts", (await page.$$(".modal .clog li")).length >= 1)

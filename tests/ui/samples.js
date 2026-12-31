@@ -6,6 +6,7 @@
 //
 // Needs Node 18+ and Playwright. The test changes data: run it against a fresh demo database.
 const { chromium } = require("playwright")
+const { bar } = require("./lib/person.js")
 const fs = require("fs")
 
 const base = process.argv[2] || "http://127.0.0.1:8767"
@@ -73,11 +74,11 @@ async function main() {
     "Take it with you": /Export/, "Look at the files": /nasa-photos\.jsonl[^]*nasa-facilities\.csv/,
     "Read a release with its facts": /NASA Names Astronauts[^]*Commander Reid Wiseman/,
     "See a spreadsheet as facts": /Test Stand A-1/, "Filter records by any field": /121 records/,
-    "See the words that the texts use": /space agency/, "Check where a fact comes from": /Reid Wiseman, commander/,
+    "See the words that the texts use": /space agency/, "Check where a fact comes from": /commander\s+Reid Wiseman/,
     "Open the page of a thing": /Artemis III[^]*Found by the agents[^]*Randy Bresnik/, "Keep codes out of the way": /with a number or a code for a name/,
     "Find what belongs together": /\d+ patterns[^]*Close together means alike/, "See what was written about when": /Documents of all topics, by month/,
     "Look under a subject": /The whole tree[^]*Coming home/, "See the subjects grow": /one bar for each year/,
-    "Check the facts that matter most": /likely wrong/, "Keep a list closed": /Another name for Launch Pad 39B/, "Answer an agent": /release-reader/,
+    "Check the facts that matter most": /likely wrong/, "Keep a list closed": /not on the fixed list/, "Answer an agent": /release-reader/,
     "Settle a disagreement": /sept\. 3[^]*sept\. 4/i, "Join two names of one person": /Christina Hammock Koch/,
     "Undo the merge of two words": /Nasa photo into Photo/, "Split a word that covers two things": /Split “facility”[^]*Part 2[^]*Properties and kinds/,
     "Give a part a place of its own": /They move into a namespace of their own/, "Vote on a change": /Lena Fischer/,
@@ -122,7 +123,7 @@ async function main() {
       seen = await all()
       hits = said.test(seen) ? hits + 1 : 0
     }
-    check(`${stop.title}: it has something to show`, said.test(seen), seen.replace(/\s+/g, " ").slice(0, 700))
+    check(`${stop.title}: it has something to show`, said.test(seen), seen.replace(/\s+/g, " ").slice(0, 3000))
     if (stop.open?.look_at) {
       const box = await page.locator(`main [aria-label="${stop.open.look_at}"]`).boundingBox()
       check(`${stop.title}: the picture is in view`, box && box.y > 0 && box.y + Math.min(box.height, 440) <= 900, JSON.stringify(box))
@@ -130,6 +131,7 @@ async function main() {
     if (pictures.includes(stop.title)) await snap(`04-${String(i + 1).padStart(2, "0")}`)
     if (stop.title === "Look at the files") check("each file has a kind that people know", /Page/.test(seen) && !/Wiki page|JSONL#/.test(seen))
     if (stop.title === "Keep a list closed") {
+      await page.locator(".next", { hasText: "Launch Complex 39B" }).locator("td").nth(1).click()
       await page.getByRole("button", { name: "Another name for Launch Pad 39B" }).click()
       await page.getByText("“Launch Complex 39B” is another name").waitFor()
       const named = (await rpc("KnowledgeService/ListEntities", { q: "39B", class_id: "LaunchPad" }, ns)).items
@@ -182,6 +184,7 @@ async function main() {
   // ---- the picker offers it too, and opens the one that is there ----
   await id("namespace-select").selectOption("default")
   await page.waitForFunction(() => /default/.test(document.cookie) && !document.querySelector('[data-testid="tour"]'))
+  await bar.namespace(page)
   await id("samples-open").click()
   await page.locator('.modal [data-testid="sample-card"]').waitFor()
   check("the picker offers the sample that is loaded", /Open the sample/.test(await page.locator(".modal").innerText()))

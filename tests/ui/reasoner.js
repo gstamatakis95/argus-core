@@ -7,6 +7,7 @@
 //
 // Needs Node 18+ and Playwright, and a fresh demo database (the test adds statements).
 const { chromium } = require("playwright")
+const { bar } = require("./lib/person.js")
 const fs = require("fs")
 
 const base = process.argv[2] || "http://127.0.0.1:8768"
@@ -41,15 +42,15 @@ async function main() {
   }
   const text = sel => page.locator(sel).innerText().then(s => s.replace(/\s+/g, " "))
   const tab = async name => {
-    await page.locator(".rs .seg button", { hasText: name }).click()
-    await page.waitForSelector(`.rs .seg button[aria-pressed="true"]:text("${name}")`)
+    await bar.choose(page, name, "Reasoner")
+    await page.locator('.choice[aria-label="Reasoner"] .now', { hasText: name }).waitFor()
     await settle()
   }
   const fill = async (s, r, o) => {
     await page.getByLabel("A class or an entity").fill(s)
     await page.getByLabel("Relation").selectOption(r)
     await page.locator(".rs-name input").nth(1).fill(o)
-    await page.locator("h1").click()
+    await bar.away(page)
   }
   const add = async (s, r, o) => {
     await fill(s, r, o)
@@ -78,7 +79,7 @@ async function main() {
   await page.goto(base + "/#/reasoner/statements")
   await page.reload()
   await page.waitForSelector(".rs-builder")
-  check("Reasoner is a tab of Ontology", await page.locator('.tabs a[aria-current="page"]').innerText() === "Reasoner")
+  check("the bar says Reasoner", await page.locator(".place > button").innerText() === "Reasoner")
   await page.waitForSelector(".rs .empty")
   check("a new namespace has no statements", /No statements yet/.test(await text(".rs .empty")))
   check("new names are pointed out", /New names: Piston, Engine/.test(await add("Piston", "part_of", "Engine")))
