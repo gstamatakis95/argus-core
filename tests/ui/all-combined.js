@@ -133,7 +133,7 @@ const places = ({ set, run }) => [
   ["one version", "history", "Compared with", ["Undo this version"]],
   ["the merges", "merge", "Twin two", ["Undo", "Bring in another ontology"]],
   ["what the agents learned", "guidance", "What the agents have learned", ["Forget", /^For example: rename client/]],
-  ["Models", "models", "shared-one", ["Change", "Remove", "Add a provider", "Limits of this workspace"]],
+  ["Models", "models", "shared-one", ["Change", "Remove", "Add a provider", "Limits of this workspace", "Turn models off"]],
   ["one run", `tests/${set.id}?run=${run.id}`, "Who founded nobody?", [/^It is /, "Why"], ".res-head"],
 ]
 
