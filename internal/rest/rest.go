@@ -53,6 +53,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/review"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/namespaces"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/ontology/registry"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/operations"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/people"
@@ -444,11 +445,19 @@ const (
 // nobody is who changes something when the caller names nobody.
 const nobody = "reviewer"
 
+// aboutNamespaces starts the calls about the list of namespaces, which can also be made from one that was deleted, such
+// as to make it again.
+const aboutNamespaces = "/" + namespacesv1connect.NamespacesServiceName + "/"
+
 // Mount serves the domains over their contracts, to those whom the guard lets in.
 func (g *API) Mount(srv *rpc.Server) {
 	srv.Authorize(g.Guard)
 	srv.Interceptor.Entered = func(ctx context.Context, procedure string) (context.Context, error) {
-		return g.d.Enter(ctx, looks(procedure))
+		in, err := g.d.Enter(ctx, looks(procedure))
+		if errors.Is(err, namespaces.ErrGone) && strings.HasPrefix(procedure, aboutNamespaces) {
+			return scope.Visit(ctx), nil
+		}
+		return in, err
 	}
 	srv.Interceptor.Around = g.around
 	srv.Mount(g.d.Mounts()...)

@@ -44,8 +44,8 @@ const seenOf = write => {
 export const decoded = text => { try { return decodeURIComponent(text) } catch { return text } }
 // The workspace of this tab, empty for the one the service takes by itself. A new tab opens the one that was chosen last,
 // and a tab that loads again stays in its own.
-const chosenLast = localStorage.getItem("argus.tenant") || ""
-let tenant = sessionStorage.getItem("argus.tenant") ?? chosenLast
+export const chosenLast = () => localStorage.getItem("argus.tenant") || ""
+let tenant = sessionStorage.getItem("argus.tenant") ?? chosenLast()
 export const setTenant = v => {
   tenant = v
   sessionStorage.setItem("argus.tenant", v)
@@ -54,8 +54,8 @@ export const setTenant = v => {
 export const chosenTenant = () => tenant
 // The namespace this page was opened in. The cookie belongs to all tabs, so another tab may have changed it since. When
 // that one went to another workspace, the cookie is about a namespace there, and this tab keeps the one it had.
-export const namespace = tenant !== chosenLast && sessionStorage.getItem("argus.namespace")
-  || decoded((document.cookie.match(/(?:^|; )argus_ns=([^;]*)/) || [])[1] || "default")
+export const cookieNamespace = () => decoded((document.cookie.match(/(?:^|; )argus_ns=([^;]*)/) || [])[1] || "default")
+export const namespace = tenant !== chosenLast() && sessionStorage.getItem("argus.namespace") || cookieNamespace()
 sessionStorage.setItem("argus.tenant", tenant)
 sessionStorage.setItem("argus.namespace", namespace)
 export const baseHeaders = () => {
@@ -106,6 +106,9 @@ export const inWords = text => {
 // The same for one change of the ontology, which starts with the kind of the error.
 export const opInWords = text => inWords(text.replace(/^\w+: /, ""))
 
+// Whether the service said that the namespace of this page was deleted, which ends everything in it.
+const gone = said => [`the namespace ${namespace} was deleted`, `the namespace ${namespace} is being deleted`].some(s => String(said).startsWith(s))
+
 // A request to the service. `reads` says that it changes nothing.
 async function api(url, { body, force, reads, headers: more }) {
   if (ended) throw new Error("Sign in again to go on.")
@@ -133,6 +136,7 @@ async function api(url, { body, force, reads, headers: more }) {
       ended = true
       bus.emit("auth")
     }
+    if (data.code === "not_found" && gone(data.message)) bus.emit("gone")
     const conflict = data.conflict || JSON.parse(decodeURIComponent(res.headers.get("x-argus-conflict") || "null"))
     if (res.status === 409 && conflict && !force)   // someone else got there first: let the person decide
       return new Promise((resolve, reject) => bus.emit("conflict", { conflict,

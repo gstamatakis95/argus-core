@@ -19,6 +19,9 @@ service NamespacesService {
   // Clone starts copying the scope's namespace into every target and returns at once. All targets are accepted or none.
   // Poll List until each is ready.
   rpc Clone(CloneRequest) returns (ListResponse);
+  // Delete erases a namespace with everything in it, for good. It is closed at once and erased in the background: List
+  // shows it as deleting until nothing of it is left. It takes the right to delete the workspace, which an Owner has.
+  rpc Delete(DeleteRequest) returns (ListResponse);
   // The samples. LoadSample fills a namespace of its own, RemoveSample deletes the scope's namespace, which must be one.
   rpc ListSamples(ListSamplesRequest) returns (google.protobuf.Struct);
   rpc LoadSample(LoadSampleRequest) returns (google.protobuf.Struct);
@@ -30,9 +33,9 @@ message Namespace {
   string title = 2;
   google.protobuf.Timestamp created_at = 3;
   // ready, or not to be used: cloning or loading while it is filled, leaving while it is deleted, failed when the copy
-  // was given up. Cloning into the name again starts over.
+  // was given up, deleting while it is erased. Cloning into the name of a failed one starts over.
   string state = 4;
-  string error = 6;        // why a failed clone failed
+  string error = 6;        // why a failed clone failed, or what holds up the erasing
   string cloned_from = 7;  // what a clone was made from
   string as_of = 8;        // a clone holds what was recorded up to this moment
   string cloned_by = 9;
@@ -66,6 +69,15 @@ message CloneRequest {
   argus.common.v1.Scope scope = 1;  // the namespace to clone
   repeated Target targets = 2;      // 1 to 20
   argus.common.v1.Author author = 3;
+}
+
+// DeleteRequest names the namespace twice, so that nobody erases another one than they meant. The scope may be any other
+// one of the tenant.
+message DeleteRequest {
+  argus.common.v1.Scope scope = 1;  // the tenant counts
+  string name = 2;                  // any but default
+  string confirm = 3;               // the same name again
+  argus.common.v1.Author author = 4;
 }
 
 message ListSamplesRequest { argus.common.v1.Scope scope = 1; }

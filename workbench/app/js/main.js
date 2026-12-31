@@ -35,7 +35,7 @@ import { SamePatterns } from "./clusterhelp.js"
 import { TaxonomiesView } from "./taxonomies.js"
 import { RecordsView } from "./records.js"
 import { AutomationsView } from "./automations.js"
-import { NamespacePicker } from "./namespace.js"
+import { NamespacePicker, tellGone } from "./namespace.js"
 import { Tour, SamplesDialog } from "./samples.js"
 
 // The groups of the search results, and where a result leads.
@@ -237,8 +237,13 @@ function Shell({ away, onOutside }) {
   useEffect(() => {
     loadTeam()
     restoreUploads()
+    tellGone()
   }, [])
-  const left = error => { if (notIn(error)) onOutside() }   // the workspace was erased, or they were taken out of it
+  // The workspace was erased, or they were taken out of it. Without a role here GetMe tells whether the namespace is gone.
+  const left = error => {
+    if (notIn(error)) onOutside()
+    if (error?.code === "permission_denied") arrive().catch(() => {})
+  }
   usePulse(location.hash.split("?")[0] || "#/overview", left)
   const graph = useData(() => ontologyCall("GetGraph"), [])
   const summary = useData(() => benchCall("GetOverview"), [])

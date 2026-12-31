@@ -1972,6 +1972,18 @@
      "undo": "It cannot be undone. The source is not touched."
     },
     {
+     "name": "delete_namespace",
+     "at": "argus.namespaces.v1.NamespacesService/Delete",
+     "does": "Erase a namespace with all of its documents, facts and history, for good. Ask the person first, and write its name in name and once more in confirm. It goes on in the background, see list_namespaces. The default one cannot be deleted.",
+     "undo": "It cannot be undone.",
+     "input": {
+      "required": [
+       "name",
+       "confirm"
+      ]
+     }
+    },
+    {
      "name": "list_samples",
      "at": "argus.namespaces.v1.NamespacesService/ListSamples",
      "does": "The sample datasets.",

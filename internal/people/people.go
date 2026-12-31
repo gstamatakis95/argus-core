@@ -3249,6 +3249,24 @@ func (s *Service) CopyNamespace(ctx context.Context, tenant, from, to string) (i
 	return n, err
 }
 
+// NamespaceDeleted notes who had a namespace deleted, where there is a workspace to keep the note. by is the name that
+// the change goes by.
+func (s *Service) NamespaceDeleted(ctx context.Context, tenant, ns, by string) error {
+	return s.DB.Tx(ctx, store.Bind{Tenant: tenant}, func(tx store.Tx) error {
+		if _, err := tx.WorkspaceByID(ctx, tenant); errors.Is(err, store.ErrNotFound) {
+			return nil
+		} else if err != nil {
+			return err
+		}
+		id, err := tx.HandleOwner(ctx, tenant, by)
+		if err != nil {
+			return err
+		}
+		return tx.Audit(ctx, tenant, store.AuditEvent{ActorID: cmp.Or(id, by, operatorID), Action: "namespace.deleted",
+			TargetKind: "namespace", TargetID: ns, Summary: "deleted the namespace " + ns})
+	})
+}
+
 // LeaveNamespace takes back every role on a namespace that is erased, and forgets the made-up people it leaves with
 // nothing.
 func (s *Service) LeaveNamespace(ctx context.Context, tenant, ns string) error {

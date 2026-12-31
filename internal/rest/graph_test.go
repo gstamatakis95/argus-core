@@ -483,8 +483,8 @@ func (l *cloneLab) call(call, ns string, body map[string]any) (int, any) {
 // work runs the jobs that are waiting.
 func (l *cloneLab) work() {
 	l.t.Helper()
-	w := &jobs.Worker{Store: l.d.Jobs, Kinds: []string{namespaces.JobKind, namespaces.SampleKind}, Handler: l.d.Run,
-		Concurrency: 4, Backoff: func(int) time.Duration { return 0 }}
+	w := &jobs.Worker{Store: l.d.Jobs, Kinds: []string{namespaces.JobKind, namespaces.SampleKind,
+		namespaces.DeleteKind}, Handler: l.d.Run, Concurrency: 4, Backoff: func(int) time.Duration { return 0 }}
 	for {
 		n, err := w.RunOnce(context.Background())
 		if err != nil {
@@ -1153,7 +1153,8 @@ func sampleGone(t *testing.T, l *cloneLab, ns string) {
 	if e := l.entry(ns); e.Name != "" {
 		t.Errorf("%+v is still listed", e)
 	}
-	nothingLeft(t, l, sc)
+	nothingStored(t, l, sc)
+	noWorksLeft(t, l, sc)
 	now := kset.Current()
 	kset.Install(&kset.Resolver{Deployment: wantModels(true), Namespace: now.Namespace, TTL: now.TTL})
 	defer kset.Install(now)
@@ -1166,8 +1167,8 @@ func sampleGone(t *testing.T, l *cloneLab, ns string) {
 	}
 }
 
-// nothingLeft checks that no domain holds anything in a scope.
-func nothingLeft(t *testing.T, l *cloneLab, sc scope.Scope) {
+// nothingStored checks that no domain holds anything in a scope, and that the search does not follow it.
+func nothingStored(t *testing.T, l *cloneLab, sc scope.Scope) {
 	t.Helper()
 	ctx := context.Background()
 	for _, st := range []*store.Store{l.d.Ingest.Store(), l.d.RegStore, l.d.Knowledge.Store(), l.d.Extraction.St,
@@ -1184,7 +1185,6 @@ func nothingLeft(t *testing.T, l *cloneLab, sc scope.Scope) {
 	if at, err := l.d.Settings.Store.First(ctx, sc); !at.IsZero() || err != nil {
 		t.Errorf("settings from %s are left, %v", at, err)
 	}
-	noWorksLeft(t, l, sc)
 	scopes, err := l.d.Search.Scopes(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -1276,6 +1276,71 @@ func TestASampleIsNotDeletedUnderItsClone(t *testing.T) {
 	if l.facts("keep") != had {
 		t.Errorf("the clone lost facts with its sample: %v of %v", l.facts("keep"), had)
 	}
+}
+
+// closed checks that calls and files in the namespace copy are refused with some words, but not the list of namespaces.
+func (l *cloneLab) closed(says string) {
+	l.t.Helper()
+	for call, body := range map[string]map[string]any{"KnowledgeService/ListFacts": {},
+		"OntologyService/EditOntology": {"ops": []map[string]any{{"op": "add_class", "label": "Late"}}},
+		finding + "Search":             {"query": "Acme"}} {
+		if code, v := l.call(call, "copy", body); code != http.StatusNotFound ||
+			!strings.Contains(fmt.Sprint(v), says) {
+			l.t.Errorf("%s in it gave %d %v", call, code, v)
+		}
+	}
+	req, err := http.NewRequest(http.MethodPost, l.url+"/ui/uploads?name=late.md", strings.NewReader("Ada."))
+	if err != nil {
+		l.t.Fatal(err)
+	}
+	req.Header.Set("x-argus-namespace", "copy")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		l.t.Fatal(err)
+	}
+	if _ = res.Body.Close(); res.StatusCode != http.StatusNotFound {
+		l.t.Errorf("a file dropped in it gave %d", res.StatusCode)
+	}
+	if code, v := l.call(spaces+"List", "copy", nil); code != http.StatusOK {
+		l.t.Errorf("the list of namespaces from it gave %d %v", code, v)
+	}
+}
+
+// TestADeletedNamespaceIsClosed deletes a clone while somebody is in it. From then on every call in it is refused but
+// those about the list of namespaces, and one that is made again by its name holds nothing of it, though this process
+// answered questions about it before.
+func TestADeletedNamespaceIsClosed(t *testing.T) {
+	l := newLab(t)
+	l.clones(map[string]any{"name": "copy"})
+	l.work()
+	had := l.facts("default")
+	if l.facts("copy") != had || had == 0 {
+		t.Fatalf("the clone has %v facts of %v", l.facts("copy"), had)
+	}
+	remove := func(confirm string) (int, any) {
+		return l.call(spaces+"Delete", "copy", map[string]any{"name": "copy", "confirm": confirm})
+	}
+	if code, v := remove("Copy"); code != http.StatusBadRequest || l.entry("copy").State != namespaces.Ready {
+		t.Errorf("with another name in confirm it gave %d %v", code, v)
+	}
+	if code, v := remove("copy"); code != http.StatusOK || !strings.Contains(fmt.Sprint(v), "deleting") {
+		t.Fatal(code, v)
+	}
+	l.closed("the namespace copy is being deleted")
+	l.work()
+	l.closed("the namespace copy was deleted")
+	nothingStored(t, l, scope.Scope{Tenant: scope.DefaultTenant, Namespace: "copy"})
+	if e := l.entry("copy"); e.Name != "" || l.facts("default") != had {
+		t.Errorf("it is listed as %+v, and its source has %v facts of %v", e, l.facts("default"), had)
+	}
+	if code, v := l.call(spaces+"Create", "copy", map[string]any{"name": "copy"}); code != http.StatusOK {
+		t.Fatal(code, v)
+	}
+	_, found := l.call(finding+"Search", "copy", map[string]any{"query": "Acme"})
+	if n := l.facts("copy"); n != 0 || strings.Contains(fmt.Sprint(found), "Acme Corp") {
+		t.Errorf("made again it has %v facts, and the search finds %v", n, found)
+	}
+	l.same("OntologyService/GetDocument", "copy", "nowhere")
 }
 
 // TestANamespaceMadeByWritingIsListed: what somebody writes into a namespace that nobody added can be found again, also

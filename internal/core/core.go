@@ -444,9 +444,10 @@ func named(n namespaces.Namespace) peoplestore.Namespace {
 	return out
 }
 
-// List lists the namespaces of a tenant.
+// List lists the namespaces of a tenant that somebody can have a role on.
 func (l namespaceList) List(ctx context.Context, tenant string) ([]peoplestore.Namespace, error) {
 	ns, err := l.s.List(ctx, tenant)
+	ns = slices.DeleteFunc(ns, func(n namespaces.Namespace) bool { return n.State == namespaces.Deleting })
 	out := make([]peoplestore.Namespace, len(ns))
 	for i, n := range ns {
 		out[i] = named(n)
@@ -491,7 +492,7 @@ func (d *Domains) eraseTenant(ctx context.Context, j jobs.Job) (json.RawMessage,
 	if err := d.Tests.EraseTenant(ctx, tenant); err != nil {
 		return nil, err
 	}
-	if err := d.eraseFiles(ctx, tenant); err != nil {
+	if err := d.eraseFiles(ctx, tenant+"/"); err != nil {
 		return nil, err
 	}
 	if err := d.LLM.EraseTenant(ctx, tenant); err != nil {
@@ -500,9 +501,9 @@ func (d *Domains) eraseTenant(ctx context.Context, j jobs.Job) (json.RawMessage,
 	return nil, d.Access.Forget(ctx, tenant)
 }
 
-// eraseFiles deletes the files a tenant dropped that were not read yet.
-func (d *Domains) eraseFiles(ctx context.Context, tenant string) error {
-	files, err := d.blobs.List(ctx, tenant+"/")
+// eraseFiles deletes the files that somebody dropped and that were not read yet, all those under a prefix.
+func (d *Domains) eraseFiles(ctx context.Context, prefix string) error {
+	files, err := d.blobs.List(ctx, prefix)
 	if err != nil {
 		return err
 	}
@@ -1519,7 +1520,11 @@ func (d *Domains) openNamespaces(context.Context, Options) error {
 	d.Namespaces = &namespaces.Service{Home: d.RegStore, Jobs: d.Jobs, Done: d.cloned,
 		Layers:   []namespaces.Layer{documents, knowledge},
 		Uncloned: []namespaces.Part{rulesPart{d}, limitsPart{d}, testsPart{d}},
-		Leaving:  d.leaving, Left: d.left}
+		Leaving:  d.leaving, Left: d.left,
+		Forget: func(ctx context.Context, s scope.Scope) error { return d.Tests.Forget(ctx, s) },
+		Closed: func(ctx context.Context, s scope.Scope, by string) error {
+			return d.Access.NamespaceDeleted(ctx, s.Tenant, s.Namespace, by)
+		}}
 	d.Namespaces.Served = func(ctx context.Context) ([]scope.Scope, error) { return d.Search.Scopes(ctx) }
 	return nil
 }
@@ -1565,11 +1570,12 @@ func ofKnownDocs(at func(context.Context, scope.Scope, string) (map[string]bool,
 
 // Enter notes that the context's scope is served, before a request does anything in it, and returns the context to go
 // on with. In a namespace that nobody made or filled, one that only reads is a visit, which leaves nothing there. One
-// that writes makes the namespace, which takes the same right as making it by name.
+// that writes makes the namespace, which takes the same right as making it by name. One that was deleted lets nobody in
+// (namespaces.ErrGone). Another process may have deleted it a moment ago, so this is asked every time.
 func (d *Domains) Enter(ctx context.Context, reads bool) (context.Context, error) {
 	sc := scope.Of(ctx)
-	if d.Search.Touched(sc) {
-		return ctx, nil
+	if err := d.Namespaces.Standing(ctx, sc); err != nil || d.Search.Touched(sc) {
+		return ctx, err
 	}
 	used, err := d.used(ctx, sc)
 	if err != nil {
@@ -1619,8 +1625,12 @@ func (d *Domains) leaving(ctx context.Context, s scope.Scope) error {
 	return d.Tests.Erase(ctx, s, slices.Collect(maps.Keys(have)))
 }
 
-// left empties the search documents of an erased namespace, and forgets that it was ever served.
+// left empties the search documents of an erased namespace, deletes the files that wait to be read, and forgets that it
+// was ever served.
 func (d *Domains) left(ctx context.Context, s scope.Scope) error {
+	if err := d.eraseFiles(ctx, s.Key()+"/"); err != nil {
+		return err
+	}
 	if err := d.filled(ctx, s); err != nil {
 		return err
 	}
@@ -2648,8 +2658,8 @@ func (d *Domains) SPARQL(ctx context.Context, query string, history bool) (*rdf.
 // JobHandlers are the handlers of core's own jobs by kind: reading a dropped file into the document store, learning
 // from a document, copying a namespace, loading a sample, asking a question of an answer test, running a rule, checking
 // and writing live documents, reading documents for clusters and keeping pinned clusters and records current, drafting
-// taxonomies and filing documents under them, and erasing a tenant. Their model calls wait longer for a turn than those
-// of a person.
+// taxonomies and filing documents under them, and erasing a namespace or a tenant. Their model calls wait longer for a
+// turn than those of a person. A job in a namespace that was deleted since it was filed does nothing.
 func (d *Domains) JobHandlers() map[string]jobs.Handler {
 	out := map[string]jobs.Handler{ingest.JobKind: d.ReadUpload,
 		extraction.JobKind: d.onFreshSearch(d.Extraction.Handle),
@@ -2658,9 +2668,16 @@ func (d *Domains) JobHandlers() map[string]jobs.Handler {
 		livedocs.CheckKind: d.onFreshSearch(d.LiveDocs.Check), livedocs.WriteKind: d.onFreshSearch(d.LiveDocs.Handle),
 		clusters.ReadKind: d.Clusters.Read, clusters.FollowKind: d.Clusters.Follow,
 		clusters.NameKind: d.Clusters.Name, clusters.LabelKind: d.Clusters.Label,
-		records.FollowKind: d.Records.Follow, taxonomies.FollowKind: d.Taxonomies.Follow}
+		records.FollowKind: d.Records.Follow, taxonomies.FollowKind: d.Taxonomies.Follow,
+		namespaces.DeleteKind: d.Namespaces.Erase}
 	for kind, h := range out {
 		out[kind] = func(ctx context.Context, j jobs.Job) (json.RawMessage, error) {
+			if err := d.Namespaces.Standing(ctx, j.Scope); errors.Is(err, namespaces.ErrGone) {
+				slog.InfoContext(ctx, "a job was dropped", "id", j.ID, "kind", j.Kind, "because", err)
+				return nil, nil
+			} else if err != nil {
+				return nil, err
+			}
 			return h(port.WithPatience(ctx, port.LongPatience), j)
 		}
 	}

@@ -45,6 +45,9 @@ const (
 	NamespacesServiceCreateProcedure = "/argus.namespaces.v1.NamespacesService/Create"
 	// NamespacesServiceCloneProcedure is the fully-qualified name of the NamespacesService's Clone RPC.
 	NamespacesServiceCloneProcedure = "/argus.namespaces.v1.NamespacesService/Clone"
+	// NamespacesServiceDeleteProcedure is the fully-qualified name of the NamespacesService's Delete
+	// RPC.
+	NamespacesServiceDeleteProcedure = "/argus.namespaces.v1.NamespacesService/Delete"
 	// NamespacesServiceListSamplesProcedure is the fully-qualified name of the NamespacesService's
 	// ListSamples RPC.
 	NamespacesServiceListSamplesProcedure = "/argus.namespaces.v1.NamespacesService/ListSamples"
@@ -65,6 +68,9 @@ type NamespacesServiceClient interface {
 	// Clone starts copying the scope's namespace into every target and returns at once. All targets are accepted or none.
 	// Poll List until each is ready.
 	Clone(context.Context, *connect.Request[v1.CloneRequest]) (*connect.Response[v1.ListResponse], error)
+	// Delete erases a namespace with everything in it, for good. It is closed at once and erased in the background: List
+	// shows it as deleting until nothing of it is left. It takes the right to delete the workspace, which an Owner has.
+	Delete(context.Context, *connect.Request[v1.DeleteRequest]) (*connect.Response[v1.ListResponse], error)
 	// The samples. LoadSample fills a namespace of its own, RemoveSample deletes the scope's namespace, which must be one.
 	ListSamples(context.Context, *connect.Request[v1.ListSamplesRequest]) (*connect.Response[structpb.Struct], error)
 	LoadSample(context.Context, *connect.Request[v1.LoadSampleRequest]) (*connect.Response[structpb.Struct], error)
@@ -100,6 +106,12 @@ func NewNamespacesServiceClient(httpClient connect.HTTPClient, baseURL string, o
 			connect.WithSchema(namespacesServiceMethods.ByName("Clone")),
 			connect.WithClientOptions(opts...),
 		),
+		delete: connect.NewClient[v1.DeleteRequest, v1.ListResponse](
+			httpClient,
+			baseURL+NamespacesServiceDeleteProcedure,
+			connect.WithSchema(namespacesServiceMethods.ByName("Delete")),
+			connect.WithClientOptions(opts...),
+		),
 		listSamples: connect.NewClient[v1.ListSamplesRequest, structpb.Struct](
 			httpClient,
 			baseURL+NamespacesServiceListSamplesProcedure,
@@ -126,6 +138,7 @@ type namespacesServiceClient struct {
 	list         *connect.Client[v1.ListRequest, v1.ListResponse]
 	create       *connect.Client[v1.CreateRequest, v1.ListResponse]
 	clone        *connect.Client[v1.CloneRequest, v1.ListResponse]
+	delete       *connect.Client[v1.DeleteRequest, v1.ListResponse]
 	listSamples  *connect.Client[v1.ListSamplesRequest, structpb.Struct]
 	loadSample   *connect.Client[v1.LoadSampleRequest, structpb.Struct]
 	removeSample *connect.Client[v1.RemoveSampleRequest, structpb.Struct]
@@ -144,6 +157,11 @@ func (c *namespacesServiceClient) Create(ctx context.Context, req *connect.Reque
 // Clone calls argus.namespaces.v1.NamespacesService.Clone.
 func (c *namespacesServiceClient) Clone(ctx context.Context, req *connect.Request[v1.CloneRequest]) (*connect.Response[v1.ListResponse], error) {
 	return c.clone.CallUnary(ctx, req)
+}
+
+// Delete calls argus.namespaces.v1.NamespacesService.Delete.
+func (c *namespacesServiceClient) Delete(ctx context.Context, req *connect.Request[v1.DeleteRequest]) (*connect.Response[v1.ListResponse], error) {
+	return c.delete.CallUnary(ctx, req)
 }
 
 // ListSamples calls argus.namespaces.v1.NamespacesService.ListSamples.
@@ -171,6 +189,9 @@ type NamespacesServiceHandler interface {
 	// Clone starts copying the scope's namespace into every target and returns at once. All targets are accepted or none.
 	// Poll List until each is ready.
 	Clone(context.Context, *connect.Request[v1.CloneRequest]) (*connect.Response[v1.ListResponse], error)
+	// Delete erases a namespace with everything in it, for good. It is closed at once and erased in the background: List
+	// shows it as deleting until nothing of it is left. It takes the right to delete the workspace, which an Owner has.
+	Delete(context.Context, *connect.Request[v1.DeleteRequest]) (*connect.Response[v1.ListResponse], error)
 	// The samples. LoadSample fills a namespace of its own, RemoveSample deletes the scope's namespace, which must be one.
 	ListSamples(context.Context, *connect.Request[v1.ListSamplesRequest]) (*connect.Response[structpb.Struct], error)
 	LoadSample(context.Context, *connect.Request[v1.LoadSampleRequest]) (*connect.Response[structpb.Struct], error)
@@ -202,6 +223,12 @@ func NewNamespacesServiceHandler(svc NamespacesServiceHandler, opts ...connect.H
 		connect.WithSchema(namespacesServiceMethods.ByName("Clone")),
 		connect.WithHandlerOptions(opts...),
 	)
+	namespacesServiceDeleteHandler := connect.NewUnaryHandler(
+		NamespacesServiceDeleteProcedure,
+		svc.Delete,
+		connect.WithSchema(namespacesServiceMethods.ByName("Delete")),
+		connect.WithHandlerOptions(opts...),
+	)
 	namespacesServiceListSamplesHandler := connect.NewUnaryHandler(
 		NamespacesServiceListSamplesProcedure,
 		svc.ListSamples,
@@ -228,6 +255,8 @@ func NewNamespacesServiceHandler(svc NamespacesServiceHandler, opts ...connect.H
 			namespacesServiceCreateHandler.ServeHTTP(w, r)
 		case NamespacesServiceCloneProcedure:
 			namespacesServiceCloneHandler.ServeHTTP(w, r)
+		case NamespacesServiceDeleteProcedure:
+			namespacesServiceDeleteHandler.ServeHTTP(w, r)
 		case NamespacesServiceListSamplesProcedure:
 			namespacesServiceListSamplesHandler.ServeHTTP(w, r)
 		case NamespacesServiceLoadSampleProcedure:
@@ -253,6 +282,10 @@ func (UnimplementedNamespacesServiceHandler) Create(context.Context, *connect.Re
 
 func (UnimplementedNamespacesServiceHandler) Clone(context.Context, *connect.Request[v1.CloneRequest]) (*connect.Response[v1.ListResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.namespaces.v1.NamespacesService.Clone is not implemented"))
+}
+
+func (UnimplementedNamespacesServiceHandler) Delete(context.Context, *connect.Request[v1.DeleteRequest]) (*connect.Response[v1.ListResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.namespaces.v1.NamespacesService.Delete is not implemented"))
 }
 
 func (UnimplementedNamespacesServiceHandler) ListSamples(context.Context, *connect.Request[v1.ListSamplesRequest]) (*connect.Response[structpb.Struct], error) {

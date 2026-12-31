@@ -1999,6 +1999,50 @@ func TestAViewerMakesNoNamespace(t *testing.T) {
 	}
 }
 
+// TestWhoDeletesANamespace has everybody try who may not: the roles below an owner's, and somebody whose role is on
+// that namespace only. The owner may, and the job of the server erases it.
+func TestWhoDeletesANamespace(t *testing.T) {
+	s := open(t, dbtest.Database(t), server.Options{Token: "root"})
+	ts := httptest.NewServer(s.Handler())
+	defer ts.Close()
+	go func() { _ = s.Work(t.Context()) }()
+	who := crew(t, ts.URL, "root", "default", newcomer{"Olga", "owner", ""}, newcomer{"Ada", "admin", ""},
+		newcomer{"Eve", "editor", ""}, newcomer{"Vic", "viewer", ""})
+	const calls = "/argus.namespaces.v1.NamespacesService/"
+	if code, b := post(t, ts.URL+calls+"Create", who["Olga"], "", `{"name": "claims"}`); code != http.StatusOK {
+		t.Fatal(code, b)
+	}
+	_, says := post(t, ts.URL+accessCalls+"AddMember", "root", "", `{"tenant": "default", "name": "Ben",
+		"role": "member", "grants": [{"namespace": "claims", "role": "editor"}]}`)
+	_, ben, _ := strings.Cut(says, `"token":"`)
+	who["Ben"], _, _ = strings.Cut(ben, `"`)
+	remove := func(name string) (int, string) {
+		return send(t, ts.URL+calls+"Delete", `{"name": "claims", "confirm": "claims"}`,
+			map[string]string{"Authorization": "Bearer " + who[name], "x-argus-namespace": "claims"})
+	}
+	for _, name := range []string{"Ada", "Eve", "Vic", "Ben"} {
+		if code, b := remove(name); code != http.StatusForbidden || !strings.Contains(b, "Delete the workspace") {
+			t.Errorf("%s got %d %s", name, code, b)
+		}
+	}
+	listed := func() string { _, b := post(t, ts.URL+calls+"List", who["Olga"], "", `{}`); return b }
+	if !strings.Contains(listed(), `"name":"claims"`) {
+		t.Fatal("somebody without the right deleted it")
+	}
+	if code, b := remove("Olga"); code != http.StatusOK {
+		t.Fatal(code, b)
+	}
+	soon(t, "it is erased", func() bool { return !strings.Contains(listed(), `"name":"claims"`) })
+	if code, b := send(t, ts.URL+"/argus.knowledge.v1.KnowledgeService/ListFacts", `{}`, map[string]string{
+		"Authorization": "Bearer " + who["Ben"], "x-argus-namespace": "claims"}); code < http.StatusBadRequest {
+		t.Errorf("whoever had a role on it got %d %s", code, b)
+	}
+	if code, b := post(t, ts.URL+accessCalls+"ListAudit", who["Olga"], "", `{"tenant": "default"}`); code != 200 ||
+		!strings.Contains(b, "deleted the namespace claims") {
+		t.Errorf("the access log says %d %s", code, b)
+	}
+}
+
 // TestReadingLeavesNoRows looks at the alerts and searches in a namespace that nobody made, and then finds nothing of
 // it in the tables that keep how far a read came.
 func TestReadingLeavesNoRows(t *testing.T) {

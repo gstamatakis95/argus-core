@@ -533,6 +533,28 @@ func (s *Service) Leave(ctx context.Context, sc scope.Scope) error {
 	return nil
 }
 
+// Forget deletes the runs that asked in a namespace that was erased, with their answers, and the list of its deleted
+// sources. The questions stay, since they can be asked in other namespaces.
+func (s *Service) Forget(ctx context.Context, sc scope.Scope) error {
+	ctx, st, err := s.home(ctx, sc.Tenant)
+	if err != nil {
+		return err
+	}
+	return st.InTx(ctx, func(ctx context.Context) error {
+		asked, err := st.Rows(ctx, runs, store.Query{Where: expr.Eq("target", sc.Namespace), Cols: []string{"id"}})
+		if err != nil {
+			return err
+		}
+		for _, r := range asked {
+			if err := dropRun(ctx, st, store.Str(r, "id")); err != nil {
+				return err
+			}
+		}
+		_, err = st.Delete(ctx, removed, expr.Eq("target", sc.Namespace))
+		return err
+	})
+}
+
 // EraseTenant deletes everything of a tenant, with the versions of its questions and the list of its deleted sources.
 func (s *Service) EraseTenant(ctx context.Context, tenant string) error {
 	ctx, st, err := s.home(ctx, tenant)
