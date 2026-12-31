@@ -1039,6 +1039,44 @@ func sampleTour(t *testing.T, l *cloneLab, ns string) {
 	if _, v := l.call("NamespacesService/ListSamples", "default", nil); v.(map[string]any)["current"] != nil {
 		t.Error("the default namespace has a tour")
 	}
+	sampleFilters(t, l, ns)
+}
+
+// sampleFilters looks for launch dates by filter. The words "launch date" also name launch pads, which must not keep
+// the dates of a mission away. A filter value that does not exist is refused with those that do.
+func sampleFilters(t *testing.T, l *cloneLab, ns string) {
+	t.Helper()
+	ctx := scope.With(context.Background(), scope.Scope{Tenant: scope.DefaultTenant, Namespace: ns})
+	k, err := l.d.KnowledgeIn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ents, err := k.Store().Rows(ctx, knowledge.Entities, store.Query{Where: expr.Eq("name", "Artemis II")})
+	if err != nil || len(ents) != 1 {
+		t.Fatal(ents, err)
+	}
+	for field, value := range map[string]string{"property_id": "launchDate", "entity_id": store.Str(ents[0], "id"),
+		"class_id": "Mission"} {
+		_, v := l.call("SearchService/Search", ns, map[string]any{"query": "launch date", "kinds": []string{"facts"},
+			"limit": 50, field: value})
+		if got := fmt.Sprint(v); !strings.Contains(got, "April 1, 2026") {
+			t.Errorf("launch date with %s=%s does not find the one of Artemis II: %.300s", field, value, got)
+		}
+	}
+	for call, body := range map[string]map[string]any{
+		"KnowledgeService/ListFacts":    {"review": "nonsense"},
+		"KnowledgeService/ListEntities": {"review": "nonsense"},
+		"KnowledgeService/GetGraph":     {"review": []string{"nonsense"}},
+		"SearchService/Search":          {"query": "commander", "review": []string{"nonsense"}},
+	} {
+		code, v := l.call(call, ns, body)
+		if code != http.StatusBadRequest || !strings.Contains(fmt.Sprint(v), "UNREVIEWED, REVIEWED, ACCEPTED") {
+			t.Errorf("%s with a review that does not exist gave %d %.200v", call, code, v)
+		}
+	}
+	if code, v := l.call("KnowledgeService/ListFacts", ns, map[string]any{"state": "old"}); code != 400 {
+		t.Errorf("a state that does not exist gave %d %.200v", code, v)
+	}
 }
 
 // sampleNews checks that whoever loaded the sample finds alerts and one disagreement to settle.

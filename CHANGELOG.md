@@ -60,6 +60,8 @@ What changes from one version to the next. The newest is on top. Read the part U
 - **A large text file is looked through for new classes in seconds.** Fifteen thousand short sentences kept a workspace busy for minutes, and every later upload of it waited.
 - **Nothing of a deleted workspace stays in the database.** Copies of its ontology, the names its automations use and the history of its answer tests were left behind. The same holds for a sample that is removed.
 - **Two people who merge the same two entities at once, each into the other name, no longer both read that it worked.** The second one is told which name was kept.
+- **A search for facts with a filter finds what the filter names.** A search for “launch date” among the launch dates found nothing, because the words also name a launch pad and only its neighbourhood was looked at.
+- **A filter value that does not exist is refused with the values that do.** The lists of facts and entities, the graph and the search answered with an empty list.
 
 ### Removed
 

@@ -6433,13 +6433,7 @@ func (a *Asker) searchFacts(ctx context.Context, in args, models *commonv1.Model
 	if c := in.str("class_id"); c != "" {
 		f["entities"]["class_path"], f["facts"]["classes"] = c, c
 	}
-	var rv []string
-	for x := range strings.SplitSeq(strings.ToUpper(in.str("review")), ",") {
-		if x != "" {
-			rv = append(rv, x)
-		}
-	}
-	if len(rv) > 0 {
+	if rv := basic.SortedKeys(search.TagSet(in.str("review"))); len(rv) > 0 {
 		f["entities"]["review"], f["facts"]["review"], f["schema"]["review"] = rv, rv, rv
 	}
 	if p := in.str("property_id"); p != "" {

@@ -140,6 +140,9 @@ type listedEntity struct {
 
 // entities is the entity list with its review and class facets.
 func (w *wb) entities(q entityQuery) (*entityListPage, error) {
+	if err := search.CheckTags(q.review); err != nil {
+		return nil, err
+	}
 	facts, nfacts, ndocs, err := w.entityCounts()
 	if err != nil {
 		return nil, err
@@ -758,6 +761,9 @@ type openItem struct {
 
 // facts is the fact list with its review and property facets.
 func (w *wb) facts(q factQuery) (*factPage, error) {
+	if err := cmp.Or(search.CheckTags(q.review), search.CheckState(q.state)); err != nil {
+		return nil, err
+	}
 	where, err := w.factWhere(q)
 	if err != nil {
 		return nil, err
@@ -1673,12 +1679,10 @@ type graphQuery struct {
 func (w *wb) graphQueryOf(m *knowledgev1.GetGraphRequest) *graphQuery {
 	q := &graphQuery{fold: m.GetFold(), unfold: basic.SetOf(m.GetUnfold()), depth: 1, minConf: m.GetMinConf(),
 		limit: max(2, min(maxGraphNodes, cmp.Or(int(m.GetLimit()), 150))), props: basic.SetOf(m.GetPropertyId()),
-		want: map[string]bool{}, hidden: basic.SetOf(m.GetHide()), flagged: m.GetFlagged()}
+		want:   search.TagSet(strings.Join(m.GetReview(), ",")),
+		hidden: basic.SetOf(m.GetHide()), flagged: m.GetFlagged()}
 	if m.GetDepth() >= 2 {
 		q.depth = 2
-	}
-	for _, r := range m.GetReview() {
-		q.want[strings.ToUpper(r)] = true
 	}
 	if len(m.GetClassId()) > 0 {
 		q.classes = map[string]bool{}
@@ -1863,6 +1867,9 @@ func (b *graphBuild) choose() ([]string, int) {
 
 // getGraph answers GetGraph.
 func (g *API) getGraph(ctx context.Context, w *wb, m *knowledgev1.GetGraphRequest) (any, error) {
+	if err := search.CheckTags(m.GetReview()...); err != nil {
+		return nil, err
+	}
 	q := w.graphQueryOf(m)
 	rows, err := w.rows(knowledge.Assertions, expr.In("status", "committed", "pending"), expr.Asc("created_at"),
 		expr.Asc("id"))
