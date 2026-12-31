@@ -150,7 +150,8 @@ func Run(t *testing.T, open func(t *testing.T) db.DB) {
 	for name, fn := range map[string]func(*testing.T, db.DB){"values": values, "filters": filters,
 		"aggregates": aggregates, "changes": changes, "unique": unique, "scopes": scopes, "rollback": rollback,
 		"nested": nested, "locks": locks, "times": times, "carried": carried, "broken": broken, "exact": exact,
-		"locks within": locksWithin, "listed": lists, "global": global, "unclean": unclean} {
+		"locks within": locksWithin, "listed": lists, "within": within,
+		"global": global, "unclean": unclean} {
 		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
 	}
 }
@@ -296,6 +297,38 @@ func lists(t *testing.T, d db.DB) {
 	if got := ids(t, d, db.Query{Where: not, Order: []expr.Order{expr.Asc("id")}}); !slices.Equal(got,
 		[]string{"4", "5"}) {
 		t.Errorf("not listed: got %v", got)
+	}
+}
+
+// within checks the filters that one item of a list has to pass as a whole.
+func within(t *testing.T, d db.DB) {
+	line := func(sku, price string) any { return map[string]any{"sku": []any{sku}, "price": []any{price}} }
+	in(t, d, func(ctx context.Context, tx db.Tx) error {
+		_, err := tx.Insert(ctx, things, things.Names(), []db.Row{
+			{"id": "1", "meta": map[string]any{"lines[]": []any{line("a", "9"), line("b", "20")}}},
+			{"id": "2", "meta": map[string]any{"lines[]": []any{line("a", "20"), map[string]any{"sku": []any{"b"}}}}},
+			{"id": "3", "meta": map[string]any{}}, {"id": "4"}})
+		return err
+	})
+	sku := func(v string) expr.Expr {
+		return expr.Listed{Col: expr.Item, Name: "sku", Test: expr.Is, Vals: []string{v}}
+	}
+	from := expr.Listed{Col: expr.Item, Name: "price", Test: expr.From, Vals: []string{"15"}}
+	none := expr.Not(expr.Listed{Col: expr.Item, Name: "price", Test: expr.Has})
+	for name, c := range map[string]struct {
+		where expr.Expr
+		want  []string
+	}{
+		"both in one": {expr.And(sku("a"), from), []string{"2"}},
+		"one without": {expr.And(sku("b"), none), []string{"2"}},
+		"either":      {expr.Or(sku("a"), from), []string{"1", "2"}},
+		"nowhere":     {expr.And(sku("a"), sku("b")), nil},
+	} {
+		got := ids(t, d, db.Query{Where: expr.Within{Col: "meta", Name: "lines[]", Where: c.where},
+			Order: []expr.Order{expr.Asc("id")}})
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%s: got %v, want %v", name, got, c.want)
+		}
 	}
 }
 

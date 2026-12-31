@@ -1830,7 +1830,7 @@
     {
      "name": "find_records",
      "at": "argus.records.v1.RecordsService/FindRecords",
-     "does": "Filter records by any of their fields, the latest first. Each filter has a field (from get_record_fields, empty for any field), a test (TEST_IS, TEST_IS_NOT, TEST_CONTAINS, TEST_FROM, TEST_UP_TO, TEST_HAS, TEST_HAS_NOT) and values, and all filters have to hold. columns picks the fields to return. total says how many there are, so one call also counts.",
+     "does": "Filter records by any of their fields, the latest first. Each filter has a field (from get_record_fields, empty for any field), a test (TEST_IS, TEST_IS_NOT, TEST_CONTAINS, TEST_FROM, TEST_UP_TO, TEST_HAS, TEST_HAS_NOT) and values, and all filters have to hold. Filters on fields of one list, such as affected[].name and affected[].fixed, hold for the same item of it. columns picks the fields to return. total says how many there are, so one call also counts.",
      "reads": true
     },
     {
@@ -1848,13 +1848,13 @@
     {
      "name": "list_record_kinds",
      "at": "argus.records.v1.RecordsService/ListKinds",
-     "does": "The kinds of records with their rules: which fields name things in the graph, which hold the id of a record of another kind, and which are facts.",
+     "does": "The kinds of records with their rules: which fields name things in the graph, which hold the id of a record of another kind, which are facts, and which lists have a thing for each of their items.",
      "reads": true
     },
     {
      "name": "set_record_kind",
      "at": "argus.records.v1.RecordsService/SetKind",
-     "does": "Change the name, name field and rules of a kind, or switch it off with active false. Send the whole kind from list_record_kinds with the change made: a rule you leave out goes, and its facts go too. A rule has a field, goes (GOES_THING or GOES_FACT), a name, and for a fact about a thing, about with the field that names the thing. A field with the id of a record of another kind goes to GOES_THING with record_kind, the id of that kind, and argus finds the field with the same values. Or send like with the id of a record to make a kind of it and those like it.",
+     "does": "Change the name, name field and rules of a kind, or switch it off with active false. Send the whole kind from list_record_kinds with the change made: a rule you leave out goes, and its facts go too. A rule has a field, goes (GOES_THING, GOES_FACT or GOES_ITEM), a name, and for a fact about a thing, about with the field that names the thing. GOES_ITEM is for a list of objects, written as affected[]: each object is then a thing with that name as its class, linked to the record, and the things and facts of the fields in it belong to it. Use it when a value is only true for the pair, such as the version that repairs one package of a vulnerability. A field with the id of a record of another kind goes to GOES_THING with record_kind, the id of that kind, and argus finds the field with the same values. Or send like with the id of a record to make a kind of it and those like it.",
      "undo": "Undo it with set_record_kind and the kind in before. A kind made with like is switched off with active false."
     }
    ]

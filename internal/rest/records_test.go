@@ -673,6 +673,149 @@ func TestAnItemThatMovesInItsListStays(t *testing.T) {
 	}
 }
 
+// flaw is a vulnerability with the packages it affects, each as name and repaired version.
+func flaw(n int, affected ...[2]string) map[string]any {
+	list := make([]any, len(affected))
+	for i, a := range affected {
+		list[i] = map[string]any{"package": map[string]any{"name": a[0], "ecosystem": "Go"}, "fixed": a[1]}
+	}
+	return map[string]any{"id": fmt.Sprintf("CVE-2099-%04d", n), "severity": []string{"high", "low"}[n%2],
+		"published": fmt.Sprintf("2026-12-%02d", n), "affected": list}
+}
+
+// flaws are vulnerabilities that share packages, where the version belongs to the pair of the two.
+func flaws() []map[string]any {
+	return []map[string]any{flaw(1, [2]string{"alphalib", "1.4.2"}, [2]string{"betalib", "2.0.1"}),
+		flaw(2, [2]string{"alphalib", "1.5.0"}), flaw(3, [2]string{"betalib", "2.10.0"}, [2]string{"gammalib", "3.1"}),
+		flaw(4, [2]string{"gammalib", "2.10.0"})}
+}
+
+// TestItemsOfAListKeepTheirValuesTogether has argus see that the version belongs to neither the vulnerability nor the
+// package alone, and follows the items when they move, change, go and come back.
+func TestItemsOfAListKeepTheirValuesTogether(t *testing.T) {
+	d, srv := serve(t)
+	l := client{t: t, d: d, srv: srv}
+	l.drop("vulnerabilities.jsonl", flaws()...)
+	k := l.kinds().Kinds[0]
+	l.want(slices.ContainsFunc(k.Rules, func(r *pb.Rule) bool {
+		return r.Field == "affected[]" && r.Goes == pb.Goes_GOES_ITEM && r.Name == "Affected package"
+	}), "no rule for the items: %v", k.Rules)
+	first := []string{"CVE-2099-0001 | affected | CVE-2099-0001, alphalib",
+		"CVE-2099-0001, alphalib | package | alphalib", "CVE-2099-0001, alphalib | fixed | 1.4.2",
+		"CVE-2099-0001, betalib | package | betalib", "CVE-2099-0001, betalib | fixed | 2.0.1",
+		"CVE-2099-0002, alphalib | fixed | 1.5.0"}
+	l.has(first...)
+	before := l.stated()
+
+	moved := flaws()
+	moved[0] = flaw(1, [2]string{"betalib", "2.0.1"}, [2]string{"alphalib", "1.4.2"})
+	l.drop("vulnerabilities.jsonl", moved...)
+	l.want(slices.Equal(l.stated(), before), "the order of a list changed the graph: %v", l.stated())
+	w := l.wb()
+	past, err := w.k.Store().Rows(w.ctx, knowledge.Assertions, store.Query{Where: expr.Ne("status", "committed")})
+	l.want(err == nil && len(past) == 0, "in the past: %v %v", past, err)
+
+	moved[0] = flaw(1, [2]string{"alphalib", "1.4.3"})
+	moved[0]["published"] = "2026-12-20"
+	l.drop("vulnerabilities.jsonl", moved...)
+	l.has("CVE-2099-0001, alphalib | fixed | 1.4.3")
+	l.lacks("CVE-2099-0001, alphalib | fixed | 1.4.2", "CVE-2099-0001, betalib | fixed | 2.0.1",
+		"CVE-2099-0001 | affected | CVE-2099-0001, betalib")
+	entities := len(l.listed())
+	l.obj("KnowledgeService/RunPasses", nil)
+	l.want(len(l.listed()) == entities, "a pass merged items: %v", l.listed())
+
+	l.drop("vulnerabilities.jsonl", flaws()...)
+	l.has(first...)
+
+	k = l.kinds().Kinds[0]
+	k.Active = false
+	set := l.setKind(k)
+	l.want(len(l.stated()) == 0 && len(l.listed()) == 0, "left: %v %v", l.stated(), l.listed())
+	l.setKind(set.Before)
+	l.want(slices.Equal(l.stated(), before), "after the undo: %v", l.stated())
+	k.Active = true
+	k.Rules = slices.DeleteFunc(k.Rules, func(r *pb.Rule) bool { return r.Goes == pb.Goes_GOES_ITEM })
+	l.setKind(k)
+	l.has("CVE-2099-0001 | affected package | alphalib", "CVE-2099-0001 | fixed | 1.4.2")
+	l.lacks(first...)
+	for _, r := range k.Rules {
+		if r.Field == "affected[].fixed" {
+			r.About = "affected[].package.name"
+		}
+	}
+	l.setKind(k)
+	l.has("alphalib | fixed | 1.4.2", "betalib | fixed | 2.0.1", "gammalib | fixed | 3.1")
+}
+
+// TestFiltersHoldForOneItemOfAList finds a vulnerability by two fields of a list only when one item has both.
+func TestFiltersHoldForOneItemOfAList(t *testing.T) {
+	d, srv := serve(t)
+	l := client{t: t, d: d, srv: srv}
+	open := flaw(5, [2]string{"alphalib", ""}, [2]string{"betalib", "2.2"})
+	l.drop("vulnerabilities.jsonl", append(flaws(), open)...)
+	name, version := `{"field":"affected[].package.name","values":[%q]}`, `{"field":"affected[].fixed","values":[%q]}`
+	for filter, want := range map[string]int32{
+		fmt.Sprintf(name+","+version, "gammalib", "2.10.0"):                                   1,
+		fmt.Sprintf(name+","+version, "betalib", "2.10.0"):                                    1,
+		fmt.Sprintf(name+","+version, "alphalib", "2.0.1"):                                    0,
+		fmt.Sprintf(name+","+name, "alphalib", "betalib"):                                     2,
+		fmt.Sprintf(name, "alphalib") + `,{"field":"affected[].fixed","test":"TEST_HAS_NOT"}`: 1,
+		fmt.Sprintf(name, "alphalib") + `,{"field":"severity","values":["low"]}`:              2,
+	} {
+		l.want(l.find(filter).Total == want, "%s: %d, want %d", filter, l.find(filter).Total, want)
+	}
+
+	w := l.wb()
+	_, st, err := d.Records.Home.In(w.ctx, scope.Default)
+	l.want(err == nil, "%v", err)
+	_, err = st.Update(w.ctx, records.Tables[0], expr.NotNull("id"), "", store.Row{"items": nil})
+	l.want(err == nil, "%v", err)
+	both := fmt.Sprintf(name+","+version, "alphalib", "2.0.1")
+	l.want(l.find(both).Total == 1, "records of an older version: %d", l.find(both).Total)
+	l.follow()
+	l.want(l.find(both).Total == 0, "their items were not read: %d", l.find(both).Total)
+}
+
+// TestAPersonSetsTheItemsOfAList has lists in lists, items that are called the same and items without a name, and
+// refuses what is no list of objects.
+func TestAPersonSetsTheItemsOfAList(t *testing.T) {
+	d, srv := serve(t)
+	l := client{t: t, d: d, srv: srv}
+	order := func(n int, lines ...any) map[string]any {
+		return map[string]any{"id": fmt.Sprintf("O-%d", n), "status": "open", "tags": []string{"a"}, "lines": lines}
+	}
+	line := func(sku string, count int, parcels ...any) any {
+		return map[string]any{"sku": sku, "count": count, "parcels": parcels}
+	}
+	parcel := func(weight int) any { return map[string]any{"weight": weight} }
+	first := order(1, line("bolt", 2, parcel(5), parcel(7)), line("bolt", 9), line("nut", 4, parcel(5)))
+	rest := []map[string]any{order(2, line("nut", 1)), order(3, line("bolt", 3, parcel(1)))}
+	l.drop("orders.jsonl", append(rest, first)...)
+	k := l.kinds().Kinds[0]
+	rule := func(field string, goes pb.Goes, name string) *pb.Rule {
+		return &pb.Rule{Field: field, Goes: goes, Name: name}
+	}
+	k.Rules = []*pb.Rule{rule("lines[].parcels[].weight", pb.Goes_GOES_FACT, "weight"),
+		rule("lines[].sku", pb.Goes_GOES_THING, "Part"), rule("lines[].count", pb.Goes_GOES_FACT, "count"),
+		rule("lines[].parcels[]", pb.Goes_GOES_ITEM, "Parcel"), rule("lines[]", pb.Goes_GOES_ITEM, "Order line"),
+		rule("status", pb.Goes_GOES_FACT, "status")}
+	l.setKind(k)
+	want := []string{"O-1 | lines | O-1, bolt", "O-1, bolt | sku | bolt", "O-1, bolt | count | 2",
+		"O-1 | lines | O-1, bolt (2)", "O-1, bolt (2) | count | 9", "O-1, bolt | parcels | O-1, bolt, 2",
+		"O-1, bolt, 2 | weight | 7", "O-1, nut, 1 | weight | 5", "O-1 | status | open"}
+	l.has(want...)
+	before := l.stated()
+	l.drop("orders.jsonl", append(rest, order(1, line("nut", 4, parcel(5)), line("bolt", 9),
+		line("bolt", 2, parcel(5), parcel(7))))...)
+	l.want(slices.Equal(l.stated(), before), "the order changed the graph: %v", l.stated())
+	for _, bad := range []string{"lines", "tags[]"} {
+		k.Rules = []*pb.Rule{rule(bad, pb.Goes_GOES_ITEM, "Thing")}
+		body, err := protojson.Marshal(&pb.SetKindRequest{Kind: k})
+		l.want(err == nil && l.recorded("SetKind", string(body), nil) == http.StatusBadRequest, "taken: %s", bad)
+	}
+}
+
 // storedOnly stores a file as a load does, without following the documents for the facts, and runs the records job.
 func (l client) storedOnly(name string, objects ...map[string]any) {
 	l.t.Helper()
