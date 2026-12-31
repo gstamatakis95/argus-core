@@ -118,6 +118,7 @@ function Reading({ a, onRescope }) {
     ${i.filter && html`<span class="tok">${i.filter.label}</span>`}
     ${i.intent !== "lookup" && html`<span class="tok">${i.intent === "history" ? "over time" : "what changed"}</span>`}
     ${!i.entities.length && !i.properties.length && !i.classes.length && html`<span class="faint small">no entity or property recognised</span>`}
+    ${a.status === "partial" && html`<span class="tag flag" title="The notes below say what is missing">Partial answer</span>`}
     <span class="grow"></span>
     <${ScopeChip} axis="valid" value=${i.valid} onAsk=${onRescope}/>
     <${ScopeChip} axis="known" value=${i.known} onAsk=${onRescope}/>

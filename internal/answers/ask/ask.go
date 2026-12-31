@@ -132,6 +132,7 @@ type run struct {
 	relaxed  bool
 	shown    bool // passages are listed already
 	lx       *lexicon
+	unsure   []string // sentences on parts of the question that may have been meant in another way
 	due      *dates   // the time that dates have to fall in, nil when the question does not ask for dates by time
 	unread   []string // notes on words that look like a time and could not be read
 }
@@ -260,6 +261,12 @@ func (a *Asker) start(ctx context.Context, req Request) (*run, error) {
 	}
 	if err := r.understand(tm); err != nil {
 		return nil, err
+	}
+	for _, t := range tm.rest {
+		r.unsure = append(r.unsure, "It left out “"+r.q[t.Span[0]:t.Span[1]]+"”.")
+	}
+	if len(tm.Unread) > 0 {
+		r.unsure = append(r.unsure, "It left out “"+strings.Join(tm.Unread, "” and “")+"”.")
 	}
 	return r, r.readDates(tm.about)
 }
@@ -438,8 +445,8 @@ type dates struct {
 var whereRe = regexp.MustCompile(`(?i)^\s*where\b`)
 
 // asksDates tells whether the time in a question may be what dates have to fall in.
-func (r *run) asksDates(t *timeRef) bool {
-	if t == nil || (len(r.u.Entities) > 0 && !r.u.YesNo) || whereRe.MatchString(r.q) {
+func (r *run) asksDates() bool {
+	if (len(r.u.Entities) > 0 && !r.u.YesNo) || whereRe.MatchString(r.q) {
 		return false
 	}
 	return r.intent == "lookup" || (r.intent == "history" && !historyRe.MatchString(r.q))
@@ -449,7 +456,8 @@ func (r *run) asksDates(t *timeRef) bool {
 // thing, or asks whether the date of one falls in that time. What is on record today is then looked through, or on the
 // day that a person set.
 func (r *run) readDates(t *timeRef) error {
-	if !r.asksDates(t) {
+	onDay := t == nil && todayRe.MatchString(r.q) && !dateWordRe.MatchString(r.q)
+	if (t == nil && !onDay) || !r.asksDates() {
 		return nil
 	}
 	var keep []knowledge.Property
@@ -463,6 +471,10 @@ func (r *run) readDates(t *timeRef) error {
 		}
 	}
 	if len(keep) == 0 {
+		return nil
+	}
+	if onDay {
+		r.unsure = append(r.unsure, "It read “today” as what is on record now, not as a date to look for.")
 		return nil
 	}
 	r.u.Properties, r.pids, r.interp.Properties = keep, map[string]bool{}, nil
@@ -749,41 +761,127 @@ func (r *run) finish() (*Answer, error) {
 		r.rewrite(out)
 		out.Stats, err = r.stats()
 	}
-	r.leftOut(out)
+	r.doubt(out)
 	return out, err
 }
 
-// leftOut marks an answer by rules as partial when it could do nothing with a word of the question, as what it says may
-// then be about something else. Beside a known name only words that are written like another name count.
-func (r *run) leftOut(out *Answer) {
+// Being unsure. An answer by rules counts as answered only when every part of the question was used. What was not used,
+// or may have been meant in another way, is told in a note in front of the others, and the answer is then partial.
+
+var (
+	whoRe = regexp.MustCompile(`(?i)\bwho(?:m|se)?\b`)
+	// eventRe finds what happens at one time, which a fact that held at that time says nothing about.
+	eventRe = regexp.MustCompile(`(?i)\b(?:opened|closed|created|signed|started|began|launched|joined|left|raised|` +
+		`reported|hired|bought|founded|added|filed|renewed|cancell?ed|moved|switched|subscribed|appointed|awarded|` +
+		`built|released|published|arrived|ended)\b`)
+	dateWordRe = regexp.MustCompile(`(?i)\bdates?\b`)
+	todayRe    = regexp.MustCompile(`(?i)\btoday\b`)
+	// whoWords are the words by which a class is one of people or of those who act like them.
+	whoWords = wordSet(`person people human individual employee staff member agent user customer client contact company
+organization organisation agency team vendor supplier partner account group firm institution department`)
+)
+
+// doubt marks an answer by rules as partial when a part of the question was not used, and says which.
+func (r *run) doubt(out *Answer) {
 	if out.Status != statusAnswered || out.Writer != writerRules || r.lost() {
 		return
 	}
+	var why []string
 	if len(r.u.missing) > 0 {
+		why = append(why, r.unknown()+", so this answer leaves that out.")
+	}
+	fs := r.cites.said
+	if over := r.spare(fs); len(over) > 0 {
+		why = append(why, "It could do nothing with “"+strings.Join(over, "” and “")+"”.")
+	}
+	why = append(why, r.unsure...)
+	if len(r.pids) > 0 && whoRe.MatchString(r.q) && slices.ContainsFunc(fs, r.nobody) {
+		why = append(why, "The question asks who, and not every fact here names somebody.")
+	}
+	dated := func(f Fact) bool { return dateIn(value(f), r.today) != nil }
+	if whereRe.MatchString(r.q) && slices.ContainsFunc(fs, dated) {
+		why = append(why, "The question asks where, and not every fact here names a place.")
+	}
+	if e := eventRe.FindString(r.q); e != "" && r.heldOnly(fs) {
+		why = append(why, fmt.Sprintf("It looked for what held%s, not for what was %s then.", r.scope,
+			strings.ToLower(e)))
+	}
+	if len(why) > 0 {
 		out.Status = statusPartial
-		out.Notes = append(out.Notes, r.unknown()+", so this answer leaves that out.")
-		return
+		out.Notes = append([]string{"Ask is not sure that it read the whole question. " + strings.Join(why, " ")},
+			out.Notes...)
 	}
-	if len(r.u.Entities) > 0 && !r.u.Carried {
-		return
-	}
-	said := map[string]bool{}
-	for _, c := range out.Citations {
-		for _, t := range key(c.Text) {
-			said[stem(t)] = true
+}
+
+// spare are the words of the question that made no difference to the facts of an answer. A word that all of them have
+// is answered, and one that only some of them have was not used to pick them.
+func (r *run) spare(fs []Fact) []string {
+	in := map[string]int{}
+	for _, f := range fs {
+		for w := range factWords(f) {
+			in[w]++
 		}
 	}
-	var over []string
-	for _, w := range r.u.strange {
-		if !said[w.s] && !slices.Contains(over, w.raw) {
-			over = append(over, w.raw)
+	named := len(r.u.Entities) > 0 || len(r.pids) > 0 || len(r.u.Classes) > 0
+	var out []string
+	for _, w := range append(slices.Clone(r.u.strange), r.u.loose...) {
+		n := in[w.s]
+		used := n > 0 && (n == len(fs) || !named)
+		if slices.Contains(r.u.loose, w) {
+			used = n == 0 || n == len(fs)
+		}
+		if !used && !r.partOfName(w) && !slices.Contains(out, w.raw) {
+			out = append(out, w.raw)
 		}
 	}
-	if len(over) > 0 {
-		out.Status = statusPartial
-		out.Notes = append(out.Notes, "Ask could do nothing with “"+strings.Join(over, "” and “")+
-			"”, so this answer does not take that into account.")
+	return out
+}
+
+// partOfName tells whether a word belongs to the name of something the question was read to be about, as 2 does in
+// Artemis 2 for Artemis II.
+func (r *run) partOfName(w *word) bool {
+	return slices.ContainsFunc(r.u.Entities, func(e knowledge.EntityView) bool {
+		return r.lx.byAlias[w.n][e.ID] || r.lx.like(w.n, key(e.Name))
+	})
+}
+
+// nobody tells whether no end of a fact that the question does not name is somebody.
+func (r *run) nobody(f Fact) bool {
+	var some []string
+	for _, c := range r.lx.classes {
+		if slices.ContainsFunc(c.forms, func(f []string) bool {
+			return slices.ContainsFunc(f, func(w string) bool { return whoStems[w] })
+		}) {
+			some = append(some, c.c.ID)
+		}
 	}
+	if f.Object == nil && !strings.ContainsFunc(value(f), unicode.IsDigit) {
+		return false
+	}
+	for _, e := range []*knowledge.EntityView{f.Subject, f.Object} {
+		if e == nil || slices.ContainsFunc(r.u.Entities, func(x knowledge.EntityView) bool { return x.ID == e.ID }) {
+			continue
+		}
+		if slices.ContainsFunc(some, func(c string) bool { return r.lx.O.IsA(e.ClassID, c) }) {
+			return false
+		}
+	}
+	return len(some) > 0
+}
+
+// heldOnly tells whether one of the facts held at the time the question gives and did not begin then.
+func (r *run) heldOnly(fs []Fact) bool {
+	if r.due != nil || r.valid == nil || r.valid.Source != sourceQuestion || r.interp.Intent == "changes" {
+		return false
+	}
+	from, to := r.vFrom, r.vTo
+	if r.vAt != "" {
+		from, to = r.vAt, r.vAt+"T"
+	}
+	return slices.ContainsFunc(fs, func(f Fact) bool {
+		at := isoDate(string(f.ValidFrom))
+		return at < from || (to != "" && at >= to)
+	})
 }
 
 // took is how long the answer has taken so far, in milliseconds.
@@ -1412,7 +1510,8 @@ type QuestionTime struct {
 	Intent string
 	Spans  [][2]int
 	Unread []string
-	about  *timeRef // the expression behind Valid
+	about  *timeRef  // the expression behind Valid
+	rest   []timeRef // those that nothing was read by
 }
 
 // Where a time scope comes from: the words of the question, the person's own choice, the time bar of the screen, the
@@ -1460,7 +1559,7 @@ func ReadTime(question string, today day) QuestionTime {
 	switch {
 	case len(valid) > 0:
 		v, hist := validOf(valid[0])
-		out.Valid, out.about = v, &valid[0]
+		out.Valid, out.about, out.rest = v, &valid[0], valid[1:]
 		if hist && intent == "lookup" {
 			out.Intent = "history"
 		}
@@ -4551,7 +4650,7 @@ func (r *run) coverageNotes(shown []Fact) {
 	}
 	for _, e := range r.u.Entities {
 		if !r.met(e, ends) {
-			r.notes = append(r.notes, e.Name+" was recognised in the question but is not part of these facts. "+
+			r.unsure = append(r.unsure, e.Name+" was recognised in the question but is not part of these facts. "+
 				"Questions that combine two conditions are not supported yet.")
 		}
 	}
@@ -4959,6 +5058,7 @@ func cite(f Fact, n int, role string) Citation {
 
 // cites numbers citations in order of first use.
 type cites struct {
+	said []Fact // the facts that the answer itself lists
 	list []Citation
 	byID map[string]int
 }
@@ -4976,6 +5076,9 @@ func (c *cites) n(f Fact, role string) int {
 	}
 	c.byID[id] = len(c.list) + 1
 	c.list = append(c.list, x)
+	if role == "answer" {
+		c.said = append(c.said, f)
+	}
 	return c.byID[id]
 }
 
@@ -6787,6 +6890,7 @@ type understood struct {
 	YesNo      bool
 	Keywords   []string
 	unread     []string
+	loose      []*word  // words that are only like one in the name of a property the answer goes by
 	strange    []*word  // the words behind unread that are worth telling
 	missing    []string // names that nothing on record goes by, as the question writes them
 }
@@ -6859,7 +6963,7 @@ func (lx *lexicon) unreadIn(question string, free []*word, u *understood) {
 			continue
 		}
 		u.unread = append(u.unread, w.s)
-		if !fillers[w.n] && !ranks[w.n] && !w.number() {
+		if !fillers[w.n] && !ranks[w.n] && !titles[w.n] {
 			u.strange = append(u.strange, w)
 		}
 	}
@@ -6882,9 +6986,12 @@ func (lx *lexicon) unused(question string, free []*word, u *understood) []*word 
 		if w.used != "" || cond(w) || stopWords[w.n] && !ranks[w.n] {
 			continue
 		}
-		kind := i+1 < len(free) && !literal[w.n] && !lx.isClass(w.s) && lx.isClass(free[i+1].s)
-		if ranks[w.n] || (lx.vocab[w.s] && (kind || !used[w.s])) {
+		alike := used[w.s] && !literal[w.n] && !lx.isClass(w.s)
+		switch {
+		case ranks[w.n] || (lx.vocab[w.s] && !used[w.s]) || (alike && lx.isKind(free[i+1:])):
 			out = append(out, w)
+		case alike:
+			u.loose = append(u.loose, w)
 		}
 	}
 	return out
@@ -6906,6 +7013,11 @@ func (lx *lexicon) wordsOf(ps []knowledge.Property) (map[string]bool, map[string
 		}
 	}
 	return used, literal
+}
+
+// isKind tells whether words begin with the name of a class.
+func (lx *lexicon) isKind(words []*word) bool {
+	return len(words) > 0 && lx.isClass(words[0].s)
 }
 
 // markAll puts words into a set.
@@ -7500,16 +7612,18 @@ look looked like have having am s t`)
 var (
 	// fillers are words that change nothing about what a question asks. They are no stop words, because a source may
 	// be found by them.
-	fillers = wordSet(`anyone anybody someone somebody everyone everybody nobody one ones each every both either
-late early beginning start end neither other others another such several various different exactly really actually
+	fillers = wordSet(`anyone anybody someone somebody everyone everybody one ones each every both either
+late early beginning start end other others another such several various different exactly really actually
 already ever always often usually typically roughly around nearly almost about total overall altogether together so
 far course default example free present name named call called mention mentioned exist existing available possible
 let want need help question answer explain describe summarize summarise summary detail details information info
 overview use used using went go goes going made make makes take takes took learn learned learnt new added corrected
 might may must shall`)
-	// ranks are the words that pick some of what an answer lists, which rules cannot do.
+	// ranks are the words that pick some of what an answer lists, turn a question around or ask for a reason, which
+	// rules cannot do.
 	ranks = wordSet(`most least fewest fewer more less top first last next previous latest newest oldest earliest
-biggest largest highest lowest smallest longest shortest`)
+biggest largest highest lowest smallest longest shortest
+not no nobody never without except none nor why don't doesn't didn't isn't aren't wasn't weren't hasn't haven't`)
 	// beforeName and beforeDoer are words that a name follows.
 	beforeName = wordSet("of for by from with in")
 	beforeDoer = wordSet("does did will has had can could would should")
@@ -7523,6 +7637,15 @@ func wordSet(text string) map[string]bool {
 	}
 	return m
 }
+
+// whoStems are the stems of whoWords.
+var whoStems = func() map[string]bool {
+	m := map[string]bool{}
+	for w := range whoWords {
+		m[stem(w)] = true
+	}
+	return m
+}()
 
 var irregular = map[string]string{"used": "use", "using": "use", "uses": "use", "ran": "run", "paid": "pay",
 	"pays": "pay", "people": "person", "has": "have", "had": "have", "owned": "own", "costs": "price", "cost": "price",
