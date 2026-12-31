@@ -4,6 +4,7 @@
 package rest
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -27,6 +28,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/review"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/ontology/registry"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/operations"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 )
 
@@ -836,6 +838,114 @@ func TestAnUnknownNameWaitsForItsList(t *testing.T) {
 	l.want(stateOf(id) == "active" && l.status(fact) == "committed", "%s %s", stateOf(id), l.status(fact))
 }
 
+// waitingCalls are what the calls that read take in TestWhatWaitsIsLeftOut, by service and method. Every other one gets
+// an empty message. {id} is an account on the list, {out} one that waits, {fact} a fact about it.
+var waitingCalls = map[string]string{
+	"KnowledgeService/GetEntity": `{"id":"{id}"}`, "KnowledgeService/GetFact": `{"id":"{fact}"}`,
+	"KnowledgeService/GetSummary": `{"id":"{id}"}`, "KnowledgeService/ListSummaries": `{"id":"{id}"}`,
+	"KnowledgeService/ListFactsBetween": `{"ids":["{fact}"]}`,
+	"KnowledgeService/FindPaths":        `{"a":"{id}","b":"{other}"}`,
+	"OntologyService/GetPage":           `{"id":"prp_owner"}`,
+	"SearchService/Similar":             `{"entity_id":"{id}"}`,
+	"SearchService/Search":              `{"query":"owned by Payments API","limit":50}`,
+	"AskService/Ask":                    `{"question":"What is owned by Payments API?"}`,
+	"HistoryService/RunSparql":          `{"query":"SELECT ?s ?p ?o WHERE { ?s ?p ?o }","history":true}`,
+	"HistoryService/GetFilm":            `{"focus":"{id}"}`,
+	"HistoryService/GetTimeline":        `{"entity_id":"{id}"}`,
+	"HistoryService/GetSnapshot":        `{"kind":"assertions"}`,
+	"HistoryService/GetPlane":           `{"entity_id":"{id}","property_id":"prp_owner"}`,
+	"HistoryService/ListVersions":       `{"kind":"assertions","id":"{fact}"}`,
+	"HistoryService/ListLearned":        `{"tx_from":"2020-01-01"}`,
+	"ReasonerService/Describe":          `{"name":"Payments API"}`,
+	"LiveDocsService/PreviewDocument": `{"definition":{"name":"Owners","prompt":"What is owned by Payments API?",
+		"rules_only":true}}`,
+}
+
+// waitingLog are the calls where a person decides about what waits, or reads what was done and decided.
+var waitingLog = []string{"TeamService/ListWork", "WorkbenchService/ListHistory", "WorkbenchService/ListLog",
+	"ReviewService/ListRules"}
+
+// waitingSays are the lists, pages and versions that may give what waits, and say that it waits.
+var waitingSays = []string{"KnowledgeService/ListEntities", "KnowledgeService/GetEntity",
+	"KnowledgeService/ListFacts", "KnowledgeService/GetFact", "KnowledgeService/ListFactsBetween",
+	"OntologyService/GetPage", "HistoryService/GetSnapshot", "HistoryService/ComparePoints",
+	"HistoryService/ListVersions", "HistoryService/ListRange", "HistoryService/ListLearned", "HistoryService/GetPlane",
+	"HistoryService/GetTimeline", "HistoryService/ExplainSnapshot"}
+
+// TestWhatWaitsIsLeftOut has an agent name an account that is not on the list, on both ends of a fact, and asks every
+// call that reads, every agent tool and every export. None may give it, but for those that say that it waits. It is
+// gone when a person rejects it too, and once a person accepts it everybody gets it.
+func TestWhatWaitsIsLeftOut(t *testing.T) {
+	l, id, found, _ := fixedAccounts(t)
+	l.ops(map[string]any{"op": "add_property", "id": "prp_owner", "label": "owned by", "domain": "cls_account",
+		"range": "cls_account", "kind": "object"})
+	out, _ := found("Globex")
+	other, w, fact := l.entity("Billing Desk"), l.wb(), ""
+	for _, ends := range [][2]string{{id, out}, {out, other}} {
+		var err error
+		fact, err = w.k.WriteFact(w.ctx, knowledge.FactIn{SubjectID: ends[0], PropertyID: "prp_owner",
+			ObjectID: ends[1], Origin: "agent", Confidence: 0.9}, knowledge.WriteStats{})
+		l.want(err == nil && l.status(fact) == "pending", "fact %s: %v", fact, err)
+	}
+	fill := strings.NewReplacer("{id}", id, "{out}", out, "{other}", other, "{fact}", fact)
+	l.walks(fill, out, "waiting")
+	l.do(200, "ReviewService/Tag", map[string]any{"kind": "entity", "id": out, "review": "REJECTED"})
+	l.walks(fill, out, "rejected")
+	l.do(200, "ReviewService/Tag", map[string]any{"kind": "entity", "id": out, "review": "ACCEPTED"})
+	for where, answer := range l.answers(fill) {
+		if where == "AskService/Ask" || where == "SearchService/Search" || where == "KnowledgeService/GetGraph" ||
+			where == "KnowledgeService/FindPaths" || strings.HasPrefix(where, "/") {
+			kept := strings.Contains(answer, out) || strings.Contains(answer, "Globex")
+			l.want(kept, "%s leaves out what a person accepted: %s", where, answer)
+		}
+	}
+}
+
+// walks checks what every call, tool and export says about an account that waits or was rejected.
+func (l client) walks(fill *strings.Replacer, out, state string) {
+	l.t.Helper()
+	for where, answer := range l.answers(fill) {
+		if !strings.Contains(answer, "Globex") && !strings.Contains(answer, out) || slices.Contains(waitingLog, where) {
+			continue
+		}
+		says := strings.Contains(answer, state) || strings.Contains(answer, "pending")
+		l.want(says && slices.Contains(waitingSays, where), "%s gives an account that is %s: %s", where, state, answer)
+	}
+}
+
+// answers are the answers of every call that reads, of the agent tools that give facts or entities, and the exports.
+func (l client) answers(fill *strings.Replacer) map[string]string {
+	l.t.Helper()
+	out := map[string]string{}
+	for _, area := range operations.Core().Areas {
+		for _, op := range area.Operations {
+			call := op.At[strings.LastIndex(op.At, ".")+1:]
+			if !op.Reads || strings.Contains(op.At, " ") {
+				continue
+			}
+			body, known := waitingCalls[call]
+			sent := json.RawMessage(fill.Replace(cmp.Or(body, "{}")))
+			code, _, raw := send(l.t, l.srv.URL, step{Call: call, JSON: sent})
+			l.want(code == http.StatusOK || !known, "%s: status %d %s", call, code, raw)
+			out[call] = string(raw)
+		}
+	}
+	for name, args := range map[string]string{"get_entity": `{"entity_id":"{id}"}`, "facts_as_of": `{}`,
+		"neighbours": `{"entity_id":"{id}","depth":2}`, "search": `{"query":"owned by Payments API"}`,
+		"search_facts": `{"query":"owned by Payments API"}`, "search_entities": `{"query":"glob"}`,
+		"ask_graph": `{"question":"What is owned by Payments API?"}`, "entity_timeline": `{"entity_id":"{id}"}`,
+		"what_changed": `{"tx_from":"2020-01-01"}`, "facts_in_range": `{}`, "diff_points": `{"from_tx":"2020-01-01"}`,
+		"sparql": `{"query":"SELECT ?s ?p ?o WHERE { ?s ?p ?o }"}`} {
+		out[name] = fmt.Sprint(l.tool(name, fill.Replace(args))["out"])
+		l.want(!strings.Contains(out[name], "map[error:"), "%s: %s", name, out[name])
+	}
+	for _, path := range []string{"/ui/team/export/facts?format=csv", "/ui/team/export/entities?format=jsonl",
+		"/ontology/export?format=instances", "/temporal/export"} {
+		out[path] = l.file(path)
+	}
+	return out
+}
+
 // TestAnUnknownNameIsAnotherSpelling merges what waits into the account it is, and takes that back.
 func TestAnUnknownNameIsAnotherSpelling(t *testing.T) {
 	l, member, found, stateOf := fixedAccounts(t)
@@ -878,6 +988,110 @@ func TestAListThatIsOpenedAgain(t *testing.T) {
 	l.want(stateOf(kept) == "active" && l.status(fact) == "committed", "%s %s", stateOf(kept), l.status(fact))
 	another, _ := found("Hooli")
 	l.want(stateOf(another) == "active", "added: %s", stateOf(another))
+}
+
+// TestAllowedValuesInAnyWriting gives a list of allowed values with capitals, another alphabet, blanks and doubles, and
+// has an agent say some of them.
+func TestAllowedValuesInAnyWriting(t *testing.T) {
+	l, _ := seats(t)
+	id := l.entity("Payments API")
+	l.ops(map[string]any{"op": "add_property", "id": "prp_priority", "label": "priority", "domain": "cls_account",
+		"range": "enum", "kind": "data", "cardinality": "many", "enum_values": []any{"High", " "}})
+	out := l.ops(map[string]any{"op": "set_domain_range", "target": "prp_priority",
+		"enum_values": []any{"High", "high", "", "  ", " Срочно", "In  progress"}})
+	kept := l.wb().o.Properties["prp_priority"].EnumValues
+	l.want(slices.Equal(kept, []string{"High", "Срочно", "In progress"}), "kept: %q", kept)
+	l.want(!strings.Contains(fmt.Sprint(out), "high"), "the change says %v", out)
+	for value, status := range map[string]string{"high": "committed", "HIGH": "committed", "срочно": "committed",
+		"Срочно": "committed", "in progress": "committed", "low": "pending"} {
+		l.want(l.status(l.agentSays(id, "prp_priority", value)) == status, "%s is not %s", value, status)
+	}
+	l.ops(map[string]any{"op": "add_alias", "target": "prp_priority", "alias": "urgency"})
+	broken := fmt.Sprint(l.obj("RegistryService/Validate", nil))
+	l.want(!strings.Contains(broken, "not allowed"), "violations: %v", broken)
+}
+
+// TestAFactAboutWhatWaitsIsRefusedInWords accepts such a fact alone and with others, and gets the same sentence.
+func TestAFactAboutWhatWaitsIsRefusedInWords(t *testing.T) {
+	l, _, found, _ := fixedAccounts(t)
+	_, fact := found("Globex")
+	one := map[string]any{"kind": "fact", "id": fact, "review": "ACCEPTED"}
+	alone := string(l.do(400, "ReviewService/Tag", one))
+	failed := l.obj("ReviewService/TagMany", map[string]any{"items": []any{one}})["failed"].([]any)
+	l.want(len(failed) == 1, "failed: %v", failed)
+	why := basic.String(failed[0].(map[string]any)["error"])
+	l.want(strings.HasPrefix(why, "“Globex” is not on the fixed list") && strings.Contains(alone, why), "%s, alone %s",
+		why, alone)
+}
+
+// TestAVersionSaysWhoMadeIt changes the ontology by hand and reads who did it.
+func TestAVersionSaysWhoMadeIt(t *testing.T) {
+	l, _ := seats(t)
+	l.ops(map[string]any{"op": "add_class", "id": "cls_open", "label": "supplier"})
+	last := l.items("OntologyService/ListVersions", nil)[0]
+	l.want(last["author_kind"] == "human", "by hand: %v", last)
+}
+
+// TestAValueByHandFitsItsProperty writes values by hand that a property cannot have, and ones that it can.
+func TestAValueByHandFitsItsProperty(t *testing.T) {
+	l, _ := seats(t)
+	id := l.entity("Payments API")
+	l.ops(map[string]any{"op": "add_class", "id": "cls_plan", "label": "plan"},
+		map[string]any{"op": "add_property", "id": "prp_price", "label": "monthly price", "domain": "cls_plan",
+			"range": "money", "kind": "data", "cardinality": "one"})
+	for rng, x := range map[string]struct{ good, bad, says string }{
+		"date": {"2026-05-31", "banana", "a date"}, "integer": {" 12 ", "many seats", "a whole number"},
+		"number": {"1.5", "some", "a number"}, "money": {"100 EUR", "a lot", "an amount"},
+		"boolean": {"yes", "perhaps", "yes or no"}, "string": {"any words", "   ", "a value is required"},
+		"enum": {"HIGH", "medium", "one of High, Low"},
+	} {
+		pid := "prp_" + rng
+		l.ops(map[string]any{"op": "add_property", "id": pid, "label": "my " + rng, "domain": "cls_account",
+			"range": rng, "kind": "data", "cardinality": "many", "enum_values": []any{"High", "Low"}})
+		add := func(v any) map[string]any {
+			return map[string]any{"subject_id": id, "property_id": pid, "value": v, "assertion_status": "asserted"}
+		}
+		refused := string(l.do(400, "KnowledgeService/AddFact", add(x.bad)))
+		l.want(strings.Contains(refused, x.says), "%s: %s", rng, refused)
+		l.do(400, "KnowledgeService/AddFact", add("  "))
+		fact := idRe.FindString(string(l.do(200, "KnowledgeService/AddFact", add(x.good))))
+		row := l.obj("KnowledgeService/GetFact", map[string]any{"id": fact})
+		l.want(strings.Contains(fmt.Sprint(row), strings.TrimSpace(x.good)), "%s: %v", rng, row)
+		edit := func(e map[string]any) string {
+			return string(l.do(400, "KnowledgeService/EditFact", map[string]any{"id": fact, "edit": e}))
+		}
+		l.want(strings.Contains(edit(map[string]any{"value": x.bad}), x.says), "%s edited", rng)
+		l.want(strings.Contains(edit(map[string]any{"property_id": "prp_price", "value": "5 EUR"}),
+			"“monthly price” is a property of “plan”"), "%s: a property of another class", rng)
+	}
+	l.do(200, "KnowledgeService/AddFact", map[string]any{"subject_id": id, "property_id": "prp_money", "value": "90000",
+		"assertion_status": "asserted"})
+}
+
+// TestAnUndoClosesAListAgain merges a fixed list into an open class, and opens it, and takes both back. What waited
+// waits again, unless a person decided about it in between.
+func TestAnUndoClosesAListAgain(t *testing.T) {
+	for name, op := range map[string]map[string]any{
+		"a merge":  {"op": "merge", "source": "cls_account", "target": "cls_open"},
+		"a switch": {"op": "set_fixed", "target": "cls_account", "value": false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			l, member, found, stateOf := fixedAccounts(t)
+			l.ops(map[string]any{"op": "add_class", "id": "cls_open", "label": "supplier"})
+			kept, fact := found("Globex")
+			known, sure := found("Initech")
+			cs := l.ops(op)["changeset_id"]
+			l.want(stateOf(kept) == "active" && l.status(fact) == "committed", "let in: %s %s", stateOf(kept),
+				l.status(fact))
+			l.do(200, "ReviewService/Tag", map[string]any{"kind": "entity", "id": known, "review": "REVIEWED"})
+			l.revert(cs)
+			l.want(stateOf(kept) == knowledge.Waiting && l.status(fact) == "pending", "undone: %s %s", stateOf(kept),
+				l.status(fact))
+			l.want(stateOf(known) == "active" && l.status(sure) == "committed", "a person let it in: %s %s",
+				stateOf(known), l.status(sure))
+			l.want(stateOf(member) == "active", "on the list from the start: %s", stateOf(member))
+		})
+	}
 }
 
 // TestReadingKeepsToTheList reads a call about a new account while the accounts are a fixed list.

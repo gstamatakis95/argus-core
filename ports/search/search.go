@@ -38,7 +38,7 @@ const (
 // Format is raised when a new version puts something else into the documents or indexes them in another way. An index
 // that outlives a process keeps the documents of each format apart. So the first start of the new version builds its
 // own, and the one before still finds its documents.
-const Format = 1
+const Format = 2
 
 // HasVector tells whether documents of a kind carry a vector.
 func HasVector(kind string) bool {

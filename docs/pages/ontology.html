@@ -44,7 +44,7 @@
 <p>Some things you already know in full: your services, your customers, your offices. Add them, or let a spreadsheet do it, and then choose <strong>Fixed list</strong> on the class. From then on agents link what they read to the names and other names on the list, and never add to it.</p>
 <picture><source media="(max-width: 1199px)" srcset="../diagrams/fixed-list-phone.svg">
 <img src="../diagrams/fixed-list.svg" alt="A name in a text that is on the list is linked. A name that is not on it waits with its facts for a person, who says that it is another name for something on the list, puts it on the list, or rejects it."></picture>
-<p>A name that is not on the list is not lost, since it may be a real one that somebody wrote differently. It waits in <a href="review.html#names-that-are-not-on-the-list">Review</a> with its facts. Until you decide, none of that shows up in answers, in search or in the graph.</p>
+<p>A name that is not on the list is not lost, since it may be a real one that somebody wrote differently. It waits in <a href="review.html#names-that-are-not-on-the-list">Review</a> with its facts. Until you decide, none of that shows up in answers, in search, in the graph or in an export. The lists of entities and facts show it, marked as waiting.</p>
 <p>Lists of facts do show it. <code>KnowledgeService/ListFacts</code> gives such a fact with <code>"state": "pending"</code>, the same as one that waits because it contradicts another. Ask with <code>"state": "committed"</code> for the facts that count.</p>
 <ul>
 <li>The kinds under a class with a fixed list are fixed too.</li>

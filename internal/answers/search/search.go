@@ -261,6 +261,12 @@ func (r *Request) check(ctx context.Context) error {
 		}
 	}
 	r.Kinds = kinds
+	for _, f := range r.Filters {
+		tags, _ := f["review"].([]string)
+		if err := CheckTags(tags...); err != nil {
+			return err
+		}
+	}
 	r.When = viewed(ctx, r.When)
 	var err error
 	if r.When, err = r.When.Norm(); err != nil {
@@ -529,11 +535,13 @@ func budget(rows []map[string]any, tokens int) ([]map[string]any, int) {
 	return kept, used
 }
 
-// find lists the candidates of one kind, best first: the methods, their fusion and the boosts of the recipe.
+// find lists the candidates of one kind, best first: the methods, their fusion and the boosts of the recipe. What is
+// far from the anchors is left out only when the request names no filter: whoever asks for the facts of one property or
+// entity means all of those, and the anchors may be a guess from the words.
 func (b *Bound) find(ctx context.Context, p *plan, kind string) ([]candidate, []map[string]any, error) {
 	q := query{Kind: kind, Text: p.req.Q, Vec: p.qvec, Size: p.r.pool(kind), Filters: p.req.Filters[kind],
 		When: p.req.When.Valid(), Methods: p.r.Methods, Vectors: p.order.Info().Vectors}
-	if p.near != nil && p.r.Subgraph[kind] {
+	if p.near != nil && p.r.Subgraph[kind] && len(q.Filters) == 0 {
 		q.Near = p.near
 	}
 	got, err := b.rank(ctx, p, q)
@@ -892,8 +900,11 @@ type FactQuery struct {
 	Limit      int
 }
 
-// Facts lists facts, newest first, with their evidence. The total counts every match.
+// Facts lists the facts that an answer may rest on, newest first, with their evidence. The total counts every match.
 func (x *Explorer) Facts(ctx context.Context, q FactQuery) ([]knowledge.Cited, int, error) {
+	if err := cmp.Or(CheckTags(q.Review), CheckState(q.State)); err != nil {
+		return nil, 0, err
+	}
 	g, err := x.Load(ctx)
 	if err != nil {
 		return nil, 0, err
@@ -931,18 +942,41 @@ func (g *Lookups) filter(rows []store.Row, q FactQuery) []knowledge.FactView {
 			continue
 		}
 		f := g.Fact(a)
-		if f.TouchesClass(classes) && (len(tags) == 0 || tags[f.Review]) && Mentions(f, text) {
+		if !f.Aside && f.TouchesClass(classes) && (len(tags) == 0 || tags[f.Review]) && Mentions(f, text) {
 			out = append(out, f)
 		}
 	}
 	return out
 }
 
+// CheckTags refuses a review tag that does not exist, since a list without a match would read as if there were none.
+func CheckTags(tags ...string) error {
+	for _, list := range tags {
+		for t := range TagSet(list) {
+			if !slices.Contains(knowledge.Tags, t) {
+				return fault.Invalid("review is one of %s, not %q", strings.Join(knowledge.Tags, ", "), t)
+			}
+		}
+	}
+	return nil
+}
+
+// states are what a filter by the state of a fact may ask for.
+var states = []string{"live", "all", "committed", "pending", "superseded", "rejected", "retracted", "merged"}
+
+// CheckState refuses a state of a fact that does not exist.
+func CheckState(state string) error {
+	if state != "" && !slices.Contains(states, state) {
+		return fault.Invalid("state is one of %s, not %q", strings.Join(states, ", "), state)
+	}
+	return nil
+}
+
 // TagSet reads a list of review tags with commas between them.
 func TagSet(list string) map[string]bool {
 	out := map[string]bool{}
 	for t := range strings.SplitSeq(strings.ToUpper(list), ",") {
-		if t != "" {
+		if t = strings.TrimSpace(t); t != "" {
 			out[t] = true
 		}
 	}
@@ -1784,7 +1818,10 @@ func (g RowGraph) links(ctx context.Context, p bitemporal.Point) (map[string][]l
 	}
 	live := []string{"committed", "pending"}
 	var facts []store.Row
-	var err error
+	aside, err := knowledge.AsideIn(store.WithView(ctx, p), g.St)
+	if err != nil {
+		return nil, err
+	}
 	if p.IsNow() {
 		facts, err = g.St.RawRows(ctx, knowledge.Assertions, store.Query{Where: expr.And(
 			expr.Or(expr.IsNull("valid_from"), expr.Le("valid_from", bitemporal.Today())),
@@ -1802,7 +1839,7 @@ func (g RowGraph) links(ctx context.Context, p bitemporal.Point) (map[string][]l
 	out := map[string][]link{}
 	for _, f := range facts {
 		id, a, b := store.Str(f, "id"), store.Str(f, "subject_id"), store.Str(f, "object_id")
-		if b != "" && a != b && slices.Contains(live, store.Str(f, "status")) {
+		if b != "" && a != b && !aside[a] && !aside[b] && slices.Contains(live, store.Str(f, "status")) {
 			out[a], out[b] = append(out[a], link{id, b}), append(out[b], link{id, a})
 		}
 	}
@@ -1949,7 +1986,7 @@ func filtersOf(m *searchv1.SearchRequest) map[string]map[string]any {
 	if v := m.GetClassId(); v != "" {
 		out["entities"]["class_path"], out["facts"]["classes"] = v, v
 	}
-	if rv := strings.Split(strings.ToUpper(strings.Join(m.GetReview(), ",")), ","); rv[0] != "" {
+	if rv := basic.SortedKeys(TagSet(strings.Join(m.GetReview(), ","))); len(rv) > 0 {
 		out["entities"]["review"], out["facts"]["review"], out["schema"]["review"] = rv, rv, rv
 	}
 	if v := m.GetPropertyId(); v != "" {
@@ -2578,7 +2615,7 @@ func factDoc(g *Lookups, a store.Row, evidence []knowledge.EvidenceView) Doc {
 	sp, op := path(f.Subject), path(f.Object)
 	d := Doc{"id": f.ID, "property_id": f.Property.ID, "property_label": f.Property.Label,
 		"value_norm": a["value_norm"],
-		"stance":     f.AssertionStatus, "confidence": a["confidence"], "state": f.State, "live": f.Live(),
+		"stance":     f.AssertionStatus, "confidence": a["confidence"], "state": f.State, "live": f.Live() && !f.Aside,
 		"review": f.Review, "flagged": f.Flagged, "flagged_open": f.Flagged && f.Review == "UNREVIEWED",
 		"origin": a["origin"], "locked": f.Locked, "run_id": a["run_id"],
 		"created_at": basic.NilIfBlank(port.ISO(a["created_at"])), "view": store.Normalize(f.Cite(evidence)),
@@ -2637,7 +2674,7 @@ func (p *Projector) entities(ctx context.Context, ids []string) ([]Doc, error) {
 	if err != nil {
 		return nil, err
 	}
-	st, err := p.entityStats(ctx, ids)
+	st, err := p.entityStats(ctx, c, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -2658,7 +2695,7 @@ type entityStats struct {
 
 // entityStats counts live facts, distinct linked neighbours and documents of the entities with the ids (every one when
 // nil), and reads their current summaries.
-func (p *Projector) entityStats(ctx context.Context, ids []string) (*entityStats, error) {
+func (p *Projector) entityStats(ctx context.Context, g *Lookups, ids []string) (*entityStats, error) {
 	st := &entityStats{facts: map[string]int{}, nbrs: map[string]map[string]bool{}, docs: map[string]map[string]bool{},
 		summaries: map[string]store.Row{}}
 	live := expr.In("status", "committed", "pending")
@@ -2676,6 +2713,9 @@ func (p *Projector) entityStats(ctx context.Context, ids []string) (*entityStats
 		st.nbrs[a][b] = true
 	}
 	for _, a := range facts {
+		if g.Aside(a) {
+			continue
+		}
 		s, o := store.Str(a, "subject_id"), store.Str(a, "object_id")
 		st.facts[s]++
 		if o != "" {
@@ -3379,6 +3419,10 @@ func (s *Service) Leave(ctx context.Context, sc scope.Scope) error {
 	}
 	err := s.o.DB.InTx(ctx, sc, func(ctx context.Context, tx db.Tx) error {
 		_, err := tx.Delete(ctx, served, expr.And(expr.Eq("tenant", sc.Tenant), expr.Eq("namespace", sc.Namespace)))
+		if err != nil {
+			return err
+		}
+		_, err = tx.Delete(ctx, kv, expr.Eq("key", stateKey))
 		return err
 	})
 	s.scopes.mu.Lock()

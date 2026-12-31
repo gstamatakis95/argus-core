@@ -51,6 +51,24 @@ What changes from one version to the next. The newest is on top. Read the part U
 
 - **A left out middle name is suggested as a duplicate.** "Christina Koch" and "Christina Hammock Koch" are shown to a person when they have something in common, and are never merged without one.
 - **Accepting facts no longer lowers others.** A fact from a spreadsheet, a record or an agent went from 1.00 to about 0.8 with the first verdicts on other facts. It now stays where its reader put it, until verdicts on facts like it say otherwise.
+- **What waits for a fixed list stays out until a person decides.** A name that is not on the list, or that was rejected, and every fact about it are left out of Ask, search, the graph, paths, the film, summaries, the agent tools and the exports. Before, they came back as if they were true. The search index is built again by itself after the upgrade.
+- **An undo closes a fixed list again.** What had come onto the list only because a merge or a switch had opened it waits again, unless a person decided about it in between.
+- **Allowed values match in any writing.** “High” on the list and “high” in a text are the same value, in every alphabet. A list keeps each value once and no empty ones.
+- **Refusals say why.** Accepting many facts at once gives the same sentence for a refused one as accepting it alone. A report on clusters that the model did not write in a readable form says so. Both said "something went wrong on the server". A run of answer tests on a namespace that does not exist is refused, where it used to finish with every answer wrong.
+- `ListVersions` of the ontology says in `author_kind` whether a person or an agent made a version.
+- **Messages name things and not ids.** A refused edit of the ontology says “account” and not `cls_0e2e`, and that something is retired or was merged into what. When a model fails, people read whether the provider did not answer, refused the call or is over a limit. Its address and its answer are in the log of the server only.
+- **A web hook says what changed.** Its event carries the change, unless a rule gives data of its own. It used to be empty.
+- **What left the graph leaves the list of entities, and comes back as the same row.** After a source was removed, or a kind of record was taken out, its entities stood in Entities without a fact, and a second time once they came back.
+- **Tables with the same columns are read the same way.** The rows of a second sheet became things of a kind called "name" and lost their facts, because only the name of the first file said what its rows are.
+- **A fact written by hand has to fit its property.** A date takes a date, a number or an amount a number, and a list one of its values. Spaces alone are no value, and a contact has no monthly price. The refusal says what the property takes.
+- **A large text file is looked through for new classes in seconds.** Fifteen thousand short sentences kept a workspace busy for minutes, and every later upload of it waited.
+- **Nothing of a deleted workspace stays in the database.** Copies of its ontology, the names its automations use and the history of its answer tests were left behind. The same holds for a sample that is removed.
+- **Two people who merge the same two entities at once, each into the other name, no longer both read that it worked.** The second one is told which name was kept.
+- **A search for facts with a filter finds what the filter names.** A search for “launch date” among the launch dates found nothing, because the words also name a launch pad and only its neighbourhood was looked at.
+- **A filter value that does not exist is refused with the values that do.** The lists of facts and entities, the graph and the search answered with an empty list.
+- **An agent no longer takes away what a person accepted by rejecting the thing it is about.** It could reject an entity with accepted facts on it, and facts and entities marked as reviewed. What nobody confirmed it may still reject.
+- **“How many missions are there?” counts the missions.** Ask read the word as the first half of “mission specialist” and counted two of those. When a part of a question could not be read and nothing matches, it no longer says 0.
+- **“Which missions launch before 2027 but after Artemis I?” lists the launches before 2027** and says that it did not compare with Artemis I. It was read as the last day of 2026.
 
 ### Removed
 

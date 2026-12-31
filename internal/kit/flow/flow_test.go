@@ -73,7 +73,8 @@ func world() World {
 		{Name: "log", Input: in(map[string]*Type{"text": StringType}), Repeatable: true, Output: gives(NullType)},
 		{Name: "slack-post", Input: in(map[string]*Type{"channel": StringType, "text": StringType}),
 			Output: gives(AnyType)},
-		{Name: "ask-model", Input: asks, Repeatable: true, Output: gives(answer)},
+		{Name: "ask-model", Input: asks, Repeatable: true, Output: gives(answer),
+			Default: map[string]any{"data": "{change}", "question": "What?"}},
 		{Name: "investigate", Input: asks, Repeatable: true, Output: gives(answer)},
 		{Name: "graph-facts", Input: in(map[string]*Type{"entity": StringType}), Repeatable: true,
 			Output: func(with map[string]*Type) *Type { return FactsType(words{}, with["entity"].Of) }},
@@ -280,8 +281,7 @@ func TestMatch(t *testing.T) {
 // twice.
 func TestRun(t *testing.T) {
 	r := owner(Step{Name: "pause", Wait: "PT5M"},
-		Step{Name: "look", Tool: "ask-model", Keep: "look",
-			With: map[string]any{"question": "Who?", "data": "{change}"}},
+		Step{Name: "look", Tool: "ask-model", Keep: "look", With: map[string]any{"question": "Who?"}},
 		Step{Name: "date", Wait: "P30D", Before: "after.from"},
 		Step{Name: "skip", Tool: "log", Conditions: []Condition{{"look.unsure", Is, false}},
 			With: map[string]any{"text": "sure"}},
@@ -305,6 +305,10 @@ func TestRun(t *testing.T) {
 	if !slices.Equal(naps, want) || len(h.calls) != 2 || h.calls[1].Key != "/do/4/tell" ||
 		h.calls[1].With["text"] != "Billing: Ann, They differ" {
 		t.Errorf("%v %+v", naps, h.calls)
+	}
+	about, _ := h.calls[0].With["data"].(map[string]any)
+	if about["property"] != "ownedBy" || about["after"] == nil || h.calls[0].With["question"] != "Who?" {
+		t.Errorf("what a step leaves out: %v", h.calls[0].With)
 	}
 	if e["look"] != nil {
 		t.Error("the answer was written into the change")

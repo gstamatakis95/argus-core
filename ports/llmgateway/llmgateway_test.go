@@ -5,6 +5,7 @@ package llmgateway
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"math"
 	"math/rand/v2"
@@ -1044,5 +1045,21 @@ func TestReadSSE(t *testing.T) {
 	})
 	if err != nil || len(got) != 2 || got[0].Name != "a" || got[0].Data != "1\n2" || got[1].Data != "last" {
 		t.Fatalf("%v %v", got, err)
+	}
+}
+
+// TestWhyACallFailed keeps the address and the answer of a provider out of what people read.
+func TestWhyACallFailed(t *testing.T) {
+	for said, err := range map[string]error{
+		"too many calls to models at the moment: one a minute": fmt.Errorf("limits: %w",
+			&Transient{Err: fmt.Errorf("%w: one a minute", ErrLimited)}),
+		"the budget cap is reached: spent $1 of $1":      fmt.Errorf("budget: %w: spent $1 of $1", ErrBudget),
+		"the provider did not answer":                    &Transient{Err: errors.New("dial tcp 10.0.0.7:80: refused")},
+		"the provider gets too many calls at the moment": &Transient{Err: errors.New("429"), Limited: true},
+		"the provider did not accept the call":           errors.New("upstream answered 401: key sk-1"),
+	} {
+		if got := Why(err); got != said {
+			t.Errorf("%v: %q, want %q", err, got, said)
+		}
 	}
 }

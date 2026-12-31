@@ -1019,7 +1019,7 @@ func sampleTour(t *testing.T, l *cloneLab, ns string) {
 		"Does Artemis III launch in 2028?":         "answered Nothing on record says that “launch date” of",
 		"Who was administrator in 2022?":           "answered In 2022, **NASA** administrator **Bill Nelson**",
 		"Who flies on Artemis II?":                 "partial **Artemis II** rocket **SLS**",
-		"Which missions launch today?":             "partial **8** facts",
+		"Which missions launch today?":             "partial **7** facts",
 		"Why was Artemis II delayed?":              "partial This is what is on record about **Artemis II**",
 		"Who works for NASA today?":                "answered **8** facts",
 		"Who does Reid Wiseman work for?":          "answered **Reid Wiseman** works for **NASA**",
@@ -1029,6 +1029,11 @@ func sampleTour(t *testing.T, l *cloneLab, ns string) {
 		"What does Christina Hammock Koch do?":     "answered This is what is on record about **Christina Hammock",
 		"Which facilities are at Johnson?":         "answered **Vibration Acoustic Test Facility",
 		"Where is the Kennedy Space Center found?": "answered ",
+
+		"How many missions are there?":                           "answered There are **5** missions on record:",
+		"How many astronauts are there?":                         "answered There are **11** astronauts on record",
+		"How many astronauts fly on Artemis II, at what price?":  "partial Nothing was counted",
+		"Which missions launch before 2027 but after Artemis I?": "partial **2** facts on record match before",
 	} {
 		_, v := l.call(asking+"Ask", ns, map[string]any{"question": q})
 		a := v.(map[string]any)
@@ -1038,6 +1043,44 @@ func sampleTour(t *testing.T, l *cloneLab, ns string) {
 	}
 	if _, v := l.call("NamespacesService/ListSamples", "default", nil); v.(map[string]any)["current"] != nil {
 		t.Error("the default namespace has a tour")
+	}
+	sampleFilters(t, l, ns)
+}
+
+// sampleFilters looks for launch dates by filter. The words "launch date" also name launch pads, which must not keep
+// the dates of a mission away. A filter value that does not exist is refused with those that do.
+func sampleFilters(t *testing.T, l *cloneLab, ns string) {
+	t.Helper()
+	ctx := scope.With(context.Background(), scope.Scope{Tenant: scope.DefaultTenant, Namespace: ns})
+	k, err := l.d.KnowledgeIn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ents, err := k.Store().Rows(ctx, knowledge.Entities, store.Query{Where: expr.Eq("name", "Artemis II")})
+	if err != nil || len(ents) != 1 {
+		t.Fatal(ents, err)
+	}
+	for field, value := range map[string]string{"property_id": "launchDate", "entity_id": store.Str(ents[0], "id"),
+		"class_id": "Mission"} {
+		_, v := l.call("SearchService/Search", ns, map[string]any{"query": "launch date", "kinds": []string{"facts"},
+			"limit": 50, field: value})
+		if got := fmt.Sprint(v); !strings.Contains(got, "April 1, 2026") {
+			t.Errorf("launch date with %s=%s does not find the one of Artemis II: %.300s", field, value, got)
+		}
+	}
+	for call, body := range map[string]map[string]any{
+		"KnowledgeService/ListFacts":    {"review": "nonsense"},
+		"KnowledgeService/ListEntities": {"review": "nonsense"},
+		"KnowledgeService/GetGraph":     {"review": []string{"nonsense"}},
+		"SearchService/Search":          {"query": "commander", "review": []string{"nonsense"}},
+	} {
+		code, v := l.call(call, ns, body)
+		if code != http.StatusBadRequest || !strings.Contains(fmt.Sprint(v), "UNREVIEWED, REVIEWED, ACCEPTED") {
+			t.Errorf("%s with a review that does not exist gave %d %.200v", call, code, v)
+		}
+	}
+	if code, v := l.call("KnowledgeService/ListFacts", ns, map[string]any{"state": "old"}); code != 400 {
+		t.Errorf("a state that does not exist gave %d %.200v", code, v)
 	}
 }
 
@@ -1461,6 +1504,8 @@ func TestAnswerTestsAskOptions(t *testing.T) {
 		_, err := l.d.Tests.StartRun(t.Context(), scope.Default, &pb.StartRunRequest{DatasetId: "any", Ask: o})
 		l.want(errors.Is(err, fault.ErrInvalid), "refused %v: %v", o, err)
 	}
+	_, err := l.d.Tests.StartRun(t.Context(), scope.Default, &pb.StartRunRequest{DatasetId: "any", Namespace: "nope"})
+	l.want(errors.Is(err, fault.ErrNotFound), "a namespace that nobody made: %v", err)
 }
 
 // Tests of rules over the whole service: a rule from its text

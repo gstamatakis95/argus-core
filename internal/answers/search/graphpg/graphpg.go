@@ -122,16 +122,30 @@ func (g *graph) trigram(ctx context.Context, text string, limit int) ([]search.A
 	return out, err
 }
 
+// inUseNow and inUseAt leave out the facts about an entity that waits for a fixed list or was rejected, by now and at a
+// point.
+const (
+	inUseNow = `
+    AND subject_id NOT IN (SELECT id FROM aside) AND object_id NOT IN (SELECT id FROM aside)`
+	inUseAt = `
+    AND data->>'subject_id' NOT IN (SELECT id FROM aside) AND data->>'object_id' NOT IN (SELECT id FROM aside)`
+	asideNow = `SELECT id FROM entities WHERE tenant = $1 AND namespace = $2 AND status IN ('waiting', 'rejected')`
+	asideAt  = `SELECT id FROM versions WHERE tenant = $1 AND namespace = $2 AND kind = 'entities'
+    AND (($4::timestamptz IS NULL AND tx_to IS NULL) OR (tx_from <= $4 AND (tx_to IS NULL OR tx_to > $4)))
+    AND (valid_from IS NULL OR valid_from <= $3) AND (valid_to IS NULL OR valid_to > $3)
+    AND data->>'status' IN ('waiting', 'rejected')`
+)
+
 // edgesNow are the live facts between entities that have begun by now ($4) and have not ended before today ($3), both
 // directions.
 const edgesNow = `SELECT id, subject_id AS a, object_id AS b FROM assertions
   WHERE tenant = $1 AND namespace = $2 AND status IN ('committed', 'pending') AND object_id IS NOT NULL
     AND subject_id <> object_id AND (valid_to IS NULL OR valid_to > $3)
-    AND (valid_from IS NULL OR valid_from <= $4)
+    AND (valid_from IS NULL OR valid_from <= $4)` + inUseNow + `
   UNION ALL SELECT id, object_id, subject_id FROM assertions
   WHERE tenant = $1 AND namespace = $2 AND status IN ('committed', 'pending') AND object_id IS NOT NULL
     AND subject_id <> object_id AND (valid_to IS NULL OR valid_to > $3)
-    AND (valid_from IS NULL OR valid_from <= $4)`
+    AND (valid_from IS NULL OR valid_from <= $4)` + inUseNow
 
 // edgesAt are the fact versions believed at a transaction time ($4, the open ones when null) and true at a valid
 // time ($3), live at the time, both directions.
@@ -140,17 +154,17 @@ const edgesAt = `SELECT id, data->>'subject_id' AS a, data->>'object_id' AS b FR
     AND (($4::timestamptz IS NULL AND tx_to IS NULL) OR (tx_from <= $4 AND (tx_to IS NULL OR tx_to > $4)))
     AND (valid_from IS NULL OR valid_from <= $3) AND (valid_to IS NULL OR valid_to > $3)
     AND data->>'status' IN ('committed', 'pending', 'superseded') AND data->>'object_id' IS NOT NULL
-    AND data->>'subject_id' <> data->>'object_id'
+    AND data->>'subject_id' <> data->>'object_id'` + inUseAt + `
   UNION ALL SELECT id, data->>'object_id', data->>'subject_id' FROM versions
   WHERE tenant = $1 AND namespace = $2 AND kind = 'assertions'
     AND (($4::timestamptz IS NULL AND tx_to IS NULL) OR (tx_from <= $4 AND (tx_to IS NULL OR tx_to > $4)))
     AND (valid_from IS NULL OR valid_from <= $3) AND (valid_to IS NULL OR valid_to > $3)
     AND data->>'status' IN ('committed', 'pending', 'superseded') AND data->>'object_id' IS NOT NULL
-    AND data->>'subject_id' <> data->>'object_id'`
+    AND data->>'subject_id' <> data->>'object_id'` + inUseAt
 
 // walkSQL is the recursive walk over the edges, at most $6 hops and $7 edges out of each node, never back onto
 // its own path. The outer limit stops the recursion early on a dense graph.
-const walkSQL = `WITH RECURSIVE e AS (%s),
+const walkSQL = `WITH RECURSIVE aside AS ({aside}), e AS ({edges}),
 walk(node, depth, path, nodes, anchor) AS (
   SELECT x, 0, ARRAY[]::text[], ARRAY[x], x FROM unnest($5::text[]) AS x
   UNION ALL
@@ -172,15 +186,15 @@ func (g *graph) Expand(ctx context.Context, anchors []string, p bitemporal.Point
 	if validAt == "" {
 		validAt = bitemporal.Today()[:10]
 	}
-	edges, args := edgesNow, []any{sc.Tenant, sc.Namespace, validAt, bitemporal.Today()}
+	aside, edges, args := asideNow, edgesNow, []any{sc.Tenant, sc.Namespace, validAt, bitemporal.Today()}
 	if !p.IsNow() {
 		var tx any
 		if p.TxAt != "" {
 			tx = p.TxAt
 		}
-		edges, args = edgesAt, []any{sc.Tenant, sc.Namespace, validAt, tx}
+		aside, edges, args = asideAt, edgesAt, []any{sc.Tenant, sc.Namespace, validAt, tx}
 	}
-	sql := strings.Replace(walkSQL, "%s", edges, 1)
+	sql := strings.NewReplacer("{aside}", aside, "{edges}", edges).Replace(walkSQL)
 	args = append(args, anchors, hops, fanOut)
 	err := g.db.Raw(ctx, sc, func(ctx context.Context, tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, sql, args...)

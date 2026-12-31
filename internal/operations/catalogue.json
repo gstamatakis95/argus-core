@@ -801,7 +801,7 @@
     {
      "name": "set_review_status",
      "at": "argus.review.v1.ReviewService/Tag",
-     "does": "Mark one thing as UNREVIEWED, REVIEWED, ACCEPTED or REJECTED. kind is fact, entity, class or property. A rejected fact is taken out and not added again.",
+     "does": "Mark one thing as UNREVIEWED, REVIEWED, ACCEPTED or REJECTED. kind is fact, entity, class or property. A rejected fact is taken out and not added again. An agent may only reject, and only what no person confirmed.",
      "tries": true,
      "input": {
       "required": [

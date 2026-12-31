@@ -184,6 +184,7 @@ func (g *API) entityWithFacts(ctx context.Context, eid string) (store.Row, error
 	if err != nil {
 		return nil, err
 	}
+	facts = slices.DeleteFunc(facts, w.c.Aside)
 	out, err := w.factsWithEvidence(facts)
 	if err != nil {
 		return nil, err

@@ -488,6 +488,9 @@ func (d *Domains) eraseTenant(ctx context.Context, j jobs.Job) (json.RawMessage,
 	if err := d.Namespaces.EraseAll(ctx, tenant); err != nil {
 		return nil, err
 	}
+	if err := d.Tests.EraseTenant(ctx, tenant); err != nil {
+		return nil, err
+	}
 	if err := d.eraseFiles(ctx, tenant); err != nil {
 		return nil, err
 	}
@@ -971,8 +974,13 @@ func (t testAnswerer) Answer(ctx context.Context, q answertests.Asked) (*answert
 	return replyOf(out), nil
 }
 
-// Check refuses options that no question can be asked with.
-func (testAnswerer) Check(o *pb.AskOptions) error {
+// Check refuses a namespace that nobody made or filled, and options that no question can be asked with.
+func (t testAnswerer) Check(ctx context.Context, target scope.Scope, o *pb.AskOptions) error {
+	if used, err := t.d.used(scope.With(ctx, target), target); err != nil {
+		return err
+	} else if !used {
+		return fault.NotFound("there is no namespace %q", target.Namespace)
+	}
 	if o.GetLimits().GetBudgetUsd() != 0 {
 		return fault.Invalid("a run has one budget for all its questions, budget_usd beside the options")
 	}
@@ -1252,7 +1260,7 @@ func valueChecks(o *registry.Ontology, data *aboxData, f store.Row, p *registry.
 		v = append(v, violation("datatype", id, fmt.Sprintf("%s: %s is not %s", p.Label, basic.Literal(f["value"]),
 			p.Range)))
 	}
-	if p.Range == "enum" && len(p.EnumValues) > 0 && !slices.Contains(p.EnumValues, store.Str(f, "value_norm")) {
+	if !registry.Allows(p.Range, p.EnumValues, store.Str(f, "value_norm")) {
 		v = append(v, violation("enum", id, fmt.Sprintf("%s: %s not allowed", p.Label,
 			basic.Literal(store.Str(f, "value_norm")))))
 	}
@@ -1316,13 +1324,15 @@ func identityChecks(o *registry.Ontology, data *aboxData) []registry.Violation {
 // How each domain clones its part of a namespace and erases it, and how a namespace is filled with a sample.
 
 // storePart clones the bitemporal store of a domain. passive marks a domain that writes on its own accord, whose rows
-// do not make a namespace used. after settles what must not be copied as it was.
+// do not make a namespace used. after settles what must not be copied as it was. uncloned are tables that a clone goes
+// without and that are erased all the same.
 type storePart struct {
-	name    string
-	st      *store.Store
-	passive bool
-	keep    func(ctx context.Context, from scope.Scope, asOf string) (func(kind string, r store.Row) bool, error)
-	after   func(ctx context.Context, from, to *store.Store) error
+	name     string
+	st       *store.Store
+	passive  bool
+	uncloned []*store.Table
+	keep     func(ctx context.Context, from scope.Scope, asOf string) (func(kind string, r store.Row) bool, error)
+	after    func(ctx context.Context, from, to *store.Store) error
 }
 
 // Name names the domain.
@@ -1369,7 +1379,7 @@ func (p storePart) Erase(ctx context.Context, s scope.Scope) error {
 	if err != nil {
 		return err
 	}
-	return st.Clear(ctx)
+	return st.Clear(ctx, p.uncloned...)
 }
 
 // timedPart clones a domain that keeps its rows by instants of its own.
@@ -1491,8 +1501,8 @@ func (d *Domains) openNamespaces(context.Context, Options) error {
 	knowledge := namespaces.Layer{Name: "knowledge", Parts: []namespaces.Part{
 		timedPart{name: "settings", first: d.Settings.Store.First, clone: d.Settings.Store.Clone,
 			erase: d.Settings.Store.Erase},
-		storePart{name: "registry", st: d.RegStore, keep: withoutList},
-		storePart{name: "knowledge", st: d.Knowledge.Store()},
+		storePart{name: "registry", st: d.RegStore, keep: withoutList, uncloned: registry.Derived()},
+		storePart{name: "knowledge", st: d.Knowledge.Store(), uncloned: knowledge.RuleTables()},
 		storePart{name: "extraction", st: d.Extraction.St, after: extraction.CloseClonedRuns,
 			keep: ofKnownDocs(d.knownDocs)},
 		storePart{name: "review", st: d.Review.Store()},
@@ -4807,7 +4817,8 @@ func factVersion(g *rdf.Graph, o *registry.Ontology, v store.Row) {
 	}
 }
 
-// factHistory writes every version of every fact, and returns the open version of each fact by the fact's id.
+// factHistory writes every version of every fact, but for those about what waits for a fixed list or was rejected, and
+// returns the open version of each fact by the fact's id.
 func (d *Domains) factHistory(ctx context.Context, out *rdf.Graph) (map[string]rdf.Term, error) {
 	reg, err := d.RegistryIn(ctx)
 	if err != nil {
@@ -4825,6 +4836,14 @@ func (d *Domains) factHistory(ctx context.Context, out *rdf.Graph) (map[string]r
 	if err != nil {
 		return nil, err
 	}
+	aside, err := knowledge.AsideIn(ctx, k.Store())
+	if err != nil {
+		return nil, err
+	}
+	vs = slices.DeleteFunc(vs, func(v store.Row) bool {
+		d := store.Map(v, "data")
+		return aside[store.Str(d, "subject_id")] || aside[store.Str(d, "object_id")]
+	})
 	for _, p := range []string{"validFrom", "validTo", "txFrom", "txTo"} {
 		out.Add(bt(p), rdf.I(rdf.RDF+"type"), rdf.I(rdf.OWL+"DatatypeProperty"))
 	}

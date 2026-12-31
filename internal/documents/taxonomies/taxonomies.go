@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log/slog"
 	"math"
 	"slices"
 	"strconv"
@@ -314,7 +315,8 @@ func (a asker) Ask(ctx context.Context, prompt string, in any, form map[string]a
 		Messages: []*gatewayv1.Message{{Role: "user",
 			Content: []*gatewayv1.ContentPart{{Part: &gatewayv1.ContentPart_Text{Text: string(data)}}}}}})
 	if err != nil {
-		return fmt.Errorf("%w: %s", ErrModel, err.Error())
+		slog.WarnContext(ctx, "a language model did not answer", "step", step, "error", err)
+		return fmt.Errorf("%w: %s", ErrModel, port.Why(err))
 	}
 	raw, err := answered(resp)
 	if err == nil {
@@ -322,7 +324,7 @@ func (a asker) Ask(ctx context.Context, prompt string, in any, form map[string]a
 	}
 	if err != nil {
 		telemetry.Count("argus.llm.unusable", 1, map[string]string{"step": step})
-		return fmt.Errorf("%w in a form that can be read: %s", ErrModel, err.Error())
+		return fmt.Errorf("%w in a form that can be read", ErrModel)
 	}
 	return nil
 }
@@ -381,7 +383,7 @@ func (s *Service) Look(ctx context.Context, sc scope.Scope, m *pb.AskForChangesR
 	}
 	f.Within = m.GetSubjectId()
 	if _, ok := f.Tree.Get(f.Within); f.Within != "" && !ok {
-		return nil, fault.NotFound("There is no subject %s in this taxonomy", f.Within)
+		return nil, fault.NotFound("This subject is not in the taxonomy any more")
 	}
 	found, err := w.asked(ctx, f, m)
 	if err != nil {
@@ -815,7 +817,7 @@ func (s *Service) placed(ctx context.Context, st *store.Store, m *pb.PlaceDocume
 		return nil, none, err
 	}
 	if x == nil || store.Str(x, "taxonomy_id") != m.GetTaxonomyId() {
-		return nil, none, fault.NotFound("There is no subject %s in this taxonomy", m.GetSubjectId())
+		return nil, none, fault.NotFound("This subject is not in the taxonomy any more")
 	}
 	ds, err := s.current(ctx, []string{m.GetDocumentId()})
 	if err != nil {
@@ -1119,7 +1121,7 @@ func (e *edit) find(id string) (string, store.Row, error) {
 	}
 	r := e.rows[id]
 	if r == nil {
-		return "", nil, fault.NotFound("There is no subject %s in this taxonomy", id)
+		return "", nil, fault.NotFound("This subject is not in the taxonomy any more")
 	}
 	return id, r, nil
 }
@@ -3571,7 +3573,7 @@ func (s *Service) Subject(ctx context.Context, sc scope.Scope, m *pb.GetSubjectR
 	if m.GetSubjectId() != "" {
 		i := slices.IndexFunc(t.Subjects, func(x *pb.Subject) bool { return x.Id == m.GetSubjectId() })
 		if i < 0 {
-			return nil, fault.NotFound("There is no subject %s in this taxonomy", m.GetSubjectId())
+			return nil, fault.NotFound("This subject is not in the taxonomy any more")
 		}
 		out.Subject = t.Subjects[i]
 		for _, x := range t.Subjects[i+1:] {
