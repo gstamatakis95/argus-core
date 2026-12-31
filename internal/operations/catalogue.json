@@ -46,7 +46,7 @@
      "input": {
       "properties": {
        "format": {
-        "description": "text (plain or Markdown) | transcript_json | vtt | srt | transcript_text | confluence_storage"
+        "description": "text (plain or Markdown) | transcript_json | vtt | srt | transcript_text | confluence_storage. Left out, it is read as text, or as a conversation when it is one"
        },
        "ref": {
         "description": "Stable id of the source (call id, page id). A new upload with the same ref is a new revision."
@@ -54,7 +54,6 @@
       },
       "required": [
        "content",
-       "format",
        "ref"
       ]
      }

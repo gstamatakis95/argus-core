@@ -2107,7 +2107,7 @@ var usernamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._@+-]{0,99}$`)
 var (
 	errPassword = unauthenticated("the username or the password is wrong")
 	errTries    = connect.NewError(connect.CodeResourceExhausted,
-		errors.New("too many wrong passwords for this username, wait a minute, the right one is refused until then too"))
+		errors.New("too many wrong passwords for this username, wait a minute"))
 	errBusy = connect.NewError(connect.CodeResourceExhausted,
 		errors.New("too many people are signing in right now, try again in a moment"))
 	errNoPasswords = precondition("nobody signs in with a password here")

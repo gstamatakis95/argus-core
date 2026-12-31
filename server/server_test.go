@@ -480,7 +480,7 @@ func TestAnAgentLeavesAPersonsWordAlone(t *testing.T) {
 // hold up is refused alone.
 func TestAddFacts(t *testing.T) {
 	u := newUndoing(t)
-	doc := field(u.does(changes, "add_document", "default", map[string]any{"format": "text", "ref": "note-1",
+	doc := field(u.does(changes, "add_document", "default", map[string]any{"ref": "note-1",
 		"content": "Globex has 40 seats. Umbrella is owned by Globex. Acme has 10 seats and Initech has 7."}), "id")
 	fact := func(subject, property string, object any, quote string) map[string]any {
 		return map[string]any{"subject": subject, "property": property, "object": object, "quote": quote, "doc_id": doc}

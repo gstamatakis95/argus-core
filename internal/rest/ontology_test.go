@@ -541,6 +541,12 @@ func TestWhatHoldsAroundACall(t *testing.T) {
 	code, conflict := l.decides("Ada", "REVIEWED", map[string]string{seenHeader: before})
 	said, err := url.PathUnescape(conflict.Get(conflictHeader))
 	l.want(code == http.StatusConflict && err == nil && strings.Contains(said, "Stu"), "stale: %d %q", code, said)
+	for _, v := range []string{"garbage", "2026-13-45", "now"} {
+		code, _ = l.decides("Ada", "REVIEWED", map[string]string{seenHeader: v})
+		l.want(code == http.StatusBadRequest, "%s is no time: %d", v, code)
+	}
+	code, _ = l.decides("Ada", "REVIEWED", map[string]string{seenHeader: strings.Replace(before, "+00:00", "Z", 1)})
+	l.want(code == http.StatusConflict, "the same moment written with a Z: %d", code)
 	code, _ = l.decides("Ada", "REVIEWED", map[string]string{"x-tx-at": before})
 	l.want(code == http.StatusBadRequest, "the past is changed: %d", code)
 	code, _ = l.decides("Ada", "REVIEWED", map[string]string{seenHeader: before, forceHeader: "1"})

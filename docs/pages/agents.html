@@ -158,7 +158,7 @@ http_headers = { "X-Argus-Namespace" = "default" }
   "operation": "merge_entities", "arguments": {"sources": ["ent_1"], "target": "ent_2"}, "preview": true}}
 </code></pre>
 <p>Without it the change is made, and its answer holds the call that undoes it:</p>
-<pre><code class="language-json">{"undo": {"operation": "undo_change", "arguments": {"change_id": "chg_7f3a"}}}
+<pre><code class="language-json">{"undo": {"operation": "undo_change", "arguments": {"id": "chg_7f3a"}}}
 </code></pre>
 <ul>
 <li><code>list_agent_changes</code> lists what agents changed, when and under which name. You can undo any of them, not only the last.</li>

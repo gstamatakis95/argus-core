@@ -30,7 +30,7 @@ argus version                     # print the version
 <table>
 <thead><tr><th>You want to</th><th>Call</th></tr></thead>
 <tbody>
-<tr><td>Add a file (PDF, Word, slides, Excel, CSV, Markdown, HTML, calls)</td><td><code>curl -u admin:admin --data-binary @call.txt "$ARGUS/ui/uploads?name=call.txt"</code>: it is read and extracted in the background</td></tr>
+<tr><td>Add a file (PDF, Word, slides, Excel, CSV, Markdown, HTML, calls)</td><td><code>curl -u admin:admin --data-binary @call.txt "$ARGUS/ui/uploads?name=call.txt"</code>: it is read and extracted in the background. A form with one file works too: <code>curl -u admin:admin -F file=@call.txt "$ARGUS/ui/uploads"</code></td></tr>
 <tr><td>Find schema changes, then extract facts, over every document</td><td><code>ExtractionService/StartDiscovery</code>, then <code>StartPopulation</code></td></tr>
 <tr><td>Add many entries, or listen to Kafka</td><td><code>argus load</code>, see <a href="entries.html">Loading many entries</a>, or <code>streams</code> in <code>argus.yaml</code>, see <a href="streams.html">Listening to Kafka</a></td></tr>
 <tr><td>Ask a question</td><td><code>argus.ask.v1.AskService/Ask</code> with <code>{"question": "Which plan is Acme on?"}</code></td></tr>
@@ -48,7 +48,7 @@ argus version                     # print the version
 <p>A call has one address, whichever way you make it: gRPC, gRPC-Web, or a POST with JSON. With <code>curl</code> it takes the package in front of the service, as <code>proto/</code> names it:</p>
 <pre><code class="language-bash">curl -u admin:admin localhost:8080/argus.knowledge.v1.KnowledgeService/ListFacts \
   -H 'content-type: application/json' -H 'argus-namespace: default' -d '{"q": "Acme", "limit": 5}'</code></pre>
-<p>The header <code>Argus-Namespace</code> names the namespace a request works in, and <code>X-Argus-Namespace</code> means the same. <code>X-Valid-At</code> and <code>X-Tx-At</code> ask for another point in time. Only files, signing in, <code>/health</code>, the guides and <code>/mcp</code> are plain HTTP.</p>
+<p>The header <code>Argus-Namespace</code> names the namespace a request works in, and <code>X-Argus-Namespace</code> means the same. <code>X-Valid-At</code> and <code>X-Tx-At</code> ask for another point in time. A change over what somebody else changed meanwhile is refused with 409 when you send <code>X-Argus-Seen</code> with the time at which you read it, which is <code>X-Argus-Now</code> of that answer. Without the header the change goes through. Only files, signing in, <code>/health</code>, the guides and <code>/mcp</code> are plain HTTP.</p>
 <table>
 <thead><tr><th>Service</th><th>Package</th><th>What it is about</th></tr></thead>
 <tbody>
@@ -85,8 +85,8 @@ argus version                     # print the version
 <tbody>
 <tr><td>400</td><td>A field is spelled wrong or is not known, and the error names it. Or the request cannot be done as asked, or not as things stand now: a person locked it, or you are looking at a day in the past. The <code>code</code> tells which: <code>invalid_argument</code> or <code>failed_precondition</code></td></tr>
 <tr><td>403</td><td>You have no right to it</td></tr>
-<tr><td>404</td><td>There is no such thing, or you may not know of it</td></tr>
-<tr><td>409</td><td>Somebody else was faster. Load it again, or send <code>X-Argus-Force: 1</code></td></tr>
+<tr><td>404</td><td>There is no such thing, or you may not know of it. For an address the error names the call that was meant, or the service that took the place of a route of v0.3.0</td></tr>
+<tr><td>409</td><td>Somebody else changed it after the time in <code>X-Argus-Seen</code>. Load it again, or send <code>X-Argus-Force: 1</code></td></tr>
 <tr><td>413, 429</td><td>It is larger than allowed, or takes too much work. 413 for a file, 429 for a call</td></tr>
 <tr><td>503</td><td>Something does not answer. The same request may work in a moment</td></tr>
 <tr><td>500</td><td>An error on the server. The log says what went wrong under the id of the request (<code>X-Request-Id</code>)</td></tr>
