@@ -690,6 +690,8 @@ type Tool struct {
 	Output func(with map[string]*Type) *Type
 	// Repeatable is set when calling it twice does no harm.
 	Repeatable bool
+	// Default has the arguments of a step that gives none of its own, with values from the change as in a step.
+	Default map[string]any
 }
 
 // RemoteTool is the name of a tool of a connected MCP server.
@@ -1208,7 +1210,8 @@ func (r *run) call(ctx context.Context, key string, s Step) (Result, error) {
 
 // arguments are the filled arguments of a step, each as text where the tool wants a text.
 func (r *run) arguments(s Step, tool Tool) map[string]any {
-	with := filled(s.With, r.seen)
+	with := filled(tool.Default, r.seen)
+	maps.Copy(with, filled(s.With, r.seen))
 	for k, v := range with {
 		if want := tool.Input.Fields[k]; want != nil && want.Kind == String && (v != nil || !want.Maybe) {
 			with[k] = written(v)
