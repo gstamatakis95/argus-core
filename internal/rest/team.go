@@ -2210,7 +2210,7 @@ func (g *API) samplesAnswer(ctx context.Context) (*samplesOut, error) {
 				continue
 			}
 			old := n.Edition != s.Edition
-			if n.State != namespaces.Leaving && !old {
+			if n.State != namespaces.Leaving && n.State != namespaces.Deleting && !old {
 				x.Namespace, x.State, x.Error = n.Name, n.State, n.Error
 			}
 			if n.Name == sc.Namespace && (n.State == namespaces.Ready || n.State == namespaces.Leaving) {

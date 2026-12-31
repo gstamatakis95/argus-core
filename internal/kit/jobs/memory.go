@@ -193,6 +193,23 @@ func (q *Memory) Drop(_ context.Context, tenant string, except int64) (int, erro
 	return running, nil
 }
 
+// Clear deletes the jobs of a namespace and counts those that ran.
+func (q *Memory) Clear(_ context.Context, s scope.Scope) (int, error) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	running := 0
+	for id, e := range q.jobs {
+		if e.Scope != s {
+			continue
+		}
+		if e.State == Running {
+			running++
+		}
+		delete(q.jobs, id)
+	}
+	return running, nil
+}
+
 // Requeue gives dead jobs fresh attempts.
 func (q *Memory) Requeue(_ context.Context, ids []int64, kind string) (int64, error) {
 	got := q.change(func(e *entry) bool {

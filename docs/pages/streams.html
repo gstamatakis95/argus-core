@@ -60,6 +60,7 @@ settings:
 <tr><td>Kafka or the database does not answer</td><td>Argus works on without the stream, and tries again after 1 second, then 2, up to once a minute. Nothing is refused for this reason</td></tr>
 <tr><td>Messages come faster than facts are read</td><td>With 500 documents waiting to be read, Argus takes no more until there are fewer. The backlog stays in Kafka</td></tr>
 <tr><td>The workspace was not made yet, is paused or is being deleted</td><td>Argus takes nothing until the workspace is open, and the log says why. It looks again every 10 seconds</td></tr>
+<tr><td>The namespace was <a href="workbench.html#delete-a-namespace">deleted</a></td><td>The stream does not bring it back. The messages stay in the queue until somebody makes a namespace of that name again, and the log says so</td></tr>
 <tr><td>Argus is away for longer than the topic keeps its messages</td><td>Those messages are lost. Set <code>retention.ms</code> of the topic to more than the longest break you expect</td></tr>
 </tbody>
 </table>
@@ -73,7 +74,7 @@ settings:
 <p>Kafka itself knows how far Argus is. <code>LAG</code> is the number of messages that are not stored yet:</p>
 <pre><code class="language-bash">kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group argus
 </code></pre>
-<p><a href="telemetry.html">Telemetry</a> has <code>argus.stream.entries</code>, by outcome (<code>stored</code>, <code>refused</code>, <code>empty</code>), and <code>argus.stream.delay</code>, how old a message was when it was stored. <code>argus.stream.interruptions</code> counts how often a stream failed and was opened again, and <code>argus.stream.paused</code> is 1 while it waits, for documents to be read or for a workspace that is not open.</p>
+<p><a href="telemetry.html">Telemetry</a> has <code>argus.stream.entries</code>, by outcome (<code>stored</code>, <code>refused</code>, <code>empty</code>), and <code>argus.stream.delay</code>, how old a message was when it was stored. <code>argus.stream.interruptions</code> counts how often a stream failed and was opened again, and <code>argus.stream.paused</code> is 1 while it waits, for documents to be read, or for a workspace or a namespace that is not open.</p>
 
 <h2 id="another-queue">Another queue</h2>
 <p>Kafka is one adapter behind a small interface. For SQS, NATS or your own queue, write a Go type for <a href="../../ports/stream/stream.go"><code>stream.Source</code></a> and hand it over when Argus opens:</p>

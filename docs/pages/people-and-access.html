@@ -163,4 +163,5 @@ func (p mine) Identify(ctx context.Context, h http.Header) (identity.Login, erro
 
 <h2 id="leaving">Leaving</h2>
 <p>A paused workspace keeps everything and lets nobody work in it. Somebody who signs in and is in no workspace yet can make one on the first screen, when <code>sign_in.creators</code> names them. A deleted one closes at once, and a background job erases its namespaces, files, people and queued work. Its key is free for a new workspace only after that. What was spent on models stays on the bill. The workspace <code>default</code> cannot be deleted.</p>
+<p>The same right deletes <a href="workbench.html#delete-a-namespace">one namespace</a> and leaves the rest of the workspace as it is.</p>
 <p>Whoever may manage a workspace's settings can also say how much it may ask of models in a minute, and <a href="llm-gateway.html#registering-a-provider">register providers</a> with keys of its own. Both are on the screen Models. See <a href="llm-gateway.html#limits">Limits</a>.</p>

@@ -213,6 +213,220 @@ func TestASampleThatIsBeingDeletedIsNotCloned(t *testing.T) {
 	}
 }
 
+// Tests of deleting a namespace that somebody made.
+
+// deleting is what the tests of deleting a namespace ask of a service: whose words a refusal has, and its next job.
+type deleting struct {
+	t    *testing.T
+	s    *Service
+	part *notes
+	run  func()
+}
+
+// refused checks that deleting a namespace is refused with an error of a kind that says something.
+func (d deleting) refused(name, confirm string, kind error, says string) {
+	d.t.Helper()
+	err := d.s.Delete(context.Background(), scope.DefaultTenant, name, confirm, "Ana")
+	if !errors.Is(err, kind) || !strings.Contains(err.Error(), says) {
+		d.t.Errorf("deleting %q with %q gave %v, want %q", name, confirm, err, says)
+	}
+}
+
+// erased runs the delete jobs that are due, as often as it takes to give up on none.
+func (d deleting) erased() {
+	d.t.Helper()
+	w := &jobs.Worker{Store: d.s.Jobs, Kinds: []string{DeleteKind}, Handler: d.s.Erase,
+		Backoff: func(int) time.Duration { return 0 }}
+	for n := 1; n > 0; {
+		var err error
+		if n, err = w.RunOnce(context.Background()); err != nil {
+			d.t.Fatal(err)
+		}
+	}
+}
+
+// must fails the test when something that has to work did not.
+func (d deleting) must(err error) {
+	d.t.Helper()
+	if err != nil {
+		d.t.Fatal(err)
+	}
+}
+
+// deletions is a service with the namespace claims, which somebody made and filled.
+func deletions(t *testing.T) deleting {
+	t.Helper()
+	s, part, run := sampling(t)
+	d := deleting{t, s, part, run}
+	_, err := s.Create(context.Background(), scope.DefaultTenant, "claims", "Claims", "Ana")
+	d.must(err)
+	part.held["claims"] = "ours"
+	return d
+}
+
+// claims is the namespace that the tests delete.
+var claims = scope.Scope{Tenant: scope.DefaultTenant, Namespace: "claims"}
+
+// TestWhatIsNotDeleted goes through every refusal, each of which leaves everything as it was.
+func TestWhatIsNotDeleted(t *testing.T) {
+	d, ctx := deletions(t), context.Background()
+	d.refused("", "", fault.ErrInvalid, "which namespace")
+	d.refused("default", "default", fault.ErrInvalid, "the default namespace cannot be deleted")
+	d.refused("claims", "", fault.ErrInvalid, "once more in confirm")
+	d.refused("claims", "Claims", fault.ErrInvalid, "once more in confirm")
+	d.refused("nowhere", "nowhere", fault.ErrNotFound, "there is no namespace nowhere")
+	_, err := d.s.Clone(ctx, claims, []Target{{Name: "copy"}}, "Ana")
+	d.must(err)
+	d.refused("claims", "claims", fault.ErrConflict, "claims is still being cloned into copy")
+	d.refused("copy", "copy", fault.ErrConflict, "still being filled with a clone")
+	made, err := d.s.LoadSample(ctx, scope.DefaultTenant, "moon", 1, "Moon", "Ana")
+	d.must(err)
+	d.refused(made.Name, made.Name, fault.ErrConflict, "still being filled with a sample")
+	d.run()
+	d.run()
+	d.erased()
+	for name, want := range map[string]string{"claims": "ours", "copy": "ours", "default": "source"} {
+		if n := entryOf(t, d.s, name); n.State != Ready || d.part.held[name] != want {
+			t.Errorf("%s is %+v and holds %q", name, n, d.part.held[name])
+		}
+	}
+}
+
+// TestADeletedNamespace: one is closed at once and gone once the job ran, work in it stops, nothing that comes late
+// opens it, and one that is made again by its name is a new one, which the late round leaves alone.
+func TestADeletedNamespace(t *testing.T) {
+	d, ctx := deletions(t), context.Background()
+	id, err := d.s.Jobs.Enqueue(ctx, claims, jobs.Job{Kind: "other"})
+	d.must(err)
+	by := ""
+	d.s.Closed = func(_ context.Context, _ scope.Scope, who string) error { by = who; return nil }
+	d.s.Served = func(context.Context) ([]scope.Scope, error) { return []scope.Scope{claims}, nil }
+	d.must(d.s.Delete(ctx, scope.DefaultTenant, "claims", "claims", "Ana"))
+	d.must(d.s.Delete(ctx, scope.DefaultTenant, "claims", "claims", "Ben"))
+	if n := entryOf(t, d.s, "claims"); n.State != Deleting || by != "Ana" {
+		t.Errorf("it is %+v, deleted by %q", n, by)
+	}
+	d.closed()
+	d.erased()
+	if _, err := d.s.Jobs.Get(ctx, scope.DefaultTenant, id); !errors.Is(err, jobs.ErrNotFound) {
+		t.Errorf("its work waits on: %v", err)
+	}
+	d.part.held["claims"] = "late"
+	if n := entryOf(t, d.s, "claims"); n.Name != "" {
+		t.Errorf("a late write brought it back: %+v", n)
+	}
+	if err := d.s.Standing(ctx, claims); !errors.Is(err, ErrGone) || !strings.Contains(err.Error(), "was deleted") {
+		t.Errorf("it is open again: %v", err)
+	}
+	d.refused("claims", "claims", fault.ErrNotFound, "there is no namespace claims")
+	late := d.late()
+	_, err = d.s.Erase(ctx, late)
+	d.must(err)
+	if d.part.held["claims"] != "" {
+		t.Error("the late round left what came late")
+	}
+	_, err = d.s.Create(ctx, scope.DefaultTenant, "claims", "Claims", "Ana")
+	d.must(err)
+	d.part.held["claims"] = "new"
+	_, err = d.s.Erase(ctx, late)
+	d.must(err)
+	if n := entryOf(t, d.s, "claims"); n.State != Ready || d.part.held["claims"] != "new" ||
+		d.s.Standing(ctx, claims) != nil {
+		t.Errorf("made again it is %+v and holds %q", n, d.part.held["claims"])
+	}
+}
+
+// closed checks that nobody gets into the namespace claims while it is erased, makes it again or clones it.
+func (d deleting) closed() {
+	d.t.Helper()
+	ctx := context.Background()
+	if err := d.s.Standing(ctx, claims); !errors.Is(err, ErrGone) || !strings.Contains(err.Error(), "being deleted") {
+		d.t.Errorf("it is open: %v", err)
+	}
+	if _, err := d.s.Create(ctx, scope.DefaultTenant, "claims", "", "Ana"); !errors.Is(err, fault.ErrConflict) {
+		d.t.Errorf("made again while it is erased: %v", err)
+	}
+	if _, err := d.s.Clone(ctx, claims, []Target{{Name: "copy"}}, "Ana"); !errors.Is(err, fault.ErrInvalid) {
+		d.t.Errorf("cloned while it is erased: %v", err)
+	}
+}
+
+// late is the job that looks through the deleted namespace claims once more.
+func (d deleting) late() jobs.Job {
+	d.t.Helper()
+	st, err := d.s.home(context.Background(), scope.DefaultTenant)
+	d.must(err)
+	all, err := read(context.Background(), st)
+	d.must(err)
+	j, err := d.s.Jobs.Get(context.Background(), scope.DefaultTenant, all["claims"].Job)
+	d.must(err)
+	if all["claims"].State != Deleted || time.Until(j.RunAfter) < lateRound/2 {
+		d.t.Errorf("the list keeps %+v, and the late round comes at %v", all["claims"], j.RunAfter)
+	}
+	return j
+}
+
+// TestErasingThatFails: one that is given up stays closed and says why, and can be asked for again. A clone that failed
+// and a namespace that only came to be by writing into it can be deleted too, and a name takes a clone afterwards.
+func TestErasingThatFails(t *testing.T) {
+	d, ctx := deletions(t), context.Background()
+	remove := func(name string) { d.must(d.s.Delete(ctx, scope.DefaultTenant, name, name, "Ana")); d.erased() }
+	d.s.Leaving = func(context.Context, scope.Scope) error { return jobs.Fatal(errors.New("disk on fire")) }
+	remove("claims")
+	if n := entryOf(t, d.s, "claims"); n.State != Deleting || !strings.Contains(n.Error, "disk on fire") {
+		t.Errorf("given up, it is %+v", n)
+	}
+	if err := d.s.Standing(ctx, claims); !errors.Is(err, ErrGone) {
+		t.Errorf("half erased, it is open: %v", err)
+	}
+	d.s.Leaving = nil
+	remove("claims")
+	if d.part.held["claims"] != "" || entryOf(t, d.s, "claims").Name != "" {
+		t.Error("asked for again, it was not erased")
+	}
+	d.part.fail = jobs.Fatal(errors.New("disk on fire"))
+	_, err := d.s.Clone(ctx, scope.Default, []Target{{Name: "claims"}}, "Ana")
+	d.must(err)
+	d.run()
+	if n := entryOf(t, d.s, "claims"); n.State != Failed {
+		t.Errorf("the clone is %+v", n)
+	}
+	remove("claims")
+	d.part.held["typo"] = "written"
+	d.s.Served = func(context.Context) ([]scope.Scope, error) {
+		return []scope.Scope{{Tenant: scope.DefaultTenant, Namespace: "typo"}}, nil
+	}
+	remove("typo")
+	if d.part.held["claims"]+d.part.held["typo"] != "" || entryOf(t, d.s, "typo").Name != "" {
+		t.Errorf("what is left: %v", d.part.held)
+	}
+}
+
+// TestWorkThatRunsIsStopped: a job that runs in a namespace loses it, and the erasing comes back when it had time to
+// stop.
+func TestWorkThatRunsIsStopped(t *testing.T) {
+	d, ctx := deletions(t), context.Background()
+	_, err := d.s.Jobs.Enqueue(ctx, claims, jobs.Job{Kind: "long"})
+	d.must(err)
+	got, err := d.s.Jobs.Claim(ctx, jobs.Claim{Kinds: []string{"long"}, Worker: "w", N: 1, Cap: 1, Lease: time.Minute})
+	if err != nil || len(got) != 1 {
+		t.Fatal(got, err)
+	}
+	d.must(d.s.Delete(ctx, scope.DefaultTenant, "claims", "claims", "Ana"))
+	j, err := d.s.Jobs.Get(ctx, scope.DefaultTenant, entryOf(t, d.s, "claims").Job)
+	d.must(err)
+	if _, err := d.s.Erase(ctx, j); err == nil || d.part.held["claims"] == "" {
+		t.Errorf("it was erased under a job that ran: %v", err)
+	}
+	if ok, err := d.s.Jobs.Extend(ctx, got[0].ID, "w", time.Minute); ok || err != nil {
+		t.Errorf("the job goes on: %v, %v", ok, err)
+	}
+	d.erased()
+	if d.part.held["claims"] != "" {
+		t.Error("it was not erased after that")
+	}
+}
+
 // Tests of the guidance of a namespace: saved, shown with its standard text, and taken back.
 
 // guide saves what a namespace says about a part and returns the part as it is then.

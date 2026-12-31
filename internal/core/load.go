@@ -25,6 +25,7 @@ import (
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/extraction"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/namespaces"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/stream"
@@ -99,6 +100,9 @@ func LoadEntries(ctx context.Context, d *Domains, src documents.EntrySource, o L
 	o.Workers, o.Discover = cmp.Or(o.Workers, 8), cmp.Or(o.Discover, 40)
 	if o.Log == nil {
 		o.Log = func(string, ...any) {}
+	}
+	if err := d.Namespaces.Standing(ctx, scope.Of(ctx)); err != nil {
+		return nil, err
 	}
 	g, err := d.Ingest.For(ctx, scope.Of(ctx))
 	if err != nil {
@@ -526,9 +530,6 @@ func (l *Listener) listen(ctx context.Context) (bool, error) {
 	if err := l.hold(ctx); err != nil {
 		return false, err
 	}
-	if err := l.d.Search.Touch(ctx, l.s.Scope); err != nil {
-		return false, err
-	}
 	r, err := l.s.Source.Open(ctx)
 	if err != nil {
 		return false, err
@@ -543,6 +544,9 @@ func (l *Listener) listen(ctx context.Context) (bool, error) {
 		if err != nil {
 			return took, err
 		}
+		if err := l.enter(ctx); err != nil {
+			return took, err
+		}
 		if err := l.take(ctx, some); err != nil {
 			return took, err
 		}
@@ -552,8 +556,17 @@ func (l *Listener) listen(ctx context.Context) (bool, error) {
 	}
 }
 
-// hold waits while many documents still wait to be read, and while the workspace is not open. The queue outside is made
-// to keep a backlog.
+// enter notes that the namespace is served, before a batch is written into it. The messages of a namespace that was
+// deleted while the stream waited for them stay in the queue.
+func (l *Listener) enter(ctx context.Context) error {
+	if err := l.d.Namespaces.Standing(ctx, l.s.Scope); err != nil {
+		return err
+	}
+	return l.d.Search.Touch(ctx, l.s.Scope)
+}
+
+// hold waits while many documents still wait to be read, while the workspace is not open, and while the namespace is
+// deleted. The queue outside is made to keep a backlog.
 func (l *Listener) hold(ctx context.Context) error {
 	said := ""
 	for {
@@ -581,6 +594,11 @@ func (l *Listener) waits(ctx context.Context) (string, error) {
 	why, err := l.d.Access.Closed(ctx, l.s.Scope.Tenant)
 	if err != nil || why != "" {
 		return why, err
+	}
+	if err := l.d.Namespaces.Standing(ctx, l.s.Scope); errors.Is(err, namespaces.ErrGone) {
+		return err.Error(), nil
+	} else if err != nil {
+		return "", err
 	}
 	n, err := l.d.Extraction.Waiting(scope.With(ctx, l.s.Scope))
 	if err != nil || n < mostWaiting {

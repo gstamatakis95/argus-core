@@ -1,7 +1,7 @@
 // Adding sources by hand: drop files anywhere on the window (or choose them), watch them being read.
 // Nothing here waits for a person: a file is sent, read and extracted in the background, and what comes out
 // is live as soon as it exists. The tray only reports what stage each file is at.
-import { named, html, useState, useEffect, useRef, bus, href, plural, toast, timeView, baseHeaders, when, can, sourceCall, ModelPick } from "./ui.js"
+import { named, html, useState, useEffect, useRef, bus, href, plural, toast, timeView, baseHeaders, noticeGone, when, can, sourceCall, ModelPick } from "./ui.js"
 
 const FALLBACK = ["pdf", "docx", "pptx", "xlsx", "xlsm", "csv", "tsv", "md", "markdown", "txt", "text", "html", "htm", "xhtml", "vtt", "srt", "json", "jsonl", "ndjson"]
 const KIND = { pdf: "PDF", docx: "Word", pptx: "Slides", xlsx: "Excel", xlsm: "Excel", csv: "CSV", tsv: "TSV", md: "Markdown", markdown: "Markdown", txt: "Text", text: "Text", html: "Web page", htm: "Web page", xhtml: "Web page", vtt: "Subtitles", srt: "Subtitles", json: "JSON", jsonl: "JSON", ndjson: "JSON" }
@@ -102,6 +102,7 @@ function send(it, file) {
         it.phase = "refused"
         it.error = (data && typeof data.detail === "string" && data.detail) || `The service refused this file (${x.status}).`
         if (x.status === 401) bus.emit("auth")
+        noticeGone(it.error)
         bus.emit("uploads")
       }
       done()

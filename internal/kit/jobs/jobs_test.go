@@ -433,6 +433,48 @@ func TestDrop(t *testing.T) {
 	}
 }
 
+// TestClear: every job of a namespace goes, also one that runs, whose worker stops. The other namespaces keep theirs.
+func TestClear(t *testing.T) {
+	ctx, q := context.Background(), dbtest.Jobs(t)
+	gone, kept := scope.Scope{Tenant: "acme", Namespace: "a"}, scope.Scope{Tenant: "acme", Namespace: "b"}
+	ids := map[int64]bool{}
+	for s, there := range map[scope.Scope]bool{gone: false, kept: true} {
+		for _, kind := range []string{"runs", "waits"} {
+			id, err := q.Enqueue(ctx, s, jobs.Job{Kind: kind})
+			if err != nil {
+				t.Fatal(err)
+			}
+			ids[id] = there
+		}
+	}
+	w := &jobs.Worker{Store: q, Kinds: []string{"runs"}, Lease: 300 * time.Millisecond,
+		Handler: func(ctx context.Context, j jobs.Job) (json.RawMessage, error) {
+			if j.Scope == kept {
+				return nil, nil
+			}
+			if n, err := q.Clear(ctx, gone); err != nil || n != 1 {
+				t.Errorf("%d ran, %v", n, err)
+			}
+			select {
+			case <-ctx.Done():
+			case <-time.After(10 * time.Second):
+				t.Error("the job goes on after it was deleted")
+			}
+			return nil, ctx.Err()
+		}}
+	for n := 1; n > 0; {
+		var err error
+		if n, err = w.RunOnce(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for id, there := range ids {
+		if _, err := q.Get(ctx, "acme", id); (err == nil) != there {
+			t.Errorf("job %d: %v", id, err)
+		}
+	}
+}
+
 // Tests of a worker whose store fails it: a lease that cannot be renewed, an outcome that cannot be written, and what
 // is left behind.
 

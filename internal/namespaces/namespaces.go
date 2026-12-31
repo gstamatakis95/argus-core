@@ -91,13 +91,21 @@ const (
 	Failed State = "failed"
 	// Leaving namespaces are samples that are being deleted.
 	Leaving State = "leaving"
+	// Deleting namespaces are closed, and a job erases them.
+	Deleting State = "deleting"
+	// Deleted is what the list keeps of a namespace that was erased: its name, so that nothing that comes late, such as
+	// a message of a queue, brings it back. Nobody is shown it, and whoever makes a namespace of the name takes it off.
+	Deleted State = "deleted"
 )
+
+// ErrGone is the kind of a request in a namespace that was deleted, or that is not there for another reason.
+var ErrGone = fmt.Errorf("gone: %w", fault.ErrNotFound)
 
 // filling tells whether a job is still filling the namespace.
 func (s State) filling() bool { return s == Cloning || s == Loading }
 
 // Namespace is one entry of the list. Sample is the id of the sample it was made from, and Edition says which edition
-// of it. One that was loaded before samples had editions has none.
+// of it. One that was loaded before samples had editions has none. Late marks a deleted one that is erased once more.
 type Namespace struct {
 	Name       string `json:"name"`
 	Title      string `json:"title"`
@@ -111,6 +119,7 @@ type Namespace struct {
 	Error      string `json:"error,omitempty"`
 	Job        int64  `json:"job,omitempty"`
 	Attempt    string `json:"attempt,omitempty"`
+	Late       bool   `json:"late,omitempty"`
 }
 
 // Target is one clone to make. An empty AsOf means now.
@@ -129,7 +138,8 @@ type payload struct {
 // Service is the domain. Home is any store of the registry's schema, which holds the list. Uncloned are the domains
 // whose part a clone leaves out, and that are erased with a namespace all the same. Fill puts a sample into an empty
 // scope. Served lists the scopes that something was written into, of any tenant. Done, when set, is called once a clone
-// or a sample is filled and before it is ready, Leaving before a namespace is erased and Left after it.
+// or a sample is filled and before it is ready, Leaving before a namespace is erased and Left after it. Closed is told
+// who has a namespace deleted, and Forget takes away what others keep about a deleted one.
 type Service struct {
 	Home     *store.Store
 	Jobs     jobs.Store
@@ -140,6 +150,8 @@ type Service struct {
 	Done     func(ctx context.Context, s scope.Scope) error
 	Leaving  func(ctx context.Context, s scope.Scope) error
 	Left     func(ctx context.Context, s scope.Scope) error
+	Closed   func(ctx context.Context, s scope.Scope, by string) error
+	Forget   func(ctx context.Context, s scope.Scope) error
 
 	begun sync.Map // when a namespace that was only written into got its first record, by scope
 }
@@ -197,7 +209,8 @@ func (s *Service) change(ctx context.Context, tenant, by string, fn func(ctx con
 	})
 }
 
-// Listed tells whether a scope is one of its tenant's namespaces, as the default one always is.
+// Listed tells whether a scope is one of its tenant's namespaces, as the default one always is. One that was deleted,
+// or is being deleted, is refused with ErrGone.
 func (s *Service) Listed(ctx context.Context, sc scope.Scope) (bool, error) {
 	if sc.Namespace == scope.DefaultNamespace {
 		return true, nil
@@ -207,8 +220,35 @@ func (s *Service) Listed(ctx context.Context, sc scope.Scope) (bool, error) {
 		return false, err
 	}
 	all, err := read(store.Live(ctx), st)
-	_, ok := all[sc.Namespace]
-	return ok, err
+	if err != nil {
+		return false, err
+	}
+	n, ok := all[sc.Namespace]
+	switch {
+	case n.State == Deleting && !n.Late:
+		return false, fault.Of(ErrGone, "the namespace %s is being deleted. Choose another one", sc.Namespace)
+	case n.State == Deleting || n.State == Deleted:
+		return false, fault.Of(ErrGone, "the namespace %s was deleted. Choose another one, or make it again by its "+
+			"name", sc.Namespace)
+	}
+	return ok, nil
+}
+
+// Standing refuses a scope that was deleted, or is being deleted. Whoever writes into a namespace asks, so that nothing
+// brings one back but making it by its name.
+func (s *Service) Standing(ctx context.Context, sc scope.Scope) error {
+	_, err := s.Listed(ctx, sc)
+	return err
+}
+
+// Holds refuses with ErrGone a scope that is not on its tenant's list, neither by name nor for what was written into
+// it.
+func (s *Service) Holds(ctx context.Context, sc scope.Scope) error {
+	list, err := s.List(ctx, sc.Tenant)
+	if err != nil || slices.ContainsFunc(list, func(n Namespace) bool { return n.Name == sc.Namespace }) {
+		return err
+	}
+	return fault.Of(ErrGone, "the namespace %s is not here. Choose another one, or make it by its name", sc.Namespace)
 }
 
 // written adds the namespaces of a tenant that somebody made by writing into them, such as with a header that names a
@@ -265,6 +305,9 @@ func (s *Service) List(ctx context.Context, tenant string) ([]Namespace, error) 
 	}
 	out := make([]Namespace, 0, len(all))
 	for _, n := range all {
+		if n.State == Deleted || n.Late {
+			continue
+		}
 		if n, err = s.settle(ctx, tenant, n); err != nil {
 			return nil, err
 		}
@@ -283,19 +326,23 @@ func (s *Service) List(ctx context.Context, tenant string) ([]Namespace, error) 
 	return out, nil
 }
 
-// settle says whether a namespace being filled still is: its job may have been given up.
+// settle says whether a namespace being filled still is: its job may have been given up. One whose erasing was given up
+// stays closed and says why.
 func (s *Service) settle(ctx context.Context, tenant string, n Namespace) (Namespace, error) {
-	if !n.State.filling() {
+	if !n.State.filling() && n.State != Deleting {
 		return n, nil
 	}
 	j, err := s.Jobs.Get(ctx, tenant, n.Job)
 	switch {
 	case errors.Is(err, jobs.ErrNotFound):
-		n.State, n.Error = Failed, "the work on it was lost"
+		n.Error = "the work on it was lost"
 	case err != nil:
 		return n, err
 	case j.State == jobs.Dead:
-		n.State, n.Error = Failed, strings.ReplaceAll(j.LastError, jobs.ErrFatal.Error()+": ", "")
+		n.Error = strings.ReplaceAll(j.LastError, jobs.ErrFatal.Error()+": ", "")
+	}
+	if n.Error != "" && n.State != Deleting {
+		n.State = Failed
 	}
 	return n, nil
 }
@@ -318,15 +365,26 @@ func clean(tenant, name, title string) (string, string, error) {
 	return name, title, nil
 }
 
-// Create adds an empty namespace. One that exists is left as it is.
+// Create adds an empty namespace. One that exists is left as it is, and one that is being deleted is refused.
 func (s *Service) Create(ctx context.Context, tenant, name, title, by string) (Namespace, error) {
 	name, title, err := clean(tenant, name, title)
 	if err != nil {
 		return Namespace{}, err
 	}
 	var out Namespace
-	err = s.change(ctx, tenant, by, func(_ context.Context, all map[string]Namespace) error {
-		if _, ok := all[name]; !ok {
+	err = s.change(ctx, tenant, by, func(ctx context.Context, all map[string]Namespace) error {
+		old, ok := all[name]
+		old, err := s.settle(ctx, tenant, old)
+		if err != nil {
+			return err
+		}
+		if old.State == Deleting && old.Late && old.Error != "" {
+			old.State = Deleted
+		}
+		if old.State == Deleting {
+			return fault.Conflict("%s is still being deleted: try again in a moment, or choose another name", name)
+		}
+		if !ok || old.State == Deleted {
 			all[name] = Namespace{Name: name, Title: title, CreatedAt: store.Now(), State: Ready}
 		}
 		out = all[name]
@@ -477,19 +535,13 @@ func (s *Service) reserve(ctx context.Context, from scope.Scope, targets []Targe
 		switch src := all[from.Namespace].State; {
 		case src.filling():
 			return fault.Invalid("%s is still being filled itself", from.Namespace)
-		case src == Leaving:
+		case src == Leaving || src == Deleting || src == Deleted:
 			return fault.Invalid("%s is being deleted", from.Namespace)
 		}
 		for i, t := range targets {
-			old, err := s.settle(ctx, from.Tenant, all[t.Name])
+			old, err := s.replaced(ctx, from.Tenant, all[t.Name])
 			if err != nil {
 				return err
-			}
-			if old.State.filling() {
-				return fault.Conflict("%s is being filled already", t.Name)
-			}
-			if old.Name != "" && (old.State != Failed || old.Sample != "") {
-				return fault.Conflict("there is a namespace %s already: choose a new name", t.Name)
 			}
 			out[i] = Namespace{Name: t.Name, Title: t.Title, CreatedAt: store.Now(), State: Cloning,
 				ClonedFrom: from.Namespace, AsOf: t.AsOf, ClonedBy: by}
@@ -511,6 +563,22 @@ func (s *Service) reserve(ctx context.Context, from scope.Scope, targets []Targe
 		return nil
 	})
 	return out, err
+}
+
+// replaced is what a clone takes the place of: what a failed one left, or nothing. Any other entry is refused.
+func (s *Service) replaced(ctx context.Context, tenant string, old Namespace) (Namespace, error) {
+	old, err := s.settle(ctx, tenant, old)
+	switch {
+	case err != nil:
+		return old, err
+	case old.State.filling():
+		return old, fault.Conflict("%s is being filled already", old.Name)
+	case old.Name == "" || old.State == Deleted:
+		return Namespace{}, nil
+	case old.State != Failed || old.Sample != "":
+		return old, fault.Conflict("there is a namespace %s already: choose a new name", old.Name)
+	}
+	return old, nil
 }
 
 // untouched refuses to start filling a namespace that somebody put something in after its clone was asked for. Once an
@@ -628,15 +696,17 @@ type Handler struct {
 }
 
 // The access actions of NamespacesService. Cloning needs the right to edit the namespace that is cloned, as creating
-// one does. A clone holds nothing its maker could not read there.
+// one does. A clone holds nothing its maker could not read there. Deleting one takes the right to delete the workspace,
+// which means something on the whole workspace only: a role on one namespace never gives it.
 
 // Calls are the procedures that the domain serves, each with the right it takes.
 func (h *Handler) Calls() []rpc.Mount {
-	edit, see := access.OntologyEdit, access.WorkspaceRead
+	edit, see, erase := access.OntologyEdit, access.WorkspaceRead, access.WorkspaceDelete
 	return []rpc.Mount{
 		rpc.Call(namespacesv1connect.NamespacesServiceListProcedure, see, h.List),
 		rpc.Call(namespacesv1connect.NamespacesServiceCreateProcedure, edit, h.Create),
 		rpc.Call(namespacesv1connect.NamespacesServiceCloneProcedure, edit, h.Clone),
+		rpc.Call(namespacesv1connect.NamespacesServiceDeleteProcedure, erase, h.Delete),
 	}
 }
 
@@ -681,6 +751,15 @@ func (h *Handler) Clone(ctx context.Context, m *namespacesv1.CloneRequest) (*nam
 	return h.list(ctx, sc, err)
 }
 
+// Delete closes a namespace and has it erased.
+func (h *Handler) Delete(ctx context.Context, m *namespacesv1.DeleteRequest) (*namespacesv1.ListResponse, error) {
+	sc, err := rpc.ScopeOf(ctx, m.GetScope())
+	if err == nil {
+		err = h.S.Delete(ctx, sc.Tenant, m.GetName(), m.GetConfirm(), rpc.By(ctx, m.GetAuthor()).GetId())
+	}
+	return h.list(ctx, sc, err)
+}
+
 // Samples: a namespace filled with prepared content by a job, and removed again with everything in it.
 
 // SampleKind is the kind of the jobs that load a sample.
@@ -719,7 +798,7 @@ func (s *Service) enter(ctx context.Context, tenant string, all map[string]Names
 	Namespace, error) {
 	name := p.Sample + "-" + strings.TrimPrefix(textutil.NewID("x"), "x_")[:6]
 	for _, n := range all {
-		if n.Sample != p.Sample || n.State == Leaving {
+		if n.Sample != p.Sample || n.State == Leaving || n.State == Deleting {
 			continue
 		}
 		had, err := s.settle(ctx, tenant, n)
@@ -846,7 +925,9 @@ func (s *Service) RemoveSample(ctx context.Context, sc scope.Scope, by string) e
 		case err != nil:
 			return err
 		case n.Sample == "" || sc.Namespace == scope.DefaultNamespace:
-			return fault.Invalid("%s is not a sample: only a sample can be deleted", sc.Namespace)
+			return fault.Invalid("%s is not a sample: only a sample can be deleted this way", sc.Namespace)
+		case n.State == Deleting:
+			return fault.Conflict("%s is being deleted already", sc.Namespace)
 		case n.State == Loading:
 			return fault.Conflict("%s is still being loaded", sc.Namespace)
 		}
@@ -884,6 +965,150 @@ func (s *Service) uncloned(ctx context.Context, sc scope.Scope, all map[string]N
 		}
 	}
 	return nil
+}
+
+// Deleting a namespace: it is closed at once, and a job erases it, since a large one takes a while and the work that
+// runs in it has to stop first. A request or a batch that was let in just before may still write after that. So the
+// same job comes once more a little later. Until somebody makes a namespace of the name again, nothing else gets in.
+
+// DeleteKind is the kind of the jobs that erase a namespace. They are in the default namespace of the tenant.
+const DeleteKind = "namespace.delete"
+
+const (
+	// deleteAttempts is how often erasing a namespace is tried, over about two days.
+	deleteAttempts = 48
+	// lateRound is how long after a namespace was erased it is looked through once more. No request lasts that long.
+	lateRound = 10 * time.Minute
+)
+
+// deletePayload is what a delete job carries. Its scope is the default namespace.
+type deletePayload struct {
+	Name string `json:"name"`
+}
+
+// Delete closes a namespace for everybody and has it erased with all it holds. confirm is its name once more. Asked for
+// again, it starts over when the erasing was given up.
+func (s *Service) Delete(ctx context.Context, tenant, name, confirm, by string) error {
+	ctx = store.Live(ctx)
+	switch {
+	case name == "":
+		return fault.Invalid("say which namespace to delete, in name")
+	case name == scope.DefaultNamespace:
+		return fault.Invalid("the default namespace cannot be deleted")
+	case confirm != name:
+		return fault.Invalid("write the name of the namespace once more in confirm to delete it: %s", name)
+	}
+	list, err := s.List(ctx, tenant)
+	if err != nil {
+		return err
+	}
+	i := slices.IndexFunc(list, func(n Namespace) bool { return n.Name == name })
+	if i < 0 {
+		return fault.NotFound("there is no namespace %s", name)
+	}
+	sc := scope.Scope{Tenant: tenant, Namespace: name}
+	return s.change(ctx, tenant, by, func(ctx context.Context, all map[string]Namespace) error {
+		n, ok := all[name]
+		if !ok {
+			n = list[i]
+		}
+		if done, err := s.deletable(ctx, sc, n, all); done || err != nil {
+			return err
+		}
+		if s.Closed != nil {
+			if err := s.Closed(ctx, sc, by); err != nil {
+				return err
+			}
+		}
+		n.State, n.Error, n.Attempt = Deleting, "", ""
+		n.Job, err = s.eraseAt(ctx, sc, time.Time{})
+		all[name] = n
+		return err
+	})
+}
+
+// deletable refuses to delete a namespace that is being filled or cloned, and tells whether it is under way already.
+func (s *Service) deletable(ctx context.Context, sc scope.Scope, n Namespace, all map[string]Namespace) (bool,
+	error) {
+	n, err := s.settle(ctx, sc.Tenant, n)
+	switch {
+	case err != nil:
+		return false, err
+	case n.State == Deleted || n.State == Deleting && n.Error == "":
+		return true, nil
+	case n.State == Cloning:
+		return false, fault.Conflict("%s is still being filled with a clone: wait until it is ready", sc.Namespace)
+	case n.State == Loading:
+		return false, fault.Conflict("%s is still being filled with a sample: wait until it is ready", sc.Namespace)
+	}
+	return false, s.uncloned(ctx, sc, all)
+}
+
+// eraseAt files the job that erases a namespace, for now or for later.
+func (s *Service) eraseAt(ctx context.Context, sc scope.Scope, at time.Time) (int64, error) {
+	raw, err := json.Marshal(deletePayload{Name: sc.Namespace})
+	if err != nil {
+		return 0, err
+	}
+	return s.Jobs.Enqueue(ctx, scope.Scope{Tenant: sc.Tenant, Namespace: scope.DefaultNamespace},
+		jobs.Job{Kind: DeleteKind, Payload: raw, RunAfter: at, MaxAttempts: deleteAttempts})
+}
+
+// Erase is the handler of delete jobs. It does nothing when the namespace is no longer this job's to erase, as when
+// somebody made one of the name again, and it can start over at any point.
+func (s *Service) Erase(ctx context.Context, j jobs.Job) (json.RawMessage, error) {
+	var p deletePayload
+	if err := json.Unmarshal(j.Payload, &p); err != nil {
+		return nil, jobs.Fatal(err)
+	}
+	if p.Name == "" || p.Name == scope.DefaultNamespace {
+		return nil, jobs.Fatal(errors.New("the default namespace is never erased"))
+	}
+	sc := scope.Scope{Tenant: j.Scope.Tenant, Namespace: p.Name}
+	mine, late := false, false
+	err := s.change(ctx, sc.Tenant, "", func(_ context.Context, all map[string]Namespace) error {
+		n := all[sc.Namespace]
+		if mine = n.Job == j.ID && (n.State == Deleting || n.State == Deleted); !mine {
+			return nil
+		}
+		n.Late = n.Late || n.State == Deleted
+		n.State, late = Deleting, n.Late
+		all[sc.Namespace] = n
+		return nil
+	})
+	if err != nil || !mine {
+		return nil, err
+	}
+	if err := s.emptied(ctx, sc); err != nil {
+		return nil, err
+	}
+	return nil, s.change(ctx, sc.Tenant, "", func(ctx context.Context, all map[string]Namespace) error {
+		if all[sc.Namespace].Job != j.ID {
+			return nil
+		}
+		n, err := Namespace{Name: sc.Namespace, State: Deleted, CreatedAt: store.Now()}, error(nil)
+		if !late {
+			n.Job, err = s.eraseAt(ctx, sc, time.Now().Add(lateRound))
+		}
+		all[sc.Namespace] = n
+		return err
+	})
+}
+
+// emptied stops the work in a namespace and erases it. Work that ran a moment ago gets the time to stop.
+func (s *Service) emptied(ctx context.Context, sc scope.Scope) error {
+	ctx = store.Live(ctx)
+	running, err := s.Jobs.Clear(ctx, sc)
+	if err != nil {
+		return err
+	}
+	if running > 0 {
+		return fmt.Errorf("work in %s was still running (%d) and is told to stop", sc.Namespace, running)
+	}
+	if err := s.wipe(ctx, sc); err != nil || s.Forget == nil {
+		return err
+	}
+	return s.Forget(ctx, sc)
 }
 
 // EraseAll erases every namespace of a tenant that is leaving, those included that somebody wrote into without making

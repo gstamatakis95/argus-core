@@ -137,8 +137,8 @@ const places = ({ set, run }) => [
   ["one run", `tests/${set.id}?run=${run.id}`, "Who founded nobody?", [/^It is /, "Why"], ".res-head"],
 ]
 
-async function onlyReads({ arrives, rpc, check }) {
-  const made = await material({ rpc }), george = await arrives("George"), lena = await arrives("Lena Fischer"), refused = []
+async function onlyReads({ arrives, rpc, check, service }) {
+  const made = await material({ rpc }), george = await arrives("George"), lena = await arrives("Lena Fischer"), runs = await arrives(), refused = []
   lena.page.on("response", r => r.status() === 403 && refused.push(r.url()))
   const see = async (who, [, address, text, , fold]) => {
     await who.open(address)
@@ -157,6 +157,7 @@ async function onlyReads({ arrives, rpc, check }) {
   await lena.open("automations/looked-at")
   await check("a viewer reads a rule in words", async () => /Wait 30 days/.test(await lena.page.locator(".au-steps").innerText()))
   for (const who of [george, lena]) await who.pretend("**/*.NamespacesService/ListSamples", d => ({ ...d, current: { title: "A sample", loaded_at: "2026-12-01T00:00:00Z", tour: [{ title: "First", text: "Look", part: "Look" }] } }))
+  await service()("NamespacesService/Create", { name: "spare" })
   await george.page.reload()
   await lena.page.reload()
   await check("George can delete a sample", () => george.page.getByTestId("sample-delete").isVisible())
@@ -171,12 +172,21 @@ async function onlyReads({ arrives, rpc, check }) {
   const picker = p => p.getByTestId("namespace-picker").innerText()
   await check("a viewer is not offered a new namespace or a clone", async () => !/Clone|New namespace/.test(await picker(lena.page)))
   await check("George is", async () => /New namespace[^]*Clone/.test(await picker(george.page)))
+  for (const who of [george, lena, runs]) {
+    await who.open("overview")
+    await who.page.locator("#ns-select").selectOption("spare")
+    await who.page.locator("#ns-select option[value=spare]:checked").waitFor({ state: "attached" })
+    await who.calm()
+  }
+  await check("neither he nor she is offered to delete a namespace", async () => !/Delete/.test(await picker(george.page) + await picker(lena.page)))
+  await check("whoever runs the program is", async () => /Delete/.test(await picker(runs.page)))
+  for (const who of [george, lena]) await who.page.locator("#ns-select").selectOption("default")
+  await lena.page.locator("#ns-select option[value=default]:checked").waitFor({ state: "attached" })
   await lena.open("automations/new")
   await check("a viewer who opens the address of a new rule is told why not", () => lena.page.getByText("You may read rules, not write them").count())
   await check("nothing a viewer opened was refused", !refused.length, refused.join(", "))
   await rpc("LLMGatewayService/DeleteProvider", { name: "shared-one" })
-  await george.page.context().close()
-  await lena.page.context().close()
+  for (const who of [george, lena, runs]) await who.page.context().close()
 }
 
 // ---- a phone ----

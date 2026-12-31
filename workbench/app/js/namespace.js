@@ -1,8 +1,10 @@
 // Namespace picker: one tenant can keep several knowledge graphs apart (each with its own ontology, sources, review
 // and history). The choice is a cookie, which a page reads once when it opens (ui.js) and then names in every request. A
 // tab that is open already therefore stays in its namespace when another tab chooses one. On the hosted service the tenant comes from sign-in. Here it is always the default one. A namespace
-// can be cloned from here, and a sample opened (samples.js), as it is now or as it was known at earlier moments, one clone per moment.
-import { html, useState, useEffect, useRef, toast, timeView, plural, bus, Modal, namespace, forget, can, spaceCall, historyCall, setTenant, chosenTenant } from "./ui.js"
+// can be cloned from here, and a sample opened (samples.js), as it is now or as it was known at earlier moments, one clone per moment. An
+// owner deletes one from here. Whoever stands in a namespace that is gone lands in another one, with a word about it.
+import { html, useState, useEffect, useRef, toast, timeView, plural, bus, Modal, GONE, namespace, cookieNamespace, forget, can, spaceCall, historyCall, service, setTenant, chosenTenant, chosenLast } from "./ui.js"
+import { askText } from "./parts.js"
 
 const COOKIE = "argus_ns"
 export const currentNamespace = () => namespace
@@ -16,20 +18,67 @@ const openFirst = e => {
   e.target.showPicker()
 }
 
-export function choose(name) {
-  document.cookie = `${COOKIE}=${encodeURIComponent(name)}; path=/; SameSite=Lax; max-age=31536000`
-  setTenant(chosenTenant())   // the cookie is about a namespace of this workspace, whatever another tab chose
+let leaving = false   // the page is about to load again
+const remember = name => { document.cookie = `${COOKIE}=${encodeURIComponent(name)}; path=/; SameSite=Lax; max-age=31536000` }
+const startOver = () => {
   forget()
   location.hash = "#/overview"
   location.reload()
 }
 
+export function choose(name) {
+  leaving = true
+  remember(name)
+  setTenant(chosenTenant())   // the cookie is about a namespace of this workspace, whatever another tab chose
+  startOver()
+}
+
+// The page loads again in the default namespace, and then says why. The cookie is left alone when another tab has chosen
+// a namespace since, or a workspace, so nobody else is moved. The first answer that tells of it counts.
+function leave(why) {
+  if (leaving) return
+  leaving = true
+  sessionStorage.setItem(GONE, why)
+  sessionStorage.setItem("argus.namespace", "default")
+  if (chosenTenant() === chosenLast() && cookieNamespace() === namespace) remember("default")
+  startOver()
+}
+bus.on("gone", leave)
+
+// Says once, after the page loaded again, why it is not in the namespace that somebody was in.
+export function tellGone() {
+  const why = sessionStorage.getItem(GONE)
+  if (!why || leaving) return
+  sessionStorage.removeItem(GONE)
+  toast(`${why} You are in ${namespace} now.`)
+}
+
+// What is in the namespace now, whatever moment the screens look at. Without an answer the question comes without it.
+const inside = () => service("argus.workbench.v1.WorkbenchService")("GetOverview").then(({ counts: { documents, assertions: a } }) =>
+  `${plural(documents || 0, "document")} and ${plural((a.committed || 0) + (a.pending || 0), "fact")}`, () => "")
+
+// Asks for the name, because nothing brings a namespace back. Everybody in it is moved out, so this page moves too.
+async function remove({ name, title }) {
+  const has = await inside()
+  const typed = await askText(`Delete ${title}?`, { must: name, label: `Type ${name} to go on`, yes: "Delete the namespace",
+    text: `Everything in it is erased for good${has && `: ${has}`}, with the ontology, the reviews, the answer tests and all else that people and agents made here. Nobody can bring it back. The other namespaces stay as they are.` })
+  if (!typed) return
+  try {
+    await spaceCall("Delete", { name, confirm: typed })
+    leave(`The namespace ${name} was deleted.`)
+  } catch (x) { toast(x.message, true) }
+}
+
 const pad = n => String(n).padStart(2, "0")
 const minute = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
 const moment = v => new Date(v).toLocaleString([], { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })
-export const slug = v => v.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^[-_]+/, "")
+// The name of a namespace from the title a person typed: letters lose their accents, and whatever else is no letter or
+// digit becomes a dash.
+export const slug = v => v.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9_-]+/g, "-").replace(/^[-_]+|-+$/g, "")
 const FILLING = { cloning: "copying", loading: "loading" }
-const busy = list => list.some(n => FILLING[n.state])
+const CLOSED = { ...FILLING, deleting: "being deleted" }
+const busy = list => list.some(n => CLOSED[n.state] && !n.error)
+const suffix = n => !CLOSED[n.state] ? "" : n.state === "deleting" && n.error ? " (could not be erased)" : ` (${CLOSED[n.state]})`
 
 // The name a clone gets until someone types another: the source and the day, or "copy" for now, numbered when taken.
 function suggest(source, at, taken) {
@@ -119,6 +168,9 @@ function CloneDialog({ data, setData, onClose }) {
     </form><//>`
 }
 
+// The default namespace stays for good, a sample is deleted from its bar, and one that is being filled has to be ready.
+const deletable = n => n && n.name !== "default" && !n.sample && !CLOSED[n.state] && can("workspace.delete")
+
 export function NamespacePicker() {
   const [data, setData] = useState(null)
   const [adding, setAdding] = useState(false)
@@ -141,7 +193,8 @@ export function NamespacePicker() {
   if (!data) return null
   const add = async e => {
     e.preventDefault()
-    const n = name.trim().toLowerCase().replace(/\s+/g, "-")
+    const n = slug(name)
+    if (!n) return setErr("A name needs a letter from a to z or a digit")
     try {
       await spaceCall("Create", { name: n, title: name.trim() })
       choose(n)
@@ -150,7 +203,7 @@ export function NamespacePicker() {
   }
   const here = data.namespaces.find(n => n.name === data.current)
   const shown = data.namespaces.filter(n => n.state !== "failed" || n === here)
-  if (!here) shown.push({ name: data.current, title: data.current })   // never listed, or deleted by somebody else
+  if (!here) shown.push({ name: data.current, title: data.current })   // its documents are in a store of their own
   return html`<div class="ns-picker" data-testid="namespace-picker">
     <label for="ns-select">Namespace</label>
     ${adding
@@ -165,10 +218,11 @@ export function NamespacePicker() {
         </form>`
       : html`<select id="ns-select" data-testid="namespace-select" value=${data.current} onKeyDown=${openFirst}
           onChange=${e => e.target.value === "+" ? setAdding(true) : choose(e.target.value)}>
-          ${shown.map(n => html`<option value=${n.name} disabled=${!!FILLING[n.state]}>${n.title}${FILLING[n.state] ? ` (${FILLING[n.state]})` : ""}</option>`)}
+          ${shown.map(n => html`<option value=${n.name} disabled=${!!CLOSED[n.state]}>${n.title}${suffix(n)}</option>`)}
           ${can("steward") && html`<option value="+">New namespace…</option>`}
         </select>
         ${can("steward") && html`<button class="plain ns-clone" type="button" data-testid="namespace-clone" onClick=${() => setCloning(true)} title="Copy this namespace, as it is now or as it was">Clone</button>`}
+        ${deletable(here) && html`<button class="plain ns-clone" type="button" data-testid="namespace-delete" onClick=${() => remove(here)} title="Erase this namespace with everything in it">Delete</button>`}
         <button class="plain ns-clone" type="button" data-testid="samples-open" onClick=${() => bus.emit("samples")} title="A ready made namespace to look around in">Explore a sample</button>`}
     ${here?.cloned_from && html`<span class="ns-origin" data-testid="namespace-origin">Cloned from ${here.cloned_from} as known ${moment(here.as_of)}</span>`}
   </div>

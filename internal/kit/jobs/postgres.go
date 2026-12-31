@@ -162,6 +162,14 @@ func (q *Postgres) Drop(ctx context.Context, tenant string, except int64) (int, 
 	return running, err
 }
 
+// Clear deletes the jobs of a namespace and counts those that ran.
+func (q *Postgres) Clear(ctx context.Context, s scope.Scope) (int, error) {
+	var running int
+	err := q.db.Pool.QueryRow(ctx, `WITH gone AS (DELETE FROM jobs WHERE tenant = $1 AND namespace = $2 RETURNING state)
+		SELECT count(*) FROM gone WHERE state = 'running'`, s.Tenant, s.Namespace).Scan(&running)
+	return running, err
+}
+
 // Requeue gives dead jobs fresh attempts.
 func (q *Postgres) Requeue(ctx context.Context, ids []int64, kind string) (int64, error) {
 	defer q.Ring()
