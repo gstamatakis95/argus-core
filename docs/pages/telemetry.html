@@ -26,8 +26,9 @@ otlp:
 </code></pre>
 <p>When you run Argus yourself, start only the dashboards:</p>
 <pre><code class="language-bash">make dashboards
-make demo ARGS="--set telemetry=otlp"
+make demo PG=1 ARGS="--set telemetry=otlp"    # with a scratch Postgres and OpenSearch, make db-stop ends them
 </code></pre>
+<p>Without <code>PG=1</code> the demo keeps its data in memory. Then it has no statements, no connections and no search engine to report, and most of the dashboard <strong>Database and process</strong> stays empty. What Postgres and OpenSearch say of themselves is there with the first command only.</p>
 <img src="../img/telemetry/overview.png" alt="The dashboard Overview: requests, broken requests, failed steps and jobs as numbers, then how many there were each minute, and below them the errors of the log">
 <table>
 <thead><tr><th>Dashboard</th><th>What it answers</th></tr></thead>
