@@ -7,6 +7,15 @@ import { html, useState, useEffect, useRef, toast, timeView, plural, bus, Modal,
 const COOKIE = "argus_ns"
 export const currentNamespace = () => namespace
 
+const opened = select => { try { return select.matches(":open") } catch { return false } }
+// On a closed list a key would choose the next entry at once, and choosing loads the page again. So it opens the list,
+// and Enter chooses.
+const openFirst = e => {
+  if (e.ctrlKey || e.metaKey || e.altKey || !/^(Arrow|Page|Home|End|[^ ]$)/.test(e.key) || !e.target.showPicker || opened(e.target)) return
+  e.preventDefault()
+  e.target.showPicker()
+}
+
 export function choose(name) {
   document.cookie = `${COOKIE}=${encodeURIComponent(name)}; path=/; SameSite=Lax; max-age=31536000`
   setTenant(chosenTenant())   // the cookie is about a namespace of this workspace, whatever another tab chose
@@ -154,7 +163,7 @@ export function NamespacePicker() {
           <button class="plain" type="submit">Create</button><button class="plain" type="button" onClick=${() => setAdding(false)}>Cancel</button>
           ${err && html`<span class="ns-err" role="alert">${err}</span>`}
         </form>`
-      : html`<select id="ns-select" data-testid="namespace-select" value=${data.current}
+      : html`<select id="ns-select" data-testid="namespace-select" value=${data.current} onKeyDown=${openFirst}
           onChange=${e => e.target.value === "+" ? setAdding(true) : choose(e.target.value)}>
           ${shown.map(n => html`<option value=${n.name} disabled=${!!FILLING[n.state]}>${n.title}${FILLING[n.state] ? ` (${FILLING[n.state]})` : ""}</option>`)}
           ${can("steward") && html`<option value="+">New namespace…</option>`}
