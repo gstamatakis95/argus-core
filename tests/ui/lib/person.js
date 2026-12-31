@@ -161,6 +161,7 @@ function hands(page) {
   // Presses a button. One that is folded into a choice is looked up there first, the way a person opens the list.
   const press = async (name, scope = page) => {
     const it = button(name, scope), choices = scope.locator("xpath=descendant-or-self::*[contains(concat(' ', @class, ' '), ' choice ')]")
+    if (!await it.count()) await settled()   // the list of the choice before may still be closing
     for (let i = 0; !await it.count() && i < await choices.count(); i++) {
       const one = choices.nth(i), now = one.locator(".now")
       if (!await one.locator(".options").count()) await now.click()

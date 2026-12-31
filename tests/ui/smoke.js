@@ -92,6 +92,7 @@ async function main() {
   await page.click(".bulk >> text=Merge")
   await snap("04-merge-dialog")
   await page.click(".modal .btn.primary")
+  await page.waitForSelector(".modal", { state: "detached" })
   await settle()
   ents = (await rpc("KnowledgeService/ListEntities", { q: "Juniper" })).items
   check("merge two entities", ents.length === 3 && ents.some(e => e.aliases.some(a => a.startsWith("Juniper"))), JSON.stringify(ents.map(e => [e.name, e.aliases])))
