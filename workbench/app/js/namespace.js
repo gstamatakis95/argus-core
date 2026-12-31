@@ -72,7 +72,9 @@ async function remove({ name, title }) {
 const pad = n => String(n).padStart(2, "0")
 const minute = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
 const moment = v => new Date(v).toLocaleString([], { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })
-const slug = v => v.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^[-_]+/, "")
+// The name of a namespace from the title a person typed: letters lose their accents, and whatever else is no letter or
+// digit becomes a dash.
+const slug = v => v.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9_-]+/g, "-").replace(/^[-_]+|-+$/g, "")
 const FILLING = { cloning: "copying", loading: "loading" }
 const CLOSED = { ...FILLING, deleting: "being deleted" }
 const busy = list => list.some(n => CLOSED[n.state] && !n.error)
@@ -191,7 +193,7 @@ export function NamespacePicker() {
   if (!data) return null
   const add = async e => {
     e.preventDefault()
-    const n = name.trim().toLowerCase().replace(/\s+/g, "-")
+    const n = slug(name)
     try {
       await spaceCall("Create", { name: n, title: name.trim() })
       choose(n)
