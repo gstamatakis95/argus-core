@@ -6,16 +6,23 @@
 package operations
 
 import (
+	"bufio"
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"maps"
 	"net/http"
+	"os"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
+	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/tool"
@@ -139,9 +146,88 @@ func MCPHandler(s *mcp.Server) http.Handler {
 		&mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
 }
 
+// spoken are the messages that a client on the same machine sends, one a line. A line that is no message is answered
+// with an error of JSON-RPC and left out, so that the session goes on and nothing that was asked before is lost.
+type spoken struct {
+	in   *bufio.Reader
+	from io.Closer
+	out  io.WriteCloser
+	left []byte // what is not handed on yet of the line that was read last
+}
+
+// Read hands on the lines that hold a message.
+func (l *spoken) Read(p []byte) (int, error) {
+	for len(l.left) == 0 {
+		line, err := l.in.ReadBytes('\n')
+		if line = bytes.TrimSpace(line); len(line) == 0 {
+			if err != nil {
+				return 0, err
+			}
+			continue
+		}
+		code, why := unread(line)
+		if why == nil {
+			l.left = append(line, '\n')
+			continue
+		}
+		b, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": nil,
+			"error": map[string]any{"code": code, "message": why.Error()}})
+		if err != nil {
+			return 0, err
+		}
+		if _, err := l.out.Write(append(b, '\n')); err != nil {
+			return 0, err
+		}
+	}
+	n := copy(p, l.left)
+	l.left = l.left[n:]
+	return n, nil
+}
+
+// Close closes what the lines come from.
+func (l *spoken) Close() error { return l.from.Close() }
+
+// unread says why a line is no message of JSON-RPC, with the code for it. Several messages in one line are each looked
+// at.
+func unread(line []byte) (int, error) {
+	if !json.Valid(line) {
+		return jsonrpc.CodeParseError, errors.New("this line is not JSON: send one message a line")
+	}
+	all := []json.RawMessage{line}
+	if line[0] == '[' {
+		if err := json.Unmarshal(line, &all); err != nil || len(all) == 0 {
+			return jsonrpc.CodeInvalidRequest, errors.New("this line holds no message")
+		}
+	}
+	for _, one := range all {
+		if _, err := jsonrpc.DecodeMessage(one); err != nil {
+			return jsonrpc.CodeInvalidRequest, fmt.Errorf("this is no message of JSON-RPC: %w", err)
+		}
+	}
+	return 0, nil
+}
+
+// whole lets one line be written at a time.
+type whole struct {
+	mu sync.Mutex
+	io.Writer
+}
+
+// Write writes a line.
+func (w *whole) Write(b []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.Writer.Write(b)
+}
+
+// Close leaves standard output open.
+func (*whole) Close() error { return nil }
+
 // MCPStdio serves the protocol on standard input and output until the client leaves or ctx ends.
 func MCPStdio(ctx context.Context, s *mcp.Server) error {
-	err := s.Run(ctx, &mcp.StdioTransport{})
+	out := &whole{Writer: os.Stdout}
+	err := s.Run(ctx, &mcp.IOTransport{Writer: out,
+		Reader: &spoken{in: bufio.NewReader(os.Stdin), from: os.Stdin, out: out}})
 	if errors.Is(err, context.Canceled) {
 		return nil
 	}

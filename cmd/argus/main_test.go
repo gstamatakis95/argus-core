@@ -58,6 +58,47 @@ func TestAWrongTelemetryStopsTheStart(t *testing.T) {
 	}
 }
 
+// TestLoadWithoutAnOntologyIsNoFailure: entries that repeat too little for an ontology are stored and counted as
+// unread, and the load says so in place of failing.
+func TestLoadWithoutAnOntologyIsNoFailure(t *testing.T) {
+	t.Setenv("ARGUS_DATABASE_URL", "memory://"+t.Name())
+	t.Chdir(t.TempDir())
+	entries := `{"id":"n1","text":"Globex moved everybody to Teams in March. Globex is on the Gold plan."}
+{"id":"n2","text":"Initech renewed the Gold plan for two years. Initech has 120 seats."}
+{"id":"n3","text":"Dana Reyes is the account owner for Globex. Sam Ito owns Initech."}
+`
+	var out bytes.Buffer
+	if err := loadEntries(t.Context(), []string{"-"}, strings.NewReader(entries), &out); err != nil {
+		t.Fatalf("%v: %s", err, out.String())
+	}
+	if !strings.Contains(out.String(), `"left": 3`) || !strings.Contains(out.String(), `"entries": 3`) {
+		t.Errorf("it did %s", out.String())
+	}
+}
+
+// TestLoadStopsWhileItWaits: argus load without a file waits for entries, and ends when it is told to.
+func TestLoadStopsWhileItWaits(t *testing.T) {
+	t.Setenv("ARGUS_DATABASE_URL", "memory://"+t.Name())
+	t.Chdir(t.TempDir())
+	silent, keys := io.Pipe()
+	defer func() { _ = keys.Close() }()
+	ctx, stop := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- loadEntries(ctx, nil, silent, io.Discard) }()
+	if _, err := io.WriteString(keys, `{"id": "n1", "text": "Globex is on the Gold plan."}`+"\n"); err != nil {
+		t.Fatal(err)
+	}
+	stop()
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.Canceled) {
+			t.Errorf("it ended with %v", err)
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("it still waits")
+	}
+}
+
 // TestVersionOf shows the version of `go install`, and dev where Go recorded none.
 func TestVersionOf(t *testing.T) {
 	for recorded, want := range map[string]string{"": "dev", "(devel)": "dev", "v0.3.0": "v0.3.0"} {
