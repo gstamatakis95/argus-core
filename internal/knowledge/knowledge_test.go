@@ -172,6 +172,28 @@ func TestAPairIsMergedOnce(t *testing.T) {
 	}
 }
 
+// TestAPairMergedBothWaysTellsOneOfTwo has two people merge a pair at once, each into the other name. One of them has
+// to hear that their name was not kept.
+func TestAPairMergedBothWaysTellsOneOfTwo(t *testing.T) {
+	for round := range 8 {
+		e := accounts(t, "Acme Inc", "Acme")
+		a, b := e.ids["Acme Inc"], e.ids["Acme"]
+		errs := make([]error, 2)
+		ok := atOnce(func(i int) error {
+			src, dst := a, b
+			if i == 1 {
+				src, dst = b, a
+			}
+			_, errs[i] = e.k.MergeByPerson(e.ctx, dst, []string{src}, "rev")
+			return errs[i]
+		})
+		late := cmp.Or(errs[0], errs[1])
+		if ok != 1 || !errors.Is(late, fault.ErrConflict) || !strings.Contains(late.Error(), "name that was kept") {
+			t.Fatalf("round %d: %d merges succeeded, the other says %v", round, ok, late)
+		}
+	}
+}
+
 // Tests of matching inside the save: which change each write is, that a match and its change are saved together or not
 // at all, that a published rule counts from the next save on, and what is asked again after a wait.
 

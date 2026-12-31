@@ -1844,16 +1844,33 @@ type MergeResult struct {
 
 // MergeByPerson merges entities into a survivor on a person's word: the survivor is tagged REVIEWED and the
 // merged names are kept linked to it. An entity that is part of the survivor already is skipped, and one that was
-// merged into another entity is refused before anything is merged.
+// merged into another entity is refused before anything is merged. So is a merge into an entity that somebody else has
+// just merged into one of the others.
 func (k *Knowledge) MergeByPerson(ctx context.Context, survivor string, merged []string,
 	reviewer string) (*MergeResult, error) {
-	dst, err := k.Entity(ctx, survivor)
-	if err != nil {
-		return nil, err
-	}
-	if dst == nil {
-		return nil, fault.Missing(survivor)
-	}
+	var out *MergeResult
+	err := k.st.Exclusive(ctx, lockMerges, func(ctx context.Context) error {
+		dst, err := k.Entity(ctx, survivor)
+		if err != nil {
+			return err
+		}
+		if dst == nil {
+			return fault.Missing(survivor)
+		}
+		if id := store.Str(dst, "id"); id != survivor && slices.Contains(merged, id) {
+			return fault.Conflict("it is already merged the other way: “%s” is the name that was kept. Undo that "+
+				"merge first to keep the other name", store.Str(dst, "name"))
+		}
+		out, err = k.mergeInto(ctx, dst, merged, reviewer)
+		return err
+	})
+	return out, err
+}
+
+// mergeInto does the work of MergeByPerson.
+func (k *Knowledge) mergeInto(ctx context.Context, dst store.Row, merged []string, reviewer string) (*MergeResult,
+	error) {
+	var err error
 	out := &MergeResult{}
 	srcs := make([]store.Row, len(merged))
 	for i, m := range merged {
