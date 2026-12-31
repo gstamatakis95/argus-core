@@ -55,6 +55,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/extraction"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/llmgateway"
 	port "github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway/providers"
 	"github.com/gstamatakis95/argus-knowledge-base/server"
 )
 
@@ -275,7 +276,7 @@ func readingAll(c config.Config) config.Config {
 // tries again when a provider refuses. New documents are not queued for reading, since the loader reads each itself.
 func open(ctx context.Context, o Options) (*place, error) {
 	gw := port.New(nil)
-	gw.Register(llmgateway.NewHash(0))
+	gw.Register(providers.NewHash(0))
 	m := &model{open: o.Model}
 	m.renew()
 	gw.Register(m)

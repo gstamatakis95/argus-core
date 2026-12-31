@@ -7,6 +7,9 @@ settings:
       all: {model: anthropic/claude-haiku-5.5}
 models:
   providers:
-    - {name: openrouter, kind: openai, url: https://openrouter.ai/api/v1, key_env: OPENROUTER_API_KEY}
+    - kind: openrouter
+      key_env: OPENROUTER_API_KEY
+      models:
+        - {id: anthropic/claude-haiku-5.5}
   routes:
     generate: [openrouter]

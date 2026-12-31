@@ -2057,7 +2057,7 @@
     {
      "name": "list_model_providers",
      "at": "argus.llmgateway.v1.LLMGatewayService/Providers",
-     "does": "The model providers, and which one each step uses.",
+     "does": "The model providers that are registered, with the models and the settings of each. own marks those of this workspace. Keys are never shown.",
      "reads": true
     },
     {
@@ -2067,9 +2067,21 @@
      "reads": true
     },
     {
+     "name": "save_model_provider",
+     "at": "argus.llmgateway.v1.LLMGatewayService/PutProvider",
+     "does": "Register a provider of models for this workspace, or change one of it. provider has its name, its kind (anthropic, openai, openrouter, http or plugin), its url, its limits and the models it may use, each with its own settings. There can be many of one kind, each with its own key. It replaces what was registered under the name. Leave key out to keep the one there is.",
+     "undo": "Save the earlier values again, or delete_model_provider."
+    },
+    {
+     "name": "delete_model_provider",
+     "at": "argus.llmgateway.v1.LLMGatewayService/DeleteProvider",
+     "does": "Take away a provider that this workspace registered, with its key. Its models can no longer be asked.",
+     "undo": "It cannot be undone. Register it again with its key instead."
+    },
+    {
      "name": "get_model_spend",
      "at": "argus.llmgateway.v1.LLMGatewayService/Spend",
-     "does": "What models cost, by step and model, and the cap.",
+     "does": "What models cost, by step, by model and by provider, and the cap.",
      "reads": true
     },
     {

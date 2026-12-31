@@ -25,8 +25,8 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 )
 
-// paid is a provider whose calls take a while and cost the same each. It knows its price: a dollar for a thousand
-// tokens.
+// paid is a provider whose calls take a while and cost the same each. Its price is a dollar for a thousand
+// tokens of an answer.
 type paid struct {
 	cost  float64
 	takes time.Duration
@@ -36,11 +36,8 @@ type paid struct {
 }
 
 // Info describes the provider.
-func (*paid) Info() *gatewayv1.ProviderInfo { return &gatewayv1.ProviderInfo{Name: "paid"} }
-
-// Price costs a dollar for a thousand tokens of output, and nothing for input.
-func (*paid) Price(_ gatewayv1.Capability, _ string, u *gatewayv1.Usage) {
-	u.CostUsd = float64(u.GetOutputTokens()) / 1000
+func (*paid) Info() *gatewayv1.ProviderInfo {
+	return &gatewayv1.ProviderInfo{Name: "paid", Models: []*gatewayv1.Model{{Id: "m", OutputUsd: 1000}}}
 }
 
 // Generate answers after a while, or fails.
@@ -288,19 +285,26 @@ func TestAtMostIsMoreThanACallUses(t *testing.T) {
 // Tests of the LLM port: routing per capability, fallback after transient errors, the budget cap, tool-call hooks
 // and a provider served out of process.
 
+// fake is a provider that answers when it does not fail. It keeps the last request.
 type fake struct {
-	name  string
-	fails int
-	calls int
-	cost  float64
+	name   string
+	kind   string
+	models []*gatewayv1.Model
+	fails  int
+	calls  int
+	cost   float64
+	got    *gatewayv1.GenerateRequest
 }
 
 // Info describes the fake provider.
-func (f *fake) Info() *gatewayv1.ProviderInfo { return &gatewayv1.ProviderInfo{Name: f.name} }
+func (f *fake) Info() *gatewayv1.ProviderInfo {
+	return &gatewayv1.ProviderInfo{Name: f.name, Kind: f.kind, Models: f.models}
+}
 
 // Generate fails the first f.fails times with a transient error, then answers with a tool use.
-func (f *fake) Generate(context.Context, *gatewayv1.GenerateRequest) (*gatewayv1.GenerateResponse, error) {
+func (f *fake) Generate(_ context.Context, req *gatewayv1.GenerateRequest) (*gatewayv1.GenerateResponse, error) {
 	f.calls++
+	f.got = req
 	if f.calls <= f.fails {
 		return nil, &Transient{Err: errors.New("overloaded")}
 	}
@@ -508,11 +512,8 @@ func TestNoRedirectIsFollowed(t *testing.T) {
 type lossy struct{ http HTTP }
 
 // Info describes the provider.
-func (*lossy) Info() *gatewayv1.ProviderInfo { return &gatewayv1.ProviderInfo{Name: "lossy"} }
-
-// Price counts the prompt only.
-func (*lossy) Price(_ gatewayv1.Capability, _ string, u *gatewayv1.Usage) {
-	u.CostUsd = float64(u.GetInputTokens()) / 1000
+func (*lossy) Info() *gatewayv1.ProviderInfo {
+	return &gatewayv1.ProviderInfo{Name: "lossy", Models: []*gatewayv1.Model{{Id: "m", InputUsd: 1000}}}
 }
 
 // Generate asks the upstream.
@@ -756,7 +757,7 @@ func (used) Generate(context.Context, *gatewayv1.GenerateRequest) (*gatewayv1.Ge
 
 // TestResolveLayers checks every layer and that an unset field keeps the value below it.
 func TestResolveLayers(t *testing.T) {
-	if m := Resolve(context.Background(), "judge", nil); m.GetModel() != judge || m.GetEffort() != "high" {
+	if m := Resolve(context.Background(), "judge", nil); m.GetModel() != judge || m.GetEffort() != "" {
 		t.Fatalf("judge default %v", m)
 	}
 	if m := Resolve(context.Background(), "unknown_step", nil); m.GetModel() != fast || m.GetMaxTokens() != 4000 {
@@ -894,12 +895,7 @@ func TestABrokenStreamIsRecorded(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			s, ledger, good := New(Routes{"generate": {"p"}}), &books{}, &answers{}
-			s.PriceWith(func(model string, u *gatewayv1.Usage) {
-				if model == "m" {
-					u.CostUsd = float64(u.GetInputTokens()+u.GetOutputTokens()) / 100
-				}
-			})
-			c.p.name = "p"
+			c.p.name, c.p.models = "p", []*gatewayv1.Model{{Id: "m", InputUsd: 10_000, OutputUsd: 10_000}}
 			s.Register(c.p)
 			s.Use(Telemetry{}, good, Budget{Ledger: ledger, DefaultCap: 50})
 			ctx, cancel := context.WithCancel(context.Background())
@@ -975,65 +971,190 @@ func TestAStreamMovesOnBeforeItsFirstEvent(t *testing.T) {
 	}
 }
 
-// Tests of the shared adapter helpers: model maps and aliases, prices and their override, and the event reader.
+// Tests of the registry: which registered model of which provider takes a call, with which settings and at what price.
 
-// TestModelMap reads the setting form and looks up ids, aliases and the catch-all.
-func TestModelMap(t *testing.T) {
-	m := ClaudeAliases.With(ModelMap{"fast": "small", "*": "big"})
-	if m.Lookup("fast") != "small" || m.Lookup("strong") != "claude-opus-5-5" || m.Lookup("other") != "big" {
-		t.Fatalf("%v", m)
+// vectors is a provider that makes them.
+type vectors struct{ info *gatewayv1.ProviderInfo }
+
+// Info describes it.
+func (v *vectors) Info() *gatewayv1.ProviderInfo { return v.info }
+
+// Embed gives one vector per text.
+func (v *vectors) Embed(_ context.Context, r *gatewayv1.EmbedRequest) (*gatewayv1.EmbedResponse, error) {
+	out := &gatewayv1.EmbedResponse{Provider: v.info.Name, Model: r.GetModel().GetModel()}
+	for range r.GetTexts() {
+		out.Vectors = append(out.Vectors, &gatewayv1.Vector{Values: []float32{1}})
 	}
+	return out, nil
 }
 
-// TestEmbedModel never picks a chat model: neither the one asked for, nor the one the map or its catch-all names for
-// it.
-func TestEmbedModel(t *testing.T) {
-	m := ModelMap{"claude-haiku-5-5": "chat", "*": "chat", "y": "mapped"}
-	for asked, want := range map[string]string{"": "e", "claude-haiku-5-5": "e", "fast": "e", "x": "x", "y": "mapped"} {
-		if got := EmbedModel(asked, "e", m); got != want {
-			t.Errorf("%q embeds with %q, want %q", asked, got, want)
+// company registers two accounts with one company for everybody, and one that the workspace acme brings.
+func company() (s *Gateway, first, second, own *fake) {
+	first = &fake{name: "first", kind: "anthropic", models: []*gatewayv1.Model{
+		{Id: "small", StandsFor: []string{"fast"}, Effort: "low", AnswerTokens: 2000, InputUsd: 1, OutputUsd: 2},
+		{Id: "large", Name: "careful", StandsFor: []string{"strong"}, Effort: "high", InputUsd: 10, OutputUsd: 20},
+		{Id: "large", Name: "hasty", Effort: NoEffort}}}
+	second = &fake{name: "second", kind: "anthropic", models: []*gatewayv1.Model{{Id: "small", InputUsd: 1},
+		{Id: "only-here"}}}
+	own = &fake{name: "ours", kind: "anthropic", models: []*gatewayv1.Model{{Id: "small", InputUsd: 1}}}
+	s = New(Routes{"generate": {"first", "second"}})
+	s.Register(&vectors{&gatewayv1.ProviderInfo{Name: HashProvider}})
+	s.Register(&vectors{&gatewayv1.ProviderInfo{Name: "vectors",
+		Models: []*gatewayv1.Model{{Id: "embed", Embeds: true}}}})
+	s.Register(first)
+	s.Register(second)
+	s.OwnWith(func(_ context.Context, tenant string) ([]Provider, error) {
+		if tenant != "acme" {
+			return nil, nil
 		}
-	}
-	if got := EmbedModel("", "e", ModelMap{"e": "deployed"}); got != "deployed" {
-		t.Errorf("the default is mapped to %q", got)
-	}
+		return []Provider{own}, nil
+	})
+	return s, first, second, own
 }
 
-// TestPrices matches the longest key, assumes the top price for unknown Claude ids, and takes others on top.
-func TestPrices(t *testing.T) {
-	p := Prices{"claude-opus-5": {Input: 5, Output: 25}, "claude-opus-5-5": {Input: 4, Output: 20}}
-	if p.Of("anthropic.claude-opus-5-5", false).Input != 4 || p.Of("nope", false).Input != 0 ||
-		p.Of("nope", true).Input != 5 {
-		t.Fatal("price lookup")
-	}
-	got := ClaudePrices.With(map[string][2]float64{"local-model": {1, 2}})
-	if got["local-model"].Output != 2 || got["claude-haiku-5-5"].Input != 0.10 || got["claude-opus-5-6"].Input != 4 ||
-		len(ClaudePrices) != 6 {
-		t.Fatalf("%v", got)
-	}
+// at is the context of a workspace.
+func at(tenant string) context.Context {
+	return scope.With(context.Background(), scope.Scope{Tenant: tenant, Namespace: "main"})
 }
 
-// TestACallCostsWhatItsModelCharges prices cache reads by model and long prompts at their own price.
-func TestACallCostsWhatItsModelCharges(t *testing.T) {
-	own := ClaudePrices.With(map[string][2]float64{"claude-opus-5-6": {40, 200}, "local": {1, 2}})
+// TestWhichModelTakesACall names models in every way there is, in a workspace with an own provider and in one without.
+func TestWhichModelTakesACall(t *testing.T) {
+	s, _, _, _ := company()
 	for _, c := range []struct {
-		model                string
-		in, read, write, out int32
-		want                 float64
+		tenant, step, provider, model string
+		want                          string
 	}{
-		{"claude-opus-5-6", 1e5, 1e6, 1e5, 1e5, 4 + 2 + 5 + 20},
-		{"claude-fable-5-2", 0, 1e6, 0, 0, 0.2},
-		{"claude-haiku-5-5", 1e5, 0, 0, 1e5, 0.01 + 0.05},
-		{"claude-haiku-5-5", 1e5, 1e5, 0, 1e5, 0.05 + 0.005 + 0.25},
-		{"local", 0, 1e6, 0, 1e6, 0.1 + 2},
+		{"other", "answer", "", "", "first small low 2000"},
+		{"other", "canon_types", "", "", "first large high 16000"},
+		{"other", "answer", "", "careful", "first large high 4000"},
+		{"other", "answer", "", "hasty", "first large  4000"},
+		{"other", "answer", "second", "", "second small low 4000"},
+		{"other", "answer", "", "only-here", "second only-here low 4000"},
+		{"other", "answer", "", "nowhere", "nobody registered the model"},
+		{"other", "answer", "second", "careful", "nobody registered the model"},
+		{"other", "answer", "ours", "small", "no provider"},
+		{"acme", "answer", "", "", "ours small low 4000"},
+		{"acme", "canon_types", "", "", "ours small high 16000"},
+		{"acme", "answer", "", "careful", "first large high 4000"},
+		{"acme", "answer", "first", "small", "first small low 2000"},
 	} {
-		u := &gatewayv1.Usage{InputTokens: c.in, CacheReadTokens: c.read, CacheWriteTokens: c.write,
-			OutputTokens: c.out}
-		if own.Cost(c.model, u, false); math.Abs(u.CostUsd-c.want) > 1e-9 {
-			t.Errorf("%s costs %v, not %v", c.model, u.CostUsd, c.want)
+		got := s.Settle(at(c.tenant), c.step, ResolveSpec(at(c.tenant), c.step,
+			&commonv1.ModelSpec{Provider: c.provider, Model: c.model}))
+		out, err := s.Generate(at(c.tenant), &gatewayv1.GenerateRequest{Context: &gatewayv1.CallContext{Step: c.step},
+			Model: &commonv1.ModelSpec{Provider: c.provider, Model: c.model}})
+		said := fmt.Sprint(err)
+		if err == nil {
+			said = fmt.Sprintf("%s %s %s %d", out.Provider, got.Model, got.Effort, got.MaxTokens)
+			if got.Provider != out.Provider {
+				t.Errorf("%+v: shown is %s, asked was %s", c, got.Provider, out.Provider)
+			}
+		}
+		if !strings.Contains(said, c.want) {
+			t.Errorf("%+v: got %s", c, said)
 		}
 	}
 }
+
+// TestSettingsOfAModel sends what is registered for a model, which a request can change, up to its longest answer.
+func TestSettingsOfAModel(t *testing.T) {
+	s, first, _, _ := company()
+	first.models[0].Temperature, first.models[0].Options = new(0.5), map[string]string{"speed": "fast"}
+	for _, c := range []struct {
+		req    *gatewayv1.GenerateRequest
+		effort string
+		tokens int32
+	}{
+		{&gatewayv1.GenerateRequest{}, "low", 2000},
+		{&gatewayv1.GenerateRequest{MaxTokens: 100}, "low", 100},
+		{&gatewayv1.GenerateRequest{Model: &commonv1.ModelSpec{Effort: "max", MaxTokens: 90_000}}, "max", 2000},
+	} {
+		if _, err := s.Generate(at("other"), c.req); err != nil {
+			t.Fatal(err)
+		}
+		m := first.got.GetModel()
+		if m.GetModel() != "small" || m.GetEffort() != c.effort || first.got.GetMaxTokens() != c.tokens ||
+			m.GetTemperature() != 0.5 || m.GetOptions()["speed"] != "fast" {
+			t.Errorf("asked %v with %d tokens, want %s and %d", m, first.got.GetMaxTokens(), c.effort, c.tokens)
+		}
+	}
+}
+
+// TestTheNextAccountTakesOver goes to the second account when the first is busy, with the settings that hold there.
+func TestTheNextAccountTakesOver(t *testing.T) {
+	s, first, second, _ := company()
+	ledger := &books{}
+	s.Use(Backoff{Base: time.Nanosecond, Max: 1}, Budget{Ledger: ledger, DefaultCap: 5})
+	first.fails, second.models[0].Effort = 9, "high"
+	out, err := s.Generate(at("other"), &gatewayv1.GenerateRequest{})
+	if err != nil || out.GetProvider() != "second" {
+		t.Fatalf("%v %v", out, err)
+	}
+	if m := second.got; m.GetModel().GetEffort() != "high" || m.GetMaxTokens() != 4000 {
+		t.Errorf("the second got the settings of the first: %v", m)
+	}
+	if c := ledger.calls[len(ledger.calls)-1]; c.Provider != "second" || c.Owner != "" {
+		t.Errorf("booked for %s of %q", c.Provider, c.Owner)
+	}
+}
+
+// TestPricesAreRegistered counts what the model that answered costs, unless the provider says so itself.
+func TestPricesAreRegistered(t *testing.T) {
+	w := way{entry: &entry{info: &gatewayv1.ProviderInfo{Models: []*gatewayv1.Model{
+		{Id: "claude-opus-5", InputUsd: 5}, {Id: "claude-opus-5-6", InputUsd: 4, OutputUsd: 20, CachedUsd: 0.2},
+		{Id: "claude-haiku-5-5", InputUsd: 0.1, OutputUsd: 0.5, CachedUsd: 0.01, LongPromptTimes: 5}}}}}
+	w.model = w.info.Models[0]
+	for _, c := range []struct {
+		model string
+		u     *gatewayv1.Usage
+		want  float64
+	}{
+		{"claude-opus-5-6-20261101", &gatewayv1.Usage{InputTokens: 1e5, CacheReadTokens: 1e6, CacheWriteTokens: 1e5,
+			OutputTokens: 1e5}, 0.4 + 0.2 + 0.5 + 2},
+		{"claude-haiku-5-5", &gatewayv1.Usage{InputTokens: 1e5, OutputTokens: 1e5}, 0.01 + 0.05},
+		{"claude-haiku-5-5", &gatewayv1.Usage{InputTokens: 1e5, CacheReadTokens: 1e5, OutputTokens: 1e5},
+			0.05 + 0.005 + 0.25},
+		{"something else", &gatewayv1.Usage{InputTokens: 1e6}, 5},
+		{"claude-opus-5-6", &gatewayv1.Usage{InputTokens: 1e6, CostUsd: 7}, 7},
+	} {
+		if w.price(c.model, c.u); math.Abs(c.u.CostUsd-c.want) > 1e-9 {
+			t.Errorf("%s costs %v, want %v", c.model, c.u.CostUsd, c.want)
+		}
+	}
+}
+
+// TestChoicesAreWhatIsRegistered offers each registered model once, also when two accounts have the same one, and
+// nothing of another workspace.
+func TestChoicesAreWhatIsRegistered(t *testing.T) {
+	s, _, _, _ := company()
+	list := func(tenant, step string) string {
+		var out []string
+		for _, c := range s.Choices(at(tenant), step) {
+			out = append(out, c.Provider+":"+c.Model)
+		}
+		return strings.Join(out, " ")
+	}
+	rest := " first:careful first:hasty second:small second:only-here"
+	for tenant, want := range map[string]string{"other": "first:small" + rest,
+		"acme": "ours:small first:small" + rest} {
+		if got := list(tenant, "answer"); got != want {
+			t.Errorf("%s: got %s, want %s", tenant, got, want)
+		}
+	}
+	if got := list("acme", EmbedStep); got != "vectors:embed" {
+		t.Errorf("vectors: %s", got)
+	}
+	for _, c := range []struct {
+		tenant, provider, model string
+		want                    bool
+	}{{"other", "second", "small", true}, {"other", "second", "careful", false}, {"other", "", "hasty", true},
+		{"other", "ours", "small", false}, {"acme", "ours", "small", true}, {"acme", "", "embed", false}} {
+		if s.Offers(at(c.tenant), "answer", &commonv1.ModelSpec{Provider: c.provider, Model: c.model}) != c.want {
+			t.Errorf("%+v", c)
+		}
+	}
+}
+
+// Tests of the shared adapter helpers: the event reader and the words of a failure.
 
 // TestReadSSE reads named events, multi-line data and a last event without a blank line.
 func TestReadSSE(t *testing.T) {

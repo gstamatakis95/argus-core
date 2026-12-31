@@ -3724,7 +3724,7 @@ func (h *Handler) Suggest(ctx context.Context, m *askv1.SuggestRequest) (*askv1.
 	if why := kset.WhyOff(ctx, "answer"); why != "" {
 		res.Writer = &askv1.Writer{Why: why + " Answers are written by rules from the facts, at no cost."}
 	} else {
-		res.Writer = &askv1.Writer{Available: true, Model: llmgateway.Resolve(ctx, "answer", nil).GetModel()}
+		res.Writer = &askv1.Writer{Available: true, Model: llmgateway.Settled(ctx, "answer", nil).GetModel()}
 	}
 	return res, nil
 }

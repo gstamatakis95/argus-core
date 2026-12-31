@@ -44,6 +44,15 @@ linters:
               desc: features of one vendor belong in the host, such as argus-platform
             - pkg: github.com/aws
               desc: features of one vendor belong in the host, such as argus-platform
+        llm-boundary:
+          list-mode: lax
+          files:
+            - "**/internal/llmgateway/*.go"
+            - "**/ports/llmgateway/*.go"
+            - "!$test"
+          deny:
+            - pkg: github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway/providers
+              desc: the gateway knows providers by their interface, whoever builds it hands them over
         ingest-layer:
           list-mode: lax
           files:

@@ -58,6 +58,12 @@ const (
 	// LLMGatewayServiceProvidersProcedure is the fully-qualified name of the LLMGatewayService's
 	// Providers RPC.
 	LLMGatewayServiceProvidersProcedure = "/argus.llmgateway.v1.LLMGatewayService/Providers"
+	// LLMGatewayServicePutProviderProcedure is the fully-qualified name of the LLMGatewayService's
+	// PutProvider RPC.
+	LLMGatewayServicePutProviderProcedure = "/argus.llmgateway.v1.LLMGatewayService/PutProvider"
+	// LLMGatewayServiceDeleteProviderProcedure is the fully-qualified name of the LLMGatewayService's
+	// DeleteProvider RPC.
+	LLMGatewayServiceDeleteProviderProcedure = "/argus.llmgateway.v1.LLMGatewayService/DeleteProvider"
 	// LLMGatewayServiceModelsProcedure is the fully-qualified name of the LLMGatewayService's Models
 	// RPC.
 	LLMGatewayServiceModelsProcedure = "/argus.llmgateway.v1.LLMGatewayService/Models"
@@ -89,7 +95,12 @@ type LLMGatewayServiceClient interface {
 	Stream(context.Context, *connect.Request[v1.GenerateRequest]) (*connect.ServerStreamForClient[v1.StreamEvent], error)
 	Embed(context.Context, *connect.Request[v1.EmbedRequest]) (*connect.Response[v1.EmbedResponse], error)
 	Decide(context.Context, *connect.Request[v1.DecideRequest]) (*connect.Response[v1.DecideResponse], error)
+	// Providers lists the registered providers with their models: those of the operator and those of the workspace.
 	Providers(context.Context, *connect.Request[v1.ProvidersRequest]) (*connect.Response[v1.ProvidersResponse], error)
+	// PutProvider registers a provider for the workspace, or changes one that it has registered.
+	PutProvider(context.Context, *connect.Request[v1.PutProviderRequest]) (*connect.Response[v1.ProvidersResponse], error)
+	// DeleteProvider takes a provider of the workspace away, with its key.
+	DeleteProvider(context.Context, *connect.Request[v1.DeleteProviderRequest]) (*connect.Response[v1.ProvidersResponse], error)
 	// Models lists the models that a person may choose from for some steps, the standard one first.
 	Models(context.Context, *connect.Request[v1.ModelsRequest]) (*connect.Response[v1.ModelsResponse], error)
 	Spend(context.Context, *connect.Request[v1.SpendRequest]) (*connect.Response[v1.SpendResponse], error)
@@ -140,6 +151,18 @@ func NewLLMGatewayServiceClient(httpClient connect.HTTPClient, baseURL string, o
 			connect.WithSchema(lLMGatewayServiceMethods.ByName("Providers")),
 			connect.WithClientOptions(opts...),
 		),
+		putProvider: connect.NewClient[v1.PutProviderRequest, v1.ProvidersResponse](
+			httpClient,
+			baseURL+LLMGatewayServicePutProviderProcedure,
+			connect.WithSchema(lLMGatewayServiceMethods.ByName("PutProvider")),
+			connect.WithClientOptions(opts...),
+		),
+		deleteProvider: connect.NewClient[v1.DeleteProviderRequest, v1.ProvidersResponse](
+			httpClient,
+			baseURL+LLMGatewayServiceDeleteProviderProcedure,
+			connect.WithSchema(lLMGatewayServiceMethods.ByName("DeleteProvider")),
+			connect.WithClientOptions(opts...),
+		),
 		models: connect.NewClient[v1.ModelsRequest, v1.ModelsResponse](
 			httpClient,
 			baseURL+LLMGatewayServiceModelsProcedure,
@@ -169,15 +192,17 @@ func NewLLMGatewayServiceClient(httpClient connect.HTTPClient, baseURL string, o
 
 // lLMGatewayServiceClient implements LLMGatewayServiceClient.
 type lLMGatewayServiceClient struct {
-	generate  *connect.Client[v1.GenerateRequest, v1.GenerateResponse]
-	stream    *connect.Client[v1.GenerateRequest, v1.StreamEvent]
-	embed     *connect.Client[v1.EmbedRequest, v1.EmbedResponse]
-	decide    *connect.Client[v1.DecideRequest, v1.DecideResponse]
-	providers *connect.Client[v1.ProvidersRequest, v1.ProvidersResponse]
-	models    *connect.Client[v1.ModelsRequest, v1.ModelsResponse]
-	spend     *connect.Client[v1.SpendRequest, v1.SpendResponse]
-	limits    *connect.Client[v1.LimitsRequest, v1.LimitsResponse]
-	setLimits *connect.Client[v1.SetLimitsRequest, v1.LimitsResponse]
+	generate       *connect.Client[v1.GenerateRequest, v1.GenerateResponse]
+	stream         *connect.Client[v1.GenerateRequest, v1.StreamEvent]
+	embed          *connect.Client[v1.EmbedRequest, v1.EmbedResponse]
+	decide         *connect.Client[v1.DecideRequest, v1.DecideResponse]
+	providers      *connect.Client[v1.ProvidersRequest, v1.ProvidersResponse]
+	putProvider    *connect.Client[v1.PutProviderRequest, v1.ProvidersResponse]
+	deleteProvider *connect.Client[v1.DeleteProviderRequest, v1.ProvidersResponse]
+	models         *connect.Client[v1.ModelsRequest, v1.ModelsResponse]
+	spend          *connect.Client[v1.SpendRequest, v1.SpendResponse]
+	limits         *connect.Client[v1.LimitsRequest, v1.LimitsResponse]
+	setLimits      *connect.Client[v1.SetLimitsRequest, v1.LimitsResponse]
 }
 
 // Generate calls argus.llmgateway.v1.LLMGatewayService.Generate.
@@ -203,6 +228,16 @@ func (c *lLMGatewayServiceClient) Decide(ctx context.Context, req *connect.Reque
 // Providers calls argus.llmgateway.v1.LLMGatewayService.Providers.
 func (c *lLMGatewayServiceClient) Providers(ctx context.Context, req *connect.Request[v1.ProvidersRequest]) (*connect.Response[v1.ProvidersResponse], error) {
 	return c.providers.CallUnary(ctx, req)
+}
+
+// PutProvider calls argus.llmgateway.v1.LLMGatewayService.PutProvider.
+func (c *lLMGatewayServiceClient) PutProvider(ctx context.Context, req *connect.Request[v1.PutProviderRequest]) (*connect.Response[v1.ProvidersResponse], error) {
+	return c.putProvider.CallUnary(ctx, req)
+}
+
+// DeleteProvider calls argus.llmgateway.v1.LLMGatewayService.DeleteProvider.
+func (c *lLMGatewayServiceClient) DeleteProvider(ctx context.Context, req *connect.Request[v1.DeleteProviderRequest]) (*connect.Response[v1.ProvidersResponse], error) {
+	return c.deleteProvider.CallUnary(ctx, req)
 }
 
 // Models calls argus.llmgateway.v1.LLMGatewayService.Models.
@@ -232,7 +267,12 @@ type LLMGatewayServiceHandler interface {
 	Stream(context.Context, *connect.Request[v1.GenerateRequest], *connect.ServerStream[v1.StreamEvent]) error
 	Embed(context.Context, *connect.Request[v1.EmbedRequest]) (*connect.Response[v1.EmbedResponse], error)
 	Decide(context.Context, *connect.Request[v1.DecideRequest]) (*connect.Response[v1.DecideResponse], error)
+	// Providers lists the registered providers with their models: those of the operator and those of the workspace.
 	Providers(context.Context, *connect.Request[v1.ProvidersRequest]) (*connect.Response[v1.ProvidersResponse], error)
+	// PutProvider registers a provider for the workspace, or changes one that it has registered.
+	PutProvider(context.Context, *connect.Request[v1.PutProviderRequest]) (*connect.Response[v1.ProvidersResponse], error)
+	// DeleteProvider takes a provider of the workspace away, with its key.
+	DeleteProvider(context.Context, *connect.Request[v1.DeleteProviderRequest]) (*connect.Response[v1.ProvidersResponse], error)
 	// Models lists the models that a person may choose from for some steps, the standard one first.
 	Models(context.Context, *connect.Request[v1.ModelsRequest]) (*connect.Response[v1.ModelsResponse], error)
 	Spend(context.Context, *connect.Request[v1.SpendRequest]) (*connect.Response[v1.SpendResponse], error)
@@ -279,6 +319,18 @@ func NewLLMGatewayServiceHandler(svc LLMGatewayServiceHandler, opts ...connect.H
 		connect.WithSchema(lLMGatewayServiceMethods.ByName("Providers")),
 		connect.WithHandlerOptions(opts...),
 	)
+	lLMGatewayServicePutProviderHandler := connect.NewUnaryHandler(
+		LLMGatewayServicePutProviderProcedure,
+		svc.PutProvider,
+		connect.WithSchema(lLMGatewayServiceMethods.ByName("PutProvider")),
+		connect.WithHandlerOptions(opts...),
+	)
+	lLMGatewayServiceDeleteProviderHandler := connect.NewUnaryHandler(
+		LLMGatewayServiceDeleteProviderProcedure,
+		svc.DeleteProvider,
+		connect.WithSchema(lLMGatewayServiceMethods.ByName("DeleteProvider")),
+		connect.WithHandlerOptions(opts...),
+	)
 	lLMGatewayServiceModelsHandler := connect.NewUnaryHandler(
 		LLMGatewayServiceModelsProcedure,
 		svc.Models,
@@ -315,6 +367,10 @@ func NewLLMGatewayServiceHandler(svc LLMGatewayServiceHandler, opts ...connect.H
 			lLMGatewayServiceDecideHandler.ServeHTTP(w, r)
 		case LLMGatewayServiceProvidersProcedure:
 			lLMGatewayServiceProvidersHandler.ServeHTTP(w, r)
+		case LLMGatewayServicePutProviderProcedure:
+			lLMGatewayServicePutProviderHandler.ServeHTTP(w, r)
+		case LLMGatewayServiceDeleteProviderProcedure:
+			lLMGatewayServiceDeleteProviderHandler.ServeHTTP(w, r)
 		case LLMGatewayServiceModelsProcedure:
 			lLMGatewayServiceModelsHandler.ServeHTTP(w, r)
 		case LLMGatewayServiceSpendProcedure:
@@ -350,6 +406,14 @@ func (UnimplementedLLMGatewayServiceHandler) Decide(context.Context, *connect.Re
 
 func (UnimplementedLLMGatewayServiceHandler) Providers(context.Context, *connect.Request[v1.ProvidersRequest]) (*connect.Response[v1.ProvidersResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.llmgateway.v1.LLMGatewayService.Providers is not implemented"))
+}
+
+func (UnimplementedLLMGatewayServiceHandler) PutProvider(context.Context, *connect.Request[v1.PutProviderRequest]) (*connect.Response[v1.ProvidersResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.llmgateway.v1.LLMGatewayService.PutProvider is not implemented"))
+}
+
+func (UnimplementedLLMGatewayServiceHandler) DeleteProvider(context.Context, *connect.Request[v1.DeleteProviderRequest]) (*connect.Response[v1.ProvidersResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.llmgateway.v1.LLMGatewayService.DeleteProvider is not implemented"))
 }
 
 func (UnimplementedLLMGatewayServiceHandler) Models(context.Context, *connect.Request[v1.ModelsRequest]) (*connect.Response[v1.ModelsResponse], error) {

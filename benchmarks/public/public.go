@@ -44,9 +44,9 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/extraction"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/llmgateway"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/ontology/registry"
 	gateway "github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway/providers"
 )
 
 // M is a JSON object.
@@ -1334,7 +1334,7 @@ func (t *LoCoMoTalk) index(ctx context.Context, env *pipeline.Env) (*locomoIndex
 		}
 	}
 	gw := gateway.New(nil)
-	gw.Register(llmgateway.NewHash(0))
+	gw.Register(providers.NewHash(0))
 	x.find, err = search.New(search.Options{Knowledge: w.K, Docs: w.Library, Embed: gw}).For(w.Ctx)
 	return x, err
 }

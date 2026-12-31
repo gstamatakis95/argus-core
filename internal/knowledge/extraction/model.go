@@ -402,8 +402,8 @@ func (b *Model) forget() {
 // Name names the backend by its extraction and judgement models.
 func (b *Model) Name() string {
 	ctx := context.Background()
-	return "model:" + llmgateway.Resolve(ctx, "extract", b.cfg.Models).GetModel() + "+" +
-		llmgateway.Resolve(ctx, "same_concept", b.cfg.Models).GetModel()
+	return "model:" + llmgateway.Settled(ctx, "extract", b.cfg.Models).GetModel() + "+" +
+		llmgateway.Settled(ctx, "same_concept", b.cfg.Models).GetModel()
 }
 
 // Usage is what the backend's requests used so far.
@@ -499,7 +499,7 @@ func (b *Model) key(step string, spec *commonv1.ModelSpec, system, user string, 
 func (b *Model) call(ctx context.Context, step, system, user string, sample int, schema map[string]any) (
 	map[string]any, error) {
 	spec := llmgateway.Resolve(ctx, step, b.cfg.Models)
-	k := b.key(step, spec, system, user, sample)
+	k := b.key(step, llmgateway.Settled(ctx, step, b.cfg.Models), system, user, sample)
 	v, mine, err := b.await(ctx, k, step)
 	if err != nil || mine == nil {
 		return v, err
@@ -804,7 +804,7 @@ func (b *Model) Verify(ctx context.Context, f *RawFact, span string) (bool, floa
 
 // JudgeModel is the model that grades extractions.
 func (b *Model) JudgeModel() string {
-	return llmgateway.Resolve(context.Background(), "judge", b.cfg.Models).GetModel()
+	return llmgateway.Settled(context.Background(), "judge", b.cfg.Models).GetModel()
 }
 
 // JudgeEntailment asks a stronger model than the extractor whether cited evidence entails a fact, and why. The

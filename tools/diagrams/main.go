@@ -138,6 +138,7 @@ var book = draw.Book{
 	"budget":               {Wide: budget, Phone: budgetPhone},
 	"prompts":              {Wide: prompts, Phone: promptsPhone},
 	"guidance-layers":      {Wide: guidanceLayers, Phone: guidanceLayersPhone},
+	"providers":            {Wide: providersOf, Phone: providersOfPhone},
 	"rate-limits":          {Wide: rateLimits, Phone: rateLimitsPhone},
 	"same-tests":           {Wide: sameTests, Phone: sameTestsPhone},
 	"reranker":             {Wide: reranker, Phone: rerankerPhone},
@@ -794,14 +795,14 @@ func gatewayPath() *canvas {
 	c.Box(30, 118, 170, 90, draw.Agent, "A step", "extract, verify, judge, answer")
 	area := c.Area(240, 30, 450, 250, "LLM Gateway")
 	before := c.Box(260, 72, 200, 80, draw.Plain, "Before", "Is the step on? Is there budget left?")
-	route := c.Box(480, 72, 190, 80, draw.Plain, "Route", "Which model, from which provider?")
+	route := c.Box(480, 72, 190, 80, draw.Plain, "Route", "Which registered model takes the step?")
 	after := c.Box(260, 180, 200, 80, draw.Plain, "After", "Note the cost, send telemetry")
 	retry := c.Box(480, 180, 190, 80, draw.Plain, "On an error", "Try again, then the next provider")
 	c.Arrow("", pt{X: 200, Y: 140}, pt{X: 225, Y: 140}, pt{X: 225, Y: 112}, before.Left(0))
 	c.Arrow("", after.Left(0), pt{X: 225, Y: 220}, pt{X: 225, Y: 186}, pt{X: 200, Y: 186})
 	c.Across("", before.Right(0), route.X)
 	c.Down("", retry.Top(0), route.Y+route.H)
-	for i, p := range []string{"Anthropic", "OpenAI and alikes", "A plug-in", "Your own, in Go"} {
+	for i, p := range []string{"Anthropic, key 1", "Anthropic, key 2", "OpenRouter", "Your own"} {
 		c.Box(750, 30+float64(i)*66, 180, 52, draw.Plain, p)
 	}
 	c.Across("", pt{X: area.X + area.W, Y: 112}, 750)
@@ -813,11 +814,56 @@ func gatewayPath() *canvas {
 	return c
 }
 
+// registered are three providers as people register them: two of one kind, and one of their own.
+var registered = [][5]string{
+	{"team", "Anthropic, key 1", "1,000 requests a minute", "claude-haiku-5-5", "claude-opus-5-6"},
+	{"long-runs", "Anthropic, key 2", "50 requests a minute", "claude-opus-5-6, effort high", ""},
+	{"our-server", "speaks as OpenAI does", "no limit", "my-model", ""},
+}
+
+// providersNote says what is counted for each of them.
+const providersNote = "Limits, a pause after a refusal and what was spent are counted for each one."
+
+// providersOf shows the providers that stand behind the one gateway, each with its key, limits and models.
+func providersOf() *canvas {
+	c := draw.New(960, 420, "One gateway, and the providers that people register")
+	gate := c.Box(330, 24, 300, 66, draw.Plain, "LLM Gateway", "takes every call to a model")
+	for i, p := range registered {
+		x := 30 + float64(i)*310
+		c.Area(x, 150, 280, 210, p[0])
+		c.Box(x+20, 190, 240, 66, draw.Source, p[1], p[2])
+		if p[4] == "" {
+			c.Box(x+20, 274, 240, 66, draw.Agent, p[3])
+		} else {
+			c.Box(x+20, 270, 240, 34, draw.Agent, p[3])
+			c.Box(x+20, 312, 240, 34, draw.Agent, p[4])
+		}
+	}
+	c.Down("", gate.Bottom(0), 150)
+	c.Arrow("", gate.Left(0), pt{X: 170, Y: gate.Y + gate.H/2}, pt{X: 170, Y: 150})
+	c.Arrow("", gate.Right(0), pt{X: 790, Y: gate.Y + gate.H/2}, pt{X: 790, Y: 150})
+	c.Note(30, 386, 900, draw.Body, providersNote)
+	return c
+}
+
+// providersOfPhone is providersOf for a phone.
+func providersOfPhone(p *phone) {
+	p.Box(draw.Plain, "LLM Gateway", "takes every call to a model")
+	p.Down("")
+	for _, r := range registered {
+		p.Area(r[0], func() {
+			p.Box(draw.Source, r[1], r[2])
+			p.Box(draw.Agent, "Models", r[3], r[4])
+		})
+	}
+	p.Say(draw.Body, providersNote)
+}
+
 // modelChoice shows how a model that a person chose on a screen gets to the step.
 func modelChoice() *canvas {
 	c := draw.New(960, 330, "A person chooses the model for a step")
 	list := c.Box(30, 40, 240, 90, draw.Store, "What is on offer",
-		"The models of the providers on the route, or those you list")
+		"The registered models of the providers that can take the step")
 	pick := c.Box(360, 40, 240, 90, draw.People, "The picker on a screen", "Name and price, the standard first")
 	call := c.Box(690, 40, 240, 90, draw.Agent, "The call", "Carries the choice for its steps, and no other call does")
 	c.Across("", list.Right(0), pick.X)
@@ -834,7 +880,7 @@ func modelChoice() *canvas {
 // modelChoicePhone is modelChoice for a phone.
 func modelChoicePhone(p *phone) {
 	p.Narrow()
-	p.Box(draw.Store, "What is on offer", "The models of the providers on the route, or those you list")
+	p.Box(draw.Store, "What is on offer", "The registered models of the providers that can take the step")
 	p.Down("")
 	p.Box(draw.People, "The picker on a screen", "Name and price, the standard first")
 	p.Down("")
@@ -974,10 +1020,10 @@ func gatewayPathPhone(p *phone) {
 	p.Area("LLM Gateway", func() {
 		p.Box(draw.Plain, "Before", "Is the step on? Is there budget left?")
 		p.Down("")
-		p.Box(draw.Plain, "Route", "Which model, from which provider?")
+		p.Box(draw.Plain, "Route", "Which registered model takes the step?")
 		p.Down("")
-		p.Pair(draw.Plain, []string{"Anthropic"}, []string{"OpenAI and alikes"})
-		p.Pair(draw.Plain, []string{"A plug-in"}, []string{"Your own, in Go"})
+		p.Pair(draw.Plain, []string{"Anthropic, key 1"}, []string{"Anthropic, key 2"})
+		p.Pair(draw.Plain, []string{"OpenRouter"}, []string{"Your own"})
 		p.Maybe("")
 		p.Box(draw.Plain, "On an error", "Try again, then the next provider")
 		p.Down("")
@@ -2261,7 +2307,7 @@ func rateLimits() *canvas {
 	}
 	p := c.Box(end+50, 60, 170, 90, draw.Source, "The provider", "answers")
 	c.Across("", from, p.X)
-	pause := c.Box(560, 220, 370, 80, draw.Quiet, "The model pauses, for all processes",
+	pause := c.Box(560, 220, 370, 80, draw.Quiet, "The model pauses for this key",
 		"as long as the provider asks, else 5 seconds and longer each time")
 	c.Dashed("", p.Bottom(0), pt{X: p.X + p.W/2, Y: pause.Y})
 	c.Text(p.X-92, 190, draw.Small, "or refuses: too many calls")
@@ -2273,7 +2319,7 @@ func rateLimits() *canvas {
 var limitGates = []struct{ name, text string }{
 	{"Namespace", "waits for its turn here"},
 	{"Workspace", "then here"},
-	{"Everybody", "and last here"},
+	{"The key", "and last here"},
 }
 
 // limitsNote says why the order matters.
@@ -2289,7 +2335,7 @@ func rateLimitsPhone(p *phone) {
 	p.Down("")
 	p.Box(draw.Source, "The provider", "answers")
 	p.Maybe("or refuses: too many calls")
-	p.Box(draw.Quiet, "The model pauses, for all processes",
+	p.Box(draw.Quiet, "The model pauses for this key",
 		"as long as the provider asks, else 5 seconds and longer each time")
 	p.Say(draw.Body, limitsNote)
 }

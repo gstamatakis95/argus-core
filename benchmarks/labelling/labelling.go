@@ -29,6 +29,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/llmgateway"
 	port "github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway/providers"
 )
 
 const (
@@ -181,7 +182,7 @@ func (o Options) one(ctx context.Context, s set) (M, M, error) {
 // open starts argus with the settings of the run.
 func (o Options) open(ctx context.Context, s set) (*place, error) {
 	gw := port.New(port.Routes{"embed": {"kept", "hash"}})
-	gw.Register(llmgateway.NewHash(0))
+	gw.Register(providers.NewHash(0))
 	p := &place{set: s, right: map[string]public.Sorted{},
 		meaning: o.Config.Settings.Settings.GetSearch().GetEmbedder() == "llm"}
 	own := provider{}
@@ -189,7 +190,11 @@ func (o Options) open(ctx context.Context, s set) (*place, error) {
 		own.Generator = o.Model()
 	}
 	if p.meaning {
-		d, err := llmgateway.Build(ctx, llmgateway.Options{Models: o.Config.Models})
+		all, err := providers.Configured(ctx, o.Config.Models)
+		if err != nil {
+			return nil, err
+		}
+		d, err := llmgateway.Build(ctx, llmgateway.Options{Models: o.Config.Models, Providers: all})
 		if err != nil {
 			return nil, err
 		}

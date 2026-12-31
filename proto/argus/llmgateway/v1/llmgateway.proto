@@ -21,7 +21,12 @@ service LLMGatewayService {
   rpc Stream(GenerateRequest) returns (stream StreamEvent);
   rpc Embed(EmbedRequest) returns (EmbedResponse);
   rpc Decide(DecideRequest) returns (DecideResponse);
+  // Providers lists the registered providers with their models: those of the operator and those of the workspace.
   rpc Providers(ProvidersRequest) returns (ProvidersResponse);
+  // PutProvider registers a provider for the workspace, or changes one that it has registered.
+  rpc PutProvider(PutProviderRequest) returns (ProvidersResponse);
+  // DeleteProvider takes a provider of the workspace away, with its key.
+  rpc DeleteProvider(DeleteProviderRequest) returns (ProvidersResponse);
   // Models lists the models that a person may choose from for some steps, the standard one first.
   rpc Models(ModelsRequest) returns (ModelsResponse);
   rpc Spend(SpendRequest) returns (SpendResponse);
@@ -54,7 +59,7 @@ message CallContext {
   string run_id = 3;
   double budget_usd = 4;   // hard cap for this call's run, 0 means the configured default
   string provider = 5;     // force a provider by name, empty means route
-  string payer = 6;        // byok or platform (set by the platform)
+  string payer = 6;        // byok when a provider of the workspace takes the call, else platform
 }
 
 message ContentPart {
@@ -163,27 +168,81 @@ message DecideResponse {
   string provider = 5;
 }
 
+// ProviderInfo is a registered provider: a way to reach models, with the models it may use. There can be any number of
+// one kind, each with a name, a key, limits and models of its own.
 message ProviderInfo {
   string name = 1;
-  repeated Capability capabilities = 2;
-  repeated string models = 3;
+  repeated Capability capabilities = 2;  // what a plug-in says it can do
+  reserved 3;
   string version = 4;
+  string kind = 5;  // anthropic, openai (every server that speaks as OpenAI does), openrouter, http or plugin
+  string url = 6;   // where it answers, the public address of its kind when left out
+  repeated Model models = 7;
+  int32 requests_per_minute = 8;  // of all its models together, 0 is no limit
+  int32 tokens_per_minute = 9;    // of prompts and answers
+  string max_tokens_field = 10;   // what an OpenAI-compatible server calls the longest answer, when not max_tokens
+  bool own = 11;                  // registered by the workspace, else by the operator
+  bool has_key = 12;              // whether a key is kept for it. The key itself is never shown
+  string changed_by = 13;
+  string changed_at = 14;
+}
+
+// Model is a model that a provider may use, with its settings. Everything but the id may be left out.
+message Model {
+  string id = 1;    // what the provider calls it
+  string name = 2;  // what people and requests call it, the id when left out
+  string description = 3;
+  // The sizes that steps ask for: fast, strong or judge. The first model takes those that no model stands for.
+  repeated string stands_for = 4;
+  bool embeds = 5;            // it makes vectors and writes no text
+  string effort = 6;          // low, medium, high, xhigh or max, what each step asks for when left out, none to send none
+  int32 answer_tokens = 7;    // the longest answer
+  int32 context_tokens = 8;   // how much fits into one call
+  int32 requests_per_minute = 9;  // 0 is no limit
+  int32 tokens_per_minute = 10;   // of prompts and answers
+  double input_usd = 11;   // the price of a million tokens of the prompt
+  double output_usd = 12;  // and of the answer
+  double cached_usd = 13;  // and of the prompt when it comes from the cache, a tenth of input_usd when left out
+  double long_prompt_times = 14;  // how many times as much a call with a prompt of over 100,000 tokens costs
+  optional double temperature = 15;
+  repeated Feature features = 16;
+  map<string, string> options = 17;  // settings of the provider, passed through
+}
+
+// Feature is something that not every model can do.
+enum Feature {
+  FEATURE_UNSPECIFIED = 0;
+  FEATURE_TOOLS = 1;              // it calls tools
+  FEATURE_IMAGES = 2;             // it reads images
+  FEATURE_STRUCTURED_OUTPUT = 3;  // it answers in a given form
+  FEATURE_REASONING = 4;          // it thinks before it answers
 }
 
 message DescribeRequest {}
 message ProvidersRequest { argus.common.v1.Scope scope = 1; }
 message ProvidersResponse {
   repeated ProviderInfo providers = 1;
-  map<string, string> routes = 2;  // capability or step -> provider, for this scope
+  map<string, string> routes = 2;  // capability or step -> provider, as the operator set them
 }
 
-// ModelChoice is a model that a request may name for a step.
+message PutProviderRequest {
+  argus.common.v1.Scope scope = 1;
+  ProviderInfo provider = 2;
+  // The key stays as it is when left out, unless the address changes. An empty one takes it away.
+  optional string key = 3;
+}
+message DeleteProviderRequest {
+  argus.common.v1.Scope scope = 1;
+  string name = 2;
+}
+
+// ModelChoice is a registered model that a request may name for a step.
 message ModelChoice {
   string provider = 1;
-  string model = 2;       // what a request calls it
-  string id = 3;          // what the provider calls it
-  double input_usd = 4;   // what the budget counts for a million tokens of the prompt, 0 when no price is known
-  double output_usd = 5;  // and of the answer
+  string model = 2;  // what a request calls it
+  string id = 3;     // what the provider calls it
+  string kind = 4;   // of the provider
+  Model about = 5;   // how it is registered
 }
 
 // StepModels are the choices for one step. choices is empty when no model may take the step here.
@@ -206,6 +265,7 @@ message SpendResponse {
   map<string, double> by_step = 2;
   map<string, double> by_model = 3;
   double cap_usd = 4;
+  map<string, double> by_provider = 5;
 }
 
 // Limit is how much may be asked of models in a minute. Without a provider it counts the calls to all of them together,
@@ -220,7 +280,7 @@ message Limit {
 // Reach is whose calls a limit counts together.
 enum Reach {
   REACH_UNSPECIFIED = 0;
-  REACH_EVERYBODY = 1;  // all workspaces, set by the operator in argus.yaml
+  REACH_EVERYBODY = 1;  // all workspaces: the limit of a provider that the operator registered
   REACH_WORKSPACE = 2;
   REACH_NAMESPACE = 3;
 }
@@ -229,7 +289,7 @@ enum Reach {
 message LimitState {
   Limit limit = 1;
   Reach reach = 2;
-  bool fixed = 3;           // set by the operator, so SetLimits cannot change it
+  bool fixed = 3;           // of a registered provider or the operator, so SetLimits cannot change it
   double wait_seconds = 4;  // how long a call that starts now would wait for this limit
 }
 
