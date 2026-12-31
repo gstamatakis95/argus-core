@@ -1219,15 +1219,18 @@ func (x *Merge) GetTarget() string {
 }
 
 type SplitPart struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Label         string                 `protobuf:"bytes,2,opt,name=label,proto3" json:"label,omitempty"`
-	Definition    string                 `protobuf:"bytes,3,opt,name=definition,proto3" json:"definition,omitempty"`
-	Takes         []string               `protobuf:"bytes,4,rep,name=takes,proto3" json:"takes,omitempty"`     // of a class: the properties and subclasses of the source that go to this part
-	Members       []string               `protobuf:"bytes,5,rep,name=members,proto3" json:"members,omitempty"` // the entities of a class, or the facts of a property, that go to this part
-	Rest          bool                   `protobuf:"varint,6,opt,name=rest,proto3" json:"rest,omitempty"`      // this part gets every entity or fact that no part names
-	Domain        string                 `protobuf:"bytes,7,opt,name=domain,proto3" json:"domain,omitempty"`   // of a property: the class it starts from, that of the source when empty
-	Range         string                 `protobuf:"bytes,8,opt,name=range,proto3" json:"range,omitempty"`     // of a property: where it points to or what it holds, that of the source when empty
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	Id         string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Label      string                 `protobuf:"bytes,2,opt,name=label,proto3" json:"label,omitempty"`
+	Definition string                 `protobuf:"bytes,3,opt,name=definition,proto3" json:"definition,omitempty"`
+	Takes      []string               `protobuf:"bytes,4,rep,name=takes,proto3" json:"takes,omitempty"`     // of a class: the properties and subclasses of the source that go to this part
+	Members    []string               `protobuf:"bytes,5,rep,name=members,proto3" json:"members,omitempty"` // the entities of a class, or the facts of a property, that go to this part
+	Rest       bool                   `protobuf:"varint,6,opt,name=rest,proto3" json:"rest,omitempty"`      // this part gets every entity or fact that no part names
+	Domain     string                 `protobuf:"bytes,7,opt,name=domain,proto3" json:"domain,omitempty"`   // of a property: the class it starts from, that of the source when empty
+	Range      string                 `protobuf:"bytes,8,opt,name=range,proto3" json:"range,omitempty"`     // of a property: where it points to or what it holds, that of the source when empty
+	// Of a class: the properties from the source to itself that point to this part. One that no part names points to the
+	// source or the class above it, else to the part that takes it.
+	PointedTo     []string `protobuf:"bytes,9,rep,name=pointed_to,json=pointedTo,proto3" json:"pointed_to,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1316,6 +1319,13 @@ func (x *SplitPart) GetRange() string {
 		return x.Range
 	}
 	return ""
+}
+
+func (x *SplitPart) GetPointedTo() []string {
+	if x != nil {
+		return x.PointedTo
+	}
+	return nil
 }
 
 type Split struct {
@@ -5538,7 +5548,7 @@ const file_argus_registry_v1_registry_proto_rawDesc = "" +
 	"\x06parent\x18\x02 \x01(\tR\x06parent\"7\n" +
 	"\x05Merge\x12\x16\n" +
 	"\x06source\x18\x01 \x01(\tR\x06source\x12\x16\n" +
-	"\x06target\x18\x02 \x01(\tR\x06target\"\xc3\x01\n" +
+	"\x06target\x18\x02 \x01(\tR\x06target\"\xe2\x01\n" +
 	"\tSplitPart\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05label\x18\x02 \x01(\tR\x05label\x12\x1e\n" +
@@ -5549,7 +5559,9 @@ const file_argus_registry_v1_registry_proto_rawDesc = "" +
 	"\amembers\x18\x05 \x03(\tR\amembers\x12\x12\n" +
 	"\x04rest\x18\x06 \x01(\bR\x04rest\x12\x16\n" +
 	"\x06domain\x18\a \x01(\tR\x06domain\x12\x14\n" +
-	"\x05range\x18\b \x01(\tR\x05range\"r\n" +
+	"\x05range\x18\b \x01(\tR\x05range\x12\x1d\n" +
+	"\n" +
+	"pointed_to\x18\t \x03(\tR\tpointedTo\"r\n" +
 	"\x05Split\x12\x16\n" +
 	"\x06source\x18\x01 \x01(\tR\x06source\x120\n" +
 	"\x04into\x18\x02 \x03(\v2\x1c.argus.registry.v1.SplitPartR\x04into\x12\x1f\n" +

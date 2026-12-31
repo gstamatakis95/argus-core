@@ -2853,7 +2853,9 @@ const quoteReach = 500
 // entities guesses the part of each entity of a split class.
 func (g *guesser) entities(ctx context.Context, ents []store.Row) (map[string]Guess, error) {
 	takes, _ := given(g.op, "takes")
-	out := map[string]Guess{}
+	pointed, _ := given(g.op, "pointed_to")
+	maps.Copy(takes, pointed)
+	parts, out := partsOf(g.op), map[string]Guess{}
 	for some := range slices.Chunk(ents, quoteReach) {
 		ids := make([]string, len(some))
 		for i, e := range some {
@@ -2874,8 +2876,8 @@ func (g *guesser) entities(ctx context.Context, ents []store.Row) (map[string]Gu
 			for col, class := range g.ends(pid) {
 				who := store.Str(f, col)
 				about[store.Str(f, "id")] = append(about[store.Str(f, "id")], who)
-				if part := takes[pid]; part != "" && class == part && uses[who] != nil {
-					uses[who][part] = pid
+				if takes[pid] != "" && slices.Contains(parts, class) && uses[who] != nil {
+					uses[who][class] = g.use(pid, col)
 				}
 			}
 		}
@@ -2891,17 +2893,26 @@ func (g *guesser) entities(ctx context.Context, ents []store.Row) (map[string]Gu
 }
 
 // byUse guesses the part of an entity from the properties it has, when all of them belong to one part. uses has the
-// parts of each entity, with one property for each.
+// parts of each entity, with why it may be each one.
 func (g *guesser) byUse(uses map[string]map[string]string, out map[string]Guess) {
 	for who, parts := range uses {
-		for part, pid := range parts {
+		for part, why := range parts {
 			if len(parts) == 1 {
-				out[who] = Guess{Part: part, Why: "It has “" + g.o.LabelOf(pid) + "”."}
+				out[who] = Guess{Part: part, Why: why}
 			} else {
 				delete(out, who)
 			}
 		}
 	}
+}
+
+// use says how an entity uses a property, from the column of the fact that holds it.
+func (g *guesser) use(property, col string) string {
+	label := "“" + g.o.LabelOf(property) + "”"
+	if col == "object_id" {
+		return label + " points to it."
+	}
+	return "It has " + label + "."
 }
 
 // given tells which part of a split was given each id of a list such as takes or members, and which part gets the rest.

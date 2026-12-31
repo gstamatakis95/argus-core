@@ -192,6 +192,9 @@ message SplitPart {
   bool rest = 6;  // this part gets every entity or fact that no part names
   string domain = 7;  // of a property: the class it starts from, that of the source when empty
   string range = 8;  // of a property: where it points to or what it holds, that of the source when empty
+  // Of a class: the properties from the source to itself that point to this part. One that no part names points to the
+  // source or the class above it, else to the part that takes it.
+  repeated string pointed_to = 9;
 }
 
 message Split {

@@ -283,6 +283,8 @@ function Inspector({ g, id, readonly }) {
       <div class="row mt1"><${StatusPicker} kind=${kind} id=${id} status=${el.review}/>
         ${d.element.proposal && el.origin === "agent" && html`<${Conf} value=${d.element.proposal.confidence}/>`}
         <span class="faint small">${el.origin === "agent" ? "Proposed by the agents" : "Added by a person"}</span></div>
+      ${!retired && html`<div class="row mt2"><a class="btn sm" href=${splitLink(id)}>Split</a>
+        <a class="btn sm" href=${mergeLink(id)}>${may ? "Merge into another" : "Compare with another"}</a></div>`}
       ${!retired && html`<section class="mt3"><dl class="kv"><dt>Owner</dt><dd><${OwnerControl} id=${id}/></dd></dl></section>`}
       ${retired && html`<p class="help mt2">Retired${el.merged_into ? html`, merged into <a class="link" href=${href("ontology", el.merged_into)}>${(([...g.classes, ...g.properties].find(x => x.id === el.merged_into)) || {}).label}</a>` : ""}. It is kept for the record and will not be proposed again.</p>`}
       <section><h3>Meaning</h3><div class="def">${retired ? el.definition : html`<${Editable} value=${el.definition} may=${may} multiline placeholder="Say what this means in one sentence" onSave=${v => ops([{ op: "set_definition", target: id, definition: v }], "Saved the definition")}/>`}</div></section>
@@ -314,8 +316,6 @@ function Inspector({ g, id, readonly }) {
       ${!retired && html`<section class="row">
         <${WatchButton} kind=${kind} id=${id} label=${isClass ? `every ${el.label}` : el.label} sm=${true}/>
         ${isClass && may && html`<button class="btn sm" onClick=${() => setDialog("sub")}>Add a kind of ${el.label}</button>`}
-        <a class="btn sm" href=${mergeLink(id)}>${may ? "Merge into another" : "Compare with another"}</a>
-        <a class="btn sm" href=${splitLink(id)}>Split</a>
         ${may && (el.locked ? html`<button class="btn sm" onClick=${() => ops([{ op: "unlock", target: id }], "Unlocked. Agents may change it again.")}>Unlock</button>`
           : html`<button class="btn sm" onClick=${() => ops([{ op: "lock", target: id }], "Locked against agent changes")}>Lock</button>`)}
         <a class="btn sm" href=${href("proposals", "new", { target: id })}>Propose a change</a>

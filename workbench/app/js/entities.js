@@ -74,7 +74,7 @@ export function EntitiesView({ query, graph }) {
     n.has(e.id) ? n.delete(e.id) : n.set(e.id, e)
     return n
   })
-  const rows = state.data ? state.data.items : []
+  const rows = state.data ? state.data.items : [], chosen = graph.classes.find(c => c.id === q.class_id && c.status === "accepted")
   const folded = (state.data && !+q.offset && state.data.folded) || [], common = (state.data && state.data.common) || []
   const th = (key, label, cls = "") => html`<th class=${cls}><button aria-sort=${q.sort === key ? "ascending" : null} onClick=${() => set({ sort: key })}>${label}</button></th>`
   return html`<div>
@@ -87,6 +87,8 @@ export function EntitiesView({ query, graph }) {
       }}><input class="field" style="width:14.375rem" placeholder="Filter by name or alias" value=${text} onInput=${e => setText(e.target.value)} onBlur=${() => text !== q.q && set({ q: text })}/></form>
       <${ClassSelect} classes=${graph.classes} value=${q.class_id} onChange=${v => set({ class_id: v })}/>
       <${StatusFilter} value=${q.review} counts=${state.data ? state.data.facets.review : {}} onChange=${v => set({ review: v })}/>
+      ${chosen && can("steward") && html`<a class="link small" href=${href("split", chosen.id)}>Split “${chosen.label}”</a>
+        <a class="link small" href=${href("merge", null, { source: chosen.id })}>Merge “${chosen.label}”</a>`}
     </div>
     ${common.length > 0 && html`<${Common} list=${common}/>`}
     ${folded.length > 0 && html`<${Folded} list=${folded} set=${set}/>`}

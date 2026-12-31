@@ -1347,6 +1347,37 @@ func TestASplitClassHandsOutWhatItHas(t *testing.T) {
 	check(t, err != nil && strings.Contains(err.Error(), "no property or subclass"), "a stranger", err)
 }
 
+// TestALinkOfAClassToItselfJoinsTheParts splits a person into an employer and an employee, and "works for" starts from
+// one and points to the other.
+func TestALinkOfAClassToItselfJoinsTheParts(t *testing.T) {
+	for _, keep := range []bool{true, false} {
+		o := New()
+		must(o.Apply(Op{"op": "add_class", "id": "c_person", "label": "person"}, "seed"))
+		must(o.Apply(Op{"op": "add_property", "id": "p_works", "label": "works for", "kind": "object",
+			"domain": "c_person", "range": "c_person"}, "seed"))
+		must(o.Apply(Op{"op": "add_property", "id": "p_age", "label": "age", "kind": "data", "domain": "c_person",
+			"range": "integer"}, "seed"))
+		before := o.Copy()
+		part := func(id, label string, takes, pointed []any) any {
+			return map[string]any{"id": id, "label": label, "takes": takes, "pointed_to": pointed}
+		}
+		split := func(employer, employee []any) Op {
+			return Op{"op": "split", "source": "c_person", "keep_source": keep, "into": []any{
+				part("x1", "employer", nil, employer), part("x2", "employee", []any{"p_works", "p_age"}, employee)}}
+		}
+		works, age := []any{"p_works"}, []any{"p_age"}
+		inv := must(o.Apply(must(opFromProto(opToProto(split(works, nil)))), "human"))
+		p := o.Properties["p_works"]
+		check(t, p.Domain == "x2" && p.Range == "x1", "the link", []any{keep, p.Domain, p.Range})
+		must(o.Apply(inv, "seed"))
+		check(t, sameOntology(before, o), "after the undo", o.ToDict())
+		for _, wrong := range []Op{split(age, nil), split(works, works)} {
+			_, err := o.Copy().Apply(wrong, "human")
+			check(t, err != nil && strings.Contains(err.Error(), "can point to one part only"), "refused", err)
+		}
+	}
+}
+
 // strListAny is the list in a field that may be missing.
 func strListAny(v any) []any {
 	list, _ := v.([]any)

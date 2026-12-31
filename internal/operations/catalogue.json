@@ -898,7 +898,7 @@
     {
      "name": "plan_ontology_element_split",
      "at": "argus.registry.v1.OntologyService/PlanSplit",
-     "does": "What splitting one class or property would do. op is the split as edit_ontology takes it: source, into with label, definition, takes (properties and subclasses), members (ids of entities or facts) and rest, and keep_source. Says where each entity or fact would go and which part it seems to belong to. Changes nothing.",
+     "does": "What splitting one class or property would do. op is the split as edit_ontology takes it: source, into with label, definition, takes (properties and subclasses), pointed_to (properties from the class to itself that point to this part), members (ids of entities or facts) and rest, and keep_source. Says where each entity or fact would go and which part it seems to belong to. Changes nothing.",
      "reads": true,
      "input": {
       "required": [

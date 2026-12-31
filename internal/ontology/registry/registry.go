@@ -758,6 +758,7 @@ func splitOp(s *registryv1.Split) Op {
 		setStr(part, "id", p.GetId())
 		setStr(part, "definition", p.GetDefinition())
 		setList(part, "takes", p.GetTakes())
+		setList(part, "pointed_to", p.GetPointedTo())
 		setList(part, "members", p.GetMembers())
 		setStr(part, "domain", p.GetDomain())
 		setStr(part, "range", p.GetRange())
@@ -928,7 +929,8 @@ func splitMsg(op Op, m *registryv1.Op) {
 		pm, _ := p.(map[string]any)
 		s.Into = append(s.Into, &registryv1.SplitPart{Id: str(pm, "id"), Label: str(pm, "label"),
 			Definition: str(pm, "definition"), Takes: strList(pm, "takes"), Members: strList(pm, "members"),
-			Rest: truthy(pm, "rest"), Domain: str(pm, "domain"), Range: str(pm, "range")})
+			Rest: truthy(pm, "rest"), Domain: str(pm, "domain"), Range: str(pm, "range"),
+			PointedTo: strList(pm, "pointed_to")})
 	}
 	m.Op = &registryv1.Op_Split{Split: s}
 }
@@ -2612,7 +2614,10 @@ func splitInto(op Op) ([]map[string]any, error) {
 // splitClass makes the parts of a class and hands them the properties and subclasses they take. When the class is
 // retired, its other subclasses go to the first part and its other properties to the class above it.
 func (o *Ontology) splitClass(c *opCtx, src *ClassDef, parts []map[string]any) error {
-	keep, taken := truthy(c.op, "keep_source"), map[string]bool{}
+	keep, taken, loops := truthy(c.op, "keep_source"), map[string]bool{}, map[string]bool{}
+	for _, p := range o.ActiveProperties("object") {
+		loops[p.ID] = p.Domain == src.ID && p.Range == src.ID
+	}
 	for _, part := range parts {
 		if err := o.addPart(c, src, part, keep); err != nil {
 			return err
@@ -2627,8 +2632,8 @@ func (o *Ontology) splitClass(c *opCtx, src *ClassDef, parts []map[string]any) e
 			}
 		}
 	}
-	if keep {
-		return nil
+	if err := o.pointAt(parts, loops); err != nil || keep {
+		return err
 	}
 	src.Status = "deprecated"
 	for _, ch := range o.ClassList() {
@@ -2637,6 +2642,22 @@ func (o *Ontology) splitClass(c *opCtx, src *ClassDef, parts []map[string]any) e
 		}
 	}
 	return o.repointToParent(src)
+}
+
+// pointAt lets properties from a split class to itself point to the parts that name them. "works for" can so start from
+// an employee and point to an employer. loops has the ids of those properties, and one that was named is taken out.
+func (o *Ontology) pointAt(parts []map[string]any, loops map[string]bool) error {
+	for _, part := range parts {
+		for _, id := range strList(part, "pointed_to") {
+			if !loops[id] {
+				return opErr("invalid", "%s can point to one part only, and only when it joins the class with itself",
+					o.LabelOf(id))
+			}
+			loops[id] = false
+			o.Properties[id].Range = str(part, "id")
+		}
+	}
+	return nil
 }
 
 // take gives a part of a split class one property or subclass of it. A property from the class to itself starts from
@@ -2674,7 +2695,7 @@ func (o *Ontology) splitProperty(c *opCtx, src *PropertyDef, parts []map[string]
 		}
 	}
 	for _, part := range parts {
-		if len(strList(part, "takes")) > 0 {
+		if len(strList(part, "takes"))+len(strList(part, "pointed_to")) > 0 {
 			return opErr("invalid", "%s is a property, so its parts take facts and nothing else", src.Label)
 		}
 		op := Op{"kind": src.Kind, "domain": src.Domain, "range": src.Range, "cardinality": src.Cardinality}

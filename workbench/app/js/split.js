@@ -39,11 +39,11 @@ function PartCard({ part, n, isClass, el, graph, onChange, onRemove }) {
 function Sharing({ title, help, rows, parts, value, other, onPick, children }) {
   const [all, setAll] = useState(false), [q, setQ] = useState("")
   const hits = rows.filter(r => !q || r.name.toLowerCase().includes(q.toLowerCase()))
-  return html`<section class="panel sp-share" aria-label=${title}><div class="row"><h2 class="grow">${title} <span class="dim num">${rows.length.toLocaleString()}</span></h2>
+  return html`<section class="panel sp-share" aria-label=${title}><div class="row"><h2 class="grow">${title} <span class="dim num">${rows.filter(r => !r.second).length.toLocaleString()}</span></h2>
       ${rows.length > shownFirst && html`<input class="field" type="search" aria-label=${`Find in ${title.toLowerCase()}`} placeholder="Find" value=${q} onInput=${e => setQ(e.target.value)}/>`}${children}</div>
     <p class="help">${help}</p>
-    <table class="list"><tbody>${hits.slice(0, all ? hits.length : shownFirst).map(r => html`<tr key=${r.id}><td class="long"><b>${r.name}</b><small>${r.note}</small></td>
-      <td class="r"><select class="field" aria-label=${`Where ${r.name} goes`} value=${value(r)} onChange=${e => onPick([r.id], e.target.value)}>
+    <table class="list"><tbody>${hits.slice(0, all ? hits.length : shownFirst).map(r => html`<tr key=${r.id + (r.second ? " to" : "")}><td class="long"><b>${r.name}</b><small>${r.note}</small></td>
+      <td class="r"><select class="field" aria-label=${r.second ? `What ${r.name} points to` : `Where ${r.name} goes`} value=${value(r)} onChange=${e => onPick([r.id], e.target.value, r)}>
         <option value="">${r.other || other}</option>${parts.map((p, i) => html`<option value=${p.key}>${p.label.trim() || `Part ${i + 1}`}</option>`)}</select></td></tr>`)}</tbody></table>
     ${hits.length > shownFirst && !all && html`<button class="link small" onClick=${() => setAll(true)}>Show all ${hits.length.toLocaleString()}</button>`}
     ${!hits.length && html`<${Empty} inside cls="tight">${q ? `Nothing matches “${q}”.` : "Nothing is filed here yet."}<//>`}</section>`
@@ -52,7 +52,7 @@ function Sharing({ title, help, rows, parts, value, other, onPick, children }) {
 function SplitOne({ page, graph }) {
   const el = page.element, isClass = page.kind === "class", steward = can("steward")
   const [parts, setParts] = useState([blank("a"), blank("b")]), [keep, setKeep] = useState(false), [rest, setRest] = useState("")
-  const [takes, setTakes] = useState({}), [members, setMembers] = useState({})
+  const [takes, setTakes] = useState({}), [points, setPoints] = useState({}), [members, setMembers] = useState({})
   const [plan, setPlan] = useState(null), [busy, run] = useBusy(), last = useLast()
   const nameOf = p => p.label.trim() || `Part ${parts.indexOf(p) + 1}`
   const given = (all, key) => Object.keys(all).filter(id => all[id] === key)
@@ -60,7 +60,7 @@ function SplitOne({ page, graph }) {
   const op = look => ({ op: "split", source: el.id, keep_source: keep, into: parts.map(p => ({ ...look && { id: `split-${p.key}` },
     label: p.label.trim() || (look ? `${el.label}, ${nameOf(p).toLowerCase()}` : ""), definition: p.definition.trim(), rest: rest === p.key,
     ...!isClass && p.domain && { domain: p.domain }, ...!isClass && p.range && { range: p.range },
-    takes: given(takes, p.key), members: given(members, p.key) })) })
+    takes: given(takes, p.key), pointed_to: given(points, p.key), members: given(members, p.key) })) })
   const wanted = JSON.stringify(op(true))
   useEffect(() => {
     const t = setTimeout(() => last(ontologyCall("PlanSplit", { op: JSON.parse(wanted) }).catch(e => ({ problem: e.message, items: [], total: 0, count: {} })), setPlan), 300)
@@ -70,7 +70,7 @@ function SplitOne({ page, graph }) {
   const remove = key => {
     setParts(all => all.filter(p => p.key !== key))
     if (rest === key) setRest("")
-    for (const change of [setTakes, setMembers]) change(all => Object.fromEntries(Object.entries(all).filter(([, k]) => k !== key)))
+    for (const change of [setTakes, setPoints, setMembers]) change(all => Object.fromEntries(Object.entries(all).filter(([, k]) => k !== key)))
   }
   const give = change => (ids, key) => change(all => ({ ...all, ...Object.fromEntries(ids.map(id => [id, key])) }))
   const noun = n => isClass ? plural(n, "entity", "entities") : plural(n, "fact")
@@ -79,7 +79,12 @@ function SplitOne({ page, graph }) {
   // A property that nobody takes goes to the class above. When there is none, somebody has to say where it goes.
   const above = page.ancestors?.at(-1), stay = keep && `Stays with ${el.label}`
   const below = isClass ? [...page.children.map(c => ({ id: c.id, name: c.label, note: `a kind of ${el.label}`, other: stay || `Goes with ${nameOf(parts[0])}` })),
-    ...page.properties.filter(p => !p.inherited).map(p => ({ id: p.id, name: p.label, note: p.incoming ? `property from ${p.domain_label}` : `property, holds ${p.range_label}`, other: stay || (above ? `Goes to ${above.label}` : "Choose a part"), open: !keep && !above }))] : []
+    ...page.properties.filter(p => !p.inherited).flatMap(p => {
+      const loop = p.kind === "object" && p.domain === el.id && p.range === el.id, first = { id: p.id, name: p.label,
+        note: p.incoming ? `property from ${p.domain_label}` : loop ? "property, the one who has it" : `property, holds ${p.range_label}`, other: stay || (above ? `Goes to ${above.label}` : "Choose a part"), open: !keep && !above }
+      // A property from the class to itself has two ends, such as who works and for whom, and each can be another part.
+      return loop ? [first, { id: p.id, second: true, name: p.label, note: "property, the one it points to", other: keep ? `Any ${el.label}` : above ? `Any ${above.label}` : "The same part" }] : [first]
+    })] : []
   const lost = below.filter(r => r.open && !takes[r.id])
   const stays = keep ? `Stays in ${el.label}` : isClass ? "Ask me in Review" : "Where it fits best"
   const unnamed = parts.some(p => !p.label.trim())
@@ -107,7 +112,7 @@ function SplitOne({ page, graph }) {
       <div class="sp-parts">${parts.map((p, i) => html`<${PartCard} key=${p.key} part=${p} n=${i + 1} isClass=${isClass} el=${el} graph=${graph} onChange=${patch => set(p.key, patch)}
         onRemove=${parts.length > (keep ? 1 : 2) ? () => remove(p.key) : null}/>`)}</div>
       <div><button class="btn sm" onClick=${() => setParts(all => [...all, blank(`p${Date.now()}`)])}>Add a part</button></div>
-      ${below.length > 0 && html`<${Sharing} title="Properties and kinds" rows=${below} parts=${parts} value=${r => takes[r.id] || ""} onPick=${give(setTakes)}
+      ${below.length > 0 && html`<${Sharing} title="Properties and kinds" rows=${below} parts=${parts} value=${r => (r.second ? points : takes)[r.id] || ""} onPick=${(ids, key, r) => give(r.second ? setPoints : setTakes)(ids, key)}
         help=${keep ? "The parts are kinds of it, so what stays is theirs too." : "Say which part each one belongs to."}>
           ${lost.length > 0 && parts.map(p => html`<button class="btn sm" key=${p.key} onClick=${() => give(setTakes)(lost.map(r => r.id), p.key)}>The rest to ${nameOf(p)}</button>`)}<//>`}
       ${plan ? html`<${Sharing} title=${isClass ? "Entities" : "Facts"} parts=${parts} value=${r => members[r.id] || keyOf(r.goes === "ask" ? "" : r.goes)} onPick=${give(setMembers)}

@@ -84,6 +84,56 @@ person(async ({ arrives, snap, page, open, here, button, link, field, press, say
   await says("Undone")
   await check("Undo brings the one back with all its entities", async () => (await cls("account"))?.instances === account.instances)
 
+  // ---- a person becomes an employer or an employee, and they are merged back ----
+  const ops = list => rpc("OntologyService/EditOntology", { ops: list }), people2 = {}
+  await ops([{ op: "rename", target: (await cls("person")).id, label: "somebody" }])
+  await ops([{ op: "add_class", id: "cls_person", label: "person", definition: "", parent: null, aliases: [] },
+    { op: "add_property", id: "prp_works", label: "works for", kind: "object", domain: "cls_person", range: "cls_person", cardinality: "many", definition: "" },
+    { op: "add_property", id: "prp_badge", label: "badge", kind: "data", domain: "cls_person", range: "string", cardinality: "one", definition: "" }])
+  for (const name of ["Ann Lowe", "Bob Hill", "Cyd Moss", "Dee Park"]) people2[name] = (await rpc("KnowledgeService/AddEntity", { name, class_id: "cls_person" })).id
+  for (const name of ["Bob Hill", "Cyd Moss"]) await rpc("KnowledgeService/AddFact", { subject_id: people2[name], property_id: "prp_works", object_id: people2["Ann Lowe"] })
+  await rpc("KnowledgeService/AddFact", { subject_id: people2["Bob Hill"], property_id: "prp_badge", value: "17" })
+  // Who is of which class, and what the two properties join, with their facts.
+  const filed = async () => {
+    const g = await graph(), all = (await rpc("KnowledgeService/ListEntities", { limit: 500 })).items.filter(e => people2[e.name] === e.id)
+    const name = id => g.classes.find(c => c.id === id)?.label || id
+    return [...all.map(e => `${e.name} is ${e.class}`).sort(), ...g.properties.filter(p => ["prp_works", "prp_badge"].includes(p.id)).map(p => `${p.label}: ${name(p.domain)} to ${name(p.range)}, ${p.facts}`).sort()].join("\n")
+  }
+  const whole = await filed(), split = ["Ann Lowe is employer", "Bob Hill is employee", "Cyd Moss is employee", "Dee Park is person", "badge: employee to string, 1", "works for: employee to employer, 2"].join("\n")
+  for (const stays of [false, true]) {
+    await open("entities?class_id=cls_person")
+    await page.reload()
+    if (stays) {
+      await link("Merge “person”").click()
+      await check("the list of a class leads to Merge", async () => /^#\/merge\?source=cls_person/.test(here()))
+      await open("ontology/cls_person")
+      await page.locator(".insp-title ~ .row a", { hasText: /^Split$/ }).click()
+    } else await link("Split “person”").click()
+    await check(`a class leads to its split${stays ? ", from the map" : ", from the list of entities"}`, async () => here() === "#/split/cls_person")
+    await field("Name", part(0)).fill("employer")
+    await field("Name", part(1)).fill("employee")
+    if (stays) await press("It stays", side)
+    await field("Where works for goes", props).selectOption({ label: "employee" })
+    await field("What works for points to", props).selectOption({ label: "employer" })
+    await field("Where badge goes", props).selectOption({ label: "employee" })
+    await check("whom others work for looks like an employer", async () => /Ann Lowe\s*Looks like employer: “works for” points to it/.test(await people.innerText()), await people.innerText())
+    await press("Take all suggestions", people)
+    await check("the numbers follow", async () => /1 entity goes to “employer”[^]*2 entities go to “employee”/.test(await told()), await told())
+    await press("Split into 2", side)
+    await done.waitFor()
+    await check(`everybody and every fact is where it belongs${stays ? ", and the person stays above" : ""}`, async () => await filed() === split && (await cls("employer")).parent === (stays ? "cls_person" : null), await filed())
+    if (stays) break
+    await press("Undo", done)
+    await says("Undone")
+    await check("Undo brings the person back as it was", async () => await filed() === whole && !await cls("employer"), await filed())
+  }
+  for (const label of ["employer", "employee"]) {
+    await open(`merge?source=${(await cls(label)).id}&target=cls_person`)
+    await press(/^Merge into/, side)
+    await done.waitFor()
+  }
+  await check("merged back, they are persons again with the same facts", async () => await filed() === whole, await filed())
+
   // ---- a property, and a long list ----
   const from = was.properties.filter(p => p.status === "accepted" && p.kind === "object").sort((a, b) => b.facts - a.facts)[0]
   await open(`split/${from.id}`)
