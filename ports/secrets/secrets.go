@@ -21,6 +21,18 @@ type Store interface {
 	Delete(ctx context.Context, s scope.Scope, name string) error
 }
 
+// Usable says why nothing can be kept in a store, and nil when something can. A store that may be there without being
+// ready, such as one that waits for its key, says so in a method Usable.
+func Usable(s Store) error {
+	if s == nil {
+		return errors.New("there is no place for secrets here")
+	}
+	if u, ok := s.(interface{ Usable() error }); ok {
+		return u.Usable()
+	}
+	return nil
+}
+
 // key names one secret.
 type key struct {
 	scope scope.Scope

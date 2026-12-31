@@ -1755,6 +1755,7 @@ type ProvidersResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Providers     []*ProviderInfo        `protobuf:"bytes,1,rep,name=providers,proto3" json:"providers,omitempty"`
 	Routes        map[string]string      `protobuf:"bytes,2,rep,name=routes,proto3" json:"routes,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"` // capability or step -> provider, as the operator set them
+	NoKeys        string                 `protobuf:"bytes,3,opt,name=no_keys,json=noKeys,proto3" json:"no_keys,omitempty"`                                                             // why no key can be kept here, empty when one can
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1801,6 +1802,13 @@ func (x *ProvidersResponse) GetRoutes() map[string]string {
 		return x.Routes
 	}
 	return nil
+}
+
+func (x *ProvidersResponse) GetNoKeys() string {
+	if x != nil {
+		return x.NoKeys
+	}
+	return ""
 }
 
 type PutProviderRequest struct {
@@ -2794,10 +2802,11 @@ const file_argus_llmgateway_v1_llmgateway_proto_rawDesc = "" +
 	"\f_temperature\"\x11\n" +
 	"\x0fDescribeRequest\"@\n" +
 	"\x10ProvidersRequest\x12,\n" +
-	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\"\xdb\x01\n" +
+	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\"\xf4\x01\n" +
 	"\x11ProvidersResponse\x12?\n" +
 	"\tproviders\x18\x01 \x03(\v2!.argus.llmgateway.v1.ProviderInfoR\tproviders\x12J\n" +
-	"\x06routes\x18\x02 \x03(\v22.argus.llmgateway.v1.ProvidersResponse.RoutesEntryR\x06routes\x1a9\n" +
+	"\x06routes\x18\x02 \x03(\v22.argus.llmgateway.v1.ProvidersResponse.RoutesEntryR\x06routes\x12\x17\n" +
+	"\ano_keys\x18\x03 \x01(\tR\x06noKeys\x1a9\n" +
 	"\vRoutesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xa0\x01\n" +

@@ -123,7 +123,15 @@ func (h *Handler) Decide(ctx context.Context, m *gatewayv1.DecideRequest) (*gate
 func (h *Handler) Providers(ctx context.Context, m *gatewayv1.ProvidersRequest) (*gatewayv1.ProvidersResponse, error) {
 	ctx, _ = withScope(ctx, &gatewayv1.CallContext{Scope: m.GetScope()})
 	out, err := h.Gateway.Providers(ctx)
-	return out, llmgateway.CodeOf(err)
+	if err != nil {
+		return nil, llmgateway.CodeOf(err)
+	}
+	if h.Registry != nil {
+		if why := secrets.Usable(h.Registry.Secrets); why != nil {
+			out.NoKeys = why.Error()
+		}
+	}
+	return out, nil
 }
 
 // Models lists what a person may choose from for each step.

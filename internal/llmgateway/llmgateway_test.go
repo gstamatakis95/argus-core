@@ -896,6 +896,9 @@ func TestWhatCannotBeRegistered(t *testing.T) {
 	if err != nil || len(got.Msg.Providers) != 2 || got.Msg.Providers[1].Url != "" {
 		t.Errorf("who may ask sees %v: %v", got, err)
 	}
+	if got.Msg.NoKeys == "" {
+		t.Error("nobody hears that keys cannot be kept")
+	}
 }
 
 // TestAWorkspaceTakesItsProvidersWithIt erases one workspace. Its providers and keys go, those of another stay.
