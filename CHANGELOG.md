@@ -58,6 +58,7 @@ What changes from one version to the next. The newest is on top. Read the part U
 - **Tables with the same columns are read the same way.** The rows of a second sheet became things of a kind called "name" and lost their facts, because only the name of the first file said what its rows are.
 - **A fact written by hand has to fit its property.** A date takes a date, a number a number, an amount its currency, and a list one of its values. Spaces alone are no value, and a contact has no monthly price. The refusal says what the property takes.
 - **A large text file is looked through for new classes in seconds.** Fifteen thousand short sentences kept a workspace busy for minutes, and every later upload of it waited.
+- **Nothing of a deleted workspace stays in the database.** Copies of its ontology, the names its automations use and the history of its answer tests were left behind. The same holds for a sample that is removed.
 
 ### Removed
 

@@ -3385,6 +3385,10 @@ func (s *Service) Leave(ctx context.Context, sc scope.Scope) error {
 	}
 	err := s.o.DB.InTx(ctx, sc, func(ctx context.Context, tx db.Tx) error {
 		_, err := tx.Delete(ctx, served, expr.And(expr.Eq("tenant", sc.Tenant), expr.Eq("namespace", sc.Namespace)))
+		if err != nil {
+			return err
+		}
+		_, err = tx.Delete(ctx, kv, expr.Eq("key", stateKey))
 		return err
 	})
 	s.scopes.mu.Lock()

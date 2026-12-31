@@ -4204,6 +4204,11 @@ func Tables() []*store.Table {
 	return []*store.Table{OpLog, ChangeSets, ChangeOps}
 }
 
+// Derived lists the tables that are worked out from the log. They are never cloned, and erased with a namespace.
+func Derived() []*store.Table {
+	return []*store.Table{snapshots}
+}
+
 // tboxLog reads the TBox op log in order.
 func (s *Store) tboxLog(ctx context.Context, where expr.Expr) ([]store.Row, error) {
 	return s.St.Rows(ctx, OpLog, store.Query{Where: where,

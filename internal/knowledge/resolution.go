@@ -728,6 +728,11 @@ var (
 		"fault", store.Text, "due", store.Stamp, "created_at", store.Stamp)}
 )
 
+// RuleTables lists the tables of the rules, which are never cloned, and erased with a namespace.
+func RuleTables() []*store.Table {
+	return []*store.Table{ruleSets, ruleMatches}
+}
+
 // The rows of a rule set: its number, which every save reads, the rules, and the names they use.
 const (
 	setNumber = "number"
@@ -795,11 +800,15 @@ func (k *Knowledge) PublishRules(ctx context.Context, defs []flow.Def) error {
 	})
 }
 
-// putSet writes a row of the set and moves the number on.
+// putSet writes a row of the set and moves the number on. The first number is the time, so that a namespace that was
+// erased and made again never takes the rules that a process still holds for those of now.
 func (k *Knowledge) putSet(ctx context.Context, id string, v any) error {
 	n, err := k.ruleNumber(ctx)
 	if err != nil {
 		return err
+	}
+	if n == 0 {
+		n = time.Now().UnixMicro()
 	}
 	for id, r := range map[string]store.Row{id: {"revision": n + 1, "defs": v},
 		setNumber: {"revision": n + 1, "defs": nil}} {

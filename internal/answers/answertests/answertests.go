@@ -533,6 +533,15 @@ func (s *Service) Leave(ctx context.Context, sc scope.Scope) error {
 	return nil
 }
 
+// EraseTenant deletes everything of a tenant, with the versions of its questions and the list of its deleted sources.
+func (s *Service) EraseTenant(ctx context.Context, tenant string) error {
+	ctx, st, err := s.home(ctx, tenant)
+	if err != nil {
+		return err
+	}
+	return st.Clear(ctx)
+}
+
 // drop deletes a dataset with its questions and runs, and counts those.
 func drop(ctx context.Context, st *store.Store, id string) (qs, rs int, err error) {
 	err = st.InTx(ctx, func(ctx context.Context) error {

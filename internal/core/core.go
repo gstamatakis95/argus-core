@@ -488,6 +488,9 @@ func (d *Domains) eraseTenant(ctx context.Context, j jobs.Job) (json.RawMessage,
 	if err := d.Namespaces.EraseAll(ctx, tenant); err != nil {
 		return nil, err
 	}
+	if err := d.Tests.EraseTenant(ctx, tenant); err != nil {
+		return nil, err
+	}
 	if err := d.eraseFiles(ctx, tenant); err != nil {
 		return nil, err
 	}
@@ -1321,13 +1324,15 @@ func identityChecks(o *registry.Ontology, data *aboxData) []registry.Violation {
 // How each domain clones its part of a namespace and erases it, and how a namespace is filled with a sample.
 
 // storePart clones the bitemporal store of a domain. passive marks a domain that writes on its own accord, whose rows
-// do not make a namespace used. after settles what must not be copied as it was.
+// do not make a namespace used. after settles what must not be copied as it was. uncloned are tables that a clone goes
+// without and that are erased all the same.
 type storePart struct {
-	name    string
-	st      *store.Store
-	passive bool
-	keep    func(ctx context.Context, from scope.Scope, asOf string) (func(kind string, r store.Row) bool, error)
-	after   func(ctx context.Context, from, to *store.Store) error
+	name     string
+	st       *store.Store
+	passive  bool
+	uncloned []*store.Table
+	keep     func(ctx context.Context, from scope.Scope, asOf string) (func(kind string, r store.Row) bool, error)
+	after    func(ctx context.Context, from, to *store.Store) error
 }
 
 // Name names the domain.
@@ -1374,7 +1379,7 @@ func (p storePart) Erase(ctx context.Context, s scope.Scope) error {
 	if err != nil {
 		return err
 	}
-	return st.Clear(ctx)
+	return st.Clear(ctx, p.uncloned...)
 }
 
 // timedPart clones a domain that keeps its rows by instants of its own.
@@ -1496,8 +1501,8 @@ func (d *Domains) openNamespaces(context.Context, Options) error {
 	knowledge := namespaces.Layer{Name: "knowledge", Parts: []namespaces.Part{
 		timedPart{name: "settings", first: d.Settings.Store.First, clone: d.Settings.Store.Clone,
 			erase: d.Settings.Store.Erase},
-		storePart{name: "registry", st: d.RegStore, keep: withoutList},
-		storePart{name: "knowledge", st: d.Knowledge.Store()},
+		storePart{name: "registry", st: d.RegStore, keep: withoutList, uncloned: registry.Derived()},
+		storePart{name: "knowledge", st: d.Knowledge.Store(), uncloned: knowledge.RuleTables()},
 		storePart{name: "extraction", st: d.Extraction.St, after: extraction.CloseClonedRuns,
 			keep: ofKnownDocs(d.knownDocs)},
 		storePart{name: "review", st: d.Review.Store()},
