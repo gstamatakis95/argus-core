@@ -243,6 +243,14 @@ func callerName(who people.Found, h http.Header) string {
 	return cmp.Or(who.Name, actorOf(h))
 }
 
+// namedBy is the person that a request says it acts for. Whoever signed in acts for themselves, whatever a header says.
+func namedBy(who people.Found, h http.Header) string {
+	if who.Signed && who.Kind != access.Agent {
+		return ""
+	}
+	return actorOf(h)
+}
+
 // route is a route's function.
 type route func(c *call) (any, error)
 
@@ -426,8 +434,9 @@ func (g *API) around(next connect.UnaryFunc) connect.UnaryFunc {
 		if err != nil {
 			return nil, err
 		}
+		named := namedBy(who, req.Header())
 		if who.Signed && slices.Contains(own, procedure) {
-			if err := alerts.OwnOnly(who.Name, actorOf(req.Header())); err != nil {
+			if err := alerts.OwnOnly(who.Name, named); err != nil {
 				return nil, err
 			}
 		}
@@ -438,7 +447,7 @@ func (g *API) around(next connect.UnaryFunc) connect.UnaryFunc {
 			}
 		}
 		if msg, ok := req.Any().(proto.Message); ok {
-			rpc.ActAs(msg, actorOf(req.Header()))
+			rpc.ActAs(msg, named)
 		}
 		name := callerName(who, req.Header())
 		ctx = rpc.Named(ctx, cmp.Or(name, nobody))

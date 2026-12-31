@@ -1406,6 +1406,33 @@ func TestAnInstallationWithATokenDoesNotOpenWithAdmin(t *testing.T) {
 	}
 }
 
+// TestWhoSignedInIsWhoActs checks that a header cannot name another author for somebody who signed in, nor keep them
+// from what is their own, in the first workspace and in one they made.
+func TestWhoSignedInIsWhoActs(t *testing.T) {
+	b := house(t, server.Options{})
+	b.want(204, "/sign-in", signIn("admin", "admin"))
+	b.want(200, accessCalls+"CreateWorkspace", `{"name": "Fourth"}`)
+	for _, tenant := range []string{"default", "fourth"} {
+		head := []string{"x-argus-tenant", tenant, "x-argus-actor", "reviewer"}
+		for _, call := range []string{"argus.review.v1.TeamService/Pulse", "argus.review.v1.TeamService/GetInbox",
+			"argus.alerts.v1.AlertsService/Count", "argus.alerts.v1.AlertsService/ListAlerts",
+			"argus.alerts.v1.AlertsService/GetPrefs"} {
+			b.want(200, "/"+call, "{}", head...)
+		}
+		b.want(403, "/argus.alerts.v1.AlertsService/ListAlerts", `{"member": "reviewer"}`, head...)
+		me := b.want(200, "/argus.review.v1.TeamService/GetMe", "{}", head...)
+		if !strings.Contains(me, `"name":"admin"`) || !strings.Contains(me, `"member":true`) {
+			t.Errorf("in %s they are %.200s", tenant, me)
+		}
+		b.want(200, "/argus.registry.v1.OntologyService/EditOntology",
+			`{"ops": [{"op": "add_class", "label": "Probe"}]}`, head...)
+		if v := b.want(200, "/argus.registry.v1.OntologyService/ListVersions", "{}", head...); !strings.Contains(v,
+			`"author":"admin"`) || strings.Contains(v, "reviewer") {
+			t.Errorf("in %s the change is by %.300s", tenant, v)
+		}
+	}
+}
+
 // TestAHostWithoutPasswordsHasNone checks a host that embeds core never opens with admin unless it asks for passwords.
 func TestAHostWithoutPasswordsHasNone(t *testing.T) {
 	ts := httptest.NewServer(open(t, "memory://"+t.Name(), server.Options{Token: "root"}).Handler())
