@@ -44,7 +44,13 @@ type entityQuery struct {
 	offset, limit            int
 	// fold leaves out the numbered things of a class that has many, unless a name or a class is asked for. Then it says
 	// what they are about.
-	fold bool
+	fold   bool
+	usable bool // none that waits or was rejected
+}
+
+// inUse tells whether a file of a list leaves out what waits or was rejected: not when it asks for what was rejected.
+func inUse(review string) bool {
+	return !search.TagSet(review)["REJECTED"]
 }
 
 // listEntities answers ListEntities.
@@ -134,6 +140,9 @@ type listedEntity struct {
 
 // entities is the entity list with its review and class facets.
 func (w *wb) entities(q entityQuery) (*entityListPage, error) {
+	if err := search.CheckTags(q.review); err != nil {
+		return nil, err
+	}
 	facts, nfacts, ndocs, err := w.entityCounts()
 	if err != nil {
 		return nil, err
@@ -141,7 +150,7 @@ func (w *wb) entities(q entityQuery) (*entityListPage, error) {
 	tags, classes, text := search.TagSet(q.review), w.c.Schema.Family(q.classID), foldQuery(q.q)
 	found, byReview, byClass := []listedEntity{}, &counter{}, &counter{}
 	for _, e := range w.ents {
-		if store.Str(e, "status") == "merged" || !nameMatches(e, text) {
+		if !q.lists(e, text) {
 			continue
 		}
 		tag, cid := w.tagOf(e), store.Str(e, "class_id")
@@ -168,6 +177,13 @@ func (w *wb) entities(q entityQuery) (*entityListPage, error) {
 	}
 	out.Total, out.Items = len(out.Items), page(out.Items, q.offset, q.limit)
 	return out, nil
+}
+
+// lists tells whether an entity belongs in the list before its facets are looked at: it is still there, may be used
+// when only such ones are asked for, and has the text in a name.
+func (q entityQuery) lists(e store.Row, text string) bool {
+	gone := slices.Contains([]string{"merged", knowledge.Orphaned}, store.Str(e, "status"))
+	return !gone && (!q.usable || !knowledge.IsAside(e)) && nameMatches(e, text)
 }
 
 // aliases are the other names of an entity, never nil.
@@ -582,38 +598,41 @@ func (g *API) mergeEntities(ctx context.Context, m *knowledgev1.MergeEntitiesReq
 			done = append(done, src)
 		}
 	}
-	fit, err := g.mergeInto(ctx, m.GetTarget(), done, m.GetReviewer())
+	into, fit, err := g.mergeInto(ctx, m.GetTarget(), done, m.GetReviewer())
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"merged": done, "into": m.GetTarget(), "revalidation": fit}, nil
+	return map[string]any{"merged": done, "into": into, "revalidation": fit}, nil
 }
 
-// mergeInto merges entities into one and counts the facts that fit the ontology or each other differently now.
-func (g *API) mergeInto(ctx context.Context, target string, sources []string, reviewer string) (map[string]int,
-	error) {
+// mergeInto merges entities into one, says which one is left, and counts the facts that fit the ontology or each other
+// differently now.
+func (g *API) mergeInto(ctx context.Context, target string, sources []string, reviewer string) (into string,
+	fit map[string]int, err error) {
 	k, err := g.d.KnowledgeIn(ctx)
 	if err != nil {
-		return nil, err
+		return "", nil, err
 	}
 	r, err := g.d.ReviewIn(ctx)
 	if err != nil {
-		return nil, err
+		return "", nil, err
 	}
 	dst, err := k.Entity(ctx, target)
 	if err != nil {
-		return nil, err
+		return "", nil, err
 	}
 	part := knowledge.Part{Entities: append([]string{target, cmp.Or(store.Str(dst, "id"), target)}, sources...)}
-	var fit map[string]int
 	err = g.d.Together(ctx, func(ctx context.Context) error {
 		fit, err = r.Refit(ctx, part, func(ctx context.Context) error {
-			_, err := k.MergeByPerson(ctx, target, sources, reviewer)
+			done, err := k.MergeByPerson(ctx, target, sources, reviewer)
+			if err == nil {
+				into = store.Str(done.Survivor, "id")
+			}
 			return err
 		})
 		return err
 	})
-	return fit, err
+	return into, fit, err
 }
 
 // retypeEntities answers RetypeEntities. All of them move, or none when one cannot.
@@ -665,6 +684,7 @@ type factQuery struct {
 	flagged                                                      *bool
 	minConf, maxConf                                             *float64
 	offset, limit                                                int
+	usable                                                       bool // no facts about what waits or was rejected
 }
 
 // listFacts answers ListFacts.
@@ -706,7 +726,7 @@ func (w *wb) factWhere(q factQuery) (expr.Expr, error) {
 // keep says whether a fact passes the class, flag, confidence and text filters.
 func (q factQuery) keep(f knowledge.FactView, classes map[string]bool, text string) bool {
 	switch {
-	case !f.TouchesClass(classes), q.flagged != nil && f.Flagged != *q.flagged,
+	case q.usable && f.Aside, !f.TouchesClass(classes), q.flagged != nil && f.Flagged != *q.flagged,
 		q.minConf != nil && f.Confidence < *q.minConf, q.maxConf != nil && f.Confidence > *q.maxConf:
 		return false
 	}
@@ -747,6 +767,9 @@ type openItem struct {
 
 // facts is the fact list with its review and property facets.
 func (w *wb) facts(q factQuery) (*factPage, error) {
+	if err := cmp.Or(search.CheckTags(q.review), search.CheckState(q.state)); err != nil {
+		return nil, err
+	}
 	where, err := w.factWhere(q)
 	if err != nil {
 		return nil, err
@@ -995,6 +1018,11 @@ func (w *wb) newFact(m *knowledgev1.AddFactRequest) (store.Row, error) {
 	if s == nil {
 		return nil, notFoundErr(m.GetSubjectId())
 	}
+	view := knowledge.OntologyView{O: w.o}
+	def, _ := view.Property(p.ID)
+	if err := knowledge.CheckDomain(view, store.Str(s, "class_id"), def); err != nil {
+		return nil, err
+	}
 	row := store.Row{"subject_id": s["id"], "property_id": p.ID, "object_id": nil, "value": nil, "value_norm": nil,
 		"assertion_status": m.GetAssertionStatus(), "confidence": knowledge.SureOf(w.ctx), "speaker": nil,
 		"ontology_version": w.o.VersionString(), "origin": access.Hand(w.ctx), "locked": !access.ByAgent(w.ctx),
@@ -1012,15 +1040,16 @@ func (w *wb) newFact(m *knowledgev1.AddFactRequest) (store.Row, error) {
 		}
 		row["object_id"] = ob["id"]
 	} else {
-		if err := knowledge.CheckValue(m.GetValue().AsInterface()); err != nil {
+		value := knowledge.Trimmed(m.GetValue().AsInterface())
+		if err := knowledge.CheckValueOf(def, value); err != nil {
 			return nil, err
 		}
 		dt := p.Range
 		if dt == "string" {
 			dt = ""
 		}
-		_, norm := knowledge.Normalize(m.GetValue().AsInterface(), dt)
-		row["value"], row["value_norm"] = m.GetValue().AsInterface(), norm
+		_, norm := knowledge.Normalize(value, dt)
+		row["value"], row["value_norm"] = value, norm
 	}
 	return row, w.factTimes(m, row)
 }
@@ -1656,12 +1685,10 @@ type graphQuery struct {
 func (w *wb) graphQueryOf(m *knowledgev1.GetGraphRequest) *graphQuery {
 	q := &graphQuery{fold: m.GetFold(), unfold: basic.SetOf(m.GetUnfold()), depth: 1, minConf: m.GetMinConf(),
 		limit: max(2, min(maxGraphNodes, cmp.Or(int(m.GetLimit()), 150))), props: basic.SetOf(m.GetPropertyId()),
-		want: map[string]bool{}, hidden: basic.SetOf(m.GetHide()), flagged: m.GetFlagged()}
+		want:   search.TagSet(strings.Join(m.GetReview(), ",")),
+		hidden: basic.SetOf(m.GetHide()), flagged: m.GetFlagged()}
 	if m.GetDepth() >= 2 {
 		q.depth = 2
-	}
-	for _, r := range m.GetReview() {
-		q.want[strings.ToUpper(r)] = true
 	}
 	if len(m.GetClassId()) > 0 {
 		q.classes = map[string]bool{}
@@ -1846,6 +1873,9 @@ func (b *graphBuild) choose() ([]string, int) {
 
 // getGraph answers GetGraph.
 func (g *API) getGraph(ctx context.Context, w *wb, m *knowledgev1.GetGraphRequest) (any, error) {
+	if err := search.CheckTags(m.GetReview()...); err != nil {
+		return nil, err
+	}
 	q := w.graphQueryOf(m)
 	rows, err := w.rows(knowledge.Assertions, expr.In("status", "committed", "pending"), expr.Asc("created_at"),
 		expr.Asc("id"))
@@ -1853,7 +1883,7 @@ func (g *API) getGraph(ctx context.Context, w *wb, m *knowledgev1.GetGraphReques
 		return nil, err
 	}
 	b := &graphBuild{w: w, q: q, keep: basic.SetOf(q.focus), edges: map[string]*graphEdge{}}
-	rows = linkedFacts(rows)
+	rows = slices.DeleteFunc(linkedFacts(rows), w.c.Aside)
 	if q.fold {
 		b.fold(rows)
 	}
@@ -2009,7 +2039,7 @@ func (w *wb) walk(a, b string, hops, limit int) ([][]string, error) {
 	adj := map[string][]pathEdge{}
 	for _, f := range rows {
 		s, o := store.Str(f, "subject_id"), store.Str(f, "object_id")
-		if o == "" {
+		if o == "" || w.c.Aside(f) {
 			continue
 		}
 		adj[s] = append(adj[s], pathEdge{store.Str(f, "id"), o})
@@ -2710,7 +2740,7 @@ func (g *API) searchAll(ctx context.Context, m *workbenchv1.SearchAllRequest) (a
 				basic.String(w.className(store.Str(e, "class_id")))}})
 		}
 	}
-	facts, err := w.facts(factQuery{q: m.GetQ(), state: "live", sort: "-confidence", limit: 6})
+	facts, err := w.facts(factQuery{q: m.GetQ(), state: "live", sort: "-confidence", limit: 6, usable: true})
 	if err != nil {
 		return nil, err
 	}

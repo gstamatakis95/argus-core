@@ -59,7 +59,7 @@
 <thead><tr><th>Action</th><th>What it does</th><th>Sent again after a lost connection</th></tr></thead>
 <tbody>
 <tr><td><code>log</code></td><td>Writes a line to the log of the server</td><td>yes</td></tr>
-<tr><td><code>webhook</code></td><td>Sends a <a href="https://cloudevents.io">CloudEvent</a> to a connected address</td><td>yes, with the same id</td></tr>
+<tr><td><code>webhook</code></td><td>Sends a <a href="https://cloudevents.io">CloudEvent</a> to a connected address. Its data is the change, unless you give your own</td><td>yes, with the same id</td></tr>
 <tr><td><code>slack-post</code></td><td>Posts plain text to a Slack channel as your app. Nothing in the text can call people</td><td>no, it asks you</td></tr>
 <tr><td><code>ask-model</code></td><td>One question to a model, with the data you give it</td><td>yes</td></tr>
 <tr><td><code>investigate</code></td><td>An agent searches the graph and the documents, and reports. It may leave suggestions for a person</td><td>yes</td></tr>

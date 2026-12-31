@@ -35,6 +35,7 @@ import (
 
 	accessv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/access/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/access/v1/accessv1connect"
+	refusal "github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/people/store"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
@@ -236,6 +237,9 @@ func (s *Service) internal(err error) error {
 		return connect.NewError(connect.CodeInvalidArgument, errors.New("that value is not allowed"))
 	}
 	s.logger().Error("access call failed", "err", err)
+	if errors.Is(err, refusal.ErrUnavailable) {
+		return connect.NewError(connect.CodeUnavailable, errors.New(refusal.Says(err)))
+	}
 	return connect.NewError(connect.CodeInternal, errors.New("internal error"))
 }
 
@@ -624,6 +628,7 @@ func (s *Service) Find(ctx context.Context, h http.Header) (Found, error) {
 			return err
 		}
 		f.Name, err = tx.Handle(ctx, f.Tenant, c.ID)
+		f.Name = cmp.Or(f.Name, c.Name)
 		return err
 	}))
 }
@@ -1120,27 +1125,27 @@ func (d *desk) mark(hash, password string) [sha256.Size]byte {
 	return [sha256.Size]byte(m.Sum(nil))
 }
 
-// known tells whether a password was right for a hash before.
-func (d *desk) known(mark [sha256.Size]byte) bool {
+// try refuses a username that has to wait, whatever the password, since an answer would tell whoever guesses which one
+// is right. Else it tells whether the password was right before, and counts the try when it was not.
+func (d *desk) try(username string, mark [sha256.Size]byte) (known bool, err error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	return d.right[mark]
-}
-
-// try counts a try before it is made, and tells whether the username may have one.
-func (d *desk) try(username string) bool {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	if len(d.tried) >= maxKept {
+	if _, ok := d.tried[username]; !ok && len(d.tried) >= maxKept {
 		clear(d.tried)
 	}
 	t := d.tried[username]
 	if now().Sub(t.since) >= tryFor {
 		t = tries{since: now()}
 	}
+	if t.n >= maxWrong {
+		return false, errTries
+	}
+	if d.right[mark] {
+		return true, nil
+	}
 	t.n++
 	d.tried[username] = t
-	return t.n <= maxWrong
+	return false, nil
 }
 
 // was remembers a right password, and forgets the wrong ones before it.
@@ -1175,11 +1180,8 @@ func (d *desk) seat(ctx context.Context) (func(), error) {
 func (d *desk) compare(ctx context.Context, username, hash, password string) (bool, error) {
 	d.open()
 	mark := d.mark(hash, password)
-	if d.known(mark) {
-		return true, nil
-	}
-	if !d.try(username) {
-		return false, errTries
+	if known, err := d.try(username, mark); known || err != nil {
+		return known, err
 	}
 	leave, err := d.seat(ctx)
 	if err != nil {
@@ -2233,7 +2235,7 @@ func (s *Service) FirstAdmin(ctx context.Context, first string) (bool, error) {
 		return false, err
 	}
 	if p.User != "" && (first == "" || !p.Standard) {
-		return p.Standard, nil
+		return p.Standard, s.nameEverywhere(ctx)
 	}
 	p = store.Password{User: operatorID, Username: cmp.Or(p.Username, StandardName)}
 	err = errors.Join(s.put(ctx, p, cmp.Or(first, StandardPassword)), s.endSessions(ctx, operatorID, ""))
@@ -3137,6 +3139,28 @@ func (s *Service) Introduce(ctx context.Context, name string) error {
 	})
 }
 
+// nameEverywhere gives whoever runs the program their name in those of their workspaces that were made without it.
+func (s *Service) nameEverywhere(ctx context.Context) error {
+	c, err := s.theOperator(ctx)
+	if err != nil {
+		return err
+	}
+	var mine []store.Workspace
+	err = s.DB.Tx(ctx, store.Bind{User: c.ID}, func(tx store.Tx) error {
+		mine, err = tx.MyWorkspaces(ctx, c.ID)
+		return err
+	})
+	for _, w := range mine {
+		if err != nil {
+			break
+		}
+		err = s.DB.Tx(ctx, store.Bind{Tenant: w.Tenant, User: c.ID}, func(tx store.Tx) error {
+			return takeHandle(ctx, tx, w.Tenant, c.User)
+		})
+	}
+	return err
+}
+
 // invent finds or makes somebody of a name who is made up, and returns "" when the name is that of a real person.
 func invent(ctx context.Context, tx store.Tx, tenant, kind, name string) (string, error) {
 	id, err := tx.HandleOwner(ctx, tenant, name)
@@ -4022,10 +4046,10 @@ func addMember(ctx context.Context, tx store.Tx, tenant string, u store.User, ro
 }
 
 // takeHandle gives somebody who has none the name they go by in a workspace: their address when it is verified, else
-// the name they were given, with a number when it is taken. The operator gets one when they are named.
+// the name they were given, with a number when it is taken. The operator gets one once they are named.
 func takeHandle(ctx context.Context, tx store.Tx, tenant string, u store.User) error {
 	had, err := tx.Handle(ctx, tenant, u.ID)
-	if err != nil || had != "" || u.ID == operatorID {
+	if err != nil || had != "" || u.ID == operatorID && (u.Name == "" || u.Name == operatorName) {
 		return err
 	}
 	base := cmp.Or(u.Name, u.Email, u.ID)

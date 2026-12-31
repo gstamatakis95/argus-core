@@ -1,7 +1,7 @@
 // Overview: what exists, how much of it a person has looked at, and what to do next.
 import { SampleCard } from "./samples.js"
 import { PageHead } from "./parts.js"
-import { named, html, useState, act, useData, Loading, Status, STATUSES, STATUS_LABEL, href, plural, when, toast, extract, ontologyCall, benchCall, ModelPick, modelOf, stepsOf } from "./ui.js"
+import { inWords, named, html, useState, act, can, useData, Loading, Status, STATUSES, STATUS_LABEL, href, plural, when, toast, extract, ontologyCall, benchCall, ModelPick, modelOf, stepsOf } from "./ui.js"
 
 function Progress({ label, counts, to }) {
   const total = STATUSES.reduce((a, s) => a + (counts[s] || 0), 0) || 1
@@ -17,11 +17,11 @@ const CLASSES = stepsOf("StartDiscovery").slice(1)
 const withModel = r => modelOf(r) ? `, with ${modelOf(r)}` : ""
 
 function Runs({ summary }) {
-  const [busy, setBusy] = useState("")
+  const [busy, setBusy] = useState(""), mayRun = can("steward")
   const run = async (kind, method, body, say) => {
     setBusy(kind)
     const r = await act(() => extract(method, body).then(r => {
-      if (r.state !== "done") throw new Error((r.error || "The run failed").split("\n")[0])
+      if (r.state !== "done") throw new Error(inWords((r.error || "The run failed").split("\n")[0]))
       return r
     }), say)
     setBusy("")
@@ -34,12 +34,12 @@ function Runs({ summary }) {
     if (v) toast(v.total ? `${plural(v.total, "problem")} found: ${Object.entries(v.counts).filter(([, n]) => n).map(([k, n]) => `${n} ${k.replace(/_/g, " ")}`).join(", ")}` : "Everything is consistent. No problems found.", !!v.total)
   }
   return html`<div class="stack"><div class="row">
-      <button class="btn" disabled=${!!busy} onClick=${() => run("population", "StartPopulation", { only_new: true }, r => `Read the new sources: ${plural(r.facts_written, "fact")} recorded, ${r.facts_flagged} flagged for a look${withModel(r)}`)}>${busy === "population" ? "Reading sources" : "Extract facts from new sources"}</button>
-      <button class="btn" disabled=${!!busy} onClick=${() => run("discovery", "StartDiscovery", {}, r => r.registry_changeset_id ? `Discovery made ${plural(r.statements_applied, "schema change")}. They are live, see Review${withModel(r)}.` : "Discovery found nothing new to add")}>${busy === "discovery" ? "Looking for new classes" : "Look for new classes and properties"}</button>
+      ${mayRun && html`<button class="btn" disabled=${!!busy} onClick=${() => run("population", "StartPopulation", { only_new: true }, r => `Read the new sources: ${plural(r.facts_written, "fact")} recorded, ${r.facts_flagged} flagged for a look${withModel(r)}`)}>${busy === "population" ? "Reading sources" : "Extract facts from new sources"}</button>
+      <button class="btn" disabled=${!!busy} onClick=${() => run("discovery", "StartDiscovery", {}, r => r.registry_changeset_id ? `Discovery made ${plural(r.statements_applied, "schema change")}. They are live, see Review${withModel(r)}.` : "Discovery found nothing new to add")}>${busy === "discovery" ? "Looking for new classes" : "Look for new classes and properties"}</button>`}
       <button class="btn" disabled=${!!busy} onClick=${validate}>${busy === "validate" ? "Checking" : "Check consistency"}</button></div>
-    ${summary.backend === "model" && html`<${ModelPick} steps=${stepsOf("StartPopulation")} label="Model that reads sources"/><${ModelPick} steps=${CLASSES} label="Model that looks for classes"/>`}
-    <p class="help">Results are live as soon as a run finishes${summary.review_mode === "gated" ? " (this deployment holds low-confidence items for review first)" : ""}. Whatever you have reviewed or locked is left alone.</p>
-    <p class="help">Runs use the “${summary.backend}” backend.</p>
+    ${mayRun && summary.backend === "model" && html`<${ModelPick} steps=${stepsOf("StartPopulation")} label="Model that reads sources"/><${ModelPick} steps=${CLASSES} label="Model that looks for classes"/>`}
+    ${mayRun && html`<p class="help">Results are live as soon as a run finishes${summary.review_mode === "gated" ? " (this deployment holds low-confidence items for review first)" : ""}. Whatever you have reviewed or locked is left alone.</p>
+    <p class="help">Runs use the “${summary.backend}” backend.</p>`}
     ${summary.runs.length > 0 && html`<div class="small dim">Last run: ${({ discovery: "discovery", upload: "a file was added" }[summary.runs[0].kind] || "extraction")}, ${summary.runs[0].status}, ${when(summary.runs[0].finished_at || summary.runs[0].started_at)}</div>`}</div>`
 }
 
@@ -75,7 +75,7 @@ export function OverviewView() {
   const state = useData(() => benchCall("GetOverview"), [])
   return html`<${Loading} state=${state}>${s => {
     const c = s.counts, r = s.review, facts = (c.assertions.committed || 0) + (c.assertions.pending || 0), unread = r.facts.UNREVIEWED || 0
-    if (!c.documents) return html`<div class="stack loose"><${Begin}/><section><h2>Run the agents</h2><${Runs} summary=${s}/></section></div>`
+    if (!c.documents) return html`<div class="stack loose"><${Begin}/><section><h2>${can("steward") ? "Run the agents" : "Check the ontology"}</h2><${Runs} summary=${s}/></section></div>`
     return html`<div>
       <${PageHead} title=${html`<a href=${href("facts")}>${plural(facts, "fact")}</a> about <a href=${href("entities")}>${plural(c.entities, "entity", "entities")}</a>, read from <a href=${href("sources")}>${plural(c.documents, "source")}</a>`}
         lede=${`All of it is available now, in the API and the exports. ${unread ? `${plural(unread, "fact")} ${unread === 1 ? "has" : "have"} not been looked at by a person yet.` : "A person has looked at every fact."}`}>
@@ -93,7 +93,7 @@ export function OverviewView() {
             <div class="legend">${STATUSES.map(st => html`<${Status} status=${st}/>`)}</div></section>
         </div>
         <div class="stack loose">
-          <section><h2>Run the agents</h2><${Runs} summary=${s}/></section>
+          <section><h2>${can("steward") ? "Run the agents" : "Check the ontology"}</h2><${Runs} summary=${s}/></section>
           <section><h2>Recent changes by people</h2><${Changes} recent=${s.recent}/></section>
         </div>
       </div></div>`

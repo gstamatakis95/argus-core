@@ -1,5 +1,5 @@
 // History: every version of the ontology with what changed, and the running log of who did what.
-import { doer, html, useState, act, useData, useLast, Loading, href, go, plural, when, Empty, ontologyCall, teamCall, benchCall, rows } from "./ui.js"
+import { can, doer, named, html, useState, act, useData, useLast, Loading, href, go, plural, when, Empty, ontologyCall, teamCall, benchCall, rows } from "./ui.js"
 import { PageHead, askFirst } from "./parts.js"
 import { DiffLines } from "./proposals.js"
 import { Person, Avatar, MemberSelect } from "./team.js"
@@ -32,6 +32,13 @@ function Diff({ v, graph }) {
   }}<//>`
 }
 
+// Who made a version. A person whose account a program used too goes by their name here, for the version is theirs.
+const maker = v => {
+  if (v.author_kind === "human") return named(v.author)
+  const who = doer(v.author, v.kind === "agent" ? "agent" : undefined)
+  return v.kind === "agent" || !v.author || who.startsWith(v.author) ? who : named(v.author)
+}
+
 function Versions({ id, graph }) {
   const state = useData(() => rows(ontologyCall("ListVersions")), [])
   const revert = (v, force) => act(() => ontologyCall("RevertChange", { id: v.changeset_id, force }).then(async r => {
@@ -44,11 +51,11 @@ function Versions({ id, graph }) {
     if (!list.length) return html`<${Empty} title="No versions yet">The first discovery run, or your first edit, creates version 0.1.0.<//>`
     const cur = list.find(v => v.version === id) || list[0]
     return html`<div class="hist"><div class="versions">${list.map(v => html`<button aria-pressed=${v.version === cur.version} onClick=${() => go("history", v.version)}>
-        <b>${v.version}</b><small>${v.kind === "discovery" ? "Agents: discovery" : v.kind === "revert" ? `Undo by ${doer(v.author)}` : v.kind === "curator" ? `${doer(v.author)}, by request` : doer(v.author) || "edit"}</small>
+        <b>${v.version}</b><small>${v.kind === "discovery" ? "Agents: discovery" : v.kind === "revert" ? `Undo by ${maker(v)}` : v.kind === "curator" ? `${maker(v)}, by request` : maker(v) || "edit"}</small>
         <small>${plural(v.ops, "change")}, ${when(v.created_at)}</small></button>`)}</div>
       <div><div class="row mb3"><div class="grow"><h2>Version ${cur.version}</h2><span class="dim small">${(cur.rationale || "").replace(/ ?\bcha_\w+/, "")}${cur.rationale ? ". " : ""}Compared with ${cur.previous}.</span></div>
           <a class="btn sm" href=${href("ontology", null, cur.version === graph.version ? null : { version: cur.version })}>Open this version</a>
-          ${cur.changeset_id && cur.status !== "reverted" && cur.kind !== "revert" && html`<button class="btn sm danger" onClick=${async () => await askFirst(`Undo version ${cur.version}?`, "Everything it changed is taken back. This adds a new version and erases nothing.", "Undo this version") && revert(cur)}>Undo this version</button>`}
+          ${can("steward") && cur.changeset_id && cur.status !== "reverted" && cur.kind !== "revert" && html`<button class="btn sm danger" onClick=${async () => await askFirst(`Undo version ${cur.version}?`, "Everything it changed is taken back. This adds a new version and erases nothing.", "Undo this version") && revert(cur)}>Undo this version</button>`}
           ${cur.status === "reverted" && html`<span class="tag">undone later</span>`}</div>
         <${Diff} v=${cur} graph=${graph} key=${cur.version}/></div></div>`
   }}<//>`

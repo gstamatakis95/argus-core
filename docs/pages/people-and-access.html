@@ -37,7 +37,7 @@
 <p>An agent that builds the graph is an editor, and one that answers and suggests is a contributor. <a href="agents.html#connect-an-agent">Connect an agent</a> asks what it is for. Whatever its role, an agent does not confirm anything and does not override <a href="agents.html#whose-work-it-is">what a person confirmed</a>. It works for whoever added it, and the list of people and the history say so.</p>
 <p>A member can open the workspace and nothing in it. Pick it for somebody who should see one namespace only, and give them a role there.</p>
 <p>Make your own role when none of these fits. It is a list of rights, such as <code>review.decide</code> or <code>sources.upload</code>. <code>ListRoles</code> names them all.</p>
-<p>Whoever may edit the ontology of a namespace can also make it, by adding it or by writing into it. For everybody else a namespace that nobody made is empty, and a comment or a file there is refused with 404.</p>
+<p>Whoever may edit the ontology of a namespace can also make it, by adding it or by writing into it. It is in the list of namespaces either way, so a slip in the name of one can be found again. For everybody else a namespace that nobody made is empty, and a comment or a file there is refused with 404.</p>
 <p>You can only give away rights that you have yourself. A workspace always keeps at least one owner.</p>
 
 <h2 id="how-a-right-is-decided">How a right is decided</h2>
@@ -86,7 +86,7 @@ api AddMember '{"tenant": "default", "name": "Support bot", "kind": "agent", "ro
 <tr><td>None of these</td><td>Nobody, and it is refused. With <code>sign_in.open</code> it is from whoever runs Argus</td></tr>
 </tbody>
 </table>
-<p>After 20 wrong passwords in a minute a username has to wait for the rest of that minute. Whoever is signed in already does not notice. When very many people sign in with a password at once, some have to try again a moment later. Argus answers 429 to both.</p>
+<p>After 20 wrong passwords in a minute a username has to wait for the rest of that minute, and until then the right password is refused too. Whoever is signed in already does not notice, and neither does a program with a <a href="#tokens">token</a>. A program that sends the password with each call has to wait, so give it a token. When very many people sign in with a password at once, some have to try again a moment later. Argus answers 429 to both.</p>
 
 <h2 id="tokens">Tokens</h2>
 <ul>
@@ -162,5 +162,5 @@ func (p mine) Identify(ctx context.Context, h http.Header) (identity.Login, erro
 <p><code>sign_in.owners</code>, <code>sign_in.creators</code> and invites go by address too, and take a checked address of any provider.</p>
 
 <h2 id="leaving">Leaving</h2>
-<p>A paused workspace keeps everything and lets nobody work in it. A deleted one closes at once, and a background job erases its namespaces, files, people and queued work. Its key is free for a new workspace only after that. What was spent on models stays on the bill. The workspace <code>default</code> cannot be deleted.</p>
+<p>A paused workspace keeps everything and lets nobody work in it. Somebody who signs in and is in no workspace yet can make one on the first screen, when <code>sign_in.creators</code> names them. A deleted one closes at once, and a background job erases its namespaces, files, people and queued work. Its key is free for a new workspace only after that. What was spent on models stays on the bill. The workspace <code>default</code> cannot be deleted.</p>
 <p>Whoever may manage a workspace's settings can also say how much it may ask of models in a minute, under Workspaces, Model limits. See <a href="llm-gateway.html#limits">Limits</a>.</p>

@@ -45,7 +45,8 @@
 <img src="../img/workbench/source-drawer.png" alt="A quote opened in its source">
 
 <h2 id="namespaces">Namespaces</h2>
-<p>The menu at the top left says which namespace you are in and switches to another. Each one is a graph of its own, with its own documents, facts and settings. A tab stays in its namespace until you switch it there, whatever other tabs show. <strong>Explore a sample</strong> opens one that is filled already and comes with a new Argus, see <a href="samples.html">Exploring a sample</a>.</p>
+<p>At the top left stands the workspace you are in. Its name leads to the list of your workspaces, where you open another one. A tab stays in its workspace, also when it loads again.</p>
+<p>The menu below it says which namespace you are in and switches to another. Each one is a graph of its own, with its own documents, facts and settings. A tab stays in its namespace until you switch it there, whatever other tabs show. <strong>Explore a sample</strong> opens one that is filled already and comes with a new Argus, see <a href="samples.html">Exploring a sample</a>.</p>
 
 <h3 id="clone-a-namespace">Clone a namespace</h3>
 <p>A clone is a copy of a whole namespace under a new name. Use it to try an idea without touching the original, or to go back to what was known on an earlier day and continue from there.</p>
@@ -116,6 +117,7 @@ curl -u admin:admin -X POST localhost:8080/argus.namespaces.v1.NamespacesService
 <li>A column with the names that is not the first one. When the first column has only codes, numbers or dates, or repeats itself as the company does in a list of contacts, the column that names each row comes first.</li>
 <li>Dates, shares and amounts of money. They are written the way the cell shows them, such as <code>2027-01-31</code>, <code>15%</code> and <code>$1200</code>. A formula counts with its last saved result.</li>
 <li>Hundreds of columns. They are cut into several tables that repeat the first column.</li>
+<li>A second table with the same columns. When it does not say what its rows are, as a sheet whose first column is only called “Name”, they become the same kind of thing as those of the first.</li>
 </ul>
 <p>Hidden sheets are left out, and the page of the source says so. Hidden rows and columns are read. Charts, comments and colors are not. When no row names the columns, they are called <em>Column 1</em>, <em>Column 2</em> and so on, so it pays to add the names first. Save an old <code>.xls</code> as <code>.xlsx</code>. For more rows than fit, split the file, or <a href="entries.html">load them as entries</a>.</p>
 <img src="../img/drop/spreadsheet.png" alt="A spreadsheet as a source, with its rows as a table and the facts beside them">

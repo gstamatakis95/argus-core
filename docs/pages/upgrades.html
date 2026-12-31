@@ -53,7 +53,7 @@ curl -X DELETE "http://localhost:9200/argus-*"
 <img src="../diagrams/upgrade-older.svg" alt="An older argus that finds files it does not know goes on when they only added something. Else it stops and says which version to start."></picture>
 <ul>
 <li><strong>Only additions:</strong> replace the processes one by one. Nobody notices.</li>
-<li><strong>Anything else:</strong> the upgrade closes the connections of the old processes, and they get no new ones. They answer with errors until they are replaced, and <code>/readyz</code> gives 503 with the reason. So nothing old writes into tables that it does not understand. Stop them first when you can.</li>
+<li><strong>Anything else:</strong> the upgrade closes the connections of the old processes, and they get no new ones. They answer 503 with the reason until they are replaced, and so does <code>/readyz</code>, whichever part the upgrade changed. So nothing old writes into tables that it does not understand. Stop them first when you can.</li>
 </ul>
 <p>This works from the version after v0.3.0 on. Stop v0.3.0 yourself before you upgrade it.</p>
 

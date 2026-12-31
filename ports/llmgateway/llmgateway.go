@@ -555,6 +555,26 @@ func (t *Transient) Error() string { return "transient: " + t.Err.Error() }
 // Unwrap returns the cause.
 func (t *Transient) Unwrap() error { return t.Err }
 
+// Why says in plain words why a call to a model failed, for whoever waits for its answer. A limit, a budget and a
+// missing provider say what they are. Of any other error it tells neither the address nor the answer of the provider,
+// which the log has.
+func Why(err error) string {
+	for _, known := range []error{ErrLimited, ErrBudget, ErrNoProvider} {
+		if errors.Is(err, known) {
+			_, said, _ := strings.Cut(err.Error(), "llm: ")
+			return said
+		}
+	}
+	var t *Transient
+	switch {
+	case errors.As(err, &t) && t.Limited:
+		return "the provider gets too many calls at the moment"
+	case errors.As(err, &t), errors.Is(err, context.DeadlineExceeded):
+		return "the provider did not answer"
+	}
+	return "the provider did not accept the call"
+}
+
 // lost tells whether an error is a call that the provider got and did not answer.
 func lost(err error) bool {
 	var t *Transient

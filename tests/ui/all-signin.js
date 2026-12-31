@@ -3,9 +3,11 @@
 //
 //   node tests/ui/plugins/identity.js 9100 &
 //   ARGUS_DATABASE_URL=memory:// argus demo --addr 127.0.0.1:8766 \
-//     --set 'sign_in.plugins=[http://127.0.0.1:9100]' --set 'sign_in.owners=[ann@example.org]' &
+//     --set 'sign_in.plugins=[http://127.0.0.1:9100]' --set 'sign_in.owners=[ann@example.org]' \
+//     --set 'sign_in.creators=[dana@example.org]' &
 //   node tests/ui/all-signin.js http://127.0.0.1:8766 [screenshot-dir]
 const person = require("./lib/person.js")
+const calls = require("./lib/calls.js")
 
 async function signIn({ page, base, link }, name) {
   await link(/^Sign in with/).click()
@@ -17,7 +19,12 @@ async function signIn({ page, base, link }, name) {
 
 // ---- the door ----
 async function door({ page, base, open, press, field, link, unfold, check }) {
+  const refused = [], note = r => r.status() === 401 && refused.push(r.url().split("/").pop())
+  page.on("response", note)
   await open("overview")
+  await page.waitForLoadState("networkidle")
+  await check("only the question who is there is refused before anybody signs in", refused.join() === "GetMe", refused.join())
+  page.off("response", note)
   await unfold(page.locator("summary", { hasText: "Use an access token" }))
   await field("Access token").fill("nonsense")
   await press("Use this token")
@@ -146,15 +153,32 @@ async function outside({ page, base, open, press, dialog, says, check, arrives }
   await signIn({ ...carl, base }, "Carl")
   await carl.press("Accept", welcome)
   await carl.page.locator(".rail .ident").waitFor()
-  await carl.page.evaluate(() => localStorage.clear())
+  await carl.page.evaluate(() => [localStorage, sessionStorage].forEach(s => s.clear()))
   await carl.page.goto(`${base}/?again`)
   await carl.press("Open", welcome)
   await carl.page.locator(".rail .ident").waitFor()
   await check("Open leads into the workspace", async () => !await welcome.count())
-  await carl.page.evaluate(() => localStorage.clear())
+  await carl.page.evaluate(() => [localStorage, sessionStorage].forEach(s => s.clear()))
   await carl.page.goto(`${base}/?once-more`)
   await carl.press("Sign out")
   await check("and Sign out leads out", () => carl.link(/^Sign in with/).isVisible())
+
+  // he is at work when somebody takes him out, and the workbench notices by itself
+  await signIn({ ...carl, base }, "Carl")
+  await carl.press("Open", welcome)
+  await carl.page.locator(".rail .ident").waitFor()
+  await carl.open("facts")
+  const access = async (p, call, data) => {
+    const r = await p.request.post(base + calls.address(`AccessService/${call}`), { data })
+    await check(`${call} answers`, r.ok(), await r.text())
+    return r.json()
+  }
+  const { user, workspaces: [{ id: tenant }] } = await access(carl.page, "Me", {})
+  await access(page, "RemoveMember", { tenant, user_id: user.id })
+  await welcome.waitFor({ timeout: 20000 }).catch(() => {})   // it asks every few seconds
+  await check("whoever is taken out of the workspace sees the welcome screen", () => welcome.isVisible(), carl.here())
+  await check("and nothing of the workspace", async () => !await carl.page.locator(".rail").count())
+  await check("nor a way back into it", async () => /in no workspace yet/.test(await welcome.innerText()) && !await carl.button("Open", welcome).count())
 
   // the workspace goes, with its id typed
   await open("people/workspaces")
@@ -164,8 +188,21 @@ async function outside({ page, base, open, press, dialog, says, check, arrives }
   await check("a workspace goes only with its id", () => press("Erase the workspace", dialog).then(() => false, () => true))
 }
 
+// ---- somebody new who may make a workspace ----
+async function founder({ base, check, arrives }) {
+  const dana = await arrives(), welcome = dana.page.getByTestId("welcome")
+  await dana.open("overview")
+  await signIn({ ...dana, base }, "Dana")
+  await dana.closes("a first workspace", () => dana.press("New workspace", welcome))
+  await dana.press("New workspace", welcome)
+  await dana.field("Name", dana.dialog).fill("Harbour")
+  await dana.press("Create", dana.dialog)
+  await check("Dana is in the workspace that she made", async () => /Harbour/.test(await dana.page.locator(".rail .workspace").innerText()))
+  await dana.leads("the name of the workspace", dana.page.locator(".rail .workspace"), /people\/workspaces/)
+}
+
 person(async all => {
-  for (const part of [door, workspaces, invites, outside]) {
+  for (const part of [door, workspaces, invites, outside, founder]) {
     console.log(`     ${part.name}`)
     await part(all)
   }

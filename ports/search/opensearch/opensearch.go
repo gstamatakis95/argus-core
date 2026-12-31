@@ -35,6 +35,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/search"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
@@ -587,7 +588,10 @@ func (c *client) call(ctx context.Context, method, path string, in, out any) err
 	return c.send(ctx, method, path, "application/json", body, out)
 }
 
-// send sends raw bytes, trying again while the cluster is busy or away.
+// isAway is what a caller reads when the cluster does not answer.
+const isAway = "search does not answer right now, try again in a moment"
+
+// send sends raw bytes, trying again while the cluster is busy or away. Then the error says that search is away.
 func (c *client) send(ctx context.Context, method, path, kind string, body []byte, out any) error {
 	var err error
 	for i := range attempts {
@@ -595,6 +599,7 @@ func (c *client) send(ctx context.Context, method, path, kind string, body []byt
 		if again, err = c.once(ctx, method, path, kind, body, out); !again || ctx.Err() != nil {
 			return err
 		}
+		err = fault.Away(err, isAway)
 		select {
 		case <-ctx.Done():
 			return ctx.Err()

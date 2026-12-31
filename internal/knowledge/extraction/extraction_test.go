@@ -2849,3 +2849,35 @@ func TestTheFirstFailedReadingEndsTheOthers(t *testing.T) {
 		t.Errorf("%v after %v", err, time.Since(start))
 	}
 }
+
+// TestManyWordingsAreComparedInTime checks that wordings that connect the same things are found, also said the other
+// way round, and that a file with tens of thousands of wordings does not take minutes.
+func TestManyWordingsAreComparedInTime(t *testing.T) {
+	obs := map[string]*predObs{}
+	say := func(wording string, pairs ...pair) {
+		obs[wording] = newPredObs()
+		for _, p := range pairs {
+			obs[wording].pairs[p] = strset{"doc": true}
+		}
+	}
+	say("a owns", pair{"x", "1"}, pair{"y", "2"})
+	say("b holds", pair{"x", "1"}, pair{"y", "2"}, pair{"z", "3"})
+	say("c owned by", pair{"1", "x"}, pair{"2", "y"})
+	say("d once", pair{"x", "1"})
+	const many = 60000
+	for i := range many {
+		say(fmt.Sprintf("n%d relies on", i), pair{fmt.Sprintf("s%d", i), "one"}, pair{fmt.Sprintf("s%d", i), "two"})
+	}
+	keys := slices.Sorted(maps.Keys(obs))
+	start := time.Now()
+	if got := alike(obs, keys, false); !slices.Equal(got, [][2]string{{"a owns", "b holds"}}) {
+		t.Fatalf("alike without inverses: %v", got)
+	}
+	want := [][2]string{{"a owns", "b holds"}, {"a owns", "c owned by"}, {"b holds", "c owned by"}}
+	if got := alike(obs, keys, true); !slices.Equal(got, want) {
+		t.Fatalf("alike with inverses: %v", got)
+	}
+	if took := time.Since(start); took > 20*time.Second {
+		t.Fatalf("%d wordings took %s", many, took)
+	}
+}

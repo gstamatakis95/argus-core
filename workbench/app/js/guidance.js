@@ -50,7 +50,7 @@ function Rules() {
           ${list.length > 6 && html`<button class="link small" onClick=${() => setOpen(open === g ? "" : g)}>${open === g ? "Show fewer" : "Show all"}</button>`}</div>
         ${(open === g ? list : list.slice(0, 6)).map(r => html`<div class="row line oneline top-row">
           <span class="grow">${r.text}<span class="faint small"> from ${named(r.by)}, ${when(r.at)}</span></span>
-          <button class="btn sm quiet" onClick=${async () => await askFirst("Forget this rule?", "The agents may repeat the mistake it prevents.", "Forget the rule") && act(() => reviewCall("DeleteRule", { id: r.id }), "Forgot the rule")}>Forget</button></div>`)}</div>`)}</div>`
+          ${can("steward") && html`<button class="btn sm quiet" onClick=${async () => await askFirst("Forget this rule?", "The agents may repeat the mistake it prevents.", "Forget the rule") && act(() => reviewCall("DeleteRule", { id: r.id }), "Forgot the rule")}>Forget</button>`}</div>`)}</div>`)}</div>`
     }}<//></section>`
 }
 
@@ -177,5 +177,5 @@ export function GuidanceView() {
     <${PageHead} title="Prompts and guidance" lede="Tell the models what matters to you, read the whole prompt, and prune what the agents learned from your corrections."/>
     <div class="stack g4"><section class="panel"><header><h2>Your prompts</h2></header>
       <p class="help guide-lede">Your text goes into every call to a model for that part, in this namespace only. The rules about sources and quotes always hold. Facts that were read before stay as they are until a document is read again.</p>
-      <${Parts}/></section><${Models}/><${Rules}/><${Curator}/></div></div>`
+      <${Parts}/></section><${Models}/><${Rules}/>${can("steward") && html`<${Curator}/>`}</div></div>`
 }

@@ -4,7 +4,9 @@
 package operations
 
 import (
+	"bufio"
 	"encoding/json"
+	"io"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
@@ -19,6 +21,47 @@ import (
 
 	"github.com/gstamatakis95/argus-knowledge-base/docs"
 )
+
+// TestALineThatIsNoMessage talks to the server on standard input: each line that is no message gets an error, and what
+// was asked before and after it is answered.
+func TestALineThatIsNoMessage(t *testing.T) {
+	inR, inW, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	outR, outW, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stdin, stdout := os.Stdin, os.Stdout
+	os.Stdin, os.Stdout = inR, outW
+	defer func() { os.Stdin, os.Stdout = stdin, stdout }()
+	done := make(chan error, 1)
+	go func() {
+		done <- MCPStdio(t.Context(), NewMCP("dev", nil, nil, nil))
+		_ = outW.Close()
+	}()
+	says := bufio.NewScanner(outR)
+	for _, c := range []struct{ line, want string }{
+		{`{"jsonrpc":"2.0","id":1,"method":"ping"}`, `"id":1`},
+		{"hello", "-32700"},
+		{`{"a": 1}`, "-32600"},
+		{"[]", "-32600"},
+		{"", ""},
+		{`{"jsonrpc":"2.0","id":2,"method":"ping"}`, `"id":2`},
+	} {
+		if _, err := io.WriteString(inW, c.line+"\n"); err != nil {
+			t.Fatal(err)
+		}
+		if c.want != "" && (!says.Scan() || !strings.Contains(says.Text(), c.want)) {
+			t.Fatalf("%q is answered with %q", c.line, says.Text())
+		}
+	}
+	_ = inW.Close()
+	if err := <-done; err != nil {
+		t.Errorf("the client left: %v", err)
+	}
+}
 
 // TestEveryGuideHasASummary checks that each line of llms.txt says something.
 func TestEveryGuideHasASummary(t *testing.T) {

@@ -85,6 +85,10 @@ type Request struct {
 	Options
 	Watch Watch
 	Guide *guidance.Part // what people say about this text, which Reflect is told. Answers when nil
+
+	// Waiting says that somebody waits for the answer. While the search does not answer they get one without it, which
+	// says so. Any other answer fails, so that the job that wanted it is tried again.
+	Waiting bool
 }
 
 // Watch is told of an answer as it comes about. Either may be nil.
@@ -444,9 +448,11 @@ type dates struct {
 // whereRe finds a question about a place, which a time in it does not turn into one about dates.
 var whereRe = regexp.MustCompile(`(?i)^\s*where\b`)
 
-// asksDates tells whether the time in a question may be what dates have to fall in.
+// asksDates tells whether the time in a question may be what dates have to fall in. An entity that something is
+// compared with is not what the question is about.
 func (r *run) asksDates() bool {
-	if (len(r.u.Entities) > 0 && !r.u.YesNo) || whereRe.MatchString(r.q) {
+	about := slices.ContainsFunc(r.u.Entities, func(e knowledge.EntityView) bool { return !r.u.against[e.ID] })
+	if (about && !r.u.YesNo) || whereRe.MatchString(r.q) {
 		return false
 	}
 	return r.intent == "lookup" || (r.intent == "history" && !historyRe.MatchString(r.q))
@@ -460,22 +466,16 @@ func (r *run) readDates(t *timeRef) error {
 	if (t == nil && !onDay) || !r.asksDates() {
 		return nil
 	}
-	var keep []knowledge.Property
-	for _, p := range r.u.Properties {
-		ok, err := r.holdsDates(p)
-		if err != nil {
-			return err
-		}
-		if ok {
-			keep = append(keep, p)
-		}
-	}
-	if len(keep) == 0 {
-		return nil
+	keep, err := r.dateProperties()
+	if err != nil || len(keep) == 0 {
+		return err
 	}
 	if onDay {
 		r.unsure = append(r.unsure, "It read “today” as what is on record now, not as a date to look for.")
 		return nil
+	}
+	if !r.u.YesNo {
+		r.compareless(keep[0].Label)
 	}
 	r.u.Properties, r.pids, r.interp.Properties = keep, map[string]bool{}, nil
 	for _, p := range keep {
@@ -493,6 +493,30 @@ func (r *run) readDates(t *timeRef) error {
 	r.notes = append(r.notes, fmt.Sprintf("The time in the question was read as the “%s” to look for.",
 		keep[0].Label))
 	return nil
+}
+
+// dateProperties are the properties that the question names and that hold dates.
+func (r *run) dateProperties() ([]knowledge.Property, error) {
+	var keep []knowledge.Property
+	for _, p := range r.u.Properties {
+		ok, err := r.holdsDates(p)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			keep = append(keep, p)
+		}
+	}
+	return keep, nil
+}
+
+// compareless takes the entities that something is compared with out of what a question about dates is read to be
+// about, and says so, since rules do not look up the date of one thing to compare that of others with it.
+func (r *run) compareless(what string) {
+	for _, e := range r.u.Entities {
+		r.unsure = append(r.unsure, fmt.Sprintf("It did not compare with the %s of %s.", what, e.Name))
+	}
+	r.u.Entities, r.interp.Entities = nil, []knowledge.EntityView{}
 }
 
 // holdsDates tells whether a property holds dates, by its type, or by most of its values when they are text.
@@ -1711,6 +1735,14 @@ func (a *Asker) Labeller(ctx context.Context, extra []store.Row) (func(kind stri
 	}, nil
 }
 
+// told leaves out the versions of entities that wait for a fixed list or were rejected, and of facts about them.
+func (l *labels) told(vs []store.Row) []store.Row {
+	g := knowledge.GraphView{Entities: l.ents}
+	return slices.DeleteFunc(vs, func(v store.Row) bool {
+		return knowledge.IsAside(l.ents[store.Str(v, "id")]) || g.Aside(store.Map(v, "data"))
+	})
+}
+
 // ent is the name of an entity, following merges, empty when there is none.
 func (l *labels) ent(id string) string {
 	return store.Str(knowledge.Survivor(l.ents, id), "name")
@@ -1759,7 +1791,6 @@ func (l *labels) fact(d map[string]any) namedFact {
 func (r *run) changes() (*Answer, error) {
 	known := shown(r.known)
 	frm, to := string(known.From), string(known.At)
-	st := r.a.B.K.Store()
 	ctx := store.Live(r.ctx)
 	nf, _ := bitemporal.NormTime(frm)
 	nt, _ := bitemporal.NormTime(to)
@@ -1767,7 +1798,11 @@ func (r *run) changes() (*Answer, error) {
 	if frm == "" {
 		most = recentChanges
 	}
-	vs, all, err := r.wanted(ctx, st, nf, nt, most)
+	lab, err := newLabels(ctx, r.rd.x)
+	if err != nil {
+		return nil, err
+	}
+	vs, all, err := r.wanted(ctx, lab, nf, nt, most)
 	if err != nil {
 		return nil, err
 	}
@@ -1792,10 +1827,6 @@ func (r *run) changes() (*Answer, error) {
 		}
 		return out, err
 	}
-	lab, err := newLabels(ctx, r.rd.x)
-	if err != nil {
-		return nil, err
-	}
 	r.lines = append(r.lines, changeHead(label, vs))
 	if err := r.changeLines(ctx, lab, vs); err != nil {
 		return nil, err
@@ -1813,7 +1844,8 @@ var changePage, maxChanges = 2000, 20000
 // learned reads the versions of facts about what the question names that began in [from, to), oldest first. It reads
 // the log from its end, so the newest are there whatever the log holds: at most most of them (0 for all). It returns
 // false when it stopped before the start of the window for having read too many.
-func (r *run) learned(ctx context.Context, st *store.Store, from, to string, most int) ([]store.Row, bool, error) {
+func (r *run) learned(ctx context.Context, lab *labels, from, to string, most int) ([]store.Row, bool, error) {
+	st := r.a.B.K.Store()
 	w := []expr.Expr{expr.Eq("kind", "assertions"), r.named()}
 	if from != "" {
 		w = append(w, expr.Ge("tx_from", from))
@@ -1830,12 +1862,12 @@ func (r *run) learned(ctx context.Context, st *store.Store, from, to string, mos
 		if err != nil {
 			return nil, false, err
 		}
-		out = append(out, page...)
 		if all = len(page) < changePage; !all {
 			last := store.MarkOf(page[len(page)-1])
 			before = expr.And(expr.Le("tx_from", last.TxFrom), expr.Or(expr.Lt("tx_from", last.TxFrom),
 				expr.Lt("vid", last.VID)))
 		}
+		out = append(out, lab.told(page)...)
 	}
 	if most > 0 && len(out) >= most {
 		out, all = out[:most], true
@@ -1846,11 +1878,11 @@ func (r *run) learned(ctx context.Context, st *store.Store, from, to string, mos
 
 // wanted is learned without the changes of facts that are on record and that the options rule out. Those are taken out
 // before the newest are picked.
-func (r *run) wanted(ctx context.Context, st *store.Store, from, to string, most int) ([]store.Row, bool, error) {
+func (r *run) wanted(ctx context.Context, lab *labels, from, to string, most int) ([]store.Row, bool, error) {
 	if !r.req.narrows() {
-		return r.learned(ctx, st, from, to, most)
+		return r.learned(ctx, lab, from, to, most)
 	}
-	vs, all, err := r.learned(ctx, st, from, to, 0)
+	vs, all, err := r.learned(ctx, lab, from, to, 0)
 	if err != nil {
 		return nil, false, err
 	}
@@ -2099,7 +2131,7 @@ func (r *run) lanes(ctx context.Context, lab *labels, sid string) ([]*lane, erro
 	}
 	byKey := map[string]*lane{}
 	var lanes []*lane
-	for _, v := range vs {
+	for _, v := range lab.told(vs) {
 		d := store.Map(v, "data")
 		if !r.onLane(v, d, sid) {
 			continue
@@ -2978,6 +3010,10 @@ func (r *run) foundPassages(q string, limit int, at search.When) ([]map[string]a
 	return hits, dates, err
 }
 
+// withoutSearch is the note on an answer that had to do without the search.
+const withoutSearch = "Search does not answer right now, so the texts of the sources were not looked at. Ask again " +
+	"in a moment."
+
 // search runs one hybrid search with the ranking of the question, and records it under a name.
 func (r *run) search(q search.Request, name string) ([]map[string]any, error) {
 	q.Mode, q.Trace, q.ForAsk, q.Models = "hybrid", true, true, r.req.Models
@@ -2986,6 +3022,13 @@ func (r *run) search(q search.Request, name string) ([]map[string]any, error) {
 		q.BudgetUSD = r.req.BudgetUSD
 	}
 	res, err := r.a.B.Search(r.ctx, q)
+	if r.req.Waiting && errors.Is(err, fault.ErrUnavailable) {
+		slog.WarnContext(r.ctx, "a question is answered without the search", "err", err)
+		if !slices.Contains(r.notes, withoutSearch) {
+			r.notes = append(r.notes, withoutSearch)
+		}
+		return nil, nil
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -3615,7 +3658,7 @@ func (h *Handler) answer(ctx context.Context, m *askv1.AskRequest, w Watch) (*An
 	if err := kset.Validate(guidance.OfAnswer(m.GetGuidance())); err != nil {
 		return nil, fault.As(fault.ErrInvalid, err)
 	}
-	req.Watch = w
+	req.Watch, req.Waiting = w, true
 	return a.Ask(guidance.ForAnswer(store.Live(ctx), m.GetGuidance()), req)
 }
 
@@ -4439,7 +4482,11 @@ func (r *run) count() (*Answer, error) {
 	if len(order) == 0 {
 		end = "."
 	}
-	r.lines = append(r.lines, fmt.Sprintf("**%d** %s%s match%s%s%s", len(order), what, pl, es, r.scope, end))
+	said := fmt.Sprintf("**%d** %s%s match%s%s%s", len(order), what, pl, es, r.scope, end)
+	if len(order) == 0 && (len(r.u.missing) > 0 || len(r.unsure) > 0 || len(r.spare(nil)) > 0) {
+		said = "Nothing was counted, because a part of the question could not be read."
+	}
+	r.lines = append(r.lines, said)
 	most := basic.LimitOr(r.req.MaxFacts, maxCited)
 	for _, id := range order[:min(most, len(order))] {
 		f := first[id]
@@ -4967,12 +5014,10 @@ func (r *reader) note(rd Read) {
 	}
 }
 
-// kept leaves out the facts that the options rule out.
+// kept leaves out the facts that the options rule out, and those about something that waits for a fixed list or was
+// rejected.
 func (r *reader) kept(fs []Fact) []Fact {
-	if r.keeps == nil {
-		return fs
-	}
-	return slices.DeleteFunc(fs, func(f Fact) bool { return !r.keeps(f) })
+	return slices.DeleteFunc(fs, func(f Fact) bool { return f.Aside || r.keeps != nil && !r.keeps(f) })
 }
 
 // facts reads the fact views of a query at (validAt, txAt) in a state (live, all or one status).
@@ -5216,8 +5261,9 @@ func (r *run) reflect(out *Answer) error {
 	case r.ctx.Err() != nil:
 		return r.ctx.Err()
 	case err != nil:
+		slog.WarnContext(r.ctx, "a language model did not answer", "error", err)
 		out.WriterNote = fmt.Sprintf("The model gave no answer (%s), so this one was written by rules.",
-			clip(err.Error(), 140))
+			llmgateway.Why(err))
 		out.Stats.Reads, out.Stats.TookMS = basic.OrEmpty(r.rd.reads), r.took()
 		return nil
 	}
@@ -5476,14 +5522,6 @@ func (x Statement) inText(follows bool) string {
 		return "\n" + text + end
 	}
 	return " " + text + end
-}
-
-// clip cuts a text to a number of characters.
-func clip(text string, most int) string {
-	if r := []rune(text); len(r) > most {
-		return string(r[:most])
-	}
-	return text
 }
 
 // The tools of Reflect. They read the graph and the documents the way the rest of Ask does, within the options and the
@@ -6346,7 +6384,7 @@ func (a *Asker) tools() map[string]toolFn {
 // askGraph answers a question with numbered citations.
 func (a *Asker) askGraph(ctx context.Context, in args, models *commonv1.Models) (any, error) {
 	q := Request{Question: in.str("question"), ValidAt: in.str("valid_at"), TxAt: in.str("tx_at"), Mode: "rules",
-		Models: models, Options: Options{ReviewedOnly: in.flag("reviewed_only")}}
+		Models: models, Options: Options{ReviewedOnly: in.flag("reviewed_only")}, Waiting: true}
 	if err := cmp.Or(q.Choose(in.strs("include"), true), q.Choose(in.strs("exclude"), false)); err != nil {
 		return nil, err
 	}
@@ -6426,13 +6464,7 @@ func (a *Asker) searchFacts(ctx context.Context, in args, models *commonv1.Model
 	if c := in.str("class_id"); c != "" {
 		f["entities"]["class_path"], f["facts"]["classes"] = c, c
 	}
-	var rv []string
-	for x := range strings.SplitSeq(strings.ToUpper(in.str("review")), ",") {
-		if x != "" {
-			rv = append(rv, x)
-		}
-	}
-	if len(rv) > 0 {
+	if rv := basic.SortedKeys(search.TagSet(in.str("review"))); len(rv) > 0 {
 		f["entities"]["review"], f["facts"]["review"], f["schema"]["review"] = rv, rv, rv
 	}
 	if p := in.str("property_id"); p != "" {
@@ -6641,6 +6673,7 @@ func (a *Asker) whatChanged(ctx context.Context, in args, _ *commonv1.Models) (a
 	if err != nil {
 		return nil, err
 	}
+	vs = lab.told(vs)
 	return lab.versions(vs, len(vs)), nil
 }
 
@@ -6666,6 +6699,7 @@ func (a *Asker) factsInRange(ctx context.Context, in args, _ *commonv1.Models) (
 	if err != nil {
 		return nil, err
 	}
+	vs = lab.told(vs)
 	return lab.versions(vs, len(vs)), nil
 }
 
@@ -6685,6 +6719,7 @@ func (a *Asker) diffPoints(ctx context.Context, in args, _ *commonv1.Models) (an
 	if err != nil {
 		return nil, err
 	}
+	d.Added, d.Removed, d.Changed = lab.told(d.Added), lab.told(d.Removed), lab.told(d.Changed)
 	changed := []any{}
 	for _, c := range d.Changed[:min(200, len(d.Changed))] {
 		label := describe(store.Map(c, "data"))
@@ -6893,6 +6928,8 @@ type understood struct {
 	loose      []*word  // words that are only like one in the name of a property the answer goes by
 	strange    []*word  // the words behind unread that are worth telling
 	missing    []string // names that nothing on record goes by, as the question writes them
+	// against holds the entities that stand behind "before" or "after", so that something is compared with them.
+	against map[string]bool
 }
 
 var (
@@ -6907,7 +6944,7 @@ var (
 
 // understand reads what a question names, spans are the stretches already read as times.
 func (lx *lexicon) understand(question string, spans [][2]int, ctxEnts, ctxProps []string) *understood {
-	u := &understood{}
+	u := &understood{against: map[string]bool{}}
 	words := lx.words(question, spans)
 	lx.names1(words, u)
 	free := make([]*word, 0, len(words))
@@ -6917,7 +6954,7 @@ func (lx *lexicon) understand(question string, spans [][2]int, ctxEnts, ctxProps
 		}
 	}
 	lx.classesOf(free, u)
-	props := lx.propsOf(free)
+	props := lx.propsOf(question, free)
 	sp := lx.spellingOf(question, words)
 	if len(u.Entities) == 0 && len(u.Ambiguous) == 0 {
 		lx.partial(sp, u)
@@ -7073,8 +7110,7 @@ func (lx *lexicon) names1(words []*word, u *understood) {
 				continue
 			}
 			ids = lx.called(ids, strings.Join(ks, " "))
-			if n == 1 && (stopWords[ks[0]] || utf8.RuneCountInString(ks[0]) < 3 ||
-				(lx.vocab[win[0].s] && !isUpper(win[0].raw))) {
+			if n == 1 && lx.tooPlain(win[0]) {
 				continue
 			}
 			raws := make([]string, n)
@@ -7083,6 +7119,7 @@ func (lx *lexicon) names1(words []*word, u *understood) {
 			}
 			if len(ids) == 1 {
 				u.Entities = append(u.Entities, lx.ents[ids[0]])
+				u.against[ids[0]] = k > 0 && (words[k-1].n == "before" || words[k-1].n == "after")
 				continue
 			}
 			opts := []knowledge.EntityView{}
@@ -7092,6 +7129,11 @@ func (lx *lexicon) names1(words []*word, u *understood) {
 			u.several(strings.Join(raws, " "), opts)
 		}
 	}
+}
+
+// tooPlain tells whether a word is too common or too short to be read as a name when it stands alone.
+func (lx *lexicon) tooPlain(w *word) bool {
+	return stopWords[w.n] || utf8.RuneCountInString(w.n) < 3 || (lx.vocab[w.s] && !isUpper(w.raw))
 }
 
 // several reads a name that could mean several things. The person asking picks one, unless all have the same name: a
@@ -7169,9 +7211,33 @@ type scored struct {
 	p  knowledge.Property
 }
 
-// propsOf scores the properties by the share of their words in the question.
-func (lx *lexicon) propsOf(free []*word) []scored {
-	sset := map[string]bool{}
+// countedKind are the stems of the name of a class that stands right behind "how many".
+func (lx *lexicon) countedKind(question string, free []*word) map[string]bool {
+	at := countRe.FindStringIndex(question)
+	if at == nil {
+		return nil
+	}
+	var stems []string
+	for _, w := range free {
+		if w.i >= at[1] {
+			stems = append(stems, w.s)
+		}
+	}
+	out := map[string]bool{}
+	for _, c := range lx.classes {
+		for _, f := range c.forms {
+			if firstOf([][]string{f}, stems) == 0 {
+				markAll(out, f)
+			}
+		}
+	}
+	return out
+}
+
+// propsOf scores the properties by the share of their words in the question. The words of the kind of thing to count do
+// not name a part of a property: how many missions there are does not ask for a mission specialist.
+func (lx *lexicon) propsOf(question string, free []*word) []scored {
+	sset, kinds := map[string]bool{}, lx.countedKind(question, free)
 	for _, w := range free {
 		if !stopWords[w.n] {
 			sset[w.s] = true
@@ -7181,13 +7247,14 @@ func (lx *lexicon) propsOf(free []*word) []scored {
 	for _, p := range lx.props {
 		best := 0.0
 		for _, f := range p.forms {
-			got := 0
+			got, own := 0, false
 			for _, t := range f {
 				if sset[t] {
 					got++
+					own = own || !kinds[t]
 				}
 			}
-			if got > 0 {
+			if got > 0 && (got == len(f) || own) {
 				best = max(best, float64(got)/float64(len(f))+0.05*float64(got))
 			}
 		}
@@ -8026,8 +8093,9 @@ func (r *run) drafts(out *Answer, e *evidence) (draft, string) {
 		case errors.Is(err, errSmallBudget):
 			return d, "The token budget is too small for a model, so this answer was written by rules."
 		case err != nil:
+			slog.WarnContext(r.ctx, "a language model did not answer", "error", err)
 			return d, fmt.Sprintf("The model could not be used (%s), so this answer was written by rules.",
-				clip(err.Error(), 140))
+				llmgateway.Why(err))
 		}
 		if d.text == "" && last.text != "" {
 			return last, unfit

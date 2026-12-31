@@ -215,6 +215,13 @@ async function refused({ page, open, here, press, field, dialog, says, check, rp
   await page.reload()
   await open("taxonomies")
   await check("a screen of the present says so when the clock is set back", () => page.getByText("This screen always shows the present.").isVisible())
+  for (const screen of ["review", "review?tab=conflicts", "quality", "inbox", "alerts", "discussions"]) {
+    await open(screen)
+    await check(`so does ${screen}`, () => page.getByText("This screen always shows the present.").isVisible())
+  }
+  await open("entities")
+  await check("a screen that goes back in time does not say so, and it says what is saved all the same", async () => /Comments, hand-overs and watches are saved/.test(await page.locator(".timebanner").innerText()) && !await page.getByText("This screen always shows the present.").count())
+  await open("taxonomies")
   await press("New taxonomy")
   await field("Name").fill("Too late")
   await press("Create the taxonomy", dialog)

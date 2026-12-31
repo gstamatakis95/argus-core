@@ -103,6 +103,28 @@ func TestAVerdictIsTakenInRecordedAndRescored(t *testing.T) {
 		"nothing new writes nothing: %d then %d", n, n2)
 }
 
+// TestAnAgentRejectsOnlyWhatNoPersonConfirmed lets an agent reject facts and entities. It may not when a person
+// accepted or reviewed them, nor when an entity would take a fact with it that a person accepted.
+func TestAnAgentRejectsOnlyWhatNoPersonConfirmed(t *testing.T) {
+	e := newEnv(t)
+	facts := e.world()
+	agent := access.Through(e.ctx, false)
+	who := store.Str(e.row(facts[0]), "subject_id")
+	must(e.r.Tag(e.ctx, "fact", facts[0], "ACCEPTED", "Tom"))
+	must(e.r.Tag(e.ctx, "fact", facts[1], "REVIEWED", "Tom"))
+	must(e.r.Tag(e.ctx, "entity", e.ids["SSO"], "REVIEWED", "Tom"))
+	for _, x := range [][2]string{{"fact", facts[0]}, {"fact", facts[1]}, {"entity", who}, {"entity", e.ids["SSO"]}} {
+		_, err := e.r.Tag(agent, x[0], x[1], "REJECTED", "Hermes")
+		failIf(t, err == nil || !strings.Contains(err.Error(), "a person made or confirmed this"), "%v: %v", x, err)
+	}
+	failIf(t, store.Str(e.row(facts[0]), "status") != "committed", "the accepted fact is gone")
+	last := facts[len(facts)-1]
+	must(e.r.Tag(agent, "fact", last, "REJECTED", "Hermes"))
+	failIf(t, store.Str(e.row(last), "status") != "rejected", "an agent takes back a fact that nobody looked at")
+	must(e.r.Tag(agent, "entity", e.entity("Umbrella", "c_plan"), "REJECTED", "Hermes"))
+	must(e.r.Tag(e.ctx, "entity", who, "REJECTED", "Tom"))
+}
+
 // TestLookingAtThePastNeverWrites ports test_looking_at_the_past_never_writes.
 func TestLookingAtThePastNeverWrites(t *testing.T) {
 	e := newEnv(t)

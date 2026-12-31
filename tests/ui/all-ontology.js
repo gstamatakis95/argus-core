@@ -49,6 +49,30 @@ person(async ({ page, open, here, button, link, field, dialog, press, says, lead
   await field("Relation names").check()
   await check("and come back", async () => await page.locator(".gedge:not(.isa) text").count() > 5)
 
+  // ---- the values that a property may have ----
+  await open(`ontology/${(await prop("priority")).id}`)
+  const allowed = inspector.locator("dd", { has: page.getByLabel("Add a value") }), had = (await prop("priority")).enum_values
+  await check("a property says which values it may have", async () => had.length > 1 && (await allowed.locator(".chip").allInnerTexts()).map(t => t.replace(/[^a-z ]/gi, "").trim()).sort().join() === [...had].sort().join())
+  await rpc("IngestService/PutDocument", { format: "transcript_json", ref: "all-ontology", title: "A late call", content: { id: "all-ontology", date: "2026-12-20", title: "A late call", turns: [{ speaker: "Dana Agent", role: "agent", text: "The priority of TCK-8737 is critical." }] } })
+    .then(d => rpc("ExtractionService/StartPopulation", { document_ids: [d.id || d.doc_id] }))
+  const urgent = async () => (await rpc("KnowledgeService/ListFacts", { q: "critical", state: "all", limit: 20 })).items.find(f => f.property.label === "priority")
+  await check("a value that is not on the list waits", async () => (await urgent()).state === "pending", JSON.stringify(await urgent()))
+  const reason = /“critical” is not an allowed value\. Allowed are .*high/
+  await open("facts?q=critical")
+  const row = page.locator("tbody tr", { hasText: "critical" }).first()
+  await check("its row in Facts says that it is held back, and why", async () => /held back/.test(await row.innerText()) && reason.test(await row.innerText()), await row.innerText())
+  await open("review?tab=conflicts")
+  await check("so does its card in Review", async () => reason.test(await page.locator(".page").innerText()))
+  await open(`ontology/${(await prop("priority")).id}`)
+  await field("Add a value", inspector).fill("Critical ")
+  await field("Add a value", inspector).press("Enter")
+  await says("“critical” is allowed now")
+  await check("the new value is on the list", async () => (await prop("priority")).enum_values.join() === [...had, "critical"].join())
+  await check("and the fact that waited counts", async () => (await urgent()).state === "committed", JSON.stringify(await urgent()))
+  await press("Remove critical", inspector)
+  await says("“critical” is no longer allowed")
+  await check("a value can be taken off", async () => (await prop("priority")).enum_values.join() === had.join())
+
   // ---- a class of one's own ----
   await outline.getByRole("button", { name: /account/ }).first().click()
   await check("the outline selects", async () => await title() === "account")
@@ -67,6 +91,19 @@ person(async ({ page, open, here, button, link, field, dialog, press, says, lead
   await press("Add class", dialog)
   await says("Added class “reseller”")
   await check("and opens too", async () => await title() === "reseller")
+  await press("Add class")
+  await press("Add class", dialog)
+  await says("Give the class a name")
+  await field("Name", dialog).fill("Partner")
+  await press("Add class", dialog)
+  await says(/there is already a class “partner”/i)
+  await field("Name", dialog).fill("warehouse")
+  let sent = 0
+  page.on("request", r => r.url().endsWith("/EditOntology") && sent++)
+  await dialog.getByRole("button", { name: "Add class" }).dblclick()
+  await says("Added class “warehouse”")
+  await check("a double click adds it once", sent === 1 && !await page.locator(".toast.bad:not([data-heard])").count(), String(sent))
+  await page.waitForFunction(() => document.querySelector(".insp-title")?.innerText.includes("warehouse"))
   await open(`ontology/${partner}`)
 
   // ---- every field of a class ----
@@ -170,6 +207,19 @@ person(async ({ page, open, here, button, link, field, dialog, press, says, lead
   await field("How many", dialog).selectOption({ label: "One value at a time" })
   await press("Add property", dialog)
   await says("Added property “discount”")
+  await open(`ontology/${partner}`)
+  await press("Add property", inspector)
+  await field("Name", dialog).fill("tier")
+  await dialog.locator("select").nth(1).selectOption("data")
+  await field("Type of value", dialog).selectOption("enum")
+  for (const v of ["Gold", "Silver", "Tin"]) {
+    await field("Add a value", dialog).fill(v)
+    await field("Add a value", dialog).press("Enter")
+  }
+  await press("Remove tin", dialog)
+  await press("Add property", dialog)
+  await says("Added property “tier”")
+  await check("a new property knows its values", async () => (await prop("tier")).enum_values.join() === "gold,silver")
   await check("both are there as they were told", async () => {
     const [a, b] = [await prop("sells"), await prop("discount")]
     return a.kind === "object" && a.cardinality === "many" && b.kind === "data" && b.range === "number" && b.cardinality === "one"
@@ -210,6 +260,10 @@ person(async ({ page, open, here, button, link, field, dialog, press, says, lead
   await outline.click({ position: { x: 5, y: 5 } })
   await says("Renamed to “partner”")
   await check("leaving the field keeps the name too", async () => !!await cls("partner"))
+  await open("history")
+  const makers = page.locator(".versions button small")
+  await check("a person made what they changed, also when a program used their account", async () => /Maria Keller/.test((await makers.allInnerTexts()).join()) && !/An agent, for Maria/.test((await makers.allInnerTexts()).join()), (await makers.allInnerTexts()).join())
+  await check("while a program did use it", async () => Object.values((await rpc("TeamService/GetMe", {})).agents).includes("An agent, for Maria Keller"))
   await open(`ontology/${(await prop("discount")).id}`)
 
   // ---- retiring, and an older version ----

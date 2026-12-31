@@ -7,6 +7,13 @@ export { can }
 
 // ---- one small store: me, and the marks (talk, assignee, owner) on every item ----------------------
 const store = { me: null, marks: {}, here: [], unread: 0 }
+// Asks who is here, which comes before everything else.
+export const arrive = () => teamCall("GetMe").then(me => {
+  store.me = me
+  setRights(me)
+  learnIdentity(me)
+  return me
+})
 let loading = null
 export function loadTeam() {
   if (loading) return loading
@@ -44,7 +51,8 @@ export function useTeam() {
 // ---- heartbeat: presence, unread count, and reloading when someone else changed something -------------
 // A screen of the workbench as a link. Somebody else says where they are, so nothing but such an address is a link here.
 const screenLink = route => /^#\//.test(route || "") ? route : "#/overview"
-export function usePulse(route) {
+// `refused` gets the error when the service does not answer it.
+export function usePulse(route, refused) {
   const last = useRef("")
   useEffect(() => {
     const beat = quiet => teamCall("Pulse", { route: screenLink(route) }).then(p => {
@@ -55,7 +63,7 @@ export function usePulse(route) {
       const typing = document.activeElement?.closest("input, textarea, select") || document.querySelector(".editor, .modal, [data-unsaved]")
       if (quiet !== true && last.current && last.current !== p.stamp && !typing) bus.emit("changed")
       if (quiet === true || !typing) last.current = p.stamp
-    }, () => {})
+    }, refused)
     const off = bus.on("changed", () => beat(true))   // after any write here, catch up without reloading twice
     beat()
     const t = setInterval(() => !document.hidden && beat(), 8000)

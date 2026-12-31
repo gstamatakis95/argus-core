@@ -1,9 +1,9 @@
 // People: who is in the workspace, in which teams, with which roles on what, what they look after, who was invited, and
 // who changed any of it. Every button here is one call of argus.access.v1.AccessService, which an agent makes the same way.
-import { html, useState, useRef, act, toast, useData, useRoute, href, go, when, plural, Menu, Modal, Loading, af, Empty, accessCall, teamCall, rows } from "./ui.js"
+import { html, useState, useRef, act, bus, toast, useData, useRoute, href, go, when, plural, Menu, Modal, Loading, af, Empty, accessCall, teamCall, rows } from "./ui.js"
 import { PageHead, askFirst, askText } from "./parts.js"
 import { useTeam, Avatar } from "./team.js"
-import { enter, askPassword } from "./signin.js"
+import { enter, askPassword, NewWorkspace } from "./signin.js"
 import { currentNamespace } from "./namespace.js"
 import { LimitsDialog } from "./limits.js"
 
@@ -282,22 +282,10 @@ function Log({ d }) {
       ${next_before_id && next_before_id !== "0" && html`<button class="btn sm" onClick=${() => setBefore([...before, next_before_id])}>Older</button>`}</div></div>`}<//>`
 }
 
-function NewWorkspace({ onClose }) {
-  const [name, setName] = useState("")
-  const save = async e => {
-    e.preventDefault()
-    const w = await act(() => call("CreateWorkspace", { name: name.trim() }), `Made ${name.trim()}`)
-    if (w) onClose()
-  }
-  return html`<${Modal} title="New workspace" onClose=${onClose}><form onSubmit=${save}><div class="editor m0"><label>Name<input class="field" ref=${af} required value=${name} onInput=${e => setName(e.target.value)}/></label>
-    <p class="help">A workspace is separate in everything: people, namespaces, sources and settings.</p></div>
-    <div class="row mt3"><button class="btn primary" disabled=${!name.trim()}>Create</button><button type="button" class="btn quiet" onClick=${onClose}>Cancel</button></div></form><//>`
-}
-
 function Workspaces({ d, open }) {
   const rename = async w => {
     const name = await askText("Rename the workspace", { label: "Name", value: w.name })
-    if (name && name !== w.name) act(() => call("RenameWorkspace", { tenant: w.id, name }), "Renamed")
+    if (name && name !== w.name) act(() => call("RenameWorkspace", { tenant: w.id, name }), "Renamed").then(() => bus.emit("account"))
   }
   const remove = async w => {
     const typed = await askText(`Erase ${w.name}?`, { text: "Everything in it goes, for good.", label: `Type ${w.id} to go on`, must: w.id, yes: "Erase the workspace" })

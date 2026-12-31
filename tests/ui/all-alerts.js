@@ -116,7 +116,7 @@ async function settings({ page, open, calm, field, press, says, check, rpc, link
 }
 
 // ---- the whole list, and the strip on the page of an entity ----
-async function lists({ page, here, open, press, dialog, says, closes, links, check, rpc }) {
+async function lists({ page, here, open, press, pretend, dialog, says, closes, links, check, rpc }) {
   await Promise.all((await list(rpc, "done")).map(a => rpc(`${A}SetState`, { id: a.id, state: "open" })))
   const one = (await list(rpc)).find(a => a.payload.entity), entity = one.payload.entity.id
   await page.route(`**${A}ListAlerts`, async route => {
@@ -150,6 +150,23 @@ async function lists({ page, here, open, press, dialog, says, closes, links, che
   await check("nothing is unread", async () => (await rpc(`${A}Count`, {})).unread === 0)
   await press("Check now")
   await says("Nothing new since the last check")
+  const later = await pretend(`**${A}Count`, d => ({ ...d, latest: [{ id: "alr_later", title: "Something changed" }, ...d.latest] }))
+  await press("Check now")
+  await says("1 new alert")
+  await later()
+  const long = "very long words ".repeat(400), ends = [await pretend(`**${A}ListAlerts`, d => d.alerts.forEach(a => { if (a.payload.before) a.payload.before.value = long })),
+    await pretend("**/*.TeamService/GetInbox", d => ({ ...d, notifications: [{ id: "n", actor: "Ben Ito", text: long, link: "#/facts", read: false, created_at: "2026-12-01T00:00:00Z" }] }))]
+  for (const [screen, what] of [["inbox", ".notes a"], ["alerts", ".alert .val"]]) {
+    await open(screen)
+    await check(`a long text is cut in ${screen}, with the whole of it in the title`, async () => {
+      const cut = await page.locator(`${what}[title*="very long"], ${what} [title*="very long"]`).allInnerTexts()
+      return cut.length > 0 && cut.every(t => t.length < 300)
+    })
+  }
+  await page.evaluate(text => import("./app/js/ui.js").then(ui => ui.toast(text)), long)
+  await check("and in a message at the bottom", async () => (await page.locator(".toast", { hasText: "very long" }).innerText()).length <= 300)
+  for (const end of ends) await end()
+  await open("alerts")
   await closes("marking all as done", () => press("Mark these done"))
   await press("Mark these done")
   await press("Mark as done", dialog)

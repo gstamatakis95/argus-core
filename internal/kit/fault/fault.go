@@ -79,6 +79,30 @@ func TooLarge(format string, args ...any) error { return Of(ErrTooLarge, format,
 // Unavailable says what does not answer.
 func Unavailable(format string, args ...any) error { return Of(ErrUnavailable, format, args...) }
 
+// away is a service that does not answer. The log gets all of the error, and a caller only the words, since the rest
+// names addresses.
+type away struct {
+	words string
+	cause error
+}
+
+// Error is the words and the reason.
+func (a *away) Error() string { return a.words + ": " + a.cause.Error() }
+
+// Unwrap is the kind and the reason.
+func (a *away) Unwrap() []error { return []error{ErrUnavailable, a.cause} }
+
+// Away says in words what does not answer, for a caller, and why, for the log.
+func Away(cause error, words string) error { return &away{words: words, cause: cause} }
+
+// Says is the message of a refusal for a caller.
+func Says(err error) string {
+	if a, ok := errors.AsType[*away](err); ok {
+		return a.words
+	}
+	return err.Error()
+}
+
 // As gives an error a kind and keeps its message. One that has a kind already, or that ends a call, stays as it is.
 func As(kind, err error) error {
 	if err == nil || KindOf(err) != nil || errors.Is(err, context.Canceled) ||

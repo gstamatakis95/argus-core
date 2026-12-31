@@ -1464,7 +1464,7 @@ func (g *API) entityExport(c *call) ([]entityRow, error) {
 		return nil, err
 	}
 	found, err := w.entities(entityQuery{q: c.q("q", ""), classID: c.q("class_id", ""), review: c.q("review", ""),
-		sort: cmp.Or(c.q("sort", ""), "name"), limit: everything})
+		sort: cmp.Or(c.q("sort", ""), "name"), limit: everything, usable: inUse(c.q("review", ""))})
 	if err != nil {
 		return nil, err
 	}
@@ -1519,7 +1519,7 @@ func (g *API) factExport(c *call) ([]factRow, error) {
 	if c.qbool("flagged", false) {
 		q.flagged = new(true)
 	}
-	q.limit = everything
+	q.limit, q.usable = everything, inUse(q.review)
 	w, err := g.load(c.ctx)
 	if err != nil {
 		return nil, err

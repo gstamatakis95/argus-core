@@ -181,6 +181,13 @@ person(async ({ page, open, here, button, link, field, dialog, press, says, lead
   await check("the complaint goes when somebody types on", async () => !await picker.locator("[role=alert]").count())
   await page.keyboard.press("Enter")
   await check("the new namespace opens, and is empty", async () => await picker.locator("select").count() === 1 && await choice.inputValue() === "claims" && /overview/.test(here()))
+  let loads = 0
+  page.on("load", () => loads++)
+  await choice.focus()
+  await page.keyboard.press("ArrowDown")
+  await page.waitForTimeout(300)
+  await page.keyboard.press("Escape")
+  await check("an arrow key opens the list and chooses nothing yet", async () => await choice.inputValue() === "claims" && loads === 0)
   await choice.selectOption("default")
   await check("and the old one again", async () => await choice.inputValue() === "default" && await page.locator(".version").isVisible())
   await closes("cloning", () => press("Clone", picker))

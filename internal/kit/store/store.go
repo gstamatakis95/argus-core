@@ -824,12 +824,18 @@ func (s *Store) CloneFrom(ctx context.Context, src scope.Scope, o CloneOptions) 
 	return n, s.loadClock(ctx)
 }
 
-// Clear deletes every row of the scope, versions included. Nothing of it can be read back.
-func (s *Store) Clear(ctx context.Context) error {
+// Clear deletes every row of the scope, versions included, and those of tables that the store was not opened with.
+// Nothing of it can be read back.
+func (s *Store) Clear(ctx context.Context, also ...*Table) error {
 	err := s.InTx(ctx, func(ctx context.Context) error {
 		return s.tx(ctx, func(ctx context.Context, tx db.Tx) error {
 			for _, name := range basic.SortedKeys(s.tables) {
 				if _, err := tx.Delete(ctx, s.tables[name].Spec(), nil); err != nil {
+					return err
+				}
+			}
+			for _, t := range also {
+				if _, err := tx.Delete(ctx, t.Spec(), nil); err != nil {
 					return err
 				}
 			}

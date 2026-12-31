@@ -261,6 +261,61 @@ type loading struct {
 	source, mapping, tenant, namespace string
 }
 
+// typed is standard input that is read until ctx ends. A read of it cannot be broken off, so it goes on alone, and the
+// program does not wait for it.
+type typed struct {
+	ctx  context.Context
+	in   io.Reader
+	got  chan []byte
+	fail error
+	left []byte
+}
+
+// readUntil hands on what comes from in until ctx ends.
+func readUntil(ctx context.Context, in io.Reader) *typed {
+	t := &typed{ctx: ctx, in: in, got: make(chan []byte)}
+	go t.pump()
+	return t
+}
+
+// pump reads for as long as somebody wants it.
+func (t *typed) pump() {
+	defer close(t.got)
+	for {
+		b := make([]byte, 64<<10)
+		n, err := t.in.Read(b)
+		if n > 0 {
+			select {
+			case t.got <- b[:n]:
+			case <-t.ctx.Done():
+				return
+			}
+		}
+		if err != nil {
+			t.fail = err
+			return
+		}
+	}
+}
+
+// Read hands on what was read.
+func (t *typed) Read(p []byte) (int, error) {
+	if len(t.left) == 0 {
+		select {
+		case b, ok := <-t.got:
+			if !ok {
+				return 0, cmp.Or(t.ctx.Err(), t.fail)
+			}
+			t.left = b
+		case <-t.ctx.Done():
+			return 0, t.ctx.Err()
+		}
+	}
+	n := copy(p, t.left)
+	t.left = t.left[n:]
+	return n, nil
+}
+
 // loadEntries reads entries from a file, or from standard input when it is "-" or left out, and prints what it did.
 func loadEntries(ctx context.Context, args []string, in io.Reader, out io.Writer) error {
 	var l loading
@@ -288,6 +343,12 @@ func loadEntries(ctx context.Context, args []string, in io.Reader, out io.Writer
 		}
 		defer func() { _ = f.Close() }()
 		in = f
+	} else {
+		in = readUntil(ctx, in)
+	}
+	if len(s.words) == 0 {
+		_, _ = fmt.Fprintln(os.Stderr, "no file is named, so the entries are read from standard input, one a line, "+
+			"until it ends")
 	}
 	if name, ok := strings.CutPrefix(l.mapping, "@"); ok {
 		raw, err := os.ReadFile(name)
@@ -359,8 +420,7 @@ func parse(name string, args []string, extra func(*flag.FlagSet, *setup)) (*setu
 	s.Addr = cmp.Or(addr, s.Addr, "127.0.0.1:8080")
 	otlp.Register(otlp.Options{Version: version, URL: s.OTLP.URL, Headers: s.OTLP.Headers,
 		SkipLog: s.OTLP.SkipLog})
-	telemetry.Configure(s.Telemetry)
-	return s, nil
+	return s, telemetry.Configure(s.Telemetry)
 }
 
 // serving declares the flags of the commands that serve.

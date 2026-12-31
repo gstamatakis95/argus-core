@@ -1,6 +1,6 @@
 // The ontology: an outline of the class hierarchy, a map of classes and the relations between them,
 // and an inspector where a class or property is read and edited in place.
-import { doer, html, useState, useEffect, useRef, useMemo, act, useData, Loading, StatusPicker, Status, Glyph, Lock, Conf, Quote, Menu, ClassSelect, Modal, Editable, Aliases, href, go, plural, when, toast, af, download, Empty, can, ontologyCall, rows } from "./ui.js"
+import { doer, opInWords, useBusy, html, useState, useEffect, useRef, useMemo, act, useData, Loading, StatusPicker, Status, Glyph, Lock, Conf, Quote, Menu, ClassSelect, Modal, Editable, Aliases, href, go, plural, when, toast, af, download, Empty, can, ontologyCall, rows } from "./ui.js"
 import { PageHead } from "./parts.js"
 import { OwnerControl, Discussion } from "./team.js"
 import { mergeLink } from "./merge.js"
@@ -9,11 +9,11 @@ import { Triple } from "./facts.js"
 import { GuideButton } from "./guidance.js"
 
 export const DATATYPES = ["string", "number", "integer", "date", "money", "enum", "boolean"]
-export const ops = (list, done, rationale = "") => act(() => ontologyCall("EditOntology", { ops: list, rationale })
-  .then(r => {
-    if (r.failed && r.failed.length) throw new Error(r.failed[0].error.replace(/^\w+: /, ""))
-    return r
-  }), done)
+const edit = (list, rationale = "") => ontologyCall("EditOntology", { ops: list, rationale }).then(r => {
+  if (r.failed && r.failed.length) throw new Error(opInWords(r.failed[0].error))
+  return r
+})
+export const ops = (list, done, rationale) => act(() => edit(list, rationale), done)
 
 // ---- layout: a small deterministic force simulation -------------------------------------------
 const nodeW = c => Math.max(70, c.label.length * 7.7 + 42 + (c.instances ? String(c.instances).length * 7 + 8 : 0))
@@ -212,31 +212,40 @@ function Outline({ g, selected, onSelect, showRetired }) {
 }
 
 function AddClass({ g, parent, onClose }) {
-  const [label, setLabel] = useState(""), [definition, setDef] = useState(""), [par, setPar] = useState(parent || "")
-  const save = async () => {
-    if (!label.trim()) return
+  const [label, setLabel] = useState(""), [definition, setDef] = useState(""), [par, setPar] = useState(parent || ""), [busy, run] = useBusy()
+  const save = () => run(async () => {
+    if (!label.trim()) return toast("Give the class a name", true)
     const r = await ops([{ op: "add_class", label: label.trim(), definition, parent: par || null, aliases: [] }], `Added class “${label.trim()}”`)
     if (r) {
       onClose()
       const c = r.changeset_id && (await ontologyCall("GetGraph")).classes.find(c => c.label === label.trim())
       if (c) go("ontology", c.id)
     }
-  }
+  })
   return html`<${Modal} title="Add a class" onClose=${onClose}>
     <div class="editor m0"><label>Name<input class="field" ref=${af} value=${label} onInput=${e => setLabel(e.target.value)} onKeyDown=${e => e.key === "Enter" && save()}/></label>
       <label>What it means<textarea class="field" value=${definition} onInput=${e => setDef(e.target.value)}></textarea></label>
       <label>Kind of<${ClassSelect} classes=${g.classes} value=${par} onChange=${setPar} any="Nothing (top level)"/></label></div>
     <p class="help">Classes you add are locked: agents can file entities under them but cannot rename or remove them.</p>
-    <div class="row"><button class="btn primary" onClick=${save}>Add class</button><button class="btn quiet" onClick=${onClose}>Cancel</button></div><//>`
+    <div class="row"><button class="btn primary" disabled=${busy} onClick=${save}>Add class</button><button class="btn quiet" onClick=${onClose}>Cancel</button></div><//>`
+}
+
+const typeName = t => t === "enum" ? "one of a list" : t
+// The values that a property may hold. Values are compared in small letters, so they are kept like that.
+function AllowedValues({ list, may, onChange }) {
+  const kept = v => v.trim().toLowerCase().replace(/\s+/g, " ")
+  return html`<${Aliases} list=${list} may=${may} placeholder="Add a value" onAdd=${v => onChange(now => [...new Set([...now, kept(v)])], `“${kept(v)}” is allowed now`)}
+      onRemove=${v => onChange(now => now.filter(x => x !== v), `“${v}” is no longer allowed`)}/>
+    <p class="help mt1">${list.length ? "A fact with another value is held back until a person looks at it." : "Any value is allowed until you add the first one here."}</p>`
 }
 
 function AddProperty({ g, domain, onClose }) {
-  const [label, setLabel] = useState(""), [kind, setKind] = useState("object"), [dom, setDom] = useState(domain), [range, setRange] = useState(""), [card, setCard] = useState("many"), [definition, setDef] = useState("")
-  const save = async () => {
+  const [label, setLabel] = useState(""), [kind, setKind] = useState("object"), [dom, setDom] = useState(domain), [range, setRange] = useState(""), [card, setCard] = useState("many"), [definition, setDef] = useState(""), [values, setValues] = useState([]), [busy, run] = useBusy()
+  const save = () => run(async () => {
     if (!label.trim() || !range) return toast("Give the property a name and say what it points to", true)
-    const r = await ops([{ op: "add_property", kind, label: label.trim(), domain: dom, range, cardinality: card, definition }], `Added property “${label.trim()}”`)
+    const r = await ops([{ op: "add_property", kind, label: label.trim(), domain: dom, range, cardinality: card, definition, ...range === "enum" && { enum_values: values } }], `Added property “${label.trim()}”`)
     if (r) onClose()
-  }
+  })
   return html`<${Modal} title="Add a property" onClose=${onClose}>
     <div class="editor m0"><div class="cols">
       <label>Name<input class="field" ref=${af} value=${label} placeholder="for example: renews on" onInput=${e => setLabel(e.target.value)}/></label>
@@ -246,15 +255,18 @@ function AddProperty({ g, domain, onClose }) {
         setRange("")
       }}><option value="object">A link to another entity</option><option value="data">A plain value</option></select></label>
       ${kind === "object" ? html`<label>Points to<${ClassSelect} classes=${g.classes} value=${range} onChange=${setRange} any="Choose a class"/></label>`
-        : html`<label>Type of value<select class="field" value=${range} onChange=${e => setRange(e.target.value)}><option value="">Choose a type</option>${DATATYPES.map(d => html`<option value=${d}>${d}</option>`)}</select></label>`}
+        : html`<label>Type of value<select class="field" value=${range} onChange=${e => setRange(e.target.value)}><option value="">Choose a type</option>${DATATYPES.map(d => html`<option value=${d}>${typeName(d)}</option>`)}</select></label>`}
       <label>How many<select class="field" value=${card} onChange=${e => setCard(e.target.value)}><option value="many">Many values at once</option><option value="one">One value at a time</option></select></label></div>
+      ${range === "enum" && html`<div><b class="small">Allowed values</b><${AllowedValues} list=${values} onChange=${change => setValues(change)}/></div>`}
       <label>What it means<textarea class="field" value=${definition} onInput=${e => setDef(e.target.value)}></textarea></label></div>
-    <div class="row"><button class="btn primary" onClick=${save}>Add property</button><button class="btn quiet" onClick=${onClose}>Cancel</button></div><//>`
+    <div class="row"><button class="btn primary" disabled=${busy} onClick=${save}>Add property</button><button class="btn quiet" onClick=${onClose}>Cancel</button></div><//>`
 }
 
 function Inspector({ g, id, readonly }) {
   const state = useData(() => ontologyCall("GetPage", { id }), [id])
   const [dialog, setDialog] = useState(null)
+  // The values on the screen can be older than the last change, so each change starts from those the service has.
+  const allow = (change, done) => act(async () => edit([{ op: "set_domain_range", target: id, enum_values: change((await ontologyCall("GetPage", { id })).element.enum_values || []) }]), done)
   if (readonly) {
     const el = [...g.classes, ...g.properties].find(x => x.id === id)
     return el ? html`<div><div class="insp-title"><h2>${el.label}</h2></div><p class="def mt2">${el.definition}</p>
@@ -283,7 +295,8 @@ function Inspector({ g, id, readonly }) {
       ${!isClass && !retired && html`<section><dl class="kv">
         <dt>Belongs to</dt><dd><${ClassSelect} classes=${g.classes} value=${el.domain} any=${null} may=${may} onChange=${v => ops([{ op: "set_domain_range", target: id, domain: v }], "Changed what it belongs to")}/></dd>
         <dt>${el.kind === "object" ? "Points to" : "Holds"}</dt><dd>${el.kind === "object" ? html`<${ClassSelect} classes=${g.classes} value=${el.range} any=${null} may=${may} onChange=${v => ops([{ op: "set_domain_range", target: id, range: v }], "Changed what it points to")}/>`
-          : html`<select class="field" value=${el.range} disabled=${!may} onChange=${e => ops([{ op: "set_domain_range", target: id, range: e.target.value }], "Changed the type of value")}>${DATATYPES.map(t => html`<option value=${t}>${t}</option>`)}</select>`}</dd>
+          : html`<select class="field" value=${el.range} disabled=${!may} onChange=${e => ops([{ op: "set_domain_range", target: id, range: e.target.value }], "Changed the type of value")}>${DATATYPES.map(t => html`<option value=${t}>${typeName(t)}</option>`)}</select>`}</dd>
+        ${el.range === "enum" && html`<dt>Allowed values</dt><dd><${AllowedValues} list=${el.enum_values || []} may=${may} onChange=${allow}/></dd>`}
         <dt>How many</dt><dd><div class="seg"><button aria-pressed=${el.cardinality === "one"} disabled=${!may} onClick=${() => el.cardinality !== "one" && ops([{ op: "set_cardinality", target: id, cardinality: "one" }], "Now holds one value at a time")}>One at a time</button>
           <button aria-pressed=${el.cardinality === "many"} disabled=${!may} onClick=${() => el.cardinality !== "many" && ops([{ op: "set_cardinality", target: id, cardinality: "many" }], "Now holds many values")}>Many</button></div></dd></dl></section>`}
       ${isClass && html`<section><div class="row"><h3 class="grow">Properties</h3>${!retired && may && html`<button class="btn sm" onClick=${() => setDialog("prop")}>Add property</button>`}</div>

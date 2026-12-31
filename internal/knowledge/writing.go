@@ -26,6 +26,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/ontology/registry"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
@@ -98,7 +99,7 @@ func (k *Knowledge) known(ctx context.Context, rows []store.Row, e NewEntity) (s
 	if e.Origin == "" || access.HandOf(ctx, e.Origin) == access.Agent {
 		return id, false, nil
 	}
-	if err := k.admit(ctx, rows[0], e.Author); err != nil {
+	if err := k.admit(ctx, rows[0], e.Author, "let the entity count"); err != nil {
 		return "", false, err
 	}
 	_, err := k.RevalidatePart(ctx, Part{Entities: []string{id}})
@@ -106,8 +107,9 @@ func (k *Knowledge) known(ctx context.Context, rows []store.Row, e NewEntity) (s
 }
 
 // Fixed lists. A person can mark a class as complete: agents link to the entities that it has and add none. What they
-// would have added is kept with its facts and its mentions, but it waits: no list, search, answer or export shows it,
-// and its facts are held, until a person puts it on the list, says whose other name it is, or rejects it.
+// would have added is kept with its facts and its mentions, but it waits, and its facts are held: no search, answer,
+// graph or export shows them, and a list or a page says that they wait, until a person puts it on the list, says whose
+// other name it is, or rejects it.
 
 // Waiting is the status of an entity that an agent found and that is not on the fixed list of its class.
 const Waiting = "waiting"
@@ -119,6 +121,24 @@ var Present = expr.In("status", "active", Waiting)
 func IsPresent(e store.Row) bool {
 	s := store.Str(e, "status")
 	return s == "active" || s == Waiting
+}
+
+// IsAside tells whether an entity waits for the fixed list of its class or was rejected. Answers, searches, the graph
+// and exports show neither it nor what is said about it.
+func IsAside(e store.Row) bool {
+	s := store.Str(e, "status")
+	return s == Waiting || s == "rejected"
+}
+
+// AsideIn are the ids of the entities of a store that are set aside.
+func AsideIn(ctx context.Context, st *store.Store) (map[string]bool, error) {
+	rows, err := st.Rows(ctx, Entities, store.Query{Where: expr.In("status", Waiting, "rejected"),
+		Cols: []string{"id"}})
+	out := map[string]bool{}
+	for _, e := range rows {
+		out[store.Str(e, "id")] = true
+	}
+	return out, err
 }
 
 // FixedList is the class whose fixed list the entities of a class are on: the class itself or the nearest one above it
@@ -170,11 +190,14 @@ func (k *Knowledge) member(ctx context.Context, e NewEntity) (string, error) {
 	return found, nil
 }
 
-// admit lets an entity that waits count. The caller brings its facts in line.
-func (k *Knowledge) admit(ctx context.Context, e store.Row, author string) error {
+// openList is the reason in the versions of an entity that counts only because the list of its class was open then.
+const openList = "its class has no fixed list"
+
+// admit lets an entity that waits count, for a reason that its versions keep. The caller brings its facts in line.
+func (k *Knowledge) admit(ctx context.Context, e store.Row, author, reason string) error {
 	kind, author := actorOf(ctx, "human", author)
 	id := store.Str(e, "id")
-	if _, err := k.update(k.acting(ctx, kind, author, "let the entity count", false), Entities, expr.Eq("id", id),
+	if _, err := k.update(k.acting(ctx, kind, author, reason, false), Entities, expr.Eq("id", id),
 		store.Row{"status": "active"}); err != nil {
 		return err
 	}
@@ -196,11 +219,65 @@ func (k *Knowledge) admitFree(ctx context.Context) error {
 		if FixedList(o, store.Str(e, "class_id")) != "" {
 			continue
 		}
-		if err := k.admit(ctx, e, "pipeline"); err != nil {
+		if err := k.admit(ctx, e, "pipeline", openList); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// HoldAgain sets the entities waiting again that counted only because the list of their class was open in the ontology
+// was, now that it is fixed. The ones that a person decided about since stay. The caller brings the facts in line.
+func (k *Knowledge) HoldAgain(ctx context.Context, was Ontology) error {
+	o, err := k.onto(ctx)
+	if err != nil {
+		return err
+	}
+	closed := slices.DeleteFunc(o.Classes(), func(id string) bool {
+		before, _ := was.Class(id)
+		return FixedList(o, id) == "" || before.Status == "accepted" && FixedList(was, id) != ""
+	})
+	if len(closed) == 0 {
+		return nil
+	}
+	rows, err := k.rows(ctx, Entities, expr.And(expr.In("class_id", closed...), expr.Eq("status", "active"),
+		expr.Eq("locked", false)))
+	if err != nil {
+		return err
+	}
+	tags, err := k.review.Tags(ctx)
+	if err != nil {
+		return err
+	}
+	for _, e := range rows {
+		id := store.Str(e, "id")
+		if tag := tags[id]; tag != "" && tag != "UNREVIEWED" {
+			continue
+		}
+		if came, err := k.cameOpen(ctx, id); err != nil {
+			return err
+		} else if !came {
+			continue
+		}
+		if _, err := k.update(ctx, Entities, expr.Eq("id", id), store.Row{"status": Waiting}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// cameOpen tells whether an entity last came to count because the list of its class was open.
+func (k *Knowledge) cameOpen(ctx context.Context, id string) (bool, error) {
+	versions, err := k.st.VersionsOf(ctx, Entities.Name, id)
+	came, status := false, ""
+	for _, v := range versions {
+		now := store.Str(store.Map(v, "data"), "status")
+		if status == Waiting && now == "active" {
+			came = store.Str(v, "reason") == openList
+		}
+		status = now
+	}
+	return came, err
 }
 
 // settledEnds refuses to let a person confirm a fact while one of its entities waits. Whether that entity is on the
@@ -394,7 +471,7 @@ func (w *writer) checkValue() {
 	} else if !Compatible(w.p.Range, dtype) {
 		w.violations = append(w.violations, fmt.Sprintf("datatype: expected %s, got %s", w.p.Range, dtype))
 	}
-	if w.p.Range == "enum" && len(w.p.EnumValues) > 0 && !slices.Contains(w.p.EnumValues, w.valueNorm) {
+	if !registry.Allows(w.p.Range, w.p.EnumValues, w.valueNorm) {
 		w.violations = append(w.violations, fmt.Sprintf("enum: '%s' not in %s", w.valueNorm,
 			basic.QuoteList(w.p.EnumValues)))
 	}
@@ -1089,10 +1166,58 @@ func checkText(what, s string, most int) error {
 
 // CheckValue refuses a value that is missing or too long.
 func CheckValue(v any) error {
-	if v == nil || v == "" {
+	if v == nil || strings.TrimSpace(basic.Show(v)) == "" {
 		return fault.Invalid("a value is required")
 	}
 	return checkText("value", basic.Show(v), maxValue)
+}
+
+// valueWords say in plain words what the values of a datatype are.
+var valueWords = map[string]string{"date": "a date, such as 2026-05-31", "integer": "a whole number, such as 12",
+	"number": "a number, such as 1.5", "money": "an amount, such as 100 EUR", "boolean": "yes or no"}
+
+// CheckValueOf refuses a value that a person gives a property and that cannot be one of its values. An amount may go
+// without its currency.
+func CheckValueOf(p Property, v any) error {
+	if err := CheckValue(v); err != nil {
+		return err
+	}
+	dtype, norm := normalized(p, v)
+	if !registry.Allows(p.Range, p.EnumValues, norm) {
+		return fault.Invalid("“%s” is one of %s, and not “%s”", p.Label, strings.Join(p.EnumValues, ", "),
+			clipped(basic.Show(v)))
+	}
+	_, _, plain := normNumber(strings.TrimSpace(basic.Show(v)))
+	plain = plain && p.Range == "money"
+	if words := valueWords[p.Range]; words != "" && !plain && !Compatible(p.Range, dtype) {
+		return fault.Invalid("“%s” is %s, and not “%s”", p.Label, words, clipped(basic.Show(v)))
+	}
+	return nil
+}
+
+// CheckDomain refuses a property that entities of a class cannot have.
+func CheckDomain(o Ontology, class string, p Property) error {
+	c, ok := o.Class(class)
+	if d, there := o.Class(p.Domain); ok && there && !o.IsA(class, p.Domain) && !o.IsA(p.Domain, class) {
+		return fault.Invalid("“%s” is a property of “%s”, and this is of the class “%s”", p.Label, d.Label, c.Label)
+	}
+	return nil
+}
+
+// clipped is a value short enough for a sentence.
+func clipped(s string) string {
+	if r := []rune(s); len(r) > 60 {
+		return string(r[:60]) + "..."
+	}
+	return s
+}
+
+// Trimmed is a value without the spaces around it.
+func Trimmed(v any) any {
+	if s, ok := v.(string); ok {
+		return strings.TrimSpace(s)
+	}
+	return v
 }
 
 // CheckStance refuses an assertion status that does not exist.
@@ -1163,9 +1288,16 @@ func (k *Knowledge) EditFact(ctx context.Context, id string, e FactEdit, reviewe
 	if err != nil {
 		return "", err
 	}
+	e.Value = Trimmed(e.Value)
 	p, err := checkEdit(o, a, e)
 	if err != nil {
 		return "", err
+	}
+	if p.ID != store.Str(a, "property_id") {
+		s, err := k.Entity(ctx, store.Str(a, "subject_id"))
+		if err := cmp.Or(err, CheckDomain(o, store.Str(s, "class_id"), p)); err != nil {
+			return "", err
+		}
 	}
 	if e.ObjectID != "" {
 		got, err := k.Entity(ctx, e.ObjectID)
@@ -1200,15 +1332,26 @@ func checkEdit(o Ontology, a store.Row, e FactEdit) (Property, error) {
 			return p, err
 		}
 	}
-	switch {
-	case p.Kind == "object" && e.ObjectID == "" && store.Str(a, "object_id") == "":
+	if p.Kind == "object" && e.ObjectID == "" && store.Str(a, "object_id") == "" {
 		return p, fault.Invalid("choose the entity this fact points to")
-	case p.Kind == "data" && e.HasValue:
-		return p, CheckValue(e.Value)
-	case p.Kind == "data" && e.PropertyID != "":
-		return p, CheckValue(a["value"])
+	}
+	if p.Kind == "data" {
+		return p, checkEditedValue(p, pid, a, e)
 	}
 	return p, nil
+}
+
+// checkEditedValue refuses a correction whose value does not fit the property that the corrected fact has.
+func checkEditedValue(p Property, pid string, a store.Row, e FactEdit) error {
+	switch {
+	case e.HasValue && pid == store.Str(a, "property_id") && basic.Show(e.Value) == basic.Show(a["value"]):
+		return CheckValue(e.Value)
+	case e.HasValue:
+		return CheckValueOf(p, e.Value)
+	case e.PropertyID != "":
+		return CheckValueOf(p, a["value"])
+	}
+	return nil
 }
 
 // edit writes a correction once the checks passed.
@@ -1690,7 +1833,8 @@ func (w *recording) itself(ctx context.Context, author string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return w.k.AddEntity(ctx, NewEntity{ClassID: w.in.ClassID, Name: name, Origin: access.Agent, Author: author})
+	return w.k.AddEntity(ctx, NewEntity{ClassID: w.in.ClassID, Name: name, Origin: access.Agent, Author: author,
+		Taken: w.in.Claimed})
 }
 
 // adopted is the entity with the best name of the record, when it is there and no other record is it.
@@ -1720,7 +1864,7 @@ func (w *recording) sameName(ctx context.Context, name string) ([]store.Row, err
 // renewed brings the entity of a record up to date.
 func (w *recording) renewed(ctx context.Context, e store.Row) (string, error) {
 	id, status := store.Str(e, "id"), store.Str(e, "status")
-	if !IsPresent(e) && status != "orphaned" {
+	if !IsPresent(e) && status != Orphaned {
 		return "", nil
 	}
 	o, err := w.k.onto(ctx)
@@ -1728,7 +1872,7 @@ func (w *recording) renewed(ctx context.Context, e store.Row) (string, error) {
 		return "", err
 	}
 	vals, was := store.Row{}, store.Str(e, "class_id")
-	if status == "orphaned" {
+	if status == Orphaned {
 		vals["status"], was = "active", ""
 	}
 	if !store.Bool(e, "locked") && id == w.in.Before.Entity {
@@ -2073,6 +2217,9 @@ func (k *Knowledge) RejectFact(ctx context.Context, id, reviewer, why, reason st
 	if err := Yields(ctx, a); err != nil {
 		return err
 	}
+	if err := k.unreviewed(ctx, id); err != nil {
+		return err
+	}
 	if why == "" {
 		why = "other"
 	}
@@ -2088,6 +2235,37 @@ func (k *Knowledge) RejectFact(ctx context.Context, id, reviewer, why, reason st
 	})
 }
 
+// unreviewed refuses an agent's rejection of a fact or an entity that a person looked at and let stand.
+func (k *Knowledge) unreviewed(ctx context.Context, id string) error {
+	if !access.ByAgent(ctx) {
+		return nil
+	}
+	tags, err := k.review.Tags(ctx)
+	if err != nil {
+		return err
+	}
+	if tag := tags[id]; tag == "ACCEPTED" || tag == "REVIEWED" {
+		return fault.Invalid("%s", access.Yields)
+	}
+	return nil
+}
+
+// mayReject refuses an agent's rejection of an entity that a person confirmed, or one with a fact that a person made or
+// confirmed, which would go out of sight with it.
+func (k *Knowledge) mayReject(ctx context.Context, id string) error {
+	if !access.ByAgent(ctx) {
+		return nil
+	}
+	facts, err := k.PartOf(ctx, Part{Entities: []string{id}})
+	if err != nil {
+		return err
+	}
+	if err := Yields(ctx, facts...); err != nil {
+		return err
+	}
+	return k.unreviewed(ctx, id)
+}
+
 // ReviewEntity sets an entity's review tag. ACCEPTED locks it. REJECTED sets it aside and locked, forbids its
 // names and revalidates the facts. ACCEPTED and REVIEWED put one that waits on its list, and bring a rejected one back.
 func (k *Knowledge) ReviewEntity(ctx context.Context, id, tag, reviewer, reason string) error {
@@ -2101,12 +2279,13 @@ func (k *Knowledge) ReviewEntity(ctx context.Context, id, tag, reviewer, reason 
 	if err := Yields(ctx, e); err != nil {
 		return err
 	}
-	if tag != "REJECTED" {
-		if err := OnlyPerson(ctx); err != nil {
-			return err
-		}
+	eid, may := store.Str(e, "id"), OnlyPerson
+	if tag == "REJECTED" {
+		may = func(ctx context.Context) error { return k.mayReject(ctx, eid) }
 	}
-	eid := store.Str(e, "id")
+	if err := may(ctx); err != nil {
+		return err
+	}
 	ctx = k.acting(ctx, "human", reviewer, reason, false)
 	if err := k.review.SetTag(ctx, "entity", eid, tag, reviewer); err != nil {
 		return err
@@ -2142,7 +2321,7 @@ func (k *Knowledge) confirmEntity(ctx context.Context, e store.Row, lock bool, r
 	if status != Waiting && status != "rejected" {
 		return nil
 	}
-	if err := k.admit(ctx, e, reviewer); err != nil {
+	if err := k.admit(ctx, e, reviewer, "let the entity count"); err != nil {
 		return err
 	}
 	if status == "rejected" {
@@ -2436,7 +2615,7 @@ func schemaViolations(o Ontology, ents map[string]store.Row, p Property, a store
 	if p.Range != "string" && !Compatible(p.Range, dtype) {
 		v = append(v, fmt.Sprintf("datatype: expected %s, got %s", p.Range, dtype))
 	}
-	if p.Range == "enum" && len(p.EnumValues) > 0 && !slices.Contains(p.EnumValues, vn) {
+	if !registry.Allows(p.Range, p.EnumValues, vn) {
 		v = append(v, fmt.Sprintf("enum: '%s' not in %s", vn, basic.QuoteList(p.EnumValues)))
 	}
 	upd["value_norm"] = vn
@@ -3133,7 +3312,7 @@ func (c *cascade) orphan(ctx context.Context, eid string) error {
 		return err
 	}
 	c.out.EntitiesOrphaned++
-	_, err = c.k.update(ctx, Entities, expr.Eq("id", eid), store.Row{"status": "orphaned"})
+	_, err = c.k.update(ctx, Entities, expr.Eq("id", eid), store.Row{"status": Orphaned})
 	return err
 }
 

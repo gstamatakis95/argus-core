@@ -1,6 +1,6 @@
 // Merging classes and properties: the pairs that may be one, two of them side by side with what the merge would do, and
 // the merges made so far, each with an undo. Everything is previewed first, and nothing is saved until Merge is pressed.
-import { named, html, useState, useEffect, useRef, useOutside, act, fitNote, useData, Loading, Status, Lock, href, go, plural, when, toast, timeView, Empty, Skeleton, ontologyCall, teamCall } from "./ui.js"
+import { named, opInWords, html, useState, useEffect, useRef, useOutside, act, fitNote, useData, Loading, Status, Lock, href, go, plural, when, toast, timeView, Empty, Skeleton, ontologyCall, teamCall } from "./ui.js"
 import { PageHead, askFirst } from "./parts.js"
 import { can } from "./team.js"
 
@@ -19,9 +19,6 @@ const undo = (m, force) => act(async () => {
 const amounts = x => x ? [x.retyped && plural(x.retyped, "entity", "entities"), x.repointed && plural(x.repointed, "fact")].filter(Boolean).join(" and ") : ""
 const moved = x => amounts(x) && ` with ${amounts(x)}`
 const askUndo = async m => (m.changes < 2 || await askFirst("Undo all of it?", `This merge was saved together with ${plural(m.changes - 1, "other change")}, such as a new name or merged properties.`, "Undo it all")) && undo(m)
-
-// A problem the service found, without its class name and without ids.
-const plainly = text => text.replace(/^\w+: /, "").replace(/label '(.+)' already used by \S+/, "“$1” is already the name of something else")
 
 const Arrow = ({ size = 18 }) => html`<svg class="mg-arrow" width=${size} height=${size} viewBox="0 0 18 18" aria-hidden="true"><path d="M2 9h13M10 4l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>`
 
@@ -74,7 +71,7 @@ export function PairRow({ p }) {
   const side = x => html`<div class="mg-el"><a class="name" href=${href("ontology", x.id)}>${x.label}</a> <span class="faint small num">${uses(x)}</span><div class="def">${x.definition || html`<span class="faint">No definition</span>`}</div></div>`
   return html`<article class="mg-pair">${side(p.b)}<${Arrow}/>${side(p.a)}
     <div class="mg-why"><span class="tag">${p.kind === "class" ? "classes" : "properties"}</span> They ${p.reasons.join(", and ")}.</div>
-    <div class="mg-do"><a class="btn sm primary" href=${mergeLink(p.b.id, p.a.id)}>Compare</a><button class="btn sm" onClick=${() => keepApart(p.a, p.b)}>Different</button></div></article>`
+    <div class="mg-do"><a class="btn sm primary" href=${mergeLink(p.b.id, p.a.id)}>Compare</a>${can("steward") && html`<button class="btn sm" onClick=${() => keepApart(p.a, p.b)}>Different</button>`}</div></article>`
 }
 
 function Start({ query, graph, last }) {
@@ -92,14 +89,14 @@ function Start({ query, graph, last }) {
       const made = all ? d.merged : d.merged.slice(0, 6)
       return html`<div class="stack loose">
         ${last && d.merged.some(m => m.changeset_id === last.changeset_id) && html`<div class="mg-done" role="status"><span class="grow"><b>“${last.label}” is now part of <a class="link" href=${href("ontology", last.into)}>${last.name}</a>.</b> ${last.text}</span>
-          <button class="btn sm" onClick=${() => undo(last)}>Undo</button></div>`}
+          ${can("steward") && html`<button class="btn sm" onClick=${() => undo(last)}>Undo</button>`}</div>`}
         <section><h2>${chosen ? `What “${chosen.label}” may be the same as` : "Likely the same"} <span class="dim num">${mine.length || ""}</span></h2>
           ${mine.length ? html`<div class="panel mg-list">${mine.map(p => html`<${PairRow} p=${p} key=${p.a.id + p.b.id}/>`)}</div>`
             : html`<p class="help mg-none">${chosen ? "Nothing looks like it. Choose the other one above if you know better." : "No two classes or properties share a name, hold the same things or say the same facts. Choose two above to compare them anyway."}</p>`}</section>
         ${d.merged.length > 0 && html`<section><h2>Merged so far <span class="dim num">${d.merged.length}</span></h2>
           <div class="panel mg-made">${made.map(m => html`<div key=${m.id}><span class="grow"><a class="name" href=${href("ontology", m.id)}>${m.label}</a> <span class="dim">into</span> <a class="name" href=${href("ontology", m.into.id)}>${m.into.label}</a>
               <span class="faint small"> ${m.kind}, ${m.by_person ? named(m.by) : "Agents"}, ${when(m.at)}</span></span>
-            ${m.by_person && m.changeset_id ? html`<button class="btn sm quiet" onClick=${() => askUndo(m)}>Undo</button>` : html`<a class="btn sm quiet" href=${href("history")}>History</a>`}</div>`)}
+            ${m.by_person && m.changeset_id && can("steward") ? html`<button class="btn sm quiet" onClick=${() => askUndo(m)}>Undo</button>` : html`<a class="btn sm quiet" href=${href("history")}>History</a>`}</div>`)}
             ${d.merged.length > made.length && html`<div><button class="link" onClick=${() => setAll(true)}>Show all ${d.merged.length}</button></div>`}</div></section>`}</div>`
     }}<//></div>`
 }
@@ -177,7 +174,7 @@ function Compare({ v, onDone }) {
     try {
       const d = await teamCall("PreviewProposal", { ops: ops() })
       const bad = d.problems[0] || (d.lines.some(l => !l.applies) ? "one of the changes does not apply" : "")
-      if (bad) toast(`Nothing was merged: ${plainly(bad)}`, true)
+      if (bad) toast(`Nothing was merged: ${opInWords(bad)}`, true)
       else await run()
     } catch (e) { toast(e.message, true) }
     setBusy(false)
@@ -211,7 +208,7 @@ function Compare({ v, onDone }) {
       <p class="help">${timeView.active() ? "You are looking at another point in time. Go back to now to merge." : steward ? "You can undo it at any time. What moved goes back." : "An editor applies it once people agree."}</p>
       <div class="mg-act">${steward && html`<button class="btn primary" disabled=${!ready} onClick=${merge}>${busy ? "Merging" : `Merge into “${name.trim() || t.label}”`}</button>`}
         <button class="btn ${steward ? "" : "primary"}" disabled=${!ready} onClick=${propose}>${steward ? "Propose instead" : "Propose this merge"}</button>
-        <button class="btn quiet" disabled=${busy} onClick=${apart}>They are different</button></div>`}</aside></div>`
+        ${steward && html`<button class="btn quiet" disabled=${busy} onClick=${apart}>They are different</button>`}</div>`}</aside></div>`
 }
 
 export function MergeView({ query, graph }) {

@@ -17,6 +17,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	namespacesv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/namespaces/v1"
@@ -94,7 +95,8 @@ const (
 // filling tells whether a job is still filling the namespace.
 func (s State) filling() bool { return s == Cloning || s == Loading }
 
-// Namespace is one entry of the list. Sample is the id of the sample it was made from.
+// Namespace is one entry of the list. Sample is the id of the sample it was made from, and Edition says which edition
+// of it. One that was loaded before samples had editions has none.
 type Namespace struct {
 	Name       string `json:"name"`
 	Title      string `json:"title"`
@@ -104,6 +106,7 @@ type Namespace struct {
 	AsOf       string `json:"as_of,omitempty"`
 	ClonedBy   string `json:"cloned_by,omitempty"`
 	Sample     string `json:"sample,omitempty"`
+	Edition    int    `json:"edition,omitempty"`
 	Error      string `json:"error,omitempty"`
 	Job        int64  `json:"job,omitempty"`
 	Attempt    string `json:"attempt,omitempty"`
@@ -136,6 +139,8 @@ type Service struct {
 	Done     func(ctx context.Context, s scope.Scope) error
 	Leaving  func(ctx context.Context, s scope.Scope) error
 	Left     func(ctx context.Context, s scope.Scope) error
+
+	begun sync.Map // when a namespace that was only written into got its first record, by scope
 }
 
 // home is the store that holds a tenant's list.
@@ -205,7 +210,42 @@ func (s *Service) Listed(ctx context.Context, sc scope.Scope) (bool, error) {
 	return ok, err
 }
 
-// List lists a tenant's namespaces, the default one always among them, oldest first.
+// written adds the namespaces of a tenant that somebody made by writing into them, such as with a header that names a
+// new one, so that nobody has to know their names to find them again. One that holds nothing is left out: it may be
+// what a late job left of a namespace that was deleted.
+func (s *Service) written(ctx context.Context, tenant string, all map[string]Namespace) error {
+	if s.Served == nil {
+		return nil
+	}
+	served, err := s.Served(ctx)
+	if err != nil {
+		return err
+	}
+	for _, sc := range served {
+		if _, ok := all[sc.Namespace]; ok || sc.Tenant != tenant {
+			continue
+		}
+		at, ok := s.begun.Load(sc)
+		if !ok {
+			first, err := s.first(ctx, sc)
+			if err != nil {
+				return err
+			}
+			if holds, err := s.used(ctx, sc, nil); err != nil {
+				return err
+			} else if !holds {
+				continue
+			}
+			s.begun.Store(sc, first)
+			at = first
+		}
+		all[sc.Namespace] = Namespace{Name: sc.Namespace, Title: sc.Namespace, CreatedAt: at.(string), State: Ready}
+	}
+	return nil
+}
+
+// List lists a tenant's namespaces, the default one always among them, oldest first. Those that were made by writing
+// into them are there too.
 func (s *Service) List(ctx context.Context, tenant string) ([]Namespace, error) {
 	st, err := s.home(ctx, tenant)
 	if err != nil {
@@ -218,6 +258,9 @@ func (s *Service) List(ctx context.Context, tenant string) ([]Namespace, error) 
 	if _, ok := all[scope.DefaultNamespace]; !ok {
 		all[scope.DefaultNamespace] = Namespace{Name: scope.DefaultNamespace, Title: scope.DefaultNamespace,
 			State: Ready}
+	}
+	if err := s.written(store.Live(ctx), tenant, all); err != nil {
+		return nil, err
 	}
 	out := make([]Namespace, 0, len(all))
 	for _, n := range all {
@@ -574,7 +617,7 @@ func (h *Handler) list(ctx context.Context, sc scope.Scope, err error) (*namespa
 	}
 	all, err := h.S.List(ctx, sc.Tenant)
 	for i := range all {
-		all[i].Attempt, all[i].Job = "", 0
+		all[i].Attempt, all[i].Job, all[i].Edition = "", 0, 0
 	}
 	return rpc.As[namespacesv1.ListResponse](map[string]any{"tenant": sc.Tenant, "current": sc.Namespace,
 		"namespaces": all}, err)
@@ -613,29 +656,35 @@ func (h *Handler) Clone(ctx context.Context, m *namespacesv1.CloneRequest) (*nam
 // SampleKind is the kind of the jobs that load a sample.
 const SampleKind = "namespace.sample"
 
+// olderEdition ends the title of a sample once a newer edition of it stands beside it.
+const olderEdition = " (older edition)"
+
 // Filler puts a sample into an empty scope. by is the person who asked for it.
 type Filler func(ctx context.Context, s scope.Scope, id, by string) error
 
 // samplePayload is what a sample job carries. Its scope is the namespace to fill.
 type samplePayload struct {
-	Sample string `json:"sample"`
-	By     string `json:"by"`
+	Sample  string `json:"sample"`
+	Edition int    `json:"edition,omitempty"`
+	By      string `json:"by"`
 }
 
-// LoadSample starts filling a new namespace of the tenant with a sample. A tenant has one namespace per sample: one
-// that is there or being filled is returned as it is, and one that failed is filled again. The name carries random
-// letters, so that nothing a process still remembers of a removed one can show up in the next.
-func (s *Service) LoadSample(ctx context.Context, tenant, id, title, by string) (Namespace, error) {
+// LoadSample starts filling a new namespace of the tenant with a sample. A tenant has one namespace per edition of a
+// sample: one that is there or being filled is returned as it is, and one that failed is filled again. The name
+// carries random letters, so that nothing a process still remembers of a removed one can show up in the next.
+func (s *Service) LoadSample(ctx context.Context, tenant, id string, edition int, title, by string) (
+	Namespace, error) {
 	var out Namespace
 	err := s.change(ctx, tenant, by, func(ctx context.Context, all map[string]Namespace) error {
 		var err error
-		out, err = s.enter(ctx, tenant, all, samplePayload{Sample: id, By: by}, title)
+		out, err = s.enter(ctx, tenant, all, samplePayload{Sample: id, Edition: edition, By: by}, title)
 		return err
 	})
 	return out, err
 }
 
-// enter puts a sample on the list of a tenant and files the job that loads it.
+// enter puts a sample on the list of a tenant and files the job that loads it. A namespace with an older edition stays
+// as it is, and its title says so from then on, because the new one has the same.
 func (s *Service) enter(ctx context.Context, tenant string, all map[string]Namespace, p samplePayload, title string) (
 	Namespace, error) {
 	name := p.Sample + "-" + strings.TrimPrefix(textutil.NewID("x"), "x_")[:6]
@@ -644,10 +693,15 @@ func (s *Service) enter(ctx context.Context, tenant string, all map[string]Names
 			continue
 		}
 		had, err := s.settle(ctx, tenant, n)
-		if err != nil || had.State != Failed {
+		switch {
+		case err != nil || had.State != Failed && had.Edition == p.Edition:
 			return had, err
+		case had.State == Failed:
+			name = n.Name
+		case had.Title == title:
+			had.Title += olderEdition
+			all[n.Name] = had
 		}
-		name = n.Name
 	}
 	name, title, err := clean(tenant, name, title)
 	if err != nil {
@@ -657,7 +711,8 @@ func (s *Service) enter(ctx context.Context, tenant string, all map[string]Names
 	if err != nil {
 		return Namespace{}, err
 	}
-	out := Namespace{Name: name, Title: title, CreatedAt: store.Now(), State: Loading, Sample: p.Sample}
+	out := Namespace{Name: name, Title: title, CreatedAt: store.Now(), State: Loading, Sample: p.Sample,
+		Edition: p.Edition}
 	to := scope.Scope{Tenant: tenant, Namespace: name}
 	if out.Job, err = s.Jobs.Enqueue(ctx, to, jobs.Job{Kind: SampleKind, Payload: raw}); err != nil {
 		return Namespace{}, err
@@ -672,7 +727,7 @@ const welcomedKey = "namespaces.welcomed"
 // Welcome loads a sample for a tenant that is new, so that whoever comes first has something to look at beside their
 // own empty namespace. It does so once: a sample that somebody deleted does not come back, and a tenant that was used
 // before gets none. It tells whether it did.
-func (s *Service) Welcome(ctx context.Context, tenant, id, title, by string) (bool, error) {
+func (s *Service) Welcome(ctx context.Context, tenant, id string, edition int, title, by string) (bool, error) {
 	st, err := s.home(ctx, tenant)
 	if err != nil {
 		return false, err
@@ -691,7 +746,8 @@ func (s *Service) Welcome(ctx context.Context, tenant, id, title, by string) (bo
 			return err
 		}
 		if !used {
-			if _, err := s.enter(ctx, tenant, all, samplePayload{Sample: id, By: by}, title); err != nil {
+			p := samplePayload{Sample: id, Edition: edition, By: by}
+			if _, err := s.enter(ctx, tenant, all, p, title); err != nil {
 				return err
 			}
 			did = true
@@ -834,6 +890,7 @@ func (s *Service) EraseAll(ctx context.Context, tenant string) error {
 
 // wipe erases a namespace and tells the others before and after.
 func (s *Service) wipe(ctx context.Context, sc scope.Scope) error {
+	defer s.begun.Delete(sc)
 	for _, step := range []func(context.Context, scope.Scope) error{s.Leaving, s.erase, s.Left} {
 		if step == nil {
 			continue

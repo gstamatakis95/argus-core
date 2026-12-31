@@ -153,7 +153,10 @@ async function main() {
   await page.click("[data-testid=workspaces] tr:has-text('Second') button:has-text('Open')")
   await settle(1800)
   check("a second workspace has none of the people of the first", !(await fetchPeople(page)).includes("Sam Okafor"))
-  await page.evaluate(() => localStorage.clear())
+  await page.evaluate(() => {
+    localStorage.clear()
+    sessionStorage.clear()   // a tab stays in its workspace otherwise
+  })
 
   // ---- a viewer looks, and changes nothing ----
   await page.evaluate(() => localStorage.setItem("argus.reviewer", "Lena Fischer"))

@@ -1,5 +1,5 @@
 // Shell: the menu, the search box, which screen is open, and the messages at the bottom.
-import { html, render, useState, useEffect, useRef, useData, useLast, useRoute, useOutside, useEscape, useErrorBoundary, bus, href, forget, Empty, Skeleton, Loading, knowledgeCall, ontologyCall, benchCall } from "./ui.js"
+import { html, render, useState, useEffect, useRef, useData, useLast, useRoute, useOutside, useEscape, useErrorBoundary, bus, href, forget, short, tryAgain, chosenTenant, setTenant, Empty, Skeleton, Loading, knowledgeCall, ontologyCall, benchCall } from "./ui.js"
 import { MENU, SCREENS, placeOf, titleOf } from "./screens.js"
 import { PageHead, ScreenTabs, Questions, KeysDialog, useKeys } from "./parts.js"
 import { PartsView } from "./gallery.js"
@@ -20,7 +20,7 @@ import { SignIn, Welcome, PasswordBanner, PasswordDialog } from "./signin.js"
 import { ProposalsView } from "./proposals.js"
 import { QualityView, GlossaryView } from "./quality.js"
 import { TrustView } from "./learn.js"
-import { loadTeam, useTeam, usePulse, Identity, Presence, Bell, ConflictDialog, TalkDrawer, Discussion, AssignControl } from "./team.js"
+import { arrive, loadTeam, useTeam, usePulse, Identity, Presence, Bell, ConflictDialog, TalkDrawer, Discussion, AssignControl } from "./team.js"
 import { GraphView } from "./graph.js"
 import { TimeBar, TimeBanner } from "./temporal.js"
 import { AlertsView, useAlerts, WatchButton } from "./alerts.js"
@@ -123,7 +123,7 @@ function Toasts() {
     setList(l => [...l.filter(x => !(t.undo && x.undo)).slice(-2), t])
     setTimeout(() => drop(t.id), t.undo ? 10000 : t.bad ? 7000 : 3800)
   }), [])
-  return html`<div class="toasts" role="status" aria-live="polite">${list.map(t => html`<div class="toast ${t.bad ? "bad" : ""}" key=${t.id}>${t.text}${t.undo && html`<button type="button" onClick=${() => {
+  return html`<div class="toasts" role="status" aria-live="polite">${list.map(t => html`<div class="toast ${t.bad ? "bad" : ""}" key=${t.id} title=${t.text.length > 300 ? t.text : null}>${short(t.text, 300)}${t.undo && html`<button type="button" onClick=${() => {
     drop(t.id)
     t.undo()
   }}>Undo</button>`}</div>`)}</div>`
@@ -223,21 +223,25 @@ function Screen({ route, graph }) {
   return (VIEWS[route.view] || nowhere)(route, graph)
 }
 
-function App() {
+// Which workspace this is. It stands on every screen, for somebody may work in several with namespaces of the same name.
+function Workspace({ team }) {
+  const here = team.me && team.account && (team.account.workspaces || []).find(w => w.id === team.me.tenant)
+  return here && html`<a class="workspace" href=${href("people", "workspaces")} title="The workspace you are in. Go here to open another one.">Workspace <b>${here.name}</b></a>`
+}
+
+// Everything around a screen, for somebody who is in. `away` hides it while they sign in again, and loses nothing that they
+// were writing.
+function Shell({ away, onOutside }) {
   const route = useRoute()
   const team = useTeam(), alerts = useAlerts()
   useEffect(() => {
     loadTeam()
     restoreUploads()
   }, [])
-  usePulse(location.hash.split("?")[0] || "#/overview")
+  const left = error => { if (notIn(error)) onOutside() }   // the workspace was erased, or they were taken out of it
+  usePulse(location.hash.split("?")[0] || "#/overview", left)
   const graph = useData(() => ontologyCall("GetGraph"), [])
   const summary = useData(() => benchCall("GetOverview"), [])
-  const [needToken, setNeedToken] = useState(false)
-  useEffect(() => bus.on("auth", () => {
-    forget()
-    setNeedToken(true)
-  }), [])
   useEffect(() => { window.scrollTo(0, 0) }, [route.view, route.id])
   const [menu, setMenu] = useState(false)   // the sidebar on a phone
   useEffect(() => setMenu(false), [route.view, route.id])
@@ -246,22 +250,14 @@ function App() {
   const open = s ? Object.values(s.open_items).reduce((a, b) => a + b, 0) + s.changesets_to_review.length + (s.suggestions || 0) : 0
   const unread = team.unread + alerts.unread
   useEffect(() => { document.title = [titleOf(route.view), NAME].filter(Boolean).join(" · ") }, [route.view])
-  const outside = needToken || !g && graph.error && /^you are not in the workspace/i.test(graph.error.message)   // nobody is in yet
+  useEffect(() => left(graph.error), [graph.error])
   let view
-  if (needToken) view = html`<${SignIn} onIn=${() => {
-    if (g) return startAgain()
-    setNeedToken(false)
-    graph.reload()
-    summary.reload()
-    bus.emit("changed")
-  }}/>`
-  else if (outside) view = html`<${Welcome}/>`
-  else if (!g) view = graph.error ? html`<${Empty} title="Could not reach the service" bad>${graph.error.message}<//>` : html`<${Skeleton}/>`
+  if (!g) view = graph.error ? html`<${Empty} title="Could not reach the service" bad>${graph.error.message}<//>` : html`<${Skeleton}/>`
   else view = html`<${ScreenTabs} ...${route} counts=${{ inbox: team.unread, alerts: alerts.unread }}/><${Screen} route=${route} graph=${g}/>`
-  if (outside) return html`<div class="gate"><div class="brand"><${Brand}/></div><main>${view}</main><${Toasts}/></div>`
-  return html`<div class="shell ${menu ? "nav-open" : ""}">
+  return html`<div class="shell ${menu ? "nav-open" : ""}" hidden=${away}>
     <aside class="rail">
       <a class="brand" href="#/overview"><${Brand}/></a>
+      <${Workspace} team=${team}/>
       <${NamespacePicker}/>
       <${Sections} view=${route.view} counts=${{ review: open, inbox: unread }}/>
       <div class="foot" title="Your name goes on record with every change you make"><${Identity}/>
@@ -278,6 +274,58 @@ function App() {
     <${UploadTray}/><${DropLayer}/>
     <${Toasts}/>
   </div>`
+}
+
+// Whether the service said that the caller is in no workspace, or not in this one.
+const notIn = error => !!error && /^you are not in the workspace/i.test(error.message)
+
+// The door: nobody is in yet, or has to sign in again.
+function Gate({ children }) {
+  useEscape(true, () => {})   // Escape closes nothing behind the door
+  return html`<div class="gate"><div class="brand"><${Brand}/></div><main>${children}</main><${Toasts}/></div>`
+}
+
+// Asks first who is there, and shows the door or the screens. Nothing else is asked for before that.
+function App() {
+  const [at, setAt] = useState("asking"), was = useRef(null)   // was: whose screens these are
+  // Signing in goes back to the workspace that the tab was in, or to one's own when that is not for them.
+  const signedIn = async () => {
+    try {
+      return await arrive()
+    } catch (e) {
+      if (!notIn(e) || !chosenTenant()) throw e
+      setTenant("")
+      return arrive()
+    }
+  }
+  const enter = async ask => {
+    tryAgain()
+    try {
+      const me = await ask()
+      if (was.current && (was.current.name !== me.name || was.current.tenant !== me.tenant)) return startAgain()
+      const back = !!was.current
+      was.current = me
+      setAt("in")
+      if (back) ["time", "changed"].forEach(e => bus.emit(e))
+    } catch (e) {
+      if (e.code === "unauthenticated") return   // the event below shows the door
+      if (was.current) return startAgain()
+      setAt(notIn(e) ? "outside" : "in")
+    }
+  }
+  useEffect(() => {
+    const off = bus.on("auth", () => {
+      forget()
+      setAt("out")
+    })
+    enter(arrive)
+    return off
+  }, [])
+  const screens = at === "in" || at === "out" && was.current
+  return html`${at === "asking" && html`<main class="page"><${Skeleton}/></main>`}
+    ${at === "out" && html`<${Gate}><${SignIn} onIn=${() => enter(signedIn)}/><//>`}
+    ${at === "outside" && html`<${Gate}><${Welcome}/><//>`}
+    ${screens && html`<${Shell} key="shell" away=${at === "out"} onOutside=${() => setAt("outside")}/>`}`
 }
 
 const root = document.getElementById("root")

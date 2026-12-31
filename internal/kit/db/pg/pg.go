@@ -795,6 +795,41 @@ func (d *DB) fits(ctx context.Context, conn *pgx.Conn) error {
 	return refused(unknown(notes, *known))
 }
 
+// Fits asks in one statement whether a newer argus changed a schema of the program in a way that this one cannot work
+// with, since each schema refuses its own connections only.
+func (d *DB) Fits(ctx context.Context, parts []db.Part) error {
+	var sql []string
+	var newer []note
+	known := map[string]bool{}
+	for _, p := range parts {
+		sql = append(sql, fmt.Sprintf("SELECT '%s/' || version || '_', %s FROM %s.migrations m WHERE %s", p.Schema,
+			noteColumns, quote(p.Schema), noteOneWay))
+		for _, f := range p.Files {
+			names, err := fs.Glob(f, "*.sql")
+			if err != nil {
+				return err
+			}
+			for _, name := range names {
+				number, _, _ := strings.Cut(name, "_")
+				known[p.Schema+"/"+strings.TrimLeft(number, "0")+"_"] = true
+			}
+		}
+	}
+	rows, err := d.Pool.Query(ctx, strings.Join(sql, " UNION ALL "))
+	if err != nil {
+		return err
+	}
+	var at string
+	var n note
+	_, err = pgx.ForEachRow(rows, []any{&at, &n.Version, &n.Name, &n.At, &n.Program, &n.OneWay}, func() error {
+		if !known[at] {
+			newer = append(newer, n)
+		}
+		return nil
+	})
+	return errors.Join(err, refused(newer))
+}
+
 // connect opens one connection.
 func connect(ctx context.Context, url string) (*pgx.Conn, error) {
 	cfg, err := pgx.ParseConfig(url)
@@ -1049,10 +1084,15 @@ func makeNotes(ctx context.Context, on runner, schema string) error {
 	return err
 }
 
+// The columns of a note, whatever the table of an older argus has.
+const (
+	noteOneWay  = "coalesce((to_jsonb(m) ->> 'one_way')::boolean, true)"
+	noteColumns = "version, name, applied_at, coalesce(to_jsonb(m) ->> 'program', ''), " + noteOneWay
+)
+
 // noted reads the notes of a schema.
 func noted(ctx context.Context, on runner, schema string) ([]note, error) {
-	rows, err := on.Query(ctx, `SELECT version, name, applied_at, coalesce(to_jsonb(m) ->> 'program', ''),
-		coalesce((to_jsonb(m) ->> 'one_way')::boolean, true) FROM `+quote(schema)+`.migrations m ORDER BY version`)
+	rows, err := on.Query(ctx, "SELECT "+noteColumns+" FROM "+quote(schema)+".migrations m ORDER BY version")
 	if err != nil {
 		return nil, err
 	}
