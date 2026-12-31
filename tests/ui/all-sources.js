@@ -58,6 +58,9 @@ async function reading({ page, here, open, press, field, dialog, says, closes, l
   await press("Remove this source")
   await press("Remove the source", dialog)
   await says("Source removed")
+  await page.goBack()
+  await check("its old address says that it was removed", () => page.getByText("This source was removed.").isVisible())
+  await open("sources")
   await check("the source is gone", async () => here() === "#/sources" && !(await rpc("SourcesService/ListSources", { limit: 200 })).items.some(d => d.id === doc))
 }
 

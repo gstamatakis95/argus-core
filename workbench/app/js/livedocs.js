@@ -1,7 +1,7 @@
 // Live documents: a person says in plain words what a document is about, argus writes it from the facts and passages
 // with its sources, and writes it again when they change. The clock in the top bar holds here too: a document reads as
 // it was known at that moment, and can be written for another day in the world.
-import { html, useState, useEffect, useRef, act, reviewer, useData, af, Loading, Menu, Modal, Quote, href, go, plural, when, timeView, Empty, factHref, service, ModelPick } from "./ui.js"
+import { inWords, cost, html, useState, useEffect, useRef, act, reviewer, useData, af, Loading, Menu, Modal, Quote, href, go, plural, when, timeView, Empty, factHref, service, ModelPick } from "./ui.js"
 import { PageHead, askFirst } from "./parts.js"
 import { GuideButton } from "./guidance.js"
 import { Person } from "./team.js"
@@ -92,7 +92,7 @@ function Describe({ id, start }) {
       <${More} f=${f} set=${set}/>
       <div class="row"><button type="button" class="btn" disabled=${!!working || !f.name || !f.prompt} onClick=${preview}>${working === "preview" ? "Writing" : "Preview"}</button><${GuideButton} parts=${["documents", "about"]}/><span class="grow"></span>
         <a class="btn" href=${href("live", id)}>Cancel</a><button class="btn primary" disabled=${!!working}>Save</button></div></div></form>
-    <section aria-live="polite">${shown ? html`<p class="small dim">A preview. Nothing of it is kept${shown.spend_usd ? `, and it cost $${shown.spend_usd.toFixed(3)}` : ""}.</p><${Body} text=${shown}/>`
+    <section aria-live="polite">${shown ? html`<p class="small dim">A preview. Nothing of it is kept${shown.spend_usd ? `, and it cost ${cost(shown.spend_usd)}` : ""}.</p><${Body} text=${shown}/>`
       : html`<${Empty} title=${working === "preview" ? "Writing a preview" : "Preview it before you save"} inside>${working === "preview" ? "With a model this takes up to a minute." : "It is written from what is on record now, and nothing is kept."}<//>`}</section></div>`
 }
 
@@ -134,7 +134,7 @@ function Section({ x, reasons, tools }) {
   return html`<section class="ld-section" data-id=${x.id}><div class="ld-text">
       <div class="ld-title">${x.title && html`<h2>${x.title}</h2>`}${reasons.length > 0 && html`<span class="ld-state old">Out of date</span>`}<span class="grow"></span>${tools}</div>
       <${Words} x=${x} hot=${hot} setHot=${setHot}/>
-      ${x.note && html`<p class="small dim">${x.note}</p>`}${x.model && html`<p class="small faint">Written by ${x.model}</p>`}
+      ${x.note && html`<p class="small dim">${inWords(x.note)}</p>`}${x.model && html`<p class="small faint">Written by ${x.model}</p>`}
       ${x.own_words && html`<p class="small dim">Worded by <${Person} name=${x.by?.id || "somebody"}/> ${when(x.written_at)}. argus does not overwrite it.</p>`}</div>
     ${(x.sources || []).length > 0 && html`<${Sources} list=${x.sources} hot=${hot} setHot=${setHot}/>`}</section>`
 }
@@ -217,7 +217,7 @@ function Reader({ id, at }) {
         : html`<a class="btn" href=${href("live", id, { edit: 1 })}>Describe it differently</a><button class="btn" onClick=${remove}>Delete</button><button class="btn primary" disabled=${d.state?.status === "STATUS_WRITING"} onClick=${() => refresh("")}>Refresh now</button>`}<//>
     <div class="ld-strip">${then ? html`<span>As it was known ${when(d.known_at || then)}</span>` : html`<${State} d=${d}/>${d.state?.written_at && html`<span class="dim">Written ${when(d.state.written_at)} ${WRITER[d.state.writer] || ""}${d.state.spend_usd ? `. The last refresh cost $${d.state.spend_usd.toFixed(3)}` : ""}</span>`}
         ${busy(d) && d.text && html`<span class="dim">It is written again soon</span>`}<${Reasons} d=${d}/>`}
-      ${d.state?.note && html`<p class="small dim">${d.state.note}</p>`}</div>
+      ${d.state?.note && html`<p class="small dim">${inWords(d.state.note)}</p>`}</div>
     ${view.valid_at ? html`<${OtherDay} key=${view.valid_at + then} d=${d} view=${view}/>` : d.text ? html`<${Body} text=${d.text} reasons=${d.state?.reasons || []} tools=${tools}/>`
       : html`<${Empty} title=${then ? "It was not written yet" : "argus writes it now"}>${then ? "Choose a later moment." : "The text shows up here as soon as it is there."}<//>`}
     ${own && html`<${OwnWords} d=${d} x=${own} onClose=${() => setOwn(null)}/>`}</div>`}<//>`

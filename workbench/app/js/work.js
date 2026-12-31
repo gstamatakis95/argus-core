@@ -1,5 +1,5 @@
 // Inbox: what is waiting for me. And Discussions: what the team is talking about.
-import { named, html, act, bus, useData, Loading, Status, href, go, plural, when, Empty, teamCall } from "./ui.js"
+import { named, short, html, act, bus, useData, Loading, Status, href, go, plural, when, Empty, teamCall } from "./ui.js"
 import { PageHead } from "./parts.js"
 const plain = s => s.replace(/@\[([^\]]+)\]/g, "@$1")
 import { useTeam, Avatar } from "./team.js"
@@ -38,7 +38,7 @@ export function InboxView() {
       <div>
         <div class="row mb1"><h2 class="grow">Notifications</h2>${d.unread > 0 && html`<button class="btn sm" onClick=${() => read(null)}>Mark all read</button>`}</div>
         ${d.notifications.length ? html`<div class="notes">${d.notifications.map(n => html`<a href=${n.link} class=${n.read ? "" : "unread"} onClick=${() => !n.read && read([n.id])}>
-            <${Avatar} name=${n.actor} size=${22}/><span><span>${n.text}</span><time>${when(n.created_at)}</time></span></a>`)}</div>`
+            <${Avatar} name=${n.actor} size=${22}/><span><span title=${n.text.length > 240 ? n.text : null}>${short(n.text, 240)}</span><time>${when(n.created_at)}</time></span></a>`)}</div>`
           : html`<p class="help mt2 mb2">Nothing yet. You are told when someone mentions you, hands you something, answers you, or changes what you own.</p>`}
       </div></div>`}<//>
   </div>`

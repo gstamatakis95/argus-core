@@ -90,6 +90,23 @@ export const modelOf = data => [...new Set(Object.values(modelsOf.get(data) || {
 // What is said to somebody who changes something while the clock is set to another time.
 export const PAST = "You are looking at another point in time. Go back to now (the clock in the top bar) to make changes."
 
+// What the service refuses, without its ids and the names of its fields. The address of a provider that does not answer
+// is for whoever manages the settings.
+const WORDS = [
+  [/label '(.+)' already used by \S+/, "“$1” is already the name of something else"],
+  [/\b(cls|prp)_\w+ is deprecated/, "it was retired in the meantime"],
+  [/There is no subject sbj_\w+ in this taxonomy/i, "This subject is not in the taxonomy any more. Somebody may have removed it"],
+  [/^not found: 'doc_\w+'$/, "This source was removed."],
+  [/^not found: '\w+'$/, "This is not here any more. Somebody may have removed it."],
+  [/valid_from must be before valid_to/, "The first day has to be before the last one"],
+]
+export const inWords = text => {
+  const said = WORDS.reduce((t, [from, to]) => t.replace(from, to), text)
+  return can("settings.manage") ? said : said.replace(/((?:the|The) (?:language |embedding )?model did not answer)[^]*$/, "$1. Try again later, or ask somebody who manages the settings")
+}
+// The same for one change of the ontology, which starts with the kind of the error.
+export const opInWords = text => inWords(text.replace(/^\w+: /, ""))
+
 // A request to the service. `reads` says that it changes nothing.
 async function api(url, { body, force, reads, headers: more }) {
   if (ended) throw new Error("Sign in again to go on.")
@@ -127,7 +144,7 @@ async function api(url, { body, force, reads, headers: more }) {
         } }))
     if (res.status === 403 && more?.["argus-settings"]) forgetPicks()   // the next try goes to the standard model
     const d = data.detail || data.message
-    throw Object.assign(new Error(typeof d === "string" ? d : Array.isArray(d) ? d.map(x => x.msg).join(", ") : `Request failed (${res.status})`), { code: data.code })
+    throw Object.assign(new Error(typeof d === "string" ? inWords(d) : Array.isArray(d) ? d.map(x => x.msg).join(", ") : `Request failed (${res.status})`), { code: data.code })
   }
   const change = res.headers.get("x-argus-undo")
   if (change && data && typeof data === "object") undoOf.set(data, change)
@@ -436,6 +453,10 @@ export function when(iso) {
   if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
   return d.toLocaleDateString([], { day: "numeric", month: "short" }) + " " + d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
 }
+// A long text cut at the end of a line or two. The whole of it belongs in a title.
+export const short = (text, most = 160) => String(text ?? "").length > most ? String(text).slice(0, most - 1).trimEnd() + "…" : String(text ?? "")
+// What a model cost.
+export const cost = v => v > 0 && v < 0.0001 ? "less than $0.0001" : `$${(v || 0).toFixed(v && v < 0.01 ? 4 : 2)}`
 export const factValue = f => f.object ? f.object.name : String(f.value ?? "")
 
 // ---- small components ----------------------------------------------------------------------
@@ -498,11 +519,14 @@ export function Loading({ state, children }) {
   return html`${state.error && html`<p class="notice err" role="alert">This may be out of date, it could not be loaded again. ${state.error.message} <button class="btn sm" onClick=${state.reload}>Try again</button></p>`}${children(state.data)}`
 }
 
+// `offset` comes from the address, where anybody can type anything. One that leads nowhere goes to the nearest page.
 export function Pager({ total, offset, limit, onChange, noun = "row", nouns }) {
+  const last = Math.max(0, Math.ceil(total / limit) - 1) * limit, at = Math.min(last, Math.max(0, Math.floor(offset) || 0))
+  useEffect(() => { if (total && at !== offset) onChange(at) }, [total, offset])
   if (!total) return null
-  return html`<div class="pager"><span class="num">${offset + 1} to ${Math.min(total, offset + limit)} of ${plural(total, noun, nouns)}</span>
-    <button class="btn sm" disabled=${offset === 0} onClick=${() => onChange(Math.max(0, offset - limit))}>Previous</button>
-    <button class="btn sm" disabled=${offset + limit >= total} onClick=${() => onChange(offset + limit)}>Next</button></div>`
+  return html`<div class="pager"><span class="num">${at + 1} to ${Math.min(total, at + limit)} of ${plural(total, noun, nouns)}</span>
+    <button class="btn sm" disabled=${at === 0} onClick=${() => onChange(Math.max(0, at - limit))}>Previous</button>
+    <button class="btn sm" disabled=${at + limit >= total} onClick=${() => onChange(at + limit)}>Next</button></div>`
 }
 
 export function StatusFilter({ value, counts = {}, onChange }) {
@@ -636,7 +660,7 @@ export function Editable({ value, onSave, multiline, placeholder, cls = "", may 
     : html`<input class="field ${cls} wide" ref=${af} value=${v} onInput=${e => setV(e.target.value)} onKeyDown=${keys} onBlur=${() => done(true)}/>`
 }
 
-export function Aliases({ list, onAdd, onRemove, may = true }) {
+export function Aliases({ list, onAdd, onRemove, may = true, placeholder = "Add another name" }) {
   const [v, setV] = useState("")
   const add = () => {
     if (v.trim()) {
@@ -646,7 +670,7 @@ export function Aliases({ list, onAdd, onRemove, may = true }) {
   }
   return html`<div class="row g1">
     ${list.map(a => html`<span class="chip">${a}${may && html`<button aria-label="Remove ${a}" onClick=${() => onRemove(a)}>×</button>`}</span>`)}
-    ${may && html`<input class="field tight" style="width:9.375rem" placeholder="Add another name" value=${v} onInput=${e => setV(e.target.value)}
+    ${may && html`<input class="field tight" style="width:9.375rem" placeholder=${placeholder} aria-label=${placeholder} value=${v} onInput=${e => setV(e.target.value)}
       onKeyDown=${e => e.key === "Enter" && add()} onBlur=${add}/>`}</div>`
 }
 
@@ -669,6 +693,11 @@ const loadOffered = () => offered ||= Promise.all([gatewayCall("Models"), settin
     if (good.length < all.length) setPicks(Object.fromEntries(good))
     return { steps, own: own.settings?.llm?.models?.steps || {} }
   }, () => ({ steps: {}, own: {} }))
+// The name that the pickers show for a model that something else names as the service calls it.
+export function ModelName({ model }) {
+  const { data } = useData(loadOffered, [])
+  return Object.values(data?.steps || {}).flatMap(s => s.choices).find(c => c.model === model)?.id || model
+}
 const dollars = n => `$${n.toFixed(2).replace(".00", "")}`
 const choiceText = (c, all) => `${c.id}${all.some(o => o.provider !== c.provider) ? ` on ${c.provider}` : ""}${c.input_usd || c.output_usd ? `, ${dollars(c.input_usd)} in, ${dollars(c.output_usd)} out` : ""}`
 

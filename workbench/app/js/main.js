@@ -1,5 +1,5 @@
 // Shell: the menu, the search box, which screen is open, and the messages at the bottom.
-import { html, render, useState, useEffect, useRef, useData, useLast, useRoute, useOutside, useEscape, useErrorBoundary, bus, href, forget, tryAgain, chosenTenant, setTenant, Empty, Skeleton, Loading, knowledgeCall, ontologyCall, benchCall } from "./ui.js"
+import { html, render, useState, useEffect, useRef, useData, useLast, useRoute, useOutside, useEscape, useErrorBoundary, bus, href, forget, short, tryAgain, chosenTenant, setTenant, Empty, Skeleton, Loading, knowledgeCall, ontologyCall, benchCall } from "./ui.js"
 import { MENU, SCREENS, placeOf, titleOf } from "./screens.js"
 import { PageHead, ScreenTabs, Questions, KeysDialog, useKeys } from "./parts.js"
 import { PartsView } from "./gallery.js"
@@ -123,7 +123,7 @@ function Toasts() {
     setList(l => [...l.filter(x => !(t.undo && x.undo)).slice(-2), t])
     setTimeout(() => drop(t.id), t.undo ? 10000 : t.bad ? 7000 : 3800)
   }), [])
-  return html`<div class="toasts" role="status" aria-live="polite">${list.map(t => html`<div class="toast ${t.bad ? "bad" : ""}" key=${t.id}>${t.text}${t.undo && html`<button type="button" onClick=${() => {
+  return html`<div class="toasts" role="status" aria-live="polite">${list.map(t => html`<div class="toast ${t.bad ? "bad" : ""}" key=${t.id} title=${t.text.length > 300 ? t.text : null}>${short(t.text, 300)}${t.undo && html`<button type="button" onClick=${() => {
     drop(t.id)
     t.undo()
   }}>Undo</button>`}</div>`)}</div>`

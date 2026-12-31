@@ -6,11 +6,11 @@ import { AddFiles, RecentUploads, fileKind } from "./uploads.js"
 import { Triple, FactBody } from "./facts.js"
 import { GuideButton } from "./guidance.js"
 
-const TYPE = { transcript: "Call transcript", page: "Wiki page" }
+const TYPE = { transcript: "Call transcript", page: "Page" }
 // A source that was added by hand says what kind of file it was.
 const typeOf = x => {
-  const up = /^upload:/.test(x.source_ref || "")
-  return up && x.source_type === "page" ? fileKind(x.source_ref) : (TYPE[x.source_type] || x.source_type) + (up ? ` (${fileKind(x.source_ref)})` : "")
+  const up = /^upload:/.test(x.source_ref || ""), kind = up && fileKind(x.source_ref.split("#")[0])   // after # comes which record of the file
+  return up && x.source_type === "page" ? kind : (TYPE[x.source_type] || x.source_type) + (up ? ` (${kind})` : "")
 }
 
 export function SourcesView({ query }) {

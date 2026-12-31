@@ -1,7 +1,7 @@
 // Ask the graph: a question in plain words, an answer whose every sentence points at numbered facts, and beside
 // it those facts with the words of their sources. The answer also says how the question was read (which
 // entities, which property, which day in the world, which moment of our knowledge) and lets a person change it.
-import { html, useState, useEffect, useRef, useCallback, bus, useData, useOutside, href, timeView, Status, Conf, Quote, toast, Empty, factHref, can, askCall, ModelPick } from "./ui.js"
+import { cost, html, useState, useEffect, useRef, useCallback, bus, useData, useOutside, href, timeView, Status, Conf, Quote, toast, Empty, factHref, can, askCall, ModelPick } from "./ui.js"
 import { PageHead } from "./parts.js"
 import { FactHistory } from "./changelog.js"
 import { SaveAsTest } from "./tests.js"
@@ -230,7 +230,7 @@ function Evidence({ c, turn, hot, setHot }) {
 const TOOL = { first_look: "Looked at every kind of source", search_facts: "Searched facts", search_passages: "Searched passages", read_entity: "Read one entity", read_around: "Read around source", answer: "Gave the answer" }
 function Step({ r }) {
   const took = r.ms != null ? ` in ${Math.round(r.ms)} ms` : ""
-  if (r.step === "model") return html`<li><b>Round ${r.round}: asked ${r.model || "the model"}</b> ${r.input_tokens} tokens read, ${r.output_tokens} written${r.cost_usd ? `, $${r.cost_usd.toFixed(4)}` : ""}${took}</li>`
+  if (r.step === "model") return html`<li><b>Round ${r.round}: asked ${r.model || "the model"}</b> ${r.input_tokens} tokens read, ${r.output_tokens} written${r.cost_usd ? `, ${cost(r.cost_usd)}` : ""}${took}</li>`
   if (r.step === "reflect") {
     const args = r.tool === "answer" ? "" : Object.values(r.args || {}).join(", ")
     return html`<li><b>${r.round ? `Round ${r.round}: ` : ""}${TOOL[r.tool] || r.tool}</b> ${args}${r.failed ? html` <span class="faint">sent back: ${r.failed}</span>` : r.found != null ? `: ${r.found} found` : ""}${took}</li>`
@@ -287,7 +287,7 @@ function Turn({ t, onAsk, last }) {
         <footer class="small">
           <span class="grounded" title="Every statement above carries the number of a fact on record">${a.stats.facts ? html`<svg width="13" height="13" viewBox="0 0 14 14" aria-hidden="true"><path d="M2.5 7.4l3 3 6-6.6" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
             ${a.stats.facts} ${a.stats.facts === 1 ? "fact" : "facts"}, ${a.stats.quotes} ${a.stats.quotes === 1 ? "quote" : "quotes"} from ${a.stats.sources} ${a.stats.sources === 1 ? "source" : "sources"}` : "No fact cited"}</span>
-          <span class="faint">${a.writer !== "rules" ? `written by ${a.model || "a model"}${a.cost_usd ? ` ($${a.cost_usd.toFixed(4)})` : ""}` : "written by rules, no model"} in ${a.stats.took_ms < 1000 ? Math.round(a.stats.took_ms) + " ms" : (a.stats.took_ms / 1000).toFixed(1) + " s"}</span>
+          <span class="faint">${a.writer !== "rules" ? `written by ${a.model || "a model"}${a.cost_usd ? ` (${cost(a.cost_usd)})` : ""}` : "written by rules, no model"} in ${a.stats.took_ms < 1000 ? Math.round(a.stats.took_ms) + " ms" : (a.stats.took_ms / 1000).toFixed(1) + " s"}</span>
           <span class="grow"></span>
           ${(a.interpretation.valid.at || a.interpretation.known.at) && html`<button class="link" onClick=${moveAll} title="Move every screen of the workbench to this point in time">Open the workbench at this point</button>`}
           <button class="link" aria-expanded=${trace} onClick=${() => setTrace(!trace)}>How this was found</button>
