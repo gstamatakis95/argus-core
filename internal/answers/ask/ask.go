@@ -444,9 +444,11 @@ type dates struct {
 // whereRe finds a question about a place, which a time in it does not turn into one about dates.
 var whereRe = regexp.MustCompile(`(?i)^\s*where\b`)
 
-// asksDates tells whether the time in a question may be what dates have to fall in.
+// asksDates tells whether the time in a question may be what dates have to fall in. An entity that something is
+// compared with is not what the question is about.
 func (r *run) asksDates() bool {
-	if (len(r.u.Entities) > 0 && !r.u.YesNo) || whereRe.MatchString(r.q) {
+	about := slices.ContainsFunc(r.u.Entities, func(e knowledge.EntityView) bool { return !r.u.against[e.ID] })
+	if (about && !r.u.YesNo) || whereRe.MatchString(r.q) {
 		return false
 	}
 	return r.intent == "lookup" || (r.intent == "history" && !historyRe.MatchString(r.q))
@@ -477,6 +479,9 @@ func (r *run) readDates(t *timeRef) error {
 		r.unsure = append(r.unsure, "It read “today” as what is on record now, not as a date to look for.")
 		return nil
 	}
+	if !r.u.YesNo {
+		r.compareless(keep[0].Label)
+	}
 	r.u.Properties, r.pids, r.interp.Properties = keep, map[string]bool{}, nil
 	for _, p := range keep {
 		r.pids[p.ID] = true
@@ -493,6 +498,15 @@ func (r *run) readDates(t *timeRef) error {
 	r.notes = append(r.notes, fmt.Sprintf("The time in the question was read as the “%s” to look for.",
 		keep[0].Label))
 	return nil
+}
+
+// compareless takes the entities that something is compared with out of what a question about dates is read to be
+// about, and says so, since rules do not look up the date of one thing to compare that of others with it.
+func (r *run) compareless(what string) {
+	for _, e := range r.u.Entities {
+		r.unsure = append(r.unsure, fmt.Sprintf("It did not compare with the %s of %s.", what, e.Name))
+	}
+	r.u.Entities, r.interp.Entities = nil, []knowledge.EntityView{}
 }
 
 // holdsDates tells whether a property holds dates, by its type, or by most of its values when they are text.
@@ -4447,7 +4461,11 @@ func (r *run) count() (*Answer, error) {
 	if len(order) == 0 {
 		end = "."
 	}
-	r.lines = append(r.lines, fmt.Sprintf("**%d** %s%s match%s%s%s", len(order), what, pl, es, r.scope, end))
+	said := fmt.Sprintf("**%d** %s%s match%s%s%s", len(order), what, pl, es, r.scope, end)
+	if len(order) == 0 && (len(r.u.missing) > 0 || len(r.unsure) > 0 || len(r.spare(nil)) > 0) {
+		said = "Nothing was counted, because a part of the question could not be read."
+	}
+	r.lines = append(r.lines, said)
 	most := basic.LimitOr(r.req.MaxFacts, maxCited)
 	for _, id := range order[:min(most, len(order))] {
 		f := first[id]
@@ -6897,6 +6915,8 @@ type understood struct {
 	loose      []*word  // words that are only like one in the name of a property the answer goes by
 	strange    []*word  // the words behind unread that are worth telling
 	missing    []string // names that nothing on record goes by, as the question writes them
+	// against holds the entities that stand behind "before" or "after", so that something is compared with them.
+	against map[string]bool
 }
 
 var (
@@ -6911,7 +6931,7 @@ var (
 
 // understand reads what a question names, spans are the stretches already read as times.
 func (lx *lexicon) understand(question string, spans [][2]int, ctxEnts, ctxProps []string) *understood {
-	u := &understood{}
+	u := &understood{against: map[string]bool{}}
 	words := lx.words(question, spans)
 	lx.names1(words, u)
 	free := make([]*word, 0, len(words))
@@ -6921,7 +6941,7 @@ func (lx *lexicon) understand(question string, spans [][2]int, ctxEnts, ctxProps
 		}
 	}
 	lx.classesOf(free, u)
-	props := lx.propsOf(free)
+	props := lx.propsOf(question, free)
 	sp := lx.spellingOf(question, words)
 	if len(u.Entities) == 0 && len(u.Ambiguous) == 0 {
 		lx.partial(sp, u)
@@ -7087,6 +7107,7 @@ func (lx *lexicon) names1(words []*word, u *understood) {
 			}
 			if len(ids) == 1 {
 				u.Entities = append(u.Entities, lx.ents[ids[0]])
+				u.against[ids[0]] = k > 0 && (words[k-1].n == "before" || words[k-1].n == "after")
 				continue
 			}
 			opts := []knowledge.EntityView{}
@@ -7173,9 +7194,33 @@ type scored struct {
 	p  knowledge.Property
 }
 
-// propsOf scores the properties by the share of their words in the question.
-func (lx *lexicon) propsOf(free []*word) []scored {
-	sset := map[string]bool{}
+// countedKind are the stems of the name of a class that stands right behind "how many".
+func (lx *lexicon) countedKind(question string, free []*word) map[string]bool {
+	at := countRe.FindStringIndex(question)
+	if at == nil {
+		return nil
+	}
+	var stems []string
+	for _, w := range free {
+		if w.i >= at[1] {
+			stems = append(stems, w.s)
+		}
+	}
+	out := map[string]bool{}
+	for _, c := range lx.classes {
+		for _, f := range c.forms {
+			if firstOf([][]string{f}, stems) == 0 {
+				markAll(out, f)
+			}
+		}
+	}
+	return out
+}
+
+// propsOf scores the properties by the share of their words in the question. The words of the kind of thing to count do
+// not name a part of a property: how many missions there are does not ask for a mission specialist.
+func (lx *lexicon) propsOf(question string, free []*word) []scored {
+	sset, kinds := map[string]bool{}, lx.countedKind(question, free)
 	for _, w := range free {
 		if !stopWords[w.n] {
 			sset[w.s] = true
@@ -7185,13 +7230,14 @@ func (lx *lexicon) propsOf(free []*word) []scored {
 	for _, p := range lx.props {
 		best := 0.0
 		for _, f := range p.forms {
-			got := 0
+			got, own := 0, false
 			for _, t := range f {
 				if sset[t] {
 					got++
+					own = own || !kinds[t]
 				}
 			}
-			if got > 0 {
+			if got > 0 && (got == len(f) || own) {
 				best = max(best, float64(got)/float64(len(f))+0.05*float64(got))
 			}
 		}

@@ -1029,6 +1029,11 @@ func sampleTour(t *testing.T, l *cloneLab, ns string) {
 		"What does Christina Hammock Koch do?":     "answered This is what is on record about **Christina Hammock",
 		"Which facilities are at Johnson?":         "answered **Vibration Acoustic Test Facility",
 		"Where is the Kennedy Space Center found?": "answered ",
+
+		"How many missions are there?":                           "answered There are **5** missions on record:",
+		"How many astronauts are there?":                         "answered There are **11** astronauts on record",
+		"How many astronauts fly on Artemis II, at what price?":  "partial Nothing was counted",
+		"Which missions launch before 2027 but after Artemis I?": "partial **2** facts on record match before",
 	} {
 		_, v := l.call(asking+"Ask", ns, map[string]any{"question": q})
 		a := v.(map[string]any)
