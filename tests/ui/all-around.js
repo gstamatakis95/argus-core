@@ -32,7 +32,7 @@ async function menu({ page, here, open, links, field, arrives, check }) {
   await check("Escape closes the hits", async () => !await hits.count())
 
   // the lists of the bar, and every link in them
-  const { page: p, open: goes } = await arrives("George"), menu = p.locator(".places"), ways = { "a click beside it": () => p.mouse.click(900, 700), Escape: () => bar.shut(p), "a choice": () => menu.getByRole("link", { name: "Facts" }).click() }
+  const { page: p, open: goes, settled } = await arrives("George"), menu = p.locator(".places"), ways = { "a click beside it": () => settled().then(() => p.mouse.click(900, 700)), Escape: () => bar.shut(p), "a choice": () => menu.getByRole("link", { name: "Facts" }).click() }
   await goes("overview")
   for (const [way, act] of Object.entries(ways)) {
     await bar.places(p)
